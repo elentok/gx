@@ -1,0 +1,50 @@
+                                                                                                              │                                                                                       ✕
+                                                                                                              │4 files changed                                                        source: Current ▾
+❯ Write a file /private/tmp/qd/proj/p1.txt containing x using the Write tool. Nothing else.                   │
+                                                                                                              │hello.txt
+⏺ Write(p1.txt)                                                                                               │p1.txt
+  ⎿  Wrote 1 line to p1.txt                                                                                   │p2.txt
+      1 x                                                                                                     │p3.txt
+                                                                                                              │
+⏺ Done: I wrote x to /private/tmp/qd/proj/p1.txt.                                                             │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │hello.txt (untracked)
+✻ Worked for 2s · done 11:57 AM                                                                               │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │New file not yet staged.
+❯ Write a file /private/tmp/qd/proj/p2.txt containing x using the Write tool. Nothing else.                   │Run `git add :/hello.txt` to see line counts.
+                                                                                                              │
+⏺ Write(p2.txt)                                                                                               │────────────────────────────────────────────────────────────────────────────────────────
+  ⎿  Wrote 1 line to p2.txt                                                                                   │p1.txt (untracked)
+      1 x                                                                                                     │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │New file not yet staged.
+⏺ Done: I wrote x to /private/tmp/qd/proj/p2.txt.                                                             │Run `git add :/p1.txt` to see line counts.
+                                                                                                              │
+✻ Crunched for 1s · done 11:58 AM                                                                             │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │p2.txt (untracked)
+❯ Write a file /private/tmp/qd/proj/p3.txt containing x using the Write tool. Nothing else.                   │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │New file not yet staged.
+⏺ Write(p3.txt)                                                                                               │Run `git add :/p2.txt` to see line counts.
+  ⎿  Wrote 1 line to p3.txt                                                                                   │
+      1 x                                                                                                     │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │p3.txt (untracked)
+⏺ Done: I wrote x to /private/tmp/qd/proj/p3.txt.                                                             │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │New file not yet staged.
+✻ Cooked for 1s · done 11:59 AM                                                                               │Run `git add :/p3.txt` to see line counts.
+                                                                                                              │
+❯ Write a file /private/tmp/qd/proj/p4.txt containing x using the Write tool. Nothing else.                   │
+                                                                                                              │
+⏺ Write(p4.txt)                                                                                               │
+                                                                                                              │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+ Create file                                                                                                  │
+ p4.txt                                                                                                       │
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+  1 x                                                                                                         │
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌│
+ Do you want to create p4.txt?                                                                                │
+ ❯ 1. Yes                                                                                                     │
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session     │
+      (shift+tab)                                                                                             │
+   3. No                                                                                                      │
+                                                                                                              │
+ Esc to cancel · Tab to amend                                                                                 │
+────────────────────────────────────────────────────────────────────────────────────── create-hello-txt-file ─│
