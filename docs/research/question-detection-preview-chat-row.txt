@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /private/tmp/qdpk/proj
+
+
+❯ Call the AskUserQuestion tool now with exactly one question and nothing else, no text before it. header "Layout", question "Which layout?", multiSelect false, three options: label "Sidebar",
+  description "left nav", preview "AAA-line1\nAAA-line2" ; label "Stacked", description "top nav", preview "BBB-line1\nBBB-line2" ; label "Grid", description "cards", preview "CCC-only". After the
+  tool returns, reply with one short line that repeats exactly what it returned, then stop. Do the same every time I say "again".
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Layout
+
+Which layout?
+
+  1. Sidebar                      ┌──────────────────────────────────────────┐
+  2. Stacked                      │ CCC-only                                 │
+❯ 3. Grid                         └──────────────────────────────────────────┘
+
+                                  Notes: press n to add notes
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel
+
