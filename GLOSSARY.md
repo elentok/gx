@@ -309,6 +309,12 @@ Not the **Pause reason text**, which is the question's summary line.
 a source, an id and a type. Not a **Pause round**'s question, which is one question a Paused ticket
 asks.
 
+**Option preview** — the fixed-width text block a Claude question can attach to an answer option, such
+as a layout sketch or a code snippet. Claude calls the field `preview`. Not the **Preview panel**.
+
+**Option preview card** — the **Question card** of a Claude question whose options have **Option
+previews**.
+
 **Live blocker** — the permission, plan or dialog prompt that currently blocks a session. While one is
 open, only its **Question card** shows in the **Question sheet**.
 
