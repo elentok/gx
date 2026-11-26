@@ -1494,5 +1494,7 @@ _Avoid_: setup, init.
 **Input owner** — the client (TUI or web UI) or gx that holds a session's keys. Only the owner's keys
 reach the agent; a non-owner's keys are blocked with a take-over hint. The PTY size follows the last
 client owner, and gx never resizes it. gx takes the role for one `Deliver` batch (the typed text and
-its first Enter, the draft clear, or one later Enter) and gives it back after.
+its first Enter, the draft clear, or one later Enter) and gives it back after. A session that starts
+with a first prompt also gives gx the role from launch until gx types that prompt, or until the
+session is Blocked before gx typed it.
 _Avoid_: controller, focus.
