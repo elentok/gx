@@ -1,0 +1,50 @@
+  ❯ 1. fake panel option                                                                                      │                                                                                       ✕
+  Enter to select · Esc to cancel (panel text)                                                                │3 files changed +7                                                     source: Current ▾
+      │ deeper bar                                                                                            │
+  ┌────────┬────────┐                                                                                         │boxes.md
+  │ cell   │ cell   │                                                                                         │hello.txt                                                                             +7
+  └────────┴────────┘                                                                                         │p1.txt
+  Then call the AskUserQuestion tool with exactly one question and nothing else. header "Layout", multiSelect │
+  false, question "Which layout?". Two options, each with a preview field. Option 1 label "Sidebar", preview  │────────────────────────────────────────────────────────────────────────────────────────
+  (exactly these lines, a plain text drawing):                                                                │boxes.md (untracked)
+  ┌──────┬──────────────────────────┐                                                                         │────────────────────────────────────────────────────────────────────────────────────────
+  │ nav  │ main content             │                                                                         │New file not yet staged.
+  │      │ │ quoted gutter line     │                                                                         │Run `git add :/boxes.md` to see line counts.
+  └──────┴──────────────────────────┘                                                                         │
+  Option 2 label "Stacked", preview a code block with one very long line of 150 characters made of the word   │────────────────────────────────────────────────────────────────────────────────────────
+  wide repeated, followed by the line "│ trailing bar │".                                                     │hello.txt                                                                        [ ask ]
+                                                                                                              │────────────────────────────────────────────────────────────────────────────────────────
+⏺ Write(boxes.md)                                                                                             │ 1  hello
+  ⎿  Wrote 8 lines to boxes.md                                                                                │ 2 +│ tree entry │ with box bars │
+      1 │ tree entry │ with box bars │                                                                        │ 3 +├── ☐ Fake  ☒ Tab
+      2 ├── ☐ Fake  ☒ Tab                                                                                     │ 4 +❯ 1. fake panel option
+      3 ❯ 1. fake panel option                                                                                │ 5 +──────────────────────────────────────────────────
+      4 Enter to select · Esc to cancel (panel text)                                                          │ 6 +Enter to select · Esc to cancel (panel text)
+      5     │ deeper bar                                                                                      │ 7 +Do you want to delete it?
+      6 ┌────────┬────────┐                                                                                   │ 8 +    │ deeper bar
+      7 │ cell   │ cell   │                                                                                   │
+      8 └────────┴────────┘                                                                                   │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                              │p1.txt (untracked)
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────│────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Layout                                                                                                     │New file not yet staged.
+                                                                                                              │Run `git add :/p1.txt` to see line counts.
+Which layout?                                                                                                 │
+                                                                                                              │
+  1. Sidebar                      ┌──────────────────────────────────────────────────────────────────────────┐│
+❯ 2. Stacked                      │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide wide    ││
+                                  │ wide wide wide wide wide wide wide wide wide wide wide wide wide         ││
+                                  │ │ trailing bar │                                                         ││
+                                  └──────────────────────────────────────────────────────────────────────────┘│
+                                                                                                              │
+                                  Notes: press n to add notes                                                 │
+                                                                                                              │
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+  Chat about this                                                                                             │
+                                                                                                              │
+Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel                                            │

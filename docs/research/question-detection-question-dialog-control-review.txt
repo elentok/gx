@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /private/tmp/qdq/proj
+
+
+❯ Call the AskUserQuestion tool now with exactly these two questions in one call and nothing else. Q1: header "A", question "First?", options "Yes" (description "y") and "No" (description "n"). Q2:
+  header "B", question "Second?", options "Yes" (description "y") and "No" (description "n"). Both multiSelect false.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ A  ☒ B  ✔ Submit  →
+
+Review your answers
+
+ ● First?
+   → Yes
+ ● Second?
+   → Yes
+
+❯ 1. Submit answers
+  2. Cancel
+

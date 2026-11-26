@@ -1,0 +1,50 @@
+                                                                                   │                                                                ✕
+ ▐▛███▛█   Claude Code v2.1.332                                                    │1 file changed                                  source: Current ▾
+▝▜██████▀  Haiku 5.5 · Claude Max                                                  │
+ ▝▝   ▝▝   /private/tmp/qdq/proj                                                   │w150.txt
+                                                                                   │
+                                                                                   │─────────────────────────────────────────────────────────────────
+❯ Use the Write tool to write the file w150.txt (content: x). Then call the        │w150.txt (untracked)
+  AskUserQuestion tool with exactly one question and nothing else. header "Width", │─────────────────────────────────────────────────────────────────
+  multiSelect false, question "Which of these two options should the width probe   │New file not yet staged.
+  pick, knowing that this question is long enough to wrap at the edge of the       │Run `git add :/w150.txt` to see line counts.
+  narrow chat column beside the panel?", options "Alpha" (description "The first   │
+  of the two, with a description that is also long enough to wrap beside the diff  │+3 files edited before this session (show)
+  panel at this width, we hope.") and "Beta" (description "Second").               │
+                                                                                   │
+⏺ Write(w150.txt)                                                                  │
+  ⎿  Wrote 1 line to w150.txt                                                      │
+      1 x                                                                          │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+                                                                                   │
+───────────────────────────────────────────────────────────────────────────────────│
+ ☐ Width                                                                           │
+                                                                                   │
+│ Which of these two options should the width probe pick, knowing that this        │
+│ question is long enough to wrap at the edge of the narrow chat column beside the │
+│ panel?                                                                           │
+                                                                                   │
+❯ 1. Alpha                                                                         │
+     The first of the two, with a description that is also long enough to wrap     │
+     beside the diff panel at this width, we hope.                                 │
+  2. Beta                                                                          │
+     Second                                                                        │
+  3. Type something.                                                               │
+───────────────────────────────────────────────────────────────────────────────────│
+  4. Chat about this                                                               │
+                                                                                   │
+Enter to select · ↑/↓ to navigate · Esc to cancel                                  │

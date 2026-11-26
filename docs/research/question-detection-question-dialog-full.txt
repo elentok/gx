@@ -1,0 +1,50 @@
+                                                                                                                                                                │                                                                                       ✕
+ ▐▛███▛█   Claude Code v2.1.332                                                                                                                                 │3 files changed                                                        source: Current ▾
+▝▜██████▀  Haiku 5.5 · Claude Max                                                                                                                               │
+ ▝▝   ▝▝   /private/tmp/qdq/proj                                                                                                                                │full.txt
+                                                                                                                                                                │w150.txt
+                                                                                                                                                                │w250.txt
+❯ Use the Write tool to write the file w250.txt (content: x). Then call the AskUserQuestion tool with exactly one question and nothing else. header "Width",    │
+  multiSelect false, question "Which of these two options should the width probe pick, knowing that this question is long enough to wrap at the edge of the     │────────────────────────────────────────────────────────────────────────────────────────
+  narrow chat column beside the panel?", options "Alpha" (description "The first of the two, with a description that is also long enough to wrap beside the     │full.txt (untracked)
+  diff panel at this width, we hope.") and "Beta" (description "Second").                                                                                       │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                │New file not yet staged.
+⏺ Write(w250.txt)                                                                                                                                               │Run `git add :/full.txt` to see line counts.
+  ⎿  Wrote 1 line to w250.txt                                                                                                                                   │
+      1 x                                                                                                                                                       │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                │w150.txt (untracked)
+⏺ Declined to answer Claude's questions:                                                                                                                        │────────────────────────────────────────────────────────────────────────────────────────
+  ⎿  · Which of these two options should the width probe pick, knowing that this question is long enough to wrap at the edge of the narrow chat column beside   │New file not yet staged.
+     the panel? (Alpha / Beta)                                                                                                                                  │Run `git add :/w150.txt` to see line counts.
+                                                                                                                                                                │
+❯ I rejected that on purpose, this is a layout test. Use the Write tool to write the file full.txt (content: y). Then call the AskUserQuestion tool again, one  │────────────────────────────────────────────────────────────────────────────────────────
+  question: header "Full", multiSelect true, question "Pick all that apply?", options "Alpha" (description "a") and "Beta" (description "b").                   │w250.txt (untracked)
+                                                                                                                                                                │────────────────────────────────────────────────────────────────────────────────────────
+⏺ Write(full.txt)                                                                                                                                               │New file not yet staged.
+  ⎿  Wrote 1 line to full.txt                                                                                                                                   │Run `git add :/w250.txt` to see line counts.
+      1 y                                                                                                                                                       │
+                                                                                                                                                                │+3 files edited before this session (show)
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+←  ☐ Full  ✔ Submit  →                                                                                                                                          │
+                                                                                                                                                                │
+Pick all that apply?                                                                                                                                            │
+                                                                                                                                                                │
+❯ 1. [ ] Alpha                                                                                                                                                  │
+         a                                                                                                                                                      │
+  2. [ ] Beta                                                                                                                                                   │
+         b                                                                                                                                                      │
+  3. [ ] Type something                                                                                                                                         │
+     Submit                                                                                                                                                     │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+  4. Chat about this                                                                                                                                            │
+                                                                                                                                                                │
+Enter to select · ↑/↓ to navigate · Esc to cancel                                                                                                               │

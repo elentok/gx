@@ -1,0 +1,50 @@
+
+ ▐▛███▛█   Claude Code v2.1.332
+▝▜██████▀  Haiku 5.5 · Claude Max
+ ▝▝   ▝▝   /private/tmp/qdq/proj
+
+
+❯ Call the AskUserQuestion tool now with exactly these two questions in one call and nothing else. Q1: header "A", question "First?", options "Yes" (description "y") and "No" (description "n"). Q2:
+  header "B", question "Second?", options "Yes" (description "y") and "No" (description "n"). Both multiSelect false.
+
+⏺ Declined to answer Claude's questions:
+  ⎿  · First? (Yes / No)
+     · Second? (Yes / No)
+
+❯ I rejected that on purpose, this is a layout test. Call AskUserQuestion with one question: header "Layout", question "Which layout?", options "Sidebar" with preview "┌────┐\n│ a  │\n└────┘" and
+  "Stacked" with preview "bbb". multiSelect false.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+ ☐ Layout
+
+Which layout?
+
+❯ 1. Sidebar                      ┌──────────────────────────────────────────┐
+  2. Stacked                      │ ┌────┐                                   │
+                                  │ │ a  │                                   │
+                                  │ └────┘                                   │
+                                  └──────────────────────────────────────────┘
+
+                                  Notes: press n to add notes
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel
