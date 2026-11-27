@@ -224,8 +224,8 @@ that order). Each takes one control with `fixture.controlClaude`, then a send en
 `/model opus` give the "May not have been sent" card (`maybe-sent`); `stall` and a plain send give the red "Send failed" card (`send-failed`);
 `unknownskill` and a send of `/my-skill` give the red "Unknown command" card (`unknown-command`). The prompt grace is 2 s. Data:
 `testutil/gxfixture/catalog/deliverscenarios.go`.
-The `deliver-launch-undecided`, `deliver-launch-rejected` and `deliver-launch-never-started` scenarios are a project with no session and one
-first-prompt knob each; a Go test creates the session with `gx agents create` and reads the card `Kind` (no flow starts them).
+The `deliver-launch-undecided`, `deliver-launch-rejected`, `deliver-launch-never-started`, `deliver-launch-pasted` and
+`deliver-launch-dropped` scenarios are a project with no session and one first-prompt knob each; a Go test creates the session with `gx agents create` and reads the card `Kind` (no flow starts them).
 The `context-window` scenario seeds Claude sessions at 40K, 90K, 128K and 170K tokens (output `transcripts` keys `green`, `yellow`,
 `orange`, `red`, plus `compact`, a session that ran `/compact`), a fresh one, a finished one, one with no transcript file, a Codex one, a
 Queue agent, a Design session at 128K and an open Triage. The server announces transcript growth only while a session works, so a flow
