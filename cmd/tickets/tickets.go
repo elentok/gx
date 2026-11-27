@@ -201,7 +201,7 @@ func newTicketsShowCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&showJSON, "json", false, "emit structured JSON instead of text")
 	cmd.Flags().StringVar(&showSection, "section", "", "print only this ## section, from the ticket or from every ticket of an epic that has it (use it instead of hand-built sed or head loops)")
 	cmd.Flags().BoolVar(&showExists, "exists", false, "with --section, print nothing and exit 0 if the section is present (on the ticket, or on any ticket of the epic), 1 if not")
-	cmd.Flags().StringVar(&showTickets, "tickets", "", "with --section on an epic, only these ticket numbers, e.g. 15-18,20")
+	cmd.Flags().StringVar(&showTickets, "tickets", "", "with --section on an epic, only these tickets: numbers, numeric ranges and single lettered ids, e.g. 15-18,20,21a")
 	cmd.Flags().BoolVar(&showBrief, "brief", false, "with an epic address, print only the ticket lines (address, status, type, title)")
 	cmd.MarkFlagsMutuallyExclusive("json", "section")
 	cmd.MarkFlagsMutuallyExclusive("brief", "json")

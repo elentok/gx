@@ -141,7 +141,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 
 func TestSectionReadUsesTicketsFlag(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/SKILL.md",
-		"gx tickets show <epic> --section Results --tickets 31-46", "hand-built `sed` or `head` loops over")
+		"gx tickets show <epic> --section Results --tickets 31-46", "hand-built `sed` or `head` loops over",
+		"`--tickets 31-46,18b,21c1`")
 	checkAnchors(t, "gx-code-review/SKILL.md",
 		`gx tickets show <epic> --section "Spec deviations"`, "--tickets", "hand-built `sed` or `head` loops over")
 }

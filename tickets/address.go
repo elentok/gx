@@ -122,8 +122,14 @@ func ParseAddress(s string, ctx AddressContext) (Address, error) {
 	if epic == "" {
 		return Address{}, &AddressError{CodeEpicRequired, fmt.Sprintf("%q names no epic and the current directory is not inside one", s)}
 	}
+	return Address{Project: project, Epic: epic, ID: PadID(id)}, nil
+}
+
+// PadID zero-pads a ticket id to the two digits ids are stored with ("6a" is
+// "06a"). The id must start with a digit.
+func PadID(id string) string {
 	if len(id) == 1 || id[1] < '0' || id[1] > '9' {
-		id = "0" + id // ids are stored zero-padded to two digits; the regex guarantees a digit lead
+		return "0" + id
 	}
-	return Address{Project: project, Epic: epic, ID: id}, nil
+	return id
 }

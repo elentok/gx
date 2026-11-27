@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -68,7 +69,7 @@ func runTicketsShow(dirs config.Dirs, cwd, addr string, opts showOptions, w io.W
 
 func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Writer) error {
 	jsonOut, brief, section := opts.JSON, opts.Brief, opts.Section
-	filter, err := parseTicketNumbers(opts.Tickets)
+	filter, err := parseTicketFilter(opts.Tickets)
 	if err != nil {
 		return err
 	}
@@ -138,35 +139,53 @@ func resolveEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, p
 	return root, project, path, nil
 }
 
-// parseTicketNumbers parses a --tickets value such as "15-18,20" into a set of
-// ticket numbers. An empty value returns nil, meaning every ticket.
-func parseTicketNumbers(s string) (map[int]bool, error) {
+// ticketFilter is a parsed --tickets value. A number selects every ticket with
+// that number, a lettered id only the ticket with exactly that id.
+type ticketFilter struct {
+	numbers map[int]bool
+	ids     map[string]bool
+}
+
+func (f *ticketFilter) selects(t tickets.Ticket) bool {
+	return f.numbers[t.Number] || f.ids[t.Identifier]
+}
+
+var letteredIDRe = regexp.MustCompile(`^\d+[[:alpha:]]\d*$`)
+
+// parseTicketFilter parses a --tickets value such as "15-18,20,21a". An empty
+// value returns nil, meaning every ticket.
+func parseTicketFilter(s string) (*ticketFilter, error) {
 	if s == "" {
 		return nil, nil
 	}
-	set := map[int]bool{}
+	f := &ticketFilter{numbers: map[int]bool{}, ids: map[string]bool{}}
 	for part := range strings.SplitSeq(s, ",") {
-		lo, hi, isRange := strings.Cut(strings.TrimSpace(part), "-")
+		entry := strings.TrimSpace(part)
+		if letteredIDRe.MatchString(entry) {
+			f.ids[tickets.PadID(entry)] = true
+			continue
+		}
+		lo, hi, isRange := strings.Cut(entry, "-")
 		from, err := strconv.Atoi(lo)
 		to := from
 		if err == nil && isRange {
 			to, err = strconv.Atoi(hi)
 		}
 		if err != nil || from < 0 || to < from {
-			return nil, fmt.Errorf("--tickets: bad entry %q, want numbers or ranges like 15-18,20", part)
+			return nil, fmt.Errorf("--tickets: bad entry %q, want numbers or ranges like 15-18,20, with lettered ids listed one by one (18b,21c1)", entry)
 		}
 		for n := from; n <= to; n++ {
-			set[n] = true
+			f.numbers[n] = true
 		}
 	}
-	return set, nil
+	return f, nil
 }
 
 // showEpicSection prints the named section of the epic's own body, then of
-// each of the epic's tickets (limited to the numbers in filter when it is
+// each of the epic's tickets (limited to the ones filter selects when it is
 // non-nil). A section found nowhere is an error unless it is optional; with
 // exists the caller reports absence through the exit code instead.
-func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter map[int]bool, exists bool, w io.Writer) error {
+func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter *ticketFilter, exists bool, w io.Writer) error {
 	root, project, _, err := resolveEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
@@ -187,7 +206,7 @@ func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filte
 			}
 		}
 		for _, t := range epic.Tickets {
-			if filter != nil && !filter[t.Number] {
+			if filter != nil && !filter.selects(t) {
 				continue
 			}
 			if t.ReadErr == "" && schema.HasSection(t.Body, section) {

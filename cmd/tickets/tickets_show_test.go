@@ -318,6 +318,44 @@ func TestExecute_TicketsShow_SectionTicketsFilterNarrowsEpic(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_SectionTicketsFilterTakesLetteredIDs(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	issues := filepath.Join(project, "epic", "issues")
+	for _, id := range []string{"08", "09", "09a", "09b", "09b1"} {
+		testutil.WriteFile(t, issues, id+"-t"+id+".md",
+			"---\nid: \""+id+"\"\nstatus: done\ntype: implement\n---\n\n# "+id+" — T"+id+"\n\n## Spec deviations\n\n- note "+id+"\n")
+	}
+	want := "mine:epic/08  T08\n- note 08\n\nmine:epic/09b  T09b\n- note 09b\n\n"
+	for _, c := range []struct {
+		filter  string
+		want    string
+		wantErr string
+	}{
+		{filter: "8,09b", want: want},
+		{filter: "8, 9b", want: want},
+		{filter: "9a-9b", wantErr: "lettered ids listed one by one"},
+		{filter: "9-9b", wantErr: "lettered ids listed one by one"},
+		{filter: "x", wantErr: "bad entry"},
+		{filter: "9bc", wantErr: "bad entry"},
+	} {
+		t.Run(c.filter, func(t *testing.T) {
+			out, err := runIn(t, repo, "tickets", "show", "epic", "--section", "Spec deviations", "--tickets", c.filter)
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Errorf("error %v, want one containing %q", err, c.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != c.want {
+				t.Errorf("printed\n%q\nwant\n%q", out, c.want)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsShow_ExistsReportsASectionByExitCode(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	issues := filepath.Join(project, "epic", "issues")
