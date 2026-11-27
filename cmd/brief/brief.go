@@ -30,6 +30,9 @@ type Deps struct {
 	Sample brief.SampleFunc
 	// Delegation re-runs a gx checkout's own build; nil never does.
 	Delegation *selfbuild.Delegation
+	// Signals delivers the signals that interrupt a --base run, until the
+	// returned func is called; nil listens to the process's own.
+	Signals func() (<-chan os.Signal, func())
 }
 
 // DefaultDeps is the production wiring: the zero value of every hook.
@@ -100,6 +103,13 @@ process and one log per run, under the proc-cap protection. It prints
 Exit 0 when all pass, 1 on any failure, 2 if a run could not execute.
 --parallel (default 1, at most 4) is read only together with --repeat; alone
 it is go test's own -parallel flag.
+
+go-test takes --base <ref> (the target branch, such as main): the run happens
+at git merge-base <ref> HEAD, in a temp worktree outside the repo that is
+removed afterwards. Uncommitted changes are not in it. The report starts with
+the base commit, and exit codes are the same as without it. Open follow-ups
+naming a test of -run (or, with no name there, a failed test) are printed, and
+the run happens anyway. It combines with --repeat: one worktree, N runs.
 
 go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.
@@ -237,6 +247,13 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	if slices.Contains(args[1:], "-C") {
 		return briefUsageError(c, "put -C before the tool: gx brief -C <dir> "+args[0])
 	}
+	toolArgs, baseRef, onBase := extractFlag(args[1:], "--base")
+	if onBase && args[0] != "go-test" {
+		return briefUsageError(c, "--base works only with go-test")
+	}
+	if onBase && baseRef == "" {
+		return briefUsageError(c, "--base needs a ref")
+	}
 	dir, err := resolveDir(d, dir)
 	if err != nil {
 		return err
@@ -261,7 +278,7 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	if err != nil {
 		return err
 	}
-	toolArgs, rep, err := splitRepeat(args[1:])
+	toolArgs, rep, err := splitRepeat(toolArgs)
 	if err != nil {
 		return briefUsageError(c, err.Error())
 	}
@@ -271,9 +288,12 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	o := brief.Options{Dir: dir, Args: toolArgs, CDir: cFlag, DataDir: dataDir, StateDir: stateDir, Out: c.OutOrStdout(),
 		Env: d.Env.Env, CheckRun: d.Dirs().Getenv(brief.EnvCheckRun), CheckKind: d.Dirs().Getenv(brief.EnvCheckKind), Sample: d.Sample}
 	var code int
-	if rep.n > 0 {
-		code = brief.Repeat(tool, o, rep.n, rep.parallel)
-	} else {
+	switch {
+	case onBase:
+		code = runOnBase(d, tool, o, baseRef, rep)
+	case rep.n > 0:
+		code, _ = brief.Repeat(tool, o, rep.n, rep.parallel)
+	default:
 		code = brief.Run(tool, o)
 	}
 	if code != brief.ExitPass {

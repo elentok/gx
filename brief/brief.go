@@ -146,6 +146,8 @@ type Outcome struct {
 	// that fail a run whose tests all passed: a count line, then the first
 	// message and frame. Empty when there are none.
 	Unhandled string
+	// NoMatch is a passing run whose -run filter matched no test.
+	NoMatch bool
 	// LogPath is the run's log file; empty when none was created.
 	LogPath string
 	// Err is why the run could not execute (exit 2); empty otherwise.
@@ -174,6 +176,11 @@ type Options struct {
 	Attempt int
 	// Sample reads the machine load and process count; nil means SystemSample.
 	Sample SampleFunc
+	// BaseRef is the --base ref of a run in a base checkout, empty otherwise.
+	BaseRef string
+	// Stop, once closed, interrupts the running child and its process group and
+	// starts no further run; nil never does.
+	Stop <-chan struct{}
 }
 
 // EnvCheckRun and EnvCheckKind carry a `gx check` run and kind to its children.
@@ -297,6 +304,11 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	fail := func(msg string) (int, Outcome) {
 		return cantRun(o.Out, msg), Outcome{LogPath: logPath, Err: msg}
 	}
+	select {
+	case <-o.Stop:
+		return fail("interrupted")
+	default:
+	}
 	dir, err := filepath.Abs(o.Dir)
 	if err != nil {
 		return fail(err.Error())
@@ -346,7 +358,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	run := func() ([]byte, int, error) {
 		releaseGate := registerGoBuild(tool, o.StateDir)
 		defer releaseGate()
-		return execute(plan.Bin, plan.Argv, runDir, withDefaults(o.Env, plan.Env), logFile, hang)
+		return execute(plan.Bin, plan.Argv, runDir, withDefaults(o.Env, plan.Env), logFile, hang, o.Stop)
 	}
 	out, exit, err := run()
 	cacheLost := false
@@ -417,6 +429,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	entry.nameTests(tool.Name(), runDir)
 	outcome.Tests = slices.Clone(entry.Tests)
 	outcome.TestDurations = entry.TestDurations
+	outcome.NoMatch = exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 && runFilter(tool, o.Args) != ""
 	if err := appendIndex(indexPath, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
 	}
@@ -438,6 +451,8 @@ func hangLimit(tool Tool, env []string) time.Duration {
 }
 
 func isGoTool(tool Tool) bool { return strings.HasPrefix(tool.Name(), "go-") }
+
+const notOnBaseMessage = "brief: the test does not exist on the base"
 
 const lostCacheMessage = "brief: the Go build cache was lost (deleted while the build ran), twice. This is not a code error: run the command again."
 
@@ -467,17 +482,18 @@ func registerGoBuild(tool Tool, stateDir string) (release func()) {
 //
 // A positive hang makes it watch the `go test -json` stream and interrupt the
 // run when a test runs longer; the hung test is then appended as a failed one.
-func execute(exe string, argv []string, dir string, env []string, logFile io.Writer, hang time.Duration) (out []byte, exit int, err error) {
+// Closing interrupt (may be nil) interrupts the run too.
+func execute(exe string, argv []string, dir string, env []string, logFile io.Writer, hang time.Duration, interrupt <-chan struct{}) (out []byte, exit int, err error) {
 	var buf bytes.Buffer
 	w := io.MultiWriter(&buf, logFile)
-	var stop <-chan struct{}
+	stop := interrupt
 	var watcher *hangWatcher
 	if hang > 0 {
 		watcher = newHangWatcher(hang)
-		stop = watcher.stop
 		done := make(chan struct{})
 		defer close(done)
 		go watcher.watch(done)
+		stop = eitherClosed(watcher.stop, interrupt, done)
 		w = io.MultiWriter(w, watcher)
 	}
 	cmd := exec.Command(exe, argv...)
@@ -507,6 +523,25 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 	return buf.Bytes(), exit, nil
 }
 
+// eitherClosed returns a channel closed once a or b is (a nil one never is).
+// Closing done ends the wait.
+func eitherClosed(a, b, done <-chan struct{}) <-chan struct{} {
+	if b == nil {
+		return a
+	}
+	either := make(chan struct{})
+	go func() {
+		select {
+		case <-a:
+		case <-b:
+		case <-done:
+			return
+		}
+		close(either)
+	}()
+	return either
+}
+
 // report prints the final lines of a run and returns the process exit code.
 func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int {
 	dur := (time.Duration(e.DurationMS) * time.Millisecond).Round(10 * time.Millisecond)
@@ -524,7 +559,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		} else {
 			fmt.Fprintf(o.Out, "FAIL %s: %d failed in %s\n", tool.Name(), len(outcome.Failures), dur)
 			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, logHint(tool, e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
-			printRerun(o.Out, tool, o.CDir, o.Args, outcome.Failures)
+			printRerun(o.Out, tool, o.CDir, o.BaseRef, o.Args, outcome.Failures)
 		}
 		renderSlowest(tool, o.Out, outcome.TestDurations, true)
 		fmt.Fprintln(o.Out, e.Log)
@@ -532,7 +567,11 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 	case len(outcome.Listing) > 0:
 		fmt.Fprintf(o.Out, "LIST %s: %d tests\n%s\n%s\n", tool.Name(), len(outcome.Listing), strings.Join(outcome.Listing, "\n"), e.Log)
 	case outcome.Units == 0 && runFilter(tool, o.Args) != "":
-		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n%s\n", tool.Name(), runFilter(tool, o.Args), dur, e.Log)
+		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
+		if o.BaseRef != "" {
+			fmt.Fprintln(o.Out, notOnBaseMessage)
+		}
+		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail
 	case outcome.Units == 0:
 		fmt.Fprintf(o.Out, "PASS %s: no tests ran in %s\n%s\n", tool.Name(), dur, e.Log)

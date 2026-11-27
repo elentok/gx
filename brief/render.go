@@ -386,11 +386,14 @@ const maxRerunChars = 1000
 // printRerun prints the copy-ready command that re-runs only the failures.
 // Past the cap it re-runs the largest prefix of failures that fits, since the
 // long part is one name-filter argument that cannot be sliced.
-func printRerun(w io.Writer, tool Tool, cDir string, callerArgs []string, failures []Unit) {
+func printRerun(w io.Writer, tool Tool, cDir, baseRef string, callerArgs []string, failures []Unit) {
 	build := func(n int) string {
 		re := tool.RerunArgs(callerArgs, failures[:n])
 		if re == nil {
 			return ""
+		}
+		if baseRef != "" {
+			re = append([]string{"--base", baseRef}, re...)
 		}
 		return rerunLine(tool.Name(), cDir, re)
 	}

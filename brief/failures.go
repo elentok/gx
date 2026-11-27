@@ -81,7 +81,7 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	fmt.Fprintf(w, "%d failed (%s)\n", len(failures), toolName)
 	renderUnitsText(w, failures, len(failures), nil, fullText)
 	if test != "" {
-		printRerun(w, tool, "", nil, failures)
+		printRerun(w, tool, "", "", nil, failures)
 	}
 	fmt.Fprintln(w, logPath)
 	return ExitFail

@@ -40,6 +40,12 @@ func MergeBase(dir, refA, refB string) (string, error) {
 	return out, err
 }
 
+// ShortHash returns the abbreviated hash of ref.
+func ShortHash(dir, ref string) (string, error) {
+	out, _, err := run.Exec(dir, []string{"rev-parse", "--short", ref})
+	return out, err
+}
+
 // CommitSubjects returns the subjects of fromExclusive..toRef, oldest first.
 func CommitSubjects(dir, fromExclusive, toRef string) ([]string, error) {
 	out, _, err := run.Exec(dir, []string{"log", "--reverse", "--format=%s", fromExclusive + ".." + toRef})

@@ -34,7 +34,7 @@ func TestRepeat_SummaryLogAndExit(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
 			o := Options{Dir: t.TempDir(), DataDir: t.TempDir(), Out: &out}
-			if got := Repeat(shellTool{script: tc.script}, o, 3, 1); got != tc.wantExit {
+			if got, _ := Repeat(shellTool{script: tc.script}, o, 3, 1); got != tc.wantExit {
 				t.Fatalf("exit = %d, want %d\n%s", got, tc.wantExit, out.String())
 			}
 			lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
@@ -75,7 +75,7 @@ func TestRepeat_SummaryLogAndExit(t *testing.T) {
 func TestRepeat_ParallelRunsEveryRun(t *testing.T) {
 	var out bytes.Buffer
 	o := Options{Dir: t.TempDir(), DataDir: t.TempDir(), Out: &out}
-	if got := Repeat(shellTool{script: "true"}, o, 6, 3); got != ExitPass {
+	if got, _ := Repeat(shellTool{script: "true"}, o, 6, 3); got != ExitPass {
 		t.Fatalf("exit = %d\n%s", got, out.String())
 	}
 	if !strings.HasPrefix(out.String(), "6 runs: 6 passed, 0 failed") {
@@ -89,7 +89,7 @@ func TestRepeat_ParallelRunsEveryRun(t *testing.T) {
 func TestRepeat_RunThatCannotExecuteExits2(t *testing.T) {
 	var out bytes.Buffer
 	o := Options{Dir: filepath.Join(t.TempDir(), "missing"), DataDir: t.TempDir(), Out: &out}
-	if got := Repeat(shellTool{script: "true"}, o, 2, 1); got != ExitCantRun {
+	if got, _ := Repeat(shellTool{script: "true"}, o, 2, 1); got != ExitCantRun {
 		t.Fatalf("exit = %d, want %d\n%s", got, ExitCantRun, out.String())
 	}
 	if !strings.Contains(out.String(), "2 runs: 0 passed, 0 failed, 2 could not run") {

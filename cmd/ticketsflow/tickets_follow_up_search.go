@@ -26,7 +26,7 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 		qs = append(qs, strings.Join(words, " "))
 	}
 	qs = append(qs, queries...)
-	if len(qs) == 0 || len(searchWords(qs)) == 0 {
+	if strings.TrimSpace(strings.Join(qs, "")) == "" {
 		return fmt.Errorf("follow-up search needs at least one word")
 	}
 	bare := len(queries) == 0
@@ -50,10 +50,9 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 				sort.SliceStable(ts, func(i, j int) bool { return newerID(ts[i].Identifier, ts[j].Identifier) })
 			}
 			for _, t := range ts {
-				haystack := strings.ToLower(t.Title + "\n" + schema.Section(t.Body, "Problem"))
 				matched := false
 				for i, q := range qs {
-					if containsAny(haystack, searchWords([]string{q})) {
+					if t.MentionsAny(q) {
 						hit[i], matched = true, true
 					}
 				}
@@ -109,23 +108,6 @@ func newerID(a, b string) bool {
 		return len(a) > len(b)
 	}
 	return a > b
-}
-
-func searchWords(words []string) []string {
-	var out []string
-	for _, w := range words {
-		out = append(out, strings.Fields(strings.ToLower(w))...)
-	}
-	return out
-}
-
-func containsAny(s string, words []string) bool {
-	for _, w := range words {
-		if strings.Contains(s, w) {
-			return true
-		}
-	}
-	return false
 }
 
 var closeReasonRe = regexp.MustCompile(`(?m)^- reason: (\S+)`)

@@ -121,7 +121,13 @@ func AddDetachedWorktree(repo Repo, newPath, ref string) error {
 	if err := excludeWorktreeDir(repo); err != nil {
 		return err
 	}
-	_, _, err := run.Exec(repo.Root, []string{"worktree", "add", "--detach", newPath, ref})
+	return AddScratchWorktree(repo.Root, newPath, ref)
+}
+
+// AddScratchWorktree is AddDetachedWorktree for a checkout outside the repo: it
+// leaves the repo's exclude file alone.
+func AddScratchWorktree(dir, newPath, ref string) error {
+	_, _, err := run.Exec(dir, []string{"worktree", "add", "--detach", newPath, ref})
 	return err
 }
 
