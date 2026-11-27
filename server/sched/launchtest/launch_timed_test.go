@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/nativerunner"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -76,12 +77,12 @@ func TestLaunchTimed_ASlowInstallCountsInTheDepsStep(t *testing.T) {
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	fake := runnerfake.NewRunner()
 	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), func(c *server.Config) {
-		c.InstallDeps = func(ctx context.Context, _, _ string, _ []string, _ func()) ([]string, time.Duration, time.Duration, error) {
+		c.InstallDeps = func(ctx context.Context, _, _ string, _ deps.SetupPlan) (deps.InstallResult, error) {
 			select {
 			case <-ctx.Done():
-				return nil, 0, 0, ctx.Err()
+				return deps.InstallResult{}, ctx.Err()
 			case <-time.After(wait):
-				return nil, 0, 0, nil
+				return deps.InstallResult{}, nil
 			}
 		}
 	})
@@ -114,13 +115,13 @@ func TestLaunchTimed_ASlowSetupCountsInTheSetupStep(t *testing.T) {
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	fake := runnerfake.NewRunner()
 	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), func(c *server.Config) {
-		c.InstallDeps = func(ctx context.Context, _, _ string, _ []string, onSetupStart func()) ([]string, time.Duration, time.Duration, error) {
-			onSetupStart()
+		c.InstallDeps = func(ctx context.Context, _, _ string, plan deps.SetupPlan) (deps.InstallResult, error) {
+			plan.OnStart()
 			select {
 			case <-ctx.Done():
-				return nil, 0, 0, ctx.Err()
+				return deps.InstallResult{}, ctx.Err()
 			case <-time.After(wait):
-				return nil, 0, 0, nil
+				return deps.InstallResult{}, nil
 			}
 		}
 	})

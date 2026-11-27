@@ -8,13 +8,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 )
 
 // installFailure is the fake install of a worktree whose dependencies will not install.
-func installFailure(_ context.Context, path, _ string, _ []string, _ func()) ([]string, time.Duration, time.Duration, error) {
-	return nil, 0, 0, errors.New("installing dependencies in " + path + ": boom")
+func installFailure(_ context.Context, path, _ string, _ deps.SetupPlan) (deps.InstallResult, error) {
+	return deps.InstallResult{}, errors.New("installing dependencies in " + path + ": boom")
 }
 
 // runFailingInstall queues ticket 01 of a fixture whose install fails and waits

@@ -388,10 +388,10 @@ func TestResolveCherryPickConflict_InstallsDepsInFeatureWorktreeBeforeLaunch(t *
 	var installedIn []string
 	var gotSetup []string
 	d.LoadSetup = func(string, string) ([]string, error) { return []string{"make gen"}, nil }
-	d.InstallDeps = func(_ context.Context, path, _ string, setup []string, _ func()) ([]string, time.Duration, time.Duration, error) {
+	d.InstallDeps = func(_ context.Context, path, _ string, plan deps.SetupPlan) (deps.InstallResult, error) {
 		installedIn = append(installedIn, path)
-		gotSetup = setup
-		return []string{"fake install"}, 0, 0, nil
+		gotSetup = plan.Commands
+		return deps.InstallResult{Commands: []string{"fake install"}}, nil
 	}
 	started := false
 	fakes.OnRunnerStart(d, func(agentrunner.StartOptions) error {
@@ -437,8 +437,8 @@ func TestResolveCherryPickConflict_SetupFailure_PausesAndKeepsTheWorktree(t *tes
 	d, _, _ := fakes.FakeDeps()
 	p := conflictParams(t, t.TempDir())
 	d.LoadSetup = func(string, string) ([]string, error) { return []string{"make gen"}, nil }
-	d.InstallDeps = func(context.Context, string, string, []string, func()) ([]string, time.Duration, time.Duration, error) {
-		return nil, 0, 0, errors.New("running setup in wt: setup boom")
+	d.InstallDeps = func(context.Context, string, string, deps.SetupPlan) (deps.InstallResult, error) {
+		return deps.InstallResult{}, errors.New("running setup in wt: setup boom")
 	}
 	fakes.OnRunnerStart(d, func(agentrunner.StartOptions) error {
 		t.Error("resolver launched despite a failed setup")
@@ -462,8 +462,8 @@ func TestResolveCherryPickConflict_InstallFailure_PausesWithoutLaunching(t *test
 	t.Parallel()
 	d, _, _ := fakes.FakeDeps()
 	p := conflictParams(t, t.TempDir())
-	d.InstallDeps = func(context.Context, string, string, []string, func()) ([]string, time.Duration, time.Duration, error) {
-		return nil, 0, 0, errors.New("install boom")
+	d.InstallDeps = func(context.Context, string, string, deps.SetupPlan) (deps.InstallResult, error) {
+		return deps.InstallResult{}, errors.New("install boom")
 	}
 	fakes.OnRunnerStart(d, func(agentrunner.StartOptions) error {
 		t.Error("resolver launched despite a failed install")

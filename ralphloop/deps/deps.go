@@ -324,8 +324,8 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 		TrailerMap:           history.TrailerMap,
 		RebaseOntoOrAbort:    rebaseOntoOrAbort,
 		WorktreeExists:       worktreeExists,
-		InstallDeps: CapInstalls(func(ctx context.Context, path, logDir string, setup []string, onSetupStart func()) ([]string, time.Duration, time.Duration, error) {
-			return installAndSetupWithin(ctx, path, overrides.Path, logDir, installTimeout, setup, onSetupStart)
+		InstallDeps: CapInstalls(func(ctx context.Context, path, logDir string, plan SetupPlan) (InstallResult, error) {
+			return installAndSetupWithin(ctx, path, overrides.Path, logDir, installTimeout, plan)
 		}),
 		LoadSetup: loadSetup,
 		ReadOccupancy: func(cwd, sessionID string) (int, bool, error) {

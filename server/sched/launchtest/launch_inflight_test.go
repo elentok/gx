@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -50,15 +51,15 @@ func startInflight(t *testing.T, epics map[string][]string, projectExtra, failFo
 	r := &inflightRig{store: store, release: make(chan struct{})}
 	t.Cleanup(func() { close(r.release) })
 	r.h = servertest.StartWithStore(t, store, cfg, func(c *server.Config) {
-		c.InstallDeps = func(ctx context.Context, path, _ string, _ []string, _ func()) ([]string, time.Duration, time.Duration, error) {
+		c.InstallDeps = func(ctx context.Context, path, _ string, _ deps.SetupPlan) (deps.InstallResult, error) {
 			if failFor != "" && strings.Contains(path, failFor) {
-				return nil, 0, 0, errors.New("boom")
+				return deps.InstallResult{}, errors.New("boom")
 			}
 			select {
 			case <-ctx.Done():
-				return nil, 0, 0, ctx.Err()
+				return deps.InstallResult{}, ctx.Err()
 			case <-r.release:
-				return nil, 0, 0, nil
+				return deps.InstallResult{}, nil
 			}
 		}
 	})

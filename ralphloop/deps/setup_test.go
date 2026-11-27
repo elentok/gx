@@ -22,7 +22,8 @@ func runSetupWithin(t *testing.T, repo, binDir, logDir string, budget time.Durat
 	var r setupResult
 	// The stub dir leads PATH; setup commands still need sleep, basename and touch.
 	binDir += ":/bin:/usr/bin"
-	r.commands, r.installTime, r.setupTime, r.err = installAndSetupWithin(context.Background(), repo, binDir, logDir, budget, setup, onStart)
+	res, err := installAndSetupWithin(context.Background(), repo, binDir, logDir, budget, SetupPlan{Commands: setup, OnStart: onStart})
+	r.commands, r.installTime, r.setupTime, r.err = res.Commands, res.Install, res.Setup, err
 	return r
 }
 
@@ -102,7 +103,8 @@ func TestInstallDependencies_Setup_HangingCommandIsCancelled(t *testing.T) {
 	cancelSoon := func() { time.AfterFunc(300*time.Millisecond, cancel) }
 
 	start := time.Now()
-	_, _, _, err := installAndSetupWithin(ctx, repo, binDir+":/bin:/usr/bin", "", time.Minute, []string{"sleep 5"}, cancelSoon)
+	_, err := installAndSetupWithin(ctx, repo, binDir+":/bin:/usr/bin", "", time.Minute,
+		SetupPlan{Commands: []string{"sleep 5"}, OnStart: cancelSoon})
 	want := "running setup in " + repo + ": sleep 5: install cancelled"
 	if err == nil || err.Error() != want {
 		t.Fatalf("error = %v, want %q", err, want)

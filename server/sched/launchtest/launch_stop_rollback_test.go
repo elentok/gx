@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -91,15 +92,15 @@ func TestLaunchStop_RollsBackAnInstallInFlightWithoutWaitingItOut(t *testing.T) 
 	t.Parallel()
 	entered := make(chan struct{})
 	var once atomic.Bool
-	install := func(ctx context.Context, _, _ string, _ []string, _ func()) ([]string, time.Duration, time.Duration, error) {
+	install := func(ctx context.Context, _, _ string, _ deps.SetupPlan) (deps.InstallResult, error) {
 		if once.CompareAndSwap(false, true) {
 			close(entered)
 		}
 		select {
 		case <-ctx.Done():
-			return nil, 0, 0, ctx.Err()
+			return deps.InstallResult{}, ctx.Err()
 		case <-time.After(30 * time.Second):
-			return nil, 0, 0, nil
+			return deps.InstallResult{}, nil
 		}
 	}
 	h, repo, ticketPath, took := stopMidLaunch(t, entered, func(c *server.Config) { c.InstallDeps = install })

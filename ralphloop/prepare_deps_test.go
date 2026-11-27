@@ -31,14 +31,14 @@ type installRecorder struct {
 	setupTime   time.Duration
 }
 
-func (r *installRecorder) install(_ context.Context, path, _ string, setup []string, hook func()) ([]string, time.Duration, time.Duration, error) {
+func (r *installRecorder) install(_ context.Context, path, _ string, plan deps.SetupPlan) (deps.InstallResult, error) {
 	r.paths = append(r.paths, path)
-	r.setup, r.hook = setup, hook
+	r.setup, r.hook = plan.Commands, plan.OnStart
 	commands := []string{"fake install"}
-	for _, s := range setup {
+	for _, s := range plan.Commands {
 		commands = append(commands, "setup: "+s)
 	}
-	return commands, r.installTime, r.setupTime, r.err
+	return deps.InstallResult{Commands: commands, Install: r.installTime, Setup: r.setupTime}, r.err
 }
 
 func depsInstalledEvent(t *testing.T, o OneIteration) runlog.Event {
@@ -366,13 +366,13 @@ func TestPrepareCommitless_NeverPassesTheSetupList(t *testing.T) {
 func TestPrepareIteration_WorktreeAddCompletesWhileAnotherInstallIsBlocked(t *testing.T) {
 	d, _, o := prepareDepsFixture(t)
 	entered, unblock := make(chan struct{}), make(chan struct{})
-	d.InstallDeps = func(ctx context.Context, _, _ string, _ []string, _ func()) ([]string, time.Duration, time.Duration, error) {
+	d.InstallDeps = func(ctx context.Context, _, _ string, _ deps.SetupPlan) (deps.InstallResult, error) {
 		close(entered)
 		select {
 		case <-unblock:
 		case <-ctx.Done():
 		}
-		return nil, 0, 0, nil
+		return deps.InstallResult{}, nil
 	}
 	done := make(chan error, 1)
 	go func() { _, err := PrepareIteration(d, o); done <- err }()

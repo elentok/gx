@@ -20,15 +20,13 @@ import (
 // before its first command. A list that cannot be read fails before any
 // install. skipSetup (the commitless worktree) runs no setup and loads no list.
 func installDepsIn(d deps.Deps, o OneIteration, path string, skipSetup bool) error {
-	var setup []string
-	onSetupStart := o.OnSetupStart
-	if skipSetup {
-		onSetupStart = nil
-	} else {
-		var err error
-		if setup, err = setupFor(d, o, path); err != nil {
+	var plan deps.SetupPlan
+	if !skipSetup {
+		setup, err := setupFor(d, o, path)
+		if err != nil {
 			return err
 		}
+		plan = deps.SetupPlan{Commands: setup, OnStart: o.OnSetupStart}
 	}
 	ctx := o.Context
 	if ctx == nil {
@@ -37,7 +35,7 @@ func installDepsIn(d deps.Deps, o OneIteration, path string, skipSetup bool) err
 	if o.OnDepsStart != nil {
 		o.OnDepsStart()
 	}
-	commands, installTime, setupTime, err := d.InstallDeps(ctx, path, o.ScratchDir, setup, onSetupStart)
+	result, err := d.InstallDeps(ctx, path, o.ScratchDir, plan)
 	if err != nil {
 		return err
 	}
@@ -49,10 +47,10 @@ func installDepsIn(d deps.Deps, o OneIteration, path string, skipSetup bool) err
 		Ticket: o.Ticket.Identifier,
 		Agent:  o.Agent,
 		Cwd:    path,
-		Reason: strings.Join(commands, "; "),
+		Reason: strings.Join(result.Commands, "; "),
 
-		DepsStep:  installTime,
-		SetupStep: setupTime,
+		DepsStep:  result.Install,
+		SetupStep: result.Setup,
 	})
 	return nil
 }

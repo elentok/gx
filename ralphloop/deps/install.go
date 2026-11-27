@@ -84,34 +84,34 @@ func installAll(ctx context.Context, path string, dirs []lockfileDir, pathEnv, l
 
 // installAndSetupWithin is installDependenciesWithin followed by the setup
 // shell commands, all inside one budget. Setup runs even when no lockfile is
-// tracked, but never after a failed install. onSetupStart (may be nil) is
-// called once between the two, and only when setup is non-empty. The commands
-// list ends with one "setup: <command>" entry per setup command.
-func installAndSetupWithin(parent context.Context, path, pathEnv, logDir string, budget time.Duration, setup []string, onSetupStart func()) ([]string, time.Duration, time.Duration, error) {
+// tracked, but never after a failed install. See InstallFunc for the plan and
+// the result; a failed call reports no commands.
+func installAndSetupWithin(parent context.Context, path, pathEnv, logDir string, budget time.Duration, plan SetupPlan) (InstallResult, error) {
 	dirs, err := lockfileDirs(path)
 	if err != nil {
-		return nil, 0, 0, installError(path, err)
+		return InstallResult{}, installError(path, err)
 	}
 	ctx, cancel := context.WithTimeout(parent, budget)
 	defer cancel()
 	start := time.Now()
 	commands, err := installAll(ctx, path, dirs, pathEnv, logDir)
-	installTime := time.Since(start)
-	if err != nil || len(setup) == 0 {
-		return commands, installTime, 0, err
+	result := InstallResult{Commands: commands, Install: time.Since(start)}
+	if err != nil || len(plan.Commands) == 0 {
+		return result, err
 	}
-	if onSetupStart != nil {
-		onSetupStart()
+	if plan.OnStart != nil {
+		plan.OnStart()
 	}
 	start = time.Now()
-	for _, line := range setup {
+	for _, line := range plan.Commands {
 		if out, err := runSetup(ctx, path, line, pathEnv); err != nil {
-			return nil, installTime, 0, fmt.Errorf("running setup in %s: %w", path,
+			return InstallResult{Install: result.Install}, fmt.Errorf("running setup in %s: %w", path,
 				describeInstallFailure(ctx, path, []string{line}, out, err, logDir))
 		}
-		commands = append(commands, "setup: "+line)
+		result.Commands = append(result.Commands, "setup: "+line)
 	}
-	return commands, installTime, time.Since(start), nil
+	result.Setup = time.Since(start)
+	return result, nil
 }
 
 func installError(dir string, err error) error {
@@ -290,24 +290,39 @@ const maxConcurrentInstalls = 2
 
 var installSlots = make(chan struct{}, maxConcurrentInstalls)
 
+// SetupPlan is the setup to run after the install.
+type SetupPlan struct {
+	// Commands are shell lines, run one after the other.
+	Commands []string
+	// OnStart (may be nil) is called once before the first command and never
+	// when Commands is empty.
+	OnStart func()
+}
+
+// InstallResult is what an install did.
+type InstallResult struct {
+	// Commands lists the installs, then one "setup: <command>" entry per setup
+	// command.
+	Commands []string
+	// Install and Setup are the time spent on each part.
+	Install, Setup time.Duration
+}
+
 // InstallFunc installs the dependencies of the worktree at path, then runs the
-// setup shell commands there, one after the other. onSetupStart (may be nil)
-// is called once before the first setup command and never when setup is empty.
-// commands lists the installs, then one "setup: <command>" entry per setup
-// command; the durations are the time spent on each part.
-type InstallFunc func(ctx context.Context, path, logDir string, setup []string, onSetupStart func()) (commands []string, installTime, setupTime time.Duration, err error)
+// plan's setup commands there.
+type InstallFunc func(ctx context.Context, path, logDir string, plan SetupPlan) (InstallResult, error)
 
 // CapInstalls makes install wait for one of the shared install slots. The slot
 // is held per call, outside any worktree lock the caller takes.
 func CapInstalls(install InstallFunc) InstallFunc {
-	return func(ctx context.Context, path, logDir string, setup []string, onSetupStart func()) ([]string, time.Duration, time.Duration, error) {
+	return func(ctx context.Context, path, logDir string, plan SetupPlan) (InstallResult, error) {
 		select {
 		case installSlots <- struct{}{}:
 		case <-ctx.Done():
-			return nil, 0, 0, installError(path, fmt.Errorf("install cancelled while waiting for a slot: %w", ctx.Err()))
+			return InstallResult{}, installError(path, fmt.Errorf("install cancelled while waiting for a slot: %w", ctx.Err()))
 		}
 		defer func() { <-installSlots }()
-		return install(ctx, path, logDir, setup, onSetupStart)
+		return install(ctx, path, logDir, plan)
 	}
 }
 
