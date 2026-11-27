@@ -1,14 +1,9 @@
-package skills
+package skilltext
 
 import (
 	"strings"
 	"testing"
 )
-
-// normalizeSpace collapses every whitespace run (including line wraps) to one space.
-func normalizeSpace(s string) string {
-	return strings.Join(strings.Fields(s), " ")
-}
 
 // checkAnchors fails for each phrase missing from the file, ignoring whitespace differences.
 func checkAnchors(t *testing.T, path string, wants ...string) {

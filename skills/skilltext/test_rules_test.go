@@ -1,4 +1,4 @@
-package skills
+package skilltext
 
 import (
 	"fmt"
@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/skills"
 )
 
 // checkRuleHeadings fails when the skill has no `##` rule heading or when a
@@ -169,7 +171,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 	checkAnchors(t, "../.ai/index.md", "`gx-only-e2es`")
 	checkAnchors(t, "../playwrightguard/budget_test.go", "gx-only-e2es")
 	checkAnchors(t, "../playwrightguard/playwrightguard_test.go", "gx-only-e2es")
-	names, err := BundleSkillNames()
+	names, err := skills.BundleSkillNames()
 	if err != nil {
 		t.Fatal(err)
 	}

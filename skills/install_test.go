@@ -19,15 +19,6 @@ func writeSourceFile(t *testing.T, dir, relPath, content string) SourceFile {
 	return SourceFile{RelPath: relPath, AbsPath: abs}
 }
 
-func readFile(t *testing.T, path string) string {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("ReadFile(%s): %v", path, err)
-	}
-	return string(data)
-}
-
 func TestInstallCreatesAgentRootsAndCopiesFiles(t *testing.T) {
 	srcDir := t.TempDir()
 	root := filepath.Join(t.TempDir(), "does", "not", "exist", "yet")

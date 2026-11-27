@@ -184,7 +184,7 @@ Write web commands as `gx brief -C webui vitest <paths>` and `gx brief -C webui 
 For a package near a `sizeguard` limit, name its line cap in Test seams.
 
 For a ticket that changes **skill text**, the seam is one shared test file per skill area (extend the
-existing one, e.g. `skills/mock_rules_test.go`), and each phrase is asserted once. Name the anchors as
+existing one, e.g. `skills/skilltext/mock_rules_test.go`), and each phrase is asserted once. Name the anchors as
 structural (headings, link paths, selector names, numbers), never long prose.
 
 For a **bug-fix ticket**, the regression seam must also say "the test must fail on the old code" and

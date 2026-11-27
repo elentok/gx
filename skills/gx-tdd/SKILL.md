@@ -58,7 +58,7 @@ what you tried and why it stayed green under `## Spec deviations`. Keep the gree
 
 **Tests on skill text pin structure, not prose.** Collapse whitespace (newlines included) in both the
 skill text and the expected phrase, so a reflow never breaks the test. In Go, reuse `normalizeSpace`
-and `checkAnchors` from `skills/mock_rules_test.go`. Pin only structural anchors: headings, link
+and `checkAnchors` from `skills/skilltext/mock_rules_test.go`. Pin only structural anchors: headings, link
 paths, selector names, numbers. Assert a phrase once, in one shared test file per skill area.
 
 You can't test everything — agreeing the seams up front (in the ticket) is how testing effort goes

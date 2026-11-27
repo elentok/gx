@@ -219,7 +219,7 @@ func TestEmbeddedBundleIncludesEverySkillDir(t *testing.T) {
 		embedded[strings.SplitN(f, "/", 2)[0]] = true
 	}
 	for _, e := range entries {
-		if !e.IsDir() {
+		if !e.IsDir() || e.Name() == goPackageDir {
 			continue
 		}
 		if !embedded[e.Name()] {
@@ -501,7 +501,7 @@ func bundleSkillNames(t *testing.T) map[string]bool {
 	}
 	names := map[string]bool{}
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && e.Name() != goPackageDir {
 			names[e.Name()] = true
 		}
 	}
@@ -929,30 +929,6 @@ func TestInvestigateHasNoNudgeGrant(t *testing.T) {
 			t.Errorf("gx-investigate/SKILL.md grants a nudge: %q", line)
 		}
 	}
-}
-
-// bundleMarkdownFiles is every markdown file in the bundle directory, not
-// just requiredFiles — a skill that isn't a required runtime file still
-// instructs an agent.
-func bundleMarkdownFiles(t *testing.T) []string {
-	t.Helper()
-	var found []string
-	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if !d.IsDir() && strings.HasSuffix(path, ".md") {
-			found = append(found, path)
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatalf("walking bundle: %v", err)
-	}
-	if len(found) == 0 {
-		t.Fatal("no markdown files found in bundle")
-	}
-	return found
 }
 
 // representativeTicket exercises the exact shape gx-to-tickets/SKILL.md's
