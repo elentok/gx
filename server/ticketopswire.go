@@ -21,7 +21,6 @@ func newTicketOps(s *Server) *ticketops.Ops {
 }
 
 // FreshTicket loads addr's ticket, and its epic, straight from disk.
-// It is the root's harness.Host method.
 func (s *Server) FreshTicket(addr tickets.Address) (tickets.Epic, tickets.Ticket, bool) {
 	return s.writer.FreshTicket(addr)
 }

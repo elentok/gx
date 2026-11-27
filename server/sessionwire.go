@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/webpush"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
 )
 
 // sessionPush is the push sink of callers that have not merged yet (tickets,
@@ -110,6 +111,10 @@ func (h sessionHost) FindTicket(address string) (queue.TicketRef, bool, error) {
 }
 
 // CodexRolloutExists is the sessions rollouts lookup, served by the launcher.
+func (h sessionHost) OwnEpicTicket(addr tickets.Address) (tickets.Ticket, bool) {
+	return h.writer.OwnEpicTicket(addr)
+}
+
 func (h sessionHost) CodexRolloutExists(cwd, id string) bool {
 	return h.launcher.CodexRolloutExists(cwd, id)
 }

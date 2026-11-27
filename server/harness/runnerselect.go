@@ -69,7 +69,7 @@ func (h *Harness) IterationRunner(addr tickets.Address) (agentrunner.Runner, err
 		return h.RunnerOf(run)
 	}
 	agentKind := h.DefaultHarness(addr.Project)
-	if _, t, ok := h.host.FreshTicket(addr); ok {
+	if t, ok := h.host.OwnEpicTicket(addr); ok {
 		agentKind = h.ResolveTicket(addr, t).Harness
 	}
 	return h.LaunchRunner(addr.Project, agentKind), nil

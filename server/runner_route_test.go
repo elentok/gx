@@ -2,11 +2,15 @@ package server
 
 import (
 	"errors"
+	"log/slog"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
 	harnesschoice "github.com/elentok/gx/server/harness"
+	"github.com/elentok/gx/server/projects"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
+	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
@@ -19,12 +23,14 @@ type namedRunner struct {
 
 func (r *namedRunner) Name() string { return r.name }
 
-// fakeHarnessHost is a harnesschoice.Host with no sessions and no tickets on disk.
-type fakeHarnessHost struct{}
+// fakeHarnessHost is a harnesschoice.Host with no sessions, whose tickets are
+// the ones in agents: address to the ticket's `agent:`.
+type fakeHarnessHost struct{ agents map[string]string }
 
 func (fakeHarnessHost) ListSessions() ([]wire.SessionInfo, error) { return nil, nil }
-func (fakeHarnessHost) FreshTicket(tickets.Address) (tickets.Epic, tickets.Ticket, bool) {
-	return tickets.Epic{}, tickets.Ticket{}, false
+func (h fakeHarnessHost) OwnEpicTicket(addr tickets.Address) (tickets.Ticket, bool) {
+	agent, ok := h.agents[addr.String()]
+	return tickets.Ticket{Agent: agent}, ok
 }
 
 // routingServer is configured with headless and can also build pty;
@@ -105,6 +111,32 @@ func TestLiveSession_UnbuildableRunnerHasNoLiveSession(t *testing.T) {
 	runner, _, ok, err := h.LiveSession(addr)
 	if runner != nil || ok || err != nil {
 		t.Errorf("LiveSession = %v, %v, %v; want no runner, not ok, no error", runner, ok, err)
+	}
+}
+
+func TestIterationRunner_UntrackedTicketFollowsItsOwnEpicRead(t *testing.T) {
+	t.Parallel()
+	reg, _, err := runs.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
+	store := t.TempDir()
+	set := &settings.Holder{}
+	set.Store(&settings.Settings{})
+	h := harnesschoice.New(harnesschoice.Deps{
+		Host:     fakeHarnessHost{agents: map[string]string{addr.String(): "codex"}},
+		Registry: reg,
+		Queue:    &queue.Queue{},
+		Projects: projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, slog.Default(), nil, set, nil, nil),
+		Config: harnesschoice.Config{
+			Runner:    &namedRunner{name: "headless"},
+			RunnerFor: func(name, _ string) agentrunner.Runner { return &namedRunner{name: name} },
+		},
+	})
+	r, err := h.IterationRunner(addr)
+	if err != nil || r.Name() != "pty" {
+		t.Errorf("IterationRunner = %v, %v; want pty, which hosts a codex ticket", r, err)
 	}
 }
 

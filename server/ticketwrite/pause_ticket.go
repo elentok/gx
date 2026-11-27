@@ -114,10 +114,29 @@ func (w *Writer) FreshTicket(addr tickets.Address) (tickets.Epic, tickets.Ticket
 	if !ok {
 		return tickets.Epic{}, tickets.Ticket{}, false
 	}
+	t, ok := ticketIn(e, addr.ID)
+	if !ok {
+		return tickets.Epic{}, tickets.Ticket{}, false
+	}
+	return e, t, true
+}
+
+// OwnEpicTicket loads addr's ticket from disk, reading only its own epic, for
+// pollers that cannot afford a project load. Whole-epic blockers stay
+// unresolved, so status, holds and counts need FreshTicket.
+func (w *Writer) OwnEpicTicket(addr tickets.Address) (tickets.Ticket, bool) {
+	dir, err := w.d.Projects.Dir(addr.Project)
+	if err != nil {
+		return tickets.Ticket{}, false
+	}
+	return ticketIn(tickets.LoadEpic(dir, addr.Epic), addr.ID)
+}
+
+func ticketIn(e tickets.Epic, id string) (tickets.Ticket, bool) {
 	for _, t := range e.Tickets {
-		if t.Identifier == addr.ID {
-			return e, t, true
+		if t.Identifier == id {
+			return t, true
 		}
 	}
-	return tickets.Epic{}, tickets.Ticket{}, false
+	return tickets.Ticket{}, false
 }

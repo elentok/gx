@@ -339,8 +339,8 @@ func (noBack) BusyAddresses() []string { return nil }
 type noHost struct{}
 
 func (noHost) ListSessions() ([]wire.SessionInfo, error) { return nil, nil }
-func (noHost) FreshTicket(tickets.Address) (tickets.Epic, tickets.Ticket, bool) {
-	return tickets.Epic{}, tickets.Ticket{}, false
+func (noHost) OwnEpicTicket(tickets.Address) (tickets.Ticket, bool) {
+	return tickets.Ticket{}, false
 }
 
 // Cancelling may remove the last ticket not done, so the epic check runs once

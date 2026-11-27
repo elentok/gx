@@ -20,7 +20,7 @@ import (
 // a fake.
 type Host interface {
 	ListSessions() ([]wire.SessionInfo, error)
-	FreshTicket(addr tickets.Address) (tickets.Epic, tickets.Ticket, bool)
+	OwnEpicTicket(addr tickets.Address) (tickets.Ticket, bool)
 }
 
 // Config is the part of the server Config the harness choice reads.
