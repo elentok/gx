@@ -56,6 +56,9 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`<state>: pass <mock.png> <built.png> | <mock selector> | <built selector>`",
 			"the state is `unchecked` with that reason, never `pass`",
 			"prints one line per image it validated",
+			"## Projects without the gx fixture",
+			"`skipped: no gx fixture`",
+			"`pnpm run <script>`",
 		}},
 		{"ui check build", "gx-ui-check/SKILL.md", []string{
 			"go run ./testutil/gxfixture [--hold] <scenario>",
@@ -156,6 +159,9 @@ func TestMockCheckFixtureCheckPrecedesSteps(t *testing.T) {
 		t.Errorf("gx-ui-check/MOCK-CHECK.md: fixture check at %d must precede the Steps heading at %d", fixture, steps)
 	}
 	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "`unchecked` with a reason counts as checked for the finish gate")
+	if n := strings.Count(text, "[ -d testutil/gxfixture ]"); n != 1 {
+		t.Errorf("gx-ui-check/MOCK-CHECK.md: %d no-fixture sections, want 1", n)
+	}
 }
 
 func TestPrototypeLogicHasNoStoreStep(t *testing.T) {

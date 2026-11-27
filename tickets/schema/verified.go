@@ -34,10 +34,16 @@ type VerifiedEntry struct {
 	History bool
 }
 
+// bareUnchecked is an `unchecked` verdict with no letter or digit after the word.
+var bareUnchecked = regexp.MustCompile(`(?i)^unchecked[^\pL\pN]*$`)
+
+// HasReason reports false only for an `unchecked` verdict that does not say why.
+func (e VerifiedEntry) HasReason() bool { return !bareUnchecked.MatchString(e.Verdict) }
+
 // Counts reports whether the entry still stands at head: only a live entry
-// whose commit equals the worktree HEAD counts.
+// with a reason, whose commit equals the worktree HEAD, counts.
 func (e VerifiedEntry) Counts(head string) bool {
-	return !e.History && e.Commit != "" && e.Commit == head
+	return !e.History && e.HasReason() && e.Commit != "" && e.Commit == head
 }
 
 func (e VerifiedEntry) line() string {
@@ -74,19 +80,27 @@ func ParseVerified(body string) []VerifiedEntry {
 // VerifiedLineFormat is the shape of one "## Verified" line, for prompts.
 const VerifiedLineFormat = "- <unit key> — pass|fail|unchecked <reason> @ <sha>"
 
-// ValidateVerifiedKeys refuses "## Verified" content whose line keys match no
-// unit of body's "## Stories". A ticket without Stories has no unit list, so
-// nothing is checked. History lines are left alone.
+// ValidateVerifiedKeys refuses "## Verified" content with an `unchecked` line
+// that gives no reason, or whose line keys match no unit of body's
+// "## Stories". A ticket without Stories has no unit list, so keys are not
+// checked. History lines are left alone.
 func ValidateVerifiedKeys(body, content string) error {
 	units := ParseStories(body)
-	if len(units) == 0 {
-		return nil
-	}
-	var bad []string
+	var bad, bare []string
 	for _, e := range ParseVerified(SetSection("", VerifiedHeading, content)) {
-		if !e.History && !slices.Contains(units, e.Story) {
+		if e.History {
+			continue
+		}
+		if !e.HasReason() {
+			bare = append(bare, e.Story)
+		}
+		if len(units) > 0 && !slices.Contains(units, e.Story) {
 			bad = append(bad, e.Story)
 		}
+	}
+	if len(bare) > 0 {
+		return fmt.Errorf("## Verified unit %q is unchecked with no reason (line format: %s)",
+			strings.Join(bare, `", "`), VerifiedLineFormat)
 	}
 	if len(bad) == 0 {
 		return nil

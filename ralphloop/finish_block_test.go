@@ -100,6 +100,24 @@ func TestFinishIteration_VerifiedUncheckedWithReason_LetsFinishThrough(t *testin
 	}
 }
 
+func TestFinishIteration_VerifiedBareUnchecked_BlocksFinish(t *testing.T) {
+	t.Parallel()
+	body := "## Stories\n\n- Mock states: ready\n\n## Verified\n\n- Mock states: ready — unchecked @ " + blockHead + "\n"
+	scratchDir, path := blockFixture(t, "verify", body)
+	d, _, _ := fakes.FakeDeps()
+	fakes.FakeRunner(d).PromptState = agentrunner.StateIdle
+	agentReportsFinished(t, d, path, nil)
+
+	_, err := driveIterationErr(t, d, scratchDir, path, &fakes.RecordingSink{})
+
+	if err == nil || !strings.Contains(err.Error(), "Mock states: ready") {
+		t.Fatalf("err = %v, want an error naming the unit", err)
+	}
+	if n := countEvents(t, scratchDir, "finish-blocked"); n != maxFinishBlocks {
+		t.Errorf("finish-blocked events = %d, want %d", n, maxFinishBlocks)
+	}
+}
+
 func TestFinishIteration_VerifyFinishPastCap_ErrorsNamingUnits(t *testing.T) {
 	t.Parallel()
 	scratchDir, path := blockFixture(t, "verify", "## Stories\n\n- Story 1\n- Mock states: ready\n")

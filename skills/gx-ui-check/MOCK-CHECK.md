@@ -5,14 +5,24 @@ steps. The browser commands come from [gx-playwright-cli](../gx-playwright-cli/S
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
-## Fixture check (do this first)
+## Projects without the gx fixture
 
-Run `[ -d testutil/gxfixture ]`. If it is missing, this is not the gx repo and the steps below
-cannot work. That is not a tool failure and not a question for a person. Do not run the steps, do
-not run `testutil/mockcheck` and do not hand-build a screenshot script. Record each state as
-`<state>: unchecked no gx fixture` (in a verify ticket, a `## Verified` line
-`- <unit key> — unchecked no gx fixture @ <sha>`), then stop. `unchecked` with a reason counts as
-checked for the finish gate. "Projects without the gx fixture" below has the rest.
+Do this check first: `[ -d testutil/gxfixture ]`. If it is missing, this is not the gx repo, and the
+steps below cannot work. That is not a tool failure and not a question for a person.
+
+- Do not run the gx steps below or `testutil/mockcheck`, and do not hand-build a screenshot script.
+- If the project has a dev server in its `package.json` scripts, start it as a background shell
+  call. Use `pnpm run <script>`, never `npx`. Drive it with `playwright-cli`, screenshot each listed
+  part (viewport width of its state, device scale factor 1, cropped), and read the PNGs. There is no
+  mock to compare against, because only the fixture serves mock files. Compare with the ticket's
+  description instead. Stop the dev server when you are done.
+- Never write `pass`: nothing was compared with a mock.
+- An implement ticket reports each state `skipped: no gx fixture` plus what you saw. That does not
+  block `finished`.
+- A verify ticket writes the `## Verified` line
+  `- <unit key> — unchecked no gx fixture: <what was seen> @ <sha>`. `unchecked` with a reason counts
+  as checked for the finish gate.
+- The project's own e2e suite is not a mock check. It stays in gx-verify.
 
 ## Steps
 
@@ -61,22 +71,6 @@ checked for the finish gate. "Projects without the gx fixture" below has the res
    validated, so no output for a `pass` is not a pass. It refuses a `pass` whose PNGs are missing,
    tiny or do not decode, or whose selectors differ. Fix each reported line (a state you did not see
    becomes `unchecked`) before you report.
-
-## Projects without the gx fixture
-
-Check first: `[ -d testutil/gxfixture ]`. If it is missing, this is not the gx repo, and
-`go run ./testutil/gxfixture` cannot work. That is not a tool failure and not a question for a person.
-
-- Do not run the steps above. Do not run `testutil/mockcheck`.
-- If the project has a dev server you can start from its `package.json` scripts, start it as a
-  background shell call. Use `pnpm run <script>`, never `npx`. Drive it with `playwright-cli`, screenshot
-  each listed part (viewport width of its state, device scale factor 1, cropped), and read the PNGs.
-  Report what you saw. There is no mock to compare against, because only the fixture serves mock
-  files. Compare with the ticket's description instead.
-- Report each state as `skipped: no gx fixture` (add what you saw when you drove the app). Never write
-  `pass`: nothing was compared with a mock.
-- Skipped states do not block `finished`.
-- The project's own e2e suite is not a mock check. It stays in gx-verify.
 
 ## What wins
 

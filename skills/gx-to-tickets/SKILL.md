@@ -469,7 +469,7 @@ changes no web, CLI or server behavior (a docs-only, skills-only or refactor epi
 Publish the manifest once, together with the implement tickets. `gx tickets
 verify-plan --table` prints the estimates. Do not copy them into the skill or the tickets.
 
-Implement tickets keep their own rule: add 14000 to `expected_context_window` per mock state in the
+Implement tickets keep their own rule (none without `testutil/gxfixture`, see "**Mock check rules.**"): add 14000 to `expected_context_window` per mock state in the
 ticket's `## Mock check` (it covers seeding, fixture start and web-build, so name the seeding mechanism
 in the ticket), and allow at most 4 mock states per implement ticket. Both the 14000 and the
 cap count mock states: one state section of the mock file, one name at one width. Over the cap,

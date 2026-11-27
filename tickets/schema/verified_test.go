@@ -25,6 +25,39 @@ func TestVerifiedRoundTrip(t *testing.T) {
 	}
 }
 
+func TestVerifiedBareUnchecked(t *testing.T) {
+	withStories := SetSection(oldBody, StoriesHeading, StoriesSection([]string{"Story 1"}))
+	for _, tc := range []struct {
+		verdict string
+		history bool
+		ok      bool
+	}{
+		{verdict: "pass", ok: true},
+		{verdict: "fail", ok: true},
+		{verdict: "unchecked, needs human", ok: true},
+		{verdict: "unchecked no gx fixture", ok: true},
+		{verdict: "unchecked"},
+		{verdict: "unchecked,"},
+		{verdict: "unchecked —"},
+		{verdict: "Unchecked"},
+		{verdict: "unchecked", history: true, ok: true},
+	} {
+		e := VerifiedEntry{Story: "Story 1", Verdict: tc.verdict, Commit: "abc", History: tc.history}
+		if got, want := e.Counts("abc"), tc.ok && !tc.history; got != want {
+			t.Errorf("%q history=%v: Counts = %v, want %v", tc.verdict, tc.history, got, want)
+		}
+		for name, body := range map[string]string{"with Stories": withStories, "without Stories": oldBody} {
+			err := ValidateVerifiedKeys(body, e.line())
+			if (err == nil) != tc.ok {
+				t.Errorf("%q history=%v %s: err = %v, want ok=%v", tc.verdict, tc.history, name, err, tc.ok)
+			}
+			if err != nil && (!strings.Contains(err.Error(), "Story 1") || !strings.Contains(err.Error(), VerifiedLineFormat)) {
+				t.Errorf("%q %s: err = %v, want the unit and the line format", tc.verdict, name, err)
+			}
+		}
+	}
+}
+
 func TestParseStories_StrictLines(t *testing.T) {
 	body := SetSection(oldBody, StoriesHeading, StoriesSection([]string{StoryKey(3), MockStatesKey("empty  state"), StoryKey(14)})+
 		"\n- story 4\n- Story 0\n- Story 5 extra\n-Story 6\nStory 7\n- Mock states:")

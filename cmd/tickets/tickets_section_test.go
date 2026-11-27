@@ -255,6 +255,23 @@ func TestRunTicketsSection_VerifiedUnknownKeyRefused(t *testing.T) {
 	}
 }
 
+func TestRunTicketsSection_VerifiedBareUncheckedRefused(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	path := filepath.Join(issuesDir, "01-a.md")
+	cmdtest.WriteTicket(t, path, "01", "open", "verify")
+	d := testDeps(t, nil, nil, nil)
+	before, _ := os.ReadFile(path)
+
+	err := runTicketsSection(d, path, "Verified", "- Story 1 — unchecked @ abc\n", sectionOptions{}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Story 1") || !strings.Contains(err.Error(), schema.VerifiedLineFormat) {
+		t.Fatalf("err = %v, want a refusal naming the unit and the line format", err)
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("refused write changed the ticket:\n%s", after)
+	}
+}
+
 func TestRunTicketsSection_Append(t *testing.T) {
 	t.Parallel()
 	_, issuesDir := newAddEpic(t)
