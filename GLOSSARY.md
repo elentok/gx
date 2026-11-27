@@ -1322,6 +1322,12 @@ checkout the binary was built from, unless the config names another one. A relea
 and then Dev mode is not offered.
 _Avoid_: dev directory, source dir
 
+**Dev build** — a `make install` run in the **Dev checkout**, started from the Restart server
+dialog. The server runs it, so it goes on when the dialog closes, and only one runs at a time. It
+is offered only when the binary it installs is the one a restart would start. A good Dev build
+does not restart the server; the person still clicks Restart.
+_Avoid_: rebuild, server build (sounds like the gx server's own state), compile
+
 ## Web workspaces
 
 **Workspace** — a named theme the person creates to group what they work on now: Designs, epics and
