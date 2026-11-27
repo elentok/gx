@@ -85,6 +85,20 @@ func TestAttach_BlockedKeyHintClearsOnTimeout(t *testing.T) {
 	}
 }
 
+func TestAttach_BlockedKeyHintShowsWhileGXTypes(t *testing.T) {
+	const hint = "input: gx · gx is typing · blocked, ctrl+a t to take over"
+	m, fa := wideAttach(t)
+	m = ownerReport(t, m, fa, holder.AttachOwner{GX: true})
+	m = holderMsg(t, m, fa, holder.AttachMessage{Type: holder.StreamBlocked})
+	if !strings.Contains(plainView(m), hint) {
+		t.Fatalf("no blocked hint:\n%s", plainView(m))
+	}
+	m = update1(t, m, terminal.BlockedClearMsg{A: m.attach, Seq: 1})
+	if view := plainView(m); strings.Contains(view, "blocked") || !strings.Contains(view, "gx is typing") {
+		t.Fatalf("hint stayed after the timeout:\n%s", view)
+	}
+}
+
 func TestAttach_BlockedKeyHintClearsOnTakeOver(t *testing.T) {
 	m, fa := wideAttach(t)
 	m = ownerReport(t, m, fa, holder.AttachOwner{})

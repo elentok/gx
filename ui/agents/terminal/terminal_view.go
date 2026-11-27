@@ -114,15 +114,15 @@ func (v View) TerminalTitle(s wire.SessionInfo, titleStyle lipgloss.Style) strin
 // it over, and a hint while a key of this client was blocked.
 func (v View) ownerText(a *Attachment) string {
 	takeOver := v.in.LeaderKey + " " + TakeOverKey + " to take over"
+	if a.blocked {
+		takeOver = "blocked, " + takeOver
+	}
 	switch a.owner {
 	case OwnerSelf:
 		return "input: this client"
 	case OwnerGX:
 		return "input: gx · gx is typing · " + takeOver
 	case OwnerOther:
-		if a.blocked {
-			return "input: another client · blocked, " + takeOver
-		}
 		return "input: another client · " + takeOver
 	}
 	return ""
