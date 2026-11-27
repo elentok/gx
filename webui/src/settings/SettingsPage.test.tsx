@@ -33,9 +33,12 @@ const DAY = 24 * 60 * 60 * 1000
 const login = (over: Partial<WebLoginEntry> = {}): WebLoginEntry => ({
   id: "a",
   name: "Safari on iPhone",
+  user_agent: "",
+  created: new Date(NOW - 60_000 * 60).toISOString(),
   last_used: new Date(NOW - 60_000 * 30).toISOString(),
   last_ip: "192.168.1.23",
   this_device: false,
+  push_on: false,
   ...over,
 })
 const usedDaysAgo = (days: number) => new Date(NOW - days * DAY).toISOString()

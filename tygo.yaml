@@ -63,6 +63,7 @@ packages:
       - schedules.go
       - settingspage.go
       - triage.go
+      - webinfo.go
     type_mappings:
       time.Time: "string"
       json.RawMessage: "unknown"

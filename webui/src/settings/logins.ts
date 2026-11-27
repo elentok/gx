@@ -1,23 +1,15 @@
 import { signOut } from "../apiFetch"
 import { postJSON } from "../auth/http"
 import { formatAge } from "../epics/cardTime"
+import type { WebLoginEntry, WebLoginList } from "../generated/ops"
 import type { Refusable } from "../useWrite"
 
-export interface WebLoginEntry {
-  id: string
-  name: string
-  created?: string
-  last_used: string
-  last_ip: string
-  this_device: boolean
-  push_on?: boolean
-  push_since?: string
-}
+export type { WebLoginEntry }
 
 export type FetchLogins = () => Promise<WebLoginEntry[]>
 
 export const fetchLogins: FetchLogins = async () =>
-  (await postJSON<{ logins: WebLoginEntry[] }>("/v1/web/logins")).logins
+  (await postJSON<WebLoginList>("/v1/web/logins")).logins
 
 export type LoginWrite = (id: string, name?: string) => Promise<Refusable>
 

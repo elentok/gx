@@ -34,6 +34,18 @@ type WebLogin struct {
 	PushSince time.Time `json:"push_since,omitzero"`
 }
 
+// WebLoginEntry is one row of the web UI's login list.
+type WebLoginEntry struct {
+	WebLogin `tstype:",extends"`
+	// ThisDevice marks the login the request came in with.
+	ThisDevice bool `json:"this_device"`
+}
+
+// WebLoginList is the payload of the web UI's login list route.
+type WebLoginList struct {
+	Logins []WebLoginEntry `json:"logins"`
+}
+
 // WebLoginsResult is the payload of the web login list and revoke routes behind
 // `gx server web-logins` and `web-revoke`. A revoke answers with no Logins.
 type WebLoginsResult struct {

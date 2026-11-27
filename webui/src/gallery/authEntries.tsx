@@ -23,6 +23,10 @@ const GALLERY_CERT = {
   cer_path: "/gx-root.cer",
 }
 const GALLERY_OTPAUTH_URI = "otpauth://totp/gx?secret=JBSWY3DPEHPK3PXP4N2Q7ZLA&issuer=gx"
+const IPHONE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Safari/605.1.15"
+const IPAD_UA = "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) Safari/605.1.15"
+const MAC_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/130.0"
+const LINUX_UA = "Mozilla/5.0 (X11; Linux x86_64; rv:130.0) Gecko/20100101 Firefox/130.0"
 
 export const authEntries: GalleryEntry[] = [
   {
@@ -121,6 +125,8 @@ export const authEntries: GalleryEntry[] = [
               {
                 id: "a",
                 name: "Safari on iPhone",
+                user_agent: IPHONE_UA,
+                created: new Date(Date.now() - 20 * 86400_000).toISOString(),
                 last_used: new Date().toISOString(),
                 last_ip: "192.168.1.23",
                 this_device: true,
@@ -129,6 +135,8 @@ export const authEntries: GalleryEntry[] = [
               {
                 id: "b",
                 name: "Chrome on Mac",
+                user_agent: MAC_UA,
+                created: new Date(Date.now() - 40 * 86400_000).toISOString(),
                 last_used: new Date(Date.now() - 2 * 3600_000).toISOString(),
                 last_ip: "100.101.12.4",
                 this_device: false,
@@ -137,9 +145,12 @@ export const authEntries: GalleryEntry[] = [
               {
                 id: "c",
                 name: "Firefox on Linux",
+                user_agent: LINUX_UA,
+                created: new Date(Date.now() - 80 * 86400_000).toISOString(),
                 last_used: new Date(Date.now() - 71 * 86400_000).toISOString(),
                 last_ip: "192.168.1.40",
                 this_device: false,
+                push_on: false,
               },
             ]}
           />
@@ -154,30 +165,42 @@ export const authEntries: GalleryEntry[] = [
               {
                 id: "a",
                 name: "Safari on iPhone",
+                user_agent: IPHONE_UA,
+                created: new Date(Date.now() - 20 * 86400_000).toISOString(),
                 last_used: new Date().toISOString(),
                 last_ip: "192.168.1.23",
                 this_device: true,
+                push_on: false,
               },
               {
                 id: "b",
                 name: "Chrome on Mac",
+                user_agent: MAC_UA,
+                created: new Date(Date.now() - 40 * 86400_000).toISOString(),
                 last_used: new Date(Date.now() - 2 * 3600_000).toISOString(),
                 last_ip: "100.101.12.4",
                 this_device: false,
+                push_on: false,
               },
               {
                 id: "c",
                 name: "Home-screen app on iPad",
+                user_agent: IPAD_UA,
+                created: new Date(Date.now() - 30 * 86400_000).toISOString(),
                 last_used: new Date(Date.now() - 12 * 86400_000).toISOString(),
                 last_ip: "192.168.1.40",
                 this_device: false,
+                push_on: false,
               },
               {
                 id: "d",
                 name: "Firefox on Linux",
+                user_agent: LINUX_UA,
+                created: new Date(Date.now() - 80 * 86400_000).toISOString(),
                 last_used: new Date(Date.now() - 71 * 86400_000).toISOString(),
                 last_ip: "192.168.1.41",
                 this_device: false,
+                push_on: false,
               },
             ]}
           />
@@ -196,6 +219,7 @@ export const authEntries: GalleryEntry[] = [
             login={{
               id: "d",
               name: "Firefox on Linux",
+              user_agent: LINUX_UA,
               created: new Date(Date.now() - 80 * 86400_000).toISOString(),
               last_used: new Date(Date.now() - 71 * 86400_000).toISOString(),
               last_ip: "100.77.3.9",
@@ -218,10 +242,12 @@ export const authEntries: GalleryEntry[] = [
             login={{
               id: "d",
               name: "Firefox on Linux",
+              user_agent: LINUX_UA,
               created: new Date(Date.now() - 80 * 86400_000).toISOString(),
               last_used: new Date(Date.now() - 71 * 86400_000).toISOString(),
               last_ip: "100.77.3.9",
               this_device: false,
+              push_on: false,
             }}
             onRename={() => {}}
             onSignOut={() => {}}
@@ -237,10 +263,12 @@ export const authEntries: GalleryEntry[] = [
             login={{
               id: "a",
               name: "Safari on iPhone",
+              user_agent: IPHONE_UA,
               created: new Date(Date.now() - 20 * 86400_000).toISOString(),
               last_used: new Date().toISOString(),
               last_ip: "192.168.1.23",
               this_device: true,
+              push_on: false,
             }}
             onRename={() => {}}
             onSignOut={() => {}}

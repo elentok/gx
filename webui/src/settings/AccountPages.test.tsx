@@ -30,9 +30,12 @@ const conn = {
 const entry = (id: string, this_device: boolean): WebLoginEntry => ({
   id,
   name: id,
+  user_agent: "",
+  created: "2026-10-01T12:00:00Z",
   last_used: "2026-10-30T12:00:00Z",
   last_ip: "",
   this_device,
+  push_on: false,
 })
 const logins = async () => [entry("a", true), entry("b", false), entry("c", false)]
 const auth =

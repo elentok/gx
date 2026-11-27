@@ -28,9 +28,10 @@ function stubServer(subscribed: boolean) {
     subscribed,
     endpoint: "",
   })
+  const base = { user_agent: "", created: "", last_used: "", last_ip: "", push_on: false }
   vi.mocked(fetchLogins).mockResolvedValue([
-    { id: "a", name: "Other", last_used: "", last_ip: "", this_device: false },
-    { id: "b", name: "David's iPhone", last_used: "", last_ip: "", this_device: true },
+    { ...base, id: "a", name: "Other", this_device: false },
+    { ...base, id: "b", name: "David's iPhone", this_device: true },
   ])
 }
 

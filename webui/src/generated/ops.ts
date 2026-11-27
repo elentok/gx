@@ -1571,3 +1571,100 @@ export interface TriageView {
   can_abandon: boolean;
   history: TriageHistoryItem[];
 }
+
+//////////
+// source: webinfo.go
+
+/**
+ * WebInfo is the GET /v1/web/info payload behind `gx server web-url`.
+ */
+export interface WebInfo {
+  base_url?: string;
+  /**
+   * Fingerprint is the SHA-256 of the root certificate, in 8 groups of 8.
+   */
+  fingerprint?: string;
+  /**
+   * LeftOutHosts and LeftOutIPs are the names the leaf omits because the root does not permit them.
+   */
+  left_out_hosts?: string[];
+  left_out_ips?: string[];
+  /**
+   * SetupPending is true until the first password is set; SetupCode is the Setup code while it is.
+   */
+  setup_pending?: boolean;
+  setup_code?: string;
+  /**
+   * SetupExpires is when SetupCode stops working.
+   */
+  setup_expires?: string;
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+}
+/**
+ * WebLogin is one signed-in browser, as shown in the device list.
+ */
+export interface WebLogin {
+  id: string;
+  name: string;
+  user_agent: string;
+  created: string;
+  last_used: string;
+  last_ip: string;
+  /**
+   * PushOn and PushSince are filled by the store's List and Lookup, never set
+   * on a stored record: WebLogin is embedded in it, so they would be saved.
+   */
+  push_on: boolean;
+  push_since?: string;
+}
+/**
+ * WebLoginEntry is one row of the web UI's login list.
+ */
+export interface WebLoginEntry extends WebLogin {
+  /**
+   * ThisDevice marks the login the request came in with.
+   */
+  this_device: boolean;
+}
+/**
+ * WebLoginList is the payload of the web UI's login list route.
+ */
+export interface WebLoginList {
+  logins: WebLoginEntry[];
+}
+/**
+ * WebLoginsResult is the payload of the web login list and revoke routes behind
+ * `gx server web-logins` and `web-revoke`. A revoke answers with no Logins.
+ */
+export interface WebLoginsResult {
+  logins?: WebLogin[];
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+}
+/**
+ * ReasonWebRevokeFailed refuses a CLI revoke when the web logins could not be saved.
+ */
+export const ReasonWebRevokeFailed = "web-revoke-failed";
+/**
+ * ReasonWebPasswordFailed refuses a CLI password change when it could not be saved.
+ */
+export const ReasonWebPasswordFailed = "web-password-failed";
+/**
+ * ReasonWebOff refuses a web read when the web listener is off or failed to bind.
+ */
+export const ReasonWebOff = "web-off";
+/**
+ * ReasonWebNewRootFailed refuses a new-root request when the root could not be made or saved.
+ */
+export const ReasonWebNewRootFailed = "web-new-root-failed";
+/**
+ * ReasonWebResetFailed refuses a web reset when the account could not be cleared or saved.
+ */
+export const ReasonWebResetFailed = "web-reset-failed";
+/**
+ * ReasonWebAuthenticatorResetFailed refuses a CLI authenticator reset when it could not be saved.
+ */
+export const ReasonWebAuthenticatorResetFailed = "web-authenticator-reset-failed";

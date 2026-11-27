@@ -129,15 +129,6 @@ type webAuthBody struct {
 	NewPassword string `json:"new_password"`
 }
 
-type webLoginEntry struct {
-	ops.WebLogin
-	ThisDevice bool `json:"this_device"`
-}
-
-type webLoginList struct {
-	Logins []webLoginEntry `json:"logins"`
-}
-
 type webLoginKey struct{}
 
 // LoginIDFrom returns the id of the web login a gated request came in with.
@@ -412,9 +403,9 @@ func (g *Gate) webAddAuthenticator(w http.ResponseWriter, r *http.Request) {
 // webLoginsList lists the web logins and marks the one the request came in with.
 func (g *Gate) webLoginsList(w http.ResponseWriter, r *http.Request) {
 	this := LoginIDFrom(r.Context())
-	out := webLoginList{Logins: []webLoginEntry{}}
+	out := ops.WebLoginList{Logins: []ops.WebLoginEntry{}}
 	for _, l := range g.List() {
-		out.Logins = append(out.Logins, webLoginEntry{WebLogin: l, ThisDevice: l.ID == this})
+		out.Logins = append(out.Logins, ops.WebLoginEntry{WebLogin: l, ThisDevice: l.ID == this})
 	}
 	wire.WriteJSON(w, out)
 }

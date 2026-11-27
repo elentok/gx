@@ -30,7 +30,7 @@ var notGenerated = map[string]bool{
 	"QueueResult": true, "ReloadRecord": true, "ReloadResult": true, "RepairRequest": true,
 	"RepairResult": true, "Route": true, "SaveChecksRequest": true, "SaveChecksResult": true,
 	"SetDefaultHarnessRequest": true, "SetDefaultHarnessResult": true,
-	"WebInfo": true, "WebLogin": true, "WebLoginsResult": true, "WebMode": true,
+	"WebMode": true,
 }
 
 const wirePath = "github.com/elentok/gx/server/wire"

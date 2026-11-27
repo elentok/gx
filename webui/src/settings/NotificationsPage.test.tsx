@@ -91,7 +91,16 @@ beforeEach(() => {
     endpoint: "",
   }))
   vi.mocked(fetchLogins).mockResolvedValue([
-    { id: "b", name: NAME, last_used: "", last_ip: "", this_device: true },
+    {
+      id: "b",
+      name: NAME,
+      user_agent: "",
+      created: "",
+      last_used: "",
+      last_ip: "",
+      this_device: true,
+      push_on: false,
+    },
   ])
   vi.mocked(subscribePush).mockImplementation(async () => {
     serverRecord = true
