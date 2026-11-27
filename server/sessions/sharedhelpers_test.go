@@ -12,17 +12,12 @@ import (
 
 // Aliases for the servertest helpers the moved root session tests call.
 const (
-	chatPollTestInterval = servertest.ChatPollTestInterval
-	chatLine             = servertest.ChatLine
-	codexMessageLine     = servertest.CodexMessageLine
-	answerAddr           = servertest.AnswerAddr
-	answerLabel          = rigs.AnswerLabel
+	answerAddr  = servertest.AnswerAddr
+	answerLabel = rigs.AnswerLabel
 )
 
 var (
 	waitStatus         = servertest.WaitStatus
-	chatEventWithin    = servertest.ChatEventWithin
-	codexEventWithin   = rigs.CodexEventWithin
 	startBlockable     = servertest.StartBlockable
 	startAnswerEnv     = rigs.StartAnswerEnv
 	pauseEnvZeroCommit = rigs.PauseEnvZeroCommit

@@ -288,7 +288,8 @@ There is no `internal/` directory. Top-level packages live at the repo root:
   `server/sessions/convflows/` holds the conversation sweep, conversations and grilling-conversation
   tests and the handoff test (test-only package: it has no non-test code);
   `server/sessions/infoflows/` holds the session info tests (context, model, usage, run-end line)
-  and `server/sessions/watchflows/` the subagent watch tests (both test-only);
+  and `server/sessions/watchflows/` the session, chat and subagent watch tests and the
+  switch-confirm tests (both test-only);
   `server/sessions/convrecord/` holds a session's conversation record: its token and cost totals
   and Grilling round counts;
   `server/sessions/fixagent/` holds the `/gx-investigate` fix agent for a paused ticket or a failed

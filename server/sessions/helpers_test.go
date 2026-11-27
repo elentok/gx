@@ -45,10 +45,9 @@ var (
 	stopFakeSession        = servertest.StopFakeSession
 	stoppedCodexSession    = rigs.StoppedCodexSession
 	writeCodexRollout      = rigs.WriteCodexRollout
-	writeTranscript        = servertest.WriteTranscript
+	startIdleSwitchable    = rigs.StartIdleSwitchable
 	appendLines            = servertest.AppendLines
 	appendTranscript       = servertest.AppendTranscript
-	waitSessionState       = servertest.WaitSessionState
 	failureNow             = rigs.FailureNow
 	waitForFailure         = rigs.WaitForFailure
 	gitOut                 = servertest.GitOut

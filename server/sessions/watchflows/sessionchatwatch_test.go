@@ -1,4 +1,4 @@
-package sessions_test
+package watchflows_test
 
 import (
 	"context"
@@ -15,9 +15,9 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
-// These watch tests stay in the root: they drive the Server's session state
-// into the chat poll, which needs the whole Server. The chat reads and the
-// poll's own ticking are tested in server/sessions/chat.
+// These watch tests drive the Server's session state into the chat poll, which
+// needs the whole Server. The chat reads and the poll's own ticking are tested
+// in server/sessions/chat.
 
 // startChatSession starts a fake session whose harness counts as the chat
 // harness and returns its id, conversation and transcript path.

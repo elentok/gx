@@ -1,7 +1,6 @@
 package sessions_test
 
 import (
-	"context"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 
-	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -120,17 +118,6 @@ func TestResumeSession_CodexLaunchesCodexResume(t *testing.T) {
 	if len(args) < 4 || !slices.Equal(args[:4], []string{"resume", conv, "--cd", dir}) {
 		t.Errorf("codex args = %q, want to start with resume %s --cd %s", args, conv, dir)
 	}
-}
-
-// startIdleSwitchable is a fake session brought to Idle. The chat harness stays
-// the default Claude: the switch gate follows the session's own harness.
-func startIdleSwitchable(t *testing.T, opts ...func(*server.Config)) (*servertest.Harness, context.Context, <-chan wire.Event, string, string) {
-	t.Helper()
-	h, ctx, evs, id, conv := startFakeSessionWith(t, wire.CreateSessionRequest{}, opts...)
-	waitForHolder(t, filepath.Join(h.SessionsDir, id))
-	report(t, conv, agentfake.Control{State: "idle"})
-	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
-	return h, ctx, evs, id, conv
 }
 
 func TestSwitchSession_RecordsOnlyOnceTheNewAgentIsIdle(t *testing.T) {
