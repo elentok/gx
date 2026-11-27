@@ -119,9 +119,9 @@ Every set of tickets that share the same blockers runs **in parallel** — ralph
 together, each on its own branch, and cherry-picks them back one by one. Two rules follow:
 
 - **Siblings that edit the same files get chained, not fanned out.** If two tickets would touch the
-  same source file, test file, or test fake, make one block the other. A common blocker alone
-  guarantees cherry-pick conflicts and conflict-fix child tickets. `blf-herdr-impl` gave three
-  tickets editing one command file and its test the same single blocker; all three conflicted.
+  same source file, test file, or test fake, make one block the other. `publish`, `add --body` and
+  `validate` refuse unchained `implement` tickets that name one file in "Where to look" or "Test
+  seams"; pass `--allow-file-overlap` only if they cannot conflict (separate rows of an index file).
 - **A cross-cutting ticket (logging, config, metrics, tracing) is blocked by the features it
   instruments** — or, if it's plumbing they should call, the features are blocked by it. Never run
   it beside them: it can't see code that isn't merged yet, so it ships incomplete and code review
@@ -326,8 +326,8 @@ agents pay for every wrong detail, so:
   into the bodies.
 - **Chain tickets that touch the same file up front.** Pass `--blocked-by <earlier-id>` on the later
   `gx tickets add` call (each ticket blocked by the one before it, e.g. `14c --blocked-by 14b`, and
-  `14b --blocked-by 14a`). Otherwise `gx tickets validate` reports "unlanded commitful blockers and
-  no base" and the chain gets added by hand over several rounds.
+  `14b --blocked-by 14a`). Otherwise `add --body` refuses the file overlap; pass
+  `--allow-file-overlap` only when it cannot conflict (separate rows of an index file).
 - **Reject acceptance wording that contradicts an existing test.** Read each test the ticket must
   keep passing; "exit is clean" is wrong when an existing test requires an error exit. State which
   one wins.

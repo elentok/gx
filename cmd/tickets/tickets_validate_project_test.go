@@ -26,6 +26,29 @@ func TestExecute_TicketsValidate_ReportsErrorInSiblingEpic(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsValidate_FileOverlap(t *testing.T) {
+	t.Parallel()
+	const where = "## Where to look\n\n`docs/shared.md`\n"
+	dir := t.TempDir()
+	first := cmdtest.WriteEpicTicket(t, dir, "e", "01-first.md", cmdtest.TicketFrontmatter("01", "")+where)
+	cmdtest.WriteEpicTicket(t, dir, "e", "02-second.md", cmdtest.TicketFrontmatter("02", "")+where)
+	apart := cmdtest.WriteEpicTicket(t, dir, "e", "03-apart.md", cmdtest.TicketFrontmatter("03", ""))
+	validate := func(args ...string) error {
+		d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), nil)
+		return execute(t, append([]string{"tickets", "validate"}, args...), d)
+	}
+
+	if err := validate(first); err == nil || !strings.Contains(err.Error(), "01 and 02 both name docs/shared.md") {
+		t.Errorf("colliding ticket: err = %v", err)
+	}
+	if err := validate(first, "--allow-file-overlap"); err != nil {
+		t.Errorf("override: %v", err)
+	}
+	if err := validate(apart); err != nil {
+		t.Errorf("a ticket outside the collision: %v", err)
+	}
+}
+
 func TestExecute_TicketsValidate_EpicWithoutTicketsValidatesAsEpic(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

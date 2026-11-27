@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
+	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/spf13/pflag"
 	"gopkg.in/yaml.v3"
 )
@@ -95,6 +96,8 @@ type addFrontmatter struct {
 	// set names the fields given, by YAML name, so a zero value given
 	// (commitless: false) still conflicts with the same field from a flag.
 	set map[string]bool
+	// allowFileOverlap is --allow-file-overlap; a body can't set it.
+	allowFileOverlap bool
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML
@@ -111,6 +114,7 @@ var addFieldFlags = []struct{ flag, field string }{
 // parsing them as `tickets set` does. An omitted --blocked-by is no blockers.
 func fieldFlags(fs *pflag.FlagSet) (addFrontmatter, error) {
 	fm := addFrontmatter{set: map[string]bool{}}
+	fm.allowFileOverlap, _ = fs.GetBool(ticketspec.AllowFileOverlapFlag)
 	for _, f := range addFieldFlags {
 		if !fs.Changed(f.flag) {
 			continue
@@ -166,6 +170,7 @@ func (fm *addFrontmatter) merge(flags addFrontmatter) error {
 	if flags.set["category"] {
 		fm.Category = flags.Category
 	}
+	fm.allowFileOverlap = flags.allowFileOverlap
 	return nil
 }
 
@@ -294,6 +299,12 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 
 	if err := tickets.CheckBlockedByWrite(path, t); err != nil {
 		return "", fmt.Errorf("rejecting blocked_by: %w", err)
+	}
+	if body != nil && !fm.allowFileOverlap {
+		added := ticketspec.NewTicket{Name: slug, ID: id, Type: string(t.Type), Body: text, Parent: parent, BlockedBy: t.BlockedBy}
+		if err := errors.Join(ticketspec.NewTicketOverlaps(epicPath, epic.Tickets, added)...); err != nil {
+			return "", err
+		}
 	}
 
 	out, err := schema.MarshalTicket(t, text)

@@ -363,6 +363,44 @@ func TestPublishShapeChecks(t *testing.T) {
 	}
 }
 
+func TestPublishFileOverlap(t *testing.T) {
+	const body = "\n## Test seams\n\nnone — covered elsewhere\n\n## Where to look\n\n`docs/shared.md`\n"
+	d, project, manifest := setupPublish(t)
+	dir := filepath.Dir(manifest)
+	writeTicketFile(t, filepath.Join(dir, "a.md"), "# a\n"+body)
+	writeManifest(t, dir, "- {slug: a, type: implement, body: a.md}\n- {slug: b, type: implement, body: a.md}\n")
+	publish := func(extra ...string) error {
+		// The claim lint would refuse the file no checkout has.
+		args := []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--allow-claim-misses"}
+		return execute(t, append(args, extra...), d)
+	}
+	refused := func(pair string, extra ...string) {
+		if err := publish(extra...); err == nil || !strings.Contains(err.Error(), pair+" both name docs/shared.md") {
+			t.Errorf("%v: err = %v, want %s refused", extra, err, pair)
+		}
+	}
+	for _, extra := range [][]string{nil, {"--dry-run"}, {"--allow-check-misses"}} {
+		refused("a and b", extra...)
+		noEpic(t, project)
+	}
+
+	existingEpic(t, project)
+	writeEpicTicket(t, project, "e", "01-old.md", ticketFrontmatter("01", "")+body)
+	writeManifest(t, dir, "- {slug: a, type: implement, body: a.md}\n")
+	refused("01 and a")
+	if err := publish("--allow-file-overlap"); err != nil {
+		t.Fatalf("override: %v", err)
+	}
+	writeManifest(t, dir, "- {slug: b, type: implement, blocked_by: [\"01\", \"02\"], body: a.md}\n")
+	if err := publish(); err != nil {
+		t.Errorf("chained to the existing tickets: %v", err)
+	}
+	// The refused run wrote nothing, so the override got ID 02.
+	if got := strings.Join(issueNames(t, project, "e"), " "); got != "01-old.md 02-a.md 03-b.md" {
+		t.Errorf("issues = %s", got)
+	}
+}
+
 func TestPublishMockCheckPaths(t *testing.T) {
 	const body = shapeSections + "\n## Mock check\n\n- $(gx tickets root)/e/mocks/01.html, calm\n"
 	for _, extra := range [][]string{nil, {"--dry-run"}, {"--allow-check-misses", "--allow-claim-misses"}} {
@@ -553,7 +591,7 @@ func TestPublishTicketsReturnsArchiveStepOnlyForRealRun(t *testing.T) {
 			closed = append(closed, addr)
 			return nil
 		}
-		archive, err := d.publishTickets("mine:e", manifest, dryRun, false, false, false, io.Discard)
+		archive, err := d.publishTickets("mine:e", manifest, publishOptions{DryRun: dryRun}, io.Discard)
 		if err != nil {
 			t.Fatalf("publishTickets(dryRun=%v): %v", dryRun, err)
 		}

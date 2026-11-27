@@ -117,6 +117,39 @@ func TestRunTicketsAddBody_NewEpicWritesTicketMD(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAddBody_FileOverlap(t *testing.T) {
+	t.Parallel()
+	const body = "# X\n\n## Where to look\n\n`docs/shared.md`\n"
+	epicPath := filepath.Join(t.TempDir(), "widget-epic")
+	cmdtest.WriteEpicTicket(t, filepath.Dir(epicPath), "widget-epic", "01-old.md", cmdtest.TicketFrontmatter("01", "")+body)
+	testutil.EnsureEpicTicketMD(t, epicPath)
+	add := func(extra ...string) (string, error) {
+		var stdout bytes.Buffer
+		d := testDeps(t, &stdout, bytes.NewBuffer(nil), func() (string, error) { return epicPath, nil })
+		err := execute(t, append([]string{"tickets", "add", epicPath, "--slug", "new-thing", "--body", body}, extra...), d)
+		return strings.TrimSpace(stdout.String()), err
+	}
+
+	_, err := add()
+	if err == nil || !strings.Contains(err.Error(), "01 and new-thing both name docs/shared.md") {
+		t.Fatalf("err = %v", err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(epicPath, "issues", "*")); len(files) != 1 {
+		t.Fatalf("a refused add wrote %v", files)
+	}
+
+	for _, tc := range []struct{ flag, wantID string }{
+		{"--blocked-by=01", "/02"},
+		{"--allow-file-overlap", "/03"},
+	} {
+		// The second add collides with 02 too, so only the override lets it in.
+		got, err := add(tc.flag)
+		if err != nil || !strings.HasSuffix(got, tc.wantID) {
+			t.Errorf("%s: address %q, err %v, want id %s", tc.flag, got, err, tc.wantID)
+		}
+	}
+}
+
 func TestRunTicketsAddBody_ExistingEpicKeepsTicketMD(t *testing.T) {
 	t.Parallel()
 	epicPath := filepath.Join(t.TempDir(), "widget-epic")

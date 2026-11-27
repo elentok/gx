@@ -26,9 +26,11 @@ skill-loading call from inside a running session. If you're reading this documen
 try to invoke gx-code-review yourself; ask the user to run
 `/gx-code-review <addr>` instead.
 
-Before starting work on the ticket you're about to claim, run `gx tickets validate <addr>` on it. If
-it fails, stop and fix the ticket's frontmatter (or hand it back) before doing anything else — do
-not begin implementation against a ticket that fails validation.
+Before starting work on the ticket you're about to claim, run
+`gx tickets validate <addr> --allow-file-overlap` on it. If it fails, stop and fix the ticket's
+frontmatter (or hand it back) before doing anything else — do not begin implementation against a
+ticket that fails validation. The flag skips the authoring-time file-overlap check, which a claimed
+ticket cannot fix.
 
 `gx tickets set --status done` is refused: gx decides `done` after you report `finished`. To close a
 follow-up use `gx tickets close`; the server closes every other ticket, so do not ask a person.

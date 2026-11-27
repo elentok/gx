@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // runTicketsValidate parses path via schema.ParseTicket and reports whether
@@ -19,8 +20,10 @@ import (
 //
 // A ticket in the tracker's <project>/<epic>/issues/ layout is validated
 // against its whole project, so an error in a sibling ticket or epic fails it
-// too; an ad-hoc file is validated on its own frontmatter alone.
-func runTicketsValidate(path string, w, stderr io.Writer) error {
+// too; an ad-hoc file is validated on its own frontmatter alone. Unless
+// allowFileOverlap, the ticket must also not collide with another over a file
+// (ticketspec.FileOverlaps).
+func runTicketsValidate(path string, allowFileOverlap bool, w, stderr io.Writer) error {
 	if ticketref.IsEpicTicketMD(path) {
 		return runEpicValidate(path, w, stderr)
 	}
@@ -35,12 +38,32 @@ func runTicketsValidate(path string, w, stderr io.Writer) error {
 		if err := printTicketWarnings(projectDir, path, stderr); err != nil {
 			return err
 		}
+		if !allowFileOverlap {
+			if err := checkTicketFileOverlap(path); err != nil {
+				return err
+			}
+		}
 	}
 	if err := validateTicketLog(path, ticket, stderr); err != nil {
 		return err
 	}
 	fmt.Fprintf(w, "%s: valid ticket (id=%s, status=%s)\n", ticketref.TicketLabel(path), ticket.ID, ticket.Status)
 	return nil
+}
+
+// checkTicketFileOverlap refuses the ticket at path when it collides with
+// another of its epic. path is in the <epic>/issues/<file>.md layout.
+func checkTicketFileOverlap(path string) error {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	_, id, _, ok := tickets.ParseTicketFilename(filepath.Base(abs))
+	if !ok {
+		return nil
+	}
+	epic := tickets.LoadEpicAt(filepath.Dir(filepath.Dir(abs)))
+	return errors.Join(ticketspec.FileOverlaps(epic, map[string]string{id: ""})...)
 }
 
 // runEpicValidate validates an epic's own ticket.md, which carries epic

@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/ui/nav"
 
 	"github.com/spf13/cobra"
@@ -100,6 +101,7 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 	addCmd.Flags().StringVar(&addSlug, "slug", "", "descriptive filename slug, e.g. \"wire-tree-model-selection\" (required; the stub is written to <id>-<slug>.md)")
 	addCmd.Flags().StringVar(&addBody, "body", "", "ticket body, or - to read it from stdin; the ticket is written open and printed by address")
 	addCmd.Flags().BoolVar(&addJSON, "json", false, "with --body, emit {address, path} JSON")
+	addCmd.Flags().Bool(ticketspec.AllowFileOverlapFlag, false, "with --body, add even when the ticket and one it isn't chained to name the same file in ## Where to look or ## Test seams")
 	return addCmd
 }
 
@@ -151,7 +153,7 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 }
 
 func newTicketsValidateCmd(d Deps) *cobra.Command {
-	var validateAll bool
+	var validateAll, allowFileOverlap bool
 	cmd := &cobra.Command{
 		Use:   "validate <addr|path> | --all",
 		Short: "validate a ticket and its whole project, by address or file path; --all walks the store",
@@ -173,10 +175,11 @@ func newTicketsValidateCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runTicketsValidate(path, c.OutOrStdout(), c.ErrOrStderr())
+			return runTicketsValidate(path, allowFileOverlap, c.OutOrStdout(), c.ErrOrStderr())
 		},
 	}
 	cmd.Flags().BoolVar(&validateAll, "all", false, "validate every project in the ticket store")
+	cmd.Flags().BoolVar(&allowFileOverlap, ticketspec.AllowFileOverlapFlag, false, "pass a ticket that names the same file as one it isn't chained to, in ## Where to look or ## Test seams (--all never checks this)")
 	return cmd
 }
 

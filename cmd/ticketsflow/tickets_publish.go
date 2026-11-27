@@ -35,20 +35,30 @@ type publishedTicket struct {
 // bytes of both the draft file written first and the open file written last.
 type plannedTicket struct {
 	publishedTicket
-	ID   string
-	Path string
-	Type string
-	Body string
+	ID        string
+	Path      string
+	Type      string
+	Body      string
+	BlockedBy []schema.TicketID
 	// From is the canonical origin of each manifest `from:` address.
 	From  []string
 	Draft []byte
 	Open  []byte
 }
 
+// publishOptions are publish's boolean flags.
+type publishOptions struct {
+	DryRun, JSON                                         bool
+	AllowClaimMisses, AllowCheckMisses, AllowFileOverlap bool
+}
+
 type publishPlan struct {
-	EpicPath         string
+	EpicPath string
+	// Existing are the tickets the epic held before this publish.
+	Existing         []tickets.Ticket
 	Tickets          []plannedTicket
 	AllowCheckMisses bool
+	AllowFileOverlap bool
 	// Promoted maps each follow-up address the manifest names to the addresses
 	// of the new tickets that cite it, in the order the follow-ups first appear.
 	Promoted      map[string][]string
@@ -107,6 +117,20 @@ var publishPreWriteChecks = []func(*publishPlan) []error{
 	checkDraftMarkers,
 	checkPublishShape,
 	checkGroupCriteria,
+	checkFileOverlap,
+}
+
+// checkFileOverlap refuses a new ticket that could run at the same time as
+// another that edits the same file, unless --allow-file-overlap.
+func checkFileOverlap(p *publishPlan) []error {
+	if p.AllowFileOverlap {
+		return nil
+	}
+	var added []ticketspec.NewTicket
+	for _, t := range p.Tickets {
+		added = append(added, ticketspec.NewTicket{Name: t.Slug, ID: t.ID, Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
+	}
+	return ticketspec.NewTicketOverlaps(p.EpicPath, p.Existing, added...)
 }
 
 // checkGroupCriteria refuses a group (a `from:` of two or more follow-ups)
@@ -180,7 +204,7 @@ func checkMockPaths(p *publishPlan) []error {
 // planPublish reads and checks the manifest against the epic's current tickets
 // and renders every ticket, assigning IDs in manifest order and stamping
 // {{commit}} with commit. Nothing is written.
-func planPublish(epicPath, manifestPath, commit string, allowCheckMisses bool, epic tickets.Epic, resolve resolveFrom) (*publishPlan, error) {
+func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epic tickets.Epic, resolve resolveFrom) (*publishPlan, error) {
 	var epicIDs []string
 	for _, t := range epic.Tickets {
 		epicIDs = append(epicIDs, t.Identifier)
@@ -208,7 +232,13 @@ func planPublish(epicPath, manifestPath, commit string, allowCheckMisses bool, e
 		bodyIDs[slug] = id
 	}
 
-	plan := &publishPlan{EpicPath: epicPath, AllowCheckMisses: allowCheckMisses, Promoted: map[string][]string{}}
+	plan := &publishPlan{
+		EpicPath:         epicPath,
+		Existing:         epic.Tickets,
+		AllowCheckMisses: opts.AllowCheckMisses,
+		AllowFileOverlap: opts.AllowFileOverlap,
+		Promoted:         map[string][]string{},
+	}
 	plan.canon = func(addr string) string {
 		if canon, err := resolve(addr); err == nil {
 			return canon
@@ -271,6 +301,7 @@ func planPublish(epicPath, manifestPath, commit string, allowCheckMisses bool, e
 			Path:            path,
 			Type:            e.Type,
 			Body:            rendered,
+			BlockedBy:       t.BlockedBy,
 			From:            from,
 			Draft:           draft,
 			Open:            open,
@@ -317,8 +348,8 @@ func (d Deps) fileWriter() func(string, []byte, os.FileMode) error {
 // every ticket is written as draft, checked, then all are opened in one pass at
 // the end. Any failure removes what this run wrote (and the epic, if it created
 // it), so a retry assigns the same IDs.
-func runTicketsPublish(d Deps, epicArg, manifestPath string, dryRun, jsonOut, allowClaimMisses, allowCheckMisses bool, w io.Writer) error {
-	archive, err := d.publishTickets(epicArg, manifestPath, dryRun, jsonOut, allowClaimMisses, allowCheckMisses, w)
+func runTicketsPublish(d Deps, epicArg, manifestPath string, opts publishOptions, w io.Writer) error {
+	archive, err := d.publishTickets(epicArg, manifestPath, opts, w)
 	if err != nil || archive == nil {
 		return err
 	}
@@ -332,7 +363,7 @@ func runTicketsPublish(d Deps, epicArg, manifestPath string, dryRun, jsonOut, al
 // the step that archives the promoted follow-ups, or nil for a dry run, which
 // writes nothing. The plan is a local, not a named result: a bare
 // `return nil, err` would clear it before the rollback defers run.
-func (d Deps) publishTickets(epicArg, manifestPath string, dryRun, jsonOut, allowClaimMisses, allowCheckMisses bool, w io.Writer) (_ func() error, err error) {
+func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, w io.Writer) (_ func() error, err error) {
 	cwd, err := d.Getwd()
 	if err != nil {
 		return nil, err
@@ -360,34 +391,34 @@ func (d Deps) publishTickets(epicArg, manifestPath string, dryRun, jsonOut, allo
 			return nil, err
 		}
 		defer func() { unlock() }()
-		if plan, err = planPublish(epicPath, manifestPath, commit, allowCheckMisses, *epic, resolve); err != nil {
+		if plan, err = planPublish(epicPath, manifestPath, commit, opts, *epic, resolve); err != nil {
 			return nil, err
 		}
 	} else {
 		if err := epicname.Refuse(projectDir, project, name); err != nil {
 			return nil, err
 		}
-		if plan, err = planPublish(epicPath, manifestPath, commit, allowCheckMisses, tickets.Epic{}, resolve); err != nil {
+		if plan, err = planPublish(epicPath, manifestPath, commit, opts, tickets.Epic{}, resolve); err != nil {
 			return nil, err
 		}
 	}
 
 	// The lint report goes to stderr when the table is JSON, so stdout stays parseable.
 	lintOut := w
-	if jsonOut && d.Stderr != nil {
+	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
 	report, err := lintEpicClaims(d, cwd, commit, epicPath, manifestPath, lintOut)
 	if err != nil {
 		return nil, err
 	}
-	if report.Refused() && !allowClaimMisses {
+	if report.Refused() && !opts.AllowClaimMisses {
 		return nil, &cmdbase.ExitError{Code: 1}
 	}
 	printBundledAdvisories(lintOut, cwd, plan)
 
-	if dryRun {
-		return nil, printPublished(w, plan.rows(), jsonOut)
+	if opts.DryRun {
+		return nil, printPublished(w, plan.rows(), opts.JSON)
 	}
 
 	if !epicExists {
@@ -405,7 +436,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, dryRun, jsonOut, allo
 			return nil, err
 		}
 		defer func() { unlock() }()
-		if plan, err = planPublish(epicPath, manifestPath, commit, allowCheckMisses, *epic, resolve); err != nil {
+		if plan, err = planPublish(epicPath, manifestPath, commit, opts, *epic, resolve); err != nil {
 			return nil, err
 		}
 	}
@@ -434,7 +465,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, dryRun, jsonOut, allo
 	for _, t := range plan.Tickets {
 		ticketscmd.PingServer(d.Env, t.Path)
 	}
-	if err = printPublished(w, plan.rows(), jsonOut); err != nil {
+	if err = printPublished(w, plan.rows(), opts.JSON); err != nil {
 		return nil, err
 	}
 	return func() error { return d.archivePromoted(plan) }, nil
@@ -497,20 +528,21 @@ func printPublished(w io.Writer, rows []publishedTicket, jsonOut bool) error {
 
 func newTicketsPublishCmd(d Deps) *cobra.Command {
 	var manifest string
-	var dryRun, jsonOut, allowClaimMisses, allowCheckMisses bool
+	var opts publishOptions
 	cmd := &cobra.Command{
 		Use:   "publish <project:epic>",
 		Short: "write a manifest's tickets into an epic as draft, then open them all at once",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			return runTicketsPublish(d, args[0], manifest, dryRun, jsonOut, allowClaimMisses, allowCheckMisses, c.OutOrStdout())
+			return runTicketsPublish(d, args[0], manifest, opts, c.OutOrStdout())
 		},
 	}
 	cmd.Flags().StringVar(&manifest, "manifest", "", "manifest file (YAML list of slug, type, blocked_by, expected_context_window, body)")
 	_ = cmd.MarkFlagRequired("manifest")
-	cmd.Flags().BoolVar(&dryRun, "dry-run", false, "print the IDs that would be assigned and write nothing")
-	cmd.Flags().BoolVar(&allowClaimMisses, "allow-claim-misses", false, "publish even when the claim lint finds a miss in an implement or research ticket")
-	cmd.Flags().BoolVar(&allowCheckMisses, "allow-check-misses", false, "publish even when an implement ticket lacks ## Test seams or ## Where to look, or its window is over the split limit")
-	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit [{slug, address, window}] JSON instead of a table")
+	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "print the IDs that would be assigned and write nothing")
+	cmd.Flags().BoolVar(&opts.AllowClaimMisses, "allow-claim-misses", false, "publish even when the claim lint finds a miss in an implement or research ticket")
+	cmd.Flags().BoolVar(&opts.AllowCheckMisses, "allow-check-misses", false, "publish even when an implement ticket lacks ## Test seams or ## Where to look, or its window is over the split limit")
+	cmd.Flags().BoolVar(&opts.AllowFileOverlap, ticketspec.AllowFileOverlapFlag, false, "publish even when unchained implement tickets name the same file in ## Where to look or ## Test seams")
+	cmd.Flags().BoolVar(&opts.JSON, "json", false, "emit [{slug, address, window}] JSON instead of a table")
 	return cmd
 }

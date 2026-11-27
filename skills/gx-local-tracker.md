@@ -153,7 +153,9 @@ conversation history.
 
 - **Validate a ticket**: `gx tickets validate <addr>` — parses the frontmatter and reports whether
   it's well-formed. Run this on every ticket before considering it published, and again on any ticket
-  about to be claimed; fix and re-validate until it passes.
+  about to be claimed; fix and re-validate until it passes. It also refuses an open `implement`
+  ticket that shares a file with an unchained one; `--allow-file-overlap` skips that (a claim passes
+  it).
 - **Read the full field/enum reference**: `gx tickets schema` — prints the settable and read-only
   frontmatter fields verbatim, useful when composing a `set` call from memory.
 - **Update fields**: `gx tickets set <addr> --status <value> [--blocked-by ...] [...]` — a sparse,

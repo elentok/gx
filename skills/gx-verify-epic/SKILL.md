@@ -326,6 +326,10 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 [--type verify] [--blocked-by <ids>] --expected-context-window <tokens> --body -`.
 `<tokens>` is full tokens (`57000`), never K (`57`); values under 1000 are rejected.
 
+- `add --body` refuses an `implement` ticket that names the same file in `## Where to look` or
+  `## Test seams` as another open `implement` ticket it is not chained to. Add the `--blocked-by`
+  edge. Pass `--allow-file-overlap` only for overlaps that cannot conflict, such as separate rows of
+  an index file.
 - Every ticket you open is your child. Nothing about it is recorded on this ticket.
 - Each gets `expected_context_window`: the sum of its per-story estimates plus the base (parts), or
   the collect estimate (collect tickets).

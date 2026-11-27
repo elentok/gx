@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -278,6 +279,32 @@ func (g *projectGraph) checkBlockedBy(epic string, t Ticket) []error {
 		}
 	}
 	return errs
+}
+
+// WaitChains returns a predicate over e's tickets: one of the two waits on the
+// other, directly or transitively, through blocked_by or the fork edge.
+func (e Epic) WaitChains() func(a, b Ticket) bool {
+	g := newProjectGraph(ProjectName(filepath.Dir(e.Path)), []Epic{e}, nil)
+	waits := func(from, to string) bool {
+		queue := []string{from}
+		seen := map[string]bool{from: true}
+		for i := 0; i < len(queue); i++ {
+			for _, next := range g.wait[queue[i]] {
+				if next == to {
+					return true
+				}
+				if !seen[next] {
+					seen[next] = true
+					queue = append(queue, next)
+				}
+			}
+		}
+		return false
+	}
+	return func(a, b Ticket) bool {
+		ka, kb := nodeKey(e.Name, a), nodeKey(e.Name, b)
+		return waits(ka, kb) || waits(kb, ka)
+	}
 }
 
 // refEpic is the project (empty for a bare ref) and epic a qualified or
