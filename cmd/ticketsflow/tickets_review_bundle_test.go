@@ -80,10 +80,25 @@ func TestExecute_TicketsReviewBundle_SplitsByAreaAndCapsSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"merge-base:", "epic/01: change things", "docs/specs/epic.md", "gx-code-reviewer", "index.md"} {
-		if !strings.Contains(text, want) {
-			t.Errorf("stdout missing %q:\n%s", want, text)
+	lines := strings.Split(text, "\n")
+	for i, want := range []string{"bundle: " + out, "index: " + filepath.Join(out, "index.md"), "spec: docs/specs/epic.md", "merge-base: ", "commits: 1", "review skills:"} {
+		if i >= len(lines) || !strings.HasPrefix(lines[i], want) {
+			t.Errorf("stdout line %d is not %q:\n%s", i, want, text)
 		}
+	}
+	if !strings.Contains(text, "gx-code-reviewer") {
+		t.Errorf("stdout missing the review skill paths:\n%s", text)
+	}
+	const subject = "epic/01: change things"
+	if strings.Contains(text, subject) {
+		t.Errorf("stdout lists commits:\n%s", text)
+	}
+	index, err := os.ReadFile(filepath.Join(out, "index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(index), subject) {
+		t.Errorf("index.md missing the commit list:\n%s", index)
 	}
 
 	entries, err := os.ReadDir(out)

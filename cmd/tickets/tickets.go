@@ -190,7 +190,7 @@ func newTicketsValidateCmd(d Deps) *cobra.Command {
 }
 
 func newTicketsShowCmd(d Deps) *cobra.Command {
-	var showJSON, showBrief, showExists bool
+	var showJSON, showBrief, showExists, showNextID bool
 	var showSection, showTickets string
 	cmd := &cobra.Command{
 		Use: "show <addr>",
@@ -202,6 +202,9 @@ func newTicketsShowCmd(d Deps) *cobra.Command {
 			cwd, err := d.Getwd()
 			if err != nil {
 				return err
+			}
+			if showNextID {
+				return showEpicNextID(d.dirs(), cwd, args[0], c.OutOrStdout())
 			}
 			opts := showOptions{JSON: showJSON, Brief: showBrief, Section: showSection, Tickets: showTickets, Exists: showExists}
 			return runTicketsShow(d.dirs(), cwd, args[0], opts, c.OutOrStdout())
@@ -215,6 +218,10 @@ func newTicketsShowCmd(d Deps) *cobra.Command {
 	cmd.MarkFlagsMutuallyExclusive("json", "section")
 	cmd.MarkFlagsMutuallyExclusive("brief", "json")
 	cmd.MarkFlagsMutuallyExclusive("brief", "section")
+	cmd.Flags().BoolVar(&showNextID, "next-id", false, "with an epic address, print one line: the highest ticket id and the number of open tickets (not done or cancelled)")
+	for _, other := range []string{"json", "brief", "section", "tickets", "exists"} {
+		cmd.MarkFlagsMutuallyExclusive("next-id", other)
+	}
 	return cmd
 }
 

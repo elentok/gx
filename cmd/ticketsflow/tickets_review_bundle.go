@@ -272,8 +272,12 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 		return err
 	}
 
-	fmt.Fprintf(w, "merge-base: %s\nspec: %s\ncommits:\n%s\nreview skills:\n%s\nbundle: %s\nindex: %s\n",
-		data.base, data.spec, data.commits, skills, outDir, filepath.Join(outDir, "index.md"))
+	commitCount := 0
+	for range strings.Lines(data.commits) {
+		commitCount++
+	}
+	fmt.Fprintf(w, "bundle: %s\nindex: %s\nspec: %s\nmerge-base: %s\ncommits: %d\nreview skills:\n%s\n",
+		outDir, filepath.Join(outDir, "index.md"), data.spec, data.base, commitCount, skills)
 	return nil
 }
 

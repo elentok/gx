@@ -73,8 +73,10 @@ it adds -c e2e/playwright.config.ts, uses the line reporter and runs
 make web-build only when webui/dist/index.html is missing. Bare numbers after
 the test file select flows (playwright disk.e2e.ts 76 77); -g is passed through.
 
-conflicts lists the unmerged files of an in-progress merge or rebase with the
-line numbers of their conflict markers (exit 1 while any remain, 0 when none).
+conflicts lists the unmerged files of an in-progress merge or rebase and prints
+each conflict hunk (ours, base, theirs) with line numbers, so no extra Read is
+needed to see both sides (exit 1 while any remain, 0 when none). The base part
+shows when git's conflict style is diff3 or zdiff3.
 
 failures [log [test]] prints every failing test of a brief log with its full
 text, untrimmed. Without a log path it reads the latest failed run (exit 1

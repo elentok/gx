@@ -236,6 +236,44 @@ func parseEpicArg(s string) (project, epic string, ok bool) {
 	return "", s, true
 }
 
+// showEpicNextID prints the epic's highest ticket id and open ticket count, for
+// callers that would otherwise list the whole epic to learn them.
+func showEpicNextID(dirs config.Dirs, cwd, addr string, w io.Writer) error {
+	project, name, ok := parseEpicArg(addr)
+	if !ok {
+		return fmt.Errorf("--next-id only applies to an epic address, got %q", addr)
+	}
+	root, _, _, err := resolveEpic(dirs, cwd, project, name)
+	if err != nil {
+		return err
+	}
+	epics, err := tickets.Load(root)
+	if err != nil {
+		return err
+	}
+	var highest tickets.Ticket
+	open := 0
+	for _, epic := range epics {
+		if epic.Name != name {
+			continue
+		}
+		for _, t := range epic.Tickets {
+			if highest.Identifier == "" || tickets.CompareIDs(t, highest) > 0 {
+				highest = t
+			}
+			if !t.IsTerminal() {
+				open++
+			}
+		}
+	}
+	id := highest.Identifier
+	if id == "" {
+		id = "none"
+	}
+	_, err = fmt.Fprintf(w, "highest id: %s, open: %d\n", id, open)
+	return err
+}
+
 // showEpic prints the epic's ticket.md verbatim, then one line per ticket.
 // With brief it prints only the ticket lines, each with its type.
 func showEpic(dirs config.Dirs, cwd, project, name string, brief bool, w io.Writer) error {

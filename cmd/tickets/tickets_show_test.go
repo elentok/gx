@@ -84,6 +84,40 @@ func TestExecute_TicketsShow_BriefListsTicketsOnly(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_NextIDPrintsHighestIDAndOpenCount(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	issues := filepath.Join(project, "counted", "issues")
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, "counted"))
+	if err := os.MkdirAll(issues, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for id, status := range map[string]string{"02": "open", "99": "done", "100": "draft", "100a": "cancelled", "03": "claimed"} {
+		testutil.WriteFile(t, issues, id+"-x.md", "---\nid: \""+id+"\"\nstatus: "+status+"\ntype: implement\n---\n\n# "+id+" — T\n")
+	}
+
+	for _, cmd := range []string{"show", "list"} {
+		out, err := runIn(t, repo, "tickets", cmd, "mine:counted", "--next-id")
+		if err != nil {
+			t.Fatalf("%s --next-id: %v", cmd, err)
+		}
+		if want := "highest id: 100a, open: 3\n"; out != want {
+			t.Errorf("%s --next-id = %q, want %q", cmd, out, want)
+		}
+	}
+
+	for _, args := range [][]string{
+		{"mine:counted/02", "--next-id"},
+		{"mine:no-such-epic", "--next-id"},
+		{"mine:counted", "--next-id", "--json"},
+		{"mine:counted", "--next-id", "--brief"},
+		{"mine:counted", "--next-id", "--section", "x"},
+	} {
+		if _, err := runIn(t, repo, append([]string{"tickets", "show"}, args...)...); err == nil || strings.Contains(err.Error(), "unknown flag") {
+			t.Errorf("%v: err = %v, want a refusal", args, err)
+		}
+	}
+}
+
 func TestExecute_TicketsShow_PrintsAgentWhenSet(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-pinned.md",

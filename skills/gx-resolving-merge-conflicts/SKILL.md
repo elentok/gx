@@ -6,8 +6,9 @@ description: "Use when you need to resolve an in-progress git merge/rebase confl
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
 1. **See the current state** of the merge/rebase. Check git history, and the conflicting files.
-   Run `gx brief conflicts`: one call lists the operation, every unmerged file and its conflict
-   marker line numbers. Don't hand-build a status command.
+   Run `gx brief conflicts`: one call lists the operation, every unmerged file and each conflict
+   hunk (ours, base, theirs) with line numbers, so no extra Read is needed to see both sides. The
+   base part shows with the diff3 or zdiff3 conflict style. Don't hand-build a status command.
 
 2. **Find the primary sources** for each conflict. Understand deeply why each change was made, and
    what the original intent was. Read the commit messages, check the PRs, check original tickets

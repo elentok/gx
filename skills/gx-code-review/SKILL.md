@@ -40,9 +40,10 @@ stop and fix the ticket's frontmatter before doing anything else.
   (`diff-<area>-<n>.diff`, each at most 50 KB and under 2000 lines; docs, fixtures and lockfiles
   stay out of the code diffs), the ticket digests (`tickets-<n>.md`, each a range of at most 12
   code-changing tickets with their title, status, scope and `## Spec deviations`) and
-  `deviations.md`, and prints the merge-base, commits, spec and skill paths. It fails
-  here — not inside a subagent — if the merge-base can't be resolved or the diff is empty. Do not
-  run `git diff` or `git log` yourself.
+  `deviations.md`. It prints `bundle:`, `index:`, `spec:` and `merge-base:`, the commit count and
+  the review skill paths; the commit list is only in `index.md`. It fails here — not inside a
+  subagent — if the merge-base can't be resolved or the diff is empty. Do not run `git diff` or
+  `git log` yourself.
 - The epic's spec is the first of these that exists: `docs/specs/<epic-slug>.md` from the repo root,
   then `docs/specs/<epic-slug minus a trailing -impl>.md` (an `-impl` epic's design spec has no
   `-impl` in its name), then `<epic-dir>/spec.md` (legacy location). Look with one `ls` over all

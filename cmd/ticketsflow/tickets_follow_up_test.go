@@ -290,9 +290,72 @@ func TestExecute_TicketsFollowUpSearch_CapsArchivedHits(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsFollowUpSearch_RanksOpenHitsByMatchedWords(t *testing.T) {
+	repo, _ := followUpSearchProject(t,
+		[3]string{"05", "Both", "widget gadget"},
+		[3]string{"06", "Repeats", "widget widget widget"},
+		[3]string{"99", "One", "gadget"},
+		[3]string{"100", "Newest", "gadget"})
+
+	// A word typed twice counts once.
+	out, err := runIn(t, repo, "tickets", "follow-up", "search", "widget", "gadget", "Widget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "mine:follow-ups/05  draft  Both\nmine:follow-ups/100  draft  Newest\nmine:follow-ups/99  draft  One\nmine:follow-ups/06  draft  Repeats\n"
+	if out != want {
+		t.Errorf("search = %q, want %q", out, want)
+	}
+}
+
+func TestExecute_TicketsFollowUpSearch_CapsOpenHitsPerQuery(t *testing.T) {
+	var drafts [][3]string
+	for i := 1; i <= 23; i++ {
+		problem := "widget"
+		if i > 12 {
+			problem = "gadget"
+		}
+		if i == 12 {
+			problem = "widget gadget"
+		}
+		drafts = append(drafts, [3]string{fmt.Sprintf("%02d", i), "T", problem})
+	}
+	repo, _ := followUpSearchProject(t, drafts...)
+	ids := func(out string) (ids []string) {
+		for line := range strings.Lines(out) {
+			if rest, ok := strings.CutPrefix(line, "mine:follow-ups/"); ok {
+				id, _, _ := strings.Cut(rest, " ")
+				ids = append(ids, id)
+			}
+		}
+		return ids
+	}
+
+	out, err := runIn(t, repo, "tickets", "follow-up", "search", "--query", "widget", "--query", "gadget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 12 is printed for the first query, so it takes no slot of the second.
+	want := strings.Fields("12 11 10 09 08 07 06 05 04 03 23 22 21 20 19 18 17 16 15 14")
+	if got := ids(out); !slices.Equal(got, want) {
+		t.Errorf("open ids = %v, want %v", got, want)
+	}
+	if !strings.HasSuffix(out, "\n3 more open hits not shown; --all prints them\n") {
+		t.Errorf("want a last line counting 01, 02 and 13:\n%s", out)
+	}
+
+	out, err = runIn(t, repo, "tickets", "follow-up", "search", "--all", "--query", "widget", "--query", "gadget")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := ids(out); len(got) != 23 || strings.Contains(out, "more open") {
+		t.Errorf("--all printed %d open hits, want 23 and no count line:\n%s", len(got), out)
+	}
+}
+
 func TestExecute_TicketsFollowUpSearch_SplitsArgumentsOnWhitespace(t *testing.T) {
 	repo, _ := followUpSearchProject(t, [3]string{"05", "Alpha", "The verify step is slow."}, [3]string{"06", "Beta", "Each ticket leaks."})
-	want := "mine:follow-ups/05  draft  Alpha\nmine:follow-ups/06  draft  Beta\n"
+	want := "mine:follow-ups/06  draft  Beta\nmine:follow-ups/05  draft  Alpha\n"
 
 	for _, args := range [][]string{{"verify ticket"}, {"verify", "ticket"}, {"  ", "verify  ticket"}} {
 		out, err := runIn(t, repo, append([]string{"tickets", "follow-up", "search"}, args...)...)

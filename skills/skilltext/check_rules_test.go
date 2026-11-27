@@ -147,6 +147,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"weaken or loosen an assertion", "unresolved product bug", "say so before finishing", "never only in the final message",
 		}},
 		{"follow-up", "gx-follow-up/SKILL.md", []string{"search the candidates for that test name first"}},
+		{"follow-up open cap", "gx-follow-up/SKILL.md", []string{"at most 10 per query", "`--all`"}},
+		{"resolving-merge-conflicts full hunks", "gx-resolving-merge-conflicts/SKILL.md", []string{"ours, base, theirs", "line numbers", "no extra Read"}},
+		{"code-review bundle stdout", "gx-code-review/SKILL.md", []string{"`bundle:`", "`index:`", "`merge-base:`", "commit count"}},
 		{"follow-up seen again", "gx-follow-up/SKILL.md", []string{"gx tickets section --append <addr> Evidence -"}},
 		{"follow-up test-health", "gx-follow-up/SKILL.md", []string{"test-health", "gx tickets show <project>:test-health", "gx tickets root"}},
 		{"evolve", "gx-evolve/SKILL.md", []string{

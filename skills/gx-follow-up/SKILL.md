@@ -56,7 +56,7 @@ and, when the project has an epic named `test-health`, the tickets of `<project>
 the follow-ups ones with
 `gx tickets follow-up search --project <project> <words...>`: it matches any of the words in a
 title or `## Problem` (a quoted phrase counts as separate words) and prints address, status and title per hit, plus the close reason for an archived
-hit. Open hits all print; archived hits print newest first, at most 10, and a last line counts the rest (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
+hit. Open hits rank by matched words, then newest first, at most 10 per query; archived hits print newest first, at most 10. A line counts the hits left out (`--all` prints them). No hit prints `no matches`. Repeat `--query "<words>"` to search several
 phrases in one call; each query with no hit prints `no matches: <query>`. Never print the whole listings. When the finding names a failing test, search the candidates
 for that test name first. Judge each hit yourself, by title and `## Problem`: the same problem, not the same area.
 
