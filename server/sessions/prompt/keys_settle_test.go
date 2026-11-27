@@ -22,6 +22,9 @@ const settleRedraw = 40 * time.Millisecond
 func startSettleSession(t *testing.T, tune func(*server.Config)) launchFixture {
 	t.Helper()
 	f := startLaunchSessionWith(t, tune, agentfake.TUIRedrawDelayEnv+"="+settleRedraw.String())
+	// The session is Idle before gx types the launch command, and text a test
+	// types then mixes with it. So the record comes first.
+	f.waitForUserRecord(t)
 	servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
 	return f
 }
@@ -36,6 +39,16 @@ func (f launchFixture) keys(t *testing.T, req wire.SessionKeysRequest) wire.Sess
 	return res
 }
 
+// mustKeys is keys for a request the session has to accept.
+func (f launchFixture) mustKeys(t *testing.T, req wire.SessionKeysRequest) wire.SessionResult {
+	t.Helper()
+	res := f.keys(t, req)
+	if res.Refused {
+		t.Fatalf("keys %+v refused: %s: %s", req, res.Reason, res.Message)
+	}
+	return res
+}
+
 func TestSessionKeysSettle(t *testing.T) {
 	t.Parallel()
 	t.Run("ReturnsTheRedrawnScreen", func(t *testing.T) {
@@ -44,12 +57,12 @@ func TestSessionKeysSettle(t *testing.T) {
 		// before the redraw. So the text is on screen before the settling
 		// request, and the result holds it whichever screen the settle reads.
 		f := startSettleSession(t, nil)
-		f.keys(t, wire.SessionKeysRequest{Text: "settled-text"})
+		f.mustKeys(t, wire.SessionKeysRequest{Text: "settled-text"})
 		servertest.WaitFor(t, 5*time.Second, "the typed text on screen", func() bool {
 			scr, err := f.h.Client.Sessions.Screen(f.ctx, f.id)
 			return err == nil && strings.Contains(strings.Join(scr.Rows, "\n"), "settled-text")
 		})
-		res := f.keys(t, wire.SessionKeysRequest{Text: "x", Settle: true})
+		res := f.mustKeys(t, wire.SessionKeysRequest{Text: "x", Settle: true})
 		if got := strings.Join(res.Rows, "\n"); !strings.Contains(got, "settled-text") {
 			t.Errorf("rows = %q, want the typed text on the redrawn screen", got)
 		}
@@ -58,8 +71,8 @@ func TestSessionKeysSettle(t *testing.T) {
 	t.Run("WithoutTheFlagReturnsNoRows", func(t *testing.T) {
 		t.Parallel()
 		f := startSettleSession(t, nil)
-		res := f.keys(t, wire.SessionKeysRequest{Text: "plain-text"})
-		if res.Refused || len(res.Rows) != 0 {
+		res := f.mustKeys(t, wire.SessionKeysRequest{Text: "plain-text"})
+		if len(res.Rows) != 0 {
 			t.Errorf("result = %+v, want a success with no rows", res)
 		}
 	})
@@ -85,14 +98,19 @@ func TestSessionKeysSettle(t *testing.T) {
 			c.KeysSettleCap = 5 * time.Second
 		})
 		settled := make(chan wire.SessionResult, 1)
-		go func() { settled <- f.keys(t, wire.SessionKeysRequest{Text: "slow-text", Settle: true}) }()
+		go func() {
+			res := f.keys(t, wire.SessionKeysRequest{Text: "slow-text", Settle: true})
+			// Not mustKeys: Fatal off the test goroutine would leave settled empty.
+			if res.Refused {
+				t.Errorf("settling keys refused: %s: %s", res.Reason, res.Message)
+			}
+			settled <- res
+		}()
 		servertest.WaitFor(t, 5*time.Second, "the typed text on screen", func() bool {
 			scr, err := f.h.Client.Sessions.Screen(f.ctx, f.id)
 			return err == nil && strings.Contains(strings.Join(scr.Rows, "\n"), "slow-text")
 		})
-		if res := f.keys(t, wire.SessionKeysRequest{Key: "Esc"}); res.Refused {
-			t.Fatalf("second keys = %+v", res)
-		}
+		f.mustKeys(t, wire.SessionKeysRequest{Key: "Esc"})
 		select {
 		case <-settled:
 			t.Error("the settle ended before the second keys call returned; want it still in flight")
