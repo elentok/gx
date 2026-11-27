@@ -130,6 +130,111 @@ func TestExecute_TicketsReviewBundle_SplitsByAreaAndCapsSize(t *testing.T) {
 	}
 }
 
+// reviewBundleOutput runs the command and returns index.md and every diff file
+// joined.
+func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "bundle")
+	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+		t.Fatal(err)
+	}
+	names, err := filepath.Glob(filepath.Join(out, "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case filepath.Base(name) == "index.md":
+			index = string(data)
+		case strings.HasSuffix(name, ".diff"):
+			diffs += string(data)
+		}
+	}
+	return index, diffs
+}
+
+func TestExecute_TicketsReviewBundle_RenameListsBothPaths(t *testing.T) {
+	t.Parallel()
+	repo, _ := reviewBundleRepo(t, nil)
+	env := envFor(t)
+	for _, args := range [][]string{
+		{"mv", "base.txt", "pkg.go"},
+		{"commit", "-m", "epic/01: rename"},
+	} {
+		if _, stderr, err := git.Run(repo, env, args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, stderr)
+		}
+	}
+	index, diffs := reviewBundleOutput(t, repo)
+	for _, want := range []string{"- base.txt: other, diff-other-1.diff", "- pkg.go: go, diff-go-1.diff"} {
+		if !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+	}
+	for _, want := range []string{"diff --git a/base.txt b/base.txt\ndeleted file", "diff --git a/pkg.go b/pkg.go\nnew file"} {
+		if !strings.Contains(diffs, want) {
+			t.Errorf("diffs missing %q:\n%s", want, diffs)
+		}
+	}
+}
+
+func TestExecute_TicketsReviewBundle_OddPathsAndUserConfig(t *testing.T) {
+	t.Parallel()
+	repo, _ := reviewBundleRepo(t, map[string]string{
+		"pkg/a b.go":     "package spaced\n",
+		"pkg/q\"é.go":    "package quoted\n",
+		"pkg/typed.go":   "package typed\n",
+		"pkg/z_other.go": "package other\n",
+	})
+	env := envFor(t)
+	// A file turned into a symlink gives one name two diff parts.
+	if err := os.Remove(filepath.Join(repo, "base.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("pkg/typed.go", filepath.Join(repo, "base.txt")); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"commit", "-am", "epic/01: symlink"},
+		{"config", "diff.noprefix", "true"},
+		{"config", "color.ui", "always"},
+		{"config", "diff.external", "false"},
+	} {
+		if _, stderr, err := git.Run(repo, env, args...); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, stderr)
+		}
+	}
+	index, diffs := reviewBundleOutput(t, repo)
+	for _, want := range []string{"- pkg/a b.go: go, diff-go-1.diff\n", "- pkg/q\"é.go: go, diff-go-1.diff\n"} {
+		if strings.Count(index, want) != 1 {
+			t.Errorf("index.md wants %q once:\n%s", want, index)
+		}
+	}
+	for want, n := range map[string]int{
+		"diff --git a/pkg/a b.go b/pkg/a b.go\n":             1,
+		"+package spaced\n":                                  1,
+		"diff --git \"a/pkg/q\\\"é.go\" \"b/pkg/q\\\"é.go\"": 1,
+		"+package quoted\n":                                  1,
+		"diff --git a/base.txt b/base.txt\n":                 2,
+	} {
+		if got := strings.Count(diffs, want); got != n {
+			t.Errorf("diffs hold %q %d times, want %d:\n%s", want, got, n, diffs)
+		}
+	}
+}
+
+func TestSplitReviewDiff_UnlistedPartIsAnError(t *testing.T) {
+	t.Parallel()
+	_, err := splitReviewDiff("diff --git a/x.go b/x.go\n+x\n", []string{"y.go"})
+	if err == nil || !strings.Contains(err.Error(), "x.go") {
+		t.Fatalf("err = %v, want an error naming the unlisted part", err)
+	}
+}
+
 func TestExecute_TicketsReviewBundle_ListsDeviationsAndPostHandoffTickets(t *testing.T) {
 	t.Parallel()
 	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/elentok/gx/config"
@@ -86,76 +87,161 @@ func reviewTrunk(root string) string {
 	return def
 }
 
+// reviewData is everything the bundle is built from, read from git and the epic.
+type reviewData struct {
+	address string
+	base    string
+	commits string
+	spec    string
+	skills  []string
+	epic    tickets.Epic
+	changed []string          // sorted
+	diffs   map[string]string // changed name -> its diff
+}
+
+// reviewOutput describes the files the write step put in the bundle.
+type reviewOutput struct {
+	files   []reviewFile
+	written []string // "<diff file> (<n> bytes)"
+}
+
 func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error {
-	projectDir, project, name, err := resolveEpicTarget(d.dirs(), cwd, arg)
+	data, err := loadReviewBundle(d, cwd, arg)
 	if err != nil {
 		return err
 	}
-	root, err := git.Toplevel(cwd)
+	out, err := writeReviewBundle(outDir, data)
 	if err != nil {
 		return err
+	}
+	return renderReviewBundle(outDir, data, out, w)
+}
+
+func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
+	var none reviewData
+	projectDir, project, name, err := resolveEpicTarget(d.dirs(), cwd, arg)
+	if err != nil {
+		return none, err
+	}
+	root, err := git.Toplevel(cwd)
+	if err != nil {
+		return none, err
 	}
 	env := d.Env.Env
 	trunk := reviewTrunk(root)
 	base, err := git.MergeBase(root, trunk, "HEAD")
 	if err != nil || base == "" {
-		return fmt.Errorf("cannot resolve the merge-base of %s and HEAD: %v", trunk, err)
+		return none, fmt.Errorf("cannot resolve the merge-base of %s and HEAD: %v", trunk, err)
 	}
-	names, _, err := git.Run(root, env, "diff", "--name-only", base+"...HEAD")
+	// --no-renames: a rename is reviewed as a delete and an add, each in its
+	// own area, and every diff header names one path twice.
+	names, _, err := git.RunRaw(root, env, "diff", "--name-only", "-z", "--no-renames", base+"...HEAD")
 	if err != nil {
-		return err
+		return none, err
 	}
-	changed := strings.Fields(names)
+	changed := strings.FieldsFunc(string(names), func(r rune) bool { return r == 0 })
 	if len(changed) == 0 {
-		return fmt.Errorf("empty diff: nothing changed since %s", base)
+		return none, fmt.Errorf("empty diff: nothing changed since %s", base)
 	}
+	sort.Strings(changed)
 	commits, _, err := git.Run(root, env, "log", base+"..HEAD", "--oneline")
 	if err != nil {
-		return err
+		return none, err
 	}
 
 	epics, err := tickets.Load(projectDir)
 	if err != nil {
-		return err
+		return none, err
 	}
-	var epic *tickets.Epic
-	for i := range epics {
-		if epics[i].Name == name {
-			epic = &epics[i]
-		}
-	}
-	if epic == nil {
-		return &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
+	i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == name })
+	if i < 0 {
+		return none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
 	}
 
-	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return err
-	}
-
-	files, chunks, err := reviewDiffs(root, env, base, changed)
+	// The flags pin the output splitReviewDiff parses against user git config.
+	raw, _, err := git.RunRaw(root, env, "-c", "core.quotepath=off", "diff", "--no-renames", "--no-color",
+		"--no-ext-diff", "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", base+"...HEAD")
 	if err != nil {
-		return err
+		return none, err
 	}
-	var written []string
+	diffs, err := splitReviewDiff(string(raw), changed)
+	if err != nil {
+		return none, err
+	}
+
+	return reviewData{
+		address: project + ":" + name,
+		base:    base,
+		commits: strings.TrimSpace(commits),
+		spec:    reviewSpec(root, name, filepath.Join(projectDir, name)),
+		skills:  reviewSkillPaths(d, root),
+		epic:    epics[i],
+		changed: changed,
+		diffs:   diffs,
+	}, nil
+}
+
+// splitReviewDiff cuts one multi-file diff into the text of each listed name.
+// A name can own several parts (a file turned into a symlink).
+func splitReviewDiff(raw string, names []string) (map[string]string, error) {
+	const marker = "diff --git "
+	headers := make(map[string]string, len(names))
+	for _, n := range names {
+		headers["a/"+n+" b/"+n] = n
+	}
+	out := make(map[string]string, len(names))
+	for raw != "" {
+		part := raw
+		if i := strings.Index(raw, "\n"+marker); i >= 0 {
+			part = raw[:i+1]
+		}
+		raw = raw[len(part):]
+		header, _, _ := strings.Cut(part, "\n")
+		rest, ok := strings.CutPrefix(header, marker)
+		name, listed := headers[rest]
+		// Git C-quotes a path holding a quote, backslash or control character.
+		if quoted, err := strconv.QuotedPrefix(rest); err == nil {
+			if path, err := strconv.Unquote(quoted); err == nil {
+				path = strings.TrimPrefix(path, "a/")
+				name, listed = headers["a/"+path+" b/"+path]
+			}
+		}
+		if !ok || !listed {
+			return nil, fmt.Errorf("diff part %q matches no changed file", header)
+		}
+		out[name] += part
+	}
+	return out, nil
+}
+
+// writeReviewBundle writes the diff files and deviations.md.
+func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
+	var none reviewOutput
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return none, err
+	}
+	files, chunks := reviewDiffs(data.changed, data.diffs)
+	out := reviewOutput{files: files}
 	for _, c := range chunks {
 		file := fmt.Sprintf("diff-%s-%d.diff", c.area, c.n)
 		if err := os.WriteFile(filepath.Join(outDir, file), []byte(c.body.String()), 0o644); err != nil {
-			return err
+			return none, err
 		}
-		written = append(written, fmt.Sprintf("%s (%d bytes)", file, c.body.Len()))
+		out.written = append(out.written, fmt.Sprintf("%s (%d bytes)", file, c.body.Len()))
 	}
-
-	spec := reviewSpec(root, name, filepath.Join(projectDir, name))
-	skills := reviewSkillPaths(d, root)
-	address := project + ":" + name
-	if err := os.WriteFile(filepath.Join(outDir, "deviations.md"), []byte(reviewDeviations(address, *epic)), 0o644); err != nil {
-		return err
+	if err := os.WriteFile(filepath.Join(outDir, "deviations.md"), []byte(reviewDeviations(data.address, data.epic)), 0o644); err != nil {
+		return none, err
 	}
+	return out, nil
+}
 
+// renderReviewBundle writes index.md and prints the summary to w.
+func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.Writer) error {
+	skills := strings.Join(data.skills, "\n")
 	var idx strings.Builder
 	fmt.Fprintf(&idx, "# Review bundle for %s\n\nmerge-base: %s\nspec: %s\n\n## Commits\n\n%s\n\n## Review skills\n\n%s\n\n## Files\n\n",
-		address, base, spec, strings.TrimSpace(commits), strings.Join(skills, "\n"))
-	for _, f := range files {
+		data.address, data.base, data.spec, data.commits, skills)
+	for _, f := range out.files {
 		switch {
 		case f.Reason != "":
 			fmt.Fprintf(&idx, "- %s: excluded (%s)\n", f.Name, f.Reason)
@@ -163,21 +249,20 @@ func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error 
 			fmt.Fprintf(&idx, "- %s: %s, %s\n", f.Name, f.Area, strings.Join(f.Parts, ", "))
 		}
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n", strings.Join(written, "\n"))
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n", strings.Join(out.written, "\n"))
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
 	}
 
 	fmt.Fprintf(w, "merge-base: %s\nspec: %s\ncommits:\n%s\nreview skills:\n%s\nbundle: %s\nindex: %s\n",
-		base, spec, strings.TrimSpace(commits), strings.Join(skills, "\n"), outDir, filepath.Join(outDir, "index.md"))
+		data.base, data.spec, data.commits, skills, outDir, filepath.Join(outDir, "index.md"))
 	return nil
 }
 
-// reviewDiffs diffs each reviewed file once and packs the diffs into chunks of
-// at most reviewBundleMaxBytes per area. A single oversized file is cut into
-// several chunks.
-func reviewDiffs(root string, env []string, base string, changed []string) ([]reviewFile, []*diffChunk, error) {
-	sort.Strings(changed)
+// reviewDiffs packs each reviewed file's diff into chunks of at most
+// reviewBundleMaxBytes per area. A single oversized file is cut into several
+// chunks.
+func reviewDiffs(changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
 	var files []reviewFile
 	byArea := map[string][]*diffChunk{}
 	add := func(f *reviewFile, text string) {
@@ -206,11 +291,7 @@ func reviewDiffs(root string, env []string, base string, changed []string) ([]re
 	for _, name := range changed {
 		f := reviewFile{Name: name, Area: reviewArea(name), Reason: reviewExcluded(name)}
 		if f.Reason == "" {
-			text, _, err := git.Run(root, env, "diff", base+"...HEAD", "--", name)
-			if err != nil {
-				return nil, nil, err
-			}
-			add(&f, text+"\n")
+			add(&f, strings.TrimRight(diffs[name], "\r\n")+"\n")
 		}
 		files = append(files, f)
 	}
@@ -218,7 +299,7 @@ func reviewDiffs(root string, env []string, base string, changed []string) ([]re
 	for _, area := range reviewAreas {
 		chunks = append(chunks, byArea[area]...)
 	}
-	return files, chunks, nil
+	return files, chunks
 }
 
 // reviewSpec names the first spec that exists, or says the ticket bodies stand
