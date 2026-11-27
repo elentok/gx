@@ -263,9 +263,12 @@ func (t *tui) skillPromptKnobs(text string) (bool, error) {
 			"timestamp": time.Now().UTC().Format(time.RFC3339Nano),
 		})
 	case t.opts.noTurn:
+		// No turn starts, so nothing else would redraw the now empty box.
+		t.draw()
 		return true, nil
 	case t.opts.pasteOver > 0 && len(text) > t.opts.pasteOver:
 		// A paste is no command: the skill never runs and no turn follows.
+		t.draw()
 		return true, AppendEntry(path, "user", "<pasted_content>\n"+text+"\n</pasted_content>", map[string]any{"queueSkipSlashCommands": true})
 	case t.opts.launchRecord && t.commandOutput == nil:
 		// An armed command output writes the command line itself.

@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -27,7 +28,8 @@ import (
 var _ agentrunner.LaunchPrompter = (*Pty)(nil)
 
 // PromptLaunch is PromptNudged for a launch prompt, which must start a turn.
-// A Claude "/" command is typed once and then proved by the transcript: its
+// A Claude "/" command is typed once, its Enter pressed again while a trusted
+// read still shows it in the input, and then proved by the transcript: its
 // first user record must be the command (see claudeui.CheckLaunchDelivered).
 // Deliver retypes it while the pane shows the unknown-command marker. A person typing over it is unconfirmed unless
 // the transcript already shows the command. Other prompts, Codex, and runners
@@ -82,16 +84,22 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	if codex {
 		marker = codexui.UnknownCommandMarker
 	}
-	// One send and a short watch for the marker: no extra Enter, the proof below decides the rest.
-	slash := deliver.SlashCaps{Watch: min(time.Second, p.WaitN())}
+	// Claude gets the slash shape: a swallowed Enter is pressed again on a
+	// trusted read that still shows gx's text. Codex sends once and watches
+	// for its marker. The proof below decides the rest.
+	slash := p.slashCaps(ss.kind)
 	policy := deliver.Policy{Slash: &slash, Launch: p.launcher().retypeCaps(marker), Report: func(d claudeui.NudgeDecision) {
 		if onNudge != nil {
 			onNudge(string(d))
 		}
 	}}
 	// A person's keys during the watch go to the proof, which keeps a command
-	// the transcript already shows and else reports it unconfirmed.
-	if err := pr.deliver(text, policy); err != nil && !errors.Is(err, errPersonInput) {
+	// the transcript already shows and else reports it unconfirmed. An
+	// undecided send may have run, so a relaunch could run it twice: the
+	// transcript proof decides it.
+	if err := pr.deliver(text, policy); errors.Is(err, deliver.ErrMaybeUnsent) {
+		cmp.Or(p.log, slog.Default()).Info("launch prompt undecided, the transcript decides", "session", s.SessionID, "err", err)
+	} else if err != nil && !errors.Is(err, errPersonInput) {
 		return notDelivered(err)
 	}
 	agentrunner.LaunchMark(ctx, agentrunner.MarkTyped)

@@ -107,6 +107,31 @@ func TestPty_LaunchPromptLateRegistryIsResentThenStartsATurn(t *testing.T) {
 	}
 }
 
+func TestPty_LaunchPromptSwallowedEnterIsPressedAgain(t *testing.T) {
+	t.Parallel()
+	p, s := launchPty(t, deliver.LaunchTimings{Grace: 3 * time.Second, RetypeEvery: time.Hour}, agentfake.TUISwallowEnterEnv+"=1")
+	var mu sync.Mutex
+	var decisions []string
+
+	err := p.PromptLaunch(context.Background(), s, "/gx-implement x/1", func(d string) {
+		mu.Lock()
+		decisions = append(decisions, d)
+		mu.Unlock()
+	})
+
+	if err != nil {
+		t.Fatalf("PromptLaunch = %v; want nil once the extra Enter lands", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !slices.Contains(decisions, string(claudeui.NudgeEnter)) || slices.Contains(decisions, string(claudeui.NudgePrompt)) {
+		t.Errorf("decisions = %v; want an extra %q and no retype", decisions, claudeui.NudgeEnter)
+	}
+	if typed := strings.Count(fakeKeysTyped(t, p, s), "/gx-implement x/1"); typed != 1 {
+		t.Errorf("command typed %d times; want once", typed)
+	}
+}
+
 func TestPty_LaunchPromptPastedAsPlainTextIsItsOwnNotDeliveredError(t *testing.T) {
 	t.Parallel()
 	p, s := launchPty(t, deliver.LaunchTimings{Grace: 30 * time.Second, RetypeEvery: time.Hour}, agentfake.TUIPasteOverEnv+"=5")
