@@ -223,7 +223,7 @@ If you deliberately narrow, skip or change something the spec or ticket asked fo
 <content|->`). One bullet per deviation: what the spec said, what you did instead, and why.
 [gx-code-review](../gx-code-review/SKILL.md) collects these so its reviewers don't report a known
 narrowing as a bug. Only deliberate decisions belong here — not bugs or unfinished work, with
-one exception below.
+the exceptions below.
 
 Record an entry whenever you:
 
@@ -237,6 +237,10 @@ server-level test, ...) and you write another, record it here.
 An unresolved product bug you hit and did not fix also gets an entry here (or a follow-up), with
 what you tried. Write the entry, and say so before finishing. Disclose it here, never only in the
 final message: code review and the collect tickets cannot see the final message.
+
+A script your ticket ships that cannot run in this session (for example, it needs a login or a
+credential you lack) also gets an entry: name the script and the reason, then finish. Do not pause
+or ask.
 
 ## Comments: fewer, and no numbers in them
 

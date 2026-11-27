@@ -14,3 +14,5 @@ Do not state in a ticket body a fact nobody ran:
 - **Name the helper and its file**: not "the helper from 12".
 - **Shared file ordering**: when two tickets that can run in parallel both append to the same file,
   serialise them with `blocked_by`, or name the split (which part each one owns).
+- **Shipped scripts run**: a ticket that ships a runnable script has an acceptance criterion to run it
+  once.

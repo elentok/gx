@@ -193,6 +193,27 @@ collect ticket opens one child ticket for all of them together (not one per stor
 Never run `gx tickets ask` for them. A part records the lines and leaves the child ticket to the
 collect ticket.
 
+### Blocked preconditions
+
+A blocked precondition is something outside the repo that a check needs and that a person can remove
+during the run, such as an expired agent login or a missing credential. It is not a human-only story
+(above), where a person or hardware must do the check itself. These rules hold for a part, a lone and
+a collect ticket.
+
+- **Probe first.** Before a long check (a script or flow with such a precondition), run one scenario
+  with a short timeout.
+- **Look for an earlier ask.** When it fails on the precondition, run
+  `gx tickets show <epic> --section Results`, also as a part. A `blocked:` line for the same blocker
+  means the epic has already asked: do not ask. Write your blocked stories'
+  lines and carry on.
+- **Ask once, at the first failing check.** Do not wait out the other scenarios. First write the
+  results you have, with the blocked stories as `unchecked, blocked: <reason>`. Then run
+  `gx tickets ask` following [gx-local-tracker.md](../gx-local-tracker.md)'s announce-and-stop rule,
+  naming the blocker and what the person must do. End your turn.
+- **After the answer**, probe again. If the blocker is gone, check the blocked stories. If it is
+  still there or cannot be removed, each blocked story keeps
+  `- Story <n>: unchecked, blocked: <reason>`. Do not ask again. Finish the other stories.
+
 ### Verified section
 
 After each story, also append one entry to the `## Verified` section of your own ticket, in the
@@ -286,8 +307,11 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
 **Next round.** Open `Round: N+1` when there are fix tickets, or when the inline fix's rerun failed
 or touched code of other passed stories. Only a fix round raises N.
 
+An unchanged blocker ([Blocked preconditions](#blocked-preconditions)) opens no round and no extra
+part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`.
+
 - Open next-round parts in the format of [The verify part body](#the-verify-part-body), covering the
-  failed and unchecked stories plus every passed story you expect a fix to touch, judged from the
+  failed and unchecked stories (not the blocked ones) plus every passed story you expect a fix to touch, judged from the
   finding. Each story carries its finding and fix ticket. Each part names its fix tickets in
   `blocked_by`.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. Write the
@@ -317,7 +341,8 @@ or touched code of other passed stories. Only a fix round raises N.
 - **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, as
   above.
 - **Clean round**: every story passes and every finding was fixed inline with a passing rerun that
-  touched no other passed story's code, or sent to gx-follow-up. Report
+  touched no other passed story's code, or sent to gx-follow-up. Blocked stories do not stop a clean
+  round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the
   inline fix.
 - **Inline fix or tickets opened**: commit first if you fixed inline. Report `finished` in a later
