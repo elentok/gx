@@ -9,7 +9,6 @@ import (
 	"reflect"
 	"runtime"
 	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -222,30 +221,26 @@ func (i *Index) scanAndInstall() error {
 	return nil
 }
 
-// changedEpicMeta lists, in address order, the epics whose design_step, merge
-// block or blocked_by differs between two scans. An epic's ticket.md edit
-// changes no TicketInfo, so without this a Progress view never learns the step
-// moved, an Epic page never learns a merge paused, and a blocker change on an
-// epic with no open ticket publishes nothing.
+// changedEpicMeta lists, in address order, the epics that are new, removed or
+// differ between two scans in any field of their own. An epic's ticket.md edit
+// changes no TicketInfo, so without this a view of the epic stays stale. It
+// compares the whole struct so a new field cannot be forgotten.
 func changedEpicMeta(old, next map[string][]tickets.Epic) []string {
-	steps := func(m map[string][]tickets.Epic) map[string]string {
-		out := map[string]string{}
+	meta := func(m map[string][]tickets.Epic) map[string]tickets.Epic {
+		out := map[string]tickets.Epic{}
 		for dir, epics := range m {
 			project := tickets.ProjectName(dir)
 			for _, e := range epics {
-				parts := append([]string{e.DesignStep, e.MergeBlockKind, e.MergeBlockReason, strings.Join(e.BlockedBy, "\x01")}, e.MergeBlockFiles...)
-				key := strings.Join(parts, "\x00")
-				if strings.Trim(key, "\x00") != "" {
-					out[project+":"+filepath.Base(e.Path)] = key
-				}
+				// Drops the tickets, which changedAddresses covers, and the cache.
+				out[project+":"+filepath.Base(e.Path)] = e.WithTickets(nil)
 			}
 		}
 		return out
 	}
-	prev, cur := steps(old), steps(next)
+	prev, cur := meta(old), meta(next)
 	var changed []string
-	for addr, step := range cur {
-		if prev[addr] != step {
+	for addr, epic := range cur {
+		if before, ok := prev[addr]; !ok || !reflect.DeepEqual(before, epic) {
 			changed = append(changed, addr)
 		}
 	}

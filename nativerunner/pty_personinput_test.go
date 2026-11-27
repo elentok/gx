@@ -64,41 +64,33 @@ func waitFakeKeys(t *testing.T, p *nativerunner.Pty, s agentrunner.Session, want
 	}
 }
 
-// pressAsPerson presses x on a until the child reads it. The child shows gx's
-// keys before gx's batch ends, and until then the holder drops a's keys and
-// reports them blocked. It takes over reading a.
+// pressAsPerson presses x on a, the session's first attach, once it owns the
+// input again, and waits for the child to read it. The child shows gx's keys
+// before gx's batch ends, and until then the holder drops a's keys. a's own
+// owner reports can lag that batch, so a fresh attach asks who owns now.
 func pressAsPerson(t *testing.T, p *nativerunner.Pty, s agentrunner.Session, a *holder.HolderAttach) {
 	t.Helper()
-	blocked := make(chan struct{}, 1)
-	go func() {
+	if !testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+		probe := attachTo(t, p, s)
+		defer func() { _ = probe.Close() }()
 		for {
-			m, err := a.Next()
+			m, err := probe.Next()
 			if err != nil {
-				return
+				t.Fatal(err)
 			}
-			if m.Type == holder.StreamBlocked {
-				blocked <- struct{}{}
-			}
-		}
-	}()
-	deadline := time.After(10 * time.Second)
-	for {
-		if err := a.SendKey(screen.Key{Code: 'x', Text: "x"}); err != nil {
-			t.Fatal(err)
-		}
-		for dropped := false; !dropped; {
-			if strings.HasSuffix(fakeKeysTyped(t, p, s), "x") {
-				return
-			}
-			select {
-			case <-blocked:
-				dropped = true
-			case <-deadline:
-				t.Fatalf("keys typed = %q; want the person's key", fakeKeysTyped(t, p, s))
-			case <-time.After(10 * time.Millisecond):
+			if m.Type == holder.StreamOwner {
+				// A probe never owns, so gx or a does.
+				return !m.Owner.GX
 			}
 		}
+	}) {
+		t.Fatal("the attach never owned the input again")
 	}
+	if err := a.SendKey(screen.Key{Code: 'x', Text: "x"}); err != nil {
+		t.Fatal(err)
+	}
+	// After gx's Enter: a prompt may hold an x of its own.
+	waitFakeKeys(t, p, s, "\rx")
 }
 
 func TestPty_PersonInputAfterGxTypedEndsNudgesWithoutError(t *testing.T) {

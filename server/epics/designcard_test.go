@@ -85,6 +85,10 @@ func TestEpicList_DesignCards(t *testing.T) {
 	report(t, conv, agentfake.Control{State: "idle"})
 	waitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Actionable.Reason != "" })
 
+	// The stamp reaches the epic index through the file watcher, a moment after the session starts.
+	waitForEpicRow(t, f, "d-live", func(r wire.EpicListRow) bool {
+		return r.TimeKind == wire.CardTimeElapsed && !r.TimeStart.IsZero()
+	})
 	got := epicRows(t, f.H, f)
 	for _, w := range []struct {
 		name    string
@@ -116,10 +120,6 @@ func TestEpicList_DesignCards(t *testing.T) {
 	if r := got["d-wait"]; r.TimeKind != wire.CardTimeWaiting || !r.TimeStart.Equal(r.WaitingSince) {
 		t.Errorf("d-wait time = %q %v, want waiting since %v", r.TimeKind, r.TimeStart, r.WaitingSince)
 	}
-	// The stamp reaches the epic index through the file watcher, a moment after the session starts.
-	waitForEpicRow(t, f, "d-live", func(r wire.EpicListRow) bool {
-		return r.TimeKind == wire.CardTimeElapsed && !r.TimeStart.IsZero()
-	})
 	if r := got["d-pct"]; r.RingProgress != 30 {
 		t.Errorf("d-pct ring = %d, want 30 (3 of 10)", r.RingProgress)
 	}
