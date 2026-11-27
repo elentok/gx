@@ -433,9 +433,11 @@ func TestDiskClean_RestartWithAQueuedTicketRunsTheRealCommandOnce(t *testing.T) 
 	t.Parallel()
 	r := startCleanRig(t, map[string]string{"proj": ""}, 20*gb, 10*gb)
 	r.clean.blockUntilCleanup(t)
-	r.queue(t, "proj:epic-a/01")
+	// Free space drops before the queue add: a claim on the roomy disk would
+	// count as a start below.
 	r.setFree(3 * gb)
 	r.waitCalls(t, 1)
+	r.queue(t, "proj:epic-a/01")
 	r.clean.release()
 	r.waitClean(t, 1)
 	r.h.Restart(t)
