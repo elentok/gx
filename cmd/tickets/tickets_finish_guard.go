@@ -121,17 +121,16 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	// can still finish. Only a failure the base did not have needs a follow-up.
 	failedNow := append(failedTests(*failing), namelessFailedKinds(*failing)...)
 	preexisting := baselineFailures(recs0, base)
-	var fresh []string
-	waived := 0
+	var fresh, waived []string
 	for _, n := range failedNow {
 		if slices.Contains(preexisting, n) {
-			waived++
+			waived = append(waived, n)
 		} else {
 			fresh = append(fresh, n)
 		}
 	}
-	if waived > 0 {
-		*waivedNote = fmt.Sprintf("%d pre-existing failure(s) red on the base, waived; the check log lists them: %s", waived, failingLog(*failing))
+	if len(waived) > 0 {
+		*waivedNote = fmt.Sprintf("%d pre-existing failure(s) red on the base, waived; the check log lists them: %s", len(waived), waivedLogs(*failing, waived))
 	}
 	if len(failedNow) > 0 && len(fresh) == 0 {
 		return nil
@@ -177,14 +176,23 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	return nil
 }
 
-// failingLog is the log of the first failing kind of a run that recorded one.
-func failingLog(r check.Record) string {
+// waivedLogs lists the logs of the failing kinds that hold a waived failure: a
+// waived test name, or the kind's own name when it recorded no test names.
+func waivedLogs(r check.Record, waived []string) string {
+	isWaived := func(n string) bool { return slices.Contains(waived, n) }
+	var logs []string
 	for _, k := range r.Kinds {
-		if k.Status == check.StatusFail && k.Log != "" {
-			return k.Log
+		if k.Status != check.StatusFail || k.Log == "" || slices.Contains(logs, k.Log) {
+			continue
+		}
+		if slices.ContainsFunc(k.Failed, isWaived) || (len(k.Failed) == 0 && isWaived(k.Kind)) {
+			logs = append(logs, k.Log)
 		}
 	}
-	return "(no log recorded)"
+	if len(logs) == 0 {
+		return "(no log recorded)"
+	}
+	return strings.Join(logs, ", ")
 }
 
 var followUpAddrRe = regexp.MustCompile(`[^\s:/]+:[^\s:/]+/\d+[[:alpha:]]?\d*`)

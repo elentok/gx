@@ -371,6 +371,37 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 			}
 		})
 
+		t.Run("the waived line lists only the logs of waived failures", func(t *testing.T) {
+			lintLogged := check.KindRecord{Kind: "lint", Status: check.StatusFail, Log: "/logs/lint.log"}
+			testLogged := check.KindRecord{Kind: "test", Status: check.StatusFail, Failed: []string{"TestA"}, Log: "/logs/test.log"}
+			sharedLint := lintLogged
+			sharedLint.Log = testLogged.Log
+			for _, tc := range []struct {
+				name  string
+				base  []check.KindRecord
+				now   []check.KindRecord
+				extra []string
+				want  string
+			}{
+				{"fresh first kind is not listed", []check.KindRecord{testLogged}, []check.KindRecord{lintLogged, testLogged}, []string{"--check-failures=02"}, "/logs/test.log"},
+				{"two waived kinds in record order", []check.KindRecord{lintLogged, testLogged}, []check.KindRecord{lintLogged, testLogged}, nil, "/logs/lint.log, /logs/test.log"},
+				{"a shared log is listed once", []check.KindRecord{sharedLint, testLogged}, []check.KindRecord{sharedLint, testLogged}, nil, "/logs/test.log"},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					f, now := setup(t, tc.base...)
+					now(tc.now...)
+					var stdout bytes.Buffer
+					d := testDeps(t, &stdout, &bytes.Buffer{}, func() (string, error) { return f.wt, nil })
+					if err := execute(t, append([]string{"tickets", "set", f.ticket, "--iteration-status=finished"}, tc.extra...), d); err != nil {
+						t.Fatalf("finish: %v", err)
+					}
+					if want := "the check log lists them: " + tc.want + "\n"; !strings.HasSuffix(stdout.String(), want) {
+						t.Errorf("stdout = %q, want it to end with %q", stdout.String(), want)
+					}
+				})
+			}
+		})
+
 		t.Run("lint passing on the base is fresh", func(t *testing.T) {
 			f, now := setup(t, check.KindRecord{Kind: "lint", Status: check.StatusPass})
 			now(lint)
