@@ -1,10 +1,15 @@
 package ticketsflow
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/elentok/gx/git"
 )
@@ -92,8 +97,8 @@ func TestExecute_TicketsReviewBundle_SplitsByAreaAndCapsSize(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(data) > 100*1024 {
-			t.Errorf("%s is %d bytes, want at most 100 KB", e.Name(), len(data))
+		if len(data) > 50*1024 {
+			t.Errorf("%s is %d bytes, want at most 50 KB", e.Name(), len(data))
 		}
 		got[e.Name()] = string(data)
 		if strings.HasPrefix(e.Name(), "diff-go") {
@@ -127,6 +132,153 @@ func TestExecute_TicketsReviewBundle_SplitsByAreaAndCapsSize(t *testing.T) {
 	}
 	if idx := got["index.md"]; !strings.Contains(idx, "pnpm-lock.yaml") || !strings.Contains(idx, "excluded") {
 		t.Errorf("index.md does not list excluded files:\n%s", idx)
+	}
+}
+
+// reviewBundleAreaChunks runs the command and returns index.md and one area's
+// diff files in their numbered order.
+func reviewBundleAreaChunks(t *testing.T, repo, area string) (index string, chunks []string) {
+	t.Helper()
+	out := filepath.Join(t.TempDir(), "bundle")
+	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "index.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; ; n++ {
+		chunk, err := os.ReadFile(filepath.Join(out, fmt.Sprintf("diff-%s-%d.diff", area, n)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return string(data), chunks
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		chunks = append(chunks, string(chunk))
+	}
+}
+
+func TestExecute_TicketsReviewBundle_ChunksAreReadSafe(t *testing.T) {
+	t.Parallel()
+	numbered := func(format string, n int) (lines []string) {
+		for i := range n {
+			lines = append(lines, fmt.Sprintf(format, i))
+		}
+		return lines
+	}
+	join := func(lines []string) string { return strings.Join(lines, "\n") + "\n" }
+
+	// a.go gets many hunks, b.go one hunk over the byte cap, c.go one hunk that
+	// is over the line cap while well under the byte cap.
+	many := numbered("unchanged line %05d padded to make the diff big enough", 4000)
+	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": join(many)})
+	env := envFor(t)
+	gitRun := func(args ...string) string {
+		t.Helper()
+		stdout, stderr, err := git.Run(repo, env, args...)
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, stderr)
+		}
+		return stdout
+	}
+	gitRun("branch", "-f", "main", "HEAD")
+	var added []string
+	for i := 0; i < len(many); i += 20 {
+		many[i] = fmt.Sprintf("changed line %05d padded to make the diff big enough", i)
+		added = append(added, "+"+many[i])
+	}
+	huge := numbered("huge hunk line %05d padded to make the hunk big", 3000)
+	short := numbered("%d", 5000)
+	for _, l := range slices.Concat(huge, short) {
+		added = append(added, "+"+l)
+	}
+	for name, lines := range map[string][]string{"pkg/a.go": many, "pkg/b.go": huge, "pkg/c.go": short} {
+		if err := os.WriteFile(filepath.Join(repo, name), []byte(join(lines)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gitRun("add", ".")
+	gitRun("commit", "-m", "epic/01: big change")
+	whole := map[string]bool{}
+	for line := range strings.SplitSeq(gitRun("diff", "main...HEAD"), "\n") {
+		whole[line] = true
+	}
+
+	index, chunks := reviewBundleAreaChunks(t, repo, "go")
+
+	var got []string
+	for i, chunk := range chunks {
+		name := fmt.Sprintf("diff-go-%d.diff", i+1)
+		lines := strings.Split(strings.TrimSuffix(chunk, "\n"), "\n")
+		if len(chunk) > 50*1024 || len(lines) >= 2000 {
+			t.Errorf("%s is %d bytes, %d lines: over a cap", name, len(chunk), len(lines))
+		}
+		if !strings.HasPrefix(chunk, "diff --git ") {
+			t.Errorf("%s does not start with a file header: %q", name, lines[0])
+		}
+		inHeader := false
+		for j, line := range lines {
+			switch {
+			case !whole[line]:
+				t.Errorf("%s holds a line git never printed (cut?): %q", name, line)
+			case strings.HasPrefix(line, "diff --git "):
+				inHeader = true
+			case inHeader && strings.HasPrefix(line, "@@"):
+				inHeader = false
+				if !strings.HasPrefix(lines[j-1], "+++ ") {
+					t.Errorf("%s: hunk follows an incomplete header: %q", name, lines[j-1])
+				}
+			case !inHeader && strings.HasPrefix(line, "+"):
+				got = append(got, line)
+			}
+		}
+		if want := fmt.Sprintf("%s (%d bytes, %d lines)", name, len(chunk), len(lines)); !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+	}
+	if !slices.Equal(got, added) {
+		t.Errorf("added lines: got %d, want %d, each once and in order", len(got), len(added))
+	}
+	for _, file := range []string{"pkg/a.go", "pkg/b.go", "pkg/c.go"} {
+		var holding []string
+		for i, chunk := range chunks {
+			if strings.Contains(chunk, "diff --git a/"+file+" ") {
+				holding = append(holding, fmt.Sprintf("diff-go-%d.diff", i+1))
+			}
+		}
+		want := fmt.Sprintf("- %s: go, %s\n", file, strings.Join(holding, ", "))
+		if len(holding) < 2 || !strings.Contains(index, want) {
+			t.Errorf("index.md wants %q for a split file:\n%s", want, index)
+		}
+	}
+}
+
+func TestExecute_TicketsReviewBundle_CutsOnlyAnOversizedLine(t *testing.T) {
+	t.Parallel()
+	// Multi-byte runes, so a byte-offset cut would split a character.
+	long := strings.Repeat("é€", 30_000)
+	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/long.go": "before\n" + long + "\nafter\n"})
+
+	_, chunks := reviewBundleAreaChunks(t, repo, "go")
+
+	var body strings.Builder
+	for i, chunk := range chunks {
+		if len(chunk) > 50*1024 || !utf8.ValidString(chunk) {
+			t.Errorf("chunk %d is %d bytes, valid UTF-8 %v", i+1, len(chunk), utf8.ValidString(chunk))
+		}
+		header, hunk, ok := strings.Cut(chunk, "\n@@")
+		if !ok || !strings.HasPrefix(header, "diff --git a/pkg/long.go ") {
+			t.Fatalf("chunk %d has no header and hunk line", i+1)
+		}
+		_, content, _ := strings.Cut(hunk, "\n")
+		body.WriteString(strings.ReplaceAll(content, "\n", ""))
+	}
+	if want := "+before+" + long + "+after"; body.String() != want {
+		t.Errorf("rejoined content is %d bytes, want %d", body.Len(), len(want))
+	}
+	if !slices.ContainsFunc(chunks, func(c string) bool { return strings.Contains(c, "\n+before\n") }) {
+		t.Errorf("the short line before the long one was cut")
 	}
 }
 

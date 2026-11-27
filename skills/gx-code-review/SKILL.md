@@ -37,8 +37,8 @@ stop and fix the ticket's frontmatter before doing anything else.
 - Capture the diff scope once with `gx tickets review-bundle <project:epic>` (add `--out <dir>` to
   pick the directory; the default is a new temp directory). It writes `index.md` (merge-base, commit
   list, spec path, review skill paths, per-file index), the per-area diff files
-  (`diff-<area>-<n>.diff`, each under 100 KB; docs, fixtures and lockfiles stay out of the code
-  diffs) and `deviations.md`, and prints the merge-base, commits, spec and skill paths. It fails
+  (`diff-<area>-<n>.diff`, each at most 50 KB and under 2000 lines; docs, fixtures and lockfiles
+  stay out of the code diffs) and `deviations.md`, and prints the merge-base, commits, spec and skill paths. It fails
   here — not inside a subagent — if the merge-base can't be resolved or the diff is empty. Do not
   run `git diff` or `git log` yourself.
 - The epic's spec is the first of these that exists: `docs/specs/<epic-slug>.md` from the repo root,
@@ -96,9 +96,9 @@ file for more context, but not re-run the diff or a search a file already holds.
 any search you ran yourself (say, a `rg` for a symbol the diff changes), write one more file in your
 scratchpad directory (with a file write) and pass its path too.
 
-Each bundle file is small enough to read in one Read. There is one diff file per area, and a
-reviewer reads the index first, then the area files for its own scope, each once, without paging
-one file in overlapping line ranges.
+Each diff file is small enough to read in one Read. An area can have several chunks. A reviewer
+reads the index first, then each chunk of its own scope in full, once. If a read comes back cut,
+it reads the rest with `offset` and `limit`.
 
 Every subagent prompt also says: "You must verify a suspicion before you report it: read the file or
 run the check yourself, with one grep or one read. Do not flag something as possible or unverified.
@@ -127,7 +127,9 @@ Every subagent gets the shared review file's path from above.
   the known spec deviations list, with the rule: "Drop a finding the spec or tickets require. If you
   still think it is worth raising, list it under a `Spec-mandated` heading, with no severity."
 - The brief: "Report findings as a list — file, line/hunk, summary, severity, suggested fix. Under
-  500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower."
+  500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. End with a
+  last line `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in
+  full; it is not counted in the cap."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
@@ -141,8 +143,10 @@ Every subagent gets the shared review file's path from above.
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour
   in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
-  finding. Under 400 words of findings, plus a last line
-  `Covered: <addresses reviewed> of <M> code-changing tickets` that is not counted in the cap."
+  finding. Under 400 words of findings, then a line
+  `Covered: <addresses reviewed> of <M> code-changing tickets` and a last line
+  `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in full.
+  Neither line is counted in the cap."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
@@ -251,7 +255,9 @@ If the consultant deferred zero findings, skip this step.
 
 - Write the ticket body (append under the existing sections, don't replace them) with three parts:
   - **Raw findings**, per axis and reviewer skill, verbatim from step 3, with the coverage line
-    `Spec reviewed N of M code-changing tickets`.
+    `Spec reviewed N of M code-changing tickets`. Next to it, record every diff file a reviewer
+    listed under `Not read:`, with that reviewer's name (or `none`), so a partial review never
+    reads as a full one. A report with no `Not read:` line counts as unknown: record that too.
   - **Consultant triage**, verbatim from step 4.
   - **Final disposition** of each finding: the fix ticket it became; for a deferred finding, the
     follow-up it became, was appended to, or was dropped against; or why it was rejected.

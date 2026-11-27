@@ -56,7 +56,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"gx tickets review-bundle <project:epic>", "`deviations.md`",
 		}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
-			"one diff file per", "100 KB", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
+			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
 			"Open verify tickets own test gaps", "no open verify ticket covers that story", "consultant's verified facts",

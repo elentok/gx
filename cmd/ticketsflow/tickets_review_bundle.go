@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
@@ -18,8 +19,12 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// reviewBundleMaxBytes caps each diff file so a reviewer reads it in one Read.
-const reviewBundleMaxBytes = 100 * 1024
+// These cap each diff file so a reviewer reads it in one Read, which refuses or
+// cuts a file that is too large.
+const (
+	reviewBundleMaxBytes = 50 * 1024
+	reviewBundleMaxLines = 1999
+)
 
 // Review areas, in the order their files are written.
 const (
@@ -75,6 +80,8 @@ type diffChunk struct {
 	n    int
 }
 
+func (c *diffChunk) file() string { return fmt.Sprintf("diff-%s-%d.diff", c.area, c.n) }
+
 // reviewTrunk names the branch the review diff is taken against: the repo's
 // default branch, then main, then master, whichever exists locally.
 func reviewTrunk(root string) string {
@@ -102,7 +109,7 @@ type reviewData struct {
 // reviewOutput describes the files the write step put in the bundle.
 type reviewOutput struct {
 	files   []reviewFile
-	written []string // "<diff file> (<n> bytes)"
+	written []string // "<diff file> (<n> bytes, <n> lines)"
 }
 
 func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error {
@@ -223,11 +230,11 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	files, chunks := reviewDiffs(data.changed, data.diffs)
 	out := reviewOutput{files: files}
 	for _, c := range chunks {
-		file := fmt.Sprintf("diff-%s-%d.diff", c.area, c.n)
-		if err := os.WriteFile(filepath.Join(outDir, file), []byte(c.body.String()), 0o644); err != nil {
+		body := c.body.String()
+		if err := os.WriteFile(filepath.Join(outDir, c.file()), []byte(body), 0o644); err != nil {
 			return none, err
 		}
-		out.written = append(out.written, fmt.Sprintf("%s (%d bytes)", file, c.body.Len()))
+		out.written = append(out.written, fmt.Sprintf("%s (%d bytes, %d lines)", c.file(), len(body), strings.Count(body, "\n")))
 	}
 	if err := os.WriteFile(filepath.Join(outDir, "deviations.md"), []byte(reviewDeviations(data.address, data.epic)), 0o644); err != nil {
 		return none, err
@@ -259,39 +266,29 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 	return nil
 }
 
-// reviewDiffs packs each reviewed file's diff into chunks of at most
-// reviewBundleMaxBytes per area. A single oversized file is cut into several
-// chunks.
+// reviewDiffs packs each reviewed file's diff pieces into per-area chunks that
+// are each safe to read in one Read.
 func reviewDiffs(changed []string, diffs map[string]string) ([]reviewFile, []*diffChunk) {
 	var files []reviewFile
 	byArea := map[string][]*diffChunk{}
-	add := func(f *reviewFile, text string) {
+	add := func(f *reviewFile, piece string) {
 		list := byArea[f.Area]
-		for len(text) > 0 {
-			if len(list) == 0 || list[len(list)-1].body.Len() >= reviewBundleMaxBytes {
-				list = append(list, &diffChunk{area: f.Area, n: len(list) + 1})
-			}
-			c := list[len(list)-1]
-			room := reviewBundleMaxBytes - c.body.Len()
-			if len(text) > room && c.body.Len() > 0 && len(text) <= reviewBundleMaxBytes {
-				// Keep a file whole when it fits in a fresh chunk.
-				list = append(list, &diffChunk{area: f.Area, n: len(list) + 1})
-				c = list[len(list)-1]
-				room = reviewBundleMaxBytes
-			}
-			cut := min(room, len(text))
-			c.body.WriteString(text[:cut])
-			text = text[cut:]
-			if !slices.Contains(f.Parts, fmt.Sprintf("diff-%s-%d.diff", f.Area, c.n)) {
-				f.Parts = append(f.Parts, fmt.Sprintf("diff-%s-%d.diff", f.Area, c.n))
-			}
+		if len(list) == 0 || !fitsChunk(list[len(list)-1].body.String(), piece) {
+			list = append(list, &diffChunk{area: f.Area, n: len(list) + 1})
+			byArea[f.Area] = list
 		}
-		byArea[f.Area] = list
+		c := list[len(list)-1]
+		c.body.WriteString(piece)
+		if !slices.Contains(f.Parts, c.file()) {
+			f.Parts = append(f.Parts, c.file())
+		}
 	}
 	for _, name := range changed {
 		f := reviewFile{Name: name, Area: reviewArea(name), Reason: reviewExcluded(name)}
 		if f.Reason == "" {
-			add(&f, strings.TrimRight(diffs[name], "\r\n")+"\n")
+			for _, piece := range reviewPieces(diffs[name]) {
+				add(&f, piece)
+			}
 		}
 		files = append(files, f)
 	}
@@ -300,6 +297,102 @@ func reviewDiffs(changed []string, diffs map[string]string) ([]reviewFile, []*di
 		chunks = append(chunks, byArea[area]...)
 	}
 	return files, chunks
+}
+
+// fitsChunk reports whether texts together stay within both chunk caps. Each
+// text ends in a newline.
+func fitsChunk(texts ...string) bool {
+	size, lines := 0, 0
+	for _, t := range texts {
+		size += len(t)
+		lines += strings.Count(t, "\n")
+	}
+	return size <= reviewBundleMaxBytes && lines <= reviewBundleMaxLines
+}
+
+// reviewPieces keeps one file's diff whole when it fits a chunk. Otherwise it
+// cuts it into pieces that each fit and can be read alone.
+func reviewPieces(diff string) []string {
+	if fitsChunk(diff) {
+		return []string{diff}
+	}
+	var out []string
+	// A file turned into a symlink has two parts, each with its own header.
+	for _, part := range splitBeforeLines(diff, "diff --git ") {
+		out = append(out, splitDiffPart(part)...)
+	}
+	return out
+}
+
+// splitDiffPart cuts one headed diff at hunk boundaries, repeating the header on
+// every piece. A hunk too big for one piece is cut between lines, repeating its
+// "@@" line too.
+func splitDiffPart(part string) []string {
+	if fitsChunk(part) {
+		return []string{part}
+	}
+	blocks := splitBeforeLines(part, "@@")
+	header := blocks[0]
+	var out []string
+	piece := header
+	startPiece := func(head string) {
+		// A piece that is still only the header holds nothing to keep.
+		if piece != header {
+			out = append(out, piece)
+		}
+		piece = head
+	}
+	for _, hunk := range blocks[1:] {
+		if fitsChunk(piece, hunk) {
+			piece += hunk
+			continue
+		}
+		if fitsChunk(header, hunk) {
+			startPiece(header + hunk)
+			continue
+		}
+		at, body, _ := strings.Cut(hunk, "\n")
+		head := header + at + "\n"
+		startPiece(head)
+		for line := range strings.Lines(body) {
+			if !fitsChunk(piece, line) && piece != head {
+				startPiece(head)
+			}
+			// Only a line that cannot fit under the repeated headers is cut.
+			for !fitsChunk(piece, line) {
+				cut := runeCut(line, reviewBundleMaxBytes-len(piece)-len("\n"))
+				piece += line[:cut] + "\n"
+				line = line[cut:]
+				startPiece(head)
+			}
+			piece += line
+		}
+	}
+	return append(out, piece)
+}
+
+// splitBeforeLines cuts text before every line that starts with prefix.
+func splitBeforeLines(text, prefix string) []string {
+	var out []string
+	start, at := 0, 0
+	for line := range strings.Lines(text) {
+		if at > start && strings.HasPrefix(line, prefix) {
+			out = append(out, text[start:at])
+			start = at
+		}
+		at += len(line)
+	}
+	return append(out, text[start:])
+}
+
+// runeCut is the largest cut of s at or under limit that splits no UTF-8 rune.
+func runeCut(s string, limit int) int {
+	for cut := limit; cut > limit-utf8.UTFMax; cut-- {
+		if utf8.RuneStart(s[cut]) {
+			return cut
+		}
+	}
+	return limit // not UTF-8
 }
 
 // reviewSpec names the first spec that exists, or says the ticket bodies stand
