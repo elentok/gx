@@ -261,8 +261,8 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
 - **Design session**, **Session ticket**, **Actionable** and **Action** as in `GLOSSARY.md`. The
   Actionable entry already covers a gx-raised one (draft, failed first prompt or failed Action).
 - **Typing path**: any code that types text into a session: the first prompt, Action steps, chat
-  sends and the PTY runner's prompts. All of them are `Deliver` (`agentrunner/deliver`) now, and the
-  herdr runner is gone. Deny-with-reason is the one other typing path.
+  sends and the PTY runner's prompts. All of them are `Deliver` (`agentrunner/deliver`) now.
+  Deny-with-reason is the one other typing path.
 - **Slash prompt**: a prompt whose first character is `/`. The only test gx makes on a prompt's
   text.
 - **gx-raised Actionable**: an Actionable gx raised itself (draft, failed first prompt or failed Action), as
@@ -281,10 +281,9 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
   - **Clear key**: the key a full clear repeats (Ctrl+U for Claude and Codex).
 - The server, the nudge and the runners call these parts only. No Claude logic in the server and
   no hard-coded slash commands.
-- Claude and Codex both supply the typing part. Codex needs only the typing part, not the rest of
-  the interface, because the herdr runner still launches Codex through its kind switch. Where the
-  Codex typing rules live, and how the herdr runner finds them by kind, is the implementer's
-  choice.
+- Claude and Codex both supply the typing part (`harness/typing.go`), found by kind with
+  `harness.LookupTyping`. Both also launch through the native runner, which takes each one's
+  harness from `harness.Lookup` (`nativerunner/pty_launch.go`).
 - Rules found by hand (Claude Code 2.1.303, Codex 0.147.0):
   - Claude empty input: `❯ ` then a dim placeholder. Codex: a bold `›` then a dim placeholder.
   - A raw LF inserts a line break in both, without submitting.
@@ -347,8 +346,10 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
 
 ### Actions
 
-- `waitForTurn` keeps its rule for real prompts: Working then Idle, 10s start timeout, the rest
-  dropped on no Working.
+- A real-prompt step keeps its rule: Working then Idle, 10s start timeout, the rest dropped on no
+  Working. The start wait is `waitStepStart`, which `Deliver` calls, and the end wait is
+  `waitForStepEnd` (both in `server/sessions/prompt/action.go`). A Blocked state also counts as a
+  start, since the prompt was sent, and then stops the rest.
 - A slash step ends on the first of:
   - a full turn (Working then Idle);
   - a new conversation id in a StreamStatus while Idle (Claude's `/clear` changes its pid file
@@ -396,8 +397,8 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
   gx typed), then the empty check when the runner's screen read carries styling. With no styling,
   the count alone decides.
 - Still not empty → the existing stuck error plus a debug line. Never Ctrl+C on any harness.
-- Applies to every `Deliver` call, in the server and in the PTY runner (the herdr runner is gone).
-  The nudge engine lives in `agentrunner/deliver`.
+- Applies to every `Deliver` call, in the server and in the PTY runner. The nudge engine lives in
+  `agentrunner/deliver`.
 - `docs/specs/server-recovery.md` (story 52 and the nudge decision near line 406) changes to:
   "clears the whole input (repeated Ctrl+U) before every full retype".
 
@@ -451,8 +452,8 @@ Targets, which a person measures by hand once the epic lands (see Measurement):
 
 ### Measurement
 
-A person measures by hand once the implementation epic lands, using the kept debug lines, on real Claude (and Codex for the
-herdr runner's typing rules), then records the results in this spec's Further Notes:
+A person measures by hand once the implementation epic lands, using the kept debug lines, on real
+Claude (and Codex for its typing rules), then records the results in this spec's Further Notes:
 
 - Launch → first status → each Claude ready signal (pid file `idle`, OSC 7501 idle, composer marker) → typed, on a map-epic Create session. Drop any
   ready signal that never fires first. Confirm the ~2s target.
@@ -488,30 +489,37 @@ herdr runner's typing rules), then records the results in this spec's Further No
      files, OSC 7501 events and config files with and without `editorMode: vim`. Covers Claude and
      Codex empty and draft inputs, can't decide on unstyled reads, the INSERT marker, and Codex's
      no-op ready-to-type.
-  3. **Nudge** (existing, `deliver.PromptWithNudge` with a fake Prompter). Covers the 2N−1+2 clear
-     count for multi-line text, the empty check after the clear, stuck when not empty, count-only
-     when the read has no styling, ready-to-type before the clear, and never Ctrl+C. Both runners
-     reach this through their Prompter, so one suite covers both.
+  3. **Deliver** (existing, `agentrunner/deliver`). `TestDeliverTable`
+     (`server/sessions/prompt/promptflows/deliver_table_test.go`) drives the entry points through a
+     real server against the Claude TUI fake and checks what a person sees: the bytes and Enters
+     the fake read, how often a command ran and which card the session carries. The unit tests in
+     `agentrunner/deliver` (`slash_test.go`, `nudge_test.go`, `target_test.go`, `launch_test.go`)
+     cover the rules below it. For the nudge, the turn-starting engine inside `Deliver`
+     (`PromptWithNudge`): the 2N−1+2 clear count for multi-line text, the empty check after the
+     clear, stuck when not empty, count-only when the read has no styling, ready-to-type before
+     the clear, and never Ctrl+C. The server and the PTY runner both type through `Deliver`, so
+     these cover both.
   4. **Tickets tab model** (existing, Bubble Tea tests). Covers the prefilled Where (normal repo,
      bare repo with a trunk worktree, no trunk worktree), focus on Name, "Go to design session…"
      matching rules and order, and the switch to the Agents tab.
 - **Manual acceptance:** the hand measurement above on real Claude, Claude with vim mode on, and
-  Codex on herdr.
-- **Prior art:** `server/sessions_test.go`, `server/sessions_action_test.go`,
-  `server/sessions_actionable_test.go`, `server/sessions_banner_test.go` (seam 1);
-  `harness/claudepid_test.go`, `harness/osc7501_test.go`, `agentrunner/claudeui/screenmatch_test.go`
-  with its `testdata` screens (seam 2); `agentrunner/claudeui/nudge_test.go` (seam 3);
+  Codex.
+- **Prior art:** `server/sessions/sessions_test.go`, `server/sessions/prompt/action_test.go`,
+  `server/sessions/prompt/actionable_test.go`,
+  `server/sessions/banners/sessions_banner_test.go` (seam 1); `harness/claudepid_test.go`,
+  `harness/osc7501_test.go`, `agentrunner/claudeui/screenmatch_test.go` with its
+  `agentrunner/claudeui/testdata` screens (seam 2); `agentrunner/deliver/nudge_test.go` and
+  `server/sessions/prompt/promptflows/deliver_table_test.go` (seam 3);
   `ui/tickets/start_session_test.go` (seam 4).
 
 ## Out of Scope
 
 - New harnesses (opencode, cursor-cli, a native Codex harness): that is `gx:multi-harness`. The
   typing seam is harness-agnostic so they slot in. Actions and the first prompt run only on native
-  sessions. Claude and Codex both run native (`nativerunner/ptycodex` for Codex), and Codex gets the
-  first-prompt ready rule (the OSC 7501 idle report, from
-  `docs/specs/single-owner-session-input.md`); other harnesses get them when `gx:multi-harness`
-  adds them. Codex's typing rules (whole-input clear, empty check, never Ctrl+C, no-op ready to
-  type) also apply in the herdr runner's nudge.
+  sessions. Claude and Codex both run native, and Codex gets the first-prompt ready rule (the
+  OSC 7501 idle report, from `docs/specs/single-owner-session-input.md`); other harnesses get them
+  when `gx:multi-harness` adds them. Codex's typing rules (whole-input clear, empty check, never
+  Ctrl+C, no-op ready to type) apply to its `Deliver` calls, the nudge included.
 - Changing harness launch arguments in ways that skip trust prompts, or passing the first prompt as
   a launch argument.
 - Redesigning the Agents create form beyond the directory step and the starting focus.
