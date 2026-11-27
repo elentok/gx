@@ -146,6 +146,10 @@ type Outcome struct {
 	// that fail a run whose tests all passed: a count line, then the first
 	// message and frame. Empty when there are none.
 	Unhandled string
+	// LogPath is the run's log file; empty when none was created.
+	LogPath string
+	// Err is why the run could not execute (exit 2); empty otherwise.
+	Err string
 }
 
 // Options configure one run.
@@ -286,16 +290,20 @@ func Run(tool Tool, o Options) int {
 }
 
 // RunOutcome is Run that also returns what the tool found, for callers that
-// name the failures themselves. The Outcome is empty when the run could not
-// start (exit 2).
+// name the failures themselves. When the run could not execute (exit 2) the
+// Outcome holds only Err and LogPath.
 func RunOutcome(tool Tool, o Options) (int, Outcome) {
+	var logPath string
+	fail := func(msg string) (int, Outcome) {
+		return cantRun(o.Out, msg), Outcome{LogPath: logPath, Err: msg}
+	}
 	dir, err := filepath.Abs(o.Dir)
 	if err != nil {
-		return cantRun(o.Out, err.Error()), Outcome{}
+		return fail(err.Error())
 	}
 	plan, err := tool.Plan(o.Env, dir, o.Args)
 	if err != nil {
-		return cantRun(o.Out, err.Error()), Outcome{}
+		return fail(err.Error())
 	}
 	if plan.Note != "" {
 		fmt.Fprintln(o.Out, plan.Note)
@@ -312,7 +320,9 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	logDir := filepath.Join(o.DataDir, "brief")
 	logFile, logPath, err := createLog(logDir, start.UTC().Format("20060102T150405.000000000")+"-"+tool.Name())
 	if err != nil {
-		return cantRun(o.Out, "cannot write log: "+err.Error()), Outcome{}
+		// createLog also returns the path it failed to open.
+		logPath = ""
+		return fail("cannot write log: " + err.Error())
 	}
 	defer logFile.Close()
 	sweep(logDir, start)
@@ -347,7 +357,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		cacheLost = err == nil && exit != 0 && lostCache(out)
 	}
 	if err != nil {
-		return cantRun(o.Out, err.Error()), Outcome{}
+		return fail(err.Error())
 	}
 	if cacheLost {
 		fmt.Fprintln(o.Out, lostCacheMessage)
@@ -356,6 +366,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	after := sample()
 
 	outcome := tool.Parse(out, exit)
+	outcome.LogPath = logPath
 	if er, ok := tool.(ExitReader); ok {
 		exit = er.ExitFromOutcome(exit, outcome)
 	}
@@ -407,7 +418,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	outcome.Tests = slices.Clone(entry.Tests)
 	outcome.TestDurations = entry.TestDurations
 	if err := appendIndex(indexPath, entry); err != nil {
-		return cantRun(o.Out, "cannot write index: "+err.Error()), Outcome{}
+		return fail("cannot write index: " + err.Error())
 	}
 	return report(tool, o, outcome, out, entry), outcome
 }
@@ -548,9 +559,11 @@ func runFilter(tool Tool, args []string) string {
 }
 
 func cantRun(w io.Writer, msg string) int {
-	fmt.Fprintf(w, "brief: %s\n", msg)
+	fmt.Fprintln(w, cantRunLine(msg))
 	return ExitCantRun
 }
+
+func cantRunLine(msg string) string { return "brief: " + msg }
 
 // createLog never reuses a name: two runs of one tool can start in the same
 // nanosecond (parallel `make test` units), so a taken name gets a counter.

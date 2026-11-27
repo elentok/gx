@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,5 +94,35 @@ func TestRepeat_RunThatCannotExecuteExits2(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "2 runs: 0 passed, 0 failed, 2 could not run") {
 		t.Errorf("got %q", out.String())
+	}
+	if !strings.Contains(out.String(), "\nbrief: cannot run ") {
+		t.Errorf("want the reason on a `brief: ` line, got %q", out.String())
+	}
+}
+
+func TestRunOutcome_ReportsLogPathAndErr(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		script   string
+		dir      string
+		wantExit int
+		wantErr  string
+	}{
+		{"failing run", failOn(t, "1"), t.TempDir(), ExitFail, ""},
+		{"missing dir", "true", filepath.Join(t.TempDir(), "missing"), ExitCantRun, "cannot run "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := Options{Dir: tc.dir, DataDir: t.TempDir(), Out: io.Discard}
+			exit, outcome := RunOutcome(shellTool{script: tc.script}, o)
+			if exit != tc.wantExit {
+				t.Fatalf("exit = %d, want %d (err %q)", exit, tc.wantExit, outcome.Err)
+			}
+			if !strings.HasPrefix(outcome.Err, tc.wantErr) || (tc.wantErr == "") != (outcome.Err == "") {
+				t.Errorf("Err = %q, want prefix %q", outcome.Err, tc.wantErr)
+			}
+			if _, err := os.Stat(outcome.LogPath); err != nil {
+				t.Errorf("LogPath %q is not the run's log: %v", outcome.LogPath, err)
+			}
+		})
 	}
 }

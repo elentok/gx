@@ -1,9 +1,8 @@
 package brief
 
 import (
-	"bytes"
 	"fmt"
-	"strings"
+	"io"
 	"sync"
 )
 
@@ -16,8 +15,8 @@ const MaxRepeatParallel = 4
 // execute.
 func Repeat(tool Tool, o Options, n, parallel int) int {
 	type result struct {
-		exit int
-		text string
+		exit    int
+		outcome Outcome
 	}
 	results := make([]result, n)
 	sem := make(chan struct{}, max(parallel, 1))
@@ -28,47 +27,45 @@ func Repeat(tool Tool, o Options, n, parallel int) int {
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			var buf bytes.Buffer
 			ro := o
-			ro.Out = &buf
-			exit, _ := RunOutcome(tool, ro)
-			results[i] = result{exit, strings.TrimRight(buf.String(), "\n")}
+			ro.Out = io.Discard
+			exit, outcome := RunOutcome(tool, ro)
+			results[i] = result{exit, outcome}
 		}()
 	}
 	wg.Wait()
 
-	var passed, failed, cantRun int
+	var passed, failed, notRun int
 	firstLog, firstErr := "", ""
 	for _, r := range results {
-		lastLine := r.text[strings.LastIndex(r.text, "\n")+1:]
 		switch r.exit {
 		case ExitPass:
 			passed++
 		case ExitFail:
 			failed++
 			if firstLog == "" {
-				firstLog = lastLine
+				firstLog = r.outcome.LogPath
 			}
 		default:
-			cantRun++
+			notRun++
 			if firstErr == "" {
-				firstErr = lastLine
+				firstErr = r.outcome.Err
 			}
 		}
 	}
 	line := fmt.Sprintf("%d runs: %d passed, %d failed", n, passed, failed)
-	if cantRun > 0 {
-		line += fmt.Sprintf(", %d could not run", cantRun)
+	if notRun > 0 {
+		line += fmt.Sprintf(", %d could not run", notRun)
 	}
 	fmt.Fprintln(o.Out, line)
 	if firstErr != "" {
-		fmt.Fprintln(o.Out, firstErr)
+		fmt.Fprintln(o.Out, cantRunLine(firstErr))
 	}
 	if firstLog != "" {
 		fmt.Fprintln(o.Out, firstLog)
 	}
 	switch {
-	case cantRun > 0:
+	case notRun > 0:
 		return ExitCantRun
 	case failed > 0:
 		return ExitFail
