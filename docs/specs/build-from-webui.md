@@ -216,15 +216,15 @@ CLI checks run against the temporary server of the `dev-build` scenario.
 
 **Mock states**
 
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `idle`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `mismatch`, width 560, scenario `dev-build` shape `mismatch`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `running`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `running-output`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `failed`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `cancelled`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `checking`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `done`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
-- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, state `failed-phone`, width 390, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `idle`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `mismatch`, width 560, scenario `dev-build` shape `mismatch`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `running`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `running-output`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `failed`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `cancelled`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `checking`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `done`, width 560, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `restart-button`, `close-button`.
+- `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`, `failed-phone`, width 390, scenario `dev-build`, parts `next-version`, `build-card`, `build-button`, `status`, `output`, `restart-button`, `close-button`.
 
 ## Out of Scope
 
