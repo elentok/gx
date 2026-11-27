@@ -17,9 +17,9 @@ func isVCSNone(projectDir string) bool {
 // ValidateProject loads every epic under projectDir and reports each ticket's
 // problems at once: its own frontmatter (every ticket, so archived history is
 // still well-formed) plus the cross-ticket checks — parent edge, blocked_by
-// refs and wait cycles — and each epic's own blocked_by. Done and cancelled
-// tickets skip the cross-ticket checks only: their blockers may legitimately
-// be gone.
+// refs and wait cycles — each epic's own blocked_by, and the mock files its
+// "## Mock check" names. Done and cancelled tickets get the frontmatter check
+// only: their blockers and mocks may legitimately be gone.
 func ValidateProject(projectDir string) error {
 	epics, err := Load(projectDir)
 	if err != nil {
@@ -58,6 +58,9 @@ func ValidateProject(projectDir string) error {
 			}
 			for _, err := range append(graph.checkBlockedBy(epic.Name, t), graph.cycleErrors(epic.Name, t)...) {
 				errs = append(errs, fmt.Errorf("%s: %w", t.Path, err))
+			}
+			for _, miss := range MockCheckMisses(projectDir, epic.Name, t.Body) {
+				errs = append(errs, fmt.Errorf("%s: %s", t.Path, miss))
 			}
 		}
 	}

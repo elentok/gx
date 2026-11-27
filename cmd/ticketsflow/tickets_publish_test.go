@@ -363,6 +363,27 @@ func TestPublishShapeChecks(t *testing.T) {
 	}
 }
 
+func TestPublishMockCheckPaths(t *testing.T) {
+	const body = shapeSections + "\n## Mock check\n\n- $(gx tickets root)/e/mocks/01.html, calm\n"
+	for _, extra := range [][]string{nil, {"--dry-run"}, {"--allow-check-misses", "--allow-claim-misses"}} {
+		_, project, err := publishShape(t, "implement", 1000, body, extra...)
+		want := "a: ## Mock check names a missing mock " + filepath.Join(project, "e", "mocks", "01.html")
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v: err = %v, want it to contain %q", extra, err, want)
+		}
+		noEpic(t, project)
+	}
+
+	d, project, manifest := setupPublish(t)
+	existingEpic(t, project)
+	if err := os.Mkdir(filepath.Join(project, "e", "mocks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeTicketFile(t, filepath.Join(project, "e", "mocks", "01.html"), "<html></html>")
+	writeTicketFile(t, filepath.Join(filepath.Dir(manifest), "a.md"), "# a\n"+body)
+	mustPublish(t, d, manifest)
+}
+
 func TestPublishAllowFlagsAreIndependent(t *testing.T) {
 	// A shape miss (no Test seams) and a claim miss together.
 	body := "see `docs/nowhere.md`\n\n## Where to look\n\nhere\n"

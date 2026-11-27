@@ -103,6 +103,7 @@ func (p *publishPlan) rows() []publishedTicket {
 // are added here.
 var publishPreWriteChecks = []func(*publishPlan) []error{
 	checkRenderedTickets,
+	checkMockPaths,
 	checkDraftMarkers,
 	checkPublishShape,
 	checkGroupCriteria,
@@ -158,6 +159,19 @@ func checkRenderedTickets(p *publishPlan) []error {
 	for _, t := range p.Tickets {
 		if _, err := schema.ParseTicketFromRaw(string(t.Open), t.Path); err != nil {
 			errs = append(errs, err)
+		}
+	}
+	return errs
+}
+
+// checkMockPaths refuses a "## Mock check" that names a missing mock file.
+// Neither --allow flag skips it: the ticket's agent could only stop and ask.
+func checkMockPaths(p *publishPlan) []error {
+	projectDir, epic := filepath.Split(filepath.Clean(p.EpicPath))
+	var errs []error
+	for _, t := range p.Tickets {
+		for _, miss := range tickets.MockCheckMisses(filepath.Clean(projectDir), epic, t.Body) {
+			errs = append(errs, fmt.Errorf("%s: %s", t.Slug, miss))
 		}
 	}
 	return errs
