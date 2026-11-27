@@ -295,6 +295,9 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		t.ExpectedContextWindow = fm.ExpectedContextWindow
 		t.Commitless = fm.Commitless
 		t.Category = schema.Category(fm.Category)
+		if text, err = carryVerifyTable(*epic, t, text); err != nil {
+			return "", err
+		}
 	}
 
 	if err := tickets.CheckBlockedByWrite(path, t); err != nil {

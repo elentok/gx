@@ -40,13 +40,19 @@ func runTicketsSection(d Deps, path, heading, content string, opts sectionOption
 		return PrintTicketRef(path, jsonOut, w)
 	}
 	var verr error
-	err := schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
+	err := schema.UpdateTicketWithBody(path, func(t *schema.Ticket, body *string) {
 		if heading == schema.VerifiedHeading {
 			if verr = schema.ValidateVerifiedKeys(*body, content); verr != nil {
 				return
 			}
 		}
-		*body = setSection(*body, heading, content)
+		updated := setSection(*body, heading, content)
+		if t.Type == schema.TypeVerify && heading == schema.TableHeading {
+			if verr = checkTableRows(schema.Section(*body, heading), schema.Section(updated, heading)); verr != nil {
+				return
+			}
+		}
+		*body = updated
 	})
 	if err == nil {
 		err = verr

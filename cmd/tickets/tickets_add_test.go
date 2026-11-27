@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,6 +165,67 @@ func TestRunTicketsAddBody_ExistingEpicKeepsTicketMD(t *testing.T) {
 
 	if raw, _ := os.ReadFile(filepath.Join(epicPath, "ticket.md")); string(raw) != want {
 		t.Errorf("epic ticket.md = %q, want unchanged %q", raw, want)
+	}
+}
+
+func TestRunTicketsAddBody_CollectChildTable(t *testing.T) {
+	t.Parallel()
+	const parentTable = "| story | verdict |\n| --- | --- |\n| 3 | pass |\n| 34 | fail |"
+	const ownTable = "| story | verdict |\n| --- | --- |\n| 3 | pass |\n| 34 | pass |"
+	collect := "Round: 2\nRole: collect\n\n## Out of Scope\n\nNone.\n"
+	cases := []struct {
+		name, parentBody, ticketType, body string
+		// wantTable is the child's "## Table"; wantErr names the dropped row.
+		wantTable, wantErr string
+	}{
+		{name: "copied without summary", body: collect, wantTable: parentTable},
+		{name: "own table wins", body: collect + "\n## Table\n\n" + ownTable + "\n", wantTable: ownTable},
+		{name: "dropped row", body: collect + "\n## Table\n\n| 3 | pass |\n", wantErr: "34"},
+		{name: "empty own table", body: collect + "\n## Table\n", wantErr: "34"},
+		{name: "part child", body: "Round: 2\nRole: part\n"},
+		{name: "implement child", ticketType: "implement", body: collect},
+		{name: "parent without table", parentBody: "# 01\n", body: collect},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			epicPath, issuesDir := newAddEpic(t)
+			parent := filepath.Join(issuesDir, "01-parent.md")
+			cmdtest.WriteTicket(t, parent, "01", "open", "verify")
+			parentBody := c.parentBody
+			if parentBody == "" {
+				parentBody = "## Table\n\n" + parentTable + "\n\n### Summary\n\nran it\n"
+			}
+			raw, _ := os.ReadFile(parent)
+			testutil.WriteFile(t, issuesDir, "01-parent.md", string(raw)+"\n"+parentBody)
+			fm := addFrontmatter{Type: c.ticketType, set: map[string]bool{"type": true}}
+			if fm.Type == "" {
+				fm.Type = "verify"
+			}
+
+			err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "01", "child", c.body, fm, false, io.Discard, io.Discard)
+
+			path := filepath.Join(issuesDir, "01a-child.md")
+			if c.wantErr != "" {
+				if err == nil || !strings.Contains(err.Error(), c.wantErr) {
+					t.Errorf("err = %v, want a refusal naming row %s", err, c.wantErr)
+				}
+				if _, statErr := os.Stat(path); !os.IsNotExist(statErr) {
+					t.Errorf("refused add created %s (stat: %v)", path, statErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("runTicketsAddBody: %v", err)
+			}
+			child, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := schema.Section(schema.ParseBody(string(child)), schema.TableHeading); got != c.wantTable {
+				t.Errorf("child table = %q, want %q", got, c.wantTable)
+			}
+		})
 	}
 }
 

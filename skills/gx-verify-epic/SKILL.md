@@ -262,10 +262,10 @@ stop every background shell you started (the fixture, for a lone ticket) before 
   this ticket in its `blocked_by`: the collect ticket is its child, and a blocker waits on its whole
   fork subtree. Report `gx tickets set <addr> --iteration-status finished --commitless true` (drop
   `--commitless` if you committed an inline fix).
-- **Collect.** Write the current table with the decisions made so far into your own ticket, and into
-  a new collect ticket for the same round, same `Round: N`, as its starting table. Open it as a
-  child; step 6 covers copying `## Out of Scope` and setting `expected_context_window` and
-  `blocked_by`. Report finished.
+- **Collect.** Write the current table with the decisions made so far into your own ticket. Then open
+  a new collect ticket for the same round, same `Round: N`, as a child: gx copies your table into it
+  as its starting table. Step 6 covers copying `## Out of Scope` and setting
+  `expected_context_window` and `blocked_by`. Report finished.
 
 The rest of this skill (steps 5 to 7) is for a collect or lone ticket.
 
@@ -286,6 +286,7 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
   every story a cap stop left unchecked, and note the cap stop in its row. It stays `unchecked`
   until its extra part runs.
 - Do not recheck a part's `pass`.
+- Never drop a row. gx refuses a `## Table` write that lacks a row the section already has.
 
 ## 6. Decide and open the work
 
@@ -333,8 +334,8 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
   failed and unchecked stories (not the blocked ones, nor the ones accepted as `unchecked`) plus every
   passed story you expect a fix to touch, judged from the finding. Each story carries its finding and fix ticket. Each part names its fix tickets in
   `blocked_by`.
-- Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. Write the
-  current table into it as its starting table (step 5).
+- Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. gx copies
+  your table into it (see "Opening tickets").
 
 **Round cap.** From `Round: 3` on, a next round has limits:
 
@@ -363,8 +364,11 @@ the stories still failing or needing a recheck. End your turn. Do not report `fi
 - Each gets `expected_context_window`: the sum of its per-story estimates plus the base (parts), or
   the collect estimate (collect tickets).
 - Every collect ticket you open gets a copy of `## Out of Scope`: from your own ticket, or for a
-  lone ticket without one, from the spec. It also gets the current table as its starting table
-  (step 5 and the cap stops).
+  lone ticket without one, from the spec.
+- Write your own final `## Table` before you open a collect ticket. When you add a `--type verify`
+  child with `Role: collect`, gx copies your table, without `### Summary`, into it as its starting
+  table. Do not retype it into the body. Only a lone cap stop writes the starting table in the body,
+  because its own ticket has no table yet.
 
 ## 7. Close out
 

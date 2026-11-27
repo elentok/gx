@@ -272,6 +272,56 @@ func TestRunTicketsSection_VerifiedBareUncheckedRefused(t *testing.T) {
 	}
 }
 
+const seedTable = "| story | verdict |\n| --- | --- |\n| 3 | pass |\n| 34 | fail |\n\n### Summary\n\nran it\n"
+
+func TestRunTicketsSection_TableDroppedRowRefused(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	path := filepath.Join(issuesDir, "01-a.md")
+	cmdtest.WriteTicket(t, path, "01", "open", "verify")
+	d := testDeps(t, nil, nil, nil)
+	write := func(content string, opts sectionOptions) error {
+		return runTicketsSection(d, path, "Table", content, opts, io.Discard)
+	}
+	if err := write(seedTable, sectionOptions{}); err != nil {
+		t.Fatalf("seed table: %v", err)
+	}
+	before, _ := os.ReadFile(path)
+
+	for name, err := range map[string]error{
+		"replace": write("| story | verdict |\n| --- | --- |\n| 3 | pass |\n\nStories 3 to 34 pass.\n", sectionOptions{}),
+		"clear":   write("", sectionOptions{Clear: true}),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "34") {
+			t.Errorf("%s: err = %v, want a refusal naming row 34", name, err)
+		}
+	}
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Errorf("refused write changed the ticket:\n%s", after)
+	}
+
+	if err := write("| story | verdict |\n| --- | --- |\n| 3 | pass |\n| 34 | pass |\n| 35 | new |\n", sectionOptions{}); err != nil {
+		t.Errorf("changed verdict and new row refused: %v", err)
+	}
+	if err := write("| 36 | appended |\n", sectionOptions{Append: true}); err != nil {
+		t.Errorf("append refused: %v", err)
+	}
+}
+
+func TestRunTicketsSection_TableOnOtherTypeUnchecked(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	path := filepath.Join(issuesDir, "01-a.md")
+	cmdtest.WriteTicket(t, path, "01", "open", "implement")
+	d := testDeps(t, nil, nil, nil)
+	if err := runTicketsSection(d, path, "Table", seedTable, sectionOptions{}, io.Discard); err != nil {
+		t.Fatalf("seed table: %v", err)
+	}
+	if err := runTicketsSection(d, path, "Table", "", sectionOptions{Clear: true}, io.Discard); err != nil {
+		t.Errorf("clear on an implement ticket refused: %v", err)
+	}
+}
+
 func TestRunTicketsSection_Append(t *testing.T) {
 	t.Parallel()
 	_, issuesDir := newAddEpic(t)

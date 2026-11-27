@@ -89,6 +89,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"### Blocked preconditions", "short timeout", "`- Story <n>: unchecked, blocked: <reason>`",
 			"gx tickets show <epic> --section Results`", "unchanged blocker",
 		}},
+		{"verify-epic copied table", "gx-verify-epic/SKILL.md", []string{
+			"Write your own final `## Table` before you open", "gx copies your table", "Only a lone cap stop",
+		}},
 		{"to-tickets runnable script", "gx-to-tickets/premises.md", []string{"runnable script", "run it once"}},
 		{"implement unrunnable script", "gx-implement/SKILL.md", []string{"script your ticket ships"}},
 		{"iteration summaries", "gx-local-tracker.md", []string{
