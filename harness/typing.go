@@ -183,8 +183,14 @@ func inputState(rows []string, m markerTyping) InputState {
 	}
 	// The first row's text follows the marker; a multi-line draft continues on
 	// rows indented under it, up to the first row that isn't.
-	if hasDraftText(parseCells(rows[start])[1:]) {
+	first := parseCells(rows[start])[1:]
+	if hasDraftText(first) {
 		return InputNotEmpty
+	}
+	// A placeholder shows only in an empty input, so the rows under it are not
+	// draft rows. Codex's undimmed footer is indented like one.
+	if hasPlaceholderText(first) {
+		return InputEmpty
 	}
 	for _, row := range rows[start+1:] {
 		if !strings.HasPrefix(plain(row), "  ") {
@@ -210,6 +216,16 @@ func tornFrame(row string) bool {
 func hasDraftText(cells []cell) bool {
 	for _, c := range cells {
 		if !unicode.IsSpace(c.r) && !c.style.dim && !c.style.reverse {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPlaceholderText reports whether cells hold a visible dim rune.
+func hasPlaceholderText(cells []cell) bool {
+	for _, c := range cells {
+		if !unicode.IsSpace(c.r) && c.style.dim {
 			return true
 		}
 	}

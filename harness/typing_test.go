@@ -19,6 +19,7 @@ const (
 	dim  = "\x1b[2m"
 	bold = "\x1b[1m"
 	rev  = "\x1b[7m"
+	bg   = "\x1b[48;2;30;30;30m"
 	rule = dim + "────────────────────────" + rst
 )
 
@@ -136,6 +137,26 @@ func TestTyping_InputIsEmpty(t *testing.T) {
 			name: "codex multi-line draft",
 			kind: "codex",
 			rows: []string{bold + "›" + rst + " first line", "  second line", "", dim + "  gpt-5 · ~/dev" + rst},
+			want: harness.InputNotEmpty, plain: true,
+		},
+		{
+			// The composer's blank padding rows and the undimmed footer start
+			// with spaces, like the rows of a draft.
+			name: "codex placeholder above padding and an undimmed footer",
+			kind: "codex",
+			rows: []string{
+				bg + "          " + rst,
+				bold + bg + "›" + rst + bg + " " + dim + "Ask Codex to do anything" + rst,
+				bg + "          " + rst,
+				"  \x1b[38;2;1;2;3mGPT-6.2-Sol low · 54K used" + rst,
+				"  ← for agents · ? for shortcuts",
+			},
+			want: harness.InputEmpty, plain: true,
+		},
+		{
+			name: "codex draft starting with a blank line",
+			kind: "codex",
+			rows: []string{bold + "›" + rst + " ", "  second line", "", dim + "  gpt-5 · ~/dev" + rst},
 			want: harness.InputNotEmpty, plain: true,
 		},
 		{
