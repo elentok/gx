@@ -147,7 +147,8 @@ var errSetupShape = errors.New(`"setup" must be a list of non-empty command stri
 
 func parseSetup(raw json.RawMessage) ([]string, error) {
 	var cmds []string
-	if err := json.Unmarshal(raw, &cmds); err != nil || slices.Contains(cmds, "") {
+	// A nil slice after a clean unmarshal means the value was null.
+	if err := json.Unmarshal(raw, &cmds); err != nil || cmds == nil || slices.Contains(cmds, "") {
 		return nil, errSetupShape
 	}
 	return cmds, nil

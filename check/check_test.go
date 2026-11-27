@@ -3,6 +3,7 @@ package check
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -49,6 +50,12 @@ func TestParseConfigSetup(t *testing.T) {
 	}
 	if _, ok := cfg[SetupKey]; ok || len(cfg) != 1 {
 		t.Errorf("cfg = %+v, want only lint", cfg)
+	}
+	if _, err := ParseConfig([]byte(`{"setup":[]}`)); err != nil {
+		t.Errorf("empty list: err = %v, want nil", err)
+	}
+	if _, err := ParseConfig([]byte(`{"setup":null}`)); !errors.Is(err, errSetupShape) {
+		t.Errorf("null: err = %v, want errSetupShape", err)
 	}
 	for name, in := range map[string]string{
 		"string":  `{"setup":"pnpm install"}`,
