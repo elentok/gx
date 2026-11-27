@@ -19,11 +19,16 @@ const GXAskText = "Never use the AskUserQuestion tool. To ask a person, run `gx 
 // background task ends. Codex gets none, so the line would stall it.
 const GXWaitSentence = "After you start a background task, wait for its completion notice. Do not poll the task and do not call `ListAgents` in a loop."
 
+// GXShellSentence repeats the guard hook's rules up front: a rejected call
+// costs a turn and drops every command chained in it. It does not ban all
+// heredocs, because agents pipe ticket bodies into gx on stdin.
+const GXShellSentence = "Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut` (they already print the result and the log path), and never change files with `sed -i`, a heredoc redirected into a file or an interpreter heredoc script: use the file edit or file write tool."
+
 // GXSystemPrompt is the text gx appends to the system prompt of every Claude
 // loop (ticket) agent, on launch and on resume. skills/gx-local-tracker.md
 // carries the same text between its gx-system-prompt markers; a test keeps
 // the two equal.
-const GXSystemPrompt = GXAskText + " " + GXWaitSentence
+const GXSystemPrompt = GXAskText + " " + GXWaitSentence + " " + GXShellSentence
 
 // GXFilesSentence tells an agent how to show the person a file. One line, the
 // same for Claude and Codex.
@@ -33,10 +38,11 @@ const GXFilesSentence = "To show the person a file you made (Markdown, HTML, a M
 const GXLoopPrompt = GXSystemPrompt + " " + GXFilesSentence
 
 // GXSystemPromptFor is the loop prompt for one harness: Claude's text as is,
-// Codex's with its own name for the question tool in the ask part.
+// Codex's with its own name for the question tool in the ask part and no wait
+// sentence.
 func GXSystemPromptFor(kind agentrunner.Kind) string {
 	if kind == Codex {
-		return strings.Replace(GXAskText, "AskUserQuestion", CodexQuestionTool, 1) + " " + GXFilesSentence
+		return strings.Replace(GXAskText, "AskUserQuestion", CodexQuestionTool, 1) + " " + GXShellSentence + " " + GXFilesSentence
 	}
 	return GXLoopPrompt
 }

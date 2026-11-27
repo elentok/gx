@@ -75,8 +75,8 @@ func TestGXLoopPrompt_AskThenFilesOnOneLine(t *testing.T) {
 
 func TestGXLoopPrompt_TellsClaudeToWaitForTheNotice(t *testing.T) {
 	t.Parallel()
-	if harness.GXSystemPrompt != harness.GXAskText+" "+harness.GXWaitSentence {
-		t.Error("GXSystemPrompt is not the ask text then the wait sentence")
+	if harness.GXSystemPrompt != harness.GXAskText+" "+harness.GXWaitSentence+" "+harness.GXShellSentence {
+		t.Error("GXSystemPrompt is not the ask text, the wait sentence, then the shell sentence")
 	}
 	if strings.ContainsAny(harness.GXWaitSentence, "\r\n") {
 		t.Error("GXWaitSentence contains a newline")
@@ -147,6 +147,29 @@ func TestGXFilesPromptFile_HoldsTheSentenceAlone(t *testing.T) {
 	}
 }
 
+func TestGXShellSentence_ReachesLoopPromptsOnly(t *testing.T) {
+	t.Parallel()
+	if strings.ContainsAny(harness.GXShellSentence, "\r\n") {
+		t.Error("GXShellSentence contains a newline")
+	}
+	for _, want := range []string{"gx brief", "gx check", "sed -i"} {
+		if !strings.Contains(harness.GXShellSentence, want) {
+			t.Errorf("GXShellSentence lacks %q", want)
+		}
+	}
+	for name, prompt := range map[string]string{
+		"claude": harness.GXSystemPromptFor(harness.Claude),
+		"codex":  harness.GXSystemPromptFor(harness.Codex),
+	} {
+		if !strings.Contains(prompt, harness.GXShellSentence) {
+			t.Errorf("%s prompt lacks the shell sentence", name)
+		}
+	}
+	if strings.Contains(harness.GXFilesSentence, harness.GXShellSentence) {
+		t.Error("files-only prompt carries the shell sentence")
+	}
+}
+
 // herdr refuses a launch argument with a newline (invalid_agent_argument), so
 // the prompt must stay on one line.
 func TestGXSystemPrompt_IsOneLine(t *testing.T) {
@@ -164,8 +187,8 @@ func TestGXSystemPromptFor_Codex(t *testing.T) {
 	if strings.ContainsAny(got, "\r\n") {
 		t.Errorf("codex prompt contains a newline: %q", got)
 	}
-	if want := strings.Replace(harness.GXAskText, "AskUserQuestion", "request_user_input", 1) + " " + harness.GXFilesSentence; got != want {
-		t.Errorf("codex prompt is not the ask text with the tool renamed, then the files sentence")
+	if want := strings.Replace(harness.GXAskText, "AskUserQuestion", "request_user_input", 1) + " " + harness.GXShellSentence + " " + harness.GXFilesSentence; got != want {
+		t.Errorf("codex prompt is not the ask text with the tool renamed, the shell sentence, then the files sentence")
 	}
 	if strings.Contains(got, harness.GXWaitSentence) {
 		t.Error("codex prompt carries the wait sentence")
