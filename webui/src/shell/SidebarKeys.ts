@@ -7,6 +7,7 @@ import {
 } from "react"
 import { useNavigate, type NavigateFunction } from "react-router"
 import { FOCUS_PROMPT_STATE } from "../agents/promptFocus"
+import { useLatest } from "../hooks"
 import { isTextTarget } from "./keys"
 import { hasLayer } from "../ui/modal/layers"
 import { FOCUS_SIDEBAR_EVENT } from "./focusSidebar"
@@ -146,12 +147,11 @@ export function useSidebarKeys(aside: RefObject<HTMLElement | null>, shell: Shel
     focusStop()
   }, [sidebarOpen, focusStop])
   // The `s` chord: focus the sidebar, opening it first when it is closed.
-  const onFocusRequest = useRef(() => {})
-  onFocusRequest.current = () => {
+  const onFocusRequest = useLatest(() => {
     if (sidebarOpen) return focusStop()
     focusOnOpen.current = true
     toggle()
-  }
+  })
   useEffect(() => {
     const h = () => onFocusRequest.current()
     window.addEventListener(FOCUS_SIDEBAR_EVENT, h)
