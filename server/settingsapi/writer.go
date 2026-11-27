@@ -43,7 +43,9 @@ type Writer struct {
 	GlobalPath string
 	ProjectDir func(project string) (string, error)
 	Hooks      Hooks
-	mu         sync.Mutex
+	// ProjectWritten, when set, runs after a project.json write.
+	ProjectWritten func()
+	mu             sync.Mutex
 }
 
 // Write applies changes to the target file, re-reading it under the lock so
@@ -91,6 +93,9 @@ func (w *Writer) Write(t Target, changes []Change) (Result, error) {
 	}
 	if err := fsutil.WriteFileAtomic(path, out); err != nil {
 		return Result{}, err
+	}
+	if scope == ScopeProject && w.ProjectWritten != nil {
+		w.ProjectWritten()
 	}
 
 	res := Result{Values: savedValues(changes), Notices: notices}

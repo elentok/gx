@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/wire"
@@ -55,17 +54,18 @@ func (i *Index) ListProjects() ([]wire.ProjectInfo, error) {
 		counts[a.Project][t.Status]++
 	}
 	list := []wire.ProjectInfo{}
-	dirs, err := tickets.ProjectDirs(i.storePath)
+	cache := i.ProjectCache()
+	dirs, err := cache.Dirs(i.storePath)
 	if err != nil {
 		return nil, err
 	}
 	for _, dir := range dirs {
-		name := tickets.ProjectName(dir)
+		name := cache.Name(dir)
 		p := wire.ProjectInfo{Name: name, Tickets: counts[name]}
 		if p.Tickets == nil {
 			p.Tickets = map[string]int{}
 		}
-		if pf, err := config.ReadProjectFile(dir); err == nil {
+		if pf, err := cache.File(dir); err == nil {
 			if pf.Repo != nil {
 				p.Repo = *pf.Repo
 			}
@@ -81,13 +81,14 @@ func (i *Index) ListProjects() ([]wire.ProjectInfo, error) {
 
 func (i *Index) locks(w http.ResponseWriter, _ *http.Request) {
 	list := []wire.LockInfo{}
-	dirs, err := tickets.ProjectDirs(i.storePath)
+	cache := i.ProjectCache()
+	dirs, err := cache.Dirs(i.storePath)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	for _, dir := range dirs {
-		project := tickets.ProjectName(dir)
+		project := cache.Name(dir)
 		epicDirs, err := filepath.Glob(filepath.Join(dir, "*", "issues"))
 		if err != nil {
 			continue
@@ -124,12 +125,13 @@ func (i *Index) history(w http.ResponseWriter, r *http.Request) {
 
 // ReadHistory is the ticket's events from its epic's run log, in log order.
 func (i *Index) ReadHistory(addr tickets.Address) ([]runlog.Event, error) {
-	dirs, err := tickets.ProjectDirs(i.storePath)
+	cache := i.ProjectCache()
+	dirs, err := cache.Dirs(i.storePath)
 	if err != nil {
 		return nil, err
 	}
 	for _, dir := range dirs {
-		if tickets.ProjectName(dir) != addr.Project {
+		if cache.Name(dir) != addr.Project {
 			continue
 		}
 		return filterEvents(runlog.RunLogPath(dir, addr.Epic), addr.String())

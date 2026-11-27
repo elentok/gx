@@ -9,7 +9,8 @@ import (
 
 // ProjectCache holds a store's project dirs, names and project files for one
 // store generation. The generation counter moves on every store rescan, so
-// between rescans a page refresh reads the cache and not every project.json.
+// between rescans (or an Invalidate) a page refresh reads the cache and not
+// every project.json.
 // A nil *ProjectCache reads the disk each time.
 type ProjectCache struct {
 	// Read is the project.json read; tests swap it to count reads. Nil means
@@ -59,6 +60,17 @@ func (c *ProjectCache) snapshot(storePath string) error {
 	}
 	c.built = true
 	return nil
+}
+
+// Invalidate drops the snapshot, for a writer of a project.json that must be
+// seen before the next scan.
+func (c *ProjectCache) Invalidate() {
+	if c == nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.built = false
 }
 
 // Dirs is ProjectDirs for the cached generation.

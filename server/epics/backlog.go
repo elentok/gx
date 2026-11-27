@@ -18,7 +18,7 @@ func (s *Epics) Backlog(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	dirs, err := tickets.ProjectDirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -26,7 +26,7 @@ func (s *Epics) Backlog(w http.ResponseWriter, _ *http.Request) {
 	workspacesOf := s.projectWorkspaces(list.Epics)
 	out := wire.BacklogList{Projects: []wire.BacklogProject{}}
 	for _, dir := range dirs {
-		project := tickets.ProjectName(dir)
+		project := s.ProjectCache.Name(dir)
 		epics, err := s.Projects.Epics(project)
 		if err != nil {
 			continue

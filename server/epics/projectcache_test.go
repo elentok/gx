@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/tickettest"
 )
 
 // cachedStore is a one-project store whose project.json reads are counted and
@@ -48,15 +50,19 @@ func (cs *cachedStore) writeProject(t *testing.T, dirName, name string) {
 	}
 }
 
-func epicListOf(t *testing.T, s *Epics) wire.EpicList {
+func serve[T any](t *testing.T, route http.HandlerFunc) (body T) {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	s.EpicList(rec, httptest.NewRequest(http.MethodGet, "/v1/epics", nil))
-	var list wire.EpicList
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+	route(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
 	}
-	return list
+	return body
+}
+
+func epicListOf(t *testing.T, s *Epics) wire.EpicList {
+	t.Helper()
+	return serve[wire.EpicList](t, s.EpicList)
 }
 
 func TestEpicList_ProjectFilesAreReadOncePerStoreGeneration(t *testing.T) {
@@ -76,6 +82,37 @@ func TestEpicList_ProjectFilesAreReadOncePerStoreGeneration(t *testing.T) {
 	list := epicListOf(t, s)
 	if !slices.Equal(list.Projects, []string{"renamed", "beta"}) {
 		t.Fatalf("projects after a rescan = %v, want [renamed beta]", list.Projects)
+	}
+}
+
+// A route that reads project.json past the cache sees the hand edit before the
+// generation moves, which the read count alone would miss.
+func TestBacklogArchivedAndFinished_ProjectFilesAreReadOncePerStoreGeneration(t *testing.T) {
+	t.Parallel()
+	cs, d := newCachedStore(t)
+	d.Projects = &fakeProjects{epics: map[string][]tickets.Epic{"alpha": {{Name: "later", IsBacklog: true}}}}
+	dir := filepath.Join(cs.dir, "alpha")
+	tickettest.WriteFile(t, filepath.Join(tickets.ArchiveDir(dir), "old", "ticket.md"), "---\nstatus: open\n---\n")
+	loaded := map[string][]tickets.Epic{dir: {{CompletedAt: time.Unix(1, 0), Tickets: []tickets.Ticket{{Status: "done"}}}}}
+	s := New(d)
+	projects := func() (names []string) {
+		for _, p := range serve[wire.BacklogList](t, s.Backlog).Projects {
+			names = append(names, "backlog "+p.Project)
+		}
+		for _, e := range serve[wire.ArchivedEpicList](t, s.ArchivedList).Epics {
+			names = append(names, "archived "+e.Project)
+		}
+		for _, f := range RecentlyFinished(d.ProjectCache, cs.dir, loaded, 5) {
+			names = append(names, "finished "+f.Project)
+		}
+		return names
+	}
+
+	projects()
+	cs.writeProject(t, "alpha", "renamed")
+	want := []string{"backlog alpha", "archived alpha", "finished alpha"}
+	if got := projects(); !slices.Equal(got, want) || cs.reads != 1 {
+		t.Fatalf("projects = %v, reads = %d, want %v after 1 read", got, cs.reads, want)
 	}
 }
 

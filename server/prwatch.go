@@ -54,7 +54,8 @@ type prWatchHost struct{ s *Server }
 
 // Watched is every epic with a stamped PR and no merged_at, read from the index.
 func (h prWatchHost) Watched() []prflow.Target {
-	dirs, err := tickets.ProjectDirs(h.s.cfg.TicketStore)
+	cache := h.s.idx.ProjectCache()
+	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
 	if err != nil {
 		return nil
 	}
@@ -68,7 +69,7 @@ func (h prWatchHost) Watched() []prflow.Target {
 			if e.PRNumber == 0 || e.PRURL == "" || !e.MergedAt.IsZero() {
 				continue
 			}
-			out = append(out, prflow.Target{Project: tickets.ProjectName(dir), Epic: e.Name, Dir: e.Path, Number: e.PRNumber, URL: e.PRURL})
+			out = append(out, prflow.Target{Project: cache.Name(dir), Epic: e.Name, Dir: e.Path, Number: e.PRNumber, URL: e.PRURL})
 		}
 	}
 	return out
@@ -78,7 +79,8 @@ func (h prWatchHost) Watched() []prflow.Target {
 // auto-pr is on. project.json is read on every call, so a flip applies on the
 // next tick. A merge project never qualifies.
 func (h prWatchHost) AutoPR() []prflow.Target {
-	dirs, err := tickets.ProjectDirs(h.s.cfg.TicketStore)
+	cache := h.s.idx.ProjectCache()
+	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
 	if err != nil {
 		return nil
 	}
@@ -96,7 +98,7 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 			if oneoff.IsOneOffsEpicName(e.Name) || prstate.Of(e, config.DeliveryPR) != wire.EpicStateAwaitingPR {
 				continue
 			}
-			out = append(out, prflow.Target{Project: tickets.ProjectName(dir), Epic: e.Name, Dir: e.Path})
+			out = append(out, prflow.Target{Project: cache.Name(dir), Epic: e.Name, Dir: e.Path})
 		}
 	}
 	return out
@@ -106,7 +108,8 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 // no PR whose project switched from `pr` to `merge`, so no PR opens. An epic
 // with a PR is left alone: its PR stays tracked.
 func (h prWatchHost) CancelStalePRText() {
-	dirs, err := tickets.ProjectDirs(h.s.cfg.TicketStore)
+	cache := h.s.idx.ProjectCache()
+	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
 	if err != nil {
 		return
 	}
@@ -126,7 +129,7 @@ func (h prWatchHost) CancelStalePRText() {
 				if t.Type != string(schema.TypePRText) || (t.Status != string(schema.StatusOpen) && t.Status != string(schema.StatusClaimed)) {
 					continue
 				}
-				addr := tickets.Address{Project: tickets.ProjectName(dir), Epic: e.Name, ID: t.Identifier}
+				addr := tickets.Address{Project: cache.Name(dir), Epic: e.Name, ID: t.Identifier}
 				_, _ = h.s.ops.Cancel(wire.QueueRequest{Address: addr.String(), Stop: true, Source: "pr-flow"})
 			}
 		}

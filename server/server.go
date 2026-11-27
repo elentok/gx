@@ -396,7 +396,7 @@ func New(cfg Config) (*Server, error) {
 	webToast.s = s
 	s.restarter = s.newRestarter()
 	s.initProjects()
-	s.settingsWriter = newSettingsWriter(cfg.ConfigPath, s.projects)
+	s.settingsWriter = newSettingsWriter(cfg.ConfigPath, s.projects, s.idx.ProjectCache())
 	s.startup = lifecycle.NewStartup(startupHost{s}, log)
 	s.harness = harnesschoice.New(harnesschoice.Deps{
 		Config: harnesschoice.Config{

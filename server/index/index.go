@@ -288,10 +288,14 @@ func (i *Index) AllEpics() [][]tickets.Epic {
 // ProjectEpics is the named project's directory and epics as of the last scan,
 // with no store read. ok is false for a project the scan has not seen.
 func (i *Index) ProjectEpics(project string) (dir string, epics []tickets.Epic, ok bool) {
-	i.mu.RLock()
-	defer i.mu.RUnlock()
-	for d, es := range i.loaded {
-		if tickets.ProjectName(d) == project {
+	// Names are asked for without i.mu: the cache has its own lock and may read
+	// the disk.
+	loaded := i.Loaded()
+	cache := i.ProjectCache()
+	// Builds the snapshot Name reads. On an error Name reads the disk.
+	_, _ = cache.Dirs(i.storePath)
+	for d, es := range loaded {
+		if cache.Name(d) == project {
 			return d, es, true
 		}
 	}

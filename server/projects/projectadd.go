@@ -86,6 +86,7 @@ func (p *Registry) Add(req ops.AddProjectRequest) (ops.AddProjectResult, error) 
 	if err := ticketmigrate.WriteProjectFile(projectDir, pf); err != nil {
 		return ops.AddProjectResult{}, err
 	}
+	p.idx.ProjectCache().Invalidate()
 	if err := migrations.WriteFullApplied(projectDir); err != nil {
 		return ops.AddProjectResult{}, err
 	}

@@ -16,7 +16,7 @@ import (
 
 // ArchivedList serves the archived epics and Designs, newest archived first.
 func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
-	dirs, err := tickets.ProjectDirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -34,7 +34,7 @@ func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		list.Epics = append(list.Epics, archivedRows(tickets.ProjectName(dir), archived, known)...)
+		list.Epics = append(list.Epics, archivedRows(s.ProjectCache.Name(dir), archived, known)...)
 	}
 	slices.SortStableFunc(list.Epics, func(a, b wire.ArchivedEpicRow) int {
 		// A row with no stamp sorts last.

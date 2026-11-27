@@ -1,7 +1,6 @@
 package epics
 
 import (
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -224,13 +223,7 @@ func TestEpicsDeps_EpicListReadsTheSettingsFake(t *testing.T) {
 	d := fakeEpics()
 	d.TicketStore = t.TempDir()
 	d.Settings = fakeSettings{recentlyFinished: 7}
-	s := New(d)
-	rec := httptest.NewRecorder()
-	s.EpicList(rec, httptest.NewRequest(http.MethodGet, "/v1/epics", nil))
-	var list wire.EpicList
-	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
-		t.Fatal(err)
-	}
+	list := epicListOf(t, New(d))
 	if list.RecentlyFinished != 7 {
 		t.Fatalf("RecentlyFinished = %d, want 7", list.RecentlyFinished)
 	}

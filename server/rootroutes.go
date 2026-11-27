@@ -101,7 +101,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 	snap.Health = s.health.Current()
 	snap.Pending = s.explain.Pending()
 	snap.Epics = s.epics.EpicSummaries(snap.Tickets)
-	snap.RecentlyFinished = epics.RecentlyFinished(s.idx.Loaded(), s.settings.Load().RecentlyFinished)
+	snap.RecentlyFinished = epics.RecentlyFinished(s.idx.ProjectCache(), s.cfg.TicketStore, s.idx.Loaded(), s.settings.Load().RecentlyFinished)
 	snap.Mode = s.queue.Mode()
 	snap.AFK = s.afk.IsOn()
 	rest := s.rest.Status()

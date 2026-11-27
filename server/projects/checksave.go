@@ -36,7 +36,9 @@ func (c *Checks) Save(req wire.SaveChecksRequest) (wire.SaveChecksResult, error)
 	}
 	switch req.Target {
 	case wire.SaveTargetProjectJSON:
-		return saveChecksToProjectJSON(dir, pf, req)
+		res, err := saveChecksToProjectJSON(dir, pf, req)
+		c.projects.idx.ProjectCache().Invalidate()
+		return res, err
 	case wire.SaveTargetRepo:
 		if pf.VCS != nil && *pf.VCS == config.VCSNone {
 			return refuseSave(wire.ReasonVCSNone, req.Project+" has no VCS; save to project.json")

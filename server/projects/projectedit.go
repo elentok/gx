@@ -48,6 +48,7 @@ func (p *Registry) Remove(req wire.ProjectRequest) (wire.ProjectResult, error) {
 	if err := os.Remove(filepath.Join(dir, config.ProjectFileName)); err != nil {
 		return wire.ProjectResult{}, err
 	}
+	p.idx.ProjectCache().Invalidate()
 	return wire.ProjectResult{Name: req.Name}, nil
 }
 
@@ -86,5 +87,6 @@ func (p *Registry) SetPath(req wire.ProjectRequest) (wire.ProjectResult, error) 
 	if err := ticketmigrate.WriteProjectFile(dir, pf); err != nil {
 		return wire.ProjectResult{}, err
 	}
+	p.idx.ProjectCache().Invalidate()
 	return wire.ProjectResult{Name: req.Name, Repo: repo}, nil
 }

@@ -44,6 +44,41 @@ func TestRescan_MovesTheGenerationAndRefreshesTheProjectCache(t *testing.T) {
 	}
 }
 
+func TestProjectReads_ServeTheCachedNameUntilInvalidateOrRescan(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	dir := filepath.Join(store, "p")
+	write := func(name string) {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte(`{"name":"`+name+`"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one")
+	idx := New(store, broker.New(1), nil)
+	check := func(step, want string) {
+		t.Helper()
+		list, err := idx.ListProjects()
+		if err != nil || len(list) != 1 || list[0].Name != want {
+			t.Fatalf("%s: projects = %+v, %v, want %s", step, list, err, want)
+		}
+		if got, _, ok := idx.ProjectEpics(want); !ok || got != dir {
+			t.Fatalf("%s: ProjectEpics(%s) = %q, %v", step, want, got, ok)
+		}
+	}
+
+	check("first read", "one")
+	write("two")
+	check("hand edit", "one")
+	idx.ProjectCache().Invalidate()
+	check("invalidate", "two")
+	write("three")
+	idx.Rescan()
+	check("rescan", "three")
+}
+
 func TestStoreEventKind(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

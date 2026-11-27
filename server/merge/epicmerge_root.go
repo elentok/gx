@@ -348,6 +348,7 @@ func (s *Merger) submitRetro(root queue.RootRef, projectDir string, e tickets.Ep
 		s.log.Warn("retro hook: create outbox project", "root", root, "err", err)
 		return
 	}
+	s.idx.ProjectCache().Invalidate()
 	// A maintainer's retro writes to the gx project; without one it has nowhere to go.
 	if mode == config.EvolveMaintainer {
 		if _, err := s.projects.Dir("gx"); err != nil {
