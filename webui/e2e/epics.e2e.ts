@@ -456,20 +456,23 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
     await expect(result).toContainText("Sent.")
     await expect(notif.getByText(/^Last push failed: /)).toHaveCount(0)
 
-    // Story 35: the badge on the app icon is the snapshot's count.
-    // The page applies the snapshot's badge only when the field is there, and a zero badge is left out
-    // of the snapshot, so the expected value is the field itself, or nothing applied.
+    // Story 35: the badge on the app icon is the snapshot's count. A zero badge is left out of the
+    // snapshot and the page clears the icon then, so a paused ticket makes the count real.
     const snapshotBadge = async () => {
       const snapshot = await context.request.get(new URL("/v1/snapshot", page.url()).href)
-      return ((await snapshot.json()) as { badge?: number }).badge ?? null
+      return ((await snapshot.json()) as { badge?: number }).badge ?? 0
     }
-    await expect
-      .poll(async () => (await pushState()).applied === (await snapshotBadge()))
-      .toBe(true)
+    const applied = async () => (await pushState()).applied
+    // The fixture's fake agent asks on ticket 06 and fails on ticket 07, and each ends paused.
+    const pauseTicket = (id: string) =>
+      fixture.cli("server", "queue", "add", `demo:mixed-epic/${id}`)
+    await pauseTicket("06")
+    await expect.poll(snapshotBadge).toBeGreaterThan(0)
+    const count = await snapshotBadge()
+    await expect.poll(applied).toBe(count)
 
     // Stories 46, 47, 50: the Push server switch off disables the device switch and the test row,
-    // and the device is still On when the server switch comes back. After the badge step: the page
-    // gets no new snapshot when the switch comes back on, so the badge waits for the next change.
+    // and the device is still On when the server switch comes back.
     const serverSwitch = notif.getByRole("switch", { name: "Server-wide Push", exact: true })
     await serverSwitch.click()
     await expect(toggle).toBeDisabled()
@@ -478,11 +481,15 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
     await expect(toggle).toBeEnabled()
     await expect(toggle).toHaveAttribute("aria-checked", "true")
 
-    // Story 6: switching off drops the row's chip and clears the badge.
+    // Story 6: switching off drops the row's chip and clears the badge. The page gets no new
+    // snapshot when the server switch comes back on, so another change puts a badge back first.
+    await pauseTicket("07")
+    await expect.poll(applied).toBe(count + 1)
     const clearedBefore = (await pushState()).cleared
     await toggle.click()
     await expect(toggle).toHaveAttribute("aria-checked", "false")
     await expect.poll(async () => (await pushState()).cleared).toBeGreaterThan(clearedBefore)
+    expect(await applied()).toBe(0)
     await go("#/settings/logins")
     await expect(loginRow).toBeVisible()
     await expect(loginRow).not.toContainText("Push on")
