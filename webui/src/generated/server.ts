@@ -2669,6 +2669,13 @@ export interface SessionRenameRequest {
   id: string;
   name: string;
 }
+/**
+ * SessionNoticeRequest is the body of POST /v1/sessions/dismiss-notice.
+ */
+export interface SessionNoticeRequest {
+  id: string;
+  kind: string;
+}
 export const SessionStarting = "starting";
 export const SessionWorking = "working";
 export const SessionIdle = "idle";

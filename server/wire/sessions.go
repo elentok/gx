@@ -50,6 +50,12 @@ type SessionRenameRequest struct {
 	Name string `json:"name"`
 }
 
+// SessionNoticeRequest is the body of POST /v1/sessions/dismiss-notice.
+type SessionNoticeRequest struct {
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+}
+
 // Session states, as SessionStatus.State.
 const (
 	SessionStarting    = "starting"

@@ -162,6 +162,14 @@ func (s *Sessions) Dismiss(ctx context.Context, id string) (wire.SessionResult, 
 	return res, err
 }
 
+// DismissNotice takes one terminal notice kind off a session. A refusal is a
+// result (Refused set), not an error.
+func (s *Sessions) DismissNotice(ctx context.Context, req wire.SessionNoticeRequest) (wire.SessionResult, error) {
+	var res wire.SessionResult
+	err := s.t.post(ctx, "/v1/sessions/dismiss-notice", req, &res)
+	return res, err
+}
+
 // Focus asks the most recently focused TUI to show a session; Client names it,
 // empty with no TUI connected.
 func (s *Sessions) Focus(ctx context.Context, id string) (wire.SessionResult, error) {

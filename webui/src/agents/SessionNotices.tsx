@@ -1,11 +1,12 @@
 import { Box, Text } from "@chakra-ui/react"
-import { useState } from "react"
+import { postDismissNotice } from "../design/open"
 import {
   SessionNoticeNoComposerMarker,
   SessionNoticeUntrustedRead,
   type SessionInfo,
 } from "../generated/server"
 import { Button } from "../ui/button/Button"
+import { refusalText, useWrite } from "../useWrite"
 
 /** One fixed text per kind. A kind the web UI does not know yet shows nothing. */
 export const noticeText: Record<string, string> = {
@@ -15,10 +16,11 @@ export const noticeText: Record<string, string> = {
     "The first prompt was sent without seeing the agent's input box. If it looks wrong, check the terminal.",
 }
 
-/** The session's non-blocking terminal issues, each dismissible. The next prompt that works clears them on the server. */
+/** The session's non-blocking terminal issues. Dismiss removes one on the server, so the session data alone decides what shows. */
 export function SessionNotices({ session }: { session: SessionInfo }) {
-  const [dismissed, setDismissed] = useState<string[]>([])
-  const shown = (session.notices ?? []).filter((k) => noticeText[k] && !dismissed.includes(k))
+  const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
+  const problem = refusal ? refusalText(refusal) : error
+  const shown = (session.notices ?? []).filter((k) => noticeText[k])
   if (shown.length === 0) return null
   return (
     <Box display="flex" flexDirection="column" gap="1" flex="none">
@@ -27,11 +29,17 @@ export function SessionNotices({ session }: { session: SessionInfo }) {
           <Text fontSize="sm" color="fg.muted" flex="1">
             {noticeText[kind]}
           </Text>
-          <Button emphasis="ghost" tone="muted" onClick={() => setDismissed((d) => [...d, kind])}>
+          <Button
+            emphasis="ghost"
+            tone="muted"
+            disabled={pending}
+            onClick={() => run(() => postDismissNotice({ id: session.id, kind }))}
+          >
             Dismiss
           </Button>
         </Box>
       ))}
+      {problem && <Text role="alert">{problem}</Text>}
     </Box>
   )
 }
