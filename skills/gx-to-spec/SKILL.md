@@ -76,6 +76,11 @@ the epic is built. Each entry lists:
 - The new flows or scenarios to write, if the catalog does not cover the story. These become
   implementation tickets.
 
+A check that runs under load (while a test phase or a full check is running) must fit inside that
+load window. State the measured duration of one run, the measured duration of the window and the run
+count: runs times duration must fit inside the window with a margin. When they do not fit, ask for
+fewer runs or spread them over several windows.
+
 If the epic has no user-visible behavior (no web, CLI or server change), write one line saying so.
 
 If the map has a stored mock (`$(gx tickets root)/<map>/mocks/*.html`), end `## Verification` with a

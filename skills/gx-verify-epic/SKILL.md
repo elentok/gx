@@ -169,6 +169,10 @@ Read the Resolution the spec names, and write the result as a story line.
 - The line format is `- Story <n>: pass, <covering test or check>`, `- Story <n>: fail, <what
   failed>` or `- Story <n>: unchecked, <why>`. Use `unchecked` when you named no covering test or
   check, or did not run it. Never write `pass` for a story you did not read or verify.
+- When one attempt shows that a check cannot pass as written (its runs cannot fit the load window it
+  names, for example), write `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and
+  do not rerun it. This holds for a part and a lone ticket. The collect or lone ticket decides it
+  (step 6). Never ask a person from a part for this.
 
 **Mock states lines.** These steps apply only when the part (or lone ticket) has Mock states lines.
 With none, skip this block: the epic verifies as before.
@@ -293,6 +297,16 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
   record every other decision, open all other work first, then run `gx tickets ask` for it last (see
   step 7).
 
+**Checks that cannot pass as written.** Such an `unchecked` story is not a cap-stop leftover. Decide
+it like a finding, one of two ways, and name the choice in its table row:
+
+- Correct the check. Open an extra part with a collect ticket, as for cap-stop leftovers, or use the
+  next round if one opens anyway. The part carries the corrected check text in place of the
+  Verification entry.
+- Accept it as `unchecked`, with the reason in the table and in the `### Summary`.
+
+In both cases no new part repeats the same wording.
+
 **Findings.**
 
 - Exactly one small finding (30 changed lines or fewer, at most 2 files): fix it inline. Rerun the
@@ -316,8 +330,8 @@ An unchanged blocker ([Blocked preconditions](#blocked-preconditions)) opens no 
 part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`.
 
 - Open next-round parts in the format of [The verify part body](#the-verify-part-body), covering the
-  failed and unchecked stories (not the blocked ones) plus every passed story you expect a fix to touch, judged from the
-  finding. Each story carries its finding and fix ticket. Each part names its fix tickets in
+  failed and unchecked stories (not the blocked ones, nor the ones accepted as `unchecked`) plus every
+  passed story you expect a fix to touch, judged from the finding. Each story carries its finding and fix ticket. Each part names its fix tickets in
   `blocked_by`.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. Write the
   current table into it as its starting table (step 5).

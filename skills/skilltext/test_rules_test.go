@@ -43,6 +43,14 @@ func TestVerifyEpicRunsFullCheckRequireQuiet(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/SKILL.md", "gx check --full --require-quiet")
 }
 
+// A check that cannot fit the load window made a verify part rerun it for ever.
+func TestLoadWindowCheckRules(t *testing.T) {
+	checkAnchors(t, "gx-to-spec/SKILL.md", "runs times duration must fit inside the window with a margin")
+	checkAnchors(t, "gx-design/SKILL.md", "cannot fit the window, is a finding")
+	checkAnchors(t, "gx-verify-epic/SKILL.md",
+		"cannot pass as written", "do not rerun it", "no new part repeats the same wording")
+}
+
 func TestTestGuidelinesHeadings(t *testing.T) {
 	checkRuleHeadings(t, "gx-test-guidelines/SKILL.md")
 }
