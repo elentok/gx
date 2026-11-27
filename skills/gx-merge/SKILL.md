@@ -131,6 +131,10 @@ rebased diff.
 Run `gx check --since <target>`. Each failure kind in its output has its own
 path; all paths run in both modes.
 
+While you fix a failure, run `gx check --kind guards` after each batch of edits
+(seconds), before the full `gx check --since <target>`. A `test` kind skipped
+with `guards failed` has run no tests: fix the guards first, then rerun.
+
 A relaunched merge (ticket mode, a previous `## Handoff` that lists failing
 tests) reruns those tests before it reports `finished`.
 

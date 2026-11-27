@@ -47,6 +47,11 @@ the epic branch>, so a run after committing still has files to check.
 <ref>...HEAD, --full runs each kind's full command on every tracked file. They
 exclude each other. --kind format,lint runs only the named kinds.
 
+format always runs first, then the other kinds in parallel. Changed (the
+default) and --since runs also finish guards before they start the rest: when
+guards fail, test is skipped ("guards failed"), lint and typecheck still run, and
+the exit code is 1. --staged and --full do not wait for guards.
+
 An entry may set "always": a list of commands that also run in every changed,
 staged and --since run (not --full, which covers them). An item is a command
 string (runs every time) or {"command", "files"}, which runs only when a changed

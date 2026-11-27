@@ -171,8 +171,18 @@ func Run(opts Options) (Result, error) {
 	if r.treeID, err = history.TreeID(root); err != nil {
 		r.treeErr = err.Error()
 	}
+	// Guards take seconds and tests minutes, so an incremental run reports the
+	// guards before it spends time on tests.
+	guardsAt := -1
+	if opts.Mode == ModeChanged || opts.Mode == ModeSince {
+		guardsAt = slices.Index(ordered, kindGuards)
+	}
+	if guardsAt >= 0 {
+		results[guardsAt] = r.runKind(kindGuards)
+		r.guardsFailed = results[guardsAt].Status == StatusFail
+	}
 	for i, k := range ordered {
-		if k != "format" {
+		if k != "format" && i != guardsAt {
 			wg.Go(func() { results[i] = r.runKind(k) })
 		}
 	}
@@ -244,6 +254,7 @@ type runner struct {
 	ticketStore           string
 	loadAvg               func() float64
 	loadStart, loadEnd    float64
+	guardsFailed          bool // set before the parallel kinds start; skips test
 
 	groupsOnce sync.Once
 	grp        *groups
@@ -268,6 +279,9 @@ func (r *runner) runKind(kind string) KindResult {
 			return skip("no changed files")
 		}
 		cmd = c.Changed
+	}
+	if kind == kindTest && r.guardsFailed {
+		return skip("guards failed")
 	}
 	useDefault := !ok || cmd == ""
 

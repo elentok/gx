@@ -58,6 +58,9 @@ var slowToolAliases = map[string]string{"go": "go-test", "vitest": "vitest", "pl
 // kindTest is the check kind that runs tests, the only one with limits.
 const kindTest = "test"
 
+// kindGuards is the check kind whose failure skips the tests of an incremental run.
+const kindGuards = "guards"
+
 func parseLimits(raw json.RawMessage) (Limits, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &m); err != nil {

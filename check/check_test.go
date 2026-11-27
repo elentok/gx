@@ -319,6 +319,80 @@ func repoWithChecks(t *testing.T, checks string) string {
 	return repo
 }
 
+func TestRunGuardsFirst(t *testing.T) {
+	cases := []struct {
+		name        string
+		mode        Mode
+		since       string
+		kinds       []string
+		guardsFail  bool
+		wantSkipped bool
+	}{
+		{name: "changed, guards fail", mode: ModeChanged, guardsFail: true, wantSkipped: true},
+		{name: "since, guards fail", mode: ModeSince, since: "HEAD~1", guardsFail: true, wantSkipped: true},
+		{name: "changed, guards pass", mode: ModeChanged},
+		{name: "since, guards pass", mode: ModeSince, since: "HEAD~1"},
+		{name: "staged, guards fail", mode: ModeStaged, guardsFail: true},
+		{name: "full, guards fail", mode: ModeFull, guardsFail: true},
+		{name: "kind test only", mode: ModeChanged, kinds: []string{"test"}, guardsFail: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			marks := t.TempDir()
+			mark := func(name string) string { return "'" + filepath.Join(marks, name) + "'" }
+			guards := "touch " + mark("guards")
+			if tc.guardsFail {
+				guards += "; exit 1"
+			}
+			checks, err := json.Marshal(map[string]any{
+				"format": false,
+				"lint":   "touch " + mark("lint"),
+				"guards": guards,
+				// Records whether guards had ended when the test command started.
+				"test":      "if [ -e " + mark("guards") + " ]; then touch " + mark("after-guards") + "; fi; touch " + mark("test"),
+				"typecheck": "touch " + mark("typecheck"),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo := repoWithChecks(t, string(checks))
+			testutil.WriteFile(t, repo, "committed.txt", "x")
+			testutil.CommitAll(t, repo, "change")
+			testutil.WriteFile(t, repo, "staged.txt", "x")
+			testutil.MustGitExported(t, repo, "add", "staged.txt")
+
+			res, err := Run(Options{Dir: repo, DataDir: t.TempDir(), Mode: tc.mode, Since: tc.since, Kinds: tc.kinds, Env: []string{"PATH=" + os.Getenv("PATH")}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ran := func(name string) bool {
+				_, err := os.Stat(filepath.Join(marks, name))
+				return err == nil
+			}
+			test := res.Kinds[len(res.Kinds)-1]
+			if tc.wantSkipped {
+				if ran("test") || test.Status != StatusSkip || test.Reason != "guards failed" {
+					t.Errorf("test ran = %v, result = %+v, want a skip for failed guards", ran("test"), test)
+				}
+				if res.Exit != ExitFail || !strings.Contains(res.Render(), "guards failed") {
+					t.Errorf("exit = %d, summary:\n%s", res.Exit, res.Render())
+				}
+			} else if !ran("test") || test.Status != StatusPass {
+				t.Errorf("test ran = %v, result = %+v, want a pass", ran("test"), test)
+			}
+			if tc.kinds != nil {
+				return
+			}
+			if !ran("lint") || !ran("typecheck") {
+				t.Errorf("lint ran = %v, typecheck ran = %v, want both", ran("lint"), ran("typecheck"))
+			}
+			if (tc.mode == ModeChanged || tc.mode == ModeSince) && !tc.guardsFail && !ran("after-guards") {
+				t.Error("test started before guards ended")
+			}
+		})
+	}
+}
+
 func TestRunBatchesTogetherListEveryFile(t *testing.T) {
 	repo := repoWithChecks(t, `{"format":"echo {files}"}`)
 	var want []string
