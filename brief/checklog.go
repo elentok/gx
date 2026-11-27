@@ -8,7 +8,7 @@ import (
 var (
 	checkSectionRE = regexp.MustCompile(`(?m)^== \S+ ==$`)
 	slowLineRE     = regexp.MustCompile(`^\s*slow test (.+? took .+)$`)
-	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b\d+ failed\b`)
+	failedWordRE   = regexp.MustCompile(`(?mi)^FAIL\b|\b[1-9]\d* failed\b`)
 )
 
 // IsCheckLog reports whether data is a `gx check` test.log: the make-style

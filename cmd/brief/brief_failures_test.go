@@ -168,3 +168,27 @@ func TestBrief_FailuresSaysSoWhenALogFailedButNothingParsed(t *testing.T) {
 		t.Fatalf("exit = %d, out:\n%s", code, out)
 	}
 }
+
+func TestBrief_FailuresNeedsANonZeroFailedCount(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name, log, want string
+		code            int
+	}{
+		{"zero", "12 passed, 0 failed\n", "no failures in", 0},
+		{"one", "1 failed\n", "failed but no parsed failures", 1},
+		{"ten", "10 failed\n", "failed but no parsed failures", 1},
+		{"fail line", "FAIL\n", "failed but no parsed failures", 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			testutil.WriteFile(t, dir, "run.log", tt.log)
+			out, code := runBriefCmd(t, dir, "failures", filepath.Join(dir, "run.log"))
+			if code != tt.code || !strings.Contains(out, tt.want) {
+				t.Errorf("exit = %d, want %d and %q:\n%s", code, tt.code, tt.want, out)
+			}
+		})
+	}
+}
