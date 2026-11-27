@@ -89,18 +89,19 @@ Build is off when `make install` would write to a different binary than the one 
 - The command is always `make install`, run in the Dev checkout with the server's environment. `make` is found on that environment's `PATH`. There is no config key and no timeout.
 - A missing `pnpm` is a failed build like any other.
 - A failure without an exit code (`make` not found, the log file cannot be created, `make` killed by a signal) is a failed result with a reason in place of the exit code. The start request itself succeeds.
-- `make` runs in its own process group. To stop it, gx sends SIGTERM to the group and SIGKILL after 5 seconds. This is Dev mode's method, and the two share it. gx does not walk the process tree. It relies on pnpm to clean up the groups pnpm creates.
-- After `make` exits for any reason, gx also signals its group.
+- `make` runs in its own process group. To stop it, gx sends SIGTERM to the group. After 5 seconds it sends SIGKILL to the group if any member is left, also when `make` has already exited. gx does not walk the process tree. It relies on pnpm to clean up the groups pnpm creates.
+- The Dev build and Dev mode share this one stop. Today Dev mode sends nothing once the first process has exited, so Dev mode changes too, and its tests are updated. The system does not reuse a group ID while a member of the group is alive, so gx does not delay collecting the exit status.
+- After `make` exits for any reason, gx runs the same stop on its group.
 - The build ends when `make` exits. A descendant that keeps the output open does not keep the build running.
-- A cancel accepted while `make` runs gives a cancelled result, whatever exit code `make` then returns. The state turns to cancelled only after `make` has exited and its group got the signal. The cancel request returns at once. A second cancel during that time succeeds and changes nothing.
-- A server stop or restart stops the build the same way and waits for `make` to exit.
+- A cancel accepted while `make` runs gives a cancelled result, whatever exit code `make` then returns. The state turns to cancelled only after `make` has exited and its group is empty or got SIGKILL. The cancel request returns at once. A second cancel during that time succeeds and changes nothing.
+- A server stop or restart stops the build the same way. It waits until `make` has exited and its group is empty or got SIGKILL.
 - gx records `make`'s process ID and process start time on disk while a build runs. At the next start, before it serves requests, the server stops that process group only if both still match. If `make` is gone, gx signals nothing. The stopped leftover leaves no result.
 - gx adds no protection against a half-written binary. Build again replaces a bad copy.
 - A build does not take an agent slot.
 
 ### Install target
 
-- The server asks `go list -find` for the install target of the main package in the Dev checkout, with the server's environment and a time limit. The check runs when the build state is read and again at start.
+- The server asks `go list -find` for the install target of the main package in the Dev checkout, with the server's environment and a time limit. The check runs when the build state is read and again at start. While a build runs, a read reuses the target found at start. When no build runs, reads that arrive together share one check.
 - The target is unknown when `go` is missing, the check fails or times out, or it prints no path or a relative path. The state then carries the reason, with the text `go` gave when there is one.
 - The target is compared with the binary the restart check names. With the launchd agent installed that is the binary in the agent definition, else the server's own binary. The restart module stays the one place that names this binary. If it cannot name one, the target counts as unknown.
 - Symlinks are resolved on both paths. For a path whose file does not exist yet, the folder is resolved.
@@ -124,7 +125,7 @@ Build is off when `make install` would write to a different binary than the one 
 ### Web UI
 
 - The Dev build card is its own component inside the Restart server dialog. The approved mock is `$(gx tickets root)/build-from-webui/mocks/01-mock-dev-build-states.html`. The mock wins on look and the decisions here win on behaviour. The built parts carry the mock's part names.
-- The dialog reads the build state when it opens, and again on `dev-build-changed`, on `dev-changed` and after the event stream reconnects. The card shows when there is a Dev checkout or a build is running. It is hidden in the "Restarting..." view.
+- The dialog reads the build state when it opens, and again on `dev-build-changed`, on `dev-changed` and after the event stream reconnects. The card shows when there is a Dev checkout or a build is running. Before the first read answers, the card shows only when the snapshot's `dev.has_checkout` is true. After that, the read decides. It is hidden in the "Restarting..." view.
 - Until the first read answers, Build is disabled. If the read fails, the card shows the error and Build stays disabled.
 - Build is disabled only when the install target is unknown or differs, during the second restart check, and before the first read answers. While a build runs the button reads "Cancel build". After a failed or cancelled build it reads "Build again".
 - The mismatch text reads "Build is off. `make install` writes to <target>, but a restart starts <binary>." The unknown case reads "Build is off." and the reason. Both show as errors next to the disabled button. An earlier result and its output stay below.
@@ -174,10 +175,10 @@ CLI checks run against the temporary server of the `dev-build` scenario.
 4. Flow A with a slow check, a failing check and a bad config: the card shows in each.
 5. Flow A with a slow first check: Build is enabled and starts a build. It also starts one after a failed check.
 6. Flow C clicks Restart after a build: the "Restarting..." view has no card.
-7. Flow A turns Dev mode on with `gx server settings-set server.web.dev-frontend true`; server test: start succeeds with Dev mode on. Run the `dev-mode` flow.
+7. Flow A holds the fake `pnpm` in its install step (control `Install: hold`) and turns Dev mode on with `gx server settings-set --set server.web.dev-frontend=true`, so Dev mode is on and the built gx UI still serves; server test: start succeeds with Dev mode on. Run the `dev-mode` flow.
 8. Flows A and D at 390 px with no sideways scroll. Mock state `failed-phone`.
 9. Flow F on shape `mismatch`: Build disabled, both paths shown. CLI: `gx server build --json` answers reason `target-mismatch`. Mock state `mismatch`.
-10. Server test: an installed launchd agent whose binary differs from the server's own gives `target-mismatch`, and one equal to the target allows a start.
+10. Server test: an injected restart binary that stands in for the launchd agent's binary and differs from the server's own gives `target-mismatch`, and one equal to the target allows a start. `cmd/serverctl` test: with the agent installed, `restartBinary` returns the program in the agent definition.
 11. Server test: a symlinked target, a symlinked restart binary and a target file that does not exist yet all match; two different files do not.
 12. Server test: `go` missing, a failing check, a slow check, empty output and a relative path each give `target-unknown` with a reason. Flow F shows the reason with Build disabled.
 13. Flow F: fail a build, then break the fake `go`: the reason, the failed line and the output all show.
@@ -201,8 +202,8 @@ CLI checks run against the temporary server of the `dev-build` scenario.
 31. Flow C: after the check the new version shows, Restart is enabled, and the server instance is unchanged until the click. Mock state `done`.
 32. Flow C: hold the first check slow, finish a build, and release both checks; the dialog shows the new version.
 33. Flow C closes the dialog after a build and reopens it: the done line shows. Flow D does the same for a failed result with output open.
-34. Server test: cancel a fake `make` with children, one of which ignores SIGTERM; no process of the group is left. Flow E. `gx server build cancel` exits 0, and a second run after the end answers reason `no-build`.
-35. Server test: the state stays running until `make` has exited, and a `make` that exits 0 after a cancel is cancelled. Flow E. Mock state `cancelled`.
+34. Server test: cancel a fake `make` with children, one of which ignores SIGTERM; no process of the group is left, also when `make` exits at once on SIGTERM. Dev mode test: stopping a fake `pnpm` that exits at once and leaves a child that ignores SIGTERM leaves no process. Flow E. `gx server build cancel` exits 0, and a second run after the end answers reason `no-build`.
+35. Server test: the state stays running until `make` has exited and its group is empty or got SIGKILL, and a `make` that exits 0 after a cancel is cancelled. Flow E. Mock state `cancelled`.
 36. Server test: a server stop during a build leaves no build process. CLI: start a build, run `gx server restart`, and find no build process and an idle status.
 37. Server test: start a server with a record of a live process group and it is stopped; with a wrong start time, or with the recorded process gone, nothing is signalled.
 38. CLI check in the built worktree: add a stale file to `webui/dist`, run `make web-build`, then the stale file is gone, `.gitkeep` and the public files are there, and `git status --porcelain` is empty. Run `make web-build` again, interrupt it during the Vite step, and `git status --porcelain` is still empty.
@@ -261,4 +262,4 @@ CLI checks run against the temporary server of the `dev-build` scenario.
 - Findings from real runs on macOS with go1.27.4, pnpm 12.8.1 and Vite 7.3.7 stand behind the install target check, the stop method, the web build step and the choice to add no Dev mode lock. Linux, other pnpm versions and a cut-off copy of the binary were not covered.
 - A run in a temporary folder with go1.27.4 showed that `go list -find` exits 1 with a conflict marker above the package line or with a broken `go.mod`, and still prints the target with a syntax error inside a function body. A bad merge can therefore fail a build and also disable Build. Story 13 covers that.
 - With an empty module cache `go list -find` can download modules, which is why the check has a time limit.
-- The implementer picks: the names of Go types, components, wire fields and the process record file; the build log file name; the time limit of the install target check; the output event rate; the wording of refusal messages and of CLI text output; whether a read during a running build reuses the install target check made at start; and the names of the fixture control files.
+- The implementer picks: the names of Go types, components, wire fields and the process record file; the build log file name; the time limit of the install target check; the output event rate; the wording of refusal messages and of CLI text output; and the names of the fixture control files.
