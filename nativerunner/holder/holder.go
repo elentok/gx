@@ -89,6 +89,8 @@ type HolderOptions struct {
 	HoldInput bool
 	// Env (KEY=VALUE) is appended to the child's env.
 	Env []string
+	// readHook is the server's, for test holders; see EnableResizeBeforeRead.
+	readHook func(*frameHub) error
 }
 
 func (o HolderOptions) size() (cols, rows int) {
@@ -235,6 +237,7 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 			scr.Resize(cols, rows)
 			return pty.Setsize(ptmx, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 		}),
+		readHook: opts.readHook,
 		ops:      holderOptionalOps,
 		exited:   exited,
 		finished: make(chan struct{}),

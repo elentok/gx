@@ -105,20 +105,6 @@ const (
 // for claude to pick the reason up after it is typed.
 var holderDenyTimeout = 3 * time.Second
 
-// holderResizeMarker is a test hook: while the file exists, every
-// screen-styled read resizes the pty first. Empty in a real holder.
-var holderResizeMarker string
-
-func statMarker() (os.FileInfo, error) {
-	if holderResizeMarker == "" {
-		return nil, os.ErrNotExist
-	}
-	return os.Stat(holderResizeMarker)
-}
-
-// ResizeBeforeReadFile is the marker file in a test holder's dir.
-const ResizeBeforeReadFile = "test-resize-before-read"
-
 // One request and one response per connection, each a JSON object.
 type holderRequest struct {
 	Op         string `json:"op"`
@@ -197,6 +183,8 @@ type holderServer struct {
 	session string
 	log     *slog.Logger
 	frames  *frameHub
+	// readHook runs before each screen-styled read; nil in a real holder.
+	readHook func(*frameHub) error
 	// inputs wakes the watch streams when a client types on an attach.
 	inputs signalHub
 	// changes wakes the watch streams when what they send may have changed:
@@ -308,11 +296,8 @@ func (h *holderServer) answer(req holderRequest) (holderResponse, func()) {
 		return holderResponse{}, h.stop
 	}
 	if req.Op == OpScreenStyled && slices.Contains(h.ops, OpScreenStyled) {
-		// A test holder resizes just before each read while its marker file
-		// exists. Other readers poll too, so the marker stays until the test
-		// removes it.
-		if _, err := statMarker(); err == nil {
-			if err := h.frames.nudge(); err != nil {
+		if h.readHook != nil {
+			if err := h.readHook(h.frames); err != nil {
 				return holderResponse{Error: err.Error()}, nil
 			}
 		}

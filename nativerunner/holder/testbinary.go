@@ -46,12 +46,32 @@ func ServeTestBinary() bool {
 	return false
 }
 
+// ResizeBeforeReadFile is the marker file in a test holder's dir.
+const ResizeBeforeReadFile = "test-resize-before-read"
+
 // EnableResizeBeforeRead arms the test hook of a holder running in dir: while
 // the ResizeBeforeReadFile marker exists there, each screen-styled read
-// resizes the pty first. Test holder binaries call it; a real holder never
-// does.
-func EnableResizeBeforeRead(dir string) {
-	holderResizeMarker = filepath.Join(dir, ResizeBeforeReadFile)
+// resizes the pty first. Other readers poll too, so the marker stays until the
+// test removes it. Test holder binaries call it; a real holder never does.
+func EnableResizeBeforeRead(opts *HolderOptions, dir string) {
+	marker := filepath.Join(dir, ResizeBeforeReadFile)
+	opts.readHook = func(f *frameHub) error {
+		if _, err := os.Stat(marker); err != nil {
+			return nil
+		}
+		return f.nudge()
+	}
+}
+
+// nudge resizes the pty by one column, alternating up and down so repeated
+// calls stay in range.
+func (f *frameHub) nudge() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.cols%2 == 0 {
+		return f.applySizeLocked(f.cols+1, f.rows)
+	}
+	return f.applySizeLocked(f.cols-1, f.rows)
 }
 
 // exitWithOwner kills the holder and its child once the owner pid is gone.
@@ -74,7 +94,6 @@ func serveTestHolder() {
 	if owner, err := strconv.Atoi(os.Getenv(HolderOwnerEnv)); err == nil && owner > 0 {
 		go exitWithOwner(owner)
 	}
-	EnableResizeBeforeRead(dir)
 	if os.Getenv(HolderNoOpsEnv) == "1" {
 		holderOptionalOps = nil
 	}
@@ -86,6 +105,7 @@ func serveTestHolder() {
 		kind = agentrunner.Kind(args[i+1])
 	}
 	var opts HolderOptions
+	EnableResizeBeforeRead(&opts, dir)
 	if i := slices.Index(args, "--proc-cap"); i >= 0 {
 		opts.ProcCap, _ = strconv.Atoi(args[i+1])
 	}
