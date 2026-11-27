@@ -108,6 +108,10 @@ func TestToTicketsDraftWriters(t *testing.T) {
 	}
 }
 
+func TestToTicketsPnpmAllowBuilds(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/SKILL.md", "`allowBuilds`", "`pnpm-workspace.yaml`")
+}
+
 // Spec "Skill size": the skill stays below 560 lines (528 before main added
 // the code-review fix-ticket rules).
 func TestToTicketsSkillSize(t *testing.T) {

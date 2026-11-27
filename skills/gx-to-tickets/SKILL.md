@@ -108,6 +108,7 @@ Break the work into **tracer bullet** tickets.
 - A completed slice is demoable or verifiable on its own
 - Each slice is sized to fit in a single fresh context window
 - Any prefactoring should be done first
+- A pnpm scaffold ticket must commit `allowBuilds` for its build tools in `pnpm-workspace.yaml`
 
 </vertical-slice-rules>
 
@@ -142,8 +143,7 @@ instead of one, blocked in sequence:
 2. **Implement**: blocked by the explore ticket. Read its findings and implement from those notes
    instead of re-exploring from scratch.
 
-This keeps each ticket within budget and avoids one session paying for both wide exploration and
-implementation.
+This keeps each ticket in budget: no session pays for both wide exploration and implementation.
 
 A UI or e2e explore ticket must run the suite and check locators and section placement against the
 running UI, not by reading code. Its findings must say which flows fail now. Write that into the

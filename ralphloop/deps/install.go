@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -222,9 +223,42 @@ func runNiced(ctx context.Context, dir, name string, args, extraEnv []string) ([
 	return cmd.CombinedOutput()
 }
 
+var ignoredBuildsLine = regexp.MustCompile(`Ignored build scripts: (.+)`)
+
+// ignoredBuildsHint names the fix when pnpm refused to run dependency build
+// scripts, and is "" for any other output. gx only names the setting: approving
+// a build script is the person's decision.
+func ignoredBuildsHint(out []byte) string {
+	if !bytes.Contains(out, []byte("ERR_PNPM_IGNORED_BUILDS")) {
+		return ""
+	}
+	var names []string
+	for _, line := range ignoredBuildsLine.FindAllSubmatch(out, -1) {
+		for spec := range strings.SplitSeq(string(line[1]), ",") {
+			spec = strings.TrimSuffix(strings.TrimSpace(spec), ".")
+			if spec == "" {
+				continue
+			}
+			// A leading "@" is a scope, a later one starts the version.
+			if i := strings.Index(spec[1:], "@"); i >= 0 {
+				spec = spec[:i+1]
+			}
+			if !slices.Contains(names, spec) {
+				names = append(names, spec)
+			}
+		}
+	}
+	blocked, them := "dependency build scripts", "the packages"
+	if len(names) > 0 {
+		blocked, them = "the build scripts of "+strings.Join(names, ", "), "them"
+	}
+	return fmt.Sprintf("pnpm blocked %s; list %s under allowBuilds in pnpm-workspace.yaml "+
+		"(older pnpm: pnpm.onlyBuiltDependencies in package.json) and commit it", blocked, them)
+}
+
 // describeInstallFailure turns a failed runInstall into the error callers see:
 // a timeout, the bare error when the manager printed nothing, or the output's
-// tail plus the path of the full log.
+// tail plus the path of the full log, led by a hint when gx knows the fix.
 func describeInstallFailure(ctx context.Context, dir string, command []string, out []byte, runErr error, logDir string) error {
 	joined := strings.Join(command, " ")
 	if errors.Is(ctx.Err(), context.Canceled) {
@@ -236,7 +270,11 @@ func describeInstallFailure(ctx context.Context, dir string, command []string, o
 	if len(bytes.TrimSpace(out)) == 0 {
 		return fmt.Errorf("%s: %w", joined, runErr)
 	}
-	reason := fmt.Sprintf("%s: %s", joined, OutputTail(out))
+	detail := OutputTail(out)
+	if hint := ignoredBuildsHint(out); hint != "" {
+		detail = hint + ": " + detail
+	}
+	reason := fmt.Sprintf("%s: %s", joined, detail)
 	if logPath := writeInstallLog(logDir, dir, out); logPath != "" {
 		reason += " (full output: " + logPath + ")"
 	}

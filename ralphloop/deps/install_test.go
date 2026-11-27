@@ -429,6 +429,50 @@ func TestInstallDependencies_LongFailure_KeepsTailAndLogsFullOutput(t *testing.T
 	}
 }
 
+func TestInstallDependencies_IgnoredBuilds_NamesTheFix(t *testing.T) {
+	t.Parallel()
+	const blocked = "echo ' ERR_PNPM_IGNORED_BUILDS  Ignored build scripts: esbuild@0.28.2, @scope/tool@1.0.0, svelte-preprocess@6.0.5, esbuild@0.20.0'\n" +
+		`echo 'Run "pnpm approve-builds" to pick which dependencies should be allowed to run scripts.'`
+	const filler = "\ni=0; while [ $i -lt 500 ]; do echo \"filler line $i\"; i=$((i+1)); done"
+	const setting = " under allowBuilds in pnpm-workspace.yaml (older pnpm: pnpm.onlyBuiltDependencies in package.json)"
+	const named = "pnpm blocked the build scripts of esbuild, @scope/tool, svelte-preprocess; list them" + setting
+	cases := []struct {
+		name     string
+		output   string
+		wantHint string // "" means no hint at all
+	}{
+		{"names every blocked package", blocked, named},
+		{"blocked line outside the tail", blocked + filler, named},
+		{"no readable package list", "echo ERR_PNPM_IGNORED_BUILDS",
+			"pnpm blocked dependency build scripts; list the packages" + setting},
+		{"another failure", "echo ERR_PNPM_OUTDATED_LOCKFILE", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			repo := installRepo(t, map[string]string{"package.json": pkgJSON, "pnpm-lock.yaml": ""}, nil)
+			binDir := t.TempDir()
+			writeScriptStub(t, binDir, "pnpm", c.output+"\nexit 1")
+
+			_, err := installDependenciesWith(repo, binDir, "")
+			if err == nil {
+				t.Fatal("error = nil, want failure")
+			}
+			msg := err.Error()
+			if c.wantHint == "" {
+				if strings.Contains(msg, "allowBuilds") {
+					t.Errorf("error = %q, want no hint", msg)
+				}
+				return
+			}
+			want := "installing dependencies in " + repo + ": pnpm install --frozen-lockfile: " + c.wantHint
+			if !strings.HasPrefix(msg, want) {
+				t.Errorf("error = %q, want prefix %q", msg, want)
+			}
+		})
+	}
+}
+
 func TestInstallDependencies_Success_WritesNoLog(t *testing.T) {
 	t.Parallel()
 	repo := installRepo(t, map[string]string{"package.json": pkgJSON, "package-lock.json": "{}"}, nil)
