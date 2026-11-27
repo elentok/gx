@@ -19,37 +19,47 @@ const kebab = (name: string): string => {
 
 const isDict = (v: unknown): v is Dict => typeof v === "object" && v !== null
 
-// Keyframe steps ("0%", "from") are not selectors, so nothing inside @keyframes resolves "&".
-function block(
-  selector: string,
-  body: Dict,
-  parent: string,
-  inKeyframes: boolean,
-  depth: number,
-): string {
-  const pad = "  ".repeat(depth)
+type Context = { parent: string; inKeyframes: boolean; depth: number }
+
+// Writes one braced block. `context` holds this block's depth and what its children inherit.
+function braces(header: string, body: Dict, context: Context): string {
+  const pad = "  ".repeat(context.depth)
   const decls: string[] = []
   const nested: string[] = []
-  const isAt = selector.startsWith("@")
-  const resolved =
-    isAt || inKeyframes
-      ? selector
-      : selector
-          .split(/,(?![^(]*\))/)
-          .map((s) => s.trim().replace(/&/g, parent).trim())
-          .join(", ")
-  const childParent = isAt ? parent : resolved === "&" ? parent : resolved
-  const childKeyframes = inKeyframes || selector.startsWith("@keyframes")
   for (const [key, value] of Object.entries(body)) {
-    if (isDict(value)) nested.push(block(key, value, childParent, childKeyframes, depth + 1))
+    if (isDict(value)) nested.push(block(key, value, { ...context, depth: context.depth + 1 }))
     else decls.push(`${pad}  ${kebab(key)}: ${String(value)};`)
   }
-  return [`${pad}${resolved} {`, ...decls, ...nested, `${pad}}`].join("\n")
+  return [`${pad}${header} {`, ...decls, ...nested, `${pad}}`].join("\n")
+}
+
+function atRule(name: string, body: Dict, context: Context): string {
+  const inKeyframes = context.inKeyframes || name.startsWith("@keyframes")
+  return braces(name, body, { ...context, inKeyframes })
+}
+
+// Splits on the commas of a selector list, not on those inside parentheses.
+const resolveAmpersand = (selector: string, parent: string): string =>
+  selector
+    .split(/,(?![^(]*\))/)
+    .map((s) => s.trim().replace(/&/g, parent).trim())
+    .join(", ")
+
+// Keyframe steps ("0%", "from") are not selectors, so nothing inside @keyframes resolves "&".
+function styleRule(selector: string, body: Dict, context: Context): string {
+  const resolved = context.inKeyframes ? selector : resolveAmpersand(selector, context.parent)
+  const parent = resolved === "&" ? context.parent : resolved
+  return braces(resolved, body, { ...context, parent })
+}
+
+function block(key: string, body: Dict, context: Context): string {
+  return key.startsWith("@") ? atRule(key, body, context) : styleRule(key, body, context)
 }
 
 export function toCss(tree: Dict): string {
+  const root: Context = { parent: "", inKeyframes: false, depth: 0 }
   return Object.entries(tree)
-    .map(([key, value]) => (isDict(value) ? block(key, value, "", false, 0) : ""))
+    .map(([key, value]) => (isDict(value) ? block(key, value, root) : ""))
     .join("\n")
 }
 
