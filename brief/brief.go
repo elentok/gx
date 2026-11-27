@@ -452,7 +452,21 @@ func hangLimit(tool Tool, env []string) time.Duration {
 
 func isGoTool(tool Tool) bool { return strings.HasPrefix(tool.Name(), "go-") }
 
-const notOnBaseMessage = "brief: the test does not exist on the base"
+// NotOnBaseMessage says that a named test is newer than the --base commit.
+const NotOnBaseMessage = "brief: the test does not exist on the base"
+
+// relativeTo makes the file locations under dir relative to it, for a re-run
+// line that outlives the checkout in dir. Tools print resolved paths.
+func relativeTo(dir string, units []Unit) []Unit {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
+	out := slices.Clone(units)
+	for i, u := range out {
+		out[i].Location = strings.TrimPrefix(u.Location, dir+string(filepath.Separator))
+	}
+	return out
+}
 
 const lostCacheMessage = "brief: the Go build cache was lost (deleted while the build ran), twice. This is not a code error: run the command again."
 
@@ -559,7 +573,11 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		} else {
 			fmt.Fprintf(o.Out, "FAIL %s: %d failed in %s\n", tool.Name(), len(outcome.Failures), dur)
 			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, logHint(tool, e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
-			printRerun(o.Out, tool, o.CDir, o.BaseRef, o.Args, outcome.Failures)
+			rerun := outcome.Failures
+			if o.BaseRef != "" {
+				rerun = relativeTo(o.Dir, rerun)
+			}
+			printRerun(o.Out, tool, o.CDir, o.BaseRef, o.Args, rerun)
 		}
 		renderSlowest(tool, o.Out, outcome.TestDurations, true)
 		fmt.Fprintln(o.Out, e.Log)
@@ -569,7 +587,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 	case outcome.Units == 0 && runFilter(tool, o.Args) != "":
 		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
 		if o.BaseRef != "" {
-			fmt.Fprintln(o.Out, notOnBaseMessage)
+			fmt.Fprintln(o.Out, NotOnBaseMessage)
 		}
 		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail

@@ -93,9 +93,8 @@ func TestBrief_BaseFailuresExitCodes(t *testing.T) {
 		{"bad ref", []string{"go-test", "--base", "nope", "./sub"}, 2, "brief: no merge base of nope and HEAD"},
 		{"dir not on base", []string{"-C", "new", "go-test", "--base", "main", "."}, 2, "brief: new does not exist on the base"},
 		{"no value", []string{"go-test", "--base"}, 2, "--base needs a ref"},
-		{"vitest", []string{"vitest", "--base", "main"}, 2, "--base works only with go-test"},
-		{"playwright", []string{"playwright", "--base=main"}, 2, "--base works only with go-test"},
-		{"conflicts", []string{"conflicts", "--base", "main"}, 2, "--base works only with go-test"},
+		{"tsc", []string{"tsc", "--base=main"}, 2, "--base works only with go-test, vitest and playwright"},
+		{"conflicts", []string{"conflicts", "--base", "main"}, 2, "--base works only with"},
 	} {
 		out, code := runBriefCmd(t, repo, tc.args...)
 		if code != tc.code || !strings.Contains(out, tc.want) {

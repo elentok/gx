@@ -7,10 +7,14 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 
 1. Rerun **only that test** 3 times through `gx brief` (Go: `gx brief go-test -count=1 -run
    '^TestName$' ./pkg`). Any pass makes it a **flake**.
-2. If it failed all 3 times, run it on the base: `git merge-base <target> HEAD`, checked out in a
-   temporary detached worktree that you remove after.
+2. If it failed all 3 times, run it on the base: `gx brief <tool> --base <target> ...` (Go: `gx
+   brief go-test --base main -run '^TestName$' ./pkg`; also `vitest` and `playwright`). It first
+   prints the open follow-ups that name the test, then runs at `git merge-base <target> HEAD` in a
+   temporary worktree that it removes. Do not build one by hand.
    - It fails the same way there: a **pre-existing failure**.
    - It passes there: a **branch fault**.
+   - `the test does not exist on the base`: a **branch fault**.
+   - Exit 2: the base run did not happen. Fix that before you sort the test.
 
 ## What to do
 
@@ -26,8 +30,8 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 
 For a run with more than 10 failing tests. No per-test reruns.
 
-1. Run the whole failing set once on the base (`git merge-base <target> HEAD`, in a temporary
-   detached worktree that you remove after).
+1. Run the whole failing set once on the base: `gx brief <tool> --base <target> ...`. It searches
+   the follow-ups first and runs at `git merge-base <target> HEAD`.
 2. Tests that also fail on the base are **pre-existing failures**. File one grouped follow-up with
    [gx-follow-up](gx-follow-up/SKILL.md) that names the set.
 3. Tests that pass on the base: rerun that set once at low workers (for example `--workers=2`).

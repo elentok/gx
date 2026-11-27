@@ -25,15 +25,48 @@ const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts] [flow
   A run that names no test file is refused; --all runs the whole suite.`
 
 // buildWeb builds the web UI. It is a variable so tests do not run make.
-var buildWeb = func(env []string, root string) error {
+var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	cmd := exec.Command("make", "web-build")
 	cmd.Dir = root
 	cmd.Env = envOrEmpty(env)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		lines := strings.Split(strings.TrimSpace(string(out)), "\n")
-		return fmt.Errorf("make web-build failed: %v\n%s", err, strings.Join(lines[max(0, len(lines)-10):], "\n"))
+	return runQuiet(cmd, "make web-build", stop)
+}
+
+// buildMissingDist builds the web UI when dir has no dist/index.html. The gx
+// binary embeds webui/dist, and the global setup rebuilds a stale dist, so
+// building here only covers a missing one.
+func buildMissingDist(env []string, dir string, stop <-chan struct{}) error {
+	if _, err := os.Stat(filepath.Join(dir, "dist", "index.html")); err == nil {
+		return nil
 	}
-	return nil
+	root, err := gitRoot(dir)
+	if err != nil {
+		return err
+	}
+	return buildWeb(env, root, stop)
+}
+
+func hasConfigFlag(args []string) bool {
+	return slices.ContainsFunc(args, func(a string) bool {
+		return a == "-c" || a == "--config" || strings.HasPrefix(a, "--config=")
+	})
+}
+
+// playwrightRunDir returns the directory a run from dir happens in: from the
+// repo root the binary, config and dist live under webui/. redirected reports
+// that it is not dir.
+func playwrightRunDir(dir string, args []string) (runDir string, redirected bool) {
+	if hasConfigFlag(args) {
+		return dir, false
+	}
+	if _, err := os.Stat(filepath.Join(dir, playwrightConfig)); err == nil {
+		return dir, false
+	}
+	web := filepath.Join(dir, "webui")
+	if _, err := os.Stat(filepath.Join(web, playwrightConfig)); err != nil {
+		return dir, false
+	}
+	return web, true
 }
 
 // Playwright wraps `playwright test`.
@@ -41,25 +74,15 @@ type Playwright struct{}
 
 func (Playwright) Name() string { return "playwright" }
 
-// Plan finds the binary, adds the e2e config unless the caller gave one, and
-// runs the line reporter. The gx binary embeds webui/dist, so a missing
-// dist/index.html triggers `make web-build`; the global setup rebuilds a
-// stale dist, so building here only covers a missing one.
+// Plan finds the binary, adds the e2e config unless the caller gave one, runs
+// the line reporter and builds a missing web UI.
 func (Playwright) Plan(env []string, dir string, args []string) (Invocation, error) {
 	if slices.ContainsFunc(args, func(a string) bool { return a == "--help" || a == "-h" }) {
 		return Invocation{}, errors.New(playwrightUsage)
 	}
-	// From the repo root the binary, config and dist live under webui/.
 	runDir := ""
-	if !slices.ContainsFunc(args, func(a string) bool {
-		return a == "-c" || a == "--config" || strings.HasPrefix(a, "--config=")
-	}) {
-		if _, err := os.Stat(filepath.Join(dir, playwrightConfig)); err != nil {
-			web := filepath.Join(dir, "webui")
-			if _, err := os.Stat(filepath.Join(web, playwrightConfig)); err == nil {
-				dir, runDir = web, web
-			}
-		}
+	if web, redirected := playwrightRunDir(dir, args); redirected {
+		dir, runDir = web, web
 	}
 	all := slices.Contains(args, "--all")
 	if !all && !slices.Contains(args, "--list") && !slices.ContainsFunc(args, func(a string) bool { return strings.HasSuffix(a, ".e2e.ts") }) {
@@ -83,22 +106,14 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	// unchanged. Playwright creates the file; the run reads and removes it.
 	report := filepath.Join(os.TempDir(), fmt.Sprintf("gx-brief-playwright-%d-%d.json", os.Getpid(), time.Now().UnixNano()))
 	argv := []string{"test", "--reporter=line,json"}
-	if !slices.ContainsFunc(rest, func(a string) bool {
-		return a == "-c" || a == "--config" || strings.HasPrefix(a, "--config=")
-	}) {
+	if !hasConfigFlag(rest) {
 		if _, err := os.Stat(filepath.Join(dir, playwrightConfig)); err != nil {
 			return Invocation{}, fmt.Errorf("no %s under %s; run brief with -C webui", playwrightConfig, dir)
 		}
 		argv = append(argv, "-c", playwrightConfig)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "dist", "index.html")); err != nil {
-		root, err := gitRoot(dir)
-		if err != nil {
-			return Invocation{}, err
-		}
-		if err := buildWeb(env, root); err != nil {
-			return Invocation{}, err
-		}
+	if err := buildMissingDist(env, dir, nil); err != nil {
+		return Invocation{}, err
 	}
 	return Invocation{
 		Bin: bin, Argv: append(argv, rest...), Note: note,

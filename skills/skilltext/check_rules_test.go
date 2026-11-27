@@ -21,7 +21,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		wants []string
 	}{
 		{"failing tests", "gx-failing-tests.md", []string{
-			"3 times", "git merge-base", "flake", "pre-existing failure", "branch fault",
+			"3 times", "git merge-base", "`gx brief <tool> --base <target> ...`", "flake", "pre-existing failure", "branch fault",
 			"30 changed lines or fewer in at most 2 files", "](gx-follow-up/SKILL.md)", "--check-failures",
 			"More than 10 failing tests", "## Many failures at once", "one grouped follow-up", "--workers=2",
 		}},
@@ -78,7 +78,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
 		{"merge small drift", "gx-merge/SKILL.md", []string{"### Small test drift", "10 lines or fewer", "## Spec deviations"}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
-			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "pre-existing, <follow-up addr>",
+			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <follow-up addr>",
 		}},
 		{"verify-epic inline fix", "gx-verify-epic/SKILL.md", []string{
 			"**Findings.**", "1. Edit the code. 2. Rerun the check that failed.",

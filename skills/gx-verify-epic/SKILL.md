@@ -149,9 +149,10 @@ long run. If it stops the run, wait for the load to drop and run it again; do no
 - A failing check is a result to read. Send it through the failing-tests rule. Never run the check
   again because it failed.
 
-A flow that fails at HEAD is rerun at `git merge-base main HEAD` in a temporary worktree. Rerun only on
-failure. A flow that fails there too is not the epic's fault: record it as `pre-existing, <follow-up
-addr>`.
+A flow that fails at HEAD is rerun at `git merge-base main HEAD` with
+`gx brief -C webui playwright --base main <file> -g "<title>"`, which searches the follow-ups first
+and removes its temporary worktree. Rerun only on failure. A flow that fails there too is not the
+epic's fault: record it as `pre-existing, <follow-up addr>`.
 
 When the spec names a time target for a check kind, compare the `gx check --full` line's time with it.
 Read the Resolution the spec names, and write the result as a story line.

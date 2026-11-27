@@ -63,16 +63,25 @@ func gitRoot(dir string) (string, error) {
 }
 
 // installAdvice names the install command of the nearest lockfile at or above
-// dir. brief never runs it.
+// dir. Only a --base run installs.
 func installAdvice(dir, root string) string {
+	if l, d, ok := findLockfile(dir, root); ok {
+		return fmt.Sprintf("run `%s` in %s", l.Install, d)
+	}
+	return "install the dependencies (no lockfile was found)"
+}
+
+// findLockfile returns the nearest lockfile at or above dir, up to root, and the
+// directory that holds it.
+func findLockfile(dir, root string) (Lockfile, string, bool) {
 	for d := dir; ; d = filepath.Dir(d) {
 		for _, l := range Lockfiles {
 			if _, err := os.Stat(filepath.Join(d, l.File)); err == nil {
-				return fmt.Sprintf("run `%s` in %s", l.Install, d)
+				return l, d, true
 			}
 		}
-		if d == root {
-			return "install the dependencies (no lockfile was found)"
+		if d == root || d == filepath.Dir(d) {
+			return Lockfile{}, "", false
 		}
 	}
 }

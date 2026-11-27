@@ -66,7 +66,7 @@ func Repeat(tool Tool, o Options, n, parallel int) (int, []Unit) {
 		fmt.Fprintln(o.Out, cantRunLine(firstErr))
 	}
 	if noMatch && o.BaseRef != "" {
-		fmt.Fprintln(o.Out, notOnBaseMessage)
+		fmt.Fprintln(o.Out, NotOnBaseMessage)
 	}
 	if firstLog != "" {
 		fmt.Fprintln(o.Out, firstLog)

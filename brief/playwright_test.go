@@ -197,7 +197,10 @@ func TestPlaywrightPlan_AddsConfigAndLineReporter(t *testing.T) {
 	dir := playwrightDir(t, true)
 	os.MkdirAll(filepath.Join(dir, "dist"), 0o755)
 	os.WriteFile(filepath.Join(dir, "dist", "index.html"), nil, 0o644)
-	buildWeb = func([]string, string) error { t.Fatal("built although dist/index.html exists"); return nil }
+	buildWeb = func([]string, string, <-chan struct{}) error {
+		t.Fatal("built although dist/index.html exists")
+		return nil
+	}
 
 	inv, err := Playwright{}.Plan(nil, dir, []string{"--reporter=list", "epics.e2e.ts", "-g", "^2\\."})
 	if err != nil {
@@ -315,7 +318,10 @@ func TestPlaywrightPlan_BuildsWebOnlyWhenDistIsMissing(t *testing.T) {
 	dir := playwrightDir(t, true)
 	var builtAt string
 	var builtEnv []string
-	buildWeb = func(env []string, root string) error { builtAt, builtEnv = root, env; return nil }
+	buildWeb = func(env []string, root string, _ <-chan struct{}) error {
+		builtAt, builtEnv = root, env
+		return nil
+	}
 
 	env := []string{"PATH=/fake/bin"}
 	if _, err := (Playwright{}).Plan(env, dir, []string{"a.e2e.ts"}); err != nil {
@@ -522,7 +528,10 @@ func TestPlaywrightPlan_FromTheRepoRootUsesWebui(t *testing.T) {
 	root := filepath.Dir(web)
 	os.MkdirAll(filepath.Join(web, "dist"), 0o755)
 	os.WriteFile(filepath.Join(web, "dist", "index.html"), nil, 0o644)
-	buildWeb = func([]string, string) error { t.Fatal("built although webui/dist/index.html exists"); return nil }
+	buildWeb = func([]string, string, <-chan struct{}) error {
+		t.Fatal("built although webui/dist/index.html exists")
+		return nil
+	}
 
 	inv, err := Playwright{}.Plan(nil, root, []string{"epics.e2e.ts"})
 	if err != nil {

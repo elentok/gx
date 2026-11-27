@@ -89,7 +89,7 @@ func runTicketsFollowUpSearch(d Deps, project string, words, queries []string, a
 	for _, t := range archivedTickets {
 		matched := false
 		for i, q := range qs {
-			if t.MentionsAny(q) {
+			if t.MentionsAny(strings.Fields(q)...) {
 				hit[i], matched = true, true
 			}
 		}

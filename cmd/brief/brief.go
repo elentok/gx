@@ -40,6 +40,9 @@ func DefaultDeps() Deps { return Deps{} }
 
 const goCleanCache = "go-clean-cache"
 
+// baseTools are the tools that take --base.
+var baseTools = []string{"go-test", "vitest", "playwright"}
+
 // resolveDir turns the -C value into the directory a tool runs in: cwd when
 // empty, otherwise the value made absolute.
 func resolveDir(d Deps, dir string) (string, error) {
@@ -106,12 +109,17 @@ Exit 0 when all pass, 1 on any failure, 2 if a run could not execute.
 --parallel (default 1, at most 4) is read only together with --repeat; alone
 it is go test's own -parallel flag.
 
-go-test takes --base <ref> (the target branch, such as main): the run happens
-at git merge-base <ref> HEAD, in a temp worktree outside the repo that is
-removed afterwards. Uncommitted changes are not in it. The report starts with
-the base commit, and exit codes are the same as without it. Open follow-ups
-naming a test of -run (or, with no name there, a failed test) are printed, and
+go-test, vitest and playwright take --base <ref> (the target branch, such as
+main): the run happens at git merge-base <ref> HEAD, in a temp worktree outside
+the repo that is removed afterwards. Uncommitted changes are not in it. The
+report starts with the base commit, and exit codes are the same as without it.
+Open follow-ups naming a test of the args (go-test -run; a vitest file or -t; a
+playwright file or -g), or with no name there a failed test, are printed, and
 the run happens anyway. It combines with --repeat: one worktree, N runs.
+vitest and playwright first run the frozen install of the nearest lockfile in
+that worktree, and playwright builds the web UI from its sources; either failing
+exits 2. A named test file the base lacks is reported, and exits 1 when the base
+lacks all of them.
 
 go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.
@@ -250,8 +258,8 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		return briefUsageError(c, "put -C before the tool: gx brief -C <dir> "+args[0])
 	}
 	toolArgs, baseRef, onBase := extractFlag(args[1:], "--base")
-	if onBase && args[0] != "go-test" {
-		return briefUsageError(c, "--base works only with go-test")
+	if onBase && !slices.Contains(baseTools, args[0]) {
+		return briefUsageError(c, "--base works only with go-test, vitest and playwright")
 	}
 	if onBase && baseRef == "" {
 		return briefUsageError(c, "--base needs a ref")
