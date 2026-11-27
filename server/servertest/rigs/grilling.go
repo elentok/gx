@@ -110,8 +110,12 @@ func WriteAssistantMessage(t *testing.T, path, text string) {
 	}
 }
 
+// inputOwnerWait bounds ClearByInput's wait for its attach to own the input.
+const inputOwnerWait = 5 * time.Second
+
 // ClearByInput types a key into the session's terminal, which clears the
-// raised Actionable.
+// raised Actionable. The holder drops a key from an attach that does not own
+// the input, as while gx types, so the key goes out only once this one does.
 func ClearByInput(t *testing.T, h *servertest.Harness, id string) {
 	t.Helper()
 	c, err := holder.DialHolder(filepath.Join(h.SessionsDir, id))
@@ -127,11 +131,63 @@ func ClearByInput(t *testing.T, h *servertest.Harness, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	sent := make(chan error, 1)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		typeWhenOwner(att, screen.Key{Code: 'x', Text: "x"}, sent)
+	}()
 	// Closing right after the send can drop the key before the holder reads it, so the
 	// attachment lives until the test ends.
-	t.Cleanup(func() { att.Close() })
-	if err := att.SendKey(screen.Key{Code: 'x', Text: "x"}); err != nil {
-		t.Fatal(err)
+	t.Cleanup(func() {
+		att.Close()
+		<-done
+	})
+	select {
+	case err := <-sent:
+		if err != nil {
+			t.Fatalf("ClearByInput: %v", err)
+		}
+	case <-time.After(inputOwnerWait):
+		t.Fatalf("ClearByInput: the attach did not get the session's input within %v", inputOwnerWait)
+	}
+}
+
+// typeWhenOwner sends key once att owns the input, taking it over from another
+// attach, and sends it again each time the holder reports it dropped. It reads
+// att until it closes, so the holder is never blocked on it, and reports the
+// first send, or the read error that came before it, on first.
+func typeWhenOwner(att *holder.HolderAttach, key screen.Key, first chan<- error) {
+	report := func(err error) {
+		select {
+		case first <- err:
+		default:
+		}
+	}
+	owner, pending := false, true
+	for {
+		m, err := att.Next()
+		if err != nil {
+			report(err)
+			return
+		}
+		switch m.Type {
+		case holder.StreamOwner:
+			owner = m.Owner.Self
+			if !m.Owner.Self && !m.Owner.GX {
+				if err := att.TakeOver(); err != nil {
+					report(err)
+				}
+			}
+		case holder.StreamBlocked:
+			pending = true
+		default:
+			continue
+		}
+		if owner && pending {
+			pending = false
+			report(att.SendKey(key))
+		}
 	}
 }
 
