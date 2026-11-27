@@ -16,3 +16,14 @@ Do not state in a ticket body a fact nobody ran:
   serialise them with `blocked_by`, or name the split (which part each one owns).
 - **Shipped scripts run**: a ticket that ships a runnable script has an acceptance criterion to run it
   once.
+- **Timing-bound scenarios**: for a ticket that adds or changes a test or fixture scenario whose
+  duration depends on a timer (a grace, retry window, countdown, poll interval, fixture start), the
+  body gives:
+  - the exact knob, checked with `rg` before filing: where it is read, and that the code path under
+    test uses it. `rg` the scenario catalog too, for a scenario that already uses it. In the gx
+    repo, start at the [timing-knob table](../../.ai/fixture-knobs.md#8-timing-knobs);
+  - the estimated duration and the slow-test limit it runs under (`.gx/checks.json`,
+    `test.limits.slow`);
+  - when the estimate is over the limit (count each fixture start), a planned split: which steps go
+    in which test or flow. "If it does not fit, split" is not a plan;
+  - a knob that does not exist yet, named as new work of the ticket, not assumed.

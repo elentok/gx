@@ -92,3 +92,62 @@ in the scenario; the worker file is `.agentfake-worker.json`.
 Do not assume a test id exists. Open the component first. Example: `ProgressRing`
 (`webui/src/ui/progress-ring/ProgressRing.tsx`) exposes `data-arc`, not a test id, so a flow locates it
 with `[data-arc]`.
+
+## 8. Timing knobs
+
+Pick the knob by the code path under test. Most server hooks are read in
+`cmd/serverctl/server.go:runServer`. A value is a Go duration (`3s`) unless the row says otherwise. Set
+it in `Scenario.Env`, or with the field or flag named in the row. Defaults live in the code.
+
+**A Go server test (`servertest`) does not run `runServer`**, so the server hooks below do nothing
+there. Set the `server.Config` field instead (`server/servertest/start.go` shows the ones it already
+shortens). Fake-agent knobs go through `servertest.WithEnv`. The `ralphloop` knobs read the test
+process env (`t.Setenv`).
+
+### Launch prompts: two paths, two knobs
+
+The two launch settings reach different code. Neither one shortens the other path.
+
+| Knob | Field or flag | Governs | Does **not** govern | Used by |
+| --- | --- | --- | --- | --- |
+| `GX_LAUNCH_UNKNOWN_GRACE` | none | The **runner's** launch (`Pty.PromptLaunch`, used by Queue iterations) through `ptyOverride`: the retype window is the value, the transcript proof waits three times the value for the user record. | Server-launched sessions (chat, Design, other first prompts). | `launch-rejected`, `hung-pane-twice`, `late-registry` |
+| `GX_LAUNCH_RETYPE_EVERY` | none | The runner's wait between retypes. Read **only when `GX_LAUNCH_UNKNOWN_GRACE` is set**. Keep it below that window. | Server-launched sessions. | `launch-rejected` |
+| `GX_LAUNCH_TIMINGS` | none | The **server's** first prompt (`server.Config.LaunchTimings`, `server/sessions/prompt/firstprompt.go`): both the retype window and the transcript proof's grace are the value. | The runner's launch (Queue iterations). The retype interval keeps its default. | `deliver-launch-rejected`, `rejected-first-prompt` (`spec.RejectedFirstPrompt`) |
+| `GX_SERVERTEST_LAUNCH_GRACE` | `servertest.WithLaunchGrace` | Go server tests only: the runner's launch grace, window and retype interval. | The fixture, and the server's first prompt. | `server/servertest/ptyrunner.go` |
+
+### Server and run loop
+
+| Knob | Field or flag | Governs | Does **not** govern | Used by |
+| --- | --- | --- | --- | --- |
+| `GX_PROMPT_GRACE` | `Scenario.PromptGrace` | The server's wait for a typed key or prompt to take effect (first prompt, send, keys; `server/sessions/prompt`). | The runner's prompt grace (`PtyOverride.PromptGrace` has no env hook), so Queue launches. | `agents-blocked`, `draft-history` |
+| `GX_AUTO_ADVANCE_DELAY` | flag `--auto-advance-delay`; e2e option `autoAdvanceDelay` | The countdown before a run-end Continue and before auto-queue. | Queue ticket claiming. | `design` flows in `webui/e2e/design.e2e.ts` |
+| `GX_STALL_THRESHOLD` | `Scenario.StallThreshold`; flag `--stall-threshold` | How long a Working session's transcript stays untouched before the server shows it as stalled. | The run loop's stall nudge (config `execution-queue.stalled-nudge-delay`). | `agents-failures` |
+| `GX_COMMAND_LIST_AGE` | flag `--command-list-age` | How long the server serves a cached command list. | How slow the command probe is (`Scenario.Commands.Delay`). | `agents-commands-slow` in `designflows/commandsscenarios_test.go` |
+| `GX_GUARD_POLL` | none | The guard tick of a running iteration (`ralphloop/lifecycle.go`) and the wait between probes of an unreachable holder (`server/sched/run.go`). | The other `supervise.SmartZonePollMs` waits in `ralphloop/supervise`. | `slow-holder`, `holder-unreachable` |
+| `GX_BUDGET_POLL_INTERVAL` | set by `Scenario.Spend` | The budget poll. | The usage and token polls. | `spend` |
+| `GX_BUDGET_KILL_GRACE` | none | The wait between a hard limit's ctrl+c and closing the pane. | How soon the limit is seen (`GX_BUDGET_POLL_INTERVAL`). | `chat-server` |
+| `GX_TOKEN_POLL_INTERVAL` | `Scenario.TokenPoll` | The token ledger poll. | The usage sample scan. | `limit-burn --shape live` |
+| `GX_USAGE_POLL_INTERVAL` | every scenario; `Scenario.LimitBurn` and `RateLimitFromUsage` override it | The usage sample scan. | The token and budget polls. | `rate-limited` |
+| `GX_RATE_LIMIT_BUFFER` | set by `Scenario.RateLimitFromUsage` | The wait past a rate limit's reset. | How soon the reset is seen (`GX_USAGE_POLL_INTERVAL`). | `rate-limited` |
+| `GX_DISK_WATCH_INTERVAL` | every scenario (`setupDisk`) | The disk watcher's read of free space. | The health read. | `disk-low` |
+| `GX_HEALTH_INTERVAL` | every scenario (`setupHealth`) | The CPU and memory read. | The disk watcher. | `health` |
+| `GX_CHAT_FLUSH_INTERVAL` | `Scenario.ChatFlush` (with a chat capture) | The notification batch tick. | The Progress interval. | `chat-batch` |
+| `GX_CHAT_PROGRESS_INTERVAL` | none | The interval of Progress messages. | The batch tick. | `running-ticket-tick` |
+| `GX_FAST_PACING` (`1`, not a duration; `gxfixture` build only) | `Scenario.FastPacing` | Caps `ralphloop` pacing sleeps and shortens the index and claim poll (`cmd/serverctl/fixture_hooks_fixture.go`). | Prompt, launch and poll knobs in the other rows. | `answer-queued` |
+| `GX_BACKGROUND_TASK_HOLD_CAP` | none | How long a live background task holds an iteration before it pauses. | The guard tick. | `live-task-gate` |
+| `GX_CLASSIFIER_RESEND_DELAY` | none | Every wait before a "continue" re-send in a classifier outage. | The number of re-sends. | `classifier-outage` |
+
+### Fake agents
+
+`TUI` knobs act on the Claude TUI fake. `PROGRAM` knobs act on the program fake
+(`testutil/agentfake/program.go`).
+
+| Knob | Field or flag | Governs | Does **not** govern | Used by |
+| --- | --- | --- | --- | --- |
+| `GX_AGENTFAKE_TUI_REDRAW_DELAY` | none | The redraw after a typed key or clear. | How long the server waits for it. | `agents-failures` |
+| `GX_AGENTFAKE_TUI_REGISTRY_DELAY` | none | How long the skill registry stays empty after start. Pair it with a longer launch window. | The Codex fake. | `late-registry` |
+| `GX_AGENTFAKE_TUI_COMPACT_DURATION` | none | When a running `/compact` ends by itself. | Other slash commands. | `server/sessions/prompt/promptflows/deliver_table_test.go` |
+| `GX_AGENTFAKE_PROGRAM_START_DELAY` | none | The wait before the program enters raw mode. | The Claude TUI fake. | `server/sessions/askflows/sessionscreen_test.go` |
+| `GX_AGENTFAKE_PROGRAM_READY_DELAY` | none | How long the input box takes to appear. | The Claude TUI fake. | `testutil/agentfake/programinput_test.go` |
+| `GX_AGENTFAKE_PROGRAM_FIFO_DELAY` | none | The wait between making the control FIFO and opening it. | The Claude TUI fake. | `testutil/agentfake/harness_test.go` |
+| `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds) | none | The Codex question overlay's redraw after each answer. | The Claude fake. | `server/sessions/prompt/codexquestion_test.go` |
