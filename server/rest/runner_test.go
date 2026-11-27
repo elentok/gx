@@ -80,9 +80,6 @@ func TestRunner_CountsOncePerMinuteThroughLiveSettings(t *testing.T) {
 	}
 }
 
-// Seam: a Break survives a restart with its message and quiet-until time.
-// Seam: Quiet answers from the recomputed view, so a Break that has passed its
-// end stops being quiet before any timer tick saves the new state.
 func TestRunner_BreakTextOptionSetsTheBreakLines(t *testing.T) {
 	t.Parallel()
 	now, cfg := start(), breakCfg()
@@ -103,6 +100,8 @@ func TestRunner_BreakTextOptionSetsTheBreakLines(t *testing.T) {
 	}
 }
 
+// Seam: Quiet answers from the recomputed view, so a Break that has passed its
+// end stops being quiet before any timer tick saves the new state.
 func TestRunner_QuietAgreesWithViewAfterBreakEndsWithoutTick(t *testing.T) {
 	t.Parallel()
 	g := openRig(t, t.TempDir(), start(), breakCfg())
@@ -116,6 +115,7 @@ func TestRunner_QuietAgreesWithViewAfterBreakEndsWithoutTick(t *testing.T) {
 	}
 }
 
+// Seam: a Break survives a restart with its message and quiet-until time.
 func TestRunner_RestartKeepsBreakAndQuietUntil(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
