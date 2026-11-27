@@ -150,8 +150,9 @@ type Running struct {
 
 // TestBudget is the time one fixture test spends on starting the fixture, waiting
 // for a launch slot and polling afterwards. It stays under the 60s hang limit
-// that .gx/checks.json gives `gx brief go-test` (see hangLimit), so a slow start
-// leaves a short poll that prints its own diagnostic instead of a HUNG kill.
+// that .gx/checks.json gives `gx brief go-test` (see hangLimit), so the slot wait
+// or the startup gives up, or a short poll runs, and prints its own diagnostic
+// instead of a HUNG kill.
 const TestBudget = 50 * time.Second
 
 // hangLimit copies the "hang" limit of .gx/checks.json;
@@ -194,7 +195,7 @@ func Launch(t *testing.T, register func(func()), scenario string, env []string, 
 		}
 	})
 	began := time.Now()
-	r, err := LaunchProc(register, scenario, env, flags...)
+	r, err := launchBy(began.Add(TestBudget), register, scenario, env, flags...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -209,15 +210,30 @@ const startTimeout = 40 * time.Second
 // LaunchProc is launch without a test, so TestMain can start a shared fixture
 // outside every test's time limit.
 func LaunchProc(register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
+	return launchBy(time.Time{}, register, scenario, env, flags...)
+}
+
+// launchBy starts a fixture whose slot wait and startup both end by deadline.
+// A zero deadline means the slot wait is unbounded.
+func launchBy(deadline time.Time, register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
 	// Startup is the fork-heavy phase; a parallel test run starting every
 	// fixture at once exhausted the user's process limit.
-	release, err := acquireLaunchSlot(filepath.Join(os.TempDir(), "gx-fixture-launch"), maxParallelLaunches)
+	release, err := acquireLaunchSlot(filepath.Join(os.TempDir(), "gx-fixture-launch"), maxParallelLaunches, deadline)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	r, err := launchProc(register, scenario, env, flags...)
+	r, err := launchProc(startupWait(time.Now(), deadline), register, scenario, env, flags...)
 	return r, explainStartErr(err)
+}
+
+// startupWait is how long a fixture starting at now may take to print its output
+// line: startTimeout, cut to what is left before a non-zero deadline.
+func startupWait(now, deadline time.Time) time.Duration {
+	if deadline.IsZero() {
+		return startTimeout
+	}
+	return max(0, min(startTimeout, deadline.Sub(now)))
 }
 
 // maxParallelLaunches caps the fixtures starting at once, shared across every
@@ -228,9 +244,11 @@ const maxParallelLaunches = 4
 const launchPoll = 20 * time.Millisecond
 
 // acquireLaunchSlot takes one of slots flock files in dir, waiting while all
-// are held. The kernel drops the lock when the process dies, so a crashed
-// binary leaks nothing. The returned release is safe to call more than once.
-func acquireLaunchSlot(dir string, slots int) (release func(), err error) {
+// are held until a non-zero deadline passes. The kernel drops the lock when the
+// process dies, so a crashed binary leaks nothing. The returned release is safe
+// to call more than once.
+func acquireLaunchSlot(dir string, slots int, deadline time.Time) (release func(), err error) {
+	began := time.Now()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -256,6 +274,12 @@ func acquireLaunchSlot(dir string, slots int) (release func(), err error) {
 			var once sync.Once
 			return func() { once.Do(func() { f.Close() }) }, nil
 		}
+		if !deadline.IsZero() && !time.Now().Before(deadline) {
+			for _, f := range files {
+				f.Close()
+			}
+			return nil, fmt.Errorf("all %d launch slots stayed busy for %s", slots, time.Since(began).Round(time.Millisecond))
+		}
 		time.Sleep(launchPoll)
 	}
 }
@@ -269,7 +293,7 @@ func explainStartErr(err error) error {
 	return err
 }
 
-func launchProc(register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
+func launchProc(wait time.Duration, register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
 	args := append([]string{"--gx", GxBin, "--fakeclaude", FakeBin, "--fakegh", FakeGHBin}, flags...)
 	cmd := exec.Command(FixtureBin, append(args, scenario)...)
 	cmd.Env = append(os.Environ(), env...)
@@ -289,7 +313,7 @@ func launchProc(register func(func()), scenario string, env []string, flags ...s
 	// A fixture that never prints its line would hang the test until the
 	// runner's per-test limit kills it with no diagnosis. SIGQUIT makes it dump
 	// its goroutines to its stderr buffer, so the next occurrence names the stuck step.
-	timer := time.AfterFunc(startTimeout, func() { _ = cmd.Process.Signal(syscall.SIGQUIT) })
+	timer := time.AfterFunc(wait, func() { _ = cmd.Process.Signal(syscall.SIGQUIT) })
 	line, err := bufio.NewReader(stdout).ReadBytes('\n')
 	timedOut := !timer.Stop()
 	if timedOut || err != nil {
@@ -297,7 +321,7 @@ func launchProc(register func(func()), scenario string, env []string, flags ...s
 	}
 	switch {
 	case timedOut:
-		return r, fmt.Errorf("fixture printed no output line within %s; stderr tail:\n%s", startTimeout, r.StderrTail(stderrTailLines))
+		return r, fmt.Errorf("fixture printed no output line within %s; stderr tail:\n%s", wait.Round(time.Millisecond), r.StderrTail(stderrTailLines))
 	case err != nil:
 		return r, fmt.Errorf("no output line: %v\nstderr tail:\n%s", err, r.StderrTail(stderrTailLines))
 	}

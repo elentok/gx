@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 )
 
 // launch creates the one session of a deliver-launch-* fixture and returns the
@@ -66,11 +67,13 @@ func TestDeliverScenario_FirstPromptExits(t *testing.T) {
 			created := r.createLaunch(t, row.prompt)
 			var got wire.SessionInfo
 			var raw string
-			if !testutil.Poll(60*time.Second, 300*time.Millisecond, func() bool {
+			within := r.BudgetLeft()
+			if !testutil.Poll(within, 300*time.Millisecond, func() bool {
 				got, raw = r.onlySession(t)
 				return got.Actionable.Kind == row.kind
 			}) {
-				t.Fatalf("never raised %s; create said %q, list said %q", row.kind, created, raw)
+				t.Fatalf("never raised %s after polling %s (the fixture start used %s of the %s test budget); create said %q, list said %q",
+					row.kind, within, r.StartUsed(), fixturetest.TestBudget, created, raw)
 			}
 			if !strings.Contains(got.Actionable.Reason, row.reason) {
 				t.Errorf("reason = %q, want it to hold %q", got.Actionable.Reason, row.reason)

@@ -60,7 +60,7 @@ func TestCapParallel(t *testing.T) {
 func acquireAsync(t *testing.T, dir string, slots int) <-chan func() {
 	ch := make(chan func(), 1)
 	go func() {
-		release, err := acquireLaunchSlot(dir, slots)
+		release, err := acquireLaunchSlot(dir, slots, time.Time{})
 		if err != nil {
 			t.Error(err)
 			return
@@ -81,7 +81,7 @@ func assertWaits(t *testing.T, ch <-chan func()) {
 
 func TestAcquireLaunchSlot_OneSlotBlocksUntilReleased(t *testing.T) {
 	dir := t.TempDir()
-	first, err := acquireLaunchSlot(dir, 1)
+	first, err := acquireLaunchSlot(dir, 1, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,11 +98,11 @@ func TestAcquireLaunchSlot_OneSlotBlocksUntilReleased(t *testing.T) {
 
 func TestAcquireLaunchSlot_TwoSlotsAdmitTwoAndWaitOnThird(t *testing.T) {
 	dir := t.TempDir()
-	a, err := acquireLaunchSlot(dir, 2)
+	a, err := acquireLaunchSlot(dir, 2, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := acquireLaunchSlot(dir, 2)
+	b, err := acquireLaunchSlot(dir, 2, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,12 +120,12 @@ func TestAcquireLaunchSlot_TwoSlotsAdmitTwoAndWaitOnThird(t *testing.T) {
 
 func TestAcquireLaunchSlot_DoubleReleaseKeepsOthersSlot(t *testing.T) {
 	dir := t.TempDir()
-	first, err := acquireLaunchSlot(dir, 1)
+	first, err := acquireLaunchSlot(dir, 1, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	first()
-	second, err := acquireLaunchSlot(dir, 1)
+	second, err := acquireLaunchSlot(dir, 1, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,6 +138,49 @@ func TestAcquireLaunchSlot_DoubleReleaseKeepsOthersSlot(t *testing.T) {
 		release()
 	case <-time.After(5 * time.Second):
 		t.Fatal("third acquire did not return after release")
+	}
+}
+
+func TestAcquireLaunchSlot_GivesUpAtTheDeadline(t *testing.T) {
+	dir := t.TempDir()
+	held, err := acquireLaunchSlot(dir, 1, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held()
+	release, err := acquireLaunchSlot(dir, 1, time.Now().Add(50*time.Millisecond))
+	if err == nil {
+		release()
+		t.Fatal("acquire succeeded while every slot was held")
+	}
+	if want := "all 1 launch slots stayed busy for "; !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %q, want it to hold %q", err, want)
+	}
+}
+
+func TestAcquireLaunchSlot_FreeSlotSucceedsPastTheDeadline(t *testing.T) {
+	release, err := acquireLaunchSlot(t.TempDir(), 1, time.Now().Add(-time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	release()
+}
+
+func TestBudgetStartupWait(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		name     string
+		deadline time.Time
+		want     time.Duration
+	}{
+		{"no deadline", time.Time{}, startTimeout},
+		{"more left than the start timeout", now.Add(startTimeout + time.Second), startTimeout},
+		{"less left than the start timeout", now.Add(time.Second), time.Second},
+		{"deadline passed", now.Add(-time.Second), 0},
+	} {
+		if got := startupWait(now, c.deadline); got != c.want {
+			t.Errorf("%s: startupWait = %s, want %s", c.name, got, c.want)
+		}
 	}
 }
 

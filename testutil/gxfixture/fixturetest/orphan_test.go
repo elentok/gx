@@ -28,7 +28,7 @@ func TestFixtureKill_LeavesNoOrphan(t *testing.T) {
 	t.Cleanup(func() { FixtureBin = old })
 
 	var kill func()
-	r, err := launchProc(func(f func()) { kill = f }, "ignored", nil)
+	r, err := launchProc(startTimeout, func(f func()) { kill = f }, "ignored", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
