@@ -40,7 +40,7 @@ Option preview cards
 18. As a person using gx, I want to change my pick until I submit, with no jump to the next question, so that I can look at every preview.
 19. As a person using gx, I want preview lines unwrapped, scrollable both ways, with a full-screen view, so that wide and long previews stay readable.
 20. As a person using gx, I want the Option preview card to use up to 70% of the screen height before it scrolls, so that the preview has room.
-21. As a person using gx, I want a question released to the screen, or never held by the hook, to get an Option preview card, so that I can still answer it from the web.
+21. As a person using gx, I want a question whose hook failed, timed out or never ran to get an Option preview card, so that I can still answer it from the web.
 22. As a person using gx, I want a screen-read card to appear at once with the highlighted option's preview, and to add the other previews and the option descriptions when Claude's session log holds them, so that I do not wait for the log.
 23. As a person using gx, I want an option whose preview gx does not have to say "This preview is on the terminal screen.", so that I know where to look.
 24. As a person using gx, I want gx never to press keys only to read previews, so that my terminal does not change behind my back.
@@ -73,7 +73,7 @@ Web without the TUI
 
 Unreadable prompts
 
-42. As a person using gx, I want a Blocked state with no card to keep the banner and Show screen and never show a guessed card, so that I do not answer the wrong thing.
+42. As a person using gx, I want a Blocked state with no card to keep the banner and Show screen and never show a guessed card, with no Allow once or Deny when gx cannot read the permission prompt, so that I do not answer the wrong thing.
 43. As the maintainer of gx, I want each such state that lasts 5 seconds logged and filed as a follow-up with the last screen rows, so that misses reach me without reading logs.
 44. As the maintainer of gx, I want repeats of the same prompt to add to one open draft, counted per day, so that follow-ups do not flood the ticket store.
 45. As the maintainer of gx, I want no follow-up for a question I released with "Answer on screen" or for a Codex turn error, so that expected states are not reported.
@@ -113,11 +113,11 @@ Notifications and upkeep
 
 - The numbers are a goal. No automated test fails on elapsed time. Tests check that each card shows and clears from its own signal, with no fixed delay and no unrelated event.
 - A card that never shows is always a failure.
-- One run on real Claude and Codex sessions measures every row before the work closes, and its timings are saved as a research note named `question-detection-timings` beside the other notes. It uses a scratch server with a temporary `HOME`, runs the server in the foreground and ends it by its process id. It never runs `gx server stop` or `restart`. A card that never shows is fixed before the work closes. A card that shows later than its target, and a slow web page, become follow-ups.
+- One run on real Claude and Codex sessions measures every row before the work closes, and its timings are saved as a research note named `question-detection-timings` beside the other notes. It uses a scratch server with a temporary `HOME`, `XDG_STATE_HOME` and `XDG_DATA_HOME`, runs the server in the foreground and ends it by its process id. A `claude` wrapper gives Claude the real `HOME`, and the temporary `HOME/.claude` links to the real one. The server's `CODEX_HOME` is a temporary folder with a copy of the real `auth.json` and a config that trusts the working folder. The run deletes that folder at the end and never writes to the real Codex settings. It never runs `gx server stop` or `restart`. A card that never shows is fixed before the work closes. A card that shows later than its target, and a slow web page, become follow-ups.
 
 ### Dialog change signal
 
-- The holder tells the server when the dialog or overlay on screen appears, changes or goes away, for Claude and Codex. The server rebuilds the cards from that signal and sends a session update. No server timer rebuilds cards.
+- The holder tells the server when the dialog or overlay on screen appears, changes or goes away, for Claude and Codex. The server rebuilds the cards from that signal and sends a session update. No server timer rebuilds cards. Option preview log data has its own file watch (see Option preview cards).
 - The screen-read Claude question card shows whenever the dialog parses and the session is Blocked on a question. The check for the `input needed` message and the 2 second wait are removed.
 - The server registers a hook question before a client can see the session as Blocked because of it, and publishes a session update when it registers it.
 - A Codex title blink is not a status change. A real change of the display name still arrives.
@@ -140,7 +140,7 @@ Notifications and upkeep
 - Chat data carries each option's preview, and the held question keeps the previews it receives today and drops. A hook answer returns the questions with their previews unchanged, with notes as today.
 - Hook "Chat about this" denies the call with this reason: `The user chose "Chat about this": they want to clarify these questions before answering. This is their reply, not an error, so do not mention a hook, a block or an error. Ask them what they want to discuss, then wait.` Each noted question adds one line: `Their note on "<question>": "<note>"`. Picked answers are not sent.
 - A screen card is an Option preview card when the question on screen uses the preview layout. It shows only that question, as screen cards do today.
-- A screen card takes previews and option descriptions from Claude's session log. The server keeps no hook data for it. gx uses a log entry only when its `AskUserQuestion` call has no result and its question and option labels equal the screen. When several such entries match and their previews differ, gx uses none. The card appears without the log, and a session update follows when a matching entry appears.
+- A screen card takes previews and option descriptions from Claude's session log. The server keeps no hook data for it. gx uses a log entry only when its `AskUserQuestion` call has no result and its question and option labels equal the screen. When several such entries match and their previews differ, gx uses none. The card appears without the log. While a screen Option preview card lacks log data, the server watches that session's log file for writes, with no timer. On each write it rebuilds the card and sends a session update when a matching entry appears. The watch stops when the entry is found or the block ends.
 - A screen card's id does not change when the cursor moves or when log data arrives, so the draft stays. Without a log entry, the card shows the preview of the option highlighted now and does not store earlier ones.
 - A screen answer moves with Up or Down to the option. With a note it then opens the note field, types the note with line breaks turned into spaces, and leaves the field with Esc. It checks the cursor and presses Enter. Enter is never pressed inside the note field. As today, gx re-reads the screen before each key and stops on any mismatch.
 - Screen "Chat about this" moves to the terminal's chat row and presses Enter, so Claude gets its own text. If the card has notes, gx sends the note lines as the next prompt once Claude is idle. A failed send shows today's delivery card.
@@ -152,16 +152,16 @@ Notifications and upkeep
 - New Codex launches install no `PermissionRequest` hook. `gx agent permission-request` stays as a command that prints nothing and exits 0.
 - The request and decision files, the hooked Codex card, the hooked answer path and the doctor check for hook denial are removed. gx adds no Codex permission card. Stale files on disk have no reader and need no cleanup. A hook process already waiting at upgrade time runs the old code until Codex's own timeout, and then the reviewer decides.
 - A Codex permission block offers Show screen only, with no Allow once or Deny in the web. The command line answer verbs keep answering a dialog they can read from the screen.
-- This replaces the hooked Codex Allow and Deny story of the regular questions spec. Add an ADR: gx does not hook Codex approvals, the automatic reviewer decides, and a hook would hold the reviewer with no visible state.
+- This replaces the hooked Codex Allow and Deny story of the regular questions spec. Add an ADR: gx does not hook Codex approvals, the automatic reviewer decides, and a hook would hold the reviewer with no visible state. The new ADR also amends ADR 0044, which names approval cards as a reason Codex runs on the PTY runner.
 
 ### Queue agents
 
 - A Claude Queue agent, including conflict and doctor agents, lists a permission card in its chat as soon as it is Blocked on an approvable permission dialog. The card shows the dialog's title, body and question with two options, Approve and Deny. It has no note, no Dismiss and no other options. Deny sends Esc. It follows the live-blocker rule, so it hides the ticket-ask card while it is open.
-- Approvable means: a permission dialog, not a plan, with the cursor on a first option that is exactly "Yes". The chat card, the ticket page card and `gx server agents answer` all use this one rule, and each re-reads the screen and checks the card's id before it sends a key. Deny keeps today's behaviour on the ticket page, including its note.
+- Approvable means: a permission dialog, not a plan, with the cursor on a first option that is exactly "Yes". The chat card, the ticket page card and `gx server agents answer` all use this one rule, and each re-reads the screen and checks the card's id before it sends a key. Deny keeps today's behaviour on the ticket page, including its note. The permission answer route accepts Approve and Deny from the chat card of a Blocked Queue agent under this rule, without Enable typing. Raw keys and text still need Enable typing.
 - The Queue agent's status carries its Blocked kind, and its chat updates on Blocked changes.
 - The 15 second pause wait stays. An answer before it avoids the pause. An answer from any web place after it ends the pause through today's unblock path.
 - A prompt that is not approvable gets no chat card. The ticket page shows the permission block with the description and a Show screen button in place of Approve and Deny.
-- While a Queue agent is Blocked, its screen, opened from its chat or its ticket page, offers "Enable typing". After the person confirms, the key bar and Type field work, and the server accepts keys and text for that agent. When it leaves Blocked, the server refuses input again as read-only and the controls go away. This replaces the "Queue agent screen is read-only" decision of the web agents spec for Blocked agents only. The input owner rules apply as for other sessions.
+- While a Queue agent is Blocked, its screen, opened from its chat or its ticket page, offers "Enable typing". The confirm is asked again each time the screen opens. After the person confirms, the key bar and Type field work, and the server accepts keys and text for that agent. When it leaves Blocked, the server refuses input again as read-only and the controls go away. This replaces the "Queue agent screen is read-only" decision of the web agents spec for Blocked agents only. The input owner rules apply as for other sessions.
 
 ### Web copy
 
@@ -171,6 +171,7 @@ Notifications and upkeep
 
 ### Unreadable prompts
 
+- The banner of a Blocked state with no card has Show screen. For a Claude permission prompt it offers Allow once and Deny only when the screen read finds a readable prompt, by the same parse that builds the permission card. This holds on every page, so the Design page, which shows no permission card, keeps both buttons for a readable prompt. An unreadable Claude permission prompt has Show screen only, with no Close dialog, and the person presses Esc or picks an option on the screen. Codex has no Allow once or Deny in either case (see Codex). Close dialog stays where the banner offers it today. The command line answer verbs do not change.
 - gx checks each new block once, 5 seconds after it starts. It reports when the session is still Blocked and has no card that answers the block. A ticket-ask card and a printed round do not count. The timer serves reporting only. After a server restart, a block still open may be checked again.
 - The report covers every such state: slash pickers, startup and login dialogs, dialogs gx never turns into cards, Codex permission dialogs and Claude prompts gx must not approve. It skips released questions and Codex turn errors.
 - Each report writes a server log line and uses the shared follow-up writer that the text box standard work brings. The target is `recovery.follow-ups`, default `gx:follow-ups`. A bare epic name means project `gx`. When that project is not registered, gx only logs.
@@ -243,7 +244,7 @@ A verify ticket runs these against a temporary gx server with the fake agents. R
 18. Mock states `multi-phone` and `multi-desktop`. New flow step: a pick stays on the question, can change, and Submit stays off until all are answered.
 19. Mock states `wide-long-phone`, `wide-long-desktop` and `full-screen-phone`. New flow step: the pane scrolls sideways, the page does not; the full-screen button opens the view and Close returns.
 20. Vitest and the new flow: the preview card's height limit is 70% and another card keeps 50%.
-21. New server test: released, failed and missing hook each list an Option preview card. New flow step on shape `screen`.
+21. New server test: a failed hook, a hook that timed out and a missing hook each list an Option preview card. New flow step on shape `screen`.
 22. Mock states `screen-phone` and `screen-desktop`. New server test: the card lists with one preview; after the fake writes the log entry the chat holds all previews and descriptions after an update. Include an answered older entry, an unanswered non-matching entry and two differing matches, none of which are used.
 23. Mock states `screen-missing-phone` and `screen-missing-desktop`. New flow step: pick an option without a preview.
 24. New server test: from listing the card until an answer, the fake receives no key.
@@ -257,14 +258,14 @@ A verify ticket runs these against a temporary gx server with the fake agents. R
 32. Launch argument tests for every Codex session kind, launch and resume: no `PermissionRequest` hook. Doctor test: no hook denial check.
 33. Command test: `gx agent permission-request` with a request on standard input exits 0, prints nothing and writes no file.
 34. Flows 119 and 158, rewritten: a blocked Codex dialog shows Blocked and Show screen, no Allow once, Deny or card, on the banner and the ticket page.
-35. New flow step beside flow 119 or 215: the Queue agent chat shows Approve and Deny only. New server test: card present before the pause; Deny sends Esc; ticket ask hidden meanwhile.
+35. New flow step beside flow 119 or 215: the Queue agent chat shows Approve and Deny only. New server test: card present before the pause; Approve and Deny are accepted without Enable typing while raw keys are refused as read-only; Deny sends Esc; ticket ask hidden meanwhile.
 36. Server tests with a controlled dwell: an answer inside it leaves the ticket claimed; an answer after it, from the chat card and from the ticket page, returns the ticket to claimed.
 37. New server test: cursor on option 2, a first option other than "Yes" and a plan each give no card, no ticket Approve, and a refusal from `gx server agents answer <ticket> allow`; a stale id sends nothing.
 38. New flow step in the story 35 flow: no card in chat, Show screen on the banner and ticket page.
-39. New flow step: Show screen on a Blocked Queue agent, confirm Enable typing, send a digit; the agent continues and the controls go. Server test: keys refused as read-only when not Blocked. Update the flows that assert a Queue screen has no keys.
+39. New flow step: Show screen on a Blocked Queue agent, confirm Enable typing, close and reopen the screen and see the confirm again, confirm, send a digit; the agent continues and the controls go. Server test: keys refused as read-only when not Blocked. Update the flows that assert a Queue screen has no keys.
 40. Vitest per changed notice, plus a check that `rg -i 'in the TUI|Agents tab'` finds no user-facing web or pause text. Flow 158 and the ticket flow click Show screen.
-41. Flow 157 or a new step: "Answer on screen" releases the hook and opens the screen with keys; no card returns.
-42. Server test: an unreadable permission, a slash picker and a startup dialog list no card; flow 157 shows the banner and Show screen.
+41. Flow 157 or a new step: "Answer on screen" releases the hook and opens the screen with keys; no card returns, also for a question with Option previews.
+42. Server test: an unreadable permission, a slash picker and a startup dialog list no card; flow 157 shows the banner and Show screen. Both unreadable Claude steps are rewritten, on the design page (in the flow 157 test) and on the Agents page (flow 158): Show screen, no Allow once, Deny or Close dialog. The readable design page steps of flows 154 and 157 keep their buttons. The catalog lines of flows 157 and 158 are updated.
 43. Server test with `recovery.follow-ups` set to `demo:follow-ups` and a controlled delay: a block lasting past it files one draft with the listed fields; a shorter block and a block with a card file nothing; rows with a heading stay plain text; an unregistered target only logs. `gx tickets show demo:follow-ups` lists the draft.
 44. Server test: two sessions with the same key leave one draft with one "Seen again" line with a count; another title files a second draft; a bare epic name resolves to project `gx`.
 45. Server test: a released question and a Codex turn error file nothing.
@@ -273,7 +274,7 @@ A verify ticket runs these against a temporary gx server with the fake agents. R
 48. Server test: restart the server over a held, Blocked session; the viewer gets the input.
 49. Server test: a card that appears after the Blocked edge sends one push; the same card id sends no second one.
 50. Command tests with recordings: each new check passes on good input and fails on a broken one, and a plain test run starts no real binary. The measurement run runs both doctors once with exit 0.
-51. Check: the new ADR exists, ADR 0047 and the glossary match, the gotchas line exists, and `gx tickets show gx:follow-ups/878` is closed.
+51. Check: the new ADR exists, ADR 0044, ADR 0047 and the glossary match, the gotchas line exists, and `gx tickets show gx:follow-ups/878` is closed.
 
 **Mock states**
 
@@ -307,7 +308,7 @@ All lines use `$(gx tickets root)/question-detection/mocks/11-mock-preview-quest
 
 | Question | Choice | Reason |
 |---|---|---|
-| Can a person answer a Blocked Queue agent's dialog on the web screen? | Yes, after an "Enable typing" confirm, only while Blocked. | The web is primary and has no other way to answer it. The confirm matches the existing rule for typing into a Queue agent. |
+| Can a person answer a Blocked Queue agent's dialog on the web screen? | Yes, after an "Enable typing" confirm on each open, only while Blocked. Confirmed in the review. | The web is primary and has no other way to answer it. The confirm matches the existing rule for typing into a Queue agent. |
 | What does the ticket page show for a prompt gx must not approve? | The description and Show screen, no Approve or Deny. | It replaces the TUI note with the web way to answer. |
 | Which rule does `gx server agents answer` use to allow? | The same strict rule as the web. | One rule cannot grant a standing permission from any path. |
 | What else is on the Queue chat card, and what does a late answer do? | No note or Dismiss, Deny sends Esc, a late answer ends the pause. | "Approve and Deny only", and today's unblock path already ends the pause. |
