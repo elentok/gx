@@ -24,12 +24,7 @@ type ProjectCache struct {
 	store string
 	built bool
 	dirs  []string
-	files map[string]projectEntry
-}
-
-type projectEntry struct {
-	pf  config.ProjectFile
-	err error
+	files map[string]config.ProjectFile
 }
 
 // NewProjectCache builds a cache that drops its snapshot whenever gen changes.
@@ -49,10 +44,10 @@ func (c *ProjectCache) snapshot(storePath string) error {
 	if c.built && c.at == g && c.store == storePath {
 		return nil
 	}
-	c.built, c.at, c.store, c.dirs, c.files = false, g, storePath, nil, map[string]projectEntry{}
+	c.built, c.at, c.store, c.dirs, c.files = false, g, storePath, nil, map[string]config.ProjectFile{}
 	err := forEachProjectRead(storePath, c.read, func(dir string, pf config.ProjectFile) bool {
 		c.dirs = append(c.dirs, dir)
-		c.files[dir] = projectEntry{pf: pf}
+		c.files[dir] = pf
 		return false
 	})
 	if err != nil {
@@ -95,9 +90,9 @@ func (c *ProjectCache) File(dir string) (config.ProjectFile, error) {
 	}
 	c.mu.Lock()
 	if c.built && c.at == c.gen() {
-		if e, ok := c.files[dir]; ok {
+		if pf, ok := c.files[dir]; ok {
 			c.mu.Unlock()
-			return e.pf, e.err
+			return pf, nil
 		}
 	}
 	c.mu.Unlock()
