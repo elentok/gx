@@ -1,20 +1,23 @@
 #!/usr/bin/env bash
-# Runs every non-e2e test step side by side, then prints one line per step and
-# the failing steps with their `gx brief` reports.
+# Runs every non-e2e test step side by side, adds e2e once race has ended, then
+# prints one line per step and the failing steps with their `gx brief` reports.
 #
 # Usage: [GX_TEST_CPUS=<n>] scripts/test.sh
 #
-# GX_TEST_CPUS is the CPU budget for all steps together. It defaults to half the
-# cores (all of them on a machine with 4 cores or fewer).
+# GX_TEST_CPUS is the CPU budget of the Go steps (see brief/gotest.go). It
+# defaults to half the cores (all of them on a machine with 4 cores or fewer).
+# On 12 cores the defaults aim to keep the whole run within about 8 cores. This
+# is no hard cap: child processes (git, fixture servers) are not counted.
 #
 # The steps are separate processes, each with its own output file:
 #   race    the PTY-runner packages under -race (a vt emulator shared with a
 #           background goroutine)
 #   go      every other package except ./server/...
 #   server  ./server/... (server and its subpackages)
-#   web     make web-test (install, tsc, vitest with 3 workers)
-#   e2e     make web-e2e (Playwright); only with GX_TEST_E2E=1, which `gx check
-#           --full` sets. `make test` (CI) leaves it off: CI runs web-e2e as its own job.
+#   web     make web-test (install, tsc, vitest with 1 worker)
+#   e2e     make web-e2e (Playwright), started when race ends; only with
+#           GX_TEST_E2E=1, which `gx check --full` sets. `make test` (CI) leaves
+#           it off: CI runs web-e2e as its own job.
 #   burst   the 240-process burst test, alone: it starts after every step above
 #           has ended, because its processes count against their process limit.
 #           The go step skips it.
@@ -47,7 +50,7 @@ trap 'rm -rf "$work"' EXIT
 
 # Build gx from the checkout: CI has no installed gx, and an installed one can
 # be older than the brief index fields `gx check` relies on.
-go build -o "$work/gx" .
+GOMAXPROCS=2 go build -o "$work/gx" -p 4 .
 gx=$work/gx
 
 # Keep the tests' state out of the real state dir. Every test that takes a
@@ -81,21 +84,23 @@ run_step() {
 	echo "$status $((SECONDS - start))" >"$work/$name.status"
 }
 
-# The steps share one CPU budget so the machine does not saturate. `gx brief
-# go-test` caps every run it starts with GOMAXPROCS (brief/gotest.go goTestProcs:
-# two fifths of GX_TEST_CPUS), so the go and server steps get that cap by
-# default. race gets one worker and web three, so the total is a little over the
-# budget; e2e (GX_TEST_E2E=1 only) is on top, its Playwright workers unbudgeted.
+# The parallel steps are sized to about 8 cores together on 12: race gets one
+# (GOMAXPROCS=1), go up to four (two packages at the `gx brief go-test` cap of
+# GOMAXPROCS=2, see brief/gotest.go goTestProcs), server two and web one.
 run_step race env GOMAXPROCS=1 "$gx" brief go-test -race -timeout=10m -count=1 "${race_pkgs[@]}" &
 pids=("$!")
 run_step go "$gx" brief go-test -timeout=10m -count=1 -skip "^${burst_test}\$" "${other_pkgs[@]}" &
 pids+=("$!")
 run_step server "$gx" brief go-test -timeout=10m -count=1 ./server/... &
 pids+=("$!")
-run_step web make web-test GX="$gx" WEB_TEST_WORKERS=3 &
+run_step web make web-test GX="$gx" WEB_TEST_WORKERS=1 &
 pids+=("$!")
+# e2e waits for race, the first of the first four to end, so it does not add to
+# the compile peak at the start. It mostly waits on browsers and fixture
+# servers. GOMAXPROCS caps its Go builds and servers.
 if [[ ${GX_TEST_E2E:-} == 1 ]]; then
-	run_step e2e make web-e2e GX="$gx" &
+	wait "${pids[0]}" || true
+	run_step e2e env GOMAXPROCS=2 make web-e2e GX="$gx" &
 	pids+=("$!")
 fi
 for pid in "${pids[@]}"; do

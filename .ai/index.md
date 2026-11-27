@@ -65,10 +65,13 @@ A new config key must reach the settings page or be excluded with a reason:
   see [gx-gopls](../skills/gx-gopls/SKILL.md)). Don't run `go test ./...` for a local change.
 - ralph-loop's land step runs no tests: it only cherry-picks commits onto the feature branch. The
   full suite runs in CI (`.github/workflows/ci.yml`, on pushes and PRs to `main`): `make test`
-  (`scripts/test.sh`: race, other Go, server and web unit tests side by side) and `make web-e2e`. `make test` includes the real-binary TUI suite
-  (`testutil/gxfixture/tuiflows`, driven through `testutil/vtterm`). `make test` shares one CPU budget between its steps, half the cores by
-  default; set `GX_TEST_CPUS=<n>` to change it. Every `gx brief go-test` run caps itself the same
-  way (GOMAXPROCS at two fifths of that budget) unless the environment already sets GOMAXPROCS.
+  (`scripts/test.sh`: race, other Go, server and web unit tests side by side) and `make web-e2e`.
+  With `GX_TEST_E2E=1`, `scripts/test.sh` starts e2e once race ends. `make test` includes the
+  real-binary TUI suite (`testutil/gxfixture/tuiflows`, driven through `testutil/vtterm`).
+  `scripts/test.sh` aims to stay within about 8 of 12 cores (no hard cap). Its Go steps use a CPU
+  budget, half the cores by default; set `GX_TEST_CPUS=<n>` to change it. Every `gx brief go-test`
+  run caps itself the same way (GOMAXPROCS at two fifths of that budget) unless the environment
+  already sets GOMAXPROCS.
 - Slow packages need a longer `-timeout` than the 60s used while iterating: `./testutil/gxfixture`
   needs `-timeout 400s` (the full run in `scripts/test.sh` uses `10m`). Pick the timeout before the
   first run; a too-short one only shows up as a panic after it expires.

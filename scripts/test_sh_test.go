@@ -9,11 +9,12 @@ import (
 	"testing"
 )
 
-// stubGX is what the stubbed `go build -o` installs as the gx binary. The "go"
-// step (a go-test run that is neither -race nor ./server) waits for the e2e
-// step's marker, so it only finishes if the two overlap. Every non-burst step
-// leaves "<name>.ended" after a short delay; the burst step (the run with -run
-// naming the burst test) records which of those exist when it starts.
+// stubGX is what the stubbed `go build -o` installs as the gx binary. With
+// WAIT_FOR_E2E the "go" step (a go-test run that is neither -race nor ./server)
+// waits for the e2e step's marker, so it only finishes if the two overlap. Every
+// non-burst step leaves "<name>.ended" after a short delay; the e2e step and the
+// burst step (the run with -run naming the burst test) record which of those
+// exist when they start.
 const stubGX = `#!/usr/bin/env bash
 case " $* " in
 *" -run ^TestProcessBurst"*)
@@ -60,6 +61,7 @@ web-test)
 	touch "$STUB_DIR/web.ended"
 	;;
 web-e2e)
+	ls "$STUB_DIR" | grep '\.ended$' >"$STUB_DIR/e2e.saw" || true
 	touch "$STUB_DIR/e2e.started"
 	sleep 0.3
 	touch "$STUB_DIR/e2e.ended"
@@ -100,13 +102,22 @@ func runTestSh(t *testing.T, env ...string) (out string, code int, stubs string)
 	return string(b), 0, stubs
 }
 
-func TestTestSh_E2EOverlapsGoStep(t *testing.T) {
-	out, code, _ := runTestSh(t, "GX_TEST_E2E=1", "WAIT_FOR_E2E=1")
+// The race step ends before e2e starts, to keep the busy opening of the run
+// within its CPU budget. The rest of the run overlaps e2e.
+func TestTestSh_E2EStartsAfterRaceAndOverlapsGoStep(t *testing.T) {
+	out, code, stubs := runTestSh(t, "GX_TEST_E2E=1", "WAIT_FOR_E2E=1")
 	if code != 0 {
 		t.Fatalf("exit %d, want 0 (the go step only passes if e2e started during it):\n%s", code, out)
 	}
 	if !strings.Contains(out, "PASS e2e") {
 		t.Errorf("no e2e status line:\n%s", out)
+	}
+	saw, err := os.ReadFile(filepath.Join(stubs, "e2e.saw"))
+	if err != nil {
+		t.Fatalf("the e2e step never ran: %v\n%s", err, out)
+	}
+	if !strings.Contains(string(saw), "race.ended") {
+		t.Errorf("e2e started before race ended; ended then: %q", saw)
 	}
 }
 
@@ -119,8 +130,8 @@ func TestTestSh_VitestWorkers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(args), "WEB_TEST_WORKERS=3") {
-		t.Errorf("make web-test args = %q, want WEB_TEST_WORKERS=3", args)
+	if !strings.Contains(string(args), "WEB_TEST_WORKERS=1") {
+		t.Errorf("make web-test args = %q, want WEB_TEST_WORKERS=1", args)
 	}
 }
 
