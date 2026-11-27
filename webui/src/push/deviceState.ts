@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { fetchLogins } from "../settings/logins"
-import { fetchPushState, type SubscriptionBody } from "./pushApi"
+import { fetchPushState } from "./pushApi"
 
 export interface PushDevice {
   supported: boolean
@@ -53,16 +53,6 @@ export function setKeyChanged(changed: boolean) {
     else localStorage.removeItem(KEY_CHANGED)
   } catch {
     // The page works without storage; the reason is only shown this session.
-  }
-}
-
-export function subscriptionBody(sub: PushSubscription, vapidKey: string): SubscriptionBody {
-  const { endpoint, keys } = sub.toJSON()
-  return {
-    endpoint: endpoint ?? sub.endpoint,
-    p256dh: keys?.p256dh ?? "",
-    auth: keys?.auth ?? "",
-    vapid_key: vapidKey,
   }
 }
 

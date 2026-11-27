@@ -13,6 +13,7 @@ import {
   type PushDeps,
   pruneOldCaches,
   type RenewEventLike,
+  subscriptionBody,
   TAP_ACK_MS,
   TAP_MESSAGE,
 } from "./workerCore"
@@ -482,6 +483,21 @@ describe("service worker subscription renewal", () => {
     })
     expect(subscribe).toHaveBeenCalledTimes(1)
     expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it("puts the old key in the body over the subscription's own", () => {
+    const body = subscriptionBody(sub("https://push/new"), new Uint8Array([1, 2]).buffer)
+    expect(body.vapid_key).toBe("AQI")
+  })
+
+  it("fills missing keys with empty strings", () => {
+    const bare = { endpoint: "https://push/bare", toJSON: () => ({}) }
+    expect(subscriptionBody(bare)).toEqual({
+      endpoint: "https://push/bare",
+      p256dh: "",
+      auth: "",
+      vapid_key: "",
+    })
   })
 
   it("throws nothing on a refusal or a network error", async () => {

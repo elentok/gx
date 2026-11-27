@@ -1,10 +1,5 @@
-import {
-  decodeKey,
-  pushSupported,
-  setKeyChanged,
-  subscriptionBody,
-  subscriptionHasKey,
-} from "./deviceState"
+import { subscriptionBody } from "../pwa/workerCore"
+import { decodeKey, pushSupported, setKeyChanged, subscriptionHasKey } from "./deviceState"
 import { fetchPushState, removePush, renewPush } from "./pushApi"
 
 /** Brings the browser subscription and the server record back in line, once per app open. A failure leaves both as they were. */

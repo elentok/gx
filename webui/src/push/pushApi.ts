@@ -1,6 +1,7 @@
 import { apiFetch } from "../apiFetch"
 import { postJSON } from "../auth/http"
 import { reasonText } from "../auth/refusals"
+import type { SubscriptionBody } from "../pwa/workerCore"
 import type { Refusable } from "../useWrite"
 
 export interface PushState {
@@ -9,13 +10,6 @@ export interface PushState {
   subscribed: boolean
   endpoint: string
   last_failure?: { reason: string; at: string }
-}
-
-export interface SubscriptionBody {
-  endpoint: string
-  p256dh: string
-  auth: string
-  vapid_key: string
 }
 
 export interface PushResult extends Refusable {

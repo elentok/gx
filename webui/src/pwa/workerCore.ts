@@ -278,11 +278,35 @@ export interface RenewDeps {
   fetch: (input: string, init?: RequestInit) => Promise<Response>
 }
 
-function base64url(buf: ArrayBuffer | null | undefined): string {
+export interface SubscriptionBody {
+  endpoint: string
+  p256dh: string
+  auth: string
+  vapid_key: string
+}
+
+export function base64url(buf: ArrayBuffer | null | undefined): string {
   if (!buf) return ""
   let s = ""
   for (const b of new Uint8Array(buf)) s += String.fromCharCode(b)
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
+}
+
+/** A given key wins over the one the subscription reports. */
+export function subscriptionBody(
+  sub: SubscriptionLike,
+  vapidKey?: string | ArrayBuffer,
+): SubscriptionBody {
+  const { endpoint, keys } = sub.toJSON()
+  return {
+    endpoint: endpoint ?? sub.endpoint,
+    p256dh: keys?.p256dh ?? "",
+    auth: keys?.auth ?? "",
+    vapid_key:
+      typeof vapidKey === "string"
+        ? vapidKey
+        : base64url(vapidKey ?? sub.options?.applicationServerKey),
+  }
 }
 
 export function createRenewHandler(deps: RenewDeps) {
@@ -290,16 +314,12 @@ export function createRenewHandler(deps: RenewDeps) {
     const old = event.oldSubscription
     const key = old?.options?.applicationServerKey ?? undefined
     const sub = event.newSubscription ?? (await deps.subscribe(key))
-    const json = sub.toJSON()
     await deps.fetch(PUSH_RENEW_PATH, {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        endpoint: json.endpoint ?? sub.endpoint,
-        p256dh: json.keys?.p256dh ?? "",
-        auth: json.keys?.auth ?? "",
-        vapid_key: base64url(key ?? sub.options?.applicationServerKey),
+        ...subscriptionBody(sub, key),
         old_endpoint: old?.endpoint ?? "",
       }),
     })

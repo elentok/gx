@@ -4,13 +4,13 @@ import {
   decodeKey,
   refreshPushDevice,
   setKeyChanged,
-  subscriptionBody,
   subscriptionHasKey,
   usePushDevice,
   type PushDevice,
 } from "../push/deviceState"
 import { disabledReason } from "../push/reason"
 import { fetchPushState, removePush, subscribePush, testPush } from "../push/pushApi"
+import { subscriptionBody } from "../pwa/workerCore"
 import { Chevron, rowProps } from "./parts"
 
 export const SWITCH_LABEL = "Notifications on this device"
@@ -232,19 +232,11 @@ export function PushDevicePanel({ serverOn = true }: { serverOn?: boolean }) {
   }
 
   const test = async () => {
-    setBusy(true)
-    setError(undefined)
-    try {
-      const out = await testPush()
-      if (out.refused) setTestMessage({ ok: false, text: out.message ?? "The test was refused." })
-      else if (out.sent) setTestMessage({ ok: true, text: TEST_SENT_TEXT })
-      else setTestMessage({ ok: false, text: out.failure ?? "The test push did not go out." })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.")
-    } finally {
-      await refreshPushDevice()
-      setBusy(false)
-    }
+    const out = await testPush()
+    if (out.refused) setTestMessage({ ok: false, text: out.message ?? "The test was refused." })
+    else if (out.sent) setTestMessage({ ok: true, text: TEST_SENT_TEXT })
+    else setTestMessage({ ok: false, text: out.failure ?? "The test push did not go out." })
+    return undefined
   }
 
   return (
@@ -255,7 +247,7 @@ export function PushDevicePanel({ serverOn = true }: { serverOn?: boolean }) {
       testMessage={testMessage}
       serverOn={serverOn}
       onToggle={() => void run(device.on ? turnOff : turnOn)}
-      onTest={() => void test()}
+      onTest={() => void run(test)}
     />
   )
 }
