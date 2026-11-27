@@ -267,7 +267,8 @@ run the flows that hit it with `gx brief -C webui playwright`. Stale locators ot
 tickets later in code-review. Rules for the flows are in the `gx-only-e2es` skill.
 
 **Hand-running changed gx CLI code: use `go run . <cmd>`, not the installed `gx`.** The installed
-binary is older than the worktree and shows old behaviour.
+binary is older than the worktree and shows old behaviour. `gx check` and `gx brief` need no
+`go run`: inside a gx checkout they build it and run that build by themselves.
 
 **Bug fixes: confirm red on the old code first (mutation check).** Write the regression test, run
 it against the unfixed code, and see it fail for the bug's reason (not a harness error or timeout).

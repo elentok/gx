@@ -126,8 +126,8 @@ func parseDuration(key string, raw json.RawMessage) (time.Duration, error) {
 	return d, nil
 }
 
-// RebuildHint is appended to an unknown-field or unknown-kind error: the usual
-// cause is an installed gx older than the config's repo.
+// RebuildHint is appended to an unknown-field, unknown-kind or wrong-type
+// error: the usual cause is an installed gx older than the config's repo.
 const RebuildHint = "this gx may be older than the repo; rebuild it with `go install github.com/elentok/gx@latest` (in the gx repo: `go install .`)"
 
 // Config maps a kind to its command; a missing kind is unconfigured.
@@ -143,7 +143,7 @@ func ParseConfig(data []byte) (Config, error) {
 // run in a fresh worktree, in order.
 const SetupKey = "setup"
 
-var errSetupShape = errors.New(`"setup" must be a list of non-empty command strings`)
+var errSetupShape = errors.New(`"setup" must be a list of non-empty command strings; ` + RebuildHint)
 
 func parseSetup(raw json.RawMessage) ([]string, error) {
 	var cmds []string
@@ -207,7 +207,7 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 			if strings.Contains(err.Error(), "unknown field") {
 				return Command{}, fmt.Errorf("%v; %s", err, RebuildHint)
 			}
-			return Command{}, fmt.Errorf("want {\"changed\": string, \"full\": string}: %v", err)
+			return Command{}, fmt.Errorf("want {\"changed\": string, \"full\": string}: %v; %s", err, RebuildHint)
 		}
 		if pair.Full == nil || *pair.Full == "" {
 			return Command{}, errors.New(`"full" is required`)
@@ -244,10 +244,10 @@ func parseCommand(kind string, raw json.RawMessage) (Command, error) {
 		}
 		return c, nil
 	}
-	return Command{}, errors.New(`want a command string, false or {"changed", "full"}`)
+	return Command{}, errors.New(`want a command string, false or {"changed", "full"}; ` + RebuildHint)
 }
 
-var errAlwaysShape = errors.New(`"always" must be a list of command strings or {"command", "files"} objects`)
+var errAlwaysShape = errors.New(`"always" must be a list of command strings or {"command", "files"} objects; ` + RebuildHint)
 
 func parseAlwaysEntry(raw json.RawMessage) (AlwaysEntry, error) {
 	var s string

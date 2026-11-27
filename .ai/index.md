@@ -32,8 +32,10 @@ See `~/.dotfiles/core/ai/skills/setup-elentok-skills/issue-tracker-local.md`.
 
 ### Hand-running changed gx code
 
-The installed `gx` binary is older than the worktree, so it shows old behaviour. When a ticket
-changes gx CLI code, hand-run the command with `go run . <cmd>`, not the installed `gx`.
+The installed `gx` binary is older than the worktree, so it shows old behaviour. `gx check` and
+`gx brief` are the exception: inside a gx checkout they build that checkout and run the build by
+themselves (package `selfbuild`). When a ticket changes any other gx CLI code, hand-run the command
+with `go run . <cmd>`, not the installed `gx`.
 
 ### Domain docs
 

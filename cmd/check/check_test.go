@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -42,6 +43,77 @@ func runCheckCmdLoad(t *testing.T, loadAvg func() float64, cwd string, args ...s
 		t.Fatalf("check: %v", err)
 	}
 	return text, 0
+}
+
+// runDelegatedCheck runs `gx check` with a delegation and stdin, and returns
+// stdout, stderr and the exit code.
+func runDelegatedCheck(t *testing.T, del *selfbuild.Delegation, cwd string, args ...string) (string, string, int) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	env := cmdbase.Env{
+		Stdin: strings.NewReader("from-stdin\n"), Stdout: &out, Stderr: &errOut,
+		Getwd: func() (string, error) { return cwd, nil },
+		Env:   cmdtest.EnvFor(t),
+	}
+	err := cmdtest.Run(t, env, append([]string{"check"}, args...), New(Deps{Env: env, Delegation: del}))
+	var ee *cmdbase.ExitError
+	if errors.As(err, &ee) {
+		return out.String(), errOut.String(), ee.Code
+	}
+	if err != nil {
+		t.Fatalf("check: %v", err)
+	}
+	return out.String(), errOut.String(), 0
+}
+
+func TestCheck_GxCheckoutRerunsTheBuiltBinary(t *testing.T) {
+	repo := cmdtest.GxCheckout(t)
+	testutil.Mkdir(t, filepath.Join(repo, ".gx"))
+	// A config this gx cannot read: delegation happens before it is parsed.
+	testutil.WriteFile(t, repo, ".gx/checks.json", `{"newkind":"x"}`)
+	sub := filepath.Join(repo, ".gx")
+	real, err := filepath.EvalSymlinks(sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, args := range [][]string{{"--kind", "guards"}, {"--flag-of-a-newer-gx"}} {
+		full := append([]string{"check"}, args...)
+		out, errOut, code := runDelegatedCheck(t, cmdtest.FakeDelegation(full...), sub, args...)
+
+		if code != cmdtest.FakeCheckoutExit {
+			t.Fatalf("exit = %d, want %d\n%s%s", code, cmdtest.FakeCheckoutExit, out, errOut)
+		}
+		lines := map[string]string{}
+		for _, l := range strings.Split(out, "\n") {
+			k, v, _ := strings.Cut(l, "=")
+			lines[k] = v
+		}
+		if lines["args"] != strings.Join(full, " ") || lines["cwd"] != real {
+			t.Errorf("args = %q, cwd = %q, want %q in %q", lines["args"], lines["cwd"], full, real)
+		}
+		if lines["path0"] == "" || lines["path0"] != lines["self"] {
+			t.Errorf("first PATH dir = %q, want the binary's %q", lines["path0"], lines["self"])
+		}
+		if !strings.Contains(out, "from-stdin") || errOut != "to-stderr\n" {
+			t.Errorf("stdin/stderr not passed through: out = %q, err = %q", out, errOut)
+		}
+	}
+}
+
+func TestCheck_OtherRepoBuildsNothing(t *testing.T) {
+	repo := checkRepo(t, `{"lint":"true"}`)
+	del := cmdtest.FakeDelegation("check")
+	del.Build = func(string, string) error {
+		t.Error("build ran outside a gx checkout")
+		return nil
+	}
+
+	out, errOut, code := runDelegatedCheck(t, del, repo, "--full")
+
+	if code != 0 || errOut != "" {
+		t.Fatalf("exit = %d, stderr = %q\n%s", code, errOut, out)
+	}
 }
 
 func dropPreflight(out string) string {

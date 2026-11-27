@@ -162,7 +162,11 @@ func TestParseConfig(t *testing.T) {
 }
 
 func TestParseConfigUnknownFieldNamesRebuild(t *testing.T) {
-	for _, bad := range []string{`{"test":{"full":"t","newfield":1}}`, `{"newkind":"x"}`} {
+	for _, bad := range []string{
+		`{"test":{"full":"t","newfield":1}}`, `{"newkind":"x"}`,
+		`{"test":{"full":"t","always":"x"}}`, `{"test":{"full":"t","always":[1]}}`,
+		`{"setup":"x"}`, `{"setup":[1]}`, `{"test":1}`,
+	} {
 		_, err := ParseConfig([]byte(bad))
 		if err == nil || !strings.Contains(err.Error(), RebuildHint) {
 			t.Errorf("%s: err = %v, want it to contain %q", bad, err, RebuildHint)

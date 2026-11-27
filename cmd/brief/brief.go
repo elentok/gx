@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/gocachegate"
+	"github.com/elentok/gx/selfbuild"
 )
 
 // Deps is what `gx brief` reads from its surroundings.
@@ -27,6 +28,8 @@ type Deps struct {
 	// Sample reads load and process count for the index line; nil is the real
 	// machine.
 	Sample brief.SampleFunc
+	// Delegation re-runs a gx checkout's own build; nil never does.
+	Delegation *selfbuild.Delegation
 }
 
 // DefaultDeps is the production wiring: the zero value of every hook.
@@ -96,7 +99,9 @@ go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.
 
 -C <dir> runs the tool in that directory. It must come before the tool name;
-everything after the tool name goes to the tool unchanged.`,
+everything after the tool name goes to the tool unchanged.
+
+` + selfbuild.Help + ` conflicts never builds.`,
 		// Flag parsing is off so tool flags such as -run pass through; -C is
 		// read by hand because it is only valid before the tool name.
 		DisableFlagParsing: true,
@@ -104,8 +109,34 @@ everything after the tool name goes to the tool unchanged.`,
 			return runBrief(c, d, args)
 		},
 	}
-	cmd.AddCommand(newHealth(d), newFailures(d))
+	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d)} {
+		delegateDirect(d, sub)
+		cmd.AddCommand(sub)
+	}
 	return cmd
+}
+
+// delegateDirect makes `gx brief <sub>` delegate. Cobra sets CalledAs only when
+// it dispatched to sub itself; through `gx brief -C dir <sub>` runBrief has
+// already delegated.
+func delegateDirect(d Deps, sub *cobra.Command) {
+	run := sub.RunE
+	sub.RunE = func(c *cobra.Command, args []string) error {
+		if c.CalledAs() != "" {
+			if done, err := d.Delegate(c, d.Delegation); done || err != nil {
+				return err
+			}
+		}
+		return run(c, args)
+	}
+	// A flag this gx does not know may exist in the checkout's build.
+	onFlagError := sub.FlagErrorFunc()
+	sub.SetFlagErrorFunc(func(c *cobra.Command, flagErr error) error {
+		if done, err := d.Delegate(c, d.Delegation); done || err != nil {
+			return err
+		}
+		return onFlagError(c, flagErr)
+	})
 }
 
 // briefUsageError prints one line and exits 2, so exit 1 keeps meaning "the
@@ -182,6 +213,12 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		return c.Help()
+	}
+	// conflicts needs no build, and must work in a half-merged checkout.
+	if args[0] != "conflicts" {
+		if done, err := d.Delegate(c, d.Delegation); done || err != nil {
+			return err
+		}
 	}
 	if sub := subcommand(c, args[0]); sub != nil {
 		return runSub(sub, cFlag, args[1:])

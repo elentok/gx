@@ -494,7 +494,7 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 			}
 		}()
 	}
-	if err := runForwardingSignals(cmd, stop); err != nil {
+	if err := RunForwardingSignals(cmd, stop); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return nil, 0, fmt.Errorf("cannot run %s: %v", exe, err)

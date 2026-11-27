@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/logger"
+	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/sessionlookup"
 
 	"github.com/spf13/cobra"
@@ -66,6 +67,9 @@ type Deps struct {
 	// config holds the `gx config` and `gx notify` hooks (its Env is unset;
 	// configDeps fills it).
 	config configcmd.Deps
+	// delegation lets `gx check` and `gx brief` run a gx checkout's own build;
+	// nil never does.
+	delegation *selfbuild.Delegation
 }
 
 // skillsDeps is the `gx skills` hooks joined with the shared env.
@@ -186,6 +190,7 @@ func Execute(args []string) error {
 	config.WarnOnMigrateFailure(os.Stderr)
 	defer cmdbase.RegisterMigrationWaitNotice(os.Stderr)()
 	d := defaultDeps()
+	d.delegation = selfbuild.Production(args)
 	if dir, err := d.Dirs().StateDir(); err == nil {
 		logger.SetDir(dir)
 	}
@@ -271,8 +276,8 @@ Run without a command to open the status UI.`,
 		gitops.NewRun(d.gitopsDeps()),
 		agentcmd.NewHolder(),
 		term.New(term.Deps{Env: d.Env, GOOS: d.GOOS}),
-		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate}),
-		check.New(check.Deps{Env: d.Env}),
+		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate, Delegation: d.delegation}),
+		check.New(check.Deps{Env: d.Env, Delegation: d.delegation}),
 		doctor.New(d.doctorDeps()),
 		newVersionCmd(d),
 		serverctl.NewRestartCheck(d.serverctlDeps()),
