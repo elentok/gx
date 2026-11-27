@@ -151,7 +151,7 @@ type CodexSample = Awaited<ReturnType<typeof appendCodexSample>>
 // The file's real last line, read back after the wait: the server scan may have rewritten the file since the append.
 const lastLine = (path: string) =>
   readFile(path, "utf8").then(
-    (text) => text.trimEnd().split("\n").at(-1) ?? "(file is empty)",
+    (text) => text.trimEnd().split("\n").at(-1) || "(file is empty)",
     (e: Error) => `(rollout not readable: ${e.message})`,
   )
 
