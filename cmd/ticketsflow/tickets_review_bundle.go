@@ -110,6 +110,8 @@ type reviewData struct {
 type reviewOutput struct {
 	files   []reviewFile
 	written []string // "<diff file> (<n> bytes, <n> lines)"
+	digests []string // "<digest file>: <first> to <last>, <n> tickets"
+	tickets int      // code-changing tickets across the digests
 }
 
 func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error {
@@ -221,7 +223,7 @@ func splitReviewDiff(raw string, names []string) (map[string]string, error) {
 	return out, nil
 }
 
-// writeReviewBundle writes the diff files and deviations.md.
+// writeReviewBundle writes the diff files, the ticket digests and deviations.md.
 func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 	var none reviewOutput
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
@@ -235,6 +237,14 @@ func writeReviewBundle(outDir string, data reviewData) (reviewOutput, error) {
 			return none, err
 		}
 		out.written = append(out.written, fmt.Sprintf("%s (%d bytes, %d lines)", c.file(), len(body), strings.Count(body, "\n")))
+	}
+	for i, d := range reviewDigests(data.address, data.epic) {
+		name := fmt.Sprintf("tickets-%d.md", i+1)
+		if err := os.WriteFile(filepath.Join(outDir, name), []byte(d.body.String()), 0o644); err != nil {
+			return none, err
+		}
+		out.digests = append(out.digests, fmt.Sprintf("- %s: %s to %s, %d tickets", name, d.first, d.last, d.n))
+		out.tickets += d.n
 	}
 	if err := os.WriteFile(filepath.Join(outDir, "deviations.md"), []byte(reviewDeviations(data.address, data.epic)), 0o644); err != nil {
 		return none, err
@@ -256,7 +266,8 @@ func renderReviewBundle(outDir string, data reviewData, out reviewOutput, w io.W
 			fmt.Fprintf(&idx, "- %s: %s, %s\n", f.Name, f.Area, strings.Join(f.Parts, ", "))
 		}
 	}
-	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n", strings.Join(out.written, "\n"))
+	fmt.Fprintf(&idx, "\n## Diff files\n\n%s\n\n## Ticket digests\n\nCode-changing tickets (M): %d\n%s\n\nSpec deviations and tickets filed after the code-review ticket: deviations.md\n",
+		strings.Join(out.written, "\n"), out.tickets, strings.Join(out.digests, "\n"))
 	if err := os.WriteFile(filepath.Join(outDir, "index.md"), []byte(idx.String()), 0o644); err != nil {
 		return err
 	}
@@ -458,7 +469,7 @@ func reviewDeviations(address string, e tickets.Epic) string {
 			}
 		}
 		if reviewNum >= 0 && tk.Number > reviewNum {
-			fmt.Fprintf(&late, "- %s %s\n", addr, tk.Title)
+			fmt.Fprintf(&late, "- %s %s (%s)\n", addr, tk.Title, tk.Status)
 		}
 	}
 	none := func(s string) string {
@@ -475,7 +486,7 @@ func newTicketsReviewBundleCmd(d Deps) *cobra.Command {
 	var outDir string
 	cmd := &cobra.Command{
 		Use:   "review-bundle <project:epic>",
-		Short: "write the code-review inputs (per-area diffs, index, spec deviations) into a directory",
+		Short: "write the code-review inputs (per-area diffs, ticket digests, index, spec deviations) into a directory",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			cwd, err := d.Getwd()

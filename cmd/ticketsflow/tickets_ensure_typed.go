@@ -21,7 +21,8 @@ type typedTicketSpec struct {
 	bodyFormat string
 	bodyArgs   []any
 
-	contextWindow int
+	// contextWindow sizes the new ticket from the epic it joins.
+	contextWindow func(tickets.Epic) int
 }
 
 // ensureTypedTicket is a no-op when epicPath already has a ticket of
@@ -53,7 +54,7 @@ func ensureTypedTicket(epicPath string, w io.Writer, spec typedTicketSpec) error
 		ID:                    schema.TicketID(id),
 		Status:                schema.StatusOpen,
 		Type:                  spec.ticketType,
-		ExpectedContextWindow: spec.contextWindow,
+		ExpectedContextWindow: spec.contextWindow(*epic),
 	}
 	address, ok := tickets.AddressOfPath(stubPath, id)
 	if !ok {

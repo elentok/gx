@@ -53,7 +53,14 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets edit-only", "gx-to-tickets/SKILL.md", editOnlyRule},
 		{"code-review shared diff", "gx-code-review/SKILL.md", []string{
 			"### Shared review file", "scratchpad", "verify a suspicion", "### Size gate", "50 changed lines",
-			"gx tickets review-bundle <project:epic>", "`deviations.md`",
+			"gx tickets review-bundle <project:epic>", "`deviations.md`", "`tickets-<n>.md`",
+		}},
+		{"code-review ticket digests", "gx-code-review/SKILL.md", []string{
+			"M comes from `index.md`", "digest's range", "(../gx-to-tickets/SKILL.md) section 4d",
+		}},
+		{"to-tickets fix ticket add command", "gx-to-tickets/SKILL.md", []string{
+			"gx tickets add <epic> --parent <id> --slug <slug> --type implement --blocked-by <ids> --expected-context-window <tokens> --body -",
+			"one call per ticket",
 		}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
 			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",

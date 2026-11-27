@@ -3,8 +3,21 @@ package ticketsflow
 import (
 	"io"
 
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
+
+// A review's context grows with the number of tickets it checks. Code-review
+// tickets are exempt from the split limit, so the cap may pass it.
+const (
+	codeReviewBaseWindow      = 30000
+	codeReviewPerTicketWindow = 2000
+	codeReviewMaxWindow       = 80000
+)
+
+func codeReviewContextWindow(e tickets.Epic) int {
+	return min(codeReviewBaseWindow+codeReviewPerTicketWindow*len(codeChangingTickets(e)), codeReviewMaxWindow)
+}
 
 // runTicketsEnsureCodeReview checks whether epicPath already has a `type:
 // code-review` ticket among its published issues. If one exists, it's a
@@ -22,7 +35,7 @@ func runTicketsEnsureCodeReview(epicPath string, w io.Writer) error {
 		ticketType: schema.TypeCodeReview,
 		name:       "code-review",
 
-		contextWindow: 30000,
+		contextWindow: codeReviewContextWindow,
 		bodyArgs:      []any{epicSpecLine(epicPath)},
 		bodyFormat:    "\n# %s — Code review: %s\n\n## What to review\n\n%sThe epic's commits: those whose subject starts with `%[2]s/`.\n\n## Test seams\n\nnone — review ticket, opens fix tickets as children (`gx tickets add <epic> --parent <this-id> --slug <slug> ...` writes `parent:` pointing back here) if it finds anything.\n\n## Acceptance criteria\n\n- [ ] Full epic reviewed for correctness and cross-ticket consistency\n- [ ] Any findings opened as child fix tickets\n",
 	})

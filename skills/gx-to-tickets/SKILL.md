@@ -322,13 +322,13 @@ agents pay for every wrong detail, so:
   symbol lives there, and that the fix goes through it (a fix named in `install_plan.go` may really
   belong in `syncSourceDir` in `cmd/skills/skills.go`). Give `file:func` and the component or helper
   file, not only the e2e files.
+- **File one call per ticket**, body on stdin, and read the printed address before the next call:
+  `gx tickets add <epic> --parent <id> --slug <slug> --type implement --blocked-by <ids> --expected-context-window <tokens> --body -`
 - **Use real ticket ids, never batch numbers.** "Tickets 1 and 2 of this batch" means nothing to the
-  agent. Write `14a`, `14b`. Allocate every ticket first with `gx tickets add`, then write the ids
-  into the bodies.
-- **Chain tickets that touch the same file up front.** Pass `--blocked-by <earlier-id>` on the later
-  `gx tickets add` call (each ticket blocked by the one before it, e.g. `14c --blocked-by 14b`, and
-  `14b --blocked-by 14a`). Otherwise `add --body` refuses the file overlap; pass
-  `--allow-file-overlap` only when it cannot conflict (separate rows of an index file).
+  agent. Write the printed ids (`14a`, `14b`) into later `--blocked-by` flags and bodies.
+- **Chain tickets that touch the same file up front** with `--blocked-by <earlier-id>` (`14c` on
+  `14b`, `14b` on `14a`; drop the flag when nothing blocks). Otherwise `add --body` refuses the file
+  overlap; pass `--allow-file-overlap` only when it cannot conflict (separate rows of an index file).
 - **Reject acceptance wording that contradicts an existing test.** Read each test the ticket must
   keep passing; "exit is clean" is wrong when an existing test requires an error exit. State which
   one wins.

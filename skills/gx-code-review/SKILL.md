@@ -38,22 +38,24 @@ stop and fix the ticket's frontmatter before doing anything else.
   pick the directory; the default is a new temp directory). It writes `index.md` (merge-base, commit
   list, spec path, review skill paths, per-file index), the per-area diff files
   (`diff-<area>-<n>.diff`, each at most 50 KB and under 2000 lines; docs, fixtures and lockfiles
-  stay out of the code diffs) and `deviations.md`, and prints the merge-base, commits, spec and skill paths. It fails
+  stay out of the code diffs), the ticket digests (`tickets-<n>.md`, each a range of at most 12
+  code-changing tickets with their title, status, scope and `## Spec deviations`) and
+  `deviations.md`, and prints the merge-base, commits, spec and skill paths. It fails
   here — not inside a subagent — if the merge-base can't be resolved or the diff is empty. Do not
   run `git diff` or `git log` yourself.
 - The epic's spec is the first of these that exists: `docs/specs/<epic-slug>.md` from the repo root,
   then `docs/specs/<epic-slug minus a trailing -impl>.md` (an `-impl` epic's design spec has no
   `-impl` in its name), then `<epic-dir>/spec.md` (legacy location). Look with one `ls` over all
   three paths, not one failed `ls` per guess. When none exists, the epic's ticket bodies are the
-  spec: every other ticket in the epic except this code-review ticket, each read in full with
-  `gx tickets show <addr>`. Either way the
-  spec resolves — the Spec axis always runs.
-- Derive reviewer scope from ticket statuses now: list the epic's tickets with their statuses and
-  count the code-changing ones: M is the epic's `implement` tickets plus their fix children. Verify,
-  investigate and merge tickets never change code, so they stay out of M. Don't reuse a scope
-  written into an older prompt or ticket body.
-- The **known spec deviations** and the tickets filed after this code-review ticket are in the
-  bundle's `deviations.md`; pass it on whole. The post-handoff tickets are follow-ups of the review,
+  spec: the digests hold them. Read one ticket in full with `gx tickets show <addr>` only when its
+  digest says it was shortened or lacks what you need; never loop over the epic's tickets. Either
+  way the spec resolves — the Spec axis always runs.
+- M comes from `index.md`: the number of code-changing tickets, which are the epic's `implement`
+  tickets plus their fix children, cancelled ones excluded. Verify, investigate and merge tickets
+  never change code, so they stay out of M. Don't reuse a scope written into an older prompt or
+  ticket body.
+- The **known spec deviations** and the tickets filed after this code-review ticket (with their
+  statuses) are in the bundle's `deviations.md`; read it once. The post-handoff tickets are follow-ups of the review,
   so the Spec axis must not flag them as scope creep. When the bundle is not at hand, collect the
   deviations in one call:
   `gx tickets show <epic> --section "Spec deviations"`, optionally with `--tickets 31-46`. Pass the
@@ -108,7 +110,7 @@ diff."
 ### Launch
 
 Send **one message** carrying every start-a-subagent call (Agent tool) — one per configured skill name (none when the
-size gate tripped), plus the one Spec call below (`general-purpose` subagents, run in the foreground
+size gate tripped), plus the Spec calls below, one per ticket digest (`general-purpose` subagents, run in the foreground
 since the next step needs every result back before it can start). Running them in the same message
 is what makes the passes independent instead of serialized, and it is what puts the Spec axis
 alongside the quality passes rather than after them.
@@ -123,8 +125,8 @@ Every subagent gets the shared review file's path from above.
 
 - The `SKILL.md` path resolved in step 2, with the instruction to Read it and follow it against that
   diff.
-- The spec path (or ticket address list) resolved in step 1, the spec's design-constraint lines, and
-  the known spec deviations list, with the rule: "Drop a finding the spec or tickets require. If you
+- The spec path (when step 1 found none, the digests stand in), the spec's design-constraint lines,
+  the `deviations.md` path and the digest paths, with the rule: "Drop a finding the spec or tickets require. If you
   still think it is worth raising, list it under a `Spec-mandated` heading, with no severity."
 - The brief: "Report findings as a list — file, line/hunk, summary, severity, suggested fix. Under
   500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. End with a
@@ -133,13 +135,16 @@ Every subagent gets the shared review file's path from above.
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
-**Spec subagent** (exactly one, whatever the configured skill list holds) also gets:
+**Spec subagents** (one per ticket digest, whatever the configured skill list holds) each also get:
 
-- The path of the spec resolved in step 1 — `docs/specs/<epic-slug>.md` (or the legacy `spec.md`), or
-  the list of ticket addresses that stand in for it.
-- The known spec deviations list from step 1, with: "These are claims to check, not exclusions.
-  Verify each deviation against the code before skipping it. Report a stale or wrong one as a
-  finding."
+- The path of the spec resolved in step 1 — `docs/specs/<epic-slug>.md` (or the legacy `spec.md`).
+  When there is none, the digest stands in for it.
+- Its range's digest path. The digest holds the range's tickets and their deviation lines, so add:
+  "Read the digest instead of looping `gx tickets show`. Do not read `deviations.md` more than
+  once."
+- The `deviations.md` path, for the tickets filed after this one.
+- With the deviations: "These are claims to check, not exclusions. Verify each deviation against the
+  code before skipping it. Report a stale or wrong one as a finding."
 - The brief: "Report: (a) requirements the spec asked for that are missing or partial; (b) behaviour
   in the diff that wasn't asked for (scope creep); (c) requirements that look implemented but where
   the implementation looks wrong. Quote the spec line — or the ticket address and line — for each
@@ -150,9 +155,9 @@ Every subagent gets the shared review file's path from above.
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
-When M is more than about 12 code-changing tickets, split the Spec axis across several Spec
-subagents by ticket-address range (about 12 code-changing tickets each), each with the same brief for its own range. They go
-in the same message as the quality calls.
+A Spec subagent's range is its digest's range, so ranges never overlap; its `<M>` is the ticket
+count of that range. With no digest (M is 0), run one Spec subagent on the spec alone. The Spec calls
+go in the same message as the quality calls.
 
 **Coverage.** After the results return, check each `Covered:` line. When a range is only partly
 covered, re-dispatch a Spec subagent for the tickets left out before triage; it follows the same wave rule. Never let a partial
@@ -170,9 +175,11 @@ strongest tier — pass the output of `gx agent model strongest` as the subagent
 
 Brief it with every subagent's raw findings joined into one list, each labeled by the axis and skill
 that produced it (`Quality / <skill-name>`, or `Spec`), plus the epic's ticket list for context (what
-already shipped, what the epic was for) and the known spec deviations list from step 1. Also give
-it the paths it would otherwise hunt for: the output of `gx tickets root`, the spec path (or ticket
-address list) from step 1, the review file paths from step 3, and, for a finding that touches
+already shipped, what the epic was for), as the digest paths, and the `deviations.md` path. Tell it
+to answer "already covered by a fix ticket?" from the late-ticket list in `deviations.md`, not by
+searching tickets. Also give
+it the paths it would otherwise hunt for: the output of `gx tickets root`, the spec path (when there
+is one), the review file paths from step 3, and, for a finding that touches
 `webui/e2e/*.e2e.ts`, the `gx-playwright-tests` skill and the `.ai/index.md` Testing section. Tell it to verify a claim with one grep or one read, not to
 re-run searches the reviewers already ran. Ask it to:
 
@@ -223,7 +230,8 @@ reads to check them again.
 
 The fix-ticket rules (verified "Where to look" paths, real ticket ids, chained `--blocked-by` for
 tickets that share a file, acceptance wording checked against existing tests) are in
-[gx-to-tickets](../gx-to-tickets/SKILL.md) section 4d. Follow them.
+[gx-to-tickets](../gx-to-tickets/SKILL.md) section 4d. Follow them. The full `gx tickets add`
+command is there too, so don't read its `--help`.
 
 Pass `--parent <this-ticket-id>` on every `gx tickets add` call, as
 `gx tickets add <epic> --parent <id> --slug <slug> ...`. (The ticket-address form,

@@ -2,6 +2,7 @@ package ticketsflow
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -160,29 +161,65 @@ func TestRunTicketsEnsureVerify_CreatesOneValidStubThenNoops(t *testing.T) {
 	}
 }
 
-func TestRunTicketsEnsureVerify_StubGetsSeventyKBudgetAndCodeReviewKeepsThirtyK(t *testing.T) {
+func TestRunTicketsEnsureVerify_StubGetsSeventyKBudget(t *testing.T) {
+	t.Parallel()
+	epicPath := filepath.Join(t.TempDir(), "widget-epic")
+	writeDoneImplTicket(t, epicPath)
+
+	if err := runTicketsEnsureVerify(epicPath, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := schema.ParseTicket(filepath.Join(epicPath, "issues", "02-verify.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ticket.ExpectedContextWindow != 70000 {
+		t.Errorf("expected_context_window = %d, want 70000", ticket.ExpectedContextWindow)
+	}
+}
+
+func TestRunTicketsEnsureCodeReview_BudgetScalesWithCodeTickets(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		run    func(string, io.Writer) error
-		file   string
-		budget int
+		name      string
+		implement int
+		budget    int
 	}{
-		{runTicketsEnsureVerify, "02-verify.md", 70000},
-		{runTicketsEnsureCodeReview, "02-code-review.md", 30000},
+		{"none", 0, 30000},
+		{"a few", 3, 36000},
+		{"capped", 40, 80000},
 	} {
-		epicPath := filepath.Join(t.TempDir(), "widget-epic")
-		writeDoneImplTicket(t, epicPath)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			epicPath := filepath.Join(t.TempDir(), "widget-epic")
+			issues := filepath.Join(epicPath, "issues")
+			if err := os.MkdirAll(issues, 0755); err != nil {
+				t.Fatal(err)
+			}
+			// Tickets that change no code never count.
+			writeTicket(t, filepath.Join(issues, "01-verify.md"), "01", "done", "verify")
+			writeTicket(t, filepath.Join(issues, "02-merge.md"), "02", "done", "merge")
+			writeTicket(t, filepath.Join(issues, "03-dropped.md"), "03", "cancelled", "implement")
+			for i := range tc.implement {
+				id := fmt.Sprintf("%02d", i+4)
+				writeTicket(t, filepath.Join(issues, id+"-do.md"), id, "done", "implement")
+			}
 
-		if err := tc.run(epicPath, io.Discard); err != nil {
-			t.Fatalf("%s: %v", tc.file, err)
-		}
-		ticket, err := schema.ParseTicket(filepath.Join(epicPath, "issues", tc.file))
-		if err != nil {
-			t.Fatalf("parse %s: %v", tc.file, err)
-		}
-		if ticket.ExpectedContextWindow != tc.budget {
-			t.Errorf("%s expected_context_window = %d, want %d", tc.file, ticket.ExpectedContextWindow, tc.budget)
-		}
+			if err := runTicketsEnsureCodeReview(epicPath, io.Discard); err != nil {
+				t.Fatal(err)
+			}
+			matches, err := filepath.Glob(filepath.Join(issues, "*-code-review.md"))
+			if err != nil || len(matches) != 1 {
+				t.Fatalf("code-review stubs = %v, %v, want one", matches, err)
+			}
+			ticket, err := schema.ParseTicket(matches[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ticket.ExpectedContextWindow != tc.budget {
+				t.Errorf("expected_context_window = %d, want %d", ticket.ExpectedContextWindow, tc.budget)
+			}
+		})
 	}
 }
 

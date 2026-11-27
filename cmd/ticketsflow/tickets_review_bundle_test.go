@@ -399,13 +399,97 @@ func TestExecute_TicketsReviewBundle_ListsDeviationsAndPostHandoffTickets(t *tes
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, want := range []string{"narrowed the thing", "proj:epic/01", "proj:epic/03", "Late fix"} {
+	for _, want := range []string{"narrowed the thing", "proj:epic/01", "- proj:epic/03 Late fix (open)\n"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("deviations.md missing %q:\n%s", want, text)
 		}
 	}
 	if strings.Contains(text, "proj:epic/02") {
 		t.Errorf("the code-review ticket itself is listed:\n%s", text)
+	}
+}
+
+func TestExecute_TicketsReviewBundle_DigestsCodeTicketsInRanges(t *testing.T) {
+	t.Parallel()
+	repo, store := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	scratch := filepath.Join(store, "proj")
+	ticket := func(id, status, typ, body string) {
+		fm := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n---\n\n# Title " + id + "\n" + body
+		writeEpicTicket(t, scratch, "epic", id+"-t.md", fm)
+	}
+	ticket("04", "done", "verify", "")
+	ticket("05", "done", "merge", "")
+	ticket("06", "cancelled", "implement", "")
+	// 01 and 03 come from the repo setup.
+	code := []string{"01", "03"}
+	for i := 7; i <= 30; i++ {
+		id := fmt.Sprintf("%02d", i)
+		ticket(id, "done", "implement", "\n## What to build\n\nbuild "+id+"\n\n## Spec deviations\n\n- deviation "+id+"\n")
+		code = append(code, id)
+	}
+	ticket("31", "done", "implement", "\n## Problem\n\nbroken thing\n")
+	ticket("32", "open", "implement", "\n## What to build\n\n"+strings.Repeat("é€", 30_000)+"\n"+
+		strings.Repeat("line\n", 3000)+"\n## Spec deviations\n\n- deviation 32\n")
+	code = append(code, "31", "32")
+
+	out := filepath.Join(t.TempDir(), "bundle")
+	if _, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out); err != nil {
+		t.Fatal(err)
+	}
+	read := func(name string) string {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(out, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	index := read("index.md")
+	if want := fmt.Sprintf("Code-changing tickets (M): %d\n", len(code)); !strings.Contains(index, want) {
+		t.Errorf("index.md missing %q:\n%s", want, index)
+	}
+
+	var listed []string
+	var all strings.Builder
+	files, err := filepath.Glob(filepath.Join(out, "tickets-*.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := 1; n <= len(files); n++ {
+		name := fmt.Sprintf("tickets-%d.md", n)
+		text := read(name)
+		all.WriteString(text)
+		if len(text) > 50*1024 || strings.Count(text, "\n") >= 2000 || !utf8.ValidString(text) {
+			t.Errorf("%s is not Read-safe: %d bytes, %d lines", name, len(text), strings.Count(text, "\n"))
+		}
+		var ids []string
+		for line := range strings.Lines(text) {
+			if rest, ok := strings.CutPrefix(line, "## proj:epic/"); ok {
+				id, _, _ := strings.Cut(rest, " ")
+				ids = append(ids, id)
+			}
+		}
+		if len(ids) == 0 || len(ids) > 12 {
+			t.Fatalf("%s holds %d tickets, want 1 to 12", name, len(ids))
+		}
+		want := fmt.Sprintf("- %s: proj:epic/%s to proj:epic/%s, %d tickets\n", name, ids[0], ids[len(ids)-1], len(ids))
+		if !strings.Contains(index, want) {
+			t.Errorf("index.md missing %q:\n%s", want, index)
+		}
+		listed = append(listed, ids...)
+	}
+	// Equal to the ascending list: every code ticket once, ranges never overlap.
+	if !slices.Equal(listed, code) {
+		t.Errorf("digest tickets = %v, want %v", listed, code)
+	}
+	for _, want := range []string{
+		"## proj:epic/07 — Title 07\nstatus: done\n", "### What to build\n\nbuild 07\n", "- deviation 07\n",
+		"- narrowed the thing\n", "### Problem\n\nbroken thing\n", "- deviation 32\n",
+		"gx tickets show proj:epic/32",
+	} {
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("digests missing %q", want)
+		}
 	}
 }
 
