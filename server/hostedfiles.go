@@ -124,7 +124,11 @@ func (h hostedFiles) resolve(w http.ResponseWriter, r *http.Request) {
 	res.Files = make([]ops.HostedResolved, 0, len(req.Candidates))
 	for _, cand := range req.Candidates {
 		out := ops.HostedResolved{Candidate: cand, Verdict: ops.HostedMissing}
-		if abs, ok := joinCandidate(cand, base, home); ok {
+		abs, ok := h.s.web.ViewerLinkPath(cand)
+		if !ok {
+			abs, ok = joinCandidate(cand, base, home)
+		}
+		if ok {
 			if hosted, ok := check.Check(abs); ok {
 				out.Verdict = ops.HostedFound
 				out.Path = hosted.Path

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import type { FileResolver } from "../files/resolve"
 import { stubResolver } from "../files/stubResolver.testutil"
+import { viewerHref } from "../files/viewerUrl"
 import { renderThemed } from "../ui/render"
 import { Markdown } from "./Markdown"
 
@@ -112,6 +113,23 @@ describe("file links", () => {
     expect(container.querySelector("a")?.getAttribute("target")).toBe("_blank")
     expect(container.textContent).toContain("nope/x.ts")
     expect(container.textContent).toContain("m")
+  })
+
+  it("opens a viewer link of this server in the same window", async () => {
+    const own = "https://gx.test:1/#/files/a.md?line=3"
+    const other = "https://other.test:1/#/files/b.md"
+    const { resolver } = stubResolver([own])
+    const { container } = renderThemed(
+      <FileLinkProvider resolver={resolver}>
+        <Markdown>{`[a](${own}) ${other}`}</Markdown>
+      </FileLinkProvider>,
+    )
+    await settle()
+    const [a, b] = Array.from(container.querySelectorAll("a"))
+    expect(a.getAttribute("href")).toBe(viewerHref(`/abs/${own}`, { line: 3 }))
+    expect(a.hasAttribute("target")).toBe(false)
+    expect(b.getAttribute("href")).toBe(other)
+    expect(b.getAttribute("target")).toBe("_blank")
   })
 
   it("renders the same output without a provider", () => {

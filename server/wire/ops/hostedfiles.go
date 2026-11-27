@@ -29,7 +29,8 @@ const (
 
 // HostedResolveRequest is the POST /v1/hosted-files/resolve body behind
 // `gx files resolve`. At most one of Session, Project and Dir is set; with none,
-// only absolute and "~/" candidates resolve.
+// only absolute and "~/" candidates resolve. A candidate that is a viewer link
+// of this server resolves to the file it names.
 type HostedResolveRequest struct {
 	Candidates []string `json:"candidates"`
 	// Session is a session id; its folder is the base.

@@ -73,6 +73,33 @@ function FileTarget({ href, children }: { href: string; children?: ReactNode }) 
   )
 }
 
+const viewerRoute = /^https:\/\/[^/?#]+\/?#\/files\//i
+
+function ExternalLink({ href, children }: { href: string; children?: ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+    </a>
+  )
+}
+
+// A full link to a viewer page. The server says whether it is its own: then it is a
+// file link, which opens in this window. Any other one stays an external link.
+function ViewerLinkTarget({ href, children }: { href: string; children?: ReactNode }) {
+  const found = useFoundFile(href)
+  if (!found?.path) return <ExternalLink href={href}>{children}</ExternalLink>
+  const query = new URLSearchParams(href.split("#")[1].split("?")[1])
+  return (
+    <FileLink
+      path={found.path}
+      line={Number(query.get("line")) || undefined}
+      heading={query.get("heading") ?? undefined}
+    >
+      {children}
+    </FileLink>
+  )
+}
+
 function Candidate({
   path,
   line,
@@ -109,11 +136,10 @@ function buildComponents(
   const components: Components = {
     a: function MarkdownLink({ href, children }) {
       if (href && /^https?:\/\//i.test(href)) {
-        return (
-          <a href={href} target="_blank" rel="noopener noreferrer">
-            {children}
-          </a>
-        )
+        if (files && viewerRoute.test(href)) {
+          return <ViewerLinkTarget href={href}>{children}</ViewerLinkTarget>
+        }
+        return <ExternalLink href={href}>{children}</ExternalLink>
       }
       const id = href?.match(siblingTicketLink)?.[1]
       if (epic && id) return <a href={`#/t/${epic}/${id}`}>{children}</a>

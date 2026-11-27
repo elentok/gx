@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/files"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -123,6 +125,40 @@ func TestResolve_DeniedAndOutsideAreMissing(t *testing.T) {
 		want := ops.HostedMissing
 		if c == cands[0] {
 			want = ops.HostedFound
+		}
+		if got[c] != want {
+			t.Errorf("%q = %q, want %q", c, got[c], want)
+		}
+	}
+}
+
+func TestResolve_OwnViewerLinkIsTheFileItNames(t *testing.T) {
+	t.Parallel()
+	f := startResolve(t, nil)
+	u, err := url.Parse(f.base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan := filepath.Join(f.repo, "docs/plan.md")
+	link := files.ViewerURL(f.base, plan)
+	byName := files.ViewerURL("https://localhost:"+u.Port(), plan) + "?line=3"
+	cands := []string{
+		link,
+		byName,
+		files.ViewerURL("https://other.example:"+u.Port(), plan),
+		files.ViewerURL("https://192.0.2.1:"+u.Port(), plan),
+		files.ViewerURL("https://localhost:1", plan),
+		files.ViewerURL(f.base, filepath.Join(f.repo, ".env")),
+	}
+	res := f.resolve(t, ops.HostedResolveRequest{Candidates: cands})
+	got := verdicts(t, res, cands)
+	for i, c := range cands {
+		want := ops.HostedMissing
+		if i < 2 {
+			want = ops.HostedFound
+			if res.Files[i].Path != plan {
+				t.Errorf("%q path = %q, want %q", c, res.Files[i].Path, plan)
+			}
 		}
 		if got[c] != want {
 			t.Errorf("%q = %q, want %q", c, got[c], want)
