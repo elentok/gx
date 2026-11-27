@@ -32,10 +32,8 @@ func SampleMachine(tmp string, env []string) Machine {
 		m.TopProc, m.TopCPU = topCPU(string(out))
 	}
 	if tmp != "" {
-		ps := exec.Command("ps", "-axo", "pid=,etime=,command=")
-		ps.Env = env
-		if out, err := ps.Output(); err == nil {
-			m.Orphans = CountOrphans(tmp, parseOrphanProcs(string(out)), syshealth.PidAlive)
+		if procs, err := liveOrphanProcs(env); err == nil {
+			m.Orphans = CountOrphans(tmp, procs, syshealth.PidAlive)
 		}
 	}
 	return m

@@ -72,14 +72,23 @@ func SweepOrphansNow(w io.Writer, tmp string, env []string) {
 	if tmp == "" {
 		return
 	}
+	procs, err := liveOrphanProcs(env)
+	if err != nil {
+		return
+	}
+	SweepOrphans(w, tmp, procs, syshealth.PidAlive,
+		func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) })
+}
+
+// liveOrphanProcs lists the live process table.
+func liveOrphanProcs(env []string) ([]OrphanProc, error) {
 	ps := exec.Command("ps", "-axo", "pid=,etime=,command=")
 	ps.Env = env
 	out, err := ps.Output()
 	if err != nil {
-		return
+		return nil, err
 	}
-	SweepOrphans(w, tmp, parseOrphanProcs(string(out)), syshealth.PidAlive,
-		func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) })
+	return parseOrphanProcs(string(out)), nil
 }
 
 // parseOrphanProcs reads `ps -axo pid=,etime=,command=` rows.
