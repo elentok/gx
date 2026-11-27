@@ -61,8 +61,9 @@ func newHealth(d Deps) *cobra.Command {
 
 func newFailures(d Deps) *cobra.Command {
 	var byFile, runs bool
+	var cDir string
 	cmd := &cobra.Command{
-		Use:   "failures [--by-file] [log [test]] | failures --runs [N]",
+		Use:   "failures [--by-file] [log [test]] | failures [-C dir] --runs [N]",
 		Short: "print the failing tests of a brief log with their full text",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
@@ -80,7 +81,12 @@ func newFailures(d Deps) *cobra.Command {
 						return briefUsageError(c, fmt.Sprintf("bad --runs count %q", args[0]))
 					}
 				}
-				if code := brief.FailureRuns(dataDir, n, c.OutOrStdout()); code != brief.ExitPass {
+				dir, err := resolveDir(d, cDir)
+				if err != nil {
+					return err
+				}
+				project := check.ProjectForDirs(d.Dirs(), dir)
+				if code := suitehealth.Runs(dataDir, project, n, c.OutOrStdout()); code != suitehealth.ExitPass {
 					return &cmdbase.ExitError{Code: code}
 				}
 				return nil
@@ -99,7 +105,8 @@ func newFailures(d Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&byFile, "by-file", false, "print one count per file instead of the failures")
-	cmd.Flags().BoolVar(&runs, "runs", false, "list the failing e2e files of the last N playwright runs (default 10)")
+	cmd.Flags().BoolVar(&runs, "runs", false, "list the failing tests of the last N gx check runs (default 10)")
+	cmd.Flags().StringVarP(&cDir, "dir", "C", "", "project directory for --runs (default: the current one)")
 	usageFlagErrors(cmd)
 	return cmd
 }

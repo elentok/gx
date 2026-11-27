@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 )
@@ -135,25 +136,63 @@ func TestBrief_FailuresByFileCountsFindingsPerFileSorted(t *testing.T) {
 	}
 }
 
-func TestBrief_FailuresRunsListsFailingE2eFilesPerRun(t *testing.T) {
+func TestBrief_FailuresRunsListsEveryKindPerCheckRun(t *testing.T) {
 	t.Parallel()
-	repo := indexOf(t,
-		brief.IndexEntry{Tool: "playwright", Exit: 1, Time: "2026-01-01T00:00:01Z", Log: "pw-run1.log"},
-		brief.IndexEntry{Tool: "go-test", Exit: 1, Time: "2026-01-01T00:00:02Z", Log: "check-test.log"},
-		brief.IndexEntry{Tool: "playwright", Exit: 1, Time: "2026-01-01T00:00:03Z", Log: "pw-run2.log"},
-		brief.IndexEntry{Tool: "playwright", Exit: 0, Time: "2026-01-01T00:00:04Z", Log: "pw-run3.log"},
-	)
-	out, code := runBriefCmd(t, repo, "failures", "--runs", "2")
-	if code != 0 {
-		t.Fatalf("exit = %d, out:\n%s", code, out)
+	repo := testutil.TempRepo(t)
+	cmdtest.RegisterWithTrunk(t, repo, "main")
+	checkDir := filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx", "check")
+	pass := func(second int) check.Record {
+		return check.Record{Time: fmt.Sprintf("2026-01-01T00:00:%02dZ", second), Scope: "changed", Branch: "topic",
+			Kinds: []check.KindRecord{{Kind: "test", Status: check.StatusPass, Log: "/logs/pass.log"}}}
 	}
-	want := "2026-01-01T00:00:03Z FAIL pause.e2e.ts\n2026-01-01T00:00:04Z PASS\n"
-	if out != want {
-		t.Errorf("want:\n%s\ngot:\n%s", want, out)
+	failed := check.Record{Time: "2026-01-01T00:00:11Z", Scope: "full", Branch: "main", Exit: 1, Kinds: []check.KindRecord{
+		{Kind: "test", Status: check.StatusFail, Log: "/logs/test.log",
+			Failed: []string{"TestBroken", "TestSluggish", "TestSluggish"}, Slow: []string{"TestSluggish"}},
+		{Kind: "e2e", Status: check.StatusFail, Log: "/logs/e2e.log", Failed: []string{"disk.e2e.ts.1. Disk"}},
+		{Kind: "lint", Status: check.StatusFail, Log: "/logs/lint.log"},
+		{Kind: "build", Status: check.StatusPass, Log: "/logs/build.log"},
+	}}
+	var rows []any
+	for i := range 10 {
+		rows = append(rows, pass(i+1))
+	}
+	writeLines(t, filepath.Join(checkDir, "p.jsonl"), append(rows, failed)...)
+	writeLines(t, filepath.Join(checkDir, "other.jsonl"), pass(59))
+
+	want := "2026-01-01T00:00:10Z changed topic PASS\n" +
+		"2026-01-01T00:00:11Z full main FAIL\n" +
+		"  test /logs/test.log\n" +
+		"    TestBroken\n" +
+		"    TestSluggish (slow)\n" +
+		"  e2e /logs/e2e.log\n" +
+		"    disk.e2e.ts.1. Disk\n" +
+		"  lint /logs/lint.log\n"
+	out, code := runBriefCmd(t, repo, "failures", "--runs", "2")
+	if code != 0 || out != want {
+		t.Errorf("exit = %d, want:\n%s\ngot:\n%s", code, want, out)
+	}
+	elsewhere := t.TempDir()
+	for _, args := range [][]string{
+		{"-C", repo, "failures", "--runs", "2"},
+		{"failures", "-C", repo, "--runs", "2"},
+	} {
+		if out, code := runBriefCmd(t, elsewhere, args...); code != 0 || out != want {
+			t.Errorf("%v: exit = %d, got:\n%s", args, code, out)
+		}
 	}
 	out, _ = runBriefCmd(t, repo, "failures", "--runs")
-	if !strings.Contains(out, "2026-01-01T00:00:01Z FAIL disk.e2e.ts epics.e2e.ts\n") || strings.Contains(out, "go-test") {
-		t.Errorf("default N should list all three playwright runs:\n%s", out)
+	if strings.Contains(out, "00:00:01Z") || !strings.Contains(out, "00:00:02Z") || strings.Contains(out, "00:00:59Z") {
+		t.Errorf("default N should list the last 10 runs of p:\n%s", out)
+	}
+}
+
+func TestBrief_FailuresRunsWithoutARecordCannotRun(t *testing.T) {
+	t.Parallel()
+	repo := testutil.TempRepo(t)
+	cmdtest.RegisterWithTrunk(t, repo, "main")
+	out, code := runBriefCmd(t, repo, "failures", "--runs")
+	if code != 2 || out != "brief: no gx check run recorded for project p\n" {
+		t.Fatalf("exit = %d, out:\n%s", code, out)
 	}
 }
 

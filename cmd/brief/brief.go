@@ -80,8 +80,9 @@ that failure and the command that re-runs it. Use it instead of rg over the
 log.
 failures --by-file [log] prints one "count file" line per file, largest first
 (a biome log: findings per file, so you see what is left). failures --runs [N]
-prints one line per run for the last N playwright runs (default 10): its time,
-then FAIL and the failing e2e files, or PASS.
+lists the last N gx check runs of the project (default 10), oldest first: time,
+scope, branch, PASS or FAIL. A failed run lists each failed kind with its check
+log and failing tests; "(slow)" marks a test that only broke the slow limit.
 
 health [--limit N] [--all-runs] prints the first-attempt pass rate of full
 trunk gx check runs and the current streak, the tests that failed then passed
