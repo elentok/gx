@@ -103,7 +103,7 @@ func (p namer) typeRename(dir, id string, seq uint64, command string) error {
 		}
 		return errRenameSkip
 	}
-	return run.typeStepWith(0, command, imageSet{})
+	return run.TypeStep(0, command)
 }
 
 // holdRename follows a Blocked chat's status stream and types the held rename

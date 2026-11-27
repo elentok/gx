@@ -196,6 +196,45 @@ func TestTarget_CancelStopsTheKeys(t *testing.T) {
 	}
 }
 
+func TestTarget_WithHeldLocksOnceAroundFn(t *testing.T) {
+	h := holdInput(t)
+	locks, releases := 0, 0
+	tg := h.target(t, harness.ClaudeTyping())
+	tg.Lock = func() (func(), error) {
+		locks++
+		return func() { releases++ }, nil
+	}
+
+	err := tg.WithHeld(func() error {
+		if tg.Held == nil || releases != 0 {
+			t.Errorf("held = %t, releases = %d, want the lock held", tg.Held != nil, releases)
+		}
+		return tg.Submit("under the held lock")
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.waitSubmitted("\"under the held lock\"\n")
+	if locks != 1 || releases != 1 {
+		t.Errorf("locks = %d, releases = %d, want 1 and 1", locks, releases)
+	}
+
+	boom := errors.New("boom")
+	if err := tg.WithHeld(func() error { return boom }); !errors.Is(err, boom) {
+		t.Errorf("WithHeld() error = %v, want fn's", err)
+	}
+	if locks != 2 || releases != 2 {
+		t.Errorf("after a failing fn: locks = %d, releases = %d, want 2 and 2", locks, releases)
+	}
+
+	busy := errors.New("busy")
+	tg.Lock = func() (func(), error) { return nil, busy }
+	ran := false
+	if err := tg.WithHeld(func() error { ran = true; return nil }); !errors.Is(err, busy) || ran {
+		t.Errorf("WithHeld() with a failing lock: error = %v, ran fn = %t", err, ran)
+	}
+}
+
 func TestDeliver_NudgesASwallowedFirstEnterOnce(t *testing.T) {
 	h := holdInput(t)
 	h.Control(agentfake.Control{Action: agentfake.ActionSwallowEnter})

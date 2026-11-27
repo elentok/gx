@@ -276,69 +276,76 @@ func (f *firstPrompt) deliver(prompt string) error {
 	if f.vimRestarted(c, prompt) {
 		return nil
 	}
-	// A slash prompt skips the Idle check on purpose: the ready report can arrive
-	// while the session is still Starting, so only Blocked refuses.
-	slash := strings.HasPrefix(prompt, "/")
-	if w, err := c.Watched(); slash && err == nil && w != nil && w.Status.State == harness.Blocked {
+	if strings.HasPrefix(prompt, "/") {
+		return f.deliverFirstSlash(c, prompt)
+	}
+	return f.typePrompt(c, prompt, nil)
+}
+
+// deliverFirstSlash is deliver for a slash prompt: a Blocked session refuses it,
+// and a claude session's transcript has to prove it arrived. It skips the Idle
+// check on purpose: the ready report can arrive while the session is still
+// Starting.
+func (f *firstPrompt) deliverFirstSlash(c *holder.HolderClient, prompt string) error {
+	if w, err := c.Watched(); err == nil && w != nil && w.Status.State == harness.Blocked {
 		return errSessionBlocked
 	}
-	var source func() (string, bool, error)
-	if slash {
-		source = f.launchSource() // counts before the first send
-	}
-	_, turn, err := c.Status()
-	if err != nil {
-		return err
-	}
-	// Before the draft clear: vim NORMAL has to reach INSERT first. The nudge
-	// runs the same step again, which presses nothing once in INSERT.
-	// The first Submit inherits this lock, so the clear and the first type are one unit.
-	unlock, err := lockTyping(f.p, f.id, f.cancel)
-	if err != nil {
-		return err
-	}
-	// The batch ends with the first Submit's Enter, or on any error return.
-	release, err := deliver.HoldInput(c, unlock)
-	if err != nil {
-		return err
-	}
-	p := f.target(c, turn)
-	f.firstImages().onto(p)
-	p.Held = release
-	defer p.ReleaseHeld()
-	if !f.typing().ReadyToType(f.p.projects.TypingIO(f.dir, c, "first-prompt")) {
-		return claudeui.ErrNotReadyToType
-	}
-	if f.prefillShown(p, prompt) {
-		// The launch put the prompt in the input: clearing would erase it and
-		// typing would double it. Enter alone sends it; a nudge that finds the
-		// screen unchanged clears and types it in full.
-		p.SkipType = true
-	}
-	// A swallowed first Enter is pressed again after seconds, not after the
-	// grace: a person who started this chat is watching an empty page.
-	policy := f.p.deliverPolicy(f.dir, prompt, cmp.Or(f.p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), "")
-	policy.Draft = nil // the first prompt never clears a draft
-	policy.Caps.Settle = min(sendSettle, policy.Caps.Grace)
-	policy.Launch = f.launchCaps(policy.Slash)
-	// A nudge means the first Enter did not start the turn. The pane at that
-	// moment shows whether the text landed (Enter lost) or never did.
-	typedAt := time.Now()
-	policy.Report = func(d claudeui.NudgeDecision) {
-		screen, _ := p.Screen()
-		f.log.Info("first prompt nudge", "decision", string(d), "since_deliver", time.Since(typedAt).Round(time.Millisecond).String(), "screen", screen)
-	}
-	err = deliver.Deliver(p, prompt, policy)
-	switch {
-	case f.p.sessions.Watches.IsStopped() && err != nil:
-		return nil
-	case slash && source != nil && (err == nil || errors.Is(err, deliver.ErrMaybeUnsent)):
+	source := f.launchSource() // counts before the first send
+	return f.typePrompt(c, prompt, func(err error) error {
+		if source == nil || (err != nil && !errors.Is(err, deliver.ErrMaybeUnsent)) {
+			return err
+		}
 		if err != nil {
 			f.log.Info("slash first prompt undecided; the launch proof decides", "err", err)
 		}
 		return f.proveDelivered(c, prompt, source)
+	})
+}
+
+// typePrompt types the first prompt. then, when set, settles Deliver's result;
+// a failed Deliver on a stopping server is dropped without it.
+func (f *firstPrompt) typePrompt(c *holder.HolderClient, prompt string, then func(error) error) error {
+	_, turn, err := c.Status()
+	if err != nil {
+		return err
 	}
-	return err
+	p := f.target(c, turn)
+	// Before the draft clear: vim NORMAL has to reach INSERT first. The nudge
+	// runs the same step again, which presses nothing once in INSERT.
+	// The first Submit inherits this lock, so the clear and the first type are
+	// one unit; the batch ends with that Submit's Enter, or on any error return.
+	return p.WithHeld(func() error {
+		f.firstImages().onto(p)
+		if !f.typing().ReadyToType(f.p.projects.TypingIO(f.dir, c, "first-prompt")) {
+			return claudeui.ErrNotReadyToType
+		}
+		if f.prefillShown(p, prompt) {
+			// The launch put the prompt in the input: clearing would erase it and
+			// typing would double it. Enter alone sends it; a nudge that finds the
+			// screen unchanged clears and types it in full.
+			p.SkipType = true
+		}
+		// A swallowed first Enter is pressed again after seconds, not after the
+		// grace: a person who started this chat is watching an empty page.
+		policy := f.p.deliverPolicy(f.dir, prompt, cmp.Or(f.p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), policyOpts{noDraftClear: true})
+		policy.Caps.Settle = min(sendSettle, policy.Caps.Grace)
+		policy.Launch = f.launchCaps(policy.Slash)
+		// A nudge means the first Enter did not start the turn. The pane at that
+		// moment shows whether the text landed (Enter lost) or never did.
+		typedAt := time.Now()
+		policy.Report = func(d claudeui.NudgeDecision) {
+			screen, _ := p.Screen()
+			f.log.Info("first prompt nudge", "decision", string(d), "since_deliver", time.Since(typedAt).Round(time.Millisecond).String(), "screen", screen)
+		}
+		err := deliver.Deliver(p, prompt, policy)
+		switch {
+		case f.p.sessions.Watches.IsStopped() && err != nil:
+			return nil
+		case then != nil:
+			return then(err)
+		}
+		return err
+	})
 }
 
 // launchCaps is the launch retype window: the config's LaunchTimings map onto
@@ -443,12 +450,10 @@ func (f *firstPrompt) typing() harness.Typing {
 // target is the first prompt's Target. A turn has started once the holder's
 // Turn passes the one seen before typing.
 func (f *firstPrompt) target(c *holder.HolderClient, turn int) *deliver.Target {
-	return &deliver.Target{
-		C: c, Typing: f.typing(), IO: f.p.projects.TypingIO(f.dir, c, "first-prompt-nudge"),
-		Cancel: f.cancel, OnTyped: f.markTyped,
-		Lock:  func() (func(), error) { return lockTyping(f.p, f.id, f.cancel) },
-		Start: func(timeout time.Duration) (bool, error) { return f.waitStart(c, turn, timeout) },
-	}
+	t := newTarget(f.p, f.dir, c, "first-prompt-nudge", f.cancel)
+	t.Cancel, t.OnTyped = f.cancel, f.markTyped
+	t.Start = func(timeout time.Duration) (bool, error) { return f.waitStart(c, turn, timeout) }
+	return t
 }
 
 func (f *firstPrompt) waitStart(c *holder.HolderClient, turn int, timeout time.Duration) (bool, error) {

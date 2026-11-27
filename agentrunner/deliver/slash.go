@@ -41,6 +41,9 @@ type SlashCaps struct {
 	// after the Enter, polling every WatchPoll (50ms when zero). Codex draws its
 	// marker on screen only. Zero watches nothing.
 	Watch, WatchPoll time.Duration
+	// IgnoreUnknown never fails the send on Marker: a launch send's retype
+	// window decides instead.
+	IgnoreUnknown bool
 }
 
 // DefaultSlashCaps are the slash timings.
@@ -219,14 +222,12 @@ type slashSend struct {
 	chips    int
 	caps     SlashCaps
 	baseline []string
-	launch   bool
 }
 
 // unknown fails the send when the pane shows the unknown-command marker
-// (claude's with our token) that the baseline did not. A launch send never
-// fails here: its retype window decides.
+// (claude's with our token) that the baseline did not, unless the caps ignore it.
 func (s *slashSend) unknown(rows []string) error {
-	if s.launch {
+	if s.caps.IgnoreUnknown {
 		return nil
 	}
 	marker := cmp.Or(s.caps.Marker, claudeui.UnknownCommandMarker+" "+firstToken(s.text))
@@ -313,11 +314,11 @@ type typeSubmitter interface {
 // deliverSlash types the command once and presses the submit key once. After
 // the settle it presses again only on a trusted read whose box row still shows
 // gx's text. It never retypes.
-func deliverSlash(t Input, text string, caps SlashCaps, report func(claudeui.NudgeDecision), launch bool) error {
+func deliverSlash(t Input, text string, caps SlashCaps, report func(claudeui.NudgeDecision)) error {
 	if !readyToType(t) {
 		return fmt.Errorf("%w: %w", claudeui.ErrStuckSubmission, claudeui.ErrNotReadyToType)
 	}
-	s := &slashSend{t: t, text: text, chips: t.ImageCount(), caps: caps, launch: launch}
+	s := &slashSend{t: t, text: text, chips: t.ImageCount(), caps: caps}
 	readBaseline := func() {
 		if caps.Settle > 0 || caps.Watch > 0 {
 			s.baseline, _, _ = t.ReadRows()

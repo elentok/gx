@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 
@@ -40,22 +41,42 @@ func (p *Prompt) deliverSend(dir, text string, imgs imageSet) error {
 	}
 	// Input from before gx typed is not a reason to stop.
 	run.ClearPersonTyped()
-	policy := p.deliverPolicy(dir, text, cmp.Or(p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), "send nudge")
+	policy := p.deliverPolicy(dir, text, cmp.Or(p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace), policyOpts{report: "send nudge"})
 	// A person is waiting on a chat send: press a swallowed Enter after seconds, not after the grace.
 	policy.Caps.Settle = min(sendSettle, policy.Caps.Grace)
-	id := filepath.Base(dir)
-	t := &deliver.Target{C: run.Holder(), Typing: p.projects.SessionTyping(dir), IO: p.projects.TypingIO(dir, run.Holder(), "send"),
-		Lock:  func() (func(), error) { return lockTyping(p, id, nil) },
-		Start: func(timeout time.Duration) (bool, error) { return waitRunStart(run, timeout) }}
+	t := newTarget(p, dir, run.Holder(), "send", nil)
+	t.Start = func(timeout time.Duration) (bool, error) { return waitRunStart(run, timeout) }
 	imgs.onto(t)
 	return deliver.Deliver(t, text, policy)
 }
 
-// deliverPolicy is deliver.PolicyFor(text) with the draft hooks, the nudge
-// grace and the slash settle of the config; report names the nudge log line.
-func (p *Prompt) deliverPolicy(dir, text string, grace time.Duration, report string) deliver.Policy {
+// newTarget is the Target of a send into the session in dir, over c: the
+// harness's typing and the chat's typing lock, whose wait cancel ends. caller
+// names the sender in the typing log. The caller sets Start. A plain function,
+// so Prompt's method count stays down.
+func newTarget(p *Prompt, dir string, c *holder.HolderClient, caller string, cancel <-chan struct{}) *deliver.Target {
+	id := filepath.Base(dir)
+	return &deliver.Target{
+		C: c, Typing: p.projects.SessionTyping(dir), IO: p.projects.TypingIO(dir, c, caller),
+		Lock: func() (func(), error) { return lockTyping(p, id, cancel) },
+	}
+}
+
+// policyOpts is what differs between the senders' policies.
+type policyOpts struct {
+	// report names the nudge log line; empty sets no Report.
+	report string
+	// noDraftClear leaves the input as it is: the first prompt never clears a draft.
+	noDraftClear bool
+}
+
+// deliverPolicy is deliver.PolicyFor(text) with the nudge grace and the slash
+// settle of the config, and the draft hooks and nudge log line opts ask for.
+func (p *Prompt) deliverPolicy(dir, text string, grace time.Duration, opts policyOpts) deliver.Policy {
 	policy := deliver.PolicyFor(text)
-	policy.Draft = p.draftHooks(dir)
+	if !opts.noDraftClear {
+		policy.Draft = p.draftHooks(dir)
+	}
 	policy.Caps.Grace = grace
 	if policy.Slash != nil {
 		kind := agentrunner.Kind("")
@@ -65,8 +86,10 @@ func (p *Prompt) deliverPolicy(dir, text string, grace time.Duration, report str
 		caps := deliver.SlashCapsFor(kind, cmp.Or(p.cfg.ActionSlashSettle, DefaultActionSlashSettle), deliver.DefaultSlashCaps.Gap, codexSlashWatch)
 		policy.Slash = &caps
 	}
-	policy.Report = func(d claudeui.NudgeDecision) {
-		p.log.Info(report, "session", filepath.Base(dir), "decision", string(d))
+	if opts.report != "" {
+		policy.Report = func(d claudeui.NudgeDecision) {
+			p.log.Info(opts.report, "session", filepath.Base(dir), "decision", string(d))
+		}
 	}
 	return policy
 }

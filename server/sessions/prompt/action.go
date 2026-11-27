@@ -112,10 +112,6 @@ type actionRun struct {
 	// status carried a different one, and cleared at each step.
 	convID      string
 	convChanged bool
-	// What the step's start signal saw, cleared at each step: a running turn, a
-	// Blocked state, or the signal that ended it on the spot.
-	sawWorking, wentBlocked bool
-	ended                   string
 	// personTyped is set once a person's own key or paste reaches the session.
 	personTyped bool
 	// gate, when set, runs under the typing lock before typeStepWith types; an
@@ -232,67 +228,77 @@ func (r *actionRun) ClearPersonTyped()            { r.personTyped = false }
 
 // TypeStep types one prompt and presses its Enter, without waiting.
 func (r *actionRun) TypeStep(i int, prompt string) error {
-	return r.typeStepWith(i, prompt, imageSet{})
+	_, err := r.typeStepWith(i, prompt, imageSet{})
+	return err
+}
+
+// stepStart is how a typed step began, as its start signal saw it: a running
+// turn, a Blocked state, or the signal that ended it on the spot. All zero means
+// the signal saw none of these.
+type stepStart struct {
+	working, blocked bool
+	ended            string
 }
 
 // typeStepWith is TypeStep that pastes imgs after the draft check and before
-// the prompt. The lock, the draft clear, the paste, the keys and the nudges
-// are deliver.Deliver's; the run's status watch is its start signal.
-func (r *actionRun) typeStepWith(i int, prompt string, imgs imageSet) error {
+// the prompt, and returns how the step began. The lock, the draft clear, the
+// paste, the keys and the nudges are deliver.Deliver's; the run's status watch
+// is its start signal.
+func (r *actionRun) typeStepWith(i int, prompt string, imgs imageSet) (stepStart, error) {
 	id := filepath.Base(r.dir)
 	slash := strings.HasPrefix(prompt, "/")
-	t := &deliver.Target{C: r.holder, Typing: r.p.projects.SessionTyping(r.dir), IO: r.p.projects.TypingIO(r.dir, r.holder, "action-step"),
-		Cancel: r.Cancel, OnTyped: r.OnTyped,
-		Lock:  func() (func(), error) { return lockTyping(r.p, id, r.Cancel) },
-		Start: func(timeout time.Duration) (bool, error) { return r.waitStepStart(timeout, slash) }}
+	var start stepStart
+	t := newTarget(r.p, r.dir, r.holder, "action-step", r.Cancel)
+	t.Cancel, t.OnTyped = r.Cancel, r.OnTyped
+	t.Start = func(timeout time.Duration) (bool, error) { return r.waitStepStart(timeout, slash, &start) }
 	imgs.onto(t)
-	if r.gate != nil {
+	send := func() error {
+		r.convChanged = false
+		r.p.log.Info("action step typing", "session", id, "step", i, "len", len(prompt), "head", PromptHead(prompt))
+		policy := r.p.deliverPolicy(r.dir, prompt, r.started, policyOpts{report: "action step nudge"})
+		if err := deliver.Deliver(t, prompt, policy); err != nil {
+			return err
+		}
+		r.p.log.Info("action step typed", "session", id, "step", i)
+		return nil
+	}
+	var err error
+	if r.gate == nil {
+		err = send()
+	} else {
 		// The gate runs under the lock; Deliver's first keys take it over.
-		unlock, err := lockTyping(r.p, id, r.Cancel)
-		if err != nil {
-			return err
-		}
-		release, err := deliver.HoldInput(r.holder, unlock)
-		if err != nil {
-			return err
-		}
-		t.Held = release
-		defer t.ReleaseHeld()
-		if err := r.gate(); err != nil {
-			return err
-		}
+		err = t.WithHeld(func() error {
+			if err := r.gate(); err != nil {
+				return err
+			}
+			return send()
+		})
 	}
-	r.convChanged, r.sawWorking, r.wentBlocked, r.ended = false, false, false, ""
-	r.p.log.Info("action step typing", "session", id, "step", i, "len", len(prompt), "head", PromptHead(prompt))
-	policy := r.p.deliverPolicy(r.dir, prompt, r.started, "action step nudge")
-	if err := deliver.Deliver(t, prompt, policy); err != nil {
-		return err
-	}
-	r.p.log.Info("action step typed", "session", id, "step", i)
-	return nil
+	return start, err
 }
 
 // waitStepStart is a step's start signal for Deliver. A running turn is a
 // start; so is a Blocked state (the prompt was sent) and a person's own input.
-// A slash step also starts on a new conversation id while Idle (`/clear`).
-func (r *actionRun) waitStepStart(timeout time.Duration, slash bool) (bool, error) {
+// A slash step also starts on a new conversation id while Idle (`/clear`). It
+// notes in start what it saw.
+func (r *actionRun) waitStepStart(timeout time.Duration, slash bool, start *stepStart) (bool, error) {
 	timer := time.After(timeout)
 	for {
 		expired, signal, err := r.NextStatus(timer)
 		switch {
 		case errors.Is(err, ErrWentBlocked):
-			r.wentBlocked = true
+			start.blocked = true
 			return true, nil
 		case err != nil:
 			return false, err
 		case signal != "":
-			r.ended = signal
+			start.ended = signal
 			return true, nil
 		case r.TurnRunning():
-			r.sawWorking = true
+			start.working = true
 			return true, nil
 		case slash && r.Promptable() && r.convChanged:
-			r.ended = signalNewConv
+			start.ended = signalNewConv
 			return true, nil
 		case expired:
 			return false, nil
@@ -303,14 +309,15 @@ func (r *actionRun) waitStepStart(timeout time.Duration, slash bool) (bool, erro
 // Step types one prompt and waits for it to end.
 func (r *actionRun) Step(i int, prompt string) error {
 	begin := time.Now()
-	if err := r.TypeStep(i, prompt); err != nil {
+	start, err := r.typeStepWith(i, prompt, imageSet{})
+	if err != nil {
 		if errors.Is(err, claudeui.ErrStartTimeout) || errors.Is(err, claudeui.ErrStuckSubmission) {
 			r.p.log.Info("action step done", "session", filepath.Base(r.dir), "step", i, "signal", signalStartTimeout, "elapsed", time.Since(begin))
 			return fmt.Errorf("step %d: %w", i, err)
 		}
 		return err
 	}
-	signal, err := r.waitForStepEnd()
+	signal, err := r.waitForStepEnd(start)
 	r.p.log.Info("action step done", "session", filepath.Base(r.dir), "step", i, "signal", signal, "elapsed", time.Since(begin))
 	if err != nil {
 		return fmt.Errorf("step %d: %w", i, err)
@@ -364,21 +371,21 @@ func (r *actionRun) NextStatus(timer <-chan time.Time) (expired bool, signal str
 	}
 }
 
-// waitForStepEnd waits for a typed step to end, after Deliver's start signal
-// has noted how it began. A running turn ends on the following Idle (read as
-// promptable: a finished turn that left a background task running stays
-// Working and never turns Idle). A command that never showed a turn ends on
-// Deliver's settle, which already pressed any Enter it needed.
-func (r *actionRun) waitForStepEnd() (string, error) {
+// waitForStepEnd waits for a typed step that began as start to end. A running
+// turn ends on the following Idle (read as promptable: a finished turn that left
+// a background task running stays Working and never turns Idle). A command that
+// never showed a turn ends on Deliver's settle, which already pressed any Enter
+// it needed.
+func (r *actionRun) waitForStepEnd(start stepStart) (string, error) {
 	if err := r.CatchUp(); err != nil {
 		return "", err
 	}
 	switch {
-	case r.ended != "":
-		return r.ended, nil
-	case r.wentBlocked:
+	case start.ended != "":
+		return start.ended, nil
+	case start.blocked:
 		return "", ErrWentBlocked
-	case r.sawWorking || r.TurnRunning():
+	case start.working || r.TurnRunning():
 	default:
 		return signalSettle, nil
 	}

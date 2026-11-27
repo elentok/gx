@@ -61,7 +61,9 @@ func deliverLaunch(t Input, text string, p Policy) error {
 	marker := cmp.Or(lc.Marker, claudeui.UnknownCommandMarker)
 	send := func() error {
 		if p.Slash != nil {
-			return deliverSlash(t, text, *p.Slash, p.Report, true)
+			caps := *p.Slash
+			caps.IgnoreUnknown = true
+			return deliverSlash(t, text, caps, p.Report)
 		}
 		return deliverTurn(t, text, p)
 	}

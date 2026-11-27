@@ -88,6 +88,25 @@ func (t *Target) acquire() (func(), error) {
 	if t.Held != nil {
 		return t.ReleaseHeld, nil
 	}
+	return t.lockAndHold()
+}
+
+// WithHeld runs fn with the typing lock held and gx the input owner, so what fn
+// does before it types is one unit with the typing. The first Submit inside fn
+// takes the hold over and releases it; otherwise it ends when fn returns. t must
+// not already hold a lock.
+func (t *Target) WithHeld(fn func() error) error {
+	release, err := t.lockAndHold()
+	if err != nil {
+		return err
+	}
+	t.Held = release
+	defer t.ReleaseHeld()
+	return fn()
+}
+
+// lockAndHold takes Lock and begins the input batch.
+func (t *Target) lockAndHold() (func(), error) {
 	release := func() {}
 	if t.Lock != nil {
 		var err error
@@ -345,7 +364,7 @@ func Deliver(t Input, text string, policy Policy) error {
 		return deliverLaunch(t, text, policy)
 	}
 	if policy.Slash != nil {
-		return deliverSlash(t, text, *policy.Slash, policy.Report, false)
+		return deliverSlash(t, text, *policy.Slash, policy.Report)
 	}
 	return deliverTurn(t, text, policy)
 }
