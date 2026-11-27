@@ -35,6 +35,7 @@ func TestLint(t *testing.T) {
 		{"hex in attr", page("", `<section style="color:#ff0000" data-mock-state="a" data-mock-width="1"></section>`), RuleColor},
 		{"rgba", page(`<style>p{color:rgba(0,0,0,.5)}</style>`, okBody), RuleColor},
 		{"hsl", page(`<style>p{color:hsl(0 0% 0%)}</style>`, okBody), RuleColor},
+		{"hsla", page(`<style>p{color:hsla(0 0% 0% / .5)}</style>`, okBody), RuleColor},
 		{"named color", page(`<style>p{color:white}</style>`, okBody), RuleColor},
 		{"root outside exempt block", page(`<style>:root{--c:red}</style>`, okBody), RuleColor},
 		{"system-ui", page(`<style>p{font-family:system-ui}</style>`, okBody), RuleSystemUI},
