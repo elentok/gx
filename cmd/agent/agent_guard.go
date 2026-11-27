@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/spf13/cobra"
 )
@@ -134,7 +135,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 		SilenceErrors: true,
 		RunE: func(c *cobra.Command, _ []string) error {
 			editTool := "the Edit or Write tool"
-			if harnessName == agentCodex {
+			if harnessName == agentsession.Codex {
 				editTool = "apply_patch"
 			}
 			raw, err := io.ReadAll(c.InOrStdin())
@@ -158,7 +159,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 			return &cmdbase.ExitError{Code: guardBashExitCode}
 		},
 	}
-	cmd.Flags().StringVar(&harnessName, "harness", agentClaude, `the harness running the hook: "claude" or "codex"`)
+	cmd.Flags().StringVar(&harnessName, "harness", agentsession.Claude, `the harness running the hook: "claude" or "codex"`)
 	return cmd
 }
 

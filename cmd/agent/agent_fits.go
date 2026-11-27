@@ -1,16 +1,15 @@
 package agent
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/ralphloop/agent"
-	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/nativerunner/holder"
@@ -95,35 +94,9 @@ func runAgentFits(d Deps, out io.Writer, agentKind, session, cwd, stepName strin
 // readServerAutoAdvance reads the switch live from the server. A session the
 // server does not list is an error, so the caller stops instead of chaining.
 func readServerAutoAdvance(dirs config.Dirs, sessionID string) (bool, error) {
-	s, err := findServerSession(dirs, sessionID)
+	s, err := agentsession.ServerSession(dirs, sessionID)
 	if err != nil {
 		return false, err
 	}
 	return s.AutoAdvance, nil
-}
-
-// readServerHarness reads a gx session's harness name from the server.
-func readServerHarness(dirs config.Dirs, sessionID string) (string, error) {
-	s, err := findServerSession(dirs, sessionID)
-	if err != nil {
-		return "", err
-	}
-	return s.Harness, nil
-}
-
-func findServerSession(dirs config.Dirs, sessionID string) (wire.SessionInfo, error) {
-	cl, err := cmdbase.ServerClient(dirs)
-	if err != nil {
-		return wire.SessionInfo{}, err
-	}
-	sessions, err := cl.Sessions.List(context.Background())
-	if err != nil {
-		return wire.SessionInfo{}, fmt.Errorf("reading gx session %s: %w", sessionID, err)
-	}
-	for _, s := range sessions {
-		if s.ID == sessionID {
-			return s, nil
-		}
-	}
-	return wire.SessionInfo{}, fmt.Errorf("gx session %s not found on the server", sessionID)
 }

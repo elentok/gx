@@ -5,6 +5,7 @@ package tickets
 import (
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
@@ -20,6 +21,10 @@ type Deps struct {
 	cmdbase.Env
 	// OpenTab opens the full-screen UI at a tab (bare `gx tickets`).
 	OpenTab func(nav.TabID) error
+	// ReadSessionHarness reads a gx session's harness name from the server.
+	ReadSessionHarness func(sessionID string) (string, error)
+	// Now is the clock of `summary add`; nil means time.Now.
+	Now func() time.Time
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }
@@ -41,6 +46,7 @@ func New(d Deps, extra ...*cobra.Command) *cobra.Command {
 		newTicketsSchemaCmd(),
 		newTicketsAddCmd(d),
 		newTicketsSectionCmd(d),
+		newTicketsSummaryCmd(d),
 		newTicketsMoveCmd(d),
 		newTicketsCloseCmd(d),
 		newTicketsValidateCmd(d),

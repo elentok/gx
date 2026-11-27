@@ -7,9 +7,9 @@ import (
 
 var inlinedSummaryFormat = []string{
 	"](../gx-local-tracker.md#iteration-summaries)",
-	"`### <session id> — <RFC 3339 time",
+	"`gx tickets summary add <addr>",
+	"--did", "--went-wrong", "--decisions", "--left", "--red-first",
 	"`Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`",
-	`gx tickets section <addr> "Iteration summaries" -`,
 }
 
 var editOnlyRule = []string{"`sed -i`", "Write the file first", "one command per call"}

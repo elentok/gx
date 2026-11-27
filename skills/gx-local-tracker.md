@@ -593,11 +593,19 @@ loader fail on a file it merely observes rather than one it produced.
 ## Iteration summaries
 
 Every iteration agent, of any ticket type, appends one entry to its own ticket's `## Iteration
-summaries` section before it reports `finished`. The entry is a `### <session id> — <RFC 3339 time> —
-agent` heading and five bullets: `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`, one line each.
+summaries` section before it reports `finished`, with `gx tickets summary add <addr>` and one flag
+per bullet:
+
+```
+gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'
+```
+
+The five bullets are `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`, one line each.
+Single-quote the values, so the shell expands nothing in them. gx writes the entry's heading (session
+id, time, `agent`), creates the section when it is missing and keeps earlier entries. It takes the
+session id from the agent's env; when it finds none or two, it refuses and `--session-id` overrides.
 `Red-first` is `yes`, `no: <reason>` or `n/a: <reason>`; `gx tickets set --iteration-status finished`
-is refused when the newest agent entry lacks it. Rewrite the
-whole section with `gx tickets section <addr> "Iteration summaries" -`, keeping the earlier entries.
+is refused when the newest agent entry lacks it.
 `Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.
 gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted
 holder, a nudge). A missing summary never blocks finishing or pauses the ticket. A relaunched

@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/config"
@@ -14,14 +15,6 @@ import (
 	"github.com/elentok/gx/transcript"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/spf13/cobra"
-)
-
-const (
-	agentClaude = "claude"
-	agentCodex  = "codex"
-
-	claudeSessionEnvVar = "CLAUDE_CODE_SESSION_ID"
-	codexThreadEnvVar   = "CODEX_THREAD_ID"
 )
 
 // Deps is the runtime context of every command in this package.
@@ -52,7 +45,7 @@ func DefaultDeps(dirs config.Dirs, roots sessionlookup.Roots) Deps {
 			return codexsession.LastContextTokensIn(roots.CodexHome, cwd, sessionID)
 		},
 		ReadAutoAdvance:    func(sessionID string) (bool, error) { return readServerAutoAdvance(dirs, sessionID) },
-		ReadSessionHarness: func(sessionID string) (string, error) { return readServerHarness(dirs, sessionID) },
+		ReadSessionHarness: func(sessionID string) (string, error) { return agentsession.ServerHarness(dirs, sessionID) },
 	}
 }
 
@@ -121,51 +114,36 @@ func newAgentContextWindowCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-// agentCandidate is one provider that appears to have a session active, per
-// the env vars gx knows how to read (or the --agent/--session overrides).
-type agentCandidate struct {
-	agent     string
-	sessionID string
-}
-
-// detectAgentCandidates finds which provider(s) look active. With --agent
-// set, only that provider is considered (its session id from --session or
-// its own env var); otherwise every provider whose env var is non-empty is a
-// candidate, so the caller can tell "none", "one", and "both" apart.
-func detectAgentCandidates(d Deps, agent, session string) ([]agentCandidate, error) {
+// resolveSession picks the session to read: the --agent/--session override, or
+// the one the env names.
+func resolveSession(d Deps, agent, session string) (agentsession.Session, error) {
+	none := agentsession.Session{}
 	if agent != "" {
-		if agent != agentClaude && agent != agentCodex {
-			return nil, fmt.Errorf(`invalid --agent %q: want "claude" or "codex"`, agent)
+		if agent != agentsession.Claude && agent != agentsession.Codex {
+			return none, fmt.Errorf(`invalid --agent %q: want "claude" or "codex"`, agent)
 		}
-		sessionID := session
-		if sessionID == "" {
-			sessionID = d.Getenv(envVarFor(agent))
+		id := session
+		if id == "" {
+			id = d.Getenv(agentsession.EnvVar(agent))
 		}
-		if sessionID == "" {
-			return nil, fmt.Errorf("no session id for --agent %s: pass --session or set %s", agent, envVarFor(agent))
+		if id == "" {
+			return none, fmt.Errorf("no session id for --agent %s: pass --session or set %s", agent, agentsession.EnvVar(agent))
 		}
-		return []agentCandidate{{agent, sessionID}}, nil
+		return agentsession.Session{Agent: agent, ID: id}, nil
 	}
 
 	if session != "" {
-		return nil, fmt.Errorf("--session requires --agent")
+		return none, fmt.Errorf("--session requires --agent")
 	}
 
-	var candidates []agentCandidate
-	if id := d.Getenv(claudeSessionEnvVar); id != "" {
-		candidates = append(candidates, agentCandidate{agentClaude, id})
+	s, err := agentsession.Detect(agentsession.Source{Getenv: d.Getenv, ReadSessionHarness: d.ReadSessionHarness})
+	switch {
+	case errors.Is(err, agentsession.ErrNone):
+		return none, fmt.Errorf("%w, or pass --agent/--session", err)
+	case errors.Is(err, agentsession.ErrAmbiguous):
+		return none, fmt.Errorf("%w; pass --agent to disambiguate", err)
 	}
-	if id := d.Getenv(codexThreadEnvVar); id != "" {
-		candidates = append(candidates, agentCandidate{agentCodex, id})
-	}
-	return candidates, nil
-}
-
-func envVarFor(agent string) string {
-	if agent == agentCodex {
-		return codexThreadEnvVar
-	}
-	return claudeSessionEnvVar
+	return s, err
 }
 
 // runAgentContextWindow resolves the active agent session (auto-detected via
@@ -181,60 +159,21 @@ func runAgentContextWindow(d Deps, agent, session, cwdOverride string) (int, err
 		}
 	}
 
-	candidates, err := detectAgentCandidates(d, agent, session)
+	s, err := resolveSession(d, agent, session)
 	if err != nil {
 		return 0, err
 	}
-	if len(candidates) > 1 {
-		candidates, err = pickByGXSession(d, candidates)
-		if err != nil {
-			return 0, err
-		}
-	}
-	switch len(candidates) {
-	case 0:
-		return 0, fmt.Errorf("no agent session detected: set %s or %s, or pass --agent/--session", claudeSessionEnvVar, codexThreadEnvVar)
-	case 1:
-		// fall through
+	switch s.Agent {
+	case agentsession.Claude:
+		return readClaudeContextWindow(d, cwd, s.ID)
 	default:
-		return 0, fmt.Errorf("ambiguous agent session: both %s and %s are set; pass --agent to disambiguate", claudeSessionEnvVar, codexThreadEnvVar)
-	}
-
-	c := candidates[0]
-	switch c.agent {
-	case agentClaude:
-		return readClaudeContextWindow(d, cwd, c.sessionID)
-	default:
-		return readCodexContextWindow(d, cwd, c.sessionID)
+		return readCodexContextWindow(d, cwd, s.ID)
 	}
 }
 
 // errCodexNoUsage marks a verified Codex session with no token_count yet;
 // only --fits maps it to 0 used tokens.
 var errCodexNoUsage = errors.New("no context usage yet")
-
-// pickByGXSession settles both-variables-set by the harness of the gx session
-// the command runs in. Without GX_AGENT_SESSION it keeps the ambiguity.
-func pickByGXSession(d Deps, candidates []agentCandidate) ([]agentCandidate, error) {
-	id := d.Getenv(holder.AgentSessionEnv)
-	if id == "" || d.ReadSessionHarness == nil {
-		return candidates, nil
-	}
-	name, err := d.ReadSessionHarness(id)
-	if err != nil {
-		return nil, err
-	}
-	want := agentClaude
-	if name == string(harness.Codex) {
-		want = agentCodex
-	}
-	for _, c := range candidates {
-		if c.agent == want {
-			return []agentCandidate{c}, nil
-		}
-	}
-	return candidates, nil
-}
 
 func readClaudeContextWindow(d Deps, cwd, sessionID string) (int, error) {
 	occupancy, ok, err := d.ReadClaudeOccupancy(cwd, sessionID)

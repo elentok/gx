@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/serverapi"
 	"github.com/elentok/gx/cmd/tickets"
 	"github.com/elentok/gx/cmd/ticketsflow"
@@ -14,6 +15,9 @@ func (d Deps) ticketsDeps() tickets.Deps {
 	return tickets.Deps{
 		Env:     d.Env,
 		OpenTab: d.tui.RunTab,
+		ReadSessionHarness: func(sessionID string) (string, error) {
+			return agentsession.ServerHarness(d.Dirs(), sessionID)
+		},
 	}
 }
 

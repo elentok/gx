@@ -373,7 +373,7 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
-a `### <session id> — <RFC 3339 time from date -u +%Y-%m-%dT%H:%M:%SZ> — agent` heading, then five
-one-line bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`, or `n/a: <reason>`). Write it with
-`gx tickets section <addr> "Iteration summaries" -`, which replaces the whole section (it is created if
-missing), so include earlier entries.
+`gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.
+The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`, or
+`n/a: <reason>`), one line each. Single-quote the values, so the shell expands nothing in them. gx
+writes the heading and keeps earlier entries.
