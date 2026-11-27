@@ -6,10 +6,6 @@ import { expect, type Fixture } from "./fixture"
 export const sessions = async (fixture: Fixture) =>
   JSON.parse(await fixture.cli("agents", "list", "--json")) as SessionInfo[]
 
-/** Design and Queue agents never count: gx drives them. */
-export const isActionable = (s: SessionInfo) =>
-  !s.design && !s.queue && (!!s.actionable.reason || s.status.state === "blocked")
-
 /** The nth idle Claude session; a sent slash command keeps its session busy, so a later step takes another. */
 export const claudeIdle = async (fixture: Fixture, n = 0) =>
   (await sessions(fixture)).filter(

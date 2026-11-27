@@ -1,0 +1,102 @@
+[
+  { "name": "empty", "sessions": [], "tickets": [], "actionable": 0, "paused": 0 },
+  {
+    "name": "reason set",
+    "sessions": [{ "actionable": { "reason": "needs you" }, "status": { "state": "working" } }],
+    "tickets": [],
+    "actionable": 1,
+    "paused": 0
+  },
+  {
+    "name": "blocked with no reason",
+    "sessions": [{ "actionable": {}, "status": { "state": "blocked" } }],
+    "tickets": [],
+    "actionable": 1,
+    "paused": 0
+  },
+  {
+    "name": "idle",
+    "sessions": [{ "actionable": {}, "status": { "state": "idle" } }],
+    "tickets": [],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "queue excluded",
+    "sessions": [
+      {
+        "queue": true,
+        "actionable": { "reason": "needs you" },
+        "status": { "state": "blocked" }
+      }
+    ],
+    "tickets": [],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "design excluded",
+    "sessions": [
+      {
+        "design": true,
+        "flow": "design",
+        "actionable": { "reason": "needs you" },
+        "status": { "state": "blocked" }
+      }
+    ],
+    "tickets": [],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "triage excluded",
+    "sessions": [
+      {
+        "flow": "triage",
+        "actionable": { "reason": "needs you" },
+        "status": { "state": "blocked" }
+      }
+    ],
+    "tickets": [],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "paused ticket",
+    "sessions": [],
+    "tickets": [{ "status": "paused" }],
+    "actionable": 0,
+    "paused": 1
+  },
+  {
+    "name": "legacy paused",
+    "sessions": [],
+    "tickets": [{ "status": "needs-answer" }, { "status": "needs-repair" }],
+    "actionable": 0,
+    "paused": 2
+  },
+  {
+    "name": "map epic ticket excluded",
+    "sessions": [],
+    "tickets": [{ "status": "paused", "epic_is_map": true }],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "draft and error excluded",
+    "sessions": [],
+    "tickets": [{ "status": "draft" }, { "status": "error" }],
+    "actionable": 0,
+    "paused": 0
+  },
+  {
+    "name": "sum",
+    "sessions": [
+      { "actionable": { "reason": "needs you" }, "status": { "state": "idle" } },
+      { "actionable": {}, "status": { "state": "blocked" } }
+    ],
+    "tickets": [{ "status": "paused" }],
+    "actionable": 2,
+    "paused": 1
+  }
+]
