@@ -239,6 +239,7 @@ export function QuestionSheet({
     <Box
       role="group"
       aria-label="Questions"
+      data-question-sheet=""
       onKeyDown={onKeyDown}
       borderWidth="1px"
       borderColor="tone.waiting.fg"

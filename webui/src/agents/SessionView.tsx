@@ -7,6 +7,7 @@ import { FailureBanner, needsTranscript, visibleFailure } from "../design/Failur
 import { ScreenModal } from "../design/ScreenModal"
 import type { FetchScreen } from "../design/screen"
 import { switchRunning } from "../design/modelSwitch"
+import { useTypingInSheet } from "../design/useTypingInSheet"
 import { designOf, isTriage, promptable } from "../design/view"
 import type { SessionInfo } from "../generated/server"
 import { designHref, triageHref } from "../hrefs"
@@ -210,6 +211,7 @@ export function SessionView({
   const chatty = hasChat(session.harness)
   const { kind, locked, unlock } = useComposerUnlock(session)
   const [confirming, setConfirming] = useState(false)
+  const typingInSheet = useTypingInSheet()
   const {
     detail: chat,
     notFound,
@@ -309,31 +311,34 @@ export function SessionView({
           }}
         />
       )}
-      <AgentComposer
-        session={session}
-        connected={connected && chatty && !locked}
-        lastMessage={chat?.messages.at(-1)?.id}
-        onStale={refetch}
-        onSent={(sent, images) => {
-          const echo = { text: stripChips(sent), images }
-          if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
-            setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })
-            setEchoed((all) => all.filter((e) => e.sessionId !== session.id))
-            return
-          }
-          setEchoed((all) => [
-            ...all,
-            {
-              ...echo,
-              sessionId: session.id,
-              conversationId: chat?.conversation_id ?? "",
-              seen: echoMatches(chat?.messages ?? [], echo),
-              after: chat?.messages.at(-1)?.id,
-            },
-          ])
-        }}
-        reason={locked ? undefined : composerReason(session, connected)}
-      />
+      {/* Hidden, not unmounted, so the draft stays. */}
+      <Box display={typingInSheet ? "none" : "contents"}>
+        <AgentComposer
+          session={session}
+          connected={connected && chatty && !locked}
+          lastMessage={chat?.messages.at(-1)?.id}
+          onStale={refetch}
+          onSent={(sent, images) => {
+            const echo = { text: stripChips(sent), images }
+            if (session.harness === "codex" && echo.text === "/clear" && images.length === 0) {
+              setCleared({ sessionId: session.id, conversationId: chat?.conversation_id ?? "" })
+              setEchoed((all) => all.filter((e) => e.sessionId !== session.id))
+              return
+            }
+            setEchoed((all) => [
+              ...all,
+              {
+                ...echo,
+                sessionId: session.id,
+                conversationId: chat?.conversation_id ?? "",
+                seen: echoMatches(chat?.messages ?? [], echo),
+                after: chat?.messages.at(-1)?.id,
+              },
+            ])
+          }}
+          reason={locked ? undefined : composerReason(session, connected)}
+        />
+      </Box>
     </Box>
   )
 }

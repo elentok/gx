@@ -249,3 +249,48 @@ test("on a phone the chat header goes while the keyboard is open and returns whe
     vi.unstubAllGlobals()
   }
 })
+
+test("on a phone the composer goes while typing in a question with the keyboard open", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  const vv = Object.assign(new EventTarget(), { height: 800, scale: 1 })
+  Object.defineProperty(window, "visualViewport", { value: vv, configurable: true })
+  Object.defineProperty(window, "innerHeight", { value: 800, configurable: true })
+  const resize = (h: number) =>
+    act(() => {
+      vv.height = h
+      vv.dispatchEvent(new Event("resize"))
+    })
+  const question = {
+    id: "c1",
+    source: "round",
+    questions: [{ label: "1", title: "Which one?", kind: "text" }],
+  }
+  try {
+    render(
+      [session("s-1", "p")],
+      "/agents/s-1",
+      true,
+      chatOf(chat({ questions: [question] as never })),
+    )
+    const answer = await screen.findByRole("textbox", { name: "Answer to question 1" })
+    const composer = screen.getByPlaceholderText("Message the agent")
+    const hidden = () => {
+      for (let el: Element | null = composer; el; el = el.parentElement)
+        if (getComputedStyle(el).display === "none") return true
+      return false
+    }
+    act(() => answer.focus())
+    resize(350)
+    await waitFor(() => expect(hidden()).toBe(true))
+    act(() => answer.blur())
+    resize(800)
+    await waitFor(() => expect(hidden()).toBe(false))
+  } finally {
+    Object.defineProperty(window, "visualViewport", { value: undefined, configurable: true })
+    vi.unstubAllGlobals()
+  }
+})

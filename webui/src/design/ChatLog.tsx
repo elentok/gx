@@ -26,6 +26,7 @@ import { QuestionSheet } from "./QuestionSheet"
 import { isAnswered } from "../ui/question-sheet/round"
 import { PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
 import { type RoundDraft, useRoundDraft } from "./roundDraft"
+import { useTypingInSheet } from "./useTypingInSheet"
 
 // The sheet and the composer share the round's answers (see useRoundDraft: they survive a reload).
 function ChatTail({
@@ -63,13 +64,14 @@ function ChatTail({
   const failure = visibleFailure(session.failure, done)
   const round = roundOf(chat)
   const tail = tailCard(session)
+  const typing = useTypingInSheet()
   return (
     // The bottom area: at most half the screen, so only the question body scrolls past that.
     // In the Questions view the cap is gone and the sheet takes the rest of the column.
     <Box
       data-questions-view={questions ? "" : undefined}
-      flex={questions ? "1" : "none"}
-      maxH={questions ? undefined : "50dvh"}
+      flex={questions ? "1" : typing ? "0 1 auto" : "none"}
+      maxH={questions || typing ? undefined : "50dvh"}
       display="flex"
       flexDirection="column"
       minH="0"
@@ -102,28 +104,31 @@ function ChatTail({
       {done || replacesComposer(failure) ? (
         <FooterLine session={session} />
       ) : (
-        <Composer
-          session={session}
-          lastMessage={chat.messages.at(-1)?.id}
-          next={chat.next}
-          nextTitle={nextTitle}
-          connected={connected}
-          post={post}
-          answer={answer}
-          roundId={roundKeyOf(chat)}
-          onStale={onStale}
-          round={round}
-          answers={answers}
-          onRoundSent={() => {
-            clear()
-            onQuestions(false)
-          }}
-          onReview={(index) => {
-            onQuestions(true)
-            setFocus({ index })
-          }}
-          autoMenu={autoMenu}
-        />
+        // Hidden, not unmounted, so the draft stays.
+        <Box display={typing ? "none" : "contents"}>
+          <Composer
+            session={session}
+            lastMessage={chat.messages.at(-1)?.id}
+            next={chat.next}
+            nextTitle={nextTitle}
+            connected={connected}
+            post={post}
+            answer={answer}
+            roundId={roundKeyOf(chat)}
+            onStale={onStale}
+            round={round}
+            answers={answers}
+            onRoundSent={() => {
+              clear()
+              onQuestions(false)
+            }}
+            onReview={(index) => {
+              onQuestions(true)
+              setFocus({ index })
+            }}
+            autoMenu={autoMenu}
+          />
+        </Box>
       )}
     </Box>
   )

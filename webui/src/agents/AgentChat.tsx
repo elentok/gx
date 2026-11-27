@@ -11,6 +11,7 @@ import { postAnswer, type PostAnswer } from "../design/prompt"
 import { SwitchLine } from "../design/modelSwitch"
 import { QuestionSheet } from "../design/QuestionSheet"
 import { useRoundDraft } from "../design/roundDraft"
+import { useTypingInSheet } from "../design/useTypingInSheet"
 import {
   CardSourceClaudeDialog,
   CardSourceCodex,
@@ -52,6 +53,8 @@ function CardSheet({
   // Codex typed some keys and stopped: another Submit would type the rest on top of them.
   const [stopped, setStopped] = useState(() => stoppedCalls.has(card.id))
   const cards = sheetCardsOf(card)
+  // With the composer hidden, the card takes what the keyboard leaves instead of half the layout viewport.
+  const typing = useTypingInSheet()
   // A round may go with gaps (as in the Design chat): any answer or note is enough. Dialogs and permissions need every answer.
   const ready =
     card.source === CardSourceRound
@@ -103,7 +106,14 @@ function CardSheet({
   }
 
   return (
-    <Box display="flex" flexDirection="column" gap="2" maxH="50dvh" minH="0" flex="none">
+    <Box
+      display="flex"
+      flexDirection="column"
+      gap="2"
+      maxH={typing ? undefined : "50dvh"}
+      minH="0"
+      flex={typing ? "0 1 auto" : "none"}
+    >
       <QuestionSheet
         round={cards}
         answers={draft.answers}
