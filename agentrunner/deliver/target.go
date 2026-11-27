@@ -303,6 +303,23 @@ func (t *Target) InputEmpty() (bool, bool, error) {
 	return state == harness.InputEmpty, state == harness.InputEmpty || state == harness.InputNotEmpty, nil
 }
 
+// CheckInput is InputChecker's read: it tells a frame caught mid-redraw from
+// a screen that will never decide.
+func (t *Target) CheckInput() (InputCheck, error) {
+	state, read, err := InputRead(t.C, t.Typing)
+	switch {
+	case err != nil:
+		return CheckUnreadable, err
+	case state == harness.InputEmpty:
+		return CheckEmpty, nil
+	case state == harness.InputNotEmpty:
+		return CheckHeld, nil
+	case read.Resized || !t.C.Supports(holder.OpScreenStyled):
+		return CheckUnreadable, nil
+	}
+	return CheckRedrawing, nil
+}
+
 // InputRead runs the harness empty check on a styled screen read. A holder
 // that doesn't serve styled rows, or a read taken after a PTY resize and
 // before the child's next output (untrusted), is InputUndecided; the

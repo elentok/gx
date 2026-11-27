@@ -33,8 +33,6 @@ const (
 	signalFirstIdle = "first Idle"
 	// holderPollInterval is how often a holder-backed prompt waits between turn checks.
 	holderPollInterval = 50 * time.Millisecond
-	// clearConfirmWait caps the wait for the screen to show a cleared input.
-	clearConfirmWait = time.Second
 	// clearInputHint ends a reason when the input may still hold gx's text.
 	clearInputHint = " Clear the input first."
 )
@@ -155,32 +153,22 @@ func withClearHint(reason string) string {
 	return reason + "." + clearInputHint
 }
 
-// clearLeftover clears the whole input once and reports whether the harness
-// check confirms it empty.
+// clearLeftover clears the whole input once and reports whether a read
+// confirmed it empty.
 func (f *firstPrompt) clearLeftover(prompt string) (cleared, cancelled bool) {
 	c, err := holder.DialHolder(f.dir)
 	if err != nil {
 		f.log.Warn("clear leftover first prompt", "err", err)
 		return false, false
 	}
-	p := f.target(c, 0)
-	if err := deliver.ClearInput(p, prompt); err != nil {
-		if errors.Is(err, errNudgeCancelled) {
-			return false, true
-		}
+	cleared, err = deliver.ClearInput(f.target(c, 0), prompt)
+	if errors.Is(err, errNudgeCancelled) {
+		return false, true
+	}
+	if err != nil {
 		f.log.Warn("clear leftover first prompt", "err", err)
-		return false, false
 	}
-	// A read in the middle of a redraw can't decide, so it reads again.
-	for deadline := time.Now().Add(clearConfirmWait); ; time.Sleep(holderPollInterval) {
-		empty, known, err := p.InputEmpty()
-		if err != nil || known && empty {
-			return err == nil, false
-		}
-		if !time.Now().Before(deadline) {
-			return false, false
-		}
-	}
+	return cleared, false
 }
 
 // Observe takes each status while the prompt is pending and returns the signal

@@ -163,7 +163,7 @@ func TestPromptWithNudge_ReadyToTypeRunsBeforeTypingAndBeforeTheClear(t *testing
 
 func TestClearInput_RunsReadyToTypeBeforeTheClearKeys(t *testing.T) {
 	f := &readyPrompter{fakePrompter: &fakePrompter{}, ready: []bool{true}}
-	if err := ClearInput(f, "hi"); err != nil {
+	if _, err := ClearInput(f, "hi"); err != nil {
 		t.Fatalf("ClearInput() error = %v", err)
 	}
 	assertCalls(t, f.calls, "ready", "clear", "clear", "clear")
@@ -171,7 +171,7 @@ func TestClearInput_RunsReadyToTypeBeforeTheClearKeys(t *testing.T) {
 
 func TestClearInput_ReadyGiveUp_DoesNotClear(t *testing.T) {
 	f := &readyPrompter{fakePrompter: &fakePrompter{}, ready: []bool{false}}
-	err := ClearInput(f, "hi")
+	_, err := ClearInput(f, "hi")
 	if !errors.Is(err, claudeui.ErrStuckSubmission) || !errors.Is(err, claudeui.ErrNotReadyToType) {
 		t.Fatalf("ClearInput() error = %v, want claudeui.ErrStuckSubmission wrapping claudeui.ErrNotReadyToType", err)
 	}
@@ -205,9 +205,15 @@ type checkingPrompter struct {
 	empty, known bool
 }
 
-func (c *checkingPrompter) InputEmpty() (bool, bool, error) {
+func (c *checkingPrompter) CheckInput() (InputCheck, error) {
 	c.calls = append(c.calls, "check")
-	return c.empty, c.known, nil
+	switch {
+	case !c.known:
+		return CheckUnreadable, nil
+	case c.empty:
+		return CheckEmpty, nil
+	}
+	return CheckHeld, nil
 }
 
 func clears(n int) []string {
@@ -276,7 +282,7 @@ func TestClearInput_NeverEmpty_LogsTheCaptureAndIsInputNotEmpty(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelInfo}))
 	f := &logPrompter{checkingPrompter: &checkingPrompter{fakePrompter: &fakePrompter{screens: []string{"STUCK-DRAFT"}}, known: true}, log: log}
-	err := ClearInput(f, "hi")
+	_, err := ClearInput(f, "hi")
 	if !errors.Is(err, claudeui.ErrInputNotEmpty) {
 		t.Fatalf("ClearInput() error = %v, want claudeui.ErrInputNotEmpty", err)
 	}
@@ -288,7 +294,7 @@ func TestClearInput_NeverEmpty_LogsTheCaptureAndIsInputNotEmpty(t *testing.T) {
 func TestClearInput_IdenticalScreensHoldingGxText_IsHungPane(t *testing.T) {
 	noInputSettle(t)
 	f := &checkingPrompter{fakePrompter: &fakePrompter{screens: []string{"header\n" + boxScreen("do the thing please") + "\nfooter"}}, known: true}
-	err := ClearInput(f, "do the thing please")
+	_, err := ClearInput(f, "do the thing please")
 	var hung *claudeui.HungPaneError
 	if !errors.As(err, &hung) || !errors.Is(err, agentrunner.ErrNotDelivered) {
 		t.Fatalf("ClearInput() error = %v, want claudeui.HungPaneError wrapping ErrNotDelivered", err)
@@ -310,7 +316,7 @@ func TestClearInput_NotHung(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			f := &checkingPrompter{fakePrompter: &fakePrompter{screens: tt.screens}, known: true}
-			err := ClearInput(f, tt.text)
+			_, err := ClearInput(f, tt.text)
 			var hung *claudeui.HungPaneError
 			if errors.As(err, &hung) || !errors.Is(err, claudeui.ErrInputNotEmpty) {
 				t.Fatalf("ClearInput() error = %v, want plain claudeui.ErrInputNotEmpty", err)
@@ -325,10 +331,66 @@ func TestClearInput_NotHung(t *testing.T) {
 func TestClearInput_EmptyOnTheExtraRound_Succeeds(t *testing.T) {
 	noInputSettle(t)
 	f := &lateClearPrompter{fakePrompter: &fakePrompter{}, emptyFrom: 2}
-	if err := ClearInput(f, "hi"); err != nil {
-		t.Fatalf("ClearInput() error = %v, want the extra round to clear it", err)
+	if confirmed, err := ClearInput(f, "hi"); err != nil || !confirmed {
+		t.Fatalf("ClearInput() = %v, %v, want the extra round to clear it", confirmed, err)
 	}
 	assertCalls(t, f.calls, clears(6)...)
+}
+
+// sequencePrompter answers each input check with the next entry of reads.
+type sequencePrompter struct {
+	*fakePrompter
+	reads []InputCheck
+}
+
+func (s *sequencePrompter) CheckInput() (InputCheck, error) {
+	s.calls = append(s.calls, "check")
+	r := s.reads[0]
+	if len(s.reads) > 1 {
+		s.reads = s.reads[1:]
+	}
+	return r, nil
+}
+
+func TestClearInput_UndecidedReads(t *testing.T) {
+	// A wait no test reaches, polled with no pause: the reads alone end the poll.
+	wait, poll := inputSettleWait, inputSettlePoll
+	inputSettleWait, inputSettlePoll = time.Hour, 0
+	t.Cleanup(func() { inputSettleWait, inputSettlePoll = wait, poll })
+
+	tests := map[string]struct {
+		reads     []InputCheck
+		confirmed bool
+		checks    int
+	}{
+		"then empty":                 {[]InputCheck{CheckRedrawing, CheckEmpty}, true, 2},
+		"then not empty, then empty": {[]InputCheck{CheckRedrawing, CheckHeld, CheckEmpty}, true, 3},
+		"unstyled is not polled":     {[]InputCheck{CheckUnreadable, CheckEmpty}, false, 1},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := &sequencePrompter{fakePrompter: &fakePrompter{}, reads: tt.reads}
+			confirmed, err := ClearInput(f, "hi")
+			if err != nil || confirmed != tt.confirmed {
+				t.Fatalf("ClearInput() = %v, %v, want %v, nil", confirmed, err, tt.confirmed)
+			}
+			want := clears(3)
+			for range tt.checks {
+				want = append(want, "check")
+			}
+			assertCalls(t, f.calls, want...)
+		})
+	}
+}
+
+func TestClearInput_NeverDecided_IsUnconfirmedWithoutError(t *testing.T) {
+	noInputSettle(t)
+	f := &sequencePrompter{fakePrompter: &fakePrompter{}, reads: []InputCheck{CheckRedrawing}}
+	confirmed, err := ClearInput(f, "hi")
+	if err != nil || confirmed {
+		t.Fatalf("ClearInput() = %v, %v, want unconfirmed, nil", confirmed, err)
+	}
+	assertCalls(t, f.calls, append(clears(3), "check")...)
 }
 
 func TestPromptWithNudge_UnstyledRead_CountAloneDecides(t *testing.T) {
@@ -426,14 +488,17 @@ type lateClearPrompter struct {
 	emptyFrom, checks int
 }
 
-func (c *lateClearPrompter) InputEmpty() (bool, bool, error) {
+func (c *lateClearPrompter) CheckInput() (InputCheck, error) {
 	c.checks++
-	return c.checks >= c.emptyFrom, true, nil
+	if c.checks >= c.emptyFrom {
+		return CheckEmpty, nil
+	}
+	return CheckHeld, nil
 }
 
 func TestClearInput_WaitsForTheRedraw(t *testing.T) {
 	f := &lateClearPrompter{fakePrompter: &fakePrompter{}, emptyFrom: 3}
-	if err := ClearInput(f, "hi"); err != nil {
+	if _, err := ClearInput(f, "hi"); err != nil {
 		t.Fatalf("ClearInput() error = %v, want the late redraw accepted", err)
 	}
 }
@@ -476,19 +541,22 @@ func TestPromptWithNudge_Settle_LateScreenChange_PressesEnterAtTheNextLook(t *te
 	assertCalls(t, f.calls, "submit:hi", "wait", "wait", "enter", "wait")
 }
 
-// inputPrompter adds a scripted input check to fakePrompter: each InputEmpty
+// inputPrompter adds a scripted input check to fakePrompter: each CheckInput
 // answers the next entry of empties (the last one repeats).
 type inputPrompter struct {
 	*fakePrompter
 	empties []bool
 }
 
-func (f *inputPrompter) InputEmpty() (bool, bool, error) {
+func (f *inputPrompter) CheckInput() (InputCheck, error) {
 	e := f.empties[0]
 	if len(f.empties) > 1 {
 		f.empties = f.empties[1:]
 	}
-	return e, true, nil
+	if e {
+		return CheckEmpty, nil
+	}
+	return CheckHeld, nil
 }
 
 // Claude swallows two Enters in a row (the first strips invisible chars): the

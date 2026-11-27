@@ -49,11 +49,23 @@ type Prompter interface {
 }
 
 // InputChecker is the optional part of a Prompter that can tell whether the
-// input box is empty from a styled screen read. known is false when the read
-// carries no styling, so the clear count alone decides.
+// input box is empty from a styled screen read.
 type InputChecker interface {
-	InputEmpty() (empty, known bool, err error)
+	CheckInput() (InputCheck, error)
 }
+
+// InputCheck is what one read of the input box says.
+type InputCheck int
+
+const (
+	// CheckUnreadable has no styled rows, or was taken after a resize: a later
+	// read is no better, so the clear count alone decides.
+	CheckUnreadable InputCheck = iota
+	// CheckRedrawing is a styled frame that can't decide; a later one may.
+	CheckRedrawing
+	CheckHeld
+	CheckEmpty
+)
 
 // ReadyChecker is the optional part of a Prompter that runs the harness's
 // ready-to-type step. PromptWithNudge calls it before typing and before the
@@ -76,8 +88,8 @@ func clearPresses(text string) int {
 	return 2*n - 1 + 2
 }
 
-// inputSettleWait bounds how long clearWhole rereads a not-empty input after
-// the clear keys, polling every inputSettlePoll.
+// inputSettleWait bounds how long clearWhole rereads an input that is not yet
+// empty after the clear keys, polling every inputSettlePoll.
 var (
 	inputSettleWait = time.Second
 	inputSettlePoll = 25 * time.Millisecond
@@ -94,29 +106,30 @@ type LogProvider interface {
 const clearRounds = 2
 
 // clearWhole empties the whole input, not just its current line, then checks
-// it when the Prompter can.
-func clearWhole(p Prompter, text string) error {
+// it when the Prompter can. confirmed is true only when a read showed it empty;
+// a check that can't tell is not an error.
+func clearWhole(p Prompter, text string) (confirmed bool, err error) {
 	c, checks := p.(InputChecker)
 	var roundScreens []string
 	for range clearRounds {
 		for range clearPresses(text) {
 			if err := p.Clear(); err != nil {
-				return fmt.Errorf("clearing input before retype: %w", err)
+				return false, fmt.Errorf("clearing input before retype: %w", err)
 			}
 		}
 		if !checks {
-			return nil
+			return false, nil
 		}
 		// The agent redraws a moment after the keys land, so a read right away
-		// can still show the text.
+		// can still show the text, or half a frame.
 		settle := time.Now().Add(inputSettleWait)
-		empty, known, err := c.InputEmpty()
-		for err == nil && known && !empty && time.Now().Before(settle) {
+		check, err := c.CheckInput()
+		for err == nil && (check == CheckHeld || check == CheckRedrawing) && time.Now().Before(settle) {
 			time.Sleep(inputSettlePoll)
-			empty, known, err = c.InputEmpty()
+			check, err = c.CheckInput()
 		}
-		if err != nil || !known || empty {
-			return nil
+		if err != nil || check != CheckHeld {
+			return err == nil && check == CheckEmpty, nil
 		}
 		s, _ := p.Screen()
 		roundScreens = append(roundScreens, s)
@@ -129,17 +142,18 @@ func clearWhole(p Prompter, text string) error {
 	log.Info("input not empty after full clear", "screen", screen)
 	box, inBox := claudeui.InputBoxRows(strings.Split(screen, "\n"))
 	if roundScreens[0] == roundScreens[len(roundScreens)-1] && inBox && boxHoldsOurs(box, text, 0) {
-		return &claudeui.HungPaneError{Screen: screen}
+		return false, &claudeui.HungPaneError{Screen: screen}
 	}
-	return fmt.Errorf("%w: %w: last screen lines:\n%s", claudeui.ErrStuckSubmission, claudeui.ErrInputNotEmpty, claudeui.ScreenTail(screen))
+	return false, fmt.Errorf("%w: %w: last screen lines:\n%s", claudeui.ErrStuckSubmission, claudeui.ErrInputNotEmpty, claudeui.ScreenTail(screen))
 }
 
 // ClearInput gets the input ready to type, then empties the whole input once,
-// as the retype does for text. In vim NORMAL mode the clear keys would run as
-// vim commands, so a give-up there is ErrNotReadyToType.
-func ClearInput(p Prompter, text string) error {
+// as the retype does for text, and reports whether a read confirmed it empty.
+// In vim NORMAL mode the clear keys would run as vim commands, so a give-up
+// there is ErrNotReadyToType.
+func ClearInput(p Prompter, text string) (confirmed bool, err error) {
 	if !readyToType(p) {
-		return fmt.Errorf("%w: %w", claudeui.ErrStuckSubmission, claudeui.ErrNotReadyToType)
+		return false, fmt.Errorf("%w: %w", claudeui.ErrStuckSubmission, claudeui.ErrNotReadyToType)
 	}
 	return clearWhole(p, text)
 }
@@ -272,7 +286,7 @@ func PromptWithNudge(p Prompter, text string, caps NudgeCaps, deadline time.Time
 			}
 			// Partial text the screen didn't show would otherwise prefix the
 			// retype.
-			if err = clearWhole(p, text); err != nil {
+			if _, err = clearWhole(p, text); err != nil {
 				if errors.Is(err, claudeui.ErrStuckSubmission) {
 					report(claudeui.NudgeStuck)
 				}
