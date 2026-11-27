@@ -203,10 +203,13 @@ func TestMergeError_DefaultPathFinishClearsTheStoredBlock(t *testing.T) {
 	defer cancel()
 	// root-paused streams before the finishing run is dropped, and Remove refuses
 	// a ticket with a live run.
-	servertest.Await(t, func() bool { return len(f.H.Server.Runs()) == 0 })
-	if res, err := f.H.Client.Queue.Remove(ctx, "proj:"+schedEpic+"/01"); err != nil || res.Refused {
-		t.Fatalf("remove: %+v, %v", res, err)
-	}
+	servertest.WaitState(t, 15*time.Second, "an accepted remove", func() (bool, string) {
+		res, err := f.H.Client.Queue.Remove(ctx, "proj:"+schedEpic+"/01")
+		if err != nil || res.Refused && res.Reason != wire.ReasonTicketLive {
+			t.Fatalf("remove: %+v, %v", res, err)
+		}
+		return !res.Refused, fmt.Sprintf("%+v", res)
+	})
 	// Reopen the ticket, so its second finish runs the merge step again.
 	path := f.TicketFile(t, "01")
 	reopened := strings.Replace(servertest.ReadFile(t, path), "status: done", "status: open", 1)
