@@ -20,6 +20,9 @@ const PRFlowGrace = "3s"
 type PRFlowOpts struct {
 	// Trunk is the project's trunk; default "main".
 	Trunk string
+	// Paused holds back claims, for a test that edits a forked ticket's file: a
+	// claim writes the same file and can undo the edit.
+	Paused bool
 	// Server options run last, on the config the rig has already set up.
 	Server []func(*server.Config)
 }
@@ -65,8 +68,9 @@ func (f *PRFlow) Tick(t *testing.T) {
 	f.H.Server.PR.Watcher().Tick(context.Background())
 }
 
-// StartPRFlow starts the server paused-by-default like any harness; tests drive
-// it through the client. The project repo is Origin.Local.
+// StartPRFlow starts the server with the queue running, so it claims the tickets
+// the server forks, unless opts.Paused. Tests drive it through the client. The
+// project repo is Origin.Local.
 func StartPRFlow(t *testing.T, opts PRFlowOpts) *PRFlow {
 	t.Helper()
 	trunk := opts.Trunk
@@ -91,5 +95,10 @@ func StartPRFlow(t *testing.T, opts PRFlowOpts) *PRFlow {
 	}
 	record := func(c *server.Config) { env = c.Env }
 	h := servertest.StartWithStore(t, store, append(append([]func(*server.Config){setup}, opts.Server...), record)...)
+	if opts.Paused {
+		if _, err := h.Client.Queue.Pause(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
 	return &PRFlow{H: h, Origin: origin, GH: origin.GH, Store: store, ConfigPath: configPath, Env: env}
 }

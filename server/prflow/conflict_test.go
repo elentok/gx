@@ -7,11 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -72,6 +70,20 @@ func TestConflict_ConflictingPRForksOnePRModeMergeTicket(t *testing.T) {
 	}
 }
 
+// Guards the tests that finish merge tickets by writing their files.
+func TestConflict_ForkedMergeTicketStaysUnclaimed(t *testing.T) {
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
+	conflictingPR(t, f, "CONFLICTING")
+	for range 3 {
+		f.Tick(t)
+		f.H.Server.Scheduler().ClaimNext()
+	}
+	got := mergeTickets(f)
+	if len(got) != 1 || got[0].Status != string(schema.StatusOpen) {
+		t.Fatalf("merge tickets = %+v, want one still open", got)
+	}
+}
+
 func TestConflict_UnknownBehindAndCleanForkNothing(t *testing.T) {
 	for _, mergeable := range []string{"UNKNOWN", "BEHIND", "MERGEABLE"} {
 		f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
@@ -100,7 +112,7 @@ func threeFinishedMerges(t *testing.T, f *rigs.PRFlow) {
 }
 
 func TestConflict_ThreeMergeTicketsThenNeedsRebase(t *testing.T) {
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
 	threeFinishedMerges(t, f)
 	f.Tick(t)
 	if n := len(mergeTickets(f)); n != 3 {
@@ -127,28 +139,14 @@ func TestConflict_ForeignConflictOutcomeStoresTheBlock(t *testing.T) {
 }
 
 func TestConflict_MergeAgainOnABlockedPREpicForksAPRModeTicketPastTheCap(t *testing.T) {
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
 	threeFinishedMerges(t, f)
 	assertBlock(t, f, schema.PauseNeedsRebase)
-	// The fixture's ralph loop keeps claiming and writing tickets while this
-	// runs, so one pass can be undone: finish again until the epic has read
-	// done on several passes in a row.
-	clean := 0
-	testutil.WaitFor(t, 10*time.Second, "epic to settle as done", func() bool {
-		open := 0
-		for _, tk := range tickets.LoadEpicAt(f.EpicDir()).Tickets {
-			if tk.Status != string(schema.StatusDone) {
-				open++
-				finishWith(t, f, tk, "")
-			}
+	for _, tk := range tickets.LoadEpicAt(f.EpicDir()).Tickets {
+		if tk.Status != string(schema.StatusDone) {
+			finishWith(t, f, tk, "")
 		}
-		if open > 0 {
-			clean = 0
-			return false
-		}
-		clean++
-		return clean >= 4
-	})
+	}
 	// The server may create the epic branch itself first.
 	branch := func() error {
 		return exec.Command("git", "-C", f.Origin.Local, "rev-parse", "--verify", "-q", "refs/heads/epic-a").Run()
