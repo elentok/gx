@@ -15,6 +15,9 @@ func TestGuardBashCommand_PipedBriefIsRefusedWithTheLogPathHint(t *testing.T) {
 		"gx brief go-test -timeout 60s ./brief 2>&1 | tail -20",
 		"gx brief -C webui vitest | head -5",
 		"gx check | cut -c1-200",
+		"gx check 2>&1 | tail",
+		"gx check &>/dev/stdout | head",
+		"cd x && gx check | tail",
 	} {
 		got := guardBashCommand(command)
 		if !strings.Contains(got, "log path") || !strings.Contains(got, "no extra pipe") {
@@ -25,6 +28,9 @@ func TestGuardBashCommand_PipedBriefIsRefusedWithTheLogPathHint(t *testing.T) {
 		"gx brief go-test -timeout 60s ./brief",
 		"gx check",
 		"rg foo . | head",
+		"gx check; ls | head",
+		"gx brief go-test ./x && rg foo . | head",
+		"gx check || rg foo . | head",
 		`git commit -m "do not pipe gx brief | tail"`,
 	} {
 		if got := guardBashCommand(command); got != "" {

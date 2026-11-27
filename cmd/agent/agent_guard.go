@@ -23,7 +23,8 @@ var (
 	scriptHeredc = regexp.MustCompile(`\b(python[0-9.]*|perl|ruby|node)\b[^\n]*<<`)
 	heredocStart = regexp.MustCompile(`<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)`)
 	// pipedBrief matches `gx brief ...` or `gx check ...` piped into tail, head or cut.
-	pipedBrief = regexp.MustCompile(`\bgx\s+(?:-\S+\s+)*(?:brief|check)\b[^\n|]*\|\s*(?:tail|head|cut)\b`)
+	// The span before the pipe stops at command separators but keeps `2>&1` and `&>`.
+	pipedBrief = regexp.MustCompile(`\bgx\s+(?:-\S+\s+)*(?:brief|check)\b(?:[^\n|&;]|>&|&>)*\|\s*(?:tail|head|cut)\b`)
 )
 
 // withoutHeredocBodies drops the lines a heredoc feeds to stdin, keeping the
