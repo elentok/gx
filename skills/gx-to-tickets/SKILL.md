@@ -83,7 +83,8 @@ not name the slices" trigger does not apply); no verify ticket is made. Each man
 `from: <address of the follow-up>` (a list for a group; a group body needs one `### From <address>` group with at least one `- [ ]` item
 under `## Acceptance criteria` per member, and `publish` refuses it otherwise). Run `ensure-code-review` for the ready epic, then
 `gx tickets set <epic> --status open` last, only if the epic is still `draft` (a re-run of the same
-Triage publishes into the epic it already made).
+Triage publishes into the epic it already made). `expected_context_window` is the Triage row's
+estimate (summed for a group, one per split part); `verify-plan --table` figures are not implement estimates.
 
 ### 2. Explore the codebase (optional)
 
@@ -445,10 +446,9 @@ same status field.
 run `gx tickets validate <addr>` on it before considering it published. Fix any reported error and
 re-validate until it passes. Do not publish a ticket that fails validation.
 
-Tickets can also be forked off **mid-flight**, by `gx-implement`, when a ticket outgrows its budget
-while in progress — same template, same publishing mechanics, just triggered from inside a running
-session instead of upfront here. See [gx-local-tracker.md](../gx-local-tracker.md)'s mid-flight
-forking section for the numbering, blocking-edge, and `parent` mechanics.
+`gx-implement` can also fork tickets **mid-flight**, when one outgrows its budget: same template and
+publishing mechanics. See [gx-local-tracker.md](../gx-local-tracker.md)'s mid-flight forking section
+for the numbering, blocking-edge, and `parent` mechanics.
 
 If the breakdown appends a trailing `type: code-review` ticket, run
 `gx tickets ensure-code-review <epic-slug>` instead of publishing it by hand (a no-op if one exists).

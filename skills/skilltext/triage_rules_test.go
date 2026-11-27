@@ -66,6 +66,46 @@ func TestTriageSkillTeachesGrouping(t *testing.T) {
 	}
 }
 
+func TestTriageEstimateReachesTheManifest(t *testing.T) {
+	skill := normalizeSpace(readFile(t, "gx-triage-follow-ups/SKILL.md"))
+	section := func(from, to string) string {
+		start, end := strings.Index(skill, from), strings.Index(skill, to)
+		if start < 0 || end < start {
+			t.Fatalf("triage skill lacks the %q section", from)
+		}
+		return skill[start:end]
+	}
+	for from, wants := range map[string]struct {
+		to    string
+		wants []string
+	}{
+		"## 1. Verify": {"## 2. Route", []string{"(../gx-to-tickets/SKILL.md)", "`--evidence`", "`est 35K`"}},
+		"## 2. Route":  {"## 3. Questions", []string{"`est 35K`", "45K"}},
+		"## 4. Write":  {"## 5. Done", []string{"`expected_context_window`", "`35000`", "sum", "split"}},
+	} {
+		text := section(from, wants.to)
+		for _, want := range wants.wants {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s lacks %q", from, want)
+			}
+		}
+	}
+	if strings.Contains(skill, "verify-plan --table") {
+		t.Error("triage skill still sizes tickets from verify-plan --table")
+	}
+	toTickets := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	start := strings.Index(toTickets, "#### No spec mode")
+	end := strings.Index(toTickets, "### 2. Explore")
+	if start < 0 || end < start {
+		t.Fatal("gx-to-tickets lacks the No spec mode section")
+	}
+	for _, want := range []string{"`expected_context_window`", "Triage row", "`verify-plan --table`", "not implement estimates"} {
+		if !strings.Contains(toTickets[start:end], want) {
+			t.Errorf("No spec mode lacks %q", want)
+		}
+	}
+}
+
 func TestTriageWritePublishesThroughToTickets(t *testing.T) {
 	skill := collapseSpace(readFile(t, "gx-triage-follow-ups/SKILL.md"))
 	for _, want := range []string{

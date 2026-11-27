@@ -68,11 +68,15 @@ questions. Tag each question with one of `decide` (you pick), `ask` (the person 
 question is `ask` when its answer changes scope, a user-visible behaviour or contract (UI, CLI, a
 config key, a skill rule), routing (ready epic or backlog), or is expensive to reverse; otherwise it is
 `decide`. (4) a suggested destination: the ready epic as `implement`, or a backlog as `grilling` or
-`research`. If you cannot decide, say `relevant`. Under 300 words."
+`research`; (5) the implementation estimate: the work in tokens (such as `35K`), sized by the rules
+in the gx-to-tickets skill file. If you cannot decide, say `relevant`. Under 300 words."
 
-The main session may overrule a tag. You save each verdict the moment its subagent returns, with
-`gx tickets triage verdict`. An undecided verdict counts as **relevant**. A follow-up already closed
-or moved is saved with `--gone`. When the last verdict is saved, chain to Route.
+Give each subagent the full path of [gx-to-tickets](../gx-to-tickets/SKILL.md), which holds the
+sizing rules. The main session may overrule a tag. You save each verdict the moment its subagent
+returns, with `gx tickets triage verdict`, and end the `--evidence` text with the estimate (such as
+`est 35K`), so a fresh session in Route still has it. An undecided verdict counts as **relevant**. A
+follow-up already closed or moved is saved with `--gone`. When the last verdict is saved, chain to
+Route.
 
 ## 2. Route
 
@@ -107,8 +111,8 @@ the tickets per backlog, the epics to archive, and a "waiting: <epic> holds clai
 each epic that still holds a claimed ticket.
 
 Record which ready-epic items touch overlapping files (`overlapWith`); they get chained by
-`blocked_by` in Write, oldest first. Save an `estimate` (such as `10K`) for every ready-epic row,
-taken from `gx tickets verify-plan --table` evidence. Ready rows that overlap are grouped when their
+`blocked_by` in Write, oldest first. Save an `estimate` for every ready-epic row: copy the number
+saved at the end of the verdict's evidence (`est 35K` gives `35K`). Ready rows that overlap are grouped when their
 estimates sum to under 45K; a row without an estimate is never grouped, and a backlog row is never
 grouped. `gx tickets triage row --ungroup` undoes a group.
 
@@ -188,6 +192,10 @@ ticket has one acceptance-criteria group per follow-up and a `blocked_by` that i
 members' chain edges: the union of their `overlapWith` in `gx tickets triage show --json`, minus the
 members themselves. `gx-to-tickets` has the final say on slicing: a group too big at publish is split,
 and the splits chain by `blocked_by`.
+
+Each manifest entry's `expected_context_window` is the row's estimate in full tokens (`35K` is
+`35000`). A group takes the sum of its members' estimates. A split gets one estimate per part, made
+when the split is made.
 
 **Row loop.** Run `lint-claims` and `publish --dry-run`. Map each refusal to its row through the
 entry's `from:`, call `gx tickets triage drop-rows`, and retry at most once per row. Each dropped row
