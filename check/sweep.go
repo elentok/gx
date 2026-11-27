@@ -9,6 +9,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/elentok/gx/syshealth"
 )
 
 // FixtureDirPrefix starts the name of a gxfixture test run's build dir:
@@ -76,7 +78,7 @@ func SweepOrphansNow(w io.Writer, tmp string, env []string) {
 	if err != nil {
 		return
 	}
-	SweepOrphans(w, tmp, parseOrphanProcs(string(out)), pidAlive,
+	SweepOrphans(w, tmp, parseOrphanProcs(string(out)), syshealth.PidAlive,
 		func(pid int) error { return syscall.Kill(pid, syscall.SIGTERM) })
 }
 

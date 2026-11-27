@@ -11,6 +11,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/elentok/gx/syshealth"
 )
 
 // The check lock serializes `gx check --full` runs that run the test kind.
@@ -115,7 +117,7 @@ func (l *FullLock) Release() {
 func readHolder(stateDir string) holder {
 	var h holder
 	data, err := os.ReadFile(filepath.Join(stateDir, checkHolderName))
-	if err != nil || json.Unmarshal(data, &h) != nil || !pidAlive(h.PID) {
+	if err != nil || json.Unmarshal(data, &h) != nil || !syshealth.PidAlive(h.PID) {
 		return holder{}
 	}
 	return h
@@ -137,19 +139,11 @@ func ReadWaiting(stateDir string) []Waiting {
 		if err != nil || json.Unmarshal(data, &w) != nil {
 			continue // unreadable or half written: not accepted, not removed
 		}
-		if pidAlive(w.PID) {
+		if syshealth.PidAlive(w.PID) {
 			out = append(out, w)
 		} else {
 			os.Remove(path)
 		}
 	}
 	return out
-}
-
-func pidAlive(pid int) bool {
-	if pid <= 0 {
-		return false
-	}
-	err := syscall.Kill(pid, 0)
-	return err == nil || errors.Is(err, syscall.EPERM)
 }

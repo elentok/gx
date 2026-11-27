@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/elentok/gx/check"
 )
 
 func TestSweepOrphans_RemovesDeadRunsAndKeepsLiveOnes(t *testing.T) {
@@ -44,7 +46,7 @@ func TestMakeTempDir_NamesTheDirAfterThisPid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pid, ok := ownerPid(filepath.Base(dir)); !ok || pid != os.Getpid() {
+	if pid, ok := check.FixtureOwnerPID(filepath.Base(dir)); !ok || pid != os.Getpid() {
 		t.Errorf("dir %q does not carry pid %d", dir, os.Getpid())
 	}
 }

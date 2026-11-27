@@ -44,13 +44,17 @@ func WatchOwnerFromEnv(onGone func()) bool {
 	if err != nil || pid <= 0 {
 		return false
 	}
-	WatchOwner(pid, ownerPoll, pidExists, onGone)
+	WatchOwner(pid, ownerPoll, PidAlive, onGone)
 	return true
 }
 
-// pidExists reports whether a process with pid exists; EPERM means it does,
-// under another user.
-func pidExists(pid int) bool {
+// PidAlive reports whether a process with pid exists; EPERM means it does,
+// under another user. A pid of 0 or below is never alive, because a signal to it
+// targets a process group.
+func PidAlive(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
 	err := syscall.Kill(pid, 0)
-	return err == nil || !errors.Is(err, syscall.ESRCH)
+	return err == nil || errors.Is(err, syscall.EPERM)
 }

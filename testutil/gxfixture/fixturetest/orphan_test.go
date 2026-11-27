@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/testutil"
 )
 
@@ -45,5 +46,5 @@ func TestFixtureKill_LeavesNoOrphan(t *testing.T) {
 	_ = r.cmd.Process.Signal(syscall.SIGKILL)
 	kill()
 
-	testutil.WaitFor(t, 10*time.Second, "the fixture's child to exit after Kill", func() bool { return !pidAlive(child) })
+	testutil.WaitFor(t, 10*time.Second, "the fixture's child to exit after Kill", func() bool { return !syshealth.PidAlive(child) })
 }

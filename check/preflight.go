@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/syshealth"
 )
 
 // Machine is what a --full run looks at before it starts.
@@ -34,7 +35,7 @@ func SampleMachine(tmp string, env []string) Machine {
 		ps := exec.Command("ps", "-axo", "pid=,etime=,command=")
 		ps.Env = env
 		if out, err := ps.Output(); err == nil {
-			m.Orphans = CountOrphans(tmp, parseOrphanProcs(string(out)), pidAlive)
+			m.Orphans = CountOrphans(tmp, parseOrphanProcs(string(out)), syshealth.PidAlive)
 		}
 	}
 	return m

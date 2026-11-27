@@ -1,13 +1,12 @@
 package fixturetest
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/syshealth"
 )
 
 const tmpPrefix = check.FixtureDirPrefix
@@ -28,18 +27,8 @@ func sweepOrphans(root string) {
 		return
 	}
 	for _, e := range entries {
-		if pid, ok := ownerPid(e.Name()); ok && e.IsDir() && !pidAlive(pid) {
+		if pid, ok := check.FixtureOwnerPID(e.Name()); ok && e.IsDir() && !syshealth.PidAlive(pid) {
 			_ = os.RemoveAll(filepath.Join(root, e.Name()))
 		}
 	}
-}
-
-// ownerPid parses the pid out of a gxfb-<pid>-<random> dir name.
-func ownerPid(name string) (int, bool) { return check.FixtureOwnerPID(name) }
-
-// pidAlive reports whether a process with pid exists. EPERM means it exists
-// under another user.
-func pidAlive(pid int) bool {
-	err := syscall.Kill(pid, 0)
-	return err == nil || !errors.Is(err, syscall.ESRCH)
 }
