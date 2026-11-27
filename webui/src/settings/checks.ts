@@ -31,8 +31,13 @@ export interface CheckForm {
   slowMap: Record<SlowTool, string>
 }
 
-/** `extras` holds the keys the editor does not own (setup, guards, ...); saving writes them back unchanged. */
-export type ChecksModel = Record<CheckKind, CheckForm> & { extras: Record<string, unknown> }
+export interface ChecksModel {
+  forms: Record<CheckKind, CheckForm>
+  /** The keys the editor does not own (setup, guards, ...); saving writes them back unchanged. */
+  extras: Record<string, unknown>
+  /** Display only: saving writes `extras.setup`, which may hold items filtered out here. */
+  setup: string[]
+}
 
 const emptyForm = (): CheckForm => ({
   mode: "default",
@@ -50,6 +55,8 @@ const emptyForm = (): CheckForm => ({
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === "object" && v !== null && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === "string" ? v : "")
+const strings = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((s): s is string => typeof s === "string") : []
 
 function parseLimits(form: CheckForm, raw: unknown): void {
   if (!isRecord(raw)) return
@@ -73,8 +80,7 @@ function parseForm(raw: unknown): CheckForm {
   } else if (isRecord(raw)) {
     form.changed = str(raw.changed)
     form.full = str(raw.full)
-    if (Array.isArray(raw.always))
-      form.always = raw.always.filter((a): a is string => typeof a === "string")
+    form.always = strings(raw.always)
     // formValue writes "one command" with limits as equal changed/full; read that back as "one".
     const isOne = form.full !== "" && form.changed === form.full && form.always.length === 0
     form.mode = isOne ? "one" : "pair"
@@ -90,16 +96,13 @@ export function checksToModel(value: unknown): ChecksModel {
   const extras = Object.fromEntries(
     Object.entries(src).filter(([k]) => !(CHECK_KINDS as readonly string[]).includes(k)),
   )
-  return {
-    ...Object.fromEntries(CHECK_KINDS.map((k) => [k, parseForm(src[k])])),
-    extras,
-  } as ChecksModel
-}
-
-/** The `setup` commands of a `checks` value, empty when absent. */
-export function setupCommands(model: ChecksModel): string[] {
-  const setup = model.extras.setup
-  return Array.isArray(setup) ? setup.filter((s): s is string => typeof s === "string") : []
+  const forms: ChecksModel["forms"] = {
+    format: parseForm(src.format),
+    lint: parseForm(src.lint),
+    typecheck: parseForm(src.typecheck),
+    test: parseForm(src.test),
+  }
+  return { forms, extras, setup: strings(src.setup) }
 }
 
 function limitsValue(form: CheckForm): Record<string, unknown> | undefined {
@@ -164,7 +167,7 @@ export function checkError(kind: CheckKind, form: CheckForm): string | undefined
 export function checksErrors(model: ChecksModel): Partial<Record<CheckKind, string>> {
   const out: Partial<Record<CheckKind, string>> = {}
   for (const kind of CHECK_KINDS) {
-    const err = checkError(kind, model[kind])
+    const err = checkError(kind, model.forms[kind])
     if (err) out[kind] = err
   }
   return out
@@ -174,7 +177,7 @@ export function checksErrors(model: ChecksModel): Partial<Record<CheckKind, stri
 export function modelToChecks(model: ChecksModel): Record<string, unknown> | undefined {
   const out: Record<string, unknown> = { ...model.extras }
   for (const kind of CHECK_KINDS) {
-    const v = formValue(kind, model[kind])
+    const v = formValue(kind, model.forms[kind])
     if (v !== undefined) out[kind] = v
   }
   return Object.keys(out).length > 0 ? out : undefined

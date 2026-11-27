@@ -11,7 +11,6 @@ import {
   SLOW_TOOLS,
   checksErrors,
   checksToModel,
-  setupCommands,
   modelToChange,
   type CheckForm,
   type CheckKind,
@@ -252,7 +251,6 @@ export function ChecksEditor({
   const [saved, setSaved] = useState(false)
   const model = draft ?? initial
   const errors = checksErrors(model)
-  const setup = setupCommands(model)
   const dirty =
     draft !== undefined &&
     JSON.stringify(modelToChange(draft)) !== JSON.stringify(modelToChange(initial))
@@ -262,7 +260,7 @@ export function ChecksEditor({
     : write.error && `Not saved: ${write.error}`
   const edit = (kind: CheckKind, patch: Partial<CheckForm>) => {
     setSaved(false)
-    setDraft({ ...model, [kind]: { ...model[kind], ...patch } })
+    setDraft({ ...model, forms: { ...model.forms, [kind]: { ...model.forms[kind], ...patch } } })
   }
   return (
     <Box
@@ -310,12 +308,12 @@ export function ChecksEditor({
           <KindCard
             key={kind}
             kind={kind}
-            form={model[kind]}
+            form={model.forms[kind]}
             error={errors[kind]}
             onChange={(patch) => edit(kind, patch)}
           />
         ))}
-        {setup.length > 0 && (
+        {model.setup.length > 0 && (
           <Box data-testid="checks-setup" display="grid" gap="1">
             <Text fontWeight="600" fontSize="sm">
               setup
@@ -327,7 +325,7 @@ export function ChecksEditor({
               whiteSpace="pre-wrap"
               overflowWrap="anywhere"
             >
-              {setup.join("\n")}
+              {model.setup.join("\n")}
             </Text>
           </Box>
         )}
