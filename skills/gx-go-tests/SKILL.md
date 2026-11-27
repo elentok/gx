@@ -32,8 +32,9 @@ tool or the Go trap, and the general point stays in the guidelines.
 ## Socket paths
 
 - **Why:** a Unix socket path is capped near 100 bytes. A long temp dir breaks the bind with
-  `bind: invalid argument`.
-- **Fix:** a test that binds a socket uses a short temp dir.
+  `bind: invalid argument`, and a `dial unix` call with `connect: invalid argument`.
+- **Fix:** a test that binds or dials a socket uses a short temp dir. The dialing side needs it as
+  much as the binding side.
 
 ## Clocks
 

@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"strings"
+	"syscall"
 
 	"github.com/spf13/cobra"
 
@@ -44,17 +45,17 @@ func callRouter(c *cobra.Command, d Deps, call func(context.Context, *apiclient.
 	switch {
 	case err == nil:
 		return routedVia{res: res}, nil
-	case apiclient.IsNotRunning(err) || failedDial(err) || apiclient.IsUnknownRoute(err):
+	case apiclient.IsNotRunning(err) || invalidSocketPath(err) || apiclient.IsUnknownRoute(err):
 		return routedVia{direct: true}, nil
 	}
 	return routedVia{}, fmt.Errorf("server write failed: %w", err)
 }
 
-// failedDial reports whether the connection never opened. A socket path too
-// long for the OS fails that way (EINVAL) and no server can listen there either.
-func failedDial(err error) bool {
+// invalidSocketPath reports whether the dial refused the socket path itself, as
+// it does for one too long for the OS. No server can listen there either.
+func invalidSocketPath(err error) bool {
 	var op *net.OpError
-	return errors.As(err, &op) && op.Op == "dial"
+	return errors.As(err, &op) && op.Op == "dial" && errors.Is(err, syscall.EINVAL)
 }
 
 // directResult is the fallback's result in the router's shape: the two chat

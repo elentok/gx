@@ -350,7 +350,8 @@ func TestTestGuidelinesKeepGxOnlyRulesInIndex(t *testing.T) {
 // Each portable Go test rule has one home, the Go tests skill. The index keeps the gx helpers.
 func TestPortableGoRulesLiveInGoTestsSkill(t *testing.T) {
 	checkAnchors(t, "../.ai/index.md", "skills/gx-go-tests/SKILL.md", "skills/gx-test-guidelines/SKILL.md",
-		"shortTempDir", "servertest", "scripts/proc-cap", "GX_PROC_HEADROOM", "800")
+		"shortTempDir", "cmdtest.ShortTempDir", "servertest", "scripts/proc-cap", "GX_PROC_HEADROOM", "800")
+	checkAnchors(t, "gx-go-tests/SKILL.md", "connect: invalid argument")
 	index := normalizeSpace(readFile(t, "../.ai/index.md"))
 	for _, gone := range []string{"t.TempDir", `-exec "$PWD/scripts/proc-cap"`} {
 		if strings.Contains(index, gone) {

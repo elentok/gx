@@ -101,6 +101,8 @@ A new config key must reach the settings page or be excluded with a reason:
   `servertest.RunSessionProcesses()` or `herdrfake.RunHelperProcess()`) fails fast under the cap
   instead of crashing the laptop. A package using `servertest` needs `servertest.RunSessionProcesses()` (or
   `cmdtest.Main`); the testmainguard check requires only that call.
+- A cmd test package that reaches a unix socket, by bind or dial, must take the socket dir from
+  `cmdtest.ShortTempDir` and call `cmdtest.Main` in `TestMain`.
 - Verify with `gx check` in the foreground, unpiped. Iterate with `gx brief`. Never pipe, `tail` or
   background either. No extra pipe is needed: `gx brief` already prints the failing test names,
   the first assertion and the log path, and the guard hook refuses `gx brief ... | tail`.

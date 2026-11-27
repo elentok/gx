@@ -3,13 +3,16 @@ package config
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 
 	"github.com/elentok/gx/apiclient"
@@ -127,6 +130,45 @@ func TestExecute_Notify_OldServer404FallsBack(t *testing.T) {
 
 	if posts.Load() != 1 || !strings.Contains(stdout.String(), "sent to: slack") {
 		t.Errorf("posts = %d, output = %q, want one direct slack send", posts.Load(), stdout.String())
+	}
+}
+
+func TestExecute_Notify_TooLongSocketPathFallsBack(t *testing.T) {
+	url, posts := slackHook(t)
+	sock := filepath.Join(cmdtest.ShortTempDir(t), strings.Repeat("s", 200))
+	d, _ := routerDeps(t, func() (*apiclient.Client, error) { return apiclient.New(sock), nil },
+		func(c *gxconfig.Config) { c.Notifications.Slack.WebhookURL = url })
+
+	if err := run(t, d, "notify", "hello long path"); err != nil {
+		t.Fatalf("execute notify: %v", err)
+	}
+
+	if got := posts.Load(); got != 1 {
+		t.Errorf("slack posts = %d, want one direct send", got)
+	}
+}
+
+func TestExecute_Notify_OtherDialFailureFailsAndSendsNothing(t *testing.T) {
+	url, posts := slackHook(t)
+	dir := cmdtest.ShortTempDir(t)
+	if err := os.Chmod(dir, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chmod(dir, 0o700); err != nil {
+			t.Error(err)
+		}
+	})
+	d, _ := routerDeps(t, func() (*apiclient.Client, error) { return apiclient.New(filepath.Join(dir, "s.sock")), nil },
+		func(c *gxconfig.Config) { c.Notifications.Slack.WebhookURL = url })
+
+	err := run(t, d, "notify", "hello denied")
+
+	if !errors.Is(err, syscall.EACCES) || !strings.Contains(err.Error(), "server write failed") {
+		t.Errorf("notify = %v, want a server write failure from EACCES", err)
+	}
+	if got := posts.Load(); got != 0 {
+		t.Errorf("slack posts = %d, want none", got)
 	}
 }
 
