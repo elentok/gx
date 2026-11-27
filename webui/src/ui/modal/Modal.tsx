@@ -135,7 +135,7 @@ export function Modal({
         bg="surface"
         borderWidth="1px"
         borderColor="border"
-        borderRadius="md"
+        borderRadius="box"
         p="3"
         maxW="full"
         maxH="full"

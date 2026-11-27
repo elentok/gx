@@ -46,7 +46,7 @@ export function Highlight({ text, query }: { text: string; query?: string }) {
   for (let at = lower.indexOf(q); at >= 0; at = lower.indexOf(q, from)) {
     if (at > from) parts.push(text.slice(from, at))
     parts.push(
-      <chakra.mark key={at} bg="tone.waiting.bg" color="inherit" borderRadius="2px">
+      <chakra.mark key={at} bg="tone.waiting.bg" color="inherit" borderRadius="tiny">
         {text.slice(at, at + q.length)}
       </chakra.mark>,
     )
@@ -75,7 +75,7 @@ export const GroupBlock = ({
     mt="6"
     borderWidth="1px"
     borderColor="border"
-    borderRadius="lg"
+    borderRadius="box"
     bg="surface.raised"
     overflow="hidden"
     data-testid={`group-${title}`}
@@ -133,7 +133,7 @@ export const Group = ({
       data-mock-part={part}
       borderWidth="1px"
       borderColor="border"
-      borderRadius="lg"
+      borderRadius="box"
       bg="surface.raised"
       overflow="hidden"
     >
@@ -233,7 +233,7 @@ export function Segmented<T extends string>({
       display="inline-flex"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="8px"
+      borderRadius="control"
       overflow="hidden"
       role="group"
       aria-label={label}

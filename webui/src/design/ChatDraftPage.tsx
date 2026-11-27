@@ -258,7 +258,7 @@ function ChatDraftForm({
             flexShrink="0"
             display="grid"
             placeItems="center"
-            borderRadius="8px"
+            borderRadius="control"
             _hover={{ bg: "surface", color: "text" }}
           >
             <LuPencil size={14} />
@@ -294,7 +294,7 @@ function ChatDraftForm({
           bg="surface.raised"
           borderWidth="1px"
           borderColor="hairline"
-          borderRadius="12px"
+          borderRadius="box"
           overflow="hidden"
           onPaste={pasted}
         >

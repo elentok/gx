@@ -61,7 +61,7 @@ export function BlockingCard({
       aria-label="gx stopped"
       borderWidth="1px"
       borderColor="tone.waiting.fg"
-      borderRadius="md"
+      borderRadius="box"
       p="3"
       display="flex"
       flexDirection="column"

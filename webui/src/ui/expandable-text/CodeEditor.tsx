@@ -485,7 +485,7 @@ export default function CodeEditor({
       minH="0"
       overflow="hidden"
       borderWidth={bare ? "0" : "1px"}
-      borderRadius="10px"
+      borderRadius="control"
       {...editorLook}
       {...(bare && { bg: "transparent" })}
     />

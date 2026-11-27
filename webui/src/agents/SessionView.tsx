@@ -110,7 +110,7 @@ function NoChat({ session, fetchScreen }: { session: SessionInfo; fetchScreen?: 
         gap="3"
         flexWrap="wrap"
         borderWidth="1px"
-        borderRadius="md"
+        borderRadius="box"
         px="3"
         py="2"
       >

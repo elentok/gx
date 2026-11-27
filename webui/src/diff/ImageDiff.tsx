@@ -84,7 +84,7 @@ function ImageBox({
       p="2"
       border="1px solid"
       borderColor={`tone.${tone}.fg`}
-      borderRadius="6px"
+      borderRadius="control"
     >
       {url && <img src={url} alt={label} style={{ maxWidth: "100%", maxHeight: "240px" }} />}
       <Box fontSize="sm" color="text.muted">

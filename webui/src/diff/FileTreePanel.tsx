@@ -120,7 +120,7 @@ export function FileTree({
             minH="30px"
             pl={pl}
             pr="2"
-            borderRadius="4px"
+            borderRadius="control"
             fontFamily="text"
             fontSize="sm"
             textAlign="left"

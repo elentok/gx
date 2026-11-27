@@ -363,7 +363,14 @@ const menuBase = {
 const MenuFrame = ({ children }: { children: ReactNode }) => (
   <Box position="relative" w="480px" h="260px" pt="220px">
     {children}
-    <Box borderWidth="1px" borderColor="border" borderRadius="md" px="3" py="2" color="text.dim">
+    <Box
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="control"
+      px="3"
+      py="2"
+      color="text.dim"
+    >
       /c
     </Box>
   </Box>

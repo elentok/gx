@@ -17,7 +17,7 @@ export function HeaderLink({ href, children }: { href: string; children: ReactNo
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="8px"
+      borderRadius="control"
       textDecoration="none"
       _hover={{ borderColor: "text.dim", textDecoration: "none" }}
     >

@@ -430,7 +430,6 @@ function Editor({
               />
               <Button
                 emphasis="ghost"
-                size="sm"
                 tone="muted"
                 aria-label={`Remove time ${i + 1}`}
                 onClick={() => {
@@ -442,11 +441,7 @@ function Editor({
               </Button>
             </Box>
           ))}
-          <Button
-            emphasis="secondary"
-            size="sm"
-            onClick={() => set({ times: [...form.times, ""] })}
-          >
+          <Button emphasis="secondary" onClick={() => set({ times: [...form.times, ""] })}>
             Add time
           </Button>
         </Box>
@@ -561,7 +556,7 @@ function Editor({
           py="3"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="12px"
+          borderRadius="box"
           bg="surface.raised"
         >
           {existing && (

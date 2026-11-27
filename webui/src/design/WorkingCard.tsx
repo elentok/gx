@@ -143,7 +143,7 @@ function TaskRow({
       data-mock-part={mockPart}
       minW="0"
       color={running ? "text.muted" : "text.faint"}
-      borderRadius="md"
+      borderRadius="control"
       {...(open && { bg: "surface.hover", px: "2", mx: "-2" })}
     >
       {expandable ? (
@@ -154,7 +154,7 @@ function TaskRow({
           {...flex}
           w="100%"
           cursor="pointer"
-          borderRadius="md"
+          borderRadius="control"
           _hover={{ bg: "surface.hover" }}
           textAlign="left"
           color="inherit"

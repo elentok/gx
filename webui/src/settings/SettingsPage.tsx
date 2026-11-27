@@ -379,7 +379,7 @@ export function WebLoginView({
             color="tone.waiting.fg"
             px="3"
             py="2"
-            borderRadius="md"
+            borderRadius="box"
           >
             It has to sign in again with the password and a code.
           </Text>

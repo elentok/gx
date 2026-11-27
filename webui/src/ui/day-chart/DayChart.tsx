@@ -203,7 +203,7 @@ export function DayChart({
           bg="surface.raised"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="sm"
+          borderRadius="box"
           px="2"
           py="1"
           fontSize="xs"
@@ -221,7 +221,7 @@ export function DayChart({
                   display="inline-block"
                   w="8px"
                   h="8px"
-                  borderRadius="sm"
+                  borderRadius="tiny"
                   mr="1"
                   style={{ background: seriesColor(s) }}
                 />

@@ -156,7 +156,7 @@ function Field({
   autoFocus,
   onSubmit,
   size,
-  radius = "12px",
+  radius = "box",
   bg,
   menu,
   note,
@@ -226,7 +226,7 @@ function Field({
       type="button"
       w="36px"
       h="36px"
-      borderRadius="8px"
+      borderRadius="control"
       bg={raised}
       color="text.muted"
       display="flex"

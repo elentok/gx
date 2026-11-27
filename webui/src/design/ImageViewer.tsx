@@ -45,7 +45,7 @@ export function ImageViewer({
             aspectRatio: "4/3",
             objectFit: "contain",
             display: "block",
-            borderRadius: "6px",
+            borderRadius: "control",
           }}
         />
       ) : (
@@ -55,7 +55,7 @@ export function ImageViewer({
           maxH="380px"
           aspectRatio="4/3"
           bg="border"
-          borderRadius="6px"
+          borderRadius="control"
         />
       )}
       <Box

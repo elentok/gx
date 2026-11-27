@@ -81,7 +81,7 @@ export function AnswerPageFrame({
               borderColor="tone.waiting.fg"
               bg="tone.waiting.bg"
               color="tone.waiting.fg"
-              borderRadius="8px"
+              borderRadius="box"
               py="10px"
               px="12px"
               fontWeight="600"

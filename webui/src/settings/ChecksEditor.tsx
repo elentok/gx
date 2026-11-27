@@ -169,7 +169,7 @@ function KindCard({
       p="2.5"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="10px"
+      borderRadius="control"
       bg="surface"
       data-testid={`check-${kind}`}
     >
@@ -269,7 +269,7 @@ export function ChecksEditor({
       mt="6"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="lg"
+      borderRadius="box"
       bg="surface.raised"
       px="3.5"
       py="3"
@@ -293,7 +293,7 @@ export function ChecksEditor({
           color="tone.waiting.fg"
           px="3"
           py="2"
-          borderRadius="md"
+          borderRadius="control"
         >
           Showing the active checks from .gx/checks.json. Edit that file in the repo to change these
           commands.

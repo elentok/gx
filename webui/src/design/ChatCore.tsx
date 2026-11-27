@@ -46,7 +46,7 @@ function ChatImageGrid({ images, sessionId }: { images: SessionChatImage[]; sess
     w: "100%",
     h: "100%",
     minH: "0",
-    borderRadius: "md",
+    borderRadius: "control",
     overflow: "hidden",
     display: "block",
     p: "0",
@@ -149,7 +149,7 @@ function Entry({
     const shown = (m.subagent_calls ?? []).filter((c) => c.state !== SubagentCallRunning)
     return <SubagentCallList calls={shown} sessionId={sessionId} linkAllCalls={linkAllCalls} />
   }
-  if (m.kind === "prompt") {
+  if (m.kind === "prompt" || m.kind === "command") {
     const images = m.images ?? []
     const hasImages = images.length > 0
     return (
@@ -159,7 +159,7 @@ function Entry({
         bg="surface.raised"
         border={hasImages ? "1px solid" : undefined}
         borderColor={hasImages ? "border" : undefined}
-        borderRadius="lg"
+        borderRadius="box"
         px="3"
         py="2"
         fontSize="base"
@@ -174,24 +174,6 @@ function Entry({
           </Box>
         )}
       </Box>
-    )
-  }
-  if (m.kind === "command") {
-    return (
-      <Text
-        as="span"
-        alignSelf="flex-end"
-        fontFamily="mono"
-        fontSize="xs"
-        color="text"
-        bg="surface.raised"
-        border="1px solid"
-        borderColor="border"
-        borderRadius="md"
-        px="2"
-      >
-        {m.text}
-      </Text>
     )
   }
   if (m.kind === "output") return <CommandOutput text={m.text} />

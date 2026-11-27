@@ -296,7 +296,7 @@ export function EpicsPage({
               bg="surface"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="sm"
+              borderRadius="control"
               px="3"
               h="40px"
               fontSize="16px"

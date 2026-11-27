@@ -93,7 +93,7 @@ export function StatCard({
                 display="inline-block"
                 w="8px"
                 h="8px"
-                borderRadius="sm"
+                borderRadius="tiny"
                 mr="1"
                 style={{ background: seriesColor(s) }}
               />

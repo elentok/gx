@@ -30,7 +30,7 @@ export function HistoryButton({ onClick }: { onClick: () => void }) {
       bg="surface.raised"
       borderWidth="1px"
       borderColor="hairline"
-      borderRadius="8px"
+      borderRadius="control"
     >
       <LuClock size={18} aria-hidden />
       {wide && "History"}

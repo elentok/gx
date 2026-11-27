@@ -357,7 +357,7 @@ function DescriptionLine({ summary }: { summary: string }) {
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="12px"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             w="min(560px, calc(100vw - 32px))"
@@ -478,7 +478,7 @@ function MergeBlockNotice({
       alignItems="flex-start"
       gap="10px"
       bg="rgba(255,112,102,0.10)"
-      borderRadius="10px"
+      borderRadius="box"
       px="14px"
       py="10px"
     >

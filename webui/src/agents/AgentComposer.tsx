@@ -44,6 +44,8 @@ export function AgentComposer({
   historyCalls?: HistoryCalls
 }) {
   const wide = useWide()
+  // A phone's row of buttons is 44px tall.
+  const phoneHeight = wide ? undefined : { h: "44px" }
   const box = useRef<HTMLDivElement>(null)
   usePromptFocus(box)
   const [text, setText] = useComposerDraft(session.id)
@@ -111,18 +113,20 @@ export function AgentComposer({
       <ComposerImages
         state={images}
         gap="3"
+        tall={!wide}
         afterAdd={history.button}
         send={
           working ? (
             <InterruptControl
               connected={connected}
               pending={pending}
+              buttonProps={phoneHeight}
               onInterrupt={() =>
                 write(() => interrupt({ id: session.id, state: stateToken(session) }))
               }
             />
           ) : (
-            <Button disabled={!enabled || !canSend} onClick={sendText}>
+            <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
               {pending && <Spinner size="sm" />}
               Send
             </Button>

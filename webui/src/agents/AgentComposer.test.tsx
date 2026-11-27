@@ -409,6 +409,20 @@ test("wide shows a labelled History button; narrow is icon only", () => {
   expect(b.getAttribute("title")).toBe("History")
 })
 
+test.each([
+  [false, "44px"],
+  [true, "40px"],
+])("with wide %s the attach, Send and Interrupt buttons are %s tall", (wide, height) => {
+  const heightOf = (name: string) => getComputedStyle(screen.getByRole("button", { name })).height
+  render({ s: chat(), wide })
+  expect(heightOf("Add image")).toBe(height)
+  expect(heightOf("History")).toBe(height)
+  expect(heightOf("Send")).toBe(height)
+  cleanup()
+  render({ s: chat({ status: { state: "working" } as SessionInfo["status"] }), wide })
+  expect(heightOf("Interrupt")).toBe(height)
+})
+
 test("a pick sends the unsent content, fills text and images, shows notices, focuses the box", async () => {
   const c = fakeCalls()
   render({ s: chat(), historyCalls: c as unknown as HistoryCalls })

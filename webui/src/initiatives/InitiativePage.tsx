@@ -212,7 +212,7 @@ function MilestoneBlock({ m }: { m: InitiativeMilestone }) {
     <Box
       borderWidth="1px"
       borderColor="hairline"
-      borderRadius="8px"
+      borderRadius="box"
       px="3"
       py="2.5"
       mb="2"

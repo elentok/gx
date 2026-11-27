@@ -47,7 +47,7 @@ export function Button({
       gap="6px"
       px={size === "sm" ? "3" : "4"}
       h={size === "sm" ? "32px" : "40px"}
-      borderRadius="8px"
+      borderRadius="control"
       borderWidth="1px"
       fontFamily="text"
       fontWeight="600"

@@ -156,7 +156,7 @@ function Bar({ percent, color, part }: { percent: number; color: string; part?: 
     <Box
       gridColumn="2 / 4"
       h="4px"
-      borderRadius="2px"
+      borderRadius="tiny"
       bg="hairline"
       overflow="hidden"
       mt="3px"

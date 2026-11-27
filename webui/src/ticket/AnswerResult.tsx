@@ -110,7 +110,7 @@ function SentCard({
       p="3"
       borderWidth="1px"
       borderColor="tone.done.fg"
-      rounded="xl"
+      rounded="box"
       bg="surface.raised"
     >
       <Text
@@ -235,7 +235,15 @@ export function AnswerResult({ detail, sent }: { detail: TicketDetail; sent: Sen
       )}
       <Text mt="2">{latest.summary}</Text>
       {latest.prompt && latest.prompt !== latest.summary && <Text>{latest.prompt}</Text>}
-      <Box display="flex" gap="2" alignItems="baseline" px="2.5" py="2" rounded="md" bg="surface">
+      <Box
+        display="flex"
+        gap="2"
+        alignItems="baseline"
+        px="2.5"
+        py="2"
+        rounded="control"
+        bg="surface"
+      >
         <Text {...dim}>You</Text>
         <Text fontWeight="700">{answerText(detail, sent)}</Text>
       </Box>

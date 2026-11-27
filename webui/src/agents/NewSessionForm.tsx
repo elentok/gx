@@ -211,7 +211,7 @@ export function NewSessionForm({
       label="New chat"
       onClose={onClose}
       fillViewport
-      desktop={{ borderRadius: "lg", w: "460px" }}
+      desktop={{ borderRadius: "box", w: "460px" }}
       as="form"
       onSubmit={submit}
       bg="surface.raised"
@@ -241,7 +241,7 @@ export function NewSessionForm({
           lineHeight="1"
           w="36px"
           h="36px"
-          borderRadius="8px"
+          borderRadius="control"
           _hover={{ bg: "surface", color: "text" }}
         >
           ×

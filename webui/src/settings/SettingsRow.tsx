@@ -97,15 +97,11 @@ export function TextControl({
           {HINTS[entry.type]}
         </Text>
       )}
-      <Button
-        size="sm"
-        disabled={!dirty || pending}
-        onClick={() => save(draftValue(entry.type, draft))}
-      >
+      <Button disabled={!dirty || pending} onClick={() => save(draftValue(entry.type, draft))}>
         Save
       </Button>
       {(dirty || cancellable) && (
-        <Button size="sm" emphasis="ghost" tone="muted" onClick={() => setDraft(undefined)}>
+        <Button emphasis="ghost" tone="muted" onClick={() => setDraft(undefined)}>
           Cancel
         </Button>
       )}
@@ -218,7 +214,7 @@ function ListControl({ entry, pending, save }: ControlProps) {
           onKeyDown={(e) => e.key === "Enter" && add()}
           {...rowBox}
         />
-        <Button size="sm" disabled={pending || text.trim() === ""} onClick={add}>
+        <Button disabled={pending || text.trim() === ""} onClick={add}>
           Add
         </Button>
       </Box>
@@ -255,7 +251,6 @@ function SecretControl({ entry, pending, save, remove }: ControlProps) {
             {...rowBox}
           />
           <Button
-            size="sm"
             disabled={pending || text === ""}
             onClick={() => {
               save(text)
@@ -264,7 +259,7 @@ function SecretControl({ entry, pending, save, remove }: ControlProps) {
           >
             Save
           </Button>
-          <Button size="sm" emphasis="ghost" tone="muted" onClick={done}>
+          <Button emphasis="ghost" tone="muted" onClick={done}>
             Cancel
           </Button>
         </>
@@ -552,7 +547,7 @@ export function SettingsRow({
           color="tone.waiting.fg"
           px="3"
           py="2"
-          borderRadius="md"
+          borderRadius="control"
         >
           {n}
         </Text>

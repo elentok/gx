@@ -55,7 +55,7 @@ function MetricCard({ card, range }: { card: StatsWebPerfCard; range: number }) 
       data-testid={`perf-card-${card.metric}`}
       data-low={low || undefined}
       borderWidth="1px"
-      borderRadius="md"
+      borderRadius="box"
       p="3"
       display="flex"
       flexDirection="column"

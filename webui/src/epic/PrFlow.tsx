@@ -144,7 +144,7 @@ export function PrNotice({
       data-testid="pr-notice"
       mt="14px"
       bg="rgba(255,112,102,0.10)"
-      borderRadius="10px"
+      borderRadius="box"
       px="14px"
       py="10px"
       fontSize="14px"
@@ -186,7 +186,7 @@ export function PrActivity({ entries }: { entries?: PRActivityEntry[] }) {
       borderWidth="1px"
       borderColor="border"
       bg="surface"
-      borderRadius="12px"
+      borderRadius="box"
       px="16px"
       py="14px"
     >

@@ -44,7 +44,7 @@ export function FileHoverCard({
             color="text"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="10px"
+            borderRadius="box"
             boxShadow="lg"
             data-file-hover-card=""
           >

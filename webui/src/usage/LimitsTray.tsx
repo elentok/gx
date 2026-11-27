@@ -55,7 +55,7 @@ function Bar({
       data-percent={whole}
       title={`${name} ${which} limit`}
     >
-      <Box w="5px" h="15px" borderRadius="2px" overflow="hidden" position="relative" bg="hairline">
+      <Box w="5px" h="15px" borderRadius="tiny" overflow="hidden" position="relative" bg="hairline">
         <Box
           data-part="fill"
           position="absolute"
@@ -120,7 +120,7 @@ export function LimitsTray({ conn, fetcher }: { conn: Connection; fetcher?: Fetc
           px="6px"
           borderWidth="1px"
           borderColor="transparent"
-          borderRadius="md"
+          borderRadius="control"
           cursor="pointer"
           {...footerHover}
         >
@@ -136,7 +136,7 @@ export function LimitsTray({ conn, fetcher }: { conn: Connection; fetcher?: Fetc
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="8px"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             w="280px"

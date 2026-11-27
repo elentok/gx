@@ -5,7 +5,7 @@ export const textBoxLook = {
   bg: "surface.raised",
   borderWidth: "1px",
   borderColor: "hairline",
-  borderRadius: "8px",
+  borderRadius: "control",
   _placeholder: { color: "text.dim" },
 } as const
 
@@ -14,6 +14,5 @@ export const dropdownLook = {
   ...textBoxLook,
   bg: "surface",
   borderColor: "border",
-  borderRadius: "6px",
   px: "3",
 } as const

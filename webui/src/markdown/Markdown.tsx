@@ -261,13 +261,13 @@ export const Markdown = memo(function Markdown({
         "& code": {
           background: "{colors.tone.running.bg}",
           color: "{colors.tone.running.fg}",
-          borderRadius: "{radii.sm}",
+          borderRadius: "{radii.tiny}",
           paddingInline: "1",
           fontSize: "0.9em",
         },
         "& pre": {
           background: "{colors.surface.raised}",
-          borderRadius: "{radii.md}",
+          borderRadius: "{radii.control}",
           paddingInline: "3",
           paddingBlock: "2",
           marginBlock: "2",

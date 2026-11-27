@@ -61,7 +61,7 @@ export function DraftHeader({
           h="32px"
           w="32px"
           flexShrink="0"
-          borderRadius="8px"
+          borderRadius="control"
           _hover={{ bg: "surface", color: "text" }}
         >
           <svg
@@ -101,7 +101,7 @@ export function DraftHeader({
               fontSize="16px"
               h="40px"
               px="3"
-              borderRadius="8px"
+              borderRadius="control"
               bg="tone.running.bg"
               color="tone.running.fg"
               fontWeight="600"

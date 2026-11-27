@@ -26,7 +26,7 @@ export function SegmentedBar({
       aria-valuemax={total}
       aria-valuenow={value}
       h="bar"
-      borderRadius="sm"
+      borderRadius="tiny"
       overflow="hidden"
       display="flex"
       bg="tone.muted.bg"

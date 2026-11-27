@@ -37,7 +37,7 @@ export function BlockerPicker({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="lg"
+      borderRadius="box"
       p="2"
       maxW="380px"
     >
@@ -66,7 +66,7 @@ export function BlockerPicker({
             textAlign="left"
             px="2"
             py="1"
-            borderRadius="md"
+            borderRadius="control"
             cursor="pointer"
             _hover={{ bg: "surface.hover" }}
             onClick={() =>
@@ -94,7 +94,7 @@ export function BlockerPicker({
           fontSize="14px"
           bg="tone.paused.bg"
           color="tone.paused.text"
-          borderRadius="md"
+          borderRadius="control"
           px="3"
           py="2"
         >

@@ -21,7 +21,7 @@ export function Chip({
       display="inline-block"
       whiteSpace="nowrap"
       px="3"
-      borderRadius="lg"
+      borderRadius="full"
       borderWidth={outlined ? "1px" : "0"}
       borderColor={`tone.${tone}.fg`}
       fontFamily="condensed"

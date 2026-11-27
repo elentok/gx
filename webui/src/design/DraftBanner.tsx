@@ -21,7 +21,7 @@ export function DraftBanner({
       mt="3"
       px="3"
       py="10px"
-      borderRadius="8px"
+      borderRadius="box"
       bg="tone.waiting.bg"
       color="tone.waiting.fg"
       fontSize="13px"
@@ -37,7 +37,7 @@ export function DraftBanner({
           onClick={onClick}
           h="30px"
           px="10px"
-          borderRadius="6px"
+          borderRadius="control"
           borderWidth="1px"
           borderColor="currentColor"
           cursor="pointer"

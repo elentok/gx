@@ -146,7 +146,7 @@ export function ContextBadge({
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="md"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             boxSizing="border-box"

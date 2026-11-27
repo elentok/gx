@@ -33,7 +33,7 @@ export function ChordBox({
       alignItems="baseline"
       px="10px"
       py="1"
-      borderRadius="8px"
+      borderRadius="control"
       cursor="pointer"
       _hover={{ bg: "sidebar.hover" }}
       onClick={() => {
@@ -71,7 +71,7 @@ export function ChordBox({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="hairline"
-      borderRadius="14px"
+      borderRadius="box"
       boxShadow="0 10px 30px rgba(0, 0, 0, 0.55)"
       fontFamily="text"
       fontSize="15px"

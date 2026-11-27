@@ -42,7 +42,7 @@ function Placeholder({ title, children }: { title: string; children: ReactNode }
       h="100%"
       borderWidth="1px"
       borderStyle="dashed"
-      borderRadius="md"
+      borderRadius="control"
       align="center"
       justify="center"
       textAlign="center"

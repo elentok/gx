@@ -48,7 +48,7 @@ const linkButtonProps = {
   fontWeight: "400",
   borderWidth: "1px",
   borderColor: "border",
-  borderRadius: "8px",
+  borderRadius: "control",
   bg: "surface.raised",
   color: "text",
   textDecoration: "none",
@@ -282,7 +282,7 @@ export function FileViewerPage({
         <Box
           borderWidth="1px"
           borderColor="border"
-          borderRadius="10px"
+          borderRadius="box"
           overflow="hidden"
           bg="surface"
         >

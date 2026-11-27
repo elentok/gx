@@ -99,7 +99,7 @@ function KindRow({
         justifySelf="start"
         borderWidth="1px"
         borderColor="border"
-        borderRadius="sm"
+        borderRadius="control"
         overflow="hidden"
       >
         {MODES.map((m) => {
@@ -108,8 +108,11 @@ function KindRow({
             <chakra.label
               key={m.mode}
               position="relative"
+              display="flex"
+              alignItems="center"
+              // 38px inside the 1px border: as tall as the command field beside it.
+              h="38px"
               px="10px"
-              py="4px"
               fontSize="xs"
               cursor="pointer"
               color={on ? "tone.running.fg" : "text.muted"}
@@ -270,7 +273,7 @@ export function SetupDialog({
           bg="surface"
           borderWidth="1px"
           borderColor="hairline"
-          borderRadius="md"
+          borderRadius="control"
           p="3"
           overflowX="auto"
         >
@@ -317,7 +320,7 @@ function TargetOption({
       py="10px"
       cursor="pointer"
       borderWidth="1px"
-      borderRadius="md"
+      borderRadius="control"
       borderColor={on ? "tone.running.fg" : "hairline"}
       bg={on ? "tone.running.bg" : "transparent"}
     >

@@ -46,7 +46,7 @@ export function InterruptPopover({
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="12px"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             w="min(320px, calc(100vw - 32px))"

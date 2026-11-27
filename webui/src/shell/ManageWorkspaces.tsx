@@ -60,10 +60,10 @@ function ArrowButton({
       display="grid"
       placeItems="center"
       w="28px"
-      h="28px"
+      h="40px"
       color="text.dim"
       cursor="pointer"
-      borderRadius="6px"
+      borderRadius="control"
       _hover={{ bg: "surface.raised" }}
       _disabled={{
         opacity: 0.3,
@@ -130,7 +130,6 @@ function Row({
         ) : (
           <TextBox
             kind="line"
-            size="sm"
             label="Title"
             hideLabel
             name="workspace-title"
@@ -210,7 +209,7 @@ export function ManageWorkspaces({
         label="Manage workspaces"
         onClose={onClose}
         bg="surface.raised"
-        borderRadius="lg"
+        borderRadius="box"
         p="4"
         w="520px"
         maxW="90vw"

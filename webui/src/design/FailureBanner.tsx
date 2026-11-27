@@ -203,7 +203,7 @@ export function FailureBanner({
       data-kind={failure.kind}
       borderWidth="1px"
       borderColor={inline ? "tone.waiting.fg" : "tone.deadlocked.fg"}
-      borderRadius="md"
+      borderRadius="box"
       p="3"
       display="flex"
       // The mock puts a Blocked dialog's text and buttons in one row on a wide screen.
@@ -310,7 +310,7 @@ export function GxStopped({ reason }: { reason: string }) {
       aria-label="gx stopped"
       borderWidth="1px"
       borderColor="tone.waiting.fg"
-      borderRadius="md"
+      borderRadius="box"
       p="3"
       display="flex"
       flexDirection="column"

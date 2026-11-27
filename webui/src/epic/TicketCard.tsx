@@ -223,7 +223,7 @@ function CardFrame({
       borderColor={
         folded ? "hairline.folded" : isRunning(row) ? "rgba(108,180,255,0.40)" : "hairline"
       }
-      borderRadius="12px"
+      borderRadius="box"
       minH={wide ? (folded ? "44px" : "48px") : undefined}
       pl={wide ? "16px" : "14px"}
       pr={MENU_CLEARANCE}
@@ -260,7 +260,7 @@ function NoteCard({
       bg="rgba(255,112,102,0.07)"
       borderWidth="1px"
       borderColor="rgba(255,112,102,0.35)"
-      borderRadius="12px"
+      borderRadius="box"
       pl="16px"
       pr={MENU_CLEARANCE}
       py="12px"

@@ -59,7 +59,7 @@ export const FooterButton = forwardRef<HTMLElement, Props>(function FooterButton
       minW={size}
       minH={size}
       p="0"
-      borderRadius="8px"
+      borderRadius="control"
       display="grid"
       placeItems="center"
       {...rest}

@@ -20,7 +20,7 @@ export function ProgressBar({ value, max, tone = "running", thin = false }: Prop
       data-tone={tone}
       data-thin={thin || undefined}
       h={thin ? "barThin" : "bar"}
-      borderRadius={thin ? "2px" : "sm"}
+      borderRadius="tiny"
       overflow="hidden"
       bg={thin ? "hairline" : `tone.${tone}.bg`}
     >

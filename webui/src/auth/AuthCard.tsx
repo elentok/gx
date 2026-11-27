@@ -24,7 +24,7 @@ export function AuthCard({ children, below }: { children: ReactNode; below?: Rea
           bg="surface.raised"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="lg"
+          borderRadius="box"
           p="6"
           display="flex"
           flexDirection="column"

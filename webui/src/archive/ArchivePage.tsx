@@ -57,7 +57,7 @@ function ArchiveRow({
       bg="surface.raised"
       borderWidth="1px"
       borderColor={select?.checked ? "tone.running.fg" : "border"}
-      borderRadius="12px"
+      borderRadius="box"
     >
       {select && (
         <Box

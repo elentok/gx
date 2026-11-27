@@ -50,7 +50,7 @@ export function TaskCommand({ command }: { command: string }) {
       bg="surface"
       border="1px solid"
       borderColor="border"
-      borderRadius="8px"
+      borderRadius="control"
       px="10px"
       py="8px"
       fontFamily="mono"

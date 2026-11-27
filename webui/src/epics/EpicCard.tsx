@@ -300,7 +300,7 @@ export function EpicCard({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="16px"
+      borderRadius="box"
       p="20px"
       display="flex"
       flexDirection="column"

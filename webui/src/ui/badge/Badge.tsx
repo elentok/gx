@@ -13,7 +13,7 @@ export function Badge({
       data-tone={tone}
       display="inline-block"
       px="2"
-      borderRadius="sm"
+      borderRadius="tiny"
       fontFamily="condensed"
       fontSize="base"
       fontWeight="600"

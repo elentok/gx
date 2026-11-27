@@ -27,7 +27,7 @@ function Thumb({
         {...(openable ? { type: "button" } : {})}
         w="full"
         h="full"
-        borderRadius="6px"
+        borderRadius="control"
         bg="surface.raised"
         borderWidth="1px"
         borderColor="border"
@@ -42,7 +42,7 @@ function Thumb({
         <Box
           position="absolute"
           inset="0"
-          borderRadius="6px"
+          borderRadius="control"
           bg="blackAlpha.600"
           display="flex"
           alignItems="center"
@@ -60,7 +60,7 @@ function Thumb({
           p="1"
           pt="16px"
           overflow="hidden"
-          borderRadius="6px"
+          borderRadius="control"
           borderWidth="1px"
           borderColor="tone.deadlocked.fg"
           bg="tone.deadlocked.bg"

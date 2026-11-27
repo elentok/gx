@@ -23,7 +23,7 @@ function Toggle({ shell }: { shell: Shell }) {
       position="relative"
       flex="none"
       boxSize="40px"
-      borderRadius="8px"
+      borderRadius="control"
       display="grid"
       placeItems="center"
       cursor="pointer"

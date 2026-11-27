@@ -14,7 +14,14 @@ const COPY: Record<SheetMode, { intro: string; steps: ReactNode[] }> = {
     steps: [
       <>
         Tap{" "}
-        <Box as="span" aria-hidden borderWidth="1px" borderColor="border" borderRadius="sm" px="1">
+        <Box
+          as="span"
+          aria-hidden
+          borderWidth="1px"
+          borderColor="border"
+          borderRadius="tiny"
+          px="1"
+        >
           ⬆
         </Box>{" "}
         Share in Safari's toolbar

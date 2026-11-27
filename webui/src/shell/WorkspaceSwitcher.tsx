@@ -38,7 +38,7 @@ export function NewWorkspaceDialog({
       label="New workspace"
       onClose={onClose}
       bg="surface.raised"
-      borderRadius="lg"
+      borderRadius="box"
       p="4"
       w="360px"
       maxW="90vw"
@@ -139,7 +139,7 @@ export function WorkspaceSwitcher({
               cursor="pointer"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="8px"
+              borderRadius="control"
               data-focus-ring="inset"
               _hover={{ bg: "surface.raised" }}
             >

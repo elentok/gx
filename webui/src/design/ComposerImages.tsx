@@ -56,6 +56,7 @@ export function ComposerImages({
   send,
   afterAdd,
   phone = false,
+  tall = phone,
   footer,
   gap = "2",
 }: {
@@ -67,6 +68,8 @@ export function ComposerImages({
   /** Sits right next to Add, before the status line. */
   afterAdd?: ReactNode
   phone?: boolean
+  /** Add is 44px, to match a phone's buttons; follows `phone` unless set. */
+  tall?: boolean
   /** Space between the stacked parts: thumbnails, text box, button row. */
   gap?: string
 }) {
@@ -107,7 +110,7 @@ export function ComposerImages({
         </Box>
       )}
       <Box display="flex" gap="2" alignItems="center">
-        <AttachButton tall={phone} onClick={() => input.current?.click()} />
+        <AttachButton tall={tall} onClick={() => input.current?.click()} />
         <input
           ref={input}
           type="file"

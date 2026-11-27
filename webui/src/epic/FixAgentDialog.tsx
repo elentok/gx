@@ -51,7 +51,7 @@ export function FixAgentDialog({
         bg="surface"
         borderWidth="1px"
         borderColor="border"
-        borderRadius="md"
+        borderRadius="box"
         p="4"
         maxW="full"
         display="flex"
@@ -65,7 +65,7 @@ export function FixAgentDialog({
           fontFamily="mono"
           fontSize="sm"
           bg="surface.raised"
-          borderRadius="md"
+          borderRadius="control"
           p="2"
           overflowWrap="anywhere"
         >

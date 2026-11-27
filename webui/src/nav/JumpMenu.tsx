@@ -225,7 +225,7 @@ export function Menu({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius={phone ? undefined : "16px"}
+      borderRadius={phone ? undefined : "box"}
       display="flex"
       flexDirection="column"
       zIndex={phone || floating ? "modal" : "dropdown"}

@@ -55,13 +55,17 @@ test("76. Send and draft", async ({ page, start }) => {
   await expect(sent.rows.first()).toContainText(`Chat · ${idle.name}`)
   await sent.close()
 
-  // Add image is an icon-only 40px paperclip at every width.
+  // Add image is an icon-only paperclip at every width, 44px on a phone and 40px above it.
   const add = composer(page).getByRole("button", { name: "Add image" })
-  for (const width of [1280, 744, 390]) {
+  for (const [width, side] of [
+    [1280, "40px"],
+    [744, "40px"],
+    [390, "44px"],
+  ] as const) {
     await page.setViewportSize({ width, height: 800 })
     await expect(add).not.toContainText("Add")
-    await expect(add).toHaveCSS("width", "40px")
-    await expect(add).toHaveCSS("height", "40px")
+    await expect(add).toHaveCSS("width", side)
+    await expect(add).toHaveCSS("height", side)
   }
   await composer(page)
     .getByTestId("image-input")

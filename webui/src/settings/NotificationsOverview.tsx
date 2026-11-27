@@ -11,7 +11,7 @@ import { setChange } from "./settingsApi"
 const card = {
   borderWidth: "1px",
   borderColor: "border",
-  borderRadius: "8px",
+  borderRadius: "box",
   bg: "surface.raised",
 } as const
 
@@ -77,7 +77,7 @@ export function NotificationsOverview({
               gap="2"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="8px"
+              borderRadius="control"
               px="10px"
               py="8px"
               opacity={on ? 1 : 0.55}

@@ -34,7 +34,7 @@ const cardProps = {
   p: "3",
   borderWidth: "1px",
   borderColor: "border",
-  rounded: "md",
+  rounded: "box",
   bg: "surface.raised",
 } as const
 

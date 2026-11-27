@@ -26,7 +26,7 @@ export function ModeText({ mode, pill }: { mode: ViMode; pill?: boolean }) {
         alignItems: "center",
         h: "44px",
         px: "3",
-        borderRadius: "12px",
+        borderRadius: "control",
         borderWidth: "1px",
         borderColor: "border",
         bg: "surface.raised",

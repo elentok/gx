@@ -66,7 +66,7 @@ export function SetupCodeCard({ totpOn, error, code, onSubmit }: SetupCodeCardPr
             autoFocus
           />
         </Box>
-        <Button type="submit" data-mock-part="submit">
+        <Button type="submit" data-mock-part="submit" h="44px">
           Continue
         </Button>
       </chakra.form>
@@ -115,7 +115,7 @@ export function SetupPasswordCard({ totpOn, error, onSubmit }: SetupPasswordCard
           label="Password again"
           name="again"
         />
-        <Button type="submit" data-mock-part="submit">
+        <Button type="submit" data-mock-part="submit" h="44px">
           {totpOn ? "Continue" : "Finish setup"}
         </Button>
       </chakra.form>
@@ -150,7 +150,7 @@ export function SetupTotpCard({ secret, uri, error, onSubmit }: SetupTotpCardPro
           Add gx to your authenticator app
         </Heading>
         <AddAuthenticator secret={secret} uri={uri} error={error} />
-        <Button type="submit" data-mock-part="submit">
+        <Button type="submit" data-mock-part="submit" h="44px">
           Finish setup
         </Button>
         <Text data-mock-part="save-note" fontSize="xs" color="text.dim">

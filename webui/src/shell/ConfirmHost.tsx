@@ -24,11 +24,11 @@ import { focusMainHeadingAfterLanding, locationKey } from "./focusMainHeading"
 const PRIMARY_TONE = "running"
 const DANGER_TONE = "paused"
 
-/** The mock's button: 29px, radius 6px, regular weight. */
+/** The mock's button: 29px, control radius, regular weight. */
 const BUTTON_LOOK = {
   size: "sm",
   h: "29px",
-  borderRadius: "6px",
+  borderRadius: "control",
   fontWeight: "400",
   _focus: { outline: "2px solid", outlineColor: "tone.running.fg", outlineOffset: "1px" },
 } as const
@@ -209,7 +209,7 @@ function Confirm({ request }: { request: ConfirmRequest }) {
         onClose={() => close(false)}
         w="min(374px, 100%)"
         p="0"
-        borderRadius="12px"
+        borderRadius="box"
         data-part="confirm-modal"
       >
         {card}
@@ -260,7 +260,7 @@ function Confirm({ request }: { request: ConfirmRequest }) {
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="10px"
+            borderRadius="box"
             boxShadow="lg"
             color="text"
             w={
@@ -381,7 +381,7 @@ function ConfirmCard({
                 onSubmit={() => canConfirm && onConfirm()}
                 rows={2}
                 size="sm"
-                radius="6px"
+                radius="control"
               />
             </Box>
           )}

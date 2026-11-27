@@ -142,7 +142,7 @@ test("the caret points down closed and up open; the open list sits in a raised c
   fireEvent.click(button)
   expect(button.textContent).toContain("▴")
   const card = screen.getByTestId("commits-list")
-  expect(getComputedStyle(card).borderRadius).toBe("6px")
+  expect(getComputedStyle(card).borderRadius).toBe("var(--chakra-radii-box)")
   expect(getComputedStyle(card).backgroundColor).toBe(getComputedStyle(button).backgroundColor)
 })
 

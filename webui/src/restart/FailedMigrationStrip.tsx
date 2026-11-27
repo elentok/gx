@@ -33,7 +33,7 @@ function FailureRow({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="md"
+      borderRadius="box"
       px="3"
       py="2"
       mb="3"

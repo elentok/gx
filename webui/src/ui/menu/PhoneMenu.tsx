@@ -257,7 +257,7 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
               bg="surface.raised"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="12px"
+              borderRadius="box"
               boxShadow="0 12px 32px rgba(0,0,0,.55)"
               outline="none"
               visibility={placed ? "visible" : "hidden"}
@@ -288,7 +288,7 @@ export function PhoneMenu({ trigger, items, onClosed, onOpenChange, closeSignal 
                     pe={r.chevron ? "8" : "3"}
                     gap="10px"
                     textAlign="left"
-                    borderRadius="8px"
+                    borderRadius="control"
                     fontWeight="600"
                     fontSize="15px"
                     position="relative"

@@ -146,7 +146,7 @@ export function WebPerformanceTrend({
       gap="3"
       mt="3"
     >
-      <Box borderWidth="1px" borderRadius="md" p="3">
+      <Box borderWidth="1px" borderRadius="box" p="3">
         <Box display="flex" justifyContent="space-between" gap="2" flexWrap="wrap" mb="2">
           <Text fontWeight="600">Daily p75</Text>
           <Box display="flex" gap="1" flexWrap="wrap" role="group" aria-label="Trend metric">
@@ -171,7 +171,7 @@ export function WebPerformanceTrend({
           days={days}
         />
       </Box>
-      <Box borderWidth="1px" borderRadius="md" p="3" data-testid="slowest-routes">
+      <Box borderWidth="1px" borderRadius="box" p="3" data-testid="slowest-routes">
         <Text fontWeight="600">Slowest routes</Text>
         <Text fontSize="xs" color="text.muted" mb="2">
           route changes, by p75

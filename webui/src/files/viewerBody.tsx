@@ -1,4 +1,4 @@
-import { Box, Text } from "@chakra-ui/react"
+import { Box, chakra, Text } from "@chakra-ui/react"
 import {
   HostedKindBinary,
   HostedKindCode,
@@ -127,10 +127,12 @@ export function ViewerBody({
       // Always an <img>, even for SVG: scripts in an image never run.
       return (
         <Box p="4" textAlign="center">
-          <img
+          <chakra.img
             src={rawUrl(path)}
             alt={path.split("/").pop()}
-            style={{ maxWidth: "100%", height: "auto", borderRadius: "6px" }}
+            maxW="100%"
+            h="auto"
+            borderRadius="control"
             onLoad={(e) =>
               onImageLoad?.(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)
             }

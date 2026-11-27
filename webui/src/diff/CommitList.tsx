@@ -20,7 +20,7 @@ const rowProps = {
   px: "2",
   fontSize: "sm",
   textAlign: "left",
-  borderRadius: "4px",
+  borderRadius: "control",
 } as const
 
 function Row({
@@ -127,7 +127,7 @@ export function CommitList({
         w="100%"
         h="34px"
         px="2"
-        borderRadius="6px"
+        borderRadius="control"
         bg="surface.raised"
         fontSize="sm"
         color="text.muted"
@@ -140,7 +140,7 @@ export function CommitList({
         </Box>
       </chakra.button>
       {open && (
-        <Box data-testid="commits-list" p="1" borderRadius="6px" bg="surface.raised">
+        <Box data-testid="commits-list" p="1" borderRadius="box" bg="surface.raised">
           {truncated && (
             <Box
               data-testid="commits-truncated"

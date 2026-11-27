@@ -72,7 +72,7 @@ export function DevDetails({
           borderColor="hairline"
           bg="surface"
           color="text.muted"
-          borderRadius="6px"
+          borderRadius="control"
           fontFamily="mono"
           fontSize="11px"
           lineHeight="1.5"

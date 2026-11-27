@@ -184,7 +184,7 @@ export function Composer({
   // On the phone the main button takes the row's remaining width; a round with no answers dims Send.
   const slot: Partial<ComponentProps<typeof Button>> = wide
     ? { whiteSpace: "nowrap", flex: "none" }
-    : { flex: "1", minW: "0", h: "44px", justifyContent: "center", borderRadius: "10px" }
+    : { flex: "1", minW: "0", h: "44px", justifyContent: "center", borderRadius: "control" }
   // Notes (on a question or in the composer) and images are worth sending without any answer.
   const hasQuestionNote = round.some((c) => !!answers[c.label]?.note?.trim())
   const noAnswers = !wide && unanswered.length === round.length && !hasQuestionNote && !hasContent

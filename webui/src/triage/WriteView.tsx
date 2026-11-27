@@ -251,7 +251,7 @@ export function WriteView({
       p="3"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="xl"
+      borderRadius="box"
       bg="surface.raised"
     >
       <Box display="flex" alignItems="center" gap="3" pb="2">

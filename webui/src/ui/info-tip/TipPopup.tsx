@@ -53,7 +53,7 @@ export function TipPopup({ content, children }: Props) {
             color="text"
             borderWidth="1px"
             borderColor="border"
-            borderRadius="md"
+            borderRadius="box"
             px="2"
             py="1"
             fontSize="xs"

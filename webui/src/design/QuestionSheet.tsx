@@ -242,7 +242,7 @@ export function QuestionSheet({
       onKeyDown={onKeyDown}
       borderWidth="1px"
       borderColor="tone.waiting.fg"
-      borderRadius="12px"
+      borderRadius="box"
       bg="surface.raised"
       overflow="hidden"
       display="flex"

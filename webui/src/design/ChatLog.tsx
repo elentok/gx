@@ -155,7 +155,7 @@ function ViewToggle({
       p="3px"
       flex="none"
       bg="surface.raised"
-      borderRadius="10px"
+      borderRadius="box"
     >
       <SegButton on={questions} onClick={() => onQuestions(true)}>
         Questions ({answered} of {total})
@@ -194,7 +194,7 @@ function SegButton({
       minH="40px"
       whiteSpace="nowrap"
       px="3"
-      borderRadius="8px"
+      borderRadius="control"
       fontWeight="semibold"
       bg={on ? "surface" : "transparent"}
       color={on ? "text" : "text.muted"}

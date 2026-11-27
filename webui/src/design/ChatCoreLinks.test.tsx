@@ -73,7 +73,7 @@ function GrowingPage({
 }
 
 describe("file links in the chat", () => {
-  it("links found paths in text, tool lines and prompts, and nothing in commands or output", async () => {
+  it("links found paths in text, tool lines, prompts and commands, and nothing in output", async () => {
     const { resolver } = stubResolver(["server/files/handler.go"])
     const { container } = renderThemed(
       <FileLinkProvider resolver={resolver}>
@@ -82,7 +82,7 @@ describe("file links in the chat", () => {
     )
     await settle()
     // The tool lines mount when their run is opened.
-    expect(hrefs(container)).toHaveLength(2)
+    expect(hrefs(container)).toHaveLength(3)
     const details = container.querySelector("[data-testid=tool-calls]") as HTMLDetailsElement
     act(() => {
       details.open = true
@@ -90,7 +90,7 @@ describe("file links in the chat", () => {
     })
     await settle()
     const wanted = "#/files/abs/server/files/handler.go"
-    expect(hrefs(container)).toEqual([wanted, wanted, wanted, wanted])
+    expect(hrefs(container)).toEqual([wanted, wanted, wanted, wanted, wanted])
     expect(container.textContent).toContain("nope/x.go")
     expect(container.querySelector("[data-mock-part=chat-text]")?.textContent).toBe(
       "look at server/files/handler.go\nthen stop",
@@ -105,7 +105,7 @@ describe("file links in the chat", () => {
       </FileLinkProvider>,
     )
     await settle()
-    expect(hrefs(container)).toHaveLength(2)
+    expect(hrefs(container)).toHaveLength(3)
     expect(container.querySelector("[data-testid=tool-calls]")).toBeNull()
   })
 

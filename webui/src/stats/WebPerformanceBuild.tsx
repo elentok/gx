@@ -61,7 +61,7 @@ export function BuildStrip({ strip }: { strip: StatsWebPerfBuildStrip }) {
       data-mock-part="build-compare"
       data-testid="perf-build-strip"
       borderWidth="1px"
-      borderRadius="md"
+      borderRadius="box"
       p="3"
       mb="3"
       display="flex"
@@ -166,7 +166,7 @@ export function WhySlow({
   hasPrevious: boolean
 }) {
   return (
-    <Box data-mock-part="why-slow" borderWidth="1px" borderRadius="md" p="3" mt="3">
+    <Box data-mock-part="why-slow" borderWidth="1px" borderRadius="box" p="3" mt="3">
       <Collapsible label="Why slow? Diagnostics">
         <chakra.table w="100%" fontSize="sm" css={CELLS}>
           <thead>

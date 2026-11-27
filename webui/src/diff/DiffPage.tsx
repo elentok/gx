@@ -95,7 +95,7 @@ function ViewToggle({ view, onChange }: { view: DiffView; onChange: (v: DiffView
       display="flex"
       p="2px"
       bg="surface.raised"
-      borderRadius="6px"
+      borderRadius="box"
     >
       {(["unified", "split"] as const).map((v) => (
         <chakra.button
@@ -106,7 +106,7 @@ function ViewToggle({ view, onChange }: { view: DiffView; onChange: (v: DiffView
           h="28px"
           px="3"
           fontSize="xs"
-          borderRadius="4px"
+          borderRadius="control"
           bg={v === view ? "sidebar.current" : "transparent"}
           color={v === view ? "text" : "text.dim"}
         >
@@ -141,7 +141,7 @@ function Notice({
       bg="surface.raised"
       border="1px solid"
       borderColor={tone === "muted" ? "border" : `tone.${tone}.fg`}
-      borderRadius="8px"
+      borderRadius="box"
     >
       <Box fontWeight="600" fontSize="md" color="text">
         {title}
@@ -166,7 +166,7 @@ function Chip({ children, wrap }: { children: ReactNode; wrap?: boolean }) {
       lineHeight={wrap ? "20px" : undefined}
       py={wrap ? "1" : undefined}
       px="3"
-      borderRadius={wrap ? "14px" : "full"}
+      borderRadius={wrap ? "box" : "full"}
       overflowWrap={wrap ? "anywhere" : undefined}
       bg="surface.raised"
       color="text.muted"

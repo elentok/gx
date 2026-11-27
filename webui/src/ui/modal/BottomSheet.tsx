@@ -5,7 +5,7 @@ import { Modal } from "./Modal"
 import { useVisualViewportHeight } from "./useVisualViewportHeight"
 
 /** The sheet panel's corners and width, shared by a Modal and a Menu that sit at the bottom of the screen. */
-export const sheetPanel = { w: "full", borderTopRadius: "xl", borderBottomRadius: "0" } as const
+export const sheetPanel = { w: "full", borderTopRadius: "box", borderBottomRadius: "0" } as const
 
 /** The pill at the top of a bottom sheet. */
 export const GrabHandle = (props: BoxProps) => (

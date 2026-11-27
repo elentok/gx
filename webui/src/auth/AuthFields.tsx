@@ -13,7 +13,7 @@ export function ErrorLine({ children }: { children: ReactNode }) {
       data-mock-part="error"
       bg="tone.paused.bg"
       color="tone.paused.text"
-      borderRadius="md"
+      borderRadius="control"
       px="3"
       py="2"
       fontSize="sm"

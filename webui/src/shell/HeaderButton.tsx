@@ -8,7 +8,7 @@ export function HeaderButton(props: ComponentProps<typeof chakra.button>) {
       type="button"
       boxSize="34px"
       flex="none"
-      borderRadius="8px"
+      borderRadius="control"
       display="grid"
       placeItems="center"
       color="text.dim"

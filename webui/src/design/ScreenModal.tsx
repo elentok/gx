@@ -180,7 +180,7 @@ export function ScreenModal({
           m="0"
           p="3"
           borderWidth="1px"
-          borderRadius="8px"
+          borderRadius="control"
           bg="surface.raised"
         >
           {withKeys(rows, (row) => row).map(({ item: row, index: line, key }) => (
@@ -293,7 +293,7 @@ export function ScreenModal({
                 type="submit"
                 emphasis="secondary"
                 disabled={pending}
-                h={{ base: "44px", md: "40px" }}
+                h="44px"
                 fontWeight="400"
                 fontSize="13px"
               >

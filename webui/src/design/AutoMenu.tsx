@@ -69,7 +69,7 @@ export function AutoMenu({
         whiteSpace="nowrap"
         h={tall ? "44px" : "40px"}
         px="2"
-        borderRadius="8px"
+        borderRadius="control"
         borderWidth="1px"
         borderColor={open ? "border" : "transparent"}
         bg="transparent"
@@ -112,7 +112,7 @@ export function AutoMenu({
               bg="surface.raised"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="12px"
+              borderRadius="box"
               boxShadow="lg"
               color="text"
               w="min(320px, calc(100vw - 32px))"

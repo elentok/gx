@@ -67,7 +67,7 @@ function Row({
       aria-selected={active}
       px="10px"
       py="8px"
-      borderRadius="8px"
+      borderRadius="control"
       cursor="pointer"
       bg={active ? "sidebar.hover" : undefined}
       boxShadow={active ? "inset 2px 0 0 {colors.tone.running.fg}" : undefined}
@@ -184,7 +184,7 @@ export function HistoryPopup({
         gap: "0",
         bg: "surface.raised",
         borderColor: "hairline",
-        borderRadius: "14px",
+        borderRadius: "box",
         boxShadow: "lg",
         overflow: "hidden",
       }}

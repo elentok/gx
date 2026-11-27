@@ -123,7 +123,7 @@ export function WorktreePicker({
           bg="surface.raised"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="8px"
+          borderRadius="control"
         >
           {options.map((o, i) => (
             <chakra.div

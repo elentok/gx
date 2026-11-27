@@ -75,7 +75,7 @@ function ImageBody({
       w="100%"
       h="100%"
       objectFit="contain"
-      borderRadius="6px"
+      borderRadius="control"
       onLoad={(e) => {
         const { naturalWidth: w, naturalHeight: h } = e.currentTarget
         if (!w || !h) return

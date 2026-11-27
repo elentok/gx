@@ -50,7 +50,7 @@ function OtherDevicesNote({ count }: { count: number }) {
       color="tone.waiting.fg"
       px="3"
       py="2"
-      borderRadius="md"
+      borderRadius="box"
     >
       The {count} other {count === 1 ? "device" : "devices"} will be signed out.
     </Text>
@@ -72,7 +72,7 @@ function CurrentPasswordBox() {
 function Submit({ pending, children }: { pending: boolean; children: ReactNode }) {
   return (
     <Box data-mock-part="submit">
-      <Button type="submit" disabled={pending}>
+      <Button type="submit" disabled={pending} h="44px">
         {children}
       </Button>
     </Box>

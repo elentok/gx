@@ -24,7 +24,7 @@ function QrBox({ uri }: { uri: string }) {
       ref={ref}
       bg="white"
       p="3"
-      borderRadius="md"
+      borderRadius="control"
       w="190px"
       h="190px"
       css={{ "& svg": { width: "100%", height: "100%", display: "block" } }}

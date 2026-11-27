@@ -151,7 +151,7 @@ export function PlanSummary({
       aria-label="Plan summary"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="md"
+      borderRadius="box"
       bg="surface.raised"
       px="3"
       py="3"

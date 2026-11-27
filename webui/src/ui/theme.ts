@@ -70,7 +70,7 @@ export const themeConfig = defineConfig({
       boxShadow: "inset 0 0 0 2px {colors.tone.running.fg} !important",
     },
     "[data-focus-ring='inset']:focus-visible": {
-      borderRadius: "8px",
+      borderRadius: "{radii.control}",
       boxShadow: "inset 0 0 0 2px {colors.tone.running.fg} !important",
     },
     // Registered so the live Card's border gradient can animate its angle. The cast is because
@@ -100,8 +100,18 @@ export const themeConfig = defineConfig({
         to: { maskPosition: "0% 0" },
       },
     },
+    recipes: {
+      code: { base: { borderRadius: "tiny" } },
+      kbd: { base: { borderRadius: "tiny" } },
+    },
     // border is semantic so it replaces Chakra's built-in light/dark "border" token.
     semanticTokens: {
+      // Chakra's own components pick their radius through these three.
+      radii: {
+        l1: { value: "{radii.control}" },
+        l2: { value: "{radii.control}" },
+        l3: { value: "{radii.box}" },
+      },
       colors: {
         border: { DEFAULT: { value: "#3d4654" } },
       },
@@ -184,10 +194,14 @@ export const themeConfig = defineConfig({
         4: { value: "16px" },
         6: { value: "24px" },
       },
+      // The only radii components use, besides "full" and "0"; see radius-style.test.ts.
       radii: {
-        sm: { value: "3px" },
-        md: { value: "6px" },
-        lg: { value: "10px" },
+        // Progress bars, text highlights, badges and other very small items.
+        tiny: { value: "3px" },
+        // Buttons, fields, dropdowns, menu rows and thumbnails.
+        control: { value: "8px" },
+        // Cards, message bubbles, the message box, dialogs and popovers.
+        box: { value: "12px" },
       },
       sizes: {
         bar: { value: "6px" },

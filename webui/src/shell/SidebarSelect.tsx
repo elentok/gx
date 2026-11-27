@@ -323,7 +323,7 @@ export function SelectButton() {
       onClick={sel.enter}
       h="34px"
       px="2"
-      borderRadius="6px"
+      borderRadius="control"
       color="tone.running.fg"
       fontSize="13px"
       cursor="pointer"
@@ -426,7 +426,7 @@ export function SelectBar({
             zIndex: "sticky",
             mt: "3",
             borderWidth: "1px",
-            borderRadius: "10px",
+            borderRadius: "box",
           }
         : {})}
     >

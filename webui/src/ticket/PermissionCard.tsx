@@ -67,7 +67,7 @@ export function PermissionCard({
       mt="4"
       p="3"
       borderWidth="1px"
-      rounded="md"
+      rounded="box"
       display="flex"
       flexDirection="column"
       gap="2"

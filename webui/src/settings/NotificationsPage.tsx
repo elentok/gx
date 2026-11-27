@@ -52,7 +52,7 @@ const Card = ({ part, children }: { part: string; children: React.ReactNode }) =
     data-mock-part={part}
     borderWidth="1px"
     borderColor="border"
-    borderRadius="lg"
+    borderRadius="box"
     bg="surface.raised"
     overflow="hidden"
   >
@@ -115,7 +115,7 @@ const Message = ({
     py="2.5"
     fontSize="sm"
     borderWidth="1px"
-    borderRadius="md"
+    borderRadius="box"
     borderColor={tone === "ok" ? "tone.done.fg" : "tone.waiting.fg"}
     bg="surface.raised"
     color={tone === "ok" ? "tone.done.fg" : "tone.waiting.fg"}

@@ -49,7 +49,7 @@ const ROW_BUTTON = {
   px: "10px",
   fontSize: "14px",
   fontWeight: "400",
-  borderRadius: "4px",
+  borderRadius: "control",
 } as const
 
 const RESEND: CardButton = {
@@ -158,7 +158,7 @@ export function DeliveryCard({
       data-mock-part="card"
       borderWidth="1px"
       borderColor={look.color}
-      borderRadius="md"
+      borderRadius="box"
       p="2.5"
       display="flex"
       flexDirection="column"
@@ -185,7 +185,7 @@ export function DeliveryCard({
           bg="surface"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="sm"
+          borderRadius="control"
           px="2"
           py="1"
         >

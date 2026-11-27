@@ -30,7 +30,7 @@ export function MissingBanner({
       borderWidth="1px"
       borderColor="tone.waiting.fg"
       bg="tone.waiting.bg"
-      borderRadius="md"
+      borderRadius="box"
       px="14px"
       py="10px"
     >

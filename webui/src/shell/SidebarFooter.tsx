@@ -237,7 +237,7 @@ function FollowUpsButton({ workspace }: { workspace?: string }) {
                   <Text
                     as="span"
                     px="2"
-                    borderRadius="6px"
+                    borderRadius="control"
                     borderWidth="1px"
                     borderColor="border"
                     fontSize="xs"
@@ -350,7 +350,7 @@ export function SidebarFooter({
               px="3"
               flex="none"
               whiteSpace="nowrap"
-              borderRadius="8px"
+              borderRadius="control"
               bg="surface.raised"
               borderWidth="1px"
               borderColor="hairline"

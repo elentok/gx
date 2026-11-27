@@ -80,7 +80,7 @@ export function SessionBadges({
               py="1.5"
               borderWidth="1px"
               borderColor="border"
-              borderRadius="md"
+              borderRadius="box"
               bg="surface.raised"
               boxShadow="0 6px 20px rgba(0,0,0,.5)"
               fontSize="xs"

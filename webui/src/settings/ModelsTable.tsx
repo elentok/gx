@@ -67,7 +67,7 @@ function ModelCell({
           borderWidth="1px"
           borderLeftWidth={entry.set ? "3px" : "1px"}
           borderColor={entry.set ? "tone.running.fg" : "border"}
-          borderRadius="8px"
+          borderRadius="control"
           bg="surface"
         >
           <chakra.button

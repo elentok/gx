@@ -561,7 +561,7 @@
     box-shadow: inset 0 0 0 2px var(--chakra-colors-tone-running-fg) !important;
   }
   [data-focus-ring='inset']:focus-visible {
-    border-radius: 8px;
+    border-radius: var(--chakra-radii-control);
     box-shadow: inset 0 0 0 2px var(--chakra-colors-tone-running-fg) !important;
   }
   @property --gx-orbit-angle {

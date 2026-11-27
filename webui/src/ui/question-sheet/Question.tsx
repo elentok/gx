@@ -53,7 +53,7 @@ function Choice({
       py="2"
       minH="44px"
       justifyContent="center"
-      borderRadius="12px"
+      borderRadius="control"
       borderWidth="1px"
       borderColor={on ? "tone.done.fg" : "transparent"}
       bg={on ? "tone.done.fg" : "tone.muted.bg"}
@@ -163,7 +163,7 @@ export function Question({
               rel="noreferrer"
               fontSize="sm"
               borderWidth="1px"
-              borderRadius="8px"
+              borderRadius="control"
               px="3"
               py="1"
               textDecoration="none"

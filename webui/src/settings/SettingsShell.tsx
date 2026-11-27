@@ -43,7 +43,7 @@ const navLink = {
   gap: "1.5",
   px: "2.5",
   py: "1.5",
-  borderRadius: "7px",
+  borderRadius: "control",
   color: "text.muted",
   fontWeight: "600",
   fontSize: "sm",
@@ -99,7 +99,7 @@ export const ScopePicker = ({
     px="3"
     borderWidth="1px"
     borderColor="border"
-    borderRadius="8px"
+    borderRadius="control"
     bg="surface.raised"
     color="text"
     value={project ?? "global"}
@@ -451,7 +451,7 @@ function SectionRows({
           bg="surface"
           borderWidth="1px"
           borderColor="border"
-          borderRadius="8px"
+          borderRadius="box"
         >
           Project overrides for {project}. An empty value uses the global setting.
         </Text>

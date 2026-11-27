@@ -287,7 +287,7 @@ function RowFrame({
       bg={selected ? "sidebar.selected" : current ? "sidebar.current" : undefined}
       borderLeftWidth="3px"
       borderLeftColor={current ? "tone.running.fg" : "transparent"}
-      borderRadius="6px"
+      borderRadius="control"
       css={{
         "&:has([data-nav]:focus-visible)": {
           boxShadow: "inset 0 0 0 2px {colors.tone.running.fg} !important",

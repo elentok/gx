@@ -315,7 +315,7 @@ const selectProps = {
   px: "2",
   py: "1",
   borderWidth: "1px",
-  borderRadius: "md",
+  borderRadius: "control",
   bg: "transparent",
 } as const
 

@@ -28,7 +28,7 @@ export function AskedCard({
       p="3"
       borderWidth="1px"
       borderColor="tone.waiting.fg"
-      rounded="xl"
+      rounded="box"
       bg="surface.raised"
     >
       <Box>

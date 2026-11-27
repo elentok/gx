@@ -41,7 +41,7 @@ export function LoginAuthenticatorCard({
           Add gx to your authenticator app
         </Heading>
         <AddAuthenticator secret={secret} uri={uri} error={error} />
-        <Button type="submit" data-mock-part="submit" style={{ justifyContent: "center" }}>
+        <Button type="submit" data-mock-part="submit" h="44px" style={{ justifyContent: "center" }}>
           Sign in
         </Button>
         <Text data-mock-part="save-note" fontSize="xs" color="text.dim">
@@ -94,6 +94,7 @@ export function LoginCard({
           type="submit"
           data-mock-part="submit"
           disabled={submitDisabled}
+          h="44px"
           style={{ justifyContent: "center" }}
         >
           Sign in

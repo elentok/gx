@@ -45,7 +45,7 @@ export function Card({
         bg="surface.raised"
         borderWidth="1px"
         borderColor="border"
-        borderRadius="md"
+        borderRadius="box"
         p="3"
         {...capped}
       >
@@ -59,7 +59,7 @@ export function Card({
       data-tone={tone}
       data-live
       data-mock-part={mockPart}
-      borderRadius="md"
+      borderRadius="box"
       p="1px"
       animation="orbit 6s linear infinite"
       _motionReduce={{ animation: "none" }}
@@ -68,7 +68,7 @@ export function Card({
       }}
       {...capped}
     >
-      <Box bg="surface.raised" borderRadius="calc(var(--chakra-radii-md) - 1px)" p="3" {...column}>
+      <Box bg="surface.raised" borderRadius="calc(var(--chakra-radii-box) - 1px)" p="3" {...column}>
         {body}
       </Box>
     </Box>

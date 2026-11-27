@@ -252,7 +252,7 @@ function UnlockSection({
             color={enabled ? "rest.unlock.fg" : DIM}
             border="1px solid"
             borderColor={enabled ? "rest.unlock.bg" : "rest.input.border"}
-            borderRadius="6px"
+            borderRadius="control"
             h="auto"
             p="7px 12px"
             fontWeight="inherit"

@@ -118,7 +118,7 @@ export function DoneView({ result, queue }: { result: TriageResult; queue?: Reac
       p="4"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="lg"
+      borderRadius="box"
     >
       <Text fontWeight="semibold" pb="2">
         Result

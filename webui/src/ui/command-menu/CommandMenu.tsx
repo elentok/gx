@@ -66,7 +66,7 @@ export function CommandMenu({
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
-      borderRadius="lg"
+      borderRadius="box"
       boxShadow="0 12px 30px rgba(0,0,0,.5)"
       display="flex"
       flexDirection="column"
@@ -195,7 +195,7 @@ function Row({
       alignItems="baseline"
       px="2.5"
       py={compact ? "2" : "1.5"}
-      borderRadius="md"
+      borderRadius="control"
       fontSize="sm"
       bg={active ? "surface" : "transparent"}
       boxShadow={active ? `inset 2px 0 0 var(--chakra-colors-tone-${tone}-fg)` : "none"}
