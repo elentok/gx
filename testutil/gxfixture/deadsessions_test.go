@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -51,6 +53,93 @@ func (r *running) wantAllCrashed(t *testing.T, n int) []wire.SessionInfo {
 	return list
 }
 
+// childProcess is a started command whose stdout and stderr go to a file, which
+// is safe to read while it runs.
+type childProcess struct {
+	cmd    *exec.Cmd
+	log    string
+	exited chan struct{} // closed once the process is reaped
+}
+
+func startChild(t *testing.T, cmd *exec.Cmd) *childProcess {
+	t.Helper()
+	p := &childProcess{cmd: cmd, log: filepath.Join(t.TempDir(), "output.log"), exited: make(chan struct{})}
+	out, err := os.Create(p.log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer out.Close()
+	cmd.Stdout, cmd.Stderr = out, out
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	// Reaped as soon as it exits: `server stop` waits on the pid, which a
+	// zombie keeps alive until the 45 s stop timeout.
+	go func() { _ = cmd.Wait(); close(p.exited) }()
+	return p
+}
+
+func (p *childProcess) output() string {
+	out, err := os.ReadFile(p.log)
+	if err != nil {
+		return err.Error()
+	}
+	return string(out)
+}
+
+// waitAnswer polls answers until it holds. It fails as soon as the process
+// exits, and its error carries the process output.
+func (p *childProcess) waitAnswer(timeout time.Duration, answers func() bool) error {
+	exited := false
+	held := testutil.Poll(timeout, 10*time.Millisecond, func() bool {
+		select {
+		case <-p.exited:
+			exited = true
+			return true
+		default:
+			return answers()
+		}
+	})
+	switch {
+	case exited:
+		return fmt.Errorf("exited before it answered: %s\noutput:\n%s", p.cmd.ProcessState, p.output())
+	case !held:
+		return fmt.Errorf("did not answer within %s\noutput:\n%s", timeout, p.output())
+	}
+	return nil
+}
+
+func TestRestartSessionsWait_FailsWhenTheProcessExits(t *testing.T) {
+	p := startChild(t, exec.Command("sh", "-c", "echo to-stdout; echo to-stderr >&2; exit 3"))
+	err := p.waitAnswer(30*time.Second, func() bool { return false })
+	if err == nil {
+		t.Fatal("no error for a process that exited")
+	}
+	for _, want := range []string{"exited before it answered", "exit status 3", "to-stdout", "to-stderr"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+}
+
+func TestRestartSessionsWait_TimeoutCarriesTheOutput(t *testing.T) {
+	p := startChild(t, exec.Command("sh", "-c", "echo still-starting; exec sleep 60"))
+	t.Cleanup(func() {
+		_ = p.cmd.Process.Kill()
+		<-p.exited
+	})
+	testutil.WaitFor(t, 10*time.Second, "the output", func() bool { return strings.Contains(p.output(), "still-starting") })
+	err := p.waitAnswer(0, func() bool { return false })
+	if err == nil {
+		t.Fatal("no error for a process that never answered")
+	}
+	for _, want := range []string{"did not answer", "still-starting"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error lacks %q: %v", want, err)
+		}
+	}
+}
+
 // restartAfterKill stops the server, kills every session holder and agent, then
 // starts a server again, and returns once it answers. The new server is stopped
 // at cleanup; the fixture stops the holders it started.
@@ -65,23 +154,20 @@ func (r *running) restartAfterKill(t *testing.T) {
 	cmd := exec.Command(fixturetest.GxBin, "server")
 	// The fixture's server finds the fake claude through <root>/bin, which Env lacks.
 	cmd.Env = append(slices.Clone(r.Env), "PATH="+filepath.Join(r.Root(), "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	// Reaped as soon as it exits: `server stop` waits on the pid, which a
-	// zombie keeps alive until the 45 s stop timeout.
-	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	server := startChild(t, cmd)
 	t.Cleanup(func() {
 		if t.Failed() {
+			t.Logf("restarted server output:\n%s", server.output())
 			t.Logf("server log:\n%s", r.Gx(t, "server", "logs"))
 		}
 		stop := exec.Command(fixturetest.GxBin, "server", "stop")
 		stop.Env = r.Env
 		_ = stop.Run()
-		<-exited
+		// `server stop` cannot reach a server that hung before it listened.
+		_ = cmd.Process.Kill()
+		<-server.exited
 	})
-	testutil.WaitFor(t, 30*time.Second, "the restarted server to answer", func() bool {
+	err := server.waitAnswer(30*time.Second, func() bool {
 		probe := exec.Command(fixturetest.GxBin, "server", "status", "--json")
 		probe.Env = r.Env
 		out, err := probe.Output()
@@ -90,6 +176,9 @@ func (r *running) restartAfterKill(t *testing.T) {
 		}
 		return err == nil && json.Unmarshal(out, &st) == nil && st.Running
 	})
+	if err != nil {
+		t.Fatalf("the restarted server %v", err)
+	}
 }
 
 // TestRestartSessions_OptInOffResumesNothing restarts over dead sessions with the opt-in off: nothing
