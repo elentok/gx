@@ -424,15 +424,16 @@ func TestBrief_UnwritableLogExits2(t *testing.T) {
 	}
 }
 
-// failingModule has 7 failing tests in package a: one prints 30 lines, one a
-// 1000-character line after a short first line (the first line is never cut). Package bad does not build.
+// failingModule has 7 failing tests in package a: one fails with a 30-line
+// message, one with a 1000-character line after a short first line (the first
+// line is never cut). Package bad does not build.
 func failingModule(t *testing.T, withBuildError bool) string {
 	t.Helper()
 	dir := t.TempDir()
 	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
-	src := "package a\n\nimport (\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
-		"func TestLong(t *testing.T) {\n\tfor i := 0; i < 30; i++ {\n\t\tt.Logf(\"long line %d\", i)\n\t}\n\tt.Fail()\n}\n" +
-		"func TestWide(t *testing.T) { t.Log(\"first\"); t.Log(strings.Repeat(\"x\", 1000)); t.Fail() }\n"
+	src := "package a\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
+		"func TestLong(t *testing.T) {\n\tvar msg []string\n\tfor i := 0; i < 30; i++ {\n\t\tmsg = append(msg, fmt.Sprintf(\"long line %d\", i))\n\t}\n\tt.Error(strings.Join(msg, \"\\n\"))\n}\n" +
+		"func TestWide(t *testing.T) { t.Error(\"first\\n\" + strings.Repeat(\"x\", 1000)) }\n"
 	for _, n := range []string{"C", "D", "E", "F", "G"} {
 		src += "func Test" + n + "(t *testing.T) { t.Error(\"boom " + n + "\") }\n"
 	}
@@ -487,7 +488,7 @@ func TestBrief_GoTestFailures(t *testing.T) {
 	if !strings.Contains(out, "more lines cut") {
 		t.Errorf("no cut notice for lines:\n%s", out)
 	}
-	if strings.Contains(out, strings.Repeat("x", 301)) || !strings.Contains(out, "x[") || !strings.Contains(out, "more chars cut, search the log: "+lastLine(out)+"]") {
+	if strings.Contains(out, strings.Repeat("x", 301)) || !strings.Contains(out, "x[") || !strings.Contains(out, "more chars cut, search the log: gx brief log --grep <text> "+lastLine(out)+"]") {
 		t.Errorf("wide line not cut at 300:\n%s", out)
 	}
 	// Failures come in source order: Long, Wide, C, D, E are shown in full

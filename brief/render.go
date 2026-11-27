@@ -128,7 +128,11 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 			if u.Kind == KindBuildFailed {
 				re = goBuildFileLine
 			}
-			if loc := re.FindString(u.Text); loc != "" {
+			src := u.Text
+			if l := FirstErrorLine(src); u.Kind == KindTest && re.MatchString(l) {
+				src = l
+			}
+			if loc := re.FindString(src); loc != "" {
 				head += " " + loc
 			}
 			fmt.Fprintf(w, "  %s\n", head)
@@ -150,13 +154,14 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 // maxSlowest is how many of the slowest tests renderSlowest prints.
 const maxSlowest = 5
 
-// renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
-// for tools that report page snapshots (playwright). It prints nothing when
-// there are no durations.
-func renderSlowest(tool Tool, w io.Writer, durations map[string]int64) {
-	// Only tools that read page snapshots (playwright) report durations; the
-	// ContextReader check is a stand-in for "is playwright".
-	if _, ok := tool.(ContextReader); !ok || len(durations) == 0 {
+// renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each.
+// Playwright lists them on every run, go test only on a failed one. It prints
+// nothing when there are no durations.
+func renderSlowest(tool Tool, w io.Writer, durations map[string]int64, failed bool) {
+	// The ContextReader check is a stand-in for "is playwright".
+	_, playwright := tool.(ContextReader)
+	_, goTest := tool.(GoTest)
+	if !playwright && !(goTest && failed) {
 		return
 	}
 	names := slices.SortedFunc(maps.Keys(durations), func(a, b string) int {
@@ -222,9 +227,17 @@ const (
 	actWarningEnd   = "wrap-tests-with-act"
 )
 
-// isJSONLogLine reports whether l is a structured server-log line.
+// goTestAssertion starts a message go test attributes to a test line. A
+// compiler error has a column after the line number, so it does not match.
+var goTestAssertion = regexp.MustCompile(`^\s*[\w.-]+_test\.go:\d+:(\s|$)`)
+
+// goLogPrefix is the position t.Log puts before a message.
+var goLogPrefix = regexp.MustCompile(`^[\w.-]+\.go:\d+: `)
+
+// isJSONLogLine reports whether l is a structured server-log line, also one a
+// test logged behind its own file:line.
 func isJSONLogLine(l string) bool {
-	l = strings.TrimSpace(l)
+	l = goLogPrefix.ReplaceAllString(strings.TrimSpace(l), "")
 	return strings.HasPrefix(l, `{"`) && (strings.Contains(l, `"level"`) || strings.Contains(l, `"msg"`))
 }
 
@@ -250,9 +263,19 @@ func DropNoise(lines []string) []string {
 // maxContextLines is how many lines follow the assertion line.
 const maxContextLines = 3
 
-// focus drops log noise and starts at the assertion line when there is one.
+// focus drops log noise and starts at the assertion line when there is one: the
+// last go test message, since earlier ones are often t.Log lines, else the
+// first assertion. A timeout unit is already short and is kept whole.
 func focus(lines []string) (_ []string, found bool) {
 	lines = DropNoise(lines)
+	if len(lines) > 0 && strings.HasPrefix(lines[0], goTimeoutPanic) {
+		return lines, false
+	}
+	for i, l := range slices.Backward(lines) {
+		if goTestAssertion.MatchString(l) {
+			return lines[i:], true
+		}
+	}
 	if i := slices.IndexFunc(lines, assertionLine.MatchString); i >= 0 {
 		return lines[i:], true
 	}

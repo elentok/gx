@@ -517,16 +517,16 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 			fmt.Fprintf(o.Out, "FAIL %s: tests passed, %s in %s\n%s\n", tool.Name(), count, dur, detail)
 		} else if len(outcome.Failures) == 0 {
 			fmt.Fprintf(o.Out, "FAIL %s: exit %d in %s\n", tool.Name(), e.Exit, dur)
-			rawHead(o.Out, out, e.Log)
+			rawHead(o.Out, out, logHint(tool, e.Log))
 			if o.CDir != "" && bytes.Contains(out, []byte("No tests found")) {
 				fmt.Fprintf(o.Out, "hint: test paths are relative to the -C directory (%s), not the repo root\n", o.CDir)
 			}
 		} else {
 			fmt.Fprintf(o.Out, "FAIL %s: %d failed in %s\n", tool.Name(), len(outcome.Failures), dur)
-			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, e.Log, func(u Unit) { renderSnapshot(o.Out, outcome, u) })
+			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, logHint(tool, e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
 			printRerun(o.Out, tool, o.CDir, o.Args, outcome.Failures)
 		}
-		renderSlowest(tool, o.Out, outcome.TestDurations)
+		renderSlowest(tool, o.Out, outcome.TestDurations, true)
 		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail
 	case len(outcome.Listing) > 0:
@@ -538,10 +538,19 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		fmt.Fprintf(o.Out, "PASS %s: no tests ran in %s\n%s\n", tool.Name(), dur, e.Log)
 	default:
 		fmt.Fprintf(o.Out, "PASS %s: %s in %s\n", tool.Name(), outcome.Summary, dur)
-		renderSlowest(tool, o.Out, outcome.TestDurations)
+		renderSlowest(tool, o.Out, outcome.TestDurations, false)
 		fmt.Fprintln(o.Out, e.Log)
 	}
 	return ExitPass
+}
+
+// logHint is how a cut notice points at the log: a go test log is JSON, so its
+// notice names the command that searches it.
+func logHint(tool Tool, log string) string {
+	if _, ok := tool.(GoTest); ok {
+		return "gx brief log --grep <text> " + log
+	}
+	return log
 }
 
 // RunFilterer is a Tool whose -run filter that matches nothing is a failure

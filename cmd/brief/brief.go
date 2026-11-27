@@ -84,6 +84,11 @@ lists the last N gx check runs of the project (default 10), oldest first: time,
 scope, branch, PASS or FAIL. A failed run lists each failed kind with its check
 log and failing tests; "(slow)" marks a test that only broke the slow limit.
 
+log --grep <text> [log] decodes a go-test log (or a gx check test.log) into
+plain lines and prints those that contain the text, each with its test name, up
+to 50. Without a log path it reads the latest failed go-test run. Exit 0 with
+matches, 1 with none, 2 when the log cannot be read.
+
 health [--limit N] [--all-runs] prints the first-attempt pass rate of full
 trunk gx check runs and the current streak, the tests that failed then passed
 on one tree, and p50/p95 per test. It always exits 0 (2 when the data cannot
@@ -110,7 +115,7 @@ everything after the tool name goes to the tool unchanged.
 			return runBrief(c, d, args)
 		},
 	}
-	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d)} {
+	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d), newLog(d)} {
 		delegateDirect(d, sub)
 		cmd.AddCommand(sub)
 	}

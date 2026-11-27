@@ -111,6 +111,38 @@ func newFailures(d Deps) *cobra.Command {
 	return cmd
 }
 
+func newLog(d Deps) *cobra.Command {
+	var grep string
+	cmd := &cobra.Command{
+		Use:   "log --grep <text> [log]",
+		Short: "search the decoded output of a go test log",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(c *cobra.Command, args []string) error {
+			if grep == "" {
+				return briefUsageError(c, "log needs --grep <text>")
+			}
+			if len(args) > 1 {
+				return briefUsageError(c, "log takes at most one log path")
+			}
+			var logPath string
+			if len(args) == 1 {
+				logPath = args[0]
+			}
+			dataDir, err := d.Dirs().DataDir()
+			if err != nil {
+				return err
+			}
+			if code := brief.LogGrep(dataDir, logPath, grep, c.OutOrStdout()); code != brief.ExitPass {
+				return &cmdbase.ExitError{Code: code}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&grep, "grep", "", "print the lines that contain this text")
+	usageFlagErrors(cmd)
+	return cmd
+}
+
 // subcommand finds a registered subcommand of c by name.
 func subcommand(c *cobra.Command, name string) *cobra.Command {
 	for _, sub := range c.Commands() {

@@ -189,7 +189,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 
 	var failures []Unit
 	for _, p := range order {
-		stuck := goTimeoutUnits(p.name, p.timeout)
+		stuck := goTimeoutUnits(p.name, p.timeout, p.testOutput)
 		leaves := len(stuck)
 		failures = append(failures, stuck...)
 		for _, t := range p.tests {
@@ -225,11 +225,24 @@ var (
 	goStackFile = regexp.MustCompile(`^\s+(\S+\.go:\d+)`)
 )
 
+// maxStuckOutputLines keeps room in a timeout unit for the project frames.
+const maxStuckOutputLines = 5
+
+// lastOwnOutput is the end of what a stuck test printed before the panic, which
+// holds its last wait or session failure.
+func lastOwnOutput(lines []string) []string {
+	if i := slices.IndexFunc(lines, func(l string) bool { return strings.HasPrefix(l, goTimeoutPanic) }); i >= 0 {
+		lines = lines[:i]
+	}
+	lines = slices.DeleteFunc(DropNoise(lines), func(l string) bool { return strings.TrimSpace(l) == "" })
+	return lines[max(0, len(lines)-maxStuckOutputLines):]
+}
+
 // goTimeoutUnits turns the output of a timed-out package into one failure per
-// stuck test. Each shows the timeout line and the project frames of the
-// goroutines that run that test; the runtime and the standard library frames
-// are dropped. Nil when the package did not time out.
-func goTimeoutUnits(pkg string, lines []string) []Unit {
+// stuck test. Each shows the timeout line, the test's last output and the
+// project frames of the goroutines that run that test; the runtime and the
+// standard library frames are dropped. Nil when the package did not time out.
+func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) []Unit {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -262,7 +275,7 @@ func goTimeoutUnits(pkg string, lines []string) []Unit {
 	var units []Unit
 	for _, t := range stuck {
 		top, _, _ := strings.Cut(t, "/")
-		text := []string{lines[0]}
+		text := append([]string{lines[0]}, lastOwnOutput(testOutput[t])...)
 		for _, b := range blocks {
 			if !slices.ContainsFunc(b, func(l string) bool { return strings.Contains(l, "."+top+"(") }) {
 				continue
