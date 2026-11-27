@@ -105,6 +105,8 @@ type tui struct {
 	// undecidedNext arms the undecided mode for the next "/" draft; undecided
 	// is it active (see ActionUndecided).
 	undecidedNext, undecided bool
+	// dropDraftNext arms ActionDropDraft.
+	dropDraftNext bool
 }
 
 func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {

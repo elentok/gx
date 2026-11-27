@@ -28,6 +28,10 @@ func (t *tui) submit() error {
 		t.draw()
 		return nil
 	}
+	if t.pid.Status == StatusIdle && dropDraft(t) {
+		t.draw()
+		return nil
+	}
 	text := expandPastes(t, t.typed.String())
 	if t.pid.Status == StatusIdle {
 		if cleaned, n := stripHidden(text); n > 0 {

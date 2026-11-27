@@ -171,6 +171,17 @@ func undecidedRows(t *tui) []string {
 	return []string{colored("✻ Welcome to Claude Code"), "", "  draft: " + t.typed.String()}
 }
 
+// dropDraft empties a "/" draft once, when ActionDropDraft armed it.
+func dropDraft(t *tui) bool {
+	if !t.dropDraftNext || !strings.HasPrefix(t.typed.String(), "/") {
+		return false
+	}
+	t.dropDraftNext = false
+	t.typed.Reset()
+	t.pastes = nil
+	return true
+}
+
 // armUndecided activates the undecided mode when the draft is a "/" command.
 func armUndecided(t *tui) bool {
 	if t.undecidedNext && strings.HasPrefix(t.typed.String(), "/") {

@@ -49,6 +49,9 @@ const (
 	// and our text on a row that is neither the echo nor a menu row, so the box
 	// reader cannot decide.
 	ActionUndecided = "undecided"
+	// ActionDropDraft makes the TUI fake's next "/" draft submit empty the input
+	// box: no turn starts and no record is written.
+	ActionDropDraft = "drop-draft"
 	// ActionUnknownSkill makes the TUI fake answer every later skill prompt as an
 	// unknown command, as TUIUnknownSkillEnv does from launch.
 	ActionUnknownSkill = "unknownskill"

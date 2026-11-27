@@ -133,6 +133,9 @@ func (t *tui) handleControl(c Control) error {
 	case ActionSwallowEnter:
 		t.swallow++
 		return nil
+	case ActionDropDraft:
+		t.dropDraftNext = true
+		return nil
 	case ActionUndecided:
 		t.undecidedNext = true
 		return nil

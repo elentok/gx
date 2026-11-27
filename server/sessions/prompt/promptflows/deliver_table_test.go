@@ -191,6 +191,19 @@ func TestDeliverTable(t *testing.T) {
 	})
 	t.Run("ReadScreens", func(t *testing.T) {
 		t.Parallel()
+		t.Run("IdleBoxWithoutOurText", func(t *testing.T) {
+			t.Parallel()
+			// The box is back to its placeholder with no turn: an extra Enter
+			// would submit whatever lands there next.
+			c := startTUIChat(t)
+			c.control(t, agentfake.Control{Action: agentfake.ActionDropDraft})
+			c.send(t, "/cost")
+			c.expectEnters(t, 1)
+			c.expectTypedOnce(t, "/cost")
+			if got := servertest.ReadMeta(t, c.h, c.id)["actionable"]; got != nil {
+				t.Errorf("actionable = %v, want no card", got)
+			}
+		})
 		long := "/compact " + strings.Repeat("keep the plan and the notes ", 25)
 		for _, r := range []struct {
 			name, text string

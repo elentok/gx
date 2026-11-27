@@ -244,6 +244,24 @@ func TestLocalCommand_UndecidedModeKeepsTheTextAndSwallowsEveryEnter(t *testing.
 	}
 }
 
+func TestLocalCommand_DropDraftEmptiesTheBoxAndRunsNothingOnce(t *testing.T) {
+	f := startTUIFake(t, tuiLaunchArgs, truecolorEnv)
+	f.waitStatus(StatusIdle, "")
+	f.control(Control{Action: ActionDropDraft})
+	f.typeRaw("/help")
+	f.waitRows("❯ /help")
+	f.typeRaw("\r")
+	f.settle("/help\r")
+	f.waitFor("an empty box", f.boxEmpty)
+	f.idleStatus()
+	if f.hasRow("/help") || len(f.localCommands()) != 0 || len(f.transcriptLines()) != 0 {
+		t.Errorf("the draft stayed or ran: %q %q %q", f.rows(), f.localCommands(), f.transcriptLines())
+	}
+
+	f.typeLine("/help")
+	f.waitRows("Esc to close")
+}
+
 func TestLocalCommand_UndecidedEnvArmsAtLaunch(t *testing.T) {
 	f := startTUIFake(t, tuiLaunchArgs, truecolorEnv, TUIUndecidedEnv+"=1")
 	f.waitStatus(StatusIdle, "")
