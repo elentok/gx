@@ -100,10 +100,12 @@ test("212. Delivery cards: Copy, Show screen, Dismiss, Restart agent and a later
     await expect(c.getByText("Restart the agent?")).toBeVisible()
     await c.getByRole("button", { name: "Keep", exact: true }).click()
     await expect(c.getByText("Restart the agent?")).toHaveCount(0)
-    // The card's own Restart stops the agent, but its resume is refused as stale (follow-up in Spec deviations), so
-    // the CLI stands in for the resume: a new fake process takes the command the old one rejected.
-    await fixture.cli("agents", "stop", unknown.id)
-    await fixture.cli("agents", "resume", unknown.id)
+    await c.getByRole("button", { name: "Restart agent", exact: true }).click()
+    // A new fake process takes the command the old one rejected. The resume answer marks the stop and resume as done:
+    // before it the old process still reads idle.
+    const resumed = page.waitForResponse((r) => r.url().endsWith("/v1/sessions/resume"))
+    await c.getByRole("button", { name: "Restart", exact: true }).click()
+    await resumed
     await expect
       .poll(async () => (await sessions(fixture)).find((s) => s.id === unknown.id)!.status.state)
       .toBe("idle")

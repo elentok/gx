@@ -72,6 +72,11 @@ export const postTarget =
     return r ? refusalOf(r) : {}
   }
 
+export type ReadSessions = () => Promise<SessionInfo[]>
+/** The server's session list read now, for a write that needs a newer state than the page's snapshot holds. */
+export const getSessions: ReadSessions = async () =>
+  readWrite<SessionInfo[]>(await apiFetch("/v1/sessions"))
+
 export const postStopSession: StopSession = postTarget("/v1/sessions/stop")
 export const postDismissSession = postJson("/v1/sessions/dismiss")
 export type DismissNotice = (body: SessionNoticeRequest) => Promise<SessionResult>

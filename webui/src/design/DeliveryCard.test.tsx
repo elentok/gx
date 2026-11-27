@@ -9,7 +9,9 @@ import {
   type SessionResult,
 } from "../generated/server"
 import { renderThemed } from "../ui/render"
+import { WriteError } from "../useWrite"
 import { DeliveryCard, isDeliveryCard, tailCard } from "./DeliveryCard"
+import type { ReadSessions } from "./open"
 import type { FetchScreen } from "./screen"
 
 afterEach(() => {
@@ -100,9 +102,17 @@ const unknown = (state: string) => {
   return s
 }
 
+/** The session as the server lists it after the stop: a new status and status time. */
+const stopped = () => ({
+  ...unknown("exited"),
+  status_changed_at: "2026-01-02T03:04:05.000000007Z",
+})
+const STOPPED_TOKEN = `s-a:exited:${Date.parse("2026-01-02T03:04:05Z") / 1000}000000007`
+
 function openUnknown(
   state = "idle",
   over: Partial<Record<"resend" | "stop" | "resume", Post>> = {},
+  list: ReadSessions = async () => [stopped()],
 ) {
   const calls: string[] = []
   const fake = (name: "resend" | "stop" | "resume") =>
@@ -113,10 +123,25 @@ function openUnknown(
   const resend = fake("resend")
   const stop = fake("stop")
   const resume = fake("resume")
+  const readSessions = vi.fn<ReadSessions>(() => {
+    calls.push("read")
+    return list()
+  })
   renderThemed(
-    <DeliveryCard session={unknown(state)} resend={resend} stop={stop} resume={resume} />,
+    <DeliveryCard
+      session={unknown(state)}
+      resend={resend}
+      stop={stop}
+      resume={resume}
+      readSessions={readSessions}
+    />,
   )
   return { resend, stop, resume, calls }
+}
+
+function restart() {
+  fireEvent.click(screen.getByRole("button", { name: "Restart agent" }))
+  fireEvent.click(screen.getByRole("button", { name: "Restart" }))
 }
 
 type Post = (b: SessionRequest) => Promise<SessionResult>
@@ -195,23 +220,38 @@ test("Restart agent calls nothing before the confirm, and Keep calls nothing", (
   expect(screen.getByRole("button", { name: "Restart agent" })).toBeTruthy()
 })
 
-test("Restart stops with the row token, then resumes", async () => {
+test("Restart stops with the row token, then resumes with the stopped session's token", async () => {
   const { stop, resume, calls } = openUnknown()
-  fireEvent.click(screen.getByRole("button", { name: "Restart agent" }))
-  fireEvent.click(screen.getByRole("button", { name: "Restart" }))
-  await waitFor(() => expect(resume).toHaveBeenCalledWith({ id: "s-a" }))
+  restart()
+  await waitFor(() => expect(resume).toHaveBeenCalledWith({ id: "s-a", state: STOPPED_TOKEN }))
   expect(stop).toHaveBeenCalledWith({ id: "s-a", state: "s-a:t1:live" })
-  expect(calls).toEqual(["stop", "resume"])
+  expect(calls).toEqual(["stop", "read", "resume"])
 })
 
 test("a refused stop skips the resume and shows the message", async () => {
-  const { resume } = openUnknown("idle", {
+  const { resume, calls } = openUnknown("idle", {
     stop: async () => ({ refused: true, message: "Cannot stop." }),
   })
-  fireEvent.click(screen.getByRole("button", { name: "Restart agent" }))
-  fireEvent.click(screen.getByRole("button", { name: "Restart" }))
+  restart()
   expect((await screen.findByRole("alert")).textContent).toContain("Cannot stop.")
   expect(resume).not.toHaveBeenCalled()
+  expect(calls).toEqual(["stop"])
+})
+
+test.each<[string, ReadSessions, string]>([
+  ["failed", () => Promise.reject(new WriteError("list broke")), "list broke"],
+  ["empty", async () => [], "was not resumed"],
+])("a %s session read shows an alert and skips the resume", async (_, list, message) => {
+  const { resume } = openUnknown("idle", {}, list)
+  restart()
+  expect((await screen.findByRole("alert")).textContent).toContain(message)
+  expect(resume).not.toHaveBeenCalled()
+})
+
+test("a refused resume shows its message", async () => {
+  openUnknown("idle", { resume: async () => ({ refused: true, message: "Cannot resume." }) })
+  restart()
+  expect((await screen.findByRole("alert")).textContent).toContain("Cannot resume.")
 })
 
 test("the card still renders for an Exited session", () => {

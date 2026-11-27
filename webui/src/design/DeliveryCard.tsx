@@ -14,10 +14,13 @@ import { Button } from "../ui/button/Button"
 import { refusalText, useWrite } from "../useWrite"
 import { isBlockingCard, postRetry, type PostRetry } from "./BlockingCard"
 import {
+  getSessions,
   postDismissSession,
   postResumeSession,
   postStopSession,
   rowToken,
+  stateToken,
+  type ReadSessions,
   type ResumeSession,
   type StopSession,
 } from "./open"
@@ -118,6 +121,7 @@ export function DeliveryCard({
   resend = postRetry,
   stop = postStopSession,
   resume = postResumeSession,
+  readSessions = getSessions,
   fetchScreen,
   onDone,
 }: {
@@ -126,6 +130,7 @@ export function DeliveryCard({
   resend?: PostRetry
   stop?: StopSession
   resume?: ResumeSession
+  readSessions?: ReadSessions
   fetchScreen?: FetchScreen
   onDone?: () => void
 }) {
@@ -140,7 +145,15 @@ export function DeliveryCard({
   const restart = async () => {
     setConfirming(false)
     const stopped = await stop({ id: session.id, state: rowToken(session) })
-    return stopped.refused ? stopped : resume({ id: session.id })
+    if (stopped.refused) return stopped
+    // The resume route refuses any token but the current one, and the stop just changed it.
+    const fresh = (await readSessions()).find((s) => s.id === session.id)
+    if (!fresh)
+      return {
+        refused: true,
+        message: "The agent stopped, but gx no longer lists it, so it was not resumed.",
+      }
+    return resume({ id: session.id, state: stateToken(fresh) })
   }
   const actions: CardActions = {
     session,
