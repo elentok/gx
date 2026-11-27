@@ -21,6 +21,7 @@
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // `gxfixture stop <scenario|pid>` sends SIGTERM to a fixture started from the same worktree and refuses another worktree's.
+// `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
 // --env prints `export` lines (see Output.ShellEnv) instead of the JSON, so a shell can source them.
 // --config <dotted.key>=<json> sets a config key, e.g. --config server.web.foo=true; repeatable.
 // --mock-dir <path> serves that directory over loopback HTTP and reports its base URL as mock_url.
@@ -51,6 +52,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
+	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
@@ -69,7 +71,10 @@ func run(args []string) (err error) {
 		return err
 	}
 	if o.stop != "" {
-		return runStop(o.stop)
+		return fixturectl.Stop(o.stop)
+	}
+	if o.open != "" {
+		return fixturectl.Open(o.open)
 	}
 	sc, ok := catalog.Scenarios[o.scenario]
 	if !ok {
@@ -127,7 +132,7 @@ func run(args []string) (err error) {
 	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return err
 	}
-	removePid, err := writePidFile(root, o.scenario)
+	removePid, err := fixturectl.WritePidFile(root, o.scenario)
 	if err != nil {
 		return err
 	}
@@ -194,6 +199,10 @@ func run(args []string) (err error) {
 		}
 		defer stopMock()
 		res.MockURL = mockURL
+	}
+	// Before the print, so a caller that saw the output can `open` at once.
+	if err := fixturectl.WriteOutput(root, res); err != nil {
+		return err
 	}
 	if err := printOutput(o, res); err != nil {
 		return err

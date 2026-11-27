@@ -30,6 +30,8 @@ func TestParseArgs(t *testing.T) {
 		{name: "no args", args: nil, want: opts{}},
 		{name: "stop by name", args: []string{"stop", "ready"}, want: opts{stop: "ready"}},
 		{name: "stop needs a target", args: []string{"stop"}, wantErr: "usage: gxfixture stop <name|pid>"},
+		{name: "open by name", args: []string{"open", "ready"}, want: opts{open: "ready"}},
+		{name: "open needs a target", args: []string{"open"}, wantErr: "usage: gxfixture open <scenario|pid>"},
 		{name: "missing value", args: []string{"ready", "--gx"}, wantErr: "--gx needs a value"},
 		{name: "missing config value", args: []string{"--config"}, wantErr: "--config needs a value"},
 		{name: "missing shape value", args: []string{"--shape"}, wantErr: "--shape needs a value"},

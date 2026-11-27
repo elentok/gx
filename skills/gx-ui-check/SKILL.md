@@ -58,7 +58,8 @@ run it in parallel with `gx brief go-test`: a racing build makes every package f
   Resolve it before you source the fixture env too: the env changes `HOME` and `XDG_*`, so `gx
   tickets root` then points at the fixture's empty state.
 - The build takes about 2 minutes. Redirect the run's stdout to `fx.json` and wait for it with:
-  `until [ -s fx.json ]; do sleep 2; done; cat fx.json`. (Use the `--env` file the same way.)
+  `until [ -s fx.json ]; do sleep 2; done`. (Use the `--env` file the same way.) The file holds the
+  cookie, password and TOTP secret, so read from it only the field you need.
 - To run `gx` against the fixture from the shell, pass `--env` and source the output. It prints
   `export` lines instead of the JSON: the `env` entries, plus `GXF_WEB_URL`, `GXF_GX`,
   `GXF_DISK_DIR`, `GXF_HEALTH_DIR`, `GXF_HOLD_FILE`, `GXF_STATE_DIR`, `GXF_SOCKET` and `GXF_LOG_FILE`. Redirect the background run's stdout to a file,
@@ -110,15 +111,19 @@ because requests a worker answers bypass `page.route`. A check that needs the wo
 of that config whose `contextOptions.serviceWorkers` is `"allow"`:
 `playwright-cli -s=<browser_session> open --config=<copy>.json`.
 
-1. Set the `cookie_name` cookie to `cookie`, then open `web_url` once. With the `--env` output
-   sourced:
+1. Sign in and open `web_url`, from the repo root:
    ```
-   playwright-cli -s=$GXF_BROWSER_SESSION open about:blank
-   playwright-cli -s=$GXF_BROWSER_SESSION cookie-set "${GXF_WEB_COOKIE%%=*}" "${GXF_WEB_COOKIE#*=}" --domain=127.0.0.1 --path=/ --secure
-   playwright-cli -s=$GXF_BROWSER_SESSION goto "$GXF_WEB_URL"
+   go run ./testutil/gxfixture open <scenario|pid>
    ```
-   Then open the page you need and wait for it, once: `playwright-cli -s=$GXF_BROWSER_SESSION goto
-   "$GXF_PAGE_DRAFT_1"`, then `playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => {
+   It waits for a fixture that is still seeding, sets the cookie in the `browser_session` session
+   (none in the signed-out scenarios), and prints `web_url`, `mock_url`, the session, the pid and a
+   snapshot, never the secrets. Do not print the fixture JSON just to get the URL. It refuses
+   another worktree's fixture, and a name that matches several of yours (pass a pid). Run it again
+   if the browser closed. For a copied config, run its `open --config` first and set the cookie by
+   hand (see the gotchas), because `open` here starts the browser with the default config.
+
+   Then open the page you need and wait for it, once. With the `--env` output sourced:
+   `playwright-cli -s=$GXF_BROWSER_SESSION goto "$GXF_PAGE_DRAFT_1"`, then `playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => {
    await page.getByRole('heading').first().waitFor() }"` (any role or text the page shows when
    ready). Do not `sleep`.
    Run each line as its own call. In a Playwright script use

@@ -209,7 +209,8 @@ func TestGxUICheckBlocksWorkersByDefault(t *testing.T) {
 	checkAnchors(t, "gx-ui-check/SKILL.md", "gxfixture stop <scenario|pid>", "`GXF_PID`", "Never use `pkill -f gxfixture`",
 		"until [ -s fx.json ]", "$GXF_WEB_COOKIE", "Resolve it before you source the fixture env")
 	checkAnchors(t, "gx-ui-check/SKILL.md", "`pages`", "`GXF_PAGE_<NAME>`", "cookie-set", "`$GXF_PAGE_DRAFT_1`",
-		"waitFor()", "`--raw`")
+		"waitFor()", "`--raw`", "gxfixture open <scenario|pid>", "Do not print the fixture JSON just to get the URL")
+	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "gxfixture open <scenario|pid>")
 }
 
 func TestSingleFlowRunRoute(t *testing.T) {

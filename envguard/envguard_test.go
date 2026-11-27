@@ -66,6 +66,7 @@ var allowed = map[site]entry{
 	{"testutil/claudeenv/claudeenv.go", ruleChildEnv}:                    {1, reasonTool},
 	{"gocachegate/gocachegate.go", ruleChildEnv}:                         {1, reasonTool},
 	{"testutil/gxfixture/fixturetest/fixturetest.go", ruleChildEnv}:      {1, reasonTool},
+	{"testutil/gxfixture/fixturectl/open.go", ruleChildEnv}:              {1, reasonTool},
 	{"testutil/agentfake/codex/codexhooks.go", ruleChildEnv}:             {1, reasonChild},
 	{"testutil/agentfake/claudesettings/claudesettings.go", ruleEnvRead}: {2, reasonChild},
 	{"testutil/agentfake/claudesettings/claudesettings.go", ruleHomeDir}: {2, reasonChild},
