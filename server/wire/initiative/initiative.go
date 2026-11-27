@@ -1,4 +1,7 @@
-package wire
+// Package initiative holds the wire types of the Initiatives list and of one
+// Initiative's page. They sit in a package of their own because server/wire is
+// at its size limit.
+package initiative
 
 // InitiativeList is the Initiatives page's read model: each project with at
 // least one Initiative. GET /v1/initiatives. It carries no Start action.

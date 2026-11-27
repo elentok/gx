@@ -5,6 +5,7 @@ packages:
     frontmatter: |
       export * from './ops';
       export * from './subagent';
+      export * from './initiative';
       import type { SessionSubagent } from './subagent';
     include_files:
       - archivedlist.go
@@ -20,7 +21,6 @@ packages:
       - fixagent.go
       - healthreport.go
       - index.go
-      - initiatives.go
       - limitburn.go
       - limitsstore.go
       - queue.go
@@ -46,6 +46,11 @@ packages:
       - subagent.go
     type_mappings:
       time.Time: "string"
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/initiative"
+    output_path: "webui/src/generated/initiative.ts"
+    include_files:
+      - initiative.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/ops"
     output_path: "webui/src/generated/ops.ts"

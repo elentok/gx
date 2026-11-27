@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/wire"
-
+	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -166,15 +166,15 @@ func (r *Reads) Backlog(ctx context.Context) (wire.BacklogList, error) {
 }
 
 // Initiatives returns each project's Initiatives with state and counts.
-func (r *Reads) Initiatives(ctx context.Context) (wire.InitiativeList, error) {
-	var l wire.InitiativeList
+func (r *Reads) Initiatives(ctx context.Context) (initiative.InitiativeList, error) {
+	var l initiative.InitiativeList
 	err := r.t.get(ctx, "/v1/initiatives", &l)
 	return l, err
 }
 
 // InitiativeDetail returns one Initiative's page data.
-func (r *Reads) InitiativeDetail(ctx context.Context, address string) (wire.InitiativePage, error) {
-	var p wire.InitiativePage
+func (r *Reads) InitiativeDetail(ctx context.Context, address string) (initiative.InitiativePage, error) {
+	var p initiative.InitiativePage
 	err := r.t.get(ctx, "/v1/initiatives/detail?address="+url.QueryEscape(address), &p)
 	return p, err
 }

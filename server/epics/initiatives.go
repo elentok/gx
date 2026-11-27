@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	wireinitiative "github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
 	"github.com/elentok/gx/tickets/schema"
@@ -20,7 +21,7 @@ func (s *Epics) Initiatives(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	out := wire.InitiativeList{Projects: []wire.InitiativeProject{}}
+	out := wireinitiative.InitiativeList{Projects: []wireinitiative.InitiativeProject{}}
 	for _, dir := range dirs {
 		project := s.ProjectCache.Name(dir)
 		live, err := s.Projects.Epics(project)
@@ -33,13 +34,13 @@ func (s *Epics) Initiatives(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		var rows []wire.InitiativeRow
+		var rows []wireinitiative.InitiativeRow
 		for _, e := range live {
 			if !e.IsInitiative {
 				continue
 			}
 			v := initiative.Read(e, live, archived)
-			row := wire.InitiativeRow{
+			row := wireinitiative.InitiativeRow{
 				Address: queue.RootRef{Project: project, Epic: e.Name}.String(), Slug: v.Slug, State: v.State,
 				Done: v.Done, Total: v.Total, Current: v.Current, StoppedAt: v.StoppedAt,
 			}
@@ -51,7 +52,7 @@ func (s *Epics) Initiatives(w http.ResponseWriter, _ *http.Request) {
 			rows = append(rows, row)
 		}
 		if len(rows) > 0 {
-			out.Projects = append(out.Projects, wire.InitiativeProject{Project: project, Initiatives: rows})
+			out.Projects = append(out.Projects, wireinitiative.InitiativeProject{Project: project, Initiatives: rows})
 		}
 	}
 	if len(out.Projects) > 0 {
@@ -112,18 +113,18 @@ func (s *Epics) archivedOf(project string) ([]tickets.Epic, error) {
 	return nil, nil
 }
 
-func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epic) wire.InitiativePage {
+func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epic) wireinitiative.InitiativePage {
 	v := initiative.Read(e, live, archived)
 	body := v.Body
 	addr := func(name string) string { return queue.RootRef{Project: project, Epic: name}.String() }
-	p := wire.InitiativePage{
+	p := wireinitiative.InitiativePage{
 		Address: addr(e.Name), Project: project, Slug: v.Slug, State: v.State, StoppedAt: v.StoppedAt,
 		Destination: schema.Section(e.Body, "Destination"),
-		Milestones:  []wire.InitiativeMilestone{}, Assumptions: []wire.InitiativeAssumption{},
-		Deferred: []wire.InitiativeDeferred{}, GateNotes: []wire.InitiativeGateNote{}, Unparsed: []wire.InitiativeUnparsed{},
+		Milestones:  []wireinitiative.InitiativeMilestone{}, Assumptions: []wireinitiative.InitiativeAssumption{},
+		Deferred: []wireinitiative.InitiativeDeferred{}, GateNotes: []wireinitiative.InitiativeGateNote{}, Unparsed: []wireinitiative.InitiativeUnparsed{},
 	}
 	for _, m := range v.Milestones {
-		wm := wire.InitiativeMilestone{
+		wm := wireinitiative.InitiativeMilestone{
 			Number: m.Number, Slug: m.Slug, Name: m.Name, Goal: m.Goal, State: m.State, Broken: m.Broken, Design: m.Design,
 		}
 		if m.ImplEpic != "" {
@@ -133,18 +134,18 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 		p.Milestones = append(p.Milestones, wm)
 	}
 	for _, u := range v.Unparsed {
-		p.Unparsed = append(p.Unparsed, wire.InitiativeUnparsed{Section: u.Section, Raw: u.Raw})
+		p.Unparsed = append(p.Unparsed, wireinitiative.InitiativeUnparsed{Section: u.Section, Raw: u.Raw})
 	}
 	for _, a := range body.Assumptions {
 		if !a.Unparsed() {
-			p.Assumptions = append(p.Assumptions, wire.InitiativeAssumption{
+			p.Assumptions = append(p.Assumptions, wireinitiative.InitiativeAssumption{
 				N: a.Value.N, Text: a.Value.Text, TestedBy: a.Value.TestedBy, State: a.Value.State, Evidence: a.Value.Evidence,
 			})
 		}
 	}
 	for _, d := range body.Deferred {
 		if !d.Unparsed() {
-			p.Deferred = append(p.Deferred, wire.InitiativeDeferred{
+			p.Deferred = append(p.Deferred, wireinitiative.InitiativeDeferred{
 				Item: d.Value.Item, To: d.Value.To, Why: d.Value.Why, From: d.Value.From, State: d.Value.State,
 			})
 		}
@@ -152,7 +153,7 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 	var stray []string
 	p.GateNotes, stray = gateNotes(body.GateNotes)
 	for _, raw := range stray {
-		p.Unparsed = append(p.Unparsed, wire.InitiativeUnparsed{Section: initiative.GateNotes, Raw: raw})
+		p.Unparsed = append(p.Unparsed, wireinitiative.InitiativeUnparsed{Section: initiative.GateNotes, Raw: raw})
 	}
 	return p
 }
@@ -160,15 +161,15 @@ func initiativePage(project string, e tickets.Epic, live, archived []tickets.Epi
 // gateNotes groups the parsed gate lines under their "### slug" headings. Lines
 // before the first heading belong to no note; they come back as stray, in their
 // canonical text, so the page shows them rather than dropping them.
-func gateNotes(lines []initiative.Entry[initiative.GateLine]) (out []wire.InitiativeGateNote, stray []string) {
-	out = []wire.InitiativeGateNote{}
+func gateNotes(lines []initiative.Entry[initiative.GateLine]) (out []wireinitiative.InitiativeGateNote, stray []string) {
+	out = []wireinitiative.InitiativeGateNote{}
 	for _, e := range lines {
 		if e.Unparsed() {
 			continue
 		}
 		g := e.Value
 		if g.Kind == initiative.GateHeading {
-			out = append(out, wire.InitiativeGateNote{Slug: g.Slug, Assumptions: []wire.InitiativeGateAssumption{}, Taught: []string{}, Placed: []string{}})
+			out = append(out, wireinitiative.InitiativeGateNote{Slug: g.Slug, Assumptions: []wireinitiative.InitiativeGateAssumption{}, Taught: []string{}, Placed: []string{}})
 			continue
 		}
 		if len(out) == 0 {
@@ -182,7 +183,7 @@ func gateNotes(lines []initiative.Entry[initiative.GateLine]) (out []wire.Initia
 		case initiative.GateOutcome:
 			n.Outcome = g.Outcome
 		case initiative.GateAssumption:
-			n.Assumptions = append(n.Assumptions, wire.InitiativeGateAssumption{N: g.N, State: g.State, Evidence: g.Evidence})
+			n.Assumptions = append(n.Assumptions, wireinitiative.InitiativeGateAssumption{N: g.N, State: g.State, Evidence: g.Evidence})
 		case initiative.GateTaught:
 			n.Taught = append(n.Taught, g.Text)
 		case initiative.GatePlacement:

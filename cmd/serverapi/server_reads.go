@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/spf13/cobra"
 )
 
@@ -491,7 +492,7 @@ func newServerInitiativesCmd(d Deps) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
-				func(ctx context.Context, cl *apiclient.Client) (wire.InitiativeList, error) {
+				func(ctx context.Context, cl *apiclient.Client) (initiative.InitiativeList, error) {
 					return cl.Reads.Initiatives(ctx)
 				},
 				printInitiatives)
@@ -503,7 +504,7 @@ func newServerInitiativesCmd(d Deps) *cobra.Command {
 
 // printInitiatives writes one line per Initiative: address, state, done of
 // total, then the current Milestone or "-".
-func printInitiatives(w io.Writer, l wire.InitiativeList) error {
+func printInitiatives(w io.Writer, l initiative.InitiativeList) error {
 	for _, p := range l.Projects {
 		for _, r := range p.Initiatives {
 			state := r.State
@@ -531,7 +532,7 @@ func newServerInitiativeCmd(d Deps) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
-				func(ctx context.Context, cl *apiclient.Client) (wire.InitiativePage, error) {
+				func(ctx context.Context, cl *apiclient.Client) (initiative.InitiativePage, error) {
 					return cl.Reads.InitiativeDetail(ctx, args[0])
 				},
 				printInitiative)
@@ -543,7 +544,7 @@ func newServerInitiativeCmd(d Deps) *cobra.Command {
 
 // printInitiative writes the header, one line per Milestone and the verbatim
 // unparsed lines.
-func printInitiative(w io.Writer, p wire.InitiativePage) error {
+func printInitiative(w io.Writer, p initiative.InitiativePage) error {
 	if _, err := fmt.Fprintf(w, "%s\t%s\n", p.Address, p.State); err != nil {
 		return err
 	}

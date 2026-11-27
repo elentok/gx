@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/initiative"
 )
 
 func startInitiatives(t *testing.T) (*servertest.Harness, string) {
@@ -23,18 +24,18 @@ func TestInitiatives_ListOmitsProjectsWithNone(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("status %d: %s", code, body)
 	}
-	var list wire.InitiativeList
+	var list initiative.InitiativeList
 	if err := json.Unmarshal([]byte(body), &list); err != nil {
 		t.Fatal(err)
 	}
 	if len(list.Projects) != 1 || list.Projects[0].Project != "proj" {
 		t.Fatalf("projects = %+v, want only proj", list.Projects)
 	}
-	got := map[string]wire.InitiativeRow{}
+	got := map[string]initiative.InitiativeRow{}
 	for _, r := range list.Projects[0].Initiatives {
 		got[r.Slug] = r
 	}
-	want := map[string]wire.InitiativeRow{
+	want := map[string]initiative.InitiativeRow{
 		"alpha":    {Address: "proj:alpha", Slug: "alpha", State: "active", Done: 0, Total: 4, Current: "a", CurrentNumber: 1, CurrentState: "sketch"},
 		"stopper":  {Address: "proj:stopper", Slug: "stopper", State: "stopped", Done: 2, Total: 2, StoppedAt: 2},
 		"finisher": {Address: "proj:finisher", Slug: "finisher", State: "finished", Done: 1, Total: 1},
@@ -52,10 +53,10 @@ func TestInitiatives_ListOmitsProjectsWithNone(t *testing.T) {
 	}
 }
 
-func getInitiative(t *testing.T, h *servertest.Harness, base, address string) (int, wire.InitiativePage) {
+func getInitiative(t *testing.T, h *servertest.Harness, base, address string) (int, initiative.InitiativePage) {
 	t.Helper()
 	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/initiatives/detail?address="+address)
-	var p wire.InitiativePage
+	var p initiative.InitiativePage
 	if code == http.StatusOK {
 		if err := json.Unmarshal([]byte(body), &p); err != nil {
 			t.Fatal(err)
@@ -74,7 +75,7 @@ func TestInitiatives_PageHasMilestonesAndSections(t *testing.T) {
 	if p.Slug != "alpha" || p.Project != "proj" || p.State != "active" || !strings.Contains(p.Destination, "Go somewhere.") {
 		t.Errorf("header = %+v", p)
 	}
-	want := []wire.InitiativeMilestone{
+	want := []initiative.InitiativeMilestone{
 		{Number: 1, Slug: "a", Name: "a name", Goal: "goal of a", State: "sketch"},
 		{Number: 2, Slug: "b", Name: "b name", Goal: "goal of b", State: "designing", Design: "db", DesignAddress: "proj:db", ImplAddress: "proj:db-impl"},
 		{Number: 3, Slug: "c", Name: "c name", Goal: "goal of c", State: "broken", Broken: true, Design: "gone"},
@@ -94,7 +95,7 @@ func TestInitiatives_PageHasMilestonesAndSections(t *testing.T) {
 	if len(p.Deferred) != 1 || p.Deferred[0].Item != "Export" || p.Deferred[0].State != "open" {
 		t.Errorf("deferred = %+v", p.Deferred)
 	}
-	wantUnparsed := []wire.InitiativeUnparsed{
+	wantUnparsed := []initiative.InitiativeUnparsed{
 		{Section: "Milestones", Raw: "not a milestone"},
 		{Section: "Assumptions", Raw: "bad assumption"},
 		{Section: "Deferred", Raw: "bad deferred"},
@@ -132,7 +133,7 @@ func TestInitiatives_GateLineBeforeTheFirstHeadingIsListedUnparsed(t *testing.T)
 	if code != http.StatusOK {
 		t.Fatalf("status %d", code)
 	}
-	want := []wire.InitiativeUnparsed{{Section: "Gate notes", Raw: "taught: orphan"}}
+	want := []initiative.InitiativeUnparsed{{Section: "Gate notes", Raw: "taught: orphan"}}
 	if len(p.Unparsed) != 1 || p.Unparsed[0] != want[0] {
 		t.Errorf("unparsed = %+v, want %+v", p.Unparsed, want)
 	}

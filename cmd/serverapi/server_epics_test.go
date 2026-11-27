@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/initiative"
 )
 
 func TestPrintEpicDetail_ShowsQueueable(t *testing.T) {
@@ -264,7 +265,7 @@ func TestInitiatives_VerbsPrintTheRoutePayloadAsJSON(t *testing.T) {
 	f := rigs.StartDesignsIn(t, store)
 
 	out, err := runServer(t, f.H, "initiatives", "--json")
-	var list wire.InitiativeList
+	var list initiative.InitiativeList
 	if err != nil || json.Unmarshal([]byte(out), &list) != nil {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
@@ -273,7 +274,7 @@ func TestInitiatives_VerbsPrintTheRoutePayloadAsJSON(t *testing.T) {
 	}
 
 	out, err = runServer(t, f.H, "initiative", "proj:alpha", "--json")
-	var page wire.InitiativePage
+	var page initiative.InitiativePage
 	if err != nil || json.Unmarshal([]byte(out), &page) != nil {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
