@@ -58,7 +58,7 @@ missing key turns that limit off. A malformed duration or an unknown key exits 2
 
 --full first prints the load average, the busiest process and the orphan fixture
 process count. Above the load threshold it warns and runs on; with --require-quiet
-it exits 2 without running any kind.
+it exits 2 without running any kind. --require-quiet without --full exits 2.
 
 Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.`,
 		Args: cobra.NoArgs,
@@ -101,6 +101,9 @@ func runCheck(c *cobra.Command, d Deps, staged, full, requireQuiet bool, since, 
 	}
 	if modes > 1 {
 		return checkUsageError(c, "--staged, --since and --full exclude each other")
+	}
+	if requireQuiet && !full {
+		return checkUsageError(c, "--require-quiet needs --full")
 	}
 	if kinds != "" {
 		opts.Kinds = strings.Split(kinds, ",")

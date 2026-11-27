@@ -135,6 +135,30 @@ func TestRequireQuiet_LoadedMachineStopsBeforeAnyKind(t *testing.T) {
 	}
 }
 
+func TestRequireQuiet_WithoutFullIsAUsageError(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"alone", nil},
+		{"staged", []string{"--staged"}},
+		{"since", []string{"--since", "HEAD"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repo := checkRepo(t, `{"test":"touch ran"}`)
+			testutil.WriteFile(t, repo, "new.txt", "new")
+			testutil.MustGitExported(t, repo, "add", "new.txt")
+			out, code := runCheckMachine(t, quietMachine, repo, append(c.args, "--require-quiet")...)
+			if code != 2 || !strings.Contains(out, "check: --require-quiet needs --full") {
+				t.Errorf("exit %d; want exit 2 naming --full\n%s", code, out)
+			}
+			if _, err := os.Stat(filepath.Join(repo, "ran")); err == nil {
+				t.Error("a kind ran despite the usage error")
+			}
+		})
+	}
+}
+
 func TestCheck_Limits(t *testing.T) {
 	for _, c := range []struct{ name, limits, key string }{
 		{"bad duration", `"suite":"fast"`, "suite"},
