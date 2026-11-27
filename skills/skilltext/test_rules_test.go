@@ -51,6 +51,16 @@ func TestLoadWindowCheckRules(t *testing.T) {
 		"cannot pass as written", "do not rerun it", "no new part repeats the same wording")
 }
 
+func TestVerifyEpicRoundCapRule(t *testing.T) {
+	const path = "gx-verify-epic/SKILL.md"
+	checkAnchors(t, path,
+		"**Round cap.**", "`Round: 3` or `Round: 4`", "clear fix ticket", "load-only",
+		"`Round: 5`", "never open round 6", "`gx tickets ask`")
+	if strings.Contains(normalizeSpace(readFile(t, path)), "**Round 3**") {
+		t.Errorf("%s still stops at round 3", path)
+	}
+}
+
 func TestTestGuidelinesHeadings(t *testing.T) {
 	checkRuleHeadings(t, "gx-test-guidelines/SKILL.md")
 }

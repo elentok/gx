@@ -16,7 +16,7 @@ Four things cause this:
   (60181, 63453, then 65988 tokens against a 60K check).
 - Verify tickets carry no expected-token budget (`expected_context_window` is 0), so gx-evolve's
   overrun check has nothing to compare against.
-- A round that stops at the token limit counts toward the 3-round cap, so a big epic reaches the cap
+- A round that stops at the token limit counts toward the round cap, so a big epic reaches the cap
   without ever checking every story.
 
 ## Solution
@@ -37,7 +37,7 @@ ralphloop enforces a token cap for verify tickets, 20K below the smart zone. At 
 interrupts the pane and sends one finish-up prompt, with no compaction. The session then follows the
 cap-stop step for its role in gx-verify-epic. A part marks the rest of its stories unchecked. The
 collect step opens extra parts for those stories in the same round. Only a round that rechecks
-fixes moves the round number up, so a cap stop never uses up one of the 3 rounds.
+fixes moves the round number up, so a cap stop never uses up a round.
 
 A small epic whose stories fit in one part keeps one verify ticket, as today. That lone ticket does
 both jobs: it checks the stories and it makes the collect decisions.
@@ -127,8 +127,9 @@ both jobs: it checks the stories and it makes the collect decisions.
 31. As a collect ticket of a clean round (every story passes, no findings), I want to close and end
     the verify, commitless unless I made the inline fix, so that the epic can finish. Findings sent to gx-follow-up do not stop a
     round from being clean; the table names each follow-up.
-32. As a collect ticket of `Round: 3` that still has failing stories, I want to run `gx tickets ask`
-    naming those stories, so that a person decides after two fix rounds.
+32. As a collect ticket of `Round: 3` or `Round: 4` whose failing stories all have a clear fix
+    ticket, I want to open the next round without asking, and to run `gx tickets ask` when a failing
+    story has none or at `Round: 5`, so that a person decides only when the next step is not obvious.
 33. As a lone verify ticket, I want to check the stories and also make the collect decisions, so that
     a one-part epic works as today.
 
@@ -326,13 +327,17 @@ both jobs: it checks the stories and it makes the collect decisions.
     Each next-round part names its fix tickets in `blocked_by`. The collect step sets every new
     ticket's `expected_context_window`, and copies its `## Out of Scope` section into every collect
     ticket it opens.
-  - At `Round: 3` with stories still failing, it opens no next round and runs `gx tickets ask`
-    naming those stories, following the announce-and-stop rule.
+  - At `Round: 3` or `Round: 4` with stories still failing, it opens the next round without asking
+    if every failing story has a clear fix ticket (a named cause and a concrete change, opened now).
+    If any has none (load-only failures, flaky results, a check that cannot pass as written and is
+    not accepted as `unchecked`), it opens no next round, opens the other fix tickets, and runs
+    `gx tickets ask` naming those stories, following the announce-and-stop rule. At `Round: 5` it
+    never opens round 6, and asks if stories are still failing or need a recheck.
   - A clean round closes and ends the verify, commitless unless it made the inline fix. A round is clean when every story passes
     and every finding is either fixed inline with a passing rerun that touched no other passed
     story's code, or sent to gx-follow-up.
-- The 3-round cap counts the `Round: N` line, as today. Only a fix round raises N, so cap stops do
-  not use up rounds.
+- The 5-round cap counts the `Round: N` line. Only a fix round raises N, so cap stops do not use up
+  rounds.
 
 ### gx-evolve
 
@@ -424,8 +429,9 @@ files. "Skill text" means reading the named skill file and quoting the line that
 31. Skill text: a clean round closes the collect ticket, commitless unless it made the inline fix,
     and findings sent to
     gx-follow-up do not stop a round from being clean; the table names each follow-up.
-32. Skill text: at `Round: 3` with failing stories the collect step runs `gx tickets ask` naming them
-    and opens no next round.
+32. Skill text: at `Round: 3` or `Round: 4` the collect step opens the next round when every failing
+    story has a clear fix ticket, and otherwise runs `gx tickets ask`; at `Round: 5` it never opens
+    round 6.
 33. Skill text: a lone ticket follows both the part steps and the collect steps.
 34. Skill text: every ticket writer sets `expected_context_window` from per-story estimates plus a
     base.

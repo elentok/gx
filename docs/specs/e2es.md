@@ -68,7 +68,7 @@ This spec designs these parts. It does not build them.
 43. As an agent that finds one small problem, I want to fix it inline and re-check, so that a tiny fix does not cost a whole ticket.
 44. As an agent that finds several problems or a large one, I want to open child tickets and a blocked next-round verify ticket, so that verify works the way code review does.
 45. As an agent, I want a harness failure to count as a finding, so that a broken fixture is fixed and not ignored.
-46. As a ralph-loop operator, I want verify to stop after 3 rounds and ask with `gx tickets ask`, so that a loop that never gets clean does not run forever.
+46. As a ralph-loop operator, I want verify to have a round cap and ask with `gx tickets ask` (see [verify-epic-budget.md](verify-epic-budget.md)), so that a loop that never gets clean does not run forever.
 47. As an agent, I want a clean round to close the ticket commitless, so that no empty commit is made.
 48. As an agent, I want to stop at 90K tokens and open tickets for what is left, so that I stay inside the 150K smart zone.
 49. As a design agent, I want to set the design step with `gx tickets set <epic> --design-step <step>`, so that Progress is explicit.
@@ -155,7 +155,7 @@ Cut from the catalog:
 - One small finding: exactly one finding whose fix is about 30 changed lines or less in at most 2 files is fixed inline and re-checked. A small missing flow or scenario is committed to the suite under the same rule.
 - Several findings, or a larger fix: the agent opens child tickets (`parent` is the verify ticket) and a next-round verify ticket, blocked on them. This works like code review.
 - Harness failures count as findings like any other.
-- Rounds: 3 in total. The round counter marker is the implementer's choice. If round 3 still finds problems, the agent pauses with `gx tickets ask`. A clean round closes the ticket commitless.
+- Rounds: capped, with the rule in [verify-epic-budget.md](verify-epic-budget.md). The round counter marker is the implementer's choice. A clean round closes the ticket commitless.
 - Smart zone: drive the browser by hand only for gaps, with text snapshots. At 90K tokens, stop and open tickets for what is left. How the 90K is measured is the implementer's choice.
 - The TUI is not verified.
 

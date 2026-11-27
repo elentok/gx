@@ -324,7 +324,7 @@ In both cases no new part repeats the same wording.
   scenario). Without it the implementing agent never opens the mock or a browser.
 
 **Next round.** Open `Round: N+1` when there are fix tickets, or when the inline fix's rerun failed
-or touched code of other passed stories. Only a fix round raises N.
+or touched code of other passed stories, within the round cap below. Only a fix round raises N.
 
 An unchanged blocker ([Blocked preconditions](#blocked-preconditions)) opens no round and no extra
 part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`.
@@ -335,6 +335,21 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
   `blocked_by`.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. Write the
   current table into it as its starting table (step 5).
+
+**Round cap.** From `Round: 3` on, a next round has limits:
+
+- `Round: 3` or `Round: 4` with stories still failing: if every failing story has a clear fix ticket
+  (a named cause and a concrete change, opened by this ticket now), open the next round without
+  asking.
+- If any failing story has no clear fix ticket, open no next round and ask. This includes load-only
+  failures, flaky results and a check that cannot pass as written, unless you accepted that check as
+  `unchecked`.
+- `Round: 5`: never open round 6. Ask if stories are still failing or need a recheck.
+
+To ask, first open the other fix tickets and record every decision. Commit anything green, write the
+body, then run `gx tickets ask` following [gx-local-tracker.md](../gx-local-tracker.md)'s
+announce-and-stop rule. The question names the stories without a clear fix ticket, or at `Round: 5`
+the stories still failing or needing a recheck. End your turn. Do not report `finished`.
 
 **Opening tickets.** Use `gx tickets add <epic> --parent <this ticket id> --slug <slug>
 [--type verify] [--blocked-by <ids>] --expected-context-window <tokens> --body -`.
@@ -357,12 +372,9 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 - Write a `### Summary` under `## Table` before you report. Keep it short: what you ran (lone), the
   result per story, what you did about findings (inline commit, tickets and
   follow-ups opened, or none), and anything you skipped.
-- **Round 3** (`Round: 3`) with stories still failing: open no next round. Commit anything green,
-  write the body, then run `gx tickets ask` following
-  [gx-local-tracker.md](../gx-local-tracker.md)'s announce-and-stop rule. The question names the
-  failing stories. End your turn. Do not report `finished`.
-- **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, as
-  above.
+- **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.
+- **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, with
+  the same steps as the round cap ask.
 - **Clean round**: every story passes and every finding was fixed inline with a passing rerun that
   touched no other passed story's code, or sent to gx-follow-up. Blocked stories do not stop a clean
   round. Report
