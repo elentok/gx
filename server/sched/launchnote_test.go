@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/projects"
@@ -45,6 +46,35 @@ func TestApplyLaunchNote_TrunkConflictNoteIsWrittenToTheStore(t *testing.T) {
 		if codex && noteFile != files.note {
 			t.Errorf("codex note file = %q, want %q", noteFile, files.note)
 		}
+	}
+}
+
+// Only the skills that finish by report are told how a ticket gets closed.
+func TestLaunchNote_CloseVerbRule(t *testing.T) {
+	t.Parallel()
+	for typ, want := range map[schema.TicketType]bool{
+		schema.TypeImplement:     true,
+		schema.TypeVerify:        true,
+		schema.TypeTrunkConflict: false,
+		schema.TypePrompt:        false,
+		schema.TypeCodeReview:    false,
+		schema.TypeMerge:         false,
+		schema.TypeCIFix:         false,
+		schema.TypePRText:        false,
+		schema.TypeEvolve:        false,
+		schema.TypeInvestigate:   false,
+		schema.TypeDiagnose:      false,
+	} {
+		t.Run(string(typ), func(t *testing.T) {
+			t.Parallel()
+			note := launchNote(tickets.Ticket{Type: string(typ)}, t.TempDir())
+			if got := strings.Contains(note, "gx tickets close"); got != want {
+				t.Errorf("note has the close-verb rule = %v, want %v:\n%s", got, want, note)
+			}
+			if typ == schema.TypeTrunkConflict && note != trunkConflictNote {
+				t.Errorf("note = %q, want exactly the trunk-conflict note", note)
+			}
+		})
 	}
 }
 

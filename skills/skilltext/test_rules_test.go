@@ -203,6 +203,24 @@ func TestSingleFlowRunRoute(t *testing.T) {
 	}
 }
 
+// An agent reads the rule before its first work step, and only once.
+func TestCloseVerbRuleComesFirst(t *testing.T) {
+	const rule = "`gx tickets set --status done` is refused"
+	for skill, heading := range map[string]string{
+		"gx-implement/SKILL.md":   "## Check the diff against the ticket",
+		"gx-verify-epic/SKILL.md": "## Roles",
+	} {
+		text := normalizeSpace(readFile(t, skill))
+		at, end := strings.Index(text, rule), strings.Index(text, heading)
+		if n := strings.Count(text, rule); n != 1 {
+			t.Errorf("%s states %q %d times, want once", skill, rule, n)
+		}
+		if at < 0 || end < 0 || at > end {
+			t.Errorf("%s: rule at %d, want it before %q at %d", skill, at, heading, end)
+		}
+	}
+}
+
 func TestGxImplementTestRules(t *testing.T) {
 	checkAnchors(t, "gx-implement/SKILL.md",
 		"(../gx-test-guidelines/SKILL.md)",

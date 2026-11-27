@@ -18,6 +18,10 @@ Run `gx tickets validate <addr>` on the ticket first. If it fails, stop and fix 
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
+`gx tickets set --status done` is refused, and `--status done` is never yours to set: gx decides it
+after you report `finished`. To close a follow-up use `gx tickets close`; the server closes every
+other ticket, so do not ask a person.
+
 ## Roles
 
 Every verify ticket keeps `type: verify` and has one of three roles. The body names it with a
@@ -355,7 +359,3 @@ a `### <session id> — <RFC 3339 time from date -u +%Y-%m-%dT%H:%M:%SZ> — age
 one-line bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`, or `n/a: <reason>`). Write it with
 `gx tickets section <addr> "Iteration summaries" -`, which replaces the whole section (it is created if
 missing), so include earlier entries.
-
-`--status done` is never yours to set: `gx tickets set --status done` is refused. gx decides it after
-you report `finished`. To close a follow-up use `gx tickets close`; the server closes every other
-ticket after you report finished.

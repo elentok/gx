@@ -51,7 +51,8 @@ func stopMidLaunch(t *testing.T, entered <-chan struct{}, opts ...func(*server.C
 		t.Fatal("launch never reached the step to stop in")
 	}
 	_ = filepath.WalkDir(store, func(p string, d fs.DirEntry, _ error) error {
-		if d != nil && strings.HasPrefix(d.Name(), "01-") && strings.HasSuffix(d.Name(), ".md") {
+		// The launch note files share the ticket's id prefix.
+		if d != nil && filepath.Base(filepath.Dir(p)) == "issues" && strings.HasPrefix(d.Name(), "01-") && strings.HasSuffix(d.Name(), ".md") {
 			ticketPath = p
 		}
 		return nil

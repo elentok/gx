@@ -6,8 +6,10 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
+// ImplementSkill is the worker skill of every type with no skill of its own.
+const ImplementSkill = "gx-implement"
+
 const (
-	implementSkill   = "gx-implement"
 	oneOffSkill      = "gx-one-off"
 	evolveSkill      = "gx-evolve"
 	investigateSkill = "gx-investigate"
@@ -26,7 +28,7 @@ func LaunchSkill(t tickets.Ticket) string {
 	case t.Type == string(schema.TypeInvestigate), t.Type == string(schema.TypeDiagnose):
 		return investigateSkill
 	}
-	return agent.LaunchSkill(t, implementSkill)
+	return agent.LaunchSkill(t, ImplementSkill)
 }
 
 // LaunchPrompt is the first prompt of an agent: the skill command and the

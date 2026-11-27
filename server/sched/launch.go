@@ -95,6 +95,10 @@ const trunkConflictNote = "This is a trunk-conflict ticket. You are in the check
 	"Resolve the conflict markers in the files the ticket lists, keeping both sides' intent. " +
 	"Leave the files uncommitted: do not commit, stash, reset or switch branches."
 
+// closeVerbNote saves an agent from trying the refused status write.
+const closeVerbNote = "`gx tickets set --status done` is refused: gx decides `done` after you report `finished`, " +
+	"and you close a follow-up with `gx tickets close`."
+
 // launchNote is what the agent is told on top of the skill command.
 func launchNote(t tickets.Ticket, cwd string) string {
 	var note string
@@ -110,7 +114,11 @@ func launchNote(t tickets.Ticket, cwd string) string {
 	default:
 		note = srvrecovery.InvestigatePrompt(t)
 	}
-	return strings.Join(slices.DeleteFunc([]string{note, srvrecovery.SummariesNote(t)}, func(s string) bool { return s == "" }), "\n\n")
+	var closing string
+	if skill := srvrecovery.LaunchSkill(t); skill == srvrecovery.ImplementSkill || skill == agent.VerifySkill {
+		closing = closeVerbNote
+	}
+	return strings.Join(slices.DeleteFunc([]string{note, srvrecovery.SummariesNote(t), closing}, func(s string) bool { return s == "" }), "\n\n")
 }
 
 // evolveDirs are the dirs a retro's `gx tickets` verbs write to outside the

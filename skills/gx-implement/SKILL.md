@@ -30,6 +30,9 @@ Before starting work on the ticket you're about to claim, run `gx tickets valida
 it fails, stop and fix the ticket's frontmatter (or hand it back) before doing anything else — do
 not begin implementation against a ticket that fails validation.
 
+`gx tickets set --status done` is refused: gx decides `done` after you report `finished`. To close a
+follow-up use `gx tickets close`; the server closes every other ticket, so do not ask a person.
+
 ## Plan the reading before you read
 
 A ticket should fit in the smart-zone section of the context window (~130K tokens). What overflows
@@ -365,11 +368,9 @@ the same parallel block as the commit. A rejected commit (a hook, a failed check
 Once done, run `gx tickets set <addr> --iteration-status finished`. This report can only _start_ a
 merge, never conclude one: gx adopts it and decides `status: done` itself from its own commit
 count and cherry-pick outcome — never write `--status done` yourself, even paired with
-`--iteration-status finished`; merge status is gx's alone to set (the one exception is the
-draft→open fork handover in step 3 above). `gx tickets set --status done` is refused. To close
-a follow-up use `gx tickets close`; every other ticket is closed by the server after you report
-finished, so do not ask a person. Code review runs separately, batched across the epic,
-not per-ticket — do not invoke it from here.
+`--iteration-status finished`; merge status is gx's alone to set (the one exception for writing a
+status is the draft→open fork handover in step 3 above). Code review runs separately, batched
+across the epic, not per-ticket — do not invoke it from here.
 
 If you conclude this ticket needs **no commit** — e.g. exploration shows the behavior already
 exists, or the ticket only needed a fork with no code changes of its own — report finished plus

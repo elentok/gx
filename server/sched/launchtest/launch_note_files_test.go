@@ -20,7 +20,7 @@ import (
 func TestLaunch_NoNoteKeepsSharedPromptAndRemovesStaleFiles(t *testing.T) {
 	t.Parallel()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "first", servertest.TicketOpts{})
+	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "first", servertest.TicketOpts{Type: "merge"})
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	dir := filepath.Join(store, "proj", "epic-a", "launch")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
