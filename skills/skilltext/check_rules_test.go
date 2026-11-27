@@ -80,6 +80,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
 			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "pre-existing, <follow-up addr>",
 		}},
+		{"verify-epic inline fix", "gx-verify-epic/SKILL.md", []string{
+			"**Findings.**", "1. Edit the code. 2. Rerun the check that failed.",
+			"3. Run `gx check` on the changed files: no `--full`, no `--kind`", "600000 ms",
+			"4. Commit everything", "5. Report `finished`", "needs another `gx check` before its commit",
+			"Never ask a person to accept an unchecked inline fix", "revert it and open a fix ticket",
+		}},
 		{"verify-epic no other runs during background check", "gx-verify-epic/SKILL.md", []string{
 			"start no other test, build or e2e run", "Do not `sleep` and poll",
 		}},
@@ -178,7 +184,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		}},
 		{"verify", "gx-verify/SKILL.md", []string{"## Check Table"}},
 		{"merge", "gx-merge/SKILL.md", []string{"touches neither the test file"}},
-		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that"}},
+		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},
 	}
 	for _, c := range cases {

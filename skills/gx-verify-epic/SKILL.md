@@ -81,7 +81,7 @@ Do not read the spec. Open it, at the path in the ticket, only for these cases:
   `--section` replaces hand-built `sed` or `head` loops over `gx tickets show`. And
 - the epic's deviations, as a part does.
 
-Do not read the spec. A collect ticket checks nothing itself, except the rerun of one inline fix
+Do not read the spec. A collect ticket checks nothing itself, except the checks of one inline fix
 (step 6).
 
 **Next-round part.** Before you check anything, read the diff of the fix tickets in its
@@ -262,6 +262,7 @@ When every story has a line, stop the fixture server and any other background sh
 
 A lone or collect ticket stops at the same finish-up prompt. Do the first steps of its list, then
 stop every background shell you started (the fixture, for a lone ticket) before you report finished.
+An inline fix is committed only in the step 6 order, with a green `gx check`.
 
 - **Lone.** Mark every unchecked story `unchecked`, reason `cap stop`, and write the results (step 4).
   Open extra parts for the unchecked stories plus a collect ticket, all with the same `Round: N`
@@ -319,10 +320,24 @@ In both cases no new part repeats the same wording.
 
 **Findings.**
 
-- Exactly one small finding (30 changed lines or fewer, at most 2 files): fix it inline. Rerun the
-  check that failed. Run `gofmt -l` on the changed Go files, then commit with the subject
-  `<epic>/<ticket id>: <what changed>`. Name the commit in the table row. A small missing flow or
-  scenario follows the same size rule.
+- Exactly one small finding (30 changed lines or fewer, at most 2 files): fix it inline, in the order
+  below. Name the commit in the table row. A small missing flow or scenario follows the same size
+  rule.
+  1. Edit the code.
+  2. Rerun the check that failed. When that was `gx check --full`, rerun only the failing test, flow
+     or guard.
+  3. Run `gx check` on the changed files: no `--full`, no `--kind`, in the foreground, unpiped, with
+     a shell time limit of 600000 ms. It must pass. It rewrites format. Run it only after the
+     background `gx check --full` has ended.
+  4. Commit everything, including what `gx check` rewrote, with the subject
+     `<epic>/<ticket id>: <what changed>`.
+  5. Report `finished` at close-out (step 7).
+- Any edit after the green `gx check` (a test, a doc comment, a story test) needs another `gx check`
+  before its commit, because the finish gate wants a passing run of the final tree. A `--kind` run
+  does not count.
+- Never ask a person to accept an unchecked inline fix. If `gx check` still fails after the fix, sort
+  the failure with [the failing-tests rule](../gx-failing-tests.md). If the fix cannot be made green,
+  revert it and open a fix ticket for the finding.
 - Otherwise, one child fix ticket per finding, or per group of findings that name the same fix. Do not
   fix some findings inline and open tickets for others.
 - A finding outside the epic's scope goes to gx-follow-up ([gx-follow-up](../gx-follow-up/SKILL.md),
@@ -394,8 +409,8 @@ the stories still failing or needing a recheck. End your turn. Do not report `fi
   not stop a clean round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the
   inline fix.
-- **Inline fix or tickets opened**: commit first if you fixed inline. Report `finished` in a later
-  tool call, without `--commitless` only if you committed.
+- **Inline fix or tickets opened**: if you fixed inline, run `gx check` and then commit, in the step
+  6 order. Report `finished` in a later tool call, without `--commitless` only if you committed.
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
