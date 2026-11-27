@@ -165,6 +165,11 @@ explore ticket, typed `implement`. A diagnosis or idea for a person to plan is a
 with the `gx-follow-up` skill (passing `unattended` when this skill runs unattended), never with a
 plain `add`.
 
+**Never publish person-only work.** Publish no ticket or acceptance criterion that only a person can
+do (real hardware or device, a check by eye no tool can drive, a human sign-off). Once the epic
+exists, add it to `## Person-only checks`, one bullet per check (what to do, what a pass looks like):
+`gx tickets section <project:epic> "Person-only checks" --append -`. Human-only verify stories stay planned.
+
 ### 4. Declare each ticket's test seams
 
 Every `implement` ticket must declare its **approved public test seams** under a `## Test seams`
@@ -301,14 +306,9 @@ each miss, or check that it is a false alarm. `gx tickets publish` runs the same
 refuses on a miss in an `implement` or `research` ticket. Misses in a `verify` ticket are only
 warnings. A name that an earlier ticket in the manifest creates is shown as planned and is fine.
 
-How to tell a real miss from a false alarm:
-
-- A miss in a path or command is real until you find a reason. A common reason is a file that an
-  earlier unpublished ticket creates.
-- Then rewrite the claim so the lint sees it as planned: say in that ticket's "What to build" that
-  it adds the file, and block on that ticket. Do not move the claim into a `verify` entry.
-- If a rewrite does not fit, pass `--allow-claim-misses` to `publish`. This flag covers claim misses
-  only.
+A miss in a path or command is real until you find a reason, often a file an earlier unpublished
+ticket creates. Say in that ticket's "What to build" that it adds the file, block on it, and keep the
+claim out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
 
 If no map applies, write an explicit `none — <rationale>`, as with test seams. Code-review fix
 tickets follow the next section instead.

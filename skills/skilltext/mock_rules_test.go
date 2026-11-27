@@ -125,12 +125,16 @@ func TestMockRulesAnchors(t *testing.T) {
 			"No `testutil/gxfixture`: plan no mock units",
 			"**Verify acceptance criteria must apply.**",
 			"no acceptance criterion that cannot apply to the epic's project",
+			"**Never publish person-only work.**",
+			"`## Person-only checks`",
+			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",
 		}},
 		{"verify-planning", "gx-to-tickets/verify-planning.md", []string{
 			"**Human-only stories.**",
 			"`needs_human: true`",
 			"`## What to verify`",
 			"`unchecked, needs human`",
+			"`## Person-only checks`",
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
 			"**Mock states lines.**",
@@ -140,7 +144,9 @@ func TestMockRulesAnchors(t *testing.T) {
 			"A missing mock file named by a Mock states line is an `unchecked` line plus a finding",
 			"**Human-only stories.**",
 			"`- Story <n>: unchecked, needs human`",
-			"opens one child ticket for all of them",
+			"`## Person-only checks`",
+			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",
+			"`gx tickets show <epic> --section \"Person-only checks\"`",
 			"Never run `gx tickets ask` for them",
 		}},
 	}

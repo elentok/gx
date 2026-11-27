@@ -197,10 +197,18 @@ never fixes, never commits, never judges scope and never opens tickets.
 **Lone.** Write the lines and findings the same way, under `## Results` in your own ticket.
 
 **Human-only stories.** A story that needs hardware or a person (marked `needs_human` in the plan, or
-plainly so) is not a reason to ask. Write its line as `- Story <n>: unchecked, needs human`. A lone or
-collect ticket opens one child ticket for all of them together (not one per story), then finishes.
-Never run `gx tickets ask` for them. A part records the lines and leaves the child ticket to the
-collect ticket.
+plainly so) is not a reason to ask. Write its line as `- Story <n>: unchecked, needs human`, with its
+`## Verified` entry ([Verified section](#verified-section)); an `unchecked` entry with a reason
+passes the finish check. This line stays as it is at a cap stop. A part only records its lines.
+
+A lone or collect ticket opens no ticket for these stories. It appends one bullet per story to the
+epic's `## Person-only checks` section: the story number, what to check and the expected result.
+First read `gx tickets show <epic> --section "Person-only checks"` and skip every story already
+listed there. Then run `gx tickets section <project:epic> "Person-only checks" --append -` with the
+new bullets. Never run `gx tickets ask` for them.
+
+A `needs human` story does not block a clean round, gets no extra part and no next round, and never
+fails as "too large for one session".
 
 ### Blocked preconditions
 
@@ -290,8 +298,9 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
 
 ## 6. Decide and open the work
 
-**Cap-stop leftovers.** For the unchecked stories, open extra parts plus a collect ticket
-(the first one when you are a lone ticket) that names them in `blocked_by`, all with the same `Round: N`.
+**Cap-stop leftovers.** For the unchecked stories (never the `needs human` ones), open extra parts
+plus a collect ticket (the first one when you are a lone ticket) that names them in `blocked_by`, all
+with the same `Round: N`.
 
 - A story left unchecked for the second time in a round gets a solo extra part (one story).
 - If that solo part also stops at the cap, mark the story `fail`, "too large for one session",
@@ -331,9 +340,9 @@ An unchanged blocker ([Blocked preconditions](#blocked-preconditions)) opens no 
 part. Its stories stay `unchecked`, with the reason in the table and in the `### Summary`.
 
 - Open next-round parts in the format of [The verify part body](#the-verify-part-body), covering the
-  failed and unchecked stories (not the blocked ones, nor the ones accepted as `unchecked`) plus every
-  passed story you expect a fix to touch, judged from the finding. Each story carries its finding and fix ticket. Each part names its fix tickets in
-  `blocked_by`.
+  failed and unchecked stories (not the blocked ones, the `needs human` ones, nor the ones accepted
+  as `unchecked`) plus every passed story you expect a fix to touch, judged from the finding. Each
+  story carries its finding and fix ticket. Each part names its fix tickets in `blocked_by`.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. gx copies
   your table into it (see "Opening tickets").
 
@@ -375,13 +384,14 @@ the stories still failing or needing a recheck. End your turn. Do not report `fi
 - Stop the server and any other background shell.
 - Write a `### Summary` under `## Table` before you report. Keep it short: what you ran (lone), the
   result per story, what you did about findings (inline commit, tickets and
-  follow-ups opened, or none), and anything you skipped.
+  follow-ups opened, or none), the stories left to a person (`needs human`), and anything you
+  skipped.
 - **Round cap ask** (step 6): ask as the round cap says. Skip the `finished` reports below.
 - **Cap-stop solo failure** (step 6): open all other work first, then run `gx tickets ask` last, with
   the same steps as the round cap ask.
 - **Clean round**: every story passes and every finding was fixed inline with a passing rerun that
-  touched no other passed story's code, or sent to gx-follow-up. Blocked stories do not stop a clean
-  round. Report
+  touched no other passed story's code, or sent to gx-follow-up. Blocked and `needs human` stories do
+  not stop a clean round. Report
   `gx tickets set <addr> --iteration-status finished --commitless true`, unless this ticket made the
   inline fix.
 - **Inline fix or tickets opened**: commit first if you fixed inline. Report `finished` in a later

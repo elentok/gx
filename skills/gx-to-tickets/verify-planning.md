@@ -15,5 +15,6 @@ follow [gx-verify-epic](../gx-verify-epic/SKILL.md) ("The verify part body"). Ev
 
 **Human-only stories.** A story that needs hardware or a person is still listed. Mark it in the plan
 file with `needs_human: true`. The verify ticket lists every story under `## What to verify`, marked
-ones included, so the section is never empty. The verify agent marks them `unchecked, needs human`
-and does not ask (see [gx-verify-epic](../gx-verify-epic/SKILL.md)).
+ones included, so the section is never empty. The verify agent marks them `unchecked, needs human`,
+does not ask and opens no ticket. It lists them in the epic's `## Person-only checks` section (see
+[gx-verify-epic](../gx-verify-epic/SKILL.md)).
