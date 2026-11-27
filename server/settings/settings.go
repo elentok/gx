@@ -8,6 +8,7 @@ package settings
 import (
 	"cmp"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -15,6 +16,20 @@ import (
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/recovery"
 )
+
+// DefaultFollowUps is the epic that receives follow-up drafts when
+// recovery.follow-ups is unset.
+const DefaultFollowUps = "gx:follow-ups"
+
+// FollowUpsTarget is the project and epic that receive follow-ups from
+// fromProject's tickets. A setting with no project names an epic of fromProject.
+func (s *Settings) FollowUpsTarget(fromProject string) (project, epic string) {
+	target := cmp.Or(s.RecoverySettings.FollowUps, DefaultFollowUps)
+	if project, epic, ok := strings.Cut(target, ":"); ok {
+		return project, epic
+	}
+	return fromProject, target
+}
 
 // Settings are the Config fields a config reload may change. The server reads
 // them through an atomic snapshot (Holder.Load), never from Config.
@@ -40,7 +55,7 @@ type Settings struct {
 	// The zero value is off.
 	Recovery recovery.Catalog
 	// RecoverySettings is the loaded config recovery block, defaults applied.
-	// An empty FollowUps means DefaultFollowUps; a zero NotifyHold sends a
+	// An empty FollowUps means DefaultFollowUps (see FollowUpsTarget); a zero NotifyHold sends a
 	// pause's chat message without waiting for recovery.
 	RecoverySettings config.RecoveryConfig
 

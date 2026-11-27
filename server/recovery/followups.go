@@ -15,10 +15,6 @@ import (
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
-// DefaultFollowUps is the epic that receives follow-up drafts when
-// recovery.follow-ups is unset.
-const DefaultFollowUps = "gx:follow-ups"
-
 // Proposal classes an investigate ticket's ## Result names. Only the first two
 // are filed: human-only is already a person's job.
 const (
@@ -106,14 +102,7 @@ func dedupeKey(investigateRaw, class string) string {
 // FollowUpsEpicPath is the follow-ups epic dir that receives follow-ups from
 // fromProject's tickets.
 func (rec *Recovery) FollowUpsEpicPath(fromProject string) (string, error) {
-	target := rec.d.Settings.Load().RecoverySettings.FollowUps
-	if target == "" {
-		target = DefaultFollowUps
-	}
-	project, epic, ok := strings.Cut(target, ":")
-	if !ok {
-		project, epic = fromProject, target
-	}
+	project, epic := rec.d.Settings.Load().FollowUpsTarget(fromProject)
 	dir, err := rec.d.Projects.Dir(project)
 	if err != nil {
 		return "", fmt.Errorf("%w %s: %v", errNoFollowUpProject, project, err)

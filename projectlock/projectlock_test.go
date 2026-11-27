@@ -29,6 +29,31 @@ func makeProject(t *testing.T) (projectDir, ticketPath string) {
 	return projectDir, filepath.Join(issues, "01-a.md")
 }
 
+// A Codex sandbox is granted only the locks dir, so a lock file anywhere else
+// in the state dir cannot be opened from inside it.
+func TestLockFileLivesInLocksDir(t *testing.T) {
+	_, ticketPath := makeProject(t)
+	unlock, err := Shared(ticketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+
+	state := filepath.Join(os.Getenv("XDG_STATE_HOME"), "gx")
+	for pattern, want := range map[string]int{
+		filepath.Join(state, "locks", "gx-project-*.lock"): 1,
+		filepath.Join(state, "gx-project-*.lock"):          0,
+	} {
+		got, err := filepath.Glob(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got) != want {
+			t.Errorf("%s matches %v, want %d", pattern, got, want)
+		}
+	}
+}
+
 // blocked reports whether fn is still waiting after d.
 func blocked(d time.Duration, fn func()) (isBlocked bool, done <-chan struct{}) {
 	ch := make(chan struct{})
@@ -127,8 +152,8 @@ func TestLockPathIgnoresTMPDIR(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if filepath.Dir(a) != state {
-		t.Fatalf("lock %s is not directly under state dir %s", a, state)
+	if filepath.Dir(a) != Dir(state) {
+		t.Fatalf("lock %s is not in the locks dir of state dir %s", a, state)
 	}
 }
 

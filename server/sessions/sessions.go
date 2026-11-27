@@ -460,8 +460,9 @@ func isPlainCodex(meta *Meta) bool {
 	return meta.Harness == string(harness.Codex) && meta.Flow == "" && meta.Ticket == "" && meta.FixOf == ""
 }
 
-// codexRoots are the writable roots of a Codex session: its dir's git dirs and
-// the project's ticket-store dir, which holds every epic dir. Other harnesses
+// codexRoots are the writable roots of a Codex session: its dir's git dirs,
+// the project's ticket-store dir, which holds every epic dir, and the roots
+// every Codex launch gets (see projects.Registry.CodexRoots). Other harnesses
 // get none.
 func codexRoots(mg *Manager, meta *Meta) []string {
 	if meta.Harness != string(harness.Codex) {
@@ -471,6 +472,7 @@ func codexRoots(mg *Manager, meta *Meta) []string {
 	if d, err := mg.projects.Dir(meta.Project); err == nil {
 		extra = append(extra, d)
 	}
+	extra = append(extra, mg.projects.CodexRoots(meta.Project)...)
 	return harness.CodexWritableRoots(meta.Dir, extra...)
 }
 

@@ -405,7 +405,8 @@ func TestRunner_CodexEvolveLaunchGetsTheFollowUpsAndGxDirs(t *testing.T) {
 			servertest.WriteTicket(t, store, "gx", "other", "01", "unrelated", "")
 			servertest.SetProjectRepo(t, store, "proj", repo)
 			fake := runnerfake.NewRunner()
-			h := servertest.StartWithStore(t, store, servertest.WithRunner(fake))
+			state := t.TempDir()
+			h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), servertest.WithEnv("XDG_STATE_HOME="+state))
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 
@@ -434,9 +435,15 @@ func TestRunner_CodexEvolveLaunchGetsTheFollowUpsAndGxDirs(t *testing.T) {
 			if has := strings.Contains(got, epicDir); has != (tc.agent == "codex") {
 				t.Errorf("%s present = %v in %q", epicDir, has, got)
 			}
-			for _, dir := range []string{filepath.Join(store, "gx", "follow-ups"), filepath.Join(store, "gx")} {
-				if has := strings.Contains(got, `"`+dir+`"`); has != tc.wantExtra {
-					t.Errorf("root %s present = %v, want %v in %q", dir, has, tc.wantExtra, got)
+			codex := tc.agent == "codex"
+			for dir, want := range map[string]bool{
+				filepath.Join(state, "gx", "locks"):      codex,
+				filepath.Join(state, "gx"):               false,
+				filepath.Join(store, "gx", "follow-ups"): codex,
+				filepath.Join(store, "gx"):               tc.wantExtra,
+			} {
+				if has := strings.Contains(got, `"`+dir+`"`); has != want {
+					t.Errorf("root %s present = %v, want %v in %q", dir, has, want, got)
 				}
 			}
 		})

@@ -412,6 +412,26 @@ func TestResolveCherryPickConflict_InstallsDepsInFeatureWorktreeBeforeLaunch(t *
 	}
 }
 
+func TestResolveCherryPickConflict_CodexLaunchGetsTheCodexRoots(t *testing.T) {
+	t.Parallel()
+	d, _, _ := fakes.FakeDeps()
+	p := conflictParams(t, t.TempDir())
+	p.Agent = agent.AgentCodex
+	d.CodexRoots = func(projectDir string) []string { return []string{filepath.Join(projectDir, "granted")} }
+	var args []string
+	fakes.OnRunnerStart(d, func(opts agentrunner.StartOptions) error {
+		args = opts.Args
+		return errors.New("stop at launch")
+	})
+
+	_, _ = resolveCherryPickConflict(d, p)
+
+	want := `"` + filepath.Join(p.ScratchDir, "granted") + `"`
+	if got := strings.Join(args, " "); !strings.Contains(got, want) {
+		t.Errorf("root %s missing from %q", want, got)
+	}
+}
+
 func TestResolveCherryPickConflict_SetupFailure_PausesAndKeepsTheWorktree(t *testing.T) {
 	t.Parallel()
 	d, _, _ := fakes.FakeDeps()

@@ -66,7 +66,7 @@ mv "$fixture_bins/fakecodex" "$fixture_bins/codex"
 
 # Keep the tests' state out of the real state dir. Every test that takes a
 # project lock (projectlock.lockPath) leaves an empty gx-project-*.lock file
-# there, one per temp project dir; a day of runs left 300k of them.
+# in its locks dir, one per temp project dir; a day of runs left 300k of them.
 export XDG_STATE_HOME=$work/state
 
 # Package paths (not dirs) of everything the "go" step runs.

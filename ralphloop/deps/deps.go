@@ -91,6 +91,9 @@ type Deps struct {
 	// MergeLockStateDir is the state dir the merge locks live under; empty
 	// is an error when a lock dir is resolved.
 	MergeLockStateDir string
+	// CodexRoots are the extra writable dirs of a Codex agent launched for the
+	// project at projectDir; nil adds none.
+	CodexRoots func(projectDir string) []string
 	// SessionHomes are where the report metrics read session transcripts from;
 	// an empty one reports its sessions as not found.
 	SessionHomes metrics.SessionHomes

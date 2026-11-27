@@ -159,6 +159,9 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	if t.Type == string(schema.TypeEvolve) {
 		extraDirs = l.evolveDirs(ticket)
 	}
+	if agentKind == agent.AgentCodex {
+		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project)...)
+	}
 	extraDirs = append(extraDirs, pnpmDirs(cwd, l.Settings.Load().TabEnv, deps.SessionHomes.Claude)...)
 	// Every runner lookup uses the iteration label, not the ticket address.
 	label, _, _ := worktree.IterationIdentity(ticket.Epic, ticket.ID, "")

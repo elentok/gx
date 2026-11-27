@@ -251,7 +251,8 @@ type CodexArgsInput struct {
 	Model, Effort string
 	// WritableRoots are absolute dirs the sandbox may write besides the cwd:
 	// the worktree's git dir, the common git dir, the ticket store and the
-	// epic dir, plus an evolve ticket's extra dirs.
+	// epic dir, the lock and follow-ups dirs, plus an evolve ticket's extra
+	// dirs.
 	WritableRoots []string
 	// Hooks replaces DefaultCodexHookCommands; `gx codex doctor` passes a
 	// recording script. Nil means the defaults.

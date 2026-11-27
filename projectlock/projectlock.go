@@ -103,6 +103,10 @@ func Exclusive(projectDir string) (unlock func(), err error) {
 	return acquire(projectDir, syscall.LOCK_EX)
 }
 
+// Dir is the dir of the lock files under the gx state dir. They have a dir of
+// their own so a sandboxed agent can be granted it without the whole state dir.
+func Dir(stateDir string) string { return filepath.Join(stateDir, "locks") }
+
 // lockPath keeps the lock file out of the project dir: storecommit runs
 // `git add -A` over the store, so a file there would be committed. It lives in
 // the state dir, not os.TempDir(): a process with another $TMPDIR would open a
@@ -112,11 +116,15 @@ func lockPath(projectDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	locks := Dir(stateDir)
+	if err := os.MkdirAll(locks, 0o700); err != nil {
+		return "", err
+	}
 	if resolved, err := filepath.EvalSymlinks(projectDir); err == nil {
 		projectDir = resolved
 	}
 	sum := sha1.Sum([]byte(filepath.Clean(projectDir)))
-	return filepath.Join(stateDir, "gx-project-"+hex.EncodeToString(sum[:8])+".lock"), nil
+	return filepath.Join(locks, "gx-project-"+hex.EncodeToString(sum[:8])+".lock"), nil
 }
 
 // acquire takes a flock, so the kernel drops it when the holder dies.

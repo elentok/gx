@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/settings"
@@ -201,6 +202,47 @@ func TestLaunchArgs_HandSwitchWinsOverConfiguredFlags(t *testing.T) {
 		if got := launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt); !slices.Equal(got, want) {
 			t.Errorf("%s: args = %v, want %v", tc.name, got, want)
 		}
+	}
+}
+
+func TestLaunchArgs_CodexRootsHoldTheLocksDirAndEveryFollowUps(t *testing.T) {
+	t.Parallel()
+	store, state := t.TempDir(), t.TempDir()
+	for _, project := range []string{"proj", "gx"} {
+		dir := filepath.Join(store, project)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set := &settings.Holder{}
+	set.Store(&settings.Settings{RecoverySettings: config.RecoveryConfig{FollowUps: "retro"}})
+	env := func() projects.Env {
+		return projects.Env{TicketStore: store, Env: []string{"XDG_STATE_HOME=" + state}}
+	}
+	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil)}
+	meta := &Meta{Harness: "codex", Project: "proj", Dir: t.TempDir()}
+
+	got := strings.Join(launchArgs(meta, nil, codexRoots(mg, meta), testFilesPrompt), " ")
+
+	locks := filepath.Join(state, "gx", "locks")
+	for dir, want := range map[string]bool{
+		locks:                      true,
+		filepath.Join(state, "gx"): false,
+		filepath.Join(store, "proj", "follow-ups"): true,
+		filepath.Join(store, "gx", "follow-ups"):   true,
+		// The configured follow-ups epic.
+		filepath.Join(store, "proj", "retro"): true,
+		filepath.Join(store, "gx"):            false,
+	} {
+		if has := strings.Contains(got, `"`+dir+`"`); has != want {
+			t.Errorf("root %s present = %v, want %v in %q", dir, has, want, got)
+		}
+	}
+	if _, err := os.Stat(locks); err != nil {
+		t.Errorf("locks dir not created before the launch: %v", err)
 	}
 }
 
