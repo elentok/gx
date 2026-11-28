@@ -13,10 +13,14 @@ import (
 // Routes is the Dev build read, start and cancel, on the web and the CLI socket.
 func Routes(builder func() *Builder) []wire.Route {
 	return []wire.Route{
-		{Pattern: "GET /v1/dev-build", Web: wire.WebRead, Handler: func(w http.ResponseWriter, _ *http.Request) {
+		{Pattern: "GET /v1/dev-build", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) {
 			b := builder()
 			// The target first: its check takes time, and the state must be fresh.
-			target := b.Target()
+			// A state-only read skips it, and leaves the target fields empty.
+			var target Target
+			if !r.URL.Query().Has(ops.DevBuildStateOnlyParam) {
+				target = b.Target()
+			}
 			wire.WriteJSON(w, status(b.Snapshot(), target))
 		}},
 		{Pattern: "POST /v1/dev-build/start", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, _ *http.Request) {

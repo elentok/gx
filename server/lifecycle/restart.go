@@ -78,8 +78,7 @@ func (rs *Restarter) ServeWrite(w http.ResponseWriter, r *http.Request) {
 
 func claimRefusal(err error) ops.RestartResult {
 	if errors.Is(err, ErrBuildRunning) {
-		return ops.RestartResult{Refused: true, Reason: ops.ReasonDevBuildRunning,
-			Message: "a Dev build is running: restart after it has ended or been cancelled"}
+		return ops.RestartRefusedByDevBuild()
 	}
 	return ops.RestartResult{Refused: true, Reason: ops.ReasonRestartInProgress, Restarting: true,
 		Message: "a restart is already running"}

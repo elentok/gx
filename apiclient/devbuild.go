@@ -13,6 +13,14 @@ func (a *Admin) DevBuild(ctx context.Context) (ops.DevBuildStatus, error) {
 	return st, err
 }
 
+// DevBuildState reads only where the last Dev build stands, so the server runs
+// no install target check. An older server runs it and answers the same.
+func (a *Admin) DevBuildState(ctx context.Context) (ops.DevBuildState, error) {
+	var st ops.DevBuildStatus
+	err := a.t.get(ctx, "/v1/dev-build?"+ops.DevBuildStateOnlyParam+"=1", &st)
+	return st.State, err
+}
+
 // CancelDevBuild asks the running Dev build to stop and returns at once. A
 // refusal is a result with a nil error.
 func (a *Admin) CancelDevBuild(ctx context.Context) (ops.DevBuildCancelResult, error) {

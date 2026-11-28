@@ -4,6 +4,10 @@ package ops
 // limited, one that printed output.
 const EventDevBuildChanged = "dev-build-changed"
 
+// DevBuildStateOnlyParam is the read's query parameter that skips the install
+// target check, for a caller that needs State alone.
+const DevBuildStateOnlyParam = "state-only"
+
 // Dev build refusal reasons.
 const (
 	ReasonDevBuildNoCheckout = "no-checkout"

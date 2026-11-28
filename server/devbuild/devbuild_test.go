@@ -64,7 +64,11 @@ func newFakeGo(t *testing.T, body string) fakeGo {
 
 func (f fakeGo) runs(t *testing.T) int {
 	t.Helper()
-	return strings.Count(f.record(t, "runs"), "run")
+	b, err := os.ReadFile(filepath.Join(f.ctl, "runs"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return strings.Count(string(b), "run")
 }
 
 // holdUntilReleased is a body line that waits for fakeMake.release. It also

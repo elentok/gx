@@ -27,6 +27,13 @@ type RestartResult struct {
 	RestartLog string              `json:"restart_log,omitempty"`
 }
 
+// RestartRefusedByDevBuild is the answer while a Dev build runs. The server and
+// `gx server restart-now` both give it.
+func RestartRefusedByDevBuild() RestartResult {
+	return RestartResult{Refused: true, Reason: ReasonDevBuildRunning,
+		Message: "a Dev build is running: restart after it has ended or been cancelled"}
+}
+
 // RestartCheckOutput is what `gx restart-check` prints. A binary without the
 // command exits non-zero with an unknown-command error; one that ran exits zero
 // even when the config or a dry run failed (the failure is in the JSON).

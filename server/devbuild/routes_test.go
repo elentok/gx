@@ -129,6 +129,41 @@ func TestRoutes_ReadFollowsABuild(t *testing.T) {
 	}
 }
 
+func TestRoutes_StateOnlyReadRunsNoGo(t *testing.T) {
+	t.Parallel()
+	fake := newFakeMake(t, holdUntilReleased)
+	h := startServer(t, fake, vitetest.WriteDevCheckout(t, true))
+	readState := func() ops.DevBuildState {
+		t.Helper()
+		state, err := h.Client.Admin.DevBuildState(context.Background())
+		if err != nil {
+			t.Fatalf("DevBuildState: %v", err)
+		}
+		return state
+	}
+
+	if state := readState(); state != ops.DevBuildStateIdle {
+		t.Errorf("state = %q, want idle", state)
+	}
+	if n := fake.goTool.runs(t); n != 0 {
+		t.Errorf("go ran %d times for an idle state read, want 0", n)
+	}
+
+	if res := startBuild(t, h); res.Refused {
+		t.Fatalf("start = %+v, want accepted", res)
+	}
+	atStart := fake.goTool.runs(t)
+	if state := readState(); state != ops.DevBuildStateRunning {
+		t.Errorf("state = %q, want running", state)
+	}
+	if n := fake.goTool.runs(t); n != atStart {
+		t.Errorf("go ran %d times after a running state read, want %d", n, atStart)
+	}
+
+	fake.release(t)
+	awaitEnd(t, h)
+}
+
 func TestRoutes_FailedBuilds(t *testing.T) {
 	t.Parallel()
 	t.Run("exit code", func(t *testing.T) {
