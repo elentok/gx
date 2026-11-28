@@ -4,10 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
+	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/server/servertest"
@@ -98,28 +98,14 @@ func (f *fixture) liveTranscripts(ctx context.Context) (map[string]string, error
 }
 
 // seedLimitBurn writes the Claude limits file and the limit history the server
-// loads at start. The history file is written as server.limitHistoryState:
-// every sample per limit, and the newest one as latest.
+// loads at start, and the token ledger of a shape that has one.
 func (f *fixture) seedLimitBurn(shape string) error {
 	seed := limitseed.Shapes[shape](time.Now())
-	latest := map[string]wire.LimitSample{}
-	for id, s := range seed.Samples {
-		latest[id] = s[len(s)-1]
-	}
-	if err := os.MkdirAll(f.stateD, 0o700); err != nil {
+	if err := limits.SeedState(f.stateD, seed.Report); err != nil {
 		return err
 	}
-	for name, v := range map[string]any{
-		"claude-limits.json": seed.Report,
-		"limit-history.json": map[string]any{"samples": seed.Samples, "latest": latest},
-	} {
-		data, err := json.Marshal(v)
-		if err != nil {
-			return err
-		}
-		if err := os.WriteFile(filepath.Join(f.stateD, name), data, 0o600); err != nil {
-			return err
-		}
+	if err := limits.SeedHistory(f.stateD, seed.Samples); err != nil {
+		return err
 	}
 	if seed.Ledger != nil {
 		return f.seedLedger(seed.Ledger)

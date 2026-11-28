@@ -1,15 +1,13 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"maps"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
@@ -51,26 +49,17 @@ var limitShapes = map[string]func(now time.Time) wire.LimitsReport{
 
 var limitWindow = limitseed.Window
 
-func limitShapeNames() []string {
-	names := make([]string, 0, len(limitShapes))
-	for n := range limitShapes {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
-}
-
 // checkShape resolves --shape before anything starts: "" is the scenario's default.
 func checkShape(sc scenario, shape string) (string, error) {
 	var def string
 	var names []string
 	switch {
 	case sc.Limits:
-		def, names = "fresh", limitShapeNames()
+		def, names = "fresh", slices.Sorted(maps.Keys(limitShapes))
 	case sc.Spend:
-		def, names = "normal", spendShapeNames()
+		def, names = "normal", slices.Sorted(maps.Keys(spendShapes))
 	case sc.LimitBurn:
-		def, names = "menu", limitseed.ShapeNames()
+		def, names = "menu", slices.Sorted(maps.Keys(limitseed.Shapes))
 	case sc.TriageShaped:
 		def, names = "c-few", spec.TriageShapes
 	case sc.SchedulesShaped:
@@ -108,12 +97,5 @@ func checkShape(sc scenario, shape string) (string, error) {
 
 // seedLimits writes the limits state file the server loads at start.
 func (f *fixture) seedLimits(shape string) error {
-	data, err := json.Marshal(limitShapes[shape](time.Now()))
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(f.stateD, 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(f.stateD, "claude-limits.json"), data, 0o600)
+	return limits.SeedState(f.stateD, limitShapes[shape](time.Now()))
 }

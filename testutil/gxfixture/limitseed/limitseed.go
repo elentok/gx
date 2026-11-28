@@ -6,7 +6,6 @@ package limitseed
 
 import (
 	"fmt"
-	"sort"
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
@@ -22,7 +21,7 @@ const Project = "demo"
 const StatsHistoryEpic = "stats-history"
 
 // Seed is the state of a limit-burn shape: the Claude limits file and the limit
-// history, whose file shape comes from server.limitHistoryState.
+// history.
 type Seed struct {
 	Report  wire.LimitsReport
 	Samples map[string][]wire.LimitSample
@@ -123,16 +122,6 @@ var Shapes = map[string]func(now time.Time) Seed{
 		s.Report = wire.LimitsReport{FiveHour: window(wire.LimitIDClaude5h), SevenDay: window(wire.LimitIDClaudeWeekly)}
 		return s
 	},
-}
-
-// ShapeNames are the sorted keys of Shapes.
-func ShapeNames() []string {
-	names := make([]string, 0, len(Shapes))
-	for n := range Shapes {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
 }
 
 // liveSeed is the menu seed plus finished tickets with launch stamps and no

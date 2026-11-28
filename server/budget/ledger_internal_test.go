@@ -2,6 +2,7 @@ package budget
 
 import (
 	"math"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -59,6 +60,19 @@ func TestLedger_RestartKeepsTotalAndDoesNotRecount(t *testing.T) {
 	near(t, l.today(now), 1.0)
 	l.record("", "a", 1.25, now.Add(30*time.Second))
 	near(t, l.today(now), 1.25)
+}
+
+func TestSeedLedger_IsLoadedByTheLedger(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := SeedLedger(dir, map[string]float64{"2026-10-06": 4.82}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := openLedger(dir, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, l.day("2026-10-06"), 4.82)
 }
 
 func TestLedger_DeltaSpanningMidnightSplits(t *testing.T) {

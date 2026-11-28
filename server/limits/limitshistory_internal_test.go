@@ -144,6 +144,25 @@ func TestLimitHistory_ReopenKeepsEverySample(t *testing.T) {
 	}
 }
 
+func TestSeedHistoryIsLoadedWithTheNewestSampleAsLatest(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	id := wire.LimitIDClaude5h
+	err := SeedHistory(dir, map[string][]wire.LimitSample{id: {
+		{LimitID: id, UsedPercentage: 10, ResetsAt: 5000, ReceivedAt: 1000},
+		{LimitID: id, UsedPercentage: 20, ResetsAt: 5000, ReceivedAt: 2000},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := openLimitHistory(dir)
+	if n := len(h.Samples(id)); n != 2 {
+		t.Errorf("samples = %d, want 2", n)
+	}
+	if l, ok := h.Latest(id); !ok || l.ReceivedAt != 2000 {
+		t.Errorf("latest = %+v, %v, want received 2000", l, ok)
+	}
+}
+
 func TestLimitHistory_CorruptFileLoadsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, limitHistoryFile), []byte("{not json"), 0o600); err != nil {

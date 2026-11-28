@@ -2,20 +2,15 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"os"
 	"path/filepath"
-	"sort"
 	"time"
 
+	"github.com/elentok/gx/server/budget"
 	"github.com/elentok/gx/transcript"
 )
 
-const (
-	ledgerFile = "budget-ledger.json"
-	// spendPollInterval is short so a usage line appended by a flow shows within a second or two.
-	spendPollInterval = "1s"
-)
+// spendPollInterval is short so a usage line appended by a flow shows within a second or two.
+const spendPollInterval = "1s"
 
 // spendShapes are the --shape values of the spend scenario. Each returns the
 // seeded ledger days (key 2006-01-02 → cost) from the real clock.
@@ -37,32 +32,13 @@ var spendShapes = map[string]func(now time.Time) map[string]float64{
 	"empty": func(time.Time) map[string]float64 { return map[string]float64{} },
 }
 
-func spendShapeNames() []string {
-	names := make([]string, 0, len(spendShapes))
-	for n := range spendShapes {
-		names = append(names, n)
-	}
-	sort.Strings(names)
-	return names
-}
-
 func dayKey(now time.Time, daysAgo int) string {
 	return now.AddDate(0, 0, -daysAgo).Format("2006-01-02")
 }
 
 // seedSpend writes the budget ledger the server loads at start.
 func (f *fixture) seedSpend(shape string) error {
-	data, err := json.Marshal(map[string]any{
-		"days": spendShapes[shape](time.Now()),
-		"seen": map[string]any{},
-	})
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(f.stateD, 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(f.stateD, ledgerFile), data, 0o600)
+	return budget.SeedLedger(f.stateD, spendShapes[shape](time.Now()))
 }
 
 // agentTranscript is where the held fake agent's transcript belongs; a flow

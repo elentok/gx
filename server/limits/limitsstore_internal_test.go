@@ -106,6 +106,17 @@ func TestLimitsStorePersistsAcrossOpen(t *testing.T) {
 	}
 }
 
+func TestSeedStateIsLoadedByTheStore(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	if err := SeedState(dir, wire.LimitsReport{SevenDay: lw(60, 9000, 1000)}); err != nil {
+		t.Fatal(err)
+	}
+	got := openLimitsStore(dir).read()
+	if got.FiveHour != nil || got.SevenDay == nil || *got.SevenDay != *lw(60, 9000, 1000) {
+		t.Fatalf("loaded = %+v", got)
+	}
+}
+
 func TestLimitsStoreCorruptFileLoadsEmpty(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, limitsFile), []byte("{nope"), 0o600); err != nil {

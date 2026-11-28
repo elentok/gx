@@ -1,0 +1,39 @@
+package limits
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+
+	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/server/wire"
+)
+
+// SeedState writes the limits state file a server loads at start. It is for
+// fixtures: the file's name and shape stay private to this package.
+func SeedState(stateDir string, report wire.LimitsReport) error {
+	return writeSeed(stateDir, limitsFile, report)
+}
+
+// SeedHistory is SeedState for the limit history: each limit's samples, oldest
+// first, with the newest one as its latest reading.
+func SeedHistory(stateDir string, samples map[string][]wire.LimitSample) error {
+	latest := map[string]wire.LimitSample{}
+	for id, s := range samples {
+		if len(s) > 0 {
+			latest[id] = s[len(s)-1]
+		}
+	}
+	return writeSeed(stateDir, limitHistoryFile, limitHistoryState{Samples: samples, Latest: latest})
+}
+
+func writeSeed(stateDir, name string, v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return err
+	}
+	return fsutil.WriteFilePrivateAtomic(filepath.Join(stateDir, name), data)
+}
