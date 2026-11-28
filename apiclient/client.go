@@ -146,8 +146,24 @@ func (c *transport) post(ctx context.Context, path string, req, res any) error {
 	return c.postBody(ctx, path, "application/json", body, res)
 }
 
+// postHeld is post for a route that sends its headers before it has a result:
+// held runs once they arrive.
+func (c *transport) postHeld(ctx context.Context, path string, req, res any, held func()) error {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return err
+	}
+	return c.send(ctx, path, "application/json", body, res, held)
+}
+
 // postBody posts body as is, with the given content type.
 func (c *transport) postBody(ctx context.Context, path, contentType string, body []byte, res any) error {
+	return c.send(ctx, path, contentType, body, res, func() {})
+}
+
+// send posts body and decodes the reply into res, calling answered between a
+// successful reply's headers and its body.
+func (c *transport) send(ctx context.Context, path, contentType string, body []byte, res any, answered func()) error {
 	if err := c.checkWrite(); err != nil {
 		return err
 	}
@@ -170,6 +186,7 @@ func (c *transport) postBody(ctx context.Context, path, contentType string, body
 		}
 		return err
 	}
+	answered()
 	return json.NewDecoder(resp.Body).Decode(res)
 }
 

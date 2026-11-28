@@ -265,9 +265,9 @@ func (s *Sessions) MarkActionable(ctx context.Context, req wire.MarkActionableRe
 
 // AskHold registers a Claude AskUserQuestion call and blocks until the server
 // decides what the hook does with it.
-func (s *Sessions) AskHold(ctx context.Context, req ops.AskHookRequest) (ops.AskHookResult, error) {
+func (s *Sessions) AskHold(ctx context.Context, req ops.AskHookRequest, registered func()) (ops.AskHookResult, error) {
 	var res ops.AskHookResult
-	err := s.t.post(ctx, "/v1/sessions/ask-hold", req, &res)
+	err := s.t.postHeld(ctx, "/v1/sessions/ask-hold", req, &res, registered)
 	return res, err
 }
 

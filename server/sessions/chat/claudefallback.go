@@ -6,64 +6,22 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/wire"
 )
 
-// DefaultDialogFallbackDelay is how long a session must wait on "input needed"
-// with no hook question before the screen is read: the hook normally registers
-// its question within this time.
-const DefaultDialogFallbackDelay = 2 * time.Second
-
-// claudeInputNeeded is the waitingFor of a question dialog. A slash picker
-// reports "dialog open" and permission and plan prompts "permission prompt".
-const claudeInputNeeded = "input needed"
-
-// dialogWaits remembers since when each session has waited on "input needed".
-type dialogWaits struct {
-	mu    sync.Mutex
-	since map[string]time.Time
-}
-
-// waited reports whether the session has been waiting for at least delay,
-// starting the clock at the first call; clear stops it.
-func (w *dialogWaits) waited(id string, delay time.Duration) bool {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	if w.since == nil {
-		w.since = map[string]time.Time{}
-	}
-	t, ok := w.since[id]
-	if !ok {
-		t = time.Now()
-		w.since[id] = t
-	}
-	return time.Since(t) >= delay
-}
-
-func (w *dialogWaits) clear(id string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	delete(w.since, id)
-}
-
-// claudeFallbackCards is the keystroke-fallback card of a question dialog the
-// hook did not register: the session waits on "input needed", no hook holds a
-// question, the dialog was not handed back to the terminal and its screen
-// parses.
+// claudeFallbackCards is the keystroke-fallback card of a question dialog no
+// hook holds: the session is Blocked on a question, the dialog was not handed
+// back to the terminal and its screen parses. The status message is not read,
+// as claude words it differently across versions; the parse is what tells a
+// question from a picker.
 func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	if m.Status.State == wire.SessionBlocked && m.Status.Kind == "dialog" {
 		return c.addDirCards(dir, m, snap)
 	}
-	if m.Status.State != wire.SessionBlocked || m.Status.Kind != "question" || m.Status.Message != claudeInputNeeded {
-		c.dialogWaits.clear(m.ID)
-		return nil
-	}
-	if !c.dialogWaits.waited(m.ID, c.cfg.DialogFallbackDelay) {
+	if m.Status.State != wire.SessionBlocked || m.Status.Kind != "question" {
 		return nil
 	}
 	conn, err := holder.DialHolder(dir)

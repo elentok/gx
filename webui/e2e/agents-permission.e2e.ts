@@ -327,6 +327,9 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   const asked = (await claudeIdle(fixture))!
   const askedConv = await conversationOf(fixture, asked.id)
   const outFile = join(mkdtempSync(join(tmpdir(), "ask-out-")), "hook.json")
+  // The page is open before the question starts, so the card shows and clears with no reload.
+  await go(page, `#/agents/${asked.id}`)
+  await expect(sheet).toHaveCount(0)
   await fixture.controlClaude(askedConv, {
     action: "askquestion",
     ask: {
@@ -345,7 +348,6 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
       ],
     },
   })
-  await go(page, `#/agents/${asked.id}`)
   await expect(sheet).toContainText("Which pick?")
   await sheetDismiss(page).click()
   await expect(sheet).toHaveCount(0)
@@ -362,14 +364,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
     waiting_for: "input needed",
     dialog: askDialog("Which size?", "small", "large"),
   })
-  // The fallback card lists once the dialog has waited out the server's delay, and nothing pushes the page when it has.
-  const revisitUntil = (text: string) =>
-    expect(async () => {
-      await go(page, "#/agents")
-      await go(page, `#/agents/${asked.id}`)
-      await expect(sheet).toContainText(text, { timeout: 3_000 })
-    }).toPass(SLOW)
-  await revisitUntil("Which size?")
+  await expect(sheet).toContainText("Which size?", SLOW)
   await sheet.getByRole("button", { name: "Other", exact: true }).first().click()
   await sheet
     .getByRole("textbox", { name: /^Answer to question/ })
@@ -380,7 +375,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
     waiting_for: "input needed",
     dialog: askDialog("Which shape?", "round", "square"),
   })
-  await revisitUntil("Which shape?")
+  await expect(sheet).toContainText("Which shape?", SLOW)
   await sheet.getByRole("button", { name: "Other", exact: true }).first().click()
   await expect(sheet.getByRole("textbox", { name: /^Answer to question/ }).first()).toHaveValue("")
   await sheetDismiss(page).click()

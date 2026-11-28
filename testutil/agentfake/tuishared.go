@@ -105,8 +105,9 @@ type AskCall struct {
 	// The hook's exit code lands in OutFile+AskExitSuffix once it ends.
 	OutFile string `json:"out_file,omitempty"`
 	// TimeoutMs, when set, stands in for claude's hook timeout: the hook is
-	// killed after it. Dialog, when set, is the screen the fake shows on
-	// "input needed" once the hook ends without an answer (timeout or release).
+	// killed after it. Dialog, when set, is the screen the fake waits on, named
+	// "answer: <first question>", once the hook ends without an answer (timeout
+	// or release).
 	TimeoutMs int      `json:"timeout_ms,omitempty"`
 	Dialog    []string `json:"dialog,omitempty"`
 	// ContinueTurn keeps the session busy once the hook has answered, as real

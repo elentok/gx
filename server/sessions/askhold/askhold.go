@@ -1,4 +1,5 @@
-package sessions
+// Package askhold keeps the AskUserQuestion calls Claude's hook holds.
+package askhold
 
 import (
 	"context"
@@ -15,15 +16,19 @@ import (
 // askKey identifies a held question: one AskUserQuestion call of one session.
 type askKey struct{ session, toolUseID string }
 
-// askHolds are the AskUserQuestion calls a Claude hook is holding, each waiting
+// Holds are the AskUserQuestion calls a Claude hook is holding, each waiting
 // for a result. The zero value is ready to use.
-type askHolds struct {
+type Holds struct {
 	mu   sync.Mutex
 	held map[askKey]*heldAsk
 	// released are the dialogs handed back to the terminal, with their question
 	// texts; a hook that asks again for one gets a release at once, and the
 	// screen fallback card skips a dialog showing one of those questions.
 	released map[askKey][]string
+	// Changed is told the session whose held questions changed, so the pages
+	// read its cards again. It runs outside mu. Nil is a no-op. Set it before
+	// the first call.
+	Changed func(session string)
 }
 
 type heldAsk struct {
@@ -31,9 +36,21 @@ type heldAsk struct {
 	result chan ops.AskHookResult // buffered: resolving never blocks
 }
 
+func (a *Holds) notify(session string) {
+	if a.Changed != nil {
+		a.Changed(session)
+	}
+}
+
 // HoldAsk registers the question and waits for ResolveAsk. When ctx ends first
 // (the hook went away) it returns a release, which leaves Claude's own dialog.
-func (a *askHolds) HoldAsk(ctx context.Context, req ops.AskHookRequest) ops.AskHookResult {
+func (a *Holds) HoldAsk(ctx context.Context, req ops.AskHookRequest) ops.AskHookResult {
+	return a.holdAsk(ctx, req, func() {})
+}
+
+// holdAsk is HoldAsk, calling registered once HeldAsks lists the question. A
+// request released at once never calls it.
+func (a *Holds) holdAsk(ctx context.Context, req ops.AskHookRequest, registered func()) ops.AskHookResult {
 	key := askKey{req.Session, req.ToolUseID}
 	h := &heldAsk{req: req, result: make(chan ops.AskHookResult, 1)}
 	a.mu.Lock()
@@ -51,11 +68,18 @@ func (a *askHolds) HoldAsk(ctx context.Context, req ops.AskHookRequest) ops.AskH
 	a.mu.Unlock()
 	defer func() {
 		a.mu.Lock()
-		if a.held[key] == h {
+		// Still held means nothing resolved it: the hook went away.
+		gone := a.held[key] == h
+		if gone {
 			delete(a.held, key)
 		}
 		a.mu.Unlock()
+		if gone {
+			a.notify(req.Session)
+		}
 	}()
+	a.notify(req.Session)
+	registered()
 	select {
 	case res := <-h.result:
 		return res
@@ -65,7 +89,7 @@ func (a *askHolds) HoldAsk(ctx context.Context, req ops.AskHookRequest) ops.AskH
 }
 
 // HeldAsks lists a session's held questions.
-func (a *askHolds) HeldAsks(session string) []ops.AskHookRequest {
+func (a *Holds) HeldAsks(session string) []ops.AskHookRequest {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	var out []ops.AskHookRequest
@@ -80,7 +104,7 @@ func (a *askHolds) HeldAsks(session string) []ops.AskHookRequest {
 
 // ForgetReleasedAsks drops a session's released dialogs: the session ended or
 // a new blocker started, so a later dialog with the same question is a new one.
-func (a *askHolds) ForgetReleasedAsks(session string) {
+func (a *Holds) ForgetReleasedAsks(session string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k := range a.released {
@@ -91,10 +115,18 @@ func (a *askHolds) ForgetReleasedAsks(session string) {
 }
 
 // ResolveAsk gives a held question its result and reports whether one was held.
-func (a *askHolds) ResolveAsk(session, toolUseID string, res ops.AskHookResult) bool {
+func (a *Holds) ResolveAsk(session, toolUseID string, res ops.AskHookResult) bool {
+	ok := a.resolve(askKey{session, toolUseID}, res)
+	if ok {
+		a.notify(session)
+	}
+	return ok
+}
+
+func (a *Holds) resolve(key askKey, res ops.AskHookResult) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	h, ok := a.held[askKey{session, toolUseID}]
+	h, ok := a.held[key]
 	if !ok {
 		return false
 	}
@@ -103,13 +135,21 @@ func (a *askHolds) ResolveAsk(session, toolUseID string, res ops.AskHookResult) 
 	default:
 		return false
 	}
-	delete(a.held, askKey{session, toolUseID})
+	delete(a.held, key)
 	return true
 }
 
 // ReleaseAsk releases a held question to Claude's terminal dialog and
 // remembers its id.
-func (a *askHolds) ReleaseAsk(session, toolUseID string) bool {
+func (a *Holds) ReleaseAsk(session, toolUseID string) bool {
+	ok := a.release(session, toolUseID)
+	if ok {
+		a.notify(session)
+	}
+	return ok
+}
+
+func (a *Holds) release(session, toolUseID string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	key := askKey{session, toolUseID}
@@ -136,7 +176,7 @@ func (a *askHolds) ReleaseAsk(session, toolUseID string) bool {
 
 // AskReleased reports whether the session handed a dialog showing question
 // back to the terminal, so the screen fallback must not list it again.
-func (a *askHolds) AskReleased(session, question string) bool {
+func (a *Holds) AskReleased(session, question string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k, qs := range a.released {
@@ -148,12 +188,18 @@ func (a *askHolds) AskReleased(session, question string) bool {
 }
 
 // AskHoldWrite is POST /v1/sessions/ask-hold: the hook's call, which blocks
-// until the question has a result.
-func (a *askHolds) AskHoldWrite(w http.ResponseWriter, r *http.Request) {
+// until the question has a result. The response headers go out as soon as the
+// question is registered: the hook marks the session Blocked only then, so no
+// client sees Blocked before the card can list.
+func (a *Holds) AskHoldWrite(w http.ResponseWriter, r *http.Request) {
 	var req ops.AskHookRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Session == "" || req.ToolUseID == "" {
 		http.Error(w, "ask-hold needs a session and a tool_use_id", http.StatusBadRequest)
 		return
 	}
-	wire.WriteJSON(w, a.HoldAsk(r.Context(), req))
+	wire.WriteJSON(w, a.holdAsk(r.Context(), req, func() {
+		w.Header().Set("Content-Type", "application/json")
+		// A flush that fails only costs the Blocked state while held.
+		_ = http.NewResponseController(w).Flush()
+	}))
 }

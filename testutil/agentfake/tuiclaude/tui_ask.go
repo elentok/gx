@@ -62,7 +62,9 @@ func (t *tui) askQuestion(call *AskCall) error {
 		if call.Dialog != nil {
 			// A hook that ends with no answer (timeout or release) leaves
 			// Claude's own dialog open.
-			_ = SendControl(t.ctlPath, Control{Action: ActionBlock, WaitingFor: "input needed", Dialog: call.Dialog})
+			// claude names the open dialog by its question, not "input needed".
+			waitingFor := "answer: " + call.Questions[0].Question
+			_ = SendControl(t.ctlPath, Control{Action: ActionBlock, WaitingFor: waitingFor, Dialog: call.Dialog})
 			return
 		}
 		if call.ContinueTurn {

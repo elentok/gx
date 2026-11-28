@@ -103,7 +103,6 @@ func startAskFixtureAs(t *testing.T, create wire.CreateSessionRequest, link *wir
 			c.LaunchTimings.Grace = 6 * time.Second
 			c.LaunchTimings.Window = 600 * time.Millisecond
 			c.LaunchTimings.Poll = 20 * time.Millisecond
-			c.DialogFallbackDelay = 300 * time.Millisecond
 			c.KeysSettleStep = 20 * time.Millisecond
 			for _, f := range cfg {
 				f(c)

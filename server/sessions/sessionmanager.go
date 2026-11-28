@@ -18,9 +18,11 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/agentlogs"
+	"github.com/elentok/gx/server/sessions/askhold"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/settings"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
 )
 
@@ -49,6 +51,8 @@ type Reattacher interface {
 type Host interface {
 	WebURL() string
 }
+
+type askHolds = askhold.Holds
 
 // Manager creates, stops, removes and watches sessions, and reads and writes
 // their meta. It owns the watch goroutines (watches).
@@ -162,6 +166,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
 	}
+	mg.askHolds.Changed = func(id string) { mg.events.Publish(wire.EventSessionChanged, id) }
 	if d.Focus != nil {
 		d.Focus.OnGone = func(client string) {
 			mg.subagentWatches.endClient(client)

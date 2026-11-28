@@ -159,12 +159,8 @@ func TestAskAnswer_ReleasePrintsNothingAndClearsTheCard(t *testing.T) {
 		t.Fatalf("release refused: %+v", res)
 	}
 	waitHookExit(t, out)
-	// Wait past the fixture's 300ms dialog fallback delay, so a card that
-	// wrongly listed would be listed by the check below.
-	servertest.WaitFor(t, 10*time.Second, "the dialog to wait past the fallback delay", func() bool {
-		s := f.info(t)
-		return s.Status.State == wire.SessionBlocked && s.Status.Message == "input needed" && time.Since(s.StatusChangedAt) > 400*time.Millisecond
-	})
+	// With the dialog up, a card that wrongly listed shows in the check below.
+	f.waitDialog(t, colorDialogTitle)
 	if b, _ := os.ReadFile(out); len(b) != 0 {
 		t.Errorf("hook printed %q, want nothing", b)
 	}

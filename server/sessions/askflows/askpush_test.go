@@ -100,7 +100,7 @@ func TestChatQuestionPush_NotSentWhileOpenOnScreen(t *testing.T) {
 func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) {
 	t.Parallel()
 	r := startPushRigAs(t, wire.CreateSessionRequest{FixOf: "proj"}, nil, nil)
-	r.f.block(t, "input needed", agentfake.AskDialogRows("Which color?", "red", "blue"))
+	r.f.block(t, colorDialogTitle, agentfake.AskDialogRows("Which color?", "red", "blue"))
 	r.f.waitBlocked(t)
 	if card := r.f.waitCard(t); card.Source != wire.CardSourceClaudeDialog {
 		t.Errorf("card source = %q, want %q", card.Source, wire.CardSourceClaudeDialog)

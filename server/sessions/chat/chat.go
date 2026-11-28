@@ -80,11 +80,8 @@ type Config struct {
 	ChatPollInterval  time.Duration
 	StallThreshold    time.Duration
 	CommandListAge    time.Duration
-	// DialogFallbackDelay is how long a session waits on "input needed" before
-	// the screen fallback card may list; zero means DefaultDialogFallbackDelay.
-	DialogFallbackDelay time.Duration
-	Env                 []string
-	StateDir            string
+	Env               []string
+	StateDir          string
 }
 
 // Deps is what New needs.
@@ -138,8 +135,6 @@ type Chat struct {
 	reads taskReads
 	// rolloutPath replaces codexsession.RolloutPathIn; tests count lookups with it.
 	rolloutPath func(home, conversationID string) (string, bool, error)
-	// dialogWaits times how long each session has waited on "input needed".
-	dialogWaits dialogWaits
 	// now is the clock of the task assembler; nil means time.Now. Tests move it.
 	now func() time.Time
 }
@@ -153,9 +148,6 @@ func (c *Chat) clock() time.Time {
 
 // New builds a Chat.
 func New(d Deps) *Chat {
-	if d.Config.DialogFallbackDelay == 0 {
-		d.Config.DialogFallbackDelay = DefaultDialogFallbackDelay
-	}
 	return &Chat{
 		cfg: d.Config, src: d.Source, log: d.Log,
 		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),

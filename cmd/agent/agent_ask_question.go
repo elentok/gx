@@ -60,10 +60,13 @@ func runAskQuestion(ctx context.Context, dial func() (*apiclient.Client, error),
 		return err
 	}
 	// The marker tells the holder's watcher the session is Blocked while held.
-	// A marker that fails to write only costs the Blocked state.
-	remove, _ := harness.AskHoldMarker(os.Getenv(harness.AskHoldDirEnv), os.Getpid())
-	defer remove()
-	res, err := cl.Sessions.AskHold(ctx, req)
+	// It waits for the server to register the question, so the card is there
+	// when Blocked shows. A marker that fails to write only costs that state.
+	remove := func() {}
+	defer func() { remove() }()
+	res, err := cl.Sessions.AskHold(ctx, req, func() {
+		remove, _ = harness.AskHoldMarker(os.Getenv(harness.AskHoldDirEnv), os.Getpid())
+	})
 	if err != nil {
 		return err
 	}

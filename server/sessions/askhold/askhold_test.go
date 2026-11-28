@@ -1,4 +1,4 @@
-package sessions
+package askhold
 
 import (
 	"context"
@@ -9,17 +9,17 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-func holdAsync(mg *Manager, session, id, question string) chan ops.AskHookResult {
+func holdAsync(a *Holds, session, id, question string) chan ops.AskHookResult {
 	out := make(chan ops.AskHookResult, 1)
 	req := ops.AskHookRequest{Session: session, ToolUseID: id, Questions: []ops.AskHookQuestion{{Question: question}}}
-	go func() { out <- mg.HoldAsk(context.Background(), req) }()
+	go func() { out <- a.HoldAsk(context.Background(), req) }()
 	return out
 }
 
-func waitHeld(t *testing.T, mg *Manager, session string, n int) {
+func waitHeld(t *testing.T, a *Holds, session string, n int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
-	for len(mg.HeldAsks(session)) != n {
+	for len(a.HeldAsks(session)) != n {
 		if time.Now().After(deadline) {
 			t.Fatalf("held asks never reached %d", n)
 		}
@@ -28,31 +28,31 @@ func waitHeld(t *testing.T, mg *Manager, session string, n int) {
 }
 
 func TestAskHold_ReleasedIsForgottenOnSessionEndOrNewBlocker(t *testing.T) {
-	mg := &Manager{}
-	res := holdAsync(mg, "s1", "t1", "Which one?")
-	waitHeld(t, mg, "s1", 1)
-	if !mg.ReleaseAsk("s1", "t1") {
+	a := &Holds{}
+	res := holdAsync(a, "s1", "t1", "Which one?")
+	waitHeld(t, a, "s1", 1)
+	if !a.ReleaseAsk("s1", "t1") {
 		t.Fatal("ReleaseAsk = false")
 	}
 	<-res
-	if !mg.AskReleased("s1", "Which one?") {
+	if !a.AskReleased("s1", "Which one?") {
 		t.Fatal("released ask not remembered")
 	}
-	mg.ForgetReleasedAsks("s1")
-	if mg.AskReleased("s1", "Which one?") {
+	a.ForgetReleasedAsks("s1")
+	if a.AskReleased("s1", "Which one?") {
 		t.Fatal("released ask still remembered after the session's entries were cleared")
 	}
 }
 
 func TestAskHold_HeldAsksSortedByToolUseID(t *testing.T) {
-	mg := &Manager{}
+	a := &Holds{}
 	for _, id := range []string{"c", "a", "d", "b"} {
-		holdAsync(mg, "s1", id, "q")
+		holdAsync(a, "s1", id, "q")
 	}
-	waitHeld(t, mg, "s1", 4)
+	waitHeld(t, a, "s1", 4)
 	for range 20 {
 		var got string
-		for _, h := range mg.HeldAsks("s1") {
+		for _, h := range a.HeldAsks("s1") {
 			got += h.ToolUseID
 		}
 		if got != "abcd" {
@@ -63,15 +63,15 @@ func TestAskHold_HeldAsksSortedByToolUseID(t *testing.T) {
 
 func TestAskHold_ReAskAfterReleaseNeverRegistersAHold(t *testing.T) {
 	for i := range 200 {
-		mg := &Manager{}
-		res := holdAsync(mg, "s1", "t1", "q")
-		waitHeld(t, mg, "s1", 1)
-		go mg.ReleaseAsk("s1", "t1")
+		a := &Holds{}
+		res := holdAsync(a, "s1", "t1", "q")
+		waitHeld(t, a, "s1", 1)
+		go a.ReleaseAsk("s1", "t1")
 		<-res
 		// The hook re-asks the moment its release returns.
 		again := make(chan ops.AskHookResult, 1)
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		go func() { again <- mg.HoldAsk(ctx, ops.AskHookRequest{Session: "s1", ToolUseID: "t1"}) }()
+		go func() { again <- a.HoldAsk(ctx, ops.AskHookRequest{Session: "s1", ToolUseID: "t1"}) }()
 		select {
 		case r := <-again:
 			if r.Decision != ops.AskHookRelease {
@@ -88,20 +88,20 @@ func TestAskHold_ReAskAfterReleaseNeverRegistersAHold(t *testing.T) {
 // The page refetches the moment its answer is accepted, so the held card must be gone by then,
 // not whenever the hook goroutine wakes up.
 func TestAskHold_ResolveAndReleaseDropTheHeldAskAtOnce(t *testing.T) {
-	for name, finish := range map[string]func(mg *Manager) bool{
-		"resolve": func(mg *Manager) bool {
-			return mg.ResolveAsk("s1", "t1", ops.AskHookResult{Decision: ops.AskHookDeny})
+	for name, finish := range map[string]func(a *Holds) bool{
+		"resolve": func(a *Holds) bool {
+			return a.ResolveAsk("s1", "t1", ops.AskHookResult{Decision: ops.AskHookDeny})
 		},
-		"release": func(mg *Manager) bool { return mg.ReleaseAsk("s1", "t1") },
+		"release": func(a *Holds) bool { return a.ReleaseAsk("s1", "t1") },
 	} {
 		t.Run(name, func(t *testing.T) {
-			mg := &Manager{}
-			holdAsync(mg, "s1", "t1", "Which one?")
-			waitHeld(t, mg, "s1", 1)
-			if !finish(mg) {
+			a := &Holds{}
+			holdAsync(a, "s1", "t1", "Which one?")
+			waitHeld(t, a, "s1", 1)
+			if !finish(a) {
 				t.Fatal("finish = false")
 			}
-			if n := len(mg.HeldAsks("s1")); n != 0 {
+			if n := len(a.HeldAsks("s1")); n != 0 {
 				t.Fatalf("held asks right after finish = %d, want 0", n)
 			}
 		})

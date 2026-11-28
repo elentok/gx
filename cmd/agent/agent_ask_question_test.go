@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +20,9 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/testutil"
 )
 
 const askPayload = `{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_use_id":"toolu_1","tool_input":{"questions":[{"question":"Which?","header":"Pick","multiSelect":false,"options":[{"label":"A","description":"first"},{"label":"B","description":"second"}]}]}}`
@@ -73,12 +77,9 @@ func TestAskQuestionHook_MarkerExistsOnlyWhileHeld(t *testing.T) {
 		go func() {
 			errc <- runAskQuestion(ctx, live, "s1", []byte(askPayload), io.Discard, true)
 		}()
-		deadline := time.Now().Add(8 * time.Second)
-		for len(h.Server.Sessions().HeldAsks("s1")) == 0 && time.Now().Before(deadline) {
-			<-time.After(5 * time.Millisecond)
-		}
-		if n := markers(); n != 1 {
-			t.Errorf("%s: markers while held = %d, want 1", how, n)
+		testutil.WaitFor(t, 8*time.Second, "the marker of the held question", func() bool { return markers() == 1 })
+		if n := len(h.Server.Sessions().HeldAsks("s1")); n != 1 {
+			t.Errorf("%s: held asks once marked = %d, want 1", how, n)
 		}
 		if how == "resolved" {
 			h.Server.Sessions().ResolveAsk("s1", "toolu_1", ops.AskHookResult{Decision: ops.AskHookRelease})
@@ -94,6 +95,39 @@ func TestAskQuestionHook_MarkerExistsOnlyWhileHeld(t *testing.T) {
 		if n := markers(); n != 0 {
 			t.Errorf("%s: markers after return = %d, want 0", how, n)
 		}
+	}
+}
+
+// A server that has not registered the question yet must see no marker: the
+// marker is what shows the session Blocked, and the card has to be there then.
+func TestAskQuestionHook_NoMarkerBeforeTheServerRegisters(t *testing.T) {
+	holdDir := t.TempDir()
+	t.Setenv(harness.AskHoldDirEnv, holdDir)
+	before := make(chan int, 1)
+	// A unix socket path has a short limit, which t.TempDir can pass.
+	sockDir, err := os.MkdirTemp("/tmp", "gxask")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(sockDir) })
+	sock := filepath.Join(sockDir, "s")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		e, _ := os.ReadDir(filepath.Join(holdDir, "ask-holds"))
+		before <- len(e)
+		wire.WriteJSON(w, ops.AskHookResult{Decision: ops.AskHookRelease})
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	client := func() (*apiclient.Client, error) { return apiclient.New(sock), nil }
+	if err := runAskQuestion(context.Background(), client, "s1", []byte(askPayload), io.Discard, true); err != nil {
+		t.Fatal(err)
+	}
+	if n := <-before; n != 0 {
+		t.Errorf("markers when the request arrived = %d, want 0", n)
 	}
 }
 
