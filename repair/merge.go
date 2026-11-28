@@ -61,7 +61,8 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	if err != nil {
 		return MergeResult{}, "", err
 	}
-	if err := checkLandable(in.ID, parsed); err != nil {
+	how, err := checkLandable(in.ID, parsed)
+	if err != nil {
 		return MergeResult{}, "", err
 	}
 
@@ -70,12 +71,8 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 		return MergeResult{}, "", &RefusalError{Reason: ReasonLiveAgentOnTab, Message: fmt.Sprintf("the agent session for ticket %s exists; stop it or pass --ignore-live-tab", in.ID)}
 	}
 
-	if parsed.FinishedCommitless() {
-		// No commits to land: closing it is only the done write.
-		if err := recordLanded(in.EpicPath, epic, in.Source, t, parsed.Status, merge.MergeResult{}, merge.MergeSession{}); err != nil {
-			return MergeResult{}, "", err
-		}
-		return MergeResult{Outcome: "closed commitless"}, fmt.Sprintf("%s: closed commitless", EpicTicketLabel(in.EpicPath, in.ID)), nil
+	if how == landCloseCommitless {
+		return closeCommitless(in, epic, t, parsed.Status)
 	}
 	featurePath, err := featureWorktree(d, in.Cwd, epic)
 	if err != nil {
@@ -307,20 +304,41 @@ func featureWorktree(d deps.Deps, cwd, epic string) (string, error) {
 	return "", &RefusalError{Reason: ReasonWrongRepo, Message: fmt.Sprintf("wrong repo, run from the repo holding epic %s (%s has no %s worktree)", epic, cwd, epic)}
 }
 
-// checkLandable applies the status and commitless rules. Commitless is the
-// explicit flag only, never the type-derived notion. An asking ticket
-// merges only as a zero-commit pause, a late commit that came with no finish.
-func checkLandable(id string, t schema.Ticket) error {
+// landing is how Merge lands a ticket it accepts.
+type landing int
+
+const (
+	landCommits landing = iota
+	landCloseCommitless
+)
+
+// checkLandable applies the status and commitless rules and says how to land
+// the ticket. Commitless is the explicit flag only, never the type-derived
+// notion. An asking ticket merges only as a zero-commit pause, a late commit
+// that came with no finish.
+func checkLandable(id string, t schema.Ticket) (landing, error) {
 	switch {
 	case t.Status == schema.StatusDone, t.Status == schema.StatusClaimed, t.PausedForRepair():
 	case t.PausedAsking() && (t.PauseReason == "" || t.PauseReason == schema.PauseZeroCommit):
 	default:
-		return &RefusalError{Reason: ReasonStatusRefused, Message: fmt.Sprintf("ticket %s is %s; merge accepts only done, claimed, paused for repair or a zero-commit asking pause", id, describeStatus(t))}
+		return 0, &RefusalError{Reason: ReasonStatusRefused, Message: fmt.Sprintf("ticket %s is %s; merge accepts only done, claimed, paused for repair or a zero-commit asking pause", id, describeStatus(t))}
 	}
-	if t.Commitless && !t.FinishedCommitless() {
-		return &RefusalError{Reason: ReasonCommitless, Message: fmt.Sprintf("ticket %s is flagged commitless; there is nothing to merge", id)}
+	switch {
+	case t.FinishedCommitless():
+		return landCloseCommitless, nil
+	case t.Commitless:
+		return 0, &RefusalError{Reason: ReasonCommitless, Message: fmt.Sprintf("ticket %s is flagged commitless; there is nothing to merge", id)}
 	}
-	return nil
+	return landCommits, nil
+}
+
+// closeCommitless closes a ticket that has no commits to land: only the done
+// write remains.
+func closeCommitless(in MergeInput, epic string, t tickets.Ticket, status schema.Status) (MergeResult, string, error) {
+	if err := recordLanded(in.EpicPath, epic, in.Source, t, status, merge.MergeResult{}, merge.MergeSession{}); err != nil {
+		return MergeResult{}, "", err
+	}
+	return MergeResult{Outcome: "closed commitless"}, fmt.Sprintf("%s: closed commitless", EpicTicketLabel(in.EpicPath, in.ID)), nil
 }
 
 func describeStatus(t schema.Ticket) string {
