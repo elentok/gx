@@ -4,11 +4,13 @@ import type { Tone } from "../tone"
 
 export type ButtonSize = "sm" | "md"
 export type ButtonEmphasis = "main" | "secondary" | "ghost"
+export type ButtonWeight = "strong" | "regular"
 
 type Props = Omit<ComponentProps<typeof chakra.button>, "color" | "variant" | "size"> & {
   emphasis?: ButtonEmphasis
   tone?: Tone
   size?: ButtonSize
+  weight?: ButtonWeight
   children: ReactNode
 }
 
@@ -17,6 +19,7 @@ export function Button({
   emphasis = "main",
   tone = "done",
   size = "md",
+  weight = "strong",
   children,
   ...rest
 }: Props) {
@@ -42,6 +45,7 @@ export function Button({
       data-emphasis={emphasis}
       data-size={size}
       data-tone={tone}
+      data-weight={weight}
       display="inline-flex"
       alignItems="center"
       gap="6px"
@@ -50,7 +54,7 @@ export function Button({
       borderRadius="control"
       borderWidth="1px"
       fontFamily="text"
-      fontWeight="600"
+      fontWeight={weight === "regular" ? "400" : "600"}
       fontSize={size === "sm" ? "sm" : "md"}
       cursor="pointer"
       transition="background 0.1s, filter 0.1s"

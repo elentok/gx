@@ -122,6 +122,11 @@ test("Type pastes the text through attach input with the client id and clears th
   await waitFor(() => expect(f).toHaveBeenCalledTimes(2))
 })
 
+test.each(["Refresh", "Close", "Type", "Esc"])("the %s button is regular weight", (name) => {
+  open()
+  expect(screen.getByRole("button", { name }).getAttribute("data-weight")).toBe("regular")
+})
+
 const rowsPoster = (rows: string[]) => vi.fn<PostInput>(async () => ({ rows }))
 const rowOf = (text: string) => screen.getByText(text) as HTMLElement
 

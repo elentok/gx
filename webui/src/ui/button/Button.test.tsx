@@ -32,6 +32,14 @@ describe("Button", () => {
     },
   )
 
+  it.each([
+    [undefined, "strong"],
+    ["regular", "regular"],
+  ] as const)("marks weight %s as %s", (weight, expected) => {
+    const { getByRole } = renderThemed(<Button weight={weight}>Go</Button>)
+    expect(getByRole("button").getAttribute("data-weight")).toBe(expected)
+  })
+
   it("is md by default", () => {
     const { getByRole } = renderThemed(<Button>Go</Button>)
     expect(getByRole("button").getAttribute("data-size")).toBe("md")

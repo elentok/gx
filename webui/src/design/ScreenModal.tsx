@@ -155,16 +155,21 @@ export function ScreenModal({
           m="0"
           fontFamily="condensed"
           fontSize="22px"
+          fontWeight="700"
           textTransform="uppercase"
-          letterSpacing="0.02em"
         >
           Screen
         </Text>
         <Box display="flex" gap="2">
-          <Button emphasis="secondary" disabled={loading} onClick={() => void load()}>
+          <Button
+            emphasis="secondary"
+            weight="regular"
+            disabled={loading}
+            onClick={() => void load()}
+          >
             Refresh
           </Button>
-          <Button emphasis="ghost" tone="muted" onClick={onClose}>
+          <Button emphasis="ghost" tone="muted" weight="regular" onClick={onClose}>
             Close
           </Button>
         </Box>
@@ -247,7 +252,7 @@ export function ScreenModal({
                   minW="44px"
                   flex={{ base: "1 0 20%", md: "0 0 auto" }}
                   fontFamily="mono"
-                  fontWeight="400"
+                  weight="regular"
                   fontSize="13px"
                   onClick={() => send({ key })}
                 >
@@ -294,7 +299,7 @@ export function ScreenModal({
                 emphasis="secondary"
                 disabled={pending}
                 h="44px"
-                fontWeight="400"
+                weight="regular"
                 fontSize="13px"
               >
                 Type
