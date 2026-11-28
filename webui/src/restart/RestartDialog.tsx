@@ -3,7 +3,18 @@ import { useEffect, useRef, useState } from "react"
 import type { RestartCheckReport } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
-import { fetchRestartCheck, postRestart, type FetchRestartCheck, type PostRestart } from "./api"
+import {
+  fetchDevBuild,
+  fetchRestartCheck,
+  postDevBuildStart,
+  postRestart,
+  type FetchDevBuild,
+  type FetchRestartCheck,
+  type PostDevBuildStart,
+  type PostRestart,
+} from "./api"
+import { DevBuildCard } from "./DevBuildCard"
+import { useDevBuild } from "./useDevBuild"
 
 export const RESTART_TIMEOUT_MS = 60_000
 
@@ -12,6 +23,8 @@ interface Props {
   liveInstance?: string
   check?: FetchRestartCheck
   restart?: PostRestart
+  fetchBuild?: FetchDevBuild
+  startBuild?: PostDevBuildStart
   /** Injected so tests can allow exactly one reload. */
   reload?: () => void
   onClose: () => void
@@ -24,9 +37,12 @@ export function RestartDialog({
   liveInstance,
   check = fetchRestartCheck,
   restart = postRestart,
+  fetchBuild = fetchDevBuild,
+  startBuild = postDevBuildStart,
   reload = () => window.location.reload(),
   onClose,
 }: Props) {
+  const devBuild = useDevBuild(fetchBuild, startBuild)
   const [report, setReport] = useState<RestartCheckReport>()
   const [checkError, setCheckError] = useState<string>()
   const [notice, setNotice] = useState<string>()
@@ -111,7 +127,7 @@ export function RestartDialog({
   const logPath = log ?? report?.restart_log
 
   return (
-    <Modal label="Restart server" onClose={onClose} w="md" p="4" gap="3">
+    <Modal label="Restart server" onClose={onClose} w="md" p="4" gap="3" overflowY="auto">
       <Text fontWeight="600">Restart server</Text>
       {restarting ? (
         <Box display="flex" flexDirection="column" gap="2" role="status">
@@ -133,7 +149,7 @@ export function RestartDialog({
       ) : report ? (
         <Box display="flex" flexDirection="column" gap="2">
           <Text>{`Running version: ${report.running_version}`}</Text>
-          {ok && <Text>{`Next version: ${report.new_version}`}</Text>}
+          {ok && <Text data-mock-part="next-version">{`Next version: ${report.new_version}`}</Text>}
           {ok && report.new_version === report.running_version && <Text>Versions match</Text>}
           {disabledError && (
             <Text role="alert">{`${disabledError.text}${disabledError.hint ? ` ${disabledError.hint}.` : " Run `gx server restart` instead."}`}</Text>
@@ -161,9 +177,11 @@ export function RestartDialog({
           {notice && <Text role="alert">{notice}</Text>}
         </Box>
       ) : null}
+      {!restarting && devBuild.visible && <DevBuildCard {...devBuild} />}
       {!restarting && (
         <Box display="flex" gap="2" justifyContent="flex-end">
           <Button
+            data-mock-part="restart-button"
             tone={anyway ? "deadlocked" : "running"}
             disabled={!report || !!disabledError || sending}
             onClick={click}
@@ -171,7 +189,7 @@ export function RestartDialog({
             {sending && <Spinner size="sm" />}
             {anyway ? "Restart anyway" : "Restart"}
           </Button>
-          <Button emphasis="ghost" onClick={onClose}>
+          <Button data-mock-part="close-button" emphasis="ghost" onClick={onClose}>
             Cancel
           </Button>
         </Box>

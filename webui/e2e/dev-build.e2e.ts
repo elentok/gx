@@ -1,0 +1,116 @@
+import type { Locator, Page } from "@playwright/test"
+import { expect, test, type Fixture } from "./fixture"
+import { dialog, openDialog, passing, restartButton } from "./restart-helpers"
+
+const buildButton = (page: Page) => dialog(page).getByRole("button", { name: "Build", exact: true })
+const title = (page: Page) => dialog(page).getByText("Dev build", { exact: true })
+
+const buildState = async (fixture: Fixture) =>
+  JSON.parse(await fixture.cli("server", "build", "status", "--json")).state
+
+/** Clicks Build, waits until the server runs it, then lets the fake `make` succeed. */
+async function runBuild(page: Page, fixture: Fixture) {
+  await buildButton(page).click()
+  await expect.poll(() => buildState(fixture)).toBe("running")
+  await fixture.setBuildControl("make.exit", "0")
+  await expect.poll(() => buildState(fixture)).toBe("done")
+  // Absent again, so the next build holds and reads as running.
+  await fixture.clearBuildControl("make.exit")
+  await expect(buildButton(page)).toBeEnabled()
+}
+
+async function closeDialog(page: Page) {
+  await page.keyboard.press("Escape")
+  await expect(dialog(page)).toHaveCount(0)
+}
+
+const box = async (l: Locator) => (await l.boundingBox())!
+
+// Needs the real routes, events and fake `make` behind the dialog and a browser's layout at phone width;
+// RestartDialog.test.tsx covers each card rule alone.
+test("223. Dev build card", async ({ page, start }) => {
+  const fixture = await start("dev-build")
+
+  await test.step("the card sits under the check text and above the buttons", async () => {
+    await openDialog(page)
+    await expect(title(page)).toBeVisible()
+    await expect(
+      dialog(page).getByText(`${fixture.devBuildDir}/checkout`, { exact: true }),
+    ).toBeVisible()
+    await expect(buildButton(page)).toBeEnabled()
+    const next = dialog(page).getByText(/^Next version:/)
+    await expect(next).toBeVisible()
+    await expect
+      .poll(async () => {
+        const [above, heading, build, below] = await Promise.all(
+          [next, title(page), buildButton(page), restartButton(page)].map(box),
+        )
+        return above!.y + above!.height <= heading!.y && build!.y + build!.height <= below!.y
+      })
+      .toBe(true)
+  })
+
+  await test.step("on a phone nothing scrolls sideways", async () => {
+    const desktop = page.viewportSize()!
+    await page.setViewportSize({ width: 390, height: 844 })
+    const noSideScroll = (el: Element) => el.scrollWidth <= el.clientWidth
+    await expect.poll(() => dialog(page).evaluate(noSideScroll)).toBe(true)
+    await expect.poll(() => page.locator("html").evaluate(noSideScroll)).toBe(true)
+    const card = dialog(page).locator('[data-mock-part="build-card"]')
+    await expect(card).toBeInViewport({ ratio: 1 })
+    await expect(buildButton(page)).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize(desktop)
+    await closeDialog(page)
+  })
+
+  await test.step("Build works while the first check is slow", async () => {
+    await fixture.setRestartControl("hold", "")
+    await openDialog(page)
+    await expect(dialog(page).getByText("Checking...")).toBeVisible()
+    await expect(title(page)).toBeVisible()
+    await runBuild(page, fixture)
+    await expect(dialog(page).getByText("Checking...")).toBeVisible()
+    await expect.poll(() => fixture.heldChecks()).not.toEqual([])
+    await fixture.clearRestartControl("hold")
+    for (const n of await fixture.heldChecks()) await fixture.clearRestartControl(`held/${n}`)
+    await expect(dialog(page).getByText("Checking...")).toHaveCount(0)
+    await closeDialog(page)
+  })
+
+  await test.step("Build works after a failed check, and shows with a bad config", async () => {
+    await fixture.clearRestartControl("check.json")
+    await openDialog(page)
+    await expect(dialog(page).getByRole("alert")).toContainText(/check\.json/)
+    await expect(title(page)).toBeVisible()
+    await runBuild(page, fixture)
+    await closeDialog(page)
+
+    await fixture.setRestartControl(
+      "check.json",
+      passing("fixture-next", { ok: false, error: "bad toml in config" }),
+    )
+    await openDialog(page)
+    await expect(dialog(page).getByRole("alert")).toContainText("bad toml in config")
+    await expect(title(page)).toBeVisible()
+    await expect(buildButton(page)).toBeEnabled()
+    await closeDialog(page)
+  })
+
+  await test.step("Dev mode on changes nothing", async () => {
+    await fixture.setRestartControl("check.json", passing("fixture-next"))
+    await fixture.cli("server", "settings-set", "--set", "server.web.dev-frontend=true")
+    await openDialog(page)
+    await expect(title(page)).toBeVisible()
+    await runBuild(page, fixture)
+  })
+
+  await test.step("no card without a Dev checkout", async () => {
+    const bare = await start("dev-build", { shape: "no-checkout" })
+    await openDialog(page)
+    await expect(restartButton(page)).toBeEnabled()
+    await expect(title(page)).toHaveCount(0)
+    const run = await bare.cliStart("server", "build", "--json").done
+    expect(run.code).not.toBe(0)
+    expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "no-checkout" })
+  })
+})

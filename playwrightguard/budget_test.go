@@ -125,7 +125,10 @@ import (
 //
 // Working card live updates flow (+1): a focus report starts the server's file watch and its SSE event reloads the
 // card, also after a hide and show; focus.test.tsx, AgentsPage.subagent.test.tsx and the Go watch tests see one half.
-const maxFlows = 179
+//
+// Dev build card flow (+1): the spec asks for flow A; card place, 390px layout, a held restart check, Dev mode and a
+// checkout-less server need a real server and browser; RestartDialog.test.tsx covers each rule alone.
+const maxFlows = 180
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

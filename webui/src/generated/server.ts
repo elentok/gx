@@ -609,6 +609,11 @@ export const DevStateRunning = "running";
 export const DevStateDown = "down";
 export type DevState = typeof DevStateOff | typeof DevStateInstalling | typeof DevStateStarting | typeof DevStateRunning | typeof DevStateDown;
 /**
+ * EventDevChanged announces a change of the Dev supervisor's state or reason,
+ * never a log line: pages refetch the snapshot on every event.
+ */
+export const EventDevChanged = "dev-changed";
+/**
  * ReasonDevNotDown is the refusal reason of a Vite restart while Vite is not down.
  */
 export const ReasonDevNotDown = "dev-not-down";

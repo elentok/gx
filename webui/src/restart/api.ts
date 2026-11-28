@@ -1,6 +1,8 @@
 import { apiFetch } from "../apiFetch"
 import { postJson } from "../design/open"
 import type {
+  DevBuildStartResult,
+  DevBuildStatus,
   RestartCheckReport,
   RestartRequest,
   RestartResult,
@@ -12,13 +14,23 @@ export type FetchRestartCheck = () => Promise<RestartCheckReport>
 export type PostRestart = (body: RestartRequest) => Promise<RestartResult>
 export type RetryMigration = (body: RetryMigrationRequest) => Promise<RetryMigrationResult>
 
+export type FetchDevBuild = () => Promise<DevBuildStatus>
+export type PostDevBuildStart = () => Promise<DevBuildStartResult>
+
 export const postRetryMigration: RetryMigration = postJson("/v1/projects/retry-migration")
 
-export const fetchRestartCheck: FetchRestartCheck = async () => {
-  const res = await apiFetch("/v1/restart/check")
+const startDevBuild = postJson<DevBuildStartResult>("/v1/dev-build/start")
+export const postDevBuildStart: PostDevBuildStart = () => startDevBuild({})
+
+const getJson = async (path: string) => {
+  const res = await apiFetch(path)
   if (!res.ok) throw new Error((await res.text().catch(() => "")).trim() || `HTTP ${res.status}`)
   return res.json()
 }
+
+export const fetchRestartCheck: FetchRestartCheck = () => getJson("/v1/restart/check")
+
+export const fetchDevBuild: FetchDevBuild = () => getJson("/v1/dev-build")
 
 export const postRestart: PostRestart = async (body) => {
   const res = await apiFetch("/v1/restart", {

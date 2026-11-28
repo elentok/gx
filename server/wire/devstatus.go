@@ -11,6 +11,10 @@ const (
 	DevStateDown       DevState = "down"
 )
 
+// EventDevChanged announces a change of the Dev supervisor's state or reason,
+// never a log line: pages refetch the snapshot on every event.
+const EventDevChanged = "dev-changed"
+
 // ReasonDevNotDown is the refusal reason of a Vite restart while Vite is not down.
 const ReasonDevNotDown = "dev-not-down"
 

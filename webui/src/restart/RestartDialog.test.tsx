@@ -1,10 +1,18 @@
 import { act, fireEvent, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import type { RestartCheckReport, RestartResult } from "../generated/server"
+import {
+  EventDevBuildChanged,
+  EventDevChanged,
+  type DevBuildStatus,
+  type RestartCheckReport,
+  type RestartResult,
+} from "../generated/server"
 import { ChakraProvider } from "@chakra-ui/react"
 import { useState, type ReactElement } from "react"
+import { ConnectionContext, RESYNC_EVENT, type Connection } from "../connection"
 import { renderThemed } from "../ui/render"
 import { system } from "../ui/theme"
+import type { FetchDevBuild, PostDevBuildStart } from "./api"
 import { NewVersionStrip, useBuildChanged } from "./NewVersionStrip"
 import { RestartDialog, RESTART_TIMEOUT_MS } from "./RestartDialog"
 
@@ -21,6 +29,15 @@ const report = (over: Partial<RestartCheckReport> = {}): RestartCheckReport => (
   ...over,
 })
 
+const build = (over: Partial<DevBuildStatus> = {}): DevBuildStatus => ({
+  state: "idle",
+  checkout: "/dev/checkout",
+  ...over,
+})
+
+const noBuild = () => Promise.resolve(build({ checkout: undefined }))
+const buildStarted = () => Promise.resolve({ refused: false })
+
 // Set by Live on each render, so a test can change the live instance from outside React.
 let setInstance: (i: string) => void = () => {}
 function Live({ reload }: { reload: () => void }) {
@@ -28,6 +45,8 @@ function Live({ reload }: { reload: () => void }) {
   setInstance = set
   return (
     <RestartDialog
+      fetchBuild={noBuild}
+      startBuild={buildStarted}
       check={() => Promise.resolve(report())}
       restart={() => Promise.resolve(started)}
       reload={reload}
@@ -56,10 +75,245 @@ function open(
   const check = vi.fn(() => Promise.resolve(r))
   const restart = vi.fn(() => Promise.resolve(started))
   const ui = renderThemed(
-    <RestartDialog check={check} restart={restart} reload={vi.fn()} onClose={vi.fn()} {...extra} />,
+    <RestartDialog
+      check={check}
+      restart={restart}
+      fetchBuild={noBuild}
+      startBuild={buildStarted}
+      reload={vi.fn()}
+      onClose={vi.fn()}
+      {...extra}
+    />,
   )
   return { ...ui, check, restart }
 }
+
+/** A connection a test drives: its snapshot's Dev checkout, events and stream count. */
+function fakeConnection(checkout?: string) {
+  let state = {
+    streams: 1,
+    snapshot: { dev: { state: "off", has_checkout: !!checkout, checkout } },
+  }
+  const subscribers = new Set<() => void>()
+  const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+  const conn = {
+    getState: () => state,
+    subscribe: (l: () => void) => {
+      subscribers.add(l)
+      return () => subscribers.delete(l)
+    },
+    onEvent: (l: Parameters<Connection["onEvent"]>[0]) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  } as unknown as Connection
+  return {
+    conn,
+    emit: (type: string) =>
+      act(async () => {
+        for (const l of listeners) l(undefined, type, {})
+      }),
+    reopenStream: () =>
+      act(async () => {
+        state = { ...state, streams: state.streams + 1 }
+        for (const l of subscribers) l()
+      }),
+  }
+}
+
+function openCard(
+  props: Partial<Parameters<typeof RestartDialog>[0]> = {},
+  connection = fakeConnection(),
+) {
+  const ui = renderThemed(
+    <ConnectionContext.Provider value={connection.conn}>
+      <RestartDialog
+        check={() => Promise.resolve(report())}
+        restart={() => Promise.resolve(started)}
+        fetchBuild={() => Promise.resolve(build())}
+        startBuild={buildStarted}
+        reload={vi.fn()}
+        onClose={vi.fn()}
+        {...props}
+      />
+    </ConnectionContext.Provider>,
+  )
+  const buildButton = () => ui.getByRole("button", { name: "Build" }) as HTMLButtonElement
+  return { ...ui, ...connection, buildButton }
+}
+
+const pending = <T,>() => new Promise<T>(() => {})
+
+function deferred<T>() {
+  let resolve!: (v: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+describe("RestartDialog Dev build card", () => {
+  it("shows the snapshot's checkout before the first read, with Build off", () => {
+    const { getByText, buildButton } = openCard(
+      { fetchBuild: pending },
+      fakeConnection("/snap/checkout"),
+    )
+    expect(getByText("Dev build")).toBeTruthy()
+    expect(getByText("/snap/checkout")).toBeTruthy()
+    expect(buildButton().disabled).toBe(true)
+  })
+
+  it.each([
+    ["a checkout", build()],
+    ["a running build", build({ state: "running", checkout: undefined })],
+  ])("shows the card when the read has %s, whatever the snapshot says", async (_n, status) => {
+    const { findByText } = openCard({ fetchBuild: () => Promise.resolve(status) })
+    await findByText("Dev build")
+  })
+
+  it("hides the card when the read has no checkout, though the snapshot has one", async () => {
+    const { getByText, queryByText } = openCard(
+      { fetchBuild: noBuild },
+      fakeConnection("/snap/checkout"),
+    )
+    expect(getByText("Dev build")).toBeTruthy()
+    await waitFor(() => expect(queryByText("Dev build")).toBeNull())
+  })
+
+  it("takes the path from the read", async () => {
+    const { findByText, queryByText, buildButton } = openCard({}, fakeConnection("/snap/checkout"))
+    await findByText("/dev/checkout")
+    expect(queryByText("/snap/checkout")).toBeNull()
+    expect(buildButton().disabled).toBe(false)
+  })
+
+  it("keeps Build off while a build runs", async () => {
+    const { findByText, buildButton } = openCard({
+      fetchBuild: () => Promise.resolve(build({ state: "running" })),
+    })
+    await findByText("Dev build")
+    expect(buildButton().disabled).toBe(true)
+  })
+
+  it("hides the card in the Restarting view", async () => {
+    const { findByText, findByRole, queryByText } = openCard()
+    await findByText("Dev build")
+    fireEvent.click(await findByRole("button", { name: "Restart" }))
+    await findByText(/Restarting/)
+    expect(queryByText("Dev build")).toBeNull()
+  })
+
+  it.each([
+    ["is loading", () => pending<RestartCheckReport>(), /Checking/],
+    ["failed", () => Promise.reject(new Error("boom")), /restart check failed: boom/],
+    [
+      "has a bad config",
+      () => Promise.resolve(report({ config: { ok: false, error: "bad toml" } })),
+      /bad toml/,
+    ],
+  ])("shows the card with Build on while the check %s", async (_n, check, text) => {
+    const { findByText, buildButton } = openCard({ check })
+    await findByText(text)
+    await findByText("Dev build")
+    expect(buildButton().disabled).toBe(false)
+  })
+
+  it("shows a failed read's error and keeps Build off until a read succeeds", async () => {
+    const fetchBuild = vi
+      .fn<FetchDevBuild>()
+      .mockRejectedValueOnce(new Error("no route"))
+      .mockResolvedValueOnce(build())
+      .mockRejectedValueOnce(new Error("gone"))
+    const { findByText, queryByText, buildButton, emit } = openCard(
+      { fetchBuild },
+      fakeConnection("/snap/checkout"),
+    )
+    expect((await findByText(/no route/)).getAttribute("role")).toBe("alert")
+    expect(buildButton().disabled).toBe(true)
+    await emit(EventDevBuildChanged)
+    expect(queryByText(/no route/)).toBeNull()
+    expect(buildButton().disabled).toBe(false)
+    await emit(EventDevBuildChanged)
+    await findByText(/gone/)
+    expect(buildButton().disabled).toBe(true)
+  })
+
+  it("posts start once while the request is out", async () => {
+    const startBuild = vi.fn<PostDevBuildStart>(pending)
+    const { findByText, buildButton } = openCard({ startBuild })
+    await findByText("/dev/checkout")
+    fireEvent.click(buildButton())
+    expect(buildButton().disabled).toBe(true)
+    fireEvent.click(buildButton())
+    expect(startBuild).toHaveBeenCalledOnce()
+  })
+
+  it.each([
+    [
+      "refused",
+      () => Promise.resolve({ refused: true, message: "a Dev build is already running" }),
+    ],
+    ["failed", () => Promise.reject(new Error("a Dev build is already running"))],
+  ])(
+    "shows a %s start's message, reads again, and clears it on the next click",
+    async (_n, one) => {
+      const startBuild = vi.fn<PostDevBuildStart>(pending).mockImplementationOnce(one)
+      const fetchBuild = vi.fn(() => Promise.resolve(build()))
+      const { findByText, queryByText, buildButton } = openCard({ startBuild, fetchBuild })
+      await findByText("/dev/checkout")
+      expect(fetchBuild).toHaveBeenCalledOnce()
+      fireEvent.click(buildButton())
+      const message = await findByText(/already running/)
+      expect(message.getAttribute("role")).toBe("alert")
+      expect(fetchBuild).toHaveBeenCalledTimes(2)
+      await waitFor(() => expect(buildButton().disabled).toBe(false))
+      fireEvent.click(buildButton())
+      expect(queryByText(/already running/)).toBeNull()
+    },
+  )
+
+  it("reads on open without a checkout in the snapshot, showing no card meanwhile", () => {
+    const fetchBuild = vi.fn<FetchDevBuild>(pending)
+    const { queryByText } = openCard({ fetchBuild })
+    expect(fetchBuild).toHaveBeenCalledOnce()
+    expect(queryByText("Dev build")).toBeNull()
+  })
+
+  it.each([EventDevBuildChanged, EventDevChanged, RESYNC_EVENT])(
+    "reads again on %s",
+    async (type) => {
+      const fetchBuild = vi.fn(() => Promise.resolve(build()))
+      const { emit } = openCard({ fetchBuild })
+      await emit("ticket-nudged")
+      expect(fetchBuild).toHaveBeenCalledOnce()
+      await emit(type)
+      expect(fetchBuild).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("reads again once the event stream reopens", async () => {
+    const fetchBuild = vi.fn(() => Promise.resolve(build()))
+    const { reopenStream } = openCard({ fetchBuild })
+    await reopenStream()
+    expect(fetchBuild).toHaveBeenCalledTimes(2)
+  })
+
+  it("applies an answer newer than the last one, and never an older one", async () => {
+    const reads = [0, 1, 2].map(() => deferred<DevBuildStatus>())
+    let n = 0
+    const { emit, findByText, getByText, queryByText } = openCard({
+      fetchBuild: () => reads[n++]!.promise,
+    })
+    await emit(EventDevBuildChanged)
+    await emit(EventDevBuildChanged)
+    // Not the newest one sent, but newer than anything applied.
+    await act(async () => reads[1]!.resolve(build({ checkout: "/second" })))
+    await findByText("/second")
+    await act(async () => reads[0]!.resolve(build({ checkout: "/first" })))
+    expect(getByText("/second")).toBeTruthy()
+    expect(queryByText("/first")).toBeNull()
+    await act(async () => reads[2]!.resolve(build({ checkout: "/third" })))
+    await findByText("/third")
+  })
+})
 
 describe("RestartDialog", () => {
   it("disables Restart while checking", () => {
