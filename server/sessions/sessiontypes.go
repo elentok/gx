@@ -117,9 +117,12 @@ type Meta struct {
 	// empty State is Starting since CreatedAt.
 	Status          wire.SessionStatus `json:"status"`
 	StatusChangedAt time.Time          `json:"status_changed_at,omitzero"`
-	Exit            string             `json:"exit,omitempty"`
-	Stopped         bool               `json:"stopped,omitempty"`
-	Unread          wire.SessionUnread `json:"unread,omitzero"`
+	// BlockedAt is when the last block started; it holds across status changes
+	// inside the block.
+	BlockedAt time.Time          `json:"blocked_at,omitzero"`
+	Exit      string             `json:"exit,omitempty"`
+	Stopped   bool               `json:"stopped,omitempty"`
+	Unread    wire.SessionUnread `json:"unread,omitzero"`
 	// Actionable is the agent-raised one, which the person's next input clears,
 	// or a gx-raised one, which it spares. Exit clears either.
 	Actionable wire.SessionActionable `json:"actionable,omitzero"`

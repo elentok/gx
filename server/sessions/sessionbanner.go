@@ -231,7 +231,7 @@ func (mg *Manager) NoteQuestionCards(id string) {
 		// zero, so the block's own start time tells two blocks of one dialog apart.
 		key := fmt.Sprintf("chat-question:%s:%s:%s", id, card.Source, card.ID)
 		if card.Source == wire.CardSourcePermission {
-			key += fmt.Sprintf(":%d", m.StatusChangedAt.UnixNano())
+			key += fmt.Sprintf(":%d", m.BlockedAt.UnixNano())
 		}
 		// A mark that cannot be taken sends nothing: a message may be lost, never doubled.
 		isNew, err := mg.alerts.MarkOnce(key)

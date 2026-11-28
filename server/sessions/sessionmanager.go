@@ -166,7 +166,14 @@ func NewManager(d ManagerDeps) *Manager {
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
 	}
-	mg.askHolds.Changed = func(id string) { mg.events.Publish(wire.EventSessionChanged, id) }
+	mg.askHolds.Changed = func(id string) {
+		mg.events.Publish(wire.EventSessionChanged, id)
+		// Off the hook's request: it marks the session Blocked only once this
+		// returns.
+		if len(mg.askHolds.HeldAsks(id)) > 0 {
+			mg.Watches.Start(func() { mg.NoteQuestionCards(id) })
+		}
+	}
 	if d.Focus != nil {
 		d.Focus.OnGone = func(client string) {
 			mg.subagentWatches.endClient(client)

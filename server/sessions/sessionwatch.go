@@ -188,6 +188,9 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 						mg.ForgetReleasedAsks(m.ID)
 					}
 					m.Status, m.StatusChangedAt = st, time.Now()
+					if st.State == wire.SessionBlocked && prev.State != st.State {
+						m.BlockedAt = m.StatusChangedAt
+					}
 					changed = true
 					// A switched agent that is idle is alive: the record takes the switch.
 					if st.State == wire.SessionIdle {

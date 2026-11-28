@@ -1,6 +1,7 @@
 package askflows_test
 
 import (
+	"context"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -44,6 +46,17 @@ func startPushRigAs(t *testing.T, create wire.CreateSessionRequest, link *wire.L
 // questions waits out the chat flush and returns the Question posts.
 func (r *pushRig) questions() int {
 	time.Sleep(10 * servertest.FlushInterval) // negative wait: no event marks the chat flush
+	return r.posted()
+}
+
+// waitQuestion waits for the first Question post.
+func (r *pushRig) waitQuestion(t *testing.T) {
+	t.Helper()
+	servertest.WaitFor(t, 10*time.Second, "the question push", func() bool { return r.posted() > 0 })
+}
+
+// posted counts the Question posts received so far.
+func (r *pushRig) posted() int {
 	n := 0
 	for _, p := range r.chat.PostsFrom(r.started) {
 		n += strings.Count(p, "❓ Question")
@@ -62,6 +75,80 @@ func TestChatQuestionPush_HeldDialogSendsOnePushAndLinksNothingTwice(t *testing.
 	// More status changes of the same dialog must not push again.
 	r.f.cards(t)
 	r.f.info(t)
+	if got := r.questions(); got != 1 {
+		t.Errorf("Question pushes = %d, want 1", got)
+	}
+}
+
+// blockOn reports Blocked on waitingFor over rows and waits for the status.
+func (r *pushRig) blockOn(t *testing.T, waitingFor string, rows []string) {
+	t.Helper()
+	r.f.block(t, waitingFor, rows)
+	r.f.waitDialog(t, waitingFor)
+}
+
+func TestChatQuestionPush_LateDialogCardSendsOnePush(t *testing.T) {
+	t.Parallel()
+	r := startPushRig(t, nil, nil)
+	rows := agentfake.AskDialogRows("Which color?", "red", "blue")
+	r.blockOn(t, colorDialogTitle, []string{"thinking"})
+	if got := r.questions(); got != 0 {
+		t.Fatalf("Question pushes before the dialog = %d, want none", got)
+	}
+	redraw := agentfake.Control{Action: agentfake.ActionRedraw, Dialog: rows}
+	if err := agentfake.SendTUIControl(r.f.home, r.f.conv, redraw); err != nil {
+		t.Fatal(err)
+	}
+	if card := r.f.waitCard(t); card.Source != wire.CardSourceClaudeDialog {
+		t.Fatalf("card = %+v, want a dialog card", card)
+	}
+	r.waitQuestion(t)
+	// A new message in the same block.
+	r.blockOn(t, "input needed", rows)
+	r.blockOn(t, colorDialogTitle, rows)
+	r.f.waitCard(t)
+	if got := r.questions(); got != 1 {
+		t.Errorf("Question pushes = %d, want 1", got)
+	}
+}
+
+func TestChatQuestionPush_PermissionCardPushesOncePerBlock(t *testing.T) {
+	t.Parallel()
+	r := startPushRig(t, nil, nil)
+	rows := agentfake.BashPermissionDialog("ls")
+	r.f.blockThenDraw(t)
+	r.waitQuestion(t)
+	// A new message in the same block moves the status time, not the block.
+	r.blockOn(t, "input needed", rows)
+	r.blockOn(t, "permission prompt", rows)
+	r.f.waitCard(t)
+	if got := r.questions(); got != 1 {
+		t.Fatalf("Question pushes in one block = %d, want 1", got)
+	}
+	r.f.keys(t, "esc")
+	servertest.WaitForSession(r.f.ctx, t, r.f.h, r.f.evs, r.f.id, func(s wire.SessionInfo) bool {
+		return s.Status.State == wire.SessionIdle
+	})
+	r.blockOn(t, "permission prompt", rows)
+	servertest.WaitFor(t, 10*time.Second, "the second block's push", func() bool { return r.posted() == 2 })
+}
+
+// The hook registers the question before the session reports Blocked, and the
+// push must not wait for that report.
+func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {
+	t.Parallel()
+	r := startPushRig(t, nil, nil)
+	ctx, cancel := context.WithCancel(r.f.ctx)
+	done := make(chan struct{})
+	t.Cleanup(func() { cancel(); <-done })
+	go func() {
+		defer close(done)
+		_, _ = r.f.h.Client.Sessions.AskHold(ctx, ops.AskHookRequest{
+			Session: r.f.id, ToolUseID: "toolu_ask",
+			Questions: []ops.AskHookQuestion{{Question: "Which color?", Options: []ops.AskHookOption{{Label: "red"}}}},
+		}, func() {})
+	}()
+	r.waitQuestion(t)
 	if got := r.questions(); got != 1 {
 		t.Errorf("Question pushes = %d, want 1", got)
 	}
