@@ -363,6 +363,7 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	if p.Agent == agent.AgentCodex && d.CodexRoots != nil {
 		codexRoots = d.CodexRoots(p.ScratchDir)
 	}
+	launchedAt := supervise.ClockOf(d)
 	l, err := startprompt.StartAndPrompt(context.Background(), d.Runner, agentrunner.StartOptions{
 		Label: label,
 		Epic:  p.FeatureBranch,
@@ -401,8 +402,10 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	case err != nil:
 		err = fmt.Errorf("sending initial prompt: %w", err)
 	case l.Adopted:
+		// Launched before this call, at a time nobody kept.
 		sessionID, err = startprompt.AdoptedLaunch(d, launchParams)
 	default:
+		launchParams.LaunchedAt = launchedAt
 		sessionID, err = startprompt.PromptedLaunch(d, launchParams, l.Baseline)
 	}
 	if err != nil {

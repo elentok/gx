@@ -331,6 +331,7 @@ func (l *Launcher) waitKeepingHolder(rc runContext, addr tickets.Address) error 
 	for {
 		var err error
 		if failures == 0 {
+			rc.one.LaunchedAt = rc.run.LaunchedAt
 			err = ralphloop.WaitIterationFinished(rc.deps, rc.one, rc.wt, rc.run.Session)
 			if !errors.Is(err, holder.ErrHolderUnreachable) {
 				return err
@@ -524,7 +525,7 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		}
 		defer l.Guards.Merges.End()
 		one.Model, one.Effort = l.Projects.RunAgentConfig(addr.Project, one.Agent, run)
-		one.KeepAskedAgent = keepsAskedAgent(run)
+		one.KeepAskedAgent, one.LaunchedAt = keepsAskedAgent(run), run.LaunchedAt
 		out, err = mode.Finish(deps, one, wt, run.Session.ID)
 		// The finish path wrote the merge or the pause; the store watch is only a hint.
 		l.Index.Rescan()

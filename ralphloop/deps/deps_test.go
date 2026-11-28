@@ -213,6 +213,28 @@ func TestDefaultDepsWithOverrides_ReadTurnsResolvesPathLikeReadOccupancy(t *test
 	}
 }
 
+func TestDefaultDepsWithOverrides_ReadTurnsIgnoresACodexTurnFromBeforeTheLaunch(t *testing.T) {
+	t.Parallel()
+	codexHome := t.TempDir()
+	path := filepath.Join(codexHome, "sessions", "2026", "08", "01", "rollout-2026-08-01T10-00-00-session-1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"timestamp":"2026-08-01T10:00:00Z","type":"turn_context","payload":{"model":"gpt-5"}}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	read := DefaultDepsWithOverrides(DepsOverrides{CodexHome: codexHome}).ReadTurns
+	turn := time.Date(2026, 8, 1, 10, 0, 0, 0, time.UTC)
+
+	if got, ok, err := read("/work/tree", "session-1", turn); err != nil || !ok || got.Model != "gpt-5" {
+		t.Errorf("ReadTurns() since the turn = %+v, %v, %v; want gpt-5", got, ok, err)
+	}
+	if got, ok, err := read("/work/tree", "session-1", turn.Add(time.Second)); err != nil || ok {
+		t.Errorf("ReadTurns() since after the turn = %+v, %v, %v; want not found", got, ok, err)
+	}
+}
+
 func TestDefaultDepsWithOverrides_CodexHomeOverridesContextAndRateLimitReads(t *testing.T) {
 	t.Parallel()
 	codexHome := t.TempDir()

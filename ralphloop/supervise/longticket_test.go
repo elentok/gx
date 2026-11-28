@@ -49,6 +49,31 @@ func TestLongTicket_FiresOnceAtTheThreshold(t *testing.T) {
 	}
 }
 
+func TestWaitForFinish_ReadsTurnsFromTheLaunchTime(t *testing.T) {
+	t.Parallel()
+	launched := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	var since []time.Time
+	d := deps.Deps{Runner: fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= 1 }), Sleep: func(time.Duration) {}}
+	d.ReadTurns = func(_, _ string, at time.Time) (transcript.Turns, bool, error) {
+		since = append(since, at)
+		return transcript.Turns{Model: "claude-sonnet-5-5", Count: 1}, true, nil
+	}
+	p := boundGiveUpParams()
+	p.Model = "sonnet"
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ScratchDir = fixture.EpicScratchDir(t, "epic")
+	p.EpicName = "epic"
+	p.LongTicketTurns = 100
+	p.OnLongTicket = func(int) {}
+	p.LaunchedAt = launched
+	if err := WaitForFinish(d, p, "sess-19"); err != nil {
+		t.Fatalf("supervise.WaitForFinish: %v", err)
+	}
+	if !slices.Equal(since, []time.Time{launched, launched}) {
+		t.Errorf("turns read since %v, want the launch time for both guards", since)
+	}
+}
+
 func TestLongTicket_ZeroThresholdNeverFires(t *testing.T) {
 	t.Parallel()
 	if got := runLongTicketWait(t, "implement", 0, []int{500}, false); len(got) != 0 {

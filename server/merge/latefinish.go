@@ -160,7 +160,7 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 	run := runs.Run{
 		Address: addr.String(), Agent: string(lf.pause.Agent), Runner: lf.pause.Runner,
 		Session: agentrunner.Session{Label: label, SessionID: lf.pause.AgentSession},
-		Model:   lf.pause.Model, Effort: lf.pause.Effort,
+		Model:   lf.pause.Model, Effort: lf.pause.Effort, LaunchedAt: lf.pause.LaunchedAt,
 	}
 	runner := s.harness.RunnerForRun(run)
 	if runner == nil {

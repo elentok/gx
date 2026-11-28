@@ -49,7 +49,7 @@ type ModelGuard struct {
 // NewModelGuard returns nil when the launch gets no check: a ticket that is not
 // an implement ticket, or a reader the wiring lacks. An empty expected model
 // (the tier resolved to none) is logged once and skipped.
-func NewModelGuard(d deps.Deps, p LaunchParams, since time.Time) *ModelGuard {
+func NewModelGuard(d deps.Deps, p LaunchParams) *ModelGuard {
 	if d.ReadTurns == nil || !IsImplementTicket(p) {
 		return nil
 	}
@@ -57,7 +57,15 @@ func NewModelGuard(d deps.Deps, p LaunchParams, since time.Time) *ModelGuard {
 		_ = p.LogAgentEvent(string(events.ModelCheckSkipped), "", "model check skipped: the tier resolves to no model") // constructor has no error return; the note is advisory
 		return nil
 	}
-	return &ModelGuard{expected: p.Model, since: since}
+	return &ModelGuard{expected: p.Model, since: turnsSince(d, p)}
+}
+
+// turnsSince is the time a turn guard counts from: see LaunchParams.LaunchedAt.
+func turnsSince(d deps.Deps, p LaunchParams) time.Time {
+	if p.LaunchedAt.IsZero() {
+		return ClockOf(d)
+	}
+	return p.LaunchedAt
 }
 
 // ClockOf is d's clock, the wall clock when the wiring has none.

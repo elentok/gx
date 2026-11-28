@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/broker"
@@ -198,7 +199,10 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		}
 	}
 	starts := 0
+	var launchedAt time.Time // of the latest start, the one that yields the session
 	start := func() (agentrunner.Session, error) {
+		launchedAt = supervise.ClockOf(deps)
+		l.Registry.MarkAgentStart(ticket.String(), launchedAt)
 		if starts++; starts > 1 {
 			retry()
 		} else {
@@ -293,7 +297,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		}
 		l.LogEvent(ticket, ev)
 	}
-	run := runs.Run{Address: ticket.String(), Agent: string(agentKind), Runner: deps.Runner.Name(), Session: session, Model: one.Model, Effort: one.Effort}
+	run := runs.Run{Address: ticket.String(), Agent: string(agentKind), Runner: deps.Runner.Name(), Session: session, Model: one.Model, Effort: one.Effort, LaunchedAt: launchedAt}
 	return run, nil
 }
 

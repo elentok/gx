@@ -2,6 +2,7 @@ package supervise
 
 import (
 	"slices"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -41,6 +42,9 @@ type LaunchParams struct {
 
 	// SessionCwd is the cwd Pane's agent was launched in.
 	SessionCwd string
+	// LaunchedAt is when the agent was launched: the turn guards ignore turns
+	// written before it. Zero, for a launch nobody timed, means the wait's start.
+	LaunchedAt time.Time
 	// Input restarts the finish debounce on a person's key; nil sees none.
 	Input *PersonInput
 	// SmartZone is the context-token ceiling before this agent gets paused.

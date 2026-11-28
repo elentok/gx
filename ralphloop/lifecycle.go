@@ -110,6 +110,8 @@ type OneIteration struct {
 	// called, once per launch; zero or a nil callback means no alert.
 	LongTicketTurns int
 	OnLongTicket    func(turns int)
+	// LaunchedAt: see supervise.LaunchParams.
+	LaunchedAt time.Time
 }
 
 // PausesAtOnce reports whether a block pauses the ticket with no dwell: a
@@ -240,6 +242,7 @@ func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane stri
 		Gate:                supervise.NewGate(),
 		Sink:                o.sink(),
 		contextCap:          o.ContextCap,
+		launchedAt:          o.LaunchedAt,
 	}
 	sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 	err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
@@ -316,15 +319,14 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		Label: w.Label, Agent: o.Agent, Session: s, Pane: s.ID, SessionCwd: w.Path, Sink: o.sink(),
 		ScratchDir: o.ScratchDir, EpicName: o.Epic, Ticket: o.Ticket.Identifier, TicketPath: o.Ticket.Path,
 		TicketData: o.Ticket, SmartZone: o.smartZone(), ContextCap: cmp.Or(o.ContextCap, new(supervise.ContextCapState)), Model: o.Model,
-		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket,
+		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket, LaunchedAt: o.LaunchedAt,
 	}
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer in.Close()
 	p.Input = in
 	ccap := supervise.NewContextCap(p, p.SmartZone)
-	now := supervise.ClockOf(d)
-	mguard := supervise.NewModelGuard(d, p, now)
-	lguard := supervise.NewLongTicketGuard(d, p, now)
+	mguard := supervise.NewModelGuard(d, p)
+	lguard := supervise.NewLongTicketGuard(d, p)
 	elapsedMs := 0
 	nudged := false
 	outageResends := 0
@@ -431,7 +433,7 @@ func pauseClassifierOutage(d deps.Deps, p supervise.LaunchParams, w IterationWor
 	ticketops.PauseTicket(p.EventSink(), ticketops.PauseRequest{
 		ScratchDir: p.ScratchDir, EpicName: p.EpicName, Ticket: p.Ticket, Path: p.TicketPath,
 		Type: events.Paused, Kind: events.ClassifierOutage, Reason: reason,
-		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: supervise.RecordLiveSession(d, w.Label, o.Ticket.Path), Cwd: p.SessionCwd},
+		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: supervise.RecordLiveSession(d, w.Label, o.Ticket.Path), Cwd: p.SessionCwd, LaunchedAt: p.LaunchedAt},
 	})
 	return &supervise.BlockedPausedError{Reason: reason}
 }

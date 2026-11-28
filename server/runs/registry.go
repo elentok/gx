@@ -33,12 +33,16 @@ type Run struct {
 	// merge inherits them. Empty when the launch named none.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// LaunchedAt is when the session's agent was launched, which a relaunch
+	// resets; TrackedRun.StartedAt is the earlier claim. Zero for a run an older
+	// server recorded.
+	LaunchedAt time.Time `json:"launched_at,omitzero"`
 }
 
 // PauseEvent is the run's agent context on its pause event: the pause drops the
 // runs.json entry, so late-finish adoption finds the runner from here.
 func (r Run) PauseEvent() runlog.Event {
-	return runlog.Event{Agent: agent.AgentKind(r.Agent), Runner: r.Runner, Label: r.Session.Label, AgentSession: r.Session.SessionID, Model: r.Model, Effort: r.Effort}
+	return runlog.Event{Agent: agent.AgentKind(r.Agent), Runner: r.Runner, Label: r.Session.Label, AgentSession: r.Session.SessionID, Model: r.Model, Effort: r.Effort, LaunchedAt: r.LaunchedAt}
 }
 
 // Launching is the State of a run whose agent may not be started or prompted yet.
@@ -484,6 +488,18 @@ func (r *Registry) MarkWaiting(address string, at time.Time) {
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
 		t.WaitingSince = at
+		r.runs[address] = t
+		r.save()
+	}
+}
+
+// MarkAgentStart saves the launch time before the agent starts, so a run the
+// server dies launching is reclaimed with it.
+func (r *Registry) MarkAgentStart(address string, at time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t, ok := r.runs[address]; ok {
+		t.LaunchedAt = at
 		r.runs[address] = t
 		r.save()
 	}

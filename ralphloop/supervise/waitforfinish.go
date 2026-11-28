@@ -57,9 +57,8 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	// own doc comment.
 	recovery := newSmartZoneRecovery(smartZone)
 	ccap := NewContextCap(p, smartZone)
-	now := ClockOf(d)
-	mguard := NewModelGuard(d, p, now)
-	lguard := NewLongTicketGuard(d, p, now)
+	mguard := NewModelGuard(d, p)
+	lguard := NewLongTicketGuard(d, p)
 	var codexHold CodexHold
 	for {
 		pollMs := SmartZonePollMs

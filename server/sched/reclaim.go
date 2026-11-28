@@ -340,6 +340,7 @@ func (r *Reclaimer) ResolveRun(t runs.TrackedRun) (ralphloop.OneIteration, ralph
 		// The model the run launched under, so the guard on its finish path still
 		// has an expected model to check.
 		Model: t.Model, Effort: t.Effort,
+		LaunchedAt:      t.LaunchedAt,
 		StallNudgeDelay: r.host.StalledNudgeDelay(),
 		ContextCap:      new(supervise.ContextCapState),
 	}

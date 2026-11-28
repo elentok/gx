@@ -279,7 +279,7 @@ func pauseBackgroundTaskHold(p LaunchParams, sessionID string, tasks []transcrip
 	ticketops.PauseTicket(p.EventSink(), ticketops.PauseRequest{
 		ScratchDir: p.ScratchDir, EpicName: p.EpicName, Ticket: p.Ticket, Path: p.TicketPath,
 		Type: events.Paused, Kind: events.BackgroundTaskGate, Reason: reason,
-		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: sessionID, Cwd: p.SessionCwd, TaskID: named},
+		Event: runlog.Event{Agent: p.Agent, Pane: p.Pane, AgentSession: sessionID, Cwd: p.SessionCwd, TaskID: named, LaunchedAt: p.LaunchedAt},
 	})
 	return &BlockedPausedError{Reason: reason}
 }

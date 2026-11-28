@@ -81,10 +81,31 @@ func TestLaunchStepOf_FiveStepsWithSetupThirdOfFive(t *testing.T) {
 	}
 }
 
-func TestRunPauseEvent_RecordsLaunchModelAndEffort(t *testing.T) {
+func TestRunPauseEvent_RecordsLaunchModelEffortAndTime(t *testing.T) {
 	t.Parallel()
-	ev := Run{Agent: "claude", Model: "opus", Effort: "high"}.PauseEvent()
-	if ev.Model != "opus" || ev.Effort != "high" {
-		t.Fatalf("pauseEvent model/effort = %q/%q, want opus/high", ev.Model, ev.Effort)
+	at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	ev := Run{Agent: "claude", Model: "opus", Effort: "high", LaunchedAt: at}.PauseEvent()
+	if ev.Model != "opus" || ev.Effort != "high" || !ev.LaunchedAt.Equal(at) {
+		t.Fatalf("pauseEvent model/effort/launched = %q/%q/%v, want opus/high/%v", ev.Model, ev.Effort, ev.LaunchedAt, at)
+	}
+}
+
+func TestRegistry_MarkAgentStartSurvivesARestart(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	r, _, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Put(TrackedRun{Run: Run{Address: "proj:epic-a/01"}, State: Launching})
+	at := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	r.MarkAgentStart("proj:epic-a/01", at)
+
+	_, saved, err := Open(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(saved) != 1 || !saved[0].LaunchedAt.Equal(at) {
+		t.Fatalf("saved runs = %+v, want one launched at %v", saved, at)
 	}
 }

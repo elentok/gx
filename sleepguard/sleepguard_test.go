@@ -46,7 +46,6 @@ var allowed = map[string]int{
 	"server/prflow/markmerged_test.go":                                 1, // negative wait: a hand Mark as merged sends no merged notice
 	"server/ticketwrite/blocked_pause_test.go":                         3, // negative waits: no pause before the dwell ends, after a re-check, or on a usage limit
 	"server/budget/extrausage_internal_test.go":                        2, // poll loop with a deadline; negative wait: no second notice is sent
-	"server/servertest/longticket_test.go":                             1, // a delayed transcript write
 	"server/health/startincident_test.go":                              2, // poll loops with a deadline
 	"testutil/agentfake/codex/codex_test.go":                           1, // poll loop with a deadline
 	"testutil/agentfake/codex/codexdesign_test.go":                     1, // poll loop with a deadline

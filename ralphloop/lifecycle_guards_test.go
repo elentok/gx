@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
@@ -95,6 +96,44 @@ func TestWaitIterationFinished_LongTicket_FiresOnceAtTheThreshold(t *testing.T) 
 	}
 	if !slices.Equal(f.fired, []int{100}) {
 		t.Errorf("alert counts = %v, want [100]", f.fired)
+	}
+}
+
+func TestWaitIterationFinished_ReadsTurnsFromTheLaunchTime(t *testing.T) {
+	t.Parallel()
+	launched := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= 1 })
+	r.FinishPollsOnly = false
+	var since []time.Time
+	d := deps.Deps{Runner: r, Sleep: func(time.Duration) {}}
+	d.ReadTurns = func(_, _ string, at time.Time) (transcript.Turns, bool, error) {
+		since = append(since, at)
+		return transcript.Turns{Model: "claude-sonnet-5-5", Count: 1}, true, nil
+	}
+	one := OneIteration{
+		Agent: agent.AgentClaude, Epic: "epic", ScratchDir: fixture.EpicScratchDir(t, "epic"), Model: "sonnet",
+		Ticket:          tickets.Ticket{Identifier: "19", Type: "implement"},
+		LongTicketTurns: 100, OnLongTicket: func(int) {}, LaunchedAt: launched,
+	}
+	if err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(since, []time.Time{launched, launched}) {
+		t.Errorf("turns read since %v, want the launch time for both guards", since)
+	}
+}
+
+func TestWaitIterationFinished_ClassifierOutagePauseRecordsTheLaunchTime(t *testing.T) {
+	t.Parallel()
+	launched := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
+	scratch := fixture.EpicScratchDir(t, "epic")
+	one := OneIteration{Agent: agent.AgentClaude, Epic: "epic", ScratchDir: scratch, Ticket: tickets.Ticket{Identifier: "19"}, LaunchedAt: launched}
+	p := supervise.LaunchParams{ScratchDir: scratch, EpicName: "epic", Ticket: "19", LaunchedAt: one.LaunchedAt}
+	_ = pauseClassifierOutage(deps.Deps{Runner: fakes.BoundGiveUpRunner(func(int) bool { return false })}, p, IterationWorktree{Label: "iter-19"}, one)
+
+	ev, ok := runlog.LatestPauseEvent(scratch, "epic", "19")
+	if !ok || !ev.LaunchedAt.Equal(launched) {
+		t.Errorf("pause event = %+v, %v; want launched at %v", ev, ok, launched)
 	}
 }
 

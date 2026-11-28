@@ -20,11 +20,11 @@ type LongTicketGuard struct {
 
 // NewLongTicketGuard returns nil when the launch gets no alert: not an
 // implement ticket, no reader, no callback, or a threshold of zero.
-func NewLongTicketGuard(d deps.Deps, p LaunchParams, since time.Time) *LongTicketGuard {
+func NewLongTicketGuard(d deps.Deps, p LaunchParams) *LongTicketGuard {
 	if d.ReadTurns == nil || p.OnLongTicket == nil || p.LongTicketTurns <= 0 || !IsImplementTicket(p) {
 		return nil
 	}
-	return &LongTicketGuard{threshold: p.LongTicketTurns, since: since}
+	return &LongTicketGuard{threshold: p.LongTicketTurns, since: turnsSince(d, p)}
 }
 
 // Tick reads the turn count and fires the alert the first time it reaches the

@@ -100,6 +100,9 @@ type Event struct {
 	// adopted late finish merges under the launch model, not the project default.
 	Model  string `json:"model,omitempty"`
 	Effort string `json:"effort,omitempty"`
+	// LaunchedAt (pause events) is when the agent was launched, so the turn
+	// guards of an adopted late finish count from there.
+	LaunchedAt time.Time `json:"launched_at,omitzero"`
 	// Address is the ticket's canonical address ("project:epic/06"), filled by
 	// AppendEvent from Ticket when empty.
 	Address string `json:"address,omitempty"`

@@ -353,6 +353,10 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 				return transcript.Turns{}, false, err
 			}
 			m, ok, err := codexsession.ReadTurnModel(path)
+			// An undated turn counts, as in transcript.CountTurns.
+			if !m.At.IsZero() && m.At.Before(since) {
+				return transcript.Turns{}, false, err
+			}
 			return transcript.Turns{Model: m.Model}, ok, err
 		},
 		ReadOccupancyReading: func(cwd, sessionID string) (transcript.OccupancyReading, error) {

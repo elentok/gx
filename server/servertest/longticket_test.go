@@ -19,13 +19,10 @@ const longTicketTurns = 3
 func longSession(h *Harness, n int) {
 	h.OnTurn(func(turn *Turn) {
 		turn.Stall()
-		// The count starts at the wait, after the prompt went in: write later.
-		go func(turn Turn) {
-			time.Sleep(2 * time.Second)
-			for range n {
-				turn.Transcript("working")
-			}
-		}(*turn)
+		// Written at once, often before the wait starts: the count runs from the launch.
+		for range n {
+			turn.Transcript("working")
+		}
 	})
 }
 

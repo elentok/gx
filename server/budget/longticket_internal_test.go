@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/osnotify"
+	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/settings"
@@ -53,6 +54,7 @@ func TestAlertLongTicket_MarksTheTicketAndFilesTheSameKeyedFollowUpEachTime(t *t
 	events := broker.New(0)
 	var h settings.Holder
 	h.Init(settings.Options{Notifier: noopNotifier{}, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Events: events})
+	h.Store(&settings.Settings{})
 	host := &followUpHost{}
 	b := &Budget{
 		settings: &h, events: events, host: host,
@@ -80,10 +82,22 @@ func TestAlertLongTicket_MarksTheTicketAndFilesTheSameKeyedFollowUpEachTime(t *t
 	if tk.LongTicketTurns != 7 {
 		t.Errorf("LongTicketTurns = %d, want the last alert's 7", tk.LongTicketTurns)
 	}
+	// A run reclaimed after a restart counts from the same launch: no second alert.
+	marked := ralphloop.OneIteration{Ticket: tickets.Ticket{Path: path}}
+	b.GuardCallbacks(first, &marked)
+	if marked.OnLongTicket != nil {
+		t.Error("GuardCallbacks wired the alert on an already marked ticket")
+	}
 	if err := ClearLongTicketMark(path); err != nil {
 		t.Fatal(err)
 	}
 	if tk, _ = schema.ParseTicket(path); tk.LongTicketTurns != 0 {
 		t.Errorf("after clear LongTicketTurns = %d, want 0", tk.LongTicketTurns)
+	}
+	var cleared ralphloop.OneIteration
+	cleared.Ticket.Path = path
+	b.GuardCallbacks(first, &cleared)
+	if cleared.OnLongTicket == nil {
+		t.Error("GuardCallbacks did not wire the alert on an unmarked ticket")
 	}
 }

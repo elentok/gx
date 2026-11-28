@@ -36,8 +36,14 @@ func longTicketFollowUp(from tickets.Address, turns int) FollowUp {
 	}
 }
 
-// GuardCallbacks wires the long-ticket alert into one iteration.
+// GuardCallbacks wires the long-ticket alert into one iteration. A ticket that
+// still carries the mark gets none: a run reclaimed after a restart counts from
+// the same launch, and would alert a second time.
 func (b *Budget) GuardCallbacks(addr tickets.Address, one *ralphloop.OneIteration) {
+	// An unreadable ticket gets the alert: a repeat is better than a miss.
+	if t, err := schema.ParseTicket(one.Ticket.Path); err == nil && t.LongTicketTurns > 0 {
+		return
+	}
 	one.LongTicketTurns = b.settings.Load().LongTicketTurns
 	one.OnLongTicket = func(turns int) { b.alertLongTicket(addr, one.Ticket.Path, turns) }
 }

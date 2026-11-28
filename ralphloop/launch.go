@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/tickets"
+	"time"
 )
 
 // iterationParams are the per-ticket inputs to an iteration's launch and finish.
@@ -50,6 +51,9 @@ type iterationParams struct {
 	// contextCap is shared by every wait of this iteration; see
 	// supervise.LaunchParams.ContextCap. Nil means no cap.
 	contextCap *supervise.ContextCapState
+	// launchedAt is when the iteration's own agent was launched. Only its
+	// re-waits and pause events take it; a conflict resolver is another launch.
+	launchedAt time.Time
 	// Gate is the pause/resume coordinator shared by every iteration in this
 	// Run call.
 	Gate *supervise.Gate
@@ -91,7 +95,7 @@ func (p iterationParams) launchAndPromptParams(label, pane, prompt, sessionCwd s
 
 // agentEvent is the pause event fields naming the iteration's agent.
 func (p iterationParams) agentEvent(pane, sessionID, cwd string) runlog.Event {
-	return runlog.Event{Agent: p.Agent, Runner: p.Runner, Label: p.Label, Pane: pane, AgentSession: sessionID, Cwd: cwd}
+	return runlog.Event{Agent: p.Agent, Runner: p.Runner, Label: p.Label, Pane: pane, AgentSession: sessionID, Cwd: cwd, LaunchedAt: p.launchedAt}
 }
 
 // logTicketEvent appends eventType to p's run-log with p's ticket number
