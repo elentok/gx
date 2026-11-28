@@ -57,7 +57,7 @@ type Tool interface {
 var tools = map[string]Tool{}
 
 func init() {
-	for _, t := range []Tool{GoTest{}, GoBuild{}, GoVet{}, Vitest{}, Tsc{}, Biome{}, Playwright{}} {
+	for _, t := range []Tool{GoTest{}, GoBuild{}, GoVet{}, Vitest{}, Tsc{}, Biome{}, Playwright{}, WebBuild{}} {
 		tools[t.Name()] = t
 	}
 }

@@ -67,10 +67,12 @@ func New(d Deps) *cobra.Command {
 		Long: `Run a dev tool and print one result line and the log path (always the last
 line). Exit 0 means pass, 1 fail, 2 brief could not run the tool.
 
-Tools: go-test, go-build, go-vet, vitest, tsc, biome, playwright, conflicts,
-go-clean-cache (the node
+Tools: go-test, go-build, go-vet, vitest, tsc, biome, playwright, web-build,
+conflicts, go-clean-cache (the node
 tools run from the node_modules/.bin found walking up to the git root).
 go-build and go-vet print one line when clean and group errors by file.
+web-build runs make web-build at the git root and takes no arguments: one line
+on a pass, only the errors on a failure.
 playwright needs -C webui:
 it adds -c e2e/playwright.config.ts, uses the line reporter and runs
 make web-build only when webui/dist/index.html is missing. Bare numbers after

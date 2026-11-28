@@ -80,7 +80,7 @@ func TestSplitTestName(t *testing.T) {
 }
 
 func TestToolByName(t *testing.T) {
-	for _, name := range []string{"go-test", "go-build", "go-vet", "vitest", "tsc", "playwright"} {
+	for _, name := range []string{"go-test", "go-build", "go-vet", "vitest", "tsc", "playwright", "web-build"} {
 		if tool, ok := ToolByName(name); !ok || tool.Name() != name {
 			t.Errorf("ToolByName(%q) = %v, %v", name, tool, ok)
 		}
