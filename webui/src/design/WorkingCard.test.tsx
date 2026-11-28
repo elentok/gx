@@ -319,3 +319,17 @@ test("details lines per kind", () => {
     taskDetails(task({ kind: "monitor", label: "tail -f x", command: "tail -f x" }), now)?.command,
   ).toBeUndefined()
 })
+
+test("only a label that is the command itself is set in the code font", () => {
+  renderThemed(
+    <WorkingCard
+      tasks={[
+        task({ kind: "call", label: "make test", command: "make test ./..." }),
+        task({ kind: "call", label: "Read the glossary", command: "cat GLOSSARY.md" }),
+      ]}
+    />,
+  )
+  const font = (label: string) => getComputedStyle(screen.getByTitle(label)).fontFamily
+  expect(font("make test")).toContain("mono")
+  expect(font("Read the glossary")).not.toContain("mono")
+})

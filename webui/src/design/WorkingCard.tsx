@@ -110,6 +110,8 @@ function TaskRow({
   const details = subagent ? undefined : taskDetails(task, now)
   const blockCommand = task.kind === "shell" || task.kind === "call" ? task.command : undefined
   const expandable = !!details || !!blockCommand
+  // With no description, the server sends the start of the command as the label.
+  const labelIsCode = !!task.command?.startsWith(task.label)
   const line = (
     <>
       <StatusMark mark={mark} />
@@ -120,7 +122,7 @@ function TaskRow({
           <Text
             as="span"
             {...ELLIPSIS}
-            fontFamily={subagent ? undefined : "mono"}
+            fontFamily={labelIsCode ? "mono" : undefined}
             title={task.label}
           >
             {task.label}
@@ -167,15 +169,7 @@ function TaskRow({
         <Box {...flex}>{line}</Box>
       )}
       {subagent && running && task.current_call && (
-        <Box
-          as="p"
-          display="flex"
-          pl="15px"
-          fontSize="xs"
-          color="text.dim"
-          fontFamily="mono"
-          {...ELLIPSIS}
-        >
+        <Box as="p" display="flex" pl="15px" fontSize="xs" color="text.dim" {...ELLIPSIS}>
           <CallLabel label={task.current_call} path={task.current_call_path} />
         </Box>
       )}
