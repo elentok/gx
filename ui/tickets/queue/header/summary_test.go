@@ -146,11 +146,47 @@ func TestEpicStatusLine_WaitingOnEpic(t *testing.T) {
 		{"no blockers", nil, "Waiting"},
 	} {
 		icon, text, style := epicStatusLine(icons, wire.EpicSummary{State: wire.EpicStateWaitingOnEpic, Blockers: tt.blockers}, "", 0)
-		if text != tt.want {
-			t.Errorf("%s: text = %q, want %q", tt.name, text, tt.want)
+		if got := ansi.Strip(text); got != tt.want {
+			t.Errorf("%s: text = %q, want %q", tt.name, got, tt.want)
 		}
 		if icon != icons.EpicQueued || style.Render("x") != lipgloss.NewStyle().Render("x") {
 			t.Errorf("%s: want the queued icon in plain style, got %q", tt.name, icon)
+		}
+	}
+}
+
+func TestEpicStatusRow_WaitingOnColorsOnlyAStuckSuffix(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		name    string
+		blocker wire.EpicBlocker
+		suffix  string // red part, empty when nothing is red
+	}{
+		{"paused", wire.EpicBlocker{Name: "a", State: wire.EpicListPaused}, "(Paused)"},
+		{"merge blocked", wire.EpicBlocker{Name: "a", State: wire.EpicListMergeBlocked}, "(Merge blocked)"},
+		{"deadlocked", wire.EpicBlocker{Name: "a", State: wire.EpicListPaused, Deadlocked: true}, "(Deadlocked)"},
+		{"CI failing", wire.EpicBlocker{Name: "a", State: wire.EpicListCIFailing}, "(CI failing)"},
+		{"PR text failed", wire.EpicBlocker{Name: "a", State: wire.EpicListPRTextFailed}, "(PR text failed)"},
+		{"not queued", wire.EpicBlocker{Name: "a", State: wire.EpicListDraft}, ""},
+		{"moving", wire.EpicBlocker{Name: "a", State: wire.EpicListRunning}, ""},
+	} {
+		h := testHeader(time.Now())
+		h.Summaries = map[string]wire.EpicSummary{"e": {State: wire.EpicStateWaitingOnEpic, Blockers: []wire.EpicBlocker{tt.blocker, {Name: "b"}}}}
+		got := h.EpicStatusRow(tickets.Epic{Name: "e"}, 0)
+		if !strings.Contains(got, "Waiting on a +1 more") {
+			t.Errorf("%s: row = %q, want the name and count in plain style", tt.name, got)
+		}
+		red := EpicStatusPausedRepairStyle.Render(tt.suffix)
+		if tt.suffix != "" && !strings.Contains(got, "more "+red) {
+			t.Errorf("%s: row = %q, want the suffix %q in red", tt.name, got, tt.suffix)
+		}
+		redStart, _, _ := strings.Cut(EpicStatusPausedRepairStyle.Render("x"), "x")
+		wantRed := 0
+		if tt.suffix != "" {
+			wantRed = 1
+		}
+		if n := strings.Count(got, redStart); n != wantRed {
+			t.Errorf("%s: row = %q has %d red runs, want %d", tt.name, got, n, wantRed)
 		}
 	}
 }

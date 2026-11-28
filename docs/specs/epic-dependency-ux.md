@@ -109,7 +109,7 @@ The Epic page gets a "Blocked by" row of chips under the header (one chip per un
 
 **TUI**
 
-- The Queue tab epic header status line reads "Waiting on <blocker>"; several read "Waiting on A +1 more". The suffix "(not queued)" or the blocker's own state label, for example "(Paused)" or "(Merge blocked)", shows only when the blocker is not moving, in the Paused text tone for a stuck state. Plain style and the queued icon, never orange, red or the warning icon. A name that does not fit is cut with an ellipsis; the "+N more" part and the suffix are never cut. The TUI only reads the server state and derives no Waiting from ticket blockers itself.
+- The Queue tab epic header status line reads "Waiting on <blocker>"; several read "Waiting on A +1 more". The suffix "(not queued)" or the blocker's own state label, for example "(Paused)" or "(Merge blocked)", shows only when the blocker is not moving. Only the suffix of a stuck blocker (Paused, Deadlocked, Merge blocked, CI failing or PR text failed) is red, including its parentheses. Everything else is plain: "Waiting on <blocker>", the "+N more" part, "(not queued)", the queued icon and the progress bar. The line is never orange and never has the warning icon. A name that does not fit is cut with an ellipsis; the "+N more" part and the suffix are never cut. The TUI only reads the server state and derives no Waiting from ticket blockers itself.
 
 **Removal of cross-epic ticket blockers**
 

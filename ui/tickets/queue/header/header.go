@@ -52,12 +52,14 @@ var (
 	EpicStatusPausedRepairStyle = lipgloss.NewStyle().Foreground(ui.ColorRed)
 )
 
+const notQueuedSuffix = "not queued"
+
 // blockerSuffixes labels a not-moving blocker state; any other state is moving
 // and gets no suffix. Paused-family labels match the Epics page.
 var blockerSuffixes = map[wire.EpicListState]string{
-	wire.EpicListReady:         "not queued",
-	wire.EpicListDraft:         "not queued",
-	wire.EpicListNoOpenTickets: "not queued",
+	wire.EpicListReady:         notQueuedSuffix,
+	wire.EpicListDraft:         notQueuedSuffix,
+	wire.EpicListNoOpenTickets: notQueuedSuffix,
 	wire.EpicListPaused:        "Paused",
 	wire.EpicListMergeBlocked:  wire.EpicReasonMergeBlocked,
 	wire.EpicListCIFailing:     wire.EpicReasonCIFailing,
@@ -66,6 +68,8 @@ var blockerSuffixes = map[wire.EpicListState]string{
 
 // waitingOnText is "Waiting on A +N more (<why A is stuck>)". Only the name A
 // is cut to fit maxW (0 means no cut), so the count and the suffix stay whole.
+// A stuck suffix carries its own red, because the line's style must stay plain:
+// the progress bar takes its fill from that style.
 func waitingOnText(blockers []wire.EpicBlocker, maxW int) string {
 	if len(blockers) == 0 {
 		return epicStateLabels[wire.EpicStateWaitingOnEpic]
@@ -80,10 +84,16 @@ func waitingOnText(blockers []wire.EpicBlocker, maxW int) string {
 	if len(blockers) > 1 {
 		tail = fmt.Sprintf(" +%d more", len(blockers)-1)
 	}
+	label := blockerSuffixes[state]
 	if deadlocked {
-		tail += " (Deadlocked)"
-	} else if label := blockerSuffixes[state]; label != "" {
+		label = "Deadlocked"
+	}
+	switch label {
+	case "":
+	case notQueuedSuffix:
 		tail += " (" + label + ")"
+	default:
+		tail += " " + EpicStatusPausedRepairStyle.Render("("+label+")")
 	}
 	const prefix = "Waiting on "
 	if maxW > 0 {
