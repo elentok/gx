@@ -1,9 +1,7 @@
 package codexsession
 
 import (
-	"bufio"
 	"encoding/json"
-	"os"
 	"time"
 
 	"github.com/elentok/gx/transcript"
@@ -62,46 +60,16 @@ func resetPassed(limit RateLimit, now time.Time) bool {
 // A model_not_found turn that ended at or before switchedAt is a rolled-back
 // switch's failure and does not count; a zero switchedAt skips that rule.
 func LastTurnErrorIn(home, cwd, sessionID string, switchedAt time.Time) (reading TurnErrorReading, ok bool, err error) {
-	if cwd == "" || sessionID == "" {
-		return TurnErrorReading{}, false, nil
+	read := func(path, cwd, sessionID string) (TurnErrorReading, bool, error) {
+		return readTurnError(path, cwd, sessionID, switchedAt)
 	}
-	err = walkSessionFiles(home, sessionID, func(path string) error {
-		value, valid, readErr := readTurnError(path, cwd, sessionID, switchedAt)
-		if readErr != nil {
-			return readErr
-		}
-		if valid {
-			reading, ok = value, true
-		}
-		return nil
-	})
-	if err != nil {
-		return TurnErrorReading{}, false, err
-	}
-	return reading, ok, nil
+	return scanSession(home, cwd, sessionID, read, lastFile)
 }
 
 func readTurnError(path, cwd, sessionID string, switchedAt time.Time) (reading TurnErrorReading, ok bool, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return TurnErrorReading{}, false, err
-	}
-	defer f.Close()
-
-	matchingSession := false
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-	for scanner.Scan() {
-		var line sessionLine
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
-		}
-		if line.Type == "session_meta" {
-			matchingSession = line.Payload.ID == sessionID && sameDir(line.Payload.Cwd, cwd)
-			continue
-		}
-		if !matchingSession || line.Type != "event_msg" {
-			continue
+	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
+		if line.Type != "event_msg" {
+			return
 		}
 		switch line.Payload.Type {
 		case "task_started":
@@ -119,8 +87,8 @@ func readTurnError(path, cwd, sessionID string, switchedAt time.Time) (reading T
 				reading.sample = quotaSample{primary: primary, secondary: secondary, seen: true}
 			}
 		}
-	}
-	if err := scanner.Err(); err != nil {
+	})
+	if err != nil {
 		return TurnErrorReading{}, false, err
 	}
 	return reading, ok, nil

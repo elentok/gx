@@ -1,11 +1,8 @@
 package codexsession
 
 import (
-	"bufio"
-	"encoding/json"
 	"errors"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -46,12 +43,6 @@ func SessionDaysIn(home string, loc *time.Location) ([]DayUsage, error) {
 }
 
 func readSessionDays(path string, loc *time.Location) ([]DayUsage, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-
 	type key struct{ id, day string }
 	var (
 		id, cwd string
@@ -59,27 +50,21 @@ func readSessionDays(path string, loc *time.Location) ([]DayUsage, error) {
 		sums    = map[key]int{}
 		cwds    = map[string]string{}
 	)
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-	for scanner.Scan() {
-		var line sessionLine
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
-		}
+	err := scanLines(path, func(line sessionLine) {
 		if line.Type == "session_meta" {
 			id, cwd = line.Payload.ID, line.Payload.Cwd
-			continue
+			return
 		}
 		total := line.Payload.Info.TotalTokenUsage.TotalTokens
-		if id == "" || line.Type != "event_msg" || line.Payload.Type != "token_count" || total <= 0 || line.Timestamp.IsZero() {
-			continue
+		if id == "" || !line.isTokenCount() || total <= 0 || line.Timestamp.IsZero() {
+			return
 		}
 		k := key{id, line.Timestamp.In(loc).Format(time.DateOnly)}
 		sums[k] += total - prev
 		cwds[id] = cwd
 		prev = total
-	}
-	if err := scanner.Err(); err != nil {
+	})
+	if err != nil {
 		return nil, err
 	}
 	out := make([]DayUsage, 0, len(sums))

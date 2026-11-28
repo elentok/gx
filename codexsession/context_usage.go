@@ -1,10 +1,6 @@
 package codexsession
 
-import (
-	"bufio"
-	"encoding/json"
-	"os"
-)
+import "encoding/json"
 
 // TokenBreakdown is Codex's reported usage. Cached input and cache writes are
 // subsets of input, and reasoning is a subset of output. Never add them twice.
@@ -25,41 +21,32 @@ type ContextUsage struct {
 	Latest, Total            TokenBreakdown
 }
 
+type usageLine struct {
+	Type    string `json:"type"`
+	Payload struct {
+		Type string `json:"type"`
+		Info *struct {
+			Latest   TokenBreakdown `json:"last_token_usage"`
+			Total    TokenBreakdown `json:"total_token_usage"`
+			Capacity int            `json:"model_context_window"`
+		} `json:"info"`
+	} `json:"payload"`
+}
+
 // ReadContextUsage reads cumulative snapshots, never sums token_count events.
 // gx measures request input, which differs from Codex's input+output context display.
 func ReadContextUsage(path string) (ContextUsage, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return ContextUsage{}, err
-	}
-	defer f.Close()
 	var result ContextUsage
 	var previous string
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 10*1024*1024)
-	for scanner.Scan() {
-		var line struct {
-			Type    string `json:"type"`
-			Payload struct {
-				Type string `json:"type"`
-				Info *struct {
-					Latest   TokenBreakdown `json:"last_token_usage"`
-					Total    TokenBreakdown `json:"total_token_usage"`
-					Capacity int            `json:"model_context_window"`
-				} `json:"info"`
-			} `json:"payload"`
-		}
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
-		}
+	err := scanLines(path, func(line usageLine) {
 		if line.Type == "compacted" {
 			result.Compactions++
 			result.Stale = true
-			continue
+			return
 		}
 		info := line.Payload.Info
 		if line.Type != "event_msg" || line.Payload.Type != "token_count" || info == nil {
-			continue
+			return
 		}
 		if info.Capacity > 0 {
 			result.Capacity = info.Capacity
@@ -70,13 +57,13 @@ func ReadContextUsage(path string) (ContextUsage, error) {
 		// Codex can emit a local estimate with input=0 after compaction. Keep the
 		// last request reading and its stale marker until a fresh request arrives.
 		if info.Latest.Input == nil || *info.Latest.Input <= 0 {
-			continue
+			return
 		}
 		// Spending-only updates can change totals while retaining the old request.
 		// They must not clear a compaction's stale marker.
 		signature, _ := json.Marshal(info.Latest)
 		if string(signature) == previous {
-			continue
+			return
 		}
 		previous = string(signature)
 		input := int(*info.Latest.Input)
@@ -86,6 +73,6 @@ func ReadContextUsage(path string) (ContextUsage, error) {
 		result.Peak = max(result.Peak, input)
 		result.Latest = info.Latest
 		result.Stale = false
-	}
-	return result, scanner.Err()
+	})
+	return result, err
 }

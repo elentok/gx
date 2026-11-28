@@ -1,11 +1,6 @@
 package codexsession
 
-import (
-	"bufio"
-	"encoding/json"
-	"os"
-	"strings"
-)
+import "strings"
 
 // ExportMarkdownIn renders the rollout of sessionID under the Codex home as
 // Markdown holding the user and assistant message text only; tool calls and
@@ -49,33 +44,15 @@ func LastAssistantTextIn(home, sessionID string) (text string, ok bool, err erro
 }
 
 func lastAssistantInRollout(path string) (text string, ok bool, err error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", false, err
-	}
-	defer f.Close()
-
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-	for scanner.Scan() {
-		var line rolloutLine
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
-		}
+	err = scanLines(path, func(line rolloutLine) {
 		if line.Type != "response_item" || line.Payload.Type != "message" || line.Payload.Role != "assistant" {
-			continue
+			return
 		}
-		var texts []string
-		for _, c := range line.Payload.Content {
-			if t := strings.TrimSpace(c.Text); t != "" {
-				texts = append(texts, t)
-			}
+		if t := line.text(); t != "" {
+			text, ok = t, true
 		}
-		if len(texts) > 0 {
-			text, ok = strings.Join(texts, "\n\n"), true
-		}
-	}
-	return text, ok, scanner.Err()
+	})
+	return text, ok, err
 }
 
 type rolloutLine struct {
@@ -89,23 +66,22 @@ type rolloutLine struct {
 	} `json:"payload"`
 }
 
-func exportRollout(path string) (string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	var parts []string
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 0, 64*1024), 10*1024*1024)
-	for scanner.Scan() {
-		var line rolloutLine
-		if json.Unmarshal(scanner.Bytes(), &line) != nil {
-			continue
+// text joins the line's non-blank content parts.
+func (l rolloutLine) text() string {
+	var texts []string
+	for _, c := range l.Payload.Content {
+		if t := strings.TrimSpace(c.Text); t != "" {
+			texts = append(texts, t)
 		}
+	}
+	return strings.Join(texts, "\n\n")
+}
+
+func exportRollout(path string) (string, error) {
+	var parts []string
+	err := scanLines(path, func(line rolloutLine) {
 		if line.Type != "response_item" || line.Payload.Type != "message" {
-			continue
+			return
 		}
 		var heading string
 		switch line.Payload.Role {
@@ -114,19 +90,13 @@ func exportRollout(path string) (string, error) {
 		case "assistant":
 			heading = "## Assistant"
 		default:
-			continue
+			return
 		}
-		var texts []string
-		for _, c := range line.Payload.Content {
-			if t := strings.TrimSpace(c.Text); t != "" {
-				texts = append(texts, t)
-			}
+		if t := line.text(); t != "" {
+			parts = append(parts, heading+"\n\n"+t)
 		}
-		if len(texts) > 0 {
-			parts = append(parts, heading+"\n\n"+strings.Join(texts, "\n\n"))
-		}
-	}
-	if err := scanner.Err(); err != nil {
+	})
+	if err != nil {
 		return "", err
 	}
 	if len(parts) == 0 {
