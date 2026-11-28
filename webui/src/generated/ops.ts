@@ -416,6 +416,66 @@ export interface DesignDraftSaveResult {
 }
 
 //////////
+// source: devbuild.go
+
+/**
+ * EventDevBuildChanged announces a Dev build that started or ended.
+ */
+export const EventDevBuildChanged = "dev-build-changed";
+export const ReasonDevBuildNoCheckout = "no-checkout";
+export const ReasonDevBuildRunning = "build-running";
+/**
+ * Dev build refusal reasons.
+ */
+export type ReasonDevBuild = typeof ReasonDevBuildNoCheckout | typeof ReasonDevBuildRunning;
+/**
+ * DevBuildState is where the last Dev build stands.
+ */
+export const DevBuildStateIdle = "idle";
+export const DevBuildStateRunning = "running";
+export const DevBuildStateDone = "done";
+export const DevBuildStateFailed = "failed";
+export type DevBuildState = typeof DevBuildStateIdle | typeof DevBuildStateRunning | typeof DevBuildStateDone | typeof DevBuildStateFailed;
+/**
+ * DevBuildStatus is the running Dev build, else the last result, else idle. The
+ * times are computed by the server, so a client's clock plays no part. They and
+ * ExitCode are pointers because 0 differs from absent.
+ */
+export interface DevBuildStatus {
+  state: DevBuildState;
+  /**
+   * BuildID differs on every start; absent while idle.
+   */
+  build_id?: string;
+  /**
+   * Checkout is the build's own, and the current one while idle.
+   */
+  checkout?: string;
+  /**
+   * DurationMs is the elapsed time while running and the final time after.
+   */
+  duration_ms?: number /* int64 */;
+  /**
+   * EndedAgoMs is the time since the build ended, on a result only.
+   */
+  ended_ago_ms?: number /* int64 */;
+  /**
+   * ExitCode is absent without a result, and on a failure that has a Reason.
+   */
+  exit_code?: number /* int */;
+  reason?: string;
+}
+/**
+ * DevBuildStartResult is the start route's answer. A refusal is a result, not an
+ * error.
+ */
+export interface DevBuildStartResult {
+  refused: boolean;
+  reason?: string;
+  message?: string;
+}
+
+//////////
 // source: drafthistory.go
 
 /**

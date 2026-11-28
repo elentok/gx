@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/serverapi/devbuild"
 	"github.com/elentok/gx/cmd/serverapi/oneoff"
 	"github.com/elentok/gx/server/wire"
 )
@@ -57,5 +58,6 @@ func Commands(d Deps) []*cobra.Command {
 		newServerUnholdCmd(d),
 		newServerTriageCmd(d),
 		newServerFilesRootsCmd(d),
+		devbuild.NewCmd(d.Env),
 	}
 }

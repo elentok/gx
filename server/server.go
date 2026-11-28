@@ -38,6 +38,7 @@ import (
 	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/cleanup"
 	"github.com/elentok/gx/server/designs"
+	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/diff"
 	"github.com/elentok/gx/server/disk"
@@ -122,6 +123,7 @@ type Server struct {
 	web        *web.Web // the web listener; off unless Config.WebAddr is set and bound
 	vite       *devvite.Supervisor
 	viteServed atomic.Bool // the web UI is served from Vite, so a swap away needs a reload; see devmode.go
+	devBuild   *devbuild.Builder
 	logf       *lifecycle.RotatingFile
 	log        *slog.Logger
 	// vapid is the Web Push key pair, loaded once in New.
@@ -625,6 +627,7 @@ func New(cfg Config) (*Server, error) {
 	if err := (devHost{s}).newDevVite(); err != nil {
 		return nil, fmt.Errorf("start dev vite supervisor: %w", err)
 	}
+	s.devBuild = (devHost{s}).newDevBuild()
 	// The scheduler and the launcher call each other, so the launcher is set after both exist.
 	s.progress = sched.NewProgressTimer(sched.ProgressTimerDeps{
 		Registry: s.registry, Projects: s.projects, Writer: s.writer, Chat: s.chat, Interval: cfg.Chat.ProgressInterval,

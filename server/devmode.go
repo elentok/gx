@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/devcheckout"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/version"
 )
 
@@ -83,6 +85,19 @@ func (s devHost) devPlan(st Settings) (root string, on bool, reason string) {
 		reasons = append(reasons, why)
 	}
 	return root, st.WebDevFrontend && len(reasons) == 0, strings.Join(reasons, "; ")
+}
+
+// newDevBuild builds the Dev build runner. It builds in the checkout Dev mode
+// runs from, whether Dev mode is on or off.
+func (s devHost) newDevBuild() *devbuild.Builder {
+	return devbuild.New(devbuild.Config{
+		Env: s.cfg.Env,
+		Checkout: func() string {
+			root, _, _ := s.devPlan(*s.settings.Load())
+			return root
+		},
+		Observer: func() { s.events.Publish(ops.EventDevBuildChanged, "") },
+	})
 }
 
 // devRoutes is the Vite restart, which only the web UI offers (ADR 0028).

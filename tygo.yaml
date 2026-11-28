@@ -60,6 +60,7 @@ packages:
       - chatdrafts.go
       - cleanup.go
       - designdrafts.go
+      - devbuild.go
       - drafthistory.go
       - healthreport.go
       - hostedfiles.go

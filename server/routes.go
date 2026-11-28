@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/cleanup"
 	"github.com/elentok/gx/server/designs"
+	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/diff"
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/drafthistory"
@@ -56,6 +57,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		rootRoutes{s}.routes(),
 		hostedFiles{s}.routes(),
 		devHost{s}.devRoutes(),
+		devbuild.Routes(func() *devbuild.Builder { return s.devBuild }),
 		web.Routes(func() *web.Web { return s.web }),
 		webtls.Routes(func() *x509.Certificate { return s.web.Certs().Root() }),
 		webauth.Routes(func() *webauth.Gate { return s.web.Gate() }),
