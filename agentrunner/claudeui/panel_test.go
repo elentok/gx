@@ -115,7 +115,7 @@ func TestCutPanel_NoHeaderIsNotCut(t *testing.T) {
 	t.Parallel()
 	rows := withPanel([]string{"a", "b", "c"})
 	rows[0] = strings.Replace(rows[0], "✕", "x", 1)
-	if got := cutPanel(rows); !slices.Equal(got, rows) {
-		t.Fatalf("cutPanel = %q, want the rows unchanged", got)
+	if got := CutPanel(rows); !slices.Equal(got, rows) {
+		t.Fatalf("CutPanel = %q, want the rows unchanged", got)
 	}
 }

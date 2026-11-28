@@ -516,6 +516,9 @@ type QuestionCard struct {
 	// Fallback marks a claude-dialog card read off the screen: it has no hook to
 	// release and takes no note.
 	Fallback bool `json:"fallback,omitempty"`
+	// DialogID is a permission card's screen dialog id, which a Queue answer
+	// sends to the runner. Server only.
+	DialogID string `json:"-"`
 }
 
 // SessionNext is the Actionable a gx-design run-end line raises.

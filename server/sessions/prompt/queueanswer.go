@@ -3,7 +3,6 @@ package prompt
 import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server/sessions"
-	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -31,7 +30,7 @@ func (p *Prompt) answerQueuePermission(req wire.SessionAnswerRequest, source str
 	}
 	qr, err := p.AnswerPermission(wire.QueueRequest{
 		Address: meta.RunTicket, Decision: choice, Source: source,
-		RequestID: chat.PermissionRequestID(card.ID),
+		RequestID: card.DialogID,
 	})
 	if err != nil {
 		return wire.SessionResult{}, err

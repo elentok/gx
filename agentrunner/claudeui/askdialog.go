@@ -77,7 +77,7 @@ const (
 // preview box. Only a review screen may have no footer, and then its "Cancel"
 // row must be the last.
 func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
-	rows = cutPanel(rows)
+	rows = CutPanel(rows)
 	lines := make([]string, len(rows))
 	for i, r := range rows {
 		lines[i] = askClean(r)

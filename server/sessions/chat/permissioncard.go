@@ -113,17 +113,6 @@ func approveDenyCard(rows []string, cards []wire.QuestionCard) []wire.QuestionCa
 	return cards
 }
 
-// PermissionRequestID is the dialog id inside a permission card's id: the id
-// without its turn and hash.
-func PermissionRequestID(cardID string) string {
-	for range 2 {
-		if i := strings.LastIndex(cardID, "-"); i >= 0 {
-			cardID = cardID[:i]
-		}
-	}
-	return cardID
-}
-
 func personTurns(msgs []wire.SessionChatMessage) int {
 	n := 0
 	for _, m := range msgs {
@@ -168,6 +157,7 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 	return []wire.QuestionCard{{
 		Source:    wire.CardSourcePermission,
 		ID:        id + hex.EncodeToString(sum[:6]),
+		DialogID:  v.ID,
 		Questions: []wire.QuestionCardQuestion{q},
 	}}
 }
@@ -175,6 +165,7 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 // planBlock is the screen text from the "Ready to code?" title down, which
 // holds the part of the plan the dialog shows.
 func planBlock(rows []string) string {
+	rows = claudeui.CutPanel(rows)
 	for i, r := range rows {
 		if strings.TrimSpace(r) == "Ready to code?" {
 			rows = rows[i:]

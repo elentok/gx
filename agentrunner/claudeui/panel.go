@@ -17,12 +17,12 @@ const (
 // header: the close mark or the change count.
 var panelHeader = regexp.MustCompile(panelBorder + ` *(✕ *$|\d+ files? changed|No changes this session)`)
 
-// cutPanel removes the diff side panel claude draws beside a dialog, so no
+// CutPanel removes the diff side panel claude draws beside a dialog, so no
 // dialog row ends in the panel's text. rows must be the whole visible screen.
 // It cuts only when certain: the header is in the top rows and the border sits
 // in the same display cell on every row. Otherwise rows come back unchanged, so
 // an idle screen (the panel stops above the input box) stays as it is.
-func cutPanel(rows []string) []string {
+func CutPanel(rows []string) []string {
 	cell := -1
 	for _, row := range rows[:min(panelHeaderRows, len(rows))] {
 		if m := panelHeader.FindStringIndex(row); m != nil {
@@ -45,7 +45,7 @@ func cutPanel(rows []string) []string {
 }
 
 // HasPanel reports whether the dialog readers cut a diff side panel off rows.
-func HasPanel(rows []string) bool { return !slices.Equal(cutPanel(rows), rows) }
+func HasPanel(rows []string) bool { return !slices.Equal(CutPanel(rows), rows) }
 
 // leftOfBorder is row up to the border glyph in display cell cell; ok is false
 // when none sits there.

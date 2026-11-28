@@ -38,7 +38,7 @@ type Dialog struct {
 // than guessing: the layout is not a stable contract and changes between
 // claude releases.
 func ParseDialog(rows []string) Dialog {
-	rows = cutPanel(rows)
+	rows = CutPanel(rows)
 	esc := -1
 	for i := len(rows) - 1; i >= 0; i-- {
 		if strings.HasPrefix(strings.TrimSpace(rows[i]), "Esc to cancel") {
@@ -191,7 +191,7 @@ func isQuestionRow(t string) bool {
 // under it. Unlike ParseDialog it needs no "Esc to cancel" row and applies no
 // header limit; Approvable decides whether the dialog may be approved.
 func ReadDialog(rows []string) DialogView {
-	rows = cutPanel(rows)
+	rows = CutPanel(rows)
 	q := -1
 	for i := len(rows) - 1; i >= 0; i-- {
 		if isQuestionRow(strings.TrimSpace(rows[i])) {
@@ -229,7 +229,7 @@ func ReadDialog(rows []string) DialogView {
 // edit in Vim · ~/.claude/plans/x.md"), or "" with none. A narrow screen wraps
 // the path onto the row below.
 func PlanFilePath(rows []string) string {
-	rows = cutPanel(rows)
+	rows = CutPanel(rows)
 	for i := len(rows) - 1; i >= 0; i-- {
 		t := strings.TrimSpace(rows[i])
 		if !strings.HasPrefix(t, "ctrl+g to edit in") {
