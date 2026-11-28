@@ -29,15 +29,9 @@ type HolderAnswerer struct {
 	Poll time.Duration
 	// Grace is how long an answer waits for the agent to move on.
 	Grace time.Duration
-	// UnreadableDeny sets the Codex policy for a screen gx cannot read and no
-	// hook request: Deny sends Esc, Allow is ErrNotApprovable. Off, both are
-	// ErrRequestMismatch.
-	UnreadableDeny bool
-	// StrictAllow makes a Claude Allow read the screen first and send Enter only
-	// when the cursor is on option 1 and option 1 is exactly "Yes". Anything
-	// else, unreadable included, is ErrNotApprovable, so Enter can never pick a
-	// standing permission. RequestID is matched against that read.
-	StrictAllow bool
+	// gate decides on a Codex screen gx cannot read when there is no hook
+	// request. Nil refuses both decisions with ErrRequestMismatch.
+	gate func(decision agentrunner.Decision, approvable bool) error
 
 	// Died maps a failed holder call; nil keeps the error.
 	Died func(error) error
@@ -72,22 +66,13 @@ func (h HolderAnswerer) sleep() error {
 	}
 }
 
-// WaitTurn waits up to timeout for the holder's Turn to pass turn. cancelled,
-// when set, is checked before every look.
-func (h HolderAnswerer) WaitTurn(turn int, timeout time.Duration, cancelled func() error) (bool, error) {
+// poll looks every Poll until done or timeout, failing once the holder is gone.
+func (h HolderAnswerer) poll(timeout time.Duration, done func() (bool, error)) (bool, error) {
 	deadline := time.Now().Add(timeout)
 	for {
-		if cancelled != nil {
-			if err := cancelled(); err != nil {
-				return false, err
-			}
-		}
-		_, now, err := h.Holder.Status()
-		if err != nil {
-			return false, h.died(err)
-		}
-		if now > turn {
-			return true, nil
+		ok, err := done()
+		if err != nil || ok {
+			return ok, err
 		}
 		if time.Now().After(deadline) {
 			return false, nil
@@ -98,6 +83,30 @@ func (h HolderAnswerer) WaitTurn(turn int, timeout time.Duration, cancelled func
 	}
 }
 
+func (h HolderAnswerer) turnPassed(turn int) func() (bool, error) {
+	return func() (bool, error) {
+		_, now, err := h.Holder.Status()
+		if err != nil {
+			return false, h.died(err)
+		}
+		return now > turn, nil
+	}
+}
+
+// WaitTurn waits up to timeout for the holder's Turn to pass turn. cancelled,
+// when set, is checked before every look.
+func (h HolderAnswerer) WaitTurn(turn int, timeout time.Duration, cancelled func() error) (bool, error) {
+	passed := h.turnPassed(turn)
+	return h.poll(timeout, func() (bool, error) {
+		if cancelled != nil {
+			if err := cancelled(); err != nil {
+				return false, err
+			}
+		}
+		return passed()
+	})
+}
+
 // AnswerClaude presses Enter to allow a permission prompt or Esc to deny any
 // dialog, and returns once Turn moved. Allow on any other dialog is
 // ErrInvalidDecision: its options aren't known, but Esc always cancels it.
@@ -105,9 +114,6 @@ func (h HolderAnswerer) WaitTurn(turn int, timeout time.Duration, cancelled func
 // RequestID, the screen is re-read first and anything but that approvable
 // dialog is ErrRequestMismatch, before any key is sent.
 func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
-	if h.StrictAllow {
-		return h.answerClaudeStrict(a)
-	}
 	claude, turn, err := h.Holder.Status()
 	if err != nil {
 		return h.died(err)
@@ -140,25 +146,16 @@ func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
 	default:
 		return fmt.Errorf("%w: %q", agentrunner.ErrInvalidDecision, a.Decision)
 	}
-	if err := h.died(h.Holder.SendKeys(key)); err != nil {
-		return err
-	}
-	moved, err := h.WaitTurn(turn, h.Grace, nil)
-	if err != nil {
-		return err
-	}
-	if !moved {
-		return fmt.Errorf("%w: %s left the dialog open", agentrunner.ErrNotDelivered, a.Decision)
-	}
-	return nil
+	return h.sendAndConfirm(a.Decision, key, h.turnPassed(turn))
 }
 
-// answerClaudeStrict is AnswerClaude for StrictAllow. It takes the block from
+// answerClaudeKeys is AnswerClaude for the keys route. It takes the block from
 // either status source, because a harness without a pid file reports through
 // its watcher. The screen is the authority: a RequestID that is not the dialog
 // on it is ErrRequestMismatch for either decision, and Allow needs the cursor
-// on a plain "Yes" first option. Deny is Esc whatever the screen shows.
-func (h HolderAnswerer) answerClaudeStrict(a agentrunner.Answer) error {
+// on a first option that is exactly "Yes", so Enter can never pick a standing
+// permission. Deny is Esc whatever the screen shows.
+func (h HolderAnswerer) answerClaudeKeys(a agentrunner.Answer) error {
 	if a.Decision != agentrunner.DecisionAllow && a.Decision != agentrunner.DecisionDeny {
 		return fmt.Errorf("%w: %q", agentrunner.ErrInvalidDecision, a.Decision)
 	}
@@ -182,38 +179,37 @@ func (h HolderAnswerer) answerClaudeStrict(a agentrunner.Answer) error {
 	if a.RequestID != "" && v.ID != a.RequestID {
 		return fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, a.RequestID)
 	}
+	if err := allowGate(a.Decision, v.Kind == claudeui.DialogPermission && v.Cursor == 0 && v.PlainYes); err != nil {
+		return err
+	}
 	key := "\x1b"
 	if a.Decision == agentrunner.DecisionAllow {
-		if v.Kind != claudeui.DialogPermission || v.Cursor != 0 || !v.PlainYes {
-			return fmt.Errorf("%w: %s", ErrNotApprovable, a.Decision)
-		}
 		key = "\r"
 	}
-	if err := h.died(h.Holder.SendKeys(key)); err != nil {
-		return err
-	}
+	moved := h.turnPassed(resp.Turn)
 	if w != nil {
-		return h.awaitNotBlocked(a.Decision)
+		moved = h.leftPermission
 	}
-	moved, err := h.WaitTurn(resp.Turn, h.Grace, nil)
-	if err != nil {
-		return err
-	}
-	if !moved {
-		return fmt.Errorf("%w: %s left the dialog open", agentrunner.ErrNotDelivered, a.Decision)
+	return h.sendAndConfirm(a.Decision, key, moved)
+}
+
+// allowGate is the keys route's policy: Allow needs a dialog the screen proves
+// approvable. Deny always passes, as Esc only cancels.
+func allowGate(decision agentrunner.Decision, approvable bool) error {
+	if decision == agentrunner.DecisionAllow && !approvable {
+		return fmt.Errorf("%w: %s", ErrNotApprovable, decision)
 	}
 	return nil
 }
 
 // AnswerSessionPermission answers the permission dialog of a gx session for
-// the keys route: the shared answer logic with the strict Claude Allow and the
-// Codex policy for an unreadable screen.
+// the keys route, under allowGate for either agent.
 func AnswerSessionPermission(c *HolderClient, dir string, kind agentrunner.Kind, a agentrunner.Answer, poll, grace time.Duration) error {
-	h := HolderAnswerer{Holder: c, Dir: dir, Poll: poll, Grace: grace, UnreadableDeny: true, StrictAllow: true}
+	h := HolderAnswerer{Holder: c, Dir: dir, Poll: poll, Grace: grace, gate: allowGate}
 	if kind == harness.Codex {
 		return h.AnswerCodex(a)
 	}
-	return h.AnswerClaude(a)
+	return h.answerClaudeKeys(a)
 }
 
 // denyWithReason prefers the holder's deny-reason op, which keeps Status
@@ -239,20 +235,20 @@ func (h HolderAnswerer) escThenPrompt(reason string) error {
 	if err := h.died(h.Holder.SendKeys("\x1b")); err != nil {
 		return err
 	}
-	deadline := time.Now().Add(h.Grace)
-	for {
+	idle, err := h.poll(h.Grace, func() (bool, error) {
 		claude, _, err := h.Holder.Status()
 		if err != nil {
-			return h.died(err)
+			return false, h.died(err)
 		}
-		if claude != nil && claude.Status == harness.ClaudeIdle {
-			return h.prompt(reason)
-		}
-		if time.Now().After(deadline) {
-			return agentrunner.SessionDied("claude did not go idle after Esc")
-		}
-		time.Sleep(h.Poll)
+		return claude != nil && claude.Status == harness.ClaudeIdle, nil
+	})
+	if err != nil {
+		return err
 	}
+	if !idle {
+		return agentrunner.SessionDied("claude did not go idle after Esc")
+	}
+	return h.prompt(reason)
 }
 
 func (h HolderAnswerer) prompt(text string) error {
@@ -262,8 +258,9 @@ func (h HolderAnswerer) prompt(text string) error {
 	return h.Prompt(text)
 }
 
-// codexBlockedOnPermission reports whether Codex is blocked on an approval.
-func (h HolderAnswerer) codexBlockedOnPermission() (bool, error) {
+// blockedOnPermission reports whether the watcher sees an agent blocked on an
+// approval.
+func (h HolderAnswerer) blockedOnPermission() (bool, error) {
 	resp, err := h.Holder.StatusReply()
 	if err != nil {
 		return false, h.died(err)
@@ -285,7 +282,7 @@ func (h HolderAnswerer) CodexScreenDialog() (claudeui.Dialog, error) {
 // screen shows, and only a dialog the parser recognises. A RequestID that is
 // not the current request is ErrRequestMismatch, before anything is sent.
 func (h HolderAnswerer) AnswerCodex(a agentrunner.Answer) error {
-	blocked, err := h.codexBlockedOnPermission()
+	blocked, err := h.blockedOnPermission()
 	if err != nil {
 		return err
 	}
@@ -310,7 +307,7 @@ func (h HolderAnswerer) AnswerCodex(a agentrunner.Answer) error {
 	if err != nil {
 		return err
 	}
-	return h.awaitNotBlocked(a.Decision)
+	return h.confirm(a.Decision, h.leftPermission)
 }
 
 func (h HolderAnswerer) answerCodexByKeys(a agentrunner.Answer) error {
@@ -319,9 +316,9 @@ func (h HolderAnswerer) answerCodexByKeys(a agentrunner.Answer) error {
 		return err
 	}
 	switch {
-	case !d.Approvable && h.UnreadableDeny:
-		if a.Decision != agentrunner.DecisionDeny {
-			return fmt.Errorf("%w: %s", ErrNotApprovable, a.Decision)
+	case !d.Approvable && h.gate != nil:
+		if err := h.gate(a.Decision, d.Approvable); err != nil {
+			return err
 		}
 	case !d.Approvable, a.RequestID != "" && d.ID != a.RequestID:
 		return fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, a.RequestID)
@@ -345,17 +342,29 @@ func (h HolderAnswerer) answerCodexByKeys(a agentrunner.Answer) error {
 	return h.prompt(a.Text)
 }
 
-// awaitNotBlocked returns once Codex left the approval.
-func (h HolderAnswerer) awaitNotBlocked(decision agentrunner.Decision) error {
-	deadline := time.Now().Add(h.Grace)
-	for {
-		blocked, err := h.codexBlockedOnPermission()
-		if err != nil || !blocked {
-			return err
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("%w: %s left the dialog open", agentrunner.ErrNotDelivered, decision)
-		}
-		time.Sleep(h.Poll)
+// leftPermission reports whether the agent left the approval.
+func (h HolderAnswerer) leftPermission() (bool, error) {
+	blocked, err := h.blockedOnPermission()
+	return err == nil && !blocked, err
+}
+
+// sendAndConfirm sends key, then confirms the decision with moved.
+func (h HolderAnswerer) sendAndConfirm(decision agentrunner.Decision, key string, moved func() (bool, error)) error {
+	if err := h.died(h.Holder.SendKeys(key)); err != nil {
+		return err
 	}
+	return h.confirm(decision, moved)
+}
+
+// confirm returns once moved reports the dialog gone, and ErrNotDelivered when
+// Grace passes first.
+func (h HolderAnswerer) confirm(decision agentrunner.Decision, moved func() (bool, error)) error {
+	ok, err := h.poll(h.Grace, moved)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%w: %s left the dialog open", agentrunner.ErrNotDelivered, decision)
+	}
+	return nil
 }

@@ -92,12 +92,13 @@ func codexHolder(t *testing.T, screen string) (c *holder.HolderClient, dir, keyF
 	keyFile = filepath.Join(dir, "key")
 	w := &settableWatcher{}
 	w.set(agentharness.Status{State: agentharness.Blocked, Blocked: agentharness.BlockedPermission, Message: "approval"}, "")
-	child := `printf '%s\n' "$2"; stty -icanon min 1; dd bs=1 count=1 2>/dev/null | od -An -tx1 > "$1.tmp"; mv "$1.tmp" "$1"; cat >/dev/null`
+	child := `stty -icanon min 1; printf '%s\nready\n' "$2"; dd bs=1 count=1 2>/dev/null | od -An -tx1 > "$1.tmp"; mv "$1.tmp" "$1"; cat >/dev/null`
 	c, finished := startTestHolder(t, dir, settableHarness{w: w}, []string{"sh", "-c", child, "sh", keyFile, screen})
 	t.Cleanup(func() {
 		_ = c.Stop()
 		<-finished
 	})
+	waitForScreen(t, c, "ready")
 	go func() {
 		if testutil.Poll(5*time.Second, 10*time.Millisecond, func() bool { _, err := os.Stat(keyFile); return err == nil }) {
 			w.set(agentharness.Status{State: agentharness.Idle}, "")
@@ -152,6 +153,33 @@ func TestHolderAnswer_CodexKeysAllowSendsY(t *testing.T) {
 	}
 	if got := keyPressed(t, key); got != "79" {
 		t.Errorf("key = %q; want y (79)", got)
+	}
+}
+
+// exitedAnswerer answers over a holder the caller has seen exit.
+func exitedAnswerer(c *holder.HolderClient, dir string) holder.HolderAnswerer {
+	exited := make(chan struct{})
+	close(exited)
+	return holder.HolderAnswerer{Holder: c, Dir: dir, Poll: 20 * time.Millisecond, Grace: 200 * time.Millisecond, Exited: exited}
+}
+
+func TestHolderAnswer_CodexStopsWaitingOnceTheHolderExited(t *testing.T) {
+	c, dir, _ := codexHolder(t, "nothing readable")
+	if err := holder.WritePermissionRequest(dir, holder.PermissionRequest{ID: "r1", Tool: "Bash"}); err != nil {
+		t.Fatal(err)
+	}
+	err := exitedAnswerer(c, dir).AnswerCodex(agentrunner.Answer{Decision: agentrunner.DecisionAllow})
+	if err == nil || !strings.Contains(err.Error(), "holder exited") {
+		t.Errorf("err = %v; want holder exited", err)
+	}
+}
+
+func TestHolderAnswer_ClaudeDenyReasonStopsWaitingOnceTheHolderExited(t *testing.T) {
+	holder.SetHolderOptionalOps(t, nil)
+	c := startDenyHolder(t, `cat >/dev/null`)
+	err := exitedAnswerer(c, t.TempDir()).AnswerClaude(agentrunner.Answer{Decision: agentrunner.DecisionDeny, Text: "no"})
+	if err == nil || !strings.Contains(err.Error(), "holder exited") {
+		t.Errorf("err = %v; want holder exited", err)
 	}
 }
 

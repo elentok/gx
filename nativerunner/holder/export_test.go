@@ -16,7 +16,11 @@ func AnswerClaude(c *HolderClient, dir string, a agentrunner.Answer) error {
 }
 
 func AnswerCodex(c *HolderClient, dir string, a agentrunner.Answer, unreadableDeny bool) error {
-	return HolderAnswerer{Holder: c, Dir: dir, Poll: 20 * time.Millisecond, Grace: time.Second, UnreadableDeny: unreadableDeny}.AnswerCodex(a)
+	h := HolderAnswerer{Holder: c, Dir: dir, Poll: 20 * time.Millisecond, Grace: time.Second}
+	if unreadableDeny {
+		h.gate = allowGate
+	}
+	return h.AnswerCodex(a)
 }
 
 // RunTestHolder runs a holder with h as its harness.
