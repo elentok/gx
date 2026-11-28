@@ -103,8 +103,6 @@ export interface WorktreeTarget {
 export interface WorktreeDiff {
   chat: WorktreeTarget
   ticket: WorktreeTarget
-  stacked: WorktreeTarget
-  blocker_branch: string
   design: WorktreeTarget
   fix_agent: WorktreeTarget
   clone: WorktreeTarget

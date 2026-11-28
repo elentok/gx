@@ -16,9 +16,6 @@ type WorktreeDiffOutput struct {
 	Chat WorktreeTarget `json:"chat"`
 	// Ticket is a claimed ticket: its iteration worktree and Queue agent chat.
 	Ticket WorktreeTarget `json:"ticket"`
-	// Stacked is a claimed ticket whose worktree starts from BlockerBranch.
-	Stacked       WorktreeTarget `json:"stacked"`
-	BlockerBranch string         `json:"blocker_branch"`
 	// Design is a Design chat in its Design worktree.
 	Design WorktreeTarget `json:"design"`
 	// FixAgent is a Fix agent chat; Path is the trunk checkout.

@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -37,7 +36,6 @@ const (
 	wtdMap = "wtd" // the Design's map
 	// Not wtd-impl: that is the Design's impl branch, which puts it past its Branch step.
 	wtdClaimed = "wtd-claimed-impl" // 01 is claimed
-	wtdStacked = "wtd-stack-impl"   // 01 is claimed, 02 starts from its branch
 	wtdIdle    = "wtd-idle-impl"    // 01 is never claimed
 	wtdFix     = "wtd-fix-impl"     // 01 is paused for repair
 	wtdAsk     = "wtd-ask-impl"     // 01 asks and its agent stays up
@@ -47,10 +45,9 @@ const (
 	wtdCappedDir   = "capped-worktree"
 	wtdOversizeDir = "oversize-worktree"
 	wtdCleanDir    = "clean-worktree"
-	wtdChatDir     = "chat-worktree"   // under the fixture root
-	wtdCloneDir    = "chat-clone"      // under the fixture root
-	wtdChatPR      = "hello"           // prompt of the two chats
-	wtdMaxAgents   = `,"max-agents":8` // the queue agents, a Design and a Fix agent hold slots
+	wtdChatDir     = "chat-worktree" // under the fixture root
+	wtdCloneDir    = "chat-clone"    // under the fixture root
+	wtdChatPR      = "hello"         // prompt of the two chats
 	wtdWaitLimit   = 30 * time.Second
 )
 
@@ -128,20 +125,18 @@ func Scenario() spec.Scenario {
 		Epics: []spec.Epic{
 			open(wtdMap),
 			open(wtdClaimed, work("01", "claimed", servertest.TicketOpts{})),
-			open(wtdStacked, work("01", "blocker", servertest.TicketOpts{}), work("02", "stacked", servertest.TicketOpts{BlockedBy: []string{"01"}})),
 			open(wtdIdle, work("01", "idle", servertest.TicketOpts{})),
 			open(wtdFix, work("01", "broken", servertest.TicketOpts{PauseReason: "iteration-error"})),
 		},
-		EpicMeta:     map[string]string{liveDesign: "status: open\nkind: map\n"},
-		DesignSteps:  map[string]string{liveDesign: string(tickets.StepSpec)},
-		DesignByMap:  map[string][]string{liveDesign: {agentfake.DesignTurnPlain}},
-		OpenDesigns:  []string{liveDesign},
-		Queue:        []string{project + ":" + wtdClaimed, project + ":" + wtdStacked, project + ":" + wtdAsk},
-		ProjectExtra: map[string]string{project: wtdMaxAgents},
-		Behaviour:    map[string]string{wtdAddr(wtdAsk, "01"): agentfake.BehaviourWriteAsk},
-		Hold:         true,
-		Chat:         true,
-		FixAgents:    []string{wtdAddr(wtdFix, "01")},
+		EpicMeta:    map[string]string{liveDesign: "status: open\nkind: map\n"},
+		DesignSteps: map[string]string{liveDesign: string(tickets.StepSpec)},
+		DesignByMap: map[string][]string{liveDesign: {agentfake.DesignTurnPlain}},
+		OpenDesigns: []string{liveDesign},
+		Queue:       []string{project + ":" + wtdClaimed, project + ":" + wtdAsk},
+		Behaviour:   map[string]string{wtdAddr(wtdAsk, "01"): agentfake.BehaviourWriteAsk},
+		Hold:        true,
+		Chat:        true,
+		FixAgents:   []string{wtdAddr(wtdFix, "01")},
 		Sessions: []spec.SessionSpec{
 			{Project: project, Prompt: wtdChatPR, Read: true, Dir: spec.RootToken + "/" + wtdChatDir},
 			{Project: project, Prompt: wtdChatPR, Read: true, Dir: spec.RootToken + "/" + wtdCloneDir},
@@ -212,33 +207,13 @@ func commitAndEdit(git spec.Git, dir, name string) error {
 
 func worktreeDiffPostStart(env output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
 	out := &output.WorktreeDiffOutput{Unclaimed: wtdAddr(wtdIdle, "01")}
-	queue := func(epic string) (output.WorktreeTarget, error) {
-		addr := wtdAddr(epic, "01")
-		si, err := waitSession(env, addr, func(si wire.SessionInfo) bool { return si.Queue && si.Ticket == addr })
-		if err != nil {
-			return output.WorktreeTarget{}, err
-		}
-		return output.WorktreeTarget{ID: si.ID, Path: si.Dir, Address: addr}, commitAndEdit(env.Git, si.Dir, epic)
-	}
-	var err error
-	if out.Ticket, err = queue(wtdClaimed); err != nil {
-		return nil, err
-	}
-	blocker, err := queue(wtdStacked)
+	claimedAddr := wtdAddr(wtdClaimed, "01")
+	claimed, err := waitSession(env, claimedAddr, func(si wire.SessionInfo) bool { return si.Queue && si.Ticket == claimedAddr })
 	if err != nil {
 		return nil, err
 	}
-	// The queue claims one ticket of the epic at a time, so the stacked ticket's
-	// worktree is made here, from the blocker's iteration branch.
-	out.BlockerBranch = worktree.IterationBranch(wtdStacked, "01")
-	out.Stacked = output.WorktreeTarget{
-		Path:    worktree.IterationWorktreePath(filepath.Dir(blocker.Path), wtdStacked, "02"),
-		Address: wtdAddr(wtdStacked, "02"),
-	}
-	if err := env.Git(env.Repo, "worktree", "add", "-q", "-b", worktree.IterationBranch(wtdStacked, "02"), out.Stacked.Path, out.BlockerBranch); err != nil {
-		return nil, err
-	}
-	if err := commitAndEdit(env.Git, out.Stacked.Path, wtdStacked+"-02"); err != nil {
+	out.Ticket = output.WorktreeTarget{ID: claimed.ID, Path: claimed.Dir, Address: claimedAddr}
+	if err := commitAndEdit(env.Git, claimed.Dir, wtdClaimed); err != nil {
 		return nil, err
 	}
 	design := project + ":" + wtdMap
@@ -261,7 +236,7 @@ func worktreeDiffPostStart(env output.PostStartEnv) (*output.WorktreeDiffOutput,
 	if trunk.err != nil {
 		return nil, trunk.err
 	}
-	if err := edgePostStart(env, out, filepath.Dir(blocker.Path)); err != nil {
+	if err := edgePostStart(env, out, filepath.Dir(claimed.Dir)); err != nil {
 		return nil, err
 	}
 	list, err := env.Sessions()

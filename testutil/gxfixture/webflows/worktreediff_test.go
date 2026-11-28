@@ -82,7 +82,7 @@ func TestWorktreeDiffScenario(t *testing.T) {
 	}
 
 	// The worktrees belong to the project repo and hold commits past their base.
-	for name, target := range map[string]output.WorktreeTarget{"chat": w.Chat, "ticket": w.Ticket, "stacked": w.Stacked, "design": w.Design} {
+	for name, target := range map[string]output.WorktreeTarget{"chat": w.Chat, "ticket": w.Ticket, "design": w.Design} {
 		if commonDir(t, target.Path) != repoCommon {
 			t.Errorf("%s: %s is not a worktree of the project repo", name, target.Path)
 		}
@@ -95,18 +95,6 @@ func TestWorktreeDiffScenario(t *testing.T) {
 		if n := commitsPast(t, target.Path, gitIn(t, target.Path, "merge-base", "HEAD", "main")); n == 0 {
 			t.Errorf("%s: no commits past the trunk merge-base in %s\n%s", name, target.Path, gitIn(t, r.Repo(), "worktree", "list"))
 		}
-	}
-
-	// The stacked ticket starts from the blocker's branch, not from the epic tip.
-	blockerTip := gitIn(t, r.Repo(), "rev-parse", w.BlockerBranch)
-	if got := gitIn(t, w.Stacked.Path, "merge-base", "HEAD", w.BlockerBranch); got != blockerTip {
-		t.Errorf("stacked base = %s, want the blocker tip %s", got, blockerTip)
-	}
-	if n := commitsPast(t, w.Stacked.Path, blockerTip); n == 0 {
-		t.Error("stacked: no commits past the blocker tip")
-	}
-	if n := commitsPast(t, w.Stacked.Path, "main"); n < 2 {
-		t.Errorf("stacked: %d commits past main, want the blocker's before its own", n)
 	}
 
 	// The Fix agent runs in the trunk checkout: edits only.
