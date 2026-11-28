@@ -1,5 +1,5 @@
 import { defaultKeymap, history, historyKeymap } from "@codemirror/commands"
-import { Compartment, EditorState, Prec, type Extension } from "@codemirror/state"
+import { Compartment, EditorState, Prec } from "@codemirror/state"
 import { drawSelection, EditorView, keymap, placeholder as placeholderExt } from "@codemirror/view"
 import { getCM, vim, Vim } from "@replit/codemirror-vim"
 import { Box } from "@chakra-ui/react"
@@ -10,30 +10,19 @@ import {
   type CSSProperties,
   type MutableRefObject,
   type Ref,
-  type RefObject,
 } from "react"
 import type { MenuKey } from "../../commands/useCompletion"
 import { useLatest } from "../../hooks"
-import type { Selection } from "./LargeEditor"
 import { useViEscape } from "../../vimode"
 import { PROMPT_BOX_ATTR } from "./look"
 import { textBoxLook } from "../text-box/look"
-
-export type ViMode = "INSERT" | "NORMAL" | "VISUAL"
+import type { CodeEditorHandle, Selection, ViMode } from "./types"
 
 /**
  * The editor's host carries its vi mode here while vi is on. InterruptControl reads it by this name from the
  * DOM, which keeps it free of CodeMirror and lets it judge an Esc before vim handles it.
  */
 const VI_MODE_ATTR = "data-vi-mode"
-
-/** What the host can ask of the editor. */
-export type CodeEditorHandle = {
-  /** Sends vi Escape and keeps focus in the editor. */
-  escape: () => void
-  /** Focuses the editor and puts the selection back. `leaveVisual` first sends vi Escape, so VISUAL comes back as NORMAL with a caret at the selection's end. */
-  restore: (selection: Selection, leaveVisual: boolean) => void
-}
 
 // The vim registry is module-level, so ZZ finds its editor's callback through the view it fires in.
 const closers = new WeakMap<object, () => void>()
@@ -130,31 +119,37 @@ function lockExt(disabled: boolean) {
     : []
 }
 
-/**
- * A Compartment that is reconfigured when `dep` changes. The first run is the creation, so it is skipped.
- * `before` and `after` bracket the reconfigure.
- */
-function useSlot(
-  view: RefObject<EditorView | null>,
-  dep: unknown,
-  make: () => Extension,
-  around?: { before?: () => void; after?: (v: EditorView) => void },
-) {
-  const slot = useRef(new Compartment())
-  const seen = useRef(dep)
-  // `dep` is the trigger; the rest is read at run time, so only a change of `dep` reconfigures.
-  const latest = useLatest({ view, make, around })
-  useEffect(() => {
-    if (Object.is(seen.current, dep)) return
-    seen.current = dep
-    const { view, make, around } = latest.current
-    const v = view.current
-    if (!v) return
-    around?.before?.()
-    v.dispatch({ effects: slot.current.reconfigure(make()) })
-    around?.after?.(v)
-  }, [dep])
-  return slot.current
+// The extensions that follow a prop.
+const viSlot = new Compartment()
+const lockSlot = new Compartment()
+
+/** Turns the engine on in `v`, in insert mode, and reports every mode change. Returns the teardown. */
+function startVi(
+  v: EditorView,
+  on: { mode: (mode: ViMode) => void; zz: () => void },
+): (() => void) | undefined {
+  mapOnce()
+  const cm = getCM(v)
+  if (!cm) return
+  const dom = v.dom.parentElement
+  const onMode = (e: { mode: string }) => {
+    const mode = modeOf(e.mode)
+    dom?.setAttribute(VI_MODE_ATTR, mode)
+    on.mode(mode)
+  }
+  cm.on("vim-mode-change", onMode)
+  closers.set(cm, on.zz)
+  // Entering insert mode with i collapses the selection; put it back.
+  const { anchor, head } = v.state.selection.main
+  Vim.handleKey(cm, "i", "mapping")
+  v.dispatch({ selection: { anchor, head } })
+  return () => {
+    // A vim notice (yanked, a refused :q) holds a 5 s timer that the engine never clears on destroy.
+    ;(cm.state as { currentNotificationClose?: () => void }).currentNotificationClose?.()
+    cm.off("vim-mode-change", onMode)
+    dom?.removeAttribute(VI_MODE_ATTR)
+    closers.delete(cm)
+  }
 }
 
 /** The first and last differing positions, so an outside edit keeps the caret where it was. */
@@ -242,45 +237,7 @@ export default function CodeEditor({
   const viEscape = useViEscape()
   mapEscape(viEscape)
   const external = useRef(false)
-  const stopVi = useRef<(() => void) | null>(null)
-
-  // Turns the engine on: it starts in insert mode and reports every mode change.
-  const startVi = (v: EditorView) => {
-    mapOnce()
-    const cm = getCM(v)
-    if (!cm) return
-    const dom = v.dom.parentElement
-    const onMode = (e: { mode: string }) => {
-      const mode = modeOf(e.mode)
-      dom?.setAttribute(VI_MODE_ATTR, mode)
-      callbacks.current.onModeChange?.(mode)
-    }
-    cm.on("vim-mode-change", onMode)
-    dom?.setAttribute(VI_MODE_ATTR, "INSERT")
-    closers.set(cm, () => callbacks.current.onZZ?.())
-    // Entering insert mode with i collapses the selection; put it back.
-    const { anchor, head } = v.state.selection.main
-    Vim.handleKey(cm, "i", "mapping")
-    v.dispatch({ selection: { anchor, head } })
-    callbacks.current.onModeChange?.("INSERT")
-    stopVi.current = () => {
-      // A vim notice (yanked, a refused :q) holds a 5 s timer that the engine never clears on destroy.
-      ;(cm.state as { currentNotificationClose?: () => void }).currentNotificationClose?.()
-      cm.off("vim-mode-change", onMode)
-      dom?.removeAttribute(VI_MODE_ATTR)
-      closers.delete(cm)
-    }
-  }
-
-  const viSlot = useSlot(view, viMode, () => (viMode ? vim() : []), {
-    before: () => {
-      stopVi.current?.()
-      stopVi.current = null
-    },
-    after: (v) => viMode && startVi(v),
-  })
   const disabled = !!inline?.disabled
-  const lockSlot = useSlot(view, disabled, () => lockExt(disabled))
 
   // The latest props for the effects that must not re-run on them: the mount effect and the value sync.
   const latest = useLatest({
@@ -293,9 +250,6 @@ export default function CodeEditor({
     label,
     autoFocus,
     inline,
-    startVi,
-    viSlot,
-    lockSlot,
   })
 
   useImperativeHandle(
@@ -326,19 +280,7 @@ export default function CodeEditor({
   )
 
   useEffect(() => {
-    const {
-      value,
-      selection,
-      viMode,
-      disabled,
-      placeholder,
-      label,
-      autoFocus,
-      inline,
-      startVi,
-      viSlot,
-      lockSlot,
-    } = latest.current
+    const { value, selection, disabled, placeholder, label, autoFocus, inline } = latest.current
     const clamp = (n: number) => Math.min(n, value.length)
     const v = new EditorView({
       parent: host.current!,
@@ -385,7 +327,7 @@ export default function CodeEditor({
               },
             }),
           ),
-          viSlot.of(viMode ? vim() : []),
+          viSlot.of([]),
           // Draws the caret itself (vim does the same), in the text color so it shows on a dark surface.
           drawSelection(),
           history(),
@@ -427,15 +369,26 @@ export default function CodeEditor({
       }),
     })
     view.current = v
-    if (viMode) startVi(v)
     if (autoFocus) v.focus()
     // The editor is created once; later props are applied by the effects below.
-    return () => {
-      stopVi.current?.()
-      stopVi.current = null
-      v.destroy()
-    }
+    return () => v.destroy()
   }, [])
+
+  // All vi setup, on mount and on every toggle. On unmount the teardown runs after the view is destroyed.
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    v.dispatch({ effects: viSlot.reconfigure(viMode ? vim() : []) })
+    if (!viMode) return
+    return startVi(v, {
+      mode: (mode) => callbacks.current.onModeChange?.(mode),
+      zz: () => callbacks.current.onZZ?.(),
+    })
+  }, [viMode])
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: lockSlot.reconfigure(lockExt(disabled)) })
+  }, [disabled])
 
   useEffect(() => {
     const v = view.current

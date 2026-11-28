@@ -7,7 +7,8 @@ import { ChakraProvider } from "@chakra-ui/react"
 import { renderThemed } from "../render"
 import { system } from "../theme"
 import { AppToaster } from "../toaster"
-import CodeEditor, { type CodeEditorHandle, type ViMode } from "./CodeEditor"
+import CodeEditor from "./CodeEditor"
+import type { CodeEditorHandle, ViMode } from "./types"
 
 afterEach(cleanup)
 
@@ -34,6 +35,7 @@ function mount(viMode: boolean, selection = { start: 0, end: 0 }, doc = DOC) {
   const text = () => view.state.doc.toString()
   const caret = () => view.state.selection.main.head
   return {
+    unmount: r.unmount,
     view,
     keys,
     text,
@@ -75,6 +77,28 @@ describe("vi mode attribute", () => {
 })
 
 describe("vi on", () => {
+  test.each(["unmount", "vi off"])("%s clears a pending vim notice's timer", (how) => {
+    vi.useFakeTimers()
+    try {
+      const { view, keys, unmount, setVi } = mount(true)
+      keys("<Esc>")
+      const set = vi.spyOn(globalThis, "setTimeout")
+      const clear = vi.spyOn(globalThis, "clearTimeout")
+      act(() => {
+        getCM(view)!.openNotification(document.createElement("div"), { duration: 60_000 })
+      })
+      const notice = set.mock.calls.findIndex(([, ms]) => ms === 60_000)
+      const timer = set.mock.results[notice].value
+      expect(clear).not.toHaveBeenCalledWith(timer)
+      if (how === "unmount") unmount()
+      else setVi(false)
+      expect(clear).toHaveBeenCalledWith(timer)
+    } finally {
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
+
   test("opens in INSERT, then Esc, v, Esc i report the modes", () => {
     const { keys, onModeChange } = mount(true)
     expect(onModeChange).toHaveBeenLastCalledWith("INSERT")

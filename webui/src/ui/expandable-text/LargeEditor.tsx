@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react"
 import type { MenuKey } from "../../commands/useCompletion"
-import type { CodeEditorHandle, ViMode } from "./CodeEditor"
+import type { CodeEditorHandle, Selection, ViMode } from "./types"
 import { keepFocus, ModeText } from "./ModeText"
 import { useViMode } from "../../vimode"
 import { useCoarsePointer, useWide } from "../../useWide"
@@ -20,8 +20,6 @@ import { Spinner } from "../spinner/Spinner"
 // Its own chunk: only this import pulls @codemirror/*. The inline editor and the large editor share it.
 export const loadCodeEditor = () => import("./CodeEditor")
 const CodeEditor = lazy(loadCodeEditor)
-
-export type Selection = { start: number; end: number }
 
 /** The completion menu as the large editor drives it. */
 export type EditorMenu = {

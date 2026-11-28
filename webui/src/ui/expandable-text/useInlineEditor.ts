@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react"
 import type CodeEditor from "./CodeEditor"
-import { loadCodeEditor, type Selection } from "./LargeEditor"
+import { loadCodeEditor } from "./LargeEditor"
+import type { Selection } from "./types"
 import { useCoarsePointer } from "../../useWide"
 import { useViMode } from "../../vimode"
 

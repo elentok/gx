@@ -8,9 +8,9 @@ import {
   type ReactNode,
 } from "react"
 import { useCompletion, type CompletionConfig, type MenuKey } from "../../commands/useCompletion"
-import type { CodeEditorHandle, ViMode } from "./CodeEditor"
+import type { CodeEditorHandle, Selection, ViMode } from "./types"
 import { useBigPrompt } from "./bigPromptStore"
-import { LargeEditor, type EditorMenu, type Selection } from "./LargeEditor"
+import { LargeEditor, type EditorMenu } from "./LargeEditor"
 import { useInlineEditor, useSwapCarry } from "./useInlineEditor"
 import { PROMPT_BOX_ATTR } from "./look"
 import { isMac } from "../../platform"

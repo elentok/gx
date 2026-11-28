@@ -1,6 +1,6 @@
 import { Box } from "@chakra-ui/react"
 import type { Tone } from "../tone"
-import type { ViMode } from "./CodeEditor"
+import type { ViMode } from "./types"
 
 const MODE_TONE: Record<ViMode, Tone> = { INSERT: "done", NORMAL: "running", VISUAL: "waiting" }
 
