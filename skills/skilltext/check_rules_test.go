@@ -146,6 +146,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets bundled and implement-only seams", "gx-to-tickets/SKILL.md", []string{"Every `implement` ticket", "5 or more"}},
 		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses", "name a symbol", "`Spec:`", "`new`, `add`, `adds`, `added` or `adding`", "five words before", "`(new`"}},
 		{"to-tickets premises", "gx-to-tickets/SKILL.md", []string{"](premises.md)", "name the flow number or test name"}},
+		{"to-tickets reused setup is run", "gx-to-tickets/premises.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
 		{"to-tickets file overlap", "gx-to-tickets/SKILL.md", []string{"--allow-file-overlap"}},
 		{"verify-epic file overlap", "gx-verify-epic/SKILL.md", []string{"--allow-file-overlap"}},
 		{"implement claim passes file overlap", "gx-implement/SKILL.md", []string{"gx tickets validate <addr> --allow-file-overlap"}},

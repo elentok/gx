@@ -7,6 +7,10 @@ Do not state in a ticket body a fact nobody ran:
 
 - **Named flows and tests**: every acceptance criterion that says a flow or test passes names the
   flow number or test name. Run it on the base and see it pass before you write the criterion.
+- **Reused setups run**: when a ticket says to reuse or copy a test setup or fixture, run it once
+  for the behaviour the ticket needs (e.g. the spend is really recorded). Reading it is not enough.
+  Only when running is impractical, write `seam not verified: <why>; check: <command>` on that
+  bullet. `lint-claims` warns on that label.
 - **`unverified` label**: a premise you could not run (a menu item list, where a scenario may live, a
   fake's behaviour, a helper's path) is labelled `unverified` in the body, not stated as fact.
   Every `unverified` or `not verified` label is followed, on the same bullet, by the exact command

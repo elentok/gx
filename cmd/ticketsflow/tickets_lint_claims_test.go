@@ -147,6 +147,18 @@ func TestLintClaims_WarningAloneExitsZero(t *testing.T) {
 	wantLines(t, out, "name a symbol, not a line")
 }
 
+func TestLintClaims_SeamNotVerifiedWarns(t *testing.T) {
+	f := newLintFixture(t)
+	f.ticket("01", "implement", "", "## Test seams\n\nReuse the setup (Seam not\nverified: needs a paid account).\n")
+	f.ticket("02", "implement", "", "## Test seams\n\nrg result, not verified: a.go:1\n")
+	out, code := f.lint()
+	if code != 0 {
+		t.Errorf("exit = %d, want 0:\n%s", code, out)
+	}
+	wantLines(t, out, "warning: 01: seam not verified")
+	wantNoLines(t, out, "warning: 02")
+}
+
 func TestLintClaims_PlannedByBlocker(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "## What to build\n\nAdd `docs/nowhere.md`.\n")

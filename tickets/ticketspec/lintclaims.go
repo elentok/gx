@@ -102,6 +102,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 		if HasDraftMarker(e.Body) {
 			r.Misses = append(r.Misses, LintFinding{e.Name, "still has a " + DraftMarker + " marker: write What to build and Acceptance criteria", true})
 		}
+		if seamNotVerifiedRe.MatchString(e.Body) {
+			r.Warnings = append(r.Warnings, LintFinding{e.Name, "seam not verified: run its setup once, unless running is impractical", false})
+		}
 		for _, c := range ExtractClaims(e.Body, env.TopDirs) {
 			if c.Kind == ClaimLineRef {
 				r.Warnings = append(r.Warnings, LintFinding{e.Name, fmt.Sprintf("%s: name a symbol, not a line", c.Text), false})
@@ -326,6 +329,9 @@ func flowProblems(c Claim, env LintEnv) []claimProblem {
 }
 
 var (
+	// Only the author's label: draft's "rg result, not verified" is about callers.
+	seamNotVerifiedRe = regexp.MustCompile(`(?i)\bseam\s+not\s+verified\b`)
+
 	goTestFuncRe  = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
 	flowHeadingRe = regexp.MustCompile(`(?m)^## (\d+)\. `)
 	skipWalkDirs  = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
