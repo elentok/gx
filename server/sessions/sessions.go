@@ -406,17 +406,22 @@ func procCapArgs(mg *Manager) []string {
 
 // launchArgs is the extra harness args of a launch or resume. Only Claude and
 // Codex get any. The model, effort and remote-control name come from the meta,
-// never the settings, so a resume keeps what the launch used. A Claude
-// session also gets the files sentence through filesPromptFile, on launch and
-// resume alike; Codex gets it as a launch option instead.
+// never the settings, so a resume keeps what the launch used.
 func launchArgs(meta *Meta, claudeArgs, codexRoots []string, filesPromptFile string) []string {
 	switch meta.Harness {
 	case string(harness.Codex):
 		return harness.CodexArgs(harness.CodexArgsInput{Model: meta.Model, Effort: meta.Effort, WritableRoots: codexRoots, QuestionTool: isPlainCodex(meta)})
 	case string(harness.Claude):
+		return claudeLaunchArgs(meta, claudeArgs, filesPromptFile)
 	default:
 		return nil
 	}
+}
+
+// claudeLaunchArgs is launchArgs for Claude. The files sentence goes through
+// filesPromptFile, on launch and resume alike; Codex gets it as a launch
+// option instead.
+func claudeLaunchArgs(meta *Meta, claudeArgs []string, filesPromptFile string) []string {
 	args := slices.Clone(claudeArgs)
 	if meta.IsStepped() {
 		args = agentrunner.WithDesignDisallowedTools(args)
