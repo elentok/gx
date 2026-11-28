@@ -8,7 +8,6 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/codexui"
 	"github.com/elentok/gx/harness"
-	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -39,18 +38,6 @@ func (c *Chat) readPermission(id string) (wire.SessionResult, wire.SessionPermis
 	conn, res := DialLive(id, dir, meta.Status, NeedBlocked)
 	if res.Refused {
 		return res, out, nil
-	}
-	if meta.Harness == string(harness.Codex) {
-		// The hook's request is exact and needs no screen.
-		if req, hooked, err := holder.ReadPermissionRequest(dir); err != nil {
-			return wire.SessionResult{}, out, err
-		} else if hooked {
-			text := req.Description
-			if text == "" {
-				text = req.Tool
-			}
-			return wire.SessionResult{}, wire.SessionPermissionResponse{Kind: wire.PermissionKindPrompt, Text: text, RequestID: req.ID}, nil
-		}
 	}
 	rows, _, err := conn.Screen(0)
 	if err != nil {

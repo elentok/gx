@@ -17,7 +17,6 @@ func TestCodexSessionEnv(t *testing.T) {
 	got := harness.CodexSessionEnv("/a/dir")
 	want := []string{
 		"GX_CODEX_SESSION_FILE=/a/dir/codex-session.json",
-		"GX_CODEX_AGENT_DIR=/a/dir",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("CodexSessionEnv = %v, want %v", got, want)
@@ -111,13 +110,12 @@ func TestCodexArgs_Shape(t *testing.T) {
 				"-c sandbox_workspace_write.network_access=true",
 				"-c disable_paste_burst=true",
 				"--dangerously-bypass-hook-trust",
-				`-c hooks.PermissionRequest=[{hooks=[{type="command",command="gx agent permission-request"}]}]`,
 			} {
 				if strings.Count(joined, want) != 1 {
 					t.Errorf("%q appears %d times in %q, want once", want, strings.Count(joined, want), joined)
 				}
 			}
-			for _, never := range []string{"--add-dir", "danger-full-access", "untrusted", "--sandbox ", "--ask-for-approval"} {
+			for _, never := range []string{"--add-dir", "danger-full-access", "untrusted", "--sandbox ", "--ask-for-approval", "hooks.PermissionRequest"} {
 				if strings.Contains(joined, never) {
 					t.Errorf("%q in %q", never, joined)
 				}

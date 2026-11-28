@@ -3,7 +3,6 @@ package askflows_test
 import (
 	"encoding/json"
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -12,7 +11,6 @@ import (
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
-	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -62,20 +60,9 @@ func TestSessionPermission_ClaudeDialogs(t *testing.T) {
 	}
 }
 
-func TestSessionPermission_CodexHookRequestGivesItsText(t *testing.T) {
-	t.Parallel()
-	f := rigs.StartCodexPermissionSession(t, false)
-	dir := filepath.Join(f.H.SessionsDir, f.ID)
-	if err := holder.WritePermissionRequest(dir, holder.PermissionRequest{ID: "req-1", Tool: "Bash", Description: "rg foo"}); err != nil {
-		t.Fatal(err)
-	}
-	f.Block(t, agentfake.Control{Action: agentfake.ActionReport, State: "blocked", Kind: "permission"})
-	wantPermission(t, f, wire.SessionPermissionResponse{Kind: "prompt", Text: "rg foo", RequestID: "req-1"})
-}
-
 func TestSessionPermission_CodexScreenOnly(t *testing.T) {
 	t.Parallel()
-	f := rigs.StartCodexPermissionSession(t, true)
+	f := rigs.StartCodexPermissionSession(t)
 	f.BlockCodex(t, "rg foo")
 	code, body := permissionRead(t, f, f.ID)
 	var got wire.SessionPermissionResponse

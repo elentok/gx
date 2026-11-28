@@ -230,8 +230,6 @@ export interface Fixture {
   input(conversation: string): Promise<string>
   /** Sends a control (`agentfake.Control`, JSON field names) to the fake claude of a conversation and waits until it handled it. */
   controlClaude(conversation: string, control: Record<string, unknown>): Promise<void>
-  /** What each fake codex PermissionRequest hook answered, oldest first: the decision and the deny reason. */
-  codexDecisions(): Promise<{ behavior: string; message: string }[]>
   /**
    * A TOTP code for the fixture's secret, in a step later than the last one used for that secret,
    * since the server takes each step once. It waits (up to 30 seconds) only when the steps the
@@ -645,27 +643,6 @@ async function startFixture(
       await expect
         .poll(async () => (await stat(ack).catch(() => ({ size: 0 }))).size)
         .toBeGreaterThan(handled)
-    },
-    async codexDecisions() {
-      const dir = join(env.HOME!, ".codex", "agentfake")
-      const files = (await readdir(dir).catch(() => [] as string[])).filter((n) =>
-        n.endsWith(".hooks"),
-      )
-      const out: { behavior: string; message: string }[] = []
-      for (const n of files) {
-        for (const line of (await readFile(join(dir, n), "utf8")).split("\n").filter(Boolean)) {
-          const run = JSON.parse(line) as { event: string; stdout: string }
-          if (run.event !== "PermissionRequest") continue
-          let decision: { behavior?: string; message?: string } = {}
-          try {
-            decision = JSON.parse(run.stdout).hookSpecificOutput?.decision ?? {}
-          } catch {
-            // A hook that printed no JSON answered nothing.
-          }
-          out.push({ behavior: decision.behavior ?? "", message: decision.message ?? "" })
-        }
-      }
-      return out
     },
     async nextTotpCode() {
       if (!totpSecret) throw new Error("this fixture runs without TOTP")

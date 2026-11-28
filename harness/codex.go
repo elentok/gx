@@ -45,13 +45,10 @@ const (
 // 3339) to the holder's watcher, which ignores a model_not_found turn older than it.
 const CodexSwitchedAtEnv = "GX_CODEX_SWITCHED_AT"
 
-// CodexSessionEnv is the env a Codex launch carries so the hooks find the agent
-// dir. Every launch path takes it from here.
+// CodexSessionEnv is the env a Codex launch carries so the SessionStart hook
+// finds the agent dir. Every launch path takes it from here.
 func CodexSessionEnv(agentDir string) []string {
-	return []string{
-		CodexSessionFileEnv + "=" + filepath.Join(agentDir, CodexSessionFile),
-		CodexAgentDirEnv + "=" + agentDir,
-	}
+	return []string{CodexSessionFileEnv + "=" + filepath.Join(agentDir, CodexSessionFile)}
 }
 
 // ReadCodexSessionID is the session_id the SessionStart hook saved in agentDir;
@@ -98,11 +95,11 @@ var DefaultCodexHookCommands = CodexHookCommands{
 	Session:       CodexSessionStartCommand,
 	GuardBash:     CodexGuardBashCommand,
 	GuardQuestion: CodexGuardQuestionCommand,
-	Permission:    CodexPermissionCommand,
 }
 
-// CodexHookArgs is the -c pairs that install the PreToolUse, SessionStart and
-// PermissionRequest hooks.
+// CodexHookArgs is the -c pairs that install the PreToolUse and SessionStart
+// hooks, and a PermissionRequest hook when c.Permission is set. gx sets none,
+// so Codex's own reviewer decides approvals.
 func CodexHookArgs(c CodexHookCommands) []string { return codexHookArgs(c, true) }
 
 // codexHookArgs is CodexHookArgs; guardQuestion false leaves out the group
@@ -112,20 +109,15 @@ func codexHookArgs(c CodexHookCommands, guardQuestion bool) []string {
 	if guardQuestion {
 		pre += "," + codexHookGroup(CodexQuestionTool, c.GuardQuestion)
 	}
-	return []string{
+	args := []string{
 		"-c", "hooks.PreToolUse=[" + pre + "]",
 		"-c", "hooks.SessionStart=[" + codexHookGroup("", c.Session) + "]",
-		"-c", codexPermissionHookEvent + "[" + codexHookGroup("", c.Permission) + "]",
 	}
+	if c.Permission != "" {
+		args = append(args, "-c", "hooks.PermissionRequest=["+codexHookGroup("", c.Permission)+"]")
+	}
+	return args
 }
-
-// The PermissionRequest hook holds Codex's approval dialog until gx answers.
-// Its command is a constant too; the agent dir travels in the env.
-const (
-	CodexAgentDirEnv         = "GX_CODEX_AGENT_DIR"
-	CodexPermissionCommand   = "gx agent permission-request"
-	codexPermissionHookEvent = "hooks.PermissionRequest="
-)
 
 // Launch adds the GX system prompt, on a fresh session only: Resume must not
 // carry it again (an instruction survives a resume).

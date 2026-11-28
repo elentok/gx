@@ -315,19 +315,12 @@ test("119. Codex approval card", async ({ page, start }) => {
   await openBlockedTicket(page, "codex-blocked-epic")
   await page.getByRole("button", nav("Allow once")).click()
   await expect(stuck(page)).toHaveCount(0)
-  await expect.poll(() => fixture.codexDecisions()).toEqual([{ behavior: "allow", message: "" }])
 
   await go(page, "#/")
   await openBlockedTicket(page, "codex-denied-epic")
   await page.getByRole("textbox", nav("Note for Deny (optional)")).fill("not on my machine")
   await page.getByRole("button", nav("Deny")).click()
   await expect(stuck(page)).toHaveCount(0)
-  await expect
-    .poll(() => fixture.codexDecisions())
-    .toEqual([
-      { behavior: "allow", message: "" },
-      { behavior: "deny", message: "not on my machine" },
-    ])
 
   // A plain chat's call with one question is answered from the web.
   const chat = await cardSession(page, fixture, "codex-question", "Which store?")

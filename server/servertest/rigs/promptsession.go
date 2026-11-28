@@ -72,26 +72,18 @@ func StartCodexPromptSessionAs(t *testing.T, cfg func(*server.Config), create wi
 
 // StartCodexPermissionSession is a Codex session with its own conversation id,
 // because the fake's control channel is named by it and these tests run in
-// parallel. withDialog makes the fake draw its own approval dialog.
-func StartCodexPermissionSession(t *testing.T, withDialog bool) PromptFixture {
+// parallel. It has a turn running, ready for the fake's approval dialog.
+func StartCodexPermissionSession(t *testing.T) PromptFixture {
 	t.Helper()
 	conv := "thread-perm-" + strings.ReplaceAll(t.Name(), "/", "-")
-	env := []string{codex.CodexIDEnv + "=" + conv}
-	grace := FirstPromptGrace
-	if withDialog {
-		// An answer ends the fake's turn, which runs its hooks first.
-		env = append(env, codex.CodexNoPermissionHookEnv+"=1")
-		grace = 10 * time.Second
-	}
-	f := StartCodexPromptSessionWithGrace(t, grace, env...)
+	// An answer ends the fake's turn, which runs its hooks first.
+	f := StartCodexPromptSessionWithGrace(t, 10*time.Second, codex.CodexIDEnv+"="+conv)
 	f.Conv = conv
-	if withDialog {
-		// A deny ends a turn, so there must be one.
-		if res := f.Prompt(t, "run it"); res.Refused {
-			t.Fatalf("prompt = %+v", res)
-		}
-		servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	// A deny ends a turn, so there must be one.
+	if res := f.Prompt(t, "run it"); res.Refused {
+		t.Fatalf("prompt = %+v", res)
 	}
+	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
 	return f
 }
 

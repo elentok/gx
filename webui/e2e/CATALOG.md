@@ -1192,7 +1192,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **155. design page, with 159. /exit.**
 - **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once and Deny)**;
   - **158. Allow once and Deny, readable Claude prompt; held rename of a Blocked chat; refused; ignored Allow key; Codex
-    hook and screen.** A readable Claude prompt and the Codex hook are answered through the question sheet (Yes or No
+    screen.** A readable Claude prompt is answered through the question sheet (Yes or No
     plus Submit sends the option digit; the blocked notice is hidden). The notice (Allow once, Deny, Screen) stays only
     for prompts with no card: unreadable text and the Codex screen. The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet

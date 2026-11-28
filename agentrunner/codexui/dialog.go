@@ -1,5 +1,4 @@
-// Package codexui reads Codex's approval dialog off the screen, for the case
-// where the PermissionRequest hook did not fire.
+// Package codexui reads Codex's approval dialog off the screen.
 package codexui
 
 import (

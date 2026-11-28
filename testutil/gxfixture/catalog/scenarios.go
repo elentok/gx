@@ -837,7 +837,7 @@ var Scenarios = map[string]scenario{
 	// Codex. See spec.CodexDesignScenario.
 	"codex-design": spec.CodexDesignScenario(),
 	// codex-blocked: two Codex tickets (one per epic) whose workers raise a
-	// PermissionRequest hook and stay blocked, so each pauses on the approval card
+	// approval dialog and stay blocked, so each pauses on the approval card
 	// after the dwell. One server serves both decisions: Allow once and Deny. A
 	// plain Codex chat also waits on a request_user_input call with one question.
 	"codex-blocked": {

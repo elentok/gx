@@ -11,12 +11,12 @@ import (
 )
 
 // AnswerClaude and AnswerCodex run the shared answer logic over a holder alone.
-func AnswerClaude(c *HolderClient, dir string, a agentrunner.Answer) error {
-	return HolderAnswerer{Holder: c, Dir: dir, Poll: 20 * time.Millisecond, Grace: time.Second}.AnswerClaude(a)
+func AnswerClaude(c *HolderClient, a agentrunner.Answer) error {
+	return HolderAnswerer{Holder: c, Poll: 20 * time.Millisecond, Grace: time.Second}.AnswerClaude(a)
 }
 
-func AnswerCodex(c *HolderClient, dir string, a agentrunner.Answer, unreadableDeny bool) error {
-	h := HolderAnswerer{Holder: c, Dir: dir, Poll: 20 * time.Millisecond, Grace: time.Second}
+func AnswerCodex(c *HolderClient, a agentrunner.Answer, unreadableDeny bool) error {
+	h := HolderAnswerer{Holder: c, Poll: 20 * time.Millisecond, Grace: time.Second}
 	if unreadableDeny {
 		h.gate = allowGate
 	}

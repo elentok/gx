@@ -137,6 +137,10 @@ func TestLaunchArgs(t *testing.T) {
 	t.Parallel()
 	claudeArgs := []string{"--verbose"}
 	roots := []string{"/repo/.git/worktrees/wt", "/repo/.git", "/store/proj"}
+	codex, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name       string
 		meta       Meta
@@ -175,8 +179,18 @@ func TestLaunchArgs(t *testing.T) {
 		if tc.meta.Harness == "claude" && !slices.Contains(tc.claudeArgs, "--append-system-prompt") {
 			want = append(slices.Clone(want), "--append-system-prompt-file", testFilesPrompt)
 		}
-		if got := launchArgs(&tc.meta, tc.claudeArgs, roots, testFilesPrompt); !slices.Equal(got, want) {
+		got := launchArgs(&tc.meta, tc.claudeArgs, roots, testFilesPrompt)
+		if !slices.Equal(got, want) {
 			t.Errorf("%s: args = %v, want %v", tc.name, got, want)
+		}
+		if tc.meta.Harness == "codex" {
+			opts := harness.LaunchOptions{SessionID: "s", Args: got}
+			resume, _ := codex.Resume("s", opts)
+			for name, cmd := range map[string]harness.Command{"launch": codex.Launch(opts), "resume": resume} {
+				if strings.Contains(strings.Join(cmd.Args, " "), "hooks.PermissionRequest") {
+					t.Errorf("%s: %s args %q hook Codex approvals", tc.name, name, cmd.Args)
+				}
+			}
 		}
 	}
 	if !slices.Equal(claudeArgs, []string{"--verbose"}) {

@@ -217,7 +217,7 @@ test("157. Close dialog, Agents page and design page; 158. design Allow once and
   await expect.poll(() => readSince(fixture, designConv, before)).toBe("\x1b")
 })
 
-test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow key; Codex hook and screen", async ({
+test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow key; Codex screen", async ({
   page,
   start,
 }) => {
@@ -500,29 +500,13 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(failure(page)).toHaveCount(0)
   expect(await readSince(fixture, standingConv, standingBefore)).toBe("")
 
-  // Codex hook: the card (Allow and Deny, nothing else) covers the notice.
-  const hook = await blockedAt(fixture, "codex", "rg codex-hook")
-  await go(page, `#/agents/${hook.id}`)
-  // Story 28: the Agents-page card offers Allow and Deny and nothing else.
-  const hookSheet = page.getByRole("group", { name: "Questions" })
-  await expect(hookSheet).toBeVisible()
-  await expect(hookSheet).toContainText("rg codex-hook")
-  await expect(hookSheet).toContainText("Allow this?")
-  await expect(hookSheet.getByRole("button", { name: /^(Allow|Deny)$/ })).toHaveCount(2)
-  await expect(hookSheet.getByRole("button", { name: "Other", exact: true })).toHaveCount(0)
-  await expect(failure(page)).toHaveCount(0)
-  await hookSheet.getByRole("button", { name: "Allow", exact: true }).click()
-  await submit(page).click()
-  await leavesBlocked(fixture, hook.id)
-  await expect.poll(() => fixture.codexDecisions()).toEqual([{ behavior: "allow", message: "" }])
-
   const screen = await blockedAt(fixture, "codex", "rg codex-screen")
   await open(page, `#/agents/${screen.id}`)
   await expect(failure(page)).toContainText("rg codex-screen")
   await noticeButton(page, "Deny").click()
   await leavesBlocked(fixture, screen.id)
 
-  // No hook and a screen gx cannot read: Allow is refused, Deny sends Esc.
+  // A screen gx cannot read: Allow is refused, Deny sends Esc.
   const codexUnreadable = await blockedAt(fixture, "codex", "")
   await open(page, `#/agents/${codexUnreadable.id}`)
   await noticeButton(page, "Allow once").click()

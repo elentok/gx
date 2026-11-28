@@ -24,13 +24,11 @@ const PermissionPrompt = "permission prompt"
 // agent dir and the timing parameters.
 type HolderAnswerer struct {
 	Holder *HolderClient
-	// Dir is the agent dir the Codex hook writes its request and decision in.
-	Dir  string
-	Poll time.Duration
+	Poll   time.Duration
 	// Grace is how long an answer waits for the agent to move on.
 	Grace time.Duration
-	// gate decides on a Codex screen gx cannot read when there is no hook
-	// request. Nil refuses both decisions with ErrRequestMismatch.
+	// gate decides on a Codex screen gx cannot read. Nil refuses both decisions
+	// with ErrRequestMismatch.
 	gate func(decision agentrunner.Decision, approvable bool) error
 
 	// Died maps a failed holder call; nil keeps the error.
@@ -204,8 +202,8 @@ func allowGate(decision agentrunner.Decision, approvable bool) error {
 
 // AnswerSessionPermission answers the permission dialog of a gx session for
 // the keys route, under allowGate for either agent.
-func AnswerSessionPermission(c *HolderClient, dir string, kind agentrunner.Kind, a agentrunner.Answer, poll, grace time.Duration) error {
-	h := HolderAnswerer{Holder: c, Dir: dir, Poll: poll, Grace: grace, gate: allowGate}
+func AnswerSessionPermission(c *HolderClient, kind agentrunner.Kind, a agentrunner.Answer, poll, grace time.Duration) error {
+	h := HolderAnswerer{Holder: c, Poll: poll, Grace: grace, gate: allowGate}
 	if kind == harness.Codex {
 		return h.AnswerCodex(a)
 	}
@@ -277,10 +275,9 @@ func (h HolderAnswerer) CodexScreenDialog() (claudeui.Dialog, error) {
 	return codexui.ParseDialog(rows), nil
 }
 
-// AnswerCodex answers Codex's approval. With the hook's request in the agent
-// dir the answer is a decision file; without one it is keys on the dialog the
-// screen shows, and only a dialog the parser recognises. A RequestID that is
-// not the current request is ErrRequestMismatch, before anything is sent.
+// AnswerCodex answers Codex's approval with keys on the dialog the screen
+// shows, and only a dialog the parser recognises. A RequestID that is not the
+// current dialog's is ErrRequestMismatch, before anything is sent.
 func (h HolderAnswerer) AnswerCodex(a agentrunner.Answer) error {
 	blocked, err := h.blockedOnPermission()
 	if err != nil {
@@ -292,19 +289,7 @@ func (h HolderAnswerer) AnswerCodex(a agentrunner.Answer) error {
 	if a.Decision != agentrunner.DecisionAllow && a.Decision != agentrunner.DecisionDeny {
 		return fmt.Errorf("%w: %q", agentrunner.ErrInvalidDecision, a.Decision)
 	}
-	req, hooked, err := ReadPermissionRequest(h.Dir)
-	if err != nil {
-		return err
-	}
-	if hooked {
-		if a.RequestID != "" && a.RequestID != req.ID {
-			return fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, a.RequestID)
-		}
-		err = WritePermissionDecision(h.Dir, PermissionDecision{ID: req.ID, Allow: a.Decision == agentrunner.DecisionAllow, Reason: a.Text})
-	} else {
-		err = h.answerCodexByKeys(a)
-	}
-	if err != nil {
+	if err := h.answerCodexByKeys(a); err != nil {
 		return err
 	}
 	return h.confirm(a.Decision, h.leftPermission)

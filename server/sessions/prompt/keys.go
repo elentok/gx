@@ -184,10 +184,10 @@ func (p *Prompt) answerSessionPermission(req wire.SessionKeysRequest, source str
 	// The answer waits for the agent to move on; the status update that ends the
 	// wait needs the lock.
 	live.unlock()
-	dir, meta, c := live.dir, live.meta, live.client
+	meta, c := live.meta, live.client
 	grace := cmp.Or(p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace)
 	answer := agentrunner.Answer{Decision: agentrunner.Decision(req.Permission), RequestID: req.RequestID}
-	if err := holder.AnswerSessionPermission(c, dir, agentrunner.Kind(meta.Harness), answer, 20*time.Millisecond, grace); err != nil {
+	if err := holder.AnswerSessionPermission(c, agentrunner.Kind(meta.Harness), answer, 20*time.Millisecond, grace); err != nil {
 		return sessionAnswerRefusal(req.ID, err)
 	}
 	ev := runlog.Event{

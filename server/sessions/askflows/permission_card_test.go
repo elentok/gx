@@ -209,9 +209,9 @@ func TestWeb_AgentAnswerNeedsRequestIDAndOrigin(t *testing.T) {
 	}
 }
 
-// A Codex approval reaches the web as the same card, from the hook's request,
-// and Approve and Deny reach the runner.
-func TestPermissionCard_CodexHookRequestAllowAndDeny(t *testing.T) {
+// A Codex approval reaches the web as the same card, from the runner's pending
+// approval, and Approve and Deny reach the runner.
+func TestPermissionCard_CodexPendingAllowAndDeny(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, decision, text string

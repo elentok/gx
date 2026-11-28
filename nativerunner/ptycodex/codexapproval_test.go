@@ -4,7 +4,6 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -17,22 +16,12 @@ import (
 	"github.com/elentok/gx/testutil/agentfake/codex"
 )
 
-// codexApprovalSession starts a Codex fake that can reach `gx agent
-// permission-request`. With hook false the PermissionRequest hook is left out,
-// so the fake draws the dialog and takes keys.
-func codexApprovalSession(t *testing.T, id string, hook bool) (*nativerunner.Pty, agentrunner.Session, string) {
+// codexApprovalSession starts a Codex fake with a turn running. gx installs no
+// approval hook, so the fake draws its dialog and takes keys.
+func codexApprovalSession(t *testing.T, id string) (*nativerunner.Pty, agentrunner.Session, string) {
 	t.Helper()
-	env := []string{codex.CodexIDEnv + "=" + id}
-	if hook {
-		gxDir := filepath.Dir(builtGx.get(t))
-		env = append(env, "PATH="+gxDir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	}
-	p, home := codexRunner(t, env...)
+	p, home := codexRunner(t, codex.CodexIDEnv+"="+id)
 	args := gxharness.CodexArgs(gxharness.CodexArgsInput{})
-	if !hook {
-		i := slices.IndexFunc(args, func(a string) bool { return strings.HasPrefix(a, "hooks.PermissionRequest=") })
-		args = slices.Delete(args, i-1, i+1)
-	}
 	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: realDir(t), Kind: gxharness.Codex, Args: args})
 	if err != nil {
 		t.Fatal(err)
@@ -77,61 +66,7 @@ func awaitPending(t *testing.T, p *nativerunner.Pty, s agentrunner.Session) *age
 	return nil
 }
 
-func TestPtyCodexApproval_HookCardAllowContinuesTheAgent(t *testing.T) {
-	t.Parallel()
-	p, s, home := codexApprovalSession(t, "perm-allow", true)
-	askPermission(t, "perm-allow", "rg foo")
-
-	pending := awaitPending(t, p, s)
-	if pending.Tool != "Bash" || pending.Description != "rg foo" || pending.ID == "" {
-		t.Fatalf("Pending = %+v, want the Bash tool with its command", pending)
-	}
-	if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionAllow, RequestID: "stale"}); !errors.Is(err, agentrunner.ErrRequestMismatch) {
-		t.Fatalf("stale request id: err = %v, want ErrRequestMismatch", err)
-	}
-	if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionAllow, RequestID: pending.ID}); err != nil {
-		t.Fatal(err)
-	}
-	st, err := p.Wait(s, []agentrunner.State{agentrunner.StateWorking}, 5*time.Second)
-	if err != nil || st.Pending != nil {
-		t.Fatalf("after allow: %+v, %v", st, err)
-	}
-	runs, err := codex.ReadCodexHookLog(home, "perm-allow")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if last := runs[len(runs)-1]; last.Event != "PermissionRequest" || !strings.Contains(last.Stdout, `"allow"`) {
-		t.Fatalf("hook run = %+v, want an allow", last)
-	}
-}
-
-func TestPtyCodexApproval_HookDenyPassesTheReason(t *testing.T) {
-	t.Parallel()
-	p, s, home := codexApprovalSession(t, "perm-deny", true)
-	askPermission(t, "perm-deny", "rg foo")
-
-	pending := awaitPending(t, p, s)
-	if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionDeny, RequestID: pending.ID, Text: "use fd instead"}); err != nil {
-		t.Fatal(err)
-	}
-	client, err := holder.DialHolder(filepath.Join(p.Root, "e-01"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, "the denial on screen", func() bool {
-		rows, _, err := client.Screen(10)
-		return err == nil && strings.Contains(strings.Join(rows, "\n"), "denied: use fd instead")
-	})
-	runs, err := codex.ReadCodexHookLog(home, "perm-deny")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if last := runs[len(runs)-1]; !strings.Contains(last.Stdout, `"deny"`) || !strings.Contains(last.Stdout, "use fd instead") {
-		t.Fatalf("hook run = %+v, want a deny with the reason", last)
-	}
-}
-
-func TestPtyCodexApproval_ScreenDialogWhenTheHookDidNotFire(t *testing.T) {
+func TestPtyCodexApproval_ScreenDialog(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name     string
@@ -145,7 +80,7 @@ func TestPtyCodexApproval_ScreenDialogWhenTheHookDidNotFire(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			id := "perm-screen-" + strings.ReplaceAll(tc.name, " ", "-")
-			p, s, home := codexApprovalSession(t, id, false)
+			p, s, home := codexApprovalSession(t, id)
 			askPermission(t, id, "rg foo")
 
 			pending := awaitPending(t, p, s)
@@ -194,7 +129,7 @@ func awaitRollout(t *testing.T, home, id, want string) {
 
 func TestPtyCodexApproval_UnknownScreenIsNotApprovable(t *testing.T) {
 	t.Parallel()
-	p, s, _ := codexApprovalSession(t, "perm-unknown", false)
+	p, s, _ := codexApprovalSession(t, "perm-unknown")
 	// Blocked on a permission with nothing on the screen to read.
 	if err := agentfake.SendProgramControl("perm-unknown", agentfake.Control{Action: agentfake.ActionReport, State: "blocked", Kind: "permission"}); err != nil {
 		t.Fatal(err)
