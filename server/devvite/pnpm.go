@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"strconv"
 	"time"
+
+	"github.com/elentok/gx/server/procgroup"
 )
 
 // pnpmLauncher is the production Launcher: it runs pnpm with the caller's env.
@@ -38,7 +40,7 @@ func (p *pnpmLauncher) command(dir string, out io.Writer, args ...string) *exec.
 	cmd.Dir = dir
 	cmd.Env = p.env
 	cmd.Stdout, cmd.Stderr = out, out
-	configureProcessGroup(cmd)
+	procgroup.Configure(cmd)
 	return cmd
 }
 
@@ -85,50 +87,24 @@ func mapStartErr(err error) error {
 	return err
 }
 
-// execProcess adapts a started command; the done channel holds Wait's result
-// once, so Wait may be called by one reader.
+// execProcess adapts a command started in its own process group; the done
+// channel holds Wait's result once, so Wait may be called by one reader.
 type execProcess struct {
-	done   chan error
-	exited chan struct{} // closed once the child has been reaped; never consumed
-	signal func(kill bool)
-	grace  time.Duration
+	done  chan error
+	pgid  int
+	grace time.Duration
 }
 
 func newExecProcess(cmd *exec.Cmd) *execProcess {
 	e := &execProcess{
-		done:   make(chan error, 1),
-		exited: make(chan struct{}),
-		signal: func(kill bool) { signalGroup(cmd, kill) },
-		grace:  5 * time.Second,
+		done:  make(chan error, 1),
+		pgid:  cmd.Process.Pid,
+		grace: 5 * time.Second,
 	}
-	go func() {
-		err := cmd.Wait()
-		close(e.exited)
-		e.done <- err
-	}()
+	go func() { e.done <- cmd.Wait() }()
 	return e
 }
 
 func (e *execProcess) Wait() error { return <-e.done }
 
-// Stop signals the whole process group, then kills it if it lingers. Once the
-// child is reaped its pid and group may be recycled, so nothing is sent then.
-func (e *execProcess) Stop() {
-	select {
-	case <-e.exited:
-		return
-	default:
-	}
-	e.signal(false)
-	timer := time.AfterFunc(e.grace, func() {
-		select {
-		case <-e.exited:
-		default:
-			e.signal(true)
-		}
-	})
-	go func() {
-		<-e.exited
-		timer.Stop()
-	}()
-}
+func (e *execProcess) Stop() { procgroup.Stop(e.pgid, e.grace) }

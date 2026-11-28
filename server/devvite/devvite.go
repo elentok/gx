@@ -1,7 +1,8 @@
 // Package devvite owns the Vite child process behind Dev mode: it installs
 // the Dev checkout's web dependencies when they are stale, starts Vite on a
 // free loopback port, reports running only once Vite answers a request, and
-// stops it again. It imports only the standard library.
+// stops it again. Beyond the standard library it imports only
+// server/procgroup.
 package devvite
 
 import (
@@ -36,7 +37,8 @@ var ErrNotDown = errors.New("devvite: restart is only valid while down")
 type Process interface {
 	// Wait blocks until the process has exited.
 	Wait() error
-	// Stop asks the process (and its children) to end; Wait then returns.
+	// Stop ends the process and its children. It blocks until none is left or
+	// the rest have been killed; Wait then returns.
 	Stop()
 }
 
