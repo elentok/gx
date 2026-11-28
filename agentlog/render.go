@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/elentok/gx/claudehistory"
 )
 
 // maxSummary caps a one-line summary of a tool call or tool result. The full
@@ -31,13 +33,14 @@ type message struct {
 }
 
 type block struct {
-	Type     string          `json:"type"`
-	Text     string          `json:"text"`
-	Thinking string          `json:"thinking"`
-	Name     string          `json:"name"`
-	Input    json.RawMessage `json:"input"`
-	Content  json.RawMessage `json:"content"`
-	IsError  bool            `json:"is_error"`
+	Type     string                    `json:"type"`
+	Text     string                    `json:"text"`
+	Thinking string                    `json:"thinking"`
+	Name     string                    `json:"name"`
+	Input    json.RawMessage           `json:"input"`
+	Content  json.RawMessage           `json:"content"`
+	IsError  bool                      `json:"is_error"`
+	Source   claudehistory.ImageSource `json:"source"`
 }
 
 // Render turns one JSONL line into display lines. Lines with nothing to show
@@ -88,6 +91,11 @@ func renderBlocks(content json.RawMessage, user bool) []string {
 				out = append(out, tagged("prompt", b.Text)...)
 			} else {
 				out = append(out, tagged("text", b.Text)...)
+			}
+		case "image":
+			// Assistant turns carry no image blocks.
+			if user {
+				out = append(out, tagged("prompt", b.Source.Placeholder())...)
 			}
 		case "thinking":
 			out = append(out, tagged("thinking", b.Thinking)...)
@@ -145,8 +153,11 @@ func resultText(content json.RawMessage) string {
 	}
 	var parts []string
 	for _, b := range blocks {
-		if b.Type == "text" {
+		switch b.Type {
+		case "text":
 			parts = append(parts, b.Text)
+		case "image":
+			parts = append(parts, b.Source.Placeholder())
 		}
 	}
 	return strings.Join(parts, " ")

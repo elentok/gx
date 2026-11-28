@@ -96,6 +96,7 @@ type exportBlock struct {
 	ToolUseID string          `json:"tool_use_id"`
 	Content   json.RawMessage `json:"content"`
 	IsError   bool            `json:"is_error"`
+	Source    ImageSource     `json:"source"`
 }
 
 func renderTurn(rec exportLine, msg exportMessage) string {
@@ -168,6 +169,9 @@ func renderBlock(b exportBlock) string {
 	case "tool_result":
 		return renderToolResult(b)
 
+	case "image":
+		return b.Source.Placeholder()
+
 	default:
 		return ""
 	}
@@ -230,15 +234,15 @@ func extractToolResultText(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &s); err == nil {
 		return s
 	}
-	var blocks []struct {
-		Type string `json:"type"`
-		Text string `json:"text"`
-	}
+	var blocks []exportBlock
 	if err := json.Unmarshal(raw, &blocks); err == nil {
 		var parts []string
 		for _, block := range blocks {
-			if block.Type == "text" {
+			switch block.Type {
+			case "text":
 				parts = append(parts, block.Text)
+			case "image":
+				parts = append(parts, block.Source.Placeholder())
 			}
 		}
 		return strings.Join(parts, "\n")

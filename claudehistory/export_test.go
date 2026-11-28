@@ -172,6 +172,57 @@ func TestExportMarkdownErrorResultHasLargerCap(t *testing.T) {
 	}
 }
 
+// "aGVsbG8gaW1hZ2U=" decodes to the 11 bytes of "hello image".
+const imageBlock = `{"type":"image","source":{"type":"base64","media_type":"image/png","data":"aGVsbG8gaW1hZ2U="}}`
+
+func TestExportMarkdownImages(t *testing.T) {
+	t.Parallel()
+	const placeholder = "[image: image/png, 11 bytes]"
+	toolResult := func(content string) string {
+		return `[{"type":"tool_result","tool_use_id":"t1","content":[` + content + `]}]`
+	}
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{"image-only tool result", toolResult(imageBlock), "**Result:**\n```\n" + placeholder + "\n```"},
+		{
+			"text and image in order",
+			toolResult(`{"type":"text","text":"before"},` + imageBlock + `,{"type":"text","text":"after"}`),
+			"before\n" + placeholder + "\nafter",
+		},
+		{"top-level user image", `[` + imageBlock + `]`, "## User\n\n" + placeholder},
+		{
+			"empty data",
+			toolResult(`{"type":"image","source":{"type":"base64","media_type":"image/png","data":""}}`),
+			"[image: image/png, 0 bytes]",
+		},
+		{"no source", toolResult(`{"type":"image"}`), "[image: unknown media type, 0 bytes]"},
+		{
+			"data that is not base64",
+			toolResult(`{"type":"image","source":{"media_type":"image/png","data":"!!!"}}`),
+			"[image: image/png, undecodable data]",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			line := `{"type":"user","message":{"role":"user","content":` + tt.content + `}}` + "\n"
+			out, err := ExportMarkdown(writeFixture(t, line))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out, tt.want) {
+				t.Errorf("missing %q\ngot:\n%s", tt.want, out)
+			}
+			if strings.Contains(out, "aGVsbG8") {
+				t.Errorf("base64 data leaked\ngot:\n%s", out)
+			}
+		})
+	}
+}
+
 func TestExportMarkdownSidechainMarked(t *testing.T) {
 	path := writeFixture(t, fixtureExport)
 	out, err := ExportMarkdown(path)
