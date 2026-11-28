@@ -178,7 +178,7 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 		plainScreen:           os.Getenv(TUIPlainScreenEnv) == "1",
 		classifierOutage:      outageTurns(os.Getenv(TUIClassifierOutageEnv)),
 		sessionID:             *sessionID,
-		trust:                 os.Getenv(TUITrustEnv) == "1",
+		trust:                 os.Getenv(TUITrustEnv) == "1" || fileExists(os.Getenv(TUITrustFileEnv)),
 		dropKey:               os.Getenv(TUITrustDropKeyEnv) == "1",
 		noPidFile:             os.Getenv(TUINoPidFileEnv) == "1",
 		mouse:                 os.Getenv(TUIMouseEnv) == "1",
@@ -201,6 +201,11 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 		swallow:               swallow,
 		dropTyped:             os.Getenv(TUIDropTypedEnv) == "1",
 	}, nil
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func runTUIClaude() (int, error) {

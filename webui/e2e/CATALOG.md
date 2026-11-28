@@ -1038,6 +1038,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`agents-session.e2e.ts`:** **75. Read a session** and **75. Tools in flight and Interrupt**
   - (a second flow, split for the 45 s slow limit, holds every `agents-tools` step: from "on `agents-tools` a session
     with only a shell call" through the 390px steps, and renaming the Working chat; the first flow holds the rest; the
+    first flow also starts a New chat on the claude trust dialog (`requireTrust()`): its Screen view shows
+    `Input: this client` with no Take over, Down then Enter answers it, and gx then types the first prompt once; the
     header has no standalone Promote button; its "..." menu holds "Promote to Design" and "Rename" (which opens the
     popup); renaming the Working `agents-tools` chat types `/rename <name>` into its input while its turn runs and the
     session stays Working; the shared sidebar has no Unread mark, so viewing a session is checked as the server's unread

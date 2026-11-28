@@ -89,16 +89,34 @@ func (f *firstPrompt) startTimedOut() {
 	}
 }
 
-// releaseLaunchHold ends the launch hold of a prompt gx never typed, with an
-// empty batch, so a person is not locked out of a session gx gave up on.
+// releaseLaunchHold ends the launch hold of a prompt gx has not typed, so a
+// person is not locked out of a session gx is not typing into. A bare batch end
+// leaves the input with its owner when nothing is held.
 func (f *firstPrompt) releaseLaunchHold() {
 	c, err := holder.DialHolder(f.dir)
 	if err != nil {
 		return
 	}
-	if err := c.Batch(func() error { return nil }); err != nil {
+	if err := c.BatchEnd(); err != nil {
 		f.log.Warn("release launch hold", "err", err)
 	}
+}
+
+// releaseBlockedHold gives a person the input of a session that waits on them
+// before gx typed, such as at a startup dialog. The prompt stays pending. The
+// holder merges batches, so the typing lock and the re-check keep this from
+// ending one gx opened to type.
+func (f *firstPrompt) releaseBlockedHold() {
+	unlock, err := lockTyping(f.p, f.id, f.cancel)
+	if err != nil {
+		return
+	}
+	defer unlock()
+	meta, err := sessions.ReadMeta(f.dir)
+	if err != nil || meta.Run != f.run || meta.FirstPrompt == "" {
+		return
+	}
+	f.releaseLaunchHold()
 }
 
 // raise logs the failure, then hands the prompt to a person as a one-step
@@ -173,10 +191,12 @@ func (f *firstPrompt) clearLeftover(prompt string) (cleared, cancelled bool) {
 
 // Observe takes each status while the prompt is pending and returns the signal
 // that lets it type: the ready report, else the first Idle. It never fires
-// while Blocked.
+// while Blocked, and then it releases the input in the background: the caller
+// holds the meta update, so no holder I/O here.
 func (f *firstPrompt) Observe(state string, ready harness.ReadySignal) string {
 	switch {
 	case state == wire.SessionBlocked:
+		f.p.sessions.Watches.Start(f.releaseBlockedHold)
 		return ""
 	case ready != "":
 		return string(ready)

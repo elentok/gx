@@ -141,6 +141,9 @@ func AgentsScenario() scenario {
 	return scenario{
 		Codex:    true,
 		Projects: []string{"other"},
+		// A flow writes the file to put a new chat on the trust dialog; the
+		// seeded sessions launch before it exists.
+		Env: []string{agentfake.TUITrustFileEnv + "=" + RootToken + "/disk/trust"},
 		Epics: []epic{
 			{project, mapAddr, nil},
 			{"site", mapAddr, nil},

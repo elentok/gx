@@ -25,6 +25,9 @@ const (
 	// TUITrustEnv, set to "1", shows the trust dialog as claude does: "No,
 	// exit" selected first, arrows move the cursor, Enter picks.
 	TUITrustEnv = "GX_AGENTFAKE_TUI_TRUST"
+	// TUITrustFileEnv, a path, shows the same dialog to a launch that finds
+	// that file, so a test can ask it of one new session in a running fixture.
+	TUITrustFileEnv = "GX_AGENTFAKE_TUI_TRUST_FILE"
 	// TUITrustDropKeyEnv, set to "1", drops the first key at the trust
 	// dialog, as claude does with one typed before it reads input.
 	TUITrustDropKeyEnv = "GX_AGENTFAKE_TUI_TRUST_DROP_KEY"

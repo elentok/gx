@@ -4,8 +4,10 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/agentrunner/screen"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
@@ -13,13 +15,67 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
+// ownerWait bounds a wait for the holder to hand over or report a state.
+const ownerWait = 10 * time.Second
+
 // startFirstPromptSession starts a session with an input box and a first
 // prompt, still waiting for its ready report.
-func startFirstPromptSession(t *testing.T, prompt string) (*servertest.Harness, context.Context, <-chan wire.Event, string, string) {
+func startFirstPromptSession(t *testing.T, prompt string, extraEnv ...string) (*servertest.Harness, context.Context, <-chan wire.Event, string, string) {
 	t.Helper()
 	return servertest.StartFakeSessionWith(t, wire.CreateSessionRequest{Prompt: prompt}, func(c *server.Config) {
 		c.PromptGrace = firstPromptGrace
-	}, servertest.WithEnv(agentfake.ProgramInputEnv+"=1"))
+	}, servertest.WithEnv(append([]string{agentfake.ProgramInputEnv + "=1"}, extraEnv...)...))
+}
+
+// waitForOwnInput reads owner reports until the attach has the input. It closes
+// the attach after a while, so a hold nobody ends fails rather than hangs.
+func waitForOwnInput(t *testing.T, a *holder.HolderAttach, owner holder.AttachOwner) {
+	t.Helper()
+	watchdog := time.AfterFunc(ownerWait, func() { _ = a.Close() })
+	defer watchdog.Stop()
+	for !owner.Self {
+		owner = nextOwner(t, a)
+	}
+}
+
+func TestOwner_StartupDialogGivesTheLoneViewerTheInput(t *testing.T) {
+	t.Parallel()
+	h, _, _, id, conv := startFirstPromptSession(t, "fix the bug", agentfake.ProgramTrustEnv+"=1")
+	dir := filepath.Join(h.SessionsDir, id)
+	waitForHolder(t, dir)
+	a, owner := attachToSession(t, dir)
+	waitForOwnInput(t, a, owner)
+
+	if err := a.SendKey(screen.Key{Code: screen.KeyEnter}); err != nil {
+		t.Fatal(err)
+	}
+	report(t, conv, agentfake.Control{State: "idle"})
+	// The whole log, so a second send of the prompt fails the match.
+	waitForSubmitted(t, conv, "\"fix the bug\"\n")
+}
+
+func TestOwner_ViewerGetsTheInputAfterARestartOverABlockedSession(t *testing.T) {
+	t.Parallel()
+	h, _, _, id, conv := startFirstPromptSession(t, "fix the bug")
+	dir := filepath.Join(h.SessionsDir, id)
+	c := waitForHolder(t, dir)
+	if err := h.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	// The dialog comes up with no server to see it.
+	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionDialogBlock, Dialog: []string{"Allow this?"}}); err != nil {
+		t.Fatal(err)
+	}
+	if !servertest.Poll(ownerWait, func() bool {
+		w, err := c.Watched()
+		return err == nil && w != nil && w.Status.State == harness.Blocked
+	}) {
+		t.Fatal("holder never reported Blocked")
+	}
+
+	h.Restart(t)
+	a, owner := attachToSession(t, dir)
+	waitForOwnInput(t, a, owner)
 }
 
 // attachToSession attaches to the session's holder and returns the owner
