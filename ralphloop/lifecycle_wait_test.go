@@ -364,22 +364,35 @@ func TestWaitIterationFinished_NudgeTextFollowsTheLatestQuestion(t *testing.T) {
 	otherAsked.Ticket = "02"
 	gxPause := asked
 	gxPause.Kind = string(events.ZeroCommit)
+	launched := runlog.Event{Type: string(events.IterationStarted), Ticket: "01"}
+	resumed := runlog.Event{Type: string(events.Resumed), Ticket: "01"}
+	oldNudge := runlog.Event{Type: string(events.StallNudged), Ticket: "01", Time: time.Unix(1, 0)}
+	answered, stall := startprompt.AnsweredNudgeText, startprompt.StallNudgeText
 	for _, tc := range []struct {
 		name string
 		log  []ticketlog.LogEvent
 		run  []runlog.Event
-		want string
+		want []string // one per stall, in order
 	}{
-		{name: "answered", log: []ticketlog.LogEvent{question, answer}, want: startprompt.AnsweredNudgeText},
-		{name: "open question", log: []ticketlog.LogEvent{question}, run: []runlog.Event{asked}, want: startprompt.StallNudgeText},
+		{name: "answered", log: []ticketlog.LogEvent{question, answer}, want: []string{answered, stall}},
+		{
+			name: "nudged before the answer",
+			log:  []ticketlog.LogEvent{question, answer},
+			run:  []runlog.Event{oldNudge},
+			want: []string{answered},
+		},
+		{name: "open question", log: []ticketlog.LogEvent{question}, run: []runlog.Event{asked}, want: []string{stall}},
 		{
 			name: "closed without an answer",
 			log:  []ticketlog.LogEvent{question, {Type: ticketlog.EventPauseClosed, Question: 1}},
 			run:  []runlog.Event{asked},
-			want: startprompt.StallNudgeText,
+			want: []string{stall},
 		},
-		{name: "asked, no question in the ticket log", run: []runlog.Event{asked}, want: startprompt.AnsweredNudgeText},
-		{name: "only other asks in the run log", run: []runlog.Event{otherAsked, gxPause}, want: startprompt.StallNudgeText},
+		{name: "asked, no question in the ticket log", run: []runlog.Event{asked}, want: []string{answered, stall}},
+		{name: "asked before the last launch", run: []runlog.Event{asked, launched}, want: []string{stall}},
+		{name: "asked before the last resume", run: []runlog.Event{asked, resumed}, want: []string{stall}},
+		{name: "asked after the last resume", run: []runlog.Event{resumed, asked}, want: []string{answered}},
+		{name: "only other asks in the run log", run: []runlog.Event{otherAsked, gxPause}, want: []string{stall}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -394,8 +407,10 @@ func TestWaitIterationFinished_NudgeTextFollowsTheLatestQuestion(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			waitStallFixture(t, d, one)
-			if got := r.Prompts("iter-01"); !slices.Equal(got, []string{tc.want}) {
+			for range tc.want {
+				waitStallFixture(t, d, one)
+			}
+			if got := r.Prompts("iter-01"); !slices.Equal(got, tc.want) {
 				t.Errorf("prompts = %q, want %q", got, tc.want)
 			}
 		})

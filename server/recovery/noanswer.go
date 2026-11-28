@@ -10,7 +10,8 @@ import (
 
 // NoAnswerNote tells a relaunched agent that its latest question was closed by
 // a resume with no answer, and what to do instead. It is "" for any other
-// ticket. Without it the agent picks an option itself.
+// ticket, including a resumed pause gx raised itself: the agent never asked it.
+// Without the note the agent picks an option itself.
 func NoAnswerNote(t tickets.Ticket) string {
 	evs, err := ticketlog.ReadLog(t.Path)
 	if err != nil {
@@ -21,7 +22,7 @@ func NoAnswerNote(t tickets.Ticket) string {
 		return ""
 	}
 	last := rounds[len(rounds)-1]
-	if last.End == nil || last.End.Type != ticketlog.EventPauseClosed || last.End.Reason != ticketops.CloseResumed {
+	if last.Question.By != "agent" || last.End == nil || last.End.Type != ticketlog.EventPauseClosed || last.End.Reason != ticketops.CloseResumed {
 		return ""
 	}
 	q := ticketlog.QuestionOfEvent(last.Question)

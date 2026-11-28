@@ -43,6 +43,9 @@ func TestNoAnswerNote(t *testing.T) {
 		"closed for another reason": {
 			events: []ticketlog.LogEvent{question(options), {Type: ticketlog.EventPauseClosed, Question: 1, Reason: "adopted"}},
 		},
+		"resumed gx pause": {
+			events: []ticketlog.LogEvent{{Type: ticketlog.EventPauseQuestion, By: "gx", Summary: "zero commit"}, resumed},
+		},
 		"open":        {events: []ticketlog.LogEvent{question(options)}},
 		"no question": {},
 	} {

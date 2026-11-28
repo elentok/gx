@@ -558,28 +558,47 @@ func stallNudgeText(d deps.Deps, o OneIteration, w IterationWorktree, s agentrun
 	return launch
 }
 
-// idleNudgeText is the nudge for a session that has its task. The caller has
-// already ruled out a report, so an answer is one the agent has not yet acted
-// on. A ticket log with no question (or none readable) falls back to the run
-// log: an ask there with no asking status left has been answered.
+// idleNudgeText is the nudge for a session that has its task. The answered text
+// goes out once per answer: after any stall nudge the agent counts as having
+// acted on it. A ticket log with no question (or none readable) falls back to
+// the run log: an ask there with no asking status left has been answered.
 func idleNudgeText(o OneIteration) string {
+	run, _, err := runlog.ReadEvents(o.ScratchDir, o.Epic)
+	if err != nil {
+		run = nil
+	}
+	run = slices.DeleteFunc(run, func(ev runlog.Event) bool { return ev.Ticket != o.Ticket.Identifier })
+	var answeredAt time.Time
 	evs, err := ticketlog.ReadLog(o.Ticket.Path)
-	answered := ticketlog.AnsweredLatest(evs)
-	if err != nil || len(ticketlog.Rounds(evs)) == 0 {
-		answered = askedInRun(o)
+	if rounds := ticketlog.Rounds(evs); err != nil || len(rounds) == 0 {
+		answeredAt = askedInRun(run)
+	} else if ticketlog.AnsweredLatest(evs) {
+		answeredAt = rounds[len(rounds)-1].End.TS
 	}
-	if answered {
-		return startprompt.AnsweredNudgeText
+	nudgedSince := slices.ContainsFunc(run, func(ev runlog.Event) bool {
+		return ev.Type == string(events.StallNudged) && ev.Time.After(answeredAt)
+	})
+	if answeredAt.IsZero() || nudgedSince {
+		return startprompt.StallNudgeText
 	}
-	return startprompt.StallNudgeText
+	return startprompt.AnsweredNudgeText
 }
 
-// askedInRun reports whether the run log holds an ask by the ticket's agent.
-func askedInRun(o OneIteration) bool {
-	evs, _, err := runlog.ReadEvents(o.ScratchDir, o.Epic)
-	return err == nil && slices.ContainsFunc(evs, func(ev runlog.Event) bool {
-		return ev.Ticket == o.Ticket.Identifier && ev.Type == string(events.Paused) && events.Kind(ev.Kind) == events.SelfReported
-	})
+// askedInRun is when the ticket's agent last asked since its latest launch or
+// resume, per the ticket's run-log events; zero when it did not.
+func askedInRun(run []runlog.Event) time.Time {
+	var at time.Time
+	for _, ev := range run {
+		switch events.Type(ev.Type) {
+		case events.IterationStarted, events.Resumed:
+			at = time.Time{}
+		case events.Paused:
+			if events.Kind(ev.Kind) == events.SelfReported {
+				at = ev.Time
+			}
+		}
+	}
+	return at
 }
 
 // agentReported reports whether the ticket carries an agent report: a question
