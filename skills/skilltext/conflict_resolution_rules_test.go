@@ -11,5 +11,6 @@ func TestResolvingMergeConflictsVerifiesKeptSide(t *testing.T) {
 		"`gx-verify` skill on every conflicted file",
 		"*.e2e.ts",
 		"before `git cherry-pick --continue`",
+		"gx brief conflicts --check",
 	)
 }

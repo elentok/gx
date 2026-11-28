@@ -79,10 +79,13 @@ it adds -c e2e/playwright.config.ts, uses the line reporter and runs
 make web-build only when webui/dist/index.html is missing. Bare numbers after
 the test file select flows (playwright disk.e2e.ts 76 77); -g is passed through.
 
-conflicts lists the unmerged files of an in-progress merge or rebase and prints
-each conflict hunk (ours, base, theirs) with line numbers, so no extra Read is
-needed to see both sides (exit 1 while any remain, 0 when none). The base part
-shows when git's conflict style is diff3 or zdiff3.
+conflicts names the commit an in-progress merge or rebase stopped on, lists the
+unmerged files and prints each conflict hunk (ours, base, theirs) with line
+numbers and the line count of each side, so no extra Read is needed to see both
+sides (exit 1 while any remain, 0 when none). The base part shows when git's
+conflict style is diff3 or zdiff3.
+conflicts --check lists the conflict marker lines left in tracked files,
+committed ones included, one line per file (exit 1 while any remain).
 
 failures [log [test]] prints every failing test of a brief log with its full
 text, untrimmed. Without a log path it reads the latest failed run (exit 1
@@ -300,7 +303,14 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		return briefUsageError(c, err.Error())
 	}
 	if args[0] == "conflicts" {
-		if code := brief.Conflicts(dir, c.OutOrStdout()); code != brief.ExitPass {
+		run := brief.Conflicts
+		switch {
+		case slices.Equal(toolArgs, []string{"--check"}):
+			run = brief.CheckConflictMarkers
+		case len(toolArgs) > 0:
+			return briefUsageError(c, "conflicts takes only --check")
+		}
+		if code := run(dir, c.OutOrStdout()); code != brief.ExitPass {
 			return &cmdbase.ExitError{Code: code}
 		}
 		return nil

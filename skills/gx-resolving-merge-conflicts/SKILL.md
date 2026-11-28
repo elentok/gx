@@ -6,9 +6,10 @@ description: "Use when you need to resolve an in-progress git merge/rebase confl
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
 1. **See the current state** of the merge/rebase. Check git history, and the conflicting files.
-   Run `gx brief conflicts`: one call lists the operation, every unmerged file and each conflict
-   hunk (ours, base, theirs) with line numbers, so no extra Read is needed to see both sides. The
-   base part shows with the diff3 or zdiff3 conflict style. Don't hand-build a status command.
+   Run `gx brief conflicts`: one call lists the operation, the commit it stopped on, every
+   unmerged file and each conflict hunk (ours, base, theirs) with line numbers and sizes, so no
+   extra Read is needed to see both sides. The base part shows with the diff3 or zdiff3 conflict
+   style. Don't hand-build a status command.
 
 2. **Find the primary sources** for each conflict. Understand deeply why each change was made, and
    what the original intent was. Read the commit messages, check the PRs, check original tickets
@@ -38,7 +39,8 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
    stated goal and confirm it still holds in the resolved files; a build that passes does not
    show the kept side is the right one.
 
-5. **Finish the merge/rebase.** Stage the resolved files by name (`git add <file>...`), never
+5. **Finish the merge/rebase.** Run `gx brief conflicts --check` to find leftover markers; don't
+   `rg` for them by hand. Stage the resolved files by name (`git add <file>...`), never
    `git add -A` or a directory, then commit. If rebasing, continue the rebase
    process until all commits are rebased.
 
