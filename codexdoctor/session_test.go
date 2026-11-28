@@ -1,6 +1,7 @@
 package codexdoctor
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +19,36 @@ func TestMain(m *testing.M) {
 	if os.Getenv(agentfake.CodexEnv) == "1" {
 		codex.TUICodex()
 	}
-	os.Exit(m.Run())
+	os.Exit(runWithTripwire(m))
+}
+
+// runWithTripwire puts a `codex` first on PATH that only records its launch,
+// and fails the run when any test reached it instead of a fake of its own.
+func runWithTripwire(m *testing.M) int {
+	bin, err := os.MkdirTemp("", "codex-tripwire-")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "codex tripwire:", err)
+		return 1
+	}
+	defer os.RemoveAll(bin)
+	launches := filepath.Join(bin, "launches")
+	script := "#!/bin/sh\necho \"cwd=$PWD args=$*\" >> '" + launches + "'\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o755); err != nil {
+		fmt.Fprintln(os.Stderr, "codex tripwire:", err)
+		return 1
+	}
+	path := bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	if err := os.Setenv("PATH", path); err != nil {
+		fmt.Fprintln(os.Stderr, "codex tripwire:", err)
+		return 1
+	}
+	code := m.Run()
+	got, err := os.ReadFile(launches)
+	if os.IsNotExist(err) {
+		return code
+	}
+	fmt.Fprintf(os.Stderr, "FAIL: a test started `codex` from the caller's PATH (err=%v):\n%s", err, got)
+	return 1
 }
 
 // fakeEnv puts a `codex` script first on PATH. HOME and CODEX_HOME are temp
@@ -344,7 +374,8 @@ func TestImageSlashSession_RecordsANoteAndNeverErrors(t *testing.T) {
 	if !strings.Contains(rec.Note, "/status") {
 		t.Errorf("Note = %q, want the slash outcome", rec.Note)
 	}
-	rec, err = NewDrivers(nil).Session(ImageSlashSession)
+	// A nil env would mean the caller's own PATH, and so a real codex.
+	rec, err = NewDrivers([]string{"PATH=" + t.TempDir()}).Session(ImageSlashSession)
 	if err != nil || !strings.HasPrefix(rec.Note, "could not run") {
 		t.Errorf("no codex: rec.Note=%q err=%v, want a note and no error", rec.Note, err)
 	}
