@@ -139,7 +139,12 @@ func ClaudeDialogCard(req ops.AskHookRequest) []wire.QuestionCard {
 			cq.Kind = "multi-select"
 		}
 		for j, o := range it.Options {
-			cq.Options = append(cq.Options, wire.QuestionCardOption{ID: strconv.Itoa(j + 1), Label: o.Label, Description: o.Description})
+			opt := wire.QuestionCardOption{ID: strconv.Itoa(j + 1), Label: o.Label, Description: o.Description}
+			// Claude's dialog shows no preview on a multi-select question.
+			if !it.MultiSelect {
+				opt.Preview = o.Preview
+			}
+			cq.Options = append(cq.Options, opt)
 		}
 		cq.Options = append(cq.Options, wire.QuestionCardOption{ID: "other", Label: "Other", Text: true})
 		qs[i] = cq

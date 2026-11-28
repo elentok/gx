@@ -94,6 +94,7 @@ func askHookRequestOf(session string, raw []byte) (ops.AskHookRequest, bool) {
 				Options     []struct {
 					Label       string `json:"label"`
 					Description string `json:"description"`
+					Preview     string `json:"preview"`
 				} `json:"options"`
 			} `json:"questions"`
 		} `json:"tool_input"`
@@ -105,7 +106,7 @@ func askHookRequestOf(session string, raw []byte) (ops.AskHookRequest, bool) {
 	for _, q := range in.ToolInput.Questions {
 		wq := ops.AskHookQuestion{Question: q.Question, Header: q.Header, MultiSelect: q.MultiSelect}
 		for _, o := range q.Options {
-			wq.Options = append(wq.Options, ops.AskHookOption{Label: o.Label, Description: o.Description})
+			wq.Options = append(wq.Options, ops.AskHookOption{Label: o.Label, Description: o.Description, Preview: o.Preview})
 		}
 		req.Questions = append(req.Questions, wq)
 	}

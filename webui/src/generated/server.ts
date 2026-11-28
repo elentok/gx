@@ -3004,6 +3004,11 @@ export interface SessionAnswerRequest {
    * Release hands a claude-dialog card back to Claude's terminal dialog.
    */
   release?: boolean;
+  /**
+   * ChatAbout declines a claude-dialog card that has previews so the person
+   * can talk about it first. Only the answers' notes are sent.
+   */
+  chat_about?: boolean;
 }
 /**
  * SessionAnswer is the answer to one question of a card: the picked option id
@@ -3066,6 +3071,10 @@ export interface QuestionCardOption {
    * Text marks a row the person types into: the card needs text before Submit.
    */
   text?: boolean;
+  /**
+   * Preview is the mock or code a single-select option shows beside it.
+   */
+  preview?: string;
 }
 /**
  * QuestionCardQuestion is one question of a card. Kind is yes-no, options,

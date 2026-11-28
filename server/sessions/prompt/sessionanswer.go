@@ -39,6 +39,9 @@ func (p *Prompt) answerHandler(source string) http.HandlerFunc {
 // for its source, and sends the answer: a printed round as the person's prompt,
 // a permission dialog as the digit of the chosen option.
 func (p *Prompt) answerSession(req wire.SessionAnswerRequest, source string) (wire.SessionResult, error) {
+	if req.ChatAbout && req.Source != wire.CardSourceClaudeDialog {
+		return sessions.Refusal(wire.ReasonSessionBadRequest, chatAboutRefusal), nil
+	}
 	switch req.Source {
 	case wire.CardSourceTicketAsk:
 		return p.answerTicketAsk(req, source)

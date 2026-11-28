@@ -128,6 +128,7 @@ type AskQuestion struct {
 type AskOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
+	Preview     string `json:"preview,omitempty"`
 }
 
 // AskScreen is an AskUserQuestion dialog with no hook: the TUI fake draws the

@@ -25,7 +25,7 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
-const askPayload = `{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_use_id":"toolu_1","tool_input":{"questions":[{"question":"Which?","header":"Pick","multiSelect":false,"options":[{"label":"A","description":"first"},{"label":"B","description":"second"}]}]}}`
+const askPayload = `{"hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_use_id":"toolu_1","tool_input":{"questions":[{"question":"Which?","header":"Pick","multiSelect":false,"options":[{"label":"A","description":"first","preview":"a\n  preview"},{"label":"B","description":"second"}]}]}}`
 
 // runAskHook runs the hook command on stdin against client.
 func runAskHook(t *testing.T, client func() (*apiclient.Client, error), stdin string) (stdout string, err error) {
@@ -164,7 +164,8 @@ func TestAskQuestionHook_PrintsTheServersDecision(t *testing.T) {
 			t.Errorf("%s: stdout %q, err %v, want %q", tc.name, out, err, tc.want)
 		}
 		if len(held) != 1 || held[0].ToolUseID != "toolu_1" || len(held[0].Questions) != 1 ||
-			held[0].Questions[0].Header != "Pick" || len(held[0].Questions[0].Options) != 2 || held[0].Questions[0].Options[1].Description != "second" {
+			held[0].Questions[0].Header != "Pick" || len(held[0].Questions[0].Options) != 2 || held[0].Questions[0].Options[1].Description != "second" ||
+			held[0].Questions[0].Options[0].Preview != "a\n  preview" {
 			t.Errorf("%s: registered %+v", tc.name, held)
 		}
 	}

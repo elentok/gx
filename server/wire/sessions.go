@@ -421,6 +421,9 @@ type SessionAnswerRequest struct {
 	LastMessage string          `json:"last_message,omitempty"`
 	// Release hands a claude-dialog card back to Claude's terminal dialog.
 	Release bool `json:"release,omitempty"`
+	// ChatAbout declines a claude-dialog card that has previews so the person
+	// can talk about it first. Only the answers' notes are sent.
+	ChatAbout bool `json:"chat_about,omitempty"`
 }
 
 // SessionAnswer is the answer to one question of a card: the picked option id
@@ -475,6 +478,8 @@ type QuestionCardOption struct {
 	Consequence string `json:"consequence,omitempty"`
 	// Text marks a row the person types into: the card needs text before Submit.
 	Text bool `json:"text,omitempty"`
+	// Preview is the mock or code a single-select option shows beside it.
+	Preview string `json:"preview,omitempty"`
 }
 
 // QuestionCardQuestion is one question of a card. Kind is yes-no, options,

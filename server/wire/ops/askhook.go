@@ -24,6 +24,7 @@ type AskHookQuestion struct {
 type AskHookOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
+	Preview     string `json:"preview,omitempty"`
 }
 
 // What the hook does with the held call.

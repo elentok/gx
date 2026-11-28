@@ -115,8 +115,8 @@ func TestTicketAskCard_QueueAgentListsOnlyTheAsk(t *testing.T) {
 func TestClaudeDialogCard(t *testing.T) {
 	t.Parallel()
 	req := ops.AskHookRequest{Session: "s1", ToolUseID: "toolu_9", Questions: []ops.AskHookQuestion{
-		{Header: "Scope", Question: "Which scope?", Options: []ops.AskHookOption{{Label: "A", Description: "first"}, {Label: "B", Description: "second"}}},
-		{Header: "Extras", Question: "Which extras?", MultiSelect: true, Options: []ops.AskHookOption{{Label: "X", Description: "x desc"}}},
+		{Header: "Scope", Question: "Which scope?", Options: []ops.AskHookOption{{Label: "A", Description: "first", Preview: "a\n  preview"}, {Label: "B", Description: "second"}}},
+		{Header: "Extras", Question: "Which extras?", MultiSelect: true, Options: []ops.AskHookOption{{Label: "X", Description: "x desc", Preview: "dropped"}}},
 		{Header: "Ship", Question: "Ship it?", Options: []ops.AskHookOption{{Label: "Yes"}}},
 	}}
 	got := chat.ClaudeDialogCard(req)
@@ -125,7 +125,7 @@ func TestClaudeDialogCard(t *testing.T) {
 	}
 	other := wire.QuestionCardOption{ID: "other", Label: "Other", Text: true}
 	want := []wire.QuestionCardQuestion{
-		{Kind: "options", Label: "1", Title: "Scope: Which scope?", Options: []wire.QuestionCardOption{{ID: "1", Label: "A", Description: "first"}, {ID: "2", Label: "B", Description: "second"}, other}},
+		{Kind: "options", Label: "1", Title: "Scope: Which scope?", Options: []wire.QuestionCardOption{{ID: "1", Label: "A", Description: "first", Preview: "a\n  preview"}, {ID: "2", Label: "B", Description: "second"}, other}},
 		{Kind: "multi-select", Label: "2", Title: "Extras: Which extras?", Options: []wire.QuestionCardOption{{ID: "1", Label: "X", Description: "x desc"}, other}},
 		{Kind: "options", Label: "3", Title: "Ship: Ship it?", Options: []wire.QuestionCardOption{{ID: "1", Label: "Yes"}, other}},
 	}
