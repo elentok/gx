@@ -290,8 +290,37 @@ func TestBrief_NoTestsRan(t *testing.T) {
 	testutil.WriteFile(t, dir, "x.go", "package empty\n")
 
 	out, code := runBriefCmd(t, dir, "go-test", "./...")
-	if code != 0 || !strings.Contains(out, "no tests ran") {
+	if code != 1 || !strings.HasPrefix(out, "FAIL go-test: no tests ran in ") {
 		t.Fatalf("exit = %d, out:\n%s", code, out)
+	}
+
+	// gx check runs go-test on every changed package, with tests or without.
+	cmdtest.SetEnvFor(t, brief.EnvCheckRun, "run-1")
+	out, code = runBriefCmd(t, dir, "go-test", "./...")
+	if code != 0 || !strings.HasPrefix(out, "PASS go-test: no tests ran in ") {
+		t.Fatalf("under gx check: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_GoTestReportsSkips(t *testing.T) {
+	dir := t.TempDir()
+	testutil.WriteFile(t, dir, "go.mod", "module example.com/skips\n\ngo 1.21\n")
+	testutil.WriteFile(t, dir, "x_test.go", `package skips
+
+import "testing"
+
+func TestReal(t *testing.T) {}
+
+func TestSkipped(t *testing.T) { t.Skip("not set") }
+`)
+
+	out, code := runBriefCmd(t, dir, "go-test", "./...")
+	if code != 0 || !strings.HasPrefix(out, "PASS go-test: 1 tests in 1 packages, 1 skipped in ") {
+		t.Errorf("one skip: exit = %d, out:\n%s", code, out)
+	}
+	out, code = runBriefCmd(t, dir, "go-test", "-run", "^TestSkipped$", "./...")
+	if code != 1 || !strings.HasPrefix(out, "FAIL go-test: no tests ran, 1 skipped in ") {
+		t.Errorf("only skips: exit = %d, out:\n%s", code, out)
 	}
 }
 

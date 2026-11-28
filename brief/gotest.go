@@ -118,7 +118,7 @@ const goTimeoutPanic = "panic: test timed out"
 // Parse counts finished tests and packages from the -json stream and collects
 // the failure units. Lines that are not JSON are ignored.
 func (GoTest) Parse(out []byte, _ int) Outcome {
-	tests := 0
+	tests, skipped := 0, 0
 	var ran []string
 	var durations map[string]int64
 	var parents []string
@@ -157,6 +157,11 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			} else if !isGoTestNoise(l) {
 				p.testOutput[ev.Test] = append(p.testOutput[ev.Test], l)
 			}
+		case "skip":
+			// A skip with no test is a package without test files.
+			if ev.Test != "" {
+				skipped++
+			}
 		case "pass", "fail":
 			p := pkg(ev.Package)
 			if ev.Test == "" {
@@ -188,7 +193,10 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	}
 
 	var failures []Unit
+	var timedOut []string
+	timeoutFailures := 0
 	for _, p := range order {
+		before := len(failures)
 		stuck := goTimeoutUnits(p.name, p.timeout, p.testOutput)
 		leaves := len(stuck)
 		failures = append(failures, stuck...)
@@ -206,12 +214,25 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			// The package failed without a failing test, such as a panic in TestMain.
 			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: strings.Join(p.output, "\n"), Kind: KindPackageFailed})
 		}
+		if p.failed && p.timeout != nil {
+			timedOut = append(timedOut, p.name+" timed out after "+strings.TrimPrefix(p.timeout[0], goTimeoutPanic+" after "))
+			// Without a stuck test, the package's own unit stands for the timeout.
+			explained := len(stuck)
+			if explained == 0 && len(failures) > before {
+				explained = 1
+			}
+			timeoutFailures += explained
+		}
 	}
 	return Outcome{
 		Units:    tests,
 		Summary:  fmt.Sprintf("%d tests in %d packages", tests, len(finished)),
 		Failures: failures,
 		Tests:    ran,
+		Skipped:  skipped,
+
+		TimedOut:      strings.Join(timedOut, ", "),
+		OtherFailures: len(failures) - timeoutFailures,
 
 		TestDurations: durations,
 	}

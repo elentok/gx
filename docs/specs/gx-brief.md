@@ -114,7 +114,10 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
 - The report lists units under their package (Go) or file (vitest, tsc), so the reader sees where each one lives.
 - The cut text always says how much was cut, so the agent knows to search the log.
 - Non-zero exit with nothing parsed (for example a panic before any test starts, a crashed reporter, or output in an unknown shape): exit 1, the first 10 raw lines, and the log path.
-- When the tool exits 0 but zero tests ran (no Go test files, or vitest found no tests), the exit code stays 0 and the result line says "no tests ran" instead of a count.
+- When the tool exits 0 but zero tests ran, the result line says "no tests ran" instead of a count.
+  - `go-test` fails then (exit 1), also when every test skipped itself. Under `gx check` it passes, because check tests changed packages that may have no tests. A `-run` that matches nothing fails there too.
+  - Other tools (vitest found no tests) keep exit 0.
+- A `go-test` package that hits its time limit is summarised as "<package> timed out after <d>", with the count of any other failures, not as "N failed".
 - Logs have no size cap. The 14-day sweep is the only limit.
 - A child process killed by a signal counts as a failure: exit 1, and the log keeps the partial output. When `brief` itself gets an interrupt, it forwards the signal to the child, waits for it, and writes the log and the index line before it exits.
 - Exit codes:
@@ -124,7 +127,7 @@ The skills gx-verify, gx-implement and gx-merge call `gx brief` in place of the 
 
 ### Pass and fail lines
 
-- A pass is one line: result, counts, and the run duration. The log path is still the last line, so a pass is two lines in total.
+- A pass is one line: result, counts (with the skipped `go-test` tests, if any), and the run duration. The log path is still the last line, so a pass is two lines in total.
 - After a `go-test` or `vitest` failure, `brief` prints a "re-run only the failing tests" line before the log path. It is a ready-to-copy `gx brief` command with the tool's own filter flags (`-run` with an anchored pattern for Go, a name filter for vitest).
   - It covers all failing tests, including those listed by name only, and keeps the caller's other arguments and `-C`.
   - A build-error unit has no test name, so a run with only build errors prints no such line.

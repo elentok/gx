@@ -152,6 +152,13 @@ type Outcome struct {
 	Unhandled string
 	// NoMatch is a passing run whose -run filter matched no test.
 	NoMatch bool
+	// Skipped counts the tests that skipped themselves; Units leaves them out.
+	Skipped int
+	// TimedOut names the packages that hit their time limit, such as
+	// "pkg timed out after 1m0s". Empty when none did.
+	TimedOut string
+	// OtherFailures counts the Failures that no timeout explains.
+	OtherFailures int
 	// LogPath is the run's log file; empty when none was created.
 	LogPath string
 	// Err is why the run could not execute (exit 2); empty otherwise.
@@ -433,7 +440,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	entry.nameTests(tool.Name(), runDir)
 	outcome.Tests = slices.Clone(entry.Tests)
 	outcome.TestDurations = entry.TestDurations
-	outcome.NoMatch = exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 && runFilter(tool, o.Args) != ""
+	outcome.NoMatch = exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != ""
 	if err := appendIndex(indexPath, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
 	}
@@ -575,7 +582,14 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 				fmt.Fprintf(o.Out, "hint: test paths are relative to the -C directory (%s), not the repo root\n", o.CDir)
 			}
 		} else {
-			fmt.Fprintf(o.Out, "FAIL %s: %d failed in %s\n", tool.Name(), len(outcome.Failures), dur)
+			summary := fmt.Sprintf("%d failed", len(outcome.Failures))
+			if outcome.TimedOut != "" {
+				summary = outcome.TimedOut
+				if outcome.OtherFailures > 0 {
+					summary += fmt.Sprintf(", %d other failed", outcome.OtherFailures)
+				}
+			}
+			fmt.Fprintf(o.Out, "FAIL %s: %s in %s\n", tool.Name(), summary, dur)
 			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, logHint(tool, e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
 			rerun := outcome.Failures
 			if o.BaseRef != "" {
@@ -588,7 +602,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		return ExitFail
 	case len(outcome.Listing) > 0:
 		fmt.Fprintf(o.Out, "LIST %s: %d tests\n%s\n%s\n", tool.Name(), len(outcome.Listing), strings.Join(outcome.Listing, "\n"), e.Log)
-	case outcome.Units == 0 && runFilter(tool, o.Args) != "":
+	case outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != "":
 		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
 		if o.BaseRef != "" {
 			fmt.Fprintln(o.Out, NotOnBaseMessage)
@@ -596,13 +610,28 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail
 	case outcome.Units == 0:
-		fmt.Fprintf(o.Out, "PASS %s: no tests ran in %s\n%s\n", tool.Name(), dur, e.Log)
+		// A `go test` that ran nothing is usually a wrong package or a swallowed
+		// flag. gx check is exempt: it tests changed packages that may have no
+		// tests.
+		result, code := "PASS", ExitPass
+		if _, isGo := tool.(GoTest); isGo && o.CheckRun == "" {
+			result, code = "FAIL", ExitFail
+		}
+		fmt.Fprintf(o.Out, "%s %s: no tests ran%s in %s\n%s\n", result, tool.Name(), skipNote(outcome), dur, e.Log)
+		return code
 	default:
-		fmt.Fprintf(o.Out, "PASS %s: %s in %s\n", tool.Name(), outcome.Summary, dur)
+		fmt.Fprintf(o.Out, "PASS %s: %s%s in %s\n", tool.Name(), outcome.Summary, skipNote(outcome), dur)
 		renderSlowest(tool, o.Out, outcome.TestDurations, false)
 		fmt.Fprintln(o.Out, e.Log)
 	}
 	return ExitPass
+}
+
+func skipNote(o Outcome) string {
+	if o.Skipped == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d skipped", o.Skipped)
 }
 
 // logHint is how a cut notice points at the log: a go test log is JSON, so its
