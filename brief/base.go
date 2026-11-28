@@ -9,6 +9,9 @@ import (
 	"github.com/elentok/gx/git"
 )
 
+// ErrDirNotOnBase is AddBase's error when the base lacks the caller's directory.
+var ErrDirNotOnBase = errors.New("does not exist on the base")
+
 // Base is a throwaway checkout of the commit a branch left its target at.
 type Base struct {
 	// Dir is the caller's directory inside the checkout.
@@ -56,7 +59,7 @@ func AddBase(dir, ref string) (Base, error) {
 		return errors.Join(err, os.RemoveAll(tmp))
 	}}
 	if info, err := os.Stat(b.Dir); err != nil || !info.IsDir() {
-		return Base{}, errors.Join(fmt.Errorf("%s does not exist on the base %s", sub, short), b.Remove())
+		return Base{}, errors.Join(fmt.Errorf("%s %w %s", sub, ErrDirNotOnBase, short), b.Remove())
 	}
 	return b, nil
 }

@@ -5,6 +5,7 @@ package brief
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -104,6 +105,9 @@ trunk gx check runs and the current streak, the tests that failed then passed
 on one tree, and p50/p95 per test. It always exits 0 (2 when the data cannot
 be read).
 
+sort-failure <test> [package] reruns one failing Go test on the branch and on
+the merge-base and prints the verdict; see gx brief sort-failure --help.
+
 go-test and vitest take --repeat N [--parallel M]: N runs of the tool, one
 process and one log per run, under the proc-cap protection. It prints
 "N runs: P passed, F failed" and the log path of the first failing run last.
@@ -143,7 +147,7 @@ command with that package's -C.
 			return runBrief(c, d, args)
 		},
 	}
-	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d), newLog(d)} {
+	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d), newLog(d), newSortFailure(d)} {
 		delegateDirect(d, sub)
 		cmd.AddCommand(sub)
 	}
@@ -171,6 +175,20 @@ func delegateDirect(d Deps, sub *cobra.Command) {
 		}
 		return onFlagError(c, flagErr)
 	})
+}
+
+// runOptions are the options of a tool run in dir, before its args are set.
+func runOptions(d Deps, dir, cDir string, out io.Writer) (brief.Options, error) {
+	stateDir, err := d.Dirs().StateDir()
+	if err != nil {
+		return brief.Options{}, err
+	}
+	dataDir, err := d.Dirs().DataDir()
+	if err != nil {
+		return brief.Options{}, err
+	}
+	return brief.Options{Dir: dir, CDir: cDir, DataDir: dataDir, StateDir: stateDir, Out: out,
+		Env: d.Env.Env, CheckRun: d.Dirs().Getenv(brief.EnvCheckRun), CheckKind: d.Dirs().Getenv(brief.EnvCheckKind), Sample: d.Sample}, nil
 }
 
 // briefUsageError prints one line and exits 2, so exit 1 keeps meaning "the
@@ -287,17 +305,17 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		}
 		return nil
 	}
-	stateDir, err := d.Dirs().StateDir()
-	if err != nil {
-		return err
-	}
 	if args[0] == goCleanCache {
+		stateDir, err := d.Dirs().StateDir()
+		if err != nil {
+			return err
+		}
 		if code := brief.GoCleanCache(dir, stateDir, d.Env.Env, d.CacheGate, c.OutOrStdout()); code != brief.ExitPass {
 			return &cmdbase.ExitError{Code: code}
 		}
 		return nil
 	}
-	dataDir, err := d.Dirs().DataDir()
+	o, err := runOptions(d, dir, cFlag, c.OutOrStdout())
 	if err != nil {
 		return err
 	}
@@ -308,8 +326,7 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	if rep.n > 0 && args[0] != "go-test" && args[0] != "vitest" {
 		return briefUsageError(c, "--repeat works only with go-test and vitest")
 	}
-	o := brief.Options{Dir: dir, Args: toolArgs, CDir: cFlag, DataDir: dataDir, StateDir: stateDir, Out: c.OutOrStdout(),
-		Env: d.Env.Env, CheckRun: d.Dirs().Getenv(brief.EnvCheckRun), CheckKind: d.Dirs().Getenv(brief.EnvCheckKind), Sample: d.Sample}
+	o.Args = toolArgs
 	var code int
 	switch {
 	case onBase:

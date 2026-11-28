@@ -5,12 +5,21 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 **More than 10 failing tests in one run?** Skip the steps below and use
 [Many failures at once](#many-failures-at-once). With 10 or fewer, use these steps.
 
-1. Rerun **only that test** 3 times through `gx brief` (Go: `gx brief go-test -count=1 -run
-   '^TestName$' ./pkg`). Any pass makes it a **flake**.
-2. If it failed all 3 times, run it on the base: `gx brief <tool> --base <target> ...` (Go: `gx
-   brief go-test --base main -run '^TestName$' ./pkg`; also `vitest` and `playwright`). It first
-   prints the open follow-ups that name the test, then runs at `git merge-base <target> HEAD` in a
-   temporary worktree that it removes. Do not build one by hand.
+**A Go test:** run `gx brief sort-failure TestName ./pkg` (add `--base <target>` when the target
+is not the repo's trunk). It does both steps below and prints one verdict:
+
+- `flake` or `flake on base`: a **flake**.
+- `fails on base too`: a **pre-existing failure**, if the base log shows the same failure.
+- `fails on branch only`: a **branch fault**.
+- `not on base`: a **branch fault**, unless its log shows the base failed for another reason.
+- Exit 1 (zero tests ran) or 2: there is no verdict. Fix that before you sort the test.
+
+**Any other test:**
+
+1. Rerun **only that test** 3 times through `gx brief`. Any pass makes it a **flake**.
+2. If it failed all 3 times, run it on the base: `gx brief <tool> --base <target> ...` (`vitest`
+   and `playwright`). It first prints the open follow-ups that name the test, then runs at
+   `git merge-base <target> HEAD` in a temporary worktree that it removes. Do not build one by hand.
    - It fails the same way there: a **pre-existing failure**.
    - It passes there: a **branch fault**.
    - `the test does not exist on the base`: a **branch fault**.

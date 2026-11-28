@@ -133,7 +133,8 @@ A new config key must reach the settings page or be excluded with a reason:
 - `gx brief` tools: `go-test`, `go-build`, `go-vet`, `vitest`, `tsc`, `biome`, `playwright`,
   `web-build`, `conflicts`. Any other name exits 2 with `unknown tool`. Use
   `gx brief go-build ./...` and `gx brief go-vet ./cmd/...`, never `go build ./... | tail`. Use
-  `gx brief web-build`, never `make web-build | tail`.
+  `gx brief web-build`, never `make web-build | tail`. Sort a failing Go test with
+  `gx brief sort-failure <test> <pkg>`.
 - Quiet web runs, from anywhere in the repo (always pass `-C webui`; the shell cwd persists between
   calls, so never `cd webui`):
   - `gx brief -C webui vitest src/epic`
