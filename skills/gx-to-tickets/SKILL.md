@@ -394,9 +394,8 @@ non-empty `## Test seams`, a `## Where to look`, and a window at or under the ca
 "consider splitting" line for a ticket with 5 or more acceptance criteria and 5 or more files; that
 line never refuses a publish.
 
-Add `--dry-run` first to print the IDs it would assign without writing anything. Opening the epic is
-the very last step, after the Summary, `ensure-code-review` and `ensure-verify` (see the end of this
-step).
+Add `--dry-run` first to print the IDs it would assign, without writing. Opening the epic is the
+very last step, after the Summary, `ensure-code-review` and `ensure-verify` (end of this step).
 
 The manifest is a YAML list with one entry per ticket. Each entry has these fields:
 
@@ -410,10 +409,11 @@ The manifest is a YAML list with one entry per ticket. Each entry has these fiel
   archives them last as `promoted`.
 - `body`: the ticket body, from the per-ticket template below.
 
-To refer to another ticket from a body, write `{{slug}}`. `publish` replaces it with that ticket's
-ID. To write a literal placeholder, quote it as `\{{`. Write the manifest to a scratchpad file
-with Write; never a heredoc, never edit a ticket file by path (see "Write a body once" in the
-tracker).
+To refer to another ticket from a body, write `{{slug}}`; `publish` replaces it with that ticket's
+ID. Name only tickets your entry is blocked by (describe a later one in words), or `publish` refuses
+unless `--allow-unordered-refs`; `verify` and `code-review` bodies are exempt. Quote a literal as
+`\{{`. Write the manifest to a scratchpad file with Write; never a heredoc, never edit a ticket file
+by path (see "Write a body once" in the tracker).
 
 Always write a `## Summary` on the epic as part of publishing. Never skip it, never block publishing
 on it, and never copy a map Destination into it:

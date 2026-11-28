@@ -190,6 +190,47 @@ func orderEntries(entries []ManifestEntry) ([]ManifestEntry, error) {
 	return out, nil
 }
 
+// UnorderedRef is a body {{slug}} naming an entry the referrer is not blocked by.
+type UnorderedRef struct{ From, To string }
+
+// UnorderedRefs lists, once per pair, the references to an entry that is not
+// reachable through the referrer's blocked_by: the scheduler could run the two
+// in parallel. Verify and code-review referrers are skipped, as the scheduler
+// already runs them after the rest. It is not part of ParseManifest, so that
+// claim lint never refuses over it.
+func (m *Manifest) UnorderedRefs() []UnorderedRef {
+	blockers := map[string][]string{}
+	for _, e := range m.Entries {
+		blockers[e.Slug] = e.BlockedBy
+	}
+	var out []UnorderedRef
+	for _, e := range m.Entries {
+		if t := schema.TicketType(e.Type); t == schema.TypeVerify || t == schema.TypeCodeReview {
+			continue
+		}
+		// Seeded with the entry itself, and grows with every reported pair, so
+		// that neither is reported (again).
+		seen := map[string]bool{}
+		var reach func(slug string)
+		reach = func(slug string) {
+			if !seen[slug] {
+				seen[slug] = true
+				for _, ref := range blockers[slug] {
+					reach(ref)
+				}
+			}
+		}
+		reach(e.Slug)
+		for _, match := range placeholderRe.FindAllStringSubmatch(e.Body, -1) {
+			if s := match[1]; s != "" && s != CommitSlug && !seen[s] {
+				seen[s] = true
+				out = append(out, UnorderedRef{From: e.Slug, To: s})
+			}
+		}
+	}
+	return out
+}
+
 // RenderManifestBody returns body with each {{slug}} replaced by ids[slug] and `\{{`
 // turned into a literal `{{`. {{commit}} and other brace forms pass through.
 func RenderManifestBody(body string, ids map[string]string) string {

@@ -250,6 +250,29 @@ func TestPublishManifestRefusalsWriteNothing(t *testing.T) {
 	}
 }
 
+func TestPublishUnorderedRefs(t *testing.T) {
+	d, project, manifest := setupPublish(t)
+	writeTicketFile(t, filepath.Join(filepath.Dir(manifest), "a.md"), "# a\n\nsee {{b}} and {{c}}\n"+shapeSections)
+
+	for _, extra := range [][]string{nil, {"--dry-run"}} {
+		err := execute(t, append([]string{"tickets", "publish", "mine:e", "--manifest", manifest}, extra...), d)
+		if err == nil {
+			t.Fatalf("%v: publish succeeded", extra)
+		}
+		for _, want := range []string{"a: body refers to {{b}}", "a: body refers to {{c}}", "--allow-unordered-refs"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%v: error missing %q: %v", extra, want, err)
+			}
+		}
+		noEpic(t, project)
+	}
+
+	mustPublish(t, d, manifest, "--allow-unordered-refs")
+	if got := issueNames(t, project, "e"); len(got) != 3 {
+		t.Errorf("issues = %v, want 3", got)
+	}
+}
+
 // publishLint publishes one ticket of type typ with the given body.
 func publishLint(t *testing.T, typ, body string, extra ...string) (d Deps, project string, err error) {
 	t.Helper()

@@ -3,6 +3,7 @@ package ticketspec
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -117,6 +118,43 @@ func TestParseManifest_BareNumberIsExistingID(t *testing.T) {
 	// An unquoted YAML number reads the same way.
 	if _, err := ParseManifest(writeManifest(t, entry("a", "[07]"), bodiesFor("a")), []string{"07"}); err != nil {
 		t.Fatalf("unquoted 07: %v", err)
+	}
+}
+
+func TestUnorderedRefs(t *testing.T) {
+	typed := func(slug, ticketType, blockedBy string) string {
+		return strings.Replace(entry(slug, blockedBy), "type: implement", "type: "+ticketType, 1)
+	}
+	tests := []struct {
+		name  string
+		yaml  string
+		aBody string
+		want  []string // referenced slugs reported for "a", in body order
+	}{
+		{"direct edge", entry("a", "[b]") + entry("b", "") + entry("c", ""), "see {{b}}", nil},
+		{"transitive edge", entry("a", "[b]") + entry("b", "['07', c]") + entry("c", ""), "see {{c}}", nil},
+		{"missing edges, one line per pair", entry("a", "") + entry("b", "") + entry("c", ""), "{{c}} {{b}} {{c}}", []string{"c", "b"}},
+		{"reference to a dependent", entry("a", "") + entry("b", "[a]") + entry("c", ""), "see {{b}}", []string{"b"}},
+		{"self, commit and escaped", entry("a", "") + entry("b", "") + entry("c", ""), `{{a}} {{commit}} \{{b}}`, nil},
+		{"verify referrer", typed("a", "verify", "") + entry("b", "") + entry("c", ""), "see {{b}}", nil},
+		{"code-review referrer", typed("a", "code-review", "") + entry("b", "") + entry("c", ""), "see {{b}}", nil},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			bodies := bodiesFor("b", "c")
+			bodies["a.md"] = tc.aBody
+			m, err := ParseManifest(writeManifest(t, tc.yaml, bodies), []string{"07"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want []UnorderedRef
+			for _, s := range tc.want {
+				want = append(want, UnorderedRef{From: "a", To: s})
+			}
+			if got := m.UnorderedRefs(); !slices.Equal(got, want) {
+				t.Fatalf("refs = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

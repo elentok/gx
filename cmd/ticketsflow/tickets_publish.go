@@ -50,6 +50,7 @@ type plannedTicket struct {
 type publishOptions struct {
 	DryRun, JSON                                         bool
 	AllowClaimMisses, AllowCheckMisses, AllowFileOverlap bool
+	AllowUnorderedRefs                                   bool
 }
 
 type publishPlan struct {
@@ -66,6 +67,8 @@ type publishPlan struct {
 	// canon is the lenient form of the resolveFrom: an address that does not
 	// resolve is compared as written.
 	canon func(string) string
+	// UnorderedRefs is empty under --allow-unordered-refs.
+	UnorderedRefs []ticketspec.UnorderedRef
 }
 
 // resolveFrom turns a manifest `from:` address into its canonical form, or
@@ -118,6 +121,16 @@ var publishPreWriteChecks = []func(*publishPlan) []error{
 	checkPublishShape,
 	checkGroupCriteria,
 	checkFileOverlap,
+	checkUnorderedRefs,
+}
+
+// checkUnorderedRefs refuses a body that names a sibling it is not blocked by.
+func checkUnorderedRefs(p *publishPlan) []error {
+	var errs []error
+	for _, r := range p.UnorderedRefs {
+		errs = append(errs, fmt.Errorf("%s: body refers to {{%s}}, which does not block it; add %s to blocked_by or pass --allow-unordered-refs", r.From, r.To, r.To))
+	}
+	return errs
 }
 
 // checkFileOverlap refuses a new ticket that could run at the same time as
@@ -238,6 +251,9 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
 		Promoted:         map[string][]string{},
+	}
+	if !opts.AllowUnorderedRefs {
+		plan.UnorderedRefs = m.UnorderedRefs()
 	}
 	plan.canon = func(addr string) string {
 		if canon, err := resolve(addr); err == nil {
@@ -543,6 +559,7 @@ func newTicketsPublishCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&opts.AllowClaimMisses, "allow-claim-misses", false, "publish even when the claim lint finds a miss in an implement or research ticket")
 	cmd.Flags().BoolVar(&opts.AllowCheckMisses, "allow-check-misses", false, "publish even when an implement ticket lacks ## Test seams or ## Where to look, or its window is over the split limit")
 	cmd.Flags().BoolVar(&opts.AllowFileOverlap, ticketspec.AllowFileOverlapFlag, false, "publish even when unchained implement tickets name the same file in ## Where to look or ## Test seams")
+	cmd.Flags().BoolVar(&opts.AllowUnorderedRefs, "allow-unordered-refs", false, "publish even when a body refers to a {{slug}} that is not in the ticket's blocked_by chain")
 	cmd.Flags().BoolVar(&opts.JSON, "json", false, "emit [{slug, address, window}] JSON instead of a table")
 	return cmd
 }
