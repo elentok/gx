@@ -1,32 +1,19 @@
-import { useCallback, useMemo, useSyncExternalStore } from "react"
+import { useCallback, useMemo } from "react"
 import type { TicketDetail } from "../generated/server"
 import type { Answer } from "../ui/question-sheet/round"
+import { createKeyedStore } from "./keyedStore"
 
-// The unsent answer per ticket, in memory only: it outlives the answer page (leaving and coming
-// back) but a reload clears it. It remembers the question (round seq) it belongs to; the state
-// token moves on activity within one question and must not drop the pick.
+// The unsent answer per ticket. It outlives the answer page (leaving and coming back). It remembers
+// the question (round seq) it belongs to; the state token moves on activity within one question and
+// must not drop the pick.
 type Draft = { answer: Answer; state: string | undefined }
 
-const drafts = new Map<string, Draft>()
-const listeners = new Set<() => void>()
-const emit = () => {
-  for (const l of listeners) l()
-}
+const drafts = createKeyedStore<Draft>()
 
-const subscribe = (l: () => void) => {
-  listeners.add(l)
-  return () => void listeners.delete(l)
-}
-
-export function clearDraft(address: string) {
-  if (drafts.delete(address)) emit()
-}
+export const clearDraft = (address: string) => drafts.delete(address)
 
 /** For tests: forget every draft. */
-export const clearDrafts = () => {
-  drafts.clear()
-  emit()
-}
+export const clearDrafts = () => drafts.clear()
 
 /** The draft for the question a detail shows. */
 export const useQuestionDraft = ({ address, latest }: TicketDetail) =>
@@ -40,20 +27,13 @@ export function useDraft(
   address: string,
   state: string | undefined,
 ): [Answer, (a: Answer) => void] {
-  const stored = useSyncExternalStore(
-    subscribe,
-    () => drafts.get(address),
-    () => undefined,
-  )
+  const stored = drafts.useValue(address)
   const answer = useMemo<Answer>(
     () => (stored && stored.state === state ? stored.answer : { note: stored?.answer.note }),
     [stored, state],
   )
   const set = useCallback(
-    (a: Answer) => {
-      drafts.set(address, { answer: a, state })
-      emit()
-    },
+    (a: Answer) => drafts.set(address, { answer: a, state }),
     [address, state],
   )
   return [answer, set]

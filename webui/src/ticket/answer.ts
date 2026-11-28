@@ -1,4 +1,5 @@
 import { apiFetch } from "../apiFetch"
+import { RoundOpen } from "../generated/server"
 import { isAnswered, type Answer } from "../ui/question-sheet/round"
 
 export interface AnswerBody {
@@ -47,32 +48,30 @@ export function sentOf(
 /** Whether the send reached an agent that had already finished, so no answer was recorded. */
 export const wasAdopted = (sent: Sent | null): boolean => sent?.outcome === OutcomeAdopted
 
-export const HowAnswer = "answer"
+/** The answer was a person's, sent from the web, not a recovery verb's. */
+const HowAnswer = "answer"
 
-/** Whether the round was closed by a person answering it on the web (not by a recovery verb). */
-export const answeredByPerson = (latest: { answer?: { how?: string } } | null | undefined) =>
-  latest?.answer?.how === HowAnswer
+export const hasOpenQuestion = (detail: { latest?: { outcome: string } | null }): boolean =>
+  detail.latest?.outcome === RoundOpen
 
-/** Whether the answered round shows the "Answer sent" card: a person's answer or an adopted send. */
-export const showsSentCard = (
-  latest: { answer?: { how?: string } } | null | undefined,
-  sent: Sent | null,
-) => answeredByPerson(latest) || wasAdopted(sent)
+export type AnsweredView = "none" | "sent-card" | "compact"
 
 /**
- * The one rule for whether a round shows an answered card. A person's answer shows while it is
- * queued or while this page knows the send; a delivered answer claims the ticket again, so a reload
- * drops the card. A recovery verb's answer always shows, in the old compact layout. An adopted send
- * records no answer but shows too.
+ * The one rule for which answered card the latest round shows. "sent-card" is the "Answer sent"
+ * card: a person's answer, shown while it is queued or while this page knows the send (a delivered
+ * answer claims the ticket again, so a reload drops it), or an adopted send, which records no answer
+ * of its own. "compact" is a recovery verb's answer, which always shows.
  */
-export const isAnsweredRound = (
+export function answeredView(
   detail: { answered: boolean; latest?: { seq: number; answer?: { how?: string } } | null },
   sent: Sent | null,
-): boolean => {
+): AnsweredView {
   const { latest } = detail
-  if (wasAdopted(sent)) return true
-  if (!latest?.answer) return false
-  return !answeredByPerson(latest) || detail.answered || sent?.seq === latest.seq
+  if (!latest) return "none"
+  if (wasAdopted(sent)) return "sent-card"
+  if (!latest.answer) return "none"
+  if (latest.answer.how !== HowAnswer) return "compact"
+  return detail.answered || sent?.seq === latest.seq ? "sent-card" : "none"
 }
 
 /** Free text needs its text; every other kind is a choice. */

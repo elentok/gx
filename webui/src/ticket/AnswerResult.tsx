@@ -4,14 +4,7 @@ import { useOnChange } from "../hooks"
 import type { TicketDetail } from "../generated/server"
 import { Markdown } from "../markdown/Markdown"
 import { Button } from "../ui/button/Button"
-import {
-  OutcomeAdopted,
-  OutcomeQueued,
-  isAnsweredRound,
-  showsSentCard,
-  type Sent,
-  wasAdopted,
-} from "./answer"
+import { OutcomeAdopted, OutcomeQueued, answeredView, type Sent, wasAdopted } from "./answer"
 
 const dim = { fontSize: "xs", color: "text.dim" } as const
 // The answer and the note of the sent card, with the mock's green accent bar.
@@ -179,11 +172,12 @@ export function AnswerResult({ detail, sent }: { detail: TicketDetail; sent: Sen
     { immediate: true },
   )
 
-  // An adopted send records no answer, and the round it answered may no longer be the latest.
-  if (!latest || !isAnsweredRound(detail, sent)) return null
+  const view = answeredView(detail, sent)
+  if (!latest || view === "none") return null
   const note = latest.answer?.note
+  // An adopted send records no answer, and the round it answered may no longer be the latest.
   const shown = sent && (wasAdopted(sent) || sent.seq === latest.seq) ? status(sent) : null
-  if (showsSentCard(latest, sent)) return <SentCard detail={detail} sent={sent} shown={shown} />
+  if (view === "sent-card") return <SentCard detail={detail} sent={sent} shown={shown} />
   // A round a recovery verb closed (how: "resume") keeps this compact layout: it was never
   // answered by a person, so it must not read "Answer sent".
   const toggle = cut || !!latest.handoff || open

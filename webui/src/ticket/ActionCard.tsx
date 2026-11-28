@@ -1,14 +1,12 @@
 import { Box, Text } from "@chakra-ui/react"
 import { ActionAnswer, type TicketDetail } from "../generated/server"
-import { isAnsweredRound, showsSentCard, type Sent } from "./answer"
+import { answeredView, hasOpenQuestion, type Sent } from "./answer"
 import { AskedCard } from "./AskedCard"
 import { PermissionCard } from "./PermissionCard"
 import { canCancel, isRecoverAction } from "./recover"
 import { RecoveryActions } from "./RecoveryActions"
 import { TaskCard } from "./TaskCard"
-import { TicketReading } from "./TicketReading"
-
-const hasOpenQuestion = (detail: TicketDetail) => detail.latest?.outcome === "open"
+import { AgentNotes, EarlierRounds, TicketReading } from "./TicketReading"
 
 /** Whether anything on the page asks a person to act, or shows what they just did. */
 export function needsActionCard(detail: TicketDetail, sent: Sent | null): boolean {
@@ -81,31 +79,18 @@ export function ActionCard({
   }
 
   // The answer form lives on the answer page. Right after a send the cached detail still shows the
-  // question as open, so the card stays hidden for the seq the sent store knows.
-  const answerable =
+  // question as open, so the card stays hidden for the seq the sent store knows. The compact card
+  // asks the question itself, with the recovery buttons inside the question card.
+  const compact =
     detail.actions.includes(ActionAnswer) &&
     hasOpenQuestion(detail) &&
     sent?.seq !== detail.latest?.seq
 
-  if (answerable) {
-    return (
-      <Box role="group" aria-label="Action card" mt="4">
-        <TaskCard detail={detail} />
-        <PermissionCard detail={detail} onDone={refetch} onStale={refetch} />
-        <TicketReading
-          detail={detail}
-          sent={sent}
-          card={<AskedCard detail={detail} onDone={refetch} onStale={refetch} />}
-        />
-      </Box>
-    )
-  }
-
-  // The green Answer sent card is the only bordered element, so the outer frame goes.
-  const sentCard =
-    !!detail.latest && isAnsweredRound(detail, sent) && showsSentCard(detail.latest, sent)
+  const view = answeredView(detail, sent)
+  const permission = <PermissionCard detail={detail} onDone={refetch} onStale={refetch} />
   return (
-    <Box {...(sentCard ? frameless : cardProps)}>
+    // The green Answer sent card is the only bordered element, so the outer frame goes.
+    <Box {...(compact || view === "sent-card" ? frameless : cardProps)}>
       {/* A self-reported pause shows its question below, so its text is left out. */}
       {detail.pause_text && !hasOpenQuestion(detail) && (
         <Text color="tone.paused.fg" whiteSpace="pre-wrap">
@@ -113,9 +98,22 @@ export function ActionCard({
         </Text>
       )}
       <TaskCard detail={detail} />
-      <TicketReading detail={detail} sent={sent} />
-      <PermissionCard detail={detail} onDone={refetch} onStale={refetch} />
-      <RecoveryActions detail={detail} onDone={refetch} onStale={refetch} />
+      {compact && permission}
+      {compact && view === "none" ? (
+        <Box mt="4" display="flex" flexDirection="column" gap="4">
+          <AgentNotes detail={detail} />
+          <AskedCard detail={detail} onDone={refetch} onStale={refetch} />
+          <EarlierRounds detail={detail} />
+        </Box>
+      ) : (
+        <TicketReading detail={detail} sent={sent} />
+      )}
+      {!compact && (
+        <>
+          {permission}
+          <RecoveryActions detail={detail} onDone={refetch} onStale={refetch} />
+        </>
+      )}
     </Box>
   )
 }

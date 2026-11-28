@@ -1,5 +1,6 @@
 import { useReducer } from "react"
 import { ActionAnswer, type TicketDetail } from "../generated/server"
+import { hasOpenQuestion } from "./answer"
 import type { DetailState } from "./detail"
 
 const ELSEWHERE = "This question was answered elsewhere"
@@ -59,7 +60,7 @@ function staleBanner(
   // A refusal whose refetch still shows the same open round has no better reason than changed.
   if (offers(detail)) return refused ? CHANGED : null
   if (form) return ELSEWHERE
-  return detail.latest?.outcome === "open" ? ON_TICKET_PAGE : ELSEWHERE
+  return hasOpenQuestion(detail) ? ON_TICKET_PAGE : ELSEWHERE
 }
 
 export function answerSessionView(

@@ -1,30 +1,13 @@
-import { useSyncExternalStore } from "react"
 import type { Sent } from "./answer"
+import { createKeyedStore } from "./keyedStore"
 
-// The send outcome per ticket, in memory only: it outlives the page that sent it (the answer page
-// goes back to the ticket page) but a reload clears it.
-const sents = new Map<string, Sent>()
-const listeners = new Set<() => void>()
+// The send outcome per ticket. It outlives the page that sent it: the answer page goes back to the
+// ticket page.
+const sents = createKeyedStore<Sent>()
 
-export function recordSent(address: string, sent: Sent) {
-  sents.set(address, sent)
-  for (const l of listeners) l()
-}
+export const recordSent = (address: string, sent: Sent) => sents.set(address, sent)
 
-const subscribe = (l: () => void) => {
-  listeners.add(l)
-  return () => void listeners.delete(l)
-}
-
-export const useSent = (address: string): Sent | null =>
-  useSyncExternalStore(
-    subscribe,
-    () => sents.get(address) ?? null,
-    () => null,
-  )
+export const useSent = (address: string): Sent | null => sents.useValue(address) ?? null
 
 /** For tests: forget every recorded send. */
-export const clearSents = () => {
-  sents.clear()
-  for (const l of listeners) l()
-}
+export const clearSents = () => sents.clear()

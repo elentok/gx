@@ -39,6 +39,33 @@ const PROMPTED_TOAST = "Sent to the running agent. The ticket stays paused until
 
 const RUN_FINISHING = "A run is still finishing. Recovery actions return when it settles."
 
+// "footer" sticks to the bottom of the page card and leads with its first recovery button. "card"
+// sits in the question card, behind that card's own main button, so every recovery button is
+// secondary.
+const VARIANTS = {
+  footer: {
+    box: { position: "sticky", bottom: "0", py: "3" },
+    row: { justifyContent: "flex-end" },
+  },
+  card: {
+    box: { py: "0" },
+    row: {
+      justifyContent: "flex-start",
+      // On a phone the compact card's buttons each take a full row, as in the mock.
+      css: {
+        "& > button": {
+          "@media (max-width: 480px)": { flex: "1 1 100%", justifyContent: "center" },
+        },
+      },
+    },
+  },
+} as const
+
+type Variant =
+  | { variant?: "footer"; leading?: never }
+  /** leading is the question card's main button, shown first in the row. */
+  | { variant: "card"; leading: ReactNode }
+
 // The buttons for the recovery verbs the detail lists. The server decides which show and what they say;
 // this holds no verb logic beyond where each one posts.
 export function RecoveryActions({
@@ -46,6 +73,7 @@ export function RecoveryActions({
   post = postRecover,
   onDone,
   onStale,
+  variant = "footer",
   leading,
 }: {
   detail: TicketDetail
@@ -54,12 +82,9 @@ export function RecoveryActions({
   onDone?: () => void
   /** The pause changed under the person: refetch so the current one shows. */
   onStale?: () => void
-  /**
-   * Set for the question card: this is its main button, shown first in the row. The row then sits
-   * in the card, not sticky, with every recovery button secondary.
-   */
-  leading?: ReactNode
-}) {
+} & Variant) {
+  const inCard = variant === "card"
+  const style = VARIANTS[variant]
   const bases = detail.bases ?? []
   const [base, setBase] = useState("")
   const { run, pending: writing, refusal } = useWrite()
@@ -84,7 +109,7 @@ export function RecoveryActions({
 
   const actions = detail.actions.filter(isRecoverAction)
   const cancellable = canCancel(detail)
-  if (actions.length === 0 && !cancellable && !leading)
+  if (actions.length === 0 && !cancellable && !inCard)
     return detail.run_finishing ? <Text>{RUN_FINISHING}</Text> : null
 
   const send = (action: string, extra: Partial<RecoverBody> = {}) =>
@@ -119,7 +144,7 @@ export function RecoveryActions({
 
   return (
     <Box
-      {...(leading ? { py: "0" } : { position: "sticky", bottom: "0", py: "3" })}
+      {...style.box}
       bg="surface.raised"
       display="flex"
       flexDirection="column"
@@ -165,22 +190,7 @@ export function RecoveryActions({
           </Button>
         </Box>
       )}
-      <Box
-        display="flex"
-        gap="2"
-        justifyContent={leading ? "flex-start" : "flex-end"}
-        flexWrap="wrap"
-        // On a phone the compact card's buttons each take a full row, as in the mock.
-        css={
-          leading
-            ? {
-                "& > button": {
-                  "@media (max-width: 480px)": { flex: "1 1 100%", justifyContent: "center" },
-                },
-              }
-            : undefined
-        }
-      >
+      <Box display="flex" gap="2" flexWrap="wrap" {...style.row}>
         {leading}
         {actions.map((action, i) => {
           const info = detail.action_info?.[action]
@@ -188,7 +198,7 @@ export function RecoveryActions({
             <Button
               key={action}
               title={info?.tooltip}
-              emphasis={i === 0 && !leading ? "main" : "secondary"}
+              emphasis={i === 0 && !inCard ? "main" : "secondary"}
               disabled={!ready(action) || pending}
               onClick={(e) =>
                 action === ActionStartOver

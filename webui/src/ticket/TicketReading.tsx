@@ -1,10 +1,9 @@
 import { Box, Text } from "@chakra-ui/react"
-import type { ReactNode } from "react"
 import type { DetailRound, TicketDetail } from "../generated/server"
 import { Markdown } from "../markdown/Markdown"
 import { Card } from "../ui/card/Card"
 import { withKeys } from "../uniqueKeys"
-import { isAnsweredRound, showsSentCard, type Sent } from "./answer"
+import { answeredView, type Sent } from "./answer"
 import { AnswerResult } from "./AnswerResult"
 import { Collapsible } from "./Collapsible"
 
@@ -31,52 +30,45 @@ function EarlierRound({ round }: { round: DetailRound }) {
   )
 }
 
-// The reading view, or the compact card once the latest round has an answer.
+export function AgentNotes({ detail }: { detail: TicketDetail }) {
+  const handoff = detail.latest?.handoff
+  if (!handoff) return null
+  return (
+    <Collapsible label="Agent's notes">
+      <Markdown epic={detail.epic} smallHeadings>
+        {handoff}
+      </Markdown>
+    </Collapsible>
+  )
+}
+
+// The reading view, or the answered card once the latest round has an answer.
 export function TicketReading({
   detail,
   sent = null,
-  card,
 }: {
   detail: TicketDetail
   sent?: Sent | null
-  /** The compact question card of an answerable ticket: it replaces the question text and the chat. */
-  card?: ReactNode
 }) {
   const { latest } = detail
-  const asker = askerLabel(latest)
-  const answered = isAnsweredRound(detail, sent)
+  const view = answeredView(detail, sent)
 
   return (
     <Box mt="4" display="flex" flexDirection="column" gap="4">
-      {answered && latest?.handoff && showsSentCard(latest, sent) && (
-        <Collapsible label="Agent's notes">
-          <Markdown epic={detail.epic} smallHeadings>
-            {latest.handoff}
-          </Markdown>
-        </Collapsible>
-      )}
-      {answered && <AnswerResult detail={detail} sent={sent} />}
-      {latest && !answered && (
+      {view === "sent-card" && <AgentNotes detail={detail} />}
+      {view !== "none" && <AnswerResult detail={detail} sent={sent} />}
+      {latest && view === "none" && (
         <>
-          {!card && (
-            <Box>
-              <Label>{asker}</Label>
-              {latest.text ? (
-                <Markdown epic={detail.epic}>{latest.text}</Markdown>
-              ) : (
-                <Text>{latest.summary}</Text>
-              )}
-            </Box>
-          )}
-          {latest.handoff && (
-            <Collapsible label="Agent's notes">
-              <Markdown epic={detail.epic} smallHeadings>
-                {latest.handoff}
-              </Markdown>
-            </Collapsible>
-          )}
-          {card}
-          {!card && detail.chat.length > 0 && (
+          <Box>
+            <Label>{askerLabel(latest)}</Label>
+            {latest.text ? (
+              <Markdown epic={detail.epic}>{latest.text}</Markdown>
+            ) : (
+              <Text>{latest.summary}</Text>
+            )}
+          </Box>
+          <AgentNotes detail={detail} />
+          {detail.chat.length > 0 && (
             <Box display="flex" flexDirection="column" gap="2">
               {withKeys(detail.chat, (m) => `${m.from}|${m.text}`).map(({ item: m, key }) => (
                 <Card key={key}>
@@ -86,11 +78,11 @@ export function TicketReading({
               ))}
             </Box>
           )}
-          {!card && latest.prompt && <Text>{latest.prompt}</Text>}
+          {latest.prompt && <Text>{latest.prompt}</Text>}
           {latest.closed_reason && <Text>Closed: {latest.closed_reason}</Text>}
         </>
       )}
-      <EarlierRounds detail={detail} muted={answered && !!latest && showsSentCard(latest, sent)} />
+      <EarlierRounds detail={detail} muted={view === "sent-card"} />
     </Box>
   )
 }

@@ -1,6 +1,7 @@
-import { RoundOpen, type TicketDetail } from "../generated/server"
+import type { TicketDetail } from "../generated/server"
 import { NO_COST, formatCost, formatDuration, toneOfStatus } from "../epic/rows"
 import type { Tone } from "../ui/tone"
+import { hasOpenQuestion } from "./answer"
 
 export const isRunning = (d: TicketDetail) => d.status === "claimed"
 
@@ -14,7 +15,7 @@ export function badgeOf(d: TicketDetail): { tone: Tone; label: string } {
   }
   if (isRunning(d) || d.status === "done") return { tone: toneOfStatus(d.status), label: d.status }
   if (d.error_reason) return { tone: "deadlocked", label: d.status }
-  const waiting = d.latest?.outcome === RoundOpen && !d.answered
+  const waiting = hasOpenQuestion(d) && !d.answered
   return { tone: waiting ? "waiting" : "muted", label: d.status }
 }
 

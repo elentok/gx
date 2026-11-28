@@ -50,6 +50,7 @@ export function AskedCard({
         detail={detail}
         onDone={onDone}
         onStale={onStale}
+        variant="card"
         leading={
           <Button
             emphasis="main"
