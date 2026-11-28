@@ -82,6 +82,7 @@ function render(focus: PostFocus) {
             total: 0,
             queued: false,
             queueable: false,
+            blockers: [],
           },
         ],
         follow_ups: [],

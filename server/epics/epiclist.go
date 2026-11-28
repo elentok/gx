@@ -209,6 +209,11 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 		}
 	}
 	sortCards(list.Epics, func(r wire.EpicListRow) int { return r.QueueSlot })
+	for i := range list.Epics {
+		if list.Epics[i].Blockers == nil {
+			list.Epics[i].Blockers = []wire.EpicBlocker{}
+		}
+	}
 	return list, nil
 }
 

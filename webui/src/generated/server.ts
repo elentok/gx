@@ -1252,10 +1252,10 @@ export interface EpicListRow extends BackLink {
    */
   queueable: boolean;
   /**
-   * Blockers is optional so fixtures without it type-check. WaitingOnEpic
+   * Blockers are the epics this row waits on, empty when none. WaitingOnEpic
    * marks a Waiting epic, whose list State is only queued or ready.
    */
-  blockers?: EpicBlocker[];
+  blockers: EpicBlocker[];
   waiting_on_epic?: boolean;
   /**
    * LastActivityAt is the newest claimed_at or done_at of the epic's tickets.

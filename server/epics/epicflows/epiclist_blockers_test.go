@@ -1,6 +1,7 @@
 package epicflows_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -51,6 +52,40 @@ func blockerNames(bs []wire.EpicBlocker) []string {
 		out = append(out, b.Name+b.Ref)
 	}
 	return out
+}
+
+// The raw JSON is checked because a decoded row hides null versus missing.
+func TestEpicList_BlockersIsAnArrayOnEveryRow(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "free", openEpic, oneTicket("open"))
+		rigs.WriteEpicFiles(t, store, "chart", "---\nstatus: open\nis_map: true\n---\n", oneTicket("open"))
+		rigs.WriteEpicFiles(t, store, "follow-ups", openEpic, oneTicket("open"))
+		servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "stuck one-off", servertest.TicketOpts{PauseReason: "iteration-error"})
+	})
+	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/epics")
+	rigs.GetEpicList(t, code, body)
+	var raw struct {
+		Epics []map[string]json.RawMessage `json:"epics"`
+	}
+	if err := json.Unmarshal([]byte(body), &raw); err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, row := range raw.Epics {
+		var name string
+		if err := json.Unmarshal(row["name"], &name); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+		if got := string(row["blockers"]); got != "[]" {
+			t.Errorf("%s blockers = %q, want []", name, got)
+		}
+	}
+	slices.Sort(names)
+	if want := []string{"chart", "follow-ups", "free", "stuck one-off"}; !slices.Equal(names, want) {
+		t.Errorf("rows = %v, want %v", names, want)
+	}
 }
 
 func TestEpicList_BlockersListUnreleasedAndInvalid(t *testing.T) {

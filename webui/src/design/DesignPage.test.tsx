@@ -34,6 +34,7 @@ const map = (name: string, over: Partial<EpicListRow> = {}): EpicListRow => ({
   total: 0,
   queued: false,
   queueable: false,
+  blockers: [],
   addresses: [`gx:${name}`],
   workspace: "Default",
   ...over,

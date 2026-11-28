@@ -90,6 +90,7 @@ const epicList = async (): Promise<EpicList> => ({
       total: 1,
       queued: false,
       queueable: true,
+      blockers: [],
       created_at: "2026-10-01T00:00:00Z",
     },
     {
@@ -102,6 +103,7 @@ const epicList = async (): Promise<EpicList> => ({
       total: 1,
       queued: false,
       queueable: true,
+      blockers: [],
       created_at: "2026-10-01T00:00:00Z",
     },
   ],

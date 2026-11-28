@@ -39,6 +39,7 @@ const epic = (project: string): EpicListRow => ({
   total: 3,
   queued: false,
   queueable: true,
+  blockers: [],
   card_kind: "implementation",
   section: "ready-to-queue",
   addresses: [`${project}:work`],

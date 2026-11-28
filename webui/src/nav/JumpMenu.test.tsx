@@ -17,6 +17,7 @@ const row = (name: string, over: Partial<EpicListRow> = {}): EpicListRow => ({
   total: 4,
   queued: false,
   queueable: false,
+  blockers: [],
   addresses: [`demo:${name}`],
   card_kind: "implementation",
   section: "implementing",
