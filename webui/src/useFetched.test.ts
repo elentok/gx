@@ -169,6 +169,74 @@ test("cached data keeps one identity across renders, so effects keyed on it do n
   expect(result.current.data).toBe(first)
 })
 
+const seed = (key: string, value: string) =>
+  sessionStorage.setItem(`gx.page.${key}`, JSON.stringify({ id: "", value }))
+
+const useToggled = (key: string, fetcher: () => Promise<string>, enabled: boolean) =>
+  useFetched(key, fetcher, undefined, { enabled, refetchOnFocus: true })
+
+test("a disabled fetch never calls the fetcher and shows nothing, even with cached data", () => {
+  seed("off", "old")
+  const fetcher = vi.fn().mockResolvedValue("new")
+  const { result } = renderHook(() => useToggled("off", fetcher, false))
+  act(() => result.current.retry())
+  focus()
+  expect(fetcher).not.toHaveBeenCalled()
+  expect(result.current).toMatchObject({ data: null, source: null, failed: false })
+})
+
+test("enabling shows the cached data and then fetches", async () => {
+  seed("on", "old")
+  const fetcher = vi.fn().mockResolvedValue("new")
+  const { result, rerender } = renderHook(({ on }) => useToggled("on", fetcher, on), {
+    initialProps: { on: false },
+  })
+  expect(fetcher).not.toHaveBeenCalled()
+  rerender({ on: true })
+  expect(result.current).toMatchObject({ data: "old", source: "cache" })
+  await waitFor(() => expect(result.current.data).toBe("new"))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+test("disabling hides loaded data, and enabling again starts from the cache", async () => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValueOnce("one")
+    .mockReturnValue(new Promise(() => {}))
+  const { result, rerender } = renderHook(({ on }) => useToggled("again", fetcher, on), {
+    initialProps: { on: true },
+  })
+  await waitFor(() => expect(result.current.data).toBe("one"))
+  rerender({ on: false })
+  expect(result.current).toMatchObject({ data: null, source: null })
+  seed("again", "other")
+  rerender({ on: true })
+  expect(result.current).toMatchObject({ data: "other", source: "cache" })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+test("disabling mid-flight drops the answer and writes no cache", async () => {
+  let answer = (_: string) => {}
+  const fetcher = () => new Promise<string>((resolve) => (answer = resolve))
+  const { result, rerender } = renderHook(({ on }) => useToggled("mid", fetcher, on), {
+    initialProps: { on: true },
+  })
+  rerender({ on: false })
+  await act(async () => answer("late"))
+  expect(result.current.data).toBeNull()
+  expect(sessionStorage.getItem("gx.page.mid")).toBeNull()
+})
+
+test("disabling clears a failure", async () => {
+  const fetcher = () => Promise.reject(new Error("no"))
+  const { result, rerender } = renderHook(({ on }) => useToggled("bad", fetcher, on), {
+    initialProps: { on: true },
+  })
+  await waitFor(() => expect(result.current.failed).toBe(true))
+  rerender({ on: false })
+  expect(result.current.failed).toBe(false)
+})
+
 test("without refetchOnFocus a focus event does not refetch", async () => {
   const fetcher = vi.fn().mockResolvedValue("one")
   const { result } = renderHook(() => useFetched("k2", fetcher))

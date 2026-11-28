@@ -17,18 +17,20 @@ export interface FetchedOptions {
   id?: string
   debounceMs?: number
   refetchOnFocus?: boolean
+  enabled?: boolean
 }
 
 /**
  * Fetches on mount, whenever `id` changes and on server events, and keeps the last result in the page cache under `key`.
  * Data of another `id` is never shown: a changed `id` repaints from its own cache entry or returns null. A failed refetch keeps
  * the last data; `failed` only shows while nothing is loaded. `refetchOnFocus` also refetches when the window regains focus.
+ * While `enabled` is false nothing is fetched or shown, and turning it on starts over like a fresh mount.
  */
 export function useFetched<T>(
   key: string,
   fetcher: () => Promise<T>,
   conn?: Connection,
-  { id = "", debounceMs, refetchOnFocus = false }: FetchedOptions = {},
+  { id = "", debounceMs, refetchOnFocus = false, enabled = true }: FetchedOptions = {},
 ): FetchedState<T> {
   const latest = useLatest(fetcher)
   const [loaded, setLoaded] = useState<{ id: string; data: T } | null>(null)
@@ -37,10 +39,14 @@ export function useFetched<T>(
 
   // `attempt` only re-runs the fetch (retry, events, focus); nothing here reads it.
   useOnChange(
-    [key, id, attempt],
+    [key, id, attempt, enabled],
     () => {
       let live = true
       setFailed(false)
+      if (!enabled) {
+        setLoaded(null)
+        return
+      }
       latest.current().then(
         (data) => {
           if (!live) return
@@ -66,9 +72,10 @@ export function useFetched<T>(
   }, [refetchOnFocus, retry])
 
   // Memoized: each read parses a fresh object, and a changing identity re-fires effects keyed on `data`.
-  const cached = useMemo(() => readPageCache<T>(key, id), [key, id])
-  const fresh = loaded?.id === id
+  const cached = useMemo(() => (enabled ? readPageCache<T>(key, id) : null), [key, id, enabled])
+  // `enabled` is checked here too: the render that disables runs before the effect has cleared the state.
+  const fresh = enabled && loaded?.id === id
   const data = fresh ? loaded.data : cached
   const source = fresh ? "network" : cached !== null ? "cache" : null
-  return { data, failed: failed && data === null, source, retry }
+  return { data, failed: enabled && failed && data === null, source, retry }
 }
