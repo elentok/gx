@@ -105,8 +105,9 @@ Then, while working:
   the event (poll with a timeout), never a fixed sleep. Never weaken, skip or delete an assertion
   just to get green. For any other failing test, follow [gx-failing-tests](../gx-failing-tests.md).
 - **A Playwright flow fails outside your own steps: rerun the flow once, then file it and stop.**
-  No `--repeat-each` loops and no baseline worktree. See [gx-playwright-tests](../gx-playwright-tests/SKILL.md)
-  and the `.ai/index.md` "Testing" section.
+  File it by loading [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`. No `--repeat-each`
+  loops and no baseline worktree. See [gx-playwright-tests](../gx-playwright-tests/SKILL.md) and the
+  `.ai/index.md` "Testing" section.
 - **A Playwright flow fails: read its `error-context.md` first.** Do this before reproducing on a
   clean tree and before any `gx tickets ask`. See [gx-playwright-tests](../gx-playwright-tests/SKILL.md)
   and the `.ai/index.md` "Testing" section.
@@ -186,8 +187,8 @@ answers.
 
 **Do not ask to confirm your own in-scope recommendation.** When the action you would recommend is
 to file a follow-up for work you could not reach (and it is in scope), file it and finish, and say so
-in the final message. A rubber-stamp question stalls the ticket while the wait counts into its
-elapsed time.
+in the final message. To file it, load [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`. A
+rubber-stamp question stalls the ticket while the wait counts into its elapsed time.
 
 The same applies when:
 
@@ -255,9 +256,10 @@ Record an entry whenever you:
 A changed test form counts: if the ticket's Decisions or seams name a form (table test,
 server-level test, ...) and you write another, record it here.
 
-An unresolved product bug you hit and did not fix also gets an entry here (or a follow-up), with
-what you tried. Write the entry, and say so before finishing. Disclose it here, never only in the
-final message: code review and the collect tickets cannot see the final message.
+An unresolved product bug you hit and did not fix also gets an entry here (or a follow-up, filed by
+loading [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`), with what you tried. Write the
+entry, and say so before finishing. Disclose it here, never only in the final message: code review
+and the collect tickets cannot see the final message.
 
 A script your ticket ships that cannot run in this session (for example, it needs a login or a
 credential you lack) also gets an entry: name the script and the reason, then finish. Do not pause
@@ -336,12 +338,14 @@ the failure: the finish gate still sees the failed run.
 When the failures were already red before you started (a sibling ticket pushed `sizeguard` over a
 limit, a test family red on the base), do not rebuild a baseline worktree to prove it and do not
 file one follow-up per test. File one follow-up for the family (or find the open one, which the
-refusal message names) and finish with `--iteration-status finished --known-failures <addr>`;
+refusal message names; file through [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`, here
+and for `--check-failures`) and finish with `--iteration-status finished --known-failures <addr>`;
 `--check-failures` is for one follow-up per failing test of your own run. Both flags check that the
 follow-ups name every failing test (full name or the subtest's parent) in their title or `## Problem`
 section; a placeholder or unrelated address is refused.
 
-When you find a red test or guard that is not yours, search the follow-ups
+When you find a red test or guard that is not yours, load
+[gx-follow-up](../gx-follow-up/SKILL.md), `unattended`: search the follow-ups
 (`gx tickets follow-up search`), file one if none exists, and write its address
 (`project:epic/ID`) on the "known red" line in `## Spec deviations`. `--iteration-status finished`
 is refused for a "known red" line that cites no follow-up.
