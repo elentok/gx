@@ -3,7 +3,7 @@ package holder
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"encoding/json"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/codexui"
@@ -33,6 +33,10 @@ func dialogSignal(rows []string) string {
 	if len(found) == 0 {
 		return ""
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%#v", found))
+	// JSON follows pointers where %#v prints their address. It skips unexported
+	// fields, so a field that must count has to be exported. The error is
+	// ignored: the parsed values are plain data.
+	b, _ := json.Marshal(found)
+	sum := sha256.Sum256(b)
 	return hex.EncodeToString(sum[:8])
 }
