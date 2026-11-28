@@ -33,9 +33,9 @@ type Deps struct {
 	Chat  *chat.Chat
 	// Session finds a session or a Queue agent by its id.
 	Session func(id string) (dir string, m chat.Meta, ok bool)
-	// Released says whether the session has a dialog the person chose to answer
-	// on screen.
-	Released func(id string) bool
+	// Released says whether the screen shows a dialog of the session that the
+	// person chose to answer on screen.
+	Released func(id string, rows []string) bool
 	// Start runs a goroutine that ends when Stop closes.
 	Start func(func())
 	Stop  <-chan struct{}
@@ -91,7 +91,7 @@ func (r *Reporter) Note(id string, blocked bool) {
 func (r *Reporter) check(id string) {
 	dir, m, ok := r.d.Session(id)
 	// A Codex turn error is Blocked with no prompt to answer.
-	if !ok || m.Status.State != wire.SessionBlocked || m.Status.Kind == string(harness.BlockedError) || r.d.Released(id) {
+	if !ok || m.Status.State != wire.SessionBlocked || m.Status.Kind == string(harness.BlockedError) {
 		return
 	}
 	for _, card := range r.d.Chat.Cards(dir, m, chat.Snapshot{}) {
@@ -99,8 +99,12 @@ func (r *Reporter) check(id string) {
 			return
 		}
 	}
+	rows := r.screen(dir, id)
+	if r.d.Released(id, rows) {
+		return
+	}
 	err := r.d.File(recovery.UnreadableBlock{
-		Session: id, Harness: m.Harness, Version: r.version(m.Harness), Kind: m.Status.Kind, Rows: r.screen(dir, id),
+		Session: id, Harness: m.Harness, Version: r.version(m.Harness), Kind: m.Status.Kind, Rows: rows,
 	})
 	if err != nil {
 		r.d.Log.Warn("file blocked prompt report", "session", id, "err", err)

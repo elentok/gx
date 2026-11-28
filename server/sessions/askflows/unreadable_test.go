@@ -236,6 +236,35 @@ func TestUnreadableBlock_ShortBlocksAndAnsweredOnesFileNothing(t *testing.T) {
 	})
 }
 
+func TestUnreadableBlock_FilesALaterBlockAfterAReleasedQuestionIsAnswered(t *testing.T) {
+	t.Parallel()
+	const delay = 500 * time.Millisecond
+	f := startAskFixture(t, nil, reportingTo("demo:follow-ups", delay))
+	registerDemo(t, f.h)
+	out := f.askLeavingDialog(t)
+	f.waitBlocked(t)
+	if res := f.answer(t, wire.SessionAnswerRequest{Release: true}); res.Refused {
+		t.Fatalf("release = %+v", res)
+	}
+	waitHookExit(t, out)
+	f.waitDialog(t, colorDialogTitle)
+
+	// An answer on screen goes Blocked, Working, Idle: nothing forgets the release.
+	busy := agentfake.Control{Action: agentfake.ActionToolUse, ToolCalls: []agentfake.ToolCall{{Name: "Bash"}}}
+	if err := agentfake.SendTUIControl(f.home, f.conv, busy); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
+	}
+	f.waitIdle(t)
+
+	// The answer's echo above the new prompt still shows the released question.
+	f.block(t, "dialog open", append([]string{"· Which color? → red"}, pickerRows("Select model")...))
+	waitDraft(t, f.h, 1, "- dialog title line: ")
+}
+
 func TestUnreadableBlock_AnUnregisteredTargetOnlyLogs(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil, reportingTo("nope:follow-ups", 300*time.Millisecond))

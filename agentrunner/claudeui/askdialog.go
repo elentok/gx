@@ -106,6 +106,19 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	return d, true
 }
 
+// AskDialogText is the normalized text from the screen's lowest question tab bar
+// down, or "" with none. Unlike ParseAskDialog it accepts any layout below the
+// bar. Rows above it are scrollback, which may echo an answered question.
+func AskDialogText(rows []string) string {
+	rows = cutPanel(rows)
+	for i := len(rows) - 1; i >= 0; i-- {
+		if isTabBar(askClean(rows[i])) {
+			return Normalize(rows[i:]...)
+		}
+	}
+	return ""
+}
+
 // askListInView says a ❯ row shows and no row hides behind a scroll marker.
 func askListInView(body []string) bool {
 	cursorSeen := false

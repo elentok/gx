@@ -180,7 +180,7 @@ func NewManager(d ManagerDeps) *Manager {
 		}
 	}
 	b := d.Blocked
-	b.Env, b.Log, b.Chat, b.Released = d.Cfg.Env, d.Log, d.Chat, mg.askHolds.AnyReleased
+	b.Env, b.Log, b.Chat, b.Released = d.Cfg.Env, d.Log, d.Chat, mg.askHolds.ReleasedOnScreen
 	b.Start, b.Stop = mg.Watches.Start, mg.Watches.Stop
 	b.Session = func(id string) (string, chat.Meta, bool) {
 		dir, m, res, err := mg.ReadableSession(id)

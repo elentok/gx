@@ -191,13 +191,16 @@ func (a *Holds) AskReleased(session, question string) bool {
 	return false
 }
 
-// AnyReleased reports whether the session has a dialog handed back to the
-// terminal, which gx may not be able to read from the screen.
-func (a *Holds) AnyReleased(session string) bool {
+// ReleasedOnScreen reports whether rows show a dialog the session handed back
+// to the terminal, which gx may not be able to parse. The release outlives the
+// dialog after an answer on screen, so having one says nothing about this block.
+func (a *Holds) ReleasedOnScreen(session string, rows []string) bool {
+	text := claudeui.AskDialogText(rows)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for k := range a.released {
-		if k.session == session {
+	shown := func(q string) bool { return claudeui.Matches(text, q) }
+	for k, qs := range a.released {
+		if k.session == session && text != "" && slices.ContainsFunc(qs, shown) {
 			return true
 		}
 	}
