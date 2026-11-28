@@ -1,9 +1,13 @@
 package chat
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +63,96 @@ func TestSubagentPage_NestedCallNamesItsParentAndChain(t *testing.T) {
 	}
 	if first := f.pageOf(t, "a1"); first.ParentCallID != "" || len(first.Chain) != 0 {
 		t.Fatalf("top level has a chain: %+v", first)
+	}
+}
+
+func (f *pageFixture) remove(t *testing.T, names ...string) {
+	t.Helper()
+	for _, name := range names {
+		if err := os.Remove(filepath.Join(f.dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// Call m1 is two levels down: its holder is agent y and its child is agent z.
+func TestSubagentPage_NestedCallWithDeletedFiles(t *testing.T) {
+	t.Parallel()
+	chain := []subagent.SessionSubagentLink{{CallID: "a1", Title: "explore"}, {CallID: "n1", Title: "inner"}}
+	gone := func(head subagent.SessionSubagent) subagent.SessionSubagent {
+		head.CallID, head.RootSessionID = "m1", "s1"
+		head.Status, head.Unavailable = subagent.SubagentStatusNotAvailable, subagent.SubagentUnavailableGone
+		return head
+	}
+	recorded := subagent.SessionSubagent{Title: "innermost", Prompt: "dig", ParentCallID: "n1", Chain: chain}
+	cases := []struct {
+		name    string
+		remove  []string
+		child   []string // rewrites the child file
+		exited  bool
+		call    string
+		code    int
+		want    subagent.SessionSubagent // compared when it has a status
+		status  string
+		watched bool
+	}{
+		{name: "holder and child gone", remove: []string{"agent-y.jsonl", "agent-z.jsonl"},
+			code: 200, want: gone(subagent.SessionSubagent{Type: "general"})},
+		{name: "sidecar and child gone", remove: []string{"agent-z.meta.json", "agent-z.jsonl"}, exited: true,
+			code: 200, want: gone(recorded)},
+		{name: "sidecar gone, child unnamed", remove: []string{"agent-z.meta.json"}, exited: true,
+			code: 200, want: gone(recorded)},
+		{name: "sidecar gone while starting", remove: []string{"agent-z.meta.json", "agent-z.jsonl"},
+			code: 200, status: subagent.SubagentStatusRunning, watched: true},
+		{name: "holder gone", remove: []string{"agent-y.jsonl"},
+			code: 200, status: subagent.SubagentStatusStopped},
+		{name: "holder gone, child handed back", remove: []string{"agent-y.jsonl"}, child: []string{pagePrompt, pageHandbk},
+			code: 200, status: subagent.SubagentStatusDone},
+		{name: "unknown id", call: "nope", code: 404},
+		{name: "unknown id beside a deleted sidecar", remove: []string{"agent-z.meta.json"}, call: "nope", code: 404},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := nestedFixture(t)
+			if tc.exited {
+				f.src.meta.Status.State = wire.SessionExited
+			}
+			f.remove(t, tc.remove...)
+			if tc.child != nil {
+				writeLines(t, filepath.Join(f.dir, "agent-z.jsonl"), tc.child...)
+			}
+			call := cmp.Or(tc.call, "m1")
+
+			code, body := f.getQuery(t, "/v1/sessions/chat", "subagent="+call)
+			if code != tc.code {
+				t.Fatalf("page = %d %q, want %d", code, body, tc.code)
+			}
+			if code == 200 {
+				h := f.pageOf(t, call)
+				if tc.want.Status != "" && !reflect.DeepEqual(*h, tc.want) {
+					t.Fatalf("header = %+v, want %+v", *h, tc.want)
+				}
+				if tc.status != "" && h.Status != tc.status {
+					t.Fatalf("status = %q, want %q", h.Status, tc.status)
+				}
+				if tc.watched && h.Unavailable != subagent.SubagentUnavailableStarting {
+					t.Fatalf("unavailable = %q, want starting", h.Unavailable)
+				}
+			} else if !strings.Contains(string(body), noSuchSubagent) {
+				t.Fatalf("body = %q", body)
+			}
+
+			c := claudeChat(f.src, f.config)
+			c.cfg.ChatPollInterval = time.Second
+			w, known := WatchSubagent(c, "s1", "dir", call, func() {})
+			if w != nil {
+				w.Close()
+			}
+			if known != (tc.code == 200) || (w != nil) != tc.watched {
+				t.Fatalf("watch = %v, known %v, want watched %v", w != nil, known, tc.watched)
+			}
+		})
 	}
 }
 

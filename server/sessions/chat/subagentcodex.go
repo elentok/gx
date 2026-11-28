@@ -20,7 +20,7 @@ const codexPromptUnreadable = "Prompt not readable"
 // session: the page of one child rollout. A call the parent does not hold is
 // unknown.
 func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Meta, rc resolvedCall, callID string) {
-	if !rc.inParent {
+	if !rc.hasRecord {
 		http.Error(w, noSuchSubagent, http.StatusNotFound)
 		return
 	}

@@ -93,6 +93,38 @@ func validAgentID(id string) bool {
 	return id != "" && id != "." && id != ".." && filepath.Base(id) == id
 }
 
+// subagentsDir holds the subagent files of one parent transcript.
+func subagentsDir(parentPath string) string {
+	return strings.TrimSuffix(parentPath, ".jsonl") + "/subagents"
+}
+
+// agentRecords reads the calls one subagent made. A missing or unreadable file,
+// or an unsafe agent id, gives none.
+func (c *Chat) agentRecords(dir, agentID string) []transcript.TaskRecord {
+	if !validAgentID(agentID) {
+		return nil
+	}
+	records, _ := c.subagentTasks.Read(dir+"/agent-"+agentID+".jsonl", func(p string) ([]transcript.TaskRecord, error) {
+		records, _, err := transcript.ReadSubagentTaskRecords(p)
+		return records, err
+	})
+	return records
+}
+
+// holderOfCall searches every subagent file for the record of callID and gives
+// the agent that made the call. It is for a call no sidecar names.
+func (c *Chat) holderOfCall(parentPath, callID string) (agentID string, found bool) {
+	dir := subagentsDir(parentPath)
+	names, _ := filepath.Glob(filepath.Join(dir, "agent-*.jsonl"))
+	for _, name := range names {
+		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(name), "agent-"), ".jsonl")
+		if _, ok := recordOfCall(c.agentRecords(dir, id), callID); ok {
+			return id, true
+		}
+	}
+	return "", false
+}
+
 // claudeSubagent is the one lookup from a Claude Agent call to its file. A
 // record with an agent id takes the launch's output path, else the file next
 // to the parent transcript. A foreground call that still runs has no id yet,
@@ -100,7 +132,7 @@ func validAgentID(id string) bool {
 // flat in the same directory. The strings come from transcript text, so
 // unsafe shapes give false.
 func (c *Chat) claudeSubagent(r transcript.TaskRecord, parentPath string) (subagentRef, bool) {
-	dir := strings.TrimSuffix(parentPath, ".jsonl") + "/subagents"
+	dir := subagentsDir(parentPath)
 	ref := subagentRef{AgentID: r.ID}
 	if ref.AgentID == "" && r.CallID != "" {
 		ref.AgentID = c.subagentScans.agentFor(dir, r.CallID, c.scanSubagentDir)

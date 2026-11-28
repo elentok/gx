@@ -197,7 +197,7 @@ func resolveSubagent(c *Chat, id, dir, callID string) subagentTarget {
 		return subagentTarget{known: true}
 	}
 	rc := resolveCall(c, kind, path, meta, parent.Records, callID)
-	if !rc.inParent {
+	if !rc.known() {
 		return subagentTarget{}
 	}
 	t := subagentTarget{known: true, live: rc.live(c, meta)}

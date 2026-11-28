@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
@@ -46,20 +45,29 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 }
 
 // claudeSubagentRead answers the page of one Claude subagent. A call the parent
-// does not hold is served when a nested file holds it.
+// does not hold is served when a nested file or a sidecar names it.
 func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Meta, rc resolvedCall, callID string) {
-	rec, ref, found, above, inParent := rc.rec, rc.ref, rc.hasRef, rc.above, rc.inParent
+	if !rc.known() {
+		http.Error(w, noSuchSubagent, http.StatusNotFound)
+		return
+	}
+	rec, ref := rc.rec, rc.ref
 	var snap Snapshot
 	var err error
-	if found {
+	if rc.hasRef {
 		snap, err = c.subagentPages.Read(ref.Path, harness.Claude, false, c.subagentLoader(dir))
 	}
-	if !found || os.IsNotExist(err) {
-		if !inParent {
-			http.Error(w, noSuchSubagent, http.StatusNotFound)
+	if !rc.hasRef || os.IsNotExist(err) {
+		if !rc.hasRecord {
+			// Only the sidecar is left, so there is no title or prompt to show.
+			head := notAvailableHead(id, callID)
+			head.Type = ref.AgentType
+			wire.WriteJSON(w, pageResponse(meta, head, noMessages()))
 			return
 		}
-		wire.WriteJSON(w, missingSubagentPage(c.clock(), id, meta, rec))
+		page := missingSubagentPage(c.clock(), id, meta, rec)
+		setChain(page.Subagent, rc.above)
+		wire.WriteJSON(w, page)
 		return
 	}
 	if err != nil {
@@ -68,21 +76,18 @@ func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Me
 	}
 
 	// resolveTask is the one rule set of the task row. A call no file holds
-	// has no record to resolve.
+	// has no record to resolve, and nothing shows that it still runs.
 	var state taskState
-	if inParent {
+	if rc.hasRecord {
 		state = resolveTask(rec, meta, c.clock())
 	}
 	head := buildHead(id, callID, rec, state)
-	head.Type, head.ToolCalls = ref.AgentType, rec.ToolCalls
-	head.Chain, head.Result = above, snap.Handback
-	if n := len(above); n > 0 {
-		head.ParentCallID = above[n-1].CallID
-	}
+	head.Type, head.ToolCalls, head.Result = ref.AgentType, rec.ToolCalls, snap.Handback
+	setChain(head, rc.above)
 	switch {
 	case snap.Handback != "":
 		head.Status = subagent.SubagentStatusDone
-	case state.finished || ref.Finished:
+	case !rc.hasRecord || state.finished || ref.Finished:
 		head.Status = subagent.SubagentStatusStopped
 		if ref.Finished {
 			head.Result = lastAgentText(snap.Msgs)
@@ -112,6 +117,22 @@ func buildHead(id, callID string, rec transcript.TaskRecord, state taskState) *s
 	return head
 }
 
+// setChain names the calls above a nested call, outermost first.
+func setChain(head *subagent.SessionSubagent, above []subagent.SessionSubagentLink) {
+	head.Chain = above
+	if n := len(above); n > 0 {
+		head.ParentCallID = above[n-1].CallID
+	}
+}
+
+// notAvailableHead is the header of a page with no record of its call.
+func notAvailableHead(id, callID string) *subagent.SessionSubagent {
+	return &subagent.SessionSubagent{
+		CallID: callID, RootSessionID: id,
+		Status: subagent.SubagentStatusNotAvailable, Unavailable: subagent.SubagentUnavailableGone,
+	}
+}
+
 // pageResponse is the chat response of a subagent page. Only a running call
 // shows its open calls.
 func pageResponse(meta Meta, head *subagent.SessionSubagent, snap Snapshot) wire.SessionChatResponse {
@@ -133,12 +154,16 @@ func noMessages() Snapshot { return Snapshot{Msgs: []wire.SessionChatMessage{}} 
 // one subagent call. The page read and the watch both start from it, so they
 // judge the call the same way.
 type resolvedCall struct {
-	rec      transcript.TaskRecord
-	ref      subagentRef // the file lookup; its path may not exist yet
-	hasRef   bool        // the lookup found a file path
-	above    []subagent.SessionSubagentLink
-	inParent bool // rec is a real record, from the parent or a nested file
+	rec       transcript.TaskRecord
+	ref       subagentRef // the file lookup; its path may not exist yet
+	hasRef    bool        // the lookup found a file path
+	above     []subagent.SessionSubagentLink
+	hasRecord bool // rec is a real record, from the parent or a nested file
 }
+
+// known reports whether anything names the call: a record, or a sidecar, which
+// alone gives a call without a record its file path.
+func (rc resolvedCall) known() bool { return rc.hasRecord || rc.hasRef }
 
 // resolveCall finds the record, the file and the calls above for callID. A Codex
 // miss is forgotten first: the lookup runs on an event or a tick, and a
@@ -156,39 +181,45 @@ func resolveCall(c *Chat, kind agentrunner.Kind, path string, meta Meta, parentR
 		c.transcripts.ForgetMiss(rec.ID)
 		rec = c.withCodexChildren([]transcript.TaskRecord{rec}, meta)[0]
 		ref, ok := c.codexSubagent(rec, meta)
-		return resolvedCall{rec: rec, ref: ref, hasRef: ok, inParent: true}
+		return resolvedCall{rec: rec, ref: ref, hasRef: ok, hasRecord: true}
 	case harness.Claude:
 		if !inParent {
 			rec = transcript.TaskRecord{Kind: transcript.TaskKindSubagent, CallID: callID}
 		}
 		ref, ok := c.claudeSubagent(rec, path)
+		hasRecord := inParent
 		var above []subagent.SessionSubagentLink
-		if ok && !inParent {
-			// A call the parent does not hold is a nested one: its record is in
-			// the file of the subagent that made it.
-			rec, above, inParent = c.nestedCall(parentRecords, path, rec, ref)
+		// A call the parent does not hold is a nested one: its record is in the
+		// file of the subagent that made it. The sidecar names that subagent;
+		// without a sidecar, every file is searched.
+		switch {
+		case inParent:
+		case ok:
+			rec, above, hasRecord = c.nestedCall(parentRecords, path, rec, ref)
+		default:
+			if maker, held := c.holderOfCall(path, callID); held {
+				rec, above, hasRecord = c.nestedCall(parentRecords, path, rec, subagentRef{ParentAgentID: maker})
+				ref, ok = c.claudeSubagent(rec, path)
+			}
 		}
 		if ok {
 			rec = c.withSubagentDetails([]transcript.TaskRecord{rec}, path, meta.Dir)[0]
 		}
-		return resolvedCall{rec: rec, ref: ref, hasRef: ok, above: above, inParent: inParent}
+		return resolvedCall{rec: rec, ref: ref, hasRef: ok, above: above, hasRecord: hasRecord}
 	}
 	return resolvedCall{}
 }
 
 // live reports whether the call still runs. A call no record holds is not live.
 func (rc resolvedCall) live(c *Chat, meta Meta) bool {
-	return rc.inParent && !resolveTask(rc.rec, meta, c.clock()).finished && !rc.ref.Finished
+	return rc.hasRecord && !resolveTask(rc.rec, meta, c.clock()).finished && !rc.ref.Finished
 }
 
 // writeParentGone answers a known session whose parent transcript cannot be
 // read. The parent's call cannot be read either, so the header holds no title
 // or prompt, and an unknown call id looks the same as a known one.
 func (c *Chat) writeParentGone(w http.ResponseWriter, id string, meta Meta, callID string) {
-	head := &subagent.SessionSubagent{
-		CallID: callID, RootSessionID: id,
-		Status: subagent.SubagentStatusNotAvailable, Unavailable: subagent.SubagentUnavailableGone,
-	}
+	head := notAvailableHead(id, callID)
 	// Archived tells a compressed parent from a compressed child, which share
 	// the reason.
 	_, archived := c.codexArchive(id, meta)
@@ -205,19 +236,12 @@ func (c *Chat) writeParentGone(w http.ResponseWriter, id string, meta Meta, call
 // started it and the agent that made that call, up to the parent transcript.
 // A level whose sidecar or record is missing ends the chain there.
 func (c *Chat) nestedCall(parentRecords []transcript.TaskRecord, parentPath string, stub transcript.TaskRecord, ref subagentRef) (transcript.TaskRecord, []subagent.SessionSubagentLink, bool) {
-	dir := strings.TrimSuffix(parentPath, ".jsonl") + "/subagents"
+	dir := subagentsDir(parentPath)
 	holder := func(maker string) []transcript.TaskRecord {
 		if maker == "" {
 			return parentRecords
 		}
-		if !validAgentID(maker) {
-			return nil
-		}
-		records, _ := c.subagentTasks.Read(dir+"/agent-"+maker+".jsonl", func(p string) ([]transcript.TaskRecord, error) {
-			records, _, err := transcript.ReadSubagentTaskRecords(p)
-			return records, err
-		})
-		return records
+		return c.agentRecords(dir, maker)
 	}
 	rec, found := recordOfCall(holder(ref.ParentAgentID), stub.CallID)
 	if !found {
@@ -242,8 +266,8 @@ func (c *Chat) nestedCall(parentRecords []transcript.TaskRecord, parentPath stri
 	return rec, above, true
 }
 
-// missingSubagentPage answers a call the parent holds but whose file is
-// missing: the header comes from the parent's call alone. resolveTask decides
+// missingSubagentPage answers a call with a record but whose file is
+// missing: the header comes from that record alone. resolveTask decides
 // whether the call still counts as running, so the file is only late.
 func missingSubagentPage(now time.Time, id string, meta Meta, rec transcript.TaskRecord) wire.SessionChatResponse {
 	head := &subagent.SessionSubagent{
