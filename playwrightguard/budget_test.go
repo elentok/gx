@@ -143,7 +143,10 @@ import (
 //
 // Dev build off flow (+1): the spec asks for flow F; the install target check against a real server and the
 // mismatch fixture shape; vitest covers the texts alone.
-const maxFlows = 185
+//
+// Dev build changed checkout flow (+1): the spec asks for flow G; settings reloads and their events moving an open
+// dialog during a real build need a real server; vitest covers each read alone.
+const maxFlows = 186
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -381,6 +381,75 @@ test("228. Dev build off", async ({ page, start }) => {
   })
 })
 
+// A real settings reload and its events move an open dialog during a real build; the vitest tests
+// cover each read alone.
+test("229. Dev build changed checkout", async ({ page, start }) => {
+  const fixture = await start("dev-build")
+  await fixture.setBuildControl("make.out", "compiling the web UI\n")
+  const first = `${fixture.devBuildDir}/checkout`
+  const second = `${fixture.devBuildDir}/checkout-2`
+  const path = (dir: string) => dialog(page).getByText(dir, { exact: true })
+  const button = (name: string) => dialog(page).getByRole("button", { name, exact: true })
+  const cancelledLine = dialog(page).getByText(/^Build cancelled after \d+:\d\d\.$/)
+  const showOutput = button("▸ Show output")
+  /** Sets or removes the Dev checkout and returns once the dialog has read the build again. */
+  const setCheckout = async (dir?: string) => {
+    const reread = page.waitForResponse((r) => r.url().endsWith("/v1/dev-build"))
+    const change = dir ? ["--set", `server.web.dev-dir=${dir}`] : ["--remove", "server.web.dev-dir"]
+    await fixture.cli("server", "settings-set", ...change)
+    await (await reread).finished()
+  }
+  const expectBuilding = async () => {
+    await expect(buildingLine(page)).toBeVisible()
+    await expect(path(first)).toBeVisible()
+    await expect(button("Cancel build")).toBeEnabled()
+  }
+
+  await test.step("a running build keeps its card and path", async () => {
+    await openDialog(page)
+    await buildButton(page).click()
+    await expect(showOutput).toBeVisible()
+    await setCheckout()
+    await expectBuilding()
+    await setCheckout(second)
+    await expectBuilding()
+  })
+
+  await test.step("cancel shows the new checkout with nothing of the old build", async () => {
+    await button("Cancel build").click()
+    await expect(path(second)).toBeVisible()
+    await expect(buildButton(page)).toBeEnabled()
+    await expect(buildingLine(page)).toHaveCount(0)
+    await expect(path(first)).toHaveCount(0)
+    await expect(cancelledLine).toHaveCount(0)
+    await expect(showOutput).toHaveCount(0)
+    await expect.poll(() => buildState(fixture)).not.toBe("running")
+  })
+
+  await test.step("the result returns with its checkout", async () => {
+    await setCheckout(first)
+    await expect(path(first)).toBeVisible()
+    await expect(cancelledLine).toBeVisible()
+    await expect(showOutput).toBeVisible()
+  })
+
+  await test.step("with no checkout the card goes away with the build", async () => {
+    await button("Build again").click()
+    await expectBuilding()
+    await setCheckout()
+    await expectBuilding()
+    await button("Cancel build").click()
+    await expect(title(page)).toHaveCount(0)
+    await expect(cancelledLine).toHaveCount(0)
+    await expect(restartButton(page)).toBeEnabled()
+
+    await setCheckout(first)
+    await expect(title(page)).toBeVisible()
+    await expect(path(first)).toBeVisible()
+    await expect(cancelledLine).toBeVisible()
+  })
+})
+
 // The server owns the build across a closed dialog, a reload and a second page that follows it over
 // SSE; RestartDialog.test.tsx covers each label alone.
 test("224. Dev build runs", async ({ page, context, start }) => {

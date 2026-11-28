@@ -1011,7 +1011,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **227. Dev build cancel** (cancel stops `make` and a child that ignores SIGTERM, a reopened dialog shows the same
     line, "Build again" starts a new build);
   - **228. Dev build off** (shape `mismatch` names both of the CLI's paths with Build off and `target-mismatch` on
-    `gx server build`; on `ready`, a broken `go` shows its reason with the failed line and output below).
+    `gx server build`; on `ready`, a broken `go` shows its reason with the failed line and output below);
+  - **229. Dev build changed checkout** (a running build keeps its path and "Cancel build" while `server.web.dev-dir`
+    is removed or set to `checkout-2`; after the cancel `checkout-2` shows no result or output, and `checkout` brings
+    both back; a cancel with no checkout removes the card).
 
 ## Agents tab (`agents-*`, shared helpers in `agentsKit.ts`)
 
