@@ -29,7 +29,7 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 			}
 			continue
 		}
-		if _, err := fmt.Fprintf(w, "%s  %s  %s\n", blockerAddr, blocker.Status, blocker.Title); err != nil {
+		if _, err := fmt.Fprintf(w, "%s  %s  %s\n", blockerAddr, blocker.Title, blocker.Status); err != nil {
 			return err
 		}
 		for _, heading := range []string{"Spec deviations", schema.IterationSummaryHeading} {

@@ -136,10 +136,10 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 	if !found || len(lines) != 3 {
 		t.Fatalf("show printed no blockers block:\n%s", out)
 	}
-	if lines[0] != "mine:epic/08  open  Bare" || !strings.HasPrefix(lines[1], "99: cannot resolve: ") {
+	if lines[0] != "mine:epic/08  Bare  open" || !strings.HasPrefix(lines[1], "99: cannot resolve: ") {
 		t.Errorf("first blocker lines = %q", lines[:2])
 	}
-	want := "mine:epic/07  done  Left\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n\n"
+	want := "mine:epic/07  Left  done\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n\n"
 	if lines[2] != want {
 		t.Errorf("done blocker printed %q, want %q", lines[2], want)
 	}

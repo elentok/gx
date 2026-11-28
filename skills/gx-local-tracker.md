@@ -552,7 +552,7 @@ links:                 # optional, any type: buttons on the card
 - `gx tickets show <addr>` ends with a generated **Pause rounds** block: earlier rounds on one line
   each, the latest in full with its question, handoff and answer.
 - For a single ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block.
-  Per blocker, in `blocked_by` order: address, status and title, then its `## Spec deviations` and
+  Per blocker, in `blocked_by` order: address, title and status, then its `## Spec deviations` and
   `## Iteration summaries`, when it has them. A ref that does not resolve gets one line saying so.
   The block is never written to the ticket; `--section` and `--json` leave it out.
 - `gx tickets log <addr> [--type ...]` prints the raw log events. `show` never prints raw events.
