@@ -186,9 +186,22 @@ func TestRoutes_CancelAfterTheCheckoutIsRemoved(t *testing.T) {
 	defer stop()
 	startBuild(t, h)
 	fake.awaitReady(t)
-	// The file has no dev-dir, so the reload removes it.
-	servertest.WriteConfig(t, cfg, h.TicketStore, nil)
-	servertest.Reload(t, h)
+	running := readBuild(t, h)
+	setCheckout := func(dir string) {
+		t.Helper()
+		servertest.WriteConfig(t, cfg, h.TicketStore, map[string]any{"server": map[string]any{"web": map[string]any{"dev-dir": dir}}})
+		servertest.Reload(t, h)
+	}
+	for _, dir := range []string{vitetest.WriteDevCheckout(t, true), ""} {
+		setCheckout(dir)
+		st := readBuild(t, h)
+		if st.State != ops.DevBuildStateRunning || st.BuildID != running.BuildID || st.Checkout != checkout {
+			t.Errorf("read with checkout %q = %+v, want the running build %+v", dir, st, running)
+		}
+	}
+	if res := startBuild(t, h); !res.Refused || res.Reason != ops.ReasonDevBuildNoCheckout {
+		t.Errorf("start without a checkout = %+v, want refused %s", res, ops.ReasonDevBuildNoCheckout)
+	}
 	snap, err := h.Client.Snapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -205,13 +218,15 @@ func TestRoutes_CancelAfterTheCheckoutIsRemoved(t *testing.T) {
 		t.Fatalf("cancel = %+v, want accepted", res)
 	}
 
-	var st ops.DevBuildStatus
-	servertest.WaitFor(t, waitLimit, "the build to be cancelled", func() bool {
+	servertest.WaitFor(t, waitLimit, "the build to stop", func() bool {
 		servertest.WaitForEvent(ctx, t, evs, ops.EventDevBuildChanged, "")
-		st = readBuild(t, h)
-		return st.State == ops.DevBuildStateCancelled
+		return readBuild(t, h).State != ops.DevBuildStateRunning
 	})
-	if st.Checkout != checkout || st.LogPath == "" || st.ExitCode != nil || st.DurationMs == nil || st.EndedAgoMs == nil {
+	assertIdleFor(t, h, "")
+	setCheckout(checkout)
+	st := readBuild(t, h)
+	if st.State != ops.DevBuildStateCancelled || st.BuildID != running.BuildID || st.Checkout != checkout ||
+		st.LogPath == "" || st.ExitCode != nil || st.DurationMs == nil || st.EndedAgoMs == nil {
 		t.Errorf("read = %+v, want the build's own result", st)
 	}
 	fake.awaitGone(t)

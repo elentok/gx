@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
@@ -58,6 +59,8 @@ func startResult(err error) (ops.DevBuildStartResult, error) {
 		return refused(ops.ReasonDevBuildNoCheckout, "gx has no Dev checkout")
 	case errors.Is(err, ErrRunning):
 		return refused(ops.ReasonDevBuildRunning, "a Dev build is already running")
+	case errors.Is(err, lifecycle.ErrRestartInProgress):
+		return refused(ops.ReasonRestartInProgress, "a restart is under way")
 	}
 	return ops.DevBuildStartResult{}, err
 }

@@ -309,6 +309,8 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 		return b.Snapshot().Duration > running.Duration
 	})
 
+	// A result shows only under its own checkout.
+	checkout.Store(first)
 	fake.release(t)
 	observed(devbuild.StateDone)
 	done := b.Snapshot()
@@ -328,6 +330,7 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 			done.Duration, later.Duration, running.Duration)
 	}
 
+	checkout.Store(second)
 	start(t, b)
 	if next := awaitResult(t, b); next.ID == done.ID || next.Checkout != second {
 		t.Errorf("second build = %+v, want a new id in %q", next, second)

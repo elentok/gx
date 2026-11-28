@@ -4,12 +4,12 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"os/exec"
 	"slices"
 	"sort"
-	"sync/atomic"
 	"syscall"
 
 	"github.com/elentok/gx/server/wire"
@@ -35,10 +35,11 @@ type Restarter struct {
 	agents func() int
 	// instanceID is new on every start: a restart is done when it changes.
 	instanceID string
-	// restarting is set once a restart is under way and never cleared on
-	// success: the new server replaces this one.
-	restarting atomic.Bool
+	guard      Guard
 }
+
+// Guard is the one this Restarter claims, for the Dev build to claim too.
+func (rs *Restarter) Guard() *Guard { return &rs.guard }
 
 // NewRestarter returns a Restarter with a fresh instance id.
 func NewRestarter(cfg RestartConfig, agents func() int) *Restarter {
@@ -61,18 +62,27 @@ func (rs *Restarter) ServeWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// The flag stays set after a start: the new server replaces this one, so a
-	// second request would race it. It is cleared only when the spawn fails.
-	if !rs.restarting.CompareAndSwap(false, true) {
-		wire.WriteJSON(w, ops.RestartResult{Refused: true, Reason: ops.ReasonRestartInProgress, Restarting: true,
-			Message: "a restart is already running"})
+	// Claimed before the check: during a build it would run a half-written
+	// binary. A started restart keeps the claim, so a second request cannot race
+	// the new server.
+	if err := rs.guard.ClaimRestart(); err != nil {
+		wire.WriteJSON(w, claimRefusal(err))
 		return
 	}
 	res := rs.restart(r, req)
 	if !res.Started {
-		rs.restarting.Store(false)
+		rs.guard.ReleaseRestart()
 	}
 	wire.WriteJSON(w, res)
+}
+
+func claimRefusal(err error) ops.RestartResult {
+	if errors.Is(err, ErrBuildRunning) {
+		return ops.RestartResult{Refused: true, Reason: ops.ReasonDevBuildRunning,
+			Message: "a Dev build is running: restart after it has ended or been cancelled"}
+	}
+	return ops.RestartResult{Refused: true, Reason: ops.ReasonRestartInProgress, Restarting: true,
+		Message: "a restart is already running"}
 }
 
 func (rs *Restarter) restart(r *http.Request, req ops.RestartRequest) ops.RestartResult {

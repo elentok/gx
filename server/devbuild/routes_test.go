@@ -169,6 +169,58 @@ func TestRoutes_NoCheckout(t *testing.T) {
 	}
 }
 
+// startReloadable runs a server on checkout and returns a func that reloads it
+// with another Dev checkout, "" for none.
+func startReloadable(t *testing.T, fake fakeMake, checkout string) (*servertest.Harness, func(string)) {
+	t.Helper()
+	store, cfg := t.TempDir(), filepath.Join(t.TempDir(), "config.json")
+	write := func(dir string) {
+		servertest.WriteConfig(t, cfg, store, map[string]any{"server": map[string]any{"web": map[string]any{"dev-dir": dir}}})
+	}
+	write(checkout)
+	opts := append(buildOptions(fake, checkout), servertest.WithConfigFile(cfg))
+	h := servertest.StartWithStore(t, store, opts...)
+	return h, func(dir string) {
+		t.Helper()
+		write(dir)
+		servertest.Reload(t, h)
+	}
+}
+
+// assertIdleFor checks that the read shows nothing of any build, only checkout.
+func assertIdleFor(t *testing.T, h *servertest.Harness, checkout string) {
+	t.Helper()
+	st := readBuild(t, h)
+	// The target is the current checkout's, whatever the build state.
+	st.InstallTarget, st.RestartBinary, st.OffCode, st.OffReason = "", "", "", ""
+	if want := (ops.DevBuildStatus{State: ops.DevBuildStateIdle, Checkout: checkout}); !reflect.DeepEqual(st, want) {
+		t.Errorf("read = %+v, want %+v", st, want)
+	}
+}
+
+func TestRoutes_AResultShowsOnlyWithItsCheckout(t *testing.T) {
+	t.Parallel()
+	first, second := vitetest.WriteDevCheckout(t, true), vitetest.WriteDevCheckout(t, true)
+	h, setCheckout := startReloadable(t, newFakeMake(t, "echo built"), first)
+	if res := startBuild(t, h); res.Refused {
+		t.Fatalf("start = %+v", res)
+	}
+	done := awaitEnd(t, h)
+
+	setCheckout(second)
+	assertIdleFor(t, h, second)
+	setCheckout("")
+	assertIdleFor(t, h, "")
+
+	setCheckout(first)
+	st := readBuild(t, h)
+	// The time since the end grows between reads.
+	st.EndedAgoMs, done.EndedAgoMs = nil, nil
+	if !reflect.DeepEqual(st, done) || st.LogPath == "" || st.ExitCode == nil || len(st.Output) == 0 {
+		t.Errorf("read = %+v, want the result %+v again", st, done)
+	}
+}
+
 func TestRoutes_WebSessionBuildsWithDevModeOn(t *testing.T) {
 	t.Parallel()
 	h := startServer(t, newFakeMake(t, "exit 0"), vitetest.WriteDevCheckout(t, true),

@@ -17,6 +17,7 @@ import (
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/procgroup"
 )
 
@@ -32,10 +33,10 @@ const (
 	StateCancelled State = "cancelled"
 )
 
-// Start's refusals.
+// Start's refusals. A restart under way is lifecycle.ErrRestartInProgress.
 var (
 	ErrNoCheckout = errors.New("devbuild: no Dev checkout")
-	ErrRunning    = errors.New("devbuild: a build is already running")
+	ErrRunning    = lifecycle.ErrBuildRunning
 )
 
 const reasonNoMake = "make not found"
@@ -53,8 +54,8 @@ type Snapshot struct {
 	State State
 	// ID differs on every start; empty while idle.
 	ID string
-	// Checkout is the build's own while it runs and for its result, and the
-	// current one while idle.
+	// Checkout is the build's own while it runs. A result shows only while its
+	// checkout is the current one, so otherwise this is the current one.
 	Checkout string
 	// Duration is the elapsed time while running and the final time after.
 	Duration time.Duration
@@ -83,6 +84,8 @@ type Config struct {
 	// RestartBinary names the binary a restart would start, "" when unknown.
 	// Required.
 	RestartBinary func() string
+	// Guard is shared with the restart; nil means one of the Builder's own.
+	Guard *lifecycle.Guard
 	// TargetTimeout limits the install target check (default 30s).
 	TargetTimeout time.Duration
 	// LogDir is the folder of the build logs. Required.
@@ -136,6 +139,9 @@ type Builder struct {
 func New(cfg Config) *Builder {
 	if cfg.Env == nil {
 		cfg.Env = os.Environ()
+	}
+	if cfg.Guard == nil {
+		cfg.Guard = new(lifecycle.Guard)
 	}
 	cfg.KillGrace = graceOrDefault(cfg.KillGrace)
 	if cfg.OutputInterval <= 0 {
@@ -221,14 +227,11 @@ func (b *Builder) refusalLocked(checkout string) error {
 	if checkout == "" {
 		return ErrNoCheckout
 	}
-	if b.snap.State == StateRunning {
-		return ErrRunning
-	}
-	return nil
+	return b.cfg.Guard.Check()
 }
 
-// claim asks every refusal again and takes the build slot in the same locked
-// step.
+// claim asks every refusal again and takes the build slot. The guard's claim
+// checks once more, in one step, for a restart that came in between.
 func (b *Builder) claim(checkout string, target Target) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -237,6 +240,9 @@ func (b *Builder) claim(checkout string, target Target) error {
 	}
 	if target.Off.Code != "" {
 		return &target.Off
+	}
+	if err := b.cfg.Guard.ClaimBuild(); err != nil {
+		return err
 	}
 	b.target = target
 	b.snap = Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout}
@@ -328,6 +334,8 @@ func (b *Builder) finish(groupGone <-chan struct{}, state State, exitCode *int, 
 	b.ended = time.Now()
 	b.snap.State, b.snap.ExitCode, b.snap.Reason = state, exitCode, reason
 	b.snap.Duration = b.ended.Sub(b.started)
+	// With the result, so whoever reads it can start a restart or a build.
+	b.cfg.Guard.ReleaseBuild()
 	b.mu.Unlock()
 	b.notify()
 }
@@ -338,7 +346,8 @@ func (b *Builder) notify() {
 	}
 }
 
-// Snapshot returns the running build, else the last result, else idle.
+// Snapshot returns the running build, else the last result if it belongs to the
+// current checkout, else idle.
 func (b *Builder) Snapshot() Snapshot {
 	b.mu.Lock()
 	snap, out := b.snap, b.out
@@ -350,11 +359,14 @@ func (b *Builder) Snapshot() Snapshot {
 		snap.EndedAgo = &ago
 	}
 	b.mu.Unlock()
+	if snap.State != StateRunning {
+		current := b.cfg.Checkout()
+		if snap.State == StateIdle || snap.Checkout != current {
+			return Snapshot{State: StateIdle, Checkout: current}
+		}
+	}
 	if out != nil {
 		snap.Output = out.tail()
-	}
-	if snap.State == StateIdle {
-		snap.Checkout = b.cfg.Checkout()
 	}
 	return snap
 }

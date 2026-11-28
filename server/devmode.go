@@ -93,6 +93,7 @@ func (s devHost) newDevBuild() *devbuild.Builder {
 	return devbuild.New(devbuild.Config{
 		Env:           s.cfg.Env,
 		RestartBinary: s.restarter.RestartBinary,
+		Guard:         s.restarter.Guard(),
 		TargetTimeout: s.cfg.DevBuildTargetTimeout,
 		LogDir:        devbuild.LogDir(s.cfg.StateDir),
 		KillGrace:     s.cfg.DevBuildKillGrace,
