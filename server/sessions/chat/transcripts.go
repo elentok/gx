@@ -92,7 +92,7 @@ func (c *Chat) ClaudeTranscript(id string, meta Meta) (string, bool) {
 		}
 		// One stat of the expected slug dir; the glob over every project dir
 		// is only for a session launched from a different cwd.
-		expected := filepath.Join(projects, transcript.Slugify(meta.Dir), conversationID+".jsonl")
+		expected := expectedTranscript(projects, meta)
 		if _, err := os.Stat(expected); err == nil {
 			return expected, true
 		}
@@ -109,4 +109,25 @@ func (c *Chat) ClaudeTranscript(id string, meta Meta) (string, bool) {
 		}
 		return paths[0], true
 	})
+}
+
+// expectedTranscript is where claude writes the conversation of a session
+// launched in its own directory.
+func expectedTranscript(projects string, meta Meta) string {
+	return filepath.Join(projects, transcript.Slugify(meta.Dir), meta.ConversationID+".jsonl")
+}
+
+// claudeLogPath is the session's transcript, or where it will appear.
+func (c *Chat) claudeLogPath(meta Meta) (string, bool) {
+	if meta.ConversationID == "" {
+		return "", false
+	}
+	if path, ok := c.ClaudeTranscript(meta.ID, meta); ok {
+		return path, true
+	}
+	projects, err := harness.ClaudeProjectsDirIn(c.cfg.Env)
+	if err != nil {
+		return "", false // ClaudeTranscript logged it
+	}
+	return expectedTranscript(projects, meta), true
 }

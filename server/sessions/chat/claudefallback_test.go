@@ -1,7 +1,11 @@
 package chat
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
@@ -44,6 +48,75 @@ func TestClaudeFallbackCard_NormalQuestionKeepsOther(t *testing.T) {
 	want := wire.QuestionCardOption{ID: "other", Label: "Other", Text: true}
 	if q.Highlighted != "" || len(q.Options) != 2 || q.Options[1] != want {
 		t.Errorf("question = %+v, want no highlight and a last option %+v", q, want)
+	}
+}
+
+// askLine is the transcript line of an AskUserQuestion call with one question.
+func askLine(id, question string, options ...loggedOption) string {
+	input, err := json.Marshal(options)
+	if err != nil {
+		panic(err)
+	}
+	return `{"type":"assistant","message":{"content":[{"type":"tool_use","id":"` + id +
+		`","name":"AskUserQuestion","input":{"questions":[{"question":"` + question + `","options":` + string(input) + `}]}}]}}`
+}
+
+func answerLine(id string) string {
+	return `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"` + id + `"}]}}`
+}
+
+func TestPreviewLog_Match(t *testing.T) {
+	t.Parallel()
+	options := func(previews ...string) []loggedOption {
+		return []loggedOption{{Label: "Sidebar", Preview: previews[0]}, {Label: "Grid", Preview: previews[1]}}
+	}
+	old := options("old-1", "old-2")
+	now := options("new-1", "new-2")
+	dialog := claudeui.AskDialog{Question: "Which layout?", Options: []claudeui.AskOption{{Label: "Sidebar"}, {Label: "Grid"}}}
+	for name, tc := range map[string]struct {
+		lines []string
+		want  []loggedOption // nil: no entry is used
+	}{
+		"one match": {lines: []string{askLine("a", "Which layout?", now...)}, want: now},
+		"whitespace and bars differ": {
+			lines: []string{askLine("a", `Which  │\nlayout?`, now...)}, want: now,
+		},
+		"answered older entry with the same labels": {
+			lines: []string{askLine("a", "Which layout?", old...), answerLine("a")},
+		},
+		"answered older entry beside the open one": {
+			lines: []string{askLine("a", "Which layout?", old...), answerLine("a"), askLine("b", "Which layout?", now...)}, want: now,
+		},
+		"unanswered entry with another question": {lines: []string{askLine("a", "Which color?", now...)}},
+		"unanswered entry with other labels": {
+			lines: []string{askLine("a", "Which layout?", loggedOption{Label: "Sidebar"}, loggedOption{Label: "Stacked"})},
+		},
+		"unanswered entry with fewer options": {
+			lines: []string{askLine("a", "Which layout?", loggedOption{Label: "Sidebar"})},
+		},
+		"two matches with different previews": {
+			lines: []string{askLine("a", "Which layout?", old...), askLine("b", "Which layout?", now...)},
+		},
+		"two matches with equal previews": {
+			lines: []string{askLine("a", "Which layout?", now...), askLine("b", "Which layout?", now...)}, want: now,
+		},
+		"half-written line": {lines: []string{askLine("a", "Which layout?", now...)[:60]}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "log.jsonl")
+			if err := os.WriteFile(path, []byte(strings.Join(tc.lines, "\n")+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			asks, err := readOpenAsks(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok := matchAsk(asks, dialog)
+			if ok != (tc.want != nil) || !reflect.DeepEqual(got.Options, tc.want) {
+				t.Errorf("match = %+v, %v; want %+v", got.Options, ok, tc.want)
+			}
+		})
 	}
 }
 

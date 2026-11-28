@@ -127,6 +127,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	defer first.Stop()
 	poll := mg.chat.NewPoll(dir, id)
 	defer poll.Close()
+	defer mg.chat.StopPreviewWatch(id)
 	// settle is closed to end the wait of the last idle edge's settleTurn.
 	var settle chan struct{}
 	endSettle := func() {
@@ -245,6 +246,10 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			}
 			dialog = msg.Dialog
 			first.NoteState(st.State)
+			// The block ended. After the update, so no card read starts it again.
+			if st.State != wire.SessionBlocked || st.Kind != "question" {
+				mg.chat.StopPreviewWatch(id)
+			}
 			mg.NoteFailure(id)
 			if st.State == wire.SessionBlocked {
 				mg.NoteQuestionCards(id)

@@ -1,14 +1,21 @@
 package askflows_test
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/transcript"
 )
 
 // colorDialogTitle is the status message of the color dialog, as claude names
@@ -248,6 +255,163 @@ func TestAskFallback_PreviewCardSendsNoKeyAndFollowsTheCursor(t *testing.T) {
 		}
 	}
 	d.wantKeys(t, "down", "up", "down", "down", "down")
+}
+
+// loggedLayout is the transcript line of an AskUserQuestion call asking
+// question, with layoutQ's options under the given previews.
+func loggedLayout(t *testing.T, id, question string, previews ...string) string {
+	t.Helper()
+	q := layoutQ
+	q.Question, q.Options = question, slices.Clone(layoutQ.Options)
+	for i := range q.Options {
+		q.Options[i].Description = "about " + q.Options[i].Label
+		if i < len(previews) {
+			q.Options[i].Preview = previews[i]
+		}
+	}
+	line, err := json.Marshal(map[string]any{"type": "assistant", "message": map[string]any{"content": []any{map[string]any{
+		"type": "tool_use", "id": id, "name": "AskUserQuestion", "input": map[string]any{"questions": []agentfake.AskQuestion{q}},
+	}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(line)
+}
+
+// writeLog appends lines to the session's transcript in one write, so the
+// server never reads only some of them.
+func (f askFixture) writeLog(t *testing.T, lines ...string) {
+	t.Helper()
+	path := transcript.PathIn(f.home, f.dir, f.conv)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.WriteString(strings.Join(lines, "\n") + "\n"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// chatEvent reports whether a chat update of the session arrives within d.
+func (f askFixture) chatEvent(t *testing.T, d time.Duration) bool {
+	t.Helper()
+	return servertest.ChatEventWithin(f.evs, t, "", f.id, d, false)
+}
+
+// skipChatEvents reads events until no chat update comes for a while, so a
+// later one is news.
+func (f askFixture) skipChatEvents(t *testing.T) {
+	t.Helper()
+	for f.chatEvent(t, 300*time.Millisecond) {
+	}
+}
+
+// openLayoutCard blocks on the preview dialog with log lines already written,
+// and returns the card, which has the one preview on screen.
+func openLayoutCard(t *testing.T, logged ...string) (askFixture, wire.QuestionCard) {
+	t.Helper()
+	f := startAskFixture(t, nil)
+	if len(logged) > 0 {
+		f.writeLog(t, logged...)
+	}
+	f.block(t, layoutDialogTitle, layoutRows())
+	f.waitDialog(t, layoutDialogTitle)
+	card := f.waitCard(t)
+	wantLayoutCard(t, card, 1)
+	f.skipChatEvents(t)
+	return f, card
+}
+
+func unusableLayoutLog(t *testing.T) []string {
+	t.Helper()
+	return []string{
+		loggedLayout(t, "toolu_old", layoutQ.Question, "OLD"),
+		`{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_old"}]}}`,
+		loggedLayout(t, "toolu_other", "Which other layout?", "OTHER"),
+	}
+}
+
+func TestAskFallback_PreviewLogFillsTheScreenCard(t *testing.T) {
+	t.Parallel()
+	f, first := openLayoutCard(t, unusableLayoutLog(t)...)
+
+	f.writeLog(t, loggedLayout(t, "toolu_now", layoutQ.Question))
+	if !f.chatEvent(t, 10*time.Second) {
+		t.Fatal("no chat update after the log entry was written")
+	}
+	card := f.waitCard(t)
+	var want []wire.QuestionCardOption
+	for i, o := range layoutQ.Options {
+		want = append(want, wire.QuestionCardOption{ID: strconv.Itoa(i + 1), Label: o.Label, Description: "about " + o.Label, Preview: o.Preview})
+	}
+	if got := card.Questions[0].Options; !reflect.DeepEqual(got, want) {
+		t.Errorf("options = %+v, want %+v", got, want)
+	}
+	if card.ID != first.ID {
+		t.Errorf("id = %q, want %q", card.ID, first.ID)
+	}
+
+	// The watch ended with the entry found: a later write is no news.
+	f.skipChatEvents(t)
+	f.writeLog(t, `{"type":"system"}`)
+	if f.chatEvent(t, 600*time.Millisecond) {
+		t.Error("a chat update after the entry was found")
+	}
+}
+
+func TestAskFallback_PreviewLogCreatedAfterTheCard(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	// Two directories above the log are missing when the watch starts, so it
+	// has to follow them down.
+	projects := filepath.Dir(filepath.Dir(transcript.PathIn(f.home, f.dir, f.conv)))
+	if err := os.RemoveAll(projects); err != nil {
+		t.Fatal(err)
+	}
+	f.block(t, layoutDialogTitle, layoutRows())
+	f.waitDialog(t, layoutDialogTitle)
+	wantLayoutCard(t, f.waitCard(t), 1)
+	f.skipChatEvents(t)
+	if _, err := os.Stat(projects); !os.IsNotExist(err) {
+		t.Fatalf("%s is there already (%v), so this covers no missing log", projects, err)
+	}
+
+	f.writeLog(t, loggedLayout(t, "toolu_now", layoutQ.Question))
+	if !f.chatEvent(t, 10*time.Second) {
+		t.Fatal("no chat update after the log was created")
+	}
+	if got := f.waitCard(t).Questions[0].Options[2].Preview; got != layoutQ.Options[2].Preview {
+		t.Errorf("preview = %q, want %q", got, layoutQ.Options[2].Preview)
+	}
+}
+
+func TestAskFallback_PreviewLogDiffersSoNoneIsUsed(t *testing.T) {
+	t.Parallel()
+	f, _ := openLayoutCard(t, unusableLayoutLog(t)...)
+
+	f.writeLog(t, loggedLayout(t, "toolu_a", layoutQ.Question, "A"), loggedLayout(t, "toolu_b", layoutQ.Question, "B"))
+	if f.chatEvent(t, 600*time.Millisecond) {
+		t.Error("a chat update for two entries that differ")
+	}
+	wantLayoutCard(t, f.waitCard(t), 1)
+}
+
+func TestAskFallback_PreviewLogWatchEndsWithTheBlock(t *testing.T) {
+	t.Parallel()
+	f, _ := openLayoutCard(t)
+	// The same rows stay on screen, so only the end of the block ends the watch.
+	f.block(t, "permission prompt", layoutRows())
+	f.waitDialog(t, "permission prompt")
+	f.skipChatEvents(t)
+
+	f.writeLog(t, loggedLayout(t, "toolu_now", layoutQ.Question))
+	if f.chatEvent(t, 600*time.Millisecond) {
+		t.Error("a chat update from a log write after the block ended")
+	}
 }
 
 func TestAskFallback_ReleasedPreviewQuestionListsNoCard(t *testing.T) {

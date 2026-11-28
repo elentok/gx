@@ -117,6 +117,10 @@ type Chat struct {
 	codexTotals  FileCache[codexsession.ContextUsage]
 	// codexQuestions caches the open question tool call of each rollout.
 	codexQuestions FileCache[codexQuestionRead]
+	// askLogs caches the open AskUserQuestion calls of each Claude transcript.
+	askLogs FileCache[[]loggedQuestion]
+	// previews are the log watches of preview cards that lack log data.
+	previews previewWatches
 	// shellOutputs caches each Claude shell's output file details.
 	shellOutputs FileCache[ShellOutput]
 	// subagentFiles caches each Claude subagent transcript's details.

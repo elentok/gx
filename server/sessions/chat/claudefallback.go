@@ -21,23 +21,41 @@ func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.Que
 	if m.Status.State == wire.SessionBlocked && m.Status.Kind == "dialog" {
 		return c.addDirCards(dir, m, snap)
 	}
-	if m.Status.State != wire.SessionBlocked || m.Status.Kind != "question" {
+	if !blockedOnQuestion(m) {
 		return nil
 	}
+	d, ok := c.askScreen(dir, m)
+	if !ok {
+		return nil
+	}
+	cards := ClaudeFallbackCard(d, personTurns(snap.Msgs))
+	if d.Preview != nil {
+		c.fillPreviews(m, d, cards[0])
+	}
+	return cards
+}
+
+func blockedOnQuestion(m Meta) bool {
+	return m.Status.State == wire.SessionBlocked && m.Status.Kind == "question"
+}
+
+// askScreen parses the question dialog on the session's screen. A dialog handed
+// back to the terminal is none.
+func (c *Chat) askScreen(dir string, m Meta) (claudeui.AskDialog, bool) {
 	conn, err := holder.DialHolder(dir)
 	if err != nil {
-		return nil
+		return claudeui.AskDialog{}, false
 	}
 	rows, _, err := conn.Screen(0)
 	if err != nil {
 		c.log.Warn("read screen for claude dialog card", "session", m.ID, "err", err)
-		return nil
+		return claudeui.AskDialog{}, false
 	}
 	d, ok := claudeui.ParseAskDialog(rows)
 	if !ok || c.src.AskReleased(m.ID, d.Question) {
-		return nil
+		return claudeui.AskDialog{}, false
 	}
-	return ClaudeFallbackCard(d, personTurns(snap.Msgs))
+	return d, true
 }
 
 // ClaudeFallbackCard is the dialog on screen as a claude-dialog card with no
