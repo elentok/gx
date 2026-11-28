@@ -16,7 +16,15 @@ export function Collapsible({
   const [open, setOpen] = useState(false)
   return (
     <Box css={muted ? { "& > button": { color: "var(--chakra-colors-text-muted)" } } : undefined}>
-      <Button emphasis="ghost" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <Button
+        emphasis="ghost"
+        size="sm"
+        // No side padding or border, so the arrow lines up with the surrounding text.
+        px="0"
+        borderInlineWidth="0"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+      >
         {open ? "▾" : "▸"} {label}
       </Button>
       {open && <Box mt="2">{children}</Box>}
