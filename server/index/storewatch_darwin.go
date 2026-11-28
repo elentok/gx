@@ -18,14 +18,29 @@ func NewStoreWatch(root string) (*StoreWatch, error) {
 	return newStoreWatch(root, (*fsevents.EventStream).Start)
 }
 
+// NewDirWatch reports changes to the files in dir, and to deeper paths too:
+// FSEvents watches the whole tree. It has no fsnotify fallback, because kqueue
+// opens an fd per file and a directory like the state dir holds very many.
+func NewDirWatch(dir string) (*StoreWatch, error) {
+	return newFSEventsWatch(dir, (*fsevents.EventStream).Start)
+}
+
 func newStoreWatch(root string, start func(*fsevents.EventStream) error) (*StoreWatch, error) {
+	w, err := newFSEventsWatch(root, start)
+	if err != nil {
+		return newFSNotifyStoreWatch(root)
+	}
+	return w, nil
+}
+
+func newFSEventsWatch(root string, start func(*fsevents.EventStream) error) (*StoreWatch, error) {
 	es := &fsevents.EventStream{
 		Paths:   []string{root},
 		Latency: fseventsLatency,
 		Flags:   fsevents.FileEvents | fsevents.WatchRoot,
 	}
 	if err := start(es); err != nil {
-		return newFSNotifyStoreWatch(root)
+		return nil, err
 	}
 	out := make(chan fsnotify.Event, 64)
 	done := make(chan struct{})

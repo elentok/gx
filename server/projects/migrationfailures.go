@@ -4,16 +4,13 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/elentok/gx/migratefail"
+	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
-)
-
-const (
-	defaultMigrationFailurePoll = 2 * time.Second
 )
 
 // Failures reads the saved failed migrations of the projects now in the ticket
@@ -42,33 +39,37 @@ func (m *Migrator) Failures() []wire.MigrationFailure {
 	return out
 }
 
-func (m *Migrator) readFailureFile() []byte {
-	data, _ := os.ReadFile(migratefail.Path(m.cfg().StateDir))
-	return data
-}
-
-// keepMigrationFailuresWatched announces a change to the record file until ctx
-// ends. The baseline is an empty file, not a read at startup: a write racing
-// the watcher's start would be taken as the baseline and never announced, and
-// a record that already exists costs one harmless event. It polls: the writers
-// are other processes, and a rename over the file is the only change they make.
+// KeepFailuresWatched announces a change to the record file until ctx ends. It
+// watches the state directory, not the file, because the writers replace the
+// file by rename. The baseline is an empty file and the first read follows the
+// watch, so no write goes unseen; a record that already exists costs one
+// harmless event.
 func (m *Migrator) KeepFailuresWatched(ctx context.Context) {
-	interval := m.cfg().MigrationFailurePollInterval
-	if interval <= 0 {
-		interval = defaultMigrationFailurePoll
+	stateDir := m.cfg().StateDir
+	w, err := index.NewDirWatch(stateDir)
+	if err != nil {
+		m.log.Warn("migration failure watch unavailable, no live updates", "err", err)
+		return
 	}
-	read := m.readFailureFile
+	defer w.Close()
 	var last []byte
-	tick := time.NewTicker(interval)
-	defer tick.Stop()
+	announce := func() {
+		cur, _ := os.ReadFile(migratefail.Path(stateDir))
+		if !bytes.Equal(cur, last) {
+			last = cur
+			m.back.FailuresChanged()
+		}
+	}
+	announce()
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-tick.C:
-			if cur := read(); !bytes.Equal(cur, last) {
-				last = cur
-				m.back.FailuresChanged()
+		case ev := <-w.Events:
+			// FSEvents names the directory itself when it dropped events.
+			switch filepath.Base(ev.Name) {
+			case migratefail.FileName, filepath.Base(stateDir):
+				announce()
 			}
 		}
 	}

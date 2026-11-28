@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/elentok/gx/migratefail"
-	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 )
 
@@ -24,7 +23,7 @@ func TestMigrationFailures_FileChangeIsSeenWithoutRestart(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(proj, "project.json"), []byte("{}"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.MigrationFailurePollInterval = 10 * time.Millisecond })
+	h := servertest.StartWithStore(t, store)
 	// A passing start clears the record, so seed it after the start-up run ends.
 	<-h.Server.MigrationsDone()
 

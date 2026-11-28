@@ -163,9 +163,6 @@ type Config struct {
 	RestClock func() time.Time
 	// SchedulesInterval is how often the scheduler checks; zero means one minute.
 	SchedulesInterval time.Duration
-	// MigrationFailurePollInterval is how often the server checks the migration
-	// failure record for a change; zero means 2 seconds.
-	MigrationFailurePollInterval time.Duration
 
 	// SystemHealth takes one CPU and memory reading; nil reads the real machine.
 	SystemHealth syshealth.Reader

@@ -9,6 +9,11 @@ func newFSNotifyStoreWatch(root string) (*StoreWatch, error) {
 		return nil, err
 	}
 	WatchTree(w, root)
+	return serveFSNotify(w, func() { WatchTree(w, root) }), nil
+}
+
+// serveFSNotify wraps an armed watcher; closing the result closes w.
+func serveFSNotify(w *fsnotify.Watcher, rewalk func()) *StoreWatch {
 	done := make(chan struct{})
 	exited := make(chan struct{})
 	go func() {
@@ -35,6 +40,6 @@ func newFSNotifyStoreWatch(root string) (*StoreWatch, error) {
 			close(done)
 			<-exited
 		},
-		rewalk: func() { WatchTree(w, root) },
-	}, nil
+		rewalk: rewalk,
+	}
 }

@@ -33,18 +33,17 @@ type RegistryBack interface {
 
 // Env is the part of the Server's Config that Registry, Migrator and Checks read.
 type Env struct {
-	TicketStore                  string
-	StateDir                     string
-	Env                          []string
-	Migrations                   *migrations.Registry
-	MigrationFailurePollInterval time.Duration
-	Chat                         notify.ServerChatConfig
-	GuardPoll                    time.Duration
-	RefreshSkills                func() error
-	InstallDeps                  deps.InstallFunc
-	RateLimitResetBuffer         time.Duration
-	RunnerWait                   time.Duration
-	Sleep                        func(time.Duration)
+	TicketStore          string
+	StateDir             string
+	Env                  []string
+	Migrations           *migrations.Registry
+	Chat                 notify.ServerChatConfig
+	GuardPoll            time.Duration
+	RefreshSkills        func() error
+	InstallDeps          deps.InstallFunc
+	RateLimitResetBuffer time.Duration
+	RunnerWait           time.Duration
+	Sleep                func(time.Duration)
 }
 
 // The three types hold a getter for the Server's config and call it on every
