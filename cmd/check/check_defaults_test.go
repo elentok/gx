@@ -379,6 +379,27 @@ func TestCheck_JSPackageWithoutFormatterSaysNoFormatterInsteadOfNoMatchingFiles(
 	}
 }
 
+func TestCheck_JSPackageWithoutToolSkipNamesTheTool(t *testing.T) {
+	for kind, tool := range map[string]string{"lint": "eslint", "test": "vitest"} {
+		t.Run(kind, func(t *testing.T) {
+			repo := checkRepo(t, `{}`)
+			tools := fakeTools(t, nil, "npm", "npx")
+			testutil.WriteFile(t, repo, "web/package.json", `{}`)
+			testutil.WriteFile(t, repo, "web/package-lock.json", "")
+			testutil.WriteFile(t, repo, "web/node_modules/.keep", "")
+			testutil.WriteFile(t, repo, "web/a.ts", "export {}\n")
+
+			out, code := runCheckCmd(t, repo, "--kind", kind)
+			if code != 3 || !strings.Contains(out, "web: no "+tool) || strings.Contains(out, "no matching files") {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+			if got := readLog(t, tools); got != "" {
+				t.Errorf("a tool ran:\n%s", got)
+			}
+		})
+	}
+}
+
 func TestCheck_JSToolListedOnlyInWorkspaceRootRuns(t *testing.T) {
 	repo := checkRepo(t, `{}`)
 	tools := fakeTools(t, nil, "pnpm")

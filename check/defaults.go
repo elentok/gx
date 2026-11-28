@@ -236,12 +236,7 @@ func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
 		}
 		return out
 	}
-	runner := func(tool string, args []string, fs []string) []step {
-		if !has(tool) {
-			return nil
-		}
-		return run(tool, args, fs)
-	}
+	missing := func(what string) string { return r.rel(p.dir) + ": no " + what }
 	switch kind {
 	case "format":
 		full := r.mode == ModeFull
@@ -252,22 +247,25 @@ func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
 			}
 			return run("biome", args, p.files), ""
 		}
-		if !has("prettier") && len(p.files) > 0 {
-			return nil, r.rel(p.dir) + ": no biome or prettier"
+		if !has("prettier") {
+			return nil, missing("biome or prettier")
 		}
 		if full {
-			return runner("prettier", []string{"--check"}, p.files), ""
+			return run("prettier", []string{"--check"}, p.files), ""
 		}
-		return runner("prettier", []string{"--write"}, p.files), ""
+		return run("prettier", []string{"--write"}, p.files), ""
 	case "lint":
-		return runner("eslint", nil, p.files), ""
+		if !has("eslint") {
+			return nil, missing("eslint")
+		}
+		return run("eslint", nil, p.files), ""
 	case "typecheck":
 		if fileExists(filepath.Join(p.dir, "tsconfig.json")) {
 			return []step{{dir: p.dir, brief: brief.Tsc{}, argv: []string{"--noEmit"}, install: need}}, ""
 		}
 	case "test":
 		if !has("vitest") {
-			return nil, ""
+			return nil, missing("vitest")
 		}
 		var out []step
 		for _, batch := range chunkFiles(p.files, r.limit) {
