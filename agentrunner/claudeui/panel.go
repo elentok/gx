@@ -1,0 +1,59 @@
+package claudeui
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+)
+
+const (
+	panelBorder     = "│"
+	panelHeaderRows = 3
+)
+
+// panelHeader matches the border of claude's diff side panel followed by its
+// header: the close mark or the change count.
+var panelHeader = regexp.MustCompile(panelBorder + ` *(✕ *$|\d+ files? changed|No changes this session)`)
+
+// cutPanel removes the diff side panel claude draws beside a dialog, so no
+// dialog row ends in the panel's text. rows must be the whole visible screen.
+// It cuts only when certain: the header is in the top rows and the border sits
+// in the same display cell on every row. Otherwise rows come back unchanged, so
+// an idle screen (the panel stops above the input box) stays as it is.
+func cutPanel(rows []string) []string {
+	cell := -1
+	for _, row := range rows[:min(panelHeaderRows, len(rows))] {
+		if m := panelHeader.FindStringIndex(row); m != nil {
+			cell = ansi.StringWidth(row[:m[0]])
+			break
+		}
+	}
+	if cell < 0 {
+		return rows
+	}
+	out := make([]string, len(rows))
+	for i, row := range rows {
+		left, ok := leftOfBorder(row, cell)
+		if !ok {
+			return rows
+		}
+		out[i] = strings.TrimRight(left, " ")
+	}
+	return out
+}
+
+// leftOfBorder is row up to the border in display cell cell; ok is false when
+// no border sits there.
+func leftOfBorder(row string, cell int) (left string, ok bool) {
+	for at := 0; ; at += len(panelBorder) {
+		i := strings.Index(row[at:], panelBorder)
+		if i < 0 {
+			return "", false
+		}
+		at += i
+		if w := ansi.StringWidth(row[:at]); w >= cell {
+			return row[:at], w == cell
+		}
+	}
+}

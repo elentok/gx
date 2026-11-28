@@ -90,6 +90,7 @@ func TestPlanCard_DismissSendsEsc(t *testing.T) {
 		t.Fatalf("dismiss = %+v", res)
 	}
 	waitForSubmitted(t, f.conv, escLogged)
+	f.waitForNoCard(t)
 }
 
 // The card id is the plan file name plus a hash of the dialog and the plan

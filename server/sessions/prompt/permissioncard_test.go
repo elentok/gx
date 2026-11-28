@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -39,6 +40,34 @@ func TestPermissionCard_ListsEveryOptionWithItsExactLabel(t *testing.T) {
 	if q.Kind != "options" || !slices.Equal(labels, want) || q.Recommended != "" {
 		t.Errorf("question = %+v, want options %q and no recommended mark", q, want)
 	}
+}
+
+// waitForNoCard waits for the chat to list no question card.
+func (f promptFixture) waitForNoCard(t *testing.T) {
+	t.Helper()
+	servertest.WaitFor(t, 5*time.Second, "no question card", func() bool {
+		chat, err := f.h.Client.Sessions.Chat(f.ctx, f.id)
+		return err == nil && len(chat.Questions) == 0
+	})
+}
+
+func TestPermissionCard_ShowsAndClearsBesideTheDiffPanel(t *testing.T) {
+	t.Parallel()
+	f := startPromptSessionWithGrace(t, 10*time.Second)
+	f.blockOn(t, agentfake.PanelDialog(agentfake.WrappedPermissionDialog("ls")))
+	card := f.permissionCard(t)
+	var labels []string
+	for _, o := range card.Questions[0].Options {
+		labels = append(labels, o.Label)
+	}
+	want := []string{"Yes", "Yes, and don't ask again for this command in /some/long/project/path", "No"}
+	if !slices.Equal(labels, want) {
+		t.Errorf("options = %q, want %q", labels, want)
+	}
+	if res := f.answer(t, wire.SessionAnswerRequest{Source: wire.CardSourcePermission, CardID: card.ID}); res.Refused {
+		t.Fatalf("dismiss = %+v", res)
+	}
+	f.waitForNoCard(t)
 }
 
 func TestPermissionCard_AnswerSendsTheDigitAndNothingElse(t *testing.T) {

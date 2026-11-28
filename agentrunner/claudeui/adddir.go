@@ -18,6 +18,7 @@ type AddDirDialog struct {
 // false when both anchors are not on screen or no directory row follows the
 // title. Parsing sends nothing.
 func ParseAddDirDialog(rows []string) (AddDirDialog, bool) {
+	rows = cutPanel(rows)
 	if ClassifyStartup(Normalize(rows...)) != StartupAddDir {
 		return AddDirDialog{}, false
 	}

@@ -182,8 +182,8 @@ func TestReadDialog_WrappedOptionRows(t *testing.T) {
 			if v.Cursor != 0 || v.ID == "" {
 				t.Fatalf("cursor=%d id=%q", v.Cursor, v.ID)
 			}
-			if d := ParseDialog(rows); d.Approvable || d.Header != "" {
-				t.Fatalf("ParseDialog on wrapped layout = %+v, want zero Dialog", d)
+			if d := ParseDialog(rows); !d.Approvable || strings.Join(d.Options, "|") != strings.Join(want, "|") {
+				t.Fatalf("ParseDialog on wrapped layout = %+v, want the labels read whole", d)
 			}
 		})
 	}

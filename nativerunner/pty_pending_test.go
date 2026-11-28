@@ -85,6 +85,22 @@ func TestPty_AllowWithRequestIDSendsEnter(t *testing.T) {
 	}
 }
 
+func TestPty_AnswerByRequestIDOnWrappedOption(t *testing.T) {
+	p := newPty(t)
+	s := blockedOnDialog(t, p, agentfake.WrappedPermissionDialog("rg foo"))
+	pend := pendingOf(t, p, s)
+	if pend == nil {
+		t.Fatal("Pending = nil; want the wrapped dialog")
+	}
+
+	if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionAllow, RequestID: pend.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := p.Status(s); err != nil || st.State != agentrunner.StateWorking {
+		t.Fatalf("Status = %+v, %v; want working after Enter", st, err)
+	}
+}
+
 func TestPty_ChangedDialogRefusesBeforeAnyKey(t *testing.T) {
 	p := newPty(t)
 	s := blockedOnDialog(t, p, permissionDialog("Bash command", "rg foo"))

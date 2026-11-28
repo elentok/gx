@@ -73,6 +73,7 @@ const (
 // false for any layout it cannot read with certainty: no tab bar, an unknown
 // footer, rows hidden behind ↑/↓ scroll markers, or no ❯ row in view.
 func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
+	rows = cutPanel(rows)
 	lines := make([]string, len(rows))
 	for i, r := range rows {
 		lines[i] = askClean(r)

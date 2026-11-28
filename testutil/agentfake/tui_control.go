@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/transcript"
 )
@@ -185,6 +186,33 @@ func WrappedPermissionDialog(command string) []string {
 		"  3. No",
 		"Esc to cancel",
 	}
+}
+
+// The panel screen's size, and the display cell its border sits in.
+const (
+	panelScreenRows = 50
+	panelBorderCell = 110
+)
+
+// PanelDialog is a full screen showing dialog at its bottom with the diff side
+// panel beside it, as claude draws it: the header in the top rows and the
+// border on every row. A dialog row wider than the left column is not wrapped.
+func PanelDialog(dialog []string) []string {
+	rows := make([]string, panelScreenRows)
+	copy(rows[panelScreenRows-len(dialog):], dialog)
+	for i, row := range rows {
+		beside := ""
+		switch i {
+		case 0:
+			beside = strings.Repeat(" ", 40) + "✕"
+		case 1:
+			beside = "1 file changed"
+		case 3:
+			beside = "hello.txt"
+		}
+		rows[i] = row + strings.Repeat(" ", panelBorderCell-ansi.StringWidth(row)) + "│" + beside
+	}
+	return rows
 }
 
 // AskDialogRows is the screen of Claude's AskUserQuestion dialog for one

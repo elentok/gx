@@ -39,6 +39,7 @@ type Dialog struct {
 // than guessing: the layout is not a stable contract and changes between
 // claude releases.
 func ParseDialog(rows []string) Dialog {
+	rows = cutPanel(rows)
 	esc := -1
 	for i := len(rows) - 1; i >= 0; i-- {
 		if strings.HasPrefix(strings.TrimSpace(rows[i]), "Esc to cancel") {
@@ -61,8 +62,8 @@ func ParseDialog(rows []string) Dialog {
 		return Dialog{}
 	}
 
-	options, _, clean, wrapped := readOptions(rows[q+1 : esc])
-	if !clean || wrapped || len(options) == 0 {
+	options, _, clean := readOptions(rows[q+1 : esc])
+	if !clean || len(options) == 0 {
 		return Dialog{}
 	}
 
@@ -84,7 +85,7 @@ func ParseDialog(rows []string) Dialog {
 // the label column of the option above, with no number, is that option's
 // wrapped label and joins it. The first row that is neither stops the list and
 // clean is false; blank rows are skipped.
-func readOptions(rows []string) (options []string, cursor int, clean, wrapped bool) {
+func readOptions(rows []string) (options []string, cursor int, clean bool) {
 	cursor = -1
 	textCol := 0
 	for _, row := range rows {
@@ -103,12 +104,11 @@ func readOptions(rows []string) (options []string, cursor int, clean, wrapped bo
 		}
 		if len(options) > 0 && indent >= textCol && !isRule(t) && !isDashRule(t) && !isHintRow(t) {
 			options[len(options)-1] = Normalize(options[len(options)-1], t)
-			wrapped = true
 			continue
 		}
-		return options, cursor, false, wrapped
+		return options, cursor, false
 	}
-	return options, cursor, true, wrapped
+	return options, cursor, true
 }
 
 // isHintRow reports whether t is a key hint claude prints under an option,
@@ -185,6 +185,7 @@ func isQuestionRow(t string) bool {
 // under it. Unlike ParseDialog it needs no "Esc to cancel" row and applies no
 // header limit; it never decides whether a dialog may be approved.
 func ReadDialog(rows []string) DialogView {
+	rows = cutPanel(rows)
 	q := -1
 	for i := len(rows) - 1; i >= 0; i-- {
 		if isQuestionRow(strings.TrimSpace(rows[i])) {
@@ -196,7 +197,7 @@ func ReadDialog(rows []string) DialogView {
 		return DialogView{}
 	}
 
-	options, cursor, _, _ := readOptions(rows[q+1:])
+	options, cursor, _ := readOptions(rows[q+1:])
 	if len(options) == 0 {
 		return DialogView{}
 	}
@@ -222,6 +223,7 @@ func ReadDialog(rows []string) DialogView {
 // edit in Vim · ~/.claude/plans/x.md"), or "" with none. A narrow screen wraps
 // the path onto the row below.
 func PlanFilePath(rows []string) string {
+	rows = cutPanel(rows)
 	for i := len(rows) - 1; i >= 0; i-- {
 		t := strings.TrimSpace(rows[i])
 		if !strings.HasPrefix(t, "ctrl+g to edit in") {
