@@ -1,6 +1,6 @@
 import type { Locator } from "@playwright/test"
 import { card, expect, nav, test, touch } from "./fixture"
-import { frameButton, goto, sidebarKit, stillMotion } from "./sidebarKit"
+import { frameButton, goto, sidebarKit, stillMotion, watchOutsideSidebar } from "./sidebarKit"
 
 // The sidebar rows over the `workspaces` scenario: focus ring, expand and collapse, Alt numbers, keyboard moves and tree
 // rows; split from the Workspaces flow so each stays inside its time limit.
@@ -73,38 +73,21 @@ test("Sidebar rows", async ({ page, start }) => {
   const status = row("ready-epic").locator("span").last()
   await expect(numbers).toHaveCount(0)
   const wordsBefore = await status.textContent()
-  // The Epics page's own loads (epics, checks) land after the goto above; count requests only once its cards are drawn.
+  // The Epics page's own loads (epics, checks) land after the goto above; watch only once its cards are drawn.
   await expect(card(page, "ready-epic")).toBeVisible()
-  await page.waitForResponse((r) => r.url().includes("/v1/checks/status")).catch(() => {})
+  const changedOutside = await watchOutsideSidebar(page)
   const requests: string[] = []
   page.on(
     "request",
     (r) => void (new URL(r.url()).pathname.startsWith("/v1/") && requests.push(r.url())),
   )
-  await page.evaluate(() => {
-    const w = window as unknown as { __outside: MutationRecord[] }
-    w.__outside = []
-    const side = document.querySelector('[aria-label="Sidebar"]')
-    new MutationObserver((rs) =>
-      w.__outside.push(...rs.filter((r) => !side?.contains(r.target))),
-    ).observe(document.body, {
-      subtree: true,
-      childList: true,
-      attributes: true,
-      characterData: true,
-    })
-  })
   await page.keyboard.down("Alt")
   await expect(numbers.first()).toHaveText("1")
   await expect(status).toHaveText(wordsBefore!)
   await page.keyboard.up("Alt")
   await expect(numbers).toHaveCount(0)
   expect(requests).toEqual([])
-  expect(
-    await page.evaluate(
-      () => (window as unknown as { __outside: MutationRecord[] }).__outside.length,
-    ),
-  ).toBe(0)
+  expect(await changedOutside()).toEqual([])
   // A focused text field makes Alt do nothing.
   await page.evaluate(() => {
     const i = document.createElement("input")

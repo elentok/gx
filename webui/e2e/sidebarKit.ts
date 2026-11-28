@@ -11,6 +11,51 @@ export const stillMotion = (page: Page) =>
       "*,*::before,*::after{animation-duration:0s!important;animation-delay:0s!important;transition-duration:0s!important}",
   })
 
+// Records every DOM change outside the sidebar, one line each, so a failure names what changed. It returns once such
+// changes have stopped for a short window, with the record emptied: loads still drawing the page would count otherwise.
+export const watchOutsideSidebar = async (page: Page) => {
+  type Watch = { __outside: { seen: string[]; at: number } }
+  await page.evaluate(() => {
+    const log = { seen: [] as string[], at: performance.now() }
+    ;(window as unknown as Watch).__outside = log
+    const side = document.querySelector('[aria-label="Sidebar"]')
+    const describe = (r: MutationRecord) => {
+      const el = r.target instanceof Element ? r.target : r.target.parentElement
+      const attrs = ["role", "aria-label", "data-testid"]
+        .map((a) => (el?.getAttribute(a) ? ` ${a}="${el.getAttribute(a)}"` : ""))
+        .join("")
+      const text = r.target.textContent?.trim().slice(0, 60)
+      const where = r.target.isConnected ? "" : " (detached)"
+      return `${r.type} ${r.attributeName ?? ""} <${el?.tagName.toLowerCase()}${attrs}> "${text}"${where}`
+    }
+    new MutationObserver((rs) => {
+      const outside = rs.filter((r) => !side?.contains(r.target))
+      if (outside.length === 0) return
+      log.seen.push(...outside.map(describe))
+      log.at = performance.now()
+    }).observe(document.body, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+      characterData: true,
+    })
+  })
+  // The failure message of this poll is the last changes seen.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const log = (window as unknown as Watch).__outside
+          if (performance.now() - log.at < 500) return log.seen.slice(-10)
+          log.seen.length = 0
+          return "quiet"
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe("quiet")
+  return () => page.evaluate(() => (window as unknown as Watch).__outside.seen)
+}
+
 // A row's "..." button sits in the frame, the link's parent.
 export const frameButton = (link: Locator) =>
   link.locator("xpath=..").getByRole("button", nav("More actions"))
