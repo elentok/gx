@@ -262,7 +262,7 @@ export function FileViewerPage({
   useFetchedReady({ failed, source })
   const fileName = path.split("/").pop() || path
   return (
-    <DetailPage title={{ kind: "File", name: path.split("/").pop() }}>
+    <DetailPage title={{ kind: "File", name: path.split("/").pop() ?? "" }}>
       {failed ? (
         <>
           <StateHeader title={fileName} />

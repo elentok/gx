@@ -38,6 +38,13 @@ test.each(["Epic", "Design", "Ticket"] as const)("the name leads every %s title"
   expect(formatTitle({ kind, name: "the-name" }).startsWith("the-name · ")).toBe(true)
 })
 
+// tsc alone enforces this; the runtime assertion only keeps the value used.
+test("a kind that needs a name requires one", () => {
+  // @ts-expect-error name is required
+  const missing: PageTitle = { kind: "Epic" }
+  expect(missing).toBeTruthy()
+})
+
 // Never rendered: tsc alone enforces that the page frame's title prop stays required.
 test("the page frame's title prop stays required", () => {
   // @ts-expect-error title is required

@@ -1,28 +1,15 @@
 // Pages pass a `PageTitle` to the page frame, which writes `document.title`.
-// `name` is the epic slug or ticket title; the list pages have none, and an empty one renders as none.
-export type PageTitle = {
-  kind:
-    | "Epics"
-    | "Stats"
-    | "Agents"
-    | "Epic"
-    | "Diff"
-    | "Design"
-    | "Chat draft"
-    | "Design draft"
-    | "Triage"
-    | "Ticket"
-    | "Answer question"
-    | "Settings"
-    | "Cleanup"
-    | "Tips"
-    | "File"
-    | "Scheduled prompts"
-    | "Backlog"
-    | "Initiatives"
-    | "Initiative"
-  name?: string
-}
+// An empty `name` renders as none.
+export type PageTitle =
+  | { kind: "Stats" | "Agents" | "Cleanup" | "Tips" | "Backlog" | "Initiatives"; name?: never }
+  | {
+      kind: "Epics" | "Diff" | "Chat draft" | "Design draft" | "Settings" | "Scheduled prompts"
+      name?: string
+    }
+  | {
+      kind: "Epic" | "Design" | "Triage" | "Ticket" | "Answer question" | "File" | "Initiative"
+      name: string
+    }
 
 const SEPARATOR = " · "
 
