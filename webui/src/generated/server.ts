@@ -761,8 +761,8 @@ export interface DiffBlobs {
  */
 export const DiffNoWorktree = "no_worktree";
 /**
- * DiffNoDiff: the target's entity has no Worktree diff (a Design or Triage
- * session, or a target kind the server does not resolve yet).
+ * DiffNoDiff: the target's entity has no Worktree diff (a Design, Triage or
+ * builder session, or a target kind the server does not resolve yet).
  */
 export const DiffNoDiff = "no_diff";
 /**
@@ -3294,7 +3294,7 @@ export interface SessionInfo {
   /**
    * ShowDiffDir is set when Dir shares the project repo's git common dir (the
    * repo or a linked worktree of it), so a diff of its snapshot can be read. A
-   * session with a Flow is never marked.
+   * session with a Flow and a builder session are never marked.
    */
   show_diff_dir?: boolean;
   /**

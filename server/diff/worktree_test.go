@@ -175,6 +175,12 @@ func TestWorktreeEmptyStates(t *testing.T) {
 
 	other := testutil.TempRepo(t)
 	foreign := chatIn(t, h, other, "")
+	builder, err := h.Client.Sessions.Create(context.Background(), wire.CreateSessionRequest{
+		Project: project, Dir: repo, Harness: string(agentfake.HarnessKind), Ticket: "proj:epic/01",
+	})
+	if err != nil || builder.Session == nil {
+		t.Fatalf("create builder = %+v, %v", builder, err)
+	}
 	gone := chatIn(t, h, wt, "")
 	if err := os.RemoveAll(wt); err != nil {
 		t.Fatal(err)
@@ -196,14 +202,15 @@ func TestWorktreeEmptyStates(t *testing.T) {
 	}
 
 	for target, reason := range map[string]string{
-		"chat:nope":           wire.DiffNoWorktree,
-		"chat:" + foreign:     wire.DiffNoWorktree,
-		"chat:" + gone:        wire.DiffNoWorktree,
-		"chat:" + stepped:     wire.DiffNoDiff,
-		"design:epic":         wire.DiffNoWorktree,
-		"design:missing-map":  wire.DiffNoWorktree,
-		"ticket:proj:epic/01": wire.DiffNoWorktree,
-		"other:x":             wire.DiffNoDiff,
+		"chat:nope":                  wire.DiffNoWorktree,
+		"chat:" + foreign:            wire.DiffNoWorktree,
+		"chat:" + gone:               wire.DiffNoWorktree,
+		"chat:" + stepped:            wire.DiffNoDiff,
+		"chat:" + builder.Session.ID: wire.DiffNoDiff,
+		"design:epic":                wire.DiffNoWorktree,
+		"design:missing-map":         wire.DiffNoWorktree,
+		"ticket:proj:epic/01":        wire.DiffNoWorktree,
+		"other:x":                    wire.DiffNoDiff,
 	} {
 		got := worktree(t, h, target)
 		if got.Reason != reason || got.SnapshotSHA != "" {

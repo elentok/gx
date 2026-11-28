@@ -47,7 +47,7 @@ const PAUSED_OR_CLAIMED = ["claimed", "needs-answer", "needs-repair"] // oldword
 export function showDiffUrl(e: Entity): DiffUrl | undefined {
   switch (e.kind) {
     case "chat":
-      return e.agent !== "managed" && e.session?.show_diff_dir
+      return e.session?.show_diff_dir
         ? worktreeUrl(e.session.project, { kind: "chat", id: e.key })
         : undefined
     case "design":

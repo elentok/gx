@@ -106,8 +106,8 @@ type DiffBlobs struct {
 const (
 	// DiffNoWorktree: the target has no worktree of the project's repo.
 	DiffNoWorktree = "no_worktree"
-	// DiffNoDiff: the target's entity has no Worktree diff (a Design or Triage
-	// session, or a target kind the server does not resolve yet).
+	// DiffNoDiff: the target's entity has no Worktree diff (a Design, Triage or
+	// builder session, or a target kind the server does not resolve yet).
 	DiffNoDiff = "no_diff"
 )
 

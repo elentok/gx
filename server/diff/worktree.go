@@ -21,9 +21,9 @@ type SessionRef struct {
 	Dir string
 	// Name is the chat's name; may be empty.
 	Name string
-	// Stepped is true for a session that runs a Flow (a Design or Triage
-	// session): its entity gets no Show diff.
-	Stepped bool
+	// NoDiff is true for a session whose entity gets no Show diff: one that runs
+	// a Flow (a Design or Triage session), or a builder session.
+	NoDiff bool
 	// RunTicket is the address of the ticket a Queue agent is running; empty
 	// for every other chat.
 	RunTicket string
@@ -95,7 +95,7 @@ func (d *Diff) resolveTarget(project, repo, kind, id string) (target, string) {
 			return d.ticketTarget(project, repo, ref.RunTicket, true)
 		case ref.Dir == "":
 			return target{}, wire.DiffNoWorktree
-		case ref.Stepped:
+		case ref.NoDiff:
 			return target{}, wire.DiffNoDiff
 		}
 		return target{dir: ref.Dir}, ""

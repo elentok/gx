@@ -59,7 +59,7 @@ func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 		info.AutoQueueAt = &at
 	}
 	info.Failure = mg.chat.Failure(cm)
-	if m.Flow == "" {
+	if !m.HasNoShowDiff() {
 		info.ShowDiffDir = mg.diffDirs.Qualifies(m.Project, m.Dir)
 	}
 	return info

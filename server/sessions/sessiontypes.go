@@ -177,6 +177,10 @@ func (m Meta) OffersHistory() bool { return m.IsDesign() || m.IsPlainChat() }
 // IsStepped reports whether the session runs any flow.
 func (m Meta) IsStepped() bool { return m.Flow != "" }
 
+// HasNoShowDiff reports whether the session gets no Show diff: it runs a flow,
+// or it is a builder session (on a ticket, and not a Fix agent).
+func (m Meta) HasNoShowDiff() bool { return m.IsStepped() || (m.Ticket != "" && m.FixOf == "") }
+
 // key is the identity the flow runs on: a Design's map address, a Triage's
 // project name.
 func (m Meta) key() string {

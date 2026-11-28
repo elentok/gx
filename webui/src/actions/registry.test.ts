@@ -233,6 +233,7 @@ describe("availability", () => {
         diffChat("chat"),
         diffChat("queue"),
         diffChat("fix"),
+        diffChat("managed"),
         e("design", { key: "p:map" }),
         e("ticket", { key: "p:e/01", status: "claimed", hasWorktree: true }),
         e("ticket", { key: "p:e/01", status: "needs-answer", hasWorktree: true }), // oldword:ok
@@ -245,7 +246,7 @@ describe("availability", () => {
     })
     it("is absent where nothing can be shown", () => {
       for (const x of [
-        diffChat("managed"),
+        diffChat("managed", false),
         diffChat("chat", false),
         e("ticket", { key: "p:e/01", status: "claimed" }),
         e("ticket", { key: "p:e/01", status: "open" }),

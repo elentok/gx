@@ -77,7 +77,7 @@ type SessionInfo struct {
 	Holder string `json:"holder,omitempty"`
 	// ShowDiffDir is set when Dir shares the project repo's git common dir (the
 	// repo or a linked worktree of it), so a diff of its snapshot can be read. A
-	// session with a Flow is never marked.
+	// session with a Flow and a builder session are never marked.
 	ShowDiffDir bool `json:"show_diff_dir,omitempty"`
 	// WaitingLabel is the Queue row's check-lock label (see checkWaitingLabel).
 	WaitingLabel    string        `json:"waiting_label,omitempty"`

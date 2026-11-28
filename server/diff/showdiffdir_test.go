@@ -52,20 +52,21 @@ func TestSessionInfo_ShowDiffDirFollowsTheProjectRepo(t *testing.T) {
 	defer cancel()
 
 	cases := []struct {
-		name, dir, fixOf string
-		want             bool
+		name, dir, ticket, fixOf string
+		want                     bool
 	}{
-		{"repo", repo, "", true},
-		{"linked worktree", linked, "", true},
-		{"separate clone", clone, "", false},
-		{"non-repo dir", plain, "", false},
-		{"fix agent in the repo", repo, "proj:epic/01", true},
-		{"fix agent in a clone", clone, "proj:epic/02", false},
+		{"repo", repo, "", "", true},
+		{"linked worktree", linked, "", "", true},
+		{"separate clone", clone, "", "", false},
+		{"non-repo dir", plain, "", "", false},
+		{"fix agent in the repo", repo, "", "proj:epic/01", true},
+		{"fix agent in a clone", clone, "", "proj:epic/02", false},
+		{"builder in the repo", repo, "proj:epic/01", "", false},
 	}
 	ids := map[string]string{}
 	for _, c := range cases {
 		res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{
-			Project: "proj", Dir: c.dir, Name: c.name, FixOf: c.fixOf, Harness: string(agentfake.HarnessKind),
+			Project: "proj", Dir: c.dir, Name: c.name, Ticket: c.ticket, FixOf: c.fixOf, Harness: string(agentfake.HarnessKind),
 		})
 		if err != nil || res.Session == nil {
 			t.Fatalf("create %s: %+v, %v", c.name, res, err)
