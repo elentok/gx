@@ -59,8 +59,7 @@ func runLongTicket(t *testing.T, desktopChecked bool) {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
 
-	// The guards tick once per 30s poll.
-	WaitFor(t, 90*time.Second, "the long-ticket follow-up", func() bool {
+	WaitFor(t, 30*time.Second, "the long-ticket follow-up", func() bool {
 		return strings.Contains(ticketFile(t, store, "follow-ups"), "long-ticket")
 	})
 	if !strings.Contains(ticketFile(t, store, "epic-a"), "long_ticket_turns: 3") {
