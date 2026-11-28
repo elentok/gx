@@ -4,8 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -14,6 +16,17 @@ func isVCSNone(projectDir string) bool {
 	return err == nil && pf.VCS != nil && *pf.VCS == config.VCSNone
 }
 
+// ticketError is one validation failure and the file (or epic directory) it is
+// about, so a caller can select by path without reading the message.
+type ticketError struct {
+	Path string
+	Err  error // the full message, path included
+}
+
+func (e ticketError) Error() string { return e.Err.Error() }
+
+func (e ticketError) Unwrap() error { return e.Err }
+
 // ValidateProject loads every epic under projectDir and reports each ticket's
 // problems at once: its own frontmatter (every ticket, so archived history is
 // still well-formed) plus the cross-ticket checks — parent edge, blocked_by
@@ -21,48 +34,90 @@ func isVCSNone(projectDir string) bool {
 // "## Mock check" names. Done and cancelled tickets get the frontmatter check
 // only: their blockers and mocks may legitimately be gone.
 func ValidateProject(projectDir string) error {
-	epics, err := Load(projectDir)
+	found, err := collectProjectErrors(projectDir)
 	if err != nil {
 		return err
+	}
+	errs := make([]error, len(found))
+	for i, e := range found {
+		errs[i] = e
+	}
+	return errors.Join(errs...)
+}
+
+// ValidateTickets is ValidateProject limited to the failures of the ticket
+// files at paths. The whole project is still loaded, for the cross-ticket
+// checks.
+func ValidateTickets(projectDir string, paths []string) error {
+	found, err := collectProjectErrors(projectDir)
+	if err != nil {
+		return err
+	}
+	wanted := map[string]bool{}
+	for _, p := range paths {
+		wanted[filepath.Clean(p)] = true
+	}
+	var errs []error
+	for _, e := range found {
+		if wanted[filepath.Clean(e.Path)] {
+			errs = append(errs, e)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// collectProjectErrors returns every failure ValidateProject reports. Its error
+// result is for a project that could not be read at all.
+func collectProjectErrors(projectDir string) ([]ticketError, error) {
+	epics, err := Load(projectDir)
+	if err != nil {
+		return nil, err
 	}
 	archived, err := ArchivedEpicNames(projectDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	graph := newProjectGraph(ProjectName(projectDir), epics, archived)
 	vcsNone := isVCSNone(projectDir)
-	var errs []error
+	var found []ticketError
+	// add records a failure of path; its message is "<path>: <format>".
+	add := func(path, format string, args ...any) {
+		err := fmt.Errorf("%s: "+format, append([]any{path}, args...)...)
+		found = append(found, ticketError{Path: path, Err: err})
+	}
 	for _, epic := range epics {
+		epicMD := filepath.Join(epic.Path, "ticket.md")
 		if !epic.HasTicketMD {
-			errs = append(errs, fmt.Errorf("%s: epic directory has no ticket.md (run `gx tickets migrate`)", epic.Path))
+			add(epic.Path, "epic directory has no ticket.md (run `gx tickets migrate`)")
 		}
 		for _, msg := range epic.FrontmatterErrs {
-			errs = append(errs, fmt.Errorf("%s: %s", filepath.Join(epic.Path, "ticket.md"), msg))
+			add(epicMD, "%s", msg)
 		}
 		for _, err := range graph.epicBlockedByErrors(epic) {
-			errs = append(errs, fmt.Errorf("%s: %w", filepath.Join(epic.Path, "ticket.md"), err))
+			add(epicMD, "%w", err)
 		}
 		for _, t := range epic.Tickets {
 			if _, err := schema.ParseTicket(t.Path); err != nil {
-				errs = append(errs, err)
+				// ParseTicket's message already names the file.
+				found = append(found, ticketError{Path: t.Path, Err: err})
 				continue
 			}
 			if t.IsTerminal() {
 				continue
 			}
 			if vcsNone && t.Base != "" {
-				errs = append(errs, fmt.Errorf("%s: base: not allowed in a vcs: none project (there is no branch to base)", t.Path))
+				add(t.Path, "base: not allowed in a vcs: none project (there is no branch to base)")
 			}
 			if t.GraphErr != "" {
-				errs = append(errs, fmt.Errorf("%s: %s", t.Path, t.GraphErr))
+				add(t.Path, "%s", t.GraphErr)
 			}
 			for _, err := range append(graph.checkBlockedBy(epic.Name, t), graph.cycleErrors(epic.Name, t)...) {
-				errs = append(errs, fmt.Errorf("%s: %w", t.Path, err))
+				add(t.Path, "%w", err)
 			}
-			for _, miss := range MockCheckMisses(projectDir, epic.Name, t.Body) {
-				errs = append(errs, fmt.Errorf("%s: %s", t.Path, miss))
+			for _, miss := range mockcheck.Misses(projectDir, strings.TrimSuffix(epic.Name, ImplEpicSuffix), t.Body) {
+				add(t.Path, "%s", miss)
 			}
 		}
 	}
-	return errors.Join(errs...)
+	return found, nil
 }

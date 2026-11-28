@@ -1,4 +1,5 @@
-package tickets
+// Package mockcheck checks the mock files a ticket's "## Mock check" names.
+package mockcheck
 
 import (
 	"fmt"
@@ -27,10 +28,10 @@ var (
 	mockWord     = regexp.MustCompile("[^\\s`'\"(),;\\[\\]*]+")
 )
 
-// MockCheckMisses reports each mock file that body's "## Mock check" section
-// names and that does not exist, with the path it was expected at. projectDir
-// and epicName are those of the ticket holding body.
-func MockCheckMisses(projectDir, epicName, body string) []string {
+// Misses reports each mock file that body's "## Mock check" section names and
+// that does not exist, with the path it was expected at. projectDir is that of
+// the ticket holding body, and mapName the map whose mocks its epic builds.
+func Misses(projectDir, mapName, body string) []string {
 	var refs []string
 	for line := range strings.Lines(schema.Section(body, mockCheckSection)) {
 		for _, ref := range mockRefs(strings.ReplaceAll(line, ticketsRootExpr, rootToken)) {
@@ -51,7 +52,7 @@ func MockCheckMisses(projectDir, epicName, body string) []string {
 			named = ref // an unfilled placeholder reads best as written
 		}
 		misses = append(misses, fmt.Sprintf("## Mock check names a missing mock %s (expected %s)",
-			named, expectedMockPath(projectDir, epicName, ref)))
+			named, expectedMockPath(projectDir, mapName, ref)))
 	}
 	return misses
 }
@@ -96,14 +97,14 @@ func mockPath(projectDir, ref string) string {
 	return filepath.Join(projectDir, ref)
 }
 
-// expectedMockPath is where ref's file belongs: in the mocks dir of the epic's
-// map, unless only another epic of the project holds a file of that name.
-func expectedMockPath(projectDir, epicName, ref string) string {
+// expectedMockPath is where ref's file belongs: in the mocks dir of the map,
+// unless only another epic of the project holds a file of that name.
+func expectedMockPath(projectDir, mapName, ref string) string {
 	name := filepath.Base(ref)
 	if strings.HasSuffix(name, ">") {
 		name = "<file name>"
 	}
-	want := filepath.Join(projectDir, strings.TrimSuffix(epicName, ImplEpicSuffix), "mocks", name)
+	want := filepath.Join(projectDir, mapName, "mocks", name)
 	if isFile(want) {
 		return want
 	}

@@ -17,6 +17,7 @@ import (
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -213,7 +214,7 @@ func checkMockPaths(p *publishPlan) []error {
 	projectDir, epic := filepath.Split(filepath.Clean(p.EpicPath))
 	var errs []error
 	for _, t := range p.Tickets {
-		for _, miss := range tickets.MockCheckMisses(filepath.Clean(projectDir), epic, t.Body) {
+		for _, miss := range mockcheck.Misses(filepath.Clean(projectDir), strings.TrimSuffix(epic, tickets.ImplEpicSuffix), t.Body) {
 			errs = append(errs, fmt.Errorf("%s: %s", t.Slug, miss))
 		}
 	}
@@ -496,7 +497,7 @@ func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
 			return fmt.Errorf("writing ticket %s: %w", t.Path, err)
 		}
 	}
-	if err := validateNewTickets(projectDir, plan.paths()); err != nil {
+	if err := tickets.ValidateTickets(projectDir, plan.paths()); err != nil {
 		return err
 	}
 	for _, t := range plan.Tickets {
@@ -523,31 +524,6 @@ func (d Deps) archivePromoted(plan *publishPlan) error {
 		}
 	}
 	return nil
-}
-
-// validateNewTickets is tickets.ValidateProject limited to the failures that
-// name one of paths.
-func validateNewTickets(projectDir string, paths []string) error {
-	err := tickets.ValidateProject(projectDir)
-	if err == nil {
-		return nil
-	}
-	var all []error
-	if j, ok := err.(interface{ Unwrap() []error }); ok {
-		all = j.Unwrap()
-	} else {
-		all = []error{err}
-	}
-	var mine []error
-	for _, e := range all {
-		for _, p := range paths {
-			if strings.Contains(e.Error(), p) {
-				mine = append(mine, e)
-				break
-			}
-		}
-	}
-	return errors.Join(mine...)
 }
 
 func printPublished(w io.Writer, rows []publishedTicket, jsonOut bool) error {
