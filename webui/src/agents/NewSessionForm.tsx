@@ -2,7 +2,7 @@ import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
 import { useCompletion } from "../commands/useCompletion"
 import type { CommandTarget, FetchCommands } from "../commands/useCommandList"
-import type { TierId } from "../tiers"
+import { DEFAULT_TIER, type TierId } from "../tiers"
 import { useWide } from "../useWide"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { ProjectWorktrees } from "../generated/server"
@@ -123,7 +123,7 @@ export function NewSessionForm({
   const [trees, setTrees] = useState<ProjectWorktrees[]>()
   const focusFirst = useFocusFirstField()
   const [loadError, setLoadError] = useState(false)
-  const [tier, setTier] = useState<TierId>("worker")
+  const [tier, setTier] = useState<TierId>(DEFAULT_TIER)
   const [pickedHarness, setHarness] = useState<Harness>()
   const [defaults, setDefaults] = useState<DefaultHarnesses>()
   const { draft, update, clear } = useNewSessionDraft()

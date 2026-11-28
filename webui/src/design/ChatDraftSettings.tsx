@@ -7,6 +7,7 @@ import { baseName, WorktreePicker, type Option } from "../agents/WorktreePicker"
 import type { ProjectWorktrees } from "../generated/server"
 import { useLatest } from "../hooks"
 import { modelName } from "../modelName"
+import { DEFAULT_TIER } from "../tiers"
 import { dropdownLook } from "../ui/text-box/look"
 import { fetchLaunchDefaults, type FetchDefaults, type LaunchDefaults } from "./chatDraftDefaults"
 import type { ChatSettings } from "./useChatDraftAutosave"
@@ -157,10 +158,10 @@ function useChoices(
 ) {
   const harness = harnessOf(settings)
   const usingDefaultModel = settings.model === ""
-  // An unset model launches on the worker tier, so that is the default; the probe's default row only stands in
-  // when the project configures no worker model.
-  const workerModel = tierOptions(tree, harness).find((t) => t.id === "worker")?.model
-  const defaultModel = workerModel || defaults.model
+  // An unset model launches on the default tier; the probe's default row only stands in when the project
+  // configures no model for that tier.
+  const tierModel = tierOptions(tree, harness).find((t) => t.id === DEFAULT_TIER)?.model
+  const defaultModel = tierModel || defaults.model
   // A tier the server gave no model is not offered: its id is not a model name.
   const candidates: Opt[] = [
     {

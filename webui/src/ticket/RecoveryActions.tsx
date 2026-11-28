@@ -10,6 +10,7 @@ import {
   ActionStartOver,
   type TicketDetail,
 } from "../generated/server"
+import type { TierId } from "../tiers"
 import { Button } from "../ui/button/Button"
 import { useWrite, type Refusable } from "../useWrite"
 import { ReasonStale } from "./answer"
@@ -32,7 +33,7 @@ const SUCCESS_TOASTS: Record<string, string> = {
 }
 
 // The web verb resume-on-worker is a resume whose next launch uses the worker tier.
-const WORKER_TIER = "worker"
+const WORKER_TIER: TierId = "worker"
 
 // A resume of a zero-commit pause with a live agent prompts it and leaves the pause in place.
 const PROMPTED_TOAST = "Sent to the running agent. The ticket stays paused until it finishes."

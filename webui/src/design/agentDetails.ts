@@ -1,4 +1,4 @@
-import { tierLabel } from "../tiers"
+import { DEFAULT_TIER, tierLabel } from "../tiers"
 import type { SessionInfo } from "../generated/server"
 import { modelName, type ModelLabel } from "../modelName"
 
@@ -13,12 +13,12 @@ export interface AgentDetails {
 export function agentDetails(s: SessionInfo): AgentDetails {
   const known = s.tier || s.model || s.effort
   const label = tierLabel(s.tier)
-  // A session with a config but no tier or model still ran as the Worker tier.
-  const defaultsToWorker = known && !s.model && !label
+  // A session with a config but no tier or model still ran on the default tier.
+  const ranOnDefault = known && !s.model && !label
   return {
     model: modelName(s.model ?? "", s.harness),
     effort: s.effort ?? "",
-    tier: defaultsToWorker ? tierLabel("worker") : label,
+    tier: ranOnDefault ? tierLabel(DEFAULT_TIER) : label,
     switched: s.model_switched ?? false,
   }
 }
