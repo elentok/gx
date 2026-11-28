@@ -42,6 +42,11 @@ run it in parallel with `gx brief go-test`: a racing build makes every package f
 - Do not run `go build` by hand. The fixture builds `gx` with `-tags gxfixture` (the `agents`
   scenario needs it for `fakecodex`) and `fakeclaude` into its own temp dir, so sibling worktree
   sessions never overwrite each other's binaries or kill each other's fixtures.
+- A scenario that needs codex has the fake one already. To add it to any other scenario, build it
+  into your own temp dir (the one exception to the rule above), then pass
+  `--fakecodex <binary>`: `go build -o "$TMPDIR/fakecodex" ./testutil/agentfake/cmd/fakecodex`.
+  The value must be an executable file.
+- `go run ./testutil/gxfixture --help` lists every flag and scenario.
 - Run it as a background shell call (see the Tool names table in
   [gx-local-tracker](../gx-local-tracker.md)). It prints one JSON line, then keeps running until SIGTERM.
 - Never start it with `nohup` or `&`. Only a background shell call lets the harness track and stop it; a

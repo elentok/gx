@@ -51,6 +51,12 @@ func binary(given, out, pkg string) (string, error) {
 // binaries and lays out the fixture's PATH dir. It returns the resolved gx binary,
 // the bin dir and whether codex is installed.
 func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, codex bool, err error) {
+	// A codex that cannot run only shows later, as a session that never reaches idle.
+	if o.fakeCodex != "" {
+		if st, err := os.Stat(o.fakeCodex); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
+			return "", "", false, fmt.Errorf("--fakecodex %q: not an executable file", o.fakeCodex)
+		}
+	}
 	if gxBin, err = binary(o.gx, filepath.Join(root, "gx"), "github.com/elentok/gx"); err != nil {
 		return "", "", false, err
 	}

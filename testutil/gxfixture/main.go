@@ -29,7 +29,10 @@
 // --config <dotted.key>=<json> sets a config key, e.g. --config server.web.foo=true; repeatable.
 // --mock-dir <path> serves that directory over loopback HTTP and reports its base URL as mock_url.
 //
-// --fakecodex installs that binary as `codex` next to `claude`; without it codex is not on PATH.
+// --help lists the flags and the scenarios.
+//
+// --fakecodex installs that executable as `codex` next to `claude`; without it codex is on PATH only
+// in a scenario that needs it.
 //
 // A binary left out is built with `go build -tags gxfixture` into the fixture's own temp dir, which
 // needs the module as the working directory. So `go run ./testutil/gxfixture <scenario>` is the
@@ -72,6 +75,10 @@ func run(args []string) (err error) {
 	o, err := parseArgs(args)
 	if err != nil {
 		return err
+	}
+	if o.help {
+		fmt.Print(usage())
+		return nil
 	}
 	if o.stop != "" {
 		return fixturectl.Stop(o.stop)

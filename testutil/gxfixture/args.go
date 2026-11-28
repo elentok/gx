@@ -3,6 +3,10 @@ package main
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/elentok/gx/testutil/gxfixture/catalog"
 )
 
 // opts is what the command line asked for, before the scenario is looked up.
@@ -11,11 +15,54 @@ type opts struct {
 	autoAdvance, commandListAge, stallThreshold string
 	mockDir, shape                              string
 	configs                                     []string
-	hold, shellEnv, hideCodex                   bool
+	hold, shellEnv, hideCodex, help             bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
 	replaceQuestion, ticket string
+}
+
+// flagDef is one flag. Exactly one of on, value and list is set, and parseArgs
+// and usage both read the table, so --help cannot miss a flag.
+type flagDef struct {
+	name, arg, help string
+	on              func(*opts) *bool
+	value           func(*opts) *string
+	list            func(*opts) *[]string
+}
+
+var flagDefs = []flagDef{
+	{name: "--help", help: "print this text", on: func(o *opts) *bool { return &o.help }},
+	{name: "--hold", help: "freeze the workers until the hold file is deleted", on: func(o *opts) *bool { return &o.hold }},
+	{name: "--env", help: "print export lines instead of the JSON", on: func(o *opts) *bool { return &o.shellEnv }},
+	{name: "--hide-codex", help: "take codex off PATH once the scenario is seeded", on: func(o *opts) *bool { return &o.hideCodex }},
+	{name: "--shape", arg: "<shape>", help: "pick the seeded state of a shaped scenario", value: func(o *opts) *string { return &o.shape }},
+	{name: "--config", arg: "<dotted.key>=<json>", help: "set a config key; repeatable", list: func(o *opts) *[]string { return &o.configs }},
+	{name: "--mock-dir", arg: "<path>", help: "serve the directory over loopback HTTP", value: func(o *opts) *string { return &o.mockDir }},
+	{name: "--auto-advance-delay", arg: "<duration>", help: "shorten the run-end countdown", value: func(o *opts) *string { return &o.autoAdvance }},
+	{name: "--command-list-age", arg: "<duration>", help: "how long a command list is cached", value: func(o *opts) *string { return &o.commandListAge }},
+	{name: "--stall-threshold", arg: "<duration>", help: "shorten the stalled-session threshold", value: func(o *opts) *string { return &o.stallThreshold }},
+	{name: "--gx", arg: "<binary>", help: "use this gx instead of building one", value: func(o *opts) *string { return &o.gx }},
+	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
+	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},
+	{name: "--fakegh", arg: "<binary>", help: "use this fake gh instead of building one", value: func(o *opts) *string { return &o.fakeGH }},
+}
+
+// usage is the --help text.
+func usage() string {
+	var b strings.Builder
+	b.WriteString(`usage: gxfixture [flags] <scenario>
+       gxfixture stop <scenario|pid>
+       gxfixture open <scenario|pid>
+       gxfixture replace-question <scenario|pid> <project:epic/NN>
+
+flags:
+`)
+	for _, f := range flagDefs {
+		fmt.Fprintf(&b, "  %s\n      %s\n", strings.TrimSpace(f.name+" "+f.arg), f.help)
+	}
+	fmt.Fprintf(&b, "\nscenarios: %s\n", strings.Join(catalog.Names(), ", "))
+	return b.String()
 }
 
 // parseArgs reads the flags and the positional scenario name. It does not look
@@ -38,37 +85,30 @@ func parseArgs(args []string) (opts, error) {
 		}
 		return opts{replaceQuestion: args[1], ticket: args[2]}, nil
 	}
-	bools := map[string]*bool{"--hide-codex": &o.hideCodex, "--hold": &o.hold, "--env": &o.shellEnv}
-	values := map[string]*string{
-		"--auto-advance-delay": &o.autoAdvance,
-		"--command-list-age":   &o.commandListAge,
-		"--stall-threshold":    &o.stallThreshold,
-		"--mock-dir":           &o.mockDir,
-		"--shape":              &o.shape,
-		"--gx":                 &o.gx,
-		"--fakeclaude":         &o.fakeClaude,
-		"--fakecodex":          &o.fakeCodex,
-		"--fakegh":             &o.fakeGH,
-	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
-		if b, ok := bools[arg]; ok {
-			*b = true
+		n := slices.IndexFunc(flagDefs, func(f flagDef) bool { return f.name == arg })
+		if n < 0 {
+			o.scenario = arg
 			continue
 		}
-		dst, isValue := values[arg]
-		if !isValue && arg != "--config" {
-			o.scenario = arg
+		f := flagDefs[n]
+		if f.on != nil {
+			*f.on(&o) = true
 			continue
 		}
 		if i+1 == len(args) {
 			return opts{}, fmt.Errorf("%s needs a value", arg)
 		}
 		i++
-		if isValue {
-			*dst = args[i]
+		if arg == "--fakecodex" && strings.HasPrefix(args[i], "--") {
+			return opts{}, fmt.Errorf("%s needs a binary, got the flag %q", arg, args[i])
+		}
+		if f.value != nil {
+			*f.value(&o) = args[i]
 		} else {
-			o.configs = append(o.configs, args[i])
+			list := f.list(&o)
+			*list = append(*list, args[i])
 		}
 	}
 	return o, nil

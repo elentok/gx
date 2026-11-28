@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -37,6 +39,8 @@ func TestParseArgs(t *testing.T) {
 		{name: "missing value", args: []string{"ready", "--gx"}, wantErr: "--gx needs a value"},
 		{name: "missing config value", args: []string{"--config"}, wantErr: "--config needs a value"},
 		{name: "missing shape value", args: []string{"--shape"}, wantErr: "--shape needs a value"},
+		{name: "help", args: []string{"--help"}, want: opts{help: true}},
+		{name: "fakecodex does not swallow the next flag", args: []string{"--fakecodex", "--hold", "ready"}, wantErr: `--fakecodex needs a binary, got the flag "--hold"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -52,6 +56,33 @@ func TestParseArgs(t *testing.T) {
 			}
 			if !reflect.DeepEqual(got, tt.want) {
 				t.Fatalf("got %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
+	got := usage()
+	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "stop <scenario|pid>", "dirty-trunk"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("usage lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestInstallBinaries_RefusesFakeCodexThatCannotRun(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain")
+	if err := os.WriteFile(plain, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for name, path := range map[string]string{"missing": filepath.Join(dir, "nope"), "not executable": plain, "directory": dir} {
+		t.Run(name, func(t *testing.T) {
+			// gx and fakeclaude are given, so nothing is built.
+			o := opts{gx: "/gx", fakeClaude: "/claude", fakeCodex: path}
+			_, _, _, err := installBinaries(t.TempDir(), o, scenario{})
+			if err == nil || !strings.Contains(err.Error(), "--fakecodex") {
+				t.Errorf("err = %v, want it to refuse --fakecodex", err)
 			}
 		})
 	}
