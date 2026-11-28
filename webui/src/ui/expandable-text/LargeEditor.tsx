@@ -1,14 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useRef,
-  useState,
-  type MutableRefObject,
-  type ReactNode,
-} from "react"
-import type { MenuKey } from "../../commands/useCompletion"
+import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import type { Completion } from "../../commands/useCompletion"
 import type { CodeEditorHandle, Selection, ViMode } from "./types"
 import { keepFocus, ModeText } from "./ModeText"
 import { useViMode } from "../../vimode"
@@ -21,15 +13,10 @@ import { Spinner } from "../spinner/Spinner"
 export const loadCodeEditor = () => import("./CodeEditor")
 const CodeEditor = lazy(loadCodeEditor)
 
-/** The completion menu as the large editor drives it. */
-export type EditorMenu = {
-  node: ReactNode
-  onKeyDown: (e: MenuKey) => boolean
-  onCursor: (cursor: number) => void
+/** The completion menu as a prompt box's editors drive it. */
+export type EditorMenu = Completion & {
   /** The vi mode on every change; null when the editor closes or vi is off. */
   onMode: (mode: ViMode | null) => void
-  /** Where the cursor goes once the filled text has rendered. */
-  pending: MutableRefObject<number | null>
 }
 
 /** The large editor of an PromptBox. It reads and writes the parent's text directly; Done only closes it. */
@@ -117,7 +104,7 @@ export function LargeEditor({
             menu?.onCursor(s.end)
           }}
           onMenuKey={menu?.onKeyDown}
-          caret={menu?.pending}
+          caret={menu?.caret}
           viMode={viMode}
           onModeChange={setMode}
           handle={editor}
@@ -128,7 +115,7 @@ export function LargeEditor({
       </Suspense>
       {/* The menu sits directly above the footer. */}
       <Box position="relative">
-        {menu?.node}
+        {menu?.menu}
         {coarse ? (
           <Box data-testid="editor-bar" display="flex" alignItems="center" gap="2">
             {viMode && (

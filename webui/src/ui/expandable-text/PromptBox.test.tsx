@@ -519,6 +519,16 @@ test("$ opens the menu in the editor for Codex only", async () => {
   expect(screen.queryByRole("listbox")).toBeNull()
 })
 
+test("a fill in the textarea puts the caret after the inserted name, not at the end", async () => {
+  withVi(false, <Completing harness="claude" />)
+  field().focus()
+  fireEvent.change(field(), { target: { value: "/he tail", selectionStart: 3, selectionEnd: 3 } })
+  await waitFor(() => expect(options()).toHaveLength(1))
+  fireEvent.keyDown(field(), { key: "Enter" })
+  expect(field().value).toBe("/help tail")
+  expect([field().selectionStart, field().selectionEnd]).toEqual([6, 6])
+})
+
 // The inline vi editor.
 const isEditor = () => screen.getByRole("textbox", { name: "Note" }).tagName === "DIV"
 const inlineView = async () => {

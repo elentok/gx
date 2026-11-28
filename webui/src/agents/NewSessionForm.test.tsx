@@ -450,6 +450,19 @@ test("/ opens the menu for the chosen worktree and fills on Enter", async () => 
   expect(prompt().value).toMatch(/^\/feature /)
 })
 
+test("a fill in the middle of the prompt puts the caret after the inserted name", async () => {
+  mount({ fetchCommands: commandsFor().fetchCommands })
+  await ready()
+  prompt().focus()
+  fireEvent.change(prompt(), {
+    target: { value: "/rev tail", selectionStart: 4, selectionEnd: 4 },
+  })
+  await waitFor(() => expect(menuRows()).toHaveLength(1))
+  fireEvent.keyDown(prompt(), { key: "Enter" })
+  expect(prompt().value).toBe("/review tail")
+  expect([prompt().selectionStart, prompt().selectionEnd]).toEqual([8, 8])
+})
+
 test("picking a worktree makes no read; typing / reads the current dir once", async () => {
   const { fetchCommands, targets } = commandsFor()
   mount({ fetchCommands })

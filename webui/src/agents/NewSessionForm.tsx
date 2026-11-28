@@ -1,5 +1,5 @@
 import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { useCompletion } from "../commands/useCompletion"
 import type { CommandTarget, FetchCommands } from "../commands/useCommandList"
 import { DEFAULT_TIER, type TierId } from "../tiers"
@@ -45,9 +45,6 @@ function PromptField({
   target: CommandTarget
   fetcher?: FetchCommands
 }) {
-  const area = useRef<HTMLTextAreaElement>(null)
-  const [cursor, setCursor] = useState(0)
-  const pending = useRef<number | null>(null)
   const wide = useWide()
   const c = useCompletion(
     {
@@ -59,20 +56,9 @@ function PromptField({
       placement: wide ? "above" : "below",
     },
     value,
-    cursor,
     false,
-    (text, at) => {
-      pending.current = at
-      onChange(text)
-      setCursor(at)
-    },
+    onChange,
   )
-  useLayoutEffect(() => {
-    if (pending.current == null) return
-    const at = Math.min(pending.current, value.length)
-    area.current?.setSelectionRange(at, at)
-    pending.current = null
-  }, [value])
   return (
     // The menu places itself from this parent.
     <Box position="relative">
@@ -81,15 +67,14 @@ function PromptField({
         name="first-prompt"
         label="First prompt"
         optional
-        ref={area}
         minH="96px"
         resize="vertical"
         value={value}
         onChange={(e) => {
-          setCursor(e.target.selectionStart)
+          c.bind(e.target)
           onChange(e.target.value)
         }}
-        onSelect={(e) => setCursor(e.currentTarget.selectionStart)}
+        onSelect={(e) => c.bind(e.currentTarget)}
         onKeyDown={c.onKeyDown}
       />
       {c.menu}

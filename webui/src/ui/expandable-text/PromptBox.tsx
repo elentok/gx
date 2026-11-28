@@ -1,13 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import {
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react"
-import { useCompletion, type CompletionConfig, type MenuKey } from "../../commands/useCompletion"
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useCompletion, type CompletionConfig } from "../../commands/useCompletion"
 import type { CodeEditorHandle, Selection, ViMode } from "./types"
 import { useBigPrompt } from "./bigPromptStore"
 import { LargeEditor, type EditorMenu } from "./LargeEditor"
@@ -59,36 +52,15 @@ export function PromptBox(props: FieldProps) {
   return completion ? <Completing {...rest} config={completion} /> : <Field {...rest} />
 }
 
-interface Menu extends EditorMenu {
-  onKeyDown: (e: MenuKey) => boolean
-}
-
 function Completing({
   config,
   ...rest
 }: Omit<FieldProps, "completion"> & { config: CompletionConfig }) {
-  const [cursor, setCursor] = useState(0)
   // The large editor's vi mode; null while it is closed or vi is off. The menu stays shut outside INSERT.
   const [editorMode, setEditorMode] = useState<ViMode | null>(null)
-  const pending = useRef<number | null>(null)
   const off = config.off || (editorMode !== null && editorMode !== "INSERT")
-  const c = useCompletion({ ...config, off }, rest.value, cursor, rest.disabled, (text, at) => {
-    pending.current = at
-    rest.onChange(text)
-    setCursor(at)
-  })
-  return (
-    <Field
-      {...rest}
-      menu={{
-        node: c.menu,
-        onKeyDown: c.onKeyDown,
-        onCursor: setCursor,
-        onMode: setEditorMode,
-        pending,
-      }}
-    />
-  )
+  const c = useCompletion({ ...config, off }, rest.value, rest.disabled, rest.onChange)
+  return <Field {...rest} menu={{ ...c, onMode: setEditorMode }} />
 }
 
 /** The lines under the text: the note, then the footer. With the vi editor (`vi`) the footer line starts with the mode pill and a separator. Renders nothing when there is nothing to show. */
@@ -161,7 +133,7 @@ function Field({
   menu,
   note,
   footer,
-}: Omit<FieldProps, "completion"> & { menu?: Menu }) {
+}: Omit<FieldProps, "completion"> & { menu?: EditorMenu }) {
   const big = useBigPrompt()
   const effectiveRows = big ? (rows ?? 2) * 2 : (rows ?? 2)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -178,17 +150,6 @@ function Field({
     return () => onMode?.(null)
   }, [onMode, showEditor, selection, mode])
   const { wrap, editorSel, carry, swapped, read } = useSwapCarry(showEditor, area)
-  // No dependency list: the caret is placed after each text change, before paint, and `pending`
-  // is only set when there is a caret to place.
-  useLayoutEffect(() => {
-    // While the editor is open it places the caret itself.
-    // The inline editor takes `pending` itself, as its `caret`.
-    if (selection || showEditor) return
-    const at = menu?.pending.current
-    if (at == null) return
-    menu!.pending.current = null
-    area.current?.setSelectionRange(at, at)
-  })
   const open = () => setSelection(read().sel)
   const editorHandle = useRef<CodeEditorHandle>(null)
   // Focus and selection are set synchronously, inside the user's gesture and before the layer unmounts, so a phone keeps its keyboard.
@@ -290,7 +251,7 @@ function Field({
                 menu?.onCursor(s.end)
               }}
               onMenuKey={menu?.onKeyDown}
-              caret={selection ? undefined : menu?.pending}
+              caret={selection ? undefined : menu?.caret}
               onModeChange={setMode}
               onToggle={disabled ? undefined : open}
               handle={editorHandle}
@@ -319,17 +280,17 @@ function Field({
           value={value}
           onChange={(e) => {
             const area = e.target as HTMLTextAreaElement
-            menu?.onCursor(area.selectionStart)
+            menu?.bind(area)
             onChange(area.value)
           }}
-          onSelect={menu ? (e) => menu.onCursor(e.currentTarget.selectionStart) : undefined}
+          onSelect={menu ? (e) => menu.bind(e.currentTarget as HTMLTextAreaElement) : undefined}
           onKeyDown={onKeyDown}
         />
       )}
       <PromptFooter vi={wantEditor} mode={mode} disabled={disabled} note={note}>
         {footer}
       </PromptFooter>
-      {!selection && menu?.node}
+      {!selection && menu?.menu}
       {selection && (
         <LargeEditor
           title={title}

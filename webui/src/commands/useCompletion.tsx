@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
+import type { MutableRefObject, ReactNode } from "react"
 import {
   CommandMenu,
   type CommandMenuRow,
@@ -33,17 +34,37 @@ export interface Completion {
   menu: ReactNode
   /** True when the key was used by the menu; the caller then skips its own handling. */
   onKeyDown: (e: MenuKey) => boolean
+  /** Call from a textarea's change and select events: reads its cursor, and a later fill puts the caret there. */
+  bind: (area: HTMLTextAreaElement) => void
+  /** The cursor of an editor that is not a textarea. */
+  onCursor: (cursor: number) => void
+  /** For an editor that places its own caret: where it goes once the filled text has rendered. */
+  caret: MutableRefObject<number | null>
 }
 
-/** The completion menu for a text field: open state, selection and keys. The field passes its text and cursor and applies `fill`. */
+/** The completion menu for a text field: cursor, open state, selection, keys and the fill. */
 export function useCompletion(
   config: CompletionConfig,
   value: string,
-  cursor: number,
   disabled: boolean | undefined,
-  fill: (text: string, cursor: number) => void,
+  onChange: (text: string) => void,
 ): Completion {
   const wide = useWide()
+  const [cursor, setCursor] = useState(0)
+  const area = useRef<HTMLTextAreaElement | null>(null)
+  const caret = useRef<number | null>(null)
+  const bind = (el: HTMLTextAreaElement) => {
+    area.current = el
+    setCursor(el.selectionStart)
+  }
+  // No dependency list: a fill may move only the cursor. A textarea without focus (gone, or under the
+  // large editor) leaves the caret for the editor to take.
+  useLayoutEffect(() => {
+    const el = area.current
+    if (caret.current == null || !el || document.activeElement !== el) return
+    el.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  })
   const token = openToken(value, cursor, {
     harness: config.harness,
     disabled: disabled || config.off,
@@ -79,7 +100,9 @@ export function useCompletion(
   const choose = (i: number) => {
     if (!token || !matches[i]) return
     const out = fillCommand(value, token, matches[i].entry.name)
-    fill(out.text, out.cursor)
+    caret.current = out.cursor
+    onChange(out.text)
+    setCursor(out.cursor)
   }
 
   const onKeyDown = (e: MenuKey) => {
@@ -118,5 +141,5 @@ export function useCompletion(
         onPick={choose}
       />
     ) : null
-  return { menu, onKeyDown }
+  return { menu, onKeyDown, bind, onCursor: setCursor, caret }
 }
