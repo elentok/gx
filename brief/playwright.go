@@ -250,11 +250,15 @@ func readSpecs(path string) []reportSpec {
 // locatorQuoted finds the quoted strings of a failure's Locator line.
 var locatorQuoted = regexp.MustCompile(`'([^']{2,})'|"([^"]{2,})"`)
 
-// snapshotExcerpt returns up to maxUnitLines lines of an error-context.md
-// snapshot: first the lines that contain a string quoted in the failure's
-// Locator line, then the cause lines (see snapshotCause). Nil when neither
-// matches.
-func snapshotExcerpt(failure, snapshot string) []string {
+// snapshotExcerpt returns the lines of an error-context.md worth printing:
+// first those that contain a string quoted in the failure's Locator line, then
+// the cause lines (see snapshotCause), up to maxUnitLines. When no line of the
+// page snapshot matches the locator (a regex locator has no quoted string), it
+// returns the start of the page (see pageHead) and its cause lines instead.
+func snapshotExcerpt(failure, context string) []string {
+	if context == "" {
+		return nil
+	}
 	var terms []string
 	for l := range strings.SplitSeq(failure, "\n") {
 		if rest, ok := strings.CutPrefix(strings.TrimSpace(l), "Locator:"); ok {
@@ -264,10 +268,9 @@ func snapshotExcerpt(failure, snapshot string) []string {
 		}
 	}
 	var out []string
-	add := func(match func(low string) bool) {
-		for l := range strings.SplitSeq(snapshot, "\n") {
-			l = strings.TrimRight(l, " \r")
-			if len(out) == maxUnitLines {
+	add := func(lines []string, limit int, match func(low string) bool) {
+		for _, l := range lines {
+			if len(out) >= limit {
 				return
 			}
 			if match(strings.ToLower(l)) && !slices.Contains(out, l) {
@@ -275,14 +278,57 @@ func snapshotExcerpt(failure, snapshot string) []string {
 			}
 		}
 	}
-	if len(terms) > 0 {
-		add(func(low string) bool {
-			return slices.ContainsFunc(terms, func(t string) bool { return strings.Contains(low, t) })
-		})
+	named := func(low string) bool {
+		return slices.ContainsFunc(terms, func(t string) bool { return strings.Contains(low, t) })
 	}
-	add(snapshotCause.MatchString)
+	var all []string
+	for l := range strings.SplitSeq(context, "\n") {
+		all = append(all, strings.TrimRight(l, " \r"))
+	}
+	// The error details repeat the locator, so only the page can say whether it
+	// matched.
+	page := pageSnapshot(all)
+	if slices.ContainsFunc(page, func(l string) bool { return named(strings.ToLower(l)) }) {
+		add(all, maxUnitLines, named)
+		add(all, maxUnitLines, snapshotCause.MatchString)
+		return out
+	}
+	out = slices.Clone(pageHead(page))
+	add(page, len(out)+maxUnitLines, snapshotCause.MatchString)
 	return out
 }
+
+// pageSnapshot is the content of the yaml block of an error-context.md, or all
+// of lines when it has none.
+func pageSnapshot(lines []string) []string {
+	start := slices.Index(lines, "```yaml")
+	if start < 0 {
+		return lines
+	}
+	lines = lines[start+1:]
+	if end := slices.Index(lines, "```"); end >= 0 {
+		lines = lines[:end]
+	}
+	return lines
+}
+
+// mainBlock matches the line that opens the main landmark of a page snapshot.
+var mainBlock = regexp.MustCompile(`^\s*- '?main\b`)
+
+// pageHead returns up to maxUnitLines lines of the page's main block, or of the
+// whole page when it has no main block.
+func pageHead(page []string) []string {
+	if start := slices.IndexFunc(page, mainBlock.MatchString); start >= 0 {
+		page = page[start:]
+		indent := indentOf(page[0])
+		if end := slices.IndexFunc(page[1:], func(l string) bool { return indentOf(l) <= indent }); end >= 0 {
+			page = page[:end+1]
+		}
+	}
+	return page[:min(len(page), maxUnitLines)]
+}
+
+func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 
 // snapshotCause matches a snapshot line that says why a flow failed even when
 // the locator does not name it: an alert or status text such as "Saving
@@ -349,6 +395,11 @@ var (
 	// playwrightTotals matches the counts that follow the failure blocks.
 	playwrightTotals = regexp.MustCompile(`^\s+(\d+) (failed|passed|flaky|skipped|did not run)\b`)
 	playwrightCode   = regexp.MustCompile(`^\s*>?\s*\d+ \|`)
+	// playwrightMarked captures the line number of the code frame's `>` line.
+	playwrightMarked = regexp.MustCompile(`^>\s*(\d+) \|`)
+	// playwrightStack captures the file and line of a stack frame, with or
+	// without a function name.
+	playwrightStack = regexp.MustCompile(`^at (?:.*\()?(.+?):(\d+):\d+\)?$`)
 	// playwrightListed matches a test line of the list under "N failed", such
 	// as `    [chromium] › epics.e2e.ts:12:5 › 2. Epic looks right`.
 	playwrightListed = regexp.MustCompile(`^\s+(?:\[[^\]]+\] › )?(\S+?):\d+:\d+ › (.+?)(?: ─+)?\s*$`)
@@ -361,12 +412,18 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 	var failures []Unit
 	var cur *Unit
 	var lines []string
-	step := ""
+	// marked is the line number of the code frame, stack that of the first frame
+	// in the flow file. A code frame can show a helper file, so it counts only
+	// when the failure has no stack frame at all.
+	marked, stack, anyStack := "", "", false
 	closeUnit := func() {
 		if cur != nil {
 			cur.Text = strings.TrimSpace(strings.Join(lines, "\n"))
-			if step != "" {
-				cur.Text += "\n\nstep: " + step
+			if !anyStack {
+				stack = marked
+			}
+			if stack != "" {
+				cur.FailLine = cur.Location + ":" + stack
 			}
 			failures = append(failures, *cur)
 			cur = nil
@@ -387,7 +444,8 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 		}
 		if m := playwrightFailure.FindStringSubmatch(l); m != nil {
 			closeUnit()
-			cur, lines, step, cut, listing = &Unit{Location: m[1], Name: m[2]}, nil, "", false, false
+			cur, lines, cut, listing = &Unit{Location: m[1], Name: m[2]}, nil, false, false
+			marked, stack, anyStack = "", "", false
 			continue
 		}
 		if m := playwrightTotals.FindStringSubmatch(l); m != nil {
@@ -413,10 +471,16 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 			continue
 		}
 		t := strings.TrimSpace(l)
-		// The code frame's marked line names the failing step; it comes after
-		// the call log, so it is looked for past the cut too.
-		if step == "" && strings.HasPrefix(t, ">") && playwrightCode.MatchString(l) {
-			step = t
+		// The code frame's marked line names the failing step. It and the stack
+		// come after the call log, so both are looked for past the cut too.
+		if m := playwrightMarked.FindStringSubmatch(t); cur.Step == "" && m != nil {
+			cur.Step, marked = t, m[1]
+		}
+		if m := playwrightStack.FindStringSubmatch(t); m != nil {
+			anyStack = true
+			if stack == "" && filepath.Base(m[1]) == filepath.Base(cur.Location) {
+				stack = m[2]
+			}
 		}
 		if cut {
 			continue

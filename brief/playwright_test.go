@@ -42,9 +42,12 @@ func TestPlaywrightParse_KeepsOnlyTheFirstErrorOfEachFailure(t *testing.T) {
 		t.Fatalf("failures = %+v, want one", got.Failures)
 	}
 	f := got.Failures[0]
-	want := "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('x')\nExpected: visible\n\nstep: > 15 |   await expect(x).toBeVisible()"
+	want := "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText('x')\nExpected: visible"
 	if f.Location != "epics.e2e.ts" || f.Name != "2. Epic looks right" || f.Text != want {
 		t.Errorf("failure = %+v, want text %q", f, want)
+	}
+	if step := "> 15 |   await expect(x).toBeVisible()"; f.Step != step || f.FailLine != "epics.e2e.ts:15" {
+		t.Errorf("step, line = %q, %q, want %q", f.Step, f.FailLine, step)
 	}
 }
 
@@ -93,6 +96,66 @@ func TestPlaywrightParse_TwoFailedFlowsAreBothListedWithTheirFailingStep(t *test
 	}
 	if !strings.Contains(buf.String(), "step: > 15 |   await expect(x)") || !strings.Contains(buf.String(), "step: > 22 |   await expect(y)") {
 		t.Errorf("report lacks the failing step lines:\n%s", buf.String())
+	}
+}
+
+// The stack frame wins over the code frame, which a helper file can own.
+func TestPlaywrightParse_LongErrorStillReportsTheStepAndFailingLine(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("    detail line\n", maxUnitLines*2)
+	for name, tc := range map[string]struct{ frame, stack, want string }{
+		"stack frame": {
+			frame: "    > 15 |   await expect(x).toBeVisible()",
+			stack: "        at /repo/webui/e2e/a.e2e.ts:15:5\n",
+			want:  "  failed at: a.e2e.ts:15\n",
+		},
+		"helper code frame": {
+			frame: "    > 90 |   await expect(x).toBeVisible()",
+			stack: "        at open (/repo/webui/e2e/helpers.ts:90:3)\n        at /repo/webui/e2e/a.e2e.ts:17:5\n",
+			want:  "  failed at: a.e2e.ts:17\n",
+		},
+		"code frame only": {
+			frame: "    > 15 |   await expect(x).toBeVisible()",
+			want:  "  failed at: a.e2e.ts:15\n",
+		},
+		"only another file's frames": {
+			frame: "    > 90 |   await expect(x).toBeVisible()",
+			stack: "        at /repo/webui/e2e/helpers.ts:90:3\n",
+			want:  "  at: a.e2e.ts:12\n",
+		},
+		"no frame": {want: "  at: a.e2e.ts:12\n"},
+	} {
+		out := "  1) [chromium] › a.e2e.ts:12:5 › 1. T ──────────\n\n    Error: boom\n" + long +
+			"\n" + tc.frame + "\n" + tc.stack + "\n  1 failed\n"
+		got := Playwright{}.Parse([]byte(out), 1)
+		got.Refs = map[string]FailureRef{"a.e2e.ts.1. T": {Line: "a.e2e.ts:12"}}
+		report := runReport(got, 1)
+		if !strings.Contains(report, "lines cut") || !strings.Contains(report, tc.want) {
+			t.Errorf("%s: want a cut text and %q:\n%s", name, tc.want, report)
+		}
+		if tc.frame != "" && !strings.Contains(report, "    step: "+strings.TrimSpace(tc.frame)+"\n") {
+			t.Errorf("%s: report lacks the step:\n%s", name, report)
+		}
+		if strings.Count(report, " at: ") != 1 {
+			t.Errorf("%s: want exactly one location line:\n%s", name, report)
+		}
+	}
+}
+
+func TestReport_PlaywrightDoesNotMergeFailuresThatDifferOnlyByStep(t *testing.T) {
+	t.Parallel()
+	var o Outcome
+	for i := range maxFullUnits + 1 {
+		o.Failures = append(o.Failures, Unit{Location: "a.e2e.ts", Name: fmt.Sprintf("%d. T", i), Text: "Error: boom", Step: fmt.Sprintf("> %d | x", i)})
+	}
+	if got := runReport(o, 1); strings.Contains(got, "same cause") {
+		t.Errorf("different steps must not share a cause:\n%s", got)
+	}
+	for i := range o.Failures {
+		o.Failures[i].Step = "> 7 | x"
+	}
+	if got := runReport(o, 1); !strings.Contains(got, "same cause") || !strings.Contains(got, "  step: > 7 | x\n") {
+		t.Errorf("a shared cause must keep its step:\n%s", got)
 	}
 }
 
@@ -165,8 +228,11 @@ func TestSnapshotExcerpt_IncludesCauseLinesBesideTheLocatorLines(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("excerpt = %q, want %q", got, want)
 	}
-	if got := snapshotExcerpt("Error: boom", snap); len(got) != 1 {
-		t.Errorf("without a locator the cause line still shows, got %q", got)
+	// Without a locator the start of the page shows, and the cause line in it
+	// is not repeated.
+	want = []string{`- alert: "Saving stopped: disk full"`, `- text "Done"`, `- button "Close"`}
+	if got := snapshotExcerpt("Error: boom", snap); !slices.Equal(got, want) {
+		t.Errorf("without a locator, excerpt = %q, want %q", got, want)
 	}
 }
 
@@ -401,6 +467,38 @@ func TestReport_PlaywrightPrintsMatchingSnapshotLinesOnFailureOnly(t *testing.T)
 	o.Contexts = nil
 	if got := runReport(o, 1); strings.Contains(got, "snapshot") {
 		t.Errorf("no error-context.md must print no snapshot block:\n%s", got)
+	}
+}
+
+func TestReport_PlaywrightFallsBackToTheMainBlockWhenNoSnapshotLineMatches(t *testing.T) {
+	t.Parallel()
+	var main []string
+	for i := 1; i <= maxUnitLines+2; i++ {
+		main = append(main, fmt.Sprintf("  - text: row%02d", i))
+	}
+	page := "- banner:\n  - text: top\n- main [ref=e2]:\n" + strings.Join(main, "\n") +
+		"\n- contentinfo:\n  - alert: Saving stopped"
+	// The quoted term appears in the error details, not on the page.
+	md := "# Error details\n\n```\nLocator: getByText('absent')\n```\n\n```yaml\n" + page + "\n```\n"
+	wantMain := "  snapshot for 1. T:\n    - main [ref=e2]:\n      - text: row01\n"
+	for _, locator := range []string{"getByText(/row/)", "getByText('absent')"} {
+		u := Unit{Location: "a.e2e.ts", Name: "1. T", Text: "Error: boom\nLocator: " + locator}
+		got := runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": md}}, 1)
+		last := fmt.Sprintf("      - text: row%02d\n", maxUnitLines-1)
+		if !strings.Contains(got, wantMain) || !strings.Contains(got, last+"      - alert: Saving stopped\n") {
+			t.Errorf("%s: want the first lines of main, then the cause line:\n%s", locator, got)
+		}
+	}
+	u := Unit{Location: "a.e2e.ts", Name: "1. T", Text: "Error: boom"}
+	short := "- main:\n  - text: only\n- contentinfo:\n  - text: outside"
+	got := runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": short}}, 1)
+	if !strings.Contains(got, "    - main:\n      - text: only\n") || strings.Contains(got, "outside") {
+		t.Errorf("the excerpt must end with the main block:\n%s", got)
+	}
+	noMain := "```yaml\n- banner:\n" + strings.Join(main, "\n") + "\n```"
+	got = runReport(Outcome{Failures: []Unit{u}, Contexts: map[string]string{"a.e2e.ts.1. T": noMain}}, 1)
+	if !strings.Contains(got, "  snapshot for 1. T:\n    - banner:\n") || strings.Count(got, "text: row") != maxUnitLines-1 {
+		t.Errorf("without main, want the first lines of the snapshot:\n%s", got)
 	}
 }
 

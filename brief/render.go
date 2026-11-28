@@ -48,6 +48,9 @@ type Unit struct {
 	Name     string // test name; the location again for a non-test kind
 	Text     string
 	Kind     UnitKind
+	// Step and FailLine are apart from Text so the line cap cannot drop them.
+	Step     string // source line that failed, as the tool marks it
+	FailLine string // "file:line" of the failure in the test's own file
 }
 
 // String names the failure on one line: `package.TestName` for a test, the
@@ -85,18 +88,18 @@ func cutNotice(n int, what, log string) string {
 	return fmt.Sprintf("[%d more %s cut, search the log: %s]", n, what, log)
 }
 
-// sharedCause returns the text every unit failed with, when there are more
-// units than fit with text and they all fail alike.
-func sharedCause(units []Unit, maxFull int) (string, bool) {
+// sharedCause returns one of the units, when there are more units than fit with
+// text and they all fail alike: same text at the same step.
+func sharedCause(units []Unit, maxFull int) (Unit, bool) {
 	if len(units) <= maxFull || units[0].Text == "" {
-		return "", false
+		return Unit{}, false
 	}
 	for _, u := range units {
-		if u.Text != units[0].Text || u.Kind != KindTest {
-			return "", false
+		if u.Text != units[0].Text || u.Step != units[0].Step || u.Kind != KindTest {
+			return Unit{}, false
 		}
 	}
-	return units[0].Text, true
+	return units[0], true
 }
 
 // renderUnitsText is renderUnitsWith with the text lines of a unit chosen by
@@ -104,9 +107,10 @@ func sharedCause(units []Unit, maxFull int) (string, bool) {
 func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), text func(string) []string) {
 	if cause, ok := sharedCause(units, maxFull); ok {
 		fmt.Fprintf(w, "%d tests failed with the same cause:\n", len(units))
-		for _, l := range text(cause) {
+		for _, l := range text(cause.Text) {
 			fmt.Fprintf(w, "  %s\n", l)
 		}
+		renderStep(w, "  ", cause.Step)
 		return
 	}
 	units, counts := collapseUnits(units)
@@ -142,12 +146,19 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		for _, l := range text(u.Text) {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
+		renderStep(w, "    ", u.Step)
 		if after != nil {
 			after(u)
 		}
 	}
 	if len(units) > maxFull {
 		fmt.Fprintf(w, "%d more failures are listed by name only; see the log for their text\n", len(units)-maxFull)
+	}
+}
+
+func renderStep(w io.Writer, indent, step string) {
+	if step != "" {
+		fmt.Fprintf(w, "%sstep: %s\n", indent, step)
 	}
 }
 
@@ -172,11 +183,14 @@ func renderSlowest(tool Tool, w io.Writer, durations map[string]int64, failed bo
 	}
 }
 
-// renderSnapshot prints the lines of u's page snapshot that match the failing
-// locator. A failure without a snapshot prints nothing.
+// renderSnapshot prints where u failed (the failing line, else the line that
+// declares the test), then an excerpt of its page snapshot, if it has one.
 func renderSnapshot(w io.Writer, o Outcome, u Unit) {
 	ref := o.Refs[contextKey(u.Location, u.Name)]
-	if ref.Line != "" {
+	switch {
+	case u.FailLine != "":
+		fmt.Fprintf(w, "  failed at: %s\n", u.FailLine)
+	case ref.Line != "":
 		fmt.Fprintf(w, "  at: %s\n", ref.Line)
 	}
 	if ref.Context != "" {
