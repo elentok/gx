@@ -1,6 +1,7 @@
 package budget
 
 import (
+	"slices"
 	"sync"
 	"time"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/notify"
 	harnesschoice "github.com/elentok/gx/server/harness"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/subscription"
 )
 
@@ -44,11 +46,26 @@ func (b *Budget) ExtraUsageOn() bool {
 }
 
 // StartExtraUsageCheck is the server-start check. No item is enqueued, so it
-// runs only when the global Default harness is Claude.
+// runs when the global Default harness or any project's is Claude, with or
+// without queued work.
 func (b *Budget) StartExtraUsageCheck(now time.Time) {
-	if harnesschoice.DefaultOrClaude(b.settings.Load().AgentsDefaultHarness) == agent.AgentClaude {
+	if b.anyDefaultIsClaude() {
 		b.CheckExtraUsage(now)
 	}
+}
+
+func (b *Budget) anyDefaultIsClaude() bool {
+	if harnesschoice.DefaultOrClaude(b.settings.Load().AgentsDefaultHarness) == agent.AgentClaude {
+		return true
+	}
+	list, err := b.idx.ListProjects()
+	if err != nil {
+		b.log.Warn("extra-usage check: list projects, using the global default", "err", err)
+		return false
+	}
+	return slices.ContainsFunc(list, func(p wire.ProjectInfo) bool {
+		return b.harness.DefaultHarness(p.Name) == agent.AgentClaude
+	})
 }
 
 // CheckExtraUsage runs at server start and on every enqueue. When extra usage
