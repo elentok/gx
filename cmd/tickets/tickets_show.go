@@ -104,7 +104,10 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Wri
 		}
 		return printTicketSection(a, t, section, w)
 	}
-	return printTicket(a, t, jsonOut, w)
+	if err := printTicket(a, t, jsonOut, w); err != nil || jsonOut {
+		return err
+	}
+	return printBlockers(dirs, cwd, a, t, w)
 }
 
 // printTicketSection prints the ticket's address and title, then the named

@@ -154,7 +154,7 @@ func (f *callerFinder) callers(symbol string) (string, bool) {
 	if f.goplsFailure != "" {
 		f.rgFallbacks++
 	}
-	return "rg result, not verified: " + f.summarize(lines), true
+	return "rg result, not verified: " + f.summarize(lines) + checkWith(name), true
 }
 
 // goplsReferences prefers the shared daemon. When the daemon cannot be dialed
@@ -234,9 +234,21 @@ func (f *callerFinder) goDefinition(name string) (position, bool) {
 	return position{}, false
 }
 
+var rgWordArgs = []string{"-n", "--no-heading", "-w", "-F", "-e"}
+
+// checkWith is the suffix of an unverified label: the rg command the
+// implementer runs to check it, narrowed by globs to the labelled files.
+func checkWith(name string, globs ...string) string {
+	words := append(append([]string{"rg"}, rgWordArgs...), "'"+name+"'")
+	for _, g := range globs {
+		words = append(words, "-g", "'"+g+"'")
+	}
+	return "; check: `" + strings.Join(append(words, "."), " ") + "`"
+}
+
 // rgLines is the file:line of every word match of name.
 func (f *callerFinder) rgLines(name string) []string {
-	cmd := f.command(context.Background(), "rg", "-n", "--no-heading", "-w", "-F", "-e", name, ".")
+	cmd := f.command(context.Background(), "rg", append(slices.Clone(rgWordArgs), name, ".")...)
 	out, _ := cmd.Output()
 	var lines []string
 	for l := range strings.SplitSeq(string(out), "\n") {

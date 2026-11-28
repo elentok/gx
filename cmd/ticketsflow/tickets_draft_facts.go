@@ -15,7 +15,9 @@ var (
 	vitestEnvRe = regexp.MustCompile(`@vitest-environment\s+(\S+)`)
 	makeRuleRe  = regexp.MustCompile(`(?m)^([A-Za-z0-9_.-]+)\s*:`)
 	testFileRe  = regexp.MustCompile(`(_test\.go|\.test\.tsx?|\.e2e\.ts)$`)
-	flowTitleRe = regexp.MustCompile(`test\(\s*["'` + "`" + `]([^"'` + "`" + `]+)`)
+	// testFileGlobs are the files testFileRe matches, as rg globs.
+	testFileGlobs = []string{"*_test.go", "*.test.ts", "*.test.tsx", "*.e2e.ts"}
+	flowTitleRe   = regexp.MustCompile(`test\(\s*["'` + "`" + `]([^"'` + "`" + `]+)`)
 )
 
 // Only mechanical facts are printed here. Each is a lookup, never a verdict.
@@ -186,5 +188,10 @@ func (f *callerFinder) fieldConsumers(field string) (all, tests string) {
 			other = append(other, l)
 		}
 	}
-	return "rg, not verified: " + f.summarize(other), "rg, not verified: " + f.summarize(inTests)
+	var excluded []string
+	for _, g := range testFileGlobs {
+		excluded = append(excluded, "!"+g)
+	}
+	return "rg, not verified: " + f.summarize(other) + checkWith(name, excluded...),
+		"rg, not verified: " + f.summarize(inTests) + checkWith(name, testFileGlobs...)
 }

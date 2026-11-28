@@ -9,6 +9,8 @@ Do not state in a ticket body a fact nobody ran:
   flow number or test name. Run it on the base and see it pass before you write the criterion.
 - **`unverified` label**: a premise you could not run (a menu item list, where a scenario may live, a
   fake's behaviour, a helper's path) is labelled `unverified` in the body, not stated as fact.
+  Every `unverified` or `not verified` label is followed, on the same bullet, by the exact command
+  that checks the claim.
 - **Search strings, not line numbers**: acceptance criteria give a search string (`rg 'Symbol'`), as
   paths already do.
 - **Name the helper and its file**: not "the helper from 12".

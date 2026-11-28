@@ -245,6 +245,9 @@ func TestTicketsDraft_NoGoplsFallsBackToRg(t *testing.T) {
 	if !strings.Contains(body, "callers (rg result, not verified: ") || strings.Contains(body, "verified at ") {
 		t.Errorf("body:\n%s", body)
 	}
+	if !strings.Contains(body, "; check: `rg -n --no-heading -w -F -e 'runAlpha' .`)") {
+		t.Errorf("callers lack the checking command:\n%s", body)
+	}
 	if strings.Contains(strings.ToLower(out), "judg") {
 		t.Errorf("output claims a judgment check:\n%s", out)
 	}
@@ -302,6 +305,9 @@ func TestTicketsDraft_PrintsEnvironmentFacts(t *testing.T) {
 		"consumers (rg, not verified: cmd/field.go:",
 		"existing tests mentioning it (rg, not verified: cmd/field_test.go:",
 		"callers (rg result, not verified: ",
+		"; check: `rg -n --no-heading -w -F -e 'Field' -g '!*_test.go' -g '!*.test.ts' -g '!*.test.tsx' -g '!*.e2e.ts' .`)",
+		"; check: `rg -n --no-heading -w -F -e 'Field' -g '*_test.go' -g '*.test.ts' -g '*.test.tsx' -g '*.e2e.ts' .`)",
+		"; check: `rg -n --no-heading -w -F -e 'AlphaFn' .`)",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)

@@ -246,7 +246,7 @@ context overrun) rediscovering it, then misses shared fixtures and fails the ful
 - **Caller lists are verified, not recalled**: build every list of call sites with gopls
   `go_symbol_references` (not from memory or a ticket's prose) and stamp it `verified at {{commit}}`;
   `publish` fills in the commit. If gopls is unavailable, use `rg` and label the list
-  `not verified`, so the implementer knows to re-check it.
+  `not verified`, followed on the same bullet by the exact command that checks the claim.
 - **Doc pointers**: cite only a doc section you opened and confirmed exists (file and heading). A
   pointer to guidance that is not there sends the agent searching.
 
@@ -525,7 +525,7 @@ part has no `## Mock check`. A fix ticket for a look or layout finding also gets
 
 ## Acceptance criteria
 
-- [ ] Acceptance criterion 1 (name the flow number or test name; label unrun premises `unverified`)
+- [ ] Acceptance criterion 1 (name the flow number or test name; label unrun premises `unverified`, with the checking command)
 - [ ] Acceptance criterion 2
 ```
 

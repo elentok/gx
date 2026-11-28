@@ -118,6 +118,51 @@ func TestExecute_TicketsShow_NextIDPrintsHighestIDAndOpenCount(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	issues := filepath.Join(project, "epic", "issues")
+	testutil.WriteFile(t, issues, "07-left.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n\n# 07 — Left\n\n"+
+		"## What to build\n\nplan\n\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n")
+	testutil.WriteFile(t, issues, "08-bare.md", "---\nid: \"08\"\nstatus: open\ntype: implement\n---\n\n# 08 — Bare\n\nbare body\n")
+	testutil.WriteFile(t, issues, "09-next.md",
+		"---\nid: \"09\"\nstatus: open\ntype: implement\nblocked_by: [\"08\", \"99\", \"07\"]\n---\n\n# 09 — Next\n\n## Notes\n\nbody\n")
+
+	out, err := runIn(t, repo, "tickets", "show", "mine:epic/09")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, found := strings.Cut(out, "body\n\nBlockers\n")
+	lines := strings.SplitN(block, "\n", 3)
+	if !found || len(lines) != 3 {
+		t.Fatalf("show printed no blockers block:\n%s", out)
+	}
+	if lines[0] != "mine:epic/08  open  Bare" || !strings.HasPrefix(lines[1], "99: cannot resolve: ") {
+		t.Errorf("first blocker lines = %q", lines[:2])
+	}
+	want := "mine:epic/07  done  Left\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n\n"
+	if lines[2] != want {
+		t.Errorf("done blocker printed %q, want %q", lines[2], want)
+	}
+
+	for _, flag := range [][]string{{"--section", "Notes"}, {"--json"}} {
+		out, err := runIn(t, repo, append([]string{"tickets", "show", "mine:epic/09"}, flag...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", flag, err)
+		}
+		if strings.Contains(out, "\nBlockers\n") || strings.Contains(out, "used focus") {
+			t.Errorf("%v printed the blockers block:\n%s", flag, out)
+		}
+	}
+
+	out, err = runIn(t, repo, "tickets", "show", "mine:epic/08")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasSuffix(out, "\n\n# 08 — Bare\n\nbare body\n") {
+		t.Errorf("unblocked ticket output changed: %q", out)
+	}
+}
+
 func TestExecute_TicketsShow_PrintsAgentWhenSet(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-pinned.md",
