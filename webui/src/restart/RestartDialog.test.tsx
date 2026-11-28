@@ -12,7 +12,7 @@ import { useState, type ReactElement } from "react"
 import { ConnectionContext, RESYNC_EVENT, type Connection } from "../connection"
 import { renderThemed } from "../ui/render"
 import { system } from "../ui/theme"
-import type { FetchDevBuild, PostDevBuildStart } from "./api"
+import type { FetchDevBuild, PostDevBuildCancel, PostDevBuildStart } from "./api"
 import { NewVersionStrip, useBuildChanged } from "./NewVersionStrip"
 import { RestartDialog, RESTART_TIMEOUT_MS } from "./RestartDialog"
 
@@ -368,13 +368,79 @@ describe("RestartDialog during a Dev build", () => {
     expect(queryByText(/Building/)).toBeNull()
   })
 
-  it("shows Cancel build enabled, and it starts nothing", async () => {
+  it("cancels, and shows no cancelled line until the read says so", async () => {
     const startBuild = vi.fn(buildStarted)
-    const { button, queryByRole } = await openRunning(running(0), { startBuild })
-    expect(button("Cancel build").disabled).toBe(false)
+    const cancelBuild = vi.fn<PostDevBuildCancel>(pending).mockImplementationOnce(buildStarted)
+    const { answer, button, getByText, queryByText, queryByRole } = await openRunning(running(0), {
+      startBuild,
+      cancelBuild,
+    })
     expect(queryByRole("button", { name: "Build" })).toBeNull()
-    fireEvent.click(button("Cancel build"))
+    await act(async () => void fireEvent.click(button("Cancel build")))
+    expect(cancelBuild).toHaveBeenCalledOnce()
     expect(startBuild).not.toHaveBeenCalled()
+    await answer(running(2_000))
+    getByText("Building... 0:02")
+    expect(queryByText(/cancelled/)).toBeNull()
+    // The server may still be stopping `make`, so a second click goes through.
+    fireEvent.click(button("Cancel build"))
+    expect(button("Cancel build").disabled).toBe(true)
+    fireEvent.click(button("Cancel build"))
+    expect(cancelBuild).toHaveBeenCalledTimes(2)
+    await answer(build({ state: "cancelled", duration_ms: 12_000 }))
+    getByText("Build cancelled after 0:12.")
+    expect(button("Build again").disabled).toBe(false)
+  })
+
+  it.each([
+    [
+      "refused",
+      () => Promise.resolve({ refused: true, message: "no Dev build is running" }),
+      "no Dev build is running",
+    ],
+    [
+      "failed",
+      () => Promise.reject(new Error("server gone")),
+      "Could not cancel the build: server gone",
+    ],
+  ])("shows a %s cancel's message and reads again", async (_n, one, text) => {
+    const fetchBuild = vi.fn(() => Promise.resolve(running(0)))
+    const { button, getByText } = await openRunning(running(0), { cancelBuild: one, fetchBuild })
+    await act(async () => void fireEvent.click(button("Cancel build")))
+    expect(getByText(text).getAttribute("role")).toBe("alert")
+    expect(fetchBuild).toHaveBeenCalledTimes(2)
+    expect(button("Cancel build").disabled).toBe(false)
+  })
+
+  it.each([
+    ["done", { duration_ms: 12_900, exit_code: 0 }, "Build done in 0:12.", "Build"],
+    [
+      "failed",
+      { duration_ms: 3_665_000, exit_code: 2 },
+      "Build failed after 61:05 (exit code 2).",
+      "Build again",
+    ],
+    [
+      "failed",
+      { duration_ms: 0, reason: "make not found" },
+      "Build failed after 0:00 (make not found).",
+      "Build again",
+    ],
+    ["cancelled", { duration_ms: 72_000 }, "Build cancelled after 1:12.", "Build again"],
+  ] as const)("says how a %s build ended and offers a new one", async (state, over, line, name) => {
+    const startBuild = vi.fn<PostDevBuildStart>(pending)
+    const { button, getByText } = await openRunning(build({ state, ...over }), { startBuild })
+    getByText(line)
+    expect(button("Cancel").disabled).toBe(false)
+    expect(button("Restart").disabled).toBe(false)
+    fireEvent.click(button(name))
+    expect(startBuild).toHaveBeenCalledOnce()
+  })
+
+  it("shows no status line while idle", async () => {
+    const { queryByText, button } = await openRunning(build())
+    expect(button("Build")).toBeTruthy()
+    expect(queryByText(/^Build(ing)?( |\.)/)).toBeNull()
   })
 
   it.each(["the build ends", "the dialog closes"])("stops the timer when %s", async (how) => {

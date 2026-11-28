@@ -3,20 +3,25 @@ import { ConnectionContext, RESYNC_EVENT } from "../connection"
 import { useDev } from "../dev"
 import { EventDevBuildChanged, EventDevChanged, type DevBuildStatus } from "../generated/server"
 import { useLatest } from "../hooks"
-import type { FetchDevBuild, PostDevBuildStart } from "./api"
+import type { FetchDevBuild, PostDevBuildCancel, PostDevBuildStart } from "./api"
 
 const REREAD_ON: string[] = [EventDevBuildChanged, EventDevChanged, RESYNC_EVENT]
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** The Dev build as the Restart server dialog sees it. */
-export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildStart) {
+export function useDevBuild(
+  fetchBuild: FetchDevBuild,
+  startBuild: PostDevBuildStart,
+  cancelBuild: PostDevBuildCancel,
+) {
   const conn = useContext(ConnectionContext)
   const dev = useDev()
   // `readAt` is on the monotonic clock: when `status` arrived.
   const [read, setRead] = useState<{ status?: DevBuildStatus; readAt?: number; error?: string }>({})
   const [message, setMessage] = useState<string>()
   const [starting, setStarting] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const fetcher = useLatest(fetchBuild)
   const sent = useRef(0)
   const applied = useRef(0)
@@ -57,20 +62,25 @@ export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildS
     }
   }, [conn, refetch])
 
-  const start = async () => {
-    setStarting(true)
+  /** Sends a start or a cancel. The new state comes from the read, never from the answer. */
+  const send = async (
+    verb: "start" | "cancel",
+    post: PostDevBuildStart | PostDevBuildCancel,
+    setBusy: (busy: boolean) => void,
+  ) => {
+    setBusy(true)
     setMessage(undefined)
     try {
-      const res = await startBuild()
+      const res = await post()
       if (res.refused) {
-        setMessage(res.message || "The build was refused.")
+        setMessage(res.message || `The ${verb} was refused.`)
         refetch()
       }
     } catch (e) {
-      setMessage(`Could not start the build: ${errorText(e)}`)
+      setMessage(`Could not ${verb} the build: ${errorText(e)}`)
       refetch()
     } finally {
-      setStarting(false)
+      setBusy(false)
     }
   }
 
@@ -83,8 +93,10 @@ export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildS
     readError: error,
     message,
     running,
-    disabled: !status || !!error || starting,
-    start,
+    ended: status && status.state !== "idle" && status.state !== "running" ? status : undefined,
+    disabled: running ? cancelling : !status || !!error || starting,
+    start: () => send("start", startBuild, setStarting),
+    cancel: () => send("cancel", cancelBuild, setCancelling),
   }
 }
 

@@ -20,7 +20,35 @@ function RunningLine({ durationMs, readAt }: NonNullable<DevBuild["running"]>) {
   )
 }
 
-export function DevBuildCard({ checkout, readError, message, running, disabled, start }: DevBuild) {
+function ResultLine({ state, duration_ms, exit_code, reason }: NonNullable<DevBuild["ended"]>) {
+  const time = formatBuildTime(duration_ms ?? 0)
+  const [text, color] =
+    state === "done"
+      ? [`Build done in ${time}.`, "tone.done.fg"]
+      : state === "failed"
+        ? [
+            `Build failed after ${time} (${exit_code === undefined ? reason : `exit code ${exit_code}`}).`,
+            "tone.deadlocked.fg",
+          ]
+        : [`Build cancelled after ${time}.`, "text.muted"]
+  return (
+    <Text data-mock-part="status" fontSize="sm" color={color}>
+      {text}
+    </Text>
+  )
+}
+
+export function DevBuildCard({
+  checkout,
+  readError,
+  message,
+  running,
+  ended,
+  disabled,
+  start,
+  cancel,
+}: DevBuild) {
+  const again = ended && ended.state !== "done"
   return (
     <Box
       data-mock-part="build-card"
@@ -47,13 +75,14 @@ export function DevBuildCard({ checkout, readError, message, running, disabled, 
           emphasis="secondary"
           size="sm"
           flexShrink={0}
-          disabled={!running && disabled}
-          onClick={running ? undefined : start}
+          disabled={disabled}
+          onClick={running ? cancel : start}
         >
-          {running ? "Cancel build" : "Build"}
+          {running ? "Cancel build" : again ? "Build again" : "Build"}
         </Button>
       </Box>
       {running && <RunningLine {...running} />}
+      {ended && <ResultLine {...ended} />}
       {readError && (
         <Text role="alert" color="tone.deadlocked.fg">
           {`Could not read the Dev build: ${readError}`}

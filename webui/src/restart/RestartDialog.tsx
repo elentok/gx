@@ -6,10 +6,12 @@ import { Modal } from "../ui/modal/Modal"
 import {
   fetchDevBuild,
   fetchRestartCheck,
+  postDevBuildCancel,
   postDevBuildStart,
   postRestart,
   type FetchDevBuild,
   type FetchRestartCheck,
+  type PostDevBuildCancel,
   type PostDevBuildStart,
   type PostRestart,
 } from "./api"
@@ -25,6 +27,7 @@ interface Props {
   restart?: PostRestart
   fetchBuild?: FetchDevBuild
   startBuild?: PostDevBuildStart
+  cancelBuild?: PostDevBuildCancel
   /** Injected so tests can allow exactly one reload. */
   reload?: () => void
   onClose: () => void
@@ -39,10 +42,11 @@ export function RestartDialog({
   restart = postRestart,
   fetchBuild = fetchDevBuild,
   startBuild = postDevBuildStart,
+  cancelBuild = postDevBuildCancel,
   reload = () => window.location.reload(),
   onClose,
 }: Props) {
-  const devBuild = useDevBuild(fetchBuild, startBuild)
+  const devBuild = useDevBuild(fetchBuild, startBuild, cancelBuild)
   const [report, setReport] = useState<RestartCheckReport>()
   const [checkError, setCheckError] = useState<string>()
   const [notice, setNotice] = useState<string>()

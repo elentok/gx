@@ -1,4 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
+import { readFile } from "node:fs/promises"
 import { expect, nav, test, type Fixture } from "./fixture"
 import { dialog, openDialog, passing, restartButton } from "./restart-helpers"
 
@@ -133,6 +134,63 @@ test("223. Dev build card", async ({ page, start }) => {
     const run = await bare.cliStart("server", "build", "--json").done
     expect(run.code).not.toBe(0)
     expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "no-checkout" })
+  })
+})
+
+/** The pids the fake `make` wrote for itself and its child that still run. */
+async function liveBuildPids(dir: string) {
+  const calls = (await readFile(`${dir}/make.calls`, "utf8")).trim().split("\n")
+  const child = await readFile(`${dir}/make.child`, "utf8")
+  return [...calls, child].map((line) => parseInt(line, 10)).filter(isAlive)
+}
+
+function isAlive(pid: number) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+// A real server stops a real process group and its event moves the open dialog; RestartDialog.test.tsx
+// covers each status line alone.
+test("227. Dev build cancel", async ({ page, start }) => {
+  const fixture = await start("dev-build")
+  // A child that ignores SIGTERM, so the stop takes until SIGKILL.
+  await fixture.setBuildControl("make.stubborn", "")
+  const button = (name: string) => dialog(page).getByRole("button", { name, exact: true })
+  const cancelledLine = dialog(page).getByText(/^Build cancelled after \d+:\d\d\.$/)
+  let line = ""
+
+  await test.step("cancel stops the build and its processes", async () => {
+    await openDialog(page)
+    await button("Build").click()
+    await expect(buildingLine(page)).toBeVisible()
+    // `make` records its call after it has started the child.
+    await expect.poll(() => liveBuildPids(fixture.devBuildDir).catch(() => [])).toHaveLength(2)
+    await button("Cancel build").click()
+    await expect(cancelledLine).toBeVisible()
+    line = (await cancelledLine.textContent())!
+    await expect(button("Build again")).toBeEnabled()
+    await expectEnded(page)
+    await expect.poll(() => buildState(fixture)).toBe("cancelled")
+    await expect.poll(() => liveBuildPids(fixture.devBuildDir)).toEqual([])
+  })
+
+  await test.step("a reopened dialog shows the same result", async () => {
+    await closeDialog(page)
+    await openDialog(page)
+    await expect(cancelledLine).toHaveText(line)
+  })
+
+  await test.step("Build again starts a new build", async () => {
+    await fixture.clearBuildControl("make.stubborn")
+    await button("Build again").click()
+    await expectRunning(page)
+    await expect(cancelledLine).toHaveCount(0)
+    await button("Cancel build").click()
+    await expect(cancelledLine).toBeVisible()
   })
 })
 
