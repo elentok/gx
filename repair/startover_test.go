@@ -77,6 +77,17 @@ func TestStartOver_ClosesAnIdleOrDoneAgentAndStartsOver(t *testing.T) {
 	}
 }
 
+func TestStartOver_ClosesAFinishedAgentWithALeftoverBackgroundTask(t *testing.T) {
+	in, d, runner, label := startOverFixture(t, agentrunner.StateIdle)
+	runner.SetBackgroundTask(label, true)
+	if _, err := repair.StartOver(in, d); err != nil {
+		t.Fatalf("StartOver: %v", err)
+	}
+	if _, ok, _ := runner.Find(label); ok {
+		t.Error("the agent's pane is still open")
+	}
+}
+
 func TestStartOver_EndsTheOpenRoundWithTheRequestsSource(t *testing.T) {
 	in, d, _, _ := startOverFixture(t, agentrunner.StateIdle)
 	in.Source = ticketlog.SourceWeb
