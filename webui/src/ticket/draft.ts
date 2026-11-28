@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useSyncExternalStore } from "react"
+import type { TicketDetail } from "../generated/server"
 import type { Answer } from "../ui/question-sheet/round"
 
 // The unsent answer per ticket, in memory only: it outlives the answer page (leaving and coming
@@ -26,6 +27,10 @@ export const clearDrafts = () => {
   drafts.clear()
   emit()
 }
+
+/** The draft for the question a detail shows. */
+export const useQuestionDraft = ({ address, latest }: TicketDetail) =>
+  useDraft(address, latest ? String(latest.seq) : undefined)
 
 /**
  * The draft for one ticket's current question. A draft stored for another question loses its pick

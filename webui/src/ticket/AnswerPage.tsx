@@ -1,9 +1,9 @@
 import { Box, chakra, Heading } from "@chakra-ui/react"
-import { useRef, useState, type MouseEvent } from "react"
+import type { MouseEvent } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext } from "../connection"
 import { FileLinkProvider } from "../files/FileLinkContext"
-import { ActionAnswer, type TicketDetail } from "../generated/server"
+import type { TicketDetail } from "../generated/server"
 import { ticketHref, ticketPath } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { StateHeader } from "../page/StateHeader"
@@ -12,29 +12,19 @@ import { useDevice } from "../useWide"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { useDetailReady } from "../useReady"
-import { AnswerForm, AnswerPageFrame, BackButton } from "./AnswerForm"
+import { AnswerForm } from "./AnswerForm"
+import { AnswerPageFrame, BackButton } from "./AnswerPageFrame"
 import { useTicketDetail, type FetchDetail } from "./detail"
 import { recordSent } from "./sent"
+import { StaleAnswer } from "./StaleAnswer"
 import { askerLabel, EarlierRounds, Label } from "./TicketReading"
+import { useAnswerSession } from "./useAnswerSession"
 
-const ELSEWHERE = "This question was answered elsewhere"
-const CHANGED = "This question changed. Back to ticket to see the new one."
-const ON_TICKET_PAGE = "This question is answered on the ticket page."
-
-// Why the form can no longer send, or null while it can. A latest round that is closed or missing
-// has no wording in the spec, so it reads as answered elsewhere.
-function staleBanner(
-  detail: TicketDetail,
-  offered: boolean,
-  t: { firstSeq?: number | null; form: TicketDetail | null },
-  refused: boolean,
-): string | null {
-  if (t.form && t.firstSeq !== undefined && detail.latest?.seq !== t.firstSeq) return CHANGED
-  // A refusal whose refetch still shows the same open round has no better reason than changed.
-  if (offered) return refused ? CHANGED : null
-  if (t.form) return ELSEWHERE
-  return detail.latest?.outcome === "open" ? ON_TICKET_PAGE : ELSEWHERE
-}
+// What the page puts around the question, live or stale.
+const around = (detail: TicketDetail) => ({
+  lead: <Label>{askerLabel(detail.latest)}</Label>,
+  children: <EarlierRounds detail={detail} />,
+})
 
 // Where a person answers one open question. Opened from the ticket page it sits on top of it, so
 // leaving goes back one entry (the ticket page marks that with fromTicket state); opened any other
@@ -58,21 +48,7 @@ function AnswerPageFor({ address, fetchDetail }: { address: string; fetchDetail?
 
   const leave = () => (fromTicket ? navigate(-1) : navigate(ticketPath(address), { replace: true }))
 
-  // The round the form loaded. firstSeq comes from the first network detail only: the cached copy
-  // may hold an older question, and a page opened on a replaced question is a fresh form.
-  const track = useRef<{ firstSeq?: number | null; form: TicketDetail | null }>({ form: null })
-  const [refused, setRefused] = useState(false)
-  const t = track.current
-  if (detail && source === "network" && t.firstSeq === undefined) {
-    t.firstSeq = detail.latest?.seq ?? null
-  }
-  const offered = !!detail?.actions.includes(ActionAnswer)
-  if (detail && offered && (t.firstSeq === undefined || detail.latest?.seq === t.firstSeq)) {
-    t.form = detail
-  }
-  const banner = detail && staleBanner(detail, offered, t, refused)
-  const frozen = t.form && t.form.latest?.seq === t.firstSeq ? t.form : null
-  const shown = banner ? frozen : offered ? detail : null
+  const { page, refuse } = useAnswerSession(detail, source)
 
   return (
     <DetailPage fill title={{ kind: "Answer question", name: detail?.title.trim() || address }}>
@@ -114,26 +90,31 @@ function AnswerPageFor({ address, fetchDetail }: { address: string; fetchDetail?
                 Answer question
               </Heading>
             </Box>
-            {banner && !shown && (
-              <AnswerPageFrame banner={banner} footer={<BackButton onClick={leave} />} />
-            )}
-            {shown && (
+            {page?.mode === "form" && (
               <AnswerForm
-                detail={shown}
-                stale={banner ? { banner, onBack: leave } : undefined}
+                detail={page.detail}
                 onSent={(s) => {
                   recordSent(address, s)
                   leave()
                 }}
                 onStale={() => {
-                  setRefused(true)
+                  refuse()
                   refetch()
                 }}
-                lead={<Label>{askerLabel(shown.latest)}</Label>}
-              >
-                <EarlierRounds detail={shown} />
-              </AnswerForm>
+                {...around(page.detail)}
+              />
             )}
+            {page?.mode === "stale" &&
+              (page.detail ? (
+                <StaleAnswer
+                  detail={page.detail}
+                  banner={page.banner}
+                  onBack={leave}
+                  {...around(page.detail)}
+                />
+              ) : (
+                <AnswerPageFrame banner={page.banner} footer={<BackButton onClick={leave} />} />
+              ))}
           </>
         ) : (
           <>
