@@ -25,7 +25,7 @@ type RestartConfig struct {
 	// RestartBinary names the binary a restart would start; nil means this one.
 	RestartBinary func() string
 	// SpawnRestart replaces the real spawn; nil means spawn the checked binary.
-	SpawnRestart func(bin string) error
+	SpawnRestart func(bin string) (exited <-chan struct{}, err error)
 }
 
 // Restarter serves the restart check and the restart itself.
@@ -63,8 +63,8 @@ func (rs *Restarter) ServeWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Claimed before the check: during a build it would run a half-written
-	// binary. A started restart keeps the claim, so a second request cannot race
-	// the new server.
+	// binary. A started restart keeps the claim while its process runs, so a second
+	// request cannot race the new server.
 	if err := rs.guard.ClaimRestart(); err != nil {
 		wire.WriteJSON(w, claimRefusal(err))
 		return
@@ -98,11 +98,24 @@ func (rs *Restarter) restart(r *http.Request, req ops.RestartRequest) ops.Restar
 	if spawn == nil {
 		spawn = rs.spawnRestart
 	}
-	if err := spawn(rep.Binary); err != nil {
+	exited, err := spawn(rep.Binary)
+	if err != nil {
 		return ops.RestartResult{Refused: true, Reason: ops.ReasonRestartCheck, Report: &rep,
 			Message: "could not start the restart: " + err.Error()}
 	}
+	go rs.releaseOnExit(exited)
 	return ops.RestartResult{Started: true, Restarting: true, RestartLog: rep.RestartLog}
+}
+
+// releaseOnExit frees the claim when the restart process ends while this server
+// is still up: it gave up, so a retry must be accepted. A restart that works
+// stops this server first. A nil channel never closes.
+func (rs *Restarter) releaseOnExit(exited <-chan struct{}) {
+	if exited == nil {
+		return
+	}
+	<-exited
+	rs.guard.ReleaseRestart()
 }
 
 // restartConfirmed reports whether the fresh check still matches what the
@@ -132,7 +145,7 @@ func sortedCopy(in []string) []string {
 // spawnRestart starts `gx server restart --continue` from the checked binary in
 // its own session, so it outlives this server, which it stops. It logs to
 // restart.log itself.
-func (rs *Restarter) spawnRestart(bin string) error {
+func (rs *Restarter) spawnRestart(bin string) (<-chan struct{}, error) {
 	cmd := exec.Command(bin, "server", "restart", "--continue")
 	cmd.Env = rs.cfg.Env
 	if cmd.Env == nil {
@@ -140,7 +153,13 @@ func (rs *Restarter) spawnRestart(bin string) error {
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if err := cmd.Start(); err != nil {
-		return err
+		return nil, err
 	}
-	return cmd.Process.Release()
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		// The exit status is dropped: restart.log has the child's error.
+		_ = cmd.Wait()
+	}()
+	return exited, nil
 }

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
@@ -37,7 +38,7 @@ func (f *restartFixture) spawned() []string {
 
 const shownCheck = `{"version":"new-2","config":{"ok":true},"projects":[{"name":"p","ok":true,"files":["a.md"]},{"name":"q","ok":false,"error":"boom","files":[]}]}`
 
-func newRestartFixture(t *testing.T) *restartFixture {
+func newRestartFixture(t *testing.T, setup ...func(*server.Config)) *restartFixture {
 	t.Helper()
 	f := &restartFixture{output: filepath.Join(t.TempDir(), "out.json")}
 	f.setOutput(t, shownCheck)
@@ -47,11 +48,14 @@ cat `+f.output)
 		c.WebAddr = "127.0.0.1:0"
 		c.Build = "running-1"
 		c.RestartBinary = func() string { return bin }
-		c.SpawnRestart = func(b string) error {
+		c.SpawnRestart = func(b string) (<-chan struct{}, error) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.spawns = append(f.spawns, b)
-			return nil
+			return nil, nil
+		}
+		for _, s := range setup {
+			s(c)
 		}
 	})
 	hs, err := f.h.Client.Handshake(t.Context())
@@ -139,6 +143,38 @@ func TestRestart_ASecondRequestDuringARestartIsRefused(t *testing.T) {
 	if len(f.spawned()) != 1 {
 		t.Errorf("spawns = %v, want one", f.spawned())
 	}
+}
+
+func TestRestart_AChildThatExitsEarlyAllowsASecondRequest(t *testing.T) {
+	t.Parallel()
+	exited := make(chan struct{})
+	f := newRestartFixture(t, func(c *server.Config) {
+		c.SpawnRestart = func(string) (<-chan struct{}, error) { return exited, nil }
+	})
+	if _, res := f.post(t, confirmedBody); !res.Started {
+		t.Fatalf("first = %+v", res)
+	}
+	if _, res := f.post(t, confirmedBody); res.Reason != ops.ReasonRestartInProgress {
+		t.Fatalf("while the child runs = %+v", res)
+	}
+	close(exited)
+	servertest.WaitFor(t, 5*time.Second, "a request after the exit to start", func() bool {
+		_, res := f.post(t, confirmedBody)
+		return res.Started
+	})
+}
+
+// The real spawn: the fake binary exits non-zero for `server restart --continue`.
+func TestRestart_TheRealSpawnsEarlyExitAllowsASecondRequest(t *testing.T) {
+	t.Parallel()
+	f := newRestartFixture(t, func(c *server.Config) { c.SpawnRestart = nil })
+	if _, res := f.post(t, confirmedBody); !res.Started {
+		t.Fatalf("first = %+v", res)
+	}
+	servertest.WaitFor(t, 5*time.Second, "a request after the exit to start", func() bool {
+		_, res := f.post(t, confirmedBody)
+		return res.Started
+	})
 }
 
 func TestRestart_UnreadableCheckIsRefusedAndSpawnsNothing(t *testing.T) {

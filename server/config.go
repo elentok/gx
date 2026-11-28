@@ -37,7 +37,8 @@ type Config struct {
 
 	// SpawnRestart starts the restart from the given binary, detached. Nil means
 	// `<binary> server restart --continue` in its own session; tests fake it.
-	SpawnRestart func(bin string) error
+	// The channel closes when that process exits.
+	SpawnRestart func(bin string) (exited <-chan struct{}, err error)
 
 	// ViteLauncher spawns the Dev mode Vite and probes it. Nil means pnpm;
 	// tests fake it.

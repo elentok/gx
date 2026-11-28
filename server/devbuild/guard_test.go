@@ -53,12 +53,12 @@ func startGuardRig(t *testing.T, s guardSetup) *guardRig {
 		checkout = vitetest.WriteDevCheckout(t, true)
 	}
 	r.h = startServer(t, r.make, checkout, restartsAt(bin), func(c *server.Config) {
-		c.SpawnRestart = func(string) error {
+		c.SpawnRestart = func(string) (<-chan struct{}, error) {
 			if r.spawnFails.Load() {
-				return errors.New("no spawn")
+				return nil, errors.New("no spawn")
 			}
 			r.spawns.Add(1)
-			return nil
+			return nil, nil
 		}
 	})
 	return r

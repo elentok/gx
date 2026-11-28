@@ -32,8 +32,7 @@ func (g *Guard) Check() error {
 	return g.refusalLocked()
 }
 
-// ReleaseRestart frees the restart side. A started restart is never released:
-// the new server replaces this one.
+// ReleaseRestart frees the restart side.
 func (g *Guard) ReleaseRestart() { g.release(&g.restarting) }
 
 // ReleaseBuild frees the build side.
