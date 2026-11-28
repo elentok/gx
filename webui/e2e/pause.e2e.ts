@@ -1,5 +1,6 @@
 import type { Locator, Page } from "@playwright/test"
 import { realpath } from "node:fs/promises"
+import { chatOf } from "./agentsKit"
 import { withState } from "./diagnostics"
 import { card, expect, nav, renderedText, test, toasts, type Fixture } from "./fixture"
 
@@ -715,6 +716,13 @@ test.describe("214. Answer page, history, note and Send", () => {
   })
 })
 
+const PLAN_DIALOG = [
+  "────────────────────",
+  " Claude has written up a plan and is ready to execute. Would you like to proceed?",
+  " ❯ 1. Yes, and auto-accept edits",
+  "   2. No, keep planning",
+]
+
 test.describe("215. Answer page, stale and permission refusal", () => {
   test("a stale or refused send keeps the answer", async ({ page, start }) => {
     test.setTimeout(150_000)
@@ -827,6 +835,38 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await openTicket(page, "01", "permission-epic")
       await expect(answer).toBeVisible()
       await expect(permission).toHaveCount(0)
+
+      // A plan approval is not one gx can give: no card, only the screen.
+      const chat = "queue-permission-epic-iter-01"
+      await page.evaluate((id) => (location.hash = `#/agents/${id}`), chat)
+      await expect(sheet).toContainText("Which option should the fake worker take?")
+      const { conversation_id } = await chatOf(blocked, chat)
+      await blocked.controlClaude(conversation_id, {
+        action: "block",
+        waiting_for: "permission prompt",
+        dialog: PLAN_DIALOG,
+      })
+      const screen = page.getByRole("dialog", { name: "Screen" })
+      const banner = page.getByRole("region", { name: "Session failure" })
+      await expect(banner.getByRole("button")).toHaveText(["Screen"], gateWait())
+      // The ticket ask stays in the sheet; only the permission card is missing.
+      expect(JSON.stringify(await chatOf(blocked, chat))).not.toContain('"source":"permission"')
+      await expect(sheet.getByRole("button", { name: /Approve|Deny/ })).toHaveCount(0)
+      await banner.getByRole("button", { name: "Screen", exact: true }).click()
+      await expect(screen).toContainText("Would you like to proceed?")
+      await screen.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(screen).toHaveCount(0)
+
+      await openTicket(page, "01", "permission-epic")
+      await expect(permission).toContainText("gx cannot approve this prompt.", gateWait())
+      await expect(permission.getByRole("button")).toHaveText(["Show screen"])
+      await permission.getByRole("button", { name: "Show screen", exact: true }).click()
+      await expect(screen).toContainText("Would you like to proceed?")
+      await screen.getByRole("button", { name: "Close", exact: true }).click()
+
+      // End the plan turn, so the send below reaches an idle agent.
+      await blocked.controlClaude(conversation_id, { action: "finish" })
+      await expect(permission).toHaveCount(0, gateWait())
     })
 
     await test.step("the send after the approval answers the question", async () => {

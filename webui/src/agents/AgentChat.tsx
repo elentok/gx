@@ -43,9 +43,12 @@ function CardSheet({
   post,
   refetch,
   hold,
+  aboveBanner,
 }: {
   session: SessionInfo
   card: QuestionCard
+  /** A failure banner shows under the card. */
+  aboveBanner: boolean
   lastMessage?: string
   post: PostAnswer
   refetch: () => void
@@ -133,8 +136,8 @@ function CardSheet({
       gap="2"
       maxH={typing ? undefined : preview ? "70dvh" : "50dvh"}
       minH="0"
-      // A preview card is tall enough to push its buttons under the composer, so it gives way on a short screen.
-      flex={typing || preview ? "0 1 auto" : "none"}
+      // A preview card, or any card with a banner under it, can push what follows under the composer, so it gives way on a short screen.
+      flex={typing || preview || aboveBanner ? "0 1 auto" : "none"}
     >
       <QuestionSheet
         round={cards}
@@ -229,6 +232,7 @@ export function AgentChat({
   const tail = tailCard(session)
   const listed = chat.questions[0]
   const { card, hold } = useSheetCard(session, listed)
+  const banner = failure && !sheetCoversBlock(failure.kind, listed) ? failure : undefined
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
       {/* Sized by its content first, so the "No messages yet" row beside it cannot squeeze a card and banner under the composer. */}
@@ -262,14 +266,15 @@ export function AgentChat({
             post={post}
             refetch={refetch}
             hold={hold}
+            aboveBanner={!!banner}
           />
         )}
         <SessionNotices session={session} />
         {!failure && tail === "blocking" && <BlockingCard session={session} onDone={refetch} />}
         {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={refetch} />}
-        {failure && !sheetCoversBlock(failure.kind, listed) && (
+        {banner && (
           <FailureBanner
-            failure={failure}
+            failure={banner}
             session={session}
             lastMessage={chat.messages.at(-1)?.id}
             onStale={refetch}

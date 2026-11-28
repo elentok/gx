@@ -790,8 +790,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the answered address shows the banner and a missing one "Ticket not found";
   - with the live agent blocked at a permission prompt the send is refused with the answer kept, the ticket page shows
     the Permission request card; the Queue agent's chat shows Approve and Deny only (no Note, no Dismiss), Approve
-    replaces the sheet with the hidden ticket ask with no reload and then the ticket page card is gone, and the second
-    send lands on the ticket page with the answered question.
+    replaces the sheet with the hidden ticket ask with no reload and then the ticket page card is gone; the Queue
+    agent then blocks on a plan dialog gx cannot approve: no card in its chat, and the screen opens from the banner's
+    Screen and from the ticket page's Show screen; once that turn ends, the second send lands on the ticket page with
+    the answered question.
 - **Copy, start, and refuse a second agent.**
 - **Retry lifts the pause.**
 - **Names the Claude app.**
