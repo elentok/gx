@@ -21,6 +21,38 @@ playwright-cli run-code --filename=./my-script.js
 The code must be a single function expression, it is wrapped in `(...)` and evaluated.
 import/export/require syntax is not supported.
 
+## Run a script file
+
+1. Write the file with the file write tool as one function expression:
+
+   ```js
+   async page => {
+     const data = { widths: [400, 800] };
+     const out = [];
+     for (const width of data.widths) {
+       await page.setViewportSize({ width, height: 600 });
+       out.push({ width, inner: await page.evaluate(() => window.innerWidth) });
+     }
+     return out;
+   }
+   ```
+
+2. Run it:
+
+   ```bash
+   playwright-cli --raw -s=<session> run-code --filename=<absolute path>
+   ```
+
+- **No `require` or `import`:** both fail (`require is not defined`,
+  `ERR_VM_DYNAMIC_IMPORT_CALLBACK_MISSING`), so the script cannot read files. Put data in the file
+  as a literal, such as a JSON value assigned to a `const`.
+- **Large content** (fonts, whole HTML pages) is not inlined: serve it over local http and load it
+  from the page. In gx, use the fixture's `--mock-dir` and `mock_url`.
+- **Output:** `--raw` goes before the verb and prints only the result. Without it, `run-code` also
+  echoes the whole script.
+- **Return an object or value**, not `JSON.stringify(...)`: a returned string is encoded again and
+  prints as a quoted, escaped string.
+
 ## Geolocation
 
 ```bash

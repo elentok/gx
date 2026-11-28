@@ -170,6 +170,12 @@ playwright-cli requests
 playwright-cli request 5
 playwright-cli run-code "async page => await page.context().grantPermissions(['geolocation'])"
 playwright-cli run-code --filename=script.js
+```
+
+The `run-code` code, also in a `--filename` file, is a single function expression with no `require`
+or `import`. See [Run a script file](references/running-code.md#run-a-script-file).
+
+```bash
 playwright-cli tracing-start
 playwright-cli tracing-stop
 playwright-cli video-start video.webm

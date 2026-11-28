@@ -144,6 +144,8 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
   `--url ... --secure` ends on a 404. Set the cookie, then `goto` the page.
 - **Print only an eval result:** `playwright-cli --raw -s=$GXF_BROWSER_SESSION eval "() => document.title"`.
   `--raw` goes before the verb and drops the status and code lines.
+- **Script files:** `run-code` has no `require` or `import`. Follow
+  [Run a script file](../gx-playwright-cli/references/running-code.md#run-a-script-file).
 - **Routes use the hash:** the page is `$GXF_WEB_URL#/settings`, not `/settings`.
 - **Framed refs carry a prefix:** a ref in an iframe is `f1e270`, not `e270`. Copy the ref exactly from
   the snapshot. A ref from an older snapshot fails with "Ref ... not found": take a new snapshot.

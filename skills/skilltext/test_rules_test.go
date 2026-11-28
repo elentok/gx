@@ -211,6 +211,9 @@ func TestGxUICheckBlocksWorkersByDefault(t *testing.T) {
 	checkAnchors(t, "gx-ui-check/SKILL.md", "`pages`", "`GXF_PAGE_<NAME>`", "cookie-set", "`$GXF_PAGE_DRAFT_1`",
 		"waitFor()", "`--raw`", "gxfixture open <scenario|pid>", "Do not print the fixture JSON just to get the URL")
 	checkAnchors(t, "gx-ui-check/MOCK-CHECK.md", "gxfixture open <scenario|pid>")
+	checkAnchors(t, "gx-playwright-cli/references/running-code.md", "## Run a script file", "`--raw`")
+	checkAnchors(t, "gx-playwright-cli/SKILL.md", "(references/running-code.md#run-a-script-file)", "`require`")
+	checkAnchors(t, "gx-ui-check/SKILL.md", "(../gx-playwright-cli/references/running-code.md#run-a-script-file)", "`require`")
 }
 
 func TestSingleFlowRunRoute(t *testing.T) {
