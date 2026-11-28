@@ -335,29 +335,6 @@ func (p *Pty) Status(s agentrunner.Session) (agentrunner.Status, error) {
 	return st, nil
 }
 
-// watchedStatus maps a harness watcher's status, for a harness with no pid
-// status file. Working with a background task stays Working: the server reads
-// Background off the holder's watch stream. The session id is the one the
-// harness reports, not gx's start id, until the harness reports one.
-func watchedStatus(st agentrunner.Status, w holder.WatchedStatus) agentrunner.Status {
-	if w.ConversationID != "" {
-		st.SessionID = w.ConversationID
-	}
-	st.Background = w.Status.Background
-	switch w.Status.State {
-	case harness.Idle:
-		st.State = agentrunner.StateIdle
-	case harness.Blocked:
-		st.State = agentrunner.StateBlocked
-		if w.Status.Blocked == harness.BlockedError {
-			st.Error = w.Status.Message
-		} else {
-			st.BlockedReason = w.Status.Message
-		}
-	}
-	return st
-}
-
 // screenDialog parses the dialog on the holder's screen right now.
 func (p *Pty) screenDialog(ss *ptySession) (claudeui.Dialog, error) {
 	rows, _, err := ss.holder.Screen(0)
@@ -502,11 +479,7 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	if err != nil {
 		return p.died(ss, err)
 	}
-	claude, program := resp.Claude, resp.Program
-	w := resp.WatchedView()
-	if w != nil {
-		program = watchedProgram(w.Status)
-	}
+	claude, program := resp.Claude, effectiveProgram(resp)
 	var key string
 	switch {
 	case program == "blocked" || (program == "" && claude != nil && claude.Status == harness.ClaudeWaiting):
@@ -522,23 +495,11 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	if err := p.turns().awaitIdle(ss); err != nil {
 		return err
 	}
-	if w != nil {
+	if resp.WatchedView() != nil {
 		// A second Ctrl+C would quit Codex.
 		return nil
 	}
 	return p.died(ss, ss.holder.SendKeys("\x03"))
-}
-
-// watchedProgram maps a watched harness's status to the OSC state names the
-// pid-file paths use: a background terminal alone is idle.
-func watchedProgram(st harness.Status) string {
-	switch {
-	case st.State == harness.Blocked:
-		return "blocked"
-	case st.State == harness.Working && !st.Background:
-		return "working"
-	}
-	return "idle"
 }
 
 // Answer answers the session's dialog; see holderAnswerer.AnswerClaude and

@@ -40,7 +40,7 @@ func (t ptyTurn) awaitNotBusy(ss *ptySession) (int, error) {
 		if err != nil {
 			return 0, p.died(ss, err)
 		}
-		claude, turn, program := resp.Claude, resp.Turn, resp.Program
+		claude, turn, program := resp.Claude, resp.Turn, effectiveProgram(resp)
 		// A watched harness (Codex) reports Background itself: working with a
 		// background terminal takes a prompt, a running turn does not.
 		if w := resp.WatchedView(); w != nil {
@@ -51,7 +51,7 @@ func (t ptyTurn) awaitNotBusy(ss *ptySession) (int, error) {
 			case w.Status.State != harness.Working || w.Status.Background:
 				return turn, nil
 			}
-			claude, program = nil, "working"
+			claude = nil
 		}
 		// Enter on a dialog would pick its first option, allowing a permission
 		// prompt nobody answered.
@@ -82,10 +82,7 @@ func (t ptyTurn) awaitIdle(ss *ptySession) error {
 		if err != nil {
 			return p.died(ss, err)
 		}
-		claude, program := resp.Claude, resp.Program
-		if w := resp.WatchedView(); w != nil {
-			program = watchedProgram(w.Status)
-		}
+		claude, program := resp.Claude, effectiveProgram(resp)
 		busy := program == "working" || program == "blocked" ||
 			(program == "" && claude != nil && (claude.Status == harness.ClaudeBusy || claude.Status == harness.ClaudeWaiting))
 		if !busy {

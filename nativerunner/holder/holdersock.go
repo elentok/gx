@@ -115,6 +115,9 @@ type holderRequest struct {
 	Paste bool `json:"paste,omitempty"`
 }
 
+// StatusResponse lets a caller of StatusReply name the reply it got.
+type StatusResponse = holderResponse
+
 type holderResponse struct {
 	Error   string   `json:"error,omitempty"`
 	Version int      `json:"version,omitempty"`
