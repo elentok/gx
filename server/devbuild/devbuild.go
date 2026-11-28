@@ -5,6 +5,7 @@ package devbuild
 import (
 	"crypto/rand"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"sync"
@@ -86,6 +87,11 @@ type Config struct {
 	// KillGrace is how long the build's group has between SIGTERM and SIGKILL
 	// (default 5s).
 	KillGrace time.Duration
+	// RecordPath is the file naming the running build's make, for StopLeftover;
+	// empty keeps no record.
+	RecordPath string
+	// Log reports a record that cannot be kept; nil discards.
+	Log *slog.Logger
 }
 
 // Builder runs one Dev build at a time.
@@ -114,13 +120,21 @@ func New(cfg Config) *Builder {
 	if cfg.Env == nil {
 		cfg.Env = os.Environ()
 	}
-	if cfg.KillGrace <= 0 {
-		cfg.KillGrace = defaultKillGrace
-	}
+	cfg.KillGrace = graceOrDefault(cfg.KillGrace)
 	if cfg.OutputInterval <= 0 {
 		cfg.OutputInterval = defaultOutputInterval
 	}
+	if cfg.Log == nil {
+		cfg.Log = slog.New(slog.DiscardHandler)
+	}
 	return &Builder{cfg: cfg, snap: Snapshot{State: StateIdle}}
+}
+
+func graceOrDefault(grace time.Duration) time.Duration {
+	if grace <= 0 {
+		return defaultKillGrace
+	}
+	return grace
 }
 
 // Start begins a build and returns while it runs. The error is a refusal; a
@@ -149,6 +163,8 @@ func (b *Builder) Start() error {
 		b.finish(nil, StateFailed, nil, reason)
 		return nil
 	}
+	// Before the wait, so make is not reaped yet and its ID is still its own.
+	b.record(cmd.Process.Pid)
 	go b.wait(cmd, out, throttle)
 	return nil
 }
@@ -227,6 +243,10 @@ func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
 	case <-cancel:
 		stopGroup()
 		err = <-exited
+	}
+	// Before finish frees the build slot, so this cannot remove a newer build's.
+	if b.cfg.RecordPath != "" {
+		removeRecord(b.cfg.RecordPath, b.cfg.Log)
 	}
 	// finish announces whatever output a pending call would have.
 	throttle.Stop()
