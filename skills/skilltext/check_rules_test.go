@@ -132,6 +132,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx tickets block <addr> --on <addr>`",
 		}},
 		{"implement iteration summaries", "gx-implement/SKILL.md", inlinedSummaryFormat},
+		{"iteration summaries context overrun", "gx-local-tracker.md", []string{"above 2x `expected_context_window`", "what cost the tokens"}},
+		{"implement context overrun", "gx-implement/SKILL.md", []string{"above 2x `expected_context_window`", "what cost the tokens"}},
 		{"verify-epic iteration summaries", "gx-verify-epic/SKILL.md", inlinedSummaryFormat},
 		{"merge iteration summaries", "gx-merge/SKILL.md", inlinedSummaryFormat},
 		{"code-review iteration summaries", "gx-code-review/SKILL.md", inlinedSummaryFormat},

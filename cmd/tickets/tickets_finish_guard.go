@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
+	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -46,6 +47,9 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 			return err
 		}
 		if err := checkRedFirst(path, schema.ParseBody(string(raw))); err != nil {
+			return err
+		}
+		if err := checkOverrunExplained(dirs, path, schema.ParseBody(string(raw)), ticket, getwd); err != nil {
 			return err
 		}
 	}
@@ -212,16 +216,48 @@ func checkKnownRedOwned(path, body string) error {
 // summaries` has no `Red-first` bullet. A ticket with no agent entry passes:
 // a missing summary never blocks finishing.
 func checkRedFirst(path, body string) error {
-	for _, s := range slices.Backward(schema.ParseIterationSummaries(body)) {
-		if s.Label != "agent" {
-			continue
-		}
-		if s.RedFirst == "" {
-			return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add `- Red-first: yes`, `no: <reason>` or `n/a: <reason>`", ticketref.TicketLabel(path))
-		}
-		return nil
+	if s, ok := newestAgentSummary(body); ok && s.RedFirst == "" {
+		return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add `- Red-first: yes`, `no: <reason>` or `n/a: <reason>`", ticketref.TicketLabel(path))
 	}
 	return nil
+}
+
+// checkOverrunExplained refuses finishing a run far over its context budget
+// whose newest agent summary says nothing went wrong: the retro would lose what
+// cost the tokens. Whatever cannot be measured passes.
+func checkOverrunExplained(dirs config.Dirs, path, body string, ticket schema.Ticket, getwd func() (string, error)) error {
+	s, ok := newestAgentSummary(body)
+	if !ok {
+		return nil
+	}
+	switch strings.ToLower(strings.TrimSuffix(s.WentWrong, ".")) {
+	case "", "nothing", "none":
+	default:
+		return nil
+	}
+	// Either may be unknown; the sessions it locates then go unmeasured.
+	home, _ := dirs.Home()
+	cwd, _ := getwd()
+	homes := metrics.SessionHomes{Claude: home, Codex: dirs.CodexHome()}
+	o, over := metrics.LiveOverrun(homes, cwd, ticket.SessionIDs, ticket.ExpectedContextWindow)
+	if !over {
+		return nil
+	}
+	label := ticketref.TicketLabel(path)
+	addr := label
+	if a, ok := tickets.AddressOfPath(path, string(ticket.ID)); ok {
+		addr = a.String()
+	}
+	return fmt.Errorf("%s: context overrun: %s, but the newest iteration summary says nothing went wrong; add an entry whose `Went wrong` says what cost the extra tokens: `gx tickets summary add %s --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`", label, o, addr)
+}
+
+func newestAgentSummary(body string) (schema.IterationSummary, bool) {
+	for _, s := range slices.Backward(schema.ParseIterationSummaries(body)) {
+		if s.Label == "agent" {
+			return s, true
+		}
+	}
+	return schema.IterationSummary{}, false
 }
 
 // namesFailure reports whether a follow-up's title or Problem section contains

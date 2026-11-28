@@ -286,7 +286,7 @@ func inputsFlags(tk tickets.Ticket, row InputsRow, median int) []string {
 	// Conflict sessions are listed apart, so any extra session here is a relaunch.
 	add(len(row.Sessions) > 1, flagRelaunch)
 	add(has(string(events.Nudged)), flagNudge)
-	add(row.ExpectedContext > 0 && row.WorkContext > 2*row.ExpectedContext, flagOverrun)
+	add(ticketspec.IsOverrun(row.WorkContext, row.ExpectedContext), flagOverrun)
 	add(median > 0 && row.ElapsedSeconds > 2*median, flagSlow)
 	add(tk.Status == string(schema.StatusDone) && !tk.Commitless && (row.ActualContext == 0 || row.ElapsedSeconds == 0), flagMetricsAbsent)
 	add(len(row.FixTickets) > 0, flagFixTickets)

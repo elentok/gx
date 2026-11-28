@@ -387,7 +387,8 @@ Claiming already writes `status: claimed` for you — never write it yourself.
 Before the commit and the iteration summary, compare the final diff and tests with the ticket's
 acceptance criteria and Test seams. Every criterion or seam not met as written gets an entry under
 `## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is empty and
-nothing failed.
+nothing failed. It is also refused at finish when the work is above 2x `expected_context_window`:
+name what cost the tokens.
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):

@@ -498,4 +498,56 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 			t.Fatalf("finish: %v", err)
 		}
 	})
+
+	// The transcript's work is 50000 tokens: its peak minus its first call.
+	for _, tt := range []struct {
+		name, wentWrong, session string
+		budget                   int
+		refused                  bool
+	}{
+		{name: "over budget with Nothing is refused", wentWrong: "Nothing", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with none and a period is refused", wentWrong: "NONE.", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with an empty Went wrong is refused", wentWrong: "", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with a cause is accepted", wentWrong: "Nothing compiled at first", session: "s1", budget: 20_000},
+		{name: "twice the budget is accepted", wentWrong: "Nothing", session: "s1", budget: 25_000},
+		{name: "no budget is accepted", wentWrong: "Nothing", session: "s1"},
+		{name: "no transcript is accepted", wentWrong: "Nothing", session: "gone", budget: 20_000},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			f := newFinishFixture(t)
+			f.writeBudgetTicket(t, tt.session, tt.budget, "### s1 — 2026-01-02T03:04:05Z — agent\n\n- Went wrong: "+tt.wentWrong+"\n- Red-first: yes\n")
+			err := f.finish(t, "--commitless=true")
+			if !tt.refused {
+				if err != nil {
+					t.Fatalf("finish: %v", err)
+				}
+				return
+			}
+			for _, want := range []string{"work 50000 of 20000 expected (2.5x)", "Went wrong", "gx tickets summary add p:e/01", "--went-wrong"} {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Fatalf("err = %v, want a refusal containing %q", err, want)
+				}
+			}
+			f.assertUnwritten(t)
+		})
+	}
+
+	t.Run("over budget with no agent entry is accepted", func(t *testing.T) {
+		f := newFinishFixture(t)
+		f.writeBudgetTicket(t, "s1", 20_000, "### s1 — 2026-01-02T03:04:05Z — gx\n\n- Went wrong: none recorded\n")
+		if err := f.finish(t); err != nil {
+			t.Fatalf("finish: %v", err)
+		}
+	})
+}
+
+// writeBudgetTicket gives ticket 01 a budget, a session and the summaries, and
+// writes the transcript of session s1 under the test's home.
+func (f *finishFixture) writeBudgetTicket(t *testing.T, session string, budget int, summaries string) {
+	t.Helper()
+	cmdtest.WriteTicketFile(t, f.ticket, fmt.Sprintf("---\nid: \"01\"\nstatus: claimed\ntype: implement\nexpected_context_window: %d\nsession_ids: [%s]\n---\nBody.\n\n## Iteration summaries\n\n%s", budget, session, summaries))
+	home := cmdtest.EnvValue(cmdtest.EnvFor(t), "HOME")
+	testutil.WriteFile(t, filepath.Join(home, ".claude", "projects", "cwd"), "s1.jsonl",
+		`{"type":"assistant","timestamp":"2026-01-02T03:04:05Z","message":{"usage":{"input_tokens":10000}}}`+"\n"+
+			`{"type":"assistant","timestamp":"2026-01-02T03:04:06Z","message":{"usage":{"input_tokens":60000}}}`+"\n")
 }

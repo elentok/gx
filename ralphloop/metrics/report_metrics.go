@@ -361,13 +361,7 @@ func WriteMergedMetrics(homes SessionHomes, agentKind agent.AgentKind, cwd, sess
 		if stats.ok {
 			t.ActualContextWindow = m.ContextWindow
 			t.ElapsedTime = m.ElapsedSeconds
-			// A resumed session reuses its id, so a repeat in session_ids marks
-			// one whose first call can carry old history. A server-launched
-			// resume is recorded once (recordLiveSession dedups) and is not seen.
-			t.PrefixTokens = 0
-			if countOf(current.SessionIDs, sessionID) < 2 {
-				t.PrefixTokens = stats.firstOccupancy
-			}
+			t.PrefixTokens = prefixTokens(stats, current.SessionIDs, sessionID)
 		}
 		if m.CostStamped {
 			total := sum.tokens

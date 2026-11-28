@@ -29,6 +29,12 @@ func collectTokens(parts int) int {
 // FallbackPrefixTokens stands in for a ticket's prefix when none was stamped.
 const FallbackPrefixTokens = 48_000
 
+// IsOverrun reports whether work used far more than a ticket's budget: above
+// twice the expected context window. A ticket without a budget never is.
+func IsOverrun(work, expected int) bool {
+	return expected > 0 && work > 2*expected
+}
+
 // Work returns the ticket's own work: its actual context window minus the
 // prefix every session starts with. A ticket without a stamped prefix uses
 // FallbackPrefixTokens, and approximate reports that. Work is never negative.

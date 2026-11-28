@@ -511,7 +511,7 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		return
 	}
 	// Best effort: a missing summary never blocks finishing or pauses the ticket.
-	if serr := srvrecovery.RecordGxSummary(one.ScratchDir, addr, one.Ticket.Path, run.Session.SessionID, time.Now()); serr != nil {
+	if serr := srvrecovery.RecordGxSummary(one.ScratchDir, addr, one.Ticket.Path, deps.SessionHomes, wt.Path, run.Session.SessionID, time.Now()); serr != nil {
 		l.Log.Warn("write gx iteration summary", "ticket", ticketAddr, "err", serr)
 	}
 	var out ralphloop.FinishOutcome

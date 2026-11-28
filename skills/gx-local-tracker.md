@@ -616,6 +616,7 @@ session id from the agent's env; when it finds none or two, it refuses and `--se
 `Red-first` is `yes`, `no: <reason>` or `n/a: <reason>`; `gx tickets set --iteration-status finished`
 is refused when the newest agent entry lacks it.
 `Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.
+It is also refused at finish when the work is above 2x `expected_context_window`: name what cost the tokens.
 gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted
 holder, a nudge). A missing summary never blocks finishing or pauses the ticket. A relaunched
 session's prompt lists the earlier summaries; read them before you start.

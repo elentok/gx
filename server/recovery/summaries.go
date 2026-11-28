@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -39,14 +40,15 @@ func SummariesNote(t tickets.Ticket) string {
 }
 
 // RecordGxSummary appends gx's own entry to the ticket's Iteration summaries:
-// what gx did since its previous entry, read from the epic's run log. It never
-// fails an iteration, so the caller may ignore the error.
-func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath, sessionID string, now time.Time) error {
+// what gx did since its previous entry, read from the epic's run log, and a
+// context overrun measured from the session transcript (homes and cwd locate
+// it). It never fails an iteration, so the caller may ignore the error.
+func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath string, homes metrics.SessionHomes, cwd, sessionID string, now time.Time) error {
 	evs, _, err := runlog.ReadEvents(scratchDir, addr.Epic)
 	if err != nil {
 		return err
 	}
-	return schema.UpdateTicketWithBody(ticketPath, func(_ *schema.Ticket, body *string) {
+	return schema.UpdateTicketWithBody(ticketPath, func(t *schema.Ticket, body *string) {
 		var since time.Time
 		for _, s := range schema.ParseIterationSummaries(*body) {
 			if s.Label == GxSummaryLabel && s.Time.After(since) {
@@ -54,12 +56,21 @@ func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath, sessio
 			}
 		}
 		c := countGxEvents(evs, addr.ID, since)
+		wentWrong := gxWentWrong(c)
+		if o, over := metrics.LiveOverrun(homes, cwd, t.SessionIDs, t.ExpectedContextWindow); over {
+			overrun := "context overrun: " + o.String()
+			if wentWrong == noneRecorded {
+				wentWrong = overrun
+			} else {
+				wentWrong += ", " + overrun
+			}
+		}
 		*body = schema.AppendIterationSummary(*body, schema.IterationSummary{
 			SessionID: cmp.Or(sessionID, "unknown"),
 			Time:      now,
 			Label:     GxSummaryLabel,
 			Did:       gxDid(c),
-			WentWrong: gxWentWrong(c),
+			WentWrong: wentWrong,
 			Decisions: "none",
 			Left:      "none",
 		})
@@ -154,5 +165,7 @@ func gxWentWrong(c gxCounts) string {
 		}
 		parts[i] = countPart{r.n, what}
 	}
-	return joinCounts(parts, "none recorded")
+	return joinCounts(parts, noneRecorded)
 }
+
+const noneRecorded = "none recorded"
