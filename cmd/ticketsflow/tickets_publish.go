@@ -15,7 +15,6 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
-	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/schema"
@@ -101,6 +100,13 @@ func (p *publishPlan) paths() []string {
 		out[i] = t.Path
 	}
 	return out
+}
+
+// remove deletes the plan's ticket files, so a retry assigns the same IDs.
+func (p *publishPlan) remove() {
+	for _, path := range p.paths() {
+		_ = os.Remove(path)
+	}
 }
 
 func (p *publishPlan) rows() []publishedTicket {
@@ -339,12 +345,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 
 // printBundledAdvisories prints one line per implement ticket that reaches both
 // bundled-ticket thresholds. It is advice only and never refuses.
-func printBundledAdvisories(w io.Writer, cwd string, plan *publishPlan) {
-	root, err := git.Toplevel(cwd)
-	if err != nil {
-		return
-	}
-	topDirs := topLevelDirs(root)
+func printBundledAdvisories(w io.Writer, topDirs []string, plan *publishPlan) {
 	for _, t := range plan.Tickets {
 		if line := ticketspec.BundledAdvisory(t.Slug, t.Type, t.Body, topDirs); line != "" {
 			fmt.Fprintln(w, line)
@@ -377,15 +378,13 @@ func runTicketsPublish(d Deps, epicArg, manifestPath string, opts publishOptions
 
 // publishTickets does the whole publish up to printing the table. It returns
 // the step that archives the promoted follow-ups, or nil for a dry run, which
-// writes nothing. The plan is a local, not a named result: a bare
-// `return nil, err` would clear it before the rollback defers run.
+// writes nothing.
 func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, w io.Writer) (_ func() error, err error) {
 	cwd, err := d.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	// One commit per run: it stamps {{commit}} and heads the lint report.
-	commit, err := shortHeadAt(cwd)
+	co, err := checkoutAt(cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -396,25 +395,25 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	epicPath := filepath.Join(projectDir, name)
 	resolve := followUpResolver(d, cwd, project)
 
+	planFor := func(epic tickets.Epic) (*publishPlan, error) {
+		return planPublish(epicPath, manifestPath, co.commit, opts, epic, resolve)
+	}
+
 	info, statErr := os.Stat(epicPath)
 	epicExists := statErr == nil && info.IsDir()
 
 	var plan *publishPlan
-	var unlock func()
 	if epicExists {
-		var epic *tickets.Epic
-		if epic, unlock, err = ticketmove.LoadLockedEpic(epicPath); err != nil {
+		var unlock func()
+		if plan, unlock, err = lockAndPlan(epicPath, planFor); err != nil {
 			return nil, err
 		}
-		defer func() { unlock() }()
-		if plan, err = planPublish(epicPath, manifestPath, commit, opts, *epic, resolve); err != nil {
-			return nil, err
-		}
+		defer unlock()
 	} else {
 		if err := epicname.Refuse(projectDir, project, name); err != nil {
 			return nil, err
 		}
-		if plan, err = planPublish(epicPath, manifestPath, commit, opts, tickets.Epic{}, resolve); err != nil {
+		if plan, err = planFor(tickets.Epic{}); err != nil {
 			return nil, err
 		}
 	}
@@ -424,14 +423,14 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	report, err := lintEpicClaims(d, cwd, commit, epicPath, manifestPath, lintOut)
+	report, err := lintEpicClaims(d, co, epicPath, manifestPath, lintOut)
 	if err != nil {
 		return nil, err
 	}
 	if report.Refused() && !opts.AllowClaimMisses {
 		return nil, &cmdbase.ExitError{Code: 1}
 	}
-	printBundledAdvisories(lintOut, cwd, plan)
+	printBundledAdvisories(lintOut, co.topDirs, plan)
 
 	if opts.DryRun {
 		return nil, printPublished(w, plan.rows(), opts.JSON)
@@ -447,44 +446,65 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 				_ = os.RemoveAll(epicPath)
 			}
 		}()
-		var epic *tickets.Epic
-		if epic, unlock, err = ticketmove.LoadLockedEpic(epicPath); err != nil {
+		// Plan again: only the lock on the created epic makes the IDs safe.
+		var unlock func()
+		if plan, unlock, err = lockAndPlan(epicPath, planFor); err != nil {
 			return nil, err
 		}
-		defer func() { unlock() }()
-		if plan, err = planPublish(epicPath, manifestPath, commit, opts, *epic, resolve); err != nil {
-			return nil, err
-		}
+		defer unlock()
 	}
 
-	write := d.fileWriter()
-	defer func() {
-		if err != nil {
-			for _, t := range plan.Tickets {
-				_ = os.Remove(t.Path)
-			}
-		}
-	}()
-	for _, t := range plan.Tickets {
-		if err = write(t.Path, t.Draft, 0o644); err != nil {
-			return nil, fmt.Errorf("writing ticket %s: %w", t.Path, err)
-		}
-	}
-	if err = validateNewTickets(projectDir, plan.paths()); err != nil {
+	if err = d.writeAll(projectDir, plan); err != nil {
 		return nil, err
-	}
-	for _, t := range plan.Tickets {
-		if err = write(t.Path, t.Open, 0o644); err != nil {
-			return nil, fmt.Errorf("opening ticket %s: %w", t.Path, err)
-		}
 	}
 	for _, t := range plan.Tickets {
 		ticketscmd.PingServer(d.Env, t.Path)
 	}
 	if err = printPublished(w, plan.rows(), opts.JSON); err != nil {
+		plan.remove()
 		return nil, err
 	}
 	return func() error { return d.archivePromoted(plan) }, nil
+}
+
+// lockAndPlan locks the epic and plans against its tickets as read under the
+// lock. The caller must call unlock; on error nothing stays locked.
+func lockAndPlan(epicPath string, planFor func(tickets.Epic) (*publishPlan, error)) (_ *publishPlan, unlock func(), _ error) {
+	epic, unlock, err := ticketmove.LoadLockedEpic(epicPath)
+	if err != nil {
+		return nil, nil, err
+	}
+	plan, err := planFor(*epic)
+	if err != nil {
+		unlock()
+		return nil, nil, err
+	}
+	return plan, unlock, nil
+}
+
+// writeAll writes every planned ticket as draft, validates them, then opens
+// them. On failure it removes the plan's tickets.
+func (d Deps) writeAll(projectDir string, plan *publishPlan) (err error) {
+	defer func() {
+		if err != nil {
+			plan.remove()
+		}
+	}()
+	write := d.fileWriter()
+	for _, t := range plan.Tickets {
+		if err := write(t.Path, t.Draft, 0o644); err != nil {
+			return fmt.Errorf("writing ticket %s: %w", t.Path, err)
+		}
+	}
+	if err := validateNewTickets(projectDir, plan.paths()); err != nil {
+		return err
+	}
+	for _, t := range plan.Tickets {
+		if err := write(t.Path, t.Open, 0o644); err != nil {
+			return fmt.Errorf("opening ticket %s: %w", t.Path, err)
+		}
+	}
+	return nil
 }
 
 // archivePromoted closes each follow-up the plan promoted as `promoted`, noting

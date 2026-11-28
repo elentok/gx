@@ -29,11 +29,11 @@ func newTicketsLintClaimsCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			commit, err := shortHeadAt(cwd)
+			co, err := checkoutAt(cwd)
 			if err != nil {
 				return err
 			}
-			report, err := lintEpicClaims(d, cwd, commit, ticketref.ResolveEpicArg(d.dirs(), args[0], cwd), manifest, c.OutOrStdout())
+			report, err := lintEpicClaims(d, co, ticketref.ResolveEpicArg(d.dirs(), args[0], cwd), manifest, c.OutOrStdout())
 			if err != nil {
 				return err
 			}
@@ -47,22 +47,28 @@ func newTicketsLintClaimsCmd(d Deps) *cobra.Command {
 	return c
 }
 
-// shortHeadAt is the short commit of the checkout at cwd.
-func shortHeadAt(cwd string) (string, error) {
+// checkout is what a run reads from the git checkout, resolved once so that
+// every step reports against the same commit.
+type checkout struct {
+	root, commit string
+	topDirs      []string
+}
+
+func checkoutAt(cwd string) (checkout, error) {
 	root, err := git.Toplevel(cwd)
 	if err != nil {
-		return "", err
+		return checkout{}, err
 	}
-	return git.ShortHead(root)
+	commit, err := git.ShortHead(root)
+	if err != nil {
+		return checkout{}, err
+	}
+	return checkout{root: root, commit: commit, topDirs: topLevelDirs(root)}, nil
 }
 
 // lintEpicClaims lints the epic's open tickets, or the manifest's entries when
-// manifestPath is set, against the checkout at cwd, and prints the report.
-func lintEpicClaims(d Deps, cwd, commit, epicPath, manifestPath string, w io.Writer) (ticketspec.LintReport, error) {
-	root, err := git.Toplevel(cwd)
-	if err != nil {
-		return ticketspec.LintReport{}, err
-	}
+// manifestPath is set, against the checkout, and prints the report.
+func lintEpicClaims(d Deps, co checkout, epicPath, manifestPath string, w io.Writer) (ticketspec.LintReport, error) {
 	epic := tickets.LoadEpicAt(epicPath)
 	var existing, entries []ticketspec.LintEntry
 	var ids []string
@@ -85,16 +91,16 @@ func lintEpicClaims(d Deps, cwd, commit, epicPath, manifestPath string, w io.Wri
 	}
 
 	env := ticketspec.LintEnv{
-		Root:    root,
+		Root:    co.root,
 		Command: commandChecker(d.CommandTree()),
-		GoTests: ticketspec.LoadGoTestNames(root),
-		Flows:   ticketspec.LoadFlowCatalog(root),
-		TopDirs: topLevelDirs(root),
+		GoTests: ticketspec.LoadGoTestNames(co.root),
+		Flows:   ticketspec.LoadFlowCatalog(co.root),
+		TopDirs: co.topDirs,
 
-		Basenames: ticketspec.LoadBasenames(root),
+		Basenames: ticketspec.LoadBasenames(co.root),
 	}
 	report := ticketspec.LintClaims(entries, existing, env)
-	printLintReport(w, commit, report)
+	printLintReport(w, co.commit, report)
 	return report, nil
 }
 

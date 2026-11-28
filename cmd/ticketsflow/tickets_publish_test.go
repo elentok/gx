@@ -196,6 +196,24 @@ func TestPublishRollbackWhenOpeningFails(t *testing.T) {
 	noEpic(t, project)
 }
 
+type brokenWriter struct{}
+
+func (brokenWriter) Write([]byte) (int, error) { return 0, errors.New("broken pipe") }
+
+func TestPublishRollbackWhenPrintingFails(t *testing.T) {
+	d, project, manifest := setupPublish(t)
+	existingEpic(t, project)
+	d.Stdout = brokenWriter{}
+	// --json keeps the lint report off the broken stdout.
+	d.Stderr = &bytes.Buffer{}
+	if err := execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--json"}, d); err == nil {
+		t.Fatal("publish succeeded despite the fault")
+	}
+	if got := issueNames(t, project, "e"); len(got) != 1 {
+		t.Errorf("issue files after rollback = %v, want only the old one", got)
+	}
+}
+
 func TestPublishOpensOnce(t *testing.T) {
 	d, _, manifest := setupPublish(t)
 	var statuses []string
