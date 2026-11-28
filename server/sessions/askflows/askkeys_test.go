@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -299,17 +301,99 @@ func TestAskKeys_DismissSendsEsc(t *testing.T) {
 	d.wantKeys(t, "esc")
 }
 
-func TestAskKeys_PreviewCardAnswersAreRefusedWithNoKey(t *testing.T) {
+func TestAskKeys_PreviewAnswerTypesTheNoteOnOneLineThenEnters(t *testing.T) {
+	t.Parallel()
+	// Long enough to wrap on screen. The panel also wraps the open field's footer.
+	const note = "keep 2 columns, and make the left one narrow enough for phones"
+	for name, panel := range map[string]bool{"plain": false, "beside the panel": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			// The production settle step: the fake's large panel frames arrive in
+			// parts, and the fixture's short step can read one half drawn.
+			f := startAskFixture(t, nil, func(c *server.Config) { c.KeysSettleStep = prompt.DefaultKeysSettleStep })
+			d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{layoutQ}, Panel: panel})
+			card := f.waitCardTitle(t, layoutQ.Question)
+			typed := " " + strings.Replace(note, ", ", ",\r\n", 1) + "\n"
+			if res := f.answerCard(t, card, wire.SessionAnswer{Choice: "2", Note: typed}); res.Refused {
+				t.Fatalf("refused: %+v", res)
+			}
+			d.endedWith(t, map[string]string{layoutQ.Question: "Stacked", "note: " + layoutQ.Question: note})
+			d.wantKeys(t, append(append([]string{"down", "n"}, chars(note)...), "esc", "enter")...)
+		})
+	}
+}
+
+func TestAskKeys_PreviewScreenChangingDuringTheNoteStopsTheKeys(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openDialog(t, 2, layoutQ)
+	card := f.waitCardTitle(t, layoutQ.Question)
+	res := f.answerCard(t, card, wire.SessionAnswer{Choice: "2", Note: "hi"})
+	if !res.Refused || res.Reason != wire.ReasonNotAnswerable || !strings.Contains(res.Message, "dialog is still open") {
+		t.Fatalf("result = %+v, want a not-answerable refusal", res)
+	}
+	d.wantKeys(t, "down", "n")
+	if _, err := os.Stat(d.answers); err == nil {
+		t.Error("the dialog ended")
+	}
+}
+
+func TestAskKeys_PreviewNoteAlreadyOnScreenIsNotTypedOver(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	rows := layoutRows()
+	for i := range rows {
+		rows[i] = strings.Replace(rows[i], "press n to add notes", "typed at the terminal", 1)
+	}
+	d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{layoutQ}, Rows: rows})
+	card := f.waitCardTitle(t, layoutQ.Question)
+	res := f.answerCard(t, card, wire.SessionAnswer{Choice: "1", Note: "mine"})
+	if !res.Refused || res.Reason != wire.ReasonNotAnswerable {
+		t.Fatalf("result = %+v, want a not-answerable refusal", res)
+	}
+	d.wantKeys(t)
+}
+
+func TestAskKeys_PreviewTakesNoFreeTextAndItsLastOption(t *testing.T) {
 	t.Parallel()
 	f := startAskFixture(t, nil)
 	d := f.openDialog(t, 0, layoutQ)
 	card := f.waitCardTitle(t, layoutQ.Question)
-	for name, a := range map[string]wire.SessionAnswer{"pick": {Choice: "2"}, "dismiss": {}} {
-		if res := f.answerCard(t, card, a); !res.Refused {
-			t.Errorf("%s = %+v, want a refusal", name, res)
+	for name, a := range map[string]wire.SessionAnswer{
+		"text":                {Text: "teal"},
+		"other":               {Choice: "other", Text: "teal"},
+		"other with no text":  {Choice: "other"},
+		"pick with text":      {Choice: "1", Text: "teal"},
+		"two picks":           {Choices: []string{"1", "2"}},
+		"no such option":      {Choice: "4"},
+		"note with no pick":   {Note: "only a note"},
+		"note with a tab":     {Choice: "1", Note: "a\tb"},
+		"note with an escape": {Choice: "1", Note: "a\x1bb"},
+	} {
+		if res := f.answerCard(t, card, a); !res.Refused || res.Reason != wire.ReasonBadChoice {
+			t.Errorf("%s = %+v, want a bad-choice refusal", name, res)
 		}
 	}
 	d.wantKeys(t)
+	if res := f.answerCard(t, card, wire.SessionAnswer{Choice: "3"}); res.Refused {
+		t.Fatalf("refused: %+v", res)
+	}
+	d.endedWith(t, map[string]string{layoutQ.Question: "Grid"})
+	d.wantKeys(t, "down", "down", "enter")
+}
+
+func TestAskKeys_PreviewDismissSendsEsc(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openDialog(t, 0, layoutQ)
+	card := f.waitCardTitle(t, layoutQ.Question)
+	if res := f.answerCard(t, card, wire.SessionAnswer{}); res.Refused {
+		t.Fatalf("refused: %+v", res)
+	}
+	if got := d.ended(t); got != `"cancelled"` {
+		t.Errorf("ended = %s, want cancelled", got)
+	}
+	d.wantKeys(t, "esc")
 }
 
 // keys sends named keys through the keys route.

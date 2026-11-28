@@ -25,13 +25,16 @@ type askUI struct {
 	keys    int
 	esc     bool // an Esc was read; a "[" makes it an arrow, a timeout a cancel
 	seq     bool // after Esc "["
+
+	notes    map[int]string // the preview layout's note, by question index
+	noteOpen bool           // typed keys go into the note
 }
 
 func (t *tui) startAskScreen(s *AskScreen) error {
 	if s == nil {
 		return fmt.Errorf("ActionAskScreen needs AskScreen")
 	}
-	u := &askUI{spec: *s, done: make([]bool, len(s.Questions)), typed: make([]string, len(s.Questions))}
+	u := &askUI{spec: *s, done: make([]bool, len(s.Questions)), typed: make([]string, len(s.Questions)), notes: map[int]string{}}
 	for _, q := range s.Questions {
 		u.checked = append(u.checked, make([]bool, len(q.Options)+1))
 	}
@@ -72,7 +75,7 @@ func (t *tui) askScreenKey(b byte) error {
 	return t.redrawAsk()
 }
 
-// askEscTimeout turns a lone Esc into a cancel.
+// askEscTimeout turns a lone Esc into a cancel, or leaves the open note field.
 func (t *tui) askEscTimeout() error {
 	u := t.askUI
 	if u == nil || !u.esc || u.seq {
@@ -80,6 +83,10 @@ func (t *tui) askEscTimeout() error {
 	}
 	u.esc = false
 	u.record("esc")
+	if u.noteOpen {
+		u.noteOpen = false
+		return t.redrawAsk()
+	}
 	return t.endAsk("cancelled")
 }
 
@@ -154,6 +161,9 @@ func btoi(b bool) int {
 }
 
 func (u *askUI) move(d int) {
+	if u.noteOpen {
+		return
+	}
 	last := 1
 	if !u.review() {
 		last = u.chatRow()
@@ -174,9 +184,22 @@ func (u *askUI) key(t *tui, b byte) error {
 		}
 		return nil
 	}
+	if u.noteOpen {
+		// Enter in the field is recorded and nothing else: gx must never send it.
+		if b == '\r' {
+			u.record("enter")
+		} else if b >= ' ' {
+			u.record(string(b))
+			u.notes[u.cur] += string([]byte{b})
+		}
+		return nil
+	}
 	m := u.q().MultiSelect
-	onOther := u.pos == u.other()
+	onOther := !u.preview() && u.pos == u.other()
 	switch {
+	case b == 'n' && u.preview() && u.pos < u.chatRow():
+		u.record("n")
+		u.noteOpen = true
 	case b == '\r':
 		u.record("enter")
 		switch {
@@ -215,6 +238,13 @@ func (u *askUI) key(t *tui, b byte) error {
 // depends on single or multi and on the Other row.
 func (u *askUI) digit(t *tui, n int) error {
 	u.record(fmt.Sprint(n))
+	// In the preview layout a digit only moves the cursor.
+	if u.preview() {
+		if n >= 1 && n <= len(u.q().Options) {
+			u.pos = n - 1
+		}
+		return nil
+	}
 	m := u.q().MultiSelect
 	switch {
 	case n == u.other()+2:
@@ -274,6 +304,9 @@ func (u *askUI) answers() map[string]string {
 			parts = append(parts, u.typed[i])
 		}
 		out[q.Question] = strings.Join(parts, ", ")
+		if n := u.notes[i]; n != "" {
+			out["note: "+q.Question] = n
+		}
 	}
 	return out
 }
@@ -391,16 +424,29 @@ func (u *askUI) previewRows() []string {
 	if u.pos == u.chatRow() {
 		chat = "❯ Chat about this"
 	}
-	return append(rows,
-		"",
-		strings.Repeat(" ", leftWidth)+"Notes: press n to add notes",
-		"",
-		"────────────",
-		chat,
-		"",
-		"Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel",
-	)
+	rows = append(rows, "")
+	note := u.notes[u.cur]
+	if note == "" {
+		note = "press n to add notes"
+	}
+	label := "Notes: "
+	for _, l := range strings.Split(ansi.Wordwrap(note, noteWidth, ""), "\n") {
+		rows = append(rows, strings.Repeat(" ", leftWidth)+label+l)
+		label = strings.Repeat(" ", len(label))
+	}
+	rows = append(rows, "", "────────────", chat, "")
+	const footer = "Enter to select · ↑/↓ to navigate · n to add notes · "
+	switch {
+	case !u.noteOpen:
+		return append(rows, footer+"Esc to cancel")
+	case u.spec.Panel: // claude has less width beside the panel and wraps
+		return append(rows, strings.TrimRight(footer, " "), "ctrl+g to edit in Vim · Esc to cancel")
+	}
+	return append(rows, footer+"ctrl+g to edit in Vim · Esc to cancel")
 }
+
+// noteWidth is where the fake wraps a note.
+const noteWidth = 40
 
 func checkbox(on bool) string {
 	if on {

@@ -121,32 +121,47 @@ func (k *keyDriver) run(req wire.SessionAnswerRequest) error {
 	if ad, ok := claudeui.ParseAddDirDialog(rows); ok {
 		return k.addDir(req, ad)
 	}
-	d, ok := parseAsk(rows)
+	d, ok := claudeui.ParseAskDialog(rows)
 	if !ok || !strings.HasPrefix(req.CardID, d.ID+"-") {
 		return dialogMismatch("the dialog on screen is not the one the card shows")
 	}
 	k.id = d.ID
 	a := firstAnswer(req.Answers)
 	if !Answered(a) {
+		// A note alone must not read as a dismiss and lose what was written.
+		if strings.TrimSpace(a.Note) != "" {
+			return badAnswer("pick an option")
+		}
 		_, err := k.press("\x1b")
 		return err
 	}
 	if d.Review {
 		return k.review(d, a)
 	}
+	if err := k.answerQuestion(d, a); err != nil {
+		return err
+	}
+	return k.submitReview(len(d.Tabs) > 1)
+}
+
+// answerQuestion checks the answer against the dialog's layout, then sends its
+// keys.
+func (k *keyDriver) answerQuestion(d claudeui.AskDialog, a wire.SessionAnswer) error {
+	if d.Preview != nil {
+		pick, note, err := previewPick(d, a)
+		if err != nil {
+			return err
+		}
+		return k.answerPreview(pick, note)
+	}
 	picks, text, err := dialogPicks(d, a)
 	if err != nil {
 		return err
 	}
 	if d.Multi {
-		err = k.multi(d, picks, text)
-	} else {
-		err = k.single(picks, text)
+		return k.multi(d, picks, text)
 	}
-	if err != nil {
-		return err
-	}
-	return k.submitReview(len(d.Tabs) > 1)
+	return k.single(picks, text)
 }
 
 // review answers the review screen a card shows: "Submit answers" or "Cancel".
@@ -289,7 +304,7 @@ func (k *keyDriver) enter() error {
 // stays open until then, so after an answer a screen gx cannot read may be an
 // unconfirmed review; a dialog with one question just closes.
 func (k *keyDriver) submitReview(several bool) error {
-	d, ok := parseAsk(k.rows)
+	d, ok := claudeui.ParseAskDialog(k.rows)
 	switch {
 	case !ok && several:
 		return dialogMismatch("gx cannot read the screen after the answer")
@@ -316,17 +331,10 @@ func rowOf(d claudeui.AskDialog) int {
 	return len(d.Options)
 }
 
-// parseAsk reads a question dialog gx can send keys to: not yet one in the
-// preview layout.
-func parseAsk(rows []string) (claudeui.AskDialog, bool) {
-	d, ok := claudeui.ParseAskDialog(rows)
-	return d, ok && d.Preview == nil
-}
-
 // read parses the screen as last read and refuses one that is not the
 // question the answer started on.
 func (k *keyDriver) read() (claudeui.AskDialog, error) {
-	d, ok := parseAsk(k.rows)
+	d, ok := claudeui.ParseAskDialog(k.rows)
 	switch {
 	case !ok:
 		return d, dialogMismatch("the screen is not a dialog gx can read")

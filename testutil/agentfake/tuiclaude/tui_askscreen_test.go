@@ -36,6 +36,36 @@ func TestAskScreen_PreviewRowsParseWithTheCursor(t *testing.T) {
 	}
 }
 
+func TestAskScreen_PreviewNoteFieldTakesTheKeys(t *testing.T) {
+	t.Parallel()
+	q := AskQuestion{Header: "Layout", Question: "Which layout?", Options: []AskOption{
+		{Label: "Sidebar", Preview: "one"}, {Label: "Grid", Preview: "cells"},
+	}}
+	u := &askUI{spec: AskScreen{Questions: []AskQuestion{q}}, done: make([]bool, 1), typed: make([]string, 1), checked: [][]bool{make([]bool, 3)}, notes: map[int]string{}}
+	press := func(keys string) {
+		t.Helper()
+		for _, b := range []byte(keys) {
+			if err := u.key(nil, b); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	const note = "2 columns, with a left one narrow enough for phones"
+	press("2n" + note)
+	u.move(-1)
+	for _, u.spec.Panel = range []bool{false, true} {
+		rows := u.rows()
+		d, ok := claudeui.ParseAskDialog(rows)
+		if !ok || d.Preview == nil || !d.Preview.NoteOpen || d.CursorIndex != 1 || claudeui.Normalize(d.Preview.Note) != note {
+			t.Errorf("panel %v: parsed %+v %+v, %v from %q", u.spec.Panel, d, d.Preview, ok, rows)
+		}
+		last := rows[len(rows)-1]
+		if wrapped := !strings.Contains(last, "to navigate"); wrapped != u.spec.Panel {
+			t.Errorf("panel %v: footer ends %q", u.spec.Panel, last)
+		}
+	}
+}
+
 func TestAskScreen_RowsParseAsTheRealDialog(t *testing.T) {
 	t.Parallel()
 	opts := []AskOption{{Label: "S", Description: "about S"}, {Label: "M"}}

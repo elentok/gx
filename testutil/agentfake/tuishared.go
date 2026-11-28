@@ -141,7 +141,8 @@ type AskScreen struct {
 	// the character typed.
 	KeysFile string `json:"keys_file,omitempty"`
 	// AnswersFile receives the answers as JSON once the dialog ends: an object
-	// keyed by question, or the string "cancelled".
+	// keyed by question, with "note: <question>" for a question that has a
+	// note, or the string "cancelled".
 	AnswersFile string `json:"answers_file,omitempty"`
 	// MutateAfterKeys, when above zero, rewrites the question once that many
 	// keys have been read, as a dialog closed and reopened under a person.
