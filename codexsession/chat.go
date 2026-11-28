@@ -105,7 +105,7 @@ var imageOpenRE = regexp.MustCompile(`^<image\b[^>]*\bpath="([^"]*)"`)
 // line's ordinal ("o20"), or "l<line>" when the line has none. imagesDir is the
 // session's images folder; "" means none.
 func ReadChat(r io.Reader, imagesDir string) (Chat, error) {
-	return readChat(r, imagesDir, nil)
+	return readChat(r, imagesDir, chatOpts{})
 }
 
 // ReadChatFromOrdinal reads a Codex child's rollout as the child's own
@@ -115,12 +115,22 @@ func ReadChat(r io.Reader, imagesDir string) (Chat, error) {
 // ordinal is skipped too until that first line is reached, and kept after it.
 // The session_meta line is always read, so Version is set.
 func ReadChatFromOrdinal(r io.Reader, imagesDir string, startOrdinal int) (Chat, error) {
-	return readChat(r, imagesDir, &startOrdinal)
+	return readChat(r, imagesDir, chatOpts{child: true, startOrdinal: startOrdinal})
 }
 
-func readChat(r io.Reader, imagesDir string, startOrdinal *int) (Chat, error) {
+// chatOpts selects how readChat reads a rollout. The zero value is a root
+// rollout: every line is read and spawn_agent calls get a subagent link.
+type chatOpts struct {
+	// child marks a child's rollout: the parent's copied history is skipped and
+	// its own spawn_agent calls get no link (no Codex grandchildren).
+	child bool
+	// startOrdinal is where a child's own history starts. A root ignores it.
+	startOrdinal int
+}
+
+func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
 	var chat Chat
-	reached := startOrdinal == nil
+	reached := !opts.child
 	var run *transcript.ChatMessage
 	flush := func() {
 		if run != nil {
@@ -138,7 +148,7 @@ func readChat(r io.Reader, imagesDir string, startOrdinal *int) (Chat, error) {
 		id := fmt.Sprintf("l%d", n)
 		if line.Ordinal != nil {
 			id = fmt.Sprintf("o%d", *line.Ordinal)
-			if !reached && *line.Ordinal >= *startOrdinal {
+			if !reached && *line.Ordinal >= opts.startOrdinal {
 				reached = true
 			}
 		}
@@ -172,8 +182,7 @@ func readChat(r io.Reader, imagesDir string, startOrdinal *int) (Chat, error) {
 				// A custom tool call's input is free text, such as a patch.
 				args = map[string]any{"command": firstLine(p.Input)}
 			}
-			// A child's own spawn_agent calls get no link: no Codex grandchildren.
-			if p.Name == "spawn_agent" && p.CallID != "" && startOrdinal == nil {
+			if p.Name == "spawn_agent" && p.CallID != "" && !opts.child {
 				desc, _ := args["task_name"].(string)
 				run.SubagentCalls = append(run.SubagentCalls, transcript.SubagentCall{Index: len(run.Calls), CallID: p.CallID, Description: desc})
 			}

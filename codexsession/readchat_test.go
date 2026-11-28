@@ -68,6 +68,24 @@ func TestReadChatFromOrdinal_CutsParentHistoryCopy(t *testing.T) {
 	}
 }
 
+func TestReadChatFromOrdinal_ZeroStartStillReadsAsChild(t *testing.T) {
+	lines := []string{
+		`{"type":"session_meta","payload":{"cli_version":"0.99.0"}}`,
+		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"no ordinal yet"}]}}`,
+		`{"ordinal":0,"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","call_id":"sp1","arguments":"{\"task_name\":\"review\"}"}}`,
+	}
+	chat, err := ReadChatFromOrdinal(strings.NewReader(strings.Join(lines, "\n")+"\n"), "", 0)
+	if err != nil || len(chat.Messages) != 1 {
+		t.Fatalf("ReadChatFromOrdinal = %+v, %v", chat, err)
+	}
+	if chat.Version != "0.99.0" {
+		t.Errorf("Version = %q, want 0.99.0", chat.Version)
+	}
+	if m := chat.Messages[0]; m.ID != "o0" || m.SubagentCalls != nil {
+		t.Errorf("message = %q with SubagentCalls %+v, want o0 with none", m.ID, m.SubagentCalls)
+	}
+}
+
 func TestReadChat_SlashAndGxMessagesAreCommands(t *testing.T) {
 	user := func(text string) string {
 		return `{"timestamp":"2026-03-06T18:40:03.291Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"` + text + `"}]}}`
