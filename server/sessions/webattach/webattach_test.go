@@ -2,6 +2,7 @@ package webattach_test
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
@@ -11,11 +12,14 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake"
 )
 
 func post(t *testing.T, f rigs.PromptFixture, path string, req wire.SessionAttachRequest) wire.SessionResult {
@@ -42,10 +46,10 @@ func typeKey(t *testing.T, f rigs.PromptFixture, client string, r rune) wire.Ses
 	})
 }
 
-// events opens a client's event stream and returns the lines it delivers.
-func events(t *testing.T, f rigs.PromptFixture, client string) <-chan string {
+// getEvents requests a client's event stream; query is appended to the URL.
+func getEvents(t *testing.T, f rigs.PromptFixture, client, query string) *http.Response {
 	t.Helper()
-	u := f.Base + "/v1/sessions/attach/events/?id=" + url.QueryEscape(f.ID) + "&client=" + url.QueryEscape(client)
+	u := f.Base + "/v1/sessions/attach/events/?id=" + url.QueryEscape(f.ID) + "&client=" + url.QueryEscape(client) + query
 	req, err := http.NewRequestWithContext(f.Ctx, http.MethodGet, u, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -55,10 +59,17 @@ func events(t *testing.T, f rigs.PromptFixture, client string) <-chan string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	return resp
+}
+
+// events opens a client's event stream and returns the lines it delivers.
+func events(t *testing.T, f rigs.PromptFixture, client string, query ...string) <-chan string {
+	t.Helper()
+	resp := getEvents(t, f, client, strings.Join(query, ""))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("events = %d", resp.StatusCode)
 	}
-	t.Cleanup(func() { _ = resp.Body.Close() })
 	lines := make(chan string, 16)
 	go func() {
 		defer close(lines)
@@ -211,6 +222,101 @@ func TestOwner_FollowsTypingTakeOverAndDetach(t *testing.T) {
 
 	post(t, f, "/v1/sessions/attach/detach", wire.SessionAttachRequest{ID: f.ID, Client: "tab-b"})
 	waitLine(t, a, ownerGX)
+}
+
+// startBlockedQueueAgent queues a ticket whose agent waits on a permission
+// prompt that the digit 1 answers.
+func startBlockedQueueAgent(t *testing.T) (rigs.PromptFixture, wire.SessionInfo) {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
+	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	h.OnTurn(func(turn *servertest.Turn) { turn.Block("rg foo") })
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	t.Cleanup(cancel)
+	if res, err := h.Client.Queue.Add(ctx, rigs.QueueRowTicket, "claude"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	var row wire.SessionInfo
+	servertest.WaitFor(t, 30*time.Second, "a Blocked Queue row", func() bool {
+		if rows := rigs.QueueRows(t, h); len(rows) == 1 {
+			row = rows[0]
+		}
+		return row.Status.State == wire.SessionBlocked
+	})
+	dir, err := nativerunner.OpenDir(row.Holder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The fake takes a digit as the answer only on a redrawn dialog.
+	if err := agentfake.SendTUIControl(h.Env("HOME"), dir.Meta.SessionID, agentfake.Control{
+		Action: agentfake.ActionRedraw, Dialog: agentfake.BashPermissionDialog("rg foo"),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	hs, err := h.Client.Handshake(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := rigs.PromptFixture{ID: row.ID}
+	f.H, f.Ctx, f.Base, f.Ck = h, ctx, hs.WebURL, servertest.Login(t, h.StateDir, hs.WebURL)
+	return f, row
+}
+
+func TestWebAttach_QueueAgentTakesInputOnlyWhenEnabledAndBlocked(t *testing.T) {
+	t.Parallel()
+	f, row := startBlockedQueueAgent(t)
+	c, err := holder.DialHolder(row.Holder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(enabled bool) map[string]wire.SessionResult {
+		req := wire.SessionAttachRequest{ID: f.ID, Client: "tab-a", EnableTyping: enabled}
+		key, paste := req, req
+		key.Key = &wire.AttachKey{Code: '1', Text: "1"}
+		paste.Paste = "typed by hand"
+		return map[string]wire.SessionResult{
+			"takeover": post(t, f, "/v1/sessions/attach/takeover", req),
+			"paste":    post(t, f, "/v1/sessions/attach/input", paste),
+			"key":      post(t, f, "/v1/sessions/attach/input", key),
+		}
+	}
+	wantReadOnly := func(when string, got map[string]wire.SessionResult) {
+		for name, res := range got {
+			if !res.Refused || res.Reason != wire.ReasonSessionReadOnly {
+				t.Errorf("%s: %s = %+v, want refusal %s", when, name, res, wire.ReasonSessionReadOnly)
+			}
+		}
+	}
+
+	wantReadOnly("not enabled", send(false))
+	if code := getEvents(t, f, "tab-a", "").StatusCode; code != http.StatusConflict {
+		t.Errorf("events without the enable = %d, want %d", code, http.StatusConflict)
+	}
+
+	lines := events(t, f, "tab-a", "&enable_typing=true")
+	req := wire.SessionAttachRequest{ID: f.ID, Client: "tab-a", EnableTyping: true}
+	if res := post(t, f, "/v1/sessions/attach/takeover", req); res.Refused {
+		t.Fatalf("takeover = %+v", res)
+	}
+	waitLine(t, lines, ownerSelf)
+	paste, key := req, req
+	paste.Paste = "typed by hand"
+	if res := post(t, f, "/v1/sessions/attach/input", paste); res.Refused {
+		t.Fatalf("paste = %+v", res)
+	}
+	key.Key = &wire.AttachKey{Code: '1', Text: "1"}
+	if res := post(t, f, "/v1/sessions/attach/input", key); res.Refused {
+		t.Fatalf("key = %+v", res)
+	}
+	servertest.WaitFor(t, 30*time.Second, "the agent to leave Blocked", func() bool {
+		rows := rigs.QueueRows(t, f.H)
+		return len(rows) == 1 && rows[0].Status.State != wire.SessionBlocked
+	})
+	servertest.WaitForScreen(t, c, "typed by hand")
+
+	wantReadOnly("left Blocked, same attach", send(true))
 }
 
 func TestWebAttach_Refusals(t *testing.T) {

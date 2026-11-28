@@ -207,7 +207,7 @@ export function FailureBanner({
         <ScreenModal
           target={sessionId}
           fetcher={fetchScreen}
-          keys={!session.queue}
+          session={session}
           onClose={() => setScreen(false)}
         />
       )}

@@ -123,6 +123,7 @@ export function TicketPage({
               <ScreenModal
                 target={address}
                 fetcher={fetchScreen}
+                session={agent?.queue ? agent : undefined}
                 onClose={() => setShowScreen(false)}
               />
             )}

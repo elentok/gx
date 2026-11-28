@@ -205,6 +205,19 @@ test("a Queue agent's session offers no Screen and no Type field", async () => {
   expect(screen.queryByRole("textbox", { name: "Text to type" })).toBeNull()
 })
 
+test("a Blocked Queue agent's Screen offers Enable typing, with no Type field before it", async () => {
+  const blocked = session("s-1", "p", {
+    name: "q",
+    queue: true,
+    status: { state: "blocked" },
+    failure: { kind: "blocked", label: "Blocked" },
+  })
+  render([blocked], "/agents/s-1", true, chatOf(chat()))
+  fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
+  expect(await screen.findByRole("button", { name: "Enable typing" })).toBeTruthy()
+  expect(screen.queryByRole("textbox", { name: "Text to type" })).toBeNull()
+})
+
 test("a failed re-read keeps the last chat", async () => {
   let calls = 0
   const { emit } = render([session("s-1", "p")], "/agents/s-1", true, {

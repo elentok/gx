@@ -18,17 +18,22 @@ export const OWNER_TEXT: Record<InputOwner, string> = {
   gx: "Input: gx is typing",
 }
 
-/** Opens the attach event stream for one client; returns the function that closes it. */
+/**
+ * Opens the attach event stream for one client; returns the function that closes it. `enableTyping` says the
+ * person confirmed Enable typing, which a Queue agent requires.
+ */
 export type SubscribeOwner = (
   target: string,
   client: string,
   onEvent: (ev: SessionAttachEvent) => void,
+  enableTyping?: boolean,
 ) => () => void
-export type TakeOver = (target: string, client: string) => Promise<unknown>
+export type TakeOver = (target: string, client: string, enableTyping?: boolean) => Promise<unknown>
 
-export const subscribeOwner: SubscribeOwner = (target, client, onEvent) => {
+export const subscribeOwner: SubscribeOwner = (target, client, onEvent, enableTyping) => {
   if (typeof EventSource === "undefined") return () => {}
   const q = new URLSearchParams({ id: target, client })
+  if (enableTyping) q.set("enable_typing", "true")
   const es = new EventSource(`/v1/sessions/attach/events/?${q}`)
   const listen = (type: string) =>
     es.addEventListener(type, (e) => {
@@ -43,8 +48,8 @@ export const subscribeOwner: SubscribeOwner = (target, client, onEvent) => {
   return () => es.close()
 }
 
-export const postTakeOver: TakeOver = async (target, client) => {
-  const body: SessionAttachRequest = { id: target, client }
+export const postTakeOver: TakeOver = async (target, client, enableTyping) => {
+  const body: SessionAttachRequest = { id: target, client, enable_typing: enableTyping }
   const res = await apiFetch("/v1/sessions/attach/takeover", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -68,13 +73,14 @@ export function useInputOwner(opts: {
   enabled: boolean
   subscribe: SubscribeOwner
   takeOver: TakeOver
+  enableTyping?: boolean
   hintMs?: number
 }) {
   const [owner, setOwner] = useState<InputOwner>()
   const [blocked, setBlocked] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const latest = useLatest(opts)
-  const { target, enabled, subscribe } = opts
+  const { target, enabled, subscribe, enableTyping } = opts
 
   const clearHint = useCallback(() => {
     clearTimeout(timer.current)
@@ -83,7 +89,7 @@ export function useInputOwner(opts: {
 
   useEffect(() => {
     if (!enabled) return
-    const close = subscribe(target, tabClientId(), (ev) => {
+    const onEvent = (ev: SessionAttachEvent) => {
       if (ev.type === AttachEventOwner) {
         setOwner(ev.self ? "self" : ev.gx ? "gx" : "other")
         if (ev.self) clearHint()
@@ -95,16 +101,18 @@ export function useInputOwner(opts: {
           latest.current.hintMs ?? BLOCKED_HINT_MS,
         )
       }
-    })
+    }
+    const close = subscribe(target, tabClientId(), onEvent, enableTyping)
     return () => {
       close()
       clearTimeout(timer.current)
     }
-  }, [target, enabled, subscribe, clearHint])
+  }, [target, enabled, subscribe, enableTyping, clearHint])
 
   const takeOver = useCallback(async () => {
     clearHint()
-    await latest.current.takeOver(latest.current.target, tabClientId())
+    const { takeOver: post, target, enableTyping } = latest.current
+    await post(target, tabClientId(), enableTyping)
   }, [clearHint])
 
   return { owner, blocked, takeOver }

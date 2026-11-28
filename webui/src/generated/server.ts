@@ -343,8 +343,8 @@ export interface PermissionCard {
   input?: string;
   description?: string;
   /**
-   * Hint is set when the prompt cannot be approved from here; the card carries
-   * no approve action then.
+   * Hint is set when gx cannot approve the prompt; the card carries no approve
+   * action then, and the person answers on the agent's screen.
    */
   hint?: string;
 }
@@ -2796,7 +2796,8 @@ export interface FocusReport {
   seq?: number /* int64 */;
 }
 /**
- * ReasonSessionReadOnly refuses input to a Queue agent: its loop owns it.
+ * ReasonSessionReadOnly refuses input to a Queue agent: its loop owns it. Only
+ * the web attach takes input, after Enable typing and while it is Blocked.
  */
 export const ReasonSessionReadOnly = "session-read-only";
 /**
@@ -2837,13 +2838,15 @@ export interface AttachKey {
 /**
  * SessionAttachRequest is the body of the web attach routes. Client names one
  * browser tab. Key and Paste are the input of POST /v1/sessions/attach/input;
- * exactly one is set.
+ * exactly one is set. EnableTyping says the person confirmed Enable typing,
+ * which a Queue agent requires; other sessions ignore it.
  */
 export interface SessionAttachRequest {
   id: string;
   client: string;
   key?: AttachKey;
   paste?: string;
+  enable_typing?: boolean;
 }
 export const AttachEventExit = "exit";
 /**

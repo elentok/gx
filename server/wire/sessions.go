@@ -247,7 +247,8 @@ type FocusReport struct {
 	Web bool `json:"-"`
 }
 
-// ReasonSessionReadOnly refuses input to a Queue agent: its loop owns it.
+// ReasonSessionReadOnly refuses input to a Queue agent: its loop owns it. Only
+// the web attach takes input, after Enable typing and while it is Blocked.
 const ReasonSessionReadOnly = "session-read-only"
 
 // ReasonKeysNotDelivered: a guarded send left the session Blocked.
@@ -280,12 +281,14 @@ type AttachKey struct {
 
 // SessionAttachRequest is the body of the web attach routes. Client names one
 // browser tab. Key and Paste are the input of POST /v1/sessions/attach/input;
-// exactly one is set.
+// exactly one is set. EnableTyping says the person confirmed Enable typing,
+// which a Queue agent requires; other sessions ignore it.
 type SessionAttachRequest struct {
-	ID     string     `json:"id"`
-	Client string     `json:"client"`
-	Key    *AttachKey `json:"key,omitempty"`
-	Paste  string     `json:"paste,omitempty"`
+	ID           string     `json:"id"`
+	Client       string     `json:"client"`
+	Key          *AttachKey `json:"key,omitempty"`
+	Paste        string     `json:"paste,omitempty"`
+	EnableTyping bool       `json:"enable_typing,omitempty"`
 }
 
 // Types of SessionAttachEvent.

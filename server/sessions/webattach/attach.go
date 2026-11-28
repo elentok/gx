@@ -5,12 +5,14 @@ package webattach
 
 import (
 	"fmt"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/elentok/gx/agentrunner/screen"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
@@ -77,9 +79,25 @@ func (as *Attaches) watch(at *attach) func() {
 
 // open returns the client's attach to the session, opening it on first use.
 // A refusal comes back as a result with Refused set.
-func (as *Attaches) open(id, client string) (*attach, wire.SessionResult, error) {
+func (as *Attaches) open(id, client string, enableTyping bool) (*attach, wire.SessionResult, error) {
 	if client == "" || len(client) > maxClientLen {
 		return nil, sessions.Refusal(wire.ReasonSessionBadRequest, "bad client id"), nil
+	}
+	queued := strings.HasPrefix(id, queue.AgentIDPrefix)
+	var dir string
+	var meta sessions.Meta
+	if queued {
+		// Before the cache, so an attach opened while Blocked is refused once the agent moves on.
+		var res wire.SessionResult
+		var err error
+		dir, meta, res, err = as.sess.ReadableSession(id)
+		if res.Refused || err != nil {
+			return nil, res, err
+		}
+		if !enableTyping || meta.Info().Status.State != wire.SessionBlocked {
+			return nil, sessions.Refusal(wire.ReasonSessionReadOnly,
+				fmt.Sprintf("%s is a Queue agent; it takes typing only while Blocked, after Enable typing", id)), nil
+		}
 	}
 	k := key{id, client}
 	as.mu.Lock()
@@ -88,9 +106,13 @@ func (as *Attaches) open(id, client string) (*attach, wire.SessionResult, error)
 		at.touch(as.idle)
 		return at, wire.SessionResult{}, nil
 	}
-	dir, meta, res, err := as.sess.SessionDir(id)
-	if res.Refused || err != nil {
-		return nil, res, err
+	if !queued {
+		var res wire.SessionResult
+		var err error
+		dir, meta, res, err = as.sess.SessionDir(id)
+		if res.Refused || err != nil {
+			return nil, res, err
+		}
 	}
 	if st := meta.Info().Status.State; !chat.AcceptsKeys(st) {
 		return nil, sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", id, st)), nil
@@ -165,28 +187,28 @@ func (at *attach) emit(ev Event) {
 }
 
 // TakeOver asks the holder to make the client the input owner.
-func (as *Attaches) TakeOver(id, client string) (wire.SessionResult, error) {
-	return as.send(id, client, func(a *holder.HolderAttach) error { return a.TakeOver() })
+func (as *Attaches) TakeOver(req wire.SessionAttachRequest) (wire.SessionResult, error) {
+	return as.send(req, func(a *holder.HolderAttach) error { return a.TakeOver() })
 }
 
 // Key types k into the session as the client.
-func (as *Attaches) Key(id, client string, k screen.Key) (wire.SessionResult, error) {
-	return as.send(id, client, func(a *holder.HolderAttach) error { return a.SendKey(k) })
+func (as *Attaches) Key(req wire.SessionAttachRequest, k screen.Key) (wire.SessionResult, error) {
+	return as.send(req, func(a *holder.HolderAttach) error { return a.SendKey(k) })
 }
 
-// Paste pastes text into the session as the client.
-func (as *Attaches) Paste(id, client, text string) (wire.SessionResult, error) {
-	return as.send(id, client, func(a *holder.HolderAttach) error { return a.Paste(text) })
+// Paste pastes the request's text into the session as the client.
+func (as *Attaches) Paste(req wire.SessionAttachRequest) (wire.SessionResult, error) {
+	return as.send(req, func(a *holder.HolderAttach) error { return a.Paste(req.Paste) })
 }
 
-func (as *Attaches) send(id, client string, do func(*holder.HolderAttach) error) (wire.SessionResult, error) {
-	at, res, err := as.open(id, client)
+func (as *Attaches) send(req wire.SessionAttachRequest, do func(*holder.HolderAttach) error) (wire.SessionResult, error) {
+	at, res, err := as.open(req.ID, req.Client, req.EnableTyping)
 	if res.Refused || err != nil {
 		return res, err
 	}
 	if err := do(at.a); err != nil {
 		_ = at.a.Close()
-		return sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s attach ended", id)), nil
+		return sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s attach ended", req.ID)), nil
 	}
 	return wire.SessionResult{}, nil
 }

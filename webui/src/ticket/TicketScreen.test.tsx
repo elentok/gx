@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import canned from "../canned-detail.json"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FetchScreen } from "../design/screen"
-import type { PendingRow, TicketDetail } from "../generated/server"
+import type { PendingRow, SessionInfo, TicketDetail } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import type { FetchDetail } from "./detail"
@@ -29,8 +29,14 @@ async function renderTicket(
   detail: TicketDetail,
   ticketScreen?: FetchScreen,
   pending: PendingRow[] = [],
+  sessions: SessionInfo[] = [],
 ) {
-  state.snapshot = { tickets: [], epics: [], pending } as unknown as ConnectionState["snapshot"]
+  state.snapshot = {
+    tickets: [],
+    epics: [],
+    pending,
+    sessions,
+  } as unknown as ConnectionState["snapshot"]
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail })
   const router = createMemoryRouter(appRoutes({ ticket: fetchDetail, ticketScreen }), {
     initialEntries: ["/t/gx:demo/12"],
@@ -55,6 +61,26 @@ test("a ticket with a pty agent has a Screen button that opens the screen by tic
   const dialog = await screen.findByRole("dialog", { name: "Screen" })
   await within(dialog).findByText(/agent row/)
   expect(fetchRows).toHaveBeenCalledWith("gx:demo/12")
+})
+
+test("the Screen of a ticket with a Blocked Queue agent offers Enable typing", async () => {
+  const agent = {
+    id: "queue-demo-iter-12",
+    ticket: "gx:demo/12",
+    queue: true,
+    status: { state: "blocked" },
+  } as SessionInfo
+  await renderTicket(
+    { ...base, has_screen: true },
+    async () => ({ kind: "ok", detail: { rows: ["r"] } }),
+    [],
+    [agent],
+  )
+
+  fireEvent.click(screen.getByRole("button", { name: "Screen" }))
+  const dialog = await screen.findByRole("dialog", { name: "Screen" })
+  expect(within(dialog).getByRole("button", { name: "Enable typing" })).toBeTruthy()
+  expect(within(dialog).queryByRole("group", { name: "Keys" })).toBeNull()
 })
 
 test("a ticket without a pty agent has no Screen button", async () => {

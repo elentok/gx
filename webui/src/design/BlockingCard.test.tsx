@@ -57,7 +57,7 @@ test("the draft card names another owner and Take over runs the route", () => {
   emit({ type: "owner" })
   expect(screen.getByText("Input: another client")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Take over" }))
-  expect(takeOver).toHaveBeenCalledWith("s-a", expect.any(String))
+  expect(takeOver).toHaveBeenCalledWith("s-a", expect.any(String), undefined)
 })
 
 test("the draft card offers no Take over to the owner itself", () => {

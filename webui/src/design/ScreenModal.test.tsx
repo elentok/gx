@@ -1,7 +1,8 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { useState, type ReactNode } from "react"
 import { afterEach, expect, test, vi } from "vitest"
 import { renderThemed } from "../ui/render"
-import type { SessionAttachEvent } from "../generated/server"
+import type { SessionAttachEvent, SessionInfo } from "../generated/server"
 import type { SubscribeOwner, TakeOver } from "./inputOwner"
 import { ATTACH_KEYS, type PostInput } from "./keys"
 import { tabClientId } from "./inputOwner"
@@ -17,29 +18,137 @@ const fetcher = (): FetchScreen =>
 
 type Emit = (ev: SessionAttachEvent) => void
 
-function open(opts: { keys?: boolean; poster?: PostInput; hintMs?: number } = {}) {
+const sessionOf = (id: string, state: string, queue = false) =>
+  ({ id, queue, status: { state } }) as SessionInfo
+
+const queueAgent = (state = "blocked") => sessionOf("queue-a", state, true)
+
+type SetSession = (s: SessionInfo) => void
+
+// Holds the session in state, so a test can change it while the modal stays open.
+function Live(props: {
+  initial: SessionInfo | null
+  bind: (set: SetSession) => void
+  render: (session: SessionInfo | null) => ReactNode
+}) {
+  const [session, set] = useState(props.initial)
+  props.bind(set)
+  return props.render(session)
+}
+
+function open(opts: { session?: SessionInfo | null; poster?: PostInput; hintMs?: number } = {}) {
   const f = fetcher()
   const poster = opts.poster ?? vi.fn<PostInput>(async () => ({}))
   let emit: Emit = () => {}
-  const subscribe: SubscribeOwner = (_t, _c, onEvent) => {
+  const unsubscribe = vi.fn()
+  const subscribe = vi.fn<SubscribeOwner>((_t, _c, onEvent) => {
     emit = onEvent
-    return () => {}
-  }
+    return unsubscribe
+  })
   const takeOver = vi.fn<TakeOver>(async () => ({}))
+  const initial = opts.session === undefined ? sessionOf("s-a", "blocked") : opts.session
+  let setSession: SetSession = () => {}
   renderThemed(
-    <ScreenModal
-      target="s-a"
-      fetcher={f}
-      keys={opts.keys ?? true}
-      poster={poster}
-      subscribe={subscribe}
-      takeOver={takeOver}
-      blockedHintMs={opts.hintMs}
-      onClose={() => {}}
+    <Live
+      initial={initial}
+      bind={(set) => (setSession = set)}
+      render={(session) => (
+        <ScreenModal
+          target="s-a"
+          fetcher={f}
+          session={session ?? undefined}
+          poster={poster}
+          subscribe={subscribe}
+          takeOver={takeOver}
+          blockedHintMs={opts.hintMs}
+          onClose={() => {}}
+        />
+      )}
     />,
   )
-  return { f, poster, takeOver, emit: (ev: SessionAttachEvent) => act(() => emit(ev)) }
+  return {
+    f,
+    poster,
+    takeOver,
+    subscribe,
+    unsubscribe,
+    emit: (ev: SessionAttachEvent) => act(() => emit(ev)),
+    update: (session: SessionInfo) => act(() => setSession(session)),
+  }
 }
+
+const keyBar = () => screen.queryByRole("group", { name: "Keys" })
+const enableButton = () => screen.queryByRole("button", { name: "Enable typing" })
+const confirmDialog = () => screen.queryByRole("dialog", { name: "Enable typing for Queue agent" })
+
+function enableTyping() {
+  fireEvent.click(screen.getByRole("button", { name: "Enable typing" }))
+  fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Enable typing" }))
+}
+
+test("a Blocked Queue agent gets the key bar and Type field only after the confirm", async () => {
+  const { poster, subscribe, takeOver, emit } = open({ session: queueAgent() })
+  expect(keyBar()).toBeNull()
+  expect(subscribe).not.toHaveBeenCalled()
+
+  fireEvent.click(enableButton()!)
+  expect(keyBar()).toBeNull()
+  fireEvent.click(within(confirmDialog()!).getByRole("button", { name: "Cancel" }))
+  expect(confirmDialog()).toBeNull()
+  expect(keyBar()).toBeNull()
+
+  enableTyping()
+  expect(enableButton()).toBeNull()
+  expect(screen.getByLabelText("Text to type")).toBeTruthy()
+  expect(subscribe).toHaveBeenCalledWith("queue-a", tabClientId(), expect.any(Function), true)
+  fireEvent.click(screen.getByRole("button", { name: "Enter" }))
+  await waitFor(() =>
+    expect(poster).toHaveBeenCalledWith({
+      id: "queue-a",
+      client: tabClientId(),
+      key: ATTACH_KEYS.enter,
+      enable_typing: true,
+    }),
+  )
+  emit({ type: "owner" })
+  fireEvent.click(screen.getByRole("button", { name: "Take over" }))
+  expect(takeOver).toHaveBeenCalledWith("queue-a", tabClientId(), true)
+})
+
+test("the confirm is asked again each time the screen opens", () => {
+  open({ session: queueAgent() })
+  enableTyping()
+  cleanup()
+  open({ session: queueAgent() })
+  expect(enableButton()).toBeTruthy()
+  expect(keyBar()).toBeNull()
+})
+
+test("the controls go when the agent leaves Blocked, and a new block asks again", () => {
+  const { update, unsubscribe } = open({ session: queueAgent() })
+  enableTyping()
+  update(queueAgent("working"))
+  expect(keyBar()).toBeNull()
+  expect(enableButton()).toBeNull()
+  expect(unsubscribe).toHaveBeenCalled()
+
+  update(queueAgent())
+  expect(enableButton()).toBeTruthy()
+  expect(keyBar()).toBeNull()
+})
+
+test("the confirm closes when the agent leaves Blocked while it is open", () => {
+  const { update } = open({ session: queueAgent() })
+  fireEvent.click(enableButton()!)
+  update(queueAgent("working"))
+  expect(confirmDialog()).toBeNull()
+})
+
+test("a Queue agent that is not Blocked is offered no typing", () => {
+  open({ session: queueAgent("working") })
+  expect(enableButton()).toBeNull()
+  expect(keyBar()).toBeNull()
+})
 
 test.each([
   ["self", { type: "owner", self: true }, "Input: this client", false],
@@ -68,7 +177,7 @@ test("Take over calls the route and clears a blocked-key hint", async () => {
   emit({ type: "blocked" })
   expect(screen.getByText(/Your key was not sent/)).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Take over" }))
-  expect(takeOver).toHaveBeenCalledWith("s-a", expect.any(String))
+  expect(takeOver).toHaveBeenCalledWith("s-a", expect.any(String), undefined)
   expect(screen.queryByText(/Your key was not sent/)).toBeNull()
 })
 
@@ -193,8 +302,9 @@ test("a refusal shows its message and keeps the text", async () => {
 })
 
 test("no key bar or Type field when keys are not allowed", async () => {
-  const { f } = open({ keys: false })
+  const { f } = open({ session: null })
   await waitFor(() => expect(f).toHaveBeenCalled())
+  expect(enableButton()).toBeNull()
   expect(screen.queryByRole("button", { name: "Esc" })).toBeNull()
   expect(screen.queryByLabelText("Text to type")).toBeNull()
   expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy()

@@ -185,7 +185,7 @@ function CardSheet({
         </Button>
       </Box>
       {screen && (
-        <ScreenModal target={session.id} keys={!session.queue} onClose={() => setScreen(false)} />
+        <ScreenModal target={session.id} session={session} onClose={() => setScreen(false)} />
       )}
     </Box>
   )

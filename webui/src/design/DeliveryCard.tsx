@@ -246,7 +246,7 @@ export function DeliveryCard({
         <ScreenModal
           target={session.id}
           fetcher={fetchScreen}
-          keys={!session.queue}
+          session={session}
           onClose={() => setScreen(false)}
         />
       )}

@@ -47,14 +47,14 @@ func (as *Attaches) inputWrite(w http.ResponseWriter, r *http.Request) {
 	)
 	switch {
 	case req.Key != nil && req.Paste == "":
-		res, err = as.Key(req.ID, req.Client, screen.Key{Code: rune(req.Key.Code), Text: req.Key.Text, Mod: screen.KeyMod(req.Key.Mod)})
+		res, err = as.Key(req, screen.Key{Code: rune(req.Key.Code), Text: req.Key.Text, Mod: screen.KeyMod(req.Key.Mod)})
 	case req.Paste != "" && req.Key == nil:
 		// The same bang rule as the prompt and keys routes.
 		if _, refused := wire.ValidatePromptText(req.Paste, "text"); refused != nil {
 			wire.WriteJSON(w, *refused)
 			return
 		}
-		res, err = as.Paste(req.ID, req.Client, req.Paste)
+		res, err = as.Paste(req)
 	default:
 		res = sessions.Refusal(wire.ReasonSessionBadRequest, "send exactly one of key and paste")
 	}
@@ -70,7 +70,7 @@ func (as *Attaches) takeOverWrite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	res, err := as.TakeOver(req.ID, req.Client)
+	res, err := as.TakeOver(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -92,7 +92,7 @@ func (as *Attaches) detachWrite(w http.ResponseWriter, r *http.Request) {
 // none, and ends with a "closed" event when the attach is gone.
 func (as *Attaches) eventsRead(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
-	at, res, err := as.open(q.Get("id"), q.Get("client"))
+	at, res, err := as.open(q.Get("id"), q.Get("client"), q.Get("enable_typing") == "true")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

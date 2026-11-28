@@ -288,7 +288,7 @@ test("Screen shows the rows and Refresh fetches them again", async () => {
   expect(fetchRows).toHaveBeenCalledTimes(2)
 })
 
-test("the Screen of a Blocked session has the key bar; a Queue agent's Screen has none", async () => {
+test("the Screen of a Blocked session has the key bar; a Queue agent's offers Enable typing first", async () => {
   const blocked = session("blocked", { kind: "blocked", label: "Blocked" })
   render(blocked, { screen: async () => ({ kind: "ok", detail: { rows: ["r"] } }) })
   fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
@@ -304,7 +304,7 @@ test("the Screen of a Blocked session has the key bar; a Queue agent's Screen ha
   )
   fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
   const dialog = await screen.findByRole("dialog", { name: "Screen" })
-  expect(within(dialog).getByRole("button", { name: "Refresh" })).toBeTruthy()
+  expect(within(dialog).getByRole("button", { name: "Enable typing" })).toBeTruthy()
   expect(within(dialog).queryByRole("button", { name: "Esc" })).toBeNull()
 })
 

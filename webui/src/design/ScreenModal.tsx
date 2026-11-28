@@ -1,5 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { SessionBlocked, type SessionInfo } from "../generated/server"
 import { useLatest } from "../hooks"
 import { Button } from "../ui/button/Button"
 import { withKeys } from "../uniqueKeys"
@@ -37,13 +38,41 @@ const keyLabel = (label: string) =>
   ({ "↑": "Up", "↓": "Down", "←": "Left", "→": "Right" })[label] ?? label
 
 /**
+ * Whether a person may type into the session behind a screen. A Queue agent's loop owns it, so typing needs a
+ * confirm, offered only while it is Blocked. The confirm lives here, so each opening of the screen asks again.
+ */
+function useTyping(session: SessionInfo | undefined) {
+  const queue = !!session?.queue
+  const blocked = session?.status.state === SessionBlocked
+  const [confirmed, setConfirmed] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  // A later block is a new dialog, so it asks again.
+  if (!blocked && (confirmed || confirming)) {
+    setConfirmed(false)
+    setConfirming(false)
+  }
+  return {
+    keys: !!session && (!queue || confirmed),
+    offered: queue && blocked && !confirmed,
+    enableTyping: queue || undefined,
+    confirming,
+    ask: () => setConfirming(true),
+    cancel: () => setConfirming(false),
+    confirm: () => {
+      setConfirming(false)
+      setConfirmed(true)
+    },
+  }
+}
+
+/**
  * A screen as plain text rows; the target is whatever the fetcher takes. It reads once on open and again on Refresh,
- * and after each key sent. `keys` adds the key bar and Type field, only for a session a person may type into.
+ * and after each key sent. `session` is the one a person may type into, which adds the key bar and Type field.
  */
 export function ScreenModal({
   target,
   fetcher = fetchScreen,
-  keys = false,
+  session,
   poster = postInput,
   subscribe = subscribeOwner,
   takeOver: postTakeOverFn = postTakeOver,
@@ -52,18 +81,23 @@ export function ScreenModal({
 }: {
   target: string
   fetcher?: FetchScreen
-  keys?: boolean
+  session?: SessionInfo
   poster?: PostInput
   subscribe?: SubscribeOwner
   takeOver?: TakeOver
   blockedHintMs?: number
   onClose: () => void
 }) {
+  const typing = useTyping(session)
+  const { keys, enableTyping } = typing
+  // A ticket page opens the screen by ticket address, but input goes to the agent's session.
+  const inputTarget = session?.id ?? target
   const input = useInputOwner({
-    target,
+    target: inputTarget,
     enabled: keys,
     subscribe,
     takeOver: postTakeOverFn,
+    enableTyping,
     hintMs: blockedHintMs,
   })
   const [rows, setRows] = useState<string[]>()
@@ -125,8 +159,9 @@ export function ScreenModal({
     run(
       () =>
         poster({
-          id: target,
+          id: inputTarget,
           client: tabClientId(),
+          enable_typing: enableTyping,
           ...(body.key ? { key: ATTACH_KEYS[body.key] } : { paste: body.text }),
         }),
       {
@@ -205,6 +240,24 @@ export function ScreenModal({
       <Text role="status" fontSize="xs" color="text.dim" m="0">
         {unchanged ? "Screen unchanged" : ""}
       </Text>
+      {typing.offered && (
+        <Box display="flex">
+          <Button emphasis="secondary" onClick={typing.ask}>
+            Enable typing
+          </Button>
+        </Box>
+      )}
+      {typing.confirming && (
+        <Modal label="Enable typing for Queue agent" onClose={typing.cancel} maxW="sm">
+          <Text>gx is driving this agent. Type into this Queue agent's screen anyway?</Text>
+          <Box display="flex" gap="2" justifyContent="flex-end">
+            <Button emphasis="secondary" onClick={typing.cancel} autoFocus>
+              Cancel
+            </Button>
+            <Button onClick={typing.confirm}>Enable typing</Button>
+          </Box>
+        </Modal>
+      )}
       {keys && (
         <>
           {input.owner && (
