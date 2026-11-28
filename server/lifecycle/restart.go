@@ -9,7 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"slices"
-	"sort"
 	"syscall"
 
 	"github.com/elentok/gx/server/wire"
@@ -121,24 +120,14 @@ func (rs *Restarter) releaseOnExit(exited <-chan struct{}) {
 // restartConfirmed reports whether the fresh check still matches what the
 // dialog showed.
 func restartConfirmed(req ops.RestartRequest, rep ops.RestartCheckReport) bool {
-	return req.NewVersion == rep.NewVersion && req.ConfigOK == rep.Config.OK &&
-		slices.Equal(sortedCopy(req.FailingProjects), failingProjects(rep))
-}
-
-func failingProjects(rep ops.RestartCheckReport) []string {
-	out := []string{}
-	for _, p := range rep.Projects {
-		if !p.OK {
-			out = append(out, p.Name)
-		}
-	}
-	sort.Strings(out)
-	return out
+	want := ops.NewRestartRequest(rep)
+	return req.NewVersion == want.NewVersion && req.ConfigOK == want.ConfigOK &&
+		slices.Equal(sortedCopy(req.FailingProjects), want.FailingProjects)
 }
 
 func sortedCopy(in []string) []string {
 	out := append([]string{}, in...)
-	sort.Strings(out)
+	slices.Sort(out)
 	return out
 }
 

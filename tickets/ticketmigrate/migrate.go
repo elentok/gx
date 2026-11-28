@@ -198,35 +198,67 @@ func writeMigration(files []migratedTicketFile) (MigrationResult, error) {
 	}
 	sort.Slice(changed, func(i, j int) bool { return changed[i].path < changed[j].path })
 
+	unlock, err := lockAll(changed)
+	if err != nil {
+		return MigrationResult{}, err
+	}
+	defer unlock()
+
+	pending, err := prepareWrites(changed)
+	if err != nil {
+		return MigrationResult{}, err
+	}
+
+	var result MigrationResult
+	for _, p := range pending {
+		if err := fsutil.WriteFileAtomic(p.path, p.out); err != nil {
+			return MigrationResult{}, fmt.Errorf("writing %s: %w", p.path, err)
+		}
+		result.Changes = append(result.Changes, tickets.MigrationChange{Path: p.path, Notes: p.notes})
+	}
+	return result, nil
+}
+
+// lockAll locks every file in the given order. The returned func releases them
+// all; on an error nothing stays locked.
+func lockAll(files []migratedTicketFile) (func(), error) {
 	var unlocks []func()
-	defer func() {
+	unlockAll := func() {
 		for _, unlock := range unlocks {
 			unlock()
 		}
-	}()
-	for _, f := range changed {
+	}
+	for _, f := range files {
 		unlock, err := schema.LockTicket(f.path)
 		if err != nil {
-			return MigrationResult{}, err
+			unlockAll()
+			return nil, err
 		}
 		unlocks = append(unlocks, unlock)
 	}
+	return unlockAll, nil
+}
 
-	type pendingWrite struct {
-		path  string
-		out   []byte
-		notes []string
-	}
+type pendingWrite struct {
+	path  string
+	out   []byte
+	notes []string
+}
+
+// prepareWrites re-reads, re-migrates and re-validates every file, and returns
+// the bytes to write for those that still need a change. The caller holds the
+// files' locks.
+func prepareWrites(files []migratedTicketFile) ([]pendingWrite, error) {
 	var pending []pendingWrite
 	var errs []error
-	for _, f := range changed {
+	for _, f := range files {
 		raw, err := os.ReadFile(f.path)
 		if err != nil {
-			return MigrationResult{}, fmt.Errorf("reading %s: %w", f.path, err)
+			return nil, fmt.Errorf("reading %s: %w", f.path, err)
 		}
 		old, err := schema.ParseTicketRaw(string(raw), f.path)
 		if err != nil {
-			return MigrationResult{}, fmt.Errorf("parsing %s: %w", f.path, err)
+			return nil, fmt.Errorf("parsing %s: %w", f.path, err)
 		}
 		fresh, notes := migrateTicket(old, f.mtime)
 		if err := schema.Validate(fresh); err != nil {
@@ -242,22 +274,14 @@ func writeMigration(files []migratedTicketFile) (MigrationResult, error) {
 		}
 		out, err := marshal(fresh, schema.ParseBody(string(raw)))
 		if err != nil {
-			return MigrationResult{}, fmt.Errorf("marshaling %s: %w", f.path, err)
+			return nil, fmt.Errorf("marshaling %s: %w", f.path, err)
 		}
 		pending = append(pending, pendingWrite{path: f.path, out: out, notes: notes})
 	}
 	if err := errors.Join(errs...); err != nil {
-		return MigrationResult{}, err
+		return nil, err
 	}
-
-	var result MigrationResult
-	for _, p := range pending {
-		if err := fsutil.WriteFileAtomic(p.path, p.out); err != nil {
-			return MigrationResult{}, fmt.Errorf("writing %s: %w", p.path, err)
-		}
-		result.Changes = append(result.Changes, tickets.MigrationChange{Path: p.path, Notes: p.notes})
-	}
-	return result, nil
+	return pending, nil
 }
 
 // The retired status values, named here rather than in schema: they are no

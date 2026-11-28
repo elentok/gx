@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync"
 	"testing"
 	"time"
@@ -78,6 +79,20 @@ func (f *restartFixture) post(t *testing.T, body string) (int, ops.RestartResult
 		}
 	}
 	return code, res
+}
+
+func TestNewRestartRequest_ListsFailingProjectsSortedAndNeverNil(t *testing.T) {
+	t.Parallel()
+	rep := ops.RestartCheckReport{NewVersion: "new-2", Config: ops.RestartCheckConfig{OK: true},
+		Projects: []ops.RestartCheckProject{{Name: "z"}, {Name: "ok", OK: true}, {Name: "a"}}}
+	want := ops.RestartRequest{NewVersion: "new-2", ConfigOK: true, FailingProjects: []string{"a", "z"}}
+	if got := ops.NewRestartRequest(rep); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
+	}
+	// The server decodes a JSON list, so none failing must not marshal as null.
+	if got := ops.NewRestartRequest(ops.RestartCheckReport{}).FailingProjects; got == nil {
+		t.Error("FailingProjects is nil, want an empty list")
+	}
 }
 
 func TestRestart_MatchingValuesStartTheDetachedRestartOnce(t *testing.T) {

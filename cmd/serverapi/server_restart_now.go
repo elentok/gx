@@ -65,22 +65,11 @@ func restartNow(ctx context.Context, cl *apiclient.Client) (ops.RestartResult, e
 	if rep.Status != ops.RestartCheckOK {
 		return ops.RestartResult{}, fmt.Errorf("restart check failed (%s): %s", rep.Status, rep.Error)
 	}
-	res, err := cl.Admin.Restart(ctx, restartRequestFor(rep))
+	res, err := cl.Admin.Restart(ctx, ops.NewRestartRequest(rep))
 	if err != nil {
 		return ops.RestartResult{}, fmt.Errorf("server restart failed: %w", err)
 	}
 	return res, nil
-}
-
-// restartRequestFor confirms the values a check showed.
-func restartRequestFor(rep ops.RestartCheckReport) ops.RestartRequest {
-	req := ops.RestartRequest{NewVersion: rep.NewVersion, ConfigOK: rep.Config.OK, FailingProjects: []string{}}
-	for _, p := range rep.Projects {
-		if !p.OK {
-			req.FailingProjects = append(req.FailingProjects, p.Name)
-		}
-	}
-	return req
 }
 
 func newServerRestartCheckCmd(d Deps) *cobra.Command {

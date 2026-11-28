@@ -1,5 +1,7 @@
 package ops
 
+import "slices"
+
 // Restart refusal reasons.
 const (
 	ReasonRestartChanged    = "changed"
@@ -13,6 +15,18 @@ type RestartRequest struct {
 	NewVersion      string   `json:"new_version"`
 	ConfigOK        bool     `json:"config_ok"`
 	FailingProjects []string `json:"failing_projects"`
+}
+
+// NewRestartRequest confirms the values a check showed.
+func NewRestartRequest(rep RestartCheckReport) RestartRequest {
+	failing := []string{}
+	for _, p := range rep.Projects {
+		if !p.OK {
+			failing = append(failing, p.Name)
+		}
+	}
+	slices.Sort(failing)
+	return RestartRequest{NewVersion: rep.NewVersion, ConfigOK: rep.Config.OK, FailingProjects: failing}
 }
 
 // RestartResult is the restart route's answer. A refusal is a result, not an
