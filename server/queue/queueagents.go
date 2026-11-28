@@ -12,9 +12,6 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// RunnerPTY is the Runner of a run hosted in a gx agent-holder pty.
-const RunnerPTY = "pty"
-
 // AgentIDPrefix keeps a Queue agent row's id apart from sessions-dir ids.
 const AgentIDPrefix = "queue-"
 
@@ -32,7 +29,7 @@ func (q *Queue) ListSessionsWithQueue() ([]wire.SessionInfo, error) {
 func (q *Queue) AgentRows() []wire.SessionInfo {
 	var rows []wire.SessionInfo
 	for _, t := range q.registry.List() {
-		if t.Runner != RunnerPTY || t.Watched {
+		if t.Runner != string(agentrunner.ChoicePTY) || t.Watched {
 			continue
 		}
 		if row, ok := q.queueAgentRow(t); ok {

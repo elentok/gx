@@ -8,7 +8,6 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/apiclient"
-	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -21,45 +20,31 @@ func NewAFK(d Deps) *cobra.Command {
 		Args:      cobra.MatchAll(cobra.MaximumNArgs(1), cobra.OnlyValidArgs),
 		ValidArgs: []string{"on", "off"},
 		RunE: func(c *cobra.Command, args []string) error {
-			ctx := c.Context()
-			if ctx == nil {
-				ctx = context.Background()
-			}
-			cl, err := d.Dial()()
-			if err != nil {
-				return err
-			}
-			return runAFK(ctx, cl, c.OutOrStdout(), jsonOut, args)
+			return runAFK(c.Context(), d.Dial(), c.OutOrStdout(), jsonOut, args)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }
 
-// runAFK mirrors runBudgetWrite; no args toggles.
-func runAFK(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, args []string) error {
+// runAFK sets AFK mode; no args toggles.
+func runAFK(ctx context.Context, dial func() (*apiclient.Client, error), w io.Writer, jsonOut bool, args []string) error {
 	var on *bool
 	if len(args) == 1 {
 		v := args[0] == "on"
 		on = &v
 	}
-	res, err := cl.Sessions.SetAFK(ctx, on)
-	switch {
-	case apiclient.IsNotRunning(err):
-		res = wire.AFKResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: "no server is running; start it with `gx server start`"}
-	case err != nil:
-		return fmt.Errorf("server write failed: %w", err)
-	}
-	if jsonOut {
-		return cmdbase.EncodeProvenanceRefusal(w, res, res.Refused)
-	}
-	if res.Refused {
-		return fmt.Errorf("refused (%s): %s", res.Reason, res.Message)
-	}
-	state := "off"
-	if res.AFK {
-		state = "on"
-	}
-	_, err = fmt.Fprintf(w, "afk %s\n", state)
-	return err
+	return runServerWrite(ctx, dial, w, jsonOut,
+		func(ctx context.Context, cl *apiclient.Client) (wire.AFKResult, error) {
+			return cl.Sessions.SetAFK(ctx, on)
+		},
+		func(r *wire.AFKResult) (*bool, *string, *string) { return &r.Refused, &r.Reason, &r.Message },
+		func(w io.Writer, r wire.AFKResult) error {
+			state := "off"
+			if r.AFK {
+				state = "on"
+			}
+			_, err := fmt.Fprintf(w, "afk %s\n", state)
+			return err
+		})
 }

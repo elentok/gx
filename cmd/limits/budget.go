@@ -86,32 +86,10 @@ func runBudgetOverride(dial func() (*apiclient.Client, error), c *cobra.Command,
 	})
 }
 
-// runBudgetWrite runs one budget write: with --json the result or refusal is
-// the output; otherwise a refusal is an error.
 func runBudgetWrite(dial func() (*apiclient.Client, error), c *cobra.Command, jsonOut bool, write func(context.Context, *apiclient.Client) (wire.BudgetResult, error)) error {
-	ctx := c.Context()
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	cl, err := dial()
-	if err != nil {
-		return err
-	}
-	res, err := write(ctx, cl)
-	switch {
-	case apiclient.IsNotRunning(err):
-		res = wire.BudgetResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: "no server is running; start it with `gx server start`"}
-	case err != nil:
-		return fmt.Errorf("server write failed: %w", err)
-	}
-	w := c.OutOrStdout()
-	if jsonOut {
-		return cmdbase.EncodeProvenanceRefusal(w, res, res.Refused)
-	}
-	if res.Refused {
-		return fmt.Errorf("refused (%s): %s", res.Reason, res.Message)
-	}
-	return printBudget(w, *res.Budget)
+	return runServerWrite(c.Context(), dial, c.OutOrStdout(), jsonOut, write,
+		func(r *wire.BudgetResult) (*bool, *string, *string) { return &r.Refused, &r.Reason, &r.Message },
+		func(w io.Writer, r wire.BudgetResult) error { return printBudget(w, *r.Budget) })
 }
 
 func printBudget(w io.Writer, b wire.BudgetStatus) error {

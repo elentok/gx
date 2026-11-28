@@ -259,7 +259,7 @@ func (l *Launcher) prepareAndLaunch(
 // finishRun waits for the agent to settle, then merges (or pauses) the ticket and
 // moves the root on: the next frontier ticket, or the root's completion.
 func (l *Launcher) finishRun(rc runContext) {
-	rc.one.Runner = rc.run.Runner
+	rc.one.Runner = agentrunner.Choice(rc.run.Runner)
 	rc.one.OnRateLimit = func(limited bool, resetAt time.Time) {
 		l.Registry.MarkRateLimit(rc.ticketAddr, limited, resetAt)
 	}

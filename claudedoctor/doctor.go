@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/nativerunner"
 )
 
@@ -32,7 +33,7 @@ const (
 )
 
 type Check struct {
-	Runner string // "headless" or "pty"
+	Runner agentrunner.Choice // headless or pty
 	Name   string
 	Mode   Mode
 	// Session names the canned session whose recording Run reads; "" for none.
@@ -68,11 +69,11 @@ type Input struct {
 }
 
 type Result struct {
-	Runner string `json:"runner"`
-	Name   string `json:"name"`
-	Mode   Mode   `json:"mode"`
-	Status Status `json:"status"`
-	Detail string `json:"detail"`
+	Runner agentrunner.Choice `json:"runner"`
+	Name   string             `json:"name"`
+	Mode   Mode               `json:"mode"`
+	Status Status             `json:"status"`
+	Detail string             `json:"detail"`
 }
 
 // Source supplies what the checks read: recorded fixtures, or a real claude
@@ -99,12 +100,12 @@ var ErrNoLiveSession = errors.New("no live driver for this session")
 
 // Table is the doctor's check list, in run order.
 var Table = append([]Check{
-	{Runner: "headless", Name: "claude-version", Mode: Fixture, Run: checkClaudeVersion},
+	{Runner: agentrunner.ChoiceHeadless, Name: "claude-version", Mode: Fixture, Run: checkClaudeVersion},
 }, append(headlessChecks, ptyChecks...)...)
 
 // Run runs runner's checks from table in order. A check whose dependency did
 // not pass is skipped rather than run.
-func Run(table []Check, runner string, src Source) []Result {
+func Run(table []Check, runner agentrunner.Choice, src Source) []Result {
 	var results []Result
 	status := map[string]Status{}
 	sessions := map[string]Recording{}

@@ -174,11 +174,11 @@ func liveTurn(env []string) ([]json.RawMessage, error) {
 // as in agentrunner.Select; only headless stays headless.
 func defaultDoctorRunner(agentRunner string) (runner, header string) {
 	if agentRunner == "" {
-		agentRunner = "auto"
+		agentRunner = string(agentrunner.ChoiceAuto)
 	}
-	runner = "pty"
-	if agentRunner == "headless" {
-		runner = "headless"
+	runner = string(agentrunner.ChoicePTY)
+	if agentRunner == string(agentrunner.ChoiceHeadless) {
+		runner = string(agentrunner.ChoiceHeadless)
 	}
 	return runner, fmt.Sprintf("runner: %s (agent-runner %s)", runner, agentRunner)
 }
@@ -192,7 +192,8 @@ func runClaudeDoctor(d Deps, opts claudeDoctorOptions, src claudedoctor.Source, 
 		}
 		opts.runner, runnerHeader = defaultDoctorRunner(cfg.AgentRunner)
 	}
-	if opts.runner != "headless" && opts.runner != "pty" {
+	runner := agentrunner.Choice(opts.runner)
+	if runner != agentrunner.ChoiceHeadless && runner != agentrunner.ChoicePTY {
 		return fmt.Errorf("unknown --runner %q (want headless or pty)", opts.runner)
 	}
 	if src.Live && claudedoctor.NewerThanFixtures(src.ClaudeVersion, fixtureVersion) {
@@ -203,7 +204,7 @@ func runClaudeDoctor(d Deps, opts claudeDoctorOptions, src claudedoctor.Source, 
 	if table == nil {
 		table = claudedoctor.Table
 	}
-	results := claudedoctor.Run(table, opts.runner, src)
+	results := claudedoctor.Run(table, runner, src)
 
 	if opts.json {
 		if results == nil {

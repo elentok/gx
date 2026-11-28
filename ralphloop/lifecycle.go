@@ -83,9 +83,9 @@ type OneIteration struct {
 	// StallNudgeDelay is how long an idle agent with no question and no finished
 	// report waits before the one stall nudge; zero sends none.
 	StallNudgeDelay time.Duration
-	// Runner is the name of the runner the agent runs on (agentrunner.Choice).
-	// It picks how a block pauses: see PausesAtOnce.
-	Runner string
+	// Runner is the runner the agent runs on. It picks how a block pauses: see
+	// PausesAtOnce.
+	Runner agentrunner.Choice
 	// SmartZone is the context-token ceiling the iteration's agent is held to,
 	// the same as the SmartZone run option; zero means agent.DefaultSmartZone.
 	SmartZone int
@@ -116,7 +116,7 @@ type OneIteration struct {
 // headless Claude agent's block is a tracker fact, not a pane guess. Every
 // other runner and agent dwells first, since its block is read off a screen.
 func (o OneIteration) PausesAtOnce() bool {
-	return o.Agent == agent.AgentClaude && o.Runner == string(agentrunner.ChoiceHeadless)
+	return o.Agent == agent.AgentClaude && o.Runner == agentrunner.ChoiceHeadless
 }
 
 func (o OneIteration) smartZone() int {

@@ -84,30 +84,14 @@ func printUsageSummary(w io.Writer, u wire.UsageSummary) error {
 	return nil
 }
 
-// runUsageOverride mirrors runBudgetWrite.
 func runUsageOverride(dial func() (*apiclient.Client, error), c *cobra.Command, harness string, jsonOut bool) error {
-	ctx := c.Context()
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	cl, err := dial()
-	if err != nil {
-		return err
-	}
-	res, err := cl.Admin.UsageOverride(ctx, harness)
-	switch {
-	case apiclient.IsNotRunning(err):
-		res = wire.UsageOverrideResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: "no server is running; start it with `gx server start`"}
-	case err != nil:
-		return fmt.Errorf("server write failed: %w", err)
-	}
-	w := c.OutOrStdout()
-	if jsonOut {
-		return cmdbase.EncodeProvenanceRefusal(w, res, res.Refused)
-	}
-	if res.Refused {
-		return fmt.Errorf("refused (%s): %s", res.Reason, res.Message)
-	}
-	_, err = fmt.Fprintf(w, "usage gate lifted for the %s window until %s\n", strings.Join(res.Windows, " and "), res.Until.UTC().Format(time.RFC3339))
-	return err
+	return runServerWrite(c.Context(), dial, c.OutOrStdout(), jsonOut,
+		func(ctx context.Context, cl *apiclient.Client) (wire.UsageOverrideResult, error) {
+			return cl.Admin.UsageOverride(ctx, harness)
+		},
+		func(r *wire.UsageOverrideResult) (*bool, *string, *string) { return &r.Refused, &r.Reason, &r.Message },
+		func(w io.Writer, r wire.UsageOverrideResult) error {
+			_, err := fmt.Fprintf(w, "usage gate lifted for the %s window until %s\n", strings.Join(r.Windows, " and "), r.Until.UTC().Format(time.RFC3339))
+			return err
+		})
 }

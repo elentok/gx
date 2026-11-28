@@ -22,20 +22,20 @@ import (
 // live checks need a real claude process or the filesystem it writes to.
 
 var headlessChecks = []Check{
-	{Runner: "headless", Name: "init-capabilities", Mode: Fixture, Session: "turn", Run: checkInitCapabilities},
-	{Runner: "headless", Name: "session-id-honored", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkSessionID},
-	{Runner: "headless", Name: "transcript-written", Mode: Live, Session: "turn", DependsOn: []string{"session-id-honored"}, Run: checkTranscriptWritten},
-	{Runner: "headless", Name: "rate-limit-event", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkRateLimitEvent},
-	{Runner: "headless", Name: "command-lifecycle", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkCommandLifecycle},
-	{Runner: "headless", Name: "permission-request-answer", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermission},
-	{Runner: "headless", Name: "permission-request-shape", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermissionRequestShape},
-	{Runner: "headless", Name: "permission-request-blocks", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermissionBlocks},
-	{Runner: "headless", Name: "requires-action-blocks", Mode: Fixture, Session: "requires-action", DependsOn: []string{"init-capabilities"}, Run: checkRequiresActionBlocks},
-	{Runner: "headless", Name: "interrupt", Mode: Fixture, Session: "interrupt", DependsOn: []string{"init-capabilities"}, Run: checkInterrupt},
-	{Runner: "headless", Name: "compact-same-session", Mode: Fixture, Session: "compact", DependsOn: []string{"init-capabilities"}, Run: checkCompact},
-	{Runner: "headless", Name: "survives-launcher-exit", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkSurvivesLauncherExit},
-	{Runner: "headless", Name: "survives-launchctl-kickstart", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkSurvivesKickstart},
-	{Runner: "headless", Name: "print-mode-hooks-blocked", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkPrintModeHooksBlocked},
+	{Runner: agentrunner.ChoiceHeadless, Name: "init-capabilities", Mode: Fixture, Session: "turn", Run: checkInitCapabilities},
+	{Runner: agentrunner.ChoiceHeadless, Name: "session-id-honored", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkSessionID},
+	{Runner: agentrunner.ChoiceHeadless, Name: "transcript-written", Mode: Live, Session: "turn", DependsOn: []string{"session-id-honored"}, Run: checkTranscriptWritten},
+	{Runner: agentrunner.ChoiceHeadless, Name: "rate-limit-event", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkRateLimitEvent},
+	{Runner: agentrunner.ChoiceHeadless, Name: "command-lifecycle", Mode: Fixture, Session: "turn", DependsOn: []string{"init-capabilities"}, Run: checkCommandLifecycle},
+	{Runner: agentrunner.ChoiceHeadless, Name: "permission-request-answer", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermission},
+	{Runner: agentrunner.ChoiceHeadless, Name: "permission-request-shape", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermissionRequestShape},
+	{Runner: agentrunner.ChoiceHeadless, Name: "permission-request-blocks", Mode: Fixture, Session: "permission", DependsOn: []string{"init-capabilities"}, Run: checkPermissionBlocks},
+	{Runner: agentrunner.ChoiceHeadless, Name: "requires-action-blocks", Mode: Fixture, Session: "requires-action", DependsOn: []string{"init-capabilities"}, Run: checkRequiresActionBlocks},
+	{Runner: agentrunner.ChoiceHeadless, Name: "interrupt", Mode: Fixture, Session: "interrupt", DependsOn: []string{"init-capabilities"}, Run: checkInterrupt},
+	{Runner: agentrunner.ChoiceHeadless, Name: "compact-same-session", Mode: Fixture, Session: "compact", DependsOn: []string{"init-capabilities"}, Run: checkCompact},
+	{Runner: agentrunner.ChoiceHeadless, Name: "survives-launcher-exit", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkSurvivesLauncherExit},
+	{Runner: agentrunner.ChoiceHeadless, Name: "survives-launchctl-kickstart", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkSurvivesKickstart},
+	{Runner: agentrunner.ChoiceHeadless, Name: "print-mode-hooks-blocked", Mode: Live, DependsOn: []string{"claude-version"}, Run: checkPrintModeHooksBlocked},
 }
 
 // doctorEvent holds the stream-json fields the checks read; anything else in

@@ -24,7 +24,7 @@ import (
 )
 
 // ptyRunnerName is the Runner value a pty agent records in meta.json.
-const ptyRunnerName = "pty"
+const ptyRunnerName = string(agentrunner.ChoicePTY)
 
 // Pty runs interactive claude in a pty owned by a `gx agent-holder` process,
 // started in its own session so it outlives the server. The holder serves

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/screen"
 	"github.com/elentok/gx/harness"
@@ -16,14 +17,14 @@ import (
 )
 
 var ptyChecks = []Check{
-	{Runner: "pty", Name: "pid-status", Mode: Fixture, Session: "pty-status", Run: checkPidStatus},
-	{Runner: "pty", Name: "trust-screen", Mode: Fixture, Session: "pty-trust", Run: checkTrustScreen},
-	{Runner: "pty", Name: "composer-marker", Mode: Fixture, Session: "pty-startup", Run: checkComposerMarker},
-	{Runner: "pty", Name: "permission-dialog", Mode: Fixture, Session: "pty-dialog", Run: checkPermissionDialog},
-	{Runner: "pty", Name: "rate-limit-transcript", Mode: Fixture, Session: "pty-rate-limit", Run: checkRateLimitTranscript},
-	{Runner: "pty", Name: "image-paste", Mode: Fixture, Session: "pty-image-paste", Run: checkImagePaste},
-	{Runner: "pty", Name: "image-paste-slash-record", Mode: Live, Session: "pty-image-slash", Run: checkImageSlash},
-	{Runner: "pty", Name: "holder-survives-kickstart", Mode: Live, SkipIf: notGxExecutable, Run: checkHolderSurvivesKickstart},
+	{Runner: agentrunner.ChoicePTY, Name: "pid-status", Mode: Fixture, Session: "pty-status", Run: checkPidStatus},
+	{Runner: agentrunner.ChoicePTY, Name: "trust-screen", Mode: Fixture, Session: "pty-trust", Run: checkTrustScreen},
+	{Runner: agentrunner.ChoicePTY, Name: "composer-marker", Mode: Fixture, Session: "pty-startup", Run: checkComposerMarker},
+	{Runner: agentrunner.ChoicePTY, Name: "permission-dialog", Mode: Fixture, Session: "pty-dialog", Run: checkPermissionDialog},
+	{Runner: agentrunner.ChoicePTY, Name: "rate-limit-transcript", Mode: Fixture, Session: "pty-rate-limit", Run: checkRateLimitTranscript},
+	{Runner: agentrunner.ChoicePTY, Name: "image-paste", Mode: Fixture, Session: "pty-image-paste", Run: checkImagePaste},
+	{Runner: agentrunner.ChoicePTY, Name: "image-paste-slash-record", Mode: Live, Session: "pty-image-slash", Run: checkImageSlash},
+	{Runner: agentrunner.ChoicePTY, Name: "holder-survives-kickstart", Mode: Live, SkipIf: notGxExecutable, Run: checkHolderSurvivesKickstart},
 }
 
 // notGxExecutable explains why the holder check cannot run: it launches

@@ -92,7 +92,7 @@ var ErrBlockedPanePaused = errors.New("iteration paused: pane blocked on an unan
 // This whole gate rests on the runner's blocked state: for PTY Claude the pid
 // status `waiting`, for headless a pending permission request. That state can
 // silently regress on a Claude Code upgrade; `gx claude doctor` checks it.
-func DwellThenPauseBlocked(d deps.Deps, p LaunchParams, runner, sessionID string) (reason string, paused bool, err error) {
+func DwellThenPauseBlocked(d deps.Deps, p LaunchParams, runner agentrunner.Choice, sessionID string) (reason string, paused bool, err error) {
 	d.Sleep(BlockedDwellMs * time.Millisecond)
 
 	st, err := d.Runner.Status(p.SessionOrDefault())
@@ -113,7 +113,7 @@ func DwellThenPauseBlocked(d deps.Deps, p LaunchParams, runner, sessionID string
 	if st.BlockedReason != "" {
 		how = "answer it with `gx server agents answer`, or in the pane"
 	}
-	if runner == string(agentrunner.ChoicePTY) {
+	if runner == agentrunner.ChoicePTY {
 		how = "press Approve or Deny on the card, press Retry when it has no card, answer with `gx server agents answer`, or type in the Agents tab live panel"
 	}
 	reason = fmt.Sprintf("%s is blocked on a prompt gx did not send; %s", p.Label, how)

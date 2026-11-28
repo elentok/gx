@@ -25,7 +25,7 @@ import (
 )
 
 // runnerName is the Runner value recorded in meta.json.
-const runnerName = "headless"
+const runnerName = string(agentrunner.ChoiceHeadless)
 
 // Headless agent directory layout, shared with reattach.
 const (
@@ -687,7 +687,7 @@ func (h *Headless) RateLimit(s agentrunner.Session) (time.Time, bool, error) {
 	return ss.track.resetAt, !ss.track.resetAt.IsZero(), nil
 }
 
-func (h *Headless) Name() string { return string(agentrunner.ChoiceHeadless) }
+func (h *Headless) Name() string { return runnerName }
 
 // Answer replies to the open permission request. Text is the reason shown to
 // claude when denying; an allow ignores it. gx never answers on its own.

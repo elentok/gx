@@ -196,7 +196,7 @@ func codexBlockedLimitFixture(t *testing.T, onReset func(r *runnerfake.Runner)) 
 		r.SetState("iter-01", agentrunner.StateBlocked, "Approve command?")
 		r.SetRateLimit("iter-01", rateLimitClock.Add(time.Minute))
 	}, func(*runnerfake.Runner, int) {})
-	one.Agent, one.Runner = agent.AgentCodex, string(agentrunner.ChoicePTY)
+	one.Agent, one.Runner = agent.AgentCodex, agentrunner.ChoicePTY
 	d.Sleep = func(dur time.Duration) {
 		*sleeps = append(*sleeps, dur)
 		r.SetRateLimit("iter-01", time.Time{})
@@ -254,7 +254,7 @@ func TestWaitIterationFinished_RateLimitedBlockedAgentHolds(t *testing.T) {
 		r.SetState("iter-01", agentrunner.StateBlocked, "usage limit")
 		r.SetRateLimit("iter-01", rateLimitClock.Add(time.Minute))
 	}, func(*runnerfake.Runner, int) {})
-	one.Agent, one.Runner = agent.AgentClaude, string(agentrunner.ChoiceHeadless)
+	one.Agent, one.Runner = agent.AgentClaude, agentrunner.ChoiceHeadless
 	d.Sleep = func(dur time.Duration) {
 		*sleeps = append(*sleeps, dur)
 		r.SetState("iter-01", agentrunner.StateIdle, "")

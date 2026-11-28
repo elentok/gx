@@ -62,7 +62,7 @@ func (s *Scheduler) LiveIteration(address string) (ticketwrite.LiveIter, bool) {
 	}
 	_, branch, worktree := worktree.IterationIdentity(a.Epic, a.ID, s.Projects.WorktreeDir(a.Project))
 	it := wire.IterationInfo{Address: address, Worktree: worktree, Branch: branch, Session: sess.SessionID, Runner: runner.Name()}
-	if runner.Name() == queue.RunnerPTY {
+	if runner.Name() == string(agentrunner.ChoicePTY) {
 		it.QueueAgent = queue.AgentIDPrefix + runs.IterationLabel(address)
 	}
 	if run, ok := s.Registry.RunOf(address); ok {

@@ -736,7 +736,7 @@ func TestMergeBuilt_LockHeld_LogsDeferredOncePerEpisode(t *testing.T) {
 
 // blockedWaitFixture is a blocked agent on the named runner; onSleep runs when
 // the loop sleeps (the dwell).
-func blockedWaitFixture(t *testing.T, agent agent.AgentKind, runner string, onSleep func(*runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
+func blockedWaitFixture(t *testing.T, agent agent.AgentKind, runner agentrunner.Choice, onSleep func(*runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
 	t.Helper()
 	d, r, one, sleeps := stallNudgeFixture(t, "", 0)
 	one.Agent, one.Runner = agent, runner
@@ -756,7 +756,7 @@ func waitBlocked(t *testing.T, d deps.Deps, one OneIteration) error {
 }
 
 func TestWaitIterationFinished_HeadlessBlockedPausesAtOnce(t *testing.T) {
-	d, _, one, sleeps := blockedWaitFixture(t, agent.AgentClaude, string(agentrunner.ChoiceHeadless), nil)
+	d, _, one, sleeps := blockedWaitFixture(t, agent.AgentClaude, agentrunner.ChoiceHeadless, nil)
 	var paused *supervise.BlockedPausedError
 	if err := waitBlocked(t, d, one); !errors.As(err, &paused) {
 		t.Fatalf("err = %v, want *supervise.BlockedPausedError", err)
@@ -770,11 +770,11 @@ func TestWaitIterationFinished_DwellingRunnersPauseOnlyIfStillBlocked(t *testing
 	cases := []struct {
 		name   string
 		agent  agent.AgentKind
-		runner string
+		runner agentrunner.Choice
 		want   []string
 	}{
-		{"pty claude", agent.AgentClaude, "pty", []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
-		{"pty codex", agent.AgentCodex, "pty", []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
+		{"pty claude", agent.AgentClaude, agentrunner.ChoicePTY, []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
+		{"pty codex", agent.AgentCodex, agentrunner.ChoicePTY, []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name+" still blocked", func(t *testing.T) {
