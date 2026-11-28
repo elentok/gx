@@ -129,8 +129,10 @@ A new config key must reach the settings page or be excluded with a reason:
   - e2e flows: `gx brief -C webui playwright disk.e2e.ts 76 77`. Bare flow numbers become one `-g`
     pattern. Never write `-g "^76\."`: Playwright matches `-g` against `[project] › file › title`,
     so a `^` anchor finds no tests. It adds the config and the line reporter, and runs
-    `make web-build` only when `webui/dist/index.html` is missing. `--help` prints usage; `--list`
-    shows flow titles.
+    `make web-build` only when `webui/dist/index.html` is missing, while `make web-e2e` always
+    rebuilds. `--help` prints usage; `--list` shows flow titles.
+    `gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`, because pnpm can drop the filter
+    and run every flow.
 - Holder-socket tests (anything that binds `holder.sock`) use `shortTempDir` in `nativerunner` and
   `nativerunner/holder` tests. Rule: socket paths in `skills/gx-go-tests/SKILL.md`.
 - Tests build repos with `testutil.TempRepo`. Rule: real machine state in `skills/gx-go-tests/SKILL.md`.
@@ -444,7 +446,8 @@ Web checks:
   listed file is gone or has no exported types, or an exported type sits in an unlisted file and is
   not in the shared `notGenerated` list. The second fails when a type name is declared twice across
   the generated files.
-- Run e2e with `make web-e2e`. It rebuilds the web bundle first. `pnpm e2e` does not rebuild.
+- Run e2e with `make web-e2e`. It rebuilds the web bundle first. The guard refuses the `pnpm` form,
+  which does not rebuild.
 
 ## UI
 

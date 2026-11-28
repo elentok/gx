@@ -26,6 +26,11 @@ var (
 	// pipedBrief matches `gx brief ...` or `gx check ...` piped into tail, head or cut.
 	// The span before the pipe stops at command separators but keeps `2>&1` and `&>`.
 	pipedBrief = regexp.MustCompile(`\bgx\s+(?:-\S+\s+)*(?:brief|check)\b(?:[^\n|&;]|>&|&>)*\|\s*(?:tail|head|cut)\b`)
+	// pnpmE2E matches a pnpm run of the `e2e` package script. pnpm must be in
+	// command position, so a search for the words is not a match.
+	pnpmE2E = regexp.MustCompile(`(?m)(?:^|[;&|(])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|time|timeout[ \t]+\S+)[ \t]+)*` +
+		`pnpm(?:[ \t]+(?:(?:-C|-F|--dir|--filter)[ \t]+\S+|-[^\s;&|]+))*` +
+		`(?:[ \t]+run(?:-script)?(?:[ \t]+-[^\s;&|]+)*)?[ \t]+e2e(?:$|[\s;&|)<>])`)
 )
 
 // withoutHeredocBodies drops the lines a heredoc feeds to stdin, keeping the
@@ -100,8 +105,9 @@ func withoutQuotedText(command string) string {
 }
 
 // guardBashCommand returns why command must not run, or "" when it may.
-// It blocks the ways agents edit files that bypass Edit's staleness check:
-// sed -i, heredocs redirected into a file, and interpreter heredoc scripts.
+// It blocks the ways agents edit files that bypass Edit's staleness check
+// (sed -i, heredocs redirected into a file, interpreter heredoc scripts), and
+// commands that waste a run: a piped gx brief and the pnpm e2e script.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
 }
@@ -114,6 +120,8 @@ func guardBashReason(command, editTool string) string {
 		// Claude Code shows a hook's stderr only on a blocking exit, so the
 		// warning is a refusal; the unpiped command passes.
 		return "gx brief and gx check already print the result and the log path, so no extra pipe is needed. A pipe into tail, head or cut hides the exit code and the log path. Run the command again without the pipe."
+	case pnpmE2E.MatchString(withoutQuotedText(withoutHeredocBodies(command))):
+		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):

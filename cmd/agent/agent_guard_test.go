@@ -39,6 +39,55 @@ func TestGuardBashCommand_PipedBriefIsRefusedWithTheLogPathHint(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_PnpmE2EScriptIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{
+		"pnpm e2e",
+		"pnpm run e2e",
+		`pnpm run e2e -- disk.e2e.ts -g "76"`,
+		"pnpm -C webui e2e",
+		"pnpm --dir webui run e2e",
+		"pnpm --dir=webui -s run e2e",
+		"pnpm --filter webui run -s e2e",
+		"cd webui && pnpm e2e",
+		"cd webui; pnpm run e2e",
+		"cd webui\npnpm run e2e",
+		"(cd webui && CI=1 timeout 600 pnpm e2e)",
+		"pnpm e2e|cat",
+	} {
+		for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+			got := guardBashReason(command, editTool)
+			for _, want := range []string{"every flow", "gx brief -C <web dir> playwright <file> <flow numbers>", "--all"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("guardBashReason(%q) = %q, want it to hold %q", command, got, want)
+				}
+			}
+			if strings.Contains(got, editTool) {
+				t.Errorf("guardBashReason(%q) = %q, want no edit hint", command, got)
+			}
+		}
+	}
+	for _, command := range []string{
+		"pnpm run test",
+		"pnpm -s test e2e",
+		"pnpm run e2e:report",
+		"pnpm exec vitest e2e",
+		"pnpm run\ne2e",
+		"pnpm install && ls e2e",
+		"make web-e2e",
+		"gx brief -C webui playwright disk.e2e.ts 76",
+		"rg 'pnpm e2e' .",
+		"rg -n pnpm e2e",
+		`git commit -m "refuse pnpm run e2e"`,
+		"git commit -m \"subj\n\npnpm e2e is refused\"",
+		"gx tickets section 1/2 Notes - <<'EOF'\npnpm run e2e\nEOF",
+	} {
+		if got := guardBashCommand(command); got != "" {
+			t.Errorf("guardBashCommand(%q) = %q, want it allowed", command, got)
+		}
+	}
+}
+
 func TestGuardBashCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

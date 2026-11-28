@@ -31,6 +31,12 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
    While a `gx check` runs in the background, start no other test, build or e2e run until it ends
    (see [gx-verify-epic](../gx-verify-epic/SKILL.md)).
 
+## One e2e flow
+
+Run it with `gx brief -C <web dir> playwright <file> <flow numbers>` (`--all` runs the whole suite).
+Do not run the `pnpm` e2e script (`pnpm e2e`, `pnpm run e2e`): pnpm can drop the filter, and then
+every flow runs. `gx agent guard-bash` refuses it.
+
 ## Boundaries
 
 - Do not run whole-repo build, lint, format, or test commands unless the user explicitly asks.

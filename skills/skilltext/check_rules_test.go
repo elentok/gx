@@ -79,6 +79,14 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify", "gx-verify/SKILL.md", []string{
 			"gx check --staged", "`0`: pass", "`1`: fail", "`2`: could not run", "`3`: no applicable checks",
 		}},
+		{"verify single e2e flow", "gx-verify/SKILL.md", []string{
+			"gx brief -C <web dir> playwright <file> <flow numbers>", "`--all`", "`pnpm` e2e script", "`gx agent guard-bash`",
+		}},
+		{"index pnpm e2e refused", "../.ai/index.md", []string{
+			"`gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`",
+			"The guard refuses the `pnpm` form",
+			"only when `webui/dist/index.html` is missing, while `make web-e2e` always rebuilds",
+		}},
 		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
 		{"merge branch faults", "gx-merge/SKILL.md", []string{
 			"### Guard failure", "Fix guards after rebase onto <target>", "A mechanical move is not a design choice",
