@@ -485,16 +485,19 @@ type QuestionCardOption struct {
 // QuestionCardQuestion is one question of a card. Kind is yes-no, options,
 // multi-select or text; Note says why a question fell back to text.
 type QuestionCardQuestion struct {
-	Kind        string               `json:"kind"`
-	Label       string               `json:"label,omitempty"`
-	Title       string               `json:"title"`
-	Body        string               `json:"body"`
-	Yes         string               `json:"yes,omitempty"`
-	No          string               `json:"no,omitempty"`
-	Options     []QuestionCardOption `json:"options,omitempty"`
-	Recommended string               `json:"recommended,omitempty"`
-	Links       []QuestionLink       `json:"links,omitempty"`
-	Note        string               `json:"note,omitempty"`
+	Kind    string               `json:"kind"`
+	Label   string               `json:"label,omitempty"`
+	Title   string               `json:"title"`
+	Body    string               `json:"body"`
+	Yes     string               `json:"yes,omitempty"`
+	No      string               `json:"no,omitempty"`
+	Options []QuestionCardOption `json:"options,omitempty"`
+	// Highlighted is the id of the option whose preview a preview card read off
+	// the screen shows, as only that preview is drawn.
+	Highlighted string         `json:"highlighted,omitempty"`
+	Recommended string         `json:"recommended,omitempty"`
+	Links       []QuestionLink `json:"links,omitempty"`
+	Note        string         `json:"note,omitempty"`
 	// Question is a Codex question's raw text, without the header the Title
 	// carries. Not shown; the answer check compares it with the screen.
 	Question string `json:"question,omitempty"`

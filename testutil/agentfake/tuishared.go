@@ -132,8 +132,9 @@ type AskOption struct {
 }
 
 // AskScreen is an AskUserQuestion dialog with no hook: the TUI fake draws the
-// real layouts, takes the keys claude takes (arrows, digits, Enter, Esc and
-// typed text) and writes what it did to files, so a test can read the keys.
+// real layouts (the preview one for a single-select question with a preview),
+// takes the keys claude takes (arrows, digits, Enter, Esc and typed text) and
+// writes what it did to files, so a test can read the keys.
 type AskScreen struct {
 	Questions []AskQuestion `json:"questions"`
 	// KeysFile receives one line per key read: "down", "up", "enter", "esc", or

@@ -9,6 +9,33 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 )
 
+func TestAskScreen_PreviewRowsParseWithTheCursor(t *testing.T) {
+	t.Parallel()
+	q := AskQuestion{Header: "Layout", Question: "Which layout?", Options: []AskOption{
+		{Label: "Sidebar", Preview: "one\n  two\nthree\nfour\nfive"},
+		{Label: "Grid", Preview: "cells"},
+	}}
+	u := &askUI{spec: AskScreen{Questions: []AskQuestion{q}}, done: make([]bool, 1), typed: make([]string, 1), checked: [][]bool{make([]bool, 3)}}
+	for _, tc := range []struct {
+		move, highlighted int
+		cursor            claudeui.AskCursor
+	}{
+		{0, 0, claudeui.AskCursorOption},
+		{1, 1, claudeui.AskCursorOption},
+		{1, 1, claudeui.AskCursorChat},
+		{1, 1, claudeui.AskCursorChat},
+		{-1, 1, claudeui.AskCursorOption},
+		{-1, 0, claudeui.AskCursorOption},
+	} {
+		u.move(tc.move)
+		d, ok := claudeui.ParseAskDialog(u.rows())
+		if !ok || d.Preview == nil || len(d.Options) != 2 || d.Cursor != tc.cursor ||
+			d.Preview.Highlighted != tc.highlighted || d.Preview.Text != q.Options[tc.highlighted].Preview {
+			t.Errorf("after move %d: parsed %+v %+v, %v from %q", tc.move, d, d.Preview, ok, u.rows())
+		}
+	}
+}
+
 func TestAskScreen_RowsParseAsTheRealDialog(t *testing.T) {
 	t.Parallel()
 	opts := []AskOption{{Label: "S", Description: "about S"}, {Label: "M"}}

@@ -34,8 +34,7 @@ func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.Que
 		return nil
 	}
 	d, ok := claudeui.ParseAskDialog(rows)
-	// No card yet for the preview layout: a card cannot show or answer it.
-	if !ok || d.Preview != nil || c.src.AskReleased(m.ID, d.Question) {
+	if !ok || c.src.AskReleased(m.ID, d.Question) {
 		return nil
 	}
 	return ClaudeFallbackCard(d, personTurns(snap.Msgs))
@@ -44,7 +43,8 @@ func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.Que
 // ClaudeFallbackCard is the dialog on screen as a claude-dialog card with no
 // note field. Its id holds the dialog id, the turn and a hash of the whole
 // block, so the same dialog on a later turn, or after an answer changed the
-// block, is a new card. An option's id is its 1-based position.
+// block, is a new card. A preview and the highlight follow the terminal cursor,
+// so they stay out of the hash. An option's id is its 1-based position.
 func ClaudeFallbackCard(d claudeui.AskDialog, turn int) []wire.QuestionCard {
 	q := wire.QuestionCardQuestion{Kind: "options", Title: d.Question}
 	if d.Review {
@@ -61,6 +61,9 @@ func ClaudeFallbackCard(d claudeui.AskDialog, turn int) []wire.QuestionCard {
 		opt := wire.QuestionCardOption{ID: strconv.Itoa(i + 1), Label: o.Label, Description: o.Description, Text: o.Other}
 		if o.Other {
 			opt.Label, opt.ID = "Other", "other"
+		}
+		if d.Preview != nil && i == d.Preview.Highlighted {
+			opt.Preview, q.Highlighted = d.Preview.Text, opt.ID
 		}
 		q.Options = append(q.Options, opt)
 		hashed = append(hashed, o.Label, o.Description, strconv.FormatBool(o.Checked))

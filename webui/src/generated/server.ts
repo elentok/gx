@@ -3088,6 +3088,11 @@ export interface QuestionCardQuestion {
   yes?: string;
   no?: string;
   options?: QuestionCardOption[];
+  /**
+   * Highlighted is the id of the option whose preview a preview card read off
+   * the screen shows, as only that preview is drawn.
+   */
+  highlighted?: string;
   recommended?: string;
   links?: QuestionLink[];
   note?: string;

@@ -6,9 +6,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // askUI is the live state of an AskScreen.
@@ -129,7 +132,19 @@ func (u *askUI) advanceRow() int {
 	return -1
 }
 
-func (u *askUI) chatRow() int { return u.other() + 1 + btoi(u.q().MultiSelect) }
+// preview says the current question takes claude's preview layout, which has no
+// free-text row.
+func (u *askUI) preview() bool {
+	q := u.q()
+	return !q.MultiSelect && slices.ContainsFunc(q.Options, func(o AskOption) bool { return o.Preview != "" })
+}
+
+func (u *askUI) chatRow() int {
+	if u.preview() {
+		return len(u.q().Options)
+	}
+	return u.other() + 1 + btoi(u.q().MultiSelect)
+}
 
 func btoi(b bool) int {
 	if b {
@@ -278,6 +293,9 @@ func (u *askUI) dialogRows() []string {
 	if u.review() {
 		return u.reviewRows()
 	}
+	if u.preview() {
+		return u.previewRows()
+	}
 	q := u.q()
 	rows := []string{u.tabBar(), "", q.Question}
 	cursor := func(i int) string {
@@ -320,6 +338,67 @@ func (u *askUI) dialogRows() []string {
 		fmt.Sprintf("%s%d. Chat about this", cursor(chat), u.other()+2),
 		"",
 		"Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
+	)
+}
+
+// previewRows draws the preview layout: the options beside a box with the
+// preview of the option last under the cursor, which keeps its ❯ while the
+// cursor is on the chat row.
+func (u *askUI) previewRows() []string {
+	q := u.q()
+	highlighted := min(u.pos, len(q.Options)-1)
+	var left []string
+	for i, o := range q.Options {
+		mark := "  "
+		if i == highlighted {
+			mark = "❯ "
+		}
+		left = append(left, fmt.Sprintf("%s%d. %s", mark, i+1, o.Label))
+	}
+	leftWidth, boxWidth := 0, 0
+	for _, l := range left {
+		leftWidth = max(leftWidth, ansi.StringWidth(l)+4)
+	}
+	for _, o := range q.Options {
+		for _, l := range strings.Split(o.Preview, "\n") {
+			boxWidth = max(boxWidth, ansi.StringWidth(l)+2)
+		}
+	}
+	pad := func(s string, width int) string { return s + strings.Repeat(" ", width-ansi.StringWidth(s)) }
+	box := []string{"┌" + strings.Repeat("─", boxWidth) + "┐"}
+	for _, l := range strings.Split(q.Options[highlighted].Preview, "\n") {
+		box = append(box, "│"+pad(" "+l, boxWidth)+"│")
+	}
+	box = append(box, "└"+strings.Repeat("─", boxWidth)+"┘")
+
+	// One question has no arrows and no Submit tab.
+	bar := " ☐ " + cmpHeader(q, 0)
+	if len(u.spec.Questions) > 1 {
+		bar = u.tabBar()
+	}
+	rows := []string{bar, "", q.Question, ""}
+	for i := range max(len(left), len(box)) {
+		var l, b string
+		if i < len(left) {
+			l = left[i]
+		}
+		if i < len(box) {
+			b = box[i]
+		}
+		rows = append(rows, strings.TrimRight(pad(l, leftWidth)+b, " "))
+	}
+	chat := "  Chat about this"
+	if u.pos == u.chatRow() {
+		chat = "❯ Chat about this"
+	}
+	return append(rows,
+		"",
+		strings.Repeat(" ", leftWidth)+"Notes: press n to add notes",
+		"",
+		"────────────",
+		chat,
+		"",
+		"Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel",
 	)
 }
 
