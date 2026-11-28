@@ -4,6 +4,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/triage"
 )
 
 // SubagentsShapes are the --shape names of the subagents scenario; the first is
@@ -44,5 +45,24 @@ func SubagentsScenario(shape string) (Scenario, bool) {
 	session.NoTranscript = shape == "parent-gone"
 	session.Crash = shape == "exited"
 	scenario.DesignSteps, scenario.Sessions = designSteps, []SessionSpec{session}
+	if shape == SubagentsShapes[0] {
+		withTriageSubagent(&scenario)
+	}
 	return scenario, true
+}
+
+// withTriageSubagent adds a Working Triage session with one finished subagent,
+// for the call link on a third page.
+func withTriageSubagent(sc *Scenario) {
+	session := bgClaudeSession("", "", agentfake.ChatSlowMarker+" triage", 0, bgSeed(bgtx.TriageSubagent, func(s *bgtx.Seed) {
+		s.Ready = []string{bgtx.SubTriageDesc}
+		s.Calls = map[string]string{bgtx.TriageCallName: bgtx.SubTriageCall}
+	}))
+	session.Triage = project
+	sc.Sessions = append(sc.Sessions, session)
+	sc.Epics = append(sc.Epics, followUps(project, 1, 0))
+	sc.Triage = []TriageSeed{{project, func(rec *triage.Record) {
+		planned(rec, nil)
+		rec.Step = tickets.StepRoute
+	}}}
 }

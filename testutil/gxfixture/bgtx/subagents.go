@@ -55,6 +55,12 @@ const (
 	SubStringFileKey   = "subagent-string-file"
 	SubStringMetaKey   = "subagent-string-meta"
 
+	// The claude shape's Triage session and its one finished subagent.
+	SubTriageCall  = "toolu_sub_triage"
+	SubTriageAgent = "a5ub0013"
+	SubTriageDesc  = "Verify the open follow-ups"
+	TriageCallName = "triage" // the name of SubTriageCall in that session's Seed.Calls
+
 	// The file-call shape: one subagent reading a file inside the session's
 	// directory, one editing a file with a long path outside it.
 	SubReadCall  = "toolu_sub_read"
@@ -300,17 +306,27 @@ func (b *Lines) subOpenCall(ago time.Duration, useID, id, desc, tool, filePath, 
 	b.subagentCall(ago, useID, id, desc, false, file, fileKey, metaKey)
 }
 
-// subFinished is a subagent whose file ends with its handback and whose parent
-// call has the result.
 func (b *Lines) subFinished(ago time.Duration) {
+	b.subHandedBack(ago, SubFinishedCall, SubFinishedAgent, SubFinishedDesc, SubFinishedFileKey, SubFinishedMetaKey)
+}
+
+// TriageSubagent is the lines of the claude shape's Triage session. Its files
+// take no key: TaskFiles names the Design session's.
+func TriageSubagent(b *Lines) {
+	b.subHandedBack(2*minute, SubTriageCall, SubTriageAgent, SubTriageDesc, "", "")
+}
+
+// subHandedBack is a subagent whose file ends with its handback and whose parent
+// call has the result.
+func (b *Lines) subHandedBack(ago time.Duration, useID, id, desc, fileKey, metaKey string) {
 	file := []string{
 		subAssistant("msg_f1", 800, 60, toolUse("toolu_f1", "Read", map[string]any{"file_path": "server/wire/sessions.go"})),
 		subResult("toolu_f1", "package wire", nil),
 		subAssistant("msg_f2", 1400, 90, toolUse("toolu_f2", "SubagentHandback", map[string]any{"message": SubHandback})),
 		subResult("toolu_f2", "Handback delivered", nil),
 	}
-	b.subagentCall(ago, SubFinishedCall, SubFinishedAgent, SubFinishedDesc, true, file, SubFinishedFileKey, SubFinishedMetaKey)
-	b.result(ago-time.Minute, SubFinishedCall, SubHandback, map[string]any{"status": "completed", "agentId": SubFinishedAgent, "resolvedModel": model})
+	b.subagentCall(ago, useID, id, desc, true, file, fileKey, metaKey)
+	b.result(ago-time.Minute, useID, SubHandback, map[string]any{"status": "completed", "agentId": id, "resolvedModel": model})
 }
 
 // subMissing is a finished call whose subagent file is not on disk.

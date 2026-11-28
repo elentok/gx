@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets"
 )
 
 // subChat reads the chat of the session the fixture printed.
@@ -96,6 +97,28 @@ func TestSubagents_Shapes(t *testing.T) {
 		}
 		if !strings.Contains(string(raw), `"name":"SubagentHandback"`) || !strings.Contains(string(raw), bgtx.SubHandback) {
 			t.Fatalf("finished file has no handback:\n%s", raw)
+		}
+	}
+	// triaged checks the Triage session beside the Design one: Working, with its
+	// own call in a tools entry that carries the subagent mark.
+	triaged := func(t *testing.T, r *running) {
+		id, call := r.Subagents.TriageSessionID, r.Subagents.TriageCallID
+		list := r.sessions(t)
+		i := slices.IndexFunc(list, func(si wire.SessionInfo) bool { return si.ID == id })
+		if i < 0 || list[i].Flow != string(tickets.FlowTriage) || list[i].Status.State != wire.SessionWorking {
+			t.Fatalf("sessions = %+v, want a Working Triage session %q", list, id)
+		}
+		var chat wire.SessionChatResponse
+		if err := json.Unmarshal([]byte(r.Gx(t, "agents", "chat", id, "--json")), &chat); err != nil {
+			t.Fatal(err)
+		}
+		marked := slices.ContainsFunc(chat.Messages, func(m wire.SessionChatMessage) bool {
+			return m.Kind == "tools" && slices.ContainsFunc(m.SubagentCalls, func(c wire.SessionChatSubagentCall) bool {
+				return c.CallID == call && c.Description == bgtx.SubTriageDesc && c.State == wire.SubagentCallFinished
+			})
+		})
+		if !marked {
+			t.Fatalf("no tools entry marks the finished call %q: %+v", call, chat.Messages)
 		}
 	}
 	none := func(*testing.T, *running, wire.SessionChatResponse) {}
@@ -316,6 +339,7 @@ func TestSubagents_Shapes(t *testing.T) {
 		{"claude", []string{"running", "finished", "missing"}, func(t *testing.T, r *running, c wire.SessionChatResponse) {
 			checkRunning(t, r, c)
 			finished(t, r, c)
+			triaged(t, r)
 		}},
 		{"foreground-running", []string{"running"}, checkRunning},
 		{"finished-handback", []string{"finished"}, finished},
@@ -350,6 +374,9 @@ func TestSubagents_Shapes(t *testing.T) {
 				}
 			}
 			tc.check(t, r, chat)
+			if tc.name != "claude" && r.Subagents.TriageSessionID != "" {
+				t.Errorf("output subagents = %+v, want no Triage session in this shape", r.Subagents)
+			}
 		})
 	}
 }

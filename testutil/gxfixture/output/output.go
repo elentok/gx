@@ -17,6 +17,10 @@ type SubagentsOutput struct {
 	Calls     map[string]string `json:"calls"`
 	// ParentPath is the parent's transcript or rollout, which a flow appends to.
 	ParentPath string `json:"parent_path"`
+	// TriageSessionID and TriageCallID name the Triage session beside the parent
+	// and its Agent call; only the claude shape has them.
+	TriageSessionID string `json:"triage_session_id,omitempty"`
+	TriageCallID    string `json:"triage_call_id,omitempty"`
 }
 
 // Output is the JSON gxfixture prints once the server answers.
