@@ -265,18 +265,16 @@ func (l *Launcher) finishRun(rc runContext) {
 	}
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
-	stop := make(chan struct{})
 	if !rc.one.PausesAtOnce() {
-		go l.watchBlocked(rc.deps.Runner, rc.run.Session, rc.ticketAddr, stop)
+		l.WatchChat(rc.deps.Runner, rc.run.Session, rc.ticketAddr)
 	}
-	err := l.finishWithRecovery(&rc, addr, func() { close(stop) })
+	err := l.finishWithRecovery(&rc, addr)
 	l.settleRun(rc, err)
 }
 
 // finishWithRecovery waits for the run, relaunching a hung pane once and then a
-// dead holder once. stopWatch runs after the hung ladder, before the dead-holder
-// relaunch. rc follows any relaunch.
-func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address, stopWatch func()) error {
+// dead holder once. rc follows any relaunch.
+func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) error {
 	err := l.waitKeepingHolder(*rc, addr)
 	if _, hung := errors.AsType[*ralphloop.RelaunchRequest](err); hung {
 		err = l.relaunchHung(rc, err)
@@ -288,7 +286,6 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address, stop
 			}
 		}
 	}
-	stopWatch()
 	if errors.Is(err, agentrunner.ErrHolderDead) {
 		// One relaunch through the shared launch path before any pause.
 		if rerr := l.relaunchDeadHolder(rc); rerr != nil {
@@ -409,6 +406,9 @@ func (l *Launcher) relaunch(rc *runContext, resumeID string, afterStop func() er
 		l.Registry.Replace(t)
 	}
 	l.Events.Publish(wire.EventTicketChanged, rc.ticketAddr)
+	if !one.PausesAtOnce() {
+		l.WatchChat(rc.deps.Runner, run.Session, rc.ticketAddr)
+	}
 	rc.one, rc.run = one, run
 	return nil
 }
@@ -417,39 +417,6 @@ func (l *Launcher) relaunch(rc *runContext, resumeID string, afterStop func() er
 func (l *Launcher) stopHung(rc runContext) {
 	if err := rc.deps.Runner.Stop(rc.run.Session); err != nil {
 		l.Log.Warn("stop twice-hung session", "ticket", rc.ticketAddr, "err", err)
-	}
-}
-
-// BlockWatchPoll bounds each Wait of watchBlocked. A short poll would
-// cost an idle server a Wait per tick.
-const BlockWatchPoll = 30 * time.Second
-
-// watchBlocked publishes a ticket change each time the agent enters or leaves
-// a blocked state, until stop closes or the session ends. The settle wait
-// never returns on a block (a blocked iteration stays running), and the
-// permission card is read only when a page fetches, so without this an open
-// page never shows the prompt.
-func (l *Launcher) watchBlocked(r agentrunner.Runner, sess agentrunner.Session, addr string, stop <-chan struct{}) {
-	blocked := false
-	for {
-		until := []agentrunner.State{agentrunner.StateBlocked}
-		if blocked {
-			until = []agentrunner.State{agentrunner.StateWorking, agentrunner.StateIdle, agentrunner.StateDone}
-		}
-		_, err := r.Wait(sess, until, BlockWatchPoll)
-		select {
-		case <-stop:
-			return
-		default:
-		}
-		if errors.Is(err, agentrunner.ErrTimeout) {
-			continue
-		}
-		if err != nil {
-			return
-		}
-		blocked = !blocked
-		l.Events.Publish(wire.EventTicketChanged, addr)
 	}
 }
 

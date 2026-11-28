@@ -48,6 +48,8 @@ type ReclaimHost interface {
 	Continue(runner agentrunner.Runner, t runs.TrackedRun, root queue.RootRef, mode merge.IterationMode, one ralphloop.OneIteration, wt ralphloop.IterationWorktree, settleNow bool)
 	// ReportedFinished is whether the ticket file says its agent finished.
 	ReportedFinished(ticketPath string) bool
+	// WatchChat is Launcher.WatchChat, for a reclaimed run that is not settled.
+	WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string)
 }
 
 // Reclaimer takes over the runs a previous server left.
@@ -173,6 +175,7 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		// Idle on purpose, waiting for an answer: finishing it now would merge
 		// or pause it for going quiet. The budget hard limit still reaches it
 		// through the registry.
+		r.host.WatchChat(runner, t.Session, t.Address)
 		return nil
 	}
 	r.holdIfRateLimited(runner, t)

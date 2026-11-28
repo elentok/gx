@@ -810,7 +810,22 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await expect(page).toHaveURL(/#\/t\/demo:permission-epic\/01$/)
       await expect(permission).toBeVisible()
       await expect(answer).toBeVisible()
-      await permission.getByRole("button", nav("Allow once")).click()
+
+      // The Queue agent's own chat offers the same decision, and follows it with no reload.
+      await page.evaluate(() => (location.hash = "#/agents/queue-permission-epic-iter-01"))
+      const sheet = page.getByRole("group", { name: "Questions" })
+      await expect(sheet.getByRole("button", { name: /Approve/ })).toBeVisible(gateWait())
+      await expect(sheet.getByRole("button", { name: /Deny/ })).toBeVisible()
+      await expect(sheet.getByRole("button", { name: /^Note on question/ })).toHaveCount(0)
+      await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0)
+      await sheet.getByRole("button", { name: /Approve/ }).click()
+      await page.getByRole("button", { name: "Submit", exact: true }).click()
+      // The agent also asked before it blocked: that card was hidden and now comes back.
+      await expect(sheet).toContainText("Which option should the fake worker take?")
+      await expect(sheet.getByRole("button", { name: /Approve/ })).toHaveCount(0)
+
+      await openTicket(page, "01", "permission-epic")
+      await expect(answer).toBeVisible()
       await expect(permission).toHaveCount(0)
     })
 

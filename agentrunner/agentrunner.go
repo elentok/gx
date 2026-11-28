@@ -377,6 +377,12 @@ type PersonInputter interface {
 	PersonInput(s Session) (events <-chan struct{}, stop func(), err error)
 }
 
+// DialogWatcher reports each change of the dialog on a blocked session's
+// screen, which no State change announces. stop ends the watch.
+type DialogWatcher interface {
+	DialogChanges(s Session) (events <-chan struct{}, stop func(), err error)
+}
+
 // PromptNudged is r.Prompt reporting nudge decisions to onNudge; a runner
 // that never nudges just prompts.
 func PromptNudged(r Runner, s Session, text string, onNudge func(decision string)) error {

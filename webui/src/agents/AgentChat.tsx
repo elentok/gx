@@ -70,7 +70,8 @@ function CardSheet({
       : allAnswered(cards, draft.answers)
   const claude = card.source === CardSourceClaudeDialog
   const hook = claude && !card.fallback
-  const dismissable = claude || card.source === CardSourcePermission
+  // A Queue agent belongs to its loop: its permission prompt takes only Approve or Deny.
+  const dismissable = claude || (card.source === CardSourcePermission && !session.queue)
   const preview = cards.some(hasPreview)
   // A screen-read dialog takes a note and "Chat about this" only in the preview layout.
   const noted = hook || (claude && preview)
@@ -202,7 +203,7 @@ function useSheetCard(session: SessionInfo, listed?: QuestionCard) {
   return { card, hold }
 }
 
-/** A blocked notice repeats a sheet that already has Dismiss (and Answer in the terminal), so only one area acts. Codex cards have no such buttons and keep the notice. */
+/** A blocked notice repeats a Claude dialog or permission sheet, so only one area acts. Codex question sheets keep the notice. */
 function sheetCoversBlock(kind: string, card?: QuestionCard): boolean {
   return (
     kind === FailureKindBlocked &&

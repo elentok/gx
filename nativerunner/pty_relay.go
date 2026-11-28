@@ -24,6 +24,25 @@ var (
 // PersonInput watches the holder for a person's keys and pastes. A holder
 // without the watch op returns an error.
 func (p *Pty) PersonInput(s agentrunner.Session) (<-chan struct{}, func(), error) {
+	return p.watchEvents(s, func(m holder.WatchMessage) bool { return m.Type == holder.StreamInput })
+}
+
+// DialogChanges watches the holder for a dialog drawn, changed or closed on a
+// blocked session's screen. A holder without the watch op returns an error.
+func (p *Pty) DialogChanges(s agentrunner.Session) (<-chan struct{}, func(), error) {
+	last := ""
+	return p.watchEvents(s, func(m holder.WatchMessage) bool {
+		if m.Type != holder.StreamStatus || m.Dialog == last {
+			return false
+		}
+		last = m.Dialog
+		return true
+	})
+}
+
+// watchEvents sends on events for each holder watch message that match accepts.
+// Events collapse while the receiver is busy.
+func (p *Pty) watchEvents(s agentrunner.Session, match func(holder.WatchMessage) bool) (<-chan struct{}, func(), error) {
 	ss, err := p.reg.live(s)
 	if err != nil {
 		return nil, nil, err
@@ -42,7 +61,7 @@ func (p *Pty) PersonInput(s agentrunner.Session) (<-chan struct{}, func(), error
 			if err != nil {
 				return
 			}
-			if m.Type != holder.StreamInput {
+			if !match(m) {
 				continue
 			}
 			select {

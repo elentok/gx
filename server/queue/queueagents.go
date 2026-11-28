@@ -15,6 +15,9 @@ import (
 // AgentIDPrefix keeps a Queue agent row's id apart from sessions-dir ids.
 const AgentIDPrefix = "queue-"
 
+// AgentID is the session id of the Queue agent that runs the ticket at address.
+func AgentID(address string) string { return AgentIDPrefix + runs.IterationLabel(address) }
+
 // listSessionsWithQueue is listSessions plus a row per PTY Queue agent. Only
 // the snapshot and the sessions route show Queue rows; every other caller
 // (worktree removal, design lookup, resume) reads sessions-dir sessions only.
@@ -54,7 +57,7 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 	}
 	label := runs.IterationLabel(t.Address)
 	info := wire.SessionInfo{
-		ID:              AgentIDPrefix + label,
+		ID:              AgentID(t.Address),
 		Name:            label,
 		Project:         addr.Project,
 		Dir:             t.Cwd,

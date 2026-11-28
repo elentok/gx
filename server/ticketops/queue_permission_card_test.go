@@ -2,6 +2,7 @@ package ticketops_test
 
 import (
 	"context"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -101,16 +103,104 @@ func TestTicketAskCard_QueuePermissionCardBeforeThePauseNeedsNoTyping(t *testing
 	}
 }
 
-func TestTicketAskCard_QueuePermissionDenyIsAccepted(t *testing.T) {
+// conversation is the id of the agent's fake, which its chat reports.
+func (a *askedQueueAgent) conversation(t *testing.T) string {
+	t.Helper()
+	res, err := a.h.Client.Sessions.Chat(context.Background(), a.session)
+	if err != nil || res.ConversationID == "" {
+		t.Fatalf("chat = %+v, %v; want a conversation id", res, err)
+	}
+	return res.ConversationID
+}
+
+// events streams the events published from now on.
+func (a *askedQueueAgent) events(ctx context.Context, t *testing.T) <-chan wire.Event {
+	t.Helper()
+	snap, err := a.h.Client.Snapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evs, err := a.h.Client.Events(ctx, snap.Seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evs
+}
+
+func TestTicketAskCard_QueuePermissionDenySendsEsc(t *testing.T) {
 	t.Parallel()
 	a := startAskedQueueAgent(t, true)
 	cards := a.permissionCard(t)
+	input := agentfake.TUIInputPath(a.h.Env("HOME"), a.conversation(t))
+	before, err := os.ReadFile(input)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if res := a.decide(t, cards[0].ID, "deny"); res.Refused {
 		t.Fatalf("deny refused: %+v", res)
 	}
+	servertest.WaitFor(t, 30*time.Second, "a lone Esc reaching the agent", func() bool {
+		after, _ := os.ReadFile(input)
+		return string(after[len(before):]) == string(rune(agentfake.EscKey))
+	})
 	if got := a.decisions(t); !slices.Equal(got, []string{"deny"}) {
 		t.Errorf("decisions = %v, want deny", got)
 	}
+}
+
+// The chat page re-reads its cards only on an event for its session.
+func TestTicketAskCard_QueuePermissionCardHidesTheAskAndPublishesTheChat(t *testing.T) {
+	t.Parallel()
+	gate, _ := servertest.GateDwell()
+	a := startAskedQueueAgent(t, false, gate)
+	asked := a.cards(t)
+	if len(asked) != 1 || asked[0].Source != wire.CardSourceTicketAsk {
+		t.Fatalf("cards = %+v, want the ask", asked)
+	}
+	conv := a.conversation(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	send := func(c agentfake.Control) {
+		t.Helper()
+		if err := agentfake.SendTUIControl(a.h.Env("HOME"), conv, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// Blocked first, over a screen with no dialog.
+	evs := a.events(ctx, t)
+	send(agentfake.Control{Action: agentfake.ActionBlock, Dialog: []string{"thinking"}})
+	// Claude reports Blocked on the terminal too; the fake's fast launch turn
+	// left an idle report that would otherwise win.
+	send(agentfake.Control{Action: agentfake.ActionReport, State: "blocked", Kind: "permission"})
+	servertest.WaitForEvent(ctx, t, evs, wire.EventSessionChanged, a.session)
+	servertest.WaitFor(t, 30*time.Second, "the Blocked row", func() bool {
+		rows, _ := a.h.Client.Sessions.List(ctx)
+		return slices.ContainsFunc(rows, func(r wire.SessionInfo) bool {
+			return r.ID == a.session && r.Status.State == wire.SessionBlocked
+		})
+	})
+	// Negative wait: the block's own events must be out before the redraw's.
+	time.Sleep(300 * time.Millisecond)
+
+	// The dialog is drawn late, with no state change.
+	evs = a.events(ctx, t)
+	send(agentfake.Control{Action: agentfake.ActionRedraw, Dialog: agentfake.BashPermissionDialog("rg foo")})
+	servertest.WaitForEvent(ctx, t, evs, wire.EventSessionChanged, a.session)
+	cards := a.permissionCard(t)
+	if len(cards) != 1 {
+		t.Fatalf("cards = %+v, want only the permission card", cards)
+	}
+
+	evs = a.events(ctx, t)
+	if res := a.decide(t, cards[0].ID, "deny"); res.Refused {
+		t.Fatalf("deny refused: %+v", res)
+	}
+	servertest.WaitForEvent(ctx, t, evs, wire.EventSessionChanged, a.session)
+	servertest.WaitFor(t, 30*time.Second, "the ask coming back", func() bool {
+		got := a.cards(t)
+		return len(got) == 1 && got[0].ID == asked[0].ID
+	})
 }
 
 // An answer after the dwell ends the blocked pause, from either web place.

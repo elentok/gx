@@ -84,6 +84,8 @@ type Launcher struct {
 	LauncherDeps
 	// launching tracks the launch goroutines the claim loop starts.
 	launching sync.WaitGroup
+	// chatWatches holds, per ticket address, the channel that ends its chat watch.
+	chatWatches sync.Map
 }
 
 // NewLauncher returns a launcher over d.

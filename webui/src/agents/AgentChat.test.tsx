@@ -293,6 +293,29 @@ test.each([
   expect(!!screen.queryByRole("button", { name: /^Note on question/ })).toBe(want.note)
 })
 
+test("a Queue agent's permission card has no Dismiss and no note, and sends the picked id", async () => {
+  const post = vi.fn(async () => ({ refused: false }) as SessionResult)
+  const card = sourceCard("permission")
+  card.questions[0].options = [
+    { id: "allow", label: "Approve" },
+    { id: "deny", label: "Deny" },
+  ]
+  render(session({ queue: true }), chat({ questions: [card] }), post)
+  await screen.findByText(/Pick one\?/)
+  expect(has("Dismiss")).toBe(false)
+  expect(has("Answer in the terminal")).toBe(false)
+  expect(screen.queryByRole("button", { name: /^Note on question/ })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: /Deny/ }))
+  fireEvent.click(submitButton())
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      source: "permission",
+      answers: [expect.objectContaining({ choice: "deny" })],
+    }),
+  )
+})
+
 test("Dismiss posts an answer with no pick", async () => {
   const post = vi.fn(async () => ({ refused: false }) as SessionResult)
   const refetch = vi.fn()

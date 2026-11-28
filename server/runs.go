@@ -65,6 +65,10 @@ func (h reclaimHost) ReportedFinished(ticketPath string) bool {
 	return sched.ReportedFinished(ticketPath)
 }
 
+func (h reclaimHost) WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string) {
+	h.s.launcher.WatchChat(runner, sess, address)
+}
+
 func (h reclaimHost) Continue(runner agentrunner.Runner, t runs.TrackedRun, root queue.RootRef, mode merge.IterationMode, one ralphloop.OneIteration, wt ralphloop.IterationWorktree, settleNow bool) {
 	h.s.launcher.Continue(runner, t, root, mode, one, wt, settleNow)
 }

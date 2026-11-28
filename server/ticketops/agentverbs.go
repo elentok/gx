@@ -98,6 +98,7 @@ func (o *Ops) AgentAnswer(req wire.QueueRequest) (wire.QueueResult, error) {
 		}
 		// The prompt is gone, so open pages re-read the detail and the snapshot.
 		o.d.Events.Publish(wire.EventTicketChanged, ref.Addr.String())
+		o.d.Events.Publish(wire.EventSessionChanged, queue.AgentID(ref.Addr.String()))
 		return wire.QueueResult{}, nil
 	})
 }

@@ -10,7 +10,6 @@ import (
 	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/queue"
-	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -63,7 +62,7 @@ func (s *Scheduler) LiveIteration(address string) (ticketwrite.LiveIter, bool) {
 	_, branch, worktree := worktree.IterationIdentity(a.Epic, a.ID, s.Projects.WorktreeDir(a.Project))
 	it := wire.IterationInfo{Address: address, Worktree: worktree, Branch: branch, Session: sess.SessionID, Runner: runner.Name()}
 	if runner.Name() == string(agentrunner.ChoicePTY) {
-		it.QueueAgent = queue.AgentIDPrefix + runs.IterationLabel(address)
+		it.QueueAgent = queue.AgentID(address)
 	}
 	if run, ok := s.Registry.RunOf(address); ok {
 		it.Agent = run.Agent
