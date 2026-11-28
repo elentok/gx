@@ -40,8 +40,8 @@ type Host interface {
 
 // PauseHost is what pausing needs.
 type PauseHost interface {
-	// HoldPauseForRecovery starts the pause's recovery and reports whether it
-	// kept the pause's chat message back.
+	// HoldPauseForRecovery starts the pause's recovery and reports whether
+	// recovery took charge of the pause message: held back, or already sent.
 	HoldPauseForRecovery(addr tickets.Address, ticketPath string, kind events.Kind, reason string) bool
 	// WriteFollowUp files the follow-up, or notes a repeat on the open one.
 	WriteFollowUp(from tickets.Address, f FollowUp) (string, error)

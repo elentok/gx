@@ -157,7 +157,8 @@ func TestRecoveryPush_EscalationsSendHighUrgency(t *testing.T) {
 		if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "boom"); err != nil {
 			t.Fatal(err)
 		}
-		// A person's entry releases the pause itself, so the pause push comes first.
+		// A person's entry holds nothing back, so the pause push is guaranteed to be
+		// sent before recovery can escalate.
 		got := waitTicketPushes(t, h, 2)
 		if len(got) != 2 || got[0].Urgent {
 			t.Fatalf("pushes = %+v, want the pause, then the escalation", got)

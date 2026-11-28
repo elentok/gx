@@ -48,19 +48,17 @@ func (w *Writer) PauseAs(address string, kind events.Kind, reason string) error 
 	return w.Pause(ref.ProjectDir, addr, ref.Ticket.Path, kind, reason, runs.Run{})
 }
 
-// AnnouncePause is the one place that routes a pause already written: held for
-// recovery, or sent to chat now. Every caller that has
-// just written a pause goes through it; a recovery hold's release is the only
-// path that skips the recovery choice.
+// AnnouncePause is the one place that routes a pause already written: to
+// recovery, or to chat now. Every caller that has just written a pause goes
+// through it.
 func (w *Writer) AnnouncePause(addr tickets.Address, ticketPath string, kind events.Kind, reason string) {
-	switch {
-	case w.d.Host.HoldPauseForRecovery(addr, ticketPath, kind, reason):
-	default:
+	if !w.d.Host.HoldPauseForRecovery(addr, ticketPath, kind, reason) {
 		w.sendPause(addr, ticketPath, kind, reason)
 	}
 }
 
-// NotifyPause releases a pause recovery was holding: the recovery choice is skipped.
+// NotifyPause sends the message of a pause recovery took charge of, skipping the
+// recovery choice: at once, or when a hold on it ends.
 func (w *Writer) NotifyPause(addr tickets.Address, ticketPath string, kind events.Kind, reason string) {
 	w.sendPause(addr, ticketPath, kind, reason)
 }

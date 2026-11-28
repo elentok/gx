@@ -208,9 +208,10 @@ func (rec *Recovery) escalate(plan recoveryPlan, f recovery.Failure, reason, out
 	rec.d.Chat.Escalated(ref.Addr.Project, rec.d.Projects.ChatOverride(ref.Addr.Project), ref.Addr.Epic, ref.Ticket.Path, ref.Addr.ID, failure)
 }
 
-// HoldPauseForRecovery starts whatever recovery the pause gets and, when a rule
-// remedy will run unattended, keeps back the pause's chat message for it. It
-// reports false when nothing is held: the caller then notifies at once.
+// HoldPauseForRecovery starts whatever recovery the pause gets and takes charge
+// of its pause message: held back while a rule remedy runs unattended, sent at
+// once otherwise. It reports false when the pause gets no recovery: the caller
+// then notifies.
 func (rec *Recovery) HoldPauseForRecovery(addr tickets.Address, ticketPath string, kind events.Kind, reason string) bool {
 	f := recovery.Failure{Address: addr.String(), Type: events.Paused, Kind: kind, Reason: reason}
 	rec.d.Hold.Forget(f.Address)
@@ -220,6 +221,9 @@ func (rec *Recovery) HoldPauseForRecovery(addr tickets.Address, ticketPath strin
 	}
 	if !plan.holdsPause() {
 		rec.d.Hold.Start(f.Address)
+		// Sent before recovery starts: an escalation that overtakes it would be
+		// replaced by it, since both pushes carry the ticket's tag.
+		rec.d.Writer.NotifyPause(addr, ticketPath, kind, reason)
 		rec.d.Guards.GoSettle(func() {
 			rec.recoverFrom(plan, f)
 			// An opened investigation keeps it pending from here: see ticketwrite.RecoveryState.
@@ -227,7 +231,7 @@ func (rec *Recovery) HoldPauseForRecovery(addr tickets.Address, ticketPath strin
 				rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
 			}
 		})
-		return false
+		return true
 	}
 	rec.d.Hold.Hold(f.Address, rec.d.Settings.Load().RecoverySettings.NotifyHold, func() {
 		rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
