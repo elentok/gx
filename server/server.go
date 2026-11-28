@@ -701,11 +701,15 @@ func (s *Server) Serve(ctx context.Context) error {
 	errc := make(chan error, 2)
 	lns := []net.Listener{s.ln}
 	go func() { errc <- s.http.Serve(s.ln) }()
+	// Shutdown waits for the requests in flight, so end the target checks they
+	// may be waiting on first.
 	shutdown := func() error {
+		s.devBuild.StopChecks()
 		return s.http.Shutdown(context.Background())
 	}
 	if ln := s.web.Listener(); ln != nil {
 		shutdown = func() error {
+			s.devBuild.StopChecks()
 			return errors.Join(s.http.Shutdown(context.Background()), s.web.Shutdown(context.Background()))
 		}
 		lns = append(lns, ln)

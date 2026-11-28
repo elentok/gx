@@ -229,6 +229,38 @@ func TestTarget_ReadsShareOneCheck(t *testing.T) {
 	}
 }
 
+func TestTarget_AServerStopCancelsACheckInFlight(t *testing.T) {
+	t.Parallel()
+	goTool := newFakeGo(t, `touch "$ctl/checking"; `+holdUntilReleased)
+	// Far past waitLimit, so only a cancel can end the check in time.
+	h := startChecked(t, goTool, func(c *server.Config) { c.DevBuildTargetTimeout = 10 * waitLimit })
+	read := make(chan struct{})
+	go func() {
+		defer close(read)
+		// The stop ends the check, so the read may answer or fail.
+		_, _ = h.Client.Admin.DevBuild(t.Context())
+	}()
+	servertest.WaitFor(t, waitLimit, "the check to start", func() bool {
+		_, err := os.Stat(filepath.Join(goTool.ctl, "checking"))
+		return err == nil
+	})
+
+	stopped := make(chan error, 1)
+	go func() { stopped <- h.Stop() }()
+
+	select {
+	case err := <-stopped:
+		if err != nil {
+			t.Fatalf("stop: %v", err)
+		}
+	case <-time.After(waitLimit):
+		// Let the check end, so the cleanup's stop is not held too.
+		goTool.release(t)
+		t.Fatal("the stop waited for the target check")
+	}
+	<-read
+}
+
 // waitingOnSharedCheck counts the goroutines blocked on another's check.
 func waitingOnSharedCheck(t *testing.T) int {
 	t.Helper()

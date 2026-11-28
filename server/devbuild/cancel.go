@@ -21,6 +21,10 @@ func (b *Builder) Cancel() error {
 	return nil
 }
 
+// StopChecks ends every target check, also each later one. A server stop calls
+// it ahead of Close, because the requests it waits out may be waiting on a check.
+func (b *Builder) StopChecks() { b.stopChecks() }
+
 // Close cancels the running build, waits until no group stop is left, also one
 // of an earlier build, and refuses every later Start.
 func (b *Builder) Close() {
@@ -30,7 +34,7 @@ func (b *Builder) Close() {
 		b.cancelLocked()
 	}
 	b.mu.Unlock()
-	b.stopChecks()
+	b.StopChecks()
 	// builds first: a build starts its group stop before it ends.
 	b.builds.Wait()
 	b.stops.Wait()
