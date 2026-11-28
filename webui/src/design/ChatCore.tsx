@@ -1,5 +1,5 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useContext, useState, type ReactNode } from "react"
 import { Button } from "../ui/button/Button"
 import { fetchArchive } from "./chat"
 import {
@@ -17,6 +17,7 @@ import { withKeys } from "../uniqueKeys"
 import { sessionImageUrl } from "./sessionImages"
 import { LinkedText } from "../files/LinkedText"
 import { Markdown } from "../markdown/Markdown"
+import { useFollowScroll } from "../useFollowScroll"
 
 // The part of the chat both the Design page and the Agents page show: the scrolling messages and the working row.
 
@@ -378,34 +379,10 @@ function ChatScroller({
   children: ReactNode
   topAnchor?: boolean
 }) {
-  const el = useRef<HTMLDivElement>(null)
-  const inner = useRef<HTMLDivElement>(null)
-  const stuck = useRef(true)
-  // The last scrollTop seen. Our own pins fire their scroll events a frame later, when the content may have
-  // grown past the 80px slack (a message, the Working row): only a scroll that moves up is the reader leaving.
-  const lastTop = useRef(0)
-  // The content height at the last scroll event. A shrinking chat (the Working row leaves, tool calls fold)
-  // makes the browser clamp scrollTop upward: that is not the reader leaving.
-  const lastHeight = useRef(0)
-  useLayoutEffect(() => {
-    const pin = () => {
-      if (!el.current || !stuck.current) return
-      el.current.scrollTop = el.current.scrollHeight
-      lastTop.current = el.current.scrollTop
-      lastHeight.current = el.current.scrollHeight
-    }
-    pin()
-    // The scroller's own box never grows with its content: watch the wrapper inside it.
-    if (!inner.current || typeof ResizeObserver === "undefined") return
-    const ro = new ResizeObserver(pin)
-    ro.observe(inner.current)
-    // The box shrinks when the strip under it grows (the Working row): keep the bottom in view.
-    if (el.current) ro.observe(el.current)
-    return () => ro.disconnect()
-  }, [])
+  const { ref, innerRef, onScroll } = useFollowScroll()
   return (
     <Box
-      ref={el}
+      ref={ref}
       flex="1"
       minH="0"
       overflowY="auto"
@@ -415,17 +392,9 @@ function ChatScroller({
       lineHeight="1.65"
       display="flex"
       flexDirection="column"
-      onScroll={(e) => {
-        const t = e.currentTarget
-        const gap = t.scrollHeight - t.scrollTop - t.clientHeight
-        if (gap < 80) stuck.current = true
-        else if (t.scrollTop < lastTop.current && t.scrollHeight >= lastHeight.current)
-          stuck.current = false
-        lastTop.current = t.scrollTop
-        lastHeight.current = t.scrollHeight
-      }}
+      onScroll={onScroll}
     >
-      <Box ref={inner} flex="1 0 auto" display="flex" flexDirection="column" gap="3">
+      <Box ref={innerRef} flex="1 0 auto" display="flex" flexDirection="column" gap="3">
         {/* A short chat sits at the bottom, next to the composer; the spacer shrinks away once the chat scrolls. */}
         {!topAnchor && <Box flex="1" aria-hidden />}
         {children}
