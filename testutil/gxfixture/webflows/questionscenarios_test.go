@@ -103,10 +103,46 @@ func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.Sessio
 	return got
 }
 
+func TestQuestionScenarios_OptionPreviewMultiShapeMixesPreviewAndPlainQuestions(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "option-preview", nil, "--shape", "multi")
+	var list []wire.SessionInfo
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
+		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
+	}
+	chat := r.waitOneChat(t, list[0].ID, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
+
+	if len(chat.Questions) != 1 || len(chat.Questions[0].Questions) != 3 {
+		t.Fatalf("cards = %+v, want one card with three questions", chat.Questions)
+	}
+	for i, want := range []struct {
+		title   string
+		preview bool
+		options []string
+	}{
+		{"Which layout?", true, []string{"Sidebar", "Stacked", "Grid"}},
+		{"Which header?", true, []string{"Compact", "Tall"}},
+		{"Which color?", false, []string{"Red", "Blue", "Other"}},
+	} {
+		q := chat.Questions[0].Questions[i]
+		var labels []string
+		for _, o := range q.Options {
+			labels = append(labels, o.Label)
+			if (o.Preview != "") != want.preview {
+				t.Errorf("%s / %s: preview = %q, want one: %v", want.title, o.Label, o.Preview, want.preview)
+			}
+		}
+		if q.Title != want.title || !slices.Equal(labels, want.options) {
+			t.Errorf("question %d = %s %v, want %s %v", i, q.Title, labels, want.title, want.options)
+		}
+	}
+	r.Stop(t)
+}
+
 func TestQuestionScenarios_OptionPreviewUnknownShapeListsTheKnownOnes(t *testing.T) {
 	t.Parallel()
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--shape", "nope", "option-preview").CombinedOutput()
-	if err == nil || !strings.Contains(string(out), `unknown shape "nope"; known: all`) {
+	if err == nil || !strings.Contains(string(out), `unknown shape "nope"; known: all, multi`) {
 		t.Errorf("err = %v, output:\n%s", err, out)
 	}
 }

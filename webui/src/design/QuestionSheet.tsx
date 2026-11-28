@@ -7,6 +7,7 @@ import { Button } from "../ui/button/Button"
 import { promptBoxNamed, PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
 import { Question, QuestionDots } from "../ui/question-sheet/Question"
 import {
+  hasPreview,
   isAnswered,
   type Answer,
   type Answers,
@@ -235,7 +236,14 @@ export function QuestionSheet({
   const chatAboutRef = useLatest(onChatAbout)
   const chatAbout = useCallback(() => chatAboutRef.current?.(), [])
   const last = round.length - 1
-  const onPicked = useCallback((k: number) => setIndex(Math.min(k + 1, last)), [last])
+  // An Option preview card is for comparing, so only Prev, Next and the dots move it.
+  const stays = round.some(hasPreview)
+  const onPicked = useCallback(
+    (k: number) => {
+      if (!stays) setIndex(Math.min(k + 1, last))
+    },
+    [stays, last],
+  )
 
   const done = round.filter((c) => isAnswered(answers[c.label], c)).length
   const goto = (k: number) => {

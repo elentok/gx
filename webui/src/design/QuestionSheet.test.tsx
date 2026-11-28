@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import type { SessionRoundCard } from "../generated/server"
@@ -276,6 +276,44 @@ describe("a move scrolls the body to the top", () => {
       target: { value: "hi" },
     })
     expect(body().scrollTop).toBe(120)
+  })
+})
+
+function PickHarness({ round }: { round: SessionRoundCard[] }) {
+  const [answers, setAnswers] = useState<Answers>({})
+  return <QuestionSheet round={round} answers={answers} onAnswers={(u) => setAnswers(u)} />
+}
+
+describe("what a pick does", () => {
+  const options = [
+    { id: "a", label: "Ay" },
+    { id: "b", label: "Bee" },
+  ]
+  const plain = (label: string) => card({ label, kind: "options", options })
+  const previewed = (label: string) =>
+    card({ label, kind: "options", options: options.map((o) => ({ ...o, preview: o.label })) })
+  const slide = (k: number) => screen.getByLabelText(`Question ${k} of 3`)
+  const pick = (k: number, name: RegExp) =>
+    fireEvent.click(within(slide(k)).getByRole("button", { name, hidden: true }))
+  const currentDot = () =>
+    screen.getByRole("group", { name: "Questions" }).querySelector("[aria-current=step]")?.ariaLabel
+
+  test("an Option preview card stays on the question, also on one without previews", () => {
+    renderThemed(<PickHarness round={[previewed("1"), previewed("2"), plain("3")]} />)
+    for (const k of [1, 2, 3]) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^Question ${k}`) }))
+      pick(k, /Ay/)
+      expect(currentDot()).toBe(`Question ${k}, answered`)
+    }
+    pick(3, /Bee/)
+    expect(within(slide(3)).getByRole("button", { name: /Bee/ }).ariaPressed).toBe("true")
+    expect(within(slide(3)).getByRole("button", { name: /Ay/ }).ariaPressed).toBe("false")
+  })
+
+  test("a card without previews moves on", () => {
+    renderThemed(<PickHarness round={[plain("1"), plain("2"), plain("3")]} />)
+    pick(1, /Ay/)
+    expect(currentDot()).toBe("Question 2")
   })
 })
 

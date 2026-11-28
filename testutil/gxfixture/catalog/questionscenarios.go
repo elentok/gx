@@ -1,6 +1,8 @@
 package catalog
 
 import (
+	"slices"
+
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
@@ -9,15 +11,16 @@ import (
 
 // OptionPreviewShapes are the --shape names of the option-preview scenario; the
 // first is the default.
-var OptionPreviewShapes = []string{"all"}
+var OptionPreviewShapes = []string{"all", "multi"}
 
 // OptionPreviewScenario is the option-preview scenario in the given shape: one
-// plain chat that holds a question with Option previews.
+// plain chat that holds a question with Option previews. "multi" asks two
+// preview questions and one without previews in the same call.
 func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
-	if shape != "all" {
+	if !slices.Contains(OptionPreviewShapes, shape) {
 		return spec.Scenario{}, false
 	}
-	ask := &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: []agentfake.AskQuestion{{
+	questions := []agentfake.AskQuestion{{
 		Question: "Which layout?",
 		Options: []agentfake.AskOption{
 			{Label: "Sidebar", Description: "left nav", Preview: `┌──────┬──────────────────────────┐
@@ -36,7 +39,20 @@ func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
 │ card     │ card     │ card     │
 └──────────┴──────────┴──────────┘`},
 		},
-	}}}
+	}}
+	if shape == "multi" {
+		questions = append(questions,
+			agentfake.AskQuestion{Question: "Which header?", Options: []agentfake.AskOption{
+				{Label: "Compact", Description: "one line", Preview: "│ gx · search          │"},
+				{Label: "Tall", Description: "two lines", Preview: "│ gx                   │\n│ search               │"},
+			}},
+			agentfake.AskQuestion{Question: "Which color?", Options: []agentfake.AskOption{
+				{Label: "Red", Description: "warm"},
+				{Label: "Blue", Description: "cool"},
+			}},
+		)
+	}
+	ask := &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: questions}
 	return spec.Scenario{Chat: true, Sessions: []spec.SessionSpec{{Project: project, Prompt: "hello", Read: true,
 		Control: &agentfake.Control{Action: agentfake.ActionAskQuestion, Ask: ask}}}}, true
 }

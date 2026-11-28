@@ -363,6 +363,28 @@ test("a preview card may use 70% of the screen height, any other card 50%", asyn
   expect(screen.queryByRole("button", { name: "Chat about this" })).toBeNull()
 })
 
+test("a preview card keeps each pick open to change and submits once all are answered", async () => {
+  const post = vi.fn(async () => ({ refused: false }) as SessionResult)
+  render(session(), chat({ questions: [previewCard()] }), post)
+  await screen.findByText(/Which layout\?/)
+  const first = within(screen.getByRole("group", { name: "Question 1 of 2" }))
+  fireEvent.click(first.getByRole("button", { name: "Sidebar" }))
+  fireEvent.click(first.getByRole("button", { name: "Grid" }))
+  expect(screen.getByRole("button", { name: "Question 1, answered" }).ariaCurrent).toBe("step")
+  expect(submitButton().disabled).toBe(true)
+  fireEvent.click(screen.getByRole("button", { name: "Next →" }))
+  const second = within(screen.getByRole("group", { name: "Question 2 of 2" }))
+  fireEvent.click(second.getByRole("button", { name: "Alpha" }))
+  expect(submitButton().disabled).toBe(false)
+  fireEvent.click(submitButton())
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      answers: [expect.objectContaining({ choice: "2" }), expect.objectContaining({ choice: "1" })],
+    }),
+  )
+})
+
 test("Chat about this posts the notes and the chat field with no pick", async () => {
   const post = vi.fn(async () => ({ refused: false }) as SessionResult)
   render(session(), chat({ questions: [previewCard()] }), post)
