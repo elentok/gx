@@ -110,7 +110,7 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 // down, or "" with none. Unlike ParseAskDialog it accepts any layout below the
 // bar. Rows above it are scrollback, which may echo an answered question.
 func AskDialogText(rows []string) string {
-	rows = cutPanel(rows)
+	rows = CutPanel(rows)
 	for i := len(rows) - 1; i >= 0; i-- {
 		if isTabBar(askClean(rows[i])) {
 			return Normalize(rows[i:]...)
