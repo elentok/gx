@@ -414,6 +414,11 @@ func printRerun(w io.Writer, tool Tool, cDir, baseRef string, callerArgs []strin
 
 // rerunLine builds the copy-ready command for the given rerun args.
 func rerunLine(tool string, cDir string, args []string) string {
+	return "re-run only the failing tests: " + CommandLine(tool, cDir, args)
+}
+
+// CommandLine is a `gx brief` call quoted for the shell.
+func CommandLine(tool string, cDir string, args []string) string {
 	parts := []string{"gx", "brief"}
 	if cDir != "" {
 		parts = append(parts, "-C", shellQuote(cDir))
@@ -422,7 +427,7 @@ func rerunLine(tool string, cDir string, args []string) string {
 	for _, a := range args {
 		parts = append(parts, shellQuote(a))
 	}
-	return "re-run only the failing tests: " + strings.Join(parts, " ")
+	return strings.Join(parts, " ")
 }
 
 func shellQuote(s string) string {

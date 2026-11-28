@@ -39,7 +39,7 @@ func (Playwright) prepareBase(o Options) error {
 // fresh checkout has no node_modules, and a link to the caller's would break
 // pnpm.
 func installDeps(dir string, o Options) error {
-	root, err := gitRoot(dir)
+	root, err := GitRoot(dir)
 	if err != nil {
 		return err
 	}

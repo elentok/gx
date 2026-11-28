@@ -39,7 +39,7 @@ func buildMissingDist(env []string, dir string, stop <-chan struct{}) error {
 	if _, err := os.Stat(filepath.Join(dir, "dist", "index.html")); err == nil {
 		return nil
 	}
-	root, err := gitRoot(dir)
+	root, err := GitRoot(dir)
 	if err != nil {
 		return err
 	}

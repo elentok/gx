@@ -183,6 +183,34 @@ func TestBrief_NodeExit2Causes(t *testing.T) {
 	oneLine(t, out, code, "no tsconfig")
 }
 
+func TestBrief_NodeToolMissingAtRootPrintsTheCCommand(t *testing.T) {
+	t.Parallel()
+	repo := testutil.TempRepo(t)
+	web := filepath.Join(repo, "webui")
+	nodeStub(t, web, "tsc", "", 0)
+	nodeStub(t, web, "vitest", "", 0)
+	nodeStub(t, filepath.Join(repo, "site"), "vitest", "", 0)
+	// A package inside node_modules is never offered.
+	nodeStub(t, filepath.Join(web, "node_modules", "dep"), "tsc", "", 0)
+
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"tsc", "--noEmit"}, []string{"gx brief -C webui tsc --noEmit"}},
+		{[]string{"vitest", "webui/src/a.test.ts", "-t", "a b"}, []string{"gx brief -C webui vitest src/a.test.ts -t 'a b'"}},
+		{[]string{"vitest", filepath.Join(repo, "site", "b.test.ts")}, []string{"gx brief -C site vitest b.test.ts"}},
+		{[]string{"vitest"}, []string{"gx brief -C site vitest", "gx brief -C webui vitest"}},
+		{[]string{"vitest", "webui/a.test.ts", "site/b.test.ts"}, []string{"gx brief -C site vitest b.test.ts", "gx brief -C webui vitest a.test.ts"}},
+	} {
+		out, code := runBriefCmd(t, repo, tc.args...)
+		_, commands, _ := strings.Cut(strings.TrimRight(out, "\n"), ":\n")
+		if code != 2 || commands != strings.Join(tc.want, "\n") {
+			t.Errorf("%v: exit %d, out:\n%s\nwant commands %q", tc.args, code, out, tc.want)
+		}
+	}
+}
+
 // vitestFailRepo returns a repo whose stub vitest prints the recorded report
 // of 9 failing tests (7 in "seven", one nested, one with a long message).
 func vitestFailRepo(t *testing.T) string {

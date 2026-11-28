@@ -54,7 +54,7 @@ func resolveDir(d Deps, dir string) (string, error) {
 		return cwd, nil
 	}
 	if !filepath.IsAbs(dir) {
-		return resolveRelativeC(cwd, dir), nil
+		return resolveRelativeC(cwd, dir)
 	}
 	return dir, nil
 }
@@ -125,7 +125,10 @@ go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.
 
 -C <dir> runs the tool in that directory. It must come before the tool name;
-everything after the tool name goes to the tool unchanged.
+everything after the tool name goes to the tool unchanged. A relative <dir> is
+looked up in the current directory, then at the git root. When tsc or vitest
+is not installed there but is in a package below, brief exits 2 and prints the
+command with that package's -C.
 
 ` + selfbuild.Help + ` conflicts never builds.`,
 		// Flag parsing is off so tool flags such as -run pass through; -C is
@@ -172,15 +175,20 @@ func briefUsageError(c *cobra.Command, msg string) error {
 	return &cmdbase.ExitError{Code: brief.ExitCantRun}
 }
 
-// resolveRelativeC joins a relative -C value onto cwd. When that directory is
-// missing and cwd is already the directory named (`-C webui` from inside
-// webui), it returns cwd.
-func resolveRelativeC(cwd, dir string) string {
-	joined := filepath.Join(cwd, dir)
-	if _, err := os.Stat(joined); err != nil && filepath.Base(cwd) == filepath.Clean(dir) {
-		return cwd
+// resolveRelativeC joins a relative -C value onto cwd, or onto the git root
+// when cwd has no such directory.
+func resolveRelativeC(cwd, dir string) (string, error) {
+	bases := []string{cwd}
+	if root, err := brief.GitRoot(cwd); err == nil {
+		bases = append(bases, root)
 	}
-	return joined
+	for _, base := range bases {
+		joined := filepath.Join(base, dir)
+		if st, err := os.Stat(joined); err == nil && st.IsDir() {
+			return joined, nil
+		}
+	}
+	return "", fmt.Errorf("-C %s: no such directory (looked in the current directory and the git root)", dir)
 }
 
 type repeatOpts struct{ n, parallel int }
@@ -266,7 +274,7 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	}
 	dir, err := resolveDir(d, dir)
 	if err != nil {
-		return err
+		return briefUsageError(c, err.Error())
 	}
 	if args[0] == "conflicts" {
 		if code := brief.Conflicts(dir, c.OutOrStdout()); code != brief.ExitPass {

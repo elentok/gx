@@ -418,6 +418,44 @@ func TestRunBatchesTogetherListEveryFile(t *testing.T) {
 	}
 }
 
+func TestRunNodeStepInSubpackageRecordsC(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	web := filepath.Join(repo, "webui")
+	bin := filepath.Join(web, "node_modules", ".bin")
+	testutil.Mkdir(t, bin)
+	testutil.WriteFile(t, web, "package.json", `{"devDependencies":{"vitest":"1"}}`)
+	testutil.WriteFile(t, web, "pnpm-lock.yaml", "")
+	testutil.WriteFile(t, repo, ".gitignore", "node_modules\n")
+	report := `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"a.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["boom"]}]}]}`
+	testutil.WriteFile(t, bin, "vitest", "#!/bin/sh\necho '"+report+"'\nexit 1\n")
+	if err := os.Chmod(filepath.Join(bin, "vitest"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.CommitAll(t, repo, "web package")
+	testutil.WriteFile(t, web, "a.test.ts", "")
+	// brief.LookPath needs the package manager to exist, though brief runs the
+	// tool from node_modules.
+	pm := t.TempDir()
+	testutil.WriteFile(t, pm, "pnpm", "#!/bin/sh\n")
+	if err := os.Chmod(filepath.Join(pm, "pnpm"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := Run(Options{Dir: repo, DataDir: t.TempDir(), Kinds: []string{"test"}, Env: []string{"PATH=" + pm + string(os.PathListSeparator) + os.Getenv("PATH")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := os.ReadFile(res.Kinds[0].Log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"$ gx brief -C webui vitest related ", "re-run only the failing tests: gx brief -C webui vitest "} {
+		if !strings.Contains(string(log), want) {
+			t.Errorf("log lacks %q:\n%s", want, log)
+		}
+	}
+}
+
 func TestRunGoStepHoldsCacheGate(t *testing.T) {
 	repo := testutil.TempRepo(t)
 	testutil.WriteFile(t, repo, "pkg/a.go", "package pkg\n")

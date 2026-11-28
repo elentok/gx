@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
 	"path/filepath"
@@ -34,7 +35,7 @@ var Lockfiles = []Lockfile{
 // node_modules/.bin/<tool>. It never falls back to PATH, npx or a package
 // manager runner.
 func findNodeBin(dir, tool string) (string, error) {
-	root, err := gitRoot(dir)
+	root, err := GitRoot(dir)
 	if err != nil {
 		return "", err
 	}
@@ -50,8 +51,92 @@ func findNodeBin(dir, tool string) (string, error) {
 	return "", fmt.Errorf("%s not found in node_modules/.bin; %s", tool, installAdvice(dir, root))
 }
 
-// gitRoot returns the nearest directory at or above dir that holds .git.
-func gitRoot(dir string) (string, error) {
+// findNodeBinOrSuggest is findNodeBin whose failure, when packages below dir
+// hold the tool, names the commands to run instead of the install advice.
+func findNodeBinOrSuggest(dir, tool string, args []string) (string, error) {
+	bin, err := findNodeBin(dir, tool)
+	if err == nil {
+		return bin, nil
+	}
+	root, rootErr := GitRoot(dir)
+	if rootErr != nil {
+		return "", err
+	}
+	commands := packageCommands(root, dir, tool, args)
+	if len(commands) == 0 {
+		return "", err
+	}
+	lead := "run"
+	if len(commands) > 1 {
+		lead = "run one of"
+	}
+	return "", fmt.Errorf("%s not found in node_modules/.bin; %s:\n%s", tool, lead, strings.Join(commands, "\n"))
+}
+
+// packageCommands builds one `gx brief -C` command per package below dir that
+// holds tool, or only for those an arg points into. -C and the rewritten paths
+// are relative to root and to the package.
+func packageCommands(root, dir, tool string, args []string) []string {
+	var pkgs []string
+	// An unreadable directory only means one suggestion less.
+	_ = filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil || !e.IsDir() || p == dir {
+			return nil
+		}
+		if e.Name() == "node_modules" || strings.HasPrefix(e.Name(), ".") {
+			return filepath.SkipDir
+		}
+		if st, err := os.Stat(filepath.Join(p, "node_modules", ".bin", tool)); err == nil && !st.IsDir() {
+			pkgs = append(pkgs, p)
+		}
+		return nil
+	})
+
+	// owner is the deepest package an arg points into, and the path inside it.
+	owner := func(arg string) (string, string) {
+		if strings.HasPrefix(arg, "-") {
+			return "", ""
+		}
+		abs := arg
+		if !filepath.IsAbs(abs) {
+			abs = filepath.Join(root, arg)
+		}
+		for _, p := range slices.Backward(pkgs) {
+			if rel, err := filepath.Rel(p, abs); err == nil && filepath.IsLocal(rel) {
+				return p, rel
+			}
+		}
+		return "", ""
+	}
+	picked := slices.DeleteFunc(slices.Clone(pkgs), func(p string) bool {
+		return !slices.ContainsFunc(args, func(a string) bool { o, _ := owner(a); return o == p })
+	})
+	if len(picked) == 0 {
+		picked = pkgs
+	}
+
+	var commands []string
+	for _, p := range picked {
+		cDir, err := filepath.Rel(root, p)
+		if err != nil {
+			continue
+		}
+		var rewritten []string
+		for _, a := range args {
+			switch o, rel := owner(a); o {
+			case "":
+				rewritten = append(rewritten, a)
+			case p:
+				rewritten = append(rewritten, rel)
+			}
+		}
+		commands = append(commands, CommandLine(tool, cDir, rewritten))
+	}
+	return commands
+}
+
+// GitRoot returns the nearest directory at or above dir that holds .git.
+func GitRoot(dir string) (string, error) {
 	for d := dir; ; d = filepath.Dir(d) {
 		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
 			return d, nil
@@ -99,7 +184,7 @@ func (Vitest) Plan(_ []string, dir string, args []string) (Invocation, error) {
 			return Invocation{}, errors.New("vitest --watch is not supported; brief runs vitest once")
 		}
 	}
-	bin, err := findNodeBin(dir, "vitest")
+	bin, err := findNodeBinOrSuggest(dir, "vitest", args)
 	if err != nil {
 		return Invocation{}, err
 	}
@@ -287,7 +372,7 @@ func (Tsc) Name() string { return "tsc" }
 
 // Plan finds the binary and checks that there is a tsconfig to compile.
 func (Tsc) Plan(_ []string, dir string, args []string) (Invocation, error) {
-	bin, err := findNodeBin(dir, "tsc")
+	bin, err := findNodeBinOrSuggest(dir, "tsc", args)
 	if err != nil {
 		return Invocation{}, err
 	}

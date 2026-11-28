@@ -402,8 +402,12 @@ func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
 		}
 		return sr
 	}
-	fmt.Fprintf(log, "$ gx brief %s %s\n", s.brief.Name(), strings.Join(s.argv, " "))
-	exit, outcome := brief.RunOutcome(s.brief, brief.Options{Dir: s.dir, Args: s.argv, DataDir: r.dataDir, StateDir: r.stateDir, Out: log, Env: r.childEnv(kind), CheckRun: r.runID, CheckKind: kind})
+	cDir := r.rel(s.dir)
+	if cDir == "." {
+		cDir = ""
+	}
+	fmt.Fprintf(log, "$ %s\n", brief.CommandLine(s.brief.Name(), cDir, s.argv))
+	exit, outcome := brief.RunOutcome(s.brief, brief.Options{Dir: s.dir, CDir: cDir, Args: s.argv, DataDir: r.dataDir, StateDir: r.stateDir, Out: log, Env: r.childEnv(kind), CheckRun: r.runID, CheckKind: kind})
 	sr := stepResult{failed: exit != brief.ExitPass}
 	for _, u := range outcome.Failures {
 		sr.failures = append(sr.failures, u.String())

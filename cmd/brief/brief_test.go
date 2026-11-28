@@ -452,19 +452,35 @@ func failingModule(t *testing.T, withBuildError bool) string {
 
 func TestResolveRelativeC(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	web := filepath.Join(root, "webui")
-	if err := os.Mkdir(web, 0o755); err != nil {
-		t.Fatal(err)
+	repo := testutil.TempRepo(t)
+	web := filepath.Join(repo, "webui")
+	epics := filepath.Join(web, "src", "epics")
+	nested := filepath.Join(epics, "webui")
+	testutil.Mkdir(t, epics)
+	rec := nodeStub(t, web, "vitest", "vitest-pass.json", 0)
+
+	for _, cwd := range []string{repo, web, epics} {
+		out, code := runBriefCmd(t, cwd, "-C", "webui", "vitest")
+		if code != 0 {
+			t.Fatalf("from %s: exit %d, out:\n%s", cwd, code, out)
+		}
+		if got := evalSymlinks(t, recorded(t, rec)[0]); got != web {
+			t.Errorf("from %s: ran in %q, want %q", cwd, got, web)
+		}
 	}
-	if got := resolveRelativeC(root, "webui"); got != web {
-		t.Errorf("from the root: %q, want %q", got, web)
+
+	testutil.Mkdir(t, nested)
+	nestedRec := nodeStub(t, nested, "vitest", "vitest-pass.json", 0)
+	if out, code := runBriefCmd(t, epics, "-C", "webui", "vitest"); code != 0 {
+		t.Fatalf("exit %d, out:\n%s", code, out)
 	}
-	if got := resolveRelativeC(web, "webui"); got != web {
-		t.Errorf("from inside webui: %q, want %q", got, web)
+	if got := evalSymlinks(t, recorded(t, nestedRec)[0]); got != nested {
+		t.Errorf("a cwd-relative directory must win: ran in %q", got)
 	}
-	if got := resolveRelativeC(web, "other"); got != filepath.Join(web, "other") {
-		t.Errorf("unrelated missing dir: %q", got)
+
+	out, code := runBriefCmd(t, epics, "-C", "nope", "vitest")
+	if want := "brief: -C nope: no such directory"; code != 2 || !strings.HasPrefix(out, want) {
+		t.Errorf("exit %d, out:\n%s\nwant %q", code, out, want)
 	}
 }
 
