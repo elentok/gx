@@ -66,6 +66,12 @@ func editAgentWork(t *testing.T, wtPath string) {
 	testutil.WriteFile(t, wtPath, "agent.txt", "work")
 }
 
+// commitDetachedWork commits off the iteration branch, which stays at its base.
+func commitDetachedWork(t *testing.T, wtPath string) {
+	servertest.GitOut(t, wtPath, "checkout", "-q", "--detach")
+	commitAgentWork(t, wtPath)
+}
+
 // assertEmptyClaimReopened checks the reclaim gave the ticket back: open, a
 // claim-reopened event, and the worktree and branch removed.
 func assertEmptyClaimReopened(t *testing.T, store, repo, wtPath, ticketPath string) {
@@ -143,7 +149,7 @@ var assertPauseRecordsRun = servertest.AssertPauseRecordsRun
 
 func TestReclaim_DeadClaimWithWorkPauses(t *testing.T) {
 	t.Parallel()
-	for name, work := range map[string]func(*testing.T, string){"commit": commitAgentWork, "edit": editAgentWork} {
+	for name, work := range map[string]func(*testing.T, string){"commit": commitAgentWork, "edit": editAgentWork, "detached commit": commitDetachedWork} {
 		t.Run(name, func(t *testing.T) {
 			runnerShapes(t, func(t *testing.T, headless bool) {
 				store, _, wtPath, ticketPath := restartDead(t, headless, work)

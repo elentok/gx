@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-// Block records an agent's report that a sibling ticket blocks its own: one
+// Block records an agent's report that a sibling ticket blocks its own: an
 // iteration.blocked log event and iteration_status blocked. Status, blocked_by,
 // the worktree and the session stay as they are, and any refusal writes nothing.
 func (o *Ops) Block(req wire.QueueRequest) (wire.QueueResult, error) {
@@ -51,7 +51,9 @@ func (o *Ops) Block(req wire.QueueRequest) (wire.QueueResult, error) {
 			if ticketlog.OpenQuestion(events) != nil {
 				return errQuestionOpen
 			}
-			if slices.ContainsFunc(events, func(e ticketlog.LogEvent) bool {
+			// An event without the status is a report whose second write failed:
+			// the retry logs again, so its blocker is the one released on.
+			if t.IterationStatus == schema.IterationStatusBlocked && slices.ContainsFunc(events, func(e ticketlog.LogEvent) bool {
 				return e.Type == ticketlog.EventIterationBlocked && !e.TS.Before(run.StartedAt)
 			}) {
 				return errBlockReported

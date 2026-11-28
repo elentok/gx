@@ -163,6 +163,19 @@ func TestReclaim_BlockReportIsSettled(t *testing.T) {
 			t.Errorf("worktree gone: %v", err)
 		}
 	})
+	for _, tc := range []struct{ name, runner string }{
+		{"dead agent with a detached commit", "fake"},
+		{"removed runner with a detached commit", "gone"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			_, _, wtPath, path := restart(t, tc.runner, nativerunner.VerdictDied, func(p string) { commitDetachedWork(t, p) })
+			waitStatus(t, path, schema.StatusLegacyRepair)
+			if _, err := os.Stat(filepath.Join(wtPath, "agent.txt")); err != nil {
+				t.Errorf("detached commit's worktree gone: %v", err)
+			}
+		})
+	}
 }
 
 func noWorkIn(string) {}

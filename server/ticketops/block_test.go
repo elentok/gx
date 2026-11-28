@@ -117,6 +117,31 @@ func TestBlock_RefusesWithoutALiveCommittingIteration(t *testing.T) {
 	}
 }
 
+// A report is logged before iteration_status is set, so the second write can
+// fail and leave the event alone.
+func TestBlock_RetriesAReportThatNeverSetTheStatus(t *testing.T) {
+	t.Parallel()
+	f, _ := liveBlockFixture(t)
+	path := f.TicketFile(t, "01")
+	if _, err := ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventIterationBlocked, Blocker: "proj:epic/05"}); err != nil {
+		t.Fatal(err)
+	}
+	const on = "proj:epic/04"
+	res, err := f.H.Client.Tickets.Block(context.Background(), blockAddr, on)
+	if err != nil || res.Refused {
+		t.Fatalf("block = %+v, %v", res, err)
+	}
+	tk, err := schema.ParseTicket(path)
+	if err != nil || tk.IterationStatus != schema.IterationStatusBlocked {
+		t.Errorf("iteration_status = %q, %v", tk.IterationStatus, err)
+	}
+	// The release takes its blocker from the latest report.
+	if evs := askLog(t, path); evs[len(evs)-1].Blocker != on {
+		t.Errorf("latest event = %+v, want blocker %s", evs[len(evs)-1], on)
+	}
+	assertBlockRefused(t, f.H, path, blockAddr, on, wire.ReasonBlockReported)
+}
+
 func TestBlock_LiveIteration(t *testing.T) {
 	t.Parallel()
 	f, cwd := liveBlockFixture(t)

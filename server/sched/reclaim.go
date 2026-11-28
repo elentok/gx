@@ -284,8 +284,9 @@ func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 }
 
 // iterationEmpty reports whether an iteration provably holds no work. A
-// directory the ticket doesn't own, or a detached worktree's commits, can't be
-// measured, so those count as holding work unless the worktree is gone.
+// directory the ticket doesn't own, or a worktree with no iteration branch,
+// can't be measured, so those count as holding work unless the worktree is gone.
+// HEAD is counted as well as the branch, for commits made on a detached HEAD.
 func iterationEmpty(mode merge.IterationMode, wt ralphloop.IterationWorktree, repo, base string) (bool, error) {
 	if mode.Feature || mode.ScratchDir != "" {
 		return false, nil
@@ -295,6 +296,12 @@ func iterationEmpty(mode merge.IterationMode, wt ralphloop.IterationWorktree, re
 		changes, err := git.UncommittedChanges(wt.Path)
 		if err != nil || len(changes) > 0 {
 			return false, err
+		}
+		if base != "" {
+			ahead, err := git.CommitsAhead(wt.Path, base, "HEAD")
+			if err != nil || ahead > 0 {
+				return false, err
+			}
 		}
 	}
 	if wt.Branch == "" {
