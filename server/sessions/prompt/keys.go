@@ -11,7 +11,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
@@ -64,14 +63,17 @@ func (p *Prompt) keysHandler(source string) http.HandlerFunc {
 // keysSession sends a person's key or text to a live session. It stops gx's
 // own nudges, because the holder counts it as a person's input.
 func (p *Prompt) keysSession(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
-	seq, n, refusal := validateSessionKeys(req)
-	if strings.HasPrefix(req.ID, queue.AgentIDPrefix) {
-		return sessions.Refusal(wire.ReasonSessionReadOnly, fmt.Sprintf("%s is a Queue agent; its loop owns it", req.ID)), nil
+	if res, ok := chat.QueueAgentRefusal(req.ID); ok {
+		return res, nil
 	}
-	if req.Permission != "" && refusal == nil {
+	in, res, err := checkedKeys(p.sessions, req)
+	if res.Refused || err != nil {
+		return res, err
+	}
+	if req.Permission != "" {
 		return p.answerSessionPermission(req, source)
 	}
-	sent, err := p.sendSessionKeys(req, source, seq, n, refusal)
+	sent, err := p.sendSessionKeys(in, source)
 	if sent.res.Refused || err != nil {
 		return sent.res, err
 	}
@@ -93,37 +95,54 @@ type sentKeys struct {
 	settle func() ([]string, error)
 }
 
-// sendSessionKeys checks the request against the session and sends it, under
-// metaMu so the guard and the send see one status.
-func (p *Prompt) sendSessionKeys(req wire.SessionKeysRequest, source, seq string, n int, refusal *wire.SessionResult) (sentKeys, error) {
-	p.sessions.Watches.MetaMu.Lock()
-	defer p.sessions.Watches.MetaMu.Unlock()
-	dir, meta, res, err := p.sessions.SessionDir(req.ID)
+// liveSession is a session that takes input, held under MetaMu.
+type liveSession struct {
+	dir    string
+	meta   sessions.Meta
+	client *holder.HolderClient
+	unlock func()
+}
+
+// lockLiveSession locks MetaMu and guards the session, so the guard and what the
+// caller does next see one status. A refusal or error leaves nothing locked;
+// otherwise the caller must unlock.
+func lockLiveSession(mg *sessions.Manager, id string, need chat.Need) (liveSession, wire.SessionResult, error) {
+	mg.Watches.MetaMu.Lock()
+	unlock := mg.Watches.MetaMu.Unlock
+	dir, meta, res, err := mg.SessionDir(id)
 	if res.Refused || err != nil {
-		return sentKeys{dir: dir, res: res}, err
+		unlock()
+		return liveSession{}, res, err
 	}
-	if refusal != nil {
-		return sentKeys{dir: dir, res: *refusal}, nil
+	c, res := chat.DialLive(id, dir, meta.Info().Status, need)
+	if res.Refused {
+		unlock()
+		return liveSession{}, res, nil
 	}
-	st := meta.Info().Status
-	switch {
-	case !chat.AcceptsKeys(st.State):
-		return sentKeys{dir: dir, res: sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", req.ID, st.State))}, nil
-	case req.OnlyBlocked && st.State != wire.SessionBlocked:
-		return sentKeys{dir: dir, res: sessions.Refusal(wire.ReasonNotBlocked, fmt.Sprintf("session %s is %s, not blocked", req.ID, st.State))}, nil
+	return liveSession{dir: dir, meta: meta, client: c, unlock: unlock}, res, nil
+}
+
+// sendSessionKeys checks the session and sends it the keys, under metaMu.
+func (p *Prompt) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
+	req := in.SessionKeysRequest
+	need := chat.NeedLive
+	if req.OnlyBlocked {
+		need = chat.NeedBlocked
 	}
-	c, err := holder.DialHolder(dir)
-	if err != nil {
-		return sentKeys{dir: dir, res: sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has no live holder", req.ID))}, nil
+	live, res, err := lockLiveSession(p.sessions, req.ID, need)
+	if res.Refused || err != nil {
+		return sentKeys{res: res}, err
 	}
+	defer live.unlock()
+	dir, meta, c := live.dir, live.meta, live.client
 	if req.Key != "" && req.OnlyBlocked {
 		// A guarded key (Close dialog) is no one typing into the session: a person's keys would wake
 		// its stream and stop a design session's countdown.
-		err = c.SendKeys(seq)
+		err = c.SendKeys(in.seq)
 	} else if req.Key != "" {
-		err = c.SendPersonKeys(seq)
+		err = c.SendPersonKeys(in.seq)
 	} else {
-		err = c.TypePersonTextBy(seq, false)
+		err = c.TypePersonTextBy(in.seq, false)
 	}
 	if err != nil {
 		return sentKeys{dir: dir}, fmt.Errorf("send keys to session %s: %w", req.ID, err)
@@ -134,7 +153,7 @@ func (p *Prompt) sendSessionKeys(req wire.SessionKeysRequest, source, seq string
 	}
 	ev := runlog.Event{
 		Time: time.Now(), Type: string(events.SessionKeyed),
-		Session: req.ID, Source: source, Action: action, Bytes: n,
+		Session: req.ID, Source: source, Action: action, Bytes: in.n,
 	}
 	if err := runlog.AppendServerEvent(p.cfg.TicketStore, ev); err != nil {
 		p.log.Warn("logging session keys", "session", req.ID, "err", err)
@@ -158,28 +177,14 @@ func (p *Prompt) sendSessionKeys(req wire.SessionKeysRequest, source, seq string
 // answerSessionPermission answers the permission dialog of a Blocked session.
 // It is guarded, so it leaves a Design session's countdown alone.
 func (p *Prompt) answerSessionPermission(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
-	p.sessions.Watches.MetaMu.Lock()
-	dir, meta, res, err := p.sessions.SessionDir(req.ID)
+	live, res, err := lockLiveSession(p.sessions, req.ID, chat.NeedPermission)
 	if res.Refused || err != nil {
-		p.sessions.Watches.MetaMu.Unlock()
 		return res, err
 	}
-	st := meta.Info().Status
-	switch {
-	case !chat.AcceptsKeys(st.State):
-		p.sessions.Watches.MetaMu.Unlock()
-		return sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", req.ID, st.State)), nil
-	case st.State != wire.SessionBlocked || st.Kind != "permission":
-		p.sessions.Watches.MetaMu.Unlock()
-		return sessions.Refusal(wire.ReasonNotBlocked, fmt.Sprintf("session %s is not blocked on a permission", req.ID)), nil
-	}
-	c, err := holder.DialHolder(dir)
 	// The answer waits for the agent to move on; the status update that ends the
 	// wait needs the lock.
-	p.sessions.Watches.MetaMu.Unlock()
-	if err != nil {
-		return sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has no live holder", req.ID)), nil
-	}
+	live.unlock()
+	dir, meta, c := live.dir, live.meta, live.client
 	grace := cmp.Or(p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace)
 	answer := agentrunner.Answer{Decision: agentrunner.Decision(req.Permission), RequestID: req.RequestID}
 	if err := holder.AnswerSessionPermission(c, dir, agentrunner.Kind(meta.Harness), answer, 20*time.Millisecond, grace); err != nil {
@@ -237,12 +242,34 @@ func (p *Prompt) waitLeftBlocked(id, dir string) (wire.SessionResult, error) {
 	}
 }
 
-// validateSessionKeys checks the request's shape. It returns the bytes to send
-// and how many keys or bytes the event counts, or a refusal.
-func validateSessionKeys(req wire.SessionKeysRequest) (string, int, *wire.SessionResult) {
-	bad := func(reason, msg string) (string, int, *wire.SessionResult) {
-		res := sessions.Refusal(reason, msg)
-		return "", 0, &res
+// keyInput is a request whose shape was checked: the bytes to send and how many
+// keys or bytes the event counts.
+type keyInput struct {
+	wire.SessionKeysRequest
+	seq string
+	n   int
+}
+
+// checkedKeys is validateSessionKeys for a request about to be sent: an id that
+// names no session is refused as that, ahead of a bad shape.
+func checkedKeys(mg *sessions.Manager, req wire.SessionKeysRequest) (keyInput, wire.SessionResult, error) {
+	in, bad := validateSessionKeys(req)
+	if !bad.Refused {
+		return in, bad, nil
+	}
+	if _, _, res, err := mg.SessionDir(req.ID); res.Refused || err != nil {
+		return in, res, err
+	}
+	return in, bad, nil
+}
+
+// validateSessionKeys checks the request's shape.
+func validateSessionKeys(req wire.SessionKeysRequest) (keyInput, wire.SessionResult) {
+	ok := func(seq string, n int) (keyInput, wire.SessionResult) {
+		return keyInput{SessionKeysRequest: req, seq: seq, n: n}, wire.SessionResult{}
+	}
+	bad := func(reason, msg string) (keyInput, wire.SessionResult) {
+		return keyInput{}, sessions.Refusal(reason, msg)
 	}
 	inputs := 0
 	for _, set := range []bool{req.Key != "", req.Text != "", req.Permission != ""} {
@@ -257,13 +284,13 @@ func validateSessionKeys(req wire.SessionKeysRequest) (string, int, *wire.Sessio
 		if req.Permission != string(agentrunner.DecisionAllow) && req.Permission != string(agentrunner.DecisionDeny) {
 			return bad(wire.ReasonSessionBadRequest, fmt.Sprintf("permission is %q, want allow or deny", req.Permission))
 		}
-		return "", 1, nil
+		return ok("", 1)
 	case req.Key != "":
-		seq, ok := sessionKeyBytes[strings.ToLower(req.Key)]
-		if !ok {
+		seq, known := sessionKeyBytes[strings.ToLower(req.Key)]
+		if !known {
 			return bad(wire.ReasonSessionBadRequest, fmt.Sprintf("unknown key %q", req.Key))
 		}
-		return seq, 1, nil
+		return ok(seq, 1)
 	case strings.IndexFunc(req.Text, func(r rune) bool { return r < ' ' || r == 0x7f }) >= 0:
 		return bad(wire.ReasonSessionBadRequest, "text may not hold a control character")
 	case strings.HasPrefix(req.Text, "!"):
@@ -273,7 +300,7 @@ func validateSessionKeys(req wire.SessionKeysRequest) (string, int, *wire.Sessio
 	case !utf8.ValidString(req.Text):
 		return bad(wire.ReasonSessionBadRequest, "text is not valid UTF-8")
 	}
-	return req.Text, len(req.Text), nil
+	return ok(req.Text, len(req.Text))
 }
 
 // SettleScreen reads the screen every step until two consecutive reads match,

@@ -175,8 +175,11 @@ func (p *Prompt) answerTextRow(id, digit, text, source string) (wire.SessionResu
 		{ID: id, Key: digit, OnlyBlocked: true},
 		{ID: id, Text: text, OnlyBlocked: true},
 	} {
-		seq, n, refusal := validateSessionKeys(req)
-		sent, err := p.sendSessionKeys(req, source, seq, n, refusal)
+		in, res, err := checkedKeys(p.sessions, req)
+		if res.Refused || err != nil {
+			return res, err
+		}
+		sent, err := p.sendSessionKeys(in, source)
 		if sent.res.Refused || err != nil {
 			return sent.res, err
 		}

@@ -9,7 +9,6 @@ import (
 	"github.com/elentok/gx/agentrunner/codexui"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
-	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -30,22 +29,16 @@ func (c *Chat) permissionRead(w http.ResponseWriter, r *http.Request) {
 
 func (c *Chat) readPermission(id string) (wire.SessionResult, wire.SessionPermissionResponse, error) {
 	var out wire.SessionPermissionResponse
-	if strings.HasPrefix(id, queue.AgentIDPrefix) {
-		return refuse(wire.ReasonSessionReadOnly, fmt.Sprintf("%s is a Queue agent; its loop owns it", id)), out, nil
+	if res, ok := QueueAgentRefusal(id); ok {
+		return res, out, nil
 	}
 	dir, meta, res, err := c.src.SessionDir(id)
 	if res.Refused || err != nil {
 		return res, out, err
 	}
-	switch st := meta.Status.State; {
-	case !AcceptsKeys(st):
-		return refuse(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", id, st)), out, nil
-	case st != wire.SessionBlocked:
-		return refuse(wire.ReasonNotBlocked, fmt.Sprintf("session %s is %s, not blocked", id, st)), out, nil
-	}
-	conn, err := holder.DialHolder(dir)
-	if err != nil {
-		return refuse(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has no live holder", id)), out, nil
+	conn, res := DialLive(id, dir, meta.Status, NeedBlocked)
+	if res.Refused {
+		return res, out, nil
 	}
 	if meta.Harness == string(harness.Codex) {
 		// The hook's request is exact and needs no screen.

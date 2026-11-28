@@ -64,14 +64,13 @@ func (p codexAsker) answerCodexQuestion(req wire.SessionAnswerRequest, card wire
 			k.ID = req.ID
 			if i == len(plan)-1 && j == len(plan[i])-1 {
 				// The last key submits; it waits for the session to leave Blocked.
-				res, err := p.keysSession(k, source)
+				res, err := p.keysSession(k.SessionKeysRequest, source)
 				if res.Refused && sentAny {
 					return stop(res.Message)
 				}
 				return res, err
 			}
-			seq, n, refusal := validateSessionKeys(k)
-			sent, err := p.sendSessionKeys(k, source, seq, n, refusal)
+			sent, err := p.sendSessionKeys(k, source)
 			if err != nil {
 				return wire.SessionResult{}, err
 			}
@@ -158,8 +157,8 @@ func numberedOptions(q wire.QuestionCardQuestion) []wire.QuestionCardOption {
 // codexQuestionKeys is the keys of every question, in order. An option k is
 // digit k; a note on it is Down x (k-1), Tab, the text, Enter; free text on
 // None of the above is Down to the last row, Enter, the text, Enter.
-func codexQuestionKeys(card wire.QuestionCard, answers []wire.SessionAnswer) ([][]wire.SessionKeysRequest, *wire.SessionResult) {
-	bad := func(msg string) ([][]wire.SessionKeysRequest, *wire.SessionResult) {
+func codexQuestionKeys(card wire.QuestionCard, answers []wire.SessionAnswer) ([][]keyInput, *wire.SessionResult) {
+	bad := func(msg string) ([][]keyInput, *wire.SessionResult) {
 		res := sessions.Refusal(wire.ReasonSessionBadRequest, msg)
 		return nil, &res
 	}
@@ -171,7 +170,7 @@ func codexQuestionKeys(card wire.QuestionCard, answers []wire.SessionAnswer) ([]
 		}
 		return out
 	}
-	var plan [][]wire.SessionKeysRequest
+	var plan [][]keyInput
 	for i, q := range card.Questions {
 		a := answerAt(answers, i)
 		note, text := strings.TrimSpace(a.Note), strings.TrimSpace(a.Text)
@@ -194,12 +193,15 @@ func codexQuestionKeys(card wire.QuestionCard, answers []wire.SessionAnswer) ([]
 		default:
 			return bad(fmt.Sprintf("question %d needs an answer", i+1))
 		}
-		for _, k := range ks {
-			if _, _, refusal := validateSessionKeys(k); refusal != nil {
-				return nil, refusal
+		checked := make([]keyInput, len(ks))
+		for j, k := range ks {
+			in, res := validateSessionKeys(k)
+			if res.Refused {
+				return nil, &res
 			}
+			checked[j] = in
 		}
-		plan = append(plan, ks)
+		plan = append(plan, checked)
 	}
 	if len(plan) == 0 {
 		return bad("the card has no questions")
