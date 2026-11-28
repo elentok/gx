@@ -113,6 +113,7 @@
 
 ## Unreleased
 
+- Added `--exclude-event` (repeatable) and `--tail N` to `gx tickets filter-run-log`.
 - Changed `gx tickets epic add` and `gx initiatives new` to say how to unarchive an archived epic name (`gx server epics unarchive project:name`) or to pick another name. `epic add` already refused archived names.
 
 ## v0.51.11 - 2026-11-21

@@ -96,16 +96,16 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 }
 
 func newTicketsFilterRunLogCmd(d Deps) *cobra.Command {
-	var filterTicket string
-	var filterEvents []string
-	var filterScans bool
+	var filter runLogFilter
 	cmd := ticketref.NewEpicScopedCmd(d.Env, "filter-run-log <epic>",
 		"print an epic's run-log.jsonl events, filtered by ticket/event type",
 		func(epicPath string, _ []string, out io.Writer) error {
-			return runTicketsFilterRunLog(epicPath, filterTicket, filterEvents, filterScans, out)
+			return runTicketsFilterRunLog(epicPath, filter, out)
 		})
-	cmd.Flags().BoolVar(&filterScans, "scans", false, "include scheduler-scan events (hidden by default)")
-	cmd.Flags().StringVar(&filterTicket, "ticket", "", "only events for this ticket id")
-	cmd.Flags().StringArrayVar(&filterEvents, "event", nil, "only events of this type (repeatable)")
+	cmd.Flags().BoolVar(&filter.scans, "scans", false, "include scheduler-scan events (hidden by default)")
+	cmd.Flags().StringVar(&filter.ticket, "ticket", "", "only events for this ticket id")
+	cmd.Flags().StringArrayVar(&filter.events, "event", nil, "only events of this type (repeatable)")
+	cmd.Flags().StringArrayVar(&filter.excludeEvents, "exclude-event", nil, "hide events of this type (repeatable)")
+	cmd.Flags().IntVar(&filter.tail, "tail", 0, "only the last N matching events (0 = all)")
 	return cmd
 }

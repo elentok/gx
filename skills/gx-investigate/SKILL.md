@@ -47,8 +47,10 @@ bare-repo checkout with linked worktrees keeps one shared root at the bare repo'
   `needs-answer`, `needs-repair`, `commitless`, `deps-installed`, and **`scheduler-scan`** — one
   entry per `claimNext` pass, listing every ticket's disposition that pass (`claimed`, `frontier`,
   `out-of-scope`, `blocked` + reason, `settled`, `unclaimed`). Query it with
-  `gx tickets filter-run-log <epic> --ticket <id> [--event <type>]` (both filters optional,
-  `--event` repeatable) rather than hand-rolling a `python3`/`jq` filter. This is usually the
+  `gx tickets filter-run-log <epic> [--ticket <id>] [--event <type>] [--exclude-event <type>]
+  [--tail <n>]` (both event flags repeatable; scheduler scans are hidden unless you pass `--scans`
+  or `--event scheduler-scan`) rather than piping through `grep`/`tail` or hand-rolling a
+  `python3`/`jq` filter. This is usually the
   fastest way to see *why* the scheduler picked or skipped a ticket, especially for "it's in the
   tree but never starts" reports.
 - **`~/.config/gx/config.json`** — effective gx config (`gx config show` prints it resolved with secrets redacted; `gx config get <key>` prints one value).
@@ -78,9 +80,9 @@ bare-repo checkout with linked worktrees keeps one shared root at the bare repo'
 ## Where to start
 
 1. Run `gx tickets root` to get `<root>`, then identify the epic: `<root>/<epic-slug>/`.
-2. Run `gx tickets filter-run-log <epic> --ticket <id>`, filtered to the ticket(s) in question. The
-   most recent `scheduler-scan` entry's `scan` list gives every ticket's decision and reason as of
-   that pass.
+2. Run `gx tickets filter-run-log <epic> --ticket <id>`, filtered to the ticket(s) in question.
+   Then run it without `--ticket`, with `--event scheduler-scan --tail 1`: that entry's `scan` list
+   gives every ticket's decision and reason as of the latest pass.
 3. Read the affected ticket with `gx tickets show <addr>` and check it against gx-local-tracker.md's
    field reference — most "queued but stuck" reports are a frontmatter field (`parent`,
    `blocked_by`, `status`) not doing what the UI implies, not a scheduler logic bug.
