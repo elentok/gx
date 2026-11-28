@@ -47,9 +47,21 @@ After you write or edit a flow, run `gx brief go-test ./playwrightguard` before 
 It checks the rules above (state read before an `expect`, flow budget) in seconds. A browser run
 takes 20-55 s, and `gx check` finds the same failures only at the end.
 
+## Catalog layout
+
+`webui/e2e/CATALOG.md` is laid out for search:
+
+- A flow entry starts with a short title line that holds the flow number and title, for example
+  `- **213. Waiting epic**`.
+- Its text follows as indented sub-bullets, one per step or clause, wrapped with indented
+  continuation lines.
+- No line is longer than 120 characters. `playwrightguard` fails on a longer one.
+
+Search for a number or title to get the short line, then add `rg -A` for the detail.
+
 ## Routes and labels
 
-`webui/e2e/CATALOG.md` has a "Routes and labels" table. Check it before you guess a route or a label.
+`webui/e2e/CATALOG.md` has a "Routes and labels" list. Check it before you guess a route or a label.
 
 ## Faking the platform
 

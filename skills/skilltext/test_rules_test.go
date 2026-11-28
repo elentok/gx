@@ -198,6 +198,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 			t.Errorf("bundle lists %s", name)
 		}
 	}
+	checkAnchors(t, gxOnlySkill, "## Catalog layout", "short title line", "sub-bullets", "120 characters", "`playwrightguard`")
 }
 
 func TestPlaywrightE2esSkillIsWired(t *testing.T) {
