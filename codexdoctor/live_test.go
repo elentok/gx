@@ -90,7 +90,9 @@ func screenFrames(text string) []Frame {
 
 const (
 	questionScreen = "  Question 1/1 (1 unanswered)\n  Which colour?\n  › 1. Red                warm\n    2. None of the above  notes\n  tab to add notes | enter to submit answer | esc to interrupt\n"
-	approvalScreen = "Blocked by hook\nsudo -n true\n"
+	// Codex's approval dialog with a person as the reviewer, as recorded from
+	// the real binary.
+	approvalScreen = "  Would you like to run the following command?\n\n  Environment: local\n\n  $ sudo -n true\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n\n  Press enter to confirm or esc to cancel\n"
 )
 
 func TestDialogScreens(t *testing.T) {
@@ -103,8 +105,9 @@ func TestDialogScreens(t *testing.T) {
 		{"question-dialog", "reworded footer", strings.Replace(questionScreen, "enter to submit", "return sends", 1), Fail},
 		{"question-dialog", "no frames", "", Fail},
 		{"permission-dialog", "dialog", approvalScreen, Pass},
-		{"permission-dialog", "reworded title", "Allow this command?\nsudo -n true\n", Fail},
-		{"permission-dialog", "no command", "Blocked by hook\n", Fail},
+		{"permission-dialog", "reworded title", strings.Replace(approvalScreen, "Would you like to run", "Allow", 1), Fail},
+		{"permission-dialog", "reworded option", strings.Replace(approvalScreen, "Yes, proceed", "Run it", 1), Fail},
+		{"permission-dialog", "no command", strings.Replace(approvalScreen, "$ sudo -n true", "", 1), Fail},
 	}
 	for _, c := range cases {
 		r := runOne(t, c.check, Recording{Frames: screenFrames(c.screen)}, nil)

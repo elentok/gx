@@ -168,9 +168,13 @@ func (d *Drivers) runFeatures() (Recording, error) {
 	if err != nil {
 		return Recording{}, err
 	}
+	codexHome := filepath.Join(base, "codex-home")
+	if err := os.MkdirAll(codexHome, 0o700); err != nil {
+		return Recording{}, err
+	}
 	cmd := exec.Command(bin, "-c", harness.CodexQuestionToolFlag, "features", "list")
 	cmd.Dir = base
-	cmd.Env = withEnv(d.Env, "HOME="+base, "CODEX_HOME="+filepath.Join(base, "codex-home"))
+	cmd.Env = withEnv(d.Env, "HOME="+base, "CODEX_HOME="+codexHome)
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
 	if err := runWithTimeout(cmd, d.Timeout); err != nil {
@@ -417,7 +421,9 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 			return Recording{}, err
 		}
 	}
-	args = codexHarness().Launch(harness.LaunchOptions{Args: args}).Args
+	// A session with the question tool is a plain chat, whose prompt does not
+	// forbid asking.
+	args = codexHarness().Launch(harness.LaunchOptions{Args: args, FilesOnly: spec.questionTool}).Args
 
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = spec.cwd

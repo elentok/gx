@@ -233,6 +233,22 @@ func TestImagePasteSession_AttachesThePixelUnderADataDirWithASpace(t *testing.T)
 	}
 }
 
+func TestFeaturesSession_GivesCodexAHomeThatExists(t *testing.T) {
+	// Real Codex refuses to start when CODEX_HOME names a missing directory.
+	bin := t.TempDir()
+	script := "#!/bin/sh\n[ -d \"$CODEX_HOME\" ] || exit 1\necho listed\n"
+	if err := os.WriteFile(filepath.Join(bin, "codex"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := NewDrivers([]string{"PATH=" + bin}).Session(FeaturesSession)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.Features != "listed\n" {
+		t.Errorf("Features = %q, want the listing", rec.Features)
+	}
+}
+
 // runDialogSession runs one dialog session against the fake Codex, which gets
 // control once its turn starts. It returns the recording and the launch args,
 // and fails if the real CODEX_HOME was written to.
@@ -275,14 +291,20 @@ func TestQuestionDialogSession_StopsOnTheOverlay(t *testing.T) {
 	if !slices.Contains(args, harness.CodexQuestionToolFlag) {
 		t.Errorf("args = %v, want the question tool flag", args)
 	}
+	// The loop prompt forbids the question tool, so real Codex would not ask.
+	if slices.ContainsFunc(args, func(a string) bool { return strings.Contains(a, "gx tickets ask") }) {
+		t.Errorf("args = %v, want no instruction against the question tool", args)
+	}
 	if detail, ok := checkQuestionDialog(Input{Recording: rec}); !ok {
 		t.Errorf("question-dialog = %q, want pass", detail)
 	}
 }
 
 func TestPermissionDialogSession_AsksAPerson(t *testing.T) {
-	rec, args := runDialogSession(t, PermissionDialogSession,
-		agentfake.Control{Action: agentfake.ActionPermissionScreen, Command: "sudo -n true"})
+	rec, args := runDialogSession(t, PermissionDialogSession, agentfake.Control{
+		Action: agentfake.ActionPermissionScreen,
+		Dialog: strings.Split(approvalScreen, "\n"),
+	})
 	for _, want := range []string{`approvals_reviewer="user"`, `approval_policy="on-request"`, `sandbox_mode="workspace-write"`} {
 		if !slices.Contains(args, want) {
 			t.Errorf("args = %v, want %s", args, want)
