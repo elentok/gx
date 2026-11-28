@@ -20,6 +20,25 @@ func slugs(es []VerifyEntry) []string {
 	return out
 }
 
+func TestVerifyPlan_PackSetsEntryRoles(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		stories []PlanStory
+		want    []VerifyRole
+	}{
+		"one part":  {[]PlanStory{story(1, "", 1)}, []VerifyRole{RoleLone}},
+		"two parts": {[]PlanStory{story(1, "", 7), story(2, "", 1)}, []VerifyRole{RolePart, RolePart, RoleCollect}},
+	} {
+		var got []VerifyRole
+		for _, e := range PackVerifyPlan(VerifyPlan{Stories: tc.stories}) {
+			got = append(got, e.Role)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: roles = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestVerifyPlan_PackSmallStoriesFitOnePart(t *testing.T) {
 	t.Parallel()
 	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), story(2, "", 1), story(3, "", 1)}})

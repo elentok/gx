@@ -51,20 +51,18 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 	if scenario == "" {
 		scenario = "none"
 	}
-	entries := PackVerifyPlan(plan)
-	lone := len(entries) == 1
 	var out []VerifyTicket
-	for _, e := range entries {
+	for _, e := range PackVerifyPlan(plan) {
 		var b strings.Builder
 		b.WriteString("Round: 1\n")
-		switch e.Slug {
-		case "verify-collect":
-			b.WriteString("Role: collect\n")
+		// A lone ticket's body has no Role line.
+		if e.Role != RoleLone {
+			fmt.Fprintf(&b, "Role: %s\n", e.Role)
+		}
+		switch e.Role {
+		case RoleCollect:
 			fmt.Fprintf(&b, "\nSpec: %s\n", specPath)
 		default:
-			if !lone {
-				b.WriteString("Role: part\n")
-			}
 			fmt.Fprintf(&b, "\nSpec: %s\nFixture scenario: %s\n", specPath, scenario)
 			if e.Note != "" {
 				fmt.Fprintf(&b, "\nNote: %s\n", e.Note)
@@ -97,7 +95,7 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 			fmt.Fprintf(&b, "\n## Stories\n\n%s\n", schema.StoriesSection(units))
 			b.WriteString(blocks.String())
 		}
-		if (lone || e.Slug == "verify-collect") && outOfScope != "" {
+		if e.Role != RolePart && outOfScope != "" {
 			fmt.Fprintf(&b, "\n## Out of Scope\n\n%s\n", EscapePlaceholders(outOfScope))
 		}
 		out = append(out, VerifyTicket{VerifyEntry: e, Body: b.String()})

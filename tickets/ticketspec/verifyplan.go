@@ -29,8 +29,18 @@ type PlanStory struct {
 	NeedsHuman  bool     `yaml:"needs_human"` // a person must check it; planned like any story
 }
 
+// VerifyRole is a verify ticket's place in the plan.
+type VerifyRole string
+
+const (
+	RoleLone    VerifyRole = "lone" // the only ticket: no parts, no collect
+	RolePart    VerifyRole = "part"
+	RoleCollect VerifyRole = "collect"
+)
+
 // VerifyEntry is one planned verify ticket, before its body is written.
 type VerifyEntry struct {
+	Role                  VerifyRole
 	Slug                  string
 	Type                  string
 	ExpectedContextWindow int
@@ -120,12 +130,12 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 
 	var out []VerifyEntry
 	for i, p := range parts {
-		e := VerifyEntry{Slug: "verify", Type: "verify", ExpectedContextWindow: partTokens(p)}
+		e := VerifyEntry{Role: RoleLone, Slug: "verify", Type: "verify", ExpectedContextWindow: partTokens(p)}
 		for _, s := range p {
 			e.Stories = append(e.Stories, s.Story)
 		}
 		if len(parts) > 1 {
-			e.Slug = fmt.Sprintf("verify-part-%d", i+1)
+			e.Role, e.Slug = RolePart, fmt.Sprintf("verify-part-%d", i+1)
 		}
 		if len(p) == 1 && e.ExpectedContextWindow > SplitLimitTokens {
 			e.Note = fmt.Sprintf("over budget: story %d alone needs %d tokens, limit %d",
@@ -134,7 +144,7 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 		out = append(out, e)
 	}
 	if len(out) > 1 {
-		collect := VerifyEntry{Slug: "verify-collect", Type: "verify", ExpectedContextWindow: collectTokens(len(out))}
+		collect := VerifyEntry{Role: RoleCollect, Slug: "verify-collect", Type: "verify", ExpectedContextWindow: collectTokens(len(out))}
 		for _, e := range out {
 			collect.BlockedBy = append(collect.BlockedBy, e.Slug)
 		}
