@@ -164,6 +164,23 @@ func TestPermissionCard_NotApprovablePromptShowsTheHint(t *testing.T) {
 	}
 }
 
+// The Queue runner reports no Pending for a dialog gx may not approve.
+func TestPermissionCard_BlockedWithNoPendingHasNoApprove(t *testing.T) {
+	t.Parallel()
+	h, fake := startBlockedClaimed(t, nil)
+	fake.SetState("epic-a-iter-01", agentrunner.StateBlocked, "permission prompt")
+	d, err := h.Client.Reads.Detail(context.Background(), answerAddr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Permission == nil || d.Permission.RequestID != "" || d.Permission.Hint == "" {
+		t.Errorf("permission = %+v, want a hint and no request ID", d.Permission)
+	}
+	if slices.Contains(d.Actions, wire.ActionApprove) {
+		t.Errorf("actions = %v, want no approve", d.Actions)
+	}
+}
+
 func TestPermissionCard_NoCardWhenNotBlocked(t *testing.T) {
 	t.Parallel()
 	h, _ := startBlockedClaimed(t, nil)

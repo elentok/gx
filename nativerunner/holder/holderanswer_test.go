@@ -14,13 +14,13 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
-// keyChild sits at a permission prompt and records the first key as hex in
-// $HOME/key; tail runs after it.
+// keyChild sits at an approvable permission dialog and records the first key as
+// hex in $HOME/key; tail runs after it.
 func keyChild(tail string) string {
 	return `d="$HOME/.claude/sessions"; mkdir -p "$d"; f="$d/$$.json"; t=$(date +%s)000
 st() { printf '{"pid":%s,"startedAt":%s,"status":"%s"%s}' $$ "$t" "$1" "$2" > "$f.tmp" && mv "$f.tmp" "$f"; }
 st waiting ',"waitingFor":"permission prompt"'
-stty -icanon -icrnl min 1; printf 'ready\n'; dd bs=1 count=1 2>/dev/null | od -An -tx1 > "$HOME/key.tmp"; mv "$HOME/key.tmp" "$HOME/key"
+stty -icanon -icrnl min 1; printf 'Do you want to proceed?\n❯ 1. Yes\n  2. No\nready\n'; dd bs=1 count=1 2>/dev/null | od -An -tx1 > "$HOME/key.tmp"; mv "$HOME/key.tmp" "$HOME/key"
 ` + tail
 }
 

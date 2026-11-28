@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -45,6 +46,26 @@ func TestAgentAnswer_RequestIDRefusalsLogNothing(t *testing.T) {
 			res := e.Answer(t, wire.QueueRequest{Decision: "allow", RequestID: "req-1"})
 			if !res.Refused || res.Reason != c.reason {
 				t.Fatalf("answer = %+v; want refusal %s", res, c.reason)
+			}
+			if evs := e.PermissionEvents(t); len(evs) != 0 {
+				t.Errorf("logged %+v for a refusal", evs)
+			}
+		})
+	}
+}
+
+// A dialog gx may not approve has no Pending, so the runner is what refuses it.
+func TestAgentAnswer_ScreenRefusalIsNotApprovable(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"", "req-1"} {
+		t.Run("request id "+id, func(t *testing.T) {
+			e := startAnswerEnv(t, nil)
+			e.Fake.SetState(answerLabel, agentrunner.StateBlocked, "permission prompt")
+			e.Fake.SetAnswerErr(answerLabel, holder.ErrNotApprovable)
+
+			res := e.Answer(t, wire.QueueRequest{Decision: "allow", RequestID: id})
+			if !res.Refused || res.Reason != wire.ReasonNotApprovable {
+				t.Fatalf("answer = %+v; want refusal %s", res, wire.ReasonNotApprovable)
 			}
 			if evs := e.PermissionEvents(t); len(evs) != 0 {
 				t.Errorf("logged %+v for a refusal", evs)

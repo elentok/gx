@@ -334,7 +334,7 @@ func (p *Pty) Status(s agentrunner.Session) (agentrunner.Status, error) {
 			if err != nil {
 				return agentrunner.Status{}, err
 			}
-			if d.Approvable {
+			if d.Approvable() {
 				st.Pending = &agentrunner.Pending{ID: d.ID, Tool: d.Header, Description: d.Body}
 			}
 		}
@@ -342,13 +342,13 @@ func (p *Pty) Status(s agentrunner.Session) (agentrunner.Status, error) {
 	return st, nil
 }
 
-// screenDialog parses the dialog on the holder's screen right now.
-func (p *Pty) screenDialog(ss *ptySession) (claudeui.Dialog, error) {
+// screenDialog reads the dialog on the holder's screen right now.
+func (p *Pty) screenDialog(ss *ptySession) (claudeui.DialogView, error) {
 	rows, _, err := ss.holder.Screen(0)
 	if err != nil {
-		return claudeui.Dialog{}, p.died(ss, err)
+		return claudeui.DialogView{}, p.died(ss, err)
 	}
-	return claudeui.ParseDialog(rows), nil
+	return claudeui.ReadDialog(rows), nil
 }
 
 func (p *Pty) Wait(s agentrunner.Session, states []agentrunner.State, timeout time.Duration) (agentrunner.Status, error) {

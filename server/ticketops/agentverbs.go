@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -110,7 +111,10 @@ func (o *Ops) AgentAnswerWeb(req wire.QueueRequest) (wire.QueueResult, error) {
 	return o.AgentAnswer(req)
 }
 
-// checkOpenRequest refuses unless st holds an approvable open request named id.
+// checkOpenRequest refuses an agent that is not blocked, or one whose open
+// request is another or not approvable. A blocked agent with no Pending passes:
+// the runner reads its screen, which still lets Deny cancel a dialog that may
+// not be approved.
 func checkOpenRequest(st agentrunner.Status, statusErr error, id string) (wire.QueueResult, bool) {
 	switch {
 	case errors.Is(statusErr, agentrunner.ErrNotFound), errors.Is(statusErr, agentrunner.ErrSessionDied):
@@ -119,7 +123,9 @@ func checkOpenRequest(st agentrunner.Status, statusErr error, id string) (wire.Q
 		return queue.Refusal(wire.ReasonNotBlocked, statusErr.Error()), true
 	case st.State != agentrunner.StateBlocked:
 		return queue.Refusal(wire.ReasonNotBlocked, "the agent is not waiting on a request"), true
-	case st.Pending == nil || st.Pending.ID != id:
+	case st.Pending == nil:
+		return wire.QueueResult{}, false
+	case st.Pending.ID != id:
 		return queue.Refusal(wire.ReasonRequestChanged, "the open request is not "+id), true
 	case st.Pending.NotApprovable:
 		return queue.Refusal(wire.ReasonNotApprovable, st.Pending.Tool+" needs a real answer, not an approval"), true
@@ -140,6 +146,8 @@ func answerRefusal(err error) (wire.QueueResult, error) {
 		return queue.Refusal(wire.ReasonNotBlocked, "the agent is not waiting on a request"), nil
 	case errors.Is(err, agentrunner.ErrInvalidDecision):
 		return queue.Refusal(wire.ReasonBadDecision, "not a permission prompt; deny cancels it"), nil
+	case errors.Is(err, holder.ErrNotApprovable):
+		return queue.Refusal(wire.ReasonNotApprovable, "gx cannot approve this dialog; answer it on the agent's screen"), nil
 	}
 	return wire.QueueResult{}, err
 }

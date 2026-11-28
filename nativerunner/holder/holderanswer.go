@@ -11,8 +11,9 @@ import (
 	"github.com/elentok/gx/harness"
 )
 
-// ErrNotApprovable is an Allow on a Codex dialog gx cannot read: Esc still
-// cancels it, but nothing says which option approves.
+// ErrNotApprovable is an Allow on a dialog gx may not approve: a Claude dialog
+// that fails claudeui.DialogView.Approvable, or a Codex dialog gx cannot read.
+// Esc still cancels it.
 var ErrNotApprovable = errors.New("dialog is not approvable")
 
 // PermissionPrompt is the waitingFor of both tool permission and plan
@@ -106,11 +107,12 @@ func (h HolderAnswerer) WaitTurn(turn int, timeout time.Duration, cancelled func
 }
 
 // AnswerClaude presses Enter to allow a permission prompt or Esc to deny any
-// dialog, and returns once Turn moved. Allow on any other dialog is
-// ErrInvalidDecision: its options aren't known, but Esc always cancels it.
-// Deny with a reason also sends the reason as claude's next prompt. With a
-// RequestID, the screen is re-read first and anything but that approvable
-// dialog is ErrRequestMismatch, before any key is sent.
+// dialog, and returns once Turn moved. Allow while claude waits on anything
+// else is ErrInvalidDecision: its options aren't known, but Esc always cancels
+// it. Deny with a reason also sends the reason as claude's next prompt. The
+// screen is read first: a RequestID that is not the dialog on it is
+// ErrRequestMismatch, and Allow on a dialog that is not Approvable is
+// ErrNotApprovable, both before any key is sent.
 func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
 	claude, turn, err := h.Holder.Status()
 	if err != nil {
@@ -119,14 +121,9 @@ func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
 	if claude == nil || claude.Status != harness.ClaudeWaiting {
 		return fmt.Errorf("%w: answer on a session that is not blocked", agentrunner.ErrNotReady)
 	}
-	if a.RequestID != "" {
-		rows, _, err := h.Holder.Screen(0)
-		if err != nil {
-			return h.died(err)
-		}
-		if d := claudeui.ParseDialog(rows); !d.Approvable || d.ID != a.RequestID {
-			return fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, a.RequestID)
-		}
+	v, err := h.claudeScreenDialog(a.RequestID)
+	if err != nil {
+		return err
 	}
 	var key string
 	switch a.Decision {
@@ -134,6 +131,9 @@ func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
 		if claude.WaitingFor != PermissionPrompt {
 			return fmt.Errorf("%w: %q is not a permission prompt; deny cancels it",
 				agentrunner.ErrInvalidDecision, claude.WaitingFor)
+		}
+		if !v.Approvable() {
+			return fmt.Errorf("%w: %s", ErrNotApprovable, a.Decision)
 		}
 		key = "\r"
 	case agentrunner.DecisionDeny:
@@ -147,12 +147,24 @@ func (h HolderAnswerer) AnswerClaude(a agentrunner.Answer) error {
 	return h.sendAndConfirm(a.Decision, key, h.turnPassed(turn))
 }
 
+// claudeScreenDialog reads the dialog on the screen now. A requestID that is
+// not its ID is ErrRequestMismatch.
+func (h HolderAnswerer) claudeScreenDialog(requestID string) (claudeui.DialogView, error) {
+	rows, _, err := h.Holder.Screen(0)
+	if err != nil {
+		return claudeui.DialogView{}, h.died(err)
+	}
+	v := claudeui.ReadDialog(rows)
+	if requestID != "" && v.ID != requestID {
+		return v, fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, requestID)
+	}
+	return v, nil
+}
+
 // answerClaudeKeys is AnswerClaude for the keys route. It takes the block from
 // either status source, because a harness without a pid file reports through
-// its watcher. The screen is the authority: a RequestID that is not the dialog
-// on it is ErrRequestMismatch for either decision, and Allow needs the cursor
-// on a first option that is exactly "Yes", so Enter can never pick a standing
-// permission. Deny is Esc whatever the screen shows.
+// its watcher. The screen checks are AnswerClaude's. Deny is Esc whatever the
+// screen shows.
 func (h HolderAnswerer) answerClaudeKeys(a agentrunner.Answer) error {
 	if a.Decision != agentrunner.DecisionAllow && a.Decision != agentrunner.DecisionDeny {
 		return fmt.Errorf("%w: %q", agentrunner.ErrInvalidDecision, a.Decision)
@@ -169,15 +181,11 @@ func (h HolderAnswerer) answerClaudeKeys(a agentrunner.Answer) error {
 	if !blocked {
 		return fmt.Errorf("%w: answer on a session that is not blocked", agentrunner.ErrNotReady)
 	}
-	rows, _, err := h.Holder.Screen(0)
+	v, err := h.claudeScreenDialog(a.RequestID)
 	if err != nil {
-		return h.died(err)
+		return err
 	}
-	v := claudeui.ReadDialog(rows)
-	if a.RequestID != "" && v.ID != a.RequestID {
-		return fmt.Errorf("%w: %s", agentrunner.ErrRequestMismatch, a.RequestID)
-	}
-	if err := allowGate(a.Decision, v.Kind == claudeui.DialogPermission && v.Cursor == 0 && v.PlainYes); err != nil {
+	if err := allowGate(a.Decision, v.Approvable()); err != nil {
 		return err
 	}
 	key := "\x1b"

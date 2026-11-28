@@ -9,9 +9,8 @@ import (
 	"unicode/utf8"
 )
 
-// approvableHeaders are the dialog titles gx may approve from the web UI.
-// Anything else (Read file, plan approval, AskUserQuestion, new tools) is
-// shown without detail and answered in the terminal.
+// approvableHeaders are the dialog titles ParseDialog marks Approvable. Answers
+// follow DialogView.Approvable instead, which has no header list.
 var approvableHeaders = map[string]bool{
 	"Bash command": true,
 	"Edit file":    true,
@@ -171,6 +170,13 @@ type DialogView struct {
 	ID string
 }
 
+// Approvable is the one rule for when gx may press Enter on this dialog from a
+// card or the command line: anything else could grant more than "this once" or
+// approve a plan. The header does not matter.
+func (v DialogView) Approvable() bool {
+	return v.Kind == DialogPermission && v.Cursor == 0 && v.PlainYes
+}
+
 // PlanQuestionPrefix starts the question line of a plan approval dialog.
 const PlanQuestionPrefix = "Claude has written up a plan"
 
@@ -183,7 +189,7 @@ func isQuestionRow(t string) bool {
 
 // ReadDialog reads the last question line on screen plus the numbered options
 // under it. Unlike ParseDialog it needs no "Esc to cancel" row and applies no
-// header limit; it never decides whether a dialog may be approved.
+// header limit; Approvable decides whether the dialog may be approved.
 func ReadDialog(rows []string) DialogView {
 	rows = cutPanel(rows)
 	q := -1
