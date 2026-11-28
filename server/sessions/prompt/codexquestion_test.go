@@ -80,6 +80,17 @@ func waitForCodexCard(t *testing.T, f rigs.PromptFixture) wire.QuestionCard {
 	return card
 }
 
+func waitForNoCodexCard(t *testing.T, f rigs.PromptFixture) {
+	t.Helper()
+	servertest.WaitFor(t, 5*time.Second, "no codex-question card", func() bool {
+		chat, err := f.H.Client.Sessions.Chat(f.Ctx, f.ID)
+		if err != nil {
+			return false
+		}
+		return !slices.ContainsFunc(chat.Questions, func(c wire.QuestionCard) bool { return c.Source == wire.CardSourceCodex })
+	})
+}
+
 func answerCodex(t *testing.T, f rigs.PromptFixture, cardID string, answers ...wire.SessionAnswer) wire.SessionResult {
 	t.Helper()
 	res, err := f.H.Client.Sessions.Answer(f.Ctx, wire.SessionAnswerRequest{
@@ -171,6 +182,41 @@ func TestSessionAnswer_CodexQuestionDigitsSubmitOnTheLastAndMatchByID(t *testing
 		if !slices.Equal(got[id], []string{want}) {
 			t.Errorf("answer %s = %q, want %q", id, got[id], want)
 		}
+	}
+}
+
+func TestSessionAnswer_CodexQuestionOneQuestionIsAccepted(t *testing.T) {
+	t.Parallel()
+	f := startCodexQuestionSession(t)
+	openCodexQuestion(t, f, agentfake.QuestionCall{Questions: codexQuestions()[:1]})
+	card := waitForCodexCard(t, f)
+	if res := answerCodex(t, f, card.ID, wire.SessionAnswer{Choice: "2"}); res.Refused {
+		t.Fatalf("answer = %+v", res)
+	}
+	wantKeys(t, f, "2")
+	if got := codexOutput(t, f); !slices.Equal(got["a"], []string{"Two a"}) {
+		t.Errorf("output = %q", got)
+	}
+	waitForNoCodexCard(t, f)
+}
+
+// A Quiet call reaches the rollout only: no Blocked report and no overlay.
+func TestCodexQuestion_CardFollowsTheRolloutCallAndOutput(t *testing.T) {
+	t.Parallel()
+	f := startCodexQuestionSession(t)
+	openCodexQuestion(t, f, agentfake.QuestionCall{Questions: codexQuestions()[:1], Quiet: true})
+	if err := agentfake.SendProgramControl(f.Conv, agentfake.Control{Action: agentfake.ActionQuestionShow}); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WaitForScreen(t, servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID)), "Question 1/1")
+	// Typed straight into the terminal, so only the output line closes the card.
+	res, err := f.H.Client.Sessions.Keys(f.Ctx, wire.SessionKeysRequest{ID: f.ID, Key: "1"})
+	if err != nil || res.Refused {
+		t.Fatalf("keys = %+v, %v", res, err)
+	}
+	waitForNoCodexCard(t, f)
+	if got := codexOutput(t, f); !slices.Equal(got["a"], []string{"One a"}) {
+		t.Errorf("output = %q", got)
 	}
 }
 

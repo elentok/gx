@@ -137,7 +137,8 @@ func checkOverlay(c *holder.HolderClient, wait time.Duration, i, total int, q wi
 		return fmt.Sprintf("the screen has %d rows, the card has %d options", o.Rows-1, len(numbered))
 	case o.Cursor != 1 || o.NotesOpen:
 		return "the screen's cursor is not on the first row"
-	case o.LastQuestion != (i == total-1):
+	// "submit all" ends only a call with several questions.
+	case o.LastQuestion != (total > 1 && i == total-1):
 		return "the screen's footer does not match the question's position"
 	}
 	for j, opt := range numbered {

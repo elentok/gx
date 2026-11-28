@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test"
 import {
+  cardSession,
   created,
   createButton,
   go,
@@ -327,4 +328,12 @@ test("119. Codex approval card", async ({ page, start }) => {
       { behavior: "allow", message: "" },
       { behavior: "deny", message: "not on my machine" },
     ])
+
+  // A plain chat's call with one question is answered from the web.
+  const chat = await cardSession(page, fixture, "codex-question", "Which store?")
+  await go(page, `#/agents/${chat.id}`)
+  const sheet = page.getByRole("group", { name: "Questions" })
+  await sheet.getByRole("button", { name: /SQLite/ }).click()
+  await page.getByRole("button", { name: "Submit", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
 })

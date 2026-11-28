@@ -128,7 +128,8 @@ func (a *codexAsk) screen() string {
 		lines = append(lines, "  › "+note)
 		footer = "tab or esc to clear notes | enter to submit answer"
 	}
-	if a.n == len(a.shown)-1 {
+	// A call with one question has no "all": Codex submits the answer.
+	if len(a.shown) > 1 && a.n == len(a.shown)-1 {
 		footer = strings.Replace(footer, "enter to submit answer", "enter to submit all", 1)
 	}
 	return strings.Join(append(lines, "  "+footer), "\r\n") + "\r\n"

@@ -838,9 +838,16 @@ var Scenarios = map[string]scenario{
 	"codex-design": spec.CodexDesignScenario(),
 	// codex-blocked: two Codex tickets (one per epic) whose workers raise a
 	// PermissionRequest hook and stay blocked, so each pauses on the approval card
-	// after the dwell. One server serves both decisions: Allow once and Deny.
+	// after the dwell. One server serves both decisions: Allow once and Deny. A
+	// plain Codex chat also waits on a request_user_input call with one question.
 	"codex-blocked": {
 		Codex: true,
+		Sessions: []sessionSpec{{Project: project, Harness: "codex", Failure: wire.FailureKindBlocked,
+			Control: &agentfake.Control{Action: agentfake.ActionQuestion, Question: &agentfake.QuestionCall{
+				CallID: "call_fixture_one",
+				Questions: []agentfake.QuestionSpec{{ID: "store", Header: "Store", Question: "Which store?",
+					Options: []agentfake.QuestionOption{{Label: "SQLite", Description: "One file"}, {Label: "Files", Description: "Plain files"}}}},
+			}}}},
 		Epics: []epic{
 			{Project: project, Name: "codex-blocked-epic", Tickets: []ticket{{ID: "01", Slug: "approve", Opts: servertest.TicketOpts{}}}},
 			{Project: project, Name: "codex-denied-epic", Tickets: []ticket{{ID: "01", Slug: "deny", Opts: servertest.TicketOpts{}}}},

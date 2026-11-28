@@ -27,7 +27,8 @@ type Overlay struct {
 	Rows   int
 	// Cursor is the 1-based row carrying the › marker.
 	Cursor int
-	// LastQuestion is true when the footer says "enter to submit all".
+	// LastQuestion is true when the footer says "enter to submit all", which a
+	// call with one question never does.
 	LastQuestion bool
 	// NotesOpen is true when a "› ..." notes line sits under the rows.
 	NotesOpen bool

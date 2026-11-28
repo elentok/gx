@@ -790,7 +790,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **120. Codex rate-limit wait.**
 - **121. Codex error pause.**
 - **122. Codex design run.**
-- **119. Codex approval card.**
+- **119. Codex approval card,** then a web answer to a plain chat's one-question card.
 
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
