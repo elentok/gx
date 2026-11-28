@@ -512,6 +512,62 @@ describe("RestartDialog Dev build card", () => {
     await act(async () => reads[2]!.resolve(build({ checkout: "/third" })))
     await findByText("/third")
   })
+
+  /** Opens on a snapshot with no checkout; `answer` sets the next read and sends `dev-changed`. */
+  async function openChanging(first: DevBuildStatus) {
+    let status = first
+    const ui = openCard({ fetchBuild: () => Promise.resolve(status) })
+    await ui.findByText("Dev build")
+    const answer = (next: DevBuildStatus) => {
+      status = next
+      return ui.emit(EventDevChanged)
+    }
+    return { ...ui, answer }
+  }
+
+  const ofBuild = (state: DevBuildStatus["state"]) =>
+    build({
+      state,
+      build_id: "b1",
+      duration_ms: 5000,
+      output: ["from the first checkout"],
+      log_path: "/logs/b1.log",
+    })
+
+  it("keeps a running build's card and Cancel build until a read ends it", async () => {
+    const ui = await openChanging(ofBuild("running"))
+    await ui.answer(ofBuild("running"))
+    expect(ui.getByText("/dev/checkout")).toBeTruthy()
+    expect(ui.getByText(/Building/)).toBeTruthy()
+    const cancel = ui.getByRole("button", { name: "Cancel build" }) as HTMLButtonElement
+    expect(cancel.disabled).toBe(false)
+    await ui.answer(build({ checkout: undefined }))
+    expect(ui.queryByText("Dev build")).toBeNull()
+  })
+
+  it("shows a result and its output only under the checkout the read gives it for", async () => {
+    const ui = await openChanging(ofBuild("cancelled"))
+    const old = [/Build cancelled after/, /from the first checkout/, /Full log/, "/dev/checkout"]
+    fireEvent.click(ui.getByRole("button", { name: /Show output/ }))
+    for (const text of old) expect(ui.getByText(text)).toBeTruthy()
+
+    await ui.answer(build({ checkout: "/other" }))
+    expect(ui.getByText("/other")).toBeTruthy()
+    for (const text of old) expect(ui.queryByText(text)).toBeNull()
+    expect(ui.queryByRole("button", { name: /(Show|Hide) output/ })).toBeNull()
+    expect(ui.buildButton().disabled).toBe(false)
+
+    // Straight back, with the card mounted all along: the opened output must not come back open.
+    await ui.answer(ofBuild("cancelled"))
+    expect(ui.getByText(/Build cancelled after/)).toBeTruthy()
+    expect(ui.getByText("/dev/checkout")).toBeTruthy()
+    expect(ui.queryByText(/from the first checkout/)).toBeNull()
+
+    await ui.answer(build({ checkout: undefined }))
+    expect(ui.queryByText("Dev build")).toBeNull()
+    await ui.answer(ofBuild("cancelled"))
+    expect(ui.getByText(/Build cancelled after/)).toBeTruthy()
+  })
 })
 
 describe("RestartDialog during a Dev build", () => {
