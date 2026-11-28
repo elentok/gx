@@ -336,6 +336,10 @@ type Scenario struct {
 	// DevMode seeds a Dev checkout and the fake pnpm in the state the --shape
 	// value names (default running); see DevModeShapes and devmode.go.
 	DevMode bool
+	// DevBuild seeds Dev checkouts and the fake make, go and pnpm in the state the
+	// --shape value names (default ready); see DevBuildShapes and package
+	// devbuildseed. It needs a Restart with the default Path.
+	DevBuild bool
 	// HostFiles seeds demo's repo files, second worktree, mock page, second
 	// origin and temp folder for the host-files links, in the --shape state
 	// (default main-worktree); see HostFilesShapes and hostfiles.go.

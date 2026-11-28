@@ -82,6 +82,7 @@ in the scenario; the worker file is `.agentfake-worker.json`.
 | Model switching (`ModelFakes`) | `spec/modelswitch.go`, `modelswitch_test.go` |
 | Host files, cache gate, launch state, images | `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go` |
 | Context window / usage lines | `spec/contextwindow.go` |
+| `dev-build`: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart controls; shapes `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`) | `spec/devbuild.go`, `devbuildseed`, `devbuild.go` |
 | `worktree-diff`: chat, clone, Queue, Design, Fix and Triage targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/worktreediff.go`, `spec/worktreediffedges.go` |
 | `long-question`: a long and a short open agent question (`Questions` knob) | `catalog/questionscenarios.go` |
 | `one-off-question`: a One-off (`one-offs` epic) with an open agent question, for Cancel | `catalog/questionscenarios.go` |

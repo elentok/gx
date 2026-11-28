@@ -241,7 +241,29 @@ snapshot Dev block (`GET /v1/snapshot`) shows: `off` (key off, valid checkout), 
 flow rewrites the control file, then the state moves to `down`, so the toast fires after the page loaded) and
 `no-checkout` (key on, no `dev-dir`, no stamp: no checkout). The output field `dev_control_file` is the fake's JSON
 control file (`{"install":"hold"|"fail"|"ok","vite":"hold"|"crash"|"ready"}`): write `{"vite":"crash"}` to take Vite
-down, or `{}` to release a hold. Data: `testutil/gxfixture/devmode.go`. The `host-files` scenario is demo with a
+down, or `{}` to release a hold. Data: `testutil/gxfixture/devmode.go`.
+The `dev-build` scenario runs a Dev build against a fake `make` and a fake `go`, first on the server's PATH, with no
+real `make` or `go` further down it. Its shapes are `ready` (default: `server.web.dev-dir` is `checkout`, and
+`go list` prints the restart binary, so Build is allowed), `mismatch` (it prints `<dev_build_dir>/gobin/gx`, so Build
+is off with `target-mismatch`) and `no-checkout` (no `dev-dir`). The output field `dev_build_dir`
+(`GXF_DEV_BUILD_DIR`) holds `checkout`, `checkout-2` and the control files below; a control stays until the flow
+changes it. It also has the `restart` scenarios' control files (`restart_dir`, and a restart that comes back up). Dev
+mode stays off, and `dev_control_file` is the fake `pnpm`'s, starting at `{"install":"hold"}`, so turning Dev mode on
+never replaces the built gx UI. Data: `testutil/gxfixture/devbuildseed`.
+
+| `dev-build` control | Meaning |
+| --- | --- |
+| `make.exit` | absent: `make` holds. Present: `make` exits with the code in it. |
+| `make.out` | `make` prints the whole file, then every appended part while it runs, and all of it before it exits. |
+| `make.stubborn` | present at start: `make` starts a child that ignores SIGTERM and holds output (pid: `make.child`). |
+| `make.calls` | written by `make`: one line per start, `<pid> <cwd> <args>`. |
+| `bin/make` | renamed away by a flow: `make` is not found on the server's PATH. |
+| `go.target` | what `go list` prints (a flow may rewrite it, also empty or relative). |
+| `go.fail` | present: `go list` prints the file to stderr and exits 1. |
+| `go.hold` | present: `go list` waits until it is removed. |
+| `go.calls` | written by `go`: one line per start. |
+
+The `host-files` scenario is demo with a
 checked-out main worktree, a second worktree (`feature`) holding `only-in-feature.md`, one Claude session whose chat
 links the files (the plan, `~/dev/gx/.scratch/flow.mmd`, `mocks/04-viewer.html`, `shot-1.png`, `handler.go:42`, the
 missing `notes/gone.md`), a tool line for `handler.go`, a prompt with a path and a question card, and a ticket

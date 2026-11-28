@@ -67,12 +67,16 @@ func (f *fixture) putBinFirst(scripts map[string]string) error {
 
 // prependPath returns env with bin first on its PATH.
 func prependPath(env []string, bin string) []string {
+	return append(env, "PATH="+bin+string(os.PathListSeparator)+envPath(env))
+}
+
+// envPath is the PATH a process started with env gets: the last entry wins.
+func envPath(env []string) string {
 	path := ""
 	for _, kv := range env {
 		if v, ok := strings.CutPrefix(kv, "PATH="); ok {
 			path = v
 		}
 	}
-	// The last PATH entry wins.
-	return append(env, "PATH="+bin+string(os.PathListSeparator)+path)
+	return path
 }

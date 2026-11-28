@@ -70,6 +70,24 @@ func TestCheckShape_HostFiles(t *testing.T) {
 	}
 }
 
+func TestCheckShape_DevBuild(t *testing.T) {
+	sc := catalog.Scenarios["dev-build"]
+	if got, err := checkShape(sc, ""); err != nil || got != "ready" {
+		t.Errorf("default = %q, %v, want ready", got, err)
+	}
+	for _, shape := range []string{"ready", "mismatch", "no-checkout"} {
+		if got, err := checkShape(sc, shape); err != nil || got != shape {
+			t.Errorf("%s = %q, %v", shape, got, err)
+		}
+	}
+	if _, err := checkShape(sc, "bogus"); err == nil || !strings.Contains(err.Error(), "mismatch") {
+		t.Errorf("bogus err = %v, want the known list", err)
+	}
+	if _, err := checkShape(catalog.Scenarios["empty"], "ready"); err == nil || !strings.Contains(err.Error(), "dev-build") {
+		t.Errorf("shape on empty err = %v, want it to name dev-build", err)
+	}
+}
+
 func TestCheckShape_DevMode(t *testing.T) {
 	sc := catalog.Scenarios["dev-mode"]
 	if got, err := checkShape(sc, ""); err != nil || got != "running" {

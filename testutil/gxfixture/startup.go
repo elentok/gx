@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
+	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
@@ -214,6 +215,14 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 			return err
 		}
 	}
+	// Last, so the fakes come first on PATH.
+	if sc.DevBuild {
+		devConfig, err := setupDevBuild(f, shape)
+		if err != nil {
+			return err
+		}
+		sc.Config = append(slices.Clone(sc.Config), devConfig...)
+	}
 	if err := f.writeConfig(port, sc.RecentlyFinished, append(slices.Clone(sc.Config), configs...)); err != nil {
 		return err
 	}
@@ -270,6 +279,9 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	}
 	if sc.Migrate {
 		res.MigrateDir = f.migrateDir()
+	}
+	if sc.DevBuild {
+		res.DevBuildDir = devbuildseed.Dir(f.root)
 	}
 	if sc.Commands != nil && len(sc.Commands.Entries) > 0 {
 		res.FeatureWorktree = filepath.Join(f.root, "repo", ".worktrees", "feature")

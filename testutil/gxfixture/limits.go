@@ -87,11 +87,13 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.SubagentsShapes[0], spec.SubagentsShapes
 	case sc.DevMode:
 		def, names = spec.DevModeShapes[0], spec.DevModeShapes
+	case sc.DevBuild:
+		def, names = spec.DevBuildShapes[0], spec.DevBuildShapes
 	case sc.HostFiles:
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, rest, epic-diff, epic-waiting, bg-progress, subagents, dev-mode and host-files scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, rest, epic-diff, epic-waiting, bg-progress, subagents, dev-mode, dev-build and host-files scenarios")
 		}
 		return "", nil
 	}

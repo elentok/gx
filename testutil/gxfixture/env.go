@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -15,13 +16,23 @@ import (
 )
 
 // hostPathWithoutCodex is the caller's PATH with a real codex hidden, so a fixture
-// without --fakecodex looks like a host without Codex. A directory that holds
-// codex is replaced by a directory of symlinks to everything else in it, which
-// keeps git and the other tools beside it reachable.
+// without --fakecodex looks like a host without Codex.
 func hostPathWithoutCodex(root string) string {
+	return hidePathNames(os.Getenv("PATH"), filepath.Join(root, "hostbin"), "codex")
+}
+
+// hidePathNames is path with no command of those names on it. A directory that
+// holds one is replaced by a directory under shadowRoot of symlinks to
+// everything else in it, which keeps git and the other tools beside it
+// reachable.
+func hidePathNames(path, shadowRoot string, names ...string) string {
 	var out []string
-	for i, dir := range filepath.SplitList(os.Getenv("PATH")) {
-		if _, err := os.Lstat(filepath.Join(dir, "codex")); err != nil {
+	for i, dir := range filepath.SplitList(path) {
+		holds := slices.ContainsFunc(names, func(name string) bool {
+			_, err := os.Lstat(filepath.Join(dir, name))
+			return err == nil
+		})
+		if !holds {
 			out = append(out, dir)
 			continue
 		}
@@ -29,12 +40,12 @@ func hostPathWithoutCodex(root string) string {
 		if err != nil {
 			continue
 		}
-		shadow := filepath.Join(root, "hostbin", strconv.Itoa(i))
+		shadow := filepath.Join(shadowRoot, strconv.Itoa(i))
 		if os.MkdirAll(shadow, 0o755) != nil {
 			continue
 		}
 		for _, e := range entries {
-			if e.Name() != "codex" {
+			if !slices.Contains(names, e.Name()) {
 				_ = os.Symlink(filepath.Join(dir, e.Name()), filepath.Join(shadow, e.Name()))
 			}
 		}

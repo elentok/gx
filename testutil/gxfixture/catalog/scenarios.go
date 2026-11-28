@@ -714,6 +714,13 @@ var Scenarios = map[string]scenario{
 	"card-pages": spec.CardPagesScenario(),
 	// dev-mode: a Dev checkout and a fake pnpm in the state --shape names (default running).
 	"dev-mode": {DevMode: true},
+	// dev-build: Dev checkouts, a fake make, go and pnpm and the restart control
+	// files, in the --shape state (default ready). See package devbuildseed.
+	"dev-build": {
+		Epics:    []epic{{Project: project, Name: "build-epic", Tickets: []ticket{{ID: "01", Slug: "first", Opts: servertest.TicketOpts{}}}}},
+		Restart:  &restartSpec{StartsUp: true},
+		DevBuild: true,
+	},
 	// dirty-trunk: a complete epic whose merge is paused because trunk's checkout
 	// holds an uncommitted same.txt that the epic's branch also adds, so
 	// restoring the stash after the merge conflicts.

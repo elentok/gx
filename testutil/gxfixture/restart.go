@@ -57,6 +57,9 @@ esac
 
 func restartDir(root string) string { return filepath.Join(root, "restart") }
 
+// restartBinary is the fake restart binary of a scenario whose RestartSpec sets no Path.
+func restartBinary(root string) string { return filepath.Join(restartDir(root), "bin", "gx") }
+
 // setupRestart writes the control files and the fake binary, and points the
 // server at it. projects are the scenario's project names.
 func (f *fixture) setupRestart(r restartSpec, projects []string) error {
@@ -80,7 +83,7 @@ func (f *fixture) setupRestart(r restartSpec, projects []string) error {
 			return err
 		}
 	}
-	bin := filepath.Join(ctl, "bin", "gx")
+	bin := restartBinary(f.root)
 	switch r.Path {
 	case spec.RestartAtLaunchd:
 		bin = filepath.Join(f.root, "launchd", "bin", "gx")

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"io"
@@ -288,6 +290,60 @@ func TestStart_BadStallThresholdIsRefused(t *testing.T) {
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--stall-threshold", "soon", "design").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "--stall-threshold") {
 		t.Fatalf("err = %v, output = %q, want a refusal naming --stall-threshold", err, out)
+	}
+}
+
+func TestEnvHidePathNames_ShadowsOnlyTheDirectoriesThatHoldAName(t *testing.T) {
+	holds, other := t.TempDir(), t.TempDir()
+	for _, p := range []string{filepath.Join(holds, "make"), filepath.Join(holds, "go"), filepath.Join(holds, "tool"), filepath.Join(other, "sh")} {
+		if err := os.WriteFile(p, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	path := holds + string(os.PathListSeparator) + other
+	got := filepath.SplitList(hidePathNames(path, t.TempDir(), "make", "go"))
+	if len(got) != 2 || got[0] == holds || got[1] != other {
+		t.Fatalf("PATH = %q, want a shadow of %s then %s", got, holds, other)
+	}
+	entries, err := os.ReadDir(got[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "tool" {
+		t.Fatalf("shadow holds %v, want only tool", entries)
+	}
+	if link, err := os.Readlink(filepath.Join(got[0], "tool")); err != nil || link != filepath.Join(holds, "tool") {
+		t.Errorf("tool links to %q (%v)", link, err)
+	}
+}
+
+func TestSetupDevBuildEnv_LeavesOnlyTheFakeMakeAndGo(t *testing.T) {
+	root := t.TempDir()
+	f := newFixture(root, "", filepath.Join(root, "bin"), false)
+	if _, err := setupDevBuild(f, "ready"); err != nil {
+		t.Fatal(err)
+	}
+	dirs := filepath.SplitList(envPath(f.env))
+	if want := devbuildseed.Bin(devbuildseed.Dir(root)); dirs[0] != want {
+		t.Fatalf("PATH starts with %s, want %s", dirs[0], want)
+	}
+	for _, dir := range dirs[1:] {
+		for _, name := range []string{"make", "go"} {
+			if _, err := os.Lstat(filepath.Join(dir, name)); err == nil {
+				t.Errorf("a real %s is on PATH in %s", name, dir)
+			}
+		}
+	}
+	for _, argv := range [][]string{{"git", "--version"}, {"sh", "-c", "true"}} {
+		path, err := brief.LookPath(f.env, argv[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(path, argv[1:]...)
+		cmd.Env = f.env
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: %v: %s", path, err, out)
+		}
 	}
 }
 
