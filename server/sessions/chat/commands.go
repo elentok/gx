@@ -38,7 +38,7 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var ok bool
-		if name, ok = c.commandHarness(meta.Harness); !ok {
+		if name, ok = commandHarness(c.src, meta.Harness); !ok {
 			WriteRefusal(w, refuse(wire.ReasonPromptHarnessNotSupported, "this harness has no command list"))
 			return
 		}
@@ -60,11 +60,11 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 
 // commandHarness maps a session's harness to the command-list harness: Codex,
 // or Claude for the chat harness, which speaks the Claude format.
-func (c *Chat) commandHarness(name string) (string, bool) {
+func commandHarness(src Source, name string) (string, bool) {
 	switch {
 	case name == string(harness.Codex):
 		return string(harness.Codex), true
-	case c.src.HasChatReader(name):
+	case src.HasChatReader(name):
 		return string(harness.Claude), true
 	}
 	return "", false

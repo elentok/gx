@@ -55,7 +55,7 @@ func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Me
 	var snap Snapshot
 	var err error
 	if rc.hasRef {
-		snap, err = c.subagentPages.Read(ref.Path, harness.Claude, false, c.subagentLoader(dir))
+		snap, err = c.subagentPages.Read(ref.Path, harness.Claude, false, c.reads.subagentLoader(dir))
 	}
 	if !rc.hasRef || os.IsNotExist(err) {
 		if !rc.hasRecord {
@@ -305,10 +305,10 @@ func lastAgentText(msgs []wire.SessionChatMessage) string {
 
 // subagentLoader reads a subagent file for its page: the chat, the handback
 // and the calls still open. sessionDir holds the images folder.
-func (c *Chat) subagentLoader(sessionDir string) func(string) (Snapshot, error) {
+func (r taskReads) subagentLoader(sessionDir string) func(string) (Snapshot, error) {
 	return func(path string) (Snapshot, error) {
-		if c.reads.subagentPage != nil {
-			c.reads.subagentPage(path)
+		if r.subagentPage != nil {
+			r.subagentPage(path)
 		}
 		f, err := os.Open(path)
 		if err != nil {

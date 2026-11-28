@@ -28,7 +28,7 @@ func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Met
 	var snap Snapshot
 	var err error
 	if found {
-		snap, err = c.subagentPages.Read(ref.Path, harness.Codex, false, c.codexChildLoader(dir))
+		snap, err = c.subagentPages.Read(ref.Path, harness.Codex, false, c.reads.codexChildLoader(dir))
 	}
 	if !found || os.IsNotExist(err) {
 		wire.WriteJSON(w, c.missingCodexPage(id, meta, rec))
@@ -76,10 +76,10 @@ func (c *Chat) missingCodexPage(id string, meta Meta, rec transcript.TaskRecord)
 
 // codexChildLoader reads a child rollout as the child's own chat, without the
 // copy of the parent's history that opens the file.
-func (c *Chat) codexChildLoader(sessionDir string) func(string) (Snapshot, error) {
+func (r taskReads) codexChildLoader(sessionDir string) func(string) (Snapshot, error) {
 	return func(path string) (Snapshot, error) {
-		if c.reads.subagentPage != nil {
-			c.reads.subagentPage(path)
+		if r.subagentPage != nil {
+			r.subagentPage(path)
 		}
 		meta, err := codexsession.ReadChildMeta(path)
 		if err != nil {

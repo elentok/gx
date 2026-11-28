@@ -72,9 +72,9 @@ func (s *subagentScan) agentFor(dir, callID string, scan func(dir string) map[st
 	return e.byCall[callID]
 }
 
-func (c *Chat) scanSubagentDir(dir string) map[string]string {
-	if c.reads.subagentScan != nil {
-		c.reads.subagentScan(dir)
+func (r taskReads) scanSubagentDir(dir string) map[string]string {
+	if r.subagentScan != nil {
+		r.subagentScan(dir)
 	}
 	out := map[string]string{}
 	names, _ := filepath.Glob(filepath.Join(dir, "agent-*.meta.json"))
@@ -135,7 +135,7 @@ func (c *Chat) claudeSubagent(r transcript.TaskRecord, parentPath string) (subag
 	dir := subagentsDir(parentPath)
 	ref := subagentRef{AgentID: r.ID}
 	if ref.AgentID == "" && r.CallID != "" {
-		ref.AgentID = c.subagentScans.agentFor(dir, r.CallID, c.scanSubagentDir)
+		ref.AgentID = c.subagentScans.agentFor(dir, r.CallID, c.reads.scanSubagentDir)
 	}
 	switch {
 	case safeShellOutputPath(r.OutputPath):

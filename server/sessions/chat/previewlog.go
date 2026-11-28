@@ -3,6 +3,7 @@ package chat
 import (
 	"bytes"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -123,11 +124,14 @@ func (c *Chat) loggedAsk(m Meta, d claudeui.AskDialog) (loggedQuestion, bool) {
 
 // fillPreviews gives every option of a screen preview card its preview and
 // description from the log. It runs after the card id is made, so the id, and
-// with it the web draft, stays. Without a log entry it watches for one.
+// with it the web draft, stays. Without a log entry it watches for one, and
+// publishes a chat change when it appears.
 func (c *Chat) fillPreviews(m Meta, d claudeui.AskDialog, card wire.QuestionCard) {
 	q, ok := c.loggedAsk(m, d)
 	if !ok {
-		c.watchPreviewLog(m)
+		if path, ok := c.claudeLogPath(m); ok {
+			c.previews.watch(c.log, m.ID, path, c.src.Stopped(), func() bool { return c.previewSettled(m.ID) })
+		}
 		return
 	}
 	for i, o := range q.Options {
@@ -167,36 +171,31 @@ func (w *previewWatch) arm() error {
 	}
 }
 
-// watchPreviewLog watches the session's log for the question on screen, unless
-// a watch already does. It publishes a chat change when the entry appears, then
-// ends. The watch is armed on return, so no later write is missed.
-func (c *Chat) watchPreviewLog(m Meta) {
-	path, ok := c.claudeLogPath(m)
-	if !ok {
-		return
-	}
-	ws := &c.previews
+// watch watches the log at path for session id, unless a watch already does. It
+// ends when settled says so or stopped closes. The watch is armed on return, so
+// no later write is missed.
+func (ws *previewWatches) watch(log *slog.Logger, id, path string, stopped <-chan struct{}, settled func() bool) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
-	if _, ok := ws.bySession[m.ID]; ok {
+	if _, ok := ws.bySession[id]; ok {
 		return
 	}
 	fs, err := fsnotify.NewWatcher()
 	if err != nil {
-		c.log.Warn("watch transcript for previews", "session", m.ID, "err", err)
+		log.Warn("watch transcript for previews", "session", id, "err", err)
 		return
 	}
 	w := &previewWatch{stop: make(chan struct{}), done: make(chan struct{}), fs: fs, path: path}
 	if err := w.arm(); err != nil {
 		_ = fs.Close()
-		c.log.Warn("watch transcript for previews", "session", m.ID, "path", path, "err", err)
+		log.Warn("watch transcript for previews", "session", id, "path", path, "err", err)
 		return
 	}
 	if ws.bySession == nil {
 		ws.bySession = map[string]*previewWatch{}
 	}
-	ws.bySession[m.ID] = w
-	go c.runPreviewWatch(m.ID, w)
+	ws.bySession[id] = w
+	go ws.run(log, id, w, stopped, settled)
 }
 
 // StopPreviewWatch ends the log watch of session id, if any, and waits for it.
@@ -212,10 +211,9 @@ func (c *Chat) StopPreviewWatch(id string) {
 	}
 }
 
-func (c *Chat) runPreviewWatch(id string, w *previewWatch) {
+func (ws *previewWatches) run(log *slog.Logger, id string, w *previewWatch, stopped <-chan struct{}, settled func() bool) {
 	defer close(w.done)
 	defer func() {
-		ws := &c.previews
 		ws.mu.Lock()
 		defer ws.mu.Unlock()
 		if ws.bySession[id] == w {
@@ -224,11 +222,11 @@ func (c *Chat) runPreviewWatch(id string, w *previewWatch) {
 		_ = w.fs.Close()
 	}()
 	// The first check covers a write between the card read and the arming.
-	for !c.previewSettled(id) {
+	for !settled() {
 		select {
 		case <-w.stop:
 			return
-		case <-c.src.Stopped():
+		case <-stopped:
 			return
 		case ev, ok := <-w.fs.Events:
 			if !ok {
@@ -236,7 +234,7 @@ func (c *Chat) runPreviewWatch(id string, w *previewWatch) {
 			}
 			if w.at != w.path {
 				if err := w.arm(); err != nil {
-					c.log.Warn("watch transcript for previews", "session", id, "path", w.path, "err", err)
+					log.Warn("watch transcript for previews", "session", id, "path", w.path, "err", err)
 					return
 				}
 			} else if ev.Name != w.path {
@@ -246,7 +244,7 @@ func (c *Chat) runPreviewWatch(id string, w *previewWatch) {
 			if !ok {
 				return
 			}
-			c.log.Warn("watch transcript for previews", "session", id, "err", err)
+			log.Warn("watch transcript for previews", "session", id, "err", err)
 		}
 	}
 }

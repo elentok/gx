@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -30,7 +31,7 @@ func (c *Chat) Cards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 		}
 		switch slot {
 		case SlotLiveBlocker:
-			src[slot] = c.permissionCards(dir, m, snap)
+			src[slot] = permissionCards(c.log, c.cfg.Env, dir, m, snap)
 		case SlotTicketAsk:
 			if addr := askAddress(m); addr != "" {
 				if q, state, ok := c.src.TicketAsk(addr); ok {
@@ -79,7 +80,7 @@ func (c *Chat) codexQuestionCards(m Meta) []wire.QuestionCard {
 // permissionCards is the card of the permission dialog a Blocked Claude session
 // shows, or none when it is not blocked on one or the screen does not parse.
 // Codex approvals get no card.
-func (c *Chat) permissionCards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
+func permissionCards(log *slog.Logger, env []string, dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	if m.Status.State != wire.SessionBlocked || m.Status.Kind != "permission" || m.Harness == string(harness.Codex) {
 		return nil
 	}
@@ -89,10 +90,10 @@ func (c *Chat) permissionCards(dir string, m Meta, snap Snapshot) []wire.Questio
 	}
 	rows, _, err := conn.Screen(0)
 	if err != nil {
-		c.log.Warn("read screen for permission card", "session", m.ID, "err", err)
+		log.Warn("read screen for permission card", "session", m.ID, "err", err)
 		return nil
 	}
-	cards := PermissionCard(rows, personTurns(snap.Msgs), harness.LookupEnv(c.cfg.Env, "HOME"))
+	cards := PermissionCard(rows, personTurns(snap.Msgs), harness.LookupEnv(env, "HOME"))
 	if ClassOf(m) == ClassQueueAgent {
 		return approveDenyCard(rows, cards)
 	}

@@ -3,6 +3,7 @@ package prompt
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/elentok/gx/chatreader"
 	"github.com/elentok/gx/grillround"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
@@ -82,23 +84,23 @@ func designActionable(text string, ref chat.FlowRef, agent string, final bool) (
 func (p *Prompt) StepFinal(ref chat.FlowRef) bool {
 	switch ref.Flow {
 	case tickets.FlowDesign:
-		return p.designFinal(ref.Key)
+		return designFinal(p.projects, p.log, ref.Key)
 	case tickets.FlowTriage:
-		return p.triageFinal(ref.Key)
+		return triageFinal(p.projects, p.log, ref.Key)
 	}
 	return true
 }
 
 // triageFinal reads the project's live Triage record. A record that cannot be
 // read is final: nothing auto-advances by accident.
-func (p *Prompt) triageFinal(project string) bool {
-	dir, err := p.projects.Dir(project)
+func triageFinal(reg *projects.Registry, log *slog.Logger, project string) bool {
+	dir, err := reg.Dir(project)
 	if err != nil {
 		return true
 	}
 	rec, err := triagerec.NewStore(dir).LoadLive()
 	if err != nil {
-		p.log.Warn("triage step: read record", "project", project, "err", err)
+		log.Warn("triage step: read record", "project", project, "err", err)
 		return true
 	}
 	return triagerec.Final(rec)
@@ -106,12 +108,12 @@ func (p *Prompt) triageFinal(project string) bool {
 
 // designFinal reports whether the map behind a design ticket is at Branch or
 // Done, where no step follows. A map that cannot be read is not final.
-func (p *Prompt) designFinal(ticket string) bool {
+func designFinal(reg *projects.Registry, log *slog.Logger, ticket string) bool {
 	addr := oneoff.EpicAddress(ticket)
 	project, name, _ := strings.Cut(addr, ":")
-	epics, err := p.projects.Epics(project)
+	epics, err := reg.Epics(project)
 	if err != nil {
-		p.log.Warn("design step: read map", "ticket", ticket, "err", err)
+		log.Warn("design step: read map", "ticket", ticket, "err", err)
 		return false
 	}
 	for _, e := range epics {

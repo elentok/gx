@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"log/slog"
 	"strconv"
 	"strings"
 
@@ -19,7 +20,7 @@ import (
 // question from a picker.
 func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	if m.Status.State == wire.SessionBlocked && m.Status.Kind == "dialog" {
-		return c.addDirCards(dir, m, snap)
+		return addDirCards(c.log, dir, m, snap)
 	}
 	if !blockedOnQuestion(m) {
 		return nil
@@ -110,14 +111,14 @@ func reviewBody(items []claudeui.AskReviewItem) string {
 // addDirCards is the card of the "Adding a new directory" dialog a launch is
 // stuck on, when its screen parses. gx also answers the dialog itself; the
 // card is for when that fails.
-func (c *Chat) addDirCards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
+func addDirCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	conn, err := holder.DialHolder(dir)
 	if err != nil {
 		return nil
 	}
 	rows, _, err := conn.Screen(0)
 	if err != nil {
-		c.log.Warn("read screen for add-dir card", "session", m.ID, "err", err)
+		log.Warn("read screen for add-dir card", "session", m.ID, "err", err)
 		return nil
 	}
 	d, ok := claudeui.ParseAddDirDialog(rows)
