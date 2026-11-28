@@ -26,7 +26,7 @@ func Routes(reg func() *Registry, mig func() *Migrator, chk func() *Checks) []wi
 		}},
 		{Pattern: "POST /v1/projects/retry-migration", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, r *http.Request) {
 			handle(w, r, func(req ops.RetryMigrationRequest) (ops.RetryMigrationResult, error) {
-				return mig().Retry(req.Project), nil
+				return mig().Retry(req.Project)
 			})
 		}},
 		{Pattern: "GET /v1/checks/status", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) { chk().statusRead(w, r) }},

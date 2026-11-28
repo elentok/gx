@@ -56,9 +56,6 @@ type migrationView struct{ migrator *projects.Migrator }
 // no ticket store.
 func (v migrationView) MigrationsDone() <-chan struct{} { return v.migrator.Done() }
 
-// MigrationRunning reports whether a migration run of project is in flight.
-func (v migrationView) MigrationRunning(project string) bool { return v.migrator.Running(project) }
-
 // MigrationFailures reads the saved failed migrations of the projects now in
 // the ticket store. The CLI writes the record, so each call reads the file.
 func (v migrationView) MigrationFailures() []wire.MigrationFailure { return v.migrator.Failures() }

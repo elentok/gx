@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 
@@ -32,10 +33,11 @@ type Migrator struct {
 	// startupDone closes when the steps that run after the migrations (the
 	// first scan, merge recovery, run reclaim) have ended; claiming waits for it.
 	startupDone chan struct{}
-	// now counts the migration runs in flight per project name (the start-up
-	// run and Retry); Retry is refused while a project's count is above zero.
-	mu  sync.Mutex
-	now map[string]int
+	// now holds the projects a migration run (the start-up run or Retry) is in
+	// flight for; ended is signalled when one leaves it.
+	mu    sync.Mutex
+	ended sync.Cond
+	now   map[string]bool
 }
 
 // Done is closed when the start-up migration of every project has ended,
@@ -87,25 +89,34 @@ func (m *Migrator) MigrateAll(ctx context.Context) {
 		m.log.Warn("applied migrations unknown to this gx (a newer version ran them)", "names", strings.Join(unknown, ", "))
 	}
 	pass := &migrations.Pass{}
+	var skipped []string
+	// Done promises that no start-up migration is still going, so wait for the
+	// retries that took a project from this run.
+	defer func() { m.awaitEnd(skipped) }()
 	for _, dir := range dirs {
 		if ctx.Err() != nil {
 			return
 		}
 		name := tickets.ProjectName(dir)
-		m.mu.Lock()
-		m.markLocked(name, 1)
-		m.mu.Unlock()
+		if !m.begin(name) {
+			m.log.Info("skip migration: a retry of the project is running", "project", name)
+			skipped = append(skipped, name)
+			continue
+		}
 		m.migrateProject(reg, dir, pass)
-		m.End(name)
+		m.end(name)
 	}
 }
 
-// retryMigration runs the project's pending steps in the background, the same
-// code path as the start-up run.
-func (m *Migrator) Retry(project string) ops.RetryMigrationResult {
+// Retry runs the project's pending steps in the background, the same code path
+// as the start-up run.
+func (m *Migrator) Retry(project string) (ops.RetryMigrationResult, error) {
 	dir := ""
 	if m.cfg().TicketStore != "" {
-		dirs, _ := tickets.ProjectDirs(m.cfg().TicketStore)
+		dirs, err := tickets.ProjectDirs(m.cfg().TicketStore)
+		if err != nil {
+			return ops.RetryMigrationResult{}, err
+		}
 		for _, d := range dirs {
 			if tickets.ProjectName(d) == project {
 				dir = d
@@ -113,48 +124,44 @@ func (m *Migrator) Retry(project string) ops.RetryMigrationResult {
 		}
 	}
 	if dir == "" {
-		return ops.RetryMigrationResult{Refused: true, Reason: ops.ReasonRetryUnknownProject, Message: "no project " + project}
+		return ops.RetryMigrationResult{Refused: true, Reason: ops.ReasonRetryUnknownProject, Message: "no project " + project}, nil
 	}
-	if !m.Begin(project) {
-		return ops.RetryMigrationResult{Refused: true, Reason: ops.ReasonRetryRunning, Message: "project " + project + " is migrating"}
+	if !m.begin(project) {
+		return ops.RetryMigrationResult{Refused: true, Reason: ops.ReasonRetryRunning, Message: "project " + project + " is migrating"}, nil
 	}
 	go func() {
-		defer m.End(project)
+		defer m.end(project)
 		m.migrateProject(m.Steps(), dir, &migrations.Pass{})
 	}()
-	return ops.RetryMigrationResult{Started: true}
+	return ops.RetryMigrationResult{Started: true}, nil
 }
 
-// beginMigration marks project as migrating; it reports false when another run
-// of that project is already in flight.
-func (m *Migrator) Begin(project string) bool {
+// begin marks project as migrating; it reports false when another run of that
+// project is already in flight.
+func (m *Migrator) begin(project string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.now[project] > 0 {
+	if m.now[project] {
 		return false
 	}
-	m.markLocked(project, 1)
+	m.now[project] = true
 	return true
 }
 
-// Running reports whether a migration run of project is in flight.
-func (m *Migrator) Running(project string) bool {
+func (m *Migrator) end(project string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.now[project] > 0
+	delete(m.now, project)
+	m.ended.Broadcast()
 }
 
-func (m *Migrator) End(project string) {
+// awaitEnd blocks until no run of any of the projects is in flight.
+func (m *Migrator) awaitEnd(projects []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.markLocked(project, -1)
-}
-
-func (m *Migrator) markLocked(project string, delta int) {
-	if m.now == nil {
-		m.now = map[string]int{}
+	for slices.ContainsFunc(projects, func(p string) bool { return m.now[p] }) {
+		m.ended.Wait()
 	}
-	m.now[project] += delta
 }
 
 func (m *Migrator) migrateProject(reg *migrations.Registry, dir string, pass *migrations.Pass) {

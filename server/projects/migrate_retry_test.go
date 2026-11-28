@@ -56,13 +56,20 @@ func TestMigrate_RetryClearsTheRecordOnPass(t *testing.T) {
 		}
 	}
 	retry()
-	waitFor(t, func() bool { return !h.Server.MigrationRunning("proj") })
+	// The next retry is accepted only once the failing run ended.
+	waitFor(t, func() bool {
+		res, err := h.Client.Sessions.RetryMigration(ctx, ops.RetryMigrationRequest{Project: "proj"})
+		return err == nil && res.Started
+	})
 	if len(failedRecords(t, h)) != 1 {
 		t.Errorf("a failing retry must keep the record, got %v", failedRecords(t, h))
 	}
 
 	broken.Store(false)
-	retry()
+	waitFor(t, func() bool {
+		res, err := h.Client.Sessions.RetryMigration(ctx, ops.RetryMigrationRequest{Project: "proj"})
+		return err == nil && res.Started
+	})
 	waitFor(t, func() bool { return len(failedRecords(t, h)) == 0 })
 	if got := appliedOf(t, store, "proj"); got != "flaky\n" {
 		t.Errorf("applied = %q", got)

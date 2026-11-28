@@ -75,7 +75,9 @@ func NewRegistry(cfg func() Env, log *slog.Logger, idx *index.Index, set *settin
 
 // NewMigrator builds the Migrator.
 func NewMigrator(cfg func() Env, log *slog.Logger, back MigratorBack) *Migrator {
-	return &Migrator{cfg: cfg, log: log, back: back, done: make(chan struct{}), startupDone: make(chan struct{})}
+	m := &Migrator{cfg: cfg, log: log, back: back, done: make(chan struct{}), startupDone: make(chan struct{}), now: map[string]bool{}}
+	m.ended.L = &m.mu
+	return m
 }
 
 // NewChecks builds Checks over the Registry.
