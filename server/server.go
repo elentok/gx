@@ -523,14 +523,6 @@ func New(cfg Config) (*Server, error) {
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
 		Rest: s.rest.Records(),
 	})
-	s.diff = diff.New(diff.Deps{
-		TicketStore: cfg.TicketStore, Epics: s.projects.EpicsWithArchived,
-		Run: func(address string) (string, bool) {
-			t, ok := s.registry.Tracked(address)
-			return t.Base, ok
-		},
-		WorktreeDir: s.projects.WorktreeDir,
-	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {
 			dirs, _ := tickets.ProjectDirs(cfg.TicketStore)
@@ -580,7 +572,13 @@ func New(cfg Config) (*Server, error) {
 		s.webAttach.Forget(id)
 	}
 	s.designs.GiveSessions(s.sessions)
-	s.diff.GiveLookups(diff.Lookups{
+	s.diff = diff.New(diff.Deps{
+		TicketStore: cfg.TicketStore, Epics: s.projects.EpicsWithArchived,
+		Run: func(address string) (string, bool) {
+			t, ok := s.registry.Tracked(address)
+			return t.Base, ok
+		},
+		WorktreeDir: s.projects.WorktreeDir,
 		Session: func(id string) (diff.SessionRef, bool) {
 			_, meta, res, err := s.sessions.ReadableSession(id)
 			if err != nil || res.Refused {
@@ -592,7 +590,7 @@ func New(cfg Config) (*Server, error) {
 			}
 			return ref, true
 		},
-		DesignWorktree: func(project, epic string) (string, error) { return designs.WorktreePath(s.designs, project, epic) },
+		DesignWorktree: designs.Worktrees{Projects: s.projects}.Path,
 	})
 	s.prompt.GiveSessions(s.sessions)
 	s.triage.GiveSessions(s.sessions)

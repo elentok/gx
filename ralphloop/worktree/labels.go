@@ -6,6 +6,8 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"path/filepath"
+
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // IterationLabel/IterationBranch/ConflictLabel key off a ticket's Identifier (the
@@ -57,6 +59,20 @@ func iterItemName(epicName, identifier string) string {
 // live iteration worktrees as foreign content within its own tree.
 func IterationWorktreePath(worktreeDir, epicName, identifier string) string {
 	return filepath.Join(worktreeDir, iterItemName(epicName, identifier))
+}
+
+// LiveIterationPath is the iteration worktree path of a claimed or paused
+// ticket, whether or not it exists. ok is false for any other status, or for a
+// project with no worktree dir. worktreeDir is only called for a live ticket.
+func LiveIterationPath(worktreeDir func(project string) string, project, epicName, identifier string, status schema.Status) (path string, ok bool) {
+	if status != schema.StatusClaimed && status != schema.StatusPaused {
+		return "", false
+	}
+	dir := worktreeDir(project)
+	if dir == "" {
+		return "", false
+	}
+	return IterationWorktreePath(dir, epicName, identifier), true
 }
 
 // IterationKey scopes an iteration label by epic name for use as a

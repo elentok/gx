@@ -16,7 +16,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
-// Deps is what the Diff routes need from the root.
+// Deps is what the Diff routes need from the root. All are required.
 type Deps struct {
 	TicketStore string
 	// Epics lists a project's epics, for the canonical ticket address of a commit.
@@ -25,12 +25,15 @@ type Deps struct {
 	Run func(address string) (base string, ok bool)
 	// WorktreeDir is where the project's repo keeps its linked worktrees.
 	WorktreeDir func(project string) string
+	// Session resolves a chat id; ok is false for an unknown one.
+	Session func(id string) (ref SessionRef, ok bool)
+	// DesignWorktree is where a map's Design worktree lives, existing or not.
+	DesignWorktree func(project, epic string) (string, error)
 }
 
 // Diff serves the Diff routes.
 type Diff struct {
 	Deps
-	lookups Lookups
 }
 
 // New builds the Diff read model.

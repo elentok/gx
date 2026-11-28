@@ -15,16 +15,17 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-// hasIterationWorktree reports whether ref's iteration worktree is on disk.
-func hasIterationWorktree(worktreeDir func(project string) string, ref queue.TicketRef) bool {
+// hasIterationWorktree reports whether ref, a claimed or paused ticket, has its
+// iteration worktree on disk.
+func hasIterationWorktree(worktreeDir func(project string) string, ref queue.TicketRef, status schema.Status) bool {
 	if worktreeDir == nil {
 		return false
 	}
-	wtDir := worktreeDir(ref.Addr.Project)
-	if wtDir == "" {
+	path, ok := worktree.LiveIterationPath(worktreeDir, ref.Addr.Project, ref.Addr.Epic, ref.Ticket.Identifier, status)
+	if !ok {
 		return false
 	}
-	_, err := os.Stat(worktree.IterationWorktreePath(wtDir, ref.Addr.Epic, ref.Ticket.Identifier))
+	_, err := os.Stat(path)
 	return err == nil
 }
 
@@ -107,9 +108,7 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 		return wire.TicketDetail{}, err
 	}
 	d.Related = relatedTickets(ref, epics)
-	if t.Status == schema.StatusClaimed || t.Status == schema.StatusPaused {
-		d.HasWorktree = hasIterationWorktree(s.WorktreeDir, ref)
-	}
+	d.HasWorktree = hasIterationWorktree(s.WorktreeDir, ref, t.Status)
 	if t.Status == schema.StatusDone && !ref.Ticket.Commitless {
 		applyViewDiff(&d.ViewDiff, s.viewDiffOf(ref.Addr.Project, epics, ref.Epic))
 	}

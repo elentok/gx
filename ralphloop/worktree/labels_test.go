@@ -3,6 +3,8 @@ package worktree
 import (
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // TestIterationWorktreePath_ScopedByEpicName guards against the collision
@@ -16,6 +18,31 @@ func TestIterationWorktreePath_ScopedByEpicName(t *testing.T) {
 	pathB := IterationWorktreePath("/fake/worktrees", "epic-b", "04")
 	if pathA == pathB {
 		t.Fatalf("IterationWorktreePath(epic-a, 04) = IterationWorktreePath(epic-b, 04) = %q, want distinct paths", pathA)
+	}
+}
+
+func TestLiveIterationPath(t *testing.T) {
+	t.Parallel()
+	want := IterationWorktreePath("/fake/worktrees", "epic", "04")
+	for _, tc := range []struct {
+		name, dir string
+		status    schema.Status
+		want      string
+	}{
+		{"claimed", "/fake/worktrees", schema.StatusClaimed, want},
+		{"paused", "/fake/worktrees", schema.StatusPaused, want},
+		{"open", "/fake/worktrees", schema.StatusOpen, ""},
+		{"done", "/fake/worktrees", schema.StatusDone, ""},
+		{"no worktree dir", "", schema.StatusClaimed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dirOf := func(string) string { return tc.dir }
+			got, ok := LiveIterationPath(dirOf, "proj", "epic", "04", tc.status)
+			if got != tc.want || ok != (tc.want != "") {
+				t.Errorf("LiveIterationPath = %q, %v, want %q", got, ok, tc.want)
+			}
+		})
 	}
 }
 

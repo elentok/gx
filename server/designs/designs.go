@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/designs/drafts"
 	"github.com/elentok/gx/server/imagestore"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -55,7 +56,21 @@ type designCtx struct {
 }
 
 func (s *Designs) designCtxOf(project, epic string) (designCtx, error) {
-	projectDir, repoDir, err := s.projects.Of(project)
+	return Worktrees{s.projects}.ctxOf(project, epic)
+}
+
+// Worktrees knows where each map's Design worktree lives. It needs only the
+// projects, so a reader of the path does not need a Designs.
+type Worktrees struct{ Projects *projects.Registry }
+
+// Path is where the map's Design worktree lives, whether or not it exists.
+func (w Worktrees) Path(project, epic string) (string, error) {
+	c, err := w.ctxOf(project, epic)
+	return c.path, err
+}
+
+func (w Worktrees) ctxOf(project, epic string) (designCtx, error) {
+	projectDir, repoDir, err := w.Projects.Of(project)
 	if err != nil {
 		return designCtx{}, err
 	}

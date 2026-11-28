@@ -1,6 +1,7 @@
 package diff
 
 import (
+	"cmp"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -26,18 +28,6 @@ type SessionRef struct {
 	// for every other chat.
 	RunTicket string
 }
-
-// Lookups are what the root gives the Diff after the sessions and Designs
-// exist. Either may be nil, which makes that target kind answer the empty state.
-type Lookups struct {
-	// Session resolves a chat id; ok is false for an unknown one.
-	Session func(id string) (ref SessionRef, ok bool)
-	// DesignWorktree is where a map's Design worktree lives, existing or not.
-	DesignWorktree func(project, epic string) (string, error)
-}
-
-// GiveLookups sets the session and Design lookups.
-func (d *Diff) GiveLookups(l Lookups) { d.lookups = l }
 
 // Worktree serves GET /v1/diff/worktree?project=&target=<kind>:<id>.
 // A target with nothing to show is a 200 with a Reason, never an error.
@@ -73,8 +63,8 @@ func (d *Diff) Worktree(w http.ResponseWriter, r *http.Request) {
 // targetLabel is the name the page shows for a target: a chat's name, else the id.
 // A Design's id is its map name and a ticket's id is its address.
 func (d *Diff) targetLabel(kind, id string) string {
-	if kind == "chat" && d.lookups.Session != nil {
-		if ref, ok := d.lookups.Session(id); ok {
+	if kind == "chat" {
+		if ref, ok := d.Session(id); ok {
 			// A Queue agent is named by the ticket it works on.
 			if ref.RunTicket != "" {
 				return ref.RunTicket
@@ -87,19 +77,17 @@ func (d *Diff) targetLabel(kind, id string) string {
 	return id
 }
 
-// target is a resolved worktree. An empty base means the trunk merge-base.
+// target is a resolved worktree. baseName is what the base is labelled by. An
+// empty base means the trunk merge-base, labelled by the trunk.
 type target struct {
-	dir, base, label string
+	dir, base, baseName string
 }
 
 // resolveTarget is the worktree of a target, or the reason it has none.
 func (d *Diff) resolveTarget(project, repo, kind, id string) (target, string) {
 	switch kind {
 	case "chat":
-		if d.lookups.Session == nil {
-			return target{}, wire.DiffNoWorktree
-		}
-		ref, ok := d.lookups.Session(id)
+		ref, ok := d.Session(id)
 		switch {
 		case !ok:
 			return target{}, wire.DiffNoWorktree
@@ -112,10 +100,7 @@ func (d *Diff) resolveTarget(project, repo, kind, id string) (target, string) {
 		}
 		return target{dir: ref.Dir}, ""
 	case "design":
-		if d.lookups.DesignWorktree == nil {
-			return target{}, wire.DiffNoWorktree
-		}
-		p, err := d.lookups.DesignWorktree(project, id)
+		p, err := d.DesignWorktree(project, id)
 		if err != nil || p == "" {
 			return target{}, wire.DiffNoWorktree
 		}
@@ -132,15 +117,43 @@ func (d *Diff) resolveTarget(project, repo, kind, id string) (target, string) {
 func (d *Diff) ticketTarget(project, repo, address string, needRun bool) (target, string) {
 	none := target{}
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{Project: project})
-	if err != nil || addr.Project != project || d.Epics == nil || d.Run == nil || d.WorktreeDir == nil {
+	if err != nil || addr.Project != project {
 		return none, wire.DiffNoWorktree
 	}
 	epics, err := d.Epics(project)
 	if err != nil {
 		return none, wire.DiffNoWorktree
 	}
-	var epic tickets.Epic
-	var tk tickets.Ticket
+	epic, tk := findTicket(epics, addr)
+	if tk.Path == "" {
+		return none, wire.DiffNoWorktree
+	}
+	dir, ok := worktree.LiveIterationPath(d.WorktreeDir, project, addr.Epic, tk.Identifier, schema.Status(tk.Status))
+	if !ok {
+		return none, wire.DiffNoWorktree
+	}
+	// A stacked ticket is labelled by its blocker, an unstacked one by the feature branch.
+	blocker, blockerBranch := stackedOn(project, epics, epic, tk)
+	if base, ok := d.Run(addr.String()); ok && base != "" {
+		return target{dir: dir, base: base, baseName: cmp.Or(blocker, addr.Epic)}, ""
+	}
+	if needRun || !sameRepo(repo, dir) {
+		return none, wire.DiffNoWorktree
+	}
+	if blockerBranch != "" {
+		if base, err := git.MergeBase(dir, "HEAD", blockerBranch); err == nil {
+			return target{dir: dir, base: base, baseName: blocker}, ""
+		}
+	}
+	base, err := git.MergeBase(dir, "HEAD", addr.Epic)
+	if err != nil {
+		return none, wire.DiffNoWorktree
+	}
+	return target{dir: dir, base: base, baseName: addr.Epic}, ""
+}
+
+// findTicket is addr's epic and ticket; a ticket with no Path was not found.
+func findTicket(epics []tickets.Epic, addr tickets.Address) (epic tickets.Epic, tk tickets.Ticket) {
 	for _, e := range epics {
 		if e.Name != addr.Epic {
 			continue
@@ -152,40 +165,23 @@ func (d *Diff) ticketTarget(project, repo, address string, needRun bool) (target
 			}
 		}
 	}
-	if tk.Path == "" || (tk.Status != "claimed" && tk.Status != "paused") {
-		return none, wire.DiffNoWorktree
+	return epic, tk
+}
+
+// stackedOn is the address and iteration branch of the blocker tk is stacked on,
+// both empty for an unstacked ticket.
+func stackedOn(project string, epics []tickets.Epic, epic tickets.Epic, tk tickets.Ticket) (address, branch string) {
+	leaf, _ := tickets.DeriveLeafBase(project, epics, epic.Name, tk)
+	if leaf == "" {
+		return "", ""
 	}
-	wtDir := d.WorktreeDir(project)
-	if wtDir == "" {
-		return none, wire.DiffNoWorktree
-	}
-	dir := worktree.IterationWorktreePath(wtDir, addr.Epic, tk.Identifier)
-	// A stacked ticket is labelled by its blocker, an unstacked one by the feature branch.
-	name, blockerBranch := addr.Epic, ""
-	if leaf, _ := tickets.DeriveLeafBase(project, epics, addr.Epic, tk); leaf != "" {
-		for _, c := range epic.Tickets {
-			if c.Identifier == leaf {
-				name = tickets.Address{Project: project, Epic: addr.Epic, ID: c.Identifier}.String()
-				blockerBranch = worktree.IterationBranch(addr.Epic, leaf)
-			}
+	for _, c := range epic.Tickets {
+		if c.Identifier == leaf {
+			address = tickets.Address{Project: project, Epic: epic.Name, ID: leaf}.String()
+			branch = worktree.IterationBranch(epic.Name, leaf)
 		}
 	}
-	if base, ok := d.Run(addr.String()); ok && base != "" {
-		return target{dir: dir, base: base, label: name + "@" + short(base)}, ""
-	}
-	if needRun || !sameRepo(repo, dir) {
-		return none, wire.DiffNoWorktree
-	}
-	if blockerBranch != "" {
-		if base, err := git.MergeBase(dir, "HEAD", blockerBranch); err == nil {
-			return target{dir: dir, base: base, label: name + "@" + short(base)}, ""
-		}
-	}
-	base, err := git.MergeBase(dir, "HEAD", addr.Epic)
-	if err != nil {
-		return none, wire.DiffNoWorktree
-	}
-	return target{dir: dir, base: base, label: addr.Epic + "@" + short(base)}, ""
+	return address, branch
 }
 
 func short(sha string) string { return sha[:min(7, len(sha))] }
@@ -215,7 +211,7 @@ func realPath(p string) string {
 }
 
 func (d *Diff) snapshot(project, repo string, tg target) (wire.DiffWorktree, error) {
-	dir, base, label := tg.dir, tg.base, tg.label
+	dir, base, baseName := tg.dir, tg.base, tg.baseName
 	if base == "" {
 		projectDir, err := tickets.ProjectDirByName(d.TicketStore, project)
 		if err != nil {
@@ -228,7 +224,7 @@ func (d *Diff) snapshot(project, repo string, tg target) (wire.DiffWorktree, err
 		if base, err = git.MergeBase(dir, "HEAD", trunk); err != nil {
 			return wire.DiffWorktree{}, err
 		}
-		label = trunk + "@" + short(base)
+		baseName = trunk
 	}
 	head, err := git.RevParse(dir, "HEAD")
 	if err != nil {
@@ -239,7 +235,7 @@ func (d *Diff) snapshot(project, repo string, tg target) (wire.DiffWorktree, err
 		return wire.DiffWorktree{}, err
 	}
 	return wire.DiffWorktree{
-		BaseSHA: base, BaseLabel: label, HeadSHA: head,
+		BaseSHA: base, BaseLabel: baseName + "@" + short(base), HeadSHA: head,
 		SnapshotSHA: snap.SHA, Uncommitted: snap.Dirty, LeftOut: snap.LeftOut,
 	}, nil
 }
