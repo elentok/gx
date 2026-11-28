@@ -290,37 +290,100 @@ func TestLaunchdInstall_RetriesBootstrapWhileBootoutFinishes(t *testing.T) {
 	}
 }
 
+func launchctlVerbs(calls [][]string) []string {
+	var verbs []string
+	for _, c := range calls {
+		verbs = append(verbs, c[0])
+	}
+	return verbs
+}
+
+// printSequence answers the first `launchctl print` with first and err, and
+// every later one with then.
+func printSequence(first string, err error, then string) func(args ...string) (string, error) {
+	printed := false
+	return func(args ...string) (string, error) {
+		if !printed {
+			printed = true
+			return first, err
+		}
+		return then, nil
+	}
+}
+
+func TestLaunchdStart_ReloadsAJobWithoutAPidAndKeepsThePlist(t *testing.T) {
+	for name, print := range map[string]struct {
+		out string
+		err error
+	}{
+		"loaded":     {out: "\tstate = not running\n"},
+		"not loaded": {out: "Could not find service", err: errors.New("exit status 113")},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, calls := newTestAgent(t)
+			installPlist(t, a)
+			a.output = printSequence(print.out, print.err, "\tpid = 42\n\tstate = running\n")
+
+			if err := a.Start(); err != nil {
+				t.Fatal(err)
+			}
+
+			want := [][]string{
+				{"bootout", "gui/501/" + launchdLabel},
+				{"bootstrap", "gui/501", a.plistPath()},
+			}
+			if !reflect.DeepEqual(*calls, want) {
+				t.Errorf("launchctl calls = %v, want %v", *calls, want)
+			}
+			if raw, err := os.ReadFile(a.plistPath()); err != nil || string(raw) != "x" {
+				t.Errorf("plist = %q, %v; want it unchanged", raw, err)
+			}
+		})
+	}
+}
+
 // kickstart succeeds even when launchd refuses to spawn the binary, and the job
 // stays refused until it is loaded again.
 func TestLaunchdStart_ReloadsTheJobWhenLaunchdRefusesToSpawn(t *testing.T) {
-	a, calls := newTestAgent(t)
-	a.output = func(args ...string) (string, error) {
-		return "\tstate = spawn scheduled\n\tjob state = spawn failed\n", nil
-	}
+	for name, refused := range map[string]string{
+		"spawn failed": "\tstate = spawn scheduled\n\tjob state = spawn failed\n",
+		"codesigning":  "\tstate = spawn scheduled\n\tlast exit reason = OS_REASON_CODESIGNING\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, calls := newTestAgent(t)
+			installPlist(t, a)
+			a.output = printSequence("\tstate = not running\n", nil, refused)
 
-	if err := a.Start(); err != nil {
-		t.Fatal(err)
-	}
+			if err := a.Start(); err != nil {
+				t.Fatal(err)
+			}
 
-	var verbs []string
-	for _, c := range *calls {
-		verbs = append(verbs, c[0])
-	}
-	if want := []string{"kickstart", "bootout", "bootstrap"}; !reflect.DeepEqual(verbs, want) {
-		t.Errorf("launchctl verbs = %v, want %v", verbs, want)
+			want := []string{"bootout", "bootstrap", "bootout", "bootstrap"}
+			if verbs := launchctlVerbs(*calls); !reflect.DeepEqual(verbs, want) {
+				t.Errorf("launchctl verbs = %v, want %v", verbs, want)
+			}
+			note, err := os.ReadFile(health.StartIncidentPath(a.stateDir))
+			if err != nil || !strings.Contains(string(note), strings.TrimSpace(refused)) {
+				t.Errorf("incident note = %q, %v; want the launchd state", note, err)
+			}
+		})
 	}
 }
 
 func TestLaunchdStart_LeavesARunningJobAlone(t *testing.T) {
 	a, calls := newTestAgent(t)
-	a.output = func(args ...string) (string, error) { return "\tstate = running\n", nil }
+	installPlist(t, a)
+	// launchd keeps the last exit reason of an earlier run on a running job.
+	a.output = func(args ...string) (string, error) {
+		return "\tstate = running\n\tpid = 42\n\tlast exit reason = OS_REASON_CODESIGNING\n", nil
+	}
 
 	if err := a.Start(); err != nil {
 		t.Fatal(err)
 	}
 
-	if len(*calls) != 1 {
-		t.Errorf("launchctl calls = %v, want only the kickstart", *calls)
+	if verbs := launchctlVerbs(*calls); !reflect.DeepEqual(verbs, []string{"kickstart"}) {
+		t.Errorf("launchctl verbs = %v, want only the kickstart", verbs)
 	}
 }
 

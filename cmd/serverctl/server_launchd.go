@@ -286,8 +286,8 @@ func launchctlPrintHasPid(out string) bool {
 	return false
 }
 
-// bootstrapAttempts and bootstrapRetryDelay bound how long Install waits for a
-// bootout to finish: it stops the old server asynchronously, and a bootstrap
+// bootstrapAttempts and bootstrapRetryDelay bound how long bootstrap waits for
+// a bootout to finish: it stops the old server asynchronously, and a bootstrap
 // racing it fails with "Input/output error".
 var (
 	bootstrapAttempts   = 20
@@ -306,18 +306,22 @@ func (a *launchdAgent) bootstrap() error {
 }
 
 // startCheckAttempts and startCheckDelay bound how long Start watches the job
-// after a kickstart for launchd refusing to spawn it.
+// after starting it for launchd refusing to spawn it.
 var (
 	startCheckAttempts = 20
 	startCheckDelay    = 250 * time.Millisecond
 )
 
-// Start kickstarts the job. kickstart succeeds even when launchd then refuses
-// to spawn the binary (job state "spawn failed", exit 78), and a refused job
-// stays refused until it is loaded again. So Start watches the job briefly and
-// falls back to Install, which re-reads the plist and reloads the job.
+// Start starts the job and watches it briefly: launchctl succeeds even when
+// launchd then refuses to spawn the binary, and a refused job stays refused
+// until it is loaded again. The fallback is Install, which also rewrites the
+// plist.
 func (a *launchdAgent) Start() error {
-	if err := a.run("kickstart", a.target()); err != nil {
+	start := func() error { return a.run("kickstart", a.target()) }
+	if a.needsReload() {
+		start = a.reload
+	}
+	if err := start(); err != nil {
 		return err
 	}
 	if a.output == nil {
@@ -327,16 +331,35 @@ func (a *launchdAgent) Start() error {
 		out, err := a.output("print", a.target())
 		if err == nil {
 			switch {
-			case strings.Contains(out, "spawn failed"):
-				saveStartIncident(a.stateDir, out)
-				return a.Install()
+			// First: a running job still shows an earlier run's exit reason.
 			case strings.Contains(out, "state = running"):
 				return nil
+			case strings.Contains(out, "spawn failed"), strings.Contains(out, "OS_REASON_CODESIGNING"):
+				saveStartIncident(a.stateDir, out)
+				return a.Install()
 			}
 		}
 		time.Sleep(startCheckDelay)
 	}
 	return nil
+}
+
+// needsReload reports an installed job that has no process. launchd pins the
+// loaded job to the binary's cdhash, which every rebuild of the ad hoc signed
+// binary changes, so spawning such a job as it stands can be refused.
+func (a *launchdAgent) needsReload() bool {
+	if a.output == nil || !a.Installed() {
+		return false
+	}
+	out, err := a.output("print", a.target())
+	return err != nil || !launchctlPrintHasPid(out)
+}
+
+// reload loads the job again from the plist on disk; RunAtLoad starts it. Not
+// Install, which would rewrite the plist from the caller's PATH and executable.
+func (a *launchdAgent) reload() error {
+	_ = a.run("bootout", a.target()) // not loaded is fine
+	return a.bootstrap()
 }
 
 // Status is `launchctl print` for the job: its state, last exit code and
