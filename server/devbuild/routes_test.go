@@ -16,15 +16,22 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-// startServer runs a test server whose Dev checkout is checkout and whose
-// builds find the fake make first.
+// startServer runs a test server with buildOptions.
 func startServer(t *testing.T, fake fakeMake, checkout string, opts ...func(*server.Config)) *servertest.Harness {
 	t.Helper()
-	opts = append([]func(*server.Config){
-		servertest.WithEnv("PATH="+fake.bin+":"+os.Getenv("PATH"), "GX_FAKE_VALUE=from-server"),
-		func(c *server.Config) { c.Settings.WebDevDir = checkout },
-	}, opts...)
-	return servertest.Start(t, opts...)
+	return servertest.Start(t, append(buildOptions(fake, checkout), opts...)...)
+}
+
+// buildOptions make checkout the Dev checkout, put the fakes first on the
+// server's PATH and name the fake target as the restart binary.
+func buildOptions(fake fakeMake, checkout string) []func(*server.Config) {
+	return []func(*server.Config){
+		servertest.WithEnv("PATH="+fake.bin+":"+fake.goTool.bin+":"+os.Getenv("PATH"), "GX_FAKE_VALUE=from-server"),
+		func(c *server.Config) {
+			c.Settings.WebDevDir = checkout
+			c.RestartBinary = restartsTarget
+		},
+	}
 }
 
 func startBuild(t *testing.T, h *servertest.Harness) ops.DevBuildStartResult {
@@ -72,7 +79,8 @@ func TestRoutes_ReadFollowsABuild(t *testing.T) {
 	}
 
 	idle := readBuild(t, h)
-	if want := (ops.DevBuildStatus{State: ops.DevBuildStateIdle, Checkout: checkout}); !reflect.DeepEqual(idle, want) {
+	want := ops.DevBuildStatus{State: ops.DevBuildStateIdle, Checkout: checkout, InstallTarget: fakeTarget, RestartBinary: fakeTarget}
+	if !reflect.DeepEqual(idle, want) {
 		t.Errorf("idle read = %+v, want %+v", idle, want)
 	}
 
@@ -134,8 +142,9 @@ func TestRoutes_FailedBuilds(t *testing.T) {
 	})
 	t.Run("no make", func(t *testing.T) {
 		t.Parallel()
-		h := startServer(t, newFakeMake(t, ""), vitetest.WriteDevCheckout(t, true),
-			servertest.WithEnv("PATH="+t.TempDir()))
+		fake := newFakeMake(t, "")
+		h := startServer(t, fake, vitetest.WriteDevCheckout(t, true),
+			servertest.WithEnv("PATH="+fake.goTool.bin))
 		if res := startBuild(t, h); res.Refused {
 			t.Fatalf("start = %+v, want accepted", res)
 		}

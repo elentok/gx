@@ -427,9 +427,14 @@ export const ReasonDevBuildNoCheckout = "no-checkout";
 export const ReasonDevBuildRunning = "build-running";
 export const ReasonDevBuildNone = "no-build";
 /**
+ * The two target reasons are also the status's off codes.
+ */
+export const ReasonDevBuildTargetUnknown = "target-unknown";
+export const ReasonDevBuildTargetMismatch = "target-mismatch";
+/**
  * Dev build refusal reasons.
  */
-export type ReasonDevBuild = typeof ReasonDevBuildNoCheckout | typeof ReasonDevBuildRunning | typeof ReasonDevBuildNone;
+export type ReasonDevBuild = typeof ReasonDevBuildNoCheckout | typeof ReasonDevBuildRunning | typeof ReasonDevBuildNone | typeof ReasonDevBuildTargetUnknown | typeof ReasonDevBuildTargetMismatch;
 /**
  * DevBuildState is where the last Dev build stands.
  */
@@ -479,6 +484,20 @@ export interface DevBuildStatus {
    * Output is the build's last lines, without colour codes or redrawn text.
    */
   output?: string[];
+  /**
+   * InstallTarget is where `make install` in the checkout writes, and
+   * RestartBinary what a restart starts, both with symlinks unresolved. Either
+   * is absent when gx cannot find it, and both without a Dev checkout. While a
+   * build runs they are the ones found at its start.
+   */
+  install_target?: string;
+  restart_binary?: string;
+  /**
+   * OffCode says why Build is off, absent when it is allowed, and OffReason
+   * is the text to show for it. An earlier result stays beside them.
+   */
+  off_code?: string;
+  off_reason?: string;
 }
 /**
  * DevBuildStartResult is the start route's answer. A refusal is a result, not an

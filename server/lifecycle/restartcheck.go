@@ -18,8 +18,8 @@ import (
 
 const restartCheckTimeout = 2 * time.Minute
 
-// restartBinary is the binary a restart would start.
-func (rs *Restarter) restartBinary() string {
+// RestartBinary is the binary a restart would start, empty when unknown.
+func (rs *Restarter) RestartBinary() string {
 	if rs.cfg.RestartBinary != nil {
 		return rs.cfg.RestartBinary()
 	}
@@ -36,7 +36,7 @@ func (rs *Restarter) ServeCheck(w http.ResponseWriter, r *http.Request) {
 // It never touches this server.
 func (rs *Restarter) Check(ctx context.Context) ops.RestartCheckReport {
 	rep := ops.RestartCheckReport{
-		Binary:         rs.restartBinary(),
+		Binary:         rs.RestartBinary(),
 		RunningVersion: rs.cfg.Build,
 		Projects:       []ops.RestartCheckProject{},
 		Agents:         rs.agents(),

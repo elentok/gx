@@ -30,6 +30,7 @@ func (b *Builder) Close() {
 		b.cancelLocked()
 	}
 	b.mu.Unlock()
+	b.stopChecks()
 	// builds first: a build starts its group stop before it ends.
 	b.builds.Wait()
 	b.stops.Wait()

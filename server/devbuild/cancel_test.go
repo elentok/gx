@@ -79,7 +79,7 @@ func TestCancel_StopsTheWholeGroup(t *testing.T) {
 			seen := make(chan devbuild.State, 64)
 			var b *devbuild.Builder
 			b = devbuild.New(devbuild.Config{
-				Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace,
+				Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace,
 				Observer: func() { seen <- b.Snapshot().State },
 			})
 			if err := b.Cancel(); !errors.Is(err, devbuild.ErrNoBuild) {
@@ -130,7 +130,7 @@ func TestCancel_StopsTheWholeGroup(t *testing.T) {
 func TestClose_StopsTheRunningBuildAndRefusesStarts(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, withChildren(""))
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace})
 	start(t, b)
 	fake.awaitReady(t)
 
@@ -149,7 +149,7 @@ func TestClose_WaitsForAnEndedBuildsGroup(t *testing.T) {
 	t.Parallel()
 	// make succeeds and leaves its children behind.
 	fake := newFakeMake(t, strings.TrimSuffix(withChildren(""), holdUntilReleased))
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), KillGrace: testGrace})
 	start(t, b)
 	if snap := awaitResult(t, b); snap.State != devbuild.StateDone {
 		t.Fatalf("result = %+v, want done", snap)

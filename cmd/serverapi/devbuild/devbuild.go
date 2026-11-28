@@ -125,6 +125,9 @@ func runStatus(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut b
 		return cmdbase.EncodeProvenance(w, st, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
 	}
 	lines := []string{statusLine(st)}
+	if st.OffReason != "" {
+		lines = append(lines, st.OffReason)
+	}
 	if st.LogPath != "" {
 		lines = append(lines, "log: "+st.LogPath)
 	}

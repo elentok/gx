@@ -1,8 +1,10 @@
 // Package devbuild runs a Dev build: `make install` in the Dev checkout. It
-// owns the process and the state of the last build, which lives in memory only.
+// owns the process and the state of the last build, which lives in memory only,
+// and the check that the install writes what a restart starts.
 package devbuild
 
 import (
+	"context"
 	"crypto/rand"
 	"errors"
 	"log/slog"
@@ -10,6 +12,8 @@ import (
 	"os/exec"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/server/broker"
@@ -76,6 +80,11 @@ type Config struct {
 	// Checkout returns the current Dev checkout, "" when there is none.
 	// Required.
 	Checkout func() string
+	// RestartBinary names the binary a restart would start, "" when unknown.
+	// Required.
+	RestartBinary func() string
+	// TargetTimeout limits the install target check (default 30s).
+	TargetTimeout time.Duration
 	// LogDir is the folder of the build logs. Required.
 	LogDir string
 	// Observer is called on each state change and, rate limited, while output
@@ -98,8 +107,16 @@ type Config struct {
 type Builder struct {
 	cfg Config
 
+	// ctx ends at Close, and with it every target check.
+	ctx        context.Context
+	stopChecks context.CancelFunc
+	// checks shares one target check among concurrent reads.
+	checks singleflight.Group
+
 	mu   sync.Mutex
 	snap Snapshot
+	// target is what the start of the build snap describes found.
+	target Target
 	// out is the output of the build snap describes; nil without one.
 	out     *output
 	started time.Time
@@ -127,7 +144,11 @@ func New(cfg Config) *Builder {
 	if cfg.Log == nil {
 		cfg.Log = slog.New(slog.DiscardHandler)
 	}
-	return &Builder{cfg: cfg, snap: Snapshot{State: StateIdle}}
+	if cfg.TargetTimeout <= 0 {
+		cfg.TargetTimeout = defaultTargetTimeout
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	return &Builder{cfg: cfg, ctx: ctx, stopChecks: stop, snap: Snapshot{State: StateIdle}}
 }
 
 func graceOrDefault(grace time.Duration) time.Duration {
@@ -141,7 +162,11 @@ func graceOrDefault(grace time.Duration) time.Duration {
 // build that cannot run is a failed result.
 func (b *Builder) Start() error {
 	checkout := b.cfg.Checkout()
-	if err := b.claim(checkout); err != nil {
+	// Asked first, so a start that is refused anyway runs no target check.
+	if err := b.refusal(checkout); err != nil {
+		return err
+	}
+	if err := b.claim(checkout, b.checkTarget(checkout)); err != nil {
 		return err
 	}
 	throttle := broker.NewThrottle(b.cfg.OutputInterval, b.notify)
@@ -181,11 +206,15 @@ func (b *Builder) openLog(onWrite func()) (*output, error) {
 	return out, nil
 }
 
-// claim holds every refusal, in order of precedence, and takes the build slot in
-// the same locked step.
-func (b *Builder) claim(checkout string) error {
+func (b *Builder) refusal(checkout string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.refusalLocked(checkout)
+}
+
+// refusalLocked holds the refusals that need no target check, in order of
+// precedence. The target's comes after them.
+func (b *Builder) refusalLocked(checkout string) error {
 	if b.closed {
 		return ErrClosed
 	}
@@ -195,6 +224,21 @@ func (b *Builder) claim(checkout string) error {
 	if b.snap.State == StateRunning {
 		return ErrRunning
 	}
+	return nil
+}
+
+// claim asks every refusal again and takes the build slot in the same locked
+// step.
+func (b *Builder) claim(checkout string, target Target) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if err := b.refusalLocked(checkout); err != nil {
+		return err
+	}
+	if target.Off.Code != "" {
+		return &target.Off
+	}
+	b.target = target
 	b.snap = Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout}
 	b.out, b.cancel = nil, make(chan struct{})
 	b.builds.Add(1)

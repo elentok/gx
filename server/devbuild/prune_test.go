@@ -72,9 +72,7 @@ func TestPrune_AfterARetentionChange(t *testing.T) {
 	servertest.WriteConfig(t, config, store, nil)
 	fake := newFakeMake(t, "exit 0")
 	checkout := vitetest.WriteDevCheckout(t, true)
-	h := servertest.StartWithStore(t, store, servertest.WithConfigFile(config),
-		servertest.WithEnv("PATH="+fake.bin+":"+os.Getenv("PATH")),
-		func(c *server.Config) { c.Settings.WebDevDir = checkout })
+	h := servertest.StartWithStore(t, store, append(buildOptions(fake, checkout), servertest.WithConfigFile(config))...)
 	<-h.Server.StartupDone()
 	// Inside the default retention, outside the new one.
 	logs := threeBuilds(t, h, retention)

@@ -9,6 +9,9 @@ const (
 	ReasonDevBuildNoCheckout = "no-checkout"
 	ReasonDevBuildRunning    = "build-running"
 	ReasonDevBuildNone       = "no-build"
+	// The two target reasons are also the status's off codes.
+	ReasonDevBuildTargetUnknown  = "target-unknown"
+	ReasonDevBuildTargetMismatch = "target-mismatch"
 )
 
 // DevBuildState is where the last Dev build stands.
@@ -44,6 +47,16 @@ type DevBuildStatus struct {
 	LogPath string `json:"log_path,omitempty"`
 	// Output is the build's last lines, without colour codes or redrawn text.
 	Output []string `json:"output,omitempty"`
+	// InstallTarget is where `make install` in the checkout writes, and
+	// RestartBinary what a restart starts, both with symlinks unresolved. Either
+	// is absent when gx cannot find it, and both without a Dev checkout. While a
+	// build runs they are the ones found at its start.
+	InstallTarget string `json:"install_target,omitempty"`
+	RestartBinary string `json:"restart_binary,omitempty"`
+	// OffCode says why Build is off, absent when it is allowed, and OffReason
+	// is the text to show for it. An earlier result stays beside them.
+	OffCode   string `json:"off_code,omitempty"`
+	OffReason string `json:"off_reason,omitempty"`
 }
 
 // DevBuildStartResult is the start route's answer. A refusal is a result, not an

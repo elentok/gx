@@ -160,6 +160,7 @@ func TestOutput_BurstIsRateLimitedAndItsEndAnnounced(t *testing.T) {
 	var b *devbuild.Builder
 	b = devbuild.New(devbuild.Config{
 		Env:            fake.env(),
+		RestartBinary:  restartsTarget,
 		Checkout:       inDir(t.TempDir()),
 		LogDir:         t.TempDir(),
 		OutputInterval: 100 * time.Millisecond,
@@ -217,7 +218,7 @@ func TestOutput_UnwritableLogFolderFailsTheBuild(t *testing.T) {
 func TestOutput_ResultDoesNotWaitForAChildHoldingTheOutput(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, `echo built; sleep 60 & echo $! > "$ctl/child"`)
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir()})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir()})
 
 	start(t, b)
 	// The child outlives waitLimit, so a result in time did not wait for it.

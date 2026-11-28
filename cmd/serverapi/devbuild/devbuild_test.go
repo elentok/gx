@@ -92,6 +92,7 @@ func TestBuild_Refusals(t *testing.T) {
 	for _, tc := range []struct{ reason, sock, message string }{
 		{ops.ReasonDevBuildNoCheckout, refusal(ops.ReasonDevBuildNoCheckout), "why not"},
 		{ops.ReasonDevBuildRunning, refusal(ops.ReasonDevBuildRunning), "why not"},
+		{ops.ReasonDevBuildTargetMismatch, refusal(ops.ReasonDevBuildTargetMismatch), "why not"},
 		{wire.ReasonServerNotRunning, noServer(t), "gx server start"},
 	} {
 		out, err := run(t, tc.sock)
@@ -230,6 +231,32 @@ func TestStatus_OutputAndLogPath(t *testing.T) {
 		body := decode(t, out)
 		if lines, _ := body["output"].([]any); len(lines) != len(tc.status.Output) || body["log_path"] != "/logs/b.log" {
 			t.Errorf("status --json = %s, want output and log_path", out)
+		}
+	}
+}
+
+func TestStatus_BuildOff(t *testing.T) {
+	sock := fakeServer(t, ops.DevBuildStartResult{}, ops.DevBuildStatus{
+		State: ops.DevBuildStateIdle, Checkout: "/co", InstallTarget: "/a/gx", RestartBinary: "/b/gx",
+		OffCode: ops.ReasonDevBuildTargetMismatch, OffReason: "Build is off. Why.",
+	})
+
+	out, err := run(t, sock, "status")
+	if want := "idle: /co\nBuild is off. Why.\n"; err != nil || out != want {
+		t.Errorf("status = %q, %v; want %q", out, err, want)
+	}
+
+	out, err = run(t, sock, "status", "--json")
+	if err != nil {
+		t.Fatalf("status --json: %v", err)
+	}
+	body := decode(t, out)
+	for key, want := range map[string]string{
+		"install_target": "/a/gx", "restart_binary": "/b/gx",
+		"off_code": ops.ReasonDevBuildTargetMismatch, "off_reason": "Build is off. Why.",
+	} {
+		if body[key] != want {
+			t.Errorf("status --json %s = %v, want %q", key, body[key], want)
 		}
 	}
 }

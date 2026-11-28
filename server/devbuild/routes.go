@@ -13,7 +13,10 @@ import (
 func Routes(builder func() *Builder) []wire.Route {
 	return []wire.Route{
 		{Pattern: "GET /v1/dev-build", Web: wire.WebRead, Handler: func(w http.ResponseWriter, _ *http.Request) {
-			wire.WriteJSON(w, status(builder().Snapshot()))
+			b := builder()
+			// The target first: its check takes time, and the state must be fresh.
+			target := b.Target()
+			wire.WriteJSON(w, status(b.Snapshot(), target))
 		}},
 		{Pattern: "POST /v1/dev-build/start", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, _ *http.Request) {
 			res, err := startResult(builder().Start())
@@ -47,6 +50,9 @@ func startResult(err error) (ops.DevBuildStartResult, error) {
 	refused := func(reason, message string) (ops.DevBuildStartResult, error) {
 		return ops.DevBuildStartResult{Refused: true, Reason: reason, Message: message}, nil
 	}
+	if off, ok := errors.AsType[*OffError](err); ok {
+		return refused(off.Code, off.Reason)
+	}
 	switch {
 	case errors.Is(err, ErrNoCheckout):
 		return refused(ops.ReasonDevBuildNoCheckout, "gx has no Dev checkout")
@@ -56,10 +62,12 @@ func startResult(err error) (ops.DevBuildStartResult, error) {
 	return ops.DevBuildStartResult{}, err
 }
 
-func status(s Snapshot) ops.DevBuildStatus {
+func status(s Snapshot, t Target) ops.DevBuildStatus {
 	st := ops.DevBuildStatus{
 		State: ops.DevBuildState(s.State), BuildID: s.ID, Checkout: s.Checkout,
 		ExitCode: s.ExitCode, Reason: s.Reason, LogPath: s.LogPath, Output: s.Output,
+		InstallTarget: t.InstallTarget, RestartBinary: t.RestartBinary,
+		OffCode: t.Off.Code, OffReason: t.Off.Reason,
 	}
 	if s.State != StateIdle {
 		st.DurationMs = millis(s.Duration)

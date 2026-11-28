@@ -167,7 +167,7 @@ func TestRecord_LastsAsLongAsMake(t *testing.T) {
 	t.Parallel()
 	fake := newFakeMake(t, `echo $$ > "$ctl/leader"; touch "$ctl/ready"; `+holdUntilReleased)
 	path := filepath.Join(t.TempDir(), "record.json")
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), RecordPath: path})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir(), RecordPath: path})
 
 	start(t, b)
 	fake.awaitReady(t)

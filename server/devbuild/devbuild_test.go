@@ -24,6 +24,47 @@ type fakeMake struct {
 	bin string
 	// ctl holds the records; the body sees it as $ctl.
 	ctl string
+	// goTool answers the target check. It has its own folder, so a test can
+	// leave make off the PATH and keep it.
+	goTool fakeGo
+}
+
+// fakeTarget is the install target the default fake `go` prints and
+// restartsTarget names, so Build is allowed. No file is there.
+const fakeTarget = "/gx-test-no-such-folder/bin/gx"
+
+func restartsTarget() string { return fakeTarget }
+
+// fakeGo is a shell script named `go`. Each run is counted and records its
+// arguments, its folder and $GX_FAKE_VALUE, then runs the test's body.
+type fakeGo struct{ fakeTool }
+
+// fakeTool is a fake program's folder and records.
+type fakeTool struct{ bin, ctl string }
+
+func printTarget(path string) string { return "echo '" + path + "'" }
+
+func newFakeGo(t *testing.T, body string) fakeGo {
+	t.Helper()
+	f := fakeGo{fakeTool{bin: t.TempDir(), ctl: t.TempDir()}}
+	script := "#!/bin/sh\n" +
+		"ctl='" + f.ctl + "'\n" +
+		// The records' tools, also when the test narrows the PATH.
+		"PATH=$PATH:/usr/bin:/bin\n" +
+		`echo run >> "$ctl/runs"` + "\n" +
+		`echo "$*" > "$ctl/arg"` + "\n" +
+		`pwd -P > "$ctl/cwd"` + "\n" +
+		`echo "$GX_FAKE_VALUE" > "$ctl/env"` + "\n" +
+		body + "\n"
+	if err := os.WriteFile(filepath.Join(f.bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func (f fakeGo) runs(t *testing.T) int {
+	t.Helper()
+	return strings.Count(f.record(t, "runs"), "run")
 }
 
 // holdUntilReleased is a body line that waits for fakeMake.release. It also
@@ -32,7 +73,7 @@ const holdUntilReleased = `while [ -d "$ctl" ] && [ ! -e "$ctl/release" ]; do sl
 
 func newFakeMake(t *testing.T, body string) fakeMake {
 	t.Helper()
-	f := fakeMake{bin: t.TempDir(), ctl: t.TempDir()}
+	f := fakeMake{bin: t.TempDir(), ctl: t.TempDir(), goTool: newFakeGo(t, printTarget(fakeTarget))}
 	script := "#!/bin/sh\n" +
 		"ctl='" + f.ctl + "'\n" +
 		`echo "$1" > "$ctl/arg"` + "\n" +
@@ -45,19 +86,29 @@ func newFakeMake(t *testing.T, body string) fakeMake {
 	return f
 }
 
-// env puts the fake ahead of the system folders, which its body needs.
+// env puts the fakes ahead of the system folders, which their bodies need.
 func (f fakeMake) env() []string {
-	return []string{"PATH=" + f.bin + ":/usr/bin:/bin", "GX_FAKE_VALUE=from-config"}
+	return []string{"PATH=" + f.bin + ":" + f.goTool.bin + ":/usr/bin:/bin", "GX_FAKE_VALUE=from-config"}
 }
 
 func (f fakeMake) release(t *testing.T) {
+	t.Helper()
+	fakeTool{f.bin, f.ctl}.release(t)
+}
+
+func (f fakeMake) record(t *testing.T, name string) string {
+	t.Helper()
+	return fakeTool{f.bin, f.ctl}.record(t, name)
+}
+
+func (f fakeTool) release(t *testing.T) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(f.ctl, "release"), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
 }
 
-func (f fakeMake) record(t *testing.T, name string) string {
+func (f fakeTool) record(t *testing.T, name string) string {
 	t.Helper()
 	b, err := os.ReadFile(filepath.Join(f.ctl, name))
 	if err != nil {
@@ -90,7 +141,7 @@ func TestStart_RunsMakeInstallInTheCheckout(t *testing.T) {
 	t.Parallel()
 	checkout := t.TempDir()
 	fake := newFakeMake(t, "exit 0")
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(checkout), LogDir: t.TempDir()})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(checkout), LogDir: t.TempDir()})
 
 	start(t, b)
 	snap := awaitResult(t, b)
@@ -130,17 +181,19 @@ func TestStart_FailedBuilds(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			env := []string{"PATH=" + t.TempDir()}
+			// Without a body the PATH holds the fake go only.
+			env := []string{"PATH=" + newFakeGo(t, printTarget(fakeTarget)).bin}
 			if tt.body != "" {
 				env = newFakeMake(t, tt.body).env()
 			}
 			seen := make(chan devbuild.State, 8)
 			var b *devbuild.Builder
 			b = devbuild.New(devbuild.Config{
-				Env:      env,
-				Checkout: inDir(t.TempDir()),
-				LogDir:   t.TempDir(),
-				Observer: func() { seen <- b.Snapshot().State },
+				Env:           env,
+				RestartBinary: restartsTarget,
+				Checkout:      inDir(t.TempDir()),
+				LogDir:        t.TempDir(),
+				Observer:      func() { seen <- b.Snapshot().State },
 			})
 
 			start(t, b)
@@ -194,7 +247,7 @@ func TestStart_Refusals(t *testing.T) {
 	t.Run("already running", func(t *testing.T) {
 		t.Parallel()
 		fake := newFakeMake(t, holdUntilReleased)
-		b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir()})
+		b := devbuild.New(devbuild.Config{Env: fake.env(), RestartBinary: restartsTarget, Checkout: inDir(t.TempDir()), LogDir: t.TempDir()})
 		start(t, b)
 		defer awaitResult(t, b)
 		defer fake.release(t)
@@ -218,10 +271,11 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 	seen := make(chan devbuild.State, 8)
 	var b *devbuild.Builder
 	b = devbuild.New(devbuild.Config{
-		Env:      fake.env(),
-		Checkout: func() string { return checkout.Load().(string) },
-		LogDir:   t.TempDir(),
-		Observer: func() { seen <- b.Snapshot().State },
+		Env:           fake.env(),
+		RestartBinary: restartsTarget,
+		Checkout:      func() string { return checkout.Load().(string) },
+		LogDir:        t.TempDir(),
+		Observer:      func() { seen <- b.Snapshot().State },
 	})
 	observed := func(want devbuild.State) {
 		t.Helper()
@@ -285,10 +339,11 @@ func TestStart_StopsTheGroupAfterMakeExits(t *testing.T) {
 	// The trap is set before the fork, so the child ignores SIGTERM from birth.
 	fake := newFakeMake(t, `trap '' TERM; sleep 60 & echo $! > "$ctl/child"`)
 	b := devbuild.New(devbuild.Config{
-		Env:       fake.env(),
-		Checkout:  inDir(t.TempDir()),
-		LogDir:    t.TempDir(),
-		KillGrace: 500 * time.Millisecond,
+		Env:           fake.env(),
+		RestartBinary: restartsTarget,
+		Checkout:      inDir(t.TempDir()),
+		LogDir:        t.TempDir(),
+		KillGrace:     500 * time.Millisecond,
 	})
 
 	start(t, b)

@@ -193,6 +193,8 @@ type Config struct {
 
 	DevBuildKillGrace time.Duration // wait between SIGTERM and SIGKILL of a Dev build; zero means 5 seconds
 
+	DevBuildTargetTimeout time.Duration // limit of a Dev build's install target check; zero means 30 seconds
+
 	// HardLimitGrace is how long a reload-lowered hard limit waits before it
 	// stops agents; zero means the default.
 	HardLimitGrace time.Duration
