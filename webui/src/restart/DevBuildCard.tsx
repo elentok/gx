@@ -21,7 +21,13 @@ function RunningLine({ durationMs, readAt }: NonNullable<DevBuild["running"]>) {
   )
 }
 
-function ResultLine({ state, duration_ms, exit_code, reason }: NonNullable<DevBuild["ended"]>) {
+function ResultLine({
+  state,
+  duration_ms,
+  exit_code,
+  reason,
+  checking,
+}: NonNullable<DevBuild["ended"]> & { checking: boolean }) {
   const time = formatBuildTime(duration_ms ?? 0)
   const [text, color] =
     state === "done"
@@ -33,9 +39,14 @@ function ResultLine({ state, duration_ms, exit_code, reason }: NonNullable<DevBu
           ]
         : [`Build cancelled after ${time}.`, "text.muted"]
   return (
-    <Text data-mock-part="status" fontSize="sm" color={color}>
-      {text}
-    </Text>
+    <Box data-mock-part="status" fontSize="sm">
+      <Text color={color}>{text}</Text>
+      {checking && (
+        <Text>
+          <Spinner size="sm" /> Checking the new version...
+        </Text>
+      )}
+    </Box>
   )
 }
 
@@ -51,7 +62,8 @@ export function DevBuildCard({
   disabled,
   start,
   cancel,
-}: DevBuild) {
+  checking,
+}: DevBuild & { checking: boolean }) {
   const again = ended && ended.state !== "done"
   return (
     <Box
@@ -81,14 +93,15 @@ export function DevBuildCard({
           emphasis="secondary"
           size="sm"
           flexShrink={0}
-          disabled={disabled}
+          // A running build can still be cancelled while the check is out.
+          disabled={disabled || (checking && !running)}
           onClick={running ? cancel : start}
         >
           {running ? "Cancel build" : again ? "Build again" : "Build"}
         </Button>
       </Box>
       {running && <RunningLine {...running} />}
-      {ended && <ResultLine {...ended} />}
+      {ended && <ResultLine {...ended} checking={checking} />}
       {readError && (
         <Text role="alert" color="tone.deadlocked.fg">
           {`Could not read the Dev build: ${readError}`}

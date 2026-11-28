@@ -96,7 +96,10 @@ export function useDevBuild(
     output: status?.output,
     logPath: status?.log_path,
     running,
-    ended: status && status.state !== "idle" && status.state !== "running" ? status : undefined,
+    ended:
+      status && status.state !== "idle" && status.state !== "running"
+        ? { ...status, readAt }
+        : undefined,
     disabled: running ? cancelling : !status || !!error || starting,
     start: () => send("start", startBuild, setStarting),
     cancel: () => send("cancel", cancelBuild, setCancelling),

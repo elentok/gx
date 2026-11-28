@@ -137,7 +137,10 @@ import (
 //
 // Dev build failure flow (+1): the spec asks for flow D; a real failed process, the log path the CLI reports and the
 // 390px layout need a real server and browser; vitest covers the auto-open rules alone.
-const maxFlows = 183
+//
+// Dev build success flow (+1): the spec asks for flow C; the check route running the binary after a real build and
+// the unchanged server until the click need a real server; the vitest tests cover the ordering alone.
+const maxFlows = 184
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -28,13 +28,15 @@ export const postDevBuildStart: PostDevBuildStart = () => startDevBuild({})
 const cancelDevBuild = postJson<DevBuildCancelResult>("/v1/dev-build/cancel")
 export const postDevBuildCancel: PostDevBuildCancel = () => cancelDevBuild({})
 
-const getJson = async (path: string) => {
-  const res = await apiFetch(path)
+const getJson = async (path: string, init?: RequestInit) => {
+  const res = await apiFetch(path, init)
   if (!res.ok) throw new Error((await res.text().catch(() => "")).trim() || `HTTP ${res.status}`)
   return res.json()
 }
 
-export const fetchRestartCheck: FetchRestartCheck = () => getJson("/v1/restart/check")
+// The browser's cache lock would queue a new check behind an older one that is still out.
+export const fetchRestartCheck: FetchRestartCheck = () =>
+  getJson("/v1/restart/check", { cache: "no-store" })
 
 export const fetchDevBuild: FetchDevBuild = () => getJson("/v1/dev-build")
 

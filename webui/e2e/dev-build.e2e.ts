@@ -1,7 +1,7 @@
 import type { Locator, Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import { expect, nav, test, type Fixture } from "./fixture"
-import { dialog, openDialog, passing, restartButton } from "./restart-helpers"
+import { dialog, openDialog, passing, pidLine, restartButton } from "./restart-helpers"
 
 const buildButton = (page: Page) => dialog(page).getByRole("button", { name: "Build", exact: true })
 const title = (page: Page) => dialog(page).getByText("Dev build", { exact: true })
@@ -90,12 +90,16 @@ test("223. Dev build card", async ({ page, start }) => {
     await openDialog(page)
     await expect(dialog(page).getByText("Checking...")).toBeVisible()
     await expect(title(page)).toBeVisible()
-    await runBuild(page, fixture)
-    await expect(dialog(page).getByText("Checking...")).toBeVisible()
-    await expect.poll(() => fixture.heldChecks()).not.toEqual([])
+    await buildButton(page).click()
+    await expect.poll(() => buildState(fixture)).toBe("running")
+    await fixture.setBuildControl("make.exit", "0")
+    const checking = dialog(page).getByText("Checking the new version...")
+    await expect(checking).toBeVisible()
+    await fixture.clearBuildControl("make.exit")
+    await expect.poll(() => fixture.heldChecks()).toHaveLength(2)
     await fixture.clearRestartControl("hold")
     for (const n of await fixture.heldChecks()) await fixture.clearRestartControl(`held/${n}`)
-    await expect(dialog(page).getByText("Checking...")).toHaveCount(0)
+    await expect(checking).toHaveCount(0)
     await closeDialog(page)
   })
 
@@ -243,6 +247,94 @@ test("226. Dev build fails", async ({ page, start }) => {
     await expect(
       dialog(page).getByText(/^Build failed after \d+:\d\d \(make not found\)\.$/),
     ).toBeVisible()
+  })
+})
+
+// The real check route runs the binary again after a real build, and the real server stays up until
+// the click; RestartDialog.test.tsx covers the ordering rules alone.
+test("225. Dev build succeeds", async ({ page, start }) => {
+  const fixture = await start("dev-build")
+  // The click at the end then leaves the server down, so "Restarting..." stays on screen.
+  await fixture.clearRestartControl("start")
+  const nextVersion = (v: string) => dialog(page).getByText(`Next version: ${v}`, { exact: true })
+  const checking = dialog(page).getByText("Checking the new version...")
+  const doneLine = dialog(page).getByText(/^Build done in \d+:\d\d\.$/)
+  const answers = (version: string) => fixture.setRestartControl("check.json", passing(version))
+  const release = (n: number) => fixture.clearRestartControl(`held/${n}`)
+  /** Waits until `count` checks are held and returns them, the oldest first. */
+  const held = async (count: number) => {
+    await expect.poll(() => fixture.heldChecks()).toHaveLength(count)
+    return fixture.heldChecks()
+  }
+  /** Clicks Build, then lets the held `make` succeed once `meanwhile` has run. */
+  const build = async (meanwhile: () => Promise<void>) => {
+    await buildButton(page).click()
+    await expect(buildingLine(page)).toBeVisible()
+    await meanwhile()
+    await fixture.setBuildControl("make.exit", "0")
+  }
+  let pid = ""
+
+  await test.step("a good build runs the check again", async () => {
+    await answers("v-first")
+    pid = await pidLine(fixture)
+    await openDialog(page)
+    await expect(nextVersion("v-first")).toBeVisible()
+    await build(async () => {
+      await answers("v-built")
+      await fixture.setRestartControl("hold", "")
+    })
+    await expect(checking).toBeVisible()
+    await expect(doneLine).toBeVisible()
+    await expect(nextVersion("...")).toBeVisible()
+    await expect(restartButton(page)).toBeDisabled()
+    await expect(buildButton(page)).toBeDisabled()
+  })
+
+  await test.step("the new version waits for the click", async () => {
+    const [second] = await held(1)
+    await fixture.clearRestartControl("hold")
+    await release(second!)
+    await expect(nextVersion("v-built")).toBeVisible()
+    await expect(checking).toHaveCount(0)
+    await expect(restartButton(page)).toBeEnabled()
+    await expect(buildButton(page)).toBeEnabled()
+    expect(await pidLine(fixture)).toBe(pid)
+  })
+
+  await test.step("a reopened dialog does not check twice", async () => {
+    await closeDialog(page)
+    await openDialog(page)
+    await expect(doneLine).toBeVisible()
+    await expect(nextVersion("v-built")).toBeVisible()
+    await expect(checking).toHaveCount(0)
+    await closeDialog(page)
+  })
+
+  await test.step("an older answer that arrives last is dropped", async () => {
+    await fixture.clearBuildControl("make.exit")
+    await answers("v-old")
+    await fixture.setRestartControl("hold", "")
+    await openDialog(page)
+    const [first] = await held(1)
+    await build(() => answers("v-new"))
+    const [, second] = await held(2)
+    await fixture.clearRestartControl("hold")
+    await release(second!)
+    await expect(nextVersion("v-new")).toBeVisible()
+    const older = page.waitForResponse((r) => r.url().endsWith("/v1/restart/check"))
+    await release(first!)
+    const response = await older
+    expect(await response.text()).toContain("v-old")
+    await expect(nextVersion("v-new")).toBeVisible()
+    await expect(restartButton(page)).toBeEnabled()
+  })
+
+  await test.step("the click restarts, and the card is gone", async () => {
+    expect(await pidLine(fixture)).toBe(pid)
+    await restartButton(page).click()
+    await expect(dialog(page).getByText("Restarting...")).toBeVisible()
+    await expect(title(page)).toHaveCount(0)
   })
 })
 
