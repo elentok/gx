@@ -295,7 +295,7 @@ func TestPty_FailNextStartPausesTheTicketAndFailsOnlyOneStart(t *testing.T) {
 	if starts := h.Starts(); len(starts) != 0 {
 		t.Errorf("starts = %+v, want none: the failed start launched nothing", starts)
 	}
-	if h.failStart.Load() != nil {
+	if h.pty.failStart.Load() != nil {
 		t.Error("the failure is still armed, want it spent by the one start")
 	}
 }

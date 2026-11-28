@@ -144,13 +144,12 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 	h.cfg.BudgetPollInterval = 100 * time.Millisecond
 	h.cfg.ChatPollInterval = 100 * time.Millisecond
 	h.cfg.GuardPoll = 200 * time.Millisecond
-	choice := &runnerChoice{}
-	choices.Store(&h.cfg, choice)
-	t.Cleanup(func() { choices.Delete(&h.cfg) })
 	for _, o := range opts {
 		o(&h.cfg)
 	}
-	h.pty = resolveRunner(&h.cfg, choice)
+	if h.cfg.Runner == nil {
+		h.pty = &ptyHooks{tb: t, env: h.cfg.Env}
+	}
 	if h.cfg.Notifier == nil {
 		h.Banners = &Banners{}
 		h.cfg.Notifier = h.Banners
@@ -244,7 +243,7 @@ func (h *Harness) runners() []agentrunner.Runner {
 
 func (h *Harness) serve(t *testing.T) {
 	t.Helper()
-	if h.pty {
+	if h.pty != nil {
 		h.buildPty()
 	}
 	// A hold sleeps until its reset (an hour for a rate limit), which even
@@ -288,7 +287,7 @@ func (h *Harness) serve(t *testing.T) {
 				sa.StopAll()
 			}
 		}
-		if h.pty {
+		if h.pty != nil {
 			h.stopAgents()
 		}
 		if !srv.WaitSettled(10 * time.Second) {

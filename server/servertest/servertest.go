@@ -18,8 +18,6 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
@@ -71,22 +69,11 @@ type Harness struct {
 	Pushes *Pushes
 
 	extraRunners []agentrunner.Runner
-	// pty is set when the harness builds the PTY runner itself; turn is the
-	// OnTurn hook it runs on a prompt.
-	pty  bool
-	turn atomic.Pointer[func(*Turn)]
+	// pty is set when the harness builds the PTY runner itself, and nil when the
+	// test brought its own runner.
+	pty *ptyHooks
 	// tb reports a failure from a goroutine that is not the test's.
 	tb testing.TB
-	// failStart, stops and stopGate back FailNextStart, Stops and BlockStops.
-	failStart atomic.Pointer[error]
-	// failPrompts and failPromptErr back FailNextPrompts.
-	failPrompts   atomic.Int32
-	failPromptErr atomic.Pointer[error]
-	stops         atomic.Int32
-	stopGate      atomic.Pointer[chan struct{}]
-
-	startsMu sync.Mutex
-	starts   []AgentStart
 	// Stop does what SIGTERM does to the real server: shut down, release the
 	// lock, and return Serve's result. Safe to call more than once.
 	Stop func() error

@@ -54,7 +54,7 @@ func launchCaps(env []string) deliver.LaunchTimings {
 // It embeds the Pty so its optional interfaces (Reattach, Nudger) still promote.
 type ptyRunner struct {
 	*nativerunner.Pty
-	h *Harness
+	h *ptyHooks
 
 	mu     sync.Mutex
 	agents map[string]agentInfo // label -> how the agent started
@@ -111,7 +111,7 @@ func (r *ptyRunner) PromptNudged(s agentrunner.Session, text string, onNudge fun
 // hang env keeps a test's stall.
 func (r *ptyRunner) PromptLaunch(ctx context.Context, s agentrunner.Session, text string, onNudge func(string)) error {
 	if r.h.turn.Load() == nil && r.agent(s.Label).kind == "claude" {
-		if err := agentfake.SendTUIControl(r.h.Env("HOME"), s.SessionID, agentfake.Control{Action: agentfake.ActionFast}); err != nil {
+		if err := agentfake.SendTUIControl(r.h.getenv("HOME"), s.SessionID, agentfake.Control{Action: agentfake.ActionFast}); err != nil {
 			return err
 		}
 	}
@@ -122,7 +122,7 @@ func (r *ptyRunner) PromptLaunch(ctx context.Context, s agentrunner.Session, tex
 
 // promptWith runs the harness's turn hook, if any, then sends the prompt.
 func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(string), send func(agentrunner.Session, string, func(string)) error) (err error) {
-	home := r.h.Env("HOME")
+	home := r.h.getenv("HOME")
 	if turn := r.h.turn.Load(); turn != nil {
 		t := newTurn(r.h, text, r.agent(s.Label).cwd, s.SessionID)
 		(*turn)(t)
@@ -187,7 +187,7 @@ func (h *Harness) buildPty() {
 		if w, ok := wrapped[p]; ok {
 			return w
 		}
-		w := &ptyRunner{Pty: p, h: h, agents: map[string]agentInfo{}}
+		w := &ptyRunner{Pty: p, h: h.pty, agents: map[string]agentInfo{}}
 		wrapped[p] = w
 		return w
 	}
@@ -198,7 +198,7 @@ func (h *Harness) buildPty() {
 }
 
 // KillAgents ends every live agent of tg's epic without counting a Stop, so
-// the runner no longer finds them. PTY only.
+// the runner no longer finds them. PTY only, like the hooks in turn.go.
 func (h *Harness) KillAgents(t *testing.T, tg Target) {
 	t.Helper()
 	if !h.ptyOnly("KillAgents") {

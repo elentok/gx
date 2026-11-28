@@ -9,8 +9,11 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"testing"
 	"time"
 
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/transcript"
 )
@@ -22,27 +25,17 @@ type Turn struct {
 	Text    string // the whole prompt, notes included
 
 	control   turnControl
-	h         *Harness
-	pty       bool   // the turn runs on PTY; the controls need it
-	sessionID string // the agent's conversation id; set on PTY only
+	h         *ptyHooks
+	sessionID string // the agent's conversation id
 }
 
 // newTurn builds the Turn for an `agent prompt` whose text names the ticket as
-// its first argument, on either runner.
-func newTurn(h *Harness, text, cwd, sessionID string) *Turn {
+// its first argument.
+func newTurn(h *ptyHooks, text, cwd, sessionID string) *Turn {
 	_, rest, _ := strings.Cut(text, " ")
 	addr, _, _ := strings.Cut(rest, "\n")
 	addr = strings.TrimPrefix(addr, "--ticket ") // gx-merge's form
-	return &Turn{Address: addr, Cwd: cwd, Text: text, h: h, pty: h.pty, sessionID: sessionID}
-}
-
-// unsupported fails the test, naming control, when the turn is not on PTY,
-// where the controls cannot act.
-func (t *Turn) unsupported(control string) bool {
-	if !t.pty {
-		t.h.tb.Errorf("servertest: Turn.%s is not supported here; it needs the PTY runner", control)
-	}
-	return !t.pty
+	return &Turn{Address: addr, Cwd: cwd, Text: text, h: h, sessionID: sessionID}
 }
 
 // turnControl is what a hook asked of the turn besides ending it. The harness
@@ -72,37 +65,25 @@ func (p *heldPrompt) settle(err error) {
 // heldPromptWait bounds how long a release waits for its turn's prompt.
 const heldPromptWait = 30 * time.Second
 
-// Stall makes the turn start and never end: the run stays working. PTY only.
-func (t *Turn) Stall() {
-	if !t.unsupported("Stall") {
-		t.control = turnControl{busy: true}
-	}
-}
+// Stall makes the turn start and never end: the run stays working.
+func (t *Turn) Stall() { t.control = turnControl{busy: true} }
 
-// Block makes the agent wait on a permission prompt for reason. PTY only.
+// Block makes the agent wait on a permission prompt for reason.
 func (t *Turn) Block(reason string) {
-	if t.unsupported("Block") {
-		return
-	}
 	t.control = turnControl{busy: true, after: &agentfake.Control{
 		Action: agentfake.ActionBlock, Dialog: agentfake.BashPermissionDialog(reason),
 	}}
 }
 
-// Exit makes the agent process exit with code, ending the session. PTY only.
+// Exit makes the agent process exit with code, ending the session.
 func (t *Turn) Exit(code int) {
-	if !t.unsupported("Exit") {
-		t.control = turnControl{busy: true, after: &agentfake.Control{Action: agentfake.ActionExit, Code: code}}
-	}
+	t.control = turnControl{busy: true, after: &agentfake.Control{Action: agentfake.ActionExit, Code: code}}
 }
 
 // Hold keeps the turn open until the returned release is called, which ends
 // it. The prompt goes in only after the hook returns and release waits for it,
-// so the hook must not call release itself. PTY only.
+// so the hook must not call release itself.
 func (t *Turn) Hold() (release func()) {
-	if t.unsupported("Hold") {
-		return func() {}
-	}
 	held := &heldPrompt{done: make(chan struct{})}
 	t.control = turnControl{busy: true, held: held}
 	return func() {
@@ -116,7 +97,7 @@ func (t *Turn) Hold() (release func()) {
 			t.h.tb.Errorf("servertest: release the held turn: its prompt failed: %v", held.err)
 			return
 		}
-		err := agentfake.SendTUIControl(t.h.Env("HOME"), t.sessionID, agentfake.Control{Action: agentfake.ActionFinish})
+		err := agentfake.SendTUIControl(t.h.getenv("HOME"), t.sessionID, agentfake.Control{Action: agentfake.ActionFinish})
 		if err != nil {
 			t.h.tb.Errorf("servertest: release the held turn: %v", err)
 		}
@@ -125,8 +106,8 @@ func (t *Turn) Hold() (release func()) {
 
 // waitTUIBusy waits for the TUI fake running sessionID to report, in its pid
 // status file, that it started a turn.
-func waitTUIBusy(h *Harness, sessionID string) error {
-	pattern := filepath.Join(h.Env("CLAUDE_CONFIG_DIR"), "sessions", "*.json")
+func waitTUIBusy(h *ptyHooks, sessionID string) error {
+	pattern := filepath.Join(h.getenv("CLAUDE_CONFIG_DIR"), "sessions", "*.json")
 	if Poll(heldPromptWait, func() bool {
 		files, _ := filepath.Glob(pattern)
 		return slices.ContainsFunc(files, func(path string) bool {
@@ -142,15 +123,12 @@ func waitTUIBusy(h *Harness, sessionID string) error {
 }
 
 // Transcript appends an assistant line saying text to the agent's conversation
-// transcript, where the server reads the agent's last words. PTY only.
+// transcript, where the server reads the agent's last words.
 func (t *Turn) Transcript(text string) { t.TranscriptWithTokens(text, 0) }
 
 // TranscriptWithTokens is Transcript on a reply that read inputTokens of
-// context; zero leaves the usage out. PTY only.
+// context; zero leaves the usage out.
 func (t *Turn) TranscriptWithTokens(text string, inputTokens int) {
-	if t.unsupported("Transcript") {
-		return
-	}
 	now := time.Now().UTC()
 	message := map[string]any{
 		"role":    "assistant",
@@ -169,8 +147,8 @@ func (t *Turn) TranscriptWithTokens(text string, inputTokens int) {
 	})
 	// Recovery looks under HOME, the chat read under CLAUDE_CONFIG_DIR.
 	for _, path := range []string{
-		transcript.PathIn(t.h.Env("HOME"), t.Cwd, t.sessionID),
-		filepath.Join(t.h.Env("CLAUDE_CONFIG_DIR"), "projects", transcript.Slugify(t.Cwd), t.sessionID+".jsonl"),
+		transcript.PathIn(t.h.getenv("HOME"), t.Cwd, t.sessionID),
+		filepath.Join(t.h.getenv("CLAUDE_CONFIG_DIR"), "projects", transcript.Slugify(t.Cwd), t.sessionID+".jsonl"),
 	} {
 		if err := appendLine(path, append(line, '\n')); err != nil {
 			t.h.tb.Errorf("servertest: write the transcript: %v", err)
@@ -190,20 +168,43 @@ func appendLine(path string, line []byte) error {
 	return errors.Join(err, f.Close())
 }
 
+// ptyHooks is what the PTY runner's wrapper and its turns share with the
+// harness. It outlives a Restart, which builds fresh runners over it.
+type ptyHooks struct {
+	// tb reports a failure from a goroutine that is not the test's.
+	tb testing.TB
+	// env is the server's Config.Env.
+	env []string
+	// turn is the OnTurn hook run on a prompt.
+	turn atomic.Pointer[func(*Turn)]
+	// failStart, stops and stopGate back FailNextStart, Stops and BlockStops.
+	failStart atomic.Pointer[error]
+	// failPrompts and failPromptErr back FailNextPrompts.
+	failPrompts   atomic.Int32
+	failPromptErr atomic.Pointer[error]
+	stops         atomic.Int32
+	stopGate      atomic.Pointer[chan struct{}]
+
+	startsMu sync.Mutex
+	starts   []AgentStart
+}
+
+func (p *ptyHooks) getenv(key string) string { return harness.LookupEnv(p.env, key) }
+
 // ptyOnly reports whether the harness runs on PTY; otherwise it fails the test
-// naming hook, as the turn controls do.
+// naming hook.
 func (h *Harness) ptyOnly(hook string) bool {
-	if !h.pty {
+	if h.pty == nil {
 		h.tb.Errorf("servertest: Harness.%s is not supported here; it needs the PTY runner", hook)
 	}
-	return h.pty
+	return h.pty != nil
 }
 
 // FailNextStart makes the next agent start fail with err, so the launch fails
 // the way a runner start error does. PTY only.
 func (h *Harness) FailNextStart(err error) {
 	if h.ptyOnly("FailNextStart") {
-		h.failStart.Store(&err)
+		h.pty.failStart.Store(&err)
 	}
 }
 
@@ -211,13 +212,13 @@ func (h *Harness) FailNextStart(err error) {
 // the stall nudge) fail with err before anything is typed. PTY only.
 func (h *Harness) FailNextPrompts(n int, err error) {
 	if h.ptyOnly("FailNextPrompts") {
-		h.failPromptErr.Store(&err)
-		h.failPrompts.Store(int32(n))
+		h.pty.failPromptErr.Store(&err)
+		h.pty.failPrompts.Store(int32(n))
 	}
 }
 
 // takeFailedPrompt reports the error the next plain prompt fails with, if any.
-func (h *Harness) takeFailedPrompt() error {
+func (h *ptyHooks) takeFailedPrompt() error {
 	for {
 		n := h.failPrompts.Load()
 		if n <= 0 {
@@ -234,7 +235,7 @@ func (h *Harness) Stops() int {
 	if !h.ptyOnly("Stops") {
 		return 0
 	}
-	return int(h.stops.Load())
+	return int(h.pty.stops.Load())
 }
 
 // BlockStops holds every agent stop, after it is counted, until release is
@@ -244,7 +245,7 @@ func (h *Harness) BlockStops() (release func()) {
 		return func() {}
 	}
 	gate := make(chan struct{})
-	h.stopGate.Store(&gate)
+	h.pty.stopGate.Store(&gate)
 	var once sync.Once
 	release = func() { once.Do(func() { close(gate) }) }
 	h.tb.Cleanup(release)
@@ -258,14 +259,17 @@ type AgentStart struct {
 	Kind  string // the agent kind, e.g. claude
 }
 
-// Starts is every agent launch so far, in order.
+// Starts is every agent launch so far, in order; none off the PTY runner.
 func (h *Harness) Starts() []AgentStart {
-	h.startsMu.Lock()
-	defer h.startsMu.Unlock()
-	return slices.Clone(h.starts)
+	if h.pty == nil {
+		return nil
+	}
+	h.pty.startsMu.Lock()
+	defer h.pty.startsMu.Unlock()
+	return slices.Clone(h.pty.starts)
 }
 
-func (h *Harness) recordStart(s AgentStart) {
+func (h *ptyHooks) recordStart(s AgentStart) {
 	h.startsMu.Lock()
 	defer h.startsMu.Unlock()
 	h.starts = append(h.starts, s)
@@ -274,8 +278,8 @@ func (h *Harness) recordStart(s AgentStart) {
 // OnTurn runs agent for every turn (e.g. a commit in t.Cwd). The agent is idle
 // again when the hook returns.
 func (h *Harness) OnTurn(agent func(t *Turn)) {
-	if h.pty {
-		h.turn.Store(&agent)
+	if h.pty != nil {
+		h.pty.turn.Store(&agent)
 		return
 	}
 	// A test on its own runner never launches through PTY, so the hook would
