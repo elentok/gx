@@ -118,7 +118,8 @@ func launchNote(t tickets.Ticket, cwd string) string {
 	if skill := srvrecovery.LaunchSkill(t); skill == srvrecovery.ImplementSkill || skill == agent.VerifySkill {
 		closing = closeVerbNote
 	}
-	return strings.Join(slices.DeleteFunc([]string{note, srvrecovery.SummariesNote(t), closing}, func(s string) bool { return s == "" }), "\n\n")
+	notes := []string{note, srvrecovery.NoAnswerNote(t), srvrecovery.SummariesNote(t), closing}
+	return strings.Join(slices.DeleteFunc(notes, func(s string) bool { return s == "" }), "\n\n")
 }
 
 // evolveDirs are the dirs a retro's `gx tickets` verbs write to outside the

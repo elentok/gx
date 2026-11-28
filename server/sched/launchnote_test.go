@@ -8,10 +8,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // A trunk-conflict launch stores its fixed note in the ticket store, for Claude
@@ -75,6 +77,26 @@ func TestLaunchNote_CloseVerbRule(t *testing.T) {
 				t.Errorf("note = %q, want exactly the trunk-conflict note", note)
 			}
 		})
+	}
+}
+
+func TestLaunchNote_TellsAboutAnUnansweredQuestion(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "01-t.md")
+	if err := os.WriteFile(path, []byte("---\nid: \"01\"\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range []ticketlog.LogEvent{
+		{Type: ticketlog.EventPauseQuestion, By: "agent", Summary: "Keep the route?", Handoff: "h"},
+		{Type: ticketlog.EventPauseClosed, Question: 1, Reason: ticketops.CloseResumed},
+	} {
+		if _, err := ticketlog.AppendLog(path, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	note := launchNote(tickets.Ticket{Type: string(schema.TypeImplement), Path: path}, t.TempDir())
+	if !strings.Contains(note, "no answer") {
+		t.Errorf("note lacks the no-answer sentence:\n%s", note)
 	}
 }
 

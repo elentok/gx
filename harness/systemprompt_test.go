@@ -88,6 +88,15 @@ func TestGXLoopPrompt_TellsClaudeToWaitForTheNotice(t *testing.T) {
 	}
 }
 
+func TestGXAskText_HandoffListsFindings(t *testing.T) {
+	t.Parallel()
+	for _, want := range []string{"## Handoff", "findings", "call sites"} {
+		if !strings.Contains(harness.GXAskText, want) {
+			t.Errorf("GXAskText lacks %q", want)
+		}
+	}
+}
+
 // The harness adds no prompt by itself: its caller's args carry the flag, and
 // launch and resume both pass them on.
 func TestClaudeLaunchAndResume_PromptComesFromTheArgs(t *testing.T) {
