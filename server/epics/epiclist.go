@@ -299,9 +299,7 @@ func lastActivity(e tickets.Epic) time.Time {
 
 func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wire.EpicListRow {
 	root := queue.RootRef{Project: project, Epic: e.Name}
-	queued := s.Queue.RootQueued(root)
-	queueable := queue.EpicQueueable(e, queued)
-	state := s.listStateOf(project, e)
+	state, queued, queueable := s.listStateOf(project, e)
 	row := wire.EpicListRow{
 		Address: root.String(), Project: project, Name: e.Name, Kind: wire.EpicKindLoop,
 		Done: e.DoneCount(), Total: e.TotalCount(),

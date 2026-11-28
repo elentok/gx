@@ -24,7 +24,7 @@ func TestEpicNameLine_NoTotalShowsNoCounterOrBar(t *testing.T) {
 	if strings.TrimSpace(got) != "one-offs" {
 		t.Errorf("name line = %q, want the name alone", got)
 	}
-	_, text, _ := epicStatusLine(ui.Icons(false), sum, "", 0)
+	_, text, _ := epicStatusLine(ui.Icons(false), sum, "")
 	if strings.Contains(text, "merge") {
 		t.Errorf("status = %q, must not read awaiting merge", text)
 	}
@@ -47,7 +47,7 @@ func TestEpicStatusLine_UsesStateLabels(t *testing.T) {
 		{wire.EpicStateFinished, icons.TicketDone, "Merged"},
 	}
 	for _, tt := range tests {
-		icon, text, _ := epicStatusLine(icons, wire.EpicSummary{State: tt.state}, "S", 0)
+		icon, text, _ := epicStatusLine(icons, wire.EpicSummary{State: tt.state}, "S")
 		if icon != tt.wantIcon || text != tt.wantText {
 			t.Errorf("state %q: got icon=%q text=%q, want icon=%q text=%q", tt.state, icon, text, tt.wantIcon, tt.wantText)
 		}
@@ -101,7 +101,7 @@ func TestEpicStateLabels_CoverEveryWireState(t *testing.T) {
 func TestEpicStatusLine_PausedShowsReasonAndMore(t *testing.T) {
 	t.Parallel()
 	sum := wire.EpicSummary{State: wire.EpicStatePaused, Reason: "Waiting for your answer", More: 2}
-	_, text, _ := epicStatusLine(ui.Icons(false), sum, "", 0)
+	_, text, _ := epicStatusLine(ui.Icons(false), sum, "")
 	if text != "Paused: Waiting for your answer +2 more" {
 		t.Errorf("text = %q, want the label, the reason and the count of the others", text)
 	}
@@ -109,7 +109,7 @@ func TestEpicStatusLine_PausedShowsReasonAndMore(t *testing.T) {
 
 func TestEpicStatusLine_MergeBlockedShowsReason(t *testing.T) {
 	t.Parallel()
-	_, text, style := epicStatusLine(ui.Icons(false), wire.EpicSummary{State: wire.EpicStatePaused, Reason: wire.EpicReasonMergeBlocked, MergeBlocked: true}, "", 0)
+	_, text, style := epicStatusLine(ui.Icons(false), wire.EpicSummary{State: wire.EpicStatePaused, Reason: wire.EpicReasonMergeBlocked, MergeBlocked: true}, "")
 	if text != "Paused: Merge blocked" {
 		t.Errorf("text = %q, want the label followed by the reason", text)
 	}
@@ -121,7 +121,7 @@ func TestEpicStatusLine_MergeBlockedShowsReason(t *testing.T) {
 func TestEpicStatusLine_WaitingShowsTheCapReason(t *testing.T) {
 	t.Parallel()
 	sum := wire.EpicSummary{State: wire.EpicStateWaiting, Verdict: wire.VerdictConcurrencyCap, VerdictReason: "2 of 2 agents"}
-	_, text, _ := epicStatusLine(ui.Icons(false), sum, "", 0)
+	_, text, _ := epicStatusLine(ui.Icons(false), sum, "")
 	if text != "Waiting for a slot: 2 of 2 agents" {
 		t.Errorf("text = %q, want the label then the cap reason", text)
 	}
@@ -145,7 +145,7 @@ func TestEpicStatusLine_WaitingOnEpic(t *testing.T) {
 		{"waiting blocker uses its hint", []wire.EpicBlocker{{Name: "a", State: wire.EpicListQueued, Hint: &wire.BlockerHint{Name: "z", State: wire.EpicListPaused}}}, "Waiting on a (Paused)"},
 		{"no blockers", nil, "Waiting"},
 	} {
-		icon, text, style := epicStatusLine(icons, wire.EpicSummary{State: wire.EpicStateWaitingOnEpic, Blockers: tt.blockers}, "", 0)
+		icon, text, style := epicStatusLine(icons, wire.EpicSummary{State: wire.EpicStateWaitingOnEpic, Blockers: tt.blockers}, "")
 		if got := ansi.Strip(text); got != tt.want {
 			t.Errorf("%s: text = %q, want %q", tt.name, got, tt.want)
 		}
@@ -220,7 +220,7 @@ func TestEpicStatusLine_Colors(t *testing.T) {
 		{"paused (answer)", answer, EpicStatusPausedAnswerStyle.Render(icons.Warning)},
 		{"deadlocked", wire.EpicSummary{State: wire.EpicStatePaused, Reason: wire.EpicReasonDeadlock}, EpicStatusPausedRepairStyle.Render(icons.Warning)},
 	} {
-		icon, _, style := epicStatusLine(icons, tt.sum, "", 0)
+		icon, _, style := epicStatusLine(icons, tt.sum, "")
 		if got := style.Render(icon); got != tt.want {
 			t.Errorf("%s: icon rendered %q, want %q", tt.name, got, tt.want)
 		}

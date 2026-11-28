@@ -119,9 +119,8 @@ var epicStateLabels = map[wire.EpicState]string{
 
 // epicStatusLine picks an epic header's status-line icon, text, and color from
 // the server's summary. The text is the state's label, plus the reason for a
-// deadlocked epic. maxW is the room for the text (0 means no cut); only the
-// blocker name of a Waiting epic is cut to fit it.
-func epicStatusLine(icons ui.IconSet, sum wire.EpicSummary, spinnerGlyph string, maxW int) (icon, text string, style lipgloss.Style) {
+// deadlocked epic. The text is uncut: EpicStatusRow knows the pane width.
+func epicStatusLine(icons ui.IconSet, sum wire.EpicSummary, spinnerGlyph string) (icon, text string, style lipgloss.Style) {
 	switch sum.State {
 	case wire.EpicStateAwaitingMerge, wire.EpicStateFinished, wire.EpicStateAwaitingPR, wire.EpicStatePROpen:
 		return icons.TicketDone, epicStateLabels[sum.State], epicStatusDoneStyle
@@ -134,7 +133,7 @@ func epicStatusLine(icons ui.IconSet, sum wire.EpicSummary, spinnerGlyph string,
 		}
 		return icons.EpicQueued, text, lipgloss.NewStyle()
 	case wire.EpicStateWaitingOnEpic:
-		return icons.EpicQueued, waitingOnText(sum.Blockers, maxW), lipgloss.NewStyle()
+		return icons.EpicQueued, waitingOnText(sum.Blockers, 0), lipgloss.NewStyle()
 	case wire.EpicStatePaused:
 		text = epicStateLabels[sum.State]
 		if sum.Reason != "" {
@@ -179,9 +178,9 @@ type Header struct {
 
 // EpicStatus is epicStatusLine for an epic on the Queue tab, with the current
 // spinner frame filled in.
-func (h Header) EpicStatus(epic tickets.Epic, maxW int) (icon, text string, style lipgloss.Style) {
+func (h Header) EpicStatus(epic tickets.Epic) (icon, text string, style lipgloss.Style) {
 	glyph := strings.TrimRight(h.Spinner.View(), " ")
-	return epicStatusLine(h.Icons, h.Summaries[epic.Name], glyph, maxW)
+	return epicStatusLine(h.Icons, h.Summaries[epic.Name], glyph)
 }
 
 // epicElapsedSeconds sums the epic's tickets' done ElapsedTime, for the
@@ -360,12 +359,10 @@ func epicStatusParts(epic tickets.Epic, now time.Time, live map[string]rowfmt.Li
 // n compact(s)", all dim except the state, zero parts hidden, cut at labelW.
 func (h Header) EpicStatusRow(epic tickets.Epic, labelW int) string {
 	prefix := " " + rowfmt.MetricsLineStyle.Render("Status:") + " "
-	room := 0
-	if labelW > 0 {
-		// Only the Waiting-on text uses the room, and its icon is EpicQueued.
-		room = max(labelW-lipgloss.Width(prefix+h.Icons.EpicQueued+" "), 1)
+	icon, text, style := h.EpicStatus(epic)
+	if sum := h.Summaries[epic.Name]; labelW > 0 && sum.State == wire.EpicStateWaitingOnEpic {
+		text = waitingOnText(sum.Blockers, max(labelW-lipgloss.Width(prefix+icon+" "), 1))
 	}
-	icon, text, style := h.EpicStatus(epic, room)
 	line := prefix + style.Render(icon+" "+text)
 	var live map[string]rowfmt.LiveTicketState
 	if h.RunningEpics[epic.Name] {

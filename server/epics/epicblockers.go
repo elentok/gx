@@ -11,11 +11,14 @@ import (
 )
 
 // listStateOf is the Epics page state of e: the one computation behind its own
-// card and behind every blocker entry that names it.
-func (s *Epics) listStateOf(project string, e tickets.Epic) wire.EpicListState {
+// card and behind every blocker entry that names it. It also returns the queue
+// facts the state was computed from, so a card does not read them again.
+func (s *Epics) listStateOf(project string, e tickets.Epic) (state wire.EpicListState, queued, queueable bool) {
 	root := queue.RootRef{Project: project, Epic: e.Name}
-	queued := s.Queue.RootQueued(root)
-	return epicListState(e, queued, queue.EpicQueueable(e, queued), EpicStateFor(root, e, s.Delivery(project), s.Runs.StartedAtOf))
+	queued = s.Queue.RootQueued(root)
+	queueable = queue.EpicQueueable(e, queued)
+	state = epicListState(e, queued, queueable, EpicStateFor(root, e, s.Delivery(project), s.Runs.StartedAtOf))
+	return state, queued, queueable
 }
 
 // notMovingStates are the list states of an epic that will not progress by
@@ -34,10 +37,11 @@ type blockerWalk struct {
 }
 
 func (w blockerWalk) hintOf(e tickets.Epic) wire.BlockerHint {
+	state, _, _ := w.s.listStateOf(w.project, e)
 	return wire.BlockerHint{
 		Address:    queue.RootRef{Project: w.project, Epic: e.Name}.String(),
 		Name:       e.Name,
-		State:      w.s.listStateOf(w.project, e),
+		State:      state,
 		Deadlocked: StateOf(e) == StateCycle,
 	}
 }
