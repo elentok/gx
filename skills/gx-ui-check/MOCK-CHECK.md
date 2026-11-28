@@ -61,6 +61,13 @@ steps below cannot work. That is not a tool failure and not a question for a per
    `unchecked` with that reason, never `pass`.
    After the first empty read of a state, stop: record `unchecked` for that state, with no retry,
    no other crop and no recheck. Never write `pass` for a state whose PNGs you did not see.
+
+   Broken mock: the file loaded, but the mock-side crop returns an image with no content, or the
+   part has no size. This replaces the blank-image reason above for the mock side. The state's line is
+   `<state>: unchecked mock is broken: <part and what was seen>`. Do not retry, do not write browser
+   scripts to work around it, do not edit the stored mock, and never mark it `fail` or `pass`. File
+   one follow-up through the [`gx-follow-up`](../gx-follow-up/SKILL.md) skill, naming the mock
+   file, state and part. A Read that returns nothing still follows the empty-read rule above.
 8. Give every listed state one result line: `pass`, `fail` (with the differences) or `unchecked`
    (with the reason).
 9. Write the result lines to a file in your scratchpad directory, one per state:

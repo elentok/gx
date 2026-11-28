@@ -59,6 +59,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"## Projects without the gx fixture",
 			"`skipped: no gx fixture`",
 			"`pnpm run <script>`",
+			"unchecked mock is broken", "`gx-follow-up`",
 		}},
 		{"ui check build", "gx-ui-check/SKILL.md", []string{
 			"go run ./testutil/gxfixture [--hold] <scenario>",
@@ -99,6 +100,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`data-mock-state=\"<name>\"`",
 			"`data-mock-width=\"<px>\"`",
 			"`data-mock-part=\"<kebab-name>\"`",
+			"render check", "`--mock-dir`",
 		}},
 		{"wayfinder", "gx-wayfinder/SKILL.md", []string{
 			"\"Store the approved mock\" step in [UI.md](../gx-prototype/UI.md)",

@@ -133,6 +133,16 @@ Either way:
 - The stored file is the approved mock even if someone edits the artifact later, until a map ticket approves the change.
 - A ticket that replaces an earlier approved look says so in its Resolution and deletes the old file.
 
+#### Render check
+
+Required, after the file is stored and marked up, and before the Resolution.
+
+- Open the stored file in playwright-cli. For each state, at its `data-mock-width` and device scale factor 1, screenshot each `[data-mock-state=<s>] [data-mock-part=<p>]` crop and view the PNG.
+- A part that is blank or has no size means the mock is broken. Fix the stored file (for example, give a collapsed container a real height) and check that state again.
+- State the result per state in the Resolution.
+- `file:` URLs are blocked in playwright-cli, and the block is never lifted. Do not start your own http server. In gx, serve the mock directory with the fixture's `--mock-dir` (see [gx-ui-check](../gx-ui-check/SKILL.md)).
+- Where the file cannot be opened that way (a project without the gx fixture), say in the Resolution that the render check was not run, and why.
+
 ### 6. Capture the answer and clean up
 
 Once a variant has won, capture the answer (which variant and why), then capture the prototype the way the [SKILL](SKILL.md) describes. Fold the winner into the real code and move the rest onto the throwaway branch, not into main.
