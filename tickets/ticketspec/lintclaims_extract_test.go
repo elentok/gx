@@ -46,6 +46,10 @@ func TestExtractClaims_Spans(t *testing.T) {
 		{"run with star", "`-run 'Test.*'`", []Claim{{Kind: ClaimTestPattern, Text: "-run 'Test.*'", Pattern: "Test.*"}}},
 		{"command stops at $ argument", "`gx tickets show $E`", []Claim{{Kind: ClaimCommand, Text: "gx tickets show $E", Words: []string{"tickets", "show"}}}},
 		{"path with star or dollar skipped", "`tickets/*.go` `tickets/$X.go`", nil},
+		{"spec line", "Spec: docs/specs/a.md", []Claim{{Kind: ClaimPath, Text: "docs/specs/a.md", File: "docs/specs/a.md"}}},
+		{"spec line backticked twice", "Spec: `docs/specs/a.md`\nsee `docs/specs/a.md`", []Claim{{Kind: ClaimPath, Text: "docs/specs/a.md", File: "docs/specs/a.md"}}},
+		{"spec line not a single path", "Spec: none\nSpec: see docs/a.md\nSpec: docs/specs/<name>.md\n  Spec: docs/indented.md", nil},
+		{"spec line in a fence", "```text\nSpec: docs/specs/a.md\n```", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -120,12 +120,20 @@ func commandChecker(root *cobra.Command) func(words, flags []string) []ticketspe
 		for i, w := range words {
 			next := findSubcommand(cur, w)
 			if next == nil {
+				// A passthrough command's tool name: the rest goes to the tool.
+				if cur.DisableFlagParsing && slices.Contains(cur.ValidArgs, w) {
+					return nil
+				}
 				if len(cur.Commands()) > 0 && subcommandWordRe.MatchString(w) {
 					return []ticketspec.CommandProblem{{Words: words[:i+1], Text: fmt.Sprintf("no such command %q", w)}}
 				}
 				break
 			}
 			cur = next
+		}
+		// Its flags belong to the tool it runs (`gx brief -C webui vitest --x`).
+		if cur.DisableFlagParsing {
+			return nil
 		}
 		var out []ticketspec.CommandProblem
 		for _, f := range flags {

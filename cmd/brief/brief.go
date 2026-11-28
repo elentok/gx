@@ -134,6 +134,9 @@ command with that package's -C.
 		// Flag parsing is off so tool flags such as -run pass through; -C is
 		// read by hand because it is only valid before the tool name.
 		DisableFlagParsing: true,
+		// The tools are arguments, not subcommands: listing them lets shell
+		// completion and lint-claims know them.
+		ValidArgs: append(brief.ToolNames(), "conflicts", goCleanCache),
 		RunE: func(c *cobra.Command, args []string) error {
 			return runBrief(c, d, args)
 		},

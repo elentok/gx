@@ -161,6 +161,81 @@ func TestLintClaims_PlannedByBlocker(t *testing.T) {
 	}
 }
 
+func TestLintClaims_OnlyCreationMarksPlan(t *testing.T) {
+	cases := []struct {
+		name    string
+		build   string
+		claim   string
+		finding string
+		planned bool
+	}{
+		{"bare command", "Run `gx tickets nosuch`.", "`gx tickets nosuch`", "gx tickets nosuch", false},
+		{"bare path", "Read `docs/nowhere.md`.", "`docs/nowhere.md`", "docs/nowhere.md", false},
+		{"bare file name", "Read `nowhere.md`.", "`nowhere.md`", "nowhere.md", false},
+		{"bare test pattern", "Run `-run 'TestNoSuch'`.", "`-run 'TestNoSuch'`", "-run 'TestNoSuch'", false},
+		{"address is not add", "address `docs/nowhere.md`", "`docs/nowhere.md`", "docs/nowhere.md", false},
+		{"too far", "Add one two three four five `docs/nowhere.md`", "`docs/nowhere.md`", "docs/nowhere.md", false},
+		{"other line", "Add a file:\n`docs/nowhere.md`", "`docs/nowhere.md`", "docs/nowhere.md", false},
+		{"longer name", "Add `docs/nowhere.md-old`", "`docs/nowhere.md`", "docs/nowhere.md", false},
+		{"command word is no marker", "`gx tickets add --nosuch`", "`gx tickets add --nosuch`", "gx tickets add --nosuch", false},
+		{"marked command, flag elsewhere", "Add a test for `gx tickets add`.\nPass `--nosuch`.", "`gx tickets add --nosuch`", "gx tickets add --nosuch", false},
+		{"adds", "This adds `docs/nowhere.md`.", "`docs/nowhere.md`", "docs/nowhere.md", true},
+		{"new file", "- [ ] A new file `docs/nowhere.md`", "`docs/nowhere.md`", "docs/nowhere.md", true},
+		{"suffix", "`docs/nowhere.md` (new)", "`docs/nowhere.md`", "docs/nowhere.md", true},
+		{"suffix after arguments", "`gx tickets nosuch <epic>` (new)", "`gx tickets nosuch`", "gx tickets nosuch", true},
+		{"added command", "Added: `gx tickets nosuch`", "`gx tickets nosuch`", "gx tickets nosuch", true},
+		{"new flag", "`gx tickets add` gets a new `--nosuch` flag", "`gx tickets add --nosuch`", "gx tickets add --nosuch", true},
+		{"command carries the flag", "Adding `gx tickets add <epic> --slug <slug> --type <type> --nosuch`", "`gx tickets add --nosuch`", "gx tickets add --nosuch", true},
+		{"test pattern", "Add `TestNoSuch`.", "`-run 'TestNoSuch'`", "-run 'TestNoSuch'", true},
+		{"function", "Add `a_test.go:helper`.", "`a_test.go:helper`", "a_test.go:helper", true},
+		{"later bare mention", "Add `docs/nowhere.md`.\nThen read `docs/nowhere.md`.", "`docs/nowhere.md`", "docs/nowhere.md", true},
+	}
+	f := newLintFixture(t)
+	f.file("a_test.go", "package a\n\nfunc TestOther(t *testing.T) {}\n")
+	manifest := t.TempDir()
+	var yaml strings.Builder
+	for i, c := range cases {
+		// One blocker carries the planning text, so each case also goes through blocked_by.
+		fmt.Fprintf(&yaml, "- slug: plan%d\n  type: implement\n  body: plan%d.md\n", i, i)
+		fmt.Fprintf(&yaml, "- slug: use%d\n  type: implement\n  blocked_by: [\"plan%d\"]\n  body: use%d.md\n", i, i, i)
+		testutil.WriteFile(t, manifest, fmt.Sprintf("plan%d.md", i), "## What to build\n\n"+c.build+"\n")
+		testutil.WriteFile(t, manifest, fmt.Sprintf("use%d.md", i), "## Test seams\n\n"+c.claim+"\n")
+	}
+	testutil.WriteFile(t, manifest, "m.yaml", yaml.String())
+	out, _ := f.lint("--manifest", filepath.Join(manifest, "m.yaml"))
+	for i, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			kind := "miss"
+			if c.planned {
+				kind = "planned"
+			}
+			wantLines(t, out, fmt.Sprintf("%s: use%d: %s:", kind, i, c.finding))
+		})
+	}
+}
+
+func TestLintClaims_SpecLine(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("docs/specs/here.md", "# spec\n")
+	abs := filepath.Join(f.repo, "docs", "specs", "here.md")
+	f.ticket("01", "implement", "", "Spec: docs/specs/gone.md\nSpec: docs/specs/here.md\nSpec: "+abs+
+		"\nSpec: see the map\n\n```text\nSpec: docs/specs/fenced.md\n```\n\nAlso `docs/specs/gone.md`.\n")
+	f.ticket("02", "verify", "", "Spec: `docs/specs/lost.md`\n")
+	f.ticket("03", "research", "", "## What to build\n\nAdd `docs/specs/later.md`.\n\nSpec: docs/specs/later.md\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: docs/specs/gone.md: no such file",
+		"warning: 02: docs/specs/lost.md: no such file",
+		"planned: 03: docs/specs/later.md")
+	wantNoLines(t, out, "here.md", "fenced.md", "see the map")
+	if n := strings.Count(out, "gone.md"); n != 1 {
+		t.Errorf("gone.md reported %d times, want 1:\n%s", n, out)
+	}
+}
+
 func TestLintClaims_VerifyRules(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "## Acceptance criteria\n\n- [ ] `gx tickets publish` works\n")
@@ -181,7 +256,7 @@ func TestLintClaims_VerifyRules(t *testing.T) {
 
 func TestLintClaims_ManifestUsesEpicTickets(t *testing.T) {
 	f := newLintFixture(t)
-	f.ticket("01", "implement", "", "## What to build\n\n`docs/nowhere.md` and `gx tickets publish`\n")
+	f.ticket("01", "implement", "", "## What to build\n\nAdd `docs/nowhere.md` and `gx tickets publish`\n")
 	manifest := t.TempDir()
 	testutil.WriteFile(t, manifest, "a.md", "## Test seams\n\n`docs/nowhere.md`\n")
 	testutil.WriteFile(t, manifest, "v.md", "## What to verify\n\n`gx tickets publish`\n")
@@ -215,7 +290,7 @@ func TestLintClaims_EpicAndManifestAgree(t *testing.T) {
 
 func TestLintClaims_OrderAndSkips(t *testing.T) {
 	f := newLintFixture(t)
-	f.ticket("01", "implement", "", "## What to build\n\n`docs/planned.md`\n")
+	f.ticket("01", "implement", "", "## What to build\n\nAdd `docs/planned.md`\n")
 	f.ticket("02", "implement", "", "`docs/planned.md` `server/x.go:42` `-run 'TestAny'` new flow 1\n")
 	out, _ := f.lint()
 	iMiss, iWarn, iPlanned, iSkip := strings.Index(out, "miss:"), strings.Index(out, "warning:"), strings.Index(out, "planned:"), strings.Index(out, "skipped:")

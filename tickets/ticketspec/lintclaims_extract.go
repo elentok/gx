@@ -54,16 +54,31 @@ var (
 )
 
 // ExtractClaims reads the backticked spans of every section of body, plus the
-// prose forms "flow N", "new flow N" and "line N". Fenced code blocks are
-// skipped. topDirs are the repo's top-level directory names.
+// prose forms "flow N", "new flow N" and "line N" and the "Spec: <path>" line.
+// Fenced code blocks are skipped. topDirs are the repo's top-level directory
+// names.
 func ExtractClaims(body string, topDirs []string) []Claim {
 	preamble, sections := schema.SplitSections(body)
 	all := append([]schema.NamedSection{{Content: preamble}}, sections...)
 	var claims []Claim
+	// A spec path is claimed by its Spec: line alone, so it is reported once
+	// however often the body also backticks it.
+	specs := map[string]bool{}
+	for _, s := range all {
+		for _, path := range specPaths(s.Content) {
+			if !specs[path] {
+				specs[path] = true
+				claims = append(claims, Claim{Kind: ClaimPath, Text: path, Section: s.Name, File: path})
+			}
+		}
+	}
 	for _, s := range all {
 		text := stripFences(s.Content)
 		for _, m := range inlineSpanRe.FindAllStringSubmatch(text, -1) {
 			if c, ok := classifySpan(m[1], topDirs); ok {
+				if (c.Kind == ClaimPath || c.Kind == ClaimBareFile) && specs[c.File] {
+					continue
+				}
 				c.Section = s.Name
 				claims = append(claims, c)
 			}
@@ -84,6 +99,26 @@ func stripFences(text string) string {
 		}
 	}
 	return strings.Join(out, "\n")
+}
+
+// specPaths returns the values of the "Spec:" lines outside code fences that
+// are a single path.
+func specPaths(text string) []string {
+	var paths []string
+	for fl := range fenceLines(text) {
+		value, ok := strings.CutPrefix(fl.Text, "Spec:")
+		if !ok || fl.InFence {
+			continue
+		}
+		path := strings.TrimSpace(strings.ReplaceAll(value, "`", ""))
+		if strings.ContainsAny(path, " \t<") || slices.ContainsFunc(claimSkipMarkers, func(m string) bool { return strings.Contains(path, m) }) {
+			continue
+		}
+		if strings.Contains(path, "/") || hasKnownExt(path) {
+			paths = append(paths, path)
+		}
+	}
+	return paths
 }
 
 func proseClaims(prose, section string) []Claim {

@@ -168,10 +168,6 @@ type claimProblem struct {
 	planned func(sections string) bool // nil: a name that can never be planned
 }
 
-func contains(s string) func(string) bool {
-	return func(sections string) bool { return strings.Contains(sections, s) }
-}
-
 func claimProblems(c Claim, env LintEnv) []claimProblem {
 	switch c.Kind {
 	case ClaimCommand:
@@ -180,15 +176,7 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 		}
 		var out []claimProblem
 		for _, p := range env.Command(c.Words, c.Flags) {
-			needles := append([]string{"gx " + strings.Join(p.Words, " ")}, p.Flag)
-			out = append(out, claimProblem{c.Text + ": " + p.Text, func(s string) bool {
-				for _, n := range needles {
-					if n != "" && !strings.Contains(s, n) {
-						return false
-					}
-				}
-				return true
-			}})
+			out = append(out, claimProblem{c.Text + ": " + p.Text, createdCommand("gx "+strings.Join(p.Words, " "), p.Flag)})
 		}
 		return out
 	case ClaimPath, ClaimFileFunc:
@@ -197,13 +185,13 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 		if env.Basenames == nil || env.Basenames[c.File] {
 			return nil
 		}
-		return []claimProblem{{c.Text + ": no such file anywhere in the repo", contains(c.File)}}
+		return []claimProblem{{c.Text + ": no such file anywhere in the repo", created(c.File)}}
 	case ClaimTestPattern:
 		if env.GoTests == nil {
 			return nil
 		}
 		if msg := testPatternProblem(c.Pattern, env.GoTests); msg != "" {
-			return []claimProblem{{c.Text + ": " + msg, contains(c.Pattern)}}
+			return []claimProblem{{c.Text + ": " + msg, created(c.Pattern)}}
 		}
 	case ClaimFlow:
 		return flowProblems(c, env)
@@ -212,7 +200,10 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 }
 
 func fileProblems(c Claim, env LintEnv) []claimProblem {
-	path := filepath.Join(env.Root, filepath.FromSlash(c.File))
+	path := filepath.FromSlash(c.File)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(env.Root, path)
+	}
 	data, err := os.ReadFile(path)
 	// On a case-insensitive filesystem (macOS) the read succeeds against the clashing name.
 	if err == nil && !hasExactName(path) {
@@ -229,12 +220,12 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		if clash := caseClash(path); clash != "" {
 			return []claimProblem{{c.Text + ": differs only by case from existing " + clash, nil}}
 		}
-		return []claimProblem{{c.Text + ": no such file", contains(c.File)}}
+		return []claimProblem{{c.Text + ": no such file", created(c.File)}}
 	}
 	if c.Kind == ClaimFileFunc && strings.HasSuffix(c.File, ".go") {
 		re := regexp.MustCompile(`(?m)^(func\s+(\([^)]*\)\s*)?|type\s+|var\s+|const\s+)` + regexp.QuoteMeta(c.Func) + `\b`)
 		if !re.Match(data) {
-			return []claimProblem{{c.Text + ": no such function in " + c.File, contains(c.Func)}}
+			return []claimProblem{{c.Text + ": no such function in " + c.File, created(c.Func)}}
 		}
 	}
 	return nil

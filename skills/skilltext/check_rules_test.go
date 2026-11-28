@@ -134,7 +134,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets", "gx-to-tickets/SKILL.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail to compile or fail", "Examples against the helper", "`gx brief -C webui vitest <paths>`", "`gx brief -C webui tsc`"}},
 		{"to-tickets changed label names e2e flows", "gx-to-tickets/SKILL.md", []string{"name the e2e flows to run"}},
 		{"to-tickets bundled and implement-only seams", "gx-to-tickets/SKILL.md", []string{"Every `implement` ticket", "5 or more"}},
-		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses", "name a symbol"}},
+		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses", "name a symbol", "`Spec:`", "`new`, `add`, `adds`, `added` or `adding`", "five words before", "`(new`"}},
 		{"to-tickets premises", "gx-to-tickets/SKILL.md", []string{"](premises.md)", "name the flow number or test name"}},
 		{"to-tickets file overlap", "gx-to-tickets/SKILL.md", []string{"--allow-file-overlap"}},
 		{"verify-epic file overlap", "gx-verify-epic/SKILL.md", []string{"--allow-file-overlap"}},

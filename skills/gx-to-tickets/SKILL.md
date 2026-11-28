@@ -301,14 +301,14 @@ A lint proves that a name exists, not that a setup works. A seam that names a re
 wrong, so the judgment rules above stay your job.
 
 Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It checks
-the `gx` commands and flags, file paths, `-run` patterns and flow ids that the tickets quote. Fix
-each miss, or check that it is a false alarm. `gx tickets publish` runs the same lint again and
-refuses on a miss in an `implement` or `research` ticket. Misses in a `verify` ticket are only
-warnings. A name that an earlier ticket in the manifest creates is shown as planned and is fine.
+the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patterns and flow ids that the tickets quote. Fix each miss, or check that it is a false alarm.
+`gx tickets publish` runs the same lint again and refuses on a miss in an `implement` or `research` ticket. Misses in a `verify` ticket are only warnings.
+A name that the ticket or a blocker marks as created is shown as planned and is fine.
 
-A miss in a path or command is real until you find a reason, often a file an earlier unpublished
-ticket creates. Say in that ticket's "What to build" that it adds the file, block on it, and keep the
-claim out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
+**How to tell a real miss from a false alarm.** A miss is real until you find a reason, often a name an earlier unpublished ticket creates. A bare mention plans nothing.
+Mark it in that ticket's "What to build" or "Acceptance criteria": one of the whole words `new`, `add`, `adds`, `added` or `adding` on the same line within the five words before the name ("adds `x`", "a new file `x`"), or `(new` directly after it ("`x` (new)").
+Mark a function name or `-run` pattern itself; for an unknown flag mark the flag, or its command on a line with the flag; for a flow write "new flow N". One mark covers later mentions.
+Block on that ticket and keep the claim out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
 
 If no map applies, write an explicit `none — <rationale>`, as with test seams. Code-review fix
 tickets follow the next section instead.

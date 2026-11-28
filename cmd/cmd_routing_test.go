@@ -302,18 +302,19 @@ func TestLintClaims_RealCommandTree(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-claims.md",
 		"---\nid: \"07\"\nstatus: open\ntype: implement\n---\n\n# 07\n\n## Test seams\n\n"+
-			"`gx tickets show` and `gx server start` and `gx tickets nosuch` and `gx server nosuch`.\n")
+			"`gx tickets show` and `gx server start` and `gx tickets nosuch` and `gx server nosuch`.\n"+
+			"`gx brief go-test ./x`, `gx brief playwright`, `gx brief -C webui vitest --repeat 2`, `gx brief nosuchtool`.\n")
 
 	out, err := runIn(t, repo, "tickets", "lint-claims", "mine:epic")
 	if err == nil {
 		t.Fatalf("lint-claims exit 0, want misses:\n%s", out)
 	}
-	for _, want := range []string{"miss: 07: gx tickets nosuch", "miss: 07: gx server nosuch"} {
+	for _, want := range []string{"miss: 07: gx tickets nosuch", "miss: 07: gx server nosuch", "miss: 07: gx brief nosuchtool"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}
 	}
-	for _, bad := range []string{"gx tickets show", "gx server start"} {
+	for _, bad := range []string{"gx tickets show", "gx server start", "gx brief go-test", "gx brief playwright", "gx brief -C"} {
 		if strings.Contains(out, "miss: 07: "+bad) {
 			t.Errorf("%q should resolve in the real tree:\n%s", bad, out)
 		}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -60,6 +61,9 @@ func init() {
 		tools[t.Name()] = t
 	}
 }
+
+// ToolNames lists the wrapped tools' subcommand names, sorted.
+func ToolNames() []string { return slices.Sorted(maps.Keys(tools)) }
 
 // ToolByName finds a wrapped tool by its subcommand name.
 func ToolByName(name string) (Tool, bool) {
