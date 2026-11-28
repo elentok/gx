@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsreview
 
 import (
 	"cmp"
@@ -14,9 +14,9 @@ import (
 // reviewDigestMaxTickets is the most tickets one Spec reviewer covers.
 const reviewDigestMaxTickets = 12
 
-// codeChangingTickets lists, in ticket order, the epic's tickets that change
+// CodeChangingTickets lists, in ticket order, the epic's tickets that change
 // code: implement tickets, fix children included, that were not cancelled.
-func codeChangingTickets(e tickets.Epic) []tickets.Ticket {
+func CodeChangingTickets(e tickets.Epic) []tickets.Ticket {
 	var out []tickets.Ticket
 	for _, tk := range e.Tickets {
 		if tk.Type == string(schema.TypeImplement) && !tk.IsCancelled() {
@@ -40,7 +40,7 @@ type ticketDigest struct {
 // are each safe to read in one Read.
 func reviewDigests(address string, e tickets.Epic) []*ticketDigest {
 	var out []*ticketDigest
-	for _, tk := range codeChangingTickets(e) {
+	for _, tk := range CodeChangingTickets(e) {
 		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
 		entry := digestEntry(addr, tk)
 		if len(out) == 0 || out[len(out)-1].n == reviewDigestMaxTickets || !fitsChunk(out[len(out)-1].body.String(), entry) {

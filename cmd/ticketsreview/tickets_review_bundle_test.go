@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsreview
 
 import (
 	"errors"
@@ -11,6 +11,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/git"
 )
 
@@ -19,9 +20,9 @@ import (
 // the isolated store with project "proj" and epic "epic" registered to it.
 func reviewBundleRepo(t *testing.T, files map[string]string) (repo, store string) {
 	t.Helper()
-	store = isolateTicketStore(t)
+	store = cmdtest.IsolateTicketStore(t)
 	repo = t.TempDir()
-	env := envFor(t)
+	env := cmdtest.EnvFor(t)
 	gitRun := func(args ...string) {
 		t.Helper()
 		if _, stderr, err := git.Run(repo, env, args...); err != nil {
@@ -50,10 +51,10 @@ func reviewBundleRepo(t *testing.T, files map[string]string) (repo, store string
 		gitRun("add", ".")
 		gitRun("commit", "-m", "epic/01: change things")
 	}
-	scratch := addProject(t, store, "proj", repo)
+	scratch := cmdtest.AddProject(t, store, "proj", repo)
 	ticket := func(file, id, status, typ, body string) {
 		fm := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n---\n" + body
-		writeEpicTicket(t, scratch, "epic", file, fm)
+		cmdtest.WriteEpicTicket(t, scratch, "epic", file, fm)
 	}
 	ticket("01-impl.md", "01", "done", "implement", "\n# Impl\n\n## Spec deviations\n\n- narrowed the thing\n")
 	ticket("02-review.md", "02", "claimed", "code-review", "\n# Review\n")
@@ -188,7 +189,7 @@ func TestExecute_TicketsReviewBundle_ChunksAreReadSafe(t *testing.T) {
 	// is over the line cap while well under the byte cap.
 	many := numbered("unchanged line %05d padded to make the diff big enough", 4000)
 	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": join(many)})
-	env := envFor(t)
+	env := cmdtest.EnvFor(t)
 	gitRun := func(args ...string) string {
 		t.Helper()
 		stdout, stderr, err := git.Run(repo, env, args...)
@@ -327,7 +328,7 @@ func reviewBundleOutput(t *testing.T, repo string) (index, diffs string) {
 func TestExecute_TicketsReviewBundle_RenameListsBothPaths(t *testing.T) {
 	t.Parallel()
 	repo, _ := reviewBundleRepo(t, nil)
-	env := envFor(t)
+	env := cmdtest.EnvFor(t)
 	for _, args := range [][]string{
 		{"mv", "base.txt", "pkg.go"},
 		{"commit", "-m", "epic/01: rename"},
@@ -357,7 +358,7 @@ func TestExecute_TicketsReviewBundle_OddPathsAndUserConfig(t *testing.T) {
 		"pkg/typed.go":   "package typed\n",
 		"pkg/z_other.go": "package other\n",
 	})
-	env := envFor(t)
+	env := cmdtest.EnvFor(t)
 	// A file turned into a symlink gives one name two diff parts.
 	if err := os.Remove(filepath.Join(repo, "base.txt")); err != nil {
 		t.Fatal(err)
@@ -430,7 +431,7 @@ func TestExecute_TicketsReviewBundle_DigestsCodeTicketsInRanges(t *testing.T) {
 	scratch := filepath.Join(store, "proj")
 	ticket := func(id, status, typ, body string) {
 		fm := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n---\n\n# Title " + id + "\n" + body
-		writeEpicTicket(t, scratch, "epic", id+"-t.md", fm)
+		cmdtest.WriteEpicTicket(t, scratch, "epic", id+"-t.md", fm)
 	}
 	ticket("04", "done", "verify", "")
 	ticket("05", "done", "merge", "")

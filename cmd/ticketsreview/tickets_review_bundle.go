@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsreview
 
 import (
 	"fmt"
@@ -16,7 +16,6 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/spf13/cobra"
 )
 
 // These cap each diff file so a reviewer reads it in one Read, which refuses or
@@ -128,7 +127,7 @@ func runTicketsReviewBundle(d Deps, cwd, arg, outDir string, w io.Writer) error 
 
 func loadReviewBundle(d Deps, cwd, arg string) (reviewData, error) {
 	var none reviewData
-	projectDir, project, name, err := resolveEpicTarget(d.dirs(), cwd, arg)
+	projectDir, project, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, arg)
 	if err != nil {
 		return none, err
 	}
@@ -484,27 +483,4 @@ func reviewDeviations(address string, e tickets.Epic) string {
 	}
 	return "# Known spec deviations\n\n" + none(dev.String()) +
 		"\n# Tickets filed after the code-review ticket\n\nThese are follow-ups of the review, not scope creep.\n\n" + none(late.String())
-}
-
-func newTicketsReviewBundleCmd(d Deps) *cobra.Command {
-	var outDir string
-	cmd := &cobra.Command{
-		Use:   "review-bundle <project:epic>",
-		Short: "write the code-review inputs (per-area diffs, ticket digests, index, spec deviations) into a directory",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, args []string) error {
-			cwd, err := d.Getwd()
-			if err != nil {
-				return err
-			}
-			if outDir == "" {
-				if outDir, err = os.MkdirTemp("", "review-bundle-"); err != nil {
-					return err
-				}
-			}
-			return runTicketsReviewBundle(d, cwd, args[0], outDir, c.OutOrStdout())
-		},
-	}
-	cmd.Flags().StringVar(&outDir, "out", "", "directory to write the bundle into (default: a new temp directory)")
-	return cmd
 }

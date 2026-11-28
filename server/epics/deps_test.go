@@ -223,7 +223,7 @@ func TestEpicsDeps_EpicListReadsTheSettingsFake(t *testing.T) {
 	d := fakeEpics()
 	d.TicketStore = t.TempDir()
 	d.Settings = fakeSettings{recentlyFinished: 7}
-	list := epicListOf(t, New(d))
+	list := serve[wire.EpicList](t, New(d).EpicList)
 	if list.RecentlyFinished != 7 {
 		t.Fatalf("RecentlyFinished = %d, want 7", list.RecentlyFinished)
 	}

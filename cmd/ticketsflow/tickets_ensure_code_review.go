@@ -3,6 +3,7 @@ package ticketsflow
 import (
 	"io"
 
+	"github.com/elentok/gx/cmd/ticketsreview"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -16,7 +17,7 @@ const (
 )
 
 func codeReviewContextWindow(e tickets.Epic) int {
-	return min(codeReviewBaseWindow+codeReviewPerTicketWindow*len(codeChangingTickets(e)), codeReviewMaxWindow)
+	return min(codeReviewBaseWindow+codeReviewPerTicketWindow*len(ticketsreview.CodeChangingTickets(e)), codeReviewMaxWindow)
 }
 
 // runTicketsEnsureCodeReview checks whether epicPath already has a `type:

@@ -199,10 +199,10 @@ func resolveCall(c *Chat, kind agentrunner.Kind, path string, meta Meta, parentR
 		switch {
 		case inParent:
 		case ok:
-			rec, above, hasRecord = c.nestedCall(parentRecords, path, rec, ref)
+			rec, above, hasRecord = nestedCall(c, parentRecords, path, rec, ref)
 		default:
-			if maker, held := c.holderOfCall(path, callID); held {
-				rec, above, hasRecord = c.nestedCall(parentRecords, path, rec, subagentRef{ParentAgentID: maker})
+			if maker, held := holderOfCall(c, path, callID); held {
+				rec, above, hasRecord = nestedCall(c, parentRecords, path, rec, subagentRef{ParentAgentID: maker})
 				ref, ok = c.claudeSubagent(rec, path)
 			}
 		}
@@ -239,13 +239,13 @@ func (c *Chat) writeParentGone(w http.ResponseWriter, id string, meta Meta, call
 // the calls above it, outermost first. Each level's sidecar names the call that
 // started it and the agent that made that call, up to the parent transcript.
 // A level whose sidecar or record is missing ends the chain there.
-func (c *Chat) nestedCall(parentRecords []transcript.TaskRecord, parentPath string, stub transcript.TaskRecord, ref subagentRef) (transcript.TaskRecord, []subagent.SessionSubagentLink, bool) {
+func nestedCall(c *Chat, parentRecords []transcript.TaskRecord, parentPath string, stub transcript.TaskRecord, ref subagentRef) (transcript.TaskRecord, []subagent.SessionSubagentLink, bool) {
 	dir := subagentsDir(parentPath)
 	holder := func(maker string) []transcript.TaskRecord {
 		if maker == "" {
 			return parentRecords
 		}
-		return c.agentRecords(dir, maker)
+		return agentRecords(c, dir, maker)
 	}
 	rec, found := recordOfCall(holder(ref.ParentAgentID), stub.CallID)
 	if !found {

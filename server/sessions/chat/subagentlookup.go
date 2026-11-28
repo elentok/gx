@@ -100,7 +100,7 @@ func subagentsDir(parentPath string) string {
 
 // agentRecords reads the calls one subagent made. A missing or unreadable file,
 // or an unsafe agent id, gives none.
-func (c *Chat) agentRecords(dir, agentID string) []transcript.TaskRecord {
+func agentRecords(c *Chat, dir, agentID string) []transcript.TaskRecord {
 	if !validAgentID(agentID) {
 		return nil
 	}
@@ -113,12 +113,12 @@ func (c *Chat) agentRecords(dir, agentID string) []transcript.TaskRecord {
 
 // holderOfCall searches every subagent file for the record of callID and gives
 // the agent that made the call. It is for a call no sidecar names.
-func (c *Chat) holderOfCall(parentPath, callID string) (agentID string, found bool) {
+func holderOfCall(c *Chat, parentPath, callID string) (agentID string, found bool) {
 	dir := subagentsDir(parentPath)
 	names, _ := filepath.Glob(filepath.Join(dir, "agent-*.jsonl"))
 	for _, name := range names {
 		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(name), "agent-"), ".jsonl")
-		if _, ok := recordOfCall(c.agentRecords(dir, id), callID); ok {
+		if _, ok := recordOfCall(agentRecords(c, dir, id), callID); ok {
 			return id, true
 		}
 	}

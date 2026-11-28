@@ -60,18 +60,13 @@ func serve[T any](t *testing.T, route http.HandlerFunc) (body T) {
 	return body
 }
 
-func epicListOf(t *testing.T, s *Epics) wire.EpicList {
-	t.Helper()
-	return serve[wire.EpicList](t, s.EpicList)
-}
-
 func TestEpicList_ProjectFilesAreReadOncePerStoreGeneration(t *testing.T) {
 	cs, d := newCachedStore(t)
 	s := New(d)
 
-	epicListOf(t, s)
+	serve[wire.EpicList](t, s.EpicList)
 	s.NeedsYouCounts()
-	epicListOf(t, s)
+	serve[wire.EpicList](t, s.EpicList)
 	if cs.reads != 1 {
 		t.Fatalf("project.json reads = %d across three card builds with no store change, want 1", cs.reads)
 	}
@@ -79,7 +74,7 @@ func TestEpicList_ProjectFilesAreReadOncePerStoreGeneration(t *testing.T) {
 	cs.writeProject(t, "alpha", "renamed")
 	cs.writeProject(t, "beta", "beta")
 	cs.gen++
-	list := epicListOf(t, s)
+	list := serve[wire.EpicList](t, s.EpicList)
 	if !slices.Equal(list.Projects, []string{"renamed", "beta"}) {
 		t.Fatalf("projects after a rescan = %v, want [renamed beta]", list.Projects)
 	}
@@ -125,7 +120,7 @@ func TestEpicList_LiveInputsStayFreshWithNoStoreChange(t *testing.T) {
 	s := New(d)
 
 	slot := func() int {
-		for _, r := range epicListOf(t, s).Epics {
+		for _, r := range serve[wire.EpicList](t, s.EpicList).Epics {
 			if r.Address == "alpha:e" {
 				return r.QueueSlot
 			}
