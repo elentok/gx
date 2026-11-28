@@ -1,7 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { useRef, useState, type MouseEvent } from "react"
 import { bulkRequest } from "../actions/bulkPlan"
-import { agentKindOf } from "../actions/entity"
+import { isDraftEntity, isPlainChat } from "../actions/entity"
 import { isDraftEmpty } from "../actions/draftEmpty"
 import { openConfirm, type ConfirmBody } from "../actions/confirmRequest"
 import { bulkConfirms, bulkDecl } from "../actions/registry"
@@ -237,7 +237,7 @@ export function SidebarBulkActions({
           lines: [
             ...(sessions.length > 0
               ? [
-                  sessions.every((s) => agentKindOf(s) === "chat")
+                  entities.every((e) => isDraftEntity(e) || isPlainChat(e))
                     ? "Their chats are deleted."
                     : "Their chats and agents are deleted.",
                 ]

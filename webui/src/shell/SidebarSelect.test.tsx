@@ -90,11 +90,14 @@ function setup({
   drafts = [],
   chatDrafts = [],
   extraRows = [],
+  nested = [],
   filled = false,
 }: {
   drafts?: DesignDraftRow[]
   chatDrafts?: ChatDraftRow[]
   extraRows?: EpicListRow[]
+  /** Names of extra agent sessions under the Blog epic, with no `queue` or `fix_of` mark. */
+  nested?: string[]
   /** The drafts' read answers carry text, so a bulk Remove has to ask. */
   filled?: boolean
 } = {}) {
@@ -142,8 +145,11 @@ function setup({
       ],
       design_drafts: drafts,
       chat_drafts: chatDrafts,
-      sessions: sessions(),
-      placements,
+      sessions: [...sessions(), ...nested.map((name) => session(name, "p", { name }))],
+      placements: [
+        ...placements,
+        ...nested.map((id) => ({ session: id, kind: "epic", epic: "p:blog" })),
+      ],
     },
     connected: true,
     loadedOnce: true,
@@ -416,6 +422,16 @@ test("a chat and an agent together say their chats and agents are deleted", asyn
   const dialog = await screen.findByRole("alertdialog")
   expect(dialog.textContent).toContain("Their chats and agents are deleted.")
   expect(dialog.textContent).not.toContain("Their chats are deleted.")
+})
+
+test("a nested agent with no queue or fix mark says its agent is deleted too", async () => {
+  setup({ nested: ["helper"] })
+  await enterSelect()
+  fireEvent.click(body().getByRole("button", { name: "Expand Blog" }))
+  fireEvent.click(box("Select helper"))
+  fireEvent.click(bar().getByRole("button", { name: "Remove 1" }))
+  const dialog = await screen.findByRole("alertdialog")
+  expect(dialog.textContent).toContain("Their chats and agents are deleted.")
 })
 
 test("a chat and a draft share one confirmation, and Remove calls both removes once", async () => {
