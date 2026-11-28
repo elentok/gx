@@ -155,27 +155,30 @@ describe("RestartDialog", () => {
         report: report({ new_version: "v3" }),
       })
       .mockResolvedValue(started)
-    const { findByRole, findByText, getByText, queryByText } = open(report(), { restart })
-    fireEvent.click(await findByRole("button", { name: "Restart" }))
+    const { findByText, getByRole, getByText, queryByText } = open(report(), { restart })
+    await findByText("Next version: v2")
+    fireEvent.click(getByRole("button", { name: "Restart" }))
     await findByText("Next version: v3")
     expect(getByText("the check changed")).toBeTruthy()
     expect(queryByText(/Restarting/)).toBeNull()
-    fireEvent.click(getByText("Restart"))
+    fireEvent.click(getByRole("button", { name: "Restart" }))
     await findByText(/Restarting/)
     expect(restart).toHaveBeenLastCalledWith(expect.objectContaining({ new_version: "v3" }))
   })
 
   it("counts a network error after the click as restarting", async () => {
     const restart = vi.fn(() => Promise.reject(new Error("network")))
-    const { findByRole, findByText } = open(report(), { restart })
-    fireEvent.click(await findByRole("button", { name: "Restart" }))
+    const { findByText, getByRole } = open(report(), { restart })
+    await findByText("Next version: v2")
+    fireEvent.click(getByRole("button", { name: "Restart" }))
     await findByText(/Restarting/)
   })
 
   it("says the server did not return after 60 seconds, naming the log and gx server start", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
-    const { findByRole, findByText, queryByText } = open(report())
-    fireEvent.click(await findByRole("button", { name: "Restart" }))
+    const { findByText, getByRole, queryByText } = open(report())
+    await findByText("Next version: v2")
+    fireEvent.click(getByRole("button", { name: "Restart" }))
     await findByText(/Restarting/)
     expect(queryByText(/did not return/)).toBeNull()
     // The 60 s timer is set in a passive effect that can run after the text shows up; flush it
@@ -193,8 +196,9 @@ describe("RestartDialog", () => {
 
   it("reloads once when the live instance differs after the click", async () => {
     const reload = vi.fn()
-    const { findByRole, findByText } = renderThemed(<Live reload={reload} />)
-    fireEvent.click(await findByRole("button", { name: "Restart" }))
+    const { findByText, getByRole } = renderThemed(<Live reload={reload} />)
+    await findByText("Next version: v2")
+    fireEvent.click(getByRole("button", { name: "Restart" }))
     await findByText(/Restarting/)
     expect(reload).not.toHaveBeenCalled()
     act(() => setInstance("i2"))
