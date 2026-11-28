@@ -16,7 +16,7 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-var ptyChecks = []Check{
+var ptyChecks = append([]Check{
 	{Runner: agentrunner.ChoicePTY, Name: "pid-status", Mode: Fixture, Session: "pty-status", Run: checkPidStatus},
 	{Runner: agentrunner.ChoicePTY, Name: "trust-screen", Mode: Fixture, Session: "pty-trust", Run: checkTrustScreen},
 	{Runner: agentrunner.ChoicePTY, Name: "composer-marker", Mode: Fixture, Session: "pty-startup", Run: checkComposerMarker},
@@ -25,7 +25,7 @@ var ptyChecks = []Check{
 	{Runner: agentrunner.ChoicePTY, Name: "image-paste", Mode: Fixture, Session: "pty-image-paste", Run: checkImagePaste},
 	{Runner: agentrunner.ChoicePTY, Name: "image-paste-slash-record", Mode: Live, Session: "pty-image-slash", Run: checkImageSlash},
 	{Runner: agentrunner.ChoicePTY, Name: "holder-survives-kickstart", Mode: Live, SkipIf: notGxExecutable, Run: checkHolderSurvivesKickstart},
-}
+}, dialogChecks()...)
 
 // notGxExecutable explains why the holder check cannot run: it launches
 // os.Executable() as `agent-holder`, and any binary but gx (a .test binary

@@ -89,6 +89,24 @@ func TestPty_LaunchCommandHasOneSettingsWithNormalEditorMode(t *testing.T) {
 	}
 }
 
+func TestPty_AllowDialogsLaunchLeavesAskUserQuestionOn(t *testing.T) {
+	t.Parallel()
+	p := &nativerunner.Pty{Claude: "/bin/fake-claude", AllowDialogs: true}
+	opts := agentrunner.StartOptions{Args: []string{"--settings", `{"tui":"fullscreen"}`}}
+	cmd, err := nativerunner.LaunchCommand(p, opts, t.TempDir(), "sid")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, banned := range []string{"--disallowedTools", "--append-system-prompt"} {
+		if slices.Contains(cmd.Args, banned) {
+			t.Errorf("Args hold %s: %q", banned, cmd.Args)
+		}
+	}
+	if joined := strings.Join(cmd.Args, " "); !strings.Contains(joined, `"tui":"fullscreen"`) {
+		t.Errorf("the caller's tui setting did not win: %q", cmd.Args)
+	}
+}
+
 func TestPty_LaunchCommandRefusesAnUnknownKind(t *testing.T) {
 	t.Parallel()
 	if _, err := nativerunner.LaunchCommand(&nativerunner.Pty{}, agentrunner.StartOptions{Kind: "nope"}, t.TempDir(), "sid"); err == nil {

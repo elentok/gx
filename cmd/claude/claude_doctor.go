@@ -66,6 +66,9 @@ func liveDoctorSource() claudedoctor.Source {
 		Live: true,
 		Env:  env,
 		Session: func(name string) (claudedoctor.Recording, error) {
+			if claudedoctor.IsDialogSession(name) {
+				return liveDialog(env, name)
+			}
 			switch name {
 			case "turn", "pty-rate-limit":
 				// pty-rate-limit reads a real turn's lines with the same reader;
@@ -94,6 +97,19 @@ func liveDoctorSource() claudedoctor.Source {
 // it shows the trust dialog, then opens /model to reach a waiting status. One
 // run serves every pty session.
 func livePty(env []string) (claudedoctor.Recording, error) {
+	return inFreshPty(env, func(p *nativerunner.Pty, cwd string) (claudedoctor.Recording, error) {
+		return claudedoctor.PtyLive(p, cwd, func(s agentrunner.Session) error {
+			if err := p.Prompt(s, "/model"); err != nil {
+				return err
+			}
+			_, err := p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 30*time.Second)
+			return err
+		})
+	})
+}
+
+// inFreshPty runs drive with a PTY runner and a cwd, each in its own temp dir.
+func inFreshPty(env []string, drive func(p *nativerunner.Pty, cwd string) (claudedoctor.Recording, error)) (claudedoctor.Recording, error) {
 	// Short root: holder.sock lives under it and socket paths are length-capped.
 	root, err := os.MkdirTemp("", "gxd")
 	if err != nil {
@@ -105,35 +121,27 @@ func livePty(env []string) (claudedoctor.Recording, error) {
 		return claudedoctor.Recording{}, err
 	}
 	defer os.RemoveAll(cwd)
-	p := &nativerunner.Pty{Root: root, Env: env}
-	return claudedoctor.PtyLive(p, cwd, func(s agentrunner.Session) error {
-		if err := p.Prompt(s, "/model"); err != nil {
-			return err
-		}
-		_, err := p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 30*time.Second)
-		return err
-	})
+	return drive(&nativerunner.Pty{Root: root, Env: env}, cwd)
 }
 
 // liveImage runs one real claude through drive with a fresh cwd and an image
 // folder, each in its own temp dir.
 func liveImage(env []string, drive func(p *nativerunner.Pty, cwd, dataDir string) (claudedoctor.Recording, error)) (claudedoctor.Recording, error) {
-	root, err := os.MkdirTemp("", "gxd")
-	if err != nil {
-		return claudedoctor.Recording{}, err
-	}
-	defer os.RemoveAll(root)
-	cwd, err := os.MkdirTemp("", "gx-doctor-pty-")
-	if err != nil {
-		return claudedoctor.Recording{}, err
-	}
-	defer os.RemoveAll(cwd)
-	dataDir, err := os.MkdirTemp("", "gx-doctor-img-")
-	if err != nil {
-		return claudedoctor.Recording{}, err
-	}
-	defer os.RemoveAll(dataDir)
-	return drive(&nativerunner.Pty{Root: root, Env: env}, cwd, dataDir)
+	return inFreshPty(env, func(p *nativerunner.Pty, cwd string) (claudedoctor.Recording, error) {
+		dataDir, err := os.MkdirTemp("", "gx-doctor-img-")
+		if err != nil {
+			return claudedoctor.Recording{}, err
+		}
+		defer os.RemoveAll(dataDir)
+		return drive(p, cwd, dataDir)
+	})
+}
+
+// liveDialog runs one real claude that draws session's dialog.
+func liveDialog(env []string, session string) (claudedoctor.Recording, error) {
+	return inFreshPty(env, func(p *nativerunner.Pty, cwd string) (claudedoctor.Recording, error) {
+		return claudedoctor.PtyDialog(p, cwd, session)
+	})
 }
 
 // liveTurn runs one real headless turn and returns its raw events.

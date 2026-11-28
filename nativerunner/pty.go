@@ -70,6 +70,9 @@ type Pty struct {
 	// ProcCap is read at each launch: the holder's process tree may grow its
 	// headroom above the process count at that moment. The zero value means no cap.
 	ProcCap proccap.Source
+	// AllowDialogs starts claude without the loop's tool ban and system prompt,
+	// so it may ask a person. Only the doctor sets it, to draw those dialogs.
+	AllowDialogs bool
 
 	// log receives the vim probe's decisions (see SetLog); nil logs nothing.
 	log *slog.Logger
@@ -195,7 +198,7 @@ func ptyKind(opts agentrunner.StartOptions) agentrunner.Kind {
 	return opts.Kind
 }
 
-func ptyLaunchArgs(extra []string, dir string) ([]string, error) {
+func ptyLaunchArgs(extra []string, dir string, allowDialogs bool) ([]string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -216,10 +219,14 @@ func ptyLaunchArgs(extra []string, dir string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	return harness.WithGXSystemPrompt(agentrunner.WithLoopDisallowedTools(append([]string{
+	args := append([]string{
 		"--permission-mode", "auto",
 		"--settings", string(settings),
-	}, extra...))), nil
+	}, extra...)
+	if allowDialogs {
+		return args, nil
+	}
+	return harness.WithGXSystemPrompt(agentrunner.WithLoopDisallowedTools(args)), nil
 }
 
 // shellQuote single-quotes s for the shell that runs the statusline command.

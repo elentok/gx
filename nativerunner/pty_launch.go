@@ -203,7 +203,8 @@ type ptyLauncher struct {
 	// capsOverride is Pty.LaunchTimings: set fields replace the default caps.
 	capsOverride deliver.LaunchTimings
 	// procCap is the cap for a launch now; zero means uncapped.
-	procCap func() int
+	procCap      func() int
+	allowDialogs bool
 }
 
 // launcher snapshots the settings the launch group reads.
@@ -218,6 +219,7 @@ func (p *Pty) launcher() ptyLauncher {
 		startTimeout: p.startTimeout(),
 		capsOverride: p.LaunchTimings,
 		procCap:      p.procCap,
+		allowDialogs: p.AllowDialogs,
 	}
 }
 
@@ -465,7 +467,7 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 	if kind == harness.Claude {
 		// Only claude takes the statusline settings; another harness's args
 		// come from the caller whole.
-		if args, err = ptyLaunchArgs(opts.Args, dir); err != nil {
+		if args, err = ptyLaunchArgs(opts.Args, dir, l.allowDialogs); err != nil {
 			return harness.Command{}, err
 		}
 	}

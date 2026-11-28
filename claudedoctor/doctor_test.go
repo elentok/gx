@@ -66,7 +66,9 @@ func TestPtyChecks_OnFixtures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FixtureSource: %v", err)
 	}
-	want := map[string]Status{"pid-status": Pass, "trust-screen": Pass, "composer-marker": Pass, "permission-dialog": Pass, "rate-limit-transcript": Pass, "image-paste": Pass, "image-paste-slash-record": Skip, "holder-survives-kickstart": Skip}
+	want := map[string]Status{"pid-status": Pass, "trust-screen": Pass, "composer-marker": Pass, "permission-dialog": Pass, "rate-limit-transcript": Pass, "image-paste": Pass, "image-paste-slash-record": Skip, "holder-survives-kickstart": Skip,
+		"question-dialog-single": Pass, "question-dialog-multi-question": Pass, "question-dialog-multi-select": Pass,
+		"question-dialog-review": Pass, "question-dialog-preview": Pass, "question-dialog-panel": Pass, "permission-dialog-panel": Pass}
 	got := map[string]Result{}
 	for _, r := range Run(Table, "pty", src) {
 		got[r.Name] = r
@@ -221,6 +223,82 @@ func TestCheckPermissionDialog_FailsOnMutatedFrame(t *testing.T) {
 	}
 	if _, ok := checkPermissionDialog(Input{}); ok {
 		t.Error("no frames must fail")
+	}
+}
+
+func TestDialogChecks_FailOnBrokenFrames(t *testing.T) {
+	t.Parallel()
+	src, err := FixtureSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	frame := func(session string) string {
+		rec, err := src.Session(session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rec.Frames[0]
+	}
+	checks := map[string]Check{}
+	for _, c := range Table {
+		checks[c.Name] = c
+	}
+	replace := func(session, old, new string) string {
+		f := frame(session)
+		if !strings.Contains(f, old) {
+			t.Fatalf("%s fixture holds no %q to break", session, old)
+		}
+		return strings.ReplaceAll(f, old, new)
+	}
+	for name, tc := range map[string]struct {
+		session string
+		broken  map[string]string
+	}{
+		"question-dialog-single": {"pty-ask-single", map[string]string{
+			"footer moved":      replace("pty-ask-single", "Enter to select", "Press to select"),
+			"multi-select only": frame("pty-ask-multiselect"),
+		}},
+		"question-dialog-multi-question": {"pty-ask-multi", map[string]string{
+			"tab bar moved": replace("pty-ask-multi", "☐", "o"),
+			"one question":  frame("pty-ask-single"),
+		}},
+		"question-dialog-multi-select": {"pty-ask-multiselect", map[string]string{
+			"checkbox moved": replace("pty-ask-multiselect", "[ ]", "( )"),
+			"single-select":  frame("pty-ask-single"),
+		}},
+		"question-dialog-review": {"pty-ask-review", map[string]string{
+			"cancel renamed": replace("pty-ask-review", "2. Cancel", "2. Abort"),
+			"a question":     frame("pty-ask-multi"),
+		}},
+		"question-dialog-preview": {"pty-ask-preview", map[string]string{
+			"box moved": replace("pty-ask-preview", "┌", "+"),
+			"no box":    frame("pty-ask-single"),
+		}},
+		"question-dialog-panel": {"pty-ask-panel", map[string]string{
+			"footer moved": replace("pty-ask-panel", "Enter to select", "Press to select"),
+			"no panel":     frame("pty-ask-preview"),
+		}},
+		"permission-dialog-panel": {"pty-permission-panel", map[string]string{
+			"question moved": replace("pty-permission-panel", "Do you want", "Shall we"),
+			"no panel":       frame("pty-dialog"),
+		}},
+	} {
+		c, ok := checks[name]
+		if !ok || c.Session != tc.session || !IsDialogSession(c.Session) {
+			t.Errorf("%s: table entry %+v, want a driven session %s", name, c, tc.session)
+			continue
+		}
+		if detail, ok := c.Run(Input{Recording: Recording{Frames: []string{frame(tc.session)}}}); !ok {
+			t.Errorf("%s: golden frame failed: %s", name, detail)
+		}
+		for mutation, broken := range tc.broken {
+			if detail, ok := c.Run(Input{Recording: Recording{Frames: []string{broken}}}); ok {
+				t.Errorf("%s, %s: passed (%s)", name, mutation, detail)
+			}
+		}
+		if _, ok := c.Run(Input{}); ok {
+			t.Errorf("%s: no frames must fail", name)
+		}
 	}
 }
 

@@ -124,6 +124,42 @@ func TestRunClaudeDoctor_FailExitsOne(t *testing.T) {
 	}
 }
 
+func TestRunClaudeDoctor_DialogChecks(t *testing.T) {
+	t.Parallel()
+	names := []string{
+		"question-dialog-single", "question-dialog-multi-question", "question-dialog-multi-select",
+		"question-dialog-review", "question-dialog-preview", "question-dialog-panel", "permission-dialog-panel",
+	}
+	out := &strings.Builder{}
+	d := testDeps(out, &strings.Builder{})
+	if err := runClaudeDoctor(d, claudeDoctorOptions{runner: "pty"}, fixtureDoctorSource(t), ""); err != nil {
+		t.Fatalf("runClaudeDoctor: %v\n%s", err, out)
+	}
+	for _, name := range names {
+		if !strings.Contains(out.String(), "PASS "+name+" - ") {
+			t.Errorf("output missing PASS %s:\n%s", name, out)
+		}
+	}
+
+	out.Reset()
+	broken := fixtureDoctorSource(t)
+	fixtures := broken.Session
+	broken.Session = func(name string) (claudedoctor.Recording, error) {
+		if name == "pty-ask-review" {
+			return claudedoctor.Recording{}, nil
+		}
+		return fixtures(name)
+	}
+	err := runClaudeDoctor(d, claudeDoctorOptions{runner: "pty"}, broken, "")
+	var exitErr *cmdbase.ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != 1 {
+		t.Fatalf("err = %v, want ExitError{1}", err)
+	}
+	if !strings.Contains(out.String(), "FAIL question-dialog-review - ") {
+		t.Errorf("output missing FAIL line:\n%s", out)
+	}
+}
+
 func TestRunClaudeDoctor_JSON(t *testing.T) {
 	t.Parallel()
 	out := &strings.Builder{}

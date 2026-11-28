@@ -175,10 +175,11 @@ func TestPtyLive_RecordsTrustFrameAndWaitingSnapshot(t *testing.T) {
 		}
 		return rec, nil
 	}}
-	// holder-survives-kickstart needs launchd; it is not under test here.
+	// holder-survives-kickstart needs launchd; it is not under test here. Each
+	// dialog check reads a run of its own, not this one.
 	var table []claudedoctor.Check
 	for _, c := range claudedoctor.Table {
-		if c.Name != "holder-survives-kickstart" {
+		if c.Name != "holder-survives-kickstart" && !claudedoctor.IsDialogSession(c.Session) {
 			table = append(table, c)
 		}
 	}

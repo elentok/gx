@@ -19,11 +19,11 @@ import (
 // PtyLiveLabel is the agent label PtyLive starts under p.Root.
 const PtyLiveLabel = "doctor"
 
-// PtyLive starts one claude through the PTY runner in a fresh cwd, runs
-// drive against it, then stops it. It records every screen change and every
-// pid status change from launch on, so the trust dialog Start answers itself
-// is still captured.
-func PtyLive(p *nativerunner.Pty, cwd string, drive func(agentrunner.Session) error) (Recording, error) {
+// PtyLive starts one claude through the PTY runner in a fresh cwd, with args
+// added to its command line, runs drive against it, then stops it. It records
+// every screen change and every pid status change from launch on, so the trust
+// dialog Start answers itself is still captured.
+func PtyLive(p *nativerunner.Pty, cwd string, drive func(agentrunner.Session) error, args ...string) (Recording, error) {
 	rec := &ptyRecorder{dir: filepath.Join(p.Root, PtyLiveLabel), env: p.Env}
 	done := make(chan struct{})
 	var wg sync.WaitGroup
@@ -49,7 +49,7 @@ func PtyLive(p *nativerunner.Pty, cwd string, drive func(agentrunner.Session) er
 		return rec.Recording
 	}
 
-	s, err := p.Start(agentrunner.StartOptions{Label: PtyLiveLabel, Epic: "doctor", Cwd: cwd, Kind: "claude"})
+	s, err := p.Start(agentrunner.StartOptions{Label: PtyLiveLabel, Epic: "doctor", Cwd: cwd, Kind: "claude", Args: args})
 	if err != nil {
 		stopRecording()
 		return Recording{}, err

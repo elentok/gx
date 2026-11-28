@@ -2,6 +2,7 @@ package claudeui
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -42,6 +43,9 @@ func cutPanel(rows []string) []string {
 	}
 	return out
 }
+
+// HasPanel reports whether the dialog readers cut a diff side panel off rows.
+func HasPanel(rows []string) bool { return !slices.Equal(cutPanel(rows), rows) }
 
 // leftOfBorder is row up to the border glyph in display cell cell; ok is false
 // when none sits there.
