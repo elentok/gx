@@ -89,7 +89,7 @@ struct tickets.Epic
   DestinationUnconfirmed bool 
   DesignStep string 
   FrontmatterErrs []string 
-  forks *tickets.forkCache 
+  cache *tickets.epicCache 
 struct tickets.EpicFields
   Kind string yaml:"kind,omitempty"
   Status string yaml:"status,omitempty"

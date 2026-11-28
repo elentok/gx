@@ -191,9 +191,9 @@ type Epic struct {
 	// prefixed with its field name; ValidateProject reports them.
 	FrontmatterErrs []string
 
-	// forks caches the fork-children map; only the loader sets it (see
-	// Epic.forkChildren).
-	forks *forkCache
+	// cache holds lookups derived from Tickets; only the loader sets it (see
+	// epicCache).
+	cache *epicCache
 }
 
 // Branch is the epic's effective git branch: branch_name when set, else its
@@ -211,13 +211,13 @@ func ImplBranch(design Epic) string { return design.Branch() + ImplEpicSuffix }
 // DesignBranch is the branch of a Design's design half.
 func DesignBranch(design Epic) string { return design.Branch() + "-design" }
 
-// WithTickets returns a copy of e holding ts and no fork or index cache, so
-// every lookup reads ts as it stands. A caller that edits ts in place (a
+// WithTickets returns a copy of e holding ts and no cache, so every lookup
+// reads ts as it stands. A caller that edits ts in place (a
 // status flip in a plan simulation) uses it, because a cache holds Ticket
 // values and would keep serving the old ones.
 func (e Epic) WithTickets(ts []Ticket) Epic {
 	e.Tickets = ts
-	e.forks = nil
+	e.cache = nil
 	return e
 }
 

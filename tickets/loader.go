@@ -73,7 +73,7 @@ func LoadEpicAt(epicPath string) Epic {
 
 func LoadEpic(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
-	epic := Epic{Name: name, Path: epicPath, forks: &forkCache{}}
+	epic := Epic{Name: name, Path: epicPath, cache: &epicCache{}}
 	loadEpicTicketMD(&epic)
 
 	issuesDir := filepath.Join(epicPath, "issues")

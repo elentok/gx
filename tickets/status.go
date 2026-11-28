@@ -292,19 +292,13 @@ func (e Epic) effectiveBlockedBy(t Ticket) []string {
 		return slices.DeleteFunc(slices.Clone(t.BlockedBy), crossEpicRef)
 	}
 	var tokens []string
-	var verifies []Ticket
-	for _, other := range e.Tickets {
-		if other.IsVerify() {
-			verifies = append(verifies, other)
-		}
-	}
 	for _, other := range e.Tickets {
 		if other.Type == typeCodeReview {
 			continue
 		}
 		// Verify runs after the review, so waiting on it (or on a ticket it
 		// opened) would deadlock both.
-		if e.inVerifySubtree(other, verifies) {
+		if e.inVerifySubtree(other) {
 			continue
 		}
 		if other.Number == t.Number && other.Identifier == t.Identifier {
@@ -337,13 +331,12 @@ func (e Epic) verifyBlockers(t Ticket) []string {
 	return tokens
 }
 
-// inVerifySubtree reports whether t is a verify ticket or was forked from one
-// of verifies, the epic's verify tickets (collected once by the caller).
-func (e Epic) inVerifySubtree(t Ticket, verifies []Ticket) bool {
+// inVerifySubtree reports whether t is a verify ticket or was forked from one.
+func (e Epic) inVerifySubtree(t Ticket) bool {
 	if t.IsVerify() {
 		return true
 	}
-	for _, v := range verifies {
+	for _, v := range e.lookups().verifies() {
 		if e.descendsFrom(t, v) {
 			return true
 		}
@@ -433,10 +426,7 @@ func (e Epic) UnresolvedBlockers(t Ticket) []string {
 //
 // Like forkChildren, the index is built once per loaded epic.
 func (e Epic) byNumberAndSuffix() map[string]Ticket {
-	if e.forks == nil {
-		return buildTicketIndex(e.Tickets)
-	}
-	return e.forks.getIndex(e.Tickets)
+	return e.lookups().index()
 }
 
 // ticketIndexBuilds counts buildTicketIndex calls, so a test can pin the
@@ -457,54 +447,61 @@ func buildTicketIndex(ts []Ticket) map[string]Ticket {
 // Parent points at it — the reverse of Ticket.Parent, and Blocking's only
 // source of fork-subtree membership.
 //
-// The map is built once per epic: an Epic from the loader carries a forkCache,
-// which every copy shares and rebuilds only when Tickets is a different slice.
-// A hand-built Epic has no cache and builds it per call.
+// Like the other lookups, the map is built once per loaded epic.
 func (e Epic) forkChildren() map[string][]Ticket {
-	if e.forks == nil {
-		return buildForkChildren(e.Tickets)
-	}
-	return e.forks.get(e.Tickets)
+	return e.lookups().forkChildren()
 }
 
-// forkCache holds the fork-children map and the ticket index for one Tickets
-// slice. Epic copies share it, so it is guarded and keyed by the slice it was
-// built from.
-type forkCache struct {
-	mu       sync.Mutex
-	first    *Ticket
-	n        int
-	children map[string][]Ticket
-	index    map[string]Ticket
+// lookups are derived from one Tickets slice, each built on first use.
+type lookups struct {
+	forkChildren func() map[string][]Ticket
+	index        func() map[string]Ticket
+	verifies     func() []Ticket
 }
 
-// reset drops both maps when ts is not the slice they were built from.
-// The caller holds c.mu.
-func (c *forkCache) reset(ts []Ticket) {
-	if c.first != unsafe.SliceData(ts) || c.n != len(ts) {
-		c.children, c.index = nil, nil
-		c.first, c.n = unsafe.SliceData(ts), len(ts)
+func newLookups(ts []Ticket) lookups {
+	return lookups{
+		forkChildren: sync.OnceValue(func() map[string][]Ticket { return buildForkChildren(ts) }),
+		index:        sync.OnceValue(func() map[string]Ticket { return buildTicketIndex(ts) }),
+		verifies:     sync.OnceValue(func() []Ticket { return collectVerifies(ts) }),
 	}
 }
 
-func (c *forkCache) get(ts []Ticket) map[string][]Ticket {
+// epicCache shares one lookups between the copies of a loaded Epic, rebuilt only
+// when Tickets is a different slice. A hand-built Epic has no cache.
+type epicCache struct {
+	mu    sync.Mutex
+	first *Ticket
+	n     int
+	built lookups
+}
+
+func (e Epic) lookups() lookups {
+	c := e.cache
+	if c == nil {
+		return newLookups(e.Tickets)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.reset(ts)
-	if c.children == nil {
-		c.children = buildForkChildren(ts)
+	if first := unsafe.SliceData(e.Tickets); c.built.index == nil || c.first != first || c.n != len(e.Tickets) {
+		c.built, c.first, c.n = newLookups(e.Tickets), first, len(e.Tickets)
 	}
-	return c.children
+	return c.built
 }
 
-func (c *forkCache) getIndex(ts []Ticket) map[string]Ticket {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.reset(ts)
-	if c.index == nil {
-		c.index = buildTicketIndex(ts)
+// verifyCollects counts collectVerifies calls, so a test can pin the
+// once-per-epic collection.
+var verifyCollects atomic.Int64
+
+func collectVerifies(ts []Ticket) []Ticket {
+	verifyCollects.Add(1)
+	var verifies []Ticket
+	for _, t := range ts {
+		if t.IsVerify() {
+			verifies = append(verifies, t)
+		}
 	}
-	return c.index
+	return verifies
 }
 
 // forkChildrenBuilds counts buildForkChildren calls, so a test can pin the

@@ -71,7 +71,8 @@ func (f *FakeProcesses) Reads() int {
 	return f.reads
 }
 
-// Argv gives no argv for any row.
+// Argv is a stub: no row has an argv, which is all the tests using this fake
+// need.
 func (f *FakeProcesses) Argv(int) []string { return nil }
 
 // Read takes one table read; with Argv it makes the fake a server.Config ProcessSource.
