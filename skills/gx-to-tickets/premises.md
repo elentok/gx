@@ -11,6 +11,13 @@ Do not state in a ticket body a fact nobody ran:
   fake's behaviour, a helper's path) is labelled `unverified` in the body, not stated as fact.
   Every `unverified` or `not verified` label is followed, on the same bullet, by the exact command
   that checks the claim.
+- **Removing an assertion**: a ticket proposes deleting or weakening one only after you found the
+  root cause. Read what the assertion probes and why it fails on the base. The body states both.
+  "Fails on HEAD" alone is not a cause. If you cannot find the cause, file a ticket to find it, with
+  no removal in its scope.
+- **Related tickets by address**: name each one as `<project:epic>/<ID>`, never by description ("the
+  remove-token ticket"). Find the address before you write the body. A later ticket of the same
+  manifest has no ID yet, so the `{{slug}}` rules in [gx-to-tickets](SKILL.md) step 6 apply to it.
 - **Search strings, not line numbers**: acceptance criteria give a search string (`rg 'Symbol'`), as
   paths already do.
 - **Name the helper and its file**: not "the helper from 12".

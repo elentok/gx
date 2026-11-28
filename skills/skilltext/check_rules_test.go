@@ -150,6 +150,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic file overlap", "gx-verify-epic/SKILL.md", []string{"--allow-file-overlap"}},
 		{"implement claim passes file overlap", "gx-implement/SKILL.md", []string{"gx tickets validate <addr> --allow-file-overlap"}},
 		{"to-tickets premises rules", "gx-to-tickets/premises.md", []string{"# Check the premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
+		{"to-tickets assertion removal and related tickets", "gx-to-tickets/premises.md", []string{"Removing an assertion", "root cause", "`<project:epic>/<ID>`"}},
 		{"fixture timing knobs", "../.ai/fixture-knobs.md", []string{"## 8. Timing knobs", "`GX_LAUNCH_TIMINGS`"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
