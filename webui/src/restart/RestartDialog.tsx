@@ -1,7 +1,6 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import type { RestartCheckReport } from "../generated/server"
-import { useLatest } from "../hooks"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import {
@@ -18,6 +17,7 @@ import {
 } from "./api"
 import { DevBuildCard } from "./DevBuildCard"
 import { useDevBuild } from "./useDevBuild"
+import { useRestartCheck } from "./useRestartCheck"
 
 export const RESTART_TIMEOUT_MS = 60_000
 
@@ -51,60 +51,13 @@ export function RestartDialog({
   onClose,
 }: Props) {
   const devBuild = useDevBuild(fetchBuild, startBuild, cancelBuild)
-  const [report, setReport] = useState<RestartCheckReport>()
-  const [checkError, setCheckError] = useState<string>()
-  const [notice, setNotice] = useState<string>()
   const [sending, setSending] = useState(false)
   const [restarting, setRestarting] = useState(false)
   const [timedOut, setTimedOut] = useState(false)
   const [log, setLog] = useState<string>()
-  /** True while a check after a good build is out; the first check is not one. */
-  const [rechecking, setRechecking] = useState(false)
   // The instance the click was made against; the reload fires when the live one differs.
   const clickedInstance = useRef<string | undefined>(undefined)
-
-  const checker = useLatest(check)
-  // The newest check; anything that answers an older one is dropped. `startedAt` is monotonic.
-  const latest = useRef({ n: 0, startedAt: -Infinity })
-  const runCheck = () => {
-    const n = latest.current.n + 1
-    latest.current = { n, startedAt: performance.now() }
-    const apply = (next: () => void) => {
-      if (n !== latest.current.n) return
-      next()
-      setRechecking(false)
-    }
-    checker.current().then(
-      (r) =>
-        apply(() => {
-          setReport(r)
-          setCheckError(undefined)
-        }),
-      (e) =>
-        apply(() => {
-          // An older report would leave Restart on with stale values.
-          setReport(undefined)
-          setCheckError(String(e?.message ?? e))
-        }),
-    )
-  }
-
-  useEffect(runCheck, [])
-
-  // A good build that ended after the latest check started makes that check stale. A layout effect,
-  // so Restart is never painted as enabled on the old values.
-  const rechecked = useRef(new Set<string | undefined>())
-  const { ended } = devBuild
-  useLayoutEffect(() => {
-    if (restarting || ended?.state !== "done" || ended.ended_ago_ms === undefined) return
-    // Two durations, so the server's clock is never compared with the browser's.
-    if (ended.ended_ago_ms >= ended.readAt - latest.current.startedAt) return
-    if (rechecked.current.has(ended.build_id)) return
-    rechecked.current.add(ended.build_id)
-    setRechecking(true)
-    setNotice(undefined)
-    runCheck()
-  })
+  const { view, applyRefusal } = useRestartCheck(check, devBuild.ended, restarting)
 
   useEffect(() => {
     if (!restarting) return
@@ -131,33 +84,34 @@ export function RestartDialog({
     setRestarting(true)
   }
 
+  const rechecking = view.state === "rechecking"
+  // During a second check the earlier report is stale: nothing it says about the new version shows.
+  const current = view.state === "report" ? view.report : undefined
+  const report = view.state === "rechecking" ? view.stale : current
+
   const click = async () => {
-    if (!report) return
+    if (!current) return
     setSending(true)
-    setNotice(undefined)
-    const sentAt = latest.current.n
+    const refuse = applyRefusal()
     try {
       const res = await restart({
-        new_version: report.new_version ?? "",
-        config_ok: report.config.ok,
-        failing_projects: failing(report).map((p) => p.name),
+        new_version: current.new_version ?? "",
+        config_ok: current.config.ok,
+        failing_projects: failing(current).map((p) => p.name),
       })
       if (res.started || res.restarting) {
-        begin(report.instance, res.restart_log || report.restart_log)
-      } else if (sentAt === latest.current.n) {
-        if (res.report) setReport(res.report)
-        setNotice(res.message)
+        begin(current.instance, res.restart_log || current.restart_log)
+      } else {
+        refuse(res)
       }
     } catch {
       // The server may have gone down before it answered.
-      begin(report.instance)
+      begin(current.instance)
     } finally {
       setSending(false)
     }
   }
 
-  // During a second check the earlier report is stale: nothing it says about the new version shows.
-  const current = rechecking ? undefined : report
   const ok = current?.status === "ok"
   const configBad = ok && !current.config.ok
   const disabledError =
@@ -186,12 +140,12 @@ export function RestartDialog({
             </Text>
           )}
         </Box>
-      ) : !report && !checkError && !rechecking ? (
+      ) : view.state === "loading" ? (
         <Text role="status">
           <Spinner size="sm" /> Checking...
         </Text>
-      ) : checkError && !rechecking ? (
-        <Text role="alert">{`The restart check failed: ${checkError}. Run \`gx server restart\` instead.`}</Text>
+      ) : view.state === "error" ? (
+        <Text role="alert">{`The restart check failed: ${view.error}. Run \`gx server restart\` instead.`}</Text>
       ) : (
         <Box display="flex" flexDirection="column" gap="2">
           {report && <Text>{`Running version: ${report.running_version}`}</Text>}
@@ -222,7 +176,7 @@ export function RestartDialog({
               )}
             </>
           )}
-          {notice && <Text role="alert">{notice}</Text>}
+          {view.state === "report" && view.notice && <Text role="alert">{view.notice}</Text>}
         </Box>
       )}
       {!restarting && devBuild.visible && <DevBuildCard {...devBuild} checking={rechecking} />}

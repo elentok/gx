@@ -1,34 +1,13 @@
 import { act, fireEvent, waitFor } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
-import { ConnectionContext, type Connection } from "../connection"
 import {
   EventDevBuildChanged,
   ReasonDevBuildTargetMismatch,
   ReasonDevBuildTargetUnknown,
   type DevBuildStatus,
-  type RestartCheckReport,
 } from "../generated/server"
-import { renderThemed } from "../ui/render"
 import type { PostDevBuildStart } from "./api"
-import { RestartDialog } from "./RestartDialog"
-
-const report: RestartCheckReport = {
-  status: "ok",
-  binary: "/bin/gx",
-  running_version: "v1",
-  new_version: "v2",
-  config: { ok: true },
-  projects: [],
-  agents: 0,
-  instance: "i1",
-  restart_log: "/state/restart.log",
-}
-
-const build = (over: Partial<DevBuildStatus> = {}): DevBuildStatus => ({
-  state: "idle",
-  checkout: "/dev/checkout",
-  ...over,
-})
+import { build, openCard } from "./restart.testutil"
 
 const mismatch: Partial<DevBuildStatus> = {
   off_code: ReasonDevBuildTargetMismatch,
@@ -57,36 +36,16 @@ const failed: Partial<DevBuildStatus> = {
 /** Opens the dialog on `first`; `answer` sets the next read and announces it. */
 async function openOn(first: DevBuildStatus, startBuild?: PostDevBuildStart) {
   let status = first
-  const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
-  const state = { streams: 1 }
-  const conn = {
-    getState: () => state,
-    subscribe: () => () => {},
-    onEvent: (l: Parameters<Connection["onEvent"]>[0]) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-  } as unknown as Connection
   const fetchBuild = vi.fn(() => Promise.resolve(status))
-  const ui = renderThemed(
-    <ConnectionContext.Provider value={conn}>
-      <RestartDialog
-        check={() => Promise.resolve(report)}
-        fetchBuild={fetchBuild}
-        startBuild={startBuild}
-        onClose={vi.fn()}
-      />
-    </ConnectionContext.Provider>,
-  )
+  // An unset `startBuild` keeps the helper's default.
+  const ui = openCard({ fetchBuild, ...(startBuild && { startBuild }) })
   await act(async () => {})
   const read = (next: DevBuildStatus) => {
     status = next
   }
   const answer = (next: DevBuildStatus) => {
     read(next)
-    return act(async () => {
-      for (const l of listeners) l(undefined, EventDevBuildChanged, {})
-    })
+    return ui.emit(EventDevBuildChanged)
   }
   const button = (name: string) => ui.getByRole("button", { name }) as HTMLButtonElement
   const alerts = () => ui.queryAllByRole("alert").map((a) => a.textContent)
