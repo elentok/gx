@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -297,6 +298,34 @@ func TestAskKeys_DismissSendsEsc(t *testing.T) {
 		t.Errorf("ended = %s, want cancelled", got)
 	}
 	d.wantKeys(t, "esc")
+}
+
+func TestAskKeys_PreviewLayoutListsNoCardAndSendsNoKey(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	rows := []string{
+		" ☐ Color", "", "Which color?", "",
+		"❯ 1. red     ┌───────┐",
+		"  2. blue    │ #f00  │",
+		"             └───────┘", "",
+		"             Notes: press n to add notes", "",
+		"────────────", "  Chat about this", "",
+		"Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel",
+	}
+	parsed, ok := claudeui.ParseAskDialog(rows)
+	if !ok || parsed.Preview == nil {
+		t.Fatalf("the screen is not a preview dialog: %v %+v", ok, parsed)
+	}
+	d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{colorQ}, Rows: rows})
+	f.waitDialog(t, "input needed")
+	f.noCardFor(t)
+	for name, a := range map[string]wire.SessionAnswer{"pick": {Choice: "2"}, "dismiss": {}} {
+		res := f.answer(t, wire.SessionAnswerRequest{CardID: parsed.ID + "-1-0", Answers: []wire.SessionAnswer{a}})
+		if !res.Refused {
+			t.Errorf("%s = %+v, want a refusal", name, res)
+		}
+	}
+	d.wantKeys(t)
 }
 
 // keys sends named keys through the keys route.

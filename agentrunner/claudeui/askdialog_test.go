@@ -380,6 +380,118 @@ func TestParseAskDialogIDIgnoresAnswersAndCursor(t *testing.T) {
 	require.NotEqual(t, a.ID, c.ID)
 }
 
+func TestParseAskDialog_Preview(t *testing.T) {
+	// onOption is a one-question screen with the cursor on the highlighted option.
+	onOption := func(question, tab string, p AskPreview, options ...string) AskDialog {
+		d := AskDialog{Tabs: []AskTab{{Label: tab}}, Question: question, Cursor: AskCursorOption, CursorIndex: p.Highlighted, Preview: &p}
+		for _, o := range options {
+			d.Options = append(d.Options, AskOption{Label: o})
+		}
+		return d
+	}
+	onChat := func(d AskDialog) AskDialog {
+		d.Cursor, d.CursorIndex = AskCursorChat, 0
+		return d
+	}
+	multi := func(d AskDialog, tabs ...AskTab) AskDialog {
+		d.Tabs, d.SubmitTab = tabs, true
+		return d
+	}
+	layout := func(p AskPreview) AskDialog {
+		return onOption("Which layout?", "Layout", p, "Sidebar", "Stacked", "Grid")
+	}
+	twoLayouts := func(p AskPreview) AskDialog {
+		return onOption("Which layout?", "Layout", p, "Sidebar", "Stacked")
+	}
+	chatRow := onChat(layout(AskPreview{Highlighted: 2, Text: "CCC-only"}))
+	extras := []AskTab{{Label: "Layout"}, {Label: "Color"}, {Label: "Extras"}}
+	wide := func(n int) string { return strings.TrimSpace(strings.Repeat("wide ", n)) }
+
+	captures := map[string]AskDialog{
+		"preview-single":   layout(AskPreview{Text: "AAA-line1\nAAA-line2"}),
+		"preview-chat-row": chatRow,
+		"preview-notes":    layout(AskPreview{Highlighted: 1, Text: "BBB-line1\nBBB-line2", Note: "my note 1", NoteOpen: true}),
+		"preview-multi-q1": multi(twoLayouts(AskPreview{Text: "AAA-one"}), extras...),
+		"preview-multi-q2": multi(onOption("Which color?", "", AskPreview{Text: "RED-box"}, "Red", "Blue"),
+			AskTab{Label: "Layout", Answered: true}, extras[1], extras[2]),
+		"panel-preview-chat-row": chatRow,
+		"panel-preview-notes":    layout(AskPreview{Highlighted: 1, Text: "BBB-line1\nBBB-line2", Note: "42 jk note", NoteOpen: true}),
+		"panel-preview-notes-multi": multi(onOption("Which theme?", "", AskPreview{Text: "LLL-only", Note: "why", NoteOpen: true}, "Light", "Dark"),
+			AskTab{Label: "Layout", Answered: true}, AskTab{Label: "Theme"}),
+		"question-dialog-preview-1": twoLayouts(AskPreview{Text: strings.Join([]string{
+			"┌──────┬──────────────────────────┐",
+			"│ nav  │ main content             │",
+			"│      │ │ quoted gutter line     │",
+			"└──────┴──────────────────────────┘",
+		}, "\n")}),
+		"question-dialog-preview-2": twoLayouts(AskPreview{
+			Highlighted: 1,
+			Text:        strings.Repeat(wide(14)+"\n", 7) + wide(13) + "\n│ trailing bar │",
+		}),
+		"question-dialog-control-preview": twoLayouts(AskPreview{Text: "┌────┐\n│ a  │\n└────┘"}),
+	}
+	for name, want := range captures {
+		t.Run(name, func(t *testing.T) {
+			d, ok := ParseAskDialog(screenRows(t, "ask-"+name+".screen.txt"))
+			require.True(t, ok)
+			d.ID = ""
+			require.Equal(t, want, d)
+		})
+	}
+
+	screen := func(footer string, mid ...string) []string {
+		return askScreen(append(append([]string{" ☐ Layout", "", "Which layout?", ""}, mid...), "", footer)...)
+	}
+	const footer = "Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel"
+	option := "❯ 1. One    ┌───────┐"
+	box := "  2. Two    │ ↑ up  │"
+	bottom := "            └───────┘"
+	tail := []string{"", "            Notes: a long", "            note", "", "───────", "  Chat about this"}
+	body := func(rows ...string) []string { return screen(footer, append(rows, tail...)...) }
+
+	t.Run("preview text may look like a scroll marker, a note may wrap", func(t *testing.T) {
+		d, ok := ParseAskDialog(body(option, box, bottom))
+		require.True(t, ok)
+		require.Equal(t, AskPreview{Text: "↑ up", Note: "a long note"}, *d.Preview)
+	})
+	t.Run("options below the box", func(t *testing.T) {
+		d, ok := ParseAskDialog(body(option, box, bottom, "  3. Three"))
+		require.True(t, ok)
+		require.Equal(t, []AskOption{{Label: "One"}, {Label: "Two"}, {Label: "Three"}}, d.Options)
+	})
+
+	for name, rows := range map[string][]string{
+		"no cursor":          body(strings.Replace(option, "❯", " ", 1), box, bottom),
+		"two option cursors": body(option, strings.Replace(box, "  2", "❯ 2", 1), bottom),
+		"scroll marker":      body(option, box, bottom, "↓ 2 more"),
+		"no box":             body("❯ 1. One", "  2. Two"),
+		"no bottom border":   body(option, box),
+		"short box row":      body(option, "  2. Two    │ x │", bottom),
+		"cut box row":        body(option, "  2. Two    ├─ ✂ ─┤", bottom),
+		"narrow bottom":      body(option, box, "            └─────┘"),
+		"no notes row":       screen(footer, option, box, bottom, "", "───────", "  Chat about this"),
+		"no chat row":        screen(footer, option, box, bottom, "", "            Notes: x", "", "───────"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, ok := ParseAskDialog(rows)
+			require.False(t, ok)
+		})
+	}
+}
+
+func TestParseAskDialogIDIgnoresPreviewAndNote(t *testing.T) {
+	parse := func(name string) AskDialog {
+		d, ok := ParseAskDialog(screenRows(t, "ask-"+name+".screen.txt"))
+		require.True(t, ok)
+		return d
+	}
+	a := parse("preview-single")
+	for _, name := range []string{"preview-chat-row", "preview-notes", "panel-preview-notes"} {
+		require.Equal(t, a.ID, parse(name).ID)
+	}
+	require.NotEqual(t, a.ID, parse("preview-multi-q2").ID)
+}
+
 func TestParseDialogAskUserQuestionNotApprovable(t *testing.T) {
 	raw, err := os.ReadFile("testdata/dialog-askuserquestion.screen.txt")
 	require.NoError(t, err)

@@ -149,6 +149,9 @@ type AskScreen struct {
 	// ReviewLayout picks how the review screen is drawn: empty for the one that
 	// ends at the "2. Cancel" row, else one of the ReviewLayout constants.
 	ReviewLayout string `json:"review_layout,omitempty"`
+	// Rows, when set, is drawn in place of the dialog of Questions, for a layout
+	// the fake does not draw. Keys are still read as for Questions.
+	Rows []string `json:"rows,omitempty"`
 }
 
 const (

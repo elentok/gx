@@ -54,7 +54,8 @@ type AskDialog struct {
 	Cursor      AskCursor
 	CursorIndex int // option index when Cursor is AskCursorOption
 	ReviewItems []AskReviewItem
-	ID          string // hash of the question block, stable across answers and cursor moves
+	Preview     *AskPreview // non-nil when the question uses the preview layout
+	ID          string      // hash of the question block, stable across answers, notes and cursor moves
 }
 
 var (
@@ -72,8 +73,9 @@ const (
 
 // ParseAskDialog reads the AskUserQuestion dialog off the screen rows. ok is
 // false for any layout it cannot read with certainty: no tab bar, an unknown
-// footer, rows hidden behind ↑/↓ scroll markers, or no ❯ row in view. Only a
-// review screen may have no footer, and then its "Cancel" row must be the last.
+// footer, rows hidden behind ↑/↓ scroll markers, no ❯ row in view, or a broken
+// preview box. Only a review screen may have no footer, and then its "Cancel"
+// row must be the last.
 func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	rows = cutPanel(rows)
 	lines := make([]string, len(rows))
@@ -87,22 +89,14 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	}
 
 	body := lines[bar+1 : end]
-	cursorSeen := false
-	for _, l := range body {
-		if askScroll.MatchString(l) {
-			return AskDialog{}, false
-		}
-		if strings.HasPrefix(l, "❯") {
-			cursorSeen = true
-		}
-	}
-	if !cursorSeen {
-		return AskDialog{}, false
-	}
-
-	if !footed || strings.Contains(strings.Join(body, "\n"), askReviewTitle) {
+	switch footer := Normalize(lines[end:]...); {
+	// First: a preview may hold any text, the review title or ↑ rows included.
+	case footed && strings.Contains(footer, askNotesHint):
+		ok = d.readPreview(rows[bar+1:end], body, footer)
+	case !askListInView(body):
+	case !footed || strings.Contains(strings.Join(body, "\n"), askReviewTitle):
 		ok = d.readReview(body, footed)
-	} else {
+	default:
 		ok = d.readQuestion(body)
 	}
 	if !ok || d.Cursor == "" {
@@ -110,6 +104,20 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	}
 	d.ID = d.id()
 	return d, true
+}
+
+// askListInView says a ❯ row shows and no row hides behind a scroll marker.
+func askListInView(body []string) bool {
+	cursorSeen := false
+	for _, l := range body {
+		if askScroll.MatchString(l) {
+			return false
+		}
+		if strings.HasPrefix(l, "❯") {
+			cursorSeen = true
+		}
+	}
+	return cursorSeen
 }
 
 // askClean drops the "│ " gutter claude draws at narrow widths and the

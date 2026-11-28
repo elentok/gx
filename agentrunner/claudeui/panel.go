@@ -34,7 +34,7 @@ func cutPanel(rows []string) []string {
 	}
 	out := make([]string, len(rows))
 	for i, row := range rows {
-		left, ok := leftOfBorder(row, cell)
+		left, ok := leftOfBorder(row, panelBorder, cell)
 		if !ok {
 			return rows
 		}
@@ -43,11 +43,11 @@ func cutPanel(rows []string) []string {
 	return out
 }
 
-// leftOfBorder is row up to the border in display cell cell; ok is false when
-// no border sits there.
-func leftOfBorder(row string, cell int) (left string, ok bool) {
-	for at := 0; ; at += len(panelBorder) {
-		i := strings.Index(row[at:], panelBorder)
+// leftOfBorder is row up to the border glyph in display cell cell; ok is false
+// when none sits there.
+func leftOfBorder(row, border string, cell int) (left string, ok bool) {
+	for at := 0; ; at += len(border) {
+		i := strings.Index(row[at:], border)
 		if i < 0 {
 			return "", false
 		}

@@ -34,7 +34,8 @@ func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.Que
 		return nil
 	}
 	d, ok := claudeui.ParseAskDialog(rows)
-	if !ok || c.src.AskReleased(m.ID, d.Question) {
+	// No card yet for the preview layout: a card cannot show or answer it.
+	if !ok || d.Preview != nil || c.src.AskReleased(m.ID, d.Question) {
 		return nil
 	}
 	return ClaudeFallbackCard(d, personTurns(snap.Msgs))
