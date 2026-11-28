@@ -223,8 +223,8 @@ For every seam file, state what the agent cannot guess:
 ### 4b. Write each implement ticket's "Where to look" map
 
 Every `type: implement` ticket must carry a `## Where to look` section. You already have this from
-the planning pass; the implementing agent starts cold and otherwise spends many turns (and often a
-context overrun) rediscovering it, then misses shared fixtures and fails the full suite late.
+the planning pass; the implementing agent starts cold and otherwise overruns its context
+rediscovering it, then misses shared fixtures and fails the full suite late.
 
 - **Entry points**: `file:func` where the change starts.
 - **Test helpers**: the existing helpers and fakes for each named seam (not just "the server with
@@ -252,10 +252,9 @@ context overrun) rediscovering it, then misses shared fixtures and fails the ful
 
 ### 4c. Check every claim against the code
 
-A ticket that states something the code contradicts costs the implementing agent a deviation and
-several runs. `gx tickets draft` checks the paths and symbols a plan names and stamps the caller
-lists (see 4d). The judgment checks below stay yours. Cite the file (`file:func`) in the ticket next
-to each claim:
+A ticket that contradicts the code costs a deviation and several runs. `gx tickets draft` checks
+the paths and symbols a plan names and stamps the caller lists (see 4d). The judgment checks below
+stay yours. Cite the file (`file:func`) in the ticket next to each claim:
 
 - **Current behaviour**: every sentence of the form "X shows / allows / hides / does Y". Read the
   function that decides it (e.g. an `isMergeable` or `isExpanded` predicate), not just the label.
@@ -267,20 +266,23 @@ to each claim:
   (e.g. where a message id is assigned), not only the files that read it.
 - **Signature fallout**: when a hint says "do it as `other.ts` does", check that the pattern fits
   here. If the shared function must change (e.g. become generic), say so.
-- **Wire shapes**: when the ticket reads a JSON payload, inline the field path (e.g.
-  `message.usage.input_tokens`).
+- **Wire shapes**: when the ticket reads a JSON payload, inline the field path (e.g. `message.usage.input_tokens`).
 - **Helper prerequisites**: for each helper or fixture a ticket cites, name its prerequisites (e.g.
   `StartWithStore` needs a seeded project via `servertest.WriteTicket`) and its return value (e.g.
   `CreateEpic` returns the epic dir).
 - **Names a seam or hint relies on**: for a fake, helper or generated type that a seam or hint
-  names, run the `rg` the implementing agent would run and confirm it hits. A seam that finds
-  nothing is not a seam.
+  names, run the `rg` the implementing agent would run and confirm it hits. A seam that finds nothing is not a seam.
+- **Seam reach**: the test a seam asks for must be able to use it.
+  - Name each seam's test file and package, internal or external (Go: `package x` or `package x_test`; same idea elsewhere).
+  - Read the declaration of every hook, function and fixture the seam relies on: it is exported, or
+    the test is internal. If neither, change the seam, or say what the ticket exports or adds.
+  - For a seam that needs setup, name the existing helper that provides it. With none, pick a cheaper
+    seam, or put the new fixture in the ticket's scope and add its cost to `expected_context_window`.
 - **Literal commands**: for a regenerate or test step, write the exact command (e.g. `go test
   ./schema -run TestSchema -update`), never "check the Makefile". Find it by running or reading
   the real target, not from memory.
 - **Seam commands are dry-run**: before publishing, run each seam's command once (or its compile/
-  `-run -list` form if the test does not exist yet) and confirm it resolves. A command you did not
-  run is not a seam.
+  `-run -list` form if the test does not exist yet) and confirm it resolves.
 - **Reused helpers fit**: when a ticket says "reuse X", read X and check that it counts or covers
   what this ticket needs (e.g. a counter keyed by session ids cannot see other agents). If it does
   not fit, say so and name the change it needs.
@@ -296,9 +298,6 @@ to each claim:
   the ones the ticket edits.
 - **Line numbers**: name a symbol, not a line. Check the premises in [premises](premises.md) too:
   run each named flow on the base, label unrun facts `unverified`.
-
-A lint proves that a name exists, not that a setup works. A seam that names a real fake can still be
-wrong, so the judgment rules above stay your job.
 
 Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It checks
 the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patterns and flow ids that the tickets quote. Fix each miss, or check that it is a false alarm.

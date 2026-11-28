@@ -140,6 +140,20 @@ func TestToTicketsDryRunAndWriterLines(t *testing.T) {
 	}
 }
 
+func TestToTicketsSeamReach(t *testing.T) {
+	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	i := strings.Index(text, "**Seam reach**")
+	j := strings.Index(text, "**Literal commands**")
+	if i < 0 || j < i {
+		t.Fatal("gx-to-tickets/SKILL.md has no **Seam reach** rule before **Literal commands**")
+	}
+	for _, anchor := range []string{"`package x_test`", "internal or external", "existing helper", "`expected_context_window`"} {
+		if !strings.Contains(text[i:j], anchor) {
+			t.Errorf("the seam reach rule lacks %q", anchor)
+		}
+	}
+}
+
 // The split limit lives in two places: the skill text and the Go constant.
 // This test keeps them equal.
 func TestToTicketsSplitLimit(t *testing.T) {
