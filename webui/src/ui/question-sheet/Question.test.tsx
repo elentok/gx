@@ -127,6 +127,46 @@ test("a found path in the title, body and an option label links; clicking it doe
   expect(onChange).not.toHaveBeenCalled()
 })
 
+const previews = () =>
+  options({
+    options: [
+      { id: "a", label: "Alpha", description: "first one", preview: "┌ alpha ┐" },
+      { id: "b", label: "Beta", description: "second one", preview: "┌ beta ┐" },
+      { id: "c", label: "Gamma" },
+    ],
+  })
+const pane = () => screen.getByRole("region", { name: "Option preview" })
+
+test("a preview question lists letter, label and description, with no option id", () => {
+  show(previews())
+  const alpha = screen.getByRole("button", { name: "Alpha" })
+  expect(alpha.textContent).toBe("AAlphafirst one")
+})
+
+test.each([
+  ["no pick", {}, "┌ alpha ┐"],
+  ["a pick", { choice: "b" }, "┌ beta ┐"],
+  ["a pick with no preview", { choice: "c" }, "No preview for this option."],
+])("the preview pane after %s", (_name, answer, want) => {
+  show(previews(), { answer })
+  expect(pane().textContent).toBe(want)
+})
+
+test("a question without previews has no preview pane", () => {
+  show(options())
+  expect(screen.queryByRole("region", { name: "Option preview" })).toBeNull()
+})
+
+test("Chat about this shows only when the card offers it, and needs no pick", () => {
+  show(previews())
+  expect(screen.queryByRole("button", { name: "Chat about this" })).toBeNull()
+  cleanup()
+  const onChatAbout = vi.fn()
+  show(previews(), { onChatAbout })
+  fireEvent.click(screen.getByRole("button", { name: "Chat about this" }))
+  expect(onChatAbout).toHaveBeenCalled()
+})
+
 test("Huh? shows only when the card is a printed round", () => {
   show(options())
   expect(screen.getByRole("button", { name: "Huh?" })).toBeTruthy()

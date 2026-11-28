@@ -146,7 +146,10 @@ import (
 //
 // Dev build changed checkout flow (+1): the spec asks for flow G; settings reloads and their events moving an open
 // dialog during a real build need a real server; vitest covers each read alone.
-const maxFlows = 186
+//
+// Option preview card flow (+1): a held hook call answered with a note, and the pane beside or under the options with no
+// sideways scroll at 390px, need a real server and layout; Question.test.tsx and AgentChat.test.tsx run in jsdom.
+const maxFlows = 187
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

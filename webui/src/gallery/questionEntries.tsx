@@ -43,6 +43,26 @@ export const questionEntries: GalleryEntry[] = [
         ),
       },
       {
+        label: "previews",
+        node: (
+          <Question
+            card={{
+              label: "3",
+              title: "Which layout?",
+              kind: "options",
+              options: [
+                { id: "a", label: "Sidebar", description: "left nav", preview: "┌──┬─────┐" },
+                { id: "b", label: "Stacked", description: "top nav" },
+              ],
+            }}
+            answer={{ choice: "a" }}
+            onChange={() => {}}
+            onPicked={() => {}}
+            onChatAbout={() => {}}
+          />
+        ),
+      },
+      {
         label: "dots",
         node: (
           <QuestionDots

@@ -30,7 +30,7 @@ import {
 import { ReasonStale } from "../ticket/answer"
 import { Button } from "../ui/button/Button"
 import { SessionNotices } from "./SessionNotices"
-import { allAnswered, isAnswered, type QuestionMode } from "../ui/question-sheet/round"
+import { allAnswered, hasPreview, isAnswered, type QuestionMode } from "../ui/question-sheet/round"
 
 // Codex calls whose keys were partly typed. Module-level so leaving the page and coming back keeps Submit off.
 const stoppedCalls = new Set<string>()
@@ -78,7 +78,13 @@ function CardSheet({
         ? "notes"
         : "plain"
 
-  const send = async (answers: SessionAnswer[], release?: boolean) => {
+  const preview = cards.some(hasPreview)
+  const drafted = () => cards.map((c) => draft.answers[c.label] ?? {})
+
+  const send = async (
+    answers: SessionAnswer[],
+    extra?: { release?: boolean; chat_about?: boolean },
+  ) => {
     if (pending) return
     setPending(true)
     setError("")
@@ -90,7 +96,7 @@ function CardSheet({
         source: card.source,
         card_id: card.id,
         answers,
-        release,
+        ...extra,
         last_message: lastMessage,
       })
       if (res.refused) {
@@ -122,9 +128,10 @@ function CardSheet({
       display="flex"
       flexDirection="column"
       gap="2"
-      maxH={typing ? undefined : "50dvh"}
+      maxH={typing ? undefined : preview ? "70dvh" : "50dvh"}
       minH="0"
-      flex={typing ? "0 1 auto" : "none"}
+      // A preview card is tall enough to push its buttons under the composer, so it gives way on a short screen.
+      flex={typing || preview ? "0 1 auto" : "none"}
     >
       <QuestionSheet
         round={cards}
@@ -133,16 +140,29 @@ function CardSheet({
         initialIndex={draft.index}
         onIndex={setIndex}
         mode={mode}
+        // The server declines only a held call: a screen-read card has none.
+        onChatAbout={hook && preview ? () => send(drafted(), { chat_about: true }) : undefined}
       />
       {error && <Text role="alert">{error}</Text>}
-      <Box display="flex" gap="2" justifyContent="flex-end" flexWrap="wrap">
+      <Box
+        data-mock-part="actions"
+        display="flex"
+        gap="2"
+        justifyContent="flex-end"
+        flexWrap="wrap"
+      >
         {claude && error && (
           <Button emphasis="ghost" tone="muted" onClick={() => setScreen(true)}>
             Show screen
           </Button>
         )}
         {hook && (
-          <Button emphasis="ghost" tone="muted" disabled={pending} onClick={() => send([], true)}>
+          <Button
+            emphasis="ghost"
+            tone="muted"
+            disabled={pending}
+            onClick={() => send([], { release: true })}
+          >
             Answer in the terminal
           </Button>
         )}
@@ -154,7 +174,7 @@ function CardSheet({
         <Button
           emphasis="main"
           disabled={!ready || pending || stopped}
-          onClick={() => ready && send(cards.map((c) => draft.answers[c.label] ?? {}))}
+          onClick={() => ready && send(drafted())}
         >
           Submit
         </Button>

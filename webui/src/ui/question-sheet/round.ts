@@ -20,6 +20,10 @@ export interface QuestionChoice {
   consequence?: string
   /** A row the person types into: "Other", "None of the above" or "Tell Claude what to change". */
   text?: boolean
+  /** Shown on a preview question only. */
+  description?: string
+  /** The Option preview: a mock or code shown beside the options. */
+  preview?: string
 }
 
 /** One question of a round, as plain props. A server round card has this shape. */
@@ -54,6 +58,9 @@ export const choicesOf = (c: QuestionCard): QuestionChoice[] =>
         { id: "no", label: "No", consequence: c.no },
       ]
     : (c.options ?? [])
+
+/** A preview question. A card holding one is an Option preview card. */
+export const hasPreview = (c: QuestionCard) => !!c.options?.some((o) => o.preview)
 
 /** Whether the picked option or options include a text row, which needs text before the question counts. */
 const needsText = (a: Answer, card?: QuestionCard) => {

@@ -1,11 +1,14 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useId, useState } from "react"
+import { useState } from "react"
 import { NoteBox } from "../../design/NoteBox"
 import { Markdown } from "../../markdown/Markdown"
 import { Button } from "../button/Button"
 import { PromptBox } from "../expandable-text/PromptBox"
+import { Choice } from "./Choice"
+import { PreviewLayout } from "./PreviewPane"
 import {
   choicesOf,
+  hasPreview,
   isAnswered,
   nameOf,
   type Answer,
@@ -13,88 +16,6 @@ import {
   type QuestionCard,
   type QuestionMode,
 } from "./round"
-
-function Choice({
-  label,
-  letter,
-  id,
-  consequence,
-  on,
-  recommended,
-  onClick,
-}: {
-  label: string
-  /** An options row's A, B, C. Yes, No and Huh? have none. */
-  letter?: string
-  /** The option's id, shown muted after the label. */
-  id?: string
-  consequence?: string
-  on: boolean
-  recommended: boolean
-  onClick: () => void
-}) {
-  const dim = on ? "surface" : "text.dim"
-  // The button's name is the label alone; the letter and id are decoration and the consequence its description.
-  const uid = useId()
-  return (
-    <chakra.button
-      type="button"
-      aria-pressed={on}
-      data-answer=""
-      // The sheet clips an outer ring at its sides, so the ring is drawn inside the button.
-      data-focus-ring="inset"
-      aria-labelledby={`${uid}-label`}
-      aria-describedby={consequence ? `${uid}-consequence` : undefined}
-      display="flex"
-      flexDirection="column"
-      alignItems="stretch"
-      textAlign="start"
-      px="4"
-      py="2"
-      minH="44px"
-      justifyContent="center"
-      borderRadius="control"
-      borderWidth="1px"
-      borderColor={on ? "tone.done.fg" : "transparent"}
-      bg={on ? "tone.done.fg" : "tone.muted.bg"}
-      color={on ? "surface" : "text"}
-      fontWeight="500"
-      cursor="pointer"
-      onClick={(e) => {
-        // A file link in the label navigates; it must not toggle the answer.
-        if ((e.target as HTMLElement).closest("a")) return
-        onClick()
-      }}
-    >
-      <Box display="flex" alignItems="center" gap="2">
-        {letter && <Text as="span">{letter}</Text>}
-        <Markdown inline flex="1" fontSize="base" id={`${uid}-label`}>
-          {label}
-        </Markdown>
-        {id && (
-          <Text as="span" fontSize="xs" color={dim}>
-            {id}
-          </Text>
-        )}
-        {recommended && (
-          <Text
-            as="span"
-            data-recommended=""
-            fontSize="xs"
-            color={on ? "surface" : "tone.waiting.fg"}
-          >
-            ★ recommended
-          </Text>
-        )}
-      </Box>
-      {consequence && (
-        <Text as="span" id={`${uid}-consequence`} fontSize="sm" fontWeight="normal" color={dim}>
-          {consequence}
-        </Text>
-      )}
-    </chakra.button>
-  )
-}
 
 const letterOf = (k: number) => String.fromCharCode(65 + (k % 26))
 
@@ -106,6 +27,7 @@ export function Question({
   onPicked,
   big,
   mode = "round",
+  onChatAbout,
 }: {
   card: QuestionCard
   answer: Answer
@@ -113,6 +35,8 @@ export function Question({
   onPicked: () => void
   big?: boolean
   mode?: QuestionMode
+  /** Set on an Option preview card: declines the whole call so the person can talk about it first. */
+  onChatAbout?: () => void
 }) {
   const huh = mode === "round"
   const notes = mode !== "plain"
@@ -125,6 +49,38 @@ export function Question({
     (c) => c.text && (multi ? chosen.includes(c.id) : answer.choice === c.id),
   )
   const lettered = card.kind !== "yes-no"
+  const preview = hasPreview(card)
+  const rows = choices.map((c, k) => {
+    const on = multi ? chosen.includes(c.id) : answer.choice === c.id
+    return (
+      <Choice
+        key={c.id}
+        label={c.label}
+        letter={lettered ? letterOf(k) : undefined}
+        id={lettered && !preview ? c.id : undefined}
+        consequence={preview ? c.description : c.consequence}
+        radius={preview ? "box" : undefined}
+        on={on}
+        recommended={card.recommended === c.id}
+        onClick={() => {
+          if (multi) {
+            onChange({
+              ...answer,
+              huh: false,
+              choices: on ? chosen.filter((id) => id !== c.id) : [...chosen, c.id],
+            })
+            return
+          }
+          onChange({
+            ...answer,
+            huh: false,
+            choice: on ? undefined : c.id,
+          })
+          if (!on) onPicked()
+        }}
+      />
+    )
+  })
   return (
     <Box display="flex" flexDirection="column" gap={big ? "3" : "2"}>
       {card.context &&
@@ -148,6 +104,7 @@ export function Question({
         ))}
       <Markdown
         inline
+        data-mock-part="title"
         fontSize={big ? "title" : "subtitle"}
         fontWeight="600"
       >{`${nameOf(card)} - ${card.title}`}</Markdown>
@@ -191,38 +148,15 @@ export function Question({
             onChange={(t) => onChange({ ...answer, huh: false, text: t })}
           />
         </>
+      ) : preview ? (
+        <PreviewLayout
+          preview={(choices.find((c) => c.id === answer.choice) ?? choices[0]).preview}
+        >
+          {rows}
+        </PreviewLayout>
       ) : (
         <Box display="flex" flexDirection="column" gap="2">
-          {choices.map((c, k) => {
-            const on = multi ? chosen.includes(c.id) : answer.choice === c.id
-            return (
-              <Choice
-                key={c.id}
-                label={c.label}
-                letter={lettered ? letterOf(k) : undefined}
-                id={lettered ? c.id : undefined}
-                consequence={c.consequence}
-                on={on}
-                recommended={card.recommended === c.id}
-                onClick={() => {
-                  if (multi) {
-                    onChange({
-                      ...answer,
-                      huh: false,
-                      choices: on ? chosen.filter((id) => id !== c.id) : [...chosen, c.id],
-                    })
-                    return
-                  }
-                  onChange({
-                    ...answer,
-                    huh: false,
-                    choice: on ? undefined : c.id,
-                  })
-                  if (!on) onPicked()
-                }}
-              />
-            )
-          })}
+          {rows}
           {textRow && (
             <PromptBox
               size="sm"
@@ -257,8 +191,9 @@ export function Question({
         </Box>
       )}
       {notes && (
-        <Box>
+        <Box display="flex" justifyContent="space-between" flexWrap="wrap">
           <Button
+            data-mock-part="note"
             emphasis="ghost"
             tone="muted"
             size="sm"
@@ -281,6 +216,17 @@ export function Question({
             </svg>
             Note
           </Button>
+          {onChatAbout && (
+            <Button
+              data-mock-part="chat"
+              emphasis="ghost"
+              tone="muted"
+              size="sm"
+              onClick={onChatAbout}
+            >
+              Chat about this
+            </Button>
+          )}
         </Box>
       )}
       {notes && noteOpen && (

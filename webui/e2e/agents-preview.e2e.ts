@@ -1,0 +1,92 @@
+import type { Locator } from "@playwright/test"
+import { cardSession, chatOf, go } from "./agentsKit"
+import { expect, test } from "./fixture"
+
+/** The sheet's height limit as a share of the screen; it sits on the box around the sheet. */
+const heightLimit = async (sheet: Locator) => {
+  await expect(sheet).toBeVisible()
+  return sheet
+    .locator("..")
+    .evaluate((el) => parseFloat(getComputedStyle(el).maxHeight) / innerHeight)
+}
+
+const boxesOf = async (options: Locator, pane: Locator) => ({
+  options: (await options.boundingBox())!,
+  pane: (await pane.boundingBox())!,
+})
+
+test("223. Option preview card: previews per pick, 390px layout, note and answer", async ({
+  page,
+  start,
+}) => {
+  const fixture = await start("option-preview", { shape: "all" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const { id } = await cardSession(page, fixture, "claude-dialog", "Which layout?")
+  await go(page, `#/agents/${id}`)
+
+  const sheet = page.getByRole("group", { name: "Questions" })
+  const pane = sheet.getByRole("region", { name: "Option preview" })
+  const options = sheet.locator('[data-mock-part="options"]')
+  await expect(pane).toContainText("┌──────┬")
+  for (const [option, drawing] of [
+    ["Stacked", "├─────────────────────────────────┤"],
+    ["Grid", "┌──────────┬──────────┬"],
+    ["Sidebar", "┌──────┬"],
+  ]) {
+    await sheet.getByRole("button", { name: option, exact: true }).click()
+    await expect(pane).toContainText(drawing)
+  }
+
+  await expect.poll(() => heightLimit(sheet)).toBeCloseTo(0.7, 2)
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    )
+    .toBe(0)
+  await expect
+    .poll(async () => {
+      const b = await boxesOf(options, pane)
+      return b.pane.y >= b.options.y + b.options.height
+    })
+    .toBe(true)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect
+    .poll(async () => {
+      const b = await boxesOf(options, pane)
+      return b.pane.x >= b.options.x + b.options.width
+    })
+    .toBe(true)
+
+  await sheet.getByRole("button", { name: "Stacked", exact: true }).click()
+  await sheet.getByRole("button", { name: "Note on question 1" }).click()
+  await sheet.getByPlaceholder("Note on this question").fill("keep the nav short")
+  await page.getByRole("button", { name: "Submit", exact: true }).click()
+  await expect(sheet).toHaveCount(0)
+  await expect
+    .poll(() => fixture.cli("agents", "chat", id))
+    .toMatch(/Which layout\?: Stacked[\s\S]*Note: keep the nav short/)
+
+  // A card with no previews keeps the smaller limit.
+  await fixture.controlClaude((await chatOf(fixture, id)).conversation_id, {
+    action: "askquestion",
+    ask: {
+      tool_use_id: "toolu_flow_plain",
+      questions: [
+        {
+          header: "",
+          question: "Which color?",
+          multiSelect: false,
+          options: [
+            { label: "Red", description: "warm" },
+            { label: "Blue", description: "cool" },
+          ],
+        },
+      ],
+    },
+  })
+  await expect(sheet).toContainText("Which color?")
+  await expect.poll(() => heightLimit(sheet)).toBeCloseTo(0.5, 2)
+  await expect(sheet.getByRole("button", { name: "Chat about this" })).toHaveCount(0)
+})

@@ -27,6 +27,7 @@ const Slide = memo(function Slide({
   mode,
   onAnswer,
   onPicked,
+  onChatAbout,
 }: {
   card: QuestionCard
   k: number
@@ -37,6 +38,7 @@ const Slide = memo(function Slide({
   mode: QuestionMode
   onAnswer: (label: string, a: Answer) => void
   onPicked: (k: number) => void
+  onChatAbout?: () => void
 }) {
   return (
     <Box
@@ -56,6 +58,7 @@ const Slide = memo(function Slide({
         answer={answer}
         onChange={(a) => onAnswer(card.label, a)}
         onPicked={() => onPicked(k)}
+        onChatAbout={onChatAbout}
       />
     </Box>
   )
@@ -72,6 +75,7 @@ export function QuestionSheet({
   onIndex,
   questions = false,
   mode = "round",
+  onChatAbout,
 }: {
   round: (SessionRoundCard & { context?: string; contextHref?: string })[]
   answers: Answers
@@ -85,6 +89,8 @@ export function QuestionSheet({
   questions?: boolean
   /** What each card offers besides its options. Only a printed round can be sent back as Huh?. */
   mode?: QuestionMode
+  /** Offers "Chat about this" on every question: it applies to the whole card. */
+  onChatAbout?: () => void
 }) {
   const [open, setOpen] = useState(true)
   useEffect(() => {
@@ -226,6 +232,8 @@ export function QuestionSheet({
     (label: string, a: Answer) => onAnswersRef.current((all) => ({ ...all, [label]: a })),
     [],
   )
+  const chatAboutRef = useLatest(onChatAbout)
+  const chatAbout = useCallback(() => chatAboutRef.current?.(), [])
   const last = round.length - 1
   const onPicked = useCallback((k: number) => setIndex(Math.min(k + 1, last)), [last])
 
@@ -240,6 +248,7 @@ export function QuestionSheet({
       role="group"
       aria-label="Questions"
       data-question-sheet=""
+      data-mock-part="sheet"
       onKeyDown={onKeyDown}
       borderWidth="1px"
       borderColor="tone.waiting.fg"
@@ -304,6 +313,7 @@ export function QuestionSheet({
                 mode={mode}
                 onAnswer={onAnswer}
                 onPicked={onPicked}
+                onChatAbout={onChatAbout ? chatAbout : undefined}
               />
             ))}
           </Box>

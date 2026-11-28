@@ -797,7 +797,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **120. Codex rate-limit wait.**
 - **121. Codex error pause.**
 - **122. Codex design run.**
-- **119. Codex approval card** (the ticket page offers only "Show screen"; `gx server agents answer` allows and denies), then a web answer to a plain chat's one-question card.
+- **119. Codex approval card** (the ticket page offers only "Show screen"; `gx server agents answer` allows and
+  denies), then a web answer to a plain chat's one-question card.
 
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
@@ -1111,6 +1112,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     error and keeps the draft and no new chat; with `save-fail` armed the save icon shows "Not saved, retrying" until
     the hook is removed, then the draft saves. The Chat drafts popup on another draft page shows the started draft, then
     the removed draft as its newest row. No Design-draft failure hook exists, so a Design Start failure is not covered.)
+- **`agents-preview.e2e.ts`:** **223. Option preview card**
+  - (scenario `option-preview`, shape `all`, 390px then 1280px: the pane shows the first drawing and then each tapped
+    option's; the card's height limit is 70% of the screen with no sideways scroll; the pane is under the options on the
+    phone and beside them on the wide screen; a note and Submit reach `gx agents chat`; a plain question asked next
+    keeps the 50% limit and has no "Chat about this").
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
     running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools

@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
@@ -318,6 +318,68 @@ test("Answer in the terminal posts a release", async () => {
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
   expect(post).toHaveBeenCalledWith(
     expect.objectContaining({ source: "claude-dialog", release: true }),
+  )
+})
+
+/** A hook card with one preview question and one plain question, as the server sends them. */
+const previewCard = (): QuestionCard => ({
+  source: "claude-dialog",
+  id: "preview-1",
+  questions: [
+    {
+      kind: "options",
+      title: "Which layout?",
+      body: "",
+      options: [
+        { id: "1", label: "Sidebar", description: "left nav", preview: "┌ side ┐" },
+        { id: "2", label: "Grid", description: "cards", preview: "┌ grid ┐" },
+      ],
+    },
+    sourceCard("claude-dialog", {}, true).questions[0],
+  ],
+})
+const sheetBox = () => screen.getByRole("group", { name: "Questions" }).parentElement!
+
+test("a mixed card shows no Other on its preview question and keeps it on the others", async () => {
+  render(session(), chat({ questions: [previewCard()] }))
+  await screen.findByText(/Which layout\?/)
+  const first = within(screen.getByRole("group", { name: "Question 1 of 2" }))
+  expect(first.getByText("left nav")).toBeTruthy()
+  expect(first.queryByRole("button", { name: "Other" })).toBeNull()
+  // The slide off screen is aria-hidden.
+  const second = within(screen.getByLabelText("Question 2 of 2"))
+  expect(second.getByRole("button", { name: "Other", hidden: true })).toBeTruthy()
+  expect(second.queryByRole("region", { name: "Option preview", hidden: true })).toBeNull()
+})
+
+test("a preview card may use 70% of the screen height, any other card 50%", async () => {
+  render(session(), chat({ questions: [previewCard()] }))
+  await screen.findByText(/Which layout\?/)
+  expect(getComputedStyle(sheetBox()).maxHeight).toBe("70dvh")
+  cleanup()
+  render(session(), chat({ questions: [sourceCard("claude-dialog")] }))
+  await screen.findByText(/Pick one\?/)
+  expect(getComputedStyle(sheetBox()).maxHeight).toBe("50dvh")
+  expect(screen.queryByRole("button", { name: "Chat about this" })).toBeNull()
+})
+
+test("Chat about this posts the notes and the chat field with no pick", async () => {
+  const post = vi.fn(async () => ({ refused: false }) as SessionResult)
+  render(session(), chat({ questions: [previewCard()] }), post)
+  await screen.findByText(/Which layout\?/)
+  const first = within(screen.getByRole("group", { name: "Question 1 of 2" }))
+  fireEvent.click(first.getByRole("button", { name: "Note on question 1" }))
+  fireEvent.change(first.getByPlaceholderText("Note on this question"), {
+    target: { value: "why a grid?" },
+  })
+  fireEvent.click(first.getByRole("button", { name: "Chat about this" }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({
+      card_id: "preview-1",
+      chat_about: true,
+      answers: [{ note: "why a grid?" }, {}],
+    }),
   )
 })
 
