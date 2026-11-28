@@ -43,6 +43,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
 		{"implement go run", "gx-implement/SKILL.md", []string{"go run ."}},
 		{"to-tickets go run", "gx-to-tickets/SKILL.md", []string{"go run ."}},
+		{"implement red run helper", "gx-implement/SKILL.md", []string{"`gx brief go-test --against <target> -run '^TestX$' ./pkg`", "exit 1 is the red run"}},
 		{"implement edit-only", "gx-implement/SKILL.md", []string{"`sed -i`", "write the file first"}},
 		{"code-review edit-only", "gx-code-review/SKILL.md", []string{"file edit (Edit) or file write (Write) only", "`sed -i`", "`cat >`", "Write the file first"}},
 		{"verify edit-only", "gx-verify/SKILL.md", editOnlyRule},

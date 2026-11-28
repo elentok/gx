@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/elentok/gx/git/internal/run"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -128,6 +129,25 @@ func DiffNames(dir, refA, refB string) ([]string, error) {
 		return nil, err
 	}
 	return strings.Split(out, "\n"), nil
+}
+
+// ChangedSince lists the paths, relative to the top level dir, that the working
+// tree changed since commit: committed, staged, unstaged and untracked. A rename
+// lists both paths.
+func ChangedSince(dir, commit string) ([]string, error) {
+	var paths []string
+	for _, args := range [][]string{
+		{"diff", "--name-only", "--no-renames", "-z", commit, "--"},
+		{"ls-files", "--others", "--exclude-standard", "-z"},
+	} {
+		out, _, err := run.Exec(dir, args)
+		if err != nil {
+			return nil, err
+		}
+		paths = append(paths, strings.FieldsFunc(out, func(r rune) bool { return r == 0 })...)
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 // DiffLines counts the lines added and removed going from refA to refB. A

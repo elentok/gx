@@ -158,7 +158,7 @@ func vitestUnits(n int) []Unit {
 func TestPrintRerun_CapsToFirstNFailures(t *testing.T) {
 	units := vitestUnits(100)
 	var w bytes.Buffer
-	printRerun(&w, Vitest{}, "", "", nil, units)
+	printRerun(&w, Vitest{}, "", nil, nil, units)
 	cmd, note, _ := strings.Cut(w.String(), "\n")
 	if len(cmd) > maxRerunChars {
 		t.Errorf("command is %d chars, cap %d", len(cmd), maxRerunChars)
@@ -178,7 +178,7 @@ func TestPrintRerun_CapsToFirstNFailures(t *testing.T) {
 func TestPrintRerun_UnderCapPrintsFullCommandWithoutNote(t *testing.T) {
 	units := vitestUnits(2)
 	var w bytes.Buffer
-	printRerun(&w, Vitest{}, "", "", nil, units)
+	printRerun(&w, Vitest{}, "", nil, nil, units)
 	want := rerunLine("vitest", "", Vitest{}.RerunArgs(nil, units)) + "\n"
 	if w.String() != want {
 		t.Errorf("printRerun = %q, want %q", w.String(), want)

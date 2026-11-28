@@ -150,7 +150,7 @@ func sortFailure(d Deps, o brief.Options, test, ref string, out io.Writer) int {
 		}
 		ref = repo.Trunk
 	}
-	checkout, err := brief.AddBase(o.Dir, ref)
+	checkout, err := brief.AddBase(o.Dir, ref, false)
 	if errors.Is(err, brief.ErrDirNotOnBase) {
 		return verdict("not on base", branch.failLog)
 	}

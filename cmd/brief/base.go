@@ -16,15 +16,19 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
+// maxListedTests keeps the line of copied test files short on a large branch.
+const maxListedTests = 10
+
 // runOnBase runs the tool in a throwaway checkout of the commit the branch left
-// ref at, and names the open follow-ups that already cover its tests.
+// ref at, and names the open follow-ups that already cover its tests. With
+// o.Against the checkout also holds the caller's changed tests.
 func runOnBase(d Deps, tool brief.Tool, o brief.Options, ref string, rep repeatOpts) int {
 	// Listening starts before the checkout exists, so no signal can kill this
 	// process while there is something to remove.
 	stop, release := stopOnSignal(d.Signals)
 	defer release()
 
-	base, err := brief.AddBase(o.Dir, ref)
+	base, err := brief.AddBase(o.Dir, ref, o.Against)
 	if err != nil {
 		fmt.Fprintf(o.Out, "brief: %v\n", err)
 		return brief.ExitCantRun
@@ -49,12 +53,26 @@ func runOnBase(d Deps, tool brief.Tool, o brief.Options, ref string, rep repeatO
 		o.Out = &held
 	}
 	fmt.Fprintf(o.Out, "base run: %s (merge-base of %s and HEAD)\n", base.Commit, ref)
+	if o.Against {
+		fmt.Fprintln(o.Out, copiedTestsLine(base.Tests))
+	}
 	code, failures := runInCheckout(tool, o, callerDir, rep)
 	if len(names) == 0 {
 		printKnownFollowUps(out, d, callerDir, failedNames(tool, failures))
 		_, _ = io.Copy(out, &held)
 	}
 	return code
+}
+
+func copiedTestsLine(tests []string) string {
+	if len(tests) == 0 {
+		return "no changed test files to copy: these are the base's own tests"
+	}
+	listed := strings.Join(tests[:min(len(tests), maxListedTests)], ", ")
+	if more := len(tests) - maxListedTests; more > 0 {
+		listed += fmt.Sprintf(" and %d more", more)
+	}
+	return "changed test files from your tree: " + listed
 }
 
 // runInCheckout prepares the base checkout o.Dir is in and runs the tool there.

@@ -187,8 +187,12 @@ type Options struct {
 	Attempt int
 	// Sample reads the machine load and process count; nil means SystemSample.
 	Sample SampleFunc
-	// BaseRef is the --base ref of a run in a base checkout, empty otherwise.
+	// BaseRef is the --base or --against ref of a run in a base checkout, empty
+	// otherwise.
 	BaseRef string
+	// Against says that the checkout holds the caller's changed tests
+	// (--against), so a test it lacks is not one the base is too old for.
+	Against bool
 	// Stop, once closed, interrupts the running child and its process group and
 	// starts no further run; nil never does.
 	Stop <-chan struct{}
@@ -595,7 +599,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 			if o.BaseRef != "" {
 				rerun = relativeTo(o.Dir, rerun)
 			}
-			printRerun(o.Out, tool, o.CDir, o.BaseRef, o.Args, rerun)
+			printRerun(o.Out, tool, o.CDir, o.baseArgs(), o.Args, rerun)
 		}
 		renderSlowest(tool, o.Out, outcome.TestDurations, true)
 		fmt.Fprintln(o.Out, e.Log)
@@ -604,7 +608,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		fmt.Fprintf(o.Out, "LIST %s: %d tests\n%s\n%s\n", tool.Name(), len(outcome.Listing), strings.Join(outcome.Listing, "\n"), e.Log)
 	case outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != "":
 		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
-		if o.BaseRef != "" {
+		if o.baseOnly() {
 			fmt.Fprintln(o.Out, NotOnBaseMessage)
 		}
 		fmt.Fprintln(o.Out, e.Log)

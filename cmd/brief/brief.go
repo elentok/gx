@@ -130,6 +130,12 @@ that worktree, and playwright builds the web UI from its sources; either failing
 exits 2. A named test file the base lacks is reported, and exits 1 when the base
 lacks all of them.
 
+go-test takes --against <ref>, to see new tests fail on the old code: a --base
+run whose checkout also gets your changed *_test.go and testdata files,
+uncommitted ones too (a deleted one is deleted). All other files are the base's,
+so use the target branch, or HEAD while the change is uncommitted. Exit 1 is the
+red run, and a compile failure counts.
+
 go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.
 
@@ -298,6 +304,15 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	if onBase && baseRef == "" {
 		return briefUsageError(c, "--base needs a ref")
 	}
+	toolArgs, againstRef, against := extractFlag(toolArgs, "--against")
+	switch {
+	case against && args[0] != "go-test":
+		return briefUsageError(c, "--against works only with go-test")
+	case against && againstRef == "":
+		return briefUsageError(c, "--against needs a ref")
+	case against && onBase:
+		return briefUsageError(c, "use --base or --against, not both")
+	}
 	dir, err := resolveDir(d, dir)
 	if err != nil {
 		return briefUsageError(c, err.Error())
@@ -339,6 +354,9 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	o.Args = toolArgs
 	var code int
 	switch {
+	case against:
+		o.Against = true
+		code = runOnBase(d, tool, o, againstRef, rep)
 	case onBase:
 		code = runOnBase(d, tool, o, baseRef, rep)
 	case rep.n > 0:
