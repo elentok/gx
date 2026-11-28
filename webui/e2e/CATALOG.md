@@ -1009,7 +1009,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **226. Dev build fails** (a failing `make` opens the output with the exit code and the CLI's log path, also on a
     reopened dialog and at 390 px; a missing `make` is named);
   - **227. Dev build cancel** (cancel stops `make` and a child that ignores SIGTERM, a reopened dialog shows the same
-    line, "Build again" starts a new build).
+    line, "Build again" starts a new build);
+  - **228. Dev build off** (shape `mismatch` names both of the CLI's paths with Build off and `target-mismatch` on
+    `gx server build`; on `ready`, a broken `go` shows its reason with the failed line and output below).
 
 ## Agents tab (`agents-*`, shared helpers in `agentsKit.ts`)
 

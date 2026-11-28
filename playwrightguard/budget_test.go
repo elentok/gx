@@ -140,7 +140,10 @@ import (
 //
 // Dev build success flow (+1): the spec asks for flow C; the check route running the binary after a real build and
 // the unchanged server until the click need a real server; the vitest tests cover the ordering alone.
-const maxFlows = 184
+//
+// Dev build off flow (+1): the spec asks for flow F; the install target check against a real server and the
+// mismatch fixture shape; vitest covers the texts alone.
+const maxFlows = 185
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

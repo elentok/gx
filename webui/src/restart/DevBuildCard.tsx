@@ -1,5 +1,6 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
+import { ReasonDevBuildTargetMismatch, type DevBuildStatus } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { DevBuildOutput } from "./DevBuildOutput"
 import { formatBuildTime } from "./formatBuildTime"
@@ -39,7 +40,7 @@ function ResultLine({
           ]
         : [`Build cancelled after ${time}.`, "text.muted"]
   return (
-    <Box data-mock-part="status" fontSize="sm">
+    <Box>
       <Text color={color}>{text}</Text>
       {checking && (
         <Text>
@@ -47,6 +48,22 @@ function ResultLine({
         </Text>
       )}
     </Box>
+  )
+}
+
+function OffLine({ off_code, off_reason, install_target, restart_binary }: DevBuildStatus) {
+  return (
+    // A reason holds `go`'s own lines.
+    <Text role="alert" color="tone.deadlocked.fg" whiteSpace="pre-wrap">
+      {off_code === ReasonDevBuildTargetMismatch ? (
+        <>
+          Build is off. <code>make install</code>
+          {` writes to ${install_target}, but a restart starts ${restart_binary}.`}
+        </>
+      ) : (
+        off_reason
+      )}
+    </Text>
   )
 }
 
@@ -59,6 +76,7 @@ export function DevBuildCard({
   logPath,
   running,
   ended,
+  off,
   disabled,
   start,
   cancel,
@@ -101,7 +119,20 @@ export function DevBuildCard({
         </Button>
       </Box>
       {running && <RunningLine {...running} />}
-      {ended && <ResultLine {...ended} checking={checking} />}
+      {(off || ended) && (
+        <Box
+          data-mock-part="status"
+          display="flex"
+          flexDirection="column"
+          gap="2"
+          fontSize="sm"
+          // Alone, the part is the error itself.
+          color={ended ? undefined : "tone.deadlocked.fg"}
+        >
+          {off && <OffLine {...off} />}
+          {ended && <ResultLine {...ended} checking={checking} />}
+        </Box>
+      )}
       {readError && (
         <Text role="alert" color="tone.deadlocked.fg">
           {`Could not read the Dev build: ${readError}`}

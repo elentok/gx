@@ -1,7 +1,13 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react"
 import { ConnectionContext, RESYNC_EVENT } from "../connection"
 import { useDev } from "../dev"
-import { EventDevBuildChanged, EventDevChanged, type DevBuildStatus } from "../generated/server"
+import {
+  EventDevBuildChanged,
+  EventDevChanged,
+  ReasonDevBuildTargetMismatch,
+  ReasonDevBuildTargetUnknown,
+  type DevBuildStatus,
+} from "../generated/server"
 import { useLatest } from "../hooks"
 import type { FetchDevBuild, PostDevBuildCancel, PostDevBuildStart } from "./api"
 
@@ -17,9 +23,15 @@ export function useDevBuild(
 ) {
   const conn = useContext(ConnectionContext)
   const dev = useDev()
-  // `readAt` is on the monotonic clock: when `status` arrived.
-  const [read, setRead] = useState<{ status?: DevBuildStatus; readAt?: number; error?: string }>({})
-  const [message, setMessage] = useState<string>()
+  // `readAt` is on the monotonic clock: when `status` arrived. `n` numbers the read that brought it.
+  const [read, setRead] = useState<{
+    status?: DevBuildStatus
+    readAt?: number
+    n?: number
+    error?: string
+  }>({})
+  // A message with `staleFrom` is dropped once the read of that number, or a later one, succeeds.
+  const [message, setMessage] = useState<{ text: string; staleFrom?: number }>()
   const [starting, setStarting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
   const fetcher = useLatest(fetchBuild)
@@ -37,7 +49,7 @@ export function useDevBuild(
     fetcher.current().then(
       (status) => {
         const readAt = performance.now()
-        apply(() => ({ status, readAt }))
+        apply(() => ({ status, readAt, n }))
       },
       (e) => apply((prev) => ({ ...prev, error: errorText(e) })),
     )
@@ -73,11 +85,18 @@ export function useDevBuild(
     try {
       const res = await post()
       if (res.refused) {
-        setMessage(res.message || `The ${verb} was refused.`)
+        // The next read says why Build is off itself, so a target refusal would show twice, or
+        // stay after the target changed back.
+        const target =
+          res.reason === ReasonDevBuildTargetUnknown || res.reason === ReasonDevBuildTargetMismatch
+        setMessage({
+          text: res.message || `The ${verb} was refused.`,
+          staleFrom: target ? sent.current + 1 : undefined,
+        })
         refetch()
       }
     } catch (e) {
-      setMessage(`Could not ${verb} the build: ${errorText(e)}`)
+      setMessage({ text: `Could not ${verb} the build: ${errorText(e)}` })
       refetch()
     } finally {
       setBusy(false)
@@ -87,11 +106,13 @@ export function useDevBuild(
   const { status, readAt = 0, error } = read
   const running =
     status?.state === "running" ? { durationMs: status.duration_ms ?? 0, readAt } : undefined
+  const stale = message?.staleFrom !== undefined && (read.n ?? 0) >= message.staleFrom
   return {
     visible: status ? !!status.checkout || !!running : dev.has_checkout,
     checkout: status ? status.checkout : dev.checkout,
     readError: error,
-    message,
+    message: stale ? undefined : message?.text,
+    off: !running && status?.off_code ? status : undefined,
     buildId: status?.build_id,
     output: status?.output,
     logPath: status?.log_path,
@@ -100,7 +121,7 @@ export function useDevBuild(
       status && status.state !== "idle" && status.state !== "running"
         ? { ...status, readAt }
         : undefined,
-    disabled: running ? cancelling : !status || !!error || starting,
+    disabled: running ? cancelling : !status || !!status.off_code || !!error || starting,
     start: () => send("start", startBuild, setStarting),
     cancel: () => send("cancel", cancelBuild, setCancelling),
   }

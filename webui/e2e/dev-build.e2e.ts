@@ -338,6 +338,49 @@ test("225. Dev build succeeds", async ({ page, start }) => {
   })
 })
 
+// The server runs a real `go list` call (the fixture's fake `go`) for the target check;
+// DevBuildOff.test.tsx covers the texts alone.
+test("228. Dev build off", async ({ page, start }) => {
+  const offLine = () => dialog(page).getByRole("alert").filter({ hasText: "Build is off." })
+
+  await test.step("a differing target names both paths and keeps Build off", async () => {
+    const fixture = await start("dev-build", { shape: "mismatch" })
+    await openDialog(page)
+    const status = JSON.parse(await fixture.cli("server", "build", "status", "--json"))
+    expect(status.install_target).not.toBe(status.restart_binary)
+    await expect(offLine()).toHaveText(
+      `Build is off. make install writes to ${status.install_target}, but a restart starts ${status.restart_binary}.`,
+    )
+    await expect(buildButton(page)).toBeDisabled()
+    await expect(restartButton(page)).toBeEnabled()
+    const run = await fixture.cliStart("server", "build", "--json").done
+    expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "target-mismatch" })
+  })
+
+  await test.step("an unknown target keeps the failed build readable below the reason", async () => {
+    const fixture = await start("dev-build")
+    await fixture.setBuildControl("make.out", "compile boom")
+    await openDialog(page)
+    await buildButton(page).click()
+    await expect.poll(() => buildState(fixture)).toBe("running")
+    await fixture.setBuildControl("make.exit", "2")
+    const failed = dialog(page).getByText(/^Build failed after .*\(exit code 2\)\.$/)
+    await expect(failed).toBeVisible()
+    await closeDialog(page)
+
+    // The break sends no event, so the dialog learns it when it reads on open.
+    await fixture.setBuildControl("go.fail", "go: broken go.mod")
+    await openDialog(page)
+    await expect(offLine()).toContainText("gx cannot find where make install writes")
+    await expect(offLine()).toContainText("go: broken go.mod")
+    await expect(dialog(page).getByRole("button", nav("Build again"))).toBeDisabled()
+    await expect(failed).toBeVisible()
+    await expect(dialog(page).getByRole("region", { name: "Build output" })).toContainText(
+      "compile boom",
+    )
+  })
+})
+
 // The server owns the build across a closed dialog, a reload and a second page that follows it over
 // SSE; RestartDialog.test.tsx covers each label alone.
 test("224. Dev build runs", async ({ page, context, start }) => {
