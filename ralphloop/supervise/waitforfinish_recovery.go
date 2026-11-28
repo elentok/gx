@@ -114,7 +114,7 @@ func DwellThenPauseBlocked(d deps.Deps, p LaunchParams, runner agentrunner.Choic
 		how = "answer it with `gx server agents answer`, or in the pane"
 	}
 	if runner == agentrunner.ChoicePTY {
-		how = "press Approve or Deny on the card, press Retry when it has no card, answer with `gx server agents answer`, or type in the Agents tab live panel"
+		how = "press Approve or Deny on the card, press Show screen to type to the agent, press Retry when it has no card, or answer with `gx server agents answer`"
 	}
 	reason = fmt.Sprintf("%s is blocked on a prompt gx did not send; %s", p.Label, how)
 	if st.BlockedReason != "" {

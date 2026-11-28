@@ -839,8 +839,8 @@ func TestWaitIterationFinished_DwellingRunnersPauseOnlyIfStillBlocked(t *testing
 		runner agentrunner.Choice
 		want   []string
 	}{
-		{"pty claude", agent.AgentClaude, agentrunner.ChoicePTY, []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
-		{"pty codex", agent.AgentCodex, agentrunner.ChoicePTY, []string{"Approve", "Retry", "gx server agents answer", "Agents tab live panel"}},
+		{"pty claude", agent.AgentClaude, agentrunner.ChoicePTY, []string{"Approve", "card", "Retry", "gx server agents answer", "Show screen"}},
+		{"pty codex", agent.AgentCodex, agentrunner.ChoicePTY, []string{"Approve", "card", "Retry", "gx server agents answer", "Show screen"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name+" still blocked", func(t *testing.T) {

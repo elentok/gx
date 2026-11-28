@@ -44,7 +44,10 @@ function CardSheet({
   refetch,
   hold,
   aboveBanner,
+  onScreen,
 }: {
+  /** The chat owns the screen, as a released card unmounts this sheet. */
+  onScreen: () => void
   session: SessionInfo
   card: QuestionCard
   /** A failure banner shows under the card. */
@@ -60,7 +63,6 @@ function CardSheet({
   const [error, setError] = useState("")
   // Codex typed some keys and stopped: another Submit would type the rest on top of them.
   const [stopped, setStopped] = useState(() => stoppedCalls.has(card.id))
-  const [screen, setScreen] = useState(false)
   const cards = sheetCardsOf(card)
   // With the composer hidden, the card takes what the keyboard leaves instead of half the layout viewport.
   const typing = useTypingInSheet()
@@ -121,6 +123,7 @@ function CardSheet({
         hold(false)
         clear()
         refetch()
+        if (extra?.release) onScreen()
       }
     } catch {
       setError("Could not send the answer. Try again.")
@@ -157,7 +160,7 @@ function CardSheet({
         flexWrap="wrap"
       >
         {claude && error && (
-          <Button emphasis="ghost" tone="muted" onClick={() => setScreen(true)}>
+          <Button emphasis="ghost" tone="muted" onClick={onScreen}>
             Show screen
           </Button>
         )}
@@ -168,7 +171,7 @@ function CardSheet({
             disabled={pending}
             onClick={() => send([], { release: true })}
           >
-            Answer in the terminal
+            Answer on screen
           </Button>
         )}
         {dismissable && (
@@ -184,9 +187,6 @@ function CardSheet({
           Submit
         </Button>
       </Box>
-      {screen && (
-        <ScreenModal target={session.id} session={session} onClose={() => setScreen(false)} />
-      )}
     </Box>
   )
 }
@@ -232,6 +232,8 @@ export function AgentChat({
   const tail = tailCard(session)
   const listed = chat.questions[0]
   const { card, hold } = useSheetCard(session, listed)
+  // By session id, so switching chats does not carry an open screen over.
+  const [screenFor, setScreenFor] = useState<string>()
   const banner = failure && !sheetCoversBlock(failure.kind, listed) ? failure : undefined
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
@@ -267,6 +269,14 @@ export function AgentChat({
             refetch={refetch}
             hold={hold}
             aboveBanner={!!banner}
+            onScreen={() => setScreenFor(session.id)}
+          />
+        )}
+        {screenFor === session.id && (
+          <ScreenModal
+            target={session.id}
+            session={session}
+            onClose={() => setScreenFor(undefined)}
           />
         )}
         <SessionNotices session={session} />

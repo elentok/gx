@@ -10,8 +10,7 @@ type Answer = "Close dialog" | "Deny" | "Allow once"
 
 const DECISIONS = { Deny: "deny", "Allow once": "allow" } as const
 
-const CLOSE_HELP = "Close dialog sends Esc. Use Screen to pick an option instead."
-export const GX_HELP = "Open it in gx, Agents tab."
+const CLOSE_HELP = "Close dialog sends Esc. Use Show screen to pick an option instead."
 const ASKS_PERMISSION = "The session asks for permission."
 
 /** Esc closes a dialog or cancels a question. A permission prompt has its own answers. */
@@ -48,8 +47,8 @@ export const isBlockedWhy = (why?: string): why is BlockedWhy =>
 
 /** The server's refusal texts are generic; these say what to do instead. */
 const PERMISSION_REFUSALS: Record<string, string> = {
-  "not-approvable": "This request needs a real answer. Use the key bar in Screen.",
-  "not-delivered": "The answer did not reach the session. Check Screen.",
+  "not-approvable": "This request needs a real answer. Use the key bar in Show screen.",
+  "not-delivered": "The answer did not reach the session. Check Show screen.",
   "request-changed": "The session asks for something else now. Read the new prompt, then answer.",
   "not-blocked": "The session is not waiting for permission any more.",
 }
@@ -150,7 +149,7 @@ export function BlockedNotice({
         }}
       >
         <Button type="button" emphasis="secondary" onClick={onScreen}>
-          Screen
+          Show screen
         </Button>
         {answers.map((name) => (
           <Button

@@ -213,7 +213,7 @@ test("a Blocked Queue agent's Screen offers Enable typing, with no Type field be
     failure: { kind: "blocked", label: "Blocked" },
   })
   render([blocked], "/agents/s-1", true, chatOf(chat()))
-  fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Show screen" }))
   expect(await screen.findByRole("button", { name: "Enable typing" })).toBeTruthy()
   expect(screen.queryByRole("textbox", { name: "Text to type" })).toBeNull()
 })

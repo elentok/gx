@@ -1,4 +1,4 @@
-import { Box, chakra, Text } from "@chakra-ui/react"
+import { Box, chakra } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
@@ -21,6 +21,7 @@ import {
   visibleFailure,
   type FailureActions,
 } from "./FailureBanner"
+import { NoChatNotice } from "./NoChatNotice"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { QuestionSheet } from "./QuestionSheet"
 import { isAnswered } from "../ui/question-sheet/round"
@@ -419,9 +420,11 @@ export function DesignChat({
         {failure && !needsTranscript(failure) && (
           <FailureBanner failure={failure} session={session} {...actions} />
         )}
-        <Text color="text.muted" fontSize="sm">
-          Chat works for Claude and Codex sessions only. Open it in gx, Agents tab.
-        </Text>
+        <NoChatNotice
+          text="Chat works for Claude and Codex sessions only."
+          session={session}
+          fetchScreen={actions.fetchScreen}
+        />
         <FooterLine session={session} />
       </>
     )

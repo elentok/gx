@@ -220,7 +220,7 @@ test.each([
     kind: "blocked",
     over: { status: { state: "blocked" } },
     label: "Waiting at a prompt in the terminal",
-    buttons: ["Screen"],
+    buttons: ["Show screen"],
   },
   {
     kind: "rate-limit",
@@ -344,7 +344,7 @@ const failureCases: {
     kind: "blocked",
     over: { status: { state: "blocked" } },
     label: "Waiting at a prompt in the terminal",
-    buttons: ["Screen"],
+    buttons: ["Show screen"],
     sendOff: true,
   },
   {

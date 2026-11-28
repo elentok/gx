@@ -288,7 +288,7 @@ test.each([
 ])("%s shows exactly its actions", async (_name, card, want) => {
   render(session(), chat({ questions: [card] }))
   await screen.findByText(/Pick one\?/)
-  expect(has("Answer in the terminal")).toBe(want.release)
+  expect(has("Answer on screen")).toBe(want.release)
   expect(has("Dismiss")).toBe(want.dismiss)
   expect(!!screen.queryByRole("button", { name: /^Note on question/ })).toBe(want.note)
 })
@@ -303,7 +303,7 @@ test("a Queue agent's permission card has no Dismiss and no note, and sends the 
   render(session({ queue: true }), chat({ questions: [card] }), post)
   await screen.findByText(/Pick one\?/)
   expect(has("Dismiss")).toBe(false)
-  expect(has("Answer in the terminal")).toBe(false)
+  expect(has("Answer on screen")).toBe(false)
   expect(screen.queryByRole("button", { name: /^Note on question/ })).toBeNull()
   fireEvent.click(screen.getByRole("button", { name: /Deny/ }))
   fireEvent.click(submitButton())
@@ -333,15 +333,23 @@ test("Dismiss posts an answer with no pick", async () => {
   expect(refetch).toHaveBeenCalled()
 })
 
-test("Answer in the terminal posts a release", async () => {
-  const post = vi.fn(async () => ({ refused: false }) as SessionResult)
+test.each([
+  ["accepted", { refused: false }, true],
+  ["refused", { refused: true, message: "No." }, false],
+])("Answer on screen posts a release; %s", async (_name, result, opens) => {
+  const post = vi.fn(async () => result as SessionResult)
   render(session(), chat({ questions: [sourceCard("claude-dialog")] }), post)
   await screen.findByText(/Pick one\?/)
-  fireEvent.click(screen.getByRole("button", { name: "Answer in the terminal" }))
+  fireEvent.click(screen.getByRole("button", { name: "Answer on screen" }))
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
   expect(post).toHaveBeenCalledWith(
     expect.objectContaining({ source: "claude-dialog", release: true }),
   )
+  if (opens) expect(await screen.findByRole("dialog", { name: "Screen" })).toBeTruthy()
+  else {
+    expect((await screen.findByRole("alert")).textContent).toBe("No.")
+    expect(screen.queryByRole("dialog", { name: "Screen" })).toBeNull()
+  }
 })
 
 /** A hook card with one preview question and one plain question, as the server sends them. */
@@ -512,7 +520,7 @@ test("a screen preview card has a note, Chat about this, Dismiss and Submit only
   expect(screen.getByRole("button", { name: "Note on question 1" })).toBeTruthy()
   expect(has("Dismiss")).toBe(true)
   expect(has("Submit")).toBe(true)
-  expect(has("Answer in the terminal")).toBe(false)
+  expect(has("Answer on screen")).toBe(false)
   fireEvent.click(screen.getByRole("button", { name: "Chat about this" }))
   await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
   expect(post).toHaveBeenCalledWith(
@@ -778,7 +786,7 @@ const BUTTONS: [string, string[]][] = [
   ["ended", ["Restore"]],
   ["auth", ["Retry"]],
   ["stalled", ["Screen"]],
-  ["blocked", ["Screen"]],
+  ["blocked", ["Show screen"]],
   ["rate-limit", []],
 ]
 

@@ -4,7 +4,7 @@ import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { hasChat, useSessionChat, type FetchChat } from "../design/chat"
 import { FailureBanner, needsTranscript, visibleFailure } from "../design/FailureBanner"
-import { ScreenModal } from "../design/ScreenModal"
+import { NoChatNotice } from "../design/NoChatNotice"
 import type { FetchScreen } from "../design/screen"
 import { switchRunning } from "../design/modelSwitch"
 import { useTypingInSheet } from "../design/useTypingInSheet"
@@ -95,41 +95,18 @@ function SessionHeader({
   )
 }
 
-/** A non-Claude session has no transcript, so its screen is the only thing to read. */
 function NoChat({ session, fetchScreen }: { session: SessionInfo; fetchScreen?: FetchScreen }) {
-  const [screen, setScreen] = useState(false)
   const failure = visibleFailure(session.failure)
   return (
     <>
       {failure && !needsTranscript(failure) && (
         <FailureBanner failure={failure} session={session} newSession={false} address="" />
       )}
-      <Box
-        display="flex"
-        alignItems="center"
-        justifyContent="space-between"
-        gap="3"
-        flexWrap="wrap"
-        borderWidth="1px"
-        borderRadius="box"
-        px="3"
-        py="2"
-      >
-        <Text color="text.muted" fontSize="sm">
-          Chat works for Claude and Codex chats only.
-        </Text>
-        <Button emphasis="secondary" onClick={() => setScreen(true)}>
-          Show screen
-        </Button>
-        {screen && (
-          <ScreenModal
-            target={session.id}
-            fetcher={fetchScreen}
-            session={session}
-            onClose={() => setScreen(false)}
-          />
-        )}
-      </Box>
+      <NoChatNotice
+        text="Chat works for Claude and Codex chats only."
+        session={session}
+        fetchScreen={fetchScreen}
+      />
     </>
   )
 }

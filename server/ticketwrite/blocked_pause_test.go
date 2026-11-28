@@ -72,7 +72,7 @@ func TestBlockedPause_PTYDwellPausesOnlyIfStillBlocked(t *testing.T) {
 			}
 			return reason != ""
 		})
-		for _, want := range []string{"Approve", "Retry"} {
+		for _, want := range []string{"Approve", "card", "Show screen", "Retry"} {
 			if !strings.Contains(reason, want) {
 				t.Errorf("reason %q lacks %q", reason, want)
 			}

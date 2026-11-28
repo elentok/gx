@@ -571,12 +571,10 @@ test("a new conversation drops a decoded archive", async () => {
 test("a harness with no chat shows the fixed text and loads no chat", async () => {
   const fetchChat = vi.fn<FetchChat>(okChat(chatOf([])))
   renderChat([session({ harness: "other" })], fetchChat)
-  expect(
-    await screen.findByText(
-      "Chat works for Claude and Codex sessions only. Open it in gx, Agents tab.",
-    ),
-  ).toBeTruthy()
+  expect(await screen.findByText("Chat works for Claude and Codex sessions only.")).toBeTruthy()
   expect(fetchChat).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
+  expect(await screen.findByRole("dialog", { name: "Screen" })).toBeTruthy()
 })
 
 test("the NoChat notice still shows the model, never a badge", async () => {

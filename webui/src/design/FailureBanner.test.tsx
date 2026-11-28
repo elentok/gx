@@ -138,7 +138,7 @@ test.each([
   ["auth", "blocked", "Signed out", ["Retry"], false],
   ["rate-limit", "blocked", "Rate limited", [], false],
   ["stalled", "working", "Stalled", ["Screen", "New session"], false],
-  ["blocked", "blocked", "Blocked", ["Screen"], false],
+  ["blocked", "blocked", "Blocked", ["Show screen"], false],
 ])(
   "a %s failure shows its label, text and buttons",
   async (kind, state, label, buttons, replaces) => {
@@ -273,13 +273,13 @@ test("another refusal keeps Restore and shows its message", async () => {
   expect(buttonsOf(await banner())).toEqual(["Restore", "New session"])
 })
 
-test("Screen shows the rows and Refresh fetches them again", async () => {
+test("Show screen shows the rows and Refresh fetches them again", async () => {
   const fetchRows = vi
     .fn<FetchScreen>()
     .mockResolvedValueOnce({ kind: "ok", detail: { rows: ["first row", "second"] } })
     .mockResolvedValueOnce({ kind: "ok", detail: { rows: ["changed row"] } })
   render(session("blocked", { kind: "blocked", label: "Blocked" }), { screen: fetchRows })
-  fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Show screen" }))
   const dialog = await screen.findByRole("dialog", { name: "Screen" })
   await within(dialog).findByText(/first row/)
   expect(fetchRows).toHaveBeenCalledWith("s-a")
@@ -291,7 +291,7 @@ test("Screen shows the rows and Refresh fetches them again", async () => {
 test("the Screen of a Blocked session has the key bar; a Queue agent's offers Enable typing first", async () => {
   const blocked = session("blocked", { kind: "blocked", label: "Blocked" })
   render(blocked, { screen: async () => ({ kind: "ok", detail: { rows: ["r"] } }) })
-  fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Show screen" }))
   expect(
     within(await screen.findByRole("dialog", { name: "Screen" })).getByRole("button", {
       name: "Esc",
@@ -302,7 +302,7 @@ test("the Screen of a Blocked session has the key bar; a Queue agent's offers En
     { ...blocked, queue: true },
     { screen: async () => ({ kind: "ok", detail: { rows: ["r"] } }) },
   )
-  fireEvent.click(await screen.findByRole("button", { name: "Screen" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Show screen" }))
   const dialog = await screen.findByRole("dialog", { name: "Screen" })
   expect(within(dialog).getByRole("button", { name: "Enable typing" })).toBeTruthy()
   expect(within(dialog).queryByRole("button", { name: "Esc" })).toBeNull()
@@ -341,11 +341,11 @@ const blockedOn = (why: string, queue = false): SessionInfo => ({
 })
 
 test.each([
-  ["dialog", false, ["Screen", "Close dialog"]],
-  ["question", false, ["Screen", "Close dialog"]],
-  ["permission", false, ["Screen"]],
-  ["error", false, ["Screen"]],
-  ["dialog", true, ["Screen"]],
+  ["dialog", false, ["Show screen", "Close dialog"]],
+  ["question", false, ["Show screen", "Close dialog"]],
+  ["permission", false, ["Show screen"]],
+  ["error", false, ["Show screen"]],
+  ["dialog", true, ["Show screen"]],
 ])("a Blocked %s (queue %s) shows %j", (why, queue, buttons) => {
   renderBanner(
     blockedOn(why, queue),
@@ -357,6 +357,9 @@ test.each([
 test("Close dialog posts Esc only while Blocked", async () => {
   const keys = vi.fn<PostKeys>(async () => ({}))
   renderBanner(blockedOn("dialog"), keys)
+  expect(
+    screen.getByText("Close dialog sends Esc. Use Show screen to pick an option instead."),
+  ).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "Close dialog" }))
   await waitFor(() =>
     expect(keys).toHaveBeenCalledWith({ id: "s-a", key: "esc", only_blocked: true }),
@@ -410,22 +413,22 @@ const region = () => screen.getByRole("region", { name: "Session failure" })
 const prompt = (kind = "prompt", request_id = "r1"): FetchPermission =>
   vi.fn(async () => ({ kind, text: "Run rm -rf build?", request_id }))
 
-test("a permission notice shows the prompt text with Screen, Deny and Allow once", async () => {
+test("a permission notice shows the prompt text with Show screen, Deny and Allow once", async () => {
   const read = prompt()
   renderPermission(read)
   expect(await screen.findByText(/Run rm -rf build\?/)).toBeTruthy()
-  expect(buttonsOf(region())).toEqual(["Screen", "Deny", "Allow once"])
+  expect(buttonsOf(region())).toEqual(["Show screen", "Deny", "Allow once"])
   expect(read).toHaveBeenCalledTimes(1)
 })
 
 test.each([false, true])(
-  "a Codex permission block (queue %s) shows only the headline and Screen",
+  "a Codex permission block (queue %s) shows only the headline and Show screen",
   async (queue) => {
     const read = prompt()
     renderPermission(read, undefined, queue, "codex")
     expect(region().textContent).toContain("The session asks for permission.")
     await Promise.resolve()
-    expect(buttonsOf(region())).toEqual(["Screen"])
+    expect(buttonsOf(region())).toEqual(["Show screen"])
     expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab|rm -rf/)
     expect(read).not.toHaveBeenCalled()
   },
@@ -451,23 +454,23 @@ test.each<[string, FetchPermission]>([
   ["an unreadable prompt", async () => ({ kind: "unreadable", text: "", request_id: "" })],
   ["a read with no answer", async () => undefined],
   ["a failed read", () => Promise.reject(new Error("offline"))],
-])("%s shows a plain notice with Screen only", async (_, fetch) => {
+])("%s shows a plain notice with Show screen only", async (_, fetch) => {
   const read = vi.fn(fetch)
   renderPermission(read)
   await act(async () => {})
   expect(read).toHaveBeenCalledTimes(1)
   expect(region().textContent).toContain("The session asks for permission.")
-  expect(buttonsOf(region())).toEqual(["Screen"])
+  expect(buttonsOf(region())).toEqual(["Show screen"])
   expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab/)
 })
 
-test("a plan approval offers Screen and Close dialog instead", async () => {
+test("a plan approval offers Show screen and Close dialog instead", async () => {
   renderPermission(prompt("plan"))
   await screen.findByRole("button", { name: "Close dialog" })
-  expect(buttonsOf(region())).toEqual(["Screen", "Close dialog"])
+  expect(buttonsOf(region())).toEqual(["Show screen", "Close dialog"])
 })
 
-const closeHelp = "Close dialog sends Esc. Use Screen to pick an option instead."
+const closeHelp = "Close dialog sends Esc. Use Show screen to pick an option instead."
 const unread: FetchPermission = () => new Promise(() => {})
 
 test.each([
@@ -492,13 +495,13 @@ test.each([
 
 test("an unread permission notice says it asks for permission and nothing else", () => {
   renderPermission(unread)
-  expect(region().textContent).toBe("Blocked. The session asks for permission.Screen")
+  expect(region().textContent).toBe("Blocked. The session asks for permission.Show screen")
 })
 
-test("a Queue agent keeps Screen only and reads nothing", () => {
+test("a Queue agent keeps Show screen only and reads nothing", () => {
   const read = prompt()
   renderPermission(read, undefined, true)
-  expect(buttonsOf(region())).toEqual(["Screen"])
+  expect(buttonsOf(region())).toEqual(["Show screen"])
   expect(read).not.toHaveBeenCalled()
 })
 
@@ -507,10 +510,10 @@ test.each([
   ["question", "The session asks a question and waits for a key."],
   ["dialog", "The session shows a dialog and waits for a key."],
   ["error", "Waiting at a prompt in the terminal"],
-])("a Queue agent's %s block offers the screen only", (why, headline) => {
+])("a Queue agent's %s block offers Show screen only", (why, headline) => {
   renderBanner(blockedOn(why, true), vi.fn<PostKeys>())
   expect(region().textContent).toContain(headline)
-  expect(buttonsOf(region())).toEqual(["Screen"])
+  expect(buttonsOf(region())).toEqual(["Show screen"])
   expect(region().textContent).not.toMatch(/TUI|Agents tab|Close dialog|Allow once/)
 })
 

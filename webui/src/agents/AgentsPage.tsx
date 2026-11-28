@@ -49,7 +49,7 @@ function EmptyState({ empty, onNew }: { empty: boolean; onNew: () => void }) {
       </Heading>
       <Text color="text.muted" maxW="42ch">
         {empty ? (
-          "Chats you start here or in the gx Agents tab show up in the sidebar."
+          "Chats you start here show up in the sidebar."
         ) : (
           <>
             Choose a chat in the sidebar, or press{" "}

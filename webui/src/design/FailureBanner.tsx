@@ -14,7 +14,7 @@ import {
 import { ReasonStale } from "../ticket/answer"
 import { Button } from "../ui/button/Button"
 import { BannerFrame } from "./BannerFrame"
-import { BlockedNotice, GX_HELP, isBlockedWhy } from "./BlockedNotice"
+import { BlockedNotice, isBlockedWhy } from "./BlockedNotice"
 import { postKeys, type PostKeys } from "./keys"
 import { fetchPermission, type FetchPermission } from "./permission"
 import { postResumeSession, stateToken, type OpenFlow, type ResumeSession } from "./open"
@@ -35,14 +35,14 @@ export const visibleFailure = (f?: SessionFailure, done?: boolean) =>
 export const needsTranscript = (f: SessionFailure) =>
   f.kind === FailureKindAuth || f.kind === FailureKindStalled
 
-type ButtonName = "Restore" | "New session" | "Screen" | "Retry"
+type ButtonName = "Restore" | "New session" | "Screen" | "Show screen" | "Retry"
 
 const BUTTONS: Record<string, ButtonName[]> = {
   [FailureKindCrashed]: ["Restore", "New session"],
   [FailureKindEnded]: ["Restore", "New session"],
   [FailureKindAuth]: ["Retry"],
   [FailureKindStalled]: ["Screen", "New session"],
-  [FailureKindBlocked]: ["Screen"],
+  [FailureKindBlocked]: ["Show screen"],
 }
 
 export interface FailureActions {
@@ -127,6 +127,7 @@ export function FailureBanner({
         startNew(run, address, session, open)
         break
       case "Screen":
+      case "Show screen":
         setScreen(true)
         break
       case "Retry":
@@ -175,11 +176,6 @@ export function FailureBanner({
               {failure.label}
             </Text>
             {failure.text && <Text fontSize="sm">{failure.text}</Text>}
-            {failure.kind === FailureKindBlocked && !session.queue && (
-              <Text fontSize="sm" color="text.muted">
-                {GX_HELP}
-              </Text>
-            )}
           </Box>
           {buttons.length > 0 && (
             <Box display="flex" gap="2" flex="none">

@@ -40,6 +40,8 @@ test.each([
   stubNewSession()
   render(sessions, "/agents", true, entryOptions)
   expect(await screen.findByText(text)).toBeTruthy()
+  if (!sessions.length)
+    expect(screen.getByText("Chats you start here show up in the sidebar.")).toBeTruthy()
   fireEvent.click(screen.getByRole("button", { name: "New chat" }))
   expect(await screen.findByRole("dialog", { name: "New chat" })).toBeTruthy()
 })
