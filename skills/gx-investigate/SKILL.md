@@ -137,7 +137,9 @@ entry to gotchas.md only if the fix is merged.
 
 [gotchas.md](gotchas.md) is a running list of previously-diagnosed bugs, one line each, pointing at
 the commit that fixed them. Check it before starting — the report in front of you may already be
-solved.
+solved. It is long, so never read it whole, even when no catalog entry matched: `rg -i` it for the
+symptom (the error text, pause reason or screen message), then read only the entries around the
+hits.
 
 After you diagnose (and, elsewhere, fix) a bug through this process, append one line + the fixing
 commit to gotchas.md yourself. Don't re-explain what the linked commit already documents. Never

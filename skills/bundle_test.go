@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/skills/skilltext"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
@@ -891,6 +892,17 @@ func TestBundleToolWording(t *testing.T) {
 func TestInvestigateNamesCodexSessionLookup(t *testing.T) {
 	raw := readFile(t, "gx-investigate/SKILL.md")
 	for _, want := range []string{"gx codex doctor", "sessions/", "rollout-"} {
+		if !strings.Contains(raw, want) {
+			t.Errorf("gx-investigate/SKILL.md must name %q", want)
+		}
+	}
+}
+
+// TestInvestigateSearchesGotchas pins that gx-investigate has agents search the
+// long gotchas list instead of reading all of it.
+func TestInvestigateSearchesGotchas(t *testing.T) {
+	raw := skilltext.NormalizeSpace(readFile(t, "gx-investigate/SKILL.md"))
+	for _, want := range []string{"`rg -i`", "[gotchas.md](gotchas.md)"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("gx-investigate/SKILL.md must name %q", want)
 		}
