@@ -43,16 +43,28 @@ const dismissFirst = () => fireEvent.click(screen.getAllByRole("button", { name:
 
 test("each kind shows its own fixed text", () => {
   expect(untrusted).not.toBe(noticeText[SessionNoticeNoComposerMarker])
-  renderThemed(<SessionNotices session={session(both)} />)
+  renderThemed(<SessionNotices session={session(both)} onScreen={() => {}} />)
   expect(screen.getByText(untrusted)).toBeTruthy()
   expect(screen.getByText(noticeText[SessionNoticeNoComposerMarker])).toBeTruthy()
+})
+
+test("only the missing input box notice offers Show screen", () => {
+  const onScreen = vi.fn()
+  renderThemed(<SessionNotices session={session(both)} onScreen={onScreen} />)
+  expect(noticeText[SessionNoticeNoComposerMarker]).toContain("see the screen")
+  expect(noticeText[SessionNoticeNoComposerMarker]).not.toContain("terminal")
+  const buttons = screen.getAllByRole("button", { name: "Show screen" })
+  expect(buttons).toHaveLength(1)
+  expect(buttons[0].parentElement?.textContent).toContain(noticeText[SessionNoticeNoComposerMarker])
+  fireEvent.click(buttons[0])
+  expect(onScreen).toHaveBeenCalledTimes(1)
 })
 
 test("dismiss posts the id and kind, and the session data decides what shows", async () => {
   const fetch = stubFetch(200, "{}")
   const themed = (notices: string[]) => (
     <ChakraProvider value={system}>
-      <SessionNotices session={session(notices)} />
+      <SessionNotices session={session(notices)} onScreen={() => {}} />
     </ChakraProvider>
   )
   const view = render(themed(both))
@@ -73,13 +85,13 @@ test.each([
   ["a refused", 200, '{"refused":true,"message":"no session s-a"}', "no session s-a"],
 ])("%s dismiss keeps the notice and says why", async (_name, status, body, why) => {
   stubFetch(status, body)
-  renderThemed(<SessionNotices session={session(both)} />)
+  renderThemed(<SessionNotices session={session(both)} onScreen={() => {}} />)
   dismissFirst()
   expect((await screen.findByRole("alert")).textContent).toBe(why)
   expect(screen.getByText(untrusted)).toBeTruthy()
 })
 
 test("no notices, or an unknown kind, shows nothing", () => {
-  renderThemed(<SessionNotices session={session(["from-the-future"])} />)
+  renderThemed(<SessionNotices session={session(["from-the-future"])} onScreen={() => {}} />)
   expect(screen.queryByRole("status")).toBeNull()
 })

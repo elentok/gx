@@ -281,7 +281,7 @@ export function AgentChat({
             onClose={() => setScreenFor(undefined)}
           />
         )}
-        <SessionNotices session={session} />
+        <SessionNotices session={session} onScreen={() => setScreenFor(session.id)} />
         {!failure && tail === "blocking" && <BlockingCard session={session} onDone={refetch} />}
         {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={refetch} />}
         {banner && (

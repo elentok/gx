@@ -13,11 +13,17 @@ export const noticeText: Record<string, string> = {
   [SessionNoticeUntrustedRead]:
     "gx typed while the terminal was still redrawing after a resize. Check that the prompt landed as you meant it.",
   [SessionNoticeNoComposerMarker]:
-    "The first prompt was sent without seeing the agent's input box. If it looks wrong, check the terminal.",
+    "The first prompt was sent without seeing the agent's input box. If it looks wrong, see the screen.",
 }
 
 /** The session's non-blocking terminal issues. Dismiss removes one on the server, so the session data alone decides what shows. */
-export function SessionNotices({ session }: { session: SessionInfo }) {
+export function SessionNotices({
+  session,
+  onScreen,
+}: {
+  session: SessionInfo
+  onScreen: () => void
+}) {
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
   const problem = refusal ? refusalText(refusal) : error
   const shown = (session.notices ?? []).filter((k) => noticeText[k])
@@ -29,6 +35,11 @@ export function SessionNotices({ session }: { session: SessionInfo }) {
           <Text fontSize="sm" color="fg.muted" flex="1">
             {noticeText[kind]}
           </Text>
+          {kind === SessionNoticeNoComposerMarker && (
+            <Button emphasis="ghost" tone="muted" onClick={onScreen}>
+              Show screen
+            </Button>
+          )}
           <Button
             emphasis="ghost"
             tone="muted"

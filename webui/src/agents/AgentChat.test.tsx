@@ -10,6 +10,7 @@ import {
   CardSourceClaudeDialog,
   CardSourceCodex,
   CardSourcePermission,
+  SessionNoticeNoComposerMarker,
   type QuestionCard,
   type SessionChatResponse,
   type SessionFailure,
@@ -326,6 +327,13 @@ test("a Blocked Queue agent's permission card offers the session screen", async 
   await screen.findByText(/Pick one\?/)
   fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
   expect(await screen.findByRole("dialog")).toBeTruthy()
+})
+
+test("the missing input box notice opens the session screen", async () => {
+  render(session({ notices: [SessionNoticeNoComposerMarker] }), chat())
+  await screen.findByText("hello there")
+  fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
+  expect(await screen.findByRole("dialog", { name: "Screen" })).toBeTruthy()
 })
 
 test("Dismiss posts an answer with no pick", async () => {
