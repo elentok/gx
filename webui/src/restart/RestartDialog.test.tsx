@@ -443,6 +443,86 @@ describe("RestartDialog during a Dev build", () => {
     expect(queryByText(/^Build(ing)?( |\.)/)).toBeNull()
   })
 
+  const withOutput = (over: Partial<DevBuildStatus> = {}) =>
+    build({
+      state: "running",
+      build_id: "b1",
+      duration_ms: 0,
+      output: ["one", "two"],
+      log_path: "/home/me/logs/b1.log",
+      ...over,
+    })
+  const outputBox = (ui: { queryByRole: (role: string, o: { name: string }) => Element | null }) =>
+    ui.queryByRole("region", { name: "Build output" })
+  const toggle = (ui: { queryByRole: (role: string, o: { name: RegExp }) => Element | null }) =>
+    ui.queryByRole("button", { name: /(Show|Hide) output/ })
+
+  it.each([
+    ["output and a log path", {}, true, true],
+    ["output only", { log_path: undefined }, true, false],
+    ["a log path only", { output: undefined }, false, true],
+  ])("opens the output section with %s", async (_n, over, hasBox, hasPath) => {
+    const ui = await openRunning(withOutput({ output: undefined, log_path: undefined }))
+    expect(toggle(ui)).toBeNull()
+    await ui.answer(withOutput(over))
+    expect(toggle(ui)!.textContent).toBe("▸ Show output")
+    expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("false")
+    expect(outputBox(ui)).toBeNull()
+    expect(ui.queryByText(/Full log/)).toBeNull()
+    fireEvent.click(toggle(ui)!)
+    expect(toggle(ui)!.textContent).toBe("▾ Hide output")
+    expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("true")
+    expect(outputBox(ui)?.textContent).toBe(hasBox ? "one\ntwo" : undefined)
+    expect(ui.queryByText("Full log: /home/me/logs/b1.log") !== null).toBe(hasPath)
+    fireEvent.click(toggle(ui)!)
+    expect(outputBox(ui)).toBeNull()
+    expect(ui.queryByText(/Full log/)).toBeNull()
+  })
+
+  it("keeps the section open through the same build and closes it for a new one", async () => {
+    const ui = await openRunning(withOutput())
+    fireEvent.click(toggle(ui)!)
+    await ui.answer(withOutput({ output: ["one", "two", "three"] }))
+    expect(outputBox(ui)!.textContent).toBe("one\ntwo\nthree")
+    await ui.answer(withOutput({ state: "done", output: ["done"] }))
+    expect(outputBox(ui)!.textContent).toBe("done")
+    await ui.answer(withOutput({ build_id: "b2" }))
+    expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("false")
+    expect(outputBox(ui)).toBeNull()
+  })
+
+  it("holds the shown lines while the reader is scrolled up and the window moves", async () => {
+    let top = 0
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000)
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(180)
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "get").mockImplementation(() => top)
+    vi.spyOn(HTMLElement.prototype, "scrollTop", "set").mockImplementation((v: number) => {
+      top = v
+    })
+    try {
+      const ui = await openRunning(withOutput())
+      fireEvent.click(toggle(ui)!)
+      const box = () => outputBox(ui)!
+      const lines = (...output: string[]) => ui.answer(withOutput({ output }))
+      const scrollTo = (v: number) => {
+        top = v
+        fireEvent.scroll(box())
+      }
+      scrollTo(0)
+      // The last line may still grow, and new ones may follow it.
+      await lines("one", "two more", "three")
+      expect(box().textContent).toBe("one\ntwo more\nthree")
+      await lines("two more", "three", "four")
+      expect(box().textContent).toBe("one\ntwo more\nthree")
+      scrollTo(820)
+      expect(box().textContent).toBe("two more\nthree\nfour")
+      await lines("three", "four", "five")
+      expect(box().textContent).toBe("three\nfour\nfive")
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
   it.each(["the build ends", "the dialog closes"])("stops the timer when %s", async (how) => {
     const { answer, unmount } = await openRunning(running(0))
     expect(vi.getTimerCount()).toBe(1)

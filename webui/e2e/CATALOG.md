@@ -1001,7 +1001,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`dev-build.e2e.ts`** (scenario `dev-build`): **223. Dev build card** (the card's place and checkout path, 390 px,
   Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`);
   - **224. Dev build runs** (two pages follow one build through close, reload and a failing dry run; a second start
-    answers `build-running`);
+    answers `build-running`; "Show output" opens a 180px box at the newest line, which follows appended lines, keeps its
+    place after a scroll to the top and follows again after a scroll to the bottom);
   - **227. Dev build cancel** (cancel stops `make` and a child that ignores SIGTERM, a reopened dialog shows the same
     line, "Build again" starts a new build).
 

@@ -241,6 +241,49 @@ test("224. Dev build runs", async ({ page, context, start }) => {
     await expectRunning(page)
   })
 
+  const output = dialog(page).getByRole("region", { name: "Build output" })
+  let printed = 0
+  /** Lets the held `make` print `n` more lines and returns the last one. */
+  const print = async (n: number) => {
+    printed += n
+    const lines = Array.from({ length: printed }, (_, i) => `output line ${i + 1}.`)
+    await fixture.setBuildControl("make.out", lines.join("\n"))
+    return lines.at(-1)!
+  }
+  const atBottom = async () => {
+    await expect(output).toBeVisible()
+    return output.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight <= 1)
+  }
+  /** Scrolls the box and returns once the page has handled the scroll event. */
+  const scrollOutput = async (to: "top" | "bottom") => {
+    await expect(output).toBeVisible()
+    await output.evaluate(async (el, to) => {
+      el.scrollTop = to === "top" ? 0 : el.scrollHeight
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    }, to)
+  }
+
+  await test.step("the output opens at the newest line and follows it", async () => {
+    const first = await print(40)
+    await dialog(page)
+      .getByRole("button", { name: /Show output/ })
+      .click()
+    await expect(output).toContainText(first)
+    await expect.poll(atBottom).toBe(true)
+    expect((await box(output)).height).toBe(180)
+    await expect(output).toContainText(await print(20))
+    await expect.poll(atBottom).toBe(true)
+  })
+
+  await test.step("a scrolled-up reader keeps the place, until back at the bottom", async () => {
+    await scrollOutput("top")
+    await expect(output).toContainText(await print(20))
+    await expect.poll(() => output.evaluate((el) => el.scrollTop)).toBe(0)
+    await scrollOutput("bottom")
+    await expect(output).toContainText(await print(20))
+    await expect.poll(atBottom).toBe(true)
+  })
+
   await test.step("both pages change when the build ends", async () => {
     await fixture.setBuildControl("make.exit", "0")
     await expectEnded(page)

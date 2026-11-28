@@ -1,6 +1,7 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import { Button } from "../ui/button/Button"
+import { DevBuildOutput } from "./DevBuildOutput"
 import { formatBuildTime } from "./formatBuildTime"
 import type { DevBuild } from "./useDevBuild"
 
@@ -42,6 +43,9 @@ export function DevBuildCard({
   checkout,
   readError,
   message,
+  buildId,
+  output,
+  logPath,
   running,
   ended,
   disabled,
@@ -93,6 +97,7 @@ export function DevBuildCard({
           {message}
         </Text>
       )}
+      <DevBuildOutput key={buildId} lines={output} logPath={logPath} />
     </Box>
   )
 }

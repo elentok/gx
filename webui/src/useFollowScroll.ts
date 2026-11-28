@@ -3,7 +3,8 @@ import { useLayoutEffect, useRef, type UIEvent } from "react"
 // A scrolling box that opens at its newest line and follows the content as it grows, until the reader scrolls
 // up. `ref` goes on the box and `innerRef` on the wrapper inside it that grows with the content. The effect
 // runs once at mount, so attach both on the first render. To start following again, remount the caller.
-export function useFollowScroll() {
+// `onFollow` hears on each scroll whether the box still follows.
+export function useFollowScroll(onFollow?: (following: boolean) => void) {
   const ref = useRef<HTMLDivElement>(null)
   const innerRef = useRef<HTMLDivElement>(null)
   const stuck = useRef(true)
@@ -37,6 +38,7 @@ export function useFollowScroll() {
       stuck.current = false
     lastTop.current = t.scrollTop
     lastHeight.current = t.scrollHeight
+    onFollow?.(stuck.current)
   }
   return { ref, innerRef, onScroll }
 }
