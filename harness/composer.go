@@ -9,11 +9,20 @@ import (
 )
 
 // ClaudeVersion is `claude --version` run under env, "unknown" when it fails.
-// It is for a log line naming the release whose composer was not recognised.
-func ClaudeVersion(env []string) string {
+// It names, in a log or a report, the release gx did not understand.
+func ClaudeVersion(env []string) string { return cliVersion(env, "claude") }
+
+// CodexVersion is ClaudeVersion for Codex.
+func CodexVersion(env []string) string { return cliVersion(env, "codex") }
+
+func cliVersion(env []string, name string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "claude", "--version")
+	// exec finds a bare name on this process's PATH, not on env's.
+	if p := lookPathIn(name, LookupEnv(env, "PATH")); p != "" {
+		name = p
+	}
+	cmd := exec.CommandContext(ctx, name, "--version")
 	cmd.Env = env
 	out, err := cmd.Output()
 	if err != nil {

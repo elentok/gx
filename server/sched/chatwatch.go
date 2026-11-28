@@ -26,6 +26,11 @@ func (l *Launcher) WatchChat(r agentrunner.Runner, sess agentrunner.Session, add
 	}
 	// A change between two watches would otherwise be lost.
 	l.Events.Publish(wire.EventSessionChanged, queue.AgentID(addr))
+	// A block that ended while no watch ran must not hide the next one from the
+	// report.
+	if st, err := r.Status(sess); err == nil && st.State != agentrunner.StateBlocked {
+		l.Blocks.Note(queue.AgentID(addr), false)
+	}
 	over := make(chan struct{})
 	go l.watchDialog(r, sess, addr, replaced, over)
 	go func() {
@@ -78,14 +83,17 @@ func (l *Launcher) watchBlocked(r agentrunner.Runner, sess agentrunner.Session, 
 		}
 		timedOut := errors.Is(err, agentrunner.ErrTimeout)
 		if err != nil && !timedOut {
+			l.Blocks.Note(queue.AgentID(addr), false)
 			return
 		}
 		if !timedOut {
 			blocked = !blocked
 			l.Events.Publish(wire.EventTicketChanged, addr)
 			l.Events.Publish(wire.EventSessionChanged, queue.AgentID(addr))
+			l.Blocks.Note(queue.AgentID(addr), blocked)
 		}
 		if _, ok := l.Registry.Tracked(addr); !ok {
+			l.Blocks.Note(queue.AgentID(addr), false)
 			return
 		}
 	}

@@ -34,6 +34,7 @@ import (
 	srvrecovery "github.com/elentok/gx/server/recovery"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
@@ -76,6 +77,8 @@ type LauncherDeps struct {
 	Chat     *notify.ServerChat
 	// Progress receives each merged epic ticket for the next Progress message.
 	Progress *ProgressTimer
+	// Blocks reports a Queue agent's block that no card answers; nil is off.
+	Blocks *blockreport.Reporter
 }
 
 // Launcher claims a ticket, starts its agent and settles the run when the

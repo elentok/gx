@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/webpush"
 	"github.com/elentok/gx/server/wire"
@@ -72,6 +73,7 @@ func newManager(s *Server) *sessions.Manager {
 		Env:      s.cfg.Env,
 
 		Workspaces: s.workspaces,
+		Blocked:    blockreport.Deps{Delay: s.cfg.BlockReportDelay, File: s.recovery.FileUnreadableBlock},
 	})
 }
 

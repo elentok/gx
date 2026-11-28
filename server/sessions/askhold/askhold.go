@@ -191,6 +191,19 @@ func (a *Holds) AskReleased(session, question string) bool {
 	return false
 }
 
+// AnyReleased reports whether the session has a dialog handed back to the
+// terminal, which gx may not be able to read from the screen.
+func (a *Holds) AnyReleased(session string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for k := range a.released {
+		if k.session == session {
+			return true
+		}
+	}
+	return false
+}
+
 // AskHoldWrite is POST /v1/sessions/ask-hold: the hook's call, which blocks
 // until the question has a result. The response headers go out as soon as the
 // question is registered: the hook marks the session Blocked only then, so no

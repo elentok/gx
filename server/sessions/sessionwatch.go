@@ -251,6 +251,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				mg.chat.StopPreviewWatch(id)
 			}
 			mg.NoteFailure(id)
+			mg.Blocks.Note(id, st.State == wire.SessionBlocked)
 			if st.State == wire.SessionBlocked {
 				mg.NoteQuestionCards(id)
 			}

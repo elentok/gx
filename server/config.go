@@ -285,6 +285,9 @@ type Config struct {
 	// ChatPollInterval is how often a working session's transcript size is
 	// checked; zero means defaultChatPollInterval.
 	ChatPollInterval time.Duration
+	// BlockReportDelay is how long a session stays Blocked before one with no
+	// card is reported; zero means blockreport.DefaultDelay.
+	BlockReportDelay time.Duration
 	// StallThreshold is how long a Working session's transcript may stay
 	// untouched before it counts as stalled; zero means defaultStallThreshold.
 	StallThreshold time.Duration

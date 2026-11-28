@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/agentlogs"
 	"github.com/elentok/gx/server/sessions/askhold"
+	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/settings"
@@ -90,6 +91,8 @@ type Manager struct {
 	OnSessionGone func(id string)
 	// Conv keeps the sessions' conversations on the record.
 	Conv *convrecord.Recorder
+	// Blocks reports a block that no card answers.
+	Blocks *blockreport.Reporter
 	// prompter is the prompt, turn and auto-advance side the watch loop calls.
 	prompter Prompter
 	// designs is the design cleanup the remove path calls back.
@@ -133,6 +136,8 @@ type ManagerDeps struct {
 	Env []string
 	// Workspaces may be nil, which skips placing web creates.
 	Workspaces WorkspaceMembers
+	// Blocked is the root's part of the block reporter; NewManager adds the rest.
+	Blocked blockreport.Deps
 }
 
 // WorkspaceMembers is the slice of the workspace store a web create uses.
@@ -174,6 +179,14 @@ func NewManager(d ManagerDeps) *Manager {
 			mg.Watches.Start(func() { mg.NoteQuestionCards(id) })
 		}
 	}
+	b := d.Blocked
+	b.Env, b.Log, b.Chat, b.Released = d.Cfg.Env, d.Log, d.Chat, mg.askHolds.AnyReleased
+	b.Start, b.Stop = mg.Watches.Start, mg.Watches.Stop
+	b.Session = func(id string) (string, chat.Meta, bool) {
+		dir, m, res, err := mg.ReadableSession(id)
+		return dir, m.ChatMeta(), !res.Refused && err == nil
+	}
+	mg.Blocks = blockreport.New(b)
 	if d.Focus != nil {
 		d.Focus.OnGone = func(client string) {
 			mg.subagentWatches.endClient(client)
