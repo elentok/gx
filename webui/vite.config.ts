@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
+import { keepGitkeepPlugin } from "./src/build/keepGitkeepPlugin"
 import cannedSnapshot from "./src/canned-snapshot.json"
 import { serviceWorkerPlugin } from "./src/pwa/serviceWorkerPlugin"
 
@@ -37,6 +38,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    keepGitkeepPlugin(),
     serviceWorkerPlugin(),
     {
       name: "canned-snapshot",
@@ -64,6 +66,8 @@ export default defineConfig({
     fs: { strict: true, allow: [webuiDir] },
   },
   build: {
+    // keepGitkeepPlugin empties the output folder instead.
+    emptyOutDir: false,
     rollupOptions: {
       // gallery.html is served by the dev server only; keep it out of the production input.
       input: "index.html",

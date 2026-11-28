@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
@@ -38,11 +38,9 @@ function distIsCurrent(webuiDir: string): boolean {
 // without compiling. The workers inherit the paths through the environment.
 export default function globalSetup() {
   // The gx binary embeds webui/dist, so a stale or empty dist only shows up as
-  // a locator timeout. Vite empties dist, which removes the committed .gitkeep.
+  // a locator timeout.
   const webuiDir = resolve(repoRoot, "webui")
   if (!distIsCurrent(webuiDir)) execFileSync("pnpm", ["build"], { cwd: webuiDir, stdio: "inherit" })
-  const keep = join(webuiDir, "dist", ".gitkeep")
-  if (!existsSync(keep)) writeFileSync(keep, "")
 
   // One fixed dir per worktree, overwritten each run, so nothing leaks into $TMPDIR.
   const dir = join(webuiDir, ".e2e-bin")
