@@ -42,7 +42,7 @@ func CheckHarness(p Probe, harness string) error {
 	return nil
 }
 
-// checkDefaultHarness is the auto/pty requirement: the Default harness must be
+// checkDefaultHarness is every runner's requirement: the Default harness must be
 // on PATH.
 func checkDefaultHarness(p Probe, harness string) error {
 	err := CheckHarness(p, harness)
@@ -55,24 +55,23 @@ func checkDefaultHarness(p Probe, harness string) error {
 	return err
 }
 
-// Select resolves setting to the runner to use. Auto and pty need the Default
-// harness on PATH; headless hosts only claude. Auto picks PTY and never pings
-// herdr.
+// Select resolves setting to the runner to use. Every runner needs the Default
+// harness on PATH; headless also needs claude, the only program it hosts. Auto
+// picks PTY and never pings herdr.
 func Select(setting, defaultHarness string, p Probe) (Choice, error) {
 	if err := ValidateSetting(setting); err != nil {
 		return "", err
 	}
 	setting, _ = Normalise(setting)
-	c := Choice(setting)
-	switch c {
-	case "", ChoiceAuto, ChoicePTY:
-		if err := checkDefaultHarness(p, defaultHarness); err != nil {
-			return "", err
+	c := ChoicePTY
+	if Choice(setting) == ChoiceHeadless {
+		c = ChoiceHeadless
+		if err := CheckHarness(p, "claude"); err != nil {
+			return "", fmt.Errorf("agent-runner %s needs claude: %w", c, err)
 		}
-		return ChoicePTY, nil
 	}
-	if err := CheckHarness(p, "claude"); err != nil {
-		return "", fmt.Errorf("agent-runner %s needs claude: %w", c, err)
+	if err := checkDefaultHarness(p, defaultHarness); err != nil {
+		return "", err
 	}
 	return c, nil
 }
