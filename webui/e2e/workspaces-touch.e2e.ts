@@ -1,7 +1,7 @@
 import type { Locator } from "@playwright/test"
 import { sessions } from "./agentsKit"
 import { draftPage } from "./draftKit"
-import { blockEvents, expect, nav, swipe, test } from "./fixture"
+import { blockEvents, dismissToasts, expect, nav, swipe, test } from "./fixture"
 import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 
 // The sidebar at narrow widths and its footer over the `workspaces` scenario: swipes, the 744px and 390px shells, forms after
@@ -66,6 +66,8 @@ test("Workspaces touch", async ({ page, start }) => {
   await page.keyboard.press("Escape")
   await expect(jump).toHaveCount(0)
   await expect(sidebar).toBeVisible()
+  // The agents that finished at page load toast over the sidebar, and a touch on a toast is not a sidebar swipe.
+  await dismissToasts(page)
   // Swipe left closes it; a swipe right from x=150 opens it and one from the system's back-swipe edge (x=5) does not.
   await swipe(page, [200, 700], [200, 300])
   await expect(sidebar).toBeVisible()
