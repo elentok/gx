@@ -79,16 +79,6 @@ func (s *Epics) needsApproval(address string) bool {
 	return err == nil && card != nil
 }
 
-// answeredLatest reports whether the latest question has an answer.
-func answeredLatest(evs []ticketlog.LogEvent) bool {
-	rounds := ticketlog.Rounds(evs)
-	if len(rounds) == 0 {
-		return false
-	}
-	end := rounds[len(rounds)-1].End
-	return end != nil && end.Type == ticketlog.EventPauseAnswer
-}
-
 // summarizeEpic applies the state rules, first match wins. A claimed ticket
 // counts as runnable, but only one with a server claim time counts as running.
 func summarizeEpic(root queue.RootRef, e tickets.Epic, delivery string, claimedAt func(string) (time.Time, bool), recoveryOf func(string) string, logOf func(tickets.Ticket) []ticketlog.LogEvent) wire.EpicSummary {
@@ -112,7 +102,7 @@ func summarizeEpic(root queue.RootRef, e tickets.Epic, delivery string, claimedA
 			info.Answerable = status == tickets.StatusPausedAnswer && open != nil
 			sum.Paused = append(sum.Paused, info)
 			sum.HasRepair = sum.HasRepair || status == tickets.StatusPausedRepair || status == tickets.StatusError
-		case status == tickets.StatusOpen && answeredLatest(logOf(t)):
+		case status == tickets.StatusOpen && ticketlog.AnsweredLatest(logOf(t)):
 			// An answered gone-agent ticket is open again until gx claims it, yet a
 			// person still wants to see it was answered.
 			info.Answered = true

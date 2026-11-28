@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // ticketAddress is the canonical "project:epic/NN" address of the ticket
@@ -537,24 +538,48 @@ func nudgeIfStalled(d deps.Deps, in *supervise.PersonInput, o OneIteration, w It
 }
 
 // stallNudgeText is the launch prompt again for a session whose first person
-// record is not the launch prompt (it never got its task), else the generic
+// record is not the launch prompt (it never got its task), else the idle
 // nudge. A Codex session with no rollout never got its task either, so it is
-// never given the generic nudge; for Claude an unreadable or missing
-// transcript keeps the generic text.
+// never given the idle nudge; for Claude an unreadable or missing transcript
+// keeps the idle text.
 func stallNudgeText(d deps.Deps, o OneIteration, w IterationWorktree, s agentrunner.Session) string {
 	if d.ReadLaunchRecorded == nil {
-		return startprompt.StallNudgeText
+		return idleNudgeText(o)
 	}
 	status, err := d.Runner.Status(s)
 	if err != nil || status.SessionID == "" {
-		return startprompt.StallNudgeText
+		return idleNudgeText(o)
 	}
 	launch := agent.SkillPrompt(o.Agent, agent.LaunchSkill(o.Ticket, agent.DefaultWorkerSkill), ticketAddress(o.Ticket))
 	recorded, known, err := d.ReadLaunchRecorded(o.Agent, w.Path, status.SessionID, launch)
 	if err != nil || recorded || (!known && o.Agent != agent.AgentCodex) {
-		return startprompt.StallNudgeText
+		return idleNudgeText(o)
 	}
 	return launch
+}
+
+// idleNudgeText is the nudge for a session that has its task. The caller has
+// already ruled out a report, so an answer is one the agent has not yet acted
+// on. A ticket log with no question (or none readable) falls back to the run
+// log: an ask there with no asking status left has been answered.
+func idleNudgeText(o OneIteration) string {
+	evs, err := ticketlog.ReadLog(o.Ticket.Path)
+	answered := ticketlog.AnsweredLatest(evs)
+	if err != nil || len(ticketlog.Rounds(evs)) == 0 {
+		answered = askedInRun(o)
+	}
+	if answered {
+		return startprompt.AnsweredNudgeText
+	}
+	return startprompt.StallNudgeText
+}
+
+// askedInRun reports whether the run log holds an ask by the ticket's agent.
+func askedInRun(o OneIteration) bool {
+	evs, _, err := runlog.ReadEvents(o.ScratchDir, o.Epic)
+	return err == nil && slices.ContainsFunc(evs, func(ev runlog.Event) bool {
+		return ev.Ticket == o.Ticket.Identifier && ev.Type == string(events.Paused) && events.Kind(ev.Kind) == events.SelfReported
+	})
 }
 
 // agentReported reports whether the ticket carries an agent report: a question

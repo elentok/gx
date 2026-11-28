@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -346,6 +347,56 @@ func TestWaitIterationFinished_NoNudgeWhileQuestionOpenOrFinished(t *testing.T) 
 			}
 			if evs := stallNudgeEvents(t, one); len(evs) != 0 {
 				t.Errorf("stall-nudged events = %+v, want none", evs)
+			}
+		})
+	}
+}
+
+// A question the agent already got an answer to must not read as a missing
+// ask. The ticket log decides; the run log's ask events stand in only when the
+// ticket log has no question.
+func TestWaitIterationFinished_NudgeTextFollowsTheLatestQuestion(t *testing.T) {
+	t.Parallel()
+	question := ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion}
+	answer := ticketlog.LogEvent{Type: ticketlog.EventPauseAnswer, Question: 1}
+	asked := runlog.Event{Type: string(events.Paused), Kind: string(events.SelfReported), Ticket: "01"}
+	otherAsked := asked
+	otherAsked.Ticket = "02"
+	gxPause := asked
+	gxPause.Kind = string(events.ZeroCommit)
+	for _, tc := range []struct {
+		name string
+		log  []ticketlog.LogEvent
+		run  []runlog.Event
+		want string
+	}{
+		{name: "answered", log: []ticketlog.LogEvent{question, answer}, want: startprompt.AnsweredNudgeText},
+		{name: "open question", log: []ticketlog.LogEvent{question}, run: []runlog.Event{asked}, want: startprompt.StallNudgeText},
+		{
+			name: "closed without an answer",
+			log:  []ticketlog.LogEvent{question, {Type: ticketlog.EventPauseClosed, Question: 1}},
+			run:  []runlog.Event{asked},
+			want: startprompt.StallNudgeText,
+		},
+		{name: "asked, no question in the ticket log", run: []runlog.Event{asked}, want: startprompt.AnsweredNudgeText},
+		{name: "only other asks in the run log", run: []runlog.Event{otherAsked, gxPause}, want: startprompt.StallNudgeText},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			d, r, one, _ := stallNudgeFixture(t, "", 2*time.Minute)
+			for _, ev := range tc.log {
+				if _, err := ticketlog.AppendLog(one.Ticket.Path, ev); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, ev := range tc.run {
+				if err := runlog.AppendEvent(one.ScratchDir, one.Epic, ev); err != nil {
+					t.Fatal(err)
+				}
+			}
+			waitStallFixture(t, d, one)
+			if got := r.Prompts("iter-01"); !slices.Equal(got, []string{tc.want}) {
+				t.Errorf("prompts = %q, want %q", got, tc.want)
 			}
 		})
 	}

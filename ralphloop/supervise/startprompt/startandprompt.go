@@ -20,6 +20,10 @@ import (
 // StallNudgeText is the fixed text of the stall nudge.
 const StallNudgeText = "If you are waiting for a person's reply, run `gx tickets ask` now. Otherwise continue."
 
+// AnsweredNudgeText replaces StallNudgeText once the latest question has an
+// answer, which the generic text would read as a missing ask.
+const AnsweredNudgeText = "The person answered; continue."
+
 // LaunchFailure carries the events kind of a failed launch up to the loop's
 // catch-all pause, so the pause event matches the launch-failed events.
 type LaunchFailure struct {
