@@ -410,11 +410,16 @@ func (t Ticket) IsCommitless() bool {
 	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText
 }
 
-// FinishedCommitless reports a claimed ticket whose agent reported
-// `finished` with the explicit commitless flag, which nothing has closed yet.
-// Only the flag counts, never the type-derived IsCommitless.
+// ReportedFinished reports a claimed ticket whose agent reported `finished`,
+// which nothing has closed yet.
+func (t Ticket) ReportedFinished() bool {
+	return t.Status == StatusClaimed && t.IterationStatus == IterationStatusFinished
+}
+
+// FinishedCommitless reports a ReportedFinished ticket with the explicit
+// commitless flag. Only the flag counts, never the type-derived IsCommitless.
 func (t Ticket) FinishedCommitless() bool {
-	return t.Status == StatusClaimed && t.IterationStatus == IterationStatusFinished && t.Commitless
+	return t.ReportedFinished() && t.Commitless
 }
 
 // Validate checks a populated Ticket for well-formedness: a valid id, a

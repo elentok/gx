@@ -20,15 +20,18 @@ const finishedClaimGrace = 5 * time.Minute
 // instead of waiting on an agent that may never read as done again.
 func ReportedFinished(path string) bool {
 	t, err := schema.ParseTicket(path)
-	return err == nil && t.Status == schema.StatusClaimed &&
-		(t.IterationStatus == schema.IterationStatusFinished || t.IterationStatus == schema.IterationStatusBlocked)
+	return err == nil && (t.ReportedFinished() || holdsBlockReport(t))
 }
 
 // reportedBlocked reports whether the claimed ticket at path holds a block
 // report.
 func reportedBlocked(path string) bool {
 	t, err := schema.ParseTicket(path)
-	return err == nil && t.Status == schema.StatusClaimed && t.IterationStatus == schema.IterationStatusBlocked
+	return err == nil && holdsBlockReport(t)
+}
+
+func holdsBlockReport(t schema.Ticket) bool {
+	return t.Status == schema.StatusClaimed && t.IterationStatus == schema.IterationStatusBlocked
 }
 
 // PauseStuckFinishedClaims pauses each claimed ticket whose finished report is
@@ -49,7 +52,7 @@ func (s *Scheduler) PauseStuckFinishedClaims(now time.Time) {
 					continue
 				}
 				t, err := schema.ParseTicket(it.Path)
-				if err != nil || t.Status != schema.StatusClaimed || t.IterationStatus != schema.IterationStatusFinished ||
+				if err != nil || !t.ReportedFinished() ||
 					t.IterationFinishedAt.IsZero() || now.Sub(t.IterationFinishedAt) < finishedClaimGrace {
 					continue
 				}

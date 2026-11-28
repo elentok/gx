@@ -71,6 +71,26 @@ func TestIsCommitless(t *testing.T) {
 	}
 }
 
+func TestReportedFinished(t *testing.T) {
+	tests := []struct {
+		name string
+		tk   Ticket
+		want bool
+	}{
+		{"claimed, finished", Ticket{Status: StatusClaimed, IterationStatus: IterationStatusFinished}, true},
+		{"claimed, blocked", Ticket{Status: StatusClaimed, IterationStatus: IterationStatusBlocked}, false},
+		{"claimed, no report", Ticket{Status: StatusClaimed}, false},
+		{"done, finished", Ticket{Status: StatusDone, IterationStatus: IterationStatusFinished}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.tk.ReportedFinished(); got != tt.want {
+				t.Errorf("ReportedFinished() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestTicketID_Valid(t *testing.T) {
 	tests := []struct {
 		id   TicketID
