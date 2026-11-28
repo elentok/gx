@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/prompt/dialogkeys"
@@ -49,6 +50,9 @@ func (p *Prompt) answerSession(req wire.SessionAnswerRequest, source string) (wi
 	case wire.CardSourceRound, wire.CardSourcePermission, wire.CardSourceCodex, wire.CardSourceClaudeDialog:
 	default:
 		return sessions.Refusal(wire.ReasonAnswerSourceNotSupported, fmt.Sprintf("answers to %q cards are not supported yet", req.Source)), nil
+	}
+	if req.Source == wire.CardSourcePermission && strings.HasPrefix(req.ID, queue.AgentIDPrefix) {
+		return p.answerQueuePermission(req, source)
 	}
 	dir, meta, res, err := p.sessions.SessionDir(req.ID)
 	if res.Refused || err != nil {

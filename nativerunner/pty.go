@@ -330,6 +330,7 @@ func (p *Pty) Status(s agentrunner.Session) (agentrunner.Status, error) {
 		st.State, st.BlockedReason = agentrunner.StateBlocked, claude.WaitingFor
 		// Only here, on demand: the screen is never read on a timer for it.
 		if claude.WaitingFor == holder.PermissionPrompt {
+			st.BlockedKind = string(harness.BlockedPermission)
 			d, err := p.screenDialog(ss)
 			if err != nil {
 				return agentrunner.Status{}, err

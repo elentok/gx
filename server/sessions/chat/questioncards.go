@@ -58,7 +58,7 @@ const (
 var classSlots = map[SessionClass][]CardSlot{
 	ClassPlain:      {SlotLiveBlocker, SlotClaudeDialog, SlotCodexQuestion, SlotTicketAsk, SlotRound},
 	ClassFlow:       {SlotLiveBlocker, SlotTicketAsk, SlotRound},
-	ClassQueueAgent: {SlotTicketAsk},
+	ClassQueueAgent: {SlotLiveBlocker, SlotTicketAsk},
 	ClassFixAgent:   {SlotLiveBlocker, SlotClaudeDialog, SlotTicketAsk, SlotRound},
 }
 

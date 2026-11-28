@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
@@ -91,7 +92,36 @@ func (c *Chat) permissionCards(dir string, m Meta, snap Snapshot) []wire.Questio
 		c.log.Warn("read screen for permission card", "session", m.ID, "err", err)
 		return nil
 	}
-	return PermissionCard(rows, personTurns(snap.Msgs), harness.LookupEnv(c.cfg.Env, "HOME"))
+	cards := PermissionCard(rows, personTurns(snap.Msgs), harness.LookupEnv(c.cfg.Env, "HOME"))
+	if ClassOf(m) == ClassQueueAgent {
+		return approveDenyCard(rows, cards)
+	}
+	return cards
+}
+
+// approveDenyCard narrows the card of a Queue agent, which its loop owns, to
+// Approve and Deny, and lists none for a dialog gx may not approve. The option
+// ids are the agentrunner decisions.
+func approveDenyCard(rows []string, cards []wire.QuestionCard) []wire.QuestionCard {
+	if len(cards) == 0 || !claudeui.ReadDialog(rows).Approvable() {
+		return nil
+	}
+	cards[0].Questions[0].Options = []wire.QuestionCardOption{
+		{ID: string(agentrunner.DecisionAllow), Label: "Approve"},
+		{ID: string(agentrunner.DecisionDeny), Label: "Deny"},
+	}
+	return cards
+}
+
+// PermissionRequestID is the dialog id inside a permission card's id: the id
+// without its turn and hash.
+func PermissionRequestID(cardID string) string {
+	for range 2 {
+		if i := strings.LastIndex(cardID, "-"); i >= 0 {
+			cardID = cardID[:i]
+		}
+	}
+	return cardID
 }
 
 func personTurns(msgs []wire.SessionChatMessage) int {

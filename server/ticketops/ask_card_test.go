@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/sessions/chat"
@@ -38,13 +39,13 @@ func (a *askedQueueAgent) texts() []string {
 
 // startAskedQueueAgent launches the agent and waits for its ask. With block
 // set the first turn blocks on a permission prompt instead and asks nothing.
-func startAskedQueueAgent(t *testing.T, block bool) *askedQueueAgent {
+func startAskedQueueAgent(t *testing.T, block bool, opts ...func(*server.Config)) *askedQueueAgent {
 	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	a := &askedQueueAgent{ticketPath: store + "/proj/epic-a/issues/01-first.md"}
-	a.h = servertest.StartWithStore(t, store)
+	a.h = servertest.StartWithStore(t, store, opts...)
 	a.h.OnTurn(func(turn *servertest.Turn) {
 		a.mu.Lock()
 		first := len(a.turns) == 0
@@ -174,27 +175,5 @@ func TestTicketAskCard_StaleIDIsRefusedAndNothingReachesTheAgent(t *testing.T) {
 	}
 	if got := a.cards(t); len(got) != 1 {
 		t.Errorf("the card must stay open, got %+v", got)
-	}
-}
-
-func TestTicketAskCard_PermissionPromptShowsNoPermissionCardAndKeepsTheBanner(t *testing.T) {
-	t.Parallel()
-	a := startAskedQueueAgent(t, true)
-	servertest.WaitFor(t, 30*time.Second, "the agent blocked on its permission prompt", func() bool {
-		rows, _ := a.h.Client.Sessions.List(context.Background())
-		for _, r := range rows {
-			if r.ID == a.session && r.Status.State == wire.SessionBlocked {
-				return true
-			}
-		}
-		return false
-	})
-	for _, c := range a.cards(t) {
-		if c.Source == wire.CardSourcePermission {
-			t.Errorf("a Queue agent lists a permission card: %+v", c)
-		}
-	}
-	if d := a.detail(t); d.Permission == nil {
-		t.Errorf("ticket page lost the permission banner data")
 	}
 }

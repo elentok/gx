@@ -19,7 +19,7 @@ func watchedStatus(st agentrunner.Status, w holder.WatchedStatus) agentrunner.St
 	case harness.Idle:
 		st.State = agentrunner.StateIdle
 	case harness.Blocked:
-		st.State = agentrunner.StateBlocked
+		st.State, st.BlockedKind = agentrunner.StateBlocked, string(w.Status.Blocked)
 		if w.Status.Blocked == harness.BlockedError {
 			st.Error = w.Status.Message
 		} else {

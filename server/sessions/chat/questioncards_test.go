@@ -92,8 +92,14 @@ func TestTicketAskCard_QueueAgentListsOnlyTheAsk(t *testing.T) {
 		Links:   []ticketlog.QuestionLink{{Label: "Mock", URL: "https://x"}},
 	}
 	ask := chat.TicketAskCard("gx:e/01", q, "3:answer")
+	blocked := chat.BuildCards(chat.ClassQueueAgent, chat.CardSources{
+		chat.SlotLiveBlocker: {card("permission", "p")}, chat.SlotTicketAsk: ask,
+	})
+	if len(blocked) != 1 || blocked[0].ID != "p" {
+		t.Fatalf("blocked queue agent cards = %+v, want only the permission card", blocked)
+	}
 	got := chat.BuildCards(chat.ClassQueueAgent, chat.CardSources{
-		chat.SlotLiveBlocker: {card("permission", "p")}, chat.SlotTicketAsk: ask, chat.SlotRound: {card("round", "r")},
+		chat.SlotTicketAsk: ask, chat.SlotRound: {card("round", "r")},
 	})
 	if len(got) != 1 || got[0].Source != wire.CardSourceTicketAsk || got[0].ID != "gx:e/01#3:answer" {
 		t.Fatalf("queue agent cards = %+v, want only the ask", got)
@@ -188,7 +194,8 @@ func TestBuildCards_ClassTableAcrossSources(t *testing.T) {
 		{"plain without", chat.ClassPlain, withoutSlots(noBlocker, chat.SlotClaudeDialog, chat.SlotCodexQuestion), []string{wire.CardSourceTicketAsk, wire.CardSourceRound}},
 		{"flow with a blocker", chat.ClassFlow, all, []string{wire.CardSourcePermission}},
 		{"flow without", chat.ClassFlow, noBlocker, []string{wire.CardSourceTicketAsk, wire.CardSourceRound}},
-		{"queue", chat.ClassQueueAgent, all, []string{wire.CardSourceTicketAsk}},
+		{"queue with a blocker", chat.ClassQueueAgent, all, []string{wire.CardSourcePermission}},
+		{"queue without", chat.ClassQueueAgent, noBlocker, []string{wire.CardSourceTicketAsk}},
 		{"fix with a blocker", chat.ClassFixAgent, all, []string{wire.CardSourcePermission}},
 		{"fix with a dialog", chat.ClassFixAgent, noBlocker, []string{wire.CardSourceClaudeDialog}},
 		{"fix without", chat.ClassFixAgent, withoutSlots(noBlocker, chat.SlotClaudeDialog, chat.SlotCodexQuestion), []string{wire.CardSourceTicketAsk, wire.CardSourceRound}},

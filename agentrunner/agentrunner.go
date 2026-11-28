@@ -100,6 +100,9 @@ type Status struct {
 	Turn          int
 	SessionID     string
 	BlockedReason string
+	// BlockedKind is the harness.BlockedKind of a StateBlocked agent, or ""
+	// when the runner cannot tell.
+	BlockedKind string
 	// Error is the agent's own text for a turn that ended in an error, set
 	// with StateBlocked in place of BlockedReason: nothing is waiting for an
 	// answer, the next prompt starts a new turn.

@@ -74,6 +74,10 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 	}
 	if st.State == agentrunner.StateBlocked {
 		info.Status.Message = st.BlockedReason
+		// A rate-limit hold wins over the block, and so does its lack of a kind.
+		if info.Status.State == wire.SessionBlocked {
+			info.Status.Kind = st.BlockedKind
+		}
 	}
 	if tokens := q.host.ContextTokens(t.Agent, t.Cwd, t.Session.SessionID, info.Status.State); tokens > 0 {
 		info.ContextTokens, info.ContextLevel = &tokens, agent.LevelForTokens(tokens)

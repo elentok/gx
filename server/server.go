@@ -605,7 +605,7 @@ func New(cfg Config) (*Server, error) {
 	s.epics = epics.New(s.epicsDeps())
 	s.ops = newTicketOps(s)
 	s.schedRunner.Cancel = s.ops.Cancel
-	s.prompt.AnswerTicket = s.ops.Answer
+	s.prompt.AnswerTicket, s.prompt.AnswerPermission = s.ops.Answer, s.ops.AgentAnswer
 	mux := http.NewServeMux()
 	// The rescan steps run in this order after every store scan.
 	s.idx.OnRescan(s.rec.ScanParentDefects)

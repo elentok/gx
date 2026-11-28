@@ -139,6 +139,9 @@ type Prompt struct {
 	// AnswerTicket is the ticket answer code a ticket-ask card is answered
 	// through. The ticket ops come after Prompt, so the root sets it.
 	AnswerTicket func(wire.QueueRequest) (wire.QueueResult, error)
+	// AnswerPermission is the ticket's permission answer, which a Queue agent's
+	// permission card goes through. Set by the root, as AnswerTicket is.
+	AnswerPermission func(wire.QueueRequest) (wire.QueueResult, error)
 
 	autoAdvances autoAdvances
 	autoQueues   autoAdvances
