@@ -193,6 +193,7 @@ type transcriptLine struct {
 	Subtype   string `json:"subtype"`
 	Timestamp string `json:"timestamp"`
 	Message   struct {
+		ID    string `json:"id"`
 		Model string `json:"model"`
 		Usage struct {
 			InputTokens              int `json:"input_tokens"`
@@ -445,6 +446,8 @@ type Line struct {
 	CompactTrigger string
 	Timestamp      time.Time
 	Usage          Usage
+	// messageID is the API response an assistant line belongs to, if it names one.
+	messageID string
 }
 
 // IsCompactBoundary reports whether l is Claude Code's own marker line for a
@@ -453,7 +456,8 @@ func (l Line) IsCompactBoundary() bool {
 	return l.Type == "system" && l.Subtype == compactBoundarySubtype
 }
 
-// ReadAll parses every line of the transcript at path in order, skipping
+// ReadAll parses the transcript at path in order, one assistant line per API
+// response (see keepLastPerMessage), skipping
 // lines that are malformed JSON or lack a parseable timestamp (both
 // possible on a torn final line from a killed process) rather than failing
 // the whole read. The one exception is a compaction boundary, kept with a zero
@@ -490,12 +494,32 @@ func ReadAll(path string) (lines []Line, ok bool, err error) {
 			return
 		}
 		line.Timestamp = ts
+		if line.Type == "assistant" {
+			line.messageID = entry.Message.ID
+		}
 		lines = append(lines, line)
 	})
 	if scanErr != nil {
 		return nil, false, scanErr
 	}
-	return lines, true, nil
+	return keepLastPerMessage(lines), true, nil
+}
+
+// keepLastPerMessage drops all but the last line of each message id. Claude
+// Code writes one assistant line per content block of a response, each carrying
+// that response's usage, so summing or counting every line counts it again.
+func keepLastPerMessage(lines []Line) []Line {
+	last := map[string]int{}
+	for i, l := range lines {
+		last[l.messageID] = i
+	}
+	kept := lines[:0]
+	for i, l := range lines {
+		if l.messageID == "" || last[l.messageID] == i {
+			kept = append(kept, l)
+		}
+	}
+	return kept
 }
 
 // CountCompactions counts how many of lines are a compaction-boundary marker
@@ -541,8 +565,9 @@ type Turns struct {
 	Count int
 }
 
-// CountTurns counts the assistant lines of lines written at or after since and
-// reports the first one's model. A zero since counts every line. An undated
+// CountTurns counts the assistant lines of lines (one per API response, as
+// ReadAll returns them) written at or after since and reports the first one's
+// model. A zero since counts every line. An undated
 // line counts, as in CountCompactionsAfter: a missed turn is the worse error.
 // Sidechain (subagent) lines are not marked on Line, so they count too.
 func CountTurns(lines []Line, since time.Time) Turns {

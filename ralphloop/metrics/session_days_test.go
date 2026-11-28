@@ -15,6 +15,46 @@ func assistantLine(ts string, in, out int) string {
 	return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":%d}}}`+"\n", ts, in, out)
 }
 
+// A response's lines share a message id. It counts once per file, on the day of
+// its last line.
+func TestRepeatedMessageLinesCountOnce(t *testing.T) {
+	const cwd, session = "/work/tree", "sess-1"
+	home := t.TempDir()
+	path := transcript.PathIn(home, cwd, session)
+	subDir := filepath.Join(filepath.Dir(path), session, "subagents")
+	if err := os.MkdirAll(subDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	line := func(ts string) string {
+		return fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"id":"msg_a","model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"output_tokens":10}}}`+"\n", ts)
+	}
+	main := line("2026-01-01T23:59:00Z") + line("2026-01-02T00:01:00Z")
+	if err := os.WriteFile(path, []byte(main), 0644); err != nil {
+		t.Fatal(err)
+	}
+	sub := line("2026-01-02T00:02:00Z") + line("2026-01-02T00:03:00Z")
+	if err := os.WriteFile(filepath.Join(subDir, "agent-a.jsonl"), []byte(sub), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	total, ok, err := ReadTranscriptUsage(path)
+	if err != nil || !ok {
+		t.Fatalf("ReadTranscriptUsage() ok = %v, err = %v", ok, err)
+	}
+	wantCost := 2 * turnCost(transcript.Usage{Model: "claude-sonnet-4-5", InputTokens: 1000, OutputTokens: 10})
+	if total.TotalTokens != 2020 || math.Abs(total.Cost-wantCost) > 1e-9 {
+		t.Errorf("total = %d / %v, want 2020 / %v", total.TotalTokens, total.Cost, wantCost)
+	}
+
+	days, err := ClaudeSessionDays(home, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(days) != 1 || days[0].Day != "2026-01-02" || days[0].Tokens != 2020 {
+		t.Errorf("days = %+v, want only Jan 2 with 2020 tokens", days)
+	}
+}
+
 func TestSessionDaysClaude(t *testing.T) {
 	const cwd, session = "/work/tree", "sess-1"
 	loc := time.FixedZone("plus2", 2*60*60)

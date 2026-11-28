@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -180,6 +181,32 @@ func TestLastAssistantReading_OnlyZeroLines_ZeroOccupancy(t *testing.T) {
 	_, ok, _ = LastAssistantReading(filepath.Join(t.TempDir(), "missing.jsonl"))
 	if ok {
 		t.Error("missing file ok = true, want false")
+	}
+}
+
+// Claude Code writes one assistant line per content block of an API response.
+func TestReadAll_KeepsTheLastLineOfEachMessageID(t *testing.T) {
+	path := writeTranscript(t,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:00Z","message":{"id":"msg_a","usage":{"output_tokens":1}}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:01Z","message":{"usage":{"output_tokens":2}}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:02Z","message":{"id":"msg_a","usage":{"output_tokens":3}}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:03Z","message":{"usage":{"output_tokens":4}}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T10:00:04Z","message":{"id":"msg_b","usage":{"output_tokens":5}}}`,
+	)
+
+	lines, _, err := ReadAll(path)
+	if err != nil {
+		t.Fatalf("ReadAll() error = %v", err)
+	}
+	var got []int
+	for _, l := range lines {
+		got = append(got, l.Usage.OutputTokens)
+	}
+	if want := []int{2, 3, 4, 5}; !slices.Equal(got, want) {
+		t.Errorf("output tokens = %v, want %v", got, want)
+	}
+	if turns := CountTurns(lines, time.Time{}); turns.Count != 4 {
+		t.Errorf("turns = %d, want 4", turns.Count)
 	}
 }
 
