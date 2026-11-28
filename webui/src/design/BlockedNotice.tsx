@@ -1,0 +1,168 @@
+import { Box, Spinner, Text } from "@chakra-ui/react"
+import { PermissionKindPlan, type SessionFailure } from "../generated/server"
+import { Button } from "../ui/button/Button"
+import { refusalText, useWrite } from "../useWrite"
+import { BannerFrame } from "./BannerFrame"
+import type { PostKeys } from "./keys"
+import { usePermission, type FetchPermission } from "./permission"
+
+type Answer = "Close dialog" | "Deny" | "Allow once"
+
+const DECISIONS = { Deny: "deny", "Allow once": "allow" } as const
+
+const CLOSE_HELP = "Close dialog sends Esc. Use Screen to pick an option instead."
+export const GX_HELP = "Open it in gx, Agents tab."
+const ASKS_PERMISSION = "The session asks for permission."
+
+/** Esc closes a dialog or cancels a question. A permission prompt has its own answers. */
+const NOTICES = {
+  dialog: {
+    headline: "The session shows a dialog and waits for a key.",
+    help: CLOSE_HELP,
+    answers: ["Close dialog"],
+  },
+  question: {
+    headline: "The session asks a question and waits for a key.",
+    help: CLOSE_HELP,
+    answers: ["Close dialog"],
+  },
+  // Until the prompt is read there is only Screen, so nothing answers a dialog the person has not seen.
+  reading: { headline: ASKS_PERMISSION, help: GX_HELP, answers: [] },
+  permission: {
+    headline: ASKS_PERMISSION,
+    help: "Allow once answers yes this time only. Deny declines.",
+    answers: ["Deny", "Allow once"],
+  },
+  plan: {
+    headline: "The session asks you to approve a plan.",
+    help: CLOSE_HELP,
+    answers: ["Close dialog"],
+  },
+} satisfies Record<string, { headline: string; help: string; answers: Answer[] }>
+
+export type BlockedWhy = "dialog" | "question" | "permission"
+
+/** A Blocked reason the page can answer or close. The others, such as an error, have nothing to send. */
+export const isBlockedWhy = (why?: string): why is BlockedWhy =>
+  why === "dialog" || why === "question" || why === "permission"
+
+/** The server's refusal texts are generic; these say what to do instead. */
+const PERMISSION_REFUSALS: Record<string, string> = {
+  "not-approvable": "This request needs a real answer. Use the key bar in Screen.",
+  "not-delivered": "The answer did not reach the session. Check Screen.",
+  "request-changed": "The session asks for something else now. Read the new prompt, then answer.",
+  "not-blocked": "The session is not waiting for permission any more.",
+}
+
+/** A Blocked session the person can unblock from the page. */
+export function BlockedNotice({
+  why,
+  failure,
+  sessionId,
+  keys,
+  readPermission,
+  onScreen,
+}: {
+  why: BlockedWhy
+  failure: SessionFailure
+  sessionId: string
+  keys: PostKeys
+  readPermission: FetchPermission
+  onScreen: () => void
+}) {
+  const asksPermission = why === "permission"
+  const { loaded, permission } = usePermission(sessionId, asksPermission, readPermission)
+  const variant = !asksPermission
+    ? why
+    : !loaded
+      ? "reading"
+      : permission?.kind === PermissionKindPlan
+        ? "plan"
+        : "permission"
+  const { headline, help, answers } = NOTICES[variant]
+  // An answer changes no Design state, so it skips the refresh and shows its refusal inline.
+  const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
+  const problem = refusal ? refusalText(refusal) : error
+
+  const close = () => keys({ id: sessionId, key: "esc", only_blocked: true })
+  const decide = async (decision: "allow" | "deny") => {
+    const res = await keys({
+      id: sessionId,
+      only_blocked: true,
+      permission: decision,
+      ...(permission?.request_id ? { request_id: permission.request_id } : {}),
+    })
+    const message = res.refused ? PERMISSION_REFUSALS[res.reason ?? ""] : undefined
+    return message ? { ...res, message } : res
+  }
+  const send = (answer: Answer) =>
+    run(answer === "Close dialog" ? close : () => decide(DECISIONS[answer]))
+
+  return (
+    <BannerFrame
+      kind={failure.kind}
+      borderColor="tone.waiting.fg"
+      // The mock puts a Blocked dialog's text and buttons in one row on a wide screen.
+      flexDirection={{ base: "column", md: "row" }}
+      alignItems={{ base: "stretch", md: "center" }}
+      gap="3"
+    >
+      <Box display="flex" flexDirection="column" gap="1" minW="0">
+        <Text fontWeight="600" data-testid="blocked-notice-text">
+          <Text as="span" color="tone.waiting.fg">
+            Blocked.
+          </Text>{" "}
+          {headline}
+        </Text>
+        {asksPermission && permission?.text && (
+          <Text fontFamily="mono" fontSize="12.5px" color="text.muted" whiteSpace="pre-wrap">
+            {permission.text}
+          </Text>
+        )}
+        {failure.text && <Text fontSize="sm">{failure.text}</Text>}
+        <Text fontSize="sm" color="text.muted">
+          {help}
+        </Text>
+        {problem && (
+          <Text role="alert" fontSize="sm" color="tone.deadlocked.fg">
+            {problem}
+          </Text>
+        )}
+      </Box>
+      <Box
+        display="flex"
+        gap="2"
+        flex="none"
+        // The mock stretches a Blocked dialog's buttons to a 44px row on a phone.
+        css={{
+          "@media (max-width: 47.99em)": {
+            "& > button": { flex: 1, height: "44px", justifyContent: "center" },
+          },
+        }}
+      >
+        <Button type="button" emphasis="secondary" onClick={onScreen}>
+          Screen
+        </Button>
+        {answers.map((name) => (
+          <Button
+            key={name}
+            type="button"
+            emphasis={name === "Deny" ? "secondary" : "main"}
+            // The mock outlines Deny in the error colour; a secondary button ignores its tone.
+            {...(name === "Deny"
+              ? {
+                  borderColor: "tone.deadlocked.fg",
+                  css: { color: "{colors.tone.deadlocked.fg}" },
+                }
+              : {})}
+            disabled={pending}
+            onClick={() => send(name)}
+          >
+            {pending && <Spinner size="sm" />}
+            {name}
+          </Button>
+        ))}
+      </Box>
+    </BannerFrame>
+  )
+}

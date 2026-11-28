@@ -308,7 +308,7 @@ test("the Screen of a Blocked session has the key bar; a Queue agent's Screen ha
   expect(within(dialog).queryByRole("button", { name: "Esc" })).toBeNull()
 })
 
-function renderBanner(s: SessionInfo, keys: PostKeys) {
+function renderBanner(s: SessionInfo, keys: PostKeys, read?: FetchPermission) {
   const state = {
     snapshot: { sessions: [s] },
     connected: true,
@@ -323,7 +323,14 @@ function renderBanner(s: SessionInfo, keys: PostKeys) {
   } as unknown as Connection
   renderThemed(
     <ConnectionContext.Provider value={conn}>
-      <FailureBanner failure={s.failure!} session={s} address="" restore={false} keys={keys} />
+      <FailureBanner
+        failure={s.failure!}
+        session={s}
+        address=""
+        restore={false}
+        keys={keys}
+        readPermission={read}
+      />
     </ConnectionContext.Provider>,
   )
 }
@@ -436,6 +443,30 @@ test("a plan approval offers Screen and Close dialog instead", async () => {
   renderPermission(prompt("plan"))
   await screen.findByRole("button", { name: "Close dialog" })
   expect(buttonsOf(region())).toEqual(["Screen", "Close dialog"])
+})
+
+const closeHelp = "Close dialog sends Esc. Use Screen to pick an option instead."
+const unread: FetchPermission = () => new Promise(() => {})
+
+test.each([
+  ["dialog", unread, "The session shows a dialog and waits for a key.", closeHelp],
+  ["question", unread, "The session asks a question and waits for a key.", closeHelp],
+  ["permission", unread, "The session asks for permission.", "Open it in gx, Agents tab."],
+  [
+    "permission",
+    prompt(),
+    "The session asks for permission.",
+    "Allow once answers yes this time only. Deny declines.",
+  ],
+  ["permission", prompt("plan"), "The session asks you to approve a plan.", closeHelp],
+])("a Blocked %s notice says what it waits for", async (why, read, headline, help) => {
+  renderBanner(
+    blockedOn(why),
+    vi.fn<PostKeys>(async () => ({})),
+    read,
+  )
+  await screen.findByText(help)
+  expect(screen.getByTestId("blocked-notice-text").textContent).toBe(`Blocked. ${headline}`)
 })
 
 test("a Queue agent keeps Screen only and reads nothing", () => {
