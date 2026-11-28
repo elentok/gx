@@ -127,22 +127,18 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		if counts[i] > 1 {
 			head += fmt.Sprintf(" (x%d)", counts[i])
 		}
-		if i >= maxFull {
-			re := goFileLine
-			if u.Kind == KindBuildFailed {
-				re = goBuildFileLine
-			}
-			src := u.Text
-			if l := FirstErrorLine(src); u.Kind == KindTest && re.MatchString(l) {
-				src = l
-			}
-			if loc := re.FindString(src); loc != "" {
+		// With its text printed, only a test unit takes it: a timeout's first
+		// file:line is an earlier log line, not where the test stuck.
+		named := i >= maxFull
+		if named || u.Kind == KindTest && !strings.HasPrefix(u.Text, goTimeoutPanic) {
+			if loc := unitFileLine(u); loc != "" {
 				head += " " + loc
 			}
-			fmt.Fprintf(w, "  %s\n", head)
-			continue
 		}
 		fmt.Fprintf(w, "  %s\n", head)
+		if named {
+			continue
+		}
 		for _, l := range text(u.Text) {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
@@ -154,6 +150,20 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 	if len(units) > maxFull {
 		fmt.Fprintf(w, "%d more failures are listed by name only; see the log for their text\n", len(units)-maxFull)
 	}
+}
+
+// unitFileLine is the file:line a unit's head line shows; empty when its text
+// holds none.
+func unitFileLine(u Unit) string {
+	re := goFileLine
+	if u.Kind == KindBuildFailed {
+		re = goBuildFileLine
+	}
+	src := u.Text
+	if l := FirstErrorLine(src); u.Kind == KindTest && re.MatchString(l) {
+		src = l
+	}
+	return re.FindString(src)
 }
 
 func renderStep(w io.Writer, indent, step string) {

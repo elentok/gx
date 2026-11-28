@@ -71,7 +71,7 @@ func TestRenderUnits_GoFailureShowsTheLastAssertionBlock(t *testing.T) {
 		`    a_test.go:60: {"level":"info","msg":"shutdown"}`
 	var w bytes.Buffer
 	renderUnits(&w, []Unit{{Location: "pkg", Name: "TestA", Text: text}})
-	want := "pkg\n  TestA\n        a_test.go:50: got 1, want 2\n            detail\n"
+	want := "pkg\n  TestA a_test.go:50\n        a_test.go:50: got 1, want 2\n            detail\n"
 	if w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}

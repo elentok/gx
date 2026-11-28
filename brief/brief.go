@@ -208,6 +208,10 @@ const (
 	// EnvKeepReport set to 1 keeps the report of a failing run next to its
 	// log as <log stem>.json. Off by default to spare the data dir.
 	EnvKeepReport = "GX_BRIEF_KEEP_REPORT"
+	// EnvArtifactPrefix is the run's log path without ".log". A Go test keeps
+	// a file of a failure under that prefix, so the sweep removes it with the
+	// log.
+	EnvArtifactPrefix = "GX_BRIEF_ARTIFACT_PREFIX"
 )
 
 // IndexEntry is one line of index.jsonl.
@@ -373,7 +377,12 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	run := func() ([]byte, int, error) {
 		releaseGate := registerGoBuild(tool, o.StateDir)
 		defer releaseGate()
-		return execute(plan.Bin, plan.Argv, runDir, withDefaults(o.Env, plan.Env), logFile, hang, o.Stop)
+		env := withDefaults(o.Env, plan.Env)
+		if isGoTool(tool) {
+			// The last value wins, over an outer run's.
+			env = append(env, EnvArtifactPrefix+"="+strings.TrimSuffix(logPath, ".log"))
+		}
+		return execute(plan.Bin, plan.Argv, runDir, env, logFile, hang, o.Stop)
 	}
 	out, exit, err := run()
 	cacheLost := false

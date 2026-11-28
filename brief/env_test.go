@@ -149,6 +149,24 @@ func TestGoTestPlan_ServerGetsMoreParallelSlotsThanTheCPUCap(t *testing.T) {
 	}
 }
 
+func TestRun_GoTestChildGetsAnArtifactPrefixBesideItsLog(t *testing.T) {
+	bin := t.TempDir()
+	script := "#!/bin/sh\necho \"prefix=$" + EnvArtifactPrefix + "\"\n"
+	if err := os.WriteFile(filepath.Join(bin, "go"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// An outer brief run's prefix must not leak into this one.
+	env := []string{"PATH=" + bin, EnvArtifactPrefix + "=/outer"}
+	_, got := RunOutcome(GoTest{}, Options{Dir: t.TempDir(), DataDir: t.TempDir(), Out: io.Discard, Env: env})
+	log, err := os.ReadFile(got.LogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "prefix=" + strings.TrimSuffix(got.LogPath, ".log") + "\n"; string(log) != want {
+		t.Errorf("child output = %q, want %q", log, want)
+	}
+}
+
 func TestWithDefaults_CallerValueWins(t *testing.T) {
 	got := withDefaults([]string{"PATH=/bin", "GOMAXPROCS=7"}, []string{"GOMAXPROCS=2", "OTHER=1"})
 	want := []string{"PATH=/bin", "GOMAXPROCS=7", "OTHER=1"}

@@ -22,7 +22,7 @@ func TestRenderUnits_CollapsesIdenticalUnitsWithACount(t *testing.T) {
 	u := Unit{Location: "pkg", Name: "TestA", Text: "a_test.go:7: boom"}
 	var w bytes.Buffer
 	renderUnits(&w, []Unit{u, u, u})
-	want := "pkg\n  TestA (x3)\n    a_test.go:7: boom\n"
+	want := "pkg\n  TestA (x3) a_test.go:7\n    a_test.go:7: boom\n"
 	if w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}
@@ -37,6 +37,14 @@ func TestRenderUnits_NamesOnlyUnitsGetFileLine(t *testing.T) {
 	renderUnits(&w, units)
 	if want := "  TestF z_test.go:47\n1 more failures"; !strings.Contains(w.String(), want) {
 		t.Errorf("names-only unit lacks file:line, want %q in:\n%s", want, w.String())
+	}
+}
+
+func TestRenderUnits_UnitsWithTextGetFileLine(t *testing.T) {
+	var w bytes.Buffer
+	renderUnits(&w, []Unit{{Location: "pkg", Name: "TestA", Text: "    z_test.go:7: boom"}})
+	if want := "pkg\n  TestA z_test.go:7\n        z_test.go:7: boom\n"; w.String() != want {
+		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}
 }
 
@@ -65,7 +73,7 @@ func TestGoTestParse_CountRunsKeepOneRunsText(t *testing.T) {
 	got := GoTest{}.Parse([]byte(out.String()), 1)
 	var w bytes.Buffer
 	renderUnits(&w, got.Failures)
-	if want := "p\n  TestA (x2)\n    a_test.go:1: boom\n"; w.String() != want {
+	if want := "p\n  TestA (x2) a_test.go:1\n    a_test.go:1: boom\n"; w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}
 }
@@ -91,7 +99,7 @@ func TestRenderUnits_GoFailureDropsJSONLogLinesAndShowsAssertionFirst(t *testing
 	text.WriteString("a_test.go:42: got 1, want 2\nctx 1\nctx 2\nctx 3\nctx 4")
 	var w bytes.Buffer
 	renderUnits(&w, []Unit{{Location: "pkg", Name: "TestA", Text: text.String()}})
-	want := "pkg\n  TestA\n    a_test.go:42: got 1, want 2\n    ctx 1\n    ctx 2\n    ctx 3\n    [1 more lines cut, search the log]\n"
+	want := "pkg\n  TestA a_test.go:42\n    a_test.go:42: got 1, want 2\n    ctx 1\n    ctx 2\n    ctx 3\n    [1 more lines cut, search the log]\n"
 	if w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
 	}

@@ -58,8 +58,7 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 	// Runs after the server stops (cleanups run last-in first-out).
 	t.Cleanup(func() {
 		if t.Failed() {
-			log, _ := os.ReadFile(server.LogPath(filepath.Join(stateDir, "state")))
-			t.Logf("server log:\n%s", log)
+			reportServerLog(t, server.LogPath(filepath.Join(stateDir, "state")), os.Getenv)
 		}
 	})
 

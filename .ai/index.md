@@ -167,6 +167,9 @@ instead of hand-written helpers. A web test that needs a project repo also needs
 `SetProjectRepoNoAutoMerge`; `newFFFixture` does not provide one. Rig traps:
 [server-test-rigs.md](server-test-rigs.md).
 
+A failed `servertest` test prints only the path of a kept copy of the server log (beside the
+`gx brief` run log, else in the temp dir). `SERVERTEST_DUMP=1` prints the whole log too.
+
 New idle-path or finish-path behaviour gets an off switch that is off by default in `servertest`
 fakes. Rule: fakes on idle paths in `skills/gx-go-tests/SKILL.md`.
 
