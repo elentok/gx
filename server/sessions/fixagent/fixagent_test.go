@@ -120,7 +120,7 @@ func TestFixAgent_Refusals(t *testing.T) {
 		servertest.WriteTicketWith(t, store, "proj", "loop", "04", "probe", servertest.TicketOpts{Type: "investigate", Parent: "03"})
 	})
 	for _, tc := range []struct{ addr, reason, msg string }{
-		{"proj:loop/02", wire.ReasonFixNotRepair, "not paused or in error"},
+		{"proj:loop/02", wire.ReasonFixNotPaused, "not paused or in error"},
 		{"proj:loop/03", wire.ReasonFixInvestigating, "proj:loop/04"},
 		{"proj:loop/99", wire.ReasonFixUnknownTicket, "no ticket"},
 	} {

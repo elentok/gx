@@ -1779,12 +1779,13 @@ export interface EpicSummary {
 
 export const ReasonFixUnknownTicket = "unknown-ticket";
 export const ReasonFixNotRepair = "not-paused-for-repair";
+export const ReasonFixNotPaused = "not-paused-or-in-error";
 export const ReasonFixInvestigating = "investigating";
 export const ReasonFixNoFailure = "no-migration-failure";
 /**
  * Refusal reasons of the fix-agent route, beside the session ones.
  */
-export type ReasonFix = typeof ReasonFixUnknownTicket | typeof ReasonFixNotRepair | typeof ReasonFixInvestigating | typeof ReasonFixNoFailure;
+export type ReasonFix = typeof ReasonFixUnknownTicket | typeof ReasonFixNotRepair | typeof ReasonFixNotPaused | typeof ReasonFixInvestigating | typeof ReasonFixNoFailure;
 /**
  * FixAgentRequest is the body of POST /v1/tickets/fix-agent. State is the
  * token of the row paused for repair the web saw, required on the web mux.

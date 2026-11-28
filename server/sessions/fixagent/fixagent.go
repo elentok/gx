@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/harness"
@@ -53,22 +54,51 @@ func RepairState(evs []ticketlog.LogEvent, class schema.PauseClass) string {
 	return queue.AnswerState(q, class)
 }
 
+// policy is what a caller of the fix-agent route may start an agent on.
+type policy struct {
+	needsState bool
+	allows     func(tickets.Epic, tickets.Ticket) bool
+	reason     string
+	// refusal completes "<address> is ...".
+	refusal string
+}
+
+// The web button stays repair-only; the TUI's Investigate also takes an
+// answer-paused or error ticket.
+var (
+	webPolicy = policy{
+		needsState: true,
+		allows: func(_ tickets.Epic, t tickets.Ticket) bool {
+			return t.PausedClass() == schema.PauseClassRepair
+		},
+		reason:  wire.ReasonFixNotRepair,
+		refusal: "not paused for repair",
+	}
+	socketPolicy = policy{
+		allows: func(e tickets.Epic, t tickets.Ticket) bool {
+			return slices.Contains([]tickets.RenderedStatus{tickets.StatusPausedAnswer, tickets.StatusPausedRepair, tickets.StatusError}, e.RenderedStatus(t))
+		},
+		reason:  wire.ReasonFixNotPaused,
+		refusal: "not paused or in error",
+	}
+)
+
 // Write is the socket handler.
 func (fa *FixAgent) Write(w http.ResponseWriter, r *http.Request) {
-	fa.handler(false)(w, r)
+	fa.handler(socketPolicy)(w, r)
 }
 
 // Web is Write for the web mux: the request needs a state token.
-func (fa *FixAgent) Web() http.HandlerFunc { return fa.handler(true) }
+func (fa *FixAgent) Web() http.HandlerFunc { return fa.handler(webPolicy) }
 
-func (fa *FixAgent) handler(web bool) http.HandlerFunc {
+func (fa *FixAgent) handler(p policy) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req wire.FixAgentRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		res, err := fa.start(req, web)
+		res, err := fa.start(req, p)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -142,13 +172,12 @@ func (fa *FixAgent) startProject(project string) (wire.FixAgentResult, error) {
 }
 
 // start starts a /gx-investigate session in the project's trunk
-// checkout for a ticket paused for an answer or repair, or in error (web: repair only),
-// or for a project's failed migration.
-func (fa *FixAgent) start(req wire.FixAgentRequest, web bool) (wire.FixAgentResult, error) {
+// checkout for a ticket p allows, or for a project's failed migration.
+func (fa *FixAgent) start(req wire.FixAgentRequest, p policy) (wire.FixAgentResult, error) {
 	if req.Project != "" {
 		return fa.startProject(req.Project)
 	}
-	if web && req.State == "" {
+	if p.needsState && req.State == "" {
 		return refusal(wire.ReasonStale, "a state token is required; review the current pause"), nil
 	}
 	ref, ok, err := fa.host.FindTicket(req.Address)
@@ -167,16 +196,10 @@ func (fa *FixAgent) start(req wire.FixAgentRequest, web bool) (wire.FixAgentResu
 			return refusal(wire.ReasonFixInvestigating, fmt.Sprintf("%s is already being investigated in %s", addr, ref.Root().TicketAddress(c.DisplayNumber()))), nil
 		}
 	}
-	// The web button stays repair-only; the TUI's Investigate also takes an
-	// answer-paused or error ticket.
-	if web {
-		if t.PausedClass() != schema.PauseClassRepair {
-			return refusal(wire.ReasonFixNotRepair, fmt.Sprintf("%s is not paused for repair", addr)), nil
-		}
-	} else if st := ref.Epic.RenderedStatus(t); st != tickets.StatusPausedAnswer && st != tickets.StatusPausedRepair && st != tickets.StatusError {
-		return refusal(wire.ReasonFixNotRepair, fmt.Sprintf("%s is not paused or in error", addr)), nil
+	if !p.allows(ref.Epic, t) {
+		return refusal(p.reason, fmt.Sprintf("%s is %s", addr, p.refusal)), nil
 	}
-	if web && req.State != RepairState(queue.ReadLogLenient(t), t.PausedClass()) {
+	if p.needsState && req.State != RepairState(queue.ReadLogLenient(t), t.PausedClass()) {
 		return refusal(wire.ReasonStale, "the pause changed; review the current one"), nil
 	}
 	checkout := ticketgit.TrunkCheckout(fa.host.TicketStore(), ref.Addr.Project)

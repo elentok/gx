@@ -4,6 +4,7 @@ package wire
 const (
 	ReasonFixUnknownTicket = "unknown-ticket"
 	ReasonFixNotRepair     = "not-paused-for-repair"
+	ReasonFixNotPaused     = "not-paused-or-in-error"
 	ReasonFixInvestigating = "investigating"
 	ReasonFixNoFailure     = "no-migration-failure"
 )
