@@ -71,19 +71,18 @@ func TestCache_ServesFreshThenRefreshesAfterMaxAge(t *testing.T) {
 	}
 }
 
-func TestCache_CachedReturnsStaleValueWithAge(t *testing.T) {
+func TestCache_CustomMaxAgeSetsWhenToRefresh(t *testing.T) {
 	clock := &fakeClock{t: time.Unix(1000, 0)}
 	c := NewCache(10*time.Second, clock.Now)
 	key := Key{Harness: "claude", Dir: "/a"}
-	if _, _, ok := c.Cached(key); ok {
-		t.Fatal("Cached ok on empty cache")
-	}
 	var calls atomic.Int32
-	c.Get(context.Background(), key, countingProbe(&calls, nil))
-	clock.Advance(30 * time.Second)
-	entries, age, ok := c.Cached(key)
-	if !ok || age != 30*time.Second || !hasName(entries, "probed-/a") {
-		t.Fatalf("Cached = %v, %v, %v", entries, age, ok)
+	probe := countingProbe(&calls, nil)
+
+	c.Get(context.Background(), key, probe)
+	clock.Advance(11 * time.Second)
+	c.Get(context.Background(), key, probe)
+	if got := calls.Load(); got != 2 {
+		t.Fatalf("probe calls after custom max age = %d, want 2", got)
 	}
 }
 
@@ -127,9 +126,6 @@ func TestCache_FailureReturnsBuiltinsDegradedAndIsNotCached(t *testing.T) {
 	r := c.Get(context.Background(), key, countingProbe(&calls, errors.New("boom")))
 	if !r.Degraded || len(r.Entries) != len(BuiltinsFor("claude", "linux").Entries) {
 		t.Fatalf("failed result = degraded %v, %d entries", r.Degraded, len(r.Entries))
-	}
-	if _, _, ok := c.Cached(key); ok {
-		t.Fatal("failure was cached")
 	}
 	r = c.Get(context.Background(), key, countingProbe(&calls, nil))
 	if r.Degraded || calls.Load() != 2 {

@@ -66,18 +66,6 @@ func NewCache(maxAge time.Duration, now func() time.Time) *Cache {
 	}
 }
 
-// Cached returns the last successful list for key and its age, even when it is
-// older than the max age. ok is false when there is none.
-func (c *Cache) Cached(key Key) (entries []Entry, age time.Duration, ok bool) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	e, ok := c.entries[key]
-	if !ok {
-		return nil, 0, false
-	}
-	return e.entries, c.now().Sub(e.at), true
-}
-
 // Get returns the list for key: from the cache while it is fresh, otherwise
 // from probe. A failed probe returns the built-ins, Degraded, and is not
 // cached.
