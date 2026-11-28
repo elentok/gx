@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { expect, nav, test, type Fixture } from "./fixture"
+import { dismissToasts, expect, nav, test, type Fixture } from "./fixture"
 import {
   chatOf,
   claudeIdle,
@@ -17,6 +17,15 @@ const conversationOf = async (fixture: Fixture, id: string) =>
 
 const countOf = (text: string, part: string) => text.split(part).length - 1
 
+// Another session's toast can lie over the composer's Send button and take the click. One can also arrive
+// between the dismiss and the click, so both retry together.
+async function send(page: Page) {
+  await expect(async () => {
+    await dismissToasts(page)
+    await sendButton(page).click({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+}
+
 // 153 "Refused" was deleted as a duplicate of 78 Send refused; its checks live in AgentsPage.composer.test.tsx
 // ("a refusal keeps the draft", "stale refetches") and NewSessionForm.test.tsx ("a refusal shows in the form").
 // 153 "Working" is the vitest test "Send is off while Working" (AgentsPage.composer.test.tsx).
@@ -30,7 +39,7 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   await go(page, `#/agents/${cost.id}`)
   await fixture.controlClaude(costConv, { action: "commandoutput", message: "total cost: $1.00" })
   await messageBox(page).fill("/cost")
-  await sendButton(page).click()
+  await send(page)
   // A command that starts no turn changes no status, so no event reaches the open chat: leave and come back.
   await expect
     .poll(async () => ((await chatOf(fixture, cost.id)) as { messages: unknown[] }).messages.length)
@@ -51,7 +60,7 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   // The first Enter is swallowed and the text stays: the settle Enter lands it, so it still runs once.
   await fixture.controlClaude(compactConv, { action: "swallow-enter" })
   await messageBox(page).fill("/compact foo")
-  await sendButton(page).click()
+  await send(page)
   await expect
     .poll(async () => (await chatOf(fixture, compact.id)).messages.length)
     .toBeGreaterThan(beforeCompact)
@@ -64,12 +73,12 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   // An unknown `/` command makes the Codex pane draw `Unrecognized command`: the red card offers Resend and
   // Restart agent. The good send below clears it.
   await messageBox(page).fill("/nosuchcommand")
-  await sendButton(page).click()
+  await send(page)
   await expect(page.getByText("Send failed")).toBeVisible()
   await expect(page.getByRole("button", { name: "Resend", exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Restart agent", exact: true })).toBeVisible()
   await messageBox(page).fill("$review-skill")
-  await sendButton(page).click()
+  await send(page)
   await expect(page.getByText("$review-skill", { exact: true })).toBeVisible()
   await expect.poll(() => fixture.cli("agents", "chat", codex.id)).toContain("$review-skill")
 
@@ -89,7 +98,7 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   await go(page, `#/agents/${withOutput.id}`)
   await expect(page.getByTestId("command-output")).toBeVisible()
   await messageBox(page).fill("/clear")
-  await sendButton(page).click()
+  await send(page)
   await expect(messageBox(page)).toHaveValue("")
   await messageBox(page).fill("a draft to keep")
   await expect(page.getByTestId("command-output")).toHaveCount(0)
