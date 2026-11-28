@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from "react"
 import type { SessionChatResponse, SessionTask } from "../generated/server"
 import { subagentHref } from "../hrefs"
 import { SubagentOriginContext } from "../subagentOrigin"
+import { Button } from "../ui/button/Button"
 import { Card } from "../ui/card/Card"
 import { withKeys } from "../uniqueKeys"
 import { CallLabel } from "./CallLabel"
@@ -207,17 +208,26 @@ function TaskRow({
  * waits on. The open rows and the clock live above `Card`, whose live and still variants are different
  * element trees: state below it would reset when the turn ends.
  */
-export function WorkingCard({
-  working,
-  tasks = [],
-  current,
-  others,
-  sessionId,
-}: Pick<SessionChatResponse, "tasks" | "current" | "others"> & {
+type WorkingCardProps = Pick<SessionChatResponse, "tasks" | "current" | "others"> & {
   working?: WorkingStep
   sessionId: string
-}) {
-  const anyRunning = tasks.some((t) => !t.finished)
+}
+
+export function WorkingCard(props: WorkingCardProps) {
+  return <SessionWorkingCard key={props.sessionId} {...props} />
+}
+
+function SessionWorkingCard({ working, tasks = [], current, others, sessionId }: WorkingCardProps) {
+  const storageKey = `gx.working-card.v1.${sessionId}`
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === "collapsed"
+    } catch {
+      return false
+    }
+  })
+  const showTasks = tasks.length > 0 && (!working || !collapsed)
+  const anyRunning = showTasks && tasks.some((t) => !t.finished)
   const [now, setNow] = useState(() => Date.now())
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const toggleRow = (key: string) =>
@@ -241,8 +251,32 @@ export function WorkingCard({
   }
   return (
     <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="card">
-      {working && <WorkingRow {...working} current={current} others={others} inCard />}
-      {tasks.length > 0 && (
+      {working && (
+        <Box display="flex" alignItems="center" justifyContent="space-between" gap="2">
+          <WorkingRow {...working} current={current} others={others} inCard />
+          <Button
+            type="button"
+            emphasis="ghost"
+            tone="muted"
+            size="sm"
+            flexShrink="0"
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? "Expand Working card" : "Collapse Working card"}
+            onClick={() => {
+              setCollapsed(!collapsed)
+              try {
+                if (collapsed) localStorage.removeItem(storageKey)
+                else localStorage.setItem(storageKey, "collapsed")
+              } catch {
+                // The toggle still works when storage is unavailable.
+              }
+            }}
+          >
+            <span aria-hidden="true">{collapsed ? "▾" : "▴"}</span>
+          </Button>
+        </Box>
+      )}
+      {showTasks && (
         <Box
           display="flex"
           flexDirection="column"

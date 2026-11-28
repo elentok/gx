@@ -41,8 +41,37 @@ beforeEach(() => {
 })
 afterEach(() => {
   cleanup()
+  localStorage.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+test("the Working card remembers collapse across turns and remounts for each chat", () => {
+  const tasks = [task({})]
+  const active = <WorkingCard tasks={tasks} working={{ step: "Spec" }} />
+  const collapse = () => screen.getByRole("button", { name: "Collapse Working card" })
+  const expand = () => screen.getByRole("button", { name: "Expand Working card" })
+  const { rerender, unmount } = renderThemed(active)
+  fireEvent.click(collapse())
+  expect(screen.getByRole("status").textContent).toBe("Working: Spec")
+  expect(expand().getAttribute("aria-expanded")).toBe("false")
+  expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull()
+
+  rerender(<WorkingCard tasks={tasks} />)
+  expect(rows()).toHaveLength(1)
+  rerender(active)
+  expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull()
+  unmount()
+
+  const next = renderThemed(<WorkingCardBase tasks={tasks} working={{}} sessionId="other" />)
+  expect(rows()).toHaveLength(1)
+  next.rerender(active)
+  fireEvent.click(expand())
+  expect(rows()).toHaveLength(1)
+  next.unmount()
+
+  renderThemed(active)
+  expect(collapse().getAttribute("aria-expanded")).toBe("true")
 })
 
 test("a busy turn with no tasks shows the header only", () => {
