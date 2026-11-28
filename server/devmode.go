@@ -91,8 +91,9 @@ func (s devHost) devPlan(st Settings) (root string, on bool, reason string) {
 // runs from, whether Dev mode is on or off.
 func (s devHost) newDevBuild() *devbuild.Builder {
 	return devbuild.New(devbuild.Config{
-		Env:    s.cfg.Env,
-		LogDir: devbuild.LogDir(s.cfg.StateDir),
+		Env:       s.cfg.Env,
+		LogDir:    devbuild.LogDir(s.cfg.StateDir),
+		KillGrace: s.cfg.DevBuildKillGrace,
 		Checkout: func() string {
 			root, _, _ := s.devPlan(*s.settings.Load())
 			return root

@@ -213,6 +213,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/schedules/run-now":                "schedules run-now",
 	"GET /v1/dev-build":                         "server build status",
 	"POST /v1/dev-build/start":                  "server build",
+	"POST /v1/dev-build/cancel":                 "server build cancel",
 }
 
 func TestRouteTableHasCLIVerbs(t *testing.T) {

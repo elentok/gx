@@ -425,10 +425,11 @@ export interface DesignDraftSaveResult {
 export const EventDevBuildChanged = "dev-build-changed";
 export const ReasonDevBuildNoCheckout = "no-checkout";
 export const ReasonDevBuildRunning = "build-running";
+export const ReasonDevBuildNone = "no-build";
 /**
  * Dev build refusal reasons.
  */
-export type ReasonDevBuild = typeof ReasonDevBuildNoCheckout | typeof ReasonDevBuildRunning;
+export type ReasonDevBuild = typeof ReasonDevBuildNoCheckout | typeof ReasonDevBuildRunning | typeof ReasonDevBuildNone;
 /**
  * DevBuildState is where the last Dev build stands.
  */
@@ -436,7 +437,11 @@ export const DevBuildStateIdle = "idle";
 export const DevBuildStateRunning = "running";
 export const DevBuildStateDone = "done";
 export const DevBuildStateFailed = "failed";
-export type DevBuildState = typeof DevBuildStateIdle | typeof DevBuildStateRunning | typeof DevBuildStateDone | typeof DevBuildStateFailed;
+/**
+ * DevBuildStateCancelled carries no exit code and no reason.
+ */
+export const DevBuildStateCancelled = "cancelled";
+export type DevBuildState = typeof DevBuildStateIdle | typeof DevBuildStateRunning | typeof DevBuildStateDone | typeof DevBuildStateFailed | typeof DevBuildStateCancelled;
 /**
  * DevBuildStatus is the running Dev build, else the last result, else idle. The
  * times are computed by the server, so a client's clock plays no part. They and
@@ -480,6 +485,15 @@ export interface DevBuildStatus {
  * error.
  */
 export interface DevBuildStartResult {
+  refused: boolean;
+  reason?: string;
+  message?: string;
+}
+/**
+ * DevBuildCancelResult is the cancel route's answer. Accepted means the stop has
+ * begun, not that the build has ended.
+ */
+export interface DevBuildCancelResult {
   refused: boolean;
   reason?: string;
   message?: string;

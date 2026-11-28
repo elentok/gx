@@ -8,6 +8,7 @@ const EventDevBuildChanged = "dev-build-changed"
 const (
 	ReasonDevBuildNoCheckout = "no-checkout"
 	ReasonDevBuildRunning    = "build-running"
+	ReasonDevBuildNone       = "no-build"
 )
 
 // DevBuildState is where the last Dev build stands.
@@ -18,6 +19,8 @@ const (
 	DevBuildStateRunning DevBuildState = "running"
 	DevBuildStateDone    DevBuildState = "done"
 	DevBuildStateFailed  DevBuildState = "failed"
+	// DevBuildStateCancelled carries no exit code and no reason.
+	DevBuildStateCancelled DevBuildState = "cancelled"
 )
 
 // DevBuildStatus is the running Dev build, else the last result, else idle. The
@@ -46,6 +49,14 @@ type DevBuildStatus struct {
 // DevBuildStartResult is the start route's answer. A refusal is a result, not an
 // error.
 type DevBuildStartResult struct {
+	Refused bool   `json:"refused"`
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
+}
+
+// DevBuildCancelResult is the cancel route's answer. Accepted means the stop has
+// begun, not that the build has ended.
+type DevBuildCancelResult struct {
 	Refused bool   `json:"refused"`
 	Reason  string `json:"reason,omitempty"`
 	Message string `json:"message,omitempty"`

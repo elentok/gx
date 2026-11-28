@@ -36,7 +36,7 @@ func TestServe_ShutdownOrder(t *testing.T) {
 	}
 
 	want := []string{
-		"stop-fresh", "limits-events-stop", "budget-events-stop", "session-watches-close",
+		"dev-build-close", "stop-fresh", "limits-events-stop", "budget-events-stop", "session-watches-close",
 		"wait-fresh", "wait-claim", "wait-prune", "wait-budget", "wait-tokens",
 		"wait-gates", "wait-cpu", "wait-storm", "wait-disks", "wait-migration-failures", "wait-health",
 		"wait-usage", "wait-sweep", "wait-models", "wait-progress", "wait-pr-watch", "wait-schedules", "wait-launches",

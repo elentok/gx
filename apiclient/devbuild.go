@@ -13,6 +13,14 @@ func (a *Admin) DevBuild(ctx context.Context) (ops.DevBuildStatus, error) {
 	return st, err
 }
 
+// CancelDevBuild asks the running Dev build to stop and returns at once. A
+// refusal is a result with a nil error.
+func (a *Admin) CancelDevBuild(ctx context.Context) (ops.DevBuildCancelResult, error) {
+	var res ops.DevBuildCancelResult
+	err := a.t.post(ctx, "/v1/dev-build/cancel", struct{}{}, &res)
+	return res, err
+}
+
 // StartDevBuild starts a Dev build and returns while it runs. A refusal is a
 // result (Refused set), not an error.
 func (a *Admin) StartDevBuild(ctx context.Context) (ops.DevBuildStartResult, error) {

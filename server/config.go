@@ -191,6 +191,8 @@ type Config struct {
 
 	BudgetKillGrace time.Duration // wait between ctrl+c and closing a pane; zero means the default
 
+	DevBuildKillGrace time.Duration // wait between SIGTERM and SIGKILL of a Dev build; zero means 5 seconds
+
 	// HardLimitGrace is how long a reload-lowered hard limit waits before it
 	// stops agents; zero means the default.
 	HardLimitGrace time.Duration

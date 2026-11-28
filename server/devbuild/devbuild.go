@@ -23,6 +23,8 @@ const (
 	StateRunning State = "running"
 	StateDone    State = "done"
 	StateFailed  State = "failed"
+	// StateCancelled is the result of every build that was asked to stop.
+	StateCancelled State = "cancelled"
 )
 
 // Start's refusals.
@@ -97,6 +99,12 @@ type Builder struct {
 	started time.Time
 	ended   time.Time
 
+	// cancel belongs to the build snap describes; closing it asks for the stop.
+	cancel chan struct{}
+	closed bool
+
+	// builds counts the build without a result yet.
+	builds sync.WaitGroup
 	// stops counts the group stops still running.
 	stops sync.WaitGroup
 }
@@ -127,7 +135,7 @@ func (b *Builder) Start() error {
 	// Before the launch, so no observer call for the end can overtake it.
 	b.notify()
 	if logErr != nil {
-		b.finish(StateFailed, nil, "cannot create the log file: "+logErr.Error())
+		b.finish(nil, StateFailed, nil, "cannot create the log file: "+logErr.Error())
 		return nil
 	}
 
@@ -138,7 +146,7 @@ func (b *Builder) Start() error {
 		if errors.Is(err, exec.ErrNotFound) {
 			reason = reasonNoMake
 		}
-		b.finish(StateFailed, nil, reason)
+		b.finish(nil, StateFailed, nil, reason)
 		return nil
 	}
 	go b.wait(cmd, out, throttle)
@@ -162,6 +170,9 @@ func (b *Builder) openLog(onWrite func()) (*output, error) {
 func (b *Builder) claim(checkout string) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.closed {
+		return ErrClosed
+	}
 	if checkout == "" {
 		return ErrNoCheckout
 	}
@@ -169,7 +180,8 @@ func (b *Builder) claim(checkout string) error {
 		return ErrRunning
 	}
 	b.snap = Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout}
-	b.out = nil
+	b.out, b.cancel = nil, make(chan struct{})
+	b.builds.Add(1)
 	b.started = time.Now()
 	return nil
 }
@@ -190,15 +202,36 @@ func (b *Builder) launch(checkout string, out *output) (*exec.Cmd, error) {
 }
 
 // wait ends the build when make exits, without waiting for what it left behind.
+// A cancelled build also waits for its group.
 func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
+	b.mu.Lock()
+	cancel := b.cancel
+	b.mu.Unlock()
+	// make leads its group.
+	pgid := cmd.Process.Pid
+	groupGone := make(chan struct{})
+	stopGroup := sync.OnceFunc(func() {
+		b.stops.Go(func() {
+			defer close(groupGone)
+			procgroup.Stop(pgid, b.cfg.KillGrace)
+		})
+	})
+
 	// With WaitDelay set, Wait may report exec.ErrWaitDelay for a make that
 	// succeeded, so the exit code decides below.
-	err := cmd.Wait()
+	exited := make(chan error, 1)
+	go func() { exited <- cmd.Wait() }()
+	var err error
+	select {
+	case err = <-exited:
+	case <-cancel:
+		stopGroup()
+		err = <-exited
+	}
 	// finish announces whatever output a pending call would have.
 	throttle.Stop()
 	out.close()
-	pgid := cmd.Process.Pid
-	b.stops.Go(func() { procgroup.Stop(pgid, b.cfg.KillGrace) })
+	stopGroup()
 
 	// ExitCode is negative when a signal ended make, or it never reported.
 	if state := cmd.ProcessState; state != nil && state.ExitCode() >= 0 {
@@ -207,14 +240,27 @@ func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
 		if code != 0 {
 			result = StateFailed
 		}
-		b.finish(result, &code, "")
+		b.finish(groupGone, result, &code, "")
 		return
 	}
-	b.finish(StateFailed, nil, "make: "+err.Error())
+	b.finish(groupGone, StateFailed, nil, "make: "+err.Error())
 }
 
-func (b *Builder) finish(state State, exitCode *int, reason string) {
+// finish sets the result. A cancel accepted before this point wins over the
+// passed one, once groupGone is closed; nil means make never started.
+func (b *Builder) finish(groupGone <-chan struct{}, state State, exitCode *int, reason string) {
+	defer b.builds.Done()
 	b.mu.Lock()
+	// Checked in the same locked step as the result is set, so no cancel can
+	// land in between.
+	if groupGone != nil && b.cancelledLocked() {
+		b.mu.Unlock()
+		<-groupGone
+		b.mu.Lock()
+	}
+	if b.cancelledLocked() {
+		state, exitCode, reason = StateCancelled, nil, ""
+	}
 	b.ended = time.Now()
 	b.snap.State, b.snap.ExitCode, b.snap.Reason = state, exitCode, reason
 	b.snap.Duration = b.ended.Sub(b.started)
@@ -235,7 +281,7 @@ func (b *Builder) Snapshot() Snapshot {
 	switch snap.State {
 	case StateRunning:
 		snap.Duration = time.Since(b.started)
-	case StateDone, StateFailed:
+	case StateDone, StateFailed, StateCancelled:
 		ago := time.Since(b.ended)
 		snap.EndedAgo = &ago
 	}

@@ -1,5 +1,5 @@
 // Package devbuild holds `gx server build`, which starts a Dev build on the
-// server, and `gx server build status`.
+// server, and its `status` and `cancel` verbs.
 package devbuild
 
 import (
@@ -18,7 +18,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-// NewCmd returns the `build` command with its `status` child.
+// NewCmd returns the `build` command with its `status` and `cancel` children.
 func NewCmd(env cmdbase.Env) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
@@ -34,7 +34,25 @@ func NewCmd(env cmdbase.Env) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
-	cmd.AddCommand(newStatusCmd(env))
+	cmd.AddCommand(newStatusCmd(env), newCancelCmd(env))
+	return cmd
+}
+
+func newCancelCmd(env cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "cancel",
+		Short: "Stop the running Dev build and every process it started",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			cl, err := env.Dial()()
+			if err != nil {
+				return err
+			}
+			return runCancel(c.Context(), cl, c.OutOrStdout(), jsonOut)
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }
 
@@ -60,7 +78,7 @@ func runStart(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bo
 	res, err := cl.Admin.StartDevBuild(ctx)
 	switch {
 	case apiclient.IsNotRunning(err):
-		res = ops.DevBuildStartResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: "no server is running; start it with `gx server start`"}
+		res = ops.DevBuildStartResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: notRunning}
 	case err != nil:
 		return fmt.Errorf("server write failed: %w", err)
 	}
@@ -68,10 +86,34 @@ func runStart(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bo
 		return cmdbase.EncodeProvenanceRefusal(w, res, res.Refused)
 	}
 	if res.Refused {
-		return fmt.Errorf("refused (%s): %s", res.Reason, res.Message)
+		return refusal(res.Reason, res.Message)
 	}
 	_, err = fmt.Fprintln(w, "Dev build started; see `gx server build status`")
 	return err
+}
+
+func runCancel(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool) error {
+	res, err := cl.Admin.CancelDevBuild(ctx)
+	switch {
+	case apiclient.IsNotRunning(err):
+		res = ops.DevBuildCancelResult{Refused: true, Reason: wire.ReasonServerNotRunning, Message: notRunning}
+	case err != nil:
+		return fmt.Errorf("server write failed: %w", err)
+	}
+	if jsonOut {
+		return cmdbase.EncodeProvenanceRefusal(w, res, res.Refused)
+	}
+	if res.Refused {
+		return refusal(res.Reason, res.Message)
+	}
+	_, err = fmt.Fprintln(w, "Cancelling the Dev build; see `gx server build status`")
+	return err
+}
+
+const notRunning = "no server is running; start it with `gx server start`"
+
+func refusal(reason, message string) error {
+	return fmt.Errorf("refused (%s): %s", reason, message)
 }
 
 func runStatus(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool) error {

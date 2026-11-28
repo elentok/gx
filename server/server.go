@@ -784,6 +784,8 @@ func (s *Server) Serve(ctx context.Context) error {
 	if err := s.vite.Close(); err != nil {
 		s.log.Warn("closing the Vite supervisor failed", "err", err)
 	}
+	recordShutdown("dev-build-close")
+	s.devBuild.Close()
 	// Stop claiming, let a merge in flight finish, then flush the store commit
 	// loop, and only then release the lock. Agents in their panes are not touched.
 	recordShutdown("stop-fresh")

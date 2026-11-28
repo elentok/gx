@@ -9,7 +9,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-// Routes is the Dev build read and start, on the web and the CLI socket.
+// Routes is the Dev build read, start and cancel, on the web and the CLI socket.
 func Routes(builder func() *Builder) []wire.Route {
 	return []wire.Route{
 		{Pattern: "GET /v1/dev-build", Web: wire.WebRead, Handler: func(w http.ResponseWriter, _ *http.Request) {
@@ -23,7 +23,23 @@ func Routes(builder func() *Builder) []wire.Route {
 			}
 			wire.WriteJSON(w, res)
 		}},
+		{Pattern: "POST /v1/dev-build/cancel", Web: wire.WebWrite, Handler: func(w http.ResponseWriter, _ *http.Request) {
+			res, err := cancelResult(builder().Cancel())
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+			wire.WriteJSON(w, res)
+		}},
 	}
+}
+
+// cancelResult turns Cancel's refusal into a result.
+func cancelResult(err error) (ops.DevBuildCancelResult, error) {
+	if errors.Is(err, ErrNoBuild) {
+		return ops.DevBuildCancelResult{Refused: true, Reason: ops.ReasonDevBuildNone, Message: "no Dev build is running"}, nil
+	}
+	return ops.DevBuildCancelResult{}, err
 }
 
 // startResult turns Start's refusals into results.

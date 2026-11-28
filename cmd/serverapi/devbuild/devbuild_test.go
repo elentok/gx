@@ -109,6 +109,61 @@ func TestBuild_Refusals(t *testing.T) {
 	}
 }
 
+// cancelServer answers the cancel route with a fixed body.
+func cancelServer(t *testing.T, res ops.DevBuildCancelResult) string {
+	t.Helper()
+	sock := filepath.Join(cmdtest.ShortTempDir(t), "c.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /v1/dev-build/cancel", func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(res)
+	})
+	srv := &http.Server{Handler: mux}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return sock
+}
+
+func TestCancel_Accepted(t *testing.T) {
+	sock := cancelServer(t, ops.DevBuildCancelResult{})
+
+	out, err := run(t, sock, "cancel")
+	if err != nil || !strings.Contains(out, "Cancelling the Dev build") {
+		t.Errorf("cancel = %q, %v", out, err)
+	}
+
+	out, err = run(t, sock, "cancel", "--json")
+	if err != nil {
+		t.Fatalf("cancel --json: %v", err)
+	}
+	if body := decode(t, out); body["refused"] != false {
+		t.Errorf("cancel --json = %s, want refused false", out)
+	}
+}
+
+func TestCancel_Refusals(t *testing.T) {
+	for _, tc := range []struct{ reason, sock, message string }{
+		{ops.ReasonDevBuildNone, cancelServer(t, ops.DevBuildCancelResult{Refused: true, Reason: ops.ReasonDevBuildNone, Message: "why not"}), "why not"},
+		{wire.ReasonServerNotRunning, noServer(t), "gx server start"},
+	} {
+		out, err := run(t, tc.sock, "cancel")
+		if err == nil || !strings.HasPrefix(err.Error(), "refused ("+tc.reason+"): ") || !strings.Contains(err.Error(), tc.message) || out != "" {
+			t.Errorf("%s: cancel = %q, %v", tc.reason, out, err)
+		}
+
+		out, err = run(t, tc.sock, "cancel", "--json")
+		if exit, ok := errors.AsType[*cmdbase.ExitError](err); !ok || exit.Code != 1 {
+			t.Errorf("%s: cancel --json err = %v, want exit 1", tc.reason, err)
+		}
+		if body := decode(t, out); body["refused"] != true || body["reason"] != tc.reason {
+			t.Errorf("%s: cancel --json = %s", tc.reason, out)
+		}
+	}
+}
+
 func TestStatus_EveryState(t *testing.T) {
 	ms := func(n int64) *int64 { return &n }
 	code := func(n int) *int { return &n }
