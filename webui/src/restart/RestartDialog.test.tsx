@@ -25,7 +25,8 @@ import {
   report,
   started,
 } from "./restart.testutil"
-import { RestartDialog, RESTART_TIMEOUT_MS } from "./RestartDialog"
+import { RestartDialog } from "./RestartDialog"
+import { RESTART_TIMEOUT_MS } from "./RestartPhases"
 
 // Set by Live on each render, so a test can change the live instance from outside React.
 let setInstance: (i: string) => void = () => {}
