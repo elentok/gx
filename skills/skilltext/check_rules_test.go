@@ -76,9 +76,17 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"gx check --staged", "`0`: pass", "`1`: fail", "`2`: could not run", "`3`: no applicable checks",
 		}},
 		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
-		{"merge small drift", "gx-merge/SKILL.md", []string{"### Small test drift", "10 lines or fewer", "## Spec deviations"}},
+		{"merge branch faults", "gx-merge/SKILL.md", []string{
+			"### Guard failure", "Fix guards after rebase onto <target>", "A mechanical move is not a design choice",
+			"### Fixing a failing test", "whatever the size", "changes a test expectation", "## Spec deviations",
+			"### When to ask", "two designs", "raising any limit", "adding an exemption", "fails on trunk too",
+		}},
+		{"implement no-confirm", "gx-implement/SKILL.md", []string{
+			"the ticket itself allows a fallback", "could be answered with \"agree\"",
+			"your own diff causes", "before raising a limit", "still blocks `finished`",
+		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
-			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <follow-up addr>",
+			"gx check --full", "](../gx-failing-tests.md)", "git merge-base main HEAD", "playwright --base main", "pre-existing, <addr of the follow-up>",
 		}},
 		{"verify-epic inline fix", "gx-verify-epic/SKILL.md", []string{
 			"**Findings.**", "1. Edit the code. 2. Rerun the check that failed.",
@@ -186,7 +194,9 @@ func TestCheckRulesAbsences(t *testing.T) {
 			"gx tickets add <epic-slug> --slug <slug> --type implement",
 		}},
 		{"verify", "gx-verify/SKILL.md", []string{"## Check Table"}},
-		{"merge", "gx-merge/SKILL.md", []string{"touches neither the test file"}},
+		{"merge", "gx-merge/SKILL.md", []string{
+			"touches neither the test file", "Any other branch-fault test", "Small test drift", "10 lines or fewer",
+		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},
 	}

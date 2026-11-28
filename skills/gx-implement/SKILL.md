@@ -182,8 +182,19 @@ answers.
 **Do not ask to confirm your own in-scope recommendation.** When the action you would recommend is
 to file a follow-up for work you could not reach (and it is in scope), file it and finish, and say so
 in the final message. A rubber-stamp question stalls the ticket while the wait counts into its
-elapsed time. Ask only for a real fork, where the right answer is not obvious or the cost is
-irreversible.
+elapsed time.
+
+The same applies when:
+
+- **the ticket itself allows a fallback**: take it, record it under `## Spec deviations`, and
+  finish;
+- **the question could be answered with "agree"**: act on your recommendation;
+- **a guard or test failure your own diff causes** needs a fix: fix it.
+
+Ask only for a real fork, where the right answer is not obvious or the cost is irreversible, and
+before raising a limit. The [Mock check](#mock-check) rules still hold: an `unchecked` state still
+blocks `finished` where that section says so, and a ticket-allowed fallback does not override it
+unless the ticket's text says it does.
 
 ## Mock check
 

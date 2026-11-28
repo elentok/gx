@@ -3,9 +3,10 @@ name: gx-merge
 description:
   Merge a branch/worktree onto the repo's trunk. Tries gx's deterministic
   ff-only merge, and on non-fast-forward, rebases, resolves conflicts, runs
-  the repo's checks (one fixer pass, flaky-test triage), then retries the
-  merge. With `--ticket <addr>` it runs as a merge ticket, never runs
-  `gx merge`, and leaves the ff to the server. It never pauses for confirmation.
+  the repo's checks (fixes the branch's own guard and test failures, one
+  fixer pass, flaky-test triage), then retries the merge. With
+  `--ticket <addr>` it runs as a merge ticket, never runs `gx merge`, and
+  leaves the ff to the server. It never pauses for confirmation.
 disable-model-invocation: true
 ---
 
@@ -18,8 +19,8 @@ attempt `git merge --ff-only`) and stops the moment it needs a decision only a
 human/agent should make. Always read the branch it merged onto from `target`;
 never assume "main".
 
-Run every step without asking the person anything. Each stop condition below
-reports and ends the run; none waits for a reply.
+Run every step without asking for confirmation. Only a stop condition below
+ends the run early (see "Stopping").
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
@@ -138,6 +139,18 @@ with `guards failed` has run no tests: fix the guards first, then rerun.
 A relaunched merge (ticket mode, a previous `## Handoff` that lists failing
 tests) reruns those tests before it reports `finished`.
 
+Every guard failure and every test failure that the branch causes is yours to fix without asking,
+whatever the size. The only exceptions are under "When to ask".
+
+### Guard failure
+
+Fix the code, for example move or split code for a size limit, or replace an added sleep. A
+mechanical move is not a design choice. Commit on the rebased branch as
+`<branch>: Fix guards after rebase onto <target>`, then rerun **all** checks from the start.
+
+A guard that also fails on `<target>` is not the branch's: keep the rebased branch and **stop:
+`guards fail after rebase onto <target>: <guards> (fails on trunk too)`** with the check output.
+
 ### Format, lint or typecheck failure: one fixer
 
 The first time a format, lint or typecheck kind fails in this run, launch **one**
@@ -159,14 +172,10 @@ output. It sorts each failing test with
 [the failing-tests rule](../gx-failing-tests.md) and returns one verdict per
 test, with the rerun results and the evidence.
 
-- **Branch-fault test that asserts behaviour the branch removed on purpose**
-  (the diff or the ticket shows the removal) — update or delete it under
-  "Fixing a failing test" below, without pausing. Treat the rest as below.
-- **Branch-fault test whose expected value or list is stale, with a small fix** — see "Small
-  test drift" below. Fix it without pausing.
-- **Any other branch-fault test** — keep the rebased branch and **stop: `tests
-  fail after rebase onto <target>: <tests>`** with the check output. If any
-  of them fails on trunk too, the reason says so: `… (fails on trunk too)`.
+- **Branch fault** — fix it under "Fixing a failing test" below.
+- **Pre-existing failure** — not the branch's. Keep the rebased branch and
+  **stop: `tests fail after rebase onto <target>: <tests> (fails on trunk
+  too)`** with the check output. Fix the branch faults first.
 - **All flaky** — continue with the remaining checks. File one follow-up per
   flaky test through [gx-follow-up](../gx-follow-up/SKILL.md) (it dedupes):
   the finding is the test, its rerun results and output; Source names the
@@ -175,28 +184,29 @@ test, with the rerun results and the evidence.
 
 ### Fixing a failing test
 
-When a person's answer tells you to fix failing tests, or a failing test asserts behaviour the
-branch removed on purpose, first decide why each one fails:
+First decide why each one fails:
 
 - **It caught a real bug** in the branch — fix the code, not the test.
 - **It is flaky, or checks behaviour the branch changed or removed on purpose** — fix the test, or
-  delete it when nothing is left to assert. Do this without asking. A flaky test waits for the
-  event (poll with a timeout), never a fixed sleep.
+  delete it when nothing is left to assert. A flaky test waits for the event (poll with a
+  timeout), never a fixed sleep.
 
-Never weaken, skip or delete an assertion just to get green. If you can't tell which case it is,
-stop and say so. Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`,
-then rerun **all** checks from the start.
+Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`, then rerun
+**all** checks from the start. In ticket mode, log every fix that changes a test expectation under
+`## Spec deviations` (`gx tickets section <addr> "Spec deviations" -`): one bullet with the test,
+the old and new expectation, and why.
 
-### Small test drift
+### When to ask
 
-Fix a failing test yourself, without `gx tickets ask`, when the fix only updates an expected value
-or list to match behaviour the diff shows on purpose, and it changes 10 lines or fewer. Fix it as
-in "Fixing a failing test". In ticket mode, log it under `## Spec deviations`
-(`gx tickets section <addr> "Spec deviations" -`): one bullet with the test, the old and new
-expectation, and why.
+For a guard or test failure the branch causes, stop only in these two cases:
 
-Ask only when the fix means choosing between two test designs (for example, exempting a case
-versus adding cases). That is a product choice.
+- **The fix means choosing between two designs**, including two test designs (for example,
+  exempting a case versus adding cases), or you cannot tell whether the branch or the test is
+  wrong. **Stop: `design choice needed: <failure>`**.
+- **The fix means raising any limit or adding an exemption to a guard.** Ask before you do it.
+  **Stop: `<guard> needs a raised limit or an exemption`**.
+
+Never weaken, skip or delete an assertion to get green.
 
 ### All checks pass
 
