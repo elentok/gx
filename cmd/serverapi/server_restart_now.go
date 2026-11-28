@@ -37,14 +37,22 @@ func newServerRestartNowCmd(d Deps) *cobra.Command {
 }
 
 func runServerRestartNow(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool) error {
-	rep, err := cl.Admin.RestartCheck(ctx)
-	if err != nil {
-		return fmt.Errorf("server read failed: %w", err)
+	var req ops.RestartRequest
+	// A check during a Dev build would run a half-written binary, so post the
+	// empty request and let the server's refusal answer. It matches no version,
+	// so nothing restarts if the build has ended by then. A failed read is not
+	// fatal: an older server has no such route and must still restart.
+	if build, err := cl.Admin.DevBuild(ctx); err != nil || build.State != ops.DevBuildStateRunning {
+		rep, err := cl.Admin.RestartCheck(ctx)
+		if err != nil {
+			return fmt.Errorf("server read failed: %w", err)
+		}
+		if rep.Status != ops.RestartCheckOK {
+			return fmt.Errorf("restart check failed (%s): %s", rep.Status, rep.Error)
+		}
+		req = restartRequestFor(rep)
 	}
-	if rep.Status != ops.RestartCheckOK {
-		return fmt.Errorf("restart check failed (%s): %s", rep.Status, rep.Error)
-	}
-	res, err := cl.Admin.Restart(ctx, restartRequestFor(rep))
+	res, err := cl.Admin.Restart(ctx, req)
 	if err != nil {
 		return fmt.Errorf("server restart failed: %w", err)
 	}
