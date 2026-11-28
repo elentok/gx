@@ -43,6 +43,13 @@ func TestVerifyEpicRunsFullCheckRequireQuiet(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/SKILL.md", "gx check --full --require-quiet")
 }
 
+// A shared host is never quiet, so a timing story records the load instead.
+func TestVerifyEpicLoadedHostTimingRule(t *testing.T) {
+	checkAnchors(t, "gx-verify-epic/SKILL.md",
+		"**Timing runs on a loaded host.**", "1-minute load average", "report the result anyway",
+		"scripts/timing.sh <package> <base-ref>", "covers timing runs only")
+}
+
 // A check that cannot fit the load window made a verify part rerun it for ever.
 func TestLoadWindowCheckRules(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "runs times duration must fit inside the window with a margin")

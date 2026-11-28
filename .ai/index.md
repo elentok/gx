@@ -117,6 +117,9 @@ A new config key must reach the settings page or be excluded with a reason:
 - `server/` is the slowest package. Run it only when you touched `server/` or
   `server/servertest/`, and scope it with `-run` while iterating. A plain `go test ./server` runs
   the tests in parallel and takes about 2 minutes.
+- To time a package against a base ref (a verify story, a speed ticket), run
+  `scripts/timing.sh ./server/ <base-ref>`. Do not build the runs or the load by hand. It takes
+  several full runs, so start it with `run_in_background`.
 - Tests must never read the developer's real Claude config (their `editorMode: vim` changes
   outcomes). Pass `HOME`, `CLAUDE_CONFIG_DIR` and the rest through config (`claudeenv.In(home)`
   returns the env entries for `server.Config.Env` or `exec.Cmd.Env`, with a vim-mode `~/.claude.json`

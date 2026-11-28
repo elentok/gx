@@ -174,6 +174,13 @@ Read the Resolution the spec names, and write the result as a story line.
   names, for example), write `- Story <n>: unchecked, cannot pass as written: <measured numbers>` and
   do not rerun it. This holds for a part and a lone ticket. The collect or lone ticket decides it
   (step 6). Never ask a person from a part for this.
+- **Timing runs on a loaded host.** A story that measures how long something takes does not wait for
+  a quiet machine, also when the spec says "on a quiet machine". Measure once, put the 1-minute load
+  average of the runs on the story line, and report the result anyway: `pass` or `fail` by the
+  measured numbers. Do not rerun it because of the load. For a Go package against a base ref, use the
+  repo's timing script when it has one (`scripts/timing.sh <package> <base-ref>`). It runs both
+  sides interleaved, adds a run under its own load and prints the medians with the load averages.
+  This rule covers timing runs only: `gx check --full --require-quiet` (step 3) still waits.
 
 **Mock states lines.** These steps apply only when the part (or lone ticket) has Mock states lines.
 With none, skip this block: the epic verifies as before.
