@@ -53,7 +53,24 @@ type turnControl struct {
 	busy bool
 	// after is sent once the prompt is in.
 	after *agentfake.Control
+	// held is set by Hold, whose release waits for the prompt.
+	held *heldPrompt
 }
+
+// heldPrompt is what became of a held turn's prompt: done closes once the turn
+// has started, or failed to, with err saying why.
+type heldPrompt struct {
+	done chan struct{}
+	err  error
+}
+
+func (p *heldPrompt) settle(err error) {
+	p.err = err
+	close(p.done)
+}
+
+// heldPromptWait bounds how long a release waits for its turn's prompt.
+const heldPromptWait = 30 * time.Second
 
 // Stall makes the turn start and never end: the run stays working. PTY only.
 func (t *Turn) Stall() {
@@ -80,18 +97,48 @@ func (t *Turn) Exit(code int) {
 }
 
 // Hold keeps the turn open until the returned release is called, which ends
-// it. PTY only.
+// it. The prompt goes in only after the hook returns and release waits for it,
+// so the hook must not call release itself. PTY only.
 func (t *Turn) Hold() (release func()) {
 	if t.unsupported("Hold") {
 		return func() {}
 	}
-	t.control = turnControl{busy: true}
+	held := &heldPrompt{done: make(chan struct{})}
+	t.control = turnControl{busy: true, held: held}
 	return func() {
+		select {
+		case <-held.done:
+		case <-time.After(heldPromptWait):
+			t.h.tb.Errorf("servertest: release the held turn: its prompt is not in after %s", heldPromptWait)
+			return
+		}
+		if held.err != nil {
+			t.h.tb.Errorf("servertest: release the held turn: its prompt failed: %v", held.err)
+			return
+		}
 		err := agentfake.SendTUIControl(t.h.Env("HOME"), t.sessionID, agentfake.Control{Action: agentfake.ActionFinish})
 		if err != nil {
 			t.h.tb.Errorf("servertest: release the held turn: %v", err)
 		}
 	}
+}
+
+// waitTUIBusy waits for the TUI fake running sessionID to report, in its pid
+// status file, that it started a turn.
+func waitTUIBusy(h *Harness, sessionID string) error {
+	pattern := filepath.Join(h.Env("CLAUDE_CONFIG_DIR"), "sessions", "*.json")
+	if Poll(heldPromptWait, func() bool {
+		files, _ := filepath.Glob(pattern)
+		return slices.ContainsFunc(files, func(path string) bool {
+			var pf agentfake.PidFile
+			body, err := os.ReadFile(path)
+			return err == nil && json.Unmarshal(body, &pf) == nil &&
+				pf.SessionID == sessionID && pf.Status == agentfake.StatusBusy
+		})
+	}) {
+		return nil
+	}
+	return fmt.Errorf("session %s did not turn busy within %s", sessionID, heldPromptWait)
 }
 
 // Transcript appends an assistant line saying text to the agent's conversation

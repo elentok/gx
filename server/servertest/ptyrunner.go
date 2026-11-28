@@ -126,6 +126,18 @@ func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(
 	if turn := r.h.turn.Load(); turn != nil {
 		t := newTurn(r.h, text, r.agent(s.Label).cwd, s.SessionID)
 		(*turn)(t)
+		if held := t.control.held; held != nil {
+			// A send can return before the fake has read the Enter, and a finish
+			// that beats it leaves a turn nothing ends.
+			claude := r.agent(s.Label).kind == "claude"
+			defer func() {
+				failed := err
+				if failed == nil && claude {
+					failed = waitTUIBusy(r.h, s.SessionID)
+				}
+				held.settle(failed)
+			}()
+		}
 		arm := agentfake.ActionFast
 		if t.control.busy {
 			arm = agentfake.ActionBusy

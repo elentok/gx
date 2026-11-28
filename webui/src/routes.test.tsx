@@ -334,7 +334,7 @@ test("an answer route loads the ticket whose address is in the hash and titles t
   renderAt("/answer/gx:e/01", okFor)
   expect(await screen.findByRole("link", { name: "← Ticket" })).toBeTruthy()
   expect(screen.getByRole("heading", { name: "Answer question" })).toBeTruthy()
-  expect(title()).toBe("Title of gx:e/01 · Answer question · gx")
+  await waitFor(() => expect(title()).toBe("Title of gx:e/01 · Answer question · gx"))
 })
 
 test("an answer route for a missing ticket shows Ticket not found", async () => {

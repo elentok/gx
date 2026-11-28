@@ -257,6 +257,29 @@ func TestPty_HoldKeepsTheRunWorkingUntilReleased(t *testing.T) {
 	})
 }
 
+func TestPty_HoldReleaseCalledBeforeThePromptStillEndsTheTurn(t *testing.T) {
+	t.Parallel()
+	h := startPty(t, t.TempDir(), testutil.TempRepo(t))
+	released := make(chan struct{})
+	// A goroutine, since release waits for a prompt sent after the hook returns.
+	queueWithTurn(t, h, func(turn *Turn) {
+		release := turn.Hold()
+		go func() {
+			defer close(released)
+			release()
+		}()
+	})
+	select {
+	case <-released:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("release never returned\n%s", h.SessionState(""))
+	}
+
+	WaitState(t, 30*time.Second, "the turn to end", func() (bool, string) {
+		return liveIterations(t, h) == 0, h.SessionState("")
+	})
+}
+
 func TestPty_FailNextStartPausesTheTicketAndFailsOnlyOneStart(t *testing.T) {
 	t.Parallel()
 	h := startPty(t, t.TempDir(), testutil.TempRepo(t))

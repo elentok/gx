@@ -151,11 +151,12 @@ test("156. Error-blocked session, Type and Enter get out", async ({ page, start 
   const errored = (await sessions(fixture)).find((s) => s.failure?.label === "Agent hit an error")!
   await openScreen(page, errored.id)
 
-  // Screen is the notice's only button, and the composer stays off while the session is Blocked.
+  // Screen is the notice's only button. The composer stays off while the session is Blocked, with no
+  // reason line of its own: the notice explains.
   await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
   await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
   await expect(sendButton(page)).toBeDisabled()
-  await expect(composer(page).getByText(/^Blocked\./)).toBeVisible()
+  await expect(composer(page).getByText(/^Blocked\./)).toHaveCount(0)
 
   await page.getByRole("button", { name: "Screen", exact: true }).click()
   await typeBox(page).fill("go on")
