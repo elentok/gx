@@ -797,7 +797,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **120. Codex rate-limit wait.**
 - **121. Codex error pause.**
 - **122. Codex design run.**
-- **119. Codex approval card,** then a web answer to a plain chat's one-question card.
+- **119. Codex approval card** (the ticket page offers only "Show screen"; `gx server agents answer` allows and denies), then a web answer to a plain chat's one-question card.
 
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
@@ -1201,9 +1201,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **155. design page, with 159. /exit.**
 - **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once and Deny)**;
   - **158. Allow once and Deny, readable Claude prompt; held rename of a Blocked chat; refused; ignored Allow key; Codex
-    screen.** A readable Claude prompt is answered through the question sheet (Yes or No
-    plus Submit sends the option digit; the blocked notice is hidden). The notice (Allow once, Deny, Screen) stays only
-    for prompts with no card: unreadable text and the Codex screen. The held rename shows the new name in the sidebar
+    screen.** A Codex dialog, readable or not, shows no card and a notice with only Screen; `gx agents keys` leaves
+    Blocked. A readable Claude prompt is answered through the question sheet (Yes or No
+    plus Submit sends the option digit; the blocked notice is hidden). The notice stays only for prompts with no card:
+    Allow once, Deny and Screen for unreadable Claude text. The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.
 - **`triage.e2e.ts`:** **199. Triage journey**

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -283,7 +284,8 @@ func latestSummary(body string) *wire.LatestSummary {
 // PermissionCard is the pending prompt of addr's live agent, or nil. It reads
 // the runner's status, so it runs only when a detail or a snapshot is built.
 // A prompt the web cannot approve (an unnamed dialog, a tool that needs a
-// real answer) gets a card with a hint and no request ID.
+// real answer) gets a card with a hint and no request ID. A Codex prompt gets
+// neither: the web offers only the screen, where the person answers it.
 func (s *Epics) PermissionCard(addr tickets.Address) (*wire.PermissionCard, error) {
 	runner, sess, ok, err := s.Harness.LiveSession(addr)
 	if err != nil || !ok {
@@ -294,11 +296,14 @@ func (s *Epics) PermissionCard(addr tickets.Address) (*wire.PermissionCard, erro
 		return nil, nil
 	}
 	p := st.Pending
-	if p == nil {
-		return &wire.PermissionCard{Description: st.BlockedReason, Hint: permissionHint}, nil
+	card := &wire.PermissionCard{Description: st.BlockedReason}
+	if p != nil {
+		card = &wire.PermissionCard{RequestID: p.ID, Tool: p.Tool, Input: string(p.Input), Description: p.Description}
 	}
-	card := &wire.PermissionCard{RequestID: p.ID, Tool: p.Tool, Input: string(p.Input), Description: p.Description}
-	if p.NotApprovable {
+	switch {
+	case s.Harness.AgentOf(addr) == agent.AgentCodex:
+		card.RequestID = ""
+	case p == nil || p.NotApprovable:
 		card.RequestID, card.Hint = "", permissionHint
 	}
 	return card, nil

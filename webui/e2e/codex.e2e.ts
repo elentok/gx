@@ -307,19 +307,32 @@ test("122. Codex design run", async ({ page, start }) => {
     .toBeGreaterThan(0)
 })
 
-// 119a and 119b: one server, two blocked tickets (Allow once, then Deny with a note).
+// 119a and 119b: one server, two blocked tickets (allow, then deny with a note), both from the command line.
 test("119. Codex approval card", async ({ page, start }) => {
   test.setTimeout(180_000)
   const fixture = await start("codex-blocked")
+  const card = page.getByRole("group", { name: "Permission request" })
 
   await openBlockedTicket(page, "codex-blocked-epic")
-  await page.getByRole("button", nav("Allow once")).click()
+  await expect(card.getByRole("button")).toHaveText(["Show screen"])
+  await card.getByRole("button", { name: "Show screen" }).click()
+  const screen = page.getByRole("dialog", { name: "Screen" })
+  await expect(screen).toBeVisible()
+  await screen.getByRole("button", { name: "Close", exact: true }).click()
+  await expect(screen).toHaveCount(0)
+  await fixture.cli("server", "agents", "answer", "demo:codex-blocked-epic/01", "allow")
   await expect(stuck(page)).toHaveCount(0)
 
   await go(page, "#/")
   await openBlockedTicket(page, "codex-denied-epic")
-  await page.getByRole("textbox", nav("Note for Deny (optional)")).fill("not on my machine")
-  await page.getByRole("button", nav("Deny")).click()
+  await fixture.cli(
+    "server",
+    "agents",
+    "answer",
+    "demo:codex-denied-epic/01",
+    "deny",
+    "not on my machine",
+  )
   await expect(stuck(page)).toHaveCount(0)
 
   // A plain chat's call with one question is answered from the web.

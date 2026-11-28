@@ -146,6 +146,19 @@ test("a changed prompt shows the new card and its request id is the one sent", a
   expect(post.mock.calls[0][0].request_id).toBe("req-2")
 })
 
+test("a prompt with no request id and no hint offers only Show screen", () => {
+  const onShowScreen = vi.fn()
+  const screenOnly: Card = { request_id: "", description: "rg foo" }
+  renderThemed(
+    <PermissionCard detail={withCard(screenOnly)} post={ok} onShowScreen={onShowScreen} />,
+  )
+  expect(screen.getByText("rg foo")).toBeTruthy()
+  expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Show screen"])
+  expect(screen.queryByLabelText("Note for Deny (optional)")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
+  expect(onShowScreen).toHaveBeenCalled()
+})
+
 test("an unsupported dialog shows the TUI hint with no buttons", () => {
   const hinted: Card = {
     request_id: "",

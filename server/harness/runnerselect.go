@@ -68,11 +68,23 @@ func (h *Harness) IterationRunner(addr tickets.Address) (agentrunner.Runner, err
 	if run, ok := h.registry.RunOf(addr.String()); ok {
 		return h.RunnerOf(run)
 	}
-	agentKind := h.DefaultHarness(addr.Project)
-	if t, ok := h.host.OwnEpicTicket(addr); ok {
-		agentKind = h.ResolveTicket(addr, t).Harness
+	return h.LaunchRunner(addr.Project, h.untrackedAgent(addr)), nil
+}
+
+// AgentOf is the harness of address's iteration: a tracked run's own, else the
+// one the ticket resolves to, which keeps an earlier run's.
+func (h *Harness) AgentOf(addr tickets.Address) agent.AgentKind {
+	if run, ok := h.registry.RunOf(addr.String()); ok {
+		return agent.AgentKind(run.Agent)
 	}
-	return h.LaunchRunner(addr.Project, agentKind), nil
+	return h.untrackedAgent(addr)
+}
+
+func (h *Harness) untrackedAgent(addr tickets.Address) agent.AgentKind {
+	if t, ok := h.host.OwnEpicTicket(addr); ok {
+		return h.ResolveTicket(addr, t).Harness
+	}
+	return h.DefaultHarness(addr.Project)
 }
 
 // GiveLog hands the server logger to a runner that logs the vim probe's

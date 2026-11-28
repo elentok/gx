@@ -74,11 +74,8 @@ func TestPermissionCard_AppearsForBlockedAgentAndVanishesAfterAnswer(t *testing.
 	}
 }
 
-// A ticket paused blocked-pane keeps its agent's approvable prompt, so Approve is
-// the web button that ends that pause.
-func TestPermissionCard_StaysOnABlockedPanePause(t *testing.T) {
-	t.Parallel()
-	h, _ := startBlockedClaimed(t, &agentrunner.Pending{ID: "req-1", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`)})
+func pauseBlockedPane(t *testing.T, h *servertest.Harness) {
+	t.Helper()
 	paths, _ := filepath.Glob(filepath.Join(h.TicketStore, "proj", "epic-a", "issues", "01-*.md"))
 	if len(paths) != 1 {
 		t.Fatalf("ticket files = %v", paths)
@@ -88,6 +85,14 @@ func TestPermissionCard_StaysOnABlockedPanePause(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// A ticket paused blocked-pane keeps its agent's approvable prompt, so Approve is
+// the web button that ends that pause.
+func TestPermissionCard_StaysOnABlockedPanePause(t *testing.T) {
+	t.Parallel()
+	h, _ := startBlockedClaimed(t, &agentrunner.Pending{ID: "req-1", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`)})
+	pauseBlockedPane(t, h)
 
 	d, err := h.Client.Reads.Detail(context.Background(), answerAddr)
 	if err != nil {
@@ -209,9 +214,9 @@ func TestWeb_AgentAnswerNeedsRequestIDAndOrigin(t *testing.T) {
 	}
 }
 
-// A Codex approval reaches the web as the same card, from the runner's pending
-// approval, and Approve and Deny reach the runner.
-func TestPermissionCard_CodexPendingAllowAndDeny(t *testing.T) {
+// The web cannot approve a Codex prompt: its card only describes it, and a
+// blocked-pane pause offers Retry. The command line still answers it.
+func TestPermissionCard_CodexPromptIsDescribedAndOnlyTheCommandLineAnswers(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, decision, text string
@@ -222,7 +227,7 @@ func TestPermissionCard_CodexPendingAllowAndDeny(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			h, fake := startBlockedClaimed(t, &agentrunner.Pending{
+			h, fake := rigs.StartBlockedClaimedAs(t, "codex", &agentrunner.Pending{
 				ID: "codex-req-1", Tool: "Bash", Input: json.RawMessage(`{"command":"rg foo"}`), Description: "rg foo",
 			})
 			ctx := context.Background()
@@ -230,9 +235,17 @@ func TestPermissionCard_CodexPendingAllowAndDeny(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := wire.PermissionCard{RequestID: "codex-req-1", Tool: "Bash", Input: `{"command":"rg foo"}`, Description: "rg foo"}
-			if d.Permission == nil || *d.Permission != want || !slices.Contains(d.Actions, wire.ActionApprove) {
-				t.Fatalf("permission = %+v, actions %v, want %+v with approve", d.Permission, d.Actions, want)
+			want := wire.PermissionCard{Tool: "Bash", Input: `{"command":"rg foo"}`, Description: "rg foo"}
+			if d.Permission == nil || *d.Permission != want || slices.Contains(d.Actions, wire.ActionApprove) {
+				t.Fatalf("permission = %+v, actions %v, want %+v without approve", d.Permission, d.Actions, want)
+			}
+			pauseBlockedPane(t, h)
+			d, err = h.Client.Reads.Detail(ctx, answerAddr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Permission == nil || *d.Permission != want || !slices.Contains(d.Actions, schema.VerbRetry.Word()) {
+				t.Fatalf("paused: permission = %+v, actions %v, want %+v with retry", d.Permission, d.Actions, want)
 			}
 			if res, err := h.Client.Tickets.AgentAnswer(ctx, answerAddr, tc.decision, tc.text); err != nil || res.Refused {
 				t.Fatalf("answer = %+v, %v", res, err)

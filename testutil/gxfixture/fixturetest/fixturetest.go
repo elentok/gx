@@ -577,14 +577,26 @@ func (r *Running) Detail(t *testing.T, address string) wire.TicketDetail {
 // WaitPermission waits for the approve ticket's agent to block on a prompt the web can approve.
 func (r *Running) WaitPermission(t *testing.T, address string) wire.TicketDetail {
 	t.Helper()
+	return r.waitCard(t, address, "approvable permission prompt", func(c *wire.PermissionCard) bool { return c.RequestID != "" })
+}
+
+// WaitPermissionBlock waits for the ticket to show a permission card, which a
+// Codex prompt shows with nothing to approve.
+func (r *Running) WaitPermissionBlock(t *testing.T, address string) wire.TicketDetail {
+	t.Helper()
+	return r.waitCard(t, address, "permission card", func(*wire.PermissionCard) bool { return true })
+}
+
+func (r *Running) waitCard(t *testing.T, address, what string, ok func(*wire.PermissionCard) bool) wire.TicketDetail {
+	t.Helper()
 	deadline := time.Now().Add(60 * time.Second)
 	for {
 		d := r.Detail(t, address)
-		if d.Permission != nil && d.Permission.RequestID != "" {
+		if d.Permission != nil && ok(d.Permission) {
 			return d
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("no approvable permission prompt on %s; detail = %+v", address, d)
+			t.Fatalf("no %s on %s; detail = %+v", what, address, d)
 		}
 		time.Sleep(500 * time.Millisecond)
 	}

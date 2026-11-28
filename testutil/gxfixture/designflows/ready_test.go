@@ -76,7 +76,7 @@ func TestCodexBlockedScenario_PermissionRequestShowsAPendingCard(t *testing.T) {
 	t.Parallel()
 	r := start(t, "codex-blocked")
 	for _, addr := range []string{"demo:codex-blocked-epic/01", "demo:codex-denied-epic/01"} {
-		r.WaitPermission(t, addr)
+		r.WaitPermissionBlock(t, addr)
 		r.waitBlockedSession(t, addr)
 	}
 	r.Stop(t)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/queue"
@@ -17,6 +18,7 @@ import (
 // Harness answers which agent session a ticket has and what to call its harness.
 type Harness interface {
 	LiveSession(addr tickets.Address) (agentrunner.Runner, agentrunner.Session, bool, error)
+	AgentOf(addr tickets.Address) agent.AgentKind
 	LabelFor(addr tickets.Address, agent string, status string) wire.HarnessLabel
 }
 

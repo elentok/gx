@@ -468,7 +468,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   expect(sent.startsWith("1")).toBe(true)
   expect(sent.split("held-name")).toHaveLength(2)
 
-  // Unreadable screen: no card, so the notice stays. Allow is refused and sends nothing, and the key bar reaches the fake. Deny is below, on the Codex unreadable screen.
+  // Unreadable screen: no card, so the notice stays. Allow is refused and sends nothing, and the key bar reaches the fake.
   const unreadable = await blockedAt(fixture, "claude", "")
   const unreadableConv = await conversationOf(fixture, unreadable.id)
   const unreadableBefore = await fixture.input(unreadableConv)
@@ -500,20 +500,16 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(failure(page)).toHaveCount(0)
   expect(await readSince(fixture, standingConv, standingBefore)).toBe("")
 
-  const screen = await blockedAt(fixture, "codex", "rg codex-screen")
-  await open(page, `#/agents/${screen.id}`)
-  await expect(failure(page)).toContainText("rg codex-screen")
-  await noticeButton(page, "Deny").click()
-  await leavesBlocked(fixture, screen.id)
-
-  // A screen gx cannot read: Allow is refused, Deny sends Esc.
-  const codexUnreadable = await blockedAt(fixture, "codex", "")
-  await open(page, `#/agents/${codexUnreadable.id}`)
-  await noticeButton(page, "Allow once").click()
-  await expect(failure(page).getByRole("alert")).toHaveText(NOT_APPROVABLE)
-  expect(await stateOf(fixture, codexUnreadable.id)).toBe("blocked")
-  await noticeButton(page, "Deny").click()
-  await leavesBlocked(fixture, codexUnreadable.id)
+  // Codex, readable or not: no card, and the notice offers only Screen. Esc from the command line declines.
+  for (const text of ["rg codex-screen", ""]) {
+    const codex = await blockedAt(fixture, "codex", text)
+    await open(page, `#/agents/${codex.id}`)
+    await expect(failure(page)).toContainText("The session asks for permission.")
+    await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
+    await expect(sheet).toHaveCount(0)
+    await fixture.cli("agents", "keys", codex.id, "--key", "Esc", "--only-blocked")
+    await leavesBlocked(fixture, codex.id)
+  }
 
   // Ignored Allow key shows the not-delivered text. Last: the server waits its whole prompt grace (8s in this scenario).
   const ignored = await blockedAt(fixture, "claude", "rg ignores-allow")

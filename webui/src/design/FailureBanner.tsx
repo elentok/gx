@@ -53,6 +53,10 @@ export interface FailureActions {
   fetchScreen?: FetchScreen
 }
 
+/** A Codex approval is answered on the real dialog, so the web offers only the screen. */
+const isScreenOnly = (f: SessionFailure, s: SessionInfo) =>
+  f.kind === FailureKindBlocked && f.why === "permission" && s.harness === "codex"
+
 /** Why the session needs the person, with a button named after what they do about it. */
 export function FailureBanner({
   failure,
@@ -133,9 +137,13 @@ export function FailureBanner({
       (canNewSession || name !== "New session") &&
       !(name === "Restore" && restoreHidden),
   )
-  // A Queue agent is answered by its queue, so its banner only reports.
+  const screenOnly = isScreenOnly(failure, session)
+  // A Queue agent is answered by its queue, so its banner only reports. A Codex approval offers
+  // only the screen, so its notice shows there too.
   const why =
-    failure.kind === FailureKindBlocked && !session.queue && isBlockedWhy(failure.why)
+    failure.kind === FailureKindBlocked &&
+    (!session.queue || screenOnly) &&
+    isBlockedWhy(failure.why)
       ? failure.why
       : undefined
 
@@ -144,6 +152,7 @@ export function FailureBanner({
       {why ? (
         <BlockedNotice
           why={why}
+          screenOnly={screenOnly}
           failure={failure}
           sessionId={sessionId}
           keys={keys}

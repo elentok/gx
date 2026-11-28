@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/settings"
@@ -62,6 +63,7 @@ func (f fakeHarness) LiveSession(tickets.Address) (agentrunner.Runner, agentrunn
 }
 
 func (f fakeHarness) LabelFor(tickets.Address, string, string) wire.HarnessLabel { return f.label }
+func (f fakeHarness) AgentOf(tickets.Address) agent.AgentKind                    { return "" }
 
 type fakeProjects struct {
 	epics map[string][]tickets.Epic

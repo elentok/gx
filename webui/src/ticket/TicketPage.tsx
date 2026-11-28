@@ -126,7 +126,12 @@ export function TicketPage({
                 onClose={() => setShowScreen(false)}
               />
             )}
-            <ActionCard detail={detail} sent={sent} refetch={refetch} />
+            <ActionCard
+              detail={detail}
+              sent={sent}
+              refetch={refetch}
+              onShowScreen={() => setShowScreen(true)}
+            />
             {!detail.parse_error && (
               <>
                 <TicketSections detail={detail} now={Date.now()} />

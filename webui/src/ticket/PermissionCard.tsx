@@ -8,11 +8,13 @@ import { postDecision, type Decision, type PostDecision } from "./permission"
 
 // The pending permission prompt of a blocked agent. Only Allow once and Deny: a standing
 // permission is never granted from here. A hint means the prompt can only be approved in the TUI.
+// With neither a request ID nor a hint, the person answers on the agent's screen.
 export function PermissionCard({
   detail,
   post = postDecision,
   onDone,
   onStale,
+  onShowScreen,
 }: {
   detail: TicketDetail
   post?: PostDecision
@@ -20,6 +22,7 @@ export function PermissionCard({
   onDone?: () => void
   /** The refusal means the prompt moved on: refetch so the current card shows. */
   onStale?: () => void
+  onShowScreen?: () => void
 }) {
   const card = detail.permission
   const [note, setNote] = useState("")
@@ -85,6 +88,10 @@ export function PermissionCard({
       {error && <Text role="alert">{error}</Text>}
       {card.hint ? (
         <Text color="fg.muted">{card.hint}</Text>
+      ) : !card.request_id ? (
+        <Box>
+          <Button onClick={onShowScreen}>Show screen</Button>
+        </Box>
       ) : (
         <>
           <PromptBox

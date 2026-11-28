@@ -377,8 +377,9 @@ function renderPermission(
   read: FetchPermission,
   keys: PostKeys = vi.fn<PostKeys>(async () => ({})),
   queue = false,
+  harness = "claude",
 ) {
-  const s = blockedOn("permission", queue)
+  const s = { ...blockedOn("permission", queue), harness }
   const state = {
     snapshot: { sessions: [s] },
     connected: true,
@@ -416,6 +417,19 @@ test("a permission notice shows the prompt text with Screen, Deny and Allow once
   expect(buttonsOf(region())).toEqual(["Screen", "Deny", "Allow once"])
   expect(read).toHaveBeenCalledTimes(1)
 })
+
+test.each([false, true])(
+  "a Codex permission block (queue %s) shows only the headline and Screen",
+  async (queue) => {
+    const read = prompt()
+    renderPermission(read, undefined, queue, "codex")
+    expect(region().textContent).toContain("The session asks for permission.")
+    await Promise.resolve()
+    expect(buttonsOf(region())).toEqual(["Screen"])
+    expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab|rm -rf/)
+    expect(read).not.toHaveBeenCalled()
+  },
+)
 
 test.each([
   ["Allow once", "allow"],

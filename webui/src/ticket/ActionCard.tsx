@@ -44,10 +44,12 @@ export function ActionCard({
   detail,
   sent,
   refetch,
+  onShowScreen,
 }: {
   detail: TicketDetail
   sent: Sent | null
   refetch: () => void
+  onShowScreen: () => void
 }) {
   if (!needsActionCard(detail, sent)) return null
 
@@ -87,7 +89,14 @@ export function ActionCard({
     sent?.seq !== detail.latest?.seq
 
   const view = answeredView(detail, sent)
-  const permission = <PermissionCard detail={detail} onDone={refetch} onStale={refetch} />
+  const permission = (
+    <PermissionCard
+      detail={detail}
+      onDone={refetch}
+      onStale={refetch}
+      onShowScreen={onShowScreen}
+    />
+  )
   return (
     // The green Answer sent card is the only bordered element, so the outer frame goes.
     <Box {...(compact || view === "sent-card" ? frameless : cardProps)}>

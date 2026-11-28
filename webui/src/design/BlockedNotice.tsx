@@ -38,6 +38,8 @@ const NOTICES = {
     help: CLOSE_HELP,
     answers: ["Close dialog"],
   },
+  // The dialog on the screen is the only place to answer, so the headline says enough.
+  screenOnly: { headline: ASKS_PERMISSION, help: "", answers: [] },
 } satisfies Record<string, { headline: string; help: string; answers: Answer[] }>
 
 export type BlockedWhy = "dialog" | "question" | "permission"
@@ -57,6 +59,7 @@ const PERMISSION_REFUSALS: Record<string, string> = {
 /** A Blocked session the person can unblock from the page. */
 export function BlockedNotice({
   why,
+  screenOnly,
   failure,
   sessionId,
   keys,
@@ -64,21 +67,25 @@ export function BlockedNotice({
   onScreen,
 }: {
   why: BlockedWhy
+  /** Offers Screen alone: no permission read and no answers. */
+  screenOnly?: boolean
   failure: SessionFailure
   sessionId: string
   keys: PostKeys
   readPermission: FetchPermission
   onScreen: () => void
 }) {
-  const asksPermission = why === "permission"
+  const asksPermission = why === "permission" && !screenOnly
   const { loaded, permission } = usePermission(sessionId, asksPermission, readPermission)
-  const variant = !asksPermission
-    ? why
-    : !loaded
-      ? "reading"
-      : permission?.kind === PermissionKindPlan
-        ? "plan"
-        : "permission"
+  const variant = screenOnly
+    ? "screenOnly"
+    : !asksPermission
+      ? why
+      : !loaded
+        ? "reading"
+        : permission?.kind === PermissionKindPlan
+          ? "plan"
+          : "permission"
   const { headline, help, answers } = NOTICES[variant]
   // An answer changes no Design state, so it skips the refresh and shows its refusal inline.
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
@@ -120,9 +127,11 @@ export function BlockedNotice({
           </Text>
         )}
         {failure.text && <Text fontSize="sm">{failure.text}</Text>}
-        <Text fontSize="sm" color="text.muted">
-          {help}
-        </Text>
+        {help && (
+          <Text fontSize="sm" color="text.muted">
+            {help}
+          </Text>
+        )}
         {problem && (
           <Text role="alert" fontSize="sm" color="tone.deadlocked.fg">
             {problem}
