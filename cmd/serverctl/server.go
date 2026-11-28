@@ -326,6 +326,11 @@ func runServer(ctx context.Context, d Deps) error {
 	if err != nil {
 		return err
 	}
+	// Test hook: gxfixture pins the day of the spend summary.
+	spendNow, err := spendClock(os.Getenv)
+	if err != nil {
+		return err
+	}
 	// Test hooks: gxfixture shortens the Chat timers and points Telegram at a fake.
 	chatHooks, err := chatTestHooks(os.Getenv)
 	if err != nil {
@@ -338,7 +343,7 @@ func runServer(ctx context.Context, d Deps) error {
 	srv, err := server.New(server.Config{Migrations: migrationReg, Settings: serverSettings, StateDir: stateDir, Build: getVersion(), Runner: runner, RunnerFor: runnerFor, RestartBinary: restartBin,
 		TicketStore: cfg.TicketStore.Path, ConfigPath: configPath, AgentRunner: cfg.AgentRunner, RunnerWait: cfg.RunnerWait, WebAddr: cfg.Server.Web.Listen, LogLevel: logLevel,
 		AutoAdvanceDelay: autoAdvanceDelay, CommandListAge: commandListAge, StallThreshold: stallThreshold, FreeSpace: freeSpace, DiskPollInterval: diskPollInterval, Env: d.Env.Env,
-		SystemHealth: systemHealth, HealthPollInterval: healthPollInterval, UsagePollInterval: usagePollInterval, BudgetPollInterval: budgetPollInterval, TokenPollInterval: tokenPollInterval, PromptGrace: promptGrace, LaunchTimings: launchTimings, RateLimitResetBuffer: rateLimitBuffer, GuardPoll: guardPoll, BudgetKillGrace: budgetKillGrace,
+		SystemHealth: systemHealth, HealthPollInterval: healthPollInterval, UsagePollInterval: usagePollInterval, BudgetPollInterval: budgetPollInterval, TokenPollInterval: tokenPollInterval, PromptGrace: promptGrace, LaunchTimings: launchTimings, RateLimitResetBuffer: rateLimitBuffer, GuardPoll: guardPoll, BudgetKillGrace: budgetKillGrace, SpendNow: spendNow,
 		ProcessSource: processSource, RefreshSkills: skillscmd.NewSharedRefresh(func() error { return skillscmd.Refresh(d.skillsDeps(), io.Discard) }).Refresh, ForkHookDir: os.Getenv("GX_FORK_HOOK_DIR"), WrapLateFinishScan: wrapLateFinishScan(os.Getenv), Sleep: fastSleep(os.Getenv), PollInterval: fastPollInterval(os.Getenv),
 		PushAllowHTTPEndpoints: os.Getenv("GX_PUSH_ALLOW_HTTP_ENDPOINTS") == "1"})
 	if err != nil {

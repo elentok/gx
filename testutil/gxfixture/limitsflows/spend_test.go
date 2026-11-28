@@ -60,6 +60,20 @@ func TestSpendFixture_ShapesShowInTheSummary(t *testing.T) {
 	}
 }
 
+func TestSpendFixture_NowMovesTheLedgerAndTheSummary(t *testing.T) {
+	// A Wednesday that is not the 1st, so a ledger starting that day is short in both windows.
+	r := startWith(t, "spend", nil, "--shape", "short", "--now", "2020-01-15")
+	defer r.Stop(t)
+	var sum wire.UsageSummary
+	if err := json.Unmarshal([]byte(r.Gx(t, "usage", "summary", "--json")), &sum); err != nil {
+		t.Fatal(err)
+	}
+	s := sum.Spend
+	if s.FirstDay != "2020-01-15" || s.Today != 4.82 || !s.SinceSundayShort || !s.SinceFirstShort {
+		t.Errorf("want a ledger starting on 2020-01-15, short in both windows: %+v", s)
+	}
+}
+
 func TestSpendFixture_AppendedUsageRaisesTodaysTotal(t *testing.T) {
 	r := startWith(t, "spend", nil, "--shape", "short")
 	defer r.Stop(t)

@@ -40,6 +40,7 @@ func TestParseArgs(t *testing.T) {
 		{name: "missing config value", args: []string{"--config"}, wantErr: "--config needs a value"},
 		{name: "missing shape value", args: []string{"--shape"}, wantErr: "--shape needs a value"},
 		{name: "help", args: []string{"--help"}, want: opts{help: true}},
+		{name: "now", args: []string{"--now", "2020-01-15", "spend"}, want: opts{scenario: "spend", now: "2020-01-15"}},
 		{name: "fakecodex does not swallow the next flag", args: []string{"--fakecodex", "--hold", "ready"}, wantErr: `--fakecodex needs a binary, got the flag "--hold"`},
 	}
 	for _, tt := range tests {
@@ -66,6 +67,18 @@ func TestUsage_ListsFlagsAndScenarios(t *testing.T) {
 	for _, want := range []string{"--fakecodex <binary>", "--config <dotted.key>=<json>", "--hold", "--help", "stop <scenario|pid>", "dirty-trunk"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("usage lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestApplyScenarioEnv_RefusesNowItCannotHonour(t *testing.T) {
+	for _, tc := range []struct{ scenario, now, want string }{
+		{"spend", "tomorrow", "YYYY-MM-DD"},
+		{"empty", "2020-01-15", "only applies to the spend scenario"},
+	} {
+		err := (&fixture{}).applyScenarioEnv(opts{now: tc.now}, catalog.Scenarios[tc.scenario])
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s --now %s: err = %v, want %q", tc.scenario, tc.now, err, tc.want)
 		}
 	}
 }

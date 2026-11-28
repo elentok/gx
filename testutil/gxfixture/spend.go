@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"path/filepath"
 	"time"
 
@@ -36,9 +38,34 @@ func dayKey(now time.Time, daysAgo int) string {
 	return now.AddDate(0, 0, -daysAgo).Format("2006-01-02")
 }
 
+// spendNowEnv carries --now to the server; only a gxfixture build reads it.
+const spendNowEnv = "GX_SPEND_NOW"
+
+// checkNow refuses a --now day the scenario cannot honour. The day moves both
+// the seeded ledger and the server's usage summary; the budget and the live
+// agent's usage lines stay on the real clock.
+func checkNow(day string, sc scenario) error {
+	if day == "" {
+		return nil
+	}
+	if !sc.Spend {
+		return errors.New("--now only applies to the spend scenario")
+	}
+	if _, err := time.Parse(time.DateOnly, day); err != nil {
+		return fmt.Errorf("--now wants YYYY-MM-DD: %w", err)
+	}
+	return nil
+}
+
 // seedSpend writes the budget ledger the server loads at start.
 func (f *fixture) seedSpend(shape string) error {
-	return budget.SeedLedger(f.stateD, spendShapes[shape](time.Now()))
+	now := time.Now()
+	if f.spendDay != "" {
+		// checkNow has checked the format. Noon is clear of any daylight-saving change.
+		day, _ := time.ParseInLocation(time.DateOnly, f.spendDay, time.Local)
+		now = day.Add(12 * time.Hour)
+	}
+	return budget.SeedLedger(f.stateD, spendShapes[shape](now))
 }
 
 // agentTranscript is where the held fake agent's transcript belongs; a flow

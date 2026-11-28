@@ -128,6 +128,13 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) error {
 		}
 		f.env = append(f.env, "GX_COMMAND_LIST_AGE="+o.commandListAge)
 	}
+	if err := checkNow(o.now, sc); err != nil {
+		return err
+	}
+	if o.now != "" {
+		f.spendDay = o.now
+		f.env = append(f.env, spendNowEnv+"="+o.now)
+	}
 	if sc.Commands != nil {
 		data, err := json.Marshal(sc.Commands)
 		if err != nil {

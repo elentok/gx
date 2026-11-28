@@ -126,6 +126,7 @@ The two launch settings reach different code. Neither one shortens the other pat
 | `GX_COMMAND_LIST_AGE` | flag `--command-list-age` | How long the server serves a cached command list. | How slow the command probe is (`Scenario.Commands.Delay`). | `agents-commands-slow` in `designflows/commandsscenarios_test.go` |
 | `GX_GUARD_POLL` | none | The guard tick of a running iteration (`ralphloop/lifecycle.go`) and the wait between probes of an unreachable holder (`server/sched/run.go`). | The other `supervise.SmartZonePollMs` waits in `ralphloop/supervise`. | `slow-holder`, `holder-unreachable` |
 | `GX_BUDGET_POLL_INTERVAL` | set by `Scenario.Spend` | The budget poll. | The usage and token polls. | `spend` |
+| `GX_SPEND_NOW` (`YYYY-MM-DD`, not a duration; `gxfixture` build only) | flag `--now` (`spend` only) | The day of the seeded spend ledger and of the usage summary's spend windows. | The budget (its status and live usage lines stay on the real day). | `spend --shape short` |
 | `GX_BUDGET_KILL_GRACE` | none | The wait between a hard limit's ctrl+c and closing the pane. | How soon the limit is seen (`GX_BUDGET_POLL_INTERVAL`). | `chat-server` |
 | `GX_TOKEN_POLL_INTERVAL` | `Scenario.TokenPoll` | The token ledger poll. | The usage sample scan. | `limit-burn --shape live` |
 | `GX_USAGE_POLL_INTERVAL` | every scenario; `Scenario.LimitBurn` and `RateLimitFromUsage` override it | The usage sample scan. | The token and budget polls. | `rate-limited` |

@@ -3,9 +3,26 @@
 package serverctl
 
 import (
+	"fmt"
 	"os"
 	"time"
 )
+
+// spendClock pins the usage summary's spend windows to noon on the GX_SPEND_NOW
+// day, so a state that only shows on some weekdays can be checked on any day. It
+// returns nil (the real clock) when the variable is unset.
+func spendClock(getenv func(string) string) (func() time.Time, error) {
+	v := getenv("GX_SPEND_NOW")
+	if v == "" {
+		return nil, nil
+	}
+	day, err := time.ParseInLocation(time.DateOnly, v, time.Local)
+	if err != nil {
+		return nil, fmt.Errorf("GX_SPEND_NOW: %w", err)
+	}
+	noon := day.Add(12 * time.Hour)
+	return func() time.Time { return noon }, nil
+}
 
 // fastSleep caps each ralphloop pacing wait (finish debounce, poll backoffs) so
 // a scenario that only needs the loop to turn over does not sit through them.

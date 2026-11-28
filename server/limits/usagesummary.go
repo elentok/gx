@@ -67,7 +67,7 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	if stored.SevenDay != nil {
 		claude.SevenDay = l.usageLimitWindow(*stored.SevenDay, wire.LimitIDClaudeWeekly, true, now)
 	}
-	sw := computeSpendWindows(now, l.spendDays())
+	sw := computeSpendWindows(l.spendNow(), l.spendDays())
 	wire.WriteJSON(w, wire.UsageSummary{
 		Mode:   mode,
 		Limits: claude,

@@ -13,7 +13,7 @@ import (
 type opts struct {
 	gx, fakeClaude, fakeCodex, fakeGH, scenario string
 	autoAdvance, commandListAge, stallThreshold string
-	mockDir, shape                              string
+	mockDir, shape, now                         string
 	configs                                     []string
 	hold, shellEnv, hideCodex, help             bool
 	// stop and open are the name or pid after that subcommand; empty without it.
@@ -37,6 +37,7 @@ var flagDefs = []flagDef{
 	{name: "--env", help: "print export lines instead of the JSON", on: func(o *opts) *bool { return &o.shellEnv }},
 	{name: "--hide-codex", help: "take codex off PATH once the scenario is seeded", on: func(o *opts) *bool { return &o.hideCodex }},
 	{name: "--shape", arg: "<shape>", help: "pick the seeded state of a shaped scenario", value: func(o *opts) *string { return &o.shape }},
+	{name: "--now", arg: "<YYYY-MM-DD>", help: "the day the spend scenario treats as today", value: func(o *opts) *string { return &o.now }},
 	{name: "--config", arg: "<dotted.key>=<json>", help: "set a config key; repeatable", list: func(o *opts) *[]string { return &o.configs }},
 	{name: "--mock-dir", arg: "<path>", help: "serve the directory over loopback HTTP", value: func(o *opts) *string { return &o.mockDir }},
 	{name: "--auto-advance-delay", arg: "<duration>", help: "shorten the run-end countdown", value: func(o *opts) *string { return &o.autoAdvance }},

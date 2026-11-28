@@ -518,7 +518,7 @@ func New(cfg Config) (*Server, error) {
 		},
 		Settings: &s.settings, Projects: s.projects, Events: events, Guards: s.guards, Log: log,
 		Registry: s.registry, Tokens: s.tokens, TokenHost: tokenHost{s},
-		SpendDays: s.budget.DaysCopy,
+		SpendDays: s.budget.DaysCopy, SpendNow: cfg.SpendNow,
 	})
 	s.stats = stats.New(stats.Deps{
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,

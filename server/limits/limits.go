@@ -47,6 +47,8 @@ type Deps struct {
 	TokenHost TokenHost
 	Log       *slog.Logger
 	SpendDays func() map[string]float64
+	// SpendNow dates the spend windows; nil means time.Now.
+	SpendNow func() time.Time
 }
 
 // Limits is the limit store, the history, the usage samples and their loop.
@@ -58,6 +60,7 @@ type Limits struct {
 	guards    *runs.Guards
 	log       *slog.Logger
 	spendDays func() map[string]float64
+	spendNow  func() time.Time
 
 	registry  *runs.Registry
 	tokens    *tokenledger.Ledger
@@ -73,10 +76,13 @@ type Limits struct {
 
 // New opens the persisted state in the state dir.
 func New(d Deps) *Limits {
+	if d.SpendNow == nil {
+		d.SpendNow = time.Now
+	}
 	return &Limits{
 		cfg: d.Config, settings: d.Settings, projects: d.Projects, events: d.Events, guards: d.Guards, log: d.Log,
-		spendDays: d.SpendDays,
-		registry:  d.Registry, tokens: d.Tokens, tokenHost: d.TokenHost,
+		spendDays: d.SpendDays, spendNow: d.SpendNow,
+		registry: d.Registry, tokens: d.Tokens, tokenHost: d.TokenHost,
 		store:      openLimitsStore(d.Config.StateDir),
 		history:    openLimitHistory(d.Config.StateDir),
 		usage:      openUsageSamples(d.Config.StateDir),

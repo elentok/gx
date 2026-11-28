@@ -161,6 +161,9 @@ type Config struct {
 	// RestClock is the Rest engine's clock; nil means time.Now. It is not Clock
 	// (web auth) or SchedulesClock.
 	RestClock func() time.Time
+	// SpendNow is the usage summary's clock for its spend windows; nil means
+	// time.Now. The budget keeps the real clock.
+	SpendNow func() time.Time
 	// SchedulesInterval is how often the scheduler checks; zero means one minute.
 	SchedulesInterval time.Duration
 

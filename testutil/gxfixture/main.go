@@ -275,6 +275,8 @@ type fixture struct {
 	env, cliEnv []string
 	// codex is true when the fake codex is on the fixture PATH.
 	codex bool
+	// spendDay is --now; empty means the real clock.
+	spendDay string
 	// keyedTranscripts are the transcript paths of the sessions that set SessionSpec.Key.
 	keyedTranscripts map[string]string
 	// taskFiles are the task output files of Output.TaskFiles, by name.
