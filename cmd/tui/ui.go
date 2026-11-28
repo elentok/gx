@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/app"
 	"github.com/elentok/gx/ui/nav"
+	"github.com/elentok/gx/ui/program"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -400,6 +401,6 @@ func runApp(dirs config.Dirs, m tea.Model, cfg config.Config) error {
 		}
 		go w.Run(ctx)
 	}
-	_, err := tea.NewProgram(m, tea.WithFilter(app.FilterMotion)).Run()
+	_, err := program.New(m, tea.WithFilter(app.FilterMotion)).Run()
 	return err
 }

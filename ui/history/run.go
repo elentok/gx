@@ -3,10 +3,9 @@ package history
 import (
 	"path/filepath"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/elentok/gx/claudehistory"
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/program"
 )
 
 // Run launches the history browser TUI against home's .claude/projects
@@ -19,7 +18,7 @@ func Run(home string) error {
 	}
 	m := NewModel(root, listProjects, claudehistory.ListConversations, claudehistory.GrepTranscripts)
 	m.terminal = ui.DetectTerminal()
-	p := tea.NewProgram(m)
+	p := program.New(m)
 	_, err := p.Run()
 	return err
 }

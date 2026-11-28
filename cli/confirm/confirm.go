@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/components"
+	"github.com/elentok/gx/ui/program"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -31,7 +32,7 @@ func RunWithNerd(prompt string, nerd bool) (bool, error) {
 
 func run(prompt string, nerd bool, in io.Reader, out io.Writer) (bool, error) {
 	m := model{prompt: prompt, choiceYes: true, nerd: nerd}
-	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out))
+	p := program.New(m, tea.WithInput(in), tea.WithOutput(out))
 	finalModel, err := p.Run()
 	if err != nil {
 		return false, err

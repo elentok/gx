@@ -6,6 +6,7 @@ import (
 	"charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/ui/program"
 )
 
 type spinnerDoneMsg struct{ err error }
@@ -63,7 +64,7 @@ func runWithSpinner(in io.Reader, out io.Writer, label string, fn func() error) 
 		doneCh <- fn()
 	}()
 
-	p := tea.NewProgram(newSpinnerModel(label, doneCh), tea.WithInput(in), tea.WithOutput(out))
+	p := program.New(newSpinnerModel(label, doneCh), tea.WithInput(in), tea.WithOutput(out))
 	finalModel, err := p.Run()
 	if err != nil {
 		return err

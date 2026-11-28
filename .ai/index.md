@@ -338,6 +338,7 @@ There is no `internal/` directory. Top-level packages live at the repo root:
   - `ui/fuzzy` — fuzzy matching and scoring
   - `ui/refrules` — important-ref rules and colour resolve (used by `ui/log`)
   - `ui/cmdoutput` — command-output recorder
+  - `ui/program` — `New`, used in place of `tea.NewProgram` so every TUI gets the 15 fps cap
   - `ui/pushstate` — push-state styles (pushed, unpushed, diverged)
   - `ui/status/stagemodal` — the stage modal of `ui/status`
   - `ui/status/filetree` — the file tree pane of `ui/status` (`Pane`, `Data`, tree entries, layout and chrome)

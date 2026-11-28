@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/ui"
 	"github.com/elentok/gx/ui/components"
+	"github.com/elentok/gx/ui/program"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -26,7 +27,7 @@ func Run(header string, items []Item) (int, error) {
 
 func run(header string, items []Item, in io.Reader, out io.Writer) (int, error) {
 	m := model{header: header, items: items, state: menuState(items)}
-	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out))
+	p := program.New(m, tea.WithInput(in), tea.WithOutput(out))
 	finalModel, err := p.Run()
 	if err != nil {
 		return -1, err

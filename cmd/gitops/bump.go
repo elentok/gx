@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/program"
 
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
@@ -95,7 +96,7 @@ func pickBump(lastTag string, major, minor, patch int, in io.Reader, out io.Writ
 			{"major", fmt.Sprintf("v%d.%d.%d", major+1, 0, 0)},
 		},
 	}
-	p := tea.NewProgram(m, tea.WithInput(in), tea.WithOutput(out))
+	p := program.New(m, tea.WithInput(in), tea.WithOutput(out))
 	final, err := p.Run()
 	if err != nil {
 		return "", err
