@@ -9,6 +9,8 @@ package projectlock
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -127,13 +129,69 @@ func lockPath(projectDir string) (string, error) {
 	return filepath.Join(locks, "gx-project-"+hex.EncodeToString(sum[:8])+".lock"), nil
 }
 
+// sweepMinAge keeps the sweep away from lock files of projects still in use.
+const sweepMinAge = 3 * 24 * time.Hour
+
+// Sweep removes the old lock files of stateDir that nothing holds, and returns
+// how many. It covers the state dir itself too, where older gx builds put them.
+func Sweep(stateDir string, now time.Time) (removed int, err error) {
+	for _, dir := range []string{stateDir, Dir(stateDir)} {
+		entries, readErr := os.ReadDir(dir)
+		if readErr != nil {
+			if !errors.Is(readErr, fs.ErrNotExist) {
+				err = errors.Join(err, readErr)
+			}
+			continue
+		}
+		for _, e := range entries {
+			if ok, _ := filepath.Match("gx-project-*.lock", e.Name()); !ok {
+				continue
+			}
+			info, infoErr := e.Info()
+			if infoErr != nil || !info.Mode().IsRegular() || now.Sub(info.ModTime()) < sweepMinAge {
+				continue
+			}
+			if removeUnheld(filepath.Join(dir, e.Name())) {
+				removed++
+			}
+		}
+	}
+	return removed, err
+}
+
+// removeUnheld unlinks path while holding its exclusive lock, so no holder
+// loses its file. Release never unlinks: see stillAt for what unlinking costs.
+func removeUnheld(path string) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) != nil {
+		return false
+	}
+	return stillAt(f, path) && os.Remove(path) == nil
+}
+
+// stillAt reports whether path still names the open file f. A sweep may unlink
+// a file between its open and its lock, and a lock on that file excludes nobody.
+func stillAt(f *os.File, path string) bool {
+	held, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	named, err := os.Stat(path)
+	return err == nil && os.SameFile(held, named)
+}
+
 // acquire takes a flock, so the kernel drops it when the holder dies.
 func acquire(projectDir string, how int) (func(), error) {
 	path, err := lockPath(projectDir)
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	open := func() (*os.File, error) { return os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600) }
+	f, err := open()
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +200,14 @@ func acquire(projectDir string, how int) (func(), error) {
 	for {
 		err := syscall.Flock(int(f.Fd()), how|syscall.LOCK_NB)
 		if err == nil {
-			break
+			if stillAt(f, path) {
+				break
+			}
+			f.Close()
+			if f, err = open(); err != nil {
+				return nil, err
+			}
+			continue
 		}
 		if err != syscall.EWOULDBLOCK {
 			f.Close()

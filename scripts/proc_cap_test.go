@@ -1,12 +1,18 @@
 package scripts_test
 
 import (
+	"bufio"
+	"context"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 // runProcCap runs scripts/proc-cap with a ps stub that reports 10 processes, so
@@ -68,6 +74,68 @@ func TestProcCap_HeadroomCanBeOverridden(t *testing.T) {
 	out, code := runProcCap(t, "5", "sh", "-c", "ulimit -S -u")
 	if code != 0 || out != "15" {
 		t.Fatalf("soft limit = %q (exit %d), want 15", out, code)
+	}
+}
+
+func TestProcCap_GivesTheCommandATempStateDir(t *testing.T) {
+	out, code := runProcCap(t, "", "sh", "-c", `echo "$XDG_STATE_HOME"; test -d "$XDG_STATE_HOME" && : >"$XDG_STATE_HOME/left"; exit 3`)
+	if code != 3 {
+		t.Fatalf("exit = %d, want 3\n%s", code, out)
+	}
+	if out == "" {
+		t.Fatal("XDG_STATE_HOME is empty")
+	}
+	if _, err := os.Stat(out); !os.IsNotExist(err) {
+		t.Fatalf("state dir %q is still there: %v", out, err)
+	}
+}
+
+func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
+	script, err := filepath.Abs("proc-cap")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, sig := range map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "QUIT": syscall.SIGQUIT} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			child := `trap 'echo "$XDG_STATE_HOME"; exit 7' ` + name + `; read line; echo "$line"; read line`
+			cmd := exec.CommandContext(ctx, script, "bash", "-c", child)
+			stdin, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			stdout, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			// Closing stdin ends a child that never got the signal.
+			defer stdin.Close()
+			if _, err := io.WriteString(stdin, "ready\n"); err != nil {
+				t.Fatal(err)
+			}
+			lines := bufio.NewScanner(stdout)
+			if !lines.Scan() || lines.Text() != "ready" {
+				t.Fatalf("first line = %q, want ready (%v)", lines.Text(), lines.Err())
+			}
+			if err := cmd.Process.Signal(sig); err != nil {
+				t.Fatal(err)
+			}
+			if !lines.Scan() {
+				t.Fatalf("child did not get SIG%s: %v", name, lines.Err())
+			}
+			state := lines.Text()
+			var exit *exec.ExitError
+			if err := cmd.Wait(); !errors.As(err, &exit) || exit.ExitCode() != 7 {
+				t.Fatalf("wait = %v, want exit 7", err)
+			}
+			if _, err := os.Stat(state); state == "" || !os.IsNotExist(err) {
+				t.Fatalf("state dir %q is still there: %v", state, err)
+			}
+		})
 	}
 }
 

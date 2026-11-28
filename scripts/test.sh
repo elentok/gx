@@ -64,9 +64,10 @@ GOMAXPROCS=2 go build -tags gxfixture -o "$fixture_bins/" -p 4 \
 mv "$fixture_bins/fakeclaude" "$fixture_bins/claude"
 mv "$fixture_bins/fakecodex" "$fixture_bins/codex"
 
-# Keep the tests' state out of the real state dir. Every test that takes a
-# project lock (projectlock.lockPath) leaves an empty gx-project-*.lock file
+# Keep the state of these steps out of the real state dir. Every test that takes
+# a project lock (projectlock.lockPath) leaves an empty gx-project-*.lock file
 # in its locks dir, one per temp project dir; a day of runs left 300k of them.
+# Test binaries run through scripts/proc-cap get a temp state dir of their own.
 export XDG_STATE_HOME=$work/state
 
 # Package paths (not dirs) of everything the "go" step runs.

@@ -42,8 +42,11 @@ threshold and `"10G"` for the clean threshold.
   whether dispatch is still held. Every clean, including "Clean now", also removes stale test dirs from the temp dir and
   `/tmp`: `gx-epic-*`, `go-build*`, `gxf*` and `gxs*`. Killed test runs leave these behind, and they
   held 40 GiB. gx skips a dir that a running process names or that has any file changed in the last
-  hour. gx cleans again only after free space has climbed back above the
-  higher of the warn threshold and the clean threshold plus 2G.
+  hour. Every clean also removes the empty `gx-project-*.lock` files of the server's state dir
+  (its `locks` dir, and the state dir itself, where older builds put them) that are older than 3 days
+  and that nothing holds. gx never removes a lock file when it releases the lock. gx cleans again
+  only after free space has climbed back above the higher of the warn threshold and the clean
+  threshold plus 2G.
 - If the disk is still under the clean threshold after the cleanup, the hold stays. Running tickets
   keep running. Held tickets show a "disk low" verdict. Dispatch resumes on its own once free space
   climbs back above the clean threshold, and gx sends a chat notice when it does. The banner's

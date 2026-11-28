@@ -80,7 +80,7 @@ func (s *Disk) cleanWork(projects []string) []cleanCmd {
 func (s *Disk) startClean(id, probe string, projects []string) {
 	work := s.cleanWork(projects)
 	if len(work) == 0 {
-		s.sweepTemp()
+		s.sweepLeftovers()
 		s.endClean(id, probe, cleanEnd{noWork: true})
 		return
 	}
@@ -114,7 +114,7 @@ func (s *Disk) runCleanWork(work []cleanCmd) (failed string) {
 			s.log.Warn("disk clean went ahead after the build wait cap")
 		}
 	}
-	s.sweepTemp()
+	s.sweepLeftovers()
 	for _, c := range work {
 		ctx, cancel := context.WithTimeout(context.Background(), limit)
 		out, err := run(ctx, c.argv, c.dir)

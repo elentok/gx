@@ -8,6 +8,9 @@
 #
 # Usage: scripts/proc-cap COMMAND [ARG...]
 #
+# The command gets a fresh XDG_STATE_HOME, removed when it ends, so tests
+# leave nothing in the real state dir. INT, TERM and QUIT are passed on to it.
+#
 # Only the soft limit is set, never above the hard limit, and a lower cap that
 # is already in force is kept. So a nested proc-cap, or one started after
 # another cap, is a no-op instead of "cannot modify limit". Never drop the
@@ -29,7 +32,42 @@ soft=$(ulimit -S -u)
 if [ "$hard" != unlimited ] && [ "$cap" -gt "$hard" ]; then
 	cap=$hard
 fi
-if [ "$soft" = unlimited ] || [ "$cap" -lt "$soft" ]; then
-	ulimit -S -u "$cap"
-fi
-exec "$@"
+
+# Under /tmp because tests put unix sockets below it, and named like gx's test
+# dirs so the disk clean removes one left by a killed run.
+state=/tmp/gxs$$$RANDOM
+mkdir -m 700 "$state"
+trap 'rm -rf "$state" 2>/dev/null || { chmod -R u+w "$state"; rm -rf "$state"; } || true' EXIT
+
+# The cap is set in the child only: this shell still has to fork to clean up.
+# `<&0` and the trap reset undo what bash does to a background command.
+(
+	trap - INT QUIT
+	if [ "$soft" = unlimited ] || [ "$cap" -lt "$soft" ]; then
+		ulimit -S -u "$cap"
+	fi
+	XDG_STATE_HOME=$state exec "$@"
+) <&0 &
+child=$!
+
+forward() {
+	forwarded=1
+	local sig=$1
+	# bash 3.2 cannot undo the ignored INT and QUIT of a background command.
+	if [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
+		sig=TERM
+	fi
+	kill "-$sig" "$child" 2>/dev/null || true
+}
+trap 'forward INT' INT
+trap 'forward TERM' TERM
+trap 'forward QUIT' QUIT
+
+# A trapped signal ends `wait` early; only an undisturbed one has the status.
+while :; do
+	forwarded=
+	status=0
+	wait "$child" || status=$?
+	[ -n "$forwarded" ] || break
+done
+exit "$status"

@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -230,6 +231,147 @@ func TestWaitHookFiresOnce(t *testing.T) {
 	}
 	if got.Load() != "proj" {
 		t.Fatalf("hook project = %v, want proj", got.Load())
+	}
+}
+
+func TestSweepRemovesOnlyOldUnheldLockFiles(t *testing.T) {
+	makeProject(t)
+	state := filepath.Join(os.Getenv("XDG_STATE_HOME"), "gx")
+	if err := os.MkdirAll(Dir(state), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	file := func(dir, name string, age time.Duration) string {
+		t.Helper()
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		mtime := now.Add(-age)
+		if err := os.Chtimes(path, mtime, mtime); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	old := 4 * 24 * time.Hour
+	removed := []string{
+		file(Dir(state), "gx-project-aa.lock", old),
+		// Where older gx builds kept them.
+		file(state, "gx-project-bb.lock", old),
+	}
+	kept := []string{
+		file(Dir(state), "gx-project-young.lock", 2*24*time.Hour),
+		file(Dir(state), "other.lock", old),
+		file(state, "server.lock", old),
+		file(state, "gx-project-cc.json", old),
+	}
+	for name, how := range map[string]int{"shared": syscall.LOCK_SH, "exclusive": syscall.LOCK_EX} {
+		path := file(Dir(state), "gx-project-"+name+".lock", old)
+		f, err := os.Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := syscall.Flock(int(f.Fd()), how); err != nil {
+			t.Fatal(err)
+		}
+		kept = append(kept, path)
+	}
+
+	n, err := Sweep(state, now)
+	if err != nil || n != len(removed) {
+		t.Errorf("Sweep = %d, %v; want %d", n, err, len(removed))
+	}
+	for _, path := range removed {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s was kept (%v)", path, err)
+		}
+	}
+	for _, path := range kept {
+		if _, err := os.Stat(path); err != nil {
+			t.Errorf("%s was removed: %v", path, err)
+		}
+	}
+}
+
+func TestSweepOfAMissingStateDirRemovesNothing(t *testing.T) {
+	if n, err := Sweep(filepath.Join(t.TempDir(), "none"), time.Now()); n != 0 || err != nil {
+		t.Fatalf("Sweep = %d, %v; want 0, nil", n, err)
+	}
+}
+
+func TestReleaseKeepsTheLockFile(t *testing.T) {
+	dir, _ := makeProject(t)
+	unlock, err := Exclusive(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	path, err := lockPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A waiter that opened the file before a sweep unlinked it must not end up
+// holding a lock no later caller can see.
+func TestAcquireAfterUnlinkLocksTheFileAtThePath(t *testing.T) {
+	dir, _ := makeProject(t)
+	path, err := lockPath(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holder, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer holder.Close()
+	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	defer SetWaitHookDelayForTest(time.Millisecond)()
+	waiting := make(chan struct{})
+	defer SetWaitHook(func(string) { close(waiting) })()
+
+	type result struct {
+		unlock func()
+		err    error
+	}
+	got := make(chan result, 1)
+	go func() {
+		unlock, err := Exclusive(dir)
+		got <- result{unlock, err}
+	}()
+	select {
+	case <-waiting:
+	case <-time.After(5 * time.Second):
+		t.Fatal("acquire never waited")
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	holder.Close()
+	var r result
+	select {
+	case r = <-got:
+	case <-time.After(5 * time.Second):
+		t.Fatal("acquire did not return")
+	}
+	if r.err != nil {
+		t.Fatal(r.err)
+	}
+	defer r.unlock()
+
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatalf("no lock file at the path: %v", err)
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB); err != syscall.EWOULDBLOCK {
+		t.Fatalf("file at the path is not locked: %v", err)
 	}
 }
 

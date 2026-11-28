@@ -4,9 +4,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
@@ -137,6 +141,33 @@ func TestDiskCleanNow_NoCleanupWorkOnlyReadsAgain(t *testing.T) {
 	r.wantCalls(t, 0)
 	if body := r.waitClean(t, 2); !strings.Contains(body, "No cleanup command set") || strings.Contains(body, "Freed") {
 		t.Errorf("notice = %s, want no cleanup command set", body)
+	}
+}
+
+func TestDiskCleanNow_RemovesOldLockFiles(t *testing.T) {
+	t.Parallel()
+	for name, extra := range map[string]string{"with a cleanup command": "", "with none": noCmd} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := startCleanRig(t, map[string]string{"proj": extra}, 0, 10*gb)
+			r.known(t)
+			locks := projectlock.Dir(r.h.StateDir)
+			if err := os.MkdirAll(locks, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			stale := filepath.Join(locks, "gx-project-stale.lock")
+			if err := os.WriteFile(stale, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			old := time.Now().AddDate(0, 0, -30)
+			if err := os.Chtimes(stale, old, old); err != nil {
+				t.Fatal(err)
+			}
+			r.cleanNow(t)
+			if _, err := os.Stat(stale); !os.IsNotExist(err) {
+				t.Errorf("old lock file is still there: %v", err)
+			}
+		})
 	}
 }
 

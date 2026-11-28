@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/projectlock"
 )
 
 // tempSweepName matches the temp dirs gx's own tests and `go` leave behind when
@@ -94,6 +96,18 @@ func processCommands(env []string) string {
 		return ""
 	}
 	return string(out)
+}
+
+// sweepLeftovers removes what killed or finished runs leave behind.
+func (s *Disk) sweepLeftovers() {
+	s.sweepTemp()
+	removed, err := projectlock.Sweep(s.cfg.StateDir, time.Now())
+	if err != nil {
+		s.log.Warn("disk clean could not sweep lock files", "err", err)
+	}
+	if removed > 0 {
+		s.log.Info("disk clean removed old lock files", "count", removed)
+	}
 }
 
 // sweepTemp runs the sweep over the temp dirs and logs what it removed. The
