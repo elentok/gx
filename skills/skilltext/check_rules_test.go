@@ -93,6 +93,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"### Fixing a failing test", "whatever the size", "changes a test expectation", "## Spec deviations",
 			"### When to ask", "two designs", "raising any limit", "adding an exemption", "fails on trunk too",
 		}},
+		{"merge regenerate commands", "gx-merge/SKILL.md", []string{
+			"### Regenerate command", "own output names a command", "the change is mechanical", "run it without asking",
+			"in the report", "allowlist entry",
+		}},
 		{"implement no-confirm", "gx-implement/SKILL.md", []string{
 			"the ticket itself allows a fallback", "could be answered with \"agree\"",
 			"your own diff causes", "before raising a limit", "still blocks `finished`",

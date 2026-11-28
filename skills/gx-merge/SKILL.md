@@ -196,6 +196,15 @@ Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>
 `## Spec deviations` (`gx tickets section <addr> "Spec deviations" -`): one bullet with the test,
 the old and new expectation, and why.
 
+### Regenerate command
+
+When a failing test's own output names a command that regenerates an artifact (for example a schema
+snapshot) and the change is mechanical, run it without asking. A step the same output tells you to
+add first (for example a named schema step) is part of that change, as long as the output leaves
+nothing to decide about it. Commit as under "Fixing a failing test", and list each command in the
+report: `## Spec deviations` in ticket mode, the Step 5 report in manual mode. A guard exemption or
+an allowlist entry is not a regeneration: see "When to ask".
+
 ### When to ask
 
 For a guard or test failure the branch causes, stop only in these two cases:
@@ -203,8 +212,8 @@ For a guard or test failure the branch causes, stop only in these two cases:
 - **The fix means choosing between two designs**, including two test designs (for example,
   exempting a case versus adding cases), or you cannot tell whether the branch or the test is
   wrong. **Stop: `design choice needed: <failure>`**.
-- **The fix means raising any limit or adding an exemption to a guard.** Ask before you do it.
-  **Stop: `<guard> needs a raised limit or an exemption`**.
+- **The fix means raising any limit, or adding an exemption or allowlist entry to a guard.** Ask
+  before you do it. **Stop: `<guard> needs a raised limit or an exemption`**.
 
 Never weaken, skip or delete an assertion to get green.
 
