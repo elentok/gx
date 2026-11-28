@@ -17,7 +17,7 @@ import (
 const FallbackProject = "_default"
 
 // PtyOverride replaces the Pty runner's holder, agent program, process table
-// and timings. Production passes nil, which leaves every field to its default.
+// and timings. A zero field keeps its default.
 type PtyOverride struct {
 	Holder        []string
 	Claude        string
@@ -28,6 +28,9 @@ type PtyOverride struct {
 	PromptGrace   time.Duration
 	StopGrace     time.Duration
 	LaunchTimings deliver.LaunchTimings
+	// Wrap, if set, returns the runner handed out in place of a built Pty. It
+	// runs once per Pty and must not call runnerFor.
+	Wrap func(*nativerunner.Pty) agentrunner.Runner
 }
 
 // Options is what production configures on the runners.
@@ -72,6 +75,9 @@ func New(c agentrunner.Choice, env []string, stateDir string, n time.Duration, o
 				p.LaunchTimings = pty.LaunchTimings
 			}
 			r = p
+			if pty != nil && pty.Wrap != nil {
+				r = pty.Wrap(p)
+			}
 		default:
 			return nil
 		}

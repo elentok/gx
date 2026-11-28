@@ -165,7 +165,7 @@ func (h *Harness) buildPty() {
 	// The fake gives the launch record by default; a test's own env in cfg.Env
 	// still wins.
 	env := append(h.cfg.Env[:len(h.cfg.Env):len(h.cfg.Env)], agentfake.TUIEnv+"=1")
-	_, runnerFor := runnerbuild.New("pty", env, h.StateDir, h.cfg.RunnerWait, runnerbuild.Options{}, &runnerbuild.PtyOverride{
+	h.cfg.Runner, h.cfg.RunnerFor = runnerbuild.New("pty", env, h.StateDir, h.cfg.RunnerWait, runnerbuild.Options{}, &runnerbuild.PtyOverride{
 		Holder:        []string{exe, holderArg},
 		Claude:        exe,
 		Procs:         NewProcessTable(),
@@ -174,27 +174,10 @@ func (h *Harness) buildPty() {
 		PromptGrace:   ptyPromptGrace,
 		StopGrace:     ptyStopGrace,
 		LaunchTimings: launchCaps(env),
+		Wrap: func(p *nativerunner.Pty) agentrunner.Runner {
+			return &ptyRunner{Pty: p, h: h.pty, agents: map[string]agentInfo{}}
+		},
 	})
-	var mu sync.Mutex
-	wrapped := map[*nativerunner.Pty]*ptyRunner{}
-	wrap := func(r agentrunner.Runner) agentrunner.Runner {
-		p, ok := r.(*nativerunner.Pty)
-		if !ok {
-			return r
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		if w, ok := wrapped[p]; ok {
-			return w
-		}
-		w := &ptyRunner{Pty: p, h: h.pty, agents: map[string]agentInfo{}}
-		wrapped[p] = w
-		return w
-	}
-	h.cfg.Runner = wrap(runnerFor("pty", runnerbuild.FallbackProject))
-	h.cfg.RunnerFor = func(name, project string) agentrunner.Runner {
-		return wrap(runnerFor(name, project))
-	}
 }
 
 // KillAgents ends every live agent of tg's epic without counting a Stop, so

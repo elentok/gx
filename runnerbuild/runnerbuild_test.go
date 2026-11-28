@@ -149,6 +149,31 @@ func TestNew_PtyOverrideReachesThePty(t *testing.T) {
 	}
 }
 
+type wrappedPty struct{ *nativerunner.Pty }
+
+func TestNew_PtyOverrideWrapRunsOncePerBuiltPty(t *testing.T) {
+	var wraps []*nativerunner.Pty
+	override := &PtyOverride{Wrap: func(p *nativerunner.Pty) agentrunner.Runner {
+		wraps = append(wraps, p)
+		return &wrappedPty{p}
+	}}
+	r, runnerFor := New(agentrunner.ChoicePTY, testEnv(t), t.TempDir(), 0, Options{}, override)
+
+	if _, ok := r.(*wrappedPty); !ok || runnerFor("pty", FallbackProject) != r {
+		t.Errorf("default runner = %T, want the one wrapper of the fallback project", r)
+	}
+	a := runnerFor("pty", "a")
+	if _, ok := a.(*wrappedPty); !ok || runnerFor("pty", "a") != a {
+		t.Errorf("runnerFor(pty, a) = %T, want one kept wrapper", a)
+	}
+	if _, ok := runnerFor("headless", "a").(*nativerunner.Headless); !ok {
+		t.Error("only a Pty is wrapped")
+	}
+	if len(wraps) != 2 {
+		t.Errorf("Wrap ran %d times, want 2: once per built Pty", len(wraps))
+	}
+}
+
 func TestNew_NoPtyOverrideLeavesThePtyFieldsEmpty(t *testing.T) {
 	_, runnerFor := New(agentrunner.ChoicePTY, testEnv(t), t.TempDir(), 0, Options{}, nil)
 	p := runnerFor("pty", "proj").(*nativerunner.Pty)

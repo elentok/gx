@@ -5,25 +5,15 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"runtime"
 	"strconv"
 	"strings"
 
 	"github.com/elentok/gx/nativerunner/proctable"
 )
 
-// sysctlProcs is set by procs_darwin.go, the only file that cannot compile
-// on Linux.
-var sysctlProcs proctable.ProcessTable
-
 // NewProcessTable reads the kernel's process table in process, so a lookup
 // spawns no `ps`. The harness's PTY runner takes it as Pty.Procs.
-func NewProcessTable() proctable.ProcessTable {
-	if runtime.GOOS == "darwin" && sysctlProcs != nil {
-		return sysctlProcs
-	}
-	return procfsTable{root: "/proc"}
-}
+func NewProcessTable() proctable.ProcessTable { return platformTable() }
 
 // procfsTable reads /proc. It compiles everywhere so its parsing is tested
 // on every OS.

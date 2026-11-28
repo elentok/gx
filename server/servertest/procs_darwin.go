@@ -15,7 +15,7 @@ import (
 )
 
 // Build-tagged because unix.SysctlKinfoProc does not exist on Linux (ADR 0035).
-func init() { sysctlProcs = darwinTable{} }
+func platformTable() proctable.ProcessTable { return darwinTable{} }
 
 type darwinTable struct{}
 
