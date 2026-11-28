@@ -44,6 +44,23 @@ func TestAskHold_ReleasedIsForgottenOnSessionEndOrNewBlocker(t *testing.T) {
 	}
 }
 
+// The screen question comes normalized, without the │ glyphs the hook's text holds.
+func TestAskHold_ReleasedMatchesAScreenQuestionThatLostItsBars(t *testing.T) {
+	a := &Holds{}
+	res := holdAsync(a, "s1", "t1", "Which │ or |?")
+	waitHeld(t, a, "s1", 1)
+	if !a.ReleaseAsk("s1", "t1") {
+		t.Fatal("ReleaseAsk = false")
+	}
+	<-res
+	if !a.AskReleased("s1", "Which or |?") {
+		t.Error("released ask with a bar not matched")
+	}
+	if a.AskReleased("s1", "Which one?") {
+		t.Error("a question that was never released matched")
+	}
+}
+
 func TestAskHold_HeldAsksSortedByToolUseID(t *testing.T) {
 	a := &Holds{}
 	for _, id := range []string{"c", "a", "d", "b"} {

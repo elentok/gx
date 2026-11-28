@@ -1,50 +1,50 @@
-  AskUserQuestion tool with exactly these two questions in one call and nothing else. Q1: header "Pipe",      │                                                                                       ✕
-  multiSelect false, question "Which separator should the table renderer print between the two columns, given │7 files changed +60                                                    source: Current ▾
-  that the examples are │ and | and that long explanations like this one must wrap at the edge of the narrow  │
-  chat column │ without losing text?", options "│" (description "Box drawing light vertical │ which looks     │boxes.md
-  like this: a │ b │ c and keeps wrapping across the edge so we can see how a very long description with bars │full.txt
-  │ behaves here │ too"), "│ leading bar label" (description "│ starts with a bar"),                          │hello.txt                                                                            +60
-  "Supercalifragilisticexpialidocious_identifier_without_any_spaces_that_is_longer_than_the_whole_left_column │long.md
-  _of_the_screen_when_the_panel_is_open_ABCDEFGHIJKLMNOPQRSTUVWXYZ" (description "long"). Q2: header "OK",    │p1.txt
-  multiSelect false, question "OK?", options "Yes" (description "y") and "No" (description "n").              │w150.txt
-                                                                                                              │w250.txt
-⏺ Declined to answer Claude's questions:                                                                      │
-  ⎿  · Which separator should the table renderer print between the two columns, given that the examples are │ │────────────────────────────────────────────────────────────────────────────────────────
-     and | and that long explanations like this one must wrap at the edge of the narrow chat column │ without │boxes.md (untracked)
-     losing text? (│ / │ leading bar label /                                                                  │────────────────────────────────────────────────────────────────────────────────────────
-     Supercalifragilisticexpialidocious_identifier_without_any_spaces_that_is_longer_than_the_whole_left_colum│New file not yet staged.
-     n_of_the_screen_when_the_panel_is_open_ABCDEFGHIJKLMNOPQRSTUVWXYZ)                                       │Run `git add :/boxes.md` to see line counts.
-     · OK? (Yes / No)                                                                                         │
-                                                                                                              │────────────────────────────────────────────────────────────────────────────────────────
-❯ I rejected the earlier questions on purpose, this is a layout test. Use the Write tool to write long.md     │full.txt (untracked)
-  with 60 lines, line N being exactly "│ panel row N │ Enter to select ❯ 1. x ☐ y" (replace N by the number). │────────────────────────────────────────────────────────────────────────────────────────
-  Then call the AskUserQuestion tool, one question: header "Full", multiSelect false, question "Pick one of   │New file not yet staged.
-  these?", options "Alpha" (description "a") and "Beta" (description "b").                                    │Run `git add :/full.txt` to see line counts.
-                                                                                                              │
-⏺ Write(long.md)                                                                                              │────────────────────────────────────────────────────────────────────────────────────────
-  ⎿  Wrote 60 lines to long.md                                                                                │hello.txt                                                                        [ ask ]
-       1 │ panel row 1 │ Enter to select ❯ 1. x ☐ y                                                           │────────────────────────────────────────────────────────────────────────────────────────
-       2 │ panel row 2 │ Enter to select ❯ 1. x ☐ y                                                           │  1  hello
-       3 │ panel row 3 │ Enter to select ❯ 1. x ☐ y                                                           │  2 +│ panel row 01 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       4 │ panel row 4 │ Enter to select ❯ 1. x ☐ y                                                           │  3 +│ panel row 02 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       5 │ panel row 5 │ Enter to select ❯ 1. x ☐ y                                                           │  4 +│ panel row 03 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       6 │ panel row 6 │ Enter to select ❯ 1. x ☐ y                                                           │  5 +│ panel row 04 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       7 │ panel row 7 │ Enter to select ❯ 1. x ☐ y                                                           │  6 +│ panel row 05 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       8 │ panel row 8 │ Enter to select ❯ 1. x ☐ y                                                           │  7 +│ panel row 06 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-       9 │ panel row 9 │ Enter to select ❯ 1. x ☐ y                                                           │  8 +│ panel row 07 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-      10 │ panel row 10 │ Enter to select ❯ 1. x ☐ y                                                          │  9 +│ panel row 08 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-     … +50 lines                                                                                              │ 10 +│ panel row 09 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-──────────────────────────────────────────────────────────────────────────────────────────────────────────────│ 11 +│ panel row 10 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
- ☐ Full                                                                                                       │ 12 +│ panel row 11 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-                                                                                                              │ 13 +│ panel row 12 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-Pick one of these?                                                                                            │ 14 +│ panel row 13 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-                                                                                                              │ 15 +│ panel row 14 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-❯ 1. Alpha                                                                                                    │ 16 +│ panel row 15 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-     a                                                                                                        │ 17 +│ panel row 16 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-  2. Beta                                                                                                     │ 18 +│ panel row 17 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-     b                                                                                                        │ 19 +│ panel row 18 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-  3. Type something.                                                                                          │ 20 +│ panel row 19 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-──────────────────────────────────────────────────────────────────────────────────────────────────────────────│ 21 +│ panel row 20 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-  4. Chat about this                                                                                          │ 22 +│ panel row 21 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-                                                                                                              │ 23 +│ panel row 22 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
-Enter to select · ↑/↓ to navigate · Esc to cancel                                                             │ 24 +│ panel row 23 │ Enter to select ☐ Esc to cancel ❯ 1. x ──────
+                                                                                                                                                                │                                                                                       ✕
+ ▐▛███▛█   Claude Code v2.1.332                                                                                                                                 │3 files changed                                                        source: Current ▾
+▝▜██████▀  Haiku 5.5 · Claude Max                                                                                                                               │
+ ▝▝   ▝▝   /private/tmp/qdq/proj                                                                                                                                │full.txt
+                                                                                                                                                                │w150.txt
+                                                                                                                                                                │w250.txt
+❯ Use the Write tool to write the file w250.txt (content: x). Then call the AskUserQuestion tool with exactly one question and nothing else. header "Width",    │
+  multiSelect false, question "Which of these two options should the width probe pick, knowing that this question is long enough to wrap at the edge of the     │────────────────────────────────────────────────────────────────────────────────────────
+  narrow chat column beside the panel?", options "Alpha" (description "The first of the two, with a description that is also long enough to wrap beside the     │full.txt (untracked)
+  diff panel at this width, we hope.") and "Beta" (description "Second").                                                                                       │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                │New file not yet staged.
+⏺ Write(w250.txt)                                                                                                                                               │Run `git add :/full.txt` to see line counts.
+  ⎿  Wrote 1 line to w250.txt                                                                                                                                   │
+      1 x                                                                                                                                                       │────────────────────────────────────────────────────────────────────────────────────────
+                                                                                                                                                                │w150.txt (untracked)
+⏺ Declined to answer Claude's questions:                                                                                                                        │────────────────────────────────────────────────────────────────────────────────────────
+  ⎿  · Which of these two options should the width probe pick, knowing that this question is long enough to wrap at the edge of the narrow chat column beside   │New file not yet staged.
+     the panel? (Alpha / Beta)                                                                                                                                  │Run `git add :/w150.txt` to see line counts.
+                                                                                                                                                                │
+❯ I rejected that on purpose, this is a layout test. Use the Write tool to write the file full.txt (content: y). Then call the AskUserQuestion tool again, one  │────────────────────────────────────────────────────────────────────────────────────────
+  question: header "Full", multiSelect true, question "Pick all that apply?", options "Alpha" (description "a") and "Beta" (description "b").                   │w250.txt (untracked)
+                                                                                                                                                                │────────────────────────────────────────────────────────────────────────────────────────
+⏺ Write(full.txt)                                                                                                                                               │New file not yet staged.
+  ⎿  Wrote 1 line to full.txt                                                                                                                                   │Run `git add :/w250.txt` to see line counts.
+      1 y                                                                                                                                                       │
+                                                                                                                                                                │+3 files edited before this session (show)
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+                                                                                                                                                                │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+←  ☐ Full  ✔ Submit  →                                                                                                                                          │
+                                                                                                                                                                │
+Pick all that apply?                                                                                                                                            │
+                                                                                                                                                                │
+❯ 1. [ ] Alpha                                                                                                                                                  │
+         a                                                                                                                                                      │
+  2. [ ] Beta                                                                                                                                                   │
+         b                                                                                                                                                      │
+  3. [ ] Type something                                                                                                                                         │
+     Submit                                                                                                                                                     │
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+  4. Chat about this                                                                                                                                            │
+                                                                                                                                                                │
+Enter to select · ↑/↓ to navigate · Esc to cancel                                                                                                               │

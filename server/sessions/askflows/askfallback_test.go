@@ -161,12 +161,24 @@ func TestAskFallback_UnreadableLayoutListsNoCard(t *testing.T) {
 
 func TestAskFallback_ReleasedDialogListsNoFallbackWhileOpen(t *testing.T) {
 	t.Parallel()
-	f := startAskFixture(t, nil)
-	f.sendAsk(t, colorCall())
-	f.waitCard(t)
-	if res := f.answer(t, wire.SessionAnswerRequest{Release: true}); res.Refused {
-		t.Fatalf("release refused: %+v", res)
+	for name, question := range map[string]string{
+		"plain": "Which color?",
+		// The screen reading drops │, the hook's text keeps it.
+		"bar in the question": "Which │ color?",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startAskFixture(t, nil)
+			call := colorCall()
+			call.Questions[0].Question = question
+			call.Dialog = agentfake.AskDialogRows(question, "red", "blue")
+			f.sendAsk(t, call)
+			f.waitCard(t)
+			if res := f.answer(t, wire.SessionAnswerRequest{Release: true}); res.Refused {
+				t.Fatalf("release refused: %+v", res)
+			}
+			f.waitDialog(t, "answer: "+question)
+			f.noCardFor(t)
+		})
 	}
-	f.waitDialog(t, colorDialogTitle)
-	f.noCardFor(t)
 }

@@ -3,6 +3,7 @@ package tuiclaude
 import . "github.com/elentok/gx/testutil/agentfake"
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
@@ -20,6 +21,11 @@ func TestAskScreen_RowsParseAsTheRealDialog(t *testing.T) {
 		if !ok || d.Multi != q.MultiSelect || len(d.Options) != 3 || d.Cursor != claudeui.AskCursorOption {
 			t.Errorf("%s: parsed %+v, %v from %q", name, d, ok, u.rows())
 		}
+		u.spec.Panel = true
+		if beside, ok := claudeui.ParseAskDialog(u.rows()); !ok || beside.ID != d.ID || !strings.Contains(u.rows()[0], "✕") {
+			t.Errorf("%s: beside the panel parsed %+v, %v from %q", name, beside, ok, u.rows())
+		}
+		u.spec.Panel = false
 		u.cur = 2
 		if d, ok := claudeui.ParseAskDialog(u.rows()); !ok || !d.Review {
 			t.Errorf("%s: review parsed %+v, %v from %q", name, d, ok, u.rows())

@@ -36,10 +36,16 @@ type keyDialog struct {
 
 func (f askFixture) openDialog(t *testing.T, mutateAfter int, qs ...agentfake.AskQuestion) keyDialog {
 	t.Helper()
+	return f.openScreen(t, agentfake.AskScreen{Questions: qs, MutateAfterKeys: mutateAfter})
+}
+
+// openScreen is openDialog for a screen with other settings.
+func (f askFixture) openScreen(t *testing.T, screen agentfake.AskScreen) keyDialog {
+	t.Helper()
 	dir := t.TempDir()
 	d := keyDialog{keys: filepath.Join(dir, "keys"), answers: filepath.Join(dir, "answers")}
-	screen := &agentfake.AskScreen{Questions: qs, KeysFile: d.keys, AnswersFile: d.answers, MutateAfterKeys: mutateAfter}
-	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionAskScreen, AskScreen: screen}); err != nil {
+	screen.KeysFile, screen.AnswersFile = d.keys, d.answers
+	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionAskScreen, AskScreen: &screen}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { f.esc() })
@@ -170,6 +176,46 @@ func TestAskKeys_ThreeQuestionsAnswerOneCardEachAndSubmitTheReview(t *testing.T)
 	d.endedWith(t, map[string]string{"Which color?": "red", "Which sizes?": "M", "Which name?": "Cy"})
 	want := []string{"enter", "down", "enter", "down", "down", "down", "enter", "down", "down", "C", "y", "enter", "enter"}
 	d.wantKeys(t, want...)
+}
+
+func TestAskKeys_BesidePanelCardsListAndAnswersReachTheDialog(t *testing.T) {
+	t.Parallel()
+	type step struct {
+		title, kind string
+		answer      wire.SessionAnswer
+	}
+	color := step{"Which color?", "options", wire.SessionAnswer{Choice: "2"}}
+	sizes := step{"Which sizes?", "multi-select", wire.SessionAnswer{Choices: []string{"1", "3"}}}
+	name := step{"Which name?", "options", wire.SessionAnswer{Choice: "1"}}
+	for caseName, tc := range map[string]struct {
+		questions []agentfake.AskQuestion
+		steps     []step
+		want      map[string]string
+	}{
+		"single-select": {[]agentfake.AskQuestion{colorQ}, []step{color}, map[string]string{"Which color?": "blue"}},
+		"multi-select":  {[]agentfake.AskQuestion{sizesQ}, []step{sizes}, map[string]string{"Which sizes?": "S, L"}},
+		"several questions": {
+			[]agentfake.AskQuestion{colorQ, sizesQ, nameQ},
+			[]step{color, sizes, name},
+			map[string]string{"Which color?": "blue", "Which sizes?": "S, L", "Which name?": "Ann"},
+		},
+	} {
+		t.Run(caseName, func(t *testing.T) {
+			t.Parallel()
+			f := startAskFixture(t, nil)
+			d := f.openScreen(t, agentfake.AskScreen{Questions: tc.questions, Panel: true})
+			for _, s := range tc.steps {
+				card := f.waitCardTitle(t, s.title)
+				if q := card.Questions[0]; q.Kind != s.kind || len(q.Options) < 3 {
+					t.Fatalf("card question = %+v, want kind %q with its options", q, s.kind)
+				}
+				if res := f.answerCard(t, card, s.answer); res.Refused {
+					t.Fatalf("%s refused: %+v", s.title, res)
+				}
+			}
+			d.endedWith(t, tc.want)
+		})
+	}
 }
 
 func TestAskKeys_ScreenChangingBetweenKeysStopsWithAnErrorAndLeavesTheDialogOpen(t *testing.T) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
@@ -175,12 +176,15 @@ func (a *Holds) release(session, toolUseID string) bool {
 }
 
 // AskReleased reports whether the session handed a dialog showing question
-// back to the terminal, so the screen fallback must not list it again.
+// back to the terminal, so the screen fallback must not list it again. Both texts
+// are normalized: a screen reading loses glyphs the hook's text keeps.
 func (a *Holds) AskReleased(session, question string) bool {
+	question = claudeui.Normalize(question)
+	same := func(q string) bool { return claudeui.Normalize(q) == question }
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for k, qs := range a.released {
-		if k.session == session && slices.Contains(qs, question) {
+		if k.session == session && slices.ContainsFunc(qs, same) {
 			return true
 		}
 	}

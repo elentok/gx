@@ -52,14 +52,6 @@ func TestDialogReaders_CapturedWriteBesidePanel(t *testing.T) {
 	}
 }
 
-func TestParseAskDialog_CapturedBesidePanel(t *testing.T) {
-	t.Parallel()
-	d, ok := ParseAskDialog(screenRows(t, "panel-question-full.screen.txt"))
-	if !ok || d.Question != "Pick one of these?" {
-		t.Fatalf("ParseAskDialog = %+v, %v; want the question left of the panel", d, ok)
-	}
-}
-
 func TestDialogReaders_ReadTheSameBesidePanel(t *testing.T) {
 	t.Parallel()
 	addDir := []string{"Adding a new directory:", "/some/dir", "❯ Yes, add it", "  No, do not add it"}

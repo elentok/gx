@@ -265,6 +265,13 @@ func (u *askUI) answers() map[string]string {
 
 // rows draws the screen as claude does.
 func (u *askUI) rows() []string {
+	if u.spec.Panel {
+		return PanelDialog(u.dialogRows())
+	}
+	return u.dialogRows()
+}
+
+func (u *askUI) dialogRows() []string {
 	if u.review() {
 		return u.reviewRows()
 	}

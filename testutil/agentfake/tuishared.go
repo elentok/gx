@@ -144,6 +144,8 @@ type AskScreen struct {
 	// MutateAfterKeys, when above zero, rewrites the question once that many
 	// keys have been read, as a dialog closed and reopened under a person.
 	MutateAfterKeys int `json:"mutate_after_keys,omitempty"`
+	// Panel draws the diff side panel beside every screen of the dialog.
+	Panel bool `json:"panel,omitempty"`
 }
 
 type PendingWork struct {
