@@ -123,6 +123,16 @@ func TestJump_AttentionOrderBucketsAreStable(t *testing.T) {
 	}
 }
 
+func TestJump_QueueAndDesignAreNeverActionable(t *testing.T) {
+	h := newHarness(t)
+	h.c.Sessions[1].Queue = true  // s2, has a reason
+	h.c.Sessions[3].Design = true // s4, Blocked and Unread
+	// Both lose the actionable bucket; s4 stays among the Unread.
+	if got := h.ids(); got != "s1 s4 s2 s3 s5 s6 s7" {
+		t.Fatalf("attention order = %q", got)
+	}
+}
+
 func TestJump_TabTogglesProjectOrder(t *testing.T) {
 	h := newHarness(t)
 	h.press(tab)
