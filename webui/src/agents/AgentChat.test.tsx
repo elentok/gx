@@ -289,6 +289,7 @@ test.each([
   render(session(), chat({ questions: [card] }))
   await screen.findByText(/Pick one\?/)
   expect(has("Answer on screen")).toBe(want.release)
+  expect(has("Show screen")).toBe(false)
   expect(has("Dismiss")).toBe(want.dismiss)
   expect(!!screen.queryByRole("button", { name: /^Note on question/ })).toBe(want.note)
 })
@@ -314,6 +315,17 @@ test("a Queue agent's permission card has no Dismiss and no note, and sends the 
       answers: [expect.objectContaining({ choice: "deny" })],
     }),
   )
+})
+
+test("a Blocked Queue agent's permission card offers the session screen", async () => {
+  const failure = { kind: "blocked", label: "Failure blocked", text: "" } as SessionFailure
+  render(
+    session({ queue: true, status: { state: "blocked" }, failure }),
+    chat({ questions: [sourceCard("permission")] }),
+  )
+  await screen.findByText(/Pick one\?/)
+  fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
 })
 
 test("Dismiss posts an answer with no pick", async () => {

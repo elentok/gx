@@ -76,7 +76,8 @@ function CardSheet({
   const claude = card.source === CardSourceClaudeDialog
   const hook = claude && !card.fallback
   // A Queue agent belongs to its loop: its permission prompt takes only Approve or Deny.
-  const dismissable = claude || (card.source === CardSourcePermission && !session.queue)
+  const queuePermission = card.source === CardSourcePermission && !!session.queue
+  const dismissable = claude || (card.source === CardSourcePermission && !queuePermission)
   const preview = cards.some(hasPreview)
   // A screen-read dialog takes a note and "Chat about this" only in the preview layout.
   const noted = hook || (claude && preview)
@@ -159,7 +160,8 @@ function CardSheet({
         justifyContent="flex-end"
         flexWrap="wrap"
       >
-        {claude && error && (
+        {/* The sheet hides the Blocked banner, which is a Queue agent's other way to its screen. */}
+        {((claude && error) || queuePermission) && (
           <Button emphasis="ghost" tone="muted" onClick={onScreen}>
             Show screen
           </Button>

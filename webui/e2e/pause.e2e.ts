@@ -826,6 +826,11 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await expect(sheet.getByRole("button", { name: /Deny/ })).toBeVisible()
       await expect(sheet.getByRole("button", { name: /^Note on question/ })).toHaveCount(0)
       await expect(page.getByRole("button", { name: "Dismiss", exact: true })).toHaveCount(0)
+      const screen = page.getByRole("dialog", { name: "Screen" })
+      await page.getByRole("button", { name: "Show screen", exact: true }).click()
+      await expect(screen.getByRole("button", { name: "Enable typing", exact: true })).toBeVisible()
+      await screen.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(screen).toHaveCount(0)
       await sheet.getByRole("button", { name: /Approve/ }).click()
       await page.getByRole("button", { name: "Submit", exact: true }).click()
       // The agent also asked before it blocked: that card was hidden and now comes back.
