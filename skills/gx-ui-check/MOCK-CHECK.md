@@ -24,6 +24,22 @@ steps below cannot work. That is not a tool failure and not a question for a per
   as checked for the finish gate.
 - The project's own e2e suite is not a mock check. It stays in gx-verify.
 
+## Run the check in a subagent
+
+- Run the steps in a fresh general-purpose subagent (start a subagent, see the
+  [tool names table](../gx-local-tracker.md#tool-names)), never a fork of your own session. A fork
+  carries your whole context into a check that needs little of it. Use the model from
+  `gx agent model worker` ([Skill conventions](../gx-local-tracker.md#skill-conventions)).
+- The brief holds only what the check needs: the worktree path, the mock file path, each state with
+  its width, the parts and their selectors, the fixture scenario, where to write PNGs, and the
+  instruction to follow this file.
+- If you are that subagent, run the steps yourself and delegate no further. With no subagent tool,
+  run the steps inline.
+- The subagent returns the result lines of the "Write the result lines" step, with the PNG paths and
+  selectors. Record its result lines as returned: never turn an `unchecked` or `fail` into a `pass`
+  you did not see.
+- You stay responsible for fixing differences and for stopping any fixture the subagent left running.
+
 ## Steps
 
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map>/mocks`. Do it before any `cd`;

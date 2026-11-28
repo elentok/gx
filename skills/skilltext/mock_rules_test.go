@@ -34,6 +34,8 @@ func TestMockRulesAnchors(t *testing.T) {
 		wants []string
 	}{
 		{"mock check", "gx-ui-check/MOCK-CHECK.md", []string{
+			"fresh general-purpose subagent", "never a fork", "run the steps inline",
+			"Record its result lines as returned", "[tool names table](../gx-local-tracker.md#tool-names)",
 			"[data-mock-state=<s>] [data-mock-part=<p>]",
 			"`[data-mock-state=<s>]`",
 			"device scale factor 1",
