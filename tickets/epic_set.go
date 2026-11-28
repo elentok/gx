@@ -211,7 +211,7 @@ func AppendEpicSection(ticketPath, heading, content string) error {
 // the ticket lock, then writes the result atomically. The YAML node tree is
 // edited in place so keys the edit does not name survive untouched.
 func editEpicTicketMD(ticketPath string, edit func(mapping *yaml.Node, body *string) error) error {
-	unlockProject, err := projectlock.SharedEpic(filepath.Dir(ticketPath))
+	unlockProject, err := projectlock.Shared(ticketPath)
 	if err != nil {
 		return err
 	}

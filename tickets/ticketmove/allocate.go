@@ -31,7 +31,7 @@ const allocLockFileName = ".alloc.lock"
 // It first takes the project's shared migration lock, so a new ticket waits
 // while its project migrates; the order is migration lock, then this lock.
 func LockEpic(epicPath string) (unlock func(), err error) {
-	unlockProject, err := projectlock.SharedEpic(epicPath)
+	unlockProject, err := projectlock.Shared(epicPath)
 	if err != nil {
 		return nil, err
 	}

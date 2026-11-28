@@ -30,17 +30,6 @@ func NewStartup(host StartupHost, log *slog.Logger) *Startup {
 	return &Startup{host: host, log: log}
 }
 
-// MigrationsEnded reports whether the start-up migrations have ended, pass or
-// fail. Until then no code may read or change tickets.
-func (st *Startup) MigrationsEnded() bool {
-	select {
-	case <-st.host.MigrationsDone():
-		return true
-	default:
-		return false
-	}
-}
-
 // Rescan rescans the store now, as a ping or the watch would, once the
 // migrations have ended: a rescan reads nothing until then.
 func (st *Startup) Rescan() {
@@ -48,18 +37,21 @@ func (st *Startup) Rescan() {
 	st.host.Rescan()
 }
 
-// AfterMigrations waits for the migrations to end, then runs the steps that
-// read tickets. It reports false when ctx ended first. A project whose migration
-// failed is scanned and recovered like the rest.
-func (st *Startup) AfterMigrations(ctx context.Context) bool {
+// Run waits for the store watch to be armed and the migrations to end, then runs
+// the steps that read tickets. It ends the start-up in every case, also when ctx
+// ends first. A project whose migration failed is scanned and recovered like the
+// rest.
+func (st *Startup) Run(ctx context.Context, watchArmed <-chan struct{}) {
 	defer st.host.EndStartup()
-	select {
-	case <-st.host.MigrationsDone():
-	case <-ctx.Done():
-		return false
-	}
-	if ctx.Err() != nil {
-		return false
+	// An edit between the first scan and an unarmed watch would raise no event.
+	for _, ready := range []<-chan struct{}{watchArmed, st.host.MigrationsDone()} {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			return
+		}
 	}
 	// The first scan comes first: it fills the index the steps below read, and
 	// it also raises the parent defects.
@@ -69,7 +61,6 @@ func (st *Startup) AfterMigrations(ctx context.Context) bool {
 	st.step("reclaim-runs", st.host.ReclaimRuns)
 	st.host.LogFlushingRunners()
 	st.host.PruneLogs(time.Now())
-	return true
 }
 
 func (st *Startup) step(name string, run func()) {

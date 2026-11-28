@@ -46,7 +46,6 @@ func TestMigrate_SchedulerHoldsUntilTheRunEnds(t *testing.T) {
 		added <- err
 	}()
 	waitFor(t, func() bool { return slices.Contains(rigs.QueueAddresses(t, h), "proj:epic-a/01") })
-	h.Server.Scheduler().ClaimNext()
 	h.Server.Recovery().RecoverAsync(recovery.Failure{Address: "proj:epic-a", Type: events.Deadlocked, Kind: events.AllPaused, Reason: "every remaining ticket is paused"})
 	time.Sleep(300 * time.Millisecond) // negative wait: a gate that leaks would have acted by now
 	if n := len(h.Starts()); n != 0 {

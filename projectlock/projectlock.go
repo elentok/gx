@@ -52,52 +52,34 @@ func SetWaitHookDelayForTest(d time.Duration) (restore func()) {
 	return func() { waitHookAfter = old }
 }
 
-// ProjectOf returns the project directory of a ticket path laid out as
-// <store>/<project>/<epic>/issues/NN-slug.md. A path outside a store project
-// (the old .scratch tree) reports false.
-func ProjectOf(ticketPath string) (string, bool) {
-	abs, err := filepath.Abs(ticketPath)
+// projectOf returns the nearest directory, from path upwards, that is a store
+// project. path need not exist.
+func projectOf(path string) (string, bool) {
+	dir, err := filepath.Abs(path)
 	if err != nil {
 		return "", false
 	}
-	dir := filepath.Dir(filepath.Dir(filepath.Dir(abs)))
-	if filepath.Base(filepath.Dir(abs)) != "issues" {
-		return "", false
+	for {
+		if _, err := os.Stat(filepath.Join(dir, projectFile)); err == nil {
+			return dir, true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", false
+		}
+		dir = parent
 	}
-	if _, err := os.Stat(filepath.Join(dir, projectFile)); err != nil {
-		return "", false
-	}
-	return dir, true
 }
 
-// Shared takes the shared lock of the project holding ticketPath and returns
-// its unlock func. A path outside a store project takes no lock.
-func Shared(ticketPath string) (unlock func(), err error) {
-	dir, ok := ProjectOf(ticketPath)
+// Shared takes the shared lock of the project holding path (the project dir or
+// anything under it) and returns its unlock func. A path outside a store
+// project (the old .scratch tree) takes no lock.
+func Shared(path string) (unlock func(), err error) {
+	dir, ok := projectOf(path)
 	if !ok {
 		return func() {}, nil
 	}
 	return acquire(dir, syscall.LOCK_SH)
-}
-
-// SharedProject takes the shared lock of projectDir itself, for writers that
-// work on a project directory rather than one ticket path (epic creation). A
-// directory that is not a store project takes no lock.
-func SharedProject(projectDir string) (unlock func(), err error) {
-	if _, err := os.Stat(filepath.Join(projectDir, projectFile)); err != nil {
-		return func() {}, nil
-	}
-	return acquire(projectDir, syscall.LOCK_SH)
-}
-
-// SharedEpic takes the shared lock of the project holding epicDir, laid out as
-// <store>/<project>/<epic>. An epic outside a store project takes no lock.
-func SharedEpic(epicDir string) (unlock func(), err error) {
-	abs, err := filepath.Abs(epicDir)
-	if err != nil {
-		return func() {}, nil
-	}
-	return SharedProject(filepath.Dir(abs))
 }
 
 // Exclusive takes projectDir's exclusive lock, waiting without a time limit.

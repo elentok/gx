@@ -189,16 +189,72 @@ func TestOtherProjectDoesNotWait(t *testing.T) {
 	}
 }
 
-func TestPathOutsideStoreTakesNoLock(t *testing.T) {
-	p := filepath.Join(t.TempDir(), ".scratch", "epic", "issues", "01-a.md")
-	if _, ok := ProjectOf(p); ok {
-		t.Fatal("old-tree path resolved to a project")
+func TestSharedLocksFromAnyPathUnderTheProject(t *testing.T) {
+	dir, tp := makeProject(t)
+	epic := filepath.Join(dir, "epic")
+	for name, path := range map[string]string{
+		"project dir":    dir,
+		"epic dir":       epic,
+		"epic ticket.md": filepath.Join(epic, "ticket.md"),
+		"ticket":         tp,
+		"missing path":   filepath.Join(dir, "new-epic", "issues", "01-a.md"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			unlockEx, err := Exclusive(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			isBlocked, done := blocked(100*time.Millisecond, func() {
+				if u, err := Shared(path); err == nil {
+					u()
+				}
+			})
+			unlockEx()
+			<-done
+			if !isBlocked {
+				t.Fatalf("Shared(%s) took no lock", path)
+			}
+		})
 	}
-	u, err := Shared(p)
+}
+
+func TestSharedStopsAtTheNearestProject(t *testing.T) {
+	outer, _ := makeProject(t)
+	inner := filepath.Join(outer, "inner")
+	if err := os.MkdirAll(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(inner, projectFile), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	unlockEx, err := Exclusive(outer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlockEx()
+	isBlocked, _ := blocked(500*time.Millisecond, func() {
+		if u, err := Shared(filepath.Join(inner, "epic", "ticket.md")); err == nil {
+			u()
+		}
+	})
+	if isBlocked {
+		t.Fatal("Shared locked a project above the nearest one")
+	}
+}
+
+func TestPathOutsideStoreTakesNoLock(t *testing.T) {
+	root := t.TempDir()
+	state := t.TempDir()
+	t.Setenv("XDG_STATE_HOME", state)
+	u, err := Shared(filepath.Join(root, ".scratch", "epic", "issues", "01-a.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	u()
+	got, err := filepath.Glob(filepath.Join(state, "gx", "locks", "*.lock"))
+	if err != nil || len(got) != 0 {
+		t.Fatalf("lock files = %v, %v; want none", got, err)
+	}
 }
 
 func TestWaitHookFiresOnce(t *testing.T) {

@@ -26,6 +26,10 @@ func (s *Scheduler) KeepClaiming(ctx context.Context) {
 	case <-ctx.Done():
 		return
 	}
+	// A stop also ends the start-up steps, even while a migration still runs.
+	if ctx.Err() != nil {
+		return
+	}
 	poll := s.PollInterval
 	if poll <= 0 {
 		poll = index.DefaultPollInterval
@@ -51,9 +55,10 @@ func (s *Scheduler) KeepClaiming(ctx context.Context) {
 // ClaimNext backfills free slots in queue order: it claims and launches the
 // frontier tickets of each queued root, up to its per-root cap, until the concurrency limit is reached.
 // claimRoot skips a ticket the claim hold names: a claim without an agent behind it would only be rolled back.
-// Tests call it to force a pass.
+// Tests call it to force a pass. It does not wait for the start-up migrations:
+// KeepClaiming does.
 func (s *Scheduler) ClaimNext() {
-	if s.Migrator.Migrating() || s.Queue.Blocked() || s.Budget.SoftReached(time.Now()) {
+	if s.Queue.Blocked() || s.Budget.SoftReached(time.Now()) {
 		return
 	}
 	limit := s.ConcurrencyLimit()

@@ -161,7 +161,7 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 	}
 	// The map stamp above locked and released on its own; this lock covers the
 	// directory and ticket.md creation.
-	unlockProject, err := projectlock.SharedProject(projectDir)
+	unlockProject, err := projectlock.Shared(projectDir)
 	if err != nil {
 		return "", err
 	}

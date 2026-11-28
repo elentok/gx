@@ -30,9 +30,12 @@ type WatchConfig struct {
 	// watch stretches the default to a backstop.
 	PollInterval time.Duration
 	DisableWatch bool
-	// Start runs once after the watch is armed, or at once when there is no
-	// store. It reports false when ctx ended first, which ends KeepFresh.
-	Start func(ctx context.Context) bool
+	// Armed, when set, is closed once the watch is armed, or at once when there
+	// is no store or no watch. A scan that starts after it misses no edit.
+	Armed chan<- struct{}
+	// Hold, when set, keeps the poll and watch rescans back until it is closed.
+	// Events that arrive meanwhile are handled after.
+	Hold <-chan struct{}
 	// OnStoreChange runs for every watch event outside .git, relevant to the
 	// index or not: the store commit loop wants them all.
 	OnStoreChange func()
@@ -45,8 +48,13 @@ type WatchConfig struct {
 // disabled or unavailable, whenever the store changes. The poll is the
 // guarantee; the watch only makes updates arrive sooner.
 func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
+	armed := func() {
+		if cfg.Armed != nil {
+			close(cfg.Armed)
+		}
+	}
 	if i.storePath == "" {
-		cfg.Start(ctx)
+		armed()
 		return
 	}
 	poll := cfg.PollInterval
@@ -75,10 +83,16 @@ func (i *Index) KeepFresh(ctx context.Context, cfg WatchConfig) {
 		poll = watchedPollInterval
 	}
 
-	// Edits made before the watch was armed produced no event; the first scan
-	// (inside Start) picks them up once the migrations end.
-	if !cfg.Start(ctx) {
-		return
+	armed()
+	if cfg.Hold != nil {
+		select {
+		case <-cfg.Hold:
+		case <-ctx.Done():
+		}
+		// Both may be ready at once on a stop.
+		if ctx.Err() != nil {
+			return
+		}
 	}
 
 	ticker := time.NewTicker(poll)

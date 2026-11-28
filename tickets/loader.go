@@ -364,7 +364,7 @@ type ticketMDYAML struct {
 // the given status and the directory name as its heading. An existing
 // ticket.md is left alone: it carries the epic's own fields and body.
 func WriteEpicTicketMD(epicPath string, status schema.Status) error {
-	unlockProject, err := projectlock.SharedEpic(epicPath)
+	unlockProject, err := projectlock.Shared(epicPath)
 	if err != nil {
 		return err
 	}
@@ -596,7 +596,7 @@ type epicFrontmatterEditor func(epicPath string, edit func(mapping *yaml.Node) (
 // editEpicFrontmatter is editEpicFrontmatterInner under the project's shared
 // migration lock. Every public epic stamp goes through it.
 func editEpicFrontmatter(epicPath string, edit func(mapping *yaml.Node) (bool, error)) error {
-	unlock, err := projectlock.SharedEpic(epicPath)
+	unlock, err := projectlock.Shared(epicPath)
 	if err != nil {
 		return err
 	}
@@ -667,7 +667,7 @@ func stampEpicTiming(scratchDir, epicName string, mutate func(*EpicTiming) bool)
 	if _, err := os.Stat(ticketPath); err != nil {
 		return fmt.Errorf("epic %s has no ticket.md: %w", epicPath, err)
 	}
-	unlockProject, err := projectlock.SharedEpic(epicPath)
+	unlockProject, err := projectlock.Shared(epicPath)
 	if err != nil {
 		return err
 	}

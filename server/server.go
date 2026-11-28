@@ -618,7 +618,8 @@ func New(cfg Config) (*Server, error) {
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(s.triage.ScanRevisions)
 	s.idx.OnRescan(s.pruneEpicMembers)
-	s.idx.SetReady(s.startup.MigrationsEnded)
+	// Until the start-up migrations end no code may read or change tickets.
+	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })
 	s.routes = assembleRoutes(s)
 	registerRoutes(mux, s.routes)
 	s.http = &http.Server{Handler: mux}
@@ -716,21 +717,23 @@ func (s *Server) Serve(ctx context.Context) error {
 		go func() { errc <- s.web.Serve() }()
 	}
 	go s.migrator.MigrateAll(ctx)
-	// recoverMerges, reclaimRuns, the log prune and the first scan run in
-	// keepFresh once the migrations end.
 	stopCommits := func() {}
 	if stop, err := s.settings.StartStoreCommits(); err != nil {
 		s.log.Error("store commit loop failed to start", "err", err)
 	} else {
 		stopCommits = stop
 	}
+	watchArmed := make(chan struct{})
+	startupDone := make(chan struct{})
+	go func() { defer close(startupDone); s.startup.Run(freshCtx, watchArmed) }()
 	freshDone := make(chan struct{})
 	go func() {
 		defer close(freshDone)
 		s.idx.KeepFresh(freshCtx, index.WatchConfig{
 			PollInterval:  s.cfg.PollInterval,
 			DisableWatch:  s.cfg.DisableWatch,
-			Start:         s.startup.AfterMigrations,
+			Armed:         watchArmed,
+			Hold:          s.migrator.StartupDone(),
 			OnStoreChange: s.settings.TouchStoreCommits,
 			OnPoll:        s.settings.CheckStoreCommits,
 		})
@@ -806,6 +809,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		name string
 		done chan struct{}
 	}{
+		{"wait-startup", startupDone},
 		{"wait-fresh", freshDone},
 		{"wait-claim", claimDone},
 		{"wait-prune", pruneDone},

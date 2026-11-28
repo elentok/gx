@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/projectlock"
@@ -63,13 +62,7 @@ func RewriteFrontmatterRefs(raw string, fn func(ref string) string) (string, boo
 // the project's shared migration lock and its ticket lock, and reports whether
 // it wrote. path is a ticket or an epic's ticket.md.
 func RewriteRefsInFile(path string, fn func(ref string) string) (bool, error) {
-	var unlockProject func()
-	var err error
-	if filepath.Base(path) == "ticket.md" {
-		unlockProject, err = projectlock.SharedEpic(filepath.Dir(path))
-	} else {
-		unlockProject, err = projectlock.Shared(path)
-	}
+	unlockProject, err := projectlock.Shared(path)
 	if err != nil {
 		return false, err
 	}
