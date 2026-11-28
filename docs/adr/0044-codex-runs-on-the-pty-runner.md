@@ -5,6 +5,9 @@
 >
 > Superseded by ADR [0048](0048-herdr-is-a-multiplexer-not-an-agent-runner.md): the herdr runner is
 > removed, so its clause that herdr hosts Codex goes.
+>
+> Amended in part by ADR [0051](0051-gx-does-not-hook-codex-approvals.md): gx offers no Codex
+> approval cards, so they are no longer a reason.
 
 Codex runs on the PTY runner under `agent-runner: auto`, `pty` and `headless`. The headless runner
 hosts only Claude, so a Codex launch under `headless` runs on the PTY runner too. herdr hosts Codex

@@ -306,8 +306,10 @@ Not the **Pause reason text**, which is the question's summary line.
 **Question sheet** — the panel in a web chat that shows the chat's **Question cards**.
 
 **Question card** — one item in a **Question sheet**. The server builds it from one source and gives it
-a source, an id and a type. Not a **Pause round**'s question, which is one question a Paused ticket
-asks.
+a source, an id and a type. A Claude permission or plan prompt gets one when gx can read it. A **Queue
+agent**'s permission card offers only Approve and Deny, and exists only for a permission prompt gx may
+approve. A Codex approval gets none. Not a **Pause round**'s question, which is one question a Paused
+ticket asks.
 
 **Option preview** — the fixed-width text block a Claude question can attach to an answer option, such
 as a layout sketch or a code snippet. Claude calls the field `preview`. Not the **Preview panel**.
@@ -315,8 +317,10 @@ as a layout sketch or a code snippet. Claude calls the field `preview`. Not the 
 **Option preview card** — the **Question card** of a Claude question whose options have **Option
 previews**.
 
-**Live blocker** — the permission, plan or dialog prompt that currently blocks a session. While one is
-open, only its **Question card** shows in the **Question sheet**.
+**Live blocker** — the permission, plan or dialog prompt that currently blocks a session. While its
+**Question card** is open, only that card shows in the **Question sheet**. A Live blocker can have no
+card, such as a Codex approval or a prompt gx cannot read. The person then answers it on the session's
+screen, through Show screen.
 
 **Design Question** — the chat message a Design sends once per **Grilling round** when it starts waiting
 for the person: epic, step, round number, the round's first question and the Design link. It is decided
@@ -370,7 +374,8 @@ sends it back to work, and the result of an action just taken. It can show on a 
 takes its prompts, and reports whether it is working, idle or blocked. There are two: the headless
 runner and the PTY runner, both hosted by `gx server` itself. A person can watch an agent read-only
 and act on it with one-shot prompt, interrupt and answer verbs. A PTY Queue agent can also be
-opened: read-only first, and typing only after a confirm.
+opened: read-only first, and typing only after a confirm. The web offers that confirm, "Enable
+typing", only while the agent is Blocked.
 An iteration keeps the agent runner that started it; changing the setting affects only new launches.
 _Avoid_: "runner" alone, "backend", "run", "native agent runner".
 
@@ -456,7 +461,9 @@ stays a plain session. _Avoid_: convert, upgrade (the chat session does not beco
 
 **Queue agent** — an agent session the server runs for a Server queue ticket: an implementation
 ticket, a one-off or an investigate ticket. The Agents tab and page list Queue agents in their own
-group, hidden by default, and open them read-only. _Avoid_: loop agent, implementation agent.
+group, hidden by default, and open them read-only. While one is Blocked, a person can approve or deny
+its permission **Question card** in its chat. In the web, they can also type into its screen after
+"Enable typing". _Avoid_: loop agent, implementation agent.
 
 **Design branch** — the branch `<map>-design` that holds a map's design work. It is rebased onto
 trunk at each Design session open, merged into `<map>-impl` at Branch, and removed by the server
@@ -1502,5 +1509,6 @@ reach the agent; a non-owner's keys are blocked with a take-over hint. The PTY s
 client owner, and gx never resizes it. gx takes the role for one `Deliver` batch (the typed text and
 its first Enter, the draft clear, or one later Enter) and gives it back after. A session that starts
 with a first prompt also gives gx the role from launch until gx types that prompt, or until the
-session is Blocked before gx typed it.
+session is Blocked before gx typed it. In the web, a client can own a **Queue agent**'s input only
+while the agent is Blocked and after the person confirmed "Enable typing".
 _Avoid_: controller, focus.

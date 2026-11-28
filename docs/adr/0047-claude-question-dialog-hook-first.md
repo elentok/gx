@@ -13,7 +13,7 @@ Why: a hook is exact. It names the question and the answer, and nothing depends 
 looks like. Keys are blind input: a wrong guess about which dialog is showing lands in the wrong
 place.
 
-What it costs: while the hook holds, it hides the terminal dialog. "Answer in the terminal" releases
-the hook so the dialog shows and the person can answer there.
+What it costs: while the hook holds, it hides the terminal dialog. "Answer on screen" releases the
+hook so the dialog shows, and opens the web screen with its keys so the person can answer there.
 
 Reasons and probe results: `docs/research/regular-questions-claude-dialog.md`.
