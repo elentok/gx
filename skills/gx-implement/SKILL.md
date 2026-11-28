@@ -344,6 +344,9 @@ and for `--check-failures`) and finish with `--iteration-status finished --known
 follow-ups name every failing test (full name or the subtest's parent) in their title or `## Problem`
 section; a placeholder or unrelated address is refused.
 
+The paragraphs above and below do not cover a failure in a file the ticket touched or a count it
+raised: fix, fork or block, as [the failing-tests rule](../gx-failing-tests.md) says.
+
 When you find a red test or guard that is not yours, load
 [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`: search the follow-ups
 (`gx tickets follow-up search`), file one if none exists, and write its address

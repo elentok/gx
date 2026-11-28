@@ -18,17 +18,40 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 
 ## What to do
 
+**Check first, in a ticket that changes files: does this ticket own the failure?** It does when it
+**touches** it: the failing test or guard covers a file in this ticket's diff, or its failing count
+is higher than before this ticket's change. Whatever the size, and also when it was already red on
+the base, do the first of these that you can:
+
+- Fix it in this ticket.
+- It is too big: fork it into one or several child tickets
+  ([gx-implement](gx-implement/SKILL.md#forking-when-the-ticket-outgrows-budget)). They then own
+  it, so each failing test goes in a child's title or `## Problem` section.
+- You can do neither: block with `gx tickets ask`, naming the failure.
+
+This overrides every outcome below, the small-fix limit and
+[Many failures at once](#many-failures-at-once). While this ticket owns a failure, never pass it
+with `--check-failures` or `--known-failures`.
+
+A red caused by an earlier ticket on this branch, in files this ticket did not touch and with no
+count it raised, is not yours: file it as a follow-up, as for a flake below, and carry on. It stays
+open until the verify ticket.
+
+For every failure this ticket does not own:
+
 - **Flake or pre-existing failure:** file it with [gx-follow-up](gx-follow-up/SKILL.md), with the
   exact test or check name in the title. Expect a `duplicate-follow-up` refusal when an open one
   already has that title: it prints the existing address, so add "seen again" there instead. Then carry on with your ticket, and finish with
   `gx tickets set --check-failures` (one ticket per failing test).
 - **Small fix:** a fix of 30 changed lines or fewer in at most 2 files may go inside your ticket.
   Record it under `## Spec deviations` in the ticket body, and file the follow-up as fixed.
-- **Branch fault:** fix it, or report it as the branch's problem. Do not file it as a follow-up.
+- **Branch fault:** fix it, or report it as the branch's problem. Do not file it as a follow-up,
+  except for an earlier ticket's red (above).
 
 ## Many failures at once
 
-For a run with more than 10 failing tests. No per-test reruns.
+For a run with more than 10 failing tests. No per-test reruns. The ownership check in
+[What to do](#what-to-do) comes first here too: owned failures leave the grouped follow-up.
 
 1. Run the whole failing set once on the base: `gx brief <tool> --base <target> ...`. It searches
    the follow-ups first and runs at `git merge-base <target> HEAD`.
