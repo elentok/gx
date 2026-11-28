@@ -24,6 +24,28 @@ func TestCodexSessionEnv(t *testing.T) {
 	}
 }
 
+func TestCodexDisplayName(t *testing.T) {
+	t.Parallel()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for title, want := range map[string]string{
+		"[ ! ] Action Required":      "",
+		"[ . ] Action Required":      "",
+		"[ ! ] Action Required | gx": "",
+		"[ . ] Action Required | gx": "",
+		"Run tests | gx":             "Run tests | gx",
+		"⠋ Run tests | gx":           "Run tests | gx",
+		"Action Required":            "Action Required",
+	} {
+		got, ok := h.DisplayName([]byte("\x1b]0;" + title + "\a"))
+		if got != want || ok != (want != "") {
+			t.Errorf("DisplayName(%q) = %q, %v, want %q", title, got, ok, want)
+		}
+	}
+}
+
 func TestCodexReadSessionID(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

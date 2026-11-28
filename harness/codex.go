@@ -234,14 +234,22 @@ func (codexHarness) StartupScreen(scrolled, rows []string) Startup {
 	return out
 }
 
+// codexAttentionTitles start the two frames Codex blinks between while it
+// waits for a person.
+var codexAttentionTitles = []string{"[ ! ] Action Required", "[ . ] Action Required"}
+
 // DisplayName drops the braille spinner Codex prefixes its title with while
-// working.
+// working. A blink frame is no name, so the last real one stays and the blink
+// causes no session update.
 func (codexHarness) DisplayName(raw []byte) (string, bool) {
 	title, ok := screen.Title(raw)
 	if !ok {
 		return "", false
 	}
 	name := strings.TrimLeftFunc(title, func(r rune) bool { return isSpinner(r) || unicode.IsSpace(r) })
+	if slices.ContainsFunc(codexAttentionTitles, func(frame string) bool { return strings.HasPrefix(name, frame) }) {
+		return "", false
+	}
 	return name, name != ""
 }
 

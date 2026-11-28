@@ -128,6 +128,52 @@ func TestPtyCodex_WorkingWithReadyTitleIsBackground(t *testing.T) {
 	}
 }
 
+func TestPtyCodex_BlinkingTitleKeepsTheDisplayName(t *testing.T) {
+	t.Parallel()
+	p, _ := codexRunner(t, codex.CodexIDEnv+"=thread-blink")
+	s := startCodex(t, p, realDir(t))
+	if _, err := p.Wait(s, []agentrunner.State{agentrunner.StateIdle}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	hc, err := holder.DialHolder(filepath.Join(p.Root, "e-01"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(c agentfake.Control) {
+		t.Helper()
+		if err := agentfake.SendProgramControl("thread-blink", c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var name string
+	var state gxharness.State
+	read := func() {
+		t.Helper()
+		r, err := hc.StatusReply()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if w := r.WatchedView(); w != nil {
+			name, state = r.Watched.DisplayName, w.Status.State
+		}
+	}
+	send(agentfake.Control{Action: agentfake.ActionTitle, Title: "Fix bug"})
+	eventually(t, "the display name", func() bool { read(); return name == "Fix bug" })
+	for _, title := range []string{"[ ! ] Action Required", "[ . ] Action Required"} {
+		send(agentfake.Control{Action: agentfake.ActionTitle, Title: title})
+		// The report follows the title in the output, so once it is seen the title was read.
+		next, report := gxharness.Working, "working"
+		if state == gxharness.Working {
+			next, report = gxharness.Blocked, "blocked"
+		}
+		send(agentfake.Control{Action: agentfake.ActionReport, State: report})
+		eventually(t, "the report after "+title, func() bool { read(); return state == next })
+		if name != "Fix bug" {
+			t.Fatalf("display name after %q = %q, want Fix bug kept", title, name)
+		}
+	}
+}
+
 // codexAfterError starts a codex session, sends controls then a turn error of
 // the given message and kind, and returns once the runner sees it blocked.
 func codexAfterError(t *testing.T, id, message, kind string, controls ...agentfake.Control) (*nativerunner.Pty, agentrunner.Session) {
