@@ -18,6 +18,7 @@
 // --shape <two-blockers|blocker-not-queued|blocker-paused|picker-open|cycle-refusal|release> picks the Waiting epics and blockers of the epic-waiting scenario (default two-blockers).
 // --shape <claude|single-task|subagent-with-inner-task|many|timed-out-shell|growing-output> picks the background tasks of the bg-progress scenario (default claude).
 // --shape <claude|foreground-running|finished-handback|file-gone|stopped-no-handback|background-returned|nested|starting|finished-no-handback|string-background|file-call|parent-gone|exited|codex-starting|codex-child|codex-null-role|codex-compressed|codex-nested|codex-running-call> picks the subagents of the subagents scenario (default claude).
+// --shape <all> picks the held question of the option-preview scenario (default all).
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // `gxfixture stop <scenario|pid>` sends SIGTERM to a fixture started from the same worktree and refuses another worktree's.
@@ -126,6 +127,9 @@ func run(args []string) (err error) {
 		if sc, built = spec.SubagentsScenario(shape); !built {
 			return fmt.Errorf("subagents shape %q: shape not built yet", shape)
 		}
+	}
+	if sc.OptionPreviewShaped {
+		sc, _ = catalog.OptionPreviewScenario(shape)
 	}
 	if sc.LimitBurn && shape == "live" {
 		sc = limitBurnLive()

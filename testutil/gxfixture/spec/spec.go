@@ -333,6 +333,9 @@ type Scenario struct {
 	// SubagentsShaped marks the subagents scenario, whose whole content comes from
 	// the --shape value (SubagentsScenario).
 	SubagentsShaped bool
+	// OptionPreviewShaped marks the option-preview scenario, whose whole content
+	// comes from the --shape value (catalog.OptionPreviewScenario).
+	OptionPreviewShaped bool
 	// DevMode seeds a Dev checkout and the fake pnpm in the state the --shape
 	// value names (default running); see DevModeShapes and devmode.go.
 	DevMode bool

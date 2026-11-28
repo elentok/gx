@@ -125,7 +125,7 @@ func TestClaudeDialogCard(t *testing.T) {
 	}
 	other := wire.QuestionCardOption{ID: "other", Label: "Other", Text: true}
 	want := []wire.QuestionCardQuestion{
-		{Kind: "options", Label: "1", Title: "Scope: Which scope?", Options: []wire.QuestionCardOption{{ID: "1", Label: "A", Description: "first", Preview: "a\n  preview"}, {ID: "2", Label: "B", Description: "second"}, other}},
+		{Kind: "options", Label: "1", Title: "Scope: Which scope?", Options: []wire.QuestionCardOption{{ID: "1", Label: "A", Description: "first", Preview: "a\n  preview"}, {ID: "2", Label: "B", Description: "second"}}},
 		{Kind: "multi-select", Label: "2", Title: "Extras: Which extras?", Options: []wire.QuestionCardOption{{ID: "1", Label: "X", Description: "x desc"}, other}},
 		{Kind: "options", Label: "3", Title: "Ship: Ship it?", Options: []wire.QuestionCardOption{{ID: "1", Label: "Yes"}, other}},
 	}

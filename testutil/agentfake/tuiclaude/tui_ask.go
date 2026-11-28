@@ -9,14 +9,15 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/testutil/agentfake/claudesettings"
 )
 
 // askQuestion runs the settings' AskUserQuestion hook with the PreToolUse
-// payload and holds the session busy until it exits. The hook's output is not
-// read: an answer and a release both end the turn.
+// payload and holds the session busy until it exits. Answers the hook returns go
+// into the transcript; an answer and a release both end the turn.
 func (t *tui) askQuestion(call *AskCall) error {
 	if call == nil {
 		return errors.New("ActionAskQuestion needs Ask")
@@ -38,16 +39,21 @@ func (t *tui) askQuestion(call *AskCall) error {
 	cmd.Dir = t.pid.Cwd
 	cmd.Env = os.Environ()
 	cmd.Stdin = bytes.NewReader(payload)
+	// A file, not a pipe: Wait would block on a pipe a killed hook's child holds.
+	var out *os.File
 	if call.OutFile != "" {
-		out, err := os.Create(call.OutFile)
-		if err != nil {
-			return err
-		}
-		cmd.Stdout = out
+		out, err = os.Create(call.OutFile)
+	} else {
+		out, err = os.CreateTemp("", "ask-hook-*.out")
 	}
+	if err != nil {
+		return err
+	}
+	cmd.Stdout = out
 	if err := cmd.Start(); err != nil {
 		return err
 	}
+	transcript := t.transcript
 	t.askHook = cmd
 	// The hook blocks, so it is waited on off the input loop; the turn ends
 	// through the control channel like any other control.
@@ -56,7 +62,16 @@ func (t *tui) askQuestion(call *AskCall) error {
 	}
 	go func() {
 		_ = cmd.Wait()
-		if call.OutFile != "" {
+		// Before the turn ends, so an idle session already shows the answers.
+		if data, err := os.ReadFile(out.Name()); err == nil {
+			if text := answersText(data); text != "" {
+				_ = AppendMessage(transcript, "assistant", []map[string]any{{"type": "text", "text": text}})
+			}
+		}
+		_ = out.Close()
+		if call.OutFile == "" {
+			_ = os.Remove(out.Name())
+		} else {
 			_ = os.WriteFile(call.OutFile+AskExitSuffix, []byte(strconv.Itoa(cmd.ProcessState.ExitCode())), 0o644)
 		}
 		if call.Dialog != nil {
@@ -73,4 +88,34 @@ func (t *tui) askQuestion(call *AskCall) error {
 		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
 	}()
 	return t.setStatus(StatusBusy, "")
+}
+
+// answersText is the answers and notes of an AskUserQuestion hook's output, one
+// line each in question order, or "" when it answers nothing.
+func answersText(hookOutput []byte) string {
+	var got struct {
+		Output struct {
+			Input struct {
+				Questions   []AskQuestion     `json:"questions"`
+				Answers     map[string]string `json:"answers"`
+				Annotations map[string]struct {
+					Notes string `json:"notes"`
+				} `json:"annotations"`
+			} `json:"updatedInput"`
+		} `json:"hookSpecificOutput"`
+	}
+	if json.Unmarshal(hookOutput, &got) != nil {
+		return ""
+	}
+	in := got.Output.Input
+	var lines []string
+	for _, q := range in.Questions {
+		if a, ok := in.Answers[q.Question]; ok {
+			lines = append(lines, q.Question+": "+a)
+		}
+		if n := in.Annotations[q.Question].Notes; n != "" {
+			lines = append(lines, "Note: "+n)
+		}
+	}
+	return strings.Join(lines, "\n")
 }

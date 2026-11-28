@@ -1,6 +1,9 @@
 package ops
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"slices"
+)
 
 // AskHookRequest is Claude's AskUserQuestion call as its PreToolUse hook sees it.
 // The server holds it until it has a result.
@@ -25,6 +28,12 @@ type AskHookOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
 	Preview     string `json:"preview,omitempty"`
+}
+
+// HasPreview says whether the dialog shows a preview, which only a
+// single-select question does. Such a dialog has no "Other" row.
+func (q AskHookQuestion) HasPreview() bool {
+	return !q.MultiSelect && slices.ContainsFunc(q.Options, func(o AskHookOption) bool { return o.Preview != "" })
 }
 
 // What the hook does with the held call.

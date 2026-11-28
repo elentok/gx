@@ -80,6 +80,24 @@ func TestAskAnswer_ReturnsPreviewsUnchangedWithNotes(t *testing.T) {
 	}
 }
 
+func TestAskAnswer_PreviewQuestionRefusesOtherAndTypedText(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	out := f.askQuestions(t, previewQuestions())
+	for _, first := range []wire.SessionAnswer{{Choice: "other", Text: "mine"}, {Text: "mine"}} {
+		res := f.answer(t, wire.SessionAnswerRequest{Answers: []wire.SessionAnswer{first, {Choice: "1"}}})
+		if !res.Refused || res.Reason != wire.ReasonSessionBadRequest {
+			t.Errorf("answer %+v = %+v, want %s", first, res, wire.ReasonSessionBadRequest)
+		}
+	}
+	if b, _ := os.ReadFile(out); len(b) != 0 {
+		t.Errorf("hook printed %q, want it still held", b)
+	}
+	if cards := f.cards(t); len(cards) != 1 {
+		t.Errorf("cards = %+v, want the card kept", cards)
+	}
+}
+
 func TestAskAnswer_ChatAboutDeniesWithTheNotes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

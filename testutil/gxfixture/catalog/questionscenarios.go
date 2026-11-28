@@ -4,7 +4,42 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 )
+
+// OptionPreviewShapes are the --shape names of the option-preview scenario; the
+// first is the default.
+var OptionPreviewShapes = []string{"all"}
+
+// OptionPreviewScenario is the option-preview scenario in the given shape: one
+// plain chat that holds a question with Option previews.
+func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
+	if shape != "all" {
+		return spec.Scenario{}, false
+	}
+	ask := &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: []agentfake.AskQuestion{{
+		Question: "Which layout?",
+		Options: []agentfake.AskOption{
+			{Label: "Sidebar", Description: "left nav", Preview: `┌──────┬──────────────────────────┐
+│ nav  │ main content             │
+│      │                          │
+│      │                          │
+└──────┴──────────────────────────┘`},
+			{Label: "Stacked", Description: "top nav", Preview: `┌─────────────────────────────────┐
+│ nav                             │
+├─────────────────────────────────┤
+│ main content                    │
+└─────────────────────────────────┘`},
+			{Label: "Grid", Description: "cards", Preview: `┌──────────┬──────────┬──────────┐
+│ card     │ card     │ card     │
+├──────────┼──────────┼──────────┤
+│ card     │ card     │ card     │
+└──────────┴──────────┴──────────┘`},
+		},
+	}}}
+	return spec.Scenario{Chat: true, Sessions: []spec.SessionSpec{{Project: project, Prompt: "hello", Read: true,
+		Control: &agentfake.Control{Action: agentfake.ActionAskQuestion, Ask: ask}}}}, true
+}
 
 // questionOptions is the options block both long-question tickets share.
 const questionOptions = `type: options

@@ -74,12 +74,9 @@ func (p *Prompt) answerClaudeDialog(req wire.SessionAnswerRequest, dir string) w
 	return wire.SessionResult{}
 }
 
-// hasPreviews says whether the card shows a preview, which only a
-// single-select question does.
+// hasPreviews says whether the card shows a preview.
 func hasPreviews(held ops.AskHookRequest) bool {
-	return slices.ContainsFunc(held.Questions, func(q ops.AskHookQuestion) bool {
-		return !q.MultiSelect && slices.ContainsFunc(q.Options, func(o ops.AskHookOption) bool { return o.Preview != "" })
-	})
+	return slices.ContainsFunc(held.Questions, ops.AskHookQuestion.HasPreview)
 }
 
 // chatReason is chatAboutReason with one line per noted question.
@@ -127,6 +124,9 @@ func claudeUpdatedInput(held ops.AskHookRequest, answers []wire.SessionAnswer) (
 			return nil, fmt.Sprintf("%v of question %d", err, i+1)
 		}
 		other := slices.Contains(picks, dialogkeys.PickOther)
+		if q.HasPreview() && (other || text != "") {
+			return nil, fmt.Sprintf("question %d takes only a listed option", i+1)
+		}
 		if other && text == "" {
 			return nil, fmt.Sprintf("question %d needs text for Other", i+1)
 		}

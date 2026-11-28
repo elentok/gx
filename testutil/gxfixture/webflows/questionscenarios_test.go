@@ -1,11 +1,17 @@
 package webflows
 
 import (
+	"encoding/json"
+	"os/exec"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -44,6 +50,65 @@ func TestQuestionScenarios_PermissionBlocksAnAskedAgent(t *testing.T) {
 		t.Errorf("status after the refusal = %q, want %q: the round stays open", got, askedStatus)
 	}
 	r.Stop(t)
+}
+
+func TestQuestionScenarios_OptionPreviewCardAndAnswer(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "option-preview", nil, "--shape", "all")
+	var list []wire.SessionInfo
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
+		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
+	}
+	id := list[0].ID
+	chat := r.waitOneChat(t, id, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
+
+	if len(chat.Questions) != 1 || len(chat.Questions[0].Questions) != 1 {
+		t.Fatalf("cards = %+v, want one card with one question", chat.Questions)
+	}
+	card := chat.Questions[0]
+	q := card.Questions[0]
+	if q.Title != "Which layout?" || len(q.Options) != 3 {
+		t.Fatalf("question = %+v, want three options and no Other", q)
+	}
+	previews := map[string]bool{}
+	for i, label := range []string{"Sidebar", "Stacked", "Grid"} {
+		if o := q.Options[i]; o.Label != label || o.Preview == "" {
+			t.Errorf("option %d = %+v, want %s with a preview", i, o, label)
+		}
+		previews[q.Options[i].Preview] = true
+	}
+	if len(previews) != 3 {
+		t.Errorf("distinct previews = %d, want 3", len(previews))
+	}
+
+	r.Web(t).Post(t, "/v1/sessions/answer", wire.SessionAnswerRequest{ID: id, Source: card.Source, CardID: card.ID,
+		Answers: []wire.SessionAnswer{{Choice: "2", Note: "keep it narrow"}}})
+	r.waitOneChat(t, id, "the answer and the note", func(c wire.SessionChatResponse) bool {
+		return slices.ContainsFunc(c.Messages, func(m wire.SessionChatMessage) bool {
+			return m.Text == "Which layout?: Stacked\nNote: keep it narrow"
+		})
+	})
+	r.Stop(t)
+}
+
+// waitOneChat polls session id's chat until ok accepts it.
+func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.SessionChatResponse) bool) (got wire.SessionChatResponse) {
+	t.Helper()
+	if !testutil.Poll(30*time.Second, 200*time.Millisecond, func() bool {
+		got = wire.SessionChatResponse{}
+		return json.Unmarshal([]byte(r.Gx(t, "agents", "chat", id, "--json")), &got) == nil && ok(got)
+	}) {
+		t.Fatalf("chat never showed %s: %+v", what, got)
+	}
+	return got
+}
+
+func TestQuestionScenarios_OptionPreviewUnknownShapeListsTheKnownOnes(t *testing.T) {
+	t.Parallel()
+	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--shape", "nope", "option-preview").CombinedOutput()
+	if err == nil || !strings.Contains(string(out), `unknown shape "nope"; known: all`) {
+		t.Errorf("err = %v, output:\n%s", err, out)
+	}
 }
 
 func TestQuestionScenarios_LongAndShortAgentQuestions(t *testing.T) {

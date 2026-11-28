@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -15,17 +16,37 @@ import (
 func askFake(t *testing.T) (f *tuiFake, payloadFile string) {
 	t.Helper()
 	payloadFile = filepath.Join(t.TempDir(), "payload.json")
+	return hookFake(t, "cat > "+payloadFile+"; exec sleep 60"), payloadFile
+}
+
+// hookFake starts the TUI fake with command as its AskUserQuestion hook.
+func hookFake(t *testing.T, command string) *tuiFake {
+	t.Helper()
 	settings, err := json.Marshal(map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{
 		"matcher": "AskUserQuestion",
-		"hooks":   []any{map[string]any{"type": "command", "command": "cat > " + payloadFile + "; exec sleep 60"}},
+		"hooks":   []any{map[string]any{"type": "command", "command": command}},
 	}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	args := append(append([]string{}, tuiLaunchArgs...), "--settings", string(settings))
-	f = startTUIFake(t, args)
+	f := startTUIFake(t, args)
 	f.waitStatus("idle", "")
-	return f, payloadFile
+	return f
+}
+
+func TestTUIAskQuestionWritesTheAnswersAndNotesToTheTranscript(t *testing.T) {
+	output := `{"hookSpecificOutput":{"permissionDecision":"allow","updatedInput":{` +
+		`"questions":[{"question":"Which?"},{"question":"Ship?"}],` +
+		`"answers":{"Ship?":"yes","Which?":"A"},"annotations":{"Which?":{"notes":"wider"}}}}}`
+	f := hookFake(t, "cat >/dev/null; echo '"+output+"'")
+	path := f.transcriptPath()
+	f.control(Control{Action: ActionAskQuestion, Ask: askCall})
+	const want = `"text":"Which?: A\nNote: wider\nShip?: yes"`
+	f.waitFor("the answers in the transcript", func() bool {
+		data, _ := os.ReadFile(path)
+		return strings.Contains(string(data), want)
+	})
 }
 
 var askCall = &AskCall{ToolUseID: "toolu_ask", Questions: []AskQuestion{{

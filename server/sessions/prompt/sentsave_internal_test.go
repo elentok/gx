@@ -65,6 +65,24 @@ func TestClaudeUpdatedInput_ClickOrder(t *testing.T) {
 	}
 }
 
+func TestClaudeUpdatedInput_PreviewQuestionTakesNoOther(t *testing.T) {
+	t.Parallel()
+	held := ops.AskHookRequest{Questions: []ops.AskHookQuestion{{
+		Question: "Which?",
+		Options:  []ops.AskHookOption{{Label: "A", Preview: "a"}, {Label: "B"}},
+	}}}
+	for name, answer := range map[string]wire.SessionAnswer{
+		"Other":      {Choice: "other", Text: "mine"},
+		"typed text": {Text: "mine"},
+		"pick+text":  {Choice: "1", Text: "mine"},
+	} {
+		input, refusal := claudeUpdatedInput(held, []wire.SessionAnswer{answer})
+		if want := "question 1 takes only a listed option"; refusal != want || input != nil {
+			t.Errorf("%s: input = %s, refusal = %q, want refusal %q", name, input, refusal, want)
+		}
+	}
+}
+
 func TestCodexQuestionText_FallsBackToTheTitle(t *testing.T) {
 	tests := []struct {
 		name string

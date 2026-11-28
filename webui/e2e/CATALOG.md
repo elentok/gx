@@ -233,7 +233,14 @@ no child rollout) is marked with no record and there is no task row; the session
 the build in the background" and the finished "Check the wire types" subagent: a Design of `demo:design-epic`
 (`#/d/demo:design-epic`), a session linked to the Triage of `demo` (`#/triage/demo`, at the questions step, with an open
 round) and a plain chat with no link (`#/agents/<id>`). It has no `subagents` output key: find a session's id in the
-session list by its flow. Data: `testutil/gxfixture/spec/cardpages.go` and `bgtx/cardpages.go`. The `dev-mode` scenario
+session list by its flow. Data: `testutil/gxfixture/spec/cardpages.go` and `bgtx/cardpages.go`.
+
+The `option-preview` scenario is one plain Claude chat holding a question with Option previews
+(`start("option-preview", { shape })`; default and only shape `all`: `Which layout?` with `Sidebar`, `Stacked` and
+`Grid`, each with its own box drawing, and no "Other"). After an answer the chat shows `<question>: <answer>` and a
+`Note:` line. Data: `testutil/gxfixture/catalog/questionscenarios.go`.
+
+The `dev-mode` scenario
 runs a Dev checkout (`server.web.dev-dir`, with `webui/package.json`) against the fake `pnpm` (`testutil/vitefake`),
 first on the server's PATH, in the state its shape names (`start("dev-mode", { shape })`; default `running`). The
 snapshot Dev block (`GET /v1/snapshot`) shows: `off` (key off, valid checkout), `installing` (key on, stale

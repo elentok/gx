@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/gxfixture/catalog"
 	"github.com/elentok/gx/testutil/gxfixture/epicwaiting"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
@@ -74,6 +75,8 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.BgProgressShapes[0], spec.BgProgressShapes
 	case sc.SubagentsShaped:
 		def, names = spec.SubagentsShapes[0], spec.SubagentsShapes
+	case sc.OptionPreviewShaped:
+		def, names = catalog.OptionPreviewShapes[0], catalog.OptionPreviewShapes
 	case sc.DevMode:
 		def, names = spec.DevModeShapes[0], spec.DevModeShapes
 	case sc.DevBuild:
@@ -82,7 +85,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, rest, epic-diff, epic-waiting, bg-progress, subagents, dev-mode, dev-build and host-files scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, dev-mode, dev-build and host-files scenarios")
 		}
 		return "", nil
 	}
