@@ -40,6 +40,9 @@ type Deps struct {
 	// Skills holds the `gx skills` hooks `gx server start` refreshes the bundle
 	// with; its Env is unset, New fills it.
 	Skills skillscmd.Deps
+	// spawn replaces how `gx server start` launches the server; nil is the
+	// real launch. Tests set it so no process is started.
+	spawn spawnFunc
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }
@@ -642,7 +645,10 @@ func runServerStartCmd(ctx context.Context, d Deps, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	spawn, diagnose := serverSpawn(dirs, stateDir)
+	spawn, diagnose := d.spawn, (func() string)(nil)
+	if spawn == nil {
+		spawn, diagnose = serverSpawn(dirs, stateDir)
+	}
 	return runServerStart(ctx, c, w, spawn, diagnose)
 }
 

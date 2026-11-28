@@ -10,8 +10,10 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
+	skillscmd "github.com/elentok/gx/cmd/skills"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/migratefail"
+	"github.com/elentok/gx/skills"
 )
 
 // testEnv is a cmdbase.Env on a fresh temp HOME with discarded output.
@@ -54,6 +56,39 @@ func TestServerRestart_ContinueFlagIsAcceptedAndHidden(t *testing.T) {
 	f := c.Flags().Lookup("continue")
 	if f == nil || !f.Hidden {
 		t.Fatalf("continue flag = %+v, want a hidden flag", f)
+	}
+}
+
+func TestServerRestart_ContinueRefreshesSkillBundleBeforeStart(t *testing.T) {
+	t.Parallel()
+	env := testEnv(t)
+	skillsDeps := skillscmd.DefaultDeps(env.Dirs(), "")
+	manifestPath, err := skillsDeps.ManifestPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stateDir, err := env.Dirs().StateDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The fake start fails so the command does not wait for a server to answer.
+	errStart := errors.New("fake start")
+	var manifestErr error
+	d := Deps{Env: env, Skills: skillsDeps, spawn: func() error {
+		_, manifestErr = skills.Load(manifestPath)
+		return errStart
+	}}
+
+	err = cmdtest.Run(t, env, []string{"server", "restart", "--continue"}, New(d))
+
+	if !errors.Is(err, errStart) {
+		t.Fatalf("err = %v, want the fake start error", err)
+	}
+	if manifestErr != nil {
+		t.Errorf("skill bundle not installed when the start ran: %v", manifestErr)
 	}
 }
 
