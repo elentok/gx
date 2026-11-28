@@ -137,6 +137,9 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 	}
 	defer endSettle()
 	seenBusy, sawIdle, attaching := false, !reconnect, reconnect
+	// dialog is the last message's dialog signal; a holder that sends none
+	// leaves it "".
+	dialog := ""
 	for {
 		msg, err := stream.Next()
 		if err != nil {
@@ -150,7 +153,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			st := SessionStatusOf(msg.Status)
 			var prompt, signal string
 			var design chat.DesignRef
-			idleEdge, unconfirmed := false, false
+			idleEdge, unconfirmed, published := false, false, false
 			// An idle whose turn start this watch did not see (an idle-to-busy
 			// edge) is not Live, e.g. a turn already running at connect.
 			live := seenBusy
@@ -229,8 +232,15 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 						changed = true
 					}
 				}
+				published = changed
 				return changed
 			})
+			// A dialog-only change leaves the meta equal, and the page reads the
+			// cards again only on a session update.
+			if msg.Dialog != dialog && !published {
+				mg.events.Publish(wire.EventSessionChanged, id)
+			}
+			dialog = msg.Dialog
 			first.NoteState(st.State)
 			mg.NoteFailure(id)
 			if st.State == wire.SessionBlocked {

@@ -24,6 +24,9 @@ const (
 	ActionFinish = "finish"
 	// ActionBlock waits on a permission prompt gx did not send.
 	ActionBlock = "block"
+	// ActionRedraw replaces the waiting TUI fake's dialog rows with Dialog and
+	// reports no status.
+	ActionRedraw = "redraw"
 	// ActionRateLimit reports a rejected rate limit resetting at ResetsAt.
 	ActionRateLimit = "ratelimit"
 	// ActionStall leaves every later prompt unstarted, and on the TUI fake a

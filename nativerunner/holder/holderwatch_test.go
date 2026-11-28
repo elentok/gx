@@ -1,9 +1,11 @@
 package holder_test
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -13,6 +15,7 @@ import (
 
 	agentharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/testutil/agentfake"
 )
 
 // startTestHolder runs a holder in-process and dials it once holder.sock
@@ -381,6 +384,147 @@ func TestHolderWatch_ReportsReadySignal(t *testing.T) {
 	if m, err := watch.Next(); err != nil || m.Type != holder.StreamStatus || m.Ready != agentharness.ReadyOSC7501 {
 		t.Errorf("after ready = %+v, %v; want ready by %q", m, err, agentharness.ReadyOSC7501)
 	}
+}
+
+func TestHolderWatch_ReportsDialogChanges(t *testing.T) {
+	t.Parallel()
+	permission := agentfake.BashPermissionDialog("ls")
+	overlay := []string{"Question 1/1 (1 unanswered)", "Which color?", "› 1. red", "  2. None of the above", "enter to submit answer"}
+	addDir := func(dir string) []string {
+		return []string{"Adding a new directory", dir, "❯ 1. Yes, add it", "  2. No"}
+	}
+	// Each step is a screen that differs from the one before it.
+	for name, steps := range map[string][][]string{
+		"claude permission": {
+			permission,
+			swapped(permission, "❯ 1. Yes", "  1. Yes", "  2. No", "❯ 2. No"),
+			agentfake.BashPermissionDialog("ls -a"),
+		},
+		"claude question": {
+			agentfake.AskDialogRows("Which color?", "red", "blue"),
+			swapped(agentfake.AskDialogRows("Which color?", "red", "blue"), "❯ 1. red", "  1. red", "  2. blue", "❯ 2. blue"),
+			agentfake.AskDialogRows("Which size?", "red", "blue"),
+		},
+		"claude add directory": {addDir("/tmp/a"), addDir("/tmp/b")},
+		"codex question": {
+			overlay,
+			swapped(overlay, "› 1. red", "  1. red", "  2. None of the above", "› 2. None of the above"),
+			swapped(overlay, "Which color?", "Which size?"),
+		},
+		"codex approval": {{"Blocked by hook", "", "run ls"}, {"Blocked by hook", "", "run rm"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := shortTempDir(t)
+			w := &settableWatcher{}
+			// The child shows the screen file named by each input line.
+			child := `stty -echo; echo ready; while read -r f; do cat "$1/$f"; done`
+			c, finished := startTestHolder(t, dir, settableHarness{w: w}, []string{"sh", "-c", child, "sh", dir})
+			t.Cleanup(func() {
+				_ = c.Stop()
+				<-finished
+			})
+			waitForScreen(t, c, "ready")
+			outputs := 0
+			// output writes text and a marker, and waits for the screen to show it.
+			output := func(text string) {
+				t.Helper()
+				outputs++
+				file := strconv.Itoa(outputs)
+				marker := "shown " + file + "."
+				if err := os.WriteFile(filepath.Join(dir, file), []byte(text+"\r\n\r\n"+marker), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				if err := c.SendKeys(file + "\r"); err != nil {
+					t.Fatal(err)
+				}
+				waitForScreen(t, c, marker)
+			}
+			show := func(rows []string) {
+				t.Helper()
+				output("\x1b[2J\x1b[H" + strings.Join(rows, "\r\n"))
+			}
+			watch, err := c.Watch()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = watch.Close() })
+			// A lost message would block Next for good.
+			timer := time.AfterFunc(20*time.Second, func() { _ = watch.Close() })
+			t.Cleanup(func() { timer.Stop() })
+			var last holder.WatchMessage
+			// next skips the messages of a half-drawn screen.
+			next := func(what string, ok func(holder.WatchMessage) bool) {
+				t.Helper()
+				for {
+					m, err := watch.Next()
+					if err != nil {
+						t.Fatalf("waiting for %s: %v; last = %+v", what, err, last)
+					}
+					last = m
+					if ok(m) {
+						return
+					}
+				}
+			}
+
+			// A dialog on a session that is not blocked is not read.
+			show(steps[0])
+			working := agentharness.Status{State: agentharness.Working}
+			w.set(working, "")
+			next("the working status", func(m holder.WatchMessage) bool { return m.Status == working })
+			if last.Dialog != "" {
+				t.Errorf("working: dialog = %q, want none", last.Dialog)
+			}
+
+			show([]string{"thinking"})
+			blocked := agentharness.Status{State: agentharness.Blocked, Blocked: agentharness.BlockedPermission}
+			w.set(blocked, "")
+			next("the blocked status", func(m holder.WatchMessage) bool { return m.Status == blocked })
+			if last.Dialog != "" {
+				t.Errorf("blocked with no dialog: dialog = %q, want none", last.Dialog)
+			}
+
+			seen := map[string]bool{"": true}
+			for i, rows := range steps {
+				show(rows)
+				next(fmt.Sprintf("a new dialog at step %d", i), func(m holder.WatchMessage) bool { return !seen[m.Dialog] })
+				// A redraw can send the half-drawn screen first; a conversation
+				// change reads the settled one.
+				drawn := fmt.Sprintf("drawn-%d", i)
+				w.set(blocked, drawn)
+				next(drawn, func(m holder.WatchMessage) bool { return m.ConversationID == drawn })
+				settled := last.Dialog
+				if seen[settled] {
+					t.Errorf("step %d: settled dialog %q was seen before", i, settled)
+				}
+				seen[settled] = true
+
+				// Output below the dialog leaves it as it is, so the very next
+				// message is the conversation change.
+				output("\r\n\r\nnoise")
+				noisy := fmt.Sprintf("noisy-%d", i)
+				w.set(blocked, noisy)
+				m, err := watch.Next()
+				if err != nil || m.ConversationID != noisy || m.Dialog != settled {
+					t.Fatalf("step %d: after other output = %+v, %v; want only %s with the same dialog", i, m, err, noisy)
+				}
+				last = m
+			}
+
+			show([]string{"done"})
+			next("the dialog to go", func(m holder.WatchMessage) bool { return m.Dialog == "" })
+		})
+	}
+}
+
+// swapped is rows with each old row of the pairs replaced by its new one.
+func swapped(rows []string, pairs ...string) []string {
+	out := slices.Clone(rows)
+	for i := 0; i < len(pairs); i += 2 {
+		out[slices.Index(out, pairs[i])] = pairs[i+1]
+	}
+	return out
 }
 
 func TestComposerSeen_SetOnceAndStays(t *testing.T) {

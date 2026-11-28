@@ -105,6 +105,9 @@ type streamStatus struct {
 	// Ready names the signal that showed the input ready, "" until one has.
 	// It is a report of its own: Status and its precedence don't change.
 	Ready harness.ReadySignal `json:"ready,omitempty"`
+	// Dialog changes whenever the dialog on a blocked session's screen does
+	// (see dialogSignal). Only a watch stream sets it.
+	Dialog string `json:"dialog,omitempty"`
 }
 
 func newStreamStatus(s harness.Status, conversationID, displayName string, ready harness.ReadySignal) streamStatus {

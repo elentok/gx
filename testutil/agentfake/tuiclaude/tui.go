@@ -56,6 +56,8 @@ type tui struct {
 	quit bool
 	// dialog replaces the default waiting rows while set by ActionBlock.
 	dialog []string
+	// redrawn marks a dialog drawn by ActionRedraw, which takes a digit.
+	redrawn bool
 	// trustYes is whether the trust dialog's cursor is on "Yes"; arrow
 	// collects an arrow key's escape sequence.
 	trustYes bool
@@ -173,6 +175,11 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 				return 1, err
 			}
 		case t.opts.wedged:
+		case t.redrawn && ev.Key == '1' && t.pid.Status == StatusWaiting:
+			// A digit picks its option at once, as on claude's permission dialog.
+			if err := t.setStatus(StatusBusy, ""); err != nil {
+				return 0, err
+			}
 		case t.pasteKey(ev.Key):
 		case t.opts.mouse && (ev.Key == EscKey || len(t.seq) > 0):
 			if err := t.mouseSeqKey(ev.Key); err != nil {

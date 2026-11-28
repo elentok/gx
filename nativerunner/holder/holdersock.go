@@ -445,6 +445,10 @@ func (h *holderServer) watch(conn net.Conn) {
 	var last *streamStatus
 	for {
 		cur := newStreamStatus(h.watcher.Status(), h.watcher.ConversationID(), h.name.get(), h.ready())
+		// Read only while blocked, so a working session's output is not parsed.
+		if cur.State == harness.Blocked {
+			cur.Dialog = dialogSignal(h.scr.Rows())
+		}
 		if last == nil || cur != *last {
 			if send(StreamStatus, cur) != nil {
 				return
@@ -816,7 +820,10 @@ type WatchMessage struct {
 	// DisplayName is "" until the child sets one.
 	DisplayName string
 	// Ready is "" until the harness reports its input ready.
-	Ready    harness.ReadySignal
+	Ready harness.ReadySignal
+	// Dialog identifies the dialog on a blocked session's screen, "" with none
+	// and from a holder that does not report it.
+	Dialog   string
 	ExitCode int
 }
 
@@ -834,7 +841,7 @@ func (w *HolderWatch) Next() (WatchMessage, error) {
 			if err := json.Unmarshal(payload, &s); err != nil {
 				return WatchMessage{}, err
 			}
-			return WatchMessage{Type: typ, Status: s.status(), ConversationID: s.ConversationID, DisplayName: s.DisplayName, Ready: s.Ready}, nil
+			return WatchMessage{Type: typ, Status: s.status(), ConversationID: s.ConversationID, DisplayName: s.DisplayName, Ready: s.Ready, Dialog: s.Dialog}, nil
 		case StreamExit:
 			var e streamExit
 			if err := json.Unmarshal(payload, &e); err != nil {

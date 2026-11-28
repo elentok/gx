@@ -90,6 +90,10 @@ func (t *tui) handleControl(c Control) error {
 		t.dialog = c.Dialog
 		t.finishOnAllow = c.FinishOnAllow
 		return t.setStatus(StatusWaiting, waitingFor)
+	case ActionRedraw:
+		t.dialog, t.redrawn = c.Dialog, true
+		t.draw()
+		return nil
 	case ActionStall:
 		t.stalled = true
 		return nil
