@@ -111,6 +111,7 @@ var allowed = map[string]int{
 	"server/sched/runner_test.go":                                      1,
 	"server/schedules/scheduler_test.go":                               1, // negative wait: a second run or a skip would show within a few checks
 	"server/server_notify_test.go":                                     1,
+	"server/ticketops/queue_permission_card_test.go":                   2, // negative waits: a pause would show once the dwell re-checks; a late event from the block would pass for the redraw's
 	"server/sessions/askflows/askfallback_test.go":                     1, // negative wait: no fallback card lists for a picker, a permission prompt or an unreadable layout
 	"server/sessions/retry_prompt_test.go":                             1, // negative wait: no second interrupt or prompt follows the retry
 	"server/sessions/sessioninterrupt_test.go":                         1, // negative wait: Codex gets no Ctrl+C after its Esc

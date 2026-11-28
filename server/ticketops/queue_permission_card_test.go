@@ -180,7 +180,8 @@ func TestTicketAskCard_QueuePermissionCardHidesTheAskAndPublishesTheChat(t *test
 			return r.ID == a.session && r.Status.State == wire.SessionBlocked
 		})
 	})
-	// Negative wait: the block's own events must be out before the redraw's.
+	// Negative wait: no later event from the block may satisfy the redraw's wait
+	// below, and nothing marks the block's last event.
 	time.Sleep(300 * time.Millisecond)
 
 	// The dialog is drawn late, with no state change.

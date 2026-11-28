@@ -55,7 +55,7 @@ func TestCodexTitleBlink_BlockedSessionSendsNoUpdate(t *testing.T) {
 	}
 }
 
-// sessionChangedBeforeQuiet drains evs until no session-changed event for id
+// sessionChangedBeforeQuiet reads evs until no session-changed event for id
 // arrives for titleQuiet, and reports whether any did. It stops at the first
 // few, so a stream that never goes quiet still returns.
 func sessionChangedBeforeQuiet(evs <-chan wire.Event, id string) (changed bool) {
