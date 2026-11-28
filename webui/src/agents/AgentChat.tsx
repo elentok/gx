@@ -71,14 +71,16 @@ function CardSheet({
   const claude = card.source === CardSourceClaudeDialog
   const hook = claude && !card.fallback
   const dismissable = claude || card.source === CardSourcePermission
+  const preview = cards.some(hasPreview)
+  // A screen-read dialog takes a note and "Chat about this" only in the preview layout.
+  const noted = hook || (claude && preview)
   const mode: QuestionMode =
     card.source === CardSourceRound
       ? "round"
-      : hook || card.source === CardSourceCodex
+      : noted || card.source === CardSourceCodex
         ? "notes"
         : "plain"
 
-  const preview = cards.some(hasPreview)
   const drafted = () => cards.map((c) => draft.answers[c.label] ?? {})
 
   const send = async (
@@ -140,8 +142,7 @@ function CardSheet({
         initialIndex={draft.index}
         onIndex={setIndex}
         mode={mode}
-        // The server declines only a held call: a screen-read card has none.
-        onChatAbout={hook && preview ? () => send(drafted(), { chat_about: true }) : undefined}
+        onChatAbout={noted && preview ? () => send(drafted(), { chat_about: true }) : undefined}
       />
       {error && <Text role="alert">{error}</Text>}
       <Box

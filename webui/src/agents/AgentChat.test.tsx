@@ -447,6 +447,75 @@ test("the arrow keys scroll a focused preview and do not move the pick", async (
   expect(fireEvent.keyDown(screen.getByText("┌ side ┐"), { key: "ArrowDown" })).toBe(true)
 })
 
+/** A preview card read off the screen: gx has only the previews it is given, by option id. */
+const screenCard = (highlighted: string, previews: Record<string, string>): QuestionCard => ({
+  source: "claude-dialog",
+  id: "screen-1",
+  fallback: true,
+  questions: [
+    {
+      kind: "options",
+      title: "Which layout?",
+      body: "",
+      highlighted,
+      options: ["Sidebar", "Grid"].map((label, i) => ({
+        id: String(i + 1),
+        label,
+        preview: previews[String(i + 1)],
+      })),
+    },
+  ],
+})
+const pane = () => screen.getByRole("region", { name: "Option preview" })
+
+test("a screen preview card shows the highlighted preview before a pick", async () => {
+  render(session(), chat({ questions: [screenCard("2", { "2": "┌ grid ┐" })] }))
+  await screen.findByText(/Which layout\?/)
+  expect(within(pane()).getByText("┌ grid ┐")).toBeTruthy()
+})
+
+test("a screen preview card says a missing preview is on the terminal screen", async () => {
+  render(session(), chat({ questions: [screenCard("1", { "1": "┌ side ┐" })] }))
+  await screen.findByText(/Which layout\?/)
+  fireEvent.click(screen.getByRole("button", { name: "Grid" }))
+  expect(within(pane()).getByText("This preview is on the terminal screen.")).toBeTruthy()
+  expect(fullScreenButton()).toBeNull()
+})
+
+test("a screen preview card has a note, Chat about this, Dismiss and Submit only", async () => {
+  const post = vi.fn(async () => ({ refused: false }) as SessionResult)
+  render(session(), chat({ questions: [screenCard("1", { "1": "┌ side ┐" })] }), post)
+  await screen.findByText(/Which layout\?/)
+  expect(screen.getByRole("button", { name: "Note on question 1" })).toBeTruthy()
+  expect(has("Dismiss")).toBe(true)
+  expect(has("Submit")).toBe(true)
+  expect(has("Answer in the terminal")).toBe(false)
+  fireEvent.click(screen.getByRole("button", { name: "Chat about this" }))
+  await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+  expect(post).toHaveBeenCalledWith(
+    expect.objectContaining({ card_id: "screen-1", chat_about: true }),
+  )
+})
+
+test("new previews and a new highlight on the same screen card keep the pick and note", async () => {
+  const { rerender } = render(
+    session(),
+    chat({ questions: [screenCard("1", { "1": "┌ side ┐" })] }),
+  )
+  await screen.findByText(/Which layout\?/)
+  fireEvent.click(screen.getByRole("button", { name: "Sidebar" }))
+  fireEvent.click(screen.getByRole("button", { name: "Note on question 1" }))
+  fireEvent.change(screen.getByPlaceholderText("Note on this question"), {
+    target: { value: "narrow nav" },
+  })
+  rerender(chat({ questions: [screenCard("2", { "1": "┌ new side ┐", "2": "┌ grid ┐" })] }))
+  expect(within(pane()).getByText("┌ new side ┐")).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Sidebar" }).getAttribute("aria-pressed")).toBe("true")
+  expect(screen.getByPlaceholderText<HTMLTextAreaElement>("Note on this question").value).toBe(
+    "narrow nav",
+  )
+})
+
 test("a plan card shows its plan text and a text row that needs text", async () => {
   render(session(), chat({ questions: [sourceCard("permission", {}, true)] }))
   expect(await screen.findByText("The plan text")).toBeTruthy()

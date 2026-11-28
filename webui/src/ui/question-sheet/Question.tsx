@@ -50,10 +50,10 @@ export function Question({
   )
   const lettered = card.kind !== "yes-no"
   const preview = hasPreview(card)
-  // The option whose preview the pane shows: the pick, else the first.
+  // The option whose preview the pane shows: the pick, else the terminal's highlight, else the first.
   const shown = Math.max(
     0,
-    choices.findIndex((c) => c.id === answer.choice),
+    choices.findIndex((c) => c.id === (answer.choice ?? card.highlighted)),
   )
   const rows = choices.map((c, k) => {
     const on = multi ? chosen.includes(c.id) : answer.choice === c.id
@@ -157,6 +157,11 @@ export function Question({
         <PreviewLayout
           name={`${letterOf(shown)} ${choices[shown].label}`}
           preview={choices[shown].preview}
+          missing={
+            card.highlighted
+              ? "This preview is on the terminal screen."
+              : "No preview for this option."
+          }
         >
           {rows}
         </PreviewLayout>

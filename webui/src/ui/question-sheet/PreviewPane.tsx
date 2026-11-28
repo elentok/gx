@@ -32,11 +32,14 @@ function Drawing({ children, ...box }: BoxProps) {
 export function PreviewLayout({
   name,
   preview,
+  missing,
   children,
 }: {
   /** Names the shown option in the full-screen view. */
   name: string
   preview?: string
+  /** Shown in the pane when the option has no preview. */
+  missing: string
   children: ReactNode
 }) {
   const [full, setFull] = useState(false)
@@ -80,7 +83,7 @@ export function PreviewLayout({
           </>
         ) : (
           <Text px="3" py="2" fontSize="sm" color="text.dim">
-            No preview for this option.
+            {missing}
           </Text>
         )}
       </Box>

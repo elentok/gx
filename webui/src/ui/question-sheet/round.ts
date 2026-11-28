@@ -36,6 +36,8 @@ export interface QuestionCard {
   no?: string
   options?: QuestionChoice[]
   recommended?: string
+  /** Set on a preview question read off the screen only: the option the terminal shows. */
+  highlighted?: string
   /** Resources the question depends on, such as a mock's URL. */
   links?: { label: string; url: string }[]
   note?: string
@@ -60,7 +62,8 @@ export const choicesOf = (c: QuestionCard): QuestionChoice[] =>
     : (c.options ?? [])
 
 /** A preview question. A card holding one is an Option preview card. */
-export const hasPreview = (c: QuestionCard) => !!c.options?.some((o) => o.preview)
+export const hasPreview = (c: QuestionCard) =>
+  !!c.highlighted || !!c.options?.some((o) => o.preview)
 
 /** Whether the picked option or options include a text row, which needs text before the question counts. */
 const needsText = (a: Answer, card?: QuestionCard) => {
