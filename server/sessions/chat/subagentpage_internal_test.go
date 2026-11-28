@@ -164,6 +164,28 @@ func TestSubagentPage_HeaderEqualsTheTaskRow(t *testing.T) {
 	}
 }
 
+func TestSubagentPage_EndedCallHasItsTimes(t *testing.T) {
+	t.Parallel()
+	f := newPageFixture(t, false, pageAgentCall(time.Minute), pageResult(10*time.Second, `{"status":"completed"}`))
+	f.subagent(t, "x", pageMeta, pagePrompt, subagentFileBody)
+	if h := f.page(t).Subagent; h.StartedAt == "" || h.EndedAt <= h.StartedAt {
+		t.Fatalf("header = %+v, want an end after the start", h)
+	}
+}
+
+func TestSubagentPage_OlderOpenCallsAreOthers(t *testing.T) {
+	t.Parallel()
+	f := newPageFixture(t, false, pageAgentCall(time.Minute))
+	call := func(id string) string {
+		return fmt.Sprintf(`{"isSidechain":true,"type":"assistant","message":{"id":%q,"content":[{"type":"tool_use","id":%q,"name":"Bash","input":{"command":%q}}]}}`, id, id, id)
+	}
+	f.subagent(t, "x", pageMeta, pagePrompt, call("older"), call("newer"))
+	got := f.page(t)
+	if got.Current == nil || len(got.Others) != 1 || got.Current.Label == got.Others[0].Label {
+		t.Fatalf("current = %+v, others = %+v, want one of each", got.Current, got.Others)
+	}
+}
+
 func TestSubagentPage_UnknownCallIs404(t *testing.T) {
 	t.Parallel()
 	f := newPageFixture(t, false, pageAgentCall(time.Minute))

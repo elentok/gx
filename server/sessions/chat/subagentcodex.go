@@ -3,7 +3,6 @@ package chat
 import (
 	"net/http"
 	"os"
-	"time"
 
 	"github.com/elentok/gx/chatreader"
 	"github.com/elentok/gx/codexsession"
@@ -41,11 +40,8 @@ func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Met
 	}
 
 	state := resolveTask(rec, meta, c.clock())
-	head := &subagent.SessionSubagent{
-		CallID: callID, RootSessionID: id, Title: rec.Label, Type: rec.SubagentType,
-		Model: rec.Model, Tokens: rec.Tokens,
-		Prompt: codexPromptUnreadable,
-	}
+	head := buildHead(id, callID, rec, state)
+	head.Type, head.Prompt = rec.SubagentType, codexPromptUnreadable
 	switch {
 	case state.finished && rec.End != nil:
 		head.Status = subagent.SubagentStatusDone
@@ -56,25 +52,10 @@ func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Met
 	default:
 		head.Status = subagent.SubagentStatusRunning
 	}
-	if !rec.StartedAt.IsZero() {
-		head.StartedAt = rec.StartedAt.Format(time.RFC3339)
+	if len(snap.Msgs) > 0 && snap.Msgs[0].Role == transcript.ChatRolePerson {
+		snap.Msgs = snap.Msgs[1:]
 	}
-	if state.finished && !state.noDuration {
-		head.EndedAt = state.at.Format(time.RFC3339)
-	}
-
-	msgs := snap.Msgs
-	if len(msgs) > 0 && msgs[0].Role == transcript.ChatRolePerson {
-		msgs = msgs[1:]
-	}
-	out := wire.SessionChatResponse{
-		ConversationID: meta.ConversationID, Questions: []wire.QuestionCard{},
-		Messages: msgs, Truncated: snap.Truncated, Subagent: head,
-	}
-	if head.Status == subagent.SubagentStatusRunning {
-		out.Current, out.Others = currentCalls(snap.InFlight, meta.Dir)
-	}
-	wire.WriteJSON(w, out)
+	wire.WriteJSON(w, pageResponse(meta, head, snap))
 }
 
 // missingCodexPage answers a call whose child rollout cannot be found. A

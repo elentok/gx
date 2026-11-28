@@ -124,13 +124,14 @@ func TestCodexChild_StatusFollowsTheEndRules(t *testing.T) {
 		setup      func(*readFixture)
 		want       string
 		wantResult string
+		wantEnded  bool
 	}{
-		{"spawn returned, no end signal", time.Minute, nil, nil, "running", ""},
-		{"completed event", time.Minute, []string{completedEvent()}, nil, "done", "child answer"},
-		{"wait completion", time.Minute, []string{wait, waitOut}, nil, "done", "child answer"},
-		{"exited session", time.Minute, nil, func(f *readFixture) { f.src.meta.Status.State = wire.SessionExited }, "stopped", "child answer"},
-		{"new run", time.Minute, nil, func(f *readFixture) { f.src.meta.RunStartedAt = time.Now() }, "stopped", "child answer"},
-		{"age-out", 3 * time.Hour, nil, nil, "stopped", "child answer"},
+		{"spawn returned, no end signal", time.Minute, nil, nil, "running", "", false},
+		{"completed event", time.Minute, []string{completedEvent()}, nil, "done", "child answer", true},
+		{"wait completion", time.Minute, []string{wait, waitOut}, nil, "done", "child answer", true},
+		{"exited session", time.Minute, nil, func(f *readFixture) { f.src.meta.Status.State = wire.SessionExited }, "stopped", "child answer", false},
+		{"new run", time.Minute, nil, func(f *readFixture) { f.src.meta.RunStartedAt = time.Now() }, "stopped", "child answer", false},
+		{"age-out", 3 * time.Hour, nil, nil, "stopped", "child answer", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -139,8 +140,12 @@ func TestCodexChild_StatusFollowsTheEndRules(t *testing.T) {
 			if tc.setup != nil {
 				tc.setup(p.f)
 			}
-			if h := p.read(t, "c1").Subagent; h.Status != tc.want || h.Result != tc.wantResult {
+			h := p.read(t, "c1").Subagent
+			if h.Status != tc.want || h.Result != tc.wantResult {
 				t.Errorf("header = %+v, want status %s", h, tc.want)
+			}
+			if h.StartedAt == "" || (h.EndedAt != "") != tc.wantEnded {
+				t.Errorf("header = %+v, want a start and ended %v", h, tc.wantEnded)
 			}
 		})
 	}

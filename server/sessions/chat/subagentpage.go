@@ -18,7 +18,7 @@ import (
 const noSuchSubagent = "no such subagent"
 
 // subagentRead answers a chat read with subagent=<call id>: the page of one
-// Claude subagent. Codex children are not served yet.
+// subagent.
 func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, callID string) {
 	path, kind, found := c.Transcript(id, meta)
 	if !found {
@@ -35,20 +35,26 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 		return
 	}
 	rc := resolveCall(c, kind, path, meta, parent.Records, callID)
-	if kind == harness.Codex {
+	switch kind {
+	case harness.Claude:
+		c.claudeSubagentRead(w, id, dir, meta, rc, callID)
+	case harness.Codex:
 		c.codexSubagentRead(w, id, dir, meta, rc, callID)
-		return
-	}
-	if kind != harness.Claude {
+	default:
 		http.Error(w, noSuchSubagent, http.StatusNotFound)
-		return
 	}
-	rec, ref, ok, above, inParent := rc.rec, rc.ref, rc.hasRef, rc.above, rc.inParent
+}
+
+// claudeSubagentRead answers the page of one Claude subagent. A call the parent
+// does not hold is served when a nested file holds it.
+func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Meta, rc resolvedCall, callID string) {
+	rec, ref, found, above, inParent := rc.rec, rc.ref, rc.hasRef, rc.above, rc.inParent
 	var snap Snapshot
-	if ok {
-		snap, err = c.subagentPages.Read(ref.Path, kind, false, c.subagentLoader(dir))
+	var err error
+	if found {
+		snap, err = c.subagentPages.Read(ref.Path, harness.Claude, false, c.subagentLoader(dir))
 	}
-	if !ok || os.IsNotExist(err) {
+	if !found || os.IsNotExist(err) {
 		if !inParent {
 			http.Error(w, noSuchSubagent, http.StatusNotFound)
 			return
@@ -67,12 +73,9 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 	if inParent {
 		state = resolveTask(rec, meta, c.clock())
 	}
-	head := &subagent.SessionSubagent{
-		CallID: callID, RootSessionID: id, Title: rec.Label, Type: ref.AgentType,
-		Chain: above,
-		Model: rec.Model, Tokens: rec.Tokens, ToolCalls: rec.ToolCalls,
-		Result: snap.Handback,
-	}
+	head := buildHead(id, callID, rec, state)
+	head.Type, head.ToolCalls = ref.AgentType, rec.ToolCalls
+	head.Chain, head.Result = above, snap.Handback
 	if n := len(above); n > 0 {
 		head.ParentCallID = above[n-1].CallID
 	}
@@ -87,25 +90,44 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 	default:
 		head.Status = subagent.SubagentStatusRunning
 	}
+	if len(snap.Msgs) > 0 && snap.Msgs[0].Role == transcript.ChatRolePerson {
+		head.Prompt, snap.Msgs = snap.Msgs[0].Text, snap.Msgs[1:]
+	}
+	wire.WriteJSON(w, pageResponse(meta, head, snap))
+}
+
+// buildHead fills the header fields that every harness reads the same way from
+// the call's record and its task state.
+func buildHead(id, callID string, rec transcript.TaskRecord, state taskState) *subagent.SessionSubagent {
+	head := &subagent.SessionSubagent{
+		CallID: callID, RootSessionID: id, Title: rec.Label,
+		Model: rec.Model, Tokens: rec.Tokens,
+	}
 	if !rec.StartedAt.IsZero() {
 		head.StartedAt = rec.StartedAt.Format(time.RFC3339)
 	}
 	if state.finished && !state.noDuration {
 		head.EndedAt = state.at.Format(time.RFC3339)
 	}
+	return head
+}
 
+// pageResponse is the chat response of a subagent page. Only a running call
+// shows its open calls.
+func pageResponse(meta Meta, head *subagent.SessionSubagent, snap Snapshot) wire.SessionChatResponse {
 	out := wire.SessionChatResponse{
 		ConversationID: meta.ConversationID, Questions: []wire.QuestionCard{},
 		Messages: snap.Msgs, Truncated: snap.Truncated, Subagent: head,
 	}
-	if len(out.Messages) > 0 && out.Messages[0].Role == transcript.ChatRolePerson {
-		head.Prompt, out.Messages = out.Messages[0].Text, out.Messages[1:]
-	}
 	if head.Status == subagent.SubagentStatusRunning {
 		out.Current, out.Others = currentCalls(snap.InFlight, meta.Dir)
 	}
-	wire.WriteJSON(w, out)
+	return out
 }
+
+// noMessages is the snapshot of a page with no file to read: the wire shows an
+// empty list, not null.
+func noMessages() Snapshot { return Snapshot{Msgs: []wire.SessionChatMessage{}} }
 
 // resolvedCall is what the parent transcript and the files beside it say about
 // one subagent call. The page read and the watch both start from it, so they
@@ -173,10 +195,9 @@ func (c *Chat) writeParentGone(w http.ResponseWriter, id string, meta Meta, call
 	if archived {
 		head.Unavailable = subagent.SubagentUnavailableCompressed
 	}
-	wire.WriteJSON(w, wire.SessionChatResponse{
-		ConversationID: meta.ConversationID, Questions: []wire.QuestionCard{},
-		Messages: []wire.SessionChatMessage{}, Subagent: head, Archived: archived,
-	})
+	out := pageResponse(meta, head, noMessages())
+	out.Archived = archived
+	wire.WriteJSON(w, out)
 }
 
 // nestedCall finds the record of a nested call in the file that holds it and
@@ -233,10 +254,7 @@ func missingSubagentPage(now time.Time, id string, meta Meta, rec transcript.Tas
 	if resolveTask(rec, meta, now).finished {
 		head.Status, head.Unavailable = subagent.SubagentStatusNotAvailable, subagent.SubagentUnavailableGone
 	}
-	return wire.SessionChatResponse{
-		ConversationID: meta.ConversationID, Questions: []wire.QuestionCard{},
-		Messages: []wire.SessionChatMessage{}, Subagent: head,
-	}
+	return pageResponse(meta, head, noMessages())
 }
 
 func recordOfCall(records []transcript.TaskRecord, callID string) (transcript.TaskRecord, bool) {
