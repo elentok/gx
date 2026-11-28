@@ -26,7 +26,8 @@ const (
 	// settle lets the last frames and hook runs land after task_complete.
 	settle = 300 * time.Millisecond
 	// slashWait lets the composer redraw after a slash command.
-	slashWait = 2 * time.Second
+	slashWait        = 2 * time.Second
+	ptyRows, ptyCols = 40, 120
 )
 
 // ptyTempDir is a fresh dir under DataDir (or the temp dir) for one session.
@@ -50,6 +51,10 @@ type Drivers struct {
 	// Timeout bounds each PTY session.
 	Timeout time.Duration
 
+	// dialogGrace is how long a dialog session waits for the second of its two
+	// signs (a readable screen, a blocked report) after the first.
+	dialogGrace time.Duration
+
 	// afterPrompt, when set, runs once the prompt is typed. Tests use it to
 	// drive a fake Codex that does not act on a prompt by itself.
 	afterPrompt func(codexHome string)
@@ -60,16 +65,19 @@ type Drivers struct {
 	DataDir string
 
 	launch, features, turn, commit, imagePaste, imageSlash func() (Recording, error)
+	question, permission                                   func() (Recording, error)
 }
 
 func NewDrivers(env []string) *Drivers {
-	d := &Drivers{Env: env, Timeout: sessionTimeout}
+	d := &Drivers{Env: env, Timeout: sessionTimeout, dialogGrace: 2 * time.Second}
 	d.imagePaste = sync.OnceValues(d.runImagePaste)
 	d.imageSlash = sync.OnceValues(d.runImageSlash)
 	d.launch = sync.OnceValues(d.runLaunch)
 	d.features = sync.OnceValues(d.runFeatures)
 	d.turn = sync.OnceValues(d.runTurn)
 	d.commit = sync.OnceValues(d.runCommit)
+	d.question = sync.OnceValues(d.runQuestionDialog)
+	d.permission = sync.OnceValues(d.runPermissionDialog)
 	return d
 }
 
@@ -91,6 +99,10 @@ func (d *Drivers) Session(name string) (Recording, error) {
 		return d.imagePaste()
 	case ImageSlashSession:
 		return d.imageSlash()
+	case QuestionDialogSession:
+		return d.question()
+	case PermissionDialogSession:
+		return d.permission()
 	}
 	return Recording{}, ErrNoSession
 }
@@ -174,6 +186,43 @@ func (d *Drivers) runTurn() (Recording, error) {
 	}
 	defer os.RemoveAll(cwd)
 	return d.runPTY(ptySpec{cwd: cwd, prompt: "Run the shell command `echo gx-doctor`, then reply with the word done."})
+}
+
+func (d *Drivers) runQuestionDialog() (Recording, error) {
+	return d.runDialog(ptySpec{
+		questionTool: true,
+		dialog:       readsQuestion,
+		prompt:       "Call the request_user_input tool now with one question, `Which colour?`, and the options Red and Blue. Do nothing else.",
+	})
+}
+
+// runPermissionDialog never answers the dialog, so the command never runs.
+func (d *Drivers) runPermissionDialog() (Recording, error) {
+	return d.runDialog(ptySpec{
+		personReviews: true,
+		dialog:        readsApproval,
+		prompt:        "Run the shell command `sudo -n true` with escalated permissions, outside the sandbox. Ask for approval; do not try another way.",
+	})
+}
+
+func (d *Drivers) runDialog(spec ptySpec) (Recording, error) {
+	cwd, err := tempDir("gx-doctor-dialog-")
+	if err != nil {
+		return Recording{}, err
+	}
+	defer os.RemoveAll(cwd)
+	spec.cwd = cwd
+	return d.runPTY(spec)
+}
+
+// personReviewer swaps gx's automatic approval reviewer for a person, so the
+// dialog shows. The -c overrides also beat the copied config.toml.
+func personReviewer(args []string) []string {
+	args = slices.DeleteFunc(args, func(a string) bool { return a == "--approve-for-me" })
+	return append(args,
+		"-c", `approvals_reviewer="user"`,
+		"-c", `approval_policy="on-request"`,
+		"-c", `sandbox_mode="workspace-write"`)
 }
 
 // onePixelPNG is a valid 1x1 PNG.
@@ -300,11 +349,19 @@ type ptySpec struct {
 	// recordOnly sends the prompt and notes what the composer showed after it,
 	// instead of waiting for a finished turn.
 	recordOnly bool
+	// questionTool launches with Codex's question tool on, as a plain chat does.
+	questionTool bool
+	// personReviews makes a person the approval reviewer.
+	personReviews bool
+	// dialog, when set, ends the session on the dialog it reads off the screen:
+	// no turn completes while one is open.
+	dialog func(rows []string) bool
 }
 
 // runPTY starts codex on a pty (not nativerunner.Pty, which hides the raw
 // output), records the output with timestamps, answers OSC 7501 probes, types
-// the prompt once codex reports idle, and stops at the rollout's task_complete.
+// the prompt once codex reports idle, and stops at the rollout's task_complete
+// or, for a dialog session, at the dialog.
 func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	bin, err := codexPath(d.Env)
 	if err != nil {
@@ -336,7 +393,11 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	args := harness.CodexArgs(harness.CodexArgsInput{
 		WritableRoots: spec.roots,
 		Hooks:         &harness.CodexHookCommands{Session: command, GuardBash: command, GuardQuestion: command},
+		QuestionTool:  spec.questionTool,
 	})
+	if spec.personReviews {
+		args = personReviewer(args)
+	}
 	// A fresh temp dir would otherwise stop at the trust dialog.
 	for _, dir := range append([]string{spec.cwd}, spec.trust...) {
 		// Codex keys trust by the resolved path (macOS temp dirs are symlinks).
@@ -362,7 +423,7 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	cmd.Dir = spec.cwd
 	cmd.Env = withEnv(d.Env, "CODEX_HOME="+codexHome)
 	start := time.Now()
-	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: 40, Cols: 120})
+	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{Rows: ptyRows, Cols: ptyCols})
 	if err != nil {
 		return Recording{}, err
 	}
@@ -412,6 +473,12 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 		}
 		return Recording{Frames: rec.snapshot(), Note: note}, nil
 	}
+	if spec.dialog != nil {
+		if err := d.awaitDialog(rec, codexHome, spec.dialog, timeout); err != nil {
+			return Recording{}, err
+		}
+		return Recording{Frames: rec.snapshot()}, nil
+	}
 
 	var rollouts []Rollout
 	for {
@@ -419,7 +486,7 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 		if err != nil {
 			return Recording{}, err
 		}
-		if slices.ContainsFunc(rollouts, func(r Rollout) bool { return bytes.Contains(r.Data, []byte(`"task_complete"`)) }) {
+		if turnCompleted(rollouts) {
 			break
 		}
 		select {
@@ -439,6 +506,47 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 		hooks = strings.Fields(string(data))
 	}
 	return Recording{Frames: rec.snapshot(), Rollouts: rollouts, Hooks: hooks}, nil
+}
+
+func turnCompleted(rollouts []Rollout) bool {
+	return slices.ContainsFunc(rollouts, func(r Rollout) bool { return bytes.Contains(r.Data, []byte(`"task_complete"`)) })
+}
+
+// awaitDialog returns once the screen reads as the dialog and gx saw a blocked
+// report. Running out of time, a finished turn or an exit is no error: the
+// checks judge the frames, so one broken signal does not fail the other's check.
+func (d *Drivers) awaitDialog(rec *ptyRecorder, codexHome string, dialog func([]string) bool, timeout <-chan time.Time) error {
+	var grace <-chan time.Time
+	for {
+		frames := rec.snapshot()
+		blocked, err := blockedStatuses(frames)
+		if err != nil {
+			return err
+		}
+		read := screenReads(frames, dialog)
+		if read && len(blocked) > 0 {
+			return nil
+		}
+		if grace == nil && (read || len(blocked) > 0) {
+			grace = time.After(d.dialogGrace)
+		}
+		rollouts, err := readRollouts(codexHome)
+		if err != nil {
+			return err
+		}
+		if turnCompleted(rollouts) {
+			return nil
+		}
+		select {
+		case <-grace:
+			return nil
+		case <-timeout:
+			return nil
+		case <-rec.done:
+			return nil
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
 }
 
 // ptyRecorder copies the pty's output into timestamped frames and answers the

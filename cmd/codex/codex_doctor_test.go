@@ -94,16 +94,35 @@ func TestRunCodexDoctor_RecordedSessionsLoadBack(t *testing.T) {
 	src := codexdoctor.Record(codexdoctor.Source{
 		Session: func(string) (codexdoctor.Recording, error) { return codexdoctor.Recording{Frames: frames}, nil },
 	}, dir)
-	opts := codexDoctorOptions{table: []codexdoctor.Check{
-		{Name: "turny", Mode: codexdoctor.Fixture, Session: codexdoctor.TurnSession, Run: func(in codexdoctor.Input) (string, bool) { return "", len(in.Frames) == 1 }},
-	}}
+	sessions := []string{codexdoctor.TurnSession, codexdoctor.QuestionDialogSession, codexdoctor.PermissionDialogSession}
+	var opts codexDoctorOptions
+	for _, name := range sessions {
+		opts.table = append(opts.table, codexdoctor.Check{Name: name, Mode: codexdoctor.Fixture, Session: name,
+			Run: func(in codexdoctor.Input) (string, bool) { return "", len(in.Frames) == 1 }})
+	}
 	d := testDeps(t, &strings.Builder{}, &strings.Builder{})
 	if err := runCodexDoctor(d, opts, src, ""); err != nil {
 		t.Fatal(err)
 	}
-	got, err := codexdoctor.ReadStream(dir + "/streams/turn.jsonl")
-	if err != nil || len(got) != 1 || got[0].T != 0.5 || !bytes.Equal(got[0].Data, frames[0].Data) {
-		t.Errorf("ReadStream = %v, %v, want the recorded frame", got, err)
+	for _, name := range sessions {
+		got, err := codexdoctor.ReadStream(dir + "/streams/" + name + ".jsonl")
+		if err != nil || len(got) != 1 || got[0].T != 0.5 || !bytes.Equal(got[0].Data, frames[0].Data) {
+			t.Errorf("%s: ReadStream = %v, %v, want the recorded frame", name, got, err)
+		}
+	}
+}
+
+func TestRunCodexDoctor_ListsTheDialogChecks(t *testing.T) {
+	t.Parallel()
+	out := &strings.Builder{}
+	d := testDeps(t, out, &strings.Builder{})
+	if err := runCodexDoctor(d, codexDoctorOptions{}, fixtureCodexSource(t), ""); err != nil {
+		t.Fatalf("runCodexDoctor: %v", err)
+	}
+	for _, name := range []string{"question-dialog", "permission-dialog", "blocked-report"} {
+		if want := "SKIP " + name + " - needs codex-version\n"; !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
 	}
 }
 

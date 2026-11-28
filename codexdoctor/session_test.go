@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 )
@@ -229,6 +230,84 @@ func TestImagePasteSession_AttachesThePixelUnderADataDirWithASpace(t *testing.T)
 	path, _, _ := strings.Cut(rest, `\"`)
 	if path == "" || strings.ContainsAny(path, " \t") {
 		t.Errorf("pasted path %q, want plain no-space ASCII", path)
+	}
+}
+
+// runDialogSession runs one dialog session against the fake Codex, which gets
+// control once its turn starts. It returns the recording and the launch args,
+// and fails if the real CODEX_HOME was written to.
+func runDialogSession(t *testing.T, name string, control agentfake.Control) (Recording, []string) {
+	t.Helper()
+	env, id, _ := fakecodexEnv(t)
+	d := NewDrivers(env)
+	d.Timeout = 30 * time.Second
+	// Both signs come from the fake at once, so only the unreadable screen
+	// waits this out.
+	d.dialogGrace = 200 * time.Millisecond
+	launched := make(chan []string, 1)
+	drive := driveTurn(t, id, control)
+	d.afterPrompt = func(codexHome string) {
+		args, err := codex.ReadCodexArgs(codexHome, id)
+		if err != nil {
+			t.Error(err)
+		}
+		launched <- args
+		drive(codexHome)
+	}
+	rec, err := d.Session(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(harness.LookupEnv(env, "CODEX_HOME")); len(left) != 0 {
+		t.Errorf("the real CODEX_HOME holds %v, want it untouched", left)
+	}
+	return rec, <-launched
+}
+
+func TestQuestionDialogSession_StopsOnTheOverlay(t *testing.T) {
+	rec, args := runDialogSession(t, QuestionDialogSession, agentfake.Control{
+		Action: agentfake.ActionQuestion,
+		Question: &agentfake.QuestionCall{CallID: "q1", Questions: []agentfake.QuestionSpec{{
+			ID: "colour", Question: "Which colour?",
+			Options: []agentfake.QuestionOption{{Label: "Red"}, {Label: "Blue"}},
+		}}},
+	})
+	if !slices.Contains(args, harness.CodexQuestionToolFlag) {
+		t.Errorf("args = %v, want the question tool flag", args)
+	}
+	if detail, ok := checkQuestionDialog(Input{Recording: rec}); !ok {
+		t.Errorf("question-dialog = %q, want pass", detail)
+	}
+}
+
+func TestPermissionDialogSession_AsksAPerson(t *testing.T) {
+	rec, args := runDialogSession(t, PermissionDialogSession,
+		agentfake.Control{Action: agentfake.ActionPermissionScreen, Command: "sudo -n true"})
+	for _, want := range []string{`approvals_reviewer="user"`, `approval_policy="on-request"`, `sandbox_mode="workspace-write"`} {
+		if !slices.Contains(args, want) {
+			t.Errorf("args = %v, want %s", args, want)
+		}
+	}
+	if slices.Contains(args, "--approve-for-me") {
+		t.Errorf("args = %v, want no --approve-for-me", args)
+	}
+	if detail, ok := checkPermissionDialog(Input{Recording: rec}); !ok {
+		t.Errorf("permission-dialog = %q, want pass", detail)
+	}
+	if detail, ok := checkBlockedReport(Input{Recording: rec}); !ok {
+		t.Errorf("blocked-report = %q, want pass", detail)
+	}
+}
+
+func TestPermissionDialogSession_RecordsAScreenGxCannotRead(t *testing.T) {
+	rec, _ := runDialogSession(t, PermissionDialogSession, agentfake.Control{
+		Action: agentfake.ActionPermissionScreen, Dialog: []string{"Allow this command?", "sudo -n true"},
+	})
+	if detail, ok := checkPermissionDialog(Input{Recording: rec}); ok {
+		t.Errorf("permission-dialog = %q, want a fail", detail)
+	}
+	if detail, ok := checkBlockedReport(Input{Recording: rec}); !ok {
+		t.Errorf("blocked-report = %q, want pass", detail)
 	}
 }
 

@@ -127,6 +127,9 @@ const (
 	ImagePasteSession   = "image-paste"
 	ImageSlashSession   = "image-slash"
 	FeaturesSession     = "features"
+
+	QuestionDialogSession   = "question-dialog"
+	PermissionDialogSession = "permission-dialog"
 )
 
 // Table is the doctor's check list, in run order.
@@ -137,6 +140,9 @@ var Table = []Check{
 	{Name: "question-flag", Mode: Live, Session: FeaturesSession, DependsOn: []string{"codex-version"}, Run: checkQuestionFlag},
 	{Name: "osc7501-title", Mode: Live, Session: TurnSession, DependsOn: []string{"codex-version"}, Run: checkOSC7501Title},
 	{Name: "hooks-fire", Mode: Live, Session: TurnSession, DependsOn: []string{"codex-version"}, Run: checkHooksFire},
+	{Name: "question-dialog", Mode: Live, Session: QuestionDialogSession, DependsOn: []string{"codex-version"}, Run: checkQuestionDialog},
+	{Name: "permission-dialog", Mode: Live, Session: PermissionDialogSession, DependsOn: []string{"codex-version"}, Run: checkPermissionDialog},
+	{Name: "blocked-report", Mode: Live, Session: PermissionDialogSession, DependsOn: []string{"codex-version"}, Run: checkBlockedReport},
 	{Name: "probe-commit", Mode: Live, Session: CommitSession, DependsOn: []string{"codex-version"}, Run: checkProbeCommit},
 	{Name: "rollout-reader", Mode: Live, Session: LiveRolloutsSession, DependsOn: []string{"codex-version"}, Run: checkRolloutReader},
 	{Name: "image-paste-option", Mode: Live, DependsOn: []string{"codex-version"}, Run: checkImagePasteOption},

@@ -84,6 +84,57 @@ func TestOSC7501Title(t *testing.T) {
 	}
 }
 
+func screenFrames(text string) []Frame {
+	return []Frame{{Data: []byte("\x1b[2J\x1b[H" + strings.ReplaceAll(text, "\n", "\r\n"))}}
+}
+
+const (
+	questionScreen = "  Question 1/1 (1 unanswered)\n  Which colour?\n  › 1. Red                warm\n    2. None of the above  notes\n  tab to add notes | enter to submit answer | esc to interrupt\n"
+	approvalScreen = "Blocked by hook\nsudo -n true\n"
+)
+
+func TestDialogScreens(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		check, name, screen string
+		want                Status
+	}{
+		{"question-dialog", "overlay", questionScreen, Pass},
+		{"question-dialog", "reworded footer", strings.Replace(questionScreen, "enter to submit", "return sends", 1), Fail},
+		{"question-dialog", "no frames", "", Fail},
+		{"permission-dialog", "dialog", approvalScreen, Pass},
+		{"permission-dialog", "reworded title", "Allow this command?\nsudo -n true\n", Fail},
+		{"permission-dialog", "no command", "Blocked by hook\n", Fail},
+	}
+	for _, c := range cases {
+		r := runOne(t, c.check, Recording{Frames: screenFrames(c.screen)}, nil)
+		if r.Status != c.want {
+			t.Errorf("%s, %s: %+v, want %s", c.check, c.name, r, c.want)
+		}
+	}
+}
+
+func TestBlockedReport(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, report string
+		want         Status
+		detail       string
+	}{
+		{"permission", "state=blocked:app=codex:kind=permission", Pass, "permission"},
+		{"no kind", "state=blocked:app=codex", Fail, "question"},
+		{"other app", "state=blocked:app=other:kind=permission", Fail, "blocked"},
+		{"working", "state=working:app=codex", Fail, "blocked"},
+	}
+	for _, c := range cases {
+		rec := Recording{Frames: []Frame{{Data: []byte("\x1b]7501;" + c.report + "\a")}}}
+		r := runOne(t, "blocked-report", rec, nil)
+		if r.Status != c.want || !strings.Contains(r.Detail, c.detail) {
+			t.Errorf("%s: %+v, want %s naming %q", c.name, r, c.want, c.detail)
+		}
+	}
+}
+
 func TestHooksFire(t *testing.T) {
 	t.Parallel()
 	if r := runOne(t, "hooks-fire", Recording{Hooks: []string{"SessionStart", "PreToolUse"}}, nil); r.Status != Pass {
