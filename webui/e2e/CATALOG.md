@@ -185,7 +185,10 @@ transcript and subagent files hold subagents (`start("subagents", { shape })`; d
 `finished`, `missing`; only the names a shape holds), `taskFiles` has `subagent-running-file` and
 `subagent-running-meta` (grow the file, rewrite the meta) and `subagent-finished-file` and `subagent-finished-meta`.
 Every `meta.json` has `toolUseId` equal to its call id; the running one has no `finished`, the finished one has
-`finished: true`. The other shapes add call names `stopped`, `background`, `nested`, `grandchild`, `starting` and
+`finished: true`. The `claude` shape also seeds an open follow-ups epic and a second Working session, linked to the
+Triage of `demo` (`#/triage/demo`, at the Route step, no open round), with one finished subagent, "Verify the open
+follow-ups"; only that shape prints `subagents.triage_session_id` and `subagents.triage_call_id`.
+The other shapes add call names `stopped`, `background`, `nested`, `grandchild`, `starting` and
 `marked` and task-file keys `subagent-<name>-file` and `subagent-<name>-meta` for each of them (`grandchild` under the
 nested one). Shapes: `claude` (the mock states `a-parent`, `a-subagent-running`, `a-subagent-finished`,
 `a-subagent-missing`) holds all three below; `foreground-running` is an `Agent` call with no result, "Survey the
@@ -1055,7 +1058,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
     running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools
-    entry opened) and on the Design page; a click from the Design page opens
+    entry opened) and on the Design page; on `#/triage/demo` the Triage session's finished call is a log link with that
+    page as `?from=` and opens its subagent page; a click from the Design page opens
     `#/agents/<id>/subagents/<call id>?from=<that page's path>` with the subagent title as heading, the browser Back
     returns to the Design page, "← Back to parent chat" returns to the Design page too, and a reload keeps the page; the
     subagent file grows and the new message shows with no reload; at 390px the running page and the file-gone page
