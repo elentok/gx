@@ -36,15 +36,16 @@ func New(ticketStore string, log *slog.Logger, settings *settings.Holder, harnes
 	return &AgentLogs{ticketStore: ticketStore, log: log, settings: settings, harness: harness}
 }
 
-func (al *AgentLogs) logRetention() time.Duration {
+// Retention is how long logs are kept: the setting, else the default.
+func (al *AgentLogs) Retention() time.Duration {
 	if d := al.settings.Load().LogRetention; d > 0 {
 		return d
 	}
 	return nativerunner.DefaultLogRetention
 }
 
-// KeepPruned prunes agent logs daily; Serve already pruned once at start.
-func (al *AgentLogs) KeepPruned(ctx context.Context) {
+// KeepPruned calls prune daily; Serve already pruned once at start.
+func (al *AgentLogs) KeepPruned(ctx context.Context, prune func(now time.Time)) {
 	ticker := time.NewTicker(pruneInterval)
 	defer ticker.Stop()
 	for {
@@ -52,7 +53,7 @@ func (al *AgentLogs) KeepPruned(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-ticker.C:
-			al.Prune(now)
+			prune(now)
 		}
 	}
 }
@@ -74,7 +75,7 @@ func (al *AgentLogs) Prune(now time.Time) {
 			continue
 		}
 		paused := pausedLabels(dir)
-		pruned, err := p.Prune(al.logRetention(), now, func(label string) bool { return paused[label] })
+		pruned, err := p.Prune(al.Retention(), now, func(label string) bool { return paused[label] })
 		if err != nil {
 			al.log.Warn("prune agent logs", "project", project, "err", err)
 		}

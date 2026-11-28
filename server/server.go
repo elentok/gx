@@ -734,7 +734,10 @@ func (s *Server) Serve(ctx context.Context) error {
 	claimDone := make(chan struct{})
 	go func() { defer close(claimDone); s.scheduler.KeepClaiming(freshCtx) }()
 	pruneDone := make(chan struct{})
-	go func() { defer close(pruneDone); s.sessions.Logs.KeepPruned(freshCtx) }()
+	go func() {
+		defer close(pruneDone)
+		s.sessions.Logs.KeepPruned(freshCtx, func(now time.Time) { pruneLogs(s, now) })
+	}()
 	budgetDone := make(chan struct{})
 	go func() { defer close(budgetDone); s.budget.KeepPolled(freshCtx) }()
 	tokensDone := make(chan struct{})

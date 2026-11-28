@@ -1,6 +1,7 @@
 package ops
 
-// EventDevBuildChanged announces a Dev build that started or ended.
+// EventDevBuildChanged announces a Dev build that started or ended, and, rate
+// limited, one that printed output.
 const EventDevBuildChanged = "dev-build-changed"
 
 // Dev build refusal reasons.
@@ -35,6 +36,11 @@ type DevBuildStatus struct {
 	// ExitCode is absent without a result, and on a failure that has a Reason.
 	ExitCode *int   `json:"exit_code,omitempty"`
 	Reason   string `json:"reason,omitempty"`
+	// LogPath is the file with the build's whole raw output; absent while idle,
+	// and when the file could not be created.
+	LogPath string `json:"log_path,omitempty"`
+	// Output is the build's last lines, without colour codes or redrawn text.
+	Output []string `json:"output,omitempty"`
 }
 
 // DevBuildStartResult is the start route's answer. A refusal is a result, not an

@@ -149,6 +149,36 @@ func TestStatus_EveryState(t *testing.T) {
 	}
 }
 
+func TestStatus_OutputAndLogPath(t *testing.T) {
+	ms := int64(2_000)
+	code := 0
+	for _, tc := range []struct {
+		status ops.DevBuildStatus
+		want   string
+	}{
+		{ops.DevBuildStatus{State: ops.DevBuildStateRunning, Checkout: "/co", DurationMs: &ms, LogPath: "/logs/b.log", Output: []string{"one", "two"}},
+			"running: /co, 2s elapsed\nlog: /logs/b.log\none\ntwo\n"},
+		{ops.DevBuildStatus{State: ops.DevBuildStateDone, Checkout: "/co", DurationMs: &ms, ExitCode: &code, LogPath: "/logs/b.log", Output: []string{"ok"}},
+			"done: /co, took 2s\nlog: /logs/b.log\nok\n"},
+	} {
+		sock := fakeServer(t, ops.DevBuildStartResult{}, tc.status)
+
+		out, err := run(t, sock, "status")
+		if err != nil || out != tc.want {
+			t.Errorf("status = %q, %v; want %q", out, err, tc.want)
+		}
+
+		out, err = run(t, sock, "status", "--json")
+		if err != nil {
+			t.Fatalf("status --json: %v", err)
+		}
+		body := decode(t, out)
+		if lines, _ := body["output"].([]any); len(lines) != len(tc.status.Output) || body["log_path"] != "/logs/b.log" {
+			t.Errorf("status --json = %s, want output and log_path", out)
+		}
+	}
+}
+
 func TestStatus_NoServer(t *testing.T) {
 	sock := noServer(t)
 	for _, args := range [][]string{{"status"}, {"status", "--json"}} {

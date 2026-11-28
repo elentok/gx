@@ -419,7 +419,8 @@ export interface DesignDraftSaveResult {
 // source: devbuild.go
 
 /**
- * EventDevBuildChanged announces a Dev build that started or ended.
+ * EventDevBuildChanged announces a Dev build that started or ended, and, rate
+ * limited, one that printed output.
  */
 export const EventDevBuildChanged = "dev-build-changed";
 export const ReasonDevBuildNoCheckout = "no-checkout";
@@ -464,6 +465,15 @@ export interface DevBuildStatus {
    */
   exit_code?: number /* int */;
   reason?: string;
+  /**
+   * LogPath is the file with the build's whole raw output; absent while idle,
+   * and when the file could not be created.
+   */
+  log_path?: string;
+  /**
+   * Output is the build's last lines, without colour codes or redrawn text.
+   */
+  output?: string[];
 }
 /**
  * DevBuildStartResult is the start route's answer. A refusal is a result, not an

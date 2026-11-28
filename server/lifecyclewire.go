@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/elentok/gx/server/devbuild"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/wire"
 )
@@ -47,7 +48,19 @@ func (h startupHost) Rescan()                         { h.s.idx.Rescan() }
 func (h startupHost) RecoverMerges()                  { h.s.merger.RecoverMerges() }
 func (h startupHost) ReclaimRuns()                    { h.s.reclaimer.ReclaimRuns() }
 func (h startupHost) LogFlushingRunners()             { h.s.reclaimer.LogFlushingRunners() }
-func (h startupHost) PruneLogs(now time.Time)         { h.s.sessions.Logs.Prune(now) }
+func (h startupHost) PruneLogs(now time.Time)         { pruneLogs(h.s, now) }
+
+// pruneLogs removes the expired agent logs and Dev build logs.
+func pruneLogs(s *Server, now time.Time) {
+	s.sessions.Logs.Prune(now)
+	pruned, err := devbuild.Prune(devbuild.LogDir(s.cfg.StateDir), s.sessions.Logs.Retention(), now)
+	if err != nil {
+		s.log.Warn("prune build logs", "err", err)
+	}
+	if len(pruned) > 0 {
+		s.log.Info("pruned build logs", "files", pruned)
+	}
+}
 
 // reloadHost is lifecycle.ReloadHost.
 type reloadHost struct{ s *Server }
@@ -79,7 +92,7 @@ func (h reloadHost) ReissueCerts(old, next Settings) {
 
 func (h reloadHost) PruneLogsIfRetentionChanged(old, next Settings) {
 	if next.LogRetention != old.LogRetention {
-		h.s.sessions.Logs.Prune(time.Now())
+		pruneLogs(h.s, time.Now())
 	}
 }
 

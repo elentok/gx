@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -89,7 +90,7 @@ func TestStart_RunsMakeInstallInTheCheckout(t *testing.T) {
 	t.Parallel()
 	checkout := t.TempDir()
 	fake := newFakeMake(t, "exit 0")
-	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(checkout)})
+	b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(checkout), LogDir: t.TempDir()})
 
 	start(t, b)
 	snap := awaitResult(t, b)
@@ -138,6 +139,7 @@ func TestStart_FailedBuilds(t *testing.T) {
 			b = devbuild.New(devbuild.Config{
 				Env:      env,
 				Checkout: inDir(t.TempDir()),
+				LogDir:   t.TempDir(),
 				Observer: func() { seen <- b.Snapshot().State },
 			})
 
@@ -159,15 +161,18 @@ func TestStart_FailedBuilds(t *testing.T) {
 			if tt.name == "no make" && snap.Reason != tt.wantReason {
 				t.Errorf("reason = %q, want exactly %q", snap.Reason, tt.wantReason)
 			}
-			for _, want := range []devbuild.State{devbuild.StateRunning, devbuild.StateFailed} {
+			// Output adds calls between the start's and the end's.
+			var got []devbuild.State
+			for len(got) == 0 || got[len(got)-1] == devbuild.StateRunning {
 				select {
-				case got := <-seen:
-					if got != want {
-						t.Errorf("observer read %q, want %q", got, want)
-					}
+				case state := <-seen:
+					got = append(got, state)
 				case <-time.After(waitLimit):
-					t.Fatalf("observer was not called for %q", want)
+					t.Fatalf("observer read %q, then no call for the end", got)
 				}
+			}
+			if len(got) < 2 || got[len(got)-1] != devbuild.StateFailed {
+				t.Errorf("observer read %q, want running, then failed", got)
 			}
 		})
 	}
@@ -189,7 +194,7 @@ func TestStart_Refusals(t *testing.T) {
 	t.Run("already running", func(t *testing.T) {
 		t.Parallel()
 		fake := newFakeMake(t, holdUntilReleased)
-		b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir())})
+		b := devbuild.New(devbuild.Config{Env: fake.env(), Checkout: inDir(t.TempDir()), LogDir: t.TempDir()})
 		start(t, b)
 		defer awaitResult(t, b)
 		defer fake.release(t)
@@ -215,6 +220,7 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 	b = devbuild.New(devbuild.Config{
 		Env:      fake.env(),
 		Checkout: func() string { return checkout.Load().(string) },
+		LogDir:   t.TempDir(),
 		Observer: func() { seen <- b.Snapshot().State },
 	})
 	observed := func(want devbuild.State) {
@@ -231,7 +237,7 @@ func TestSnapshot_FollowsTwoBuilds(t *testing.T) {
 
 	idle := b.Snapshot()
 	want := devbuild.Snapshot{State: devbuild.StateIdle, Checkout: first}
-	if idle != want {
+	if !reflect.DeepEqual(idle, want) {
 		t.Errorf("new module = %+v, want %+v", idle, want)
 	}
 
@@ -281,6 +287,7 @@ func TestStart_StopsTheGroupAfterMakeExits(t *testing.T) {
 	b := devbuild.New(devbuild.Config{
 		Env:       fake.env(),
 		Checkout:  inDir(t.TempDir()),
+		LogDir:    t.TempDir(),
 		KillGrace: 500 * time.Millisecond,
 	})
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -81,7 +82,11 @@ func runStatus(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut b
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, st, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
 	}
-	_, err = fmt.Fprintln(w, statusLine(st))
+	lines := []string{statusLine(st)}
+	if st.LogPath != "" {
+		lines = append(lines, "log: "+st.LogPath)
+	}
+	_, err = fmt.Fprintln(w, strings.Join(append(lines, st.Output...), "\n"))
 	return err
 }
 

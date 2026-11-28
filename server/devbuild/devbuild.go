@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/procgroup"
 )
 
@@ -32,7 +33,13 @@ var (
 
 const reasonNoMake = "make not found"
 
-const defaultKillGrace = 5 * time.Second
+const (
+	defaultKillGrace      = 5 * time.Second
+	defaultOutputInterval = 500 * time.Millisecond
+	// outputDelay is how long make's output stays open after make exits, for
+	// the last bytes to arrive. A descendant may hold it open for good.
+	outputDelay = time.Second
+)
 
 // Snapshot is a copy of the builder's observable state.
 type Snapshot struct {
@@ -51,6 +58,12 @@ type Snapshot struct {
 	// Reason instead.
 	ExitCode *int
 	Reason   string
+	// LogPath is the build's raw log file; empty while idle, and when the file
+	// could not be created.
+	LogPath string
+	// Output is the build's last lines, as a terminal would show them without
+	// colour.
+	Output []string
 }
 
 // Config configures a Builder.
@@ -60,8 +73,14 @@ type Config struct {
 	// Checkout returns the current Dev checkout, "" when there is none.
 	// Required.
 	Checkout func() string
-	// Observer is called on each state change, with no lock held.
+	// LogDir is the folder of the build logs. Required.
+	LogDir string
+	// Observer is called on each state change and, rate limited, while output
+	// arrives. No lock is held.
 	Observer func()
+	// OutputInterval is the shortest time between two Observer calls for
+	// output (default 500ms).
+	OutputInterval time.Duration
 	// KillGrace is how long the build's group has between SIGTERM and SIGKILL
 	// (default 5s).
 	KillGrace time.Duration
@@ -71,8 +90,10 @@ type Config struct {
 type Builder struct {
 	cfg Config
 
-	mu      sync.Mutex
-	snap    Snapshot
+	mu   sync.Mutex
+	snap Snapshot
+	// out is the output of the build snap describes; nil without one.
+	out     *output
 	started time.Time
 	ended   time.Time
 
@@ -88,6 +109,9 @@ func New(cfg Config) *Builder {
 	if cfg.KillGrace <= 0 {
 		cfg.KillGrace = defaultKillGrace
 	}
+	if cfg.OutputInterval <= 0 {
+		cfg.OutputInterval = defaultOutputInterval
+	}
 	return &Builder{cfg: cfg, snap: Snapshot{State: StateIdle}}
 }
 
@@ -98,11 +122,18 @@ func (b *Builder) Start() error {
 	if err := b.claim(checkout); err != nil {
 		return err
 	}
+	throttle := broker.NewThrottle(b.cfg.OutputInterval, b.notify)
+	out, logErr := b.openLog(throttle.Trigger)
 	// Before the launch, so no observer call for the end can overtake it.
 	b.notify()
+	if logErr != nil {
+		b.finish(StateFailed, nil, "cannot create the log file: "+logErr.Error())
+		return nil
+	}
 
-	cmd, err := b.launch(checkout)
+	cmd, err := b.launch(checkout, out)
 	if err != nil {
+		out.close()
 		reason := err.Error()
 		if errors.Is(err, exec.ErrNotFound) {
 			reason = reasonNoMake
@@ -110,8 +141,20 @@ func (b *Builder) Start() error {
 		b.finish(StateFailed, nil, reason)
 		return nil
 	}
-	go b.wait(cmd)
+	go b.wait(cmd, out, throttle)
 	return nil
+}
+
+// openLog creates the claimed build's log file.
+func (b *Builder) openLog(onWrite func()) (*output, error) {
+	out, err := openOutput(b.cfg.LogDir, onWrite)
+	if err != nil {
+		return nil, err
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.out, b.snap.LogPath = out, out.f.Name()
+	return out, nil
 }
 
 // claim holds every refusal, in order of precedence, and takes the build slot in
@@ -126,11 +169,12 @@ func (b *Builder) claim(checkout string) error {
 		return ErrRunning
 	}
 	b.snap = Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout}
+	b.out = nil
 	b.started = time.Now()
 	return nil
 }
 
-func (b *Builder) launch(checkout string) (*exec.Cmd, error) {
+func (b *Builder) launch(checkout string, out *output) (*exec.Cmd, error) {
 	// exec.Command would search the process PATH, not the build's.
 	path, err := brief.LookPath(b.cfg.Env, "make")
 	if err != nil {
@@ -139,13 +183,20 @@ func (b *Builder) launch(checkout string) (*exec.Cmd, error) {
 	cmd := exec.Command(path, "install")
 	cmd.Dir = checkout
 	cmd.Env = b.cfg.Env
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = outputDelay
 	procgroup.Configure(cmd)
 	return cmd, cmd.Start()
 }
 
 // wait ends the build when make exits, without waiting for what it left behind.
-func (b *Builder) wait(cmd *exec.Cmd) {
+func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
+	// With WaitDelay set, Wait may report exec.ErrWaitDelay for a make that
+	// succeeded, so the exit code decides below.
 	err := cmd.Wait()
+	// finish announces whatever output a pending call would have.
+	throttle.Stop()
+	out.close()
 	pgid := cmd.Process.Pid
 	b.stops.Go(func() { procgroup.Stop(pgid, b.cfg.KillGrace) })
 
@@ -180,7 +231,7 @@ func (b *Builder) notify() {
 // Snapshot returns the running build, else the last result, else idle.
 func (b *Builder) Snapshot() Snapshot {
 	b.mu.Lock()
-	snap := b.snap
+	snap, out := b.snap, b.out
 	switch snap.State {
 	case StateRunning:
 		snap.Duration = time.Since(b.started)
@@ -189,6 +240,9 @@ func (b *Builder) Snapshot() Snapshot {
 		snap.EndedAgo = &ago
 	}
 	b.mu.Unlock()
+	if out != nil {
+		snap.Output = out.tail()
+	}
 	if snap.State == StateIdle {
 		snap.Checkout = b.cfg.Checkout()
 	}

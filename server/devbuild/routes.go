@@ -43,7 +43,7 @@ func startResult(err error) (ops.DevBuildStartResult, error) {
 func status(s Snapshot) ops.DevBuildStatus {
 	st := ops.DevBuildStatus{
 		State: ops.DevBuildState(s.State), BuildID: s.ID, Checkout: s.Checkout,
-		ExitCode: s.ExitCode, Reason: s.Reason,
+		ExitCode: s.ExitCode, Reason: s.Reason, LogPath: s.LogPath, Output: s.Output,
 	}
 	if s.State != StateIdle {
 		st.DurationMs = millis(s.Duration)

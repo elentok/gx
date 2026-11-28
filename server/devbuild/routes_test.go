@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/elentok/gx/server"
@@ -71,7 +72,7 @@ func TestRoutes_ReadFollowsABuild(t *testing.T) {
 	}
 
 	idle := readBuild(t, h)
-	if want := (ops.DevBuildStatus{State: ops.DevBuildStateIdle, Checkout: checkout}); idle != want {
+	if want := (ops.DevBuildStatus{State: ops.DevBuildStateIdle, Checkout: checkout}); !reflect.DeepEqual(idle, want) {
 		t.Errorf("idle read = %+v, want %+v", idle, want)
 	}
 
@@ -154,7 +155,7 @@ func TestRoutes_NoCheckout(t *testing.T) {
 	if !res.Refused || res.Reason != ops.ReasonDevBuildNoCheckout || res.Message == "" {
 		t.Errorf("start = %+v, want refused %s", res, ops.ReasonDevBuildNoCheckout)
 	}
-	if st := readBuild(t, h); st != (ops.DevBuildStatus{State: ops.DevBuildStateIdle}) {
+	if st := readBuild(t, h); !reflect.DeepEqual(st, ops.DevBuildStatus{State: ops.DevBuildStateIdle}) {
 		t.Errorf("read = %+v, want idle", st)
 	}
 }
