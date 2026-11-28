@@ -5,10 +5,12 @@
 //
 // The scan uses syntax to recognize literals and runtime arguments to SendKeys.
 // For possible constant expressions, go/types checks the package, loading its
-// imports only if it could not determine the value from local files.
+// imports only if it could not determine the value from local files. Imports come
+// from the compiler's export data (one `go list -export` per run).
 package deliverguard
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -16,13 +18,16 @@ import (
 	"go/parser"
 	"go/token"
 	"go/types"
+	"io"
 	"maps"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/elentok/gx/testutil/repofiles"
@@ -44,12 +49,53 @@ var allowed = map[string]string{
 	"nativerunner/pty_relay.go":      "the PTY person-input relay clears a lone i the vim probe typed",
 }
 
-// One file set and importer for the whole run: the source importer caches the
-// packages it has type-checked, so later packages import for free.
+// One file set and importer for the whole run: the importer caches the packages
+// it has loaded, so later packages import for free.
 var (
 	fset           = token.NewFileSet()
-	sharedImporter = importer.ForCompiler(fset, "source", nil)
+	sharedImporter = importer.ForCompiler(fset, "gc", openExport)
 )
+
+// exports maps an import path to its export data file. It lists the whole repo,
+// not the imports of one scan, so that one go list serves every scan in the run.
+// The fixture is named because "./..." leaves out testdata.
+var exports = sync.OnceValues(func() (map[string]string, error) {
+	return listExports("./...", "./deliverguard/testdata/keys")
+})
+
+// listExports builds the export data of the packages matching patterns, and of
+// their dependencies, from the repo root.
+func listExports(patterns ...string) (map[string]string, error) {
+	args := append([]string{"list", "-export", "-deps", "-f", "{{.ImportPath}}\t{{.Export}}"}, patterns...)
+	cmd := exec.Command("go", args...)
+	cmd.Dir = ".."
+	cmd.Env = os.Environ()
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("go list -export: %w\n%s", err, stderr.String())
+	}
+	files := map[string]string{}
+	for line := range strings.Lines(string(out)) {
+		if p, file, _ := strings.Cut(strings.TrimSuffix(line, "\n"), "\t"); file != "" {
+			files[p] = file
+		}
+	}
+	return files, nil
+}
+
+func openExport(importPath string) (io.ReadCloser, error) {
+	files, err := exports()
+	if err != nil {
+		return nil, err
+	}
+	file, ok := files[importPath]
+	if !ok {
+		return nil, fmt.Errorf("no export data for %q", importPath)
+	}
+	return os.Open(file)
+}
 
 var typeCalls = map[string]bool{"TypeText": true, "TypeTextBy": true, "TypePersonTextBy": true, "Paste": true}
 
@@ -115,6 +161,11 @@ func scanFiles(files map[string]string) (map[string][]string, error) {
 		info = checkTypes(list, nil)
 		for _, arg := range candidates {
 			if info.Types[arg].Value == nil {
+				// Asked here because checkTypes drops errors: a failed go list
+				// would otherwise turn every imported constant into a miss.
+				if _, err := exports(); err != nil {
+					return nil, err
+				}
 				info = checkTypes(list, sharedImporter)
 				break
 			}
@@ -313,6 +364,37 @@ func TestScan_ConstantInAnotherFile(t *testing.T) {
 	}
 	if len(got["x/b.go"]) != 1 {
 		t.Fatalf("found %v, want one call in x/b.go", got)
+	}
+}
+
+func TestScan_ConstantInAnImportedPackage(t *testing.T) {
+	got, err := scanFiles(map[string]string{
+		"x/a.go": "package x\nimport \"github.com/elentok/gx/deliverguard/testdata/keys\"\nfunc f(h any) { h.SendKeys(keys.Submit) }\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got["x/a.go"]) != 1 {
+		t.Fatalf("found %v, want one call in x/a.go", got)
+	}
+}
+
+func TestListExports_FailureCarriesStderr(t *testing.T) {
+	_, err := listExports("./deliverguard/testdata/missing")
+	if err == nil || !strings.Contains(err.Error(), "directory not found") {
+		t.Fatalf("got %v, want the go list stderr", err)
+	}
+}
+
+func TestScan_GoListFailureFailsTheScan(t *testing.T) {
+	old := exports
+	t.Cleanup(func() { exports = old })
+	broken := errors.New("go list broke")
+	exports = func() (map[string]string, error) { return nil, broken }
+
+	_, err := scan("x/x.go", "package x\nimport \"github.com/elentok/gx/deliverguard/testdata/keys\"\nfunc f(h any) { h.SendKeys(keys.Submit) }\n")
+	if !errors.Is(err, broken) {
+		t.Fatalf("got %v, want the go list error", err)
 	}
 }
 
