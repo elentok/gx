@@ -538,6 +538,8 @@ const optionB = (page: Page) => page.getByRole("button", { name: /Clamp the titl
 // The first bullet of ticket 01's question body.
 const QUESTION_BODY = "clamp the title to three lines and show the rest on a tap"
 const QUESTION_TITLE = "Should the queue card clamp a long question title"
+// `questionseed.Replacement`, what `replaceQuestion` asks.
+const REPLACED_TITLE = "Should the replaced question keep the old layout"
 
 test.describe("214. Answer page, history, note and Send", () => {
   test("a long question is answered on its own page", async ({ page, start }) => {
@@ -750,7 +752,28 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await page.setViewportSize({ width: 1100, height: 700 })
     })
 
-    // The fixture has no way to replace a question under an open page (story 23), so that step is not here.
+    await test.step("a replaced question opens a fresh form that keeps the note", async () => {
+      await openTicket(page, "02", "long-question-epic")
+      await expect(page.getByText("Keep the card as it is?").first()).toBeVisible()
+      await answer.click()
+      await expect(page).toHaveURL(/#\/answer\/demo:long-question-epic\/02$/)
+      await optionA(page).click()
+      await (await openNote(page)).fill("Typed before the replacement")
+      await page.getByRole("link", nav("← Ticket")).click()
+      await expect(page).toHaveURL(/#\/t\/demo:long-question-epic\/02$/)
+      await long.replaceQuestion(`${LONG}/02`)
+      await expect(page.getByText(REPLACED_TITLE).first()).toBeVisible()
+      await answer.click()
+      await expect(page).toHaveURL(/#\/answer\/demo:long-question-epic\/02$/)
+      await expect(answerPage(page).getByText(REPLACED_TITLE)).toBeVisible()
+      await expect(noteField(page)).toHaveValue("Typed before the replacement")
+      const options = answerPage(page).locator("button[data-answer]")
+      await expect(options).toContainText(["Keep the old layout", "Take the new layout"])
+      await expect(
+        answerPage(page).locator('button[data-answer][aria-pressed="true"]'),
+      ).toHaveCount(0)
+      await expect(page.getByText("This question was answered elsewhere")).toHaveCount(0)
+    })
 
     await test.step("answered and missing addresses", async () => {
       await page.evaluate((hash) => (location.hash = hash), `#/answer/${LONG}/01`)

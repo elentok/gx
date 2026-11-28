@@ -1,6 +1,6 @@
 // Package fixturectl finds the fixtures that are up and acts on them: the pid
-// and output files each one keeps in its root dir, and the `stop` and `open`
-// subcommands that read them.
+// and output files each one keeps in its root dir, and the `stop`, `open` and
+// `replace-question` subcommands that read them.
 package fixturectl
 
 import (
@@ -123,9 +123,9 @@ func stopFixture(target, worktree string, roots []string, signal func(pid int) e
 // findFixture returns the output of the one matching fixture. A fixture that is
 // still seeding has no output file yet: pause is called between looks until the
 // file appears, the fixture ends or timeout passes.
-func findFixture(target, worktree string, roots []string, timeout time.Duration, pause func()) (output.Output, error) {
+func findFixture(verb, target, worktree string, roots []string, timeout time.Duration, pause func()) (output.Output, error) {
 	var res output.Output
-	found, err := matches("open", target, worktree, roots)
+	found, err := matches(verb, target, worktree, roots)
 	if err != nil {
 		return res, err
 	}

@@ -24,7 +24,7 @@ func Open(target string) error {
 	if err != nil {
 		return err
 	}
-	info, err := findFixture(target, worktree, roots, openTimeout, func() { <-time.After(openPoll) })
+	info, err := findFixture("open", target, worktree, roots, openTimeout, func() { <-time.After(openPoll) })
 	if err != nil {
 		return err
 	}

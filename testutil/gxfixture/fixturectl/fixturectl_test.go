@@ -40,7 +40,7 @@ func TestFindFixture(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := findFixture(tt.target, "/w/mine", []string{base}, time.Minute, func() {
+			got, err := findFixture("open", tt.target, "/w/mine", []string{base}, time.Minute, func() {
 				t.Fatal("waited for an output file that is there, or for no fixture")
 			})
 			if tt.wantErr != nil {
@@ -79,7 +79,7 @@ func TestFindFixture_MissingOutput(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			base := t.TempDir()
 			writeRecord(t, base, "gxf1", `{"pid":11,"scenario":"ready","worktree":"/w/mine"}`)
-			got, err := findFixture("ready", "/w/mine", []string{base}, tt.timeout, func() { tt.pause(t, base) })
+			got, err := findFixture("open", "ready", "/w/mine", []string{base}, tt.timeout, func() { tt.pause(t, base) })
 			if tt.wantErr != "" {
 				if err == nil || !strings.Contains(err.Error(), tt.wantErr) {
 					t.Fatalf("err = %v, want %q", err, tt.wantErr)

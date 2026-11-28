@@ -2,7 +2,22 @@
 // rounds and the open question, as an agent's `gx tickets ask` writes them.
 package questionseed
 
-import "github.com/elentok/gx/tickets/ticketlog"
+import (
+	"errors"
+	"fmt"
+	"os"
+
+	"github.com/elentok/gx/tickets/ticketlog"
+)
+
+// Replacement is the question `gxfixture replace-question` asks. It offers a
+// choice, so a page that wrongly keeps an earlier pick has one to show.
+var Replacement = Question{
+	Summary: "Should the replaced question keep the old layout or take the new one?",
+	Text:    "The agent changed its mind while the page was open.",
+	Block:   "type: options\noptions:\n  - id: a\n    label: Keep the old layout\n  - id: b\n    label: Take the new layout\n",
+	Handoff: "I answered the old question and asked this one instead.",
+}
 
 // Question is the open question of a paused ticket, with its earlier rounds.
 type Question struct {
@@ -25,18 +40,50 @@ func Seed(ticketPath string, q Question) error {
 		if err != nil {
 			return err
 		}
-		ans := ticketlog.LogEvent{
-			Type: ticketlog.EventPauseAnswer, Source: ticketlog.SourceWeb, How: ticketlog.HowAnswer,
-			Question: ask.Seq, Choice: r.Choice, Note: r.Note,
-		}
-		if r.Choice == "" {
-			ans.Text = r.Reply
-		}
-		if _, err := ticketlog.AppendLog(ticketPath, ans); err != nil {
+		if err := answer(ticketPath, ask.Seq, r); err != nil {
 			return err
 		}
 	}
 	_, err := ticketlog.AppendLog(ticketPath, question(q.Summary, q.Text, q.Block, q.Handoff))
+	return err
+}
+
+// Replace answers the ticket's open question and asks next in its place. It
+// also adds a note to the ticket file: the server publishes a change only when
+// that file's bytes differ, never for the log alone. It writes nothing when no
+// question is open.
+func Replace(ticketPath string, next Question) error {
+	events, err := ticketlog.ReadLog(ticketPath)
+	if err != nil {
+		return err
+	}
+	open := ticketlog.OpenQuestion(events)
+	if open == nil {
+		return fmt.Errorf("%s has no open question to replace", ticketPath)
+	}
+	if err := answer(ticketPath, open.Seq, Round{Reply: "Replaced by the fixture."}); err != nil {
+		return err
+	}
+	if err := Seed(ticketPath, next); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(ticketPath, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteString("\nQuestion replaced by gxfixture.\n")
+	return errors.Join(err, f.Close())
+}
+
+func answer(ticketPath string, seq int, r Round) error {
+	ans := ticketlog.LogEvent{
+		Type: ticketlog.EventPauseAnswer, Source: ticketlog.SourceWeb, How: ticketlog.HowAnswer,
+		Question: seq, Choice: r.Choice, Note: r.Note,
+	}
+	if r.Choice == "" {
+		ans.Text = r.Reply
+	}
+	_, err := ticketlog.AppendLog(ticketPath, ans)
 	return err
 }
 

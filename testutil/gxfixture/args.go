@@ -1,6 +1,9 @@
 package main
 
-import "fmt"
+import (
+	"errors"
+	"fmt"
+)
 
 // opts is what the command line asked for, before the scenario is looked up.
 type opts struct {
@@ -11,6 +14,8 @@ type opts struct {
 	hold, shellEnv, hideCodex                   bool
 	// stop and open are the name or pid after that subcommand; empty without it.
 	stop, open string
+	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
+	replaceQuestion, ticket string
 }
 
 // parseArgs reads the flags and the positional scenario name. It does not look
@@ -26,6 +31,12 @@ func parseArgs(args []string) (opts, error) {
 			return opts{open: args[1]}, nil
 		}
 		return opts{stop: args[1]}, nil
+	}
+	if len(args) > 0 && args[0] == "replace-question" {
+		if len(args) != 3 {
+			return opts{}, errors.New("usage: gxfixture replace-question <scenario|pid> <project:epic/NN>")
+		}
+		return opts{replaceQuestion: args[1], ticket: args[2]}, nil
 	}
 	bools := map[string]*bool{"--hide-codex": &o.hideCodex, "--hold": &o.hold, "--env": &o.shellEnv}
 	values := map[string]*string{

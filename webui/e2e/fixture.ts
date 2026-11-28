@@ -129,6 +129,8 @@ export interface Fixture {
   cliInput(input: string, ...args: string[]): Promise<string>
   /** Like `cliEnv`, with `input` written to the command's stdin. */
   cliEnvInput(extra: Record<string, string>, input: string, ...args: string[]): Promise<string>
+  /** Answers the open question of a seeded ticket and asks a new one; open pages update at once. */
+  replaceQuestion(address: string): Promise<void>
   /** Lets the workers frozen by `start(scenario, { hold: true })` finish. */
   release(): Promise<void>
   /** Ends the fake background task's process (`live-task-gate*`), like a task that finishes. */
@@ -446,6 +448,12 @@ async function startFixture(
     cliInput: (input, ...args) => runWithInput(out.gx, args, env, input),
     cliEnvInput: (extra, input, ...args) =>
       runWithInput(out.gx, args, cliEnvWith(env, extra), input),
+    async replaceQuestion(address) {
+      // By pid, and from this process's directory: the command refuses another worktree's fixture.
+      await run(process.env.GX_E2E_GXFIXTURE!, ["replace-question", String(proc.pid), address], {
+        timeout: 30_000,
+      })
+    },
     async release() {
       await rm(out.hold_file, { force: true })
     },
