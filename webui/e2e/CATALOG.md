@@ -1205,12 +1205,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     stays through its own Restart agent and Resend lands the command once).
 - **`agents-commands-output.e2e.ts`:** **155. Command output in the chat, cut at 12 lines**;
   - **155. design page, with 159. /exit.**
-- **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once and Deny)**;
+- **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once on a
+  readable prompt; an unreadable one has only Screen, and Esc from it leaves Blocked)**;
   - **158. Allow once and Deny, readable Claude prompt; held rename of a Blocked chat; refused; ignored Allow key; Codex
     screen.** A Codex dialog, readable or not, shows no card and a notice with only Screen; `gx agents keys` leaves
     Blocked. A readable Claude prompt is answered through the question sheet (Yes or No
     plus Submit sends the option digit; the blocked notice is hidden). The notice stays only for prompts with no card:
-    Allow once, Deny and Screen for unreadable Claude text. The held rename shows the new name in the sidebar
+    unreadable Claude text gets only Screen (no Allow once, Deny or Close dialog), whose key bar reaches the session.
+    The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.
 - **`triage.e2e.ts`:** **199. Triage journey**

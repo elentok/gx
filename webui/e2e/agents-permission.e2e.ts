@@ -103,8 +103,6 @@ const askDialog = (question: string, ...options: string[]) => [
   "Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
 ]
 
-const NOT_APPROVABLE = "This request needs a real answer. Use the key bar in Screen."
-
 const plainBlocked = (s: SessionInfo) => !s.design && !s.queue && s.failure?.kind === "blocked"
 
 /** The seeded Blocked session whose permission prompt ends in `text`; "" is a prompt gx cannot read. */
@@ -135,6 +133,17 @@ const open = async (page: Page, hash: string) => {
   await expect(failure(page)).toBeVisible()
 }
 
+/** Opens a prompt gx cannot read. The notice shows Screen only before the read too, so wait for the read. */
+async function openUnreadable(page: Page, hash: string) {
+  const read = page.waitForResponse("**/v1/sessions/permission*")
+  await open(page, hash)
+  await (await read).finished()
+  await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
+}
+
+const screenKey = (page: Page, name: string) =>
+  screenDialog(page).getByRole("group", { name: "Keys" }).getByRole("button", { name, exact: true })
+
 /** Stops the page from learning anything new, so its notice outlives the Blocked state. */
 const freeze = (page: Page) => page.route("**/v1/snapshot*", () => new Promise(() => {}))
 
@@ -163,7 +172,7 @@ async function closeDialogTwice(
 
 // Hosts: 157 (Close dialog, Agents page; also covers 157 design page and 158 design page) and 158 (readable Claude prompt;
 // also covers 158 Allow once refused, Ignored Allow key, Codex hook and screen). Both run on agents-blocked.
-test("157. Close dialog, Agents page and design page; 158. design Allow once and Deny", async ({
+test("157. Close dialog, Agents page and design page; 158. design permission notices", async ({
   page,
   start,
 }) => {
@@ -201,18 +210,15 @@ test("157. Close dialog, Agents page and design page; 158. design Allow once and
   await leavesBlocked(fixture, design.id)
   await expect.poll(() => readSince(fixture, designConv, before)).toBe("\r")
 
-  // A prompt gx cannot read: Allow is refused, Deny works.
+  // A prompt gx cannot read: only the screen, where Esc leaves Blocked.
   await block(UNREADABLE)
   before = await fixture.input(designConv)
   // A fresh visit: the notice of the first prompt is still being replaced.
   await go(page, "#/epics")
-  await open(page, "#/d/demo:design-auto")
+  await openUnreadable(page, "#/d/demo:design-auto")
   await expect(failure(page)).not.toContainText("rg design-allow")
-  await expect(noticeButton(page, "Allow once")).toBeVisible()
-  await noticeButton(page, "Allow once").click()
-  await expect(failure(page).getByRole("alert")).toHaveText(NOT_APPROVABLE)
-  expect(await readSince(fixture, designConv, before)).toBe("")
-  await noticeButton(page, "Deny").click()
+  await noticeButton(page, "Screen").click()
+  await screenKey(page, "Esc").click()
   await leavesBlocked(fixture, design.id)
   await expect.poll(() => readSince(fixture, designConv, before)).toBe("\x1b")
 })
@@ -468,22 +474,15 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   expect(sent.startsWith("1")).toBe(true)
   expect(sent.split("held-name")).toHaveLength(2)
 
-  // Unreadable screen: no card, so the notice stays. Allow is refused and sends nothing, and the key bar reaches the fake.
+  // Unreadable screen: no card, so the notice stays with the screen only, and its key bar reaches the fake.
   const unreadable = await blockedAt(fixture, "claude", "")
   const unreadableConv = await conversationOf(fixture, unreadable.id)
   const unreadableBefore = await fixture.input(unreadableConv)
-  await open(page, `#/agents/${unreadable.id}`)
-  await noticeButton(page, "Allow once").click()
-  await expect(failure(page).getByRole("alert")).toHaveText(NOT_APPROVABLE)
-  expect(await stateOf(fixture, unreadable.id)).toBe("blocked")
-  expect(await readSince(fixture, unreadableConv, unreadableBefore)).toBe("")
+  await openUnreadable(page, `#/agents/${unreadable.id}`)
   // Any key leaves the session Blocked, and the notice (with the Screen dialog it owns) goes with it unless the page stops learning.
   await freeze(page)
   await noticeButton(page, "Screen").click()
-  await screenDialog(page)
-    .getByRole("group", { name: "Keys" })
-    .getByRole("button", { name: "Down", exact: true })
-    .click()
+  await screenKey(page, "Down").click()
   await expect.poll(() => readSince(fixture, unreadableConv, unreadableBefore)).toBe("\x1b[B")
   await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
   await page.unrouteAll({ behavior: "ignoreErrors" })

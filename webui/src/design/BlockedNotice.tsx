@@ -1,5 +1,5 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { PermissionKindPlan, type SessionFailure } from "../generated/server"
+import { PermissionKindPlan, PermissionKindPrompt, type SessionFailure } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { refusalText, useWrite } from "../useWrite"
 import { BannerFrame } from "./BannerFrame"
@@ -26,8 +26,6 @@ const NOTICES = {
     help: CLOSE_HELP,
     answers: ["Close dialog"],
   },
-  // Until the prompt is read there is only Screen, so nothing answers a dialog the person has not seen.
-  reading: { headline: ASKS_PERMISSION, help: GX_HELP, answers: [] },
   permission: {
     headline: ASKS_PERMISSION,
     help: "Allow once answers yes this time only. Deny declines.",
@@ -38,7 +36,8 @@ const NOTICES = {
     help: CLOSE_HELP,
     answers: ["Close dialog"],
   },
-  // The dialog on the screen is the only place to answer, so the headline says enough.
+  // The dialog on the screen is the only place to answer: a Codex approval, and a prompt that is
+  // not read yet or cannot be read. Nothing answers a dialog nobody has read.
   screenOnly: { headline: ASKS_PERMISSION, help: "", answers: [] },
 } satisfies Record<string, { headline: string; help: string; answers: Answer[] }>
 
@@ -76,16 +75,15 @@ export function BlockedNotice({
   onScreen: () => void
 }) {
   const asksPermission = why === "permission" && !screenOnly
-  const { loaded, permission } = usePermission(sessionId, asksPermission, readPermission)
-  const variant = screenOnly
-    ? "screenOnly"
-    : !asksPermission
+  const permission = usePermission(sessionId, asksPermission, readPermission)
+  const variant =
+    why !== "permission"
       ? why
-      : !loaded
-        ? "reading"
-        : permission?.kind === PermissionKindPlan
-          ? "plan"
-          : "permission"
+      : permission?.kind === PermissionKindPlan
+        ? "plan"
+        : permission?.kind === PermissionKindPrompt
+          ? "permission"
+          : "screenOnly"
   const { headline, help, answers } = NOTICES[variant]
   // An answer changes no Design state, so it skips the refresh and shows its refusal inline.
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })

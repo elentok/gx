@@ -60,6 +60,30 @@ func TestSessionPermission_ClaudeDialogs(t *testing.T) {
 	}
 }
 
+// The web offers only the screen for these, so a card must not answer them either.
+func TestSessionPermission_UnreadableDialogsListNoCard(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		waitingFor string
+		rows       []string
+	}{
+		"unreadable permission": {"permission prompt", []string{"something no one can read"}},
+		"slash picker":          {"dialog open", []string{"Select model", "❯ 1. Default", "  2. Opus", "Esc to cancel"}},
+		"startup dialog": {"dialog open", []string{
+			"Quick safety check: Is this a project you created or one you trust?", "",
+			"❯ No, exit", "  Yes, I trust this folder",
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startAskFixture(t, nil)
+			f.block(t, tc.waitingFor, tc.rows)
+			f.waitDialog(t, tc.waitingFor)
+			f.noCardFor(t)
+		})
+	}
+}
+
 func TestSessionPermission_CodexScreenOnly(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartCodexPermissionSession(t)

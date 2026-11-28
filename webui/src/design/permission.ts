@@ -32,6 +32,5 @@ export function usePermission(sessionId: string, enabled: boolean, read: FetchPe
       live = false
     }
   }, [sessionId, enabled])
-  const mine = done?.sessionId === sessionId ? done : undefined
-  return { loaded: !!mine, permission: mine?.value }
+  return done?.sessionId === sessionId ? done.value : undefined
 }

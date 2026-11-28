@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
@@ -447,10 +447,18 @@ test.each([
   )
 })
 
-test("an unreadable prompt shows a plain notice with the same buttons", async () => {
-  renderPermission(async () => ({ kind: "unreadable", text: "", request_id: "" }))
-  expect(await screen.findByText(/The session asks for permission/)).toBeTruthy()
-  expect(buttonsOf(region())).toEqual(["Screen", "Deny", "Allow once"])
+test.each<[string, FetchPermission]>([
+  ["an unreadable prompt", async () => ({ kind: "unreadable", text: "", request_id: "" })],
+  ["a read with no answer", async () => undefined],
+  ["a failed read", () => Promise.reject(new Error("offline"))],
+])("%s shows a plain notice with Screen only", async (_, fetch) => {
+  const read = vi.fn(fetch)
+  renderPermission(read)
+  await act(async () => {})
+  expect(read).toHaveBeenCalledTimes(1)
+  expect(region().textContent).toContain("The session asks for permission.")
+  expect(buttonsOf(region())).toEqual(["Screen"])
+  expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab/)
 })
 
 test("a plan approval offers Screen and Close dialog instead", async () => {
@@ -465,7 +473,6 @@ const unread: FetchPermission = () => new Promise(() => {})
 test.each([
   ["dialog", unread, "The session shows a dialog and waits for a key.", closeHelp],
   ["question", unread, "The session asks a question and waits for a key.", closeHelp],
-  ["permission", unread, "The session asks for permission.", "Open it in gx, Agents tab."],
   [
     "permission",
     prompt(),
@@ -481,6 +488,11 @@ test.each([
   )
   await screen.findByText(help)
   expect(screen.getByTestId("blocked-notice-text").textContent).toBe(`Blocked. ${headline}`)
+})
+
+test("an unread permission notice says it asks for permission and nothing else", () => {
+  renderPermission(unread)
+  expect(region().textContent).toBe("Blocked. The session asks for permission.Screen")
 })
 
 test("a Queue agent keeps Screen only and reads nothing", () => {
