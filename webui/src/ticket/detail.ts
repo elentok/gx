@@ -7,7 +7,9 @@ import { readPageCache, writePageCache } from "../pageCache"
 
 export type { TicketDetail }
 
-export type DetailResult<T = TicketDetail> = { kind: "ok"; detail: T } | { kind: "not-found" }
+export type DetailResult<T = TicketDetail> =
+  | { kind: "ok"; detail: T }
+  | { kind: "not-found"; message?: string }
 
 export type FetchDetail = (address: string) => Promise<DetailResult>
 
@@ -37,6 +39,8 @@ export const fetchDetail: FetchDetail = (address) =>
 export interface DetailState<T = TicketDetail> {
   detail: T | null
   notFound: boolean
+  /** What the not-found result said, if its fetcher keeps one. */
+  message?: string
   /** Where the shown detail came from: the page cache seed, or a fetch. */
   source: "cache" | "network"
   /** Re-reads the detail; call it after each POST. */
@@ -52,7 +56,19 @@ export function useTicketDetail(
   conn: Connection,
   fetcher: FetchDetail = fetchDetail,
 ): DetailState {
-  return useDetail(address, conn, fetcher, `${epicOfTicket(address)}/`, "ticket")
+  return useDetail(address, conn, fetcher, {
+    watchPrefix: `${epicOfTicket(address)}/`,
+    cacheKey: "ticket",
+  })
+}
+
+export interface DetailOptions {
+  /** The page also goes stale on an event whose address starts with this: an epic's tickets, a ticket's epic-mates. */
+  watchPrefix?: string
+  /** Names the sessionStorage entry that repaints this page after a reload. */
+  cacheKey?: string
+  /** Also stale on an event this accepts, for a page whose key is not the event's address. Must be stable. */
+  accepts?: (address: string | undefined, type: string, data: Record<string, unknown>) => boolean
 }
 
 // A failed fetch keeps the last detail on screen: the Offline strip says why it may be stale.
@@ -60,17 +76,14 @@ export function useDetail<T>(
   address: string,
   conn: Connection,
   fetcher: (address: string) => Promise<DetailResult<T>>,
-  // The page also goes stale on an event whose address starts with this: an epic's tickets, a ticket's epic-mates.
-  watchPrefix?: string,
-  // Names the sessionStorage entry that repaints this page after a reload.
-  cacheKey?: string,
-  // Also stale on an event this accepts, for a page whose key is not the event's address.
-  accepts?: (address: string | undefined, type: string, data: Record<string, unknown>) => boolean,
+  // Callers pass a new object on every render, so hooks depend on its fields, never on the object.
+  { watchPrefix, cacheKey, accepts }: DetailOptions = {},
 ): DetailState<T> {
   const [state, setState] = useState<{
     address: string
     detail: T | null
     notFound: boolean
+    message?: string
     source: "cache" | "network"
   }>(() => ({
     address,
@@ -93,7 +106,7 @@ export function useDetail<T>(
         setState(
           r.kind === "ok"
             ? { address, detail: r.detail, notFound: false, source: "network" }
-            : { address, detail: null, notFound: true, source: "network" },
+            : { address, detail: null, notFound: true, message: r.message, source: "network" },
         )
       },
       () => {},
@@ -131,6 +144,7 @@ export function useDetail<T>(
   return {
     detail: mine ? state.detail : null,
     notFound: mine && state.notFound,
+    message: mine ? state.message : undefined,
     source: state.source,
     refetch,
   }

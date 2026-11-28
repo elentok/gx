@@ -26,7 +26,6 @@ export function useEpicDetail(
     address,
     conn,
     fetcher ?? (archived ? fetchArchivedEpicDetail : fetchEpicDetail),
-    `${address}/`,
-    archived ? "archived-epic" : "epic",
+    { watchPrefix: `${address}/`, cacheKey: archived ? "archived-epic" : "epic" },
   )
 }

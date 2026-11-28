@@ -13,5 +13,5 @@ export function useTriage(
   conn: Connection,
   fetcher: FetchTriage = fetchTriage,
 ): DetailState<TriageView> {
-  return useDetail(project, conn, fetcher, undefined, "triage")
+  return useDetail(project, conn, fetcher, { cacheKey: "triage" })
 }

@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react"
+import { useCallback } from "react"
 import type { Connection } from "../connection"
 import { EventSessionSubagentChanged, fetchSubagentChat } from "../design/chat"
 import type { SessionChatResponse } from "../generated/server"
@@ -17,24 +17,14 @@ export function useSubagentChat(
   conn: Connection,
   fetcher: FetchSubagentChat = fetchSubagentChat,
 ) {
-  const message = useRef("")
-  const fetchOne = useCallback(async () => {
-    const r = await fetcher(sessionId, callId)
-    message.current = r.kind === "not-found" ? r.message : ""
-    return r
-  }, [fetcher, sessionId, callId])
+  const fetchOne = useCallback(() => fetcher(sessionId, callId), [fetcher, sessionId, callId])
   const accepts = useCallback(
     (address: string | undefined, type: string, data: Record<string, unknown>) =>
       address === sessionId && (type !== EventSessionSubagentChanged || data?.call === callId),
     [sessionId, callId],
   )
-  const state = useDetail<SessionChatResponse>(
-    `${sessionId}\n${callId}`,
-    conn,
-    fetchOne,
-    undefined,
-    undefined,
+  const state = useDetail<SessionChatResponse>(`${sessionId}\n${callId}`, conn, fetchOne, {
     accepts,
-  )
-  return { ...state, message: message.current }
+  })
+  return { ...state, message: state.message ?? "" }
 }

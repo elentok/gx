@@ -58,14 +58,7 @@ export const useSessionChat = (
     [sessionId, conn],
   )
   // The key is not the session id, or useDetail would refetch on the address match before it asks `accepts`.
-  return useDetail<SessionChatResponse>(
-    `chat\n${sessionId ?? ""}`,
-    conn,
-    fetchOne,
-    undefined,
-    undefined,
-    accepts,
-  )
+  return useDetail<SessionChatResponse>(`chat\n${sessionId ?? ""}`, conn, fetchOne, { accepts })
 }
 
 const roundCardOf = (chat: SessionChatResponse | null | undefined) =>
