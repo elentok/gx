@@ -99,8 +99,8 @@ type PermissionCard struct {
 	Tool        string `json:"tool,omitempty"`
 	Input       string `json:"input,omitempty"`
 	Description string `json:"description,omitempty"`
-	// Hint is set when the prompt cannot be approved from here; the card carries
-	// no approve action then.
+	// Hint is set when gx cannot approve the prompt; the card carries no approve
+	// action then, and the person answers on the agent's screen.
 	Hint string `json:"hint,omitempty"`
 }
 

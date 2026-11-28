@@ -153,7 +153,7 @@ func TestPermissionCard_NotApprovablePromptShowsTheHint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Permission == nil || d.Permission.Hint != "Approve it in the TUI" || d.Permission.RequestID != "" || d.Permission.Tool != "ExitPlanMode" {
+	if d.Permission == nil || d.Permission.Hint != "gx cannot approve this prompt." || d.Permission.RequestID != "" || d.Permission.Tool != "ExitPlanMode" {
 		t.Errorf("permission = %+v", d.Permission)
 	}
 	if slices.Contains(d.Actions, wire.ActionApprove) {

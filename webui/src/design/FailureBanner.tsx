@@ -53,9 +53,13 @@ export interface FailureActions {
   fetchScreen?: FetchScreen
 }
 
-/** A Codex approval is answered on the real dialog, so the web offers only the screen. */
+/**
+ * A Codex approval is answered on the real dialog, and so is a Queue prompt with no chat card:
+ * the web offers only the screen. An error is not a prompt, so it keeps its label.
+ */
 const isScreenOnly = (f: SessionFailure, s: SessionInfo) =>
-  f.kind === FailureKindBlocked && f.why === "permission" && s.harness === "codex"
+  f.kind === FailureKindBlocked &&
+  (s.queue ? f.why !== "error" : f.why === "permission" && s.harness === "codex")
 
 /** Why the session needs the person, with a button named after what they do about it. */
 export function FailureBanner({
@@ -138,8 +142,8 @@ export function FailureBanner({
       !(name === "Restore" && restoreHidden),
   )
   const screenOnly = isScreenOnly(failure, session)
-  // A Queue agent is answered by its queue, so its banner only reports. A Codex approval offers
-  // only the screen, so its notice shows there too.
+  // A Queue agent is answered by its queue, so it gets no answers here. A prompt that is only
+  // answered on the screen shows the notice with Screen alone.
   const why =
     failure.kind === FailureKindBlocked &&
     (!session.queue || screenOnly) &&
@@ -171,7 +175,7 @@ export function FailureBanner({
               {failure.label}
             </Text>
             {failure.text && <Text fontSize="sm">{failure.text}</Text>}
-            {failure.kind === FailureKindBlocked && (
+            {failure.kind === FailureKindBlocked && !session.queue && (
               <Text fontSize="sm" color="text.muted">
                 {GX_HELP}
               </Text>

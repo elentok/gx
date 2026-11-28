@@ -48,7 +48,7 @@ func actionInfo(actions []string) map[string]wire.ActionInfo {
 	return out
 }
 
-const permissionHint = "Approve it in the TUI"
+const permissionHint = "gx cannot approve this prompt."
 
 // Detail serves one ticket's detail.
 func (s *Epics) Detail(w http.ResponseWriter, r *http.Request) {

@@ -82,6 +82,9 @@ func TestQueueAgentRows_BlockedAgentKeepsItsRow(t *testing.T) {
 		rows := rigs.QueueRows(t, h)
 		return len(rows) == 1 && rows[0].Status.State == wire.SessionBlocked
 	})
+	if f := rigs.QueueRows(t, h)[0].Failure; f == nil || f.Kind != wire.FailureKindBlocked {
+		t.Errorf("failure = %+v, want a blocked failure", f)
+	}
 }
 
 func TestQueueAgentRows_RowLeavesWhenTheRunFinishes(t *testing.T) {

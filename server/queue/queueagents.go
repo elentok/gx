@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/tickets"
@@ -80,6 +81,7 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 		// A rate-limit hold wins over the block, and so does its lack of a kind.
 		if info.Status.State == wire.SessionBlocked {
 			info.Status.Kind = st.BlockedKind
+			info.Failure = BlockedFailure(info.Status)
 		}
 	}
 	if tokens := q.host.ContextTokens(t.Agent, t.Cwd, t.Session.SessionID, info.Status.State); tokens > 0 {
@@ -87,6 +89,15 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 		info.ContextCeiling = agent.SmartZoneCeiling
 	}
 	return info, true
+}
+
+// BlockedFailure is the failure of a session in the Blocked state.
+func BlockedFailure(status wire.SessionStatus) *wire.SessionFailure {
+	f := &wire.SessionFailure{Kind: wire.FailureKindBlocked, Why: status.Kind, Label: "Waiting at a prompt in the terminal"}
+	if status.Kind == string(harness.BlockedError) {
+		f.Label, f.Text = "Agent hit an error", status.Message
+	}
+	return f
 }
 
 // queueAgentState maps a run's live state to a session state. The hold lives

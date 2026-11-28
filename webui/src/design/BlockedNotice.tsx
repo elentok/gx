@@ -36,8 +36,7 @@ const NOTICES = {
     help: CLOSE_HELP,
     answers: ["Close dialog"],
   },
-  // The dialog on the screen is the only place to answer: a Codex approval, and a prompt that is
-  // not read yet or cannot be read. Nothing answers a dialog nobody has read.
+  // A prompt that is not read yet or cannot be read: nothing answers a dialog nobody has read.
   screenOnly: { headline: ASKS_PERMISSION, help: "", answers: [] },
 } satisfies Record<string, { headline: string; help: string; answers: Answer[] }>
 
@@ -84,7 +83,10 @@ export function BlockedNotice({
         : permission?.kind === PermissionKindPrompt
           ? "permission"
           : "screenOnly"
-  const { headline, help, answers } = NOTICES[variant]
+  // The dialog on the screen is then the only place to answer, so the headline says enough.
+  const { headline, help, answers } = screenOnly
+    ? { headline: NOTICES[why].headline, help: "", answers: [] }
+    : NOTICES[variant]
   // An answer changes no Design state, so it skips the refresh and shows its refusal inline.
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
   const problem = refusal ? refusalText(refusal) : error

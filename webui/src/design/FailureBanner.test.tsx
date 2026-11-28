@@ -503,6 +503,18 @@ test("a Queue agent keeps Screen only and reads nothing", () => {
 })
 
 test.each([
+  ["permission", "The session asks for permission."],
+  ["question", "The session asks a question and waits for a key."],
+  ["dialog", "The session shows a dialog and waits for a key."],
+  ["error", "Waiting at a prompt in the terminal"],
+])("a Queue agent's %s block offers the screen only", (why, headline) => {
+  renderBanner(blockedOn(why, true), vi.fn<PostKeys>())
+  expect(region().textContent).toContain(headline)
+  expect(buttonsOf(region())).toEqual(["Screen"])
+  expect(region().textContent).not.toMatch(/TUI|Agents tab|Close dialog|Allow once/)
+})
+
+test.each([
   ["not-approvable", /key bar/],
   ["not-delivered", /did not reach/],
   ["request-changed", /something else/],

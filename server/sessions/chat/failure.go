@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
 )
@@ -30,10 +31,7 @@ func (m Meta) StatusFailure() *wire.SessionFailure {
 	case wire.SessionRateLimited:
 		return &wire.SessionFailure{Kind: wire.FailureKindRateLimit, Label: "Rate limited", Text: m.Status.Message}
 	case wire.SessionBlocked:
-		if m.Status.Kind == string(harness.BlockedError) {
-			return &wire.SessionFailure{Kind: wire.FailureKindBlocked, Why: m.Status.Kind, Label: "Agent hit an error", Text: m.Status.Message}
-		}
-		return &wire.SessionFailure{Kind: wire.FailureKindBlocked, Why: m.Status.Kind, Label: "Waiting at a prompt in the terminal"}
+		return queue.BlockedFailure(m.Status)
 	}
 	return nil
 }

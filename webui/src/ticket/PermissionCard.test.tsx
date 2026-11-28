@@ -150,7 +150,11 @@ test("a prompt with no request id and no hint offers only Show screen", () => {
   const onShowScreen = vi.fn()
   const screenOnly: Card = { request_id: "", description: "rg foo" }
   renderThemed(
-    <PermissionCard detail={withCard(screenOnly)} post={ok} onShowScreen={onShowScreen} />,
+    <PermissionCard
+      detail={{ ...withCard(screenOnly), has_screen: true }}
+      post={ok}
+      onShowScreen={onShowScreen}
+    />,
   )
   expect(screen.getByText("rg foo")).toBeTruthy()
   expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual(["Show screen"])
@@ -159,14 +163,18 @@ test("a prompt with no request id and no hint offers only Show screen", () => {
   expect(onShowScreen).toHaveBeenCalled()
 })
 
-test("an unsupported dialog shows the TUI hint with no buttons", () => {
+test.each([
+  [true, ["Show screen"]],
+  [false, []],
+])("a prompt gx cannot approve (has screen %s) offers %j", (has_screen, buttons) => {
   const hinted: Card = {
     request_id: "",
     description: "Plan approval",
-    hint: "Approve it in the TUI",
+    hint: "gx cannot approve this prompt.",
   }
-  renderThemed(<PermissionCard detail={withCard(hinted)} post={ok} />)
-  expect(screen.getByText("Approve it in the TUI")).toBeTruthy()
-  expect(screen.queryAllByRole("button")).toHaveLength(0)
+  renderThemed(<PermissionCard detail={{ ...withCard(hinted), has_screen }} post={ok} />)
+  expect(screen.getByText("Plan approval")).toBeTruthy()
+  expect(screen.getByText("gx cannot approve this prompt.")).toBeTruthy()
+  expect(screen.queryAllByRole("button").map((b) => b.textContent)).toEqual(buttons)
   expect(screen.queryByLabelText("Note for Deny (optional)")).toBeNull()
 })

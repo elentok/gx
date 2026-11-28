@@ -7,8 +7,8 @@ import { PromptBox } from "../ui/expandable-text/PromptBox"
 import { postDecision, type Decision, type PostDecision } from "./permission"
 
 // The pending permission prompt of a blocked agent. Only Allow once and Deny: a standing
-// permission is never granted from here. A hint means the prompt can only be approved in the TUI.
-// With neither a request ID nor a hint, the person answers on the agent's screen.
+// permission is never granted from here. With no request ID gx cannot approve the prompt, so
+// the person answers on the agent's screen, when the ticket has one.
 export function PermissionCard({
   detail,
   post = postDecision,
@@ -86,12 +86,13 @@ export function PermissionCard({
         </Code>
       )}
       {error && <Text role="alert">{error}</Text>}
-      {card.hint ? (
-        <Text color="fg.muted">{card.hint}</Text>
-      ) : !card.request_id ? (
-        <Box>
-          <Button onClick={onShowScreen}>Show screen</Button>
-        </Box>
+      {card.hint && <Text color="fg.muted">{card.hint}</Text>}
+      {!card.request_id ? (
+        detail.has_screen && (
+          <Box>
+            <Button onClick={onShowScreen}>Show screen</Button>
+          </Box>
+        )
       ) : (
         <>
           <PromptBox
