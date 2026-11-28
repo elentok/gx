@@ -88,6 +88,7 @@ func (t *tui) handleControl(c Control) error {
 			waitingFor = "permission prompt"
 		}
 		t.dialog = c.Dialog
+		t.finishOnAllow = c.FinishOnAllow
 		return t.setStatus(StatusWaiting, waitingFor)
 	case ActionStall:
 		t.stalled = true
@@ -157,6 +158,10 @@ func (t *tui) handleControl(c Control) error {
 }
 
 func (t *tui) setStatus(status, waitingFor string) error {
+	if status != StatusWaiting {
+		// A block dismissed by Esc or a control must not mark the next dialog.
+		t.finishOnAllow = false
+	}
 	t.pid.Status = status
 	t.pid.WaitingFor = waitingFor
 	t.pid.StatusUpdatedAt = time.Now().UnixMilli()

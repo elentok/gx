@@ -173,6 +173,9 @@ func (t *tui) submit() error {
 			return nil
 		}
 		// Enter picks the dialog's first option, "Yes".
+		if t.finishOnAllow {
+			return t.setStatus(StatusIdle, "")
+		}
 		return t.setStatus(StatusBusy, "")
 	}
 	return nil
@@ -410,7 +413,8 @@ func (t *tui) work(cfg WorkerConfig, address string) {
 		// block it: the state is a paused open question with a blocked live agent.
 		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
 		WaitTicketLeavesClaimed(cfg, address, exitAfterAskLimit)
-		_ = SendControl(t.ctlPath, Control{Action: ActionBlock, WaitingFor: "permission prompt", Dialog: BashPermissionDialog(PermissionCommand)})
+		// The asking turn is over, so allowing the prompt leaves nothing to run.
+		_ = SendControl(t.ctlPath, Control{Action: ActionBlock, WaitingFor: "permission prompt", Dialog: BashPermissionDialog(PermissionCommand), FinishOnAllow: true})
 		return
 	}
 	if StartsBackgroundTask(cfg.Behaviour[address]) {

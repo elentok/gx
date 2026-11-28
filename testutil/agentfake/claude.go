@@ -118,6 +118,9 @@ type Control struct {
 	// of its bare "Do you want to proceed?" prompt, for a test that needs a
 	// dialog claudeui can parse.
 	Dialog []string `json:"dialog,omitempty"`
+	// FinishOnAllow makes Enter on the ActionBlock dialog of the TUI fake leave
+	// it idle instead of busy, for a block that interrupts no turn.
+	FinishOnAllow bool `json:"finish_on_allow,omitempty"`
 	// Code is the ActionExit exit code of the TUI fake and the fake program.
 	Code int `json:"code,omitempty"`
 	// State, Kind and Message are the OSC 7501 report an ActionReport makes

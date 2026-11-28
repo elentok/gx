@@ -789,8 +789,15 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await expect(answer).toBeVisible()
       await permission.getByRole("button", nav("Allow once")).click()
       await expect(permission).toHaveCount(0)
-      // The send after the approval is not asserted: the fake agent stays busy and refuses it (Spec deviations).
-      await expect(answer).toBeVisible()
+    })
+
+    await test.step("the send after the approval answers the question", async () => {
+      await answer.click()
+      await expect(page).toHaveURL(/#\/answer\/demo:permission-epic\/01$/)
+      await expect(noteField(page)).toHaveValue("Answer while blocked")
+      await sendAnswer(page).click()
+      await expect(page).toHaveURL(/#\/t\/demo:permission-epic\/01$/)
+      await expect(page.getByRole("group", { name: "Answered question" })).toBeVisible()
     })
   })
 })

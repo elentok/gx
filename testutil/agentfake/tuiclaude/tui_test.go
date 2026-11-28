@@ -740,6 +740,30 @@ func TestTUIClaude_IgnoreAllowKeepsTheDialogOpen(t *testing.T) {
 	}
 }
 
+func TestTUIClaude_AllowEndsTheBlockOnlyWithFinishOnAllow(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		finishOnAllow bool
+		want          string
+	}{
+		{"finish on allow", true, StatusIdle},
+		{"default", false, StatusBusy},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := startTUIFake(t, tuiLaunchArgs)
+			f.waitStatus(StatusIdle, "")
+			f.control(Control{Action: ActionBlock, FinishOnAllow: tc.finishOnAllow, Dialog: BashPermissionDialog("ls")})
+			f.waitStatus(StatusWaiting, "permission prompt")
+			f.typeLine("")
+			f.waitStatus(tc.want, "")
+			f.waitFor("the dialog off the screen", func() bool {
+				screen := f.screen.String()
+				return !strings.Contains(screen[strings.LastIndex(screen, "\x1b[2J"):], "Do you want to proceed?")
+			})
+		})
+	}
+}
+
 func TestTUIClaude_CtrlCEndsTheTurnAndRestoresThePrompt(t *testing.T) {
 	f := startTUIFake(t, tuiLaunchArgs)
 	f.waitStatus(StatusIdle, "")

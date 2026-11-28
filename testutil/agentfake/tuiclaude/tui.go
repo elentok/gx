@@ -50,6 +50,8 @@ type tui struct {
 	commandOutput *string
 	// ignoreAllow makes Enter leave a dialog open.
 	ignoreAllow bool
+	// finishOnAllow makes Enter on the current ActionBlock dialog end in idle.
+	finishOnAllow bool
 	// quit ends the fake cleanly after the current input, as /exit does.
 	quit bool
 	// dialog replaces the default waiting rows while set by ActionBlock.

@@ -102,7 +102,8 @@ const (
 	// options carry consequences.
 	BehaviourAskOptions = "ask-options"
 	// BehaviourAskPermission asks like BehaviourAskOptions, then blocks on a Bash
-	// permission prompt once the ticket is paused. Only the Claude TUI fake blocks.
+	// permission prompt once the ticket is paused; allowing it leaves the agent
+	// idle. Only the Claude TUI fake blocks.
 	BehaviourAskPermission = "ask-permission"
 	// BehaviourWriteAsk leaves an uncommitted file in the worktree and asks. A
 	// relaunch that still sees the file finishes the ticket instead, so the
