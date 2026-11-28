@@ -128,7 +128,10 @@ import (
 //
 // Dev build card flow (+1): the spec asks for flow A; card place, 390px layout, a held restart check, Dev mode and a
 // checkout-less server need a real server and browser; RestartDialog.test.tsx covers each rule alone.
-const maxFlows = 180
+//
+// Dev build run flow (+1): the spec asks for flow B; a real build that outlives the dialog and a reload, and two pages
+// following it over SSE, need a real server and browser; the vitest tests cover each label alone.
+const maxFlows = 181
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

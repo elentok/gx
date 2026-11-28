@@ -13,7 +13,8 @@ const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildStart) {
   const conn = useContext(ConnectionContext)
   const dev = useDev()
-  const [read, setRead] = useState<{ status?: DevBuildStatus; error?: string }>({})
+  // `readAt` is on the monotonic clock: when `status` arrived.
+  const [read, setRead] = useState<{ status?: DevBuildStatus; readAt?: number; error?: string }>({})
   const [message, setMessage] = useState<string>()
   const [starting, setStarting] = useState(false)
   const fetcher = useLatest(fetchBuild)
@@ -29,8 +30,11 @@ export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildS
       setRead(next)
     }
     fetcher.current().then(
-      (status) => apply(() => ({ status })),
-      (e) => apply((prev) => ({ status: prev.status, error: errorText(e) })),
+      (status) => {
+        const readAt = performance.now()
+        apply(() => ({ status, readAt }))
+      },
+      (e) => apply((prev) => ({ ...prev, error: errorText(e) })),
     )
   }, [])
 
@@ -70,14 +74,16 @@ export function useDevBuild(fetchBuild: FetchDevBuild, startBuild: PostDevBuildS
     }
   }
 
-  const { status, error } = read
-  const running = status?.state === "running"
+  const { status, readAt = 0, error } = read
+  const running =
+    status?.state === "running" ? { durationMs: status.duration_ms ?? 0, readAt } : undefined
   return {
-    visible: status ? !!status.checkout || running : dev.has_checkout,
+    visible: status ? !!status.checkout || !!running : dev.has_checkout,
     checkout: status ? status.checkout : dev.checkout,
     readError: error,
     message,
-    disabled: !status || !!error || running || starting,
+    running,
+    disabled: !status || !!error || starting,
     start,
   }
 }

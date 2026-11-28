@@ -183,14 +183,14 @@ export function RestartDialog({
           <Button
             data-mock-part="restart-button"
             tone={anyway ? "deadlocked" : "running"}
-            disabled={!report || !!disabledError || sending}
+            disabled={!report || !!disabledError || sending || !!devBuild.running}
             onClick={click}
           >
             {sending && <Spinner size="sm" />}
             {anyway ? "Restart anyway" : "Restart"}
           </Button>
           <Button data-mock-part="close-button" emphasis="ghost" onClick={onClose}>
-            Cancel
+            {devBuild.running ? "Close" : "Cancel"}
           </Button>
         </Box>
       )}

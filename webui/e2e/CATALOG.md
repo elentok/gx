@@ -999,7 +999,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **173. Failed start and Migration block**;
   - **161. Server migrates on start.**
 - **`dev-build.e2e.ts`** (scenario `dev-build`): **223. Dev build card** (the card's place and checkout path, 390 px,
-  Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`).
+  Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`);
+  - **224. Dev build runs** (two pages follow one build through close, reload and a failing dry run; a second start
+    answers `build-running`).
 
 ## Agents tab (`agents-*`, shared helpers in `agentsKit.ts`)
 

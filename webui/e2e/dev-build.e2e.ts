@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { expect, test, type Fixture } from "./fixture"
+import { expect, nav, test, type Fixture } from "./fixture"
 import { dialog, openDialog, passing, restartButton } from "./restart-helpers"
 
 const buildButton = (page: Page) => dialog(page).getByRole("button", { name: "Build", exact: true })
@@ -25,6 +25,27 @@ async function closeDialog(page: Page) {
 }
 
 const box = async (l: Locator) => (await l.boundingBox())!
+
+const buildingLine = (page: Page) => dialog(page).getByText(/Building\.\.\. \d+:\d\d$/)
+
+/** The seconds the running line shows. */
+async function buildingSeconds(page: Page) {
+  await expect(buildingLine(page)).toBeVisible()
+  const [, m, s] = (await buildingLine(page).textContent())!.match(/(\d+):(\d\d)/)!
+  return Number(m) * 60 + Number(s)
+}
+
+async function expectRunning(page: Page) {
+  await expect(buildingLine(page)).toBeVisible()
+  await expect(restartButton(page)).toBeDisabled()
+  await expect(dialog(page).getByRole("button", nav("Close"))).toBeVisible()
+}
+
+async function expectEnded(page: Page) {
+  await expect(buildingLine(page)).toHaveCount(0)
+  await expect(dialog(page).getByRole("button", nav("Cancel"))).toBeVisible()
+  await expect(restartButton(page)).toBeEnabled()
+}
 
 // Needs the real routes, events and fake `make` behind the dialog and a browser's layout at phone width;
 // RestartDialog.test.tsx covers each card rule alone.
@@ -112,5 +133,68 @@ test("223. Dev build card", async ({ page, start }) => {
     const run = await bare.cliStart("server", "build", "--json").done
     expect(run.code).not.toBe(0)
     expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "no-checkout" })
+  })
+})
+
+// The server owns the build across a closed dialog, a reload and a second page that follows it over
+// SSE; RestartDialog.test.tsx covers each label alone.
+test("224. Dev build runs", async ({ page, context, start }) => {
+  const fixture = await start("dev-build", { reloads: 1 })
+  const second = await context.newPage()
+  await second.goto(new URL(page.url()).origin)
+  let seen = 0
+
+  await test.step("both pages follow a build started on one", async () => {
+    await openDialog(page)
+    await openDialog(second)
+    await expect(buildButton(second)).toBeEnabled()
+    await buildButton(page).click()
+    await expectRunning(page)
+    await expectRunning(second)
+    const first = await buildingSeconds(page)
+    await expect.poll(() => buildingSeconds(page)).toBeGreaterThan(first)
+    seen = await buildingSeconds(page)
+  })
+
+  await test.step("the build survives a closed dialog and a reload", async () => {
+    await dialog(page).getByRole("button", nav("Close")).click()
+    await expect(dialog(page)).toHaveCount(0)
+    await openDialog(page)
+    await expectRunning(page)
+    expect(await buildingSeconds(page)).toBeGreaterThanOrEqual(seen)
+    seen = await buildingSeconds(page)
+
+    await page.reload()
+    await openDialog(page)
+    await expectRunning(page)
+    expect(await buildingSeconds(page)).toBeGreaterThanOrEqual(seen)
+    expect(await buildState(fixture)).toBe("running")
+    const run = await fixture.cliStart("server", "build", "--json").done
+    expect(JSON.parse(run.stdout)).toMatchObject({ refused: true, reason: "build-running" })
+  })
+
+  await test.step("Restart anyway stays off too", async () => {
+    const check = JSON.parse(passing("fixture-next"))
+    Object.assign(check.projects[0], { ok: false, error: "boom" })
+    await closeDialog(page)
+    await fixture.setRestartControl("check.json", JSON.stringify(check))
+    await openDialog(page)
+    await expect(dialog(page).getByRole("button", nav("Restart anyway"))).toBeDisabled()
+    await expectRunning(page)
+  })
+
+  await test.step("both pages change when the build ends", async () => {
+    await fixture.setBuildControl("make.exit", "0")
+    await expectEnded(page)
+    await expectEnded(second)
+  })
+
+  await test.step("a new build shows on the other page", async () => {
+    await fixture.clearBuildControl("make.exit")
+    await buildButton(second).click()
+    await expectRunning(page)
+    await expectRunning(second)
+    await fixture.setBuildControl("make.exit", "0")
+    await expectEnded(page)
   })
 })

@@ -185,14 +185,6 @@ describe("RestartDialog Dev build card", () => {
     expect(buildButton().disabled).toBe(false)
   })
 
-  it("keeps Build off while a build runs", async () => {
-    const { findByText, buildButton } = openCard({
-      fetchBuild: () => Promise.resolve(build({ state: "running" })),
-    })
-    await findByText("Dev build")
-    expect(buildButton().disabled).toBe(true)
-  })
-
   it("hides the card in the Restarting view", async () => {
     const { findByText, findByRole, queryByText } = openCard()
     await findByText("Dev build")
@@ -312,6 +304,85 @@ describe("RestartDialog Dev build card", () => {
     expect(queryByText("/first")).toBeNull()
     await act(async () => reads[2]!.resolve(build({ checkout: "/third" })))
     await findByText("/third")
+  })
+})
+
+describe("RestartDialog during a Dev build", () => {
+  const running = (ms: number) => build({ state: "running", duration_ms: ms })
+  const failedDryRun = report({
+    projects: [{ name: "p", ok: false, error: "boom", files: [], pending: 1 }],
+  })
+
+  /** Opens the dialog on fake build timers and waits for its first reads. */
+  async function openRunning(
+    first: DevBuildStatus,
+    props: Partial<Parameters<typeof RestartDialog>[0]> = {},
+  ) {
+    // setTimeout stays real, so React and Testing Library keep working.
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "performance", "Date"] })
+    let status = first
+    const ui = openCard({ fetchBuild: () => Promise.resolve(status), ...props })
+    await act(async () => {})
+    const advance = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
+    const answer = (next: DevBuildStatus) => {
+      status = next
+      return ui.emit(EventDevBuildChanged)
+    }
+    const button = (name: string) => ui.getByRole("button", { name }) as HTMLButtonElement
+    return { ...ui, advance, answer, button }
+  }
+
+  it("counts from the read's elapsed time on the monotonic clock only", async () => {
+    const { advance, answer, getByText } = await openRunning(running(42_900))
+    getByText("Building... 0:42")
+    vi.setSystemTime(Date.now() + 3_600_000)
+    await advance(2_000)
+    getByText("Building... 0:44")
+    // A newer read resets the base.
+    await answer(running(10_000))
+    getByText("Building... 0:10")
+    await advance(1_000)
+    getByText("Building... 0:11")
+  })
+
+  it("keeps counting minutes past 59", async () => {
+    const { getByText } = await openRunning(running(3_665_000))
+    getByText("Building... 61:05")
+  })
+
+  it.each([
+    ["Restart", report()],
+    ["Restart anyway", failedDryRun],
+  ])("keeps %s off and offers Close until the build ends", async (name, r) => {
+    const { answer, button, queryByRole, queryByText } = await openRunning(running(0), {
+      check: () => Promise.resolve(r),
+    })
+    expect(button(name).disabled).toBe(true)
+    expect(button("Close").disabled).toBe(false)
+    expect(queryByRole("button", { name: "Cancel" })).toBeNull()
+    await answer(build({ state: "done" }))
+    expect(button(name).disabled).toBe(false)
+    expect(button("Cancel").disabled).toBe(false)
+    expect(queryByRole("button", { name: "Close" })).toBeNull()
+    expect(button("Build")).toBeTruthy()
+    expect(queryByText(/Building/)).toBeNull()
+  })
+
+  it("shows Cancel build enabled, and it starts nothing", async () => {
+    const startBuild = vi.fn(buildStarted)
+    const { button, queryByRole } = await openRunning(running(0), { startBuild })
+    expect(button("Cancel build").disabled).toBe(false)
+    expect(queryByRole("button", { name: "Build" })).toBeNull()
+    fireEvent.click(button("Cancel build"))
+    expect(startBuild).not.toHaveBeenCalled()
+  })
+
+  it.each(["the build ends", "the dialog closes"])("stops the timer when %s", async (how) => {
+    const { answer, unmount } = await openRunning(running(0))
+    expect(vi.getTimerCount()).toBe(1)
+    if (how === "the build ends") await answer(build({ state: "done" }))
+    else unmount()
+    expect(vi.getTimerCount()).toBe(0)
   })
 })
 
