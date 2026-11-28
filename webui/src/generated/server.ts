@@ -562,11 +562,16 @@ export const RunAgentLost = "agent-lost";
  */
 export const RunAgentGoneAfterRestart = "agent-gone-after-restart";
 export const RunRelaunched = "relaunched";
+/**
+ * RunReleased is a run whose agent reported its ticket blocked; the ticket
+ * went back in the queue behind the blocker.
+ */
+export const RunReleased = "released-blocked";
 export const RunCancelled = "cancelled";
 /**
  * Outcomes of a run line.
  */
-export type Run = typeof RunMerged | typeof RunMergedNoCommits | typeof RunPaused | typeof RunStartedOver | typeof RunRunning | typeof RunAgentLost | typeof RunAgentGoneAfterRestart | typeof RunRelaunched | typeof RunCancelled;
+export type Run = typeof RunMerged | typeof RunMergedNoCommits | typeof RunPaused | typeof RunStartedOver | typeof RunRunning | typeof RunAgentLost | typeof RunAgentGoneAfterRestart | typeof RunRelaunched | typeof RunReleased | typeof RunCancelled;
 export const StartNewSession = "new-session";
 export const StartSameSession = "same-session";
 /**

@@ -466,6 +466,11 @@ Other outcomes gx writes:
 - **`paused`, class `repair`** — something needs human judgment before work can continue (e.g. a
   crashed iteration, a handle mismatch, repeated launch failures `retry-exhausted`, a
   pause/re-claim loop `spinning`, lost commits).
+- **released, back to `open`** — a sibling's work has not merged yet and the agent committed nothing. The
+  agent reverts uncommitted changes, runs `gx tickets block <addr> --on <addr>` and ends its turn.
+  gx adds the blocker to `blocked_by`, removes the iteration worktree and branch, and claims the
+  ticket again once the blocker is done. An iteration that still holds commits or changes pauses
+  instead, with nothing removed.
 
 A ticket finished with zero commits must also pass `--commitless true` in the same `set` call, or it
 reads as a stalled agent rather than an intentional no-op finish.

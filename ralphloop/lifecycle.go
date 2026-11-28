@@ -33,10 +33,13 @@ func ticketAddress(t tickets.Ticket) string {
 }
 
 // FinishOutcome is how a finished iteration ended without an error: the ticket
-// merged, or it paused with a status and kind. A failed finish is the error
-// return of FinishIteration, never an outcome.
+// merged, was released, or paused with a status and kind. A failed finish is the
+// error return of FinishIteration, never an outcome.
 type FinishOutcome struct {
 	Merged bool
+	// Released is a blocked claim given back: the ticket is open again behind its
+	// blocker, with no worktree, branch or session.
+	Released bool
 	// Cancelled is a commitless attempt closed as cancelled by a finish check:
 	// neither merged nor paused. Reason is why.
 	Cancelled bool
@@ -240,6 +243,9 @@ func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane stri
 	}
 	sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 	err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
+	if errors.Is(err, errClaimReleased) {
+		return FinishOutcome{Released: true}, nil
+	}
 	var built *builtAwaitingMergeError
 	if err != nil && !errors.As(err, &built) {
 		return FinishOutcome{}, err
@@ -550,13 +556,17 @@ func stallNudgeText(d deps.Deps, o OneIteration, w IterationWorktree, s agentrun
 }
 
 // agentReported reports whether the ticket carries an agent report: a question
-// (paused (answer)) or a finished report.
+// (paused (answer)), a finished report or a block report.
 func agentReported(ticketPath string) (bool, error) {
 	t, err := schema.ParseTicket(ticketPath)
 	if err != nil {
 		return false, fmt.Errorf("reading ticket for stall check: %w", err)
 	}
-	return t.IterationStatus == schema.IterationStatusFinished || t.IterationStatus == schema.IterationStatusAsking, nil
+	switch t.IterationStatus {
+	case schema.IterationStatusFinished, schema.IterationStatusAsking, schema.IterationStatusBlocked:
+		return true, nil
+	}
+	return false, nil
 }
 
 // mergeBuilt merges a built iteration that was waiting on the merge queue.

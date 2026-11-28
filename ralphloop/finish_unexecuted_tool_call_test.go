@@ -33,9 +33,9 @@ func finishFixture(t *testing.T) (scratchDir, path string) {
 // driveIteration runs the fixture ticket through the path the server drives:
 // PrepareIteration, launch, WaitIterationFinished, FinishIteration. A finish
 // that pauses the ticket is an outcome, not an error.
-func driveIteration(t *testing.T, d deps.Deps, scratchDir, path string, sink runlog.EventSink) FinishOutcome {
+func driveIteration(t *testing.T, d deps.Deps, scratchDir, path string, sink runlog.EventSink, opts ...func(*OneIteration)) FinishOutcome {
 	t.Helper()
-	out, err := driveIterationErr(t, d, scratchDir, path, sink)
+	out, err := driveIterationErr(t, d, scratchDir, path, sink, opts...)
 	if err != nil {
 		t.Fatalf("FinishIteration: %v", err)
 	}
@@ -43,11 +43,14 @@ func driveIteration(t *testing.T, d deps.Deps, scratchDir, path string, sink run
 }
 
 // driveIterationErr is driveIteration that hands back FinishIteration's error.
-func driveIterationErr(t *testing.T, d deps.Deps, scratchDir, path string, sink runlog.EventSink) (FinishOutcome, error) {
+func driveIterationErr(t *testing.T, d deps.Deps, scratchDir, path string, sink runlog.EventSink, opts ...func(*OneIteration)) (FinishOutcome, error) {
 	t.Helper()
 	one := OneIteration{
 		RepoDir: "/fake/repo", Epic: "epic", ScratchDir: scratchDir, Agent: agent.AgentClaude, Sink: sink,
 		Ticket: tickets.Ticket{Identifier: "01", Path: path},
+	}
+	for _, opt := range opts {
+		opt(&one)
 	}
 	w, err := PrepareIteration(d, one)
 	if err != nil {

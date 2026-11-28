@@ -34,8 +34,12 @@ func iterationSession(p iterationParams, pane string) agentrunner.Session {
 // paused (answer) if it produced none), then removes its worktree/tab on success.
 // Fresh and reattached iterations both carry their native session and pane
 // identity through this shared completion path. A paused (answer) report is
-// adopted before any of that: see adoptAskingReport.
+// adopted before any of that: see adoptAskingReport. So is a block report: see
+// adoptBlockReport.
 func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) error {
+	if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
+		return err
+	}
 	adopted, sessionID, err := adoptReportBlockingUnchecked(d, p, path, pane, sessionID)
 	if err != nil {
 		if errors.Is(err, supervise.ErrBlockedPanePaused) {
@@ -52,7 +56,7 @@ func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, s
 		// base computation). The worktree stays too, so the relaunch finds the
 		// agent's uncommitted work; only the session and tab are redundant
 		// while the ticket waits on an answer.
-		return stopAskedSession(d, p, pane)
+		return stopSession(d, p, pane)
 	}
 
 	ahead, err := iterationCommitsAhead(d, path, base, branch)
@@ -116,6 +120,9 @@ func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, s
 			// adoption checks that already ran pre-retry so that report isn't
 			// silently dropped into the ordinary zero-commit/merge handling
 			// below.
+			if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
+				return err
+			}
 			adopted, err := adoptAskingReport(p, path, pane, sessionID)
 			if err != nil {
 				return err
@@ -124,7 +131,7 @@ func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, s
 				return nil
 			}
 			if adopted {
-				return stopAskedSession(d, p, pane)
+				return stopSession(d, p, pane)
 			}
 
 			if ahead == 0 {
@@ -150,6 +157,9 @@ func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, s
 				return err
 			}
 			if waited {
+				if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
+					return err
+				}
 				ahead = newAhead
 			}
 		}
@@ -586,10 +596,10 @@ func mergeCherryPick(d deps.Deps, p iterationParams, base, branch, sessionID, pa
 	return res.SHA, nil
 }
 
-// stopAskedSession ends the agent session of an iteration that asked on a
-// non-keeping run. The worktree and branch stay: the relaunch after the
+// stopSession ends the iteration's agent session and nothing else. After an ask
+// on a non-keeping run the worktree and branch stay: the relaunch after the
 // answer reuses them as they are, uncommitted files included.
-func stopAskedSession(d deps.Deps, p iterationParams, pane string) error {
+func stopSession(d deps.Deps, p iterationParams, pane string) error {
 	s := iterationSession(p, pane)
 	if s == (agentrunner.Session{}) {
 		return nil

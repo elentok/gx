@@ -544,10 +544,14 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 	}
 	if out.Cancelled {
 		// The finish check closed the attempt and the next step is already written.
-		if cerr := agentrunner.Cleanup(deps.Runner, run.Session.Label); cerr != nil {
-			l.Log.Warn("clean up agent", "ticket", ticketAddr, "err", cerr)
-		}
+		l.cleanupAgent(deps.Runner, run, ticketAddr)
 		l.Log.Info("attempt cancelled", "ticket", ticketAddr, "reason", out.Reason)
+		return
+	}
+	if out.Released {
+		// Neither a pause nor a finish: the ticket waits in the queue on its blocker.
+		l.cleanupAgent(deps.Runner, run, ticketAddr)
+		l.Events.Publish(wire.EventTicketChanged, ticketAddr)
 		return
 	}
 	if !out.Merged {
@@ -563,9 +567,7 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 	}
 	// Stop already cleans an adopted session; a run found finished at reattach
 	// was never adopted, so its I/O files are removed here.
-	if cerr := agentrunner.Cleanup(deps.Runner, run.Session.Label); cerr != nil {
-		l.Log.Warn("clean up agent", "ticket", ticketAddr, "err", cerr)
-	}
+	l.cleanupAgent(deps.Runner, run, ticketAddr)
 	l.Events.Publish(wire.EventTicketDone, ticketAddr)
 	l.removeLaunchNote(addr)
 	l.Writer.StampFinished(addr, one.Ticket.Path, false)
@@ -576,6 +578,13 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		mode.AfterDone()
 	}
 	l.Merger.CompleteRootIfDone(root, one)
+}
+
+// cleanupAgent removes the I/O files of an ended run's agent.
+func (l *Launcher) cleanupAgent(r agentrunner.Runner, run runs.Run, ticketAddr string) {
+	if err := agentrunner.Cleanup(r, run.Session.Label); err != nil {
+		l.Log.Warn("clean up agent", "ticket", ticketAddr, "err", err)
+	}
 }
 
 // keepsAskedAgent reports whether run's agent stays alive after it asks: a

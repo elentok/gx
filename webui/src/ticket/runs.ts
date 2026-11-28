@@ -2,6 +2,7 @@ import { formatDuration } from "../epic/rows"
 import {
   RunAgentGoneAfterRestart,
   RunPaused,
+  RunReleased,
   RunRunning,
   StartNewSession,
   type DetailRun,
@@ -20,6 +21,7 @@ function outcomeOf(r: DetailRun): string {
   if (r.outcome === RunPaused) return r.pause_label ? `paused · ${r.pause_label}` : "paused"
   if (r.outcome === RunAgentGoneAfterRestart)
     return "agent gone after server restart, no work to keep, back in the queue"
+  if (r.outcome === RunReleased) return "blocked by another ticket, back in the queue"
   return r.outcome.replaceAll("-", " ")
 }
 

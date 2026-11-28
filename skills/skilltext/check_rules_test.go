@@ -33,6 +33,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"flake tickets in to-tickets", "gx-to-tickets/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
 		{"implement", "gx-implement/SKILL.md", []string{
 			"](../gx-failing-tests.md)", "-count=20", "`gx check`",
+			"`gx tickets block <addr> --on <addr>`", "Revert uncommitted changes first", "Never report a commitless finish for it",
 		}},
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
@@ -120,6 +121,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement unrunnable script", "gx-implement/SKILL.md", []string{"script your ticket ships"}},
 		{"iteration summaries", "gx-local-tracker.md", []string{
 			"## Iteration summaries", "`Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`", "labelled `gx`", "never blocks finishing",
+			"`gx tickets block <addr> --on <addr>`",
 		}},
 		{"implement iteration summaries", "gx-implement/SKILL.md", inlinedSummaryFormat},
 		{"verify-epic iteration summaries", "gx-verify-epic/SKILL.md", inlinedSummaryFormat},

@@ -142,11 +142,14 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		if reopened, err := r.reopenEmptyClaim(t); err != nil || reopened {
 			return err
 		}
-		dir, err := r.host.ProjectDir(addr.Project)
-		if err != nil {
-			return err
+		// A block report with work left behind settles below, whose pause names it.
+		if !reportedBlocked(t.TicketPath) {
+			dir, err := r.host.ProjectDir(addr.Project)
+			if err != nil {
+				return err
+			}
+			return r.host.Pause(dir, addr, t.TicketPath, events.IterationError, events.SessionDiedMarker.Reason(nativerunner.ReasonAgentDied), t.Run)
 		}
-		return r.host.Pause(dir, addr, t.TicketPath, events.IterationError, events.SessionDiedMarker.Reason(nativerunner.ReasonAgentDied), t.Run)
 	}
 	one, wt, mode, err := r.Resume(t)
 	if err != nil {
@@ -255,6 +258,13 @@ func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 	dir, err := r.host.ProjectDir(addr.Project)
 	if err != nil {
 		return false, err
+	}
+	if reportedBlocked(t.TicketPath) {
+		if err := ralphloop.ReleaseBlockedClaim(r.host.DefaultDeps(), one, wt); err != nil {
+			return false, err
+		}
+		r.host.Publish(wire.EventTicketChanged, t.Address)
+		return true, nil
 	}
 	if err := mode.Discard(r.host.DefaultDeps(), one, wt); err != nil {
 		return false, err

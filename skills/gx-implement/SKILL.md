@@ -185,6 +185,13 @@ interactive prompt. Commit whatever is green first, then run `gx tickets ask` (w
 are in the tracker) and end your turn. This is not a fork — the same ticket resumes once a person
 answers.
 
+**A sibling's work has not merged yet, and you have committed nothing?** If the ticket cannot be built
+without it, do not ask. Revert uncommitted changes first, run
+`gx tickets block <addr> --on <addr>` (your ticket, then the blocker) and end your turn. gx adds the
+blocker to `blocked_by`, reopens your ticket and claims it again once the blocker is done. Never
+report a commitless finish for it: that marks the ticket done unbuilt. With commits already made,
+ask or fork instead.
+
 **Do not ask to confirm your own in-scope recommendation.** When the action you would recommend is
 to file a follow-up for work you could not reach (and it is in scope), file it and finish, and say so
 in the final message. To file it, load [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`. A

@@ -259,7 +259,10 @@ const (
 	// work to keep, and put back in the queue.
 	RunAgentGoneAfterRestart = "agent-gone-after-restart"
 	RunRelaunched            = "relaunched"
-	RunCancelled             = "cancelled"
+	// RunReleased is a run whose agent reported its ticket blocked; the ticket
+	// went back in the queue behind the blocker.
+	RunReleased  = "released-blocked"
+	RunCancelled = "cancelled"
 )
 
 // How a run began. The run log keeps cold-start and resumed; the page labels

@@ -74,12 +74,15 @@ func TestTicketDetail_RunsWithNoNormalEnd(t *testing.T) {
 		runEv(events.IterationStarted, 20, cold),
 		runEv(events.Reclaimed, 22, nil),
 		runEv(events.CherryPicked, 30, nil),
+		runEv(events.IterationStarted, 40, cold),
+		runEv(events.ClaimReleased, 45, nil),
 	)
 	want := []wire.DetailRun{
 		{Start: runsAt(0), Duration: 120, Outcome: wire.RunAgentGoneAfterRestart, StartKind: wire.StartNewSession},
 		{Start: runsAt(10), Duration: 300, Outcome: wire.RunAgentLost, StartKind: wire.StartNewSession},
 		{Start: runsAt(15), Duration: 180, Outcome: wire.RunRelaunched, StartKind: wire.StartNewSession},
 		{Start: runsAt(20), Duration: 600, Outcome: wire.RunMerged, StartKind: wire.StartNewSession},
+		{Start: runsAt(40), Duration: 300, Outcome: wire.RunReleased, StartKind: wire.StartNewSession},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("runs = %+v\nwant %+v", got, want)

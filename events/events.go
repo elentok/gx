@@ -113,6 +113,9 @@ const (
 	// ClaimReopened is a claim a restarted server found dead and empty, so it
 	// cleared the iteration and reopened the ticket instead of pausing it.
 	ClaimReopened Type = "claim-reopened"
+	// ClaimReleased is a claim given back on the agent's block report: the ticket
+	// is open again behind the blocker the Reason names.
+	ClaimReleased Type = "claim-released"
 	// StalePaneClosed is a launch that found its label held by a pane no run
 	// tracks and not mid-turn, so it closed that pane and retried.
 	StalePaneClosed Type = "stale-pane-closed"

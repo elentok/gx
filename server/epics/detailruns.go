@@ -28,8 +28,8 @@ type runSources struct {
 
 // detailRuns turns a ticket's run-log events into run lines. A run opens at
 // iteration-started and ends at the next merge, pause or start over. A run
-// with no such end is closed by claim-reopened, human-relaunch, the next
-// iteration-started or a cancel. Two things open a run with no
+// with no such end is closed by claim-reopened, claim-released,
+// human-relaunch, the next iteration-started or a cancel. Two things open a run with no
 // iteration-started: a late-finish-adopted event, and a pause answer that
 // claimed the ticket again for the live agent. A reclaim writes no run-log
 // line, so it never splits a run.
@@ -103,6 +103,8 @@ func (b *runBuilder) event(ev runlog.Event) {
 		b.reopen(ev.Time, wire.RunAgentGoneAfterRestart)
 	case events.HumanRelaunch:
 		b.reopen(ev.Time, wire.RunRelaunched)
+	case events.ClaimReleased:
+		b.reopen(ev.Time, wire.RunReleased)
 	case events.LateFinishAdopted:
 		if !b.open {
 			b.begin(ev.Time, wire.StartSameSession)

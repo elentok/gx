@@ -15,12 +15,20 @@ import (
 // seconds, so this only catches one the loop never processed.
 const finishedClaimGrace = 5 * time.Minute
 
-// ReportedFinished reports whether the claimed ticket at path already holds its
-// agent's finished report, so a reclaim settles it instead of waiting on an
-// agent that may never read as done again.
+// ReportedFinished reports whether the claimed ticket at path already holds a
+// report that ends its iteration (finished or blocked), so a reclaim settles it
+// instead of waiting on an agent that may never read as done again.
 func ReportedFinished(path string) bool {
 	t, err := schema.ParseTicket(path)
-	return err == nil && t.Status == schema.StatusClaimed && t.IterationStatus == schema.IterationStatusFinished
+	return err == nil && t.Status == schema.StatusClaimed &&
+		(t.IterationStatus == schema.IterationStatusFinished || t.IterationStatus == schema.IterationStatusBlocked)
+}
+
+// reportedBlocked reports whether the claimed ticket at path holds a block
+// report.
+func reportedBlocked(path string) bool {
+	t, err := schema.ParseTicket(path)
+	return err == nil && t.Status == schema.StatusClaimed && t.IterationStatus == schema.IterationStatusBlocked
 }
 
 // PauseStuckFinishedClaims pauses each claimed ticket whose finished report is

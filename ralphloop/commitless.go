@@ -96,7 +96,7 @@ func FinishCommitless(d deps.Deps, o OneIteration, w IterationWorktree, pane str
 	case asked && p.KeepAskedAgent:
 	case asked:
 		// The relaunch after the answer reuses the worktree as it is.
-		if err := stopAskedSession(d, p, pane); err != nil {
+		if err := stopSession(d, p, pane); err != nil {
 			return FinishOutcome{}, err
 		}
 	case !adopted:
