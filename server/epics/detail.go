@@ -113,11 +113,9 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	if t.Status == schema.StatusDone && !ref.Ticket.Commitless {
 		applyViewDiff(&d.ViewDiff, s.viewDiffOf(ref.Addr.Project, epics, ref.Epic))
 	}
-	rounds := ticketlog.Rounds(evs)
-	openQuestion := len(rounds) > 0 && rounds[len(rounds)-1].End == nil
 	// A blocked-pane pause keeps its agent's prompt, and Approve ends that pause.
 	// An open question's live agent can also be blocked at a prompt.
-	if t.Status == schema.StatusClaimed || t.PauseReason == schema.PauseBlockedPane || openQuestion {
+	if t.Status == schema.StatusClaimed || t.PauseReason == schema.PauseBlockedPane || ticketlog.OpenQuestion(evs) != nil {
 		if d.Permission, err = s.PermissionCard(ref.Addr); err != nil {
 			return wire.TicketDetail{}, err
 		}
@@ -131,6 +129,7 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	if rec := ticketlog.RecommendationOf(evs); rec != nil && t.PausedClass() != "" {
 		d.Recommendation = &wire.DetailRecommendation{Verb: rec.Choice, Diagnosis: rec.Text}
 	}
+	rounds := ticketlog.Rounds(evs)
 	if d.Actions, err = s.DetailFor(ref.Addr.String(), t, rounds, d.Permission); err != nil {
 		return wire.TicketDetail{}, err
 	}
