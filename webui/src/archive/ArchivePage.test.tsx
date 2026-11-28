@@ -64,8 +64,12 @@ function renderArchive(archived: FetchArchived, withConn: Connection = conn) {
 }
 
 test("the page shows a spinner before data, then the empty state", async () => {
+  // Made before the render: the spinner can show before the fetcher has run.
   let resolve!: () => void
-  renderArchive(() => new Promise((r) => (resolve = () => r({ epics: [] }))))
+  const data = new Promise<Awaited<ReturnType<FetchArchived>>>(
+    (r) => (resolve = () => r({ epics: [] })),
+  )
+  renderArchive(() => data)
   expect(await screen.findByRole("status", { name: "Loading archive" })).toBeTruthy()
   resolve()
   expect(await screen.findByText("Nothing is archived")).toBeTruthy()
