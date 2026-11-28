@@ -53,6 +53,17 @@ trap 'rm -rf "$work"' EXIT
 GOMAXPROCS=2 go build -o "$work/gx" -p 4 .
 gx=$work/gx
 
+# The regular Go and isolated burst steps use the same fixture binaries.
+# Keep this build tagged separately from the gx that drives the test runner.
+fixture_bins=$work/fixture-bin
+mkdir "$fixture_bins"
+GOMAXPROCS=2 go build -tags gxfixture -o "$fixture_bins/" -p 4 \
+	. ./testutil/gxfixture \
+	./testutil/agentfake/cmd/fakeclaude ./testutil/agentfake/cmd/fakecodex \
+	./testutil/ghfake/cmd/gh
+mv "$fixture_bins/fakeclaude" "$fixture_bins/claude"
+mv "$fixture_bins/fakecodex" "$fixture_bins/codex"
+
 # Keep the tests' state out of the real state dir. Every test that takes a
 # project lock (projectlock.lockPath) leaves an empty gx-project-*.lock file
 # there, one per temp project dir; a day of runs left 300k of them.
@@ -89,7 +100,7 @@ run_step() {
 # GOMAXPROCS=2, see brief/gotest.go goTestProcs), server two and web one.
 run_step race env GOMAXPROCS=1 "$gx" brief go-test -race -timeout=10m -count=1 "${race_pkgs[@]}" &
 pids=("$!")
-run_step go "$gx" brief go-test -timeout=10m -count=1 -skip "^${burst_test}\$" "${other_pkgs[@]}" &
+run_step go env GX_TEST_FIXTURE_BIN_DIR="$fixture_bins" "$gx" brief go-test -timeout=10m -count=1 -skip "^${burst_test}\$" "${other_pkgs[@]}" &
 pids+=("$!")
 run_step server "$gx" brief go-test -timeout=10m -count=1 ./server/... &
 pids+=("$!")
@@ -108,7 +119,7 @@ for pid in "${pids[@]}"; do
 done
 
 # Alone: the burst's 240 processes would count against the siblings' limit.
-run_step burst "$gx" brief go-test -timeout=10m -count=1 -run "^${burst_test}\$" ./testutil/gxfixture
+run_step burst env GX_TEST_FIXTURE_BIN_DIR="$fixture_bins" "$gx" brief go-test -timeout=10m -count=1 -run "^${burst_test}\$" ./testutil/gxfixture
 
 failed=()
 for name in "${names[@]}"; do

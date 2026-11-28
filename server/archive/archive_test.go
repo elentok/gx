@@ -264,9 +264,3 @@ func TestArchive_FailedSessionRekeyIsAFailedTarget(t *testing.T) {
 		t.Fatalf("archive = %+v, want a failed target naming the re-key", got)
 	}
 }
-
-func TestArchive_PublishesWorkspacesChanged(t *testing.T) {
-	r := start(t, "done")
-	r.archive(t, false, false, "proj:done")
-	servertest.WaitForEvent(r.Ctx, t, r.Evs, wire.EventWorkspacesChanged, "")
-}

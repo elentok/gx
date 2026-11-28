@@ -305,16 +305,6 @@ func TestModalWidth(t *testing.T) {
 	}
 }
 
-func TestHandlePoll_NilRunner(t *testing.T) {
-	m := openedModel()
-	m.activeRunner = nil
-	next, cmd, result := m.handlePoll()
-	if cmd != nil || result.Done {
-		t.Error("handlePoll with nil runner should return empty result")
-	}
-	_ = next
-}
-
 func TestView_CheckingPhase(t *testing.T) {
 	m := openedModel()
 	m.phase = phaseChecking

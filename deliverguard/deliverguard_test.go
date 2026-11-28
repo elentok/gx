@@ -3,10 +3,9 @@
 // only; any other non-test code that types, pastes or presses submit must sit in
 // the allowlist below, with a reason.
 //
-// The scan is syntactic, plus type information for one case: a SendKeys call whose
-// argument is not a literal. Only the packages holding such a call are type-checked
-// (with go/types and the source importer), so a normal run stays fast while a
-// `const submit = "\r"` in another file or package is still resolved.
+// The scan uses syntax to recognize literals and runtime arguments to SendKeys.
+// For possible constant expressions, go/types checks the package, loading its
+// imports only if it could not determine the value from local files.
 package deliverguard
 
 import (
@@ -95,28 +94,31 @@ func scanFiles(files map[string]string) (map[string][]string, error) {
 		order = append(order, p)
 	}
 	sort.Strings(order)
-	needTypes := false
+	var candidates []ast.Expr
 	for _, p := range order {
 		ast.Inspect(parsed[p], func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok && isSendKeys(call) {
-				if _, lit := call.Args[0].(*ast.BasicLit); !lit {
-					needTypes = true
+				arg := call.Args[0]
+				if _, lit := arg.(*ast.BasicLit); !lit && !runtimeArgument(arg) {
+					candidates = append(candidates, arg)
 				}
 			}
 			return true
 		})
 	}
 	var info *types.Info
-	if needTypes {
-		info = &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	if len(candidates) > 0 {
 		list := make([]*ast.File, 0, len(order))
 		for _, p := range order {
 			list = append(list, parsed[p])
 		}
-		// Errors (build tags, cgo, a missing import) must not stop the scan:
-		// the constants we need resolve without them.
-		conf := types.Config{Importer: sharedImporter, Error: func(error) {}}
-		_, _ = conf.Check("x", fset, list, info)
+		info = checkTypes(list, nil)
+		for _, arg := range candidates {
+			if info.Types[arg].Value == nil {
+				info = checkTypes(list, sharedImporter)
+				break
+			}
+		}
 	}
 	out := map[string][]string{}
 	for _, p := range order {
@@ -141,6 +143,30 @@ func scanFiles(files map[string]string) (map[string][]string, error) {
 func isSendKeys(call *ast.CallExpr) bool {
 	name, isSel := calleeName(call.Fun)
 	return isSel && name == "SendKeys" && len(call.Args) == 1
+}
+
+// runtimeArgument recognizes variables, their fields and calls to their
+// methods. ParseFile resolves names within a file. Leave unresolved names,
+// package selectors, conversions and other expressions to go/types.
+func runtimeArgument(arg ast.Expr) bool {
+	switch expr := ast.Unparen(arg).(type) {
+	case *ast.Ident:
+		return expr.Obj != nil && expr.Obj.Kind == ast.Var
+	case *ast.SelectorExpr:
+		return runtimeArgument(expr.X)
+	case *ast.CallExpr:
+		fun, ok := ast.Unparen(expr.Fun).(*ast.SelectorExpr)
+		return ok && runtimeArgument(fun.X)
+	}
+	return false
+}
+
+func checkTypes(files []*ast.File, imports types.Importer) *types.Info {
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}}
+	// Keep any values the checker finds despite unrelated errors.
+	conf := types.Config{Importer: imports, Error: func(error) {}}
+	_, _ = conf.Check("x", fset, files, info)
+	return info
 }
 
 func sendsSubmit(arg ast.Expr, info *types.Info) bool {
@@ -246,11 +272,13 @@ func TestScan(t *testing.T) {
 		{"SendKeys escape", `h.SendKeys("\x1b")`, "", 0},
 		{"SendKeys letter", `h.SendKeys("i")`, "", 0},
 		{"SendKeys variable", `key := "\r"; h.SendKeys(key)`, "", 0},
+		{"SendKeys field", `h.SendKeys(holder.key)`, "", 0},
+		{"SendKeys method result", `h.SendKeys(holder.key())`, "", 0},
 		{"SendKeys other constant", `h.SendKeys(esc)`, `const esc = "\x1b"`, 0},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			src := "package x\n" + c.decl + "\nfunc f(h, t any) {\n\t" + c.body + "\n}\n"
+			src := "package x\n" + c.decl + "\nfunc f(h, t, holder any) {\n\t" + c.body + "\n}\n"
 			got, err := scan("x/x.go", src)
 			if err != nil {
 				t.Fatal(err)
@@ -259,6 +287,19 @@ func TestScan(t *testing.T) {
 				t.Fatalf("found %v, want %d", got, c.want)
 			}
 		})
+	}
+}
+
+func TestScan_ImportedConstant(t *testing.T) {
+	got, err := scanFiles(map[string]string{
+		"x/a.go": "package x\nimport \"strconv\"\nconst submit = string(rune(13 + strconv.IntSize%8))\n",
+		"x/b.go": "package x\nfunc f(h any) { h.SendKeys(submit) }\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got["x/b.go"]) != 1 {
+		t.Fatalf("found %v, want one call in x/b.go", got)
 	}
 }
 

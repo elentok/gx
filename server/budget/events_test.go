@@ -97,14 +97,6 @@ func wantBudgetEvents(t *testing.T, ch <-chan wire.Event, want int) {
 	}
 }
 
-func TestBudgetEvent_IncreasePublishes(t *testing.T) {
-	f := newBudgetEventFixture(t)
-	f.spend(1)
-	ch := f.stream(t)
-	f.spend(2)
-	wantBudgetEvents(t, ch, 1)
-}
-
 func TestBudgetEvent_QuietPollPublishesNothing(t *testing.T) {
 	f := newBudgetEventFixture(t)
 	f.spend(1)

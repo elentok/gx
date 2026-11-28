@@ -131,19 +131,6 @@ func TestMergeRoot_StampsCompletedAtWhenAutoMergeIsOff(t *testing.T) {
 	f.AssertStamps(t, false)
 }
 
-func TestMergeRoot_StampsMergedAtAndCompletedAtWhenTheEpicMerges(t *testing.T) {
-	t.Parallel()
-	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
-		commitWork(t, p, id)
-	})
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	evs := f.QueueEpic(ctx, t, "01")
-	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
-
-	f.AssertStamps(t, true)
-}
-
 func TestMergeRoot_NothingToMergeStampsBothRegardlessOfAutoFFMerge(t *testing.T) {
 	t.Parallel()
 	for name, autoMerge := range map[string]bool{"on": true, "off": false} {

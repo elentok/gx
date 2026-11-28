@@ -2,7 +2,6 @@ package rangediff_test
 
 import (
 	"errors"
-	"fmt"
 	"testing"
 
 	"github.com/elentok/gx/git/history"
@@ -93,9 +92,7 @@ func TestCommitsTruncatesAtCapButFileListCoversRange(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	mustGit(t, dir, "branch", "base")
 	stamped(t, dir, "late.txt", "has a file")
-	for i := range rangediff.MaxCommits {
-		mustGit(t, dir, "commit", "--allow-empty", "-m", fmt.Sprintf("empty %d", i))
-	}
+	testutil.AppendEmptyCommits(t, dir, "main", rangediff.MaxCommits)
 	list := commitsOf(t, dir)
 	if len(list.Commits) != rangediff.MaxCommits || !list.Truncated {
 		t.Fatalf("got %d commits truncated=%v", len(list.Commits), list.Truncated)

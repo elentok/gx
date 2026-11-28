@@ -1,9 +1,11 @@
 package testutil
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -298,6 +300,32 @@ func CommitAll(t *testing.T, dir, message string) {
 	t.Helper()
 	mustGit(t, dir, "add", ".")
 	mustGit(t, dir, "commit", "-m", message)
+}
+
+// AppendEmptyCommits adds count commits to an existing branch in one Git process.
+// Each commit keeps its parent's tree, so the index and worktree stay in sync.
+func AppendEmptyCommits(t *testing.T, dir, branch string, count int) {
+	t.Helper()
+	ref := "refs/heads/" + branch
+	var input strings.Builder
+	timestamp := time.Now().Unix()
+	for i := range count {
+		message := fmt.Sprintf("empty %d\n", i)
+		fmt.Fprintf(&input, "commit %s\ncommitter Test <test@test.com> %d +0000\ndata %d\n%s\n", ref, timestamp, len(message), message)
+		if i == 0 {
+			// ^0 resolves the existing branch tip before fast-import updates it.
+			fmt.Fprintf(&input, "from %s^0\n", ref)
+		}
+		input.WriteByte('\n')
+	}
+	input.WriteString("done\n")
+	cmd := exec.Command("git", "fast-import", "--quiet", "--done")
+	cmd.Dir = dir
+	cmd.Env = os.Environ()
+	cmd.Stdin = strings.NewReader(input.String())
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git fast-import in %s: %v\n%s", dir, err, output)
+	}
 }
 
 // SetBranchUpstream sets the upstream tracking reference for a local branch.

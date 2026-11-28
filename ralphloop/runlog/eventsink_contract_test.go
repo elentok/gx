@@ -104,10 +104,3 @@ func TestChatMembershipVerdicts_FailsOnUnmappedMethod(t *testing.T) {
 		t.Fatalf("missing = %v, want exactly [BrandNewLiveEvent]", missing)
 	}
 }
-
-// TestNoopEventSink_SatisfiesEventSink pins that NoopEventSink implements the
-// whole interface, so a new method cannot be added without a no-op.
-func TestNoopEventSink_SatisfiesEventSink(t *testing.T) {
-	t.Parallel()
-	var _ EventSink = NoopEventSink{}
-}

@@ -1,6 +1,6 @@
 // Package fixturetest is the test harness for gxfixture's scenario tests: it
-// builds the fixture, gx and the fake agents once per test binary, starts a
-// scenario as a subprocess and gives the test its output and web client.
+// prepares the fixture, gx and fake agent binaries, starts a scenario as a
+// subprocess and gives the test its output and web client.
 package fixturetest
 
 import (
@@ -34,7 +34,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 )
 
-// The binaries Run builds: gx, the fixture program, fakeclaude, fakecodex and the fake gh.
+// The binaries Run prepares: gx, the fixture program, fakeclaude, fakecodex and the fake gh.
 var GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin string
 
 // RunMatches reports whether a -run filter lets a test whose name contains
@@ -45,30 +45,16 @@ func RunMatches(part string) bool {
 	return f == nil || f.Value.String() == "" || strings.Contains(f.Value.String(), part)
 }
 
-// Run is a test package's TestMain: it builds the binaries, runs setup (which
+// Run is a test package's TestMain: it prepares the binaries, runs setup (which
 // starts the package's shared fixtures, outside every test's time limit) and
 // then the tests. setup may be nil; its teardown runs after the tests.
 func Run(m *testing.M, setup func() (teardown func(), err error)) int {
-	dir, err := makeTempDir()
+	cleanup, err := prepareBinaries()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
 	}
-	defer os.RemoveAll(dir)
-	GxBin, FixtureBin, FakeBin = filepath.Join(dir, "gx"), filepath.Join(dir, "gxfixture"), filepath.Join(dir, "claude")
-	FakeCodexBin, FakeGHBin = filepath.Join(dir, "codex"), filepath.Join(dir, "gh")
-	for out, pkg := range map[string]string{
-		FakeGHBin:    "github.com/elentok/gx/testutil/ghfake/cmd/gh",
-		GxBin:        "github.com/elentok/gx",
-		FixtureBin:   "github.com/elentok/gx/testutil/gxfixture",
-		FakeBin:      "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude",
-		FakeCodexBin: "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex",
-	} {
-		if b, err := exec.Command("go", "build", "-tags", "gxfixture", "-o", out, pkg).CombinedOutput(); err != nil {
-			fmt.Fprintf(os.Stderr, "go build %s: %v\n%s", pkg, err, b)
-			return 1
-		}
-	}
+	defer cleanup()
 	flag.Parse() // test.run is unset until flags are parsed
 	capParallel(maxParallelTests)
 	if setup != nil {
@@ -82,6 +68,55 @@ func Run(m *testing.M, setup func() (teardown func(), err error)) int {
 		}
 	}
 	return m.Run()
+}
+
+// prepareBinaries uses the runner's per-run directory when supplied. A
+// standalone go test builds and cleans up its own copy.
+func prepareBinaries() (func(), error) {
+	dir := os.Getenv("GX_TEST_FIXTURE_BIN_DIR")
+	cleanup := func() {}
+	shared := dir != ""
+	if shared {
+		if !filepath.IsAbs(dir) {
+			return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR must be an absolute path: %q", dir)
+		}
+	} else {
+		var err error
+		dir, err = makeTempDir()
+		if err != nil {
+			return nil, err
+		}
+		cleanup = func() { _ = os.RemoveAll(dir) }
+	}
+
+	GxBin, FixtureBin, FakeBin = filepath.Join(dir, "gx"), filepath.Join(dir, "gxfixture"), filepath.Join(dir, "claude")
+	FakeCodexBin, FakeGHBin = filepath.Join(dir, "codex"), filepath.Join(dir, "gh")
+	// The output names match the layout produced by scripts/test.sh.
+	if shared {
+		for _, path := range []string{GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin} {
+			info, err := os.Stat(path)
+			if err != nil {
+				return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %w", err)
+			}
+			if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+				return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %q is not an executable file", path)
+			}
+		}
+		return cleanup, nil
+	}
+	for out, pkg := range map[string]string{
+		FakeGHBin:    "github.com/elentok/gx/testutil/ghfake/cmd/gh",
+		GxBin:        "github.com/elentok/gx",
+		FixtureBin:   "github.com/elentok/gx/testutil/gxfixture",
+		FakeBin:      "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude",
+		FakeCodexBin: "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex",
+	} {
+		if b, err := exec.Command("go", "build", "-tags", "gxfixture", "-o", out, pkg).CombinedOutput(); err != nil {
+			cleanup()
+			return nil, fmt.Errorf("go build %s: %w\n%s", pkg, err, b)
+		}
+	}
+	return cleanup, nil
 }
 
 // maxParallelTests caps how many tests run at once in a fixture package. Each

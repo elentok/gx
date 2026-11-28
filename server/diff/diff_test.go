@@ -3,7 +3,6 @@ package diff_test
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -268,9 +267,7 @@ func TestDiffRoutesCommitListTruncates(t *testing.T) {
 	h, repo := start(t, map[string]string{"epic": ""})
 	mustGit(t, repo, "branch", "base")
 	commit(t, repo, "late.txt", "x\n", "has a file")
-	for i := range rangediff.MaxCommits {
-		mustGit(t, repo, "commit", "--allow-empty", "-m", fmt.Sprintf("empty %d", i))
-	}
+	testutil.AppendEmptyCommits(t, repo, "main", rangediff.MaxCommits)
 	ctx := context.Background()
 
 	commits, err := h.Client.Reads.DiffCommits(ctx, project, "base", "main")

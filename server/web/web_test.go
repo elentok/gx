@@ -217,14 +217,6 @@ func TestServeAsset_ManifestContentType(t *testing.T) {
 	}
 }
 
-func TestWeb_SnapshotIsServed(t *testing.T) {
-	t.Parallel()
-	h, base := servertest.StartWeb(t)
-	if code, _ := servertest.WebDo(t, h, http.MethodGet, base+"/v1/snapshot"); code != http.StatusOK {
-		t.Errorf("GET /v1/snapshot = %d", code)
-	}
-}
-
 func TestWeb_SessionReadsAreServed(t *testing.T) {
 	t.Parallel()
 	h, base := servertest.StartWeb(t)

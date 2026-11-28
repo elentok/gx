@@ -54,7 +54,7 @@ func TestStopFinished_NotFinalStepKeepsTheSession(t *testing.T) {
 
 func TestStopFinished_WorkingSessionIsNeverStopped(t *testing.T) {
 	t.Parallel()
-	f, _ := rigs.StartTriageSession(t, "approve", false)
+	f, _ := rigs.StartTriageSession(t, "write", true)
 	servertest.Report(t, f.Conv, agentfake.Control{State: "working"})
 	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
 	server.TriageOf(f.H.Server).StopFinished("proj")

@@ -378,7 +378,7 @@ func TestUnarchive_ClashedDesignCleanupFollowsBranchNameAndChecksTheImplBranch(t
 	}
 }
 
-func TestUnarchive_PublishesWorkspacesChanged(t *testing.T) {
+func TestArchiveAndUnarchive_PublishWorkspacesChanged(t *testing.T) {
 	r := start(t, "done")
 	r.archive(t, false, false, "proj:done")
 	servertest.WaitForEvent(r.Ctx, t, r.Evs, wire.EventWorkspacesChanged, "")

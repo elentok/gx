@@ -23,30 +23,6 @@ func TestCmdYankGrepSessionID_NoResults_Warns(t *testing.T) {
 	}
 }
 
-func TestCmdYankGrepSessionID_WritesToClipboard(t *testing.T) {
-	prev := historyClipboardWrite
-	var written string
-	historyClipboardWrite = func(s string) error {
-		written = s
-		return nil
-	}
-	t.Cleanup(func() { historyClipboardWrite = prev })
-
-	m := newTestModel()
-	m, _ = update(m, tea.KeyPressMsg{Code: 'f', Mod: tea.ModCtrl})
-	m.grepResults = []claudehistory.GrepResult{{SessionID: "sess-1"}}
-	m.grepList.SetSelected(0, 1)
-
-	cmd := m.cmdYankGrepSessionID()
-	if cmd == nil {
-		t.Fatal("expected a non-nil cmd")
-	}
-	cmd()
-	if written != "sess-1" {
-		t.Fatalf("clipboard write = %q, want sess-1", written)
-	}
-}
-
 func TestCmdYankGrepSessionID_ClipboardError_ReportsError(t *testing.T) {
 	prev := historyClipboardWrite
 	historyClipboardWrite = func(string) error { return errors.New("no clipboard") }

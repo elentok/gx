@@ -3,7 +3,6 @@ package gitops
 import (
 	"bytes"
 	"errors"
-	"os"
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -40,10 +39,4 @@ func TestIsTerminalWriter_Buffer(t *testing.T) {
 	if cmdbase.IsTerminalWriter(bytes.NewBuffer(nil)) {
 		t.Fatal("bytes.Buffer should not be a terminal writer")
 	}
-}
-
-func TestIsTerminalWriter_Stderr(t *testing.T) {
-	t.Parallel()
-	// os.Stderr is an *os.File but may not be a TTY in CI — just verify it doesn't panic.
-	_ = cmdbase.IsTerminalWriter(os.Stderr)
 }

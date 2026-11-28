@@ -18,6 +18,7 @@ import (
 const stubGX = `#!/usr/bin/env bash
 case " $* " in
 *" -run ^TestProcessBurst"*)
+	echo "${GX_TEST_FIXTURE_BIN_DIR:-}" >"$STUB_DIR/burst.fixture-bin"
 	ls "$STUB_DIR" | grep '\.ended$' >"$STUB_DIR/burst.saw" || true
 	exit "${BURST_EXIT:-0}"
 	;;
@@ -25,6 +26,7 @@ case " $* " in
 *" ./server/... "*) step=server ;;
 *)
 	step=go
+	echo "${GX_TEST_FIXTURE_BIN_DIR:-}" >"$STUB_DIR/go.fixture-bin"
 	echo "$*" >"$STUB_DIR/go.args"
 	;;
 esac
@@ -45,7 +47,20 @@ touch "$STUB_DIR/$step.ended"
 const stubGo = `#!/usr/bin/env bash
 case $1 in
 build)
-	cp "$STUB_DIR/gx" "$3"
+	if [[ $2 == -tags && $3 == gxfixture && $4 == -o ]]; then
+		dst=$5
+		echo "$dst" >>"$STUB_DIR/fixture-builds"
+		shift 7
+		for pkg in "$@"; do
+			name=${pkg##*/}
+			if [[ $pkg == . ]]; then
+				name=gx
+			fi
+			cp "$STUB_DIR/gx" "$dst$name"
+		done
+	else
+		cp "$STUB_DIR/gx" "$3"
+	fi
 	;;
 list)
 	echo github.com/elentok/gx/other
@@ -195,6 +210,29 @@ func TestTestSh_GoStepSkipsBurstTest(t *testing.T) {
 	}
 }
 
+func TestTestSh_BuildsFixtureBinariesOnceForGoAndBurst(t *testing.T) {
+	out, code, stubs := runTestSh(t)
+	if code != 0 {
+		t.Fatalf("exit %d:\n%s", code, out)
+	}
+	readMarker := func(name string) string {
+		b, err := os.ReadFile(filepath.Join(stubs, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(string(b))
+	}
+	builtAt := strings.TrimSuffix(readMarker("fixture-builds"), "/")
+	for _, step := range []string{"go", "burst"} {
+		if got := readMarker(step + ".fixture-bin"); got != builtAt {
+			t.Errorf("%s uses fixture bin dir %q, want %q", step, got, builtAt)
+		}
+	}
+	if _, err := os.Stat(builtAt); !os.IsNotExist(err) {
+		t.Errorf("fixture bin directory after run: Stat returned %v, want not found", err)
+	}
+}
+
 // burstTestName reads the burst test's name from test.sh and checks it is a
 // real test function in storm_test.go, so a rename fails here instead of
 // putting the burst test back in the go step or dropping it.
@@ -217,8 +255,4 @@ func burstTestName(t *testing.T) string {
 		t.Fatalf("test.sh burst_test=%s is not a test in testutil/gxfixture/storm_test.go", name)
 	}
 	return name
-}
-
-func TestTestSh_BurstTestNameIsARealTest(t *testing.T) {
-	burstTestName(t)
 }
