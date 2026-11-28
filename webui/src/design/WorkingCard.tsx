@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useContext, useEffect, useState } from "react"
+import { LuChevronRight } from "react-icons/lu"
 import type { SessionChatResponse, SessionTask } from "../generated/server"
 import { subagentHref } from "../hrefs"
 import { SubagentOriginContext } from "../subagentOrigin"
@@ -252,14 +253,17 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
   return (
     <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="card">
       {working && (
-        <Box display="flex" alignItems="center" justifyContent="space-between" gap="2">
-          <WorkingRow {...working} current={current} others={others} inCard />
+        <Box display="flex" alignItems="center" gap="2">
           <Button
             type="button"
             emphasis="ghost"
             tone="muted"
             size="sm"
             flexShrink="0"
+            w="8"
+            px="0"
+            justifyContent="center"
+            fontSize="lg"
             aria-expanded={!collapsed}
             aria-label={collapsed ? "Expand Working card" : "Collapse Working card"}
             onClick={() => {
@@ -272,8 +276,11 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
               }
             }}
           >
-            <span aria-hidden="true">{collapsed ? "▾" : "▴"}</span>
+            <Box as="span" aria-hidden="true" rotate={collapsed ? "0deg" : "90deg"}>
+              <LuChevronRight />
+            </Box>
           </Button>
+          <WorkingRow {...working} current={current} others={others} inCard />
         </Box>
       )}
       {showTasks && (
