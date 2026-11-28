@@ -194,6 +194,58 @@ test("227. Dev build cancel", async ({ page, start }) => {
   })
 })
 
+// A real failed process, the log file path the CLI reports and a phone's layout need a real server and
+// browser; RestartDialog.test.tsx covers each auto-open rule alone.
+test("226. Dev build fails", async ({ page, start }) => {
+  const fixture = await start("dev-build")
+  const button = (name: string) => dialog(page).getByRole("button", { name, exact: true })
+  const output = dialog(page).getByRole("region", { name: "Build output" })
+  const failedLine = dialog(page).getByText(/^Build failed after \d+:\d\d \(exit code 2\)\.$/)
+  let line = ""
+
+  await test.step("a failed build opens its output", async () => {
+    await fixture.setBuildControl("make.out", "compiling the web UI\nerror: no such target\n")
+    await openDialog(page)
+    await button("Build").click()
+    await expect(buildingLine(page)).toBeVisible()
+    await expect(button("▸ Show output")).toBeVisible()
+    await expect(output).toHaveCount(0)
+    await fixture.setBuildControl("make.exit", "2")
+    await expect(failedLine).toBeVisible()
+    line = (await failedLine.textContent())!
+    await expect(output).toContainText("error: no such target")
+    await expect(button("Build again")).toBeEnabled()
+    await expectEnded(page)
+    const { log_path } = JSON.parse(await fixture.cli("server", "build", "status", "--json"))
+    await expect(dialog(page).getByText(`Full log: ${log_path}`, { exact: true })).toBeVisible()
+  })
+
+  await test.step("a reopened dialog shows the same result with its output", async () => {
+    await closeDialog(page)
+    await openDialog(page)
+    await expect(failedLine).toHaveText(line)
+    await expect(output).toContainText("error: no such target")
+  })
+
+  await test.step("it fits a phone", async () => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    const noSideScroll = (el: Element) => el.scrollWidth <= el.clientWidth
+    await expect.poll(() => dialog(page).evaluate(noSideScroll)).toBe(true)
+    await expect.poll(() => page.locator("html").evaluate(noSideScroll)).toBe(true)
+    await expect(dialog(page).locator('[data-mock-part="build-card"]')).toBeInViewport({ ratio: 1 })
+    await expect(restartButton(page)).toBeInViewport({ ratio: 1 })
+    await expect(button("Cancel")).toBeInViewport({ ratio: 1 })
+  })
+
+  await test.step("a missing make is named in the failed line", async () => {
+    await fixture.setMakeMissing(true)
+    await button("Build again").click()
+    await expect(
+      dialog(page).getByText(/^Build failed after \d+:\d\d \(make not found\)\.$/),
+    ).toBeVisible()
+  })
+})
+
 // The server owns the build across a closed dialog, a reload and a second page that follows it over
 // SSE; RestartDialog.test.tsx covers each label alone.
 test("224. Dev build runs", async ({ page, context, start }) => {

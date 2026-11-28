@@ -1003,6 +1003,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **224. Dev build runs** (two pages follow one build through close, reload and a failing dry run; a second start
     answers `build-running`; "Show output" opens a 180px box at the newest line, which follows appended lines, keeps its
     place after a scroll to the top and follows again after a scroll to the bottom);
+  - **226. Dev build fails** (a failing `make` opens the output with the exit code and the CLI's log path, also on a
+    reopened dialog and at 390 px; a missing `make` is named);
   - **227. Dev build cancel** (cancel stops `make` and a child that ignores SIGTERM, a reopened dialog shows the same
     line, "Build again" starts a new build).
 

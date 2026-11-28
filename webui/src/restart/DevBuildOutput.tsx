@@ -44,8 +44,22 @@ function OutputLines({ lines }: { lines: string[] }) {
 }
 
 /** The caller keys this by the build, so a new build starts closed. */
-export function DevBuildOutput({ lines, logPath }: { lines?: string[]; logPath?: string }) {
+export function DevBuildOutput({
+  lines,
+  logPath,
+  failed,
+}: {
+  lines?: string[]
+  logPath?: string
+  failed?: boolean
+}) {
   const [open, setOpen] = useState(false)
+  // Opens once per build: after that the reader's choice holds across re-reads.
+  const [autoOpened, setAutoOpened] = useState(false)
+  if (failed && lines?.length && !autoOpened) {
+    setAutoOpened(true)
+    setOpen(true)
+  }
   if (!lines?.length && !logPath) return null
   return (
     <div>

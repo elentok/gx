@@ -64,6 +64,8 @@ export function DevBuildCard({
       borderColor="border"
       borderRadius="control"
       bg="surface.raised"
+      // A reason or a message may hold a long path with nowhere to break.
+      overflowWrap="anywhere"
     >
       <Box display="flex" alignItems="center" justifyContent="space-between" gap="3">
         <Box minW="0">
@@ -97,7 +99,12 @@ export function DevBuildCard({
           {message}
         </Text>
       )}
-      <DevBuildOutput key={buildId} lines={output} logPath={logPath} />
+      <DevBuildOutput
+        key={buildId}
+        lines={output}
+        logPath={logPath}
+        failed={ended?.state === "failed"}
+      />
     </Box>
   )
 }

@@ -491,6 +491,44 @@ describe("RestartDialog during a Dev build", () => {
     expect(outputBox(ui)).toBeNull()
   })
 
+  const failed = (over: Partial<DevBuildStatus> = {}) =>
+    withOutput({ state: "failed", exit_code: 2, ...over })
+
+  it.each(["an open dialog sees the build fail", "the dialog opens on a failed build"])(
+    "opens the output by itself when %s",
+    async (how) => {
+      const live = how === "an open dialog sees the build fail"
+      const ui = await openRunning(live ? withOutput() : failed())
+      if (live) {
+        // A section the person closed while the build ran still opens.
+        fireEvent.click(toggle(ui)!)
+        fireEvent.click(toggle(ui)!)
+        await ui.answer(failed())
+      }
+      expect(toggle(ui)!.textContent).toBe("▾ Hide output")
+      expect(outputBox(ui)!.textContent).toBe("one\ntwo")
+
+      fireEvent.click(toggle(ui)!)
+      await ui.answer(failed({ output: ["one", "two", "three"] }))
+      expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("false")
+
+      await ui.answer(withOutput({ build_id: "b2" }))
+      expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("false")
+    },
+  )
+
+  it.each<[string, Partial<DevBuildStatus>]>([
+    ["failed with no output", { state: "failed", output: undefined }],
+    ["failed with empty output", { state: "failed", output: [] }],
+    ["done", { state: "done" }],
+    ["cancelled", { state: "cancelled" }],
+  ])("keeps the output closed for a build that is %s", async (_n, over) => {
+    const ui = await openRunning(withOutput())
+    await ui.answer(withOutput(over))
+    expect(toggle(ui)!.getAttribute("aria-expanded")).toBe("false")
+    expect(outputBox(ui)).toBeNull()
+  })
+
   it("holds the shown lines while the reader is scrolled up and the window moves", async () => {
     let top = 0
     vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1000)

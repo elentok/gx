@@ -134,7 +134,10 @@ import (
 //
 // Dev build cancel flow (+1): the spec asks for flow E; stopping a real process group and the event moving the open
 // dialog need a real server and browser; the vitest tests cover each status line alone.
-const maxFlows = 182
+//
+// Dev build failure flow (+1): the spec asks for flow D; a real failed process, the log path the CLI reports and the
+// 390px layout need a real server and browser; vitest covers the auto-open rules alone.
+const maxFlows = 183
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
