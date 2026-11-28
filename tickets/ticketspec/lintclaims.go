@@ -198,6 +198,8 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 		}
 	case ClaimFlow:
 		return flowProblems(c, env)
+	case ClaimRawTest:
+		return []claimProblem{{c.Text + ": raw test command in a scoped run: write `gx brief go-test` or `gx brief -C webui vitest`", nil}}
 	}
 	return nil
 }

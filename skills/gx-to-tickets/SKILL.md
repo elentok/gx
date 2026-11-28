@@ -300,7 +300,7 @@ stay yours. Cite the file (`file:func`) in the ticket next to each claim:
   run each named flow on the base, label unrun facts `unverified`.
 
 Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It checks
-the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patterns and flow ids that the tickets quote. Fix each miss, or check that it is a false alarm.
+the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patterns and flow ids that the tickets quote. A raw `go test` or `npx vitest` on a "Scoped run" line is also a miss. Fix each miss, or check that it is a false alarm.
 `gx tickets publish` runs the same lint again and refuses on a miss in an `implement` or `research` ticket. Misses in a `verify` ticket are only warnings.
 A name that the ticket or a blocker marks as created is shown as planned and is fine.
 

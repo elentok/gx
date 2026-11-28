@@ -159,6 +159,30 @@ func TestLintClaims_SeamNotVerifiedWarns(t *testing.T) {
 	wantNoLines(t, out, "warning: 02")
 }
 
+func TestLintClaims_RawTestCommandInScopedRunRefuses(t *testing.T) {
+	f := newLintFixture(t)
+	f.ticket("01", "implement", "", "## Test seams\n\n"+
+		"Scoped run: `cd webui && npx vitest run src`.\n\n"+
+		"- scoped runs: `-run 'Test'`, `go test ./a`.\n\n"+
+		"Scoped run:\n`go test ./wrapped`\n")
+	f.ticket("02", "implement", "", "## Test seams\n\n"+
+		"Scoped run: `gx brief go-test ./a` and `gx brief -C webui vitest src`. Check `go test -list . ./a`.\n\n"+
+		"Regenerate with `go test ./config -update`.\n")
+	f.ticket("03", "verify", "", "Scoped run: `go test ./verify`\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: cd webui && npx vitest run src: raw test command", "miss: 01: go test ./a: ",
+		"miss: 01: go test ./wrapped: ", "warning: 03: go test ./verify: ")
+	wantNoLines(t, out, "miss: 03")
+	// Three in 01 and one in 03: 02 has only allowed forms.
+	if n := strings.Count(out, ": raw test command"); n != 4 {
+		t.Errorf("%d raw test lines, want 4:\n%s", n, out)
+	}
+}
+
 func TestLintClaims_PlannedByBlocker(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "## What to build\n\nAdd `docs/nowhere.md`.\n")

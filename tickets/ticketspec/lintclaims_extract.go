@@ -20,6 +20,7 @@ const (
 	ClaimBareFile    ClaimKind = "bare-file"    // `x.go`: a file name with no directory
 	ClaimLineRef     ClaimKind = "line-ref"     // `x.go:42` or prose "line 42"
 	ClaimFlow        ClaimKind = "flow"         // prose "flow 3" / "new flow 3"
+	ClaimRawTest     ClaimKind = "raw-test"     // "Scoped run: `go test ./x`"
 )
 
 // Claim is one name a ticket body asserts exists. Which fields are set
@@ -51,11 +52,15 @@ var (
 	fileLineRe   = regexp.MustCompile(`^([^:\s]+):\d+(?:-\d+)?$`)
 	proseFlowRe  = regexp.MustCompile(`(?i)\b(new )?flow (\d+)\b`)
 	proseLineRe  = regexp.MustCompile(`(?i)\blines? (\d+)\b`)
+	scopedRunRe  = regexp.MustCompile(`(?i)\bscoped runs?\b`)
+	rawTestRe    = regexp.MustCompile(`\bgo\s+test\b|\bnpx\s+(-\S+\s+)*vitest\b`)
+	// `go test -list` only checks a -run pattern; it runs nothing.
+	testListRe = regexp.MustCompile(`\s-list\b`)
 )
 
 // ExtractClaims reads the backticked spans of every section of body, plus the
-// prose forms "flow N", "new flow N" and "line N" and the "Spec: <path>" line.
-// Fenced code blocks are skipped. topDirs are the repo's top-level directory
+// prose forms "flow N", "new flow N" and "line N", the "Spec: <path>" line and
+// raw test commands on "scoped run" lines. Fenced code blocks are skipped. topDirs are the repo's top-level directory
 // names.
 func ExtractClaims(body string, topDirs []string) []Claim {
 	preamble, sections := schema.SplitSections(body)
@@ -85,6 +90,32 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 		}
 		prose := inlineSpanRe.ReplaceAllString(text, " ")
 		claims = append(claims, proseClaims(prose, s.Name)...)
+		claims = append(claims, rawTestClaims(text, s.Name)...)
+	}
+	return claims
+}
+
+// rawTestClaims finds the code spans after a "scoped run" label that run tests
+// without gx brief. A label with no span after it on its line has wrapped, so
+// the next line is read too.
+func rawTestClaims(text, section string) []Claim {
+	var claims []Claim
+	lines := strings.Split(text, "\n")
+	for i, line := range lines {
+		label := scopedRunRe.FindStringIndex(line)
+		if label == nil {
+			continue
+		}
+		rest := line[label[1]:]
+		if !strings.Contains(rest, "`") && i+1 < len(lines) {
+			rest = lines[i+1]
+		}
+		// Odd parts are code spans, including one that wraps past the line end.
+		for j, span := range strings.Split(rest, "`") {
+			if j%2 == 1 && rawTestRe.MatchString(span) && !testListRe.MatchString(span) {
+				claims = append(claims, Claim{Kind: ClaimRawTest, Text: span, Section: section})
+			}
+		}
 	}
 	return claims
 }
