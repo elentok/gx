@@ -180,6 +180,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"### Check rows", "### Launch rows", "`slower:`", "`flake:`", "](../gx-follow-up/SKILL.md)", "Category `bug`", "Category `idea`",
 		}},
 		{"index", "../.ai/index.md", []string{"Verify with `gx check` in the foreground, unpiped", "## Shell is zsh", "${=var}"}},
+		{"index ticket reads", "../.ai/index.md", []string{
+			"`gx tickets section <addr> <heading>`", "`gx tickets show <epic> --section <heading>`",
+			"`gx tickets show <epic> --brief`", "`gx tickets epics | rg <name>`", "`gx tickets validate <addr>` alone",
+		}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) { checkAnchors(t, c.path, c.wants...) })

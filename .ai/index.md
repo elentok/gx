@@ -28,6 +28,14 @@ Issues live as local markdown files outside the repo. There is no `.scratch/` di
 - `gx tickets epics` lists the epics.
 - `gx tickets show <addr>` shows a ticket or an epic.
 
+Never clip ticket output with `head`, `tail`, `sed` or `awk`: it drops sections without telling you.
+
+- One part of a ticket: `gx tickets section <addr> <heading>`.
+- One section across an epic: `gx tickets show <epic> --section <heading>`, not a loop over tickets.
+- An epic's ticket list: `gx tickets show <epic> --brief`.
+- Finding an epic: `gx tickets epics | rg <name>`.
+- Validating: run `gx tickets validate <addr>` alone. Do not chain `show` to it.
+
 See `~/.dotfiles/core/ai/skills/setup-elentok-skills/issue-tracker-local.md`.
 
 ### Hand-running changed gx code
