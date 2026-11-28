@@ -89,26 +89,25 @@ esac
 // script, once the environment is final.
 func (f *fixture) writeServerControl(pid int, logPath string) error {
 	dir := f.migrateDir()
-	var env strings.Builder
-	for _, kv := range f.env {
+	if err := os.WriteFile(filepath.Join(dir, "pid"), []byte(strconv.Itoa(pid)+"\n"), 0o644); err != nil {
+		return err
+	}
+	return writeServerScript(dir, fmt.Sprintf(serverScript, f.gx, logPath), f.env)
+}
+
+// writeServerScript writes script as dir/server, and beside it the vars file
+// with the server's environment env, which the script sources.
+func writeServerScript(dir, script string, env []string) error {
+	var vars strings.Builder
+	for _, kv := range env {
 		k, v, _ := strings.Cut(kv, "=")
 		if !shellName.MatchString(k) {
 			continue
 		}
-		fmt.Fprintf(&env, "export %s='%s'\n", k, strings.ReplaceAll(v, "'", `'\''`))
+		fmt.Fprintf(&vars, "export %s='%s'\n", k, strings.ReplaceAll(v, "'", `'\''`))
 	}
-	files := []struct {
-		name, body string
-		mode       os.FileMode
-	}{
-		{"pid", strconv.Itoa(pid) + "\n", 0o644},
-		{"vars", env.String(), 0o600},
-		{"server", fmt.Sprintf(serverScript, f.gx, logPath), 0o755},
+	if err := os.WriteFile(filepath.Join(dir, "vars"), []byte(vars.String()), 0o600); err != nil {
+		return err
 	}
-	for _, file := range files {
-		if err := os.WriteFile(filepath.Join(dir, file.name), []byte(file.body), file.mode); err != nil {
-			return err
-		}
-	}
-	return nil
+	return os.WriteFile(filepath.Join(dir, "server"), []byte(script), 0o755)
 }

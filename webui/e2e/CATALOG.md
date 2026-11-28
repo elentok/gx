@@ -250,6 +250,14 @@ is off with `target-mismatch`) and `no-checkout` (no `dev-dir`). The output fiel
 changes it. It also has the `restart` scenarios' control files (`restart_dir`, and a restart that comes back up). Dev
 mode stays off, and `dev_control_file` is the fake `pnpm`'s, starting at `{"install":"hold"}`, so turning Dev mode on
 never replaces the built gx UI. Data: `testutil/gxfixture/devbuildseed`.
+To hold a restart check, write `hold` in `restart_dir` (`fixture.setRestartControl("hold", "")`): a check that starts
+while it exists reads `check.json` at once, creates `held/<n>` (n counts up from 1), and answers with what it read once
+that marker is removed. `fixture.heldChecks()` lists the numbers and `clearRestartControl("held/<n>")` releases one, in
+any order; removing `hold` affects only later checks. `<dev_build_dir>/server` (`pid|kill|start|stop|restart`,
+`fixture.serverCtl`) controls the server: it loads the server's environment from `vars` beside it, so a new server still
+gets the fakes. The other helpers are `setBuildControl`, `clearBuildControl`, `appendBuildOutput` (adds its text, as
+is, to `make.out`) and `setMakeMissing`. The printed CLI env also holds the scenario's `PATH`, `GX_RESTART_BINARY` and
+`VITEFAKE_CONTROL`.
 
 | `dev-build` control | Meaning |
 | --- | --- |

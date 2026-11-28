@@ -1,7 +1,17 @@
 import { execFile, spawn } from "node:child_process"
 import { createHmac } from "node:crypto"
 import { constants } from "node:fs"
-import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import {
+  appendFile,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
@@ -76,6 +86,8 @@ interface FixtureOutput {
   restart_dir?: string
   /** Only the migrate scenarios have the migration control files and the bare-server script. */
   migrate_dir?: string
+  /** Only the `dev-build` scenario has the fake `make` and `go` and their control files. */
+  dev_build_dir?: string
   /** The `dev-mode` scenario's fake pnpm control file. */
   dev_control_file?: string
   /** Only the `host-files` scenario prints its paths. */
@@ -153,18 +165,29 @@ export interface Fixture {
   setProcesses(lines: string): Promise<void>
   /**
    * Writes a control file of the fake restart binary (restart scenarios only): `check.json`, `slow`
-   * (seconds), `start` (`up` brings the server back) or `old` (present: no restart-check command).
-   * `clearRestartControl` removes one.
+   * (seconds), `start` (`up` brings the server back), `old` (present: no restart-check command) or
+   * `hold` (present: a check that starts now reads `check.json`, then waits until its `held/<n>`
+   * marker is removed). `clearRestartControl` removes one.
    */
   setRestartControl(name: string, value: string): Promise<void>
   clearRestartControl(name: string): Promise<void>
+  /** The `n` of each `held/<n>` marker, in number order; release one with `clearRestartControl("held/<n>")`. */
+  heldChecks(): Promise<number[]>
+  /** Writes a control file of the `dev-build` scenario's fake `make` or `go`. */
+  setBuildControl(name: string, value: string): Promise<void>
+  clearBuildControl(name: string): Promise<void>
+  /** Appends `text`, as is, to `make.out`, which a running fake `make` prints. */
+  appendBuildOutput(text: string): Promise<void>
+  /** Hides the fake `make` (true) or puts it back (false). Set it only when it changes. */
+  setMakeMissing(missing: boolean): Promise<void>
   /** Stops the fixture server mid-flow. Teardown skips a server that is already stopped. */
   stopServer(): Promise<void>
   /**
-   * Controls the bare `gx server` process of a migrate scenario: `pid`, `kill` (SIGKILL, waits for exit)
-   * or `start` (a new bare process, as launchd starts one). Returns the script's output.
+   * Controls the server of a migrate or `dev-build` scenario: `pid`, `kill` (SIGKILL, waits for exit)
+   * or `start`. A migrate scenario starts a bare `gx server` process, as launchd starts one.
+   * `dev-build` runs `gx server start`, and also takes `stop` and `restart`. Returns the script's output.
    */
-  serverCtl(verb: "pid" | "kill" | "start"): Promise<string>
+  serverCtl(verb: "pid" | "kill" | "start" | "stop" | "restart"): Promise<string>
   /** Ends the hold of the `migrate-held` scenario: the migration runs once the hold file is gone. */
   releaseMigration(): Promise<void>
   /**
@@ -260,6 +283,8 @@ export interface Fixture {
   }
   /** The `limit-burn` scenario's Codex sessions dir; append a `token_count` line to its rollout to make the usage scan save a Codex sample. Empty elsewhere. */
   readonly codexSessionsDir: string
+  /** The `dev-build` scenario's checkouts, fakes and their control files. Empty elsewhere. */
+  readonly devBuildDir: string
   /** The `dev-mode` scenario's fake pnpm control file; write `{"vite":"crash"}` to take Vite down. Empty elsewhere. */
   readonly devControlFile: string
   /** The `host-files` scenario's repo, worktree and temp paths. Undefined elsewhere. */
@@ -322,6 +347,11 @@ function restartDir(out: FixtureOutput): string {
 function migrateDir(out: FixtureOutput): string {
   if (!out.migrate_dir) throw new Error("this scenario has no migration control files")
   return out.migrate_dir
+}
+
+function devBuildDir(out: FixtureOutput): string {
+  if (!out.dev_build_dir) throw new Error("this scenario has no fake Dev build")
+  return out.dev_build_dir
 }
 
 /** Starts a fresh fixture server for `scenario` and signs the page in. */
@@ -432,6 +462,7 @@ async function startFixture(
       triageCallId: out.subagents.triage_call_id,
     },
     codexSessionsDir: out.codex_sessions_dir ?? "",
+    devBuildDir: out.dev_build_dir ?? "",
     devControlFile: out.dev_control_file ?? "",
     hostFiles: out.host_files,
     worktreeDiff: out.worktree_diff,
@@ -492,9 +523,27 @@ async function startFixture(
     setProcesses: (lines) => writeControl(out.health_dir, "processes", lines),
     setRestartControl: (name, value) => writeControl(restartDir(out), name, value),
     clearRestartControl: (name) => rm(join(restartDir(out), name), { force: true }),
+    async heldChecks() {
+      const names = await readdir(join(restartDir(out), "held")).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT") return [] as string[]
+          throw e
+        },
+      )
+      return names.map(Number).sort((a, b) => a - b)
+    },
+    setBuildControl: (name, value) => writeControl(devBuildDir(out), name, value),
+    clearBuildControl: (name) => rm(join(devBuildDir(out), name), { force: true }),
+    appendBuildOutput: (text) => appendFile(join(devBuildDir(out), "make.out"), text),
+    setMakeMissing(missing) {
+      const make = join(devBuildDir(out), "bin", "make")
+      const gone = `${make}.gone`
+      return missing ? rename(make, gone) : rename(gone, make)
+    },
     stopServer: stop,
     async serverCtl(verb) {
-      const { stdout } = await run(join(migrateDir(out), "server"), [verb])
+      const dir = out.dev_build_dir ?? migrateDir(out)
+      const { stdout } = await run(join(dir, "server"), [verb])
       return stdout.trim()
     },
     releaseMigration: () => rm(join(migrateDir(out), "hold"), { force: true }),

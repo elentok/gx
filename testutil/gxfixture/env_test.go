@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/vitefake"
 	"io"
 	"maps"
 	"net/http"
@@ -322,6 +323,15 @@ func TestSetupDevBuildEnv_LeavesOnlyTheFakeMakeAndGo(t *testing.T) {
 	f := newFixture(root, "", filepath.Join(root, "bin"), false)
 	if _, err := setupDevBuild(f, "ready"); err != nil {
 		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"PATH=" + envPath(f.env),
+		"GX_RESTART_BINARY=" + restartBinary(root),
+		vitefake.ControlEnv + "=" + f.devControl,
+	} {
+		if !slices.Contains(f.cliEnv, want) {
+			t.Errorf("cliEnv = %v, want %s", f.cliEnv, want)
+		}
 	}
 	dirs := filepath.SplitList(envPath(f.env))
 	if want := devbuildseed.Bin(devbuildseed.Dir(root)); dirs[0] != want {

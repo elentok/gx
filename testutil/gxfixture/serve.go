@@ -56,6 +56,11 @@ func (f *fixture) startServer(ctx context.Context, sc scenario) (*runningServer,
 	}
 	rs.logFile = logFile
 	rs.cmd.Stdout, rs.cmd.Stderr = logFile, logFile
+	if sc.DevBuild {
+		if err := writeDevBuildServerScript(f); err != nil {
+			return rs, err
+		}
+	}
 	if err := rs.cmd.Start(); err != nil {
 		return rs, err
 	}

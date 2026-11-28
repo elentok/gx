@@ -17,7 +17,11 @@ import (
 //	            to change the version, the config result or a project's migration.
 //	old         present: the binary has no restart-check command (exits "unknown command").
 //	slow        seconds `restart-check` sleeps before answering.
-//	start       "up": `server restart --continue` runs the real gx, which brings the
+//	hold        present: a `restart-check` that starts now reads check.json at once,
+//	            creates held/<n> (n counts up from 1), waits until that marker is
+//	            removed, then prints what it read (or fails, if the read failed);
+//	            slow does not apply. Removing hold affects only later checks.
+//	start      "up": `server restart --continue` runs the real gx, which brings the
 //	            server back; anything else: it exits non-zero and the server stays down.
 //	gx          optional path of another gx build that `server restart --continue` runs
 //	            instead of the real one, so a restart can land on a new build.
@@ -35,6 +39,26 @@ restart-check)
 	if [ -e "$ctl/old" ]; then
 		echo 'Error: unknown command "restart-check" for "gx"' >&2
 		exit 1
+	fi
+	if [ -e "$ctl/hold" ]; then
+		body=$(cat "$ctl/check.json" 2>&1)
+		status=$?
+		mkdir -p "$ctl/held" "$ctl/claimed"
+		# mkdir claims a number without a race. The claim stays, so a released
+		# number is not handed out again.
+		n=1
+		until mkdir "$ctl/claimed/$n" 2>/dev/null; do
+			[ -d "$ctl/claimed" ] || exit 1
+			n=$((n + 1))
+		done
+		: >"$ctl/held/$n"
+		while [ -e "$ctl/held/$n" ]; do sleep 0.05; done
+		if [ "$status" != 0 ]; then
+			echo "$body" >&2
+			exit "$status"
+		fi
+		printf '%%s\n' "$body"
+		exit 0
 	fi
 	slow=$(cat "$ctl/slow" 2>/dev/null)
 	[ -n "$slow" ] && sleep "$slow"

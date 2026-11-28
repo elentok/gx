@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -150,6 +151,156 @@ func TestDevBuildScenario_CancelAndAMissingMake(t *testing.T) {
 	if !strings.Contains(failed.Reason, "make not found") {
 		t.Errorf("reason = %q, want make not found", failed.Reason)
 	}
+}
+
+// restartCheck is one running `restart-check` of the fake restart binary.
+type restartCheck struct {
+	out  []byte
+	err  error
+	done chan struct{}
+}
+
+// holdCheck starts a check under `hold` and waits for its marker held/<n>.
+func (r *running) holdCheck(t *testing.T, n string) *restartCheck {
+	t.Helper()
+	c := &restartCheck{done: make(chan struct{})}
+	cmd := exec.CommandContext(t.Context(), filepath.Join(r.RestartDir, "bin", "gx"), "restart-check")
+	cmd.WaitDelay = time.Second
+	go func() {
+		defer close(c.done)
+		c.out, c.err = cmd.CombinedOutput()
+	}()
+	if !testutil.Poll(10*time.Second, 20*time.Millisecond, func() bool {
+		_, err := os.Stat(filepath.Join(r.RestartDir, "held", n))
+		return err == nil
+	}) {
+		t.Fatalf("no marker held/%s", n)
+	}
+	return c
+}
+
+// release removes the marker held/<n> and returns what that check printed.
+func (r *running) release(t *testing.T, n string, c *restartCheck) (string, error) {
+	t.Helper()
+	if err := os.Remove(filepath.Join(r.RestartDir, "held", n)); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-c.done:
+		return string(c.out), c.err
+	case <-time.After(10 * time.Second):
+		t.Fatalf("check %s did not end once released", n)
+		return "", nil
+	}
+}
+
+func TestDevBuildScenario_HeldChecksAnswerTheirStartContentsInAnyOrder(t *testing.T) {
+	r := start(t, "dev-build")
+	checkJSON := filepath.Join(r.RestartDir, "check.json")
+	write := func(path, body string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	remove := func(path string) {
+		t.Helper()
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(r.RestartDir, "hold"), "")
+	write(checkJSON, "older\n")
+	older := r.holdCheck(t, "1")
+	write(checkJSON, "newer\n")
+	newer := r.holdCheck(t, "2")
+	remove(checkJSON)
+	failing := r.holdCheck(t, "3")
+	remove(filepath.Join(r.RestartDir, "hold"))
+	write(checkJSON, "later\n")
+
+	if out, err := r.release(t, "2", newer); err != nil || out != "newer\n" {
+		t.Errorf("newer check = %q, %v, want newer", out, err)
+	}
+	select {
+	case <-older.done:
+		t.Fatalf("older check ended while held: %q, %v", older.out, older.err)
+	default:
+	}
+	if out, err := r.release(t, "1", older); err != nil || out != "older\n" {
+		t.Errorf("older check = %q, %v, want older", out, err)
+	}
+	if out, err := r.release(t, "3", failing); err == nil {
+		t.Errorf("check with no check.json = %q, want a failure", out)
+	}
+}
+
+// server runs <dev_build_dir>/server with next to no environment, so what the
+// verb needs comes from the script's vars file.
+func (r *running) server(verb string) (string, error) {
+	cmd := exec.Command(filepath.Join(r.DevBuildDir, "server"), verb)
+	cmd.Env = []string{"PATH=/usr/bin:/bin"}
+	out, err := cmd.CombinedOutput()
+	return strings.TrimSpace(string(out)), err
+}
+
+func (r *running) mustServer(t *testing.T, verb string) string {
+	t.Helper()
+	out, err := r.server(verb)
+	if err != nil {
+		t.Fatalf("server %s: %v\n%s", verb, err, out)
+	}
+	return out
+}
+
+func (r *running) serverPID(t *testing.T) int {
+	t.Helper()
+	out := r.mustServer(t, "pid")
+	pid, err := strconv.Atoi(out)
+	if err != nil {
+		t.Fatalf("server pid = %q: %v", out, err)
+	}
+	return pid
+}
+
+func waitGone(t *testing.T, pid int) {
+	t.Helper()
+	if !testutil.Poll(10*time.Second, 20*time.Millisecond, func() bool {
+		return errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+	}) {
+		t.Fatalf("process %d is alive", pid)
+	}
+}
+
+func TestDevBuildScenario_ServerScriptStopsStartsRestartsAndKills(t *testing.T) {
+	r := start(t, "dev-build")
+	first := r.serverPID(t)
+	r.mustServer(t, "stop")
+	waitGone(t, first)
+	if out, err := r.server("pid"); err == nil {
+		t.Errorf("pid of a stopped server = %q, want a failure", out)
+	}
+
+	r.mustServer(t, "start")
+	second := r.serverPID(t)
+	r.mustServer(t, "restart")
+	third := r.serverPID(t)
+	if second == first || third == second {
+		t.Fatalf("pids = %d, %d, %d, want a new server after start and restart", first, second, third)
+	}
+
+	if st := r.devBuild(t); st.RestartBinary != filepath.Join(r.RestartDir, "bin", "gx") {
+		t.Errorf("restart binary = %q, want the fake", st.RestartBinary)
+	}
+	r.control(t, "make.exit", "0\n")
+	r.startDevBuild(t)
+	r.waitDevBuildState(t, ops.DevBuildStateDone)
+	if call := r.waitFields(t, "make.calls"); len(call) != 3 || call[2] != "install" {
+		t.Errorf("make.calls = %q, want the restarted server's call of the fake make", call)
+	}
+
+	r.mustServer(t, "kill")
+	waitGone(t, third)
 }
 
 func TestDevBuildScenario_MismatchShapeTurnsBuildOff(t *testing.T) {
