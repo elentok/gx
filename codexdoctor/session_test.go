@@ -211,20 +211,6 @@ func TestTurnSession_ErrorsWhenTheTurnNeverCompletes(t *testing.T) {
 	}
 }
 
-func TestDenySession_HonouredWhenHookDeniesAndNothingIsWritten(t *testing.T) {
-	env, id, _ := fakecodexEnv(t)
-	d := NewDrivers(env)
-	d.Timeout = 30 * time.Second
-	d.afterPrompt = driveTurn(t, id, agentfake.Control{Action: agentfake.ActionPermission, Command: "touch x"})
-	rec, err := d.Session(DenySession)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(rec.Hooks, "PermissionRequest") || !rec.DenyHonoured {
-		t.Errorf("Hooks = %v, DenyHonoured = %v, want a held deny", rec.Hooks, rec.DenyHonoured)
-	}
-}
-
 func TestImagePasteSession_AttachesThePixelUnderADataDirWithASpace(t *testing.T) {
 	env, id, _ := fakecodexEnv(t)
 	d := NewDrivers(env)
@@ -260,22 +246,5 @@ func TestImageSlashSession_RecordsANoteAndNeverErrors(t *testing.T) {
 	rec, err = NewDrivers(nil).Session(ImageSlashSession)
 	if err != nil || !strings.HasPrefix(rec.Note, "could not run") {
 		t.Errorf("no codex: rec.Note=%q err=%v, want a note and no error", rec.Note, err)
-	}
-}
-
-func TestDenySession_NotHonouredWhenPermissionNeverAsked(t *testing.T) {
-	env, id, _ := fakecodexEnv(t)
-	d := NewDrivers(env)
-	d.Timeout = 30 * time.Second
-	d.afterPrompt = driveTurn(t, id, agentfake.Control{Action: agentfake.ActionFinish})
-	rec, err := d.Session(DenySession)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec.DenyHonoured {
-		t.Error("DenyHonoured = true without a PermissionRequest")
-	}
-	if detail, ok := checkPermissionDeny(Input{Recording: rec}); ok {
-		t.Errorf("permission-deny = %q, want a fail", detail)
 	}
 }

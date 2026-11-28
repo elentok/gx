@@ -56,8 +56,6 @@ type Recording struct {
 	Frames []Frame
 	// Hooks names the hook events the recording script saw fire.
 	Hooks []string
-	// DenyHonoured is set when the denied action did not happen.
-	DenyHonoured bool
 	// Launch is the non-model `codex ... debug prompt-input` run.
 	Launch Launch
 	// Probe is the commit attempted from a Codex shell call.
@@ -124,7 +122,6 @@ const RolloutsSession = "rollouts"
 const (
 	LaunchSession       = "launch"
 	TurnSession         = "turn"
-	DenySession         = "deny"
 	CommitSession       = "commit"
 	LiveRolloutsSession = "live-rollouts"
 	ImagePasteSession   = "image-paste"
@@ -140,7 +137,6 @@ var Table = []Check{
 	{Name: "question-flag", Mode: Live, Session: FeaturesSession, DependsOn: []string{"codex-version"}, Run: checkQuestionFlag},
 	{Name: "osc7501-title", Mode: Live, Session: TurnSession, DependsOn: []string{"codex-version"}, Run: checkOSC7501Title},
 	{Name: "hooks-fire", Mode: Live, Session: TurnSession, DependsOn: []string{"codex-version"}, Run: checkHooksFire},
-	{Name: "permission-deny", Mode: Live, Session: DenySession, DependsOn: []string{"codex-version"}, Run: checkPermissionDeny},
 	{Name: "probe-commit", Mode: Live, Session: CommitSession, DependsOn: []string{"codex-version"}, Run: checkProbeCommit},
 	{Name: "rollout-reader", Mode: Live, Session: LiveRolloutsSession, DependsOn: []string{"codex-version"}, Run: checkRolloutReader},
 	{Name: "image-paste-option", Mode: Live, DependsOn: []string{"codex-version"}, Run: checkImagePasteOption},

@@ -120,16 +120,6 @@ func checkHooksFire(in Input) (string, bool) {
 	return "SessionStart and PreToolUse fired", true
 }
 
-func checkPermissionDeny(in Input) (string, bool) {
-	if !slices.Contains(in.Hooks, "PermissionRequest") {
-		return "PermissionRequest hook never fired", false
-	}
-	if !in.DenyHonoured {
-		return "PermissionRequest fired but codex ignored the deny", false
-	}
-	return "PermissionRequest fired and the deny held", true
-}
-
 func checkProbeCommit(in Input) (string, bool) {
 	if in.Probe.Err != "" {
 		return "commit from a codex shell call failed: " + in.Probe.Err, false

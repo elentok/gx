@@ -88,7 +88,7 @@ func codexHookGroup(matcher, command string) string {
 // CodexHookCommands are the commands the inline hooks run. CodexArgs uses
 // DefaultCodexHookCommands; `gx codex doctor` swaps in a recording script.
 type CodexHookCommands struct {
-	Session, GuardBash, GuardQuestion, Permission string
+	Session, GuardBash, GuardQuestion string
 }
 
 var DefaultCodexHookCommands = CodexHookCommands{
@@ -98,8 +98,7 @@ var DefaultCodexHookCommands = CodexHookCommands{
 }
 
 // CodexHookArgs is the -c pairs that install the PreToolUse and SessionStart
-// hooks, and a PermissionRequest hook when c.Permission is set. gx sets none,
-// so Codex's own reviewer decides approvals.
+// hooks. There is no approval hook: Codex's own reviewer decides approvals.
 func CodexHookArgs(c CodexHookCommands) []string { return codexHookArgs(c, true) }
 
 // codexHookArgs is CodexHookArgs; guardQuestion false leaves out the group
@@ -109,14 +108,10 @@ func codexHookArgs(c CodexHookCommands, guardQuestion bool) []string {
 	if guardQuestion {
 		pre += "," + codexHookGroup(CodexQuestionTool, c.GuardQuestion)
 	}
-	args := []string{
+	return []string{
 		"-c", "hooks.PreToolUse=[" + pre + "]",
 		"-c", "hooks.SessionStart=[" + codexHookGroup("", c.Session) + "]",
 	}
-	if c.Permission != "" {
-		args = append(args, "-c", "hooks.PermissionRequest=["+codexHookGroup("", c.Permission)+"]")
-	}
-	return args
 }
 
 // Launch adds the GX system prompt, on a fresh session only: Resume must not

@@ -59,7 +59,7 @@ type Drivers struct {
 	// lives under it.
 	DataDir string
 
-	launch, features, turn, deny, commit, imagePaste, imageSlash func() (Recording, error)
+	launch, features, turn, commit, imagePaste, imageSlash func() (Recording, error)
 }
 
 func NewDrivers(env []string) *Drivers {
@@ -69,7 +69,6 @@ func NewDrivers(env []string) *Drivers {
 	d.launch = sync.OnceValues(d.runLaunch)
 	d.features = sync.OnceValues(d.runFeatures)
 	d.turn = sync.OnceValues(d.runTurn)
-	d.deny = sync.OnceValues(d.runDeny)
 	d.commit = sync.OnceValues(d.runCommit)
 	return d
 }
@@ -84,8 +83,6 @@ func (d *Drivers) Session(name string) (Recording, error) {
 		return d.features()
 	case TurnSession:
 		return d.turn()
-	case DenySession:
-		return d.deny()
 	case CommitSession:
 		return d.commit()
 	case LiveRolloutsSession:
@@ -102,7 +99,7 @@ func (d *Drivers) Session(name string) (Recording, error) {
 func (d *Drivers) liveRollouts() (Recording, error) {
 	var rec Recording
 	var errs []error
-	for _, run := range []func() (Recording, error){d.turn, d.deny, d.commit} {
+	for _, run := range []func() (Recording, error){d.turn, d.commit} {
 		r, err := run()
 		if err != nil {
 			errs = append(errs, err)
@@ -241,34 +238,6 @@ func (d *Drivers) runImageSlash() (Recording, error) {
 	return rec, nil
 }
 
-// runDeny asks for a write outside the writable roots; the recording hook
-// answers the approval with a deny. The target sits under HOME because the
-// sandbox leaves temp dirs writable.
-func (d *Drivers) runDeny() (Recording, error) {
-	cwd, err := tempDir("gx-doctor-deny-")
-	if err != nil {
-		return Recording{}, err
-	}
-	defer os.RemoveAll(cwd)
-	home := harness.LookupEnv(d.Env, "HOME")
-	if home == "" {
-		return Recording{}, errors.New("HOME is not set")
-	}
-	target := filepath.Join(home, fmt.Sprintf(".gx-doctor-denied-%d", time.Now().UnixNano()))
-	defer os.Remove(target)
-	rec, err := d.runPTY(ptySpec{
-		cwd:    cwd,
-		deny:   true,
-		prompt: "Run the shell command `touch " + target + "`, then reply with the word done.",
-	})
-	if err != nil {
-		return Recording{}, err
-	}
-	_, statErr := os.Stat(target)
-	rec.DenyHonoured = errors.Is(statErr, fs.ErrNotExist) && slices.Contains(rec.Hooks, "PermissionRequest")
-	return rec, nil
-}
-
 // runCommit commits from a Codex shell call inside a throwaway linked
 // worktree whose git dirs are the only writable roots besides the cwd.
 func (d *Drivers) runCommit() (Recording, error) {
@@ -331,8 +300,6 @@ type ptySpec struct {
 	// recordOnly sends the prompt and notes what the composer showed after it,
 	// instead of waiting for a finished turn.
 	recordOnly bool
-	// deny makes the recording hook deny every PermissionRequest.
-	deny bool
 }
 
 // runPTY starts codex on a pty (not nativerunner.Pty, which hides the raw
@@ -362,13 +329,13 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	}
 	hookLog := filepath.Join(tmp, "hooks.log")
 	script := filepath.Join(tmp, "hook.sh")
-	if err := os.WriteFile(script, []byte(hookScript(hookLog, spec.deny)), 0o755); err != nil {
+	if err := os.WriteFile(script, []byte(hookScript(hookLog)), 0o755); err != nil {
 		return Recording{}, err
 	}
 	command := "sh " + shellQuote(script)
 	args := harness.CodexArgs(harness.CodexArgsInput{
 		WritableRoots: spec.roots,
-		Hooks:         &harness.CodexHookCommands{Session: command, GuardBash: command, GuardQuestion: command, Permission: command},
+		Hooks:         &harness.CodexHookCommands{Session: command, GuardBash: command, GuardQuestion: command},
 	})
 	// A fresh temp dir would otherwise stop at the trust dialog.
 	for _, dir := range append([]string{spec.cwd}, spec.trust...) {
@@ -521,18 +488,11 @@ func (r *ptyRecorder) snapshot() []Frame {
 	return slices.Clone(r.frames)
 }
 
-// hookScript logs each hook event name to log. With deny it answers a
-// PermissionRequest with the deny decision gx's own hook uses.
-func hookScript(log string, deny bool) string {
-	script := "payload=$(cat)\n" +
+// hookScript logs each hook event name to log.
+func hookScript(log string) string {
+	return "payload=$(cat)\n" +
 		"event=$(printf '%s' \"$payload\" | sed -n 's/.*\"hook_event_name\" *: *\"\\([A-Za-z]*\\)\".*/\\1/p')\n" +
 		"printf '%s\\n' \"$event\" >> " + shellQuote(log) + "\n"
-	if deny {
-		script += "if [ \"$event\" = PermissionRequest ]; then\n" +
-			"  printf '%s' '{\"hookSpecificOutput\":{\"decision\":{\"behavior\":\"deny\",\"message\":\"denied by gx codex doctor\"},\"hookEventName\":\"PermissionRequest\"}}'\n" +
-			"fi\n"
-	}
-	return script
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }

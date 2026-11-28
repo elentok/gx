@@ -95,20 +95,6 @@ func TestHooksFire(t *testing.T) {
 	}
 }
 
-func TestPermissionDeny(t *testing.T) {
-	t.Parallel()
-	if r := runOne(t, "permission-deny", Recording{Hooks: []string{"PermissionRequest"}, DenyHonoured: true}, nil); r.Status != Pass {
-		t.Fatalf("good run: %+v", r)
-	}
-	r := runOne(t, "permission-deny", Recording{Hooks: []string{"PermissionRequest"}}, nil)
-	if r.Status != Fail || !strings.Contains(r.Detail, "ignored the deny") {
-		t.Fatalf("deny ignored: %+v", r)
-	}
-	if r := runOne(t, "permission-deny", Recording{}, nil); r.Status != Fail {
-		t.Fatalf("hook silent: %+v", r)
-	}
-}
-
 func TestProbeCommit(t *testing.T) {
 	t.Parallel()
 	if r := runOne(t, "probe-commit", Recording{}, nil); r.Status != Pass {
