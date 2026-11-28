@@ -13,6 +13,21 @@ const footer = (page: Page) => page.getByTestId("footer-line")
 const badge = (page: Page) => footer(page).locator("[data-tone]")
 const ring = (page: Page) => footer(page).getByTestId("context-ring")
 const fillOf = async (page: Page) => Number(await ring(page).getAttribute("data-fill"))
+const popover = (page: Page) => page.getByRole("dialog", { name: "Context usage" })
+
+/**
+ * Opens or closes the popover from the badge. A bottom-end toast can cover the badge at any
+ * moment, so the whole step retries; the state check keeps a retry from toggling it back.
+ */
+async function setPopover(page: Page, state: "open" | "closed") {
+  const count = state === "open" ? 1 : 0
+  await expect(async () => {
+    // Dismissing a toast is an outside click that may close the popover, so read the state after.
+    await dismissToasts(page)
+    if ((await popover(page).count()) !== count) await badge(page).click({ timeout: 1_000 })
+    await expect(popover(page)).toHaveCount(count, { timeout: 1_000 })
+  }).toPass({ timeout: 15_000 })
+}
 
 /** An assistant line whose usage holds `tokens`; the badge follows the newest one. */
 const usageLine = (tokens: number) =>
@@ -56,25 +71,17 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
 
   // Stories 10, 13, 5, 4: the popover, then a usage line grows the count and the ring with no reload.
   const before = await fillOf(page)
-  await dismissToasts(page)
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toContainText(
-    /40K\s*of 130K smart zone/,
-  )
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toHaveCount(0)
+  await setPopover(page, "open")
+  await expect(popover(page)).toContainText(/40K\s*of 130K smart zone/)
+  await setPopover(page, "closed")
   // The server announces transcript growth only while a session works, so the line lands as part of a turn.
   await appendFile(fixture.transcripts.green, usageLine(70_400))
   await ask(fixture, green.id, "and again")
   await expect(badge(page)).toHaveText("70K")
   await expect.poll(() => fillOf(page)).toBeGreaterThan(before)
-  await dismissToasts(page)
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toContainText(
-    /70K\s*of 130K smart zone/,
-  )
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toHaveCount(0)
+  await setPopover(page, "open")
+  await expect(popover(page)).toContainText(/70K\s*of 130K smart zone/)
+  await setPopover(page, "closed")
 
   // Story 6: each level is its own tone.
   for (const [key, text, tone] of [
@@ -128,12 +135,9 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   // Story 17: a Codex session shows the same badge and popover.
   await open(plain.find((s) => s.harness === "codex" && s.context_tokens === 90_000)!)
   await expect(badge(page)).toHaveText("90K")
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toContainText(
-    /90K\s*of 130K smart zone/,
-  )
-  await badge(page).click()
-  await expect(page.getByRole("dialog", { name: "Context usage" })).toHaveCount(0)
+  await setPopover(page, "open")
+  await expect(popover(page)).toContainText(/90K\s*of 130K smart zone/)
+  await setPopover(page, "closed")
 
   // Story 27: a NoChat harness shows the model and no badge on Agents, Design and Triage, and its snapshot row has no count.
   const noChat = (await sessions(fixture)).filter((s) => !s.queue && s.harness === "nochat")

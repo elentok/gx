@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -197,10 +198,21 @@ func TestSchedulesWrite_RenameKeepsOldRuns(t *testing.T) {
 func TestSchedulesWrite_EditStartsNoRunForAnEarlierTime(t *testing.T) {
 	t.Parallel()
 	clock := rigs.NewSchedulesClock(at(8, 0))
-	h, _ := rigs.StartOneOffHarness(t, rigs.WithSchedulesClock(clock), func(c *server.Config) { c.SchedulesInterval = time.Hour })
+	var reads atomic.Int64
+	h, _ := rigs.StartOneOffHarness(t, rigs.WithSchedulesClock(clock), func(c *server.Config) {
+		c.SchedulesInterval = time.Hour
+		c.SchedulesClock = func() time.Time {
+			now := clock.Now()
+			reads.Add(1)
+			return now
+		}
+	})
+	// Only the startup check reads the clock before the first request. It must
+	// have read it before the clock moves, or a late one runs both Schedules.
+	servertest.WaitFor(t, 10*time.Second, "the first startup check", func() bool { return reads.Load() > 0 })
 	create(t, h, baseCreate())
-	// The control is not edited, so the startup check runs it: that is the
-	// signal that the check happened.
+	// The control is not edited, so the check after the restart runs it: that is
+	// the signal that the check happened.
 	ctl := baseCreate()
 	ctl.Name = "Control"
 	create(t, h, ctl)
