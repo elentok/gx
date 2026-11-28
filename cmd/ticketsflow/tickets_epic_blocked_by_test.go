@@ -1,7 +1,6 @@
 package ticketsflow
 
 import (
-	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -75,17 +74,5 @@ func TestTicketsEpicSet_BlockedByRefusals(t *testing.T) {
 				t.Errorf("ticket.md changed:\n%s", raw)
 			}
 		})
-	}
-}
-
-func TestTicketsValidate_ReportsBadEpicLevelBlockedBy(t *testing.T) {
-	d, ticketMD := setupEpicBlockedByProject(t, "")
-	if err := os.WriteFile(ticketMD, []byte("---\nkind: loop\nstatus: open\nblocked_by:\n  - nope\n---\n\n# e\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	d.Stdout, d.Stderr = &bytes.Buffer{}, &bytes.Buffer{}
-	err := execute(t, []string{"tickets", "validate", filepath.Join(filepath.Dir(ticketMD), "issues", "01-a.md")}, d)
-	if want := `ticket.md: epic e: blocked_by unknown-epic: "nope" names no epic in this project`; err == nil || !strings.Contains(err.Error(), want) {
-		t.Fatalf("err = %v, want it to contain %q", err, want)
 	}
 }

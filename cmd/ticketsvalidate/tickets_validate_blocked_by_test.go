@@ -110,6 +110,19 @@ func TestExecute_TicketsValidate_BlockedByCycles(t *testing.T) {
 	}
 }
 
+func TestTicketsValidate_ReportsBadEpicLevelBlockedBy(t *testing.T) {
+	t.Parallel()
+	env, ticketMD := cmdtest.SetupEpicSetProject(t)
+	project := filepath.Dir(filepath.Dir(ticketMD))
+	path := cmdtest.WriteEpicTicket(t, project, "e", "01-a.md", cmdtest.TicketFrontmatter("01", ""))
+	cmdtest.WriteTicketFile(t, ticketMD, "---\nkind: loop\nstatus: open\nblocked_by:\n  - nope\n---\n\n# e\n")
+
+	err := execute(t, []string{"tickets", "validate", path}, Deps{Env: env})
+	if want := `ticket.md: epic e: blocked_by unknown-epic: "nope" names no epic in this project`; err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("err = %v, want it to contain %q", err, want)
+	}
+}
+
 func TestExecute_TicketsValidate_ResolvableBlockedByPasses(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
