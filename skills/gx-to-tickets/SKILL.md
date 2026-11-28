@@ -22,11 +22,11 @@ a ticket because its implementation won't fit one fresh context window, not beca
 take a while" to get through.
 
 Estimate the tokens needed to implement each ticket; if a ticket will need more than 60K tokens of
-work, split it. The 60K counts the ticket's work only. gx adds the start-up prefix itself. Cold estimates run 1.12
-to 1.28 times the real work. They look low only because the actual context window keeps the prefix.
-Estimate lower: multiply your first guess by 0.83. When a ticket sits close to the 60K limit, or
-its prose does not list the files it touches, split it instead of trusting the number. A ticket
-that runs long also costs more per token, since every turn re-reads the context.
+work, split it. The 60K counts the ticket's work only. gx adds the start-up prefix itself. Multiply your first
+guess by the median work-to-expected ratio of finished implement tickets (see calibration below). A ticket that
+bundles more than about three jobs (for example registry, wire type, TS regeneration, component, e2e flow) is
+split. When a ticket sits close to the 60K limit, or its prose does not list the files it touches, split it
+instead of trusting the number. A long ticket also costs more per token, since every turn re-reads the context.
 
 When estimating, budget for the work, not just the diff size. A ticket that only adds ~150
 lines can still blow the budget once you add:
@@ -64,9 +64,9 @@ pre-existing file is threaded twice (e.g. "add the data/plumbing" ticket vs. "ad
 command" ticket; or "add a new backend control path" vs. "add the UI that calls it").
 
 Before finalizing estimates in an epic that already has finished tickets, run
-`gx tickets calibration <project:epic>`. With 3 or more finished tickets, apply the epic's ratio
-instead of 0.83 to the tickets not yet started, and split any ticket that now looks oversized. With
-fewer, keep 0.83. The command never changes a number; you apply the ratio by hand.
+`gx tickets calibration <project:epic>`. With 3 or more finished tickets, use the epic's ratio on
+the tickets not yet started and split any now oversized. Otherwise use the default, 1.4. The command
+never changes a number; you apply the ratio by hand.
 
 ## Process
 

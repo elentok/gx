@@ -33,9 +33,31 @@ func serverVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind,
 	return fakes.VerifyCapFixture{R: r, ScratchDir: scratchDir, Err: err}
 }
 
-func TestWaitIterationFinished_VerifyCap_StopsVerifyOnceButNotImplement(t *testing.T) {
+func TestWaitIterationFinished_ForkGuard_OncePerRunAcrossWaits(t *testing.T) {
 	t.Parallel()
-	above := agent.DefaultSmartZone - supervise.VerifyCapMargin + 1
+	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 3 })
+	r.FinishPollsOnly = false
+	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	read := func(string, string) (int, bool, error) { return above, true, nil }
+	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
+	one := OneIteration{
+		Agent: agent.AgentClaude, Epic: "epic", ScratchDir: fixture.EpicScratchDir(t, "epic"),
+		Ticket: tickets.Ticket{Identifier: "19", Type: "implement"}, ContextCap: new(supervise.ContextCapState),
+	}
+	for i := range 2 {
+		err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"})
+		if err != nil {
+			t.Fatalf("wait %d: %v", i, err)
+		}
+	}
+	if r.Interrupts != 1 || len(r.Prompts("iter-19")) != 1 {
+		t.Errorf("interrupts=%d prompts=%q across two waits, want one of each", r.Interrupts, r.Prompts("iter-19"))
+	}
+}
+
+func TestWaitIterationFinished_VerifyCap_StopsVerifyOnce(t *testing.T) {
+	t.Parallel()
+	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
 
 	v := serverVerifyCapWait(t, "verify", agent.AgentClaude, 3, above)
 	if v.Err != nil {
@@ -48,19 +70,11 @@ func TestWaitIterationFinished_VerifyCap_StopsVerifyOnceButNotImplement(t *testi
 	if n := fakes.CapStopEvents(t, v.ScratchDir); n != 1 {
 		t.Errorf("verify-cap-stopped events = %d, want 1", n)
 	}
-
-	i := serverVerifyCapWait(t, "implement", agent.AgentClaude, 3, above)
-	if i.Err != nil {
-		t.Fatal(i.Err)
-	}
-	if i.R.Interrupts != 0 || len(i.R.Prompts("iter-19")) != 0 {
-		t.Errorf("implement got interrupts=%d prompts=%q, want neither", i.R.Interrupts, i.R.Prompts("iter-19"))
-	}
 }
 
 func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 	t.Parallel()
-	below := serverVerifyCapWait(t, "verify", agent.AgentClaude, 2, agent.DefaultSmartZone-supervise.VerifyCapMargin)
+	below := serverVerifyCapWait(t, "verify", agent.AgentClaude, 2, agent.DefaultSmartZone-supervise.ContextCapMargin)
 	if below.Err != nil {
 		t.Fatal(below.Err)
 	}
@@ -68,7 +82,7 @@ func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 		t.Errorf("below the cap: interrupts=%d prompts=%q, want neither", below.R.Interrupts, below.R.Prompts("iter-19"))
 	}
 
-	codex := serverVerifyCapWait(t, "verify", agent.AgentCodex, 2, agent.DefaultSmartZone-supervise.VerifyCapMargin+1)
+	codex := serverVerifyCapWait(t, "verify", agent.AgentCodex, 2, agent.DefaultSmartZone-supervise.ContextCapMargin+1)
 	if codex.Err != nil {
 		t.Fatal(codex.Err)
 	}

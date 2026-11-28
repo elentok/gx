@@ -56,7 +56,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	// the blocked-pane / rate-limit / gated-give-up branches below — see its
 	// own doc comment.
 	recovery := newSmartZoneRecovery(smartZone)
-	vcap := NewVerifyCap(p, smartZone)
+	ccap := NewContextCap(p, smartZone)
 	now := ClockOf(d)
 	mguard := NewModelGuard(d, p, now)
 	lguard := NewLongTicketGuard(d, p, now)
@@ -188,7 +188,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			}
 		}
 
-		acted, err := guardTick(d, p, sessionID, vcap, recovery, mguard, lguard)
+		acted, err := guardTick(d, p, sessionID, ccap, recovery, mguard, lguard)
 		if err != nil {
 			return err
 		}
@@ -198,17 +198,17 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	}
 }
 
-// guardTick is the guard of one timed-out poll: the verify cap, then smart-zone
-// recovery, then the model check (which returns a *ModelMismatchError). acted
-// reports that either of the first two interrupted the pane. The cap stop goes
-// first and takes the whole tick: if occupancy is also past the smart zone, the
-// next poll runs its recovery.
-func guardTick(d deps.Deps, p LaunchParams, sessionID string, vcap *VerifyCap, recovery *smartZoneRecovery, mguard *ModelGuard, lguard *LongTicketGuard) (acted bool, err error) {
+// guardTick is the guard of one timed-out poll: the model check (which returns
+// a *ModelMismatchError), the long-ticket alert, the context cap, then
+// smart-zone recovery. acted reports that either of the last two interrupted the
+// pane. The cap stop goes first and takes the whole tick: if occupancy is also
+// past the smart zone, the next poll runs its recovery.
+func guardTick(d deps.Deps, p LaunchParams, sessionID string, ccap *ContextCap, recovery *smartZoneRecovery, mguard *ModelGuard, lguard *LongTicketGuard) (acted bool, err error) {
 	if err := mguard.Tick(d, p, sessionID); err != nil {
 		return false, err
 	}
 	lguard.Tick(d, p, sessionID)
-	if stopped, err := vcap.Tick(d, p, sessionID); err != nil || stopped {
+	if stopped, err := ccap.Tick(d, p, sessionID); err != nil || stopped {
 		return stopped, err
 	}
 	return recovery.checkAndRecover(d, p, sessionID)

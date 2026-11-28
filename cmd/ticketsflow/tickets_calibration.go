@@ -13,8 +13,9 @@ import (
 )
 
 // defaultCalibrationRatio is the estimate multiplier used when an epic has no
-// finished tickets to measure.
-const defaultCalibrationRatio = 0.83
+// finished tickets to measure: the median over the pooled finished tickets of
+// earlier epics. skills/gx-to-tickets states the same number.
+const defaultCalibrationRatio = 1.4
 
 // CalibrationRow is one counted ticket.
 type CalibrationRow struct {
@@ -89,7 +90,7 @@ func writeCalibration(w io.Writer, c Calibration, asJSON bool) error {
 		return cmdbase.WriteJSON(w, c)
 	}
 	if c.Count == 0 {
-		_, err := fmt.Fprintf(w, "no finished tickets, use %.2f\n", defaultCalibrationRatio)
+		_, err := fmt.Fprintf(w, "no finished tickets, use %.1f\n", defaultCalibrationRatio)
 		return err
 	}
 	fmt.Fprintf(w, "median work/expected ratio: %.2f\nfinished tickets: %d\n", c.Ratio, c.Count)

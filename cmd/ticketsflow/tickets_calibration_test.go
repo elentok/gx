@@ -81,7 +81,7 @@ func TestCalibration_MedianCountAndRows(t *testing.T) {
 func TestCalibration_NoFinishedTickets(t *testing.T) {
 	t.Parallel()
 	text := runCalibration(t, map[string]string{"01-a.md": "id: \"01\"\nstatus: open\ntype: implement\n"}, false)
-	if strings.TrimSpace(text) != "no finished tickets, use 0.83" {
+	if strings.TrimSpace(text) != "no finished tickets, use 1.4" {
 		t.Errorf("got %q", text)
 	}
 }

@@ -129,6 +129,9 @@ budget for growth the check can't see (mid-turn, between checkpoints). If the ch
 (the command errors or can't identify the session), treat that as over-budget — fail toward
 forking, not past it.
 
+As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it to
+commit what passes and fork the rest without compacting.
+
 Cost grows with turns as well as with context size, because the whole context is re-read on every
 turn. In one sample, the tickets in the costliest decile ran about 180 turns against about 40 for a
 median ticket, and most stayed under 90K. So also fork at about **100 tool calls** with work left,

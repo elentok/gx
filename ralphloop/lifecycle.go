@@ -86,6 +86,9 @@ type OneIteration struct {
 	// SmartZone is the context-token ceiling the iteration's agent is held to,
 	// the same as the SmartZone run option; zero means agent.DefaultSmartZone.
 	SmartZone int
+	// ContextCap is the run's supervise.ContextCapState, so that repeated waits
+	// on this value interrupt the agent once; nil gives each wait its own.
+	ContextCap *supervise.ContextCapState
 	// OnRateLimit hears the wait loop's rate-limit hold: (true, resetAt) when it
 	// starts or the reset changes (zero resetAt: no known reset), (false, zero)
 	// when it ends. Nil hears nothing.
@@ -233,6 +236,7 @@ func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane stri
 		SmartZone:           o.smartZone(),
 		Gate:                supervise.NewGate(),
 		Sink:                o.sink(),
+		contextCap:          o.ContextCap,
 	}
 	sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 	err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
@@ -305,13 +309,13 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	p := supervise.LaunchParams{
 		Label: w.Label, Agent: o.Agent, Session: s, Pane: s.ID, SessionCwd: w.Path, Sink: o.sink(),
 		ScratchDir: o.ScratchDir, EpicName: o.Epic, Ticket: o.Ticket.Identifier, TicketPath: o.Ticket.Path,
-		TicketData: o.Ticket, SmartZone: o.smartZone(), VerifyCap: new(supervise.VerifyCapState), Model: o.Model,
+		TicketData: o.Ticket, SmartZone: o.smartZone(), ContextCap: cmp.Or(o.ContextCap, new(supervise.ContextCapState)), Model: o.Model,
 		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket,
 	}
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer in.Close()
 	p.Input = in
-	vcap := supervise.NewVerifyCap(p, p.SmartZone)
+	ccap := supervise.NewContextCap(p, p.SmartZone)
 	now := supervise.ClockOf(d)
 	mguard := supervise.NewModelGuard(d, p, now)
 	lguard := supervise.NewLongTicketGuard(d, p, now)
@@ -335,7 +339,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 					return err
 				}
 				lguard.Tick(d, p, sessionID)
-				if _, err := vcap.Tick(d, p, sessionID); err != nil {
+				if _, err := ccap.Tick(d, p, sessionID); err != nil {
 					return err
 				}
 				// A timeout means the agent is still working: the outage that spent

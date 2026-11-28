@@ -41,8 +41,8 @@ func TestVerifyPlan_PackOverLimitGivesPartsAndCollect(t *testing.T) {
 		t.Fatalf("slugs = %v", got)
 	}
 	c := es[2]
-	if !slices.Equal(c.BlockedBy, []string{"verify-part-1", "verify-part-2"}) || c.ExpectedContextWindow != 27_000 {
-		t.Errorf("collect = %+v, want window 27000", c)
+	if !slices.Equal(c.BlockedBy, []string{"verify-part-1", "verify-part-2"}) || c.ExpectedContextWindow != 42_000 {
+		t.Errorf("collect = %+v, want window 42000", c)
 	}
 	for _, p := range es[:2] {
 		if len(p.BlockedBy) != 0 || p.ExpectedContextWindow == 0 {
@@ -53,7 +53,7 @@ func TestVerifyPlan_PackOverLimitGivesPartsAndCollect(t *testing.T) {
 
 func TestVerifyPlan_CollectWindowScalesWithParts(t *testing.T) {
 	t.Parallel()
-	for parts, want := range map[int]int{2: 27_000, 3: 30_500, 4: 34_000} {
+	for parts, want := range map[int]int{2: 42_000, 3: 45_500, 4: 49_000} {
 		var stories []PlanStory
 		for i := 1; i <= parts; i++ {
 			stories = append(stories, story(i, "", 8))
@@ -71,7 +71,7 @@ func TestVerifyPlan_CollectWindowScalesWithParts(t *testing.T) {
 func TestVerifyPlan_PackSharedGroupStaysTogether(t *testing.T) {
 	t.Parallel()
 	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{
-		story(1, "a", 3), story(2, "b", 3), story(3, "a", 3),
+		story(1, "a", 1), story(2, "b", 3), story(3, "a", 1),
 	}})
 	if !slices.Equal(es[0].Stories, []int{1, 3}) || !slices.Equal(es[1].Stories, []int{2}) {
 		t.Errorf("parts = %v / %v", es[0].Stories, es[1].Stories)
@@ -80,7 +80,7 @@ func TestVerifyPlan_PackSharedGroupStaysTogether(t *testing.T) {
 
 func TestVerifyPlan_PackGroupOverLimitSplits(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "a", 5), story(2, "a", 5)}})
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "a", 2), story(2, "a", 2)}})
 	if got := slugs(es); !slices.Equal(got, []string{"verify-part-1", "verify-part-2", "verify-collect"}) {
 		t.Fatalf("slugs = %v", got)
 	}

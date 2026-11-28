@@ -10,15 +10,15 @@ const SplitLimitTokens = 60_000
 // VerifyPartBaseTokens plus its items; verify-plan packs parts under
 // SplitLimitTokens. The ensure-verify stub window is a separate value.
 const (
-	WebFlowTokens        = 6_000
+	WebFlowTokens        = 10_000
 	CLICheckTokens       = 3_000
 	GoTestRunTokens      = 4_000
 	SkillQuoteTokens     = 2_000
 	MockStateTokens      = 14_000 // includes seeding, fixture start and web-build for the state
-	VerifyPartBaseTokens = 15_000 // fixture start and the ticket read
+	VerifyPartBaseTokens = 25_000 // fixture start and the ticket read
 
 	// The collect ticket reads every part's report: a base plus a cost per part.
-	VerifyCollectBaseTokens = 20_000
+	VerifyCollectBaseTokens = 35_000
 	VerifyCollectPartTokens = 3_500
 )
 

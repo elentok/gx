@@ -36,7 +36,7 @@ func runVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, sm
 	p.Agent = agent
 	p.SmartZone = smartZone
 	p.TicketData = tickets.Ticket{Identifier: "19", Type: ticketType}
-	p.VerifyCap = new(VerifyCapState)
+	p.ContextCap = new(ContextCapState)
 	p.ScratchDir = scratchDir
 	p.EpicName = "epic"
 	err := WaitForFinish(d, p, "sess-19")
@@ -45,9 +45,9 @@ func runVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, sm
 
 func constOccupancy(n int) func([]string) int { return func([]string) int { return n } }
 
-func TestWaitForFinish_VerifyCap_StopsVerifyButNotImplement(t *testing.T) {
+func TestWaitForFinish_VerifyCap_StopsVerify(t *testing.T) {
 	t.Parallel()
-	above := constOccupancy(verifyCapTestZone - VerifyCapMargin + 1)
+	above := constOccupancy(verifyCapTestZone - ContextCapMargin + 1)
 
 	v := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 2, above)
 	if v.Err != nil {
@@ -63,14 +63,6 @@ func TestWaitForFinish_VerifyCap_StopsVerifyButNotImplement(t *testing.T) {
 	if got := fakes.CapStopEvents(t, v.ScratchDir); got != 1 {
 		t.Errorf("verify-cap-stopped events = %d, want 1", got)
 	}
-
-	i := runVerifyCapWait(t, "implement", agent.AgentClaude, verifyCapTestZone, 2, above)
-	if i.Err != nil {
-		t.Fatal(i.Err)
-	}
-	if i.R.Interrupts != 0 || len(i.R.Prompts("iter-19")) != 0 {
-		t.Errorf("implement got interrupts=%d prompts=%q, want neither", i.R.Interrupts, i.R.Prompts("iter-19"))
-	}
 }
 
 func TestWaitForFinish_VerifyCap_FiredStateSurvivesASecondWait(t *testing.T) {
@@ -83,7 +75,7 @@ func TestWaitForFinish_VerifyCap_FiredStateSurvivesASecondWait(t *testing.T) {
 	p.TicketData = tickets.Ticket{Identifier: "19", Type: "verify"}
 	p.ScratchDir = fixture.EpicScratchDir(t, "epic")
 	p.EpicName = "epic"
-	p.VerifyCap = new(VerifyCapState)
+	p.ContextCap = new(ContextCapState)
 	for i := range 2 {
 		if err := WaitForFinish(d, p, "sess-19"); err != nil {
 			t.Fatalf("wait %d: %v", i, err)
@@ -91,6 +83,27 @@ func TestWaitForFinish_VerifyCap_FiredStateSurvivesASecondWait(t *testing.T) {
 	}
 	if got := len(r.Prompts("iter-19")); got != 1 {
 		t.Errorf("cap prompts across two waits = %d, want 1", got)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_FiredStateSurvivesASecondWait(t *testing.T) {
+	t.Parallel()
+	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 3 })
+	read := func(string, string) (int, bool, error) { return forkGuardTestAbove, true, nil }
+	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
+	p := boundGiveUpParams()
+	p.SmartZone = verifyCapTestZone
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ScratchDir = fixture.EpicScratchDir(t, "epic")
+	p.EpicName = "epic"
+	p.ContextCap = new(ContextCapState)
+	for i := range 2 {
+		if err := WaitForFinish(d, p, "sess-19"); err != nil {
+			t.Fatalf("wait %d: %v", i, err)
+		}
+	}
+	if got := len(r.Prompts("iter-19")); got != 1 {
+		t.Errorf("fork prompts across two waits = %d, want 1", got)
 	}
 }
 
@@ -125,7 +138,7 @@ func TestWaitForFinish_VerifyCap_FailedPromptSendLogsCapStop(t *testing.T) {
 func TestWaitForFinish_VerifyCap_FollowsSmartZone(t *testing.T) {
 	t.Parallel()
 	const zone = 50_000
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, zone, 1, constOccupancy(zone-VerifyCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, zone, 1, constOccupancy(zone-ContextCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -137,7 +150,7 @@ func TestWaitForFinish_VerifyCap_FollowsSmartZone(t *testing.T) {
 func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 	t.Parallel()
 	// Occupancy is below the smart zone, so only a cap could act.
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, VerifyCapMargin, 2, constOccupancy(VerifyCapMargin-1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, ContextCapMargin, 2, constOccupancy(ContextCapMargin-1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -146,11 +159,11 @@ func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 	}
 
 	// Past the smart zone, normal recovery still runs.
-	got = runVerifyCapWait(t, "verify", agent.AgentClaude, VerifyCapMargin, 1, func(prompts []string) int {
+	got = runVerifyCapWait(t, "verify", agent.AgentClaude, ContextCapMargin, 1, func(prompts []string) int {
 		if slices.Contains(prompts, "/compact") {
 			return 1
 		}
-		return VerifyCapMargin + 1
+		return ContextCapMargin + 1
 	})
 	if got.Err != nil {
 		t.Fatal(got.Err)
@@ -162,7 +175,7 @@ func TestWaitForFinish_VerifyCap_AbsentAtSmallSmartZone(t *testing.T) {
 
 func TestWaitForFinish_VerifyCap_Codex(t *testing.T) {
 	t.Parallel()
-	got := runVerifyCapWait(t, "verify", agent.AgentCodex, verifyCapTestZone, 2, constOccupancy(verifyCapTestZone-VerifyCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentCodex, verifyCapTestZone, 2, constOccupancy(verifyCapTestZone-ContextCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -173,7 +186,7 @@ func TestWaitForFinish_VerifyCap_Codex(t *testing.T) {
 
 func TestWaitForFinish_VerifyCap_FiresOncePerSession(t *testing.T) {
 	t.Parallel()
-	got := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 4, constOccupancy(verifyCapTestZone-VerifyCapMargin+1))
+	got := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 4, constOccupancy(verifyCapTestZone-ContextCapMargin+1))
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
@@ -193,7 +206,7 @@ func TestWaitForFinish_VerifyCap_SmartZoneStillAppliesAfterwards(t *testing.T) {
 		case slices.Contains(prompts, "/compact"):
 			return 10_000
 		case len(prompts) == 0:
-			return verifyCapTestZone - VerifyCapMargin + 1
+			return verifyCapTestZone - ContextCapMargin + 1
 		case len(prompts) == 1:
 			return verifyCapTestZone + 1
 		}
@@ -212,11 +225,11 @@ func TestVerifyCap_OptInOnly(t *testing.T) {
 	t.Parallel()
 	p := boundGiveUpParams()
 	p.TicketData = tickets.Ticket{Identifier: "19", Type: "verify"}
-	if NewVerifyCap(p, verifyCapTestZone) != nil {
+	if NewContextCap(p, verifyCapTestZone) != nil {
 		t.Error("a pane that did not opt in got a cap")
 	}
-	p.VerifyCap = new(VerifyCapState)
-	if NewVerifyCap(p, verifyCapTestZone) == nil {
+	p.ContextCap = new(ContextCapState)
+	if NewContextCap(p, verifyCapTestZone) == nil {
 		t.Error("an opted-in verify pane got no cap")
 	}
 }

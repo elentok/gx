@@ -159,6 +159,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		OnDepsStart:  func() { l.setLaunchStep(ticketAddr, runs.StepInstallingDeps) },
 		OnDepsDone:   func() { l.setLaunchStep(ticketAddr, runs.StepStartingAgent) },
 		OnSetupStart: func() { l.setLaunchStep(ticketAddr, runs.StepRunningSetup) },
+		ContextCap:   new(supervise.ContextCapState),
 	}
 	deps := l.Projects.DepsWith(l.Harness.LaunchRunner(ticket.Project, agentKind))
 	deps.GateReleased = l.Registry.GateReleased(ticketAddr)

@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
@@ -323,6 +324,7 @@ func (r *Reclaimer) ResolveRun(t runs.TrackedRun) (ralphloop.OneIteration, ralph
 		// has an expected model to check.
 		Model: t.Model, Effort: t.Effort,
 		StallNudgeDelay: r.host.StalledNudgeDelay(),
+		ContextCap:      new(supervise.ContextCapState),
 	}
 	for _, e := range epics {
 		for _, tk := range e.Tickets {

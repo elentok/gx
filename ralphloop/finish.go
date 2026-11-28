@@ -264,7 +264,7 @@ func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, bas
 
 	retrySessionID := cmp.Or(status.SessionID, sessionID)
 	launchParams := p.launchAndPromptParams(label, pane, "", path)
-	launchParams.VerifyCap = p.verifyCap
+	launchParams.ContextCap = p.contextCap
 	launchParams.Session = s
 	if err := supervise.PromptIdle(d, launchParams, unexecutedToolCallCorrection); err != nil {
 		return false, 0, "", fmt.Errorf("sending corrective prompt to %s: %w", label, err)
@@ -290,7 +290,7 @@ func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, bas
 func waitOutLiveBackgroundTask(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (waited bool, ahead int, err error) {
 	label := worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier)
 	lp := p.launchAndPromptParams(label, pane, "", path)
-	lp.VerifyCap = p.verifyCap
+	lp.ContextCap = p.contextCap
 	if !supervise.BackgroundTaskLive(d, lp, sessionID) {
 		return false, 0, nil
 	}
@@ -423,7 +423,7 @@ func blockFinish(d deps.Deps, p iterationParams, path, pane, sessionID, list str
 	}
 	p.logTicketEventReason(string(events.FinishBlocked), pane, sessionID, path, list)
 	lp := p.launchAndPromptParams(label, pane, "", path)
-	lp.VerifyCap = p.verifyCap
+	lp.ContextCap = p.contextCap
 	lp.Session = s
 	msg := "You reported finished, but these units have no ## Verified entry at HEAD: " + list +
 		". Check each one, add its entry to your ticket's ## Verified section (line format `" + schema.VerifiedLineFormat +

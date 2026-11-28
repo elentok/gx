@@ -39,6 +39,9 @@ const (
 	ModelCheckSkipped Type = "model-check-skipped"
 	Resumed           Type = "resumed"
 	VerifyCapStopped  Type = "verify-cap-stopped"
+	// ForkGuardFired is an implement session interrupted before its smart zone
+	// and told to commit what passes and fork the rest.
+	ForkGuardFired Type = "fork-guard-fired"
 	// Paused is a ticket paused for a person; the kind is the pause reason and
 	// its class says whether the person answers or repairs.
 	Paused     Type = "paused"

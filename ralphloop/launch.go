@@ -47,9 +47,9 @@ type iterationParams struct {
 	// SmartZone is the context-token ceiling before an iteration (or its
 	// conflict-resolution agent) gets paused.
 	SmartZone int
-	// verifyCap is shared by every wait of this iteration; see
-	// supervise.LaunchParams.VerifyCap. Always non-nil.
-	verifyCap *supervise.VerifyCapState
+	// contextCap is shared by every wait of this iteration; see
+	// supervise.LaunchParams.ContextCap. Nil means no cap.
+	contextCap *supervise.ContextCapState
 	// Gate is the pause/resume coordinator shared by every iteration in this
 	// Run call.
 	Gate *supervise.Gate

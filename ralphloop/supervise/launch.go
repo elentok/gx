@@ -73,10 +73,10 @@ type LaunchParams struct {
 	// rendering a chat message has the ticket's own fields (title, etc.)
 	// without re-reading TicketPath itself.
 	TicketData tickets.Ticket
-	// VerifyCap opts this pane into the verify token cap when TicketData is a
-	// verify ticket, and holds the iteration-wide state every wait of it shares.
-	// Only the main iteration launch sets it; nil means no cap.
-	VerifyCap *VerifyCapState
+	// ContextCap opts this pane into the context cap when TicketData is a verify
+	// or implement ticket, and holds the iteration-wide state every wait of it
+	// shares. Only the main iteration launch sets it; nil means no cap.
+	ContextCap *ContextCapState
 	// StartEvent/FinishEvent are the run-log event types logged when the
 	// agent starts/finishes; "" skips logging that transition.
 	StartEvent  string
