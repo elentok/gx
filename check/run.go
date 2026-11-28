@@ -118,7 +118,7 @@ func Run(opts Options) (Result, error) {
 			return Result{}, fmt.Errorf("unknown kind %q (want %s)", k, strings.Join(Kinds, ", "))
 		}
 	}
-	cfg, err := LoadConfig(root, opts.ProjectChecks)
+	cfg, extra, err := loadParsed(root, opts.ProjectChecks)
 	if err != nil {
 		return Result{}, err
 	}
@@ -187,6 +187,16 @@ func Run(opts Options) (Result, error) {
 		}
 	}
 	wg.Wait()
+	// A --kind run asked for those kinds only.
+	if len(opts.Kinds) == 0 {
+		size, err := checkFileSize(root, runDir, extra.largeFiles)
+		if err != nil {
+			return Result{}, err
+		}
+		if size != nil {
+			results = append(results, *size)
+		}
+	}
 	// An edit made while the kinds ran means treeID no longer describes what
 	// was checked, so record no tree rather than a misleading one.
 	if r.treeErr == "" {

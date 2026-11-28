@@ -142,6 +142,17 @@ func ParseConfig(data []byte) (Config, error) {
 	return cfg, err
 }
 
+// reserved holds the config keys that are not check kinds.
+type reserved struct {
+	setup      []string
+	largeFiles LargeFiles
+}
+
+// noReserved is what a config without reserved keys means.
+func noReserved() reserved {
+	return reserved{largeFiles: LargeFiles{MaxBytes: defaultMaxFileBytes}}
+}
+
 // SetupKey is a reserved config key, not a check kind: the shell commands to
 // run in a fresh worktree, in order.
 const SetupKey = "setup"
@@ -157,34 +168,35 @@ func parseSetup(raw json.RawMessage) ([]string, error) {
 	return cmds, nil
 }
 
-func parseConfig(data []byte) (Config, []string, error) {
+func parseConfig(data []byte) (Config, reserved, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(data, &top); err != nil {
-		return nil, nil, fmt.Errorf("invalid JSON: %v", err)
+		return nil, reserved{}, fmt.Errorf("invalid JSON: %v", err)
 	}
 	cfg := Config{}
-	var setup []string
+	extra := noReserved()
 	for _, key := range slices.Sorted(maps.Keys(top)) {
-		if key == "$schema" {
-			continue
-		}
-		if key == SetupKey {
-			var err error
-			if setup, err = parseSetup(top[key]); err != nil {
-				return nil, nil, err
+		var err error
+		switch {
+		case key == "$schema":
+		case key == SetupKey:
+			extra.setup, err = parseSetup(top[key])
+		case key == LargeFilesKey:
+			extra.largeFiles, err = parseLargeFiles(top[key])
+		case !slices.Contains(Kinds, key):
+			err = fmt.Errorf("unknown kind %q (want %s); %s", key, strings.Join(Kinds, ", "), RebuildHint)
+		default:
+			var c Command
+			if c, err = parseCommand(key, top[key]); err != nil {
+				err = fmt.Errorf("%s: %w", key, err)
 			}
-			continue
+			cfg[key] = c
 		}
-		if !slices.Contains(Kinds, key) {
-			return nil, nil, fmt.Errorf("unknown kind %q (want %s); %s", key, strings.Join(Kinds, ", "), RebuildHint)
-		}
-		c, err := parseCommand(key, top[key])
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", key, err)
+			return nil, reserved{}, err
 		}
-		cfg[key] = c
 	}
-	return cfg, setup, nil
+	return cfg, extra, nil
 }
 
 func parseCommand(kind string, raw json.RawMessage) (Command, error) {
@@ -291,35 +303,35 @@ func LoadConfig(root string, projectChecks func() (json.RawMessage, error)) (Con
 // result is empty and project.json is not consulted, because the repo file
 // wins whole.
 func LoadSetup(root string, projectChecks func() (json.RawMessage, error)) ([]string, error) {
-	_, setup, err := loadParsed(root, projectChecks)
-	return setup, err
+	_, extra, err := loadParsed(root, projectChecks)
+	return extra.setup, err
 }
 
-func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Config, []string, error) {
+func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Config, reserved, error) {
 	data, err := os.ReadFile(filepath.Join(root, RepoConfigPath))
 	switch {
 	case err == nil:
-		cfg, setup, err := parseConfig(data)
+		cfg, extra, err := parseConfig(data)
 		if err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", RepoConfigPath, err)
+			return nil, reserved{}, fmt.Errorf("%s: %w", RepoConfigPath, err)
 		}
-		return cfg, setup, nil
+		return cfg, extra, nil
 	case !errors.Is(err, os.ErrNotExist):
-		return nil, nil, err
+		return nil, reserved{}, err
 	}
 	if projectChecks == nil {
-		return Config{}, nil, nil
+		return Config{}, noReserved(), nil
 	}
 	raw, err := projectChecks()
 	if err != nil {
-		return nil, nil, err
+		return nil, reserved{}, err
 	}
 	if len(raw) == 0 {
-		return Config{}, nil, nil
+		return Config{}, noReserved(), nil
 	}
-	cfg, setup, err := parseConfig(raw)
+	cfg, extra, err := parseConfig(raw)
 	if err != nil {
-		return nil, nil, fmt.Errorf("project.json checks: %w", err)
+		return nil, reserved{}, fmt.Errorf("project.json checks: %w", err)
 	}
-	return cfg, setup, nil
+	return cfg, extra, nil
 }

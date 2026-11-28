@@ -33,7 +33,7 @@ func TestSchemaNamesExactlyTheKinds(t *testing.T) {
 		got = append(got, k)
 	}
 	slices.Sort(got)
-	want := append([]string{"$schema", SetupKey}, Kinds...)
+	want := append([]string{"$schema", SetupKey, LargeFilesKey}, Kinds...)
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("schema properties = %v, want %v", got, want)

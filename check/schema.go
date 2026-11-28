@@ -21,6 +21,18 @@ func SchemaJSON() []byte {
 			"items":       str,
 			"description": "Shell commands to run in a fresh worktree, in order. Not a check kind.",
 		},
+		LargeFilesKey: obj{
+			"type":                 "object",
+			"additionalProperties": false,
+			"description":          "The built-in size rule: a run without --kind fails when a staged file is over the limit. Not a check kind.",
+			"properties": obj{
+				"max-bytes": obj{"type": "integer", "minimum": 1, "default": defaultMaxFileBytes},
+				"allow": obj{
+					"type": "array", "items": str,
+					"description": "Globs on repo-relative paths (* within a segment, ** across segments) of files that may be larger.",
+				},
+			},
+		},
 	}
 	for _, kind := range Kinds {
 		props[kind] = ref("check")

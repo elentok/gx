@@ -52,6 +52,10 @@ default) and --since runs also finish guards before they start the rest: when
 guards fail, test is skipped ("guards failed"), lint and typecheck still run, and
 the exit code is 1. --staged and --full do not wait for guards.
 
+A built-in "filesize" check fails a run when a staged file is over 1,000,000
+bytes. Only staged files are sized, in every mode; --kind skips the check. The
+"large-files" key changes it: {"max-bytes": <n>, "allow": ["<glob>"]}.
+
 An entry may set "always": a list of commands that also run in every changed,
 staged and --since run (not --full, which covers them). An item is a command
 string (runs every time) or {"command", "files"}, which runs only when a changed
