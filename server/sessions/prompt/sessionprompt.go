@@ -112,7 +112,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 		// The server builds the slash commands, so the prefix rule stays closed
 		// to the page.
 		action := chat.ContinueAction(meta.FlowRef(), meta.Harness)
-		if res, refused := p.resumer.HandoffRefusal(meta, action); refused {
+		if res, refused := p.resumer.HandoffRefusal(meta, true); refused {
 			return res, nil
 		}
 		p.CancelAutoAdvance(req.ID, "Auto-advance stopped: you continued")
@@ -122,7 +122,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			return wire.SessionResult{}, err
 		}
 		p.events.Publish(wire.EventSessionChanged, req.ID)
-		p.resumer.StartContinue(dir, meta, "Continue", action)
+		p.resumer.StartContinue(dir, meta, "Continue", action, true)
 		ev.Action = "continue"
 		for _, a := range action {
 			ev.Bytes += len(a)

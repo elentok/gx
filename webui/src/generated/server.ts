@@ -3506,6 +3506,11 @@ export interface SessionActionable {
    * Derived marks one the server computed from a Design session's last turn.
    */
   derived?: boolean;
+  /**
+   * DesignContinue marks one whose Action is the flow's own Continue, the only
+   * Action that can start a charting handoff.
+   */
+  design_continue?: boolean;
 }
 export const BlockingDraft = "draft";
 export const BlockingStarting = "starting";

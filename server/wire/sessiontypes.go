@@ -232,6 +232,9 @@ type SessionActionable struct {
 	Grilling bool `json:"grilling,omitempty"`
 	// Derived marks one the server computed from a Design session's last turn.
 	Derived bool `json:"derived,omitempty"`
+	// DesignContinue marks one whose Action is the flow's own Continue, the only
+	// Action that can start a charting handoff.
+	DesignContinue bool `json:"design_continue,omitempty"`
 }
 
 // The Blocking values of a SessionActionable.

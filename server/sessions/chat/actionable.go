@@ -43,6 +43,7 @@ func RunEndNext(text string, ref FlowRef, agent string, final bool) (wire.Sessio
 	a := wire.SessionActionable{Reason: grillround.RunEndFirstLine(line), Derived: true}
 	if !final {
 		a.Action = ContinueAction(ref, agent)
+		a.DesignContinue = true
 	}
 	return a, true
 }

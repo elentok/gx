@@ -35,11 +35,11 @@ func TestRunEndNext_FinalHasTheLineButNoContinue(t *testing.T) {
 	t.Parallel()
 	ref := chat.FlowRef{Flow: tickets.FlowTriage, Key: "proj"}
 	next, ok := chat.RunEndNext(agentfake.DesignRunEnd, ref, "claude", false)
-	if !ok || !slices.Equal(next.Action, []string{"/clear", "/gx-triage-follow-ups --project proj"}) {
+	if !ok || !next.DesignContinue || !slices.Equal(next.Action, []string{"/clear", "/gx-triage-follow-ups --project proj"}) {
 		t.Errorf("non-final = %+v, %v; want the triage Continue", next, ok)
 	}
 	final, ok := chat.RunEndNext(agentfake.DesignRunEnd, ref, "claude", true)
-	if !ok || final.Action != nil || final.Reason != agentfake.DesignRunEnd || !final.Derived {
+	if !ok || final.DesignContinue || final.Action != nil || final.Reason != agentfake.DesignRunEnd || !final.Derived {
 		t.Errorf("final = %+v, %v; want the line only", final, ok)
 	}
 }

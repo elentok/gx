@@ -2,7 +2,6 @@ package sessions
 
 import (
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/elentok/gx/ralphloop/agent"
@@ -14,34 +13,33 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 )
 
-// StartContinue runs a design Continue's action in the background: the
-// charting handoff when the session is due one, else the typed prompts. The
-// caller holds metaMu; the work runs after it lets go.
-func (rs *Resumer) StartContinue(dir string, meta Meta, label string, action []string) {
-	if rs.chartingHandoffDue(meta, action) {
+// StartContinue runs an action in the background: the charting handoff when it
+// is a Continue the session is due one for, else the typed prompts. The caller
+// holds metaMu; the work runs after it lets go.
+func (rs *Resumer) StartContinue(dir string, meta Meta, label string, action []string, isContinue bool) {
+	if rs.chartingHandoffDue(meta, isContinue) {
 		rs.mg.Watches.Start(func() { rs.chartingHandoff(dir, meta.ID) })
 		return
 	}
 	rs.mg.Watches.Start(func() { rs.mg.prompter.SendAction(dir, label, action) })
 }
 
-// chartingHandoffDue reports whether action is the design Continue of a
-// strongest-tier session that gx launched for the design, on a map past
-// charting. Only a harness with a chat reader restarts, as only it has a design Continue.
+// chartingHandoffDue reports whether a Continue of a strongest-tier session
+// that gx launched for the design, on a map past charting, must restart it.
+// Only a harness with a chat reader restarts, as only it has a design Continue.
 // A session switched by hand never restarts: its model is the person's choice.
-func (rs *Resumer) chartingHandoffDue(meta Meta, action []string) bool {
-	return meta.LaunchDesign && meta.IsDesign() && !meta.SwitchedByHand &&
+func (rs *Resumer) chartingHandoffDue(meta Meta, isContinue bool) bool {
+	return isContinue && meta.LaunchDesign && meta.IsDesign() && !meta.SwitchedByHand &&
 		rs.mg.settings.Load().HasChatReader(meta.Harness) &&
 		meta.Tier == agent.TierStrongest &&
-		slices.Equal(action, chat.ContinueAction(meta.FlowRef(), meta.Harness)) &&
 		rs.mg.Maps.DesignLaunchTier(meta.Ticket) == agent.TierWorker
 }
 
-// HandoffRefusal is why a Continue of action must not start: it is a charting
-// handoff whose worker-tier harness is not on PATH. It runs before the run-end
-// line is cleared and the old agent stopped, so the session stays as it was.
-func (rs *Resumer) HandoffRefusal(meta Meta, action []string) (wire.SessionResult, bool) {
-	if !rs.chartingHandoffDue(meta, action) {
+// HandoffRefusal is why a Continue must not start: it is a charting handoff
+// whose worker-tier harness is not on PATH. It runs before the run-end line is
+// cleared and the old agent stopped, so the session stays as it was.
+func (rs *Resumer) HandoffRefusal(meta Meta, isContinue bool) (wire.SessionResult, bool) {
+	if !rs.chartingHandoffDue(meta, isContinue) {
 		return wire.SessionResult{}, false
 	}
 	msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, "the session's harness")

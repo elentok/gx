@@ -110,6 +110,18 @@ func TestChartingHandoff_NothingRestartsOutsideAStrongestDesignLaunch(t *testing
 		other.ContinueSession(t)
 		wantResetInPlace(t, other, "worker")
 	})
+	t.Run("agent-raised action with the Continue's prompts", func(t *testing.T) {
+		f := rigs.StartHandoff(t, "chart")
+		setMapStep(t, f.Store, "resolve-tickets")
+		res, err := f.H.Client.Sessions.MarkActionable(f.Ctx, wire.MarkActionableRequest{ID: f.ID, Reason: "next", Action: []string{"/clear", "/gx-design map"}})
+		if err != nil || res.Refused {
+			t.Fatalf("mark actionable = %+v, %v", res, err)
+		}
+		if res, err := f.H.Client.Sessions.RunAction(f.Ctx, f.ID); err != nil || res.Refused {
+			t.Fatalf("run action = %+v, %v", res, err)
+		}
+		wantResetInPlace(t, f, "strongest")
+	})
 	t.Run("triage session", func(t *testing.T) {
 		f := rigs.StartHandoff(t, "chart")
 		setMapStep(t, f.Store, "resolve-tickets")

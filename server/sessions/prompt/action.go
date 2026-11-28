@@ -38,7 +38,8 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 	if len(action) == 0 {
 		return sessions.Refusal(wire.ReasonSessionNoAction, fmt.Sprintf("session %s has no action", req.ID)), nil
 	}
-	if res, refused := p.resumer.HandoffRefusal(meta, action); refused {
+	isContinue := meta.Actionable.DesignContinue
+	if res, refused := p.resumer.HandoffRefusal(meta, isContinue); refused {
 		return res, nil
 	}
 	// A failed send's images go back through the prompt route's send.
@@ -71,7 +72,7 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 	} else if len(imgs.ids) > 0 {
 		p.sessions.Watches.Start(func() { p.sendPrompt(dir, action[0], imgs) })
 	} else {
-		p.resumer.StartContinue(dir, meta, "Action", action)
+		p.resumer.StartContinue(dir, meta, "Action", action, isContinue)
 	}
 	info := meta.Info()
 	return wire.SessionResult{Session: &info}, nil
