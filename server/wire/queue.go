@@ -78,6 +78,8 @@ type QueueRequest struct {
 	Huh    bool   `json:"huh,omitempty"`
 	State  string `json:"state,omitempty"`
 	Source string `json:"source,omitempty"`
+	// On is the address of the ticket a block report names as the blocker.
+	On string `json:"on,omitempty"`
 }
 
 // Refusal reasons of the queue writes. Stable: clients switch on them.

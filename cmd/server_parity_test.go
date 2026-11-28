@@ -111,6 +111,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/tickets/recommend":                "server tickets recommend",
 	"POST /v1/tickets/answer":                   "tickets answer",
 	"POST /v1/tickets/ask":                      "tickets ask",
+	"POST /v1/tickets/block":                    "tickets block",
 	"POST /v1/agents/prompt":                    "server agents prompt",
 	"POST /v1/agents/interrupt":                 "server agents interrupt",
 	"POST /v1/agents/answer":                    "server agents answer",

@@ -30,6 +30,9 @@ const (
 	// (Choice) for the round it names in Question. It does not end the round, and
 	// a later round leaves it behind.
 	EventPauseRecommend = "pause.recommend"
+	// EventIterationBlocked is an agent's report that Blocker blocks its ticket.
+	// It belongs to no pause round.
+	EventIterationBlocked = "iteration.blocked"
 )
 
 // Round-end sources: who ended the round.
@@ -101,6 +104,9 @@ type LogEvent struct {
 	Base     string           `json:"base,omitempty"`
 	// How is what ended the round (a How* constant); Source says who did it.
 	How string `json:"how,omitempty"`
+
+	// iteration.blocked: the blocking ticket's address
+	Blocker string `json:"blocker,omitempty"`
 }
 
 // ClipLogText cuts text to MaxLogTextChars and says whether it cut anything.

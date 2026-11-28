@@ -180,7 +180,7 @@ func (c Category) Valid() bool {
 // IterationStatus is the per-claim self-report an agent leaves on a ticket
 // mid-iteration (see the no-silent-stalls epic). The empty string is a valid
 // member: it means no agent has reported this claim yet, not an error — so
-// unlike Status, IterationStatus.Valid() accepts "" alongside the three named
+// unlike Status, IterationStatus.Valid() accepts "" alongside the named
 // values. Enum enforcement for this field is write-conditional (see
 // ticket.go's package-level notes and the schema.Validate doc comment): it
 // belongs to the CLI write path that sets the field, not to Validate, so a
@@ -192,6 +192,9 @@ const (
 	IterationStatusWorking  IterationStatus = "working"
 	IterationStatusAsking   IterationStatus = "asking"
 	IterationStatusFinished IterationStatus = "finished"
+	// IterationStatusBlocked records that a sibling blocks the ticket. Only
+	// `gx tickets block` writes it.
+	IterationStatusBlocked IterationStatus = "blocked"
 
 	// iterationStatusLegacyAnswer is the pre-rename spelling of asking.
 	// Reads fold it into asking; writes never emit it.
@@ -203,6 +206,7 @@ var validIterationStatuses = map[IterationStatus]bool{
 	IterationStatusWorking:  true,
 	IterationStatusAsking:   true,
 	IterationStatusFinished: true,
+	IterationStatusBlocked:  true,
 }
 
 // normalizeIterationStatus folds the legacy needs-answer spelling into asking.
@@ -213,8 +217,8 @@ func normalizeIterationStatus(s IterationStatus) IterationStatus {
 	return s
 }
 
-// Valid reports whether s is one of the three named values or the empty
-// "absent" value.
+// Valid reports whether s is one of the named values or the empty "absent"
+// value.
 func (s IterationStatus) Valid() bool {
 	return validIterationStatuses[s]
 }

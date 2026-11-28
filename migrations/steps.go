@@ -131,6 +131,11 @@ func init() {
 	Default.Register(Step{Name: "epic-blocker-lists", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// iteration-blocked-status: a new iteration_status enum value; no older
+	// ticket carries it. Never rename this step.
+	Default.Register(Step{Name: "iteration-blocked-status", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

@@ -424,6 +424,24 @@ func TestExecute_TicketsSet_IterationStatusWorkingAccepted(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsSet_IterationStatusBlockedNamesTheBlockVerb(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "04b-ticket.md")
+	cmdtest.WriteTicketFile(t, path, "---\nid: \"04b\"\nstatus: claimed\ntype: implement\n---\nBody.\n")
+
+	var stdout bytes.Buffer
+	d := testDeps(t, &stdout, bytes.NewBuffer(nil), nil)
+
+	err := execute(t, []string{"tickets", "set", path, "--iteration-status=blocked"}, d)
+	if err == nil || !strings.Contains(err.Error(), "gx tickets block") {
+		t.Fatalf("error = %v, want a refusal naming gx tickets block", err)
+	}
+	tk, perr := schema.ParseTicket(path)
+	if perr != nil || tk.IterationStatus != "" {
+		t.Errorf("iteration_status = %q, %v; want unchanged", tk.IterationStatus, perr)
+	}
+}
+
 func TestExecute_TicketsSet_IterationStatusInvalidRejected(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

@@ -26,6 +26,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		ticketsmigrate.New(ticketsmigrate.Deps{Env: d.Env}),
 		serverapi.NewAskCmd(d.serverapiDeps()),
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
+		serverapi.NewBlockCmd(d.serverapiDeps()),
 	}
 	flow := ticketsflow.Commands(ticketsflow.Deps{
 		Env:         d.Env,

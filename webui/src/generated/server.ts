@@ -2342,6 +2342,10 @@ export interface QueueRequest {
   huh?: boolean;
   state?: string;
   source?: string;
+  /**
+   * On is the address of the ticket a block report names as the blocker.
+   */
+  on?: string;
 }
 /**
  * ReasonServerNotRunning is produced by the CLI, never the server.

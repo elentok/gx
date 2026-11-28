@@ -634,6 +634,9 @@ func lockEpicForParentWrite(path, parentID string) (unlock func(), err error) {
 // see .scratch/conflict-lifecycle/issues/06-status-guard-contradiction-research.md.
 func checkIterationStatusFinishedGuard(c *cobra.Command, path string) error {
 	v, _ := c.Flags().GetString("iteration-status")
+	if schema.IterationStatus(v) == schema.IterationStatusBlocked {
+		return fmt.Errorf("%s: only `gx tickets block <addr> --on <addr>` writes --iteration-status blocked", path)
+	}
 	if !schema.IterationStatus(v).Valid() {
 		return fmt.Errorf("%s: --iteration-status %s is invalid; want working, asking, or finished", path, v)
 	}

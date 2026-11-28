@@ -11,6 +11,23 @@ const (
 	ReasonQuestionOpen    = "question-open"
 )
 
+// Refusal reasons of the block verb, which also gives ReasonIterationNotLive,
+// ReasonInvalidAddress, ReasonBlockedByCycle and ReasonQuestionOpen.
+const (
+	ReasonNotClaimed          = "not-claimed"
+	ReasonNotCommitting       = "not-committing"
+	ReasonBlockerRequired     = "blocker-required"
+	ReasonBlockerUnknown      = "blocker-unknown"
+	ReasonBlockerSelf         = "blocker-self"
+	ReasonBlockerOtherEpic    = "blocker-other-epic"
+	ReasonBlockerDone         = "blocker-done"
+	ReasonBlockerCancelled    = "blocker-cancelled"
+	ReasonAlreadyBlockedBy    = "already-blocked-by"
+	ReasonIterationHasCommits = "iteration-has-commits"
+	ReasonWorktreeDirty       = "worktree-dirty"
+	ReasonBlockReported       = "block-already-reported"
+)
+
 // Refusal reasons of the answer verb.
 const (
 	ReasonStale         = "stale"

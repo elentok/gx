@@ -110,6 +110,11 @@ func (s *Tickets) Ask(ctx context.Context, address, body string) (wire.QueueResu
 	return s.t.queueWriteTo(ctx, "/v1/tickets/ask", wire.QueueRequest{Address: address, Text: body})
 }
 
+// Block reports that the ticket at on blocks the claimed ticket at address.
+func (s *Tickets) Block(ctx context.Context, address, on string) (wire.QueueResult, error) {
+	return s.t.queueWriteTo(ctx, "/v1/tickets/block", wire.QueueRequest{Address: address, On: on})
+}
+
 // Recommend stores an investigate agent's diagnosis and recommended verb
 // on the paused ticket it investigates.
 func (s *Tickets) Recommend(ctx context.Context, address, verb, diagnosis string) (wire.QueueResult, error) {
