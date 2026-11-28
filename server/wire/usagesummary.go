@@ -77,6 +77,14 @@ type BudgetResult struct {
 	Message string        `json:"message,omitempty"`
 }
 
+// Refusal and WithRefusal let the limits CLI treat the result generically.
+func (r BudgetResult) Refusal() (bool, string, string) { return r.Refused, r.Reason, r.Message }
+
+// WithRefusal is a refused result, for callers that never reached the server.
+func (BudgetResult) WithRefusal(reason, message string) BudgetResult {
+	return BudgetResult{Refused: true, Reason: reason, Message: message}
+}
+
 // ReasonNothingLatched refuses an override when no limit is holding anything.
 const ReasonNothingLatched = "nothing-latched"
 
@@ -98,6 +106,16 @@ type UsageOverrideResult struct {
 	Refused bool      `json:"refused,omitempty"`
 	Reason  string    `json:"reason,omitempty"`
 	Message string    `json:"message,omitempty"`
+}
+
+// Refusal and WithRefusal let the limits CLI treat the result generically.
+func (r UsageOverrideResult) Refusal() (bool, string, string) {
+	return r.Refused, r.Reason, r.Message
+}
+
+// WithRefusal is a refused result, for callers that never reached the server.
+func (UsageOverrideResult) WithRefusal(reason, message string) UsageOverrideResult {
+	return UsageOverrideResult{Refused: true, Reason: reason, Message: message}
 }
 
 // ReasonNotGated refuses a usage override when no window is gating.

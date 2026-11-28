@@ -62,6 +62,14 @@ type AFKResult struct {
 	Message string `json:"message,omitempty"`
 }
 
+// Refusal and WithRefusal let the limits CLI treat the result generically.
+func (r AFKResult) Refusal() (bool, string, string) { return r.Refused, r.Reason, r.Message }
+
+// WithRefusal is a refused result, for callers that never reached the server.
+func (AFKResult) WithRefusal(reason, message string) AFKResult {
+	return AFKResult{Refused: true, Reason: reason, Message: message}
+}
+
 // EventAFKChanged announces that AFK mode was switched.
 const EventAFKChanged = "afk-changed"
 

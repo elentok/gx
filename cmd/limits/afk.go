@@ -38,7 +38,6 @@ func runAFK(ctx context.Context, dial func() (*apiclient.Client, error), w io.Wr
 		func(ctx context.Context, cl *apiclient.Client) (wire.AFKResult, error) {
 			return cl.Sessions.SetAFK(ctx, on)
 		},
-		func(r *wire.AFKResult) (*bool, *string, *string) { return &r.Refused, &r.Reason, &r.Message },
 		func(w io.Writer, r wire.AFKResult) error {
 			state := "off"
 			if r.AFK {

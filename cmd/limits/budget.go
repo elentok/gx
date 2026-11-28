@@ -88,7 +88,6 @@ func runBudgetOverride(dial func() (*apiclient.Client, error), c *cobra.Command,
 
 func runBudgetWrite(dial func() (*apiclient.Client, error), c *cobra.Command, jsonOut bool, write func(context.Context, *apiclient.Client) (wire.BudgetResult, error)) error {
 	return runServerWrite(c.Context(), dial, c.OutOrStdout(), jsonOut, write,
-		func(r *wire.BudgetResult) (*bool, *string, *string) { return &r.Refused, &r.Reason, &r.Message },
 		func(w io.Writer, r wire.BudgetResult) error { return printBudget(w, *r.Budget) })
 }
 
