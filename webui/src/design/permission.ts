@@ -16,7 +16,17 @@ export const fetchPermission: FetchPermission = async (sessionId) => {
 
 type Read = { sessionId: string; value?: SessionPermissionResponse }
 
-/** Reads the prompt once per mount: it is the text the person answers, so it must not change under them. */
+// The generated file is imported for types only: its tygo constants are not runtime values.
+const UNREADABLE = "unreadable"
+
+/** Bounded, because some dialogs never parse. */
+const RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000]
+
+/**
+ * Reads the prompt until it is readable, then keeps it: it is the text the person answers, so it
+ * must not change under them. The retries are there because Claude can report Blocked before it
+ * draws the dialog.
+ */
 export function usePermission(sessionId: string, enabled: boolean, read: FetchPermission) {
   const [done, setDone] = useState<Read>()
   // `read` is a prop that tests stub; a new identity must not re-read.
@@ -24,12 +34,21 @@ export function usePermission(sessionId: string, enabled: boolean, read: FetchPe
   useEffect(() => {
     if (!enabled) return
     let live = true
-    latestRead.current(sessionId).then(
-      (value) => live && setDone({ sessionId, value }),
-      () => live && setDone({ sessionId }),
-    )
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const attempt = (retries: number) => {
+      const settle = (value?: SessionPermissionResponse) => {
+        if (!live) return
+        setDone({ sessionId, value })
+        const readable = value && value.kind !== UNREADABLE
+        if (!readable && retries < RETRY_DELAYS_MS.length)
+          timer = setTimeout(attempt, RETRY_DELAYS_MS[retries], retries + 1)
+      }
+      latestRead.current(sessionId).then(settle, () => settle())
+    }
+    attempt(0)
     return () => {
       live = false
+      clearTimeout(timer)
     }
   }, [sessionId, enabled])
   return done?.sessionId === sessionId ? done.value : undefined

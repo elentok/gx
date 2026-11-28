@@ -19,7 +19,10 @@ import type { OpenDesign, ResumeSession } from "./open"
 import type { PostPrompt } from "./prompt"
 import type { FetchScreen } from "./screen"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const session = (state: string, failure?: SessionFailure, harness = "claude"): SessionInfo => ({
   id: "s-a",
@@ -462,6 +465,42 @@ test.each<[string, FetchPermission]>([
   expect(region().textContent).toContain("The session asks for permission.")
   expect(buttonsOf(region())).toEqual(["Show screen"])
   expect(region().textContent).not.toMatch(/Allow once|Close dialog|Agents tab/)
+})
+
+// Far longer than every retry delay together.
+const pastRetries = () => act(() => vi.advanceTimersByTimeAsync(60_000))
+
+test.each<[string, FetchPermission]>([
+  ["unreadable", async () => ({ kind: "unreadable", text: "", request_id: "" })],
+  ["unanswered", async () => undefined],
+  ["failed", () => Promise.reject(new Error("offline"))],
+])("a first read that is %s is read again until it is readable", async (_, first) => {
+  vi.useFakeTimers()
+  const read = prompt()
+  vi.mocked(read).mockImplementationOnce(first)
+  renderPermission(read)
+  await pastRetries()
+  expect(buttonsOf(region())).toEqual(["Show screen", "Deny", "Allow once"])
+  expect(read).toHaveBeenCalledTimes(2)
+})
+
+test("a readable prompt is not read again", async () => {
+  vi.useFakeTimers()
+  const read = prompt()
+  renderPermission(read)
+  await pastRetries()
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+test("a prompt that stays unreadable stops being read", async () => {
+  vi.useFakeTimers()
+  const read = vi.fn<FetchPermission>(async () => undefined)
+  renderPermission(read)
+  await pastRetries()
+  const calls = read.mock.calls.length
+  expect(calls).toBeGreaterThan(1)
+  await pastRetries()
+  expect(read).toHaveBeenCalledTimes(calls)
 })
 
 test("a plan approval offers Show screen and Close dialog instead", async () => {
