@@ -6,8 +6,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/elentok/gx/server/wire"
-
 	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/ui/tickets/queue/header"
@@ -68,21 +66,25 @@ type Node struct {
 }
 
 // entriesCache memoizes buildQueueEntries' output (see QueueModel.
-// entriesCache) against the four inputs that actually change its structure.
+// entriesCache) against the inputs that actually change its structure.
 // Anything read live at draw time instead (running-epic elapsed seconds,
 // spinner frame, paused/stalled state — queueRenderOpts' Label callback) is
 // excluded on purpose: it doesn't affect which entries exist, only how a
 // cached entry's row text renders, so it can't go stale from reusing this
 // cache.
+//
+// The epics (with every ticket's parsed body) and the epic summaries grow with
+// the backlog, so they are tracked by Rows.epicsGeneration: comparing their
+// contents on every render would get slower as the backlog grows. checked and
+// collapsed are sized by the user's selection, so they are still compared.
 type entriesCache struct {
-	epics        []tickets.Epic
-	summaries    map[string]wire.EpicSummary
-	checked      map[string]bool
-	hideComplete bool
-	project      string
-	collapsed    map[string]bool
-	labelWidth   int
-	entries      []tree.Entry[Node]
+	epicsGeneration int
+	checked         map[string]bool
+	hideComplete    bool
+	project         string
+	collapsed       map[string]bool
+	labelWidth      int
+	entries         []tree.Entry[Node]
 }
 
 // Rows is the Queue tab's tree builder and row renderer, with the state
@@ -93,17 +95,18 @@ type Rows struct {
 	Tree tree.Model[Node]
 	// entriesCache memoizes buildQueueEntries' output across renders. It's a
 	// pointer so the cache survives QueueModel being copied by value on every
-	// Update. buildQueueEntries only depends on epics/checked/hideComplete/
-	// collapsed-IDs (see queueEntriesCache); everything else live (running-epic
-	// elapsed time, spinner frame, paused/stalled state) is read by
-	// queueRenderOpts' Label callback at draw time, not baked into the cached
-	// entries, so reusing a cached tree when those inputs didn't change is safe
-	// even mid-run.
+	// Update. Everything live (running-epic elapsed time, spinner frame,
+	// paused/stalled state) is read by queueRenderOpts' Label callback at draw
+	// time, not baked into the cached entries, so reusing a cached tree when
+	// entriesCache's inputs didn't change is safe even mid-run.
 	entriesCache *entriesCache
-	Epics        []tickets.Epic
-	Checked      map[string]bool
-	CheckOrder   map[string]uint64
-	Candidates   map[string]bool
+	// Epics is replaced only through SetEpics.
+	Epics []tickets.Epic
+	// epicsGeneration counts SetEpics calls.
+	epicsGeneration int
+	Checked         map[string]bool
+	CheckOrder      map[string]uint64
+	Candidates      map[string]bool
 	// HideComplete backs the "tc" chord: when true, buildQueueEntries omits done
 	// tickets from the rendered rows, independent of the clear keymaps (which
 	// mutate the queue store) and of epicWaves' plan validation, which must
@@ -120,6 +123,14 @@ func NewRows(queueTree tree.Model[Node]) Rows {
 		Checked:      map[string]bool{},
 		CheckOrder:   map[string]uint64{},
 	}
+}
+
+// SetEpics replaces the epics and invalidates the cached entries. A change to
+// the epic summaries (RowsEnv.Header.Summaries) must come with a call too: the
+// cache does not look at them.
+func (r *Rows) SetEpics(epics []tickets.Epic) {
+	r.Epics = epics
+	r.epicsGeneration++
 }
 
 // RowsEnv is what queueRows reads from the rest of the tab.
@@ -151,15 +162,13 @@ func (r Rows) BuildEntriesCached(env RowsEnv) []tree.Entry[Node] {
 		c.hideComplete == r.HideComplete &&
 		c.project == r.ProjectFilter &&
 		c.labelWidth == env.LabelWidth &&
-		reflect.DeepEqual(c.epics, r.Epics) &&
-		reflect.DeepEqual(c.summaries, env.Header.Summaries) &&
+		c.epicsGeneration == r.epicsGeneration &&
 		reflect.DeepEqual(c.checked, r.Checked) &&
 		reflect.DeepEqual(c.collapsed, collapsed) {
 		return c.entries
 	}
 	entries := r.BuildEntries(env)
-	c.epics = r.Epics
-	c.summaries = env.Header.Summaries
+	c.epicsGeneration = r.epicsGeneration
 	c.checked = r.Checked
 	c.hideComplete = r.HideComplete
 	c.project = r.ProjectFilter

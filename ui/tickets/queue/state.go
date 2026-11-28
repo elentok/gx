@@ -17,7 +17,8 @@ func (m QueueModel) WithServerState(st *viewmodel.State, link tabapi.ServerLink)
 	m.server = m.server.WithLink(st, link)
 	if m.server.Down() || m.server.OlderServer {
 		// Whatever the queue showed is stale; it refills on reconnect.
-		m.rows.Epics, m.server.Summaries, m.server.Finished = nil, nil, nil
+		m.rows.SetEpics(nil)
+		m.server.Summaries, m.server.Finished = nil, nil
 		m.loaded = m.loaded || m.server.OlderServer
 		m.clampSelected()
 		return m, nil
@@ -59,7 +60,7 @@ func (m QueueModel) applyServerState(st *viewmodel.State) (QueueModel, tea.Cmd) 
 // the epic's own address.
 func (m *QueueModel) applyEpics(epics []gxtickets.Epic, wholeEpic bool) {
 	m.loaded = true
-	m.rows.Epics = epics
+	m.rows.SetEpics(epics)
 	m.rows.Candidates = make(map[string]bool, len(m.rows.Checked))
 	for path := range m.rows.Checked {
 		m.rows.Candidates[path] = true

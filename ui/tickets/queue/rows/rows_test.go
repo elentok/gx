@@ -433,6 +433,26 @@ func TestRowsIncludesSelectionsAddedAfterLoad(t *testing.T) {
 	}
 }
 
+// A delivery replaces the epics and the summaries together, and SetEpics is
+// what tells the cache: the cache never compares their contents.
+func TestRowsCacheRebuildsOnlyAfterSetEpics(t *testing.T) {
+	t.Parallel()
+	first := tk("alpha", "01", "First", "open", "")
+	r := loadRows([]tickets.Epic{epicOf("alpha", first)}, first)
+	before := r.BuildEntriesCached(testEnv())
+	if again := r.BuildEntriesCached(testEnv()); &again[0] != &before[0] {
+		t.Fatal("expected unchanged rows to reuse the cached entries")
+	}
+
+	renamed := first
+	renamed.Title = "Renamed"
+	r.SetEpics([]tickets.Epic{epicOf("alpha", renamed)})
+	r.reload(testEnv())
+	if content := renderRows(r); !strings.Contains(content, "Renamed") {
+		t.Fatalf("expected the replaced epics in the rows:\n%s", content)
+	}
+}
+
 func TestRenderQueueTicketRow_CommitlessSuffix(t *testing.T) {
 	t.Parallel()
 	var rs Rows
