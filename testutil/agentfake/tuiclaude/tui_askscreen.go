@@ -108,6 +108,9 @@ func (t *tui) endAsk(answers any) error {
 			return err
 		}
 	}
+	if u.spec.BusyAfterChat && answers == "chat" {
+		return t.setStatus(StatusBusy, "")
+	}
 	return t.setStatus(StatusIdle, "")
 }
 

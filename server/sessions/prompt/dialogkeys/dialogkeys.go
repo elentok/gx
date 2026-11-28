@@ -93,6 +93,8 @@ func Answer(req wire.SessionAnswerRequest, dir string, cfg Config) wire.SessionR
 		return sessions.Refusal(wire.ReasonNotAnswerable, "Stopped, the dialog is still open: "+string(e))
 	case badAnswer:
 		return sessions.Refusal(wire.ReasonBadChoice, string(e))
+	case noPreview:
+		return sessions.Refusal(wire.ReasonSessionBadRequest, e.Error())
 	default:
 		cfg.Log.Warn("answer claude dialog by keys", "session", req.ID, "err", err)
 		return sessions.Refusal(wire.ReasonNotAnswerable, "Stopped, the dialog is still open: "+e.Error())
@@ -126,6 +128,10 @@ func (k *keyDriver) run(req wire.SessionAnswerRequest) error {
 		return dialogMismatch("the dialog on screen is not the one the card shows")
 	}
 	k.id = d.ID
+	// Before the dismiss rule: a chat answer may carry only notes.
+	if req.ChatAbout {
+		return k.chatAbout(d, req.Answers)
+	}
 	a := firstAnswer(req.Answers)
 	if !Answered(a) {
 		// A note alone must not read as a dismiss and lose what was written.

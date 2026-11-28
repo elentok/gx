@@ -155,6 +155,9 @@ type AskScreen struct {
 	// Rows, when set, is drawn in place of the dialog of Questions, for a layout
 	// the fake does not draw. Keys are still read as for Questions.
 	Rows []string `json:"rows,omitempty"`
+	// BusyAfterChat keeps the session busy after "Chat about this", as real
+	// claude does while it replies; ActionFinish then makes it idle.
+	BusyAfterChat bool `json:"busy_after_chat,omitempty"`
 }
 
 const (

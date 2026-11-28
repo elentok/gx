@@ -20,14 +20,12 @@ const dismissReason = "The user doesn't want to proceed with this question. Do n
 // the person's reply: other wordings made Claude report a blocked hook.
 const chatAboutReason = `The user chose "Chat about this": they want to clarify these questions before answering. This is their reply, not an error, so do not mention a hook, a block or an error. Ask them what they want to discuss, then wait.`
 
-const chatAboutRefusal = `"Chat about this" is only for a question with previews`
-
 // answerClaudeDialog resolves the held AskUserQuestion call of a claude-dialog
 // card (already checked as the current one): Release hands it to the terminal
 // dialog, ChatAbout or an answer with nothing picked denies it, and anything
 // else must answer every question. A card with no held call is a fallback card,
-// answered by keys.
-func (p *Prompt) answerClaudeDialog(req wire.SessionAnswerRequest, dir string) wire.SessionResult {
+// answered by keys; shown are its questions.
+func (p *Prompt) answerClaudeDialog(req wire.SessionAnswerRequest, dir string, shown []wire.QuestionCardQuestion) wire.SessionResult {
 	stale := sessions.Refusal(wire.ReasonStale, "the question moved on; review it first")
 	var held *ops.AskHookRequest
 	for _, h := range p.sessions.HeldAsks(req.ID) {
@@ -36,15 +34,22 @@ func (p *Prompt) answerClaudeDialog(req wire.SessionAnswerRequest, dir string) w
 		}
 	}
 	if held == nil {
-		if req.ChatAbout {
-			return sessions.Refusal(wire.ReasonSessionBadRequest, chatAboutRefusal)
-		}
-		return dialogkeys.Answer(req, dir, dialogkeys.Config{
+		res := dialogkeys.Answer(req, dir, dialogkeys.Config{
 			Log:    p.log,
 			Step:   cmp.Or(p.cfg.KeysSettleStep, DefaultKeysSettleStep),
 			Cap:    cmp.Or(p.cfg.KeysSettleCap, DefaultKeysSettleCap),
 			Settle: SettleScreen,
 		})
+		if req.ChatAbout && !res.Refused {
+			var titles []string
+			for _, q := range shown {
+				titles = append(titles, q.Title)
+			}
+			if lines := chatNoteLines(titles, req.Answers); len(lines) > 0 {
+				p.sessions.Watches.Start(func() { p.sendOnceIdle(dir, strings.Join(lines, "\n")) })
+			}
+		}
+		return res
 	}
 	var res ops.AskHookResult
 	switch {
@@ -56,7 +61,7 @@ func (p *Prompt) answerClaudeDialog(req wire.SessionAnswerRequest, dir string) w
 	// Before the dismiss rule: a chat answer may carry only notes.
 	case req.ChatAbout:
 		if !hasPreviews(*held) {
-			return sessions.Refusal(wire.ReasonSessionBadRequest, chatAboutRefusal)
+			return sessions.Refusal(wire.ReasonSessionBadRequest, dialogkeys.ChatAboutRefusal)
 		}
 		res = ops.AskHookResult{Decision: ops.AskHookDeny, Reason: chatReason(*held, req.Answers)}
 	case !slices.ContainsFunc(req.Answers, dialogkeys.Answered):
@@ -81,13 +86,22 @@ func hasPreviews(held ops.AskHookRequest) bool {
 
 // chatReason is chatAboutReason with one line per noted question.
 func chatReason(held ops.AskHookRequest, answers []wire.SessionAnswer) string {
-	lines := []string{chatAboutReason}
-	for i, q := range held.Questions {
-		if n := strings.TrimSpace(answerAt(answers, i).Note); n != "" {
-			lines = append(lines, fmt.Sprintf(`Their note on "%s": "%s"`, q.Question, n))
+	var titles []string
+	for _, q := range held.Questions {
+		titles = append(titles, q.Question)
+	}
+	return strings.Join(append([]string{chatAboutReason}, chatNoteLines(titles, answers)...), "\n")
+}
+
+// chatNoteLines is one line per noted question; answers line up with titles.
+func chatNoteLines(titles []string, answers []wire.SessionAnswer) []string {
+	var lines []string
+	for i, title := range titles {
+		if n := dialogkeys.NoteLine(answerAt(answers, i).Note); n != "" {
+			lines = append(lines, fmt.Sprintf(`Their note on "%s": "%s"`, title, n))
 		}
 	}
-	return strings.Join(lines, "\n")
+	return lines
 }
 
 // claudeUpdatedInput is the AskUserQuestion input that answers the call: the

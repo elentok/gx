@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -394,6 +395,98 @@ func TestAskKeys_PreviewDismissSendsEsc(t *testing.T) {
 		t.Errorf("ended = %s, want cancelled", got)
 	}
 	d.wantKeys(t, "esc")
+}
+
+// chatAbout answers the preview card of layoutQ with "Chat about this" and
+// waits for the chat row to end the dialog and clear the card.
+func (f askFixture) chatAbout(t *testing.T, d keyDialog, card wire.QuestionCard, a wire.SessionAnswer) {
+	t.Helper()
+	res := f.answer(t, wire.SessionAnswerRequest{CardID: card.ID, ChatAbout: true, Answers: []wire.SessionAnswer{a}})
+	if res.Refused {
+		t.Fatalf("refused: %+v", res)
+	}
+	if got := d.ended(t); got != `"chat"` {
+		t.Errorf("ended = %s, want chat", got)
+	}
+	d.wantKeys(t, "down", "down", "down", "enter")
+	servertest.WaitFor(t, 10*time.Second, "the card to clear", func() bool { return len(f.cards(t)) == 0 })
+}
+
+// input is every byte the fake claude has read.
+func (f askFixture) input() string {
+	b, _ := os.ReadFile(agentfake.TUIInputPath(f.home, f.conv))
+	return string(b)
+}
+
+// moreInput says whether the fake reads more than before within the window.
+func (f askFixture) moreInput(before string) bool {
+	return servertest.Poll(time.Second, func() bool { return f.input() != before })
+}
+
+func TestAskKeys_PreviewChatAboutSendsTheNoteOnceClaudeIsIdle(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{layoutQ}, BusyAfterChat: true})
+	card := f.waitCardTitle(t, layoutQ.Question)
+	f.chatAbout(t, d, card, wire.SessionAnswer{Choice: "2", Note: " why\nstacked? "})
+	busy := f.input()
+	if f.moreInput(busy) || strings.Contains(busy, "Their note") {
+		t.Fatalf("typed while claude was busy: %q", f.input())
+	}
+	if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
+	}
+	const typed = `Their note on "Which layout?": "why stacked?"` + "\r"
+	servertest.WaitFor(t, 10*time.Second, "the note prompt", func() bool { return strings.HasSuffix(f.input(), "\r") && f.input() != busy })
+	f.waitIdle(t)
+	if got := strings.TrimPrefix(f.input(), busy); got != typed {
+		t.Errorf("typed once idle = %q, want %q", got, typed)
+	}
+}
+
+func TestAskKeys_PreviewChatAboutWithoutANoteSendsNoPrompt(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openDialog(t, 0, layoutQ)
+	card := f.waitCardTitle(t, layoutQ.Question)
+	f.chatAbout(t, d, card, wire.SessionAnswer{Choice: "2", Note: " \n "})
+	// The chat row's Enter is the last thing claude reads.
+	const keys = "\x1b[B\x1b[B\x1b[B\r"
+	if f.moreInput(keys) {
+		t.Errorf("input = %q, want only the keys %q", f.input(), keys)
+	}
+}
+
+func TestAskKeys_PreviewChatAboutFailedNoteSendRaisesTheDeliveryCard(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil, func(c *server.Config) { c.PromptGrace = rigs.FirstPromptGrace })
+	d := f.openDialog(t, 0, layoutQ)
+	card := f.waitCardTitle(t, layoutQ.Question)
+	// The dialog's own Enter is not swallowed; the note prompt's are.
+	for range 10 {
+		if err := agentfake.SendTUIControl(f.home, f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.chatAbout(t, d, card, wire.SessionAnswer{Note: "why?"})
+	got := servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool {
+		return s.Actionable.Kind == wire.DeliverySendFailed
+	}).Actionable
+	if want := `Their note on "Which layout?": "why?"`; got.CopyText != want {
+		t.Errorf("card text = %q, want %q", got.CopyText, want)
+	}
+}
+
+func TestAskKeys_PreviewChatAboutRefusesAControlCharacterBeforeAnyKey(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openDialog(t, 0, layoutQ)
+	card := f.waitCardTitle(t, layoutQ.Question)
+	res := f.answer(t, wire.SessionAnswerRequest{CardID: card.ID, ChatAbout: true, Answers: []wire.SessionAnswer{{Note: "a\x1bb"}}})
+	if !res.Refused || res.Reason != wire.ReasonBadChoice {
+		t.Errorf("result = %+v, want a bad-choice refusal", res)
+	}
+	d.wantKeys(t)
 }
 
 // keys sends named keys through the keys route.

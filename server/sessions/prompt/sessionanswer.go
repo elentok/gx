@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/dialogkeys"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -40,7 +41,7 @@ func (p *Prompt) answerHandler(source string) http.HandlerFunc {
 // a permission dialog as the digit of the chosen option.
 func (p *Prompt) answerSession(req wire.SessionAnswerRequest, source string) (wire.SessionResult, error) {
 	if req.ChatAbout && req.Source != wire.CardSourceClaudeDialog {
-		return sessions.Refusal(wire.ReasonSessionBadRequest, chatAboutRefusal), nil
+		return sessions.Refusal(wire.ReasonSessionBadRequest, dialogkeys.ChatAboutRefusal), nil
 	}
 	switch req.Source {
 	case wire.CardSourceTicketAsk:
@@ -63,7 +64,7 @@ func (p *Prompt) answerSession(req wire.SessionAnswerRequest, source string) (wi
 	}
 	switch req.Source {
 	case wire.CardSourceClaudeDialog:
-		return p.answerClaudeDialog(req, dir), nil
+		return p.answerClaudeDialog(req, dir, card.Questions), nil
 	case wire.CardSourceCodex:
 		return codexAsker{p}.answerCodexQuestion(req, *card, source)
 	case wire.CardSourcePermission:

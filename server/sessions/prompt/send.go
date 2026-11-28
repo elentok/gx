@@ -29,6 +29,34 @@ func (p *Prompt) sendPrompt(dir, text string, imgs imageSet) {
 	finishSend(p, dir, text, imgs, p.deliverSend(dir, text, imgs))
 }
 
+// sendOnceIdle is sendPrompt for a session that is still busy with the answer
+// gx just gave it.
+func (p *Prompt) sendOnceIdle(dir, text string) {
+	err := p.awaitPromptable(dir)
+	if err == nil {
+		err = p.deliverSend(dir, text, imageSet{})
+	}
+	finishSend(p, dir, text, imageSet{}, err)
+}
+
+// awaitPromptable blocks until the session's watch says it waits for a prompt.
+// A new dialog on the way does not end the wait.
+func (p *Prompt) awaitPromptable(dir string) error {
+	run, closeRun, err := p.openActionRun(dir, RunOpts{})
+	if err != nil {
+		return err
+	}
+	defer closeRun()
+	// A run assumes Idle until its watch speaks; here only the watch counts.
+	run.state = ""
+	for !run.Promptable() {
+		if _, _, err := run.NextStatus(nil); err != nil && !errors.Is(err, ErrWentBlocked) {
+			return err
+		}
+	}
+	return nil
+}
+
 // deliverSend opens the run and delivers text once, with the shape deliver.PolicyFor picks.
 func (p *Prompt) deliverSend(dir, text string, imgs imageSet) error {
 	run, closeRun, err := p.openActionRun(dir, RunOpts{})
