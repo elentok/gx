@@ -149,4 +149,23 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
     "aria-pressed",
     "true",
   )
+
+  // A question no hook holds, read off the screen: only the highlighted option has a preview.
+  const screen = await start("option-preview", { shape: "screen" })
+  const fourth = await cardSession(page, screen, "claude-dialog", "Which layout?")
+  await go(page, `#/agents/${fourth.id}`)
+  const fullScreen = sheet.getByRole("button", { name: "Show the preview full screen" })
+  await expect(pane).toContainText("┌──────┬")
+  await expect(fullScreen).toBeVisible()
+  await pick("Stacked")
+  await expect(pane).toContainText("This preview is on the terminal screen.")
+  await expect(fullScreen).toHaveCount(0)
+
+  await sheet.getByRole("button", { name: "Note on question 1" }).click()
+  await sheet.getByPlaceholder("Note on this question").fill("keep the nav short")
+  await submit.click()
+  await expect(sheet).toHaveCount(0)
+  await expect
+    .poll(() => screen.cli("agents", "chat", fourth.id))
+    .toMatch(/Which layout\?: Stacked[\s\S]*Note: keep the nav short/)
 })

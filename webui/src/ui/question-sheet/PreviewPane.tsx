@@ -82,7 +82,7 @@ export function PreviewLayout({
             <Drawing maxH={{ base: "180px", sm: "260px" }}>{preview}</Drawing>
           </>
         ) : (
-          <Text px="3" py="2" fontSize="sm" color="text.dim">
+          <Text p="3" fontSize="sm" color="text.dim">
             {missing}
           </Text>
         )}

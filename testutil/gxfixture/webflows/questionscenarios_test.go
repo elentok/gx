@@ -159,6 +159,32 @@ func TestQuestionScenarios_OptionPreviewMultiShapeMixesPreviewAndPlainQuestions(
 	r.Stop(t)
 }
 
+func TestQuestionScenarios_OptionPreviewScreenShapeHoldsNoHook(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "option-preview", nil, "--shape", "screen")
+	var list []wire.SessionInfo
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
+		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
+	}
+	chat := r.waitOneChat(t, list[0].ID, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
+
+	card := chat.Questions[0]
+	if !card.Fallback || len(card.Questions) != 1 {
+		t.Fatalf("card = %+v, want one screen-read card with one question", card)
+	}
+	// With no log line only the highlighted option has a preview.
+	q := card.Questions[0]
+	if q.Highlighted == "" || len(q.Options) < 2 {
+		t.Fatalf("question = %+v, want a highlighted option among several", q)
+	}
+	for _, o := range q.Options {
+		if highlighted := o.ID == q.Highlighted; (o.Preview != "") != highlighted {
+			t.Errorf("%s: preview = %q, want one: %v", o.Label, o.Preview, highlighted)
+		}
+	}
+	r.Stop(t)
+}
+
 func TestQuestionScenarios_OptionPreviewUnknownShapeListsTheKnownOnes(t *testing.T) {
 	t.Parallel()
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--shape", "nope", "option-preview").CombinedOutput()

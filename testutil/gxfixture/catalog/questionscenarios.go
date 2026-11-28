@@ -13,12 +13,13 @@ import (
 
 // OptionPreviewShapes are the --shape names of the option-preview scenario; the
 // first is the default.
-var OptionPreviewShapes = []string{"all", "multi", "wide-long"}
+var OptionPreviewShapes = []string{"all", "multi", "wide-long", "screen"}
 
 // OptionPreviewScenario is the option-preview scenario in the given shape: one
 // plain chat that holds a question with Option previews. "multi" asks two
 // preview questions and one without previews in the same call. "wide-long" asks
-// one question whose first preview is wider and longer than the pane.
+// one question whose first preview is wider and longer than the pane. "screen"
+// draws the dialog with no hook, so gx has to read it off the terminal.
 func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(OptionPreviewShapes, shape) {
 		return spec.Scenario{}, false
@@ -58,9 +59,14 @@ func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
 	if shape == "wide-long" {
 		questions = []agentfake.AskQuestion{wideLongQuestion()}
 	}
-	ask := &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: questions}
+	control := &agentfake.Control{Action: agentfake.ActionAskQuestion,
+		Ask: &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: questions}}
+	if shape == "screen" {
+		control = &agentfake.Control{Action: agentfake.ActionAskScreen,
+			AskScreen: &agentfake.AskScreen{Questions: questions}}
+	}
 	return spec.Scenario{Chat: true, Sessions: []spec.SessionSpec{{Project: project, Prompt: "hello", Read: true,
-		Control: &agentfake.Control{Action: agentfake.ActionAskQuestion, Ask: ask}}}}, true
+		Control: control}}}, true
 }
 
 // wideLongQuestion has a preview that overflows the pane both ways.

@@ -102,6 +102,14 @@ func (t *tui) redrawAsk() error {
 func (t *tui) endAsk(answers any) error {
 	u := t.askUI
 	t.askUI, t.dialog = nil, nil
+	// Before the session turns idle, so an idle one already shows the answers.
+	if m, ok := answers.(map[string]string); ok {
+		notes := map[string]string{}
+		for _, q := range u.spec.Questions {
+			notes[q.Question] = m["note: "+q.Question]
+		}
+		logAnswers(t.transcript, answerLines(u.spec.Questions, m, notes))
+	}
 	if u.spec.AnswersFile != "" {
 		b, _ := json.Marshal(answers)
 		if err := os.WriteFile(u.spec.AnswersFile, b, 0o644); err != nil {

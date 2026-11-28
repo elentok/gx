@@ -64,9 +64,7 @@ func (t *tui) askQuestion(call *AskCall) error {
 		_ = cmd.Wait()
 		// Before the turn ends, so an idle session already shows the answers.
 		if data, err := os.ReadFile(out.Name()); err == nil {
-			if text := answersText(data); text != "" {
-				_ = AppendMessage(transcript, "assistant", []map[string]any{{"type": "text", "text": text}})
-			}
+			logAnswers(transcript, answersText(data))
 		}
 		_ = out.Close()
 		if call.OutFile == "" {
@@ -108,14 +106,30 @@ func answersText(hookOutput []byte) string {
 		return ""
 	}
 	in := got.Output.Input
+	notes := map[string]string{}
+	for question, a := range in.Annotations {
+		notes[question] = a.Notes
+	}
+	return answerLines(in.Questions, in.Answers, notes)
+}
+
+// answerLines words answers and notes, both keyed by question.
+func answerLines(questions []AskQuestion, answers, notes map[string]string) string {
 	var lines []string
-	for _, q := range in.Questions {
-		if a, ok := in.Answers[q.Question]; ok {
+	for _, q := range questions {
+		if a, ok := answers[q.Question]; ok {
 			lines = append(lines, q.Question+": "+a)
 		}
-		if n := in.Annotations[q.Question].Notes; n != "" {
+		if n := notes[q.Question]; n != "" {
 			lines = append(lines, "Note: "+n)
 		}
 	}
 	return strings.Join(lines, "\n")
+}
+
+// logAnswers puts the answers of a question into the transcript, if there are any.
+func logAnswers(transcript, text string) {
+	if text != "" {
+		_ = AppendMessage(transcript, "assistant", []map[string]any{{"type": "text", "text": text}})
+	}
 }
