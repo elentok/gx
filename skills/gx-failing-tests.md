@@ -6,7 +6,8 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 [Many failures at once](#many-failures-at-once). With 10 or fewer, use these steps.
 
 **A Go test:** run `gx brief sort-failure TestName ./pkg` (add `--base <target>` when the target
-is not the repo's trunk). It does both steps below and prints one verdict:
+is not the repo's trunk). It prints the open follow-ups that name the test, does both steps below
+and prints one verdict:
 
 - `flake` or `flake on base`: a **flake**.
 - `fails on base too`: a **pre-existing failure**, if the base log shows the same failure.

@@ -122,6 +122,22 @@ func TestBrief_SortFailureWithoutAVerdict(t *testing.T) {
 	}
 }
 
+func TestBrief_SortFailurePrintsOpenFollowUps(t *testing.T) {
+	t.Parallel()
+	repo := sortRepo(t, stableTest, stableTest)
+	project := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "mine", repo)
+	testutil.EnsureEpicTicketMD(t, filepath.Join(project, "follow-ups"))
+	testutil.WriteFile(t, project, "follow-ups/issues/07-x.md",
+		"---\nid: \"07\"\nstatus: draft\ntype: research\n---\n\n# 07 — Flaky one\n\n## Problem\n\nTestStable flakes.\n")
+
+	out, code := runBriefCmd(t, repo, "sort-failure", "TestStable/sub", "./sub")
+
+	const hit = "known follow-up: mine:follow-ups/07  Flaky one\n"
+	if code != 1 || !strings.HasPrefix(out, hit+"brief: TestStable/sub: zero tests ran") {
+		t.Errorf("exit = %d, want 1 and %q first, out:\n%s", code, hit, out)
+	}
+}
+
 func TestBrief_SortFailureInterruptGivesNoVerdict(t *testing.T) {
 	t.Parallel()
 	started := filepath.Join(t.TempDir(), "started")

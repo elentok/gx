@@ -161,7 +161,8 @@ type Outcome struct {
 	OtherFailures int
 	// LogPath is the run's log file; empty when none was created.
 	LogPath string
-	// Err is why the run could not execute (exit 2); empty otherwise.
+	// Err is why the run could not execute, or under --against why it gives no
+	// verdict (both exit 2); empty otherwise.
 	Err string
 }
 
@@ -457,7 +458,19 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	if err := appendIndex(indexPath, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
 	}
+	// Exit 1 under --against reads as "the test fails on the old code", so a run
+	// that proved nothing must not return it.
+	if o.Against && exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 {
+		outcome.Err = noTestsRan(tool, o, outcome)
+	}
 	return report(tool, o, outcome, out, entry), outcome
+}
+
+func noTestsRan(tool Tool, o Options, outcome Outcome) string {
+	if filter := runFilter(tool, o.Args); filter != "" && outcome.Skipped == 0 {
+		return fmt.Sprintf("-run '%s' matched no tests", filter)
+	}
+	return "no tests ran" + skipNote(outcome)
 }
 
 // hangLimit is the hang limit of a run; zero means nothing is watched. Only
@@ -615,6 +628,9 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		return ExitFail
 	case len(outcome.Listing) > 0:
 		fmt.Fprintf(o.Out, "LIST %s: %d tests\n%s\n%s\n", tool.Name(), len(outcome.Listing), strings.Join(outcome.Listing, "\n"), e.Log)
+	case outcome.Err != "":
+		fmt.Fprintf(o.Out, "NO VERDICT %s: %s in %s, this is not a red run\n%s\n", tool.Name(), outcome.Err, dur, e.Log)
+		return ExitCantRun
 	case outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != "":
 		fmt.Fprintf(o.Out, "FAIL %s: -run '%s' matched no tests in %s\n", tool.Name(), runFilter(tool, o.Args), dur)
 		if o.baseOnly() {

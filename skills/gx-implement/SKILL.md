@@ -310,8 +310,8 @@ keep the green work and continue.
 see it fail for the right reason (a compile error counts), then make the change. A test that cannot
 run on the old code says so in `Red-first` (`no: <reason>`). In a Go project, once the change is
 already written, `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is
-uncommitted) runs your changed tests on the old code: exit 1 is the red run. Do not revert code by
-hand.
+uncommitted) runs your changed tests on the old code: exit 1 is the red run. Exit 2 is no verdict,
+for example when zero tests ran. Do not revert code by hand.
 
 **Run the neighbours before `finished`.** Run the test packages that import the changed package, or
 that test the changed behaviour, with a scoped `-run` where the package is large. Do not extend a

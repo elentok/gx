@@ -134,7 +134,8 @@ go-test takes --against <ref>, to see new tests fail on the old code: a --base
 run whose checkout also gets your changed *_test.go and testdata files,
 uncommitted ones too (a deleted one is deleted). All other files are the base's,
 so use the target branch, or HEAD while the change is uncommitted. Exit 1 is the
-red run, and a compile failure counts.
+red run, and a compile failure counts. When no test ran (-run matched nothing, or
+every test skipped) there is no verdict: exit 2.
 
 go-clean-cache waits until no Go build runs, then runs go clean -cache. Use it
 instead of calling go clean -cache, which breaks running builds.

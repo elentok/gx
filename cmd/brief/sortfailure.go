@@ -27,7 +27,7 @@ all 3 fail, run it 3 times at git merge-base <base> HEAD, in a temp worktree tha
 is removed afterwards. <test> is a test or subtest name (TestX or TestX/sub),
 the package defaults to ".", and --base to the repo's trunk.
 
-Prints one verdict line, then a log path:
+Prints the open follow-ups that name the test, one verdict line, then a log path:
   flake                  a branch run passed
   fails on branch only   every base run passed
   fails on base too      every base run failed
@@ -123,6 +123,7 @@ func sortFailure(d Deps, o brief.Options, test, ref string, out io.Writer) int {
 		fmt.Fprintf(out, "brief: %v\n", err)
 		return brief.ExitCantRun
 	}
+	printKnownFollowUps(out, d, o.Dir, testNames(test))
 	branch, err := runTally(o, test)
 	if err != nil {
 		return cantRun(err)

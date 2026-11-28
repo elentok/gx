@@ -105,14 +105,38 @@ func TestBrief_AgainstRefusalsAndNoMatch(t *testing.T) {
 		{"bad ref", []string{"go-test", "--against", "nope", "./sub"}, 2, "brief: no merge base of nope and HEAD"},
 		{"with base", []string{"go-test", "--base", "main", "--against", "main"}, 2, "use --base or --against, not both"},
 		{"vitest", []string{"vitest", "--against", "main"}, 2, "--against works only with go-test"},
-		{"no such test", []string{"go-test", "--against", "main", "-run", "^TestNone$", "./sub"}, 1, "matched no tests"},
 	} {
 		out, code := runBriefCmd(t, repo, tc.args...)
 		if code != tc.code || !strings.Contains(out, tc.want) {
 			t.Errorf("%s: exit = %d, want %d and %q in:\n%s", tc.name, code, tc.code, tc.want, out)
 		}
-		if strings.Contains(out, "does not exist on the base") {
-			t.Errorf("%s: the test files came from the caller's tree:\n%s", tc.name, out)
+		assertOnlyOwnWorktree(t, repo)
+	}
+}
+
+func TestBrief_AgainstZeroTestsIsNoVerdict(t *testing.T) {
+	t.Parallel()
+	repo := fixedRepo(t)
+	testutil.WriteFile(t, repo, "sub/skip_test.go",
+		"package sub\n\nimport \"testing\"\n\nfunc TestSkipped(t *testing.T) { t.Skip(\"not here\") }\n")
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no such test", []string{"-run", "^TestNone$"}, "NO VERDICT go-test: -run '^TestNone$' matched no tests"},
+		{"all skipped", []string{"-run", "^TestSkipped$"}, "NO VERDICT go-test: no tests ran, 1 skipped"},
+		{"repeated", []string{"--repeat", "2", "-run", "^TestNone$"}, "2 runs: 0 passed, 0 failed, 2 could not run\nbrief: -run '^TestNone$' matched no tests"},
+	} {
+		args := append(append([]string{"go-test", "--against", "main"}, tc.args...), "./sub")
+
+		out, code := runBriefCmd(t, repo, args...)
+
+		if code != 2 || !strings.Contains(out, tc.want) {
+			t.Errorf("%s: exit = %d, want 2 and %q in:\n%s", tc.name, code, tc.want, out)
+		}
+		if strings.Contains(out, "FAIL") || strings.Contains(out, "does not exist on the base") {
+			t.Errorf("%s: reads as a red run:\n%s", tc.name, out)
 		}
 		assertOnlyOwnWorktree(t, repo)
 	}
