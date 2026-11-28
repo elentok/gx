@@ -291,6 +291,72 @@ func TestParseAskDialog(t *testing.T) {
 	}
 }
 
+func TestParseAskDialog_ReviewLayouts(t *testing.T) {
+	const warning = "⚠ Some questions are unanswered"
+	tabs := "←  ☒ Color  ☒ Name  ✔ Submit  →"
+	items := []string{"", " ● Which color?", "   → Red", ""}
+	options := []string{"❯ 1. Submit answers", "  2. Cancel"}
+	screen := func(bar string, warn bool, mid []string, tail ...string) []string {
+		rows := []string{bar, "", "Review your answers"}
+		if warn {
+			rows = append(rows, "", warning)
+		}
+		rows = append(append(append(rows, items...), mid...), options...)
+		return append(rows, tail...)
+	}
+	oldMid := []string{askReviewPrompt, ""}
+	oldTail := []string{"", askFooter}
+	color := AskReviewItem{"Which color?", "Red"}
+	name := AskReviewItem{"Second?", "Yes"}
+	first := AskReviewItem{"First?", "Yes"}
+	layout := AskReviewItem{"Which layout?", "Stacked"}
+
+	tests := []struct {
+		name  string
+		rows  []string
+		items []AskReviewItem // nil: the screen does not parse
+	}{
+		{"old layout", screen(tabs, false, oldMid, oldTail...), []AskReviewItem{color}},
+		{"old layout with warning", screen(tabs, true, oldMid, oldTail...), []AskReviewItem{color}},
+		{"new layout", screen(tabs, false, nil, "", ""), []AskReviewItem{color}},
+		{"new layout with warning", screen(tabs, true, nil), []AskReviewItem{color}},
+		{"rows after Cancel", screen(tabs, false, nil, "", "Press any key to continue"), nil},
+		{"a third option", screen(tabs, false, nil, "  3. Later"), nil},
+		{"no tab bar", screen("", false, nil), nil},
+		{"tab bar not above the title", append([]string{tabs, "other text"}, screen("", false, nil)...), nil},
+		{"old layout without its prompt", screen(tabs, false, nil, oldTail...), nil},
+		{"captured control", screenRows(t, "review-question-dialog-control-review.screen.txt"), []AskReviewItem{first, name}},
+		{"captured sender", screenRows(t, "review-preview-sender-review.screen.txt"), []AskReviewItem{first, name}},
+		{"captured multi", screenRows(t, "review-preview-multi-review.screen.txt"), []AskReviewItem{layout, {"Which color?", "Blue"}, {"Which extras?", "Search"}}},
+		{"captured multi unanswered", screenRows(t, "review-preview-multi-review-unanswered.screen.txt"), []AskReviewItem{layout}},
+		{"captured beside panel", screenRows(t, "review-panel-preview-review.screen.txt"), []AskReviewItem{layout, {"Which theme?", "Light"}}},
+		{"captured beside panel unanswered", screenRows(t, "review-panel-preview-review-unanswered.screen.txt"), []AskReviewItem{layout}},
+		{"captured gutter unanswered", screenRows(t, "review-question-dialog-review-unanswered.screen.txt"), []AskReviewItem{
+			{"Which checks should run before every merge into the main branch, including the ones that are slow and only run nightly today?", "Unit tests"},
+			{"Release now?", "Yes"},
+		}},
+		{"captured bars", screenRows(t, "review-question-dialog-bars-review.screen.txt"), []AskReviewItem{
+			// An answer of only box glyphs reads as empty.
+			{"Which separator should the table renderer print between the two columns, given that the examples are and | and that long explanations like this one must wrap at the edge of the narrow chat column without losing text?", ""},
+			{"OK?", "Yes"},
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d, ok := ParseAskDialog(tt.rows)
+			require.Equal(t, tt.items != nil, ok)
+			if !ok {
+				return
+			}
+			require.True(t, d.Review)
+			require.Equal(t, askReviewPrompt, d.Question)
+			require.Equal(t, tt.items, d.ReviewItems)
+			require.Equal(t, []AskOption{{Label: "Submit answers"}, {Label: "Cancel"}}, d.Options)
+			require.Equal(t, AskCursorOption, d.Cursor)
+		})
+	}
+}
+
 func TestParseAskDialogIDIgnoresAnswersAndCursor(t *testing.T) {
 	screen := func(cursor1, cursor2, box, other string) []string {
 		return askScreen(

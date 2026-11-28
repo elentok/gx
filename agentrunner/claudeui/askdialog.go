@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -71,7 +72,8 @@ const (
 
 // ParseAskDialog reads the AskUserQuestion dialog off the screen rows. ok is
 // false for any layout it cannot read with certainty: no tab bar, an unknown
-// footer, rows hidden behind ↑/↓ scroll markers, or no ❯ row in view.
+// footer, rows hidden behind ↑/↓ scroll markers, or no ❯ row in view. Only a
+// review screen may have no footer, and then its "Cancel" row must be the last.
 func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 	rows = cutPanel(rows)
 	lines := make([]string, len(rows))
@@ -79,29 +81,12 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 		lines[i] = askClean(r)
 	}
 
-	foot := -1
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.HasPrefix(lines[i], "Enter to select") {
-			foot = i
-			break
-		}
-	}
-	if foot < 0 || !askFooterKnown(lines[foot:]) {
-		return AskDialog{}, false
-	}
-
-	bar := -1
-	for i := 0; i < foot; i++ {
-		if strings.HasPrefix(strings.TrimLeft(lines[i], "← "), "☐") || strings.HasPrefix(strings.TrimLeft(lines[i], "← "), "☒") {
-			bar = i
-			break
-		}
-	}
+	bar, end, footed := askFrame(lines)
 	if bar < 0 || !d.readTabs(lines[bar]) {
 		return AskDialog{}, false
 	}
 
-	body := lines[bar+1 : foot]
+	body := lines[bar+1 : end]
 	cursorSeen := false
 	for _, l := range body {
 		if askScroll.MatchString(l) {
@@ -115,8 +100,8 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 		return AskDialog{}, false
 	}
 
-	if strings.Contains(strings.Join(body, "\n"), askReviewTitle) {
-		ok = d.readReview(body)
+	if !footed || strings.Contains(strings.Join(body, "\n"), askReviewTitle) {
+		ok = d.readReview(body, footed)
 	} else {
 		ok = d.readQuestion(body)
 	}
@@ -131,6 +116,48 @@ func ParseAskDialog(rows []string) (d AskDialog, ok bool) {
 // surrounding space.
 func askClean(row string) string {
 	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row), "│"))
+}
+
+// askFrame finds the dialog's tab bar row (-1 when there is none) and the end
+// of its body. A footed dialog ends at its footer. A review screen with no
+// footer ends at its "2. Cancel" row, and its tab bar is the one right above
+// the title: the scrollback above may quote another.
+func askFrame(lines []string) (bar, end int, footed bool) {
+	last := prevText(lines, len(lines))
+	if last >= 0 {
+		if label, _, ok := readOption(lines[last], 2); ok && label == "Cancel" {
+			for i := last - 1; i >= 0; i-- {
+				if lines[i] == askReviewTitle {
+					if above := prevText(lines, i); above >= 0 && isTabBar(lines[above]) {
+						return above, last + 1, false
+					}
+					break
+				}
+			}
+			return -1, 0, false
+		}
+	}
+	for end = len(lines) - 1; end >= 0; end-- {
+		if strings.HasPrefix(lines[end], "Enter to select") {
+			break
+		}
+	}
+	if end < 0 || !askFooterKnown(lines[end:]) {
+		return -1, 0, false
+	}
+	return slices.IndexFunc(lines[:end], isTabBar), end, true
+}
+
+// prevText is the index of the last non-empty line before i, or -1.
+func prevText(lines []string, i int) int {
+	for i--; i >= 0 && lines[i] == ""; i-- {
+	}
+	return i
+}
+
+func isTabBar(line string) bool {
+	line = strings.TrimLeft(line, "← ")
+	return strings.HasPrefix(line, "☐") || strings.HasPrefix(line, "☒")
 }
 
 // askFooterKnown accepts the footer, wrapped over several rows, and the extra
@@ -240,14 +267,21 @@ func (d *AskDialog) readQuestion(body []string) bool {
 	return true
 }
 
-func (d *AskDialog) readReview(body []string) bool {
+// readReview reads both review layouts. The footed one asks askReviewPrompt
+// above its options; the other goes straight to them. Either way the prompt is
+// the dialog's Question.
+func (d *AskDialog) readReview(body []string, footed bool) bool {
 	d.Review = true
 	var item *AskReviewItem
 	inAnswer := false
 	i := 0
 	for ; i < len(body) && !strings.HasPrefix(body[i], askReviewPrompt); i++ {
+		if label, _, ok := readOption(body[i], 1); ok && label == "Submit answers" {
+			break
+		}
 		switch t := body[i]; {
 		case t == "" || t == askReviewTitle:
+		case item == nil && strings.HasPrefix(t, "⚠"):
 		case strings.HasPrefix(t, "●"):
 			d.ReviewItems = append(d.ReviewItems, AskReviewItem{Question: Normalize(strings.TrimPrefix(t, "●"))})
 			item, inAnswer = &d.ReviewItems[len(d.ReviewItems)-1], false
@@ -261,11 +295,13 @@ func (d *AskDialog) readReview(body []string) bool {
 			item.Question = Normalize(item.Question, t)
 		}
 	}
-	if i == len(body) {
+	if i < len(body) && strings.HasPrefix(body[i], askReviewPrompt) {
+		i++
+	} else if footed {
 		return false
 	}
 	d.Question = askReviewPrompt
-	for _, l := range body[i+1:] {
+	for _, l := range body[i:] {
 		if l == "" {
 			continue
 		}

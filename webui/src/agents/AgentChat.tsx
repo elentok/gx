@@ -10,6 +10,7 @@ import { FailureBanner, visibleFailure } from "../design/FailureBanner"
 import { postAnswer, type PostAnswer } from "../design/prompt"
 import { SwitchLine } from "../design/modelSwitch"
 import { QuestionSheet } from "../design/QuestionSheet"
+import { ScreenModal } from "../design/ScreenModal"
 import { useRoundDraft } from "../design/roundDraft"
 import { useTypingInSheet } from "../design/useTypingInSheet"
 import {
@@ -20,6 +21,7 @@ import {
   FailureKindBlocked,
   ReasonCodexNotReady,
   ReasonCodexStopped,
+  SessionBlocked,
   type QuestionCard,
   type SessionAnswer,
   type SessionChatResponse,
@@ -40,18 +42,22 @@ function CardSheet({
   lastMessage,
   post,
   refetch,
+  hold,
 }: {
   session: SessionInfo
   card: QuestionCard
   lastMessage?: string
   post: PostAnswer
   refetch: () => void
+  /** Asks the chat to keep this sheet when it stops listing the card, or to let it go. */
+  hold: (on: boolean) => void
 }) {
   const { draft, setAnswers, setIndex, clear } = useRoundDraft(session.id, card.id)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
   // Codex typed some keys and stopped: another Submit would type the rest on top of them.
   const [stopped, setStopped] = useState(() => stoppedCalls.has(card.id))
+  const [screen, setScreen] = useState(false)
   const cards = sheetCardsOf(card)
   // With the composer hidden, the card takes what the keyboard leaves instead of half the layout viewport.
   const typing = useTypingInSheet()
@@ -76,6 +82,8 @@ function CardSheet({
     if (pending) return
     setPending(true)
     setError("")
+    // From now, as the chat can drop the card while the keys are still being typed.
+    if (claude) hold(true)
     try {
       const res = await post({
         id: session.id,
@@ -93,8 +101,12 @@ function CardSheet({
           setStopped(true)
           setError("Codex took part of the answer and stopped. Open Screen to finish it.")
         } else setError(res.message ?? "The answer was refused.")
-        if (res.reason === ReasonStale) refetch()
+        if (res.reason === ReasonStale) {
+          hold(false)
+          refetch()
+        }
       } else {
+        hold(false)
         clear()
         refetch()
       }
@@ -124,6 +136,11 @@ function CardSheet({
       />
       {error && <Text role="alert">{error}</Text>}
       <Box display="flex" gap="2" justifyContent="flex-end" flexWrap="wrap">
+        {claude && error && (
+          <Button emphasis="ghost" tone="muted" onClick={() => setScreen(true)}>
+            Show screen
+          </Button>
+        )}
         {hook && (
           <Button emphasis="ghost" tone="muted" disabled={pending} onClick={() => send([], true)}>
             Answer in the terminal
@@ -142,8 +159,26 @@ function CardSheet({
           Submit
         </Button>
       </Box>
+      {screen && (
+        <ScreenModal target={session.id} keys={!session.queue} onClose={() => setScreen(false)} />
+      )}
     </Box>
   )
+}
+
+/**
+ * The card the sheet shows: the first one listed, else a held dialog card while its session stays blocked. The server
+ * lists no card for a screen it cannot read, so a refused answer would otherwise vanish with its error.
+ */
+function useSheetCard(session: SessionInfo, listed?: QuestionCard) {
+  const [held, setHeld] = useState<{ session: string; card: QuestionCard }>()
+  const blocked = session.status.state === SessionBlocked
+  if (held && (held.session !== session.id || (listed ? listed.id !== held.card.id : !blocked)))
+    setHeld(undefined)
+  const kept = held?.session === session.id && blocked ? held.card : undefined
+  const card = listed ?? kept
+  const hold = (on: boolean) => setHeld(on && card ? { session: session.id, card } : undefined)
+  return { card, hold }
 }
 
 /** A blocked notice repeats a sheet that already has Dismiss (and Answer in the terminal), so only one area acts. Codex cards have no such buttons and keep the notice. */
@@ -170,7 +205,8 @@ export function AgentChat({
   const busy = session.status.state === "working" && !session.status.background
   const failure = visibleFailure(session.failure)
   const tail = tailCard(session)
-  const card = chat.questions[0]
+  const listed = chat.questions[0]
+  const { card, hold } = useSheetCard(session, listed)
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
       {/* Sized by its content first, so the "No messages yet" row beside it cannot squeeze a card and banner under the composer. */}
@@ -203,12 +239,13 @@ export function AgentChat({
             lastMessage={chat.messages.at(-1)?.id}
             post={post}
             refetch={refetch}
+            hold={hold}
           />
         )}
         <SessionNotices session={session} />
         {!failure && tail === "blocking" && <BlockingCard session={session} onDone={refetch} />}
         {!failure && tail === "delivery" && <DeliveryCard session={session} onDone={refetch} />}
-        {failure && !sheetCoversBlock(failure.kind, card) && (
+        {failure && !sheetCoversBlock(failure.kind, listed) && (
           <FailureBanner
             failure={failure}
             session={session}

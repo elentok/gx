@@ -146,7 +146,7 @@ func (k *keyDriver) run(req wire.SessionAnswerRequest) error {
 	if err != nil {
 		return err
 	}
-	return k.submitReview()
+	return k.submitReview(len(d.Tabs) > 1)
 }
 
 // review answers the review screen a card shows: "Submit answers" or "Cancel".
@@ -285,10 +285,15 @@ func (k *keyDriver) enter() error {
 }
 
 // submitReview confirms the review screen of a dialog with several questions,
-// which the card cannot show, once the last question is answered.
-func (k *keyDriver) submitReview() error {
+// which the card cannot show, once the last question is answered. Such a dialog
+// stays open until then, so after an answer a screen gx cannot read may be an
+// unconfirmed review; a dialog with one question just closes.
+func (k *keyDriver) submitReview(several bool) error {
 	d, ok := claudeui.ParseAskDialog(k.rows)
-	if !ok || !d.Review {
+	switch {
+	case !ok && several:
+		return dialogMismatch("gx cannot read the screen after the answer")
+	case !ok || !d.Review:
 		return nil
 	}
 	if d.Cursor != claudeui.AskCursorOption || d.CursorIndex != 0 {

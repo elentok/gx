@@ -178,6 +178,41 @@ func TestAskKeys_ThreeQuestionsAnswerOneCardEachAndSubmitTheReview(t *testing.T)
 	d.wantKeys(t, want...)
 }
 
+func TestAskKeys_TwoQuestionDialogSubmitsEitherReviewScreen(t *testing.T) {
+	t.Parallel()
+	for name, layout := range map[string]string{"new": "", "old": agentfake.ReviewLayoutOld} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startAskFixture(t, nil)
+			d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{colorQ, nameQ}, ReviewLayout: layout})
+			for _, title := range []string{"Which color?", "Which name?"} {
+				if res := f.answerCard(t, f.waitCardTitle(t, title), wire.SessionAnswer{Choice: "1"}); res.Refused {
+					t.Fatalf("%s refused: %+v", title, res)
+				}
+			}
+			d.endedWith(t, map[string]string{"Which color?": "red", "Which name?": "Ann"})
+			d.wantKeys(t, "enter", "enter", "enter")
+		})
+	}
+}
+
+func TestAskKeys_UnreadableReviewScreenIsRefusedWithNoMoreKeys(t *testing.T) {
+	t.Parallel()
+	f := startAskFixture(t, nil)
+	d := f.openScreen(t, agentfake.AskScreen{Questions: []agentfake.AskQuestion{colorQ, nameQ}, ReviewLayout: agentfake.ReviewLayoutUnreadable})
+	if res := f.answerCard(t, f.waitCardTitle(t, "Which color?"), wire.SessionAnswer{Choice: "1"}); res.Refused {
+		t.Fatalf("q1 refused: %+v", res)
+	}
+	res := f.answerCard(t, f.waitCardTitle(t, "Which name?"), wire.SessionAnswer{Choice: "1"})
+	if !res.Refused || res.Reason != wire.ReasonNotAnswerable || !strings.HasPrefix(res.Message, "Stopped, the dialog is still open: ") {
+		t.Fatalf("result = %+v, want a not-answerable refusal", res)
+	}
+	d.wantKeys(t, "enter", "enter")
+	if _, err := os.Stat(d.answers); err == nil {
+		t.Error("the dialog ended")
+	}
+}
+
 func TestAskKeys_BesidePanelCardsListAndAnswersReachTheDialog(t *testing.T) {
 	t.Parallel()
 	type step struct {
@@ -301,7 +336,7 @@ func TestAskKeys_ReviewScreenShowsACardAndSubmitsOnAnswer(t *testing.T) {
 	f.keys(t, "1", "2")
 	card := f.waitCardTitle(t, "Ready to submit your answers?")
 	q := card.Questions[0]
-	if len(q.Options) != 2 || q.Options[0].Label != "Submit answers" || !strings.Contains(q.Body, "red") {
+	if len(q.Options) != 2 || q.Options[0].Label != "Submit answers" || q.Options[1].Label != "Cancel" || !strings.Contains(q.Body, "red") {
 		t.Fatalf("review card = %+v", q)
 	}
 	if res := f.answerCard(t, card, wire.SessionAnswer{Choice: "1"}); res.Refused {

@@ -358,7 +358,17 @@ func (u *askUI) reviewRows() []string {
 		}
 		return "  "
 	}
-	return append(rows, "", "Ready to submit your answers?",
-		cursor(0)+"1. Submit answers", cursor(1)+"2. Cancel", "",
-		"Enter to select · Tab/Arrow keys to navigate · Esc to cancel")
+	rows = append(rows, "")
+	old := u.spec.ReviewLayout == ReviewLayoutOld
+	if old {
+		rows = append(rows, "Ready to submit your answers?")
+	}
+	rows = append(rows, cursor(0)+"1. Submit answers", cursor(1)+"2. Cancel")
+	switch {
+	case old:
+		rows = append(rows, "", "Enter to select · Tab/Arrow keys to navigate · Esc to cancel")
+	case u.spec.ReviewLayout == ReviewLayoutUnreadable:
+		rows = append(rows, "", "Press any key to continue")
+	}
+	return rows
 }

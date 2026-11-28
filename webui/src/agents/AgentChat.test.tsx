@@ -421,6 +421,65 @@ test("a keystroke-fallback refusal shows the server's text", async () => {
   expect((await screen.findByRole("alert")).textContent).toBe("the dialog on screen changed")
 })
 
+const refusedDialog = () => {
+  let answer: (res: SessionResult) => void = () => {}
+  const post = vi.fn(() => new Promise<SessionResult>((resolve) => (answer = resolve)))
+  const view = render(
+    session({ status: { state: "blocked" } }),
+    chat({ questions: [sourceCard("claude-dialog", { fallback: true })] }),
+    post,
+  )
+  const submit = async () => {
+    await screen.findByText(/Pick one\?/)
+    fireEvent.click(screen.getByRole("button", { name: /Alpha/ }))
+    fireEvent.click(submitButton())
+  }
+  const refuse = (reason = "not-answerable") =>
+    act(async () => answer({ refused: true, reason, message: "dialog is still open" }))
+  return { ...view, submit, refuse }
+}
+
+test("a refused dialog answer offers the session screen", async () => {
+  const { submit, refuse } = refusedDialog()
+  await submit()
+  expect(screen.queryByRole("button", { name: "Show screen" })).toBeNull()
+  await refuse()
+  expect(screen.getByRole("alert").textContent).toBe("dialog is still open")
+  fireEvent.click(screen.getByRole("button", { name: "Show screen" }))
+  expect(await screen.findByRole("dialog")).toBeTruthy()
+})
+
+test.each([
+  ["after the refusal", false],
+  ["while the answer is on its way", true],
+])("a refused dialog sheet stays when the chat drops its card %s", async (_when, early) => {
+  const { submit, refuse, rerender } = refusedDialog()
+  await submit()
+  if (early) rerender(chat())
+  await refuse()
+  if (!early) rerender(chat())
+  expect(screen.getByRole("alert").textContent).toBe("dialog is still open")
+  expect(screen.getByRole("button", { name: "Show screen" })).toBeTruthy()
+})
+
+test("another listed card replaces a refused dialog sheet for good", async () => {
+  const { submit, refuse, rerender } = refusedDialog()
+  await submit()
+  await refuse()
+  rerender(chat({ questions: roundCards(round("Another way?")) }))
+  rerender(chat())
+  expect(screen.queryByRole("alert")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Submit" })).toBeNull()
+})
+
+test("a stale dialog answer does not keep the dropped card", async () => {
+  const { submit, refuse, rerender } = refusedDialog()
+  await submit()
+  await refuse("stale")
+  rerender(chat())
+  expect(screen.queryByRole("button", { name: "Submit" })).toBeNull()
+})
+
 test("a card the next read no longer lists disappears", async () => {
   const view = render(session(), chat({ questions: [sourceCard("claude-dialog")] }))
   await screen.findByText(/Pick one\?/)

@@ -146,7 +146,15 @@ type AskScreen struct {
 	MutateAfterKeys int `json:"mutate_after_keys,omitempty"`
 	// Panel draws the diff side panel beside every screen of the dialog.
 	Panel bool `json:"panel,omitempty"`
+	// ReviewLayout picks how the review screen is drawn: empty for the one that
+	// ends at the "2. Cancel" row, else one of the ReviewLayout constants.
+	ReviewLayout string `json:"review_layout,omitempty"`
 }
+
+const (
+	ReviewLayoutOld        = "old"        // a prompt row and an "Enter to select" footer
+	ReviewLayoutUnreadable = "unreadable" // a row after "2. Cancel" that no parser knows
+)
 
 type PendingWork struct {
 	Cfg     WorkerConfig

@@ -27,8 +27,25 @@ func TestAskScreen_RowsParseAsTheRealDialog(t *testing.T) {
 		}
 		u.spec.Panel = false
 		u.cur = 2
-		if d, ok := claudeui.ParseAskDialog(u.rows()); !ok || !d.Review {
-			t.Errorf("%s: review parsed %+v, %v from %q", name, d, ok, u.rows())
+		for _, tc := range []struct {
+			layout, last string
+			parses       bool
+		}{
+			{"", "2. Cancel", true},
+			{ReviewLayoutOld, "Esc to cancel", true},
+			{ReviewLayoutUnreadable, "Press any key", false},
+		} {
+			u.spec.ReviewLayout = tc.layout
+			rows := u.rows()
+			if last := rows[len(rows)-1]; !strings.Contains(last, tc.last) {
+				t.Errorf("%s: review %q ends %q", name, tc.layout, last)
+			}
+			for _, u.spec.Panel = range []bool{false, true} {
+				if d, ok := claudeui.ParseAskDialog(u.rows()); ok != tc.parses || ok && !d.Review {
+					t.Errorf("%s: review %q parsed %+v, %v from %q", name, tc.layout, d, ok, u.rows())
+				}
+			}
+			u.spec.Panel = false
 		}
 	}
 }

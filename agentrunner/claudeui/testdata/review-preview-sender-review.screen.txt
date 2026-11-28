@@ -1,0 +1,50 @@
+⏺ Answered Claude's questions:
+  ⎿  · Which layout? → (notes only)
+
+⏺ Which layout? → no option selected (note: "fresh note").
+
+✻ Sautéed for 2s · done 9:32 PM
+
+❯ again
+
+⏺ Answered Claude's questions:
+  ⎿  · Which layout? → Stacked
+
+⏺ Which layout? → Stacked (BBB-line1 / BBB-line2). Notes: "fresh note two".
+
+✻ Brewed for 2s · done 9:33 PM
+
+❯ again
+
+⏺ Answered Claude's questions:
+  ⎿  · Which layout? → Sidebar
+
+⏺ Which layout? → Sidebar (AAA-line1 / AAA-line2). Notes: "down up note".
+
+✻ Worked for 2s · done 9:33 PM
+
+❯ again
+
+⏺ Answered Claude's questions:
+  ⎿  · Which layout? → Sidebar
+
+⏺ Which layout? → Sidebar (AAA-line1 / AAA-line2). Notes: "esc note".
+
+✻ Baked for 2s · done 9:33 PM
+
+❯ Call AskUserQuestion once with exactly two questions, nothing else. Q1: header "A", question "First?", options "Yes" (description "y") and "No" (description "n"). Q2: header "B", question
+  "Second?", options "Yes" (description "y") and "No" (description "n"). Both multiSelect false, no previews.
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ A  ☒ B  ✔ Submit  →
+
+Review your answers
+
+ ● First?
+   → Yes
+ ● Second?
+   → Yes
+
+❯ 1. Submit answers
+  2. Cancel
+
