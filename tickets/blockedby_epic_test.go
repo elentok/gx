@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -49,6 +50,47 @@ func TestResolveEpicHold_WholeEpicReleasesOnPolicyStamp(t *testing.T) {
 	} {
 		if got := dependentStatus(tc.release, wholeEpic(doneTicket(), tc.completed, tc.merged)); got != tc.want {
 			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// An epic with its own auto_merge, either value, releases only once merged.
+func TestResolveEpicHold_EpicAutoMergeWaitsForTheMerge(t *testing.T) {
+	for _, release := range []EpicRelease{{OnDone: true}, {OnDone: true, AutoFFMerge: true}} {
+		for _, autoMerge := range []bool{true, false} {
+			for merged, want := range map[bool]RenderedStatus{false: StatusBlocked, true: StatusOpen} {
+				epics := wholeEpic(doneTicket(), true, merged)
+				epics[0].AutoMerge = &autoMerge
+				if got := dependentStatus(release, epics); got != want {
+					t.Errorf("%+v auto_merge %v merged %v: got %v, want %v", release, autoMerge, merged, got, want)
+				}
+			}
+		}
+	}
+}
+
+func TestLoadEpicTicketMD_AutoMerge(t *testing.T) {
+	on, off := true, false
+	for _, tc := range []struct {
+		name, line string
+		want       *bool
+		wantErr    bool
+	}{
+		{"absent", "", nil, false},
+		{"true", "auto_merge: true\n", &on, false},
+		{"false", "auto_merge: false\n", &off, false},
+		{"malformed is off", "auto_merge: maybe\n", &off, true},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte("---\nstatus: open\n"+tc.line+"---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e := LoadEpicTicketMD(dir)
+		if !reflect.DeepEqual(e.AutoMerge, tc.want) {
+			t.Errorf("%s: AutoMerge = %v, want %v", tc.name, e.AutoMerge, tc.want)
+		}
+		if got := strings.Contains(strings.Join(e.FrontmatterErrs, ";"), "auto_merge"); got != tc.wantErr {
+			t.Errorf("%s: errors = %q, want one: %v", tc.name, e.FrontmatterErrs, tc.wantErr)
 		}
 	}
 }

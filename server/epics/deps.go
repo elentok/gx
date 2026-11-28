@@ -117,7 +117,7 @@ type Deps struct {
 	// CapHeld gives the cap verdict of the epic's next ready ticket, when a cap
 	// holds it back.
 	CapHeld     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool)
-	AutoFFMerge func(project string) bool
+	AutoFFMerge func(project string, e tickets.Epic) bool
 	// Delivery is the project's delivery ("merge" or "pr"), read live.
 	Delivery func(project string) string
 	// PRView is the watcher's live view of the epic's PR; false before the first

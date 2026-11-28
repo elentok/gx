@@ -134,7 +134,7 @@
       "type": "object"
     },
     "auto-ff-merge": {
-      "description": "Fast-forward merge finished work into trunk automatically.",
+      "description": "Fast-forward merge finished work into trunk automatically. An epic's auto_merge overrides this.",
       "type": "boolean"
     },
     "auto-pr": {

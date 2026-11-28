@@ -112,6 +112,7 @@ type Epic struct {
 	Status      string
 	BlockedBy   []string
 	Base        string
+	AutoMerge   *bool // auto_merge; nil inherits the project's auto-ff-merge
 
 	// UnreleasedBlockers are the bare names of the epics in BlockedBy that
 	// still block, in blocked_by order; InvalidBlockers are the stored refs

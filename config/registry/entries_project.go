@@ -26,7 +26,7 @@ func projectEntries() []Entry {
 		at(delivery, Entry{Key: Key("delivery"), Type: TypeEnum, Enum: DeliveryChoices, ProjectOnly: true,
 			Description: "How finished epics reach trunk: merge fast-forwards them, pr opens a pull request. With pr, dependents are released once the pull request merged."}),
 		at(delivery, Entry{Key: Key("auto-ff-merge"), Type: TypeBool, ProjectOnly: true,
-			Description: "Fast-forward merge finished work into trunk automatically."}),
+			Description: "Fast-forward merge finished work into trunk automatically. An epic's auto_merge overrides this."}),
 		at(delivery, Entry{Key: Key("auto-pr"), Type: TypeBool, ProjectOnly: true,
 			Description: "Open the pull request automatically when an epic finishes in a pr project."}),
 		at(Place{CategoryRalphLoop, SectionExecutionQueue, "Agent limits"}, Entry{

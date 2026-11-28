@@ -31,12 +31,12 @@ import (
 
 // CompleteRootIfDone merges the root's feature branch once every ticket in its
 // epic is done, then dequeues it. A branch that needs a rebase gets a merge
-// ticket instead, or pauses the root at the cap. With the project's auto-ff-merge off,
-// and no manual merge ticket in the epic, the
+// ticket instead, or pauses the root at the cap. With auto-merge off (see
+// AutoFFMerge) and no manual merge ticket in the epic, the
 // branch is left alone: the root is dequeued as complete and a person runs gx-merge.
-// completed_at marks the epic's final outcome: with auto-ff-merge on that is
+// completed_at marks the epic's final outcome: with auto-merge on that is
 // the merge or the pause, not all-done. An epic with nothing to merge is merged
-// as it stands, whatever auto-ff-merge says.
+// as it stands, whatever auto-merge says.
 func (s *Merger) CompleteRootIfDone(root queue.RootRef, one ralphloop.OneIteration) {
 	// The one-offs epic is a standing inbox: it never merges, merges or retros.
 	if root.Epic == queue.OneOffsEpic {
@@ -212,7 +212,7 @@ func (s *Merger) mergeEpic(root queue.RootRef, one ralphloop.OneIteration, repo 
 		s.StampEpicRange(root, e.Path, rangeBase, rangeTip, "merged_at", "completed_at")
 		first = true
 	// An epic with a PR is merged on GitHub by a person, never here.
-	case e.PRNumber == 0 && (force || s.AutoFFMerge(project) || hasManualMergeTicket(e)):
+	case e.PRNumber == 0 && (force || s.AutoFFMerge(project, fresh) || hasManualMergeTicket(e)):
 		trunkBefore, revErr := git.RevParse(repo, "refs/heads/"+target)
 		pause := s.mergeRoot(project, epics, one, repo)
 		// A non-ff below the cap is not an outcome: the merge ticket makes the

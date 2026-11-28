@@ -46,12 +46,12 @@ func EpicReleaseOf(pf config.ProjectFile) EpicRelease {
 
 // stamped reports whether e carries the stamp its policy needs. Under on-done
 // with auto-ff-merge, completed_at alone is not enough: a root pause stamps it
-// without the branch ever merging.
+// without the branch ever merging. So does any epic with its own auto_merge.
 func (r EpicRelease) stamped(e Epic) bool {
 	if !r.OnDone || e.PRNumber != 0 {
 		return !e.MergedAt.IsZero()
 	}
-	return !e.CompletedAt.IsZero() && (!r.AutoFFMerge || !e.MergedAt.IsZero())
+	return !e.CompletedAt.IsZero() && (!r.AutoFFMerge && e.AutoMerge == nil || !e.MergedAt.IsZero())
 }
 
 // projectGraph is the project-wide view blocked_by refs resolve against: a ref

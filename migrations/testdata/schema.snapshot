@@ -55,6 +55,7 @@ struct tickets.Epic
   Status string 
   BlockedBy []string 
   Base string 
+  AutoMerge *bool 
   UnreleasedBlockers []string 
   InvalidBlockers []string 
   StartedAt time.Time 

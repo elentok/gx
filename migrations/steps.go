@@ -136,6 +136,11 @@ func init() {
 	Default.Register(Step{Name: "iteration-blocked-status", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// epic-auto-merge: auto_merge in an epic's ticket.md is optional and absent
+	// means inherit the project, so nothing needs rewriting. Never rename this step.
+	Default.Register(Step{Name: "epic-auto-merge", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

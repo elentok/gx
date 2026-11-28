@@ -100,6 +100,7 @@ func TestEpicList_NeedsYouReasons(t *testing.T) {
 		rigs.WriteEpicFiles(t, store, "awaiting", loop, done)
 		rigs.WriteEpicFiles(t, store, "ready", loop, map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
 		rigs.WriteProjectEpic(t, store, "auto", "awaiting", loop, done)
+		rigs.WriteProjectEpic(t, store, "auto", "held", "---\nstatus: open\nauto_merge: false\n---\n", done)
 		if err := servertest.WriteProjectRepo(store, "auto", t.TempDir(), `,"auto-ff-merge":true`); err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +131,9 @@ func TestEpicList_NeedsYouReasons(t *testing.T) {
 		"proj:awaiting": {wire.SectionNeedsYou, "Awaiting merge", "Auto-merge is off for proj",
 			wire.CardAction{Kind: wire.CardActionMerge, Label: "Merge", Target: "proj:awaiting"}},
 		"auto:awaiting": {wire.SectionImplementing, "", "", wire.CardAction{}},
-		"proj:ready":    {wire.SectionReadyToQueue, "", "", wire.CardAction{}},
+		"auto:held": {wire.SectionNeedsYou, "Awaiting merge", "Auto-merge is off for this epic",
+			wire.CardAction{Kind: wire.CardActionMerge, Label: "Merge", Target: "auto:held"}},
+		"proj:ready": {wire.SectionReadyToQueue, "", "", wire.CardAction{}},
 	}
 	for addr, w := range want {
 		r, ok := got[addr]

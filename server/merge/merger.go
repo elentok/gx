@@ -54,16 +54,22 @@ func NewMerger(d Deps, rec *Reconciler, landing *Landing) *Merger {
 	}
 }
 
-// AutoFFMerge reports whether the project opted in to automatic ff-only merges,
-// read live. An unreadable project file means off: never merge on a guess. A
-// `pr` project never auto-merges, whatever auto-ff-merge says.
-func (s *Merger) AutoFFMerge(project string) bool {
+// AutoFFMerge reports whether e merges by itself: its own auto_merge, else the
+// project's auto-ff-merge, read live. An unreadable project file means off:
+// never merge on a guess. A `pr` project never auto-merges, whatever either says.
+func (s *Merger) AutoFFMerge(project string, e tickets.Epic) bool {
 	dir, err := s.projects.Dir(project)
 	if err != nil {
 		return false
 	}
-	pf, _ := config.ReadProjectFile(dir)
-	return !pf.DeliveryIsPR() && pf.AutoFFMergeEnabled()
+	pf, err := config.ReadProjectFile(dir)
+	if err != nil || pf.DeliveryIsPR() {
+		return false
+	}
+	if e.AutoMerge != nil {
+		return *e.AutoMerge
+	}
+	return pf.AutoFFMergeEnabled()
 }
 
 // Delivery is the project's delivery, from project.json as of the last store

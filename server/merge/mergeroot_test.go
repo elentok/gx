@@ -67,6 +67,38 @@ func TestMergeRoot_PRDeliveryNeverAutoMergesEvenWithAutoFFMerge(t *testing.T) {
 	}
 }
 
+func TestMergeRoot_EpicAutoMergeOverridesTheProject(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ project, epic, wantMerged bool }{
+		"epic off in an on project": {project: true, epic: false, wantMerged: false},
+		"epic on in an off project": {project: false, epic: true, wantMerged: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *schedFixture, p *servertest.Turn, id string) {
+				commitWork(t, p, id)
+			})
+			if !tc.project {
+				servertest.SetProjectRepoNoAutoMerge(t, f.Store, "proj", f.Repo)
+			}
+			epic := filepath.Join(f.Store, "proj", schedEpic)
+			if err := tickets.StampEpicFields(epic, map[string]any{"auto_merge": tc.epic}); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			evs := f.QueueEpic(ctx, t, "01")
+			servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+
+			f.AssertStamps(t, tc.wantMerged)
+			out := f.Git(t, "branch", "--contains", schedEpic, "--list", "main")
+			if merged := strings.TrimSpace(out) != ""; merged != tc.wantMerged {
+				t.Errorf("main contains the feature branch = %v, want %v", merged, tc.wantMerged)
+			}
+		})
+	}
+}
+
 // The all-done gate, not the merge core, keeps an epic with an open review ticket from fast-forwarding.
 func TestMergeRoot_OpenCodeReviewTicketHoldsTheMergeUntilItIsDone(t *testing.T) {
 	t.Parallel()

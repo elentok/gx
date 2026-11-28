@@ -772,8 +772,10 @@ its fork subtree is likewise no longer blocking. This is the only question `bloc
 asks, and it is the reason a ticket's own `done` is not enough to release its dependents. A
 whole-epic blocker is blocking until every ticket in it is done and the epic is a **Merged epic**
 (`on-landed` policy) or a complete epic (`on-done` policy). With auto-merge on, an epic is complete
-only once it has merged, so both policies wait for the merge. _Avoid_: Resolved, satisfied,
-fully-done.
+only once it has merged, so both policies wait for the merge. An epic's own `auto_merge`
+(`ticket.md`, `true` or `false`) overrides the project's auto-merge setting; absent, it inherits it.
+Such an epic is complete for its dependents only once merged, so with `false` they wait for a
+person's merge. A `pr` project never auto-merges. _Avoid_: Resolved, satisfied, fully-done.
 
 **Frontier** — the tickets an epic could hand to an agent right now: status `open`, with no blocker
 still blocking.

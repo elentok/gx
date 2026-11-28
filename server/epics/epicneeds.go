@@ -86,9 +86,13 @@ func (s *Epics) loopNeedsYou(root queue.RootRef, e tickets.Epic, state wire.Epic
 			Pill: PillDeadlocked, Reason: CycleReason(root, e), Since: fallback,
 			Action: wire.CardAction{Kind: wire.CardActionOpenEpic, Label: "Open epic", Target: root.String()},
 		}, true
-	case state == wire.EpicListAwaitingMerge && !s.AutoFFMerge(root.Project):
+	case state == wire.EpicListAwaitingMerge && !s.AutoFFMerge(root.Project, e):
+		off := root.Project
+		if e.AutoMerge != nil {
+			off = "this epic"
+		}
 		return needsYou{
-			Pill: PillAwaitingMerge, Reason: "Auto-merge is off for " + root.Project, Since: fallback,
+			Pill: PillAwaitingMerge, Reason: "Auto-merge is off for " + off, Since: fallback,
 			Action: wire.CardAction{Kind: wire.CardActionMerge, Label: "Merge", Target: root.String()},
 		}, true
 	}

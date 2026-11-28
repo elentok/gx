@@ -57,7 +57,7 @@ func (s *Server) epicsDeps() epics.Deps {
 		Seen:       epics.OpenSeen(s.cfg.StateDir),
 
 		CapHeld:     func(root queue.RootRef, e tickets.Epic) (wire.Explanation, bool) { return s.explain.CapHeld(root, e) },
-		AutoFFMerge: func(project string) bool { return s.merger.AutoFFMerge(project) },
+		AutoFFMerge: func(project string, e tickets.Epic) bool { return s.merger.AutoFFMerge(project, e) },
 		Delivery:    func(project string) string { return s.merger.Delivery(project) },
 		PRView:      s.PR.live,
 		PRReason:    s.prReasons.Reason,

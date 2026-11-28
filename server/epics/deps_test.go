@@ -105,7 +105,7 @@ func fakeEpics() Deps {
 		Queue:       fakeQueue{},
 		Pauses:      fakePauses{},
 		Sessions:    fakeSessions{},
-		AutoFFMerge: func(string) bool { return true },
+		AutoFFMerge: func(string, tickets.Epic) bool { return true },
 		Delivery:    func(string) string { return "merge" },
 	}
 }

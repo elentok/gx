@@ -475,6 +475,8 @@ func loadEpicEvolveFields(epic *Epic, fm string) {
 	decode("evolve_ticket", &epic.EvolveTicket)
 	decode("destination_unconfirmed", &epic.DestinationUnconfirmed)
 	decode("design_step", &epic.DesignStep)
+	// A failed decode leaves a pointer to false: never merge on a guess.
+	decode("auto_merge", &epic.AutoMerge)
 	if epic.DesignStep != "" {
 		if err := CheckDesignStep(epic.DesignStep); err != nil {
 			epic.FrontmatterErrs = append(epic.FrontmatterErrs, "design_step: "+err.Error())
