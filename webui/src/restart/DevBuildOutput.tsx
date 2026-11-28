@@ -28,7 +28,7 @@ function OutputLines({ lines }: { lines: string[] }) {
       py="1.5"
       borderWidth="1px"
       borderColor="hairline"
-      borderRadius="6px"
+      borderRadius="control"
       bg="surface"
       color="text.muted"
       fontFamily="mono"
