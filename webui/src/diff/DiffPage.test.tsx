@@ -253,6 +253,18 @@ test("n and p walk the visible rows with wrap-around and the file goes to the UR
   await waitFor(() => expect(selectedPath()).toBe("README.md"))
 })
 
+test("a key pressed as soon as the diff area exists is handled", async () => {
+  // The observer callback runs before React's passive effects, which findByTestId may not.
+  const observer = new MutationObserver(() => {
+    if (!screen.queryByTestId("diff-area")) return
+    observer.disconnect()
+    press("n")
+  })
+  observer.observe(document.body, { childList: true, subtree: true })
+  render(OPEN, async () => TREE())
+  await waitFor(() => expect(selectedPath()).toBe("src/b.go"))
+})
+
 const many = (n: number) => named(...Array.from({ length: n }, (_, i) => `f${i}.go`))
 const filterBox = () => screen.queryByTestId("file-filter")
 
