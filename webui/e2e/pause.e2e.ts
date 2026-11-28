@@ -835,38 +835,6 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await openTicket(page, "01", "permission-epic")
       await expect(answer).toBeVisible()
       await expect(permission).toHaveCount(0)
-
-      // A plan approval is not one gx can give: no card, only the screen.
-      const chat = "queue-permission-epic-iter-01"
-      await page.evaluate((id) => (location.hash = `#/agents/${id}`), chat)
-      await expect(sheet).toContainText("Which option should the fake worker take?")
-      const { conversation_id } = await chatOf(blocked, chat)
-      await blocked.controlClaude(conversation_id, {
-        action: "block",
-        waiting_for: "permission prompt",
-        dialog: PLAN_DIALOG,
-      })
-      const screen = page.getByRole("dialog", { name: "Screen" })
-      const banner = page.getByRole("region", { name: "Session failure" })
-      await expect(banner.getByRole("button")).toHaveText(["Screen"], gateWait())
-      // The ticket ask stays in the sheet; only the permission card is missing.
-      expect(JSON.stringify(await chatOf(blocked, chat))).not.toContain('"source":"permission"')
-      await expect(sheet.getByRole("button", { name: /Approve|Deny/ })).toHaveCount(0)
-      await banner.getByRole("button", { name: "Screen", exact: true }).click()
-      await expect(screen).toContainText("Would you like to proceed?")
-      await screen.getByRole("button", { name: "Close", exact: true }).click()
-      await expect(screen).toHaveCount(0)
-
-      await openTicket(page, "01", "permission-epic")
-      await expect(permission).toContainText("gx cannot approve this prompt.", gateWait())
-      await expect(permission.getByRole("button")).toHaveText(["Show screen"])
-      await permission.getByRole("button", { name: "Show screen", exact: true }).click()
-      await expect(screen).toContainText("Would you like to proceed?")
-      await screen.getByRole("button", { name: "Close", exact: true }).click()
-
-      // End the plan turn, so the send below reaches an idle agent.
-      await blocked.controlClaude(conversation_id, { action: "finish" })
-      await expect(permission).toHaveCount(0, gateWait())
     })
 
     await test.step("the send after the approval answers the question", async () => {
@@ -876,6 +844,68 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await sendAnswer(page).click()
       await expect(page).toHaveURL(/#\/t\/demo:permission-epic\/01$/)
       await expect(page.getByRole("group", { name: "Answered question" })).toBeVisible()
+    })
+
+    // A fresh start: this needs the ticket ask still open, and the send above answered it.
+    await test.step("a prompt gx cannot approve offers only the screen", async () => {
+      const blocked = await start("permission")
+      const chat = "queue-permission-epic-iter-01"
+      await page.evaluate((id) => (location.hash = `#/agents/${id}`), chat)
+      const sheet = page.getByRole("group", { name: "Questions" })
+      await expect(sheet.getByRole("button", { name: /Approve/ })).toBeVisible(gateWait())
+      const permission = page.getByRole("group", { name: "Permission request" })
+      const { conversation_id } = await chatOf(blocked, chat)
+      await blocked.controlClaude(conversation_id, {
+        action: "block",
+        waiting_for: "permission prompt",
+        dialog: PLAN_DIALOG,
+      })
+      // The fake takes a digit as the answer only on a redrawn dialog.
+      await blocked.controlClaude(conversation_id, { action: "redraw", dialog: PLAN_DIALOG })
+      const screen = page.getByRole("dialog", { name: "Screen" })
+      const enable = screen.getByRole("button", { name: "Enable typing", exact: true })
+      const confirm = page.getByRole("dialog", { name: "Enable typing for Queue agent" })
+      const keys = screen.getByRole("group", { name: "Keys" })
+      const enableTyping = async () => {
+        await enable.click()
+        await confirm.getByRole("button", { name: "Enable typing", exact: true }).click()
+        await expect(keys).toBeVisible()
+      }
+      const banner = page.getByRole("region", { name: "Session failure" })
+      await expect(banner.getByRole("button")).toHaveText(["Screen"], gateWait())
+      // The ticket ask stays in the sheet; only the permission card is missing.
+      expect(JSON.stringify(await chatOf(blocked, chat))).not.toContain('"source":"permission"')
+      await expect(sheet.getByRole("button", { name: /Approve|Deny/ })).toHaveCount(0)
+      await banner.getByRole("button", { name: "Screen", exact: true }).click()
+      await expect(screen).toContainText("Would you like to proceed?")
+      await expect(enable).toBeVisible()
+      await expect(keys).toHaveCount(0)
+      await enableTyping()
+      await screen.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(screen).toHaveCount(0)
+      // The confirm lasts for one opening of the screen.
+      await banner.getByRole("button", { name: "Screen", exact: true }).click()
+      await expect(enable).toBeVisible()
+      await expect(keys).toHaveCount(0)
+      await screen.getByRole("button", { name: "Close", exact: true }).click()
+      await expect(screen).toHaveCount(0)
+
+      await openTicket(page, "01", "permission-epic")
+      await expect(permission).toContainText("gx cannot approve this prompt.", gateWait())
+      await expect(permission.getByRole("button")).toHaveText(["Show screen"])
+      await permission.getByRole("button", { name: "Show screen", exact: true }).click()
+      await expect(screen).toContainText("Would you like to proceed?")
+      await expect(enable).toBeVisible()
+      await expect(keys).toHaveCount(0)
+
+      // The ticket page's modal outlives the block; the chat banner would take its modal with it.
+      await enableTyping()
+      await screen.getByRole("textbox", { name: "Text to type" }).fill("1")
+      await screen.getByRole("button", { name: "Type", exact: true }).click()
+      await expect(keys).toHaveCount(0, gateWait())
+      await expect(screen.getByRole("textbox", { name: "Text to type" })).toHaveCount(0)
+      await expect(enable).toHaveCount(0)
+      await expect(screen).toBeVisible()
     })
   })
 })
