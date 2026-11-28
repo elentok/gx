@@ -227,7 +227,8 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
       return false
     }
   })
-  const showTasks = tasks.length > 0 && (!working || !collapsed)
+  const hasTasks = tasks.length > 0
+  const showTasks = hasTasks && (!working || !collapsed)
   const anyRunning = showTasks && tasks.some((t) => !t.finished)
   const [now, setNow] = useState(() => Date.now())
   const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
@@ -243,7 +244,7 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
     const id = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(id)
   }, [anyRunning])
-  if (!working && tasks.length === 0) return null
+  if (!working && !hasTasks) return null
   let subagents = 0
   let finished = 0
   const mockPart = (t: SessionTask) => {
@@ -254,33 +255,36 @@ function SessionWorkingCard({ working, tasks = [], current, others, sessionId }:
     <Card tone="muted" live={!!working} maxHeight="40dvh" data-mock-part="card">
       {working && (
         <Box display="flex" alignItems="center" gap="2">
-          <Button
-            type="button"
-            emphasis="ghost"
-            tone="muted"
-            size="sm"
-            flexShrink="0"
-            w="8"
-            px="0"
-            justifyContent="center"
-            fontSize="lg"
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? "Expand Working card" : "Collapse Working card"}
-            onClick={() => {
-              setCollapsed(!collapsed)
-              try {
-                if (collapsed) localStorage.removeItem(storageKey)
-                else localStorage.setItem(storageKey, "collapsed")
-              } catch {
-                // The toggle still works when storage is unavailable.
-              }
-            }}
-          >
-            <Box as="span" aria-hidden="true" rotate={collapsed ? "0deg" : "90deg"}>
-              <LuChevronRight />
-            </Box>
-          </Button>
           <WorkingRow {...working} current={current} others={others} inCard />
+          {hasTasks && (
+            <Button
+              type="button"
+              emphasis="ghost"
+              tone="muted"
+              size="sm"
+              flexShrink="0"
+              marginStart="auto"
+              w="8"
+              px="0"
+              justifyContent="center"
+              fontSize="lg"
+              aria-expanded={!collapsed}
+              aria-label={collapsed ? "Expand Working card" : "Collapse Working card"}
+              onClick={() => {
+                setCollapsed(!collapsed)
+                try {
+                  if (collapsed) localStorage.removeItem(storageKey)
+                  else localStorage.setItem(storageKey, "collapsed")
+                } catch {
+                  // The toggle still works when storage is unavailable.
+                }
+              }}
+            >
+              <Box as="span" aria-hidden="true" rotate={collapsed ? "0deg" : "90deg"}>
+                <LuChevronRight />
+              </Box>
+            </Button>
+          )}
         </Box>
       )}
       {showTasks && (

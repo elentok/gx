@@ -77,6 +77,7 @@ test("the Working card remembers collapse across turns and remounts for each cha
 test("a busy turn with no tasks shows the header only", () => {
   const { container } = renderThemed(<WorkingCard working={{ step: "Spec" }} />)
   expect(screen.getByRole("status").textContent).toBe("Working: Spec")
+  expect(screen.queryByRole("button")).toBeNull()
   expect(screen.queryByRole("list")).toBeNull()
   expect(container.querySelector("[data-live]")).toBeTruthy()
 })
