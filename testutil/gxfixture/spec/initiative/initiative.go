@@ -1,12 +1,25 @@
-package spec
+// Package initiativespec defines the Initiative scenarios. It is a sub-package
+// of spec because spec is at its sizeguard limit.
+package initiativespec
 
 import (
 	"fmt"
 	"strings"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/gxfixture/limitseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/initiative"
+)
+
+const project = limitseed.Project
+
+// Short names for the definition files in this package.
+type (
+	ticket   = spec.Ticket
+	epic     = spec.Epic
+	scenario = spec.Scenario
 )
 
 // Initiative and Design names the Initiative scenarios seed.
@@ -112,7 +125,7 @@ func nonEmpty(text string) []string {
 	return []string{text}
 }
 
-func initiativeEpic(name string) epic { return epic{project, name, nil} }
+func initiativeEpic(name string) epic { return epic{Project: project, Name: name} }
 
 func initiativeScenario(slug string, sections initiativeSections) scenario {
 	addr := project + ":" + slug
@@ -141,7 +154,11 @@ func addDesignOf(sc *scenario, initiativeSlug, design, milestone string, step, i
 		return
 	}
 	implAddr := addr + tickets.ImplEpicSuffix
-	sc.Epics = append(sc.Epics, epic{project, design + tickets.ImplEpicSuffix, []ticket{{"01", "build", servertest.TicketOpts{}}}})
+	sc.Epics = append(sc.Epics, epic{
+		Project: project,
+		Name:    design + tickets.ImplEpicSuffix,
+		Tickets: []ticket{{ID: "01", Slug: "build", Opts: servertest.TicketOpts{}}},
+	})
 	sc.EpicMeta[implAddr] = impl
 }
 
@@ -241,7 +258,7 @@ func InitiativeBrokenLinksScenario() scenario {
 	sc.Epics = append(sc.Epics, initiativeEpic(InitiativeStrayDesign))
 	sc.EpicMeta[project+":"+InitiativeStrayDesign] = designMeta("no-such-initiative", "plain")
 	sc.DesignSteps = map[string]string{project + ":" + InitiativeStrayDesign: string(tickets.StepChart)}
-	sc.Archived = []ArchivedEpic{{
+	sc.Archived = []spec.ArchivedEpic{{
 		Project: project, Name: InitiativeArchivedDesign,
 		Meta: designMeta(InitiativeBrokenSlug, "archived") + "archived_at: 2026-02-01T10:00:00Z\n",
 	}}

@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
 	"github.com/elentok/gx/testutil/gxfixture/spec/wtd"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -674,17 +675,17 @@ var Scenarios = map[string]scenario{
 	// archived epics for the bulk actions. See spec.BulkActionsScenario.
 	"bulk-actions": spec.BulkActionsScenario(),
 
-	// The Initiative scenarios. See spec/initiative.go.
-	"initiative-fresh":           spec.InitiativeFreshScenario(),
-	"initiative-m1-implementing": spec.InitiativeM1ImplementingScenario(),
-	"initiative-m1-gated":        spec.InitiativeM1GatedScenario(),
-	"initiative-broken-links":    spec.InitiativeBrokenLinksScenario(),
-	"initiative-stopped":         spec.InitiativeStoppedScenario(),
-	"initiative-finished":        spec.InitiativeFinishedScenario(),
-	"initiative-list":            spec.InitiativeListScenario(),
-	"initiative-epics-cards":     spec.InitiativeEpicsCardsScenario(),
-	"initiative-gate-ready":      spec.InitiativeGateReadyScenario(),
-	"initiative-resume":          spec.InitiativeResumeScenario(),
+	// The Initiative scenarios. See spec/initiative/initiative.go.
+	"initiative-fresh":           initiativespec.InitiativeFreshScenario(),
+	"initiative-m1-implementing": initiativespec.InitiativeM1ImplementingScenario(),
+	"initiative-m1-gated":        initiativespec.InitiativeM1GatedScenario(),
+	"initiative-broken-links":    initiativespec.InitiativeBrokenLinksScenario(),
+	"initiative-stopped":         initiativespec.InitiativeStoppedScenario(),
+	"initiative-finished":        initiativespec.InitiativeFinishedScenario(),
+	"initiative-list":            initiativespec.InitiativeListScenario(),
+	"initiative-epics-cards":     initiativespec.InitiativeEpicsCardsScenario(),
+	"initiative-gate-ready":      initiativespec.InitiativeGateReadyScenario(),
+	"initiative-resume":          initiativespec.InitiativeResumeScenario(),
 	// worktree-diff: one target for each way a Worktree diff opens. See wtd.Scenario.
 	"worktree-diff": wtd.Scenario(),
 	// triage: follow-ups and a Triage in the state --shape names (default c-few).

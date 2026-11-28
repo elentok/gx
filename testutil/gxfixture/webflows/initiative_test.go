@@ -7,22 +7,22 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
-	"github.com/elentok/gx/testutil/gxfixture/spec"
+	initiativespec "github.com/elentok/gx/testutil/gxfixture/spec/initiative"
 )
 
 func TestInitiativeScenario_SeedsAndListsTheInitiative(t *testing.T) {
 	t.Parallel()
 	for scenario, want := range map[string][]string{
-		"initiative-fresh":           {spec.InitiativeSlug},
-		"initiative-m1-implementing": {spec.InitiativeSlug},
-		"initiative-m1-gated":        {spec.InitiativeSlug},
-		"initiative-broken-links":    {spec.InitiativeBrokenSlug},
-		"initiative-stopped":         {spec.InitiativeSlug},
-		"initiative-finished":        {spec.InitiativeSlug},
-		"initiative-list":            {spec.InitiativeSlug, spec.InitiativeStoppedSlug},
-		"initiative-epics-cards":     {spec.InitiativeSlug},
-		"initiative-gate-ready":      {spec.InitiativeSlug},
-		"initiative-resume":          {spec.InitiativeSlug},
+		"initiative-fresh":           {initiativespec.InitiativeSlug},
+		"initiative-m1-implementing": {initiativespec.InitiativeSlug},
+		"initiative-m1-gated":        {initiativespec.InitiativeSlug},
+		"initiative-broken-links":    {initiativespec.InitiativeBrokenSlug},
+		"initiative-stopped":         {initiativespec.InitiativeSlug},
+		"initiative-finished":        {initiativespec.InitiativeSlug},
+		"initiative-list":            {initiativespec.InitiativeSlug, initiativespec.InitiativeStoppedSlug},
+		"initiative-epics-cards":     {initiativespec.InitiativeSlug},
+		"initiative-gate-ready":      {initiativespec.InitiativeSlug},
+		"initiative-resume":          {initiativespec.InitiativeSlug},
 	} {
 		t.Run(scenario, func(t *testing.T) {
 			t.Parallel()
