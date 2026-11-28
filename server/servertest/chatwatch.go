@@ -2,7 +2,6 @@ package servertest
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -55,10 +54,17 @@ func AppendTranscript(t *testing.T, path string) {
 
 func WaitSessionState(ctx context.Context, t *testing.T, h *Harness, id, state string) {
 	t.Helper()
-	WaitFor(t, 20*time.Second, fmt.Sprintf("session %s to reach %s", id, state), func() bool {
+	waitSessionState(ctx, t, h, id, state, 20*time.Second)
+}
+
+func waitSessionState(ctx context.Context, t testing.TB, h *Harness, id, state string, timeout time.Duration) {
+	t.Helper()
+	if !Poll(timeout, func() bool {
 		list, _ := h.Client.Sessions.List(ctx)
 		return slices.ContainsFunc(list, func(s wire.SessionInfo) bool { return s.ID == id && s.Status.State == state })
-	})
+	}) {
+		t.Fatalf("timed out waiting for session %s to reach %s\n%s", id, state, h.HolderScreen(id))
+	}
 }
 
 // ChatEventWithin reports whether a session-chat-changed event for id arrives

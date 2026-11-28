@@ -71,6 +71,24 @@ func (h *Harness) SessionState(id string) string {
 	return b.String()
 }
 
+// HolderScreen is what session id's holder shows now, for the failure message
+// of a timed-out wait.
+func (h *Harness) HolderScreen(id string) string {
+	c, err := holder.DialHolder(filepath.Join(h.SessionsDir, id))
+	if err != nil {
+		return fmt.Sprintf("holder screen: %v", err)
+	}
+	return screenDump(c)
+}
+
+func screenDump(c *holder.HolderClient) string {
+	rows, _, err := c.Screen(0)
+	if err != nil {
+		return fmt.Sprintf("holder screen: %v", err)
+	}
+	return "holder screen:\n" + strings.TrimRight(strings.Join(rows, "\n"), "\n")
+}
+
 // WaitForSession waits until the snapshot's session id satisfies ok. It reads
 // the snapshot before each wait: a change that landed together with the one
 // the caller just waited for sends no further event.
@@ -84,12 +102,13 @@ func WaitForSession(ctx context.Context, t *testing.T, h *Harness, evs <-chan wi
 }
 
 // waitForSession is WaitForSession returning the failure text instead of
-// failing: the text names the last entry read for the session and the server
-// log tail, which is all a timeout leaves of a cause nobody has found.
+// failing: the text names the last entry read for the session, the holder's
+// screen and the server log tail, which is all a timeout leaves of a cause
+// nobody has found.
 func waitForSession(ctx context.Context, h *Harness, evs <-chan wire.Event, id string, ok func(wire.SessionInfo) bool) (wire.SessionInfo, string) {
 	last := "(no entry for the session in the snapshot)"
 	giveUp := func(why string) (wire.SessionInfo, string) {
-		return wire.SessionInfo{}, fmt.Sprintf("%s\nlast session entry read: %s\nserver log tail:\n%s", why, last, h.LogTail(30))
+		return wire.SessionInfo{}, fmt.Sprintf("%s\nlast session entry read: %s\n%s\nserver log tail:\n%s", why, last, h.HolderScreen(id), h.LogTail(30))
 	}
 	for {
 		snap, err := h.Client.Snapshot(ctx)

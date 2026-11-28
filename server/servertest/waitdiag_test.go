@@ -3,9 +3,13 @@ package servertest
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil/agentfake"
 )
 
 // fatalRecorder is a testing.TB whose Fatalf records instead of stopping.
@@ -40,6 +44,33 @@ func TestWaitState_ReturnsOnceDone(t *testing.T) {
 	WaitState(rec, time.Second, "now", func() (bool, string) { return true, "" })
 	if len(rec.failures) != 0 {
 		t.Fatalf("failures = %q, want none", rec.failures)
+	}
+}
+
+func TestSessionWaits_GiveUpPrintsTheHolderScreen(t *testing.T) {
+	t.Parallel()
+	h, ctx, evs, id, conv := StartFakeSession(t)
+	c := WaitForHolder(t, filepath.Join(h.SessionsDir, id))
+	const row = "a dialog only the screen shows"
+	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionDialogBlock, Dialog: []string{row}}); err != nil {
+		t.Fatal(err)
+	}
+	WaitForScreen(t, c, row)
+
+	short, cancel := context.WithTimeout(ctx, 300*time.Millisecond)
+	defer cancel()
+	_, failure := waitForSession(short, h, evs, id, func(wire.SessionInfo) bool { return false })
+	rec := &fatalRecorder{TB: t}
+	waitSessionState(ctx, rec, h, id, "no-such-state", 50*time.Millisecond)
+	waitForScreen(rec, c, "no such text", 50*time.Millisecond)
+	failures := append(rec.failures, failure)
+	if len(failures) != 3 {
+		t.Fatalf("failures = %q, want one for each of the three waits", failures)
+	}
+	for _, f := range failures {
+		if !strings.Contains(f, "holder screen:") || !strings.Contains(f, row) {
+			t.Errorf("failure = %q, want the holder screen with %q", f, row)
+		}
 	}
 }
 

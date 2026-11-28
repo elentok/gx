@@ -2,7 +2,6 @@ package servertest
 
 import (
 	"context"
-	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -162,7 +161,7 @@ func IdleWithAction(ctx context.Context, t *testing.T, h *Harness, evs <-chan wi
 }
 
 // ScreenHas reports whether the holder's screen shows text.
-func ScreenHas(t *testing.T, c *holder.HolderClient, text string) bool {
+func ScreenHas(t testing.TB, c *holder.HolderClient, text string) bool {
 	t.Helper()
 	rows, _, err := c.Screen(0)
 	if err != nil {
@@ -174,5 +173,12 @@ func ScreenHas(t *testing.T, c *holder.HolderClient, text string) bool {
 // WaitForScreen waits for the holder's screen to show text.
 func WaitForScreen(t *testing.T, c *holder.HolderClient, text string) {
 	t.Helper()
-	WaitFor(t, 10*time.Second, fmt.Sprintf("the screen to show %q", text), func() bool { return ScreenHas(t, c, text) })
+	waitForScreen(t, c, text, 10*time.Second)
+}
+
+func waitForScreen(t testing.TB, c *holder.HolderClient, text string, timeout time.Duration) {
+	t.Helper()
+	if !Poll(timeout, func() bool { return ScreenHas(t, c, text) }) {
+		t.Fatalf("timed out waiting for the screen to show %q\n%s", text, screenDump(c))
+	}
 }
