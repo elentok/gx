@@ -103,6 +103,24 @@ const askDialog = (question: string, ...options: string[]) => [
   "Enter to select · Tab/Arrow keys to navigate · Esc to cancel",
 ]
 
+/** The preview layout of the same dialog, as the fake's askscreen draws it. */
+const previewAskDialog = (question: string) => [
+  " ☐ Q",
+  "",
+  question,
+  "",
+  "❯ 1. x    ┌──────┐",
+  "  2. y    │ box  │",
+  "          └──────┘",
+  "",
+  "          Notes: press n to add notes",
+  "",
+  "────────────",
+  "  Chat about this",
+  "",
+  "Enter to select · ↑/↓ to navigate · n to add notes · Esc to cancel",
+]
+
 const plainBlocked = (s: SessionInfo) => !s.design && !s.queue && s.failure?.kind === "blocked"
 
 /** The seeded Blocked session whose permission prompt ends in `text`; "" is a prompt gx cannot read. */
@@ -133,16 +151,28 @@ const open = async (page: Page, hash: string) => {
   await expect(failure(page)).toBeVisible()
 }
 
-/** Opens a prompt gx cannot read. The notice shows Screen only before the read too, so wait for the read. */
+/** Opens a prompt gx cannot read. The notice shows Show screen only before the read too, so wait for the read. */
 async function openUnreadable(page: Page, hash: string) {
   const read = page.waitForResponse("**/v1/sessions/permission*")
   await open(page, hash)
   await (await read).finished()
-  await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
+  await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
 }
 
 const screenKey = (page: Page, name: string) =>
   screenDialog(page).getByRole("group", { name: "Keys" }).getByRole("button", { name, exact: true })
+
+/** Releases the open hook card to the screen, which opens with its key bar, then closes it. */
+async function answerOnScreen(page: Page, shows: string) {
+  await page.getByRole("button", { name: "Answer on screen" }).click()
+  await expect(screenDialog(page)).toContainText(shows)
+  await expect(screenKey(page, "Esc")).toBeVisible()
+}
+
+const closeScreen = async (page: Page) => {
+  await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
+  await expect(screenDialog(page)).toHaveCount(0)
+}
 
 /** Stops the page from learning anything new, so its notice outlives the Blocked state. */
 const freeze = (page: Page) => page.route("**/v1/snapshot*", () => new Promise(() => {}))
@@ -217,7 +247,7 @@ test("157. Close dialog, Agents page and design page; 158. design permission not
   await go(page, "#/epics")
   await openUnreadable(page, "#/d/demo:design-auto")
   await expect(failure(page)).not.toContainText("rg design-allow")
-  await noticeButton(page, "Screen").click()
+  await noticeButton(page, "Show screen").click()
   await screenKey(page, "Esc").click()
   await leavesBlocked(fixture, design.id)
   await expect.poll(() => readSince(fixture, designConv, before)).toBe("\x1b")
@@ -237,10 +267,10 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${hookCard.id}`)
   await expect(sheet).toBeVisible()
   await expect(sheet).toContainText("0 of 3 answered")
-  // Submit, Dismiss and the terminal button sit beside the group, not in it.
+  // Submit, Dismiss and the screen button sit beside the group, not in it.
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Answer in the terminal" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Answer on screen" })).toBeVisible()
   await sheet.getByRole("button", { name: "Other", exact: true }).first().click()
   // The pick has already moved the sheet on, so the picked row's slide is aria-hidden.
   await sheet
@@ -258,8 +288,8 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(sheet.getByRole("button", { name: /^Note on question/ })).toHaveCount(0)
   await expect(sheetDismiss(page)).toBeVisible()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Answer in the terminal" })).toHaveCount(0)
-  // The question sheet has its own Dismiss and terminal buttons, so it covers
+  await expect(page.getByRole("button", { name: "Answer on screen" })).toHaveCount(0)
+  // The question sheet has its own Dismiss and screen buttons, so it covers
   // the blocked notice (sheetCoversBlock in AgentChat).
   await expect(failure(page)).toHaveCount(0)
 
@@ -294,7 +324,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(page.getByRole("button", { name: "Submit", exact: true })).toBeDisabled()
   await expect(page.getByRole("button", { name: "Huh?" })).toHaveCount(0)
   await expect(sheetDismiss(page)).toHaveCount(0)
-  await expect(page.getByRole("button", { name: "Answer in the terminal" })).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Answer on screen" })).toHaveCount(0)
   const round = await cardOf("round", "Which store?")
   await go(page, `#/agents/${round.id}`)
   await expect(sheet).toContainText("Which store?")
@@ -309,42 +339,62 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   )
   await page.setViewportSize({ width: 1280, height: 800 })
 
-  // Story 8: Answer in the terminal makes the hook print nothing and exit 0, and the released dialog lists no fallback card.
+  // Story 8: Answer on screen makes the hook print nothing and exit 0, opens the screen, and the released dialog lists no fallback card. A question with Option previews draws another layout, so it is released too.
   const termSession = (await claudeIdle(fixture, 1))!
   const termConv = await conversationOf(fixture, termSession.id)
-  const termOut = join(mkdtempSync(join(tmpdir(), "ask-term-")), "hook.json")
-  await fixture.controlClaude(termConv, {
-    action: "askquestion",
-    ask: {
-      tool_use_id: "toolu_terminal",
-      out_file: termOut,
+  for (const { id, question, preview, dialog } of [
+    {
+      id: "toolu_terminal",
+      question: "Which term?",
+      preview: undefined,
       dialog: askDialog("Which term?", "x", "y"),
-      questions: [
-        {
-          header: "Term",
-          question: "Which term?",
-          multiSelect: false,
-          options: [
-            { label: "x", description: "x" },
-            { label: "y", description: "y" },
-          ],
-        },
-      ],
     },
-  })
-  await go(page, `#/agents/${termSession.id}`)
-  await expect(sheet).toContainText("Which term?")
-  await page.getByRole("button", { name: "Answer in the terminal" }).click()
-  await expect(sheet).toHaveCount(0)
-  await expect.poll(() => readFileSync(`${termOut}.exit`, "utf8"), SLOW).toBe("0")
-  expect(readFileSync(termOut, "utf8")).toBe("")
-  await expect.poll(() => stateOf(fixture, termSession.id), SLOW).toBe("blocked")
-  const termChat = await page.evaluate(
-    (id) => fetch(`/v1/sessions/chat?session=${encodeURIComponent(id)}`).then((r) => r.text()),
-    termSession.id,
-  )
-  expect(termChat).not.toContain("toolu_terminal")
-  expect(termChat).not.toContain("Which term?")
+    {
+      id: "toolu_preview",
+      question: "Which shape of term?",
+      preview: "box",
+      dialog: previewAskDialog("Which shape of term?"),
+    },
+  ]) {
+    const termOut = join(mkdtempSync(join(tmpdir(), "ask-term-")), "hook.json")
+    await fixture.controlClaude(termConv, {
+      action: "askquestion",
+      ask: {
+        tool_use_id: id,
+        out_file: termOut,
+        dialog,
+        questions: [
+          {
+            header: "Term",
+            question,
+            multiSelect: false,
+            options: [
+              { label: "x", description: "x", preview },
+              { label: "y", description: "y", preview },
+            ],
+          },
+        ],
+      },
+    })
+    await go(page, `#/agents/${termSession.id}`)
+    await expect(sheet).toContainText(question)
+    await answerOnScreen(page, question)
+    await expect(sheet).toHaveCount(0)
+    await expect.poll(() => readFileSync(`${termOut}.exit`, "utf8"), SLOW).toBe("0")
+    expect(readFileSync(termOut, "utf8")).toBe("")
+    await expect.poll(() => stateOf(fixture, termSession.id), SLOW).toBe("blocked")
+    const termChat = await page.evaluate(
+      (session) =>
+        fetch(`/v1/sessions/chat?session=${encodeURIComponent(session)}`).then((r) => r.text()),
+      termSession.id,
+    )
+    expect(termChat).not.toContain(id)
+    expect(termChat).not.toContain(question)
+    await expect(sheet).toHaveCount(0)
+    await closeScreen(page)
+    await fixture.controlClaude(termConv, { action: "finish" })
+    await leavesBlocked(fixture, termSession.id)
+  }
 
   // Dismiss on a hook card: a second ask on an idle session, so the first hook card can still move to the terminal below.
   const asked = (await claudeIdle(fixture))!
@@ -404,7 +454,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await sheetDismiss(page).click()
   await leavesBlocked(fixture, asked.id)
 
-  // Last, since each answer clears its card: Dismiss on the fallback card, and the hook card moving to the terminal.
+  // Last, since each answer clears its card: Dismiss on the fallback card, and the hook card moving to the screen.
   await go(page, `#/agents/${fallback.id}`)
   await expect(sheet).toBeVisible()
   await sheetDismiss(page).click()
@@ -412,8 +462,9 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(sheet).toHaveCount(0)
   await go(page, `#/agents/${hookCard.id}`)
   await expect(sheet).toBeVisible()
-  await page.getByRole("button", { name: "Answer in the terminal" }).click()
+  await page.getByRole("button", { name: "Answer on screen" }).click()
   await expect(sheet).toHaveCount(0)
+  await closeScreen(page)
 
   // Answered at the terminal: the permission card clears with no click in the page.
   await go(page, `#/agents/${wrapped.id}`)
@@ -481,7 +532,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await openUnreadable(page, `#/agents/${unreadable.id}`)
   // Any key leaves the session Blocked, and the notice (with the Screen dialog it owns) goes with it unless the page stops learning.
   await freeze(page)
-  await noticeButton(page, "Screen").click()
+  await noticeButton(page, "Show screen").click()
   await screenKey(page, "Down").click()
   await expect.poll(() => readSince(fixture, unreadableConv, unreadableBefore)).toBe("\x1b[B")
   await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
@@ -499,12 +550,12 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await expect(failure(page)).toHaveCount(0)
   expect(await readSince(fixture, standingConv, standingBefore)).toBe("")
 
-  // Codex, readable or not: no card, and the notice offers only Screen. Esc from the command line declines.
+  // Codex, readable or not: no card, and the notice offers only Show screen. Esc from the command line declines.
   for (const text of ["rg codex-screen", ""]) {
     const codex = await blockedAt(fixture, "codex", text)
     await open(page, `#/agents/${codex.id}`)
     await expect(failure(page)).toContainText("The session asks for permission.")
-    await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
+    await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
     await expect(sheet).toHaveCount(0)
     await fixture.cli("agents", "keys", codex.id, "--key", "Esc", "--only-blocked")
     await leavesBlocked(fixture, codex.id)

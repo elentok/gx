@@ -872,11 +872,11 @@ test.describe("215. Answer page, stale and permission refusal", () => {
         await expect(keys).toBeVisible()
       }
       const banner = page.getByRole("region", { name: "Session failure" })
-      await expect(banner.getByRole("button")).toHaveText(["Screen"], gateWait())
+      await expect(banner.getByRole("button")).toHaveText(["Show screen"], gateWait())
       // The ticket ask stays in the sheet; only the permission card is missing.
       expect(JSON.stringify(await chatOf(blocked, chat))).not.toContain('"source":"permission"')
       await expect(sheet.getByRole("button", { name: /Approve|Deny/ })).toHaveCount(0)
-      await banner.getByRole("button", { name: "Screen", exact: true }).click()
+      await banner.getByRole("button", { name: "Show screen", exact: true }).click()
       await expect(screen).toContainText("Would you like to proceed?")
       await expect(enable).toBeVisible()
       await expect(keys).toHaveCount(0)
@@ -884,7 +884,7 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await screen.getByRole("button", { name: "Close", exact: true }).click()
       await expect(screen).toHaveCount(0)
       // The confirm lasts for one opening of the screen.
-      await banner.getByRole("button", { name: "Screen", exact: true }).click()
+      await banner.getByRole("button", { name: "Show screen", exact: true }).click()
       await expect(enable).toBeVisible()
       await expect(keys).toHaveCount(0)
       await screen.getByRole("button", { name: "Close", exact: true }).click()

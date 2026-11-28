@@ -47,9 +47,10 @@ function countScreenReads(page: Page) {
   return () => reads
 }
 
-async function openScreen(page: Page, id: string) {
+/** `button` is the notice's screen button: a Blocked notice names it "Show screen". */
+async function openScreen(page: Page, id: string, button: "Screen" | "Show screen" = "Screen") {
   await go(page, `#/agents/${id}`)
-  await failure(page).getByRole("button", { name: "Screen", exact: true }).click()
+  await failure(page).getByRole("button", { name: button, exact: true }).click()
   await expect(screenDialog(page)).toBeVisible()
   await expect(screenDialog(page).getByLabel("Screen rows")).toBeVisible()
 }
@@ -149,16 +150,16 @@ test("156. Error-blocked session, Type and Enter get out", async ({ page, start 
   const fixture = await start("agents-blocked")
   await page.setViewportSize({ width: 1280, height: 800 })
   const errored = (await sessions(fixture)).find((s) => s.failure?.label === "Agent hit an error")!
-  await openScreen(page, errored.id)
+  await openScreen(page, errored.id, "Show screen")
 
-  // Screen is the notice's only button. The composer stays off while the session is Blocked, with no
+  // Show screen is the notice's only button. The composer stays off while the session is Blocked, with no
   // reason line of its own: the notice explains.
   await screenDialog(page).getByRole("button", { name: "Close", exact: true }).click()
-  await expect(failure(page).getByRole("button")).toHaveText(["Screen"])
+  await expect(failure(page).getByRole("button")).toHaveText(["Show screen"])
   await expect(sendButton(page)).toBeDisabled()
   await expect(composer(page).getByText(/^Blocked\./)).toHaveCount(0)
 
-  await page.getByRole("button", { name: "Screen", exact: true }).click()
+  await page.getByRole("button", { name: "Show screen", exact: true }).click()
   await typeBox(page).fill("go on")
   await typeButton(page).click()
   // The typed text shows on the settled screen, marked, with no Refresh.
@@ -204,10 +205,10 @@ test("160. Phone, key input and Blocked notices", async ({ page, start }) => {
     dialog: [LONG_ROW, "❯ 1. One", "  2. Two", "Esc to cancel"],
   })
   await go(page, `#/agents/${dialogSession.id}`)
-  await expectNoticeFits(page, ["Screen", "Close dialog"])
+  await expectNoticeFits(page, ["Show screen", "Close dialog"])
   expect(await pageFits()).toBe(true)
 
-  await failure(page).getByRole("button", { name: "Screen", exact: true }).click()
+  await failure(page).getByRole("button", { name: "Show screen", exact: true }).click()
   const rows = screenDialog(page).getByLabel("Screen rows")
   await expect(rows).toContainText("long-row")
   expect(

@@ -337,7 +337,8 @@ Each item gives the route, its page and the page's main labels.
   - heading "Agents";
   - bare `/agents` shows "Pick a chat" ("No chats yet" when empty) and a "New chat" button;
   - with a label: heading = session name, "More actions" button, "Composer" form with "Message" textbox, "Add image",
-    "History" and "Send" buttons
+    "History" and "Send" buttons; a Blocked notice's "Show screen" ("Screen" on a Stalled one) opens the "Screen"
+    dialog; a hook question card has "Answer on screen"
 - `/backlog`: Backlog
   - heading "Backlog";
   - one region per project named by the project (`demo`);
@@ -792,10 +793,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the Permission request card; the Queue agent's chat shows Approve and Deny only (no Note, no Dismiss), Approve
     replaces the sheet with the hidden ticket ask with no reload and then the ticket page card is gone, and the second
     send lands on the ticket page with the answered question; on a fresh `permission` start the Queue agent blocks on a
-    plan dialog gx cannot approve: no card in its chat, and the screen opens from the banner's Screen and from the
-    ticket page's Show screen. Both offer Enable typing with no Keys group before the confirm; a reopened screen asks
-    again; from the ticket page, after the confirm a typed digit moves the agent on and the typing controls go while
-    the screen stays open.
+    plan dialog gx cannot approve: no card in its chat, and the screen opens from the banner's Show screen and from
+    the ticket page's Show screen. Both offer Enable typing with no Keys group before the confirm; a reopened screen
+    asks again; from the ticket page, after the confirm a typed digit moves the agent on and the typing controls go
+    while the screen stays open.
 - **Copy, start, and refuse a second agent.**
 - **Retry lifts the pause.**
 - **Names the Claude app.**
@@ -1221,12 +1222,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`agents-commands-output.e2e.ts`:** **155. Command output in the chat, cut at 12 lines**;
   - **155. design page, with 159. /exit.**
 - **`agents-permission.e2e.ts`:** **157. Close dialog, Agents page and design page (+158 design Allow once on a
-  readable prompt; an unreadable one has only Screen, and Esc from it leaves Blocked)**;
+  readable prompt; an unreadable one has only Show screen, and Esc from it leaves Blocked)**;
   - **158. Allow once and Deny, readable Claude prompt; held rename of a Blocked chat; refused; ignored Allow key; Codex
-    screen.** A Codex dialog, readable or not, shows no card and a notice with only Screen; `gx agents keys` leaves
-    Blocked. A readable Claude prompt is answered through the question sheet (Yes or No
-    plus Submit sends the option digit; the blocked notice is hidden). The notice stays only for prompts with no card:
-    unreadable Claude text gets only Screen (no Allow once, Deny or Close dialog), whose key bar reaches the session.
+    screen.** "Answer on screen" releases the hook (exit 0, no output), opens the screen with its key bar and brings
+    back no fallback card, also for a question with Option previews. A Codex dialog, readable or not, shows no card and
+    a notice with only Show screen; `gx agents keys` leaves Blocked. A readable Claude prompt is answered through the
+    question sheet (Yes or No plus Submit sends the option digit; the blocked notice is hidden). The notice stays only
+    for prompts with no card: unreadable Claude text gets only Show screen (no Allow once, Deny or Close dialog), whose
+    key bar reaches the session.
     The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.

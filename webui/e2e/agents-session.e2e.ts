@@ -137,7 +137,7 @@ test("75. Read a session", async ({ page, start }) => {
   await go(page, `#/agents/${trusting.id}`)
   await page
     .getByRole("region", { name: "Session failure" })
-    .getByRole("button", { name: "Screen", exact: true })
+    .getByRole("button", { name: "Show screen", exact: true })
     .click()
   const screen = page.getByRole("dialog", { name: "Screen" })
   await expect(screen.getByLabel("Input owner")).toContainText("Input: this client")
