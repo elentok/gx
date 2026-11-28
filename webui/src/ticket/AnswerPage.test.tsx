@@ -75,6 +75,12 @@ const ticketUrl = `/t/${ADDRESS}`
 // The entry the ticket card's "Answer question" button pushes.
 const answerFromTicket = { pathname: answerUrl, state: { fromTicket: true } }
 const sendButton = () => screen.getByRole("button", { name: "Send answer" }) as HTMLButtonElement
+// The form can paint before its draft store subscribes, so an edit may enable Send a tick later. A
+// click on the still-disabled button is silently dropped.
+const clickSend = async () => {
+  await waitFor(() => expect(sendButton().disabled).toBe(false))
+  fireEvent.click(sendButton())
+}
 
 test("renders the header, the question once, earlier rounds collapsed and only Send in the footer", async () => {
   renderAnswer([answerUrl])
@@ -95,8 +101,7 @@ test("Send is disabled until there is a pick or text, then posts the form's body
   expect(sendButton().disabled).toBe(true)
   const field = screen.getByLabelText(`Answer to question ${detail.latest!.seq}`)
   fireEvent.change(field, { target: { value: "use postgres" } })
-  expect(sendButton().disabled).toBe(false)
-  fireEvent.click(sendButton())
+  await clickSend()
   await waitFor(() => expect(post).toHaveBeenCalled())
   expect(post.mock.calls[0][0]).toMatchObject({ address: ADDRESS, state: detail.state })
 })
@@ -107,7 +112,7 @@ test("from [ticket, answer] a send goes back one entry and leaves a sent record"
   fireEvent.change(screen.getByLabelText(`Answer to question ${detail.latest!.seq}`), {
     target: { value: "yes" },
   })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(await screen.findByText("ticket page sent:delivered")).toBeTruthy()
   expect(router.state.location.pathname).toBe(ticketUrl)
   expect(router.state.historyAction).toBe("POP")
@@ -135,7 +140,7 @@ test("a push tap while the app is open replaces the entry on ← Ticket and on a
   fireEvent.change(screen.getByLabelText(`Answer to question ${detail.latest!.seq}`), {
     target: { value: "yes" },
   })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(await screen.findByText("ticket page sent:delivered")).toBeTruthy()
   expect(second.state.historyAction).toBe("REPLACE")
 })
@@ -153,7 +158,7 @@ test("on a deep link ← Ticket and a send replace the entry with the ticket pag
   fireEvent.change(screen.getByLabelText(`Answer to question ${detail.latest!.seq}`), {
     target: { value: "yes" },
   })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(await screen.findByText("ticket page sent:delivered")).toBeTruthy()
   expect(second.state.historyAction).toBe("REPLACE")
 })
@@ -229,7 +234,7 @@ test("a send clears the draft", async () => {
   renderLive([ticketUrl, answerUrl])
   await screen.findByText("THE AGENT ASKS")
   typeAnswer("yes")
-  fireEvent.click(sendButton())
+  await clickSend()
   await screen.findByText("ticket page sent:delivered")
   cleanup()
   renderLive([answerUrl])
@@ -347,7 +352,7 @@ test("a stale refusal refetches and shows the changed banner", async () => {
   await screen.findByText("THE AGENT ASKS")
   typeAnswer("x")
   post.mockResolvedValue({ refused: true, reason: "stale", message: "Question changed." })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(
     await screen.findByText("This question changed. Back to ticket to see the new one."),
   ).toBeTruthy()
@@ -360,7 +365,7 @@ test("a stale refusal after the question was answered elsewhere shows answered e
   typeAnswer("x")
   served = round(detail.latest!.seq, "answered", "tok-9")
   post.mockResolvedValue({ refused: true, reason: "stale", message: "Question changed." })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(await screen.findByText("This question was answered elsewhere")).toBeTruthy()
   expect(screen.queryByText(/This question changed/)).toBeNull()
 })
@@ -371,7 +376,7 @@ test("a stale refusal after the question was replaced shows the changed banner",
   typeAnswer("x")
   served = round(detail.latest!.seq + 1, "open", "tok-2")
   post.mockResolvedValue({ refused: true, reason: "stale", message: "Question changed." })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(
     await screen.findByText("This question changed. Back to ticket to see the new one."),
   ).toBeTruthy()
@@ -406,7 +411,7 @@ test("agent-not-ready keeps the answer, shows the hint and stays on the page", a
   await screen.findByText("THE AGENT ASKS")
   typeAnswer("go")
   post.mockResolvedValue({ refused: true, reason: "agent-not-ready", message: "Agent waits." })
-  fireEvent.click(sendButton())
+  await clickSend()
   expect(
     await screen.findByText(/Approve the agent's prompt first, then send again\./),
   ).toBeTruthy()
