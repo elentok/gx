@@ -238,7 +238,8 @@ session list by its flow. Data: `testutil/gxfixture/spec/cardpages.go` and `bgtx
 The `option-preview` scenario is one plain Claude chat holding a question with Option previews
 (`start("option-preview", { shape })`; default shape `all`: `Which layout?` with `Sidebar`, `Stacked` and
 `Grid`, each with its own box drawing, and no "Other"; shape `multi`: the same question, then the preview question
-`Which header?` (`Compact`, `Tall`) and `Which color?` (`Red`, `Blue`, "Other") without previews). After an answer
+`Which header?` (`Compact`, `Tall`) and `Which color?` (`Red`, `Blue`, "Other") without previews; shape `wide-long`:
+`How should the handler be split?` with `One function` (a wide, long preview) and `Step table`). After an answer
 the chat shows `<question>: <answer>` and a `Note:` line. Data: `testutil/gxfixture/catalog/questionscenarios.go`.
 
 The `dev-mode` scenario
@@ -1118,7 +1119,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     option's; the card's height limit is 70% of the screen with no sideways scroll; the pane is under the options on the
     phone and beside them on the wide screen; a note and Submit reach `gx agents chat`; a plain question asked next
     keeps the 50% limit and has no "Chat about this"; then shape `multi`: a pick stays on its question and can change,
-    Submit stays off until all three are answered, and all answers reach `gx agents chat`).
+    Submit stays off until all three are answered, and all answers reach `gx agents chat`; then shape `wide-long` at
+    390px: the pane scrolls sideways and the page does not; "Show the preview full screen" opens a view named
+    `A One function` that scrolls both ways, and Close returns with the pick kept).
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
     running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools

@@ -405,6 +405,48 @@ test("Chat about this posts the notes and the chat field with no pick", async ()
   )
 })
 
+const fullScreenButton = () =>
+  screen.queryByRole("button", { name: "Show the preview full screen" })
+
+test("a pane without a preview has no full-screen button", async () => {
+  const card = previewCard()
+  delete card.questions[0].options![1].preview
+  render(session(), chat({ questions: [card] }))
+  await screen.findByText(/Which layout\?/)
+  expect(fullScreenButton()).toBeTruthy()
+  fireEvent.click(screen.getByRole("button", { name: "Grid" }))
+  expect(screen.getByText("No preview for this option.")).toBeTruthy()
+  expect(fullScreenButton()).toBeNull()
+})
+
+test("the full-screen preview names the option, and Close keeps the pick and note", async () => {
+  render(session(), chat({ questions: [previewCard()] }))
+  await screen.findByText(/Which layout\?/)
+  const grid = screen.getByRole("button", { name: "Grid" })
+  fireEvent.click(grid)
+  fireEvent.click(screen.getByRole("button", { name: "Note on question 1" }))
+  const note = screen.getByPlaceholderText<HTMLTextAreaElement>("Note on this question")
+  fireEvent.change(note, { target: { value: "why a grid?" } })
+  fireEvent.click(fullScreenButton()!)
+  const view = screen.getByRole("dialog", { name: "B Grid" })
+  expect(within(view).getByText("┌ grid ┐")).toBeTruthy()
+  // The sheet's keys must not act behind the view: it would cancel the scroll keys.
+  expect(fireEvent.keyDown(view, { key: "ArrowDown" })).toBe(true)
+  fireEvent.keyDown(view, { key: "Escape" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  fireEvent.click(fullScreenButton()!)
+  fireEvent.click(screen.getByRole("button", { name: "Close" }))
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(grid.getAttribute("aria-pressed")).toBe("true")
+  expect(note.value).toBe("why a grid?")
+})
+
+test("the arrow keys scroll a focused preview and do not move the pick", async () => {
+  render(session(), chat({ questions: [previewCard()] }))
+  await screen.findByText(/Which layout\?/)
+  expect(fireEvent.keyDown(screen.getByText("┌ side ┐"), { key: "ArrowDown" })).toBe(true)
+})
+
 test("a plan card shows its plan text and a text row that needs text", async () => {
   render(session(), chat({ questions: [sourceCard("permission", {}, true)] }))
   expect(await screen.findByText("The plan text")).toBeTruthy()

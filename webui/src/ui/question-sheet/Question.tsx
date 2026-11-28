@@ -50,6 +50,11 @@ export function Question({
   )
   const lettered = card.kind !== "yes-no"
   const preview = hasPreview(card)
+  // The option whose preview the pane shows: the pick, else the first.
+  const shown = Math.max(
+    0,
+    choices.findIndex((c) => c.id === answer.choice),
+  )
   const rows = choices.map((c, k) => {
     const on = multi ? chosen.includes(c.id) : answer.choice === c.id
     return (
@@ -150,7 +155,8 @@ export function Question({
         </>
       ) : preview ? (
         <PreviewLayout
-          preview={(choices.find((c) => c.id === answer.choice) ?? choices[0]).preview}
+          name={`${letterOf(shown)} ${choices[shown].label}`}
+          preview={choices[shown].preview}
         >
           {rows}
         </PreviewLayout>

@@ -1,7 +1,9 @@
 package catalog
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -11,11 +13,12 @@ import (
 
 // OptionPreviewShapes are the --shape names of the option-preview scenario; the
 // first is the default.
-var OptionPreviewShapes = []string{"all", "multi"}
+var OptionPreviewShapes = []string{"all", "multi", "wide-long"}
 
 // OptionPreviewScenario is the option-preview scenario in the given shape: one
 // plain chat that holds a question with Option previews. "multi" asks two
-// preview questions and one without previews in the same call.
+// preview questions and one without previews in the same call. "wide-long" asks
+// one question whose first preview is wider and longer than the pane.
 func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(OptionPreviewShapes, shape) {
 		return spec.Scenario{}, false
@@ -52,9 +55,26 @@ func OptionPreviewScenario(shape string) (spec.Scenario, bool) {
 			}},
 		)
 	}
+	if shape == "wide-long" {
+		questions = []agentfake.AskQuestion{wideLongQuestion()}
+	}
 	ask := &agentfake.AskCall{ToolUseID: "toolu_fixture_preview", Questions: questions}
 	return spec.Scenario{Chat: true, Sessions: []spec.SessionSpec{{Project: project, Prompt: "hello", Read: true,
 		Control: &agentfake.Control{Action: agentfake.ActionAskQuestion, Ask: ask}}}}, true
+}
+
+// wideLongQuestion has a preview that overflows the pane both ways.
+func wideLongQuestion() agentfake.AskQuestion {
+	var code strings.Builder
+	code.WriteString("func (s *Server) registerClaudeQuestion(ctx context.Context, session SessionID, call ToolCall) (QuestionCard, error) {\n")
+	for i := 1; i <= 22; i++ {
+		fmt.Fprintf(&code, "\tif err := s.step%d(ctx, session, call); err != nil {\n\t\treturn QuestionCard{}, err\n\t}\n", i)
+	}
+	code.WriteString("}")
+	return agentfake.AskQuestion{Question: "How should the handler be split?", Options: []agentfake.AskOption{
+		{Label: "One function", Description: "all steps inline", Preview: code.String()},
+		{Label: "Step table", Description: "a slice of steps", Preview: "var steps = []step{s.step1, s.step2}"},
+	}}
 }
 
 // questionOptions is the options block both long-question tickets share.

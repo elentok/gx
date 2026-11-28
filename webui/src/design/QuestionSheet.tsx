@@ -192,6 +192,8 @@ export function QuestionSheet({
       case "k":
       case "ArrowDown":
       case "ArrowUp": {
+        // A focused preview scrolls with these keys.
+        if (t.tagName === "PRE") return
         const all = answersOf(index)
         const at = all.indexOf(t)
         const down = e.key === "j" || e.key === "ArrowDown"

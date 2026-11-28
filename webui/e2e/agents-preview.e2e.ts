@@ -116,4 +116,37 @@ test("223. Option preview card: previews per pick, 390px layout, note and answer
   await expect
     .poll(() => multi.cli("agents", "chat", second.id))
     .toMatch(/Which layout\?: Grid[\s\S]*Which header\?: Tall[\s\S]*Which color\?: Blue/)
+
+  // A wide, long preview scrolls inside the pane and opens full screen.
+  const wide = await start("option-preview", { shape: "wide-long" })
+  await page.setViewportSize({ width: 390, height: 844 })
+  const third = await cardSession(page, wide, "claude-dialog", "How should the handler be split?")
+  await go(page, `#/agents/${third.id}`)
+  const drawing = pane.locator("pre")
+  await expect(drawing).toContainText("registerClaudeQuestion")
+  await pick("One function")
+  await drawing.hover()
+  await page.mouse.wheel(5000, 0)
+  await expect
+    .poll(() => drawing.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+    .toBeLessThan(1)
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+    .toBe(true)
+  await expect(drawing).toHaveCSS("overscroll-behavior-x", "contain")
+  await expect(dot(1)).toHaveAttribute("aria-current", "step")
+
+  await sheet.getByRole("button", { name: "Show the preview full screen" }).click()
+  const view = page.getByRole("dialog", { name: "A One function" })
+  const body = view.locator("pre")
+  await expect(body).toContainText("step22")
+  await body.hover()
+  await page.mouse.wheel(5000, 5000)
+  await expect.poll(() => body.evaluate((el) => el.scrollLeft > 0 && el.scrollTop > 0)).toBe(true)
+  await view.getByRole("button", { name: "Close" }).click()
+  await expect(view).toHaveCount(0)
+  await expect(sheet.getByRole("button", { name: "One function", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
 })

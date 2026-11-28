@@ -91,6 +91,26 @@ func TestQuestionScenarios_OptionPreviewCardAndAnswer(t *testing.T) {
 	r.Stop(t)
 }
 
+func TestQuestionScenarios_OptionPreviewWideLongShapeHasAPreviewToScroll(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "option-preview", nil, "--shape", "wide-long")
+	var list []wire.SessionInfo
+	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil || len(list) != 1 {
+		t.Fatalf("sessions = %d, %v, want 1", len(list), err)
+	}
+	chat := r.waitOneChat(t, list[0].ID, "the card", func(c wire.SessionChatResponse) bool { return len(c.Questions) > 0 })
+
+	if card := chat.Questions[0]; len(card.Questions) != 1 || card.Fallback {
+		t.Fatalf("card = %+v, want one hook card with one question", card)
+	}
+	preview := chat.Questions[0].Questions[0].Options[0].Preview
+	lines := strings.Split(preview, "\n")
+	if len(lines) < 40 || len(lines[0]) < 100 {
+		t.Errorf("preview = %d lines, first %d bytes; want a long and wide one", len(lines), len(lines[0]))
+	}
+	r.Stop(t)
+}
+
 // waitOneChat polls session id's chat until ok accepts it.
 func (r *running) waitOneChat(t *testing.T, id, what string, ok func(wire.SessionChatResponse) bool) (got wire.SessionChatResponse) {
 	t.Helper()
