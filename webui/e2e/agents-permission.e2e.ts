@@ -70,6 +70,23 @@ const BASH_DIALOG = (command: string) => [
   "  2. No",
   "Esc to cancel",
 ]
+const WRAPPED_DIALOG = (command: string) => [
+  "────────────────────",
+  "Bash command",
+  `  ${command}`,
+  "Do you want to proceed?",
+  "❯ 1. Yes",
+  "  2. Yes, and don't ask again for this command in",
+  "     /some/long/project/path",
+  "  3. No",
+  "Esc to cancel",
+]
+/** A full screen with `dialog` at the bottom beside Claude's diff side panel, as agentfake.PanelDialog draws it. */
+const besidePanel = (dialog: string[]) => {
+  const beside = [`${" ".repeat(40)}✕`, "1 file changed", "", "hello.txt"]
+  const rows = [...Array<string>(50 - dialog.length).fill(""), ...dialog]
+  return rows.map((r, i) => `${r.padEnd(110)}│${beside[i] ?? ""}`)
+}
 const UNREADABLE = ["▒▒▒▒ nothing gx can read ▒▒▒▒"]
 const QUESTION = ["Select a thing", "❯ 1. One", "  2. Two", "Esc to cancel"]
 
@@ -412,6 +429,20 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   await go(page, `#/agents/${deny.s.id}`)
   await expect(sheet).toContainText("rg deny-me")
   await answerCard(page, fixture, deny, before, "No", "2")
+
+  // Beside the diff side panel the card still lists each option whole, with no panel text.
+  const panel = await blockIdle(fixture, besidePanel(WRAPPED_DIALOG("rg beside-panel")))
+  before = await fixture.input(panel.conv)
+  await go(page, `#/agents/${panel.s.id}`)
+  await expect(sheet).toContainText("rg beside-panel")
+  await expect(
+    sheet.getByRole("button", {
+      name: "Yes, and don't ask again for this command in /some/long/project/path",
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(sheet).not.toContainText(/│|hello\.txt/)
+  await answerCard(page, fixture, panel, before, "No", "3")
 
   // A rename of a Blocked chat is held: the name shows at once, /rename reaches the input only after the answer.
   const held = await blockIdle(fixture, BASH_DIALOG("rg hold-rename"))
