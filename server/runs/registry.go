@@ -117,7 +117,8 @@ type LaunchTimings struct {
 	Worktree, Deps, Setup, Agent, Prompt time.Duration
 	// AgentParts and PromptParts split the Agent and Prompt steps by the marks
 	// the runner reported (see Registry.MarkLaunch). The time after the last
-	// mark of a step is booked to PartReady (agent) or PartTurn (prompt).
+	// mark of a step is booked to PartReady (agent) or PartTurn (prompt), and a
+	// failed attempt that another one follows to PartFailedAttempt.
 	AgentParts, PromptParts map[string]time.Duration
 }
 
@@ -129,6 +130,8 @@ const (
 	PartIdle  = "idle"  // prompt: pane idle and input empty, prompt typed
 	PartEcho  = "echo"  // prompt: transcript shows the prompt
 	PartTurn  = "turn"  // prompt: turn started
+
+	PartFailedAttempt = "failed-attempt" // either: an attempt that was retried
 )
 
 // Total is the claim to prompt delivered time: the five steps back to back.
@@ -632,6 +635,27 @@ func (r *Registry) MarkLaunch(address, part string) {
 	r.runs[address] = t
 }
 
+// RetryLaunch books the time since the last mark to PartFailedAttempt of the
+// open step and moves the run back to the starting agent step. It reports
+// whether the step changed; a run with no open agent or prompt step is left
+// alone.
+func (r *Registry) RetryLaunch(address string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	t, ok := r.runs[address]
+	if !ok || (t.LaunchStep != StepStartingAgent && t.LaunchStep != StepSendingPrompt) {
+		return false
+	}
+	now := time.Now()
+	t.bookPart(PartFailedAttempt, now)
+	changed := t.LaunchStep != StepStartingAgent
+	if changed {
+		t.enterStep(StepStartingAgent, now)
+	}
+	r.runs[address] = t
+	return changed
+}
+
 // bookPart adds the time since the last mark to part of the open step.
 func (t *TrackedRun) bookPart(part string, now time.Time) {
 	var parts *map[string]time.Duration
@@ -657,15 +681,20 @@ func (t *TrackedRun) bookPart(part string, now time.Time) {
 // moveStep books the time since the step began to it and enters step.
 func (t *TrackedRun) moveStep(step LaunchStep) {
 	now := time.Now()
-	since := t.stepSince
-	if since.IsZero() {
-		since = t.StartedAt
-	}
 	switch t.LaunchStep {
 	case StepStartingAgent:
 		t.bookPart(PartReady, now)
 	case StepSendingPrompt:
 		t.bookPart(PartTurn, now)
+	}
+	t.enterStep(step, now)
+}
+
+// enterStep books the open step's time up to now and enters step.
+func (t *TrackedRun) enterStep(step LaunchStep, now time.Time) {
+	since := t.stepSince
+	if since.IsZero() {
+		since = t.StartedAt
 	}
 	t.LaunchTimings.add(t.LaunchStep, now.Sub(since))
 	t.stepSince, t.partSince, t.LaunchStep = now, now, step

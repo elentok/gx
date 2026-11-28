@@ -69,6 +69,37 @@ func TestLaunchTimed_TheAgentAndPromptStepsSplitIntoPartsThatSumToThem(t *testin
 	}
 }
 
+func TestLaunchTimed_ARetriedLaunchBooksTheFailedAttemptApartFromSpawn(t *testing.T) {
+	t.Parallel()
+	spy := &launchSpy{Runner: runnerfake.NewRunner(), undelivered: 1}
+	h := launchOne(t, spy, wire.EventIterationStarted)
+	t.Cleanup(func() { spy.Finish("epic-a-iter-01") })
+	timed := ofType(runLog(t, h), events.LaunchTimed)
+	if len(timed) != 1 {
+		t.Fatalf("launch-timed = %+v, want one", timed)
+	}
+	ev := timed[0]
+	if _, ok := ev.PromptParts["failed-attempt"]; !ok {
+		t.Errorf("prompt parts = %v, want a failed-attempt part", ev.PromptParts)
+	}
+	if _, ok := ev.PromptParts["spawn"]; ok {
+		t.Errorf("prompt parts = %v, want no spawn part", ev.PromptParts)
+	}
+	for _, c := range []struct {
+		step  string
+		total time.Duration
+		parts map[string]time.Duration
+	}{{"agent", ev.AgentStep, ev.AgentParts}, {"prompt", ev.PromptStep, ev.PromptParts}} {
+		var sum time.Duration
+		for _, d := range c.parts {
+			sum += d
+		}
+		if sum != c.total {
+			t.Errorf("%s parts = %v, want a sum of %v", c.step, c.parts, c.total)
+		}
+	}
+}
+
 func TestLaunchTimed_ASlowInstallCountsInTheDepsStep(t *testing.T) {
 	t.Parallel()
 	const wait = 200 * time.Millisecond

@@ -27,6 +27,8 @@ type launchSpy struct {
 	mu       sync.Mutex
 	runsJSON string
 	atStart  []map[string]any
+	// undelivered is how many launch prompts still end in ErrNotDelivered.
+	undelivered int
 }
 
 func (l *launchSpy) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) {
@@ -44,6 +46,15 @@ func (l *launchSpy) Start(opts agentrunner.StartOptions) (agentrunner.Session, e
 func (l *launchSpy) PromptLaunch(ctx context.Context, s agentrunner.Session, text string, onNudge func(string)) error {
 	agentrunner.LaunchMark(ctx, agentrunner.MarkTyped)
 	agentrunner.LaunchMark(ctx, agentrunner.MarkEchoed)
+	l.mu.Lock()
+	fail := l.undelivered > 0
+	if fail {
+		l.undelivered--
+	}
+	l.mu.Unlock()
+	if fail {
+		return agentrunner.ErrNotDelivered
+	}
 	return agentrunner.PromptNudged(l.Runner, s, text, onNudge)
 }
 

@@ -49,6 +49,8 @@ type Hooks struct {
 	// OnStarted is called on every attempt once Start returns and before the
 	// prompt is sent.
 	OnStarted func()
+	// OnRetry is called after a failed attempt, before the next one starts.
+	OnRetry func()
 	// RefreshSkills reinstalls the skills after the two attempts ended with an
 	// unknown-skill error; nil means no refresh and no retry. The launcher fills
 	// it, since this package sits below cmd/skills.
@@ -97,7 +99,10 @@ func StartAndPrompt(ctx context.Context, r agentrunner.Runner, opts agentrunner.
 	hungPanes := 0
 	vimRelaunched := false
 	refreshed := false
-	for attempt := 1; ; attempt++ {
+	for attempt, retry := 1, false; ; attempt, retry = attempt+1, true {
+		if retry && hooks.OnRetry != nil {
+			hooks.OnRetry()
+		}
 		s, err := r.Start(opts)
 		if err != nil {
 			kind := events.IterationError

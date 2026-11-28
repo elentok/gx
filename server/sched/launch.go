@@ -191,8 +191,18 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		// A resumed Codex keeps the sentence it was first launched with.
 		noteFile = ""
 	}
+	retry := func() {
+		if l.Registry.RetryLaunch(ticket.String()) {
+			l.Events.Publish(wire.EventTicketChanged, ticket.String())
+		}
+	}
+	starts := 0
 	start := func() (agentrunner.Session, error) {
-		l.setLaunchStep(ticket.String(), runs.StepStartingAgent)
+		if starts++; starts > 1 {
+			retry()
+		} else {
+			l.setLaunchStep(ticket.String(), runs.StepStartingAgent)
+		}
 		mark := func(part string) { l.Registry.MarkLaunch(ticket.String(), part) }
 		launched, err := startprompt.StartAndPrompt(agentrunner.WithLaunchMark(ctx, mark), deps.Runner, agentrunner.StartOptions{
 			Mark:            mark,
@@ -210,6 +220,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 				l.LogEvent(ticket, runlog.Event{Type: string(events.PromptNudged), Label: label, Attempt: attempt, Reason: decision})
 			},
 			OnStarted:     func() { l.setLaunchStep(ticket.String(), runs.StepSendingPrompt) },
+			OnRetry:       retry,
 			RefreshSkills: deps.RefreshSkills,
 			OnRefresh: func(err error) {
 				startprompt.LogRefresh(label, err, func(ev runlog.Event) { l.LogEvent(ticket, ev) })
