@@ -62,6 +62,10 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`skipped: no gx fixture`",
 			"`pnpm run <script>`",
 			"unchecked mock is broken", "`gx-follow-up`",
+			"by `[data-mock-part=<p>]`",
+			"Never inject attributes or styles into the built page",
+			"Whole-state check",
+			"mock state with no parts",
 		}},
 		{"ui check build", "gx-ui-check/SKILL.md", []string{
 			"go run ./testutil/gxfixture [--hold] <scenario>",
@@ -91,6 +95,8 @@ func TestMockRulesAnchors(t *testing.T) {
 			"record it `unchecked` under `## Spec deviations` and finish without asking",
 			"Read the mock HTML styling for the parts you build before you write any code",
 			"Run the mock check before the final `gx check`, not after it",
+			"`data-mock-part=\"<p>\"`",
+			"Never inject it at check time",
 		}},
 		{"catalog", "../webui/e2e/CATALOG.md", []string{
 			"## Fixture-unrenderable states",

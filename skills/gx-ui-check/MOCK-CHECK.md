@@ -67,7 +67,14 @@ steps below cannot work. That is not a tool failure and not a question for a per
    images. A plain `rg -n` or `cat` prints whole lines and floods the context. Search a mock with
    `rg -o '.{0,80}PATTERN.{0,80}' <mock>`, or pipe the output through `cut -c1-200`. Read library
    facts from the research docs, not from the mock.
-5. Locate the same part on the built page. You choose how: roles, visible text or a CSS selector.
+5. Locate the same thing on the built page:
+   - Part: by `[data-mock-part=<p>]`, the mock's own name. Built pages carry that hook in their
+     source code. If it is missing, add it there (a verify ticket never edits code), or record the
+     state `fail` or `unchecked`. Never inject attributes or styles into the built page during a
+     check.
+   - Whole-state check (gx-verify-epic, or a mock state with no parts, such as one that shows an
+     element is absent): pick any real selector of the built page. A built page with no hooks at all
+     can pass only a whole-state check.
 6. Resize the viewport to the state's width before each state. Screenshot the mock and the built
    page at that width, at device scale factor 1, cropped to the selector. Never take a full page at retina scale.
    Save one crop per part and state, named `<state>-<part>-mock.png` and `<state>-<part>-built.png`.
@@ -84,16 +91,19 @@ steps below cannot work. That is not a tool failure and not a question for a per
    scripts to work around it, do not edit the stored mock, and never mark it `fail` or `pass`. File
    one follow-up through the [`gx-follow-up`](../gx-follow-up/SKILL.md) skill, naming the mock
    file, state and part. A Read that returns nothing still follows the empty-read rule above.
-8. Give every listed state one result line: `pass`, `fail` (with the differences) or `unchecked`
-   (with the reason).
-9. Write the result lines to a file in your scratchpad directory, one per state:
+8. Give every listed state a result line: `pass`, `fail` (with the differences) or `unchecked`
+   (with the reason). A part check has one line per part of the state. A whole-state check has one
+   line per state.
+9. Write the result lines to a file in your scratchpad directory:
    `<state>: pass <mock.png> <built.png> | <mock selector> | <built selector>`,
    `<state>: fail <differences>` or `<state>: unchecked <reason>`. A `pass` lists the PNG paths you
-   viewed and the selector of each shot; the two selectors must be the same. Run
+   viewed and the selector of each shot. For a part, both selectors name the same
+   `data-mock-part`. For a whole-state check, the mock selector is the state selector
+   and the built selector is the one you shot. Run
    `go run ./testutil/mockcheck/cmd <file>` from the worktree. It prints one line per image it
    validated, so no output for a `pass` is not a pass. It refuses a `pass` whose PNGs are missing,
-   tiny or do not decode, or whose selectors differ. Fix each reported line (a state you did not see
-   becomes `unchecked`) before you report.
+   tiny or do not decode, whose part names differ, or whose mock selector names no part or state. Fix
+   each reported line (a state you did not see becomes `unchecked`) before you report.
 
 ## What wins
 

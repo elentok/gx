@@ -29,9 +29,11 @@ func writePNGSize(t *testing.T, name string, side int) string {
 
 func writePNG(t *testing.T, name string) string { return writePNGSize(t, name, 32) }
 
+const partSel = "[data-mock-part=p]"
+
 func TestValidateReportsEachImage(t *testing.T) {
 	a, b := writePNG(t, "a.png"), writePNG(t, "b.png")
-	problems, viewed := Validate("down: pass " + a + " " + b + " | [s] [p] | [s] [p]")
+	problems, viewed := Validate("down: pass " + a + " " + b + " | " + partSel + " | " + partSel)
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
@@ -43,7 +45,10 @@ func TestValidateReportsEachImage(t *testing.T) {
 func TestValidate(t *testing.T) {
 	good := writePNG(t, "a.png")
 	tiny := writePNGSize(t, "tiny.png", 1)
-	sel := " | [s] [p] | [s] [p]"
+	sel := " | " + partSel + " | " + partSel
+	pass := func(mock, built string) string {
+		return "down: pass " + good + " " + good + " | " + mock + " | " + built
+	}
 	empty := filepath.Join(t.TempDir(), "empty.png")
 	if err := os.WriteFile(empty, nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -61,7 +66,15 @@ func TestValidate(t *testing.T) {
 		{"pass with missing png", "down: pass " + good + " /nope.png" + sel, "unviewable"},
 		{"pass with tiny png", "down: pass " + good + " " + tiny + sel, "blank capture"},
 		{"pass without selectors", "down: pass " + good + " " + good, "needs `| <mock selector>"},
-		{"pass with different selectors", "down: pass " + good + " " + good + " | [a] [p] | [b] [p]", "different selectors"},
+		{"same part, state prefix on the mock only", pass("[data-mock-state=down] [data-mock-part=p]", "[data-mock-part=p]"), ""},
+		{"same part, quoted and unquoted", pass(`[data-mock-part="p"]`, "[data-mock-part='p']"), ""},
+		{"other part name", pass("[data-mock-part=p]", "[data-mock-part=q]"), `different parts: "[data-mock-part=p]" vs "[data-mock-part=q]"`},
+		{"built selector without the hook", pass("[data-mock-part=p]", "main"), `different parts: "[data-mock-part=p]" vs "main"`},
+		{"shared selector without the part", pass("[data-mock-part=p]", "[data-mock-state=down]"), "different parts"},
+		{"part hook without a name", pass("[data-mock-part]", "[data-mock-part]"), "different parts"},
+		{"whole state, different built selector", pass("[data-mock-state=down]", "main .card"), ""},
+		{"whole state, empty built selector", pass("[data-mock-state=down]", ""), "needs a built selector"},
+		{"mock selector names neither", pass("main", "main"), "names neither"},
 		{"unknown verdict", "down: matches", "unknown verdict"},
 		{"no state", "pass", "want `<state>"},
 	}

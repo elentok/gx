@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"image/png"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -20,7 +21,10 @@ const minPNGBytes = 200
 //	<state>: fail <differences>
 //	<state>: unchecked <reason>
 //
-// and returns one problem per bad line, plus one line per image a `pass`
+// A mock selector that names `data-mock-part` needs a built selector naming the
+// same part. One that names only `data-mock-state` allows any built selector.
+//
+// It returns one problem per bad line, plus one line per image a `pass`
 // validated, so silence is never a pass. Blank lines are skipped.
 func Validate(text string) (problems, viewed []string) {
 	for i, line := range strings.Split(text, "\n") {
@@ -57,8 +61,8 @@ func validateLine(line string) (viewed []string, problem string) {
 			return nil, "pass needs `| <mock selector> | <built selector>` after the PNG paths"
 		}
 		mockSel, builtSel := strings.TrimSpace(parts[1]), strings.TrimSpace(parts[2])
-		if mockSel == "" || mockSel != builtSel {
-			return nil, fmt.Sprintf("pass compares different selectors: %q vs %q", mockSel, builtSel)
+		if p := compareSelectors(mockSel, builtSel); p != "" {
+			return nil, p
 		}
 		for _, p := range paths {
 			info, err := checkPNG(p)
@@ -70,6 +74,39 @@ func validateLine(line string) (viewed []string, problem string) {
 		return viewed, ""
 	}
 	return nil, fmt.Sprintf("unknown verdict %q", verdict)
+}
+
+// partName captures the value of a `data-mock-part` attribute selector, in
+// any of its quoting forms.
+var partName = regexp.MustCompile(`data-mock-part\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\]\s"']+))`)
+
+// compareSelectors says why the two selectors of a `pass` do not show the same
+// thing. A part must be found by its hook on both sides. A whole state has no
+// shared hook, because built pages carry no `data-mock-state`.
+func compareSelectors(mockSel, builtSel string) string {
+	switch {
+	case strings.Contains(mockSel, "data-mock-part"):
+		if name := lastPart(mockSel); name == "" || name != lastPart(builtSel) {
+			return fmt.Sprintf("pass compares different parts: %q vs %q", mockSel, builtSel)
+		}
+	case strings.Contains(mockSel, "data-mock-state"):
+		if builtSel == "" {
+			return fmt.Sprintf("pass of the whole state %q needs a built selector", mockSel)
+		}
+	default:
+		return fmt.Sprintf("pass mock selector %q names neither data-mock-part nor data-mock-state", mockSel)
+	}
+	return ""
+}
+
+// lastPart is the name of the innermost part a selector names, or "".
+func lastPart(sel string) string {
+	m := partName.FindAllStringSubmatch(sel, -1)
+	if len(m) == 0 {
+		return ""
+	}
+	last := m[len(m)-1]
+	return last[1] + last[2] + last[3]
 }
 
 func checkPNG(path string) (int64, error) {

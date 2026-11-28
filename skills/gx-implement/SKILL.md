@@ -217,6 +217,8 @@ heading. It lists the mock file, the states with their widths, the parts and the
 - Read the mock HTML styling for the parts you build before you write any code: colours, casing,
   placement and token names. Code against those facts, so styling gaps do not show up after the
   build.
+- While building, put `data-mock-part="<p>"` (the mock's own name) on each listed part, in source
+  code. The check finds the built part by it. Never inject it at check time.
 - Run the mock check before the final `gx check`, not after it. Fixes from the mock check then
   go in before the one `gx check` run.
 
