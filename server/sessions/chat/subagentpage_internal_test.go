@@ -173,6 +173,43 @@ func TestSubagentPage_EndedCallHasItsTimes(t *testing.T) {
 	}
 }
 
+func TestSubagentPage_HandbackTimeEndsASubagentWithNoParentEnd(t *testing.T) {
+	t.Parallel()
+	handedAt := time.Now().UTC().Add(-30 * time.Second).Truncate(time.Second)
+	stamped := strings.Replace(pageHandbk, `{`, fmt.Sprintf(`{"timestamp":%q,`, handedAt.Format(time.RFC3339)), 1)
+	parentEnd := pageResult(10*time.Second, `{"status":"completed"}`)
+	cases := []struct {
+		name     string
+		parent   []string
+		handback string
+		exited   bool
+		want     string // "" means no end, "parent" means any end but the handback's
+	}{
+		{"parent still open", []string{pageAgentCall(time.Minute)}, stamped, false, handedAt.Format(time.RFC3339)},
+		{"exited session", []string{pageAgentCall(time.Minute)}, stamped, true, handedAt.Format(time.RFC3339)},
+		{"parent end wins", []string{pageAgentCall(time.Minute), parentEnd}, stamped, false, "parent"},
+		{"line without timestamp", []string{pageAgentCall(time.Minute)}, pageHandbk, true, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newPageFixture(t, false, tc.parent...)
+			f.subagent(t, "x", pageMeta, pagePrompt, subagentFileBody, pageBashRes, tc.handback)
+			if tc.exited {
+				f.src.meta.Status.State = wire.SessionExited
+			}
+			got := f.page(t).Subagent.EndedAt
+			if tc.want == "parent" {
+				if got == "" || got == handedAt.Format(time.RFC3339) {
+					t.Fatalf("ended_at = %q, want the parent's end", got)
+				}
+			} else if got != tc.want {
+				t.Fatalf("ended_at = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestSubagentPage_OlderOpenCallsAreOthers(t *testing.T) {
 	t.Parallel()
 	f := newPageFixture(t, false, pageAgentCall(time.Minute))

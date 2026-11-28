@@ -51,8 +51,10 @@ type Snapshot struct {
 	// InFlight is the current turn's unanswered tool calls, newest first.
 	InFlight []transcript.InFlightTool
 	// Handback is the message of a subagent's SubagentHandback call; "" for
-	// every other transcript.
-	Handback string
+	// every other transcript. HandbackAt is that call's time, zero when its line
+	// has none.
+	Handback   string
+	HandbackAt time.Time
 	// Unreadable and CodexVersion are set for a Codex rollout gx cannot read.
 	Unreadable   bool
 	CodexVersion string

@@ -171,7 +171,7 @@ func ReadChat(path, imagesDir string) (msgs []ChatMessage, ok bool, err error) {
 // ReadChatFrom is ReadChat over an open transcript, for callers that hold the
 // bytes in memory.
 func ReadChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, err error) {
-	msgs, _, err = readChat(r, imagesDir, false)
+	msgs, _, _, err = readChat(r, imagesDir, false)
 	return msgs, err
 }
 
@@ -182,12 +182,13 @@ const SubagentHandbackTool = "SubagentHandback"
 // ReadSubagentChatFrom reads a Claude subagent file as a chat. Every line of
 // such a file is a sidechain line, which ReadChatFrom drops; here they count.
 // The opening prompt comes out as the first person prompt. The handback call
-// is not a tool call: its message is returned as result, "" when there is none.
-func ReadSubagentChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, result string, err error) {
+// is not a tool call: its message is returned as result, "" when there is none,
+// and the time of its line as resultAt, zero when there is none.
+func ReadSubagentChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
 	return readChat(r, imagesDir, true)
 }
 
-func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMessage, result string, err error) {
+func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
 	var run *ChatMessage
 	// pending is the image message whose source-path line (isMeta, same
 	// promptId) may still follow; its images start as placeholders.
@@ -225,7 +226,7 @@ func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMess
 					Message string `json:"message"`
 				}
 				_ = json.Unmarshal(call.Input, &in)
-				result = in.Message
+				result, resultAt = in.Message, line.at()
 				continue
 			}
 			if run == nil {
@@ -248,10 +249,10 @@ func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMess
 		}
 	})
 	if err != nil {
-		return nil, "", err
+		return nil, "", time.Time{}, err
 	}
 	flush()
-	return msgs, result, nil
+	return msgs, result, resultAt, nil
 }
 
 // ForEachLine calls fn with each line of r, newline included; a last line with

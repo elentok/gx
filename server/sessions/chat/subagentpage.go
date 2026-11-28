@@ -84,6 +84,10 @@ func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Me
 	head := buildHead(id, callID, rec, state)
 	head.Type, head.ToolCalls, head.Result = ref.AgentType, rec.ToolCalls, snap.Handback
 	setChain(head, rc.above)
+	// With no end from the parent, the handback is when the subagent ended.
+	if head.EndedAt == "" && head.StartedAt != "" && !snap.HandbackAt.IsZero() {
+		head.EndedAt = snap.HandbackAt.Format(time.RFC3339)
+	}
 	switch {
 	case snap.Handback != "":
 		head.Status = subagent.SubagentStatusDone
@@ -311,12 +315,12 @@ func (c *Chat) subagentLoader(sessionDir string) func(string) (Snapshot, error) 
 			return Snapshot{}, err
 		}
 		defer f.Close()
-		msgs, handback, err := transcript.ReadSubagentChatFrom(f, sessionDir+"/"+ImagesDir)
+		msgs, handback, handbackAt, err := transcript.ReadSubagentChatFrom(f, sessionDir+"/"+ImagesDir)
 		if err != nil {
 			return Snapshot{}, err
 		}
 		snap := SnapshotOf(chatreader.Result{Messages: msgs}, harness.Claude, FlowRef{}, false)
-		snap.Handback = handback
+		snap.Handback, snap.HandbackAt = handback, handbackAt
 		if snap.InFlight, err = transcript.ReadSubagentInFlightTools(path); err != nil {
 			return Snapshot{}, err
 		}

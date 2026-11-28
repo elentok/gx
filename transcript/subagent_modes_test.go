@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // side marks a fixture line as a sidechain line, as every line of a subagent
@@ -33,9 +34,12 @@ func subagentFixture() []string {
 func TestReadSubagentChatFrom_KeepsSidechainLines(t *testing.T) {
 	t.Parallel()
 	body := strings.Join(subagentFixture(), "\n") + "\n"
-	msgs, result, err := ReadSubagentChatFrom(strings.NewReader(body), "")
+	msgs, result, resultAt, err := ReadSubagentChatFrom(strings.NewReader(body), "")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if want := time.Date(2026, 1, 1, 10, 0, 4, 0, time.UTC); !resultAt.Equal(want) {
+		t.Errorf("result time = %v, want %v", resultAt, want)
 	}
 	type view struct{ Role, Kind, Text string }
 	var got []view
@@ -62,9 +66,9 @@ func TestReadSubagentChatFrom_KeepsSidechainLines(t *testing.T) {
 func TestReadSubagentChatFrom_NoHandbackHasNoResult(t *testing.T) {
 	t.Parallel()
 	body := strings.Join(subagentFixture()[:4], "\n") + "\n"
-	_, result, err := ReadSubagentChatFrom(strings.NewReader(body), "")
-	if err != nil || result != "" {
-		t.Errorf("result = %q, err = %v, want empty", result, err)
+	_, result, resultAt, err := ReadSubagentChatFrom(strings.NewReader(body), "")
+	if err != nil || result != "" || !resultAt.IsZero() {
+		t.Errorf("result = %q at %v, err = %v, want empty", result, resultAt, err)
 	}
 }
 
