@@ -297,6 +297,9 @@ func TestEarlyExitAndNeverReadyEndDown(t *testing.T) {
 		if !strings.Contains(snap.Reason, "exit status 1") {
 			t.Fatalf("reason = %q", snap.Reason)
 		}
+		if !r.l.lastProc(t).stopped.Load() {
+			t.Fatal("the exited process's group was not stopped")
+		}
 	})
 	t.Run("never ready", func(t *testing.T) {
 		r := newRig(t, func(c *devvite.Config) { c.ReadyTimeout = 30 * time.Millisecond })
@@ -329,8 +332,12 @@ func TestCrashWhileRunningGoesDownAndStaysDownUntilRestart(t *testing.T) {
 	r := newRig(t, nil)
 	r.checkout(t, true, false)
 	r.turnOnReady(t)
-	r.l.lastProc(t).finish(errors.New("killed"))
+	crashed := r.l.lastProc(t)
+	crashed.finish(errors.New("killed"))
 	r.waitState(t, devvite.StateDown)
+	if !crashed.stopped.Load() {
+		t.Fatal("the crashed process's group was not stopped")
+	}
 
 	// Off then on is the other way out of down.
 	r.sup.Set(false, "")

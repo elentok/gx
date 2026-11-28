@@ -268,6 +268,8 @@ func (s *Supervisor) turnOn(ctx context.Context, root string) {
 		stop()
 		return
 	case readyExited:
+		// The group can outlive its first process.
+		proc.Stop()
 		s.down("Vite exited before it was ready%s", errSuffix(exitErr))
 		return
 	case readyTimedOut:
@@ -278,6 +280,7 @@ func (s *Supervisor) turnOn(ctx context.Context, root string) {
 	s.set(StateRunning, "Vite is running", port)
 	select {
 	case err := <-exited:
+		proc.Stop()
 		s.down("Vite exited%s", errSuffix(err))
 	case <-ctx.Done():
 		stop()

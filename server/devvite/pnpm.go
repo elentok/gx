@@ -18,12 +18,15 @@ import (
 type pnpmLauncher struct {
 	env    []string
 	client *http.Client
+	// outputDelay bounds how long a child left by an exited pnpm can hold the
+	// output pipe, which would otherwise hide the exit.
+	outputDelay time.Duration
 }
 
 // NewPnpmLauncher returns the Launcher that runs `pnpm install` and
 // `pnpm exec vite`, giving each child env as its environment.
 func NewPnpmLauncher(env []string) Launcher {
-	return &pnpmLauncher{env: env, client: &http.Client{Timeout: 2 * time.Second}}
+	return &pnpmLauncher{env: env, client: &http.Client{Timeout: 2 * time.Second}, outputDelay: time.Second}
 }
 
 func (p *pnpmLauncher) FreePort() (int, error) {
@@ -40,6 +43,7 @@ func (p *pnpmLauncher) command(dir string, out io.Writer, args ...string) *exec.
 	cmd.Dir = dir
 	cmd.Env = p.env
 	cmd.Stdout, cmd.Stderr = out, out
+	cmd.WaitDelay = p.outputDelay
 	procgroup.Configure(cmd)
 	return cmd
 }
@@ -52,6 +56,7 @@ func (p *pnpmLauncher) Install(ctx context.Context, webuiDir string, out io.Writ
 	proc := newExecProcess(cmd)
 	select {
 	case err := <-proc.done:
+		proc.Stop()
 		return err
 	case <-ctx.Done():
 		proc.Stop()
@@ -101,7 +106,14 @@ func newExecProcess(cmd *exec.Cmd) *execProcess {
 		pgid:  cmd.Process.Pid,
 		grace: 5 * time.Second,
 	}
-	go func() { e.done <- cmd.Wait() }()
+	go func() {
+		err := cmd.Wait()
+		// ErrWaitDelay means the command succeeded and a child of it held the pipes.
+		if errors.Is(err, exec.ErrWaitDelay) {
+			err = nil
+		}
+		e.done <- err
+	}()
 	return e
 }
 
