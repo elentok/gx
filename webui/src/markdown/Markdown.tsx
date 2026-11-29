@@ -1,7 +1,8 @@
 import { Box, type BoxProps } from "@chakra-ui/react"
 import { memo, type ReactNode, useMemo } from "react"
-import ReactMarkdown, { type Components } from "react-markdown"
+import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown"
 import remarkGfm from "remark-gfm"
+import { ticketHref } from "../hrefs"
 import { FileLink } from "../files/FileLink"
 import { useFileLinks, useFileLinksOn, useFoundFile } from "../files/FileLinkContext"
 import { MermaidDiagram } from "../files/MermaidDiagram"
@@ -35,7 +36,13 @@ function resolveRelative(file: string, src: string): string | undefined {
   return parts.join("/") || "/"
 }
 
-const siblingTicketLink = /^(?:issues\/)?(\d+)-[^/]*\.md$/
+const siblingTicketLink = /^(?:issues\/)?(\d+[a-z]*)-[^/]*\.md$/
+
+const ticketAddressLink = /^[\w.-]+:[\w.-]+\/\d+[a-z]*$/
+
+// react-markdown reads a "project:" prefix as an unsafe protocol and blanks the href.
+const keepTicketAddresses = (url: string) =>
+  ticketAddressLink.test(url) ? url : defaultUrlTransform(url)
 
 function decode(href: string) {
   try {
@@ -132,6 +139,7 @@ function buildComponents(
   files: boolean,
   card: boolean,
   onDiagramSettled: (() => void) | undefined,
+  plainTicketLinks: boolean,
 ): Components {
   const components: Components = {
     a: function MarkdownLink({ href, children }) {
@@ -142,7 +150,10 @@ function buildComponents(
         return <ExternalLink href={href}>{children}</ExternalLink>
       }
       const id = href?.match(siblingTicketLink)?.[1]
-      if (epic && id) return <a href={`#/t/${epic}/${id}`}>{children}</a>
+      const isAddress = !!href && ticketAddressLink.test(href)
+      if (plainTicketLinks && (id || isAddress)) return <>{children}</>
+      if (isAddress) return <a href={ticketHref(href)}>{children}</a>
+      if (epic && id) return <a href={ticketHref(`${epic}/${id}`)}>{children}</a>
       if (files && href) return <FileTarget href={href}>{children}</FileTarget>
       return <>{children}</>
     },
@@ -212,10 +223,13 @@ export const Markdown = memo(function Markdown({
   inline,
   onDiagramSettled,
   card,
+  plainTicketLinks,
   ...box
 }: {
   children: string
   epic?: string
+  /** Shows both ticket link forms as text, for a page whose tickets cannot be opened. */
+  plainTicketLinks?: boolean
   smallHeadings?: boolean
   inline?: boolean
   /** Set by the file viewer: ```mermaid fences render as diagrams, and this runs as each one settles. */
@@ -226,8 +240,8 @@ export const Markdown = memo(function Markdown({
   // Not useFileLinks(): its value changes with every verdict batch and would re-parse every message.
   const files = useFileLinksOn()
   const components = useMemo(
-    () => buildComponents(epic, files, !!card, onDiagramSettled),
-    [epic, files, card, onDiagramSettled],
+    () => buildComponents(epic, files, !!card, onDiagramSettled, !!plainTicketLinks),
+    [epic, files, card, onDiagramSettled, plainTicketLinks],
   )
   return (
     <Box
@@ -284,6 +298,7 @@ export const Markdown = memo(function Markdown({
       <ReactMarkdown
         remarkPlugins={files ? remarkPluginsWithFiles : remarkPlugins}
         components={components}
+        urlTransform={keepTicketAddresses}
         allowedElements={inline ? inlineElements : undefined}
         unwrapDisallowed={inline}
       >

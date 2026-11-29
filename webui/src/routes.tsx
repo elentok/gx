@@ -25,6 +25,7 @@ import type { PostFocus } from "./design/focus"
 import type { PostAnswer, PostPrompt } from "./design/prompt"
 import type { FetchScreen } from "./design/screen"
 import type { FetchMapImages } from "./design/mapImages"
+import { MapPage } from "./map/MapPage"
 import type { FetchEpicDetail } from "./epic/detail"
 import type { FixAgent } from "./epic/fixAgent"
 import type { SaveChecks } from "./checks/setup"
@@ -188,6 +189,19 @@ function EpicRoute({
       fetchList={fetchList}
       openDesign={openDesign}
       fixAgent={fixAgent}
+    />
+  )
+}
+
+function MapRoute({ fetchers, archived }: { fetchers: RouteFetchers; archived: boolean }) {
+  const address = useParams()["*"] ?? ""
+  return (
+    <MapPage
+      key={`${archived}/${address}`}
+      address={address}
+      archived={archived}
+      fetchDetail={archived ? fetchers.archivedEpic : fetchers.epic}
+      fetchImages={fetchers.mapImages}
     />
   )
 }
@@ -362,6 +376,8 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
         <EpicRoute readOnly fetchDetail={fetchers.archivedEpic} fetchList={fetchers.epicList} />
       ),
     },
+    { path: "/map/*", element: <MapRoute fetchers={fetchers} archived={false} /> },
+    { path: "/archive-map/*", element: <MapRoute fetchers={fetchers} archived /> },
     // "/agents/*" also matches "/agents"; the splat is the session label.
     {
       path: "/agents/*",

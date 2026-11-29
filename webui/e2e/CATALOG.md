@@ -339,6 +339,10 @@ Each item gives the route, its page and the page's main labels.
   - with a label: heading = session name, "More actions" button, "Composer" form with "Message" textbox, "Add image",
     "History" and "Send" buttons; a Blocked notice's "Show screen" ("Screen" on a Stalled one) opens the "Screen"
     dialog; a hook question card has "Answer on screen"
+- `/map/*`, `/archive-map/*`: Map of a live or an archived epic (the splat is the epic address)
+  - heading = the epic name, one level-2 heading per map section;
+  - "Images" group of "Open image N" buttons under "Initial prompt";
+  - "Map not found" for an address with no map
 - `/backlog`: Backlog
   - heading "Backlog";
   - one region per project named by the project (`demo`);

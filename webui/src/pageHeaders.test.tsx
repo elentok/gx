@@ -521,6 +521,20 @@ const rows: Row[] = [
     marker: "Epic not found",
   },
   {
+    name: "map loading",
+    pattern: "/map/*",
+    path: "/map/gx:map",
+    fetchers: { epic: never },
+    marker: "Loading map",
+  },
+  {
+    name: "archived map not found",
+    pattern: "/archive-map/*",
+    path: "/archive-map/gx:map",
+    fetchers: { archivedEpic: notFound },
+    marker: "Map not found",
+  },
+  {
     name: "ticket loading",
     pattern: "/t/*",
     path: "/t/gx:map/01",

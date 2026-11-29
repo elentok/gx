@@ -6,6 +6,8 @@ export const ROUTE_NAMES: Record<string, string> = {
   "/epics": "epics",
   "/archive": "archive",
   "/archive/*": "archive-epic",
+  "/map/*": "map",
+  "/archive-map/*": "archive-map",
   "/agents/*": "agents",
   "/files/*": "files",
   "/stats": "stats",

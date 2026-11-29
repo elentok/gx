@@ -60,9 +60,7 @@ function render(path: string, answers: { live?: Answer; archived?: Answer }) {
   const fetcher = (side: "live" | "archived") => async () => {
     const a = answers[side] ?? "not-found"
     if (a === "pending") return new Promise<never>(() => {})
-    return a === "not-found"
-      ? { kind: "not-found" as const }
-      : { kind: "ok" as const, detail: a }
+    return a === "not-found" ? { kind: "not-found" as const } : { kind: "ok" as const, detail: a }
   }
   const mapImages = vi.fn<NonNullable<RouteFetchers["mapImages"]>>(async () => ({
     kind: "ok",
@@ -83,7 +81,9 @@ function render(path: string, answers: { live?: Answer; archived?: Answer }) {
     </ConnectionContext.Provider>,
   )
   const publish = (address: string) =>
-    act(() => listeners.forEach((l) => l(address, "epic-changed")))
+    act(() => {
+      for (const l of listeners) l(address, "epic-changed")
+    })
   return { router, mapImages, publish }
 }
 
