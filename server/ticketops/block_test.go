@@ -2,6 +2,9 @@ package ticketops_test
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,9 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -114,6 +121,89 @@ func TestBlock_RefusesWithoutALiveCommittingIteration(t *testing.T) {
 			h := servertest.StartWithStore(t, store)
 			assertBlockRefused(t, h, path, "proj:"+epic+"/01", "proj:"+epic+"/02", tc.reason)
 		})
+	}
+}
+
+func TestAgedOutOneOff_ServerWritesAreRefused(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	at := time.Date(2020, 1, 15, 0, 0, 0, 0, time.UTC)
+	seed := func(source, extra string) string {
+		path := tickets.AgedOutPath(filepath.Join(store, "proj"), at, source, "01-x.md")
+		testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), rigs.IssueMD("01", "done", extra, "x"))
+		return path
+	}
+	targets := []struct{ name, addr, path string }{
+		{"current", "proj:one-offs/01", seed(tickets.OneOffsEpic, "")},
+		{"old", "proj:one-offs/05", seed(tickets.ArchivedOneOffsEpic, "original_address: proj:one-offs/05\n")},
+	}
+	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	ctx := context.Background()
+	hs, err := h.Client.Handshake(ctx)
+	if err != nil || hs.WebURL == "" {
+		t.Fatalf("handshake %+v, %v", hs, err)
+	}
+	cookie := servertest.Login(t, h.StateDir, servertest.WebBase(hs.WebURL))
+
+	// Each verb returns the reason and message it was refused with.
+	queued := func(res wire.QueueResult, err error) (string, string, error) {
+		return res.Reason, res.Message, err
+	}
+	repaired := func(verb, addr string) (string, string, error) {
+		res, err := h.Client.Admin.Repair(ctx, verb, wire.RepairRequest{Address: addr, Reason: "again", Cwd: t.TempDir()})
+		return res.Reason, res.Message, err
+	}
+	verbs := map[string]func(addr string) (string, string, error){
+		"cancel": func(a string) (string, string, error) { return queued(h.Client.Tickets.Cancel(ctx, a, true)) },
+		"web cancel": func(a string) (string, string, error) {
+			code, body := servertest.WebPostJSON(t, hs.WebURL+"/v1/tickets/cancel", `{"address":"`+a+`"}`, cookie, "", servertest.JSONPost(hs.WebURL))
+			var res wire.QueueResult
+			if err := json.Unmarshal([]byte(body), &res); err != nil {
+				return "", "", fmt.Errorf("web cancel = %d %s: %w", code, body, err)
+			}
+			return res.Reason, res.Message, nil
+		},
+		"pause": func(a string) (string, string, error) { return queued(h.Client.Tickets.Pause(ctx, a, "why")) },
+		"retry": func(a string) (string, string, error) { return queued(h.Client.Tickets.Retry(ctx, a, false)) },
+		"block": func(a string) (string, string, error) {
+			return queued(h.Client.Tickets.Block(ctx, a, "proj:one-offs/02"))
+		},
+		"queue add": func(a string) (string, string, error) { return queued(h.Client.Queue.Add(ctx, a, "")) },
+		"queue replace": func(a string) (string, string, error) {
+			return queued(h.Client.Queue.Replace(ctx, "proj", []wire.QueueItem{{Address: a}}))
+		},
+		"start-over": func(a string) (string, string, error) { return repaired("start-over", a) },
+		"resume":     func(a string) (string, string, error) { return repaired("resume", a) },
+		"merge":      func(a string) (string, string, error) { return repaired("merge", a) },
+		"verify":     func(a string) (string, string, error) { return repaired("verify", a) },
+		"fix agent": func(a string) (string, string, error) {
+			res, err := h.Client.Sessions.FixAgent(ctx, wire.FixAgentRequest{Address: a})
+			return res.Reason, res.Message, err
+		},
+		// PauseAs is the server's own pause, which answers with an error.
+		"server pause": func(a string) (string, string, error) {
+			err := h.Server.PauseAs(a, events.IterationError, "boom")
+			if refused, ok := errors.AsType[*tickets.AddressError](err); ok {
+				return refused.Code, refused.Msg, nil
+			}
+			return "", "", err
+		},
+	}
+	for _, target := range targets {
+		for name, verb := range verbs {
+			t.Run(target.name+"/"+name, func(t *testing.T) {
+				before := stored(t, target.path)
+				reason, msg, err := verb(target.addr)
+				want := target.addr + " is a finished one-off; it is read-only"
+				if err != nil || reason != wire.ReasonOneOffFinished || msg != want {
+					t.Errorf("refusal = %q %q, %v; want %s %q", reason, msg, err, wire.ReasonOneOffFinished, want)
+				}
+				if after := stored(t, target.path); after != before {
+					t.Errorf("a refused write changed the ticket:\n%s", after)
+				}
+			})
+		}
 	}
 }
 

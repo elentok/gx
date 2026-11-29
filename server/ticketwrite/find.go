@@ -63,6 +63,9 @@ func (w *Writer) ResolvedWrite(req wire.QueueRequest, do func(queue.TicketRef) (
 	if !ok {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+addr), nil
 	}
+	if ref.AgedOut {
+		return queue.Refusal(wire.ReasonOneOffFinished, tickets.AgedOutRefusal(addr).Msg), nil
+	}
 	return do(ref)
 }
 

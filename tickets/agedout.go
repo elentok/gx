@@ -27,6 +27,31 @@ func agedOutIssuesDir(projectDir, month, source string) string {
 	return filepath.Join(projectDir, agedOutDir, month, source, "issues")
 }
 
+// IsAgedOutPath reports whether path is the aged-out folder or lies under it.
+func IsAgedOutPath(path string) bool {
+	return slices.Contains(strings.Split(filepath.ToSlash(path), "/"), agedOutDir)
+}
+
+// AgedOutRefusal refuses a write to the aged-out one-off the caller named name.
+func AgedOutRefusal(name string) *AddressError {
+	return &AddressError{Code: CodeOneOffFinished, Msg: name + " is a finished one-off; it is read-only"}
+}
+
+// RefuseAgedOut is the AgedOutRefusal of addr when it leads to an aged-out
+// one-off of projectDir, else nil. A load or lookup failure is nil too: the
+// caller's own lookup reports it.
+func RefuseAgedOut(projectDir string, addr Address) *AddressError {
+	epics, err := Load(projectDir)
+	if err != nil {
+		return nil
+	}
+	at, err := Locate(addr.Project, projectDir, epics, addr)
+	if err != nil || !at.AgedOut {
+		return nil
+	}
+	return AgedOutRefusal(addr.String())
+}
+
 // AgedOutTicket is an aged-out one-off with the epic it left and its month of
 // creation.
 type AgedOutTicket struct {

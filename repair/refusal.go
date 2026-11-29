@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/ralphloop/verify"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -72,20 +73,39 @@ func FindEpicTicket(epicPath, id string) (tickets.Epic, tickets.Ticket, error) {
 				return epic, t, nil
 			}
 		}
-		return tickets.Epic{}, tickets.Ticket{}, fmt.Errorf("ticket %s not found in epic %s", id, epic.Name)
+		return tickets.Epic{}, tickets.Ticket{}, missingTicket(epicPath, id, fmt.Errorf("ticket %s not found in epic %s", id, epic.Name))
 	}
-	return tickets.Epic{}, tickets.Ticket{}, fmt.Errorf("epic not found: %s", epicPath)
+	return tickets.Epic{}, tickets.Ticket{}, missingTicket(epicPath, id, fmt.Errorf("epic not found: %s", epicPath))
+}
+
+// missingTicket is the error for a ticket FindEpicTicket did not load: the
+// aged-out refusal when it is an aged-out one-off, else notFound.
+func missingTicket(epicPath, id string, notFound error) error {
+	projectDir := filepath.Dir(absEpicPath(epicPath))
+	if r := tickets.RefuseAgedOut(projectDir, epicAddress(epicPath, id)); r != nil {
+		return &RefusalError{Reason: wire.ReasonOneOffFinished, Message: r.Msg}
+	}
+	return notFound
 }
 
 // EpicTicketLabel is the canonical address of ticket id in the epic at
 // epicPath, for callers that know the epic and id but not a ticket path.
 func EpicTicketLabel(epicPath, id string) string {
+	return epicAddress(epicPath, id).String()
+}
+
+func epicAddress(epicPath, id string) tickets.Address {
+	abs := absEpicPath(epicPath)
+	return tickets.Address{Project: tickets.ProjectName(filepath.Dir(abs)), Epic: filepath.Base(abs), ID: id}
+}
+
+func absEpicPath(epicPath string) string {
 	epicPath = filepath.Clean(epicPath)
 	abs, err := filepath.Abs(epicPath)
 	if err != nil {
-		abs = epicPath
+		return epicPath
 	}
-	return tickets.Address{Project: tickets.ProjectName(filepath.Dir(abs)), Epic: filepath.Base(abs), ID: id}.String()
+	return abs
 }
 
 // IsRalphLoopBranch reports whether getwd's directory is on a "ralph-loop/*"

@@ -47,6 +47,20 @@ func TestAgedOutPath(t *testing.T) {
 	}
 }
 
+func TestIsAgedOutPath(t *testing.T) {
+	file := tickets.AgedOutPath("p", time.Now(), tickets.OneOffsEpic, "01-job.md")
+	for path, want := range map[string]bool{
+		file:                             true,
+		filepath.Dir(filepath.Dir(file)): true,
+		filepath.Join("p", "one-offs", "issues", "01-job.md"): false,
+		filepath.Join("p", "x.aged-out", "01-job.md"):         false,
+	} {
+		if got := tickets.IsAgedOutPath(path); got != want {
+			t.Errorf("IsAgedOutPath(%q) = %v, want %v", path, got, want)
+		}
+	}
+}
+
 func TestAgedOutReader(t *testing.T) {
 	dir := t.TempDir()
 	writeAgedOut(t, dir, "2026-03", tickets.OneOffsEpic, "01", "")

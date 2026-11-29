@@ -187,6 +187,9 @@ func (fa *FixAgent) start(req wire.FixAgentRequest, p policy) (wire.FixAgentResu
 	if !ok {
 		return refusal(wire.ReasonFixUnknownTicket, fmt.Sprintf("no ticket %s", req.Address)), nil
 	}
+	if ref.AgedOut {
+		return refusal(wire.ReasonOneOffFinished, tickets.AgedOutRefusal(req.Address).Msg), nil
+	}
 	addr := ref.Addr.String()
 	t := ref.Ticket
 	// The raw status, not the rendered one: an open investigate child renders

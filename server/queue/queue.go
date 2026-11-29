@@ -289,8 +289,7 @@ func parseQueueTarget(raw string) (queueTarget, *wire.QueueResult) {
 func (q *Queue) refusal(t queueTarget) *wire.QueueResult {
 	if !t.isEpic() {
 		if !q.hasTicket(t.address) {
-			r := Refusal(wire.ReasonUnknownTicket, "no ticket "+t.address)
-			return &r
+			return q.missingTicketRefusal(t.address)
 		}
 		return q.mapEpicRefusal(t.address)
 	}
@@ -321,6 +320,20 @@ func (q *Queue) refusal(t queueTarget) *wire.QueueResult {
 		r = Refusal(wire.ReasonNoOpenTickets, t.address+" has no open ticket")
 	default:
 		return nil
+	}
+	return &r
+}
+
+// missingTicketRefusal refuses an address the index does not hold: finished
+// when it is an aged-out one-off, else unknown.
+func (q *Queue) missingTicketRefusal(address string) *wire.QueueResult {
+	r := Refusal(wire.ReasonUnknownTicket, "no ticket "+address)
+	if a, err := tickets.ParseAddress(address, tickets.AddressContext{}); err == nil {
+		if dir, err := q.projects.Dir(a.Project); err == nil {
+			if aged := tickets.RefuseAgedOut(dir, a); aged != nil {
+				r = Refusal(wire.ReasonOneOffFinished, aged.Msg)
+			}
+		}
 	}
 	return &r
 }
@@ -462,8 +475,7 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 	return q.Write("", func(cur []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		for _, it := range items {
 			if !q.hasTicket(it.Address) {
-				r := Refusal(wire.ReasonUnknownTicket, "no ticket "+it.Address)
-				return nil, &r
+				return nil, q.missingTicketRefusal(it.Address)
 			}
 			if r := q.mapEpicRefusal(it.Address); r != nil {
 				return nil, r

@@ -87,6 +87,7 @@ const (
 	// ReasonServerNotRunning is produced by the CLI, never the server.
 	ReasonServerNotRunning = "server-not-running"
 	ReasonUnknownTicket    = "unknown-ticket"
+	ReasonOneOffFinished   = "one-off-finished" // an aged-out one-off is read-only
 	ReasonInvestigateStop  = "investigate-stop"
 	ReasonInvalidAddress   = "invalid-address"
 	ReasonInvalidAgent     = "invalid-agent"

@@ -45,6 +45,9 @@ const (
 
 	// CodeServerStamped refuses a write to an epic field only the server stamps.
 	CodeServerStamped = "server-stamped"
+
+	// CodeOneOffFinished refuses a write to an aged-out one-off.
+	CodeOneOffFinished = "one-off-finished"
 )
 
 // AddressError is a refused address with a stable Code.
