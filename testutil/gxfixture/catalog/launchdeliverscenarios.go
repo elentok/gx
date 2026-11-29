@@ -25,6 +25,8 @@ var (
 	// short interval keeps the three launches under the slow-test limit.
 	launchRejected = launchDeliverScenario("launch-rejected-epic", "2s", agentfake.TUIUnknownSkillEnv+"=1", "GX_LAUNCH_RETYPE_EVERY=500ms")
 	// launch-undecided (S7): the launch prompt stays in the input box and no
-	// Enter lands, so delivery is undecided and nothing is retyped.
-	launchUndecided = launchDeliverScenario("launch-undecided-epic", "2s", agentfake.TUIUndecidedEnv+"=1")
+	// Enter lands, so delivery is undecided and nothing is retyped. Each launch
+	// waits out the landed check's grace (three windows), so the window is short
+	// to keep the two launches under the slow-test limit.
+	launchUndecided = launchDeliverScenario("launch-undecided-epic", "500ms", agentfake.TUIUndecidedEnv+"=1")
 )
