@@ -57,6 +57,8 @@ above the design chat.
 31. As a person, I want the Stats page to count aged-out one-offs, so that age-out changes no number.
 32. As a person, I want a ticket blocked by a one-off to stay unblocked after that blocker ages out, so that age-out never stops my work.
 33. As a person, I want the Epics page's Finished cards and Recently finished to keep listing done one-offs that have not aged out, dated by when they finished, so that finishing work still shows up.
+59. As a person, I want pause and relaunch refused on a cancelled one-off, as on a done one, so that finished work does not start again.
+60. As a person using the TUI, I want the queue header's done and total counts to leave out finished one-offs, so that they show current work.
 
 ### Retro links
 
@@ -72,6 +74,7 @@ above the design chat.
 43. As a person, I want the Retro step to appear only when a Retro exists, to leave the Design at "Done" and 100%, and to show a running mark until every Retro is done or skipped, so that it does not look like unfinished design work.
 44. As a person, I want the Retro buttons and step to update with no reload, so that I can watch a Retro run.
 45. As a person, I want a migration to remove stored Retro links that point to the wrong or an unopenable ticket, so that a Retro button never leads nowhere.
+58. As a person, I want gx to refuse to archive a Design or epic while one of its Retros is queued, running or needs me, naming the Retro, so that I wait or cancel it and its result is never lost.
 
 ### Map page
 
@@ -113,12 +116,18 @@ names, the migration step name) are the implementer's choice.
 - A move never deletes or overwrites a different ticket. It removes the source only when the copy in
   the month folder is the same ticket, so an interrupted move resumes. A clash leaves both files,
   logs one warning and retries with the existing back-off.
-- Code that assumes a finished one-off has left `one-offs` must skip finished tickets instead.
-  Examples are the live one-off cards, the Cancel refusal and the Schedules' previous-run checks.
-  Cancel on a finished one-off stays refused.
-- Finished cards and Recently finished date a done one-off by its done time. A cancelled one never
-  counts. An aged-out one is in neither list. The `one-offs` epic page now lists finished one-offs in
-  its Done group until they age out.
+- Finished one-offs now stay in `one-offs` for 30 days. These are all the places that need a change
+  for that, apart from the sweep above and the readers of aged-out one-offs below:
+  - Cancel refuses a `done` or `cancelled` one-off, in the web and the CLI.
+  - Pause and relaunch refuse a `cancelled` one-off, with the same kind of reason as a `done` one.
+  - The live one-off cards skip finished tickets, also while the one-offs root stays queued.
+  - The Progress chat message and the TUI queue header leave finished one-offs out of their done and
+    total counts.
+  - Finished cards and Recently finished date a done one-off by its done time, with `completed_at`
+    as the fallback for old archived ones, never by file time. A cancelled one never counts. An
+    aged-out one is in neither list.
+- The `one-offs` epic page now lists finished one-offs in its Done group until they age out, and its
+  counts, agent time and cost include them.
 
 ### Reading aged-out one-offs
 
@@ -147,6 +156,9 @@ names, the migration step name) are the implementer's choice.
   under a queued root included, is Queued; `paused` (a failed run included) is Needs you; a claimed
   ticket with a permission prompt waiting is Needs you; a ticket file gx can't read as valid is Needs
   you, as on the Epics page; `done`, `cancelled` and `draft` map to Done, Cancelled and Draft.
+- A ticket file gx can't read has no creation time, parent or type. Its row sorts and gets its day
+  label from the file's modification time, uses the file name as its title and shows "ticket file
+  format is invalid" as its second line.
 - Second line: for Needs you, the open question, else the pause detail the Epics card shows. A row
   with only a permission prompt has none. Other rows show the first non-empty Result line, or no
   second line.
@@ -168,7 +180,7 @@ names, the migration step name) are the implementer's choice.
   address, or nothing. A map's detail also carries the implementation epic's Retro.
 - One server function decides it, in this order. An unfinished one-off in `one-offs` whose dedupe key
   is `evolve:<project>/<epic>` gives queued (open or blocked), running (claimed) or needs you
-  (paused, draft, unreadable, or a permission prompt waiting). Else a stored `evolve_ticket` gives
+  (paused, draft, or a permission prompt waiting). Else a stored `evolve_ticket` gives
   done, even when `evolve_skipped` is also set. Else `evolve_skipped` gives skipped. Else nothing.
 - An archived epic with a live namesake gets only its stored stamps.
 - Whether Retros are enabled plays no part.
@@ -176,6 +188,12 @@ names, the migration step name) are the implementer's choice.
 - The Design page's Retro step is a sub-row step in the shared stepped frame. It is not a design
   step, it does not count as progress, and no `design_step` value is added.
 - A change to a Retro ticket refreshes the epic pages that show it.
+- Archive refuses, with one stable reason, while an unfinished one-off in `one-offs` has the Retro
+  key of the epic, or of either epic of a Design. This covers the web, the CLI and the dry run. The
+  message names the Retro and says to wait for it or cancel it. A finished Retro no longer blocks
+  once its stamp is written, and archive never succeeds between the finish and the stamp. Every
+  status that blocks can be cancelled from the Retro's ticket page. A Retro result lost before this
+  ships is not repaired.
 
 ### Migration
 
@@ -196,6 +214,8 @@ names, the migration step name) are the implementer's choice.
   the other when only one exists. The server tells the web whether an implementation epic has a map.
 - "View map" is one entry in the web's action registry, in the open group, so page, card, sidebar
   row, archived and palette menus get it from one place.
+- The map's sections, in file order, are part of the epic detail and archived epic detail answers.
+  There is no new route for them.
 - The Map page's menu holds the Design page menu's registry actions for that Design, or the archived
   view's actions for an archived one. It has no agent block or session list, because it has no chat.
 - The body is a column at most 860px wide. Ticket links in both forms, `project:epic/NN` and a
@@ -223,7 +243,9 @@ the store, the rendered page. It does not check which function ran.
 - CLI behaviour uses the cmd test fixtures, including the route to verb parity test.
 - Page rendering is vitest: the One-offs page, the Retro button and step, the Map page, the menus.
 - Playwright coverage extends existing flows where it can. Two journeys need a new flow each: the
-  One-offs page and the Map page.
+  One-offs page and the Map page. The flow budget in `playwrightguard` goes up by 2, each with its
+  "(+1)" reason. The One-offs page flow needs a real server for live updates, paging and aged-out
+  rows. The Map page flow needs one for live map updates, archived image routes and the image viewer.
 
 ## Verification
 
@@ -237,8 +259,8 @@ New fixture scenarios, each an implementation task:
   no one-offs.
 - `retro-links`: one Design with implementation epic per state (queued, running, needs you, done,
   skipped, none), done plus a second run, done then cancelled, Retros turned off, an archived Design
-  with both Retros, an archived epic with a live namesake, and broken links seeded before the first
-  server start.
+  with both Retros, an archived epic with a live namesake, a finished epic whose Retro is queued, and
+  broken links seeded before the first server start.
 - `map-page`: a live and an archived Design whose maps have every section, images, and both ticket
   link forms; one Design with no implementation epic; an implementation epic with no map.
 
@@ -303,13 +325,15 @@ Archived and Design page links (stories 40 to 40, 42 to 44)
 
 Retro link repair (story 45)
 
-- On `retro-links`, after start, `gx server epics detail` shows no Retro for each broken seed; each epic file keeps `evolved_at` and has no `evolve_ticket`; a good link through an old address remains. `gx tickets migrate <project store path> --dry-run` reports no further change to a Retro field.
+- On `retro-links`, after start, `gx server epics detail` shows no Retro for each broken seed; each epic file keeps `evolved_at` and has no `evolve_ticket`; a good link through an old address remains. `gx tickets migrate "$(gx tickets root)" --dry-run` reports no further change to a Retro field.
 
 View map menus (stories 46 to 48)
 
 - Run: the design-page "menu before Start" test (now includes "View map" after "Open design epic"), 128, 18 and the "Bulk actions" Archive part, updated for the new menu item; the new "Map page" flow opens it from an epic card, a sidebar row, both epic pages and an archived view, and finds none on the implementation epic with no map. Mock states `menu-design-page`, `menu-impl-epic`.
 
 Map page content (stories 49 to 54)
+
+- `gx server epics detail demo:<map> --json` and `gx server epics archived-detail demo:<archived map> --json`: both hold the map's sections in file order.
 
 - Run: the new "Map page" flow on `map-page`: section order, hidden empty sections, no ticket list, thumbnails and viewer, menu items, buttons with and without an implementation epic, both link forms, and a change to the map file appearing with no reload. Mock states `map-page-desktop`.
 - `gx designs images list demo:<map>`: exit 0, lists the seeded images.
@@ -318,6 +342,15 @@ Archived map, image row and phone (stories 55 to 57)
 
 - Run: the new "Map page" flow on the archived Design: plain-text links and archived targets; the Design page has no image row; 390px has one column and no sideways scroll. Mock states `map-page-phone`.
 - `gx designs images list demo:<archived map>`: exit 0, lists the images.
+
+Archive during a Retro (story 58)
+
+- On `retro-links`, `gx server epics archive demo:<epic with queued Retro> --yes`: non-zero, the reason names the Retro, and the epic is still live. After `gx server tickets cancel <that Retro>`, the same command succeeds and `archived-detail` shows "skipped". Go tests cover running and needs you, and both halves of a Design.
+
+Finished one-offs that stay (stories 59 and 60)
+
+- `gx server tickets pause demo:one-offs/<CANCELLED> --reason x` and `gx server tickets retry demo:one-offs/<CANCELLED>`: each non-zero, and the file is unchanged. A Go test covers the relaunch route.
+- Go tests cover the TUI queue header counts and the Progress chat message with finished one-offs.
 
 **Mock states**
 
@@ -338,7 +371,7 @@ Archived map, image row and phone (stories 55 to 57)
 
 ## Out of Scope
 
-- TUI changes. The web UI is primary.
+- TUI changes, except the queue header count fix (story 60). The web UI is primary.
 - The old one-offs under `.archive`. They do not show on the One-offs page.
 - Renumbering or moving back tickets in `one-offs-archived`. A one-off submitted before this ships
   may share an old number, and that old address stays ambiguous.
