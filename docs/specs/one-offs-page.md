@@ -57,8 +57,7 @@ above the design chat.
 31. As a person, I want the Stats page to count aged-out one-offs, so that age-out changes no number.
 32. As a person, I want a ticket blocked by a one-off to stay unblocked after that blocker ages out, so that age-out never stops my work.
 33. As a person, I want the Epics page's Finished cards and Recently finished to keep listing done one-offs that have not aged out, dated by when they finished, so that finishing work still shows up.
-59. As a person, I want pause, relaunch and `gx tickets set --status` refused on a done or cancelled one-off, so that finished work does not start again.
-60. As a person using the TUI, I want the queue header's done and total counts to leave out finished one-offs, so that they show current work.
+59. As a person, I want pause, relaunch, start over (even with `--force`) and `gx tickets set --status` refused on a done or cancelled one-off, so that finished work does not start again.
 
 ### Retro links
 
@@ -75,6 +74,8 @@ above the design chat.
 44. As a person, I want the Retro buttons and step to update with no reload, so that I can watch a Retro run.
 45. As a person, I want a migration to remove stored Retro links that point to the wrong or an unopenable ticket, so that a Retro button never leads nowhere.
 58. As a person, I want gx to refuse to archive a Design or epic while one of its Retros is queued, running or needs me, naming the Retro, so that I wait or cancel it and its result is never lost.
+61. As a person, I want a Cancel button on the ticket page of a draft one-off and of one shown as error, so that a stuck Retro never leaves me unable to archive from the web.
+62. As a person on the Cleanup page, I want an epic whose Retro blocks archive to show the reason and a link to the Retro in place of the Archive button, so that no button always fails.
 
 ### Map page
 
@@ -122,12 +123,14 @@ names, the migration step name) are the implementer's choice.
   - Pause and relaunch refuse a `cancelled` one-off, with the same kind of reason as a `done` one.
   - `gx tickets set --status`, in the address and file-path forms, refuses to move a `done` or
     `cancelled` one-off to `draft` or `open`.
+  - Start over refuses a `done` or `cancelled` one-off with the same kind of reason, even with
+    `--force`.
   - The live one-off cards skip finished tickets, also while the one-offs root stays queued.
-  - The Progress chat message and the TUI queue header leave finished one-offs out of their done and
-    total counts.
   - Finished cards and Recently finished date a done one-off by its done time, with `completed_at`
     as the fallback for old archived ones, never by file time. A cancelled one never counts. An
     aged-out one is in neither list.
+- The TUI queue header counts and the Progress chat message already leave finished one-offs out. They
+  need no code change, only Go tests that pin this.
 - The `one-offs` epic page now lists finished one-offs in its Done group until they age out, and its
   counts, agent time and cost include them.
 
@@ -193,9 +196,16 @@ names, the migration step name) are the implementer's choice.
 - Archive refuses, with one stable reason, while an unfinished one-off in `one-offs` has the Retro
   key of the epic, or of either epic of a Design. This covers the web, the CLI and the dry run. The
   message names the Retro and says to wait for it or cancel it. A finished Retro no longer blocks
-  once its stamp is written, and archive never succeeds between the finish and the stamp. Every
-  status that blocks can be cancelled from the Retro's ticket page. A Retro result lost before this
-  ships is not repaired.
+  once its stamp is written. A Retro result lost before this ships is not repaired.
+- Archive never succeeds between a Retro's finish and its stamp. A Retro counts as unfinished while
+  the run registry still tracks it, because the run is dropped only after the stamp. Cancel writes
+  the status and the stamp under the lock that archive's check holds.
+- Every status that blocks can be cancelled from the Retro's ticket page. For that, the page also
+  offers Cancel on a `draft` one-off and on one shown as error. The server's cancel already accepts
+  both.
+- The cleanup report gives an epic whose Retro blocks archive no Archive action. It gives the same
+  reason and the Retro's address, and the Cleanup page shows them with a link to the Retro's ticket
+  page.
 
 ### Migration
 
@@ -262,8 +272,8 @@ New fixture scenarios, each an implementation task:
   child created in the month after its parent. Shape `empty` has no one-offs.
 - `retro-links`: one Design with implementation epic per state (queued, running, needs you, done,
   skipped, none), done plus a second run, done then cancelled, Retros turned off, an archived Design
-  with both Retros, an archived epic with a live namesake, a finished epic whose Retro is queued, and
-  broken links seeded before the first server start.
+  with both Retros, an archived epic with a live namesake, a finished and merged epic whose Retro is
+  queued, one whose Retro is a draft, and broken links seeded before the first server start.
 - `map-page`: a live and an archived Design whose maps have every section, images, and both ticket
   link forms; one Design with no implementation epic; an implementation epic with no map.
 
@@ -350,13 +360,19 @@ Archived map, image row and phone (stories 55 to 57)
 
 Archive during a Retro (story 58)
 
-- On `retro-links`, `gx server epics archive demo:<epic with queued Retro> --yes`: non-zero, the reason names the Retro, and the epic is still live. After `gx server tickets cancel <that Retro>`, the same command succeeds and `archived-detail` shows "skipped". Go tests cover running and needs you, and both halves of a Design.
+- On `retro-links`, `gx server epics archive demo:<epic with queued Retro> --yes`: non-zero, the reason names the Retro, and the epic is still live. After `gx server tickets cancel <that Retro>`, the same command succeeds and `archived-detail` shows "skipped". Go tests cover running and needs you, both halves of a Design, and an archive tried between the finish and the stamp, for a run that ends and for a cancel.
 
-Finished one-offs that stay (stories 59 and 60)
+Cancel button and Cleanup page (stories 61 and 62)
+
+- Run: 198 stays green. 50, extended on `retro-links`, opens the draft Retro's ticket page, cancels it with the button, and then archives its epic. A vitest covers the button on a draft and on an error one-off.
+- `gx server cleanup --project demo --json` on `retro-links`: the epic with the queued Retro has no archive action and gives the reason and the Retro's address. A vitest covers the page's reason and link.
+
+Finished one-offs that stay (story 59)
 
 - `gx server tickets pause demo:one-offs/<CANCELLED> --reason x` and `gx server tickets retry demo:one-offs/<CANCELLED>`: each non-zero, and the file is unchanged. A Go test covers the relaunch route.
 - `gx tickets set demo:one-offs/<DONE> --status open`, the same with `draft` on `<CANCELLED>`, and the file-path form: each non-zero, and the file is unchanged.
-- Go tests cover the TUI queue header counts and the Progress chat message with finished one-offs.
+- `gx server tickets start-over demo:one-offs/<DONE> --force --reason x` and the same for `<CANCELLED>`: each non-zero with the finished reason, and the file is unchanged.
+- Go tests pin that the TUI queue header counts and the Progress chat message leave finished one-offs out.
 
 **Mock states**
 
@@ -377,7 +393,7 @@ Finished one-offs that stay (stories 59 and 60)
 
 ## Out of Scope
 
-- TUI changes, except the queue header count fix (story 60). The web UI is primary.
+- TUI changes. The web UI is primary.
 - The old one-offs under `.archive`. They do not show on the One-offs page.
 - Renumbering or moving back tickets in `one-offs-archived`. A one-off submitted before this ships
   may share an old number, and that old address stays ambiguous.
