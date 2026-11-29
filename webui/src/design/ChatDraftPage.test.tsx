@@ -1,21 +1,9 @@
-import { setViMode } from "../vimode"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
-import { ConfirmHost } from "../shell/ConfirmHost"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
-import { ConnectionContext, type Connection } from "../connection"
-import {
-  EventChatDraftsChanged,
-  type ChatDraft,
-  type ChatDraftSaveRequest,
-  type ProjectWorktrees,
-} from "../generated/server"
-import { renderThemed } from "../ui/render"
-import { WideContext } from "../useWide"
-import { ChatDraftPage } from "./ChatDraftPage"
+import { EventChatDraftsChanged } from "../generated/server"
 import { chatDraftImages } from "./draftImageApi"
-import type { LaunchDefaults } from "./chatDraftDefaults"
-import type { ChatDraftOutcome, ChatDraftsClient, ChatStartOutcome } from "./chatDrafts"
+import { brief, fakeDrafts, mount, tierModels } from "./ChatDraftPage.testutil"
+import type { ChatDraftOutcome, ChatStartOutcome } from "./chatDrafts"
 import type { ChatDraftPickResult, DraftHistoryEntry } from "../generated/ops"
 import type { ListHistory, PickChatHistory } from "../history/api"
 
@@ -24,122 +12,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-/** An in-memory chat draft store holding one draft, c1. */
-function fakeDrafts(over: Partial<ChatDraft> = {}) {
-  const stored: ChatDraft = {
-    id: "c1",
-    project: "gx",
-    name: "split-auth",
-    harness: "claude",
-    model: "opus",
-    effort: "high",
-    brief: "Split the auth work out.",
-    folder: "worktree",
-    dir: "",
-    source_dir: "",
-    worktree: "split-auth-abc123",
-    worktree_path: "",
-    start_error: "",
-    revision: 3,
-    edited_at: "",
-    label: "split-auth",
-    images: [],
-    ...over,
-  }
-  const save = vi.fn(async (body: ChatDraftSaveRequest): Promise<ChatDraftOutcome> => {
-    const { id: _id, revision: _revision, ...rest } = body
-    Object.assign(stored, rest, { revision: stored.revision + 1 })
-    return { kind: "ok", draft: { ...stored } }
-  })
-  const remove = vi.fn(async (): Promise<ChatDraftOutcome> => ({ kind: "deleted" }))
-  const read = vi.fn(async (): Promise<ChatDraftOutcome> => ({ kind: "ok", draft: { ...stored } }))
-  const start = vi.fn(
-    async (): Promise<ChatStartOutcome> => ({ kind: "started", session: "sess-9" }),
-  )
-  const client: ChatDraftsClient = { create: vi.fn(async () => "c2"), read, save, remove, start }
-  return { client, read, save, remove, start, stored }
-}
-
-/** Shows where the router is, so a redirect is visible. */
-function Where() {
-  const { pathname, state } = useLocation()
-  const s = state as { note?: string; creating?: boolean } | null
-  return (
-    <p data-testid="where">
-      {pathname} {s?.note}
-      {s?.creating ? "creating" : ""}
-    </p>
-  )
-}
 const where = () => screen.getByTestId("where").textContent
-
-let claudeTiers: Record<string, string> = { worker: "opus" }
-const trees = async (): Promise<ProjectWorktrees[]> => [
-  {
-    project: "gx",
-    root: "/r/gx",
-    worktrees: ["/r/gx-wt/main", "/r/gx-wt/feature-x"],
-    tiers: {},
-    tier_models: { claude: claudeTiers },
-  },
-  { project: "other", root: "/r/other", worktrees: [], tiers: {} },
-]
-
-async function mount(
-  fake: ReturnType<typeof fakeDrafts>,
-  viMode = false,
-  defaults: LaunchDefaults = { model: "", effort: "" },
-  wide = true,
-  history: { pickHistory?: PickChatHistory; listHistory?: ListHistory } = {},
-  workspaces: { name: string; order: number }[] = [],
-) {
-  const listeners = new Set<(address: string, type: string) => void>()
-  setViMode(viMode)
-  const connState = { snapshot: { sessions: [], workspaces } }
-  const connection = {
-    refresh: () => {},
-    getState: () => connState,
-    subscribe: () => () => {},
-    onEvent: (l: (address: string, type: string) => void) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
-  } as unknown as Connection
-  await act(async () => {
-    renderThemed(
-      <WideContext.Provider value={wide}>
-        <ConfirmHost />
-        <ConnectionContext.Provider value={connection}>
-          <MemoryRouter initialEntries={["/chat-drafts/c1"]}>
-            <Routes>
-              <Route path="/epics" element={<Where />} />
-              <Route path="/agents/*" element={<Where />} />
-              <Route
-                path="*"
-                element={
-                  <ChatDraftPage
-                    id="c1"
-                    drafts={fake.client}
-                    fetchTrees={trees}
-                    fetchDefaults={async () => defaults}
-                    {...history}
-                  />
-                }
-              />
-            </Routes>
-          </MemoryRouter>
-        </ConnectionContext.Provider>
-      </WideContext.Provider>,
-    )
-  })
-  return {
-    emit: (type: string) =>
-      act(async () => {
-        for (const l of listeners) l("", type)
-      }),
-  }
-}
-const brief = () => screen.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement
 const typeBrief = (value: string) => fireEvent.change(brief(), { target: { value } })
 const wait = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
 
@@ -304,7 +177,7 @@ test("only tiers with a resolved model are offered as models", async () => {
 })
 
 test("a tier that names the default model, or another tier's model, is not listed twice", async () => {
-  claudeTiers = {
+  tierModels.claude = {
     light: "haiku",
     worker: "claude-sonnet-5-5",
     strongest: "claude-sonnet-5-5-20260101",
@@ -322,12 +195,12 @@ test("a tier that names the default model, or another tier's model, is not liste
     ])
     expect(select.value).toBe("")
   } finally {
-    claudeTiers = { worker: "opus" }
+    tierModels.claude = { worker: "opus" }
   }
 })
 
 test("a model pinned to what the default also is stays selected, once", async () => {
-  claudeTiers = { worker: "claude-sonnet-5-5" }
+  tierModels.claude = { worker: "claude-sonnet-5-5" }
   try {
     await mountOpen(fakeDrafts({ model: "claude-sonnet-5-5", effort: "" }), false, {
       model: "claude-sonnet-5-5",
@@ -337,7 +210,7 @@ test("a model pinned to what the default also is stays selected, once", async ()
     expect(Array.from(select.options).map((o) => o.value)).toEqual(["claude-sonnet-5-5"])
     expect(select.value).toBe("claude-sonnet-5-5")
   } finally {
-    claudeTiers = { worker: "opus" }
+    tierModels.claude = { worker: "opus" }
   }
 })
 
@@ -446,14 +319,14 @@ test("an unset model and effort show what the chat will launch with, never Defau
 })
 
 test("an unresolved default leaves the plain model name and shows Auto for effort", async () => {
-  claudeTiers = {}
+  tierModels.claude = {}
   try {
     await mountOpen(fakeDrafts({ model: "", effort: "" }))
     expect(chipText("Model")).toBe("Model")
     expect(chipText("Effort")).toBe("Auto")
     expect((control("Effort") as HTMLSelectElement).disabled).toBe(true)
   } finally {
-    claudeTiers = { worker: "opus" }
+    tierModels.claude = { worker: "opus" }
   }
 })
 

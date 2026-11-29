@@ -1,0 +1,137 @@
+import { act, screen } from "@testing-library/react"
+import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { vi } from "vitest"
+import type { FetchCommands } from "../commands/useCommandList"
+import { ConnectionContext, type Connection } from "../connection"
+import type { ChatDraft, ChatDraftSaveRequest, ProjectWorktrees } from "../generated/server"
+import type { ListHistory, PickChatHistory } from "../history/api"
+import { ConfirmHost } from "../shell/ConfirmHost"
+import { renderThemed } from "../ui/render"
+import { setViMode } from "../vimode"
+import { WideContext } from "../useWide"
+import type { LaunchDefaults } from "./chatDraftDefaults"
+import { ChatDraftPage } from "./ChatDraftPage"
+import type { ChatDraftOutcome, ChatDraftsClient, ChatStartOutcome } from "./chatDrafts"
+
+/** An in-memory chat draft store holding one draft, c1. */
+export function fakeDrafts(over: Partial<ChatDraft> = {}) {
+  const stored: ChatDraft = {
+    id: "c1",
+    project: "gx",
+    name: "split-auth",
+    harness: "claude",
+    model: "opus",
+    effort: "high",
+    brief: "Split the auth work out.",
+    folder: "worktree",
+    dir: "",
+    source_dir: "",
+    worktree: "split-auth-abc123",
+    worktree_path: "",
+    start_error: "",
+    revision: 3,
+    edited_at: "",
+    label: "split-auth",
+    images: [],
+    ...over,
+  }
+  const save = vi.fn(async (body: ChatDraftSaveRequest): Promise<ChatDraftOutcome> => {
+    const { id: _id, revision: _revision, ...rest } = body
+    Object.assign(stored, rest, { revision: stored.revision + 1 })
+    return { kind: "ok", draft: { ...stored } }
+  })
+  const remove = vi.fn(async (): Promise<ChatDraftOutcome> => ({ kind: "deleted" }))
+  const read = vi.fn(async (): Promise<ChatDraftOutcome> => ({ kind: "ok", draft: { ...stored } }))
+  const start = vi.fn(
+    async (): Promise<ChatStartOutcome> => ({ kind: "started", session: "sess-9" }),
+  )
+  const client: ChatDraftsClient = { create: vi.fn(async () => "c2"), read, save, remove, start }
+  return { client, read, save, remove, start, stored }
+}
+
+/** Shows where the router is, so a redirect is visible. */
+export function Where() {
+  const { pathname, state } = useLocation()
+  const s = state as { note?: string; creating?: boolean } | null
+  return (
+    <p data-testid="where">
+      {pathname} {s?.note}
+      {s?.creating ? "creating" : ""}
+    </p>
+  )
+}
+
+/** The Claude tier models the project list serves; a test replaces `claude` and restores it. */
+export const tierModels: { claude: Record<string, string> } = { claude: { worker: "opus" } }
+
+export const trees = async (): Promise<ProjectWorktrees[]> => [
+  {
+    project: "gx",
+    root: "/r/gx",
+    worktrees: ["/r/gx-wt/main", "/r/gx-wt/feature-x"],
+    tiers: {},
+    tier_models: { claude: tierModels.claude },
+  },
+  { project: "other", root: "/r/other", worktrees: [], tiers: {} },
+]
+
+export async function mount(
+  fake: ReturnType<typeof fakeDrafts>,
+  viMode = false,
+  defaults: LaunchDefaults = { model: "", effort: "" },
+  wide = true,
+  page: {
+    pickHistory?: PickChatHistory
+    listHistory?: ListHistory
+    fetchCommands?: FetchCommands
+  } = {},
+  workspaces: { name: string; order: number }[] = [],
+) {
+  const listeners = new Set<(address: string, type: string) => void>()
+  setViMode(viMode)
+  const connState = { snapshot: { sessions: [], workspaces } }
+  const connection = {
+    refresh: () => {},
+    getState: () => connState,
+    subscribe: () => () => {},
+    onEvent: (l: (address: string, type: string) => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  } as unknown as Connection
+  await act(async () => {
+    renderThemed(
+      <WideContext.Provider value={wide}>
+        <ConfirmHost />
+        <ConnectionContext.Provider value={connection}>
+          <MemoryRouter initialEntries={["/chat-drafts/c1"]}>
+            <Routes>
+              <Route path="/epics" element={<Where />} />
+              <Route path="/agents/*" element={<Where />} />
+              <Route
+                path="*"
+                element={
+                  <ChatDraftPage
+                    id="c1"
+                    drafts={fake.client}
+                    fetchTrees={trees}
+                    fetchDefaults={async () => defaults}
+                    {...page}
+                  />
+                }
+              />
+            </Routes>
+          </MemoryRouter>
+        </ConnectionContext.Provider>
+      </WideContext.Provider>,
+    )
+  })
+  return {
+    emit: (type: string) =>
+      act(async () => {
+        for (const l of listeners) l("", type)
+      }),
+  }
+}
+
+export const brief = () => screen.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement

@@ -1,8 +1,9 @@
 import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { LuPencil } from "react-icons/lu"
-import { lazy, Suspense, useEffect, useRef, useState, type ClipboardEvent } from "react"
+import { useEffect, useRef, useState, type ClipboardEvent } from "react"
 import { useNavigate, useParams } from "react-router"
 import type { FetchWorktrees } from "../agents/newSession"
+import type { FetchCommands } from "../commands/useCommandList"
 import { usePromptFocus } from "../agents/promptFocus"
 import { registerChatDraftPage } from "../shell/draftPageActions"
 import { PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
@@ -20,10 +21,10 @@ import { MascotToggle } from "../shell/MascotToggle"
 import { ChatDraftIcon } from "../shell/SidebarRows"
 import type { ViMode } from "../ui/expandable-text/types"
 import { ModeText } from "../ui/expandable-text/ModeText"
-import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
 import { TextBox } from "../ui/text-box/TextBox"
 import { useReadyWhen } from "../useReady"
 import { useViMode } from "../vimode"
+import { ChatDraftBrief } from "./ChatDraftBrief"
 import { realChatDrafts, type ChatDraftsClient } from "./chatDrafts"
 import type { FetchDefaults } from "./chatDraftDefaults"
 import { ChatDraftChips, ChatDraftCrumb, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
@@ -38,8 +39,6 @@ import { SaveIndicator } from "./SaveIndicator"
 import { useChatDraftAutosave } from "./useChatDraftAutosave"
 import { CREATING_STATE, REMOVED_NOTE, useLeaveGone } from "./useDraftLifecycle"
 
-const CodeEditor = lazy(() => import("../ui/expandable-text/CodeEditor"))
-
 interface PageProps {
   /** The draft to open; the route's `:id` by default. */
   id?: string
@@ -50,6 +49,8 @@ interface PageProps {
   fetchDefaults?: FetchDefaults
   pickHistory?: PickChatHistory
   listHistory?: ListHistory
+  /** Replaces the command list fetch, for tests. */
+  fetchCommands?: FetchCommands
 }
 
 /** The chat draft page: the brief and launch settings of a chat that does not exist yet, autosaved until Remove. */
@@ -59,6 +60,7 @@ export function ChatDraftPage({
   fetchDefaults,
   pickHistory,
   listHistory,
+  fetchCommands,
   ...props
 }: PageProps) {
   const params = useParams()
@@ -110,11 +112,10 @@ export function ChatDraftPage({
       fetchDefaults={fetchDefaults}
       pickHistory={pickHistory}
       listHistory={listHistory}
+      fetchCommands={fetchCommands}
     />
   )
 }
-
-const PLACEHOLDER = "What should the new chat start from?"
 
 function ChatDraftForm({
   drafts,
@@ -123,6 +124,7 @@ function ChatDraftForm({
   fetchDefaults,
   pickHistory = postChatPick,
   listHistory,
+  fetchCommands,
 }: {
   drafts: ChatDraftsClient
   initial: ChatDraft
@@ -130,6 +132,7 @@ function ChatDraftForm({
   fetchDefaults?: FetchDefaults
   pickHistory?: PickChatHistory
   listHistory?: ListHistory
+  fetchCommands?: FetchCommands
 }) {
   const navigate = useNavigate()
   const leaveGone = useLeaveGone(agentPath, CREATING_STATE)
@@ -298,39 +301,15 @@ function ChatDraftForm({
           overflow="hidden"
           onPaste={pasted}
         >
-          {viMode ? (
-            <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1" p="2">
-              <Suspense fallback={<Spinner />}>
-                <CodeEditor
-                  label="Brief"
-                  value={brief}
-                  onChange={edit}
-                  placeholder={PLACEHOLDER}
-                  selection={{ start: brief.length, end: brief.length }}
-                  viMode
-                  bare
-                  onSubmit={startNow}
-                  onModeChange={setViModeNow}
-                />
-              </Suspense>
-            </Box>
-          ) : (
-            <TextBox
-              kind="prose"
-              look="bare"
-              page
-              label="Brief"
-              hideLabel
-              name="chat-brief"
-              flex="1"
-              minH="0"
-              resize="none"
-              placeholder={PLACEHOLDER}
-              value={brief}
-              onChange={(e) => edit(e.currentTarget.value)}
-              onKeyDown={(e) => submitOnCmdEnter(e, startNow)}
-            />
-          )}
+          <ChatDraftBrief
+            viMode={viMode}
+            onModeChange={setViModeNow}
+            value={brief}
+            onChange={edit}
+            onSubmit={startNow}
+            target={{ project: facts.project, dir: facts.dir, harness: settings.harness }}
+            fetchCommands={fetchCommands}
+          />
           <Box flexShrink="0" px="0">
             <DraftImages state={imgs} />
           </Box>
