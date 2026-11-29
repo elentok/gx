@@ -40,10 +40,24 @@ func TestLookup_FindsARegisteredHarness(t *testing.T) {
 
 const normalEditorSettings = `{"editorMode":"normal"}`
 
+const artifactBan = "Artifact,ArtifactComments,ArtifactData"
+
+// A caller's ban keeps its tools and gains the Artifact ones, in one flag.
+func TestClaudeLaunchAndResumeBanArtifactTools(t *testing.T) {
+	opts := harness.LaunchOptions{SessionID: "s1", Args: []string{"--disallowedTools", "Bash"}}
+	resumed, _ := claude(t).Resume("conv-1", opts)
+	for name, cmd := range map[string]harness.Command{"launch": claude(t).Launch(opts), "resume": resumed} {
+		want := []string{"--disallowedTools", artifactBan + ",Bash", "--settings", normalEditorSettings}
+		if got := cmd.Args[len(cmd.Args)-len(want):]; !slices.Equal(got, want) {
+			t.Errorf("%s: args end = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestClaudeLaunch(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	cmd := claude(t).Launch(harness.LaunchOptions{SessionID: "s1", Args: []string{"--x"}, Env: []string{"FOO=bar"}})
-	if cmd.Name != "claude" || !slices.Equal(cmd.Args, []string{"--session-id", "s1", "--permission-mode", "auto", "--x", "--settings", normalEditorSettings}) {
+	if cmd.Name != "claude" || !slices.Equal(cmd.Args, []string{"--session-id", "s1", "--permission-mode", "auto", "--x", "--disallowedTools", artifactBan, "--settings", normalEditorSettings}) {
 		t.Fatalf("Launch = %s %q", cmd.Name, cmd.Args)
 	}
 	assertClaudeEnv(t, cmd.Env)
@@ -52,7 +66,7 @@ func TestClaudeLaunch(t *testing.T) {
 func TestClaudeResume(t *testing.T) {
 	t.Setenv("CLAUDECODE", "1")
 	cmd, ok := claude(t).Resume("conv-1", harness.LaunchOptions{Args: []string{"--x"}, Env: []string{"FOO=bar"}})
-	if !ok || cmd.Name != "claude" || !slices.Equal(cmd.Args, []string{"--resume", "conv-1", "--permission-mode", "auto", "--x", "--settings", normalEditorSettings}) {
+	if !ok || cmd.Name != "claude" || !slices.Equal(cmd.Args, []string{"--resume", "conv-1", "--permission-mode", "auto", "--x", "--disallowedTools", artifactBan, "--settings", normalEditorSettings}) {
 		t.Fatalf("Resume = %s %q, ok=%v", cmd.Name, cmd.Args, ok)
 	}
 	assertClaudeEnv(t, cmd.Env)
@@ -60,7 +74,7 @@ func TestClaudeResume(t *testing.T) {
 
 func TestClaudeLaunchKeepsCallerPermissionMode(t *testing.T) {
 	cmd := claude(t).Launch(harness.LaunchOptions{SessionID: "s1", Args: []string{"--permission-mode", "auto", "--x"}})
-	if !slices.Equal(cmd.Args, []string{"--session-id", "s1", "--permission-mode", "auto", "--x", "--settings", normalEditorSettings}) {
+	if !slices.Equal(cmd.Args, []string{"--session-id", "s1", "--permission-mode", "auto", "--x", "--disallowedTools", artifactBan, "--settings", normalEditorSettings}) {
 		t.Fatalf("Launch = %q", cmd.Args)
 	}
 }

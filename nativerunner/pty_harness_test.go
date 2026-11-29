@@ -97,10 +97,13 @@ func TestPty_AllowDialogsLaunchLeavesAskUserQuestionOn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, banned := range []string{"--disallowedTools", "--append-system-prompt"} {
-		if slices.Contains(cmd.Args, banned) {
-			t.Errorf("Args hold %s: %q", banned, cmd.Args)
-		}
+	if slices.Contains(cmd.Args, "--append-system-prompt") {
+		t.Errorf("Args hold --append-system-prompt: %q", cmd.Args)
+	}
+	// Only the ban every claude launch gets; the loop's tools stay usable.
+	ban := slices.Index(cmd.Args, "--disallowedTools")
+	if ban < 0 || cmd.Args[ban+1] != agentrunner.ClaudeDisallowedTools {
+		t.Errorf("want only %s banned: %q", agentrunner.ClaudeDisallowedTools, cmd.Args)
 	}
 	if joined := strings.Join(cmd.Args, " "); !strings.Contains(joined, `"tui":"fullscreen"`) {
 		t.Errorf("the caller's tui setting did not win: %q", cmd.Args)

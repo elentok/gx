@@ -294,7 +294,7 @@ func lineBoundary(out *os.File) (int64, error) {
 }
 
 func launchArgs(sessionID string, extra []string) []string {
-	return harness.WithGXSystemPrompt(agentrunner.WithLoopDisallowedTools(append([]string{
+	args := agentrunner.WithLoopDisallowedTools(append([]string{
 		"-p",
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",
@@ -302,7 +302,9 @@ func launchArgs(sessionID string, extra []string) []string {
 		"--session-id", sessionID,
 		"--permission-mode", "auto",
 		"--permission-prompt-tool", "stdio",
-	}, extra...)))
+	}, extra...))
+	// Headless runs claude itself, so the harness never adds this ban.
+	return harness.WithGXSystemPrompt(agentrunner.WithClaudeDisallowedTools(args))
 }
 
 // tail follows out.jsonl from offset and folds each complete line into the

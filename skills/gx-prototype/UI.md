@@ -113,9 +113,9 @@ Applies to a UI prototype that resolves a map ticket. The session that resolves 
 - Keep only the approved rows and states. No rejected variants.
 - Before storing, confirm the mock follows [MOCK.md](MOCK.md). When `[ -d testutil/gxfixture ]`, also run `go run ./testutil/mocklint/cmd <file>...` on the stored files. In other projects the design rubric check is the only enforcement.
 - Write the comparison pairs (or the source-only note) and the helper output into the ticket's Resolution. The one block the helper exempts is `<style data-mock-inlined>`.
-#### From an artifact
+#### From a standalone file
 
-Copy the approved rows and states from the claude.ai artifact's HTML into a new standalone file, unchanged in look. The artifact stays as it is.
+Copy the approved rows and states from the mock file into a new standalone file, unchanged in look.
 
 #### From a route
 
@@ -129,8 +129,8 @@ Either way:
 
 - Wrap each approved state in a `<section>` with `data-mock-state="<name>"` and `data-mock-width="<px>"`, drawn inside a box of that width. A mock state is one section: one name at one width. State names are unique within the file.
 - Mark each part with `data-mock-part="<kebab-name>"`, unique within its state section. The same part keeps the same name in every state.
-- The Resolution links both the stored file and the artifact.
-- The stored file is the approved mock even if someone edits the artifact later, until a map ticket approves the change.
+- The Resolution links the stored file.
+- The stored file is the approved mock until a map ticket approves a change.
 - A ticket that replaces an earlier approved look says so in its Resolution and deletes the old file.
 
 #### Render check

@@ -524,7 +524,7 @@ options:               # options only: 2 to 6 entries
     label: Replace it
 links:                 # optional, any type: buttons on the card
   - label: Open the mock
-    url: https://claude.ai/artifact/abc
+    url: https://example.com/mock.html
 ```
 
 - `yes-no` has fixed labels "Yes" and "No". It takes optional one-line `yes:` and `no:` consequences.

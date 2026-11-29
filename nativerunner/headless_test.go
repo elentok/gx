@@ -288,7 +288,7 @@ func TestHeadless_StartLaunchesDetachedClaude(t *testing.T) {
 	wantArgs := []string{
 		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--session-id", s.SessionID, "--permission-mode", "auto", "--permission-prompt-tool", "stdio",
-		"--model", "opus", "--disallowedTools", agentrunner.LoopDisallowedTools,
+		"--model", "opus", "--disallowedTools", agentrunner.ClaudeDisallowedTools + "," + agentrunner.LoopDisallowedTools,
 		"--append-system-prompt", gxharness.GXLoopPrompt,
 	}
 	if !slices.Equal(rec.Args, wantArgs) {

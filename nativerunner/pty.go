@@ -70,7 +70,7 @@ type Pty struct {
 	// ProcCap is read at each launch: the holder's process tree may grow its
 	// headroom above the process count at that moment. The zero value means no cap.
 	ProcCap proccap.Source
-	// AllowDialogs starts claude without the loop's tool ban and system prompt,
+	// AllowDialogs starts claude without the loop's tool bans and system prompt,
 	// so it may ask a person. Only the doctor sets it, to draw those dialogs.
 	AllowDialogs bool
 

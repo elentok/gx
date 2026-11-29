@@ -150,6 +150,17 @@ func WithDesignDisallowedTools(args []string) []string {
 	return withDisallowedTools(args, DesignDisallowedTools)
 }
 
+// ClaudeDisallowedTools are the tools no claude agent gx launches may use. gx
+// hosts files itself (gx files url), and the Artifact schema alone adds about
+// 13k tokens to every request of a session and its sub-agents.
+const ClaudeDisallowedTools = "Artifact,ArtifactComments,ArtifactData"
+
+// WithClaudeDisallowedTools adds ClaudeDisallowedTools to the claude ban in
+// args.
+func WithClaudeDisallowedTools(args []string) []string {
+	return withDisallowedTools(args, ClaudeDisallowedTools)
+}
+
 // withDisallowedTools merges every claude ban in args (--disallowedTools or
 // --disallowed-tools, its tools comma or space separated, or after =) into
 // one flag that starts with tools, at the first ban's place or at the end.

@@ -495,7 +495,7 @@ func TestPty_StartRecordsBothPidsAndLaunchArgs(t *testing.T) {
 	if got := strings.Count(claude.Cmdline, "--disallowedTools"); got != 1 {
 		t.Errorf("claude cmdline %q has --disallowedTools %d times, want 1", claude.Cmdline, got)
 	}
-	if want := "--disallowedTools " + agentrunner.LoopDisallowedTools; !strings.Contains(claude.Cmdline, want) {
+	if want := "--disallowedTools " + agentrunner.ClaudeDisallowedTools + "," + agentrunner.LoopDisallowedTools; !strings.Contains(claude.Cmdline, want) {
 		t.Errorf("claude cmdline %q lacks %q", claude.Cmdline, want)
 	}
 	if got := strings.Count(claude.Cmdline, "--append-system-prompt"); got != 1 {

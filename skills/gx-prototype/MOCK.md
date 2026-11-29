@@ -5,13 +5,12 @@ Use this when a prototype must look like the project's real UI. A mock that only
 ## Pick the shape
 
 - Try the in-app route first (UI.md sub-shape A or B). Run the real app and save the approved variant to one HTML file.
-- Use a standalone file only when the app cannot run or the mock is an artifact.
+- Use a standalone file only when the app cannot run.
 
 ## Take the look from the project
 
 - Find the project's own theme file, fonts, components and icons before you draw anything.
 - Never invent colors, use `system-ui` or guess a font size. Read the value from the theme.
-- The project's tokens win over the look the claude.ai artifact design skill pushes.
 - Never redraw an icon. Copy the app's own SVG or use the app's icon library.
 
 ## Check a standalone mock

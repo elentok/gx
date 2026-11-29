@@ -26,12 +26,11 @@ func TestSaveScriptAnchors(t *testing.T) {
 func TestMockGuideAnchors(t *testing.T) {
 	checkAnchors(t, "gx-prototype/MOCK.md",
 		"Try the in-app route first (UI.md sub-shape A or B)", "one HTML file",
-		"Use a standalone file only when the app cannot run or the mock is an artifact",
+		"Use a standalone file only when the app cannot run.",
 		"computed styles with the real page", "line height, disabled opacity and row heights",
 		"built from source only",
 		"Find the project's own theme file, fonts, components and icons",
 		"Never invent colors, use `system-ui` or guess a font size",
-		"The project's tokens win over the look the claude.ai artifact design skill pushes",
 		"Never redraw an icon", "switcher-snippet.html",
 		"<style data-mock-inlined>", "That is the only block the helper exempts",
 		"`?variant=` param in every project", "The `#v=` hash is only for a standalone file",
