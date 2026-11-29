@@ -348,7 +348,7 @@ Each item gives the route, its page and the page's main labels.
 - `/one-offs`: One-offs
   - heading "One-offs";
   - one row per one-off, a parent with its child rows below;
-  - "Show more" button when there are more rows;
+  - "Show 50 more" button when there are more rows;
   - opened from the Epics menu item "One-offs"
 - `/initiatives`: Initiatives (read-only list, no Start button)
   - heading "Initiatives";
@@ -427,6 +427,18 @@ Each entry below is one `test(` and says what the flow covers. The file holds th
 assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-helpers.ts`.
 
 ## Epics and design (`epics`, `design`, `design-page`, `newdesign`, `united`, `dirty-trunk`)
+
+### `oneoffs.e2e.ts`
+
+- **230. One-offs page journey**
+  - (scenario `one-offs-page`, declares one reload): from the Epics menu, the six statuses, second lines, day labels,
+    a "scheduled" row, an indented child and the header total; "Show 50 more" then matches `gx server one-offs`;
+  - a `gx server one-off` adds a row while the extra rows stay, and the Running duration moves;
+  - a different-case search for a Result word finds an aged-out one-off, whose ticket page has its Runs and no write
+    action; Back keeps the search;
+  - two picks per filter (a child without its parent is a normal row), kept over a reload; "No one-offs match." and
+    "Clear filters"; at 390px no sideways scroll, search on its own line and meta under the title; shape `empty` shows
+    "No one-offs yet.".
 
 ### `epics.e2e.ts`
 

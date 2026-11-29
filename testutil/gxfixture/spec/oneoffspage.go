@@ -168,7 +168,7 @@ func OneOffsPageScenario(shape string) (Scenario, bool) {
 	}}
 	sc.TicketLogs = map[string][]ticketlog.LogEvent{project + ":" + tickets.OneOffsEpic + "/" + logged: {
 		{TS: days(45), Type: ticketlog.EventPauseQuestion, By: "agent", Summary: "Include the global hooks?", Handoff: "The local hooks are audited."},
-		{TS: days(45).Add(time.Minute), Type: ticketlog.EventPauseClosed},
+		{TS: days(45).Add(time.Minute), Type: ticketlog.EventPauseClosed, Question: 1},
 	}}
 	return sc, true
 }
