@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/gocachegate"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/tickets"
 )
@@ -34,12 +35,7 @@ func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []stri
 	}
 	roots = append(roots, goCacheRoots(dirs)...)
 	if dataDir, err := dirs.DataDir(); err == nil {
-		for _, name := range []string{"check", "brief"} {
-			dir := filepath.Join(dataDir, name)
-			if err := os.MkdirAll(dir, 0o700); err == nil {
-				roots = append(roots, dir)
-			}
-		}
+		roots = append(roots, harness.VerificationWritableRoots(dataDir)...)
 	}
 	if dirs, err := p.idx.ProjectCache().Dirs(p.cfg().TicketStore); err == nil {
 		for _, dir := range dirs {
