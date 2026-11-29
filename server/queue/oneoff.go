@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -389,27 +388,9 @@ const (
 	OneOffsArchivedEpic = tickets.ArchivedOneOffsEpic
 )
 
-// nextOneOffNumber is above the highest in the live epic and the archived one.
-func nextOneOffNumber(projectDir string, epic *tickets.Epic) (int, error) {
-	next := 1
-	if id, err := ticketmove.NextTicketID(*epic, ""); err != nil {
-		return 0, err
-	} else if n, err := strconv.Atoi(id); err == nil {
-		next = n
-	}
-	_, archived, err := tickets.LoadOneOffs(projectDir)
-	if err != nil {
-		return 0, err
-	}
-	for _, t := range archived.Tickets {
-		next = max(next, t.Number+1)
-	}
-	return next, nil
-}
-
 // writeOneOffTicket adds the ticket to the shared one-offs epic, creating the
-// epic as a draft on the first submit. The id is above the highest in both
-// one-offs epics, so an archived number is never reused.
+// epic as a draft on the first submit. NextTicketID keeps an archived number
+// from being reused.
 func (o *OneOffs) writeOneOffTicket(projectDir, slug string, tk schema.Ticket, prompt string) (path, id string, err error) {
 	epicDir := filepath.Join(projectDir, OneOffsEpic)
 	if err := o.Host.EnsureDraftEpic(epicDir); err != nil {
@@ -420,11 +401,10 @@ func (o *OneOffs) writeOneOffTicket(projectDir, slug string, tk schema.Ticket, p
 		return "", "", err
 	}
 	defer unlock()
-	next, err := nextOneOffNumber(projectDir, epic)
+	id, err = ticketmove.NextTicketID(*epic, "")
 	if err != nil {
 		return "", "", err
 	}
-	id = fmt.Sprintf("%02d", next)
 	tk.ID = schema.TicketID(id)
 	tk.StampCreated(time.Now(), tickets.Address{Project: tickets.ProjectName(projectDir), Epic: OneOffsEpic, ID: id}.String())
 	out, err := schema.MarshalTicket(tk, "\n"+prompt+"\n")

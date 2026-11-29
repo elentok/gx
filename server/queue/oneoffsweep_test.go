@@ -21,6 +21,9 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/tickets/ticketmove"
 )
 
 func waitForFile(t *testing.T, path string, present bool) {
@@ -185,6 +188,96 @@ func TestSweep_CrashBetweenArchiveWriteAndRemovalLeavesOneCopy(t *testing.T) {
 	}
 	if blocker := servertest.ReadFile(t, filepath.Join(proj, "feature", "issues", "01-after.md")); !strings.Contains(blocker, "one-offs-archived/01") {
 		t.Errorf("blocked_by of the half-moved ticket still dangles:\n%s", blocker)
+	}
+}
+
+// An archived ticket that merely claims the live address is another ticket: the
+// sweep archives the live one beside it, and neither file nor log is lost.
+func TestSweep_ArchivedClaimOnTheSameAddressNeverDeletesTheLiveOneOff(t *testing.T) {
+	t.Parallel()
+	const claim = "\n## Resolution\n\n- original: proj:one-offs/53\n"
+	for name, c := range map[string]struct{ live, archived string }{
+		"different prompt":                 {"created_at: 2026-10-02T02:00:00Z\n---\n\nnew work\n", "created_at: 2026-10-01T02:00:00Z\n---\n\nold work\n" + claim},
+		"repeated prompt, later created":   {"created_at: 2026-10-02T02:00:00Z\n---\n\nsame work\n", "created_at: 2026-10-01T02:00:00Z\n---\n\nsame work\n" + claim},
+		"no created_at, other frontmatter": {"total_tokens: 2\n---\n\nsame work\n", "total_tokens: 1\n---\n\nsame work\n" + claim},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			proj := filepath.Join(store, "proj")
+			live := filepath.Join(proj, queue.OneOffsEpic, "issues", "53-job.md")
+			old := filepath.Join(proj, queue.OneOffsArchivedEpic, "issues", "01-job.md")
+			servertest.WriteTicket(t, store, "proj", queue.OneOffsEpic, "53", "job", "")
+			servertest.WriteTicket(t, store, "proj", queue.OneOffsArchivedEpic, "01", "job", "")
+			oldTicket := "---\nid: \"01\"\nstatus: done\ntype: prompt\noriginal_address: proj:one-offs/53\n" + c.archived
+			writeText(t, old, oldTicket)
+			writeText(t, ticketlog.LogPath(old), "old log\n")
+			writeText(t, ticketlog.LogPath(live), "new log\n")
+			writeText(t, live, "---\nid: \"53\"\nstatus: done\ntype: prompt\noriginal_address: proj:one-offs/53\n"+c.live)
+			startSweep(t, store)
+
+			waitForFile(t, live, false)
+			moved := filepath.Join(proj, queue.OneOffsArchivedEpic, "issues", "02-job.md")
+			got := servertest.ReadFile(t, moved)
+			if !strings.Contains(got, strings.Split(c.live, "\n")[0]) {
+				t.Errorf("archived copy is not the live ticket:\n%s", got)
+			}
+			if got := servertest.ReadFile(t, old); got != oldTicket {
+				t.Errorf("the older archived ticket changed:\n%s", got)
+			}
+			if got := servertest.ReadFile(t, ticketlog.LogPath(old)); got != "old log\n" {
+				t.Errorf("the older log = %q", got)
+			}
+			if got := servertest.ReadFile(t, ticketlog.LogPath(moved)); got != "new log\n" {
+				t.Errorf("the moved log = %q", got)
+			}
+		})
+	}
+}
+
+// The copy a real move writes (new id, title, completed_at, original line) is
+// recognised as the same ticket when the original is still there.
+func TestSweep_ResumesAMoveCutShortAfterTheCopyWasWritten(t *testing.T) {
+	t.Parallel()
+	for name, body := range map[string]string{
+		"plain":           "\n# 02 — Job\n\nwork\n",
+		"with resolution": "\n# 02 — Job\n\nwork\n\n## Resolution\n\n- reason: done\n",
+		"with a prompt":   "\nwork\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			proj := filepath.Join(store, "proj")
+			live := filepath.Join(proj, queue.OneOffsEpic, "issues", "02-job.md")
+			servertest.WriteTicket(t, store, "proj", queue.OneOffsEpic, "02", "job", "")
+			servertest.WriteTicket(t, store, "proj", queue.OneOffsArchivedEpic, "01", "other", "")
+			original := "---\nid: \"02\"\nstatus: done\ntype: prompt\ncreated_at: 2026-10-01T02:00:00.123456Z\noriginal_address: proj:one-offs/02\n---\n" + body
+			writeText(t, live, original)
+			addr := tickets.Address{Project: "proj", Epic: queue.OneOffsEpic, ID: "02"}
+			plan, err := ticketmove.PlanMove(proj, addr, tickets.Ticket{Identifier: "02", Path: live}, queue.OneOffsArchivedEpic, "",
+				ticketmove.MoveOpts{Archive: true, AppendOriginal: true, CompletedAt: time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ticketmove.ApplyMove(plan); err != nil {
+				t.Fatal(err)
+			}
+			writeText(t, live, original) // the crash: the original was never removed
+			startSweep(t, store)
+
+			waitForFile(t, live, false)
+			entries, err := filepath.Glob(filepath.Join(proj, queue.OneOffsArchivedEpic, "issues", "*.md"))
+			if err != nil || len(entries) != 2 {
+				t.Fatalf("archive holds %v (err %v), want the other ticket and one copy", entries, err)
+			}
+		})
+	}
+}
+
+func writeText(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
 

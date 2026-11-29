@@ -3,6 +3,7 @@ package tickets
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -14,10 +15,12 @@ const ArchivedOneOffsEpic = "one-offs-archived"
 // OneOffsEpic is where one-offs are submitted.
 const OneOffsEpic = "one-offs"
 
+const originalPrefix = "- original: "
+
 // OriginalLine is the Resolution line recording the address a ticket was moved
 // from, without a trailing newline. NamesOriginal is its matcher.
 func OriginalLine(addr Address) string {
-	return "- original: " + addr.String()
+	return originalPrefix + addr.String()
 }
 
 // NamesOriginal reports whether a ticket body's Resolution records addr as its
@@ -34,6 +37,18 @@ func IsOriginal(t Ticket, addr Address) bool {
 		return t.OriginalAddress.Has(addr.String())
 	}
 	return NamesOriginal(t.Body, addr)
+}
+
+// NamedAddresses is every address t records as an earlier one of its own: the
+// original_address field and the "- original:" Resolution lines of its moves.
+func NamedAddresses(t Ticket) []string {
+	out := slices.Clone([]string(t.OriginalAddress))
+	for line := range strings.SplitSeq(schema.Section(t.Body, "Resolution"), "\n") {
+		if addr, ok := strings.CutPrefix(strings.TrimSpace(line), originalPrefix); ok {
+			out = append(out, addr)
+		}
+	}
+	return out
 }
 
 // IsPromoted reports whether a closed follow-up's Resolution gives "promoted"

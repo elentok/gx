@@ -147,8 +147,9 @@ func (o *OneOffs) oneOffsLive(dir string, root RootRef) bool {
 
 // archiveOneOff moves one terminal one-off into the archive epic, creating the
 // epic on the first move. The archive copy is written before the original is
-// removed; a copy already there (its Resolution names addr) means an earlier
-// move was cut short, so only its leftovers are finished.
+// removed; a copy of this same ticket already there means an earlier move was
+// cut short, so only its leftovers are finished. An archived ticket that merely
+// names addr is another ticket, and this one moves beside it.
 func (o *OneOffs) archiveOneOff(projectDir string, archived tickets.Epic, addr tickets.Address, t tickets.Ticket, now time.Time) error {
 	archivePath := filepath.Join(projectDir, OneOffsArchivedEpic)
 	if err := o.Host.EnsureDraftEpic(archivePath); err != nil {
@@ -166,8 +167,15 @@ func (o *OneOffs) archiveOneOff(projectDir string, archived tickets.Epic, addr t
 		return nil
 	}
 	for _, c := range archived.Tickets {
-		if tickets.IsOriginal(c, addr) {
-			to := tickets.Address{Project: addr.Project, Epic: OneOffsArchivedEpic, ID: c.Identifier}
+		if !tickets.NamesOriginal(c.Body, addr) {
+			continue
+		}
+		to := tickets.Address{Project: addr.Project, Epic: OneOffsArchivedEpic, ID: c.Identifier}
+		isCopy, err := ticketmove.IsMovedCopy(addr, to, t.Path, c.Path)
+		if err != nil {
+			return err
+		}
+		if isCopy {
 			return ticketmove.ResumeMove(projectDir, addr, to, t.Path, c.Path)
 		}
 	}

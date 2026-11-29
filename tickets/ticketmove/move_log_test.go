@@ -118,3 +118,38 @@ func TestResumeMove_StillMovesLog(t *testing.T) {
 		t.Errorf("old ticket still there: %v", err)
 	}
 }
+
+// Two logs are two histories: neither a move nor a resume may replace one.
+func TestMove_NeverOverwritesALogAtTheDestination(t *testing.T) {
+	root := t.TempDir()
+	oldPath := filepath.Join(root, "src", "issues", "01-one.md")
+	newPath := filepath.Join(root, "dst", "issues", "01-one.md")
+	tickettest.WriteFile(t, oldPath, movedTicket)
+	tickettest.WriteFile(t, ticketlog.LogPath(oldPath), "old\n")
+	tickettest.WriteFile(t, ticketlog.LogPath(newPath), "new\n")
+	tickettest.WriteFile(t, filepath.Join(root, "dst", "issues", ".keep"), "")
+	from := tickets.Address{Project: "p", Epic: "src", ID: "01"}
+	to := tickets.Address{Project: "p", Epic: "dst", ID: "01"}
+
+	check := func(verb string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Errorf("%s succeeded over an existing log", verb)
+		}
+		for path, want := range map[string]string{ticketlog.LogPath(oldPath): "old\n", ticketlog.LogPath(newPath): "new\n", oldPath: movedTicket} {
+			if got, err := os.ReadFile(path); err != nil || string(got) != want {
+				t.Errorf("%s: %s = %q, %v; want %q", verb, path, got, err, want)
+			}
+		}
+	}
+	p, err := PlanMove(root, from, tickets.Ticket{Identifier: "01", Path: oldPath}, "dst", "", MoveOpts{})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	check("apply", ApplyMove(p))
+	if _, err := os.Stat(newPath); !os.IsNotExist(err) {
+		t.Errorf("a refused apply wrote the new ticket: %v", err)
+	}
+	tickettest.WriteFile(t, newPath, movedTicket)
+	check("resume", ResumeMove(root, from, to, oldPath, newPath))
+}

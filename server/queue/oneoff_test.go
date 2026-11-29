@@ -428,3 +428,20 @@ func TestOneOff_RunNowAndRawBodyWriteNoScheduledFor(t *testing.T) {
 		t.Errorf("raw body set scheduled_for:\n%s", raw)
 	}
 }
+
+// A number an archived ticket names as its one-off address is spent, even though
+// no file in either epic carries it.
+func TestOneOff_NumberIsAboveArchivedOriginalAddresses(t *testing.T) {
+	t.Parallel()
+	h, repo := rigs.StartOneOffHarness(t)
+	servertest.WriteTicketWith(t, h.TicketStore, "proj", queue.OneOffsArchivedEpic, "01", "a",
+		servertest.TicketOpts{Type: "prompt", Status: "done", OriginalAddress: "proj:one-offs/53"})
+
+	res, err := h.Client.Queue.OneOff(context.Background(), wire.OneOffRequest{Prompt: "next", Cwd: repo})
+	if err != nil || res.Refused {
+		t.Fatalf("one-off: %+v, %v", res, err)
+	}
+	if res.Address != "proj:one-offs/54" {
+		t.Fatalf("address = %q, want proj:one-offs/54", res.Address)
+	}
+}

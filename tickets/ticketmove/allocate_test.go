@@ -344,3 +344,32 @@ func TestLockEpic_SerializesConcurrentAllocation(t *testing.T) {
 		t.Fatalf("expected %d unique IDs, got %d", n, len(seen))
 	}
 }
+
+// Every allocator of a one-offs ticket skips the numbers the archive has spent:
+// its own ids, and the one-off addresses its tickets name as their original,
+// by field or by Resolution line.
+func TestNextTicketID_OneOffsSkipsArchivedNumbers(t *testing.T) {
+	for name, c := range map[string]struct{ frontmatter, body, want string }{
+		"archived id":     {"", "", "08"},
+		"original field":  {"original_address: p:one-offs/53\n", "", "54"},
+		"original list":   {"original_address: [p:follow-ups/90, p:one-offs/54]\n", "", "55"},
+		"resolution line": {"original_address: p:follow-ups/90\n", "## Resolution\n\n- original: p:one-offs/60\n", "61"},
+		"fork address":    {"original_address: p:one-offs/53a\n", "", "54"},
+		"other epic only": {"original_address: p:follow-ups/90\n", "", "08"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			tickettest.WriteFile(t, filepath.Join(root, tickets.OneOffsEpic, "issues", "02-live.md"), "---\nid: \"02\"\nstatus: open\ntype: prompt\n---\n")
+			tickettest.WriteFile(t, filepath.Join(root, tickets.ArchivedOneOffsEpic, "issues", "07-old.md"),
+				"---\nid: \"07\"\nstatus: done\ntype: prompt\n"+c.frontmatter+"---\n\n"+c.body)
+			epic, unlock, err := LoadLockedEpic(filepath.Join(root, tickets.OneOffsEpic))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer unlock()
+			if got, err := NextTicketID(*epic, ""); err != nil || got != c.want {
+				t.Fatalf("NextTicketID = %q, %v; want %q", got, err, c.want)
+			}
+		})
+	}
+}

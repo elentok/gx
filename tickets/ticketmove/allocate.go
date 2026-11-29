@@ -114,21 +114,33 @@ func LoadLockedEpic(epicPath string) (epic *tickets.Epic, unlock func(), err err
 var parentIDRe = regexp.MustCompile(`^(\d{2,})([a-z]?)(\d*)$`)
 
 // NextTicketID computes the next ticket ID to allocate within epic, given an
-// optional parent. It is a pure computation over epic.Tickets (as already
-// loaded, e.g. by Load) — callers needing atomicity across concurrent
-// processes must reload the epic and call this while holding LockEpic.
+// optional parent. It computes over epic.Tickets (as already loaded, e.g. by
+// Load) — callers needing atomicity across concurrent processes must reload
+// the epic and call this while holding LockEpic.
 //
 // parent == "": the next flat sibling number, e.g. "04" after "01".."03".
 // parent is a bare number (e.g. "12"): the next lettered child, "12a" then
 // "12b". parent has a letter (e.g. "12b" or, past its own trailing digits,
 // "12b1"): the next number under that letter, "12b1" then "12b2" — both
 // spellings of the same lettered ancestor converge on the same next ID.
+//
+// A flat id in the one-offs epic is also above every number the archive has
+// spent, which is read from disk.
 func NextTicketID(epic tickets.Epic, parent string) (string, error) {
 	if parent == "" {
 		max := 0
 		for _, t := range epic.Tickets {
 			if t.Number > max {
 				max = t.Number
+			}
+		}
+		if epic.Name == tickets.OneOffsEpic && epic.Path != "" {
+			spent, err := spentOneOffNumber(filepath.Dir(epic.Path))
+			if err != nil {
+				return "", err
+			}
+			if spent > max {
+				max = spent
 			}
 		}
 		return fmt.Sprintf("%02d", max+1), nil
@@ -233,4 +245,32 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 		}
 	}
 	return max + 1
+}
+
+// spentOneOffNumber is the highest one-off number the project's archive holds:
+// an archived ticket's own id, or a one-off address it names as an earlier one.
+// An address stays answerable after its ticket moved, so it is never reused.
+func spentOneOffNumber(projectDir string) (int, error) {
+	_, archived, err := tickets.LoadOneOffs(projectDir)
+	if err != nil {
+		return 0, fmt.Errorf("reading archived one-off numbers: %w", err)
+	}
+	highest := 0
+	for _, t := range archived.Tickets {
+		highest = max(highest, t.Number)
+		for _, named := range tickets.NamedAddresses(t) {
+			a, err := tickets.ParseAddress(named, tickets.AddressContext{})
+			if err != nil || a.Epic != tickets.OneOffsEpic {
+				continue
+			}
+			if m := parentIDRe.FindStringSubmatch(a.ID); m != nil {
+				n, err := strconv.Atoi(m[1])
+				if err != nil {
+					return 0, fmt.Errorf("one-off number in %s: %w", named, err)
+				}
+				highest = max(highest, n)
+			}
+		}
+	}
+	return highest, nil
 }
