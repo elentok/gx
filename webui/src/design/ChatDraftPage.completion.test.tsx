@@ -437,10 +437,10 @@ describe("folder", () => {
   const saveWait = () => act(async () => void vi.advanceTimersByTime(800))
 
   /** A source draft on a fake clock with the menu open, whose saves resolve the folder as the server does. */
-  async function openSource() {
+  async function openSource(over: Partial<ChatDraft> = {}) {
     vi.useFakeTimers()
     const fetchCommands = byDir()
-    const opened = await open({ dir: "/r/src" }, { fetchCommands })
+    const opened = await open({ dir: "/r/src", ...over }, { fetchCommands })
     const plain = opened.fake.save.getMockImplementation()!
     opened.fake.save.mockImplementation(async (body) => {
       if (body.folder === "source" || body.project) {
@@ -542,6 +542,16 @@ describe("folder", () => {
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Load theirs" })))
     await typeAt("/")
     expect(rowNames()).toEqual(["/in-theirs-made"])
+  })
+
+  test("a conflict still shows the server's worktree in the Start note", async () => {
+    const { fake, emit } = await openSource({ start_error: "harness not found" })
+    fake.save.mockResolvedValueOnce({ kind: "conflict" })
+    pick("Folder", "feature-x")
+    await saveWait()
+    fake.stored.worktree_path = "/work/theirs-made"
+    await emit(EventChatDraftsChanged)
+    expect(screen.getByText(/Start made a worktree at \/work\/theirs-made/)).toBeTruthy()
   })
 
   test.each<[string, FetchWorktrees, RegExp]>([

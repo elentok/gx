@@ -2,9 +2,9 @@ import { Box, Spinner } from "@chakra-ui/react"
 import { lazy, Suspense, useRef } from "react"
 import type { FetchCommands, ProjectTarget } from "../commands/useCommandList"
 import { useCompletion, type CompletionConfig } from "../commands/useCompletion"
-import type { ChatDraft } from "../generated/server"
 import { readBriefLine } from "./briefLine"
 import type { Trees } from "./ChatDraftSettings"
+import type { StartFolder } from "./useChatDraftAutosave"
 import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
 import type { CodeEditorHandle, ViMode } from "../ui/expandable-text/types"
 import { TextBox } from "../ui/text-box/TextBox"
@@ -31,7 +31,7 @@ interface Props {
  * source or trunk folder into `dir`; only a worktree not yet made has none, so it reads the root.
  */
 export function briefCommands(
-  saved: ChatDraft,
+  saved: StartFolder,
   harness: string,
   { trees, status }: Trees,
 ): Pick<Props, "target" | "forced"> {

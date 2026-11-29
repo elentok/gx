@@ -138,6 +138,7 @@ function ChatDraftForm({
   const leaveGone = useLeaveGone(agentPath, CREATING_STATE)
   const {
     facts,
+    startFolder,
     brief,
     edit,
     settings,
@@ -312,7 +313,7 @@ function ChatDraftForm({
             value={brief}
             onChange={edit}
             onSubmit={startNow}
-            {...briefCommands(facts, settings.harness, { trees, status: treesStatus })}
+            {...briefCommands(startFolder, settings.harness, { trees, status: treesStatus })}
             fetchCommands={fetchCommands}
             card={card}
           />

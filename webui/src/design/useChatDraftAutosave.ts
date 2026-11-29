@@ -45,6 +45,8 @@ const folderOf = ({ project, folder, dir, worktree_path }: ChatDraft) => ({
   worktree_path,
 })
 
+export type StartFolder = ReturnType<typeof folderOf>
+
 /**
  * `editing` saves; `starting` is a Start in flight, which saves nothing; `finished` is Remove, or a
  * gone draft, having taken the draft over.
@@ -66,6 +68,8 @@ export function useChatDraftAutosave({
   onGone: (started?: string) => void
 }) {
   const [facts, setFacts] = useState(initial)
+  // Held during a conflict, while `facts` keeps following the server.
+  const [startFolder, setStartFolder] = useState(() => folderOf(initial))
   const [brief, setBrief] = useState(initial.brief)
   const [status, setStatus] = useState<ChatSaveStatus>("saved")
   const [banner, setBanner] = useState(false)
@@ -98,6 +102,12 @@ export function useChatDraftAutosave({
     goneNow.current(started)
   }
 
+  /** Takes a draft this page saved or loaded, so the start folder moves with it. */
+  const accept = (draft: ChatDraft) => {
+    setFacts(draft)
+    setStartFolder(folderOf(draft))
+  }
+
   /** Saves the brief; false when it did not settle. */
   const persist = async () => {
     if (phase.current !== "editing") return
@@ -128,7 +138,7 @@ export function useChatDraftAutosave({
     if (phase.current !== "editing" || gen !== startGen.current) return
     if (res.kind === "ok") {
       Object.assign(s, { revision: res.draft.revision, text, settings: sent })
-      setFacts(res.draft)
+      accept(res.draft)
       setStatus("saved")
     } else if (res.kind === "conflict") {
       blocked.current = true
@@ -174,7 +184,7 @@ export function useChatDraftAutosave({
       latestSettings.current = theirSettings
       setBrief(theirs.brief)
       setSettings(theirSettings)
-      setFacts(theirs)
+      accept(theirs)
       setStatus("restored")
       resume()
     },
@@ -200,7 +210,7 @@ export function useChatDraftAutosave({
       latestSettings.current = { ...latestSettings.current, name: picked.name }
       setBrief(picked.brief)
       setSettings(latestSettings.current)
-      setFacts(picked)
+      accept(picked)
       setStatus("restored")
     },
   })
@@ -218,13 +228,9 @@ export function useChatDraftAutosave({
         .then((res) => {
           if (phase.current === "finished") return
           if (res.kind === "ok") {
+            setFacts((was) => ({ ...res.draft, brief: was.brief }))
             // Until the person settles a conflict, the page keeps the folder it last saved.
-            const held = blocked.current
-            setFacts((was) => ({
-              ...res.draft,
-              ...(held ? folderOf(was) : {}),
-              brief: was.brief,
-            }))
+            if (!blocked.current) setStartFolder(folderOf(res.draft))
           } else if (res.kind === "gone" && phase.current !== "starting")
             latestFns.current.leaveGone(res.started)
         })
@@ -318,6 +324,7 @@ export function useChatDraftAutosave({
           settings: settingsOf(again.draft),
         })
         setFacts((was) => ({ ...again.draft, brief: was.brief }))
+        setStartFolder(folderOf(again.draft))
         // Words typed during Start save against the re-read revision.
         endStart()
         if (dirty()) flush()
@@ -332,6 +339,7 @@ export function useChatDraftAutosave({
 
   return {
     facts,
+    startFolder,
     brief,
     edit,
     settings,
