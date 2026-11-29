@@ -57,7 +57,7 @@ above the design chat.
 31. As a person, I want the Stats page to count aged-out one-offs, so that age-out changes no number.
 32. As a person, I want a ticket blocked by a one-off to stay unblocked after that blocker ages out, so that age-out never stops my work.
 33. As a person, I want the Epics page's Finished cards and Recently finished to keep listing done one-offs that have not aged out, dated by when they finished, so that finishing work still shows up.
-59. As a person, I want pause and relaunch refused on a cancelled one-off, as on a done one, so that finished work does not start again.
+59. As a person, I want pause, relaunch and `gx tickets set --status` refused on a done or cancelled one-off, so that finished work does not start again.
 60. As a person using the TUI, I want the queue header's done and total counts to leave out finished one-offs, so that they show current work.
 
 ### Retro links
@@ -120,6 +120,8 @@ names, the migration step name) are the implementer's choice.
   for that, apart from the sweep above and the readers of aged-out one-offs below:
   - Cancel refuses a `done` or `cancelled` one-off, in the web and the CLI.
   - Pause and relaunch refuse a `cancelled` one-off, with the same kind of reason as a `done` one.
+  - `gx tickets set --status`, in the address and file-path forms, refuses to move a `done` or
+    `cancelled` one-off to `draft` or `open`.
   - The live one-off cards skip finished tickets, also while the one-offs root stays queued.
   - The Progress chat message and the TUI queue header leave finished one-offs out of their done and
     total counts.
@@ -353,6 +355,7 @@ Archive during a Retro (story 58)
 Finished one-offs that stay (stories 59 and 60)
 
 - `gx server tickets pause demo:one-offs/<CANCELLED> --reason x` and `gx server tickets retry demo:one-offs/<CANCELLED>`: each non-zero, and the file is unchanged. A Go test covers the relaunch route.
+- `gx tickets set demo:one-offs/<DONE> --status open`, the same with `draft` on `<CANCELLED>`, and the file-path form: each non-zero, and the file is unchanged.
 - Go tests cover the TUI queue header counts and the Progress chat message with finished one-offs.
 
 **Mock states**
