@@ -106,7 +106,8 @@ names, the migration step name) are the implementer's choice.
   these folders. The layout keeps the two source epics apart, because both can hold the same ticket
   id.
 - The 30 days count from the stored done or cancelled time. When a finished one-off has no such
-  time, the sweep stamps it when it first sees the ticket. When it has no creation time, the sweep
+  time, the sweep stamps it when it first sees the ticket. An old done ticket with only
+  `completed_at` gets that time as its done time. When it has no creation time, the sweep
   uses the finish time for it.
 - A family is a one-off and all its descendants. It moves when every member is finished for 30 days.
   Each member goes to the folder of its own creation month.
@@ -129,8 +130,8 @@ names, the migration step name) are the implementer's choice.
   - Finished cards and Recently finished date a done one-off by its done time, with `completed_at`
     as the fallback for old archived ones, never by file time. A cancelled one never counts. An
     aged-out one is in neither list.
-- The TUI queue header counts and the Progress chat message already leave finished one-offs out. They
-  need no code change, only Go tests that pin this.
+- The TUI queue header counts and the Progress chat message must leave finished one-offs out. The
+  Progress chat message counts done and cancelled tickets today, so it needs a fix. Go tests pin both.
 - The `one-offs` epic page now lists finished one-offs in its Done group until they age out, and its
   counts, agent time and cost include them.
 
@@ -202,7 +203,8 @@ names, the migration step name) are the implementer's choice.
   the status and the stamp under the lock that archive's check holds.
 - Every status that blocks can be cancelled from the Retro's ticket page. For that, the page also
   offers Cancel on a `draft` one-off and on one shown as error. The server's cancel already accepts
-  both.
+  both. A ticket file gx can't parse gets no Cancel: it can't be rewritten, and it has no Retro key,
+  so it blocks no archive.
 - The cleanup report gives an epic whose Retro blocks archive no Archive action. It gives the same
   reason and the Retro's address, and the Cleanup page shows them with a link to the Retro's ticket
   page.
@@ -212,7 +214,8 @@ names, the migration step name) are the implementer's choice.
 - One new migration step repairs live and archived epics. A link is broken when `evolve_ticket`
   points to a ticket whose dedupe key is not that epic's own Retro key, or one the web cannot open.
   Targets under `.archive`, missing targets and ambiguous old addresses are unopenable. Old addresses
-  that resolve through `original_address` are fine.
+  that resolve through `original_address` are fine. For an archived epic renamed on a name clash,
+  the key with its old name also counts as its own.
 - The step removes `evolve_ticket`, and `evolve_skipped` if present, and keeps `evolved_at`. The
   epic then shows nothing and `gx evolve all` does not offer it again. It restores no ticket. A
   second run changes nothing.
@@ -295,11 +298,11 @@ Search, filters and live updates (stories 14 to 19)
 - Run: the new flow: a different-case search for the Result-only word of an aged-out one-off, two picks in each filter, reload keeps the URL's filters, `gx server one-off "ping" --project demo` adds a row with the extra rows still loaded, "Clear filters", then shape `empty`.
 - `gx server one-offs --search <WORD> --project demo --project scratch --status done --json`: only matching rows, and the total matches.
 
-Phone (story 20)
+Phone (stories 20 to 20)
 
 - Run: the new flow at 390px, no sideways scroll. Mock states `list-phone`.
 
-CLI verb (story 21)
+CLI verb (stories 21 to 21)
 
 - `gx server one-offs`: exit 0, one line per row. `--help` lists `--search`, `--project`, `--type`, `--status`, `--limit` and `--json`.
 
@@ -338,7 +341,7 @@ Archived and Design page links (stories 40 to 40, 42 to 44)
 
 - Run: "Bulk actions" Archive part, updated for the new buttons, plus a step on `retro-links` for the archived Design; the design-page flows extended for the Retro step, its mark, 100% progress, the phone steps sheet at 390px, and a label change after `gx server tickets cancel <queued retro>` with no reload.
 
-Retro link repair (story 45)
+Retro link repair (stories 45 to 45)
 
 - On `retro-links`, after start, `gx server epics detail` shows no Retro for each broken seed; each epic file keeps `evolved_at` and has no `evolve_ticket`; a good link through an old address remains. `gx tickets migrate "$(gx tickets root)" --dry-run` reports no further change to a Retro field.
 
@@ -358,16 +361,16 @@ Archived map, image row and phone (stories 55 to 57)
 - Run: the new "Map page" flow on the archived Design: plain-text links and archived targets; the Design page has no image row; 390px has one column and no sideways scroll. Mock states `map-page-phone`.
 - `gx designs images list demo:<archived map>`: exit 0, lists the images.
 
-Archive during a Retro (story 58)
+Archive during a Retro (stories 58 to 58)
 
 - On `retro-links`, `gx server epics archive demo:<epic with queued Retro> --yes`: non-zero, the reason names the Retro, and the epic is still live. After `gx server tickets cancel <that Retro>`, the same command succeeds and `archived-detail` shows "skipped". Go tests cover running and needs you, both halves of a Design, and an archive tried between the finish and the stamp, for a run that ends and for a cancel.
 
-Cancel button and Cleanup page (stories 61 and 62)
+Cancel button and Cleanup page (stories 61 to 62)
 
 - Run: 198 stays green. 50, extended on `retro-links`, opens the draft Retro's ticket page, cancels it with the button, and then archives its epic. A vitest covers the button on a draft and on an error one-off.
 - `gx server cleanup --project demo --json` on `retro-links`: the epic with the queued Retro has no archive action and gives the reason and the Retro's address. A vitest covers the page's reason and link.
 
-Finished one-offs that stay (story 59)
+Finished one-offs that stay (stories 59 to 59)
 
 - `gx server tickets pause demo:one-offs/<CANCELLED> --reason x` and `gx server tickets retry demo:one-offs/<CANCELLED>`: each non-zero, and the file is unchanged. A Go test covers the relaunch route.
 - `gx tickets set demo:one-offs/<DONE> --status open`, the same with `draft` on `<CANCELLED>`, and the file-path form: each non-zero, and the file is unchanged.
