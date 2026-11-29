@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
@@ -151,7 +152,7 @@ func ensureArchiveEpic(dirs config.Dirs, root, followUpsPath string) (bool, erro
 	if tickets.IsMapEpic(followUpsPath) {
 		kind = tickets.KindMap
 	}
-	_, err = tickets.CreateEpic(records, root, tickets.ArchivedFollowUpsEpic, tickets.EpicFields{Kind: kind, Status: string(schema.StatusDraft)}, "")
+	_, err = epicwrite.CreateEpic(records, root, tickets.ArchivedFollowUpsEpic, epicwrite.EpicFields{Kind: kind, Status: string(schema.StatusDraft)}, "")
 	return err == nil, err
 }
 

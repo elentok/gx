@@ -1,6 +1,9 @@
 package tickets
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -20,8 +23,38 @@ const KindBacklog = "backlog"
 // and is never scheduled or queued. Its kind never changes.
 const KindInitiative = "initiative"
 
+// KindLoop is the ticket.md `kind:` of an epic the scheduler runs.
+const KindLoop = "loop"
+
+// ImplEpicSuffix names a map's implementation epic: <map>-impl.
+const ImplEpicSuffix = "-impl"
+
+// ImplEpicPath is where a map's <map>-impl epic lives.
+func ImplEpicPath(root, mapName string) string {
+	return filepath.Join(root, mapName+ImplEpicSuffix)
+}
+
 // MaxBacklogs is the most live backlog epics one project may have.
 const MaxBacklogs = 12
+
+// BacklogNames lists the live backlog epics under projectDir; dot directories such
+// as .archive are skipped. A missing projectDir has none.
+func BacklogNames(projectDir string) ([]string, error) {
+	entries, err := os.ReadDir(projectDir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var names []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && IsBacklogEpic(filepath.Join(projectDir, e.Name())) {
+			names = append(names, e.Name())
+		}
+	}
+	return names, nil
+}
 
 // The epics a person files follow-ups into, live and archived. Neither is
 // schedulable work, so neither can be queued.

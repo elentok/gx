@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
@@ -591,7 +592,7 @@ func createMap(conversationsDir, dir, slug, idea string, images []string) error 
 			fmt.Fprintf(&body, "%s\n", filepath.Join(imagesDir, filepath.Base(src)))
 		}
 	}
-	epicPath, err := tickets.CreateEpic(conversationsDir, dir, slug, tickets.EpicFields{Kind: tickets.KindMap, Status: string(schema.StatusOpen)}, body.String())
+	epicPath, err := epicwrite.CreateEpic(conversationsDir, dir, slug, epicwrite.EpicFields{Kind: tickets.KindMap, Status: string(schema.StatusOpen)}, body.String())
 	if err != nil {
 		return err
 	}
@@ -600,7 +601,7 @@ func createMap(conversationsDir, dir, slug, idea string, images []string) error 
 		return err
 	}
 	step := string(tickets.StepChart)
-	return tickets.UpdateEpicFields(filepath.Join(epicPath, "ticket.md"), tickets.EpicUpdate{DesignStep: &step})
+	return epicwrite.UpdateEpicFields(filepath.Join(epicPath, "ticket.md"), epicwrite.EpicUpdate{DesignStep: &step})
 }
 
 func copyImages(srcs []string, dest string) error {

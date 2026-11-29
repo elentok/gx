@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/repair"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -190,7 +191,7 @@ func newTicketsSetCmd(d Deps) *cobra.Command {
 	cmd.Flags().String("destination-unconfirmed", "", "epic only: set destination_unconfirmed (true/false)")
 	cmd.Flags().String("design-step", "", "map epic only: set design_step ("+strings.Join(tickets.DesignStepNames(), ", ")+")")
 	cmd.Flags().Bool("allow-backward", false, "map epic only: allow --design-step to move to an earlier step")
-	for _, field := range tickets.EpicServerStamped {
+	for _, field := range epicwrite.EpicServerStamped {
 		flag := strings.ReplaceAll(field, "_", "-")
 		cmd.Flags().String(flag, "", "refused: "+field+" is server-stamped")
 		_ = cmd.Flags().MarkHidden(flag)
@@ -208,7 +209,7 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	epicDir := filepath.Dir(path)
 	// Nothing completes a map by itself unless a -impl epic appears, so a person may.
 	handCompletable := tickets.IsMapEpic(epicDir)
-	for _, field := range tickets.EpicServerStamped {
+	for _, field := range epicwrite.EpicServerStamped {
 		if field == "completed_at" && handCompletable {
 			continue
 		}
@@ -218,7 +219,7 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	}
 
 	var (
-		update  tickets.EpicUpdate
+		update  epicwrite.EpicUpdate
 		changed []string
 	)
 	if c.Flags().Changed("kind") {
@@ -278,7 +279,7 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	if len(changed) == 0 {
 		return fmt.Errorf("%s: an epic takes --kind, --status, --destination-unconfirmed and --blocked-by (a map also --design-step and --completed-at)", ticketref.TicketLabel(path))
 	}
-	if err := tickets.UpdateEpicFields(path, update); err != nil {
+	if err := epicwrite.UpdateEpicFields(path, update); err != nil {
 		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
 	}
 	pingLabels(dial, ticketref.TicketLabel(path))

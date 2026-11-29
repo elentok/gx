@@ -1,4 +1,4 @@
-package tickets
+package epicwrite
 
 import (
 	"os"
@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/tickets"
 )
 
 func TestCreateEpic_WaitsForProjectMigration(t *testing.T) {
@@ -13,24 +15,10 @@ func TestCreateEpic_WaitsForProjectMigration(t *testing.T) {
 		project := filepath.Join(root, "proj")
 		writeFile(t, filepath.Join(project, "project.json"), "{}")
 		return project, func() error {
-			_, err := CreateEpic(t.TempDir(), project, "new-epic", EpicFields{Kind: KindLoop}, "")
+			_, err := CreateEpic(t.TempDir(), project, "new-epic", EpicFields{Kind: tickets.KindLoop}, "")
 			return err
 		}
 	})
-}
-
-func TestBacklogNames_ListsLiveBacklogsOnly(t *testing.T) {
-	root := t.TempDir()
-	for name, kind := range map[string]string{"ideas": "backlog", "work": "loop", "plan": "map", ".archive/old": "backlog"} {
-		writeFile(t, filepath.Join(root, name, "ticket.md"), "---\nkind: "+kind+"\nstatus: open\n---\n# x\n")
-	}
-	got, err := BacklogNames(root)
-	if err != nil || len(got) != 1 || got[0] != "ideas" {
-		t.Errorf("BacklogNames = %v, %v, want [ideas]", got, err)
-	}
-	if got, err := BacklogNames(filepath.Join(root, "missing")); err != nil || len(got) != 0 {
-		t.Errorf("missing dir = %v, %v, want none", got, err)
-	}
 }
 
 func TestParseEpicFields_RefusesPRFields(t *testing.T) {
@@ -47,30 +35,30 @@ func TestCreateEpic_ThirteenthBacklogRefusesAndWritesNothing(t *testing.T) {
 	conv := t.TempDir()
 	// Maps, loops and archived backlogs do not count toward the cap.
 	for _, name := range []string{"m", "l"} {
-		kind := KindMap
+		kind := tickets.KindMap
 		if name == "l" {
-			kind = KindLoop
+			kind = tickets.KindLoop
 		}
 		if _, err := CreateEpic(conv, root, name, EpicFields{Kind: kind, Status: "open"}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
 	writeFile(t, filepath.Join(root, ".archive", "old", "ticket.md"), "---\nkind: backlog\nstatus: open\n---\n# old\n")
-	for i := 0; i < MaxBacklogs; i++ {
+	for i := 0; i < tickets.MaxBacklogs; i++ {
 		name := "backlog-" + string(rune('a'+i))
-		if _, err := CreateEpic(conv, root, name, EpicFields{Kind: KindBacklog, Status: "open"}, ""); err != nil {
+		if _, err := CreateEpic(conv, root, name, EpicFields{Kind: tickets.KindBacklog, Status: "open"}, ""); err != nil {
 			t.Fatalf("backlog %d: %v", i+1, err)
 		}
 	}
 
-	_, err := CreateEpic(conv, root, "one-too-many", EpicFields{Kind: KindBacklog, Status: "open"}, "")
+	_, err := CreateEpic(conv, root, "one-too-many", EpicFields{Kind: tickets.KindBacklog, Status: "open"}, "")
 	if err == nil || !strings.Contains(err.Error(), "backlogs") {
 		t.Fatalf("err = %v, want the backlog-limit refusal", err)
 	}
 	if _, statErr := os.Stat(filepath.Join(root, "one-too-many")); statErr == nil {
 		t.Error("refusal wrote an epic directory")
 	}
-	if _, err := CreateEpic(conv, root, "another-loop", EpicFields{Kind: KindLoop}, ""); err != nil {
+	if _, err := CreateEpic(conv, root, "another-loop", EpicFields{Kind: tickets.KindLoop}, ""); err != nil {
 		t.Errorf("a loop at the backlog cap: %v", err)
 	}
 }
@@ -78,14 +66,14 @@ func TestCreateEpic_ThirteenthBacklogRefusesAndWritesNothing(t *testing.T) {
 func TestCreateEpic_InitiativeKind(t *testing.T) {
 	root := t.TempDir()
 	conv := t.TempDir()
-	if _, err := CreateEpic(conv, root, "flag", EpicFields{Kind: KindInitiative, Status: "open"}, ""); err != nil {
+	if _, err := CreateEpic(conv, root, "flag", EpicFields{Kind: tickets.KindInitiative, Status: "open"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := CreateEpic(conv, root, "body", EpicFields{Status: "open"}, "---\nkind: initiative\n---\n# x\n"); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"flag", "body"} {
-		e := LoadEpicTicketMD(filepath.Join(root, name))
+		e := tickets.LoadEpicTicketMD(filepath.Join(root, name))
 		if !e.IsInitiative || e.IsMap || e.IsBacklog || e.HoldsLoopWork() {
 			t.Errorf("%s: IsInitiative=%v IsMap=%v IsBacklog=%v HoldsLoopWork=%v", name, e.IsInitiative, e.IsMap, e.IsBacklog, e.HoldsLoopWork())
 		}
@@ -96,33 +84,17 @@ func TestCreateEpic_InitiativeKind(t *testing.T) {
 	}
 }
 
-func TestEpic_IsPlanEpic(t *testing.T) {
-	for name, tc := range map[string]struct {
-		epic Epic
-		want bool
-	}{
-		"backlog":    {Epic{IsBacklog: true}, true},
-		"initiative": {Epic{IsInitiative: true}, true},
-		"map":        {Epic{IsMap: true}, false},
-		"plain":      {Epic{}, false},
-	} {
-		if got := tc.epic.IsPlanEpic(); got != tc.want {
-			t.Errorf("%s: IsPlanEpic = %v, want %v", name, got, tc.want)
-		}
-	}
-}
-
 func TestCreateEpic_MapInitiativeAndMilestone(t *testing.T) {
 	root := t.TempDir()
 	conv := t.TempDir()
-	if _, err := CreateEpic(conv, root, "m1", EpicFields{Kind: KindMap, Initiative: "x", Milestone: "y"}, ""); err != nil {
+	if _, err := CreateEpic(conv, root, "m1", EpicFields{Kind: tickets.KindMap, Initiative: "x", Milestone: "y"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := CreateEpic(conv, root, "m2", EpicFields{Kind: KindMap}, "---\ninitiative: x\nmilestone: y\n---\n# m\n"); err != nil {
+	if _, err := CreateEpic(conv, root, "m2", EpicFields{Kind: tickets.KindMap}, "---\ninitiative: x\nmilestone: y\n---\n# m\n"); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"m1", "m2"} {
-		e := LoadEpicTicketMD(filepath.Join(root, name))
+		e := tickets.LoadEpicTicketMD(filepath.Join(root, name))
 		if e.Initiative != "x" || e.Milestone != "y" {
 			t.Errorf("%s: initiative=%q milestone=%q", name, e.Initiative, e.Milestone)
 		}
@@ -132,11 +104,11 @@ func TestCreateEpic_MapInitiativeAndMilestone(t *testing.T) {
 		fields EpicFields
 		body   string
 	}{
-		{"conflict", EpicFields{Kind: KindMap, Initiative: "a"}, "---\ninitiative: b\n---\n"},
-		{"loop", EpicFields{Kind: KindLoop, Milestone: "y"}, ""},
-		{"backlog", EpicFields{Kind: KindBacklog, Initiative: "x"}, ""},
-		{"initiative", EpicFields{Kind: KindInitiative, Milestone: "y"}, ""},
-		{"body-loop", EpicFields{Kind: KindLoop}, "---\ninitiative: x\n---\n"},
+		{"conflict", EpicFields{Kind: tickets.KindMap, Initiative: "a"}, "---\ninitiative: b\n---\n"},
+		{"loop", EpicFields{Kind: tickets.KindLoop, Milestone: "y"}, ""},
+		{"backlog", EpicFields{Kind: tickets.KindBacklog, Initiative: "x"}, ""},
+		{"initiative", EpicFields{Kind: tickets.KindInitiative, Milestone: "y"}, ""},
+		{"body-loop", EpicFields{Kind: tickets.KindLoop}, "---\ninitiative: x\n---\n"},
 	}
 	for _, tc := range refusals {
 		if _, err := CreateEpic(conv, root, "r-"+tc.name, tc.fields, tc.body); err == nil {
@@ -151,12 +123,12 @@ func TestCreateEpic_MapInitiativeAndMilestone(t *testing.T) {
 func TestUpdateEpicFields_InitiativeKindNeverChanges(t *testing.T) {
 	root := t.TempDir()
 	conv := t.TempDir()
-	for name, kind := range map[string]string{"ini": KindInitiative, "lp": KindLoop} {
+	for name, kind := range map[string]string{"ini": tickets.KindInitiative, "lp": tickets.KindLoop} {
 		if _, err := CreateEpic(conv, root, name, EpicFields{Kind: kind, Status: "open"}, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for _, tc := range []struct{ name, to, current string }{{"ini", KindLoop, "initiative"}, {"lp", KindInitiative, "loop"}} {
+	for _, tc := range []struct{ name, to, current string }{{"ini", tickets.KindLoop, "initiative"}, {"lp", tickets.KindInitiative, "loop"}} {
 		path := filepath.Join(root, tc.name, "ticket.md")
 		before, _ := os.ReadFile(path)
 		err := UpdateEpicFields(path, EpicUpdate{Kind: &tc.to})
@@ -171,7 +143,7 @@ func TestUpdateEpicFields_InitiativeKindNeverChanges(t *testing.T) {
 
 func TestCreateEpic_RejectsCallerCreatedAtAndWritesNothing(t *testing.T) {
 	root := t.TempDir()
-	fields := EpicFields{Kind: KindLoop, CreatedAt: time.Now()}
+	fields := EpicFields{Kind: tickets.KindLoop, CreatedAt: time.Now()}
 
 	_, err := CreateEpic(t.TempDir(), root, "x", fields, "")
 	if err == nil || !strings.Contains(err.Error(), "server-stamped") {

@@ -1,9 +1,40 @@
 package tickets
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 )
+
+func TestBacklogNames_ListsLiveBacklogsOnly(t *testing.T) {
+	root := t.TempDir()
+	for name, kind := range map[string]string{"ideas": "backlog", "work": "loop", "plan": "map", ".archive/old": "backlog"} {
+		writeFile(t, filepath.Join(root, name, "ticket.md"), "---\nkind: "+kind+"\nstatus: open\n---\n# x\n")
+	}
+	got, err := BacklogNames(root)
+	if err != nil || len(got) != 1 || got[0] != "ideas" {
+		t.Errorf("BacklogNames = %v, %v, want [ideas]", got, err)
+	}
+	if got, err := BacklogNames(filepath.Join(root, "missing")); err != nil || len(got) != 0 {
+		t.Errorf("missing dir = %v, %v, want none", got, err)
+	}
+}
+
+func TestEpic_IsPlanEpic(t *testing.T) {
+	for name, tc := range map[string]struct {
+		epic Epic
+		want bool
+	}{
+		"backlog":    {Epic{IsBacklog: true}, true},
+		"initiative": {Epic{IsInitiative: true}, true},
+		"map":        {Epic{IsMap: true}, false},
+		"plain":      {Epic{}, false},
+	} {
+		if got := tc.epic.IsPlanEpic(); got != tc.want {
+			t.Errorf("%s: IsPlanEpic = %v, want %v", name, got, tc.want)
+		}
+	}
+}
 
 func TestEpic_IsCharting(t *testing.T) {
 	for _, c := range []struct {

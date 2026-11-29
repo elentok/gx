@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/initiative"
 )
 
@@ -288,7 +289,7 @@ func editInitiativeIn(cfgDirs config.Dirs, cwd, arg string, w io.Writer, edit st
 	}
 	exists := func(name string) bool { return names[name] }
 	var line string
-	err = tickets.EditEpicBody(ticketPath, func(text string) (string, error) {
+	err = epicwrite.EditEpicBody(ticketPath, func(text string) (string, error) {
 		view := initiative.Read(tickets.Epic{Name: slug, Body: text}, live, archived)
 		body := view.Body
 		var editErr error

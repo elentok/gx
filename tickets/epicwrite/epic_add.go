@@ -1,4 +1,5 @@
-package tickets
+// Package epicwrite creates epics and writes their ticket.md.
+package epicwrite
 
 import (
 	"errors"
@@ -12,15 +13,10 @@ import (
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/projectlock"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
-
-// ImplEpicSuffix names a map's implementation epic: <map>-impl.
-const ImplEpicSuffix = "-impl"
-
-// KindLoop is the ticket.md `kind:` of an epic the scheduler runs.
-const KindLoop = "loop"
 
 // EpicFields are the epic ticket.md fields a caller may set. Everything else
 // in an epic's frontmatter is server-stamped (see EpicServerStamped) or owned
@@ -80,11 +76,11 @@ func (f EpicFields) validate() error {
 		return errors.New("created_at is server-stamped and cannot be set")
 	}
 	switch f.Kind {
-	case "", KindMap, KindLoop, KindBacklog, KindInitiative:
+	case "", tickets.KindMap, tickets.KindLoop, tickets.KindBacklog, tickets.KindInitiative:
 	default:
 		return fmt.Errorf("kind %q; want map, loop, backlog or initiative", f.Kind)
 	}
-	if f.Kind != "" && f.Kind != KindMap && (f.Initiative != "" || f.Milestone != "") {
+	if f.Kind != "" && f.Kind != tickets.KindMap && (f.Initiative != "" || f.Milestone != "") {
 		return fmt.Errorf("initiative and milestone are for a map epic; this epic is kind: %s", f.Kind)
 	}
 	switch schema.Status(f.Status) {
@@ -134,13 +130,13 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return "", err
 	}
-	if fields.Kind == KindBacklog {
-		backlogs, err := BacklogNames(projectDir)
+	if fields.Kind == tickets.KindBacklog {
+		backlogs, err := tickets.BacklogNames(projectDir)
 		if err != nil {
 			return "", err
 		}
-		if len(backlogs) >= MaxBacklogs {
-			return "", fmt.Errorf("project already has %d backlogs (the limit)", MaxBacklogs)
+		if len(backlogs) >= tickets.MaxBacklogs {
+			return "", fmt.Errorf("project already has %d backlogs (the limit)", tickets.MaxBacklogs)
 		}
 	}
 
@@ -184,25 +180,6 @@ func CreateEpic(conversationsDir, projectDir, name string, fields EpicFields, bo
 	return epicPath, nil
 }
 
-// BacklogNames lists the live backlog epics under projectDir; dot directories such
-// as .archive are skipped. A missing projectDir has none.
-func BacklogNames(projectDir string) ([]string, error) {
-	entries, err := os.ReadDir(projectDir)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var names []string
-	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") && IsBacklogEpic(filepath.Join(projectDir, e.Name())) {
-			names = append(names, e.Name())
-		}
-	}
-	return names, nil
-}
-
 // StampMapCompletion stamps the map at mapPath as completed at at: its
 // completed_at, plus the tokens and cost of the conversations recorded against
 // it or its tickets. A map created before gx recorded conversations, or with a
@@ -213,15 +190,15 @@ func StampMapCompletion(conversationsDir, mapPath string, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	return StampEpicFields(mapPath, fields)
+	return tickets.StampEpicFields(mapPath, fields)
 }
 
 // mapCompletionFields are the frontmatter keys StampMapCompletion writes. The
 // conversations are read from conversationsDir.
 func mapCompletionFields(conversationsDir, mapPath string, at time.Time) (map[string]any, error) {
 	fields := map[string]any{"completed_at": at}
-	label := ProjectName(filepath.Dir(mapPath)) + ":" + filepath.Base(mapPath)
-	sum, ok, err := conversations.SumEpicTotals(conversationsDir, label, LoadEpicTicketMD(mapPath).CreatedAt)
+	label := tickets.ProjectName(filepath.Dir(mapPath)) + ":" + filepath.Base(mapPath)
+	sum, ok, err := conversations.SumEpicTotals(conversationsDir, label, tickets.LoadEpicTicketMD(mapPath).CreatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -232,21 +209,16 @@ func mapCompletionFields(conversationsDir, mapPath string, at time.Time) (map[st
 	return fields, nil
 }
 
-// ImplEpicPath is where a map's <map>-impl epic lives.
-func ImplEpicPath(root, mapName string) string {
-	return filepath.Join(root, mapName+ImplEpicSuffix)
-}
-
 // mapCompletedBy returns the map that creating the loop epic name completes.
 // Creating <map>-impl is what completes the map; BackfillEpicTimes applies the
 // same rule to epics that already exist.
 func mapCompletedBy(root, name, kind string) (string, bool) {
-	mapName, ok := strings.CutSuffix(name, ImplEpicSuffix)
-	if !ok || kind != KindLoop {
+	mapName, ok := strings.CutSuffix(name, tickets.ImplEpicSuffix)
+	if !ok || kind != tickets.KindLoop {
 		return "", false
 	}
 	mapPath := filepath.Join(root, mapName)
-	return mapPath, IsMapEpic(mapPath)
+	return mapPath, tickets.IsMapEpic(mapPath)
 }
 
 // mergeEpicFields combines the flag-supplied and body-supplied fields; a

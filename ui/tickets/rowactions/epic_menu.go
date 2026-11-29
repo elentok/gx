@@ -12,6 +12,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/ui/contextmenu"
 	"github.com/elentok/gx/ui/notify"
@@ -221,7 +222,7 @@ func cmdApplyEpicStatus(tix tabapi.TicketsAPI, store string, epic tickets.Epic, 
 		file, err := EpicFile(store, epic)
 		if err == nil {
 			s := string(status)
-			err = tickets.UpdateEpicFields(file, tickets.EpicUpdate{Status: &s})
+			err = epicwrite.UpdateEpicFields(file, epicwrite.EpicUpdate{Status: &s})
 		}
 		if err != nil {
 			return notify.Error(err.Error())()

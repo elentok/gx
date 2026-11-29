@@ -6,12 +6,13 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
 )
 
 // StartDesignOpts is one run of StartDesign.
 type StartDesignOpts struct {
-	// ConversationsDir is the conversations dir tickets.CreateEpic stamps through.
+	// ConversationsDir is the conversations dir epicwrite.CreateEpic stamps through.
 	ConversationsDir string
 	// ProjectDir is the project's ticket directory; Project is its name.
 	ProjectDir string
@@ -124,8 +125,8 @@ func StartDesign(o StartDesignOpts) (string, error) {
 	if existing == nil {
 		body := fmt.Sprintf("# %s\n\n## Destination\n\nA provisional Destination for the %q theme of the %q backlog. The Design confirms or replaces it.\n\n## Notes\n\n%s",
 			o.Title, o.Title, o.Backlog, StartDesignNotes(o.Project, o.Backlog, ids))
-		if _, err := tickets.CreateEpic(o.ConversationsDir, o.ProjectDir, o.Map,
-			tickets.EpicFields{Kind: "map", Status: string(schema.StatusOpen), DestinationUnconfirmed: true}, body); err != nil {
+		if _, err := epicwrite.CreateEpic(o.ConversationsDir, o.ProjectDir, o.Map,
+			epicwrite.EpicFields{Kind: "map", Status: string(schema.StatusOpen), DestinationUnconfirmed: true}, body); err != nil {
 			return "", err
 		}
 	}

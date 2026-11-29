@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 )
 
 // mergeOldEpicTicket commits an earlier epic's ticket onto the repo's trunk,
@@ -69,7 +70,7 @@ func TestRunTicketsEpicAdd_MilestoneDesignRefusesExistingImpl(t *testing.T) {
 	cwd, project := setupEpicAddProject(t)
 	testutil.EnsureEpicTicketMD(t, filepath.Join(project, "init-m1-impl"))
 
-	fields := tickets.EpicFields{Kind: "map", Initiative: "init", Milestone: "m1"}
+	fields := epicwrite.EpicFields{Kind: "map", Initiative: "init", Milestone: "m1"}
 	err := runTicketsEpicAddFields(config.DirsFrom(envFor(t)), cwd, "mine:init-m1", fields, "", &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), `"init-m1-impl"`) {
 		t.Errorf("err = %v, want refusal naming init-m1-impl", err)

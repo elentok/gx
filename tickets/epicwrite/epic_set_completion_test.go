@@ -1,4 +1,4 @@
-package tickets
+package epicwrite
 
 import (
 	"os"
@@ -6,7 +6,23 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/tickettest"
 )
+
+var (
+	writeFile                       = tickettest.WriteFile
+	requireWaitsForProjectMigration = tickettest.RequireWaitsForProjectMigration
+	storeProjectWithEpic            = tickettest.StoreProjectWithEpic
+)
+
+func writeEpic(t *testing.T, root, name, fm, body string) string {
+	t.Helper()
+	path := filepath.Join(root, name, "ticket.md")
+	writeFile(t, path, "---\n"+fm+"---\n\n"+body)
+	return path
+}
 
 func TestUpdateEpicFields_CompletedAtWritesWithOtherFieldsAndKeepsFirst(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -38,8 +54,8 @@ func TestUpdateEpicFields_CompletedAtWritesWithOtherFieldsAndKeepsFirst(t *testi
 }
 
 func TestUpdateEpicFields_DesignStepChecksTheKindTheCallLeavesBehind(t *testing.T) {
-	step := string(DesignSteps[0])
-	mapKind, loopKind := KindMap, "loop"
+	step := string(tickets.DesignSteps[0])
+	mapKind, loopKind := tickets.KindMap, "loop"
 
 	loop := writeEpic(t, t.TempDir(), "l", "kind: loop\nstatus: open\n", "# l\n")
 	if err := UpdateEpicFields(loop, EpicUpdate{Kind: &mapKind, DesignStep: &step}); err != nil {

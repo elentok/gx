@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/cmd/ticketref"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -27,9 +27,9 @@ func runTicketsSection(d Deps, path, heading, content string, opts sectionOption
 	if strings.TrimSpace(content) == "" && !opts.Clear {
 		return fmt.Errorf("refusing to blank section %q: content is empty (pass --clear to blank it on purpose)", heading)
 	}
-	setSection, setEpicSection := schema.SetSection, tickets.SetEpicSection
+	setSection, setEpicSection := schema.SetSection, epicwrite.SetEpicSection
 	if opts.Append {
-		setSection, setEpicSection = schema.AppendSection, tickets.AppendEpicSection
+		setSection, setEpicSection = schema.AppendSection, epicwrite.AppendEpicSection
 	}
 	if ticketref.IsEpicTicketMD(path) {
 		// An epic's frontmatter is not a ticket's, so it is edited in place

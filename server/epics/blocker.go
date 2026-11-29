@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 )
 
 func blockerRefusal(res wire.EpicBlockerResult, reason, msg string) wire.EpicBlockerResult {
@@ -95,7 +96,7 @@ func (s *Epics) EpicBlocker(req wire.EpicBlockerRequest) (wire.EpicBlockerResult
 	if refs == nil {
 		refs = []string{}
 	}
-	if err := tickets.UpdateEpicFields(filepath.Join(dir, epic, "ticket.md"), tickets.EpicUpdate{BlockedBy: &refs}); err != nil {
+	if err := epicwrite.UpdateEpicFields(filepath.Join(dir, epic, "ticket.md"), epicwrite.EpicUpdate{BlockedBy: &refs}); err != nil {
 		return res, err
 	}
 	res.BlockedBy = refs

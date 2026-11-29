@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/spf13/cobra"
 )
 
@@ -19,11 +20,11 @@ import (
 // An unknown project refuses with tickets.CodeUnknownProject before anything is
 // written.
 func runTicketsEpicAdd(cfgDirs config.Dirs, cwd, arg, kind, status, body string, w io.Writer) error {
-	return runTicketsEpicAddFields(cfgDirs, cwd, arg, tickets.EpicFields{Kind: kind, Status: status}, body, w)
+	return runTicketsEpicAddFields(cfgDirs, cwd, arg, epicwrite.EpicFields{Kind: kind, Status: status}, body, w)
 }
 
 // runTicketsEpicAddFields is runTicketsEpicAdd with the full set of flag fields.
-func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields tickets.EpicFields, body string, w io.Writer) error {
+func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields epicwrite.EpicFields, body string, w io.Writer) error {
 	projectDir, project, name, err := resolveEpicTarget(cfgDirs, cwd, arg)
 	if err != nil {
 		return err
@@ -46,7 +47,7 @@ func runTicketsEpicAddFields(cfgDirs config.Dirs, cwd, arg string, fields ticket
 	if err != nil {
 		return err
 	}
-	if _, err := tickets.CreateEpic(records, projectDir, name, fields, body); err != nil {
+	if _, err := epicwrite.CreateEpic(records, projectDir, name, fields, body); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "%s:%s\n", project, name)
@@ -75,7 +76,7 @@ func newTicketsEpicCmd(d Deps) *cobra.Command {
 					return err
 				}
 			}
-			fields := tickets.EpicFields{Kind: kind, Status: status, Initiative: initiative, Milestone: milestone}
+			fields := epicwrite.EpicFields{Kind: kind, Status: status, Initiative: initiative, Milestone: milestone}
 			return runTicketsEpicAddFields(d.dirs(), cwd, args[0], fields, body, c.OutOrStdout())
 		},
 	}

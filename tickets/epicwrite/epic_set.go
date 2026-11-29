@@ -1,43 +1,18 @@
-package tickets
+package epicwrite
 
 import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/projectlock"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
-
-// CodeServerStamped refuses a write to an epic field only the server stamps.
-const CodeServerStamped = "server-stamped"
-
-var epicAddressRe = regexp.MustCompile(`^([^:/\s]+):([^:/\s]+)$`)
-
-// ParseEpicAddress splits "project:epic", the address of an epic itself (a
-// ticket address has a trailing /id).
-func ParseEpicAddress(s string) (project, epic string, ok bool) {
-	m := epicAddressRe.FindStringSubmatch(s)
-	if m == nil {
-		return "", "", false
-	}
-	return m[1], m[2], true
-}
-
-// ParseQueuedAddress parses a queue entry: a ticket address, or an epic address
-// ("project:epic"), which comes back with an empty ID.
-func ParseQueuedAddress(s string) (Address, error) {
-	if project, epic, ok := ParseEpicAddress(s); ok {
-		return Address{Project: project, Epic: epic}, nil
-	}
-	return ParseAddress(s, AddressContext{})
-}
 
 // EpicUpdate is the settable epic fields one `set` call changes; a nil field
 // is left as it is.
@@ -80,7 +55,7 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 		return err
 	}
 	if u.DesignStep != nil {
-		if err := CheckDesignStep(*u.DesignStep); err != nil {
+		if err := tickets.CheckDesignStep(*u.DesignStep); err != nil {
 			return err
 		}
 	}
@@ -95,7 +70,7 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 		if u.Kind != nil {
 			stored := effectiveKind(mapping, nil)
 			if *u.Kind != stored {
-				for _, fixed := range []string{KindBacklog, KindInitiative} {
+				for _, fixed := range []string{tickets.KindBacklog, tickets.KindInitiative} {
 					if *u.Kind == fixed || stored == fixed {
 						return fmt.Errorf("an epic's kind cannot change to or from %s (this epic is kind: %s)", fixed, stored)
 					}
@@ -104,15 +79,15 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 		}
 		if u.DesignStep != nil || u.CompletedAt != nil {
 			kind := effectiveKind(mapping, u.Kind)
-			if u.DesignStep != nil && kind != KindMap {
+			if u.DesignStep != nil && kind != tickets.KindMap {
 				return fmt.Errorf("design_step is for a map epic; this epic is not kind: map")
 			}
-			if u.CompletedAt != nil && kind != KindMap {
+			if u.CompletedAt != nil && kind != tickets.KindMap {
 				return fmt.Errorf("completed_at is for a map epic; this epic is not kind: map")
 			}
 		}
 		for key, value := range completion {
-			if MappingKeyIndex(mapping, key) >= 0 {
+			if tickets.MappingKeyIndex(mapping, key) >= 0 {
 				continue
 			}
 			if err := setMappingValue(mapping, key, value); err != nil {
@@ -155,7 +130,7 @@ func effectiveKind(mapping *yaml.Node, next *string) string {
 	if next != nil {
 		return *next
 	}
-	if i := MappingKeyIndex(mapping, "kind"); i >= 0 {
+	if i := tickets.MappingKeyIndex(mapping, "kind"); i >= 0 {
 		return mapping.Content[i+1].Value
 	}
 	return ""
@@ -164,12 +139,12 @@ func effectiveKind(mapping *yaml.Node, next *string) string {
 // checkDesignStepMove refuses a move from the stored step to an earlier one
 // unless allowBackward is set.
 func checkDesignStepMove(mapping *yaml.Node, next string, allowBackward bool) error {
-	i := MappingKeyIndex(mapping, "design_step")
+	i := tickets.MappingKeyIndex(mapping, "design_step")
 	if i < 0 || allowBackward {
 		return nil
 	}
 	cur := mapping.Content[i+1].Value
-	if slices.Index(DesignSteps, DesignStep(next)) < slices.Index(DesignSteps, DesignStep(cur)) {
+	if slices.Index(tickets.DesignSteps, tickets.DesignStep(next)) < slices.Index(tickets.DesignSteps, tickets.DesignStep(cur)) {
 		return fmt.Errorf("design_step %s is before the current %s; pass --allow-backward to move back", next, cur)
 	}
 	return nil
@@ -263,20 +238,4 @@ func setMappingValue(mapping *yaml.Node, key string, value any) error {
 	}
 	mapping.Content = append(mapping.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: key}, &val)
 	return nil
-}
-
-// EpicTicketMDPath is the ticket.md of the epic called name under projectDir,
-// or CodeUnknownEpic when there is none.
-func EpicTicketMDPath(projectDir, project, name string) (string, error) {
-	path := filepath.Join(projectDir, name, "ticket.md")
-	// The loader skips dot-dirs, so they are never epics; refusing them also
-	// keeps ".." from escaping projectDir.
-	unknown := &AddressError{Code: CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
-	if strings.HasPrefix(name, ".") {
-		return "", unknown
-	}
-	if _, err := os.Stat(path); err != nil {
-		return "", unknown
-	}
-	return path, nil
 }

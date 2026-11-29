@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/initiative"
 )
 
@@ -66,8 +67,8 @@ func runNew(cfgDirs config.Dirs, cwd, arg, idea string, w io.Writer) error {
 		return err
 	}
 	body := "## " + initiative.InitialPrompt + "\n\n" + idea + "\n"
-	fields := tickets.EpicFields{Kind: tickets.KindInitiative, Status: "open"}
-	if _, err := tickets.CreateEpic(records, projectDir, slug, fields, body); err != nil {
+	fields := epicwrite.EpicFields{Kind: tickets.KindInitiative, Status: "open"}
+	if _, err := epicwrite.CreateEpic(records, projectDir, slug, fields, body); err != nil {
 		return err
 	}
 	_, err = fmt.Fprintf(w, "%s:%s\n", project, slug)

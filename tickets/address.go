@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,6 +42,9 @@ const (
 	CodeCloseStatus     = "close-status"
 	CodeCloseReason     = "close-reason"
 	CodeCloseNoteNeeded = "close-note-required"
+
+	// CodeServerStamped refuses a write to an epic field only the server stamps.
+	CodeServerStamped = "server-stamped"
 )
 
 // AddressError is a refused address with a stable Code.
@@ -123,6 +127,43 @@ func ParseAddress(s string, ctx AddressContext) (Address, error) {
 		return Address{}, &AddressError{CodeEpicRequired, fmt.Sprintf("%q names no epic and the current directory is not inside one", s)}
 	}
 	return Address{Project: project, Epic: epic, ID: PadID(id)}, nil
+}
+
+var epicAddressRe = regexp.MustCompile(`^([^:/\s]+):([^:/\s]+)$`)
+
+// ParseEpicAddress splits "project:epic", the address of an epic itself (a
+// ticket address has a trailing /id).
+func ParseEpicAddress(s string) (project, epic string, ok bool) {
+	m := epicAddressRe.FindStringSubmatch(s)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+// ParseQueuedAddress parses a queue entry: a ticket address, or an epic address
+// ("project:epic"), which comes back with an empty ID.
+func ParseQueuedAddress(s string) (Address, error) {
+	if project, epic, ok := ParseEpicAddress(s); ok {
+		return Address{Project: project, Epic: epic}, nil
+	}
+	return ParseAddress(s, AddressContext{})
+}
+
+// EpicTicketMDPath is the ticket.md of the epic called name under projectDir,
+// or CodeUnknownEpic when there is none.
+func EpicTicketMDPath(projectDir, project, name string) (string, error) {
+	path := filepath.Join(projectDir, name, "ticket.md")
+	// The loader skips dot-dirs, so they are never epics; refusing them also
+	// keeps ".." from escaping projectDir.
+	unknown := &AddressError{Code: CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", name, project)}
+	if strings.HasPrefix(name, ".") {
+		return "", unknown
+	}
+	if _, err := os.Stat(path); err != nil {
+		return "", unknown
+	}
+	return path, nil
 }
 
 // PadID zero-pads a ticket id to the two digits ids are stored with ("6a" is

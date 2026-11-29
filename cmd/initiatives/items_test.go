@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/initiative"
 )
 
@@ -272,7 +273,7 @@ func TestItems_TicketsSectionStillReadsAndWritesDeferred(t *testing.T) {
 	if _, err := run(t, repo, "deferred", "set", "mine:init", "old item", "--state", "taken"); err != nil {
 		t.Fatal(err)
 	}
-	if err := tickets.SetEpicSection(ticket, initiative.Deferred, "- replaced"); err != nil {
+	if err := epicwrite.SetEpicSection(ticket, initiative.Deferred, "- replaced"); err != nil {
 		t.Fatal(err)
 	}
 	if got := tickets.LoadEpicTicketMD(filepath.Dir(ticket)).Body; !strings.Contains(got, "## Deferred\n\n- replaced") {
