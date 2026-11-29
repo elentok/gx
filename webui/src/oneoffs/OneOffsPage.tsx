@@ -116,7 +116,7 @@ export function OneOffsPage({ fetchList = fetchOneOffs }: { fetchList?: FetchOne
           </Box>
           {rows.length < data.total && (
             <Box data-mock-part="show-more" display="flex" justifyContent="center" pt="6" pb="20">
-              <Button emphasis="secondary" fontWeight="600" onClick={showMore}>
+              <Button emphasis="secondary" h="auto" py="2" fontSize="base" onClick={showMore}>
                 Show {DefaultLimit} more
               </Button>
             </Box>

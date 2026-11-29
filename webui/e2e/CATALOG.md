@@ -345,6 +345,11 @@ Each item gives the route, its page and the page's main labels.
   - a row per backlog with its name, "N open" and a "Start Design" button (disabled at 0 open), plus "Finish move" on a
     half-filled one;
   - "No epics yet." when empty
+- `/one-offs`: One-offs
+  - heading "One-offs";
+  - one row per one-off, a parent with its child rows below;
+  - "Show more" button when there are more rows;
+  - opened from the Epics menu item "One-offs"
 - `/initiatives`: Initiatives (read-only list, no Start button)
   - heading "Initiatives";
   - one region per project named by the project (`demo`);
@@ -1271,8 +1276,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - `tickets move` out of `tickets-cli` exits non-zero with `move-map-source` and "Design has started". The fixture
     agent reads a round prompt's `Q<n> - title: answer` lines and the typed phrases in its Note.
 - **`schedules.e2e.ts`:** **203. Schedules journey**
-  - (scenario `schedules`, part 1: the Epics menu has the item "Backlog", a separator after Archive and the item
-    "Scheduled prompts", which opens `#/schedules`; shape `list` shows three rows, the third "Off here"; flipping a
+  - (scenario `schedules`, part 1: the Epics menu has the item "Backlog" followed by "One-offs", a separator after
+    Archive and the item "Scheduled prompts", which opens `#/schedules`; shape `list` shows three rows, the third
+    "Off here"; flipping a
     switch swaps "Off here" and the next run and `gx schedules show --json` reports the switch; "New" opens
     `#/schedules/new`; turning both on-rows off shows the off banner; shape `all-off` shows the banner and "Off here" on
     every row; shape `empty` shows the empty text with its example and "New"; shape `missing-project` shows "project not
