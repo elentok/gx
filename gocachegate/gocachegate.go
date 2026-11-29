@@ -51,8 +51,27 @@ func (d Deps) poll() time.Duration {
 	return defaultGap
 }
 
+// EnsureLock creates the lock before a sandboxed gx command may need to open
+// it. Keep the old path so running and older gx processes use the same inode.
+func EnsureLock(stateDir string) error {
+	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+		return err
+	}
+	f, err := openLock(stateDir)
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
 func openLock(stateDir string) (*os.File, error) {
-	return os.OpenFile(filepath.Join(stateDir, lockName), os.O_CREATE|os.O_RDWR, 0o600)
+	path := filepath.Join(stateDir, lockName)
+	// flock changes the kernel's lock state and needs no file write access.
+	f, err := os.Open(path)
+	if os.IsNotExist(err) {
+		return os.OpenFile(path, os.O_CREATE|os.O_RDONLY, 0o600)
+	}
+	return f, err
 }
 
 // Register takes the shared lock for a Go build and returns its release. A

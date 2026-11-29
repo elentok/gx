@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -65,6 +66,28 @@ func TestSharedHolderBlocksExclusive(t *testing.T) {
 	r := expectDone(t, ch)
 	if r.err != nil || r.capPassed {
 		t.Fatalf("got %+v", r)
+	}
+}
+
+func TestExistingLockNeedsOnlyReadAccess(t *testing.T) {
+	dir := t.TempDir()
+	if err := EnsureLock(dir); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, lockName)
+	// An already running gx still holds or opens this same lock file.
+	legacy, err := os.OpenFile(path, os.O_RDWR, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { legacy.Close() })
+	if err := os.Chmod(path, 0o400); err != nil {
+		t.Fatal(err)
+	}
+	release := Register(dir)
+	t.Cleanup(release)
+	if err := syscall.Flock(int(legacy.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != syscall.EWOULDBLOCK {
+		t.Fatalf("legacy cleaner acquired build's lock: %v", err)
 	}
 }
 
