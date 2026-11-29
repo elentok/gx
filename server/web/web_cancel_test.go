@@ -6,6 +6,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/queue"
@@ -81,7 +82,10 @@ func TestWeb_CancelRefusesWhatIsNotAnActiveOneOff(t *testing.T) {
 func TestWeb_CancelRefusesACancelledFinishedOneOff(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	servertest.WriteTicketWith(t, store, "proj", queue.OneOffsEpic, "01", "over", servertest.TicketOpts{Type: "prompt", Status: "cancelled"})
+	// A recent finish time keeps the sweep from stamping or moving the ticket.
+	now := time.Now().UTC().Format(time.RFC3339)
+	servertest.WriteTicketWith(t, store, "proj", queue.OneOffsEpic, "01", "over",
+		servertest.TicketOpts{Type: "prompt", Status: "cancelled", CancelledAt: now})
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
 	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
 	hs, err := h.Client.Handshake(context.Background())
