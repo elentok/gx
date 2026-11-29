@@ -49,8 +49,10 @@ func ForkSourceScenario() scenario {
 
 // ChatDraftScenario is fork-ws holding three chat drafts to start: Claude,
 // Codex, and a Claude one with a new-worktree folder for the Start-failure flow.
+// It serves the command lists, with a `feature` worktree of demo that holds
+// FeatureSkill, for the Brief's menu.
 func ChatDraftScenario() scenario {
-	return scenario{
+	sc := scenario{
 		Epics:     []epic{{project, "chat-draft-epic", []ticket{{"01", "first", servertest.TicketOpts{}}}}},
 		ForkHooks: true,
 		Codex:     true,
@@ -64,4 +66,6 @@ func ChatDraftScenario() scenario {
 		},
 		Steps: [][]string{forkWorkspaceStep},
 	}
+	withCommandFakes(&sc, "", false)
+	return sc
 }

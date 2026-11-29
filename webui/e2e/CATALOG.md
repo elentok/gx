@@ -52,7 +52,9 @@ flow. Records are written with the `triage` package; the `verify` and `writing` 
 `gx server triage open`. Data: `testutil/gxfixture/spec/triage.go`. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);
 `chat-draft` seeds the same workspace holding three chat drafts with distinct briefs: Claude (`opus`/`max`, folder
-source), Codex (`gpt-5.5-codex`/`high`, source) and a Claude one with a new-worktree folder. Both set `ForkHooks`: the
+source), Codex (`gpt-5.5-codex`/`high`, source) and a Claude one with a new-worktree folder. It also serves the
+command and skill lists, with a `feature` worktree of demo (`feature_worktree` in the output) that also holds
+`feature-only-skill` (`spec.FeatureSkill`). Both set `ForkHooks`: the
 server's `GX_FORK_HOOK_DIR` is `fork_hook_dir` in the fixture output; a `save-fail` or `start-fail` file there makes a
 draft save or a chat draft Start fail, and removing it disarms the hook. Data: `testutil/gxfixture/spec/fork.go`.
 `draft-history` (project `demo`, plus project `other`) seeds the Draft history before the server starts, with the real

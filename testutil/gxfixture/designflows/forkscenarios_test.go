@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -48,6 +49,38 @@ func TestForkScenarios_SourceHoldsAChatACodexChatAndADesignInForkWs(t *testing.T
 	if claude != 1 || codex != 1 || design != 1 {
 		t.Errorf("fork-ws holds claude %d, codex %d, design %d sessions, want one each; sessions %+v placements %+v",
 			claude, codex, design, sessions, placed)
+	}
+}
+
+func TestForkScenarios_ChatDraftServesCommandLists(t *testing.T) {
+	t.Parallel()
+	r := start(t, "chat-draft")
+	defer r.Stop(t)
+	if r.FeatureWorktree == "" {
+		t.Fatal("no feature_worktree in the fixture JSON")
+	}
+	list := func(dir string, args ...string) []string {
+		t.Helper()
+		names, degraded := r.commandNames(t, append([]string{"--project", "demo", "--dir", dir}, args...)...)
+		if degraded {
+			t.Errorf("list of %s %v is degraded", dir, args)
+		}
+		return names
+	}
+
+	root := r.Repo()
+	if got := list(root, "--harness", "codex", "--kind", "$"); !slices.Contains(got, "review-skill") {
+		t.Errorf("Codex $ list %v misses review-skill", got)
+	}
+	if got := list(r.FeatureWorktree); !slices.Contains(got, spec.FeatureSkill) {
+		t.Errorf("feature list %v misses %s", got, spec.FeatureSkill)
+	}
+	if got := list(root, "--harness", "codex"); !slices.Contains(got, "status") || slices.Contains(got, "html-skill") {
+		t.Errorf("Codex / list %v, want status and no html-skill", got)
+	}
+	got := list(root)
+	if !slices.Contains(got, "html-skill") || slices.Contains(got, spec.FeatureSkill) {
+		t.Errorf("default list %v, want html-skill and no %s", got, spec.FeatureSkill)
 	}
 }
 
