@@ -206,7 +206,9 @@ describe("vi editor", () => {
     expect(menu()).toBeNull()
     expect(screen.getByText("INSERT")).toBeTruthy()
     // An edit brings the menu back, so NORMAL is what shuts it below.
-    await typeInEditor("/review tail", 4)
+    // The caret must move, or CodeMirror may leave the DOM selection that jsdom reset to 0 and
+    // read it back.
+    await typeInEditor("/review tail", 7)
     expect(menu()).not.toBeNull()
     await vimKey("<Esc>")
     expect(screen.getByText("NORMAL")).toBeTruthy()
