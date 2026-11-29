@@ -3,6 +3,7 @@ package epicflows_test
 import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
@@ -116,6 +117,27 @@ func TestEpicDetail_MapProgress(t *testing.T) {
 	}
 	if got := detail("m-chart").ImplAddress; got != "" {
 		t.Errorf("ImplAddress before the impl epic exists = %q", got)
+	}
+}
+
+func TestEpicDetail_MapSections(t *testing.T) {
+	t.Parallel()
+	const md = "---\nstatus: open\nkind: map\n---\nintro\n\n## Destination\n\nShip it.\n\n" +
+		"## Empty\n\n## Comment only\n\n<!-- a\nnote -->\n\n## Notes\n\n<!-- hint -->\nSee this.\n\nImages: aaaaaaaa\n"
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "live-map", md, nil)
+		rigs.WriteEpicFiles(t, store, ".archive/old-map", md, nil)
+	})
+	want := []wire.MapSection{
+		{Heading: "Destination", Markdown: "Ship it."},
+		{Heading: "Notes", Markdown: "<!-- hint -->\nSee this.\n\nImages: aaaaaaaa"},
+	}
+
+	_, live, _ := getEpicDetail(t, h, base, "proj:live-map")
+	for name, d := range map[string]wire.EpicDetail{"live": live, "archived": archivedDetail(t, h, base, "proj:old-map")} {
+		if !slices.Equal(d.Sections, want) {
+			t.Errorf("%s sections = %+v, want %+v", name, d.Sections, want)
+		}
 	}
 }
 

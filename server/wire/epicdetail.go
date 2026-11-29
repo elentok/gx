@@ -27,6 +27,19 @@ type Retro struct {
 	Address string     `json:"address,omitempty"`
 }
 
+// MapRef names the map a view pairs with. An archived map can share its address
+// with a live one, so Archived says which of the two it is.
+type MapRef struct {
+	Address  string `json:"address"`
+	Archived bool   `json:"archived"`
+}
+
+// MapSection is one "## Heading" block of a map's body, its markdown as written.
+type MapSection struct {
+	Heading  string `json:"heading"`
+	Markdown string `json:"markdown"`
+}
+
 // EpicDetailRow is one ticket of an EpicDetail. A map epic's rows leave Parent,
 // Cost, Asking, Question and Reason empty.
 type EpicDetailRow struct {
@@ -157,6 +170,10 @@ type EpicDetail struct {
 	// Steps is a map epic's Progress, and ImplAddress the address of its impl epic once it exists.
 	Steps       []MapStep `json:"steps,omitempty"`
 	ImplAddress string    `json:"impl_address,omitempty"`
+	// Sections are a map epic's non-empty sections, in file order.
+	Sections []MapSection `json:"sections,omitempty"`
+	// Map is the map of this epic, absent when there is none.
+	Map *MapRef `json:"map,omitempty"`
 	// Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
 	// Both are absent when there is no Retro.
 	Retro     *Retro `json:"retro,omitempty"`

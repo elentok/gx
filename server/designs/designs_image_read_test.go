@@ -94,20 +94,53 @@ func TestWebDesignMapImages(t *testing.T) {
 		}
 	}
 	png := imageBytes("\x89PNG\r\n\x1a\n", 40)
-	imgs := filepath.Join(store, "proj", "map", "images")
-	if err := os.MkdirAll(imgs, 0o755); err != nil {
-		t.Fatal(err)
+	// "map" has an archived namesake, "old" is archived only.
+	for epic, md := range map[string]string{"map": "kind: map", "old": "kind: map", "oldplain": "status: open"} {
+		servertest.WriteTicketWith(t, store, "proj", ".archive/"+epic, "01", "first", servertest.TicketOpts{})
+		if err := os.WriteFile(filepath.Join(store, "proj", ".archive", epic, "ticket.md"), []byte("---\n"+md+"\n---\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	for name, data := range map[string][]byte{
-		"img-2-bbbbbbbb.png": png,
-		"img-1-aaaaaaaa.png": png,
-		"notes.txt":          []byte("not an image gx wrote"),
+	for path, data := range map[string][]byte{
+		"map/images/img-2-bbbbbbbb.png":               png,
+		"map/images/img-1-aaaaaaaa.png":               png,
+		"map/images/notes.txt":                        []byte("not an image gx wrote"),
+		".archive/map/images/img-1-dddddddd.png":      png,
+		".archive/old/images/img-1-eeeeeeee.png":      png,
+		".archive/oldplain/images/img-1-ffffffff.png": png,
 	} {
-		if err := os.WriteFile(filepath.Join(imgs, name), data, 0o644); err != nil {
+		file := filepath.Join(store, "proj", path)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	f := startDesignsIn(t, store)
+
+	for query, id := range map[string]string{
+		"proj:old":                 "eeeeeeee",
+		"proj:old&archived=true":   "eeeeeeee",
+		"proj:map&archived=true":   "dddddddd",
+		"proj:bare&archived=true":  "",
+		"proj:plain&archived=true": "",
+	} {
+		var got []wire.SessionImageResult
+		f.webGet(t, "/v1/designs/images?epic="+query, &got)
+		if id == "" {
+			if len(got) != 0 {
+				t.Errorf("list %s = %+v, want empty", query, got)
+			}
+			continue
+		}
+		if len(got) != 1 || got[0].ID != id {
+			t.Errorf("list %s = %+v, want only %s", query, got, id)
+		}
+		if code, _, body := f.webGetRaw(t, "/v1/designs/images/read?epic="+query+"&id="+id); code != http.StatusOK || string(body) != string(png) {
+			t.Errorf("serve %s = %d, want 200", query, code)
+		}
+	}
 
 	var list []wire.SessionImageResult
 	f.webGet(t, "/v1/designs/images?epic=proj:map", &list)
@@ -131,13 +164,17 @@ func TestWebDesignMapImages(t *testing.T) {
 		"unknown project":   "/v1/designs/images/read?epic=nope:map&id=aaaaaaaa",
 		"unknown epic":      "/v1/designs/images/read?epic=proj:nope&id=aaaaaaaa",
 		"malformed address": "/v1/designs/images/read?epic=map&id=aaaaaaaa",
+		"archived non-map":  "/v1/designs/images/read?epic=proj:oldplain&id=ffffffff",
+		"archived first":    "/v1/designs/images/read?epic=proj:map&id=aaaaaaaa&archived=true",
+		"archive dir":       "/v1/designs/images/read?epic=proj:.archive%2Fold&id=eeeeeeee",
+		"archived parent":   "/v1/designs/images/read?epic=proj:..&id=eeeeeeee&archived=true",
 	} {
 		if code, _, _ := f.webGetRaw(t, path); code != http.StatusNotFound {
 			t.Errorf("%s: GET = %d, want 404", name, code)
 		}
 	}
 
-	for _, epic := range []string{"proj:bare", "proj:plain", "nope:map", "proj:..%2Fmap"} {
+	for _, epic := range []string{"proj:bare", "proj:plain", "nope:map", "proj:..%2Fmap", "proj:oldplain", "proj:.archive%2Fold"} {
 		var got []wire.SessionImageResult
 		f.webGet(t, "/v1/designs/images?epic="+epic, &got)
 		if len(got) != 0 {

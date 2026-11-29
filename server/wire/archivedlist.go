@@ -19,6 +19,8 @@ type ArchivedEpicRow struct {
 	Addresses []string `json:"addresses"`
 	// Workspace is the workspace the row was archived from; a name that no longer exists is the Default workspace.
 	Workspace string `json:"workspace"`
+	// Map is the map of this epic; see EpicDetail.
+	Map *MapRef `json:"map,omitempty"`
 }
 
 // ArchivedEpicList is the archived list, newest archived_at first.

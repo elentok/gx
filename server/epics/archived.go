@@ -34,7 +34,12 @@ func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		list.Epics = append(list.Epics, archivedRows(s.ProjectCache.Name(dir), archived, known)...)
+		project := s.ProjectCache.Name(dir)
+		live, err := s.Projects.Epics(project)
+		if err != nil {
+			s.Log.Warn("archived list: read live epics", "project", project, "err", err)
+		}
+		list.Epics = append(list.Epics, archivedRows(project, archived, live, known)...)
 	}
 	slices.SortStableFunc(list.Epics, func(a, b wire.ArchivedEpicRow) int {
 		// A row with no stamp sorts last.
@@ -51,7 +56,7 @@ func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
 
 // archivedRows makes one row per archived loop epic or Design. A Design's
 // -impl epic joins its row.
-func archivedRows(project string, archived []tickets.Epic, knownWorkspaces map[string]bool) []wire.ArchivedEpicRow {
+func archivedRows(project string, archived, live []tickets.Epic, knownWorkspaces map[string]bool) []wire.ArchivedEpicRow {
 	byName := map[string]tickets.Epic{}
 	for _, e := range archived {
 		byName[e.Name] = e
@@ -71,6 +76,7 @@ func archivedRows(project string, archived []tickets.Epic, knownWorkspaces map[s
 			ArchivedAt: e.ArchivedAt, CompletedAt: e.CompletedAt,
 			Kind: wire.EpicKindLoop, Addresses: []string{addr},
 			Workspace: workspaces.DefaultName,
+			Map:       pairedMap(project, e, live, archived, true),
 		}
 		if e.IsMap {
 			row.Kind = wire.EpicKindMap
@@ -120,6 +126,7 @@ func (s *Epics) ArchivedDetail(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		d.BackLink = backLinkOf(root.Project, archived[i], slices.Concat(live, archived))
 	}
+	d.Map = pairedMap(root.Project, archived[i], live, archived, true)
 	liveByName := epicsByName(live)
 	s.fillRetros(&d, root.Project, archived[i], archived, func(name string) []tickets.Epic {
 		// An unfinished Retro of a reused name belongs to the live epic.

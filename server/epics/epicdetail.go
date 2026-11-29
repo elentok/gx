@@ -3,7 +3,9 @@ package epics
 import (
 	"errors"
 	"net/http"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/oneofflist"
@@ -71,7 +73,9 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := s.buildEpicDetail(root, epics, epics[i], time.Now())
-	d.BackLink = backLinkOf(root.Project, epics[i], s.withArchived(root.Project, epics))
+	all := s.withArchived(root.Project, epics)
+	d.BackLink = backLinkOf(root.Project, epics[i], all)
+	d.Map = pairedMap(root.Project, epics[i], epics, all[len(epics):], false)
 	d.Blockers = s.blockersOf(root.Project, epics[i], epicsByName(epics))
 	s.decorateLive(&d, root, epics[i])
 	s.fillRetros(&d, root.Project, epics[i], epics, func(string) []tickets.Epic { return epics })
@@ -169,6 +173,7 @@ func (s *Epics) buildMapDetail(root queue.RootRef, epics []tickets.Epic, e ticke
 		Address: root.String(), Kind: wire.EpicKindMap, Summary: schema.Section(e.Body, "Destination"),
 		Done: e.DoneCount(), Total: e.TotalCount(), Rows: []wire.EpicDetailRow{},
 	}
+	d.Sections = mapSections(e.Body)
 	d.Steps = mapSteps(e, byName)
 	step := queue.MapProgress(e)
 	d.RingProgress = designPercent(e, step)
@@ -193,6 +198,48 @@ func (s *Epics) buildMapDetail(root queue.RootRef, epics []tickets.Epic, e ticke
 		d.Rows = append(d.Rows, row)
 	}
 	return d
+}
+
+var htmlComment = regexp.MustCompile(`(?s)<!--.*?-->`)
+
+// mapSections is body's sections that say something outside HTML comments.
+func mapSections(body string) []wire.MapSection {
+	_, sections := schema.SplitSections(body)
+	var out []wire.MapSection
+	for _, sec := range sections {
+		if strings.TrimSpace(htmlComment.ReplaceAllString(sec.Content, "")) == "" {
+			continue
+		}
+		// Only blank lines go: leading spaces can start a code block.
+		out = append(out, wire.MapSection{Heading: sec.Name, Markdown: strings.Trim(sec.Content, "\n")})
+	}
+	return out
+}
+
+// pairedMap names the map of e: e itself, or the <name> map of a <name>-impl
+// epic. archivedView says which side e is on; that side's map wins over the
+// other's.
+func pairedMap(project string, e tickets.Epic, live, archived []tickets.Epic, archivedView bool) *wire.MapRef {
+	ref := func(name string, isArchived bool) *wire.MapRef {
+		return &wire.MapRef{Address: queue.RootRef{Project: project, Epic: name}.String(), Archived: isArchived}
+	}
+	if e.IsMap {
+		return ref(e.Name, archivedView)
+	}
+	name, ok := strings.CutSuffix(e.Name, tickets.ImplEpicSuffix)
+	if !ok {
+		return nil
+	}
+	for _, isArchived := range []bool{archivedView, !archivedView} {
+		side := live
+		if isArchived {
+			side = archived
+		}
+		if epicsByName(side)[name].IsMap {
+			return ref(name, isArchived)
+		}
+	}
+	return nil
 }
 
 func (s *Epics) buildLoopDetail(root queue.RootRef, e tickets.Epic, now time.Time) wire.EpicDetail {

@@ -261,6 +261,8 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 			decorateDesignCard(&row, e, impl, designs[row.Address])
 		}
 		row.BackLink = backLinkOf(project, e, all)
+		// e, not the row: a joined card can carry the -impl address.
+		row.Map = pairedMap(project, e, epics, all[len(epics):], false)
 		rows = append(rows, row)
 	}
 	return rows

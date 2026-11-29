@@ -99,6 +99,8 @@ type EpicListRow struct {
 	// see EpicDetail.
 	MergeBlockKind   string `json:"land_block_kind,omitempty"`
 	MergeBlockReason string `json:"land_block_reason,omitempty"`
+	// Map is the map of this epic; see EpicDetail.
+	Map *MapRef `json:"map,omitempty"`
 	// ProgressStep is set only on a map row.
 	ProgressStep ProgressStep `json:"progress_step,omitempty"`
 	// QueueSlot is the 1-based slot of the row's loop epic in the queue, 0 when it

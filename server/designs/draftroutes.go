@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/server/chatdrafts"
@@ -14,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/server/workspaces"
+	"github.com/elentok/gx/tickets"
 )
 
 func (s *Designs) draftList(w http.ResponseWriter, _ *http.Request) {
@@ -227,16 +229,17 @@ func (s *Designs) draftImageServe(w http.ResponseWriter, r *http.Request) {
 	imagestore.Serve(w, r, s.drafts.ImagesDir(id), r.URL.Query().Get("image"))
 }
 
-// mapImages serves the images/ folder of the map epic named by
+// mapImages serves the images/ folder of the live or archived map epic named by
 // ?epic=project:epic. With serve false it is GET /v1/designs/images: the ids
 // and file names, where anything unusable lists nothing. With serve true it is
-// GET /v1/designs/images/read?...&id=<image>.
+// GET /v1/designs/images/read?...&id=<image>. A live map wins over an archived
+// one at the same address, unless &archived=true asks for the reverse.
 func (s *Designs) mapImages(w http.ResponseWriter, r *http.Request, serve bool) {
 	folder, ok := "", false
 	project, epic, found := strings.Cut(r.URL.Query().Get("epic"), ":")
 	if found && project != "" && epic != "" && !strings.ContainsAny(epic, `/\`) && epic != ".." {
-		if dir, reason, _ := s.mapEpicDir(project, epic); reason == "" {
-			folder, ok = filepath.Join(dir, epic, "images"), true
+		if dir, err := s.projects.Dir(project); err == nil {
+			folder, ok = mapImagesDir(dir, epic, r.URL.Query().Get("archived") == "true")
 		}
 	}
 	switch {
@@ -249,6 +252,21 @@ func (s *Designs) mapImages(w http.ResponseWriter, r *http.Request, serve bool) 
 	default:
 		wire.WriteJSON(w, []wire.SessionImageResult{})
 	}
+}
+
+// mapImagesDir is the images/ folder of the first map epic of that name among
+// the live and the archived epics of the project at dir.
+func mapImagesDir(dir, epic string, archivedFirst bool) (string, bool) {
+	roots := []string{dir, tickets.ArchiveDir(dir)}
+	if archivedFirst {
+		slices.Reverse(roots)
+	}
+	for _, root := range roots {
+		if epicDir := filepath.Join(root, epic); tickets.IsMapEpic(epicDir) {
+			return filepath.Join(epicDir, "images"), true
+		}
+	}
+	return "", false
 }
 
 // draftRemoveIfEmpty serves POST /v1/designs/drafts/remove-if-empty.

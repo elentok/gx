@@ -2,7 +2,9 @@ package epicflows_test
 
 import (
 	"context"
+	"encoding/json"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -85,6 +87,92 @@ func TestEpicList_JoinedCardPhases(t *testing.T) {
 	}
 	if s := got["queued-done"].Section; s != wire.SectionReadyToQueue {
 		t.Errorf("queued-done section = %q, want ready-to-queue", s)
+	}
+}
+
+func mapRefText(r *wire.MapRef) string {
+	switch {
+	case r == nil:
+		return "none"
+	case r.Archived:
+		return r.Address + " archived"
+	}
+	return r.Address + " live"
+}
+
+func TestEpicList_PairedMap(t *testing.T) {
+	t.Parallel()
+	const loopMD = "---\nstatus: open\n---\n"
+	tix := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		for _, m := range []string{"both", ".archive/both", "onlylive", ".archive/onlyarch", ".archive/pair"} {
+			rigs.WriteEpicFiles(t, store, m, joinedMapMD("branch"), tix)
+		}
+		for _, l := range []string{
+			"both-impl", ".archive/both-impl", ".archive/onlylive-impl", "onlyarch-impl", ".archive/pair-impl",
+			"nomap-impl", ".archive/loner-impl", "loop",
+		} {
+			rigs.WriteEpicFiles(t, store, l, loopMD, tix)
+		}
+	})
+
+	for epic, want := range map[string]string{
+		"both":          "proj:both live",
+		"both-impl":     "proj:both live",
+		"onlyarch-impl": "proj:onlyarch archived",
+		"nomap-impl":    "none",
+		"loop":          "none",
+	} {
+		_, d, _ := getEpicDetail(t, h, base, "proj:"+epic)
+		if got := mapRefText(d.Map); got != want {
+			t.Errorf("detail %s map = %s, want %s", epic, got, want)
+		}
+	}
+	for epic, want := range map[string]string{
+		"both":          "proj:both archived",
+		"both-impl":     "proj:both archived",
+		"onlylive-impl": "proj:onlylive live",
+		"loner-impl":    "none",
+	} {
+		if got := mapRefText(archivedDetail(t, h, base, "proj:"+epic).Map); got != want {
+			t.Errorf("archived detail %s map = %s, want %s", epic, got, want)
+		}
+	}
+
+	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/epics")
+	cards := map[string]string{}
+	for _, r := range rigs.GetEpicList(t, code, body).Epics {
+		cards[r.Name] = mapRefText(r.Map)
+	}
+	wantCards := map[string]string{
+		"both":          "proj:both live",
+		"onlylive":      "proj:onlylive live",
+		"onlyarch-impl": "proj:onlyarch archived",
+		"nomap-impl":    "none",
+		"loop":          "none",
+	}
+	if !maps.Equal(cards, wantCards) {
+		t.Errorf("card maps = %v, want %v", cards, wantCards)
+	}
+
+	code, body = servertest.WebDo(t, h, http.MethodGet, base+"/v1/epics/archived")
+	var list wire.ArchivedEpicList
+	if err := json.Unmarshal([]byte(body), &list); code != http.StatusOK || err != nil {
+		t.Fatalf("archived list: status %d, %v: %s", code, err, body)
+	}
+	rows := map[string]string{}
+	for _, r := range list.Epics {
+		rows[r.Name] = mapRefText(r.Map)
+	}
+	wantRows := map[string]string{
+		"both":          "proj:both archived",
+		"onlyarch":      "proj:onlyarch archived",
+		"pair":          "proj:pair archived",
+		"onlylive-impl": "proj:onlylive live",
+		"loner-impl":    "none",
+	}
+	if !maps.Equal(rows, wantRows) {
+		t.Errorf("archived row maps = %v, want %v", rows, wantRows)
 	}
 }
 

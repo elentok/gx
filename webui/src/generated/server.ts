@@ -37,6 +37,10 @@ export interface ArchivedEpicRow {
    * Workspace is the workspace the row was archived from; a name that no longer exists is the Default workspace.
    */
   workspace: string;
+  /**
+   * Map is the map of this epic; see EpicDetail.
+   */
+  map?: MapRef;
 }
 /**
  * ArchivedEpicList is the archived list, newest archived_at first.
@@ -926,6 +930,21 @@ export interface Retro {
   address?: string;
 }
 /**
+ * MapRef names the map a view pairs with. An archived map can share its address
+ * with a live one, so Archived says which of the two it is.
+ */
+export interface MapRef {
+  address: string;
+  archived: boolean;
+}
+/**
+ * MapSection is one "## Heading" block of a map's body, its markdown as written.
+ */
+export interface MapSection {
+  heading: string;
+  markdown: string;
+}
+/**
  * EpicDetailRow is one ticket of an EpicDetail. A map epic's rows leave Parent,
  * Cost, Asking, Question and Reason empty.
  */
@@ -1110,6 +1129,14 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   steps?: MapStep[];
   impl_address?: string;
+  /**
+   * Sections are a map epic's non-empty sections, in file order.
+   */
+  sections?: MapSection[];
+  /**
+   * Map is the map of this epic, absent when there is none.
+   */
+  map?: MapRef;
   /**
    * Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
    * Both are absent when there is no Retro.
@@ -1300,6 +1327,10 @@ export interface EpicListRow extends BackLink {
    */
   land_block_kind?: string;
   land_block_reason?: string;
+  /**
+   * Map is the map of this epic; see EpicDetail.
+   */
+  map?: MapRef;
   /**
    * ProgressStep is set only on a map row.
    */
