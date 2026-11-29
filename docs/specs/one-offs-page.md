@@ -255,8 +255,9 @@ New fixture scenarios, each an implementation task:
   parent with a child; more than 50 families; a title-only and a Result-only search word; finished
   one-offs older than 30 days in `one-offs` and `one-offs-archived`, which the server ages out at
   start; a recent finished one in `one-offs-archived`; one under `.archive`; a Schedule whose only
-  runs are old; an epic whose Retro aged out; a ticket blocked by an old one-off. Shape `empty` has
-  no one-offs.
+  runs are old; an epic whose Retro aged out; a ticket blocked by an old one-off; a Paused and a
+  Draft one-off older than 30 days; a family whose members all finished more than 30 days ago, with a
+  child created in the month after its parent. Shape `empty` has no one-offs.
 - `retro-links`: one Design with implementation epic per state (queued, running, needs you, done,
   skipped, none), done plus a second run, done then cancelled, Retros turned off, an archived Design
   with both Retros, an archived epic with a live namesake, a finished epic whose Retro is queued, and
@@ -292,9 +293,11 @@ CLI verb (story 21)
 
 Age-out (stories 22 to 26)
 
-- After start, `gx server snapshot --json` holds the recent finished one-offs under their original addresses and none of the old finished ones. Paused, Draft and a family with a recent or open member are still there.
+- After start, `gx server snapshot --json` holds the recent finished one-offs under their original addresses and none of the old finished ones. The old Paused and Draft one-offs and a family with a recent or open
+  member are still there. The old family is gone.
 - `gx server one-off "ping" --project demo --wait`: exit 0, and `gx tickets show <address>` then reads it under `demo:one-offs/<NN>`; `gx tickets show demo:one-offs-archived --brief` lists no new ticket.
-- The month folders hold each aged-out ticket and its log under its creation month.
+- The month folders hold each aged-out ticket and its log under its creation month, the old family's
+  parent and child in two different folders.
 
 Aged-out links, writes and numbers (stories 27 to 29)
 
