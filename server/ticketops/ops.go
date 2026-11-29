@@ -49,6 +49,8 @@ type Deps struct {
 	Launch      Launch
 	// Queue is the run queue a queued answer reports back. Nil lists nothing.
 	Queue *queue.Queue
+	// BetweenArchives is archive.Archive's.
+	BetweenArchives func(func() error) error
 }
 
 // Ops makes the ticket operations.

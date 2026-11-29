@@ -39,6 +39,8 @@ type Reconciler struct {
 	guards   *runs.Guards
 	merger   *Merger
 
+	betweenArchives func(func() error) error
+
 	defectScan   sync.Mutex
 	lateFinishes inFlight
 	TrunkMissing missingTrunks
@@ -51,7 +53,7 @@ func NewReconciler(d Deps) *Reconciler {
 		host: d.Host, log: d.Log, cfg: d.Dirs, idx: d.Idx, projects: d.Projects, queue: d.Queue,
 		events: d.Events, writer: d.Writer, chat: d.Chat, settings: d.Settings, harness: d.Harness,
 		sessions: d.Sessions, registry: d.Registry, guards: d.Guards,
-		mergedProbe: git.IsAncestor,
+		mergedProbe: git.IsAncestor, betweenArchives: d.BetweenArchives,
 	}
 }
 

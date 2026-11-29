@@ -61,6 +61,8 @@ type Deps struct {
 	Settings *settings.Holder
 	Harness  *harnesschoice.Harness
 	Sessions *sessions.Manager
+	// BetweenArchives is archive.Archive's.
+	BetweenArchives func(func() error) error
 }
 
 // New builds the wired Reconciler, Landing and Merger.

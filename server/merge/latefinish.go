@@ -232,7 +232,16 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 		s.log.Warn("late finish: close question", "ticket", addr, "err", err)
 		return false
 	}
-	out, err := mode.Finish(deps, one, wt, pane)
+	var out ralphloop.FinishOutcome
+	// Finish writes the done status itself, so the lock covers it too.
+	err = s.betweenArchives(func() error {
+		var err error
+		out, err = mode.Finish(deps, one, wt, pane)
+		if err == nil && !out.Cancelled && out.Merged {
+			s.writer.StampFinished(addr, lf.path, false)
+		}
+		return err
+	})
 	if err != nil {
 		if perr := s.writer.Pause(lf.dir, addr, lf.path, events.IterationError, err.Error(), run); perr != nil {
 			s.log.Warn("late finish: pause failed finish", "ticket", addr, "err", perr)
@@ -262,7 +271,6 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 			lf.pause.Time.UTC().Format(time.RFC3339), lf.finishedAt.UTC().Format(time.RFC3339), outcome),
 	})
 	s.events.Publish(wire.EventTicketDone, addr.String())
-	s.writer.StampFinished(addr, lf.path, false)
 	s.cancelUnstartedInvestigations(lf.dir, addr)
 	unlock()
 	// The adopted ticket may be the epic's last; settleRun would have completed it.

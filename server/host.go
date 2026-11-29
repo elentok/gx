@@ -19,8 +19,14 @@ func (s *Server) mergeDeps() merge.Deps {
 		Host: s, Log: s.log, Dirs: merge.Dirs{StateDir: s.cfg.StateDir, TicketStore: s.cfg.TicketStore},
 		Idx: s.idx, Projects: s.projects, Queue: s.queue, OneOffs: s.oneOffs, Events: s.events,
 		Writer: s.writer, Chat: s.chat, Registry: s.registry, Guards: s.guards, Settings: &s.settings,
-		Harness: s.harness, Sessions: s.sessions,
+		Harness: s.harness, Sessions: s.sessions, BetweenArchives: betweenArchives(s),
 	}
+}
+
+// betweenArchives reads s.archive on each call: the types that take it are
+// built before it is.
+func betweenArchives(s *Server) func(func() error) error {
+	return func(fn func() error) error { return s.archive.BetweenArchives(fn) }
 }
 
 // Merger and Reconciler give tests the merge seams (SetMergeInto,

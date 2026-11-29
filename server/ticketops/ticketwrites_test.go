@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/broker"
@@ -343,6 +344,96 @@ func (noHost) OwnEpicTicket(tickets.Address) (tickets.Ticket, bool) {
 	return tickets.Ticket{}, false
 }
 
+// newCancelOps is Ops with only what a cancel reaches.
+func newCancelOps(t *testing.T, store string, runner agentrunner.Runner, launch *launchFake, between func(func() error) error) *ticketops.Ops {
+	t.Helper()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	set := &settings.Holder{}
+	set.Store(&settings.Settings{})
+	reg, _, err := runs.Open(t.TempDir(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := index.New(store, broker.New(8), log)
+	projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, noBack{})
+	return ticketops.New(ticketops.Deps{
+		Writer:   ticketwrite.New(ticketwrite.Deps{Log: log, Index: idx, Projects: projs, Registry: reg}),
+		Registry: reg,
+		Index:    idx,
+		Projects: projs,
+		Launch:   launch,
+		Events:   broker.New(8),
+		Log:      log,
+		Harness: harness.New(harness.Deps{Config: harness.Config{Runner: runner},
+			Host: noHost{}, Log: log, Index: idx, Projects: projs, Registry: reg, Settings: set}),
+		BetweenArchives: between,
+	})
+}
+
+// stopSpy reports each agent stop.
+type stopSpy struct {
+	*runnerfake.Runner
+	onStop func()
+}
+
+func (s stopSpy) Stop(sess agentrunner.Session) error {
+	s.onStop()
+	return s.Runner.Stop(sess)
+}
+
+// An archive must never see a cancelled status without its stamp.
+func TestCancel_WritesStatusAndStampInsideTheArchiveLock(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
+	servertest.SetProjectRepo(t, store, "proj", t.TempDir())
+	path := filepath.Join(store, "proj", "epic-a", "issues", "01-first.md")
+	read := func() string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	var held bool
+	var before, after []string
+	stops := 0
+	runner := stopSpy{Runner: runnerfake.NewRunner(), onStop: func() {
+		stops++
+		if held {
+			t.Error("agent stopped while the archive lock was held")
+		}
+	}}
+	label, _, _ := worktree.IterationIdentity("epic-a", "01", "")
+	if _, err := runner.Start(agentrunner.StartOptions{Label: label, Epic: "epic-a"}); err != nil {
+		t.Fatal(err)
+	}
+	launch := &launchFake{}
+	ops := newCancelOps(t, store, runner, launch, func(fn func() error) error {
+		before = append(before, read())
+		held = true
+		defer func() { held = false }()
+		err := fn()
+		after = append(after, read())
+		return err
+	})
+
+	if res, err := ops.Cancel(wire.QueueRequest{Address: "proj:epic-a/01", Stop: true}); err != nil || res.Refused {
+		t.Fatalf("cancel = %+v, %v", res, err)
+	}
+	if stops != 1 {
+		t.Errorf("agent stops = %d, want 1", stops)
+	}
+	if len(before) != 1 || len(after) != 1 {
+		t.Fatalf("lock taken %d times, want once", len(before))
+	}
+	for _, mark := range []string{"status: cancelled", "cancelled_at:", "friction:"} {
+		if strings.Contains(before[0], mark) || !strings.Contains(after[0], mark) {
+			t.Errorf("%q was not written inside the lock:\nbefore:\n%s\nafter:\n%s", mark, before[0], after[0])
+		}
+	}
+}
+
 // Cancelling may remove the last ticket not done, so the epic check runs once
 // the cancel is written. A one-off has no epic to complete.
 func TestCancel_CallsCompleteMergedRootAfterCancelling(t *testing.T) {
@@ -356,27 +447,8 @@ func TestCancel_CallsCompleteMergedRootAfterCancelling(t *testing.T) {
 			store := t.TempDir()
 			servertest.WriteTicket(t, store, "proj", tc.epic, "01", "first", "")
 			servertest.SetProjectRepo(t, store, "proj", t.TempDir())
-			log := slog.New(slog.NewTextHandler(io.Discard, nil))
-			set := &settings.Holder{}
-			set.Store(&settings.Settings{})
-			reg, _, err := runs.Open(t.TempDir(), log)
-			if err != nil {
-				t.Fatal(err)
-			}
-			idx := index.New(store, broker.New(8), log)
-			projs := projects.NewRegistry(func() projects.Env { return projects.Env{TicketStore: store} }, log, idx, set, nil, noBack{})
 			launch := &launchFake{}
-			ops := ticketops.New(ticketops.Deps{
-				Writer:   ticketwrite.New(ticketwrite.Deps{Log: log, Index: idx, Projects: projs, Registry: reg}),
-				Registry: reg,
-				Index:    idx,
-				Projects: projs,
-				Launch:   launch,
-				Events:   broker.New(8),
-				Log:      log,
-				Harness: harness.New(harness.Deps{Config: harness.Config{Runner: runnerfake.NewRunner()},
-					Host: noHost{}, Log: log, Index: idx, Projects: projs, Registry: reg, Settings: set}),
-			})
+			ops := newCancelOps(t, store, runnerfake.NewRunner(), launch, func(fn func() error) error { return fn() })
 
 			addr := "proj:" + tc.epic + "/01"
 			if res, err := ops.Cancel(wire.QueueRequest{Address: addr}); err != nil || res.Refused {

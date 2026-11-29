@@ -247,13 +247,19 @@ func (v recoveryVerbs) LaunchPrompt(address string) (string, error) {
 // reconcile's hands for good, which is why only an approved proposal calls it.
 func (rec *Recovery) ticketCommitlessDone(req wire.QueueRequest) (wire.QueueResult, error) {
 	return rec.d.Writer.TicketWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
-		err := schema.UpdateTicket(ref.Ticket.Path, func(t *schema.Ticket) {
-			t.Status, t.IterationStatus, t.Commitless = schema.StatusDone, schema.IterationStatusFinished, true
+		err := rec.d.BetweenArchives(func() error {
+			err := schema.UpdateTicket(ref.Ticket.Path, func(t *schema.Ticket) {
+				t.Status, t.IterationStatus, t.Commitless = schema.StatusDone, schema.IterationStatusFinished, true
+			})
+			if err != nil {
+				return err
+			}
+			rec.d.Writer.StampFinished(ref.Addr, ref.Ticket.Path, false)
+			return nil
 		})
 		if err != nil {
 			return wire.QueueResult{}, fmt.Errorf("commitless-done %s: %w", ref.Addr, err)
 		}
-		rec.d.Writer.StampFinished(ref.Addr, ref.Ticket.Path, false)
 		rec.d.Events.Publish(wire.EventTicketDone, ref.Addr.String())
 		return wire.QueueResult{}, nil
 	})

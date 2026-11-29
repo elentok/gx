@@ -13,6 +13,7 @@ func newRecovery(s *Server) *srvrecovery.Recovery {
 		Index: s.idx, Queue: s.queue, Events: s.events, Guards: s.guards, Registry: s.registry,
 		Harness: s.harness, Chat: s.chat, Writer: s.writer, Hold: &s.pauseHold,
 		CompactRewaitTimeout: s.cfg.CompactRewaitTimeout, Host: recoveryHost{s},
+		BetweenArchives: betweenArchives(s),
 	})
 }
 

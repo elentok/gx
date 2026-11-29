@@ -68,6 +68,15 @@ func (a *Archive) timed(target, phase string) func() {
 // New builds Archive.
 func New(d Deps) *Archive { return &Archive{d: d} }
 
+// BetweenArchives runs fn while no archive or unarchive runs. A finish writes
+// its status and stamps inside it, so an archive never sees one without the
+// other. fn must not call back into Archive.
+func (a *Archive) BetweenArchives(fn func() error) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return fn()
+}
+
 // Epics archives each target on its own, in order. A refusal is a result and
 // blocks no other target.
 func (a *Archive) Epics(req wire.ArchiveRequest) (wire.TargetsResult, error) {

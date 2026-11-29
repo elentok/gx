@@ -47,6 +47,8 @@ type Deps struct {
 	// DefaultCompactRewaitTimeout.
 	CompactRewaitTimeout time.Duration
 	Host                 Host
+	// BetweenArchives is archive.Archive's.
+	BetweenArchives func(func() error) error
 }
 
 // Recovery plans and runs failure recovery.

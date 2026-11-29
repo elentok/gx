@@ -74,10 +74,15 @@ func (o *Ops) markCancelled(ref queue.TicketRef, t tickets.Ticket, source string
 	if err := ticketlog.EndOpenRound(t.Path, source, ticketlog.HowCancel, "cancelled"); err != nil {
 		return fmt.Errorf("end pause round of %s: %w", ref.Address(t), err)
 	}
-	if err := ticketops.SetStatus(t.Path, string(schema.StatusCancelled)); err != nil {
+	if err := o.d.BetweenArchives(func() error {
+		if err := ticketops.SetStatus(t.Path, string(schema.StatusCancelled)); err != nil {
+			return err
+		}
+		o.d.Writer.StampFinished(tickets.Address{Project: ref.Addr.Project, Epic: ref.Addr.Epic, ID: t.Identifier}, t.Path, true)
+		return nil
+	}); err != nil {
 		return fmt.Errorf("cancel %s: %w", ref.Address(t), err)
 	}
-	o.d.Writer.StampFinished(tickets.Address{Project: ref.Addr.Project, Epic: ref.Addr.Epic, ID: t.Identifier}, t.Path, true)
 	// The branch stays: it holds the commits.
 	if ref.Repo != "" && o.awaitRunSettled(ref.Address(t)) {
 		// The epic merge removes leftovers later, so a failed removal must not stop the cancel.

@@ -1,0 +1,42 @@
+package archive
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/elentok/gx/server/wire"
+)
+
+func TestBetweenArchives_AnArchiveWaitsAndThenFindsTheStamp(t *testing.T) {
+	t.Parallel()
+	a := New(Deps{})
+	stamp := filepath.Join(t.TempDir(), "stamp")
+	found := make(chan error, 1)
+
+	err := a.BetweenArchives(func() error {
+		// An archive takes mu, so a held mu is what makes it wait.
+		if a.mu.TryLock() {
+			a.mu.Unlock()
+			t.Error("fn ran without the archive lock")
+		}
+		go func() {
+			_, err := a.Epics(wire.ArchiveRequest{})
+			if err == nil {
+				_, err = os.Stat(stamp)
+			}
+			found <- err
+		}()
+		return os.WriteFile(stamp, nil, 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-found; err != nil {
+		t.Errorf("the archive ran without finding the stamp: %v", err)
+	}
+	if !a.mu.TryLock() {
+		t.Fatal("the lock is still held after fn")
+	}
+	a.mu.Unlock()
+}
