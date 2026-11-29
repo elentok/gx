@@ -16,7 +16,7 @@ import (
 )
 
 // oneOffCards lists the cards of e's one-off tickets, none when e holds none. A
-// done or archived one-off gets a Finished card; capFinishedOneOffs trims those.
+// done one-off gets a Finished card; capFinishedOneOffs trims those.
 func (s *Epics) oneOffCards(project string, e tickets.Epic, qidx queueIndex) []wire.EpicListRow {
 	if !oneoff.IsOneOffEpic(e) {
 		return nil
@@ -33,6 +33,9 @@ func (s *Epics) oneOffCards(project string, e tickets.Epic, qidx queueIndex) []w
 	}
 	root := queue.RootRef{Project: project, Epic: e.Name}
 	for _, t := range e.Tickets {
+		if t.IsTerminal() {
+			continue // a finished ticket can still hold a queue slot
+		}
 		addr := tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}
 		row := oneOffRow(addr.String(), t.Title, project)
 		if n, ok := s.ticketWaitOf(root, e, t); ok {

@@ -1,7 +1,6 @@
 package epics
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,12 +9,11 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
-	"github.com/elentok/gx/tickets/schema"
 )
 
-// finishedOneOffs lists the done one-offs of e: archived ones by their
-// completed_at stamp, and done ones the sweep has not moved yet by file mod
-// time. A cancelled one-off carries no stamp and never counts.
+// finishedOneOffs lists the done one-offs of e, dated by done_at and then
+// completed_at. One with neither is left out: a file time changes on later
+// edits. A cancelled one-off never counts.
 func finishedOneOffs(project string, e tickets.Epic) []wire.FinishedEpic {
 	epic := filepath.Base(e.Path)
 	if !oneoff.IsOneOffsEpicName(epic) {
@@ -23,16 +21,12 @@ func finishedOneOffs(project string, e tickets.Epic) []wire.FinishedEpic {
 	}
 	var out []wire.FinishedEpic
 	for _, t := range e.Tickets {
-		at := t.CompletedAt
+		at := t.DoneAt
 		if at.IsZero() {
-			if epic != queue.OneOffsEpic || t.Status != string(schema.StatusDone) {
-				continue
-			}
-			info, err := os.Stat(t.FilePath())
-			if err != nil {
-				continue
-			}
-			at = info.ModTime()
+			at = t.CompletedAt
+		}
+		if !t.IsDone() || at.IsZero() {
+			continue
 		}
 		out = append(out, wire.FinishedEpic{
 			Address: tickets.Address{Project: project, Epic: epic, ID: t.Identifier}.String(),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -195,6 +196,55 @@ func TestEpicList_DoneJoinedCardWithQueuedImplSitsInProgress(t *testing.T) {
 	}
 	if row.Section != wire.SectionImplementing || row.QueueSlot != 1 {
 		t.Errorf("section = %q, slot = %d, want implementing and slot 1", row.Section, row.QueueSlot)
+	}
+}
+
+func TestEpicList_QueuedOneOffsRootGivesFinishedOneOffsNoLiveCard(t *testing.T) {
+	t.Parallel()
+	issue := func(id, status string) string { return rigs.IssueMD(id, status, "", "Job "+id) }
+	// A root's last queue entry stays after its ticket ends while another
+	// one-off keeps the root live, so each project has one entry to finish.
+	finished := map[string]string{"done": "done", "gone": "cancelled"}
+	var store string
+	h, _ := rigs.StartEpicDetail(t, func(dir string) {
+		store = dir
+		for project := range finished {
+			rigs.WriteProjectEpic(t, store, project, "one-offs", "---\nstatus: open\n---\n",
+				map[string]string{"01-a.md": issue("01", "open"), "02-b.md": issue("02", "open")})
+			// A file where the archive epic belongs fails the sweep's move, so
+			// the finished ticket stays in one-offs.
+			if err := os.WriteFile(filepath.Join(store, project, "one-offs-archived"), nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	for project, status := range finished {
+		if res, err := h.Client.Queue.Add(t.Context(), project+":one-offs/01", ""); err != nil || res.Refused {
+			t.Fatalf("queue add %s = %+v, %v", project, res, err)
+		}
+		path := filepath.Join(store, project, "one-offs", "issues", "01-a.md")
+		if err := os.WriteFile(path, []byte(issue("01", status)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h.Restart(t)
+	hs, err := h.Client.Handshake(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	code, body := servertest.WebDo(t, h, http.MethodGet, hs.WebURL+"/v1/epics")
+	var live []string
+	for _, r := range rigs.GetEpicList(t, code, body).Epics {
+		if r.Section != wire.SectionFinished {
+			live = append(live, r.Address)
+		}
+	}
+	if len(live) != 0 {
+		t.Errorf("live cards = %v, want none: %s", live, body)
+	}
+	if q, err := h.Client.Queue.Items(t.Context()); err != nil || len(q) != 2 {
+		t.Errorf("queue = %+v, %v, want both finished tickets still holding a slot", q, err)
 	}
 }
 

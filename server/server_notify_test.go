@@ -622,7 +622,43 @@ func TestNotifyDone_EpicTicketFeedsTheNextProgressOneOffStaysOut(t *testing.T) {
 	}
 }
 
-// crossEpicFixture is project "p" with epic "epic" whose two done tickets are
+func TestNotifyProgress_OneOffsCountsLeaveFinishedOneOffsOut(t *testing.T) {
+	t.Parallel()
+	s, wait := chatServer(t, 0, 0)
+	dir := filepath.Join(s.cfg.TicketStore, "p", tickets.OneOffsEpic, "issues")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.cfg.TicketStore, "p", "project.json"), []byte(`{"repo":"/x"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	testutil.EnsureEpicTicketMD(t, filepath.Dir(dir))
+	for id, status := range map[string]schema.Status{"01": schema.StatusDone, "02": schema.StatusCancelled, "03": schema.StatusClaimed} {
+		out, err := schema.MarshalTicket(schema.Ticket{ID: schema.TicketID(id), Status: status, Type: schema.TypePrompt}, "\nbody\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+"-job.md"), out, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !s.registry.PutIfAbsent(runs.TrackedRun{Run: runs.Run{Address: "p:one-offs/03"}}) {
+		t.Fatal("run not registered")
+	}
+
+	t0 := time.Now()
+	s.progress.Tick(t0) // the epic's timer starts
+	s.progress.Tick(t0.Add(sched.DefaultProgressInterval))
+	s.chat.Close()
+	all := strings.Join(wait(-1), "\n")
+	for _, want := range []string{"0 of 1 done", "Left: 0", "1 in progress · 1 total"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("progress lacks %q:\n%s", want, all)
+		}
+	}
+}
+
+// crossEpicFixture is project "p"with epic "epic" whose two done tickets are
 // blocked_by ref, a qualified ticket address in a second epic of the project
 // whose only ticket, other/01, is done.
 func crossEpicFixture(t *testing.T, s *Server, ref string) {

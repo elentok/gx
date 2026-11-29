@@ -1,6 +1,9 @@
 package schedule
 
-import "github.com/elentok/gx/tickets"
+import (
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
+)
 
 // EpicCounts tallies an epic's tickets by rendered status, the input to
 // notify.RenderCountsLine. Done and Total are the two fields that describe
@@ -24,15 +27,21 @@ type EpicCounts struct {
 // membership exactly like DoneCount/TotalCount. A done parent still waiting
 // on its fork subtree (Epic.RenderedStatus's StatusWaitingForChildren)
 // merges in Blocked, not Done, matching DoneCount's existing rule that an
-// outstanding fork subtree is outstanding work.
+// outstanding fork subtree is outstanding work. A one-offs epic never
+// completes, so its finished tickets are in neither Done nor Total.
 func (s RunScope) Counts(epic tickets.Epic) EpicCounts {
 	counts := EpicCounts{Total: s.TotalCount(epic)}
+	oneOffs := oneoff.IsOneOffsEpicName(epic.Name)
 	for _, ticket := range epic.Tickets {
 		if !s.wholeEpic && !s.Contains(ticket, epic) {
 			continue
 		}
 		switch epic.RenderedStatus(ticket) {
 		case tickets.StatusDone, tickets.StatusCancelled:
+			if oneOffs {
+				counts.Total--
+				continue
+			}
 			counts.Done++
 		case tickets.StatusClaimed:
 			counts.InProgress++
