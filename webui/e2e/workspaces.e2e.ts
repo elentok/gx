@@ -509,7 +509,9 @@ test("Workspaces", async ({ page, start }) => {
   )
   await page.keyboard.press(".")
   await menuFocused()
-  // "." opens the menu with nothing highlighted: the first item is Show diff, then the Move submenu, then Take off hold.
+  // "." opens the menu with nothing highlighted. The held row is a Design: View map, Show diff, the Move submenu, then
+  // Take off hold.
+  await page.keyboard.press("ArrowDown")
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("ArrowDown")
