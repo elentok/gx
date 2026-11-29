@@ -1,4 +1,11 @@
-import { cleanup as unmountAll, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import {
+  act,
+  cleanup as unmountAll,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
@@ -74,6 +81,7 @@ function render(
     fixAgent?: FixAgent
     pending?: PendingRow[]
     onDetailFetch?: () => void
+    onEvent?: Connection["onEvent"]
   } = {},
 ) {
   const state = {
@@ -89,7 +97,7 @@ function render(
   const conn = {
     getState: () => state,
     subscribe: () => () => {},
-    onEvent: () => () => {},
+    onEvent: extra.onEvent ?? (() => () => {}),
     refresh: () => {},
   } as unknown as Connection
   const list: EpicList = { epics, follow_ups: [] }
@@ -160,6 +168,92 @@ test("a Design's epic page has an Open implementation epic button that goes to t
   render("/e/gx:blog", [joined], "map")
   fireEvent.click(await screen.findByRole("button", { name: "Open implementation epic" }))
   expect(await screen.findByRole("heading", { level: 1, name: /blog-impl/ })).toBeTruthy()
+})
+
+const retroAddress = "gx:one-offs/07"
+const retroButton = (name: string) => screen.findByRole<HTMLButtonElement>("button", { name })
+
+test.each([
+  ["queued", "queued"],
+  ["running", "running"],
+  ["needs-you", "needs you"],
+  ["done", "done"],
+] as const)("a %s Retro's button opens its ticket page", async (state, words) => {
+  const router = render("/e/gx:blog-impl", [joined], "loop", {
+    detail: { retro: { state, address: retroAddress } },
+  })
+  const button = await retroButton(`Retro: ${words}`)
+  const partner = await retroButton("Open design")
+  expect(button.compareDocumentPosition(partner)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  fireEvent.click(button)
+  expect(router.state.location.pathname).toBe(`/t/${retroAddress}`)
+})
+
+test("a skipped Retro's button is disabled, also with no partner epic", async () => {
+  render("/e/gx:blog-impl", [], "loop", { detail: { retro: { state: "skipped" } } })
+  expect((await retroButton("Retro: skipped")).disabled).toBe(true)
+})
+
+test("an epic with no Retro shows no Retro button", async () => {
+  render("/e/gx:blog-impl", [joined])
+  await retroButton("Open design")
+  expect(screen.queryByRole("button", { name: /retro/i })).toBeNull()
+})
+
+test("an archived map shows its Design and implementation retros before the -impl button", async () => {
+  render("/archive/gx:blog", [], "map", {
+    detail: {
+      impl_address: "gx:blog-impl",
+      retro: { state: "done", address: retroAddress },
+      impl_retro: { state: "skipped" },
+    },
+  })
+  const design = await retroButton("Design retro: done")
+  const impl = await retroButton("Implementation retro: skipped")
+  const partner = await retroButton("Open implementation epic")
+  expect(design.compareDocumentPosition(impl)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  expect(impl.compareDocumentPosition(partner)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+})
+
+test("an archived map with no implementation epic shows only the Design retro", async () => {
+  render("/archive/gx:blog", [], "map", {
+    detail: { retro: { state: "done", address: retroAddress } },
+  })
+  await retroButton("Design retro: done")
+  expect(screen.queryByRole("button", { name: /^Implementation retro/ })).toBeNull()
+})
+
+test("another archived epic shows its Retro", async () => {
+  render("/archive/gx:blog-impl", [], "loop", {
+    detail: { retro: { state: "needs-you", address: retroAddress } },
+  })
+  await retroButton("Retro: needs you")
+})
+
+test("a one-off ticket event of the same project relabels the Retro button", async () => {
+  // The page has more than one subscriber, so the fake keeps them all.
+  const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+  const emit: Parameters<Connection["onEvent"]>[0] = (...event) => {
+    for (const listener of listeners) listener(...event)
+  }
+  const detail: Partial<EpicDetail> = { retro: { state: "queued", address: retroAddress } }
+  const onDetailFetch = vi.fn()
+  render("/e/gx:blog-impl", [], "loop", {
+    detail,
+    onDetailFetch,
+    onEvent: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  })
+  await retroButton("Retro: queued")
+  detail.retro = { state: "running", address: retroAddress }
+  const fetches = onDetailFetch.mock.calls.length
+  act(() => emit("other:one-offs/07", "ticket-changed", {}))
+  act(() => emit(retroAddress, "queue-changed", {}))
+  expect(onDetailFetch).toHaveBeenCalledTimes(fetches)
+  act(() => emit(retroAddress, "ticket-changed", {}))
+  await retroButton("Retro: running")
 })
 
 test("an -impl epic page has an Open design button that goes back to the Design", async () => {

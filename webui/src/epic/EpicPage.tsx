@@ -49,6 +49,7 @@ import { useEpicDetail, type EpicDetail, type FetchEpicDetail } from "./detail"
 import type { FixAgent } from "./fixAgent"
 import { MoreStats } from "./MoreStats"
 import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
+import { RetroButton } from "./RetroButton"
 import { TicketCard } from "./TicketCard"
 import {
   cardMeta,
@@ -245,6 +246,7 @@ function EpicBar({
           w={wide ? undefined : "full"}
           css={wide ? undefined : { "& button": { height: "44px", flex: "1" } }}
         >
+          <RetroButton retro={detail.retro} />
           {partner && (
             <Button
               tone="muted"
@@ -307,6 +309,10 @@ function ArchivedBar({
     <Box display="flex" flexWrap="wrap" alignItems="center" justifyContent="flex-end" gap="3">
       {detail.archived_at && (
         <Badge data-testid="archived-stamp">{`Archived ${formatDate(detail.archived_at)}`}</Badge>
+      )}
+      <RetroButton label={detail.kind === "map" ? "Design retro" : "Retro"} retro={detail.retro} />
+      {detail.kind === "map" && (
+        <RetroButton label="Implementation retro" retro={detail.impl_retro} />
       )}
       {detail.kind === "map" && detail.impl_address && (
         <Button

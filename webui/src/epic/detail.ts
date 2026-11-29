@@ -1,3 +1,4 @@
+import { useCallback } from "react"
 import type { Connection } from "../connection"
 import type { EpicDetail, EpicDetailRow } from "../generated/server"
 import { fetchJson, useDetail, type DetailResult, type DetailState } from "../ticket/detail"
@@ -21,11 +22,17 @@ export function useEpicDetail(
   fetcher?: FetchEpicDetail,
   archived = false,
 ): DetailState<EpicDetail> {
+  // A Retro is a one-off ticket, so its events carry an address outside this epic.
+  const oneOffs = `${address.split(":")[0]}:one-offs/`
+  const accepts = useCallback(
+    (a: string | undefined, type: string) => type === "ticket-changed" && !!a?.startsWith(oneOffs),
+    [oneOffs],
+  )
   // The archive address can equal an active one later, so the two pages keep separate caches.
   return useDetail(
     address,
     conn,
     fetcher ?? (archived ? fetchArchivedEpicDetail : fetchEpicDetail),
-    { watchPrefix: `${address}/`, cacheKey: archived ? "archived-epic" : "epic" },
+    { watchPrefix: `${address}/`, cacheKey: archived ? "archived-epic" : "epic", accepts },
   )
 }
