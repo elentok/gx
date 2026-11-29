@@ -237,6 +237,12 @@ func (o *Ops) repairStartOver(req wire.RepairRequest, rc repairCtx) (wire.Repair
 	if err != nil {
 		return repairRefusal(err), nil
 	}
+	// Before any agent is stopped below.
+	if _, t, ferr := repair.FindEpicTicket(epicPath, id); ferr == nil {
+		if err := repair.RefuseFinishedOneOff(id, t); err != nil {
+			return repairRefusal(err), nil
+		}
+	}
 	if rc.RequireState {
 		if res, refused, err := staleTicket(epicPath, id, req); refused || err != nil {
 			return res, err

@@ -13,7 +13,9 @@ import (
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -162,9 +164,21 @@ func clearIteration(in StartOverInput, d deps.Deps, wtDir, epic, id, branch stri
 	return nil
 }
 
-// checkStartOverable applies the status and fork-children rules. Fork children
-// are checked first: no flag overrides them.
+// RefuseFinishedOneOff refuses to start over a one-off that is over. A caller
+// that stops agents calls it first.
+func RefuseFinishedOneOff(id string, t tickets.Ticket) error {
+	if !oneoff.IsFinishedOneOff(t.FilePath(), t.Status) {
+		return nil
+	}
+	return &RefusalError{Reason: wire.ReasonTicketDone, Message: fmt.Sprintf("ticket %s is a finished one-off; it cannot be started over", id)}
+}
+
+// checkStartOverable applies the finished one-off, fork-children and status
+// rules. --force overrides none of the first two.
 func checkStartOverable(in StartOverInput, epic tickets.Epic, t tickets.Ticket) error {
+	if err := RefuseFinishedOneOff(in.ID, t); err != nil {
+		return err
+	}
 	for _, other := range epic.Tickets {
 		if other.Parent != nil && *other.Parent == t.Identifier &&
 			other.Status != string(schema.StatusDone) && other.Type != string(schema.TypeInvestigate) {

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // OneOffFile is the name of a one-off's single ticket; nothing else writes it.
@@ -22,6 +23,14 @@ func IsOneOffsEpicName(name string) bool {
 func IsOneOffTicket(ticketPath string) bool {
 	epic := filepath.Base(filepath.Dir(filepath.Dir(ticketPath)))
 	return IsOneOffsEpicName(epic) || filepath.Base(ticketPath) == OneOffFile
+}
+
+// IsFinishedOneOff reports whether ticketPath is a one-off that is over. It
+// stays in place for a while, so every verb that would start it again, or end
+// it a second time, must refuse it.
+func IsFinishedOneOff(ticketPath, status string) bool {
+	s := schema.Status(status)
+	return IsOneOffTicket(ticketPath) && (s == schema.StatusDone || s == schema.StatusCancelled)
 }
 
 // IsOneOffEpic reports whether e is a one-off epic: one of the one-offs epics,

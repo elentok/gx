@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -25,6 +26,9 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 		// An archived one-off, found by its old address, is already over.
 		if ref.Addr.Epic == queue.OneOffsArchivedEpic {
 			return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is archived"), nil
+		}
+		if oneoff.IsFinishedOneOff(ref.Ticket.FilePath(), ref.Ticket.Status) {
+			return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is finished"), nil
 		}
 		targets := cancelTargets(ref)
 		addrs := make([]tickets.Address, len(targets))

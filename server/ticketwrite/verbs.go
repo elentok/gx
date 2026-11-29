@@ -16,9 +16,22 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
+
+// refuseOver refuses a done ticket and a finished one-off. A cancelled epic
+// ticket passes: a person may start it again.
+func refuseOver(ref queue.TicketRef) (wire.QueueResult, bool) {
+	switch {
+	case ref.Ticket.Status == string(schema.StatusDone):
+		return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is done"), true
+	case oneoff.IsFinishedOneOff(ref.Ticket.FilePath(), ref.Ticket.Status):
+		return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is finished"), true
+	}
+	return wire.QueueResult{}, false
+}
 
 // PauseRequest pauses a ticket with a person's one-line reason. It refuses a
 // running, done, already paused or map-epic ticket.
@@ -28,8 +41,8 @@ func (w *Writer) PauseRequest(req wire.QueueRequest) (wire.QueueResult, error) {
 		return queue.Refusal(wire.ReasonReasonRequired, "a one-line reason is required"), nil
 	}
 	return w.TicketWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
-		if ref.Ticket.Status == string(schema.StatusDone) {
-			return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is done"), nil
+		if res, refused := refuseOver(ref); refused {
+			return res, nil
 		}
 		switch schema.Status(ref.Ticket.Status) {
 		case schema.StatusPaused, schema.StatusLegacyAnswer, schema.StatusLegacyRepair:
@@ -60,8 +73,8 @@ func (w *Writer) PauseRequest(req wire.QueueRequest) (wire.QueueResult, error) {
 func (w *Writer) Relaunch(req wire.QueueRequest, qc queue.Ctx) (wire.QueueResult, error) {
 	h := w.d.Host
 	return w.TicketWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
-		if ref.Ticket.Status == string(schema.StatusDone) {
-			return queue.Refusal(wire.ReasonTicketDone, ref.Addr.String()+" is done"), nil
+		if res, refused := refuseOver(ref); refused {
+			return res, nil
 		}
 		var applied *recovery.Failure
 		if qc.Investigator != "" {

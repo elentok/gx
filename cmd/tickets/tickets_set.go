@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/repair"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
@@ -429,6 +430,9 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 		if orchestrationStatuses[s] && !(mapEpicStatuses[s] && inMapEpic(path)) {
 			return fmt.Errorf("%s: --status %s is an orchestration status; the server owns it, `tickets set` only moves a ticket between draft and open (or, in a kind: map epic, claims and closes it)%s", path, status, closeHint(path, s))
 		}
+		if err := checkFinishedOneOffGuard(path); err != nil {
+			return err
+		}
 		if err := checkAgentStatusGuard(path, schema.Status(status), getwd); err != nil {
 			return err
 		}
@@ -528,6 +532,27 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	fmt.Fprintf(w, "%s: updated (%s)\n", ticketref.TicketLabel(path), strings.Join(changed, ", "))
 	if waivedNote != "" {
 		fmt.Fprintln(w, waivedNote)
+	}
+	return nil
+}
+
+// checkFinishedOneOffGuard refuses a status write that would reopen a one-off
+// that is over.
+func checkFinishedOneOffGuard(path string) error {
+	// A relative path hides the epic directory the check reads.
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return err
+	}
+	if !oneoff.IsOneOffTicket(abs) {
+		return nil
+	}
+	current, err := schema.ParseTicket(abs)
+	if err != nil {
+		return err
+	}
+	if oneoff.IsFinishedOneOff(abs, string(current.Status)) {
+		return fmt.Errorf("%s: this one-off is finished (%s); its status can no longer change", path, current.Status)
 	}
 	return nil
 }

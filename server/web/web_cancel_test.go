@@ -85,6 +85,32 @@ func TestWeb_CancelRefusesWhatIsNotAnActiveOneOff(t *testing.T) {
 	}
 }
 
+func TestWeb_CancelRefusesACancelledFinishedOneOff(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicketWith(t, store, "proj", queue.OneOffsEpic, "01", "over", servertest.TicketOpts{Type: "prompt", Status: "cancelled"})
+	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
+	// A file where the archive epic goes makes the sweep's move fail, so the ticket stays.
+	testutil.WriteFile(t, store+"/proj", queue.OneOffsArchivedEpic, "")
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	hs, err := h.Client.Handshake(context.Background())
+	if err != nil || hs.WebURL == "" {
+		t.Fatalf("handshake %+v, %v", hs, err)
+	}
+	path := store + "/proj/" + queue.OneOffsEpic + "/issues/01-over.md"
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, body := webCancel(t, h, hs.WebURL, "proj:one-offs/01")
+	if code != http.StatusOK || servertest.ReasonOf(t, body) != wire.ReasonTicketDone {
+		t.Errorf("cancel = %d %s, want reason %q", code, body, wire.ReasonTicketDone)
+	}
+	if got, _ := os.ReadFile(path); string(got) != string(original) {
+		t.Errorf("ticket changed:\n%s", got)
+	}
+}
+
 func TestWeb_CancelNeedsAnOrigin(t *testing.T) {
 	t.Parallel()
 	h, base, _ := startCancelWeb(t)
