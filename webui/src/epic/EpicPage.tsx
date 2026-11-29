@@ -224,7 +224,7 @@ export function ActionRow({ wide, children }: { wide: boolean; children: ReactNo
         alignItems="center"
         gap="2"
         w={wide ? undefined : "full"}
-        css={wide ? undefined : { "& button": { height: "44px", flex: "1" } }}
+        css={wide ? undefined : { "& button": { height: "44px", flex: "1", whiteSpace: "nowrap" } }}
       >
         {children}
       </Box>

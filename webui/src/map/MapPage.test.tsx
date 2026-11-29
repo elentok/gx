@@ -219,6 +219,8 @@ test("on a phone the buttons share one row of touch height", async () => {
     const style = rowStyle(b)
     expect(style?.height).toBe("44px")
     expect(style?.flex).toMatch(/^1\b/)
+    // jsdom's CSSOM has no camel-case accessor for white-space.
+    expect(style?.getPropertyValue("white-space")).toBe("nowrap")
   }
 })
 
