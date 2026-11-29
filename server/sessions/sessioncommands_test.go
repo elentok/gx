@@ -312,6 +312,82 @@ func TestSessionCommands_Refusals(t *testing.T) {
 	}
 }
 
+// withHarness is the project query of kind that names harness.
+func (f commandsFixture) withHarness(kind, harness string) url.Values {
+	q := f.projectQuery(kind)
+	q.Set("harness", harness)
+	return q
+}
+
+func TestSessionCommands_ProjectFormServesTheNamedCodex(t *testing.T) {
+	t.Parallel()
+	f := startCommands(t, agentfake.ProbeConfig{Entries: []agentfake.ProbeEntry{{Name: "myskill"}}})
+	code, got, _ := f.get(t, f.withHarness("", "codex"))
+	if code != http.StatusOK || names(got)["compact"].Source != "built-in" {
+		t.Errorf("/ list: code %d, %+v", code, got)
+	}
+	if f.probes(t) != 0 {
+		t.Errorf("Codex's / list started the harness")
+	}
+	code, got, _ = f.get(t, f.withHarness("$", "codex"))
+	if code != http.StatusOK || names(got)["myskill"].Source != "skill" {
+		t.Errorf("$ list: code %d, %+v", code, got)
+	}
+}
+
+func TestSessionCommands_ProjectFormServesClaude(t *testing.T) {
+	t.Parallel()
+	// The rig's chat harness is a fake, so "claude" maps to a list only when it
+	// is the chat harness: the default must not depend on that.
+	for name, tc := range map[string]struct {
+		chatHarness string
+		set         func(url.Values)
+	}{
+		"absent":   {"", func(url.Values) {}},
+		"empty":    {"", func(q url.Values) { q.Set("harness", "") }},
+		"explicit": {"claude", func(q url.Values) { q.Set("harness", "claude") }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var opts []func(*server.Config)
+			if tc.chatHarness != "" {
+				opts = append(opts, servertest.WithChatHarness(tc.chatHarness))
+			}
+			f := startCommands(t, agentfake.ProbeConfig{Entries: []agentfake.ProbeEntry{{Name: "myskill"}}}, opts...)
+			q := f.projectQuery("")
+			tc.set(q)
+			code, got, _ := f.get(t, q)
+			if code != http.StatusOK || got.Degraded || names(got)["myskill"].Name == "" {
+				t.Errorf("code %d, list %+v", code, got)
+			}
+		})
+	}
+}
+
+func TestSessionCommands_HarnessRefusals(t *testing.T) {
+	t.Parallel()
+	f := startCommands(t, agentfake.ProbeConfig{})
+	outside := f.withHarness("", "codex")
+	outside.Set("dir", t.TempDir())
+	for name, tc := range map[string]struct {
+		query  url.Values
+		reason string
+	}{
+		"no list": {f.withHarness("", "no-such-harness"), wire.ReasonPromptHarnessNotSupported},
+		// The session does not exist: the refusal comes before it is read.
+		"session and harness": {url.Values{"session": {"nope"}, "harness": {"codex"}}, wire.ReasonSessionBadRequest},
+		"dir outside":         {outside, wire.ReasonSessionBadRequest},
+	} {
+		code, _, refusal := f.get(t, tc.query)
+		if code != http.StatusBadRequest || refusal.Reason != tc.reason {
+			t.Errorf("%s: code %d, refusal %+v; want %s", name, code, refusal, tc.reason)
+		}
+	}
+	if f.probes(t) != 0 {
+		t.Errorf("a refused read started the harness")
+	}
+}
+
 func TestSessionCommands_NoResumeHarnessIsNotSupported(t *testing.T) {
 	t.Parallel()
 	f := startCommands(t, agentfake.ProbeConfig{}, servertest.WithTestHolder())

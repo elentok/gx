@@ -12,25 +12,27 @@ import (
 )
 
 // commandsRead serves the command menu of a session (session=) or of a
-// First prompt in a project dir (project= and dir=), for kind "/" (default)
-// or "$". The read starts the harness in the dir, which runs the person's
-// hooks, so a project dir is checked like a new session's.
+// project dir (project= and dir=, with an optional harness=), for kind "/"
+// (default) or "$". The read starts the harness in the dir, which runs the
+// person's hooks, so a project dir is checked like a new session's.
 func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	kind := q.Get("kind")
 	if kind == "" {
 		kind = "/"
 	}
-	id, project, dir := q.Get("session"), q.Get("project"), q.Get("dir")
+	id, project, dir, asked := q.Get("session"), q.Get("project"), q.Get("dir"), q.Get("harness")
 	bySession := id != "" && project == "" && dir == ""
 	byProject := id == "" && project != "" && dir != ""
-	if (kind != "/" && kind != "$") || bySession == byProject {
-		WriteRefusal(w, refuse(wire.ReasonSessionBadRequest, "want kind / or $, and either session or project with dir"))
+	if (kind != "/" && kind != "$") || bySession == byProject || (bySession && asked != "") {
+		WriteRefusal(w, refuse(wire.ReasonSessionBadRequest, "want kind / or $, and either session or project with dir (and optionally harness)"))
 		return
 	}
 
-	// A First prompt has no harness field: it starts Claude.
+	// A project read that names no harness lists Claude's. This default skips
+	// commandHarness, which knows "claude" only as the chat harness.
 	name := string(harness.Claude)
+	noList := refuse(wire.ReasonPromptHarnessNotSupported, "this harness has no command list")
 	if bySession {
 		_, meta, res, err := c.src.SessionDir(id)
 		if res.Refused || err != nil {
@@ -39,11 +41,18 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 		}
 		var ok bool
 		if name, ok = commandHarness(c.src, meta.Harness); !ok {
-			WriteRefusal(w, refuse(wire.ReasonPromptHarnessNotSupported, "this harness has no command list"))
+			WriteRefusal(w, noList)
 			return
 		}
 		dir = meta.Dir
 	} else {
+		if asked != "" {
+			var ok bool
+			if name, ok = commandHarness(c.src, asked); !ok {
+				WriteRefusal(w, noList)
+				return
+			}
+		}
 		refusal, err := c.src.CheckProjectDir(project, dir)
 		if refusal != nil {
 			writeCommandsFailure(w, *refusal, nil)
@@ -58,8 +67,8 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, c.commandList(r.Context(), name, kind, dir))
 }
 
-// commandHarness maps a session's harness to the command-list harness: Codex,
-// or Claude for the chat harness, which speaks the Claude format.
+// commandHarness maps a harness name to the command-list harness: Codex, or
+// Claude for the chat harness, which speaks the Claude format.
 func commandHarness(src Source, name string) (string, bool) {
 	switch {
 	case name == string(harness.Codex):

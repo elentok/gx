@@ -330,9 +330,10 @@ func (s *Sessions) Screen(ctx context.Context, id string) (wire.SessionScreenRes
 	return res, err
 }
 
-// Commands reads the command menu of a session (id set) or of a First prompt
-// in a project dir (id empty). kind is "/" or "$"; empty means "/".
-func (s *Sessions) Commands(ctx context.Context, id, project, dir, kind string) (wire.SessionCommandsResponse, error) {
+// Commands reads the command menu of a session (id set) or of a project dir
+// (id empty). harness picks the project dir's harness; empty means Claude. kind
+// is "/" or "$"; empty means "/".
+func (s *Sessions) Commands(ctx context.Context, id, project, dir, harness, kind string) (wire.SessionCommandsResponse, error) {
 	q := url.Values{}
 	if id != "" {
 		q.Set("session", id)
@@ -340,6 +341,9 @@ func (s *Sessions) Commands(ctx context.Context, id, project, dir, kind string) 
 	if project != "" {
 		q.Set("project", project)
 		q.Set("dir", dir)
+	}
+	if harness != "" {
+		q.Set("harness", harness)
 	}
 	if kind != "" {
 		q.Set("kind", kind)

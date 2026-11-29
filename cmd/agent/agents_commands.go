@@ -14,9 +14,9 @@ import (
 
 func newAgentsCommandsCmd(d Deps) *cobra.Command {
 	var jsonOut bool
-	var kind, project, dir string
+	var kind, project, dir, harness string
 	cmd := &cobra.Command{
-		Use:   "commands [<session>] [--kind '$'] | --project <p> --dir <d>",
+		Use:   "commands [<session>] [--kind '$'] | --project <p> --dir <d> [--harness <h>]",
 		Short: "list the slash commands (or $ skills) a session or project dir offers",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -31,18 +31,19 @@ func newAgentsCommandsCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runAgentsCommands(c.Context(), cl, c.OutOrStdout(), jsonOut, id, project, dir, kind)
+			return runAgentsCommands(c.Context(), cl, c.OutOrStdout(), jsonOut, id, project, dir, harness, kind)
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.Flags().StringVar(&kind, "kind", "/", "which list: / for commands, $ for skills")
-	cmd.Flags().StringVar(&project, "project", "", "list for a First prompt in this project (with --dir)")
+	cmd.Flags().StringVar(&project, "project", "", "list for a project dir (with --dir)")
 	cmd.Flags().StringVar(&dir, "dir", "", "the project root or one of its worktrees")
+	cmd.Flags().StringVar(&harness, "harness", "", "the harness to list for a project dir (default claude)")
 	return cmd
 }
 
-func runAgentsCommands(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, id, project, dir, kind string) error {
-	res, err := cl.Sessions.Commands(ctxOrBackground(ctx), id, project, dir, kind)
+func runAgentsCommands(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, id, project, dir, harness, kind string) error {
+	res, err := cl.Sessions.Commands(ctxOrBackground(ctx), id, project, dir, harness, kind)
 	if err != nil {
 		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
 	}
