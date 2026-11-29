@@ -12,8 +12,8 @@ import (
 
 func TestDefault_IterationBlockedStatusStepIsLastAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
 	names := Default.Names()
-	if got := names[len(names)-1]; got != "epic-auto-merge" {
-		t.Fatalf("last step = %q, want epic-auto-merge", got)
+	if got := names[len(names)-1]; got != "retro-link-repair" {
+		t.Fatalf("last step = %q, want retro-link-repair", got)
 	}
 	root := t.TempDir()
 	epic := filepath.Join(root, "e", "ticket.md")

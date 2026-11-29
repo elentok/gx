@@ -141,6 +141,9 @@ func init() {
 	Default.Register(Step{Name: "epic-auto-merge", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// retro-link-repair: removes evolve_ticket links that open the wrong ticket
+	// or none. Never rename this step.
+	Default.Register(Step{Name: "retro-link-repair", Run: repairRetroLinks})
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

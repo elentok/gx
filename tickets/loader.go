@@ -564,7 +564,16 @@ func OverwriteEpicFieldsInner(epicPath string, fields map[string]any) error {
 // ClearEpicFields removes each key from the epic's ticket.md frontmatter. A key
 // that is not there is skipped, and the file is untouched when none is.
 func ClearEpicFields(epicPath string, keys ...string) error {
-	return editEpicFrontmatter(epicPath, func(mapping *yaml.Node) (bool, error) {
+	return editEpicFrontmatter(epicPath, clearKeys(keys))
+}
+
+// ClearEpicFieldsInner is ClearEpicFields without the migration lock.
+func ClearEpicFieldsInner(epicPath string, keys ...string) error {
+	return EditEpicFrontmatterInner(epicPath, clearKeys(keys))
+}
+
+func clearKeys(keys []string) func(mapping *yaml.Node) (bool, error) {
+	return func(mapping *yaml.Node) (bool, error) {
 		changed := false
 		for _, key := range keys {
 			if i := MappingKeyIndex(mapping, key); i >= 0 {
@@ -573,7 +582,7 @@ func ClearEpicFields(epicPath string, keys ...string) error {
 			}
 		}
 		return changed, nil
-	})
+	}
 }
 
 func stampEpicFields(edit epicFrontmatterEditor, epicPath string, fields map[string]any, overwrite bool) error {
