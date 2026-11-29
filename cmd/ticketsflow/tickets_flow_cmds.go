@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/cmd/ticketsflow/runlogview"
 
 	"github.com/spf13/cobra"
 )
@@ -96,16 +97,16 @@ func newTicketsFollowUpCmd(d Deps) *cobra.Command {
 }
 
 func newTicketsFilterRunLogCmd(d Deps) *cobra.Command {
-	var filter runLogFilter
+	var filter runlogview.Filter
 	cmd := ticketref.NewEpicScopedCmd(d.Env, "filter-run-log <epic>",
 		"print an epic's run-log.jsonl events, filtered by ticket/event type",
 		func(epicPath string, _ []string, out io.Writer) error {
-			return runTicketsFilterRunLog(epicPath, filter, out)
+			return runlogview.Print(epicPath, filter, out)
 		})
-	cmd.Flags().BoolVar(&filter.scans, "scans", false, "include scheduler-scan events (hidden by default)")
-	cmd.Flags().StringVar(&filter.ticket, "ticket", "", "only events for this ticket id")
-	cmd.Flags().StringArrayVar(&filter.events, "event", nil, "only events of this type (repeatable)")
-	cmd.Flags().StringArrayVar(&filter.excludeEvents, "exclude-event", nil, "hide events of this type (repeatable)")
-	cmd.Flags().IntVar(&filter.tail, "tail", 0, "only the last N matching events (0 = all)")
+	cmd.Flags().BoolVar(&filter.Scans, "scans", false, "include scheduler-scan events (hidden by default)")
+	cmd.Flags().StringVar(&filter.Ticket, "ticket", "", "only events for this ticket id")
+	cmd.Flags().StringArrayVar(&filter.Events, "event", nil, "only events of this type (repeatable)")
+	cmd.Flags().StringArrayVar(&filter.ExcludeEvents, "exclude-event", nil, "hide events of this type (repeatable)")
+	cmd.Flags().IntVar(&filter.Tail, "tail", 0, "only the last N matching events (0 = all)")
 	return cmd
 }

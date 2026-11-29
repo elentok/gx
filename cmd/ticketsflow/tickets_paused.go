@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/ticketsflow/runlogview"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/wire"
 )
@@ -65,7 +66,7 @@ func fetchPausedSummary(ctx context.Context, cl *apiclient.Client, address strin
 
 	s := pausedSummary{Detail: detail}
 	for _, ev := range history.Events {
-		if !isSchedulerScan(ev.Type) {
+		if !runlogview.IsSchedulerScan(ev.Type) {
 			s.Events = append(s.Events, ev)
 		}
 	}
