@@ -1,5 +1,5 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { MemoryRouter, useLocation } from "react-router"
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { createMemoryRouter, MemoryRouter, RouterProvider, useLocation } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { PrototypeSwitcher } from "./PrototypeSwitcher"
 
@@ -59,6 +59,22 @@ test("arrow keys cycle outside a field and are ignored inside a text input", () 
   expect(search()).toBe("?variant=A")
   fireEvent.keyDown(screen.getByLabelText("field"), { key: "ArrowRight" })
   expect(search()).toBe("?variant=A")
+})
+
+test("switching replaces the history entry, so one back leaves the page", async () => {
+  const router = createMemoryRouter(
+    [
+      { path: "/design", element: null },
+      { path: "/p", element: <PrototypeSwitcher variants={variants} /> },
+    ],
+    { initialEntries: ["/design", "/p"], initialIndex: 1 },
+  )
+  render(<RouterProvider router={router} />)
+  fireEvent.click(screen.getByRole("button", { name: "Next variant" }))
+  fireEvent.click(screen.getByRole("button", { name: "Next variant" }))
+  await waitFor(() => expect(router.state.location.search).toBe("?variant=C"))
+  await act(() => router.navigate(-1))
+  expect(router.state.location.pathname).toBe("/design")
 })
 
 test("renders nothing outside dev", () => {

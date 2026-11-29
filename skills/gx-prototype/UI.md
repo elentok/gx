@@ -92,7 +92,7 @@ How the switcher looks and behaves is specified in [MOCK.md](MOCK.md); do not ke
 
 Behaviour:
 
-- Clicking an arrow updates the URL search param (use the framework's router, e.g. `router.replace` on Next, `navigate` on React Router, etc) so the variant is shareable and reload-stable.
+- Clicking an arrow updates the URL search param so the variant is shareable and reload-stable. Replace the history entry, never push one, so one Back leaves the prototype. Use the framework's router, e.g. `router.replace` on Next or `navigate(url, { replace: true })` on React Router.
 - Keyboard: `←` and `→` arrow keys also cycle. Don't intercept arrow keys when an `<input>`, `<textarea>`, or `[contenteditable]` is focused.
 - Visually distinct from the page (e.g. high-contrast pill, subtle shadow) so it's obviously not part of the design being evaluated.
 - Hidden in production builds: gate on `process.env.NODE_ENV !== 'production'` or an equivalent check, so a stray prototype merge can't ship the bar to users.

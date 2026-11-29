@@ -28,7 +28,7 @@ function Switcher({ variants }: { variants: PrototypeVariant[] }) {
     if (n === 0) return
     const next = new URLSearchParams(params)
     next.set("variant", variants[(i + d + n) % n].key)
-    setParams(next)
+    setParams(next, { replace: true })
   }
 
   useEffect(() => {
