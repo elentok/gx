@@ -19,6 +19,16 @@ export interface CommandMenuRow {
 
 export type CommandMenuStatus = "ready" | "loading" | "failed" | "no-match"
 
+/** A menu next to a typed line inside a card, which is the positioned parent. All px. */
+export interface CommandMenuLine {
+  side: "above" | "below"
+  /** From the card's top edge when below the line, from its bottom edge when above. */
+  offset: number
+  /** The cap for the whole menu; the list shrinks and scrolls first. */
+  maxH: number
+  listMaxH: number
+}
+
 interface CommandMenuProps {
   rows: CommandMenuRow[]
   selected: number
@@ -26,7 +36,8 @@ interface CommandMenuProps {
   // What the person typed, with its sigil, for the no-match line.
   typed: string
   compact?: boolean
-  placement?: "above" | "below"
+  /** A side of the whole field, or a measured place next to a typed line. */
+  placement?: "above" | "below" | CommandMenuLine
   tone?: Tone
   /** False where the field has no send key (the New session form): the hints then say the menu only fills. */
   sends?: boolean
@@ -50,18 +61,22 @@ export function CommandMenu({
 }: CommandMenuProps) {
   const showRows = status === "ready" || status === "failed"
   const ref = useRef<HTMLDivElement>(null)
-  // Only the phone has an on-screen keyboard to make room for.
-  const room = useMenuRoom(ref, placement, compact)
+  const line = typeof placement === "object" ? placement : undefined
+  const side = typeof placement === "object" ? placement.side : placement
+  // Only the phone has an on-screen keyboard to make room for. A line placement is already measured.
+  const room = useMenuRoom(ref, side, compact && !line)
+  const maxH = line?.maxH ?? room
+  const edge = line ? `${line.offset}px` : "calc(100% + 6px)"
   return (
     <Box
       ref={ref}
-      maxH={room === undefined ? undefined : `${room}px`}
+      maxH={maxH === undefined ? undefined : `${maxH}px`}
       data-tone={tone}
-      data-placement={placement}
+      data-placement={side}
       position="absolute"
-      left="0"
-      right="0"
-      {...(placement === "above" ? { bottom: "calc(100% + 6px)" } : { top: "calc(100% + 6px)" })}
+      left={line ? "2" : "0"}
+      right={line ? "2" : "0"}
+      {...(side === "above" ? { bottom: edge } : { top: edge })}
       zIndex="6"
       bg="surface.raised"
       borderWidth="1px"
@@ -99,7 +114,7 @@ export function CommandMenu({
           flexDirection="column"
           p="1.5"
           gap="1px"
-          maxH={listMaxH}
+          maxH={line ? `${line.listMaxH}px` : listMaxH}
           minH="0"
           overflowY="auto"
         >

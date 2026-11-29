@@ -1,11 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { MutableRefObject, ReactNode } from "react"
 import {
   CommandMenu,
+  type CommandMenuLine,
   type CommandMenuRow,
   type CommandMenuStatus,
 } from "../ui/command-menu/CommandMenu"
 import { useWide } from "../useWide"
+import { linePlacement, type Span } from "./linePlacement"
 import { fillCommand, matchCommands, openToken } from "./match"
 import {
   useCommandList,
@@ -13,6 +15,28 @@ import {
   type ProjectTarget,
   type SessionTarget,
 } from "./useCommandList"
+
+/** Opens the menu next to the typed line instead of beside the whole field. */
+export interface LineAnchor {
+  /** The positioned card the caller renders the menu into. */
+  card: HTMLElement | null
+  /** The typed line and the text area, in viewport px. Nothing hides the menu. */
+  read: () => { line: Span; area: Span } | null | undefined
+}
+
+const measureLine = ({ card, read }: LineAnchor): CommandMenuLine | "hidden" => {
+  const spans = card && read()
+  if (!card || !spans) return "hidden"
+  // The menu is positioned against the card's padding box.
+  const origin = card.getBoundingClientRect().top + card.clientTop
+  const local = ({ top, bottom }: Span) => ({ top: top - origin, bottom: bottom - origin })
+  return linePlacement({ height: card.clientHeight }, local(spans.line), local(spans.area))
+}
+
+const samePlace = (a: CommandMenuLine | "hidden", b: CommandMenuLine | "hidden") =>
+  a === "hidden" || b === "hidden"
+    ? a === b
+    : a.side === b.side && a.offset === b.offset && a.maxH === b.maxH
 
 /** What a field needs to offer completion: whose commands, and for which harness. */
 export type CompletionConfig = (
@@ -29,6 +53,8 @@ export type CompletionConfig = (
   sends?: boolean
   /** Passed to the menu's row list. */
   listMaxH?: string
+  /** When set, `placement` and `listMaxH` do not apply. */
+  line?: LineAnchor
 }
 
 /** The part of a keydown the menu reads: React's and the DOM's both fit. */
@@ -47,6 +73,8 @@ export interface Completion {
   onCursor: (cursor: number) => void
   /** For an editor that places its own caret: where it goes once the filled text has rendered. */
   caret: MutableRefObject<number | null>
+  /** Call when a field with a line anchor scrolls: scroll events do not bubble. */
+  onScroll: () => void
 }
 
 /** The completion menu for a text field: cursor, open state, selection, keys and the fill. */
@@ -104,6 +132,29 @@ export function useCompletion(
           ? "no-match"
           : list.status
 
+  const [place, setPlace] = useState<CommandMenuLine | "hidden">("hidden")
+  const measure = () => {
+    if (!open || !config.line) return
+    const next = measureLine(config.line)
+    setPlace((prev) => (samePlace(prev, next) ? prev : next))
+  }
+  // A field or the observer may hold a callback from an earlier render, so both go through this ref.
+  const latestMeasure = useRef(measure)
+  // No dependency list: any render may have moved the line.
+  useLayoutEffect(() => {
+    latestMeasure.current = measure
+    measure()
+  })
+  const card = config.line?.card
+  useEffect(() => {
+    if (!card || typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(() => latestMeasure.current())
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [card])
+  // Hidden is not dismissed: the menu returns when the line shows again.
+  const hidden = config.line !== undefined && place === "hidden"
+
   const choose = (i: number) => {
     if (!token || !matches[i]) return
     const out = fillCommand(value, token, matches[i].entry.name)
@@ -113,7 +164,7 @@ export function useCompletion(
   }
 
   const onKeyDown = (e: MenuKey) => {
-    if (!open || !token) return false
+    if (!open || !token || hidden) return false
     if (e.key === "Escape") {
       e.preventDefault()
       setDismissed(value)
@@ -135,18 +186,19 @@ export function useCompletion(
   }
 
   const menu =
-    open && token ? (
+    open && token && !hidden ? (
       <CommandMenu
         rows={rows}
         selected={selected}
         status={status}
         typed={value.slice(token.start, token.end)}
         compact={!wide}
-        placement={config.placement}
+        placement={config.line && place !== "hidden" ? place : config.placement}
         sends={config.sends}
         listMaxH={config.listMaxH}
         onPick={choose}
       />
     ) : null
-  return { menu, onKeyDown, bind, onCursor: setCursor, caret }
+  const onScroll = () => latestMeasure.current()
+  return { menu, onKeyDown, bind, onCursor: setCursor, caret, onScroll }
 }

@@ -102,6 +102,20 @@ describe("CommandMenu", () => {
       expect(getComputedStyle(menu).maxHeight).toBe("246px")
     })
 
+    it("keeps a line placement's own height", () => {
+      stub({ height: 400 }, { top: 200, bottom: 240 })
+      const { container } = renderThemed(
+        <CommandMenu
+          {...base}
+          compact
+          placement={{ side: "above", offset: 66, maxH: 40, listMaxH: 40 }}
+        />,
+      )
+      expect(
+        getComputedStyle(container.querySelector<HTMLElement>("[data-placement]")!).maxHeight,
+      ).toBe("40px")
+    })
+
     it("leaves the height alone when not compact", () => {
       stub({ height: 400 }, { top: 200, bottom: 240 })
       const { container } = renderThemed(<CommandMenu {...base} />)
@@ -164,6 +178,24 @@ describe("CommandMenu", () => {
     expect(below.container.querySelector("[data-placement]")?.getAttribute("data-placement")).toBe(
       "below",
     )
+  })
+
+  it.each([
+    ["above", "bottom", "top"],
+    ["below", "top", "bottom"],
+  ] as const)("draws the given side and heights %s a typed line", (side, edge, free) => {
+    const { container, getByRole } = renderThemed(
+      <CommandMenu {...base} placement={{ side, offset: 66, maxH: 190, listMaxH: 150 }} />,
+    )
+    const menu = container.querySelector<HTMLElement>("[data-placement]")!
+    expect(menu.getAttribute("data-placement")).toBe(side)
+    const style = getComputedStyle(menu)
+    expect(style.maxHeight).toBe("190px")
+    expect(style[edge]).toBe("66px")
+    expect(style[free]).toBe("")
+    expect(style.left).toBe("var(--chakra-spacing-2)")
+    expect(style.right).toBe("var(--chakra-spacing-2)")
+    expect(getComputedStyle(getByRole("listbox")).maxHeight).toBe("150px")
   })
 
   it.each(TONES)("carries tone %s", (tone) => {
