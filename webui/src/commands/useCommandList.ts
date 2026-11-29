@@ -3,8 +3,10 @@ import { apiFetchSide } from "../apiFetch"
 import type { SessionCommandEntry, SessionCommandsResponse } from "../generated/server"
 import { useLatest } from "../hooks"
 
-/** A session id, or the project + dir of a First prompt. */
-export type CommandTarget = { sessionId: string } | { project: string; dir: string }
+export type SessionTarget = { sessionId: string }
+/** The folder and harness of a First prompt. `harness` is a plain string so a saved value passes as is. */
+export type ProjectTarget = { project: string; dir: string; harness: string }
+export type CommandTarget = SessionTarget | ProjectTarget
 
 export type FetchCommands = (
   target: CommandTarget,
@@ -17,6 +19,7 @@ export const fetchCommands: FetchCommands = async (target, kind) => {
   else {
     q.set("project", target.project)
     q.set("dir", target.dir)
+    q.set("harness", target.harness)
   }
   const res = await apiFetchSide(`/v1/sessions/commands?${q}`)
   if (!res.ok) throw new Error(`session commands: HTTP ${res.status}`)
@@ -46,7 +49,7 @@ export const clearCommandListCache = () => cache.clear()
 const keyOf = (target: CommandTarget, kind: string) =>
   "sessionId" in target
     ? `${kind}|s|${target.sessionId}`
-    : `${kind}|p|${target.project}|${target.dir}`
+    : `${kind}|p|${target.harness}|${target.project}|${target.dir}`
 
 const fromCache = (c: Cached | undefined): CommandList =>
   c

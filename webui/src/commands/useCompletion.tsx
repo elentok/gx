@@ -7,12 +7,19 @@ import {
 } from "../ui/command-menu/CommandMenu"
 import { useWide } from "../useWide"
 import { fillCommand, matchCommands, openToken } from "./match"
-import { useCommandList, type CommandTarget, type FetchCommands } from "./useCommandList"
+import {
+  useCommandList,
+  type FetchCommands,
+  type ProjectTarget,
+  type SessionTarget,
+} from "./useCommandList"
 
 /** What a field needs to offer completion: whose commands, and for which harness. */
-export interface CompletionConfig {
-  target: CommandTarget
-  harness: string | undefined
+export type CompletionConfig = (
+  | { target: SessionTarget; harness: string | undefined }
+  // A project target names its harness itself, so `$` and the lookup cannot disagree.
+  | { target: ProjectTarget; harness?: never }
+) & {
   fetcher?: FetchCommands
   /** No menu while the field cannot send. Kept a flag, not a missing config, so the textarea is not remounted. */
   off?: boolean
@@ -66,7 +73,7 @@ export function useCompletion(
     caret.current = null
   })
   const token = openToken(value, cursor, {
-    harness: config.harness,
+    harness: "project" in config.target ? config.target.harness : config.harness,
     disabled: disabled || config.off,
   })
   const list = useCommandList(config.target, token?.kind ?? "/", config.fetcher, token !== null)

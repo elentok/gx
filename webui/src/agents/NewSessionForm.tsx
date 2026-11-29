@@ -1,7 +1,7 @@
 import { Box, chakra, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useState, type FormEvent } from "react"
 import { useCompletion } from "../commands/useCompletion"
-import type { CommandTarget, FetchCommands } from "../commands/useCommandList"
+import type { FetchCommands, ProjectTarget } from "../commands/useCommandList"
 import { DEFAULT_TIER, type TierId } from "../tiers"
 import { useWide } from "../useWide"
 import { useConnectionContext, useConnectionState } from "../connection"
@@ -37,19 +37,16 @@ function PromptField({
   onChange,
   target,
   fetcher,
-  harness,
 }: {
-  harness: Harness
   value: string
   onChange: (text: string) => void
-  target: CommandTarget
+  target: ProjectTarget
   fetcher?: FetchCommands
 }) {
   const wide = useWide()
   const c = useCompletion(
     {
       target,
-      harness,
       fetcher,
       sends: false,
       listMaxH: "250px",
@@ -315,10 +312,10 @@ export function NewSessionForm({
             </Field>
             <PromptField
               fetcher={fetchCommands}
-              harness={harness}
               value={draft.prompt}
               onChange={(prompt) => patch({ prompt })}
               target={{
+                harness,
                 project,
                 dir: draft.create || !picked ? (current?.root ?? "") : picked.path,
               }}

@@ -47,6 +47,43 @@ it("fetchCommands is a side fetch, not counted as an API request", async () => {
   vi.unstubAllGlobals()
 })
 
+it("sends the harness on the project form", async () => {
+  const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify(resp(["help"]))))
+  vi.stubGlobal("fetch", fetch)
+
+  await fetchCommands({ project: "gx", dir: "/dev/gx", harness: "codex" }, "$")
+
+  const url = new URL(fetch.mock.calls[0][0], "http://gx")
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    kind: "$",
+    project: "gx",
+    dir: "/dev/gx",
+    harness: "codex",
+  })
+  vi.unstubAllGlobals()
+})
+
+function ByHarness({ harness, fetcher }: { harness: string; fetcher: FetchCommands }) {
+  last = useCommandList({ project: "gx", dir: "/dev/gx", harness }, "/", fetcher)
+  return null
+}
+
+it("keeps a separate cached list per harness on one folder", async () => {
+  const fetcher = vi
+    .fn<FetchCommands>()
+    .mockResolvedValueOnce(resp(["claude-help"]))
+    .mockResolvedValueOnce(resp(["codex-help"]))
+  const view = render(<ByHarness harness="claude" fetcher={fetcher} />)
+  await act(async () => {})
+  view.rerender(<ByHarness harness="codex" fetcher={fetcher} />)
+  expect(names()).toEqual([])
+  await act(async () => {})
+  expect(names()).toEqual(["codex-help"])
+  view.rerender(<ByHarness harness="claude" fetcher={fetcher} />)
+  expect(names()).toEqual(["claude-help"])
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
 it("makes no read while disabled, then reads when it turns on", async () => {
   const fetcher = vi.fn<FetchCommands>().mockResolvedValue(resp(["help"]))
   const view = render(<Gated fetcher={fetcher} enabled={false} />)

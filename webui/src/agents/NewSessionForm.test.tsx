@@ -471,7 +471,34 @@ test("picking a worktree makes no read; typing / reads the current dir once", as
   expect(targets).toEqual([])
   prompt().focus()
   typeAt("/")
-  await waitFor(() => expect(targets).toEqual([{ project: "gx", dir: "/dev/gx-stats" }]))
+  await waitFor(() =>
+    expect(targets).toEqual([{ project: "gx", dir: "/dev/gx-stats", harness: "claude" }]),
+  )
+})
+
+test("the menu lists the picked harness's commands, and $ opens for Codex only", async () => {
+  const asked: string[] = []
+  const fetchCommands: FetchCommands = async (target, kind) => {
+    const harness = "harness" in target ? target.harness : ""
+    asked.push(`${kind} ${harness}`)
+    return { entries: [entry(`${harness}-skill`)], degraded: false }
+  }
+  mount({ fetchCommands })
+  await ready()
+  prompt().focus()
+  typeAt("$")
+  expect(screen.queryByRole("listbox")).toBeNull()
+  typeAt("/")
+  await screen.findByRole("option", { name: /^\/claude-skill/ })
+
+  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
+    target: { value: "codex" },
+  })
+  expect(screen.queryByRole("option", { name: /claude-skill/ })).toBeNull()
+  await screen.findByRole("option", { name: /^\/codex-skill/ })
+  typeAt("$")
+  await screen.findByRole("option", { name: /^\$codex-skill/ })
+  expect(asked).toEqual(["/ claude", "/ codex", "$ codex"])
 })
 
 test("a created worktree reads the project root's list", async () => {
@@ -481,7 +508,7 @@ test("a created worktree reads the project root's list", async () => {
   fireEvent.click(list().getByRole("option", { name: /Create worktree/ }))
   typeAt("/")
   await waitFor(() => expect(menuRows().some((r) => r?.includes("/review"))).toBe(true))
-  expect(targets).toEqual([{ project: "gx", dir: "/dev/gx" }])
+  expect(targets).toEqual([{ project: "gx", dir: "/dev/gx", harness: "claude" }])
 })
 
 test("Cmd+Enter does not submit; Enter with the menu closed adds a newline", async () => {
