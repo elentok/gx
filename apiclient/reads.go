@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/initiative"
+	"github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -183,6 +184,13 @@ func (r *Reads) InitiativeDetail(ctx context.Context, address string) (initiativ
 func (r *Reads) ArchivedEpics(ctx context.Context) (wire.ArchivedEpicList, error) {
 	var l wire.ArchivedEpicList
 	err := r.t.get(ctx, "/v1/epics/archived", &l)
+	return l, err
+}
+
+// OneOffs returns every project's one-offs, newest first.
+func (r *Reads) OneOffs(ctx context.Context) (oneofflist.OneOffList, error) {
+	var l oneofflist.OneOffList
+	err := r.t.get(ctx, "/v1/one-offs", &l)
 	return l, err
 }
 

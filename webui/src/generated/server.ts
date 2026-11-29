@@ -2,6 +2,7 @@
 export * from './ops';
 export * from './subagent';
 export * from './initiative';
+export * from './oneofflist';
 import type { SessionSubagent } from './subagent';
 
 //////////

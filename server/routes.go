@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
+	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
@@ -89,6 +90,9 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		srvrecovery.Routes(func() *srvrecovery.Recovery { return s.recovery }),
 		ticketdetail.Routes(func() *ticketdetail.Details { return s.detail }),
 		epics.Routes(func() *epics.Epics { return s.epics }),
+		oneofflist.Routes(func() *oneofflist.Lister {
+			return &oneofflist.Lister{TicketStore: s.cfg.TicketStore, ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
+		}),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),
 		drafthistory.Routes(func() *drafthistory.Store { return s.draftHistory }),
