@@ -187,10 +187,10 @@ func (r *Reads) ArchivedEpics(ctx context.Context) (wire.ArchivedEpicList, error
 	return l, err
 }
 
-// OneOffs returns every project's one-offs, newest first.
-func (r *Reads) OneOffs(ctx context.Context) (oneofflist.OneOffList, error) {
+// OneOffs returns the page of every project's one-offs that q selects.
+func (r *Reads) OneOffs(ctx context.Context, q oneofflist.Query) (oneofflist.OneOffList, error) {
 	var l oneofflist.OneOffList
-	err := r.t.get(ctx, "/v1/one-offs", &l)
+	err := r.t.get(ctx, "/v1/one-offs?"+q.Values().Encode(), &l)
 	return l, err
 }
 

@@ -8,11 +8,43 @@ package of their own because server/wire is at its size limit.
 */
 
 /**
- * OneOffList is every project's one-offs, newest creation time first.
+ * DefaultLimit is the page size of a query that names none.
+ */
+export const DefaultLimit = 50;
+/**
+ * Query selects a page of one-offs. Values of one filter combine with OR; the
+ * search and the filters combine with AND.
+ */
+export interface Query {
+  /**
+   * Search matches the title or the Result section, ignoring case.
+   */
+  search?: string;
+  projects?: string[];
+  types?: string[];
+  statuses?: string[];
+  /**
+   * Limit is the row count the page reaches before it ends; 0 is DefaultLimit.
+   */
+  limit?: number /* int */;
+}
+/**
+ * OneOffList is a page of the one-offs matching a Query, in family order: roots
+ * newest first, each followed by its matching descendants, siblings oldest first.
+ * A page ends only between families, so it may hold more rows than the limit.
  * GET /v1/one-offs.
  */
 export interface OneOffList {
   one_offs: OneOffListRow[];
+  /**
+   * Total counts every match, on the page or not.
+   */
+  total: number /* int */;
+  /**
+   * Projects and Types are those present among all one-offs, whatever the query.
+   */
+  projects: string[];
+  types: string[];
 }
 /**
  * OneOffListStatus is what a row's ticket means to a person.

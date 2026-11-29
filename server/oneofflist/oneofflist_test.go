@@ -51,7 +51,7 @@ func ageOut(t *testing.T, store, project, epic, id string, created time.Time) {
 func list(t *testing.T, store string, prompts pendingPrompts) []wirelist.OneOffListRow {
 	t.Helper()
 	l := &oneofflist.Lister{TicketStore: store, Projects: diskProjects{store}, Prompts: prompts}
-	got, err := l.List()
+	got, err := l.List(wirelist.Query{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,13 +131,13 @@ func TestOneOffList_RowsAcrossProjectsAndEpics(t *testing.T) {
 	}
 	want := []row{
 		{"beta:one-offs/01", "", "beta", "implement"},
-		{"alpha:one-offs-archived/02", "alpha:one-offs-archived/01", "alpha", "implement"},
-		{"alpha:one-offs/03a", "alpha:one-offs/03", "alpha", "implement"},
 		{"alpha:one-offs/03", "", "alpha", "prompt"},
+		{"alpha:one-offs/03a", "alpha:one-offs/03", "alpha", "implement"},
 		{"alpha:one-offs-archived/01", "", "alpha", "implement"},
+		{"alpha:one-offs-archived/02", "alpha:one-offs-archived/01", "alpha", "implement"},
 		{"alpha:one-offs-archived/03", "", "alpha", "implement"},
-		{"alpha:one-offs/02", "alpha:one-offs/01", "alpha", "implement"},
 		{"alpha:one-offs/01", "", "alpha", "implement"},
+		{"alpha:one-offs/02", "alpha:one-offs/01", "alpha", "implement"},
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rows =\n%v\nwant\n%v", got, want)
@@ -157,7 +157,7 @@ func TestOneOffList_ServedByTheServer(t *testing.T) {
 	write(t, store, "proj", tickets.OneOffsEpic, "02", servertest.TicketOpts{Status: "claimed"})
 	h.Server.Rescan()
 
-	got, err := h.Client.Reads.OneOffs(context.Background())
+	got, err := h.Client.Reads.OneOffs(context.Background(), wirelist.Query{})
 	if err != nil {
 		t.Fatal(err)
 	}

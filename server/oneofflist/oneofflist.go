@@ -7,12 +7,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -47,26 +47,23 @@ type entry struct {
 	ticket tickets.Ticket
 }
 
-// List returns every project's one-offs, newest first. A project that cannot be
-// read is left out, so one bad project does not empty the page.
-func (l *Lister) List() (wirelist.OneOffList, error) {
-	list := wirelist.OneOffList{OneOffs: []wirelist.OneOffListRow{}}
+// List returns the page of every project's one-offs that q selects. A project
+// that cannot be read is left out, so one bad project does not empty the page.
+func (l *Lister) List(q wirelist.Query) (wirelist.OneOffList, error) {
 	dirs, err := l.ProjectCache.Dirs(l.TicketStore)
 	if err != nil {
-		return list, err
+		return wirelist.OneOffList{}, err
 	}
+	var all []found
 	for _, dir := range dirs {
 		project := l.ProjectCache.Name(dir)
 		entries, err := l.entries(project, dir)
 		if err != nil && l.Log != nil {
 			l.Log.Warn("one-offs list: read project", "project", project, "err", err)
 		}
-		list.OneOffs = append(list.OneOffs, l.rows(project, entries)...)
+		all = append(all, l.rows(project, entries)...)
 	}
-	slices.SortFunc(list.OneOffs, func(a, b wirelist.OneOffListRow) int {
-		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(a.Address, b.Address))
-	})
-	return list, nil
+	return page(all, q), nil
 }
 
 // entries returns what it could read next to the error: a broken aged-out folder
@@ -98,7 +95,7 @@ func (l *Lister) entries(project, dir string) ([]entry, error) {
 	return out, err
 }
 
-func (l *Lister) rows(project string, entries []entry) []wirelist.OneOffListRow {
+func (l *Lister) rows(project string, entries []entry) []found {
 	address := func(source, id string) tickets.Address {
 		return tickets.Address{Project: project, Epic: source, ID: id}
 	}
@@ -110,15 +107,19 @@ func (l *Lister) rows(project string, entries []entry) []wirelist.OneOffListRow 
 		id := e.ticket.DisplayNumber()
 		known[key{e.epic.Name, tickets.SiblingKey(id)}] = address(e.epic.Name, id).String()
 	}
-	rows := make([]wirelist.OneOffListRow, 0, len(entries))
+	rows := make([]found, 0, len(entries))
 	for _, e := range entries {
 		t := e.ticket
 		source := e.epic.Name
 		row := l.row(address(source, t.DisplayNumber()), e)
-		if t.RawStatus() != tickets.StatusError && t.Parent != nil && *t.Parent != "" {
-			row.Parent = cmp.Or(known[key{source, tickets.SiblingKey(*t.Parent)}], address(source, *t.Parent).String())
+		var result string
+		if t.RawStatus() != tickets.StatusError {
+			result = schema.Section(t.Body, "Result")
+			if t.Parent != nil && *t.Parent != "" {
+				row.Parent = cmp.Or(known[key{source, tickets.SiblingKey(*t.Parent)}], address(source, *t.Parent).String())
+			}
 		}
-		rows = append(rows, row)
+		rows = append(rows, found{row, result})
 	}
 	return rows
 }
