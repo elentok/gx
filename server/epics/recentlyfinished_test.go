@@ -73,7 +73,8 @@ func TestSnapshot_RecentlyFinishedIsCappedOrderedAndSkipsMaps(t *testing.T) {
 func TestSnapshot_RecentlyFinishedMixesOneOffsWithEpics(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	// Recent, so the sweep ages out none of the one-offs.
+	base := time.Now().UTC().Truncate(time.Second).Add(-24 * time.Hour)
 	writeFinishedEpic(t, store, "e1", base.Add(1*time.Hour))
 	writeFinishedEpic(t, store, "e2", base.Add(4*time.Hour))
 	stamp := func(key string, hours time.Duration) string {
@@ -87,13 +88,10 @@ func TestSnapshot_RecentlyFinishedMixesOneOffsWithEpics(t *testing.T) {
 	rigs.WriteProjectEpic(t, store, "live", queue.OneOffsEpic, loop, map[string]string{
 		"03-c.md": rigs.IssueMD("03", "done", stamp("done_at", 2)+stamp("completed_at", 7), "C"),
 		"04-d.md": rigs.IssueMD("04", "open", "", "D"),
-		"05-e.md": rigs.IssueMD("05", "done", "", "E"),
+		// Oldest, so the cap drops it. Without a done_at the sweep would stamp
+		// one at some point after start, and the list would depend on when.
+		"05-e.md": rigs.IssueMD("05", "done", stamp("done_at", 0), "E"),
 	})
-	// A file where the archive epic belongs fails the sweep's move, so the done
-	// tickets stay in one-offs.
-	if err := os.WriteFile(filepath.Join(store, "live", queue.OneOffsArchivedEpic), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
 	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.RecentlyFinished = 4 })
 
 	got := finishedNames(t, h)

@@ -211,11 +211,6 @@ func TestEpicList_QueuedOneOffsRootGivesFinishedOneOffsNoLiveCard(t *testing.T) 
 		for project := range finished {
 			rigs.WriteProjectEpic(t, store, project, "one-offs", "---\nstatus: open\n---\n",
 				map[string]string{"01-a.md": issue("01", "open"), "02-b.md": issue("02", "open")})
-			// A file where the archive epic belongs fails the sweep's move, so
-			// the finished ticket stays in one-offs.
-			if err := os.WriteFile(filepath.Join(store, project, "one-offs-archived"), nil, 0o644); err != nil {
-				t.Fatal(err)
-			}
 		}
 	})
 	for project, status := range finished {

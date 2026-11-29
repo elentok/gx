@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/wire"
 
@@ -233,8 +234,10 @@ func TestEpicList_FollowUpsCardCountsByCategoryAndComesFirst(t *testing.T) {
 func TestEpicList_OneOffCardsAndTheFinishedCap(t *testing.T) {
 	t.Parallel()
 	loop := "---\nstatus: open\n---\n"
-	archived := func(id, at string) string {
-		return rigs.IssueMD(id, "done", "completed_at: "+at+"\n", "Old "+id)
+	// Recent, so the sweep ages out none of them.
+	archived := func(id string, ago time.Duration) string {
+		at := time.Now().Add(-ago).UTC().Format(time.RFC3339)
+		return rigs.IssueMD(id, "done", "done_at: "+at+"\n", "Old "+id)
 	}
 	store := t.TempDir()
 	rigs.WriteEpicFiles(t, store, "one-offs", loop, map[string]string{
@@ -244,9 +247,9 @@ func TestEpicList_OneOffCardsAndTheFinishedCap(t *testing.T) {
 	})
 
 	rigs.WriteEpicFiles(t, store, "one-offs-archived", loop, map[string]string{
-		"01-a.md": archived("01", "2026-03-01T10:00:00Z"),
-		"02-b.md": archived("02", "2026-03-02T10:00:00Z"),
-		"03-c.md": archived("03", "2026-03-03T10:00:00Z"),
+		"01-a.md": archived("01", 3*time.Hour),
+		"02-b.md": archived("02", 2*time.Hour),
+		"03-c.md": archived("03", time.Hour),
 	})
 
 	done := func(at string) string { return "---\nstatus: done\nmerged_at: " + at + "\n---\n" }

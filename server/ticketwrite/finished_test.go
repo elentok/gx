@@ -43,10 +43,11 @@ func relaunchRoute(ctx context.Context, t *testing.T, h *servertest.Harness, add
 func TestCancelledFinishedOneOff_PauseRetryAndRelaunchAreRefused(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "over", servertest.TicketOpts{Type: "prompt", Status: "cancelled"})
+	// A recent finish: the sweep neither stamps nor ages out the ticket.
+	servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "over", servertest.TicketOpts{
+		Type: "prompt", Status: "cancelled", CancelledAt: time.Now().UTC().Format(time.RFC3339),
+	})
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-	// A file where the archive epic goes makes the sweep's move fail, so the ticket stays.
-	testutil.WriteFile(t, filepath.Join(store, "proj"), "one-offs-archived", "")
 	h := servertest.StartWithStore(t, store)
 	path := filepath.Join(store, "proj", "one-offs", "issues", "01-over.md")
 	original, err := os.ReadFile(path)
