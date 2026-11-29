@@ -263,6 +263,36 @@ test("dirty and live worktrees get no Remove button", async () => {
   expect(screen.queryByRole("button", { name: "Remove" })).toBeNull()
 })
 
+test("a Retro-blocked epic shows the reason and the Retro's link in place of Archive", async () => {
+  const report = reportOf("gx")
+  const reason = "the Retro gx:one-offs/07 of retro-epic is not finished; wait for it or cancel it"
+  renderCleanup(async () => ({
+    ...report,
+    epics: [
+      ...report.epics,
+      {
+        ...report.epics[0]!,
+        name: "retro-epic",
+        action: undefined,
+        archive_refusal: reason,
+        retro_address: "gx:one-offs/07",
+      },
+    ],
+  }))
+  await screen.findByRole("region", { name: "Done epics" })
+  expect(names("Done epics")).toEqual(["old-epic", "retro-epic"])
+  const [other, blocked] = within(screen.getByRole("region", { name: "Done epics" })).getAllByRole(
+    "listitem",
+  )
+  expect(within(blocked!).getByText(reason)).toBeTruthy()
+  expect(within(blocked!).getByRole("link", { name: "Open the Retro" }).getAttribute("href")).toBe(
+    "#/t/gx:one-offs/07",
+  )
+  expect(within(blocked!).queryByRole("button")).toBeNull()
+  expect(within(other!).getByRole("button", { name: "Archive" })).toBeTruthy()
+  expect(within(other!).queryByRole("link")).toBeNull()
+})
+
 test("the agent button posts, and is absent when the group is empty", async () => {
   const post = vi.fn<PostCleanup>(async () => ({}))
   renderCleanup(async (p) => reportOf(p), "/cleanup", undefined, post)

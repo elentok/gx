@@ -283,7 +283,7 @@ test("the menu lists Copy ID then Start over, never a recovery verb", async () =
   expect(screen.getAllByRole("separator")).toHaveLength(1)
 })
 
-const CANCELLABLE = ["open", "claimed", "needs-answer", "needs-repair"] // oldword:ok
+const CANCELLABLE = ["draft", "error", "open", "claimed", "needs-answer", "needs-repair"] // oldword:ok
 
 test.each(CANCELLABLE)("a %s One-off lists Cancel run after Start over", async (status) => {
   await renderTicket({ ...oneOff(status), actions: ["start-over"] })
@@ -294,6 +294,9 @@ test.each([
   ["a done One-off", oneOff("done")],
   ["a cancelled One-off", oneOff("cancelled")],
   ["an epic ticket", { ...base, status: "claimed", actions: [] } as TicketDetail],
+  ["a draft epic ticket", { ...base, status: "draft", actions: [] } as TicketDetail],
+  ["an error epic ticket", { ...base, status: "error", actions: [] } as TicketDetail],
+  ["a One-off that fails to parse", { ...oneOff("error"), parse_error: "yaml: line 1" }],
 ])("%s lists no Cancel run", async (_name, detail) => {
   await renderTicket(detail)
   expect(await openMenu()).toEqual(["Copy ID"])

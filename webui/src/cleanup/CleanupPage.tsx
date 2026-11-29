@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext } from "../connection"
 import { useFetchedReady } from "../useReady"
+import { ticketHref } from "../hrefs"
 import { useEpicList, type FetchEpicList } from "../epics/list"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
@@ -60,11 +61,14 @@ function Row({
   rowKey,
   name,
   acts,
+  note,
   children,
 }: {
   rowKey: string
   name: string
   acts: Acts
+  /** Why the row has no button of its own. */
+  note?: ReactNode
   children?: ReactNode
 }) {
   return (
@@ -75,6 +79,7 @@ function Row({
           {children}
         </Box>
       </Box>
+      {note}
       {acts.refused[rowKey] && (
         <Text role="alert" color="text.muted" fontSize="sm">
           {acts.refused[rowKey]}
@@ -119,8 +124,26 @@ function Group({ group, acts }: { group: CleanupGroup; acts: Acts }) {
           </Row>
         ))}
         {group.epics.map((e) => (
-          <Row key={`epic:${e.name}`} rowKey={`epic:${e.name}`} name={e.name} acts={acts}>
+          <Row
+            key={`epic:${e.name}`}
+            rowKey={`epic:${e.name}`}
+            name={e.name}
+            acts={acts}
+            note={
+              e.archive_refusal && (
+                <Text color="text.muted" fontSize="sm">
+                  {e.archive_refusal}{" "}
+                  {e.retro_address && (
+                    <chakra.a href={ticketHref(e.retro_address)} textDecoration="underline">
+                      Open the Retro
+                    </chakra.a>
+                  )}
+                </Text>
+              )
+            }
+          >
             {group.id === "done-epics" &&
+              !e.archive_refusal &&
               button("Archive", () =>
                 acts.act(`epic:${e.name}`, "archive-epic", undefined, e.name),
               )}

@@ -79,6 +79,25 @@ test("a file that fails to parse shows the reduced page and an action card with 
   expect(screen.queryByText("Nothing here yet")).toBeNull()
 })
 
+const oneOffAddress = { address: "gx:one-offs/12", epic: "gx:one-offs" }
+
+test("an error One-off's card has a Cancel run button", async () => {
+  const card = await renderTicket({ ...broken, ...oneOffAddress })
+
+  expect(within(card).getByRole("button", { name: "Cancel run" })).toBeTruthy()
+  expect(within(card).getByText(/blocked_by names a ticket/)).toBeTruthy()
+})
+
+test("a One-off that fails to parse has no Cancel run button", async () => {
+  const card = await renderTicket({
+    ...broken,
+    ...oneOffAddress,
+    parse_error: "yaml: line 3: bad indent",
+  })
+
+  expect(within(card).queryAllByRole("button")).toHaveLength(0)
+})
+
 test("a graph error shows the full page plus the action card with the reason and path", async () => {
   const card = await renderTicket({ ...broken, body: "Some description.", type: "implement" })
 

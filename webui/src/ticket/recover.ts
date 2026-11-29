@@ -28,7 +28,7 @@ export const CANCEL_NOTICE =
   "Cancel ends this run. If it belongs to a Schedule, later runs of that Schedule may start."
 
 // A paused ticket reaches the page as its legacy word, never "paused". oldword:ok
-const CANCELLABLE_STATUSES = ["open", "claimed", "needs-answer", "needs-repair"] // oldword:ok
+const CANCELLABLE_STATUSES = ["draft", "error", "open", "claimed", "needs-answer", "needs-repair"] // oldword:ok
 
 // How many recovery writes are in flight, across the page's footer and the shared confirm. One
 // source, so the footer buttons and the Start over / Cancel run actions disable together.
@@ -53,13 +53,19 @@ export const ticketEntity = (detail: TicketDetail): Entity => ({
   surface: "page",
   serverActions: detail.actions as Action[],
   status: detail.status,
+  parseError: detail.parse_error,
   hasWorktree: detail.has_worktree,
   viewDiff: viewDiffOf(detail.epic, detail),
 })
 
-/** A One-off that has not ended. The server refuses any other ticket. */
-export const canCancel = (detail: { address: string; status: string }) =>
-  /^[^:]+:one-offs\//.test(detail.address) && CANCELLABLE_STATUSES.includes(detail.status)
+/**
+ * A One-off that has not ended. The server refuses any other ticket, and cannot
+ * rewrite a file it fails to parse.
+ */
+export const canCancel = (detail: { address: string; status: string; parse_error?: string }) =>
+  !detail.parse_error &&
+  /^[^:]+:one-offs\//.test(detail.address) &&
+  CANCELLABLE_STATUSES.includes(detail.status)
 
 export interface RecoverBody {
   address: string

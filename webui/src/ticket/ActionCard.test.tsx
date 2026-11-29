@@ -623,7 +623,7 @@ const oneOff = (status: string): TicketDetail => ({
   status,
 })
 
-test.each(["open", "claimed", "needs-answer", "needs-repair"])(
+test.each(["draft", "error", "open", "claimed", "needs-answer", "needs-repair"])(
   "a %s One-off shows Cancel run",
   async (status) => {
     renderTicket(() => oneOff(status))
@@ -646,16 +646,29 @@ test.each([
   ["a done One-off", oneOff("done")],
   ["a cancelled One-off", oneOff("cancelled")],
   ["an epic ticket", { ...plain, status: "claimed" } as TicketDetail],
+  ["a draft epic ticket", { ...plain, status: "draft" } as TicketDetail],
+  [
+    "an error epic ticket",
+    { ...plain, status: "error", error_reason: "bad graph" } as TicketDetail,
+  ],
+  [
+    "a One-off that fails to parse",
+    { ...oneOff("error"), error_reason: "invalid", parse_error: "yaml: line 1" },
+  ],
 ])("%s shows no Cancel run", async (_name, detail) => {
   renderTicket(() => detail)
   await screen.findByRole("heading", { level: 1 })
   expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()
 })
 
-test("confirming Cancel run posts the address", async () => {
+test.each([
+  ["a claimed One-off", oneOff("claimed")],
+  ["a draft One-off", oneOff("draft")],
+  ["an error One-off", { ...oneOff("error"), error_reason: "bad graph" }],
+])("confirming Cancel run on %s posts the address", async (_name, detail) => {
   const fetchMock = vi.fn(async () => new Response(JSON.stringify({})))
   stubFetch(fetchMock)
-  renderTicket(() => oneOff("claimed"))
+  renderTicket(() => detail)
   fireEvent.click(await footerButton("Cancel run"))
   const dialog = popover(/Cancel run/)
   expect(within(dialog).getByText(/later runs of that Schedule may start/)).toBeTruthy()

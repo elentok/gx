@@ -202,12 +202,18 @@ describe("availability", () => {
   })
 
   it("offers Cancel run exactly where the page's canCancel does", () => {
-    const statuses = ["open", "claimed", "needs-answer", "needs-repair", "done"] // oldword:ok
+    const statuses = ["draft", "error", "open", "claimed", "needs-answer", "needs-repair", "done"] // oldword:ok
     for (const address of [ONE_OFF, "p:epic/01", "p:one-offs"])
       for (const status of statuses)
-        expect(canCancelRun(e("ticket", { key: address, status }))).toBe(
-          canCancel({ address, status }),
-        )
+        for (const parseError of [undefined, "yaml: line 1"])
+          expect(canCancelRun(e("ticket", { key: address, status, parseError }))).toBe(
+            canCancel({ address, status, parse_error: parseError }),
+          )
+    for (const status of ["draft", "error"])
+      expect(idsOf(e("ticket", { key: ONE_OFF, status }))).toContain("cancel-run")
+    expect(
+      idsOf(e("ticket", { key: ONE_OFF, status: "error", parseError: "yaml: line 1" })),
+    ).not.toContain("cancel-run")
     expect(idsOf(F.oneOff)).toContain("cancel-run")
     expect(idsOf(e("ticket", { status: "claimed" }))).not.toContain("cancel-run")
   })

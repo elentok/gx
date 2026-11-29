@@ -53,7 +53,8 @@ export function ActionCard({
 }) {
   if (!needsActionCard(detail, sent)) return null
 
-  // A broken ticket has nothing to answer or resume, and the parser error is the only file text shown.
+  // A broken ticket has nothing to answer or resume, and the parser error is the only file text
+  // shown. A One-off among them can still be cancelled.
   if (detail.error_reason) {
     return (
       <Box {...cardProps}>
@@ -75,6 +76,9 @@ export function ActionCard({
           <Text mt="2" color="text.muted" fontFamily="mono" fontSize="sm" wordBreak="break-all">
             {detail.path}
           </Text>
+        )}
+        {canCancel(detail) && (
+          <RecoveryActions detail={detail} onDone={refetch} onStale={refetch} />
         )}
       </Box>
     )

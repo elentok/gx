@@ -125,12 +125,12 @@ func (c *Cleanup) Report(project string) (ops.CleanupReport, error) {
 		}
 		// A row with no action cannot archive anyway, so its Retro is not read.
 		if row.Action != "" {
-			retro, _, err := c.d.RetroBlock(project, e.Name)
+			retro, why, err := c.d.RetroBlock(project, e.Name)
 			if err != nil {
 				return ops.CleanupReport{}, err
 			}
 			if retro != "" {
-				row.ArchiveRefusal, row.RetroAddress = wire.ReasonArchiveRetroUnfinished, retro
+				row.ArchiveRefusal, row.RetroAddress = why, retro
 				if row.Action == ops.CleanupActionArchive {
 					row.Action = ""
 				}

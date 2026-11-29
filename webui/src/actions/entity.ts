@@ -31,6 +31,8 @@ export interface Entity {
   serverActions?: Action[]
   /** A ticket's status word as the page reads it; the address is `key`. */
   status?: string
+  /** Set when the ticket's file fails to parse. */
+  parseError?: string
   /** A claimed or paused ticket's iteration worktree is on disk (`detail.has_worktree`). */
   hasWorktree?: boolean
   /** Set when the response says its "View diff" link shows (`shows_view_diff`): the epic range it opens. */
