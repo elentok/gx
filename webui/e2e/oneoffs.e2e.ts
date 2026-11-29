@@ -5,8 +5,7 @@ interface ListJSON {
   one_offs: Array<{ address: string; status: string; parent: string }>
 }
 
-// fixme: the steps after the aged-out ticket page have never run.
-test.fixme("230. One-offs page journey", async ({ page, start }) => {
+test("230. One-offs page journey", async ({ page, start }) => {
   const fixture = await start("one-offs-page", { shape: "full", reloads: 1 })
   const list = page.locator('[data-mock-part="list"]')
   const rows = list.getByRole("listitem")
@@ -110,6 +109,8 @@ test.fixme("230. One-offs page journey", async ({ page, start }) => {
   // The ticket header's menu, after the sidebar's in the page, holds no write action.
   await button("More actions").last().click()
   await expect(page.getByRole("menuitem")).toHaveText(["Copy ID"])
+  // The menu listens for Escape only from the frame in which it takes focus.
+  await expect(page.getByRole("menu")).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(page.getByRole("menuitem")).toHaveCount(0)
   await page.goBack()

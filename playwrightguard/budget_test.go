@@ -149,7 +149,10 @@ import (
 //
 // Option preview card flow (+1): a held hook call answered with a note, and the pane beside or under the options with no
 // sideways scroll at 390px, need a real server and layout; Question.test.tsx and AgentChat.test.tsx run in jsdom.
-const maxFlows = 187
+//
+// One-offs page journey flow (+1): live updates, paging, aged-out rows and the 390px layout need a real server and
+// layout; OneOffsPage.test.tsx and the server/oneofflist tests cannot see them together.
+const maxFlows = 188
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
