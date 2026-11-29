@@ -23,7 +23,7 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 		return nil, err
 	}
 	project := tickets.ProjectName(e.LookupRoot)
-	targets := retroTargets{env: e, project: project, loaded: map[string][]tickets.Epic{}}
+	targets := retroTargets{env: e, project: project, loaded: map[string]retroProject{}}
 	var changes []tickets.MigrationChange
 	for _, epics := range [][]tickets.Epic{live, archived} {
 		for _, epic := range epics {
@@ -72,63 +72,55 @@ func retroNames(epic tickets.Epic, siblings []tickets.Epic) []string {
 type retroTargets struct {
 	env     Env
 	project string
-	// loaded is each project's live epics followed by its aged-out ones.
-	loaded map[string][]tickets.Epic
+	loaded  map[string]retroProject
 }
 
-// find is the ticket address opens: the one stored there, live or aged out, else
-// the only one first created under it. Archived epics are not searched, as the
-// web cannot open their tickets.
+type retroProject struct {
+	dir  string
+	live []tickets.Epic
+}
+
+// find is the ticket address opens on the web. Archived epics are not loaded, as
+// the web cannot open their tickets.
 func (r retroTargets) find(address string) (tickets.Ticket, bool, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return tickets.Ticket{}, false, nil
 	}
-	epics, err := r.epics(addr.Project)
+	p, err := r.load(addr.Project)
+	if err != nil || p.dir == "" {
+		return tickets.Ticket{}, false, err
+	}
+	at, err := tickets.Locate(addr.Project, p.dir, p.live, addr)
+	if _, unopenable := errors.AsType[*tickets.AddressError](err); unopenable {
+		return tickets.Ticket{}, false, nil
+	}
 	if err != nil {
 		return tickets.Ticket{}, false, err
 	}
-	var originals []tickets.Ticket
-	for _, e := range epics {
-		for _, t := range e.Tickets {
-			if e.Name == addr.Epic && t.Identifier == addr.ID {
-				return t, true, nil
-			}
-			if tickets.IsOriginal(t, addr) {
-				originals = append(originals, t)
-			}
-		}
-	}
-	if len(originals) != 1 {
-		return tickets.Ticket{}, false, nil
-	}
-	return originals[0], true, nil
+	return at.Ticket, true, nil
 }
 
-// epics is empty for a project the store does not have.
-func (r retroTargets) epics(project string) ([]tickets.Epic, error) {
-	if epics, ok := r.loaded[project]; ok {
-		return epics, nil
+// load is the zero retroProject for a project the store does not have.
+func (r retroTargets) load(project string) (retroProject, error) {
+	if p, ok := r.loaded[project]; ok {
+		return p, nil
 	}
 	dir := r.env.Root
 	if project != r.project {
 		sibling, err := tickets.ProjectDirByName(filepath.Dir(r.env.LookupRoot), project)
 		if _, unknown := errors.AsType[*tickets.AddressError](err); unknown {
-			return nil, nil
+			return retroProject{}, nil
 		}
 		if err != nil {
-			return nil, err
+			return retroProject{}, err
 		}
 		dir = sibling
 	}
 	live, err := tickets.Load(dir)
 	if err != nil {
-		return nil, err
+		return retroProject{}, err
 	}
-	aged, err := tickets.AgedOutEpics(dir)
-	if err != nil {
-		return nil, err
-	}
-	r.loaded[project] = append(live, aged...)
+	r.loaded[project] = retroProject{dir: dir, live: live}
 	return r.loaded[project], nil
 }

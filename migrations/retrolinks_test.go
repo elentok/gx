@@ -41,6 +41,9 @@ func TestRetroLinkRepair(t *testing.T) {
 	ticket(root, "one-offs/issues/06-renamed-impl.md", key("clash-impl"), "")
 	ticket(root, "one-offs/issues/07-archived.md", key("good-archived"), "")
 	ticket(store, "other/one-offs/issues/01-far.md", key("good-far"), "")
+	// The web resolves no old address held in an ordinary live epic.
+	ticket(root, "elsewhere/issues/01-old.md", key("moved-to-live"), "original_address: proj:one-offs/14\n")
+	ticket(root, "elsewhere/issues/02-copy.md", key("good-moved"), "original_address: proj:one-offs/10\n")
 
 	epics := []retroEpic{
 		{dir: "good-live", link: "proj:one-offs/01"},
@@ -58,6 +61,7 @@ func TestRetroLinkRepair(t *testing.T) {
 		{dir: "unknown-project", link: "nowhere:one-offs/01", broken: true},
 		{dir: "malformed", link: "not an address", broken: true},
 		{dir: "ambiguous", link: "proj:one-offs/11", broken: true},
+		{dir: "moved-to-live", link: "proj:one-offs/14", broken: true},
 	}
 	content := func(e retroEpic, linked bool) string {
 		out := "---\nstatus: done\nevolved_at: 2026-01-01T11:00:00Z\n"

@@ -108,20 +108,6 @@ func AgedOutEpics(projectDir string) ([]Epic, error) {
 	return out, err
 }
 
-// FindAgedOut returns every aged-out one-off whose current address is ticket id
-// of the source epic.
-func FindAgedOut(projectDir, source, id string) ([]AgedOutTicket, error) {
-	all, err := ListAgedOut(projectDir)
-	return withAddress(all, source, id), err
-}
-
-// FindAgedOutOriginal returns every aged-out one-off first created under addr.
-// A caller that needs one answers CodeAmbiguousOriginal for several.
-func FindAgedOutOriginal(projectDir string, addr Address) ([]AgedOutTicket, error) {
-	all, err := ListAgedOut(projectDir)
-	return withOriginal(all, addr), err
-}
-
 func withAddress(all []AgedOutTicket, source, id string) []AgedOutTicket {
 	return slices.DeleteFunc(slices.Clone(all), func(a AgedOutTicket) bool {
 		return a.Source != source || ticketKey(a.Ticket) != SiblingKey(id)

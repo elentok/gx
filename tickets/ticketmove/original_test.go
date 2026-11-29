@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -87,19 +88,30 @@ func TestAgedOutReader(t *testing.T) {
 			t.Fatalf("Load = %v, %v; want no epics", epics, err)
 		}
 	})
+	locate := func(epic, id string) (tickets.Location, error) {
+		return tickets.Locate("p", dir, nil, tickets.Address{Project: "p", Epic: epic, ID: id})
+	}
+	opens := func(t *testing.T, epic, id, wantAddr, wantMonth string) {
+		t.Helper()
+		at, err := locate(epic, id)
+		if err != nil || !at.AgedOut || at.Addr.String() != wantAddr || !strings.Contains(at.Ticket.Path, wantMonth) {
+			t.Errorf("Locate(%s/%s) = %v, aged out %v, path %q, %v; want %s of %s",
+				epic, id, at.Addr, at.AgedOut, at.Ticket.Path, err, wantAddr, wantMonth)
+		}
+	}
 	t.Run("current address tells the sources apart", func(t *testing.T) {
-		found, err := tickets.FindAgedOut(dir, tickets.OneOffsEpic, "1")
-		check(t, found, err, "2026-03 one-offs/01")
-		found, err = tickets.FindAgedOut(dir, tickets.ArchivedOneOffsEpic, "01")
-		check(t, found, err, "2026-04 one-offs-archived/01")
+		opens(t, tickets.OneOffsEpic, "01", "p:one-offs/01", "2026-03")
+		opens(t, tickets.ArchivedOneOffsEpic, "01", "p:one-offs-archived/01", "2026-04")
 	})
 	t.Run("old address", func(t *testing.T) {
-		found, err := tickets.FindAgedOutOriginal(dir, tickets.Address{Project: "p", Epic: tickets.OneOffsEpic, ID: "06"})
-		check(t, found, err, "2026-05 one-offs-archived/01a parent 01")
+		opens(t, tickets.OneOffsEpic, "06", "p:one-offs-archived/01a", "2026-05")
 	})
-	t.Run("several matches are all reported", func(t *testing.T) {
-		found, err := tickets.FindAgedOutOriginal(dir, tickets.Address{Project: "p", Epic: tickets.OneOffsEpic, ID: "05"})
-		check(t, found, err, "2026-04 one-offs-archived/01", "2026-05 one-offs-archived/02")
+	t.Run("several matches are ambiguous", func(t *testing.T) {
+		_, err := locate(tickets.OneOffsEpic, "05")
+		var ae *tickets.AddressError
+		if !errors.As(err, &ae) || ae.Code != tickets.CodeAmbiguousOriginal {
+			t.Errorf("err = %v, want %s", err, tickets.CodeAmbiguousOriginal)
+		}
 	})
 	t.Run("missing folder is empty", func(t *testing.T) {
 		found, err := tickets.ListAgedOut(t.TempDir())
