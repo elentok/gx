@@ -6,7 +6,7 @@ import { useNavigate } from "react-router"
 import { useOnChange } from "../hooks"
 import { useConnectionContext } from "../connection"
 import { TargetDone, type ArchivedEpicRow, type TargetResult } from "../generated/server"
-import { EPICS_HREF } from "../hrefs"
+import { EPICS_HREF, mapHref } from "../hrefs"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { unarchiveWithToasts } from "../select/bulkWrites"
@@ -16,7 +16,7 @@ import { SidebarBulkActions } from "../shell/SidebarBulkActions"
 import { SelectBar, SelectBox, useSelectApi } from "../shell/SidebarSelect"
 import { Button } from "../ui/button/Button"
 import { EmptyState } from "../ui/empty-state/EmptyState"
-import { GxMenu } from "../ui/menu/Menu"
+import { GxMenu, menuGroups, type MenuEntry } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { ProgressRing } from "../ui/progress-ring/ProgressRing"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
@@ -37,7 +37,19 @@ function ArchiveRow({
   onOpen: () => void
   onUnarchive: () => void
 }) {
+  const navigate = useNavigate()
   const act = select ? select.onToggle : onOpen
+  const { map } = row
+  const viewMap: MenuEntry[] = map
+    ? [
+        {
+          value: "view-map",
+          label: "View map",
+          mockPart: "view-map",
+          onSelect: () => navigate(mapHref(map.address, map.archived).slice(1)),
+        },
+      ]
+    : []
   return (
     <Box
       as="li"
@@ -102,7 +114,10 @@ function ArchiveRow({
         <Box flex="none" onClick={(e) => e.stopPropagation()}>
           <GxMenu
             trigger={<MoreActionsButton />}
-            items={[{ value: "unarchive", label: "Unarchive", onSelect: onUnarchive }]}
+            items={menuGroups([
+              viewMap,
+              [{ value: "unarchive", label: "Unarchive", onSelect: onUnarchive }],
+            ])}
           />
         </Box>
       )}

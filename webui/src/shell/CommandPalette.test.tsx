@@ -14,6 +14,7 @@ import {
 import { closeConfirm, currentConfirm } from "../actions/confirmRequest"
 import { Modal } from "../ui/modal/Modal"
 import { renderThemed } from "../ui/render"
+import { writePageCache } from "../pageCache"
 import { CommandPalette } from "./CommandPalette"
 import { JumpPalette } from "./JumpPalette"
 import { NewItemHost } from "./NewItemHost"
@@ -270,6 +271,16 @@ test("an epic page lists Hold and Mark as merged, never Take off hold with them"
   expect(names()).not.toContain("Take off hold")
   expect(names()).toContain("Mark as merged")
   expect(names().slice(-NAV.length)).toEqual(NAV)
+})
+
+test.each([
+  ["/e/p:blog", "epic"],
+  ["/archive/p:blog", "archived-epic"],
+])("%s lists View map from the page's last detail", async (path, cacheKey) => {
+  writePageCache(cacheKey, { map: { address: "p:chart", archived: false } }, "p:blog")
+  setup({ path })
+  press({ key: "p", ctrlKey: true })
+  await waitFor(() => expect(names()).toContain("View map"))
 })
 
 test("does nothing under a Modal", () => {

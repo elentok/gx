@@ -25,6 +25,8 @@ export interface ActionItem extends ItemBase {
   current?: boolean
   /** False keeps the menu open after the pick. */
   closeOnSelect?: boolean
+  /** The design mock's name for this item, for the mock check. */
+  mockPart?: string
   onSelect: () => void
 }
 
@@ -203,6 +205,7 @@ function Entry({ entry }: { entry: MenuEntry }) {
           disabled={entry.disabled}
           title={entry.disabled ? entry.disabledReason : undefined}
           aria-current={entry.current}
+          data-mock-part={entry.mockPart}
           onClick={entry.disabled ? undefined : entry.onSelect}
           {...rowLayout(entry.inlineHint)}
           {...itemStyle}
@@ -219,7 +222,13 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
   return (
     <Portal>
       <ChakraMenu.Positioner>
-        <ChakraMenu.Content bg="surface.raised" borderWidth="1px" borderColor="border" minW="280px">
+        <ChakraMenu.Content
+          data-mock-part="menu"
+          bg="surface.raised"
+          borderWidth="1px"
+          borderColor="border"
+          minW="280px"
+        >
           {entries.map((e, i) => (
             <Fragment key={"value" in e ? e.value : `sep-${i}`}>
               <Entry entry={e} />

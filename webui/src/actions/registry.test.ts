@@ -134,6 +134,32 @@ describe("registry invariants", () => {
   })
 })
 
+describe("View map", () => {
+  const map = { address: "p:shop", archived: false }
+
+  it("sits right after Open design epic on a Design", () => {
+    expect(idsOf(FIXTURES.design).slice(0, 2)).toEqual(["open-design-epic", "view-map"])
+    expect(actionById("view-map")?.label).toBe("View map")
+  })
+
+  it.each([
+    ["an epic with a map", e("epic", { map })],
+    [
+      "an archived epic with an archived map",
+      e("epic", { archived: true, map: { ...map, archived: true } }),
+    ],
+  ])("is offered on %s", (_, x) => {
+    expect(idsOf(x)).toContain("view-map")
+  })
+
+  it.each(["epic", "archivedEpic", "ticket", "chat", "designDraft", "chatDraft"])(
+    "is not offered on %s without a map",
+    (name) => {
+      expect(idsOf(FIXTURES[name]!)).not.toContain("view-map")
+    },
+  )
+})
+
 describe("availability", () => {
   const F = FIXTURES
   it("offers Hold xor Take off hold on an epic and a Design", () => {

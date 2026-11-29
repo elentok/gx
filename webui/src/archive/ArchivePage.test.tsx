@@ -142,6 +142,27 @@ test("a click or Enter on a row opens its detail route", async () => {
   await waitFor(() => expect(router.state.location.pathname).toBe("/archive/gx:b"))
 })
 
+test.each([
+  [true, "/archive-map/gx:a"],
+  [false, "/map/gx:a"],
+])("a row with a map (archived %s) offers View map above Unarchive", async (archived, path) => {
+  const map = { address: "gx:a", archived }
+  const router = renderArchive(async () => ({ epics: [arow("a-impl", { map })] }))
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+  const items = await screen.findAllByRole("menuitem")
+  expect(items.map((i) => i.textContent)).toEqual(["View map", "Unarchive"])
+  expect(screen.getByRole("separator")).toBeTruthy()
+  fireEvent.click(items[0]!)
+  await waitFor(() => expect(router.state.location.pathname).toBe(path))
+})
+
+test("a row with no map offers Unarchive only", async () => {
+  renderArchive(async () => ({ epics: [arow("a")] }))
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+  const items = await screen.findAllByRole("menuitem")
+  expect(items.map((i) => i.textContent)).toEqual(["Unarchive"])
+})
+
 test("the row menu Unarchive posts and the row leaves; a clash names the new address", async () => {
   const post = stubUnarchive((t) => (t === "gx:b" ? { new_address: "gx:b-2" } : {}))
   renderArchive(async () => ({ epics: [arow("a"), arow("b")] }))

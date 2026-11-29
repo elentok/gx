@@ -16,6 +16,7 @@ import {
   type ChatDraftRow,
   type DesignDraftRow,
   type EpicListRow,
+  type MapRef,
   type SessionInfo,
   type SessionPlacement,
   type Sort,
@@ -79,6 +80,8 @@ export interface SidebarRow {
   held?: boolean
   /** The card's epic (or a Design's -impl) holds a queue item; Hold is then disabled. */
   queued?: boolean
+  /** The map the card's epic pairs with. */
+  map?: MapRef
   /** A Finished loop epic or a Design at its last step: Archive fits it. */
   archivable?: boolean
   /** A chat's session, for its menu's Stop and Remove. */
@@ -194,6 +197,7 @@ function cardRow(
     ...(ringArc(r) ? { arc: ringArc(r) } : {}),
     ...(held ? { held: true } : {}),
     ...(r.queued ? { queued: true } : {}),
+    ...(r.map ? { map: r.map } : {}),
     ...(isArchivable(r) ? { archivable: true } : {}),
     // A Design is unread by its sessions; an epic by the server's Needs-you or Merged mark.
     ...((kind === "design" ? sessions.some(isUnread) : r.unread) ? { unread: true } : {}),

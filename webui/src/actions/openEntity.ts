@@ -51,6 +51,7 @@ export function useOpenEntity(): {
         ...base,
         kind: "epic",
         workspace: card?.workspace || undefined,
+        map: detail?.map,
         viewDiff: detail ? viewDiffOf(key, detail) : undefined,
       },
     }
@@ -84,6 +85,7 @@ export function useOpenEntity(): {
         ...base,
         kind: "epic",
         archived: true,
+        map: detail?.map,
         viewDiff: detail ? viewDiffOf(key, detail) : undefined,
       },
     }

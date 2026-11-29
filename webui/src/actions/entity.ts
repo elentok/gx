@@ -1,5 +1,5 @@
 import { projectOf, viewDiffUrl, worktreeUrl, type DiffUrl } from "../diff/diffUrl"
-import type { Action, SessionInfo, ViewDiff } from "../generated/server"
+import type { Action, MapRef, SessionInfo, ViewDiff } from "../generated/server"
 
 export type EntityKind = "epic" | "design" | "ticket" | "chat" | "design-draft" | "chat-draft"
 
@@ -20,6 +20,8 @@ export interface Entity {
   held?: boolean
   queued?: boolean
   prUrl?: string
+  /** The map an epic pairs with; a Design is its own, so read it through `mapOf`. */
+  map?: MapRef
   archived?: boolean
   /** A chat's session, or the Design session its page shows. */
   session?: SessionInfo
@@ -44,6 +46,10 @@ export const viewDiffOf = (epic: string, d: ViewDiff): Entity["viewDiff"] =>
   d.shows_view_diff ? { epic, base: d.diff_base, tip: d.diff_tip } : undefined
 
 const PAUSED_OR_CLAIMED = ["claimed", "needs-answer", "needs-repair"] // oldword:ok
+
+/** The map View map opens, or undefined when the entity has none. */
+export const mapOf = (e: Entity): MapRef | undefined =>
+  e.kind === "design" ? { address: e.key, archived: false } : e.map
 
 /** The Diff page URL the Show diff action opens, or undefined when the entity has none. Reads the snapshot only. */
 export function showDiffUrl(e: Entity): DiffUrl | undefined {

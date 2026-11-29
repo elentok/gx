@@ -474,6 +474,7 @@ function Row({
     workspace: active,
     queued: row.queued,
     held: row.held,
+    map: row.map,
     session: row.session,
     draft: row.draft,
     ...(kind === "design" ? liveOfDesign(row.sessions ?? []) : {}),

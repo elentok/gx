@@ -308,6 +308,7 @@ test("the menu reads Live sessions first, then the registry groups, with Copy ID
   const registry = labels.slice(open)
   expect(registry.map((l) => l.replace(/›$/, ""))).toEqual([
     "Open design epic",
+    "View map",
     "Show diff",
     "Move to workspace",
     "New session",
@@ -332,6 +333,7 @@ test("a deletable Design with no session ends its menu with Delete design in the
   const labels = screen.getAllByRole("menuitem").map((i) => i.textContent?.replace(/›$/, ""))
   expect(labels).toEqual([
     "Open design epic",
+    "View map",
     "Show diff",
     "Move to workspace",
     "Hold",

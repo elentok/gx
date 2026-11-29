@@ -484,6 +484,16 @@ test("a chat row's menu follows the registry order", async () => {
 })
 
 const menuLabels = () => screen.getAllByRole("menuitem").map((i) => i.textContent)
+
+test("an epic row with a map offers View map", async () => {
+  setup("desktop", "/", [
+    row("p:paired", { name: "Paired", map: { address: "p:chart", archived: false } }),
+  ])
+  const paired = await body().findByRole("link", { name: /Paired/ })
+  fireEvent.click(within(paired.closest("li")!).getByRole("button", { name: "More actions" }))
+  await screen.findAllByRole("menuitem")
+  expect(menuLabels()).toContain("View map")
+})
 const expandBlog = async () => {
   await body().findByRole("link", { name: /Blog/ })
   fireEvent.click(body().getByRole("button", { name: "Expand Blog" }))

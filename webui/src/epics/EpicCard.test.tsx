@@ -1034,6 +1034,23 @@ describe("Create PR and Mark as merged", () => {
   })
 })
 
+describe("View map on a card", () => {
+  const map = { address: "gx:blog", archived: false }
+
+  test.each([
+    ["a Design card", { card_kind: "design" as const }, true],
+    ["an implementation card with a map", { map }, true],
+    ["a card outside every workspace with a map", { map, workspace: "" }, true],
+    ["an implementation card with no map", {}, false],
+    ["a One-off card", { card_kind: "one-off" as const }, false],
+  ])("%s", async (_, over, offered) => {
+    renderThemed(<EpicCard row={row({ workspace: "Default", ...over })} />)
+    fireEvent.click(screen.getByRole("button", { name: "More actions" }))
+    const labels = (await screen.findAllByRole("menuitem")).map(text)
+    expect(labels.includes("View map")).toBe(offered)
+  })
+})
+
 describe("Stop on a Design card", () => {
   const live = (id: string, over: Partial<SessionInfo> = {}) =>
     session(id, "gx", { design: true, ticket: "gx:blog/00", ...over })

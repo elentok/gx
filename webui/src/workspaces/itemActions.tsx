@@ -5,6 +5,7 @@ import {
   SectionOnHold,
   type DesignDraftRow,
   type EpicListRow,
+  type MapRef,
   type SessionInfo,
   type Workspace,
 } from "../generated/server"
@@ -41,6 +42,8 @@ export interface ItemRef {
   /** The workspace the item sits in; a card outside every workspace has none. */
   workspace?: string
   prUrl?: string
+  /** The map an epic pairs with. */
+  map?: MapRef
   /** The epic (or the Design's -impl) holds a queue item. */
   queued?: boolean
   held?: boolean
@@ -74,6 +77,7 @@ export function entityOfItem(item: ItemRef): Entity {
     held: item.held,
     queued: item.queued,
     prUrl: item.prUrl,
+    map: item.map,
     session: item.session,
     liveSessions: item.liveSessions,
     agent: item.agent ?? (item.session ? agentKindOf(item.session) : undefined),
@@ -88,6 +92,7 @@ export function itemOfCard(card: EpicListRow | undefined): ItemRef | undefined {
     name: card.name,
     kind: card.card_kind === CardKindDesign ? "design" : "epic",
     workspace: card.workspace,
+    map: card.map,
     queued: card.queued,
     held: card.section === SectionOnHold,
   }
@@ -109,6 +114,7 @@ export function itemOfAnyCard(card: EpicListRow, sessions: SessionInfo[] = []): 
   return {
     ...base,
     kind: design ? "design" : "epic",
+    map: card.map,
     queued: card.queued,
     held: card.section === SectionOnHold,
     ...(design ? liveOfDesign(sessions.filter((s) => designOf(s) === card.address)) : {}),
@@ -158,6 +164,7 @@ export function entryOf(a: ReadyAction): MenuEntry {
     value: a.id,
     label: a.label,
     danger: a.danger || undefined,
+    mockPart: a.id === "view-map" ? a.id : undefined,
     disabled: a.disabled,
     hint: a.reason,
     onSelect: () => a.run(),

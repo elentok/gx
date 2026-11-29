@@ -75,7 +75,14 @@ const labels = () => screen.getAllByRole("menuitem").map((i) => i.textContent)
 test("a Design offers Move, Hold, Archive and Copy ID in group order, never Remove; Move lists every workspace with the current one marked and posts the pick", async () => {
   const w = writers()
   await open(design, w)
-  expect(labels()).toEqual(["Show diff", "Move to workspace›", "Hold", "Archive", "Copy ID"])
+  expect(labels()).toEqual([
+    "View map",
+    "Show diff",
+    "Move to workspace›",
+    "Hold",
+    "Archive",
+    "Copy ID",
+  ])
   expect(screen.getAllByRole("separator").length).toBeGreaterThan(0)
   fireEvent.click(screen.getByRole("menuitem", { name: "Move to workspace" }))
   const work = await screen.findByRole("menuitem", { name: /Work/ })
@@ -85,6 +92,27 @@ test("a Design offers Move, Hold, Archive and Copy ID in group order, never Remo
   expect(dflt.getAttribute("aria-current")).toBe("false")
   fireEvent.click(dflt)
   await waitFor(() => expect(w.move).toHaveBeenCalledWith("p:shop", "Default"))
+})
+
+test.each([
+  ["a Design opens its own map", design, "#/map/p:shop"],
+  [
+    "an epic opens its archived map",
+    { ...design, kind: "epic", key: "p:shop-impl", map: { address: "p:shop", archived: true } },
+    "#/archive-map/p:shop",
+  ],
+] satisfies [string, ItemRef, string][])("View map: %s", async (_, item, hash) => {
+  await open(item, writers())
+  const viewMap = screen.getByRole("menuitem", { name: "View map" })
+  expect(viewMap.getAttribute("data-mock-part")).toBe("view-map")
+  expect(screen.getByRole("menu").getAttribute("data-mock-part")).toBe("menu")
+  fireEvent.click(viewMap)
+  await waitFor(() => expect(location.hash).toBe(hash))
+})
+
+test("an epic with no map offers no View map", async () => {
+  await open({ ...design, kind: "epic" }, writers())
+  expect(labels()).not.toContain("View map")
 })
 
 test("a Default member lists Default as the current workspace", async () => {

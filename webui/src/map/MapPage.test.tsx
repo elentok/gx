@@ -153,6 +153,7 @@ test("the live menu holds the registry actions with no Agent block and no sessio
   await openMenu()
   const names = (await items()).join("\n")
   for (const label of ["New session", "Stop", "Copy ID"]) expect(names).toContain(label)
+  expect(names).not.toContain("View map")
   expect(names).not.toContain("chat a")
   expect(screen.queryByText("Agent")).toBeNull()
   expect(screen.queryByText(/Live sessions/)).toBeNull()

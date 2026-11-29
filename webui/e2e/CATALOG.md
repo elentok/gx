@@ -563,8 +563,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the menu offers Open design epic and no Stop;
   - the live Design session reports flow `design` with no Triage label or `/triage/` link.
 - **The ⋯ menu before Start**
-  - lists Open design epic, Move to workspace, Hold, Archive and Copy ID, and Copy ID puts `<project>:<name>` on the
-    clipboard.
+  - lists Open design epic, View map, Move to workspace, Hold, Archive and Copy ID, and Copy ID puts
+    `<project>:<name>` on the clipboard.
   - Flow 72b then starts `retro-links`: the done Design `rl-done` shows the "Retro" step after "Done" with ▶ and a link
     per Retro, the ring stays at 100%, the steps sheet at 390px shows the same rows, and
     `gx server tickets cancel` of the queued Retro turns its row to "skipped" with no reload.

@@ -87,6 +87,7 @@ function setup(
 test("a Design offers Move and Hold, never Remove, in registry order with Hold or Take off hold one at a time", () => {
   expect(setup(design).labels()).toEqual([
     "Open design epic",
+    "View map",
     "Show diff",
     "Move to workspace",
     "New session",

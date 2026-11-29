@@ -1233,6 +1233,23 @@ test("a card in a named workspace adds Move, Remove and Hold to the menu", async
   expect(await menuLabels()).toEqual(["Move to workspace›", "Hold", "Archive", "Copy ID"])
 })
 
+test.each([
+  ["/e/gx:blog-impl", false, "#/map/gx:blog"],
+  ["/archive/gx:blog-impl", true, "#/archive-map/gx:blog"],
+])("View map on %s opens the paired map", async (path, archived, hash) => {
+  render(path, [], "loop", {
+    detail: {
+      map: { address: "gx:blog", archived },
+      ...(archived ? { archived_at: "2026-03-05T12:00:00Z" } : {}),
+    },
+  })
+  // The detail has loaded once the menu lists the item.
+  await screen.findByRole("heading", { level: 1 })
+  expect(await menuLabels()).toContain("View map")
+  fireEvent.click(screen.getByRole("menuitem", { name: "View map" }))
+  await waitFor(() => expect(location.hash).toBe(hash))
+})
+
 test("a held card offers Take off hold", async () => {
   render(
     "/e/gx:blog-impl",

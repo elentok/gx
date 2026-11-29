@@ -412,6 +412,7 @@ export function useEpicActions(
         queued: card?.queued ?? detail.queued,
         prUrl: prLink,
         archived: !!detail.archived_at,
+        map: detail.map,
         viewDiff: viewDiffOf(address, detail),
       }
   const hide = [...pageHidden, ...(markMerged ? [] : ["mark-merged"])]

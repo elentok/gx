@@ -16,7 +16,7 @@ import { Button } from "../ui/button/Button"
 import { useWide } from "../useWide"
 
 /** Registry ids neither Map page menu lists. */
-const HIDDEN_ACTIONS: string[] = []
+const HIDDEN_ACTIONS = ["view-map"]
 
 interface HeaderProps {
   address: string
