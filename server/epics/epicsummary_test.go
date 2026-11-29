@@ -274,10 +274,10 @@ func TestSummarizeEpic_OneOffsRootNeverAwaitsMergeAndCountsNothing(t *testing.T)
 	noRecovery := func(string) string { return "" }
 	root := queue.RootRef{Project: "proj", Epic: queue.OneOffsEpic}
 
-	allDone := tickets.Epic{Name: queue.OneOffsEpic, Tickets: []tickets.Ticket{summaryTicket("01", "done")}}
-	got := summarizeEpic(root, allDone, "merge", none, noRecovery, noLog)
+	mixed := tickets.Epic{Name: queue.OneOffsEpic, Tickets: []tickets.Ticket{summaryTicket("01", "done"), summaryTicket("02", "claimed")}}
+	got := summarizeEpic(root, mixed, "merge", none, noRecovery, noLog)
 	if got.State == wire.EpicStateAwaitingMerge || got.Done != 0 || got.Total != 0 {
-		t.Errorf("all-done one-offs = state %q done %d total %d", got.State, got.Done, got.Total)
+		t.Errorf("finished-and-claimed one-offs = state %q done %d total %d", got.State, got.Done, got.Total)
 	}
 
 	broken := tickets.Epic{Name: queue.OneOffsEpic, Tickets: []tickets.Ticket{
