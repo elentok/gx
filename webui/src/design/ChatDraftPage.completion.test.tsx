@@ -1,3 +1,5 @@
+import { EditorView } from "@codemirror/view"
+import { getCM, Vim } from "@replit/codemirror-vim"
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { FetchWorktrees } from "../agents/newSession"
@@ -7,7 +9,9 @@ import {
   type ChatDraft,
   type SessionCommandEntry,
 } from "../generated/server"
+import { expectViEditor } from "../ui/expandable-text/testing"
 import { WriteError } from "../useWrite"
+import { setViMode } from "../vimode"
 import { brief, fakeDrafts, mount, pick, stubBriefLayout } from "./ChatDraftPage.testutil"
 
 let layout: ReturnType<typeof stubBriefLayout>
@@ -123,11 +127,116 @@ describe("opening", () => {
     })
     expect(menu()).toBeNull()
   })
+})
 
-  test("the vi editor shows no menu", async () => {
-    const { fetchCommands } = await open({ brief: "/" }, { viMode: true })
+describe("vi editor", () => {
+  const view = () => EditorView.findFromDOM(brief())!
+  const vimKey = (key: string) => act(() => void Vim.handleKey(getCM(view())!, key, "user"))
+  const moveTo = (anchor: number) => act(async () => view().dispatch({ selection: { anchor } }))
+  const typeInEditor = (text: string, cursor = text.length) =>
+    act(async () => {
+      view().dispatch({
+        changes: { from: 0, to: view().state.doc.length, insert: text },
+        selection: { anchor: cursor },
+        userEvent: "input.type",
+      })
+    })
+  const filled = () => [view().state.doc.toString(), view().state.selection.main.head]
+
+  /**
+   * Waits for the editor and focuses it. jsdom does not focus a bare contenteditable, and CodeMirror
+   * then leaves the DOM selection stale and reads it back on a later frame, which moves the caret.
+   */
+  async function editorReady() {
+    await expectViEditor("Brief")
+    view().contentDOM.tabIndex = 0
+    await act(async () => view().focus())
+  }
+
+  async function openVi(over: Partial<ChatDraft> = {}) {
+    const opened = await open(over, { viMode: true })
+    await editorReady()
+    return opened
+  }
+
+  test.each([
+    ["claude", "/", ["/build", "/release", "/review"]],
+    ["codex", "run $", ["$codex-skill"]],
+  ])("a %s draft opens the menu on %s in INSERT", async (harness, text, rows) => {
+    await openVi({ harness })
+    await typeInEditor(text)
+    expect(screen.getByText("INSERT")).toBeTruthy()
+    expect(rowNames()).toEqual(rows)
+  })
+
+  test.each([
+    ["Enter", "/rev tail"],
+    ["Tab", "/rev tail"],
+    // The fill leaves the text as it was, so only the caret moves.
+    ["Enter", "/review tail"],
+  ])("%s on %s fills, puts the caret after the command and does not start", async (key, text) => {
+    const { fake } = await openVi()
+    await typeInEditor(text, 4)
+    expect(await press(key)).toBe(false)
+    expect(filled()).toEqual(["/review tail", "/review ".length])
+    expect(fake.start).not.toHaveBeenCalled()
+  })
+
+  test("a click fills a row, puts the caret after it and does not start", async () => {
+    const { fake } = await openVi()
+    await typeInEditor("/")
+    await act(async () => void fireEvent.click(options()[2]))
+    expect(filled()).toEqual(["/review ", "/review ".length])
+    expect(fake.start).not.toHaveBeenCalled()
+  })
+
+  // jsdom is not a Mac, so Mod is Ctrl here; ChatDraftPage.completion.mac.test.tsx covers Cmd.
+  test("Ctrl+Enter with the menu open starts the chat once", async () => {
+    const { fake } = await openVi()
+    await typeInEditor("/")
+    expect(menu()).not.toBeNull()
+    await press("Enter", { ctrlKey: true })
+    expect(fake.start).toHaveBeenCalledTimes(1)
+  })
+
+  test("Escape hides the menu, then leaves INSERT, and no menu opens in NORMAL or VISUAL", async () => {
+    await openVi()
+    await typeInEditor("/rev tail", 4)
+    await press("Escape")
     expect(menu()).toBeNull()
-    expect(fetchCommands).not.toHaveBeenCalled()
+    expect(screen.getByText("INSERT")).toBeTruthy()
+    // An edit brings the menu back, so NORMAL is what shuts it below.
+    await typeInEditor("/review tail", 4)
+    expect(menu()).not.toBeNull()
+    await vimKey("<Esc>")
+    expect(screen.getByText("NORMAL")).toBeTruthy()
+    expect(menu()).toBeNull()
+    await moveTo(9)
+    await moveTo(2)
+    expect(menu()).toBeNull()
+    await vimKey("v")
+    expect(screen.getByText("VISUAL")).toBeTruthy()
+    expect(menu()).toBeNull()
+  })
+
+  test("switching vi mode on and off keeps the menu working", async () => {
+    await open()
+    await typeAt("/")
+    expect(menu()).not.toBeNull()
+    await act(async () => setViMode(true))
+    await editorReady()
+    await typeInEditor("/r")
+    expect(rowNames()).toEqual(["/release", "/review"])
+    // Off from NORMAL: the page still remembers that mode.
+    await vimKey("<Esc>")
+    await act(async () => setViMode(false))
+    await typeAt("/rev")
+    await press("Enter")
+    expect(brief().value).toBe("/review ")
+    await act(async () => setViMode(true))
+    await editorReady()
+    await typeInEditor("/b")
+    expect(rowNames()).toEqual(["/build"])
   })
 })
 

@@ -307,6 +307,7 @@ function ChatDraftForm({
         >
           <ChatDraftBrief
             viMode={viMode}
+            mode={viModeNow}
             onModeChange={setViModeNow}
             value={brief}
             onChange={edit}

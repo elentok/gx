@@ -43,29 +43,69 @@ export function briefCommands(
   return { ...at(""), forced: status === "loading" ? "loading" : "failed" }
 }
 
-/** The chat draft's Brief: a textarea with the command menu, or the vi editor. */
+interface ViProps {
+  mode: ViMode
+  onModeChange: (mode: ViMode) => void
+}
+
+/** The chat draft's Brief: a textarea or the vi editor, each with the command menu. */
 export function ChatDraftBrief({
   viMode,
+  mode,
   onModeChange,
   ...props
-}: Props & { viMode: boolean; onModeChange: (mode: ViMode) => void }) {
+}: Props & ViProps & { viMode: boolean }) {
   if (!viMode) return <BriefTextarea {...props} />
+  return <BriefEditor {...props} mode={mode} onModeChange={onModeChange} />
+}
+
+function BriefEditor({
+  value,
+  onChange,
+  onSubmit,
+  target,
+  forced,
+  fetchCommands,
+  mode,
+  onModeChange,
+}: Props & ViProps) {
+  const c = useCompletion(
+    {
+      target,
+      forced,
+      fetcher: fetchCommands,
+      sends: false,
+      off: mode !== "INSERT",
+      placement: "above",
+      listMaxH: "250px",
+    },
+    value,
+    false,
+    onChange,
+  )
   return (
-    <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1" p="2">
-      <Suspense fallback={<Spinner />}>
-        <CodeEditor
-          label="Brief"
-          value={props.value}
-          onChange={props.onChange}
-          placeholder={PLACEHOLDER}
-          selection={{ start: props.value.length, end: props.value.length }}
-          viMode
-          bare
-          onSubmit={props.onSubmit}
-          onModeChange={onModeChange}
-        />
-      </Suspense>
-    </Box>
+    <>
+      <Box flex="1" minH="0" display="flex" flexDirection="column" gap="1" p="2">
+        <Suspense fallback={<Spinner />}>
+          <CodeEditor
+            label="Brief"
+            value={value}
+            onChange={onChange}
+            placeholder={PLACEHOLDER}
+            selection={{ start: value.length, end: value.length }}
+            onSelectionChange={(s) => c.onCursor(s.end)}
+            viMode
+            bare
+            onSubmit={onSubmit}
+            onModeChange={onModeChange}
+            onMenuKey={c.onKeyDown}
+            caret={c.caret}
+          />
+        </Suspense>
+      </Box>
+      {/* The card clips its overflow, so the menu opens upwards from under the editor. */}
+      <Box position="relative">{c.menu}</Box>
+    </>
   )
 }
 

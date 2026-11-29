@@ -205,7 +205,7 @@ export default function CodeEditor({
   onToggle?: () => void
   /** Every keydown first; true means the host used it (a completion menu), so the editor skips it. */
   onMenuKey?: (e: MenuKey) => boolean
-  /** Where the caret goes after the next outside edit, then cleared. */
+  /** Where the caret goes once the document matches `value` after a fill, then cleared. */
   caret?: MutableRefObject<number | null>
   handle?: Ref<CodeEditorHandle>
   /** Focus the editor when it mounts. Default true. */
@@ -417,6 +417,16 @@ export default function CodeEditor({
       }
     }
   }, [value])
+
+  // A fill that leaves the text as it was only moves the caret, so the value effect never runs. No
+  // dependency list: it waits for whichever render has the filled text in the document.
+  useEffect(() => {
+    const v = view.current
+    const at = caret?.current
+    if (!v || at == null || v.state.doc.toString() !== value) return
+    caret!.current = null
+    v.dispatch({ selection: { anchor: Math.min(at, value.length) } })
+  })
 
   if (inline)
     return (
