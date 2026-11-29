@@ -92,25 +92,13 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	if t.Status == schema.StatusDone && !ref.Ticket.Commitless {
 		s.Epics.FillViewDiff(&d.ViewDiff, ref.Addr.Project, projEpics, ref.Epic)
 	}
-	// A blocked-pane pause keeps its agent's prompt, and Approve ends that pause.
-	// An open question's live agent can also be blocked at a prompt.
-	if t.Status == schema.StatusClaimed || t.PauseReason == schema.PauseBlockedPane || ticketlog.OpenQuestion(evs) != nil {
-		if d.Permission, err = s.Epics.PermissionCard(ref.Addr); err != nil {
-			return wire.TicketDetail{}, err
-		}
-	}
-	if t.PauseReason == schema.PauseBackgroundTaskGate {
-		if d.Task, err = s.TaskCard(ref.Addr.String()); err != nil {
-			return wire.TicketDetail{}, err
-		}
-	}
 	d.State = detailState(evs, t)
-	if rec := ticketlog.RecommendationOf(evs); rec != nil && t.PausedClass() != "" {
-		d.Recommendation = &wire.DetailRecommendation{Verb: rec.Choice, Diagnosis: rec.Text}
-	}
 	rounds := ticketlog.Rounds(evs)
-	if d.Actions, err = s.DetailFor(ref.Addr.String(), t, rounds, d.Permission); err != nil {
-		return wire.TicketDetail{}, err
+	// An aged-out one-off is read-only.
+	if !ref.AgedOut {
+		if err := s.fillActions(&d, ref, t, evs, rounds); err != nil {
+			return wire.TicketDetail{}, err
+		}
 	}
 	d.ActionInfo = epics.ActionInfo(d.Actions)
 	d.RunFinishing = s.runFinishing(ref.Addr.String(), t)
@@ -133,6 +121,28 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 		d.Bases = s.AmbiguousBlockers(ref.Addr)
 	}
 	return d, nil
+}
+
+// fillActions sets what a person may act on: the cards, the recommendation and
+// the actions.
+func (s *Details) fillActions(d *wire.TicketDetail, ref queue.TicketRef, t schema.Ticket, evs []ticketlog.LogEvent, rounds []ticketlog.PauseRound) (err error) {
+	// A blocked-pane pause keeps its agent's prompt, and Approve ends that pause.
+	// An open question's live agent can also be blocked at a prompt.
+	if t.Status == schema.StatusClaimed || t.PauseReason == schema.PauseBlockedPane || ticketlog.OpenQuestion(evs) != nil {
+		if d.Permission, err = s.Epics.PermissionCard(ref.Addr); err != nil {
+			return err
+		}
+	}
+	if t.PauseReason == schema.PauseBackgroundTaskGate {
+		if d.Task, err = s.TaskCard(ref.Addr.String()); err != nil {
+			return err
+		}
+	}
+	if rec := ticketlog.RecommendationOf(evs); rec != nil && t.PausedClass() != "" {
+		d.Recommendation = &wire.DetailRecommendation{Verb: rec.Choice, Diagnosis: rec.Text}
+	}
+	d.Actions, err = s.DetailFor(ref.Addr.String(), t, rounds, d.Permission)
+	return err
 }
 
 // DetailFor is what a person may do with a parsed ticket now, given its pause

@@ -1,6 +1,7 @@
 package epicflows_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -12,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -530,6 +532,49 @@ func TestEpicDetail_MapEpicStats(t *testing.T) {
 	st = d.Stats
 	if st.TotalTokens != nil || st.Cost != nil || st.LeadTime == nil || !st.LeadTimeSoFar {
 		t.Errorf("stats = %+v, want only lead time so far", st)
+	}
+}
+
+// The move is by hand: the sweep leaves a paused one-off, which is what offers
+// actions while it is live.
+func TestTicketDetail_AgedOutOneOffHasNoActions(t *testing.T) {
+	t.Parallel()
+	var projectDir string
+	h, base := startAged(t, func(store string) {
+		projectDir = filepath.Join(store, "proj")
+		rigs.WriteEpicFiles(t, store, tickets.OneOffsEpic, "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "paused", "pause_reason: self-reported\n", "A"),
+		})
+		path := filepath.Join(projectDir, tickets.OneOffsEpic, "issues", "01-a.md")
+		question, err := ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, By: "agent", Summary: "Which base?", Handoff: "h"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rec := ticketlog.LogEvent{Type: ticketlog.EventPauseRecommend, By: "agent", Question: question.Seq, Choice: wire.ActionAnswer, Text: "Answer it."}
+		if _, err := ticketlog.AppendLog(path, rec); err != nil {
+			t.Fatal(err)
+		}
+	})
+	detail := func() (d wire.TicketDetail) {
+		t.Helper()
+		code, body := getTicketDetail(t, h, base, "proj:one-offs/01")
+		if code != http.StatusOK || json.Unmarshal([]byte(body), &d) != nil {
+			t.Fatalf("detail = %d %s", code, body)
+		}
+		return d
+	}
+
+	if live := detail(); len(live.Actions) == 0 || live.Recommendation == nil {
+		t.Fatalf("live actions/recommendation = %v/%+v, want both", live.Actions, live.Recommendation)
+	}
+	ageOut(t, projectDir, tickets.OneOffsEpic, "01-a.md", time.January)
+
+	aged := detail()
+	if len(aged.Actions) != 0 || len(aged.ActionInfo) != 0 || aged.Recommendation != nil {
+		t.Errorf("aged actions/info/recommendation = %v/%v/%+v, want none", aged.Actions, aged.ActionInfo, aged.Recommendation)
+	}
+	if aged.Permission != nil || aged.Task != nil {
+		t.Errorf("aged cards = %+v/%+v, want none", aged.Permission, aged.Task)
 	}
 }
 
