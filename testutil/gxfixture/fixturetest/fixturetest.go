@@ -427,13 +427,20 @@ func (r *Running) Stop(t *testing.T) {
 
 func (r *Running) Gx(t *testing.T, args ...string) string {
 	t.Helper()
-	cmd := exec.Command(GxBin, args...)
-	cmd.Env = r.Env
-	out, err := cmd.CombinedOutput()
+	out, err := r.TryGx(t, args...)
 	if err != nil {
 		t.Fatalf("gx %s: %v\n%s", strings.Join(args, " "), err, out)
 	}
-	return string(out)
+	return out
+}
+
+// TryGx is Gx for a command that may be refused.
+func (r *Running) TryGx(t *testing.T, args ...string) (string, error) {
+	t.Helper()
+	cmd := exec.Command(GxBin, args...)
+	cmd.Env = r.Env
+	out, err := cmd.CombinedOutput()
+	return string(out), err
 }
 
 func (r *Running) TicketStatus(t *testing.T, address string) string {

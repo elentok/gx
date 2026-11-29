@@ -294,6 +294,9 @@ type Scenario struct {
 	Migrate bool
 	// MigrateHold also holds the start-up migration open until the hold file is removed.
 	MigrateHold bool
+	// PendingMigrations are the steps left out of the projects' applied lists, so
+	// the server runs only those on the seed at start. Migrate runs every step.
+	PendingMigrations []string
 	// FailedMigration records a failed migration for this project once the server is
 	// up (the start-up migration would clear an earlier record) and starts its
 	// project-level Fix agent. The migration hooks stay off, so the queue is not held.

@@ -313,7 +313,11 @@ func (f *fixture) seedArchived(archived []archivedEpic) error {
 		}
 		for _, tk := range a.Tickets {
 			// Not WriteTicketFile: it would write a project.json into .archive.
-			body := "---\nid: \"" + tk.ID + "\"\nstatus: " + cmp.Or(tk.Opts.Status, "open") + "\ntype: implement\n---\n# " + tk.Slug + "\n"
+			unique := ""
+			if tk.Opts.Unique != "" {
+				unique = "unique: " + tk.Opts.Unique + "\n"
+			}
+			body := "---\nid: \"" + tk.ID + "\"\nstatus: " + cmp.Or(tk.Opts.Status, "open") + "\ntype: implement\n" + unique + "---\n# " + tk.Slug + "\n"
 			if err := os.WriteFile(filepath.Join(dir, "issues", tk.ID+"-"+tk.Slug+".md"), []byte(body), 0o644); err != nil {
 				return err
 			}

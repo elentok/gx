@@ -85,6 +85,7 @@ in the scenario; the worker file is `.agentfake-worker.json`.
 | `dev-build`: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart controls; shapes `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`) | `spec/devbuild.go`, `devbuildseed`, `devbuild.go` |
 | `worktree-diff`: chat, clone, Queue, Design, Fix and Triage targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/worktreediff.go`, `spec/worktreediffedges.go` |
 | `one-offs-page`: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs; shapes `full` (default), `empty` | `spec/oneoffspage.go` |
+| `retro-links`: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive, broken Retro links the pending repair step removes (`PendingMigrations`) | `spec/retrolinks.go` |
 | `long-question`: a long and a short open agent question (`Questions` knob) | `catalog/questionscenarios.go` |
 | `one-off-question`: a One-off (`one-offs` epic) with an open agent question, for Cancel | `catalog/questionscenarios.go` |
 | `permission`: an open agent question while the live agent is blocked at a Bash prompt (`agentfake.BehaviourAskPermission`, `ask-permission`: asks like `ask-options`, then blocks once the ticket is paused) | `catalog/questionscenarios.go` |

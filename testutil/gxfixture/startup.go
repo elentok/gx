@@ -251,7 +251,7 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 	// shape, so only the migrate scenarios leave steps pending.
 	if !sc.Migrate {
 		for _, p := range sc.ProjectNames() {
-			if err := migrations.WriteFullApplied(filepath.Join(f.store, p)); err != nil {
+			if err := migrations.WriteAppliedExcept(filepath.Join(f.store, p), sc.PendingMigrations...); err != nil {
 				return err
 			}
 		}

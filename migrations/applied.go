@@ -66,17 +66,30 @@ func recordApplied(path, name string) error {
 // holds every registered step, so the project is not migrated for nothing. Only
 // creation paths call it; an existing project keeps the list it has.
 func (r *Registry) WriteFullApplied(projectDir string) error {
-	for _, name := range r.Names() {
-		if err := recordApplied(filepath.Join(projectDir, AppliedFile), name); err != nil {
-			return err
-		}
-	}
-	return nil
+	return r.writeAppliedExcept(projectDir, nil)
 }
 
 // WriteFullApplied writes the Default registry's full list into projectDir.
 func WriteFullApplied(projectDir string) error {
 	return Default.WriteFullApplied(projectDir)
+}
+
+// WriteAppliedExcept is WriteFullApplied with the pending steps left out, for a
+// fixture seed those steps must still run on.
+func WriteAppliedExcept(projectDir string, pending ...string) error {
+	return Default.writeAppliedExcept(projectDir, pending)
+}
+
+func (r *Registry) writeAppliedExcept(projectDir string, pending []string) error {
+	for _, name := range r.Names() {
+		if slices.Contains(pending, name) {
+			continue
+		}
+		if err := recordApplied(filepath.Join(projectDir, AppliedFile), name); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PendingCount is how many registered steps the project's applied list lacks:
