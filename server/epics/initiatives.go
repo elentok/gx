@@ -208,11 +208,12 @@ func backLinkOf(project string, e tickets.Epic, all []tickets.Epic) wire.BackLin
 	}
 }
 
-// withArchived returns live followed by the project's archived epics.
-func (s *Epics) withArchived(project string, live []tickets.Epic) []tickets.Epic {
+// archivedOrNone is archivedOf for a page that still renders without the
+// archived epics: it logs a read failure and returns none.
+func (s *Epics) archivedOrNone(project string) []tickets.Epic {
 	archived, err := s.archivedOf(project)
 	if err != nil {
-		s.Log.Warn("back-link: read archived epics", "project", project, "err", err)
+		s.Log.Warn("read archived epics", "project", project, "err", err)
 	}
-	return append(append([]tickets.Epic{}, live...), archived...)
+	return archived
 }

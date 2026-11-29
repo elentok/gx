@@ -298,6 +298,37 @@ test.each([
   expect(await screen.findByText("Map not found")).toBeTruthy()
 })
 
+test.each([
+  ["/map/demo:m", "archived", "/archive-map/demo:m"],
+  ["/archive-map/demo:m", "live", "/map/demo:m"],
+] as const)("%s with only the %s map shows it", async (path, side, target) => {
+  const { router } = render(path, {
+    [side]: map({ map: { address: "demo:m", archived: side === "archived" } }),
+  })
+  expect(await screen.findByRole("heading", { name: "Destination" })).toBeTruthy()
+  expect(router.state.location.pathname).toBe(target)
+  expect(router.state.historyAction).toBe("REPLACE")
+})
+
+test.each(["/map/demo:m", "/archive-map/demo:m"])(
+  "%s shows not-found when neither side has a map",
+  async (path) => {
+    render(path, {})
+    expect(await screen.findByText("Map not found")).toBeTruthy()
+  },
+)
+
+test("a live map that is archived while open shows the archived map", async () => {
+  const answers: { live: Answer; archived?: Answer } = { live: map() }
+  const { router, publish } = render("/map/demo:m", answers)
+  await screen.findByRole("heading", { name: "Destination" })
+  answers.live = "not-found"
+  answers.archived = map({ map: { address: "demo:m", archived: true } })
+  publish("demo:m")
+  await waitFor(() => expect(router.state.location.pathname).toBe("/archive-map/demo:m"))
+  expect(await screen.findByRole("heading", { name: "Destination" })).toBeTruthy()
+})
+
 test("an address with no map on its side opens the paired map", async () => {
   const { router } = render("/map/demo:m-impl", {
     live: map({

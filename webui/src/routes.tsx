@@ -201,6 +201,7 @@ function MapRoute({ fetchers, archived }: { fetchers: RouteFetchers; archived: b
       address={address}
       archived={archived}
       fetchDetail={archived ? fetchers.archivedEpic : fetchers.epic}
+      fetchOtherDetail={archived ? fetchers.epic : fetchers.archivedEpic}
       fetchImages={fetchers.mapImages}
       fetchList={fetchers.epicList}
     />

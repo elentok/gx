@@ -531,7 +531,7 @@ const rows: Row[] = [
     name: "archived map not found",
     pattern: "/archive-map/*",
     path: "/archive-map/gx:map",
-    fetchers: { archivedEpic: notFound },
+    fetchers: { archivedEpic: notFound, epic: notFound },
     marker: "Map not found",
   },
   {

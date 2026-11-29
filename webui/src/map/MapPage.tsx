@@ -7,7 +7,7 @@ import { fetchMapImages, mapImageUrl, type FetchMapImages } from "../design/mapI
 import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
 import type { FetchEpicList } from "../epics/list"
 import { FileLinkProvider } from "../files/FileLinkContext"
-import type { MapSection } from "../generated/server"
+import type { MapRef, MapSection } from "../generated/server"
 import { mapHref, routePath } from "../hrefs"
 import { Markdown } from "../markdown/Markdown"
 import { DetailPage } from "../page/DetailPage"
@@ -23,6 +23,8 @@ interface MapPageProps {
   address: string
   archived: boolean
   fetchDetail?: FetchEpicDetail
+  /** Reads the side `archived` does not name. */
+  fetchOtherDetail?: FetchEpicDetail
   fetchImages?: FetchMapImages
   fetchList?: FetchEpicList
 }
@@ -36,20 +38,26 @@ export function MapPage(props: MapPageProps) {
   )
 }
 
-function MapContent({ address, archived, fetchDetail, fetchImages, fetchList }: MapPageProps) {
+function MapContent({
+  address,
+  archived,
+  fetchDetail,
+  fetchOtherDetail,
+  fetchImages,
+  fetchList,
+}: MapPageProps) {
   const conn = useConnectionContext()
   const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, archived)
   useDetailReady({ detail, notFound, source })
   const isMap = detail?.kind === "map"
   const paired = detail && !isMap ? detail.map : undefined
-  if (paired) return <Navigate to={routePath(mapHref(paired.address, paired.archived))} replace />
+  if (paired) return <GoToMap map={paired} />
+  if (notFound)
+    return <OtherSide address={address} archived={!archived} fetchDetail={fetchOtherDetail} />
   return (
     <FileLinkProvider base={{ project: address.split(":")[0] }}>
-      {notFound || (detail && !isMap) ? (
-        <>
-          <StateHeader title={slugOf(address)} />
-          <EmptyState title="Map not found">{address} has no map.</EmptyState>
-        </>
+      {detail && !isMap ? (
+        <MapNotFound address={address} />
       ) : detail ? (
         <>
           {archived ? (
@@ -70,12 +78,53 @@ function MapContent({ address, archived, fetchDetail, fetchImages, fetchList }: 
           />
         </>
       ) : (
-        <>
-          <StateHeader title={slugOf(address)} />
-          <FullScreenLoader label="Loading map" />
-        </>
+        <MapLoading address={address} />
       )}
     </FileLinkProvider>
+  )
+}
+
+/** The side the address names has no epic, so the map may be on the other one. */
+function OtherSide({
+  address,
+  archived,
+  fetchDetail,
+}: {
+  address: string
+  archived: boolean
+  fetchDetail?: FetchEpicDetail
+}) {
+  const conn = useConnectionContext()
+  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, archived)
+  // A cached answer may name a map that has since moved, which would bounce between the two sides.
+  const fresh = source === "network"
+  // A map on the side that just answered "not found" would send the page back to itself.
+  const map = fresh ? detail?.map : undefined
+  const circular = map?.address === address && map.archived !== archived
+  if (map && !circular) return <GoToMap map={map} />
+  if (notFound || (fresh && detail)) return <MapNotFound address={address} />
+  return <MapLoading address={address} />
+}
+
+function GoToMap({ map }: { map: MapRef }) {
+  return <Navigate to={routePath(mapHref(map.address, map.archived))} replace />
+}
+
+function MapNotFound({ address }: { address: string }) {
+  return (
+    <>
+      <StateHeader title={slugOf(address)} />
+      <EmptyState title="Map not found">{address} has no map.</EmptyState>
+    </>
+  )
+}
+
+function MapLoading({ address }: { address: string }) {
+  return (
+    <>
+      <StateHeader title={slugOf(address)} />
+      <FullScreenLoader label="Loading map" />
+    </>
   )
 }
 

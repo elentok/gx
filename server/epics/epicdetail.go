@@ -73,9 +73,9 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := s.buildEpicDetail(root, epics, epics[i], time.Now())
-	all := s.withArchived(root.Project, epics)
-	d.BackLink = backLinkOf(root.Project, epics[i], all)
-	d.Map = pairedMap(root.Project, epics[i], epics, all[len(epics):], false)
+	archived := s.archivedOrNone(root.Project)
+	d.BackLink = backLinkOf(root.Project, epics[i], slices.Concat(epics, archived))
+	d.Map = pairedMap(root.Project, epics[i], epics, archived, false)
 	d.Blockers = s.blockersOf(root.Project, epics[i], epicsByName(epics))
 	s.decorateLive(&d, root, epics[i])
 	s.fillRetros(&d, root.Project, epics[i], epics, func(string) []tickets.Epic { return epics })

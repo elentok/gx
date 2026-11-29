@@ -235,7 +235,8 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 		return ok && has
 	}
 
-	all := s.withArchived(project, epics)
+	archived := s.archivedOrNone(project)
+	all := slices.Concat(epics, archived)
 	var rows []wire.EpicListRow
 	if fu, ok := byName[followUpsEpicName]; ok {
 		if row, ok := followUpsCard(project, fu, rec, done, readyToQueue(project, done, epics, qidx), triageLive[project]); ok {
@@ -262,7 +263,7 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 		}
 		row.BackLink = backLinkOf(project, e, all)
 		// e, not the row: a joined card can carry the -impl address.
-		row.Map = pairedMap(project, e, epics, all[len(epics):], false)
+		row.Map = pairedMap(project, e, epics, archived, false)
 		rows = append(rows, row)
 	}
 	return rows
