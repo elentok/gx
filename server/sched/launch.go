@@ -170,14 +170,15 @@ func agentEnv(tabEnv []string, t tickets.Ticket, addr tickets.Address, agentKind
 // project dir where the epic's tickets live.
 func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string) (runs.Run, error) {
 	t, agentKind := one.Ticket, one.Agent
+	tabEnv := l.Settings.Load().TabEnv
 	var extraDirs []string
 	if t.Type == string(schema.TypeEvolve) {
 		extraDirs = l.evolveDirs(ticket)
 	}
 	if agentKind == agent.AgentCodex {
-		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project)...)
+		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, tabEnv...)...)
 	}
-	extraDirs = append(extraDirs, pnpmDirs(cwd, l.Settings.Load().TabEnv, deps.SessionHomes.Claude)...)
+	extraDirs = append(extraDirs, pnpmDirs(cwd, tabEnv, deps.SessionHomes.Claude)...)
 	// Every runner lookup uses the iteration label, not the ticket address.
 	label, _, _ := worktree.IterationIdentity(ticket.Epic, ticket.ID, "")
 	resumeID := one.ResumeSessionID
@@ -222,7 +223,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 			Cwd:             cwd,
 			Kind:            agentrunner.Kind(agentKind),
 			Args:            args,
-			Env:             agentEnv(l.Settings.Load().TabEnv, t, ticket, agentKind),
+			Env:             agentEnv(tabEnv, t, ticket, agentKind),
 			ResumeSessionID: resumeID,
 			NoteFile:        noteFile,
 		}, prompt, startprompt.Hooks{

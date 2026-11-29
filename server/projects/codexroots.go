@@ -3,7 +3,11 @@ package projects
 import (
 	"os"
 	"path/filepath"
+	"slices"
 
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/gocachegate"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/tickets"
 )
@@ -11,15 +15,27 @@ import (
 // CodexRoots are the dirs every Codex launch from fromProject may write besides
 // its own: the project lock dir, which this creates, and the follow-ups epic of
 // every project, so an agent can file one anywhere. An epic that does not exist
-// yet is listed too, so the first follow-up can create it. A dir that does not
+// yet is listed too, so the first follow-up can create it. Agents also get the
+// Go caches and the check and brief data directories. A dir that does not
 // resolve is left out; the verb then fails with its own error.
-func (p *Registry) CodexRoots(fromProject string) []string {
+func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []string {
 	var roots []string
 	if stateDir, err := p.LockStateDir(); err == nil {
 		locks := projectlock.Dir(stateDir)
 		if err := os.MkdirAll(locks, 0o700); err == nil {
 			roots = append(roots, locks)
 		}
+	}
+	env := slices.Concat(p.cfg().Env, envOverrides)
+	dirs := config.DirsFrom(env)
+	if stateDir, err := dirs.StateDir(); err == nil {
+		if err := gocachegate.EnsureLock(stateDir); err != nil && p.log != nil {
+			p.log.Warn("prepare Go build cache lock for Codex", "err", err)
+		}
+	}
+	roots = append(roots, goCacheRoots(dirs)...)
+	if dataDir, err := dirs.DataDir(); err == nil {
+		roots = append(roots, harness.VerificationWritableRoots(dataDir)...)
 	}
 	if dirs, err := p.idx.ProjectCache().Dirs(p.cfg().TicketStore); err == nil {
 		for _, dir := range dirs {

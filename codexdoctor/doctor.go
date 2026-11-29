@@ -58,7 +58,7 @@ type Recording struct {
 	Hooks []string
 	// Launch is the non-model `codex ... debug prompt-input` run.
 	Launch Launch
-	// Probe is the commit attempted from a Codex shell call.
+	// Probe reports the result of a live sandbox operation.
 	Probe Probe
 	// Features is the output of `codex -c <question flag> features list`.
 	// Unknown features.* keys only warn, so the listing is the one signal.
@@ -80,7 +80,7 @@ type Launch struct {
 	Err    string
 }
 
-// Probe is the result of a commit from a Codex shell call; Err is "" on success.
+// Probe is the result of a live sandbox operation. Err is empty on success.
 type Probe struct {
 	Err string
 }
@@ -120,13 +120,14 @@ const RolloutsSession = "rollouts"
 
 // The canned live sessions. Each runs once and serves every check naming it.
 const (
-	LaunchSession       = "launch"
-	TurnSession         = "turn"
-	CommitSession       = "commit"
-	LiveRolloutsSession = "live-rollouts"
-	ImagePasteSession   = "image-paste"
-	ImageSlashSession   = "image-slash"
-	FeaturesSession     = "features"
+	LaunchSession              = "launch"
+	TurnSession                = "turn"
+	CommitSession              = "commit"
+	VerificationSandboxSession = "verification-sandbox"
+	LiveRolloutsSession        = "live-rollouts"
+	ImagePasteSession          = "image-paste"
+	ImageSlashSession          = "image-slash"
+	FeaturesSession            = "features"
 
 	QuestionDialogSession   = "question-dialog"
 	PermissionDialogSession = "permission-dialog"
@@ -144,6 +145,7 @@ var Table = []Check{
 	{Name: "permission-dialog", Mode: Live, Session: PermissionDialogSession, DependsOn: []string{"codex-version"}, Run: checkPermissionDialog},
 	{Name: "blocked-report", Mode: Live, Session: PermissionDialogSession, DependsOn: []string{"codex-version"}, Run: checkBlockedReport},
 	{Name: "probe-commit", Mode: Live, Session: CommitSession, DependsOn: []string{"codex-version"}, Run: checkProbeCommit},
+	{Name: "probe-verification-sandbox", Mode: Live, Session: VerificationSandboxSession, DependsOn: []string{"codex-version"}, Run: checkVerificationSandbox},
 	{Name: "rollout-reader", Mode: Live, Session: LiveRolloutsSession, DependsOn: []string{"codex-version"}, Run: checkRolloutReader},
 	{Name: "image-paste-option", Mode: Live, DependsOn: []string{"codex-version"}, Run: checkImagePasteOption},
 	{Name: "image-paste-attach", Mode: Live, Session: ImagePasteSession, DependsOn: []string{"codex-version"}, Run: checkImagePasteAttach},

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -19,16 +20,23 @@ import (
 // the cap is 10 plus the headroom. headroom "" leaves GX_PROC_HEADROOM unset.
 func runProcCap(t *testing.T, headroom string, args ...string) (string, int) {
 	t.Helper()
+	return runWithProcCap(t, "seq 10", headroom, nil, args...)
+}
+
+func runWithProcCap(t *testing.T, ps, headroom string, setup []string, args ...string) (string, int) {
+	t.Helper()
 	script, err := filepath.Abs("proc-cap")
 	if err != nil {
 		t.Fatal(err)
 	}
 	stubs := t.TempDir()
-	ps := "#!/usr/bin/env bash\nseq 10\n"
-	if err := os.WriteFile(filepath.Join(stubs, "ps"), []byte(ps), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(stubs, "ps"), []byte("#!/usr/bin/env bash\n"+ps+"\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(script, args...)
+	if len(setup) > 0 {
+		cmd = exec.Command("bash", append(setup, append([]string{script}, args...)...)...)
+	}
 	cmd.Env = []string{"PATH=" + stubs + ":" + os.Getenv("PATH"), "HOME=" + t.TempDir()}
 	if headroom != "" {
 		cmd.Env = append(cmd.Env, "GX_PROC_HEADROOM="+headroom)
@@ -41,6 +49,26 @@ func runProcCap(t *testing.T, headroom string, args ...string) (string, int) {
 		t.Fatal(err)
 	}
 	return strings.TrimSpace(string(out)), code
+}
+
+func TestProcCap_BlockedProcessListRequiresInheritedHardCap(t *testing.T) {
+	skipIfHardLimitBelow(t, 810)
+	for _, tc := range []struct {
+		name, marker, want string
+		code               int
+	}{
+		{"matching cap", "810", "810", 0},
+		{"no marker", "", "no gx launch cap is in force", 2},
+		{"wrong cap", "811", "no gx launch cap is in force", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setup := []string{"-c", `ulimit -u 810 && GX_INHERITED_PROC_CAP=$1 exec "${@:2}"`, "bash", tc.marker}
+			out, code := runWithProcCap(t, "exit 1", "", setup, "bash", "-c", "ulimit -S -u")
+			if code != tc.code || !strings.Contains(out, tc.want) {
+				t.Fatalf("proc-cap exit %d, output %q, want %d and %q", code, out, tc.code, tc.want)
+			}
+		})
+	}
 }
 
 func skipIfHardLimitBelow(t *testing.T, want int) {
@@ -95,11 +123,25 @@ func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	version := exec.Command("bash", "-c", `echo "${BASH_VERSINFO[0]}"`)
+	version.Env = os.Environ()
+	major, err := version.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
 	for name, sig := range map[string]syscall.Signal{"INT": syscall.SIGINT, "TERM": syscall.SIGTERM, "QUIT": syscall.SIGQUIT} {
 		t.Run(name, func(t *testing.T) {
+			if signal.Ignored(sig) {
+				t.Skipf("the test runner inherited SIG%s ignored", name)
+			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			child := `trap 'echo "$XDG_STATE_HOME"; exit 7' ` + name + `; read line; echo "$line"; read line`
+			childSignal := name
+			if strings.TrimSpace(string(major)) == "3" {
+				// Bash 3.2 cannot restore INT or QUIT in background children.
+				childSignal = "TERM"
+			}
+			child := `trap 'echo "$XDG_STATE_HOME"; exit 7' ` + childSignal + `; read line; echo "$line"; read line`
 			cmd := exec.CommandContext(ctx, script, "bash", "-c", child)
 			stdin, err := cmd.StdinPipe()
 			if err != nil {
@@ -114,6 +156,8 @@ func TestProcCap_PassesSignalsOnAndKeepsStdin(t *testing.T) {
 			}
 			// Closing stdin ends a child that never got the signal.
 			defer stdin.Close()
+			stopClose := context.AfterFunc(ctx, func() { _ = stdin.Close() })
+			defer stopClose()
 			if _, err := io.WriteString(stdin, "ready\n"); err != nil {
 				t.Fatal(err)
 			}

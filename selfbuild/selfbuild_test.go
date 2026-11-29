@@ -1,6 +1,7 @@
 package selfbuild_test
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -81,6 +82,45 @@ func TestResolve_TheBuiltBinaryStays(t *testing.T) {
 		if again != "" || notice != "" {
 			t.Errorf("%s: bin = %q, notice = %q, want to stay", exe, again, notice)
 		}
+	}
+}
+
+func TestDelegation_UsesTheSessionCheckoutBinDir(t *testing.T) {
+	_, sub := checkout(t, selfbuild.Module)
+	state, bins := t.TempDir(), t.TempDir()
+	var out, stderr bytes.Buffer
+	env := append(cmdtest.TempEnv(t), selfbuild.CheckoutBinDirEnv+"="+bins)
+	streams := selfbuild.Streams{In: strings.NewReader(""), Out: &out, Err: &stderr}
+	delegation := &selfbuild.Delegation{Executable: "/usr/bin/gx", Args: []string{"check"}}
+	var built string
+	delegation.Build = func(_, bin string) error {
+		built = bin
+		if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s\\n' \"$GX_CHECKOUT_BIN_DIR\"\nexit 7\n"), 0o755); err != nil {
+			return err
+		}
+
+		// Nested commands use the delegated binary while the private run is active.
+		nested := &selfbuild.Delegation{Executable: bin, Build: func(string, string) error {
+			t.Fatal("rebuilt inside the delegated binary")
+			return nil
+		}}
+		childEnv := append(append([]string{}, env...), selfbuild.CheckoutBinDirEnv+"="+filepath.Dir(filepath.Dir(bin)))
+		if done, code, err := nested.Run(sub, state, childEnv, streams); done || code != 0 || err != nil {
+			t.Fatalf("nested delegation: done = %t, code = %d, err = %v", done, code, err)
+		}
+		return nil
+	}
+
+	done, code, err := delegation.Run(sub, state, env, streams)
+	if !done || code != 7 || err != nil {
+		t.Fatalf("done = %t, code = %d, err = %v, output = %s%s", done, code, err, &out, &stderr)
+	}
+	runDir := filepath.Dir(filepath.Dir(built))
+	if filepath.Dir(runDir) != bins || strings.TrimSpace(out.String()) != runDir {
+		t.Fatalf("built %q, child got %q, want a private run under %q", built, &out, bins)
+	}
+	if _, err := os.Stat(runDir); !os.IsNotExist(err) {
+		t.Fatalf("private run dir %q left after delegation: %v", runDir, err)
 	}
 }
 

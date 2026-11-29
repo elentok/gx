@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -21,6 +22,10 @@ import (
 
 // Module is the go.mod module path that marks a gx checkout.
 const Module = "github.com/elentok/gx"
+
+// CheckoutBinDirEnv overrides the shared checkout build directory. A sandboxed
+// session can use its own directory without writing binaries other sessions run.
+const CheckoutBinDirEnv = "GX_CHECKOUT_BIN_DIR"
 
 // Help is the paragraph the help of a delegating command carries.
 const Help = `Inside a gx checkout (go.mod declares ` + Module + `) this command first
@@ -38,9 +43,17 @@ func Resolve(startDir, executable, stateDir string, build Build) (binary, notice
 	if !ok {
 		return "", ""
 	}
+	return resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
+}
+
+func checkoutBinary(root, binDir string) string {
 	sum := sha256.Sum256([]byte(root))
-	binary = filepath.Join(stateDir, "checkout-bin", hex.EncodeToString(sum[:8]), "gx")
-	// The built binary stays, so its nested gx calls cannot loop.
+	return filepath.Join(binDir, hex.EncodeToString(sum[:8]), "gx")
+}
+
+func resolve(root, executable, binDir string, build Build) (binary, notice string) {
+	binary = checkoutBinary(root, binDir)
+	// Nested gx calls keep running the delegated binary.
 	if sameBinary(executable, binary) {
 		return "", ""
 	}
@@ -49,10 +62,14 @@ func Resolve(startDir, executable, stateDir string, build Build) (binary, notice
 		err = build(root, binary)
 	}
 	if err != nil {
-		return "", fmt.Sprintf("gx: checkout build failed in %s, this gx may be stale: %s",
-			root, strings.Join(strings.Fields(err.Error()), " "))
+		return "", buildNotice(root, err)
 	}
 	return binary, ""
+}
+
+func buildNotice(root string, err error) string {
+	return fmt.Sprintf("gx: checkout build failed in %s, this gx may be stale: %s",
+		root, strings.Join(strings.Fields(err.Error()), " "))
 }
 
 // checkoutRoot is the git root above dir, when its go.mod declares Module.
@@ -141,11 +158,29 @@ func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bo
 	if d == nil {
 		return false, 0, nil
 	}
+	root, ok := checkoutRoot(dir)
+	if !ok {
+		return false, 0, nil
+	}
+	binDir := filepath.Join(stateDir, "checkout-bin")
+	if private := privateBinDir(env); private != "" {
+		if sameBinary(d.Executable, checkoutBinary(root, private)) {
+			return false, 0, nil
+		}
+		// Isolate overlapping checks and reclaim their binaries on normal exit.
+		binDir, err = os.MkdirTemp(private, "run-")
+		if err != nil {
+			fmt.Fprintln(s.Err, buildNotice(root, err))
+			return false, 0, nil
+		}
+		defer os.RemoveAll(binDir)
+		env = append(slices.Clone(env), CheckoutBinDirEnv+"="+binDir)
+	}
 	build := d.Build
 	if build == nil {
 		build = GoBuild(env)
 	}
-	binary, notice := Resolve(dir, d.Executable, stateDir, build)
+	binary, notice := resolve(root, d.Executable, binDir, build)
 	if notice != "" {
 		fmt.Fprintln(s.Err, notice)
 	}
@@ -165,6 +200,19 @@ func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bo
 		return true, 128 + int(st.Signal()), nil
 	}
 	return true, ee.ExitCode(), nil
+}
+
+func privateBinDir(env []string) string {
+	for _, entry := range slices.Backward(env) {
+		if dir, ok := strings.CutPrefix(entry, CheckoutBinDirEnv+"="); ok {
+			// An absolute path also works when a check invokes gx in a subdirectory.
+			if filepath.IsAbs(dir) {
+				return dir
+			}
+			break
+		}
+	}
+	return ""
 }
 
 // withPathPrefix returns env with dir first on PATH, so the nested `gx` calls

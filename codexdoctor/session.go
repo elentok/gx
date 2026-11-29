@@ -66,6 +66,7 @@ type Drivers struct {
 
 	launch, features, turn, commit, imagePaste, imageSlash func() (Recording, error)
 	question, permission                                   func() (Recording, error)
+	verificationSandbox                                    func() (Recording, error)
 }
 
 func NewDrivers(env []string) *Drivers {
@@ -78,6 +79,7 @@ func NewDrivers(env []string) *Drivers {
 	d.commit = sync.OnceValues(d.runCommit)
 	d.question = sync.OnceValues(d.runQuestionDialog)
 	d.permission = sync.OnceValues(d.runPermissionDialog)
+	d.verificationSandbox = sync.OnceValues(d.runVerificationSandbox)
 	return d
 }
 
@@ -93,6 +95,8 @@ func (d *Drivers) Session(name string) (Recording, error) {
 		return d.turn()
 	case CommitSession:
 		return d.commit()
+	case VerificationSandboxSession:
+		return d.verificationSandbox()
 	case LiveRolloutsSession:
 		return d.liveRollouts()
 	case ImagePasteSession:

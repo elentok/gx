@@ -25,10 +25,18 @@ if [ $# -eq 0 ] || [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
 	[ $# -eq 0 ] && exit 2
 	exit 0
 fi
-base=$(ps -u "$(id -u)" -o pid= | wc -l)
-cap=$((base + ${GX_PROC_HEADROOM:-$default_headroom}))
 hard=$(ulimit -H -u)
 soft=$(ulimit -S -u)
+if base=$(ps -u "$(id -u)" -o pid= | wc -l); then
+	cap=$((base + ${GX_PROC_HEADROOM:-$default_headroom}))
+elif [[ ${GX_INHERITED_PROC_CAP:-} =~ ^[1-9][0-9]*$ && $hard == "$GX_INHERITED_PROC_CAP" ]]; then
+	# gx's launcher set a hard limit before entering the sandbox. The marker
+	# alone is insufficient; the inherited kernel limit must match it.
+	cap=$hard
+else
+	echo 'proc-cap: cannot count processes and no gx launch cap is in force. Run the same check in a capped gx session or request approval for the check.' >&2
+	exit 2
+fi
 if [ "$hard" != unlimited ] && [ "$cap" -gt "$hard" ]; then
 	cap=$hard
 fi
@@ -50,6 +58,7 @@ trap 'rm -rf "$state" 2>/dev/null || { chmod -R u+w "$state"; rm -rf "$state"; }
 ) <&0 &
 child=$!
 
+# shellcheck disable=SC2329 # Invoked by the signal traps below.
 forward() {
 	forwarded=1
 	local sig=$1
