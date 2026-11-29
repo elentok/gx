@@ -15,22 +15,27 @@ import type { ChatSettings } from "./useChatDraftAutosave"
 const TRUNK_NAMES = ["main", "master"]
 const harnessOf = (s: ChatSettings): Harness => (s.harness === "codex" ? "codex" : "claude")
 
+export interface Trees {
+  trees: ProjectWorktrees[]
+  status: "loading" | "ready" | "failed"
+}
+
 /** The project list, empty until it arrives or if it fails. */
-export function useTrees(fetchTrees: FetchWorktrees = fetchWorktrees): ProjectWorktrees[] {
-  const [trees, setTrees] = useState<ProjectWorktrees[]>([])
+export function useTrees(fetchTrees: FetchWorktrees = fetchWorktrees): Trees {
+  const [got, setGot] = useState<Trees>({ trees: [], status: "loading" })
   // The fetcher is fixed for the page's life.
   const latestFetch = useLatest(fetchTrees)
   useEffect(() => {
     let live = true
     latestFetch.current().then(
-      (list) => live && setTrees(list),
-      () => {},
+      (trees) => live && setGot({ trees, status: "ready" }),
+      () => live && setGot({ trees: [], status: "failed" }),
     )
     return () => {
       live = false
     }
   }, [])
-  return trees
+  return got
 }
 
 /** What the harness launches with when model and effort stay empty; empty until known. */

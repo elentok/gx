@@ -1,12 +1,19 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
+import type { FetchWorktrees } from "../agents/newSession"
 import { clearCommandListCache, type FetchCommands } from "../commands/useCommandList"
-import type { ChatDraft, SessionCommandEntry } from "../generated/server"
-import { brief, fakeDrafts, mount } from "./ChatDraftPage.testutil"
+import {
+  EventChatDraftsChanged,
+  type ChatDraft,
+  type SessionCommandEntry,
+} from "../generated/server"
+import { WriteError } from "../useWrite"
+import { brief, fakeDrafts, mount, pick } from "./ChatDraftPage.testutil"
 
 afterEach(() => {
   cleanup()
   clearCommandListCache()
+  vi.useRealTimers()
 })
 
 const entry = (name: string): SessionCommandEntry => ({
@@ -33,12 +40,18 @@ function commands(over: { degraded?: boolean } = {}) {
 
 async function open(
   over: Partial<ChatDraft> = {},
-  page: { fetchCommands?: FetchCommands; wide?: boolean; viMode?: boolean } = {},
+  page: {
+    fetchCommands?: FetchCommands
+    fetchTrees?: FetchWorktrees
+    wide?: boolean
+    viMode?: boolean
+  } = {},
 ) {
   const fake = fakeDrafts({ brief: "", folder: "source", dir: "/r/gx-wt/feature-x", ...over })
+  const { wide, viMode, ...rest } = page
   const fetchCommands = page.fetchCommands ?? commands()
-  await mount(fake, page.viMode, undefined, page.wide, { fetchCommands })
-  return { fake, fetchCommands }
+  const mounted = await mount(fake, viMode, undefined, wide, { ...rest, fetchCommands })
+  return { ...mounted, fake, fetchCommands }
 }
 
 /** Types with the value and the caret together, as a browser does. */
@@ -214,6 +227,145 @@ describe("notes", () => {
     await typeAt("/")
     expect(screen.getByText(/Skills could not load/)).toBeTruthy()
   })
+})
+
+describe("folder", () => {
+  /** Lists one command named after the looked-up folder, so a row shows whose list is open. */
+  const byDir = () =>
+    vi.fn<FetchCommands>(async (target) => {
+      const dir = "dir" in target ? target.dir : ""
+      return { entries: [entry(`in-${dir.split("/").pop()}`)], degraded: false }
+    })
+
+  const target = (dir: string, project = "gx") => ({ project, dir, harness: "claude" })
+
+  const saveWait = () => act(async () => void vi.advanceTimersByTime(800))
+
+  /** A source draft on a fake clock with the menu open, whose saves resolve the folder as the server does. */
+  async function openSource() {
+    vi.useFakeTimers()
+    const fetchCommands = byDir()
+    const opened = await open({ dir: "/r/src" }, { fetchCommands })
+    const plain = opened.fake.save.getMockImplementation()!
+    opened.fake.save.mockImplementation(async (body) => {
+      if (body.folder === "source" || body.project) {
+        opened.fake.stored.dir = body.project ? `/r/${body.project}-src` : "/r/src"
+      }
+      return plain(body)
+    })
+    await typeAt("/")
+    return { ...opened, fetchCommands }
+  }
+
+  test("a source draft reads its saved folder, not the project root", async () => {
+    const { fetchCommands } = await openSource()
+    expect(fetchCommands.mock.calls).toEqual([[target("/r/src"), "/"]])
+  })
+
+  test("a source draft does not wait for the project list", async () => {
+    await open({}, { fetchCommands: byDir(), fetchTrees: () => new Promise(() => {}) })
+    await typeAt("/")
+    expect(rowNames()).toEqual(["/in-feature-x"])
+  })
+
+  test("a new-worktree draft with no worktree reads the project root", async () => {
+    const { fetchCommands } = await open({ folder: "worktree", dir: "" })
+    await typeAt("/")
+    expect(fetchCommands).toHaveBeenCalledWith(target("/r/gx"), "/")
+  })
+
+  test("a made worktree is read, also while the project list loads", async () => {
+    await open(
+      { folder: "worktree", dir: "", worktree_path: "/work/made" },
+      { fetchCommands: byDir(), fetchTrees: () => new Promise(() => {}) },
+    )
+    await typeAt("/")
+    expect(rowNames()).toEqual(["/in-made"])
+  })
+
+  test("a failed Start that made the worktree moves the list to it", async () => {
+    const { fake } = await open({ folder: "worktree", dir: "" }, { fetchCommands: byDir() })
+    fake.start.mockImplementationOnce(async () => {
+      fake.stored.worktree_path = "/work/made"
+      return { kind: "failed", message: "harness not found" }
+    })
+    await typeAt("/")
+    expect(rowNames()).toEqual(["/in-gx"])
+    await press("Enter", { metaKey: true })
+    expect(rowNames()).toEqual(["/in-made"])
+  })
+
+  test("a picked folder moves the list after the save, and Source folder moves it back", async () => {
+    const { fetchCommands } = await openSource()
+    pick("Folder", "feature-x")
+    expect(fetchCommands).toHaveBeenCalledTimes(1)
+    await saveWait()
+    expect(fetchCommands).toHaveBeenLastCalledWith(target("/r/gx-wt/feature-x"), "/")
+    expect(rowNames()).toEqual(["/in-feature-x"])
+    pick("Folder", "Source folder")
+    expect(rowNames()).toEqual(["/in-feature-x"])
+    await saveWait()
+    expect(rowNames()).toEqual(["/in-src"])
+  })
+
+  test("a project change moves the list after the save", async () => {
+    const { fetchCommands } = await openSource()
+    pick("Project", "other")
+    expect(fetchCommands).toHaveBeenCalledTimes(1)
+    await saveWait()
+    expect(fetchCommands).toHaveBeenLastCalledWith(target("/r/other-src", "other"), "/")
+    expect(rowNames()).toEqual(["/in-other-src"])
+  })
+
+  // A refused save reaches the page as a thrown WriteError too.
+  test("a rejected save keeps the old folder", async () => {
+    const { fake, fetchCommands } = await openSource()
+    fake.save.mockRejectedValue(new WriteError("Draft refused"))
+    pick("Folder", "feature-x")
+    await saveWait()
+    expect(fake.save).toHaveBeenCalled()
+    expect(rowNames()).toEqual(["/in-src"])
+    expect(fetchCommands).toHaveBeenCalledTimes(1)
+  })
+
+  test("a conflict keeps the old folder through a change event, until Load theirs", async () => {
+    const { fake, fetchCommands, emit } = await openSource()
+    fake.save.mockResolvedValueOnce({ kind: "conflict" })
+    pick("Folder", "feature-x")
+    await saveWait()
+    expect(rowNames()).toEqual(["/in-src"])
+    for (const theirs of [
+      { project: "other", dir: "/r/theirs" },
+      { folder: "worktree", dir: "" },
+      { worktree_path: "/work/theirs-made" },
+    ]) {
+      Object.assign(fake.stored, theirs)
+      await emit(EventChatDraftsChanged)
+      expect(rowNames()).toEqual(["/in-src"])
+    }
+    expect(fetchCommands).toHaveBeenCalledTimes(1)
+    await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Load theirs" })))
+    await typeAt("/")
+    expect(rowNames()).toEqual(["/in-theirs-made"])
+  })
+
+  test.each<[string, FetchWorktrees, RegExp]>([
+    ["a loading", () => new Promise(() => {}), /Loading commands/],
+    ["a failed", () => Promise.reject(new Error("down")), /Skills could not load/],
+    ["a loaded but project-less", async () => [], /Skills could not load/],
+  ])(
+    "%s project list shows its state on a new-worktree draft and looks nothing up",
+    async (_, fetchTrees, line) => {
+      const { fetchCommands } = await open({ folder: "worktree", dir: "" }, { fetchTrees })
+      await typeAt("/")
+      expect(screen.getByText(line)).toBeTruthy()
+      expect(options()).toHaveLength(0)
+      expect(await press("Enter")).toBe(true)
+      await press("Escape")
+      expect(menu()).toBeNull()
+      expect(fetchCommands).not.toHaveBeenCalled()
+    },
+  )
 })
 
 test("a harness switch opens $ at once, reads Codex's list and leaves the brief", async () => {

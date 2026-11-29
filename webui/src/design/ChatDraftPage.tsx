@@ -24,7 +24,7 @@ import { ModeText } from "../ui/expandable-text/ModeText"
 import { TextBox } from "../ui/text-box/TextBox"
 import { useReadyWhen } from "../useReady"
 import { useViMode } from "../vimode"
-import { ChatDraftBrief } from "./ChatDraftBrief"
+import { briefCommands, ChatDraftBrief } from "./ChatDraftBrief"
 import { realChatDrafts, type ChatDraftsClient } from "./chatDrafts"
 import type { FetchDefaults } from "./chatDraftDefaults"
 import { ChatDraftChips, ChatDraftCrumb, useLaunchDefaults, useTrees } from "./ChatDraftSettings"
@@ -151,7 +151,7 @@ function ChatDraftForm({
     starting,
     startError,
   } = useChatDraftAutosave({ drafts, initial, onGone: leaveGone })
-  const trees = useTrees(fetchTrees)
+  const { trees, status: treesStatus } = useTrees(fetchTrees)
   const harness = settings.harness === "codex" ? "codex" : "claude"
   const defaults = useLaunchDefaults(harness, fetchDefaults)
   // An upload or failed tile stays with its draft.
@@ -307,7 +307,7 @@ function ChatDraftForm({
             value={brief}
             onChange={edit}
             onSubmit={startNow}
-            target={{ project: facts.project, dir: facts.dir, harness: settings.harness }}
+            {...briefCommands(facts, settings.harness, { trees, status: treesStatus })}
             fetchCommands={fetchCommands}
           />
           <Box flexShrink="0" px="0">

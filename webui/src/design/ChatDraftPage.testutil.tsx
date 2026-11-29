@@ -1,6 +1,7 @@
-import { act, screen } from "@testing-library/react"
+import { act, fireEvent, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { vi } from "vitest"
+import type { FetchWorktrees } from "../agents/newSession"
 import type { FetchCommands } from "../commands/useCommandList"
 import { ConnectionContext, type Connection } from "../connection"
 import type { ChatDraft, ChatDraftSaveRequest, ProjectWorktrees } from "../generated/server"
@@ -84,6 +85,7 @@ export async function mount(
     pickHistory?: PickChatHistory
     listHistory?: ListHistory
     fetchCommands?: FetchCommands
+    fetchTrees?: FetchWorktrees
   } = {},
   workspaces: { name: string; order: number }[] = [],
 ) {
@@ -135,3 +137,12 @@ export async function mount(
 }
 
 export const brief = () => screen.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement
+
+export const control = (name: string) =>
+  screen.getByLabelText(name) as HTMLInputElement | HTMLSelectElement
+
+/** Opens a combobox and clicks the option with this text. */
+export const pick = (name: string, option: string) => {
+  fireEvent.focus(control(name))
+  fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${option}`) }))
+}

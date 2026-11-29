@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { EventChatDraftsChanged } from "../generated/server"
 import { chatDraftImages } from "./draftImageApi"
-import { brief, fakeDrafts, mount, tierModels } from "./ChatDraftPage.testutil"
+import { brief, control, fakeDrafts, mount, pick, tierModels } from "./ChatDraftPage.testutil"
 import type { ChatDraftOutcome, ChatStartOutcome } from "./chatDrafts"
 import type { ChatDraftPickResult, DraftHistoryEntry } from "../generated/ops"
 import type { ListHistory, PickChatHistory } from "../history/api"
@@ -130,8 +130,6 @@ test("a failed Start shows the error and the worktree, keeps the brief, and Star
   expect(where()).toBe("/agents/sess-9 creating")
 })
 
-const control = (name: string) =>
-  screen.getByLabelText(name) as HTMLInputElement | HTMLSelectElement
 /** Harness, Model and Effort live in the settings popover; tests that use them mount with it open. */
 const openSettings = () =>
   act(async () => void fireEvent.click(screen.getByRole("button", { name: "Chat settings" })))
@@ -139,11 +137,6 @@ async function mountOpen(...args: Parameters<typeof mount>) {
   const mounted = await mount(...args)
   await openSettings()
   return mounted
-}
-/** Opens a combobox and clicks the option with this text. */
-const pick = (name: string, option: string) => {
-  fireEvent.focus(control(name))
-  fireEvent.click(screen.getByRole("option", { name: new RegExp(`^${option}`) }))
 }
 /** The text of the option a chip shows. */
 const chipText = (name: string) => {

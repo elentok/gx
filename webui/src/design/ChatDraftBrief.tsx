@@ -1,7 +1,9 @@
 import { Box, Spinner } from "@chakra-ui/react"
 import { lazy, Suspense } from "react"
 import type { FetchCommands, ProjectTarget } from "../commands/useCommandList"
-import { useCompletion } from "../commands/useCompletion"
+import { useCompletion, type CompletionConfig } from "../commands/useCompletion"
+import type { ChatDraft } from "../generated/server"
+import type { Trees } from "./ChatDraftSettings"
 import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
 import type { ViMode } from "../ui/expandable-text/types"
 import { TextBox } from "../ui/text-box/TextBox"
@@ -16,7 +18,26 @@ interface Props {
   onSubmit: () => void
   /** Whose commands the menu lists. */
   target: ProjectTarget
+  /** Set while the folder is not known: the menu shows this and looks nothing up. */
+  forced?: CompletionConfig["forced"]
   fetchCommands?: FetchCommands
+}
+
+/**
+ * The lookup for the folder the next Start uses, from the saved draft only. The server resolves a
+ * source or trunk folder into `dir`; only a worktree not yet made has none, so it reads the root.
+ */
+export function briefCommands(
+  saved: ChatDraft,
+  harness: string,
+  { trees, status }: Trees,
+): Pick<Props, "target" | "forced"> {
+  const at = (dir: string) => ({ target: { project: saved.project, dir, harness } })
+  if (saved.worktree_path) return at(saved.worktree_path)
+  if (saved.folder !== "worktree") return at(saved.dir)
+  const root = trees.find((p) => p.project === saved.project)?.root
+  if (root) return at(root)
+  return { ...at(""), forced: status === "loading" ? "loading" : "failed" }
 }
 
 /** The chat draft's Brief: a textarea with the command menu, or the vi editor. */
@@ -45,9 +66,16 @@ export function ChatDraftBrief({
   )
 }
 
-function BriefTextarea({ value, onChange, onSubmit, target, fetchCommands }: Props) {
+function BriefTextarea({ value, onChange, onSubmit, target, forced, fetchCommands }: Props) {
   const c = useCompletion(
-    { target, fetcher: fetchCommands, sends: false, placement: "above", listMaxH: "250px" },
+    {
+      target,
+      forced,
+      fetcher: fetchCommands,
+      sends: false,
+      placement: "above",
+      listMaxH: "250px",
+    },
     value,
     false,
     onChange,

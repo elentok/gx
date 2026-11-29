@@ -55,6 +55,8 @@ export type CompletionConfig = (
   listMaxH?: string
   /** When set, `placement` and `listMaxH` do not apply. */
   line?: LineAnchor
+  /** Set while the caller does not know the target yet: the menu shows this state and reads nothing. */
+  forced?: "loading" | "failed"
 }
 
 /** The part of a keydown the menu reads: React's and the DOM's both fit. */
@@ -104,13 +106,18 @@ export function useCompletion(
     harness: "project" in config.target ? config.target.harness : config.harness,
     disabled: disabled || config.off,
   })
-  const list = useCommandList(config.target, token?.kind ?? "/", config.fetcher, token !== null)
+  const list = useCommandList(
+    config.target,
+    token?.kind ?? "/",
+    config.fetcher,
+    token !== null && !config.forced,
+  )
   // Escape hides the menu until the text changes; the selection restarts when the query does.
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [pick, setPick] = useState({ query: "", index: 0 })
 
   const open = token !== null && dismissed !== value
-  const matches = token ? matchCommands(list.entries, token.query) : []
+  const matches = token && !config.forced ? matchCommands(list.entries, token.query) : []
   // Rows show the sigil the fill will write: the menu takes names and segments as displayed.
   const sigil = token?.kind ?? "/"
   const rows: CommandMenuRow[] = matches.map((m) => ({
@@ -124,13 +131,14 @@ export function useCompletion(
     token && pick.query === token.query ? Math.min(pick.index, Math.max(rows.length - 1, 0)) : 0
   // A degraded list (built-ins only) warns like a failed one, and still lists its rows.
   const status: CommandMenuStatus =
-    list.status === "loading"
+    config.forced ??
+    (list.status === "loading"
       ? "loading"
       : list.degraded
         ? "failed"
         : rows.length === 0 && list.status === "ready"
           ? "no-match"
-          : list.status
+          : list.status)
 
   const [place, setPlace] = useState<CommandMenuLine | "hidden">("hidden")
   const measure = () => {

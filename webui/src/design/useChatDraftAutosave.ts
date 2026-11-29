@@ -37,6 +37,14 @@ const settingsOf = (d: ChatDraft): ChatSettings => ({
   dir: d.dir,
 })
 
+/** The facts that name the folder the next Start uses. */
+const folderOf = ({ project, folder, dir, worktree_path }: ChatDraft) => ({
+  project,
+  folder,
+  dir,
+  worktree_path,
+})
+
 /**
  * `editing` saves; `starting` is a Start in flight, which saves nothing; `finished` is Remove, or a
  * gone draft, having taken the draft over.
@@ -209,8 +217,15 @@ export function useChatDraftAutosave({
         .read(initial.id)
         .then((res) => {
           if (phase.current === "finished") return
-          if (res.kind === "ok") setFacts((was) => ({ ...res.draft, brief: was.brief }))
-          else if (res.kind === "gone" && phase.current !== "starting")
+          if (res.kind === "ok") {
+            // Until the person settles a conflict, the page keeps the folder it last saved.
+            const held = blocked.current
+            setFacts((was) => ({
+              ...res.draft,
+              ...(held ? folderOf(was) : {}),
+              brief: was.brief,
+            }))
+          } else if (res.kind === "gone" && phase.current !== "starting")
             latestFns.current.leaveGone(res.started)
         })
         .catch(() => {})
