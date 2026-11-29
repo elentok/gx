@@ -12,6 +12,7 @@ import { fillCommand, matchCommands, openToken } from "./match"
 import {
   useCommandList,
   type FetchCommands,
+  type PendingTarget,
   type ProjectTarget,
   type SessionTarget,
 } from "./useCommandList"
@@ -42,7 +43,7 @@ const samePlace = (a: CommandMenuLine | "hidden", b: CommandMenuLine | "hidden")
 export type CompletionConfig = (
   | { target: SessionTarget; harness: string | undefined }
   // A project target names its harness itself, so `$` and the lookup cannot disagree.
-  | { target: ProjectTarget; harness?: never }
+  | { target: ProjectTarget | PendingTarget; harness?: never }
 ) & {
   fetcher?: FetchCommands
   /** No menu while the field cannot send. Kept a flag, not a missing config, so the textarea is not remounted. */
@@ -55,8 +56,6 @@ export type CompletionConfig = (
   listMaxH?: string
   /** When set, `placement` and `listMaxH` do not apply. */
   line?: LineAnchor
-  /** Set while the caller does not know the target yet: the menu shows this state and reads nothing. */
-  forced?: "loading" | "failed"
 }
 
 /** The part of a keydown the menu reads: React's and the DOM's both fit. */
@@ -103,21 +102,16 @@ export function useCompletion(
     caret.current = null
   })
   const token = openToken(value, cursor, {
-    harness: "project" in config.target ? config.target.harness : config.harness,
+    harness: "harness" in config.target ? config.target.harness : config.harness,
     disabled: disabled || config.off,
   })
-  const list = useCommandList(
-    config.target,
-    token?.kind ?? "/",
-    config.fetcher,
-    token !== null && !config.forced,
-  )
+  const list = useCommandList(config.target, token?.kind ?? "/", config.fetcher, token !== null)
   // Escape hides the menu until the text changes; the selection restarts when the query does.
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [pick, setPick] = useState({ query: "", index: 0 })
 
   const open = token !== null && dismissed !== value
-  const matches = token && !config.forced ? matchCommands(list.entries, token.query) : []
+  const matches = token ? matchCommands(list.entries, token.query) : []
   // Rows show the sigil the fill will write: the menu takes names and segments as displayed.
   const sigil = token?.kind ?? "/"
   const rows: CommandMenuRow[] = matches.map((m) => ({
@@ -131,14 +125,13 @@ export function useCompletion(
     token && pick.query === token.query ? Math.min(pick.index, Math.max(rows.length - 1, 0)) : 0
   // A degraded list (built-ins only) warns like a failed one, and still lists its rows.
   const status: CommandMenuStatus =
-    config.forced ??
-    (list.status === "loading"
+    list.status === "loading"
       ? "loading"
       : list.degraded
         ? "failed"
         : rows.length === 0 && list.status === "ready"
           ? "no-match"
-          : list.status)
+          : list.status
 
   const [place, setPlace] = useState<CommandMenuLine | "hidden">("hidden")
   const measure = () => {

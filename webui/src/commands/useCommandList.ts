@@ -7,6 +7,8 @@ export type SessionTarget = { sessionId: string }
 /** The folder and harness of a First prompt. `harness` is a plain string so a saved value passes as is. */
 export type ProjectTarget = { project: string; dir: string; harness: string }
 export type CommandTarget = SessionTarget | ProjectTarget
+/** A project target whose folder the caller does not know yet. It keeps the harness, so `$` still opens the menu. */
+export type PendingTarget = { harness: string; pending: "loading" | "failed" }
 
 export type FetchCommands = (
   target: CommandTarget,
@@ -46,19 +48,20 @@ const cache = new Map<string, Cached>()
 
 export const clearCommandListCache = () => cache.clear()
 
-const keyOf = (target: CommandTarget, kind: string) =>
-  "sessionId" in target
-    ? `${kind}|s|${target.sessionId}`
-    : `${kind}|p|${target.harness}|${target.project}|${target.dir}`
+const keyOf = (target: CommandTarget | PendingTarget, kind: string) => {
+  if ("sessionId" in target) return `${kind}|s|${target.sessionId}`
+  if ("pending" in target) return `${kind}|pending`
+  return `${kind}|p|${target.harness}|${target.project}|${target.dir}`
+}
 
 const fromCache = (c: Cached | undefined): CommandList =>
   c
     ? { entries: c.entries, status: "ready", degraded: c.degraded }
     : { entries: [], status: "loading", degraded: false }
 
-/** Shows the last list at once and re-reads it when it is older than a minute, each time `enabled` turns on (a menu opens). A failed refresh keeps the last list. */
+/** Shows the last list at once and re-reads it when it is older than a minute, each time `enabled` turns on (a menu opens). A failed refresh keeps the last list. A pending target reads nothing. */
 export function useCommandList(
-  target: CommandTarget,
+  target: CommandTarget | PendingTarget,
   kind: "/" | "$",
   fetcher: FetchCommands = fetchCommands,
   enabled = true,
@@ -76,10 +79,11 @@ export function useCommandList(
   useEffect(() => {
     const cached = cache.get(key)
     setState({ key, list: fromCache(cached) })
-    if (!enabled) return
+    const current = targetRef.current
+    if (!enabled || "pending" in current) return
     if (cached && Date.now() - cached.at < COMMAND_LIST_MAX_AGE_MS) return
     let live = true
-    fetcher(targetRef.current, kind).then(
+    fetcher(current, kind).then(
       (res) => {
         const entry = { entries: res.entries ?? [], degraded: res.degraded, at: Date.now() }
         cache.set(key, entry)
@@ -95,5 +99,6 @@ export function useCommandList(
     }
   }, [key, kind, fetcher, enabled])
 
+  if ("pending" in target) return { entries: [], status: target.pending, degraded: false }
   return list
 }
