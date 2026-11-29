@@ -6,7 +6,7 @@ import type { ChatDraft } from "../generated/server"
 import { readBriefLine } from "./briefLine"
 import type { Trees } from "./ChatDraftSettings"
 import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
-import type { ViMode } from "../ui/expandable-text/types"
+import type { CodeEditorHandle, ViMode } from "../ui/expandable-text/types"
 import { TextBox } from "../ui/text-box/TextBox"
 
 const CodeEditor = lazy(() => import("../ui/expandable-text/CodeEditor"))
@@ -22,7 +22,7 @@ interface Props {
   /** Set while the folder is not known: the menu shows this and looks nothing up. */
   forced?: CompletionConfig["forced"]
   fetchCommands?: FetchCommands
-  /** The positioned box around the Brief; the textarea's menu stays inside it. */
+  /** The positioned box around the Brief; the menu stays inside it. */
   card: HTMLElement | null
 }
 
@@ -66,9 +66,11 @@ function BriefEditor({
   target,
   forced,
   fetchCommands,
+  card,
   mode,
   onModeChange,
 }: Props & ViProps) {
+  const editor = useRef<CodeEditorHandle>(null)
   const c = useCompletion(
     {
       target,
@@ -76,8 +78,7 @@ function BriefEditor({
       fetcher: fetchCommands,
       sends: false,
       off: mode !== "INSERT",
-      placement: "above",
-      listMaxH: "250px",
+      line: { card, read: () => editor.current?.lineBox() },
     },
     value,
     false,
@@ -96,15 +97,17 @@ function BriefEditor({
             onSelectionChange={(s) => c.onCursor(s.end)}
             viMode
             bare
+            mockPart="brief-text"
             onSubmit={onSubmit}
             onModeChange={onModeChange}
             onMenuKey={c.onKeyDown}
+            onScroll={c.onScroll}
+            handle={editor}
             caret={c.caret}
           />
         </Suspense>
       </Box>
-      {/* The card clips its overflow, so the menu opens upwards from under the editor. */}
-      <Box position="relative">{c.menu}</Box>
+      {c.menu}
     </>
   )
 }

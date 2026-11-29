@@ -180,10 +180,12 @@ export default function CodeEditor({
   onSubmit,
   onToggle,
   onMenuKey,
+  onScroll,
   caret,
   handle,
   autoFocus = true,
   bare,
+  mockPart,
   inline,
 }: {
   label: string
@@ -205,6 +207,8 @@ export default function CodeEditor({
   onToggle?: () => void
   /** Every keydown first; true means the host used it (a completion menu), so the editor skips it. */
   onMenuKey?: (e: MenuKey) => boolean
+  /** The text scrolled inside the editor. */
+  onScroll?: () => void
   /** Where the caret goes once the document matches `value` after a fill, then cleared. */
   caret?: MutableRefObject<number | null>
   handle?: Ref<CodeEditorHandle>
@@ -212,6 +216,8 @@ export default function CodeEditor({
   autoFocus?: boolean
   /** Draw no border, for an editor that sits inside a bordered card. */
   bare?: boolean
+  /** The `data-mock-part` of a block editor's box, for the mock check. */
+  mockPart?: string
   /** Sit inside a prompt box: `rows` lines tall, no border. Fixed for the editor's life; `rows` and `disabled` apply live. */
   inline?: {
     rows: number
@@ -233,6 +239,7 @@ export default function CodeEditor({
     onSubmit,
     onToggle,
     onMenuKey,
+    onScroll,
   })
   const viEscape = useViEscape()
   mapEscape(viEscape)
@@ -274,6 +281,16 @@ export default function CodeEditor({
             ? { anchor: end }
             : { anchor: Math.min(sel.start, max), head: end },
         })
+      },
+      lineBox() {
+        const v = view.current
+        const at = v?.coordsAtPos(v.state.selection.main.head)
+        if (!v || !at) return null
+        // The caret box can be lower than its line, and is centred in it.
+        const middle = (at.top + at.bottom) / 2
+        const half = v.defaultLineHeight / 2
+        const { top, bottom } = v.scrollDOM.getBoundingClientRect()
+        return { line: { top: middle - half, bottom: middle + half }, area: { top, bottom } }
       },
     }),
     [],
@@ -369,6 +386,8 @@ export default function CodeEditor({
       }),
     })
     view.current = v
+    // Goes with the view's DOM, so it needs no teardown.
+    v.scrollDOM.addEventListener("scroll", () => callbacks.current.onScroll?.())
     if (autoFocus) v.focus()
     // The editor is created once; later props are applied by the effects below.
     return () => v.destroy()
@@ -444,6 +463,7 @@ export default function CodeEditor({
   return (
     <Box
       ref={host}
+      data-mock-part={mockPart}
       flex="1"
       minH="0"
       overflow="hidden"

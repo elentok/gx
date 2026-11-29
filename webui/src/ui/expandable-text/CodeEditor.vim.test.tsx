@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view"
 import { getCM, Vim } from "@replit/codemirror-vim"
-import { act, cleanup, screen } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { ChakraProvider } from "@chakra-ui/react"
@@ -17,6 +17,7 @@ const DOC = "one two\nthree four\nfive"
 function mount(viMode: boolean, selection = { start: 0, end: 0 }, doc = DOC) {
   const onModeChange = vi.fn<(m: ViMode) => void>()
   const onZZ = vi.fn()
+  const onScroll = vi.fn()
   const handle = createRef<CodeEditorHandle>()
   const props = (vi: boolean) => ({
     label: "Note text",
@@ -27,6 +28,7 @@ function mount(viMode: boolean, selection = { start: 0, end: 0 }, doc = DOC) {
     viMode: vi,
     onModeChange,
     onZZ,
+    onScroll,
     handle,
   })
   const r = renderThemed(<CodeEditor {...props(viMode)} />)
@@ -42,6 +44,7 @@ function mount(viMode: boolean, selection = { start: 0, end: 0 }, doc = DOC) {
     caret,
     onModeChange,
     onZZ,
+    onScroll,
     handle,
     setVi: (v: boolean) =>
       r.rerender(
@@ -362,5 +365,33 @@ describe("escape() handle", () => {
     act(() => handle.current!.escape())
     expect(onModeChange).toHaveBeenLastCalledWith("NORMAL")
     expect(view.hasFocus).toBe(true)
+  })
+})
+
+describe("the caret line", () => {
+  test("lineBox() returns the full line around the caret, or nothing when it is not drawn", () => {
+    const { handle, view, caret } = mount(true, { start: 4, end: 4 })
+    // jsdom has no layout. The caret box is lower than the line.
+    vi.spyOn(view, "defaultLineHeight", "get").mockReturnValue(24)
+    vi.spyOn(view.scrollDOM, "getBoundingClientRect").mockReturnValue({
+      top: 10,
+      bottom: 300,
+    } as DOMRect)
+    const coords = vi
+      .spyOn(view, "coordsAtPos")
+      .mockReturnValue({ left: 0, right: 0, top: 104, bottom: 120 })
+    expect(handle.current!.lineBox()).toEqual({
+      line: { top: 100, bottom: 124 },
+      area: { top: 10, bottom: 300 },
+    })
+    expect(coords).toHaveBeenCalledWith(caret())
+    coords.mockReturnValue(null)
+    expect(handle.current!.lineBox()).toBeNull()
+  })
+
+  test("reports a scroll of the editor", () => {
+    const { view, onScroll } = mount(true)
+    fireEvent.scroll(view.scrollDOM)
+    expect(onScroll).toHaveBeenCalledTimes(1)
   })
 })

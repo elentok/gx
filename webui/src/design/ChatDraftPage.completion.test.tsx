@@ -219,6 +219,49 @@ describe("vi editor", () => {
     expect(menu()).toBeNull()
   })
 
+  const placed = () => menu()?.closest("[data-placement]")
+  const side = () => placed()?.getAttribute("data-placement")
+
+  test.each([
+    ["below a line near the top", 100, "below"],
+    ["above a line near the bottom", 450, "above"],
+  ])("a saved command opens the menu %s once the editor mounts", async (_, line, want) => {
+    layout.sizes.line = line
+    await openVi({ brief: "/rev" })
+    expect(side()).toBe(want)
+    expect(placed()?.getAttribute("data-mock-part")).toBe("command-menu")
+    expect(brief().closest("[data-brief-card]")?.contains(menu())).toBe(true)
+    expect(brief().closest('[data-mock-part="brief-text"]')).not.toBeNull()
+  })
+
+  test("the menu is placed again when the caret moves", async () => {
+    await openVi()
+    await typeInEditor("/rev tail", 4)
+    expect(side()).toBe("below")
+    layout.sizes.line = 450
+    await moveTo(3)
+    expect(side()).toBe("above")
+  })
+
+  const scrollTo = (line: number) =>
+    act(async () => {
+      layout.sizes.line = line
+      fireEvent.scroll(view().scrollDOM)
+    })
+
+  test("a line scrolled out of view draws no menu and leaves Enter to the editor, until it shows again", async () => {
+    await openVi()
+    await typeInEditor("/")
+    await scrollTo(-300)
+    expect(menu()).toBeNull()
+    await press("Enter")
+    expect(view().state.doc.toString()).toBe("/\n")
+    await typeInEditor("/")
+    expect(menu()).toBeNull()
+    await scrollTo(100)
+    expect(selectedName()).toContain("/build")
+  })
+
   test("switching vi mode on and off keeps the menu working", async () => {
     await open()
     await typeAt("/")

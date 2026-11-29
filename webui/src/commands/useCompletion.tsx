@@ -7,7 +7,7 @@ import {
   type CommandMenuStatus,
 } from "../ui/command-menu/CommandMenu"
 import { useWide } from "../useWide"
-import { linePlacement, type Span } from "./linePlacement"
+import { linePlacement, type LineBox, type Span } from "./linePlacement"
 import { fillCommand, matchCommands, openToken } from "./match"
 import {
   useCommandList,
@@ -20,8 +20,8 @@ import {
 export interface LineAnchor {
   /** The positioned card the caller renders the menu into. */
   card: HTMLElement | null
-  /** The typed line and the text area, in viewport px. Nothing hides the menu. */
-  read: () => { line: Span; area: Span } | null | undefined
+  /** Nothing hides the menu. */
+  read: () => LineBox | null | undefined
 }
 
 const measureLine = ({ card, read }: LineAnchor): CommandMenuLine | "hidden" => {

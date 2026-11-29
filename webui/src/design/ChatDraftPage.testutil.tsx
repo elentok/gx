@@ -1,3 +1,4 @@
+import { EditorView } from "@codemirror/view"
 import { act, fireEvent, screen } from "@testing-library/react"
 import { MemoryRouter, Route, Routes, useLocation } from "react-router"
 import { vi } from "vitest"
@@ -145,10 +146,18 @@ export const brief = () => screen.getByRole("textbox", { name: "Brief" }) as HTM
 export function stubBriefLayout() {
   const sizes = { card: 600, area: 500, line: 100 }
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    const bottom = this.matches("textarea") ? sizes.area : sizes.card
+    // The textarea, or the vi editor's scroller.
+    const bottom = this.matches("textarea, .cm-scroller") ? sizes.area : sizes.card
     return { top: 0, bottom } as DOMRect
   })
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => sizes.card)
+  // The vi editor's caret line; the textarea's comes from the offsets below.
+  vi.spyOn(EditorView.prototype, "coordsAtPos").mockImplementation(() => ({
+    left: 0,
+    right: 0,
+    top: sizes.line,
+    bottom: sizes.line + 20,
+  }))
   // jsdom has neither property, so there is nothing to spy on.
   const own = { offsetTop: () => sizes.line, offsetHeight: () => 20 }
   for (const [name, get] of Object.entries(own)) {

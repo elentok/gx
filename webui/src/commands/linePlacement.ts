@@ -10,6 +10,12 @@ export interface Span {
   bottom: number
 }
 
+/** The typed line and the text area around it, in viewport px. */
+export interface LineBox {
+  line: Span
+  area: Span
+}
+
 /**
  * Where the completion menu goes next to a typed line inside a card. No minimum height: a floor would
  * push the menu over the line or out of the card.

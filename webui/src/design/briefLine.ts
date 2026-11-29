@@ -1,4 +1,4 @@
-import type { Span } from "../commands/linePlacement"
+import type { LineBox } from "../commands/linePlacement"
 
 /** What decides where the textarea wraps its text. Longhands: not every browser reads a computed shorthand. */
 const COPIED = [
@@ -38,7 +38,7 @@ const COPIED = [
  * The visual line that holds the textarea's cursor, and the textarea itself, in viewport px. A
  * textarea does not say where its text wraps, so a hidden copy of it is laid out and measured.
  */
-export function readBriefLine(area: HTMLTextAreaElement): { line: Span; area: Span } {
+export function readBriefLine(area: HTMLTextAreaElement): LineBox {
   const style = getComputedStyle(area)
   const mirror = document.createElement("div")
   for (const name of COPIED) mirror.style.setProperty(name, style.getPropertyValue(name))
