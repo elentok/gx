@@ -247,8 +247,11 @@ func (f *fixture) seed(sc scenario) error {
 			if err := servertest.WriteTicketFile(f.store, e.Project, e.Name, tk.ID, tk.Slug, tk.Opts); err != nil {
 				return err
 			}
+			ticketPath := filepath.Join(f.store, e.Project, e.Name, "issues", tk.ID+"-"+tk.Slug+".md")
+			if err := storeseed.SeedTicketLog(ticketPath, sc.TicketLogs[addr+"/"+tk.ID]); err != nil {
+				return err
+			}
 			if tk.Opts.PauseReason != "" {
-				ticketPath := filepath.Join(f.store, e.Project, e.Name, "issues", tk.ID+"-"+tk.Slug+".md")
 				var err error
 				if q, ok := sc.Questions[addr+"/"+tk.ID]; ok {
 					err = questionseed.Seed(ticketPath, q)

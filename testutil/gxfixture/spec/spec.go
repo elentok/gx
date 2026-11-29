@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 const project = limitseed.Project
@@ -64,6 +65,10 @@ type LeftoverRun struct {
 // can carry a name the code no longer defines.
 type RunLogLine struct {
 	Type, Kind, Reason string
+	// Ticket is the id of the ticket the event is about, empty for the epic's own.
+	Ticket string
+	// At is the event's time; zero means the seeding time.
+	At time.Time
 }
 
 // Git runs git in dir for a GitSetup hook.
@@ -315,6 +320,11 @@ type Scenario struct {
 	// SchedulesShaped marks the schedules scenario, whose whole content comes
 	// from the --shape value (SchedulesScenario).
 	SchedulesShaped bool
+	// OneOffsPageShaped marks the one-offs-page scenario, whose whole content
+	// comes from the --shape value (OneOffsPageScenario).
+	OneOffsPageShaped bool
+	// TicketLogs seeds ticket-log events by ticket address, project:epic/id.
+	TicketLogs map[string][]ticketlog.LogEvent
 	// Rest seeds the persisted Rest state and records before the server starts
 	// (see RestScenario).
 	Rest *RestSeed

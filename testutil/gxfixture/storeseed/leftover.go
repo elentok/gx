@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets"
 )
 
 // SeedLeftoverRuns claims each LeftoverRun's ticket and writes its worktree and
@@ -69,7 +70,16 @@ func AppendRawRunLog(path string, lines []spec.RunLogLine) error {
 	}
 	defer file.Close()
 	for _, l := range lines {
-		data, err := json.Marshal(runlog.Event{Time: time.Now(), Type: l.Type, Kind: l.Kind, Reason: l.Reason})
+		ev := runlog.Event{Time: l.At, Type: l.Type, Kind: l.Kind, Reason: l.Reason, Ticket: l.Ticket}
+		if ev.Time.IsZero() {
+			ev.Time = time.Now()
+		}
+		if l.Ticket != "" {
+			// The ticket's run history matches on the address alone.
+			epicDir := filepath.Dir(path)
+			ev.Address = tickets.Address{Project: tickets.ProjectName(filepath.Dir(epicDir)), Epic: filepath.Base(epicDir), ID: l.Ticket}.String()
+		}
+		data, err := json.Marshal(ev)
 		if err != nil {
 			return err
 		}

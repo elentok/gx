@@ -75,6 +75,8 @@ type TicketOpts struct {
 	ScheduledFor, CreatedAt string
 	// ClaimedAt, DoneAt and CancelledAt are RFC 3339 stamps, omitted when empty.
 	ClaimedAt, DoneAt, CancelledAt string
+	// ElapsedTime is the elapsed_time run time in seconds, omitted when 0.
+	ElapsedTime int
 	// LongTicketTurns is the turn count the long-ticket alert marked the ticket with; omitted when 0.
 	LongTicketTurns int
 	// TotalTokens and ActualCost are the ticket's total_tokens and actual_cost
@@ -191,6 +193,9 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 		if stamp[1] != "" {
 			fm += stamp[0] + ": " + stamp[1] + "\n"
 		}
+	}
+	if opts.ElapsedTime > 0 {
+		fm += "elapsed_time: " + strconv.Itoa(opts.ElapsedTime) + "\n"
 	}
 	if opts.Commitless {
 		fm += "commitless: true\n"
