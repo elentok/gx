@@ -93,6 +93,7 @@ The New session form shows the commands of the harness I picked.
 ### Menu placement in the brief
 
 - The menu component gets a placement that anchors to the typed line inside a bounding card. The existing placements above and below a whole field stay for the composers and the New session form.
+- The shared completion hook gets the typed line's position, the card and the brief's scroll events. It runs the placement rule, so the menu and the key handling read the same hidden result. The menu component only draws the side and height it is given.
 - The typed line is the visual line that holds the cursor, so a wrapped paragraph anchors to the right row. The textarea and the vi editor each report that line's position. The page does not read editor internals.
 - The menu spans the brief card's width with a small inset and sits 6px off the line, as in the stored mock.
 - The side and the list height come from one pure rule. The prototype's values are:
@@ -107,7 +108,7 @@ The New session form shows the commands of the harness I picked.
 
 - The whole menu, with its notes and hint footer, stays inside the card and never covers the typed line. The list shrinks and scrolls to make that true. This placement has no minimum height. The prototype's 80px floor and the 120px floor of the field-edge placement do not apply.
 - The menu recomputes its place when the text or cursor changes, when the brief scrolls and when the card changes size. A card resize covers the phone keyboard, because the page is already sized to the visible viewport.
-- The line is out of view when none of it shows in the brief's text area. The menu then draws nothing and takes no keys, so Enter, Tab, Escape and the arrows act as if it were closed. It is not dismissed, so it returns when the line shows again. A menu with no room to draw anything counts as hidden too.
+- The line is out of view when none of it shows in the brief's text area. The menu then draws nothing and takes no keys, so Enter, Tab, Escape and the arrows act as if it were closed. It is not dismissed, so it returns when the line shows again. A menu with no room to draw anything, which means zero height or less on the chosen side, counts as hidden too.
 - A phone keeps the compact rows and no hint footer.
 
 ### Glossary
@@ -122,27 +123,28 @@ The New session form shows the commands of the harness I picked.
 - Vitest, on the placement rule as a pure function: the side at both sides of 220px, the 280px cap, a short side, an out-of-view line and no room.
 - Vitest, on the chat draft page: the target for each folder case, the harness switch, a failed save, the loading project list, keys with the menu open, hidden and closed, and vi modes. Prior art is the existing page, composer and command list tests.
 - Vitest, on the New session form: the lookup carries the picked harness.
-- Playwright: real layout is needed for the caret line, scrolling and the short viewport. The steps extend flow 209 in `chat-draft.e2e.ts`, so the flow budget does not change. Vitest cannot see where the browser draws a line.
+- Playwright: real layout is needed for the caret line, scrolling, the short viewport, touch and the vi editor. The steps extend flow 209 in `chat-draft.e2e.ts`, so the flow budget does not change. Vitest cannot see where the browser draws a line.
+- The new steps run after the flow's existing steps, on their own drafts made with `gx agents drafts create`: a Claude draft, a Codex draft and a new-worktree draft. The harness switch uses that Claude draft, so the existing Start checks stay as they are. The flow's time limit goes up if the new steps need it.
 - The `chat-draft` fixture scenario gains the command-list fakes the command scenarios use, including the extra skill in the `feature` worktree. A Go fixture test checks the lists it serves.
 
 ## Verification
 
 No check here runs under load.
 
-New work that becomes implementation tickets: the command-list fakes in the `chat-draft` scenario, the new steps in flow 209 with their `CATALOG.md` entry, and the Go tests and vitest named above. "209 steps" means those new steps in `chat-draft.e2e.ts`. CLI checks run on the `chat-draft` scenario, where `<root>` is the project root and `<feature>` is its `feature` worktree.
+New work that becomes implementation tickets: the command-list fakes in the `chat-draft` scenario, the new steps in flow 209 with their `CATALOG.md` entry, and the Go tests and vitest named above. "209 steps" means those new steps in `chat-draft.e2e.ts`. "The Claude draft", "the Codex draft" and "the new-worktree draft" in them are the drafts those steps create. CLI checks run on the `chat-draft` scenario, where `<root>` is the project root and `<feature>` is its `feature` worktree.
 
 Entries:
 
-1. 209 steps: on the Claude draft, type `/` in the brief. The menu opens with the Claude list.
+1. Vitest on the chat draft page: `/` at the start of a Claude draft's brief opens the menu with the Claude list.
 2. 209 steps: on the Codex draft, type `$` in the middle of a later line. The menu opens with the skills. CLI: `gx agents commands --project demo --dir <root> --harness codex --kind '$' --json` exits 0, is not degraded and lists `review-skill`. Mock state `wide-dollar`.
 3. Vitest on the chat draft page: `$` in a Claude draft opens no menu.
 4. Vitest on the chat draft page: `/` after other text opens no menu.
-5. 209 steps: more letters leave only the matching rows. Mock state `wide-slash`.
-6. 209 steps: Down then Enter fills the second row.
-7. 209 steps: Enter fills, and the next typed letter lands after the filled command. Vitest covers Tab, in the textarea and the vi editor.
+5. Vitest on the chat draft page: more letters leave only the matching rows. Mock state `wide-slash`.
+6. Vitest on the chat draft page: Down then Enter fills the second row.
+7. Vitest on the chat draft page, in the textarea and the vi editor: Enter and Tab fill, and the caret lands after the filled command.
 8. Vitest on the chat draft page: Escape hides the menu, and the next edit opens it again.
 9. 209 steps at 390px: a tap on a row fills it and the brief keeps focus.
-10. 209 steps: after a fill the URL is still the draft's and `gx agents list --json` shows no new chat.
+10. Vitest on the chat draft page: a fill by Enter, Tab or click never calls Start.
 11. Vitest on the chat draft page: Cmd+Enter and Ctrl+Enter with the menu open call Start once. The existing Start steps of flow 209 still pass.
 12. Mock states `wide-slash` and `wide-dollar` (hint footer text).
 13. Vitest on the chat draft page: an unknown name shows the no-match line with no send hint.
@@ -169,7 +171,7 @@ Entries:
 34. 209 steps: after the folder change of entry 30, switch back to the source folder. Once saved, `feature-only-skill` is gone. Vitest covers a project change.
 35. Vitest on the chat draft page: after a failed save, a refused save and a conflict, the lookup still names the old folder.
 36. 209 steps: switch the Claude draft to Codex. `$` opens at once and `/` lists Codex built-ins.
-37. 209 steps: the brief's text is unchanged after the switch (`gx agents drafts list --json`).
+37. 209 steps: after the switch, wait for the save and reload the page. The brief's text is unchanged.
 38. Flows 149 and 152 in `agents-commands.e2e.ts` still pass. Vitest on the New session form: picking Codex sends `codex` with the lookup and shows that list.
 39. `gx agents commands --project demo --dir <root> --harness codex --json` exits 0 and lists `status`, and does not list `html-skill`.
 40. `gx agents commands --project demo --dir <root> --json` exits 0 and lists `html-skill`.
