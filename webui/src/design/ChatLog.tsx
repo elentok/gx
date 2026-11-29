@@ -230,11 +230,9 @@ function ChatBody({
   questions,
   onQuestions,
   autoMenu,
-  logTop,
   logTail,
   tabsMenu,
 }: {
-  logTop?: ReactNode
   /** After the messages, before the answered lines. */
   logTail?: ReactNode
   tabsMenu?: ReactNode
@@ -298,7 +296,6 @@ function ChatBody({
         {!questions && (
           <ChatMessages
             chat={chat}
-            head={logTop}
             tail={
               <>
                 {/* The scroller is a flex column: without this the card shrinks to a clipped strip. */}
@@ -349,7 +346,6 @@ function ChatLog({
   actions: FailureActions
   questions: boolean
   onQuestions: (on: boolean) => void
-  logTop?: ReactNode
   logTail?: ReactNode
   tabsMenu?: ReactNode
 }) {
@@ -385,7 +381,6 @@ export function DesignChat({
   actions,
   questions,
   onQuestions,
-  logTop,
   logTail,
   tabsMenu,
 }: {
@@ -393,8 +388,6 @@ export function DesignChat({
   logTail?: ReactNode
   /** The ⋯ menu in the view tabs row (keyboard layout). */
   tabsMenu?: ReactNode
-  /** The first entry of the Chat view's log. */
-  logTop?: ReactNode
   session?: SessionInfo
   /** The session's chat, fetched by the page; null while it loads. */
   chat?: SessionChatResponse | null
@@ -444,7 +437,6 @@ export function DesignChat({
       actions={actions}
       questions={questions}
       onQuestions={onQuestions}
-      logTop={logTop}
       logTail={logTail}
       tabsMenu={tabsMenu}
     />

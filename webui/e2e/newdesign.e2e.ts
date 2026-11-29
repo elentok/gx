@@ -404,33 +404,17 @@ test("26. New Design form", async ({ page, start }) => {
     await other.close()
   }
 
-  // The Design chat shows the strip read-only: no Remove, Add or upload states; a click opens the viewer.
+  // The Design chat shows no image strip: the map's images live on the Map page.
   await page.evaluate(() => (window.location.hash = "#/d/demo:pictured"))
-  const strip = page.getByLabel("Images", { exact: true })
-  const open = page.getByRole("button", { name: "Open image" })
-  // The Questions view (the first view with a round) shows no strip; the Chat view does.
-  await expect(strip).toHaveCount(0)
-  await page.getByRole("button", { name: "Chat", exact: true }).click()
-  await expect(open.first()).toBeVisible()
-  await expect(strip.getByRole("button", nav("Remove image"))).toHaveCount(0)
-  await expect(strip.getByRole("button", nav("Add image"))).toHaveCount(0)
-  await expect(strip.getByLabel("Uploading")).toHaveCount(0)
-  // The strip is the first entry of the log, and (checked after the expect above) has no scrollbar beside it.
-  expect(
-    await strip.evaluate(
-      (el) => el.parentElement!.querySelector(":scope > :not([aria-hidden])") === el,
-    ),
-  ).toBe(true)
-  // A scrollbar takes layout space, so the box is bigger than its client area.
-  expect(
-    await strip.evaluate((el) => {
-      const box = el as HTMLElement
-      return box.offsetWidth === box.clientWidth && box.offsetHeight === box.clientHeight
-    }),
-  ).toBe(true)
-  await open.first().click()
-  await page.getByRole("button", { name: /^Close ✕/ }).click()
-  await expect(page.getByRole("button", { name: /^Close ✕/ })).toBeHidden()
+  const chatTab = page.getByRole("button", { name: "Chat", exact: true })
+  await chatTab.click()
+  await expect(chatTab).toHaveAttribute("aria-pressed", "true")
+  // A strip would load the list by itself, so ask for the same list and wait for it first.
+  await page.evaluate(async () => {
+    await (await fetch("/v1/designs/images?epic=demo%3Apictured")).text()
+  })
+  await expect(page.getByRole("button", { name: "Open image" })).toHaveCount(0)
+  await expect(page.getByLabel("Images", { exact: true })).toHaveCount(0)
 })
 
 test("94. New Design launches at the strongest tier", async ({ page, start }) => {

@@ -11,8 +11,6 @@ import { StateHeader } from "../page/StateHeader"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import type { FetchChat } from "./chat"
 import type { PostFocus } from "./focus"
-import { MapImageStrip } from "./MapImageStrip"
-import type { FetchMapImages } from "./mapImages"
 import type { DeleteDesign, OpenDesign, ResumeSession, StopSession } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
@@ -39,7 +37,6 @@ export interface DesignDeps {
   resume?: ResumeSession
   fetchScreen?: FetchScreen
   focus?: PostFocus
-  fetchMapImages?: FetchMapImages
 }
 
 // One Design in the shared stepped frame. Progress reads the Design's epic detail.
@@ -107,7 +104,6 @@ function DesignBody({
       chatTop={({ questions }) =>
         !questions && detail && showsImplLink(detail) && <ImplLink address={detail.impl_address!} />
       }
-      logTop={<MapImageStrip address={address} fetcher={deps.fetchMapImages} />}
       ticketRows={model && <Tickets rows={model.tickets} />}
       extraStep={detail ? retroStep(detail) : undefined}
       designMenu={(ctx) => (

@@ -468,8 +468,8 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(footer).toHaveCSS("padding-top", "12px")
   await expect(footer).toHaveCSS("padding-bottom", "0px")
 
-  // Keyboard: a visual viewport 300px shorter while the question box is focused drops the top bar, title block
-  // and images and leaves the tabs with the ⋯; restoring the viewport and leaving focus brings them back.
+  // Keyboard: a visual viewport 300px shorter while the question box is focused drops the top bar and title
+  // block and leaves the tabs with the ⋯; restoring the viewport and leaving focus brings them back.
   const title = page.getByRole("heading", { level: 1 })
   const more = page.getByRole("button", nav("More actions"))
   const topBar = page.getByRole("button", { name: "Show sidebar", exact: true })
@@ -489,7 +489,6 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await setViewport(300)
   await expect(title).toBeHidden()
   await expect(topBar).toBeHidden()
-  await expect(page.getByLabel("Images")).toHaveCount(0)
   await expect(view).toBeVisible()
   await expect(more).toBeVisible()
   // With the keyboard up there is no title: the row is the View toggle's, and the ⋯ ends it.

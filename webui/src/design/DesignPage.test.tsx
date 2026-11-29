@@ -736,63 +736,6 @@ test("confirming Delete calls the route and goes to the Epics page", async () =>
   }
 })
 
-const chatFetcher: RouteFetchers = {
-  chat: async () => ({
-    kind: "ok",
-    detail: { conversation_id: "c1", messages: [], questions: [] },
-  }),
-}
-
-test("a Design with map images shows a read-only strip that opens the viewer with the map-image URL", async () => {
-  const mapImages = vi.fn(async () => ({
-    kind: "ok" as const,
-    detail: [{ id: "a.png" }, { id: "b.png" }],
-  }))
-  render([map("a")], [session("a")], "/d/gx:a", detailOf(), { ...chatFetcher, mapImages })
-  const strip = await screen.findByLabelText("Images")
-  expect(mapImages).toHaveBeenCalledWith("gx:a")
-  expect(within(strip).queryByRole("button", { name: /remove/i })).toBeNull()
-  fireEvent.click(within(strip).getAllByRole("button")[1])
-  const img = await screen.findByAltText("Image 2 of 2")
-  expect(img.getAttribute("src")).toBe("/v1/designs/images/read?epic=gx%3Aa&id=b.png")
-})
-
-test("the map-image strip is the first entry of the chat log, ahead of the messages", async () => {
-  const mapImages = vi.fn(async () => ({ kind: "ok" as const, detail: [{ id: "a.png" }] }))
-  const chat: RouteFetchers = {
-    chat: async () => ({
-      kind: "ok",
-      detail: {
-        conversation_id: "c1",
-        messages: [
-          {
-            id: "m1",
-            role: "agent",
-            kind: "text",
-            text: "hello from the agent",
-            at: new Date().toISOString(),
-          },
-        ],
-        questions: [],
-      },
-    }),
-  }
-  render([map("a")], [session("a")], "/d/gx:a", detailOf(), { ...chat, mapImages })
-  const strip = await screen.findByLabelText("Images")
-  const message = await screen.findByText("hello from the agent")
-  expect(strip.parentElement?.contains(message)).toBe(true)
-  expect(strip.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  expect(within(screen.getByRole("region", { name: "Chat" })).getByLabelText("Images")).toBe(strip)
-})
-
-test("a Design with no map images shows no strip", async () => {
-  const mapImages = vi.fn(async () => ({ kind: "ok" as const, detail: [] }))
-  render([map("a")], [session("a")], "/d/gx:a", detailOf(), { ...chatFetcher, mapImages })
-  await waitFor(() => expect(mapImages).toHaveBeenCalled())
-  await screen.findByRole("button", { name: "More actions" })
-  expect(screen.queryByLabelText("Images")).toBeNull()
-})
-
 test("a refused delete shows the reason and keeps the page", async () => {
   const deleteDesign = vi.fn(async () => ({ refused: true, message: "a session is running" }))
   const router = render([map("a")], [], "/d/gx:a", deletable, { deleteDesign })
@@ -853,30 +796,26 @@ const tabsRow = () =>
 const moreIn = (el: HTMLElement) => within(el).queryByRole("button", { name: "More actions" })
 
 async function renderRound(round: unknown[] | null = [askCard]) {
-  const mapImages = async () => ({ kind: "ok" as const, detail: [{ id: "a.png" }] })
-  render([map("a")], [session("a")], "/d/gx:a", detailOf(), { ...roundChat(round), mapImages })
+  render([map("a")], [session("a")], "/d/gx:a", detailOf(), roundChat(round))
   await screen.findByRole("button", { name: "More actions" })
   if (round) await screen.findByRole("group", { name: "View" })
   else await screen.findByRole("button", { name: "Note" })
 }
 
-test("with the keyboard open the header and images go, the tabs stay and carry the ⋯ menu", () =>
+test("with the keyboard open the header goes, the tabs stay and carry the ⋯ menu", () =>
   withKeyboard(async (kb) => {
     await renderRound()
     fireEvent.click(screen.getByRole("button", { name: "Chat" }))
-    await screen.findByLabelText("Images")
     expect(moreIn(tabsRow())).toBeNull()
     await focusComposer()
     kb.open()
     await waitFor(() => expect(moreIn(tabsRow())).toBeTruthy())
     expect(screen.queryByRole("heading", { level: 1 })).toBeNull()
-    expect(screen.queryByLabelText("Images")).toBeNull()
     expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
     blurComposer()
     kb.close()
     await waitFor(() => expect(moreIn(tabsRow())).toBeNull())
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy()
-    expect(await screen.findByLabelText("Images")).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
   }))
 

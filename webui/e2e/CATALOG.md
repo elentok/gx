@@ -597,7 +597,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the old draft URL landing on the Design page and an unknown id on the Epics page with "This draft was removed.";
   - footer Remove (an `alertdialog` popover with Cancel and Remove when the draft has a prompt or images, no
     confirmation on an empty draft) with the second context following;
-  - the read-only strip in the Design chat. History saves: the Design drafts popup on a new draft page shows the started
+  - no image strip in the Design chat. History saves: the Design drafts popup on a new draft page shows the started
     Design (text and slug) as its newest row, and a Remove of a non-empty draft from the footer, from the sidebar row
     menu (an `alertdialog` popover) and with Leader then `x` (a modal dialog, since a chord has no button to anchor on)
     each adds a row with that draft's text.
@@ -893,9 +893,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **24. Phone, Design page** (Send is dimmed until an answer exists and named "Send" on a phone; a swipe right on a
     question card, with one question too, leaves the sidebar closed and a swipe left moves to the next question; at
     390px the footer is one row of Add, Note, Auto, Send with 44px Add and Note, the paperclip at the left, no separator
-    and 12px above, none below; a visual viewport 300px shorter with the question box focused hides the title block and
-    images and leaves the tabs with the ⋯ at the end of the View toggle's row, and restoring it brings the title back
-    with the ⋯ ending its row; a chat page (second start, `workspaces`) has the same placement; the ⋯ menu shows Effort
+    and 12px above, none below; a visual viewport 300px shorter with the question box focused hides the title block
+    and leaves the tabs with the ⋯ at the end of the View toggle's row, and restoring it brings the title back with
+    the ⋯ ending its row; a chat page (second start, `workspaces`) has the same placement; the ⋯ menu shows Effort
     and Tier but no Model row, the footer reads the model, and "Open design epic" reaches the epic page; Auto menu shows
     Advance and Queue and Queue flips; at Branch the Queuing countdown strip sits above the footer with a Cancel at
     least 40px tall; Cmd/Ctrl+K opens a full-screen jump sheet).

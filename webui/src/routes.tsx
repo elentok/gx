@@ -245,7 +245,6 @@ function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
         resume: fetchers.resume,
         fetchScreen: fetchers.screen,
         focus: fetchers.focus,
-        fetchMapImages: fetchers.mapImages,
       }}
     />
   )

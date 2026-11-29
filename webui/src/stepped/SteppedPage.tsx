@@ -73,8 +73,6 @@ export interface SteppedPageProps {
   subtitleSuffix?: ReactNode
   metaLink?: ReactNode
   chatTop?: (ctx: { questions: boolean }) => ReactNode
-  /** The first entry of the Chat view's log (absent in the Questions view). */
-  logTop?: ReactNode
   /** After the Chat view's messages (Triage's plan card, under the agent's lead-in). */
   logTail?: ReactNode
   // Design only.
@@ -141,7 +139,6 @@ export function SteppedPage({
   subtitleSuffix,
   metaLink,
   chatTop,
-  logTop,
   logTail,
   ticketRows,
   stepRows,
@@ -312,7 +309,6 @@ export function SteppedPage({
               done={model?.done}
               nextTitle={model?.nextTitle}
               working={working(session)}
-              logTop={compact ? undefined : logTop}
               logTail={logTail}
               tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
               questions={questions}

@@ -152,6 +152,7 @@ var allowed = map[string]allowance{
 	"server/web/web_allowlist_test.go":                       allow("tests the hidden unpark route", "park"),
 	"server/ticketops/resume_web_test.go":                    allow("asserts the persisted unpark answer choice", "park"),
 	"server/server_notify_test.go":                           allow("asserts the \"needs answer\" and \"needs repair\" headlines", "needsanswer", "needsrepair"),
+	"testutil/gxfixture/spec/mappage.go":                     allow("\"Parked\" is a section heading of a map file", "park"),
 	// Documentation of the retirement and of the past.
 	"docs/":                          allow("old specs, ADRs and plans"),
 	"CHANGELOG.md":                   allow("changelog"),
