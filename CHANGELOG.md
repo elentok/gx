@@ -1,5 +1,52 @@
 # Changelog
 
+## v0.54.0 - 2026-11-29
+
+- **Breaking:** gx no longer hooks Codex approvals, so Codex's automatic reviewer decides and the Codex Allow and Deny card is gone. A Codex approval dialog shows as Blocked with "Show screen" only, and a Codex Queue agent that shows one pauses with no Approve button. Command line answer verbs still answer a dialog they can read. `gx agent permission-request` now does nothing, for sessions started before the upgrade.
+- **Breaking:** `gx check` now fails on a staged file over 1,000,000 bytes when run without `--kind`. The `large-files` key in the checks config sets `max-bytes` and `allow` globs. The config also refuses `"setup": null`.
+- **Breaking:** Ticket commands are stricter. `gx tickets publish`, `add --body` and `validate` refuse unchained `implement` tickets that name the same file (override with `--allow-file-overlap`). `publish` refuses `{{slug}}` references outside the `blocked_by` chain (override with `--allow-unordered-refs`, and `verify` and `code-review` bodies are exempt) and raw `go test` or `npx vitest` on "Scoped run" lines. `publish` and `validate` fail on a missing "Mock check" file in an unfinished ticket. `add` and `section` refuse a verify table that drops rows. gx also refuses to finish a ticket above twice its expected context window if the newest summary says nothing went wrong.
+- **Breaking:** Project lock files moved to `<state>/locks/`. Restart the server after installing, so old and new binaries don't run side by side.
+- Added Dev builds to the web UI. When there is a Dev checkout, the "Restart server" dialog has a "Dev build" card that runs `make install` with live output, cancel and rebuild. The server owns the build, so it continues after the dialog closes. Building is off when the install target is unknown or differs from the binary a restart starts. A build and a restart can't run at the same time. Also available as `gx server build`, `build status` and `build cancel`.
+- Added a card for Claude questions whose options have previews. It shows the preview of the picked option, scrolls wide previews, opens them full screen, takes a note per question and has "Chat about this". It also works for a question that is only readable from the screen, where gx may not have every preview.
+- Added an Approve and Deny card in the chat of a Blocked Claude Queue agent. A Blocked Queue agent's screen also offers "Enable typing", which asks for a confirmation each time.
+- Changed Queue agent approval on the chat card, the ticket page and `gx server agents answer` to work only on a permission dialog with a first option "Yes" highlighted. Other prompts offer "Show screen".
+- Added follow-ups for blocked prompts that have no card. After 5 seconds gx logs the prompt and files its last screen rows to `recovery.follow-ups`. The banner no longer offers Allow once, Deny or Close dialog on a Claude permission prompt it can't read.
+- Changed the web UI so that notes pointing to the TUI or the Agents tab now offer "Show screen". The button that releases a held question is now "Answer on screen" and opens the web screen.
+- Added dialog screen checks to `gx claude doctor` and `gx codex doctor`.
+- Fixed question and permission cards showing late or never, including Claude dialogs beside the diff side panel, questions the hook did not hold and dialogs drawn after the session turned Blocked. The push notification for a plain chat is now sent when the card appears. Sessions started before the upgrade need a restart to report dialog changes.
+- Fixed web answers to a single Codex question being refused, and answers to a multi-question Claude dialog stopping at the review screen.
+- Fixed a new chat stuck on a startup dialog refusing input. gx types the first prompt after you answer.
+- Fixed a blinking Codex title sending a session update every second.
+- Changed the locked composer of Queue, Design and Triage agents into a "Composer off" card with a "Turn on" button.
+- Added a collapsible Working card in sessions. The live status stays visible and the choice is remembered per chat. Its descriptions now use the text font.
+- Added `gx tickets block <addr> --on <addr>` for an agent that waits on an unmerged sibling ticket. A ticket with no work reopens behind the blocker, and one with work pauses.
+- Added an `auto_merge` setting on epics that overrides the project's `auto-ff-merge`. Tickets that depend on such an epic wait until it merges. `pr` projects never auto-merge.
+- Added a context limit for implement sessions. gx interrupts once, 20,000 tokens below the smart zone, and tells the agent to commit what passes and fork the rest.
+- Added `gx tickets summary add`, a "Blockers" block in `gx tickets show`, `show --next-id` on epics and `--tail` and `--exclude-event` on `filter-run-log`. `follow-up search` now ranks results and shows 10 unless you pass `--all`. `show --tickets` accepts ids like `21a`. `review-bundle` splits output into smaller chunks, reports unread files and handles renames and paths with spaces.
+- Added `gx brief sort-failure`, `web-build`, `log --grep`, `--base` for the test commands, `go-test --against <ref>` and `conflicts --check`. Test failure reports show more detail. `go-test` now fails when no tests ran.
+- Changed `gx brief failures --runs` to list failing tests from the last `gx check` runs of every kind, not only failing Playwright e2e files. Added `-C`.
+- Changed `gx check` and `gx brief` to build and run the checkout's own gx inside a gx checkout. Changed and since runs skip tests when guards fail, and `--require-quiet` now needs `--full`.
+- Added `gx agents dismiss-notice`. Dismissing a terminal notice in the web UI now hides it for every viewer.
+- Changed web UI styling. Corner radii and button heights are consistent, phone buttons are larger, and a sent command shows as a normal message bubble with file links. On a phone the composer hides while you type an answer to a question.
+- Changed builder sessions so they no longer offer "Show diff".
+- Changed the TUI to draw at most 15 frames per second, which lowers idle CPU use. A stuck blocker's suffix in the Queue tab is now red.
+- Changed `agent-runner headless` to also require the default harness on `PATH` at server start.
+- Changed agent prompts and bundled skills. Implement and merge agents fix clear failures without asking, tickets own failures in the files they touch, and the verify, planning and mock check rules are tighter.
+- Fixed Claude ticket launches pausing when the first Enter was lost, Codex sends failing with "input would not clear", and another false "Clear the input first" on a first prompt.
+- Fixed sandboxed Codex agents being unable to file follow-ups.
+- Fixed "Restart" on a delivery failure card not resuming the stopped session.
+- Fixed Cost, token and turn counts including one Claude response several times. Long ticket and model turn guards now count from agent launch.
+- Fixed the server not coming back after a rebuild on macOS, Dev mode leaving processes behind, and a failed restart blocking the next attempt.
+- Fixed stall nudges so they go once per answer and say that the person answered. A resumed agent now learns that its question got no answer.
+- Fixed the escalation push notification being replaced by the pause notification. `gx notify` now sends directly only when the server is stopped, the socket path is invalid or the route is unknown.
+- Fixed open views not always refreshing after an epic changed, and nested subagent pages with missing files not opening or showing the wrong state.
+- Fixed full `gx files url` links to this server in chat opening in a new window.
+- Fixed the start-up extra usage check skipping projects that switch to Claude, and TUI problems with the blocked key hint and the Jump list.
+- Fixed smaller issues in web dialogs and alignment, failed log detection, migration error reporting and the pnpm "blocked build scripts" message.
+- Reduced disk reads by caching project data.
+- Moved `golang.org/x/sync` to a direct dependency, with no version change.
+- Changed tests and housekeeping. Fixed flaky tests, made test runs faster, added `gxfixture` commands and scenarios, and moved code into smaller packages.
+
 ## v0.53.0 - 2026-11-27
 
 - **Breaking:** Vi mode is now stored per device in the browser, so a phone no longer follows the desktop's setting. `gx vimode`, `POST /v1/vimode`, the `vimode-changed` event and the snapshot's `vi_mode` field are removed. The old server-side setting is not carried over. Vi mode starts off, so turn it on again in the web menu on each device that needs it.
