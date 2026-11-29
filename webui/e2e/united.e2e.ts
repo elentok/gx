@@ -213,6 +213,14 @@ test("18. Joined card", async ({ page, start }) => {
     "href",
     "#/e/demo:design-epic",
   )
+  const offersViewMap = async () => {
+    const more = joined.getByRole("button", { name: "More actions", exact: true })
+    await more.click()
+    await expect(page.getByRole("menuitem", { name: "View map", exact: true })).toBeVisible()
+    await more.click()
+    await expect(page.getByRole("menu")).toHaveCount(0)
+  }
+  await offersViewMap()
 
   await fixture.cli("tickets", "set", "demo:design-epic", "--design-step", "create-tickets")
   await expect(joined.getByTestId("status")).toHaveText(/^Creating tickets/)
@@ -229,6 +237,7 @@ test("18. Joined card", async ({ page, start }) => {
     "href",
     "#/e/demo:design-epic-impl",
   )
+  await offersViewMap()
 
   // The two epic pages link to each other.
   await joined.getByRole("link", { name: "design-epic", exact: true }).click()

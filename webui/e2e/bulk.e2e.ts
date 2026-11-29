@@ -302,6 +302,13 @@ test("Bulk actions", async ({ page, start }) => {
   await expect(page.getByRole("link", nav("arch-stamped")).first()).toBeVisible()
   await page.getByRole("link", nav("Archive")).click()
 
+  // An archived Design's row menu also opens its map.
+  const pairMore = rowOf("arch-pair").getByRole("button", { name: /actions/i })
+  await pairMore.click()
+  await expect(page.getByRole("menuitem")).toHaveText(["View map", "Unarchive"])
+  await pairMore.click()
+  await expect(page.getByRole("menu")).toHaveCount(0)
+
   // Entry 39: Unarchive from a row menu.
   await rowOf("arch-stale")
     .getByRole("button", { name: /actions/i })

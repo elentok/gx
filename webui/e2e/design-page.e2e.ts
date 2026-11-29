@@ -162,7 +162,7 @@ test.describe("72. Design actions menu", () => {
 })
 
 test.describe("72b. Design menu before Start", () => {
-  test("the button exists before Start and the menu holds Open design epic, Move, Hold, Archive and Copy ID", async ({
+  test("the button exists before Start and the menu holds Open design epic, View map, Move, Hold, Archive and Copy ID", async ({
     page,
     start,
   }) => {
@@ -227,6 +227,7 @@ test.describe("128. Copy ID (Design)", () => {
     await start("design")
     await openDesign(page)
     await moreActions(page).click()
+    await expect(actionsMenu(page).getByRole("menuitem", nav("View map"))).toBeVisible()
     await actionsMenu(page).getByRole("menuitem", nav("Copy ID")).click()
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("demo:design-epic")
   })

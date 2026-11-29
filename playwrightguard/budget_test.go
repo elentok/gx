@@ -152,7 +152,10 @@ import (
 //
 // One-offs page journey flow (+1): live updates, paging, aged-out rows and the 390px layout need a real server and
 // layout; OneOffsPage.test.tsx and the server/oneofflist tests cannot see them together.
-const maxFlows = 188
+//
+// Map page flow (+1): live map updates, the archived image routes and the image viewer need a real server and browser,
+// which the Map page vitest cases can't see.
+const maxFlows = 189
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

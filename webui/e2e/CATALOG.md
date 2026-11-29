@@ -444,6 +444,17 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     "Clear filters"; at 390px no sideways scroll, search on its own line and meta under the title; shape `empty` shows
     "No one-offs yet.".
 
+### `map.e2e.ts`
+
+- **231. Map page**
+  - (scenario `map-page`) View map from an epic card, a sidebar row, both epic pages and an archived Design's Archive
+    row opens the Map page; `no-map-impl` offers no View map;
+  - the sections in file order without the empty one, no ticket list, both thumbnails and the image viewer;
+  - the menu and the "Open design" and "Open implementation epic" buttons, with and without an implementation epic;
+  - both ticket link forms open the ticket page and a `gx tickets section` change shows with no reload;
+  - at 390px one column with no sideways scroll; the Design page has no image row;
+  - the archived map has plain-text ticket links, loading images and buttons to the archived pages.
+
 ### `epics.e2e.ts`
 
 - **2. Epic looks right:**
@@ -545,7 +556,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     color, and Copy ID puts `demo:mixed-epic` on the clipboard;
   - a ticket card's ⋯ holds Copy ID only (`demo:mixed-epic/02`).
 - **128. Copy ID (Design):**
-  - the Design page's ⋯ menu Copy ID (once) puts `demo:design-epic` on the clipboard.
+  - the Design page's ⋯ menu shows View map, and Copy ID (once) puts `demo:design-epic` on the clipboard.
 - **Epic description popover:**
   - click, Enter and Space open the full summary and Escape closes it;
   - at 375px it stays inside the viewport.
@@ -730,6 +741,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     not Design purple: the card and the sidebar row run the comet with `data-tone="running"` and no `data-arc`;
   - the sidebar word is "Fixing CI" with no attempt count, the card keeps "(attempt N of M)" and has no "...".
 - **18. Joined card.**
+  - (scenario `design-joined`) one card for a Design and its `-impl` epic; its ⋯ offers View map as the Design card
+    and again after Branch as the `-impl` card, and the two epic pages link to each other.
 
 ### `dirty-trunk.e2e.ts`
 
@@ -1429,6 +1442,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a click and Enter open the read-only detail (only Unarchive, ticket rows not links; its ⋯ is last in the title row
     and holds Unarchive and Copy ID only, and a ticket card's ⋯ holds Copy ID only; an epic with no Retro has no button
     starting with "Retro");
+  - the row menu of the archived Design `arch-pair` shows View map and Unarchive (`arch-stamped` has no map);
   - Unarchive from the detail and from a row menu (the epic returns to its named workspace);
   - a CLI archive and unarchive show on the open page without a reload;
   - at 744 and 390 px the page bar, the sidebar bar and the checkboxes work on the Epics and Archive pages with no
