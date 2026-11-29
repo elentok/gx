@@ -161,6 +161,54 @@ func TestReadTasks_SessionCellEndsAtTheWriteStdinPoll(t *testing.T) {
 	wantEnd(t, got[0], 11, transcript.TaskOutcomeFailure, intp(130))
 }
 
+func TestReadTasks_BatchTracksEveryProcess(t *testing.T) {
+	t.Parallel()
+	lines := []string{
+		execLine(1, "batch", `await Promise.allSettled([tools.exec_command({cmd:"test"}), tools.exec_command({cmd:"build"}), tools.exec_command({cmd:"check"})]);`),
+		commandItem(2, 1, "43", "build", 1, ""),
+		cellOut(3, "batch", "Script completed", `{"exit_code":0}`, `{"session_id":42}`, `{"session_id":43}`),
+		`{"timestamp":"` + at(4) + `","type":"event_msg","payload":{"type":"task_complete"}}`,
+	}
+	got := readTasks(t, lines...)
+	if len(got) != 1 || got[0].Label != "Shell command batch (3 calls)" || got[0].End != nil {
+		t.Fatalf("want one running batch after the first exit and turn end, got %+v", got)
+	}
+	got = readTasks(t, append(lines, commandItem(5, 1, "42", "test", 0, ""))...)
+	wantEnd(t, got[0], 5, transcript.TaskOutcomeFailure, nil)
+}
+
+func TestReadTasks_BatchedPollsReconcileAnonymousExits(t *testing.T) {
+	t.Parallel()
+	got := readTasks(t,
+		execLine(1, "batch", `await Promise.all([tools.exec_command({cmd:"test"}), tools.exec_command({cmd:"build"})]);`),
+		cellOut(2, "batch", "Script completed", `{"session_id":42}`, `{"session_id":43}`),
+		execLine(3, "partial", `await Promise.all([tools.write_stdin({session_id:42}), tools.write_stdin({session_id:43})]);`),
+		cellOut(4, "partial", "Script completed", `{"exit_code":0}`),
+		execLine(5, "poll", `await Promise.allSettled([43,42].map(session_id=>tools.write_stdin({session_id,chars:""}).then(text)))`),
+		cellOut(6, "poll", "Script completed", `{"output":""}`, `{"exit_code":0}`, `{"exit_code":1}`),
+	)
+	if len(got) != 1 {
+		t.Fatalf("want one batch, got %+v", got)
+	}
+	wantEnd(t, got[0], 6, transcript.TaskOutcomeFailure, nil)
+}
+
+func TestReadTasks_BatchedPollKeepsReportedLiveProcess(t *testing.T) {
+	t.Parallel()
+	got := readTasks(t,
+		execLine(1, "a", `tools.exec_command({cmd:"test"})`),
+		cellOut(2, "a", "Script completed", `{"session_id":42}`),
+		execLine(3, "b", `tools.exec_command({cmd:"build"})`),
+		cellOut(4, "b", "Script completed", `{"session_id":43}`),
+		execLine(5, "poll", `await Promise.all([tools.write_stdin({session_id:43}), tools.write_stdin({session_id:42})]);`),
+		cellOut(6, "poll", "Script completed", `{"exit_code":1}`, `{"session_id":43}`),
+	)
+	if len(got) != 2 || got[1].End != nil {
+		t.Fatalf("want two rows with build still running, got %+v", got)
+	}
+	wantEnd(t, got[0], 6, transcript.TaskOutcomeFailure, intp(1))
+}
+
 // commandItem is an item_completed / CommandExecution line; startedSec is the
 // item's own start, which can differ from the call line's time.
 func commandItem(sec, startedSec int, processID, command string, code int, output string) string {
