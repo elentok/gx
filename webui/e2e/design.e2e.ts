@@ -551,7 +551,72 @@ test("50. Design epic page", async ({ page, start }) => {
       page.getByRole("link", { name: /01 first implement · running · \d+[smh]$/ }),
     ).toBeVisible({ timeout: 1000 })
   }).toPass()
+
+  // Last step: a second start() moves the page to the new fixture's origin.
+  await retroLinkSteps(page, await start("retro-links"))
 })
+
+// The Retro buttons of the live and archived epic pages, over the retro-links scenario.
+async function retroLinkSteps(page: Page, fixture: Fixture) {
+  const open = async (hash: string, epic: string) => {
+    await page.evaluate((h) => (location.hash = h), hash)
+    await expect(page.getByRole("heading", { level: 1, name: epic, exact: true })).toBeVisible()
+  }
+  const retroButtons = page.getByRole("button", { name: /retro/i })
+  // The button's label is the Retro's state, and it opens the Retro's ticket page.
+  const opensRetro = async (hash: string, epic: string, label: string, ticket: string) => {
+    await open(hash, epic)
+    await page.getByRole("button", nav(label)).click()
+    await expect(page).toHaveURL(new RegExp(`#/t/${ticket}$`))
+  }
+
+  await opensRetro("#/e/demo:rl-queued", "rl-queued", "Retro: queued", "demo:one-offs/03")
+  await opensRetro("#/e/demo:rl-running", "rl-running", "Retro: running", "demo:one-offs/02")
+  await opensRetro("#/e/demo:rl-needs-you", "rl-needs-you", "Retro: needs you", "demo:one-offs/01")
+  await opensRetro("#/e/demo:rl-done", "rl-done", "Retro: done", "demo:one-offs/07")
+  await open("#/e/demo:rl-skipped", "rl-skipped")
+  await expect(page.getByRole("button", nav("Retro: skipped"))).toBeDisabled()
+  await open("#/e/demo:rl-none", "rl-none")
+  await expect(retroButtons).toHaveCount(0)
+
+  // A second run, a done Retro of a later cancelled one, Retros off, and a reused epic name.
+  await opensRetro("#/e/demo:rl-rerun", "rl-rerun", "Retro: queued", "demo:one-offs/10")
+  await opensRetro("#/e/demo:rl-dropped", "rl-dropped", "Retro: done", "demo:one-offs/11")
+  await opensRetro("#/e/quiet:rl-quiet", "rl-quiet", "Retro: done", "quiet:one-offs/01")
+  await opensRetro("#/e/demo:rl-reused", "rl-reused", "Retro: done", "demo:one-offs/13")
+  await opensRetro("#/archive/demo:rl-reused", "rl-reused", "Retro: done", "demo:one-offs/14")
+
+  await open("#/archive/demo:rl-archived", "rl-archived")
+  await expect(retroButtons).toHaveText(["Design retro: done", "Implementation retro: done"])
+
+  // Cancelling the draft Retro frees its epic for Archive.
+  await opensRetro(
+    "#/e/demo:rl-cleanup-draft",
+    "rl-cleanup-draft",
+    "Retro: needs you",
+    "demo:one-offs/06",
+  )
+  await page
+    .getByRole("form", nav("Recovery actions"))
+    .getByRole("button", nav("Cancel run"))
+    .click()
+  const cancel = page.getByRole("alertdialog", { name: /^Cancel run of / })
+  await cancel.getByRole("button", { name: /^Cancel run/ }).click()
+  await expect(cancel).toHaveCount(0)
+  await expect
+    .poll(() => fixture.cli("tickets", "show", "demo:one-offs/06"))
+    .toContain("status: cancelled")
+  await open("#/e/demo:rl-cleanup-draft", "rl-cleanup-draft")
+  await expect(page.getByRole("button", nav("Retro: skipped"))).toBeDisabled()
+  await page.getByTestId("page-header-actions").getByRole("button", nav("More actions")).click()
+  await page.getByRole("menuitem", nav("Archive")).click()
+  await page
+    .getByRole("alertdialog", nav("Archive rl-cleanup-draft"))
+    .getByRole("button", { name: /^Archive/ })
+    .click()
+  await open("#/archive/demo:rl-cleanup-draft", "rl-cleanup-draft")
+  await expect(page.getByTestId("archived-stamp")).toBeVisible()
+}
 
 const longSummary =
   "Reach the sea by building a canal, a lock and a long harbour wall before the autumn storms. "

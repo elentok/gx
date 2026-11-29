@@ -526,6 +526,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Delete opens an `alertdialog` with Cancel focused (Cancel closes it), its "Delete design" button removes the design,
     and focus lands on the page heading.
 - **50. Design epic page.**
+  - The last steps start `retro-links` with a second `start` call.
+  - Live epic pages: "Retro: queued", "running", "needs you" and "done" open the Retro's ticket page, "Retro: skipped"
+    is disabled, and an epic with no Retro has no Retro button.
+  - The second-run, done-then-cancelled, Retros-off (`quiet`) and namesake seeds open their own Retro.
+  - The archived Design shows "Design retro: done" and "Implementation retro: done".
+  - "Cancel run" on the draft Retro's ticket page turns its epic's button to "Retro: skipped", and the ⋯ menu's
+    Archive then archives the epic.
 - **Header shape:**
   - the Design and Epic pages share the ring's and title's left edge and row at 1440px;
   - neither scrolls sideways at 375px.
@@ -554,6 +561,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **The ⋯ menu before Start**
   - lists Open design epic, Move to workspace, Hold, Archive and Copy ID, and Copy ID puts `<project>:<name>` on the
     clipboard.
+  - Flow 72b then starts `retro-links`: the done Design `rl-done` shows the "Retro" step after "Done" with ▶ and a link
+    per Retro, the ring stays at 100%, the steps sheet at 390px shows the same rows, and
+    `gx server tickets cancel` of the queued Retro turns its row to "skipped" with no reload.
 - **A move starts at the title:**
   - rows stay put, the popover sits above Send.
 - **Chat, prompt, choice, titles, body and meta text**
@@ -1413,7 +1423,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     header link. The Archive page part: "← Epics" returns;
   - rows match `gx server epics archived` (order, kind, workspace);
   - a click and Enter open the read-only detail (only Unarchive, ticket rows not links; its ⋯ is last in the title row
-    and holds Unarchive and Copy ID only, and a ticket card's ⋯ holds Copy ID only);
+    and holds Unarchive and Copy ID only, and a ticket card's ⋯ holds Copy ID only; an epic with no Retro has no button
+    starting with "Retro");
   - Unarchive from the detail and from a row menu (the epic returns to its named workspace);
   - a CLI archive and unarchive show on the open page without a reload;
   - at 744 and 390 px the page bar, the sidebar bar and the checkboxes work on the Epics and Archive pages with no

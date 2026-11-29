@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { card, expect, nav, renderedText, sessionRows, test } from "./fixture"
+import { card, expect, nav, renderedText, sessionRows, test, type Fixture } from "./fixture"
 
 const openDesign = async (page: Page) => {
   await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
@@ -179,8 +179,46 @@ test.describe("72b. Design menu before Start", () => {
       "Archive",
       "Copy ID",
     ])
+    await page.keyboard.press("Escape")
+
+    // Last step: a second start() moves the page to the new fixture's origin.
+    await retroStepOfDoneDesign(page, await start("retro-links"))
   })
 })
+
+// The Retro step of a done Design whose implementation epic's Retro is still queued.
+async function retroStepOfDoneDesign(page: Page, fixture: Fixture) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.evaluate(() => (location.hash = "#/d/demo:rl-done"))
+  const progress = page.getByRole("region", nav("Progress"))
+  const retro = progress.locator('li[data-step="retro"]')
+  await expect(progress.locator('li[data-step="done"] + li[data-step="retro"]')).toBeVisible()
+  await expect(retro).toHaveAttribute("data-state", "current")
+  await expect(retro).toContainText("▶")
+  await expect(retro.getByRole("link", nav("Design: done"))).toHaveAttribute(
+    "href",
+    "#/t/demo:one-offs/07",
+  )
+  await expect(retro.getByRole("link", nav("Implementation: queued"))).toHaveAttribute(
+    "href",
+    "#/t/demo:one-offs/04",
+  )
+  // The Retro step does not count towards the ring.
+  await expect(
+    page.getByTestId("page-header-actions").locator("[data-kind][data-tone]"),
+  ).toContainText("100%")
+
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", nav("Show progress steps")).click()
+  const sheet = page.getByRole("dialog", nav("Design progress steps"))
+  await expect(sheet.getByText("Progress · 100%")).toBeVisible()
+  await expect(sheet.getByRole("link", nav("Implementation: queued"))).toBeVisible()
+
+  // The open sheet follows a CLI cancel without a reload.
+  await fixture.cli("server", "tickets", "cancel", "demo:one-offs/04")
+  await expect(sheet.getByText("Implementation: skipped")).toBeVisible()
+  await expect(sheet.getByRole("link", nav("Implementation: queued"))).toHaveCount(0)
+}
 
 test.describe("128. Copy ID (Design)", () => {
   test("Copy ID puts <project>:<name> on the clipboard", async ({ page, start, context }) => {

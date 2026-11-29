@@ -254,6 +254,7 @@ test("Bulk actions", async ({ page, start }) => {
   await expect(page.getByRole("heading", nav("arch-stamped"))).toBeVisible()
   await expect(page.getByTestId("archived-stamp")).toContainText("Archived")
   await expect(page.getByRole("button", nav("Unarchive"))).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Retro/ })).toHaveCount(0)
   await expect(page.locator('a[href^="#/t/"]')).toHaveCount(0)
   for (const name of ["Queue", "Hold", "Merge", "Fix", "Open design"]) {
     await expect(page.getByRole("button", nav(name))).toHaveCount(0)
