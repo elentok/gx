@@ -198,6 +198,22 @@ describe("CommandMenu", () => {
     expect(getComputedStyle(getByRole("listbox")).maxHeight).toBe("150px")
   })
 
+  it.each([
+    ["ready", rows],
+    ["no-match", []],
+  ] as const)("draws no footer on a compact line-placed menu, %s", (status, shown) => {
+    const { queryByText } = renderThemed(
+      <CommandMenu
+        {...base}
+        rows={[...shown]}
+        status={status}
+        compact
+        placement={{ side: "below", offset: 66, maxH: 190, listMaxH: 150 }}
+      />,
+    )
+    expect(queryByText("Esc closes")).toBeNull()
+  })
+
   it.each(TONES)("carries tone %s", (tone) => {
     const { container } = renderThemed(<CommandMenu {...base} tone={tone} />)
     expect(container.querySelector("[data-tone]")?.getAttribute("data-tone")).toBe(tone)
