@@ -48,7 +48,7 @@ const chatIdOf = async (page: Page) => {
 // One journey over the `chat-draft` scenario: the draft page edits a brief, Start launches the chat
 // on the draft's model and effort, and a failed Start keeps the draft with its worktree.
 test("209. Chat draft page", async ({ page, start }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(120_000)
   const fx = await start("chat-draft")
   await stillMotion(page)
   const { sidebar, closeMenus } = sidebarKit(page)
