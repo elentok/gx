@@ -2,6 +2,7 @@ package codexsession
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -16,9 +17,30 @@ const (
 
 var (
 	// cmdRE matches both {cmd:"x"} and {"cmd":"x"} and captures the string literal.
-	cmdRE     = regexp.MustCompile(`(?:"cmd"|\bcmd)\s*:\s*("(?:[^"\\]|\\.)*")`)
-	sessionRE = regexp.MustCompile(`(?:"session_id"|\bsession_id)\s*:\s*(\d+)`)
+	cmdRE      = regexp.MustCompile(`(?:"cmd"|\bcmd)\s*:\s*("(?:[^"\\]|\\.)*")`)
+	sessionRE  = regexp.MustCompile(`(?:"session_id"|\bsession_id)\s*:\s*(\d+)`)
+	pollListRE = regexp.MustCompile(`\[\s*(\d+(?:\s*,\s*\d+)*)\s*,?\s*\]\.map\(\s*session_id\s*=>\s*tools\.write_stdin\(\s*\{\s*session_id\b`)
 )
+
+func pollSessions(input string) []string {
+	var ids []string
+	for _, m := range sessionRE.FindAllStringSubmatch(input, -1) {
+		ids = append(ids, m[1])
+	}
+	for _, m := range pollListRE.FindAllStringSubmatch(input, -1) {
+		for id := range strings.SplitSeq(m[1], ",") {
+			ids = append(ids, strings.TrimSpace(id))
+		}
+	}
+	return ids
+}
+
+func execTaskCommand(input string) string {
+	if count := strings.Count(input, execCall); count > 1 {
+		return fmt.Sprintf("Shell command batch (%d calls)", count)
+	}
+	return execCommand(input)
+}
 
 // execCommand is the command an exec cell's script runs: the cmd literal, or
 // the script's first line when the script builds the command in JS.
@@ -32,12 +54,15 @@ func execCommand(input string) string {
 	return firstLine(input)
 }
 
-// cellOutput is what an exec cell, or a wait poll, printed. head is the first
-// text; inner is the first later text that parses as a JSON object (the
-// script's own result).
+// cellOutput is what an exec cell or a wait poll printed.
 type cellOutput struct {
-	head  string
-	inner map[string]json.RawMessage
+	head    string
+	results []commandResult
+}
+
+type commandResult struct {
+	session string
+	code    *int
 }
 
 // parseCellOutput reads a custom_tool_call_output (an array of texts, or a JSON
@@ -64,9 +89,15 @@ func parseCellOutput(raw json.RawMessage) cellOutput {
 	out := cellOutput{head: strings.TrimSpace(texts[0].Text)}
 	for _, t := range texts[1:] {
 		var m map[string]json.RawMessage
-		if json.Unmarshal([]byte(t.Text), &m) == nil && m != nil {
-			out.inner = m
-			break
+		if json.Unmarshal([]byte(t.Text), &m) != nil {
+			continue
+		}
+		var session json.Number
+		_ = json.Unmarshal(m["session_id"], &session)
+		var code *int
+		_ = json.Unmarshal(m["exit_code"], &code)
+		if session != "" || code != nil {
+			out.results = append(out.results, commandResult{session: session.String(), code: code})
 		}
 	}
 	return out
@@ -90,26 +121,6 @@ func (o cellOutput) scriptEnd() (outcome string, ok bool) {
 		return transcript.TaskOutcomeKilled, true
 	}
 	return "", false
-}
-
-func (o cellOutput) sessionID() (string, bool) {
-	raw, ok := o.inner["session_id"]
-	if !ok {
-		return "", false
-	}
-	var n json.Number
-	if json.Unmarshal(raw, &n) != nil {
-		return "", false
-	}
-	return n.String(), true
-}
-
-func (o cellOutput) exitCode() *int {
-	var n int
-	if raw, ok := o.inner["exit_code"]; !ok || json.Unmarshal(raw, &n) != nil {
-		return nil
-	}
-	return &n
 }
 
 // waitCellID is the cell a wait call polls.

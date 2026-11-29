@@ -41,11 +41,12 @@ func readRollout(path string, execShape bool, startOrdinal *int) (Rollout, error
 		execShape:    execShape,
 		startOrdinal: startOrdinal,
 		byCall:       map[string]*cell{},
-		byCellID:     map[string]*cell{},
-		byWait:       map[string]*cell{},
+		byCellID:     map[string]string{},
+		byWait:       map[string]string{},
 		bySession:    map[string]*cell{},
+		processEnds:  map[string]processEnd{},
 
-		pollSession: map[string]string{},
+		pollSession: map[string][]string{},
 		spawns:      map[string]*subagent{},
 		byThread:    map[string]*subagent{},
 		agentWaits:  map[string]bool{},
@@ -77,10 +78,16 @@ type cell struct {
 	callID   string
 	rec      *transcript.TaskRecord
 	commands int
-	// processID is the session_id the cell returned for a process that outlived it.
-	processID string
+	// pending counts the command processes that outlived the script.
+	pending int
+	failed  bool
 	// yielded is set once the cell returned "Script running with cell ID N".
 	yielded bool
+}
+
+type processEnd struct {
+	at   time.Time
+	code *int
 }
 
 // subagent is one spawn_agent call.
@@ -103,10 +110,11 @@ type scanner struct {
 	// Task state.
 	cells       []*cell
 	byCall      map[string]*cell
-	byCellID    map[string]*cell
-	byWait      map[string]*cell
+	byCellID    map[string]string
+	byWait      map[string]string
 	bySession   map[string]*cell
-	pollSession map[string]string // call id of a write_stdin cell -> its session id
+	processEnds map[string]processEnd // item events can arrive before the script prints the session IDs
+	pollSession map[string][]string
 	subagents   []*subagent
 	spawns      map[string]*subagent // spawn_agent call id
 	byThread    map[string]*subagent
@@ -189,12 +197,125 @@ func (s *scanner) endCell(c *cell, at time.Time, outcome string, code *int) {
 	s.dropCall(c.callID)
 }
 
+func (s *scanner) cellResult(callID string, out cellOutput, at time.Time) {
+	c := s.byCall[callID]
+	if id, ok := out.cellID(); ok {
+		s.byCellID[id] = callID
+		if c != nil {
+			c.yielded = true
+		}
+	}
+	polls := s.pollSession[callID]
+	s.pollResults(polls, out.results, c != nil, at)
+	outcome, ended := out.scriptEnd()
+	if !ended || c == nil || c.rec.End != nil {
+		return
+	}
+	var code *int
+	var alreadyExited bool
+	for _, result := range out.results {
+		if result.session != "" && result.code == nil && !slices.Contains(polls, result.session) {
+			if end := s.processEnds[result.session]; end.code != nil && !end.at.Before(c.rec.StartedAt) {
+				code = end.code
+				c.failed = c.failed || *code != 0
+				alreadyExited = true
+				continue
+			}
+			if s.bySession[result.session] == nil {
+				s.bySession[result.session] = c
+				c.pending++
+			}
+		}
+		if result.code != nil && !slices.Contains(polls, result.session) {
+			code = result.code
+			c.failed = c.failed || (code != nil && *code != 0 && len(polls) == 0)
+		}
+	}
+	if c.pending == 0 {
+		if c.commands != 1 || len(polls) != 0 {
+			code = nil
+			if alreadyExited && c.failed && outcome == "" {
+				outcome = transcript.TaskOutcomeFailure
+			}
+		}
+		s.endCell(c, at, outcome, code)
+	}
+}
+
+func (s *scanner) pollResults(ids []string, results []commandResult, mixed bool, at time.Time) {
+	if len(ids) == 0 {
+		return
+	}
+	unmatched := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		unmatched[id] = true
+	}
+	var exits []*int
+	for _, result := range results {
+		if result.session == "" {
+			exits = append(exits, result.code)
+		} else if unmatched[result.session] {
+			delete(unmatched, result.session)
+			if result.code != nil {
+				s.endProcess(result.session, at, "", result.code)
+			}
+		}
+	}
+	// Anonymous exits can arrive in any order. Only close the remaining
+	// processes if every one has an exit and no start could have printed it.
+	if mixed || len(exits) != len(unmatched) {
+		return
+	}
+	outcome := transcript.TaskOutcomeSuccess
+	for _, code := range exits {
+		if *code != 0 {
+			outcome = transcript.TaskOutcomeFailure
+		}
+	}
+	var owner *cell
+	for id := range unmatched {
+		c := s.bySession[id]
+		if c == nil || (owner != nil && owner != c) {
+			outcome = ""
+			break
+		}
+		owner = c
+	}
+	for id := range unmatched {
+		var code *int
+		if len(exits) == 1 {
+			code = exits[0]
+		}
+		s.endProcess(id, at, outcome, code)
+	}
+}
+
+func (s *scanner) endProcess(id string, at time.Time, outcome string, code *int) {
+	c := s.bySession[id]
+	if c == nil {
+		return
+	}
+	delete(s.bySession, id)
+	c.pending--
+	c.failed = c.failed || outcome == transcript.TaskOutcomeFailure || (code != nil && *code != 0)
+	if c.pending != 0 {
+		return
+	}
+	if c.commands > 1 {
+		code = nil
+		if c.failed {
+			outcome = transcript.TaskOutcomeFailure
+		}
+	}
+	s.endCell(c, at, outcome, code)
+}
+
 // abortTurn ends the cells that have no output yet when their turn aborts (a
 // call waiting for approval never gets one). A yielded cell is not ended: its
 // process may keep running in the background.
 func (s *scanner) abortTurn(at time.Time) {
 	for _, c := range s.cells {
-		if !c.yielded && c.processID == "" {
+		if !c.yielded && c.pending == 0 {
 			s.endCell(c, at, transcript.TaskOutcomeKilled, nil)
 		}
 	}
@@ -212,7 +333,7 @@ func (s *scanner) task(line chatRolloutLine, ts time.Time) {
 			return
 		}
 		if strings.Contains(p.Input, execCall) {
-			command := execCommand(p.Input)
+			command := execTaskCommand(p.Input)
 			rec := &transcript.TaskRecord{
 				Kind:      transcript.TaskKindShell,
 				Label:     transcript.NewInFlightTool("exec_command", map[string]any{"cmd": command}).Label,
@@ -222,44 +343,17 @@ func (s *scanner) task(line chatRolloutLine, ts time.Time) {
 			c := &cell{callID: p.CallID, rec: rec, commands: strings.Count(p.Input, execCall)}
 			s.cells = append(s.cells, c)
 			s.byCall[p.CallID] = c
-		} else if strings.Count(p.Input, writeStdinCall) == 1 {
-			if m := sessionRE.FindStringSubmatch(p.Input); m != nil {
-				s.pollSession[p.CallID] = m[1]
-			}
+		}
+		if strings.Contains(p.Input, writeStdinCall) {
+			s.pollSession[p.CallID] = pollSessions(p.Input)
 		}
 	case "custom_tool_call_output":
-		out := parseCellOutput(p.Output)
-		if c := s.byCall[p.CallID]; c != nil {
-			if id, ok := out.cellID(); ok {
-				s.byCellID[id] = c
-				c.yielded = true
-				return
-			}
-			outcome, ended := out.scriptEnd()
-			if !ended {
-				return
-			}
-			code := out.exitCode()
-			if sid, ok := out.sessionID(); ok && code == nil {
-				s.bySession[sid] = c
-				c.processID = sid
-				return
-			}
-			if c.commands != 1 {
-				code = nil
-			}
-			s.endCell(c, ts, outcome, code)
-		} else if sid, ok := s.pollSession[p.CallID]; ok {
-			_, stillAlive := out.sessionID()
-			if code := out.exitCode(); code != nil && !stillAlive && s.bySession[sid] != nil {
-				s.endCell(s.bySession[sid], ts, "", code)
-			}
-		}
+		s.cellResult(p.CallID, parseCellOutput(p.Output), ts)
 	case "function_call":
 		switch p.Name {
 		case "wait":
-			if c := s.byCellID[waitCellID(p.Arguments)]; c != nil {
-				s.byWait[p.CallID] = c
+			if callID := s.byCellID[waitCellID(p.Arguments)]; callID != "" {
+				s.byWait[p.CallID] = callID
 			}
 		case "spawn_agent":
 			var a struct {
@@ -274,10 +368,8 @@ func (s *scanner) task(line chatRolloutLine, ts time.Time) {
 			s.agentWaits[p.CallID] = true
 		}
 	case "function_call_output":
-		if c := s.byWait[p.CallID]; c != nil {
-			if outcome, ended := parseCellOutput(p.Output).scriptEnd(); ended {
-				s.endCell(c, ts, outcome, nil)
-			}
+		if callID := s.byWait[p.CallID]; callID != "" {
+			s.cellResult(callID, parseCellOutput(p.Output), ts)
 		}
 		if s.agentWaits[p.CallID] {
 			s.agentsCompleted(p.Output, ts)
@@ -328,7 +420,21 @@ func (s *scanner) agentsCompleted(output json.RawMessage, at time.Time) {
 func (s *scanner) itemCompleted(it completedItem, startedAtMS int64, ts time.Time) {
 	switch it.Type {
 	case "CommandExecution":
-		if it.ExitCode == nil || len(it.Command) == 0 {
+		if it.ExitCode == nil {
+			return
+		}
+		if it.ProcessID != "" {
+			s.processEnds[it.ProcessID] = processEnd{at: ts, code: it.ExitCode}
+		}
+		if c := s.bySession[it.ProcessID]; c != nil {
+			if c.commands == 1 {
+				c.rec.OutputBytes = int64(len(it.AggregatedOutput))
+				c.rec.LastLine = lastOutputLine(it.AggregatedOutput)
+			}
+			s.endProcess(it.ProcessID, ts, "", it.ExitCode)
+			return
+		}
+		if len(it.Command) == 0 {
 			return
 		}
 		c := s.itemRow(it, startedAtMS, ts)
@@ -355,16 +461,9 @@ func (s *scanner) itemCompleted(it completedItem, startedAtMS int64, ts time.Tim
 }
 
 // itemRow finds the row a CommandExecution item ended. The item has no call id:
-// the process id matches a cell's returned session id exactly; otherwise the
-// last argv element matches the command of the latest-starting open row that
+// the last argv element matches the command of the latest-starting open row that
 // has no process id and started no later than a second after the item did.
 func (s *scanner) itemRow(it completedItem, startedAtMS int64, ts time.Time) *cell {
-	if c := s.bySession[it.ProcessID]; it.ProcessID != "" && c != nil {
-		if c.rec.End != nil || c.commands != 1 {
-			return nil
-		}
-		return c
-	}
 	latest := ts
 	if startedAtMS > 0 {
 		latest = time.UnixMilli(startedAtMS)
@@ -373,7 +472,7 @@ func (s *scanner) itemRow(it completedItem, startedAtMS int64, ts time.Time) *ce
 	command := it.Command[len(it.Command)-1]
 	var found *cell
 	for _, c := range s.cells {
-		if c.rec.End != nil || c.processID != "" || c.commands != 1 || c.rec.Command != command || c.rec.StartedAt.After(latest) {
+		if c.rec.End != nil || c.pending != 0 || c.commands != 1 || c.rec.Command != command || c.rec.StartedAt.After(latest) {
 			continue
 		}
 		if found == nil || !c.rec.StartedAt.Before(found.rec.StartedAt) {
@@ -399,7 +498,7 @@ func (s *scanner) inflight(line chatRolloutLine) {
 	case line.Type != "response_item" || p.CallID == "":
 	case p.Type == "function_call" || p.Type == "custom_tool_call":
 		if s.execShape && p.Type == "custom_tool_call" && p.Name == "exec" && strings.Contains(p.Input, execCall) {
-			s.calls = append(s.calls, openCall{p.CallID, transcript.NewInFlightTool("exec_command", map[string]any{"cmd": execCommand(p.Input)})})
+			s.calls = append(s.calls, openCall{p.CallID, transcript.NewInFlightTool("exec_command", map[string]any{"cmd": execTaskCommand(p.Input)})})
 			return
 		}
 		if s.execShape && p.Name == "wait" {
