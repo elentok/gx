@@ -10,6 +10,8 @@ const allowed = new Set(["ui/theme.ts", "dev/PrototypeSwitcher.css.ts"])
 const rawHex = /#(?!\d+[ ·])[0-9a-fA-F]{3,8}\b/
 const fontTokens = new Set(["condensed", "text", "mono", "inherit"])
 const fontFamilyValue = /font-?family\s*[:=]?\s*\{?\s*["'`]([^"'`]*)/gi
+// A "font-family" item on its own line of a property-name list: no value follows it.
+const listItemTail = /^,[ \t]*\n\s*$/
 // Chakra's built-in bg.* tokens are light-mode colors; this dark-only theme defines its own surfaces.
 const chakraBgToken = /["'`]bg\.[a-z]/
 
@@ -18,7 +20,7 @@ function violations(source: string): string[] {
   if (rawHex.test(source)) found.push("raw hex color")
   if (chakraBgToken.test(source)) found.push("chakra bg token")
   for (const m of source.matchAll(fontFamilyValue)) {
-    if (!fontTokens.has(m[1])) found.push("font-family literal")
+    if (!fontTokens.has(m[1]) && !listItemTail.test(m[1])) found.push("font-family literal")
   }
   return found
 }
@@ -60,6 +62,11 @@ describe("raw style guard", () => {
     ])
     expect(violations("const css = `font-family: 'Arial'`;")).toEqual(["font-family literal"])
     expect(violations('<Box fontFamily="Arial" />')).toEqual(["font-family literal"])
+  })
+
+  it("accepts font-family as an item of a property-name list", () => {
+    expect(violations('const names = [\n  "font-family",\n  "font-size",\n]')).toEqual([])
+    expect(violations('style.setProperty("font-family", "Arial")')).toEqual(["font-family literal"])
   })
 
   it("accepts token references", () => {
