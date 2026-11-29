@@ -1,10 +1,12 @@
 package fixturectl
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeRecord(t *testing.T, base, dir, body string) {
@@ -15,6 +17,43 @@ func writeRecord(t *testing.T, base, dir, body string) {
 	}
 	if err := os.WriteFile(filepath.Join(d, pidFileName), []byte(body), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestStopFixture_OwnerReceivesRequestWithoutSignal(t *testing.T) {
+	base := t.TempDir()
+	writeRecord(t, base, "gxf1", `{"pid":11,"scenario":"ready","worktree":"/w/mine","stop_file":true}`)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	stopWatch, err := WatchStop(ctx, filepath.Join(base, "gxf1"), cancel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(stopWatch)
+	signal := func(int) error {
+		t.Error("signalled a fixture that accepts file requests")
+		return nil
+	}
+	if err := stopFixture("11", "/w/other", []string{base}, signal); err == nil {
+		t.Fatal("another worktree requested a stop")
+	}
+	if _, err := os.Stat(filepath.Join(base, "gxf1", stopFileName)); !os.IsNotExist(err) {
+		t.Fatalf("stat after refused request = %v, want not exist", err)
+	}
+	if err := stopFixture("11", "/w/mine", []string{base}, signal); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-ctx.Done():
+	case <-time.After(3 * time.Second):
+		t.Fatal("fixture did not receive the stop request")
+	}
+	stopped := make(chan struct{})
+	go func() { stopWatch(); close(stopped) }()
+	select {
+	case <-stopped:
+	case <-time.After(3 * time.Second):
+		t.Fatal("fixture stop watcher failed to exit")
 	}
 }
 

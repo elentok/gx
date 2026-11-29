@@ -137,9 +137,7 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 
 	// Set before the child starts so the agent and its tests inherit it. A
 	// failure launches uncapped: the cap is a safety net, not a gate.
-	if err := ApplyProcCap(opts.ProcCap); err != nil {
-		slog.New(slog.NewJSONHandler(logFile, nil)).Warn("launching uncapped: cannot set process limit", "cap", opts.ProcCap, "err", err)
-	}
+	procCap := applyProcCap(opts.ProcCap, slog.New(slog.NewJSONHandler(logFile, nil)))
 
 	cols, rows := opts.size()
 	ptmx, tty, err := pty.Open()
@@ -182,6 +180,7 @@ func runHolder(dir string, h harness.Harness, opts HolderOptions, argv []string)
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = tty, tty, tty
 	cmd.Env = append(terminalEnv(os.Environ()), opts.Env...)
+	cmd.Env = append(cmd.Env, procCap)
 	// One dir, two readers (see SetAskDir below). The child reads it from its
 	// env so the ask hook can leave its marker in dir/ask-holds.
 	cmd.Env = append(cmd.Env, harness.AskHoldDirEnv+"="+dir)

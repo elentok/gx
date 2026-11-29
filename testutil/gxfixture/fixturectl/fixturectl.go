@@ -4,6 +4,7 @@
 package fixturectl
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,12 +14,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/fsnotify/fsnotify"
+
 	"github.com/elentok/gx/testutil/gxfixture/output"
 )
 
 const (
 	// pidFileName sits in the fixture's root dir while it runs.
 	pidFileName = "fixture.pid"
+	// stopFileName carries a shutdown request to the fixture that owns teardown.
+	stopFileName = "stop.request"
 	// outputFileName holds the fixture's output JSON, secrets included, from
 	// the moment its server answers until the root dir is removed.
 	outputFileName = "output.json"
@@ -34,17 +39,18 @@ type pidRecord struct {
 	PID      int    `json:"pid"`
 	Scenario string `json:"scenario"`
 	Worktree string `json:"worktree"`
+	StopFile bool   `json:"stop_file,omitempty"`
 	// root is the dir the record was read from.
 	root string
 }
 
 // WritePidFile records the fixture in its root dir and returns the remover.
-func WritePidFile(root, scenario string) (remove func(), err error) {
+func WritePidFile(root, scenario string, stopFile bool) (remove func(), err error) {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return nil, err
 	}
-	b, err := json.Marshal(pidRecord{PID: os.Getpid(), Scenario: scenario, Worktree: cwd})
+	b, err := json.Marshal(pidRecord{PID: os.Getpid(), Scenario: scenario, Worktree: cwd, StopFile: stopFile})
 	if err != nil {
 		return nil, err
 	}
@@ -105,19 +111,85 @@ func matches(verb, target, worktree string, roots []string) ([]pidRecord, error)
 	return ours, nil
 }
 
-// stopFixture sends SIGTERM (via signal) to every matching fixture.
+// stopFixture asks every matching fixture to shut down. Older fixtures only
+// understand SIGTERM.
 func stopFixture(target, worktree string, roots []string, signal func(pid int) error) error {
 	found, err := matches("stop", target, worktree, roots)
 	if err != nil {
 		return err
 	}
 	for _, r := range found {
+		if r.StopFile {
+			if err := requestStop(r.root); err != nil {
+				return fmt.Errorf("request stop for %s (pid %d): %w", r.Scenario, r.PID, err)
+			}
+			fmt.Printf("requested stop for %s (pid %d)\n", r.Scenario, r.PID)
+			continue
+		}
 		if err := signal(r.PID); err != nil {
 			return fmt.Errorf("stop pid %d: %w", r.PID, err)
 		}
 		fmt.Printf("stopped %s (pid %d)\n", r.Scenario, r.PID)
 	}
 	return nil
+}
+
+func requestStop(root string) error {
+	f, err := os.OpenFile(filepath.Join(root, stopFileName), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if os.IsExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// WatchStop cancels the fixture when a stop request arrives. The returned
+// function waits for the watcher to exit before the fixture removes its root.
+func WatchStop(ctx context.Context, root string, cancelFixture context.CancelFunc) (func(), error) {
+	watcher, err := fsnotify.NewWatcher()
+	if err != nil {
+		return nil, err
+	}
+	if err := watcher.Add(root); err != nil {
+		_ = watcher.Close()
+		return nil, err
+	}
+	path := filepath.Join(root, stopFileName)
+	ctx, cancelWatch := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer watcher.Close()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case event, ok := <-watcher.Events:
+				if !ok {
+					return
+				}
+				if event.Name != path || !event.Has(fsnotify.Create) {
+					continue
+				}
+			case _, ok := <-watcher.Errors:
+				if !ok {
+					return
+				}
+				// A lost event (such as queue overflow) can leave a request on disk.
+				if _, err := os.Stat(path); err != nil {
+					continue
+				}
+			}
+			cancelFixture()
+			return
+		}
+	}()
+	return func() {
+		cancelWatch()
+		<-done
+	}, nil
 }
 
 // findFixture returns the output of the one matching fixture. A fixture that is

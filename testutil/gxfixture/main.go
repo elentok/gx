@@ -22,7 +22,7 @@
 // --shape <all|multi|wide-long|screen> picks the held question of the option-preview scenario (default all).
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
-// `gxfixture stop <scenario|pid>` sends SIGTERM to a fixture started from the same worktree and refuses another worktree's.
+// `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
 // `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
 // `gxfixture replace-question <scenario|pid> <project:epic/NN>` finds such a fixture the way `open` does,
 // answers that ticket's open question, asks a new one and tells the server, so an open page changes at once.
@@ -153,7 +153,11 @@ func run(args []string) (err error) {
 	if root, err = filepath.EvalSymlinks(root); err != nil {
 		return err
 	}
-	removePid, err := fixturectl.WritePidFile(root, o.scenario)
+	stopWatch, watchErr := fixturectl.WatchStop(ctx, root, stop)
+	if watchErr == nil {
+		defer stopWatch()
+	}
+	removePid, err := fixturectl.WritePidFile(root, o.scenario, watchErr == nil)
 	if err != nil {
 		return err
 	}
