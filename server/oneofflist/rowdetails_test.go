@@ -71,9 +71,17 @@ func TestOneOffList_SecondLines(t *testing.T) {
 		{"09", servertest.TicketOpts{Status: "cancelled", Result: result}, "Shipped it."},
 		{"10", servertest.TicketOpts{Status: "draft", Result: result}, "Shipped it."},
 		{"11", servertest.TicketOpts{Status: "done"}, ""},
+		// A repair pause with no legacy heading reads its log event.
+		{"14", repair, "Merge conflict in blocked_by.go"},
+		// With no reason text at all the row names the pause reason.
+		{"15", repair, schema.PauseIterationError.Label()},
 	}
 	for _, c := range cases {
 		write(t, store, "proj", tickets.OneOffsEpic, c.id, c.opts)
+	}
+	logged := ticketlog.LogEvent{Type: ticketlog.EventPauseRepair, By: "gx", Reason: "Merge conflict in blocked_by.go"}
+	if _, err := ticketlog.AppendLog(issuePath(store, "14"), logged); err != nil {
+		t.Fatal(err)
 	}
 	ask(t, issuePath(store, "01"), "Which colour?")
 	for _, id := range []string{"02", "03"} {

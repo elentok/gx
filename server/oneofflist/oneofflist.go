@@ -142,6 +142,9 @@ func (l *Lister) row(addr tickets.Address, e entry) wirelist.OneOffListRow {
 	case wirelist.OneOffListStatusNeedsYou:
 		// Empty for a claimed ticket, so a permission-only row has no second line.
 		row.SecondLine = ticketlog.PauseDetail(e.epic, t)
+		if row.SecondLine == "" && e.epic.RenderedStatus(t) == tickets.StatusPausedRepair {
+			row.SecondLine = t.PauseReason.Label()
+		}
 		return row
 	case wirelist.OneOffListStatusRunning:
 		row.ClaimedAt = t.ClaimedAt
