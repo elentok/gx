@@ -10,8 +10,8 @@ type StoreEpic struct {
 	Epic     tickets.Epic
 }
 
-// backfillEpics calls step on every non-map epic of the project at root, live
-// and archived, and collects the changes it reports (also on error, so a
+// backfillEpics calls step on every non-map epic of the project at root, live,
+// archived and aged-out (see tickets.AgedOutEpics), and collects the changes it reports (also on error, so a
 // partial run still reports what it wrote). step may fill in the epic's
 // tickets in memory for the steps that follow it on the same epic.
 func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.MigrationChange, error)) ([]tickets.MigrationChange, error) {
@@ -23,8 +23,12 @@ func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.Migrati
 	if err != nil {
 		return nil, err
 	}
+	aged, err := tickets.AgedOutEpics(root)
+	if err != nil {
+		return nil, err
+	}
 	var changes []tickets.MigrationChange
-	for _, epics := range [][]tickets.Epic{live, archived} {
+	for _, epics := range [][]tickets.Epic{live, archived, aged} {
 		for i := range epics {
 			if epics[i].IsMap {
 				continue
@@ -41,8 +45,8 @@ func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.Migrati
 
 // LoadStoreEpics returns every epic of every project in the ticket store:
 // live epics (which include follow-ups-archived and one-offs-archived, being
-// ordinary epic directories) and each project's ".archive/" epics. Unlike the
-// listing walkers, it hides nothing.
+// ordinary epic directories), each project's ".archive/" epics and its aged-out
+// one-offs. Unlike the listing walkers, it hides nothing.
 func LoadStoreEpics(storePath string) ([]StoreEpic, error) {
 	dirs, err := tickets.ProjectDirs(storePath)
 	if err != nil {
@@ -64,6 +68,13 @@ func LoadStoreEpics(storePath string) ([]StoreEpic, error) {
 		}
 		for _, e := range archived {
 			out = append(out, StoreEpic{Project: project, Archived: true, Epic: e})
+		}
+		aged, err := tickets.AgedOutEpics(dir)
+		if err != nil {
+			return nil, err
+		}
+		for _, e := range aged {
+			out = append(out, StoreEpic{Project: project, Epic: e})
 		}
 	}
 	return out, nil

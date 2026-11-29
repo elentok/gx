@@ -63,6 +63,26 @@ func ListAgedOut(projectDir string) ([]AgedOutTicket, error) {
 	return out, nil
 }
 
+// AgedOutEpics is the project's aged-out one-offs as one epic per source epic,
+// across months, named like the source. It has no Path, HasTicketMD or map
+// kind, so nothing writes an epic file for it.
+func AgedOutEpics(projectDir string) ([]Epic, error) {
+	all, err := ListAgedOut(projectDir)
+	var out []Epic
+	for _, source := range []string{OneOffsEpic, ArchivedOneOffsEpic} {
+		epic := Epic{Name: source}
+		for _, a := range all {
+			if a.Source == source {
+				epic.Tickets = append(epic.Tickets, a.Ticket)
+			}
+		}
+		if len(epic.Tickets) > 0 {
+			out = append(out, epic)
+		}
+	}
+	return out, err
+}
+
 // FindAgedOut returns every aged-out one-off whose current address is ticket id
 // of the source epic.
 func FindAgedOut(projectDir, source, id string) ([]AgedOutTicket, error) {

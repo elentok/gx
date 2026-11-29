@@ -3,17 +3,23 @@ package stats_test
 import (
 	"encoding/json"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/rest"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tokenledger"
@@ -85,6 +91,52 @@ func statsStore(t *testing.T, setup func(store string)) (get func(query string) 
 			t.Fatalf("body %q: %v", body, err)
 		}
 		return s
+	}
+}
+
+func TestStats_AgingOutOneOffsChangesNoNumber(t *testing.T) {
+	t.Parallel()
+	var store string
+	get := statsStore(t, func(dir string) {
+		store = dir
+		rigs.WriteProjectEpic(t, dir, "proj", "loop", "---\nstatus: open\n---\n", nil)
+		// Finished too recently for the server's own sweep, which runs on the real clock.
+		done := servertest.TicketOpts{
+			Type: "prompt", Status: "done", CreatedAt: statsStamp(6), DoneAt: statsStamp(5),
+			TotalTokens: 100, ActualCost: 1.5,
+		}
+		servertest.WriteTicketWith(t, dir, "proj", "one-offs", "01", "a", done)
+		servertest.WriteTicketWith(t, dir, "proj", "one-offs-archived", "01", "b", done)
+		cancelled := servertest.TicketOpts{
+			Type: "prompt", Status: "cancelled", CreatedAt: statsStamp(6), CancelledAt: statsStamp(4),
+			OriginalAddress: "proj:follow-ups/01",
+		}
+		servertest.WriteTicketWith(t, dir, "proj", "one-offs", "02", "c", cancelled)
+	})
+	before := get("?range=30")
+	if n := statsAt(t, before, before.Throughput.TicketsMerged, 5); n != 2 {
+		t.Fatalf("tickets merged before the sweep = %d, want 2", n)
+	}
+
+	log := slog.New(slog.DiscardHandler)
+	reg, _, err := runs.Open(t.TempDir(), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue.NewOneOffs(queue.OneOffsDeps{
+		Queue:       &queue.Queue{},
+		Index:       index.New(store, broker.New(16), log),
+		Registry:    reg,
+		Log:         log,
+		TicketStore: store,
+	}).SweepAt(statsNoon(0).AddDate(0, 0, 40))
+	left, err := filepath.Glob(filepath.Join(store, "proj", "one-offs*", "issues", "*.md"))
+	if err != nil || len(left) != 0 {
+		t.Fatalf("live one-offs after the sweep = %v (err %v), want none", left, err)
+	}
+
+	if after := get("?range=30"); !reflect.DeepEqual(after, before) {
+		t.Errorf("stats changed by the age-out:\nbefore %+v\nafter  %+v", before, after)
 	}
 }
 

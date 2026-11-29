@@ -37,23 +37,31 @@ type lastRow struct {
 }
 
 // LastRuns is the Schedule's newest ten runs: its One-offs from every machine
-// sharing the store (live and archived) plus the skips this machine logged.
+// sharing the store (live, archived and aged out) plus the skips this machine
+// logged.
 func LastRuns(ticketStore string, st *State, k Key, lateLimitHours float64) ([]ops.ScheduleRun, error) {
-	live, archived, err := tickets.LoadOneOffs(filepath.Join(ticketStore, k.Project))
+	dir := filepath.Join(ticketStore, k.Project)
+	live, archived, err := tickets.LoadOneOffs(dir)
+	if err != nil {
+		return nil, err
+	}
+	aged, err := tickets.AgedOutEpics(dir)
 	if err != nil {
 		return nil, err
 	}
 	prefix := DedupeKey(k, "")
 	var rows []lastRow
-	for _, e := range []struct {
-		epic string
-		tks  []tickets.Ticket
-	}{{tickets.OneOffsEpic, live.Tickets}, {tickets.ArchivedOneOffsEpic, archived.Tickets}} {
-		for _, t := range e.tks {
+	add := func(epic string, tks []tickets.Ticket) {
+		for _, t := range tks {
 			if strings.HasPrefix(t.Unique, prefix) {
-				rows = append(rows, oneOffRow(k.Project, e.epic, t))
+				rows = append(rows, oneOffRow(k.Project, epic, t))
 			}
 		}
+	}
+	add(tickets.OneOffsEpic, live.Tickets)
+	add(tickets.ArchivedOneOffsEpic, archived.Tickets)
+	for _, e := range aged {
+		add(e.Name, e.Tickets)
 	}
 	for _, sk := range st.Skips(k) {
 		rows = append(rows, lastRow{

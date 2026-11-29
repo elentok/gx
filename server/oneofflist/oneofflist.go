@@ -82,15 +82,11 @@ func (l *Lister) entries(project, dir string) ([]entry, error) {
 			out = append(out, entry{e, t})
 		}
 	}
-	aged, err := tickets.ListAgedOut(dir)
-	agedEpics := map[string]tickets.Epic{}
-	for _, a := range aged {
-		e := agedEpics[a.Source]
-		e.Name, e.Tickets = a.Source, append(e.Tickets, a.Ticket)
-		agedEpics[a.Source] = e
-	}
-	for _, a := range aged {
-		out = append(out, entry{agedEpics[a.Source], a.Ticket})
+	aged, err := tickets.AgedOutEpics(dir)
+	for _, e := range aged {
+		for _, t := range e.Tickets {
+			out = append(out, entry{e, t})
+		}
 	}
 	return out, err
 }

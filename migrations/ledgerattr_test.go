@@ -11,8 +11,9 @@ import (
 	"github.com/elentok/gx/tokenledger"
 )
 
-// attrStore is project "proj" with a ticket in a queue epic, one in one-offs
-// and one in a map epic, under an isolated data dir.
+// attrStore is project "proj" with a ticket in a queue epic, one in one-offs,
+// one aged out of each one-offs epic and one in a map epic, under an isolated
+// data dir.
 func attrStore(t *testing.T) (config.Dirs, string, string) {
 	t.Helper()
 	home := t.TempDir()
@@ -29,6 +30,8 @@ func attrStore(t *testing.T) (config.Dirs, string, string) {
 	testutil.WriteFile(t, root, "project.json", `{}`)
 	testutil.WriteFile(t, root, "queued/issues/01-a.md", ticket("q1"))
 	testutil.WriteFile(t, root, "one-offs/issues/01-b.md", ticket("o1"))
+	testutil.WriteFile(t, root, ".aged-out/2026-01/one-offs/issues/02-d.md", ticket("aged"))
+	testutil.WriteFile(t, root, ".aged-out/2025-12/one-offs-archived/issues/01-e.md", ticket("aged-archived"))
 	testutil.WriteFile(t, root, "mapped/ticket.md", "---\nstatus: open\nkind: map\n---\n")
 	testutil.WriteFile(t, root, "mapped/issues/01-c.md", "---\nid: \"01\"\nstatus: done\ntype: grilling\nsession_ids: [m1]\n---\nBody.\n")
 	data, err := dirs.DataDir()
@@ -59,6 +62,7 @@ func TestAttributeGroupSources(t *testing.T) {
 	}
 	want := map[string]string{
 		"q1": tokenledger.GroupQueue, "o1": tokenledger.GroupOneOff, "m1": tokenledger.GroupDesign,
+		"aged": tokenledger.GroupOneOff, "aged-archived": tokenledger.GroupOneOff,
 		"d1": tokenledger.GroupDesign, "meta-design": tokenledger.GroupDesign, "meta-triage": tokenledger.GroupTriage, "x1": tokenledger.GroupOther,
 	}
 	for id, group := range want {

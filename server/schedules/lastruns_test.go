@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/tickets"
 )
 
 func ts(h, m, s int) string { return at(h, m).Add(time.Duration(s) * time.Second).Format(time.RFC3339) }
@@ -121,6 +123,45 @@ func TestLastRuns_TwoMachinesShareOneOffsButNotSkips(t *testing.T) {
 	}
 	if len(got) != 3 || got[0].Status != ops.ScheduleRunStatusSkipped {
 		t.Errorf("machine b rows = %+v, want its skip first then both One-offs", got)
+	}
+}
+
+// ageOut moves a seeded one-off into the aged-out folder, as the sweep does.
+func (r *rig) ageOut(t *testing.T, epic, id string) {
+	t.Helper()
+	project := filepath.Join(r.h.TicketStore, "proj")
+	name := id + "-run" + id + ".md"
+	dst := tickets.AgedOutPath(project, at(9, 0), epic, name)
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(project, epic, "issues", name), dst); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLastRuns_AgedOutRunsKeepTheirPlaceAddressAndResult(t *testing.T) {
+	t.Parallel()
+	r := start(t, 2, "09:00")
+	r.seed(t, "one-offs", "01", "m1", servertest.TicketOpts{Status: "done", ScheduledFor: ts(11, 0, 0)})
+	r.seed(t, "one-offs", "02", "m1", servertest.TicketOpts{Status: "done", ScheduledFor: ts(10, 0, 0), Result: "Aged live."})
+	r.seed(t, "one-offs-archived", "03", "m1", servertest.TicketOpts{Status: "cancelled", ScheduledFor: ts(8, 0, 0), Result: "Aged archived."})
+	r.seed(t, "one-offs", "04", "m1", servertest.TicketOpts{Status: "done", ScheduledFor: ts(9, 0, 0)})
+	r.ageOut(t, "one-offs", "02")
+	r.ageOut(t, "one-offs-archived", "03")
+
+	var got []string
+	for _, row := range r.lastRuns(t) {
+		got = append(got, fmt.Sprintf("%s %s %q", row.Address, row.Status, row.Result))
+	}
+	want := []string{
+		`proj:one-offs/01 finished ""`,
+		`proj:one-offs/02 finished "Aged live."`,
+		`proj:one-offs/04 finished ""`,
+		`proj:one-offs-archived/03 cancelled "Aged archived."`,
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
 	}
 }
 

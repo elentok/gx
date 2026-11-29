@@ -166,7 +166,11 @@ func attributeTickets(root, project string, set func(id, group, proj, h string))
 	if err != nil {
 		return err
 	}
-	for _, epics := range [][]tickets.Epic{live, archived} {
+	aged, err := tickets.AgedOutEpics(root)
+	if err != nil {
+		return err
+	}
+	for _, epics := range [][]tickets.Epic{live, archived, aged} {
 		for _, epic := range epics {
 			group := tokenledger.GroupQueue
 			switch {
