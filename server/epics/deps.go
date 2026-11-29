@@ -7,7 +7,6 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
-	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/settings"
@@ -28,19 +27,9 @@ type Projects interface {
 	LaunchHarness(project string) string
 }
 
-// Chat finds a ticket's pty directory.
-type Chat interface {
-	TicketPtyDir(addr tickets.Address) (string, bool)
-}
-
 // Settings is the live settings snapshot.
 type Settings interface {
 	Load() *settings.Settings
-}
-
-// Writer finds a ticket by address.
-type Writer interface {
-	FindTicket(address string) (queue.TicketRef, bool, error)
 }
 
 // Runs knows when a run started and which launch step it is in.
@@ -49,11 +38,6 @@ type Runs interface {
 	HolderUnreachableOf(address string) bool
 	LaunchStepOf(address string) (label string, position, total int)
 	Has(address string) bool
-}
-
-// History reads a ticket's event history.
-type History interface {
-	ReadHistory(addr tickets.Address) ([]runlog.Event, error)
 }
 
 // Queue is the ralph-loop queue as the read models see it.
@@ -94,21 +78,14 @@ type Deps struct {
 
 	Harness  Harness
 	Projects Projects
-	Chat     Chat
 	Settings Settings
-	Writer   Writer
 	Runs     Runs
-	History  History
 	Queue    Queue
 	Pauses   Pauses
 	Sessions Sessions
 
 	// Diff may be nil, which leaves an unmerged epic without View diff.
 	Diff DiffRefs
-
-	// WorktreeDir is where the project's iteration worktrees live; "" when the
-	// project has none. Nil leaves HasWorktree unset.
-	WorktreeDir func(project string) string
 
 	Workspaces Workspaces
 
@@ -130,13 +107,8 @@ type Deps struct {
 	PRActivity func(root queue.RootRef, e tickets.Epic) []wire.PRActivityEntry
 	// PRCIFix is the newest Try again time (ci-fix attempts count from it) and
 	// the configured attempts per check. Nil means no reset and the default cap.
-	PRCIFix           func(e tickets.Epic) (since time.Time, perCheck int)
-	CheckWaitingLabel func(address string) string
-	AgentGone         func(address string) (bool, error)
-	LiveTask          func(address string) (BackgroundTask, error)
-	TaskCard          func(address string) (*wire.BackgroundTaskCard, error)
-	AmbiguousBlockers func(addr tickets.Address) []string
-	DesignUncharted   func(epicAddr string, e tickets.Epic) (bool, error)
+	PRCIFix         func(e tickets.Epic) (since time.Time, perCheck int)
+	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
 	// Rescan re-reads the ticket store so open pages follow a write. May be nil.
 	Rescan func()
 }

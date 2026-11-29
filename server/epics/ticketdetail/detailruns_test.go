@@ -1,4 +1,4 @@
-package epics_test
+package ticketdetail_test
 
 import (
 	"os"

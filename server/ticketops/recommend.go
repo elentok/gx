@@ -37,7 +37,7 @@ func (o *Ops) Recommend(req wire.QueueRequest, qc queue.Ctx) (wire.QueueResult, 
 		if err != nil {
 			return wire.QueueResult{}, err
 		}
-		actions, err := o.d.Epics.DetailFor(ref.Addr.String(), t, ticketlog.Rounds(evs), nil)
+		actions, err := o.d.Detail.DetailFor(ref.Addr.String(), t, ticketlog.Rounds(evs), nil)
 		if err != nil {
 			return wire.QueueResult{}, err
 		}

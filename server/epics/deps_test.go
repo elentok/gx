@@ -13,13 +13,11 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
-	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
-	"github.com/elentok/gx/tickets/schema"
 )
 
 // The fakes below stand in for the epics.Deps interfaces, so the read models run
@@ -36,16 +34,6 @@ type fakeQueue struct{ items []wire.QueueItem }
 
 func (f fakeQueue) List() []wire.QueueItem      { return f.items }
 func (fakeQueue) RootQueued(queue.RootRef) bool { return false }
-
-type fakeHistory struct{ err error }
-
-func (f fakeHistory) ReadHistory(tickets.Address) ([]runlog.Event, error) { return nil, f.err }
-
-type fakeWriter struct{}
-
-func (fakeWriter) FindTicket(string) (queue.TicketRef, bool, error) {
-	return queue.TicketRef{}, false, nil
-}
 
 type fakeSettings struct{ recentlyFinished int }
 
@@ -88,20 +76,13 @@ type fakePauses struct{}
 
 func (fakePauses) State(string) string { return "" }
 
-type fakeChat struct{}
-
-func (fakeChat) TicketPtyDir(tickets.Address) (string, bool) { return "", false }
-
 func fakeEpics() Deps {
 	return Deps{
 		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
 		Harness:     fakeHarness{},
 		Projects:    &fakeProjects{},
-		Chat:        fakeChat{},
 		Settings:    fakeSettings{},
-		Writer:      fakeWriter{},
 		Runs:        fakeRuns{},
-		History:     fakeHistory{},
 		Queue:       fakeQueue{},
 		Pauses:      fakePauses{},
 		Sessions:    fakeSessions{},
@@ -136,25 +117,6 @@ func TestEpicsDeps_QueueIndexReadsTheQueueFake(t *testing.T) {
 	q := s.newQueueIndex()
 	if got := q.slot(queueKey(tickets.Address{Project: "p", Epic: "f", ID: "1"})); got != 2 {
 		t.Fatalf("slot of the second queued epic = %d, want 2", got)
-	}
-}
-
-func TestEpicsDeps_TicketRunsReturnsTheHistoryError(t *testing.T) {
-	d := fakeEpics()
-	want := errors.New("history unreadable")
-	d.History = fakeHistory{err: want}
-	s := New(d)
-	if _, err := s.ticketRuns(queue.TicketRef{}, schema.Ticket{}, nil, time.Time{}); !errors.Is(err, want) {
-		t.Fatalf("err = %v, want %v", err, want)
-	}
-}
-
-func TestEpicsDeps_DetailAnswers404WhenTheWriterFindsNothing(t *testing.T) {
-	s := New(fakeEpics())
-	rec := httptest.NewRecorder()
-	s.Detail(rec, httptest.NewRequest(http.MethodGet, "/v1/detail?address=p:e/01", nil))
-	if rec.Code != http.StatusNotFound {
-		t.Fatalf("status = %d, want 404", rec.Code)
 	}
 }
 

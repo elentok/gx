@@ -7,7 +7,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-// Routes lists the ticket-detail and epic read endpoints. The getter is called
+// Routes lists the epic read endpoints. The getter is called
 // per request, so a route can be listed before its Epics is built.
 func Routes(get func() *Epics) []wire.Route {
 	read := func(pattern string, do func(*Epics, http.ResponseWriter, *http.Request)) wire.Route {
@@ -18,7 +18,6 @@ func Routes(get func() *Epics) []wire.Route {
 		}
 	}
 	return []wire.Route{
-		read("GET /v1/tickets/detail", (*Epics).Detail),
 		read("GET /v1/epics", (*Epics).EpicList),
 		read("GET /v1/backlog", (*Epics).Backlog),
 		read("GET /v1/initiatives", (*Epics).Initiatives),

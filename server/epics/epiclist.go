@@ -323,7 +323,7 @@ func (s *Epics) epicListRow(project string, e tickets.Epic, qidx queueIndex) wir
 			if e.RenderedStatus(t) != tickets.StatusClaimed {
 				continue
 			}
-			if row.LaunchStep = launchStep(s.Runs, root.TicketAddress(t.DisplayNumber())); row.LaunchStep != (wire.LaunchStep{}) {
+			if row.LaunchStep = LaunchStep(s.Runs, root.TicketAddress(t.DisplayNumber())); row.LaunchStep != (wire.LaunchStep{}) {
 				break
 			}
 		}

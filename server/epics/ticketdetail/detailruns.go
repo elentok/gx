@@ -1,4 +1,4 @@
-package epics
+package ticketdetail
 
 import (
 	"os"
@@ -165,7 +165,7 @@ func runEnd(ev runlog.Event) string {
 }
 
 // ticketRuns reads the ticket's run lines from its epic's run log.
-func (s *Epics) ticketRuns(ref queue.TicketRef, t schema.Ticket, log []ticketlog.LogEvent, statusWrittenAt time.Time) ([]wire.DetailRun, error) {
+func (s *Details) ticketRuns(ref queue.TicketRef, t schema.Ticket, log []ticketlog.LogEvent, statusWrittenAt time.Time) ([]wire.DetailRun, error) {
 	evs, err := s.History.ReadHistory(ref.Addr)
 	if err != nil {
 		return nil, err

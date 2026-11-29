@@ -1,21 +1,22 @@
-package epics
+package ticketdetail
 
 import (
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/tickets"
 )
 
-func (s *Epics) detailStats(ref queue.TicketRef) *wire.DetailStats {
+func (s *Details) detailStats(ref queue.TicketRef) *wire.DetailStats {
 	t := ref.Ticket
 	st := &wire.DetailStats{Elapsed: t.ElapsedTime, Cost: t.ActualCost, HadCodex: t.HadCodex, ContextWindow: t.ActualContextWindow}
 	if at, ok := s.Runs.StartedAtOf(ref.Addr.String()); ok && ref.Epic.RenderedStatus(t) == tickets.StatusClaimed {
 		st.ClaimedAt = at
-		st.LaunchStep = launchStep(s.Runs, ref.Addr.String())
+		st.LaunchStep = epics.LaunchStep(s.Runs, ref.Addr.String())
 		st.HolderUnreachable = s.Runs.HolderUnreachableOf(ref.Addr.String())
 	}
 	return st

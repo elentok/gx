@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
+	"github.com/elentok/gx/server/epics/ticketdetail"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/index"
@@ -86,6 +87,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		ticketwrite.Routes(func() *ticketwrite.Writer { return s.writer }),
 		ticketops.Routes(func() *ticketops.Ops { return s.ops }),
 		srvrecovery.Routes(func() *srvrecovery.Recovery { return s.recovery }),
+		ticketdetail.Routes(func() *ticketdetail.Details { return s.detail }),
 		epics.Routes(func() *epics.Epics { return s.epics }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),

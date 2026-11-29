@@ -331,3 +331,8 @@ func applyViewDiff(d *wire.ViewDiff, v viewDiff) {
 		d.DiffBase, d.DiffTip = v.Base, v.Tip
 	}
 }
+
+// FillViewDiff sets d to the View diff part of e.
+func (s *Epics) FillViewDiff(d *wire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic) {
+	applyViewDiff(d, s.viewDiffOf(project, all, e))
+}

@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server/epics"
+	"github.com/elentok/gx/server/epics/ticketdetail"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -42,16 +43,12 @@ func (s *Server) epicsDeps() epics.Deps {
 		ProjectCache: s.idx.ProjectCache(),
 		Harness:      s.harness,
 		Projects:     s.projects,
-		Chat:         s.sessionChat,
 		Settings:     &s.settings,
-		Writer:       s.writer,
 		Runs:         s.registry,
-		History:      s.idx,
 		Queue:        s.queue,
 		Pauses:       &s.pauseHold,
 		Sessions:     s.sessions,
 		Diff:         epicDiffRefs{s},
-		WorktreeDir:  s.projects.WorktreeDir,
 
 		Workspaces: s.workspaces,
 		Seen:       epics.OpenSeen(s.cfg.StateDir),
@@ -67,14 +64,30 @@ func (s *Server) epicsDeps() epics.Deps {
 			perCheck, _ := prWatchHost{s}.CIFixCaps()
 			return since, perCheck
 		},
+		DesignUncharted: s.designs.Uncharted,
+	}
+}
+
+// ticketDetailDeps wires the ticket detail to the root, late-bound as in
+// epicsDeps.
+func ticketDetailDeps(s *Server) ticketdetail.Deps {
+	return ticketdetail.Deps{
+		Epics:       s.epics,
+		Projects:    s.projects,
+		Chat:        s.sessionChat,
+		Settings:    &s.settings,
+		Writer:      s.writer,
+		Runs:        s.registry,
+		History:     s.idx,
+		WorktreeDir: s.projects.WorktreeDir,
+
 		CheckWaitingLabel: func(address string) string { return s.explain.CheckWaitingLabel(address) },
 		AgentGone:         func(address string) (bool, error) { return s.ops.AgentGone(address) },
-		LiveTask: func(address string) (epics.BackgroundTask, error) {
+		LiveTask: func(address string) (ticketdetail.BackgroundTask, error) {
 			live, stoppable, err := s.ops.LiveTask(address)
-			return epics.BackgroundTask{Live: live, Stoppable: stoppable}, err
+			return ticketdetail.BackgroundTask{Live: live, Stoppable: stoppable}, err
 		},
 		TaskCard:          func(address string) (*wire.BackgroundTaskCard, error) { return s.ops.TaskCard(address) },
 		AmbiguousBlockers: func(addr tickets.Address) []string { return s.ops.AmbiguousBlockers(addr) },
-		DesignUncharted:   s.designs.Uncharted,
 	}
 }

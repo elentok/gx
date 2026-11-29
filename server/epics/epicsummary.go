@@ -4,6 +4,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/ticketwrite"
@@ -40,7 +42,7 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 		sum := summarizeEpic(root, projEpics[i], s.Delivery(root.Project), s.Runs.StartedAtOf, recoveryOf, queue.ReadLogLenient)
 		for j := range sum.Active {
 			sum.Active[j].NeedsApproval = s.needsApproval(sum.Active[j].Address)
-			sum.Active[j].LaunchStep = launchStep(s.Runs, sum.Active[j].Address)
+			sum.Active[j].LaunchStep = LaunchStep(s.Runs, sum.Active[j].Address)
 		}
 		sum.Blockers = s.blockersOf(root.Project, projEpics[i], epicsByName(projEpics))
 		sum.Verdict, sum.VerdictReason = capLine(s.CapHeld, root, projEpics[i], sum.State == wire.EpicStateWaiting || sum.State == wire.EpicStateRunning)
@@ -49,8 +51,8 @@ func (s *Epics) EpicSummaries(all []wire.TicketInfo) []wire.EpicSummary {
 	return out
 }
 
-// launchStep is the wire form of the step the run at address is launching in.
-func launchStep(runs Runs, address string) wire.LaunchStep {
+// LaunchStep is the wire form of the step the run at address is launching in.
+func LaunchStep(runs Runs, address string) wire.LaunchStep {
 	label, position, total := runs.LaunchStepOf(address)
 	return wire.LaunchStep{Label: label, Position: position, Total: total}
 }
@@ -77,6 +79,36 @@ func (s *Epics) needsApproval(address string) bool {
 	}
 	card, err := s.PermissionCard(addr)
 	return err == nil && card != nil
+}
+
+const permissionHint = "gx cannot approve this prompt."
+
+// PermissionCard is the pending prompt of addr's live agent, or nil. It reads
+// the runner's status, so it runs only when a detail or a snapshot is built.
+// A prompt the web cannot approve (an unnamed dialog, a tool that needs a
+// real answer) gets a card with a hint and no request ID. A Codex prompt gets
+// neither: the web offers only the screen, where the person answers it.
+func (s *Epics) PermissionCard(addr tickets.Address) (*wire.PermissionCard, error) {
+	runner, sess, ok, err := s.Harness.LiveSession(addr)
+	if err != nil || !ok {
+		return nil, err
+	}
+	st, err := runner.Status(sess)
+	if err != nil || st.State != agentrunner.StateBlocked {
+		return nil, nil
+	}
+	p := st.Pending
+	card := &wire.PermissionCard{Description: st.BlockedReason}
+	if p != nil {
+		card = &wire.PermissionCard{RequestID: p.ID, Tool: p.Tool, Input: string(p.Input), Description: p.Description}
+	}
+	switch {
+	case s.Harness.AgentOf(addr) == agent.AgentCodex:
+		card.RequestID = ""
+	case p == nil || p.NotApprovable:
+		card.RequestID, card.Hint = "", permissionHint
+	}
+	return card, nil
 }
 
 // summarizeEpic applies the state rules, first match wins. A claimed ticket

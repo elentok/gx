@@ -15,6 +15,24 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
+// resumeBesideAnswerLabel names Resume when the person could answer instead.
+const resumeBesideAnswerLabel = "Resume without answering"
+
+// ActionInfo looks up each action's label and tooltip.
+func ActionInfo(actions []string) map[string]wire.ActionInfo {
+	out := make(map[string]wire.ActionInfo, len(actions))
+	for _, a := range actions {
+		if v, ok := schema.VerbOfWord(a); ok {
+			out[a] = wire.ActionInfo{Label: v.Label(), Tooltip: v.Tooltip()}
+		}
+	}
+	if info, ok := out[wire.ActionResume]; ok && slices.Contains(actions, wire.ActionAnswer) {
+		info.Label = resumeBesideAnswerLabel
+		out[wire.ActionResume] = info
+	}
+	return out
+}
+
 // mergeBlockActions is the verbs the pause-to-verb table lists for a blocked
 // merge's kind.
 func mergeBlockActions(kind string) []string {
@@ -93,7 +111,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 	if EpicMergeBlocked(e) {
 		d.MergeBlockKind, d.MergeBlockReason, d.MergeBlockFiles = e.MergeBlockKind, e.MergeBlockReason, e.MergeBlockFiles
 		d.Actions = mergeBlockActions(e.MergeBlockKind)
-		d.ActionInfo = actionInfo(d.Actions)
+		d.ActionInfo = ActionInfo(d.Actions)
 	}
 	for i, t := range e.Tickets {
 		s.decorateRow(&d.Rows[i], root, e, t)
@@ -218,7 +236,7 @@ func (s *Epics) decorateRow(row *wire.EpicDetailRow, root queue.RootRef, e ticke
 	row.HarnessLabel = s.Harness.LabelFor(tickets.Address{Project: root.Project, Epic: root.Epic, ID: t.DisplayNumber()}, t.Agent, row.RenderedStatus)
 	if at, ok := s.Runs.StartedAtOf(row.Address); ok && status == tickets.StatusClaimed {
 		row.ClaimedAt = at
-		row.LaunchStep = launchStep(s.Runs, row.Address)
+		row.LaunchStep = LaunchStep(s.Runs, row.Address)
 		row.HolderUnreachable = s.Runs.HolderUnreachableOf(row.Address)
 	}
 	evs := queue.ReadLogLenient(t)

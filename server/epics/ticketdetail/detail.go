@@ -1,4 +1,4 @@
-package epics
+package ticketdetail
 
 import (
 	"net/http"
@@ -6,9 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/elentok/gx/agentrunner"
-	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -30,28 +29,8 @@ func hasIterationWorktree(worktreeDir func(project string) string, ref queue.Tic
 	return err == nil
 }
 
-// resumeBesideAnswerLabel names Resume when the person could answer instead.
-const resumeBesideAnswerLabel = "Resume without answering"
-
-// actionInfo looks up each action's label and tooltip.
-func actionInfo(actions []string) map[string]wire.ActionInfo {
-	out := make(map[string]wire.ActionInfo, len(actions))
-	for _, a := range actions {
-		if v, ok := schema.VerbOfWord(a); ok {
-			out[a] = wire.ActionInfo{Label: v.Label(), Tooltip: v.Tooltip()}
-		}
-	}
-	if info, ok := out[wire.ActionResume]; ok && slices.Contains(actions, wire.ActionAnswer) {
-		info.Label = resumeBesideAnswerLabel
-		out[wire.ActionResume] = info
-	}
-	return out
-}
-
-const permissionHint = "gx cannot approve this prompt."
-
 // Detail serves one ticket's detail.
-func (s *Epics) Detail(w http.ResponseWriter, r *http.Request) {
+func (s *Details) Detail(w http.ResponseWriter, r *http.Request) {
 	address := r.URL.Query().Get("address")
 	// A malformed address is a ticket nobody has, the same as an unknown one.
 	if _, err := tickets.ParseAddress(address, tickets.AddressContext{}); err != nil {
@@ -76,7 +55,7 @@ func (s *Epics) Detail(w http.ResponseWriter, r *http.Request) {
 }
 
 // TicketDetail builds ref's detail payload.
-func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
+func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	t, err := schema.ParseTicket(ref.Ticket.Path)
 	if err != nil {
 		return brokenDetail(ref, err), nil
@@ -104,19 +83,19 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 			return wire.TicketDetail{}, err
 		}
 	}
-	epics, err := s.Projects.Epics(ref.Addr.Project)
+	projEpics, err := s.Projects.Epics(ref.Addr.Project)
 	if err != nil {
 		return wire.TicketDetail{}, err
 	}
-	d.Related = relatedTickets(ref, epics)
+	d.Related = relatedTickets(ref, projEpics)
 	d.HasWorktree = hasIterationWorktree(s.WorktreeDir, ref, t.Status)
 	if t.Status == schema.StatusDone && !ref.Ticket.Commitless {
-		applyViewDiff(&d.ViewDiff, s.viewDiffOf(ref.Addr.Project, epics, ref.Epic))
+		s.Epics.FillViewDiff(&d.ViewDiff, ref.Addr.Project, projEpics, ref.Epic)
 	}
 	// A blocked-pane pause keeps its agent's prompt, and Approve ends that pause.
 	// An open question's live agent can also be blocked at a prompt.
 	if t.Status == schema.StatusClaimed || t.PauseReason == schema.PauseBlockedPane || ticketlog.OpenQuestion(evs) != nil {
-		if d.Permission, err = s.PermissionCard(ref.Addr); err != nil {
+		if d.Permission, err = s.Epics.PermissionCard(ref.Addr); err != nil {
 			return wire.TicketDetail{}, err
 		}
 	}
@@ -133,7 +112,7 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	if d.Actions, err = s.DetailFor(ref.Addr.String(), t, rounds, d.Permission); err != nil {
 		return wire.TicketDetail{}, err
 	}
-	d.ActionInfo = actionInfo(d.Actions)
+	d.ActionInfo = epics.ActionInfo(d.Actions)
 	d.RunFinishing = s.runFinishing(ref.Addr.String(), t)
 	if len(rounds) == 0 {
 		return d, nil
@@ -158,7 +137,7 @@ func (s *Epics) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 
 // DetailFor is what a person may do with a parsed ticket now, given its pause
 // rounds. The ticket detail and ticketRecommend both read their actions from here.
-func (s *Epics) DetailFor(addr string, t schema.Ticket, rounds []ticketlog.PauseRound, card *wire.PermissionCard) ([]string, error) {
+func (s *Details) DetailFor(addr string, t schema.Ticket, rounds []ticketlog.PauseRound, card *wire.PermissionCard) ([]string, error) {
 	var last *ticketlog.PauseRound
 	if len(rounds) > 0 {
 		last = &rounds[len(rounds)-1]
@@ -179,15 +158,9 @@ func (s *Epics) DetailFor(addr string, t schema.Ticket, rounds []ticketlog.Pause
 	return detailActions(t, last, gone, s.Runs.Has(addr), task, card), nil
 }
 
-// BackgroundTask is a fresh read of the live-task signal of a ticket's agent.
-// Stoppable is set for an agent whose task gx can stop (Claude only).
-type BackgroundTask struct {
-	Live, Stoppable bool
-}
-
 // runFinishing reports whether t is paused with its run still tracked, so
 // verbs that need an untracked run are withheld until it settles.
-func (s *Epics) runFinishing(addr string, t schema.Ticket) bool {
+func (s *Details) runFinishing(addr string, t schema.Ticket) bool {
 	if t.PausedClass() == "" || !s.Runs.Has(addr) {
 		return false
 	}
@@ -279,34 +252,6 @@ func latestSummary(body string) *wire.LatestSummary {
 		return nil
 	}
 	return &out
-}
-
-// PermissionCard is the pending prompt of addr's live agent, or nil. It reads
-// the runner's status, so it runs only when a detail or a snapshot is built.
-// A prompt the web cannot approve (an unnamed dialog, a tool that needs a
-// real answer) gets a card with a hint and no request ID. A Codex prompt gets
-// neither: the web offers only the screen, where the person answers it.
-func (s *Epics) PermissionCard(addr tickets.Address) (*wire.PermissionCard, error) {
-	runner, sess, ok, err := s.Harness.LiveSession(addr)
-	if err != nil || !ok {
-		return nil, err
-	}
-	st, err := runner.Status(sess)
-	if err != nil || st.State != agentrunner.StateBlocked {
-		return nil, nil
-	}
-	p := st.Pending
-	card := &wire.PermissionCard{Description: st.BlockedReason}
-	if p != nil {
-		card = &wire.PermissionCard{RequestID: p.ID, Tool: p.Tool, Input: string(p.Input), Description: p.Description}
-	}
-	switch {
-	case s.Harness.AgentOf(addr) == agent.AgentCodex:
-		card.RequestID = ""
-	case p == nil || p.NotApprovable:
-		card.RequestID, card.Hint = "", permissionHint
-	}
-	return card, nil
 }
 
 // detailActions is what a person may do with the ticket right now. Approve

@@ -158,7 +158,7 @@ func TestActionInfo_ResumeLabelFollowsAnswer(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			if got := actionInfo(c.actions)[wire.ActionResume].Label; got != c.want {
+			if got := ActionInfo(c.actions)[wire.ActionResume].Label; got != c.want {
 				t.Errorf("label = %q, want %q", got, c.want)
 			}
 		})

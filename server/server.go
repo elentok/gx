@@ -44,6 +44,7 @@ import (
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
+	"github.com/elentok/gx/server/epics/ticketdetail"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/index"
@@ -193,6 +194,7 @@ type Server struct {
 	triage *triage.Triage
 	focus  *sessions.FocusReports
 	epics  *epics.Epics
+	detail *ticketdetail.Details
 }
 
 // New prepares the state dir, takes the server lock and binds the socket.
@@ -603,6 +605,7 @@ func New(cfg Config) (*Server, error) {
 	s.prompt.GiveResumer(s.resumer)
 	s.PR = PRFlow{s}
 	s.epics = epics.New(s.epicsDeps())
+	s.detail = ticketdetail.New(ticketDetailDeps(s))
 	s.ops = newTicketOps(s)
 	s.schedRunner.Cancel = s.ops.Cancel
 	s.prompt.AnswerTicket, s.prompt.AnswerPermission = s.ops.Answer, s.ops.AgentAnswer

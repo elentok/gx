@@ -10,11 +10,11 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// newTicketOps needs s.writer, harness, registry, idx, events, epics and rec set.
+// newTicketOps needs s.writer, harness, registry, idx, events, detail and rec set.
 func newTicketOps(s *Server) *ticketops.Ops {
 	return ticketops.New(ticketops.Deps{
 		Writer: s.writer, Harness: s.harness, Registry: s.registry, Index: s.idx,
-		Events: s.events, Epics: s.epics, Rec: s.rec, Landing: s.landing, Projects: s.projects,
+		Events: s.events, Detail: s.detail, Rec: s.rec, Landing: s.landing, Projects: s.projects,
 		Log: s.log, TicketStore: s.cfg.TicketStore, Launch: ticketOpsLaunch{s},
 		Queue: s.queue,
 	})

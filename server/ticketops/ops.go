@@ -7,7 +7,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server/broker"
-	"github.com/elentok/gx/server/epics"
+	"github.com/elentok/gx/server/epics/ticketdetail"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/merge"
@@ -40,7 +40,7 @@ type Deps struct {
 	Registry    *runs.Registry
 	Index       *index.Index
 	Events      *broker.Broker
-	Epics       *epics.Epics
+	Detail      *ticketdetail.Details
 	Rec         *merge.Reconciler
 	Landing     *merge.Landing
 	Projects    *projects.Registry
