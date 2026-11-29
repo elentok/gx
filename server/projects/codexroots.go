@@ -15,7 +15,7 @@ import (
 // its own: the project lock dir, which this creates, and the follow-ups epic of
 // every project, so an agent can file one anywhere. An epic that does not exist
 // yet is listed too, so the first follow-up can create it. Agents also get the
-// Go caches. A dir that does not
+// Go caches and the check and brief data directories. A dir that does not
 // resolve is left out; the verb then fails with its own error.
 func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []string {
 	var roots []string
@@ -33,6 +33,14 @@ func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []stri
 		}
 	}
 	roots = append(roots, goCacheRoots(dirs)...)
+	if dataDir, err := dirs.DataDir(); err == nil {
+		for _, name := range []string{"check", "brief"} {
+			dir := filepath.Join(dataDir, name)
+			if err := os.MkdirAll(dir, 0o700); err == nil {
+				roots = append(roots, dir)
+			}
+		}
+	}
 	if dirs, err := p.idx.ProjectCache().Dirs(p.cfg().TicketStore); err == nil {
 		for _, dir := range dirs {
 			roots = append(roots, filepath.Join(dir, tickets.FollowUpsEpic))

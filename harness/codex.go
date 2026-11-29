@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner/screen"
 	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/selfbuild"
 )
 
 // codexHarness is the codex executable's side of a session. Codex has no
@@ -150,6 +151,13 @@ func codexCommand(args, env []string) Command {
 	launch := slices.DeleteFunc(LaunchEnv(os.Environ(), nil), func(kv string) bool {
 		return strings.HasPrefix(kv, "CLAUDE_CODE_SESSION_ID=")
 	})
+	if sessionFile := LookupEnv(env, CodexSessionFileEnv); env != nil && filepath.IsAbs(sessionFile) {
+		bins := filepath.Join(filepath.Dir(sessionFile), "checkout-bin")
+		if err := os.MkdirAll(bins, 0o700); err == nil {
+			args = WritableDirectoryArgs(Codex, args, []string{bins}, "", "", "")
+			env = append(slices.Clone(env), selfbuild.CheckoutBinDirEnv+"="+bins)
+		}
+	}
 	return Command{Name: "codex", Args: slices.Clone(args), Env: append(launch, env...)}
 }
 

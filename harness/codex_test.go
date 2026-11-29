@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/selfbuild"
 )
 
 func TestCodexSessionEnv(t *testing.T) {
@@ -20,6 +21,39 @@ func TestCodexSessionEnv(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("CodexSessionEnv = %v, want %v", got, want)
+	}
+}
+
+func TestCodexHarness_GrantsOnlyItsSessionCheckoutBinDir(t *testing.T) {
+	t.Parallel()
+	session := t.TempDir()
+	existing := t.TempDir()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := harness.LaunchOptions{
+		Args: harness.CodexArgs(harness.CodexArgsInput{WritableRoots: []string{existing}}),
+		Env:  harness.CodexSessionEnv(session),
+	}
+	resumed, _ := h.Resume("conversation", opts)
+	for _, command := range []harness.Command{h.Launch(opts), resumed} {
+		bins := filepath.Join(session, "checkout-bin")
+		if got := harness.LookupEnv(command.Env, selfbuild.CheckoutBinDirEnv); got != bins {
+			t.Errorf("checkout binary dir = %q, want %q", got, bins)
+		}
+		got := strings.Join(command.Args, " ")
+		for _, want := range []string{existing, bins} {
+			if !strings.Contains(got, `"`+want+`"`) {
+				t.Errorf("writable roots lack %q in %q", want, got)
+			}
+		}
+		if strings.Contains(got, `"`+session+`"`) {
+			t.Errorf("session dir %q granted in %q", session, got)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(session, "checkout-bin")); err != nil {
+		t.Fatal(err)
 	}
 }
 

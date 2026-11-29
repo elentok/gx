@@ -219,9 +219,9 @@ func TestLaunchArgs_HandSwitchWinsOverConfiguredFlags(t *testing.T) {
 	}
 }
 
-func TestLaunchArgs_CodexRootsHoldTheLocksDirAndEveryFollowUps(t *testing.T) {
+func TestLaunchArgs_CodexRootsIncludeLocksFollowUpsAndCheckData(t *testing.T) {
 	t.Parallel()
-	store, state := t.TempDir(), t.TempDir()
+	store, state, data := t.TempDir(), t.TempDir(), t.TempDir()
 	for _, project := range []string{"proj", "gx"} {
 		dir := filepath.Join(store, project)
 		if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -234,7 +234,7 @@ func TestLaunchArgs_CodexRootsHoldTheLocksDirAndEveryFollowUps(t *testing.T) {
 	set := &settings.Holder{}
 	set.Store(&settings.Settings{RecoverySettings: config.RecoveryConfig{FollowUps: "retro"}})
 	env := func() projects.Env {
-		return projects.Env{TicketStore: store, Env: []string{"XDG_STATE_HOME=" + state}}
+		return projects.Env{TicketStore: store, Env: []string{"XDG_STATE_HOME=" + state, "XDG_DATA_HOME=" + data}}
 	}
 	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil)}
 	meta := &Meta{Harness: "codex", Project: "proj", Dir: t.TempDir()}
@@ -242,9 +242,14 @@ func TestLaunchArgs_CodexRootsHoldTheLocksDirAndEveryFollowUps(t *testing.T) {
 	got := strings.Join(launchArgs(meta, nil, codexRoots(mg, meta), testFilesPrompt), " ")
 
 	locks := filepath.Join(state, "gx", "locks")
+	checkLogs := filepath.Join(data, "gx", "check")
+	briefLogs := filepath.Join(data, "gx", "brief")
 	for dir, want := range map[string]bool{
 		locks:                      true,
 		filepath.Join(state, "gx"): false,
+		checkLogs:                  true,
+		briefLogs:                  true,
+		filepath.Join(data, "gx"):  false,
 		filepath.Join(store, "proj", "follow-ups"): true,
 		filepath.Join(store, "gx", "follow-ups"):   true,
 		// The configured follow-ups epic.
@@ -255,8 +260,10 @@ func TestLaunchArgs_CodexRootsHoldTheLocksDirAndEveryFollowUps(t *testing.T) {
 			t.Errorf("root %s present = %v, want %v in %q", dir, has, want, got)
 		}
 	}
-	if _, err := os.Stat(locks); err != nil {
-		t.Errorf("locks dir not created before the launch: %v", err)
+	for _, dir := range []string{locks, checkLogs, briefLogs} {
+		if _, err := os.Stat(dir); err != nil {
+			t.Errorf("%s not created before the launch: %v", dir, err)
+		}
 	}
 }
 
