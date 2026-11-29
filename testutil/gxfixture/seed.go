@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/historyseed"
 	"github.com/elentok/gx/testutil/gxfixture/questionseed"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -221,7 +222,7 @@ func (f *fixture) seed(sc scenario) error {
 		meta, hasMeta := sc.EpicMeta[addr]
 		if body, hasBody := sc.EpicBody[addr]; hasMeta || hasBody {
 			ticketMD := filepath.Join(f.store, e.Project, e.Name, "ticket.md")
-			if err := os.WriteFile(ticketMD, []byte("---\n"+meta+"---\n"+body), 0o644); err != nil {
+			if err := writeEpicMD(f.root, ticketMD, meta, body); err != nil {
 				return err
 			}
 		}
@@ -308,7 +309,10 @@ func (f *fixture) seedArchived(archived []archivedEpic) error {
 		if err := os.MkdirAll(filepath.Join(dir, "issues"), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(filepath.Join(dir, "ticket.md"), []byte("---\n"+a.Meta+"---\n"), 0o644); err != nil {
+		if err := writeEpicMD(f.root, filepath.Join(dir, "ticket.md"), a.Meta, a.Body); err != nil {
+			return err
+		}
+		if err := seedEpicImages(filepath.Join(dir, "images"), a.Images); err != nil {
 			return err
 		}
 		for _, tk := range a.Tickets {
@@ -324,6 +328,13 @@ func (f *fixture) seedArchived(archived []archivedEpic) error {
 		}
 	}
 	return nil
+}
+
+// writeEpicMD writes an epic's ticket.md. meta is the frontmatter lines, and
+// root replaces spec.RootToken in body.
+func writeEpicMD(root, path, meta, body string) error {
+	body = strings.ReplaceAll(body, spec.RootToken, root)
+	return os.WriteFile(path, []byte("---\n"+meta+"---\n"+body), 0o644)
 }
 
 // initRepo makes a git repo in dir with one commit.

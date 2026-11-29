@@ -49,6 +49,10 @@ type Epic struct {
 type ArchivedEpic struct {
 	Project, Name, Meta string
 	Tickets             []Ticket
+	// Body is what follows the frontmatter; RootToken in it is the fixture's root.
+	Body string
+	// Images is how many saved images the epic holds in its images/ folder.
+	Images int
 }
 
 // LeftoverRun is one run left behind for the server's start-up recovery.
@@ -124,7 +128,7 @@ type Scenario struct {
 	// "---" fences), by address, e.g. "status: draft\n".
 	EpicMeta map[string]string
 	// EpicBody is an epic's ticket.md body (what follows the frontmatter), by
-	// address, e.g. its Notes section.
+	// address, e.g. its Notes section. RootToken in it is the fixture's root.
 	EpicBody map[string]string
 	// Recovered seeds one applied, successful recovery in an epic's run log,
 	// by epic address, with the failure kind it recovered (an events.Kind). A

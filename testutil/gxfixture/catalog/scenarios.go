@@ -904,6 +904,8 @@ var Scenarios = map[string]scenario{
 	"long-question": longQuestion(),
 	// one-off-question: a One-off with an open question. See oneOffQuestion.
 	"one-off-question": oneOffQuestion(),
+	// map-page: live and archived maps for the Map page. See spec.MapPageScenario.
+	"map-page": spec.MapPageScenario(),
 	// permission: an open question whose live agent is blocked at a permission
 	// prompt. See permissionQuestion.
 	"permission": permissionQuestion(),
