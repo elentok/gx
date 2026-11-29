@@ -128,6 +128,26 @@ func agedOutBlocker(projectDir, epic, id string) (Ticket, bool) {
 	return Ticket{}, false
 }
 
+// agedEpic is the source epic with its aged-out tickets added to the live ones.
+// The source folder may be gone, which leaves only the aged-out tickets.
+func agedEpic(projectDir string, epics []Epic, aged []AgedOutTicket, source string) Epic {
+	e := Epic{Name: source, Path: filepath.Join(projectDir, source)}
+	if i := slices.IndexFunc(epics, func(l Epic) bool { return l.Name == source }); i >= 0 {
+		e = epics[i]
+	}
+	e.Tickets = slices.Clone(e.Tickets)
+	for _, a := range aged {
+		if a.Source == source {
+			e.Tickets = append(e.Tickets, a.Ticket)
+		}
+	}
+	e.cache = &epicCache{}
+	// Aged-out files skip the loader's checks, and the blocker walk needs an
+	// acyclic parent graph.
+	e.quarantineInvalidParents()
+	return e
+}
+
 // projectDir is the project folder holding e, empty for a hand-built epic.
 func (e Epic) projectDir() string {
 	if e.Path == "" {

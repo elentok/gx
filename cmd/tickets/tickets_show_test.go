@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
@@ -259,6 +260,23 @@ func TestExecute_TicketsShow_FollowsArchivedOneOff(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "mine:one-offs-archived/01  ") {
 		t.Errorf("printed %q, want the archived address", out)
+	}
+}
+
+func TestExecute_TicketsShow_FollowsAgedOutOneOff(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	path := tickets.AgedOutPath(project, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), tickets.ArchivedOneOffsEpic, "01-one-off.md")
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path),
+		"---\nid: \"01\"\nstatus: done\ntype: prompt\noriginal_address: mine:one-offs/07\n---\n\n# 01 — Aged\n\n## Result\n\nall good\n")
+
+	for _, addr := range []string{"mine:one-offs-archived/01", "mine:one-offs/07"} {
+		out, err := runIn(t, repo, "tickets", "show", addr)
+		if err != nil {
+			t.Fatalf("show %s: %v", addr, err)
+		}
+		if !strings.HasPrefix(out, "mine:one-offs-archived/01  ") || !strings.Contains(out, "all good") {
+			t.Errorf("show %s printed %q, want the current address and the Result", addr, out)
+		}
 	}
 }
 

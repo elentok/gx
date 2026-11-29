@@ -101,26 +101,73 @@ func archivedFrom(archive Epic, addr Address) []Ticket {
 	return slices.DeleteFunc(slices.Clone(archive.Tickets), func(t Ticket) bool { return !IsOriginal(t, addr) })
 }
 
-// FindOriginal looks up the ticket an archived one-off was moved from addr to:
-// the one in one-offs-archived whose Resolution names addr as its original.
-// It works from the store dir alone, so a client needs no server. No match is
-// CodeUnknownTicket; more than one is CodeAmbiguousOriginal.
+// FindOriginal is Locate for a caller with the store dir alone, so a client
+// needs no server. It answers with the ticket's current address.
 func FindOriginal(project, projectDir string, addr Address) (Address, Ticket, error) {
 	epics, err := Load(projectDir)
 	if err != nil {
 		return Address{}, Ticket{}, err
 	}
-	var found []Ticket
+	at, err := Locate(project, projectDir, epics, addr)
+	return at.Addr, at.Ticket, err
+}
+
+// Location is the ticket an address led to, under its current address.
+type Location struct {
+	Addr   Address
+	Ticket Ticket
+	// Epic holds the ticket. For an aged-out one it holds the source epic's live
+	// and aged-out tickets, so parent, fork and blocker links resolve.
+	Epic    Epic
+	AgedOut bool
+}
+
+// Locate is the one resolution order of a ticket address over epics, the loaded
+// epics of projectDir: a loaded ticket, then an aged-out one at that current
+// address, then the one ticket first created under addr, in one-offs-archived
+// or aged out. No match is CodeUnknownTicket; several old-address matches are
+// CodeAmbiguousOriginal.
+func Locate(project, projectDir string, epics []Epic, addr Address) (Location, error) {
 	for _, e := range epics {
-		if e.Name == ArchivedOneOffsEpic {
-			found = append(found, archivedFrom(e, addr)...)
+		if e.Name != addr.Epic {
+			continue
 		}
+		for _, t := range e.Tickets {
+			if t.Identifier == addr.ID {
+				return Location{Addr: addr, Ticket: t, Epic: e}, nil
+			}
+		}
+	}
+	aged, err := ListAgedOut(projectDir)
+	if err != nil {
+		return Location{}, err
+	}
+	agedAt := func(a AgedOutTicket) Location {
+		return Location{
+			Addr:   Address{Project: project, Epic: a.Source, ID: a.Ticket.Identifier},
+			Ticket: a.Ticket, Epic: agedEpic(projectDir, epics, aged, a.Source), AgedOut: true,
+		}
+	}
+	if current := withAddress(aged, addr.Epic, addr.ID); len(current) > 0 {
+		return agedAt(current[0]), nil
+	}
+	var found []Location
+	for _, e := range epics {
+		if e.Name != ArchivedOneOffsEpic {
+			continue
+		}
+		for _, t := range archivedFrom(e, addr) {
+			found = append(found, Location{Addr: Address{Project: project, Epic: e.Name, ID: t.Identifier}, Ticket: t, Epic: e})
+		}
+	}
+	for _, a := range withOriginal(aged, addr) {
+		found = append(found, agedAt(a))
 	}
 	switch len(found) {
 	case 0:
-		return Address{}, Ticket{}, &AddressError{Code: CodeUnknownTicket, Msg: fmt.Sprintf("no ticket %s", addr)}
+		return Location{}, &AddressError{Code: CodeUnknownTicket, Msg: fmt.Sprintf("no ticket %s", addr)}
 	case 1:
-		return Address{Project: project, Epic: ArchivedOneOffsEpic, ID: found[0].Identifier}, found[0], nil
+		return found[0], nil
 	}
-	return Address{}, Ticket{}, &AddressError{Code: CodeAmbiguousOriginal, Msg: fmt.Sprintf("%d archived tickets name %s as their original", len(found), addr)}
+	return Location{}, &AddressError{Code: CodeAmbiguousOriginal, Msg: fmt.Sprintf("%d archived tickets name %s as their original", len(found), addr)}
 }

@@ -72,8 +72,9 @@ type AddressContext struct {
 }
 
 // AddressOfPath names the ticket with the given id stored at path, when path
-// sits in the tracker's <project>/<epic>/issues/<file>.md layout. Ad-hoc
-// files outside it have no address.
+// sits in the tracker's <project>/<epic>/issues/<file>.md layout, or in the
+// aged-out layout of AgedOutPath, which names the source epic. Ad-hoc files
+// outside both have no address.
 func AddressOfPath(path, id string) (Address, bool) {
 	abs, err := filepath.Abs(path)
 	if err != nil {
@@ -84,7 +85,11 @@ func AddressOfPath(path, id string) (Address, bool) {
 		return Address{}, false
 	}
 	epicDir := filepath.Dir(issuesDir)
-	return Address{Project: ProjectName(filepath.Dir(epicDir)), Epic: filepath.Base(epicDir), ID: id}, true
+	projectDir := filepath.Dir(epicDir)
+	if agedRoot := filepath.Dir(projectDir); filepath.Base(agedRoot) == agedOutDir {
+		projectDir = filepath.Dir(agedRoot)
+	}
+	return Address{Project: ProjectName(projectDir), Epic: filepath.Base(epicDir), ID: id}, true
 }
 
 // SplitTrailerValue is the inverse of Address.String for a commit trailer

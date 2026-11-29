@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -127,6 +128,19 @@ func TestEvolveRun_NamesTheArchivedRetroTicket(t *testing.T) {
 	err := runEvolveRun(context.Background(), f.env, &out, &errOut, "proj:epic", false)
 	if err == nil || !strings.Contains(err.Error(), "retro proj:one-offs-archived/01") {
 		t.Fatalf("err = %v, want one naming the archived retro ticket", err)
+	}
+}
+
+func TestEvolveRun_NamesAnAgedOutRetroTicket(t *testing.T) {
+	t.Parallel()
+	f := newEvolveFixture(t, config.EvolveContributor, false, "evolved_at: 2026-01-02T03:04:05Z\nevolve_ticket: proj:one-offs/09\n")
+	path := tickets.AgedOutPath(filepath.Join(f.env.storePath, "proj"), f.env.now(), tickets.OneOffsEpic, "01-one-off.md")
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path),
+		"---\nid: \"01\"\nstatus: done\ntype: evolve\noriginal_address: proj:one-offs/09\n---\n\n# 01\n")
+	var out, errOut bytes.Buffer
+	err := runEvolveRun(context.Background(), f.env, &out, &errOut, "proj:epic", false)
+	if err == nil || !strings.Contains(err.Error(), "retro proj:one-offs/01") {
+		t.Fatalf("err = %v, want one naming the aged-out retro ticket", err)
 	}
 }
 

@@ -93,6 +93,33 @@ func TestAgedOutReader(t *testing.T) {
 	})
 }
 
+func TestAddressOfPath_AgedOutNamesTheSourceEpic(t *testing.T) {
+	path := tickets.AgedOutPath(filepath.Join(t.TempDir(), "p"), time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), tickets.OneOffsEpic, "01-job.md")
+	got, ok := tickets.AddressOfPath(path, "01")
+	if !ok || got.String() != "p:one-offs/01" {
+		t.Fatalf("AddressOfPath = %v, %v; want p:one-offs/01", got, ok)
+	}
+}
+
+func TestFindOriginal_AgedOut(t *testing.T) {
+	dir := t.TempDir()
+	writeAgedOut(t, dir, "2026-03", tickets.OneOffsEpic, "01", "")
+	writeAgedOut(t, dir, "2026-04", tickets.ArchivedOneOffsEpic, "01", "original_address: p:one-offs/05\n")
+	writeArchived(t, dir, "02", "- original: p:one-offs/05\n")
+	find := func(id string) (tickets.Address, error) {
+		got, _, err := tickets.FindOriginal("p", dir, tickets.Address{Project: "p", Epic: tickets.OneOffsEpic, ID: id})
+		return got, err
+	}
+
+	if got, err := find("01"); err != nil || got.String() != "p:one-offs/01" {
+		t.Errorf("current address: got %v, %v", got, err)
+	}
+	var ae *tickets.AddressError
+	if _, err := find("05"); !errors.As(err, &ae) || ae.Code != tickets.CodeAmbiguousOriginal {
+		t.Errorf("old address in both places: err = %v, want %s", err, tickets.CodeAmbiguousOriginal)
+	}
+}
+
 func TestOriginalLine_RoundTrip(t *testing.T) {
 	addr := tickets.Address{Project: "gx", Epic: tickets.OneOffsEpic, ID: "03"}
 	body := "## Resolution\n\n- reason: done\n" + tickets.OriginalLine(addr) + "\n"

@@ -11,10 +11,27 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
+
+func TestOneOffWait_FindsAnAgedOutTicket(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	path := tickets.AgedOutPath(project, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), tickets.OneOffsEpic, "01-one-off.md")
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path),
+		"---\nid: \"01\"\nstatus: done\ntype: prompt\n---\n\n# 01\n\n## Result\n\nall good\n")
+
+	f := &fakeSource{statuses: []string{"claimed"}, gone: true, moved: archivedLookup(config.DirsFrom(cmdtest.EnvFor(t)), repo)}
+	var out, errOut bytes.Buffer
+	err := runOneOffWait(t.Context(), f, f.moved, &out, &errOut, "mine:one-offs/01", 5*time.Second)
+	if err != nil || strings.TrimSpace(out.String()) != "all good" {
+		t.Errorf("err = %v, out = %q, errOut = %q; want the Result", err, out.String(), errOut.String())
+	}
+}
 
 // The snapshot carries a paused ticket under its class's wire status.
 const (
