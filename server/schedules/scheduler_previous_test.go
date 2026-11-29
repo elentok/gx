@@ -47,10 +47,13 @@ func TestSchedulerPrevious_QueuedNeverStartedRunIsReplaced(t *testing.T) {
 	r.writePrevious(t, servertest.TicketOpts{})
 	r.clock.Set(at(9, 0).Add(30 * time.Second))
 
-	// The one-offs sweep archives the cancelled run, so only the new one stays.
 	servertest.WaitFor(t, 10*time.Second, "old run cancelled and new one queued", func() bool {
+		status := map[bool]string{}
 		runs := r.runs(t)
-		return len(runs) == 1 && runs[0].Status == "open" && runs[0].DisplayNumber() != "90"
+		for _, run := range runs {
+			status[run.DisplayNumber() == "90"] = string(run.Status)
+		}
+		return len(runs) == 2 && status[true] == "cancelled" && status[false] == "open"
 	})
 	if n := r.liveWithKey(t); n != 1 {
 		t.Errorf("live tickets with the key = %d, want 1", n)

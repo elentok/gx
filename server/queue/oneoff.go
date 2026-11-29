@@ -65,11 +65,11 @@ type OneOffsDeps struct {
 	TicketStore string
 }
 
-// OneOffs submits, announces and archives one-off tickets.
+// OneOffs submits, announces and ages out one-off tickets.
 type OneOffs struct {
 	OneOffsDeps
-	sweepMu sync.Mutex               // one archive sweep at a time; the move's own writes wake the watcher
-	backoff map[string]*sweepBackoff // by ticket address, under sweepMu
+	sweepMu sync.Mutex               // one sweep at a time; the sweep's own writes wake the watcher
+	backoff map[string]*sweepBackoff // by family root address, under sweepMu
 }
 
 // NewOneOffs wires the one-offs to the parts of the server they use.
@@ -382,7 +382,8 @@ func defaultOneOffName(prompt string) string {
 }
 
 // The epics holding one-off tickets: every ticket in OneOffsEpic is a one-off,
-// whoever wrote it. OneOffsArchivedEpic is where finished ones are moved.
+// whoever wrote it. OneOffsArchivedEpic holds old archived ones; nothing new
+// goes there.
 const (
 	OneOffsEpic         = tickets.OneOffsEpic
 	OneOffsArchivedEpic = tickets.ArchivedOneOffsEpic

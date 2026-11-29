@@ -70,8 +70,11 @@ func TestSchedulesRunNow_ReplacesAQueuedRun(t *testing.T) {
 		t.Fatalf("first = %+v second = %+v", first, second)
 	}
 	servertest.WaitFor(t, 10*time.Second, "the first run cancelled and the second queued", func() bool {
-		runs := r.runs(t)
-		return len(runs) == 1 && runs[0].Status == "open"
+		status := map[string]string{}
+		for _, run := range r.runs(t) {
+			status["proj:one-offs/"+run.Identifier] = string(run.Status)
+		}
+		return len(status) == 2 && status[first.Address] == "cancelled" && status[second.Address] == "open"
 	})
 	if n := len(r.h.Server.Schedules().Skips(r.key)); n != 0 {
 		t.Errorf("skips = %d, want 0", n)

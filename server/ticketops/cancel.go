@@ -36,7 +36,7 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 			addrs[i] = tickets.Address{Project: ref.Addr.Project, Epic: ref.Addr.Epic, ID: t.Identifier}
 		}
 		anyLive := func(agentrunner.Runner, agentrunner.Session) bool { return true }
-		// A one-off is archived on cancel, so its run can't be left alive behind it.
+		// A cancelled one-off is over, so its run can't be left alive behind it.
 		stop := req.Stop || ref.Addr.Epic == queue.OneOffsEpic
 		if res, refused, err := o.SettleLive(addrs, stop, wire.ReasonTicketLive, anyLive); refused || err != nil {
 			return res, err

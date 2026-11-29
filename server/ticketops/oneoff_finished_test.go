@@ -21,10 +21,11 @@ func TestFinishedOneOff_CancelAndStartOverRefuseAndStopNoAgent(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			t.Parallel()
 			store := t.TempDir()
-			servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "over", servertest.TicketOpts{Type: "prompt", Status: status})
+			// A recent finish time, so the sweep neither stamps nor moves the ticket.
+			now := time.Now().UTC().Format(time.RFC3339)
+			servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "over",
+				servertest.TicketOpts{Type: "prompt", Status: status, DoneAt: now, CancelledAt: now})
 			servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-			// A file where the archive epic goes makes the sweep's move fail, so the ticket stays.
-			testutil.WriteFile(t, filepath.Join(store, "proj"), "one-offs-archived", "")
 			fake := runnerfake.NewRunner()
 			label := worktree.IterationLabel("one-offs", "01")
 			if _, err := fake.Start(agentrunner.StartOptions{Label: label, Epic: "one-offs", Cwd: "/elsewhere"}); err != nil {

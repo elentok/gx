@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -57,13 +56,7 @@ func TestWeb_CancelEndsAQueuedOneOffWithoutAStateToken(t *testing.T) {
 	if code != http.StatusOK || servertest.ReasonOf(t, body) != "" {
 		t.Fatalf("cancel = %d %s, want accepted", code, body)
 	}
-	// The archive numbers its tickets in the order they move, and the start-up
-	// sweep may have archived "finished" first, so find the file by its slug.
-	files, err := filepath.Glob(store + "/proj/" + queue.OneOffsArchivedEpic + "/issues/*-queued.md")
-	if err != nil || len(files) != 1 {
-		t.Fatalf("archived queued one-off = %v (%v), want one file", files, err)
-	}
-	if got := ticketStatus(t, store, queue.OneOffsArchivedEpic, filepath.Base(files[0])); got != "cancelled" {
+	if got := ticketStatus(t, store, queue.OneOffsEpic, "01-queued.md"); got != "cancelled" {
 		t.Errorf("status = %q, want cancelled", got)
 	}
 }
@@ -90,8 +83,6 @@ func TestWeb_CancelRefusesACancelledFinishedOneOff(t *testing.T) {
 	store := t.TempDir()
 	servertest.WriteTicketWith(t, store, "proj", queue.OneOffsEpic, "01", "over", servertest.TicketOpts{Type: "prompt", Status: "cancelled"})
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-	// A file where the archive epic goes makes the sweep's move fail, so the ticket stays.
-	testutil.WriteFile(t, store+"/proj", queue.OneOffsArchivedEpic, "")
 	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
 	hs, err := h.Client.Handshake(context.Background())
 	if err != nil || hs.WebURL == "" {
