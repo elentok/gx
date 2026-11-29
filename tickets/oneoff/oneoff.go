@@ -69,13 +69,22 @@ func ParseRetroKey(unique string) (project, epic string, ok bool) {
 // UnfinishedRetro finds the Retro of project:epic that is not over yet in the
 // live one-offs of epics, which are the epics of project.
 func UnfinishedRetro(epics []tickets.Epic, project, epic string) (tickets.Ticket, bool) {
+	return BlockingRetro(epics, project, epic, func(tickets.Ticket) bool { return false })
+}
+
+// BlockingRetro is UnfinishedRetro that also finds a done or cancelled Retro
+// whose run tracked still reports, as its result may not be written yet.
+func BlockingRetro(epics []tickets.Epic, project, epic string, tracked func(tickets.Ticket) bool) (tickets.Ticket, bool) {
 	key := RetroKey(project, epic)
 	for _, e := range epics {
 		if e.Name != tickets.OneOffsEpic {
 			continue
 		}
 		for _, t := range e.Tickets {
-			if s := t.RawStatus(); t.Unique == key && s != tickets.StatusDone && s != tickets.StatusCancelled {
+			if t.Unique != key {
+				continue
+			}
+			if s := t.RawStatus(); (s != tickets.StatusDone && s != tickets.StatusCancelled) || tracked(t) {
 				return t, true
 			}
 		}

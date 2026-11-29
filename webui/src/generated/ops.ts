@@ -187,6 +187,12 @@ export interface CleanupEpic {
    * CleanupActionAgent, or empty for none.
    */
   action?: string;
+  /**
+   * ArchiveRefusal is why archive would refuse the epic, when a Retro does;
+   * RetroAddress names that Retro.
+   */
+  archive_refusal?: string;
+  retro_address?: string;
 }
 export const CleanupActionMergedRemove = "merged-remove";
 export const CleanupActionMergedDelete = "merged-delete";

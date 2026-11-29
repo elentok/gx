@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
@@ -57,6 +58,48 @@ func TestCleanupArchive_ArchivesADoneEpicThatHasNotLanded(t *testing.T) {
 	}
 	if archived, _ := tickets.ArchivedEpicNames(filepath.Join(store, "proj")); !archived["unlanded"] {
 		t.Errorf("unmerged epic not archived")
+	}
+}
+
+func TestCleanupReport_AnUnfinishedRetroTakesTheArchiveActionAway(t *testing.T) {
+	repo, store := testutil.TempRepo(t), t.TempDir()
+	for _, epic := range []string{"landed", "unlanded", "free"} {
+		servertest.WriteCompleteEpic(t, store, epic)
+	}
+	for _, epic := range []string{"landed", "free"} {
+		if err := tickets.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	servertest.SetProjectRepo(t, store, "proj", repo)
+	h := servertest.StartWithStore(t, store)
+	for id, epic := range map[string]string{"01": "landed", "02": "unlanded"} {
+		servertest.WriteTicketWith(t, store, "proj", "one-offs", id, "retro",
+			servertest.TicketOpts{Type: "evolve", Unique: "evolve:proj/" + epic})
+	}
+	ctx := context.Background()
+
+	rep, err := h.Client.Reads.Cleanup(ctx, "proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]ops.CleanupEpic{}
+	for _, e := range rep.Epics {
+		got[e.Name] = e
+	}
+	for name, want := range map[string]struct{ action, refusal, retro string }{
+		"landed":   {"", wire.ReasonArchiveRetroUnfinished, "proj:one-offs/01"},
+		"unlanded": {ops.CleanupActionAgent, wire.ReasonArchiveRetroUnfinished, "proj:one-offs/02"},
+		"free":     {ops.CleanupActionArchive, "", ""},
+	} {
+		if e := got[name]; e.Action != want.action || e.ArchiveRefusal != want.refusal || e.RetroAddress != want.retro {
+			t.Errorf("%s = %+v, want %+v", name, e, want)
+		}
+	}
+
+	res, err := h.Client.Reads.ArchiveCleanupEpic(ctx, archiveReq("landed"))
+	if err != nil || !res.Refused || res.Reason != wire.ReasonArchiveRetroUnfinished {
+		t.Fatalf("archive = %+v, err = %v, want refused retro-unfinished", res, err)
 	}
 }
 

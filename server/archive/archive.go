@@ -49,6 +49,8 @@ type Deps struct {
 	Log *slog.Logger
 	// RekeySession rewrites a Session's ticket and fix_of through rekey.
 	RekeySession func(id string, rekey func(ticket, fixOf string) (string, string)) error
+	// Tracked reports whether the run registry still tracks a ticket's run.
+	Tracked func(address string) bool
 }
 
 // Archive runs the archive writes.
@@ -138,15 +140,20 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		return cleanupscan.ScanEpic(a.d.TicketStore, repo, name)
 	}
 
-	base, asImpl, halves := resolveHalves(project, epic,
-		func(d string) bool { return a.d.DesignExists(project + ":" + d) },
-		func(impl string) bool { _, err := os.Stat(filepath.Join(dir, impl)); return err == nil })
+	base, asImpl, halves := a.activeHalves(project, dir, epic)
 	halves, onTrunk, err := a.checkArchivable(project, dir, halves, scan)
 	if r, ok := errors.AsType[refusal](err); ok {
 		return refuse(r.reason, r.Error())
 	}
 	if err != nil {
 		return wire.TargetResult{}, err
+	}
+	_, msg, err := a.RetroBlock(project, epic)
+	if err != nil {
+		return wire.TargetResult{}, err
+	}
+	if msg != "" {
+		return refuse(wire.ReasonArchiveRetroUnfinished, msg)
 	}
 	name := freeNameIn(tickets.ArchiveDir(dir), base, len(halves) > 1)
 	var live []string
@@ -176,6 +183,36 @@ func (a *Archive) one(target string, yes, dryRun bool) (wire.TargetResult, error
 		return writeFailed(target, out.NewAddress, err)
 	}
 	return out, nil
+}
+
+// activeHalves is resolveHalves over the epics of dir, the project's directory.
+func (a *Archive) activeHalves(project, dir, epic string) (string, bool, []half) {
+	return resolveHalves(project, epic,
+		func(d string) bool { return a.d.DesignExists(project + ":" + d) },
+		func(impl string) bool { _, err := os.Stat(filepath.Join(dir, impl)); return err == nil })
+}
+
+// RetroBlock names the Retro that stops project:epic, or the other half of its
+// Design, from archiving, and says why. Both are empty when none does. It takes
+// no lock: Epics calls it while holding it.
+func (a *Archive) RetroBlock(project, epic string) (address, message string, err error) {
+	dir, err := tickets.ProjectDirByName(a.d.TicketStore, project)
+	if err != nil {
+		return "", "", err
+	}
+	_, _, halves := a.activeHalves(project, dir, epic)
+	oneOffs := []tickets.Epic{tickets.LoadEpic(dir, tickets.OneOffsEpic)}
+	addressOf := func(t tickets.Ticket) string {
+		return tickets.Address{Project: project, Epic: tickets.OneOffsEpic, ID: t.DisplayNumber()}.String()
+	}
+	for _, h := range halves {
+		t, ok := oneoff.BlockingRetro(oneOffs, project, h.epic, func(t tickets.Ticket) bool { return a.d.Tracked(addressOf(t)) })
+		if ok {
+			address = addressOf(t)
+			return address, fmt.Sprintf("the Retro %s of %s is not finished; wait for it or cancel it", address, h.epic), nil
+		}
+	}
+	return "", "", nil
 }
 
 // resolveHalves maps a target given as the -impl address onto its Design's row

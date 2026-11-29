@@ -489,7 +489,8 @@ func New(cfg Config) (*Server, error) {
 		SubmitOneOff: s.oneOffs.Submit,
 		ArchiveEpic: func(project, epic string, yes bool) (ops.CleanupWriteResult, error) {
 			return s.archive.Cleanup(project, epic, yes)
-		}})
+		},
+		RetroBlock: func(project, epic string) (string, string, error) { return s.archive.RetroBlock(project, epic) }})
 	s.disks = disk.New(disk.Deps{
 		Config: disk.Config{
 			FreeSpace: cfg.FreeSpace, GoCacheDir: cfg.GoCacheDir, DiskPollInterval: cfg.DiskPollInterval,

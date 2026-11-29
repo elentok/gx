@@ -20,6 +20,10 @@ func newArchive(s *Server) *archive.Archive {
 		CleanupDesign: s.designs.CleanupDesign,
 		Log:           s.log,
 		RekeySession:  s.rekeySession,
+		Tracked: func(address string) bool {
+			_, ok := s.registry.Tracked(address)
+			return ok
+		},
 	})
 }
 

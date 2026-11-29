@@ -15,6 +15,10 @@ type CleanupEpic struct {
 	// Action is the one thing the page offers for the epic: CleanupActionArchive,
 	// CleanupActionAgent, or empty for none.
 	Action string `json:"action,omitempty"`
+	// ArchiveRefusal is why archive would refuse the epic, when a Retro does;
+	// RetroAddress names that Retro.
+	ArchiveRefusal string `json:"archive_refusal,omitempty"`
+	RetroAddress   string `json:"retro_address,omitempty"`
 }
 
 // The per-row cleanup actions the server decides. The page only buckets by them.

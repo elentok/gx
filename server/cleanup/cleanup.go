@@ -36,6 +36,8 @@ type Deps struct {
 	Sessions func() ([]wire.SessionInfo, error)
 	// ArchiveEpic is the one-epic archive alias; server/archive owns the code.
 	ArchiveEpic func(project, epic string, yes bool) (ops.CleanupWriteResult, error)
+	// RetroBlock names the Retro that would make that archive refuse the epic.
+	RetroBlock func(project, epic string) (address, message string, err error)
 	// SubmitOneOff starts a one-off agent ticket.
 	SubmitOneOff func(wire.OneOffRequest) (wire.OneOffResult, error)
 }
@@ -116,11 +118,25 @@ func (c *Cleanup) Report(project string) (ops.CleanupReport, error) {
 	}
 	rep := ops.CleanupReport{Project: project, Epics: []ops.CleanupEpic{}, Worktrees: []ops.CleanupWorktree{}, AtticRefs: res.AtticRefs}
 	for _, e := range res.Epics {
-		rep.Epics = append(rep.Epics, ops.CleanupEpic{
+		row := ops.CleanupEpic{
 			Name: e.Name, AllDone: e.AllDone, MergedToTrunk: e.MergedToTrunk,
 			HasCodeReviewTicket: e.HasCodeReviewTicket, CodeReviewDone: e.CodeReviewDone,
 			Action: epicAction(e),
-		})
+		}
+		// A row with no action cannot archive anyway, so its Retro is not read.
+		if row.Action != "" {
+			retro, _, err := c.d.RetroBlock(project, e.Name)
+			if err != nil {
+				return ops.CleanupReport{}, err
+			}
+			if retro != "" {
+				row.ArchiveRefusal, row.RetroAddress = wire.ReasonArchiveRetroUnfinished, retro
+				if row.Action == ops.CleanupActionArchive {
+					row.Action = ""
+				}
+			}
+		}
+		rep.Epics = append(rep.Epics, row)
 	}
 	var missing []string
 	for _, wt := range res.Worktrees {

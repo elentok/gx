@@ -4056,9 +4056,13 @@ export const ReasonArchiveRenameFailed = "rename-failed";
  */
 export const ReasonArchiveImplNotArchivable = "impl-not-archivable";
 /**
+ * ReasonArchiveRetroUnfinished refuses an archive that would lose a Retro's result.
+ */
+export const ReasonArchiveRetroUnfinished = "retro-unfinished";
+/**
  * Refusal reasons of archive. The cleanup reasons cover queued, not done and unknown.
  */
-export type ReasonArchive = typeof ReasonArchiveNotFinished | typeof ReasonArchiveRenameFailed | typeof ReasonArchiveImplNotArchivable;
+export type ReasonArchive = typeof ReasonArchiveNotFinished | typeof ReasonArchiveRenameFailed | typeof ReasonArchiveImplNotArchivable | typeof ReasonArchiveRetroUnfinished;
 /**
  * TargetsResult is the envelope of a many-target write, in argument order.
  */

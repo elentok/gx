@@ -9,8 +9,45 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
 )
+
+// Cancelling the Retro is how a person lifts the archive refusal.
+func TestCancel_RetroLetsItsEpicArchiveStampedSkipped(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteCompleteEpic(t, store, "epic-a")
+	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
+	h := servertest.StartWithStore(t, store)
+	servertest.WriteTicketWith(t, store, "proj", "one-offs", "01", "retro",
+		servertest.TicketOpts{Type: "evolve", Unique: "evolve:proj/epic-a", PauseReason: "merge-conflict"})
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	archive := func() wire.TargetResult {
+		t.Helper()
+		res, err := h.Client.Admin.ArchiveEpics(ctx, []string{"proj:epic-a"}, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Results[0]
+	}
+
+	if got := archive(); got.Reason != wire.ReasonArchiveRetroUnfinished {
+		t.Fatalf("archive before the cancel = %+v, want refused retro-unfinished", got)
+	}
+	if res, err := h.Client.Tickets.Cancel(ctx, "proj:one-offs/01", false); err != nil || res.Refused {
+		t.Fatalf("cancel = %+v, %v", res, err)
+	}
+	if got := archive(); got.Status != wire.TargetDone {
+		t.Fatalf("archive after the cancel = %+v", got)
+	}
+	archived, err := tickets.LoadArchived(filepath.Join(store, "proj"))
+	if err != nil || len(archived) != 1 || !tickets.LoadEpicTicketMD(archived[0].Path).EvolveSkipped {
+		t.Errorf("archived = %+v, %v, want epic-a with evolve_skipped", archived, err)
+	}
+}
 
 // A retro paused stuck and then cancelled still stamps its epic skipped.
 func TestCancel_PausedRetroStampsItsEpicSkipped(t *testing.T) {

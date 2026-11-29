@@ -47,6 +47,8 @@ const (
 	ReasonArchiveRenameFailed = "rename-failed"
 	// ReasonArchiveImplNotArchivable refuses a Design whose -impl epic cannot archive.
 	ReasonArchiveImplNotArchivable = "impl-not-archivable"
+	// ReasonArchiveRetroUnfinished refuses an archive that would lose a Retro's result.
+	ReasonArchiveRetroUnfinished = "retro-unfinished"
 )
 
 // Refused reports whether the target was refused.
