@@ -20,9 +20,10 @@ const GROUP_COLORS: Record<string, ChartColor> = {
 }
 const compactFormat = new Intl.NumberFormat("en-US", {
   notation: "compact",
-  maximumFractionDigits: 0,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
 })
-export const compact = (n: number) => (n < 1000 ? String(Math.round(n)) : compactFormat.format(n))
+export const compact = (n: number) => compactFormat.format(n)
 
 export function costCardProps(
   stats: Stats,
@@ -60,11 +61,11 @@ export function costCardProps(
       c.groups.reduce((a, g) => a + (g.harness[i]?.[harness] ? share(g.harness[i][harness]) : 0), 0)
     const claude = split("claude")
     const codex = split("codex")
-    if (claude === 0 && codex === 0) return undefined
-    return [
-      { label: "Claude", value: fmt(claude) },
-      { label: "Codex", value: fmt(codex) },
-    ]
+    const rows = [{ label: "Total", value: fmt(sumNullable(series.map((s) => s.values[i]))) }]
+    if (claude !== 0 || codex !== 0) {
+      rows.push({ label: "Claude", value: fmt(claude) }, { label: "Codex", value: fmt(codex) })
+    }
+    return rows
   })
   return {
     title,
@@ -77,5 +78,6 @@ export function costCardProps(
     dayStyles,
     dayNotes,
     extraRows,
+    formatValue: fmt,
   }
 }

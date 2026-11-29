@@ -24,6 +24,7 @@ interface StatCardProps {
   dayStyles?: ComponentProps<typeof DayChart>["dayStyles"]
   dayNotes?: ComponentProps<typeof DayChart>["dayNotes"]
   extraRows?: ComponentProps<typeof DayChart>["extraRows"]
+  formatValue?: ComponentProps<typeof DayChart>["formatValue"]
 }
 
 export function StatCard({
@@ -40,6 +41,7 @@ export function StatCard({
   dayStyles,
   dayNotes,
   extraRows,
+  formatValue,
 }: StatCardProps) {
   const hasData = (i: number) => series.some((s) => s.values[i] !== null)
   const dataDays = days.filter((_, i) => hasData(i)).length
@@ -73,6 +75,7 @@ export function StatCard({
           dayStyles={dayStyles}
           dayNotes={dayNotes}
           extraRows={extraRows}
+          formatValue={formatValue}
         />
       )}
       {!hideLegend && (

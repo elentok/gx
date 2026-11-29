@@ -1,6 +1,7 @@
 import { appendFile, mkdir } from "node:fs/promises"
 import { dirname } from "node:path"
 import type { Locator, Page } from "@playwright/test"
+import { compact } from "../src/stats/costCards"
 import { expect, nav, renderedText, test } from "./fixture"
 
 // Seeded totals are in the grilling-stats comment in testutil/gxfixture/scenarios.go.
@@ -75,8 +76,9 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   await tokens.waitFor()
   const check = async (totals: Record<string, number>) => {
     const tooltip = await tip(tokens, 29)
-    for (const g of Object.values(groups))
-      expect(tooltip).toMatch(new RegExp(`${g}: ${totals[g]}(?!\\d)`))
+    for (const g of Object.values(groups)) {
+      expect(tooltip).toContain(`${g}: ${compact(totals[g])}`)
+    }
   }
   await check(afterFirst)
 

@@ -36,6 +36,7 @@ interface DayChartProps {
   dayStyles?: (DayStyle | undefined)[]
   dayNotes?: (string[] | undefined)[]
   extraRows?: (ExtraRow[] | undefined)[]
+  formatValue?: (value: number) => string
 }
 
 const SLOT = 10
@@ -54,6 +55,7 @@ export function DayChart({
   dayStyles,
   dayNotes,
   extraRows,
+  formatValue = String,
 }: DayChartProps) {
   const patternId = useId()
   const [hover, setHover] = useState<number | null>(null)
@@ -137,7 +139,7 @@ export function DayChart({
   const rows =
     hover === null ? [] : [...series, ...folded.map((f) => ({ ...f, tone: "muted" as Tone }))]
   const fmtValue = (v: number | null | undefined) =>
-    v === null || v === undefined ? "no data" : String(v)
+    v === null || v === undefined ? "no data" : formatValue(v)
 
   return (
     <Box position="relative" w="full" minW="0" onMouseLeave={() => setHover(null)}>
