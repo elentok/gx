@@ -44,7 +44,9 @@ it("shows every exported primitive in the gallery", () => {
 // ModeText takes a vi mode, which picks its tone: its cases are the three modes.
 // Question's cases are an options card, a yes-no card and the progress dots.
 // MoreActionsButton's cases are its four states. Menu's cases are each device type, closed and open.
+// MultiFilter's cases are how many options are picked, which sets its button text.
 const untoned = [
+  "MultiFilter",
   "HarnessLabel",
   "InfoTip",
   "PromptBox",
@@ -91,6 +93,11 @@ it("shows the TextBox in each kind, look and size", () => {
     "end element, caret",
     "end element, button",
   ])
+})
+
+it("shows the MultiFilter with none, one and several picked", () => {
+  const labels = galleryEntries.find((e) => e.name === "MultiFilter")?.cases.map((c) => c.label)
+  expect(labels).toEqual(["none picked", "one picked", "several picked"])
 })
 
 it("shows every primitive in every tone", () => {

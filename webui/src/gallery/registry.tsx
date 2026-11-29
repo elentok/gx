@@ -7,6 +7,7 @@ import canned from "../canned-snapshot.json"
 import { authEntries } from "./authEntries"
 import { confirmEntries } from "./confirmEntries"
 import { designFooterEntries } from "./designFooterEntries"
+import { multiFilterEntries } from "./multiFilterEntries"
 import { questionEntries } from "./questionEntries"
 import { shellEntries } from "./shellEntries"
 import { textBoxEntries } from "./textBoxEntries"
@@ -1813,4 +1814,5 @@ export const galleryEntries: GalleryEntry[] = [
   ...confirmEntries,
   ...designFooterEntries,
   ...textBoxEntries,
+  ...multiFilterEntries,
 ]
