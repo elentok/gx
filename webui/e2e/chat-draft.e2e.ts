@@ -1,7 +1,25 @@
 import type { Page } from "@playwright/test"
-import { addInput, chatOf, png, sessions, steerUploads } from "./agentsKit"
+import {
+  addInput,
+  chatOf,
+  commandMenu,
+  commandNames,
+  commandRows,
+  png,
+  sessions,
+  steerUploads,
+} from "./agentsKit"
 import { editedAt, history, startReason } from "./draftKit"
-import { expect, flag, holdRoute, nav, test, type Fixture } from "./fixture"
+import {
+  expectMenuAt,
+  lineMenu,
+  menuTop,
+  savedBrief,
+  scrollLineTo,
+  typeOnLine,
+  viewLines,
+} from "./draftMenuKit"
+import { expect, flag, holdRoute, nav, test, touch, type Fixture } from "./fixture"
 import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 
 const draftPage = (page: Page) => ({
@@ -30,7 +48,7 @@ const chatIdOf = async (page: Page) => {
 // One journey over the `chat-draft` scenario: the draft page edits a brief, Start launches the chat
 // on the draft's model and effort, and a failed Start keeps the draft with its worktree.
 test("209. Chat draft page", async ({ page, start }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const fx = await start("chat-draft")
   await stillMotion(page)
   const { sidebar, closeMenus } = sidebarKit(page)
@@ -207,7 +225,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   expect(codexArgs).toContain('model_reasoning_effort="high"')
   await expect(draftRow(codexId)).toHaveCount(0)
 
-  const makeDraft = async (name: string, brief: string) =>
+  const makeDraft = async (name: string, brief: string, ...flags: string[]) =>
     (
       await fx.cliInput(
         brief,
@@ -220,6 +238,7 @@ test("209. Chat draft page", async ({ page, start }) => {
         name,
         "--brief",
         "-",
+        ...flags,
       )
     ).trim()
 
@@ -269,4 +288,150 @@ test("209. Chat draft page", async ({ page, start }) => {
   await fx.forkHook("save-fail", false)
   await expect.poll(() => editedAt(fx, failId), { timeout: 15_000 }).not.toBe(failWas)
   await expect(d.saveStatus).not.toHaveAttribute("data-save-shown", "unsaved")
+
+  // The command menu, on three drafts of its own.
+  const claudeMenu = await makeDraft("menu-claude", "Claude menu", "--harness", "claude")
+  const codexMenu = await makeDraft("menu-codex", "Codex menu", "--harness", "codex")
+  const treeMenu = await makeDraft(
+    "menu-worktree",
+    "Worktree menu",
+    "--harness",
+    "claude",
+    "--folder",
+    "worktree",
+  )
+  const openDraft = async (id: string, brief: string) => {
+    await goto(page, `#/chat-drafts/${id}`)
+    await expect(d.brief).toHaveValue(brief)
+  }
+  const menu = commandMenu(page)
+  // `$` on the fourth line, in the middle of the brief.
+  const dollarLines = ["Codex menu", "second line", "third line", "Use ", "fifth line"]
+
+  // Codex: `$` in a later line lists the skills, under the line; the CLI serves the same list.
+  await openDraft(codexMenu, "Codex menu")
+  await typeOnLine(d.brief, dollarLines, 3, "$")
+  await expect.poll(() => commandNames(page)).toContain("$review-skill")
+  await expectMenuAt(d.brief, 3, "below")
+  const projects: { name: string; repo: string }[] = JSON.parse(
+    await fx.cli("project", "list", "--json"),
+  )
+  const root = projects.find((p) => p.name === "demo")!.repo
+  const listed: { degraded: boolean; entries: { name: string }[] } = JSON.parse(
+    await fx.cli(
+      "agents",
+      "commands",
+      "--project",
+      "demo",
+      "--dir",
+      root,
+      "--harness",
+      "codex",
+      "--kind",
+      "$",
+      "--json",
+    ),
+  )
+  expect(listed.degraded).toBe(false)
+  expect(listed.entries.map((e) => e.name)).toContain("review-skill")
+
+  // The new-worktree draft: under the first line.
+  await openDraft(treeMenu, "Worktree menu")
+  await typeOnLine(d.brief, [""], 0, "/co")
+  await expect(commandRows(page).first()).toBeVisible()
+  await expectMenuAt(d.brief, 0, "below")
+
+  // Near the bottom of the brief the menu goes above the line.
+  await openDraft(codexMenu, `${dollarLines.slice(0, 3).join("\n")}\nUse $\nfifth line`)
+  const low = [...Array.from({ length: 20 }, (_, i) => `line ${i + 1}`), "Use "]
+  await typeOnLine(d.brief, low, 20, "$")
+  await expectMenuAt(d.brief, 20, "above")
+
+  // A short window: the list scrolls inside the menu and follows the selection.
+  await page.setViewportSize({ width: 1280, height: 440 })
+  await openDraft(claudeMenu, "Claude menu")
+  await typeOnLine(d.brief, [""], 0, "/")
+  await expect(commandRows(page).filter({ hasText: "/review-skill" }).first()).toBeVisible()
+  await expectMenuAt(d.brief, 0, "below")
+  await expect(menu).toBeVisible()
+  expect(await menu.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true)
+  const last = commandRows(page).last()
+  for (let i = (await commandRows(page).count()) - 1; i > 0; i--) await d.brief.press("ArrowDown")
+  await expect(last).toHaveAttribute("aria-selected", "true")
+  await expect(last).toBeInViewport({ ratio: 1 })
+  await expect
+    .poll(async () => {
+      const [row, box] = [(await last.boundingBox())!, (await lineMenu(d.brief).boundingBox())!]
+      return row.y >= box.y && row.y + row.height <= box.y + box.height
+    })
+    .toBe(true)
+  await page.setViewportSize({ width: 1280, height: 800 })
+
+  // The menu follows the typed line while the brief scrolls, and changes side when the room does.
+  const typedAt = 30
+  const long = Array.from({ length: 60 }, (_, i) => `a longer line number ${i + 1}`)
+  long[typedAt] = "Use "
+  await openDraft(codexMenu, `${low.join("\n")}$`)
+  await typeOnLine(d.brief, long, typedAt, "$")
+  const typed = await d.brief.inputValue()
+  await scrollLineTo(d.brief, typedAt, 1)
+  await expectMenuAt(d.brief, typedAt, "below")
+  const wasTop = await menuTop(d.brief)
+  const lineHeight = await d.brief.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight))
+  await scrollLineTo(d.brief, typedAt, 4)
+  await expectMenuAt(d.brief, typedAt, "below")
+  await expect
+    .poll(async () => Math.abs((await menuTop(d.brief)) - wasTop - 3 * lineHeight))
+    .toBeLessThan(1.5)
+  await scrollLineTo(d.brief, typedAt, (await viewLines(d.brief)) - 1)
+  await expectMenuAt(d.brief, typedAt, "above")
+
+  // Out of view the menu hides, and back in view it returns.
+  await d.brief.evaluate((el) => (el.scrollTop = 0))
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+  await scrollLineTo(d.brief, typedAt, 1)
+  await expectMenuAt(d.brief, typedAt, "below")
+  // A hidden menu takes no Enter: the textarea gets its new line and no command is filled.
+  await d.brief.evaluate((el) => (el.scrollTop = 0))
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+  const cursor = long.slice(0, typedAt + 1).join("\n").length + 1
+  await d.brief.press("Enter")
+  const entered = `${typed.slice(0, cursor)}\n${typed.slice(cursor)}`
+  await expect(d.brief).toHaveValue(entered)
+
+  // Phone. The wide page leaves the draft first, so its copy cannot conflict with the phone's.
+  await expect.poll(() => savedBrief(page, codexMenu)).toBe(entered)
+  await goto(page, "#/epics")
+  await expect(d.brief).toHaveCount(0)
+  const phone = await page
+    .context()
+    .browser()!
+    .newContext({
+      ...touch,
+      viewport: { width: 390, height: 844 },
+      storageState: await page.context().storageState(),
+    })
+  const small = await phone.newPage()
+  const sd = draftPage(small)
+  await small.goto(`${new URL(page.url()).origin}/#/chat-drafts/${codexMenu}`)
+  await expect(sd.brief).toHaveValue(entered)
+  await sd.brief.tap()
+  await typeOnLine(sd.brief, dollarLines, 3, "$re")
+  await expectMenuAt(sd.brief, 3, "below")
+  await commandRows(small).filter({ hasText: "$review-skill" }).first().tap()
+  const filled = [...dollarLines]
+  filled[3] = "Use $review-skill "
+  await expect(sd.brief).toHaveValue(filled.join("\n"))
+  await expect(sd.brief).toBeFocused()
+
+  // A phone with the keyboard open: about one row is the accepted limit.
+  await small.setViewportSize({ width: 390, height: 440 })
+  await typeOnLine(sd.brief, dollarLines, 3, "$")
+  await expect(commandRows(small).first()).toBeVisible()
+  const side = await lineMenu(sd.brief).getAttribute("data-placement")
+  await expectMenuAt(sd.brief, 3, side as "above" | "below")
+  const short = [...dollarLines]
+  short[3] = "Use $"
+  await expect.poll(() => savedBrief(small, codexMenu)).toBe(short.join("\n"))
+  await phone.close()
 })

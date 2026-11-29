@@ -1170,6 +1170,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     error and keeps the draft and no new chat; with `save-fail` armed the save icon shows "Not saved, retrying" until
     the hook is removed, then the draft saves. The Chat drafts popup on another draft page shows the started draft, then
     the removed draft as its newest row. No Design-draft failure hook exists, so a Design Start failure is not covered.)
+  - (command menu, on new Claude, Codex and new-worktree drafts: `$` on the fourth line of the Codex brief lists
+    `$review-skill` under the line, and `agents commands --dir <root> --harness codex --kind '$'` is not degraded)
+  - (`/co` on the first line of the new-worktree draft opens under it; near the bottom of the brief it opens above;
+    at each place it is about 6px from the line, inside the brief card and off the line)
+  - (at 1280x440 the full `/` list scrolls inside the menu, and ArrowDown reaches the last row)
+  - (while the textarea scrolls the menu moves with the line and changes side; out of view it hides and Enter only
+    adds a line; back in view it returns)
+  - (390px touch context: the menu sits under the line, a tap on a row fills it and keeps focus; at 390x440 it stays
+    in the card with a whole row)
 - **`agents-preview.e2e.ts`:** **223. Option preview card**
   - (scenario `option-preview`, shape `all`, 390px then 1280px: the pane shows the first drawing and then each tapped
     option's; the card's height limit is 70% of the screen with no sideways scroll; the pane is under the options on the
