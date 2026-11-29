@@ -66,6 +66,10 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			return fmt.Errorf("--parent %s conflicts with the body's parent: %s", parent, fm.Parent)
 		}
 		parent = fm.Parent
+		// ResolveAddTarget saw only the flag's parent.
+		if err := ticketref.RefuseAgedOutParent(filepath.Clean(epicPath), parent); err != nil {
+			return err
+		}
 	}
 	path, err := CreateTicket(epicPath, parent, slug, &text, fm)
 	if err != nil {

@@ -125,26 +125,24 @@ var parentIDRe = regexp.MustCompile(`^(\d{2,})([a-z]?)(\d*)$`)
 // "12b1"): the next number under that letter, "12b1" then "12b2" — both
 // spellings of the same lettered ancestor converge on the same next ID.
 //
-// A flat id in the one-offs epic is also above every number the archive and the
-// aged-out folders have spent, which are read from disk.
+// An id in the one-offs epic also skips every id the project has spent (see
+// spentOneOffs), which is read from disk.
 func NextTicketID(epic tickets.Epic, parent string) (string, error) {
+	existing := epic.Tickets
+	if epic.Name == tickets.OneOffsEpic && epic.Path != "" {
+		spent, err := spentOneOffs(filepath.Dir(epic.Path))
+		if err != nil {
+			return "", err
+		}
+		existing = slices.Concat(existing, spent)
+	}
+
 	if parent == "" {
-		max := 0
-		for _, t := range epic.Tickets {
-			if t.Number > max {
-				max = t.Number
-			}
+		highest := 0
+		for _, t := range existing {
+			highest = max(highest, t.Number)
 		}
-		if epic.Name == tickets.OneOffsEpic && epic.Path != "" {
-			spent, err := spentOneOffNumber(filepath.Dir(epic.Path))
-			if err != nil {
-				return "", err
-			}
-			if spent > max {
-				max = spent
-			}
-		}
-		return fmt.Sprintf("%02d", max+1), nil
+		return fmt.Sprintf("%02d", highest+1), nil
 	}
 
 	m := parentIDRe.FindStringSubmatch(parent)
@@ -154,11 +152,11 @@ func NextTicketID(epic tickets.Epic, parent string) (string, error) {
 	digits, letter := m[1], m[2]
 
 	if letter == "" {
-		return digits + string(nextLetter(epic.Tickets, digits)), nil
+		return digits + string(nextLetter(existing, digits)), nil
 	}
 
 	prefix := digits + letter
-	return fmt.Sprintf("%s%d", prefix, nextNumber(epic.Tickets, prefix)), nil
+	return fmt.Sprintf("%s%d", prefix, nextNumber(existing, prefix)), nil
 }
 
 // IDParent is the fork parent id's spelling implies: "12" for "12a", "12b"
@@ -248,41 +246,44 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 	return max + 1
 }
 
-// spentOneOffNumber is the highest one-off number the project has spent: the
-// own id of an archived or aged-out ticket, or a one-off address any of those or
-// a live one names as an earlier one. An address stays answerable after its
-// ticket moved, so it is never reused.
-func spentOneOffNumber(projectDir string) (int, error) {
-	live, archived, err := tickets.LoadOneOffs(projectDir)
+// spentOneOffs is the one-off ids the project has spent outside the live
+// one-offs epic, as tickets carrying only Identifier and Number: the own id of an
+// archived or aged-out ticket, and every one-off address a ticket of any epic
+// names as an earlier one. An address stays answerable after its ticket moved,
+// so it is never reused.
+func spentOneOffs(projectDir string) ([]tickets.Ticket, error) {
+	epics, err := tickets.Load(projectDir)
 	if err != nil {
-		return 0, fmt.Errorf("reading archived one-off numbers: %w", err)
+		return nil, fmt.Errorf("reading spent one-off numbers: %w", err)
 	}
 	agedOut, err := tickets.ListAgedOut(projectDir)
 	if err != nil {
-		return 0, fmt.Errorf("reading aged-out one-off numbers: %w", err)
+		return nil, fmt.Errorf("reading aged-out one-off numbers: %w", err)
 	}
-	gone := slices.Clone(archived.Tickets)
+	var spent, named []tickets.Ticket
 	for _, a := range agedOut {
-		gone = append(gone, a.Ticket)
+		spent = append(spent, a.Ticket)
 	}
-	highest := 0
-	for _, t := range gone {
-		highest = max(highest, t.Number)
+	for _, e := range epics {
+		if e.Name == tickets.ArchivedOneOffsEpic {
+			spent = append(spent, e.Tickets...)
+		}
+		named = append(named, e.Tickets...)
 	}
-	for _, t := range slices.Concat(gone, live.Tickets) {
-		for _, named := range tickets.NamedAddresses(t) {
-			a, err := tickets.ParseAddress(named, tickets.AddressContext{})
+	for _, t := range slices.Concat(spent, named) {
+		for _, address := range tickets.NamedAddresses(t) {
+			a, err := tickets.ParseAddress(address, tickets.AddressContext{})
 			if err != nil || a.Epic != tickets.OneOffsEpic {
 				continue
 			}
 			if m := parentIDRe.FindStringSubmatch(a.ID); m != nil {
 				n, err := strconv.Atoi(m[1])
 				if err != nil {
-					return 0, fmt.Errorf("one-off number in %s: %w", named, err)
+					return nil, fmt.Errorf("one-off number in %s: %w", address, err)
 				}
-				highest = max(highest, n)
+				spent = append(spent, tickets.Ticket{Identifier: a.ID, Number: n})
 			}
 		}
 	}
-	return highest, nil
+	return spent, nil
 }

@@ -81,14 +81,24 @@ func epicTarget(arg, epicPath, parent string) (string, string, error) {
 	if isAgedOut(epicPath) {
 		return "", "", tickets.AgedOutRefusal(arg)
 	}
-	if parent != "" {
-		projectDir := filepath.Dir(epicPath)
-		addr := tickets.Address{Project: tickets.ProjectName(projectDir), Epic: filepath.Base(epicPath), ID: parent}
-		if refusal := tickets.RefuseAgedOut(projectDir, addr); refusal != nil {
-			return "", "", refusal
-		}
+	if err := RefuseAgedOutParent(epicPath, parent); err != nil {
+		return "", "", err
 	}
 	return epicPath, parent, nil
+}
+
+// RefuseAgedOutParent refuses parent when it is an aged-out one-off of the epic
+// at epicPath. An empty parent passes.
+func RefuseAgedOutParent(epicPath, parent string) error {
+	if parent == "" {
+		return nil
+	}
+	projectDir := filepath.Dir(epicPath)
+	addr := tickets.Address{Project: tickets.ProjectName(projectDir), Epic: filepath.Base(epicPath), ID: parent}
+	if refusal := tickets.RefuseAgedOut(projectDir, addr); refusal != nil {
+		return refusal
+	}
+	return nil
 }
 
 // CompleteEpicNames lists the current epic directory names under cwd's repo,

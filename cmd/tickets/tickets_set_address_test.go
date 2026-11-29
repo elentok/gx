@@ -212,6 +212,7 @@ func TestExecute_TicketsAdd_AgedOutParentRefused(t *testing.T) {
 			{"theirs:one-offs/07"},
 			{filepath.Dir(filepath.Dir(path))},
 			{"theirs:one-offs", "--parent", "07"},
+			{"theirs:one-offs", "--body", "---\nparent: \"07\"\n---\n\n# Child\n"},
 		} {
 			assertOneOffFinished(t, repo, append([]string{"tickets", "add", "--slug", "child"}, args...)...)
 		}

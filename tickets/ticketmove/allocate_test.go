@@ -345,25 +345,30 @@ func TestLockEpic_SerializesConcurrentAllocation(t *testing.T) {
 	}
 }
 
-// Every allocator of a one-offs ticket skips the numbers the archive and the
-// aged-out folders have spent: their own ids, and the one-off addresses any
-// ticket names as an earlier one, by field or by Resolution line.
-func TestNextTicketID_OneOffsSkipsArchivedNumbers(t *testing.T) {
+// A one-off id the project has spent is never handed out again, whether it is a
+// number or a child of one.
+func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 	type tc struct {
 		frontmatter, body, want          string
 		live, agedSource, agedID, agedFM string
+		movedFM, movedBody, parent       string
 	}
 	for name, c := range map[string]tc{
-		"archived id":          {want: "08"},
-		"original field":       {frontmatter: "original_address: p:one-offs/53\n", want: "54"},
-		"original list":        {frontmatter: "original_address: [p:follow-ups/90, p:one-offs/54]\n", want: "55"},
-		"resolution line":      {frontmatter: "original_address: p:follow-ups/90\n", body: "## Resolution\n\n- original: p:one-offs/60\n", want: "61"},
-		"fork address":         {frontmatter: "original_address: p:one-offs/53a\n", want: "54"},
-		"other epic only":      {frontmatter: "original_address: p:follow-ups/90\n", want: "08"},
-		"live address":         {live: "original_address: p:one-offs/30\n", want: "31"},
-		"aged-out id":          {agedSource: tickets.OneOffsEpic, agedID: "40", want: "41"},
-		"aged-out archived id": {agedSource: tickets.ArchivedOneOffsEpic, agedID: "42", want: "43"},
-		"aged-out address":     {agedSource: tickets.ArchivedOneOffsEpic, agedID: "01", agedFM: "original_address: p:one-offs/50\n", want: "51"},
+		"archived id":           {want: "08"},
+		"original field":        {frontmatter: "original_address: p:one-offs/53\n", want: "54"},
+		"original list":         {frontmatter: "original_address: [p:follow-ups/90, p:one-offs/54]\n", want: "55"},
+		"resolution line":       {frontmatter: "original_address: p:follow-ups/90\n", body: "## Resolution\n\n- original: p:one-offs/60\n", want: "61"},
+		"fork address":          {frontmatter: "original_address: p:one-offs/53a\n", want: "54"},
+		"other epic only":       {frontmatter: "original_address: p:follow-ups/90\n", want: "08"},
+		"live address":          {live: "original_address: p:one-offs/30\n", want: "31"},
+		"aged-out id":           {agedSource: tickets.OneOffsEpic, agedID: "40", want: "41"},
+		"aged-out archived id":  {agedSource: tickets.ArchivedOneOffsEpic, agedID: "42", want: "43"},
+		"aged-out address":      {agedSource: tickets.ArchivedOneOffsEpic, agedID: "01", agedFM: "original_address: p:one-offs/50\n", want: "51"},
+		"moved to other epic":   {movedFM: "original_address: p:one-offs/65\n", want: "66"},
+		"other epic resolution": {movedBody: "## Resolution\n\n- original: p:one-offs/66\n", want: "67"},
+		"aged-out child":        {agedSource: tickets.OneOffsEpic, agedID: "02a", parent: "02", want: "02b"},
+		"moved child":           {movedFM: "original_address: p:one-offs/02b\n", parent: "02", want: "02c"},
+		"aged-out grandchild":   {agedSource: tickets.OneOffsEpic, agedID: "02a1", parent: "02a", want: "02a2"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -373,12 +378,14 @@ func TestNextTicketID_OneOffsSkipsArchivedNumbers(t *testing.T) {
 			if c.agedID != "" {
 				writeAgedOut(t, root, "2026-03", c.agedSource, c.agedID, c.agedFM)
 			}
+			tickettest.WriteFile(t, filepath.Join(root, "other", "issues", "01-moved.md"),
+				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.movedFM+"---\n\n"+c.movedBody)
 			epic, unlock, err := LoadLockedEpic(filepath.Join(root, tickets.OneOffsEpic))
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer unlock()
-			if got, err := NextTicketID(*epic, ""); err != nil || got != c.want {
+			if got, err := NextTicketID(*epic, c.parent); err != nil || got != c.want {
 				t.Fatalf("NextTicketID = %q, %v; want %q", got, err, c.want)
 			}
 		})
