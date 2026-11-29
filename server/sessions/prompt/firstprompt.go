@@ -273,6 +273,13 @@ func (f *firstPrompt) logMissingMarker(signal string) {
 	}
 	f.log.Info("first prompt started without the composer marker", "signal", signal, "claude_version", harness.ClaudeVersion(f.p.cfg.Env),
 		"pty_size", read.PTY, "attach_sizes", read.Attaches)
+	if meta, err := sessions.ReadMeta(f.dir); err == nil && meta.Harness == string(harness.Codex) {
+		select {
+		case <-f.turnStarted:
+			return
+		default:
+		}
+	}
 	f.p.RaiseNotice(f.dir, wire.SessionNoticeNoComposerMarker)
 }
 
@@ -472,6 +479,7 @@ func (f *firstPrompt) waitStart(c *holder.HolderClient, turn int, timeout time.D
 			return false, err
 		}
 		if now > turn {
+			f.turnOnce.Do(func() { close(f.turnStarted) })
 			return true, nil
 		}
 		select {

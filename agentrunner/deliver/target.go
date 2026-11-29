@@ -218,7 +218,9 @@ func (t *Target) typeLocked(text string) error {
 			t.ImageSent(i)
 		}
 	}
-	t.waitImageChips(len(t.Images))
+	if harness.WaitsForImageChips(t.Typing) {
+		t.waitImageChips(len(t.Images))
+	}
 	if len(t.Images) > 0 {
 		text = " " + text
 	}
@@ -233,8 +235,8 @@ func (t *Target) typeLocked(text string) error {
 
 // waitImageChips waits until the screen shows n image chips. Claude reads a
 // pasted path off disk before it draws the chip, and text typed or an Enter
-// pressed meanwhile can be lost. A screen that never shows them (another
-// harness) costs imageChipWait, then typing goes on.
+// pressed meanwhile can be lost. If the chips never appear, typing resumes
+// after imageChipWait.
 func (t *Target) waitImageChips(n int) {
 	if n == 0 {
 		return

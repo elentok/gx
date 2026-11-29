@@ -131,6 +131,32 @@ func TestTarget_PastesImagesBeforeTheTextAfterASpace(t *testing.T) {
 	}
 }
 
+func TestTarget_CodexSendsImagePathWhenNoChipAppears(t *testing.T) {
+	codex, err := harness.LookupTyping(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := holdInput(t)
+	// The fake leaves an unrecognized path as text, as Codex can do with
+	// a pasted image path. Wait for submission, independently of Submit.
+	path := filepath.Join(t.TempDir(), "screenshot.png")
+	target := h.target(t, codex)
+	target.Images = []string{path}
+	done := make(chan error, 1)
+	go func() { done <- target.Submit("look") }()
+	h.WaitFor("Codex to submit the path and prompt without an image chip", func() bool {
+		return strings.Contains(h.submitted(), path) && strings.HasSuffix(strings.TrimSpace(h.submitted()), " look\"")
+	})
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("Submit did not return after the prompt was submitted")
+	}
+}
+
 func TestTarget_CodexTabsWhileATurnRunsAndEntersOtherwise(t *testing.T) {
 	codex, err := harness.LookupTyping(harness.Codex)
 	if err != nil {

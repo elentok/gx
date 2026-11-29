@@ -128,6 +128,14 @@ func (claudeHarness) PastesText(string) bool { return false }
 
 type codexTyping struct{ markerTyping }
 
+// WaitsForImageChips reports whether a pasted image path is replaced with
+// an image chip before the rest of the prompt can be typed. Codex leaves
+// the pasted path in the composer.
+func WaitsForImageChips(typing Typing) bool {
+	_, codex := typing.(codexTyping)
+	return !codex
+}
+
 func (codexTyping) ReadyToType(TypingIO) bool { return true }
 
 func (codexTyping) InputPresses(string) int { return 0 }
