@@ -5,11 +5,20 @@ package oneofflist
 import (
 	"cmp"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketlog"
+)
+
+const (
+	unreadableLine = "ticket file format is invalid"
+	scheduledType  = "scheduled"
 )
 
 // Projects reads a project's loaded epics.
@@ -34,7 +43,7 @@ type Lister struct {
 
 // entry is a one-off with the epic that holds it, or held it before it aged out.
 type entry struct {
-	source string
+	epic   tickets.Epic
 	ticket tickets.Ticket
 }
 
@@ -73,12 +82,18 @@ func (l *Lister) entries(project, dir string) ([]entry, error) {
 			continue
 		}
 		for _, t := range e.Tickets {
-			out = append(out, entry{e.Name, t})
+			out = append(out, entry{e, t})
 		}
 	}
 	aged, err := tickets.ListAgedOut(dir)
+	agedEpics := map[string]tickets.Epic{}
 	for _, a := range aged {
-		out = append(out, entry{a.Source, a.Ticket})
+		e := agedEpics[a.Source]
+		e.Name, e.Tickets = a.Source, append(e.Tickets, a.Ticket)
+		agedEpics[a.Source] = e
+	}
+	for _, a := range aged {
+		out = append(out, entry{agedEpics[a.Source], a.Ticket})
 	}
 	return out, err
 }
@@ -93,22 +108,51 @@ func (l *Lister) rows(project string, entries []entry) []wirelist.OneOffListRow 
 	known := map[key]string{}
 	for _, e := range entries {
 		id := e.ticket.DisplayNumber()
-		known[key{e.source, tickets.SiblingKey(id)}] = address(e.source, id).String()
+		known[key{e.epic.Name, tickets.SiblingKey(id)}] = address(e.epic.Name, id).String()
 	}
 	rows := make([]wirelist.OneOffListRow, 0, len(entries))
 	for _, e := range entries {
 		t := e.ticket
-		addr := address(e.source, t.DisplayNumber())
-		row := wirelist.OneOffListRow{
-			Address: addr.String(), Title: t.Title, Project: project, Type: t.Type,
-			Status: l.status(addr, t), CreatedAt: t.CreatedAt,
-		}
-		if t.Parent != nil && *t.Parent != "" {
-			row.Parent = cmp.Or(known[key{e.source, tickets.SiblingKey(*t.Parent)}], address(e.source, *t.Parent).String())
+		source := e.epic.Name
+		row := l.row(address(source, t.DisplayNumber()), e)
+		if t.RawStatus() != tickets.StatusError && t.Parent != nil && *t.Parent != "" {
+			row.Parent = cmp.Or(known[key{source, tickets.SiblingKey(*t.Parent)}], address(source, *t.Parent).String())
 		}
 		rows = append(rows, row)
 	}
 	return rows
+}
+
+// row is everything of a one-off's row but its parent.
+func (l *Lister) row(addr tickets.Address, e entry) wirelist.OneOffListRow {
+	t := e.ticket
+	row := wirelist.OneOffListRow{Address: addr.String(), Project: addr.Project, Status: l.status(addr, t)}
+	// Nothing parsed from a file gx cannot read as valid is shown.
+	if t.RawStatus() == tickets.StatusError {
+		path := t.FilePath()
+		row.Title, row.SecondLine = filepath.Base(path), unreadableLine
+		if info, err := os.Stat(path); err == nil {
+			row.CreatedAt = info.ModTime()
+		}
+		return row
+	}
+	row.Title, row.Type = t.Title, t.Type
+	if strings.HasPrefix(t.Unique, tickets.ScheduleUniquePrefix) {
+		row.Type = scheduledType
+	}
+	row.CreatedAt = cmp.Or(t.CreatedAt, t.FinishedAt())
+	switch row.Status {
+	case wirelist.OneOffListStatusNeedsYou:
+		// Empty for a claimed ticket, so a permission-only row has no second line.
+		row.SecondLine = ticketlog.PauseDetail(e.epic, t)
+		return row
+	case wirelist.OneOffListStatusRunning:
+		row.ClaimedAt = t.ClaimedAt
+	case wirelist.OneOffListStatusDone, wirelist.OneOffListStatusCancelled:
+		row.ElapsedTime = t.ElapsedTime
+	}
+	row.SecondLine = t.ResultLine()
+	return row
 }
 
 // status maps the stored status, so a blocked one-off still reads as queued. A

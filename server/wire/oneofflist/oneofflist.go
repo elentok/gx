@@ -23,13 +23,22 @@ const (
 )
 
 // OneOffListRow is one one-off ticket. Parent is the parent ticket's address,
-// empty without a parent. Type is the ticket's own type.
+// empty without a parent. Type is "scheduled" for a Schedule's run, else the
+// ticket's own type. An unreadable file has no parent or type, its file name as
+// the title and its modification time as CreatedAt; a ticket without a creation
+// time has its finish time there.
 type OneOffListRow struct {
-	Address   string           `json:"address"`
-	Parent    string           `json:"parent"`
-	Title     string           `json:"title"`
-	Project   string           `json:"project"`
-	Type      string           `json:"type"`
-	Status    OneOffListStatus `json:"status"`
-	CreatedAt time.Time        `json:"created_at,omitzero"`
+	Address string           `json:"address"`
+	Parent  string           `json:"parent"`
+	Title   string           `json:"title"`
+	Project string           `json:"project"`
+	Type    string           `json:"type"`
+	Status  OneOffListStatus `json:"status"`
+	// SecondLine is why the row needs a person, else the first line of its Result.
+	SecondLine string    `json:"second_line"`
+	CreatedAt  time.Time `json:"created_at,omitzero"`
+	// ElapsedTime is the recorded run time in seconds, on Done and Cancelled rows.
+	ElapsedTime int `json:"elapsed_time,omitempty"`
+	// ClaimedAt is the claim time of a Running row.
+	ClaimedAt time.Time `json:"claimed_at,omitzero"`
 }

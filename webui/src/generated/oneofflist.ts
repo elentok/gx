@@ -26,7 +26,10 @@ export const OneOffListStatusDraft = "draft";
 export type OneOffListStatus = typeof OneOffListStatusRunning | typeof OneOffListStatusQueued | typeof OneOffListStatusNeedsYou | typeof OneOffListStatusDone | typeof OneOffListStatusCancelled | typeof OneOffListStatusDraft;
 /**
  * OneOffListRow is one one-off ticket. Parent is the parent ticket's address,
- * empty without a parent. Type is the ticket's own type.
+ * empty without a parent. Type is "scheduled" for a Schedule's run, else the
+ * ticket's own type. An unreadable file has no parent or type, its file name as
+ * the title and its modification time as CreatedAt; a ticket without a creation
+ * time has its finish time there.
  */
 export interface OneOffListRow {
   address: string;
@@ -35,5 +38,17 @@ export interface OneOffListRow {
   project: string;
   type: string;
   status: OneOffListStatus;
+  /**
+   * SecondLine is why the row needs a person, else the first line of its Result.
+   */
+  second_line: string;
   created_at?: string;
+  /**
+   * ElapsedTime is the recorded run time in seconds, on Done and Cancelled rows.
+   */
+  elapsed_time?: number /* int */;
+  /**
+   * ClaimedAt is the claim time of a Running row.
+   */
+  claimed_at?: string;
 }

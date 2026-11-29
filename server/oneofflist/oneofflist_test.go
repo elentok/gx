@@ -152,7 +152,7 @@ func TestOneOffList_RowsAcrossProjectsAndEpics(t *testing.T) {
 func TestOneOffList_ServedByTheServer(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	write(t, store, "proj", tickets.OneOffsEpic, "01", servertest.TicketOpts{Status: "done"})
+	write(t, store, "proj", tickets.OneOffsEpic, "01", servertest.TicketOpts{Status: "done", Result: "Shipped it."})
 	h := servertest.StartWithStore(t, store)
 	write(t, store, "proj", tickets.OneOffsEpic, "02", servertest.TicketOpts{Status: "claimed"})
 	h.Server.Rescan()
@@ -163,5 +163,8 @@ func TestOneOffList_ServedByTheServer(t *testing.T) {
 	}
 	if len(got.OneOffs) != 2 {
 		t.Fatalf("rows = %+v, want 2", got.OneOffs)
+	}
+	if !slices.ContainsFunc(got.OneOffs, func(r wirelist.OneOffListRow) bool { return r.SecondLine == "Shipped it." }) {
+		t.Errorf("rows = %+v, want the done one-off's Result line", got.OneOffs)
 	}
 }

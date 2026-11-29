@@ -49,7 +49,7 @@ func (sc *Scheduler) dedupeKey(k Key) string { return DedupeKey(k, sc.State.Mach
 
 // DedupeKey is the Dedupe key of one machine's runs of the Schedule.
 func DedupeKey(k Key, machineID string) string {
-	return "schedule:" + k.String() + "@" + machineID
+	return tickets.ScheduleUniquePrefix + k.String() + "@" + machineID
 }
 
 // oneOff is a live One-off with its address.

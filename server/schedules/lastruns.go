@@ -1,7 +1,6 @@
 package schedules
 
 import (
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -10,7 +9,6 @@ import (
 
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/schema"
 )
 
 // LastRunsLimit is how many rows Last runs shows.
@@ -34,9 +32,8 @@ func skipText(reason string, lateLimitHours float64) string {
 }
 
 type lastRow struct {
-	run  ops.ScheduleRun
-	at   time.Time
-	path string // the One-off's file, to read its Result
+	run ops.ScheduleRun
+	at  time.Time
 }
 
 // LastRuns is the Schedule's newest ten runs: its One-offs from every machine
@@ -77,9 +74,6 @@ func LastRuns(ticketStore string, st *State, k Key, lateLimitHours float64) ([]o
 	}
 	out := make([]ops.ScheduleRun, len(rows))
 	for i, r := range rows {
-		if r.path != "" {
-			r.run.Result = resultLine(r.path)
-		}
 		out[i] = r.run
 	}
 	return out, nil
@@ -89,6 +83,7 @@ func oneOffRow(project, epic string, t tickets.Ticket) lastRow {
 	run := ops.ScheduleRun{
 		Address: tickets.Address{Project: project, Epic: epic, ID: t.DisplayNumber()}.String(),
 		Status:  oneOffStatus(t),
+		Result:  t.ResultLine(),
 	}
 	if !t.ScheduledFor.IsZero() {
 		run.ScheduledFor = t.ScheduledFor.Format(time.RFC3339)
@@ -100,7 +95,7 @@ func oneOffRow(project, epic string, t tickets.Ticket) lastRow {
 	if at.IsZero() {
 		at = t.CreatedAt
 	}
-	return lastRow{run: run, at: at, path: t.FilePath()}
+	return lastRow{run: run, at: at}
 }
 
 func oneOffStatus(t tickets.Ticket) ops.ScheduleRunStatus {
@@ -119,18 +114,4 @@ func oneOffStatus(t tickets.Ticket) ops.ScheduleRunStatus {
 	default:
 		return ops.ScheduleRunStatusQueued
 	}
-}
-
-// resultLine is the first non-empty line of the ticket's Result section.
-func resultLine(path string) string {
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return ""
-	}
-	for line := range strings.SplitSeq(schema.Section(schema.ParseBody(string(raw)), "Result"), "\n") {
-		if line = strings.TrimSpace(line); line != "" {
-			return line
-		}
-	}
-	return ""
 }
