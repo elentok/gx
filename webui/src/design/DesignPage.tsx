@@ -16,7 +16,7 @@ import { MapImageStrip } from "./MapImageStrip"
 import type { FetchMapImages } from "./mapImages"
 import type { DeleteDesign, OpenDesign, ResumeSession, StopSession } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
-import { ImplLink, Tickets, showsImplLink } from "./Progress"
+import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { designModel } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
@@ -119,6 +119,7 @@ function DesignBody({
       }
       logTop={<MapImageStrip address={address} fetcher={deps.fetchMapImages} />}
       ticketRows={model && <Tickets rows={model.tickets} />}
+      extraStep={detail ? retroStep(detail) : undefined}
       designMenu={(ctx) => (
         <DesignPageMenu
           address={address}

@@ -16,7 +16,14 @@ import { useKeyboardOpen } from "../page/useKeyboardOpen"
 import type { MenuEntry } from "../ui/menu/Menu"
 import { useDevice } from "../useWide"
 import type { SteppedModel } from "./model"
-import { Progress, StepLine, StepsSheet, summaryLine, type StepRows } from "./Progress"
+import {
+  Progress,
+  StepLine,
+  StepsSheet,
+  summaryLine,
+  type ExtraStep,
+  type StepRows,
+} from "./Progress"
 
 /** The injected actions the frame talks to the server through. */
 export interface SteppedActions {
@@ -74,6 +81,8 @@ export interface SteppedPageProps {
   ticketRows?: ReactNode
   /** Sub-rows under any step (Triage: Questions and Review under Approve). */
   stepRows?: StepRows
+  /** A step after the flow's own (Design only: Retro). */
+  extraStep?: ExtraStep
   /** The Progress column fills the page height with its own border. */
   progressColumn?: boolean
   // Design only.
@@ -136,6 +145,7 @@ export function SteppedPage({
   logTail,
   ticketRows,
   stepRows,
+  extraStep,
   progressColumn,
   designMenu,
   menuItems,
@@ -211,6 +221,7 @@ export function SteppedPage({
           model={model}
           rows={ticketRows}
           stepRows={stepRows}
+          extraStep={extraStep}
           ring={ring?.("compact")}
           onClose={() => setStepsOpen(false)}
         />
@@ -333,6 +344,7 @@ export function SteppedPage({
                 model={model}
                 rows={ticketRows}
                 stepRows={stepRows}
+                extraStep={extraStep}
                 flush={progressColumn}
               />
             )}

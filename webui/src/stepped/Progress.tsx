@@ -46,16 +46,24 @@ export function Row({ glyph, tone, children }: { glyph: string; tone: Tone; chil
 /** Sub-rows under a step, by step id. */
 export type StepRows = Partial<Record<string, ReactNode>>
 
+/** A step shown after the flow's own, with its sub-rows. The summary line and the ring do not count it. */
+export type ExtraStep = MapStep & { rows: ReactNode }
+
 /** `rows` is a flow's own sub-tree, shown under the Resolve tickets step (Design only). */
 function Steps({
   model,
   rows,
   stepRows,
+  extraStep,
 }: {
   model: SteppedModel
   rows?: ReactNode
   stepRows?: StepRows
+  extraStep?: ExtraStep
 }) {
+  const steps: (MapStep & { rows?: ReactNode })[] = extraStep
+    ? [...model.steps, extraStep]
+    : model.steps
   return (
     <Box
       as="ol"
@@ -67,7 +75,7 @@ function Steps({
       flexDirection="column"
       gap="1"
     >
-      {model.steps.map((s) => {
+      {steps.map((s) => {
         const { glyph, tone } = markOf(s)
         return (
           <Box as="li" key={s.step} data-step={s.step} data-state={s.state}>
@@ -82,6 +90,7 @@ function Steps({
             </Row>
             {s.step === RESOLVE_TICKETS && rows}
             {stepRows?.[s.step]}
+            {s.rows}
           </Box>
         )
       })}
@@ -144,12 +153,14 @@ export function StepsSheet({
   ring,
   rows,
   stepRows,
+  extraStep,
   onClose,
 }: {
   model: SteppedModel
   ring: ReactNode
   rows?: ReactNode
   stepRows?: StepRows
+  extraStep?: ExtraStep
   onClose: () => void
 }) {
   return (
@@ -163,7 +174,7 @@ export function StepsSheet({
           Close
         </Button>
       </Box>
-      <Steps model={model} rows={rows} stepRows={stepRows} />
+      <Steps model={model} rows={rows} stepRows={stepRows} extraStep={extraStep} />
     </BottomSheet>
   )
 }
@@ -173,18 +184,20 @@ export function Progress({
   model,
   rows,
   stepRows,
+  extraStep,
   flush,
 }: {
   model: SteppedModel
   rows?: ReactNode
   stepRows?: StepRows
+  extraStep?: ExtraStep
   /** The column behind it paints the background. */
   flush?: boolean
 }) {
   // A panel like the Designs sidebar, only as tall as its steps.
   return (
     <Box bg={flush ? undefined : "surface.raised"} px="3" py="4">
-      <Steps model={model} rows={rows} stepRows={stepRows} />
+      <Steps model={model} rows={rows} stepRows={stepRows} extraStep={extraStep} />
     </Box>
   )
 }

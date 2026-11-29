@@ -113,13 +113,17 @@ function render(
     tick: 0,
   } as unknown as ConnectionState
   const listeners = new Set<() => void>()
+  const events = new Set<Parameters<Connection["onEvent"]>[0]>()
   const conn = {
     getState: () => state,
     subscribe: (fn: () => void) => {
       listeners.add(fn)
       return () => listeners.delete(fn)
     },
-    onEvent: () => () => {},
+    onEvent: (fn: Parameters<Connection["onEvent"]>[0]) => {
+      events.add(fn)
+      return () => events.delete(fn)
+    },
     refresh: () => {},
   } as unknown as Connection
   const list: EpicList = { epics, follow_ups: [] }
@@ -142,7 +146,11 @@ function render(
       for (const fn of listeners) fn()
     })
   }
-  return Object.assign(router, { setSessions })
+  const emit: Parameters<Connection["onEvent"]>[0] = (...event) =>
+    act(() => {
+      for (const fn of events) fn(...event)
+    })
+  return Object.assign(router, { setSessions, emit })
 }
 
 const metaText = async () => (await screen.findByTestId("page-header-meta")).textContent
@@ -542,6 +550,98 @@ test.each([
     expect(sheet()).toBeNull()
   }),
 )
+
+const retroStep = (scope: HTMLElement) => scope.querySelector<HTMLElement>('[data-step="retro"]')
+const progressRegion = () => screen.findByRole("region", { name: "Progress" })
+
+test("Progress shows Retro after Done with a linked row per Retro", async () => {
+  render(
+    [map("a")],
+    [],
+    "/d/gx:a",
+    detailOf({
+      steps: stepsAt(7),
+      retro: { state: "queued", address: "gx:one-offs/07" },
+      impl_retro: { state: "needs-you", address: "gx:one-offs/08" },
+    }),
+  )
+  const region = await progressRegion()
+  await within(region).findByText("Retro")
+  const steps = region.querySelectorAll("[data-step]")
+  expect(steps[steps.length - 1]).toBe(retroStep(region))
+  expect(retroStep(region)?.textContent).toBe("▶Retro·Design: queued·Implementation: needs you")
+  expect(
+    within(region)
+      .getAllByRole("link")
+      .map((a) => [a.textContent, a.getAttribute("href")]),
+  ).toEqual([
+    ["Design: queued", "#/t/gx:one-offs/07"],
+    ["Implementation: needs you", "#/t/gx:one-offs/08"],
+  ])
+})
+
+test.each([
+  ["running", "running", "▶"],
+  ["done", "done", "✓"],
+] as const)("a lone %s Retro shows its row and mark", async (state, words, mark) => {
+  render([map("a")], [], "/d/gx:a", detailOf({ impl_retro: { state, address: "gx:one-offs/08" } }))
+  const region = await progressRegion()
+  const link = await within(region).findByRole("link", { name: `Implementation: ${words}` })
+  expect(link.getAttribute("href")).toBe("#/t/gx:one-offs/08")
+  expect(retroStep(region)?.textContent).toBe(`${mark}Retro·Implementation: ${words}`)
+})
+
+test("a skipped Retro has no link, and done with skipped marks the step done", async () => {
+  render(
+    [map("a")],
+    [],
+    "/d/gx:a",
+    detailOf({
+      retro: { state: "skipped" },
+      impl_retro: { state: "done", address: "gx:one-offs/08" },
+    }),
+  )
+  const region = await progressRegion()
+  await within(region).findByText("Design: skipped")
+  expect(retroStep(region)?.textContent).toBe("✓Retro·Design: skipped·Implementation: done")
+  expect(within(region).queryByRole("link", { name: /Design/ })).toBeNull()
+})
+
+test("a Design with no Retro shows no Retro step", async () => {
+  render([map("a")], [])
+  const region = await progressRegion()
+  await within(region).findByText("Spec")
+  expect(retroStep(region)).toBeNull()
+})
+
+test("a running Retro leaves a finished Design's summary at Done and its ring at 100%", () =>
+  onPhone(async () => {
+    render(
+      [map("a")],
+      [],
+      "/d/gx:a",
+      detailOf({
+        steps: stepsAt(STEPS.length),
+        ring_progress: 100,
+        retro: { state: "running", address: "gx:one-offs/07" },
+      }),
+    )
+    fireEvent.click(await screen.findByRole("button", { name: /^Done/ }))
+    const modal = sheet() as HTMLElement
+    expect(within(modal).getByText("Progress · 100%")).toBeTruthy()
+    expect(retroStep(modal)?.textContent).toBe("▶Retro·Design: running")
+  }))
+
+test("a Retro ticket change updates the open Design page", async () => {
+  const detail = detailOf({ retro: { state: "queued", address: "gx:one-offs/07" } })
+  const page = render([map("a")], [], "/d/gx:a", detail, {
+    epic: async () => ({ kind: "ok", detail: { ...detail } }),
+  })
+  await screen.findByRole("link", { name: "Design: queued" })
+  detail.retro = { state: "running", address: "gx:one-offs/07" }
+  page.emit("gx:one-offs/07", "ticket-changed", {})
+  expect(await screen.findByRole("link", { name: "Design: running" })).toBeTruthy()
+})
 
 test("on a phone the implementation epic link sits in the Chat region at Branch", () =>
   onPhone(async () => {

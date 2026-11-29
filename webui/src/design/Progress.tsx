@@ -1,12 +1,33 @@
 import { Box, Link, Text } from "@chakra-ui/react"
+import type { ReactNode } from "react"
 import type { EpicDetail } from "../epic/detail"
+import { retroStateWords } from "../epic/RetroButton"
 import { idOf, isCancelled, isFolded } from "../epic/rows"
-import type { EpicDetailRow } from "../generated/server"
+import {
+  RetroStateDone,
+  RetroStateSkipped,
+  type EpicDetailRow,
+  type RetroState,
+} from "../generated/server"
 import { epicHref, ticketHref } from "../hrefs"
-import { GAP, MARK_W, Row } from "../stepped/Progress"
+import { GAP, MARK_W, Row, type ExtraStep } from "../stepped/Progress"
 
 const BRANCH = "branch"
 const DONE = "done"
+
+// The rows under a step, indented to its label.
+const SubRows = ({ children }: { children: ReactNode }) => (
+  <Box
+    pl={`calc(${MARK_W} + var(--chakra-spacing-${GAP}))`}
+    mt="1"
+    mb="2"
+    display="flex"
+    flexDirection="column"
+    gap="1"
+  >
+    {children}
+  </Box>
+)
 
 /** The Design-only slot of the step tree: the map's tickets under Resolve tickets. Empty rows render nothing. */
 export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
@@ -14,14 +35,7 @@ export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
   const closed = rows.filter(isFolded)
   const cancelled = closed.filter(isCancelled).length
   return (
-    <Box
-      pl={`calc(${MARK_W} + var(--chakra-spacing-${GAP}))`}
-      mt="1"
-      mb="2"
-      display="flex"
-      flexDirection="column"
-      gap="1"
-    >
+    <SubRows>
       {closed.length > 0 && (
         <Row glyph="✓" tone="done">
           <Text as="span" color="text.muted">
@@ -59,8 +73,44 @@ export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
             </Row>
           </Box>
         ))}
-    </Box>
+    </SubRows>
   )
+}
+
+const FINISHED_RETRO: RetroState[] = [RetroStateDone, RetroStateSkipped]
+
+/** The Retro step after Done: a row per Retro the Design and its implementation epic have. */
+export function retroStep(detail: EpicDetail): ExtraStep | undefined {
+  const retros = [
+    { name: "Design", retro: detail.retro },
+    { name: "Implementation", retro: detail.impl_retro },
+  ].flatMap(({ name, retro }) => (retro ? [{ name, ...retro }] : []))
+  if (retros.length === 0) return undefined
+  return {
+    step: "retro",
+    label: "Retro",
+    state: retros.every((r) => FINISHED_RETRO.includes(r.state)) ? DONE : "current",
+    rows: (
+      <SubRows>
+        {retros.map(({ name, state, address }) => {
+          const text = `${name}: ${retroStateWords[state]}`
+          return (
+            <Row key={name} glyph="·" tone="muted">
+              {state === RetroStateSkipped ? (
+                <Text as="span" color="text.muted">
+                  {text}
+                </Text>
+              ) : (
+                <Link href={ticketHref(address ?? "")} color="text" display="inline">
+                  {text}
+                </Link>
+              )}
+            </Row>
+          )
+        })}
+      </SubRows>
+    ),
+  }
 }
 
 export const ImplLink = ({ address }: { address: string }) => (
