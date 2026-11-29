@@ -70,6 +70,31 @@ it("renders relative links as plain text without an epic address", () => {
   expect(container.textContent).toBe("a")
 })
 
+it("links a ticket-address link to the ticket page and blanks other unsafe schemes", () => {
+  const { container } = renderThemed(
+    <Markdown>
+      {"[a](demo:epic/03) [b](demo:epic/14a) [c](javascript:alert(1)) [d](demo:epic)"}
+    </Markdown>,
+  )
+  const links = Array.from(container.querySelectorAll("a"))
+  expect(links.map((a) => a.getAttribute("href"))).toEqual([
+    "#/t/demo:epic/03",
+    "#/t/demo:epic/14a",
+  ])
+  expect(container.textContent).toBe("a b c d")
+})
+
+it("renders both ticket link forms as plain text when asked, and keeps web links", () => {
+  const { container } = renderThemed(
+    <Markdown epic="demo:epic" plainTicketLinks>
+      {"[a](demo:epic/03) [b](issues/04-foo.md) [c](05-bar.md) [d](https://example.com)"}
+    </Markdown>,
+  )
+  const links = Array.from(container.querySelectorAll("a"))
+  expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://example.com"])
+  expect(container.textContent).toBe("a b c d")
+})
+
 it("renders its h2 headings smaller when asked", () => {
   const { container } = renderThemed(<Markdown smallHeadings>{"## Title"}</Markdown>)
   const h2 = container.querySelector("h2")

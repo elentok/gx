@@ -93,6 +93,8 @@ const READY_WIRING: Record<
   "/epics": "useFetched",
   "/archive": "useFetched",
   "/archive/*": "useDetailReady",
+  "/map/*": "useDetailReady",
+  "/archive-map/*": "useDetailReady",
   "/agents/*": "useReadyWhen",
   "/stats": "useFetched",
   "/cleanup": "useFetched",
