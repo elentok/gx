@@ -1,6 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useRef, useState } from "react"
-import { useSearchParams } from "react-router"
+import { useNavigationType, useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
   DefaultLimit,
@@ -95,8 +95,11 @@ export function OneOffsPage({ fetchList = fetchOneOffs }: { fetchList?: FetchOne
   ).toString()
   const search = params.get("search") ?? ""
   // The router applies a URL change in a transition, which would move the caret of a box bound to it.
+  // This page only replaces the URL, and such a write can land after the next key press, so the box
+  // takes the URL's text only from Back, Forward or a link.
   const [typed, setTyped] = useState(search)
-  useOnChange(search, () => void setTyped(search))
+  const navigation = useNavigationType()
+  useOnChange(search, () => void (navigation !== "REPLACE" && setTyped(search)))
   // The row count "Show more" asked for; it outlives a refetch that overtakes that request.
   const asked = useRef({ query, rows: 0 })
   const { data, failed, source, retry } = useFetched(

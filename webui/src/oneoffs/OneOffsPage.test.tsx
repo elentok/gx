@@ -1,6 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { MemoryRouter, useLocation, useNavigationType } from "react-router"
+import {
+  MemoryRouter,
+  useLocation,
+  useNavigate,
+  useNavigationType,
+  type NavigateFunction,
+} from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { OneOffList, OneOffListRow } from "../generated/oneofflist"
@@ -60,7 +66,10 @@ function fakeConnection() {
   }
 }
 
+let navigate: NavigateFunction
+
 function UrlProbe() {
+  navigate = useNavigate()
   const { search } = useLocation()
   return <output data-testid="url" data-navigation={useNavigationType()} data-query={search} />
 }
@@ -295,6 +304,21 @@ test("a search and picks replace the URL query, one value each", async () => {
   fireEvent.change(searchBox(), { target: { value: "" } })
   await advance(0)
   expect(urlQuery()).toBe("?project=scratch&type=prompt&status=queued")
+})
+
+// In a browser the box's own URL write can land after the next key press.
+test("a late URL write does not overwrite the typed search, but Back and links do", async () => {
+  renderPage(async () => list(rows(1)))
+  await advance(0)
+
+  fireEvent.change(searchBox(), { target: { value: "cpu" } })
+  await act(async () => void navigate("?search=cp", { replace: true }))
+  expect(searchBox().value).toBe("cpu")
+
+  await act(async () => void navigate("?search=gpu"))
+  expect(searchBox().value).toBe("gpu")
+  await act(async () => void navigate(-1))
+  expect(searchBox().value).toBe("cp")
 })
 
 test("a new search starts at 50 rows and keeps the controls while it loads", async () => {
