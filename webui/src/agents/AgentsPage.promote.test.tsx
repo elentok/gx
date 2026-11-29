@@ -43,13 +43,13 @@ describe.each([true, false])("wide=%s", (wide) => {
 
   test("a Design agent and a Queue agent show no item", async () => {
     open(session("s-1", "p", { design: true }))
-    await composerBox()
+    await screen.findByRole("button", { name: "Turn on composer" })
     noButton()
     fireEvent.click(screen.queryByRole("button", { name: "More actions" }) ?? document.body)
     noItem()
     cleanup()
     open(session("s-1", "p", { queue: true }))
-    await composerBox()
+    await screen.findByRole("button", { name: "Turn on composer" })
     noButton()
     fireEvent.click(screen.queryByRole("button", { name: "More actions" }) ?? document.body)
     noItem()

@@ -16,6 +16,7 @@ import { refusalText } from "../useWrite"
 import { useWide } from "../useWide"
 import { Button } from "../ui/button/Button"
 import { useSessionHistory, type HistoryCalls } from "../history/useSessionHistory"
+import { LockedComposer } from "./LockedComposer"
 import { usePromptFocus } from "./promptFocus"
 
 // Under the Agents page's chat: the box is always open with Send beside it. A refusal shows inline only, as in the mock.
@@ -29,6 +30,7 @@ export function AgentComposer({
   reason,
   onSent,
   historyCalls,
+  onUnlock,
 }: {
   session: SessionInfo
   lastMessage?: string
@@ -42,6 +44,8 @@ export function AgentComposer({
   onSent?: (text: string, images: string[]) => void
   /** Tests inject fakes for the History list and pick calls. */
   historyCalls?: HistoryCalls
+  /** Set while the composer is off: a card replaces the box and its buttons, and calls this to turn it on. */
+  onUnlock?: () => void
 }) {
   const wide = useWide()
   // A phone's row of buttons is 44px tall.
@@ -110,47 +114,51 @@ export function AgentComposer({
       role="form"
       aria-label="Composer"
     >
-      <ComposerImages
-        state={images}
-        gap="3"
-        tall={!wide}
-        afterAdd={history.button}
-        send={
-          working ? (
-            <InterruptControl
-              connected={connected}
-              pending={pending}
-              buttonProps={phoneHeight}
-              onInterrupt={() =>
-                write(() => interrupt({ id: session.id, state: stateToken(session) }))
-              }
-            />
-          ) : (
-            <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
-              {pending && <Spinner size="sm" />}
-              Send
-            </Button>
-          )
-        }
-      >
-        <PromptBox
-          rows={3}
-          label="Message"
-          name="chat-message"
-          title={`Message to ${session.name || session.id}`}
-          placeholder="Message the agent"
-          value={text}
-          onChange={setText}
-          onSubmit={onSubmit}
-          note={line ?? null}
-          footer={<FooterLine session={session} />}
-          completion={{
-            target: { sessionId: session.id },
-            harness: session.harness,
-            off: !enabled,
-          }}
-        />
-      </ComposerImages>
+      {onUnlock ? (
+        <LockedComposer session={session} onUnlock={onUnlock} />
+      ) : (
+        <ComposerImages
+          state={images}
+          gap="3"
+          tall={!wide}
+          afterAdd={history.button}
+          send={
+            working ? (
+              <InterruptControl
+                connected={connected}
+                pending={pending}
+                buttonProps={phoneHeight}
+                onInterrupt={() =>
+                  write(() => interrupt({ id: session.id, state: stateToken(session) }))
+                }
+              />
+            ) : (
+              <Button {...phoneHeight} disabled={!enabled || !canSend} onClick={sendText}>
+                {pending && <Spinner size="sm" />}
+                Send
+              </Button>
+            )
+          }
+        >
+          <PromptBox
+            rows={3}
+            label="Message"
+            name="chat-message"
+            title={`Message to ${session.name || session.id}`}
+            placeholder="Message the agent"
+            value={text}
+            onChange={setText}
+            onSubmit={onSubmit}
+            note={line ?? null}
+            footer={<FooterLine session={session} />}
+            completion={{
+              target: { sessionId: session.id },
+              harness: session.harness,
+              off: !enabled,
+            }}
+          />
+        </ComposerImages>
+      )}
       {history.popup}
     </Box>
   )

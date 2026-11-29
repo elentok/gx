@@ -268,16 +268,6 @@ export function SessionView({
           <Box flex="1" />
         </>
       )}
-      {locked && (
-        <Box display="flex" alignItems="center" gap="2" flexWrap="wrap">
-          <Text fontSize="sm" color="text.dim">
-            gx is driving this agent, so the composer is off.
-          </Text>
-          <Button emphasis="secondary" onClick={() => setConfirming(true)}>
-            Turn on composer
-          </Button>
-        </Box>
-      )}
       {confirming && kind && (
         <UnlockPrompt
           kind={kind}
@@ -313,7 +303,8 @@ export function SessionView({
               },
             ])
           }}
-          reason={locked ? undefined : composerReason(session, connected)}
+          reason={composerReason(session, connected)}
+          onUnlock={locked ? () => setConfirming(true) : undefined}
         />
       </Box>
     </Box>

@@ -278,8 +278,9 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect.poll(() => isWorking(tools[2].id), { timeout: 60_000 }).toBe(true)
   await go(page, `#/agents/${tools[2].id}`)
   await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
-  // gx drives this session, so Interrupt is off until the composer is turned on.
-  await expect(interrupt).toBeDisabled()
+  // gx drives this session, so there is no Interrupt until the composer is turned on.
+  await expect(page.getByRole("button", { name: "Turn on composer" })).toBeVisible()
+  await expect(interrupt).toHaveCount(0)
   // The first click opens a confirm modal; the last button is the modal's confirm.
   await page.getByRole("button", { name: "Turn on composer" }).click()
   await page.getByRole("button", { name: "Turn on composer" }).last().click()
@@ -320,12 +321,12 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   await expect(confirm).toHaveCount(0)
   await expect(interrupt).toHaveCount(0)
 
-  // gx drives a Queue agent, so a Working one has Interrupt off and Esc opens no confirm.
+  // gx drives a Queue agent, so a Working one shows no Interrupt and Esc opens no confirm.
   const findQueueAgent = async () => (await sessions(toolsFixture)).find((s) => s.queue)
   await expect.poll(findQueueAgent).toBeDefined()
   await go(page, `#/agents/${(await findQueueAgent())!.id}`)
   await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
-  await expect(interrupt).toBeDisabled()
+  await expect(interrupt).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(confirm).toHaveCount(0)
 
