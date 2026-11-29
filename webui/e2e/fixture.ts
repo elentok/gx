@@ -748,6 +748,16 @@ export const test = base.extend<{
   },
 })
 
+/** Changes this browser's vi-mode setting as another tab would; the open page follows at once. */
+export const flipViMode = (page: Page, on: boolean) =>
+  page.evaluate(
+    (value) => {
+      localStorage.setItem("gx.vi-mode", value)
+      window.dispatchEvent(new StorageEvent("storage", { key: "gx.vi-mode" }))
+    },
+    on ? "on" : "off",
+  )
+
 /** A touch device: `test.use(touch)` in a describe block makes `(pointer: coarse)` match. */
 export const touch = { hasTouch: true, isMobile: true } as const
 

@@ -1179,6 +1179,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     adds a line; back in view it returns)
   - (390px touch context: the menu sits under the line, a tap on a row fills it and keeps focus; at 390x440 it stays
     in the card with a whole row)
+  - (vi mode switched on and off with the draft open: `/` opens the menu each time, and Enter fills in the vi editor)
+  - (vi editor: the first Escape hides the menu in INSERT, the second shows NORMAL, and moving back onto the command
+    opens none)
+  - (vi editor: the menu moves with the scrolled line and changes side; a `$` word near the bottom opens above; vi mode
+    off brings the textarea back)
+  - (the new-worktree draft lists the project root's commands; picking the `feature` folder lists `feature-only-skill`
+    after the save, as `agents commands --dir` does, and "Source folder" drops it)
+  - (switching the Claude draft to Codex opens the `$` menu at once; after a reload the brief is unchanged and `/` lists
+    Codex built-ins)
 - **`agents-preview.e2e.ts`:** **223. Option preview card**
   - (scenario `option-preview`, shape `all`, 390px then 1280px: the pane shows the first drawing and then each tapped
     option's; the card's height limit is 70% of the screen with no sideways scroll; the pane is under the options on the

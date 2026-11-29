@@ -15,8 +15,12 @@ import {
   lineMenu,
   menuTop,
   savedBrief,
+  savedDraft,
   scrollLineTo,
+  scrollViLineTo,
+  switchBrief,
   typeOnLine,
+  viBrief,
   viewLines,
 } from "./draftMenuKit"
 import { expect, flag, holdRoute, nav, test, touch, type Fixture } from "./fixture"
@@ -49,7 +53,7 @@ const chatIdOf = async (page: Page) => {
 // on the draft's model and effort, and a failed Start keeps the draft with its worktree.
 test("209. Chat draft page", async ({ page, start }) => {
   test.setTimeout(120_000)
-  const fx = await start("chat-draft")
+  const fx = await start("chat-draft", { reloads: 1 })
   await stillMotion(page)
   const { sidebar, closeMenus } = sidebarKit(page)
   // A draft row is found by its link: the chat it becomes keeps the draft's name.
@@ -434,4 +438,120 @@ test("209. Chat draft page", async ({ page, start }) => {
   short[3] = "Use $"
   await expect.poll(() => savedBrief(small, codexMenu)).toBe(short.join("\n"))
   await phone.close()
+
+  // Vi mode: switched both ways with the draft open, `/` opens the menu after each switch.
+  const mode = page.getByTestId("vi-mode-text")
+  const viLines = d.brief.locator(".cm-line")
+  await goto(page, `#/chat-drafts/${claudeMenu}`)
+  await viBrief(d.brief, "")
+  await expect(mode).toHaveText("INSERT")
+  await d.brief.pressSequentially("/")
+  const first = (await commandNames(page))[0]!
+  await expectMenuAt(d.brief, "/", "below")
+  // Enter fills the command in the vi editor.
+  await d.brief.press("Enter")
+  await expect(viLines).toHaveText([first])
+  await switchBrief(d.brief, false)
+  await expect(d.brief).toHaveValue(`${first} `)
+  await d.brief.fill("")
+  await d.brief.pressSequentially("/")
+  await expect(commandRows(page).first()).toBeVisible()
+
+  // The first Escape only hides the menu, the second leaves INSERT; back on the command none opens.
+  await viBrief(d.brief, "")
+  await d.brief.pressSequentially("/co")
+  await expect(commandRows(page).first()).toBeVisible()
+  await d.brief.press("Escape")
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+  await expect(mode).toHaveText("INSERT")
+  await d.brief.press("Escape")
+  await expect(mode).toHaveText("NORMAL")
+  await d.brief.press("0")
+  await d.brief.press("l")
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+  // The delete shows the cursor stood inside the command.
+  await d.brief.press("x")
+  await expect(viLines).toHaveText(["/o"])
+  await expect(mode).toHaveText("NORMAL")
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+
+  // The vi editor: the menu moves with the scrolled line and changes side.
+  await goto(page, `#/chat-drafts/${codexMenu}`)
+  await viBrief(d.brief, long.join("\n"))
+  await d.brief.press("Escape")
+  await d.brief.pressSequentially(`${typedAt + 1}GA$`)
+  const typedLine = "Use $"
+  const high = await scrollViLineTo(d.brief, typedLine, 1)
+  await expectMenuAt(d.brief, typedLine, "below")
+  const highTop = await menuTop(d.brief)
+  const lower = await scrollViLineTo(d.brief, typedLine, 4)
+  const moved = high.scrollTop - lower.scrollTop
+  expect(Math.abs(moved - 3 * high.height)).toBeLessThan(1.5)
+  await expectMenuAt(d.brief, typedLine, "below")
+  await expect
+    .poll(async () => Math.abs((await menuTop(d.brief)) - highTop - moved))
+    .toBeLessThan(1.5)
+  await scrollViLineTo(d.brief, typedLine, -1)
+  await expectMenuAt(d.brief, typedLine, "above")
+
+  // A `$` word near the bottom of the vi editor: the menu opens above it.
+  await viBrief(d.brief, low.join("\n"))
+  await d.brief.pressSequentially("$")
+  await expect(mode).toHaveText("INSERT")
+  await expectMenuAt(d.brief, typedLine, "above")
+  await switchBrief(d.brief, false)
+  await expect(d.brief).toHaveValue(`${low.join("\n")}$`)
+
+  // Folders: a worktree not yet made lists the project root's commands.
+  const skill = (name: string) => commandRows(page).filter({ hasText: name })
+  const slash = async () => {
+    await d.brief.fill("")
+    await d.brief.pressSequentially("/")
+  }
+  await goto(page, `#/chat-drafts/${treeMenu}`)
+  await slash()
+  await expect(skill("/html-skill")).toBeVisible()
+  await expect(skill("/feature-only-skill")).toHaveCount(0)
+
+  // A picked folder lists its own commands once saved, and the old ones come back with the source.
+  const feature = `${root}/.worktrees/feature`
+  const pickFolder = async (name: RegExp) => {
+    await page.getByRole("combobox", nav("Folder")).click()
+    await page.getByRole("listbox", nav("Folders")).getByRole("option", { name }).click()
+  }
+  await goto(page, `#/chat-drafts/${claudeMenu}`)
+  await pickFolder(/^feature/)
+  await expect
+    .poll(async () => (await savedDraft(page, claudeMenu))?.dir)
+    .toMatch(/\.worktrees\/feature$/)
+  await slash()
+  await expect(skill("/feature-only-skill")).toBeVisible()
+  const listIn = async (dir: string): Promise<string[]> => {
+    const out = await fx.cli("agents", "commands", "--project", "demo", "--dir", dir, "--json")
+    return (JSON.parse(out) as { entries: { name: string }[] }).entries.map((e) => e.name)
+  }
+  expect(await listIn(feature)).toContain("feature-only-skill")
+  expect(await listIn(root)).not.toContain("feature-only-skill")
+  await pickFolder(/^Source folder/)
+  await expect.poll(async () => (await savedDraft(page, claudeMenu))?.folder).toBe("source")
+  await slash()
+  await expect(skill("/html-skill")).toBeVisible()
+  await expect(skill("/feature-only-skill")).toHaveCount(0)
+
+  // The harness switch: `$` is plain text for Claude, and Codex lists it at once, before the save.
+  const mixed = "/html-skill run $rev"
+  await d.brief.fill("")
+  await d.brief.pressSequentially(mixed)
+  await expect.poll(() => savedBrief(page, claudeMenu)).toBe(mixed)
+  await expect(lineMenu(d.brief)).toHaveCount(0)
+  await page.getByRole("button", nav("Chat settings")).click()
+  await page.getByRole("combobox", nav("Harness")).selectOption("codex")
+  await expect(skill("$review-skill").first()).toBeVisible()
+  // The switch leaves the brief alone, over a reload too.
+  await expect.poll(async () => (await savedDraft(page, claudeMenu))?.harness).toBe("codex")
+  await page.reload()
+  await expect(d.brief).toHaveValue(mixed)
+  await slash()
+  await expect.poll(() => commandNames(page)).toContain("/status")
+  await expect(skill("/html-skill")).toHaveCount(0)
 })

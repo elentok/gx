@@ -1,22 +1,12 @@
 import type { Page } from "@playwright/test"
 import { composer, go, messageBox, sessions } from "./agentsKit"
-import { card, expect, menu, menuButton, nav, openMenu, test, touch } from "./fixture"
+import { card, expect, flipViMode, menu, menuButton, nav, openMenu, test, touch } from "./fixture"
 
 // Most vi-editor behaviour (open keys, closers, Done, backdrop, mode text, bar, vim motions and
 // edits) is covered in vitest under src/ui/expandable-text. These flows keep what needs a real
 // server or a real browser layout.
 
 const TOLERANCE = 1
-
-// Changes this browser's setting as another tab would; the open page follows at once.
-const flipViMode = (page: Page, on: boolean) =>
-  page.evaluate(
-    (value) => {
-      localStorage.setItem("gx.vi-mode", value)
-      window.dispatchEvent(new StorageEvent("storage", { key: "gx.vi-mode" }))
-    },
-    on ? "on" : "off",
-  )
 
 // Flips the setting and waits for the menu switch to show it.
 const setViMode = async (page: Page, on: boolean) => {
