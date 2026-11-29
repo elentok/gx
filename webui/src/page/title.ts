@@ -1,7 +1,10 @@
 // Pages pass a `PageTitle` to the page frame, which writes `document.title`.
 // An empty `name` renders as none.
 export type PageTitle =
-  | { kind: "Stats" | "Agents" | "Cleanup" | "Tips" | "Backlog" | "Initiatives"; name?: never }
+  | {
+      kind: "Stats" | "Agents" | "Cleanup" | "Tips" | "Backlog" | "One-offs" | "Initiatives"
+      name?: never
+    }
   | {
       kind: "Epics" | "Diff" | "Chat draft" | "Design draft" | "Settings" | "Scheduled prompts"
       name?: string

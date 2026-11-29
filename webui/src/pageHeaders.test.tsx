@@ -319,6 +319,27 @@ const rows: Row[] = [
     marker: "No epics yet.",
   },
   {
+    name: "one-offs loading",
+    pattern: "/one-offs",
+    path: "/one-offs",
+    fetchers: { oneOffs: never },
+    marker: "Loading one-offs",
+  },
+  {
+    name: "one-offs failed",
+    pattern: "/one-offs",
+    path: "/one-offs",
+    fetchers: { oneOffs: failing },
+    marker: "Could not load the one-offs",
+  },
+  {
+    name: "one-offs empty",
+    pattern: "/one-offs",
+    path: "/one-offs",
+    fetchers: { oneOffs: async () => ({ one_offs: [], total: 0, projects: [], types: [] }) },
+    marker: "No one-offs yet.",
+  },
+  {
     name: "initiatives loading",
     pattern: "/initiatives",
     path: "/initiatives",

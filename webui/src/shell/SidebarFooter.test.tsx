@@ -118,9 +118,24 @@ test("the Epics menu lists Backlog and Initiatives before the one separator and 
   const names = Array.from(menu.querySelectorAll('[role="menuitem"],[role="separator"]')).map(
     (el) => (el.getAttribute("role") === "separator" ? "---" : el.textContent?.replace(/\d+$/, "")),
   )
-  expect(names).toEqual(["Epics", "Archive", "Backlog", "Initiatives", "---", "Scheduled prompts"])
+  expect(names).toEqual([
+    "Epics",
+    "Archive",
+    "Backlog",
+    "One-offs",
+    "Initiatives",
+    "---",
+    "Scheduled prompts",
+  ])
   fireEvent.click(screen.getByRole("menuitem", { name: "Scheduled prompts" }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/schedules"))
+})
+
+test("the One-offs menu item navigates to /one-offs", async () => {
+  const router = setupWithRouter()
+  fireEvent.click(screen.getByRole("button", { name: "Epics" }))
+  fireEvent.click(await screen.findByRole("menuitem", { name: "One-offs" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/one-offs"))
 })
 
 test("the Initiatives menu item navigates to /initiatives", async () => {
