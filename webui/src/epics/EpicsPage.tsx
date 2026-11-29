@@ -23,13 +23,13 @@ import { PageIcon } from "../page/PageIcon"
 import { Button } from "../ui/button/Button"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
+import { MultiFilter } from "../ui/multi-filter/MultiFilter"
 import { TextBox } from "../ui/text-box/TextBox"
 import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { EpicCard } from "./EpicCard"
 import { useEpicList, type FetchEpicList } from "./list"
-import { ProjectFilter } from "./ProjectFilter"
 import { activeProjectFilter, readStoredProjects, writeStoredProjects } from "./storedProjects"
 import { sectionsOf, type Section } from "./view"
 
@@ -282,8 +282,10 @@ export function EpicsPage({
             }}
           />
           {projects.length > 1 && (
-            <ProjectFilter
-              projects={projects}
+            <MultiFilter
+              name="Project"
+              plural="projects"
+              options={projects}
               selected={filterProjects ?? []}
               onChange={chooseProjects}
             />

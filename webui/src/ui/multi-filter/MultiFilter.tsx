@@ -1,32 +1,42 @@
 import { Box, chakra, Popover, Portal } from "@chakra-ui/react"
 import { useRef, useState } from "react"
 
-/** The project picker: a checkbox list in a popover. No ticks means "All projects". */
-export function ProjectFilter({
-  projects,
+/** A multi-pick filter: a checkbox list in a popover. No ticks means all. */
+export function MultiFilter({
+  name,
+  plural,
+  options,
   selected,
   onChange,
+  labelOf = (value) => value,
 }: {
-  projects: string[]
+  /** The button's accessible name, such as "Project". */
+  name: string
+  /** What the labels count, such as "projects". */
+  plural: string
+  options: readonly string[]
   selected: string[]
   onChange: (next: string[]) => void
+  /** The text shown for an option, where it is not the value itself. */
+  labelOf?: (value: string) => string
 }) {
   const anchor = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
+  const all = `All ${plural}`
   const label =
     selected.length === 0
-      ? "All projects"
+      ? all
       : selected.length === 1
-        ? selected[0]
-        : `${selected.length} projects`
-  const toggle = (p: string) =>
-    onChange(selected.includes(p) ? selected.filter((s) => s !== p) : [...selected, p])
+        ? labelOf(selected[0])
+        : `${selected.length} ${plural}`
+  const toggle = (v: string) =>
+    onChange(selected.includes(v) ? selected.filter((s) => s !== v) : [...selected, v])
   return (
     <>
       <chakra.button
         ref={anchor}
         type="button"
-        aria-label="Project"
+        aria-label={name}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -58,7 +68,7 @@ export function ProjectFilter({
         <Portal>
           <Popover.Positioner>
             <Popover.Content
-              aria-label="Projects"
+              aria-label={plural.charAt(0).toUpperCase() + plural.slice(1)}
               bg="surface.raised"
               borderWidth="1px"
               borderColor="border"
@@ -83,12 +93,12 @@ export function ProjectFilter({
                 disabled={selected.length === 0}
                 _disabled={{ opacity: 0.5, cursor: "default" }}
               >
-                All projects
+                {all}
               </chakra.button>
-              {projects.map((p) => (
+              {options.map((v) => (
                 <Box
                   as="label"
-                  key={p}
+                  key={v}
                   display="flex"
                   alignItems="center"
                   gap="3"
@@ -99,10 +109,10 @@ export function ProjectFilter({
                 >
                   <input
                     type="checkbox"
-                    checked={selected.includes(p)}
-                    onChange={() => toggle(p)}
+                    checked={selected.includes(v)}
+                    onChange={() => toggle(v)}
                   />
-                  {p}
+                  {labelOf(v)}
                 </Box>
               ))}
             </Popover.Content>

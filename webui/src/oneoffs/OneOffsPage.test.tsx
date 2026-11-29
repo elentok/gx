@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react"
-import { MemoryRouter } from "react-router"
+import { MemoryRouter, useLocation, useNavigationType } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { OneOffList, OneOffListRow } from "../generated/oneofflist"
@@ -60,16 +60,35 @@ function fakeConnection() {
   }
 }
 
-function renderPage(fetchList: FetchOneOffs) {
+function UrlProbe() {
+  const { search } = useLocation()
+  return <output data-testid="url" data-navigation={useNavigationType()} data-query={search} />
+}
+
+function renderPage(fetchList: FetchOneOffs, url = "/one-offs") {
   const fake = fakeConnection()
   renderThemed(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[url]}>
       <ConnectionContext.Provider value={fake.conn}>
         <OneOffsPage fetchList={fetchList} />
+        <UrlProbe />
       </ConnectionContext.Provider>
     </MemoryRouter>,
   )
   return fake
+}
+
+const urlQuery = () => screen.getByTestId("url").getAttribute("data-query")
+const searchBox = () => screen.getByRole<HTMLInputElement>("searchbox", { name: "Filter one-offs" })
+const picker = (name: string) => screen.getByRole("button", { name })
+
+async function tick(name: string, option: string) {
+  fireEvent.click(picker(name))
+  await advance(50)
+  fireEvent.click(screen.getByRole("checkbox", { name: option }))
+  await advance(50)
+  fireEvent.click(picker(name))
+  await advance(50)
 }
 
 const advance = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
@@ -170,12 +189,12 @@ test("Show 50 more asks past the loaded rows and hides at the total", async () =
   const fetchList = vi.fn(async (limit: number) => list(rows(Math.min(limit, 60)), 60))
   renderPage(fetchList)
   await advance(0)
-  expect(fetchList).toHaveBeenLastCalledWith(50)
+  expect(fetchList).toHaveBeenLastCalledWith(50, "")
 
   fireEvent.click(screen.getByRole("button", { name: "Show 50 more" }))
   await advance(0)
 
-  expect(fetchList).toHaveBeenLastCalledWith(100)
+  expect(fetchList).toHaveBeenLastCalledWith(100, "")
   expect(screen.getAllByRole("listitem")).toHaveLength(60)
   expect(screen.queryByRole("button", { name: "Show 50 more" })).toBeNull()
 })
@@ -191,7 +210,7 @@ test("a live event keeps the rows on screen and asks for as many as are loaded",
   await advance(1000)
 
   expect(fetchList).toHaveBeenCalledTimes(2)
-  expect(fetchList).toHaveBeenLastCalledWith(70)
+  expect(fetchList).toHaveBeenLastCalledWith(70, "")
   expect(screen.getAllByRole("listitem")).toHaveLength(70)
 })
 
@@ -202,7 +221,7 @@ test("a reload paints the cached rows and asks for as many", async () => {
   await advance(0)
 
   expect(screen.getAllByRole("listitem")).toHaveLength(70)
-  expect(fetchList).toHaveBeenCalledWith(70)
+  expect(fetchList).toHaveBeenCalledWith(70, "")
 })
 
 test("no data yet shows the loader", () => {
@@ -226,4 +245,100 @@ test("no one-offs says so", async () => {
   renderPage(async () => list([]))
   await advance(0)
   expect(screen.getByText("No one-offs yet.")).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull()
+})
+
+test("the URL fills the search box, the picks and the request", async () => {
+  const query = "search=cpu&project=gx&project=scratch&type=prompt&status=needs-you"
+  const fetchList = vi.fn(async () => list(rows(1)))
+  renderPage(fetchList, `/one-offs?${query}&other=1`)
+  await advance(0)
+
+  expect(fetchList).toHaveBeenLastCalledWith(50, query)
+  expect(searchBox().value).toBe("cpu")
+  expect(picker("Project").textContent).toBe("2 projects ▾")
+  expect(picker("Type").textContent).toBe("prompt ▾")
+  expect(picker("Status").textContent).toBe("Needs you ▾")
+})
+
+test("with nothing picked each filter says All", async () => {
+  renderPage(async () => list(rows(1)))
+  await advance(0)
+
+  expect(picker("Project").textContent).toBe("All projects ▾")
+  expect(picker("Type").textContent).toBe("All types ▾")
+  expect(picker("Status").textContent).toBe("All statuses ▾")
+})
+
+test("a search and picks replace the URL query, one value each", async () => {
+  const fetchList = vi.fn(async (_limit: number, _query: string) => ({
+    ...list(rows(1)),
+    projects: ["gx", "scratch"],
+  }))
+  renderPage(fetchList)
+  await advance(0)
+
+  fireEvent.change(searchBox(), { target: { value: "cpu" } })
+  await advance(0)
+  await tick("Project", "scratch")
+  await tick("Type", "prompt")
+  await tick("Status", "Done")
+  await tick("Status", "Queued")
+
+  const query = "search=cpu&project=scratch&type=prompt&status=done&status=queued"
+  expect(urlQuery()).toBe(`?${query}`)
+  expect(screen.getByTestId("url").getAttribute("data-navigation")).toBe("REPLACE")
+  expect(fetchList).toHaveBeenLastCalledWith(50, query)
+  expect(picker("Status").textContent).toBe("2 statuses ▾")
+
+  await tick("Status", "Done")
+  fireEvent.change(searchBox(), { target: { value: "" } })
+  await advance(0)
+  expect(urlQuery()).toBe("?project=scratch&type=prompt&status=queued")
+})
+
+test("a new search starts at 50 rows and keeps the controls while it loads", async () => {
+  const fetchList = vi.fn(async (_limit: number, query: string) =>
+    query ? new Promise<OneOffList>(() => {}) : list(rows(70), 90),
+  )
+  renderPage(fetchList)
+  await advance(0)
+  const box = searchBox()
+  box.focus()
+
+  fireEvent.change(box, { target: { value: "cpu" } })
+  await advance(0)
+
+  expect(fetchList).toHaveBeenLastCalledWith(50, "search=cpu")
+  expect(screen.getByRole("status", { name: "Loading one-offs" })).toBeTruthy()
+  expect(searchBox()).toBe(box)
+  expect(document.activeElement).toBe(box)
+  expect(picker("Project")).toBeTruthy()
+  expect(screen.getByText("90 one-offs")).toBeTruthy()
+})
+
+test("Show 50 more keeps the query", async () => {
+  const fetchList = vi.fn(async (_limit: number, _query: string) => list(rows(50), 90))
+  renderPage(fetchList, "/one-offs?status=done")
+  await advance(0)
+
+  fireEvent.click(screen.getByRole("button", { name: "Show 50 more" }))
+  await advance(0)
+
+  expect(fetchList).toHaveBeenLastCalledWith(100, "status=done")
+})
+
+test("no match offers Clear filters, which empties the search and picks", async () => {
+  const fetchList = vi.fn(async (_limit: number, query: string) => list(query ? [] : rows(1)))
+  renderPage(fetchList, "/one-offs?search=zzz&status=done")
+  await advance(0)
+  expect(screen.getByText("No one-offs match.")).toBeTruthy()
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }))
+  await advance(0)
+
+  expect(urlQuery()).toBe("")
+  expect(searchBox().value).toBe("")
+  expect(picker("Status").textContent).toBe("All statuses ▾")
+  expect(screen.getByRole("link", { name: "Ticket 1" })).toBeTruthy()
 })

@@ -8,10 +8,11 @@ import {
   type OneOffListRow,
 } from "../generated/oneofflist"
 
-export type FetchOneOffs = (limit: number) => Promise<OneOffList>
+/** `query` is the search and picks as a URL query; "" selects everything. */
+export type FetchOneOffs = (limit: number, query: string) => Promise<OneOffList>
 
-export const fetchOneOffs: FetchOneOffs = async (limit) => {
-  const res = await apiFetch(`/v1/one-offs?limit=${limit}`)
+export const fetchOneOffs: FetchOneOffs = async (limit, query) => {
+  const res = await apiFetch(`/v1/one-offs?limit=${limit}${query && `&${query}`}`)
   if (!res.ok) throw new Error(`one-offs: HTTP ${res.status}`)
   return res.json()
 }
