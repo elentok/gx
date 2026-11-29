@@ -36,7 +36,7 @@ func newTicketsSummaryAddCmd(d Deps) *cobra.Command {
 			"Earlier entries are not changed. The session id comes from the agent's env; --session-id overrides.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			path, err := ticketref.ResolveTicketRef(d.dirs(), d.Getwd, args[0])
+			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
 			if err != nil {
 				return err
 			}

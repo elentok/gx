@@ -133,7 +133,7 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 				}
 				return runTicketsShow(d.dirs(), cwd, args[0], showOptions{Section: args[1]}, c.OutOrStdout())
 			}
-			path, err := ticketref.ResolveTicketRef(d.dirs(), d.Getwd, args[0])
+			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
 			if err != nil {
 				return err
 			}

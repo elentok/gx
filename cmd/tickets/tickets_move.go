@@ -30,6 +30,9 @@ func runTicketsMove(d Deps, addr, target, slug string, dryRun, jsonOut bool, w i
 	if err != nil {
 		return err
 	}
+	if tickets.IsAgedOutPath(src.Path) {
+		return tickets.AgedOutRefusal(addr)
+	}
 	srcEpicPath := filepath.Dir(filepath.Dir(src.Path))
 	root := filepath.Dir(srcEpicPath)
 

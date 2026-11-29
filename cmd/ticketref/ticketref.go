@@ -142,6 +142,29 @@ func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string
 	return t.Path, nil
 }
 
+// ResolveWriteRef is ResolveTicketRef for a command that writes the file: it
+// refuses an aged-out one-off.
+func ResolveWriteRef(dirs config.Dirs, getwd func() (string, error), arg string) (string, error) {
+	path, err := ResolveTicketRef(dirs, getwd, arg)
+	if err != nil {
+		return "", err
+	}
+	if isAgedOut(path) {
+		return "", tickets.AgedOutRefusal(arg)
+	}
+	return path, nil
+}
+
+// isAgedOut is tickets.IsAgedOutPath for a path that may be relative, such as a
+// bare filename typed inside the aged-out folder.
+func isAgedOut(path string) bool {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		abs = path
+	}
+	return tickets.IsAgedOutPath(abs)
+}
+
 // IsEpicTicketMD reports whether path is an epic's own ticket.md, the file a
 // project:epic address resolves to.
 func IsEpicTicketMD(path string) bool {

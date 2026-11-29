@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/cmd/ticketref"
@@ -139,6 +140,96 @@ func TestExecute_TicketsSetAndSection_UnknownProjectRefusedWritesNothing(t *test
 	}
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
 		t.Errorf("refused command wrote:\n%s", after)
+	}
+}
+
+// writeAgedOut registers project "theirs", files an aged-out
+// theirs:one-offs/07 and returns its path and content.
+func writeAgedOut(t *testing.T, project string) (theirs, path, content string) {
+	t.Helper()
+	theirs = filepath.Dir(filepath.Dir(filepath.Dir(setupOtherProject(t, project))))
+	path = tickets.AgedOutPath(theirs, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), tickets.OneOffsEpic, "07-old.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		t.Fatal(err)
+	}
+	content = "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n\n# 07 — Old\n\nold body\n"
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), content)
+	return theirs, path, content
+}
+
+func assertOneOffFinished(t *testing.T, repo string, args ...string) {
+	t.Helper()
+	_, err := runIn(t, repo, args...)
+	var ae *tickets.AddressError
+	if !errors.As(err, &ae) || ae.Code != tickets.CodeOneOffFinished {
+		t.Errorf("%q err = %v, want %s", args, err, tickets.CodeOneOffFinished)
+	}
+}
+
+func TestExecute_AgedOut_WritesRefusedReadsWork(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	_, path, content := writeAgedOut(t, project)
+
+	for _, ref := range []string{"theirs:one-offs/07", path} {
+		assertOneOffFinished(t, repo, "tickets", "set", ref, "--status", "open")
+		assertOneOffFinished(t, repo, "tickets", "section", ref, "Notes", "x")
+		assertOneOffFinished(t, repo, "tickets", "section", "--clear", ref, "Notes")
+		assertOneOffFinished(t, repo, "tickets", "summary", "add", ref,
+			"--did", "x", "--went-wrong", "x", "--decisions", "x", "--left", "x", "--red-first", "yes")
+	}
+	assertOneOffFinished(t, repo, "tickets", "close", "theirs:one-offs/07", "--reason", "obsolete")
+	assertOneOffFinished(t, repo, "tickets", "move", "theirs:one-offs/07", "epic")
+	if got, err := os.ReadFile(path); err != nil || string(got) != content {
+		t.Errorf("aged-out file changed (err %v):\n%s", err, got)
+	}
+
+	if out, err := runIn(t, repo, "tickets", "show", "theirs:one-offs/07"); err != nil || !strings.Contains(out, "old body") {
+		t.Errorf("show = %q, %v", out, err)
+	}
+	// `tickets validate` is another package's command; it resolves through this.
+	dirs := config.DirsFrom(cmdtest.EnvFor(t))
+	got, err := ticketref.ResolveTicketRef(dirs, func() (string, error) { return repo, nil }, "theirs:one-offs/07")
+	if err != nil || got != path {
+		t.Errorf("resolve for validate = %q, %v", got, err)
+	}
+}
+
+func TestExecute_TicketsAdd_AgedOutParentRefused(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	theirs, path, content := writeAgedOut(t, project)
+	live := filepath.Join(theirs, tickets.OneOffsEpic)
+	// A bare epic name means the cwd project, "mine".
+	mine := tickets.AgedOutPath(project, time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC), tickets.OneOffsEpic, "07-old.md")
+	if err := os.MkdirAll(filepath.Dir(mine), 0755); err != nil {
+		t.Fatal(err)
+	}
+	testutil.WriteFile(t, filepath.Dir(mine), filepath.Base(mine), content)
+	assertOneOffFinished(t, repo, "tickets", "add", "--slug", "child", tickets.OneOffsEpic, "--parent", "07")
+
+	refuseAll := func() {
+		t.Helper()
+		for _, args := range [][]string{
+			{"theirs:one-offs/07"},
+			{filepath.Dir(filepath.Dir(path))},
+			{"theirs:one-offs", "--parent", "07"},
+		} {
+			assertOneOffFinished(t, repo, append([]string{"tickets", "add", "--slug", "child"}, args...)...)
+		}
+	}
+	// The live folder may be gone once every one-off in it has aged out.
+	refuseAll()
+	if _, err := os.Stat(live); !os.IsNotExist(err) {
+		t.Errorf("refused add created %s (stat err %v)", live, err)
+	}
+
+	testutil.EnsureEpicTicketMD(t, live)
+	refuseAll()
+	assertOneOffFinished(t, repo, "tickets", "add", live, "--slug", "child", "--parent", "7")
+	for _, dir := range []string{filepath.Join(live, "issues"), filepath.Dir(path)} {
+		files, _ := filepath.Glob(filepath.Join(dir, "*child*"))
+		if len(files) > 0 {
+			t.Errorf("refused add created %v", files)
+		}
 	}
 }
 

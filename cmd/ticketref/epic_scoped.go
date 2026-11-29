@@ -40,14 +40,14 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 	dirs := env.Dirs()
 	epicPath = ResolveEpicArg(dirs, arg, cwd)
 	if info, statErr := os.Stat(epicPath); statErr == nil && info.IsDir() {
-		return epicPath, parentFlag, nil
+		return epicTarget(arg, epicPath, parentFlag)
 	}
 	if project, epic, ok := SplitProjectEpic(arg); ok {
 		root, err := ProjectRoot(dirs, cwd, project)
 		if err != nil {
 			return "", "", err
 		}
-		return filepath.Join(root, epic), parentFlag, nil
+		return epicTarget(arg, filepath.Join(root, epic), parentFlag)
 	}
 	_, t, findErr := FindTicket(dirs, cwd, arg)
 	if findErr != nil {
@@ -55,16 +55,40 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 		// cwd. Only a registered project's tracker may hold it, so refuse when
 		// cwd belongs to none.
 		if !strings.ContainsRune(arg, filepath.Separator) {
-			if _, rootErr := tickets.RootForDirs(dirs, cwd); rootErr != nil {
+			root, rootErr := tickets.RootForDirs(dirs, cwd)
+			if rootErr != nil {
 				return "", "", rootErr
 			}
+			// The epic folder may be gone, every one-off in it aged out.
+			if _, _, err := epicTarget(arg, filepath.Join(root, arg), parentFlag); err != nil {
+				return "", "", err
+			}
 		}
-		return epicPath, parentFlag, nil
+		return epicTarget(arg, epicPath, parentFlag)
+	}
+	if tickets.IsAgedOutPath(t.Path) {
+		return "", "", tickets.AgedOutRefusal(arg)
 	}
 	if parentFlag != "" && parentFlag != t.Identifier {
 		return "", "", fmt.Errorf("--parent %s conflicts with ticket address %s, which already makes the new ticket a child of %s; use `add %s` or `add <epic> --parent %s`", parentFlag, arg, t.Identifier, arg, parentFlag)
 	}
 	return filepath.Dir(filepath.Dir(t.Path)), t.Identifier, nil
+}
+
+// epicTarget is ResolveAddTarget's answer for an arg naming an epic. It refuses
+// an aged-out folder, and a parent that is an aged-out one-off.
+func epicTarget(arg, epicPath, parent string) (string, string, error) {
+	if isAgedOut(epicPath) {
+		return "", "", tickets.AgedOutRefusal(arg)
+	}
+	if parent != "" {
+		projectDir := filepath.Dir(epicPath)
+		addr := tickets.Address{Project: tickets.ProjectName(projectDir), Epic: filepath.Base(epicPath), ID: parent}
+		if refusal := tickets.RefuseAgedOut(projectDir, addr); refusal != nil {
+			return "", "", refusal
+		}
+	}
+	return epicPath, parent, nil
 }
 
 // CompleteEpicNames lists the current epic directory names under cwd's repo,

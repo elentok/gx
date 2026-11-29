@@ -53,6 +53,9 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if tickets.IsAgedOutPath(src.Path) {
+		return tickets.AgedOutRefusal(addr)
+	}
 	if a.Epic != tickets.FollowUpsEpic {
 		return &tickets.AddressError{Code: tickets.CodeNotFollowUpsEpic, Msg: fmt.Sprintf("close works on tickets in a %s epic, not %q", tickets.FollowUpsEpic, a.Epic)}
 	}

@@ -159,7 +159,7 @@ func newTicketsSetCmd(d Deps) *cobra.Command {
 		Short: "validated, sparse frontmatter writes to a ticket, by address or file path",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			path, err := ticketref.ResolveTicketRef(d.dirs(), d.Getwd, args[0])
+			path, err := ticketref.ResolveWriteRef(d.dirs(), d.Getwd, args[0])
 			if err != nil {
 				return err
 			}
