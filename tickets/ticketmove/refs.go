@@ -71,7 +71,7 @@ func RewriteRefsInFile(path string, fn func(ref string) string) (bool, error) {
 }
 
 // rewriteRefsInFileInner is RewriteRefsInFile without the migration lock, for
-// callers that already hold it (ApplyMove, ResumeMove).
+// a caller that already holds it (ApplyMove).
 func rewriteRefsInFileInner(path string, fn func(ref string) string) (bool, error) {
 	unlock, err := schema.LockTicket(path)
 	if err != nil {

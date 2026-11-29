@@ -331,8 +331,8 @@ type Ticket struct {
 	// through `tickets set`. A new claim clears DoneAt.
 	ClaimedAt time.Time
 	DoneAt    time.Time
-	// CompletedAt is when the server archived a one-off that ended done; the
-	// archive sweep stamps it, and a cancelled one gets none.
+	// CompletedAt is on old archived one-offs that ended done. Nothing writes
+	// it now; readers fall back to it for those tickets.
 	CompletedAt time.Time
 	// PauseKind records which answer-seeking producer paused this ticket (see
 	// the PauseKind type doc). Never checked by Validate, same as

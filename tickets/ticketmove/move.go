@@ -1,7 +1,6 @@
 package ticketmove
 
 import (
-	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -71,12 +70,6 @@ type MoveOpts struct {
 	// RecordOriginal adds a ## Resolution naming the old address when the
 	// ticket has none, leaving its status alone.
 	RecordOriginal bool
-	// AppendOriginal is RecordOriginal that also adds the old address to a
-	// ## Resolution the ticket already has.
-	AppendOriginal bool
-	// CompletedAt, when set, is stamped on a done ticket that has no
-	// completed_at yet. A cancelled ticket never gets one.
-	CompletedAt time.Time
 }
 
 // PlanMove runs the refusals and computes the moved ticket, writing nothing.
@@ -156,9 +149,6 @@ func PlanMove(root string, a tickets.Address, src tickets.Ticket, dstEpic, slug 
 		p.ticket.StampStatusChange(before, time.Now().UTC())
 		p.ticket.Friction = opts.Friction
 	}
-	if p.ticket.Status == schema.StatusDone && p.ticket.CompletedAt.IsZero() {
-		p.ticket.CompletedAt = opts.CompletedAt
-	}
 
 	if err := schema.Validate(p.ticket); err != nil {
 		return MovePlan{}, fmt.Errorf("moved ticket would be invalid: %w", err)
@@ -173,8 +163,8 @@ func PlanMove(root string, a tickets.Address, src tickets.Ticket, dstEpic, slug 
 		// After planInbound: the resolution names the old address on purpose,
 		// which is no stale prose mention.
 		p.body = schema.SetSection(p.body, "Resolution", opts.Resolution)
-	} else if opts.RecordOriginal || opts.AppendOriginal {
-		p.recordOriginal(opts.AppendOriginal)
+	} else if opts.RecordOriginal {
+		p.recordOriginal()
 	}
 	return p, nil
 }
@@ -205,54 +195,11 @@ func (p *MovePlan) relabel() {
 }
 
 // recordOriginal names p.From in the body's ## Resolution, adding the section
-// when there is none. appendTo also adds the line to an existing one.
-func (p *MovePlan) recordOriginal(appendTo bool) {
-	original := tickets.OriginalLine(p.From) + "\n"
-	if res := schema.Section(p.body, "Resolution"); res == "" {
-		p.body = schema.SetSection(p.body, "Resolution", original)
-	} else if appendTo && !strings.Contains(res, original) {
-		p.body = schema.SetSection(p.body, "Resolution", strings.TrimRight(res, "\n")+"\n"+original)
+// when there is none.
+func (p *MovePlan) recordOriginal() {
+	if schema.Section(p.body, "Resolution") == "" {
+		p.body = schema.SetSection(p.body, "Resolution", tickets.OriginalLine(p.From)+"\n")
 	}
-}
-
-// IsMovedCopy reports whether the ticket at newPath is what a move with
-// AppendOriginal wrote for the ticket at oldPath: equal in every field and in
-// its body, apart from the edits that move makes. Only then does removing
-// oldPath lose nothing; an address in common is no proof, since numbers can be
-// reused. completed_at is ignored when the old ticket has none, because the
-// move stamps it. A new ticket that does not parse is no copy.
-func IsMovedCopy(from, to tickets.Address, oldPath, newPath string) (bool, error) {
-	oldRaw, err := os.ReadFile(oldPath)
-	if err != nil {
-		return false, err
-	}
-	old, err := schema.ParseTicketFromRaw(string(oldRaw), oldPath)
-	if err != nil {
-		return false, err
-	}
-	newRaw, err := os.ReadFile(newPath)
-	if err != nil {
-		return false, err
-	}
-	moved, err := schema.ParseTicketFromRaw(string(newRaw), newPath)
-	if err != nil {
-		return false, nil
-	}
-	if old.CompletedAt.IsZero() {
-		moved.CompletedAt = time.Time{}
-	}
-	want := MovePlan{From: from, To: to, ticket: old, body: schema.ParseBody(string(oldRaw))}
-	want.relabel()
-	want.recordOriginal(true)
-	a, err := schema.MarshalTicket(want.ticket, strings.TrimSpace(want.body))
-	if err != nil {
-		return false, err
-	}
-	b, err := schema.MarshalTicket(moved, strings.TrimSpace(schema.ParseBody(string(newRaw))))
-	if err != nil {
-		return false, nil
-	}
-	return bytes.Equal(a, b), nil
 }
 
 // inboundEdit is one file (a ticket, or an epic's ticket.md) holding refs to
@@ -352,8 +299,7 @@ func (p *MovePlan) planInbound(root string, epics []tickets.Epic) error {
 			}
 		}
 		for _, t := range e.Tickets {
-			// NewPath is already on disk when a crashed move resumes.
-			if t.Path == p.OldPath || t.Path == p.NewPath {
+			if t.Path == p.OldPath {
 				continue
 			}
 			changed, err := scan(t.Path, fn)
@@ -485,43 +431,6 @@ func ApplyMove(p MovePlan) error {
 	return p.finish()
 }
 
-// ResumeMove finishes a move whose new file was written but whose old file is
-// still there (a crash between the two): it re-plans the inbound refs against
-// the existing new file, rewrites them and removes the old file.
-func ResumeMove(root string, from, to tickets.Address, oldPath, newPath string) error {
-	unlockProject, err := projectlock.Shared(oldPath)
-	if err != nil {
-		return err
-	}
-	defer unlockProject()
-	unlock, err := schema.LockTicket(oldPath)
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	if err := refuseLogClash(oldPath, newPath); err != nil {
-		return err
-	}
-
-	raw, err := os.ReadFile(newPath)
-	if err != nil {
-		return err
-	}
-	t, err := schema.ParseTicketFromRaw(string(raw), newPath)
-	if err != nil {
-		return err
-	}
-	p := MovePlan{From: from, To: to, OldPath: oldPath, NewPath: newPath, ticket: t, body: schema.ParseBody(string(raw))}
-	epics, err := tickets.Load(root)
-	if err != nil {
-		return err
-	}
-	if err := p.planInbound(root, epics); err != nil {
-		return err
-	}
-	return p.finish()
-}
-
 // refuseLogClash refuses a move when both paths have a log: carrying the old
 // one along would overwrite another history.
 func refuseLogClash(oldPath, newPath string) error {
@@ -536,9 +445,7 @@ func refuseLogClash(oldPath, newPath string) error {
 }
 
 // finish rewrites the inbound refs, carries the log along, then deletes the
-// old file. Removing the old file last keeps a resumed move able to find the
-// log: a crash before that point re-runs this, and an already-renamed log is
-// skipped.
+// old file. A ticket with no log is fine.
 func (p MovePlan) finish() error {
 	for _, e := range p.inbound {
 		if _, err := rewriteRefsInFileInner(e.path, e.fn); err != nil {

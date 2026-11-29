@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
@@ -18,6 +20,29 @@ var (
 	getEpicDetail = rigs.GetEpicDetail
 	rowOf         = rigs.RowOf
 )
+
+// A finished one-off stays in the standing epic until it ages out, so the
+// detail keeps counting it.
+func TestEpicDetail_OneOffsCountsAFinishedOneOff(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		finished := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+		rigs.WriteEpicFiles(t, store, queue.OneOffsEpic, "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "done", "done_at: "+finished+"\nelapsed_time: 60\nactual_cost: 1.5\n", "A"),
+		})
+	})
+
+	code, d, body := getEpicDetail(t, h, base, "proj:"+queue.OneOffsEpic)
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	if r := rowOf(t, d, "proj:one-offs/01"); r.RenderedStatus != "done" {
+		t.Errorf("row = %+v, want done", r)
+	}
+	if d.Done != 1 || d.AgentTime != 60 || d.CostTotal != 1.5 {
+		t.Errorf("done/agent_time/cost_total = %d/%d/%v, want 1/60/1.5", d.Done, d.AgentTime, d.CostTotal)
+	}
+}
 
 func TestEpicDetail_LoopEpic(t *testing.T) {
 	t.Parallel()
