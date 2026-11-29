@@ -910,6 +910,22 @@ export const EpicKindMap = "map";
  */
 export type EpicKind = typeof EpicKindLoop | typeof EpicKindMap;
 /**
+ * RetroState is what became of an epic's Retro.
+ */
+export const RetroStateQueued = "queued";
+export const RetroStateRunning = "running";
+export const RetroStateNeedsYou = "needs-you";
+export const RetroStateDone = "done";
+export const RetroStateSkipped = "skipped";
+export type RetroState = typeof RetroStateQueued | typeof RetroStateRunning | typeof RetroStateNeedsYou | typeof RetroStateDone | typeof RetroStateSkipped;
+/**
+ * Retro is an epic's Retro. A skipped one has no Address.
+ */
+export interface Retro {
+  state: RetroState;
+  address?: string;
+}
+/**
  * EpicDetailRow is one ticket of an EpicDetail. A map epic's rows leave Parent,
  * Cost, Asking, Question and Reason empty.
  */
@@ -1094,6 +1110,12 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   steps?: MapStep[];
   impl_address?: string;
+  /**
+   * Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
+   * Both are absent when there is no Retro.
+   */
+  retro?: Retro;
+  impl_retro?: Retro;
   /**
    * Blockers are the epics this one waits on, as in EpicListRow.Blockers.
    */

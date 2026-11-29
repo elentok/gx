@@ -6,11 +6,14 @@ import (
 	"slices"
 	"time"
 
+	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/fixagent"
 	"github.com/elentok/gx/server/stats"
 	"github.com/elentok/gx/server/wire"
+	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -71,7 +74,45 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 	d.BackLink = backLinkOf(root.Project, epics[i], s.withArchived(root.Project, epics))
 	d.Blockers = s.blockersOf(root.Project, epics[i], epicsByName(epics))
 	s.decorateLive(&d, root, epics[i])
+	s.fillRetros(&d, root.Project, epics[i], epics, func(string) []tickets.Epic { return epics })
 	wire.WriteJSON(w, d)
+}
+
+// fillRetros sets the Retro of e and, for a map, of its impl epic among shown.
+// liveFor gives the epics to search for an unfinished Retro of the named epic;
+// none leaves only the stored stamps.
+func (s *Epics) fillRetros(d *wire.EpicDetail, project string, e tickets.Epic, shown []tickets.Epic, liveFor func(name string) []tickets.Epic) {
+	d.Retro = s.retroOf(project, e, liveFor(e.Name))
+	if !e.IsMap {
+		return
+	}
+	if impl, ok := epicsByName(shown)[e.Name+tickets.ImplEpicSuffix]; ok {
+		d.ImplRetro = s.retroOf(project, impl, liveFor(impl.Name))
+	}
+}
+
+// retroOf says what became of e's Retro, nil for none. An unfinished one in the
+// one-offs of live wins over the stamps, so a second run shows while it lasts.
+func (s *Epics) retroOf(project string, e tickets.Epic, live []tickets.Epic) *wire.Retro {
+	if t, ok := oneoff.UnfinishedRetro(live, project, e.Name); ok {
+		addr := tickets.Address{Project: project, Epic: tickets.OneOffsEpic, ID: t.DisplayNumber()}
+		state := wire.RetroStateNeedsYou
+		switch oneofflist.Status(s, addr, t) {
+		case wirelist.OneOffListStatusQueued:
+			state = wire.RetroStateQueued
+		case wirelist.OneOffListStatusRunning:
+			state = wire.RetroStateRunning
+		}
+		return &wire.Retro{State: state, Address: addr.String()}
+	}
+	// A cancel after a finished Retro leaves both stamps, and the result counts.
+	if e.EvolveTicket != "" {
+		return &wire.Retro{State: wire.RetroStateDone, Address: e.EvolveTicket}
+	}
+	if e.EvolveSkipped {
+		return &wire.Retro{State: wire.RetroStateSkipped}
+	}
+	return nil
 }
 
 // buildEpicDetail builds one epic's detail from the ticket files alone. An

@@ -116,9 +116,18 @@ func (s *Epics) ArchivedDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	d := s.buildEpicDetail(root, archived, archived[i], time.Now())
 	d.ArchivedAt = archived[i].ArchivedAt
-	if live, err := s.Projects.Epics(root.Project); err == nil {
+	live, err := s.Projects.Epics(root.Project)
+	if err == nil {
 		d.BackLink = backLinkOf(root.Project, archived[i], slices.Concat(live, archived))
 	}
+	liveByName := epicsByName(live)
+	s.fillRetros(&d, root.Project, archived[i], archived, func(name string) []tickets.Epic {
+		// An unfinished Retro of a reused name belongs to the live epic.
+		if _, reused := liveByName[name]; reused {
+			return nil
+		}
+		return live
+	})
 	if d.Kind == wire.EpicKindLoop {
 		// An archived epic runs nothing, so no ticket has a claim.
 		d.State = EpicStateFor(root, archived[i], "", NoClaims)

@@ -10,6 +10,23 @@ const (
 	EpicKindMap  = "map"
 )
 
+// RetroState is what became of an epic's Retro.
+type RetroState string
+
+const (
+	RetroStateQueued   RetroState = "queued"
+	RetroStateRunning  RetroState = "running"
+	RetroStateNeedsYou RetroState = "needs-you"
+	RetroStateDone     RetroState = "done"
+	RetroStateSkipped  RetroState = "skipped"
+)
+
+// Retro is an epic's Retro. A skipped one has no Address.
+type Retro struct {
+	State   RetroState `json:"state"`
+	Address string     `json:"address,omitempty"`
+}
+
 // EpicDetailRow is one ticket of an EpicDetail. A map epic's rows leave Parent,
 // Cost, Asking, Question and Reason empty.
 type EpicDetailRow struct {
@@ -140,6 +157,10 @@ type EpicDetail struct {
 	// Steps is a map epic's Progress, and ImplAddress the address of its impl epic once it exists.
 	Steps       []MapStep `json:"steps,omitempty"`
 	ImplAddress string    `json:"impl_address,omitempty"`
+	// Retro is the epic's own Retro and ImplRetro, on a map, its impl epic's.
+	// Both are absent when there is no Retro.
+	Retro     *Retro `json:"retro,omitempty"`
+	ImplRetro *Retro `json:"impl_retro,omitempty"`
 	// Blockers are the epics this one waits on, as in EpicListRow.Blockers.
 	Blockers []EpicBlocker `json:"blockers,omitempty"`
 	// BackLink names the Milestone a Design or its -impl epic belongs to.

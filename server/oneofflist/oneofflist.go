@@ -127,7 +127,7 @@ func (l *Lister) rows(project string, entries []entry) []found {
 // row is everything of a one-off's row but its parent.
 func (l *Lister) row(addr tickets.Address, e entry) wirelist.OneOffListRow {
 	t := e.ticket
-	row := wirelist.OneOffListRow{Address: addr.String(), Project: addr.Project, Status: l.status(addr, t)}
+	row := wirelist.OneOffListRow{Address: addr.String(), Project: addr.Project, Status: Status(l.Prompts, addr, t)}
 	// Nothing parsed from a file gx cannot read as valid is shown.
 	if t.RawStatus() == tickets.StatusError {
 		path := t.FilePath()
@@ -156,12 +156,13 @@ func (l *Lister) row(addr tickets.Address, e entry) wirelist.OneOffListRow {
 	return row
 }
 
-// status maps the stored status, so a blocked one-off still reads as queued. A
-// file gx cannot read as valid, and any pause, needs a person.
-func (l *Lister) status(addr tickets.Address, t tickets.Ticket) wirelist.OneOffListStatus {
+// Status maps the stored status, so a blocked one-off still reads as queued. A
+// file gx cannot read as valid, any pause, and a permission prompt of the live
+// agent need a person.
+func Status(prompts Prompts, addr tickets.Address, t tickets.Ticket) wirelist.OneOffListStatus {
 	switch t.RawStatus() {
 	case tickets.StatusClaimed:
-		if card, err := l.Prompts.PermissionCard(addr); err == nil && card != nil {
+		if card, err := prompts.PermissionCard(addr); err == nil && card != nil {
 			return wirelist.OneOffListStatusNeedsYou
 		}
 		return wirelist.OneOffListStatusRunning

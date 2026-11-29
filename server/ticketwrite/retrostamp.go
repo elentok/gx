@@ -3,7 +3,6 @@ package ticketwrite
 import (
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/elentok/gx/ralphloop/ticketops"
@@ -12,9 +11,6 @@ import (
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
-
-// RetroKeyPrefix is how RetroSubmit's dedupe key names the epic a retro covers.
-const RetroKeyPrefix = "evolve:"
 
 // RetroSubmit is the one-off a retro of epic runs as: a commitless evolve ticket
 // in the epic's own project. The dedupe key refuses a second live retro of the
@@ -25,7 +21,7 @@ func RetroSubmit(project, epic string, now time.Time) wire.OneOffRequest {
 		Project: project,
 		Name:    oneoff.Slug("evolve-" + epic + "-" + now.Format("20060102-1504")),
 		Type:    string(schema.TypeEvolve),
-		Unique:  RetroKeyPrefix + project + "/" + epic,
+		Unique:  oneoff.RetroKey(project, epic),
 		Notify:  true,
 	}
 }
@@ -88,11 +84,7 @@ func (w *Writer) stampRetro(addr tickets.Address, ticketPath string, cancelled b
 	if err != nil || tk.Type != schema.TypeEvolve {
 		return
 	}
-	target, ok := strings.CutPrefix(tk.Unique, RetroKeyPrefix)
-	if !ok {
-		return
-	}
-	project, epic, ok := strings.Cut(target, "/")
+	project, epic, ok := oneoff.ParseRetroKey(tk.Unique)
 	if !ok {
 		return
 	}

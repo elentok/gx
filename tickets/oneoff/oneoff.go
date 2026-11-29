@@ -47,6 +47,42 @@ func IsOneOffEpic(e tickets.Epic) bool {
 	return false
 }
 
+// retroKeyPrefix starts the dedupe key of a Retro one-off, which names the epic
+// the Retro covers.
+const retroKeyPrefix = "evolve:"
+
+// RetroKey is the dedupe key of the Retro of project:epic.
+func RetroKey(project, epic string) string {
+	return retroKeyPrefix + project + "/" + epic
+}
+
+// ParseRetroKey is the epic a Retro's dedupe key names; ok is false for any
+// other key.
+func ParseRetroKey(unique string) (project, epic string, ok bool) {
+	target, ok := strings.CutPrefix(unique, retroKeyPrefix)
+	if !ok {
+		return "", "", false
+	}
+	return strings.Cut(target, "/")
+}
+
+// UnfinishedRetro finds the Retro of project:epic that is not over yet in the
+// live one-offs of epics, which are the epics of project.
+func UnfinishedRetro(epics []tickets.Epic, project, epic string) (tickets.Ticket, bool) {
+	key := RetroKey(project, epic)
+	for _, e := range epics {
+		if e.Name != tickets.OneOffsEpic {
+			continue
+		}
+		for _, t := range e.Tickets {
+			if s := t.RawStatus(); t.Unique == key && s != tickets.StatusDone && s != tickets.StatusCancelled {
+				return t, true
+			}
+		}
+	}
+	return tickets.Ticket{}, false
+}
+
 // EpicAddress is the "project:epic" part of a ticket address, whatever project
 // the session itself runs in.
 func EpicAddress(addr string) string {
