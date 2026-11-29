@@ -16,6 +16,8 @@ type TicketRef struct {
 	Repo       string
 	Ticket     tickets.Ticket
 	Epic       tickets.Epic
+	// AgedOut marks an aged-out one-off, see tickets.Location.
+	AgedOut bool
 }
 
 // Root is the root the ticket belongs to.

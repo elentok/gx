@@ -140,7 +140,7 @@ func (g *projectGraph) resolve(epic, ref string) (string, error) {
 		// Indexed under the key the ref names, so every reader of the node sees
 		// a finished ticket. It joins no epic's Tickets.
 		if aged, ok := agedOutBlocker(g.dir, target, token); ok {
-			g.tickets[key] = aged
+			g.tickets[key] = aged.Ticket
 			return key, nil
 		}
 		where := "this epic"

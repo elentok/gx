@@ -1,8 +1,8 @@
 package ticketwrite
 
 import (
+	"errors"
 	"fmt"
-	"path/filepath"
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -25,29 +25,17 @@ func (w *Writer) FindTicket(address string) (queue.TicketRef, bool, error) {
 	if err != nil {
 		return queue.TicketRef{}, false, err
 	}
-	find := func(addr tickets.Address) (queue.TicketRef, bool) {
-		for _, e := range epics {
-			if filepath.Base(e.Path) != addr.Epic {
-				continue
-			}
-			for _, t := range e.Tickets {
-				if t.Identifier == addr.ID {
-					return queue.TicketRef{Addr: addr, ProjectDir: projectDir, Repo: repo, Ticket: t, Epic: e}, true
-				}
-			}
-		}
-		return queue.TicketRef{}, false
-	}
-	if ref, ok := find(addr); ok {
-		return ref, true, nil
-	}
-	// An archived one-off is still reachable by the address it was moved from.
-	moved, _, err := tickets.FindOriginal(addr.Project, projectDir, addr)
-	if err != nil {
+	at, err := tickets.Locate(addr.Project, projectDir, epics, addr)
+	if _, unknown := errors.AsType[*tickets.AddressError](err); unknown {
 		return queue.TicketRef{}, false, nil
 	}
-	ref, ok := find(moved)
-	return ref, ok, nil
+	if err != nil {
+		return queue.TicketRef{}, false, err
+	}
+	return queue.TicketRef{
+		Addr: at.Addr, ProjectDir: projectDir, Repo: repo,
+		Ticket: at.Ticket, Epic: at.Epic, AgedOut: at.AgedOut,
+	}, true, nil
 }
 
 // TicketWrite resolves the request's ticket and applies the refusals every

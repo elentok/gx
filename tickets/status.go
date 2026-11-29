@@ -412,7 +412,11 @@ func (e Epic) UnresolvedBlockers(t Ticket) []string {
 	for _, token := range blockedBy {
 		num, letters := splitBlockedByToken(token)
 		other, ok := byNumberAndSuffix[siblingKey(num, letters)]
-		if !ok && !e.blockedByAgedOut(token) || ok && e.blocking(other, forkChildren) {
+		resolved := ok && !e.blocking(other, forkChildren)
+		if !ok {
+			_, resolved = e.AgedOutBlocker(token)
+		}
+		if !resolved {
 			unresolved = append(unresolved, token)
 		}
 	}

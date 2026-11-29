@@ -70,15 +70,30 @@ func blockerEntry(ref queue.TicketRef, epics []tickets.Epic, token string) wire.
 		id = rest
 		i := slices.IndexFunc(epics, func(e tickets.Epic) bool { return e.Name == epicNameOf(name) })
 		if i < 0 {
-			return entry
+			return agedOutEntry(ref, entry, token)
 		}
 		epic = epics[i]
 	}
-	if t, ok := findInEpic(epic, id); ok {
-		entry.Address = tickets.Address{Project: ref.Addr.Project, Epic: epic.Name, ID: t.DisplayNumber()}.String()
-		entry.Linkable = true
-		entry.Title, entry.Status = t.Title, epic.RenderedStatus(t).Word()
+	t, ok := findInEpic(epic, id)
+	if !ok {
+		return agedOutEntry(ref, entry, token)
 	}
+	entry.Address = tickets.Address{Project: ref.Addr.Project, Epic: epic.Name, ID: t.DisplayNumber()}.String()
+	entry.Linkable = true
+	entry.Title, entry.Status = t.Title, epic.RenderedStatus(t).Word()
+	return entry
+}
+
+// agedOutEntry fills entry from the aged-out one-off token names, if any.
+func agedOutEntry(ref queue.TicketRef, entry wire.RelatedTicket, token string) wire.RelatedTicket {
+	a, ok := ref.Epic.AgedOutBlocker(token)
+	if !ok {
+		return entry
+	}
+	entry.Address = tickets.Address{Project: ref.Addr.Project, Epic: a.Source, ID: a.Ticket.DisplayNumber()}.String()
+	entry.Linkable = true
+	// No epic's overlay applies: ref.Epic may reuse the ticket's id.
+	entry.Title, entry.Status = a.Ticket.Title, a.Ticket.RawStatus().Word()
 	return entry
 }
 

@@ -111,21 +111,21 @@ func withOriginal(all []AgedOutTicket, addr Address) []AgedOutTicket {
 // names, by its current address or as the only one first created under it. An
 // unreadable folder finds nothing, so the blocker stays blocking. An empty
 // projectDir (a hand-built epic) has no folder to ask.
-func agedOutBlocker(projectDir, epic, id string) (Ticket, bool) {
+func agedOutBlocker(projectDir, epic, id string) (AgedOutTicket, bool) {
 	if projectDir == "" || epic != OneOffsEpic && epic != ArchivedOneOffsEpic {
-		return Ticket{}, false
+		return AgedOutTicket{}, false
 	}
 	all, err := ListAgedOut(projectDir)
 	if err != nil {
-		return Ticket{}, false
+		return AgedOutTicket{}, false
 	}
 	if found := withAddress(all, epic, id); len(found) > 0 {
-		return found[0].Ticket, true
+		return found[0], true
 	}
 	if found := withOriginal(all, Address{Project: ProjectName(projectDir), Epic: epic, ID: id}); len(found) == 1 {
-		return found[0].Ticket, true
+		return found[0], true
 	}
-	return Ticket{}, false
+	return AgedOutTicket{}, false
 }
 
 // agedEpic is the source epic with its aged-out tickets added to the live ones.
@@ -156,19 +156,18 @@ func (e Epic) projectDir() string {
 	return filepath.Dir(e.Path)
 }
 
-// blockedByAgedOut reports whether ref, a blocked_by token written in e, names
-// an aged-out one-off of e's project.
-func (e Epic) blockedByAgedOut(ref string) bool {
+// AgedOutBlocker is the aged-out one-off of e's project that ref, a blocked_by
+// token written in e, names.
+func (e Epic) AgedOutBlocker(ref string) (AgedOutTicket, bool) {
 	dir := e.projectDir()
 	epic, id := e.Name, ref
 	if strings.Contains(ref, "/") {
 		project := ProjectName(dir)
 		a, err := ParseAddress(ref, AddressContext{Project: project})
 		if err != nil || a.Project != project {
-			return false
+			return AgedOutTicket{}, false
 		}
 		epic, id = a.Epic, a.ID
 	}
-	_, ok := agedOutBlocker(dir, epic, id)
-	return ok
+	return agedOutBlocker(dir, epic, id)
 }
