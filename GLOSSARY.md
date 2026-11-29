@@ -553,6 +553,10 @@ implementation work goes into a separate epic. It may belong to one **Milestone*
 _Avoid_: "map" alone for the epic (the map is its
 body).
 
+**Map page** — the web page that shows one **Map epic**'s map, with the images of its initial
+prompt. "View map" opens it from the Design and from its implementation epic, archived or not.
+_Avoid_: map panel.
+
 **Ticket type** (`type` frontmatter) — what kind of work a ticket is. `implement` is the default
 code-writing type. _Avoid_: `task` (retired name; validation rejects it, `gx tickets migrate` rewrites it to
 `implement`).
