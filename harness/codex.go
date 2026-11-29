@@ -151,14 +151,28 @@ func codexCommand(args, env []string) Command {
 	launch := slices.DeleteFunc(LaunchEnv(os.Environ(), nil), func(kv string) bool {
 		return strings.HasPrefix(kv, "CLAUDE_CODE_SESSION_ID=")
 	})
-	if sessionFile := LookupEnv(env, CodexSessionFileEnv); env != nil && filepath.IsAbs(sessionFile) {
-		bins := filepath.Join(filepath.Dir(sessionFile), "checkout-bin")
+	sessionFile := LookupEnv(env, CodexSessionFileEnv)
+	managed := env != nil && filepath.IsAbs(sessionFile)
+	env = append(launch, env...)
+	if managed {
+		dir := filepath.Dir(sessionFile)
+		bins := filepath.Join(dir, "checkout-bin")
 		if err := os.MkdirAll(bins, 0o700); err == nil {
 			args = WritableDirectoryArgs(Codex, args, []string{bins}, "", "", "")
-			env = append(slices.Clone(env), selfbuild.CheckoutBinDirEnv+"="+bins)
+			env = append(env, selfbuild.CheckoutBinDirEnv+"="+bins)
+		}
+		// Playwright CLI otherwise writes daemon state to a user-wide cache
+		// outside the sandbox, even when the checkout itself is writable.
+		const daemonEnv = "PWTEST_DAEMON_SESSION_DIR"
+		if LookupEnv(env, daemonEnv) == "" {
+			daemonDir := filepath.Join(dir, "playwright-daemon")
+			if err := os.MkdirAll(daemonDir, 0o700); err == nil {
+				args = WritableDirectoryArgs(Codex, args, []string{daemonDir}, "", "", "")
+				env = append(env, daemonEnv+"="+daemonDir)
+			}
 		}
 	}
-	return Command{Name: "codex", Args: slices.Clone(args), Env: append(launch, env...)}
+	return Command{Name: "codex", Args: slices.Clone(args), Env: env}
 }
 
 // Watch reads the session file from the env of this process, which is the
