@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -124,8 +125,8 @@ var parentIDRe = regexp.MustCompile(`^(\d{2,})([a-z]?)(\d*)$`)
 // "12b1"): the next number under that letter, "12b1" then "12b2" — both
 // spellings of the same lettered ancestor converge on the same next ID.
 //
-// A flat id in the one-offs epic is also above every number the archive has
-// spent, which is read from disk.
+// A flat id in the one-offs epic is also above every number the archive and the
+// aged-out folders have spent, which are read from disk.
 func NextTicketID(epic tickets.Epic, parent string) (string, error) {
 	if parent == "" {
 		max := 0
@@ -247,17 +248,28 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 	return max + 1
 }
 
-// spentOneOffNumber is the highest one-off number the project's archive holds:
-// an archived ticket's own id, or a one-off address it names as an earlier one.
-// An address stays answerable after its ticket moved, so it is never reused.
+// spentOneOffNumber is the highest one-off number the project has spent: the
+// own id of an archived or aged-out ticket, or a one-off address any of those or
+// a live one names as an earlier one. An address stays answerable after its
+// ticket moved, so it is never reused.
 func spentOneOffNumber(projectDir string) (int, error) {
-	_, archived, err := tickets.LoadOneOffs(projectDir)
+	live, archived, err := tickets.LoadOneOffs(projectDir)
 	if err != nil {
 		return 0, fmt.Errorf("reading archived one-off numbers: %w", err)
 	}
+	agedOut, err := tickets.ListAgedOut(projectDir)
+	if err != nil {
+		return 0, fmt.Errorf("reading aged-out one-off numbers: %w", err)
+	}
+	gone := slices.Clone(archived.Tickets)
+	for _, a := range agedOut {
+		gone = append(gone, a.Ticket)
+	}
 	highest := 0
-	for _, t := range archived.Tickets {
+	for _, t := range gone {
 		highest = max(highest, t.Number)
+	}
+	for _, t := range slices.Concat(gone, live.Tickets) {
 		for _, named := range tickets.NamedAddresses(t) {
 			a, err := tickets.ParseAddress(named, tickets.AddressContext{})
 			if err != nil || a.Epic != tickets.OneOffsEpic {

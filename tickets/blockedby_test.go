@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestFlagDanglingBlockers_RendersErrorWithValidateMessage(t *testing.T) {
@@ -28,6 +30,80 @@ func TestFlagDanglingBlockers_RendersErrorWithValidateMessage(t *testing.T) {
 	if epic.Tickets[1].BlockedByErr != "" {
 		t.Error("ticket 02's resolvable blocker was flagged")
 	}
+}
+
+func TestBlockers_AgedOutOneOffIsSatisfied(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "p")
+	month := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	aged := func(source, id, frontmatter string) {
+		writeFile(t, AgedOutPath(dir, month, source, id+"-old.md"),
+			"---\nid: \""+id+"\"\nstatus: done\ntype: implement\n"+frontmatter+"---\n")
+	}
+	aged(OneOffsEpic, "01", "")
+	aged(ArchivedOneOffsEpic, "20", "original_address: p:one-offs/02\n")
+	aged(ArchivedOneOffsEpic, "21", "original_address: p:one-offs/03\n")
+	aged(ArchivedOneOffsEpic, "22", "original_address: p:one-offs/03\n")
+
+	cases := []struct {
+		name, id, ref string
+		satisfied     bool
+	}{
+		{"current address", "05", "01", true},
+		{"old address", "06", "02", true},
+		{"qualified own epic", "07", "one-offs/01", true},
+		{"no ticket anywhere", "08", "99", false},
+		{"old address of several", "09", "03", false},
+	}
+	for _, c := range cases {
+		writeFile(t, filepath.Join(dir, OneOffsEpic, "issues", c.id+"-job.md"),
+			fmt.Sprintf("---\nid: %q\nstatus: open\ntype: implement\nblocked_by: [%q]\n---\n", c.id, c.ref))
+	}
+	writeFile(t, filepath.Join(dir, OneOffsEpic, "ticket.md"), "---\nstatus: open\n---\n")
+
+	for name, load := range map[string]func() ([]Epic, error){
+		"Load":         func() ([]Epic, error) { return Load(dir) },
+		"LoadResolved": func() ([]Epic, error) { return LoadResolved("p", dir) },
+	} {
+		epics, err := load()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		e := epics[0]
+		if len(e.Tickets) != len(cases) {
+			t.Fatalf("%s: %d tickets, want only the %d live ones", name, len(e.Tickets), len(cases))
+		}
+		for i, c := range cases {
+			tk := e.Tickets[i]
+			wantStatus, wantUnresolved := StatusOpen, []string(nil)
+			if !c.satisfied {
+				wantStatus, wantUnresolved = StatusError, []string{c.ref}
+			}
+			if got := e.RenderedStatus(tk); got != wantStatus {
+				t.Errorf("%s %s: status = %v, want %v (%s)", name, c.name, got, wantStatus, tk.BlockedByErr)
+			}
+			if got := e.UnresolvedBlockers(tk); !slices.Equal(got, wantUnresolved) {
+				t.Errorf("%s %s: unresolved = %v, want %v", name, c.name, got, wantUnresolved)
+			}
+		}
+	}
+
+	t.Run("project graph", func(t *testing.T) {
+		epics, err := Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := newProjectGraph("p", epics, nil)
+		for _, ref := range []string{"01", "02", "p:one-offs/02"} {
+			key, err := g.resolveBlocker(OneOffsEpic, ref)
+			if err != nil || g.blocking(key) {
+				t.Errorf("%s: key %q, err %v; want a released blocker", ref, key, err)
+			}
+		}
+		errs := ValidateRefs("p", epics, nil)
+		if len(errs) != 2 {
+			t.Errorf("ValidateRefs = %v, want only tickets 08 and 09", errs)
+		}
+	})
 }
 
 func TestCrossEpicRefusal(t *testing.T) {

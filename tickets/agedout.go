@@ -1,0 +1,134 @@
+package tickets
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+)
+
+// agedOutDir is the folder under a project dir holding aged-out one-offs. The
+// dot prefix keeps Load, and so the index, from reading it.
+const agedOutDir = ".aged-out"
+
+const agedOutMonth = "2006-01"
+
+// AgedOutPath is where an aged-out one-off lives: filed by its month of
+// creation, then by the epic it left (OneOffsEpic or ArchivedOneOffsEpic),
+// since both can hold the same ticket id.
+func AgedOutPath(projectDir string, created time.Time, source, filename string) string {
+	return filepath.Join(agedOutIssuesDir(projectDir, created.UTC().Format(agedOutMonth), source), filename)
+}
+
+func agedOutIssuesDir(projectDir, month, source string) string {
+	return filepath.Join(projectDir, agedOutDir, month, source, "issues")
+}
+
+// AgedOutTicket is an aged-out one-off with the epic it left and its month of
+// creation.
+type AgedOutTicket struct {
+	Ticket Ticket
+	Source string
+	Month  string
+}
+
+// ListAgedOut lists the project's aged-out one-offs, oldest month first. No
+// graph checks run on them: a parent and its child may sit in different months.
+func ListAgedOut(projectDir string) ([]AgedOutTicket, error) {
+	months, err := os.ReadDir(filepath.Join(projectDir, agedOutDir))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []AgedOutTicket
+	for _, month := range months {
+		if !month.IsDir() {
+			continue
+		}
+		for _, source := range []string{OneOffsEpic, ArchivedOneOffsEpic} {
+			loaded, err := loadIssueFiles(agedOutIssuesDir(projectDir, month.Name(), source), false)
+			if err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, err
+			}
+			for _, t := range loaded {
+				out = append(out, AgedOutTicket{Ticket: t, Source: source, Month: month.Name()})
+			}
+		}
+	}
+	return out, nil
+}
+
+// FindAgedOut returns every aged-out one-off whose current address is ticket id
+// of the source epic.
+func FindAgedOut(projectDir, source, id string) ([]AgedOutTicket, error) {
+	all, err := ListAgedOut(projectDir)
+	return withAddress(all, source, id), err
+}
+
+// FindAgedOutOriginal returns every aged-out one-off first created under addr.
+// A caller that needs one answers CodeAmbiguousOriginal for several.
+func FindAgedOutOriginal(projectDir string, addr Address) ([]AgedOutTicket, error) {
+	all, err := ListAgedOut(projectDir)
+	return withOriginal(all, addr), err
+}
+
+func withAddress(all []AgedOutTicket, source, id string) []AgedOutTicket {
+	return slices.DeleteFunc(slices.Clone(all), func(a AgedOutTicket) bool {
+		return a.Source != source || ticketKey(a.Ticket) != SiblingKey(id)
+	})
+}
+
+func withOriginal(all []AgedOutTicket, addr Address) []AgedOutTicket {
+	return slices.DeleteFunc(slices.Clone(all), func(a AgedOutTicket) bool { return !IsOriginal(a.Ticket, addr) })
+}
+
+// agedOutBlocker is the aged-out one-off that a blocker on ticket id of epic
+// names, by its current address or as the only one first created under it. An
+// unreadable folder finds nothing, so the blocker stays blocking. An empty
+// projectDir (a hand-built epic) has no folder to ask.
+func agedOutBlocker(projectDir, epic, id string) (Ticket, bool) {
+	if projectDir == "" || epic != OneOffsEpic && epic != ArchivedOneOffsEpic {
+		return Ticket{}, false
+	}
+	all, err := ListAgedOut(projectDir)
+	if err != nil {
+		return Ticket{}, false
+	}
+	if found := withAddress(all, epic, id); len(found) > 0 {
+		return found[0].Ticket, true
+	}
+	if found := withOriginal(all, Address{Project: ProjectName(projectDir), Epic: epic, ID: id}); len(found) == 1 {
+		return found[0].Ticket, true
+	}
+	return Ticket{}, false
+}
+
+// projectDir is the project folder holding e, empty for a hand-built epic.
+func (e Epic) projectDir() string {
+	if e.Path == "" {
+		return ""
+	}
+	return filepath.Dir(e.Path)
+}
+
+// blockedByAgedOut reports whether ref, a blocked_by token written in e, names
+// an aged-out one-off of e's project.
+func (e Epic) blockedByAgedOut(ref string) bool {
+	dir := e.projectDir()
+	epic, id := e.Name, ref
+	if strings.Contains(ref, "/") {
+		project := ProjectName(dir)
+		a, err := ParseAddress(ref, AddressContext{Project: project})
+		if err != nil || a.Project != project {
+			return false
+		}
+		epic, id = a.Epic, a.ID
+	}
+	_, ok := agedOutBlocker(dir, epic, id)
+	return ok
+}

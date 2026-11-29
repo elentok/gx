@@ -76,29 +76,38 @@ func LoadEpic(scratchDir, name string) Epic {
 	epic := Epic{Name: name, Path: epicPath, cache: &epicCache{}}
 	loadEpicTicketMD(&epic)
 
-	issuesDir := filepath.Join(epicPath, "issues")
-	issueEntries, err := os.ReadDir(issuesDir)
+	loaded, err := loadIssueFiles(filepath.Join(epicPath, "issues"), epic.IsMap)
 	if err != nil {
 		return epic
 	}
-
-	for _, issueEntry := range issueEntries {
-		if issueEntry.IsDir() {
-			continue
-		}
-		number, identifier, title, ok := ParseTicketFilename(issueEntry.Name())
-		if !ok {
-			continue
-		}
-
-		ticketPath := filepath.Join(issuesDir, issueEntry.Name())
-		epic.Tickets = append(epic.Tickets, loadTicketCached(ticketPath, number, identifier, title, epic.IsMap))
-	}
+	epic.Tickets = loaded
 
 	epic.quarantineInvalidParents()
 	epic.flagDanglingBlockers()
 
 	return epic
+}
+
+// loadIssueFiles loads every ticket file in issuesDir, with no checks across
+// tickets.
+func loadIssueFiles(issuesDir string, isMap bool) ([]Ticket, error) {
+	entries, err := os.ReadDir(issuesDir)
+	if err != nil {
+		return nil, err
+	}
+	var loaded []Ticket
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		number, identifier, title, ok := ParseTicketFilename(entry.Name())
+		if !ok {
+			continue
+		}
+		ticketPath := filepath.Join(issuesDir, entry.Name())
+		loaded = append(loaded, loadTicketCached(ticketPath, number, identifier, title, isMap))
+	}
+	return loaded, nil
 }
 
 type ticketCacheEntry struct {

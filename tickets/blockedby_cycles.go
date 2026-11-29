@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -60,6 +61,8 @@ func (r EpicRelease) stamped(e Epic) bool {
 // its ticketKey); a whole epic by its bare name, which never holds a "/".
 type projectGraph struct {
 	project string
+	// dir is the project folder, empty when every epic is hand-built.
+	dir     string
 	release EpicRelease
 	tickets map[string]Ticket
 	epics   map[string]Epic
@@ -91,6 +94,7 @@ func newProjectGraph(project string, epics []Epic, archived map[string]bool) *pr
 	}
 	for _, e := range epics {
 		g.epics[e.Name] = e
+		g.dir = cmp.Or(g.dir, e.projectDir())
 		for _, t := range e.Tickets {
 			g.tickets[nodeKey(e.Name, t)] = t
 		}
@@ -131,7 +135,13 @@ func (g *projectGraph) resolve(epic, ref string) (string, error) {
 			return moved, nil
 		}
 		if g.isArchived(target) {
-			return target + "/" + siblingKey(num, letters), nil
+			return key, nil
+		}
+		// Indexed under the key the ref names, so every reader of the node sees
+		// a finished ticket. It joins no epic's Tickets.
+		if aged, ok := agedOutBlocker(g.dir, target, token); ok {
+			g.tickets[key] = aged
+			return key, nil
 		}
 		where := "this epic"
 		if target != epic {

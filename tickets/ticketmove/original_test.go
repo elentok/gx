@@ -3,7 +3,9 @@ package ticketmove
 import (
 	"errors"
 	"path/filepath"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/tickettest"
@@ -13,6 +15,82 @@ func writeArchived(t *testing.T, dir, id, resolution string) {
 	t.Helper()
 	tickettest.WriteFile(t, filepath.Join(dir, tickets.ArchivedOneOffsEpic, "issues", id+"-one-off.md"),
 		"---\nid: \""+id+"\"\nstatus: done\ntype: implement\n---\n\n## Resolution\n\n"+resolution)
+}
+
+// writeAgedOut writes a done ticket into the aged-out folder of month ("2026-03").
+func writeAgedOut(t *testing.T, dir, month, source, id, frontmatter string) {
+	t.Helper()
+	created, err := time.Parse("2006-01", month)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tickettest.WriteFile(t, tickets.AgedOutPath(dir, created, source, id+"-one-off.md"),
+		"---\nid: \""+id+"\"\nstatus: done\ntype: implement\n"+frontmatter+"---\n")
+}
+
+func agedOutKeys(found []tickets.AgedOutTicket) []string {
+	keys := make([]string, len(found))
+	for i, a := range found {
+		keys[i] = a.Month + " " + a.Source + "/" + a.Ticket.Identifier
+		if a.Ticket.Parent != nil {
+			keys[i] += " parent " + *a.Ticket.Parent
+		}
+	}
+	return keys
+}
+
+func TestAgedOutPath(t *testing.T) {
+	created := time.Date(2026, 3, 31, 23, 0, 0, 0, time.FixedZone("west", -2*60*60))
+	got := tickets.AgedOutPath("p", created, tickets.OneOffsEpic, "01-job.md")
+	if want := filepath.Join("p", ".aged-out", "2026-04", "one-offs", "issues", "01-job.md"); got != want {
+		t.Fatalf("AgedOutPath = %q, want %q (month of creation in UTC)", got, want)
+	}
+}
+
+func TestAgedOutReader(t *testing.T) {
+	dir := t.TempDir()
+	writeAgedOut(t, dir, "2026-03", tickets.OneOffsEpic, "01", "")
+	writeAgedOut(t, dir, "2026-04", tickets.ArchivedOneOffsEpic, "01", "original_address: p:one-offs/05\n")
+	writeAgedOut(t, dir, "2026-05", tickets.ArchivedOneOffsEpic, "01a", "parent: \"01\"\noriginal_address: p:one-offs/06\n")
+	writeAgedOut(t, dir, "2026-05", tickets.ArchivedOneOffsEpic, "02", "original_address: p:one-offs/05\n")
+
+	check := func(t *testing.T, found []tickets.AgedOutTicket, err error, want ...string) {
+		t.Helper()
+		if err != nil || !slices.Equal(agedOutKeys(found), want) {
+			t.Fatalf("got %q, %v; want %q", agedOutKeys(found), err, want)
+		}
+	}
+	t.Run("list keeps parents across months", func(t *testing.T) {
+		found, err := tickets.ListAgedOut(dir)
+		check(t, found, err, "2026-03 one-offs/01", "2026-04 one-offs-archived/01",
+			"2026-05 one-offs-archived/01a parent 01", "2026-05 one-offs-archived/02")
+		if found[2].Ticket.GraphErr != "" || found[2].Ticket.BlockedByErr != "" {
+			t.Errorf("per-folder graph checks ran: %+v", found[2].Ticket)
+		}
+	})
+	t.Run("Load skips them", func(t *testing.T) {
+		if epics, err := tickets.Load(dir); err != nil || len(epics) != 0 {
+			t.Fatalf("Load = %v, %v; want no epics", epics, err)
+		}
+	})
+	t.Run("current address tells the sources apart", func(t *testing.T) {
+		found, err := tickets.FindAgedOut(dir, tickets.OneOffsEpic, "1")
+		check(t, found, err, "2026-03 one-offs/01")
+		found, err = tickets.FindAgedOut(dir, tickets.ArchivedOneOffsEpic, "01")
+		check(t, found, err, "2026-04 one-offs-archived/01")
+	})
+	t.Run("old address", func(t *testing.T) {
+		found, err := tickets.FindAgedOutOriginal(dir, tickets.Address{Project: "p", Epic: tickets.OneOffsEpic, ID: "06"})
+		check(t, found, err, "2026-05 one-offs-archived/01a parent 01")
+	})
+	t.Run("several matches are all reported", func(t *testing.T) {
+		found, err := tickets.FindAgedOutOriginal(dir, tickets.Address{Project: "p", Epic: tickets.OneOffsEpic, ID: "05"})
+		check(t, found, err, "2026-04 one-offs-archived/01", "2026-05 one-offs-archived/02")
+	})
+	t.Run("missing folder is empty", func(t *testing.T) {
+		found, err := tickets.ListAgedOut(t.TempDir())
+		check(t, found, err)
+	})
 }
 
 func TestOriginalLine_RoundTrip(t *testing.T) {

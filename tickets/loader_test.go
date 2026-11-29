@@ -587,6 +587,28 @@ func TestLoad_SkipsReadingUnchangedTicketFiles(t *testing.T) {
 	}
 }
 
+func TestListAgedOut_SkipsReadingUnchangedTicketFiles(t *testing.T) {
+	dir := t.TempDir()
+	path := AgedOutPath(dir, time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC), OneOffsEpic, "01-first.md")
+	writeFile(t, path, "---\nid: \"01\"\nstatus: done\ntype: implement\n---\nBody.\n")
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+
+	reads := 0
+	orig := readTicketFile
+	readTicketFile = func(p string) ([]byte, error) { reads++; return orig(p) }
+	t.Cleanup(func() { readTicketFile = orig })
+
+	for i := range 2 {
+		found, err := ListAgedOut(dir)
+		if err != nil || len(found) != 1 || reads != 1 {
+			t.Fatalf("listing %d: %d tickets, reads=%d, err %v; want 1 ticket, 1 read", i, len(found), reads, err)
+		}
+	}
+}
+
 func TestLoad_CachedTicketCarriesContentSum(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cache-epic", "issues", "01-first.md")

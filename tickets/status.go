@@ -399,7 +399,8 @@ func (e Epic) blocking(t Ticket, forkChildren map[string][]Ticket) bool {
 // recurses into that ticket's whole fork subtree — so a downstream ticket
 // blocked on a since-forked ticket still waits for every one of its
 // (recursively forked) descendants. A blocker with no matching ticket in e
-// counts as unresolved (it can't be verified done).
+// counts as unresolved (it can't be verified done), unless it names an aged-out
+// one-off.
 func (e Epic) UnresolvedBlockers(t Ticket) []string {
 	blockedBy := e.effectiveBlockedBy(t)
 	var unresolved []string
@@ -411,7 +412,7 @@ func (e Epic) UnresolvedBlockers(t Ticket) []string {
 	for _, token := range blockedBy {
 		num, letters := splitBlockedByToken(token)
 		other, ok := byNumberAndSuffix[siblingKey(num, letters)]
-		if !ok || e.blocking(other, forkChildren) {
+		if !ok && !e.blockedByAgedOut(token) || ok && e.blocking(other, forkChildren) {
 			unresolved = append(unresolved, token)
 		}
 	}
