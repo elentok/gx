@@ -1451,8 +1451,9 @@ own list merged with gx's built-in commands (Claude `/`), gx's built-in commands
 Codex's skills (Codex `$`).
 
 **Completion menu** — the menu that opens over or under a text field while a person types a
-**Command**: the Agents composer, the design composer and the New session form's First prompt. It
-fills the text and never sends.
+**Command**: the Agents composer, the design composer, the New session form's First prompt and the
+chat draft's brief. In the brief it can open at the typed line, over or under it. It fills the text
+and never sends.
 
 **Key input** — the key bar and text field of the web screen view. They send keys or literal text to
 a live **Session** through the keys route.

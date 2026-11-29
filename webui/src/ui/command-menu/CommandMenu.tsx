@@ -73,6 +73,7 @@ export function CommandMenu({
       maxH={maxH === undefined ? undefined : `${maxH}px`}
       data-tone={tone}
       data-placement={side}
+      data-mock-part={line ? "command-menu" : undefined}
       position="absolute"
       left={line ? "2" : "0"}
       right={line ? "2" : "0"}

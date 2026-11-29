@@ -175,6 +175,7 @@ function ChatDraftForm({
   const startBlocked = !brief.trim() || !!startReason || banner || starting
   const viMode = useViMode()
   const [viModeNow, setViModeNow] = useState<ViMode>("INSERT")
+  const [card, setCard] = useState<HTMLDivElement | null>(null)
   // The mascot toggle leads this header, so the shell drops its floating one.
   useClaimHeader()
 
@@ -288,6 +289,9 @@ function ChatDraftForm({
           />
         )}
         <Box
+          ref={setCard}
+          data-brief-card
+          position="relative"
           flex="1"
           minH="0"
           mx="0"
@@ -309,6 +313,7 @@ function ChatDraftForm({
             onSubmit={startNow}
             {...briefCommands(facts, settings.harness, { trees, status: treesStatus })}
             fetchCommands={fetchCommands}
+            card={card}
           />
           <Box flexShrink="0" px="0">
             <DraftImages state={imgs} />

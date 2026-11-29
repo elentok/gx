@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
-import { afterEach, describe, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import type { FetchWorktrees } from "../agents/newSession"
 import { clearCommandListCache, type FetchCommands } from "../commands/useCommandList"
 import {
@@ -8,10 +8,17 @@ import {
   type SessionCommandEntry,
 } from "../generated/server"
 import { WriteError } from "../useWrite"
-import { brief, fakeDrafts, mount, pick } from "./ChatDraftPage.testutil"
+import { brief, fakeDrafts, mount, pick, stubBriefLayout } from "./ChatDraftPage.testutil"
+
+let layout: ReturnType<typeof stubBriefLayout>
+
+beforeEach(() => {
+  layout = stubBriefLayout()
+})
 
 afterEach(() => {
   cleanup()
+  layout.restore()
   clearCommandListCache()
   vi.useRealTimers()
 })
@@ -121,6 +128,42 @@ describe("opening", () => {
     const { fetchCommands } = await open({ brief: "/" }, { viMode: true })
     expect(menu()).toBeNull()
     expect(fetchCommands).not.toHaveBeenCalled()
+  })
+})
+
+describe("the typed line", () => {
+  const placed = () => menu()?.closest("[data-placement]")
+
+  test.each([
+    ["below a line near the top", 100, "below"],
+    ["above a line near the bottom", 450, "above"],
+  ])("the menu opens %s, inside the brief's card", async (_, line, side) => {
+    layout.sizes.line = line
+    await open()
+    await typeAt("/")
+    expect(placed()?.getAttribute("data-placement")).toBe(side)
+    expect(placed()?.getAttribute("data-mock-part")).toBe("command-menu")
+    expect(brief().closest("[data-brief-card]")?.contains(menu())).toBe(true)
+  })
+
+  const scrollTo = (top: number) =>
+    act(async () => {
+      Object.defineProperty(brief(), "scrollTop", { configurable: true, value: top })
+      fireEvent.scroll(brief())
+    })
+
+  test("a line scrolled out of view hides the menu and takes no keys, until it shows again", async () => {
+    const { fake } = await open()
+    await typeAt("/")
+    await scrollTo(300)
+    expect(menu()).toBeNull()
+    for (const key of ["Enter", "Tab", "Escape", "ArrowUp", "ArrowDown"]) {
+      expect(await press(key), key).toBe(true)
+    }
+    expect(brief().value).toBe("/")
+    expect(fake.start).not.toHaveBeenCalled()
+    await scrollTo(0)
+    expect(selectedName()).toContain("/build")
   })
 })
 

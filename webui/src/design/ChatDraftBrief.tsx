@@ -1,8 +1,9 @@
 import { Box, Spinner } from "@chakra-ui/react"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useRef } from "react"
 import type { FetchCommands, ProjectTarget } from "../commands/useCommandList"
 import { useCompletion, type CompletionConfig } from "../commands/useCompletion"
 import type { ChatDraft } from "../generated/server"
+import { readBriefLine } from "./briefLine"
 import type { Trees } from "./ChatDraftSettings"
 import { submitOnCmdEnter } from "../ui/expandable-text/PromptBox"
 import type { ViMode } from "../ui/expandable-text/types"
@@ -21,6 +22,8 @@ interface Props {
   /** Set while the folder is not known: the menu shows this and looks nothing up. */
   forced?: CompletionConfig["forced"]
   fetchCommands?: FetchCommands
+  /** The positioned box around the Brief; the textarea's menu stays inside it. */
+  card: HTMLElement | null
 }
 
 /**
@@ -66,15 +69,15 @@ export function ChatDraftBrief({
   )
 }
 
-function BriefTextarea({ value, onChange, onSubmit, target, forced, fetchCommands }: Props) {
+function BriefTextarea({ value, onChange, onSubmit, target, forced, fetchCommands, card }: Props) {
+  const area = useRef<HTMLTextAreaElement>(null)
   const c = useCompletion(
     {
       target,
       forced,
       fetcher: fetchCommands,
       sends: false,
-      placement: "above",
-      listMaxH: "250px",
+      line: { card, read: () => area.current && readBriefLine(area.current) },
     },
     value,
     false,
@@ -83,6 +86,9 @@ function BriefTextarea({ value, onChange, onSubmit, target, forced, fetchCommand
   return (
     <>
       <TextBox
+        ref={area}
+        data-mock-part="brief-text"
+        onScroll={c.onScroll}
         kind="prose"
         look="bare"
         page
@@ -103,8 +109,7 @@ function BriefTextarea({ value, onChange, onSubmit, target, forced, fetchCommand
           if (!c.onKeyDown(e)) submitOnCmdEnter(e, onSubmit)
         }}
       />
-      {/* The card clips its overflow, so the menu opens upwards from the textarea's bottom edge. */}
-      <Box position="relative">{c.menu}</Box>
+      {c.menu}
     </>
   )
 }

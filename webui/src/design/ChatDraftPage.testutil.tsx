@@ -138,6 +138,29 @@ export async function mount(
 
 export const brief = () => screen.getByRole("textbox", { name: "Brief" }) as HTMLTextAreaElement
 
+/**
+ * jsdom has no layout, and a zero-high card leaves the Brief's menu no room. Every box starts at the
+ * viewport's top; a test moves the typed line through the returned sizes.
+ */
+export function stubBriefLayout() {
+  const sizes = { card: 600, area: 500, line: 100 }
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+    const bottom = this.matches("textarea") ? sizes.area : sizes.card
+    return { top: 0, bottom } as DOMRect
+  })
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => sizes.card)
+  // jsdom has neither property, so there is nothing to spy on.
+  const own = { offsetTop: () => sizes.line, offsetHeight: () => 20 }
+  for (const [name, get] of Object.entries(own)) {
+    Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get })
+  }
+  const restore = () => {
+    vi.restoreAllMocks()
+    for (const name of Object.keys(own)) Reflect.deleteProperty(HTMLElement.prototype, name)
+  }
+  return { sizes, restore }
+}
+
 export const control = (name: string) =>
   screen.getByLabelText(name) as HTMLInputElement | HTMLSelectElement
 
