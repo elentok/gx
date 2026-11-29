@@ -2,7 +2,7 @@ import { Box, chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import { withKeys } from "../uniqueKeys"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
-import { Fragment, useEffect, useRef, useState } from "react"
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { OpenDesign } from "../design/open"
@@ -214,8 +214,25 @@ function StatsLine({
   )
 }
 
-// One bar under a hairline holding the buttons, right-aligned. On phones the buttons wrap to
-// their own row at a touch-friendly height. A merge-blocked epic's notice sits under the bar, and it has no Merge.
+/** The header's button row, right-aligned. On phones the buttons wrap to their own row at a touch-friendly height. */
+export function ActionRow({ wide, children }: { wide: boolean; children: ReactNode }) {
+  return (
+    <Box display="flex" flexWrap="wrap" alignItems="center" justifyContent="flex-end" gap="3">
+      <Box
+        display="flex"
+        flexWrap="wrap"
+        alignItems="center"
+        gap="2"
+        w={wide ? undefined : "full"}
+        css={wide ? undefined : { "& button": { height: "44px", flex: "1" } }}
+      >
+        {children}
+      </Box>
+    </Box>
+  )
+}
+
+// One bar under a hairline holding the buttons. A merge-blocked epic's notice sits under the bar, and it has no Merge.
 function EpicBar({
   address,
   detail,
@@ -237,50 +254,36 @@ function EpicBar({
   const isImpl = address.endsWith("-impl")
   return (
     <>
-      <Box display="flex" flexWrap="wrap" alignItems="center" justifyContent="flex-end" gap="3">
-        <Box
-          display="flex"
-          flexWrap="wrap"
-          alignItems="center"
-          gap="2"
-          w={wide ? undefined : "full"}
-          css={wide ? undefined : { "& button": { height: "44px", flex: "1" } }}
-        >
-          <RetroButton retro={detail.retro} />
-          {partner && (
-            <Button
-              tone="muted"
-              emphasis="secondary"
-              onClick={() => navigate(epicHref(partner).slice(1))}
-            >
-              {isImpl ? "Open design" : "Open implementation epic"}
+      <ActionRow wide={wide}>
+        <RetroButton retro={detail.retro} />
+        {partner && (
+          <Button
+            tone="muted"
+            emphasis="secondary"
+            onClick={() => navigate(epicHref(partner).slice(1))}
+          >
+            {isImpl ? "Open design" : "Open implementation epic"}
+          </Button>
+        )}
+        {detail.draft && isImpl && (
+          <Box as="span" title={QUEUE_LOCKED} display="flex" css={wide ? undefined : { flex: "1" }}>
+            <Button tone="running" disabled>
+              Queue
             </Button>
-          )}
-          {detail.draft && isImpl && (
-            <Box
-              as="span"
-              title={QUEUE_LOCKED}
-              display="flex"
-              css={wide ? undefined : { flex: "1" }}
-            >
-              <Button tone="running" disabled>
-                Queue
-              </Button>
-            </Box>
-          )}
-          {detail.shows_view_diff && (
-            <ViewDiffLink epic={address} base={detail.diff_base} tip={detail.diff_tip} />
-          )}
-          {detail.kind === "map" && <DesignSessionButton detail={detail} open={openDesign} />}
-          {detail.queueable && (
-            <QueueButton address={address} state={detail.state ?? ""} onQueued={onChanged} />
-          )}
-          {detail.state === "awaiting-merge" && (
-            <MergeButton address={address} state={detail.state} onMerged={onChanged} />
-          )}
-          <PrActions detail={detail} onChanged={onChanged} onMarkMerged={onMarkMerged} />
-        </Box>
-      </Box>
+          </Box>
+        )}
+        {detail.shows_view_diff && (
+          <ViewDiffLink epic={address} base={detail.diff_base} tip={detail.diff_tip} />
+        )}
+        {detail.kind === "map" && <DesignSessionButton detail={detail} open={openDesign} />}
+        {detail.queueable && (
+          <QueueButton address={address} state={detail.state ?? ""} onQueued={onChanged} />
+        )}
+        {detail.state === "awaiting-merge" && (
+          <MergeButton address={address} state={detail.state} onMerged={onChanged} />
+        )}
+        <PrActions detail={detail} onChanged={onChanged} onMarkMerged={onMarkMerged} />
+      </ActionRow>
       {detail.pr_reason && !detail.pr_notice && (
         <Text data-testid="pr-reason" mt="2" fontSize="14px" color="text.dim" textAlign="right">
           {detail.pr_reason}
@@ -384,11 +387,13 @@ function DescriptionLine({ summary }: { summary: string }) {
 // The page's registry actions: the ⋯ menu, plus the footer buttons that run the same actions.
 // The card's own verbs (Move, Hold, Archive) need the active card in a workspace; the detail
 // alone gives Open PR, Mark as merged (when the server offers it) and Copy ID.
-function useEpicActions(
+export function useEpicActions(
   address: string,
   detail: EpicDetail | null | undefined,
   card: EpicListRow | undefined,
   onChanged: () => void,
+  /** Registry ids the calling page never lists. */
+  pageHidden: string[] = [],
 ) {
   const { workspaces } = useWorkspaces(useConnectionContext())
   const navigate = useNavigate()
@@ -409,7 +414,7 @@ function useEpicActions(
         archived: !!detail.archived_at,
         viewDiff: viewDiffOf(address, detail),
       }
-  const hide = markMerged ? [] : ["mark-merged"]
+  const hide = [...pageHidden, ...(markMerged ? [] : ["mark-merged"])]
   const { groups, get } = useEntityActions(
     entity,
     workspaces,

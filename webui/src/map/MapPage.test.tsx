@@ -2,12 +2,21 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { EpicDetail } from "../generated/server"
+import type { EpicDetail, SessionInfo } from "../generated/server"
 import { appRoutes, type RouteFetchers } from "../routes"
 import { renderThemed } from "../ui/render"
 
+const unarchive = vi.hoisted(() => vi.fn())
+// The stub sits at the POST that Unarchive makes.
+vi.mock("../design/open", async (orig) => ({
+  ...(await orig<object>()),
+  postTargetsTo: (_path: string, body: { targets: string[] }) => unarchive(body.targets),
+}))
+
 afterEach(() => {
   cleanup()
+  unarchive.mockReset()
+  vi.unstubAllGlobals()
   sessionStorage.clear()
 })
 
@@ -39,18 +48,44 @@ const map = (over: Partial<EpicDetail> = {}): EpicDetail => ({
 
 type Answer = EpicDetail | "not-found" | "pending"
 
-function render(path: string, answers: { live?: Answer; archived?: Answer }) {
-  const state = {
-    snapshot: { sessions: [], pending: [] },
+const session = (name: string): SessionInfo => ({
+  id: `s-${name}`,
+  name: `chat ${name}`,
+  project: "demo",
+  dir: "/x",
+  harness: "claude",
+  ticket: "demo:m/01",
+  design: true,
+  tier: "strongest",
+  status: { state: "idle" },
+  status_changed_at: "2026-01-01T00:00:00Z",
+  run_started_at: "2026-01-01T00:00:00Z",
+  unread: {},
+  actionable: {},
+  auto_advance: true,
+  auto_queue: false,
+})
+
+function render(
+  path: string,
+  answers: { live?: Answer; archived?: Answer },
+  sessions: SessionInfo[] = [],
+) {
+  let state = {
+    snapshot: { sessions, pending: [] },
     connected: true,
     loadedOnce: true,
     tick: 0,
   } as unknown as ConnectionState
   type Listener = (address: string, type: string) => void
   const listeners = new Set<Listener>()
+  const watchers = new Set<() => void>()
   const conn = {
     getState: () => state,
-    subscribe: () => () => {},
+    subscribe: (w: () => void) => {
+      watchers.add(w)
+      return () => watchers.delete(w)
+    },
     onEvent: (l: Listener) => {
       listeners.add(l)
       return () => listeners.delete(l)
@@ -84,8 +119,108 @@ function render(path: string, answers: { live?: Answer; archived?: Answer }) {
     act(() => {
       for (const l of listeners) l(address, "epic-changed")
     })
-  return { router, mapImages, publish }
+  const setSessions = (next: SessionInfo[]) =>
+    act(() => {
+      state = { ...state, snapshot: { sessions: next, pending: [] } } as unknown as ConnectionState
+      for (const w of watchers) w()
+    })
+  return { router, mapImages, publish, setSessions }
 }
+
+const openMenu = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+const items = async () => (await screen.findAllByRole("menuitem")).map((i) => i.textContent ?? "")
+const openButton = (name: string) => screen.queryByRole("button", { name })
+// The rule a row sets on its buttons. jsdom ranks it against the button's own rule by insertion
+// order, not specificity, so the computed style depends on which tests ran before.
+const rowStyle = (b: Element) =>
+  Array.from(document.styleSheets)
+    .flatMap((s) => Array.from(s.cssRules))
+    .filter((r): r is CSSStyleRule => "selectorText" in r)
+    .find((r) => r.selectorText.endsWith(" button") && b.matches(r.selectorText))?.style
+
+test("the header shows the map's name, the subtitle Map and the menu", async () => {
+  render("/map/demo:m", { live: map() })
+  expect(await screen.findByRole("heading", { level: 1, name: "m" })).toBeTruthy()
+  expect(screen.getByTestId("page-header-subtitle").textContent).toBe("Map")
+  expect(
+    within(screen.getByTestId("page-header-actions")).getByRole("button", { name: "More actions" }),
+  ).toBeTruthy()
+})
+
+test("the live menu holds the registry actions with no Agent block and no session list", async () => {
+  render("/map/demo:m", { live: map() }, [session("a"), session("b")])
+  await openMenu()
+  const names = (await items()).join("\n")
+  for (const label of ["New session", "Stop", "Copy ID"]) expect(names).toContain(label)
+  expect(names).not.toContain("chat a")
+  expect(screen.queryByText("Agent")).toBeNull()
+  expect(screen.queryByText(/Live sessions/)).toBeNull()
+})
+
+test("Delete design follows deletable and the live sessions", async () => {
+  const answers = { live: map({ deletable: true }) }
+  const { setSessions } = render("/map/demo:m", answers)
+  await openMenu()
+  expect(await screen.findByRole("menuitem", { name: "Delete design" })).toBeTruthy()
+  setSessions([session("a")])
+  await waitFor(() => expect(screen.queryByRole("menuitem", { name: "Delete design" })).toBeNull())
+})
+
+test("a session change reads the detail again", async () => {
+  const answers: { live: EpicDetail } = { live: map() }
+  const { setSessions } = render("/map/demo:m", answers)
+  await screen.findByRole("heading", { name: "Destination" })
+  answers.live = map({ sections: [{ heading: "Notes", markdown: "fresh text" }] })
+  setSessions([session("a")])
+  await waitFor(() => expect(headings()).toEqual(["Notes"]))
+})
+
+test("the archived menu holds Unarchive and Copy ID, and Unarchive opens the active epic", async () => {
+  unarchive.mockResolvedValue([{ target: "demo:m", status: "done", new_address: "demo:m-2" }])
+  const { router } = render("/archive-map/demo:m", {
+    archived: map({ archived_at: "2026-01-02T00:00:00Z" }),
+  })
+  await openMenu()
+  expect((await items()).map((i) => i.replace(/demo:.*$/, ""))).toEqual(["Unarchive", "Copy ID"])
+  fireEvent.click(screen.getByRole("menuitem", { name: "Unarchive" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe("/e/demo:m-2"))
+  expect(unarchive).toHaveBeenCalledWith(["demo:m"])
+})
+
+test.each([
+  ["/map/demo:m", "live", "Open design", "/e/demo:m"],
+  ["/map/demo:m", "live", "Open implementation epic", "/e/demo:m-impl"],
+  ["/archive-map/demo:m", "archived", "Open design", "/archive/demo:m"],
+  ["/archive-map/demo:m", "archived", "Open implementation epic", "/archive/demo:m-impl"],
+] as const)("%s (%s): %s goes to %s", async (path, side, name, target) => {
+  const { router } = render(path, { [side]: map({ impl_address: "demo:m-impl" }) })
+  fireEvent.click(await screen.findByRole("button", { name }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(target))
+})
+
+test("a map with no implementation epic has only Open design", async () => {
+  render("/map/demo:m", { live: map() })
+  expect(await screen.findByRole("button", { name: "Open design" })).toBeTruthy()
+  expect(openButton("Open implementation epic")).toBeNull()
+})
+
+test("on a phone the buttons share one row of touch height", async () => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener() {},
+    removeEventListener() {},
+  }))
+  render("/map/demo:m", { live: map({ impl_address: "demo:m-impl" }) })
+  const design = await screen.findByRole("button", { name: "Open design" })
+  const impl = screen.getByRole("button", { name: "Open implementation epic" })
+  expect(impl.parentElement).toBe(design.parentElement)
+  for (const b of [design, impl]) {
+    const style = rowStyle(b)
+    expect(style?.height).toBe("44px")
+    expect(style?.flex).toMatch(/^1\b/)
+  }
+})
 
 const headings = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)
 const body = () => document.querySelector<HTMLElement>('[data-mock-part="map-body"]')!

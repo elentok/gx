@@ -5,6 +5,7 @@ import { useConnectionContext } from "../connection"
 import { ImageViewer } from "../design/ImageViewer"
 import { fetchMapImages, mapImageUrl, type FetchMapImages } from "../design/mapImages"
 import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
+import type { FetchEpicList } from "../epics/list"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import type { MapSection } from "../generated/server"
 import { mapHref, routePath } from "../hrefs"
@@ -16,12 +17,14 @@ import { useDetail } from "../ticket/detail"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { useDetailReady } from "../useReady"
+import { ArchivedMapHeader, LiveMapHeader } from "./MapHeader"
 
 interface MapPageProps {
   address: string
   archived: boolean
   fetchDetail?: FetchEpicDetail
   fetchImages?: FetchMapImages
+  fetchList?: FetchEpicList
 }
 
 /** One map, live or archived: its sections and the idea's images. */
@@ -33,27 +36,44 @@ export function MapPage(props: MapPageProps) {
   )
 }
 
-function MapContent({ address, archived, fetchDetail, fetchImages }: MapPageProps) {
+function MapContent({ address, archived, fetchDetail, fetchImages, fetchList }: MapPageProps) {
   const conn = useConnectionContext()
-  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, archived)
+  const { detail, notFound, source, refetch } = useEpicDetail(address, conn, fetchDetail, archived)
   useDetailReady({ detail, notFound, source })
   const isMap = detail?.kind === "map"
   const paired = detail && !isMap ? detail.map : undefined
   if (paired) return <Navigate to={routePath(mapHref(paired.address, paired.archived))} replace />
   return (
     <FileLinkProvider base={{ project: address.split(":")[0] }}>
-      <StateHeader title={slugOf(address)} />
       {notFound || (detail && !isMap) ? (
-        <EmptyState title="Map not found">{address} has no map.</EmptyState>
+        <>
+          <StateHeader title={slugOf(address)} />
+          <EmptyState title="Map not found">{address} has no map.</EmptyState>
+        </>
       ) : detail ? (
-        <MapBody
-          address={address}
-          archived={archived}
-          sections={detail.sections ?? []}
-          fetchImages={fetchImages}
-        />
+        <>
+          {archived ? (
+            <ArchivedMapHeader address={address} detail={detail} refetch={refetch} />
+          ) : (
+            <LiveMapHeader
+              address={address}
+              detail={detail}
+              refetch={refetch}
+              fetchList={fetchList}
+            />
+          )}
+          <MapBody
+            address={address}
+            archived={archived}
+            sections={detail.sections ?? []}
+            fetchImages={fetchImages}
+          />
+        </>
       ) : (
-        <FullScreenLoader label="Loading map" />
+        <>
+          <StateHeader title={slugOf(address)} />
+          <FullScreenLoader label="Loading map" />
+        </>
       )}
     </FileLinkProvider>
   )

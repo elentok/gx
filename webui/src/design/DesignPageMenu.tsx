@@ -19,8 +19,8 @@ export interface DesignMenuWriters {
 }
 
 /**
- * The Design page's "⋯" menu. The Agent block and the live-session list stay above; every other item
- * comes from the registry, and each confirm anchors on this button.
+ * A Design's "⋯" menu. With a chat, the Agent block and the live-session list stay above; every other
+ * item comes from the registry, and each confirm anchors on this button.
  */
 export function DesignPageMenu({
   address,
@@ -32,7 +32,13 @@ export function DesignPageMenu({
   onSelect,
   onOpenChange,
   writers,
+  noChat,
+  hide: pageHidden = [],
 }: {
+  /** The page has no chat, so the Agent block and the live-session list are left out. */
+  noChat?: boolean
+  /** Registry ids this page never lists. */
+  hide?: string[]
   address: string
   name: string
   card?: EpicListRow
@@ -64,6 +70,7 @@ export function DesignPageMenu({
     liveSessions: live.length,
   }
   const hide = [
+    ...pageHidden,
     // The Start button begins the first session; New session needs one to replace.
     ...(shown ? [] : ["new-session"]),
     ...(deletable && live.length === 0 ? [] : ["delete-design"]),
@@ -88,11 +95,12 @@ export function DesignPageMenu({
   )
 
   const groups: MenuEntry[][] = []
-  const agent = shown && agentSection(shown, wide)
+  const chatShown = noChat ? undefined : shown
+  const agent = chatShown && agentSection(chatShown, wide)
   if (agent) groups.push(agent)
-  if (shown && live.length > 1)
+  if (chatShown && live.length > 1)
     groups.push(
-      liveSessionEntries(live, shown, false, onSelect, (s) => stopSession(s, anchor()), true),
+      liveSessionEntries(live, chatShown, false, onSelect, (s) => stopSession(s, anchor()), true),
     )
   groups.push(...registry)
   return (

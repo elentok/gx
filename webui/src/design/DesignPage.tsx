@@ -1,5 +1,4 @@
 import { Text } from "@chakra-ui/react"
-import { useEffect, useRef } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
 import { useDetailReady } from "../useReady"
@@ -25,6 +24,7 @@ import { slugOf } from "../slug"
 import { useWide } from "../useWide"
 import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
+import { useRefetchOnLive } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
 
 /** The injected fetchers and actions the Design page talks to the server through. */
@@ -66,17 +66,7 @@ function DesignBody({
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
-  // `deletable` depends on the live sessions, and a session stop is no ticket event.
-  // The header ring reads the detail's `working` flag, which follows each session's state and background mark.
-  const liveKey = live
-    .map((s) => `${s.id}:${s.status.state}:${s.status.background ? "bg" : ""}`)
-    .join(",")
-  const seenLiveKey = useRef(liveKey)
-  useEffect(() => {
-    if (seenLiveKey.current === liveKey) return
-    seenLiveKey.current = liveKey
-    refetch()
-  }, [liveKey, refetch])
+  useRefetchOnLive(live, refetch)
   return (
     <SteppedPage
       address={address}
