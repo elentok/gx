@@ -1,6 +1,7 @@
 # AI Rules
 
-**Web UI: format with `cd webui && pnpm format <files>` (Biome). Never run prettier or `npx`.**
+**Web UI: format with `pnpm --dir webui format <files>` (Biome), paths relative to `webui`. Never
+run prettier or `npx`.**
 
 Web UI: name test-only helpers `*.testutil.ts(x)` (e.g. `diff/renderDiff.testutil.tsx`), never plain `.ts` beside production code.
 
@@ -462,10 +463,11 @@ Before adding or changing a text box (an input or textarea a person types in), r
 
 Web checks:
 
-- Type-check with `gx brief tsc`, not a hand-built `pnpm exec tsc ... | tail`. The webui has no `typecheck` pnpm script.
+- Type-check with `gx brief -C webui tsc`, not a hand-built `pnpm exec tsc ... | tail`. The webui has no `typecheck` pnpm script.
 - The web UI formats with Biome (`webui/biome.jsonc`: no semicolons, double quotes, width 100). `pnpm --dir webui run lint` runs the linter.
   `gx check` runs `gx brief -C webui biome`, which fails on any finding, infos included.
-  Run `cd webui && pnpm format <files>`. `gx check --kind format` does the same. Never run prettier or npx.
+  Run `pnpm --dir webui format <files>`, with paths relative to `webui`. `gx check --kind format`
+  does the same. Never run prettier or npx.
 - `make web-types` writes `webui/src/generated/server.ts` from `server/wire` and
   `webui/src/generated/ops.ts` from `server/wire/ops`. The `server/wire` entry has the frontmatter
   `export * from './ops';`, so web code keeps importing `generated/server`. A new tygo package under

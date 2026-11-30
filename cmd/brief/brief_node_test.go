@@ -211,6 +211,54 @@ func TestBrief_NodeToolMissingAtRootPrintsTheCCommand(t *testing.T) {
 	}
 }
 
+func TestBrief_NodeToolNotInstalledNamesTheInstallFolderAndTheCCommand(t *testing.T) {
+	t.Parallel()
+	one := testutil.TempRepo(t)
+	web := filepath.Join(one, "webui")
+	testutil.Mkdir(t, web)
+	testutil.WriteFile(t, web, "pnpm-lock.yaml", "")
+	// Lockfiles in node_modules and dot folders are never offered.
+	for _, skipped := range []string{filepath.Join(web, "node_modules", "dep"), filepath.Join(one, ".cache")} {
+		testutil.Mkdir(t, skipped)
+		testutil.WriteFile(t, skipped, "yarn.lock", "")
+	}
+	two := testutil.TempRepo(t)
+	for dir, lock := range map[string]string{"site": "package-lock.json", "webui": "pnpm-lock.yaml"} {
+		testutil.Mkdir(t, filepath.Join(two, dir))
+		testutil.WriteFile(t, filepath.Join(two, dir), lock, "")
+	}
+
+	const install = "run `pnpm install --frozen-lockfile` in webui, then `gx brief -C webui "
+	for _, tc := range []struct {
+		repo string
+		args []string
+		want string
+	}{
+		{one, []string{"tsc", "--noEmit"}, "; " + install + "tsc --noEmit`\n"},
+		{one, []string{"vitest", "webui/src/a.test.ts"}, "; " + install + "vitest src/a.test.ts`\n"},
+		{one, []string{"biome", "webui/src"}, "; " + install + "biome src`\n"},
+		{two, []string{"tsc"}, "; run one of:\n" +
+			"run `npm ci` in site, then `gx brief -C site tsc`\n" +
+			"run `pnpm install --frozen-lockfile` in webui, then `gx brief -C webui tsc`\n"},
+		{two, []string{"vitest", "webui/a.test.ts"}, "; " + install + "vitest a.test.ts`\n"},
+	} {
+		out, code := runBriefCmd(t, tc.repo, tc.args...)
+		if code != 2 || !strings.HasSuffix(out, tc.want) {
+			t.Errorf("%v: exit %d, out:\n%s\nwant suffix %q", tc.args, code, out, tc.want)
+		}
+	}
+}
+
+func TestBrief_BiomeMissingAtRootPrintsTheCCommand(t *testing.T) {
+	t.Parallel()
+	repo := testutil.TempRepo(t)
+	nodeStub(t, filepath.Join(repo, "webui"), "biome", "", 0)
+	out, code := runBriefCmd(t, repo, "biome", "webui/src")
+	if code != 2 || !strings.HasSuffix(out, "; run:\ngx brief -C webui biome src\n") {
+		t.Errorf("exit %d, out:\n%s", code, out)
+	}
+}
+
 // vitestFailRepo returns a repo whose stub vitest prints the recorded report
 // of 9 failing tests (7 in "seven", one nested, one with a long message).
 func vitestFailRepo(t *testing.T) string {

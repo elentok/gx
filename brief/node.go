@@ -51,8 +51,9 @@ func findNodeBin(dir, tool string) (string, error) {
 	return "", fmt.Errorf("%s not found in node_modules/.bin; %s", tool, installAdvice(dir, root))
 }
 
-// findNodeBinOrSuggest is findNodeBin whose failure, when packages below dir
-// hold the tool, names the commands to run instead of the install advice.
+// findNodeBinOrSuggest is findNodeBin whose failure points below dir: at the
+// packages that hold the tool, or, when no lockfile is at or above dir, at the
+// packages still to be installed.
 func findNodeBinOrSuggest(dir, tool string, args []string) (string, error) {
 	bin, err := findNodeBin(dir, tool)
 	if err == nil {
@@ -62,21 +63,45 @@ func findNodeBinOrSuggest(dir, tool string, args []string) (string, error) {
 	if rootErr != nil {
 		return "", err
 	}
-	commands := packageCommands(root, dir, tool, args)
-	if len(commands) == 0 {
+	installed := subPackages(dir, func(p string) bool {
+		st, err := os.Stat(filepath.Join(p, "node_modules", ".bin", tool))
+		return err == nil && !st.IsDir()
+	})
+	if len(installed) > 0 {
+		var commands []string
+		for _, c := range packageCommands(root, installed, tool, args) {
+			commands = append(commands, c.command)
+		}
+		lead := "run"
+		if len(commands) > 1 {
+			lead = "run one of"
+		}
+		return "", fmt.Errorf("%s not found in node_modules/.bin; %s:\n%s", tool, lead, strings.Join(commands, "\n"))
+	}
+	if _, _, ok := findLockfile(dir, root); ok {
 		return "", err
 	}
-	lead := "run"
-	if len(commands) > 1 {
-		lead = "run one of"
+	locked := subPackages(dir, func(p string) bool {
+		_, _, ok := findLockfile(p, p)
+		return ok
+	})
+	var steps []string
+	for _, c := range packageCommands(root, locked, tool, args) {
+		l, _, _ := findLockfile(c.pkg, c.pkg)
+		steps = append(steps, fmt.Sprintf("run `%s` in %s, then `%s`", l.Install, c.dir, c.command))
 	}
-	return "", fmt.Errorf("%s not found in node_modules/.bin; %s:\n%s", tool, lead, strings.Join(commands, "\n"))
+	switch len(steps) {
+	case 0:
+		return "", err
+	case 1:
+		return "", fmt.Errorf("%s not found in node_modules/.bin; %s", tool, steps[0])
+	}
+	return "", fmt.Errorf("%s not found in node_modules/.bin; run one of:\n%s", tool, strings.Join(steps, "\n"))
 }
 
-// packageCommands builds one `gx brief -C` command per package below dir that
-// holds tool, or only for those an arg points into. -C and the rewritten paths
-// are relative to root and to the package.
-func packageCommands(root, dir, tool string, args []string) []string {
+// subPackages returns the directories below dir that match, skipping
+// node_modules and dot folders.
+func subPackages(dir string, match func(string) bool) []string {
 	var pkgs []string
 	// An unreadable directory only means one suggestion less.
 	_ = filepath.WalkDir(dir, func(p string, e fs.DirEntry, err error) error {
@@ -86,12 +111,22 @@ func packageCommands(root, dir, tool string, args []string) []string {
 		if e.Name() == "node_modules" || strings.HasPrefix(e.Name(), ".") {
 			return filepath.SkipDir
 		}
-		if st, err := os.Stat(filepath.Join(p, "node_modules", ".bin", tool)); err == nil && !st.IsDir() {
+		if match(p) {
 			pkgs = append(pkgs, p)
 		}
 		return nil
 	})
+	return pkgs
+}
 
+// packageCommand is the `gx brief -C` command of one package; dir is the -C
+// value.
+type packageCommand struct{ pkg, dir, command string }
+
+// packageCommands builds one command per package of pkgs, or only for those an
+// arg points into. -C and the rewritten paths are relative to root and to the
+// package.
+func packageCommands(root string, pkgs []string, tool string, args []string) []packageCommand {
 	// owner is the deepest package an arg points into, and the path inside it.
 	owner := func(arg string) (string, string) {
 		if strings.HasPrefix(arg, "-") {
@@ -115,7 +150,7 @@ func packageCommands(root, dir, tool string, args []string) []string {
 		picked = pkgs
 	}
 
-	var commands []string
+	var commands []packageCommand
 	for _, p := range picked {
 		cDir, err := filepath.Rel(root, p)
 		if err != nil {
@@ -130,7 +165,7 @@ func packageCommands(root, dir, tool string, args []string) []string {
 				rewritten = append(rewritten, rel)
 			}
 		}
-		commands = append(commands, CommandLine(tool, cDir, rewritten))
+		commands = append(commands, packageCommand{p, cDir, CommandLine(tool, cDir, rewritten)})
 	}
 	return commands
 }
@@ -467,7 +502,7 @@ func (Biome) Name() string { return "biome" }
 
 // Plan finds the binary and asks for every diagnostic of every severity.
 func (Biome) Plan(_ []string, dir string, args []string) (Invocation, error) {
-	bin, err := findNodeBin(dir, "biome")
+	bin, err := findNodeBinOrSuggest(dir, "biome", args)
 	if err != nil {
 		return Invocation{}, err
 	}
