@@ -129,13 +129,20 @@ func (t *Turn) Transcript(text string) { t.TranscriptWithTokens(text, 0) }
 // TranscriptWithTokens is Transcript on a reply that read inputTokens of
 // context; zero leaves the usage out.
 func (t *Turn) TranscriptWithTokens(text string, inputTokens int) {
+	// An implement launch expects sonnet, so the model guard lets this reply pass.
+	t.TranscriptOnModel(text, "claude-sonnet-5-5", inputTokens)
+}
+
+// TranscriptOnModel is TranscriptWithTokens on a reply from model, which is
+// left out along with the usage.
+func (t *Turn) TranscriptOnModel(text, model string, inputTokens int) {
 	now := time.Now().UTC()
 	message := map[string]any{
 		"role":    "assistant",
 		"content": []map[string]any{{"type": "text", "text": text}},
 	}
 	if inputTokens > 0 {
-		message["model"] = "claude-opus-5-5"
+		message["model"] = model
 		message["usage"] = map[string]any{"input_tokens": inputTokens}
 	}
 	line, _ := json.Marshal(map[string]any{

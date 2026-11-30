@@ -20,8 +20,8 @@ func TestModelGuard_ASessionOnTheWrongModelIsStoppedAndPaused(t *testing.T) {
 	})
 	h.OnTurn(func(turn *Turn) {
 		turn.Stall()
-		// An implement launch resolves to sonnet; a reply with usage is on opus.
-		turn.TranscriptWithTokens("working", 1)
+		// An implement launch resolves to sonnet.
+		turn.TranscriptOnModel("working", "claude-opus-5-5", 1)
 	})
 	if res, err := h.Client.Queue.Add(context.Background(), "proj:epic-a/01", "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)

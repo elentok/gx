@@ -154,11 +154,15 @@ func TestQueueAgentRows_ReplyGivesCountAndLevel(t *testing.T) {
 	t.Parallel()
 	h, _, release := rigs.StartQueueChatTokens(t, "hello", 80000)
 	defer release()
+	var row wire.SessionInfo
 	servertest.WaitFor(t, 10*time.Second, "the row's context count", func() bool {
 		rows := rigs.QueueRows(t, h)
-		return len(rows) == 1 && rows[0].ContextTokens != nil
+		if len(rows) != 1 || rows[0].ContextTokens == nil {
+			return false
+		}
+		row = rows[0]
+		return true
 	})
-	row := rigs.QueueRows(t, h)[0]
 	if *row.ContextTokens != 80000 || row.ContextLevel != agent.LevelYellow {
 		t.Errorf("context = %d/%q, want 80000/yellow", *row.ContextTokens, row.ContextLevel)
 	}
