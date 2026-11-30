@@ -167,7 +167,10 @@ the ticket title during `resolve-tickets`.
    - Grilling, research and AFK task tickets chain. A chain never enters a prototype or HITL task ticket:
      end with the run-end line just before it. A run that starts on one ends after it.
    - The last map ticket closing chains into the spec step (step 4) when the budget allows.
-4. **No `docs/specs/<epic>.md`** → dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
+4. **No `docs/specs/<epic>.md`** → first list the unrun behaviours: each behaviour a decision rests
+   on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
+   list, or "none". When it has entries, file their probe tickets and end the run with the run-end
+   line, so the next run matches step 3. Otherwise dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
    the map body (Destination, Decisions so far) and each closed ticket's title and resolution gist,
    not full ticket bodies. Also seed it with the list of stored mocks under `<root>/<map>/mocks/`.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map,
@@ -206,7 +209,8 @@ the ticket title during `resolve-tickets`.
      the reason.
    - **Research or prototype.** Only a question that needs research or a prototype becomes an open
      `grilling` map ticket. File it after the rest of its batch is grilled and recorded, then stop
-     without a redraft: the next run matches step 3 and resumes the map.
+     without a redraft: the next run matches step 3 and resumes the map. Its probe ticket is filed
+     first, and the `grilling` ticket is blocked by it.
    - A spec never carries open design questions to the review.
    - Set `--design-step spec` only after the draft is written.
    - In a map with `initiative:`, after the spec is written follow "Item states" below. The

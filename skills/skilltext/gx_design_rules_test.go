@@ -390,9 +390,28 @@ func TestDesignSettlesConfirmationsBeforeSpec(t *testing.T) {
 		t.Error("gx-wayfinder/SKILL.md still has the old one-ticket rule")
 	}
 	wayfinder := normalizeSpace(rawWayfinder)
-	want := "rests on an unverified claim about how Claude, Codex or gx behaves, file the confirmation as a map ticket"
-	if !strings.Contains(wayfinder, normalizeSpace(want)) {
+	want := "[Sourced facts](../gx-grilling/SKILL.md#sourced-facts)"
+	if !strings.Contains(wayfinder, want) {
 		t.Errorf("gx-wayfinder/SKILL.md lacks %q", want)
+	}
+}
+
+func TestGroundedGrillingFacts(t *testing.T) {
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling Sourced facts", sectionAfter(t, grilling, "## Sourced facts", "## Closing"),
+		"performance", "OS behaviour", "source", "code, a captured screen or a probe", "how often the case happens",
+		"default", "probe ticket", "ask the rest of the round now", "no map", "Find the fact with a sub-agent")
+
+	const pointer = "[Sourced facts](../gx-grilling/SKILL.md#sourced-facts)"
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	requirePhrases(t, "gx-wayfinder 3a", sectionAfter(t, wayfinder, "3a. ", "4. Record the resolution"), pointer)
+
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	requirePhrases(t, "gx-design step 4", step, pointer)
+	list := strings.Index(step, "list the unrun behaviours")
+	if dispatch := strings.Index(step, "dispatch a subagent"); list < 0 || list > dispatch {
+		t.Error("gx-design step 4 must list the unrun behaviours before the spec writer starts")
 	}
 }
 
