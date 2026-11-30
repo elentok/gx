@@ -697,13 +697,12 @@ fixes, or a **Backlog** for what needs deciding) or closed with a reason. In the
 asks the person in rounds, then the person approves once before anything is written. Like a Design, a
 Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups, follow-ups review.
 
-**Verify worker** — an agent gx launches during a Triage's Verify step to check a group of
-follow-ups against the code. It is not a ticket and has no Queue row. _Avoid_: verify subagent (no
-session starts it).
+**Judge** — a One-off gx starts for one filed follow-up. It closes it, writes a ready ticket, asks
+the person one quick question, or sends design work to a **Backlog**. It never changes code.
+_Avoid_: Verify worker, triage agent.
 
-**Write worker** — an agent gx launches during a Triage's Write step to write the text of ready-epic
-tickets. It is not a ticket and has no Queue row. _Avoid_: writer (that is a subagent of
-gx-to-tickets).
+**Fix batch** — one ready ticket that holds up to a set number of related follow-ups, built by one
+implementer. The person approves waiting batches together as one epic. _Avoid_: group.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
