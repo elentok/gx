@@ -1605,6 +1605,26 @@ export const galleryEntries: GalleryEntry[] = [
         node: <EpicPageFrame detail={withRows({ state: "finished" }, doneRows)} />,
       },
       {
+        label: "folds",
+        node: (
+          <EpicPageFrame
+            detail={withRows({ state: "running" }, [
+              ...["01", "02", "03", "04", "05"].map((id) =>
+                epicRow(id, { rendered_status: "done", elapsed: 120 }),
+              ),
+              epicRow("06"),
+              ...["06a", "06b", "06c", "06d"].map((id) =>
+                epicRow(id, {
+                  parent: "demo:blog-impl/06",
+                  rendered_status: "done",
+                  elapsed: 60,
+                }),
+              ),
+            ])}
+          />
+        ),
+      },
+      {
         label: "Design",
         node: (
           <EpicPageFrame

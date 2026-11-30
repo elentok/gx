@@ -276,6 +276,9 @@ function doneMeta(row: EpicDetailRow, ctx: RowContext): string {
 
 export const MAX_INDENT = 2
 
+/** The left margin of a list item at this indent. */
+export const indentMargin = (indent: number, wide: boolean) => `${indent * (wide ? 28 : 20)}px`
+
 // Each row's indent is the length of its parent chain within the rows, capped at MAX_INDENT. The order is
 // the server's. The cap also ends a parent cycle.
 export function indentRows(rows: EpicDetailRow[]): { row: EpicDetailRow; indent: number }[] {

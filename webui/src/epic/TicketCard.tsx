@@ -15,6 +15,7 @@ import {
   cardLook,
   type CardLook,
   idOf,
+  indentMargin,
   isCancelled,
   isFolded,
   isRunning,
@@ -343,7 +344,7 @@ export function TicketCard({
       data-indent={indent}
       data-mock-part={mockPart}
       data-tone={toneOf(row)}
-      ml={`${indent * (wide ? 28 : 20)}px`}
+      ml={indentMargin(indent, wide)}
       position="relative"
     >
       {/* A sibling of the link, not inside it: a button in an anchor is invalid and would navigate. */}

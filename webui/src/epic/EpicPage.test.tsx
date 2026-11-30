@@ -759,6 +759,100 @@ test("done and open rows render in the given order, with no divider and no Show 
   expect(screen.queryByRole("button", { name: /^Show (\d+ more|fewer)$/ })).toBeNull()
 })
 
+const doneRun = (...ids: string[]) => ids.map((id) => doneTk(id))
+// Five closed tickets at the top level, then an open one with four closed forks.
+const foldable = () => [
+  ...doneRun("01", "02", "03", "04", "05"),
+  tk("06"),
+  ...["06a", "06b", "06c", "06d"].map((id) => doneTk(id, { parent: "gx:blog/06" })),
+]
+const shownIds = () =>
+  [...document.querySelectorAll("[data-indent]")].map((c) => c.textContent?.split("title")[0])
+const foldButton = (name: string) => screen.findByRole("button", { name })
+
+test("a fold row reads N more tickets closed and Hide N tickets open, and toggles its rows", async () => {
+  live(foldable())
+  const fold = await foldButton("3 more tickets")
+  expect(fold.getAttribute("type")).toBe("button")
+  expect(fold.getAttribute("aria-expanded")).toBe("false")
+  expect(shownIds()).toEqual(["01", "05", "06", "06a", "06d"])
+
+  fireEvent.click(fold)
+  expect(await foldButton("Hide 3 tickets")).toBe(fold)
+  expect(fold.getAttribute("aria-expanded")).toBe("true")
+  expect(shownIds()).toEqual(["01", "02", "03", "04", "05", "06", "06a", "06d"])
+  expect(fold.previousElementSibling?.textContent).toContain("title 01")
+
+  fireEvent.click(fold)
+  expect(fold.textContent).toBe("3 more tickets")
+  expect(shownIds()).toEqual(["01", "05", "06", "06a", "06d"])
+})
+
+test.each([
+  ["wide", "28px"],
+  ["phone", "20px"],
+])(
+  "fold rows are named by indent and sit at the hidden tickets' indent (%s)",
+  async (width, ml) => {
+    if (width === "phone")
+      vi.stubGlobal("matchMedia", () => ({
+        matches: false,
+        addEventListener() {},
+        removeEventListener() {},
+      }))
+    try {
+      live(foldable())
+      const top = await foldButton("3 more tickets")
+      const nested = await foldButton("2 more tickets")
+      expect(top.getAttribute("data-mock-part")).toBe("fold-row")
+      expect(nested.getAttribute("data-mock-part")).toBe("fork-fold-row")
+      expect(px(getComputedStyle(top).marginLeft)).toBe(0)
+      expect(getComputedStyle(nested).marginLeft).toBe(ml)
+      expect(getComputedStyle(top).minHeight).toBe(width === "phone" ? "44px" : "")
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  },
+)
+
+test("a finished epic has no fold row", async () => {
+  live(doneRun("01", "02", "03", "04", "05"))
+  await cardOf("03")
+  expect(screen.queryByRole("button", { name: /more tickets/ })).toBeNull()
+  expect(shownIds()).toEqual(["01", "02", "03", "04", "05"])
+})
+
+test("a live update keeps an open fold open, with the same button", async () => {
+  const listeners = new Set<Parameters<Connection["onEvent"]>[0]>()
+  const rows = foldable() as EpicDetail["rows"]
+  const detail: Partial<EpicDetail> = { total: rows.length, rows }
+  render("/e/gx:blog-impl", [], "loop", {
+    detail,
+    onEvent: (listener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+  })
+  const fold = await foldButton("3 more tickets")
+  fireEvent.click(fold)
+  detail.rows = [...rows, tk("07") as EpicDetail["rows"][number]]
+  act(() => {
+    for (const listener of listeners) listener("gx:blog-impl/07", "ticket-changed", {})
+  })
+  await cardOf("07")
+  expect(screen.getByRole("button", { name: "Hide 3 tickets" })).toBe(fold)
+  expect(shownIds()).toContain("03")
+})
+
+test("a fresh mount starts with every fold closed", async () => {
+  live(foldable())
+  fireEvent.click(await foldButton("3 more tickets"))
+  await foldButton("Hide 3 tickets")
+  cleanup()
+  live(foldable())
+  expect((await foldButton("3 more tickets")).getAttribute("aria-expanded")).toBe("false")
+})
+
 test("a done loop card shows time and cost; a cancelled one reads cancelled", async () => {
   live([doneTk("01"), doneTk("02", { rendered_status: "cancelled" })])
   expect((await cardOf("01")).textContent).toContain("5m · $1.50")

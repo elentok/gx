@@ -2,7 +2,7 @@ import { Box, chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import { withKeys } from "../uniqueKeys"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
-import { Fragment, useEffect, useRef, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { OpenDesign } from "../design/open"
@@ -50,7 +50,9 @@ import { MoreStats } from "./MoreStats"
 import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { TicketCard } from "./TicketCard"
-import { cardMeta, designStatParts, indentRows, loopStatParts, rowContext } from "./rows"
+import { cardMeta, designStatParts, loopStatParts, rowContext } from "./rows"
+import { FoldRow } from "./FoldRow"
+import { foldRows, toggleFold } from "./folds"
 
 function EpicBody({
   detail,
@@ -67,24 +69,37 @@ function EpicBody({
 }) {
   const ctx = rowContext(detail, now, designLive)
   const pending = useConnectionState(useConnectionContext()).snapshot?.pending
+  // Page state only: a reload or another epic starts with every fold closed.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set<string>())
   return (
     <Box data-mock-part="list" mt="28px" display="flex" flexDirection="column" gap="8px">
-      {indentRows(detail.rows).map(({ row: r, indent }, i) => (
-        <TicketCard
-          key={r.address}
-          row={r}
-          meta={cardMeta(r, ctx)}
-          indent={indent}
-          mockPart={i === 0 ? "first-row" : undefined}
-          plain={plain}
-          fixAgent={fixAgent}
-          verdict={
-            r.holder_unreachable
-              ? "holder unreachable, retrying"
-              : verdictText(pending, r.address, r.launch_step)
-          }
-        />
-      ))}
+      {foldRows(detail.rows, revealed).map((item, i) => {
+        if (item.kind === "fold")
+          return (
+            <FoldRow
+              key={`fold:${item.key}`}
+              fold={item}
+              onToggle={() => setRevealed(toggleFold(revealed, item))}
+            />
+          )
+        const r = item.row
+        return (
+          <TicketCard
+            key={r.address}
+            row={r}
+            meta={cardMeta(r, ctx)}
+            indent={item.indent}
+            mockPart={i === 0 ? "first-row" : undefined}
+            plain={plain}
+            fixAgent={fixAgent}
+            verdict={
+              r.holder_unreachable
+                ? "holder unreachable, retrying"
+                : verdictText(pending, r.address, r.launch_step)
+            }
+          />
+        )
+      })}
     </Box>
   )
 }
@@ -592,6 +607,7 @@ function EpicPageBody({
             </Text>
           ) : (
             <EpicBody
+              key={address}
               detail={detail}
               now={now}
               designLive={designLive}
