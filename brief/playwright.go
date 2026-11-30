@@ -400,10 +400,49 @@ func isDigits(s string) bool {
 	return s != "" && strings.Trim(s, "0123456789") == ""
 }
 
+// listedTest is a test line of the list under "N failed" or "N flaky".
+type listedTest struct {
+	file, pos, name string // pos is "line:column"
+	failed          bool
+}
+
+// nameAsListed gives each failure block's unit the name the list uses: inside
+// test.step the block heading also ends in the step title, which moves to the
+// top of the text. at holds each unit's heading position. A listed failure with
+// no block is added.
+func nameAsListed(units []Unit, at []string, listed []listedTest) []Unit {
+	for i := range units {
+		u := &units[i]
+		name, step := "", ""
+		for _, t := range listed {
+			// Generated tests share a position, so the longest name that fits wins.
+			if t.file != u.Location || t.pos != at[i] || len(t.name) <= len(name) {
+				continue
+			}
+			if rest, ok := strings.CutPrefix(u.Name, t.name); ok && (rest == "" || strings.HasPrefix(rest, " › ")) {
+				name, step = t.name, strings.TrimPrefix(rest, " › ")
+			}
+		}
+		if name == "" {
+			continue
+		}
+		u.Name = name
+		if step != "" {
+			u.Text = strings.TrimSpace(stepTitlePrefix + step + "\n" + u.Text)
+		}
+	}
+	for _, t := range listed {
+		if t.failed && !slices.ContainsFunc(units, func(u Unit) bool { return u.Location == t.file && u.Name == t.name }) {
+			units = append(units, Unit{Location: t.file, Name: t.name})
+		}
+	}
+	return units
+}
+
 var (
 	// playwrightFailure matches the heading of a failure block, such as
 	// `  1) [chromium] › epics.e2e.ts:12:5 › 2. Epic looks right ───`.
-	playwrightFailure = regexp.MustCompile(`^\s+\d+\) (?:\[[^\]]+\] › )?(\S+?):\d+:\d+ › (.*?)(?: ─+)?\s*$`)
+	playwrightFailure = regexp.MustCompile(`^\s+\d+\) (?:\[[^\]]+\] › )?(\S+?):(\d+:\d+) › (.*?)(?: ─+)?\s*$`)
 	// playwrightTotals matches the counts that follow the failure blocks.
 	playwrightTotals = regexp.MustCompile(`^\s+(\d+) (failed|passed|flaky|skipped|did not run)\b`)
 	playwrightCode   = regexp.MustCompile(`^\s*>?\s*\d+ \|`)
@@ -414,7 +453,7 @@ var (
 	playwrightStack = regexp.MustCompile(`^at (?:.*\()?(.+?):(\d+):\d+\)?$`)
 	// playwrightListed matches a test line of the list under "N failed", such
 	// as `    [chromium] › epics.e2e.ts:12:5 › 2. Epic looks right`.
-	playwrightListed = regexp.MustCompile(`^\s+(?:\[[^\]]+\] › )?(\S+?):\d+:\d+ › (.+?)(?: ─+)?\s*$`)
+	playwrightListed = regexp.MustCompile(`^\s+(?:\[[^\]]+\] › )?(\S+?):(\d+:\d+) › (.+?)(?: ─+)?\s*$`)
 )
 
 // Parse reads the failure blocks and the counts from the line reporter. Each
@@ -423,7 +462,9 @@ var (
 func (Playwright) Parse(out []byte, _ int) Outcome {
 	var failures []Unit
 	var cur *Unit
-	var lines []string
+	var lines, at []string
+	var listed []listedTest
+	pos, section := "", "" // of cur's heading, and the last count line
 	// marked is the line number of the code frame, stack that of the first frame
 	// in the flow file. A code frame can show a helper file, so it counts only
 	// when the failure has no stack frame at all.
@@ -438,11 +479,11 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 				cur.FailLine = cur.Location + ":" + stack
 			}
 			failures = append(failures, *cur)
+			at = append(at, pos)
 			cur = nil
 		}
 	}
 	cut := false
-	listing := false
 	passed, failed := 0, 0
 	listMode := bytes.HasPrefix(out, []byte("Listing tests:"))
 	var flows []string
@@ -450,21 +491,21 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 		l = strings.TrimRight(l, "\r")
 		if listMode {
 			if m := playwrightListed.FindStringSubmatch(l); m != nil {
-				flows = append(flows, m[2])
+				flows = append(flows, m[3])
 			}
 			continue
 		}
 		if m := playwrightFailure.FindStringSubmatch(l); m != nil {
 			closeUnit()
-			cur, lines, cut, listing = &Unit{Location: m[1], Name: m[2]}, nil, false, false
-			marked, stack, anyStack = "", "", false
+			cur, lines, cut, section = &Unit{Location: m[1], Name: m[3]}, nil, false, ""
+			pos, marked, stack, anyStack = m[2], "", "", false
 			continue
 		}
 		if m := playwrightTotals.FindStringSubmatch(l); m != nil {
 			closeUnit()
 			n, _ := strconv.Atoi(m[1])
-			listing = m[2] == "failed"
-			switch m[2] {
+			section = m[2]
+			switch section {
 			case "passed":
 				passed = n
 			case "failed":
@@ -472,11 +513,8 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 			}
 			continue
 		}
-		if m := playwrightListed.FindStringSubmatch(l); listing && m != nil {
-			// A failure whose block heading did not parse is still named here.
-			if !slices.ContainsFunc(failures, func(u Unit) bool { return u.Location == m[1] && u.Name == m[2] }) {
-				failures = append(failures, Unit{Location: m[1], Name: m[2]})
-			}
+		if m := playwrightListed.FindStringSubmatch(l); m != nil && (section == "failed" || section == "flaky") {
+			listed = append(listed, listedTest{file: m[1], pos: m[2], name: m[3], failed: section == "failed"})
 			continue
 		}
 		if cur == nil {
@@ -504,6 +542,7 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 		lines = append(lines, strings.TrimPrefix(l, "    "))
 	}
 	closeUnit()
+	failures = nameAsListed(failures, at, listed)
 	if len(flows) > 0 {
 		return Outcome{Listing: flows}
 	}

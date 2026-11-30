@@ -417,6 +417,9 @@ func FirstErrorLine(text string) string {
 	return ""
 }
 
+// stepTitlePrefix starts the text line that names a failed Playwright test.step.
+const stepTitlePrefix = "in step: "
+
 // limitText drops log noise, then returns the assertion line and at most
 // maxContextLines after it. Text without an assertion line gets its first
 // maxUnitLines. Each line is cut at maxLineChars, with a notice line wherever
@@ -424,6 +427,10 @@ func FirstErrorLine(text string) string {
 func limitText(text, log string) []string {
 	if text == "" {
 		return nil
+	}
+	// focus would drop the step title above an Expected line.
+	if title, rest, _ := strings.Cut(text, "\n"); strings.HasPrefix(title, stepTitlePrefix) {
+		return append([]string{title}, limitText(rest, log)...)
 	}
 	lines, found := focus(strings.Split(text, "\n"))
 	limit := maxUnitLines

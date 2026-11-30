@@ -646,6 +646,57 @@ func TestPlaywrightParse_RuleSuffixedListNamesDoNotDoubleTheFailures(t *testing.
 	}
 }
 
+func TestPlaywrightParse_AHeadingEndingInAStepTitleTakesTheListedName(t *testing.T) {
+	t.Parallel()
+	// Two generated tests share line 9, and a describe name holds " › ".
+	block := func(n int, at, name string) string {
+		return fmt.Sprintf("  %d) [chromium] › e2e/%s › %s ───\n\n    Error: boom\n\n    Expected: 1\n    Received: 2\n\n", n, at, name)
+	}
+	out := block(1, "a.e2e.ts:271:1", "2. Epic › PWA: offline › cold open") +
+		block(2, "a.e2e.ts:271:1", "2. Epic › PWA: offline › cold open") +
+		block(3, "a.e2e.ts:9:3", "Menu › wide › opens") +
+		block(4, "a.e2e.ts:9:3", "Menu › narrow") +
+		block(5, "a.e2e.ts:30:1", "7. Flaky › retry me") +
+		"  3 failed\n" +
+		"    [chromium] › e2e/a.e2e.ts:271:1 › 2. Epic ───\n" +
+		"    [chromium] › e2e/a.e2e.ts:9:3 › Menu › wide ───\n" +
+		"    [chromium] › e2e/a.e2e.ts:9:3 › Menu › narrow ───\n" +
+		"  1 flaky\n" +
+		"    [chromium] › e2e/a.e2e.ts:30:1 › 7. Flaky ───\n"
+	got := Playwright{}.Parse([]byte(out), 1)
+
+	var names []string
+	for _, u := range got.Failures {
+		names = append(names, u.Name)
+	}
+	want := []string{"2. Epic", "2. Epic", "Menu › wide", "Menu › narrow", "7. Flaky"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("names = %q, want %q", names, want)
+	}
+	got.Contexts = map[string]string{"a.e2e.ts.2. Epic": "- alert: Saving stopped"}
+	got.Refs = map[string]FailureRef{"a.e2e.ts.2. Epic": {Context: "x/error-context.md"}}
+	report := runReport(got, 1)
+	for _, w := range []string{
+		"  2. Epic (x2)\n    in step: PWA: offline › cold open\n    Expected: 1\n    Received: 2\n",
+		"  error-context: x/error-context.md\n  snapshot for 2. Epic:\n    - alert: Saving stopped\n",
+		"  Menu › wide\n    in step: opens\n",
+		"  Menu › narrow\n    Expected: 1\n",
+	} {
+		if !strings.Contains(report, w) {
+			t.Errorf("report lacks %q:\n%s", w, report)
+		}
+	}
+}
+
+func TestPlaywrightParse_ARunWithNoListKeepsTheHeadingName(t *testing.T) {
+	t.Parallel()
+	out := "  1) [chromium] › a.e2e.ts:1:1 › 1. T › a step ───\n\n    Error: boom\n\n  1 passed\n"
+	got := Playwright{}.Parse([]byte(out), 1)
+	if len(got.Failures) != 1 || got.Failures[0].Name != "1. T › a step" || got.Failures[0].Text != "Error: boom" {
+		t.Errorf("failures = %+v, want the heading name and its text", got.Failures)
+	}
+}
+
 func TestPlaywrightParse_FailureHeadingWithoutRule(t *testing.T) {
 	out := "  1) [chromium] › e2e/a.e2e.ts:177:1 › 158. A very long title that fills the line \n\n    Error: boom\n\n  1 failed\n    [chromium] › e2e/a.e2e.ts:177:1 › 158. A very long title that fills the line\n"
 	got := Playwright{}.Parse([]byte(out), 1)
