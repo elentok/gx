@@ -752,41 +752,22 @@ const doneTk = (id: string, minute: number, over: object = {}) =>
     closed_at: `2026-01-01T10:${String(minute).padStart(2, "0")}:00Z`,
     ...over,
   })
-const doneIds = () => [...document.querySelectorAll("[data-indent]")].map((c) => c.textContent)
 
-test("the done divider counts done and cancelled; it is the first item with no live rows", async () => {
+test("done and open rows render in the given order, with no divider and no Show button", async () => {
+  live([doneTk("05", 0), tk("02"), doneTk("01", 4), doneTk("04", 1), doneTk("03", 2)])
+  await cardOf("05")
+  const cards = [...document.querySelectorAll("[data-indent]")]
+  expect(cards.map((c) => c.textContent?.slice(0, 2))).toEqual(["05", "02", "01", "04", "03"])
+  const list = document.querySelector('[data-mock-part="list"]')!
+  expect([...list.children]).toEqual(cards)
+  expect([...document.querySelectorAll('[data-mock-part="first-row"]')]).toEqual([cards[0]])
+  expect(screen.queryByText(/\d+ done/)).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Show (\d+ more|fewer)$/ })).toBeNull()
+})
+
+test("a done loop card shows time and cost; a cancelled one reads cancelled", async () => {
   live([doneTk("01", 1), doneTk("02", 2, { rendered_status: "cancelled" })])
-  const divider = await screen.findByText("1 done, 1 cancelled")
-  expect(document.querySelector("[data-done-divider]")).toBe(divider)
-  expect(divider.parentElement?.firstElementChild).toBe(divider)
-  expect(divider.parentElement?.previousElementSibling?.querySelector("[data-indent]")).toBeNull()
-})
-
-test("the divider follows the live cards", async () => {
-  live([doneTk("01", 1), tk("02")])
-  const divider = await screen.findByText("1 done")
-  expect(
-    screen.getByText("title 02").compareDocumentPosition(divider) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
-  ).toBeTruthy()
-})
-
-test("the done group shows the 3 newest, Show N more reveals the rest and Show fewer hides them", async () => {
-  live([doneTk("01", 1), doneTk("02", 4), doneTk("03", 2), doneTk("04", 3), doneTk("05", 0)])
-  await screen.findByText("5 done")
-  expect(doneIds().map((t) => t?.slice(0, 2))).toEqual(["02", "04", "03"])
-  fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }))
-  expect(doneIds()).toHaveLength(5)
-  fireEvent.click(screen.getByRole("button", { name: "Show fewer" }))
-  expect(doneIds()).toHaveLength(3)
-})
-
-test("a done loop card shows time and cost; a cancelled one reads cancelled; a done fork says what it forks", async () => {
-  live([
-    doneTk("01", 1, { parent: "gx:blog/09" }),
-    doneTk("02", 2, { rendered_status: "cancelled" }),
-  ])
-  expect((await cardOf("01")).textContent).toContain("5m · $1.50 · fork of 09")
+  expect((await cardOf("01")).textContent).toContain("5m · $1.50")
   const cancelled = await cardOf("02")
   expect(cancelled.textContent).toContain("cancelled")
   expect(cancelled.getAttribute("data-tone")).toBe("muted")

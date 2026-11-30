@@ -53,7 +53,12 @@ test("2. Epic looks right", async ({ page, start, context }) => {
   await menu.getByRole("menuitem", nav("Copy ID")).click()
   await expect(menu).toHaveCount(0)
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("demo:mixed-epic")
-  await expect(page.getByText("1 done, 1 cancelled")).toBeVisible()
+  // One list: the done and cancelled tickets show in place, with no done divider or reveal button.
+  for (const id of ["01", "05"]) {
+    await expect(page.locator(`a[href$="/t/demo:mixed-epic/${id}"]`)).toBeVisible()
+  }
+  await expect(page.getByText(/\d+ done/)).toHaveCount(0)
+  await expect(page.getByRole("button", { name: /^Show \d+ more/ })).toHaveCount(0)
   // A ticket card's ⋯ holds Copy ID only, and copies the ticket address.
   const ticket02 = page
     .locator("[data-indent]")
@@ -544,17 +549,18 @@ test("7. Epic completion", async ({ page, start }) => {
   await expect(card(page, "finishing-epic").getByText("2/2")).toBeVisible()
   await card(page, "finishing-epic").getByRole("link", { name: "finishing-epic" }).click()
   await expect(page.getByText("Merged · $0.00 · 0s agent time")).toBeVisible()
-  await expect(page.getByText("2 done", { exact: true })).toBeVisible()
+  for (const id of ["01", "02"]) {
+    await expect(page.locator(`a[href$="/t/demo:finishing-epic/${id}"]`)).toBeVisible()
+  }
+  await expect(page.getByText("2 done", { exact: true })).toHaveCount(0)
   await expect(page.getByText("2/2")).toBeVisible()
   await expect(page.getByTestId("page-header-actions").getByTestId("comet")).toHaveCount(0)
   const more = page.getByRole("button", { name: /^More stats/ })
   await expect(more).toHaveAttribute("aria-expanded", "false")
-  // The divider comes first and More stats last on the page.
-  const divider = (await page.getByText("2 done", { exact: true }).boundingBox())!
+  // More stats comes after the last card.
   const moreBox = (await more.boundingBox())!
   const lastCard = (await page.locator('a[href*="/t/demo:finishing-epic/"]').last().boundingBox())!
   expect(moreBox.y).toBeGreaterThan(lastCard.y + lastCard.height - 1)
-  expect(divider.y).toBeLessThan(lastCard.y)
   await more.click()
   await expect(more).toHaveAttribute("aria-expanded", "true")
 })

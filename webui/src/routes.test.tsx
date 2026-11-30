@@ -537,7 +537,7 @@ test("live tickets show their status word, elapsed time and cost; the draft word
   expect(await screen.findByText("running · 1h 1m")).toBeTruthy()
   expect(screen.getByText("needs-repair")).toBeTruthy()
   expect(screen.getByText("draft")).toBeTruthy()
-  expect(screen.getByText("blocked · $0.10")).toBeTruthy()
+  expect(screen.getByText("blocked")).toBeTruthy()
 })
 
 test("only a claimed ticket on the epic page spins", async () => {
@@ -746,37 +746,35 @@ test("the ticket page refetches on an event for any ticket of its epic, not anot
   conn.stop()
 })
 
-test("live forks nest under a live parent, the indent stops at 2, and a fork of a folded parent sits at the top", async () => {
+test("forks nest under their parent at any status, in the server's order, and the indent stops at 2", async () => {
   const rows = [
-    rowOf("01", "open"),
-    rowOf("02", "open", { parent: "gx:e/01" }),
-    rowOf("03", "open", { parent: "gx:e/02" }),
-    rowOf("04", "open", { parent: "gx:e/03" }),
     rowOf("05", "done"),
     rowOf("06", "open", { parent: "gx:e/05" }),
-    rowOf("07", "done", { parent: "gx:e/01" }),
+    rowOf("01", "open"),
+    rowOf("02", "done", { parent: "gx:e/01" }),
+    rowOf("03", "open", { parent: "gx:e/02" }),
+    rowOf("04", "open", { parent: "gx:e/03" }),
   ]
   const { container } = renderAt(
     "/e/gx:e",
     okFor,
     undefined,
-    epicFetch({ total: 7, done: 2, rows }),
+    epicFetch({ total: 6, done: 2, rows }),
   )
   await screen.findByText("Title 01")
-  const live = [...container.querySelectorAll("[data-indent]")]
-    .map((el) => [el.textContent?.match(/Title \d+/)?.[0], el.getAttribute("data-indent")])
-    .filter(([title]) => title !== "Title 05" && title !== "Title 07")
-  expect(live).toEqual([
+  const drawn = [...container.querySelectorAll("[data-indent]")].map((el) => [
+    el.textContent?.match(/Title \d+/)?.[0],
+    el.getAttribute("data-indent"),
+  ])
+  expect(drawn).toEqual([
+    ["Title 05", "0"],
+    ["Title 06", "1"],
     ["Title 01", "0"],
     ["Title 02", "1"],
     ["Title 03", "2"],
     ["Title 04", "2"],
-    ["Title 06", "0"],
   ])
-  expect(screen.getAllByText(/fork of/).map((el) => el.textContent)).toEqual([
-    "ready · fork of 05",
-    "fork of 01",
-  ])
+  expect(screen.queryByText(/fork of/)).toBeNull()
 })
 
 test("a blocked row lists its in-epic blockers", async () => {

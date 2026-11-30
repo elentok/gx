@@ -316,11 +316,12 @@ function NoteCard({
   )
 }
 
-// A live ticket as one anchor to its page, or a NoteCard when it needs a person.
+// A ticket as one anchor to its page, or a NoteCard when it needs a person.
 export function TicketCard({
   row,
   meta,
   indent,
+  mockPart,
   fixAgent,
   verdict,
   plain,
@@ -328,6 +329,8 @@ export function TicketCard({
   row: EpicDetailRow
   meta: string
   indent: number
+  /** The design mock's name for this card, which the mock check selects it by. */
+  mockPart?: string
   fixAgent?: FixAgent
   verdict?: string
   /** Plain text for the archive: no link and no note actions, since the ticket page reads only the active index. */
@@ -338,6 +341,7 @@ export function TicketCard({
   return (
     <Box
       data-indent={indent}
+      data-mock-part={mockPart}
       data-tone={toneOf(row)}
       ml={`${indent * (wide ? 28 : 20)}px`}
       position="relative"

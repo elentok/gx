@@ -6,7 +6,7 @@ import {
   cardMeta,
   designStatParts,
   loopStatParts,
-  nestLive,
+  indentRows,
   rowChips,
   rowContext,
 } from "./rows"
@@ -94,10 +94,23 @@ test.each([
   ],
   ["a running row without cost", { rendered_status: "claimed", elapsed: 180 }, "running · 3m"],
   [
-    "a running fork whose parent is done",
-    { rendered_status: "claimed", elapsed: 180, cost: 0.4, parent: "gx:e/07" },
-    "running · 3m · $0.40 · fork of 07",
+    "a done row",
+    { rendered_status: "done", elapsed: 300, cost: 1.5, parent: "gx:e/07" },
+    "5m · $1.50",
   ],
+  ["a cancelled row", { rendered_status: "cancelled", elapsed: 300, cost: 1.5 }, "cancelled"],
+  [
+    "an open row that went back with time and cost",
+    { rendered_status: "open", elapsed: 300, cost: 1.5 },
+    "ready",
+  ],
+  [
+    "a blocked row that went back with time and cost",
+    { rendered_status: "blocked", blockers: ["01"], elapsed: 300, cost: 1.5 },
+    "after 01",
+  ],
+  ["an open row that has blockers", { rendered_status: "open", blockers: ["01"] }, "after 01"],
+  ["a blocked row with no blockers", { rendered_status: "blocked" }, "blocked"],
   [
     "a running Codex row",
     { rendered_status: "claimed", elapsed: 180, harness: "codex" },
@@ -111,7 +124,7 @@ test.each([
   [
     "a done row that had Codex",
     { rendered_status: "done", elapsed: 180, cost: 0.4, had_codex: true },
-    "done · 3m · —",
+    "3m · —",
   ],
   [
     "a needs-answer row",
@@ -122,11 +135,6 @@ test.each([
     "a needs-repair row",
     { rendered_status: "needs-repair", reason: "Run failed" },
     "needs-repair · Run failed",
-  ],
-  [
-    "a fork whose parent is not drawn",
-    { rendered_status: "open", parent: "gx:e/01" },
-    "ready · fork of 01",
   ],
 ] as [string, Partial<EpicDetailRow>, string][])("loop meta of %s", (_n, over, text) => {
   const r = row(over)
@@ -219,17 +227,30 @@ test("the Design step part is bright and has no tone", () => {
   expect(designStatParts(d, false, NOW)[0]).toEqual({ text: "spec", bright: true })
 })
 
-test("live rows are in ticket number order, so 9 comes before 10", () => {
-  const rows = ["01", "10", "02", "09"].map((id) =>
-    row({
-      address: `gx:e/01${id === "01" ? "" : `i${Number(id)}`}`,
-      parent: id === "01" ? undefined : "gx:e/01",
-    }),
-  )
-  expect(nestLive(rows).map((r) => r.row.address)).toEqual([
-    "gx:e/01",
-    "gx:e/01i2",
-    "gx:e/01i9",
-    "gx:e/01i10",
-  ])
+const fork = (id: string, parent?: string) =>
+  row({ address: `gx:e/${id}`, parent: parent && `gx:e/${parent}` })
+
+test.each([
+  [
+    "keeps the input order",
+    [fork("10"), fork("02"), fork("09")],
+    [
+      ["10", 0],
+      ["02", 0],
+      ["09", 0],
+    ],
+  ],
+  [
+    "indents a three-level fork, capped at 2",
+    [fork("01"), fork("02", "01"), fork("03", "02"), fork("04", "03")],
+    [
+      ["01", 0],
+      ["02", 1],
+      ["03", 2],
+      ["04", 2],
+    ],
+  ],
+  ["puts a row with an unknown parent at the top level", [fork("02", "99")], [["02", 0]]],
+])("indentRows %s", (_n, rows, want) => {
+  expect(indentRows(rows).map((r) => [r.row.address.slice("gx:e/".length), r.indent])).toEqual(want)
 })

@@ -155,18 +155,9 @@ function blockerNote(blockers: string[]): string {
   return `after ${head ? `${head} and ` : ""}${blockers[blockers.length - 1]}`
 }
 
-// A fork says what it forks from when that parent is not drawn above it: the parent sits in the other group,
-// or is not in the epic. Only live forks nest under their parent; the done group is flat, so its forks always say.
-function forkNote(row: EpicDetailRow, byAddress: Map<string, EpicDetailRow>): string | undefined {
-  if (!row.parent) return undefined
-  const parent = byAddress.get(row.parent)
-  return !parent || isFolded(parent) || isFolded(row) ? `fork of ${idOf(row.parent)}` : undefined
-}
-
 export interface RowContext {
   detail: EpicDetail
   now: number
-  byAddress: Map<string, EpicDetailRow>
   designLive: boolean
 }
 
@@ -174,7 +165,6 @@ export const rowContext = (detail: EpicDetail, now: number, designLive = false):
   detail,
   now,
   designLive,
-  byAddress: new Map(detail.rows.map((r) => [r.address, r])),
 })
 
 const joinDot = (...parts: (string | undefined)[]) =>
@@ -206,12 +196,15 @@ export function cardLook(row: EpicDetailRow): CardLook {
   return { kind: "link" }
 }
 
-// A blocked row reads "after NN" with no status word; an open row with no blockers is "ready".
+const isUpcoming = (row: EpicDetailRow) =>
+  row.rendered_status === "open" || row.rendered_status === "blocked"
+
+// An upcoming row with blockers reads "after NN" with no status word; an open row with none is "ready".
 function stateOf(row: EpicDetailRow): { word?: string; after?: string } {
   const after = row.blockers?.length ? blockerNote(row.blockers) : undefined
   const status = row.rendered_status
-  if (status === "open" && !after) return { word: "ready" }
-  if (status === "blocked" && after) return { after }
+  if (isUpcoming(row) && after) return { after }
+  if (status === "open") return { word: "ready" }
   if (isRunning(row)) return { word: "running", after }
   return { word: status, after }
 }
@@ -221,27 +214,21 @@ const isAsking = (row: EpicDetailRow) => !!row.needs_answer || bucketOf(row) ===
 // A Design row counts up only while a design session runs; its other rows carry no time or cost.
 function designMeta(row: EpicDetailRow, ctx: RowContext): string {
   const { word, after } = stateOf(row)
-  const open = row.rendered_status === "open" || row.rendered_status === "blocked"
   const time = isRunning(row) && ctx.designLive ? elapsedOf(row, ctx.now) : undefined
-  return joinDot(
-    row.type,
-    open ? (after ?? word) : word,
-    time === undefined ? undefined : formatDuration(time),
-  )
+  return joinDot(row.type, word ?? after, time === undefined ? undefined : formatDuration(time))
 }
 
-// The dim meta text of a live card: state word, pause reason, elapsed time, cost, then the blockers and fork note.
+// The dim meta text of a card. A done or upcoming row says little; any other live row reads state word,
+// pause reason, elapsed time, cost, then the blockers.
 export function cardMeta(row: EpicDetailRow, ctx: RowContext): string {
   if (isAsking(row)) return "needs answer"
+  if (isCancelled(row)) return "cancelled"
+  if (isFolded(row)) return doneMeta(row, ctx)
   if (ctx.detail.kind === "map") return designMeta(row, ctx)
   const { word, after } = stateOf(row)
-  return joinDot(
-    word,
-    row.reason,
-    ...elapsedAndCost(row, elapsedOf(row, ctx.now), ctx),
-    after,
-    forkNote(row, ctx.byAddress),
-  )
+  // A ticket that went back to open keeps its old time and cost, which would read as progress.
+  if (isUpcoming(row)) return joinDot(word, after)
+  return joinDot(word, row.reason, ...elapsedAndCost(row, elapsedOf(row, ctx.now), ctx), after)
 }
 
 // A done Design row shows its claim-to-close time only, and nothing under a minute.
@@ -281,61 +268,22 @@ export function rowChips(row: EpicDetailRow): RowChips | undefined {
   }
 }
 
-// A done row's dim meta: elapsed time (or "cancelled"), then cost for a loop row, then the fork note.
-export function doneMeta(row: EpicDetailRow, ctx: RowContext): string {
-  const [elapsed, cost] = elapsedAndCost(row, row.elapsed, ctx)
-  const time = ctx.detail.kind === "map" ? designDoneTime(row) : elapsed
-  return joinDot(
-    isCancelled(row) ? "cancelled" : time,
-    isCancelled(row) ? undefined : cost,
-    forkNote(row, ctx.byAddress),
-  )
-}
-
-// Done rows newest-closed first, flat; a row with no close time goes last.
-export const doneRows = (rows: EpicDetailRow[]) => {
-  const closed = (r: EpicDetailRow) => (r.closed_at ? Date.parse(r.closed_at) : -Infinity)
-  return rows.filter(isFolded).sort((a, b) => closed(b) - closed(a))
-}
-
-// The divider text over the done cards: cancelled rows are counted apart from the done ones.
-export function doneHeading(rows: EpicDetailRow[]): string {
-  const cancelled = rows.filter(isCancelled).length
-  return `${rows.length - cancelled} done${cancelled > 0 ? `, ${cancelled} cancelled` : ""}`
+// A done row's dim meta: elapsed time, then cost for a loop row.
+function doneMeta(row: EpicDetailRow, ctx: RowContext): string {
+  if (ctx.detail.kind === "map") return designDoneTime(row) ?? ""
+  return joinDot(...elapsedAndCost(row, row.elapsed, ctx))
 }
 
 export const MAX_INDENT = 2
 
-// Ticket IDs compare their digit runs as numbers, so 29i9 comes before 29i10.
-const byId = new Intl.Collator("en", { numeric: true })
-
-// Rows of one group (live or folded) in display order: each fork follows its parent, indented one level per
-// generation up to MAX_INDENT, and siblings go in ticket number order. A row whose parent is in the other
-// group or absent starts at the top level.
-function nestGroup(
-  rows: EpicDetailRow[],
-  inGroup: (r: EpicDetailRow) => boolean,
-): { row: EpicDetailRow; indent: number }[] {
-  const group = rows.filter(inGroup).sort((a, b) => byId.compare(idOf(a.address), idOf(b.address)))
-  const addresses = new Set(group.map((r) => r.address))
-  const children = new Map<string, EpicDetailRow[]>()
-  const roots: EpicDetailRow[] = []
-  for (const r of group) {
-    if (r.parent && addresses.has(r.parent))
-      children.set(r.parent, [...(children.get(r.parent) ?? []), r])
-    else roots.push(r)
-  }
-  const out: { row: EpicDetailRow; indent: number }[] = []
-  const walk = (row: EpicDetailRow, depth: number) => {
-    out.push({ row, indent: Math.min(depth, MAX_INDENT) })
-    children.get(row.address)?.forEach((c) => {
-      walk(c, depth + 1)
-    })
-  }
-  roots.forEach((r) => {
-    walk(r, 0)
+// Each row's indent is the length of its parent chain within the rows, capped at MAX_INDENT. The order is
+// the server's. The cap also ends a parent cycle.
+export function indentRows(rows: EpicDetailRow[]): { row: EpicDetailRow; indent: number }[] {
+  const byAddress = new Map(rows.map((r) => [r.address, r]))
+  const parentOf = (r: EpicDetailRow) => (r.parent ? byAddress.get(r.parent) : undefined)
+  return rows.map((row) => {
+    let indent = 0
+    for (let p = parentOf(row); p && indent < MAX_INDENT; p = parentOf(p)) indent++
+    return { row, indent }
   })
-  return out
 }
-
-export const nestLive = (rows: EpicDetailRow[]) => nestGroup(rows, (r) => !isFolded(r))

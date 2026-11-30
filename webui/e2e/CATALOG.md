@@ -464,7 +464,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - then the `summary-notes` ticket's "Latest summary" block (and no such text on its Epics card) and the `map-evolve`
     evolve ticket as a top-level one-off card;
   - the epic card's ⋯ menu (Move to workspace, Hold, Archive, Copy ID; Hold and Archive share Copy ID's neutral color)
-    and a ticket card's ⋯ that holds Copy ID only and copies the ticket address.
+    and a ticket card's ⋯ that holds Copy ID only and copies the ticket address;
+  - the page shows one list with the done and cancelled tickets in place and no done divider.
 - **2. Epic PWA: Force refresh and cold open:**
   - a fresh `mixed` fixture (declares `reloads: 1`): the manifest link, fields and icons;
   - the worker activates and an outside ticket still reaches the page through the event stream;
@@ -485,7 +486,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - then `stopServer()` and a cold open in a new page of the same context, showing the shell, the Offline strip and
     "Can't reach gx. Retrying…" with no epic data.
 - **7. Epic completion:**
-  - the epic page when the last ticket finishes.
+  - the epic page when the last ticket finishes: one list with both done tickets in place, no done divider, and
+    More stats below the last card.
 - **6. Queue an epic, and outside changes show up:**
   - Queue button disabled while `/v1/queue/add` runs, then the card moves to Implementing;
   - changes made outside the page appear.

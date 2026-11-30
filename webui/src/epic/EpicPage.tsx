@@ -2,7 +2,7 @@ import { Box, chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import { withKeys } from "../uniqueKeys"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
+import { Fragment, useEffect, useRef, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { OpenDesign } from "../design/open"
@@ -17,7 +17,6 @@ import {
   CardActionMarkMerged,
   CardActionOpenPR,
   SectionOnHold,
-  type EpicDetailRow,
   type EpicListRow,
 } from "../generated/server"
 import { viewDiffOf, type Entity } from "../actions/entity"
@@ -51,59 +50,7 @@ import { MoreStats } from "./MoreStats"
 import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { TicketCard } from "./TicketCard"
-import {
-  cardMeta,
-  designStatParts,
-  doneHeading,
-  doneMeta,
-  doneRows,
-  isFolded,
-  loopStatParts,
-  nestLive,
-  rowContext,
-  type RowContext,
-} from "./rows"
-
-const DONE_SHOWN = 3
-
-// The done cards under their badge: the newest few, then the rest on request (not remembered).
-function DoneGroup({
-  rows,
-  ctx,
-  heads,
-  plain,
-}: {
-  rows: EpicDetailRow[]
-  ctx: RowContext
-  heads: boolean
-  plain?: boolean
-}) {
-  const [all, setAll] = useState(false)
-  if (rows.length === 0) return null
-  const done = doneRows(rows)
-  const shown = all ? done : done.slice(0, DONE_SHOWN)
-  return (
-    <Box display="flex" flexDirection="column" gap="8px">
-      <Badge data-done-divider alignSelf="flex-start" mt={heads ? "0" : "16px"}>
-        {doneHeading(done)}
-      </Badge>
-      {shown.map((r) => (
-        <TicketCard key={r.address} row={r} meta={doneMeta(r, ctx)} indent={0} plain={plain} />
-      ))}
-      {done.length > DONE_SHOWN && (
-        <Button
-          tone="muted"
-          emphasis="ghost"
-          size="sm"
-          alignSelf="flex-start"
-          onClick={() => setAll(!all)}
-        >
-          {all ? "Show fewer" : `Show ${done.length - DONE_SHOWN} more`}
-        </Button>
-      )}
-    </Box>
-  )
-}
+import { cardMeta, designStatParts, indentRows, loopStatParts, rowContext } from "./rows"
 
 function EpicBody({
   detail,
@@ -121,31 +68,24 @@ function EpicBody({
   const ctx = rowContext(detail, now, designLive)
   const pending = useConnectionState(useConnectionContext()).snapshot?.pending
   return (
-    <>
-      <Box mt="28px" display="flex" flexDirection="column" gap="8px">
-        {nestLive(detail.rows).map(({ row: r, indent }) => (
-          <TicketCard
-            key={r.address}
-            row={r}
-            meta={cardMeta(r, ctx)}
-            indent={indent}
-            plain={plain}
-            fixAgent={fixAgent}
-            verdict={
-              r.holder_unreachable
-                ? "holder unreachable, retrying"
-                : verdictText(pending, r.address, r.launch_step)
-            }
-          />
-        ))}
-      </Box>
-      <DoneGroup
-        rows={detail.rows.filter(isFolded)}
-        ctx={ctx}
-        heads={detail.rows.every(isFolded)}
-        plain={plain}
-      />
-    </>
+    <Box data-mock-part="list" mt="28px" display="flex" flexDirection="column" gap="8px">
+      {indentRows(detail.rows).map(({ row: r, indent }, i) => (
+        <TicketCard
+          key={r.address}
+          row={r}
+          meta={cardMeta(r, ctx)}
+          indent={indent}
+          mockPart={i === 0 ? "first-row" : undefined}
+          plain={plain}
+          fixAgent={fixAgent}
+          verdict={
+            r.holder_unreachable
+              ? "holder unreachable, retrying"
+              : verdictText(pending, r.address, r.launch_step)
+          }
+        />
+      ))}
+    </Box>
   )
 }
 
