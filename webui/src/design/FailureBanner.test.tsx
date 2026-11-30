@@ -559,12 +559,32 @@ test.each([
 test.each([
   ["not-approvable", /key bar/],
   ["not-delivered", /did not reach/],
-  ["request-changed", /something else/],
   ["not-blocked", /not waiting/],
-])("an Allow once refused as %s shows its message", async (reason, text) => {
-  renderPermission(prompt(), async () => ({ refused: true, reason, message: "server text" }))
+])("an Allow once refused as %s shows its message and reads once", async (reason, text) => {
+  const read = prompt()
+  renderPermission(read, async () => ({ refused: true, reason, message: "server text" }))
   fireEvent.click(await screen.findByRole("button", { name: "Allow once" }))
   expect((await screen.findByRole("alert")).textContent).toMatch(text)
+  expect(read).toHaveBeenCalledTimes(1)
+})
+
+test("a request-changed refusal reads the new prompt, keeps the alert and answers it", async () => {
+  const read = prompt()
+  vi.mocked(read)
+    .mockResolvedValueOnce({ kind: "prompt", text: "Run ls?", request_id: "r1" })
+    .mockResolvedValueOnce({ kind: "prompt", text: "Run make?", request_id: "r2" })
+  const keys = vi
+    .fn<PostKeys>(async () => ({}))
+    .mockResolvedValueOnce({ refused: true, reason: "request-changed", message: "server text" })
+  renderPermission(read, keys)
+  fireEvent.click(await screen.findByRole("button", { name: "Allow once" }))
+  await screen.findByText("Run make?")
+  expect(screen.getByRole("alert").textContent).toMatch(/something else/)
+  expect(screen.queryByText("Run ls?")).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Allow once" }))
+  await waitFor(() =>
+    expect(keys).toHaveBeenLastCalledWith(expect.objectContaining({ request_id: "r2" })),
+  )
 })
 
 test("a gx-raised Actionable shows why gx stopped, above the composer", async () => {

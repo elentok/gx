@@ -225,20 +225,31 @@ test("154. Commands in a design session, /clear and /compact; keys and Type; Clo
       .toBe("")
   }
 
-  const dialogs: [string, string, string[]][] = [
-    ["Close dialog", "input needed", ["Select a thing", "❯ 1. One", "  2. Two", "Esc to cancel"]],
-    ["Deny", "permission prompt", BASH_DIALOG("rg design-deny")],
-    ["Allow once", "permission prompt", BASH_DIALOG("rg design-allow")],
+  // The last item is what the notice shows once the page has this dialog and not the one before.
+  const dialogs: [string, string, string[], string][] = [
+    [
+      "Close dialog",
+      "input needed",
+      ["Select a thing", "❯ 1. One", "  2. Two", "Esc to cancel"],
+      "Blocked.",
+    ],
+    ["Deny", "permission prompt", BASH_DIALOG("rg design-deny"), "rg design-deny"],
+    ["Allow once", "permission prompt", BASH_DIALOG("rg design-allow"), "rg design-allow"],
   ]
-  for (const [button, waitingFor, dialog] of dialogs) {
+  const notice = page.getByTestId("blocked-notice-text")
+  const banner = page.getByRole("region", { name: "Session failure" })
+  for (const [button, waitingFor, dialog, shown] of dialogs) {
     await startCountdown(fixture, design.id)
     const deadline = (await designInfo(fixture, design.id)).auto_advance_at
     await fixture.controlClaude(conv, { action: "block", waiting_for: waitingFor, dialog })
     await go(page, "#/d/demo:design-auto")
+    await expect(notice).toBeVisible()
+    await expect(banner).toContainText(shown)
     await page.getByRole("button", { name: button, exact: true }).click()
     await expect
       .poll(async () => (await designInfo(fixture, design.id)).status.state)
       .not.toBe("blocked")
+    await expect(notice).toHaveCount(0)
     // The same deadline: the countdown was neither stopped nor restarted.
     await expect(countdownText(page)).toBeVisible()
     expect((await designInfo(fixture, design.id)).auto_advance_at).toBe(deadline)

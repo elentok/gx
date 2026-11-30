@@ -14,7 +14,7 @@ export const fetchPermission: FetchPermission = async (sessionId) => {
   return res.kind === "ok" ? res.detail : undefined
 }
 
-type Read = { sessionId: string; value?: SessionPermissionResponse }
+type Read = { sessionId: string; round: number; value?: SessionPermissionResponse }
 
 // The generated file is imported for types only: its tygo constants are not runtime values.
 const UNREADABLE = "unreadable"
@@ -24,11 +24,12 @@ const RETRY_DELAYS_MS = [500, 1000, 2000, 4000, 8000]
 
 /**
  * Reads the prompt until it is readable, then keeps it: it is the text the person answers, so it
- * must not change under them. The retries are there because Claude can report Blocked before it
- * draws the dialog.
+ * must not change under them. Only `reread` replaces it, once the server says it is stale. The
+ * retries are there because Claude can report Blocked before it draws the dialog.
  */
 export function usePermission(sessionId: string, enabled: boolean, read: FetchPermission) {
   const [done, setDone] = useState<Read>()
+  const [round, setRound] = useState(0)
   // `read` is a prop that tests stub; a new identity must not re-read.
   const latestRead = useLatest(read)
   useEffect(() => {
@@ -38,7 +39,7 @@ export function usePermission(sessionId: string, enabled: boolean, read: FetchPe
     const attempt = (retries: number) => {
       const settle = (value?: SessionPermissionResponse) => {
         if (!live) return
-        setDone({ sessionId, value })
+        setDone({ sessionId, round, value })
         const readable = value && value.kind !== UNREADABLE
         if (!readable && retries < RETRY_DELAYS_MS.length)
           timer = setTimeout(attempt, RETRY_DELAYS_MS[retries], retries + 1)
@@ -50,6 +51,10 @@ export function usePermission(sessionId: string, enabled: boolean, read: FetchPe
       live = false
       clearTimeout(timer)
     }
-  }, [sessionId, enabled])
-  return done?.sessionId === sessionId ? done.value : undefined
+  }, [sessionId, enabled, round])
+  const current = done?.sessionId === sessionId && done.round === round
+  return {
+    permission: current ? done.value : undefined,
+    reread: () => setRound((n) => n + 1),
+  }
 }

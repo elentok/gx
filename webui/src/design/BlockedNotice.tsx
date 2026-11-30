@@ -73,7 +73,7 @@ export function BlockedNotice({
   onScreen: () => void
 }) {
   const asksPermission = why === "permission" && !screenOnly
-  const permission = usePermission(sessionId, asksPermission, readPermission)
+  const { permission, reread } = usePermission(sessionId, asksPermission, readPermission)
   const variant =
     why !== "permission"
       ? why
@@ -98,6 +98,7 @@ export function BlockedNotice({
       permission: decision,
       ...(permission?.request_id ? { request_id: permission.request_id } : {}),
     })
+    if (res.refused && res.reason === "request-changed") reread()
     const message = res.refused ? PERMISSION_REFUSALS[res.reason ?? ""] : undefined
     return message ? { ...res, message } : res
   }
