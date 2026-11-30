@@ -330,21 +330,17 @@ func TestEpicDetail_MapRowsCarryRedesignFields(t *testing.T) {
 
 	_, d, body := getEpicDetail(t, h, base, "proj:atlas")
 	r1 := rowOf(t, d, "proj:atlas/01")
-	if r1.Elapsed != 300 || r1.ClosedAt.Format("15:04") != "10:05" {
-		t.Errorf("row 01 elapsed/closed = %d/%v, want 300 and 10:05: %s", r1.Elapsed, r1.ClosedAt, body)
+	if r1.Elapsed != 300 {
+		t.Errorf("row 01 elapsed = %d, want 300: %s", r1.Elapsed, body)
 	}
-	if r2 := rowOf(t, d, "proj:atlas/02"); r2.Elapsed != 0 || r2.ClosedAt.IsZero() {
-		t.Errorf("row 02 elapsed/closed = %d/%v, want no elapsed and a close time", r2.Elapsed, r2.ClosedAt)
+	if r2 := rowOf(t, d, "proj:atlas/02"); r2.Elapsed != 0 {
+		t.Errorf("row 02 elapsed = %d, want none", r2.Elapsed)
 	}
-	r3 := rowOf(t, d, "proj:atlas/03")
-	if r3.ClaimedAt.IsZero() || !r3.ClosedAt.IsZero() {
-		t.Errorf("row 03 = %+v, want claimed_at and no close time", r3)
+	if r3 := rowOf(t, d, "proj:atlas/03"); r3.ClaimedAt.IsZero() {
+		t.Errorf("row 03 = %+v, want claimed_at", r3)
 	}
 	if r4 := rowOf(t, d, "proj:atlas/04"); !slices.Equal(r4.Blockers, []string{"03"}) || !r4.ClaimedAt.IsZero() {
 		t.Errorf("row 04 = %+v, want blocker 03 and no claimed_at", r4)
-	}
-	if r5 := rowOf(t, d, "proj:atlas/05"); r5.ClosedAt.Format("15:04") != "13:00" {
-		t.Errorf("row 05 closed = %v, want 13:00", r5.ClosedAt)
 	}
 }
 

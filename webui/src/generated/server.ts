@@ -977,10 +977,6 @@ export interface EpicDetailRow extends HarnessLabel {
    */
   holder_unreachable?: boolean;
   /**
-   * ClosedAt is when the ticket was done, else cancelled; the page sorts the done group by it.
-   */
-  closed_at?: string;
-  /**
    * Blockers are own-epic ticket numbers ("04"): the unresolved ones, or the
    * parent of a fork that waits only for it.
    */

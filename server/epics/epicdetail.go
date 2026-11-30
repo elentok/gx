@@ -304,7 +304,7 @@ func epicFriction(f *schema.FrictionSummary) *wire.EpicFriction {
 func baseRow(root queue.RootRef, e tickets.Epic, t tickets.Ticket, status tickets.RenderedStatus) wire.EpicDetailRow {
 	row := wire.EpicDetailRow{
 		Address: root.TicketAddress(t.DisplayNumber()), Title: t.Title, RenderedStatus: status.Word(),
-		Type: t.Type, Blockers: e.UnresolvedBlockers(t), ClosedAt: t.FinishedAt(), HadCodex: t.HadCodex,
+		Type: t.Type, Blockers: e.UnresolvedBlockers(t), HadCodex: t.HadCodex,
 	}
 	if parent, ok := e.ForkParents().Of(t); ok {
 		row.Parent = root.TicketAddress(parent.DisplayNumber())

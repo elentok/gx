@@ -553,7 +553,7 @@ test("a fork's card is indented and the running card has the spinning dot", asyn
 test("the spinner is a 14px svg and the done check a 16px svg that do not shrink", async () => {
   live([
     tk("01", { rendered_status: "claimed", claimed_at: new Date().toISOString() }),
-    doneTk("02", 1),
+    doneTk("02"),
   ])
   const svgOf = async (id: string, name: string) =>
     within(await cardOf(id)).getByRole("img", { name }) as unknown as SVGElement
@@ -577,7 +577,7 @@ const titleLeft = (card: HTMLElement) => {
 const alignedRows = () => [
   tk("01", { rendered_status: "claimed", claimed_at: new Date().toISOString() }),
   tk("02", { rendered_status: "needs-answer", needs_answer: true, question: "Which db?" }),
-  doneTk("03", 1),
+  doneTk("03"),
 ]
 
 test.each([
@@ -601,7 +601,7 @@ test.each([
 })
 
 test("live, done and cancelled card titles are all 16px", async () => {
-  live([tk("03"), doneTk("01", 1), doneTk("02", 2, { rendered_status: "cancelled" })])
+  live([tk("03"), doneTk("01"), doneTk("02", { rendered_status: "cancelled" })])
   const live3 = (await cardOf("03")).querySelector("[data-title]") as HTMLElement
   expect(getComputedStyle(live3).fontSize).toBe("16px")
   for (const id of ["01", "02"]) {
@@ -611,7 +611,7 @@ test("live, done and cancelled card titles are all 16px", async () => {
 })
 
 test("card titles wrap instead of ending in an ellipsis", async () => {
-  live([doneTk("01", 1)])
+  live([doneTk("01")])
   const title = (await cardOf("01")).querySelector("[data-title]") as HTMLElement
   const style = getComputedStyle(title)
   expect(style.whiteSpace).not.toBe("nowrap")
@@ -629,7 +629,7 @@ test.each([
       removeEventListener() {},
     }))
   try {
-    live([doneTk("01", 1, { elapsed: undefined, cost: undefined })])
+    live([doneTk("01", { elapsed: undefined, cost: undefined })])
     const card = await cardOf("01")
     expect(card.textContent?.replace(" ", "")).toBe("01title 01")
     expect(card.querySelector("[data-meta]") !== null).toBe(second)
@@ -744,17 +744,11 @@ test("a refused fix agent shows the message and keeps Copy and Start", async () 
   expect(dialog.getByRole("button", { name: "Start gx agent" })).toBeTruthy()
 })
 
-const doneTk = (id: string, minute: number, over: object = {}) =>
-  tk(id, {
-    rendered_status: "done",
-    elapsed: 300,
-    cost: 1.5,
-    closed_at: `2026-01-01T10:${String(minute).padStart(2, "0")}:00Z`,
-    ...over,
-  })
+const doneTk = (id: string, over: object = {}) =>
+  tk(id, { rendered_status: "done", elapsed: 300, cost: 1.5, ...over })
 
 test("done and open rows render in the given order, with no divider and no Show button", async () => {
-  live([doneTk("05", 0), tk("02"), doneTk("01", 4), doneTk("04", 1), doneTk("03", 2)])
+  live([doneTk("05"), tk("02"), doneTk("01"), doneTk("04"), doneTk("03")])
   await cardOf("05")
   const cards = [...document.querySelectorAll("[data-indent]")]
   expect(cards.map((c) => c.textContent?.slice(0, 2))).toEqual(["05", "02", "01", "04", "03"])
@@ -766,7 +760,7 @@ test("done and open rows render in the given order, with no divider and no Show 
 })
 
 test("a done loop card shows time and cost; a cancelled one reads cancelled", async () => {
-  live([doneTk("01", 1), doneTk("02", 2, { rendered_status: "cancelled" })])
+  live([doneTk("01"), doneTk("02", { rendered_status: "cancelled" })])
   expect((await cardOf("01")).textContent).toContain("5m · $1.50")
   const cancelled = await cardOf("02")
   expect(cancelled.textContent).toContain("cancelled")
@@ -774,7 +768,7 @@ test("a done loop card shows time and cost; a cancelled one reads cancelled", as
 })
 
 test("a done Design card shows its time only from a minute up", async () => {
-  live([doneTk("01", 1, { elapsed: 59 }), doneTk("02", 2, { elapsed: 120 })], "map")
+  live([doneTk("01", { elapsed: 59 }), doneTk("02", { elapsed: 120 })], "map")
   expect((await cardOf("01")).textContent).not.toMatch(/\d+[smh]/)
   expect((await cardOf("02")).textContent).toContain("2m")
 })
@@ -1463,8 +1457,8 @@ test("opening an unread epic marks it seen; a read one posts nothing", async () 
 // A ticket card's ⋯ holds Copy ID only; Start over and Cancel run live on the ticket page.
 const cardMenuRows = () => [
   tk("01", { rendered_status: "claimed", claimed_at: new Date().toISOString() }),
-  doneTk("02", 1),
-  doneTk("03", 2, { rendered_status: "cancelled" }),
+  doneTk("02"),
+  doneTk("03", { rendered_status: "cancelled" }),
   tk("04", { rendered_status: "needs-answer", needs_answer: true, question: "Which db?" }),
   tk("05", { rendered_status: "needs-repair", reason: "dirty tree" }),
   tk("06", { parent: "gx:blog/01" }),
@@ -1500,7 +1494,7 @@ test("pressing a card's ⋯ or Copy ID does not navigate and copies the ticket a
 
 test("an archived epic's plain ticket cards have the ⋯ and still link nowhere", async () => {
   render("/archive/gx:blog-impl", [], "loop", {
-    detail: { total: 2, rows: [doneTk("01", 1), doneTk("02", 2)] as EpicDetail["rows"] },
+    detail: { total: 2, rows: [doneTk("01"), doneTk("02")] as EpicDetail["rows"] },
   })
   expect(cardMenu(await cardOf("01"))).toHaveLength(1)
   expect(cardMenu(await cardOf("02"))).toHaveLength(1)

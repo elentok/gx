@@ -62,8 +62,6 @@ type EpicDetailRow struct {
 	LaunchStep LaunchStep `json:"launch_step,omitzero"`
 	// HolderUnreachable is set while gx retries a holder that is alive but did not answer.
 	HolderUnreachable bool `json:"holder_unreachable,omitempty"`
-	// ClosedAt is when the ticket was done, else cancelled; the page sorts the done group by it.
-	ClosedAt time.Time `json:"closed_at,omitzero"`
 	// Blockers are own-epic ticket numbers ("04"): the unresolved ones, or the
 	// parent of a fork that waits only for it.
 	Blockers []string `json:"blockers,omitempty"`
