@@ -5,7 +5,7 @@ Ticket: `gx:question-detection-impl/33` (spec story 10). Date of the run: 2026-1
 ## Result
 
 - Every prompt that should show a card showed one. A Codex approval turned the session Blocked, which is all it should do.
-- One row missed its target. A denied Queue agent permission cleared in 487 to 517 ms against 300 ms (`gx:follow-ups/988`).
+- One row missed its target. A denied Queue agent permission cleared in 487 to 517 ms against 300 ms (`gx:follow-ups/988`). Timed again on 2026-12-01 after the fix, it met the target: 184 to 253 ms (see [Queue agent deny, timed again](#queue-agent-deny-timed-again)).
 - `gx claude doctor` exited 0. `gx codex doctor` failed three checks, and exits 0 after the fixes in this ticket.
 
 ## Versions and setup
@@ -44,6 +44,7 @@ Times are the lowest and highest run, in milliseconds.
 | Codex approval dialog (Blocked state only) | 4 (2 approved, 2 Esc) | 26 to 38 | 300 | 53 to 115 | 300 | met |
 | Queue agent permission, allow | 2 (1 for show) | 85 | 1000 | 104 to 125 | 300 | met |
 | Queue agent permission, deny | 2 | 59 to 111 | 1000 | **487 to 517** | 300 | clear missed, `gx:follow-ups/988` |
+| Queue agent permission, deny, `c53f57005` | 3 | not timed | 1000 | 184 to 253 | 300 | clear met |
 
 ## Notes per row
 
@@ -54,6 +55,27 @@ Times are the lowest and highest run, in milliseconds.
 - **Codex question.** One-question web answers, refused in the diagnosis run, were accepted.
 - **Codex approval.** gx launches Codex with `--approve-for-me`, which shows no dialog. For this row a `codex` wrapper removed that flag and set `approvals_reviewer="user"`. Four more runs before these also turned Blocked and cleared, but the monitor did not yet record the OSC 7501 report, so they have no show time.
 - **Queue agent.** A third allow was answered before its monitor attached to the show signal, so it counts for clear only.
+
+## Queue agent deny, timed again
+
+Ticket: `gx:follow-ups-2026-11-30/108b`. Date of the run: 2026-12-01.
+
+- gx `v0.54.2-0.20261130221134-c53f57005ec7` (commit `c53f57005`), which reads a session's transcript by its direct path before globbing. Claude Code 2.1.332, model `claude-haiku-5-5`, low effort, PTY runner.
+- The scratch server was set up as above, under `/private/tmp/qd108b`, with one difference: the temporary `HOME/.claude` linked only `sessions` and `projects` to the real ones.
+- Each run was a new Queue agent on its own ticket, so each one did a session's first transcript lookup. The deny was sent 3 s after the card showed, with `gx server agents answer <ticket> deny`.
+- A Python monitor polled the session list and the chat only. The mean gap between two polls was 67 to 79 ms, and the worst was 104 ms.
+
+| Run | Command took | Card gone | No longer Blocked (clear) |
+|---|---|---|---|
+| 1 | 126 | 94 | 184 |
+| 2 | 261 | 170 | 253 |
+| 3 | 227 | 155 | 240 |
+
+Times are in milliseconds from just before the command started. Claude's `statusUpdatedAt` for `idle` was 83 to 128 ms.
+
+The old runs and these differ in more than the fix (gx build, monitor load), and the cause of the old miss was never measured.
+
+The server was ended with `kill` on its own PID, after `gx server tickets cancel --stop` ended the agents. The two links were removed without touching their targets. No `gx server start`, `stop`, `restart`, `install` or `uninstall` ran. `~/.claude/settings.json`, `~/.codex/config.toml`, `~/.codex/auth.json` and the list of folders in `~/.claude/skills` did not change. Claude left a trust entry in `~/.claude.json` and transcripts under `~/.claude/projects/-private-tmp-qd108b-proj*`.
 
 ## Doctors (V50)
 
