@@ -83,21 +83,9 @@ func (as *Attaches) open(id, client string, enableTyping bool) (*attach, wire.Se
 	if client == "" || len(client) > maxClientLen {
 		return nil, sessions.Refusal(wire.ReasonSessionBadRequest, "bad client id"), nil
 	}
-	queued := strings.HasPrefix(id, queue.AgentIDPrefix)
-	var dir string
-	var meta sessions.Meta
-	if queued {
-		// Before the cache, so an attach opened while Blocked is refused once the agent moves on.
-		var res wire.SessionResult
-		var err error
-		dir, meta, res, err = as.sess.ReadableSession(id)
-		if res.Refused || err != nil {
-			return nil, res, err
-		}
-		if !enableTyping || meta.Info().Status.State != wire.SessionBlocked {
-			return nil, sessions.Refusal(wire.ReasonSessionReadOnly,
-				fmt.Sprintf("%s is a Queue agent; it takes typing only while Blocked, after Enable typing", id)), nil
-		}
+	// Before the cache, so an attach opened while Blocked is refused once the agent moves on.
+	if res, err := as.gateQueueAgent(id, enableTyping); res.Refused || err != nil {
+		return nil, res, err
 	}
 	k := key{id, client}
 	as.mu.Lock()
@@ -106,13 +94,9 @@ func (as *Attaches) open(id, client string, enableTyping bool) (*attach, wire.Se
 		at.touch(as.idle)
 		return at, wire.SessionResult{}, nil
 	}
-	if !queued {
-		var res wire.SessionResult
-		var err error
-		dir, meta, res, err = as.sess.SessionDir(id)
-		if res.Refused || err != nil {
-			return nil, res, err
-		}
+	dir, meta, res, err := as.sess.ReadableSession(id)
+	if res.Refused || err != nil {
+		return nil, res, err
 	}
 	if st := meta.Info().Status.State; !chat.AcceptsKeys(st) {
 		return nil, sessions.Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", id, st)), nil
@@ -136,6 +120,23 @@ func (as *Attaches) open(id, client string, enableTyping bool) (*attach, wire.Se
 	as.m[k] = at
 	go as.read(k, at)
 	return at, wire.SessionResult{}, nil
+}
+
+// gateQueueAgent refuses a Queue agent that may not take typing now. Any other
+// id passes.
+func (as *Attaches) gateQueueAgent(id string, enableTyping bool) (wire.SessionResult, error) {
+	if !strings.HasPrefix(id, queue.AgentIDPrefix) {
+		return wire.SessionResult{}, nil
+	}
+	_, meta, res, err := as.sess.ReadableSession(id)
+	if res.Refused || err != nil {
+		return res, err
+	}
+	if !enableTyping || meta.Info().Status.State != wire.SessionBlocked {
+		return sessions.Refusal(wire.ReasonSessionReadOnly,
+			fmt.Sprintf("%s is a Queue agent; it takes typing only while Blocked, after Enable typing", id)), nil
+	}
+	return wire.SessionResult{}, nil
 }
 
 // read consumes the attach until it ends, then removes it.
