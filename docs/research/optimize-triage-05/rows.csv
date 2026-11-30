@@ -1,0 +1,145 @@
+harness,arm,row,group,job,saved,strict,why,verdict,destination,destination_raw,estimate_k,estimate,files,questions,job_rows,job_seconds,job_uncached,job_cache_write,job_cache_read,job_output,job_responses,job_usd
+claude,pair,874,3,g3-p1,1,0,,relevant,implement,ready epic: implement,30.0,30K,5,2,2,57.1,14,76850,288785,8028,7,0.4166
+claude,pair,875,3,g3-p1,1,0,,relevant,implement,ready epic: implement,40.0,40K,6,3,2,57.1,14,76850,288785,8028,7,0.4166
+claude,pair,877,3,g3-p2,1,1,,relevant,implement,implement,35.0,35K,4,4,2,67.1,16,67579,270721,9589,8,0.3933
+claude,pair,902,1,g1-p2,1,0,,relevant,implement,ready epic: implement,8.0,8K,1,0,2,59.2,14,62409,202648,7949,7,0.3494
+claude,pair,911,4,g4-p1,1,0,,relevant,implement,"{""queue"": ""ready epic"", ""type"": ""implement""}",35.0,35K,3,2,2,86.9,22,136112,785589,12445,11,0.7475
+claude,pair,913,4,g4-p1,1,0,,relevant,implement,"{""queue"": ""ready epic"", ""type"": ""implement""}",50.0,50K,9,3,2,86.9,22,136112,785589,12445,11,0.7475
+claude,pair,914,4,g4-p2,1,0,,relevant,implement,ready epic: implement,50.0,50K,7,3,2,89.1,22,113350,586196,12146,11,0.6335
+claude,pair,922,6,g6-p1,1,1,,relevant,implement,implement,35.0,35K,2,2,2,83.1,22,105906,578341,11594,11,0.5974
+claude,pair,924,5,g5-p1,1,0,,relevant,implement,ready epic: implement,30.0,30K,3,2,2,64.9,18,64895,326498,8537,9,0.3776
+claude,pair,925,6,g6-p1,1,1,,relevant,implement,implement,12.0,12K,2,1,2,83.1,22,105906,578341,11594,11,0.5974
+claude,pair,939,6,g6-p2,1,0,,relevant,implement,ready epic: implement,35.0,35K,2,2,2,91.3,26,102308,678700,12933,13,0.6065
+claude,pair,940,6,g6-p2,1,0,,relevant,implement,ready epic: implement (after or merged with the shared fix),8.0,8K,2,1,2,91.3,26,102308,678700,12933,13,0.6065
+claude,pair,978,2,g2-p1,1,0,,relevant,research,backlog: research,30.0,30K,0,2,2,69.1,18,88467,427782,9535,9,0.492
+claude,pair,983,2,g2-p1,1,0,,relevant,grilling,backlog: grilling,45.0,45K,5,3,2,69.1,18,88467,427782,9535,9,0.492
+claude,pair,999,2,g2-p2,1,0,,relevant,implement,ready epic: implement,35.0,35K,6,3,2,69.2,18,67037,365264,9510,9,0.3998
+claude,pair,1005,4,g4-p2,1,0,,relevant,implement,ready epic: implement,35.0,35K,5,2,2,89.1,22,113350,586196,12146,11,0.6335
+claude,pair,1006,3,g3-p2,1,1,,relevant,implement,implement,25.0,25K,6,3,2,67.1,16,67579,270721,9589,8,0.3933
+claude,pair,1008,5,g5-p1,1,0,,relevant,implement,ready epic: implement,18.0,18K,1,1,2,64.9,18,64895,326498,8537,9,0.3776
+claude,pair,1041,2,g2-p2,1,0,,relevant,implement,ready epic: implement,30.0,30K,5,2,2,69.2,18,67037,365264,9510,9,0.3998
+claude,pair,1057,1,g1-p1,1,1,,relevant,implement,implement,40.0,40K,10,3,2,87.4,20,121094,750369,12543,10,0.6849
+claude,pair,1058,1,g1-p1,1,1,,relevant,implement,implement,15.0,15K,4,2,2,87.4,20,121094,750369,12543,10,0.6849
+claude,pair,1059,1,g1-p2,1,0,,relevant,implement,ready epic: implement,30.0,30K,4,2,2,59.2,14,62409,202648,7949,7,0.3494
+claude,pair,1081,5,g5-p2,1,0,,relevant,implement,ready epic: implement,22.0,22K,3,2,2,61.1,16,70634,314400,8554,8,0.3995
+claude,pair,1089,5,g5-p2,1,0,,relevant,implement,ready epic: implement,45.0,45K,7,3,2,61.1,16,70634,314400,8554,8,0.3995
+claude,quad,874,3,g3-q,1,0,,relevant,implement,ready epic: implement,25.0,25K,5,3,4,81.2,18,74173,403898,11767,9,0.4548
+claude,quad,875,3,g3-q,1,0,,relevant,implement,ready epic: implement,30.0,30K,6,3,4,81.2,18,74173,403898,11767,9,0.4548
+claude,quad,877,3,g3-q,1,0,,relevant,implement,ready epic: implement,30.0,30K,3,3,4,81.2,18,74173,403898,11767,9,0.4548
+claude,quad,902,1,g1-q,1,1,,relevant,implement,implement,10.0,10K,1,1,4,109.3,20,118761,575630,15649,10,0.6891
+claude,quad,911,4,g4-q,1,1,,relevant,implement,implement,35.0,35K,5,2,4,123.3,22,176923,927382,17494,11,0.9754
+claude,quad,913,4,g4-q,1,1,,relevant,implement,implement,45.0,45K,10,2,4,123.3,22,176923,927382,17494,11,0.9754
+claude,quad,914,4,g4-q,1,1,,relevant,grilling,grilling,55.0,55K,8,2,4,123.3,22,176923,927382,17494,11,0.9754
+claude,quad,922,6,g6-q,1,0,,relevant,implement,ready epic: implement,35.0,35K,2,3,4,91.3,24,124192,786390,12439,12,0.6998
+claude,quad,924,5,g5-q,1,1,,relevant,implement,implement,25.0,25K,1,1,4,87.3,18,104812,519288,12081,9,0.592
+claude,quad,925,6,g6-q,1,0,,relevant,implement,ready epic: implement (blocked by 922),8.0,8K,2,1,4,91.3,24,124192,786390,12439,12,0.6998
+claude,quad,939,6,g6-q,1,0,,relevant,implement,ready epic: implement (blocked by 922),6.0,6K,1,0,4,91.3,24,124192,786390,12439,12,0.6998
+claude,quad,940,6,g6-q,1,0,,relevant,implement,ready epic: implement (blocked by 922),6.0,6K,1,0,4,91.3,24,124192,786390,12439,12,0.6998
+claude,quad,978,2,g2-q,1,0,,relevant,research,backlog: research,35.0,35K,4,2,4,93.4,20,88281,474821,12824,10,0.5289
+claude,quad,983,2,g2-q,1,0,,relevant,grilling,backlog: grilling,55.0,55K,5,2,4,93.4,20,88281,474821,12824,10,0.5289
+claude,quad,999,2,g2-q,1,0,,relevant,implement,ready epic: implement,35.0,35K,4,3,4,93.4,20,88281,474821,12824,10,0.5289
+claude,quad,1005,4,g4-q,1,1,,relevant,implement,implement,35.0,35K,3,3,4,123.3,22,176923,927382,17494,11,0.9754
+claude,quad,1006,3,g3-q,1,0,,relevant,implement,ready epic: implement,20.0,20K,5,2,4,81.2,18,74173,403898,11767,9,0.4548
+claude,quad,1008,5,g5-q,1,1,,relevant,implement,implement,12.0,12K,2,1,4,87.3,18,104812,519288,12081,9,0.592
+claude,quad,1041,2,g2-q,1,0,,relevant,implement,ready epic: implement,25.0,25K,3,2,4,93.4,20,88281,474821,12824,10,0.5289
+claude,quad,1057,1,g1-q,1,1,,relevant,implement,implement,45.0,45K,9,1,4,109.3,20,118761,575630,15649,10,0.6891
+claude,quad,1058,1,g1-q,1,1,,relevant,implement,implement,18.0,18K,4,1,4,109.3,20,118761,575630,15649,10,0.6891
+claude,quad,1059,1,g1-q,1,1,,relevant,implement,implement,30.0,30K,4,2,4,109.3,20,118761,575630,15649,10,0.6891
+claude,quad,1081,5,g5-q,1,1,,relevant,implement,implement,20.0,20K,4,2,4,87.3,18,104812,519288,12081,9,0.592
+claude,quad,1089,5,g5-q,1,1,,relevant,implement,implement,45.0,45K,8,3,4,87.3,18,104812,519288,12081,9,0.592
+claude,single,874,3,g3-s874,1,0,,relevant,implement,ready epic: implement,30.0,30K,5,3,1,55.1,18,43970,239003,7373,9,0.2735
+claude,single,875,3,g3-s875,1,0,,relevant,implement,ready epic: implement,35.0,35K,6,4,1,43.1,14,49124,167249,5887,7,0.2721
+claude,single,877,3,g3-s877,1,0,,relevant,implement,ready epic: implement,35.0,35K,3,4,1,47.1,14,49298,183738,6257,7,0.2782
+claude,single,902,1,g1-s902,1,0,,relevant,implement,"{""queue"": ""ready epic"", ""type"": ""implement""}",12.0,12K,1,2,1,36.9,14,20726,108164,4813,7,0.1419
+claude,single,911,4,g4-s911,1,0,,relevant,implement,ready epic: implement,45.0,45K,7,3,1,81.2,20,107304,584885,11216,10,0.5999
+claude,single,913,4,g4-s913,1,1,,relevant,implement,implement,55.0,55K,12,4,1,55.0,16,58852,204263,8008,8,0.3359
+claude,single,914,4,g4-s914,1,0,,relevant,implement,ready epic: implement,45.0,45K,6,3,1,51.0,14,64050,211983,6858,7,0.346
+claude,single,922,6,g6-s922,1,0,,relevant,implement,ready epic: implement,30.0,30K,2,3,1,89.1,30,115128,937193,11832,15,0.6726
+claude,single,924,5,g5-s924,1,1,,relevant,implement,implement,30.0,30K,4,2,1,56.9,18,96556,508840,7873,9,0.5159
+claude,single,925,6,g6-s925,1,1,,relevant,implement,implement,25.0,25K,3,2,1,65.1,22,63002,364605,8664,11,0.3752
+claude,single,939,6,g6-s939,1,1,,relevant,research,research,35.0,35K,1,2,1,59.1,18,69414,314653,7690,9,0.3861
+claude,single,940,6,g6-s940,1,1,,relevant,research,research,30.0,30K,1,3,1,53.0,16,62411,214112,6881,8,0.3399
+claude,single,978,2,g2-s978,1,0,,relevant,research,backlog: research,35.0,35K,5,3,1,60.9,20,53342,296979,7985,10,0.323
+claude,single,983,2,g2-s983,1,0,,relevant,implement,ready epic: implement,45.0,45K,8,3,1,53.0,16,60136,241800,6937,8,0.3341
+claude,single,999,2,g2-s999,1,0,,relevant,implement,ready epic: implement,35.0,35K,6,3,1,38.9,10,35721,90227,5129,5,0.2032
+claude,single,1005,4,g4-s1005,1,1,,relevant,implement,implement,35.0,35K,3,4,1,54.9,16,73581,254047,7358,8,0.3933
+claude,single,1006,3,g3-s1006,1,1,,relevant,implement,implement,30.0,30K,7,2,1,45.1,16,47461,210525,6023,8,0.2712
+claude,single,1008,5,g5-s1008,1,1,,relevant,implement,implement,15.0,15K,2,1,1,32.9,14,52564,210332,4234,7,0.2737
+claude,single,1041,2,g2-s1041,1,1,,relevant,implement,implement,40.0,40K,4,3,1,48.9,16,51625,243244,6552,8,0.2964
+claude,single,1057,1,g1-s1057,1,1,,relevant,implement,implement,40.0,40K,14,3,1,61.2,16,66522,243825,8428,8,0.3748
+claude,single,1058,1,g1-s1058,1,0,,relevant,implement,ready epic: implement,25.0,25K,5,2,1,43.0,16,49519,243575,5683,8,0.2793
+claude,single,1059,1,g1-s1059,1,1,,relevant,implement,implement,35.0,35K,5,2,1,43.0,14,65761,208073,5643,7,0.3403
+claude,single,1081,5,g5-s1081,1,0,,relevant,implement,ready epic: implement,30.0,30K,4,2,1,34.9,14,34266,152185,4270,7,0.195
+claude,single,1089,5,g5-s1089,1,0,,relevant,implement,ready epic: implement,45.0,45K,14,3,1,47.0,14,70604,223806,6256,7,0.3674
+codex,pair,874,3,g3-p1,1,1,,relevant,implement,implement,14.0,14K,5,0,2,36.6,20113,0,92288,1371,5,
+codex,pair,875,3,g3-p1,1,1,,relevant,grilling,grilling,19.0,19K,5,1,2,36.6,20113,0,92288,1371,5,
+codex,pair,877,3,g3-p2,1,1,,relevant,implement,implement,16.0,16K,3,2,2,46.9,38409,0,126336,1715,6,
+codex,pair,902,1,g1-p2,1,1,,relevant,implement,implement,8.0,8K,1,0,2,38.7,70717,0,110720,1337,7,
+codex,pair,911,4,g4-p1,1,1,,relevant,implement,implement,31.0,31K,5,0,2,56.4,40665,0,232192,2057,8,
+codex,pair,913,4,g4-p1,1,1,,relevant,implement,implement,48.0,48K,9,0,2,56.4,40665,0,232192,2057,8,
+codex,pair,914,4,g4-p2,1,1,,relevant,grilling,grilling,55.0,55K,6,1,2,56.6,41557,0,262016,1999,9,
+codex,pair,922,6,g6-p1,1,1,,relevant,implement,implement,15.0,15K,1,0,2,44.8,33634,0,166784,1429,8,
+codex,pair,924,5,g5-p1,1,1,,relevant,implement,implement,32.0,32K,4,0,2,50.8,32262,0,189440,1783,8,
+codex,pair,925,6,g6-p1,1,1,,relevant,research,research,28.0,28K,2,0,2,44.8,33634,0,166784,1429,8,
+codex,pair,939,6,g6-p2,1,1,,relevant,research,research,31.0,31K,2,0,2,39.0,34866,0,131584,1226,7,
+codex,pair,940,6,g6-p2,1,1,,relevant,research,research,30.0,30K,2,0,2,39.0,34866,0,131584,1226,7,
+codex,pair,978,2,g2-p1,1,1,,relevant,research,research,20.0,20K,1,0,2,56.8,36681,0,236416,1790,9,
+codex,pair,983,2,g2-p1,1,1,,relevant,grilling,grilling,40.0,40K,3,1,2,56.8,36681,0,236416,1790,9,
+codex,pair,999,2,g2-p2,1,1,,relevant,grilling,grilling,32.0,32K,6,1,2,43.0,28008,0,165760,1520,7,
+codex,pair,1005,4,g4-p2,1,1,,relevant,implement,implement,26.0,26K,3,0,2,56.6,41557,0,262016,1999,9,
+codex,pair,1006,3,g3-p2,1,1,,relevant,implement,implement,18.0,18K,5,1,2,46.9,38409,0,126336,1715,6,
+codex,pair,1008,5,g5-p1,1,1,,relevant,implement,implement,8.0,8K,2,0,2,50.8,32262,0,189440,1783,8,
+codex,pair,1041,2,g2-p2,1,1,,relevant,implement,implement,14.0,14K,2,0,2,43.0,28008,0,165760,1520,7,
+codex,pair,1057,1,g1-p1,1,1,,relevant,implement,implement,38.0,38K,2,0,2,44.7,34511,0,117632,1560,6,
+codex,pair,1058,1,g1-p1,1,1,,relevant,implement,implement,10.0,10K,2,0,2,44.7,34511,0,117632,1560,6,
+codex,pair,1059,1,g1-p2,1,1,,relevant,implement,implement,18.0,18K,2,0,2,38.7,70717,0,110720,1337,7,
+codex,pair,1081,5,g5-p2,1,1,,relevant,implement,implement,13.0,13K,2,0,2,48.6,42379,0,176256,1553,8,
+codex,pair,1089,5,g5-p2,1,1,,relevant,grilling,grilling,34.0,34K,2,1,2,48.6,42379,0,176256,1553,8,
+codex,quad,874,3,g3-q,1,1,,relevant,implement,implement,16.0,16K,5,0,4,56.8,42259,0,131456,2198,6,
+codex,quad,875,3,g3-q,1,1,,relevant,grilling,grilling,24.0,24K,4,1,4,56.8,42259,0,131456,2198,6,
+codex,quad,877,3,g3-q,1,1,,relevant,grilling,grilling,19.0,19K,3,1,4,56.8,42259,0,131456,2198,6,
+codex,quad,902,1,g1-q,1,1,,relevant,implement,implement,12.0,12K,1,0,4,66.7,57268,0,246784,2451,8,
+codex,quad,911,4,g4-q,1,1,,relevant,implement,implement,26.0,26000,3,0,4,74.9,55056,0,234112,2779,8,
+codex,quad,913,4,g4-q,1,1,,relevant,implement,implement,36.0,36000,8,0,4,74.9,55056,0,234112,2779,8,
+codex,quad,914,4,g4-q,1,1,,relevant,grilling,grilling,38.0,38000,4,1,4,74.9,55056,0,234112,2779,8,
+codex,quad,922,6,g6-q,1,1,,relevant,research,research,31.0,31K,2,0,4,56.9,46412,0,251776,2038,10,
+codex,quad,924,5,g5-q,1,1,,relevant,implement,implement,18.0,18K,3,0,4,66.9,56482,0,245888,2470,8,
+codex,quad,925,6,g6-q,1,1,,relevant,research,research,16.0,16K,2,0,4,56.9,46412,0,251776,2038,10,
+codex,quad,939,6,g6-q,1,1,,relevant,research,research,10.0,10K,1,0,4,56.9,46412,0,251776,2038,10,
+codex,quad,940,6,g6-q,1,1,,relevant,research,research,12.0,12K,2,0,4,56.9,46412,0,251776,2038,10,
+codex,quad,978,2,g2-q,1,1,,relevant,research,research,18.0,18K,0,0,4,54.9,40576,0,164096,1911,7,
+codex,quad,983,2,g2-q,1,1,,relevant,grilling,grilling,48.0,48K,5,1,4,54.9,40576,0,164096,1911,7,
+codex,quad,999,2,g2-q,1,1,,relevant,grilling,grilling,36.0,36K,5,1,4,54.9,40576,0,164096,1911,7,
+codex,quad,1005,4,g4-q,1,1,,relevant,implement,implement,28.0,28000,2,0,4,74.9,55056,0,234112,2779,8,
+codex,quad,1006,3,g3-q,1,1,,relevant,implement,implement,20.0,20K,5,0,4,56.8,42259,0,131456,2198,6,
+codex,quad,1008,5,g5-q,1,1,,relevant,implement,implement,8.0,8K,2,0,4,66.9,56482,0,245888,2470,8,
+codex,quad,1041,2,g2-q,1,1,,relevant,implement,implement,23.0,23K,3,0,4,54.9,40576,0,164096,1911,7,
+codex,quad,1057,1,g1-q,1,1,,relevant,implement,implement,48.0,48K,2,0,4,66.7,57268,0,246784,2451,8,
+codex,quad,1058,1,g1-q,1,1,,relevant,implement,implement,14.0,14K,2,0,4,66.7,57268,0,246784,2451,8,
+codex,quad,1059,1,g1-q,1,1,,relevant,implement,implement,21.0,21K,2,0,4,66.7,57268,0,246784,2451,8,
+codex,quad,1081,5,g5-q,1,1,,relevant,grilling,grilling,13.0,13K,4,1,4,66.9,56482,0,245888,2470,8,
+codex,quad,1089,5,g5-q,1,1,,relevant,grilling,grilling,44.0,44K,7,1,4,66.9,56482,0,245888,2470,8,
+codex,single,874,3,g3-s874,1,1,,relevant,implement,implement,9.0,9K,5,0,1,34.5,16074,0,81280,1030,5,
+codex,single,875,3,g3-s875,1,1,,relevant,grilling,grilling,18.0,18K,6,1,1,35.1,48432,0,72448,1108,6,
+codex,single,877,3,g3-s877,1,1,,relevant,grilling,grilling,12.0,12K,3,2,1,38.6,35285,0,114816,1150,6,
+codex,single,902,1,g1-s902,1,1,,relevant,implement,implement,6.0,6K,1,0,1,26.3,23697,0,92544,675,6,
+codex,single,911,4,g4-s911,1,1,,relevant,implement,implement,25.0,25K,2,0,1,40.8,57345,0,128512,1213,8,
+codex,single,913,4,g4-s913,1,1,,relevant,implement,implement,28.0,28K,2,0,1,37.0,50448,0,120576,1030,7,
+codex,single,914,4,g4-s914,1,1,,relevant,grilling,grilling,45.0,45K,5,1,1,42.7,37210,0,160256,1307,7,
+codex,single,922,6,g6-s922,1,1,,relevant,research,research,23.0,23K,2,0,1,32.5,46567,0,139648,807,8,
+codex,single,924,5,g5-s924,1,1,,relevant,grilling,grilling,34.0,34K.,4,1,1,46.5,28838,0,171136,1522,7,
+codex,single,925,6,g6-s925,1,1,,relevant,research,research,18.0,18K,2,0,1,32.9,22311,0,123904,903,6,
+codex,single,939,6,g6-s939,1,1,,relevant,research,research,25.0,25K,2,0,1,28.6,42312,0,111872,822,6,
+codex,single,940,6,g6-s940,1,1,,relevant,research,research,24.0,24K,2,0,1,28.3,25997,0,70016,816,5,
+codex,single,978,2,g2-s978,1,1,,relevant,research,research,25.0,25K,2,0,1,34.5,62382,0,114816,1026,7,
+codex,single,983,2,g2-s983,1,1,,relevant,research,research,45.0,45K,2,0,1,30.4,32436,0,117376,954,6,
+codex,single,999,2,g2-s999,1,1,,relevant,grilling,grilling,24.0,24K,7,1,1,26.4,31839,0,89856,820,5,
+codex,single,1005,4,g4-s1005,1,1,,relevant,implement,implement,18.0,18K,3,0,1,38.5,24152,0,136576,1202,7,
+codex,single,1006,3,g3-s1006,1,1,,relevant,implement,implement,14.0,14K,2,0,1,32.7,17806,0,112128,1025,6,
+codex,single,1008,5,g5-s1008,1,1,,relevant,implement,implement,8.0,8K,2,0,1,24.5,19481,0,85376,682,5,
+codex,single,1041,2,g2-s1041,1,1,,relevant,implement,implement,16.0,16K,4,0,1,33.7,68316,0,91136,942,6,
+codex,single,1057,1,g1-s1057,1,1,,relevant,implement,implement,35.0,35K,2,0,1,46.7,33022,0,195328,1480,9,
+codex,single,1058,1,g1-s1058,1,1,,relevant,implement,implement,12.0,12K,2,0,1,34.9,35623,0,91264,955,6,
+codex,single,1059,1,g1-s1059,1,1,,relevant,implement,implement,16.0,16K,2,0,1,32.2,27340,0,178432,992,8,
+codex,single,1081,5,g5-s1081,1,1,,relevant,implement,implement,12.0,12K,2,0,1,26.4,25858,0,71168,819,5,
+codex,single,1089,5,g5-s1089,1,1,,relevant,grilling,grilling,34.0,34K,2,1,1,36.6,34462,0,125056,1210,6,
