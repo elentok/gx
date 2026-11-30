@@ -52,15 +52,11 @@ func TestQueue_WritesChangeReadStreamAndSurviveRestart(t *testing.T) {
 		t.Errorf("agents = %+v, want empty (follows the default) then codex", items)
 	}
 
-	for i := 0; i < 5; i++ {
-		select {
-		case ev := <-evs:
-			if ev.Type != wire.EventQueueChanged {
-				t.Errorf("event %d = %+v, want %s", i, ev, wire.EventQueueChanged)
-			}
-		case <-time.After(5 * time.Second):
-			t.Fatalf("only %d of 5 queue events streamed", i)
-		}
+	// Other types may interleave: Add stamps the ticket file, which a rescan publishes.
+	waitCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	for range 5 {
+		servertest.WaitForEvent(waitCtx, t, evs, wire.EventQueueChanged, "")
 	}
 
 	h.Restart(t)
