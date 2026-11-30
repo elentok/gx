@@ -22,6 +22,7 @@ var reasonText = map[string]string{
 	ReasonProjectNotFound:           "The project is gone.",
 	ReasonPreviousRunStarted:        "The previous run was still running.",
 	ReasonPreviousRunNeedsAttention: "The previous run needs attention.",
+	ReasonCouldNotStart:             "gx could not start the run.",
 }
 
 func skipText(reason string, lateLimitHours float64) string {

@@ -116,13 +116,17 @@ func (sc *Scheduler) handleDue(s schedrec.Schedule, k Key, registered bool, due,
 		return sc.skipMissingProject(s, k, due, now)
 	}
 	if limit := time.Duration(s.LateLimitHours * float64(time.Hour)); now.Sub(due) >= limit {
-		return sc.record(sc.State.AppendSkip(k, Skip{SetTime: due, Reason: ReasonLate, LoggedAt: now}), k)
+		reason := ReasonLate
+		if sc.State.SubmitFailed(k, due) {
+			reason = ReasonCouldNotStart
+		}
+		return sc.record(sc.State.AppendSkip(k, Skip{SetTime: due, Reason: reason, LoggedAt: now}), k)
 	}
 	ok, retry := sc.prepare(k, due, now)
 	if retry {
 		return false
 	}
-	return !ok || sc.start(s, due)
+	return !ok || sc.start(s, k, due)
 }
 
 // skipMissingProject logs the skip, then sends one message per set time. A
@@ -142,11 +146,13 @@ func (sc *Scheduler) skipMissingProject(s schedrec.Schedule, k Key, due, now tim
 }
 
 // start queues the run; false means the baseline must stay so a later check retries.
-func (sc *Scheduler) start(s schedrec.Schedule, due time.Time) bool {
+func (sc *Scheduler) start(s schedrec.Schedule, k Key, due time.Time) bool {
 	res, err := sc.Submit.SubmitScheduled(sc.runRequest(s), due)
 	switch {
 	case err != nil:
 		sc.Log.Warn("starting a scheduled run failed", "schedule", s.Slug, "err", err)
+		sc.record(sc.State.SetFailedSubmit(k, due), k)
+		return false
 	case res.Refused && res.Reason == wire.ReasonDuplicateLive:
 		return false
 	case res.Refused:

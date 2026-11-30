@@ -169,8 +169,9 @@ func (o *OneOffs) oneOffWrite(p oneOffPlan) (writtenOneOff, error) {
 }
 
 // oneOffEnqueue queues the written ticket and only then records `submitted`.
-// Any failure removes the new ticket file again so nothing unqueued stays
-// behind; the shared epic stays.
+// A failure to queue removes the new ticket file again so nothing unqueued
+// stays behind; the shared epic stays. A failed `submitted` write only warns:
+// an error for a queued run would make the caller submit it again.
 func (o *OneOffs) oneOffEnqueue(p oneOffPlan, w writtenOneOff) (wire.OneOffResult, error) {
 	res, err := o.oneOffQueue(p, w)
 	if err != nil || res.Refused {
@@ -185,7 +186,7 @@ func (o *OneOffs) oneOffEnqueue(p oneOffPlan, w writtenOneOff) (wire.OneOffResul
 	if err := runlog.AppendEvent(p.dir, p.epic, runlog.Event{
 		Time: time.Now(), Type: string(events.Submitted), Ticket: w.addr.ID, Address: w.addr.String(),
 	}); err != nil {
-		return wire.OneOffResult{}, err
+		o.Log.Warn("record submitted one-off", "ticket", w.addr.String(), "err", err)
 	}
 	return res, nil
 }

@@ -190,7 +190,11 @@ now. `gx schedules` CLI verbs mirror every action on the page.
   not count. A run past the limit is skipped and logged. A run is "late" when its One-off was created
   more than one check interval (one minute) after `scheduled_for`. This comes from stored data, so
   every machine that shares the store agrees. The regular once-a-minute check always queues within one
-  interval, so it never makes a run late. Only the catch-up path after a sleep or restart does.
+  interval, so it never makes a run late. Only the catch-up path after a sleep or restart does. When
+  submitting a run returns an error, later checks retry the same set time. At the limit it is skipped
+  with the reason "could not start" instead of "past the Late limit", also after a server restart. No
+  chat message is sent. A newer set time replaces a failed one, which is neither run nor logged. Once
+  the run is queued the submit counts as done, even if writing its run log entry fails.
 - **Dedupe.** Each run carries the Dedupe key `schedule:<project>/<slug>@<machine>`. The machine part
   is a stable id that differs between machines that share a ticket store. The implementer picks how
   it is made. If the previous run of this Schedule on this machine is still queued and never started,
@@ -200,8 +204,8 @@ now. `gx schedules` CLI verbs mirror every action on the page.
   run that is only running it is "previous run started". Later runs skip until a person closes the
   paused or failed ticket.
 - **Skip log.** Each machine keeps a skip log in its state directory with the newest 10 entries per
-  Schedule, each with a time and a reason (past the Late limit, project not found, previous run
-  started, previous run needs attention). The page merges it with the One-offs found by the key
+  Schedule, each with a time and a reason (past the Late limit, could not start, project not found,
+  previous run started, previous run needs attention). The page merges it with the One-offs found by the key
   prefix `schedule:<project>/<slug>@`, so runs from every machine show. Skip rows show only on the
   machine that logged them. The log also stops the "project not found" error for a run time from
   repeating after a restart. The implementer cleans up state-dir entries of deleted Schedules.

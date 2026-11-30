@@ -66,6 +66,27 @@ func TestOneOff_FromProjectRepoCreatesPromptTicketAtQueueTail(t *testing.T) {
 	}
 }
 
+// The run is already queued when `submitted` is written, so an error would make
+// the caller submit it again.
+func TestOneOff_FailedSubmittedWriteStillAnswersQueued(t *testing.T) {
+	t.Parallel()
+	h, repo := rigs.StartOneOffHarness(t)
+	ctx := context.Background()
+	logPath := runlog.RunLogPath(filepath.Join(h.TicketStore, "proj"), "one-offs")
+	if err := os.MkdirAll(logPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := h.Client.Queue.OneOff(ctx, wire.OneOffRequest{Prompt: "fix it", Cwd: repo})
+	if err != nil || res.Refused {
+		t.Fatalf("one-off: %+v, %v", res, err)
+	}
+	q, err := h.Client.Queue.Items(ctx)
+	if err != nil || len(q) != 1 || q[0].Address != res.Address {
+		t.Fatalf("queue = %+v, %v; want the one-off %s", q, err, res.Address)
+	}
+}
+
 func TestOneOff_NoProjectMergesInScratchAndHonoursNameAndAgent(t *testing.T) {
 	t.Parallel()
 	h, _ := rigs.StartOneOffHarness(t)

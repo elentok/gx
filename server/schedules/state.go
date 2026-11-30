@@ -31,6 +31,7 @@ const (
 	ReasonProjectNotFound           = "project-not-found"
 	ReasonPreviousRunStarted        = ops.ScheduleRunNowReasonPreviousRunStarted
 	ReasonPreviousRunNeedsAttention = ops.ScheduleRunNowReasonPreviousRunNeedsAttention
+	ReasonCouldNotStart             = "could-not-start"
 )
 
 // Key identifies one Schedule.
@@ -55,6 +56,9 @@ type entry struct {
 	On       bool      `json:"on,omitempty"`
 	Baseline time.Time `json:"baseline,omitzero"`
 	Skips    []Skip    `json:"skips,omitempty"`
+	// FailedSubmit is the last set time whose submit returned an error. It is
+	// stored so a restart still logs why that time was skipped.
+	FailedSubmit time.Time `json:"failed_submit,omitzero"`
 }
 
 type file struct {
@@ -188,6 +192,16 @@ func (s *State) Advance(k Key, t time.Time) error {
 			e.Baseline = t
 		}
 	})
+}
+
+// SetFailedSubmit records that submitting the run for setTime failed.
+func (s *State) SetFailedSubmit(k Key, setTime time.Time) error {
+	return s.mutate(k, func(e *entry) { e.FailedSubmit = setTime })
+}
+
+// SubmitFailed reports whether setTime is the last one whose submit failed.
+func (s *State) SubmitFailed(k Key, setTime time.Time) bool {
+	return s.get(k).FailedSubmit.Equal(setTime)
 }
 
 // AppendSkip logs a skip, keeping the newest 10 for the Schedule.

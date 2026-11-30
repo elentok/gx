@@ -139,6 +139,17 @@ func TestSkips_KeepBlockingAddressAndLogged(t *testing.T) {
 	}
 }
 
+func TestFailedSubmit_SurvivesReopen(t *testing.T) {
+	dir := t.TempDir()
+	if err := open(t, dir).SetFailedSubmit(key, t0); err != nil {
+		t.Fatal(err)
+	}
+	s := open(t, dir)
+	if !s.SubmitFailed(key, t0) || s.SubmitFailed(key, t0.Add(time.Hour)) {
+		t.Fatal("want only t0 reported as failed")
+	}
+}
+
 func TestDeleteAndKeys_CleanupOneSchedule(t *testing.T) {
 	dir := t.TempDir()
 	s := open(t, dir)

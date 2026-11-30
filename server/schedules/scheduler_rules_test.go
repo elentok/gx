@@ -2,6 +2,9 @@ package schedules_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"log/slog"
 	"testing"
 	"time"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
 )
 
@@ -141,6 +145,141 @@ func TestSchedulerRules_FallBackRepeatStartsOneRun(t *testing.T) {
 	clock.Set(first.Add(time.Hour))
 	settle()
 	r.waitRuns(t, 1)
+}
+
+// flakySubmitter fails every submit while failing is set.
+type flakySubmitter struct {
+	failing          bool
+	attempts, queued []time.Time // queued: the attempts that succeeded
+}
+
+func (f *flakySubmitter) SubmitScheduled(_ wire.OneOffRequest, scheduledFor time.Time) (wire.OneOffResult, error) {
+	f.attempts = append(f.attempts, scheduledFor)
+	if f.failing {
+		return wire.OneOffResult{}, errors.New("disk full")
+	}
+	f.queued = append(f.queued, scheduledFor)
+	return wire.OneOffResult{}, nil
+}
+
+// bareRig is a Scheduler without a server: one 09:00 Schedule, switched on at
+// 08:00, with a Late limit of 2 hours.
+type bareRig struct {
+	sc       *schedules.Scheduler
+	sub      *flakySubmitter
+	key      schedules.Key
+	stateDir string
+	now      time.Time
+	notices  []string
+}
+
+func newBareRig(t *testing.T) *bareRig {
+	t.Helper()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "root", "")
+	s, err := schedrec.NewStore(store).WithClock(func() time.Time { return at(8, 0) }).Create("proj", schedrec.Schedule{
+		Name: "Nightly", Prompt: "check the logs", Days: allDays(), Times: []string{"09:00"}, LateLimitHours: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &bareRig{sub: &flakySubmitter{failing: true}, key: schedules.Key{Project: s.Project, Slug: s.Slug}, stateDir: t.TempDir()}
+	r.sc = &schedules.Scheduler{
+		Store:       schedrec.NewStore(store),
+		Submit:      r.sub,
+		Notify:      func(text string) { r.notices = append(r.notices, text) },
+		TicketStore: store,
+		Log:         slog.New(slog.DiscardHandler),
+		Now:         func() time.Time { return r.now },
+	}
+	r.reopen(t)
+	if err := r.sc.State.Enable(r.key, at(8, 0)); err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// reopen reads the state from disk again, as a server restart does.
+func (r *bareRig) reopen(t *testing.T) {
+	t.Helper()
+	st, err := schedules.Open(r.stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.sc.State = st
+}
+
+func (r *bareRig) checkAt(now time.Time) {
+	r.now = now
+	r.sc.Check()
+}
+
+func TestSchedulerRules_FailedSubmitIsRetriedUntilItStartsOneRun(t *testing.T) {
+	t.Parallel()
+	r := newBareRig(t)
+
+	r.checkAt(at(9, 0))
+	r.checkAt(at(9, 1))
+	r.sub.failing = false
+	r.checkAt(at(9, 2))
+	r.checkAt(at(11, 30))
+
+	if len(r.sub.attempts) != 3 || len(r.sub.queued) != 1 || !r.sub.queued[0].Equal(at(9, 0)) {
+		t.Errorf("attempts = %v, queued = %v; want 3 attempts and one run for 09:00", r.sub.attempts, r.sub.queued)
+	}
+	if skips := r.sc.State.Skips(r.key); len(skips) != 0 {
+		t.Errorf("skips = %+v, want none", skips)
+	}
+	if len(r.notices) != 0 {
+		t.Errorf("notices = %v, want none", r.notices)
+	}
+}
+
+func TestSchedulerRules_FailedSubmitPastTheLateLimitIsLoggedOnceAsCouldNotStart(t *testing.T) {
+	t.Parallel()
+	for _, restart := range []bool{false, true} {
+		t.Run(fmt.Sprintf("restart=%v", restart), func(t *testing.T) {
+			t.Parallel()
+			r := newBareRig(t)
+
+			r.checkAt(at(9, 0))
+			if restart {
+				r.reopen(t)
+			}
+			r.checkAt(at(11, 0))
+			r.checkAt(at(11, 1))
+
+			skips := r.sc.State.Skips(r.key)
+			if len(skips) != 1 || skips[0].Reason != schedules.ReasonCouldNotStart || !skips[0].SetTime.Equal(at(9, 0)) {
+				t.Fatalf("skips = %+v, want one could-not-start for 09:00", skips)
+			}
+			if len(r.sub.attempts) != 1 {
+				t.Errorf("attempts = %v, want none past the Late limit", r.sub.attempts)
+			}
+			if len(r.notices) != 0 {
+				t.Errorf("notices = %v, want none", r.notices)
+			}
+			runs, err := schedules.LastRuns(r.sc.TicketStore, r.sc.State, r.key, 2)
+			if err != nil || len(runs) != 1 || runs[0].ReasonText != "gx could not start the run." {
+				t.Errorf("last runs = %+v, %v", runs, err)
+			}
+		})
+	}
+}
+
+// A failure for one day says nothing about a later set time that was never tried.
+func TestSchedulerRules_NewerDueTimeReplacesAFailedOne(t *testing.T) {
+	t.Parallel()
+	r := newBareRig(t)
+
+	r.checkAt(at(9, 0))
+	next := at(9, 0).AddDate(0, 0, 1)
+	r.checkAt(next.Add(3 * time.Hour))
+
+	skips := r.sc.State.Skips(r.key)
+	if len(skips) != 1 || skips[0].Reason != schedules.ReasonLate || !skips[0].SetTime.Equal(next) {
+		t.Errorf("skips = %+v, want only a late skip for the newer time", skips)
+	}
 }
 
 // seedCapRig builds a store with a root ticket and n due Schedules, starts the
