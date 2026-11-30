@@ -3,6 +3,7 @@ package schedule
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -51,6 +52,37 @@ func TestFrontier_VerifyRound1PartsEnterTogetherAfterCodeReview(t *testing.T) {
 	assertNumbers(t, Frontier(epic), []int{2})
 	epic.Tickets[0].Status = "done"
 	assertNumbers(t, Frontier(epic), []int{3, 4})
+}
+
+func TestFrontier_AgreesWithRunOrder(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		tickets []tickets.Ticket
+		want    []int
+	}{
+		{"ordinary", []tickets.Ticket{
+			{Number: 3, Identifier: "03", Status: "open"},
+			{Number: 1, Identifier: "01", Status: "done"},
+			{Number: 4, Identifier: "04", Status: "open", BlockedBy: []string{"01"}},
+			{Number: 2, Identifier: "02", Status: "open"},
+		}, []int{2, 3, 4}},
+		{"verify with no code review", []tickets.Ticket{
+			{Number: 3, Identifier: "03", Status: "open"},
+			{Number: 2, Identifier: "02", Type: "verify", Status: "open"},
+		}, []int{2, 3}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			epic := tickets.Epic{Tickets: tc.tickets}
+			assertNumbers(t, Frontier(epic), tc.want)
+			listed := slices.DeleteFunc(epic.RunOrder(), func(tk tickets.Ticket) bool {
+				return !slices.Contains(tc.want, tk.Number)
+			})
+			assertNumbers(t, listed, tc.want)
+		})
+	}
 }
 
 func TestFrontier_MapEpicHasNone(t *testing.T) {
