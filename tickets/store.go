@@ -103,9 +103,29 @@ func forEachProjectRead(storePath string, read func(dir string) (config.ProjectF
 	return nil
 }
 
-// RootIn resolves dir's repo to its project directory in the ticket store at
-// storePath.
+// storeFolderError is ErrNoProject for a ticket-store folder that belongs to no
+// project, where ErrNoProject's advice to register the repo is wrong.
+type storeFolderError struct{}
+
+func (storeFolderError) Error() string {
+	return "this ticket-store folder belongs to no project; use the full address `<project>:<epic>/<NN>`"
+}
+
+func (storeFolderError) Is(target error) bool { return target == ErrNoProject }
+
+// RootIn resolves dir to its project directory in the ticket store at
+// storePath: by folder when dir is inside the store, else by dir's repo.
 func RootIn(storePath, dir string) (string, error) {
+	// Checked before git: the store is its own repo, which no project names.
+	rel, err := filepath.Rel(canonicalPath(storePath), canonicalPath(dir))
+	if storePath != "" && err == nil && filepath.IsLocal(rel) {
+		name, _, _ := strings.Cut(rel, string(filepath.Separator))
+		project := filepath.Join(storePath, name)
+		if _, err := os.Stat(filepath.Join(project, config.ProjectFileName)); name == "." || err != nil {
+			return "", storeFolderError{}
+		}
+		return project, nil
+	}
 	repo, err := git.FindRepo(dir)
 	if err != nil {
 		return "", fmt.Errorf("not inside a git repo: %w", err)

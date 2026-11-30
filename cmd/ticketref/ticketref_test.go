@@ -2,12 +2,15 @@ package ticketref
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets"
 )
 
 // testDirs returns config dirs rooted in a fresh temp HOME and the ticket
@@ -41,6 +44,34 @@ func addProject(t *testing.T, store, name, repoPath string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+func TestFindTicket_ShortAddressInsideTheStore(t *testing.T) {
+	dirs, store := testDirs(t)
+	testutil.Mkdir(t, store)
+	testutil.MustGitExported(t, store, "init")
+	project := addProject(t, store, "mine", testutil.TempRepo(t))
+	issues := filepath.Join(project, "epic", "issues")
+	testutil.Mkdir(t, issues)
+	ticket := "---\nid: \"03\"\ntype: implement\nstatus: open\n---\n# Three\n"
+	if err := os.WriteFile(filepath.Join(issues, "03-three.md"), []byte(ticket), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	a, _, err := FindTicket(dirs, issues, "epic/03")
+	if err != nil || a.String() != "mine:epic/03" {
+		t.Errorf("FindTicket(project folder) = %q, %v; want mine:epic/03", a.String(), err)
+	}
+
+	_, _, err = FindTicket(dirs, store, "epic/03")
+	if !errors.Is(err, tickets.ErrNoProject) || !strings.Contains(err.Error(), "<project>:<epic>/<NN>") {
+		t.Errorf("FindTicket(store root) err = %v, want the full address form", err)
+	}
+
+	var ae *tickets.AddressError
+	if _, _, err = FindTicket(dirs, issues, "03"); !errors.As(err, &ae) || ae.Code != tickets.CodeEpicRequired {
+		t.Errorf("FindTicket(bare number) err = %v, want %s", err, tickets.CodeEpicRequired)
+	}
 }
 
 func TestResolveEpicArg_BareNameAndFullPathResolveToSameEpic(t *testing.T) {
