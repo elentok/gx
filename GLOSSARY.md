@@ -706,8 +706,9 @@ limit on their number and on their total size estimate. It waits in the **Ready 
 group.
 
 **Ready epic** — a project's one waiting epic of ready follow-up tickets. It fills up as Judges
-finish and is built only when the person queues it. Queueing it closes it to new follow-ups, and the
-next ready follow-up starts a new one. _Avoid_: approval list, batch epic.
+finish and is built only when the person queues it. Queueing it or one of its tickets closes it to
+new follow-ups for good, even if it leaves the queue, and the next ready follow-up starts a new one.
+_Avoid_: approval list, batch epic.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
