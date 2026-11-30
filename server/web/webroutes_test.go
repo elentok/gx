@@ -451,6 +451,10 @@ func TestWeb_WebPerformanceRefusesAndRejects(t *testing.T) {
 	if code, out := post(perfBatch(1, perfSample("big", "lcp", 1, `,"action":"`+strings.Repeat("a", 33<<10)+`"`))); code != http.StatusOK || servertest.ReasonOf(t, out) != "too-large" {
 		t.Errorf("33 KB: status %d body %q, want too-large", code, out)
 	}
+	padded := perfBatch(1, perfSample("pad", "lcp", 1, "")) + strings.Repeat(" ", 33<<10)
+	if code, out := post(padded); code != http.StatusOK || servertest.ReasonOf(t, out) != "too-large" {
+		t.Errorf("padded batch: status %d body %q, want too-large", code, out)
+	}
 	if code, _ := post(`{not json`); code != http.StatusBadRequest {
 		t.Errorf("bad JSON: status %d, want 400", code)
 	}

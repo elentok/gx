@@ -1,8 +1,6 @@
 package web
 
 import (
-	"encoding/json"
-	"errors"
 	"math"
 	"net/http"
 	"regexp"
@@ -111,19 +109,8 @@ type webPerfResult struct {
 func (w *Web) webPerfReport(rw http.ResponseWriter, r *http.Request) {
 	refuse := func(reason string) { wire.WriteJSON(rw, webPerfResult{Refused: true, Reason: reason}) }
 	client := webauth.LoginIDFrom(r.Context()) + "|" + webauth.RemoteIP(r)
-	if !w.perfLimit.allow(client, webPerfRateLimit, webPerfWindow) {
-		refuse("rate-limited")
-		return
-	}
 	var body webPerfBody
-	r.Body = http.MaxBytesReader(rw, r.Body, webPerfMaxBody)
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			refuse("too-large")
-			return
-		}
-		http.Error(rw, "bad JSON", http.StatusBadRequest)
+	if !readReport(rw, r, w.perfLimit.allow(client, webPerfRateLimit, webPerfWindow), webPerfMaxBody, &body, refuse) {
 		return
 	}
 	if body.Version != webPerfSchemaVersion {
