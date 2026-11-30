@@ -55,8 +55,8 @@ Pick tickets from the flag table. A ticket with no flags is **never** read.
   `huh-cluster` the output lists the Huh? question text; that row's digest holds the skill text
   that wrote it.
 
-Start every subagent in one turn, one per picked ticket, then wait for all of them (`general-purpose`, model from `gx agent model worker`,
-foreground; a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, the digest paths for its sessions, and its own report
+Start every subagent in one turn, one per picked ticket, then wait for all of them (`general-purpose`, model from `gx agent model worker`;
+a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, the digest paths for its sessions, and its own report
 path in `<dir>`. It writes its report there with a file write (Write). The report starts with
 `### <ticket id>` and uses `###` or deeper headings only, so it cannot break the ticket's `##`
 sections. Brief:

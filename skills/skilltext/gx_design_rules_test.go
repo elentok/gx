@@ -68,6 +68,34 @@ func TestSkillConventionModelTierAndReasoningEffort(t *testing.T) {
 	}
 }
 
+func TestSkillConventionSubagentWaitRule(t *testing.T) {
+	var bundle strings.Builder
+	for _, path := range bundleMarkdownFiles(t) {
+		bundle.WriteString(collapseSpace(readFile(t, path)))
+		bundle.WriteString(" ")
+	}
+	tracker := collapseSpace(readFile(t, "gx-local-tracker.md"))
+	for _, want := range []string{
+		"A start call may return before the subagent finishes",
+		"Do not run `sleep`, schedule a wake-up or read a subagent's output file.",
+	} {
+		if !strings.Contains(tracker, want) || strings.Count(bundle.String(), want) != 1 {
+			t.Errorf("gx-local-tracker.md must hold %q, once in the bundle", want)
+		}
+	}
+	review := readFile(t, "gx-code-review/SKILL.md")
+	launch := collapseSpace(section(t, review, "### Launch", "### Report files"))
+	requirePhrases(t, "gx-code-review Launch", launch,
+		"`gx agent model worker`",
+		"wait as [Skill conventions](../gx-local-tracker.md#skill-conventions) says")
+	evolve := collapseSpace(section(t, readFile(t, "gx-evolve/SKILL.md"), "## 3. Deep-read", "### Verify parts"))
+	for name, text := range map[string]string{"gx-code-review Launch": launch, "gx-evolve step 3": evolve} {
+		if strings.Contains(text, "foreground") {
+			t.Errorf("%s still asks for foreground subagents", name)
+		}
+	}
+}
+
 func TestGxDesignPhrases(t *testing.T) {
 	text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	for _, want := range []string{

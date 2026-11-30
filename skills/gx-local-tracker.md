@@ -410,8 +410,11 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
 - **On empty output, leave out the `model` field** and the `reasoning_effort` field.
 - **On Codex**, if the spawn call has no model or effort field, the subagent runs on the session model
   and effort, and the step goes on.
-- **Start every subagent in one turn, then wait.** Launch all independent subagents together, then
-  collect their results.
+- **Start every subagent in one turn, then wait.** Launch all independent subagents together. A
+  start call may return before the subagent finishes, and you may have no way to change that. Go on
+  only when every report is in. To wait, use the tool that pauses until an asynchronous tool
+  reports, if the session has one. Otherwise end your turn, and the report wakes you. Do not run
+  `sleep`, schedule a wake-up or read a subagent's output file.
 - **On a tier override, use `fork_turns: none`** so the subagent starts without the parent's turns.
 - **Parallel cap:** 3 subagents on Codex v2, 6 on v1. A larger fan-out runs in waves.
 - **Never use worktree isolation for a subagent** (the `isolation` field with value `worktree`).
@@ -437,8 +440,8 @@ its own tool.
 
 Load a deferred tool before its first call: a deferred tool called without its schema fails with
 `InputValidationError`, and that turn is wasted. Before the first use of the tool behind any phrase
-above, load it first. To wait on a background task, use the wait-for-a-background-task tool, not a
-hand-written `sleep` or `until` loop in a shell call.
+above, load it first. To wait on a background shell task, use the wait-for-a-background-task tool,
+not a hand-written `sleep` or `until` loop in a shell call.
 
 ## Claiming
 

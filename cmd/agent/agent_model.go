@@ -18,15 +18,17 @@ func newAgentModelCmd(d Deps) *cobra.Command {
 		Use:   "model <light|worker|strongest>",
 		Short: "print the model (and Codex effort) configured for the current agent's tier",
 		Long: "Print the model configured for a tier (light, worker or strongest) of the current agent.\n" +
-			"Claude prints the model alone. Codex prints \"model effort\" on one line, or the model\n" +
-			"alone when its effort is empty.\n\n" +
+			"Claude prints the model alone, and a full id (claude-<family>-...) as its family\n" +
+			"alias: opus, sonnet, haiku or fable. Codex prints \"model effort\" on one line, or the\n" +
+			"model alone when its effort is empty.\n\n" +
 			"The agent is found in this order:\n" +
 			"  1. " + holder.AgentSessionEnv + ": the harness of that gx server session\n" +
 			"  2. " + projects.AgentEnv + ": set by ralph-loop to the run's agent\n" +
 			"  3. claude\n\n" +
 			"The value comes from the config agents.* section with the current directory's project\n" +
-			"overrides on top, and falls back to the built-in default. It is printed as written,\n" +
-			"without validation. An empty model prints nothing, even when an effort is set.",
+			"overrides on top, and falls back to the built-in default. Any other value is printed\n" +
+			"as written, without validation. An empty model prints nothing, even when an effort is\n" +
+			"set.",
 		Args:      cobra.ExactArgs(1),
 		ValidArgs: tierNames(),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -61,6 +63,9 @@ func runAgentModel(d Deps, out io.Writer, tierName string) error {
 	}
 	agentKind := currentAgent(d)
 	model, effort := agent.ResolveTier(cfg.Agents, agentKind, tier)
+	if agentKind == agent.AgentClaude {
+		model = agent.ClaudeAlias(model)
+	}
 	switch {
 	case model == "":
 	case effort == "" || agentKind != agent.AgentCodex:

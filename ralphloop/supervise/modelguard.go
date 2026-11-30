@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -22,16 +23,12 @@ func (e *ModelMismatchError) Error() string {
 	return fmt.Sprintf("session ran on %s, expected %s", e.Ran, e.Expected)
 }
 
-// modelFamilies are the Claude tiers a model name is matched on: an alias
-// ("sonnet") and a full id ("claude-sonnet-5-5") share one.
-var modelFamilies = []string{"opus", "sonnet", "haiku"}
-
 // ModelMatches reports whether ran is the model expected names. Claude names
 // match by family, so the alias a tier resolves to equals any version of it.
 // Any other name (Codex) matches when either contains the other.
 func ModelMatches(ran, expected string) bool {
 	ran, expected = strings.ToLower(ran), strings.ToLower(expected)
-	for _, f := range modelFamilies {
+	for _, f := range agent.ClaudeFamilies {
 		if strings.Contains(expected, f) {
 			return strings.Contains(ran, f)
 		}

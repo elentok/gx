@@ -42,6 +42,35 @@ func TestAgentModel_ConfiguredValueIsPrintedAsWritten(t *testing.T) {
 	}
 }
 
+func TestAgentModel_ClaudeFullIDPrintsFamilyAlias(t *testing.T) {
+	t.Parallel()
+	for configured, want := range map[string]string{
+		"claude-opus-5-5":   "opus",
+		"claude-sonnet-5-5": "sonnet",
+		"claude-haiku-5-5":  "haiku",
+		"claude-fable-5-2":  "fable",
+		"sonnet":            "sonnet",
+		"claude-nova-1":     "claude-nova-1",
+	} {
+		cfg := config.Default()
+		cfg.Agents.Claude.Model = configured
+		if got := runAgentModelCmd(t, cfg, nil, t.TempDir(), "worker"); got != want+"\n" {
+			t.Errorf("%s = %q, want %q", configured, got, want)
+		}
+	}
+}
+
+func TestAgentModel_CodexClaudeIDIsUnchanged(t *testing.T) {
+	t.Parallel()
+	cfg := config.Default()
+	cfg.Agents.Codex.Model = "claude-opus-5-5"
+	cfg.Agents.Codex.Effort = ""
+	got := runAgentModelCmd(t, cfg, map[string]string{"GX_AGENT": "codex"}, t.TempDir(), "worker")
+	if got != "claude-opus-5-5\n" {
+		t.Errorf("got %q, want the configured name", got)
+	}
+}
+
 func TestAgentModel_GXAgentCodexPrintsCodexSlug(t *testing.T) {
 	t.Parallel()
 	cfg := config.Default()

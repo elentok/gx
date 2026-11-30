@@ -111,10 +111,14 @@ diff."
 ### Launch
 
 Send **one message** carrying every start-a-subagent call (Agent tool) — one per configured skill name (none when the
-size gate tripped), plus the Spec calls below, one per ticket digest (`general-purpose` subagents, run in the foreground
-since the next step needs every result back before it can start). Running them in the same message
-is what makes the passes independent instead of serialized, and it is what puts the Spec axis
+size gate tripped), plus the Spec calls below, one per ticket digest (`general-purpose` subagents).
+Step 4 needs every report, so wait as [Skill
+conventions](../gx-local-tracker.md#skill-conventions) says. Running them in the same message is
+what makes the passes independent instead of serialized, and it is what puts the Spec axis
 alongside the quality passes rather than after them.
+
+Every Quality and Spec subagent runs on the worker tier: pass the output of `gx agent model worker`
+as the call's model; a second word is its `reasoning_effort`.
 
 The parallel cap and waves are in [Skill conventions](../gx-local-tracker.md#skill-conventions). The
 Spec subagents (every range, and the coverage re-dispatch) count toward the waves. Every configured
