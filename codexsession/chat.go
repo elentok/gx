@@ -109,10 +109,7 @@ func ReadChat(r io.Reader, imagesDir string) (Chat, error) {
 }
 
 // ReadChatFromOrdinal reads a Codex child's rollout as the child's own
-// conversation. A child rollout starts with a copy of the parent's history, so
-// it skips every line before the first line whose ordinal is at least
-// startOrdinal (the child's subagent_history_start_ordinal). A line without an
-// ordinal is skipped too until that first line is reached, and kept after it.
+// conversation: childGate says which lines are the child's from startOrdinal.
 // The session_meta line is always read, so Version is set.
 func ReadChatFromOrdinal(r io.Reader, imagesDir string, startOrdinal int) (Chat, error) {
 	return readChat(r, imagesDir, chatOpts{child: true, startOrdinal: startOrdinal})
@@ -130,7 +127,10 @@ type chatOpts struct {
 
 func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
 	var chat Chat
-	reached := !opts.child
+	var gate *childGate
+	if opts.child {
+		gate = newChildGate(opts.startOrdinal)
+	}
 	var run *transcript.ChatMessage
 	flush := func() {
 		if run != nil {
@@ -148,11 +148,9 @@ func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
 		id := fmt.Sprintf("l%d", n)
 		if line.Ordinal != nil {
 			id = fmt.Sprintf("o%d", *line.Ordinal)
-			if !reached && *line.Ordinal >= opts.startOrdinal {
-				reached = true
-			}
 		}
-		if !reached && line.Type != "session_meta" {
+		// The gate sees every line first: a session_meta line can reach the start.
+		if !gate.admit(line.Ordinal) && line.Type != "session_meta" {
 			return
 		}
 		at, _ := time.Parse(time.RFC3339Nano, line.Timestamp)

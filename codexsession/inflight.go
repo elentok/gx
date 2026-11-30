@@ -19,6 +19,6 @@ func ReadInFlightTools(path string, execShape bool) ([]transcript.InFlightTool, 
 // ReadChildInFlightTools is ReadInFlightTools over a Codex child's own lines:
 // from the first line whose ordinal is at least startOrdinal.
 func ReadChildInFlightTools(path string, startOrdinal int, execShape bool) ([]transcript.InFlightTool, error) {
-	r, err := readRollout(path, execShape, &startOrdinal)
+	r, err := readRollout(path, execShape, newChildGate(startOrdinal))
 	return r.InFlight, err
 }
