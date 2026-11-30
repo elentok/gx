@@ -38,8 +38,9 @@ that drives it.
     `gx tickets set <project:epic> --design-step chart`. Fill in the sections as in the first case.
     (A frontmatter block at the top of the body may set `destination_unconfirmed: true`.)
 
-  Then run `gx tickets validate <project:epic>`. Later edits to the map body (Decisions so far,
-  Not yet specified, Out of scope) go through `gx tickets section <project:epic> <heading> -`.
+  Then run `gx tickets validate <project:epic>`. Later rewrites of Not yet specified or Out of scope
+  go through `gx tickets section <project:epic> <heading> -`, which replaces the whole section. A new
+  Decisions so far line is appended, as **Close** says.
 - **Child ticket**: `gx tickets add <epic> --slug <slug> --type <type> [--blocked-by <ids>] --body
   -`, with the question under `## Question`.
 - **Blocking**: `blocked_by`, as for any ticket.
@@ -48,4 +49,4 @@ that drives it.
 - **Claim**: `gx tickets set <addr> --status claimed`.
 - **Close**: `gx tickets section <addr> Resolution -`, then
   `gx tickets set <addr> --status done --commitless true`, then append a gist + link to the map's
-  Decisions so far with `gx tickets section <project:epic> "Decisions so far" -`.
+  Decisions so far with `gx tickets section <project:epic> "Decisions so far" --append -`.

@@ -497,6 +497,45 @@ func TestGxDesignLaterPointerAppendsToOutOfScope(t *testing.T) {
 	}
 }
 
+func TestSkillsNameSectionAppendAndGather(t *testing.T) {
+	const (
+		appendDecision = `gx tickets section <project:epic> "Decisions so far" --append -`
+		appendFile     = "`gx tickets section <addr> <heading> --append - < <file>`"
+		gather         = "`gx tickets show <project:epic> --section Resolution`"
+		closePointer   = "Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md)"
+	)
+	doc := func(path string) string { return collapseSpace(readFile(t, path)) }
+	// A lone "-" is the stdin content argument; "--append" must not match.
+	replaceDecisions := regexp.MustCompile(`"Decisions so far" -([^-]|$)`)
+
+	maps := doc("gx-tracker-maps.md")
+	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**: ", "## "), appendDecision)
+	for _, path := range bundleMarkdownFiles(t) {
+		if replaceDecisions.MatchString(doc(path)) {
+			t.Errorf("%s replaces ## Decisions so far instead of appending", path)
+		}
+	}
+
+	wayfinder := doc("gx-wayfinder/SKILL.md")
+	work := sectionAfter(t, wayfinder, "### Work through the map", "The user may run unblocked tickets")
+	requirePhrases(t, "wayfinder Work through the map", work, gather)
+	requirePhrases(t, "wayfinder record the resolution",
+		sectionAfter(t, work, "4. Record the resolution", "5. Add newly-surfaced"), closePointer)
+
+	design := doc("gx-design/SKILL.md")
+	requirePhrases(t, "gx-design spec step",
+		sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`"), gather)
+	requirePhrases(t, "gx-design spec round",
+		sectionAfter(t, design, "**One round = one closed ticket.**", "**2-round cap.**"), closePointer)
+	requirePhrases(t, "gx-design review step",
+		sectionAfter(t, design, "5. **No `## Review findings`", "6. **Unchecked findings**"), gather)
+
+	requirePhrases(t, "gx-code-review Close out",
+		sectionAfter(t, doc("gx-code-review/SKILL.md"), "## 7. Close out", "## 8."), appendFile)
+	requirePhrases(t, "gx-evolve step 7",
+		sectionAfter(t, doc("gx-evolve/SKILL.md"), "## 7. Record in your own ticket", "## 8."), appendFile)
+}
+
 func TestSubagentsReadLargeDocsWithRead(t *testing.T) {
 	tracker := collapseSpace(readFile(t, "gx-local-tracker.md"))
 	requirePhrases(t, "Skill conventions", sectionAfter(t, tracker, "## Skill conventions", "## Tool names"),

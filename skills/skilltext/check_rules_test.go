@@ -86,11 +86,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"code-review report files", "gx-code-review/SKILL.md", []string{
 			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
-			"verdict lines", "`--append - < <file>`", "report file paths",
+			"verdict lines", "report file paths",
 		}},
 		{"evolve report files", "gx-evolve/SKILL.md", []string{
 			"`###` or deeper", "Reply with the report path", "`Not read: <digests, or none>`", "`joined.md`",
-			"verdict lines", "`--append - < <file>`",
+			"verdict lines",
 		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
 			"Open verify tickets own test gaps", "no open verify ticket covers that story",

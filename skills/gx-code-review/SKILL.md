@@ -257,8 +257,8 @@ If the consultant deferred zero findings, skip this step.
 ## 7. Close out
 
 - Write the ticket body (append under the existing sections, don't replace them) with three parts.
-  Put a file on the ticket unchanged: `gx tickets section <addr> <heading>` with
-  `--append - < <file>`, one call per file, one after another.
+  Put a file on the ticket unchanged with
+  `gx tickets section <addr> <heading> --append - < <file>`, one call per file, one after another.
   - **Raw findings**: append each report file from step 3. Then write a scratch file (file write)
     and append it too. It holds `### Coverage`, the line `Spec reviewed N of M code-changing tickets`,
     every diff file a reviewer listed under `Not read:`, with that reviewer's name (or `none`), so a

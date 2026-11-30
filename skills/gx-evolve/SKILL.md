@@ -179,9 +179,10 @@ The skill decides the outcome (file, seen again, regression or drop) and prints 
 
 ## 7. Record in your own ticket
 
-Append to the ticket body with `gx tickets section <addr> <heading>` and `--append - < <file>`, one
-call per file, one after another; don't replace its existing sections. No repo file; never a heredoc,
-never edit the ticket file by path. Put the files from `<dir>` on the ticket unchanged. Write
+Append to the ticket body with
+`gx tickets section <addr> <heading> --append - < <file>`, one call per file, one after another;
+don't replace its existing sections. No repo file; never a heredoc, never edit the ticket file by
+path. Put the files from `<dir>` on the ticket unchanged. Write
 **Result** and **Final disposition** yourself, to a scratchpad file with a file write (Write).
 
 - **Result** — never empty. It is the one message a person reads, so it has a fixed, short shape
