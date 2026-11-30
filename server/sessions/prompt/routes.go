@@ -72,23 +72,23 @@ func Routes(get func() *Prompt) []wire.Route {
 			Pattern: "POST /v1/sessions/images",
 			Web:     wire.WebWrite,
 			RawBody: true,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().imageUploadHandler(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().images.ImageUploadHandler(w, r) },
 		},
 		{
 			Pattern: "GET /v1/sessions/images",
 			Web:     wire.WebRead,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().imageServeHandler(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().images.ImageServeHandler(w, r) },
 		},
 		{
 			Pattern: "POST /v1/sessions/images/delete",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().imageDeleteHandler(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().images.ImageDeleteHandler(w, r) },
 		},
 		{
 			Pattern: "POST /v1/sessions/pick-history",
 			Web:     wire.WebWrite,
 			WebHandler: func(w http.ResponseWriter, r *http.Request) {
-				get().composer.composerPickHandler(w, r)
+				get().images.ComposerPickHandler(w, r)
 			},
 		},
 		{
@@ -208,7 +208,7 @@ func (p advanceSwitch) setAutoAdvance(req wire.AutoAdvanceRequest) (wire.Session
 	if err := p.sessions.UpdateSessionMeta(dir, req.ID, func(m *sessions.Meta) bool {
 		m.AutoAdvanceOff = req.Off
 		m.AutoSends = 0
-		start = m.CanAutoAdvance() && p.autoAdvances.deadline(req.ID).IsZero()
+		start = m.CanAutoAdvance() && p.autoAdvances.Deadline(req.ID).IsZero()
 		info = m.Info()
 		return true
 	}); err != nil {

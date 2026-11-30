@@ -11,11 +11,11 @@ import (
 
 // AutoQueueDeadline is when the session's auto-queue countdown ends; zero with
 // none running. The countdowns are separate state from auto-advance's.
-func (p *autoQueuer) AutoQueueDeadline(id string) time.Time { return p.autoQueues.deadline(id) }
+func (p *autoQueuer) AutoQueueDeadline(id string) time.Time { return p.autoQueues.Deadline(id) }
 
 // ReleaseAutoQueue ends the session's running auto-queue countdown early, as
 // if its timer fired, and reports whether one was running. For tests.
-func (p *autoQueuer) ReleaseAutoQueue(id string) bool { return p.autoQueues.release(id) }
+func (p *autoQueuer) ReleaseAutoQueue(id string) bool { return p.autoQueues.Release(id) }
 
 // mapOf splits a Design session's ticket into its project and map name.
 func mapOf(ticket string) (project, mapName string) {
@@ -41,26 +41,26 @@ func (p *autoQueuer) DesignReachedBranch(project, mapName string) {
 // the readiness check fails.
 func (p *autoQueuer) startAutoQueue(id, ticket string) bool {
 	delay := cmp.Or(p.cfg.AutoAdvanceDelay, DefaultAutoAdvanceDelay)
-	if delay < 0 || !p.autoQueues.deadline(id).IsZero() {
+	if delay < 0 || !p.autoQueues.Deadline(id).IsZero() {
 		return false
 	}
 	project, mapName := mapOf(ticket)
 	if reason, err := p.AutoQueueNotReady(project, mapName); err != nil || reason != "" {
 		return false
 	}
-	c := p.autoQueues.begin(id, time.Now().Add(delay))
+	c := p.autoQueues.Begin(id, time.Now().Add(delay))
 	p.sessions.Watches.Start(func() {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-		case <-c.fire:
-		case <-c.cancel:
+		case <-c.Fire:
+		case <-c.Cancel:
 			return
 		case <-p.sessions.Watches.Stop:
 			return
 		}
-		if !p.autoQueues.finish(id, c) {
+		if !p.autoQueues.Finish(id, c) {
 			return
 		}
 		p.events.Publish(wire.EventSessionChanged, id)
@@ -98,7 +98,7 @@ func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
 // CancelAutoQueue stops the session's countdown and tells the person why. It
 // reports whether one was running.
 func (p *autoQueuer) CancelAutoQueue(id, why string) bool {
-	if !p.autoQueues.stop(id) {
+	if !p.autoQueues.Stop(id) {
 		return false
 	}
 	p.events.Publish(wire.EventSessionChanged, id)

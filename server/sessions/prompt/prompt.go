@@ -3,7 +3,6 @@ package prompt
 import (
 	"errors"
 	"log/slog"
-	"sync"
 	"time"
 
 	"github.com/elentok/gx/agentrunner/deliver"
@@ -12,6 +11,8 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/prompt/countdown"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/sessions/prompt/renameslot"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
@@ -116,7 +117,6 @@ type Prompt struct {
 	// autoQueuer holds the auto-queue methods, which keeps Prompt's own method
 	// count under the sizeguard limit. Its methods are promoted onto Prompt.
 	*autoQueuer
-	*imageStore
 	*turnSettler
 
 	cfg          Config
@@ -130,7 +130,7 @@ type Prompt struct {
 	queue        EpicQueue
 	onTriageIdle func(project string)
 	history      *drafthistory.Store
-	composer     composerPicker
+	images       *promptimages.Store
 	// sessions comes later than Prompt: the Manager calls the Prompter back, so
 	// it is built after Prompt and handed over by GiveSessions.
 	sessions *sessions.Manager
@@ -143,13 +143,10 @@ type Prompt struct {
 	// permission card goes through. Set by the root, as AnswerTicket is.
 	AnswerPermission func(wire.QueueRequest) (wire.QueueResult, error)
 
-	autoAdvances autoAdvances
-	autoQueues   autoAdvances
+	autoAdvances countdown.Set
+	autoQueues   countdown.Set
 	typingLocks  typingLocks
 	renames      renameslot.Slots
-
-	// imageMu orders the numbering of a session's Prompt images.
-	imageMu sync.Mutex
 }
 
 // New builds Prompt from d.
@@ -160,8 +157,7 @@ func New(d Deps) *Prompt {
 		onTriageIdle: d.OnTriageIdle, history: d.History,
 	}
 	p.autoQueuer = &autoQueuer{p}
-	p.imageStore = &imageStore{p}
-	p.composer = composerPicker{p.imageStore}
+	p.images = promptimages.New(d.Settings, d.History)
 	p.turnSettler = &turnSettler{p}
 	return p
 }
@@ -171,7 +167,10 @@ func New(d Deps) *Prompt {
 type autoQueuer struct{ *Prompt }
 
 // GiveSessions sets the Manager the prompt code reads and writes sessions through.
-func (p *Prompt) GiveSessions(m *sessions.Manager) { p.sessions = m }
+func (p *Prompt) GiveSessions(m *sessions.Manager) {
+	p.sessions = m
+	p.images.GiveSessions(m)
+}
 
 // GiveResumer sets the Resumer a Continue is handed to.
 func (p *Prompt) GiveResumer(r *sessions.Resumer) { p.resumer = r }

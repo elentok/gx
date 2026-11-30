@@ -215,13 +215,6 @@ func (p *Prompt) answerTextRow(id, digit, text, source string) (wire.SessionResu
 	return p.keysSession(wire.SessionKeysRequest{ID: id, Key: "enter", OnlyBlocked: true}, source)
 }
 
-func answerAt(answers []wire.SessionAnswer, i int) wire.SessionAnswer {
-	if i < len(answers) {
-		return answers[i]
-	}
-	return wire.SessionAnswer{}
-}
-
 func isAnswered(a wire.SessionAnswer) bool {
 	return a.Huh || a.Choice != "" || strings.TrimSpace(a.Text) != ""
 }

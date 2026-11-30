@@ -166,7 +166,7 @@ type imageSet struct {
 // paste succeeds.
 func (p *Prompt) imageSetOf(dir string, ids, paths []string) imageSet {
 	return imageSet{ids: ids, paths: paths, sent: func(id string) {
-		if err := p.markImagesSent(dir, []string{id}); err != nil {
+		if err := p.images.MarkImagesSent(dir, []string{id}); err != nil {
 			p.log.Warn("marking image sent", "session", filepath.Base(dir), "image", id, "err", err)
 		}
 	}}

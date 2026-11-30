@@ -1,4 +1,4 @@
-package prompt
+package promptimages
 
 import (
 	"encoding/json"
@@ -25,14 +25,9 @@ const (
 	imagesDir = chat.ImagesDir
 )
 
-// imageStore is the Prompt-image half of Prompt: it reads Prompt's state
-// through the embedded pointer, which keeps Prompt's own method count under
-// the sizeguard limit. Its methods are promoted onto Prompt.
-type imageStore struct{ *Prompt }
-
-// imageUploadHandler serves POST /v1/sessions/images?id=<session>: the body is
+// ImageUploadHandler serves POST /v1/sessions/images?id=<session>: the body is
 // one image's raw bytes.
-func (p *imageStore) imageUploadHandler(w http.ResponseWriter, r *http.Request) {
+func (p *Store) ImageUploadHandler(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imageBodyCap))
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
@@ -53,7 +48,7 @@ func (p *imageStore) imageUploadHandler(w http.ResponseWriter, r *http.Request) 
 
 // saveSessionImage stores one Prompt image in the session's images folder
 // under the session gates.
-func (p *imageStore) saveSessionImage(sessionID string, data []byte) (wire.SessionImageResult, error) {
+func (p *Store) saveSessionImage(sessionID string, data []byte) (wire.SessionImageResult, error) {
 	dir, gate, err := p.imageSessionDir(sessionID)
 	if gate.Refused || err != nil {
 		return gate, err
@@ -63,7 +58,7 @@ func (p *imageStore) saveSessionImage(sessionID string, data []byte) (wire.Sessi
 
 // imageSessionDir is the session gate of the upload and delete routes: the
 // session's state dir, or the refusal that stops the write.
-func (p *imageStore) imageSessionDir(sessionID string) (string, wire.SessionImageResult, error) {
+func (p *Store) imageSessionDir(sessionID string) (string, wire.SessionImageResult, error) {
 	dir, meta, res, err := p.sessions.SessionDir(sessionID)
 	if res.Refused || err != nil {
 		return "", imageRefusalOf(res), err
@@ -96,10 +91,10 @@ func imageSent(sessionDir, id string) bool {
 	return err == nil
 }
 
-// resolveImages is the absolute paths of the saved, unsent images ids name, in
+// ResolveImages is the absolute paths of the saved, unsent images ids name, in
 // order, or the refusal that stops the prompt. resend allows images already
 // marked sent: a failed send's replay pastes them again.
-func (p *imageStore) resolveImages(sessionDir string, ids []string, resend bool) ([]string, *wire.SessionResult) {
+func (p *Store) ResolveImages(sessionDir string, ids []string, resend bool) ([]string, *wire.SessionResult) {
 	if len(ids) > wire.MaxPromptImages {
 		r := sessions.Refusal(wire.ReasonImageTooMany, fmt.Sprintf("at most %d images per prompt", wire.MaxPromptImages))
 		return nil, &r
@@ -122,8 +117,8 @@ func (p *imageStore) resolveImages(sessionDir string, ids []string, resend bool)
 	return paths, nil
 }
 
-// markImagesSent records that ids were pasted.
-func (p *imageStore) markImagesSent(sessionDir string, ids []string) error {
+// MarkImagesSent records that ids were pasted.
+func (p *Store) MarkImagesSent(sessionDir string, ids []string) error {
 	p.imageMu.Lock()
 	defer p.imageMu.Unlock()
 	for _, id := range ids {
@@ -134,9 +129,9 @@ func (p *imageStore) markImagesSent(sessionDir string, ids []string) error {
 	return nil
 }
 
-// imageServeHandler serves GET /v1/sessions/images?session=<id>&id=<image>.
+// ImageServeHandler serves GET /v1/sessions/images?session=<id>&id=<image>.
 // Any miss, in the session or the image, is a 404.
-func (p *imageStore) imageServeHandler(w http.ResponseWriter, r *http.Request) {
+func (p *Store) ImageServeHandler(w http.ResponseWriter, r *http.Request) {
 	dir, _, res, err := p.sessions.SessionDir(r.URL.Query().Get("session"))
 	if res.Refused || err != nil {
 		http.NotFound(w, r)
@@ -159,8 +154,8 @@ func (p *imageStore) imageServeHandler(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
-// imageDeleteHandler serves POST /v1/sessions/images/delete.
-func (p *imageStore) imageDeleteHandler(w http.ResponseWriter, r *http.Request) {
+// ImageDeleteHandler serves POST /v1/sessions/images/delete.
+func (p *Store) ImageDeleteHandler(w http.ResponseWriter, r *http.Request) {
 	var req wire.SessionImageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -176,7 +171,7 @@ func (p *imageStore) imageDeleteHandler(w http.ResponseWriter, r *http.Request) 
 
 // deleteSessionImage removes a saved image under the upload's session gates.
 // A refusal of an already-sent image goes here, after the lookup.
-func (p *imageStore) deleteSessionImage(req wire.SessionImageRequest) (wire.SessionImageResult, error) {
+func (p *Store) deleteSessionImage(req wire.SessionImageRequest) (wire.SessionImageResult, error) {
 	dir, gate, err := p.imageSessionDir(req.ID)
 	if gate.Refused || err != nil {
 		return gate, err

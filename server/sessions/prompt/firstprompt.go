@@ -511,7 +511,7 @@ func (f *firstPrompt) firstImages() imageSet {
 	if err != nil || len(meta.FirstImages) == 0 {
 		return imageSet{}
 	}
-	paths, refusal := f.p.resolveImages(f.dir, meta.FirstImages, true)
+	paths, refusal := f.p.images.ResolveImages(f.dir, meta.FirstImages, true)
 	if refusal != nil {
 		f.log.Warn("first prompt images", "reason", refusal.Message)
 		return imageSet{}

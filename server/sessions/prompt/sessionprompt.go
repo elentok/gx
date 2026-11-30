@@ -83,7 +83,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 	}
 	var imgs imageSet
 	if !req.Continue {
-		paths, refusal := p.resolveImages(dir, req.Images, false)
+		paths, refusal := p.images.ResolveImages(dir, req.Images, false)
 		if refusal != nil {
 			return *refusal, nil
 		}

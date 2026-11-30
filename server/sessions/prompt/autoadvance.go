@@ -3,7 +3,6 @@ package prompt
 import (
 	"cmp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/elentok/gx/server/wire"
@@ -19,90 +18,9 @@ const DefaultAutoAdvanceDelay = 10 * time.Second
 // leaves the Continue for the person.
 const MaxAutoSends = 5
 
-// autoAdvances holds the running countdowns, one per session. They live in
-// memory only: a restart drops them and leaves the Continue raised.
-type autoAdvances struct {
-	mu sync.Mutex
-	by map[string]*autoAdvance
-}
-
-type autoAdvance struct {
-	deadline time.Time
-	cancel   chan struct{}
-	fire     chan struct{}
-}
-
-// release ends the session's wait as if its timer fired, and reports whether a
-// countdown was running. The countdown then finishes through its usual path.
-func (a *autoAdvances) release(id string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.by[id]
-	if c == nil {
-		return false
-	}
-	select {
-	case <-c.fire:
-	default:
-		close(c.fire)
-	}
-	return true
-}
-
-// deadline is when the session's countdown ends; zero with none running.
-func (a *autoAdvances) deadline(id string) time.Time {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if c := a.by[id]; c != nil {
-		return c.deadline
-	}
-	return time.Time{}
-}
-
-// stop ends the session's countdown and reports whether one was running. It is
-// the one place a countdown is cancelled from.
-func (a *autoAdvances) stop(id string) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	c := a.by[id]
-	if c == nil {
-		return false
-	}
-	close(c.cancel)
-	delete(a.by, id)
-	return true
-}
-
-// begin registers a countdown ending at deadline, replacing any running one.
-func (a *autoAdvances) begin(id string, deadline time.Time) *autoAdvance {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if old := a.by[id]; old != nil {
-		close(old.cancel)
-	}
-	if a.by == nil {
-		a.by = map[string]*autoAdvance{}
-	}
-	c := &autoAdvance{deadline: deadline, cancel: make(chan struct{}), fire: make(chan struct{})}
-	a.by[id] = c
-	return c
-}
-
-// finish drops c unless a newer countdown replaced it, and reports whether c
-// still stood.
-func (a *autoAdvances) finish(id string, c *autoAdvance) bool {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.by[id] != c {
-		return false
-	}
-	delete(a.by, id)
-	return true
-}
-
 // AutoAdvanceDeadline is when the session's countdown ends; zero with none
 // running.
-func (p *Prompt) AutoAdvanceDeadline(id string) time.Time { return p.autoAdvances.deadline(id) }
+func (p *Prompt) AutoAdvanceDeadline(id string) time.Time { return p.autoAdvances.Deadline(id) }
 
 // StartAutoAdvance counts down, then sends the session's Continue action. It
 // reports false, starting nothing, when the countdown is off in the server
@@ -112,19 +30,19 @@ func (p *Prompt) StartAutoAdvance(id string) bool {
 	if delay < 0 || (advanceSwitch{p}).designHeld(id) {
 		return false
 	}
-	c := p.autoAdvances.begin(id, time.Now().Add(delay))
+	c := p.autoAdvances.Begin(id, time.Now().Add(delay))
 	p.sessions.Watches.Start(func() {
 		timer := time.NewTimer(delay)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-		case <-c.fire:
-		case <-c.cancel:
+		case <-c.Fire:
+		case <-c.Cancel:
 			return
 		case <-p.sessions.Watches.Stop:
 			return
 		}
-		if !p.autoAdvances.finish(id, c) {
+		if !p.autoAdvances.Finish(id, c) {
 			return
 		}
 		p.events.Publish(wire.EventSessionChanged, id)
@@ -135,7 +53,7 @@ func (p *Prompt) StartAutoAdvance(id string) bool {
 
 // ReleaseAutoAdvance ends the session's running countdown early, as if its
 // timer fired, and reports whether one was running. For tests.
-func (p *Prompt) ReleaseAutoAdvance(id string) bool { return p.autoAdvances.release(id) }
+func (p *Prompt) ReleaseAutoAdvance(id string) bool { return p.autoAdvances.Release(id) }
 
 // advanceSwitch holds the auto-advance switch's private methods, keeping
 // Prompt's own method count down.
@@ -158,7 +76,7 @@ func (p advanceSwitch) designHeld(id string) bool {
 // CancelAutoAdvance stops the session's countdown, leaving the Continue raised,
 // and tells the person why it did not send. It reports whether one was running.
 func (p *Prompt) CancelAutoAdvance(id, why string) bool {
-	if !p.autoAdvances.stop(id) {
+	if !p.autoAdvances.Stop(id) {
 		return false
 	}
 	p.events.Publish(wire.EventSessionChanged, id)

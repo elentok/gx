@@ -45,7 +45,7 @@ func (p *Prompt) SendSessionAction(req wire.SessionRequest, auto bool) (wire.Ses
 	// A failed send's images go back through the prompt route's send.
 	var imgs imageSet
 	if ids := meta.Actionable.Images; len(ids) > 0 && len(action) == 1 {
-		paths, refusal := p.resolveImages(dir, ids, true)
+		paths, refusal := p.images.ResolveImages(dir, ids, true)
 		if refusal != nil {
 			return *refusal, nil
 		}

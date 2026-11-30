@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/prompt/dialogkeys"
+	"github.com/elentok/gx/server/sessions/prompt/promptimages"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 )
@@ -21,7 +23,7 @@ func TestSentEntry_OnlyDesignAndPlainChatSave(t *testing.T) {
 		"fix agent":  {sessions.Meta{FixOf: "proj"}, false},
 		"ticket":     {sessions.Meta{Ticket: "proj:epic/01"}, false},
 	} {
-		if _, ok := sentEntry(tc.meta, "hi"); ok != tc.want {
+		if _, ok := promptimages.SentEntry(tc.meta, "hi"); ok != tc.want {
 			t.Errorf("%s: saves = %v, want %v", name, ok, tc.want)
 		}
 	}
@@ -45,7 +47,7 @@ func TestClaudeUpdatedInput_ClickOrder(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			input, refusal := claudeUpdatedInput(held, []wire.SessionAnswer{tt.answer})
+			input, refusal := dialogkeys.ClaudeUpdatedInput(held, []wire.SessionAnswer{tt.answer})
 			if refusal != tt.refusal {
 				t.Fatalf("refusal = %q, want %q", refusal, tt.refusal)
 			}
@@ -76,7 +78,7 @@ func TestClaudeUpdatedInput_PreviewQuestionTakesNoOther(t *testing.T) {
 		"typed text": {Text: "mine"},
 		"pick+text":  {Choice: "1", Text: "mine"},
 	} {
-		input, refusal := claudeUpdatedInput(held, []wire.SessionAnswer{answer})
+		input, refusal := dialogkeys.ClaudeUpdatedInput(held, []wire.SessionAnswer{answer})
 		if want := "question 1 takes only a listed option"; refusal != want || input != nil {
 			t.Errorf("%s: input = %s, refusal = %q, want refusal %q", name, input, refusal, want)
 		}

@@ -1,4 +1,4 @@
-package prompt
+package promptimages
 
 import (
 	"encoding/json"
@@ -13,15 +13,12 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 )
 
-// composerPicker is the Draft history half of Prompt, split out like imageStore.
-type composerPicker struct{ *imageStore }
-
 func composerRefusal(reason, msg string) ops.ComposerPickResult {
 	return ops.ComposerPickResult{Refused: true, Reason: reason, Message: msg, Images: []string{}, Notices: []string{}}
 }
 
-// composerPickHandler serves POST /v1/sessions/pick-history.
-func (p composerPicker) composerPickHandler(w http.ResponseWriter, r *http.Request) {
+// ComposerPickHandler serves POST /v1/sessions/pick-history.
+func (p *Store) ComposerPickHandler(w http.ResponseWriter, r *http.Request) {
 	var req ops.ComposerPickRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -38,7 +35,7 @@ func (p composerPicker) composerPickHandler(w http.ResponseWriter, r *http.Reque
 // pickComposer replaces the composer's text and images with a Sent messages
 // entry's. The composer's own text and images go to Sent messages first. Only
 // the text and the images change: the session's meta is not touched.
-func (p composerPicker) pickComposer(req ops.ComposerPickRequest) (ops.ComposerPickResult, error) {
+func (p *Store) pickComposer(req ops.ComposerPickRequest) (ops.ComposerPickResult, error) {
 	_, meta, sres, err := p.sessions.SessionDir(req.SessionID)
 	if err != nil {
 		return ops.ComposerPickResult{}, err
@@ -46,7 +43,7 @@ func (p composerPicker) pickComposer(req ops.ComposerPickRequest) (ops.ComposerP
 	if sres.Refused {
 		return composerRefusal(sres.Reason, sres.Message), nil
 	}
-	page, ok := sentEntry(meta, req.Text)
+	page, ok := SentEntry(meta, req.Text)
 	if !ok {
 		return composerRefusal(wire.ReasonSessionNotPlain, fmt.Sprintf("session %s is not a chat or a Design", req.SessionID)), nil
 	}
