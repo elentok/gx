@@ -33,6 +33,9 @@ func agentTestDeps(stdout *bytes.Buffer, env map[string]string) Deps {
 		ReadCodexContext: func(cwd, sessionID string) (int, bool, error) {
 			return 0, false, errors.New("readCodexContext not stubbed")
 		},
+		ReadFirstContext: func(agent, cwd, sessionID string) (int, bool, error) {
+			return 0, false, nil
+		},
 	}
 }
 
@@ -44,14 +47,21 @@ func TestExecute_AgentContextWindow_ClaudeSessionDetected(t *testing.T) {
 		if cwd != "/repo" || sessionID != "sess-1" {
 			t.Errorf("readClaudeOccupancy(%q, %q), want (/repo, sess-1)", cwd, sessionID)
 		}
-		return 12345, true, nil
+		return 62345, true, nil
+	}
+	d.ReadFirstContext = func(agent, cwd, sessionID string) (int, bool, error) {
+		if agent != "claude" || cwd != "/repo" || sessionID != "sess-1" {
+			t.Errorf("readFirstContext(%q, %q, %q), want (claude, /repo, sess-1)", agent, cwd, sessionID)
+		}
+		return 40000, true, nil
 	}
 
 	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got := strings.TrimSpace(stdout.String()); got != "12345" {
-		t.Errorf("stdout = %q, want %q", got, "12345")
+	want := "total=62345 prefix=40000 work=22345"
+	if got := strings.TrimSpace(stdout.String()); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
 	}
 }
 
@@ -65,12 +75,37 @@ func TestExecute_AgentContextWindow_CodexSessionDetected(t *testing.T) {
 	d.ReadCodexContext = func(cwd, sessionID string) (int, bool, error) {
 		return 999, true, nil
 	}
+	d.ReadFirstContext = func(agent, cwd, sessionID string) (int, bool, error) {
+		if agent != "codex" || sessionID != "thread-1" {
+			t.Errorf("readFirstContext(%q, _, %q), want (codex, _, thread-1)", agent, sessionID)
+		}
+		// Above the total, as after a compaction: work must not go negative.
+		return 2000, true, nil
+	}
 
 	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got := strings.TrimSpace(stdout.String()); got != "999" {
-		t.Errorf("stdout = %q, want %q", got, "999")
+	want := "total=999 prefix=2000 work=0"
+	if got := strings.TrimSpace(stdout.String()); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_AgentContextWindow_NoFirstCallUsageUsesFallback(t *testing.T) {
+	t.Parallel()
+	var stdout bytes.Buffer
+	d := agentTestDeps(&stdout, map[string]string{"CLAUDE_CODE_SESSION_ID": "sess-1"})
+	d.ReadClaudeOccupancy = func(cwd, sessionID string) (int, bool, error) {
+		return 90000, true, nil
+	}
+
+	if err := execute(t, []string{"agent", "context-window"}, d); err != nil {
+		t.Fatalf("execute: %v", err)
+	}
+	want := "total=90000 prefix=~48000 work=~42000"
+	if got := strings.TrimSpace(stdout.String()); got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
 	}
 }
 
@@ -161,8 +196,8 @@ func TestExecute_AgentContextWindow_ExplicitOverridesSkipEnv(t *testing.T) {
 	if err != nil {
 		t.Fatalf("execute: %v", err)
 	}
-	if got := strings.TrimSpace(stdout.String()); got != "42" {
-		t.Errorf("stdout = %q, want %q", got, "42")
+	if got := strings.TrimSpace(stdout.String()); !strings.HasPrefix(got, "total=42 ") {
+		t.Errorf("stdout = %q, want total=42", got)
 	}
 }
 

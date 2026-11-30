@@ -73,7 +73,7 @@ func runAgentFits(d Deps, out io.Writer, agentKind, session, cwd, stepName strin
 			return &cmdbase.ExitError{Code: 1}
 		}
 	}
-	used, err := runAgentContextWindow(d, agentKind, session, cwd)
+	_, used, err := runAgentContextWindow(d, agentKind, session, cwd)
 	if errors.Is(err, errCodexNoUsage) {
 		// A fresh Codex session has made no model call yet: it has used nothing.
 		used, err = 0, nil

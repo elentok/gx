@@ -3,6 +3,7 @@ package agent
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/cmd/agentsession"
@@ -12,6 +13,8 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/sessionlookup"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/transcript"
 	"github.com/elentok/gx/ui/nav"
 	"github.com/spf13/cobra"
@@ -26,6 +29,8 @@ type Deps struct {
 	ReadClaudeOccupancy func(cwd, sessionID string) (occupancy int, ok bool, err error)
 	VerifyCodexSession  func(cwd, sessionID string) (ok bool, err error)
 	ReadCodexContext    func(cwd, sessionID string) (tokens int, ok bool, err error)
+	// ReadFirstContext reads the context of the session's first model call.
+	ReadFirstContext func(agent, cwd, sessionID string) (tokens int, ok bool, err error)
 	// ReadAutoAdvance reads a gx session's auto-advance switch from the server.
 	ReadAutoAdvance func(sessionID string) (bool, error)
 	// ReadSessionHarness reads a gx session's harness name from the server.
@@ -43,6 +48,13 @@ func DefaultDeps(dirs config.Dirs, roots sessionlookup.Roots) Deps {
 		},
 		ReadCodexContext: func(cwd, sessionID string) (int, bool, error) {
 			return codexsession.LastContextTokensIn(roots.CodexHome, cwd, sessionID)
+		},
+		ReadFirstContext: func(agent, cwd, sessionID string) (int, bool, error) {
+			if agent == agentsession.Claude {
+				return transcript.FirstCallOccupancyIn(roots.Home, cwd, sessionID)
+			}
+			stats, ok, err := codexsession.ReadStatsIn(roots.CodexHome, cwd, sessionID)
+			return stats.FirstContext, ok && stats.FirstContext > 0, err
 		},
 		ReadAutoAdvance:    func(sessionID string) (bool, error) { return readServerAutoAdvance(dirs, sessionID) },
 		ReadSessionHarness: func(sessionID string) (string, error) { return agentsession.ServerHarness(dirs, sessionID) },
@@ -93,17 +105,17 @@ func newAgentContextWindowCmd(d Deps) *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "context-window",
-		Short: "print the active Claude or Codex session's current context token count",
+		Short: "print the active Claude or Codex session's total, prefix and work context tokens",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
 			if fits != "" {
 				return runAgentFits(d, c.OutOrStdout(), agent, session, cwd, fits)
 			}
-			tokens, err := runAgentContextWindow(d, agent, session, cwd)
+			target, total, err := runAgentContextWindow(d, agent, session, cwd)
 			if err != nil {
 				return err
 			}
-			fmt.Fprintln(c.OutOrStdout(), tokens)
+			printContextWindow(d, c.OutOrStdout(), target, total)
 			return nil
 		},
 	}
@@ -146,29 +158,52 @@ func resolveSession(d Deps, agent, session string) (agentsession.Session, error)
 	return s, err
 }
 
+// contextTarget is the session a context reading is about.
+type contextTarget struct {
+	cwd     string
+	session agentsession.Session
+}
+
 // runAgentContextWindow resolves the active agent session (auto-detected via
 // env vars, or pinned via the --agent/--session/--cwd overrides), verifies
 // it belongs to cwd, and returns its current context-occupancy token count.
-func runAgentContextWindow(d Deps, agent, session, cwdOverride string) (int, error) {
+func runAgentContextWindow(d Deps, agent, session, cwdOverride string) (contextTarget, int, error) {
+	none := contextTarget{}
 	cwd := cwdOverride
 	if cwd == "" {
 		var err error
 		cwd, err = d.Getwd()
 		if err != nil {
-			return 0, err
+			return none, 0, err
 		}
 	}
 
 	s, err := resolveSession(d, agent, session)
 	if err != nil {
-		return 0, err
+		return none, 0, err
 	}
-	switch s.Agent {
-	case agentsession.Claude:
-		return readClaudeContextWindow(d, cwd, s.ID)
-	default:
-		return readCodexContextWindow(d, cwd, s.ID)
+	read := readCodexContextWindow
+	if s.Agent == agentsession.Claude {
+		read = readClaudeContextWindow
 	}
+	total, err := read(d, cwd, s.ID)
+	return contextTarget{cwd: cwd, session: s}, total, err
+}
+
+// printContextWindow splits total into the session's prefix and its own work.
+// A first call that cannot be read must not hide the total, which drives the
+// fork limit, so it takes the fallback prefix and a "~" instead of an error.
+func printContextWindow(d Deps, out io.Writer, target contextTarget, total int) {
+	first, ok, err := d.ReadFirstContext(target.session.Agent, target.cwd, target.session.ID)
+	if err != nil || !ok {
+		first = 0
+	}
+	work, approximate := ticketspec.Work(tickets.Ticket{ActualContextWindow: total, PrefixTokens: first})
+	prefix, mark := first, ""
+	if approximate {
+		prefix, mark = ticketspec.FallbackPrefixTokens, "~"
+	}
+	fmt.Fprintf(out, "total=%d prefix=%s%d work=%s%d\n", total, mark, prefix, mark, work)
 }
 
 // errCodexNoUsage marks a verified Codex session with no token_count yet;

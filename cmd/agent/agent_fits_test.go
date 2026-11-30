@@ -231,7 +231,7 @@ func TestExecute_AgentContextWindow_BothEnvVarsPickTheGXSessionHarness(t *testin
 		}
 		return "codex", nil
 	}
-	if err := execute(t, []string{"agent", "context-window"}, d); err != nil || strings.TrimSpace(stdout.String()) != "42" {
+	if err := execute(t, []string{"agent", "context-window"}, d); err != nil || !strings.HasPrefix(stdout.String(), "total=42 ") {
 		t.Fatalf("out=%q err=%v, want the Codex count 42", stdout.String(), err)
 	}
 

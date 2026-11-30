@@ -368,6 +368,38 @@ func LastAssistantOccupancyIn(home, cwd, sessionID string) (occupancy int, ok bo
 	return usage.Occupancy(), true, nil
 }
 
+// FirstCallOccupancy returns the context of the first model call in the
+// transcript at path, skipping Claude Code's synthetic zero-usage assistant
+// lines. ok is false if the file doesn't exist or has no such call yet.
+func FirstCallOccupancy(path string) (occupancy int, ok bool, err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return 0, false, nil
+		}
+		return 0, false, err
+	}
+	defer f.Close()
+
+	err = forEachLineUntil(f, func(raw []byte) bool {
+		entry, parsed := parseLine(string(raw))
+		if !parsed || entry.Type != "assistant" {
+			return true
+		}
+		occupancy = usageFromLine(entry).Occupancy()
+		return occupancy == 0
+	})
+	if err != nil {
+		return 0, false, err
+	}
+	return occupancy, occupancy > 0, nil
+}
+
+// FirstCallOccupancyIn is FirstCallOccupancy for the session launched in cwd.
+func FirstCallOccupancyIn(home, cwd, sessionID string) (occupancy int, ok bool, err error) {
+	return FirstCallOccupancy(Resolve(PathIn(home, cwd, sessionID)))
+}
+
 // FirstLineTimestamp returns the timestamp of the first parseable line in
 // the transcript at path — a forward scan that stops as soon as one is
 // found, unlike ReadAll's whole-file parse, since a caller computing elapsed

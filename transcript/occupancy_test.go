@@ -13,6 +13,21 @@ const (
 	compactBoundaryLine      = `{"type":"system","subtype":"compact_boundary","timestamp":"2026-08-10T10:00:01.000000000Z","compactMetadata":{"trigger":"manual"}}`
 )
 
+func TestFirstCallOccupancy_SkipsSyntheticZeroLine(t *testing.T) {
+	synthetic := `{"type":"assistant","message":{"model":"<synthetic>","usage":{"input_tokens":0}}}`
+	path := writeTranscript(t, `{"type":"user","message":{}}`, synthetic, preCompactAssistantLine, postCompactAssistantLine)
+
+	got, ok, err := FirstCallOccupancy(path)
+	if err != nil || !ok || got != 132603 {
+		t.Errorf("FirstCallOccupancy() = %d, %t, %v, want 132603, true, nil", got, ok, err)
+	}
+
+	got, ok, err = FirstCallOccupancy(writeTranscript(t, synthetic))
+	if err != nil || ok || got != 0 {
+		t.Errorf("only synthetic lines: FirstCallOccupancy() = %d, %t, %v, want 0, false, nil", got, ok, err)
+	}
+}
+
 func TestReadOccupancy_BoundaryNewerThanAssistantTurn_ReportsOccupancyAndStale(t *testing.T) {
 	path := writeTranscript(t, preCompactAssistantLine, compactBoundaryLine)
 

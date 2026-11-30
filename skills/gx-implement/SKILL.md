@@ -127,11 +127,17 @@ for `*.test.ts(x)`, [gx-playwright-tests](../gx-playwright-tests/SKILL.md) for `
 
 Check the live budget at every natural checkpoint — after a subagent survey returns, after each file
 read above, and before starting a new seam. To check: run `gx agent context-window`, which prints
-the current session's context token count without either agent needing to know the other's
-transcript format. Trigger a fork at **90K** — that leaves headroom under the 130K smart-zone
-budget for growth the check can't see (mid-turn, between checkpoints). If the check itself fails
-(the command errors or can't identify the session), treat that as over-budget — fail toward
-forking, not past it.
+`total=<n> prefix=<n> work=<n>` for the current session without either agent needing to know the
+other's transcript format. `total` is the whole context, `prefix` is the context of the first model
+call, and `work` is total minus prefix. A `~` marks a prefix and work based on a fallback prefix.
+
+- Trigger a fork at **90K** of **total** context — that leaves headroom under the 130K smart-zone
+  budget for growth the check can't see (mid-turn, between checkpoints).
+- The ticket's budget counts work only, so compare **work** with the ticket's
+  `expected_context_window`, never total.
+
+If the check itself fails (the command errors or can't identify the session), treat that as
+over-budget — fail toward forking, not past it.
 
 As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it to
 commit what passes and fork the rest without compacting.
@@ -170,8 +176,8 @@ When either trigger fires:
    one(s). Do this **autonomously** — no pause for user approval; this exists to keep the outer loop
    unattended.
 4. **Close the original**, with `gx tickets set <addr> --iteration-status finished` and a body note
-   of the token count from the last budget check (e.g. `Tokens used: ~85K`) — so it can be matched
-   against the ticket's `expected_context_window` later. (`actual_context_window` itself is
+   of the **work** count from the last budget check (e.g. `Tokens used: ~40K`) — so it can be
+   matched against the ticket's `expected_context_window` later. (`actual_context_window` itself is
    gx-written at cherry-pick time, not by the agent; so is the merge that sets `status: done` — the report can
    only start a merge, never conclude one, gx's own commit count decides that.) Nothing about the
    new tickets is recorded on the original; their own `parent` is the whole edge. If step 1 had
