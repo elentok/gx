@@ -218,6 +218,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"follow-up", "gx-follow-up/SKILL.md", []string{"search the candidates for that test name first"}},
 		{"follow-up open cap", "gx-follow-up/SKILL.md", []string{"at most 10 per query", "`--all`"}},
+		{"tracker old addresses", "gx-tracker-follow-ups.md", []string{
+			"**Old addresses**: reads follow", "writes refuse and name the new address", "never reused",
+		}},
 		{"resolving-merge-conflicts full hunks", "gx-resolving-merge-conflicts/SKILL.md", []string{"ours, base, theirs", "line numbers", "no extra Read"}},
 		{"code-review bundle stdout", "gx-code-review/SKILL.md", []string{"`bundle:`", "`index:`", "`merge-base:`", "commit count"}},
 		{"follow-up seen again", "gx-follow-up/SKILL.md", []string{"gx tickets section --append <addr> Evidence -"}},

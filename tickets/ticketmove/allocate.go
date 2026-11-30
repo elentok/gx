@@ -125,12 +125,12 @@ var parentIDRe = regexp.MustCompile(`^(\d{2,})([a-z]?)(\d*)$`)
 // "12b1"): the next number under that letter, "12b1" then "12b2" — both
 // spellings of the same lettered ancestor converge on the same next ID.
 //
-// An id in the one-offs epic also skips every id the project has spent (see
-// spentOneOffs), which is read from disk.
+// An id in the one-offs or follow-ups epic also skips every id the project has
+// spent (see spentIDs), which is read from disk.
 func NextTicketID(epic tickets.Epic, parent string) (string, error) {
 	existing := epic.Tickets
-	if epic.Name == tickets.OneOffsEpic && epic.Path != "" {
-		spent, err := spentOneOffs(filepath.Dir(epic.Path))
+	if (epic.Name == tickets.OneOffsEpic || epic.Name == tickets.FollowUpsEpic) && epic.Path != "" {
+		spent, err := spentIDs(filepath.Dir(epic.Path), epic.Name)
 		if err != nil {
 			return "", err
 		}
@@ -246,26 +246,43 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 	return max + 1
 }
 
-// spentOneOffs is the one-off ids the project has spent outside the live
-// one-offs epic, as tickets carrying only Identifier and Number: the own id of an
-// archived or aged-out ticket, and every one-off address a ticket of any epic
-// names as an earlier one. An address stays answerable after its ticket moved,
-// so it is never reused.
-func spentOneOffs(projectDir string) ([]tickets.Ticket, error) {
-	epics, err := tickets.Load(projectDir)
+// spentIDs is the ids of epicName (one-offs or follow-ups) the project has
+// spent outside that live epic, as tickets carrying at least Identifier and
+// Number: every address in epicName that a live, archived or aged-out ticket
+// names as an earlier one, and the own id of a ticket that left under its own
+// number. For one-offs those are the one-offs archive and the aged-out
+// tickets; for follow-ups only an archived follow-ups epic, since
+// follow-ups-archived numbers its tickets itself. An address stays answerable
+// after its ticket moved, so it is never reused.
+func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
+	live, err := tickets.Load(projectDir)
 	if err != nil {
-		return nil, fmt.Errorf("reading spent one-off numbers: %w", err)
+		return nil, fmt.Errorf("reading spent %s numbers: %w", epicName, err)
+	}
+	archived, err := tickets.LoadArchived(projectDir)
+	if err != nil {
+		return nil, fmt.Errorf("reading archived %s numbers: %w", epicName, err)
 	}
 	agedOut, err := tickets.ListAgedOut(projectDir)
 	if err != nil {
-		return nil, fmt.Errorf("reading aged-out one-off numbers: %w", err)
+		return nil, fmt.Errorf("reading aged-out %s numbers: %w", epicName, err)
 	}
 	var spent, named []tickets.Ticket
 	for _, a := range agedOut {
-		spent = append(spent, a.Ticket)
+		if epicName == tickets.OneOffsEpic {
+			spent = append(spent, a.Ticket)
+		} else {
+			named = append(named, a.Ticket)
+		}
 	}
-	for _, e := range epics {
-		if e.Name == tickets.ArchivedOneOffsEpic {
+	for _, e := range live {
+		if epicName == tickets.OneOffsEpic && e.Name == tickets.ArchivedOneOffsEpic {
+			spent = append(spent, e.Tickets...)
+		}
+		named = append(named, e.Tickets...)
+	}
+	for _, e := range archived {
+		if epicName == tickets.FollowUpsEpic && e.Name == tickets.FollowUpsEpic {
 			spent = append(spent, e.Tickets...)
 		}
 		named = append(named, e.Tickets...)
@@ -273,13 +290,13 @@ func spentOneOffs(projectDir string) ([]tickets.Ticket, error) {
 	for _, t := range slices.Concat(spent, named) {
 		for _, address := range tickets.NamedAddresses(t) {
 			a, err := tickets.ParseAddress(address, tickets.AddressContext{})
-			if err != nil || a.Epic != tickets.OneOffsEpic {
+			if err != nil || a.Epic != epicName {
 				continue
 			}
 			if m := parentIDRe.FindStringSubmatch(a.ID); m != nil {
 				n, err := strconv.Atoi(m[1])
 				if err != nil {
-					return nil, fmt.Errorf("one-off number in %s: %w", address, err)
+					return nil, fmt.Errorf("ticket number in %s: %w", address, err)
 				}
 				spent = append(spent, tickets.Ticket{Identifier: a.ID, Number: n})
 			}

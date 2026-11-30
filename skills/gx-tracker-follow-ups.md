@@ -42,6 +42,9 @@ here rather than restating it. The filing procedure lives in the
   `cancelled` follow-up into the archive, keeping its status; a cancelled one with no `## Resolution`
   gets one recording its original address. Old run-log lines, trailers and branch names keep the
   old address; the Resolution records it.
+- **Old addresses**: reads follow an old follow-up address or an old dated-epic address. A live
+  ticket that holds the address is shown and the others are noted; otherwise the candidates are
+  listed; writes refuse and name the new address. Follow-up numbers are never reused.
 
 ## Triage record
 

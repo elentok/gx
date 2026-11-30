@@ -352,6 +352,7 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 		frontmatter, body, want          string
 		live, agedSource, agedID, agedFM string
 		movedFM, movedBody, parent       string
+		dotArchiveFM                     string
 	}
 	for name, c := range map[string]tc{
 		"archived id":           {want: "08"},
@@ -369,6 +370,7 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 		"aged-out child":        {agedSource: tickets.OneOffsEpic, agedID: "02a", parent: "02", want: "02b"},
 		"moved child":           {movedFM: "original_address: p:one-offs/02b\n", parent: "02", want: "02c"},
 		"aged-out grandchild":   {agedSource: tickets.OneOffsEpic, agedID: "02a1", parent: "02a", want: "02a2"},
+		"dot-archive address":   {dotArchiveFM: "original_address: p:one-offs/68\n", want: "69"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -380,14 +382,52 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 			}
 			tickettest.WriteFile(t, filepath.Join(root, "other", "issues", "01-moved.md"),
 				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.movedFM+"---\n\n"+c.movedBody)
-			epic, unlock, err := LoadLockedEpic(filepath.Join(root, tickets.OneOffsEpic))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer unlock()
-			if got, err := NextTicketID(*epic, c.parent); err != nil || got != c.want {
-				t.Fatalf("NextTicketID = %q, %v; want %q", got, err, c.want)
-			}
+			tickettest.WriteFile(t, filepath.Join(tickets.ArchiveDir(root), "old", "issues", "01-moved.md"),
+				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.dotArchiveFM+"---\n")
+			assertNextTicketID(t, filepath.Join(root, tickets.OneOffsEpic), c.parent, c.want)
 		})
+	}
+}
+
+// A follow-up number stays spent after its ticket left the live epic.
+// follow-ups-archived numbers its own tickets, so only the addresses its
+// tickets name count.
+func TestNextTicketID_FollowUpsSkipsSpentIDs(t *testing.T) {
+	dotArchive := tickets.ArchiveDir("")
+	type tc struct {
+		epic, id, frontmatter, body, parent, want string
+	}
+	for name, c := range map[string]tc{
+		"archived original field":  {epic: tickets.ArchivedFollowUpsEpic, id: "07", frontmatter: "original_address: p:follow-ups/53\n", want: "54"},
+		"archived resolution line": {epic: tickets.ArchivedFollowUpsEpic, id: "07", body: "## Resolution\n\n- original: p:follow-ups/60\n", want: "61"},
+		"archived own id":          {epic: tickets.ArchivedFollowUpsEpic, id: "07", want: "03"},
+		"moved to other epic":      {epic: "other", id: "01", frontmatter: "original_address: p:follow-ups/65\n", want: "66"},
+		"dot-archive address":      {epic: filepath.Join(dotArchive, "old"), id: "01", frontmatter: "original_address: p:follow-ups/70\n", want: "71"},
+		"dot-archive resolution":   {epic: filepath.Join(dotArchive, "old"), id: "01", body: "## Resolution\n\n- original: p:follow-ups/72\n", want: "73"},
+		"dot-archive follow-up":    {epic: filepath.Join(dotArchive, tickets.FollowUpsEpic), id: "80", want: "81"},
+		"dot-archive archived id":  {epic: filepath.Join(dotArchive, tickets.ArchivedFollowUpsEpic), id: "90", want: "03"},
+		"one-off address":          {epic: "other", id: "01", frontmatter: "original_address: p:one-offs/50\n", want: "03"},
+		"archived child":           {epic: tickets.ArchivedFollowUpsEpic, id: "07", frontmatter: "original_address: p:follow-ups/02a\n", parent: "02", want: "02b"},
+		"dot-archive child":        {epic: filepath.Join(dotArchive, tickets.FollowUpsEpic), id: "02a", parent: "02", want: "02b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			tickettest.WriteFile(t, filepath.Join(root, tickets.FollowUpsEpic, "issues", "02-live.md"), "---\nid: \"02\"\nstatus: draft\ntype: research\n---\n")
+			tickettest.WriteFile(t, filepath.Join(root, c.epic, "issues", c.id+"-old.md"),
+				"---\nid: \""+c.id+"\"\nstatus: done\ntype: research\n"+c.frontmatter+"---\n\n"+c.body)
+			assertNextTicketID(t, filepath.Join(root, tickets.FollowUpsEpic), c.parent, c.want)
+		})
+	}
+}
+
+func assertNextTicketID(t *testing.T, epicPath, parent, want string) {
+	t.Helper()
+	epic, unlock, err := LoadLockedEpic(epicPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	if got, err := NextTicketID(*epic, parent); err != nil || got != want {
+		t.Fatalf("NextTicketID = %q, %v; want %q", got, err, want)
 	}
 }
