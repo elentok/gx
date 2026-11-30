@@ -481,8 +481,6 @@ implementation list.
 
 (Or, when no automated seam applies: `none — <rationale>`.)
 
-If the implementing agent drops or changes a seam named here, it must log that under `## Spec deviations`, with the reason.
-For a ticket that changes gx CLI code, write its Run lines as `go run . <cmd>`: the installed `gx` is stale.
 A Run line or acceptance criterion never acts on the live server (restart, stop, start, queue or any
 other server write). Name a fixture server, or leave the step out: tests cover it.
 
@@ -511,6 +509,8 @@ part has no `## Mock check`. A fix ticket for a look or layout finding also gets
 ```
 
 </ticket-template>
+
+**gx CLI Run lines.** In the gx repo, a gx CLI ticket's Run lines say `go run . <cmd>`: the installed `gx` is stale.
 
 **Flake and timeout tickets** follow [gx-flake-tickets](../gx-flake-tickets.md): the acceptance
 criterion names one exact `-run '^TestX$'` and one `-count`.

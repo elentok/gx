@@ -243,6 +243,26 @@ func TestSectionReadUsesTicketsFlag(t *testing.T) {
 		`gx tickets show <epic> --section "Spec deviations"`, "--tickets", "hand-built `sed` or `head` loops over")
 }
 
+// Everything inside the template is copied into ticket bodies, so notes for the
+// ticket author must stay outside it.
+func TestTicketTemplateHoldsNoAuthorNotes(t *testing.T) {
+	text := readFile(t, "gx-to-tickets/SKILL.md")
+	_, rest, opened := strings.Cut(text, "\n<ticket-template>\n")
+	template, after, closed := strings.Cut(rest, "\n</ticket-template>\n")
+	if !opened || !closed {
+		t.Fatal("gx-to-tickets/SKILL.md has no <ticket-template> block")
+	}
+	template = normalizeSpace(template)
+	for _, bad := range []string{"go run", "drops or changes a seam"} {
+		if strings.Contains(template, bad) {
+			t.Errorf("ticket template holds %q", bad)
+		}
+	}
+	if !strings.Contains(after, "go run .") {
+		t.Error(`no "go run ." rule after </ticket-template>`)
+	}
+}
+
 func TestCheckRulesAbsences(t *testing.T) {
 	cases := []struct {
 		name   string
