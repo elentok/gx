@@ -131,6 +131,19 @@ func TestMarks_QueueAndDesignAgentsShowNone(t *testing.T) {
 	}
 }
 
+func TestMarks_TriageAgentShowsNoneAndAnUnboldName(t *testing.T) {
+	icons := ui.IconSet{Unread: "U", SuggestedAction: "A"}
+	triage := wire.SessionInfo{Name: "triage", Flow: "triage",
+		Status: wire.SessionStatus{State: wire.SessionBlocked},
+		Unread: wire.SessionUnread{Unread: true}, Actionable: wire.SessionActionable{Reason: "blocked"}}
+	if got := strings.TrimSpace(ansi.Strip(agentstyle.Marks(triage, icons))); got != "" {
+		t.Errorf("triage marks = %q, want none", got)
+	}
+	if got, want := sessionLabel(triage, icons), agentstyle.NameRead.Render("triage"); got != want {
+		t.Errorf("triage label = %q, want the read style %q", got, want)
+	}
+}
+
 func TestSidebar_GroupsByProjectInCreationOrder(t *testing.T) {
 	m := sidebarModel(t, false, fixtureSessions(), 70, 14)
 	var names []string

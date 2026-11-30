@@ -94,6 +94,18 @@ func TestLeader_UFallsBackToUnread(t *testing.T) {
 	}
 }
 
+func TestLeader_USkipsQueueDesignAndTriageMarks(t *testing.T) {
+	m := newTestModel(&fakeSessionClient{}, ui.Settings{})
+	m.sidebar.showQueue, m.sidebar.showDesign = true, true
+	m = withState(t, m, &viewmodel.State{Sessions: append([]wire.SessionInfo{
+		{ID: "a", Project: "gx", Status: idleStatus},
+	}, unmarkedSessions()...)}, tabapi.ServerLinkUp)
+	m, _ = leaderThen(t, m, letter("u"))
+	if m.selectedID() != "a" {
+		t.Fatalf("leader u selected %q, want to stay on a", m.selectedID())
+	}
+}
+
 func TestSidebar_PlainUGoesToAttention(t *testing.T) {
 	m := press(t, attentionModel(t), "u")
 	if m.selectedID() != "c" {

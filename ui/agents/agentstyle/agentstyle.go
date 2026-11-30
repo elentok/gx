@@ -114,23 +114,14 @@ func DisplayName(s wire.SessionInfo) string {
 	return s.ID
 }
 
-// IsActionable: a Blocked session always waits on the person, with or
-// without a recorded reason.
-func IsActionable(s wire.SessionInfo) bool {
-	return s.Actionable.Reason != "" || s.Status.State == wire.SessionBlocked
-}
-
-// Marks fills the Unread and Actionable slots; Queue and Design agents leave
-// them blank, their status mark is all a row shows.
+// Marks fills the Unread and Actionable slots; Queue, Design and Triage agents
+// leave them blank, their status mark is all a row shows.
 func Marks(s wire.SessionInfo, icons ui.IconSet) string {
 	unread, actionable := " ", " "
-	if s.Queue || s.Design {
-		return unread + " " + actionable + " "
-	}
-	if s.Unread.Unread {
+	if s.HasAttentionMarks() && s.ShowsUnread() {
 		unread = UnreadMark.Render(icons.Unread)
 	}
-	if IsActionable(s) {
+	if s.IsActionable() {
 		actionable = Actionable.Render(icons.SuggestedAction)
 	}
 	return unread + " " + actionable + " "

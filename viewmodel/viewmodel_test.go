@@ -114,9 +114,12 @@ func TestActionableCount(t *testing.T) {
 		{ID: "fix-gx:m/01", Actionable: wire.SessionActionable{Reason: "blocked"}},
 		{ID: "d", Design: true, Actionable: wire.SessionActionable{Reason: "review"}},
 		{ID: "q", Queue: true, Actionable: wire.SessionActionable{Reason: "blocked"}},
+		{ID: "t", Flow: "triage", Actionable: wire.SessionActionable{Reason: "review"}},
+		{ID: "e", Status: wire.SessionStatus{State: wire.SessionBlocked}},
+		{ID: "f", Status: wire.SessionStatus{State: wire.SessionBlocked}},
 	}})
-	if got := s.ActionableCount(); got != 3 {
-		t.Fatalf("ActionableCount = %d, want 3 (Design and Queue agents excluded)", got)
+	if got := s.ActionableCount(); got != 5 {
+		t.Fatalf("ActionableCount = %d, want 5 (Queue, Design and Triage excluded, Blocked counted)", got)
 	}
 	if got := (viewmodel.State{}).ActionableCount(); got != 0 {
 		t.Fatalf("empty ActionableCount = %d, want 0", got)

@@ -10,7 +10,6 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/ui"
-	"github.com/elentok/gx/ui/agents/agentstyle"
 	"github.com/elentok/gx/ui/agents/jump"
 	"github.com/elentok/gx/ui/agents/terminal"
 	"github.com/elentok/gx/ui/help"
@@ -241,8 +240,8 @@ func nextNeedingAttention(sessions []wire.SessionInfo, cursor int) int {
 // Actionable, or failing that Unread; -1 when there is none.
 func attentionFrom(sessions []wire.SessionInfo, start int) int {
 	for _, needs := range []func(wire.SessionInfo) bool{
-		agentstyle.IsActionable,
-		func(s wire.SessionInfo) bool { return s.Unread.Unread },
+		wire.SessionInfo.IsActionable,
+		wire.SessionInfo.ShowsUnread,
 	} {
 		for step := range len(sessions) {
 			i := (start + step) % len(sessions)

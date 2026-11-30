@@ -14,6 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/elentok/gx/ui"
+	"github.com/elentok/gx/ui/agents/agentstyle"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files")
@@ -120,6 +121,17 @@ func TestJump_AttentionOrderBucketsAreStable(t *testing.T) {
 	}
 	if !strings.Contains(h.plainView(), "attention · 7/7") {
 		t.Fatalf("border missing the order and count:\n%s", h.plainView())
+	}
+}
+
+func TestJump_TriageRanksWithTheRestAndKeepsAnUnboldName(t *testing.T) {
+	h := newHarness(t)
+	h.c.Sessions[3].Flow = "triage" // s4, Blocked and Unread
+	if got := h.ids(); got != "s2 s1 s3 s4 s5 s6 s7" {
+		t.Fatalf("attention order = %q", got)
+	}
+	if row := h.p.row(h.c, h.c.Sessions[3], 100); !strings.Contains(row, agentstyle.NameRead.Render("review")) {
+		t.Fatalf("triage row name is not in the read style: %q", row)
 	}
 }
 

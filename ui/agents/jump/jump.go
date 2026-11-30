@@ -73,13 +73,11 @@ func (j *Popup) Matches(c Ctx) []int {
 	return out
 }
 
-// attentionBucket never ranks a Queue or Design agent as actionable, as their
-// rows carry no Actionable mark.
 func attentionBucket(s wire.SessionInfo) int {
 	switch {
-	case !s.Queue && !s.Design && agentstyle.IsActionable(s):
+	case s.IsActionable():
 		return 0
-	case s.Unread.Unread:
+	case s.ShowsUnread():
 		return 1
 	}
 	return 2
@@ -170,7 +168,7 @@ func (j *Popup) Render(c Ctx) string {
 func (j *Popup) row(c Ctx, s wire.SessionInfo, w int) string {
 	icons := ui.Icons(c.Settings.UseNerdFontIcons)
 	style := agentstyle.NameRead
-	if s.Unread.Unread {
+	if s.ShowsUnread() {
 		style = agentstyle.NameUnread
 	}
 	since := ""

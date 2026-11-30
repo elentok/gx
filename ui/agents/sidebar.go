@@ -220,7 +220,7 @@ func headerColors(active bool) (title, bg color.Color) {
 // while a background task runs, and the Session ticket.
 func sessionLabel(s wire.SessionInfo, icons ui.IconSet) string {
 	style := agentstyle.NameRead
-	if s.Unread.Unread {
+	if s.ShowsUnread() {
 		style = agentstyle.NameUnread
 	}
 	label := style.Render(agentstyle.DisplayName(s))

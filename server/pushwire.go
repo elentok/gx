@@ -8,21 +8,16 @@ import (
 	"github.com/elentok/gx/server/webauth"
 	"github.com/elentok/gx/server/webpush"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
 
 const pushClientTimeout = 15 * time.Second
 
 // badgeCount is the app icon badge: Actionable sessions plus Paused tickets.
-// The session rule must match isActionable in webui/src/agents/rules.ts, so the
-// badge and the top-bar count agree. Both run the cases in
-// server/wire/testdata/badge_cases.json.
 func badgeCount(sessions []wire.SessionInfo, ts []wire.TicketInfo) int {
 	n := 0
 	for _, s := range sessions {
-		attention := !s.Queue && !s.Design && s.Flow != string(tickets.FlowTriage)
-		if attention && (s.Actionable.Reason != "" || s.Status.State == wire.SessionBlocked) {
+		if s.IsActionable() {
 			n++
 		}
 	}

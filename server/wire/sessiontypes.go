@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // ModelVersion is a parsed model version.
@@ -42,6 +43,27 @@ type SessionModelsResponse struct {
 	DefaultModel string `json:"default_model"`
 	// DefaultEffort is that model's default effort; empty when the harness does not say.
 	DefaultEffort string `json:"default_effort"`
+}
+
+// HasAttentionMarks is false for Queue, Design and Triage agents: their rows
+// carry only a status mark. Must match hasAttentionMarks in
+// webui/src/agents/rules.ts.
+func (s SessionInfo) HasAttentionMarks() bool {
+	return !s.Queue && !s.Design && s.Flow != string(schema.FlowTriage)
+}
+
+// IsActionable is what the Actionable mark, the counts and the app icon badge
+// all ask. A Blocked session always waits on the person, with or without a
+// recorded reason. Must match isActionable in webui/src/agents/rules.ts; both
+// run the cases in testdata/badge_cases.json.
+func (s SessionInfo) IsActionable() bool {
+	return s.HasAttentionMarks() && (s.Actionable.Reason != "" || s.Status.State == SessionBlocked)
+}
+
+// ShowsUnread is false for a Triage agent. Unlike isUnread in the web UI it
+// stays true for a Queue agent.
+func (s SessionInfo) ShowsUnread() bool {
+	return s.Unread.Unread && s.Flow != string(schema.FlowTriage)
 }
 
 // SessionInfo is an interactive session on the wire: everything the Agents

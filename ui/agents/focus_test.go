@@ -100,6 +100,25 @@ func TestFocus_OpensOnUnreadWithNothingActionable(t *testing.T) {
 	assertFocus(t, m, true, "b")
 }
 
+// unmarkedSessions are Blocked Queue, Design and Triage agents, and an Unread
+// Triage one: none of them needs attention.
+func unmarkedSessions() []wire.SessionInfo {
+	blocked := wire.SessionStatus{State: wire.SessionBlocked}
+	return []wire.SessionInfo{
+		{ID: "queue", Project: "gx", Status: blocked, Queue: true},
+		{ID: "design", Project: "gx", Status: blocked, Design: true, Flow: "design"},
+		{ID: "triage", Project: "gx", Status: blocked, Flow: "triage"},
+		{ID: "triage-unread", Project: "gx", Status: idleStatus, Flow: "triage",
+			Unread: wire.SessionUnread{Unread: true}},
+	}
+}
+
+func TestFocus_OpensOnTheSidebarWithOnlyUnmarkedAgents(t *testing.T) {
+	sessions := append([]wire.SessionInfo{{ID: "a", Project: "gx", Status: idleStatus}}, unmarkedSessions()...)
+	m := openedModel(t, &fakeSessionClient{}, "", sessions...)
+	assertFocus(t, m, false, "a")
+}
+
 func TestFocus_OpensOnTheSidebarWithNothingNeedingAttention(t *testing.T) {
 	m := openedModel(t, &fakeSessionClient{}, "", attentionSessions()[0])
 	assertFocus(t, m, false, "a")

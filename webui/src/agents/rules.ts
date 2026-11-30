@@ -20,8 +20,8 @@ export const isUnread = (s: SessionInfo) => hasUnreadMark(s) && s.unread.unread
 
 /**
  * A Blocked session always waits on the person, with or without a recorded reason.
- * Must match badgeCount in server/pushwire.go (the app icon badge). Both run the
- * cases in server/wire/testdata/badge_cases.json.
+ * Must match SessionInfo.IsActionable in server/wire (the app icon badge and the
+ * TUI). Both run the cases in server/wire/testdata/badge_cases.json.
  */
 export const isActionable = (s: SessionInfo) =>
   hasAttentionMarks(s) && (!!s.actionable.reason || s.status.state === SessionBlocked)
