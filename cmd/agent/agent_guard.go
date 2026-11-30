@@ -107,7 +107,8 @@ func withoutQuotedText(command string) string {
 // guardBashCommand returns why command must not run, or "" when it may.
 // It blocks the ways agents edit files that bypass Edit's staleness check
 // (sed -i, heredocs redirected into a file, interpreter heredoc scripts), and
-// commands that waste a run: a piped gx brief and the pnpm e2e script.
+// commands that waste a run: a piped gx brief, the pnpm e2e script and an rm
+// that stops for a permission prompt.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
 }
@@ -122,6 +123,8 @@ func guardBashReason(command, editTool string) string {
 		return "gx brief and gx check already print the result and the log path, so no extra pipe is needed. A pipe into tail, head or cut hides the exit code and the log path. Run the command again without the pipe."
 	case pnpmE2E.MatchString(withoutQuotedText(withoutHeredocBodies(command))):
 		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
+	case rmOnVariablePath(command):
+		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):

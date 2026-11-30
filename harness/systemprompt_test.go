@@ -161,7 +161,7 @@ func TestGXShellSentence_ReachesLoopPromptsOnly(t *testing.T) {
 	if strings.ContainsAny(harness.GXShellSentence, "\r\n") {
 		t.Error("GXShellSentence contains a newline")
 	}
-	for _, want := range []string{"gx brief", "gx check", "sed -i"} {
+	for _, want := range []string{"gx brief", "gx check", "sed -i", `"${VAR:?}"`} {
 		if !strings.Contains(harness.GXShellSentence, want) {
 			t.Errorf("GXShellSentence lacks %q", want)
 		}

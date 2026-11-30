@@ -88,6 +88,67 @@ func TestGuardBashCommand_PnpmE2EScriptIsRefused(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_RmOnVariablePath(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`rm $S/*.png`, true},
+		{`rm ${S}/a.png`, true},
+		{`rm "$S/a.png"`, true},
+		{`rm "${S}/a.png"`, true},
+		{`rm "$S"/*.png`, true},
+		{`rm -rf -- $OUT_DIR/x`, true},
+		{`rm -f a.png $S/b.png`, true},
+		{`cd x; rm $S/a`, true},
+		{`cd x && rm $S/a`, true},
+		{`ls | rm $S/a`, true},
+		{"cd x\nrm $S/a", true},
+		{"rm -f a \\\n  $S/b", true},
+		{`rm -f 2>&1 $S/a`, true},
+		{`(rm $S/a)`, true},
+		{`if true; then rm $S/a; fi`, true},
+		{`X=1 sudo rm $S/a`, true},
+		{"# don't keep these\nrm $S/a", true},
+		{"cat <<'EOF'\nit's text\nEOF\nrm $S/a", true},
+
+		{`rm "${S:?}"/*.png`, false},
+		{`rm -rf "${S:?scratch dir is unset}/a"`, false},
+		{`rm ${S:?}/a`, false},
+		{`rm '$S/a'`, false},
+		{`rm \$S/a`, false},
+		{`rm /tmp/x/a.png build/$NAME`, false},
+		{`rm "$FILE"`, false},
+		{`ls $S/a && rm a.png`, false},
+		{`rm a.png; ls $S/a`, false},
+		{`rg 'rm $S/' .`, false},
+		{`rg -e rm $S/a`, false},
+		{`git commit -m "refuse x; rm $S/a"`, false},
+		{`echo done # rm $S/a`, false},
+		{"gx tickets section 1/2 Notes - <<'EOF'\nrm $S/a\nEOF", false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Parallel()
+			for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+				got := guardBashReason(tc.command, editTool)
+				if !tc.blocked {
+					if got != "" {
+						t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+					}
+					continue
+				}
+				if !strings.Contains(got, `"${VAR:?}"`) {
+					t.Errorf("guardBashReason(%q) = %q, want the ${VAR:?} suggestion", tc.command, got)
+				}
+				if strings.Contains(got, editTool) {
+					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGuardBashCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
