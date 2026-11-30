@@ -1,37 +1,37 @@
-package chat
+package livereads
 
 import (
 	"fmt"
 	"net/http"
-	"strings"
 
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/agentrunner/codexui"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
 // permissionRead serves GET /v1/sessions/permission?session=<id>.
-func (c *Chat) permissionRead(w http.ResponseWriter, r *http.Request) {
+func (l *Reads) permissionRead(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("session")
-	res, out, err := c.readPermission(id)
+	res, out, err := l.readPermission(id)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	if res.Refused {
-		WriteRefusal(w, res)
+		chat.WriteRefusal(w, res)
 		return
 	}
 	wire.WriteJSON(w, out)
 }
 
-func (c *Chat) readPermission(id string) (wire.SessionResult, wire.SessionPermissionResponse, error) {
+func (l *Reads) readPermission(id string) (wire.SessionResult, wire.SessionPermissionResponse, error) {
 	var out wire.SessionPermissionResponse
 	if res, ok := QueueAgentRefusal(id); ok {
 		return res, out, nil
 	}
-	dir, meta, res, err := c.src.SessionDir(id)
+	dir, meta, res, err := l.src.SessionDir(id)
 	if res.Refused || err != nil {
 		return res, out, err
 	}
@@ -54,18 +54,14 @@ func permissionFromScreen(h string, rows []string) wire.SessionPermissionRespons
 		if !d.Approvable {
 			return unreadable
 		}
-		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPrompt, Text: joinDialogText(d.Header, d.Body), RequestID: d.ID}
+		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPrompt, Text: chat.JoinDialogText(d.Header, d.Body), RequestID: d.ID}
 	}
 	v := claudeui.ReadDialog(rows)
 	switch v.Kind {
 	case claudeui.DialogPermission:
-		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPrompt, Text: joinDialogText(v.Header, v.Body), RequestID: v.ID}
+		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPrompt, Text: chat.JoinDialogText(v.Header, v.Body), RequestID: v.ID}
 	case claudeui.DialogPlan:
-		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPlan, Text: joinDialogText(v.Header, v.Body), RequestID: v.ID}
+		return wire.SessionPermissionResponse{Kind: wire.PermissionKindPlan, Text: chat.JoinDialogText(v.Header, v.Body), RequestID: v.ID}
 	}
 	return unreadable
-}
-
-func joinDialogText(header, body string) string {
-	return strings.TrimSpace(header + "\n" + body)
 }

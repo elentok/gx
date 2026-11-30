@@ -53,6 +53,7 @@ import (
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/sessions/fixagent"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/sessions/startdesign"
@@ -110,8 +111,10 @@ type Server struct {
 	schedState  *schedules.State
 	schedRunner *schedules.Scheduler
 	schedules   *schedules.Schedules
-	// sessionChat reads the sessions' transcripts, commands, permissions and screens.
+	// sessionChat reads the sessions' transcripts; liveReads reads their
+	// commands, permissions and screens.
 	sessionChat *chat.Chat
+	liveReads   *livereads.Reads
 	// diffDirs caches which session directories can show a diff; the session
 	// Manager and the Queue's agent rows share it.
 	diffDirs *diffdir.Checker
@@ -539,15 +542,14 @@ func New(cfg Config) (*Server, error) {
 		},
 		WorktreeDir: s.projects.WorktreeDir, GOOS: cfg.TipsGOOS, Extra: cfg.TipsExtra,
 	})
-	s.sessionChat = chat.New(chat.Deps{
-		Config: chat.Config{
-			TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
-			StallThreshold: cfg.StallThreshold, CommandListAge: cfg.CommandListAge,
-			Env: cfg.Env, StateDir: cfg.StateDir,
-		},
-		Source: chatSource{s}, Log: log,
-	})
-	// The Manager copies projects, harness and sessionChat, so it comes after them.
+	chatCfg := chat.Config{
+		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
+		StallThreshold: cfg.StallThreshold, CommandListAge: cfg.CommandListAge,
+		Env: cfg.Env, StateDir: cfg.StateDir,
+	}
+	s.sessionChat = chat.New(chat.Deps{Config: chatCfg, Source: chatSource{s}, Log: log})
+	s.liveReads = livereads.New(livereads.Deps{Config: chatCfg, Source: chatSource{s}, Chat: s.sessionChat})
+	// The Manager copies projects, harness, sessionChat and liveReads, so it comes after them.
 	s.draftHistory = drafthistory.New(cfg.StateDir)
 	s.designs = designs.New(s.designsDeps())
 	s.designs.Startup()

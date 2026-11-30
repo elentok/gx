@@ -1,4 +1,4 @@
-package chat
+package livereads
 
 import (
 	"fmt"
@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -30,7 +31,7 @@ func QueueAgentRefusal(id string) (res wire.SessionResult, ok bool) {
 // DialLive dials the holder of a session whose status meets need, or refuses.
 func DialLive(id, dir string, st wire.SessionStatus, need Need) (*holder.HolderClient, wire.SessionResult) {
 	switch {
-	case !AcceptsKeys(st.State):
+	case !chat.AcceptsKeys(st.State):
 		return nil, refuse(wire.ReasonSessionNotLive, fmt.Sprintf("session %s is %s", id, st.State))
 	case need == NeedBlocked && st.State != wire.SessionBlocked:
 		return nil, refuse(wire.ReasonNotBlocked, fmt.Sprintf("session %s is %s, not blocked", id, st.State))

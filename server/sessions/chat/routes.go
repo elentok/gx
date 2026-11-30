@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"github.com/elentok/gx/server/wire"
@@ -16,8 +17,17 @@ func Routes(get func() *Chat) []wire.Route {
 		{Pattern: "GET /v1/sessions/chat", Web: wire.WebRead, Handler: read((*Chat).read)},
 		{Pattern: "GET /v1/sessions/chat/archive", Web: wire.WebRead, Handler: read((*Chat).archiveRead)},
 		{Pattern: "GET /v1/sessions/transcript", Handler: read((*Chat).transcriptRead)},
-		{Pattern: "GET /v1/sessions/screen", Web: wire.WebRead, Handler: read((*Chat).screenRead)},
-		{Pattern: "GET /v1/sessions/commands", Web: wire.WebRead, Handler: read((*Chat).commandsRead)},
-		{Pattern: "GET /v1/sessions/permission", Web: wire.WebRead, Handler: read((*Chat).permissionRead)},
 	}
+}
+
+// WriteRefusal answers with the refusal as JSON under a 4xx status, so a
+// caller can read its reason.
+func WriteRefusal(w http.ResponseWriter, res wire.SessionResult) {
+	status := http.StatusBadRequest
+	if res.Reason == wire.ReasonSessionUnknown {
+		status = http.StatusNotFound
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(res)
 }

@@ -74,7 +74,7 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	}
 	if !ref.Epic.IsMap {
 		d.Stats = s.detailStats(ref)
-		_, d.HasScreen = s.Chat.TicketPtyDir(ref.Addr)
+		_, d.HasScreen = s.Screens.TicketPtyDir(ref.Addr)
 		var writtenAt time.Time
 		if t.Status == schema.StatusCancelled {
 			writtenAt = ticketWrittenAt(ref.Ticket.Path)

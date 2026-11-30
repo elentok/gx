@@ -141,7 +141,7 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 		return nil
 	}
 	q := wire.QuestionCardQuestion{
-		Kind: "options", Title: v.Question, Body: joinDialogText(v.Header, v.Body),
+		Kind: "options", Title: v.Question, Body: JoinDialogText(v.Header, v.Body),
 	}
 	for i, o := range v.Options {
 		q.Options = append(q.Options, wire.QuestionCardOption{ID: strconv.Itoa(i + 1), Label: o, Text: v.Kind == claudeui.DialogPlan && o == TextRowLabel})
@@ -161,6 +161,11 @@ func PermissionCard(rows []string, turn int, home string) []wire.QuestionCard {
 		DialogID:  v.ID,
 		Questions: []wire.QuestionCardQuestion{q},
 	}}
+}
+
+// JoinDialogText is a dialog's header and body as one text.
+func JoinDialogText(header, body string) string {
+	return strings.TrimSpace(header + "\n" + body)
 }
 
 // planBlock is the screen text from the "Ready to code?" title down, which

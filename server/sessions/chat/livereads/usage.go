@@ -1,4 +1,4 @@
-package chat
+package livereads
 
 import (
 	"path/filepath"
@@ -7,19 +7,19 @@ import (
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/transcript"
 )
 
 // ConversationUsage returns request input and cumulative usage. Each transcript,
 // including each Claude subagent, is cached independently by size and mtime.
-func (c *Chat) ConversationUsage(m Meta) *wire.SessionUsage {
-	path, _, ok := c.Transcript(m.ID, m)
+func (l *Reads) ConversationUsage(m chat.Meta) *wire.SessionUsage {
+	path, _, ok := l.chat.Transcript(m.ID, m)
 	if !ok {
 		return nil
 	}
 	if m.Harness == string(harness.Codex) {
-		usage, err := c.codexTotals.Read(path, codexsession.ReadContextUsage)
+		usage, err := l.codexTotals.Read(path, codexsession.ReadContextUsage)
 		if err != nil || usage.Total.Total == 0 {
 			return nil
 		}
@@ -44,14 +44,11 @@ func (c *Chat) ConversationUsage(m Meta) *wire.SessionUsage {
 	if m.Harness != string(harness.Claude) {
 		return nil
 	}
-	current, err := c.reportedUsage.Read(path, func(p string) (transcript.Usage, error) {
-		usage, _, err := transcript.LastAssistantReading(p)
-		return usage, err
-	})
+	current, err := l.chat.ReportedUsage(path)
 	if err != nil {
 		return nil
 	}
-	main, err := c.claudeTotals.Read(path, metrics.ReadTranscriptFileUsage)
+	main, err := l.claudeTotals.Read(path, metrics.ReadTranscriptFileUsage)
 	if err != nil {
 		return nil
 	}
@@ -61,7 +58,7 @@ func (c *Chat) ConversationUsage(m Meta) *wire.SessionUsage {
 		return nil
 	}
 	for _, file := range files {
-		sub, err := c.claudeTotals.Read(file, metrics.ReadTranscriptFileUsage)
+		sub, err := l.claudeTotals.Read(file, metrics.ReadTranscriptFileUsage)
 		if err != nil {
 			return nil
 		}

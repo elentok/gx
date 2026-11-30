@@ -16,8 +16,8 @@ type EpicViews interface {
 	FillViewDiff(d *wire.ViewDiff, project string, all []tickets.Epic, e tickets.Epic)
 }
 
-// Chat finds a ticket's pty directory.
-type Chat interface {
+// Screens finds a ticket's pty directory.
+type Screens interface {
 	TicketPtyDir(addr tickets.Address) (string, bool)
 }
 
@@ -42,7 +42,7 @@ type BackgroundTask struct {
 type Deps struct {
 	Epics    EpicViews
 	Projects epics.Projects
-	Chat     Chat
+	Screens  Screens
 	Settings epics.Settings
 	Writer   Writer
 	Runs     epics.Runs

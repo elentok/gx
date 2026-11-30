@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/sessions/askhold"
 	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/sessions/convrecord"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
@@ -70,6 +71,7 @@ type Manager struct {
 	askHolds
 	// chat reads the sessions' transcripts for the watch loop.
 	chat  *chat.Chat
+	reads *livereads.Reads
 	focus *FocusReports
 	// subagentWatches are the subagent pages open in the web.
 	subagentWatches subagentWatches
@@ -120,6 +122,7 @@ type ManagerDeps struct {
 	Harness  *harnesschoice.Harness
 	Idx      *index.Index
 	Chat     *chat.Chat
+	Reads    *livereads.Reads
 	Focus    *FocusReports
 	AFK      *queue.AFK
 	Alerts   *notify.ServerChat
@@ -163,7 +166,7 @@ func NewManager(d ManagerDeps) *Manager {
 	mg := &Manager{
 		Models: d.Models, diffDirs: d.DiffDirs,
 		cfg: d.Cfg, log: d.Log, events: d.Events, projects: d.Projects,
-		settings: d.Settings, harness: d.Harness, idx: d.Idx, chat: d.Chat,
+		settings: d.Settings, harness: d.Harness, idx: d.Idx, chat: d.Chat, reads: d.Reads,
 		focus: d.Focus, afk: d.AFK, alerts: d.Alerts, queue: d.Queue, host: d.Host,
 		Watches: NewSessionWatches(), prompter: d.Prompter,
 		Logs:    agentlogs.New(d.Cfg.TicketStore, d.Log, d.Settings, d.Harness),

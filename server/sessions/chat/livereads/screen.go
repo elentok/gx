@@ -1,4 +1,4 @@
-package chat
+package livereads
 
 import (
 	"net/http"
@@ -15,25 +15,25 @@ import (
 
 // screenRead serves a design session's screen (session=) or a loop ticket
 // agent's (ticket=).
-func (c *Chat) screenRead(w http.ResponseWriter, r *http.Request) {
+func (l *Reads) screenRead(w http.ResponseWriter, r *http.Request) {
 	if address := r.URL.Query().Get("ticket"); address != "" {
-		c.ticketScreenRead(w, address)
+		l.ticketScreenRead(w, address)
 		return
 	}
-	dir, meta, ok := c.readable(w, r.URL.Query().Get("session"))
+	dir, meta, ok := l.chat.Readable(w, r.URL.Query().Get("session"))
 	if !ok {
 		return
 	}
 	writeScreen(w, dir, meta.Status.State == wire.SessionExited)
 }
 
-func (c *Chat) ticketScreenRead(w http.ResponseWriter, address string) {
+func (l *Reads) ticketScreenRead(w http.ResponseWriter, address string) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		http.Error(w, "no ticket "+address, http.StatusNotFound)
 		return
 	}
-	dir, ok := c.TicketPtyDir(addr)
+	dir, ok := l.TicketPtyDir(addr)
 	if !ok {
 		http.Error(w, "no screen for "+address, http.StatusNotFound)
 		return
@@ -50,9 +50,9 @@ func (c *Chat) ticketScreenRead(w http.ResponseWriter, address string) {
 
 // TicketPtyDir is the agent directory of addr's latest run, when that agent
 // ran in a pty. Other runners have no screen.
-func (c *Chat) TicketPtyDir(addr tickets.Address) (string, bool) {
+func (l *Reads) TicketPtyDir(addr tickets.Address) (string, bool) {
 	label, _, _ := worktree.IterationIdentity(addr.Epic, addr.ID, "")
-	dir := filepath.Join(nativerunner.AgentsRoot(c.cfg.StateDir, addr.Project), label)
+	dir := filepath.Join(nativerunner.AgentsRoot(l.cfg.StateDir, addr.Project), label)
 	d, err := nativerunner.OpenDir(dir)
 	if err != nil || !d.PTY() {
 		return "", false

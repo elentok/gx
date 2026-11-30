@@ -1,13 +1,13 @@
-package chat
+package livereads
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"runtime"
 
 	"github.com/elentok/gx/commandlist"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -15,7 +15,7 @@ import (
 // project dir (project= and dir=, with an optional harness=), for kind "/"
 // (default) or "$". The read starts the harness in the dir, which runs the
 // person's hooks, so a project dir is checked like a new session's.
-func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
+func (l *Reads) commandsRead(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	kind := q.Get("kind")
 	if kind == "" {
@@ -25,7 +25,7 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 	bySession := id != "" && project == "" && dir == ""
 	byProject := id == "" && project != "" && dir != ""
 	if (kind != "/" && kind != "$") || bySession == byProject || (bySession && asked != "") {
-		WriteRefusal(w, refuse(wire.ReasonSessionBadRequest, "want kind / or $, and either session or project with dir (and optionally harness)"))
+		chat.WriteRefusal(w, refuse(wire.ReasonSessionBadRequest, "want kind / or $, and either session or project with dir (and optionally harness)"))
 		return
 	}
 
@@ -34,26 +34,26 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 	name := string(harness.Claude)
 	noList := refuse(wire.ReasonPromptHarnessNotSupported, "this harness has no command list")
 	if bySession {
-		_, meta, res, err := c.src.SessionDir(id)
+		_, meta, res, err := l.src.SessionDir(id)
 		if res.Refused || err != nil {
 			writeCommandsFailure(w, res, err)
 			return
 		}
 		var ok bool
-		if name, ok = commandHarness(c.src, meta.Harness); !ok {
-			WriteRefusal(w, noList)
+		if name, ok = commandHarness(l.src, meta.Harness); !ok {
+			chat.WriteRefusal(w, noList)
 			return
 		}
 		dir = meta.Dir
 	} else {
 		if asked != "" {
 			var ok bool
-			if name, ok = commandHarness(c.src, asked); !ok {
-				WriteRefusal(w, noList)
+			if name, ok = commandHarness(l.src, asked); !ok {
+				chat.WriteRefusal(w, noList)
 				return
 			}
 		}
-		refusal, err := c.src.CheckProjectDir(project, dir)
+		refusal, err := l.src.CheckProjectDir(project, dir)
 		if refusal != nil {
 			writeCommandsFailure(w, *refusal, nil)
 			return
@@ -64,12 +64,12 @@ func (c *Chat) commandsRead(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	wire.WriteJSON(w, c.commandList(r.Context(), name, kind, dir))
+	wire.WriteJSON(w, l.commandList(r.Context(), name, kind, dir))
 }
 
 // commandHarness maps a harness name to the command-list harness: Codex, or
 // Claude for the chat harness, which speaks the Claude format.
-func commandHarness(src Source, name string) (string, bool) {
+func commandHarness(src chat.Source, name string) (string, bool) {
 	switch {
 	case name == string(harness.Codex):
 		return string(harness.Codex), true
@@ -81,18 +81,18 @@ func commandHarness(src Source, name string) (string, bool) {
 
 // commandList is the menu for harnessName in dir. Claude has only "/", and
 // Codex's "/" is its built-ins, so neither starts a probe for the other kind.
-func (c *Chat) commandList(ctx context.Context, harnessName, kind, dir string) wire.SessionCommandsResponse {
+func (l *Reads) commandList(ctx context.Context, harnessName, kind, dir string) wire.SessionCommandsResponse {
 	var res commandlist.Result
 	switch {
 	case harnessName == string(harness.Claude) && kind == "/":
-		res = c.commandLists.Get(ctx, commandlist.Key{Harness: harnessName, Dir: dir, Kind: kind},
+		res = l.commandLists.Get(ctx, commandlist.Key{Harness: harnessName, Dir: dir, Kind: kind},
 			func(ctx context.Context, dir string) ([]commandlist.Entry, error) {
-				return commandlist.ProbeClaude(ctx, dir, c.cfg.Env)
+				return commandlist.ProbeClaude(ctx, dir, l.cfg.Env)
 			})
 	case harnessName == string(harness.Codex) && kind == "$":
-		res = c.commandLists.Get(ctx, commandlist.Key{Harness: harnessName, Dir: dir, Kind: kind},
+		res = l.commandLists.Get(ctx, commandlist.Key{Harness: harnessName, Dir: dir, Kind: kind},
 			func(ctx context.Context, dir string) ([]commandlist.Entry, error) {
-				return commandlist.ProbeCodexSkills(ctx, dir, c.cfg.Env)
+				return commandlist.ProbeCodexSkills(ctx, dir, l.cfg.Env)
 			})
 	case harnessName == string(harness.Codex):
 		res.Entries = commandlist.BuiltinsFor(harnessName, runtime.GOOS).Entries
@@ -113,17 +113,5 @@ func writeCommandsFailure(w http.ResponseWriter, res wire.SessionResult, err err
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	WriteRefusal(w, res)
-}
-
-// WriteRefusal answers with the refusal as JSON under a 4xx status, so a
-// caller can read its reason.
-func WriteRefusal(w http.ResponseWriter, res wire.SessionResult) {
-	status := http.StatusBadRequest
-	if res.Reason == wire.ReasonSessionUnknown {
-		status = http.StatusNotFound
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(res)
+	chat.WriteRefusal(w, res)
 }

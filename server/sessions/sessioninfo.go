@@ -41,7 +41,7 @@ func (mg *Manager) SessionInfo(m Meta) wire.SessionInfo {
 	if tokens > 0 {
 		info.ContextTokens, info.ContextLevel = &tokens, agent.LevelForTokens(tokens)
 		info.ContextCeiling = agent.SmartZoneCeiling
-		info.Usage = mg.chat.ConversationUsage(cm)
+		info.Usage = mg.reads.ConversationUsage(cm)
 	}
 	info.HasHistory = tokens > 0
 	if sw, ok := mg.switches.get(m.ID); ok {

@@ -44,7 +44,7 @@ func (p dispatcherPush) SendPush(title, body, path, tag string, urgent bool) {
 }
 
 // newManager copies the fields it needs from s at call time, so s must have
-// them set (projects, harness and sessionChat come late in New).
+// them set (projects, harness, sessionChat and liveReads come late in New).
 func newManager(s *Server) *sessions.Manager {
 	return sessions.NewManager(sessions.ManagerDeps{
 		Cfg: sessions.SessionsConfig{
@@ -60,6 +60,7 @@ func newManager(s *Server) *sessions.Manager {
 		Harness:  s.harness,
 		Idx:      s.idx,
 		Chat:     s.sessionChat,
+		Reads:    s.liveReads,
 		Focus:    s.focus,
 		AFK:      s.afk,
 		Alerts:   s.chat,

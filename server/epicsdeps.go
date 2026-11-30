@@ -74,7 +74,7 @@ func ticketDetailDeps(s *Server) ticketdetail.Deps {
 	return ticketdetail.Deps{
 		Epics:       s.epics,
 		Projects:    s.projects,
-		Chat:        s.sessionChat,
+		Screens:     s.liveReads,
 		Settings:    &s.settings,
 		Writer:      s.writer,
 		Runs:        s.registry,

@@ -14,9 +14,9 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// readable resolves a read's session id, or answers the refusal or error and
+// Readable resolves a read's session id, or answers the refusal or error and
 // returns ok false.
-func (c *Chat) readable(w http.ResponseWriter, id string) (dir string, meta Meta, ok bool) {
+func (c *Chat) Readable(w http.ResponseWriter, id string) (dir string, meta Meta, ok bool) {
 	dir, meta, res, err := c.src.ReadableSession(id)
 	if res.Refused {
 		status := http.StatusBadRequest
@@ -37,7 +37,7 @@ func (c *Chat) readable(w http.ResponseWriter, id string) (dir string, meta Meta
 // the chat uses, so the CLI and the web chat agree.
 func (c *Chat) transcriptRead(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("session")
-	_, meta, ok := c.readable(w, id)
+	_, meta, ok := c.Readable(w, id)
 	if !ok {
 		return
 	}
@@ -52,7 +52,7 @@ func (c *Chat) transcriptRead(w http.ResponseWriter, r *http.Request) {
 // a plain chat read would.
 func (c *Chat) archiveRead(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("session")
-	dir, meta, ok := c.readable(w, id)
+	dir, meta, ok := c.Readable(w, id)
 	if !ok {
 		return
 	}
@@ -78,7 +78,7 @@ func (c *Chat) archiveRead(w http.ResponseWriter, r *http.Request) {
 
 func (c *Chat) read(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("session")
-	dir, meta, ok := c.readable(w, id)
+	dir, meta, ok := c.Readable(w, id)
 	if !ok {
 		return
 	}

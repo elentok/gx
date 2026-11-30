@@ -145,14 +145,21 @@ func (c *Chat) ReportedClaudeTurn(m Meta) (codexsession.TurnModel, int) {
 	if !ok {
 		return saved, 0
 	}
-	usage, err := c.reportedUsage.Read(path, func(p string) (transcript.Usage, error) {
-		usage, _, err := transcript.LastAssistantReading(p)
-		return usage, err
-	})
+	usage, err := c.ReportedUsage(path)
 	if err != nil {
 		c.log.Warn("read reported model", "session", m.ID, "err", err)
 	}
 	return codexsession.TurnModel{Model: cmp.Or(usage.Model, m.Model), Effort: m.Effort, At: usage.At}, usage.Occupancy()
+}
+
+// ReportedUsage is the newest reply's model and context usage in the Claude
+// transcript at path. Every reader shares this one cache, so the file is parsed
+// once per change.
+func (c *Chat) ReportedUsage(path string) (transcript.Usage, error) {
+	return c.reportedUsage.Read(path, func(p string) (transcript.Usage, error) {
+		usage, _, err := transcript.LastAssistantReading(p)
+		return usage, err
+	})
 }
 
 // ModelSwitched reports that the model shown is not the one the launch tier

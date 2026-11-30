@@ -12,7 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/elentok/gx/server/sessions"
-	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/agentrunner"
@@ -63,7 +63,7 @@ func (p *Prompt) keysHandler(source string) http.HandlerFunc {
 // keysSession sends a person's key or text to a live session. It stops gx's
 // own nudges, because the holder counts it as a person's input.
 func (p *Prompt) keysSession(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
-	if res, ok := chat.QueueAgentRefusal(req.ID); ok {
+	if res, ok := livereads.QueueAgentRefusal(req.ID); ok {
 		return res, nil
 	}
 	in, res, err := checkedKeys(p.sessions, req)
@@ -106,7 +106,7 @@ type liveSession struct {
 // lockLiveSession locks MetaMu and guards the session, so the guard and what the
 // caller does next see one status. A refusal or error leaves nothing locked;
 // otherwise the caller must unlock.
-func lockLiveSession(mg *sessions.Manager, id string, need chat.Need) (liveSession, wire.SessionResult, error) {
+func lockLiveSession(mg *sessions.Manager, id string, need livereads.Need) (liveSession, wire.SessionResult, error) {
 	mg.Watches.MetaMu.Lock()
 	unlock := mg.Watches.MetaMu.Unlock
 	dir, meta, res, err := mg.SessionDir(id)
@@ -114,7 +114,7 @@ func lockLiveSession(mg *sessions.Manager, id string, need chat.Need) (liveSessi
 		unlock()
 		return liveSession{}, res, err
 	}
-	c, res := chat.DialLive(id, dir, meta.Info().Status, need)
+	c, res := livereads.DialLive(id, dir, meta.Info().Status, need)
 	if res.Refused {
 		unlock()
 		return liveSession{}, res, nil
@@ -125,9 +125,9 @@ func lockLiveSession(mg *sessions.Manager, id string, need chat.Need) (liveSessi
 // sendSessionKeys checks the session and sends it the keys, under metaMu.
 func (p *Prompt) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
 	req := in.SessionKeysRequest
-	need := chat.NeedLive
+	need := livereads.NeedLive
 	if req.OnlyBlocked {
-		need = chat.NeedBlocked
+		need = livereads.NeedBlocked
 	}
 	live, res, err := lockLiveSession(p.sessions, req.ID, need)
 	if res.Refused || err != nil {
@@ -177,7 +177,7 @@ func (p *Prompt) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
 // answerSessionPermission answers the permission dialog of a Blocked session.
 // It is guarded, so it leaves a Design session's countdown alone.
 func (p *Prompt) answerSessionPermission(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
-	live, res, err := lockLiveSession(p.sessions, req.ID, chat.NeedPermission)
+	live, res, err := lockLiveSession(p.sessions, req.ID, livereads.NeedPermission)
 	if res.Refused || err != nil {
 		return res, err
 	}

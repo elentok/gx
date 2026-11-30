@@ -80,8 +80,9 @@ func latestManagerIn(t *testing.T, store string, claude, codex []commandlist.Mod
 		AgentsCodex: config.AgentConfig{Model: "gpt-6.1-terra"},
 	})
 	log := slog.New(slog.DiscardHandler)
+	c, reads := infoChat(chat.Config{Env: []string{"CLAUDE_CONFIG_DIR=" + cfgDir}}, infoSource{t.TempDir()}, log)
 	return sessions.NewManager(sessions.ManagerDeps{
-		Chat:     chat.New(chat.Deps{Config: chat.Config{Env: []string{"CLAUDE_CONFIG_DIR=" + cfgDir}}, Source: infoSource{t.TempDir()}, Log: log}),
+		Chat: c, Reads: reads,
 		Models:   cache,
 		Prompter: sessprompt.New(sessprompt.Deps{Log: log}),
 		Settings: set,

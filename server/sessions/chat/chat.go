@@ -6,8 +6,6 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
-	"github.com/elentok/gx/commandlist"
-	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -91,8 +89,8 @@ type Deps struct {
 	Log    *slog.Logger
 }
 
-// Chat reads session transcripts, command lists, permission dialogs and
-// screens.
+// Chat reads session transcripts. Package livereads holds the other session
+// reads.
 type Chat struct {
 	cfg Config
 	src Source
@@ -102,8 +100,6 @@ type Chat struct {
 	chats Cache
 	// transcripts caches where each conversation's transcript is.
 	transcripts TranscriptPaths
-	// commandLists caches the harnesses' command lists.
-	commandLists *commandlist.Cache
 	// authFailures caches whether each transcript ends in an auth error.
 	authFailures AuthFailures
 	// reportedUsage caches each transcript's newest reply model and context usage.
@@ -112,9 +108,6 @@ type Chat struct {
 	codexTurns FileCache[codexsession.TurnModel]
 	// codexContext caches the context tokens of each rollout's newest token_count.
 	codexContext FileCache[int]
-	// claudeTotals and codexTotals cache cumulative usage for the composer popover.
-	claudeTotals FileCache[metrics.TranscriptFileUsage]
-	codexTotals  FileCache[codexsession.ContextUsage]
 	// codexQuestions caches the open question tool call of each rollout.
 	codexQuestions FileCache[codexQuestionRead]
 	// askLogs caches the open AskUserQuestion calls of each Claude transcript.
@@ -152,10 +145,7 @@ func (c *Chat) clock() time.Time {
 
 // New builds a Chat.
 func New(d Deps) *Chat {
-	return &Chat{
-		cfg: d.Config, src: d.Source, log: d.Log,
-		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
-	}
+	return &Chat{cfg: d.Config, src: d.Source, log: d.Log}
 }
 
 // ReadSnapshot reads the chat at path, as the page would see it. sessionDir is

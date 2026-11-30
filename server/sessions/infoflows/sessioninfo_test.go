@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/livereads"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -77,10 +78,17 @@ func (s infoSource) TicketAsk(string) (ticketlog.Question, string, bool) {
 // infoManager is a Manager with the session chat and prompt that New builds.
 func infoManager(env []string, codexHome string) *sessions.Manager {
 	log := slog.New(slog.DiscardHandler)
+	c, reads := infoChat(chat.Config{Env: env}, infoSource{codexHome}, log)
 	return sessions.NewManager(sessions.ManagerDeps{
-		Chat:     chat.New(chat.Deps{Config: chat.Config{Env: env}, Source: infoSource{codexHome}, Log: log}),
+		Chat: c, Reads: reads,
 		Prompter: sessprompt.New(sessprompt.Deps{Log: log}),
 	})
+}
+
+// infoChat is the session chat and the reads over it.
+func infoChat(cfg chat.Config, src chat.Source, log *slog.Logger) (*chat.Chat, *livereads.Reads) {
+	c := chat.New(chat.Deps{Config: cfg, Source: src, Log: log})
+	return c, livereads.New(livereads.Deps{Config: cfg, Source: src, Chat: c})
 }
 
 func modelTestServer(t *testing.T, cwd string, lines ...string) *sessions.Manager {

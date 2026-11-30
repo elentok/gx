@@ -1,0 +1,60 @@
+// Package livereads holds the session reads the chat core never calls back
+// into: the command list, the screen, the permission dialog, the live holder
+// dial and the conversation usage.
+package livereads
+
+import (
+	"net/http"
+
+	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/commandlist"
+	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/wire"
+)
+
+// Deps is what New needs. Config and Source are the ones Chat was built with.
+type Deps struct {
+	Config chat.Config
+	Source chat.Source
+	// Chat finds transcripts and owns the reported-usage cache.
+	Chat *chat.Chat
+}
+
+// Reads serves the reads of this package.
+type Reads struct {
+	cfg  chat.Config
+	src  chat.Source
+	chat *chat.Chat
+
+	// commandLists caches the harnesses' command lists.
+	commandLists *commandlist.Cache
+	// claudeTotals and codexTotals cache cumulative usage for the composer popover.
+	claudeTotals chat.FileCache[metrics.TranscriptFileUsage]
+	codexTotals  chat.FileCache[codexsession.ContextUsage]
+}
+
+// New builds a Reads.
+func New(d Deps) *Reads {
+	return &Reads{
+		cfg: d.Config, src: d.Source, chat: d.Chat,
+		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
+	}
+}
+
+// Routes lists the endpoints. The getter is called per request, so a route can
+// be listed before its Reads is built.
+func Routes(get func() *Reads) []wire.Route {
+	read := func(h func(*Reads, http.ResponseWriter, *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { h(get(), w, r) }
+	}
+	return []wire.Route{
+		{Pattern: "GET /v1/sessions/screen", Web: wire.WebRead, Handler: read((*Reads).screenRead)},
+		{Pattern: "GET /v1/sessions/commands", Web: wire.WebRead, Handler: read((*Reads).commandsRead)},
+		{Pattern: "GET /v1/sessions/permission", Web: wire.WebRead, Handler: read((*Reads).permissionRead)},
+	}
+}
+
+func refuse(reason, msg string) wire.SessionResult {
+	return wire.SessionResult{Refused: true, Reason: reason, Message: msg}
+}
