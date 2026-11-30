@@ -357,10 +357,11 @@ func TestStartAndPrompt_HungPaneTwice_FailsPromptStalledWithScreenLines(t *testi
 	res := launchOn(t, r)
 
 	assertLaunchFailure(t, res.err, events.AgentPromptStalled)
-	for _, want := range []string{"pane stopped taking keys, twice", "frozen-line-here"} {
-		if !strings.Contains(res.err.Error(), want) {
-			t.Errorf("error = %q, want it to contain %q", res.err, want)
-		}
+	if want := "pane stopped taking keys, twice"; !strings.Contains(res.err.Error(), want) {
+		t.Errorf("error = %q, want it to contain %q", res.err, want)
+	}
+	if got := claudeui.ScreenOf(res.err); got != "frozen-line-here" {
+		t.Errorf("ScreenOf() = %q, want the frozen screen", got)
 	}
 	if _, found, _ := r.Find(launchLabel); found {
 		t.Error("a hung session is still live after the failure")

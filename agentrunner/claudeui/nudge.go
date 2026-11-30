@@ -24,24 +24,51 @@ var (
 	ErrInputNotEmpty  = errors.New("input not empty after clearing")
 )
 
-// screenTailLines is how many of the last screen lines an input-not-empty or
-// hung-pane error carries, so the run log and pause can show the pane.
+// screenTailLines is how many of the last screen lines the run log keeps for an
+// input-not-empty or hung-pane error.
 const screenTailLines = 12
 
-// HungPaneError means the pane stopped taking keys: the screen did not change
-// across the clear rounds and the input still holds gx's own text. It is
-// agentrunner.ErrNotDelivered, so callers start a fresh session, and it keeps
-// matching ErrStuckSubmission and ErrInputNotEmpty for existing consumers.
+// HungPaneError means the pane stopped taking keys and the input still holds
+// gx's own text. It is agentrunner.ErrNotDelivered, so callers start a fresh
+// session, and it keeps matching ErrStuckSubmission and ErrInputNotEmpty for
+// existing consumers. Its message becomes the ticket's pause reason, so Screen
+// stays out of it: ScreenOf reads it for the run log.
 type HungPaneError struct {
 	Screen string
 }
 
 func (e *HungPaneError) Error() string {
-	return "pane hung: screen unchanged across clear rounds and the input still holds gx's text; last screen lines:\n" + ScreenTail(e.Screen)
+	return "pane hung: the input still holds gx's text"
 }
 
 func (e *HungPaneError) Unwrap() []error {
 	return []error{agentrunner.ErrNotDelivered, ErrStuckSubmission, ErrInputNotEmpty}
+}
+
+// InputNotEmptyError is a stuck submission whose input stayed full after the
+// clear rounds on a pane that is not known to be hung.
+type InputNotEmptyError struct {
+	Screen string
+}
+
+func (e *InputNotEmptyError) Error() string {
+	return ErrStuckSubmission.Error() + ": " + ErrInputNotEmpty.Error()
+}
+
+func (e *InputNotEmptyError) Unwrap() []error {
+	return []error{ErrStuckSubmission, ErrInputNotEmpty}
+}
+
+// ScreenOf is the ScreenTail of the screen carried by a HungPaneError or
+// InputNotEmptyError in err's chain, else empty.
+func ScreenOf(err error) string {
+	if hung, ok := errors.AsType[*HungPaneError](err); ok {
+		return ScreenTail(hung.Screen)
+	}
+	if full, ok := errors.AsType[*InputNotEmptyError](err); ok {
+		return ScreenTail(full.Screen)
+	}
+	return ""
 }
 
 // VimEditorError means a session launched with editorMode normal still shows a

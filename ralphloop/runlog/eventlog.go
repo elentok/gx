@@ -79,6 +79,9 @@ type Event struct {
 	// session-data lookup key alongside AgentSession.
 	Cwd    string `json:"cwd,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// Screen (launch-failed and prompt-nudged events) is the last lines of a pane
+	// that hung or kept a full input; Reason stays free of them.
+	Screen string `json:"screen,omitempty"`
 	// Text is what was typed into the pane (nudged) or the exact verbs a
 	// recovery proposes, one per line (recovery-proposed).
 	Text string `json:"text,omitempty"`
@@ -244,7 +247,7 @@ func encodeEvent(ev *Event) ([]byte, error) {
 	if err := events.Validate(events.Type(ev.Type), events.Kind(ev.Kind)); err != nil {
 		return nil, err
 	}
-	return events.Fit(func() ([]byte, error) { return json.Marshal(ev) }, &ev.Reason, &ev.Body)
+	return events.Fit(func() ([]byte, error) { return json.Marshal(ev) }, &ev.Screen, &ev.Reason, &ev.Body)
 }
 
 // serverLogPath returns the server event log: one log per store, outside any

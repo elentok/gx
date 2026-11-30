@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
@@ -239,7 +240,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 			// A name-taken failure is logged by the caller below.
 			OnFail: func(attempt int, kind events.Kind, err error) {
 				if kind == events.AgentPromptStalled {
-					l.LogEvent(ticket, runlog.Event{Type: string(events.LaunchFailed), Kind: string(kind), Label: label, Attempt: attempt, Reason: err.Error()})
+					l.LogEvent(ticket, runlog.Event{Type: string(events.LaunchFailed), Kind: string(kind), Label: label, Attempt: attempt, Reason: err.Error(), Screen: claudeui.ScreenOf(err)})
 				}
 			},
 		})

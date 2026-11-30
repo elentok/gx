@@ -144,7 +144,7 @@ func clearWhole(p Prompter, text string) (confirmed bool, err error) {
 	if roundScreens[0] == roundScreens[len(roundScreens)-1] && inBox && boxHoldsOurs(box, text, 0) {
 		return false, &claudeui.HungPaneError{Screen: screen}
 	}
-	return false, fmt.Errorf("%w: %w: last screen lines:\n%s", claudeui.ErrStuckSubmission, claudeui.ErrInputNotEmpty, claudeui.ScreenTail(screen))
+	return false, &claudeui.InputNotEmptyError{Screen: screen}
 }
 
 // ClearInput gets the input ready to type, then empties the whole input once,

@@ -523,10 +523,7 @@ func nudgeIfStalled(d deps.Deps, in *supervise.PersonInput, o OneIteration, w It
 	}
 	// A not-delivered prompt started no turn, so one retry cannot double-send.
 	if errors.Is(err, agentrunner.ErrNotDelivered) && errors.Is(err, claudeui.ErrInputNotEmpty) {
-		_ = runlog.AppendEvent(o.ScratchDir, o.Epic, runlog.Event{
-			Type: string(events.PromptNudged), Ticket: o.Ticket.Identifier, Label: w.Label, Attempt: 1,
-			Reason: "stall nudge retried: " + err.Error(),
-		})
+		logNudgeFailure(o, w, 1, "stall nudge retried", err)
 		err = d.Runner.Prompt(s, text)
 	}
 	if err != nil {
@@ -536,12 +533,24 @@ func nudgeIfStalled(d deps.Deps, in *supervise.PersonInput, o OneIteration, w It
 				return false, true, nil
 			}
 		}
+		if claudeui.ScreenOf(err) != "" {
+			logNudgeFailure(o, w, 0, "stall nudge failed", err)
+		}
 		return false, false, fmt.Errorf("stall nudge for %s: %w", w.Label, err)
 	}
 	err = runlog.AppendEvent(o.ScratchDir, o.Epic, runlog.Event{
 		Type: string(events.StallNudged), Ticket: o.Ticket.Identifier, Label: w.Label, Text: text,
 	})
 	return true, true, err
+}
+
+// logNudgeFailure records a stall nudge that did not land, with its pane when
+// err carries one.
+func logNudgeFailure(o OneIteration, w IterationWorktree, attempt int, what string, err error) {
+	_ = runlog.AppendEvent(o.ScratchDir, o.Epic, runlog.Event{
+		Type: string(events.PromptNudged), Ticket: o.Ticket.Identifier, Label: w.Label, Attempt: attempt,
+		Reason: what + ": " + err.Error(), Screen: claudeui.ScreenOf(err),
+	})
 }
 
 // stallNudgeText is the launch prompt again for a session whose first person

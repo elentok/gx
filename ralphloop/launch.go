@@ -1,6 +1,7 @@
 package ralphloop
 
 import (
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -139,6 +140,7 @@ func (p iterationParams) logLaunchFailed(label string, attempt int, kind events.
 		Label:   label,
 		Attempt: attempt,
 		Reason:  err.Error(),
+		Screen:  claudeui.ScreenOf(err),
 	})
 }
 

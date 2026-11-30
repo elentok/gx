@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop"
@@ -277,10 +278,12 @@ func (l *Launcher) finishRun(rc runContext) {
 func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) error {
 	err := l.waitKeepingHolder(*rc, addr)
 	if _, hung := errors.AsType[*ralphloop.RelaunchRequest](err); hung {
+		l.logHungNudge(*rc, addr, err)
 		err = l.relaunchHung(rc, err)
 		if err == nil {
 			err = l.waitKeepingHolder(*rc, addr)
 			if _, again := errors.AsType[*ralphloop.RelaunchRequest](err); again {
+				l.logHungNudge(*rc, addr, err)
 				l.stopHung(*rc)
 				err = &startprompt.LaunchFailure{Kind: events.AgentPromptStalled, Err: fmt.Errorf("pane stopped taking keys, twice: %w", err)}
 			}
@@ -295,6 +298,12 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) erro
 		}
 	}
 	return err
+}
+
+// logHungNudge records the pane of a stall nudge that hung: the error that goes
+// on to the ticket carries no screen text.
+func (l *Launcher) logHungNudge(rc runContext, addr tickets.Address, hung error) {
+	l.LogEvent(addr, runlog.Event{Type: string(events.PromptNudged), Label: rc.run.Session.Label, Attempt: 1, Reason: "stall nudge hung: " + hung.Error(), Screen: claudeui.ScreenOf(hung)})
 }
 
 // canResume reports whether a launch under kind on runner can resume a session:

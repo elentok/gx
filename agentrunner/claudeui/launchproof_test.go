@@ -155,6 +155,9 @@ func TestCheckLaunchDelivered_HungPaneReadsTheInputBoxOnly(t *testing.T) {
 			if _, hung := errors.AsType[*claudeui.HungPaneError](err); hung != tt.wantHung {
 				t.Fatalf("err = %v, hung = %v, want %v", err, hung, tt.wantHung)
 			}
+			if want := "pane hung: the input still holds gx's text"; tt.wantHung && err.Error() != want {
+				t.Errorf("err = %q, want %q", err, want)
+			}
 		})
 	}
 }

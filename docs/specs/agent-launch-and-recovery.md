@@ -36,7 +36,7 @@ Pane that stops taking keys
 2. As a person, I want gx to stop that session, confirm it is gone and relaunch once, so that the ticket recovers without me.
 3. As a person, I want the relaunch never to start a second agent beside a live one, so that two agents never edit one worktree.
 4. As a person, I want the same recovery for Claude and Codex, and for the launch path and the stall nudge, so that the fix has no gaps.
-5. As a person, I want the last screen lines in the run log and the pause text when the input is not empty or the pane hung, so that I can see what the pane showed.
+5. As a person, I want the last screen lines in the run log and a one-line pause text when the input is not empty or the pane hung, so that I can see what the pane showed without a screen dump on the ticket.
 6. As a person, I want a pause worded with the real cause ("pane stopped taking keys, twice") when the relaunch also hangs, and a web Retry that ends it, so that the last resort is honest and recoverable.
 
 Codex launch proof
@@ -136,7 +136,7 @@ Pane that stops taking keys
 
 - The screen-clearing step returns a typed hung-pane error that wraps the existing not-delivered error. A pane is hung when the screen is identical across both clear rounds and the input still holds gx's own prompt text. No process probe or timer. The same-pane retry for "input not empty" is removed for this case.
 - The launch path and the stall nudge both treat the hung-pane error as a dead pane: stop the session, confirm it is gone, relaunch once through the shared launch path. Claude and Codex both get it.
-- On "input not empty" or a hung pane the last screen lines go into the run-log event and the pause text.
+- On "input not empty" or a hung pane the last screen lines go into the run-log event's `screen` field. The error and the pause text are one line with no screen text.
 - Last resort: a second hang pauses as `agent_prompt_stalled`, worded "pane stopped taking keys, twice". No new pause kind. The spec makes no claim about the slash-command menu root cause; the lost-launch-prompt research stays open.
 
 Codex launch proof
@@ -242,7 +242,7 @@ Entry N verifies story N. "Pause flow" is the web e2e flow "Every pause reason r
 2. Fake agent whose pane stops taking keys: the session stops, is confirmed gone, one relaunch happens (`gx server tickets explain` and the run log). New fake knob.
 3. Same scenario: `gx server` shows one live agent for the ticket at all times. New assertion.
 4. Same scenario for a Codex fake and for the stall-nudge path. New scenario.
-5. Same scenario: the run-log event and pause text contain the last screen lines.
+5. Same scenario: the run-log event's `screen` holds the last screen lines; the pause text does not.
 6. Fake hangs twice: ticket paused `agent_prompt_stalled`, text says "pane stopped taking keys, twice"; the pause flow's Retry ends it.
 7. Codex fake with a rollout holding the launch prompt: delivered; without: not delivered. Rollout-reader tests. New fixture.
 8. Rollout directory with a guardian rollout and a subagent rollout beside the real one: the real one is chosen. New test.

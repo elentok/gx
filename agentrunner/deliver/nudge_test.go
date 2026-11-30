@@ -3,6 +3,7 @@ package deliver
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strings"
@@ -299,8 +300,17 @@ func TestClearInput_IdenticalScreensHoldingGxText_IsHungPane(t *testing.T) {
 	if !errors.As(err, &hung) || !errors.Is(err, agentrunner.ErrNotDelivered) {
 		t.Fatalf("ClearInput() error = %v, want claudeui.HungPaneError wrapping ErrNotDelivered", err)
 	}
-	if !strings.Contains(err.Error(), "❯ do the thing please") {
-		t.Fatalf("error = %q, want the last screen lines", err)
+	assertScreenIsData(t, err, "❯ do the thing please")
+}
+
+// assertScreenIsData wants a one-line error that carries line as screen data.
+func assertScreenIsData(t *testing.T, err error, line string) {
+	t.Helper()
+	if msg := err.Error(); strings.Contains(msg, "\n") || strings.Contains(msg, line) {
+		t.Errorf("error = %q, want one line with no screen text", msg)
+	}
+	if screen := claudeui.ScreenOf(fmt.Errorf("wrapped: %w", err)); !strings.Contains(screen, line) {
+		t.Errorf("ScreenOf() = %q, want %q", screen, line)
 	}
 }
 
@@ -321,9 +331,10 @@ func TestClearInput_NotHung(t *testing.T) {
 			if errors.As(err, &hung) || !errors.Is(err, claudeui.ErrInputNotEmpty) {
 				t.Fatalf("ClearInput() error = %v, want plain claudeui.ErrInputNotEmpty", err)
 			}
-			if !strings.Contains(err.Error(), tt.screens[len(tt.screens)-1]) {
-				t.Fatalf("error = %q, want the last screen lines", err)
+			if !errors.Is(err, claudeui.ErrStuckSubmission) {
+				t.Errorf("ClearInput() error = %v, want claudeui.ErrStuckSubmission", err)
 			}
+			assertScreenIsData(t, err, tt.screens[len(tt.screens)-1])
 		})
 	}
 }

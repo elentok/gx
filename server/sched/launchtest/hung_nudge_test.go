@@ -14,6 +14,8 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
+const hungScreen = "> $gx-implement proj:epic-a/01"
+
 // nudgeHang queues proj:epic-a/01 with a short stall delay and makes the first
 // hangs stall nudges fail as a hung pane.
 func nudgeHang(t *testing.T, hangs int) (*servertest.Harness, string) {
@@ -23,7 +25,7 @@ func nudgeHang(t *testing.T, hangs int) (*servertest.Harness, string) {
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	h := servertest.StartWithStore(t, store, servertest.WithLaunchGrace(3*time.Second),
 		func(c *server.Config) { c.StalledNudgeDelay = 2 * time.Second })
-	h.FailNextPrompts(hangs, &claudeui.HungPaneError{Screen: "> $gx-implement proj:epic-a/01"})
+	h.FailNextPrompts(hangs, &claudeui.HungPaneError{Screen: hungScreen})
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	t.Cleanup(cancel)
 	if res, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "claude"); err != nil || res.Refused {
@@ -40,6 +42,15 @@ func TestStallNudge_HungPaneOnceIsRelaunchedOnce(t *testing.T) {
 	}
 	if n := len(ofType(runLog(t, h), events.Paused)); n != 0 {
 		t.Errorf("paused events = %d, want none", n)
+	}
+	var screens []string
+	for _, ev := range ofType(runLog(t, h), events.PromptNudged) {
+		if ev.Screen != "" {
+			screens = append(screens, ev.Screen)
+		}
+	}
+	if len(screens) != 1 || screens[0] != hungScreen {
+		t.Errorf("prompt-nudged screens = %q, want the hung nudge's screen once", screens)
 	}
 }
 

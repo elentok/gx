@@ -511,7 +511,7 @@ func TestWaitIterationFinished_UserRecordKeepsGenericNudge(t *testing.T) {
 }
 
 func inputNotEmptyErr() error {
-	return fmt.Errorf("%w: %w", agentrunner.ErrNotDelivered, claudeui.ErrInputNotEmpty)
+	return fmt.Errorf("%w: %w", agentrunner.ErrNotDelivered, &claudeui.InputNotEmptyError{Screen: "> draft"})
 }
 
 // One input-not-empty failure is retried before any pause.
@@ -545,6 +545,9 @@ func TestWaitIterationFinished_InputNotEmptyTwicePauses(t *testing.T) {
 	err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-01"}, agentrunner.Session{Label: "iter-01", ID: "pane-1"})
 	if !errors.Is(err, claudeui.ErrInputNotEmpty) {
 		t.Fatalf("err = %v, want the input-not-empty failure", err)
+	}
+	if evs, _, _ := runlog.ReadEvents(one.ScratchDir, one.Epic); len(evs) != 2 || evs[0].Screen != "> draft" || evs[1].Screen != "> draft" {
+		t.Errorf("events = %+v, want the retry and the failure, each with the screen", evs)
 	}
 }
 

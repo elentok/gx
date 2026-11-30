@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -28,6 +29,21 @@ func hungWording(harness string) (once, twice string) {
 		return "no user record", "no user record"
 	}
 	return "pane hung", "pane stopped taking keys, twice"
+}
+
+// assertScreenOnlyInField wants claude's pane in the event's screen, out of its
+// reason. Codex's proof error names the prompt and carries no screen.
+func assertScreenOnlyInField(t *testing.T, harness string, ev runlog.Event) {
+	t.Helper()
+	if harness != "claude" {
+		return
+	}
+	if !strings.Contains(ev.Screen, "gx-implement") {
+		t.Errorf("screen = %q, want the pane's lines", ev.Screen)
+	}
+	if strings.Contains(ev.Reason, "\n") || strings.Contains(ev.Reason, "gx-implement") {
+		t.Errorf("reason = %q, want one line with no screen text", ev.Reason)
+	}
 }
 
 // hungLaunch queues proj:epic-a/01 on the real PTY runner over the fake claude
@@ -85,9 +101,10 @@ func hungOnce(t *testing.T, harness string) {
 		t.Fatalf("launch-failed events = %+v, want one agent_prompt_stalled for attempt 1", failed)
 	}
 	once, _ := hungWording(harness)
-	if !strings.Contains(failed[0].Reason, once) || !strings.Contains(failed[0].Reason, "gx-implement") {
-		t.Errorf("launch-failed reason = %q, want the hung-pane error with the screen lines", failed[0].Reason)
+	if !strings.Contains(failed[0].Reason, once) {
+		t.Errorf("launch-failed reason = %q, want %q", failed[0].Reason, once)
 	}
+	assertScreenOnlyInField(t, harness, failed[0])
 	if runs := h.Server.Runs(); len(runs) != 1 {
 		t.Errorf("runs = %+v, want one live agent", runs)
 	}
@@ -120,8 +137,11 @@ func hungTwice(t *testing.T, harness string) {
 	}
 	paused := ofType(logged, events.Paused)
 	_, twice := hungWording(harness)
-	if len(paused) != 1 || !strings.Contains(paused[0].Reason, twice) || !strings.Contains(paused[0].Reason, "gx-implement") {
-		t.Errorf("paused events = %+v, want the twice wording and the screen lines", paused)
+	if len(paused) != 1 || !strings.Contains(paused[0].Reason, twice) {
+		t.Fatalf("paused events = %+v, want the twice wording", paused)
+	}
+	if harness == "claude" && strings.ContainsAny(paused[0].Reason, "\n❯") {
+		t.Errorf("paused reason = %q, want one line with no screen text", paused[0].Reason)
 	}
 	if runs := h.Server.Runs(); len(runs) != 0 {
 		t.Errorf("runs = %+v, want no live agent", runs)

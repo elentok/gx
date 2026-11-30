@@ -137,6 +137,27 @@ func TestAppendEvent_OversizedReasonIsTruncatedBelowCap(t *testing.T) {
 	}
 }
 
+func TestAppendEvent_OversizedScreenIsCutAndReasonKept(t *testing.T) {
+	t.Parallel()
+	dir := fixture.EpicScratchDir(t, "epic")
+	screen := strings.Repeat("s", 2*eventsc.MaxLineBytes)
+	ev := Event{Type: string(eventsc.PromptNudged), Ticket: "02", Reason: "pane hung", Screen: screen}
+	if err := AppendEvent(dir, "epic", ev); err != nil {
+		t.Fatalf("AppendEvent: %v", err)
+	}
+	raw, err := os.ReadFile(RunLogPath(dir, "epic"))
+	if err != nil {
+		t.Fatalf("ReadFile: %v", err)
+	}
+	if len(raw) > eventsc.MaxLineBytes {
+		t.Errorf("line is %d bytes, want <= %d", len(raw), eventsc.MaxLineBytes)
+	}
+	events, _, _ := ReadEvents(dir, "epic")
+	if len(events) != 1 || events[0].Reason != "pane hung" || events[0].Screen == "" || !strings.HasPrefix(screen, events[0].Screen) {
+		t.Errorf("want one event with the whole reason and a cut screen, got %+v", events)
+	}
+}
+
 func TestAppendEvent_FillsInTimeWhenZero(t *testing.T) {
 	t.Parallel()
 	dir := fixture.EpicScratchDir(t, "epic")
