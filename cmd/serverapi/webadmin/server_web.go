@@ -1,4 +1,6 @@
-package serverapi
+// Package webadmin holds the `gx server web-*` verbs: the web link, root
+// certificate, account reset, password, authenticator and web logins.
+package webadmin
 
 import (
 	"bufio"
@@ -15,55 +17,26 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
 // qrQuietZone is the blank border, in modules, that scanners need around a code.
 const qrQuietZone = 2
 
-// Refusable is a web payload that can carry a refusal, so one runner serves every web command.
-type Refusable[T any] interface {
-	Refusal() (refused bool, reason, message string)
-	Refuse(reason, message string) T
+// Deps is what the web verbs need: the shared env and whether stdin is a
+// terminal (the reset confirmation and the password prompt read it).
+type Deps struct {
+	cmdbase.Env
+	StdinIsTerminal func() bool
 }
 
-// webClient dials the server and returns the command's context.
-func webClient(d Deps, c *cobra.Command) (*apiclient.Client, context.Context, error) {
-	cl, err := d.Dial()()
-	if err != nil {
-		return nil, nil, err
+// Commands returns the `gx server web-*` verbs.
+func Commands(d Deps) []*cobra.Command {
+	return []*cobra.Command{
+		newServerWebURLCmd(d), newServerWebNewRootCmd(d), newServerWebResetCmd(d),
+		newServerWebResetAuthenticatorCmd(d), newServerWebLoginsCmd(d), newServerWebRevokeCmd(d), newServerWebPasswordCmd(d),
 	}
-	ctx := c.Context()
-	if ctx == nil {
-		ctx = context.Background()
-	}
-	return cl, ctx, nil
-}
-
-// runWebCall runs one web socket call and prints its result. A server that is
-// not running comes back as a refusal, like the other socket reads; failure
-// prefixes any other error.
-func runWebCall[T Refusable[T]](ctx context.Context, call func(context.Context) (T, error), failure string, jsonOut bool, w io.Writer, print func(T) error) error {
-	res, err := call(ctx)
-	switch {
-	case apiclient.IsNotRunning(err):
-		res = res.Refuse(wire.ReasonServerNotRunning, "no server is running; start it with `gx server start`")
-	case err != nil:
-		return fmt.Errorf("%s: %w", failure, err)
-	}
-	if jsonOut {
-		if err := cmdbase.EncodeProvenance(w, res, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd)); err != nil {
-			return err
-		}
-	}
-	if refused, reason, message := res.Refusal(); refused {
-		return fmt.Errorf("refused (%s): %s", reason, message)
-	}
-	if jsonOut {
-		return nil
-	}
-	return print(res)
 }
 
 func newServerWebURLCmd(d Deps) *cobra.Command {
@@ -73,7 +46,7 @@ func newServerWebURLCmd(d Deps) *cobra.Command {
 		Short: "Print the web UI link, with the Setup code while setup is pending",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -113,7 +86,7 @@ func runWebURL(ctx context.Context, c *apiclient.Client, showQR, jsonOut bool, w
 		}
 		return res, err
 	}
-	return runWebCall(ctx, read, "server read failed", jsonOut, w, func(res webURLResult) error {
+	return apicall.RunWebCall(ctx, read, "server read failed", jsonOut, w, func(res webURLResult) error {
 		if showQR {
 			art, err := renderQR(res.URL)
 			if err != nil {
@@ -142,7 +115,7 @@ func newServerWebNewRootCmd(d Deps) *cobra.Command {
 		Long:  "Makes a new root from the current allowed hosts and re-issues the leaf from it.\nDevices must trust the new root again; web logins are kept.",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -154,7 +127,7 @@ func newServerWebNewRootCmd(d Deps) *cobra.Command {
 }
 
 func runWebNewRoot(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.Writer) error {
-	return runWebCall(ctx, c.Web.NewRoot, "server write failed", jsonOut, w, func(info ops.WebInfo) error {
+	return apicall.RunWebCall(ctx, c.Web.NewRoot, "server write failed", jsonOut, w, func(info ops.WebInfo) error {
 		_, err := fmt.Fprintln(w, "new root fingerprint: "+info.Fingerprint)
 		return err
 	})
@@ -179,7 +152,7 @@ func newServerWebResetCmd(d Deps) *cobra.Command {
 					return nil
 				}
 			}
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -192,7 +165,7 @@ func newServerWebResetCmd(d Deps) *cobra.Command {
 }
 
 func runWebReset(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.Writer) error {
-	return runWebCall(ctx, c.Web.Reset, "server write failed", jsonOut, w, printSetupCode(w))
+	return apicall.RunWebCall(ctx, c.Web.Reset, "server write failed", jsonOut, w, printSetupCode(w))
 }
 
 // printSetupCode prints the Setup code line of a reset result.
@@ -210,7 +183,7 @@ func newServerWebLoginsCmd(d Deps) *cobra.Command {
 		Short: "List the web logins with their name, created time, last use and last IP",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -222,7 +195,7 @@ func newServerWebLoginsCmd(d Deps) *cobra.Command {
 }
 
 func runWebLogins(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.Writer) error {
-	return runWebCall(ctx, c.Web.Logins, "server request failed", jsonOut, w, func(res ops.WebLoginsResult) error {
+	return apicall.RunWebCall(ctx, c.Web.Logins, "server request failed", jsonOut, w, func(res ops.WebLoginsResult) error {
 		if len(res.Logins) == 0 {
 			_, err := fmt.Fprintln(w, "no web logins")
 			return err
@@ -248,7 +221,7 @@ func newServerWebRevokeCmd(d Deps) *cobra.Command {
 		Short: "Sign one web login out by id and close its event streams",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -261,7 +234,7 @@ func newServerWebRevokeCmd(d Deps) *cobra.Command {
 
 func runWebRevoke(ctx context.Context, c *apiclient.Client, id string, jsonOut bool, w io.Writer) error {
 	revoke := func(ctx context.Context) (ops.WebLoginsResult, error) { return c.Web.RevokeLogin(ctx, id) }
-	return runWebCall(ctx, revoke, "server request failed", jsonOut, w, func(ops.WebLoginsResult) error {
+	return apicall.RunWebCall(ctx, revoke, "server request failed", jsonOut, w, func(ops.WebLoginsResult) error {
 		_, err := fmt.Fprintln(w, "revoked web login "+id)
 		return err
 	})
@@ -279,7 +252,7 @@ func newServerWebPasswordCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -327,7 +300,7 @@ func readNewPassword(d Deps, fromStdin bool) (string, error) {
 
 func runWebPassword(ctx context.Context, c *apiclient.Client, password string, jsonOut bool, w io.Writer) error {
 	set := func(ctx context.Context) (ops.WebLoginsResult, error) { return c.Web.SetPassword(ctx, password) }
-	return runWebCall(ctx, set, "server request failed", jsonOut, w, func(ops.WebLoginsResult) error {
+	return apicall.RunWebCall(ctx, set, "server request failed", jsonOut, w, func(ops.WebLoginsResult) error {
 		_, err := fmt.Fprintln(w, "web password changed; every web login is signed out")
 		return err
 	})
@@ -341,7 +314,7 @@ func newServerWebResetAuthenticatorCmd(d Deps) *cobra.Command {
 		Long:  "Clears the TOTP secret and signs every web login out. The next web login needs the Setup code and the password, then adds a new authenticator in the browser.\nNothing here prints a TOTP secret.",
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -353,7 +326,7 @@ func newServerWebResetAuthenticatorCmd(d Deps) *cobra.Command {
 }
 
 func runWebResetAuthenticator(ctx context.Context, c *apiclient.Client, jsonOut bool, w io.Writer) error {
-	return runWebCall(ctx, c.Web.ResetAuthenticator, "server write failed", jsonOut, w, printSetupCode(w))
+	return apicall.RunWebCall(ctx, c.Web.ResetAuthenticator, "server write failed", jsonOut, w, printSetupCode(w))
 }
 
 // renderQR draws the code with half-block characters, so two modules share one

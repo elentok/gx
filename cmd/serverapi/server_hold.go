@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/apiclient"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -50,7 +51,7 @@ func newServerUnholdCmd(d Deps) *cobra.Command {
 
 func runHold(c *cobra.Command, d Deps, jsonOut bool, targets []string, do func(context.Context, *apiclient.Client) (wire.TargetsResult, error)) error {
 	var held []string
-	return runTargets(c, d, jsonOut, targets, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
+	return apicall.RunTargets(c, d.Env, jsonOut, targets, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
 		res, err := do(ctx, cl)
 		held = res.Held
 		return res, err

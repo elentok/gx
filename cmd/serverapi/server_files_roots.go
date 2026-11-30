@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/apiclient"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire/ops"
 )
 
@@ -59,11 +60,11 @@ func newFilesRootsEdit(d Deps, use, short string, call func(*apiclient.Web, cont
 }
 
 func runFilesRoots(d Deps, c *cobra.Command, jsonOut bool, failure string, call func(*apiclient.Web, context.Context) (ops.HostedRootsResult, error)) error {
-	cl, ctx, err := webClient(d, c)
+	cl, ctx, err := apicall.WebClient(d.Env, c)
 	if err != nil {
 		return err
 	}
-	return runWebCall(ctx, func(ctx context.Context) (ops.HostedRootsResult, error) { return call(cl.Web, ctx) },
+	return apicall.RunWebCall(ctx, func(ctx context.Context) (ops.HostedRootsResult, error) { return call(cl.Web, ctx) },
 		failure, jsonOut, c.OutOrStdout(), func(res ops.HostedRootsResult) error { return printRoots(c.OutOrStdout(), res) })
 }
 

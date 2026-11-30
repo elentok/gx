@@ -1,9 +1,8 @@
-package serverapi
+package epicverbs
 
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"path/filepath"
 	"strings"
@@ -13,9 +12,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
-	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/server/wire/initiative"
 )
 
 func TestPrintEpicDetail_ShowsQueueable(t *testing.T) {
@@ -131,7 +128,7 @@ func TestPrintEpicList_FinishedIsCappedUnlessAllFinished(t *testing.T) {
 }
 
 func TestServerEpicsList_HasJSONFlag(t *testing.T) {
-	c, _, err := serverParent(Deps{}).Find([]string{"epics"})
+	c, _, err := serverParent(cmdbase.Env{}).Find([]string{"epics"})
 	if err != nil || c.Flags().Lookup("json") == nil || c.RunE == nil {
 		t.Errorf("server epics = %v, err %v; want a runnable verb with --json", c, err)
 	}
@@ -139,7 +136,7 @@ func TestServerEpicsList_HasJSONFlag(t *testing.T) {
 
 func TestServerEpicsMerge_RejectsNonEpicAddresses(t *testing.T) {
 	for _, args := range [][]string{{}, {"proj:epic/01"}, {"epic"}, {"proj:a", "proj:b"}} {
-		if err := execute(t, append([]string{"server", "epics", "merge"}, args...), Deps{}); err == nil {
+		if err := execute(t, append([]string{"server", "epics", "merge"}, args...), cmdbase.Env{}); err == nil {
 			t.Errorf("args %q: want an error", args)
 		}
 	}
@@ -183,11 +180,11 @@ func TestServerEpicsMerge_PrintsEachOutcome(t *testing.T) {
 
 func TestServerEpicsCreatePR_RejectsNonEpicAddressesAndHasJSON(t *testing.T) {
 	for _, args := range [][]string{{}, {"proj:epic/01"}, {"epic"}, {"proj:a", "proj:b"}} {
-		if err := execute(t, append([]string{"server", "epics", "create-pr"}, args...), Deps{}); err == nil {
+		if err := execute(t, append([]string{"server", "epics", "create-pr"}, args...), cmdbase.Env{}); err == nil {
 			t.Errorf("args %q: want an error", args)
 		}
 	}
-	c, _, err := serverParent(Deps{}).Find([]string{"epics", "create-pr"})
+	c, _, err := serverParent(cmdbase.Env{}).Find([]string{"epics", "create-pr"})
 	if err != nil || c.Flags().Lookup("json") == nil {
 		t.Errorf("create-pr = %v, err %v; want a verb with --json", c, err)
 	}
@@ -195,11 +192,11 @@ func TestServerEpicsCreatePR_RejectsNonEpicAddressesAndHasJSON(t *testing.T) {
 
 func TestServerEpicsTryAgain_RejectsNonEpicAddressesAndHasJSON(t *testing.T) {
 	for _, args := range [][]string{{}, {"proj:epic/01"}, {"epic"}, {"proj:a", "proj:b"}} {
-		if err := execute(t, append([]string{"server", "epics", "try-again"}, args...), Deps{}); err == nil {
+		if err := execute(t, append([]string{"server", "epics", "try-again"}, args...), cmdbase.Env{}); err == nil {
 			t.Errorf("args %q: want an error", args)
 		}
 	}
-	c, _, err := serverParent(Deps{}).Find([]string{"epics", "try-again"})
+	c, _, err := serverParent(cmdbase.Env{}).Find([]string{"epics", "try-again"})
 	if err != nil || c.Flags().Lookup("json") == nil {
 		t.Errorf("try-again = %v, err %v; want a verb with --json", c, err)
 	}
@@ -207,11 +204,11 @@ func TestServerEpicsTryAgain_RejectsNonEpicAddressesAndHasJSON(t *testing.T) {
 
 func TestServerEpicsMarkMerged_RejectsNonEpicAddressesAndHasJSON(t *testing.T) {
 	for _, args := range [][]string{{}, {"proj:epic/01"}, {"epic"}, {"proj:a", "proj:b"}} {
-		if err := execute(t, append([]string{"server", "epics", "mark-merged"}, args...), Deps{}); err == nil {
+		if err := execute(t, append([]string{"server", "epics", "mark-merged"}, args...), cmdbase.Env{}); err == nil {
 			t.Errorf("args %q: want an error", args)
 		}
 	}
-	c, _, err := serverParent(Deps{}).Find([]string{"epics", "mark-merged"})
+	c, _, err := serverParent(cmdbase.Env{}).Find([]string{"epics", "mark-merged"})
 	if err != nil || c.Flags().Lookup("json") == nil {
 		t.Errorf("mark-merged = %v, err %v; want a verb with --json", c, err)
 	}
@@ -256,33 +253,5 @@ func TestServerEpicsMerge_RefusesWhenNoServerRunning(t *testing.T) {
 		})
 	if err == nil || !strings.Contains(err.Error(), wire.ReasonServerNotRunning) {
 		t.Errorf("err = %v; want %s", err, wire.ReasonServerNotRunning)
-	}
-}
-
-func TestInitiatives_VerbsPrintTheRoutePayloadAsJSON(t *testing.T) {
-	store := t.TempDir()
-	rigs.SeedInitiatives(t, store)
-	f := rigs.StartDesignsIn(t, store)
-
-	out, err := runServer(t, f.H, "initiatives", "--json")
-	var list initiative.InitiativeList
-	if err != nil || json.Unmarshal([]byte(out), &list) != nil {
-		t.Fatalf("out = %q, err = %v", out, err)
-	}
-	if len(list.Projects) != 1 || list.Projects[0].Project != "proj" || len(list.Projects[0].Initiatives) != 3 {
-		t.Errorf("list = %+v, want proj with three Initiatives", list)
-	}
-
-	out, err = runServer(t, f.H, "initiative", "proj:alpha", "--json")
-	var page initiative.InitiativePage
-	if err != nil || json.Unmarshal([]byte(out), &page) != nil {
-		t.Fatalf("out = %q, err = %v", out, err)
-	}
-	if page.Slug != "alpha" || len(page.Milestones) != 4 || len(page.Unparsed) != 4 {
-		t.Errorf("page = %+v", page)
-	}
-
-	if out, err := runServer(t, f.H, "initiative", "proj:plain"); err == nil {
-		t.Errorf("out = %q, want an error for an epic that is not an Initiative", out)
 	}
 }

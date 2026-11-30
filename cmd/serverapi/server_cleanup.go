@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -43,7 +44,7 @@ func newCleanupCmd(d Deps, use, short string, extra extraFlags, run func(ctx con
 		Short: short,
 		Args:  cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			cl, ctx, err := webClient(d, c)
+			cl, ctx, err := apicall.WebClient(d.Env, c)
 			if err != nil {
 				return err
 			}
@@ -91,7 +92,7 @@ func newServerCleanupWriteCmd(d Deps, use, short string, extra extraFlags, call 
 // runServerCleanupWrite prints the result. A refusal returns an error, so the
 // command exits non-zero.
 func runServerCleanupWrite(ctx context.Context, cl *apiclient.Client, w io.Writer, call cleanupWrite, req ops.CleanupWriteRequest, jsonOut bool) error {
-	return runWebCall(ctx, func(ctx context.Context) (ops.CleanupWriteResult, error) { return call(cl.Reads, ctx, req) }, "server write failed", jsonOut, w, func(ops.CleanupWriteResult) error {
+	return apicall.RunWebCall(ctx, func(ctx context.Context) (ops.CleanupWriteResult, error) { return call(cl.Reads, ctx, req) }, "server write failed", jsonOut, w, func(ops.CleanupWriteResult) error {
 		_, err := fmt.Fprintf(w, "cleaned %s\n", cmp.Or(req.Branch, req.Epic))
 		return err
 	})
@@ -131,7 +132,7 @@ func runServerCleanup(ctx context.Context, cl *apiclient.Client, w io.Writer, pr
 func newServerCleanupAgentCmd(d Deps) *cobra.Command {
 	return newCleanupCmd(d, "cleanup-agent", "Start the cleanup agent on the branches and epics no button can decide", nil,
 		func(ctx context.Context, cl *apiclient.Client, w io.Writer, req ops.CleanupWriteRequest, jsonOut bool) error {
-			return runWebCall(ctx, func(ctx context.Context) (wire.OneOffResult, error) {
+			return apicall.RunWebCall(ctx, func(ctx context.Context) (wire.OneOffResult, error) {
 				return cl.Reads.StartCleanupAgent(ctx, req)
 			}, "server write failed", jsonOut, w, func(res wire.OneOffResult) error {
 				_, err := fmt.Fprintf(w, "started %s\n", res.Address)

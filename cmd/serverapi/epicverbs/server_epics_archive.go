@@ -1,4 +1,4 @@
-package serverapi
+package epicverbs
 
 import (
 	"context"
@@ -11,18 +11,19 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire"
 )
 
 // newServerEpicsArchiveCmd archives finished loop epics; yes confirms stopping their live Sessions.
-func newServerEpicsArchiveCmd(d Deps) *cobra.Command {
+func newServerEpicsArchiveCmd(d cmdbase.Env) *cobra.Command {
 	var jsonOut, yes, dryRun bool
 	cmd := &cobra.Command{
 		Use:   "archive <project:epic>...",
 		Short: "archive finished loop epics into the project's .archive; their live sessions stop",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			return runTargets(c, d, jsonOut, args, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
+			return apicall.RunTargets(c, d, jsonOut, args, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
 				return cl.Admin.ArchiveEpics(ctx, args, yes, dryRun)
 			}, printArchived)
 		},
@@ -53,14 +54,14 @@ func printArchived(w io.Writer, r wire.TargetResult) error {
 }
 
 // newServerEpicsUnarchiveCmd brings archived epics and Designs back; the target is the archive address.
-func newServerEpicsUnarchiveCmd(d Deps) *cobra.Command {
+func newServerEpicsUnarchiveCmd(d cmdbase.Env) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "unarchive <project:epic>...",
 		Short: "bring archived epics and Designs back out of the project's .archive",
 		Args:  cobra.MinimumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			return runTargets(c, d, jsonOut, args, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
+			return apicall.RunTargets(c, d, jsonOut, args, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
 				return cl.Admin.UnarchiveEpics(ctx, args)
 			}, printUnarchived)
 		},
@@ -79,7 +80,7 @@ func printUnarchived(w io.Writer, r wire.TargetResult) error {
 }
 
 // newServerEpicsArchivedCmd lists the archived epics and Designs.
-func newServerEpicsArchivedCmd(d Deps) *cobra.Command {
+func newServerEpicsArchivedCmd(d cmdbase.Env) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "archived",
@@ -98,7 +99,7 @@ func newServerEpicsArchivedCmd(d Deps) *cobra.Command {
 }
 
 // newServerEpicsArchivedDetailCmd shows one archived epic by its archive address.
-func newServerEpicsArchivedDetailCmd(d Deps) *cobra.Command {
+func newServerEpicsArchivedDetailCmd(d cmdbase.Env) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
 		Use:   "archived-detail <project:epic>",

@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/serverapi/apicall"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -92,7 +93,7 @@ func newWorkspaceMoveCmd(d Deps) *cobra.Command {
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(c *cobra.Command, args []string) error {
 			keys, workspace := args[:len(args)-1], args[len(args)-1]
-			return runTargets(c, d, jsonOut, keys, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
+			return apicall.RunTargets(c, d.Env, jsonOut, keys, func(ctx context.Context, cl *apiclient.Client) (wire.TargetsResult, error) {
 				return cl.Admin.MoveToWorkspace(ctx, workspace, keys...)
 			}, func(w io.Writer, r wire.TargetResult) error {
 				_, err := fmt.Fprintf(w, "done %s\n", r.Target)

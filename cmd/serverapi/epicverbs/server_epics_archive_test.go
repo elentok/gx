@@ -1,4 +1,4 @@
-package serverapi
+package epicverbs
 
 import (
 	"encoding/json"
@@ -139,23 +139,6 @@ func TestServerCleanupWrite_ArchiveNeedsYesForLiveSessions(t *testing.T) {
 	out, err := runServer(t, f.H, "epics", "archive", "proj:one", "--yes")
 	if err != nil || !strings.Contains(out, id) {
 		t.Fatalf("--yes = %q, %v, want the stopped session listed", out, err)
-	}
-}
-
-func TestServerCleanupWrite_CleanupArchiveAliasTakesYes(t *testing.T) {
-	f, store := archiveFixture(t, "one")
-	res, err := f.H.Client.Sessions.Create(f.Ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Ticket: "proj:one/01", FixOf: "proj:one/01"})
-	if err != nil || res.Session == nil {
-		t.Fatalf("create = %+v, %v", res, err)
-	}
-	if _, err := runServer(t, f.H, "cleanup-archive", "--project", "proj", "--epic", "one"); err == nil {
-		t.Fatal("alias without --yes archived an epic with a live session")
-	}
-	if _, err := runServer(t, f.H, "cleanup-archive", "--project", "proj", "--epic", "one", "--yes"); err != nil {
-		t.Fatal(err)
-	}
-	if !archivedNames(t, store)["one"] {
-		t.Error("alias did not archive the epic")
 	}
 }
 

@@ -1,4 +1,5 @@
-package serverapi
+// Package epicverbs holds the `gx server epics` verbs.
+package epicverbs
 
 import (
 	"cmp"
@@ -13,9 +14,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// newServerEpicsCmd lists the epics and holds the verbs that take an epic
-// address; every `gx server tickets` verb takes a ticket address.
-func newServerEpicsCmd(d Deps) *cobra.Command {
+// NewCmd lists the epics and holds the verbs that take an epic address; every
+// `gx server tickets` verb takes a ticket address.
+func NewCmd(d cmdbase.Env) *cobra.Command {
 	var listJSON, allFinished bool
 	cmd := &cobra.Command{
 		Use:   "epics",

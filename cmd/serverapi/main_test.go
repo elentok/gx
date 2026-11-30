@@ -10,11 +10,6 @@ import (
 
 func TestMain(m *testing.M) { cmdtest.Main(m) }
 
-var (
-	finishWebSetup           = cmdtest.FinishWebSetup
-	finishWebSetupWithSecret = cmdtest.FinishWebSetupWithSecret
-)
-
 // serverParent is `gx server` with the API verbs as its children, the path a
 // user types.
 func serverParent(d Deps) *cobra.Command {
