@@ -57,7 +57,11 @@ func TestWaitForFinish_VerifyCap_StopsVerify(t *testing.T) {
 	}
 	prompts := v.R.Prompts("iter-19")
 	if len(prompts) != 1 || !strings.Contains(prompts[0], "cap-stop step") || !strings.Contains(prompts[0], agent.VerifySkill) {
-		t.Errorf("verify prompts = %q, want one finish-up prompt naming the %s cap-stop step", prompts, agent.VerifySkill)
+		t.Fatalf("verify prompts = %q, want one finish-up prompt naming the %s cap-stop step", prompts, agent.VerifySkill)
+	}
+	assertAutomatedStop(t, prompts[0])
+	if !strings.Contains(prompts[0], "110000 tokens") {
+		t.Errorf("verify prompt %q lacks the limit", prompts[0])
 	}
 	if got := fakes.CapStopEvents(t, v.ScratchDir); got != 1 {
 		t.Errorf("verify-cap-stopped events = %d, want 1", got)

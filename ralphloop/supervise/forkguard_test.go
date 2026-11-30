@@ -33,6 +33,20 @@ func countEvents(t *testing.T, scratchDir string, eventType events.Type) int {
 	return n
 }
 
+// assertAutomatedStop checks that a prompt sent after an interrupt cannot be
+// read as coming from a person.
+func assertAutomatedStop(t *testing.T, prompt string) {
+	t.Helper()
+	for _, want := range []string{"automated message from gx", "no person sent it", "\"user rejected\"", "\"interrupted by user\"", "from this stop", "Continue with"} {
+		if !strings.Contains(prompt, want) {
+			t.Errorf("prompt %q lacks %q", prompt, want)
+		}
+	}
+	if strings.Contains(prompt, "I stopped you") {
+		t.Errorf("prompt %q speaks as a person", prompt)
+	}
+}
+
 func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *testing.T) {
 	t.Parallel()
 	for _, ticketType := range []string{"implement", ""} {
@@ -49,6 +63,7 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 				t.Errorf("type %q: prompt %q lacks %q", ticketType, prompts[0], want)
 			}
 		}
+		assertAutomatedStop(t, prompts[0])
 		if n := countEvents(t, got.ScratchDir, events.ForkGuardFired); n != 1 {
 			t.Errorf("type %q: fork-guard-fired events = %d, want 1", ticketType, n)
 		}

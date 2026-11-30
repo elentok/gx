@@ -351,7 +351,7 @@ func recoverSmartZoneBreach(d deps.Deps, p LaunchParams, sessionID, reason strin
 	p.EventSink().SmartZoneFinishingUp(p.Ticket)
 
 	finishText := fmt.Sprintf(
-		"I stopped you because you exceeded %d tokens in the context window, I compacted the "+
+		automatedStopNote+"gx stopped you because you exceeded %d tokens in the context window and compacted the "+
 			"conversation, please finish up quickly, if needed follow the instructions in the "+
 			"`gx-implement` skill and create follow up tickets",
 		smartZone,

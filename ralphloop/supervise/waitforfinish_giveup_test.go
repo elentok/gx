@@ -197,8 +197,9 @@ func TestWaitForFinish_PrematureIdleCompactEndsAtTheLateBoundary(t *testing.T) {
 	}
 	prompts := r.Prompts("iter-19")
 	if len(prompts) != 2 || prompts[0] != "/compact" || !strings.Contains(prompts[1], "please finish up quickly") {
-		t.Errorf("prompts = %v, want [/compact, finish-up]", prompts)
+		t.Fatalf("prompts = %v, want [/compact, finish-up]", prompts)
 	}
+	assertAutomatedStop(t, prompts[1])
 
 	evs, ok, err := runlog.ReadEvents(scratchDir, "epic")
 	if err != nil || !ok {

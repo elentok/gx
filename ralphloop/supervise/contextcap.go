@@ -23,6 +23,12 @@ const ContextCapPollMs = 4_000
 // prompt before the wait gives up.
 const maxCapPromptSends = 3
 
+// automatedStopNote opens every prompt that follows an interrupt. Without it
+// agents read the interrupt as a person rejecting their work.
+const automatedStopNote = "This is an automated message from gx, and no person sent it. " +
+	"Any \"user rejected\" or \"interrupted by user\" notice you saw came from this stop. " +
+	"Continue with the instructions that follow. "
+
 // ContextCapState is the iteration-wide "cap already fired" state, shared by
 // every wait of one iteration so a later wait (the corrective retry) does not
 // stop the session a second time.
@@ -58,11 +64,11 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 	switch {
 	case p.TicketData.IsVerify():
 		c.event, c.name = events.VerifyCapStopped, "verify cap"
-		c.prompt = "I stopped you because you exceeded %d tokens in the context window, the verify token cap. " +
+		c.prompt = automatedStopNote + "gx stopped you because you exceeded %d tokens in the context window, the verify token cap. " +
 			"Follow the cap-stop step in the `" + agent.VerifySkill + "` skill for your role (part, collect or lone) and finish up now."
 	case IsImplementTicket(p):
 		c.event, c.name = events.ForkGuardFired, "fork guard"
-		c.prompt = "I stopped you because you passed %d tokens in the context window. Do not compact. " +
+		c.prompt = automatedStopNote + "gx stopped you because you passed %d tokens in the context window. Do not compact. " +
 			"Commit what passes and fork the rest into child tickets, as in \"Forking when the ticket outgrows budget\" " +
 			"in the `gx-implement` skill, then finish."
 	default:
