@@ -2,7 +2,7 @@ import { Box, Link, Text } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 import type { EpicDetail } from "../epic/detail"
 import { retroStateWords } from "../epic/RetroButton"
-import { idOf, isCancelled, isFolded } from "../epic/rows"
+import { idOf, isCancelled, isDoneOrCancelled } from "../epic/rows"
 import {
   RetroStateDone,
   RetroStateSkipped,
@@ -32,7 +32,7 @@ const SubRows = ({ children }: { children: ReactNode }) => (
 /** The Design-only slot of the step tree: the map's tickets under Resolve tickets. Empty rows render nothing. */
 export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
   if (rows.length === 0) return null
-  const closed = rows.filter(isFolded)
+  const closed = rows.filter(isDoneOrCancelled)
   const cancelled = closed.filter(isCancelled).length
   return (
     <SubRows>
@@ -44,7 +44,7 @@ export function Tickets({ rows }: { rows: EpicDetailRow[] }) {
         </Row>
       )}
       {rows
-        .filter((r) => !isFolded(r))
+        .filter((r) => !isDoneOrCancelled(r))
         .map((r) => (
           <Box key={r.address} data-current={r.current || undefined}>
             <Row glyph={r.current ? "▸" : "·"} tone={r.current ? "running" : "muted"}>

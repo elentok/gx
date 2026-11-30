@@ -6,7 +6,6 @@ import {
   cardMeta,
   designStatParts,
   loopStatParts,
-  indentRows,
   rowChips,
   rowContext,
 } from "./rows"
@@ -225,32 +224,4 @@ test("the Design step part is bright and has no tone", () => {
     steps: [{ step: "spec", label: "spec", state: "current" }],
   } as unknown as EpicDetail
   expect(designStatParts(d, false, NOW)[0]).toEqual({ text: "spec", bright: true })
-})
-
-const fork = (id: string, parent?: string) =>
-  row({ address: `gx:e/${id}`, parent: parent && `gx:e/${parent}` })
-
-test.each([
-  [
-    "keeps the input order",
-    [fork("10"), fork("02"), fork("09")],
-    [
-      ["10", 0],
-      ["02", 0],
-      ["09", 0],
-    ],
-  ],
-  [
-    "indents a three-level fork, capped at 2",
-    [fork("01"), fork("02", "01"), fork("03", "02"), fork("04", "03")],
-    [
-      ["01", 0],
-      ["02", 1],
-      ["03", 2],
-      ["04", 2],
-    ],
-  ],
-  ["puts a row with an unknown parent at the top level", [fork("02", "99")], [["02", 0]]],
-])("indentRows %s", (_n, rows, want) => {
-  expect(indentRows(rows).map((r) => [r.row.address.slice("gx:e/".length), r.indent])).toEqual(want)
 })

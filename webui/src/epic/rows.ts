@@ -33,7 +33,7 @@ const BUCKET_TONES: Record<Bucket, Tone> = {
 }
 
 export const isCancelled = (row: EpicDetailRow) => row.rendered_status === "cancelled"
-export const isFolded = (row: EpicDetailRow) => bucketOf(row) === "done"
+export const isDoneOrCancelled = (row: EpicDetailRow) => bucketOf(row) === "done"
 export const isRunning = (row: EpicDetailRow) => bucketOf(row) === "running"
 export const toneOfStatus = (status: string): Tone => BUCKET_TONES[bucketOfStatus(status)]
 export const toneOf = (row: EpicDetailRow): Tone =>
@@ -226,7 +226,7 @@ function designMeta(row: EpicDetailRow, ctx: RowContext): string {
 export function cardMeta(row: EpicDetailRow, ctx: RowContext): string {
   if (isAsking(row)) return "needs answer"
   if (isCancelled(row)) return "cancelled"
-  if (isFolded(row)) return doneMeta(row, ctx)
+  if (isDoneOrCancelled(row)) return doneMeta(row, ctx)
   if (ctx.detail.kind === "map") return designMeta(row, ctx)
   const { word, after } = stateOf(row)
   // A ticket that went back to open keeps its old time and cost, which would read as progress.
@@ -281,15 +281,3 @@ export const MAX_INDENT = 2
 
 /** The left margin of a list item at this indent. */
 export const indentMargin = (indent: number, wide: boolean) => `${indent * (wide ? 28 : 20)}px`
-
-// Each row's indent is the length of its parent chain within the rows, capped at MAX_INDENT. The order is
-// the server's. The cap also ends a parent cycle.
-export function indentRows(rows: EpicDetailRow[]): { row: EpicDetailRow; indent: number }[] {
-  const byAddress = new Map(rows.map((r) => [r.address, r]))
-  const parentOf = (r: EpicDetailRow) => (r.parent ? byAddress.get(r.parent) : undefined)
-  return rows.map((row) => {
-    let indent = 0
-    for (let p = parentOf(row); p && indent < MAX_INDENT; p = parentOf(p)) indent++
-    return { row, indent }
-  })
-}

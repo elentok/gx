@@ -17,7 +17,7 @@ import {
   idOf,
   indentMargin,
   isCancelled,
-  isFolded,
+  isDoneOrCancelled,
   isRunning,
   rowChips,
   toneOf,
@@ -85,7 +85,7 @@ function Dot({ row }: { row: EpicDetailRow }) {
   const tone = toneOf(row)
   let mark: ReactNode
   if (isRunning(row)) mark = <Spinner />
-  else if (isFolded(row) && !isCancelled(row)) mark = <Check />
+  else if (isDoneOrCancelled(row) && !isCancelled(row)) mark = <Check />
   else
     mark = <Box as="span" data-dot w="10px" h="10px" borderRadius="full" bg={`tone.${tone}.fg`} />
   return (
@@ -130,7 +130,7 @@ function Line({
     row.title
   )
   // Done and cancelled cards are two lines on a phone even with no meta, so the list stays one height.
-  const reserveLine = !wide && isFolded(row) && !meta
+  const reserveLine = !wide && isDoneOrCancelled(row) && !meta
   const metaNode = (meta || reserveLine) && (
     <Text
       as="span"
@@ -180,7 +180,7 @@ function Line({
           </Text>
           <Text
             as="span"
-            color={isCancelled(row) ? "text.dim" : isFolded(row) ? "text.muted" : "white"}
+            color={isCancelled(row) ? "text.dim" : isDoneOrCancelled(row) ? "text.muted" : "white"}
             data-title
             fontSize="16px"
             fontWeight={bold ? 500 : undefined}
@@ -216,7 +216,7 @@ function CardFrame({
   children: React.ReactNode
 }) {
   // Done and cancelled cards are outline only.
-  const folded = isFolded(row)
+  const folded = isDoneOrCancelled(row)
   return (
     <Box
       bg={folded ? undefined : "surface.raised"}

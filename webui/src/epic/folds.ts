@@ -1,5 +1,5 @@
 import type { EpicDetailRow } from "./detail"
-import { indentRows, isFolded, MAX_INDENT } from "./rows"
+import { isDoneOrCancelled, MAX_INDENT } from "./rows"
 
 export type FoldItem =
   | { kind: "row"; row: EpicDetailRow; indent: number }
@@ -28,8 +28,7 @@ const join = (parts: Drawn[]): Drawn => ({
 // The list the epic page draws. The rows arrive in run order, and siblings keep it.
 export function foldRows(rows: EpicDetailRow[], revealed: ReadonlySet<string>): FoldItem[] {
   // A finished epic is read as history, so nothing folds.
-  if (rows.every(isFolded)) return indentRows(rows).map((r) => ({ kind: "row", ...r }))
-
+  const finished = rows.every(isDoneOrCancelled)
   const addresses = new Set(rows.map((r) => r.address))
   const forks = new Map<string, EpicDetailRow[]>()
   const roots: EpicDetailRow[] = []
@@ -39,7 +38,8 @@ export function foldRows(rows: EpicDetailRow[], revealed: ReadonlySet<string>): 
   }
   const forksOf = (row: EpicDetailRow) => forks.get(row.address) ?? []
   const family = (row: EpicDetailRow): string[] => [row.address, ...forksOf(row).flatMap(family)]
-  const isClosed = (row: EpicDetailRow): boolean => isFolded(row) && forksOf(row).every(isClosed)
+  const isClosed = (row: EpicDetailRow): boolean =>
+    isDoneOrCancelled(row) && forksOf(row).every(isClosed)
 
   const drawTicket = (row: EpicDetailRow, depth: number): Drawn => {
     const below = drawLevel(forksOf(row), depth + 1)
@@ -52,7 +52,7 @@ export function foldRows(rows: EpicDetailRow[], revealed: ReadonlySet<string>): 
 
   const drawRun = (run: EpicDetailRow[], depth: number): Drawn => {
     const tickets = (list: EpicDetailRow[]) => join(list.map((r) => drawTicket(r, depth)))
-    if (run.length <= LONGEST_OPEN_RUN) return tickets(run)
+    if (finished || run.length <= LONGEST_OPEN_RUN) return tickets(run)
     const first = drawTicket(run[0], depth)
     const last = drawTicket(run[run.length - 1], depth)
     // The middle tickets do not fold again as a run of their own; only their forks do.
