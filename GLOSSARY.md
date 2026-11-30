@@ -702,8 +702,12 @@ the person at most one quick question, or sends design work to a **Backlog**. It
 _Avoid_: Verify worker, triage agent.
 
 **Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. It has a
-limit on their number and on their total size estimate. The person approves waiting batches together
-as one epic. _Avoid_: group.
+limit on their number and on their total size estimate. It waits in the **Ready epic**. _Avoid_:
+group.
+
+**Ready epic** — a project's one waiting epic of ready follow-up tickets. It fills up as Judges
+finish and is built only when the person queues it. Queueing it closes it to new follow-ups, and the
+next ready follow-up starts a new one. _Avoid_: approval list, batch epic.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
