@@ -53,7 +53,7 @@ order.
 26. As a person watching a run, I want a visible ticket to always have its parent visible, so that no fork appears on its own.
 27. As a person watching a run, I want a ticket with many closed forks to fold them under itself, by the same rule, so that one verify family does not fill the screen.
 28. As a person watching a run, I want "N" to count every hidden ticket, forks included, so that I know how much is behind the row.
-29. As a person watching a run, I want to click the fold row and see every hidden ticket, so that I can inspect any of them.
+29. As a person watching a run, I want to click the fold row and see the tickets it hides, with long runs of their closed forks still folded under their own rows, so that I can inspect any of them without flooding the list.
 30. As a person who opened a fold, I want the row to stay in place and read "Hide N tickets", so that I can close it again.
 31. As a person who opened a fold, I want live updates to leave it open, so that the page does not close what I am reading.
 32. As a person who reloads the page, I want folds closed again, so that the page starts compact.
@@ -144,7 +144,8 @@ order.
     included.
 - The fold row is a button with an expanded state. Closed it reads "N more tickets". Open it stays in
   place, reads "Hide N tickets", and the hidden siblings follow it. Their forks follow the same fold
-  rule.
+  rule, so an inner fold stays closed until the person opens it. A click reveals only the rows it puts
+  on screen. "N" in "Hide N tickets" still counts every ticket the fold hides.
 - Open folds are state of the mounted page only. A reload closes them. A live update never closes an
   open fold. The page keeps the set of ticket addresses the person revealed. A fold is open when any
   ticket it hides is in that set, so a fold that grows or joins another one stays open. "Hide"
