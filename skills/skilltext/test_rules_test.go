@@ -63,6 +63,11 @@ func TestLoadWindowCheckRules(t *testing.T) {
 		"cannot pass as written", "do not rerun it", "no new part repeats the same wording")
 }
 
+// gx-design runs this skill in a subagent, which cannot ask a person about the seams.
+func TestToSpecRecordsSeams(t *testing.T) {
+	checkAnchors(t, "gx-to-spec/SKILL.md", "record each one, with its reason, under `## Testing Decisions`")
+}
+
 func TestVerifyEpicRoundCapRule(t *testing.T) {
 	const path = "gx-verify-epic/SKILL.md"
 	checkAnchors(t, path,
