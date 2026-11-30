@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test } from "vitest"
 import { ConnectionContext, type Connection } from "../connection"
 import type { Tip } from "../generated/server"
+import { deferred } from "../restart/restart.testutil"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
 import type { FetchTips } from "./tips"
@@ -40,10 +41,10 @@ function renderTips(tips: FetchTips) {
 }
 
 test("spinner before data, then the Spotlight tip with steps and folders and no done badge", async () => {
-  let resolve!: (t: Tip[]) => void
-  renderTips(() => new Promise((r) => (resolve = r)))
+  const tips = deferred<Tip[]>()
+  renderTips(() => tips.promise)
   expect(await screen.findByRole("status", { name: "Loading tips" })).toBeTruthy()
-  await act(async () => resolve([spotlight]))
+  await act(async () => tips.resolve([spotlight]))
   const region = await screen.findByRole("region", { name: "Keep worktrees out of Spotlight" })
   expect(within(region).getByText(/Open System Settings, then Spotlight/)).toBeTruthy()
   expect(within(region).getByText(/Add each folder below/)).toBeTruthy()

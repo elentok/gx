@@ -26,6 +26,7 @@ import { treeFromEntries } from "./test-utils/settingsTree"
 import type { Snapshot } from "./snapshot"
 import type { DetailResult, FetchDetail, TicketDetail } from "./ticket/detail"
 import { renderThemed } from "./ui/render"
+import { deferred } from "./restart/restart.testutil"
 
 vi.mock("./webPerf", () => ({ queueSample: vi.fn(), enableQueue: vi.fn(), dropQueue: vi.fn() }))
 
@@ -226,12 +227,10 @@ test("the epic page titles the tab by its slug when not found", async () => {
 })
 
 test("the design page titles the tab before the epic list resolves and after", async () => {
-  let resolve!: (l: { epics: []; follow_ups: [] }) => void
-  renderAt("/d/gx:e", okFor, undefined, undefined, {
-    epicList: () => new Promise((r) => (resolve = r)),
-  })
+  const list = deferred<{ epics: []; follow_ups: [] }>()
+  renderAt("/d/gx:e", okFor, undefined, undefined, { epicList: () => list.promise })
   await waitFor(() => expect(title()).toBe("e · Design · gx"))
-  await act(async () => resolve({ epics: [], follow_ups: [] }))
+  await act(async () => list.resolve({ epics: [], follow_ups: [] }))
   expect(title()).toBe("e · Design · gx")
 })
 
@@ -317,15 +316,15 @@ test.each([
 })
 
 test("a ticket route shows a spinner, then the ticket whose address is in the hash", async () => {
-  let resolve!: (r: DetailResult) => void
+  const result = deferred<DetailResult>()
   const requested: string[] = []
   renderAt("/t/gx:e/01", (address) => {
     requested.push(address)
-    return new Promise((r) => (resolve = r))
+    return result.promise
   })
   expect(await screen.findByRole("status", { name: "Loading ticket" })).toBeTruthy()
-  expect(requested).toEqual(["gx:e/01"])
-  await act(async () => resolve({ kind: "ok", detail: detailOf("gx:e/01") }))
+  await waitFor(() => expect(requested).toEqual(["gx:e/01"]))
+  await act(async () => result.resolve({ kind: "ok", detail: detailOf("gx:e/01") }))
   expect(await screen.findByRole("heading", { name: "Title of gx:e/01" })).toBeTruthy()
   expect(screen.queryByRole("status", { name: "Loading ticket" })).toBeNull()
 })
@@ -385,16 +384,16 @@ const epicFetch =
   async () => ({ kind: "ok", detail: epicOf(over) })
 
 test("an epic route shows a spinner, then the name and summary", async () => {
-  let resolve!: (r: Awaited<ReturnType<FetchEpicDetail>>) => void
+  const result = deferred<Awaited<ReturnType<FetchEpicDetail>>>()
   const requested: string[] = []
   renderAt("/e/gx:e", okFor, undefined, (address) => {
     requested.push(address)
-    return new Promise((r) => (resolve = r))
+    return result.promise
   })
   expect(await screen.findByRole("status", { name: "Loading epic" })).toBeTruthy()
-  expect(requested).toEqual(["gx:e"])
+  await waitFor(() => expect(requested).toEqual(["gx:e"]))
   await act(async () =>
-    resolve({ kind: "ok", detail: epicOf({ summary: "Ship the thing", total: 2 }) }),
+    result.resolve({ kind: "ok", detail: epicOf({ summary: "Ship the thing", total: 2 }) }),
   )
   expect(await screen.findByRole("heading", { name: "e" })).toBeTruthy()
   expect(screen.getByText("Ship the thing")).toBeTruthy()
@@ -962,10 +961,8 @@ test("the epic page shows Merge only for Awaiting merge and Merge blocked", asyn
 })
 
 test("the epic page Merge posts the shown state, is disabled while pending, then refetches", async () => {
-  let answer!: (r: Response) => void
-  const post = vi.fn(
-    async (_url: string, _init: RequestInit) => new Promise<Response>((r) => (answer = r)),
-  )
+  const answer = deferred<Response>()
+  const post = vi.fn((_url: string, _init: RequestInit) => answer.promise)
   stubPosts(post)
   let fetched = 0
   renderAt("/e/gx:e", okFor, undefined, async () => {
@@ -980,7 +977,7 @@ test("the epic page Merge posts the shown state, is disabled while pending, then
     address: "gx:e",
     state: "awaiting-merge",
   })
-  await act(async () => answer(new Response(JSON.stringify({ merge_ticket: "gx:e/09" }))))
+  await act(async () => answer.resolve(new Response(JSON.stringify({ merge_ticket: "gx:e/09" }))))
   await waitFor(() => expect(screen.queryByRole("button", { name: /Merg/ })).toBeNull())
   expect(fetched).toBe(2)
   vi.unstubAllGlobals()

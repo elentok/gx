@@ -121,6 +121,7 @@ func TestVitestSkill(t *testing.T) {
 		"## Prefer spyOn over mock",
 		"## Blank line between blocks",
 		"## Wait on what you read",
+		"## A spinner does not prove the fetcher ran",
 		"## Renders share one cache",
 		"## Never click a disabled control",
 		"## Never fix a timeout with a longer wait",

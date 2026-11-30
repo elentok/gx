@@ -29,6 +29,14 @@ docs set a rule, the project's rule wins.
 - **Fix:** wait on the output the assertion reads. If the assertion reads fetch B, wait on text
   that only fetch B produces.
 
+## A spinner does not prove the fetcher ran
+
+- **Why:** a fetch hook can call the fetcher from an effect, so the spinner can render first. A
+  resolver assigned inside the fetcher may still be undefined, and a record of its calls may still
+  be empty.
+- **Fix:** create the promise and its resolver before the render, and have the fetcher return that
+  promise. Before you assert on the fetcher's calls, wait for the call.
+
 ## Renders share one cache
 
 - **Why:** two renders in one test share `sessionStorage` and any page cache. The second render
