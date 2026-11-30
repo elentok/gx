@@ -71,11 +71,13 @@ func TestParseStories_StrictLines(t *testing.T) {
 }
 
 func TestIsOptionalSection(t *testing.T) {
-	if !IsOptionalSection("Iteration summaries") || !IsOptionalSection("Stories") {
-		t.Error("Iteration summaries and Stories should be optional")
+	for _, heading := range []string{"Iteration summaries", "Stories", "Person-only checks", "Spec deviations", "Results"} {
+		if !IsOptionalSection(heading) {
+			t.Errorf("%s should be optional", heading)
+		}
 	}
-	if IsOptionalSection("Spec deviations") {
-		t.Error("Spec deviations should not be optional")
+	if IsOptionalSection("What to build") {
+		t.Error("What to build should not be optional")
 	}
 }
 

@@ -412,8 +412,8 @@ func TestExecute_TicketsShow_SectionPrintsOnlyMatchingSections(t *testing.T) {
 		}
 	}
 
-	out, err := runIn(t, repo, "tickets", "show", "mine:epic/06", "--section", "Spec deviations")
-	if err == nil || !strings.Contains(err.Error(), "no section Spec deviations in mine:epic/06") || out != "" {
+	out, err := runIn(t, repo, "tickets", "show", "mine:epic/06", "--section", "Nope")
+	if err == nil || !strings.Contains(err.Error(), "no section Nope in mine:epic/06") || out != "" {
 		t.Errorf("ticket without the section printed %q, err %v; want a missing-section error", out, err)
 	}
 	if _, err := runIn(t, repo, "tickets", "show", "mine:epic/07", "--section", "Spec deviations", "--json"); err == nil {
@@ -433,6 +433,22 @@ func TestExecute_TicketsShow_OptionalSectionMissingPrintsNothing(t *testing.T) {
 	out, err = runIn(t, repo, "tickets", "show", "mine:epic/07", "--section", "Iteration summaries")
 	if err != nil || out != "mine:epic/07  Second\n- did X\n\n" {
 		t.Errorf("present optional section printed %q, err %v", out, err)
+	}
+}
+
+func TestExecute_TicketsShow_OptionalEpicSectionsMissingPrintNothing(t *testing.T) {
+	repo, _ := cmdtest.SetupShowProject(t)
+	for _, section := range []string{"Person-only checks", "Spec deviations", "Results"} {
+		for _, args := range [][]string{
+			{"mine:epic/06"},
+			{"epic"},
+			{"epic", "--tickets", "6"},
+		} {
+			out, err := runIn(t, repo, append([]string{"tickets", "show", "--section", section}, args...)...)
+			if err != nil || out != "" {
+				t.Errorf("%s %v printed %q, err %v; want nothing and no error", section, args, out, err)
+			}
+		}
 	}
 }
 

@@ -213,7 +213,7 @@ var followUpAddrRe = regexp.MustCompile(`[^\s:/]+:[^\s:/]+/\d+[[:alpha:]]?\d*`)
 // checkKnownRedOwned refuses a "known red" line in `## Spec deviations` that
 // cites no follow-up address: a red test that is not the ticket's needs an owner.
 func checkKnownRedOwned(path, body string) error {
-	for line := range strings.SplitSeq(schema.Section(body, "Spec deviations"), "\n") {
+	for line := range strings.SplitSeq(schema.Section(body, schema.SpecDeviationsHeading), "\n") {
 		if strings.Contains(strings.ToLower(line), "known red") && !followUpAddrRe.MatchString(line) {
 			return fmt.Errorf("%s: a \"known red\" line in Spec deviations names no follow-up: %q; search `gx tickets follow-up search`, file one if none exists, and write its address (project:epic/ID) on that line", ticketref.TicketLabel(path), strings.TrimSpace(line))
 		}

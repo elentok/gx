@@ -12,13 +12,18 @@ import (
 const (
 	VerifiedHeading         = "Verified"
 	IterationSummaryHeading = "Iteration summaries"
+	SpecDeviationsHeading   = "Spec deviations"
+	PersonOnlyChecksHeading = "Person-only checks"
 
 	historyMarker = " [history]"
 )
 
-// optionalSections are headings a ticket may lack until the first entry is
-// written; reading one that is missing yields nothing instead of an error.
-var optionalSections = []string{IterationSummaryHeading, StoriesHeading}
+// optionalSections are headings a ticket or epic may lack until the first entry
+// is written; reading one that is missing yields nothing instead of an error.
+var optionalSections = []string{
+	IterationSummaryHeading, StoriesHeading,
+	SpecDeviationsHeading, PersonOnlyChecksHeading, ResultsHeading,
+}
 
 // IsOptionalSection reports whether heading is on optionalSections.
 func IsOptionalSection(heading string) bool {

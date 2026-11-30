@@ -32,7 +32,7 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 		if _, err := fmt.Fprintf(w, "%s  %s  %s\n", blockerAddr, blocker.Title, blocker.Status); err != nil {
 			return err
 		}
-		for _, heading := range []string{"Spec deviations", schema.IterationSummaryHeading} {
+		for _, heading := range []string{schema.SpecDeviationsHeading, schema.IterationSummaryHeading} {
 			if !schema.HasSection(blocker.Body, heading) {
 				continue
 			}
