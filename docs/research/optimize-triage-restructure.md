@@ -11,6 +11,15 @@ Method: saved data only. No model session ran. Sources are the seven Triage reco
 prices as in those reports: $2 per million uncached input, $2.50 five-minute cache write, $4 one-hour
 cache write, $0.10 cache read, $10 output. Every number is marked **measured** or **estimate**.
 
+## Correction (2026-11-30, from the Batch build benchmark)
+
+The build costs below come from stored `actual_cost` stamps. gx summed every transcript line until
+commit `9bbeaab42` (November 28), so those stamps are too high. The 134 implement tickets of
+`follow-ups-2026-11-27` cost $76 at this report's prices, not $442. Triage ($64) is about 46% of
+triage plus build for that batch, not 13%. The other build costs and the commitless run price
+($0.27 to $0.49) are too high too and were not recomputed. Scripts:
+[optimize-triage-12](optimize-triage-12/).
+
 ## Short answer
 
 - Triage is about 13% of what a follow-up costs until it is built. Implementation is the rest. A
