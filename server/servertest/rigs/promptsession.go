@@ -48,12 +48,12 @@ func StartCodexPromptSessionWith(t *testing.T, cfg func(*server.Config), extraEn
 func StartCodexPromptSessionAs(t *testing.T, cfg func(*server.Config), create wire.CreateSessionRequest, extraEnv ...string) PromptFixture {
 	t.Helper()
 	conv := "thread-server-prompt-" + strings.ReplaceAll(t.Name(), "/", "-")
-	bin := servertest.FakeCodexDir(t)
+	path := strings.Join([]string{standInGxDir(t), servertest.FakeCodexDir(t), os.Getenv("PATH")}, string(os.PathListSeparator))
 	home := t.TempDir()
 	f := StartDesigns(t, cfg,
 		servertest.WithChatHarness("codex"),
 		servertest.WithEnv(append([]string{
-			"PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH"),
+			"PATH=" + path,
 			"HOME=" + home,
 			"CODEX_HOME=" + filepath.Join(home, ".codex"),
 			codex.CodexIDEnv + "=" + conv,
@@ -68,6 +68,18 @@ func StartCodexPromptSessionAs(t *testing.T, cfg func(*server.Config), create wi
 	servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, id))
 	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
 	return PromptFixture{DesignsFixture: f, ID: id, Conv: conv, CodexHome: filepath.Join(home, ".codex")}
+}
+
+// standInGxDir holds a `gx` that fails every call, so the Codex hooks never
+// reach the installed one. Exit 2 makes a guard block, which shows on screen.
+func standInGxDir(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	script := "#!/bin/sh\necho \"gx test stand-in: $*\" >&2\nexit 2\n"
+	if err := os.WriteFile(filepath.Join(dir, "gx"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
 }
 
 // StartCodexPermissionSession is a Codex session with its own conversation id,

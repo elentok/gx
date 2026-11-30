@@ -15,31 +15,27 @@ The fake reads the `-c hooks.<Event>=[...]` launch args and runs each command wi
 `CodexHookPayload` on stdin. `ReadCodexHookLog(codexHome, sessionID)` returns every run with its
 output and exit code.
 
-A server session launches with gx's real hooks (`harness.CodexArgs`), so a permission request
-(`agentfake.ActionPermission`) takes the hook path:
+A server session launches with gx's real hooks (`harness.CodexArgs`). These are `PreToolUse` guards
+and a `SessionStart` shell command that saves the hook payload for gx.
 
-1. The fake reports Blocked, then runs the `PermissionRequest` hooks and stays blocked while they run.
-2. A deny (exit 2, or a deny decision in the hook's stdout) prints `denied: <reason>` and ends the
-   turn. Anything else resumes the turn.
-3. **No dialog is drawn**, so a test that waits for one, or answers with a key, times out.
+The guard commands (`harness.CodexGuardBashCommand`, `harness.CodexGuardQuestionCommand`) call a
+bare `gx`, looked up on the session's `PATH`. The `StartCodexPromptSession*` rigs put a stand-in
+`gx` first on that `PATH`. It writes `gx test stand-in: <args>` to stderr and exits 2, so the
+guarded tool call is blocked. A test that launches the fake without these rigs gets no stand-in.
 
-The hook command is `harness.CodexPermissionCommand`, a bare `gx` looked up on the session's `PATH`.
-The rigs add no stand-in, so what it does depends on the machine: no `gx` resumes the turn at once,
-an installed `gx` holds until the session dir has a decision. Do not build a test on it. To test the
-answer path, write the request with `holder.WritePermissionRequest` and send an `ActionReport` with
-`State: "blocked", Kind: "permission"` (see `hookCodex` in
-`server/sessions/prompt/answerflows/keys_permission_codex_test.go`).
+`ActionToolCall` runs the `PreToolUse` hooks. Exit 2 blocks the call and prints the hook's stderr.
+Anything else prints `ran: <command>`. In a rig session, a `Bash` or `request_user_input` call is
+always blocked.
 
-To get the dialog Codex draws when no hook answers (keys from `agentrunner/codexui`), use one of:
+A gx launch has no `PermissionRequest` hook (`harness.CodexHookArgs`), so
+`agentfake.ActionPermission` reports Blocked and draws Codex's approval dialog. The keys come from
+`agentrunner/codexui`. `agentfake.ActionPermissionScreen` draws the same dialog, and its
+`Control.Dialog` replaces the rows.
 
-- `codex.CodexNoPermissionHookEnv=1` at launch. `rigs.StartCodexPermissionSession(t, true)` sets it
-  and starts a turn.
-- `agentfake.ActionPermissionScreen`: the dialog for one request. `Control.Dialog` replaces its rows.
-
-A launch with no `PermissionRequest` hook draws the dialog too.
-
-`ActionToolCall` runs the `PreToolUse` hooks: exit 2 blocks the call and prints the hook's stderr,
-anything else prints `ran: <command>`.
+A test can still configure a `PermissionRequest` hook on the fake. `ActionPermission` then runs it
+instead of drawing the dialog (`(*codexFake).permission` in `codexhooks.go`). A deny (exit 2, or a
+deny decision in the hook's stdout) prints `denied: <reason>` and ends the turn. Anything else
+resumes the turn.
 
 ## Controls
 
@@ -51,9 +47,9 @@ only the actions in `(*codexFake).control` (`codex.go`) and fails on any other. 
 
 - `rigs.StartCodexPromptSession(t, env...)` and its `With`, `WithGrace` and `As` variants: an Idle
   session. `PromptFixture.Conv` and `.CodexHome` address the fake.
-- `rigs.StartCodexPermissionSession(t, withDialog)`: the same, for permission tests.
-- `PromptFixture.BlockCodex(t, command)`: sends `ActionPermission` and waits for the text
-  `Blocked by hook`.
+- `rigs.StartCodexPermissionSession(t)`: a session with a turn running, for permission tests.
+- `PromptFixture.BlockCodex(t, command)`: sends `ActionPermission` and waits for the dialog's footer
+  (`agentfake.CodexApprovalFooter`). An empty command draws a dialog gx cannot read.
 - `servertest.FakeCodexDir(t)`: builds the binary once per package.
 
 ## A wait timed out

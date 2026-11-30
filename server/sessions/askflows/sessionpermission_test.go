@@ -3,6 +3,7 @@ package askflows_test
 import (
 	"encoding/json"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -95,6 +96,21 @@ func TestSessionPermission_CodexScreenOnly(t *testing.T) {
 	}
 	if got.Kind != "prompt" || !strings.Contains(got.Text, "rg foo") || got.RequestID == "" {
 		t.Errorf("permission = %+v, want a prompt with the command and an id", got)
+	}
+}
+
+// A test must never run the installed gx from a Codex hook.
+func TestSessionPermission_CodexHooksRunTheStandInGx(t *testing.T) {
+	t.Parallel()
+	f := rigs.StartCodexPromptSession(t)
+	if err := agentfake.SendProgramControl(f.Conv, agentfake.Control{Action: agentfake.ActionToolCall, Tool: "Bash", Command: "rg foo"}); err != nil {
+		t.Fatal(err)
+	}
+	holder := servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID))
+	// A blocked call prints the hook's stderr in place of "ran: <command>".
+	servertest.WaitForScreen(t, holder, "gx test stand-in: agent guard-bash --harness codex")
+	if servertest.ScreenHas(t, holder, "ran: rg foo") {
+		t.Error("the tool call ran despite the blocking hook")
 	}
 }
 
