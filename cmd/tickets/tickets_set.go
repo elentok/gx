@@ -441,6 +441,9 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 			if err := checkBodyBeforeOpen(path); err != nil {
 				return err
 			}
+			if err := checkEstimateBeforeOpen(c, path); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -705,6 +708,28 @@ func checkOpenQuestionGuard(c *cobra.Command, path string) error {
 // checkAgentStatusGuard.
 func isRalphLoopBranch(getwd func() (string, error)) (branch string, ok bool) {
 	return repair.IsRalphLoopBranch(getwd)
+}
+
+// checkEstimateBeforeOpen runs checkChildEstimate on a draft as this call
+// would leave it, so --expected-context-window, --parent and --type count.
+func checkEstimateBeforeOpen(c *cobra.Command, path string) error {
+	t, err := schema.ParseTicket(path)
+	if err != nil {
+		return err
+	}
+	if t.Status != schema.StatusDraft {
+		return nil
+	}
+	for _, f := range ticketSetFields {
+		if c.Flags().Changed(f.flag) {
+			value, _ := c.Flags().GetString(f.flag)
+			f.apply(&t, value)
+		}
+	}
+	if err := checkChildEstimate(t); err != nil {
+		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
+	}
+	return nil
 }
 
 // checkBodyBeforeOpen refuses a --status open write for a ticket whose body

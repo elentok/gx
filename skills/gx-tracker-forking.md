@@ -16,7 +16,9 @@ to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the w
    and `--parent` writes the child's `parent` frontmatter at creation.
 2. Fill in the new ticket's body, moving any not-yet-finished acceptance criteria off the original
    onto it — don't leave a criterion sitting on a ticket that's about to close. Then promote it with
-   `gx tickets set <addr> --status open`.
+   `gx tickets set <addr> --status open --expected-context-window <tokens>`. (Or write the body and
+   open it in step 1's `add` call, with `--expected-context-window <tokens> --body -`.) gx refuses to
+   open an implement ticket that has a parent and no estimate.
 3. The original is finished by reporting `--iteration-status finished`, with `--commitless true` if
    it makes zero commits of its own. gx then writes it `done`.
 

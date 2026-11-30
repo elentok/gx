@@ -125,6 +125,56 @@ func TestExecute_TicketsSet_Parent(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsSet_OpeningImplementChildNeedsEstimate(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		fields  string
+		flags   []string
+		refused bool
+	}{
+		{name: "draft child", fields: "status: draft\nparent: \"04\"\n", refused: true},
+		{name: "parent set in the same call", fields: "status: draft\n", flags: []string{"--parent=04"}, refused: true},
+		{name: "estimate in the same call", fields: "status: draft\nparent: \"04\"\n", flags: []string{"--expected-context-window=30000"}},
+		{name: "already estimated", fields: "status: draft\nparent: \"04\"\nexpected_context_window: 30000\n"},
+		{name: "paused child", fields: "status: paused\npause_reason: manual\nparent: \"04\"\n"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// The parent has to exist for the --parent case to validate.
+			dir := t.TempDir()
+			cmdtest.WriteTicket(t, filepath.Join(dir, "04-parent.md"), "04", "done", "implement")
+			path := filepath.Join(dir, "04b-ticket.md")
+			before := "---\nid: \"04b\"\ntype: implement\n" + c.fields + "---\nBody.\n"
+			cmdtest.WriteTicketFile(t, path, before)
+			d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), cmdtest.NonAgentGetwd(t))
+
+			err := execute(t, append([]string{"tickets", "set", path, "--status=open"}, c.flags...), d)
+
+			if c.refused {
+				if err == nil || !strings.Contains(err.Error(), "--expected-context-window") {
+					t.Errorf("err = %v, want a refusal naming --expected-context-window", err)
+				}
+				if raw, _ := os.ReadFile(path); string(raw) != before {
+					t.Errorf("refused set changed the ticket:\n%s", raw)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("execute tickets set: %v", err)
+			}
+			got, err := schema.ParseTicket(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Status != schema.StatusOpen {
+				t.Errorf("status = %q, want open", got.Status)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsSet_SplitAliasFlagsRemoved(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

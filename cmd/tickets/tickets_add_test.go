@@ -198,7 +198,7 @@ func TestRunTicketsAddBody_CollectChildTable(t *testing.T) {
 			}
 			raw, _ := os.ReadFile(parent)
 			testutil.WriteFile(t, issuesDir, "01-parent.md", string(raw)+"\n"+parentBody)
-			fm := addFrontmatter{Type: c.ticketType, set: map[string]bool{"type": true}}
+			fm := addFrontmatter{Type: c.ticketType, ExpectedContextWindow: 30000, set: map[string]bool{"type": true, "expected_context_window": true}}
 			if fm.Type == "" {
 				fm.Type = "verify"
 			}
@@ -281,7 +281,8 @@ func TestRunTicketsAddBody_StampsCreatedAndOriginalAddress(t *testing.T) {
 
 	for _, parent := range []string{"", "01"} {
 		var stdout bytes.Buffer
-		if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, parent, "x", "# X\n", addFrontmatter{}, AddOptions{}, false, &stdout, nil); err != nil {
+		fm := addFrontmatter{ExpectedContextWindow: 30000, set: map[string]bool{"expected_context_window": true}}
+		if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, parent, "x", "# X\n", fm, AddOptions{}, false, &stdout, nil); err != nil {
 			t.Fatalf("runTicketsAddBody(parent %q): %v", parent, err)
 		}
 		printed := strings.TrimSpace(stdout.String())
@@ -610,10 +611,54 @@ func TestExecute_TicketsAdd_FieldFlagErrors(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsAdd_OpenImplementChildNeedsEstimate(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	if _, err := runIn(t, repo, "tickets", "add", "mine:inbox", "--slug", "parent"); err != nil {
+		t.Fatal(err)
+	}
+	// Distinct titles: a repeated one is refused as a retried add.
+	cases := []struct {
+		name    string
+		args    []string
+		refused bool
+	}{
+		{"parent flag", []string{"mine:inbox", "--parent", "01", "--body", "# Flag\n"}, true},
+		{"address argument", []string{"mine:inbox/01", "--body", "# Address\n"}, true},
+		{"body frontmatter parent", []string{"mine:inbox", "--body", "---\nparent: \"01\"\nstatus: open\n---\n\n# Frontmatter\n"}, true},
+		{"estimate", []string{"mine:inbox/01", "--expected-context-window", "30000", "--body", "# Estimated\n"}, false},
+		{"draft body", []string{"mine:inbox/01", "--body", "---\nstatus: draft\n---\n\n# Draft\n"}, false},
+		{"no parent", []string{"mine:inbox", "--body", "# Root\n"}, false},
+		{"other type", []string{"mine:inbox/01", "--type", "research", "--body", "# Research\n"}, false},
+	}
+	// Not parallel: the cases share one epic, so the file count shows what each wrote.
+	files := func() int {
+		matches, _ := filepath.Glob(filepath.Join(project, "inbox", "issues", "*.md"))
+		return len(matches)
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			before := files()
+			_, err := runIn(t, repo, append([]string{"tickets", "add", "--slug", "x"}, c.args...)...)
+			if !c.refused {
+				if err != nil {
+					t.Fatalf("add: %v", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "--expected-context-window") {
+				t.Errorf("err = %v, want a refusal naming --expected-context-window", err)
+			}
+			if got := files(); got != before {
+				t.Errorf("ticket files = %d, want %d: a refused add writes nothing", got, before)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsAdd_RefusesRetriedChild(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	add := func(title string) error {
-		_, err := runIn(t, repo, "tickets", "add", "mine:inbox", "--slug", "x", "--parent", "01", "--body", "# "+title+"\n\ntext\n")
+		_, err := runIn(t, repo, "tickets", "add", "mine:inbox", "--slug", "x", "--parent", "01", "--expected-context-window", "30000", "--body", "# "+title+"\n\ntext\n")
 		return err
 	}
 	if _, err := runIn(t, repo, "tickets", "add", "mine:inbox", "--slug", "parent"); err != nil {

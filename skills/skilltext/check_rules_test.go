@@ -200,7 +200,15 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"fixture timing knobs", "../.ai/fixture-knobs.md", []string{"## 8. Timing knobs", "`GX_LAUNCH_TIMINGS`"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
-		{"implement fork guard", "gx-implement/SKILL.md", []string{"## Forking when the ticket outgrows budget", "20000 below the smart zone"}},
+		{"implement fork guard", "gx-implement/SKILL.md", []string{
+			"## Forking when the ticket outgrows budget", "20000 below the smart zone",
+			"`gx tickets set <new-addr> --status open --expected-context-window <tokens>`",
+			"`--expected-context-window <tokens> --body -`",
+		}},
+		{"tracker fork steps", "gx-tracker-forking.md", []string{
+			"`gx tickets set <addr> --status open --expected-context-window <tokens>`",
+			"`--expected-context-window <tokens> --body -`",
+		}},
 		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**90K** of **total**"}},
 		{"tracker budget is work", "gx-local-tracker.md", []string{"estimated **work** tokens"}},
 		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},

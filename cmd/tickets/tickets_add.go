@@ -307,6 +307,9 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		}
 	}
 
+	if err := checkChildEstimate(t); err != nil {
+		return "", err
+	}
 	if err := tickets.CheckBlockedByWrite(path, t); err != nil {
 		return "", fmt.Errorf("rejecting blocked_by: %w", err)
 	}
@@ -333,6 +336,17 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		return "", fmt.Errorf("ticket %s failed validation: %w", path, err)
 	}
 	return path, nil
+}
+
+// checkChildEstimate refuses an open implement ticket with a parent and no
+// estimate: a fork published without one gives the overrun flag and the finish
+// checks nothing to compare with. Callers run it only when a ticket becomes
+// open, so tickets already open stay as they are.
+func checkChildEstimate(t schema.Ticket) error {
+	if t.Status != schema.StatusOpen || t.Type != schema.TypeImplement || t.Parent == nil || t.ExpectedContextWindow > 0 {
+		return nil
+	}
+	return fmt.Errorf("an implement ticket with a parent cannot open without a context estimate; pass --expected-context-window <tokens>")
 }
 
 // liveSiblingWithTitle returns the address of a ticket under parent in epic

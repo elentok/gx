@@ -31,7 +31,8 @@ func TestRunTicketsAddBody_CreatesOpenTicketUnderParent(t *testing.T) {
 	cmdtest.WriteTicket(t, filepath.Join(issuesDir, "12-parent.md"), "12", "done", "implement")
 
 	var stdout bytes.Buffer
-	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "12", "child", "## What to build\n\nDo it.\n", addFrontmatter{}, AddOptions{}, false, &stdout, io.Discard); err != nil {
+	fm := addFrontmatter{ExpectedContextWindow: 30000, set: map[string]bool{"expected_context_window": true}}
+	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "12", "child", "## What to build\n\nDo it.\n", fm, AddOptions{}, false, &stdout, io.Discard); err != nil {
 		t.Fatalf("runTicketsAddBody: %v", err)
 	}
 

@@ -168,11 +168,12 @@ When either trigger fires:
    writes the child's `parent`, which is the only edge a fork produces: give the new ticket no
    `blocked_by` naming the original, and record nothing about it on the original. The stub is created
    as `draft` and is printed by address; fill in its body with `gx tickets section <new-addr> <heading>
-   <content|->` per section, then `gx tickets set <new-addr> --status open` to hand it over — this
-   is the one `--status` write an iteration agent ever makes, since a fresh fork must be handed
-   over and nothing else can do it. (Or pass `--body -` to `gx tickets add` to write the body and
-   open the ticket in one call.) This chain is uncapped — each fork narrows what's left, so it's
-   self-limiting. Move any not-yet-finished acceptance criteria off the original ticket onto the new
+   <content|->` per section, then `gx tickets set <new-addr> --status open --expected-context-window <tokens>`
+   to hand it over — this is the one `--status` write an iteration agent ever makes, since a fresh
+   fork must be handed over and nothing else can do it. (Or pass
+   `--expected-context-window <tokens> --body -` to `gx tickets add` to write the body and open the
+   ticket in one call.) gx refuses to open a forked implement ticket without that estimate. This
+   chain is uncapped — each fork narrows what's left, so it's self-limiting. Move any not-yet-finished acceptance criteria off the original ticket onto the new
    one(s). Do this **autonomously** — no pause for user approval; this exists to keep the outer loop
    unattended.
 4. **Close the original**, with `gx tickets set <addr> --iteration-status finished` and a body note
