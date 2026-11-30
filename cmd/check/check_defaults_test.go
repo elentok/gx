@@ -86,7 +86,7 @@ func TestCheck_DefaultsRunOnlyRowsOfChangedFiles(t *testing.T) {
 		t.Fatalf("exit %d\n%s", code, out)
 	}
 	got := readLog(t, tools)
-	for _, want := range []string{"gofmt -w a.go", "shfmt -w run.sh", "shellcheck run.sh", "go test -json -timeout=30m ."} {
+	for _, want := range []string{"gofmt -w a.go", "shfmt -w run.sh", "shellcheck run.sh", "go vet .\n", "go build -o " + os.DevNull + " .\n", "go test -json -timeout=30m ."} {
 		if !strings.Contains(got, want) {
 			t.Errorf("tool log lacks %q:\n%s", want, got)
 		}
@@ -96,8 +96,56 @@ func TestCheck_DefaultsRunOnlyRowsOfChangedFiles(t *testing.T) {
 			t.Errorf("tool log has %q:\n%s", not, got)
 		}
 	}
-	if !strings.Contains(out, "skip  typecheck  no matching files") {
-		t.Errorf("typecheck line:\n%s", out)
+	if !strings.Contains(out, "skip  guards     not configured") {
+		t.Errorf("guards line:\n%s", out)
+	}
+}
+
+func TestCheck_SkipWithoutDefaultNamesTheChangedExtensions(t *testing.T) {
+	repo := checkRepo(t, `{}`)
+	fakeTools(t, nil)
+	testutil.WriteFile(t, repo, "a.md", "# a\n")
+	testutil.WriteFile(t, repo, "b.md", "# b\n")
+	testutil.WriteFile(t, repo, "Justfile", "x:\n")
+	testutil.WriteFile(t, repo, "web/package.json", `{}`)
+
+	out, code := runCheckCmd(t, repo)
+	if code != 3 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	want := "no default for .json, .md, Justfile files, set a command in .gx/checks.json"
+	for _, line := range []string{"skip  format     ", "skip  lint       ", "skip  typecheck  ", "skip  test       "} {
+		if !strings.Contains(out, line+want) {
+			t.Errorf("output lacks %q:\n%s", line+want, out)
+		}
+	}
+	if !strings.Contains(out, "skip  guards     not configured") {
+		t.Errorf("guards line:\n%s", out)
+	}
+}
+
+// The real go tool: a fake cannot show which directories it refuses or what it writes.
+func TestCheck_GoDefaultsSkipUnbuildableDirsAndWriteNoBinary(t *testing.T) {
+	t.Parallel()
+	repo := checkRepo(t, `{}`)
+	testutil.WriteFile(t, repo, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
+	testutil.WriteFile(t, repo, "guard/a_test.go", "package guard\n")
+	testutil.WriteFile(t, repo, "never/a.go", "//go:build never\n\npackage never\n")
+
+	out, _ := runCheckCmd(t, repo, "--kind", "typecheck")
+	if !strings.Contains(out, "skip  typecheck  no Go package to build") {
+		t.Errorf("nothing to build:\n%s", out)
+	}
+
+	// A single main package is the case where go build writes a binary.
+	testutil.WriteFile(t, repo, "cmd/tool/main.go", "package main\n\nfunc main() {}\n")
+	before := gitOut(t, repo, "status", "--porcelain", "-uall", "--ignored")
+	out, code := runCheckCmd(t, repo, "--kind", "lint,typecheck")
+	if code != 0 || !strings.Contains(out, "pass  lint") || !strings.Contains(out, "pass  typecheck") {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	if after := gitOut(t, repo, "status", "--porcelain", "-uall", "--ignored"); after != before {
+		t.Errorf("files changed:\nbefore:\n%safter:\n%s", before, after)
 	}
 }
 

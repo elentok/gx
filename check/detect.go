@@ -18,9 +18,9 @@ type Candidate struct {
 
 // DefaultLine says what the gx default runs for a kind.
 var DefaultLine = map[string]string{
-	"format":    "gofmt / biome (or prettier) on changed files",
-	"lint":      "go vet / eslint on changed files",
-	"typecheck": "go build / tsc on changed packages",
+	"format":    "gofmt / shfmt / biome (or prettier) on changed files",
+	"lint":      "go vet on changed packages, shellcheck / eslint on changed files",
+	"typecheck": "go build / tsc on changed packages, basedpyright / ty on changed files",
 	"guards":    "none (set a command in .gx/checks.json)",
 	"test":      "go test / vitest on changed packages",
 }

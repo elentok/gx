@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"go/build"
 	"io"
 	"os"
 	"os/exec"
@@ -185,6 +187,9 @@ func listed(dir, tool string) bool {
 // defaultSteps lists the steps of kind's gx default and the notes for what it
 // leaves out on purpose.
 func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
+	if kind == kindGuards {
+		return nil, nil
+	}
 	g := r.groups()
 	batched := func(name string, args []string, fs []string, listsDrift bool) {
 		for _, batch := range chunkFiles(fs, r.limit) {
@@ -193,6 +198,14 @@ func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
 	}
 	files := func(name string, args []string, fs []string) { batched(name, args, fs, false) }
 	driftFiles := func(name string, fs []string) { batched(name, []string{"-l"}, fs, true) }
+	goSteps := func(tool brief.Tool, verb string, flags, dirs []string) {
+		if len(g.golang) > 0 && len(dirs) == 0 {
+			notes = append(notes, "no Go package to "+verb)
+		}
+		for _, batch := range chunkFiles(dirs, r.limit) {
+			steps = append(steps, step{name: "go", dir: r.root, brief: tool, argv: slices.Concat(flags, batch)})
+		}
+	}
 	switch kind {
 	case "format":
 		if r.mode == ModeFull {
@@ -204,16 +217,16 @@ func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
 		files("gofmt", []string{"-w"}, g.golang)
 	case "lint":
 		files("shellcheck", nil, g.shell)
+		goSteps(brief.GoVet{}, "vet", nil, r.packageDirsWithFiles(goDirs(g.golang), true))
 	case "typecheck":
 		// basedpyright exits 1 on warnings by default; --level error keeps real errors failing.
 		files("basedpyright", []string{"--level", "error"}, g.python)
 		files("ty", []string{"check"}, g.python)
+		// -o to the null device: go build otherwise writes the binary of a single
+		// main package into the repo.
+		goSteps(brief.GoBuild{}, "build", []string{"-o", os.DevNull}, r.packageDirsWithFiles(goDirs(g.golang), false))
 	case "test":
-		if dirs := goDirs(g.golang); len(dirs) > 0 {
-			for _, batch := range chunkFiles(dirs, r.limit) {
-				steps = append(steps, step{name: "go", dir: r.root, brief: brief.GoTest{}, argv: batch})
-			}
-		}
+		goSteps(brief.GoTest{}, "test", nil, goDirs(g.golang))
 	}
 	for _, p := range g.packages {
 		js, note := r.jsSteps(kind, p)
@@ -326,6 +339,20 @@ func goDirs(goFiles []string) []string {
 	return dirs
 }
 
+// packageDirsWithFiles drops the directories where go vet or go build would
+// fail for lack of files: build constraints exclude them all, or, unless
+// testsCount, only test files are left. Any other load error is kept, so go
+// reports it.
+func (r *runner) packageDirsWithFiles(dirs []string, testsCount bool) []string {
+	return slices.DeleteFunc(dirs, func(d string) bool {
+		pkg, err := build.ImportDir(filepath.Join(r.root, d), 0)
+		if _, noGo := errors.AsType[*build.NoGoError](err); noGo {
+			return true
+		}
+		return err == nil && !testsCount && len(pkg.GoFiles)+len(pkg.CgoFiles) == 0
+	})
+}
+
 // chunkFiles splits files into groups whose total length stays under limit,
 // like xargs. No files yields no groups.
 func chunkFiles(files []string, limit int) [][]string {
@@ -366,12 +393,33 @@ func (r *runner) runDefault(kind string, log io.Writer, res *KindResult) {
 	if ran == 0 {
 		res.Status = StatusSkip
 		if len(notes) == 0 {
-			notes = []string{"no matching files"}
+			notes = []string{r.noDefaultReason(kind)}
 		}
 		res.Reason = strings.Join(slices.Compact(notes), "; ")
 		return
 	}
 	res.Notes = append(res.Notes, slices.Compact(notes)...)
+}
+
+// noDefaultReason says why no default step of kind applies to the files.
+func (r *runner) noDefaultReason(kind string) string {
+	if kind == kindGuards {
+		return "not configured"
+	}
+	// A full run of a repo without files.
+	if len(r.files) == 0 {
+		return "no matching files"
+	}
+	var exts []string
+	for _, f := range r.files {
+		ext := path.Ext(f)
+		if ext == "" {
+			ext = path.Base(f)
+		}
+		exts = append(exts, ext)
+	}
+	slices.Sort(exts)
+	return fmt.Sprintf("no default for %s files, set a command in .gx/checks.json", strings.Join(slices.Compact(exts), ", "))
 }
 
 func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
