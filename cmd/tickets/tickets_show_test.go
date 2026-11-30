@@ -280,6 +280,82 @@ func TestExecute_TicketsShow_FollowsAgedOutOneOff(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_OldAddressesAreReadOnly(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	write := func(dir, name, content string) string {
+		testutil.WriteFile(t, dir, name, content)
+		return filepath.Join(dir, name)
+	}
+	closed := filepath.Join(project, tickets.ArchivedFollowUpsEpic)
+	old := filepath.Join(tickets.ArchiveDir(project), "old-2026-01-01")
+	for _, dir := range []string{closed, old} {
+		if err := os.MkdirAll(filepath.Join(dir, "issues"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		testutil.EnsureEpicTicketMD(t, dir)
+	}
+	closedPath := write(filepath.Join(closed, "issues"), "01-closed.md",
+		"---\nid: \"01\"\nstatus: done\ntype: implement\noriginal_address: mine:follow-ups/943\n---\n\n# 01 — Closed\n\n## Result\n\nclosed body\n")
+	oldPath := write(filepath.Join(old, "issues"), "02-old.md",
+		"---\nid: \"02\"\nstatus: done\ntype: implement\noriginal_address: mine:follow-ups/07\n---\n\n# 02 — Old\n\n## Result\n\nold body\n")
+	write(filepath.Join(project, "epic", "issues"), "08-live.md",
+		"---\nid: \"08\"\nstatus: done\ntype: implement\noriginal_address: mine:follow-ups/07\n---\n\n# 08 — Live\n")
+
+	for _, c := range []struct {
+		args       []string
+		wantPrefix string
+		want       string
+	}{
+		{[]string{"mine:follow-ups/943"}, "mine:follow-ups-archived/01  ", "closed body"},
+		{[]string{"mine:old-2026-01-01/02"}, "mine:old-2026-01-01/02  ", "old body"},
+		{[]string{"mine:old-2026-01-01"}, "mine:old-2026-01-01\n", "02  done"},
+		{[]string{"mine:old-2026-01-01", "--section", "Result"}, "mine:old-2026-01-01/02  ", "old body"},
+		{[]string{"mine:old-2026-01-01", "--next-id"}, "highest id: 02", "open: 0"},
+		{[]string{"mine:follow-ups/07"}, "mine:epic/08  ", "mine:old-2026-01-01/02 (in .archive)"},
+	} {
+		out, err := runIn(t, repo, append([]string{"tickets", "show"}, c.args...)...)
+		if err != nil || !strings.HasPrefix(out, c.wantPrefix) || !strings.Contains(out, c.want) {
+			t.Errorf("show %v = %q, %v; want prefix %q and %q", c.args, out, err, c.wantPrefix, c.want)
+		}
+	}
+
+	read := func(path string) string {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	before := read(closedPath) + read(oldPath)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"set", "mine:follow-ups/943", "--status", "open"}, "mine:follow-ups-archived/01"},
+		{[]string{"section", "mine:follow-ups/943", "Result", "new"}, "mine:follow-ups-archived/01"},
+		{[]string{"close", "mine:follow-ups/943", "--reason", "fixed"}, "mine:follow-ups-archived/01"},
+		{[]string{"section", "mine:old-2026-01-01/02", "Result", "new"}, "mine:old-2026-01-01/02"},
+		{[]string{"section", "mine:old-2026-01-01", "Result", "new"}, "old-2026-01-01"},
+		{[]string{"add", "mine:old-2026-01-01", "--slug", "new"}, "old-2026-01-01"},
+		{[]string{"add", "mine:follow-ups/943", "--slug", "new"}, "mine:follow-ups-archived/01"},
+		{[]string{"move", "mine:follow-ups/943", "epic"}, "mine:follow-ups-archived/01"},
+	} {
+		_, err := runIn(t, repo, append([]string{"tickets"}, c.args...)...)
+		var ae *tickets.AddressError
+		if !errors.As(err, &ae) || ae.Code != tickets.CodeOldAddress || !strings.Contains(ae.Msg, c.want) {
+			t.Errorf("%v: err = %v, want %s naming %s", c.args, err, tickets.CodeOldAddress, c.want)
+		}
+	}
+	if after := read(closedPath) + read(oldPath); after != before {
+		t.Errorf("a refused write changed a file:\n%s", after)
+	}
+	for _, dir := range []string{filepath.Join(project, "old-2026-01-01"), filepath.Join(project, tickets.FollowUpsEpic)} {
+		if _, err := os.Stat(dir); !os.IsNotExist(err) {
+			t.Errorf("a refused write created %s: %v", dir, err)
+		}
+	}
+}
+
 func TestExecute_TicketsShow_PrintsBlockedByAsWritten(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-dep.md",

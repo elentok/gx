@@ -1,6 +1,7 @@
 package ticketref
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -39,7 +40,7 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 	}
 	dirs := env.Dirs()
 	epicPath = ResolveEpicArg(dirs, arg, cwd)
-	if info, statErr := os.Stat(epicPath); statErr == nil && info.IsDir() {
+	if isDir(epicPath) {
 		return epicTarget(arg, epicPath, parentFlag)
 	}
 	if project, epic, ok := SplitProjectEpic(arg); ok {
@@ -49,8 +50,12 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 		}
 		return epicTarget(arg, filepath.Join(root, epic), parentFlag)
 	}
-	_, t, findErr := FindTicket(dirs, cwd, arg)
+	_, t, findErr := FindWriteTicket(dirs, cwd, arg)
 	if findErr != nil {
+		var ae *tickets.AddressError
+		if errors.As(findErr, &ae) && (ae.Code == tickets.CodeOldAddress || ae.Code == tickets.CodeAmbiguousOriginal) {
+			return "", "", findErr
+		}
 		// A bare slug that names no existing epic would be created relative to
 		// cwd. Only a registered project's tracker may hold it, so refuse when
 		// cwd belongs to none.
@@ -76,15 +81,25 @@ func ResolveAddTarget(env cmdbase.Env, arg, parentFlag string) (epicPath, parent
 }
 
 // epicTarget is ResolveAddTarget's answer for an arg naming an epic. It refuses
-// an aged-out folder, and a parent that is an aged-out one-off.
+// an aged-out folder, an epic that exists only under .archive, and a parent that
+// is an aged-out one-off.
 func epicTarget(arg, epicPath, parent string) (string, string, error) {
 	if isAgedOut(epicPath) {
 		return "", "", tickets.AgedOutRefusal(arg)
+	}
+	archived := filepath.Join(tickets.ArchiveDir(filepath.Dir(epicPath)), filepath.Base(epicPath))
+	if !isDir(epicPath) && isDir(archived) {
+		return "", "", tickets.ArchivedEpicRefusal(arg)
 	}
 	if err := RefuseAgedOutParent(epicPath, parent); err != nil {
 		return "", "", err
 	}
 	return epicPath, parent, nil
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 // RefuseAgedOutParent refuses parent when it is an aged-out one-off of the epic

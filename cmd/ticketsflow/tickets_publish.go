@@ -79,7 +79,7 @@ type resolveFrom func(addr string) (string, error)
 // draft or open ticket in that project's follow-ups epic.
 func followUpResolver(d Deps, cwd, project string) resolveFrom {
 	return func(addr string) (string, error) {
-		a, t, err := ticketref.FindTicket(d.dirs(), cwd, addr)
+		a, t, err := ticketref.FindWriteTicket(d.dirs(), cwd, addr)
 		if err != nil {
 			return "", fmt.Errorf("from %q: %w", addr, err)
 		}

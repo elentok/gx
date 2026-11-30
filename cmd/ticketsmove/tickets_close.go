@@ -49,7 +49,7 @@ func runTicketsClose(env cmdbase.Env, addr, reason, note string, w io.Writer) er
 	if err != nil {
 		return err
 	}
-	a, src, err := ticketref.FindTicket(env.Dirs(), cwd, addr)
+	a, src, err := ticketref.FindWriteTicket(env.Dirs(), cwd, addr)
 	if err != nil {
 		return err
 	}

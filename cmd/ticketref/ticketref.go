@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -17,27 +18,34 @@ import (
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
-// FindTicket resolves addr (full or short form) against the cwd project. An
-// address that names nothing is refused with a tickets.AddressError carrying
-// a stable code.
+// FindTicket is Locate for a caller that wants the ticket alone, under its
+// current address. On an error the address is the asked one.
 func FindTicket(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Ticket, error) {
-	a, t, err := lookupTicket(dirs, cwd, addr)
-	var ae *tickets.AddressError
-	if !errors.As(err, &ae) || (ae.Code != tickets.CodeUnknownTicket && ae.Code != tickets.CodeUnknownEpic) {
-		return a, t, err
+	a, at, err := Locate(dirs, cwd, addr)
+	if err != nil {
+		return a, tickets.Ticket{}, err
 	}
-	// An archived one-off keeps answering to its old address.
-	root, rootErr := ProjectRoot(dirs, cwd, a.Project)
-	if rootErr != nil {
-		return a, t, err
-	}
-	if moved, mt, ferr := tickets.FindOriginal(a.Project, root, a); ferr == nil || !isUnknownTicket(ferr) {
-		return moved, mt, ferr
-	}
-	return a, t, err
+	return at.Addr, at.Ticket, nil
 }
 
-func lookupTicket(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Ticket, error) {
+// FindWriteTicket is FindTicket for a command that writes the ticket: it
+// refuses an address that only reads may follow.
+func FindWriteTicket(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Ticket, error) {
+	a, at, err := Locate(dirs, cwd, addr)
+	if err != nil {
+		return a, tickets.Ticket{}, err
+	}
+	if refusal := at.FollowedRefusal(a); refusal != nil {
+		return a, tickets.Ticket{}, refusal
+	}
+	return at.Addr, at.Ticket, nil
+}
+
+// Locate resolves addr (full or short form) against the cwd project, returning
+// the asked address and where it led. An address that names nothing is refused
+// with a tickets.AddressError carrying a stable code.
+func Locate(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.Location, error) {
+	var none tickets.Location
 	cwdRoot, rootErr := tickets.RootForDirs(dirs, cwd)
 	ctxProject := ""
 	if rootErr == nil {
@@ -45,38 +53,30 @@ func lookupTicket(dirs config.Dirs, cwd, addr string) (tickets.Address, tickets.
 	}
 	a, err := tickets.ParseAddress(addr, tickets.AddressContext{Project: ctxProject, Epic: CurrentEpic(cwd)})
 	if err != nil {
-		return a, tickets.Ticket{}, err
+		return a, none, err
 	}
 	if a.Project == "" {
 		// A short form needs the cwd project, which cwd doesn't have.
-		return a, tickets.Ticket{}, rootErr
+		return a, none, rootErr
 	}
 	root, err := ProjectRoot(dirs, cwd, a.Project)
 	if err != nil {
-		return a, tickets.Ticket{}, err
+		return a, none, err
 	}
 
 	epics, err := tickets.LoadResolved(a.Project, root)
 	if err != nil {
-		return a, tickets.Ticket{}, err
+		return a, none, err
 	}
-	for _, epic := range epics {
-		if epic.Name != a.Epic {
-			continue
-		}
-		for _, t := range epic.Tickets {
-			if t.Identifier == a.ID {
-				return a, t, nil
-			}
-		}
-		return a, tickets.Ticket{}, &tickets.AddressError{Code: tickets.CodeUnknownTicket, Msg: fmt.Sprintf("no ticket %s in epic %q", a.ID, a.Epic)}
-	}
-	return a, tickets.Ticket{}, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", a.Epic, a.Project)}
-}
-
-func isUnknownTicket(err error) bool {
+	at, err := tickets.Locate(a.Project, root, epics, a)
 	var ae *tickets.AddressError
-	return errors.As(err, &ae) && ae.Code == tickets.CodeUnknownTicket
+	if !errors.As(err, &ae) || ae.Code != tickets.CodeUnknownTicket {
+		return a, at, err
+	}
+	if slices.ContainsFunc(epics, func(e tickets.Epic) bool { return e.Name == a.Epic }) {
+		return a, none, &tickets.AddressError{Code: tickets.CodeUnknownTicket, Msg: fmt.Sprintf("no ticket %s in epic %q", a.ID, a.Epic)}
+	}
+	return a, none, &tickets.AddressError{Code: tickets.CodeUnknownEpic, Msg: fmt.Sprintf("no epic %q in project %q", a.Epic, a.Project)}
 }
 
 // ProjectRoot is the one resolver for a `project:` address prefix: the ticket
@@ -129,12 +129,7 @@ func ParseEpicArg(s string) (project, epic string, ok bool) {
 // argument whose project may be empty (the cwd project), and checks the epic
 // exists.
 func ResolveEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, path string, err error) {
-	if project == "" {
-		root, err = tickets.RootForDirs(dirs, cwd)
-		project = tickets.ProjectName(root)
-	} else {
-		root, err = ProjectRoot(dirs, cwd, project)
-	}
+	root, project, err = epicProject(dirs, cwd, project)
 	if err != nil {
 		return "", "", "", err
 	}
@@ -145,12 +140,63 @@ func ResolveEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, p
 	return root, project, path, nil
 }
 
+// ResolveShownEpic is ResolveEpic for a reader: an epic under .archive answers
+// too, with that folder as its root.
+func ResolveShownEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, path string, err error) {
+	root, project, err = epicProject(dirs, cwd, project)
+	if err != nil {
+		return "", "", "", err
+	}
+	path, err = tickets.EpicTicketMDPath(root, project, name)
+	if err == nil {
+		return root, project, path, nil
+	}
+	archive := tickets.ArchiveDir(root)
+	if archived, archiveErr := tickets.EpicTicketMDPath(archive, project, name); archiveErr == nil {
+		return archive, project, archived, nil
+	}
+	return "", "", "", err
+}
+
+// LoadShownEpics loads the epics of a root ResolveShownEpic returned.
+func LoadShownEpics(project, root string) ([]tickets.Epic, error) {
+	if !isArchiveDir(root) {
+		return tickets.Load(root)
+	}
+	projectDir := filepath.Dir(root)
+	live, err := tickets.Load(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	return tickets.LoadArchivedResolved(project, projectDir, live)
+}
+
+func isArchiveDir(dir string) bool {
+	return filepath.Base(dir) == filepath.Base(tickets.ArchiveDir(""))
+}
+
+func epicProject(dirs config.Dirs, cwd, project string) (root, resolved string, err error) {
+	if project != "" {
+		root, err = ProjectRoot(dirs, cwd, project)
+		return root, project, err
+	}
+	root, err = tickets.RootForDirs(dirs, cwd)
+	return root, tickets.ProjectName(root), err
+}
+
 // ResolveTicketRef turns a command's ticket argument — a file path, a ticket or
 // epic address, or a bare epic slug — into the ticket file's path. An existing
 // regular file always wins, so a path never gets reinterpreted; a directory
 // does not, as a worktree folder may share an epic's name. Anything else, and a
 // ".md" name, is passed through for the caller's own "no such file" error.
 func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string) (string, error) {
+	return resolveRef(dirs, getwd, arg, FindTicket)
+}
+
+// resolveRef is ResolveTicketRef with find looking up a ticket address.
+func resolveRef(dirs config.Dirs, getwd func() (string, error), arg string,
+	find func(config.Dirs, string, string) (tickets.Address, tickets.Ticket, error),
+) (string, error) {
 	if info, err := os.Stat(arg); (err == nil && info.Mode().IsRegular()) || getwd == nil {
 		return arg, nil
 	}
@@ -159,14 +205,14 @@ func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string
 		return "", err
 	}
 	if project, epic, ok := tickets.ParseEpicAddress(arg); ok {
-		_, _, path, err := ResolveEpic(dirs, cwd, project, epic)
+		_, _, path, err := ResolveShownEpic(dirs, cwd, project, epic)
 		return path, err
 	}
-	_, t, err := FindTicket(dirs, cwd, arg)
+	_, t, err := find(dirs, cwd, arg)
 	var addrErr *tickets.AddressError
 	if errors.As(err, &addrErr) && addrErr.Code == tickets.CodeMalformedAddress {
 		if _, slug, ok := ParseEpicArg(arg); ok && !strings.HasSuffix(arg, ".md") {
-			_, _, path, err := ResolveEpic(dirs, cwd, "", slug)
+			_, _, path, err := ResolveShownEpic(dirs, cwd, "", slug)
 			return path, err
 		}
 		return arg, nil
@@ -178,11 +224,15 @@ func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string
 }
 
 // ResolveWriteRef is ResolveTicketRef for a command that writes the file: it
-// refuses an aged-out one-off.
+// refuses an aged-out one-off, an archived epic and a followed old address. A
+// file path the caller typed passes the last two.
 func ResolveWriteRef(dirs config.Dirs, getwd func() (string, error), arg string) (string, error) {
-	path, err := ResolveTicketRef(dirs, getwd, arg)
+	path, err := resolveRef(dirs, getwd, arg, FindWriteTicket)
 	if err != nil {
 		return "", err
+	}
+	if path != arg && IsEpicTicketMD(path) && isArchiveDir(filepath.Dir(filepath.Dir(path))) {
+		return "", tickets.ArchivedEpicRefusal(arg)
 	}
 	if isAgedOut(path) {
 		return "", tickets.AgedOutRefusal(arg)

@@ -76,7 +76,7 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Wri
 	if filter != nil && section == "" {
 		return errors.New("--tickets needs --section")
 	}
-	a, t, err := ticketref.FindTicket(dirs, cwd, addr)
+	asked, at, err := ticketref.Locate(dirs, cwd, addr)
 	var addrErr *tickets.AddressError
 	if errors.As(err, &addrErr) && addrErr.Code == tickets.CodeMalformedAddress {
 		if project, epic, ok := ticketref.ParseEpicArg(addr); ok {
@@ -98,16 +98,33 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Wri
 	if filter != nil {
 		return errors.New("--tickets only applies to an epic address")
 	}
+	a, t := at.Addr, at.Ticket
 	if section != "" {
 		if t.ReadErr == "" && !schema.HasSection(t.Body, section) && !schema.IsOptionalSection(section) && !opts.Exists {
 			return fmt.Errorf("no section %s in %s", section, a)
 		}
-		return printTicketSection(a, t, section, w)
+		// --exists reads any output as "present", so it gets no note.
+		if err := printTicketSection(a, t, section, w); err != nil || opts.Exists {
+			return err
+		}
+		return printOtherHolders(asked, at.Others, w)
 	}
 	if err := printTicket(a, t, jsonOut, w); err != nil || jsonOut {
 		return err
 	}
-	return printBlockers(dirs, cwd, a, t, w)
+	if err := printBlockers(dirs, cwd, a, t, w); err != nil {
+		return err
+	}
+	return printOtherHolders(asked, at.Others, w)
+}
+
+// printOtherHolders notes the further tickets the asked address names.
+func printOtherHolders(asked tickets.Address, others []string, w io.Writer) error {
+	if len(others) == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "\nnote: %s also names %s\n", asked, strings.Join(others, ", "))
+	return err
 }
 
 // printTicketSection prints the ticket's address and title, then the named
@@ -170,11 +187,11 @@ func parseTicketFilter(s string) (*ticketFilter, error) {
 // non-nil). A section found nowhere is an error unless it is optional; with
 // exists the caller reports absence through the exit code instead.
 func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter *ticketFilter, exists bool, w io.Writer) error {
-	root, project, _, err := ticketref.ResolveEpic(dirs, cwd, project, name)
+	root, project, _, err := ticketref.ResolveShownEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
-	epics, err := tickets.Load(root)
+	epics, err := ticketref.LoadShownEpics(project, root)
 	if err != nil {
 		return err
 	}
@@ -215,11 +232,11 @@ func showEpicNextID(dirs config.Dirs, cwd, addr string, w io.Writer) error {
 	if !ok {
 		return fmt.Errorf("--next-id only applies to an epic address, got %q", addr)
 	}
-	root, _, _, err := ticketref.ResolveEpic(dirs, cwd, project, name)
+	root, project, _, err := ticketref.ResolveShownEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
-	epics, err := tickets.Load(root)
+	epics, err := ticketref.LoadShownEpics(project, root)
 	if err != nil {
 		return err
 	}
@@ -249,7 +266,7 @@ func showEpicNextID(dirs config.Dirs, cwd, addr string, w io.Writer) error {
 // showEpic prints the epic's ticket.md verbatim, then one line per ticket.
 // With brief it prints only the ticket lines, each with its type.
 func showEpic(dirs config.Dirs, cwd, project, name string, brief bool, w io.Writer) error {
-	root, project, path, err := ticketref.ResolveEpic(dirs, cwd, project, name)
+	root, project, path, err := ticketref.ResolveShownEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
@@ -257,7 +274,7 @@ func showEpic(dirs config.Dirs, cwd, project, name string, brief bool, w io.Writ
 	if err != nil {
 		return err
 	}
-	epics, err := tickets.Load(root)
+	epics, err := ticketref.LoadShownEpics(project, root)
 	if err != nil {
 		return err
 	}

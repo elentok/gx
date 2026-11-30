@@ -47,7 +47,7 @@ func runTicketsMove(env cmdbase.Env, addr, target, slug string, dryRun, jsonOut 
 	if err != nil {
 		return err
 	}
-	a, src, err := ticketref.FindTicket(env.Dirs(), cwd, addr)
+	a, src, err := ticketref.FindWriteTicket(env.Dirs(), cwd, addr)
 	if err != nil {
 		return err
 	}
