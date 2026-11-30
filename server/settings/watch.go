@@ -114,6 +114,10 @@ func (h *Holder) watchConfig(ctx context.Context, cw *configWatcher) {
 	if debounce <= 0 {
 		debounce = defaultWatchDebounce
 	}
+	after := h.opts.WatchAfter
+	if after == nil {
+		after = time.After
+	}
 	var quiet <-chan time.Time
 	for {
 		select {
@@ -124,7 +128,7 @@ func (h *Holder) watchConfig(ctx context.Context, cw *configWatcher) {
 				return
 			}
 			if cw.names[filepath.Clean(ev.Name)] {
-				quiet = time.After(debounce)
+				quiet = after(debounce)
 			}
 		case err, ok := <-cw.fs.Errors:
 			if !ok {

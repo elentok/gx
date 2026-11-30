@@ -37,9 +37,11 @@ type Options struct {
 	// WatchDebounce turns an editor's burst of events into one reload; zero
 	// means the default.
 	WatchDebounce time.Duration
-	Notifier      osnotify.Notifier
-	Log           *slog.Logger
-	Events        Publisher
+	// WatchAfter arms that debounce; nil means time.After.
+	WatchAfter func(time.Duration) <-chan time.Time
+	Notifier   osnotify.Notifier
+	Log        *slog.Logger
+	Events     Publisher
 	// Env is the environment the store commit loop runs git under.
 	Env []string
 	// HardStopAt is when the hard-limit grace countdown ends; zero when none runs.

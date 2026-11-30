@@ -75,6 +75,8 @@ type Config struct {
 	DisableWatch bool          // poll only
 
 	ConfigWatchDebounce time.Duration // zero means the default
+	// ConfigWatchAfter arms that debounce; nil means time.After.
+	ConfigWatchAfter func(time.Duration) <-chan time.Time
 
 	// RunnerWait is the default runner's configured wait; zero means
 	// config.LoadRunnerWait().

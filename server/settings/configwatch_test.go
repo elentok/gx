@@ -14,8 +14,8 @@ import (
 )
 
 // watchHarness starts a server watching dir/config.json with a short
-// debounce, and streams its events from now on.
-func watchHarness(t *testing.T, ctx context.Context) (h *servertest.Harness, path, store string, evs <-chan wire.Event) {
+// debounce, and streams its events from now on. opts adjust that config.
+func watchHarness(t *testing.T, ctx context.Context, opts ...func(*server.Config)) (h *servertest.Harness, path, store string, evs <-chan wire.Event) {
 	t.Helper()
 	store = t.TempDir()
 	path = filepath.Join(t.TempDir(), "config.json")
@@ -24,6 +24,9 @@ func watchHarness(t *testing.T, ctx context.Context) (h *servertest.Harness, pat
 		c.MaxAgents = 3
 		c.WatchConfig = true
 		c.ConfigWatchDebounce = 20 * time.Millisecond
+		for _, opt := range opts {
+			opt(c)
+		}
 	})
 	snap, err := h.Client.Snapshot(ctx)
 	if err != nil {

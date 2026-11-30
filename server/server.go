@@ -477,6 +477,7 @@ func New(cfg Config) (*Server, error) {
 			Config:      startupConfig(cfg),
 		},
 		WatchDebounce: cfg.ConfigWatchDebounce,
+		WatchAfter:    cfg.ConfigWatchAfter,
 		Notifier:      cfg.Notifier,
 		Log:           log,
 		Events:        events,
