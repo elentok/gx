@@ -190,7 +190,8 @@ the ticket title during `resolve-tickets`.
 
    If it returns design questions with suggested answers, grill the person in this same session
    (`gx-grilling`), then dispatch the subagent again with the answers. Continuing the same subagent
-   is fine where the harness allows it.
+   is fine where the harness allows it. The returned questions are raw input: rewrite each under the
+   [self-contained card rule](../gx-grilling/SKILL.md) before you print it.
    - **One round = one closed ticket.** Record each grilling round as one closed `grilling` map
      ticket with the slug prefix `spec-round-` (Question is the questions, Resolution is the
      answers) plus a Decisions so far line. The next dispatch gets them through the closed-ticket gists.

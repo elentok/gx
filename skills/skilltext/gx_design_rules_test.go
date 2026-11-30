@@ -415,6 +415,19 @@ func TestGroundedGrillingFacts(t *testing.T) {
 	}
 }
 
+func TestPlainWordQuestionCards(t *testing.T) {
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling card rule",
+		sectionAfter(t, grilling, "Make every question **self-contained**", "## Sourced facts"),
+		"each product term in plain words", "what an earlier decision means for the person",
+		"what each answer changes on screen", "what it changes for the person", "even when the card grows")
+
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	requirePhrases(t, "gx-design step 4", step,
+		"returned questions are raw input", "[self-contained card rule](../gx-grilling/SKILL.md)", "before you print it")
+}
+
 func TestPrototypeHandOverAsksPickAsGrillingRound(t *testing.T) {
 	for _, path := range []string{"gx-prototype/UI.md", "gx-prototype/LOGIC.md"} {
 		text := collapseSpace(readFile(t, path))
