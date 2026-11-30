@@ -184,7 +184,7 @@ function render(opts: {
 }
 
 const openNote = async () => {
-  fireEvent.click(await screen.findByRole("button", { name: "Note" }))
+  fireEvent.click(await screen.findByLabelText("Note", { selector: "button" }))
   return (await screen.findByLabelText("Message")) as HTMLTextAreaElement
 }
 
@@ -858,7 +858,8 @@ const round = (): SessionRoundCard[] => [
   askCard(3, { kind: "text", options: undefined }),
 ]
 
-const sheet = () => screen.findByRole("group", { name: "Questions" })
+// Label queries, here and in `openNote`: a role query over the whole page made tests slow under load.
+const sheet = () => screen.findByLabelText("Questions", { selector: '[role="group"]' })
 
 test("Send answers the whole round through one answer request, with no prompt text", async () => {
   const post = vi.fn<PostPrompt>(async () => ok)
@@ -1055,11 +1056,12 @@ test("a stale refusal keeps every answer and note of the round", async () => {
   const box = await openNote()
   fireEvent.change(box, { target: { value: "keep" } })
   const before = fetchChat.mock.calls.length
-  fireEvent.click(screen.getByRole("button", { name: "Send answers" }))
-  fireEvent.click(await screen.findByRole("button", { name: "Send anyway" }))
+  fireEvent.click(screen.getByText("Send answers", { selector: "button" }))
+  fireEvent.click(await screen.findByText("Send anyway", { selector: "button" }))
   expect(await screen.findByText("the conversation moved")).toBeTruthy()
   await waitFor(() => expect(fetchChat.mock.calls.length).toBeGreaterThan(before))
-  expect(screen.getByRole("button", { name: "Question 1, answered" })).toBeTruthy()
+  const after = within(await sheet())
+  expect(after.getByRole("button", { name: "Question 1, answered" })).toBeTruthy()
   expect(box.value).toBe("keep")
 })
 

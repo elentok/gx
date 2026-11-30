@@ -387,7 +387,11 @@ func (r *runner) enforceSlow(res *KindResult, slow SlowLimits) {
 			}
 			msg := fmt.Sprintf("slow test %s took %.2fs, over the %s limit", name, d.Seconds(), limit)
 			if r.rerunUnderLimit(l, name, limit) {
-				res.Warnings = append(res.Warnings, msg+" (machine under high load; passed when re-run alone)")
+				note := "machine under high load; under the time limit when re-run alone"
+				if slices.Contains(l.Failed, name) {
+					note += "; the failure still counts"
+				}
+				res.Warnings = append(res.Warnings, msg+" ("+note+")")
 				continue
 			}
 			res.SlowTests = append(res.SlowTests, name)

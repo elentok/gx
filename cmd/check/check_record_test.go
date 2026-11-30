@@ -247,13 +247,13 @@ func slowTestRepo(t *testing.T, checksJSON string) (repo, data string) {
 // flakySlowRepo has one Go test that sleeps 1.5s when the file `state` does not
 // exist yet (and creates it) and sleeps 0.9s afterwards, under the 1s slow
 // limit but long enough to show in the kind's time if it were counted; with
-// stayslow it always sleeps 1.5s.
-func flakySlowRepo(t *testing.T, stayslow bool) (repo, data string) {
+// stayslow it always sleeps 1.5s. onFirst is extra code for the first run only.
+func flakySlowRepo(t *testing.T, stayslow bool, onFirst ...string) (repo, data string) {
 	t.Helper()
 	const brief = `gx brief go-test ./...`
 	repo, data = slowTestRepo(t, `{"test":{"full":"`+brief+`","limits":{"slow":"1s","suite":"1m"}}}`)
 	state := filepath.Join(t.TempDir(), "state")
-	body := "_, err := os.Stat(" + strconv.Quote(state) + ")\n\tif err != nil {\n\t\tos.WriteFile(" + strconv.Quote(state) + ", nil, 0o644)\n\t\ttime.Sleep(1500 * time.Millisecond)\n\t} else {\n\t\ttime.Sleep(900 * time.Millisecond)\n\t}"
+	body := "_, err := os.Stat(" + strconv.Quote(state) + ")\n\tif err != nil {\n\t\tos.WriteFile(" + strconv.Quote(state) + ", nil, 0o644)\n\t\ttime.Sleep(1500 * time.Millisecond)\n\t\t" + strings.Join(onFirst, "\n\t\t") + "\n\t} else {\n\t\ttime.Sleep(900 * time.Millisecond)\n\t}"
 	if stayslow {
 		body = "time.Sleep(1500 * time.Millisecond)"
 	}
@@ -273,6 +273,9 @@ func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 		out, code := runCheckCmdLoad(t, high, repo, "--full", "--kind", "test")
 		if code != 0 || !strings.Contains(out, "warning:") || !strings.Contains(out, "example.com/tiny.TestSlow") {
 			t.Fatalf("exit %d; want 0 with a warning naming the test\n%s", code, out)
+		}
+		if !strings.Contains(out, "under the time limit when re-run alone") || strings.Contains(out, "the failure still counts") {
+			t.Errorf("want a warning about the time only\n%s", out)
 		}
 		recs, _ := check.ReadRecords(data, "p")
 		k := kindRecord(t, recs[0], "test")
@@ -304,6 +307,13 @@ func TestCheck_SlowTestRerunUnderHighLoad(t *testing.T) {
 		// less than the re-run would add.
 		if over := k.DurationMS - first; over >= rerun {
 			t.Errorf("kind took %d ms, first run %d ms, re-run %d ms: the re-run is in the kind's time", k.DurationMS, first, rerun)
+		}
+	})
+	t.Run("slow and failed: the warning says the failure counts", func(t *testing.T) {
+		repo, _ := flakySlowRepo(t, false, `t.Error("boom")`)
+		out, code := runCheckCmdLoad(t, high, repo, "--full", "--kind", "test")
+		if code != 1 || !strings.Contains(out, "under the time limit when re-run alone; the failure still counts") {
+			t.Fatalf("exit %d; want 1 with a warning that the failure counts\n%s", code, out)
 		}
 	})
 	t.Run("stays slow: exits 1 and names the test", func(t *testing.T) {
