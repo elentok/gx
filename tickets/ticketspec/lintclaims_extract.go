@@ -95,23 +95,31 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 	return claims
 }
 
-// rawTestClaims finds the code spans after a "scoped run" label that run tests
-// without gx brief. A label with no span after it on its line has wrapped, so
-// the next line is read too.
+// rawTestClaims finds the code spans on a "scoped run" line, before or after
+// the label, that run tests without gx brief. A label line with no backtick has
+// wrapped, so the next line is read instead, unless that line has its own label
+// and so is read for itself.
 func rawTestClaims(text, section string) []Claim {
 	var claims []Claim
 	lines := strings.Split(text, "\n")
+	// open reports that the next line starts inside a span wrapped from earlier
+	// in its paragraph.
+	open := false
 	for i, line := range lines {
-		label := scopedRunRe.FindStringIndex(line)
-		if label == nil {
+		startsOpen := open
+		open = strings.TrimSpace(line) != "" && open != (strings.Count(line, "`")%2 == 1)
+		if !scopedRunRe.MatchString(line) {
 			continue
 		}
-		rest := line[label[1]:]
-		if !strings.Contains(rest, "`") && i+1 < len(lines) {
-			rest = lines[i+1]
+		if !strings.Contains(line, "`") && i+1 < len(lines) && !scopedRunRe.MatchString(lines[i+1]) {
+			line, startsOpen = lines[i+1], open
+		}
+		// Restores the opening backtick, so the odd/even split stays right.
+		if startsOpen {
+			line = "`" + line
 		}
 		// Odd parts are code spans, including one that wraps past the line end.
-		for j, span := range strings.Split(rest, "`") {
+		for j, span := range strings.Split(line, "`") {
 			if j%2 == 1 && rawTestRe.MatchString(span) && !testListRe.MatchString(span) {
 				claims = append(claims, Claim{Kind: ClaimRawTest, Text: span, Section: section})
 			}

@@ -221,9 +221,14 @@ func TestLintClaims_RawTestCommandInScopedRunRefuses(t *testing.T) {
 	f.ticket("01", "implement", "", "## Test seams\n\n"+
 		"Scoped run: `cd webui && npx vitest run src`.\n\n"+
 		"- scoped runs: `-run 'Test'`, `go test ./a`.\n\n"+
-		"Scoped run:\n`go test ./wrapped`\n")
+		"Scoped run:\n`go test ./wrapped`\n\n"+
+		"Run `go test ./before` as the scoped run.\n\n"+
+		"See `a wrapped\nspan` for the scoped run: `go test ./after-wrap`.\n\n"+
+		"Run `cd x &&\ngo test ./tail` as the scoped run.\n\n"+
+		"The scoped run\n`go test ./once` is the scoped run.\n")
 	f.ticket("02", "implement", "", "## Test seams\n\n"+
 		"Scoped run: `gx brief go-test ./a` and `gx brief -C webui vitest src`. Check `go test -list . ./a`.\n\n"+
+		"`gx brief go-test ./a` is the scoped run.\n`go test ./next-line`\n\n"+
 		"Regenerate with `go test ./config -update`.\n")
 	f.ticket("03", "verify", "", "Scoped run: `go test ./verify`\n")
 	out, code := f.lint()
@@ -232,11 +237,13 @@ func TestLintClaims_RawTestCommandInScopedRunRefuses(t *testing.T) {
 	}
 	wantLines(t, out,
 		"miss: 01: cd webui && npx vitest run src: raw test command", "miss: 01: go test ./a: ",
-		"miss: 01: go test ./wrapped: ", "warning: 03: go test ./verify: ")
-	wantNoLines(t, out, "miss: 03")
-	// Three in 01 and one in 03: 02 has only allowed forms.
-	if n := strings.Count(out, ": raw test command"); n != 4 {
-		t.Errorf("%d raw test lines, want 4:\n%s", n, out)
+		"miss: 01: go test ./wrapped: ", "miss: 01: go test ./before: ",
+		"miss: 01: go test ./after-wrap: ", "miss: 01: go test ./tail: ",
+		"miss: 01: go test ./once: ", "warning: 03: go test ./verify: ")
+	wantNoLines(t, out, "miss: 03", "next-line")
+	// Seven in 01 and one in 03: 02 has only allowed forms.
+	if n := strings.Count(out, ": raw test command"); n != 8 {
+		t.Errorf("%d raw test lines, want 8:\n%s", n, out)
 	}
 }
 
