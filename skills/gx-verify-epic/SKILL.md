@@ -198,22 +198,25 @@ With none, skip this block: the epic verifies as before.
   silent skip.
 - Write one result line per Mock states line, with the same verdicts as a story line (`pass`, `fail`,
   `unchecked`), in the format `- Mock <mock path> <state> <width>: pass, <what you compared>`.
+  Record it with `--mock-label` ([Verified section](#verified-section)).
 - A difference listed in the epic's `## Spec deviations` is not a finding.
 - Any other look difference is a finding. Step 6 decides it like any finding, so it gets a fix ticket.
 
-**Part.** Write each story's line under `## Results` in your own ticket only, right after you check
-that story, using the spec's story numbers. Do not wait to write them all at the end. Findings go
-below the lines, with enough detail for someone else to fix them. Write the text to a scratchpad file
-with Write, then `gx tickets section <addr> "Results" - < <file>` (rewrite the whole section each
-time, lines so far plus the new one; never a heredoc, never edit the ticket file by path). A part
-never fixes, never commits, never judges scope and never opens tickets.
+**Part.** Record each story in your own ticket only, right after you check that story, with one call
+([Verified section](#verified-section)) and the spec's story numbers. Do not wait to record them all
+at the end. When one run covers several stories (a batch of flows), record every covered story before
+the next check. Findings go below the result lines, with enough detail for someone else to fix them.
+To add one, read the section with `gx tickets show <addr> --section Results`, write all of it plus
+the finding to a scratchpad file with Write, then `gx tickets section <addr> "Results" - < <file>`
+(never a heredoc, never edit the ticket file by path). A part never fixes, never commits, never
+judges scope and never opens tickets.
 
-**Lone.** Write the lines and findings the same way, under `## Results` in your own ticket.
+**Lone.** Record the stories and findings the same way, in your own ticket.
 
 **Human-only stories.** A story that needs hardware or a person (marked `needs_human` in the plan, or
-plainly so) is not a reason to ask. Write its line as `- Story <n>: unchecked, needs human`, with its
-`## Verified` entry ([Verified section](#verified-section)); an `unchecked` entry with a reason
-passes the finish check. This line stays as it is at a cap stop. A part only records its lines.
+plainly so) is not a reason to ask. Record it with `--verdict unchecked --note 'needs human'`
+([Verified section](#verified-section)); an `unchecked` entry with a reason passes the finish check.
+Its line stays `- Story <n>: unchecked, needs human` at a cap stop. A part only records its lines.
 
 A lone or collect ticket opens no ticket for these stories. It appends one bullet per story to the
 epic's `## Person-only checks` section: the story number, what to check and the expected result.
@@ -235,10 +238,11 @@ a collect ticket.
   with a short timeout.
 - **Look for an earlier ask.** When it fails on the precondition, run
   `gx tickets show <epic> --section Results`, also as a part. A `blocked:` line for the same blocker
-  means the epic has already asked: do not ask. Write your blocked stories'
-  lines and carry on.
-- **Ask once, at the first failing check.** Do not wait out the other scenarios. First write the
-  results you have, with the blocked stories as `unchecked, blocked: <reason>`. Then run
+  means the epic has already asked: do not ask. Record your blocked stories and
+  carry on.
+- **Ask once, at the first failing check.** Do not wait out the other scenarios. First record the
+  results you have, and each blocked story with `--verdict unchecked --note 'blocked: <reason>'`
+  ([Verified section](#verified-section)). Then run
   `gx tickets ask` following [gx-local-tracker.md](../gx-local-tracker.md)'s announce-and-stop rule,
   naming the blocker and what the person must do. End your turn.
 - **After the answer**, probe again. If the blocker is gone, check the blocked stories. If it is
@@ -247,12 +251,23 @@ a collect ticket.
 
 ### Verified section
 
-After each story, also append one entry to the `## Verified` section of your own ticket, in the
-format `- <story> — <verdict> @ <commit>`, where `<commit>` is `git rev-parse HEAD`. Copy
-`<story>` from the unit key in the ticket's `## Stories` section (one key per numbered story and
-per Mock states line), and never edit `## Stories`. Rewrite the whole `## Verified` section each
-time with `gx tickets section <addr> "Verified" -`, keeping the earlier entries. The command exits
-1 and lists the valid keys when a line's key matches no `## Stories` unit.
+One call records a unit. Run it in your worktree:
+
+```
+gx tickets verified add <addr> --unit 'Story <n>' --verdict pass|fail|unchecked --note '<note>'
+```
+
+- It writes the `## Results` line `- Story <n>: <verdict>, <note>` and the `## Verified` entry
+  `- <story> — <verdict> @ <commit>`, where `<commit>` is `git rev-parse HEAD`. An `unchecked` entry
+  carries the note as its reason. Never write either line by hand.
+- `<note>` is the covering check, the failure or the reason.
+- Copy `--unit` from the unit key in the ticket's `## Stories` section (one key per numbered story
+  and per Mock states line), and never edit `## Stories`. The command exits 1 and lists the valid
+  keys when the key matches no `## Stories` unit.
+- A Mock states unit also needs `--mock-label 'Mock <mock path> <state> <width>'`, which starts its
+  result line.
+- A second call for a unit or a label replaces its line and entry. Findings and `[history]` entries
+  stay.
 
 On a relaunch, start from that section. An entry counts only when its commit equals the current
 HEAD and it is not an `unchecked` without a reason: trust it and skip that story. Check every
@@ -264,10 +279,10 @@ other story, including entries marked `[history]`. The launch note lists up to t
 
 When the session shows a finish-up prompt, stop checking:
 
-1. Mark every story you have not checked `unchecked`, with the reason `cap stop`.
-2. Write the results (step 4).
-3. Stop the fixture server and any other background shell.
-4. Report `gx tickets set <addr> --iteration-status finished --commitless true`.
+1. Record every story you have not checked with `--verdict unchecked --note 'cap stop'`
+   ([Verified section](#verified-section)).
+2. Stop the fixture server and any other background shell.
+3. Report `gx tickets set <addr> --iteration-status finished --commitless true`.
 
 ### Part close-out
 
@@ -280,7 +295,7 @@ A lone or collect ticket stops at the same finish-up prompt. Do the first steps 
 stop every background shell you started (the fixture, for a lone ticket) before you report finished.
 An inline fix is committed only in the step 6 order, with a green `gx check`.
 
-- **Lone.** Mark every unchecked story `unchecked`, reason `cap stop`, and write the results (step 4).
+- **Lone.** Record every story you have not checked as in step 1 of the part list.
   Open extra parts for the unchecked stories plus a collect ticket, all with the same `Round: N`
   (step 6). Write your results into that collect ticket as its starting table (step 5), and copy
   `## Out of Scope` into it. Do not name
