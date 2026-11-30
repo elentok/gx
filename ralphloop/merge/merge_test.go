@@ -227,13 +227,81 @@ func TestMergeTicket_RecordedSHARung_DetectsAlreadyApplied(t *testing.T) {
 func TestMergeTicket_RangeAlreadyOnFeatureBranch_IsAlreadyApplied(t *testing.T) {
 	dir, lp := mergeFixture(t, false)
 	testutil.MustGitExported(t, dir, "merge", "--ff-only", lp.SourceRange.Tip)
+	commitOnMain(t, dir, "later.txt")
+	tip := lp.SourceRange.Tip
+	lp.SourceRange.Tip = "iter" // a branch name resolves to its commit
 
+	assertAlreadyAppliedAt(t, lp, tip)
+}
+
+// commitOnMain puts an unrelated commit on the checked-out branch and returns it.
+func commitOnMain(t *testing.T, dir, file string) string {
+	t.Helper()
+	testutil.WriteFile(t, dir, file, file+"\n")
+	testutil.CommitAll(t, dir, "add "+file)
+	sha, err := git.RevParse(dir, "HEAD")
+	if err != nil {
+		t.Fatalf("RevParse: %v", err)
+	}
+	return sha
+}
+
+func assertAlreadyAppliedAt(t *testing.T, lp MergeParams, sha string) {
+	t.Helper()
 	res, err := MergeTicket(MergeDepsOf(fakes.TestDeps()), lp)
 	if err != nil || res.Outcome != AlreadyApplied {
 		t.Fatalf("MergeTicket = (%+v, %v), want AlreadyApplied", res, err)
 	}
-	if res.SHA != lp.SourceRange.Tip {
-		t.Errorf("SHA = %q, want the range's tip %q", res.SHA, lp.SourceRange.Tip)
+	if res.SHA != sha {
+		t.Errorf("SHA = %q, want %q", res.SHA, sha)
+	}
+}
+
+func TestMergeTicket_TipCherryPicked_NamesThePickedCommit(t *testing.T) {
+	dir, lp := mergeFixture(t, false)
+	commitOnMain(t, dir, "before.txt")
+	testutil.MustGitExported(t, dir, "cherry-pick", lp.SourceRange.Tip)
+	picked, _ := git.RevParse(dir, "HEAD")
+	commitOnMain(t, dir, "later.txt")
+
+	assertAlreadyAppliedAt(t, lp, picked)
+}
+
+// twoCommitRange adds a second commit to the fixture's iteration branch.
+func twoCommitRange(t *testing.T) (dir string, lp MergeParams) {
+	t.Helper()
+	dir, lp = mergeFixture(t, false)
+	testutil.MustGitExported(t, dir, "checkout", "iter")
+	lp.SourceRange.Tip = commitOnMain(t, dir, "second.txt")
+	testutil.MustGitExported(t, dir, "checkout", "main")
+	return dir, lp
+}
+
+func TestMergeTicket_TwoCommitRangePicked_NamesTheMatchOfTip(t *testing.T) {
+	dir, lp := twoCommitRange(t)
+	commitOnMain(t, dir, "before.txt")
+	testutil.MustGitExported(t, dir, "cherry-pick", lp.SourceRange.Base+".."+lp.SourceRange.Tip)
+	picked, _ := git.RevParse(dir, "HEAD")
+	commitOnMain(t, dir, "later.txt")
+
+	assertAlreadyAppliedAt(t, lp, picked)
+}
+
+// No single commit on the branch holds Tip's change, so none is named.
+func TestMergeTicket_SquashedRange_HasNoSHA(t *testing.T) {
+	dir, lp := twoCommitRange(t)
+	testutil.MustGitExported(t, dir, "merge", "--squash", "iter")
+	testutil.CommitAll(t, dir, "squash")
+	d := MergeDepsOf(fakes.TestDeps())
+	// git cherry cannot see a squash, so the ladder is told the range is applied.
+	d.PatchesApplied = func(dir, upstream, base, branch string) (bool, error) { return true, nil }
+
+	res, err := MergeTicket(d, lp)
+	if err != nil || res.Outcome != AlreadyApplied {
+		t.Fatalf("MergeTicket = (%+v, %v), want AlreadyApplied", res, err)
+	}
+	if res.SHA != "" {
+		t.Errorf("SHA = %q, want empty", res.SHA)
 	}
 }
 

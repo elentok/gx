@@ -16,6 +16,7 @@ func realGitDeps() deps.Deps {
 	d.WorktreeExists = deps.DefaultDeps().WorktreeExists
 	d.MergeBase = git.MergeBase
 	d.PatchesApplied = history.PatchesApplied
+	d.PatchMatch = history.PatchMatch
 	d.AppendTrailers = history.AppendTrailers
 	return d
 }

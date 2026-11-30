@@ -50,6 +50,28 @@ func TestMerge_ClosesAnIdleOrDoneAgentAfterLanding(t *testing.T) {
 	}
 }
 
+// An already-applied range that no single commit holds has no sha to name.
+func TestMerge_SummaryWithoutACommitHasNoBrackets(t *testing.T) {
+	over, d, _, _ := startOverFixture(t, agentrunner.StateIdle)
+	d.RevParse = func(string, string) (string, error) { return "head", nil }
+	d.IsAncestor = func(string, string, string) (bool, error) { return false, nil }
+	d.PatchesApplied = func(string, string, string, string) (bool, error) { return true, nil }
+	d.PatchMatch = func(string, string, string, string) (string, error) { return "", nil }
+	d.CherryPickInProgress = func(string) (bool, error) { return false, nil }
+	d.MergeLockStateDir = t.TempDir()
+	cwd := t.TempDir()
+	in := repair.MergeInput{EpicPath: over.EpicPath, ID: over.ID, From: "base", To: "tip",
+		Getwd: func() (string, error) { return cwd, nil }}
+
+	res, summary, err := repair.Merge(in, d)
+	if err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if res.SHA != "" || !strings.HasSuffix(summary, "already-applied") {
+		t.Errorf("SHA = %q, summary = %q; want no sha and no brackets", res.SHA, summary)
+	}
+}
+
 func TestMerge_RefusesAnAgentItMayNotClose(t *testing.T) {
 	cases := map[string]struct {
 		state agentrunner.State

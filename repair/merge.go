@@ -151,7 +151,7 @@ func Merge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 		return MergeResult{}, "", err
 	}
 	warning := closeLandedAgent(in, d, epic, t.Identifier, asked)
-	return landedResult(out, fmt.Sprintf("%s: %s (%s)", EpicTicketLabel(in.EpicPath, in.ID), jsonOutcome(res.Outcome), res.SHA), warning)
+	return landedResult(out, landedSummary(in, out.Outcome, res.SHA), warning)
 }
 
 // mergeLockedRefusal names the lock's owner and, when no marker explains the
@@ -305,7 +305,7 @@ func resolveMerge(in MergeInput, d deps.Deps) (MergeResult, string, error) {
 	}
 	warning := closeLandedAgent(in, d, epic, t.Identifier, asked)
 	out := MergeResult{Outcome: jsonOutcome(res.Outcome), SHA: res.SHA, TrailerValue: res.TrailerValue, MetricsStamped: res.MetricsStamped}
-	return landedResult(out, fmt.Sprintf("%s: %s (%s)", EpicTicketLabel(in.EpicPath, in.ID), out.Outcome, res.SHA), warning)
+	return landedResult(out, landedSummary(in, out.Outcome, res.SHA), warning)
 }
 
 // featureWorktree is the epic's feature worktree in cwd's repo. Without one
@@ -426,6 +426,16 @@ func preflightMerge(lockDir, epic, id, featurePath string, d deps.Deps) error {
 		return &RefusalError{Reason: ReasonMergeBlocked, Message: "a cherry-pick is in progress on the feature branch with no merge marker; refusing to trample it"}
 	}
 	return nil
+}
+
+// landedSummary is Merge's output line; an already-applied merge may have no
+// commit to name.
+func landedSummary(in MergeInput, outcome, sha string) string {
+	line := fmt.Sprintf("%s: %s", EpicTicketLabel(in.EpicPath, in.ID), outcome)
+	if sha == "" {
+		return line
+	}
+	return fmt.Sprintf("%s (%s)", line, sha)
 }
 
 // jsonOutcome maps the Go outcome to the spec's kebab-case JSON vocabulary.

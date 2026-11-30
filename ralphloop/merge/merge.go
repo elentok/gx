@@ -46,6 +46,7 @@ type MergeDeps struct {
 	RevParse             func(dir, ref string) (string, error)
 	IsAncestor           func(dir, ancestor, descendant string) (bool, error)
 	PatchesApplied       func(dir, upstream, base, branch string) (bool, error)
+	PatchMatch           func(dir, upstream, base, commit string) (string, error)
 	CherryPickRange      func(dir, fromExclusive, toInclusive string) error
 	CherryPickInProgress func(dir string) (bool, error)
 	AppendTrailers       func(dir string, trailers ...history.Trailer) error
@@ -73,7 +74,8 @@ type MergeParams struct {
 	PickStart string
 }
 
-// MergeResult is MergeTicket's outcome. SHA is empty for Conflicted.
+// MergeResult is MergeTicket's outcome. SHA is empty for Conflicted, and for
+// AlreadyApplied when no commit on the feature branch can be named.
 type MergeResult struct {
 	Outcome        MergeOutcome
 	SHA            string
@@ -87,6 +89,7 @@ func MergeDepsOf(d deps.Deps) MergeDeps {
 		RevParse:             d.RevParse,
 		IsAncestor:           d.IsAncestor,
 		PatchesApplied:       d.PatchesApplied,
+		PatchMatch:           d.PatchMatch,
 		CherryPickRange:      d.CherryPickRange,
 		CherryPickInProgress: d.CherryPickInProgress,
 		AppendTrailers:       d.AppendTrailers,
@@ -223,15 +226,42 @@ func stampAppliedMetrics(d MergeDeps, lp MergeParams) (bool, error) {
 	return ok, nil
 }
 
+// alreadyAppliedSHA names the feature-branch commit that holds the ticket's
+// change: the recorded SHA, the range's tip, or the tip's patch-equivalent. It
+// is empty when none can be named; the SHA is trusted later as the ticket's
+// merged commit, so HEAD is no stand-in.
 func alreadyAppliedSHA(d MergeDeps, lp MergeParams) (string, error) {
+	fail := func(err error) (string, error) {
+		return "", fmt.Errorf("naming the already-applied commit of ticket %s on %s: %w", lp.TicketID, lp.FeatureBranch, err)
+	}
 	if lp.RecordedSHA != "" {
-		if reachable, err := d.IsAncestor(lp.FeatureWorktree, lp.RecordedSHA, lp.FeatureBranch); err == nil && reachable {
+		reachable, err := d.IsAncestor(lp.FeatureWorktree, lp.RecordedSHA, lp.FeatureBranch)
+		if err != nil {
+			return fail(err)
+		}
+		if reachable {
 			return lp.RecordedSHA, nil
 		}
 	}
-	sha, err := d.RevParse(lp.FeatureWorktree, "HEAD")
+	tip, err := d.RevParse(lp.FeatureWorktree, lp.SourceRange.Tip)
 	if err != nil {
-		return "", fmt.Errorf("resolving already-applied commit on %s: %w", lp.FeatureBranch, err)
+		return fail(err)
+	}
+	// An annotated tag resolves to the tag object, so peel to its commit.
+	tip, err = d.RevParse(lp.FeatureWorktree, tip+"^{commit}")
+	if err != nil {
+		return fail(err)
+	}
+	reachable, err := d.IsAncestor(lp.FeatureWorktree, tip, lp.FeatureBranch)
+	if err != nil {
+		return fail(err)
+	}
+	if reachable {
+		return tip, nil
+	}
+	sha, err := d.PatchMatch(lp.FeatureWorktree, lp.FeatureBranch, lp.SourceRange.Base, tip)
+	if err != nil {
+		return fail(err)
 	}
 	return sha, nil
 }

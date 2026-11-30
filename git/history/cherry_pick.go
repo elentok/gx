@@ -101,33 +101,57 @@ func SquashApplied(dir, upstream, base, branch string) (bool, error) {
 	if err != nil || len(want) != 1 {
 		return false, err
 	}
-	log, _, err := run.RunRaw(dir, run.NonInteractiveEnv(), "log", "-p", "--format=%H", base+".."+upstream)
+	match, err := commitWithPatch(dir, base+".."+upstream, want[0].id)
+	return match != "", err
+}
+
+// PatchMatch returns the newest commit in base..upstream with the same patch id
+// as commit, or "" when none has it (also when commit changes nothing).
+func PatchMatch(dir, upstream, base, commit string) (string, error) {
+	patch, _, err := run.RunRaw(dir, run.NonInteractiveEnv(), "log", "-1", "-p", "--format=%H", commit, "--")
 	if err != nil {
-		return false, err
+		return "", err
+	}
+	want, err := patchIDs(dir, patch)
+	if err != nil || len(want) != 1 {
+		return "", err
+	}
+	return commitWithPatch(dir, base+".."+upstream, want[0].id)
+}
+
+// commitWithPatch returns the newest commit of revRange with patch id id, or "".
+func commitWithPatch(dir, revRange, id string) (string, error) {
+	log, _, err := run.RunRaw(dir, run.NonInteractiveEnv(), "log", "-p", "--format=%H", revRange)
+	if err != nil {
+		return "", err
 	}
 	got, err := patchIDs(dir, log)
 	if err != nil {
-		return false, err
+		return "", err
 	}
-	for _, id := range got {
-		if id == want[0] {
-			return true, nil
+	for _, p := range got {
+		if p.id == id {
+			return p.commit, nil
 		}
 	}
-	return false, nil
+	return "", nil
 }
+
+// patchID is one line of `git patch-id` output. commit is all zeros for a patch
+// that names no commit.
+type patchID struct{ id, commit string }
 
 // patchIDs pipes patch text through `git patch-id --stable` and returns the
 // patch id of each patch in it.
-func patchIDs(dir string, patch []byte) ([]string, error) {
+func patchIDs(dir string, patch []byte) ([]patchID, error) {
 	out, _, err := run.RunWith(dir, run.NonInteractiveEnv(), run.RunOptions{Stdin: bytes.NewReader(patch)}, "patch-id", "--stable")
 	if err != nil {
 		return nil, err
 	}
-	var ids []string
+	var ids []patchID
 	for line := range strings.SplitSeq(out, "\n") {
-		if id, _, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
-			ids = append(ids, id)
+		if id, commit, ok := strings.Cut(strings.TrimSpace(line), " "); ok {
+			ids = append(ids, patchID{id: id, commit: commit})
 		}
 	}
 	return ids, nil

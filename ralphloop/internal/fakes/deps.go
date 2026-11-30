@@ -141,6 +141,9 @@ func FakeDeps() (d deps.Deps, prompts *[]string, removedBranches *[]string) {
 		PatchesApplied: func(dir, upstream, base, branch string) (bool, error) {
 			return false, nil
 		},
+		PatchMatch: func(dir, upstream, base, commit string) (string, error) {
+			return "", nil
+		},
 		TrailerMap: func(dir, ref, key string) (map[string]string, error) {
 			return nil, nil
 		},

@@ -133,6 +133,9 @@ type Deps struct {
 	// harmlessly whenever the feature branch was rebased after merging it,
 	// not just when the commit is genuinely missing.
 	PatchesApplied func(dir, upstream, base, branch string) (bool, error)
+	// PatchMatch names the commit in base..upstream that is patch-equivalent to
+	// commit, "" when none is. A merge that finds its range applied records it.
+	PatchMatch func(dir, upstream, base, commit string) (string, error)
 	// AppendTrailers amends HEAD's commit message to add one or more
 	// ticket-identifying/metrics trailers in a single amend, stamped onto
 	// every merged cherry-pick so classifyDoneTicket can still find the
@@ -319,6 +322,7 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 		IsAncestor:           git.IsAncestor,
 		RebaseInProgress:     history.RebaseInProgress,
 		PatchesApplied:       history.PatchesApplied,
+		PatchMatch:           history.PatchMatch,
 		AppendTrailers:       history.AppendTrailers,
 		StampTrailerRange:    history.StampTrailerRange,
 		TrailerMap:           history.TrailerMap,

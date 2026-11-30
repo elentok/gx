@@ -320,6 +320,37 @@ func TestSquashApplied(t *testing.T) {
 	}
 }
 
+func TestPatchMatch(t *testing.T) {
+	t.Parallel()
+	dir := testutil.TempRepo(t)
+	base := gitOut(t, dir, "rev-parse", "HEAD")
+
+	testutil.MustGitExported(t, dir, "checkout", "-b", "feat")
+	testutil.WriteFile(t, dir, "a.txt", "a\n")
+	testutil.CommitAll(t, dir, "add a")
+	testutil.MustGitExported(t, dir, "checkout", "-")
+	testutil.WriteFile(t, dir, "before.txt", "x\n")
+	testutil.CommitAll(t, dir, "before the pick")
+
+	got, err := history.PatchMatch(dir, "HEAD", base, "feat")
+	if err != nil || got != "" {
+		t.Fatalf("before the pick = %q, %v; want none", got, err)
+	}
+
+	testutil.MustGitExported(t, dir, "cherry-pick", "feat")
+	picked := gitOut(t, dir, "rev-parse", "HEAD")
+	testutil.WriteFile(t, dir, "later.txt", "y\n")
+	testutil.CommitAll(t, dir, "after the pick")
+
+	got, err = history.PatchMatch(dir, "HEAD", base, "feat")
+	if err != nil || got != picked {
+		t.Fatalf("after the pick = %q, %v; want %s", got, err, picked)
+	}
+	if _, err := history.PatchMatch(dir, "HEAD", base, "no-such-ref"); err == nil {
+		t.Error("PatchMatch(a missing commit) error = nil")
+	}
+}
+
 func gitOut(t *testing.T, dir string, args ...string) string {
 	t.Helper()
 	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
