@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"errors"
@@ -154,7 +154,7 @@ func hasSeenAgain(evidence string, from *triage.Row) bool {
 
 // appendToSection adds lines to the ticket's "## heading" section under the
 // per-ticket lock.
-func appendToSection(d Deps, path, heading string, lines []string) error {
+func appendToSection(d deps, path, heading string, lines []string) error {
 	err := schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
 		cur := strings.TrimRight(schema.Section(*body, heading), "\n \t")
 		if cur != "" {
@@ -170,7 +170,7 @@ func appendToSection(d Deps, path, heading string, lines []string) error {
 }
 
 // rowOf resolves the live record and one of its rows.
-func rowOf(d Deps, project, address string) (triageTarget, *triage.Record, *triage.Row, error) {
+func rowOf(d deps, project, address string) (triageTarget, *triage.Record, *triage.Row, error) {
 	if address == "" {
 		return triageTarget{}, nil, nil, errors.New("--row is required")
 	}
@@ -190,7 +190,7 @@ func rowOf(d Deps, project, address string) (triageTarget, *triage.Record, *tria
 	return t, rec, nil, fmt.Errorf("no row %s in triage %s", address, rec.ID)
 }
 
-func newTriageLocateCmd(d Deps) *cobra.Command {
+func newTriageLocateCmd(d deps) *cobra.Command {
 	var project, row, seenFrom string
 	cmd := &cobra.Command{
 		Use:   "locate",
@@ -235,7 +235,7 @@ func findRow(rec *triage.Record, address string) (*triage.Row, error) {
 	return nil, fmt.Errorf("no row %s in triage %s", address, rec.ID)
 }
 
-func newTriageAnswersCmd(d Deps) *cobra.Command {
+func newTriageAnswersCmd(d deps) *cobra.Command {
 	var project, row string
 	cmd := &cobra.Command{
 		Use:   "answers",
@@ -273,7 +273,7 @@ func newTriageAnswersCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageSeenAgainCmd(d Deps) *cobra.Command {
+func newTriageSeenAgainCmd(d deps) *cobra.Command {
 	var project, row, from string
 	cmd := &cobra.Command{
 		Use:   "seen-again",
@@ -316,7 +316,7 @@ func newTriageSeenAgainCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageWriteStateCmd(d Deps) *cobra.Command {
+func newTriageWriteStateCmd(d deps) *cobra.Command {
 	var project, row, state, refusal string
 	var newAddresses []string
 	var revision int
@@ -352,7 +352,7 @@ func newTriageWriteStateCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageDropRowsCmd(d Deps) *cobra.Command {
+func newTriageDropRowsCmd(d deps) *cobra.Command {
 	var manifest string
 	var rows []string
 	cmd := &cobra.Command{
@@ -399,7 +399,7 @@ func newTriageDropRowsCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageEpicsCmd(d Deps) *cobra.Command {
+func newTriageEpicsCmd(d deps) *cobra.Command {
 	var project, ready string
 	var maps, backlogs []string
 	var revision int
@@ -447,7 +447,7 @@ func newTriageEpicsCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageLastPassCmd(d Deps) *cobra.Command {
+func newTriageLastPassCmd(d deps) *cobra.Command {
 	var project string
 	var revision int
 	var unset bool

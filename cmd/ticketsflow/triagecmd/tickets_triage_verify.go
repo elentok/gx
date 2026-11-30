@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-func newTriageVerdictCmd(d Deps) *cobra.Command {
+func newTriageVerdictCmd(d deps) *cobra.Command {
 	var (
 		project, verdict, evidence, destination string
 		row                                     string

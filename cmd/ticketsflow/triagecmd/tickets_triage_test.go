@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd_test
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/triage"
 )
@@ -23,9 +24,9 @@ func triageProject(t *testing.T) (repo string) {
 
 func triageProjectDir(t *testing.T) (repo, project string) {
 	t.Helper()
-	repo, project = setupShowProject(t)
+	repo, project = cmdtest.SetupShowProject(t)
 	for _, id := range []string{"01", "02"} {
-		writeEpicTicket(t, project, tickets.FollowUpsEpic, id+"-f.md",
+		cmdtest.WriteEpicTicket(t, project, tickets.FollowUpsEpic, id+"-f.md",
 			"---\nid: \""+id+"\"\nstatus: open\ntype: research\ncategory: bug\n---\n\n# Follow-up "+id+"\n")
 	}
 	return repo, project

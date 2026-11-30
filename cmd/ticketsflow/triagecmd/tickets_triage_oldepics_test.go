@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd_test
 
 import (
 	"encoding/json"
@@ -7,6 +7,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/cmd/ticketsflow/triagecmd"
 )
 
 func writeOldEpic(t *testing.T, project, name, front, notes string, ticketStatuses ...string) {
@@ -18,10 +21,10 @@ func writeOldEpic(t *testing.T, project, name, front, notes string, ticketStatus
 	if err := os.MkdirAll(filepath.Join(project, name, "issues"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeTicketFile(t, filepath.Join(project, name, "ticket.md"), body)
+	cmdtest.WriteTicketFile(t, filepath.Join(project, name, "ticket.md"), body)
 	for i, st := range ticketStatuses {
 		id := string(rune('1'+i)) + "0"
-		writeTicketFile(t, filepath.Join(project, name, "issues", id+"-t.md"),
+		cmdtest.WriteTicketFile(t, filepath.Join(project, name, "issues", id+"-t.md"),
 			"---\nid: \""+id+"\"\nstatus: "+st+"\ntype: research\n---\n\n# T"+id+"\n")
 	}
 }
@@ -107,7 +110,7 @@ func TestTriageOldEpics_EmptyListIsAnEmptyArray(t *testing.T) {
 }
 
 func TestOldEpicBacklogs_ShippedTableCoversTheInventory(t *testing.T) {
-	table, err := shippedOldEpicBacklogs()
+	table, err := triagecmd.ShippedOldEpicBacklogs()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +143,7 @@ func TestOldEpicBacklogs_ShippedTableCoversTheInventory(t *testing.T) {
 func TestTriageOldEpics_ReadsBacklogFromTheTable(t *testing.T) {
 	_, project := triageProjectDir(t)
 	writeOldEpic(t, project, "chat-cards", "", triagedNote, "open")
-	got, err := listOldEpics(project, "gx", map[string]map[string]string{"gx": {"chat-cards": "web-ui"}})
+	got, err := triagecmd.ListOldEpics(project, "gx", map[string]map[string]string{"gx": {"chat-cards": "web-ui"}})
 	if err != nil || len(got) != 1 || got[0].Backlog != "web-ui" {
 		t.Fatalf("got %+v err %v", got, err)
 	}

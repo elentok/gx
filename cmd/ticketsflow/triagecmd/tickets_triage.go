@@ -1,4 +1,5 @@
-package ticketsflow
+// Package triagecmd holds the `gx tickets triage` verbs.
+package triagecmd
 
 import (
 	"context"
@@ -8,7 +9,9 @@ import (
 	"io"
 	"time"
 
+	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/triage"
 
 	"github.com/spf13/cobra"
@@ -16,13 +19,18 @@ import (
 
 const triagePingTimeout = time.Second
 
+// deps is the shared env, the only hooks the triage verbs need.
+type deps struct{ cmdbase.Env }
+
+func (d deps) dirs() config.Dirs { return d.Env.Dirs() }
+
 // triageTarget is the store and project name a triage verb works on.
 type triageTarget struct {
 	store   *triage.Store
 	project string
 }
 
-func resolveTriage(d Deps, project string) (triageTarget, error) {
+func resolveTriage(d deps, project string) (triageTarget, error) {
 	root, name, err := ticketref.ResolveProject(d.Env, project)
 	if err != nil {
 		return triageTarget{}, err
@@ -32,7 +40,7 @@ func resolveTriage(d Deps, project string) (triageTarget, error) {
 
 // ping tells a running server the record changed. Best effort: the record is
 // already written, so a down server is silent.
-func (t triageTarget) ping(d Deps) {
+func (t triageTarget) ping(d deps) {
 	cl, err := d.Env.Dial()()
 	if err != nil {
 		return
@@ -73,7 +81,9 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-func newTicketsTriageCmd(d Deps) *cobra.Command {
+// NewCmd returns the `gx tickets triage` command tree.
+func NewCmd(env cmdbase.Env) *cobra.Command {
+	d := deps{env}
 	cmd := &cobra.Command{
 		Use:   "triage",
 		Short: "work with the Triage record of a project's follow-ups",
@@ -88,7 +98,7 @@ func newTicketsTriageCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageCreateCmd(d Deps) *cobra.Command {
+func newTriageCreateCmd(d deps) *cobra.Command {
 	var project string
 	cmd := &cobra.Command{
 		Use:   "create",
@@ -122,7 +132,7 @@ type triageView struct {
 	OpenRound *openRoundView `json:"openRound,omitempty"`
 }
 
-func newTriageShowCmd(d Deps) *cobra.Command {
+func newTriageShowCmd(d deps) *cobra.Command {
 	var project string
 	var asJSON bool
 	cmd := &cobra.Command{
@@ -167,7 +177,7 @@ func newTriageShowCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriagePendingCmd(d Deps) *cobra.Command {
+func newTriagePendingCmd(d deps) *cobra.Command {
 	var project string
 	var asJSON bool
 	cmd := &cobra.Command{

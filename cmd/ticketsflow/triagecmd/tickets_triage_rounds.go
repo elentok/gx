@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"encoding/json"
@@ -26,7 +26,7 @@ func (s *saveFlags) bind(cmd *cobra.Command) {
 
 // save runs op on the live record at --revision (else the current one), pings
 // the server and prints the new revision.
-func (s *saveFlags) save(c *cobra.Command, d Deps, op func(st *triage.Store, rec *triage.Record, revision int) (*triage.Record, error)) error {
+func (s *saveFlags) save(c *cobra.Command, d deps, op func(st *triage.Store, rec *triage.Record, revision int) (*triage.Record, error)) error {
 	t, err := resolveTriage(d, s.project)
 	if err != nil {
 		return err
@@ -57,7 +57,7 @@ func parseQuestions(r io.Reader) ([]triage.Question, error) {
 	return qs, nil
 }
 
-func newTriageRoundCmd(d Deps) *cobra.Command {
+func newTriageRoundCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var objection bool
 	cmd := &cobra.Command{
@@ -84,7 +84,7 @@ func newTriageRoundCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageAnswerCmd(d Deps) *cobra.Command {
+func newTriageAnswerCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var question, answer string
 	cmd := &cobra.Command{
@@ -126,7 +126,7 @@ func openRoundOf(rec *triage.Record) *openRoundView {
 	return &openRoundView{Index: i, Questions: qs}
 }
 
-func newTriageOpenRoundCmd(d Deps) *cobra.Command {
+func newTriageOpenRoundCmd(d deps) *cobra.Command {
 	var project string
 	var asJSON bool
 	cmd := &cobra.Command{
@@ -165,7 +165,7 @@ func newTriageOpenRoundCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageDecideCmd(d Deps) *cobra.Command {
+func newTriageDecideCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var row, question, choice, reason string
 	cmd := &cobra.Command{
@@ -190,7 +190,7 @@ func newTriageDecideCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageObjectCmd(d Deps) *cobra.Command {
+func newTriageObjectCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var row, question string
 	var options []string
@@ -216,7 +216,7 @@ func newTriageObjectCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageCorrectCmd(d Deps) *cobra.Command {
+func newTriageCorrectCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var row, action, destination, fallback string
 	cmd := &cobra.Command{
@@ -242,7 +242,7 @@ func newTriageCorrectCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageBacklogCmd(d Deps) *cobra.Command {
+func newTriageBacklogCmd(d deps) *cobra.Command {
 	var sf saveFlags
 	var name, source string
 	var confirm bool

@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"encoding/json"
@@ -45,7 +45,7 @@ func locateMove(projectDir, project, epic string) (moveLocated, error) {
 	return out, nil
 }
 
-func newTriageMovesCmd(d Deps) *cobra.Command {
+func newTriageMovesCmd(d deps) *cobra.Command {
 	var project string
 	var revision int
 	cmd := &cobra.Command{
@@ -97,7 +97,7 @@ func newTriageMovesCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageMoveLocateCmd(d Deps) *cobra.Command {
+func newTriageMoveLocateCmd(d deps) *cobra.Command {
 	var project, epic string
 	cmd := &cobra.Command{
 		Use:   "move-locate",
@@ -128,7 +128,7 @@ func newTriageMoveLocateCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageMoveStateCmd(d Deps) *cobra.Command {
+func newTriageMoveStateCmd(d deps) *cobra.Command {
 	var project, epic, state, lastError string
 	var revision int
 	cmd := &cobra.Command{

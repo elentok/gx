@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"encoding/json"
@@ -21,7 +21,7 @@ func currentRevision(c *cobra.Command, rec *triage.Record, revision int) int {
 	return rec.Revision
 }
 
-func newTriagePlanCmd(d Deps) *cobra.Command {
+func newTriagePlanCmd(d deps) *cobra.Command {
 	var project string
 	var gone []string
 	var revision int
@@ -71,7 +71,7 @@ func newTriagePlanCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageRowCmd(d Deps) *cobra.Command {
+func newTriageRowCmd(d deps) *cobra.Command {
 	var (
 		project, row, action, destination string
 		answers                           []string
@@ -149,7 +149,7 @@ func newTriageRowCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageApproveCmd(d Deps) *cobra.Command {
+func newTriageApproveCmd(d deps) *cobra.Command {
 	var project string
 	var revision int
 	cmd := &cobra.Command{
@@ -190,7 +190,7 @@ func newTriageApproveCmd(d Deps) *cobra.Command {
 	return cmd
 }
 
-func newTriageAbandonCmd(d Deps) *cobra.Command {
+func newTriageAbandonCmd(d deps) *cobra.Command {
 	var project string
 	var revision int
 	cmd := &cobra.Command{

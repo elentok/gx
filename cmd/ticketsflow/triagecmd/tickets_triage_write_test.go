@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd_test
 
 import (
 	"encoding/json"
@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/triage"
 )
@@ -67,7 +68,7 @@ func TestTriageLocate_ReportsEachPosition(t *testing.T) {
 	}
 
 	src := followUpFile(project)
-	moved := writeEpicTicket(t, project, "ready-x", "05-f.md",
+	moved := cmdtest.WriteEpicTicket(t, project, "ready-x", "05-f.md",
 		"---\nid: \"05\"\nstatus: open\ntype: research\noriginal_address: \""+row+"\"\n---\n\n# Follow-up 01\n")
 	if err := os.Remove(src); err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func TestTriageLocate_ReportsEachPosition(t *testing.T) {
 		t.Errorf("after move = %+v", got)
 	}
 
-	archived := writeEpicTicket(t, project, tickets.ArchivedFollowUpsEpic, "01-f.md",
+	archived := cmdtest.WriteEpicTicket(t, project, tickets.ArchivedFollowUpsEpic, "01-f.md",
 		"---\nid: \"01\"\nstatus: cancelled\ntype: research\n---\n\n# Follow-up 01\n\n## Resolution\n\n- reason: fixed\n"+tickets.OriginalLine(mustAddr(t, row))+"\n")
 	if err := os.Remove(moved); err != nil {
 		t.Fatal(err)
@@ -97,10 +98,10 @@ func TestTriageLocate_PromotedArchiveReportsNewAddresses(t *testing.T) {
 	repo, project, s := triageAtWrite(t)
 	row := s.Rows[0].Address
 	for _, n := range []string{"05", "06"} {
-		writeEpicTicket(t, project, "ready-x", n+"-f.md",
+		cmdtest.WriteEpicTicket(t, project, "ready-x", n+"-f.md",
 			"---\nid: \""+n+"\"\nstatus: open\ntype: research\noriginal_address: \""+row+"\"\n---\n\n# New "+n+"\n")
 	}
-	writeEpicTicket(t, project, tickets.ArchivedFollowUpsEpic, "01-f.md",
+	cmdtest.WriteEpicTicket(t, project, tickets.ArchivedFollowUpsEpic, "01-f.md",
 		"---\nid: \"01\"\nstatus: cancelled\ntype: research\n---\n\n# Follow-up 01\n\n## Resolution\n\n- reason: promoted\n"+tickets.OriginalLine(mustAddr(t, row))+"\n")
 	if err := os.Remove(followUpFile(project)); err != nil {
 		t.Fatal(err)
@@ -115,7 +116,7 @@ func TestTriageLocate_PromotedArchiveReportsNewAddresses(t *testing.T) {
 func TestTriageLocate_MovedMapEpicFollowUpStaysMoved(t *testing.T) {
 	repo, project, s := triageAtWrite(t)
 	row := s.Rows[0].Address
-	writeEpicTicket(t, project, "map-x", "05-f.md",
+	cmdtest.WriteEpicTicket(t, project, "map-x", "05-f.md",
 		"---\nid: \"05\"\nstatus: open\ntype: research\noriginal_address: \""+row+"\"\n---\n\n# Moved\n")
 	if err := os.Remove(followUpFile(project)); err != nil {
 		t.Fatal(err)
@@ -133,38 +134,6 @@ func mustAddr(t *testing.T, s string) tickets.Address {
 		t.Fatal(err)
 	}
 	return a
-}
-
-func TestResolvePromoted(t *testing.T) {
-	promoted := tickets.Ticket{Identifier: "01", Body: "## Resolution\n\n- reason: promoted\n"}
-	plain := tickets.Ticket{Identifier: "02"}
-	moved := tickets.Ticket{Identifier: "05"}
-	later := tickets.Ticket{Identifier: "06"}
-	archive := tickets.ArchivedFollowUpsEpic
-
-	tests := []struct {
-		name      string
-		matches   []match
-		wantEpic  string
-		wantID    string
-		wantAddrs []string
-	}{
-		{"promoted archive plus outside", []match{{"ready-x", &moved}, {archive, &promoted}, {"ready-y", &later}}, archive, "01", []string{"p:ready-x/05", "p:ready-y/06"}},
-		{"promoted archive alone", []match{{archive, &promoted}}, archive, "01", nil},
-		{"outside alone keeps last", []match{{"ready-x", &moved}, {"ready-y", &later}}, "ready-y", "06", nil},
-		{"unpromoted archive plus outside keeps last", []match{{archive, &plain}, {"ready-x", &moved}}, "ready-x", "05", nil},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got, addrs := resolvePromoted("p", tc.matches)
-			if got.epic != tc.wantEpic || got.ticket.Identifier != tc.wantID {
-				t.Errorf("picked %s/%s, want %s/%s", got.epic, got.ticket.Identifier, tc.wantEpic, tc.wantID)
-			}
-			if strings.Join(addrs, ",") != strings.Join(tc.wantAddrs, ",") {
-				t.Errorf("addresses = %v, want %v", addrs, tc.wantAddrs)
-			}
-		})
-	}
 }
 
 func TestTriageAnswers_RunTwiceWritesOnce(t *testing.T) {
@@ -209,7 +178,7 @@ func TestTriageSeenAgain_RunTwiceAddsOneEntry(t *testing.T) {
 func TestTriageRerunAfterCrash_WritesNoSecondMoveNoteOrAnswers(t *testing.T) {
 	repo, project, s := triageAtWrite(t)
 	row, from := s.Rows[0].Address, s.Rows[1].Address
-	writeEpicTicket(t, project, "ready-x", "01-seed.md", "---\nid: \"01\"\nstatus: open\ntype: research\n---\n\n# Seed\n")
+	cmdtest.WriteEpicTicket(t, project, "ready-x", "01-seed.md", "---\nid: \"01\"\nstatus: open\ntype: research\n---\n\n# Seed\n")
 	// Tickets made by `gx tickets add` carry original_address, which locate follows through a move.
 	src := followUpFile(project)
 	if err := os.WriteFile(src, []byte(strings.Replace(ticketText(t, src), "---\n", "---\noriginal_address: \""+row+"\"\n", 1)), 0o644); err != nil {
@@ -276,8 +245,8 @@ func TestTriageWriteState_FailedKeepsRefusalAndRerunClearsIt(t *testing.T) {
 	if _, err := runIn(t, repo, done...); err == nil {
 		t.Fatal("done accepted with the new tickets missing")
 	}
-	writeEpicTicket(t, project, "ready-x", "05-a.md", "---\nid: \"05\"\nstatus: open\ntype: research\n---\n\n# A\n")
-	writeEpicTicket(t, project, "ready-x", "06-b.md", "---\nid: \"06\"\nstatus: open\ntype: research\n---\n\n# B\n")
+	cmdtest.WriteEpicTicket(t, project, "ready-x", "05-a.md", "---\nid: \"05\"\nstatus: open\ntype: research\n---\n\n# A\n")
+	cmdtest.WriteEpicTicket(t, project, "ready-x", "06-b.md", "---\nid: \"06\"\nstatus: open\ntype: research\n---\n\n# B\n")
 	if _, err := runIn(t, repo, done...); err == nil {
 		t.Fatal("done accepted with the follow-up still open")
 	}
@@ -477,7 +446,7 @@ func writeBacklogEpic(t *testing.T, project, name string) {
 	if err := os.MkdirAll(filepath.Join(project, name, "issues"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeTicketFile(t, filepath.Join(project, name, "ticket.md"), "---\nkind: backlog\n---\n\n# "+name+"\n")
+	cmdtest.WriteTicketFile(t, filepath.Join(project, name, "ticket.md"), "---\nkind: backlog\n---\n\n# "+name+"\n")
 }
 
 func TestTriageMoves_SavedPendingAndAWaitingEpicIsRefused(t *testing.T) {

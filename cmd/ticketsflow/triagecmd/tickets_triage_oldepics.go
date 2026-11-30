@@ -1,4 +1,4 @@
-package ticketsflow
+package triagecmd
 
 import (
 	"fmt"
@@ -72,7 +72,7 @@ func listOldEpics(projectDir, project string, table map[string]map[string]string
 	return out, nil
 }
 
-func newTriageOldEpicsCmd(d Deps) *cobra.Command {
+func newTriageOldEpicsCmd(d deps) *cobra.Command {
 	var project string
 	var asJSON bool
 	cmd := &cobra.Command{
