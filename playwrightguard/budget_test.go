@@ -155,7 +155,10 @@ import (
 //
 // Map page flow (+1): live map updates, the archived image routes and the image viewer need a real server and browser,
 // which the Map page vitest cases can't see.
-const maxFlows = 189
+//
+// Epic order folds flow (+1): an outside change over a real server round trip, a reload, real keyboard focus and layout
+// at 390px; EpicPage.test.tsx runs in jsdom and cannot see them.
+const maxFlows = 190
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

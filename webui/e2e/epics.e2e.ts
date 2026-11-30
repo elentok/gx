@@ -708,3 +708,106 @@ test("213. Waiting epic", async ({ page, start }) => {
   await expect(picker.getByRole("button", { name: /☐ waits-on-alignment-impl/ })).toBeVisible()
   expect(await blockedBy()).toBe(before)
 })
+
+test("232. Epic order folds", async ({ page, start }) => {
+  const fixture = await start("epic-order", { reloads: 1 })
+  const epic = "demo:order-mid-run-epic"
+  await page.evaluate((hash) => (location.hash = hash), `#/e/${epic}`)
+
+  const list = page.locator('[data-mock-part="list"]')
+  const rows = list.locator(":scope > *")
+  const top = list.locator('[data-mock-part="fold-row"]')
+  const fork = list.locator('[data-mock-part="fork-fold-row"]')
+  const ticketLink = (id: string) => list.locator(`a[href$="/t/${epic}/${id}"]`)
+  await expect(rows).not.toHaveCount(0)
+  // The list as drawn: a ticket by its id, a fold row or the Not started line by its text.
+  const shown = () =>
+    rows.evaluateAll((els) =>
+      els.map((el) => {
+        const href = el.querySelector('a[href*="/t/"]')?.getAttribute("href")
+        return href ? href.slice(href.lastIndexOf("/") + 1) : el.textContent
+      }),
+    )
+  const topClosed = ["01", "01a", "5 more tickets", "06"]
+  const forkClosed = ["08", "08a", "3 more tickets", "08e", "08f"]
+
+  // 1. Both folds start closed.
+  await expect(top).toHaveText("5 more tickets")
+  await expect(fork).toHaveText("3 more tickets")
+  await expect.poll(async () => (await shown()).slice(0, 4)).toEqual(topClosed)
+  await expect.poll(async () => (await shown()).slice(5, 10)).toEqual(forkClosed)
+
+  // 2. The top fold opens in place and closes again.
+  const openAndCloseTop = async () => {
+    await top.click()
+    await expect(top).toHaveText("Hide 5 tickets")
+    await expect(top).toHaveAttribute("aria-expanded", "true")
+    await expect
+      .poll(async () => (await shown()).slice(2, 9))
+      .toEqual(["Hide 5 tickets", "02", "04", "03", "03a", "05", "06"])
+    await top.click()
+    await expect(top).toHaveAttribute("aria-expanded", "false")
+    await expect.poll(async () => (await shown()).slice(0, 4)).toEqual(topClosed)
+  }
+  await openAndCloseTop()
+
+  // 3. The keyboard reaches the fold row right after the ticket above it.
+  await ticketLink("01a").focus()
+  await page.keyboard.press("Tab")
+  await expect(top).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(top).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Enter")
+  await expect(top).toHaveAttribute("aria-expanded", "false")
+
+  // 4. Phone: both fold rows are touch-sized and nothing scrolls sideways, closed and open.
+  await page.setViewportSize({ width: 390, height: 844 })
+  const expectPhoneFit = () =>
+    expect
+      .poll(async () => {
+        const boxes = await Promise.all([top.boundingBox(), fork.boundingBox()])
+        return {
+          touchSized: boxes.every((b) => b !== null && b.height >= 44),
+          sideways: await page.evaluate(
+            () => document.documentElement.scrollWidth > window.innerWidth,
+          ),
+        }
+      })
+      .toEqual({ touchSized: true, sideways: false })
+  await expectPhoneFit()
+  await openAndCloseTop()
+  await fork.click()
+  await expect(fork).toHaveAttribute("aria-expanded", "true")
+  await expect(ticketLink("08b")).toBeVisible()
+  await expectPhoneFit()
+  await fork.click()
+  await expect(fork).toHaveAttribute("aria-expanded", "false")
+  await expect(ticketLink("08b")).toHaveCount(0)
+
+  // 5. An outside reopen moves 04 out of the open top fold, which stays open.
+  await top.click()
+  await fork.click()
+  await expect(top).toHaveAttribute("aria-expanded", "true")
+  await expect(fork).toHaveAttribute("aria-expanded", "true")
+  await expectPhoneFit()
+  await fixture.cli("tickets", "set", `${epic}/04`, "--status", "open")
+  await expect(top).toHaveText("Hide 4 tickets")
+  await expect(top).toHaveAttribute("aria-expanded", "true")
+  await expect
+    .poll(async () => {
+      const ids = await shown()
+      const [fold, moved] = [ids.indexOf("Hide 4 tickets"), ids.indexOf("04")]
+      return {
+        hidden: ids.slice(fold + 1, fold + 6),
+        movedBetween: ids.indexOf("09a") < moved && moved < ids.indexOf("11"),
+      }
+    })
+    .toEqual({ hidden: ["02", "03", "03a", "05", "06"], movedBetween: true })
+
+  // 6. The one reload closes both folds.
+  await page.reload()
+  await expect(top).toHaveText("4 more tickets")
+  await expect(fork).toHaveText("3 more tickets")
+  await expect(top).toHaveAttribute("aria-expanded", "false")
+  await expect(fork).toHaveAttribute("aria-expanded", "false")
+})

@@ -421,7 +421,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (177). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (190). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -504,6 +504,12 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a CLI `epic set --blocked-by` adds a chip;
   - a stale ticket ref is an error chip cleared by ×;
   - the cycle refusal shows inside the open picker and writes nothing.
+- **232. Epic order folds**
+  - (scenario `epic-order`, declares one reload): the closed folds "5 more tickets" and "3 more tickets" in place; the
+    top one opens and closes by click and by keyboard (Tab from the `01a` link, Enter);
+  - at 390px both fold rows are at least 44px tall with no sideways scroll, closed and open;
+  - a CLI reopen of `04` leaves the top fold open at "Hide 4 tickets" and moves `04` among the unstarted rows;
+  - the reload closes both folds.
 
 ### `initiatives.e2e.ts`
 
