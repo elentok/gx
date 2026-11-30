@@ -17,6 +17,12 @@ least 15% cheaper per accepted follow-up, no new serious fault).
 Cost is list price (input $2, 5-minute write $2.50, 1-hour write $4, read $0.10, output $10 per
 million tokens). Every cache write in these runs was a 1-hour write.
 
+## Decision
+
+The person chose on 2026-11-30: a batch holds up to 4 tickets whose estimates add up to 40K at most.
+Codex uses the same limit, without a measurement. The estimates are the ones written on today's
+implement tickets.
+
 ## Setup
 
 - 12 finished small tickets of `follow-ups-2026-11-27` (5K to 15K estimate), all from

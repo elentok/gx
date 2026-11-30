@@ -701,8 +701,9 @@ Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups,
 the person at most one quick question, or sends design work to a **Backlog**. It never changes code.
 _Avoid_: Verify worker, triage agent.
 
-**Fix batch** — one ready ticket that holds up to a set number of related follow-ups, built by one
-implementer. The person approves waiting batches together as one epic. _Avoid_: group.
+**Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. It has a
+limit on their number and on their total size estimate. The person approves waiting batches together
+as one epic. _Avoid_: group.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
