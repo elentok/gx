@@ -467,6 +467,18 @@ func TestSubagentsReadLargeDocsWithRead(t *testing.T) {
 		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Re-review findings" -`)
 }
 
+func TestMapNotesStayTrue(t *testing.T) {
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	requirePhrases(t, "Chart the map", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),
+		"Check each factual Note against the code", "does not confirm it, file a `research` ticket")
+	requirePhrases(t, "record the resolution", sectionAfter(t, wayfinder, "4. Record the resolution", "5. Add newly-surfaced"),
+		"supersedes a Note", "rewrite that Note in place in this same step", "never append a correction under it")
+
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design resolve step", sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+		"rewrite any Note it supersedes")
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))

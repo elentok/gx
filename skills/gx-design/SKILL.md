@@ -157,6 +157,7 @@ the ticket title during `resolve-tickets`.
    map", resolving one frontier ticket at a time. Skip claimed tickets.
    For a `grilling` ticket, load the skills named under "Asking questions" before the first
    question. Each ticket keeps its own grilling round, Resolution and Decisions so far line.
+   When you record a Resolution, rewrite any Note it supersedes, as that section says.
    Given a ticket address, resolve that ticket instead of the first frontier ticket. If it is not
    open, or its `blocked_by` are not all closed, say so and stop. A ticket address picks only the first ticket;
    after it closes, the run chains to the frontier. When step 1 or 2 matches first, run that step instead and
