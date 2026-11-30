@@ -76,7 +76,8 @@ func TestCIFix_FailedCheckForksOneTicketWithTheRunAndSkills(t *testing.T) {
 }
 
 func TestCIFix_SecondFailedRunGetsATicketWithTheFirstResolution(t *testing.T) {
-	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
+	// Paused: the claim loop would race the hand edit of the ci-fix ticket.
+	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{Paused: true})
 	failingPR(t, f, "sha1", done("build", "FAILURE", 11))
 	reran(t, f, "sha1", "11/build")
 	f.Tick(t)

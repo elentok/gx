@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -20,10 +19,11 @@ import (
 )
 
 // chatRig is a PR flow rig whose chat notices are counted by count.
-func chatRig(t *testing.T) (*rigs.PRFlow, func(string) int) {
+func chatRig(t *testing.T, opts rigs.PRFlowOpts) (*rigs.PRFlow, func(string) int) {
 	t.Helper()
 	opt, count := rigs.ChatRecorder(t)
-	return rigs.StartPRFlow(t, rigs.PRFlowOpts{Server: []func(*server.Config){opt}}), count
+	opts.Server = append(opts.Server, opt)
+	return rigs.StartPRFlow(t, opts), count
 }
 
 // ciFailingNotices is how many "CI failing" notices the chat got.
@@ -92,7 +92,7 @@ func TestGiveUp_CapsStoreCIFailingAndNotifyOnce(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			f, count := chatRig(t)
+			f, count := chatRig(t, rigs.PRFlowOpts{})
 			failingPR(t, f, "sha1", done("build", "FAILURE", 11))
 			seedFailed(t, f, tc.seed...)
 			reran(t, f, "sha1", "11/build")
@@ -108,7 +108,8 @@ func TestGiveUp_CapsStoreCIFailingAndNotifyOnce(t *testing.T) {
 }
 
 func TestGiveUp_UnfixableOutcomePausesAtOnceWithAttemptsLeft(t *testing.T) {
-	f, count := chatRig(t)
+	// Paused: the claim loop would race the hand edit of the ci-fix ticket.
+	f, count := chatRig(t, rigs.PRFlowOpts{Paused: true})
 	failingPR(t, f, "sha1", done("build", "FAILURE", 11))
 	reran(t, f, "sha1", "11/build")
 	f.Tick(t)

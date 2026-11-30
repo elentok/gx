@@ -222,7 +222,7 @@ func TestMarkMerged_RebaseOfAPREpicIsStampedByHeadlineWithNoMergeCommit(t *testi
 // handMergedChatRig is handMergedRig with chat notices counted.
 func handMergedChatRig(t *testing.T) (*rigs.PRFlow, func(string) int) {
 	t.Helper()
-	f, count := chatRig(t)
+	f, count := chatRig(t, rigs.PRFlowOpts{})
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "01", "root", servertest.TicketOpts{Status: "done"})
 	servertest.CommitOnBranch(t, f.Origin.Local, "epic-a")
 	openPR(f)
