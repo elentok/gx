@@ -18,7 +18,7 @@ import { Modal } from "../ui/modal/Modal"
 import { showToast } from "../ui/toaster"
 import { useWide } from "../useWide"
 import { refusalText, WriteError } from "../useWrite"
-import { focusMainHeadingAfterLanding, locationKey } from "./focusMainHeading"
+import { focusMainHeadingAfterLanding, locationKey, mainHeading } from "./focusMainHeading"
 
 /** The one primary color for every confirm that is not a Danger-group action. */
 const PRIMARY_TONE = "running"
@@ -70,11 +70,12 @@ function Confirm({ request }: { request: ConfirmRequest }) {
   const close = (run: boolean) => {
     if (done.current || running.current) return
     const from = locationKey()
+    const oldHeading = mainHeading()
     const finish = () => {
       done.current = true
       // A sync onConfirm may have opened the next confirm; only close our own.
       if (currentConfirm() === request) closeConfirm()
-      if (run && request.removesOpenPage) return focusMainHeadingAfterLanding(from)
+      if (run && request.removesOpenPage) return focusMainHeadingAfterLanding(from, oldHeading)
       queueMicrotask(() => restoreFocus(request))
     }
     if (!run) return finish()

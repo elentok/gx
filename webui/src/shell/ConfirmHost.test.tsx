@@ -126,18 +126,41 @@ test("with the anchor gone, focus goes to the page's ⋯ button", async () => {
   await waitFor(() => expect(document.activeElement).toBe(pageMenu))
 })
 
-test("after an action that removed the open page, focus goes to the main heading", async () => {
+function pageHeading() {
   const h1 = document.createElement("h1")
   h1.setAttribute(MAIN_HEADING_ATTR, "")
   h1.tabIndex = -1
-  document.body.append(h1)
-  const req = open({ removesOpenPage: true })
-  window.history.pushState({}, "", "/somewhere-else")
-  fireEvent.click(confirm(/^Remove/))
-  expect(req.onConfirm).toHaveBeenCalledTimes(1)
-  await waitFor(() => expect(document.activeElement).toBe(h1))
-  window.history.pushState({}, "", "/")
-})
+  return h1
+}
+
+// The router commits the new page in a transition, so the old heading outlives the old URL.
+test.each([100, 3000])(
+  "after an action that removed the open page, focus goes to a new heading that appears %ims later",
+  async (delay) => {
+    vi.useFakeTimers()
+    const old = pageHeading()
+    document.body.append(old)
+    open({
+      removesOpenPage: true,
+      onConfirm: () => {
+        window.history.pushState({}, "", "/somewhere-else")
+        return undefined
+      },
+    })
+    try {
+      fireEvent.click(confirm(/^Remove/))
+      await act(() => vi.advanceTimersByTimeAsync(delay))
+      expect(document.activeElement).not.toBe(old)
+      const next = pageHeading()
+      old.replaceWith(next)
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(document.activeElement).toBe(next)
+    } finally {
+      vi.useRealTimers()
+      window.history.pushState({}, "", "/")
+    }
+  },
+)
 
 describe.each(["anchor", "modal"] as const)("keys in %s mode", (mode) => {
   const surface = () => (mode === "anchor" ? { mode, anchor } : { mode })
