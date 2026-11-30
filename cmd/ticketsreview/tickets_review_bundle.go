@@ -14,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/skills"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -428,8 +429,9 @@ func reviewSpec(root, epic, epicDir string) string {
 	return "none: the epic's ticket bodies are the spec"
 }
 
-// reviewSkillPaths lists each configured review skill with its SKILL.md path
-// from the repo, or "unresolved".
+// reviewSkillPaths lists each configured review skill with the first SKILL.md
+// found in the repo, then the agents' user skill roots, or "unresolved" and
+// every path tried. gx-code-review has no lookup of its own and relies on it.
 func reviewSkillPaths(d Deps, root string) []string {
 	names := config.DefaultSkillsConfig().CodeReview
 	if d.LoadConfig != nil {
@@ -437,15 +439,27 @@ func reviewSkillPaths(d Deps, root string) []string {
 			names = cfg.Skills.CodeReview
 		}
 	}
+	roots := []string{filepath.Join(root, "skills")}
+	if home, err := d.Dirs().Home(); err == nil {
+		roots = append(roots, skills.ClaudeSkillsRoot(home), skills.CodexSkillsRoot(home))
+	}
 	out := make([]string, 0, len(names))
 	for _, n := range names {
-		p := filepath.Join(root, "skills", n, "SKILL.md")
-		if _, err := os.Stat(p); err != nil {
-			p = "unresolved"
-		}
-		out = append(out, fmt.Sprintf("- %s: %s", n, p))
+		out = append(out, fmt.Sprintf("- %s: %s", n, resolveSkill(roots, n)))
 	}
 	return out
+}
+
+func resolveSkill(roots []string, name string) string {
+	tried := make([]string, 0, len(roots))
+	for _, r := range roots {
+		p := filepath.Join(r, name, "SKILL.md")
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+		tried = append(tried, p)
+	}
+	return fmt.Sprintf("unresolved (tried %s)", strings.Join(tried, ", "))
 }
 
 // reviewDeviations writes the epic's Spec deviations once, then the tickets

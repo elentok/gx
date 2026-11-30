@@ -509,6 +509,74 @@ func TestExecute_TicketsReviewBundle_DigestsCodeTicketsInRanges(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsReviewBundle_ResolvesReviewSkills(t *testing.T) {
+	t.Parallel()
+	const repoRoot, claude, codex = "skills", ".claude/skills", ".agents/skills"
+	const name = "gx-code-reviewer"
+	repo, _ := reviewBundleRepo(t, map[string]string{"pkg/a.go": "package pkg\n"})
+	// git prints the resolved repo root, which differs under a symlinked temp dir.
+	realRepo, err := filepath.EvalSymlinks(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		desc      string
+		installed []string // roots holding the skill
+		want      string   // winning root, "" for unresolved
+	}{
+		{"claude only", []string{claude}, claude},
+		{"codex only", []string{codex}, codex},
+		{"repo wins", []string{repoRoot, claude, codex}, repoRoot},
+		{"claude beats codex", []string{claude, codex}, claude},
+		{"none", nil, ""},
+	} {
+		t.Run(tc.desc, func(t *testing.T) {
+			// The subtests share one repo and Env, so each starts from no
+			// repo skill and its own home.
+			if err := os.RemoveAll(filepath.Join(realRepo, repoRoot)); err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			cmdtest.SetEnvFor(t, "HOME", home)
+			path := func(root string) string {
+				base := home
+				if root == repoRoot {
+					base = realRepo
+				}
+				return filepath.Join(base, root, name, "SKILL.md")
+			}
+			for _, root := range tc.installed {
+				if err := os.MkdirAll(filepath.Dir(path(root)), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path(root), []byte("# skill\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			out := filepath.Join(t.TempDir(), "bundle")
+			text, err := runIn(t, repo, "tickets", "review-bundle", "proj:epic", "--out", out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := "- " + name + ": "
+			if tc.want != "" {
+				want += path(tc.want) + "\n"
+			} else {
+				want += fmt.Sprintf("unresolved (tried %s, %s, %s)\n", path(repoRoot), path(claude), path(codex))
+			}
+			index, err := os.ReadFile(filepath.Join(out, "index.md"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for from, got := range map[string]string{"stdout": text, "index.md": string(index)} {
+				if !strings.Contains(got, want) {
+					t.Errorf("%s missing %q:\n%s", from, want, got)
+				}
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsReviewBundle_EmptyDiffFailsEarly(t *testing.T) {
 	t.Parallel()
 	repo, _ := reviewBundleRepo(t, nil)

@@ -68,18 +68,18 @@ stop and fix the ticket's frontmatter before doing anything else.
 
 ## 2. Read the configured review skills
 
-`gx config get skills.code-review` prints the effective list as JSON. If the list is
-empty or the field is absent, fall back to the default list: `["gx-thermo-nuclear-code-quality-review", "gx-test-review", "gx-code-reviewer", "gx-silent-failure-hunter", "gx-type-design-analyzer", "gx-comment-analyzer", "gx-pr-test-analyzer", "gx-security-review"]`.
+The `review skills:` lines of the bundle from step 1 list each configured skill with its `SKILL.md`
+path. The list comes from the `skills.code-review` setting; if that is empty or absent, the bundle
+uses the default list: `["gx-thermo-nuclear-code-quality-review", "gx-test-review", "gx-code-reviewer", "gx-silent-failure-hunter", "gx-type-design-analyzer", "gx-comment-analyzer", "gx-pr-test-analyzer", "gx-security-review"]`.
 
-Resolve each name to a `SKILL.md` path, taking the first that exists: `skills/<name>/SKILL.md` from
-the reviewed repo's root, then `../<name>/SKILL.md` relative to this file. Subagents read that file
+Take the paths from those lines and do not search for a skill yourself. Subagents read the file
 by path rather than load the skill through a skill-loading call, because a skill with `disable-model-invocation: true` (the vendored
 default one keeps upstream's flag) is not listed there, and the quality axis used to degrade silently
 into a manual review.
 
-If any name resolves to no file, don't review with a partial list. Follow
+If any line says `unresolved`, don't review with a partial list. Follow
 [gx-local-tracker.md](../gx-local-tracker.md)'s announce-and-stop rule: run `gx tickets ask`, with the question naming which names didn't resolve
-and the two paths tried for each, and end your turn.
+and the tried paths its line lists for each, and end your turn.
 
 ## 3. Run both axes as independent parallel subagents
 

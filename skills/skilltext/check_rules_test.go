@@ -76,6 +76,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review shared diff", "gx-code-review/SKILL.md", []string{
 			"### Shared review file", "scratchpad", "verify a suspicion", "### Size gate", "50 changed lines",
 			"gx tickets review-bundle <project:epic>", "`deviations.md`", "`tickets-<n>.md`",
+			"`review skills:` lines",
 		}},
 		{"code-review ticket digests", "gx-code-review/SKILL.md", []string{
 			"M comes from `index.md`", "digest's range", "(../gx-to-tickets/fix-tickets.md)",

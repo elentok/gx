@@ -817,13 +817,16 @@ func TestCodeReviewReadsQualitySkillsByPath(t *testing.T) {
 	if strings.Contains(raw, "Skill(skill:") {
 		t.Error("gx-code-review must not tell subagents to invoke review skills via the Skill tool")
 	}
-	for _, want := range []string{"`skills/<name>/SKILL.md`", "`../<name>/SKILL.md`", "gx tickets ask"} {
+	for _, want := range []string{"`SKILL.md`", "gx tickets ask"} {
 		if !strings.Contains(raw, want) {
 			t.Errorf("gx-code-review must name %s", want)
 		}
 	}
-	if strings.Contains(raw, "~/.claude/skills") {
-		t.Error("gx-code-review must not look review skills up under ~/.claude/skills")
+	// The review bundle is the only resolver, so the skill names no lookup root.
+	for _, lookup := range []string{"skills/<name>/SKILL.md", "../<name>/SKILL.md", "~/.claude/skills"} {
+		if strings.Contains(raw, lookup) {
+			t.Errorf("gx-code-review must not look review skills up at %s", lookup)
+		}
 	}
 }
 
