@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,10 +26,11 @@ const (
 // BodyFileName.
 func claimMisses(plan *ticketspec.DraftPlan, root string, bodies map[string]string) []string {
 	env := ticketspec.LintEnv{
-		Root:    root,
-		GoTests: ticketspec.LoadGoTestNames(root),
-		Flows:   ticketspec.LoadFlowCatalog(root),
-		TopDirs: topLevelDirs(root),
+		Root:      root,
+		GoTests:   ticketspec.LoadGoTestNames(root),
+		Flows:     ticketspec.LoadFlowCatalog(root),
+		TopDirs:   topLevelDirs(root),
+		Basenames: ticketspec.LoadBasenames(root),
 	}
 	var misses []string
 	for _, t := range plan.Tickets {
@@ -38,10 +41,11 @@ func claimMisses(plan *ticketspec.DraftPlan, root string, bodies map[string]stri
 	return misses
 }
 
-// draftMisses is one line per symbol, helper, make target or Playwright
+// draftMisses is one line per entry, helper, make target or Playwright
 // pattern the plan names that the checkout at root lacks, plus the callers of
-// every plan symbol. The judgment checks (what a change hides, which side
-// wins, signature fallout) are the agent's: nothing here claims one.
+// every plan symbol. A missing file that claimMisses reports is not repeated
+// here. The judgment checks (what a change hides, which side wins, signature
+// fallout) are the agent's: nothing here claims one.
 func draftMisses(plan *ticketspec.DraftPlan, root string, finder *callerFinder) (misses []string, callers map[string]string) {
 	symbols := planSymbols(plan)
 	callers = map[string]string{}
@@ -50,18 +54,27 @@ func draftMisses(plan *ticketspec.DraftPlan, root string, finder *callerFinder) 
 		rgOK = false
 		misses = append(misses, "symbols: rg not found on PATH, so symbol existence and callers are unchecked")
 	}
-	if rgOK {
-		for _, s := range symbols {
-			text, found := finder.callers(s)
-			if !found {
-				for _, t := range plan.Tickets {
-					if slices.Contains(t.EntrySymbols, s) || slices.Contains(t.ChangedSymbols, s) {
-						misses = append(misses, t.Slug+": `"+s+"`: no such symbol")
-					}
-				}
-				continue
+	topDirs := topLevelDirs(root)
+	for _, s := range symbols {
+		var text, miss string
+		if file, ok := ticketspec.ParseFileEntry(s, topDirs); ok {
+			text, miss = finder.fileCallers(file, rgOK)
+		} else if rgOK {
+			var found bool
+			if text, found = finder.callers(s); !found {
+				miss = "no such symbol"
 			}
+		}
+		if text != "" {
 			callers[s] = text
+		}
+		if miss == "" {
+			continue
+		}
+		for _, t := range plan.Tickets {
+			if slices.Contains(t.EntrySymbols, s) || slices.Contains(t.ChangedSymbols, s) {
+				misses = append(misses, t.Slug+": `"+s+"`: "+miss)
+			}
 		}
 	}
 	misses = append(misses, draftFacts(plan, root, finder, rgOK)...)
@@ -137,16 +150,74 @@ func (f *callerFinder) command(ctx context.Context, name string, args ...string)
 // exists at all. Go symbols go through gopls when it is on PATH; every `gopls
 // -remote=auto` call of a run shares one daemon, so that is one session.
 func (f *callerFinder) callers(symbol string) (string, bool) {
-	name := symbol[strings.LastIndex(symbol, ".")+1:]
+	name := lastSegment(symbol)
 	if f.gopls {
 		if pos, ok := f.goDefinition(name); ok {
-			out, err := f.cachedReferences(pos)
-			if err == nil {
-				return fmt.Sprintf("verified at %s: %s", f.commit, f.summarize(refLines(out))), true
+			if list, ok := f.goplsCallers(pos); ok {
+				return list, true
 			}
-			f.failGopls(out, err)
 		}
 	}
+	return f.rgCallers(name)
+}
+
+// fileCallers returns the caller list of a "file:Func" entry, resolved at the
+// declaration in that file, and why the entry does not check out. A plain file
+// has no list.
+func (f *callerFinder) fileCallers(e ticketspec.FileEntry, rgOK bool) (list, miss string) {
+	path := e.File
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(f.root, path)
+	}
+	if _, err := os.Stat(path); err != nil {
+		if e.Unchecked {
+			return "", "no such file"
+		}
+		return "", ""
+	}
+	if e.Func == "" {
+		return "", ""
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", ""
+	}
+	name := lastSegment(e.Func)
+	if strings.HasSuffix(e.File, ".go") {
+		// The claim lint reports a missing declaration.
+		line, col, ok := ticketspec.FindGoDecl(data, e.Func)
+		if !ok {
+			return "", ""
+		}
+		if f.gopls {
+			if list, ok := f.goplsCallers(position{e.File, line, col}); ok {
+				return list, ""
+			}
+		}
+	} else if !regexp.MustCompile(`\b` + regexp.QuoteMeta(name) + `\b`).Match(data) {
+		return "", "no `" + name + "` in " + e.File
+	}
+	if rgOK {
+		list, _ = f.rgCallers(name)
+	}
+	return list, ""
+}
+
+func lastSegment(symbol string) string { return symbol[strings.LastIndex(symbol, ".")+1:] }
+
+// goplsCallers is the verified caller list of the declaration at pos. A failure
+// turns gopls off.
+func (f *callerFinder) goplsCallers(pos position) (string, bool) {
+	out, err := f.cachedReferences(pos)
+	if err != nil {
+		f.failGopls(out, err)
+		return "", false
+	}
+	return fmt.Sprintf("verified at %s: %s", f.commit, f.summarize(refLines(out))), true
+}
+
+// rgCallers is the unverified caller list of name, and whether rg found it.
+func (f *callerFinder) rgCallers(name string) (string, bool) {
 	lines := f.rgLines(name)
 	if len(lines) == 0 {
 		return "", false

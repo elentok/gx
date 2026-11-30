@@ -1,6 +1,7 @@
 package ticketspec
 
 import (
+	"bytes"
 	"fmt"
 	"io/fs"
 	"os"
@@ -243,6 +244,18 @@ func goDeclRe(name string) *regexp.Regexp {
 			`(?:\[[^\]]*\])?\s*\)\s*` + regexp.QuoteMeta(method) + `\b`)
 	}
 	return regexp.MustCompile(`(?m)^(func\s+(\([^)]*\)\s*)?|type\s+|var\s+|const\s+)` + regexp.QuoteMeta(name) + `\b`)
+}
+
+// FindGoDecl returns the 1-based position of name in the Go source data, under
+// the same rule the claim lint uses for a "file.go:Func" claim.
+func FindGoDecl(data []byte, name string) (line, col int, ok bool) {
+	loc := goDeclRe(name).FindIndex(data)
+	if loc == nil {
+		return 0, 0, false
+	}
+	start := loc[1] - len(name[strings.LastIndex(name, ".")+1:])
+	before := data[:start]
+	return bytes.Count(before, []byte("\n")) + 1, start - bytes.LastIndexByte(before, '\n'), true
 }
 
 // hasExactName reports whether the path's directory lists its base name with exactly that case.

@@ -202,6 +202,33 @@ func classifySpan(span string, topDirs []string) (Claim, bool) {
 	return Claim{}, false
 }
 
+// FileEntry is a draft plan entry that names a file rather than a symbol.
+type FileEntry struct {
+	File string
+	Func string // "" for a plain file
+	// Unchecked marks a literal path the claim lint passes over, so nothing
+	// else reports it when File is missing.
+	Unchecked bool
+}
+
+// ParseFileEntry sorts a draft plan entry: it names a file when its path part
+// has a known extension or a "/". ok is false for a symbol.
+func ParseFileEntry(entry string, topDirs []string) (e FileEntry, ok bool) {
+	e.File = entry
+	if m := fileFuncRe.FindStringSubmatch(entry); m != nil {
+		e.File, e.Func = m[1], m[2]
+	} else if m := fileLineRe.FindStringSubmatch(entry); m != nil {
+		e.File = m[1]
+	}
+	if !hasKnownExt(e.File) && !strings.Contains(e.File, "/") {
+		return FileEntry{}, false
+	}
+	c, claimed := classifySpan(entry, topDirs)
+	literal := !strings.Contains(entry, " ") && !slices.ContainsFunc(claimSkipMarkers, func(m string) bool { return strings.Contains(entry, m) })
+	e.Unchecked = literal && (!claimed || c.Kind == ClaimLineRef)
+	return e, true
+}
+
 func hasKnownExt(name string) bool {
 	i := strings.LastIndex(name, ".")
 	return i >= 0 && slices.Contains(claimExtensions, name[i+1:])

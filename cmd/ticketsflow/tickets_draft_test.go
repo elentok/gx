@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -399,6 +400,73 @@ func TestTicketsDraft_SymbolsSharingADeclarationShareOneGoplsCall(t *testing.T) 
 	symbols := 4 // runAlpha, pkg.runAlpha, runBeta, AlphaFn
 	if n := goplsCalls(t, log); n == 0 || n >= symbols {
 		t.Errorf("gopls called %d times for %d symbols, want fewer but not none", n, symbols)
+	}
+}
+
+func TestTicketsDraft_FileEntries(t *testing.T) {
+	// Each entry, whether it gets a caller list, and its one miss ("" for none).
+	entries := []struct {
+		entry   string
+		callers bool
+		miss    string
+	}{
+		{entry: "cmd/sym.go"},
+		{entry: "sym.go"},
+		{entry: "cmd/nope.go", miss: "cmd/nope.go: no such file"},
+		{entry: "nobare.go", miss: "nobare.go: no such file anywhere in the repo"},
+		{entry: "nodir/Dockerfile", miss: "`nodir/Dockerfile`: no such file"},
+		{entry: "cmd/gone.go:12", miss: "`cmd/gone.go:12`: no such file"},
+		{entry: "cmd/sym.go:runBeta", callers: true},
+		{entry: "cmd/sym.go:elsewhere", miss: "cmd/sym.go:elsewhere: no such function in cmd/sym.go"},
+		{entry: "cmd/nope.go:runBeta", miss: "cmd/nope.go:runBeta: no such file"},
+		{entry: "cmd/a.ts:present", callers: true},
+		{entry: "cmd/a.ts:absent", miss: "`cmd/a.ts:absent`: no `absent` in cmd/a.ts"},
+	}
+	plan := "tickets:\n  - slug: files\n    title: Files\n    window: 40000\n    entry_symbols:\n"
+	var wantMisses []string
+	for _, e := range entries {
+		plan += "      - " + e.entry + "\n"
+		if e.miss != "" {
+			wantMisses = append(wantMisses, "miss: files: "+e.miss)
+		}
+	}
+	d, planPath, manifest := draftSetup(t, plan)
+	cwd, _ := d.Getwd()
+	for name, content := range map[string]string{
+		// A second runBeta: only a search limited to sym.go is sure to skip it.
+		"dup.go": "package cmd\n\nfunc elsewhere() {}\n\nfunc runBeta() {}\n",
+		"a.ts":   "export const present = 1\nconst absentee = 2\n",
+	} {
+		if err := os.WriteFile(filepath.Join(cwd, "cmd", name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	onlyTools(t, true, "rg", "git")
+	log := loggingGopls(t, "echo \"$PWD/cmd/sym.go:8:22-30\"\n")
+
+	out, err := draftOut(t, d, planPath, manifest)
+	if err == nil {
+		t.Errorf("draft passed:\n%s", out)
+	}
+	var misses []string
+	for l := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(l, "miss: ") {
+			misses = append(misses, l)
+		}
+	}
+	slices.Sort(misses)
+	slices.Sort(wantMisses)
+	if !slices.Equal(misses, wantMisses) {
+		t.Errorf("misses:\n%s\nwant:\n%s", strings.Join(misses, "\n"), strings.Join(wantMisses, "\n"))
+	}
+	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-files.md"))
+	for _, e := range entries {
+		if got := strings.Contains(body, "  - `"+e.entry+"`\n    - callers ("); got != e.callers {
+			t.Errorf("%s has callers = %v, want %v:\n%s", e.entry, got, e.callers, body)
+		}
+	}
+	if calls := readManifestFile(t, log); calls != "-remote=auto references cmd/sym.go:4:6\n" {
+		t.Errorf("gopls calls:\n%s", calls)
 	}
 }
 
