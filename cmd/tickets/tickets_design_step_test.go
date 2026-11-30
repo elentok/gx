@@ -35,7 +35,7 @@ func TestTicketsSet_DesignStep(t *testing.T) {
 
 	t.Run("pings the server with the epic address", func(t *testing.T) {
 		d, _ := setMap(t)
-		cl, pings := fakeMoveServer(t, nil, nil)
+		cl, pings := cmdtest.FakeMoveServer(t, nil, nil)
 		d.Env.NewClient = cl
 		if err := execute(t, []string{"tickets", "set", "mine:e", "--design-step=review"}, d); err != nil {
 			t.Fatalf("set: %v", err)

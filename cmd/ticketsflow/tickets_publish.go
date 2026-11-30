@@ -14,7 +14,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
-	ticketscmd "github.com/elentok/gx/cmd/tickets"
+	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
 	"github.com/elentok/gx/tickets/mockcheck"
@@ -459,7 +459,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 		return nil, err
 	}
 	for _, t := range plan.Tickets {
-		ticketscmd.PingServer(d.Env, t.Path)
+		ticketref.PingServer(d.Env, t.Path)
 	}
 	if err = printPublished(w, plan.rows(), opts.JSON); err != nil {
 		plan.remove()
@@ -514,12 +514,12 @@ func (d Deps) archivePromoted(plan *publishPlan) error {
 	closeFn := d.CloseFollowUp
 	if closeFn == nil {
 		closeFn = func(addr, reason, note string, w io.Writer) error {
-			return ticketscmd.CloseFollowUp(d.Env, addr, reason, note, w)
+			return ticketsmove.CloseFollowUp(d.Env, addr, reason, note, w)
 		}
 	}
 	for _, from := range plan.PromotedOrder {
 		note := "promoted to " + strings.Join(plan.Promoted[from], ", ")
-		if err := closeFn(from, ticketscmd.ReasonPromoted, note, io.Discard); err != nil {
+		if err := closeFn(from, ticketsmove.ReasonPromoted, note, io.Discard); err != nil {
 			return fmt.Errorf("tickets published, but archiving follow-up %s failed: %w", from, err)
 		}
 	}

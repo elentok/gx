@@ -38,7 +38,7 @@ func runTicketsAdd(d Deps, epicPath, parent, slug string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	PingServer(d.Env, path)
+	ticketref.PingServer(d.Env, path)
 	// The address, like everywhere else the CLI names a ticket: `set` and
 	// `section` accept it to fill the stub in, and `show` gives the path.
 	return PrintTicketRef(path, false, w)
@@ -81,7 +81,7 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			fmt.Fprintf(stderr, "warning: body says id %q; the allocated id wins: %s\n", fm.ID, got)
 		}
 	}
-	PingServer(d.Env, path)
+	ticketref.PingServer(d.Env, path)
 	return PrintTicketRef(path, jsonOut, w)
 }
 

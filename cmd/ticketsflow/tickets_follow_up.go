@@ -91,7 +91,7 @@ func runTicketsFollowUpAdd(d Deps, epicPath, body, category string, opts followU
 	if err != nil {
 		return err
 	}
-	ticketscmd.PingServer(d.Env, path)
+	ticketref.PingServer(d.Env, path)
 	return ticketscmd.PrintTicketRef(path, opts.JSON, w)
 }
 

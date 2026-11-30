@@ -1,4 +1,4 @@
-package tickets
+package ticketsmove
 
 import (
 	"fmt"
@@ -31,13 +31,13 @@ const ReasonPromoted = "promoted"
 
 // CloseFollowUp is `gx tickets close <addr> --reason reason --note note`.
 func CloseFollowUp(env cmdbase.Env, addr, reason, note string, w io.Writer) error {
-	return runTicketsClose(Deps{Env: env}, addr, reason, note, w)
+	return runTicketsClose(env, addr, reason, note, w)
 }
 
 // runTicketsClose cancels one draft/open follow-up with a recorded reason and
 // moves it into the project's archive epic, in one step. Every refusal runs
 // before anything is written.
-func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
+func runTicketsClose(env cmdbase.Env, addr, reason, note string, w io.Writer) error {
 	if !slices.Contains(closeReasons, reason) {
 		return &tickets.AddressError{Code: tickets.CodeCloseReason, Msg: fmt.Sprintf("reason %q; want one of %s", reason, strings.Join(closeReasons, ", "))}
 	}
@@ -45,11 +45,11 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 	if reason == "duplicate" && note == "" {
 		return &tickets.AddressError{Code: tickets.CodeCloseNoteNeeded, Msg: "a duplicate needs --note naming the kept ticket's address"}
 	}
-	cwd, err := d.Getwd()
+	cwd, err := env.Getwd()
 	if err != nil {
 		return err
 	}
-	a, src, err := ticketref.FindTicket(d.dirs(), cwd, addr)
+	a, src, err := ticketref.FindTicket(env.Dirs(), cwd, addr)
 	if err != nil {
 		return err
 	}
@@ -61,7 +61,7 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 	}
 	root := filepath.Dir(filepath.Dir(filepath.Dir(src.Path)))
 
-	if err := RefuseIfActive(d.dirs(), d.Dial(), a); err != nil {
+	if err := RefuseIfActive(env.Dirs(), env.Dial(), a); err != nil {
 		return err
 	}
 
@@ -81,7 +81,7 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 	}
 	friction := ticketops.Friction(a.ID, runEvents, log)
 
-	created, err := ensureArchiveEpic(d.dirs(), root, filepath.Join(root, tickets.FollowUpsEpic))
+	created, err := ensureArchiveEpic(env.Dirs(), root, filepath.Join(root, tickets.FollowUpsEpic))
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 		}
 		return err
 	}
-	PingServer(d.Env, p.NewPath)
+	ticketref.PingServer(env, p.NewPath)
 	return printMove(w, p, false, "")
 }
 
@@ -100,8 +100,8 @@ func runTicketsClose(d Deps, addr, reason, note string, w io.Writer) error {
 // into the archive, keeping its status. A cancelled one without a Resolution
 // gets one naming its original address. An empty project argument means the
 // cwd project.
-func runTicketsCloseSweep(d Deps, project string, w io.Writer) error {
-	root, project, err := ticketref.ResolveProject(d.Env, project)
+func runTicketsCloseSweep(env cmdbase.Env, project string, w io.Writer) error {
+	root, project, err := ticketref.ResolveProject(env, project)
 	if err != nil {
 		return err
 	}
@@ -123,7 +123,7 @@ func runTicketsCloseSweep(d Deps, project string, w io.Writer) error {
 	if len(swept) == 0 {
 		return nil
 	}
-	if _, err := ensureArchiveEpic(d.dirs(), root, filepath.Join(root, tickets.FollowUpsEpic)); err != nil {
+	if _, err := ensureArchiveEpic(env.Dirs(), root, filepath.Join(root, tickets.FollowUpsEpic)); err != nil {
 		return err
 	}
 	for _, t := range swept {
@@ -133,7 +133,7 @@ func runTicketsCloseSweep(d Deps, project string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		PingServer(d.Env, p.NewPath)
+		ticketref.PingServer(env, p.NewPath)
 		if err := printMove(w, p, false, ""); err != nil {
 			return err
 		}
@@ -175,7 +175,8 @@ func archiveTicket(root string, a tickets.Address, src tickets.Ticket, opts tick
 	return p, ticketmove.ApplyMove(p)
 }
 
-func newTicketsCloseCmd(d Deps) *cobra.Command {
+// NewCloseCmd builds `gx tickets close`.
+func NewCloseCmd(env cmdbase.Env) *cobra.Command {
 	var reason, note string
 	var sweep, sweepDone bool
 	closeCmd := &cobra.Command{
@@ -191,12 +192,12 @@ func newTicketsCloseCmd(d Deps) *cobra.Command {
 				if len(args) == 1 {
 					project = args[0]
 				}
-				return runTicketsCloseSweep(d, project, c.OutOrStdout())
+				return runTicketsCloseSweep(env, project, c.OutOrStdout())
 			}
 			if len(args) != 1 {
 				return fmt.Errorf("close needs one ticket address")
 			}
-			return runTicketsClose(d, args[0], reason, note, c.OutOrStdout())
+			return runTicketsClose(env, args[0], reason, note, c.OutOrStdout())
 		},
 	}
 	closeCmd.Flags().StringVar(&reason, "reason", "", "fixed, obsolete, duplicate, not-worth-it or promoted")

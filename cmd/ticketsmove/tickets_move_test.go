@@ -1,12 +1,8 @@
-package tickets
+package ticketsmove
 
 import (
 	"bytes"
-	"encoding/json"
-	"net"
-	"net/http"
 	"slices"
-	"sync"
 
 	"errors"
 	"github.com/elentok/gx/apiclient"
@@ -423,39 +419,9 @@ func listMentions(items []any, sub string) bool {
 // replaced; the state dir is isolated so the persisted files are the test's.
 func moveWithServer(t *testing.T, f moveFixture, cl func() (*apiclient.Client, error)) error {
 	t.Helper()
-	d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), func() (string, error) { return f.repo, nil })
-	d.Env.NewClient = cl
-	return execute(t, []string{"tickets", "move", "src/01", "dst"}, d)
-}
-
-func fakeMoveServer(t *testing.T, queue []wire.QueueItem, live []wire.IterationInfo) (func() (*apiclient.Client, error), *[]string) {
-	t.Helper()
-	sock := filepath.Join(cmdtest.ShortTempDir(t), "a.sock")
-	ln, err := net.Listen("unix", sock)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var mu sync.Mutex
-	pings := []string{}
-	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/queue/items", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(queue)
-	})
-	mux.HandleFunc("/v1/iterations", func(w http.ResponseWriter, _ *http.Request) {
-		_ = json.NewEncoder(w).Encode(live)
-	})
-	mux.HandleFunc("/v1/tickets/changed", func(w http.ResponseWriter, r *http.Request) {
-		var req wire.ChangedRequest
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		mu.Lock()
-		pings = append(pings, req.Address)
-		mu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
-	})
-	srv := &http.Server{Handler: mux}
-	go func() { _ = srv.Serve(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
-	return func() (*apiclient.Client, error) { return apiclient.New(sock), nil }, &pings
+	env := testEnv(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), func() (string, error) { return f.repo, nil })
+	env.NewClient = cl
+	return execute(t, []string{"tickets", "move", "src/01", "dst"}, env)
 }
 
 func requireMoveActive(t *testing.T, err error) {
@@ -477,7 +443,7 @@ func TestTicketsMove_RefusesQueuedAndLiveTickets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setupMoveProject(t)
-			cl, pings := fakeMoveServer(t, tc.queue, tc.live)
+			cl, pings := cmdtest.FakeMoveServer(t, tc.queue, tc.live)
 			requireMoveActive(t, moveWithServer(t, f, cl))
 			if _, err := os.Stat(filepath.Join(f.project, "src", "issues", "01-first.md")); err != nil {
 				t.Errorf("refused move touched the ticket: %v", err)
@@ -508,7 +474,7 @@ func TestTicketsMove_ServerDownReadsPersistedQueueAndRuns(t *testing.T) {
 
 func TestTicketsMove_SuccessPingsOldAndNewAddress(t *testing.T) {
 	f := setupMoveProject(t)
-	cl, pings := fakeMoveServer(t, nil, nil)
+	cl, pings := cmdtest.FakeMoveServer(t, nil, nil)
 	if err := moveWithServer(t, f, cl); err != nil {
 		t.Fatal(err)
 	}

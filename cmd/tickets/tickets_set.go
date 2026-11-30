@@ -282,7 +282,7 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	if err := epicwrite.UpdateEpicFields(path, update); err != nil {
 		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
 	}
-	pingLabels(dial, ticketref.TicketLabel(path))
+	ticketref.PingLabels(dial, ticketref.TicketLabel(path))
 
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
@@ -522,7 +522,7 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	if err != nil {
 		return err
 	}
-	pingLabels(dial, ticketref.TicketLabel(path))
+	ticketref.PingLabels(dial, ticketref.TicketLabel(path))
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`

@@ -1,4 +1,4 @@
-package tickets
+package ticketsmove
 
 import (
 	"bytes"
@@ -155,11 +155,11 @@ func TestExecute_TicketsClose_RefusesQueuedAndLiveTickets(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := setupCloseProject(t)
-			cl, pings := fakeMoveServer(t, tc.queue, tc.live)
+			cl, pings := cmdtest.FakeMoveServer(t, tc.queue, tc.live)
 			before := moveTreeSnapshot(t, f.project)
-			d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), func() (string, error) { return f.repo, nil })
-			d.Env.NewClient = cl
-			err := execute(t, []string{"tickets", "close", "follow-ups/01", "--reason", "fixed"}, d)
+			env := testEnv(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), func() (string, error) { return f.repo, nil })
+			env.NewClient = cl
+			err := execute(t, []string{"tickets", "close", "follow-ups/01", "--reason", "fixed"}, env)
 			requireMoveActive(t, err)
 			if after := moveTreeSnapshot(t, f.project); after != before {
 				t.Errorf("refusal wrote something:\nbefore %s\nafter  %s", before, after)

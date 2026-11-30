@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/ui/nav"
@@ -47,8 +48,8 @@ func New(d Deps, extra ...*cobra.Command) *cobra.Command {
 		newTicketsAddCmd(d),
 		newTicketsSectionCmd(d),
 		newTicketsSummaryCmd(d),
-		newTicketsMoveCmd(d),
-		newTicketsCloseCmd(d),
+		ticketsmove.NewMoveCmd(d.Env),
+		ticketsmove.NewCloseCmd(d.Env),
 		newTicketsShowCmd(d),
 		newTicketsLogCmd(d),
 		newTicketsRootCmd(d),
@@ -243,22 +244,5 @@ func newTicketsEpicsCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&mapsOnly, "maps", false, "only print epics with ticket.md kind: map")
 	cmd.Flags().BoolVar(&backlogsOnly, "backlogs", false, "only print epics with ticket.md kind: backlog")
 	cmd.Flags().BoolVar(&initiativesOnly, "initiatives", false, "only print epics with ticket.md kind: initiative")
-	return cmd
-}
-
-func newTicketsMoveCmd(d Deps) *cobra.Command {
-	var moveSlug string
-	var moveDryRun, moveJSON bool
-	cmd := &cobra.Command{
-		Use:   "move <addr> <epic>",
-		Short: "move one flat, never-run draft/open ticket to another epic of the same project",
-		Args:  cobra.ExactArgs(2),
-		RunE: func(c *cobra.Command, args []string) error {
-			return runTicketsMove(d, args[0], args[1], moveSlug, moveDryRun, moveJSON, c.OutOrStdout())
-		},
-	}
-	cmd.Flags().StringVar(&moveSlug, "slug", "", "filename slug in the target epic (default: the ticket's current slug)")
-	cmd.Flags().BoolVar(&moveDryRun, "dry-run", false, "print the plan, write nothing")
-	cmd.Flags().BoolVar(&moveJSON, "json", false, "emit {from, to, path, rewritten} JSON")
 	return cmd
 }

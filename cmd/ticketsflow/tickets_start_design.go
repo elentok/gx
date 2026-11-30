@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 
-	ticketscmd "github.com/elentok/gx/cmd/tickets"
+	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
@@ -63,7 +63,7 @@ func newTicketsStartDesignCmd(d Deps) *cobra.Command {
 				return err
 			}
 			dirs := d.dirs()
-			active := func(a tickets.Address) error { return ticketscmd.RefuseIfActive(dirs, d.Dial(), a) }
+			active := func(a tickets.Address) error { return ticketsmove.RefuseIfActive(dirs, d.Dial(), a) }
 			return runTicketsStartDesign(dirs, cwd, args[0], mapName, title, ids, active, c.OutOrStdout())
 		},
 	}

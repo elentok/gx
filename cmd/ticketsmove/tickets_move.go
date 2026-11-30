@@ -1,4 +1,5 @@
-package tickets
+// Package ticketsmove builds `gx tickets move` and `gx tickets close`.
+package ticketsmove
 
 import (
 	"context"
@@ -7,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+
+	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -17,16 +20,34 @@ import (
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
+// NewMoveCmd builds `gx tickets move`.
+func NewMoveCmd(env cmdbase.Env) *cobra.Command {
+	var moveSlug string
+	var moveDryRun, moveJSON bool
+	cmd := &cobra.Command{
+		Use:   "move <addr> <epic>",
+		Short: "move one flat, never-run draft/open ticket to another epic of the same project",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			return runTicketsMove(env, args[0], args[1], moveSlug, moveDryRun, moveJSON, c.OutOrStdout())
+		},
+	}
+	cmd.Flags().StringVar(&moveSlug, "slug", "", "filename slug in the target epic (default: the ticket's current slug)")
+	cmd.Flags().BoolVar(&moveDryRun, "dry-run", false, "print the plan, write nothing")
+	cmd.Flags().BoolVar(&moveJSON, "json", false, "emit {from, to, path, rewritten} JSON")
+	return cmd
+}
+
 // runTicketsMove moves one flat, never-run ticket of the cwd-resolved source
 // to another epic of the same project, written directly like `add`. Both epic
 // locks are held, in path order, from the checks through the write; the new
 // file is written before the old one is deleted so a crash never loses the ticket.
-func runTicketsMove(d Deps, addr, target, slug string, dryRun, jsonOut bool, w io.Writer) error {
-	cwd, err := d.Getwd()
+func runTicketsMove(env cmdbase.Env, addr, target, slug string, dryRun, jsonOut bool, w io.Writer) error {
+	cwd, err := env.Getwd()
 	if err != nil {
 		return err
 	}
-	a, src, err := ticketref.FindTicket(d.dirs(), cwd, addr)
+	a, src, err := ticketref.FindTicket(env.Dirs(), cwd, addr)
 	if err != nil {
 		return err
 	}
@@ -41,7 +62,7 @@ func runTicketsMove(d Deps, addr, target, slug string, dryRun, jsonOut bool, w i
 		dstProject, dstEpic = project, epic
 	}
 	if dstProject != a.Project {
-		if _, err := ticketref.ProjectRoot(d.dirs(), cwd, dstProject); err != nil {
+		if _, err := ticketref.ProjectRoot(env.Dirs(), cwd, dstProject); err != nil {
 			return err
 		}
 		return ticketmove.MoveRefusal(tickets.CodeMoveCrossProject, "target epic %q is in project %q, not %q", dstEpic, dstProject, a.Project)
@@ -59,7 +80,7 @@ func runTicketsMove(d Deps, addr, target, slug string, dryRun, jsonOut bool, w i
 	}
 	defer unlock()
 
-	if err := RefuseIfActive(d.dirs(), d.Dial(), a); err != nil {
+	if err := RefuseIfActive(env.Dirs(), env.Dial(), a); err != nil {
 		return err
 	}
 
@@ -75,7 +96,7 @@ func runTicketsMove(d Deps, addr, target, slug string, dryRun, jsonOut bool, w i
 		return err
 	}
 	// The old file is gone, so both sides are pinged by address, not by path.
-	pingLabels(d.Dial(), plan.From.String(), plan.To.String())
+	ticketref.PingLabels(env.Dial(), plan.From.String(), plan.To.String())
 	return printMove(w, plan, jsonOut, "")
 }
 
@@ -95,7 +116,7 @@ func RefuseIfActive(dirs config.Dirs, dial func() (*apiclient.Client, error), a 
 
 func activeAddresses(dirs config.Dirs, dial func() (*apiclient.Client, error)) ([]string, error) {
 	if cl, err := dial(); err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), ticketref.PingTimeout)
 		defer cancel()
 		items, qerr := cl.Queue.Items(ctx)
 		its, ierr := cl.Reads.Iterations(ctx)

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/ticketref"
-	ticketscmd "github.com/elentok/gx/cmd/tickets"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/triage"
@@ -165,7 +164,7 @@ func appendToSection(d deps, path, heading string, lines []string) error {
 	if err != nil {
 		return err
 	}
-	ticketscmd.PingServer(d.Env, path)
+	ticketref.PingServer(d.Env, path)
 	return nil
 }
 

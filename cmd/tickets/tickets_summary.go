@@ -106,6 +106,6 @@ func runTicketsSummaryAdd(d Deps, path string, s schema.IterationSummary, w io.W
 	if err != nil {
 		return err
 	}
-	PingServer(d.Env, path)
+	ticketref.PingServer(d.Env, path)
 	return PrintTicketRef(path, false, w)
 }
