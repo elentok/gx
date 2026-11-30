@@ -37,6 +37,16 @@ func (s *Server) HostingDeps(addr tickets.Address) deps.Deps {
 	return s.projects.DepsWith(runner)
 }
 
+// RecoveryDeps is HostingDeps for startup recovery, when the run registry is
+// still empty and only the reclaimer knows which runner started addr. It is
+// separate because the reclaim writes those runs while requests are served.
+func (s *Server) RecoveryDeps(addr tickets.Address) deps.Deps {
+	if saved, ok := s.reclaimer.SavedRun(addr.String()); ok && s.cfg.Runner != nil {
+		return s.projects.DepsWith(s.harness.RunnerForRun(saved.Run))
+	}
+	return s.HostingDeps(addr)
+}
+
 func (l ticketOpsLaunch) HostingDeps(addr tickets.Address) deps.Deps {
 	return l.s.HostingDeps(addr)
 }

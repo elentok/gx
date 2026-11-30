@@ -65,6 +65,17 @@ func NewReclaimer(log *slog.Logger, host ReclaimHost, registry *runs.Registry, s
 	return &Reclaimer{log: log, host: host, registry: registry, saved: saved}
 }
 
+// SavedRun is address's handle from the previous server. It answers only before
+// ReclaimRuns, which moves the handles to the registry.
+func (r *Reclaimer) SavedRun(address string) (runs.TrackedRun, bool) {
+	for _, t := range r.saved {
+		if t.Address == address {
+			return t, true
+		}
+	}
+	return runs.TrackedRun{}, false
+}
+
 // errHandleMismatch marks a persisted handle whose pane, agent or worktree is gone.
 var errHandleMismatch = errors.New("handle mismatch")
 

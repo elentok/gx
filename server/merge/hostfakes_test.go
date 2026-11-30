@@ -53,7 +53,7 @@ type fakeMergerHost struct {
 func (f fakeMergerHost) RootRefs(string, []tickets.Epic, string, tickets.Ticket, string) (string, string, error) {
 	return f.base, f.target, nil
 }
-func (f fakeMergerHost) HostingDeps(tickets.Address) deps.Deps { return deps.Deps{} }
+func (f fakeMergerHost) RecoveryDeps(tickets.Address) deps.Deps { return deps.Deps{} }
 
 func TestMergerEpicRefsAsksHostForRefs(t *testing.T) {
 	m := &Merger{host: fakeMergerHost{base: "a", target: "b"}}

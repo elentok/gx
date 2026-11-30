@@ -375,6 +375,14 @@ func findConflictResolutionChildTicket(p iterationParams) (child tickets.Ticket,
 	return child, found, nil
 }
 
+// ClaimedConflictChild is ticketID's claimed conflict-resolution child in epic:
+// its resolver may still own the cherry-pick in the feature worktree.
+func ClaimedConflictChild(projectDir, epic, ticketID string) (tickets.Ticket, bool, error) {
+	return findConflictResolutionChildTicket(iterationParams{
+		ScratchDir: projectDir, FeatureBranch: epic, Ticket: tickets.Ticket{Identifier: ticketID},
+	})
+}
+
 // stopStaleConflictAgents ends any agent still running for an earlier conflict
 // child, so only the new resolver works in the feature worktree.
 func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) error {

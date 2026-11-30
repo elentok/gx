@@ -7,10 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -42,9 +44,9 @@ func orphanMergeLock(t *testing.T, h *servertest.Harness, store string) string {
 	return dir
 }
 
-// restartAndSettle restarts the server and waits for the event the recovery
-// publishes.
-func restartAndSettle(t *testing.T, h *servertest.Harness, want string) {
+// restartAndSettle restarts the server, waits for the event the recovery
+// publishes and returns the event types seen before it.
+func restartAndSettle(t *testing.T, h *servertest.Harness, want string) (before []string) {
 	t.Helper()
 	h.Restart(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -55,11 +57,13 @@ func restartAndSettle(t *testing.T, h *servertest.Harness, want string) {
 	}
 	for ev := range evs {
 		if ev.Type == want {
-			return
+			return before
 		}
+		before = append(before, ev.Type)
 	}
 	log, _ := os.ReadFile(server.LogPath(h.StateDir))
 	t.Fatalf("never saw %s\n%s", want, log)
+	return nil
 }
 
 func startCrashedMerge(t *testing.T) (h *servertest.Harness, store, repo, lockDir string) {
@@ -126,20 +130,25 @@ func TestMergeRecovery_OrphanLockForAnUnmergedTicketRollsBackTheHalfPick(t *test
 // to a resolver: the pick is in progress in feature and child 01a is claimed.
 type conflictedMerge struct {
 	h                       *servertest.Harness
-	store, feature          string
+	repo, feature           string
 	ticketPath, childTicket string
 }
 
-// startConflictedMerge stages it. Ticket 01's run stays saved, with a live agent
-// that reported finished, so the restarted server merges it again.
-func startConflictedMerge(t *testing.T) conflictedMerge {
+// startConflictedMerge stages it. With liveParent, ticket 01's run stays saved,
+// with a live agent that reported finished, so the restarted server merges it
+// again. Without it nothing of ticket 01's run is left to reclaim.
+func startConflictedMerge(t *testing.T, liveParent bool) conflictedMerge {
 	t.Helper()
 	h, store, repo, _ := startCrashedMerge(t)
-	wt, ticketPath := h.LeavePtyRun(t, store, repo, servertest.EpicA01, true, func(wtPath string) {
+	wt, ticketPath := h.LeavePtyRun(t, store, repo, servertest.EpicA01, liveParent, func(wtPath string) {
 		testutil.WriteFile(t, wtPath, "agent.txt", "work")
 		testutil.CommitAll(t, wtPath, "agent work")
 	})
-	if err := schema.UpdateTicket(ticketPath, func(tk *schema.Ticket) { tk.IterationStatus = schema.IterationStatusFinished }); err != nil {
+	if liveParent {
+		if err := schema.UpdateTicket(ticketPath, func(tk *schema.Ticket) { tk.IterationStatus = schema.IterationStatusFinished }); err != nil {
+			t.Fatal(err)
+		}
+	} else if err := os.Remove(filepath.Join(h.StateDir, "runs.json")); err != nil {
 		t.Fatal(err)
 	}
 	feature := filepath.Join(filepath.Dir(wt), "epic-a")
@@ -160,7 +169,7 @@ func startConflictedMerge(t *testing.T) conflictedMerge {
 		Type: string(schema.TypeConflictResolution), Parent: "01", Status: string(schema.StatusClaimed),
 	})
 	child := filepath.Join(store, "proj", "epic-a", "issues", "01a-conflict-resolution.md")
-	return conflictedMerge{h: h, store: store, feature: feature, ticketPath: ticketPath, childTicket: child}
+	return conflictedMerge{h: h, repo: repo, feature: feature, ticketPath: ticketPath, childTicket: child}
 }
 
 func parseTicket(t *testing.T, path string) schema.Ticket {
@@ -174,14 +183,17 @@ func parseTicket(t *testing.T, path string) schema.Ticket {
 
 func TestMergeRecovery_ResolvedPickIsMergedOnceAfterRestart(t *testing.T) {
 	t.Parallel()
-	m := startConflictedMerge(t)
+	m := startConflictedMerge(t, true)
 	// The resolver finished and exited while the server was down.
 	testutil.WriteFile(t, m.feature, "agent.txt", "resolved")
 	servertest.RunGitIn(t, m.feature, "add", "agent.txt")
 	servertest.RunGitIn(t, m.feature, "-c", "core.editor=true", "cherry-pick", "--continue")
 
-	restartAndSettle(t, m.h, wire.EventTicketDone)
+	before := restartAndSettle(t, m.h, wire.EventTicketDone)
 
+	if slices.Contains(before, wire.EventMergeRolledBack) {
+		t.Errorf("events = %v, want no %s", before, wire.EventMergeRolledBack)
+	}
 	if tk := parseTicket(t, m.ticketPath); tk.Status != schema.StatusDone {
 		t.Errorf("parent status = %q, want done", tk.Status)
 	}
@@ -191,9 +203,49 @@ func TestMergeRecovery_ResolvedPickIsMergedOnceAfterRestart(t *testing.T) {
 	if got, err := filepath.Glob(filepath.Join(filepath.Dir(m.childTicket), "*.md")); err != nil || len(got) != 2 {
 		t.Errorf("tickets = %v, err = %v, want the parent and one child", got, err)
 	}
-	out, err := exec.Command("git", "-C", m.feature, "log", "--format=%s").Output()
+	// The branch, not the feature worktree: the server removes that once the epic
+	// is merged.
+	out, err := exec.Command("git", "-C", m.repo, "log", "--format=%s", "epic-a").Output()
 	if n := strings.Count(string(out), "agent work"); err != nil || n != 1 {
 		t.Errorf("agent work commits = %d, err = %v, want 1\n%s", n, err, out)
+	}
+}
+
+func pickInProgress(feature string) bool {
+	return exec.Command("git", "-C", feature, "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD").Run() == nil
+}
+
+func TestMergeRecovery_LiveResolverKeepsItsPick(t *testing.T) {
+	t.Parallel()
+	m := startConflictedMerge(t, true)
+	m.h.StartPtyAgent(t, "proj", agentrunner.StartOptions{
+		Label: worktree.ConflictLabel("01a"), Epic: "epic-a", Cwd: m.feature, Kind: agentrunner.Kind("claude"),
+	})
+
+	// The reclaim follows the merge recovery, so the recovery is over by then.
+	restartAndSettle(t, m.h, wire.EventReclaimed)
+
+	if !pickInProgress(m.feature) {
+		t.Error("the live resolver's cherry-pick was aborted")
+	}
+	if tk := parseTicket(t, m.childTicket); tk.Status != schema.StatusClaimed {
+		t.Errorf("child status = %q, want claimed", tk.Status)
+	}
+}
+
+func TestMergeRecovery_GoneResolverRollsBackAndPausesTheChild(t *testing.T) {
+	t.Parallel()
+	m := startConflictedMerge(t, false)
+
+	restartAndSettle(t, m.h, wire.EventMergeRolledBack)
+
+	if pickInProgress(m.feature) {
+		t.Error("cherry-pick still in progress")
+	}
+	child := parseTicket(t, m.childTicket)
+	assertPaused(t, child, schema.PauseClassRepair, schema.PauseIterationError)
+	if tk := parseTicket(t, m.ticketPath); tk.Status != schema.StatusClaimed {
+		t.Errorf("parent status = %q, want claimed", tk.Status)
 	}
 }
 

@@ -25,7 +25,9 @@ import (
 // plain dependency.
 type Host interface {
 	RootRefs(project string, epics []tickets.Epic, epic string, t tickets.Ticket, repo string) (base, target string, err error)
-	HostingDeps(addr tickets.Address) deps.Deps
+	// RecoveryDeps talks to the runner hosting addr's iteration at startup,
+	// before the saved runs are reclaimed.
+	RecoveryDeps(addr tickets.Address) deps.Deps
 	MergeTarget(addr tickets.Address) (string, error)
 	FreshTicket(addr tickets.Address) (tickets.Epic, tickets.Ticket, bool)
 	ResolveRun(t runs.TrackedRun) (ralphloop.OneIteration, ralphloop.IterationWorktree, IterationMode, error)
