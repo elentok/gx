@@ -1,10 +1,14 @@
 import { Menu } from "@chakra-ui/react"
-import { fireEvent, waitFor } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { act, fireEvent, waitFor } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderThemed } from "../render"
 import { InfoTip } from "./InfoTip"
 
 const TEXT = "Resets Friday 09:00"
+
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function setup() {
   const view = renderThemed(<InfoTip label="Reset time" content={TEXT} />)
@@ -64,6 +68,60 @@ describe("InfoTip", () => {
     fireEvent.click(trigger)
     await findByText(TEXT)
     fireEvent.keyDown(trigger, { key: "Escape" })
+    await waitFor(() => expect(shown()).toBe(false))
+  })
+
+  /**
+   * Fires the events, then runs every pending timer. A closing tip stays in the DOM for a moment, so
+   * only after this does `shown` prove that the events left it open.
+   */
+  async function settle(...events: (() => void)[]) {
+    vi.useFakeTimers()
+    // A browser runs queued microtasks between two events of one tap, and Zag queues its own.
+    for (const event of events) await act(async () => event())
+    // Twice: the first act ends by flushing effects, which schedule the DOM removal.
+    await act(() => vi.runAllTimersAsync())
+    await act(() => vi.runAllTimersAsync())
+    vi.useRealTimers()
+  }
+
+  /** The events of a touch tap, or of a desktop click on an unfocused marker. */
+  function tap(trigger: HTMLElement) {
+    return settle(
+      () => fireEvent.pointerDown(trigger),
+      () => fireEvent.focus(trigger),
+      () => fireEvent.click(trigger),
+    )
+  }
+
+  it("stays open after one tap and closes on the next click", async () => {
+    const { trigger, shown } = setup()
+    await tap(trigger)
+    expect(shown()).toBe(true)
+    fireEvent.click(trigger)
+    await waitFor(() => expect(shown()).toBe(false))
+  })
+
+  it("pins a hover-opened tip on click, past pointer leave", async () => {
+    const { trigger, findByText, shown } = setup()
+    fireEvent.pointerEnter(trigger)
+    fireEvent.pointerMove(trigger)
+    await findByText(TEXT)
+    await settle(() => fireEvent.click(trigger))
+    await settle(() => fireEvent.pointerLeave(trigger))
+    expect(shown()).toBe(true)
+    fireEvent.click(trigger)
+    await waitFor(() => expect(shown()).toBe(false))
+  })
+
+  it.each([
+    ["blur", (trigger: HTMLElement) => fireEvent.blur(trigger)],
+    ["Escape", (trigger: HTMLElement) => fireEvent.keyDown(trigger, { key: "Escape" })],
+  ])("closes a pinned tip on %s", async (_name, close) => {
+    const { trigger, shown } = setup()
+    await tap(trigger)
+    expect(shown()).toBe(true)
+    close(trigger)
     await waitFor(() => expect(shown()).toBe(false))
   })
 

@@ -232,7 +232,8 @@ approved look is the stored mock
 - A short window adds a muted line under the row: "since Fri, Oct 30" (weekday, month, day of the
   first ledger day).
 - Both tooltips (the exact reset time and the spend caveat) open on hover, on keyboard focus and on
-  tap, so they work on touch screens.
+  tap, so they work on touch screens. A tap or click keeps the tooltip open until the next click.
+  Blur and Escape also close it.
 - The block does not show the soft or hard budget limits or any budget state.
 
 **Implementer's choices (not decided by the map)**
