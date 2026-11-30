@@ -380,6 +380,48 @@ func TestFlowNumbersToGrep(t *testing.T) {
 	}
 }
 
+func TestPlaywrightPlan_PassesAFileLocationAndRefusesBareText(t *testing.T) {
+	dir := playwrightDir(t, true)
+	os.MkdirAll(filepath.Join(dir, "dist"), 0o755)
+	os.WriteFile(filepath.Join(dir, "dist", "index.html"), nil, 0o644)
+
+	for _, args := range [][]string{
+		{"a.e2e.ts:148"},
+		{"a.e2e.ts:148:3"},
+		{"a.e2e.ts", "--project", "chromium", "-g", "a title", "--debug", "inspector"},
+	} {
+		inv, err := Playwright{}.Plan(nil, dir, args)
+		if err != nil {
+			t.Errorf("args %q: %v", args, err)
+			continue
+		}
+		if want := append([]string{"test", "--reporter=line,json", "-c", playwrightConfig}, args...); !slices.Equal(inv.Argv, want) {
+			t.Errorf("argv = %q, want %q", inv.Argv, want)
+		}
+	}
+	for _, args := range [][]string{
+		{"a.e2e.ts", "Disk banner"},
+		{"--workers=2", "Disk banner", "a.e2e.ts"},
+		{"--headed", "Disk banner", "a.e2e.ts"},
+		{"--all", "Disk banner"},
+	} {
+		_, err := Playwright{}.Plan(nil, dir, args)
+		if err == nil || !strings.Contains(err.Error(), `"Disk banner"`) || !strings.Contains(err.Error(), "-g") {
+			t.Errorf("args %q: err = %v, want a refusal of the title naming -g", args, err)
+		}
+	}
+}
+
+func TestReport_PlaywrightPrintsTheRerunLine(t *testing.T) {
+	var buf bytes.Buffer
+	o := Outcome{Failures: []Unit{{Location: "a.e2e.ts", Name: "7. T"}}}
+	report(Playwright{}, Options{Out: &buf, CDir: "webui", Args: []string{"a.e2e.ts", "7"}}, o, nil, indexEntry{Exit: 1, Log: "LOG"})
+	want := `re-run only the failing tests: gx brief -C webui playwright a.e2e.ts -g '(?:\.tsx?|›) 7\. T$'` + "\n"
+	if got := buf.String(); !strings.Contains(got, want) {
+		t.Errorf("report lacks %q:\n%s", want, got)
+	}
+}
+
 func TestPlaywrightPlan_BuildsWebOnlyWhenDistIsMissing(t *testing.T) {
 	dir := playwrightDir(t, true)
 	var builtAt string

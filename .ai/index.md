@@ -142,8 +142,9 @@ A new config key must reach the settings page or be excluded with a reason:
   - `gx brief -C webui tsc`
   - e2e flows: `gx brief -C webui playwright disk.e2e.ts 76 77`. Bare flow numbers become one `-g`
     pattern. Never write `-g "^76\."`: Playwright matches `-g` against `[project] › file › title`,
-    so a `^` anchor finds no tests. It adds the config and the line reporter. `--help` prints
-    usage; `--list` shows flow titles.
+    so a `^` anchor finds no tests. `file.e2e.ts:148` runs that location; a bare flow title is
+    refused, so use `-g`. A failed run prints the command that re-runs only the failed flows. It
+    adds the config and the line reporter. `--help` prints usage; `--list` shows flow titles.
     `gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`, because pnpm can drop the filter
     and run every flow.
   - Web build: brief builds a missing `webui/dist`, and the e2e global setup rebuilds a stale one.

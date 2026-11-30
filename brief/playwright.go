@@ -18,9 +18,11 @@ import (
 
 const playwrightConfig = "e2e/playwright.config.ts"
 
-const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts] [flow numbers...] [playwright test flags]
+const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]] [flow numbers...] [playwright test flags]
   gx brief -C webui playwright disk.e2e.ts 76 77   run flows 76 and 77 of disk.e2e.ts
+  gx brief -C webui playwright disk.e2e.ts:148     run the flow at that line
   Bare numbers become one -g filter on "N. " titles; do not mix them with -g.
+  Select a flow by title with -g; other bare text is refused.
   List flow titles: gx brief -C webui playwright --list disk.e2e.ts
   A run that names no test file is refused; --all runs the whole suite.`
 
@@ -84,8 +86,11 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	if web, redirected := playwrightRunDir(dir, args); redirected {
 		dir, runDir = web, web
 	}
+	if err := refuseBareText(args); err != nil {
+		return Invocation{}, err
+	}
 	all := slices.Contains(args, "--all")
-	if !all && !slices.Contains(args, "--list") && !slices.ContainsFunc(args, func(a string) bool { return strings.HasSuffix(a, ".e2e.ts") }) {
+	if !all && !slices.Contains(args, "--list") && !slices.ContainsFunc(args, playwrightFileArg.MatchString) {
 		return Invocation{}, errors.New("brief: name a test file (gx brief -C webui playwright disk.e2e.ts 76), or pass --all to run the whole suite")
 	}
 	args = slices.DeleteFunc(slices.Clone(args), func(a string) bool { return a == "--all" })
@@ -392,6 +397,33 @@ func takesValue(arg string) bool {
 	return strings.HasPrefix(arg, "-") && !slices.Contains(playwrightBoolFlags, arg)
 }
 
+// playwrightFileArg matches a test file filter, alone or with ":line[:column]".
+var playwrightFileArg = regexp.MustCompile(`\.e2e\.ts(:\d+){0,2}$`)
+
+// refuseBareText rejects a positional argument that is no test file or flow
+// number: Playwright reads it as one more file filter, so a bare title runs
+// unrelated flows.
+func refuseBareText(args []string) error {
+	for i, a := range args {
+		if strings.HasPrefix(a, "-") || isDigits(a) || playwrightFileArg.MatchString(a) {
+			continue
+		}
+		if i > 0 {
+			prev := args[i-1]
+			// --debug is in playwrightBoolFlags but has an optional word mode.
+			if prev == "--debug" && (a == "inspector" || a == "cli") {
+				continue
+			}
+			// --all is brief's own flag, so playwrightBoolFlags lacks it.
+			if takesValue(prev) && prev != "--all" && !strings.Contains(prev, "=") {
+				continue
+			}
+		}
+		return fmt.Errorf(`brief: %q is not a test file or flow number; to select flows by title use -g "<title regex>"`, a)
+	}
+	return nil
+}
+
 func isGrepFlag(a string) bool {
 	return a == "-g" || a == "--grep" || strings.HasPrefix(a, "--grep=")
 }
@@ -557,8 +589,50 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 	return Outcome{Units: passed + failed, Summary: fmt.Sprintf("%d tests", passed+failed), Failures: failures, Tests: ran}
 }
 
-// RerunArgs is nil: a name filter would have to be rebuilt as a -g regex.
-func (Playwright) RerunArgs([]string, []Unit) []string { return nil }
+// RerunArgs keeps the caller's flags and replaces every filter (files, flow
+// numbers, -g) with the failing files and one -g of the failing titles.
+func (Playwright) RerunArgs(args []string, failures []Unit) []string {
+	var names, files []string
+	for _, u := range failures {
+		if u.Kind != KindTest {
+			continue
+		}
+		if !slices.Contains(names, u.Name) {
+			names = append(names, u.Name)
+		}
+		if !slices.Contains(files, u.Location) {
+			files = append(files, u.Location)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	args, _ = stripFlag(args, true, "g", "grep")
+	var kept []string
+	for i, a := range args {
+		flowNumber := isDigits(a) && (i == 0 || !takesValue(args[i-1]))
+		if a != "--all" && !flowNumber && !playwrightFileArg.MatchString(a) {
+			kept = append(kept, a)
+		}
+	}
+	return append(append(kept, files...), "-g", titlePattern(names...))
+}
+
+// titlePattern matches exactly the named tests, as the line reporter names
+// them. It ends at the title with `$` but has no `^`: see flowNumbersToGrep for
+// what -g is matched against. A describe title is followed by " › " in a name
+// and by a space in some versions' match string.
+func titlePattern(names ...string) string {
+	quoted := make([]string, len(names))
+	for i, n := range names {
+		quoted[i] = strings.ReplaceAll(regexp.QuoteMeta(n), " › ", "(?: | › )")
+	}
+	alt := strings.Join(quoted, "|")
+	if len(quoted) > 1 {
+		alt = "(" + alt + ")"
+	}
+	return titleAnchor + alt + "$"
+}
 
 func (Playwright) SplitTestName(name string) (string, string) {
 	return splitByRe(nodeTestNameRe, name)
@@ -589,13 +663,12 @@ func (Playwright) ArgNames(args []string) []string {
 func (Playwright) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }
 
 // NarrowArgs runs one test. Bare flow numbers become a -g first, then every
-// -g is replaced. The pattern ends at the title with `$` but has no `^`: see
-// flowNumbersToGrep for what -g is matched against.
+// -g is replaced.
 func (Playwright) NarrowArgs(args []string, test string) []string {
 	args, err := flowNumbersToGrep(args)
 	if err != nil {
 		return nil
 	}
 	re, _ := stripFlag(args, true, "g", "grep")
-	return append(re, "-g", titleAnchor+regexp.QuoteMeta(test)+"$")
+	return append(re, "-g", titlePattern(test))
 }

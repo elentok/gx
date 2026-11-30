@@ -97,7 +97,9 @@ playwright needs -C webui:
 it adds -c e2e/playwright.config.ts and uses the line reporter. brief builds a
 missing webui/dist (make web-build), and the e2e global setup rebuilds a stale
 one. Bare numbers after the test file select flows (playwright disk.e2e.ts 76
-77); -g is passed through.
+77), file.e2e.ts:148 runs that location and -g is passed through. Other bare
+text, such as a flow title, is refused: use -g. A failed run prints the command
+that re-runs only the failed flows.
 
 conflicts names the commit an in-progress merge or rebase stopped on, lists the
 unmerged files and prints each conflict hunk (ours, base, theirs) with line
