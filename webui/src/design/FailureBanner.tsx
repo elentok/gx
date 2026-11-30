@@ -49,6 +49,8 @@ export interface FailureActions {
   /** The Design's epic address, for New session. */
   address: string
   open?: OpenFlow
+  /** Off drops only New session: the Agents page has no flow address, and a Done Triage starts no session. */
+  newSession?: boolean
   resume?: ResumeSession
   fetchScreen?: FetchScreen
 }
@@ -81,8 +83,6 @@ export function FailureBanner({
   session: SessionInfo
   /** Off drops Restore and New session. */
   restore?: boolean
-  /** Off drops only New session, which needs a flow address the Agents page does not have. */
-  newSession?: boolean
   /** The id of the last chat message the page saw, for Retry's stale guard. */
   lastMessage?: string
   post?: PostPrompt

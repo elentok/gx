@@ -30,7 +30,10 @@ export interface SteppedActions {
   fetchChat?: FetchChat
   post?: PostPrompt
   answer?: PostAnswer
-  open?: OpenFlow
+  /** Required, so no flow opens its session on another flow's route. */
+  open: OpenFlow
+  /** Off drops New session from the ⋯ menu and the failure banner. */
+  newSession?: boolean
   stop?: StopSession
   resume?: ResumeSession
   fetchScreen?: FetchScreen
@@ -207,6 +210,7 @@ export function SteppedPage({
         extraItems={menuItems}
         onSelect={setSelected}
         open={actions.open}
+        newSession={actions.newSession}
         stop={actions.stop}
         onOpenChange={onOpenChange}
       />
@@ -316,6 +320,7 @@ export function SteppedPage({
               actions={{
                 address,
                 open: actions.open,
+                newSession: actions.newSession,
                 resume: actions.resume,
                 fetchScreen: actions.fetchScreen,
               }}

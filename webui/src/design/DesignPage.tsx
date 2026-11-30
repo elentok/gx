@@ -11,7 +11,13 @@ import { StateHeader } from "../page/StateHeader"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import type { FetchChat } from "./chat"
 import type { PostFocus } from "./focus"
-import type { DeleteDesign, OpenDesign, ResumeSession, StopSession } from "./open"
+import {
+  postOpenDesign,
+  type DeleteDesign,
+  type OpenDesign,
+  type ResumeSession,
+  type StopSession,
+} from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { designModel } from "../stepped/model"
@@ -79,7 +85,7 @@ function DesignBody({
       }
       live={live}
       current={designSession(address, sessions)}
-      actions={deps}
+      actions={{ ...deps, open: deps.open ?? postOpenDesign }}
       startLabel="Start design session"
       startFailure={startFailure}
       working={(session) => {

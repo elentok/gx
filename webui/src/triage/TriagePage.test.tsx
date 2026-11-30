@@ -196,6 +196,46 @@ test("an idle session's Continue asks for a fresh session", async () => {
   )
 })
 
+// No chat harness: the banner renders without a chat to load.
+const crashed = () =>
+  session("exited", { harness: "pi", failure: { kind: "crashed", label: "Crashed" } })
+
+test.each([
+  [
+    "menu",
+    async () => {
+      await openMenu()
+      return screen.findByRole("menuitem", { name: /New session/ })
+    },
+  ],
+  ["failure banner", () => screen.findByRole("button", { name: "New session" })],
+])("New session on the %s opens a Triage session", async (_where, find) => {
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}"))
+  vi.stubGlobal("fetch", fetch)
+  try {
+    render([crashed()])
+    fireEvent.click(await find())
+    // The shell's own reads use the same global fetch.
+    const opens = () => fetch.mock.calls.filter(([url]) => String(url).endsWith("/open"))
+    await waitFor(() => expect(opens()).toHaveLength(1))
+    const [url, init] = opens()[0]
+    expect(url).toContain("/v1/triage/open")
+    expect(JSON.parse(init?.body as string)).toEqual({ project: "gx", new: true })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("a done Triage offers no New session in the menu or the failure banner", async () => {
+  const detail = viewOf({ state: "done", steps: stepsAt(5), ring_percent: 100 })
+  render([crashed()], { triage: async () => ({ kind: "ok", detail }) })
+  await screen.findByRole("button", { name: "Restore" })
+  expect(screen.queryByRole("button", { name: "New session" })).toBeNull()
+  await openMenu()
+  await screen.findByRole("menuitem", { name: /Copy triage ID/ })
+  expect(screen.queryByRole("menuitem", { name: /New session/ })).toBeNull()
+})
+
 test.each([1, 2])("at step %i the page is chat only, with Continue and no Approve", async (at) => {
   const detail = viewOf({ steps: stepsAt(at), open_questions: 3 })
   render([session("idle")], { triage: async () => ({ kind: "ok", detail }) })

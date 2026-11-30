@@ -40,7 +40,7 @@ function render(over: Partial<SteppedPageProps> = {}) {
         wide
         model={triageModel({ key: "gx", steps: STEPS })}
         live={[]}
-        actions={{}}
+        actions={{ open: vi.fn(async () => ({})) }}
         startLabel="Start triage session"
         working={() => ({})}
         {...over}
@@ -73,7 +73,10 @@ test("a live Triage session's header holds no model", async () => {
     effort: "high",
     status: { state: "idle" },
   } as unknown as SessionInfo
-  render({ live: [live], actions: { fetchChat: async () => ({}) as never } })
+  render({
+    live: [live],
+    actions: { open: async () => ({}), fetchChat: async () => ({}) as never },
+  })
   await screen.findByRole("heading", { name: "gx" })
   expect(screen.getByTestId("page-header-meta").textContent).not.toContain("Opus")
   expect(screen.getByTestId("page-header-subtitle").textContent).not.toContain("Opus")

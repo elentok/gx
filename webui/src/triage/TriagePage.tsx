@@ -67,11 +67,11 @@ const WRITE = "write"
 function HeaderButton({
   project,
   session,
-  open = postOpenTriage,
+  open,
 }: {
   project: string
   session?: SessionInfo
-  open?: OpenFlow
+  open: OpenFlow
 }) {
   const { run, pending } = useDesignWrite()
   const state = session?.status.state
@@ -168,7 +168,17 @@ function TriageBody({
   const atWrite = phase === "write"
   const atDone = phase === "done"
   const { fetchChat, post, answer, open, stop, resume, fetchScreen, focus } = deps
-  const steppedActions = { fetchChat, post, answer, open, stop, resume, fetchScreen, focus }
+  const steppedActions = {
+    fetchChat,
+    post,
+    answer,
+    open: open ?? postOpenTriage,
+    newSession: !atDone,
+    stop,
+    resume,
+    fetchScreen,
+    focus,
+  }
   const wide = useWide()
   const conn = useConnectionContext()
   const sessions = useConnectionState(conn).snapshot?.sessions ?? []
@@ -235,7 +245,9 @@ function TriageBody({
         }
         subtitleSuffix={round && ` · ${roundLabel(round)}`}
         headerButton={(session) =>
-          atDone ? null : <HeaderButton project={project} session={session} open={deps.open} />
+          atDone ? null : (
+            <HeaderButton project={project} session={session} open={steppedActions.open} />
+          )
         }
         working={() => ({ step: model.current?.label })}
         metaLink={

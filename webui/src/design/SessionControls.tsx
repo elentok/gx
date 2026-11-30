@@ -151,7 +151,8 @@ export function DesignActionsMenu({
   shown,
   live,
   onSelect,
-  open = postOpenDesign,
+  open,
+  newSession = true,
   stop = postStopSession,
   extraItems = [],
   onOpenChange,
@@ -165,7 +166,9 @@ export function DesignActionsMenu({
   /** Live sessions, newest first. */
   live: SessionInfo[]
   onSelect: (id: string) => void
-  open?: OpenFlow
+  open: OpenFlow
+  /** Off drops the New session item. */
+  newSession?: boolean
   stop?: StopSession
 }) {
   const { run, pending } = useDesignWrite()
@@ -175,7 +178,7 @@ export function DesignActionsMenu({
   const agent = shown && agentSection(shown, wide)
   if (agent) groups.push(agent)
   const sessionItems: MenuEntry[] = []
-  if (shown)
+  if (shown && newSession)
     sessionItems.push({
       value: "new-session",
       disabled: pending,
