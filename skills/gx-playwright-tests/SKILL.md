@@ -22,10 +22,11 @@ or a missing element. Keep each flow short enough that one failure does not hide
 ## Assert the destination after you navigate
 
 **Why:** a hash change or `goto` is not done when the call returns. A route that redirects after its
-data loads can overwrite the next navigation.
+data loads can overwrite the next navigation. With client routing the address changes before the new
+page renders, so a key or chord sent then reaches the old page.
 
-**Fix:** after navigating, assert the final URL or an element that only the destination page shows before the next
-action.
+**Fix:** after navigating, assert an element that only the destination page shows before the next
+action. A URL assertion alone is not enough with client routing.
 
 ## Read boxes together in `expect.poll`
 

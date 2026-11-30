@@ -16,6 +16,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { promisify } from "node:util"
 import { expect, test as base, type Locator, type Page } from "@playwright/test"
+import { MAIN_HEADING_ATTR } from "../src/shell/focusMainHeading"
 import { baseCliEnv, cliEnvWith } from "./cliEnv"
 
 const run = promisify(execFile)
@@ -793,6 +794,16 @@ export async function renderedText(loc: Locator, timeout = 5_000): Promise<strin
 
 /** Matches a role's accessible name exactly. */
 export const nav = (name: string) => ({ name, exact: true })
+
+/**
+ * Waits until the page at `url` has rendered its main heading. The address changes first, and that
+ * render closes an open Chord box. The marker keeps out an `<h1>` in a ticket description.
+ */
+export async function landed(page: Page, url: RegExp, title: string) {
+  await expect(page).toHaveURL(url)
+  const main = page.locator(`[${MAIN_HEADING_ATTR}]`)
+  await expect(page.getByRole("heading", { level: 1, name: title }).and(main)).toBeVisible()
+}
 
 /** The footer's Epics menu button; its name gains " · n need you" while cards need you. */
 export const epicsButton = (page: Page) => page.getByRole("button", { name: /^Epics/ })

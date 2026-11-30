@@ -92,6 +92,7 @@ func TestPlaywrightTestsSkill(t *testing.T) {
 		"`error-context.md`",
 		"## Read `error-context.md` first",
 		"## Assert the destination after you navigate",
+		"URL assertion alone is not enough with client routing",
 		"## Read boxes together in `expect.poll`",
 		"## Review renames by diff",
 		"## Visible and enabled is not clickable",
@@ -206,6 +207,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 		}
 	}
 	checkAnchors(t, gxOnlySkill, "## Catalog layout", "short title line", "sub-bullets", "120 characters", "`playwrightguard`")
+	checkAnchors(t, gxOnlySkill, "`landed()`", "`data-main-heading`")
 }
 
 func TestPlaywrightE2esSkillIsWired(t *testing.T) {

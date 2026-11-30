@@ -96,6 +96,12 @@ The reasons are in `gx-playwright-tests`. These are the gx cases and commands.
 
 - **Redirects.** `goto(page, hash)` returns before the page settles. After a route that redirects
   (`#/settings`), wait for the final URL before the next `goto` (flow 22).
+- **Early chord.** Before a chord or key on a new page, call `landed()` from `webui/e2e/fixture.ts`.
+  It checks the URL and the main heading. The address changes first, and the render that follows
+  closes an open Chord box.
+- **Duplicate h1.** A level-1 heading locator by name can match two elements, because a ticket
+  description can repeat its title as an `<h1>` (strict mode failure). Match the main heading, which
+  `PageHeader` marks with `data-main-heading`, as `landed()` does.
 - **Boxes.** Several `boundingBox` reads after `setViewportSize` go in one `expect.poll` (flow 24).
 - **Covered control.** A control covered by a fixed page is a product bug. Use no `force` and no
   wait (flows 152, 88, 117).
