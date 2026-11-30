@@ -93,6 +93,9 @@ order.
   whose blockers in that group are all listed already. Among the free ones, ordinary tickets win over
   code-review tickets, and code-review tickets win over verify tickets. Inside one of these classes
   the lowest ticket id wins.
+- The verify class exists only while the epic has an unfinished code-review ticket, meaning one that
+  is not done or cancelled. Otherwise verify tickets count as ordinary tickets, which matches the
+  order the scheduler claims them in.
 - Blockers are the scheduler's effective blockers, including the ones it derives for code-review and
   verify tickets. A blocker that is a fork of a sibling counts as that sibling, because the fork is
   listed inside the sibling's block. Only the ticket's own blockers place it. The blockers of its
@@ -143,8 +146,9 @@ order.
   place, reads "Hide N tickets", and the hidden siblings follow it. Their forks follow the same fold
   rule.
 - Open folds are state of the mounted page only. A reload closes them. A live update never closes an
-  open fold, and when two runs of closed tickets join and one of them was open, the joined fold is
-  open. The implementer picks how a fold is identified between updates.
+  open fold. The page keeps the set of ticket addresses the person revealed. A fold is open when any
+  ticket it hides is in that set, so a fold that grows or joins another one stays open. "Hide"
+  removes the fold's hidden tickets from the set.
 - The "Not started" line is a badge followed by a rule. It goes before the first top-level row whose
   status is open, blocked or draft. A page with no such row has no line. An unstarted fork of a
   started ticket stays above the line.
@@ -167,11 +171,13 @@ A good test gives ticket files or rows as input and asserts what a person sees: 
 indent, the text and which rows are hidden. It does not assert helper calls or internal sort keys.
 
 - **Order function, Go table tests.** Cover each started key and its fallbacks, a re-opened ticket,
-  blockers first, lowest id, the code-review and verify classes, drafts and the tickets they block,
+  blockers first, lowest id, the code-review and verify classes, a verify ticket with no unfinished
+  code-review ticket, drafts and the tickets they block,
   forks under parents, a blocker inside another ticket's forks, and the no-free-sibling case. Prior
   art: the rendered status and blocker tests in the `tickets` package.
 - **Agreement with the scheduler, one Go test.** For ready top-level tickets of one class, the order
-  function and the scheduler's frontier list them the same way. It lives where it can import both.
+  function and the scheduler's frontier list them the same way. It includes a ready verify ticket in
+  an epic with no code-review ticket. It lives where it can import both.
 - **Epic detail, one Go test per epic kind.** The response rows arrive in run order, live state lands
   on the right row, design rows carry `parent`, and the waiting fork lists its parent. Prior art: the
   epic detail flow tests. The existing assertions on `closed_at` are removed.
@@ -195,6 +201,7 @@ indent, the text and which rows are hidden. It does not assert helper calls or i
     - `09` is claimed, started after `08`. Its open fork `09a` waits for it.
     - `10` is blocked by `11`. `11` is open. `12` is blocked by `09`. `13` is an open verify ticket.
       `14` is open. `15` is a draft. `16` is blocked by `15`.
+    - Tickets `03` and `04` have bodies that let `gx tickets set --status open` accept them.
   - `order-finished-epic`: at least five done tickets in a row, one with forks, and one cancelled
     ticket.
 
@@ -209,11 +216,15 @@ One list and run order (stories 1 to 16)
   no "Show N more".
 - CLI check: `go run . server epics show demo:order-mid-run-epic` against the fixture server exits 0.
   Its ticket lines come in this order: 01, 01a, 02, 04, 03, 03a, 05, 06, 07, 08, 08a, 08b, 08c, 08d,
-  08e, 08f, 09, 09a, 11, 10, 12, 14, 13, 15, 16.
+  08e, 08f, 09, 09a, 11, 10, 12, 13, 14, 15, 16.
 - Page check: open `#/e/demo:order-mid-run-epic`, open both folds, and read the same order.
   Look check: Mock states fold-open-desktop.
 - Stories 5 and 9: the order function's Go table tests for a ticket claimed again and for a ticket
   back to open.
+- CLI check for story 9, run after the other checks on this epic: `go run . tickets set
+  demo:order-mid-run-epic/03 --status open` against the fixture, then `server epics show` lists 03
+  and 03a right after 09a and before 11. The CLI cannot claim a ticket in a loop epic, so story 5
+  has Go tests only.
 - New flows and scenarios: scenario `epic-order`.
 
 Nesting and row text (stories 17 to 22)
@@ -229,9 +240,11 @@ Folds (stories 23 to 33)
 
 - Flow: new flow "Epic order folds". On `order-mid-run-epic` the top level shows `01`, `01a`,
   "5 more tickets", `06`. Under `08` it shows `08a`, "3 more tickets", `08e`, `08f`. A click shows
-  the hidden rows and the row reads "Hide 5 tickets". An outside ticket change through the CLI leaves
-  the fold open. A second click closes it. Tab to the fold row and Enter open it, and its expanded
-  state follows. The flow declares one reload and finds both folds closed after it.
+  the hidden rows and the row reads "Hide 5 tickets". A second click closes it. Tab to the fold row
+  and Enter open it, and its expanded state follows. With the fold open,
+  `gx tickets set demo:order-mid-run-epic/04 --status open` leaves it open, and the row reads
+  "Hide 4 tickets". The flow declares one reload and finds both folds closed after it. This change
+  comes after the phone steps below.
 - Story 24: a Vitest case with a run of three.
 - Look check: Mock states mid-run-desktop and fold-open-desktop.
 - New flows and scenarios: flow "Epic order folds" and scenario `epic-order`.
@@ -289,6 +302,3 @@ CLI (stories 43 to 43)
   above lists 21 first. The rule wins.
 - The mock's wording for the line, "before the first ticket not started yet", is replaced by the
   top-level rule above.
-- The scheduler claims by lowest number alone. In an epic with no code-review ticket, a ready verify
-  ticket with a lower number than a ready ordinary ticket is claimed first but listed after it. The
-  list keeps the class rule.

@@ -798,8 +798,9 @@ person's merge. A `pr` project never auto-merges. _Avoid_: Resolved, satisfied, 
 still blocking.
 
 **Run order** — the order an epic page lists its tickets in: started tickets by last start, then the
-others as the scheduler would take them (blockers first, then lowest number; code review, then verify;
-drafts last). Forks stay under their parent. It is a guess for tickets that have not started.
+others as the scheduler would take them (blockers first, then lowest number; code review, then verify
+while a code review is unfinished; drafts last). Forks stay under their parent. It is a guess for
+tickets that have not started.
 
 **Fork inheritance** — a forked ticket inherits its parent's *position in the dependency graph* by
 carrying `parent`, and inherits none of its parent's `blocked_by` entries. A fork child's own
