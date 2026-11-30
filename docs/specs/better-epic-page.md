@@ -67,7 +67,7 @@ order.
 40. As a person reading an archived epic, I want the same list and rules, so that the archive does not read differently.
 41. As a person on the Design page, I want its ticket list in run order with forks after their parent, so that it agrees with the epic page.
 42. As a person on the Design page, I want "Resolve tickets · 2 of 7" to count in run order, so that the number matches the list.
-43. As a CLI user, I want `gx server epics show` to list tickets in run order, so that the terminal and the web agree.
+43. As a CLI user, I want `gx server epics detail` to list tickets in run order, so that the terminal and the web agree.
 
 ## Implementation Decisions
 
@@ -120,7 +120,7 @@ order.
   another reason, such as an epic waiting on another epic, keep today's text.
 - The rows stop sending `closed_at`. Only the old done group read it.
 - No ticket or epic field changes, so there is no migration.
-- `gx server epics show` prints the rows in the order received, in text and in JSON. Its line format
+- `gx server epics detail` prints the rows in the order received, in text and in JSON. Its line format
   does not change. It has no folds and no "Not started" line.
 
 ### Epic page
@@ -214,7 +214,7 @@ One list and run order (stories 1 to 16)
 
 - Flows: "2. Epic looks right" and "7. Epic completion", both updated to expect no done divider and
   no "Show N more".
-- CLI check: `go run . server epics show demo:order-mid-run-epic` against the fixture server exits 0.
+- CLI check: `go run . server epics detail demo:order-mid-run-epic` against the fixture server exits 0.
   Its ticket lines come in this order: 01, 01a, 02, 04, 03, 03a, 05, 06, 07, 08, 08a, 08b, 08c, 08d,
   08e, 08f, 09, 09a, 11, 10, 12, 13, 14, 15, 16.
 - Page check: open `#/e/demo:order-mid-run-epic`, open both folds, and read the same order.
@@ -222,9 +222,10 @@ One list and run order (stories 1 to 16)
 - Stories 5 and 9: the order function's Go table tests for a ticket claimed again and for a ticket
   back to open.
 - CLI check for story 9, run after the other checks on this epic: `go run . tickets set
-  demo:order-mid-run-epic/03 --status open` against the fixture, then `server epics show` lists 03
-  and 03a right after 09a and before 11. The CLI cannot claim a ticket in a loop epic, so story 5
-  has Go tests only.
+  demo:order-mid-run-epic/03 --status open` against the fixture, then `server epics detail` lists 03
+  and 03a right after 09a and before 11. Run the `set` call from a folder outside a `ralph-loop/*`
+  branch, which refuses it. The CLI cannot claim a ticket in a loop epic, so story 5 has Go tests
+  only.
 - New flows and scenarios: scenario `epic-order`.
 
 Nesting and row text (stories 17 to 22)
@@ -272,7 +273,7 @@ Design and archived epics (stories 39 to 42)
 
 CLI (stories 43 to 43)
 
-- The `gx server epics show` check under "One list and run order". Add `--json` and expect the same
+- The `gx server epics detail` check under "One list and run order". Add `--json` and expect the same
   order in `rows`.
 
 **Mock states**
