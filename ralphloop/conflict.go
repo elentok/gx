@@ -43,59 +43,46 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	ld, lp := merge.MergeDepsOf(d), mergeParamsFor(p, base, branch, sessionID)
 	p.Sink.CherryPickStarted(p.Ticket.Identifier)
 
-	// A previous invocation may have died after starting a cherry-pick but
-	// before recording its outcome. Never let the next ticket inherit or
-	// resolve that operation as its own: its iteration branch is durable, so
-	// aborting here is lossless and lets reconciliation retry it explicitly.
-	//
-	// The one exception is a conflict-resolution agent that survived the
-	// crash: its pane is still live in a tab labeled conflictLabel(p.Ticket.
-	// Identifier) and still owns this exact sequencer state. Aborting under
-	// it would discard its staged edits, and re-cherry-picking would hit the
-	// same conflict again and fork a second child ticket onto a TabCreate
-	// call sharing that same label — two live tabs on one label, the
-	// corruption this guard exists to prevent. Reattach to it instead.
 	inProgress, err := d.CherryPickInProgress(p.FeatureWorktree)
 	if err != nil {
 		return merge.MergeResult{}, "", fmt.Errorf("checking for stale cherry-pick onto %s: %w", p.FeatureBranch, err)
 	}
-	if inProgress {
-		liveSession, found, err := findLiveConflictResolutionTab(d, p)
+	// A claimed child is an earlier call's resolution that never settled. A new
+	// pick before it is settled would repeat commits its resolver already made,
+	// or run into the sequencer state its live resolver still owns.
+	child, claimed, err := findConflictResolutionChildTicket(p)
+	if err != nil {
+		return merge.MergeResult{}, "", err
+	}
+	if claimed {
+		label := worktree.ConflictLabel(child.Identifier)
+		live, found, err := d.Runner.Find(label)
 		if err != nil {
-			return merge.MergeResult{}, "", err
+			return merge.MergeResult{}, "", fmt.Errorf("looking for a live conflict-resolution agent %s: %w", label, err)
 		}
+		resolutionSessionID := ""
 		if found {
-			resolutionSessionID, err := reattachLiveConflictResolver(d, p, liveSession)
+			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live)
 			if err != nil {
 				return merge.MergeResult{}, "", err
 			}
-			lp.PickStart, err = recordedPrePickHead(d, p)
-			if err != nil {
-				return merge.MergeResult{}, "", err
-			}
-			res, err := merge.StampMerged(ld, lp)
+		}
+		if found || !inProgress {
+			res, err := acceptResolvedPick(d, p, lp, child, resolutionSessionID)
 			return res, resolutionSessionID, err
 		}
-		// A merge marker means the sequencer state is a human's pending
-		// conflict, not crash debris: aborting would discard their work.
-		lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
-		if err != nil {
+	}
+	// A previous invocation may have died after starting a cherry-pick but
+	// before recording its outcome. Never let this merge inherit it: the
+	// iteration branch is durable, so aborting is lossless.
+	if inProgress {
+		if err := abortStalePick(d, p); err != nil {
 			return merge.MergeResult{}, "", err
 		}
-		marker, err := merge.ReadMergeMarker(lockDir)
-		if err != nil {
-			return merge.MergeResult{}, "", fmt.Errorf("reading merge marker: %w", err)
-		}
-		if marker != nil {
-			return merge.MergeResult{}, "", errMergeDeferred
-		}
-		// Only gx's own debris is lossless to abort: a pick of some iteration
-		// branch's commit. Anything else is a person's work in progress.
-		if foreign, sha := foreignCherryPick(d, p); foreign {
-			return merge.MergeResult{}, "", fmt.Errorf("the feature worktree %s has a cherry-pick of %s in progress that gx did not start; finish or abort it, then merge again", p.FeatureWorktree, sha)
-		}
-		if err := d.AbortCherryPick(p.FeatureWorktree); err != nil {
-			return merge.MergeResult{}, "", fmt.Errorf("aborting stale cherry-pick onto %s: %w", p.FeatureBranch, err)
+		if claimed {
+			// The sentinel is dropped: this merge goes on to pick again.
+			_ = pauseConflictResolutionChildRepair(p, child.Path, child.Identifier, worktree.ConflictLabel(child.Identifier),
+				"the resolver is gone with the cherry-pick still in progress; gx aborted it and picks again")
 		}
 	}
 
@@ -133,7 +120,7 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 			resultErr = fmt.Errorf("%w (also failed aborting owned cherry-pick: %v)", resultErr, abortErr)
 		}
 	}()
-	p.logTicketEvent(string(events.ConflictHit), pane, sessionID, p.FeatureWorktree)
+	p.logTicketEventSHA(string(events.ConflictHit), pane, sessionID, p.FeatureWorktree, "", pickStart)
 	p.Sink.ConflictResolutionStarted(p.Ticket.Identifier)
 
 	// resolveCherryPickConflict itself corroborates against the sequencer
@@ -149,11 +136,121 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	return res, resolutionSessionID, err
 }
 
+// abortStalePick aborts a cherry-pick left in the feature worktree, unless it
+// is a person's.
+func abortStalePick(d deps.Deps, p iterationParams) error {
+	// A merge marker means the sequencer state is a human's pending conflict,
+	// not crash debris: aborting would discard their work.
+	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		return err
+	}
+	marker, err := merge.ReadMergeMarker(lockDir)
+	if err != nil {
+		return fmt.Errorf("reading merge marker: %w", err)
+	}
+	if marker != nil {
+		return errMergeDeferred
+	}
+	// Only gx's own debris is lossless to abort: a pick of some iteration
+	// branch's commit. Anything else is a person's work in progress.
+	if foreign, sha := foreignCherryPick(d, p); foreign {
+		return fmt.Errorf("the feature worktree %s has a cherry-pick of %s in progress that gx did not start; finish or abort it, then merge again", p.FeatureWorktree, sha)
+	}
+	if err := d.AbortCherryPick(p.FeatureWorktree); err != nil {
+		return fmt.Errorf("aborting stale cherry-pick onto %s: %w", p.FeatureBranch, err)
+	}
+	return nil
+}
+
+// acceptResolvedPick settles a claimed child whose resolver has finished or is
+// gone: it stamps the pick and marks the child done, or pauses the child and
+// leaves the feature branch as it is. sessionID is empty for a gone resolver.
+func acceptResolvedPick(d deps.Deps, p iterationParams, lp merge.MergeParams, child tickets.Ticket, sessionID string) (merge.MergeResult, error) {
+	pre, err := recordedPrePickHead(d, p)
+	if err != nil {
+		return merge.MergeResult{}, err
+	}
+	reason, err := rejectResolvedPick(d, p, pre)
+	if err != nil {
+		return merge.MergeResult{}, fmt.Errorf("checking the resolved pick of %s onto %s: %w", p.Ticket.Identifier, p.FeatureBranch, err)
+	}
+	if reason != "" {
+		err := pauseConflictResolutionChildRepair(p, child.Path, child.Identifier, worktree.ConflictLabel(child.Identifier), "the resolved cherry-pick was not accepted: "+reason)
+		return merge.MergeResult{}, fmt.Errorf("%w: %w", errConflictPickKept, err)
+	}
+	lp.PickStart = pre
+	res, err := merge.StampMerged(merge.MergeDepsOf(d), lp)
+	if err != nil {
+		return merge.MergeResult{}, err
+	}
+	if err := ticketops.MarkChildDone(child.Path, sessionID); err != nil {
+		return merge.MergeResult{}, fmt.Errorf("marking conflict-resolution ticket %s done: %w", child.Path, err)
+	}
+	if sessionID != "" {
+		stampConflictChildMetrics(d, p, sessionID, child.Path)
+	}
+	return res, nil
+}
+
+// rejectResolvedPick says why pre..HEAD cannot be taken as p.Ticket's resolved
+// pick, "" when it can. HEAD moving is not proof by itself: other merges move
+// it too, and the resolved pick is unstamped.
+func rejectResolvedPick(d deps.Deps, p iterationParams, pre string) (string, error) {
+	if pre == "" {
+		return "no pre-pick HEAD was recorded", nil
+	}
+	head, err := d.RevParse(p.FeatureWorktree, "HEAD")
+	if err != nil {
+		return "", err
+	}
+	if head == pre {
+		return "HEAD has not moved since the conflict", nil
+	}
+	descends, err := d.IsAncestor(p.FeatureWorktree, pre, head)
+	if err != nil {
+		return "", err
+	}
+	if !descends {
+		return "HEAD no longer descends from the pre-pick HEAD " + pre, nil
+	}
+	trailers, err := d.TrailerMap(p.FeatureWorktree, pre+"..HEAD", merge.TicketTrailerKey)
+	if err != nil {
+		return "", err
+	}
+	for value := range trailers {
+		if epic, id, ok := tickets.SplitTrailerValue(value); !ok || epic != p.FeatureBranch || id != p.Ticket.Identifier {
+			return "another ticket (" + value + ") merged since the conflict", nil
+		}
+	}
+	dirty, err := d.UncommittedChanges(p.FeatureWorktree)
+	if err != nil {
+		return "", err
+	}
+	if len(dirty) > 0 {
+		return "the feature worktree has uncommitted changes", nil
+	}
+	return "", nil
+}
+
 // recordedPrePickHead is the feature branch's HEAD before the pick being
-// resolved, for a reattach that never saw the pick start. The merge lock's
-// owner recorded it; a merge marker is the fallback. Empty (with a warning)
-// means StampMerged stamps HEAD only.
+// resolved. The ticket's latest conflict-hit event comes first: a restart takes
+// a new merge lock that records the already-moved HEAD. The lock's owner and a
+// merge marker are the fallbacks. Empty means nothing recorded it.
 func recordedPrePickHead(d deps.Deps, p iterationParams) (string, error) {
+	evs, _, err := runlog.ReadEvents(p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		return "", fmt.Errorf("reading run log: %w", err)
+	}
+	hit := ""
+	for _, ev := range evs {
+		if ev.Type == string(events.ConflictHit) && ev.Ticket == p.Ticket.Identifier {
+			hit = ev.SHA
+		}
+	}
+	if hit != "" {
+		return hit, nil
+	}
 	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
 	if err != nil {
 		return "", err
@@ -169,11 +266,9 @@ func recordedPrePickHead(d deps.Deps, p iterationParams) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("reading merge marker: %w", err)
 	}
-	if marker != nil && marker.PrePickHead != "" {
+	if marker != nil {
 		return marker.PrePickHead, nil
 	}
-	slog.Warn("no recorded pre-pick HEAD for a reattached conflict resolution; stamping the merged commit only",
-		"epic", p.FeatureBranch, "ticket", p.Ticket.Identifier)
 	return "", nil
 }
 
@@ -237,28 +332,18 @@ func mergeParamsFor(p iterationParams, base, branch, sessionID string) merge.Mer
 // here belong to the child, not the parent).
 var errConflictResolutionUnresolved = errors.New("conflict-resolution child ticket paused for repair")
 
-// findLiveConflictResolutionTab reports whether a tab labeled
-// conflictLabel(p.Ticket.Identifier) is currently live in p.WorkspaceID —
-// evidence that a conflict-resolution agent forked for this exact cherry-pick
-// survived a crash/restart and still owns the sequencer state
-// cherryPickWithConflictResolution is about to inspect.
-func findLiveConflictResolutionTab(d deps.Deps, p iterationParams) (session agentrunner.Session, found bool, err error) {
-	session, found, err = d.Runner.Find(worktree.ConflictLabel(p.Ticket.Identifier))
-	if err != nil {
-		return agentrunner.Session{}, false, fmt.Errorf("looking for a live conflict-resolution resolver for %s: %w", p.Ticket.Identifier, err)
-	}
-	return session, found, nil
-}
+// errConflictPickKept marks an unresolved child whose commits are still on the
+// feature branch, so nobody is told the pick was rolled back.
+var errConflictPickKept = errors.New("the feature branch was left as it is")
 
-// findConflictResolutionChildTicket locates the still-claimed
-// conflict-resolution ticket forkConflictResolutionTicket created for
-// p.Ticket — the durable record reattachLiveConflictResolver marks done once
-// the live resolver it reattached to finishes.
-func findConflictResolutionChildTicket(p iterationParams) (string, error) {
+// conflictChildren lists the conflict-resolution tickets forked from p.Ticket,
+// in id order.
+func conflictChildren(p iterationParams) ([]tickets.Ticket, error) {
 	epics, err := tickets.Load(p.ScratchDir)
 	if err != nil {
-		return "", fmt.Errorf("loading epics to find conflict-resolution child for %s: %w", p.Ticket.Identifier, err)
+		return nil, fmt.Errorf("loading epics to find conflict-resolution children of %s: %w", p.Ticket.Identifier, err)
 	}
+	var children []tickets.Ticket
 	for _, epic := range epics {
 		if epic.Name != p.FeatureBranch {
 			continue
@@ -267,32 +352,60 @@ func findConflictResolutionChildTicket(p iterationParams) (string, error) {
 			if t.Type != string(schema.TypeConflictResolution) {
 				continue
 			}
-			if t.Parent == nil || *t.Parent != p.Ticket.Identifier {
-				continue
-			}
-			if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
-				return t.Path, nil
+			if t.Parent != nil && *t.Parent == p.Ticket.Identifier {
+				children = append(children, t)
 			}
 		}
 	}
-	return "", fmt.Errorf("no claimed conflict-resolution child ticket found for %s", p.Ticket.Identifier)
+	return children, nil
+}
+
+// findConflictResolutionChildTicket is p.Ticket's newest still-claimed
+// conflict-resolution child: the one that owns the latest pick.
+func findConflictResolutionChildTicket(p iterationParams) (child tickets.Ticket, found bool, err error) {
+	children, err := conflictChildren(p)
+	if err != nil {
+		return tickets.Ticket{}, false, err
+	}
+	for _, t := range children {
+		if strings.EqualFold(strings.TrimSpace(t.Status), string(schema.StatusClaimed)) {
+			child, found = t, true
+		}
+	}
+	return child, found, nil
+}
+
+// stopStaleConflictAgents ends any agent still running for an earlier conflict
+// child, so only the new resolver works in the feature worktree.
+func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) error {
+	children, err := conflictChildren(p)
+	if err != nil {
+		return err
+	}
+	for _, t := range children {
+		if t.Identifier == currentID {
+			continue
+		}
+		label := worktree.ConflictLabel(t.Identifier)
+		session, found, err := d.Runner.Find(label)
+		if err != nil {
+			return fmt.Errorf("looking for a stale conflict-resolution agent %s: %w", label, err)
+		}
+		if !found {
+			continue
+		}
+		if err := d.Runner.Stop(session); err != nil {
+			return fmt.Errorf("stopping stale conflict-resolution agent %s: %w", label, err)
+		}
+	}
+	return nil
 }
 
 // reattachLiveConflictResolver waits out a conflict-resolution agent that
-// survived a restart in liveTab, instead of aborting the cherry-pick
-// sequencer state it still owns and forking a second resolver under the same
-// tab label (see cherryPickWithConflictResolution's call site). It mirrors
-// resolveCherryPickConflict's success path — locate the claimed child ticket,
-// wait for its agent, mark it done, close its tab — but never creates a tab
-// or child ticket of its own, since both already exist from before the
-// crash.
+// survived a restart, instead of aborting the cherry-pick sequencer state it
+// still owns, then ends its session. Accepting its work is the caller's job.
 func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session) (sessionID string, resultErr error) {
-	label := worktree.ConflictLabel(p.Ticket.Identifier)
-
-	childPath, err := findConflictResolutionChildTicket(p)
-	if err != nil {
-		return "", err
-	}
+	label := live.Label
 
 	agent, err := d.Runner.Status(live)
 	if err != nil {
@@ -320,11 +433,6 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 		return "", fmt.Errorf("closing reattached conflict-resolution session: %w", err)
 	}
 
-	if err := ticketops.MarkChildDone(childPath, sessionID); err != nil {
-		return "", fmt.Errorf("marking conflict-resolution ticket %s done: %w", childPath, err)
-	}
-	stampConflictChildMetrics(d, p, sessionID, childPath)
-
 	return sessionID, nil
 }
 
@@ -348,8 +456,11 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 		return "", fmt.Errorf("forking conflict-resolution ticket: %w", err)
 	}
 
-	label := worktree.ConflictLabel(p.Ticket.Identifier)
+	label := worktree.ConflictLabel(childID)
 	prompt := agent.SkillPrompt(p.Agent, "gx-resolving-merge-conflicts", "")
+	if err := stopStaleConflictAgents(d, p, childID); err != nil {
+		return "", err
+	}
 
 	// The feature worktree may have no installed web dependencies, and a
 	// resolver that cannot run the tests commits its hand-merge unverified.

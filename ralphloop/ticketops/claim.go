@@ -193,11 +193,14 @@ func updateTicketWithBody(path string, mutate func(*schema.Ticket, *string)) err
 // Any other invalid field is still an error and nothing is written, since
 // writing it back would make the next Load fail on the child. It also records
 // the resolver's sessionID in the same write, because the agent's own edits
-// can leave the child invalid until this repair.
+// can leave the child invalid until this repair. An empty sessionID (a resolver
+// that is gone) records no session.
 func MarkChildDone(path, sessionID string) error {
 	return rewriteTicket(path, true, func(t *schema.Ticket, _ *string) error {
 		t.Status = schema.StatusDone
-		t.SessionIDs = append(t.SessionIDs, sessionID)
+		if sessionID != "" {
+			t.SessionIDs = append(t.SessionIDs, sessionID)
+		}
 		return nil
 	})
 }

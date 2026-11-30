@@ -5,6 +5,7 @@ package fakes
 
 import (
 	"context"
+	"github.com/elentok/gx/git"
 	"slices"
 	"sync"
 	"testing"
@@ -139,6 +140,12 @@ func FakeDeps() (d deps.Deps, prompts *[]string, removedBranches *[]string) {
 		},
 		PatchesApplied: func(dir, upstream, base, branch string) (bool, error) {
 			return false, nil
+		},
+		TrailerMap: func(dir, ref, key string) (map[string]string, error) {
+			return nil, nil
+		},
+		UncommittedChanges: func(dir string) ([]git.Change, error) {
+			return nil, nil
 		},
 		AppendTrailers: func(dir string, trailers ...history.Trailer) error {
 			return nil

@@ -652,8 +652,12 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 		// The child's own pause says why it failed; the parent would otherwise
 		// stay claimed with nobody told. Its iteration branch is durable, so a
 		// person (or recovery) can merge it again.
+		left := "The cherry-pick was rolled back"
+		if r.pickKept {
+			left = "Nothing was rolled back, so check " + p.FeatureBranch + " first"
+		}
 		reason := "merge conflict not resolved: " + r.childReason +
-			"\nThe cherry-pick was rolled back; the iteration branch " + built.job.branch +
+			"\n" + left + "; the iteration branch " + built.job.branch +
 			" is intact. Merge it again with `gx server tickets merge`."
 		_, err := ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
 			ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,

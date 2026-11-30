@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/ralphloop/ticketops"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -23,7 +24,7 @@ import (
 
 // TestConflictResolutionHandoff covers what gx does with the conflict-resolution
 // child once its agent exits, for both a fresh resolver (resolveCherryPickConflict)
-// and one reattached after a restart (reattachLiveConflictResolver).
+// and one reattached after a restart (cherryPickWithConflictResolution).
 func TestConflictResolutionHandoff(t *testing.T) {
 	t.Parallel()
 
@@ -74,12 +75,12 @@ func TestConflictResolutionHandoff(t *testing.T) {
 					home := t.TempDir()
 					d.SessionHomes = metrics.SessionHomes{Claude: home}
 					if readable {
-						fixture.WriteFakeTranscript(t, home, p.FeatureWorktree, "sess-pane-"+worktree.ConflictLabel(p.Ticket.Identifier), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+						fixture.WriteFakeTranscript(t, home, p.FeatureWorktree, "sess-pane-"+worktree.ConflictLabel("03a"), time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 							[3]any{"claude-sonnet-5", 1000, 49000},
 							[3]any{"claude-sonnet-5", 1000, 59000},
 						)
 					}
-					label := worktree.ConflictLabel(p.Ticket.Identifier)
+					label := worktree.ConflictLabel("03a")
 					issuesDir := filepath.Join(p.ScratchDir, "main", "issues")
 					childPath := filepath.Join(issuesDir, childFile)
 					if err := os.MkdirAll(issuesDir, 0755); err != nil {
@@ -98,12 +99,12 @@ func TestConflictResolutionHandoff(t *testing.T) {
 							return
 						}
 						worked = true
-						child, err := findConflictResolutionChildTicket(p)
-						if err != nil {
-							t.Errorf("finding child: %v", err)
+						child, found, err := findConflictResolutionChildTicket(p)
+						if err != nil || !found {
+							t.Errorf("finding child: found %v, err %v", found, err)
 							return
 						}
-						tc.edit(t, child)
+						tc.edit(t, child.Path)
 						inProgress = tc.stillConflicted
 					}
 
@@ -130,11 +131,8 @@ func TestConflictResolutionHandoff(t *testing.T) {
 								fakes.FakeRunner(d).SetState(label, agentrunner.StateIdle, "")
 							}
 						})
-						live, found, findErr := d.Runner.Find(label)
-						if findErr != nil || !found {
-							t.Fatalf("Find(%s) = found %v, err %v", label, found, findErr)
-						}
-						_, err = reattachLiveConflictResolver(d, p, live)
+						p.logTicketEventSHA(string(events.ConflictHit), "", "", "", "", "pre")
+						_, _, err = cherryPickWithConflictResolution(d, p, "base", "branch", "", "")
 					}
 
 					if tc.stillConflicted {

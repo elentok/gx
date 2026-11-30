@@ -34,6 +34,8 @@ type outcome struct {
 	// childReason names the conflict-resolution child and why it failed, on a
 	// pausedOnChild outcome; the server pauses the parent with it.
 	childReason string
+	// pickKept says that child's commits are still on the feature branch.
+	pickKept bool
 	// mergeDeferred is set by mergeOne when the merge lock was held or a human's
 	// conflict marker is pending.
 	mergeDeferred bool
@@ -179,7 +181,7 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 			// the parent iteration ticket stays claimed, and its worktree/
 			// tab/branch survive for a later orphaned-claim reconcile to
 			// retry — not a failure of this merge itself.
-			return outcome{ticket: job.ticket, pausedOnChild: true, childReason: err.Error()}
+			return outcome{ticket: job.ticket, pausedOnChild: true, childReason: err.Error(), pickKept: errors.Is(err, errConflictPickKept)}
 		}
 		var amb *merge.AmbiguousMergeError
 		if errors.As(err, &amb) {

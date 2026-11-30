@@ -91,9 +91,10 @@ func IterationBranch(epicName, identifier string) string {
 	return "ralph-loop/" + iterItemName(epicName, identifier)
 }
 
-// ConflictLabel is the agent name of a ticket's conflict-resolution pane.
-func ConflictLabel(identifier string) string {
-	return "conflict-" + identifier
+// ConflictLabel is the agent name of a conflict-resolution ticket's pane. It
+// keys off the child ticket, so two resolutions of one parent never share it.
+func ConflictLabel(childID string) string {
+	return "conflict-" + childID
 }
 
 // IterationIdentity is where a ticket's iteration lives: the agent
