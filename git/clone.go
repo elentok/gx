@@ -90,9 +90,8 @@ func AddWorktreeFromRemote(repo Repo, worktreePath, branch, remoteBranch string)
 	if err := excludeWorktreeDir(repo); err != nil {
 		return err
 	}
-	if _, _, err := run.Exec(repo.Root, []string{"worktree", "add", worktreePath, branch}); err == nil {
+	if err := changeWorktrees(repo.Root, "add", worktreePath, branch); err == nil {
 		return nil
 	}
-	_, _, err := run.Exec(repo.Root, []string{"worktree", "add", "--track", "-b", branch, worktreePath, remoteBranch})
-	return err
+	return changeWorktrees(repo.Root, "add", "--track", "-b", branch, worktreePath, remoteBranch)
 }

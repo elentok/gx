@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"github.com/elentok/gx/git/internal/run"
 )
@@ -65,21 +66,32 @@ func parseWorktreePorcelain(out, worktreeDir string) []Worktree {
 	return worktrees
 }
 
+// worktreeMu serializes worktree changes in this process: while git adds,
+// removes or moves one, it reads the other entries under .git/worktrees and
+// fails on one that a second call has only half written. It is a leaf lock.
+var worktreeMu sync.Mutex
+
+// changeWorktrees runs a `git worktree` subcommand that changes the worktree
+// list. Every such call goes through here.
+func changeWorktrees(dir string, args ...string) error {
+	worktreeMu.Lock()
+	defer worktreeMu.Unlock()
+	_, _, err := run.Exec(dir, append([]string{"worktree"}, args...))
+	return err
+}
+
 // RemoveWorktree removes a worktree by name or path.
 func RemoveWorktree(repo Repo, name string, force bool) error {
-	args := []string{"worktree", "remove"}
+	args := []string{"remove"}
 	if force {
 		args = append(args, "-f")
 	}
-	args = append(args, name)
-	_, _, err := run.Exec(repo.Root, args)
-	return err
+	return changeWorktrees(repo.Root, append(args, name)...)
 }
 
 // MoveWorktree moves a worktree from one path to another.
 func MoveWorktree(repo Repo, from, to string) error {
-	_, _, err := run.Exec(repo.Root, []string{"worktree", "move", from, to})
-	return err
+	return changeWorktrees(repo.Root, "move", from, to)
 }
 
 // AddWorktree creates a new linked worktree at newPath with a new branch newName,
@@ -89,12 +101,11 @@ func AddWorktree(repo Repo, newName, newPath, fromRef string) error {
 	if err := excludeWorktreeDir(repo); err != nil {
 		return err
 	}
-	args := []string{"worktree", "add", "-b", newName, newPath}
+	args := []string{"add", "-b", newName, newPath}
 	if fromRef != "" {
 		args = append(args, fromRef)
 	}
-	_, _, err := run.Exec(repo.Root, args)
-	return markWorktreeExists(err, newPath)
+	return markWorktreeExists(changeWorktrees(repo.Root, args...), newPath)
 }
 
 // WorktreeExistsError is a `git worktree add` that failed because the target
@@ -127,8 +138,7 @@ func AddDetachedWorktree(repo Repo, newPath, ref string) error {
 // AddScratchWorktree is AddDetachedWorktree for a checkout outside the repo: it
 // leaves the repo's exclude file alone.
 func AddScratchWorktree(dir, newPath, ref string) error {
-	_, _, err := run.Exec(dir, []string{"worktree", "add", "--detach", newPath, ref})
-	return err
+	return changeWorktrees(dir, "add", "--detach", newPath, ref)
 }
 
 // AddWorktreeOnBranch creates a linked worktree at newPath attached to the
@@ -139,8 +149,7 @@ func AddWorktreeOnBranch(repo Repo, branch, newPath string) error {
 	if err := excludeWorktreeDir(repo); err != nil {
 		return err
 	}
-	_, _, err := run.Exec(repo.Root, []string{"worktree", "add", newPath, branch})
-	return markWorktreeExists(err, newPath)
+	return markWorktreeExists(changeWorktrees(repo.Root, "add", newPath, branch), newPath)
 }
 
 // worktreeExcludeEntry computes the .git/info/exclude entry for repo's

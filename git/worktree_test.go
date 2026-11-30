@@ -2,15 +2,108 @@ package git_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
 )
+
+// A post-checkout hook holds one add open, so the other changes overlap it for
+// certain instead of by luck.
+func TestWorktreeChangesSerialize(t *testing.T) {
+	t.Parallel()
+	repoDir := testutil.TempRepo(t)
+	repo, err := git.FindRepo(repoDir)
+	if err != nil {
+		t.Fatalf("FindRepo: %v", err)
+	}
+	outside := evalDir(t, t.TempDir())
+	path := func(name string) string { return filepath.Join(outside, name) }
+	for _, name := range []string{"to-remove", "to-move"} {
+		if err := git.AddWorktree(*repo, name, path(name), ""); err != nil {
+			t.Fatalf("AddWorktree %s: %v", name, err)
+		}
+	}
+
+	marker, release := path("marker"), path("release")
+	hooks := path("hooks")
+	if err := os.Mkdir(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// The loop also ends when the temp dir is gone, so no hook outlives the test.
+	hook := fmt.Sprintf(`#!/bin/sh
+case "$PWD" in
+*/held)
+	: >'%[1]s'
+	while [ -d '%[3]s' ] && [ ! -f '%[2]s' ]; do sleep 0.01; done
+	;;
+esac
+`, marker, release, outside)
+	if err := os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// Set in the repo, so a hooks path in the machine's git config cannot win.
+	testutil.MustGitExported(t, repoDir, "config", "core.hooksPath", hooks)
+
+	var wg sync.WaitGroup
+	start := func(op func() error) <-chan error {
+		done := make(chan error, 1)
+		wg.Go(func() { done <- op() })
+		return done
+	}
+	releaseHook := func() { testutil.WriteFile(t, outside, "release", "") }
+	t.Cleanup(func() {
+		releaseHook()
+		wg.Wait()
+	})
+
+	held := start(func() error { return git.AddWorktree(*repo, "held", path("held"), "") })
+	deadline := time.After(10 * time.Second)
+	for {
+		if _, err := os.Stat(marker); err == nil {
+			break
+		}
+		select {
+		case err := <-held:
+			t.Fatalf("first add ended before its hook held it: %v", err)
+		case <-deadline:
+			t.Fatal("the post-checkout hook never ran")
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+
+	second := start(func() error { return git.AddWorktree(*repo, "second", path("second"), "") })
+	removed := start(func() error { return git.RemoveWorktree(*repo, path("to-remove"), false) })
+	moved := start(func() error { return git.MoveWorktree(*repo, path("to-move"), path("moved")) })
+	select {
+	case err := <-second:
+		t.Fatalf("second add finished while the first was held: %v", err)
+	case err := <-removed:
+		t.Fatalf("remove finished while the first add was held: %v", err)
+	case err := <-moved:
+		t.Fatalf("move finished while the first add was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+
+	releaseHook()
+	for name, done := range map[string]<-chan error{"first add": held, "second add": second, "remove": removed, "move": moved} {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("%s: %v", name, err)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s did not finish after the release", name)
+		}
+	}
+}
 
 func TestListWorktrees_empty(t *testing.T) {
 	t.Parallel()
