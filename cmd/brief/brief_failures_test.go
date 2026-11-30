@@ -186,6 +186,22 @@ func TestBrief_FailuresRunsListsEveryKindPerCheckRun(t *testing.T) {
 	}
 }
 
+func TestBrief_FailuresRunsListsARunWithNoApplicableChecksAsSkip(t *testing.T) {
+	t.Parallel()
+	repo := testutil.TempRepo(t)
+	cmdtest.RegisterWithTrunk(t, repo, "main")
+	checkDir := filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "XDG_DATA_HOME"), "gx", "check")
+	writeLines(t, filepath.Join(checkDir, "p.jsonl"), check.Record{
+		Time: "2026-01-01T00:00:01Z", Scope: "changed", Branch: "topic", Exit: check.ExitNone,
+	})
+
+	want := "2026-01-01T00:00:01Z changed topic SKIP\n"
+	out, code := runBriefCmd(t, repo, "failures", "--runs")
+	if code != 0 || out != want {
+		t.Errorf("exit = %d, want:\n%s\ngot:\n%s", code, want, out)
+	}
+}
+
 func TestBrief_FailuresRunsWithoutARecordCannotRun(t *testing.T) {
 	t.Parallel()
 	repo := testutil.TempRepo(t)

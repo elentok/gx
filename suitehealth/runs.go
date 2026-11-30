@@ -22,9 +22,12 @@ func Runs(dataDir, project string, n int, w io.Writer) int {
 		return ExitCantRun
 	}
 	for _, r := range recs[max(0, len(recs)-n):] {
-		status := "PASS"
-		if r.Exit != 0 {
-			status = "FAIL"
+		status := "FAIL"
+		switch r.Exit {
+		case check.ExitPass:
+			status = "PASS"
+		case check.ExitNone:
+			status = "SKIP"
 		}
 		fmt.Fprintf(w, "%s %s %s %s\n", r.Time, r.Scope, cmp.Or(r.Branch, "-"), status)
 		for _, k := range r.Kinds {

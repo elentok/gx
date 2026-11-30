@@ -98,8 +98,9 @@ log.
 failures --by-file [log] prints one "count file" line per file, largest first
 (a biome log: findings per file, so you see what is left). failures --runs [N]
 lists the last N gx check runs of the project (default 10), oldest first: time,
-scope, branch, PASS or FAIL. A failed run lists each failed kind with its check
-log and failing tests; "(slow)" marks a test that only broke the slow limit.
+scope, branch, PASS, FAIL or SKIP (no applicable checks). A failed run lists
+each failed kind with its check log and failing tests; "(slow)" marks a test
+that only broke the slow limit.
 
 log --grep <text> [log] decodes a go-test log (or a gx check test.log) into
 plain lines and prints those that contain the text, each with its test name, up
