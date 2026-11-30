@@ -388,15 +388,38 @@ func agentReplies(chat wire.SessionChatResponse) int {
 // the id from the session's meta.
 func (f sessionSeeder) controlSender(id, harness string) func(agentfake.Control) error {
 	return func(c agentfake.Control) error {
+		if harness == "codex" {
+			return f.sendCodexControl(id, c)
+		}
 		conv, err := f.conversationID(id)
 		if err != nil {
 			return err
 		}
-		if harness == "codex" {
-			return agentfake.SendProgramControl(conv, c)
-		}
 		return agentfake.SendTUIControl(filepath.Join(f.root, "home"), conv, c)
 	}
+}
+
+// sendCodexControl re-reads the meta until its id has a running fake: the fake
+// Codex picks its own id, so the meta first holds a placeholder that never gets
+// a FIFO.
+func (f sessionSeeder) sendCodexControl(id string, c agentfake.Control) error {
+	var path string
+	err := agentfake.SendControlWhenReady(func() (string, bool) {
+		m, err := sessions.ReadMeta(f.sessionDir(id))
+		if err != nil || m.ConversationID == "" {
+			return path, false
+		}
+		dir := agentfake.TestDir(m.ConversationID)
+		path = filepath.Join(dir, m.ConversationID+".ctl")
+		// The ready file outlives the program; the FIFO does not.
+		_, readyErr := os.Stat(agentfake.ProgramReadyPath(dir, m.ConversationID))
+		_, ctlErr := os.Stat(path)
+		return path, readyErr == nil && ctlErr == nil
+	}, c)
+	if err != nil {
+		return fmt.Errorf("session %s: %w", id, err)
+	}
+	return nil
 }
 
 // conversationID reads the session's conversation id from its meta, which is

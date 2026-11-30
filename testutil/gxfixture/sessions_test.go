@@ -69,6 +69,55 @@ func TestFixtureRecords_ConcurrentWrites(t *testing.T) {
 	}
 }
 
+func TestControlSender_CodexFollowsTheIdThatHasAFake(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "data", "gx", "sessions", "sess-1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	programs := agentfake.NewProgramDir(t)
+	writeConv := func(conv string) {
+		t.Helper()
+		if err := sessions.WriteMeta(dir, sessions.Meta{ID: "sess-1", ConversationID: conv}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeConv("conv-placeholder")
+	send := sessionSeeder{&fixture{root: root}}.controlSender("sess-1", "codex")
+
+	done := make(chan error, 1)
+	go func() { done <- send(agentfake.Control{Action: agentfake.ActionExit, Code: 1}) }()
+	// Lets the send read the placeholder before the fake reports its own id.
+	select {
+	case err := <-done:
+		t.Fatalf("sent before any fake was running: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	ctl, closeCtl, err := agentfake.OpenProgramChannel(programs, "conv-fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(closeCtl)
+	writeConv("conv-fake")
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the control never reached the fake's own id")
+	}
+
+	buf := make([]byte, 512)
+	n, err := ctl.Read(buf)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(buf[:n]); !strings.Contains(got, agentfake.ActionExit) {
+		t.Fatalf("fake's control file: want the exit control, got %q", got)
+	}
+}
+
 func TestControlSender_TargetsTheSessionsOwnControlFile(t *testing.T) {
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
