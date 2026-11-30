@@ -9,7 +9,10 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server/projects"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/testutil"
@@ -49,6 +52,74 @@ func mergedInvestigation(t *testing.T, body string, followUps string) (*Recovery
 	set.Store(&settings.Settings{RecoverySettings: config.RecoveryConfig{FollowUps: followUps}})
 	s := New(Deps{Log: log, Settings: &set, Projects: projects.NewRegistry(func() projects.Env { return env }, log, nil, &set, nil, nil)})
 	return s, store, tickets.Address{Project: "proj", Epic: "epic-a", ID: "02"}, path
+}
+
+// failureWordings is each failure that starts an investigation, with the first
+// line today's investigate ticket opens with and the one older tickets carry.
+var failureWordings = []struct {
+	typ       events.Type
+	kind      events.Kind
+	id        string
+	line, old string
+}{
+	{events.Paused, events.IterationError, "01", "Ticket 01 paused (iteration-error)", "Ticket 01 paused with paused (iteration-error)"},
+	{events.Deadlocked, events.AllPaused, "", "Epic epic-a deadlocked (all-paused)", "Epic epic-a is deadlocked (all-paused)"},
+	{events.BackgroundTaskGateHeld, events.BackgroundTaskGate, "01", "Ticket 01 held at the background-task gate (background-task-gate)", "Ticket 01 paused with background-task-gate-held (background-task-gate)"},
+	{events.TicketGraphDefect, events.ParentDefect, "01", "Ticket 01 has a ticket-graph defect (parent-defect)", "Ticket 01 paused with ticket-graph-defect (parent-defect)"},
+}
+
+// misleadingReason reads like another failure line, which must not be matched.
+const misleadingReason = "Ticket 09 paused with x (y): boom"
+
+func TestDedupeKey_OldAndNewWordingGiveTheSameKey(t *testing.T) {
+	t.Parallel()
+	for _, w := range failureWordings {
+		t.Run(string(w.typ), func(t *testing.T) {
+			want := string(w.typ) + "/" + string(w.kind) + "/" + proposalCatalogEntry
+			for _, line := range []string{w.line, w.old} {
+				raw := "\n## What to build\n\n" + line + ": " + misleadingReason + "\n"
+				if got := dedupeKey(raw, proposalCatalogEntry); got != want {
+					t.Errorf("dedupeKey(%q) = %q, want %q", line, got, want)
+				}
+			}
+		})
+	}
+}
+
+func TestDedupeKey_IgnoresAFailureLineInsideTheReason(t *testing.T) {
+	t.Parallel()
+	raw := "\n## What to build\n\nSomething else: " + misleadingReason + "\n\n" + misleadingReason + "\n"
+	if got := dedupeKey(raw, proposalCatalogEntry); got != proposalCatalogEntry {
+		t.Errorf("dedupeKey = %q, want the class alone", got)
+	}
+}
+
+func TestWriteInvestigateTicket_FirstLineNamesTheFailureAndDedupes(t *testing.T) {
+	t.Parallel()
+	for _, w := range failureWordings {
+		t.Run(string(w.typ), func(t *testing.T) {
+			_, store, addr, _ := mergedInvestigation(t, investigateReport(proposalCatalogEntry), "proj:follow-ups")
+			ref := queue.TicketRef{
+				Addr:       tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: w.id},
+				ProjectDir: filepath.Join(store, addr.Project),
+			}
+			path, _, err := writeInvestigateTicket(ref, recovery.Failure{Type: w.typ, Kind: w.kind, Reason: misleadingReason}, "entry")
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if want := "## What to build\n\n" + w.line + ": " + misleadingReason + "\n"; !strings.Contains(string(raw), want) {
+				t.Errorf("ticket = %q, want %q", raw, want)
+			}
+			want := string(w.typ) + "/" + string(w.kind) + "/" + proposalCatalogEntry
+			if got := dedupeKey(string(raw), proposalCatalogEntry); got != want {
+				t.Errorf("dedupeKey = %q, want %q", got, want)
+			}
+		})
+	}
 }
 
 func TestFileFollowUp_CatalogEntryFilesADraftResearchTicketAndCreatesTheEpicDraft(t *testing.T) {

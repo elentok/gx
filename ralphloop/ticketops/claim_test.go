@@ -334,6 +334,52 @@ func TestClaim_ResumedButUnclaimedKeepsRepairVisible(t *testing.T) {
 	}
 }
 
+func TestCancel_RetiresPauseSectionsOnce(t *testing.T) {
+	t.Parallel()
+	cancels := map[string]func(path string) error{
+		"SetStatus":            func(path string) error { return SetStatus(path, "cancelled") },
+		"CancelWithResolution": func(path string) error { return CancelWithResolution(path, "withdrawn") },
+	}
+	for name, cancel := range cancels {
+		for _, heading := range []string{"## Paused", "## Needs Answer", "## Needs Repair"} {
+			t.Run(name+" "+heading, func(t *testing.T) {
+				path := fixture.WriteTicket(t, "---\nid: \"01\"\nstatus: paused\npause_reason: iteration-error\ntype: implement\n---\n"+
+					"# Ticket\n\nBody text.\n\n"+heading+"\n\nsomething broke\n")
+
+				for range 2 {
+					if err := cancel(path); err != nil {
+						t.Fatalf("cancel: %v", err)
+					}
+				}
+
+				body := schema.ParseBody(fixture.MustRead(t, path))
+				if schema.HasSection(body, strings.TrimPrefix(heading, "## ")) {
+					t.Errorf("body = %q, want %s retired", body, heading)
+				}
+				if got := schema.Section(body, "Comments"); strings.Count(got, "something broke") != 1 {
+					t.Errorf("Comments = %q, want the pause text exactly once", got)
+				}
+			})
+		}
+	}
+}
+
+func TestSetStatus_NotCancelledKeepsPausedSection(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"open", "done"} {
+		path := fixture.WriteTicket(t, "---\nid: \"01\"\nstatus: paused\npause_reason: iteration-error\ntype: implement\n---\n"+
+			"# Ticket\n\n## Paused\n\nsomething broke\n")
+
+		if err := SetStatus(path, value); err != nil {
+			t.Fatalf("SetStatus(%s): %v", value, err)
+		}
+
+		if body := schema.ParseBody(fixture.MustRead(t, path)); !schema.HasSection(body, "Paused") {
+			t.Errorf("SetStatus(%s): body = %q, want ## Paused kept", value, body)
+		}
+	}
+}
+
 // TestReattach_ClearIterationStatusDoesNotRetireRepair pins the ticket
 // 19 behaviour change: the ordinary reattach path (a still-claimed ticket
 // resumed via schema.ClearIterationStatus) does not

@@ -147,19 +147,23 @@ func AppendSessionID(path, sessionID string) error {
 
 // SetStatus rewrites (or, if the ticket's status is unset, sets for the
 // first time) a ticket file's frontmatter status field to value, leaving
-// the rest of the file - other frontmatter fields and the body - unchanged.
+// the rest of the file - other frontmatter fields and the body - unchanged. A
+// cancel also retires the pause sections.
 func SetStatus(path, value string) error {
-	return UpdateTicket(path, func(t *schema.Ticket) {
+	return updateTicketWithBody(path, func(t *schema.Ticket, body *string) {
 		t.Status = schema.Status(value)
+		if t.Status == schema.StatusCancelled {
+			*body = schema.DemotePauseSections(*body, time.Now())
+		}
 	})
 }
 
-// CancelWithResolution cancels the ticket at path and records why under its
-// "## Resolution" section.
+// CancelWithResolution cancels the ticket at path, retiring its pause sections,
+// and records why under its "## Resolution" section.
 func CancelWithResolution(path, resolution string) error {
 	return updateTicketWithBody(path, func(t *schema.Ticket, body *string) {
 		t.Status = schema.StatusCancelled
-		*body = schema.SetSection(*body, "Resolution", resolution)
+		*body = schema.SetSection(schema.DemotePauseSections(*body, time.Now()), "Resolution", resolution)
 	})
 }
 

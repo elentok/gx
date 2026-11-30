@@ -18,6 +18,7 @@ import (
 const (
 	investigateEntry    = "investigate"
 	matchedEntryHeading = "Matched Entry"
+	whatToBuildHeading  = "What to build"
 )
 
 // matchedEntryText describes the catalog entry for the investigate ticket's
@@ -91,10 +92,10 @@ func (rec *Recovery) investigate(ref queue.TicketRef, f recovery.Failure, entry 
 // writeInvestigateTicket forks the investigation off the failed ticket, or, for
 // an epic-level ref, adds it as a top-level ticket of the epic.
 func writeInvestigateTicket(ref queue.TicketRef, f recovery.Failure, entry string) (path, id string, err error) {
-	subject, what, done := ref.Addr.ID, "Ticket "+ref.Addr.ID+" paused with", "the paused ticket recovered"
+	subject, who, done := ref.Addr.ID, "Ticket "+ref.Addr.ID, "the paused ticket recovered"
 	var parent *schema.TicketID
 	if ref.Addr.ID == "" {
-		subject, what, done = "epic "+ref.Addr.Epic, "Epic "+ref.Addr.Epic+" is", "the epic moving again"
+		subject, who, done = "epic "+ref.Addr.Epic, "Epic "+ref.Addr.Epic, "the epic moving again"
 	} else {
 		p := schema.TicketID(ref.Addr.ID)
 		parent = &p
@@ -102,8 +103,8 @@ func writeInvestigateTicket(ref queue.TicketRef, f recovery.Failure, entry strin
 	return ticketwrite.WriteNewTicket(filepath.Join(ref.ProjectDir, ref.Addr.Epic), ref.Addr.ID, "investigate", func(id string) (schema.Ticket, string) {
 		child := schema.Ticket{ID: schema.TicketID(id), Status: schema.StatusOpen, Type: schema.TypeInvestigate, Parent: parent}
 		body := fmt.Sprintf(
-			"\n# %s — Investigate %s\n\n## What to build\n\n%s %s (%s): %s\n\nFind out why and fix it or report what a person must do. This ticket is commitless: put any code fix in a follow-up ticket (`gx tickets add --parent`) instead of committing here.\n\n## %s\n\n%s\n\n## Acceptance criteria\n\n- [ ] Cause found and %s, or the findings reported\n",
-			id, subject, what, f.Type, f.Kind, f.Reason, matchedEntryHeading, entry, done,
+			"\n# %s — Investigate %s\n\n## %s\n\n%s %s (%s): %s\n\nFind out why and fix it or report what a person must do. This ticket is commitless: put any code fix in a follow-up ticket (`gx tickets add --parent`) instead of committing here.\n\n## %s\n\n%s\n\n## Acceptance criteria\n\n- [ ] Cause found and %s, or the findings reported\n",
+			id, subject, whatToBuildHeading, who, failurePhrases[f.Type], f.Kind, f.Reason, matchedEntryHeading, entry, done,
 		)
 		return child, body
 	})

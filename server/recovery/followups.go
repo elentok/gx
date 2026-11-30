@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
@@ -86,18 +87,36 @@ func (rec *Recovery) FileFollowUp(addr tickets.Address, ticketPath string) {
 
 var errNoFollowUpProject = errors.New("no follow-ups project")
 
-// failureLine matches the line writeInvestigateTicket puts in an investigate
-// ticket: the type and kind of the failure it was forked for.
-var failureLine = regexp.MustCompile(`paused with (\S+) \(([^)]*)\)`)
+// failurePhrases is how an investigate ticket words what happened, per failure
+// type.
+var failurePhrases = map[events.Type]string{
+	events.Paused:                 "paused",
+	events.Deadlocked:             "deadlocked",
+	events.BackgroundTaskGateHeld: "held at the background-task gate",
+	events.TicketGraphDefect:      "has a ticket-graph defect",
+}
+
+// failureLine matches the first line of an investigate ticket: its subject, what
+// happened and the kind. Older tickets say "paused with <type>", or "is <type>"
+// for an epic.
+var failureLine = regexp.MustCompile(`^(?:Ticket|Epic) \S+ (?:(?:paused with|is) )?([^():]+) \(([^)]*)\):`)
 
 // dedupeKey is the (type, kind, proposal class) that makes two follow-ups the
 // same proposal. A report with no failure line still dedupes on its class.
 func dedupeKey(investigateRaw, class string) string {
-	m := failureLine.FindStringSubmatch(investigateRaw)
+	what := schema.Section(schema.ParseBody(investigateRaw), whatToBuildHeading)
+	line, _, _ := strings.Cut(what, "\n")
+	m := failureLine.FindStringSubmatch(line)
 	if m == nil {
 		return class
 	}
-	return m[1] + "/" + m[2] + "/" + class
+	typ := m[1]
+	for t, phrase := range failurePhrases {
+		if phrase == typ {
+			typ = string(t)
+		}
+	}
+	return typ + "/" + m[2] + "/" + class
 }
 
 // FollowUpsEpicPath is the follow-ups epic dir that receives follow-ups from
