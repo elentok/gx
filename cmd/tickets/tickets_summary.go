@@ -15,7 +15,35 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var redFirstValue = regexp.MustCompile(`^(yes|(no|n/a): \S.*)$`)
+const redFirstForms = "`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`"
+
+var redFirstValue = regexp.MustCompile(`^(yes|no|n/a): \S.*$`)
+
+// notRedPhrases are what runners print when no assertion ran. They are whole
+// phrases, so an assertion that merely mentions a timeout is still accepted.
+var notRedPhrases = []string{
+	"build failed", "setup failed", "undefined:", "compile error", "no non-test Go files",
+	"test timed out after", "Test timed out in", "Test timeout of",
+	"Cannot find module", "Failed to resolve import",
+}
+
+// checkRedFirstValue is the one rule for a Red-first value, shared by
+// `summary add` and the finish guard.
+func checkRedFirstValue(v string) error {
+	if !redFirstValue.MatchString(v) {
+		return fmt.Errorf("want %s", redFirstForms)
+	}
+	if !strings.HasPrefix(v, "yes:") {
+		return nil
+	}
+	lower := strings.ToLower(v)
+	for _, p := range notRedPhrases {
+		if strings.Contains(lower, strings.ToLower(p)) {
+			return fmt.Errorf("%q shows a build failure or a timeout, which is not red; want %s", p, redFirstForms)
+		}
+	}
+	return nil
+}
 
 func newTicketsSummaryCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
@@ -58,7 +86,7 @@ func newTicketsSummaryAddCmd(d Deps) *cobra.Command {
 		{"went-wrong", &s.WentWrong, `what went wrong, or "Nothing"`},
 		{"decisions", &s.Decisions, "decisions taken"},
 		{"left", &s.Left, "what is left"},
-		{"red-first", &s.RedFirst, "yes, no: <reason> or n/a: <reason>"},
+		{"red-first", &s.RedFirst, "yes: <the failing assertion line>, no: <reason> or n/a: <reason>"},
 	} {
 		cmd.Flags().StringVar(f.value, f.name, "", f.usage)
 		_ = cmd.MarkFlagRequired(f.name)
@@ -91,8 +119,8 @@ func runTicketsSummaryAdd(d Deps, path string, s schema.IterationSummary, w io.W
 		}
 	}
 	s.RedFirst = strings.TrimSpace(s.RedFirst)
-	if !redFirstValue.MatchString(s.RedFirst) {
-		return fmt.Errorf("invalid --red-first %q: want `yes`, `no: <reason>` or `n/a: <reason>`", s.RedFirst)
+	if err := checkRedFirstValue(s.RedFirst); err != nil {
+		return fmt.Errorf("invalid --red-first %q: %w", s.RedFirst, err)
 	}
 	now := time.Now
 	if d.Now != nil {

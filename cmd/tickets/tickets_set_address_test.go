@@ -175,7 +175,7 @@ func TestExecute_AgedOut_WritesRefusedReadsWork(t *testing.T) {
 		assertOneOffFinished(t, repo, "tickets", "section", ref, "Notes", "x")
 		assertOneOffFinished(t, repo, "tickets", "section", "--clear", ref, "Notes")
 		assertOneOffFinished(t, repo, "tickets", "summary", "add", ref,
-			"--did", "x", "--went-wrong", "x", "--decisions", "x", "--left", "x", "--red-first", "yes")
+			"--did", "x", "--went-wrong", "x", "--decisions", "x", "--left", "x", "--red-first", summaryRedFirst)
 	}
 	assertOneOffFinished(t, repo, "tickets", "close", "theirs:one-offs/07", "--reason", "obsolete")
 	assertOneOffFinished(t, repo, "tickets", "move", "theirs:one-offs/07", "epic")

@@ -314,11 +314,13 @@ pause: record what the seam was, what you tried and why it stayed green under `#
 keep the green work and continue.
 
 **Every new test needs a red run, not only bug fixes.** Run each new test against the old code and
-see it fail for the right reason (a compile error counts), then make the change. A test that cannot
-run on the old code says so in `Red-first` (`no: <reason>`). In a Go project, once the change is
-already written, `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is
-uncommitted) runs your changed tests on the old code: exit 1 is the red run. Exit 2 is no verdict,
-for example when zero tests ran. Do not revert code by hand. The one exception is the temporary
+see an assertion fail for the right reason, then make the change. A compile error is never red, and
+neither is a timeout: add a stub so that an assertion fails, else record `no: <reason>`. Record
+`yes: <the failing assertion line>` only when every new test was shown red. When only some were, record
+`no: <reason>`, naming the untested ones and why. In a Go project, once the change is already written,
+`gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is uncommitted) runs your
+changed tests on the old code: exit 1 is the red run, if the output shows a failed assertion and not a
+build failure. Exit 2 is no verdict, for example when zero tests ran. Do not revert code by hand. The one exception is the temporary
 break in the red run of a test-only flow ([E2e work](#e2e-work-one-order)).
 
 **Run the neighbours before `finished`.** Run the test packages that import the changed package, or
@@ -423,9 +425,10 @@ name what cost the tokens.
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
 `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.
-The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`,
-`no: <reason>` or `n/a: <reason>`; the finish is refused without it), one line each. Single-quote the
-values, so the shell expands nothing in them. gx writes the heading and keeps earlier entries.
+The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`
+(`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`; the finish is refused without
+it), one line each. Single-quote the values, so the shell expands nothing in them. gx writes the
+heading and keeps earlier entries.
 
 Commit first. Report `finished` only after the commit has succeeded, in a later tool call - never in
 the same parallel block as the commit. A rejected commit (a hook, a failed check) next to a

@@ -25,7 +25,7 @@ const earlierSummaries = `## Iteration summaries
 - Went wrong: Nothing
 - Decisions: none
 - Left: nothing
-- Red-first: yes
+- Red-first: yes: first_test.go:1: got 0, want 1
 
 ### gx — 2026-01-01T01:00:00Z — gx
 
@@ -61,9 +61,11 @@ func summaryArgs(path string, extra ...string) []string {
 	return append([]string{
 		"tickets", "summary", "add", path,
 		"--did", "- built it", "--went-wrong", "Nothing", "--decisions", "kept it small",
-		"--left", "nothing", "--red-first", "yes",
+		"--left", "nothing", "--red-first", summaryRedFirst,
 	}, extra...)
 }
+
+const summaryRedFirst = "yes: work_test.go:12: got 1, want 2"
 
 func summaryDeps(t *testing.T, stdout *bytes.Buffer, env map[string]string) Deps {
 	t.Helper()
@@ -93,7 +95,7 @@ func TestSummaryAdd_AppendsAfterEarlierEntries(t *testing.T) {
 	}
 	want := schema.IterationSummary{
 		SessionID: "sess-1", Time: summaryNow, Label: "agent",
-		Did: "- built it", WentWrong: "Nothing", Decisions: "kept it small", Left: "nothing", RedFirst: "yes",
+		Did: "- built it", WentWrong: "Nothing", Decisions: "kept it small", Left: "nothing", RedFirst: summaryRedFirst,
 	}
 	if entries[2] != want {
 		t.Errorf("entry = %+v, want %+v", entries[2], want)
@@ -152,6 +154,9 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 		}
 	}
 	plain := func(path string) []string { return summaryArgs(path) }
+	// Every refusal of a Red-first value names the accepted forms.
+	forms := []string{"--red-first", "yes: <the failing assertion line>", "no: <reason>", "n/a: <reason>"}
+	notRed := func(quote string) func(string) []string { return replace("--red-first", "yes: "+quote) }
 	cases := []struct {
 		name  string
 		env   map[string]string
@@ -162,9 +167,20 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 		{"ambiguous session id", map[string]string{"CLAUDE_CODE_SESSION_ID": "a", "CODEX_THREAD_ID": "b"}, plain,
 			[]string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "--session-id"}},
 		{"blank --session-id", claude, func(p string) []string { return summaryArgs(p, "--session-id", " ") }, []string{"--session-id"}},
-		{"unknown red-first", claude, replace("--red-first", "maybe"), []string{"--red-first"}},
-		{"red-first without reason", claude, replace("--red-first", "no: "), []string{"--red-first"}},
-		{"yes with a tail", claude, replace("--red-first", "yes: mostly"), []string{"--red-first"}},
+		{"unknown red-first", claude, replace("--red-first", "maybe"), forms},
+		{"red-first without reason", claude, replace("--red-first", "no: "), forms},
+		{"bare yes", claude, replace("--red-first", "yes"), forms},
+		{"yes without a quote", claude, replace("--red-first", "yes: "), forms},
+		{"build failed", claude, notRed("FAIL ./cmd [Build Failed]"), forms},
+		{"setup failed", claude, notRed("FAIL ./cmd [setup failed]"), forms},
+		{"undefined symbol", claude, notRed("a_test.go:3: undefined: foo"), forms},
+		{"compile error", claude, notRed("Compile error in a_test.go"), forms},
+		{"no Go files", claude, notRed("no non-test Go files in /x"), forms},
+		{"go timeout", claude, notRed("panic: test timed out after 1m0s"), forms},
+		{"vitest timeout", claude, notRed("Error: Test timed out in 5000ms."), forms},
+		{"playwright timeout", claude, notRed("Test timeout of 30000ms exceeded."), forms},
+		{"missing module", claude, notRed("Error: Cannot find module './x'"), forms},
+		{"unresolved import", claude, notRed("Failed to resolve import \"./x\""), forms},
 		{"blank bullet", claude, replace("--left", "  "), []string{"--left"}},
 		{"missing red-first", claude, func(p string) []string {
 			args := summaryArgs(p)
@@ -193,9 +209,9 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 	}
 }
 
-func TestSummaryAdd_RedFirstWithReason(t *testing.T) {
+func TestSummaryAdd_RedFirstAccepted(t *testing.T) {
 	t.Parallel()
-	for _, value := range []string{"no: docs only", "n/a: no tests"} {
+	for _, value := range []string{"yes: mostly", "yes: a_test.go:9: timeout = 0, want 5s", "no: docs only", "n/a: no tests"} {
 		path := newSummaryTicket(t, "")
 		args := summaryArgs(path)
 		args[slices.Index(args, "--red-first")+1] = value

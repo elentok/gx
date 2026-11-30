@@ -207,7 +207,16 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 		}
 		f.assertUnwritten(t)
 
-		cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\nBody.\n"+entry+"- Red-first: yes\n")
+		for _, value := range []string{"yes", "yes: FAIL ./cmd [build failed]"} {
+			cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\nBody.\n"+entry+"- Red-first: "+value+"\n")
+			err = f.finish(t)
+			if err == nil || !strings.Contains(err.Error(), "yes: <the failing assertion line>") {
+				t.Fatalf("%q: err = %v, want a refusal naming the accepted forms", value, err)
+			}
+			f.assertUnwritten(t)
+		}
+
+		cmdtest.WriteTicketFile(t, f.ticket, "---\nid: \"01\"\nstatus: claimed\ntype: implement\n---\nBody.\n"+entry+"- Red-first: yes: a_test.go:1: got 1, want 2\n")
 		if err := f.finish(t); err != nil {
 			t.Fatalf("with Red-first: %v", err)
 		}
@@ -562,7 +571,7 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFinishFixture(t)
-			f.writeBudgetTicket(t, tt.session, tt.budget, "### s1 — 2026-01-02T03:04:05Z — agent\n\n- Went wrong: "+tt.wentWrong+"\n- Red-first: yes\n")
+			f.writeBudgetTicket(t, tt.session, tt.budget, "### s1 — 2026-01-02T03:04:05Z — agent\n\n- Went wrong: "+tt.wentWrong+"\n- Red-first: yes: a_test.go:1: got 1, want 2\n")
 			err := f.finish(t, "--commitless=true")
 			if !tt.refused {
 				if err != nil {

@@ -236,9 +236,9 @@ Continue to Step 5.
 In ticket mode, before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
 `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.
-The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`, or
-`n/a: <reason>`), one line each. Single-quote the values, so the shell expands nothing in them. gx
-writes the heading and keeps earlier entries.
+The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`
+(`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`), one line each. Single-quote
+the values, so the shell expands nothing in them. gx writes the heading and keeps earlier entries.
 
 Finish with zero background shells: read and stop (TaskStop) any background shell that is
 still open before reporting.

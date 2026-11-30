@@ -196,8 +196,9 @@ structural (headings, link paths, selector names, numbers), never long prose.
 For a **bug-fix ticket**, the regression seam must also say "the test must fail on the old code" and
 name the test form the Decisions chose (table test, server-level test, ...). A test that passes on
 the old code proves nothing. A test that reads a new field or calls a new function cannot run on the
-old code: it does not compile. For such a seam write "must fail to compile or fail on the old code",
-and the agent confirms the compile error as the red step. When a seam names `ClaimNext`, name the queue
+old code: it does not compile, and a compile error is never red. For such a seam write "must fail on
+an assertion against a stub": the agent adds a stub so that an assertion fails, else records
+`Red-first: no: <reason>`. When a seam names `ClaimNext`, name the queue
 step that feeds it too (e.g. `h.Client.QueueAdd(...)`), or the test never reaches the branch under test.
 
 A required red proof that cannot be shown after a reasonable attempt does not pause the agent: it records the seam, what it tried and why it stayed green under `## Spec deviations`, then continues.

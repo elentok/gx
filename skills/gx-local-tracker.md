@@ -620,8 +620,12 @@ The five bullets are `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`, one 
 Single-quote the values, so the shell expands nothing in them. gx writes the entry's heading (session
 id, time, `agent`), creates the section when it is missing and keeps earlier entries. It takes the
 session id from the agent's env; when it finds none or two, it refuses and `--session-id` overrides.
-`Red-first` is `yes`, `no: <reason>` or `n/a: <reason>`; `gx tickets set --iteration-status finished`
-is refused when the newest agent entry lacks it.
+`Red-first` is `yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`. A quote that
+shows a build failure or a timeout is refused: a compile error is never red, so add a stub that makes
+an assertion fail, else record `no: <reason>`. When only some new tests were shown red, record
+`no: <reason>`, naming the untested ones and why. Both `summary add` and
+`gx tickets set --iteration-status finished` check the value; the finish is also refused when the
+newest agent entry lacks it.
 `Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.
 It is also refused at finish when the work is above 2x `expected_context_window`: name what cost the tokens.
 gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted

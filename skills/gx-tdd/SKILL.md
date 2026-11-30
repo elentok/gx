@@ -56,6 +56,10 @@ cannot be observed, so the ticket author can approve a different seam.
 proof and the seam cannot show the race or bug after a reasonable attempt, record what the seam was,
 what you tried and why it stayed green under `## Spec deviations`. Keep the green work and continue.
 
+**A compile error is never red.** Add a stub so that an assertion fails, else record
+`Red-first: no: <reason>`. A shown red is recorded as `yes: <the failing assertion line>`. When only
+some new tests were shown red, record `no: <reason>`, naming the untested ones and why.
+
 **Tests on skill text pin structure, not prose.** Collapse whitespace (newlines included) in both the
 skill text and the expected phrase, so a reflow never breaks the test. In Go, reuse `normalizeSpace`
 and `checkAnchors` from `skills/skilltext/mock_rules_test.go`. Pin only structural anchors: headings, link

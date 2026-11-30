@@ -217,11 +217,19 @@ func checkKnownRedOwned(path, body string) error {
 }
 
 // checkRedFirst refuses finishing when the newest agent entry of `## Iteration
-// summaries` has no `Red-first` bullet. A ticket with no agent entry passes:
-// a missing summary never blocks finishing.
+// summaries` has no valid `Red-first` bullet. A ticket with no agent entry
+// passes: a missing summary never blocks finishing.
 func checkRedFirst(path, body string) error {
-	if s, ok := newestAgentSummary(body); ok && s.RedFirst == "" {
-		return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add `- Red-first: yes`, `no: <reason>` or `n/a: <reason>`", ticketref.TicketLabel(path))
+	s, ok := newestAgentSummary(body)
+	if !ok {
+		return nil
+	}
+	label := ticketref.TicketLabel(path)
+	if s.RedFirst == "" {
+		return fmt.Errorf("%s: the newest iteration summary has no `Red-first` bullet; add an entry with `gx tickets summary add` whose `--red-first` is %s", label, redFirstForms)
+	}
+	if err := checkRedFirstValue(s.RedFirst); err != nil {
+		return fmt.Errorf("%s: the newest iteration summary has an invalid `Red-first` %q: %w; add a new entry with `gx tickets summary add`", label, s.RedFirst, err)
 	}
 	return nil
 }

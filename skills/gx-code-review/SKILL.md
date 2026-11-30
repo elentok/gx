@@ -269,9 +269,9 @@ If the consultant deferred zero findings, skip this step.
 - Append your entry to `## Iteration summaries`
   ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
   `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.
-  The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first` (`yes`, or
-  `n/a: <reason>`), one line each. Single-quote the values, so the shell expands nothing in them. gx
-  writes the heading and keeps earlier entries.
+  The five flags are the bullets `Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`
+  (`yes: <the failing assertion line>`, `no: <reason>` or `n/a: <reason>`), one line each. Single-quote
+  the values, so the shell expands nothing in them. gx writes the heading and keeps earlier entries.
 - `gx tickets set <addr> --iteration-status finished --commitless true` — this skill never commits
   code of its own, so `commitless: true` is always correct here, not just the no-findings case.
   `--status done` will be refused on a `ralph-loop/*` branch (merge status is gx's alone to set);
