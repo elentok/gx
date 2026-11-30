@@ -11,6 +11,8 @@ React and Chakra app embedded in the gx binary. `make web-dev` serves it with a 
 3. Take a `tone` prop (see `src/ui/tone.ts`) for color. Do not import snapshot types. Pass plain props.
 4. Add an entry to `src/gallery/registry.tsx` with one case per tone and per state.
    Open it at `/gallery.html` in `make web-dev`. The gallery is not part of the production build.
+   A helper component file shown through another component gets no entry: add it to the
+   `primitiveFiles` filter in `src/gallery/registry.test.tsx` with a comment naming that component.
 5. Write a render test with `renderThemed` from `src/ui/render.tsx`. Cover each tone and each state.
 
 ## Adding a page

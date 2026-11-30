@@ -38,7 +38,14 @@ it("finds the primitives on disk", () => {
 
 it("shows every exported primitive in the gallery", () => {
   const shown = galleryEntries.map((e) => e.name)
-  for (const name of primitiveNames) expect(shown, name).toContain(name)
+  for (const name of primitiveNames) {
+    expect(
+      shown,
+      `${name}: add an entry to src/gallery/registry.tsx, or, for a helper shown through ` +
+        "another component, add it to the primitiveFiles filter in this test with a comment " +
+        "naming that component",
+    ).toContain(name)
+  }
 })
 
 // Coloured by harness, not by tone: its cases are the harness and the label states.
@@ -105,7 +112,13 @@ it("shows the MultiFilter with none, one and several picked", () => {
 it("shows every primitive in every tone", () => {
   for (const name of primitiveNames.filter((n) => !untoned.includes(n))) {
     const labels = galleryEntries.find((e) => e.name === name)?.cases.map((c) => c.label) ?? []
-    for (const tone of TONES) expect(labels, `${name} ${tone}`).toContain(tone)
+    for (const tone of TONES) {
+      expect(
+        labels,
+        `${name} ${tone}: add the missing tone case to src/gallery/registry.tsx, or add the name ` +
+          "to the untoned list in this test with a comment saying what its cases are",
+      ).toContain(tone)
+    }
   }
 })
 
