@@ -68,14 +68,14 @@ func resolvePromoted(project string, matches []match) (match, []string) {
 }
 
 // locateRow finds the ticket first filed as the row's address: still in
-// follow-ups, moved into another epic (original_address survives a move) or
-// archived by close.
+// follow-ups, moved into another epic (original_address survives a move, and
+// that epic may since be archived) or archived by close.
 func locateRow(projectDir string, rec *triage.Record, row *triage.Row) (located, error) {
 	addr, err := tickets.ParseAddress(row.Address, tickets.AddressContext{})
 	if err != nil {
 		return located{}, err
 	}
-	epics, err := tickets.Load(projectDir)
+	epics, err := triage.LoadEpics(projectDir, row.NewAddresses)
 	if err != nil {
 		return located{}, err
 	}

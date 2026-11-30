@@ -99,6 +99,29 @@ func (r *Row) FirstAddress() string {
 	return ""
 }
 
+// LoadEpics loads the project's live epics, plus the archived ones when one of
+// newAddresses is in no live epic: a ready epic can be merged and archived while
+// its Triage is still live. Archived epics come first, so a reader that lets the
+// last match win prefers the live one.
+func LoadEpics(projectDir string, newAddresses []string) ([]tickets.Epic, error) {
+	live, err := tickets.Load(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	missing := slices.ContainsFunc(newAddresses, func(s string) bool {
+		a, err := tickets.ParseAddress(s, tickets.AddressContext{})
+		return err == nil && !tickets.HasTicket(live, a)
+	})
+	if !missing {
+		return live, nil
+	}
+	archived, err := tickets.LoadArchived(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	return append(archived, live...), nil
+}
+
 // complete reports whether every ticket the row became exists and its
 // follow-up is archived. A row that became no tickets is complete as written.
 func (r *Row) complete(epics []tickets.Epic) bool {
@@ -491,7 +514,7 @@ func (s *Store) WriteRow(id string, revision int, address string, state WriteSta
 			}
 		}
 		if state == WriteDone && len(next.NewAddresses) > 0 {
-			epics, err := tickets.Load(s.projectDir)
+			epics, err := LoadEpics(s.projectDir, next.NewAddresses)
 			if err != nil {
 				return err
 			}
@@ -718,24 +741,26 @@ func finishIfDone(rec *Record, projectDir string) {
 			return
 		}
 	}
-	var epics []tickets.Epic
-	loaded := false
+	var written []Row
+	var newAddresses []string
 	for _, row := range rec.Rows {
 		if row.Write != WriteDone && !row.Person.KeepForLater && !row.gone() {
 			return
 		}
-		if row.Write != WriteDone || len(row.NewAddresses) == 0 {
-			continue
+		if row.Write == WriteDone && len(row.NewAddresses) > 0 {
+			written = append(written, row)
+			newAddresses = append(newAddresses, row.NewAddresses...)
 		}
-		if !loaded {
-			var err error
-			if epics, err = tickets.Load(projectDir); err != nil {
+	}
+	if len(written) > 0 {
+		epics, err := LoadEpics(projectDir, newAddresses)
+		if err != nil {
+			return
+		}
+		for _, row := range written {
+			if !row.complete(epics) {
 				return
 			}
-			loaded = true
-		}
-		if !row.complete(epics) {
-			return
 		}
 	}
 	rec.State = StateDone

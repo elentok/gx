@@ -127,6 +127,32 @@ func TestTriageLocate_MovedMapEpicFollowUpStaysMoved(t *testing.T) {
 	}
 }
 
+func TestTriageLocate_FindsTheTicketInAnArchivedEpic(t *testing.T) {
+	repo, project, s := triageAtWrite(t)
+	row := s.Rows[0].Address
+	cmdtest.WriteEpicTicket(t, project, "ready-x", "05-f.md",
+		"---\nid: \"05\"\nstatus: open\ntype: research\noriginal_address: \""+row+"\"\n---\n\n# Moved\n")
+	if err := os.Remove(followUpFile(project)); err != nil {
+		t.Fatal(err)
+	}
+	mustRun(t, repo, "tickets", "triage", "write-state", "--row", row, "--state", "done",
+		"--new-address", strings.Replace(row, "follow-ups/01", "ready-x/05", 1))
+	archive := tickets.ArchiveDir(project)
+	if err := os.MkdirAll(archive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(project, "ready-x"), filepath.Join(archive, "ready-x")); err != nil {
+		t.Fatal(err)
+	}
+	if got := triageLocate(t, repo, "--row", row); got.Position != "moved" || !strings.HasSuffix(got.Address, "ready-x/05") {
+		t.Fatalf("archived epic = %+v", got)
+	}
+	mustRun(t, repo, "tickets", "triage", "answers", "--row", row)
+	if text := ticketText(t, filepath.Join(archive, "ready-x", "issues", "05-f.md")); !strings.Contains(text, "- which?: beta") {
+		t.Errorf("answer not written to the archived ticket:\n%s", text)
+	}
+}
+
 func mustAddr(t *testing.T, s string) tickets.Address {
 	t.Helper()
 	a, err := tickets.ParseAddress(s, tickets.AddressContext{})

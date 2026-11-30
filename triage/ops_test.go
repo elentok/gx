@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/tickettest"
 )
 
@@ -644,6 +645,63 @@ func TestMoveState_RefusedOutsideWrite(t *testing.T) {
 	}
 	if _, err := s.KeepForLater(rec.ID, rec.Revision, "old"); err == nil {
 		t.Fatal("keep accepted at route")
+	}
+}
+
+func archiveEpic(t *testing.T, s *Store, name string) {
+	t.Helper()
+	archive := tickets.ArchiveDir(s.ProjectDir())
+	if err := os.MkdirAll(archive, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(filepath.Join(s.ProjectDir(), name), filepath.Join(archive, name)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestDoneRule_ReadyEpicAlreadyArchived(t *testing.T) {
+	moveDone := func(s *Store, rec *Record) (*Record, error) {
+		return s.SaveMoveState(rec.ID, rec.Revision, "old", MoveDone, "")
+	}
+	lastPass := func(s *Store, rec *Record) (*Record, error) {
+		return s.SetLastPass(rec.ID, rec.Revision, true)
+	}
+	for name, steps := range map[string][]func(*Store, *Record) (*Record, error){
+		"last pass finishes":      {moveDone, lastPass},
+		"last move unit finishes": {lastPass, moveDone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, rec := atWriteWithMove(t)
+			addTicket(t, s, "ready-x", "01")
+			archiveFollowUp(t, s)
+			archiveEpic(t, s, "ready-x")
+			if _, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:ready-x/02"}, ""); err == nil {
+				t.Fatal("done accepted though the new ticket is in neither place")
+			}
+			rec, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:ready-x/01"}, "")
+			rec = must(t, rec, err)
+			rec, err = s.WriteRow(rec.ID, rec.Revision, rowB, WriteDone, nil, "")
+			rec = must(t, rec, err)
+			for _, step := range steps {
+				rec, err = step(s, rec)
+				rec = must(t, rec, err)
+			}
+			assertDone(t, s, rec)
+		})
+	}
+}
+
+func TestWriteRow_ArchiveNotReadWhenNewTicketsAreLive(t *testing.T) {
+	s, rec := atWrite(t)
+	addTicket(t, s, "map", "01")
+	archiveFollowUp(t, s)
+	// A file in the archive's place makes any archive load fail.
+	tickettest.WriteFile(t, tickets.ArchiveDir(s.ProjectDir()), "")
+	rec, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:map/01"}, "")
+	rec = must(t, rec, err)
+	var perr *os.PathError
+	if _, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:map/02"}, ""); !errors.As(err, &perr) {
+		t.Fatalf("err = %v, want the archive load error", err)
 	}
 }
 
