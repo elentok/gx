@@ -144,10 +144,41 @@ func (a *launchdAgent) installedBinary() (string, bool) {
 	return html.UnescapeString(string(m[1])), true
 }
 
+var plistStderrRE = regexp.MustCompile(`(?s)<key>StandardErrorPath</key>\s*<string>(.*?)</string>`)
+
+// otherStateDir is the installed job's state dir when it is not this agent's:
+// the label is machine-wide, so a server with its own state dir must leave the
+// job alone. A plist that names none counts as this agent's.
+func (a *launchdAgent) otherStateDir() (string, bool) {
+	raw, err := os.ReadFile(a.plistPath())
+	if err != nil {
+		return "", false
+	}
+	m := plistStderrRE.FindSubmatch(raw)
+	if m == nil {
+		return "", false
+	}
+	dir := filepath.Dir(html.UnescapeString(string(m[1])))
+	return dir, dir != filepath.Clean(a.stateDir)
+}
+
+// servesThisStateDir reports an installed job this agent may control.
+func (a *launchdAgent) servesThisStateDir() bool {
+	_, other := a.otherStateDir()
+	return a.Installed() && !other
+}
+
+func (a *launchdAgent) refuseOtherStateDir() error {
+	if dir, other := a.otherStateDir(); other {
+		return fmt.Errorf("the launchd job %s serves another state dir: %s", launchdLabel, dir)
+	}
+	return nil
+}
+
 // restartBinary is the binary a restart would start: the launchd agent's when
-// it is installed, else this executable. Empty when neither is known.
+// it serves this state dir, else this executable. Empty when neither is known.
 func restartBinary(dirs config.Dirs, stateDir string) string {
-	if a, err := newLaunchdAgent(dirs, stateDir); err == nil && a.Installed() {
+	if a, err := newLaunchdAgent(dirs, stateDir); err == nil && a.servesThisStateDir() {
 		if exe, ok := a.installedBinary(); ok {
 			return exe
 		}
@@ -174,21 +205,20 @@ func (a *launchdAgent) plist() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// So the launchd server resolves the same state dir as the installing shell.
+	vars := map[string]string{"XDG_STATE_HOME": filepath.Dir(a.stateDir)}
+	maps.Copy(vars, a.environ)
 	var environ strings.Builder
-	if len(a.environ) > 0 {
-		environ.WriteString("\t<key>EnvironmentVariables</key>\n\t<dict>\n")
-		for _, key := range slices.Sorted(maps.Keys(a.environ)) {
-			k, err := esc(key)
-			if err != nil {
-				return "", err
-			}
-			v, err := esc(a.environ[key])
-			if err != nil {
-				return "", err
-			}
-			fmt.Fprintf(&environ, "\t\t<key>%s</key>\n\t\t<string>%s</string>\n", k, v)
+	for _, key := range slices.Sorted(maps.Keys(vars)) {
+		k, err := esc(key)
+		if err != nil {
+			return "", err
 		}
-		environ.WriteString("\t</dict>\n")
+		v, err := esc(vars[key])
+		if err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&environ, "\t\t<key>%s</key>\n\t\t<string>%s</string>\n", k, v)
 	}
 	return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -212,13 +242,19 @@ func (a *launchdAgent) plist() (string, error) {
 	<string>%s</string>
 	<key>StandardErrorPath</key>
 	<string>%s</string>
-%s</dict>
+	<key>EnvironmentVariables</key>
+	<dict>
+%s	</dict>
+</dict>
 </plist>
 `, launchdLabel, exe, stderr, stderr, environ.String()), nil
 }
 
 // Install writes the definition and (re)loads it; RunAtLoad starts the server.
 func (a *launchdAgent) Install() error {
+	if err := a.refuseOtherStateDir(); err != nil {
+		return err
+	}
 	content, err := a.plist()
 	if err != nil {
 		return err
@@ -240,6 +276,9 @@ func (a *launchdAgent) Install() error {
 // plist. It never runs `launchctl disable`, so a later Install needs no
 // `enable`. A loaded job whose plist is gone is still booted out.
 func (a *launchdAgent) Uninstall(w io.Writer) error {
+	if err := a.refuseOtherStateDir(); err != nil {
+		return err
+	}
 	loaded, running := true, false
 	if a.output != nil {
 		out, err := a.output("print", a.target())

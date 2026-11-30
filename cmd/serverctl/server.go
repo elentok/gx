@@ -597,10 +597,11 @@ func detachedServerCmd(exe string, env []string, logf *os.File) *exec.Cmd {
 }
 
 // installedService returns the OS supervisor when `gx server install` has been
-// run, nil otherwise. Once installed it is the only way to start the server.
+// run for stateDir, nil otherwise. Once installed it is the only way to start
+// that server.
 func installedService(dirs config.Dirs, stateDir string) serviceManager {
 	a, err := newLaunchdAgent(dirs, stateDir)
-	if err != nil || !a.Installed() {
+	if err != nil || !a.servesThisStateDir() {
 		return nil
 	}
 	return a

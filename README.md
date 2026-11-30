@@ -110,6 +110,9 @@ gx server install    # macOS: start at login and after a crash
 gx server uninstall  # macOS: undo install (stops the server, agent holders keep running)
 ```
 
+The launchd job serves the state dir of the shell that installed it. With another `XDG_STATE_HOME`,
+`start`, `stop` and `restart` ignore the job, and `install` and `uninstall` refuse.
+
 Work with tickets, then queue them from the tickets UI or from the CLI:
 
 ```sh

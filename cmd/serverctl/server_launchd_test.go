@@ -231,9 +231,45 @@ func TestLaunchdInstall_WritesInstallingShellsEnvironment(t *testing.T) {
 	}
 	want := "<key>EnvironmentVariables</key>\n\t<dict>\n" +
 		"\t\t<key>PATH</key>\n\t\t<string>/opt/homebrew/bin:/usr/bin</string>\n" +
+		"\t\t<key>XDG_STATE_HOME</key>\n\t\t<string>" + filepath.Dir(a.stateDir) + "</string>\n" +
 		"\t</dict>"
 	if !strings.Contains(string(raw), want) {
 		t.Errorf("plist missing %q:\n%s", want, raw)
+	}
+}
+
+func TestLaunchdInstallAndUninstall_RefuseAJobOfAnotherStateDir(t *testing.T) {
+	for name, verb := range map[string]func(*launchdAgent) error{
+		"install":   (*launchdAgent).Install,
+		"uninstall": func(a *launchdAgent) error { return a.Uninstall(&strings.Builder{}) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, calls := uninstallAgent(t, true)
+			printed := false
+			a.output = func(...string) (string, error) {
+				printed = true
+				return "pid = 4242", nil
+			}
+			jobStateDir := a.stateDir
+			writePlist(t, a)
+			before, err := os.ReadFile(a.plistPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			a.stateDir = filepath.Join(t.TempDir(), "scratch")
+
+			err = verb(a)
+
+			if err == nil || !strings.Contains(err.Error(), jobStateDir) {
+				t.Errorf("err = %v, want one naming %s", err, jobStateDir)
+			}
+			if len(*calls) != 0 || printed {
+				t.Errorf("launchctl calls = %v, printed = %v; want none", *calls, printed)
+			}
+			if after, err := os.ReadFile(a.plistPath()); err != nil || string(after) != string(before) {
+				t.Errorf("plist = %q, %v; want it unchanged", after, err)
+			}
+		})
 	}
 }
 
@@ -244,6 +280,41 @@ func TestLaunchdEnviron_KeepsOnlyPath(t *testing.T) {
 	want := map[string]string{"PATH": "/p"}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("launchdEnviron = %v, want %v", got, want)
+	}
+}
+
+func TestInstalledJob_IsUsedOnlyForItsOwnStateDir(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS != "darwin" {
+		t.Skip("launchd agents exist on macOS only")
+	}
+	dirs := config.DirsFrom([]string{"HOME=" + t.TempDir()})
+	jobStateDir := t.TempDir()
+	a, err := newLaunchdAgent(dirs, jobStateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.exe = "/opt/gx/bin/gx"
+	writePlist(t, a)
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// An uncleaned spelling of the job's dir is still the same dir.
+	same := jobStateDir + "/"
+	if installedService(dirs, same) == nil {
+		t.Error("installedService = nil for the job's own state dir")
+	}
+	if got := restartBinary(dirs, same); got != a.exe {
+		t.Errorf("restartBinary = %q, want the job's %q", got, a.exe)
+	}
+	other := t.TempDir()
+	if svc := installedService(dirs, other); svc != nil {
+		t.Errorf("installedService = %v for another state dir, want nil", svc)
+	}
+	if got := restartBinary(dirs, other); got != self {
+		t.Errorf("restartBinary = %q, want this executable %q", got, self)
 	}
 }
 
