@@ -166,15 +166,14 @@ conversation history.
   older callers, but a field set both there and by a flag refuses the add.) Then validate it.
 - **Address a ticket**: agents name a ticket by its address, `project:epic/NN` (`epic/NN` or `NN`
   work as input when the epic is implied). Read it with `gx tickets show <addr>`; given an epic
-  address (`project:epic`, or a bare `epic` in the cwd project) `show` prints the epic's `ticket.md`
-  (frontmatter and body) followed by its tickets, one `id  status  title` line each (no `--json`).
+  address (`project:epic`, or a bare `epic` in the cwd project, which `validate`, `set` and
+  `section` take too) `show` prints the epic's `ticket.md`, then its tickets, one `id  status  title` line each (no `--json`).
   `--brief` prints only the ticket lines, `address  status  type  title`, with no epic body (epic
-  address only; not with `--json` or `--section`). Use it instead of piping through `head`.
+  address only; not with `--json` or `--section`). Use it, not a pipe to `head`.
   An all-numeric bare argument resolves as a ticket ID, so an epic named like `2024` needs its
   `project:epic` form. Change a body section with `gx tickets section <addr> <heading> <content|->`
   (empty content is refused; `--clear` blanks a section; without content it prints the section),
-  change fields with `gx tickets set <addr>`. The `section` and `set` writes and `validate` take a
-  bare `epic` too. Never read or write a ticket file by path —
+  change fields with `gx tickets set <addr>`. Never read or write a ticket file by path —
   `gx tickets root` / `gx tickets epics` are for humans and scripts.
 - **Write a body once**: write the text to a scratchpad file with a file write (Write), then pipe it in:
   `gx tickets add ... --body - < <file>`, `gx tickets section <addr> <heading> - < <file>` or
