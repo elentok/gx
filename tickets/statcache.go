@@ -11,10 +11,10 @@ import (
 // filesystem's mtime granularity would otherwise look unchanged.
 const statCacheRacy = 2 * time.Second
 
-// statCache keeps one parsed value per file, keyed by the file's mtime and
+// StatCache keeps one parsed value per file, keyed by the file's mtime and
 // size. clone copies what a value holds by reference, so no caller can change
 // the cached one.
-type statCache[T any] struct {
+type StatCache[T any] struct {
 	clone   func(T) T
 	mu      sync.Mutex
 	entries map[string]statCacheEntry[T]
@@ -27,16 +27,21 @@ type statCacheEntry[T any] struct {
 	value    T
 }
 
-func newStatCache[T any](clone func(T) T) *statCache[T] {
-	return &statCache[T]{clone: clone, entries: map[string]statCacheEntry[T]{}}
+// NewStatCache builds an empty cache.
+func NewStatCache[T any](clone func(T) T) *StatCache[T] {
+	return &StatCache[T]{clone: clone, entries: map[string]statCacheEntry[T]{}}
 }
 
-// get returns the value of the file at path, skipping load when the file's
+// Get returns the value of the file at path, skipping load when the file's
 // mtime and size match the last call. The file stays the truth: any stat
-// difference, or a file modified too close to the cache time, loads again.
-func (c *statCache[T]) get(path string, load func() T) T {
+// difference, or a file modified too close to the cache time, loads again, and
+// a file that cannot be stat'ed loses its entry.
+func (c *StatCache[T]) Get(path string, load func() T) T {
 	info, statErr := os.Stat(path)
 	if statErr != nil {
+		c.mu.Lock()
+		delete(c.entries, path)
+		c.mu.Unlock()
 		return load()
 	}
 

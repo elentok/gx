@@ -598,13 +598,30 @@ func ReadMeta(dir string) (Meta, error) {
 	return meta, json.Unmarshal(data, &meta)
 }
 
-// sessionMetas gives the health owner probe its session reads until sessions
-// move out of the root.
-type SessionMetas struct{}
+// SessionMetas gives the health owner probe its session reads. It caches them,
+// since the storm watchdog reads every session dir on each poll.
+type SessionMetas struct {
+	cache *tickets.StatCache[metaRead]
+}
 
-func (SessionMetas) Meta(dir string) (health.SessionMeta, error) {
-	meta, err := ReadMeta(dir)
-	return health.SessionMeta{Run: meta.Run, Name: meta.Name, Ticket: meta.Ticket}, err
+type metaRead struct {
+	meta health.SessionMeta
+	err  error
+}
+
+func NewSessionMetas() *SessionMetas {
+	return &SessionMetas{cache: tickets.NewStatCache(func(r metaRead) metaRead { return r })}
+}
+
+func (s *SessionMetas) Meta(dir string) (health.SessionMeta, error) {
+	r := s.cache.Get(filepath.Join(dir, sessionMetaFile), func() metaRead {
+		meta, err := ReadMeta(dir)
+		return metaRead{err: err, meta: health.SessionMeta{
+			Run: meta.Run, Name: meta.Name, Ticket: meta.Ticket,
+			Exited: meta.Status.State == wire.SessionExited,
+		}}
+	})
+	return r.meta, r.err
 }
 
 // SessionDir resolves a request's session to its state dir and meta, or the

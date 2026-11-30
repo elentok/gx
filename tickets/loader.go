@@ -113,14 +113,14 @@ func loadIssueFiles(issuesDir string, isMap bool) ([]Ticket, error) {
 }
 
 var (
-	ticketCache = newStatCache(cloneTicket)
+	ticketCache = NewStatCache(cloneTicket)
 	// readTicketFile is a seam so tests can count real reads.
 	readTicketFile = os.ReadFile
 )
 
 // loadTicketCached returns the parsed ticket at path through ticketCache.
 func loadTicketCached(path string, number int, identifier, title string, isMap bool) Ticket {
-	return ticketCache.get(path, func() Ticket {
+	return ticketCache.Get(path, func() Ticket {
 		return loadTicketFile(path, number, identifier, title, isMap)
 	})
 }

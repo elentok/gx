@@ -5,17 +5,38 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/syshealth"
 )
 
-// ownerCache holds the holder pings of live sessions, one entry per session
-// run, so a process read does not ping every holder each time.
+// exitedPingTTL is how long a ping of an exited run answers. A success expires
+// too, so a reused pid is not taken for the session's process.
+const exitedPingTTL = 30 * time.Second
+
+// ownerCache holds the last holder ping of each session run, so a process read
+// does not ping every holder each time.
 type ownerCache struct {
 	mu      sync.Mutex
-	entries map[string][]syshealth.OwnerKey
+	entries map[string]ownerPing
+	now     func() time.Time // nil means time.Now
+}
+
+type ownerPing struct {
+	keys []syshealth.OwnerKey
+	err  error
+	at   time.Time
+}
+
+// answers reports whether the ping still stands. A live run retries a failure at
+// once, since a starting holder may not listen yet.
+func (p ownerPing) answers(exited bool, now time.Time) bool {
+	if exited {
+		return now.Sub(p.at) < exitedPingTTL
+	}
+	return p.err == nil
 }
 
 // pingHolder names the pids and start times a session's holder reports. It
@@ -82,8 +103,8 @@ func (s *Health) addSessionOwners(owners map[syshealth.OwnerKey]syshealth.Owner,
 	})
 }
 
-// eachSessionRun calls visit for every live session run whose holder answers
-// ping, with the run's key (session id and run count) and its owner pids.
+// eachSessionRun calls visit for every session run whose holder answers ping,
+// with the run's key (session id and run count) and its owner pids.
 func (s *Health) eachSessionRun(ping pingHolder, visit func(key string, meta SessionMeta, keys []syshealth.OwnerKey)) {
 	entries, err := os.ReadDir(s.cfg.SessionsDir)
 	if err != nil {
@@ -92,6 +113,10 @@ func (s *Health) eachSessionRun(ping pingHolder, visit func(key string, meta Ses
 	c := &s.ownerCache
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	now := time.Now
+	if c.now != nil {
+		now = c.now
+	}
 	seen := map[string]bool{}
 	for _, e := range entries {
 		if !e.IsDir() {
@@ -104,17 +129,18 @@ func (s *Health) eachSessionRun(ping pingHolder, visit func(key string, meta Ses
 		}
 		key := fmt.Sprintf("%s#%d", e.Name(), meta.Run)
 		seen[key] = true
-		keys, ok := c.entries[key]
-		if !ok {
-			if keys, err = ping(dir); err != nil {
-				continue
-			}
+		last, ok := c.entries[key]
+		if !ok || !last.answers(meta.Exited, now()) {
+			last = ownerPing{at: now()}
+			last.keys, last.err = ping(dir)
 			if c.entries == nil {
-				c.entries = map[string][]syshealth.OwnerKey{}
+				c.entries = map[string]ownerPing{}
 			}
-			c.entries[key] = keys
+			c.entries[key] = last
 		}
-		visit(key, meta, keys)
+		if last.err == nil {
+			visit(key, meta, last.keys)
+		}
 	}
 	for key := range c.entries {
 		if !seen[key] {

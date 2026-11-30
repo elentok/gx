@@ -46,6 +46,9 @@ type SessionMeta struct {
 	Run    int
 	Name   string
 	Ticket string
+	// Exited does not prove the holder is gone: a stop records the exit even
+	// when it could not reach one.
+	Exited bool
 }
 
 // Sessions reads a session's meta from its directory. The root implements it

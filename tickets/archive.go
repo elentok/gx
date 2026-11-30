@@ -65,11 +65,11 @@ func LoadArchivedMeta(scratchDir string) ([]Epic, error) {
 	return loadEpics(ArchiveDir(scratchDir), loadEpicMeta)
 }
 
-var epicMetaCache = newStatCache(cloneEpicMeta)
+var epicMetaCache = NewStatCache(cloneEpicMeta)
 
 func loadEpicMeta(scratchDir, name string) Epic {
 	epicPath := filepath.Join(scratchDir, name)
-	return epicMetaCache.get(epicEntryPath(epicPath), func() Epic {
+	return epicMetaCache.Get(epicEntryPath(epicPath), func() Epic {
 		epic := Epic{Name: name, Path: epicPath}
 		loadEpicTicketMD(&epic)
 		return epic

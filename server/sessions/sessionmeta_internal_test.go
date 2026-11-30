@@ -2,9 +2,14 @@ package sessions
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/commandlist"
+	"github.com/elentok/gx/server/health"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -17,6 +22,59 @@ func TestUpdateSessionMeta_UnreadableMetaIsAnError(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("update of an unreadable meta = nil, want an error")
+	}
+}
+
+func TestSessionMetas_FollowsTheFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	metas := NewSessionMetas()
+	write := func(meta Meta) {
+		t.Helper()
+		if err := WriteMeta(dir, meta); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func(want health.SessionMeta) {
+		t.Helper()
+		got, err := metas.Meta(dir)
+		if err != nil || got != want {
+			t.Errorf("Meta = %+v, %v, want %+v", got, err, want)
+		}
+	}
+
+	write(Meta{Run: 1, Name: "one"})
+	read(health.SessionMeta{Run: 1, Name: "one"})
+	// Same size, written right after the read.
+	write(Meta{Run: 2, Name: "two"})
+	read(health.SessionMeta{Run: 2, Name: "two"})
+	write(Meta{Run: 2, Name: "two", Status: wire.SessionStatus{State: wire.SessionExited}})
+	read(health.SessionMeta{Run: 2, Name: "two", Exited: true})
+
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := metas.Meta(dir); err == nil {
+		t.Errorf("Meta of a removed dir = %+v, want an error", got)
+	}
+}
+
+func TestSessionMetas_DoesNotReReadAnUnchangedOldFile(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	metas := NewSessionMetas()
+	old := time.Now().Add(-time.Hour)
+	// The rewrite keeps size and mtime, so only a re-read could see it.
+	for _, name := range []string{"one", "two"} {
+		if err := WriteMeta(dir, Meta{Name: name}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(filepath.Join(dir, sessionMetaFile), old, old); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := metas.Meta(dir); err != nil || got.Name != "one" {
+			t.Errorf("after writing %q: Meta = %+v, %v, want name %q", name, got, err, "one")
+		}
 	}
 }
 

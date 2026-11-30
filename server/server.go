@@ -515,7 +515,7 @@ func New(cfg Config) (*Server, error) {
 			ProcessShareWindow: cfg.ProcessShareWindow, ProcessCutoff: cfg.ProcessCutoff, ProcessWaitCap: cfg.ProcessWaitCap,
 		},
 		Settings: &s.settings, Projects: s.projects, Events: events, Disks: s.disks, OneOffs: s.oneOffs,
-		Registry: s.registry, Harness: s.harness, Sessions: sessions.SessionMetas{}, Log: log,
+		Registry: s.registry, Harness: s.harness, Sessions: sessions.NewSessionMetas(), Log: log,
 		Stopper: s.budget.Stopper, Notifier: cfg.Notifier,
 	})
 	s.limits = limits.New(limits.Deps{
