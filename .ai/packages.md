@@ -226,5 +226,6 @@ New knob or scenario: `.ai/fixture-knobs.md`.
 
 - `sizeguard/`: test-only limits on package, file and type size (see "File size" in `index.md`)
 - `envguard/`, `playwrightguard/`: test-only guards on process-env use and the Playwright flow budget
+- `adrguard/`: test-only guard that fails when two files in `docs/adr/` share a number
 
 Run `go list ./...` for the full list.

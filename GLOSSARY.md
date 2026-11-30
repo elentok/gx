@@ -1144,7 +1144,7 @@ spool: when the server is down the submit is refused, never queued for later. Se
 
 **Aged-out one-off** — a One-off finished for more than 30 days. It leaves the indexed `one-offs`
 epic for the folder of the month it was created, keeps its address, and can still be found and
-opened. See ADR 0051. _Avoid_: archived one-off.
+opened. See ADR 0053. _Avoid_: archived one-off.
 
 **Dedupe key** — the key (`--unique <key>`; with `--file`, by default the file's absolute,
 symlink-resolved path; `--no-unique` opts out; a plain prompt has none) that refuses a live

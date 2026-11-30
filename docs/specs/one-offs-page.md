@@ -14,7 +14,7 @@ above the design chat.
 - A Map page renders the whole map with its images. "View map" opens it from every menu of a Design
   and of its implementation epic.
 - A one-off keeps one number and one epic for life. A finished one-off stays in `one-offs` for 30
-  days, then ages out into a folder for the month it was created (ADR 0051). Its address keeps
+  days, then ages out into a folder for the month it was created (ADR 0053). Its address keeps
   working.
 
 ## User Stories
