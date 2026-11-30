@@ -30,6 +30,17 @@ func (b *batchProcs) set(pid int, start string) {
 	}
 }
 
+func TestParseStartTimes_KeepsThePaddedSingleDigitDay(t *testing.T) {
+	got, err := parseStartTimes("   12 Tue Dec  1 07:33:28 2026    \n  345 Mon Nov  9 07:33:28 2026\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[int]string{12: "Tue Dec  1 07:33:28 2026", 345: "Mon Nov  9 07:33:28 2026"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("parseStartTimes = %#v, want %#v", got, want)
+	}
+}
+
 func TestExitWatcher_OnePollerClosesOnlyTheGoneOrReusedHolders(t *testing.T) {
 	procs := &batchProcs{starts: map[int]string{1: "a", 2: "b", 3: "c"}}
 	var w ExitWatcher

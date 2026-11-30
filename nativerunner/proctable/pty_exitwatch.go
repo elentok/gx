@@ -37,17 +37,23 @@ func (psTable) StartTimes(pids []int) (map[int]string, error) {
 	if err != nil && !errors.As(err, &exit) {
 		return nil, err
 	}
+	return parseStartTimes(string(out))
+}
+
+func parseStartTimes(out string) (map[int]string, error) {
 	starts := map[int]string{}
-	for line := range strings.SplitSeq(string(out), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) < 2 {
+	for line := range strings.SplitSeq(out, "\n") {
+		// Cut only the pid off: the start time must stay byte for byte what
+		// Lookup returns, including the padding of a single-digit day.
+		first, start, found := strings.Cut(strings.TrimSpace(line), " ")
+		if !found {
 			continue
 		}
-		pid, err := strconv.Atoi(fields[0])
+		pid, err := strconv.Atoi(first)
 		if err != nil {
 			return nil, fmt.Errorf("ps output %q has no pid", line)
 		}
-		starts[pid] = strings.Join(fields[1:], " ")
+		starts[pid] = strings.TrimSpace(start)
 	}
 	return starts, nil
 }
