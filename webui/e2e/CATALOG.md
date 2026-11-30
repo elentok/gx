@@ -693,8 +693,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - at 390px an item outside the active workspace opens through the switcher, a tap outside a menu closes it and Move
     swaps in place with a Back row;
   - a chat row's menu (Rename opens the popup, which fits the 390px screen with no sideways scroll, and renames the row
-    and `gx agents list`; Stop; renaming the Exited chat works in gx only; Remove confirms in an `alertdialog` popover,
-    removing the open chat leaves its page);
+    and `gx agents list`; Stop asks to confirm in an `alertdialog`; renaming the Exited chat works in gx only; Remove
+    confirms in an `alertdialog` popover, removing the open chat leaves its page);
   - a CLI rename reaches the sidebar through visibilitychange and pageshow with the stream blocked;
   - focus after a real menu closes ("+ New" then New workspace…, the switcher's New workspace…, New chat focuses Title
     at 1280px and New workspace Title; at 390px New chat and New workspace leave the panel focused);

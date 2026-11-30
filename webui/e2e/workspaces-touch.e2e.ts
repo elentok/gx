@@ -135,7 +135,7 @@ test("Workspaces touch", async ({ page, start }) => {
   await expect(prompt).toBeVisible()
   await expect(prompt).not.toBeFocused()
 
-  // The chat row's "..." menu: Stop ends the live session, Remove confirms and deletes it, and removing the open chat leaves its page.
+  // The chat row's "..." menu: Stop confirms and ends the live session, Remove confirms and deletes it, and removing the open chat leaves its page.
   const chatId = page.url().split("/agents/")[1]
   // A rename re-sorts the rows, so the row is found by its id and not by its place.
   const ownRow = sidebar.locator(`a[href$="/agents/${chatId}"]`)
@@ -169,6 +169,8 @@ test("Workspaces touch", async ({ page, start }) => {
   await expect.poll(() => fx.cli("agents", "list")).toContain("touch-renamed")
   await chatMenu().click()
   await page.getByRole("menuitem", nav("Stop")).click()
+  await expect(page.getByRole("alertdialog")).toBeVisible()
+  await page.getByRole("alertdialog").getByRole("button", { name: /^Stop/ }).click()
   await expect(ownRow).toContainText("Exited")
   // An Exited chat renames in gx only: the verb succeeds and no session is touched.
   await renameFromMenu("touch-exited")
