@@ -105,8 +105,9 @@ cost tracking, and the `CONTEXT.md` → `GLOSSARY.md` rename.
     a conflict's own agent is read too.
 24. As the gx-evolve agent, I want at most 8 deep-read subagents (a config value), picked by
     severity, so that a bad epic does not blow up the retro's cost.
-25. As the gx-evolve agent, I want the code-review ticket and its fix tickets always read, so that
-    planning gaps the review exposed reach the retro.
+25. As the gx-evolve agent, I want the code-review ticket always read and counted toward the cap,
+    and its fix tickets read only when flagged, so that planning gaps the review exposed reach the
+    retro without unflagged tickets crowding out flagged ones.
 26. As the gx-evolve agent, I want flagged tickets past the cap still shown as table rows in the
     join, so that nothing flagged disappears.
 27. As the gx-evolve agent, I want to group findings by symptom across tickets, so that one cause
@@ -482,10 +483,12 @@ works with it, like gx-one-off). Never edits code. Steps:
 1. Validate and read its own ticket; resolve the target epic.
 2. Run `gx evolve inputs <epic>` directly (no subagent). Never read transcripts in the main session.
 3. **Deep reads:** one subagent per flagged ticket, up to the cap, by severity, `model: "sonnet"`.
-   The code-review ticket and its fix tickets are always read; a conflict-hit ticket's
+   The code-review ticket is always read and counts toward the cap. Its fix tickets are read only
+   when flagged, ranked by severity like any other flagged ticket. A conflict-hit ticket's
    conflict-resolution session is read too. Each gets its digested transcript and events, and
-   reports findings in under 500 words. Unflagged tickets are never read. "Wrong approach then
-   redo" and human interventions are found inside transcripts; they are not flags.
+   reports findings in under 500 words. Unflagged tickets are never read, with the code-review
+   ticket as the only exception. "Wrong approach then redo" and human interventions are found
+   inside transcripts; they are not flags.
 4. **Join** findings by symptom across tickets. Flagged tickets past the cap appear as table rows.
 5. **Consultant triage:** one read-only `model: "opus"` subagent, as in gx-code-review. It gets the
    joined findings plus the titles and Problem lines of each target `follow-ups` epic, its

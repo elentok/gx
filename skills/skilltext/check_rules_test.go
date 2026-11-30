@@ -217,6 +217,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`design-session`", "`many-rounds`", "share the deep-read cap", "by rounds",
 			"### Map flags", "`map flags:`", "`map_flags`", `gx tickets section <project:epic> "Review findings"`,
 			`gx tickets section <project:epic> "Re-review findings"`,
+			"**never** read, with one exception: the epic's `code-review` ticket", "counts toward the cap",
+			"A code-review fix ticket is read only when flagged",
 		}},
 		{"index", "../.ai/index.md", []string{"Verify with `gx check` in the foreground, unpiped", "## Shell is zsh", "${=var}"}},
 		{"index ticket reads", "../.ai/index.md", []string{
@@ -252,6 +254,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 			"gx tickets epic add <project:epic> --kind loop --status draft",
 			"gx tickets add <epic-slug> --slug <slug> --type implement",
 		}},
+		{"evolve", "gx-evolve/SKILL.md", []string{"and its fix tickets"}},
 		{"verify", "gx-verify/SKILL.md", []string{"## Check Table"}},
 		{"merge", "gx-merge/SKILL.md", []string{
 			"touches neither the test file", "Any other branch-fault test", "Small test drift", "10 lines or fewer",

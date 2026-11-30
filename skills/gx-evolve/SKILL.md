@@ -42,12 +42,14 @@ A session reported `missing` is a gap, not a clean run — say so in the finding
 
 ## 3. Deep-read the flagged tickets
 
-Pick tickets from the flag table. A ticket with no flags is **never** read.
+Pick tickets from the flag table. A ticket with no flags is **never** read, with one exception: the
+epic's `code-review` ticket.
 
-- **Always**: the epic's `code-review` ticket and its fix tickets, and, for a conflict-hit ticket,
-  its conflict-resolution session.
+- **Always**: the `code-review` ticket. It counts toward the cap.
 - **Then by severity** (paused-repair/paused-answer > conflict > overrun > the rest) until you reach the cap:
-  `gx config get evolve.deep-read-cap` prints the effective cap.
+  `gx config get evolve.deep-read-cap` prints the effective cap. A code-review fix ticket is read only
+  when flagged, ranked like any other flagged ticket.
+- For a conflict-hit ticket you pick, read its conflict-resolution session too.
 - Tickets flagged past the cap are not read; they appear as rows in step 4.
 - **A map**: its rows carry only the flags `spec-round-cap`, `many-rounds` and `huh-cluster`,
   never queue flags. Besides its tickets it has one `design-session`
