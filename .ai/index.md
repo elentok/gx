@@ -239,10 +239,12 @@ There is no `internal/` directory. Top-level packages live at the repo root:
   grilling (imports `limits`; the root implements `MapEpics`; `WebShare` lives here for the epic
   detail);
   `server/sessions/chat/` holds the session chat: the `Chat` (reads, failure banner), its `Poll`,
-  `Routes()`, the transcript path and file caches
-  (`TranscriptPaths`, `FileCache`, `AuthFailures`), the parsed-chat `Cache`, the
+  `Routes()`, the parsed-chat `Cache`, the
   run-end parser, `ContinueAction` and `AcceptsKeys`. It reaches the sessions through the
   `Source` interface (the root implements it as `chatSource`); its tests use a fake `Source`;
+  `server/sessions/chat/filecache/` holds the transcript path and file caches
+  (`TranscriptPaths`, `FileCache`, `AuthFailures`, `DefaultTranscriptMissTTL`; it must not
+  import `chat`);
   `server/sessions/chat/livereads/` holds the session reads the chat core never calls back into
   (`Reads` and its `Routes()`: the command list, the screen and the permission dialog; also the
   live holder dial `DialLive`, `QueueAgentRefusal`, `TicketPtyDir` and `ConversationUsage`; it

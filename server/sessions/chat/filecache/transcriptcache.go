@@ -1,7 +1,6 @@
-// Package chat holds the parts of the session chat that need no Server: the
-// transcript path and file caches, the parsed-chat cache, and the round and
-// run-end parsers.
-package chat
+// Package filecache remembers where each conversation's transcript is and what
+// was computed from a file.
+package filecache
 
 import (
 	"os"

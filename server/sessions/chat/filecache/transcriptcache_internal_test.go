@@ -1,4 +1,4 @@
-package chat
+package filecache
 
 import (
 	"os"

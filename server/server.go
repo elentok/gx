@@ -53,6 +53,7 @@ import (
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/sessions/fixagent"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
@@ -247,7 +248,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.TurnSettleTimeout = sessprompt.DefaultTurnSettleTimeout
 	}
 	if cfg.TranscriptMissTTL == 0 {
-		cfg.TranscriptMissTTL = chat.DefaultTranscriptMissTTL
+		cfg.TranscriptMissTTL = filecache.DefaultTranscriptMissTTL
 	}
 	if cfg.SessionsDir == "" {
 		data, err := config.DataDir()

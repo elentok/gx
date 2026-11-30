@@ -1,3 +1,5 @@
+// Package chat holds the parts of the session chat that need no Server: the
+// transcript reads, the parsed-chat cache and the run-end parser.
 package chat
 
 import (
@@ -6,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -99,35 +102,35 @@ type Chat struct {
 	// chats caches parsed session chats by transcript file.
 	chats Cache
 	// transcripts caches where each conversation's transcript is.
-	transcripts TranscriptPaths
+	transcripts filecache.TranscriptPaths
 	// authFailures caches whether each transcript ends in an auth error.
-	authFailures AuthFailures
+	authFailures filecache.AuthFailures
 	// reportedUsage caches each transcript's newest reply model and context usage.
-	reportedUsage FileCache[transcript.Usage]
+	reportedUsage filecache.FileCache[transcript.Usage]
 	// codexTurns caches the model and effort on each rollout's newest turn.
-	codexTurns FileCache[codexsession.TurnModel]
+	codexTurns filecache.FileCache[codexsession.TurnModel]
 	// codexContext caches the context tokens of each rollout's newest token_count.
-	codexContext FileCache[int]
+	codexContext filecache.FileCache[int]
 	// codexQuestions caches the open question tool call of each rollout.
-	codexQuestions FileCache[codexQuestionRead]
+	codexQuestions filecache.FileCache[codexQuestionRead]
 	// askLogs caches the open AskUserQuestion calls of each Claude transcript.
-	askLogs FileCache[[]loggedQuestion]
+	askLogs filecache.FileCache[[]loggedQuestion]
 	// previews are the log watches of preview cards that lack log data.
 	previews previewWatches
 	// shellOutputs caches each Claude shell's output file details.
-	shellOutputs FileCache[ShellOutput]
+	shellOutputs filecache.FileCache[ShellOutput]
 	// subagentFiles caches each Claude subagent transcript's details.
-	subagentFiles FileCache[transcript.SubagentDetails]
+	subagentFiles filecache.FileCache[transcript.SubagentDetails]
 	// subagentTasks caches the task records of each subagent file, which
 	// hold the calls of a nested subagent.
-	subagentTasks FileCache[[]transcript.TaskRecord]
+	subagentTasks filecache.FileCache[[]transcript.TaskRecord]
 	// subagentMetas caches each subagent sidecar; subagentScans maps call ids to agent ids per directory.
-	subagentMetas FileCache[subagentMeta]
+	subagentMetas filecache.FileCache[subagentMeta]
 	subagentScans subagentScan
 	// subagentPages caches each Claude subagent file as the chat of its page.
 	subagentPages Cache
 	// codexChildren caches each Codex subagent rollout's details.
-	codexChildren FileCache[codexChild]
+	codexChildren filecache.FileCache[codexChild]
 	// reads replaces the enrichers' file readers; tests count reads with them.
 	reads taskReads
 	// rolloutPath replaces codexsession.RolloutPathIn; tests count lookups with it.

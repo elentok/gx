@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/commandlist"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -30,8 +31,8 @@ type Reads struct {
 	// commandLists caches the harnesses' command lists.
 	commandLists *commandlist.Cache
 	// claudeTotals and codexTotals cache cumulative usage for the composer popover.
-	claudeTotals chat.FileCache[metrics.TranscriptFileUsage]
-	codexTotals  chat.FileCache[codexsession.ContextUsage]
+	claudeTotals filecache.FileCache[metrics.TranscriptFileUsage]
+	codexTotals  filecache.FileCache[codexsession.ContextUsage]
 }
 
 // New builds a Reads.

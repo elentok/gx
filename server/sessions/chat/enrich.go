@@ -1,6 +1,9 @@
 package chat
 
-import "github.com/elentok/gx/transcript"
+import (
+	"github.com/elentok/gx/server/sessions/chat/filecache"
+	"github.com/elentok/gx/transcript"
+)
 
 // taskReads replaces the per-file readers of the task enrichers. Tests count
 // reads with them; nil means the real reader.
@@ -16,7 +19,7 @@ type taskReads struct {
 
 // enrichSpec says how one kind of record picks its file and takes the details.
 type enrichSpec[T comparable] struct {
-	cache   *FileCache[T]
+	cache   *filecache.FileCache[T]
 	compute func(path string) (T, error)
 	// path is the file of r, or false when r takes no details.
 	path func(r transcript.TaskRecord) (string, bool)
