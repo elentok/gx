@@ -179,6 +179,36 @@ func TestSessionPrompt_ASlashCommandThatStartsNoTurnRaisesNothing(t *testing.T) 
 	}
 }
 
+func TestSessionPrompt_SlashCommandOutputPublishesChatChangedWithNoTurn(t *testing.T) {
+	t.Parallel()
+	f := startPromptSession(t)
+	if res := f.prompt(t, "/cost"); res.Refused {
+		t.Fatalf("prompt = %+v", res)
+	}
+	waitForSubmitted(t, f.conv, strconv.Quote("/cost")+"\n")
+	// The program fake writes no transcript, so the test writes claude's line.
+	const out = "Total cost: $0.01"
+	writeTranscript(t, f.transcript,
+		`{"type":"user","uuid":"u1","timestamp":"2026-01-01T10:00:00Z","message":{"role":"user","content":"<local-command-stdout>`+out+`</local-command-stdout>"}}`)
+	timeout := time.After(10 * time.Second)
+	for {
+		select {
+		case ev := <-f.evs:
+			if ev.Type != wire.EventSessionChatChanged || ev.Address != f.id {
+				continue
+			}
+			if data, err := os.ReadFile(f.transcript); err == nil && strings.Contains(string(data), out) {
+				if st := sessionSnapshotOf(t, f.designsFixture, f.id).Status.State; st != wire.SessionIdle {
+					t.Errorf("state = %s, want idle: no turn", st)
+				}
+				return
+			}
+		case <-timeout:
+			t.Fatalf("no %s event with the command output in the transcript", wire.EventSessionChatChanged)
+		}
+	}
+}
+
 func TestSessionPrompt_NotIdle(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)

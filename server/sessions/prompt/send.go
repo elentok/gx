@@ -19,6 +19,9 @@ import (
 // which Codex draws on screen and never writes to the rollout.
 const codexSlashWatch = 2 * time.Second
 
+// slashOutputWindow bounds the transcript watch for a slash command's output.
+const slashOutputWindow = time.Minute
+
 // sendSettle is how long a chat send waits for its turn before it checks that the Enter landed.
 const sendSettle = 3 * time.Second
 

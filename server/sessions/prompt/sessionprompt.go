@@ -135,6 +135,10 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 			}
 			saveSent(p.history, p.log, meta, saved, imgs.paths)
 		}
+		if strings.HasPrefix(text, "/") {
+			// Before the send, so the baseline cannot already hold fast output.
+			p.sessions.Watches.Start(p.sessionChat.WatchOutput(dir, req.ID, slashOutputWindow))
+		}
 		p.sessions.Watches.Start(func() { p.sendPrompt(dir, text, imgs) })
 		if name, ok := renameCommandArg(text); ok {
 			// The harness renames itself, but a typed name never follows the

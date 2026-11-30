@@ -55,12 +55,6 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   // A toast that lies over Send takes the click, so a short timeout fails before the toast leaves.
   await expect(toasts(page).last()).toBeVisible()
   await sendButton(page).click({ timeout: 1_000 })
-  // A command that starts no turn changes no status, so no event reaches the open chat: leave and come back.
-  await expect
-    .poll(async () => ((await chatOf(fixture, cost.id)) as { messages: unknown[] }).messages.length)
-    .toBe(4)
-  await go(page, "#/agents")
-  await go(page, `#/agents/${cost.id}`)
   await expect(page.getByTestId("command-output")).toHaveText("total cost: $1.00")
   await expect(page.getByText("/cost", { exact: true })).toBeVisible()
   expect(countOf(await fixture.input(costConv), "/cost")).toBe(1)

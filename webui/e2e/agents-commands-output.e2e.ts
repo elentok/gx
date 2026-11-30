@@ -23,12 +23,6 @@ const infoOf = async (fixture: Fixture, id: string) =>
 
 const output = (page: Page) => page.getByTestId("command-output")
 
-/** A command that starts no turn changes no status, so no event reaches the open chat: leave and come back. */
-async function reopen(page: Page, hash: string) {
-  await go(page, "#/agents")
-  await go(page, hash)
-}
-
 /** The Note box of a design page, opened when closed. */
 async function designBox(page: Page) {
   const box = messageBox(page)
@@ -65,8 +59,6 @@ test("155. Command output in the chat, cut at 12 lines", async ({ page, start })
   })
   await messageBox(page).fill("/cost")
   await sendButton(page).click()
-  await expect.poll(async () => (await chatOf(fixture, idle.id)).messages.length).toBe(4)
-  await reopen(page, `#/agents/${idle.id}`)
 
   // The pill, then the block cut at 12 lines with a way to the rest.
   await expect(page.getByText("/cost", { exact: true })).toBeVisible()
@@ -94,8 +86,6 @@ test("155. Command output in the chat, cut at 12 lines", async ({ page, start })
     await fixture.controlClaude(conv, { action: "commandoutput", message })
     await messageBox(page).fill(command)
     await sendButton(page).click()
-    await expect.poll(() => fixture.cli("agents", "chat", idle.id)).toContain(command)
-    await reopen(page, `#/agents/${idle.id}`)
     await expect(page.getByText(command, { exact: true })).toBeVisible()
     await expect(output(page)).toHaveCount(0)
     await expect(page.getByText(/Caveat|Compacted/)).toHaveCount(0)
@@ -106,8 +96,6 @@ test("155. Command output in the chat, cut at 12 lines", async ({ page, start })
   await go(page, `#/agents/${codex.id}`)
   await messageBox(page).fill("/status")
   await sendButton(page).click()
-  await expect.poll(() => fixture.cli("agents", "chat", codex.id)).toContain("/status")
-  await reopen(page, `#/agents/${codex.id}`)
   await expect(page.getByText("/status", { exact: true })).toBeVisible()
   await expect(output(page)).toHaveCount(0)
 
@@ -146,12 +134,8 @@ test("155. Command output in the chat, design page; 159. /exit, design page", as
     action: "commandoutput",
     message: rows.map((r) => `${ESC}[2m${r}${ESC}[0m`).join("\n"),
   })
-  const before = (await chatOf(fixture, design.id)).messages.length
   await (await designBox(page)).fill("/cost")
   await page.getByRole("button", { name: "Send", exact: true }).click()
-  await expect.poll(async () => (await chatOf(fixture, design.id)).messages.length).toBe(before + 2)
-  await go(page, "#/agents")
-  await go(page, "#/d/demo:design-auto")
 
   await expect(page.getByText("/cost", { exact: true })).toBeVisible()
   await expect(output(page)).toContainText("design-row-12")

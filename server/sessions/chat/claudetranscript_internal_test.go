@@ -161,6 +161,35 @@ func TestPoll_PublishesOnTranscriptGrowth(t *testing.T) {
 	}
 }
 
+func TestWatchOutput_EndsAfterItsWindowOrAtServerStop(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		window time.Duration
+		stop   bool
+	}{
+		"window":      {window: 20 * time.Millisecond},
+		"server stop": {window: time.Hour, stop: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newClaudeFixture(t)
+			c := claudeChat(f.src, f.config)
+			c.cfg.ChatPollInterval = 5 * time.Millisecond
+			done := make(chan struct{})
+			watch := c.WatchOutput("dir", "s1", tc.window)
+			go func() { watch(); close(done) }()
+			if tc.stop {
+				close(f.src.stopped)
+			}
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the watch did not end")
+			}
+		})
+	}
+}
+
 // The page loads the chat when the turn starts, so a write between that load and
 // the first tick must still publish, also the one that creates the transcript.
 func TestPoll_PublishesAWriteBeforeTheFirstTick(t *testing.T) {

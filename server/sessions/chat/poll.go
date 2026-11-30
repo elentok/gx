@@ -33,8 +33,7 @@ func (p *Poll) SetActive(active bool) {
 		p.stop, p.done = make(chan struct{}), make(chan struct{})
 		// The baseline is taken here, not at the first tick: the page loads the
 		// chat when the turn starts, and growth after that load is news.
-		path := p.transcript()
-		go p.run(p.stop, p.done, path, sizeOf(path))
+		go p.run(p.stop, p.done, p.mark())
 	case !active && p.stop != nil:
 		p.halt()
 	}
@@ -55,6 +54,41 @@ func (p *Poll) halt() {
 	p.stop, p.done = nil, nil
 }
 
+// WatchOutput takes the transcript baseline now and returns the watch to run. It
+// publishes EventSessionChatChanged for each transcript change until window ends
+// or the server stops. It is for a command that starts no turn, so no Poll sees
+// its output.
+func (c *Chat) WatchOutput(dir, id string, window time.Duration) func() {
+	p := c.NewPoll(dir, id)
+	mark := p.mark()
+	return func() {
+		expired := time.After(window)
+		ticker := time.NewTicker(c.cfg.ChatPollInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-expired:
+				return
+			case <-c.src.Stopped():
+				return
+			case <-ticker.C:
+				mark = p.publishChange(mark)
+			}
+		}
+	}
+}
+
+// transcriptMark is the transcript as last seen; size is -1 when it cannot be read.
+type transcriptMark struct {
+	path string
+	size int64
+}
+
+func (p *Poll) mark() transcriptMark {
+	path := p.transcript()
+	return transcriptMark{path, sizeOf(path)}
+}
+
 // sizeOf is the file's size, or -1 when it cannot be read.
 func sizeOf(path string) int64 {
 	info, err := os.Stat(path)
@@ -64,7 +98,23 @@ func sizeOf(path string) int64 {
 	return info.Size()
 }
 
-func (p *Poll) run(stop <-chan struct{}, done chan<- struct{}, path string, size int64) {
+// publishChange publishes when the transcript differs from last, and returns
+// what to compare with next.
+func (p *Poll) publishChange(last transcriptMark) transcriptMark {
+	// /clear starts a new conversation with a new transcript, so the path is
+	// resolved every time. A moved path is a change the page must refetch for:
+	// its last-message id belongs to the old file. A transcript that appears
+	// is news too.
+	cur := p.mark()
+	// An unreadable file at the same path keeps the last size.
+	if cur.path == last.path && (cur.size < 0 || cur.size == last.size) {
+		return last
+	}
+	p.c.src.Publish(wire.EventSessionChatChanged, p.id)
+	return cur
+}
+
+func (p *Poll) run(stop <-chan struct{}, done chan<- struct{}, mark transcriptMark) {
 	defer close(done)
 	ticker := time.NewTicker(p.c.cfg.ChatPollInterval)
 	defer ticker.Stop()
@@ -79,18 +129,7 @@ func (p *Poll) run(stop <-chan struct{}, done chan<- struct{}, path string, size
 		// A stall is only time passing, so no status change reports it.
 		p.c.src.NoteFailure(p.id)
 		p.c.src.NoteCards(p.id)
-		// /clear starts a new conversation with a new transcript, so the path is
-		// resolved every tick. A moved path is a change the page must refetch for:
-		// its last-message id belongs to the old file. A transcript that appears
-		// is news too.
-		cur := p.transcript()
-		cursize := sizeOf(cur)
-		// An unreadable file at the same path keeps the last size.
-		if cur == path && (cursize < 0 || cursize == size) {
-			continue
-		}
-		path, size = cur, cursize
-		p.c.src.Publish(wire.EventSessionChatChanged, p.id)
+		mark = p.publishChange(mark)
 	}
 }
 
