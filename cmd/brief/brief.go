@@ -77,9 +77,10 @@ go-build and go-vet print one line when clean and group errors by file.
 web-build runs make web-build at the git root and takes no arguments: one line
 on a pass, only the errors on a failure.
 playwright needs -C webui:
-it adds -c e2e/playwright.config.ts, uses the line reporter and runs
-make web-build only when webui/dist/index.html is missing. Bare numbers after
-the test file select flows (playwright disk.e2e.ts 76 77); -g is passed through.
+it adds -c e2e/playwright.config.ts and uses the line reporter. brief builds a
+missing webui/dist (make web-build), and the e2e global setup rebuilds a stale
+one. Bare numbers after the test file select flows (playwright disk.e2e.ts 76
+77); -g is passed through.
 
 conflicts names the commit an in-progress merge or rebase stopped on, lists the
 unmerged files and prints each conflict hunk (ours, base, theirs) with line

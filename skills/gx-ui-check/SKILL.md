@@ -27,16 +27,16 @@ retry with the sandbox disabled on your own.
 
 ## 1. Build and start a scenario
 
-One command builds and starts the scenario, from the repo root. The `gx` binary embeds
-`webui/dist`; without it the page shows "This build has no web UI". Build the UI first when
-`webui/dist/index.html` is missing:
+Build, then start the scenario, from the repo root. The `gx` binary embeds `webui/dist`; without
+it the page shows "This build has no web UI", and with a stale one you check old UI. The fixture
+rebuilds neither. Always run `gx brief web-build` first, even when `webui/dist` exists:
 
 ```
-[ -f webui/dist/index.html ] || make web-build
+gx brief web-build
 go run ./testutil/gxfixture [--hold] <scenario>
 ```
 
-`make web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts. Never
+`gx brief web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts. Never
 run it in parallel with `gx brief go-test`: a racing build makes every package fail to build.
 
 - Do not run `go build` by hand. The fixture builds `gx` with `-tags gxfixture` (the `agents`

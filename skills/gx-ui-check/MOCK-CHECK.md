@@ -47,8 +47,9 @@ steps below cannot work. That is not a tool failure and not a question for a per
 2. Start the fixture scenario with [gx-ui-check](SKILL.md) (section 1), adding `--mock-dir "$mocks"`.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.
-   That includes its `make web-build` when `webui/dist/index.html` is missing. Sign in once with
-   `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). The fixture serves the mock directory over local http and reports the base URL as
+   That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
+   once with `go run ./testutil/gxfixture open <scenario|pid>` (SKILL.md section 2). The fixture
+   serves the mock directory over local http and reports the base URL as
    `mock_url`: open `<mock_url><NN>-<slug>.html`. `playwright-cli` blocks `file:` URLs, and the block
    is not to be lifted: never set `allowUnrestrictedFileAccess` or pass a `--config` for it. Never
    start `python3 -m http.server` yourself. Use `waitUntil: "domcontentloaded"` for a mock page

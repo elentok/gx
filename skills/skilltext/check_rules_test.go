@@ -26,7 +26,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"More than 10 failing tests", "## Many failures at once", "one grouped follow-up", "--workers=2",
 			"touches", "child tickets", "`gx tickets ask`", "verify ticket",
 		}},
-		{"ui-check build order and repo path", "gx-ui-check/SKILL.md", []string{"make web-build", "GXF_REPO"}},
+		{"ui-check build order and repo path", "gx-ui-check/SKILL.md", []string{
+			"Always run `gx brief web-build`", "`gx brief web-build` must finish before any Go test", "GXF_REPO",
+		}},
+		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
 		{"flake tickets test-health", "gx-flake-tickets.md", []string{"test-health", "seen again"}},
 		{"flake tickets in follow-up", "gx-follow-up/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
@@ -86,7 +89,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"index pnpm e2e refused", "../.ai/index.md", []string{
 			"`gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`",
 			"The guard refuses the `pnpm` form",
-			"only when `webui/dist/index.html` is missing, while `make web-e2e` always rebuilds",
+			"brief builds a missing `webui/dist`, and the e2e global setup rebuilds a stale one",
+			"Do not run `make web-build` before `gx brief playwright`",
+			"use `gx brief web-build` instead of an ad hoc `pnpm build`",
 		}},
 		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
 		{"merge branch faults", "gx-merge/SKILL.md", []string{
