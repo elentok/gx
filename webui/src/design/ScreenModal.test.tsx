@@ -153,12 +153,33 @@ test("a Queue agent that is not Blocked is offered no typing", () => {
 test.each([
   ["self", { type: "owner", self: true }, "Input: this client", false],
   ["another client", { type: "owner" }, "Input: another client", true],
-  ["gx", { type: "owner", gx: true }, "Input: gx is typing", true],
+  ["gx", { type: "owner", gx: true }, "Input: gx", true],
 ])("the indicator shows %s as owner; Take over only for non-owners", (_n, ev, text, canTake) => {
   const { emit } = open()
   emit(ev)
   expect(screen.getByText(text)).toBeTruthy()
-  expect(!!screen.queryByRole("button", { name: "Take over" })).toBe(canTake)
+  const button = screen.queryByRole<HTMLButtonElement>("button", { name: "Take over" })
+  expect(!!button).toBe(canTake)
+  expect(button?.disabled ?? false).toBe(false)
+  expect(screen.queryByText(/Take over when it is done/)).toBeNull()
+})
+
+test("while gx types, Take over is disabled with a visible reason", () => {
+  const { emit, takeOver } = open()
+  emit({ type: "owner", gx: true, held: true })
+  expect(screen.getByText("Input: gx is typing")).toBeTruthy()
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Take over" })
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText("gx is typing. Take over when it is done.")).toBeTruthy()
+  fireEvent.click(button)
+  expect(takeOver).not.toHaveBeenCalled()
+
+  emit({ type: "blocked" })
+  expect(screen.getByText("Your key was not sent: gx is typing.")).toBeTruthy()
+
+  emit({ type: "owner", gx: true })
+  expect(button.disabled).toBe(false)
+  expect(screen.queryByText(/Take over when it is done/)).toBeNull()
 })
 
 test("with three clients the owner sees no Take over, a non-owner sees one", () => {

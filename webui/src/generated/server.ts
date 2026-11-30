@@ -2915,15 +2915,16 @@ export const AttachEventBlocked = "blocked";
 export type AttachEvent = typeof AttachEventExit | typeof AttachEventOwner | typeof AttachEventBlocked;
 /**
  * SessionAttachEvent is one message of a web client's attach event stream. Code
- * belongs to an exit. Self and GX belong to an owner report: Self when this
- * client owns the input, GX when gx does (gx is typing), neither when another
- * client does.
+ * belongs to an exit. Self, GX and Held belong to an owner report: Self when
+ * this client owns the input, GX when gx does, neither when another client does.
+ * Held when gx is typing, so a take-over is ignored; it comes with GX.
  */
 export interface SessionAttachEvent {
   type: string;
   code?: number /* int */;
   self?: boolean;
   gx?: boolean;
+  held?: boolean;
 }
 export const PermissionKindPrompt = "prompt";
 export const PermissionKindPlan = "plan";

@@ -1,5 +1,6 @@
-import { renderHook } from "@testing-library/react"
+import { act, renderHook } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
+import type { SessionAttachEvent } from "../generated/server"
 import { useInputOwner, type SubscribeOwner, type TakeOver } from "./inputOwner"
 
 afterEach(() => {
@@ -25,6 +26,22 @@ test("two hook users in one tab share one client id", () => {
   const a = setup(true)
   const b = setup(true)
   expect(a.mock.calls[0][1]).toBe(b.mock.calls[0][1])
+})
+
+test.each([
+  [{ type: "owner", gx: true }, "gx"],
+  [{ type: "owner", gx: true, held: true }, "gx-typing"],
+])("the owner report %o reads as %s", (ev, owner) => {
+  let emit: (ev: SessionAttachEvent) => void = () => {}
+  const subscribe: SubscribeOwner = (_t, _c, onEvent) => {
+    emit = onEvent
+    return () => {}
+  }
+  const { result } = renderHook(() =>
+    useInputOwner({ target: "s-a", enabled: true, subscribe, takeOver }),
+  )
+  act(() => emit(ev))
+  expect(result.current.owner).toBe(owner)
 })
 
 test("a disabled hook opens no attach", () => {

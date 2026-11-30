@@ -111,7 +111,8 @@ func (v View) TerminalTitle(s wire.SessionInfo, titleStyle lipgloss.Style) strin
 }
 
 // ownerText is the input indicator: who owns the input, how a non-owner takes
-// it over, and a hint while a key of this client was blocked.
+// it over (not while gx types), and a hint while a key of this client was
+// blocked.
 func (v View) ownerText(a *Attachment) string {
 	takeOver := v.in.LeaderKey + " " + TakeOverKey + " to take over"
 	if a.blocked {
@@ -121,7 +122,12 @@ func (v View) ownerText(a *Attachment) string {
 	case OwnerSelf:
 		return "input: this client"
 	case OwnerGX:
-		return "input: gx · gx is typing · " + takeOver
+		return "input: gx · " + takeOver
+	case OwnerGXTyping:
+		if a.blocked {
+			return "input: gx is typing · blocked"
+		}
+		return "input: gx is typing"
 	case OwnerOther:
 		return "input: another client · " + takeOver
 	}

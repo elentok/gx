@@ -35,10 +35,12 @@ func TestAttach_IndicatorNamesTheOwner(t *testing.T) {
 	cases := map[string]struct {
 		owner      holder.AttachOwner
 		want, none string
+		hint       bool
 	}{
-		"self":    {holder.AttachOwner{Self: true}, "input: this client", "take over"},
-		"another": {holder.AttachOwner{}, "input: another client", "gx is typing"},
-		"gx":      {holder.AttachOwner{GX: true}, "gx is typing", "another client"},
+		"self":    {holder.AttachOwner{Self: true}, "input: this client", "take over", false},
+		"another": {holder.AttachOwner{}, "input: another client", "gx is typing", true},
+		"gx":      {holder.AttachOwner{GX: true}, "input: gx", "gx is typing", true},
+		"gx held": {holder.AttachOwner{GX: true, Held: true}, "gx is typing", "take over", false},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -48,8 +50,8 @@ func TestAttach_IndicatorNamesTheOwner(t *testing.T) {
 			if !strings.Contains(view, c.want) || strings.Contains(view, c.none) {
 				t.Fatalf("indicator wrong, want %q without %q:\n%s", c.want, c.none, view)
 			}
-			if name != "self" && !strings.Contains(view, "ctrl+a t to take") {
-				t.Fatalf("a non-owner shows no take-over hint:\n%s", view)
+			if got := strings.Contains(view, "ctrl+a t to take"); got != c.hint {
+				t.Fatalf("take-over hint shown = %v; want %v:\n%s", got, c.hint, view)
 			}
 		})
 	}
@@ -86,12 +88,12 @@ func TestAttach_BlockedKeyHintClearsOnTimeout(t *testing.T) {
 }
 
 func TestAttach_BlockedKeyHintShowsWhileGXTypes(t *testing.T) {
-	const hint = "input: gx · gx is typing · blocked, ctrl+a t to take over"
+	const hint = "input: gx is typing · blocked"
 	m, fa := wideAttach(t)
-	m = ownerReport(t, m, fa, holder.AttachOwner{GX: true})
+	m = ownerReport(t, m, fa, holder.AttachOwner{GX: true, Held: true})
 	m = holderMsg(t, m, fa, holder.AttachMessage{Type: holder.StreamBlocked})
-	if !strings.Contains(plainView(m), hint) {
-		t.Fatalf("no blocked hint:\n%s", plainView(m))
+	if view := plainView(m); !strings.Contains(view, hint) || strings.Contains(view, "take over") {
+		t.Fatalf("no blocked hint, or a take-over hint while gx types:\n%s", view)
 	}
 	m = update1(t, m, terminal.BlockedClearMsg{A: m.attach, Seq: 1})
 	if view := plainView(m); strings.Contains(view, "blocked") || !strings.Contains(view, "gx is typing") {

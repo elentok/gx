@@ -181,6 +181,7 @@ const (
 	ownerSelf    = `data: {"type":"owner","self":true}`
 	ownerOther   = `data: {"type":"owner"}`
 	ownerGX      = `data: {"type":"owner","gx":true}`
+	ownerGXHeld  = `data: {"type":"owner","gx":true,"held":true}`
 	blockedEvent = "event: blocked"
 )
 
@@ -201,8 +202,8 @@ func TestOwner_FollowsTypingTakeOverAndDetach(t *testing.T) {
 	if err := c.BatchBegin(); err != nil {
 		t.Fatal(err)
 	}
-	waitLine(t, a, ownerGX)
-	waitLine(t, b, ownerGX)
+	waitLine(t, a, ownerGXHeld)
+	waitLine(t, b, ownerGXHeld)
 	if err := c.BatchEnd(); err != nil {
 		t.Fatal(err)
 	}

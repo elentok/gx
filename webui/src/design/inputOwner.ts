@@ -10,13 +10,18 @@ import { randomId } from "../connection"
 import { useLatest } from "../hooks"
 import { readWrite } from "./open"
 
-export type InputOwner = "self" | "other" | "gx"
+/** `gx-typing` is gx holding the input: the holder then ignores a take-over. */
+export type InputOwner = "self" | "other" | "gx" | "gx-typing"
 
 export const OWNER_TEXT: Record<InputOwner, string> = {
   self: "Input: this client",
   other: "Input: another client",
-  gx: "Input: gx is typing",
+  gx: "Input: gx",
+  "gx-typing": "Input: gx is typing",
 }
+
+/** Why Take over is disabled. */
+export const TYPING_REASON = "gx is typing. Take over when it is done."
 
 /**
  * Opens the attach event stream for one client; returns the function that closes it. `enableTyping` says the
@@ -91,7 +96,7 @@ export function useInputOwner(opts: {
     if (!enabled) return
     const onEvent = (ev: SessionAttachEvent) => {
       if (ev.type === AttachEventOwner) {
-        setOwner(ev.self ? "self" : ev.gx ? "gx" : "other")
+        setOwner(ev.self ? "self" : ev.held ? "gx-typing" : ev.gx ? "gx" : "other")
         if (ev.self) clearHint()
       } else if (ev.type === AttachEventBlocked) {
         setBlocked(true)

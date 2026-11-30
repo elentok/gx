@@ -32,7 +32,7 @@ var batchTimeout = 15 * time.Second
 func (f *frameHub) holdLaunch() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.launchHold = true
+	f.changeLocked(func() { f.launchHold = true })
 }
 
 // beginBatch makes gx the owner until endBatch, remembering the owner to hand
@@ -41,11 +41,13 @@ func (f *frameHub) beginBatch() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if !f.batch {
-		f.batch = true
-		if f.owner != nil {
-			f.handBack = f.owner
-		}
-		f.setOwnerLocked(nil)
+		f.changeLocked(func() {
+			f.batch = true
+			if f.owner != nil {
+				f.handBack = f.owner
+			}
+			f.owner = nil
+		})
 	}
 	f.armBatchLocked()
 }
@@ -89,13 +91,17 @@ func (f *frameHub) endBatchLocked() error {
 		f.batchTimer = nil
 	}
 	f.batchGen++
-	f.batch, f.launchHold = false, false
 	c := f.handBack
 	f.handBack = nil
+	f.changeLocked(func() {
+		f.batch, f.launchHold = false, false
+		if c != nil {
+			f.owner = c
+		}
+	})
 	if c == nil {
 		return nil
 	}
-	f.setOwnerLocked(c)
 	return f.ownLocked(c)
 }
 
@@ -118,19 +124,26 @@ func (f *frameHub) isOwner(c *attachClient) bool {
 	return f.owner == c
 }
 
-// gxOwns reports whether no attach owns the session.
-func (f *frameHub) gxOwns() bool {
+// ownerReport is c's view of who owns the input.
+func (f *frameHub) ownerReport(c *attachClient) AttachOwner {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.owner == nil
+	return AttachOwner{Self: f.owner == c, GX: f.owner == nil, Held: f.held()}
 }
 
-// setOwnerLocked moves the owner, nil for gx, and tells every attach.
+// setOwnerLocked moves the owner, nil for gx.
 func (f *frameHub) setOwnerLocked(owner *attachClient) {
-	if f.owner == owner {
+	f.changeLocked(func() { f.owner = owner })
+}
+
+// changeLocked applies change, then tells every attach if the owner or the hold
+// moved.
+func (f *frameHub) changeLocked(change func()) {
+	owner, held := f.owner, f.held()
+	change()
+	if f.owner == owner && f.held() == held {
 		return
 	}
-	f.owner = owner
 	for s := range f.subs {
 		select {
 		case s.ownerChanged <- struct{}{}:

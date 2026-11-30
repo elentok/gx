@@ -105,6 +105,8 @@ const (
 	OwnerSelf
 	OwnerOther
 	OwnerGX
+	// OwnerGXTyping: gx owns and holds the input, so a take-over is ignored.
+	OwnerGXTyping
 )
 
 // BlockedHintTime is how long a blocked-key hint stays up.
@@ -254,6 +256,8 @@ func (a *Attachment) UpdateStream(msg AttachStreamMsg) (StreamResult, tea.Cmd) {
 		case o.Self:
 			a.owner = OwnerSelf
 			a.blocked = false
+		case o.Held:
+			a.owner = OwnerGXTyping
 		case o.GX:
 			a.owner = OwnerGX
 		default:

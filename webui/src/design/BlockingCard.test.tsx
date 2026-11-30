@@ -67,6 +67,20 @@ test("the draft card offers no Take over to the owner itself", () => {
   expect(screen.queryByRole("button", { name: "Take over" })).toBeNull()
 })
 
+test("while gx types, the draft card disables Take over and says why", () => {
+  const { emit } = open(BlockingDraft)
+  emit({ type: "owner", gx: true, held: true })
+  expect(screen.getByText("Input: gx is typing")).toBeTruthy()
+  const button = screen.getByRole<HTMLButtonElement>("button", { name: "Take over" })
+  expect(button.disabled).toBe(true)
+  expect(screen.getByText("gx is typing. Take over when it is done.")).toBeTruthy()
+
+  emit({ type: "owner", gx: true })
+  expect(screen.getByText("Input: gx")).toBeTruthy()
+  expect(button.disabled).toBe(false)
+  expect(screen.queryByText(/Take over when it is done/)).toBeNull()
+})
+
 test("the starting card names no owner and offers no Take over", () => {
   const { emit } = open(BlockingStarting)
   emit({ type: "owner" })

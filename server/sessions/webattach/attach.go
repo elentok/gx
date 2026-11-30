@@ -163,7 +163,7 @@ func (as *Attaches) read(k key, at *attach) {
 			}
 			return
 		case holder.StreamOwner:
-			at.emit(Event{Type: EventOwner, Self: m.Owner.Self, GX: m.Owner.GX})
+			at.emit(Event{Type: EventOwner, Self: m.Owner.Self, GX: m.Owner.GX, Held: m.Owner.Held})
 		case holder.StreamBlocked:
 			at.emit(Event{Type: EventBlocked})
 		}

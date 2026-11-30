@@ -49,7 +49,7 @@ const (
 	// attach that owns the session's input and size.
 	StreamTakeOver
 	// StreamOwner is the holder's AttachOwner report: sent first on an attach and
-	// again whenever the owner changes.
+	// again whenever the owner or the hold changes.
 	StreamOwner
 	// StreamBlocked tells a client its input was dropped because it does not own
 	// the session; the payload is an empty object.
@@ -184,9 +184,11 @@ type InputKey struct {
 
 // AttachOwner is StreamOwner's payload: Self when this attach owns the session,
 // GX when gx does (no attach owns it). Neither means another attach owns it.
+// Held when gx is typing, so a take-over is ignored; it comes with GX.
 type AttachOwner struct {
 	Self bool `json:"self,omitempty"`
 	GX   bool `json:"gx,omitempty"`
+	Held bool `json:"held,omitempty"`
 }
 
 // AttachResize is StreamResize's payload. The pty follows the size of the

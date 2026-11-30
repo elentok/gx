@@ -301,14 +301,15 @@ const (
 )
 
 // SessionAttachEvent is one message of a web client's attach event stream. Code
-// belongs to an exit. Self and GX belong to an owner report: Self when this
-// client owns the input, GX when gx does (gx is typing), neither when another
-// client does.
+// belongs to an exit. Self, GX and Held belong to an owner report: Self when
+// this client owns the input, GX when gx does, neither when another client does.
+// Held when gx is typing, so a take-over is ignored; it comes with GX.
 type SessionAttachEvent struct {
 	Type string `json:"type"`
 	Code int    `json:"code,omitempty"`
 	Self bool   `json:"self,omitempty"`
 	GX   bool   `json:"gx,omitempty"`
+	Held bool   `json:"held,omitempty"`
 }
 
 // Kinds of SessionPermissionResponse.

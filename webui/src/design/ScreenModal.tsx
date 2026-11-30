@@ -9,6 +9,7 @@ import { TextBox } from "../ui/text-box/TextBox"
 import { refusalText, useWrite } from "../useWrite"
 import {
   OWNER_TEXT,
+  TYPING_REASON,
   postTakeOver,
   tabClientId,
   subscribeOwner,
@@ -273,13 +274,24 @@ export function ScreenModal({
                 {OWNER_TEXT[input.owner]}
               </Text>
               {input.owner !== "self" && (
-                <Button emphasis="secondary" onClick={() => void input.takeOver()}>
+                <Button
+                  emphasis="secondary"
+                  disabled={input.owner === "gx-typing"}
+                  onClick={() => void input.takeOver()}
+                >
                   Take over
                 </Button>
               )}
+              {input.owner === "gx-typing" && (
+                <Text fontSize="xs" color="text.dim" m="0">
+                  {TYPING_REASON}
+                </Text>
+              )}
               {input.blocked && (
                 <Text fontSize="xs" color="tone.waiting.fg" m="0" role="status">
-                  Your key was not sent: another owner has the input. Take over to type.
+                  {input.owner === "gx-typing"
+                    ? "Your key was not sent: gx is typing."
+                    : "Your key was not sent: another owner has the input. Take over to type."}
                 </Text>
               )}
             </Box>

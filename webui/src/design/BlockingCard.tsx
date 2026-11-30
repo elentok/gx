@@ -10,6 +10,7 @@ import { Button } from "../ui/button/Button"
 import { refusalText, useWrite } from "../useWrite"
 import {
   OWNER_TEXT,
+  TYPING_REASON,
   postTakeOver,
   subscribeOwner,
   useInputOwner,
@@ -76,6 +77,11 @@ export function BlockingCard({
           {OWNER_TEXT[input.owner]}
         </Text>
       )}
+      {draft && input.owner === "gx-typing" && (
+        <Text fontSize="sm" color="text.muted">
+          {TYPING_REASON}
+        </Text>
+      )}
       {problem && <Text role="alert">{problem}</Text>}
       <Box display="flex" gap="2" flexWrap="wrap">
         <Button
@@ -86,7 +92,11 @@ export function BlockingCard({
           Retry
         </Button>
         {draft && input.owner && input.owner !== "self" && (
-          <Button emphasis="secondary" onClick={() => void input.takeOver()}>
+          <Button
+            emphasis="secondary"
+            disabled={input.owner === "gx-typing"}
+            onClick={() => void input.takeOver()}
+          >
             Take over
           </Button>
         )}

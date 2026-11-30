@@ -566,8 +566,7 @@ func (h *holderServer) attach(conn net.Conn, in *bufio.Reader) {
 		return
 	}
 	sendOwner := func() error {
-		owned := h.frames.isOwner(client)
-		return send(StreamOwner, AttachOwner{Self: owned, GX: !owned && h.frames.gxOwns()})
+		return send(StreamOwner, h.frames.ownerReport(client))
 	}
 	if sendOwner() != nil {
 		return

@@ -42,7 +42,7 @@ func TestBatch_TakesAndReturnsTheInput(t *testing.T) {
 	waitPTY(t, c, [2]int{100, 30})
 
 	begin(t, c)
-	wantOwner(t, a, holder.AttachOwner{GX: true})
+	wantOwner(t, a, holder.AttachOwner{GX: true, Held: true})
 	wantBlocked(t, a, 'x')
 	if err := c.SendKeys("g"); err != nil {
 		t.Fatal(err)
@@ -61,8 +61,11 @@ func TestBatch_TakesAndReturnsTheInput(t *testing.T) {
 func TestBatch_BatchHelperAlwaysEnds(t *testing.T) {
 	c := ownerHolder(t)
 	a, _ := attachOwned(t, c)
-	_ = c.Batch(func() error { return holder.ErrHolderDenyBusy })
-	wantOwner(t, a, holder.AttachOwner{GX: true})
+	_ = c.Batch(func() error {
+		// Read before the end, which the holder could merge into this report.
+		wantOwner(t, a, holder.AttachOwner{GX: true, Held: true})
+		return holder.ErrHolderDenyBusy
+	})
 	wantOwner(t, a, holder.AttachOwner{Self: true})
 }
 
@@ -75,7 +78,8 @@ func TestBatch_TakeOverDuringABatchIsIgnored(t *testing.T) {
 	waitPTY(t, c, [2]int{100, 30})
 
 	begin(t, c)
-	wantOwner(t, b, holder.AttachOwner{GX: true})
+	wantOwner(t, a, holder.AttachOwner{GX: true, Held: true})
+	wantOwner(t, b, holder.AttachOwner{GX: true, Held: true})
 	takeOver(t, b)
 	wantBlocked(t, b, 'x')
 	if _, st, _ := c.StyledScreenRead(); st.PTY != [2]int{100, 30} {
@@ -83,7 +87,6 @@ func TestBatch_TakeOverDuringABatchIsIgnored(t *testing.T) {
 	}
 
 	end(t, c)
-	wantOwner(t, a, holder.AttachOwner{GX: true})
 	wantOwner(t, a, holder.AttachOwner{Self: true})
 	wantOwner(t, b, holder.AttachOwner{})
 }
@@ -93,22 +96,38 @@ func TestBatch_PreviousOwnerDetachedLeavesGxOwning(t *testing.T) {
 	a, _ := attachOwned(t, c)
 	b, _ := attachOwned(t, c)
 	begin(t, c)
-	wantOwner(t, b, holder.AttachOwner{GX: true})
+	wantOwner(t, b, holder.AttachOwner{GX: true, Held: true})
 	_ = a.Close()
 	end(t, c)
-	// Nothing to report: gx still owns, and b stays blocked.
+	// The holder may see the end before a's close, and then reports a as the
+	// owner for a moment.
+	for waitMsg(t, b, holder.StreamOwner).Owner != (holder.AttachOwner{GX: true}) {
+	}
 	wantBlocked(t, b, 'x')
 	if screenHas(c, "x") {
 		t.Error("a non-owner's key reached the child")
 	}
 }
 
+func TestBatch_ReportsTheHoldWhileGxAlreadyOwns(t *testing.T) {
+	c := ownerHolder(t)
+	a, _ := attachOwned(t, c)
+	b, _ := attachOwned(t, c)
+	_ = a.Close()
+	wantOwner(t, b, holder.AttachOwner{GX: true})
+
+	begin(t, c)
+	wantOwner(t, b, holder.AttachOwner{GX: true, Held: true})
+	end(t, c)
+	wantOwner(t, b, holder.AttachOwner{GX: true})
+}
+
 func TestBatch_ClientAttachedDuringABatchOwnsAfterItAndSizesThen(t *testing.T) {
 	c := ownerHolder(t)
 	begin(t, c)
 	a, owner := attachOwned(t, c)
-	if !owner.GX {
-		t.Fatalf("attach during a batch owner report = %+v; want GX", owner)
+	if owner != (holder.AttachOwner{GX: true, Held: true}) {
+		t.Fatalf("attach during a batch owner report = %+v; want GX held", owner)
 	}
 	resize(t, a, 100, 30)
 	wantBlocked(t, a, 'x')
@@ -126,7 +145,7 @@ func TestBatch_AbnormalEndReleasesAfterTheTimeout(t *testing.T) {
 	c := ownerHolder(t)
 	a, _ := attachOwned(t, c)
 	begin(t, c)
-	wantOwner(t, a, holder.AttachOwner{GX: true})
+	wantOwner(t, a, holder.AttachOwner{GX: true, Held: true})
 	wantOwner(t, a, holder.AttachOwner{Self: true})
 }
 
@@ -136,7 +155,7 @@ func TestBatch_GxKeysRestartTheTimeout(t *testing.T) {
 	a, _ := attachOwned(t, c)
 	start := time.Now()
 	begin(t, c)
-	wantOwner(t, a, holder.AttachOwner{GX: true})
+	wantOwner(t, a, holder.AttachOwner{GX: true, Held: true})
 	last := start
 	for range 3 {
 		waitFor(t, "the gap between gx's keys", func() bool { return time.Since(last) >= 200*time.Millisecond })
@@ -181,8 +200,8 @@ func TestBatch_LaunchHoldBlocksAnEarlyClientUntilTheFirstBatchEnds(t *testing.T)
 	waitFor(t, "child ready", func() bool { return screenHas(c, "ready") })
 
 	a, owner := attachOwned(t, c)
-	if !owner.GX {
-		t.Fatalf("early attach owner report = %+v; want GX", owner)
+	if owner != (holder.AttachOwner{GX: true, Held: true}) {
+		t.Fatalf("early attach owner report = %+v; want GX held", owner)
 	}
 	resize(t, a, 100, 30)
 	takeOver(t, a)
