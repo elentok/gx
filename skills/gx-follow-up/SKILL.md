@@ -11,7 +11,7 @@ disable-model-invocation: false
 # gx Follow-up
 
 The one route for filing a follow-up, for a person and for every skill. The format (sections,
-`category`, `draft` + `research`, routing) lives in [gx-local-tracker.md](../gx-local-tracker.md)
+`category`, `draft` + `research`, routing) lives in [gx-tracker-follow-ups.md](../gx-tracker-follow-ups.md)
 "Follow-ups"; read it there, don't restate it here. This skill owns the procedure.
 
 Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
@@ -36,7 +36,7 @@ First match wins:
 
 1. The user or caller named the project.
 2. The finding is about gx tooling (skills, ralph-loop, the server, tickets, the TUI) → `gx`. Decide
-   with the tracker's routing test: would this still exist if the epic you were working in had never
+   with the [routing test](../gx-tracker-follow-ups.md#follow-ups): would this still exist if the epic you were working in had never
    been authored? If yes, it's tooling.
 3. The cwd is the gx repo → `gx`.
 4. Otherwise → the cwd's project.

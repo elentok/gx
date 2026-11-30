@@ -154,8 +154,8 @@ into the source checkout.
 Run `gx skills install --dev` from a gx checkout, including a nested directory or linked worktree.
 Each bundled skill directory is linked to its directory in that checkout. Its `SKILL.md` remains a
 real source file. The whole directory is visible, including supporting files outside the embedded
-bundle. Shared files `gx.md`, `gx-local-tracker.md` and `gx-failing-tests.md` are linked separately
-beside the skill directories.
+bundle. Shared files `gx.md`, `gx-local-tracker.md`, its role files (`gx-tracker-*.md`) and
+`gx-failing-tests.md` are linked separately beside the skill directories.
 
 Repeat installation from the same checkout leaves correct links untouched. Changing checkout or
 switching between copies and links requires explicit force. For example:
@@ -198,6 +198,12 @@ and records a warning naming the path and the `gx skills install` command needed
 skills/
   gx.md                — this file
   gx-local-tracker.md  — the shared local ticket tracker contract
+  gx-tracker-epics.md  — tracker role file: epics and moving tickets
+  gx-tracker-follow-ups.md — tracker role file: follow-ups and the Triage record
+  gx-tracker-forking.md — tracker role file: mid-flight forking
+  gx-tracker-maps.md   — tracker role file: map epics and wayfinding
+  gx-tracker-questions.md — tracker role file: the question block
+  gx-tracker-repair.md — tracker role file: repairing paused tickets
   gx-failing-tests.md  — the shared rule for sorting a failing test
   gx-flake-tickets.md  — the shared rule for writing flake and timeout tickets
   gx-handoff.md        — the shared rules for the brief that starts a Design or a fork

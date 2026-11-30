@@ -14,8 +14,8 @@ always gx's local tracker, and the destination is always a spec: this skill neve
 touches code. `<epic>` is `<project:epic>`, or a bare epic slug in the current project. A ticket
 address (`<project:epic/NN>`, or `<epic/NN>`) names the epic plus one map ticket to work: see step 3.
 Read
-[gx-local-tracker.md](../gx-local-tracker.md) for the ticket commands and the Map epics section;
-don't restate them here.
+[gx-local-tracker.md](../gx-local-tracker.md) for the ticket commands and
+[gx-tracker-maps.md](../gx-tracker-maps.md) for the Map epics section; don't restate them here.
 
 Each run inspects tracker and disk state and runs the next step: the detection list below is the
 state machine. The map's `design_step` field is what Progress shows. This skill moves it with
@@ -66,7 +66,7 @@ prose gets no card, so the person sees only the chat and gx never marks the sess
 
 The `gx-question` block is YAML with a `type` key (`yes-no` or `options`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in
-[gx-local-tracker.md](../gx-local-tracker.md) "The question block". A block with unknown fields
+[gx-tracker-questions.md](../gx-tracker-questions.md) "The question block". A block with unknown fields
 does not parse and the question loses its buttons. In an `options` block, `recommended` must be the
 option's `id` exactly as written (for example `a`, not the label's letter `A`).
 
@@ -146,8 +146,8 @@ the ticket title during `resolve-tickets`.
      `reasoning_effort` (see [Skill conventions](../gx-local-tracker.md#skill-conventions)).
    - **No map epic** (`gx tickets epics --maps` doesn't list it): a direct invocation. Text after the
      epic address in `/gx-design <epic> <idea>` is the idea; without it, ask for the idea first.
-     Write the map as the tracker's "Chart" operation says (`kind: map`, `design_step: chart`, body
-     holding only `## Initial prompt` with the idea text). That map has no Destination, so go on
+     Write the map as the "Chart" operation in [gx-tracker-maps.md](../gx-tracker-maps.md) says
+     (`kind: map`, `design_step: chart`, body holding only `## Initial prompt` with the idea text). That map has no Destination, so go on
      with the chart step above.
 2. **`destination_unconfirmed: true`** → follow `gx-grilling` on the Destination alone, then clear the
    flag with `gx tickets set <project:epic> --destination-unconfirmed false`. Then end the run with

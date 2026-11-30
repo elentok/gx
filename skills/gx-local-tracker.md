@@ -3,9 +3,20 @@
 The issue tracker for this repo is local markdown files in gx's ticket store (a git-backed directory,
 `<store>/<project>/`; a repo not yet moved by `gx tickets migrate` still uses `.scratch/`), read and
 written through `gx`'s own `tickets` package — not a hosted issue tracker, and not any personal skill-setup or
-triage-label mapping. This document is the complete contract: layout, statuses, blocking, frontier,
-claiming, and resolution. Every gx skill that reads or writes tickets treats this document as
-authoritative.
+triage-label mapping. This document and its role files are the complete contract: layout, statuses,
+blocking, frontier, claiming, and resolution. Every gx skill that reads or writes tickets treats them
+as authoritative.
+
+## Role files
+
+Read the one your job needs, with the file read tool (Read):
+
+- [gx-tracker-maps.md](gx-tracker-maps.md): whoever charts, claims or closes tickets in a map epic.
+- [gx-tracker-follow-ups.md](gx-tracker-follow-ups.md): whoever files, triages or closes follow-ups.
+- [gx-tracker-epics.md](gx-tracker-epics.md): whoever creates, edits or blocks an epic, or moves a ticket.
+- [gx-tracker-forking.md](gx-tracker-forking.md): whoever forks a ticket mid-flight or opens fix tickets.
+- [gx-tracker-questions.md](gx-tracker-questions.md): whoever writes a `gx-question` block.
+- [gx-tracker-repair.md](gx-tracker-repair.md): whoever investigates or repairs a paused or stuck ticket.
 
 ## Layout
 
@@ -25,14 +36,15 @@ authoritative.
 - A `gx-wayfinder` map lives in its epic's entry file, `<root>/<epic-slug>/ticket.md`: the frontmatter
   says `kind: map` and the body is the map (Destination/Notes/Decisions-so-far/Not-yet-specified/
   Out-of-scope/Forked-out (optional) — see the `gx-wayfinder` skill). `kind: map` makes it a **map epic**: hand-driven, never
-  scheduled by the server, and its decision tickets are claimed and closed by hand (see "Map epics"
-  below). An epic is a map epic or a loop epic, never both. List map epics with
+  scheduled by the server, and its decision tickets are claimed and closed by hand (see
+  [Map epics](gx-tracker-maps.md#map-epics)). An epic is a map epic or a loop epic, never both. List map epics with
   `gx tickets epics --maps`. An unmigrated `.scratch` tree still uses `<root>/<epic-slug>/map.md`;
   `gx tickets migrate --to-store` folds it into `ticket.md` with `kind: map`.
 - Tickets are one file per ticket at `<root>/<epic-slug>/issues/<NN>-<slug>.md`, numbered from
   `01` — never a single combined tickets file
 - A ticket **identifier** is the filename's numeric prefix, optionally followed by one lowercase
-  letter: `04`, `04a`, `04b`. The letter marks a ticket created by a mid-flight fork (see below); a
+  letter: `04`, `04a`, `04b`. The letter marks a ticket created by a
+  [mid-flight fork](gx-tracker-forking.md#mid-flight-forking); a
   bare number is an originally-authored ticket.
 - A ticket's canonical **address** is `project:epic/NN` (e.g. `gx:orchestrator-daemon/06`); `epic/NN`
   and `NN` are accepted as input when the project or epic is implied. Verbs take addresses, not file
@@ -79,7 +91,8 @@ Fields:
   recursively) is done too. A token naming no ticket in the epic never resolves, since nothing can
   verify it. A ticket names only tickets of its own epic: a ref to another epic fails `gx tickets
   validate` and every write. To wait on another epic, block the whole epic with
-  `gx tickets epic set <epic> --blocked-by <other>` (see "Epic-level blocked_by"). Cycles fail `validate`, which reports every
+  `gx tickets epic set <epic> --blocked-by <other>` (see
+  [Epic-level blocked_by](gx-tracker-epics.md#epic-level-blocked_by)). Cycles fail `validate`, which reports every
   edge of the chain. A `type: code-review`
   ticket carries no `blocked_by` at all; see its own frontier rule below.
 - **`parent`** (ticket ID) — the ticket this one was produced from: a mid-flight fork names the
@@ -89,7 +102,7 @@ Fields:
 - **`type`** (enum) — one of `implement` (the retired `task` fails validation; `gx tickets migrate` rewrites it), `research`, `prototype`, `grilling`, `code-review`, `verify`, `conflict-resolution`. See
   `code-review` and `verify` below.
 - **`category`** (enum) — `bug` or `idea`. Optional on any ticket; required on a follow-up (see
-  "Follow-ups"). Not named `kind`, which already means `kind: map` on an epic.
+  [Follow-ups](gx-tracker-follow-ups.md#follow-ups)). Not named `kind`, which already means `kind: map` on an epic.
 - **`expected_context_window`** (non-negative int) — the estimated **work** tokens of the
   implementation: its context minus the session's start-up prefix (the context of its first model
   call). Write full tokens (`20000`, not `20`). Non-zero values under 1000 are rejected.
@@ -128,23 +141,6 @@ becomes eligible once the epic's `code-review` ticket is `done` and every same-e
 `blocked_by` is done. Verify tickets without `blocked_by` never wait on other `verify` tickets, and no
 verify ticket waits on children it opened (those name it as their `parent`). It is commitless by design. `gx tickets ensure-verify <epic>` stamps out the epic's verify ticket, and is a
 no-op when one exists.
-
-### Epic-level blocked_by
-
-- An epic's `ticket.md` frontmatter may carry `blocked_by`: a list of whole epics of the same project
-  (a bare `other` or `project:other`). A ticket address (`other/06`) and an epic of another project
-  are refused, with a message that points to this field. A ticket's own `blocked_by` names only
-  tickets of its own epic.
-- Set it with `gx tickets epic set <project:epic> --blocked-by <project:other>`. Use commas for
-  several epics and `--blocked-by ""` to clear it. `RunEpicSet` in `cmd/tickets/tickets_set.go` first
-  runs `tickets.CheckEpicBlockedByWrite`, so a cycle or a bad token writes nothing. The Epic page's
-  "Blocked by" row writes the same field with the same checks.
-- The epic starts only after the blocker is released: the blocker merged to trunk, or it is done
-  under the project's on-done policy. Until then the epic shows as Waiting on the blocker's name. It
-  is Implementing when it is queued and Ready to queue when it is not. It uses no agent slot and is
-  never reported as Deadlocked, Paused or Needs you.
-- A Paused ticket in the waiting epic wins over Waiting. A real cycle among the epic's own tickets
-  reads Deadlocked, even while a blocker is unreleased.
 
 The body of the file (everything after the closing `---`) is free-form markdown: title, "What to
 build", acceptance criteria, test seams, and (appended over time) a `## Comments` section for
@@ -192,38 +188,11 @@ conversation history.
 - **File a follow-up**: `gx tickets follow-up add <project:epic> --category bug|idea --body -`
   (or `category:` in the body frontmatter, never both). Skills never call it
   directly: they file through the [gx-follow-up](gx-follow-up/SKILL.md) skill, which calls this
-  verb. See "Follow-ups".
-- **Move a ticket**: `gx tickets move <addr> <epic> [--slug s] [--dry-run] [--json]` — moves one
-  flat, never-run `draft`/`open` ticket to another epic of the same project and rewrites every
-  `blocked_by`/`base` reference to it. It refuses a ticket with run history, a `parent` or fork
-  children, one queued or live on the server, and a map-epic source whose Design has started
-  (`design_step` past `chart`; a charting map is a valid source). A backlog is a valid source and
-  target, and a map target is allowed.
-  Prose mentions of the old address are not rewritten; the files that hold one are listed as
-  warnings. Use `--dry-run` first.
+  verb. See [Follow-ups](gx-tracker-follow-ups.md#follow-ups).
 - **Close a follow-up**: `gx tickets close <addr> --reason fixed|obsolete|duplicate|not-worth-it|promoted
-  [--note ...]` — see "Follow-ups".
-- **Create or edit an epic**: `gx tickets epic add <project:epic> --kind map|loop|backlog|initiative --status
-  draft|open [--body -]` creates the epic's `ticket.md`. An `initiative` epic is not scheduled, cannot
-  be queued and keeps its kind. A `map` epic may carry `initiative:` and `milestone:` (flags
-  `--initiative` and `--milestone`, or body frontmatter); other kinds refuse them. An `backlog` epic is a project's standing
-  backlog: its status is `open`, a project has at most 12, `gx tickets epics --backlogs` lists them (`gx tickets epics --initiatives` lists the initiative epics), the
-  queue refuses one, and `gx tickets set --kind` cannot change a kind to or from `backlog`. It refuses a taken name: an existing epic,
-  a branch of that name, or a name an earlier, merged epic used (its `Ralph-Loop-Ticket` trailers
-  are on trunk). `publish` refuses a taken name the same way when it creates the epic.
-  `gx tickets epic next-name <project:base>` prints the first free name of `base`, `base-2`,
-  `base-3`, …. A frontmatter
-  block at the top of the body may carry the settable epic fields (e.g.
-  `destination_unconfirmed: true`); any other field refuses the add. `gx tickets section` and
-  `gx tickets set` accept an epic address (`project:epic`, no ticket id) and validate it against the
-  epic schema: `set` writes `kind`, `status`, `destination_unconfirmed` and `blocked_by` (see
-  "Epic-level blocked_by"), and on a map epic
-  `design_step` (`--design-step <step>`: chart, resolve-tickets, spec, review, grill-findings,
-  create-tickets, branch, done; `branch` means the map's design branch was merged into a new
-  `<epic>-impl` branch, step 8 of gx-design; a move to an earlier step needs `--allow-backward`); `completed_at`,
-  `evolved_at`, `evolve_skipped`, `evolve_ticket`, `range_base` and `range_tip` are server-stamped and read-only. Never
-  hand-edit an epic's `ticket.md`. Only a person sets `auto_merge: true|false` there, which overrides
-  the project's `auto-ff-merge` for that epic.
+  [--note ...]` — see [Follow-ups](gx-tracker-follow-ups.md#follow-ups).
+- **Move a ticket, or create or edit an epic**: see
+  [Epic and move commands](gx-tracker-epics.md#epic-and-move-commands).
 
 ### From `draft` to `open`
 
@@ -264,139 +233,7 @@ The gx server is the only scheduler. Orchestration statuses are written by it al
 | `cancelled` | the server, via `gx server tickets cancel` (also cancels non-terminal descendants); `gx tickets close`, for a follow-up only |
 
 Exception: in a **map epic** the server schedules nothing, so `claimed` and `done` are written by
-hand there — see "Map epics".
-
-Orchestration changes a person may need go through server verbs, each with a `--json` result or a
-`{"refused":true,"reason":…}` refusal: `gx server tickets pause | cancel | retry`,
-`gx server queue add | remove | replace | move`, and read verbs such as
-`gx server tickets explain <addr>` ("why isn't this running") and `history <addr>`. The repair verbs
-are `gx server tickets merge | start-over | resume | verify`. If the server is down, only these four run
-directly; every other server verb refuses
-`server-not-running`.
-
-## Map epics
-
-A map epic (`kind: map` in its `ticket.md`) holds gx-wayfinder decision tickets, which a person resolves
-in a live session rather than an agent iteration. The server never schedules one: its frontier is
-always empty, and `gx server queue add` refuses its tickets with `map-epic`. So the person driving it
-writes the statuses directly:
-
-- **Claim** before any work: `gx tickets set <addr> --status claimed`.
-- **Close** once resolved: write the answer with `gx tickets section <addr> Resolution -`, then
-  `gx tickets set <addr> --status done --commitless true` (a decision makes no commits).
-
-`paused` and `cancelled` stay server-only, even here.
-
-A map epic seeded by gx-triage-follow-ups carries **`destination_unconfirmed: true`** in its
-`ticket.md`: the Destination is a guess from the follow-ups, not yet confirmed. gx-design confirms
-it with the person, then clears the flag with `gx tickets set <project:epic> --destination-unconfirmed
-false`. Treat a map with the flag set as not ready to chart further. (The old field name,
-`provisional_destination`, is renamed by `gx tickets migrate`. The `--provisional-destination` flag
-is gone.)
-
-### Wayfinding operations
-
-How the `gx-wayfinder` skill's map and tickets map onto this tracker. This is the whole set of
-operations a map needs — chart, claim, close and frontier; a gap belongs here, not in the skill
-that drives it.
-
-- **Chart**: two cases.
-  - The map exists already (New Design wrote it): one `gx tickets section <project:epic> <heading> -`
-    call per section (Destination, Notes, Decisions so far, Not yet specified). `epic add` refuses an
-    existing epic. Keep `## Initial prompt`.
-  - Direct route, no map yet: `gx tickets epic add <project:epic> --kind map --status open --body -`
-    with a body holding only `## Initial prompt`, then
-    `gx tickets set <project:epic> --design-step chart`. Fill in the sections as in the first case.
-    (A frontmatter block at the top of the body may set `destination_unconfirmed: true`.)
-
-  Then run `gx tickets validate <project:epic>`. Later edits to the map body (Decisions so far,
-  Not yet specified, Out of scope) go through `gx tickets section <project:epic> <heading> -`.
-- **Child ticket**: `gx tickets add <epic> --slug <slug> --type <type> [--blocked-by <ids>] --body
-  -`, with the question under `## Question`.
-- **Blocking**: `blocked_by`, as for any ticket.
-- **Frontier**: the rule under "Frontier" above, applied by hand: the lowest-numbered `open` ticket
-  whose `blocked_by` tokens have all resolved. The server never computes one for a map epic.
-- **Claim**: `gx tickets set <addr> --status claimed`.
-- **Close**: `gx tickets section <addr> Resolution -`, then
-  `gx tickets set <addr> --status done --commitless true`, then append a gist + link to the map's
-  Decisions so far with `gx tickets section <project:epic> "Decisions so far" -`.
-
-## Follow-ups
-
-A **follow-up** is a diagnosis or an idea filed for a person to plan, not schedulable work. This
-section is the one place the format lives; gx-follow-up, gx-evolve and gx-triage-follow-ups link
-here rather than restating it. The filing procedure lives in the
-[gx-follow-up](gx-follow-up/SKILL.md) skill.
-
-- **A follow-ups epic** is an epic named `follow-ups`. Its archive is `follow-ups-archived`. There
-  is no `type: follow-up`: `type` picks the skill, and "follow-up" is only where a ticket lives.
-- **Routing**: a project-specific finding → `<project>:follow-ups`; a gx tooling finding →
-  `gx:follow-ups`; a closed follow-up → `<project>:follow-ups-archived`. Ask: would this still exist
-  if the epic you were working in had never been authored? If yes, it's tooling.
-- **Always `draft` + `research`.** Filers never guess `implement`; gx-triage-follow-ups sets the
-  real type and status when it moves the ticket.
-- **Body sections**, for bugs and ideas alike:
-  - `## Source` — the epic, ticket addresses, session ids, and which skill or person filed it.
-  - `## Problem` — bug: what is wrong; idea: what is missing or painful.
-  - `## Evidence` — log lines, ticket ids, commits. Required for a bug, optional for an idea.
-  - `## Suggested fix`
-  - `## Open questions` — optional.
-- **Filing**: follow the [gx-follow-up](gx-follow-up/SKILL.md) skill; it is the procedure. It files
-  only through `gx tickets follow-up add <project:epic> --body -`, never a plain `add`. The body's
-  frontmatter carries `category: bug|idea`. The verb refuses, with nothing written and a code
-  naming the gap, when `category` or a required section is missing, when the body asks for a
-  status or type other than `draft`/`research`, or when the target is not a follow-ups epic.
-- **Seen again**: never file a duplicate; see the dedupe step of
-  [gx-follow-up](gx-follow-up/SKILL.md).
-- **Server recovery follow-ups** (filed from investigate reports) use the same format:
-  `category: bug`, Source / Problem / Evidence / Suggested fix, and the same "seen again" entry for a
-  repeat. gx-triage-follow-ups and `gx evolve export` then see one shape.
-- **Closing**: `gx tickets close <addr> --reason fixed|obsolete|duplicate|not-worth-it|promoted [--note ...]`
-  works only on a `draft`/`open` ticket in a `follow-ups` epic. In one step it writes
-  `status: cancelled`, a `## Resolution` with the reason, note and original address, and moves the
-  ticket into `<project>:follow-ups-archived` (created `draft` if missing). For `duplicate`, the note
-  is the kept ticket's address. `promoted` is what `gx tickets publish` writes for each `from:`
-  follow-up, with the new addresses as the note; the work goes on in those tickets. `gx tickets close --sweep [project]` moves every `done` and
-  `cancelled` follow-up into the archive, keeping its status; a cancelled one with no `## Resolution`
-  gets one recording its original address. Old run-log lines, trailers and branch names keep the
-  old address; the Resolution records it.
-
-## Triage record
-
-A **Triage** is one run of [gx-triage-follow-ups](gx-triage-follow-ups/SKILL.md) over a project's
-`follow-ups` epic. Its state is one JSON record under `<project dir>/.triage/` in the ticket store (the
-dot prefix keeps the epic loader away; no folder means no Triage). The record, not the conversation,
-says where the run is, so a `/clear`ed or a web session continues the same record.
-
-- **Record state**: `live`, `done` or `abandoned`. One live record per project.
-- **Version**: 2. **Step**, detected by `gx tickets triage show`: `start` (no live record), `verify` (a
-  row has no verdict), `route` (rows and backlogs are chosen), `questions` (rounds of questions, then
-  the approval), `write` (approved), `done`.
-- **Row write state**, set during write: `pending`, `done`, `failed` or `gone`.
-- **Every verb takes `--project <p>`** (default: the cwd's project). Write verbs take `--revision <n>`; a
-  stale one is refused, so reprint the record and ask again. Run `gx tickets triage --help` and
-  `<verb> --help` for the flags; the verbs are:
-  - `create`, `show [--json]`, `pending [--json]`: start, read, and list the rows with no verdict.
-  - `verdict --row <addr> [--verdict relevant|fixed|obsolete] [--evidence ..] [--file ..] [--question ..]
-    [--destination ..] | --gone`: save one verdict.
-  - `plan [--gone <addr>]` (rows as JSON on stdin), `row --row <addr> --revision <n> ...` (the person's
-    edits), `backlog --name <backlog> --source table|agent [--confirm]` (a backlog entry, step route or
-    questions), `correct --row <addr> --action backlog|ready` (a routing correction).
-  - `round [--objection]` (questions as JSON on stdin, saved before they are printed; at most 6 per
-    round, a fourth ordinary round is refused), `answer --question <id> --answer <text>`, `decide
-    --row <addr> --question <text> --choice <text>` (a question the agent settled itself), `object
-    --row <addr> --question <text> --option <text>...` (the person's objection to a decision),
-    `open-round [--json]` (the first round with unanswered questions; a fresh session reprints it).
-  - `oldepics [--json]`: the old triage-made map epics to move into backlogs (read only), then `moves`
-    (step route, JSON on stdin), `move-state`, `move-locate`: the move units.
-  - `approve --revision <n>`: step questions only. A step already past questions prints "already
-    approved"; a changed revision is refused as stale. It is also refused while a question is open,
-    an agent backlog is unconfirmed or a merge target is orphaned.
-  - `abandon`: allowed at verify, route and questions.
-  - Start Design is `gx tickets start-design <project:backlog>`: it creates a charting map from an
-    backlog's tickets and moves them in. Rerun it after a failure.
-  - `locate --row <addr> [--seen-from <addr>]`: where the follow-up is now and what is already written.
-  - `answers`, `seen-again`, `epics`, `write-state`, `last-pass`: the idempotent write-step verbs.
+hand there — see [Map epics](gx-tracker-maps.md#map-epics).
 
 ## Skill conventions
 
@@ -459,8 +296,8 @@ An iteration agent never writes a terminal status. When the work is finished it 
 a merge, never conclude one. The CLI refuses `--status done` from a `ralph-loop/*` branch outright,
 even paired with `--iteration-status finished`.
 
-A ticket closed by a mid-flight fork rather than by merging its own work (see below) is reported
-the same way: `--iteration-status finished --commitless true`.
+A ticket closed by a [mid-flight fork](gx-tracker-forking.md#mid-flight-forking) rather than by
+merging its own work is reported the same way: `--iteration-status finished --commitless true`.
 
 Other outcomes gx writes:
 
@@ -493,7 +330,8 @@ Never use the AskUserQuestion tool. To ask a person, run `gx tickets ask`. Do th
 <!-- gx-system-prompt:end -->
 
 The block above is also the GX system prompt gx appends to every loop agent's Claude launch; a test
-keeps the two copies equal. The question can also carry an optional `gx-question` block (below).
+keeps the two copies equal. The question can also carry an optional
+[`gx-question` block](gx-tracker-questions.md#the-question-block).
 
 Interactive tools block the pane and write nothing gx can read. A question asked that way is
 invisible by construction. `gx tickets ask` records the question in the ticket's log, where gx, the
@@ -511,44 +349,6 @@ When the server is down, `ask` refuses with `server-not-running`. Retry `ask` af
 
 This is **not a fork**. No child ticket is created; the same ticket resumes. Do not re-ask a question
 the log already answers. One answer has to be enough.
-
-### The question block
-
-An optional fenced block in the `## Question` text, marked ` ```gx-question `, holds YAML. This is
-the one definition of the format. No block means a free-text question.
-
-```gx-question
-type: options          # yes-no | options | text
-recommended: b         # optional: an option id, or yes / no
-options:               # options only: 2 to 6 entries
-  - id: a
-    label: Keep the old route
-    consequence: I leave the handler as it is.   # optional
-  - id: b
-    label: Replace it
-links:                 # optional, any type: buttons on the card
-  - label: Open the mock
-    url: https://example.com/mock.html
-```
-
-- `yes-no` has fixed labels "Yes" and "No". It takes optional one-line `yes:` and `no:` consequences.
-  Each is a flat string. A nested map (`yes:` with a `consequence:` key under it) is not accepted:
-
-  ```gx-question
-  type: yes-no
-  recommended: yes
-  yes: "I rename the helper."
-  no: "I leave it as it is."
-  ```
-- `options` takes `id`, `label` and an optional `consequence` per entry. Ids are unique.
-- `recommended` names one value. The UI shows a "Recommended" badge and preselects nothing.
-- Wrap every `label`, `consequence`, `yes` and `no` value in double quotes. A bare value breaks the
-  YAML when it holds `: `, ` #`, a backtick or a leading quote (`label: "Write `done: true`"`).
-- `links` takes a `label` and an `http://` or `https://` `url` per entry. Use it for a resource the
-  question depends on that words cannot carry, such as a mock's URL. The web card shows each as a button.
-- Every type allows a free-text note from the person.
-- `ask` fails with the reason on bad YAML, an unknown type, duplicate ids, or a `recommended` outside
-  the options.
 
 ### Answers, the log and the pause rounds
 
@@ -569,42 +369,6 @@ links:                 # optional, any type: buttons on the card
 - A claim after a plain resume (no answer) cold-starts from the handoff. The launch note says the
   question got no answer: take its `recommended` option as the default, or run `gx tickets ask`
   again when it has none. gx logs no decision event for this.
-
-### Plain resume
-
-- `resume` on a live, waiting `self-reported` pause refuses and names `gx tickets answer`. It neither
-  kills the agent nor sends a prompt.
-- `resume` on a `self-reported` pause whose agent is gone is allowed. gx writes a closing event, sets
-  the ticket `open`, and the next claim cold-starts from the handoff. No answer event is logged, so
-  the ticket is not **answered**.
-
-Scope is **voluntary** asks only: a question the agent itself decides it needs answered. An
-involuntary interactive prompt gx catches from outside (the runner reporting the agent as blocked, for example at a permission prompt) is the
-orchestrator gate's problem, not the agent's, and follows a different path.
-
-## The `## Needs Repair` section
-
-When gx itself — not an agent — hits a fault it can't resolve (a crashed iteration, an operator
-intervention gx observed from outside, commits that vanished before merging), it pauses the ticket
-(class `repair`) and appends a `## Needs Repair` section, in this shape:
-
-1. A **summary line**, guaranteed one line by a helper that splits the fault's reason at its first
-   newline. Every fault path passes its error through unmodified rather than each deciding for itself
-   how to summarise it, so the guarantee holds regardless of which one wrote it.
-2. **Optional detail** — the remainder of the reason, when there was more than one line.
-3. A **best-effort state block**: iteration label, branch, and worktree, whichever gx could still
-   determine. A field it can't determine is **omitted, never filled with a placeholder** — a state
-   block that says "unknown" three times would look like information where there is none.
-
-**No `## Handoff` section.** A handoff describes an agent's own work in progress; a fault write has no
-live agent to author one. Writing a synthetic one would produce a section that reads as if an agent
-wrote it, when nothing did.
-
-The `## Needs Repair` section carries a required one-line reason, and a question carries its summary
-line, so the Queue can say *why* a ticket is paused without anyone opening the file. That requirement
-is **write-conditional**: it is enforced by the write path that sets the status, never by the loader.
-Enforcing it at load time would reject a hand-authored ticket that never wrote the section, making the
-loader fail on a file it merely observes rather than one it produced.
 
 ## Iteration summaries
 
@@ -631,37 +395,3 @@ It is also refused at finish when the work is above 2x `expected_context_window`
 gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted
 holder, a nudge). A missing summary never blocks finishing or pauses the ticket. A relaunched
 session's prompt lists the earlier summaries; read them before you start.
-
-## Mid-flight forking
-
-A ticket can be forked while work is in progress, when it turns out to be larger than its budget or
-to mix a plumbing/infra concern with a feature-on-top concern. `parent` is the whole protocol:
-
-1. New ticket(s) get a flat sibling number off the root ticket: `04` forks into `04b`, `04c`, ...
-   (skip `a` if the original ticket's own number, unlettered, is still in use as its identifier).
-   Allocate each ID with `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug>`
-   rather than picking the number by hand — it's atomic against concurrent forks running at the
-   same time, `--slug` (required) writes the stub straight to its final `<id>-<slug>.md` filename,
-   and `--parent` writes the child's `parent` frontmatter at creation.
-2. Fill in the new ticket's body, moving any not-yet-finished acceptance criteria off the original
-   onto it — don't leave a criterion sitting on a ticket that's about to close. Then promote it with
-   `gx tickets set <addr> --status open`.
-3. The original is finished by reporting `--iteration-status finished`, with `--commitless true` if
-   it makes zero commits of its own. gx then writes it `done`.
-
-Nothing else is written. In particular a fork child gets **no** `blocked_by` naming the original, and
-the original records nothing about what it forked. `parent` on the child is the only structural edge
-there is, and both the blocking predicate and the Queue tab's tree derive everything from it.
-
-Nothing downstream needs editing either. A `blocked_by` token naming the original resolves only once
-the original *and its whole fork subtree* are done (see Frontier above), so a ticket already blocked
-on the pre-fork original stays correctly blocked without its `blocked_by` list ever being touched —
-and a fork child, having no token of its own, is free to start immediately.
-
-**Once step 3 hands off (original marked `done`), the original's agent must not
-write to a child ticket's file again for any reason.** Ticket files are shared, unlocked plain
-files, not per-worktree or git-tracked — a later raw write can arrive after the child's own
-independent iteration has already been claimed and launched, clobbering its `status` back to
-`open` and racing the scheduler into reclaiming/relaunching it under the same deterministic agent
-name (`agent_name_taken`). Once handoff happens, the original's job is done; any further changes
-belong on the child ticket, made by the child's own agent.

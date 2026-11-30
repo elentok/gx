@@ -15,7 +15,7 @@ func TestTriageSkillAnchors(t *testing.T) {
 		"`✅ <step>: <what was done>. Next: <what runs next>`",
 		"never grills outside the Questions step", "expensive to reverse",
 		"(old-epic-backlogs.txt)", "gx tickets triage oldepics", "decided by agent",
-		"(../gx-local-tracker.md)",
+		"(../gx-local-tracker.md)", "(../gx-tracker-follow-ups.md)",
 	} {
 		if n := strings.Count(strings.ToLower(skill), strings.ToLower(want)); n < 1 {
 			t.Errorf("triage skill lacks %q", want)
@@ -48,7 +48,7 @@ func TestTriageQuestionsPrintsCards(t *testing.T) {
 	section := skill[start:end]
 	for _, want := range []string{
 		"`gx-question`", "`type: options`", "`recommended`",
-		"(../gx-local-tracker.md#the-question-block)",
+		"(../gx-tracker-questions.md#the-question-block)",
 		"(../gx-grilling/SKILL.md)", "after a `---` line",
 	} {
 		if !strings.Contains(section, want) {
@@ -129,9 +129,9 @@ func TestTriageWritePublishesThroughToTickets(t *testing.T) {
 }
 
 func TestTrackerDocHasTriageRecord(t *testing.T) {
-	doc := readFile(t, "gx-local-tracker.md")
+	doc := readFile(t, "gx-tracker-follow-ups.md")
 	if !strings.Contains(doc, "\n## Triage record\n") {
-		t.Error("gx-local-tracker.md lacks the `## Triage record` heading")
+		t.Error("gx-tracker-follow-ups.md lacks the `## Triage record` heading")
 	}
 	if !strings.Contains(doc, ".triage") || !strings.Contains(doc, "gx tickets triage") {
 		t.Error("Triage record section lacks the .triage folder or the verbs")

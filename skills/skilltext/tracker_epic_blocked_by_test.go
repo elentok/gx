@@ -9,16 +9,16 @@ import (
 // epic-level blocked_by section, so the tracker doc keeps telling the Waiting
 // story.
 func TestTrackerDocumentsEpicBlockedBy(t *testing.T) {
-	raw := collapseSpace(readFile(t, "gx-local-tracker.md"))
+	raw := collapseSpace(readFile(t, "gx-tracker-epics.md"))
 	for _, want := range []string{
-		"### Epic-level blocked_by",
+		"## Epic-level blocked_by",
 		"gx tickets epic set",
 		"--blocked-by",
 		"Waiting",
 		"names only tickets of its own epic",
 	} {
 		if !strings.Contains(raw, want) {
-			t.Errorf("gx-local-tracker.md does not contain %q", want)
+			t.Errorf("gx-tracker-epics.md does not contain %q", want)
 		}
 	}
 }

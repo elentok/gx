@@ -22,7 +22,7 @@ The map is a single issue on this repo's issue tracker, labelled `wayfinder:map`
 
 The map is an **index**, not a store. It lists the decisions made and points at the tickets that hold their detail; a decision lives in exactly one place, its ticket, so the map never restates it, only gists it and links.
 
-**Where the map, its child tickets, blocking, and frontier queries physically live is tracker-specific.** Use the tracker's "Map epics" section in [gx-local-tracker.md](../gx-local-tracker.md) for every ticket operation (chart, claim, close, frontier); its "Wayfinding operations" subsection says how this repo expresses each one.
+**Where the map, its child tickets, blocking, and frontier queries physically live is tracker-specific.** Use the tracker's "Map epics" section in [gx-tracker-maps.md](../gx-tracker-maps.md) for every ticket operation (chart, claim, close, frontier); its "Wayfinding operations" subsection says how this repo expresses each one.
 
 ### The map body
 
@@ -115,7 +115,7 @@ Never format an Initiative line by hand.
 
 A Design source map can carry an optional `## Forked out` section, after **Out of scope**: one free-text line per fork (topic, kind, new session name, no link). Each forked topic is out of scope for Chart and the spec. A forked topic is not a decision: it never goes to **Decisions so far**.
 
-- Right after a fork, the forking Design session updates its own map for each forked topic: add one **Out of scope** line (gist, "forked to <kind> <name>"), close the topic's open ticket if it has one (the Close operation in [gx-local-tracker.md](../gx-local-tracker.md)), remove the topic from **Not yet specified** and trim the Destination. Write the sections with `gx tickets section <project:epic> <heading> -`.
+- Right after a fork, the forking Design session updates its own map for each forked topic: add one **Out of scope** line (gist, "forked to <kind> <name>"), close the topic's open ticket if it has one (the Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md)), remove the topic from **Not yet specified** and trim the Destination. Write the sections with `gx tickets section <project:epic> <heading> -`.
 - Later runs (Chart and "Work through the map") read `## Forked out` and repeat those steps for any forked topic that still lacks an **Out of scope** line.
 - Chart leaves forked topics out of the Destination and the frontier.
 

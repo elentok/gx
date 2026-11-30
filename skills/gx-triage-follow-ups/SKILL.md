@@ -12,7 +12,7 @@ disable-model-invocation: true
 
 Empty `<project>:follow-ups` until it holds no tickets. The project is the current one, or the one
 named by `--project <name>`. Read [gx-local-tracker.md](../gx-local-tracker.md) for the ticket
-commands and the Follow-ups format. Run `gx tickets triage --help` and each verb's `--help` for the
+commands and [gx-tracker-follow-ups.md](../gx-tracker-follow-ups.md) for the Follow-ups format. Run `gx tickets triage --help` and each verb's `--help` for the
 Triage record verbs; don't restate their syntax here.
 
 You are the main session. Subagents verify; you route; the person answers in Questions and approves
@@ -139,7 +139,7 @@ last act: end the turn there.
 **Cards.** In web mode and in chat mode, print each `ask` question of a round as a `gx-question`
 block, never as a numbered text list. Build it from the saved round: `type: options`, one `id` and
 quoted `label` per option, and `recommended` set to the round's default. The format is in
-[the question block](../gx-local-tracker.md#the-question-block); run the pre-send checks in
+[the question block](../gx-tracker-questions.md#the-question-block); run the pre-send checks in
 [gx-grilling](../gx-grilling/SKILL.md) before printing.
 
 **Decided unless you object.** Plain text, never a card, printed after a `---` line. After each round

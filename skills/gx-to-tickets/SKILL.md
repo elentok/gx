@@ -426,7 +426,7 @@ run `gx tickets validate <addr>` on it before considering it published. Fix any 
 re-validate until it passes. Do not publish a ticket that fails validation.
 
 `gx-implement` can also fork tickets **mid-flight**, when one outgrows its budget: same template and
-publishing mechanics. See [gx-local-tracker.md](../gx-local-tracker.md)'s mid-flight forking section
+publishing mechanics. See [gx-tracker-forking.md](../gx-tracker-forking.md)
 for the numbering, blocking-edge, and `parent` mechanics.
 
 If the breakdown appends a trailing `type: code-review` ticket, run

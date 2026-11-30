@@ -225,7 +225,7 @@ re-run searches the reviewers already ran. Ask it to:
 - For each deferred finding, also give a target and a `category` (`bug` for a defect, else `idea`).
   The target is the real project name, taken from the epic address of the ticket under review
   (the part before the colon). Use `gx` only when the finding passes the
-  [routing test](../gx-local-tracker.md) ("would this still exist if the epic had never been
+  [routing test](../gx-tracker-follow-ups.md#follow-ups) ("would this still exist if the epic had never been
   authored?": yes means gx tooling). Never write the word `project` as the target. Group deferred findings that name the same fix;
   a group counts as one problem, so it files as one follow-up.
 

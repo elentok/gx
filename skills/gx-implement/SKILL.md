@@ -159,7 +159,7 @@ When either trigger fires:
    trigger fired during exploration/design), there's nothing to make green; skip to step 2 and carry
    the design reasoning forward as notes instead of a diff.
 2. **Commit.**
-3. **Create the follow-up ticket(s)**, following [gx-local-tracker.md](../gx-local-tracker.md)'s
+3. **Create the follow-up ticket(s)**, following [gx-tracker-forking.md](../gx-tracker-forking.md)'s
    mid-flight-fork numbering and `parent` conventions, and gx-to-tickets' estimation method.
    Allocate each new ticket's ID with `gx tickets add <epic> --parent <original-id> --slug <descriptive-slug>`
    — it atomically picks the next free ID (safe against another

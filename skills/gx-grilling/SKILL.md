@@ -36,7 +36,7 @@ options:
 ```
 ````
 
-Every question carries a `gx-question` block (the `gx tickets ask` YAML), after the `➡️` line and before `---`. The format is defined in [gx-local-tracker.md](../gx-local-tracker.md) "The question block".
+Every question carries a `gx-question` block (the `gx tickets ask` YAML), after the `➡️` line and before `---`. The format is defined in [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block".
 
 - Pick the type from the question. A yes/no question ("Does...?", "Should...?") is `yes-no`. A "Which...?" or "What...?" question with real alternatives is `options`: list the real alternatives, with a short label each. An `options` block takes 2 to 6 options; with more candidates, keep the best 6 (or fewer) and name the rest in the question text, because a block with 7 or more options is unreadable and the question loses its buttons. Never use `yes-no` for a question that has more than two answers.
 - Word a `yes-no` question so that "Yes" is your recommended answer: ask "Should gx keep the wait until the task finishes?" rather than "Should gx release the wait early?" when you recommend against releasing. When your recommendation is the opposite of what the question asks as worded, do not use `yes-no`: use `type: options` with two labelled options (for example "Add a verify ticket" and "No verify ticket") and name the recommended option's id in `recommended`. Keep `yes-no` only when "Yes" is your recommendation and the question text matches the buttons. Never mix lettered options into a `yes-no` question; when the text lists lettered answers, use `options`.

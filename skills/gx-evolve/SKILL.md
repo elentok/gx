@@ -14,8 +14,9 @@ prompts, agent docs), and file the findings worth fixing as follow-ups. It is no
 project code quality stays with the epic's `code-review` ticket.
 
 This skill never edits code and never commits. Its outputs are follow-up tickets and its own
-ticket's body. Read [gx-local-tracker.md](../gx-local-tracker.md) for the ticket commands and the
-Follow-ups format (the one place it lives); don't restate it here.
+ticket's body. Read [gx-local-tracker.md](../gx-local-tracker.md) for the ticket commands and
+[gx-tracker-follow-ups.md](../gx-tracker-follow-ups.md) for the Follow-ups format (the one place it
+lives); don't restate it here.
 
 ## 1. Validate and resolve the target
 

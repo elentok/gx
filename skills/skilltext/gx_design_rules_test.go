@@ -416,7 +416,8 @@ func TestQuestionBlocksAreFlatYAML(t *testing.T) {
 	t.Run("GxDesignIsYAML", func(t *testing.T) {
 		text := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 		for _, want := range []string{
-			"[gx-local-tracker.md](../gx-local-tracker.md)",
+			"[gx-tracker-questions.md](../gx-tracker-questions.md)",
+			"[gx-tracker-maps.md](../gx-tracker-maps.md)",
 			"never JSON",
 			"`type`",
 		} {
@@ -427,14 +428,14 @@ func TestQuestionBlocksAreFlatYAML(t *testing.T) {
 	})
 
 	t.Run("LocalTrackerYesNoIsFlat", func(t *testing.T) {
-		text := collapseSpace(readFile(t, "gx-local-tracker.md"))
+		text := collapseSpace(readFile(t, "gx-tracker-questions.md"))
 		for _, want := range []string{
 			"Each is a flat string. A nested map",
 			"is not accepted",
 			"type: yes-no recommended: yes yes: \"I rename the helper.\" no: \"I leave it as it is.\"",
 		} {
 			if !strings.Contains(text, want) {
-				t.Errorf("gx-local-tracker.md lacks %q", want)
+				t.Errorf("gx-tracker-questions.md lacks %q", want)
 			}
 		}
 	})

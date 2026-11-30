@@ -92,7 +92,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"Open verify tickets own test gaps", "no open verify ticket covers that story",
 		}},
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
-			"real project name", "[routing test](../gx-local-tracker.md)", "Never write the word `project`", "category unchanged", "Never replace them",
+			"real project name", "[routing test](../gx-tracker-follow-ups.md#follow-ups)", "Never write the word `project`", "category unchanged", "Never replace them",
 		}},
 		{"tdd", "gx-tdd/SKILL.md", []string{"](../gx-failing-tests.md)"}},
 		{"verify", "gx-verify/SKILL.md", []string{

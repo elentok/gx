@@ -30,7 +30,7 @@ func SplitReason(reason string) (summary, detail string) {
 
 // FormatFaultBody renders the "## Paused" section appended to a
 // ticket's body: a summary line, optional detail, and a best-effort state
-// block, per gx-local-tracker.md's contract. No "## Handoff" section is ever
+// block, per gx-tracker-repair.md's contract. No "## Handoff" section is ever
 // produced here — a handoff describes an agent's own work in progress, and a
 // fault write has no live agent to author one.
 //

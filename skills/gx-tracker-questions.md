@@ -1,0 +1,42 @@
+# gx tracker: the question block
+
+Part of the [gx local ticket tracker](gx-local-tracker.md). Read it before you write a `gx-question`
+block, in `gx tickets ask` or in chat.
+
+## The question block
+
+An optional fenced block in the `## Question` text, marked ` ```gx-question `, holds YAML. This is
+the one definition of the format. No block means a free-text question.
+
+```gx-question
+type: options          # yes-no | options | text
+recommended: b         # optional: an option id, or yes / no
+options:               # options only: 2 to 6 entries
+  - id: a
+    label: Keep the old route
+    consequence: I leave the handler as it is.   # optional
+  - id: b
+    label: Replace it
+links:                 # optional, any type: buttons on the card
+  - label: Open the mock
+    url: https://example.com/mock.html
+```
+
+- `yes-no` has fixed labels "Yes" and "No". It takes optional one-line `yes:` and `no:` consequences.
+  Each is a flat string. A nested map (`yes:` with a `consequence:` key under it) is not accepted:
+
+  ```gx-question
+  type: yes-no
+  recommended: yes
+  yes: "I rename the helper."
+  no: "I leave it as it is."
+  ```
+- `options` takes `id`, `label` and an optional `consequence` per entry. Ids are unique.
+- `recommended` names one value. The UI shows a "Recommended" badge and preselects nothing.
+- Wrap every `label`, `consequence`, `yes` and `no` value in double quotes. A bare value breaks the
+  YAML when it holds `: `, ` #`, a backtick or a leading quote (`label: "Write `done: true`"`).
+- `links` takes a `label` and an `http://` or `https://` `url` per entry. Use it for a resource the
+  question depends on that words cannot carry, such as a mock's URL. The web card shows each as a button.
+- Every type allows a free-text note from the person.
+- `ask` fails with the reason on bad YAML, an unknown type, duplicate ids, or a `recommended` outside
+  the options.

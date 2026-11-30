@@ -182,7 +182,7 @@ kept as history of what the code did at the time, not as a description of today'
 - **`gx tickets add --parent <id>` allocates the correct lettered ID but never writes `parent` into
   the new ticket's own frontmatter.** `cmd/tickets/tickets_add.go`'s `runTicketsAdd` only used `parent` to
   compute the new ID via `tickets.NextTicketID`; the stub `schema.Ticket{}` literal never set
-  `stub.Parent`, despite `gx-local-tracker.md`'s "Mid-flight forking" section documenting this
+  `stub.Parent`, despite `gx-tracker-forking.md`'s "Mid-flight forking" section documenting this
   command as the one that sets `parent` "at creation." Every forked ticket created the documented
   way silently lost its `parent` link — the same shape the code-review-scoping gotcha below already
   flagged as scheduler/Queue-tab-invisible. Found live: a forked ticket had no `parent` field
