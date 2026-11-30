@@ -633,7 +633,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 				}
 			}
 			fmt.Fprintf(o.Out, "FAIL %s: %s in %s\n", tool.Name(), summary, dur)
-			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, logHint(tool, e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
+			renderUnitsWith(o.Out, outcome.Failures, maxFullUnits, failureHint(e.Log), func(u Unit) { renderSnapshot(o.Out, outcome, u) })
 			rerun := outcome.Failures
 			if o.BaseRef != "" {
 				rerun = relativeTo(o.Dir, rerun)
@@ -680,8 +680,14 @@ func skipNote(o Outcome) string {
 	return fmt.Sprintf(", %d skipped", o.Skipped)
 }
 
-// logHint is how a cut notice points at the log: a go test log is JSON, so its
-// notice names the command that searches it.
+// failureHint points the cut notice of a parsed failure at the command that
+// prints it whole.
+func failureHint(log string) func(Unit) string {
+	return func(u Unit) string { return CommandLine("failures", "", []string{log, u.String()}) }
+}
+
+// logHint is how a cut notice of unparsed output points at the log: a go test
+// log is JSON, so its notice names the command that searches it.
 func logHint(tool Tool, log string) string {
 	if _, ok := tool.(GoTest); ok {
 		return "gx brief log --grep <text> " + log

@@ -24,7 +24,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"3 times", "git merge-base", "`gx brief <tool> --base <target> ...`", "flake", "pre-existing failure", "branch fault",
 			"30 changed lines or fewer in at most 2 files", "](gx-follow-up/SKILL.md)", "--check-failures",
 			"More than 10 failing tests", "## Many failures at once", "one grouped follow-up", "--workers=2",
-			"touches", "child tickets", "`gx tickets ask`", "verify ticket",
+			"touches", "child tickets", "`gx tickets ask`", "verify ticket", "`gx brief failures", "`guards.log`",
 		}},
 		{"ui-check build order and repo path", "gx-ui-check/SKILL.md", []string{
 			"Always run `gx brief web-build`", "`gx brief web-build` must finish before any Go test", "GXF_REPO",
@@ -50,6 +50,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --tests-on-red-guards`"}},
 		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
 		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
+		{"implement failure log", "gx-implement/SKILL.md", []string{"`gx brief failures <log> <test>`", "`guards.log`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
 		{"implement go run", "gx-implement/SKILL.md", []string{"go run ."}},
 		{"to-tickets go run", "gx-to-tickets/SKILL.md", []string{"go run ."}},
@@ -269,7 +270,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		path   string
 		unwant []string
 	}{
-		{"implement", "gx-implement/SKILL.md", []string{"whole package once at the end", "gofmt -l"}},
+		{"implement", "gx-implement/SKILL.md", []string{"whole package once at the end", "gofmt -l", "with `rg` for the details"}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{"each call is a turn", "one failed edit makes the rest of the batch fail"}},
 		{"to-tickets stamp and seams", "gx-to-tickets/SKILL.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
 		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"CLI commands the ticket quotes", "go test -list"}},

@@ -8,6 +8,9 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 To repeat a test beyond the steps below (for example to check a fix), use the
 [repeat runs](gx-test-guidelines/SKILL.md#repeat-runs) forms through `gx brief`.
 
+To read one failure in full, run `gx brief failures <log> <test>`. It cannot parse a check run's
+`guards.log`: pass the per-call brief log listed inside it.
+
 **A Go test:** run `gx brief sort-failure TestName ./pkg` (add `--base <target>` when the target
 is not the repo's trunk). It prints the open follow-ups that name the test, does both steps below
 and prints one verdict:

@@ -106,7 +106,7 @@ func TestReport_FailedGoTestListsTheSlowestTestsAndAPassDoesNot(t *testing.T) {
 	if !strings.HasSuffix(fail.String(), want) {
 		t.Errorf("fail report lacks the 5 slowest tests:\n%s", fail.String())
 	}
-	if want := "search the log: gx brief log --grep <text> /logs/a.log]"; !strings.Contains(fail.String(), want) {
+	if want := "search the log: gx brief failures /logs/a.log p.TestF]"; !strings.Contains(fail.String(), want) {
 		t.Errorf("cut notice lacks %q:\n%s", want, fail.String())
 	}
 
@@ -115,6 +115,32 @@ func TestReport_FailedGoTestListsTheSlowestTestsAndAPassDoesNot(t *testing.T) {
 	report(GoTest{}, Options{Out: &pass}, outcome, nil, indexEntry{Log: "/logs/a.log"})
 	if strings.Contains(pass.String(), "p.TestA") {
 		t.Errorf("a passing go-test run lists slow tests:\n%s", pass.String())
+	}
+}
+
+func TestReport_CutNoticeNamesTheCommandForThatFailure(t *testing.T) {
+	t.Parallel()
+	text := "boom\n" + strings.Repeat("x\n", maxUnitLines)
+	outcome := Outcome{Failures: []Unit{
+		{Location: "p", Name: "TestA", Text: text},
+		{Location: "a.e2e.ts", Name: "files › opens Bob's file", Text: text},
+	}}
+
+	var w bytes.Buffer
+	report(GoTest{}, Options{Out: &w}, outcome, nil, indexEntry{Exit: 1, Log: "/logs/a.log"})
+	for _, want := range []string{
+		"search the log: gx brief failures /logs/a.log p.TestA]",
+		`search the log: gx brief failures /logs/a.log 'a.e2e.ts.files › opens Bob'\''s file']`,
+	} {
+		if !strings.Contains(w.String(), want) {
+			t.Errorf("cut notice lacks %q:\n%s", want, w.String())
+		}
+	}
+
+	w.Reset()
+	report(GoTest{}, Options{Out: &w}, Outcome{}, []byte("error: "+text), indexEntry{Exit: 1, Log: "/logs/b.log"})
+	if want := "search the log: gx brief log --grep <text> /logs/b.log]"; !strings.Contains(w.String(), want) {
+		t.Errorf("unparsed output lacks %q:\n%s", want, w.String())
 	}
 }
 

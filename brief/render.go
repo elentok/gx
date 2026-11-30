@@ -69,15 +69,16 @@ func renderUnits(w io.Writer, units []Unit) { renderUnitsMax(w, units, maxFullUn
 // renderUnitsMax is renderUnits with the number of units shown with text
 // chosen by the caller.
 func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
-	renderUnitsWith(w, units, maxFull, "", nil)
+	renderUnitsWith(w, units, maxFull, func(Unit) string { return "" }, nil)
 }
 
 // renderUnitsWith is renderUnitsMax that also calls after(unit) right below the
 // text of each unit shown with text. Units listed by name only get no call.
-// Every cut notice names log, the file that holds the full text.
-func renderUnitsWith(w io.Writer, units []Unit, maxFull int, log string, after func(Unit)) {
+// Every cut notice of a unit names hint(unit), where its full text is.
+func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) string, after func(Unit)) {
 	dumpUnder := map[string]string{} // message to the first test that failed with it
 	renderUnitsText(w, units, maxFull, after, func(u Unit) []string {
+		log := hint(u)
 		message, dump := splitDOMDump(u)
 		out := limitText(message, log)
 		if dump == nil {

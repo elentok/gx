@@ -111,7 +111,7 @@ func TestRenderUnits_GoFailureDropsJSONLogLinesAndShowsAssertionFirst(t *testing
 func TestRenderUnits_CutNoticesNameTheLogPath(t *testing.T) {
 	text := "a_test.go:42: got 1, want 2\nc1\nc2\nc3\nc4\n" + strings.Repeat("x", maxLineChars+5)
 	var w bytes.Buffer
-	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: text}}, maxFullUnits, "/logs/a.log", nil)
+	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: text}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
 	if want := "[2 more lines cut, search the log: /logs/a.log]"; !strings.Contains(w.String(), want) {
 		t.Errorf("line cut notice lacks the log path:\n%s", w.String())
 	}
@@ -125,7 +125,7 @@ func TestRenderUnits_CutNoticesNameTheLogPath(t *testing.T) {
 func TestRenderUnits_FirstLineIsNeverCut(t *testing.T) {
 	long := "a_test.go:1: " + strings.Repeat("g", maxLineChars+50)
 	var w bytes.Buffer
-	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: long}}, maxFullUnits, "/logs/a.log", nil)
+	renderUnitsWith(&w, []Unit{{Location: "pkg", Name: "TestA", Text: long}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
 	if !strings.Contains(w.String(), long) || strings.Contains(w.String(), "cut") {
 		t.Errorf("long first line was cut:\n%s", w.String())
 	}

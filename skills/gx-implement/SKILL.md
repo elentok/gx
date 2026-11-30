@@ -395,8 +395,9 @@ under the limit, pause with `gx tickets ask` and the person decides. There is no
 you never raise a limit. Suite-limit failures are not yours to fix, and you add no per-test timing to
 the handoff.
 
-When a test fails, search the log path (the last line of the output) with `rg` for the details.
-Don't re-run the test to get raw output.
+When a test fails, run `gx brief failures <log> <test>` for its full text (the log path is the
+last line of the output). For a check run's `guards.log`, pass the per-call brief log listed inside
+it instead. Don't re-run the test to get raw output.
 
 Claiming already writes `status: claimed` for you — never write it yourself.
 
