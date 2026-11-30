@@ -219,7 +219,7 @@ test("160. Phone, key input and Blocked notices", async ({ page, start }) => {
   expect(await pageFits()).toBe(true)
 
   // A key the dialog ignores settles on the rows already shown: the modal says so, after one read.
-  // (Typed text and arrows are not used here: the fake reads their leading Esc as a denial of the dialog.)
+  // (Arrows are not used here: the fake reads their leading Esc as a denial of the dialog.)
   const reads = countScreenReads(page)
   await expectScreenUnchanged(page, "Tab")
   await expect.poll(reads).toBe(1)

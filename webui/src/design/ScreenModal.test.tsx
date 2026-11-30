@@ -252,6 +252,19 @@ test("Type pastes the text through attach input with the client id and clears th
   await waitFor(() => expect(f).toHaveBeenCalledTimes(2))
 })
 
+test.each([
+  ["7", { key: { code: 55, text: "7" } }],
+  ["12", { paste: "12" }],
+  ["y", { paste: "y" }],
+])("Type sends %s as a key only when it is one digit", async (typed, input) => {
+  const { poster } = open()
+  const field = screen.getByLabelText("Text to type") as HTMLInputElement
+  fireEvent.change(field, { target: { value: typed } })
+  fireEvent.click(screen.getByRole("button", { name: "Type" }))
+  await waitFor(() => expect(field.value).toBe(""))
+  expect(poster).toHaveBeenCalledWith({ id: "s-a", client: tabClientId(), ...input })
+})
+
 test.each(["Refresh", "Close", "Type", "Esc"])("the %s button is regular weight", (name) => {
   open()
   expect(screen.getByRole("button", { name }).getAttribute("data-weight")).toBe("regular")

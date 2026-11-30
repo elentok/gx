@@ -13,6 +13,8 @@ import (
 type pasteState struct {
 	pasting bool
 	buf     []byte
+	// ignored drops the running paste: it started on a waiting dialog.
+	ignored bool
 	// escSeen holds an Esc and the bytes after it that still match pasteStart.
 	// The Esc has already acted as an interrupt, which clears the input, so
 	// snapText and snapImages restore it once the sequence proves a paste.
@@ -23,18 +25,25 @@ type pasteState struct {
 
 // pasteKey takes one key and reports whether a bracketed paste consumed it. An
 // Esc is not consumed: it interrupts at once, and the paste start that may
-// follow it undoes the interrupt's effect on the input.
-func (t *tui) pasteKey(key byte) bool {
+// follow it undoes the interrupt's effect on the input. A waiting dialog is the
+// exception: it takes no part of a paste, so the interrupt must never happen.
+func (t *tui) pasteKey(ev TuiEvent) bool {
 	if t.opts.mouse {
 		return false
 	}
-	p := &t.paste
+	key, p := ev.Key, &t.paste
 	if p.pasting {
 		p.buf = append(p.buf, key)
 		if body, ok := bytes.CutSuffix(p.buf, []byte(PasteEnd)); ok {
-			p.pasting, p.buf = false, nil
-			t.pasted(string(body))
+			if !p.ignored {
+				t.pasted(string(body))
+			}
+			p.pasting, p.ignored, p.buf = false, false, nil
 		}
+		return true
+	}
+	if ev.PasteFollows && t.pid.Status == StatusWaiting {
+		p.pasting, p.ignored, p.escSeen = true, true, nil
 		return true
 	}
 	if len(p.escSeen) > 0 {

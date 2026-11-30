@@ -34,10 +34,13 @@ const (
 
 // TuiEvent is one key from the terminal, one control, or the end of input.
 type TuiEvent struct {
-	Key     byte
-	Control *Control
-	Resized bool
-	Err     error
+	Key byte
+	// PasteFollows marks an Esc whose paste-start sequence has already
+	// arrived, so a reader can tell it from a lone Esc before acting on it.
+	PasteFollows bool
+	Control      *Control
+	Resized      bool
+	Err          error
 }
 
 func PtyClosed(err error) bool {
@@ -55,7 +58,12 @@ func TuiEvents(in io.Reader, ctl io.Reader) <-chan TuiEvent {
 				events <- TuiEvent{Err: err}
 				return
 			}
-			events <- TuiEvent{Key: b}
+			ev := TuiEvent{Key: b}
+			if rest := PasteStart[1:]; b == EscKey && r.Buffered() >= len(rest) {
+				next, _ := r.Peek(len(rest))
+				ev.PasteFollows = string(next) == rest
+			}
+			events <- ev
 		}
 	}()
 	go func() {

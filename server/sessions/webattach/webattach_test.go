@@ -303,7 +303,7 @@ func TestWebAttach_QueueAgentTakesInputOnlyWhenEnabledAndBlocked(t *testing.T) {
 	}
 	waitLine(t, lines, ownerSelf)
 	paste, key := req, req
-	paste.Paste = "typed by hand"
+	paste.Paste = "pasted on the dialog"
 	if res := post(t, f, "/v1/sessions/attach/input", paste); res.Refused {
 		t.Fatalf("paste = %+v", res)
 	}
@@ -315,7 +315,13 @@ func TestWebAttach_QueueAgentTakesInputOnlyWhenEnabledAndBlocked(t *testing.T) {
 		rows := rigs.QueueRows(t, f.H)
 		return len(rows) == 1 && rows[0].Status.State != wire.SessionBlocked
 	})
-	servertest.WaitForScreen(t, c, "typed by hand")
+	// The key's redraw follows anything the paste drew.
+	servertest.WaitFor(t, 30*time.Second, "the dialog to leave the screen", func() bool {
+		return !servertest.ScreenHas(t, c, "Do you want to proceed?")
+	})
+	if servertest.ScreenHas(t, c, "pasted on the dialog") {
+		t.Error("the waiting dialog took the paste")
+	}
 
 	wantReadOnly("left Blocked, same attach", send(true))
 }

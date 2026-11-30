@@ -1,6 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { SessionBlocked, type SessionInfo } from "../generated/server"
+import { SessionBlocked, type SessionAttachRequest, type SessionInfo } from "../generated/server"
 import { useLatest } from "../hooks"
 import { Button } from "../ui/button/Button"
 import { withKeys } from "../uniqueKeys"
@@ -37,6 +37,10 @@ const KEYS: [label: string, key: string][] = [
 
 const keyLabel = (label: string) =>
   ({ "↑": "Up", "↓": "Down", "←": "Left", "→": "Right" })[label] ?? label
+
+// A dialog takes a digit as its answer only as a key, not inside a paste.
+const typedInput = (text: string) =>
+  /^[0-9]$/.test(text) ? { key: { code: text.charCodeAt(0), text } } : { paste: text }
 
 /**
  * Whether a person may type into the session behind a screen. A Queue agent's loop owns it, so typing needs a
@@ -156,14 +160,14 @@ export function ScreenModal({
   const showRef = useLatest(show)
 
   // Through the tab's own attach, so the input owner rules apply to these keys.
-  const send = (body: { key?: string; text?: string }, after?: () => void) =>
+  const send = (body: Pick<SessionAttachRequest, "key" | "paste">, after?: () => void) =>
     run(
       () =>
         poster({
           id: inputTarget,
           client: tabClientId(),
           enable_typing: enableTyping,
-          ...(body.key ? { key: ATTACH_KEYS[body.key] } : { paste: body.text }),
+          ...body,
         }),
       {
         onDone: (res) => {
@@ -319,7 +323,7 @@ export function ScreenModal({
                   fontFamily="mono"
                   weight="regular"
                   fontSize="13px"
-                  onClick={() => send({ key })}
+                  onClick={() => send({ key: ATTACH_KEYS[key] })}
                 >
                   {label}
                 </Button>
@@ -333,7 +337,7 @@ export function ScreenModal({
             gap="1.5"
             onSubmit={(e: React.FormEvent) => {
               e.preventDefault()
-              if (text) void send({ text }, () => setText(""))
+              if (text) void send(typedInput(text), () => setText(""))
             }}
           >
             <Text

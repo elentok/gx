@@ -175,12 +175,12 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 				return 1, err
 			}
 		case t.opts.wedged:
+		case t.pasteKey(ev):
 		case t.redrawn && ev.Key == '1' && t.pid.Status == StatusWaiting:
 			// A digit picks its option at once, as on claude's permission dialog.
 			if err := t.setStatus(StatusBusy, ""); err != nil {
 				return 0, err
 			}
-		case t.pasteKey(ev.Key):
 		case t.opts.mouse && (ev.Key == EscKey || len(t.seq) > 0):
 			if err := t.mouseSeqKey(ev.Key); err != nil {
 				return 0, err
