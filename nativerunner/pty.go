@@ -491,9 +491,10 @@ func (p *Pty) PromptNudged(s agentrunner.Session, text string, onNudge func(stri
 // input line, and it would prefix the next prompt. Ctrl+U clears one line per
 // press, so it can't empty a multi-line prompt; Ctrl+C on an idle prompt clears
 // it all. It is sent once and only after idle, since a second quick Ctrl+C
-// quits claude. The session is kept, so smart-zone can send /compact next with
-// no further wait. When idle is not seen in time it returns ErrInterruptSent,
-// and the next Prompt sends the clear.
+// quits claude. For the same reason no Ctrl+C goes out while claude shows its
+// exit warning. The session is kept, so smart-zone can send /compact next with
+// no further wait. When idle is not seen, or the warning does not clear, in time
+// it returns ErrInterruptSent, and the next Prompt sends the clear.
 func (p *Pty) Interrupt(s agentrunner.Session) error {
 	ss, err := p.reg.live(s)
 	if err != nil {
@@ -513,6 +514,15 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	default:
 		return nil
 	}
+	if key == "\x03" && resp.WatchedView() == nil {
+		warned, err := p.exitWarned(ss)
+		if err != nil {
+			return err
+		}
+		if warned {
+			return fmt.Errorf("%w: claude shows its exit warning", agentrunner.ErrNotReady)
+		}
+	}
 	if err := ss.holder.SendKeys(key); err != nil {
 		return p.died(ss, err)
 	}
@@ -530,9 +540,43 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	return err
 }
 
-// clearInterrupted sends the one Ctrl+C an interrupt still owes, if any. The
-// caller has seen claude idle.
+// exitWarned reports whether claude's exit warning is on the screen right now.
+func (p *Pty) exitWarned(ss *ptySession) (bool, error) {
+	rows, _, err := ss.holder.Screen(0)
+	if err != nil {
+		return false, p.died(ss, err)
+	}
+	return claudeui.ExitWarning(rows), nil
+}
+
+// awaitNoExitWarning waits up to N for claude's exit warning to leave the screen.
+func (p *Pty) awaitNoExitWarning(ss *ptySession) error {
+	deadline := time.Now().Add(p.WaitN())
+	for {
+		warned, err := p.exitWarned(ss)
+		if err != nil || !warned {
+			return err
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%w: exit warning still shows after %s", agentrunner.ErrNotReady, p.WaitN())
+		}
+		select {
+		case <-ss.exited:
+			return p.died(ss, errors.New("holder exited"))
+		case <-time.After(p.pollInterval()):
+		}
+	}
+}
+
+// clearInterrupted sends the one Ctrl+C an interrupt still owes, if any, once
+// the exit warning is gone. The caller has seen claude idle.
 func (p *Pty) clearInterrupted(ss *ptySession) error {
+	if !ss.owesClear.Load() {
+		return nil
+	}
+	if err := p.awaitNoExitWarning(ss); err != nil {
+		return err
+	}
 	if !ss.owesClear.CompareAndSwap(true, false) {
 		return nil
 	}

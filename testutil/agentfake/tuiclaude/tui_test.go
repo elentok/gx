@@ -789,6 +789,25 @@ func TestTUIClaude_CtrlCEndsTheTurnAndRestoresThePrompt(t *testing.T) {
 	f.waitScreen("❯ again")
 }
 
+func TestTUIClaude_CtrlCTwiceAfterABackgroundAgentQuits(t *testing.T) {
+	f := startTUIFake(t, tuiLaunchArgs)
+	f.waitStatus(StatusIdle, "")
+	f.typeLine("hello")
+	f.waitStatus(StatusBusy, "")
+	f.control(Control{Action: ActionBackgroundAgent})
+	if _, err := io.WriteString(f.stdin, "\x03"); err != nil {
+		t.Fatal(err)
+	}
+	f.waitStatus(StatusIdle, "")
+	f.waitScreen("Press Ctrl-C again to exit")
+	if _, err := io.WriteString(f.stdin, "\x03"); err != nil {
+		t.Fatal(err)
+	}
+	if code := f.waitExit(); code != 0 {
+		t.Fatalf("exit code = %d, want 0; screen: %q", code, f.screen.String())
+	}
+}
+
 func TestTUIClaude_ExitControlExitsWithCode(t *testing.T) {
 	f := startTUIFake(t, tuiLaunchArgs)
 	f.waitStatus(StatusIdle, "")

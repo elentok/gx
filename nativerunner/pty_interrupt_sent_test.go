@@ -11,6 +11,59 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
+// A Ctrl+C that stopped background agents makes the next one quit claude, so no
+// second one goes out while the warning shows; the clear follows it.
+func TestPty_InterruptHoldsCtrlCWhileTheExitWarningShows(t *testing.T) {
+	t.Parallel()
+	p := newPty(t)
+	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Stop(s)
+	received := func() string {
+		data, err := os.ReadFile(agentfake.TUIInputPath(ptyHome(p), s.SessionID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	if err := p.Prompt(s, "do it"); err != nil {
+		t.Fatal(err)
+	}
+	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionBackgroundAgent})
+	before := received()
+	// Shorter than the fake's warning window.
+	p.N = 300 * time.Millisecond
+
+	if err := p.Interrupt(s); !errors.Is(err, agentrunner.ErrInterruptSent) {
+		t.Fatalf("Interrupt = %v; want ErrInterruptSent", err)
+	}
+	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionToolUse})
+	if _, err := p.Wait(s, []agentrunner.State{agentrunner.StateWorking}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Interrupt(s); !errors.Is(err, agentrunner.ErrNotReady) || errors.Is(err, agentrunner.ErrInterruptSent) {
+		t.Fatalf("Interrupt under the warning = %v; want ErrNotReady with no key sent", err)
+	}
+	if got := strings.TrimPrefix(received(), before); got != "\x03" {
+		t.Fatalf("agent received %q, want only the first interrupt's Ctrl+C", got)
+	}
+
+	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionFinish})
+	if _, err := p.Wait(s, []agentrunner.State{agentrunner.StateIdle}, 5*time.Second); err != nil {
+		t.Fatal(err)
+	}
+	// Long enough for the prompt to outwait the warning.
+	p.N = 10 * time.Second
+	if err := p.Prompt(s, "again"); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimPrefix(received(), before); got != "\x03\x03again\r" {
+		t.Fatalf("agent received %q, want one clear after the warning and before the prompt", got)
+	}
+}
+
 // An interrupt that outlives its idle wait says the key went out, and the clear
 // it still owes goes out once, after idle and ahead of the next prompt.
 func TestPty_InterruptNotIdleInTimeOwesOneClear(t *testing.T) {

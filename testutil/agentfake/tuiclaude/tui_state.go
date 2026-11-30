@@ -41,12 +41,26 @@ func (t *tui) interrupt() error {
 	return t.setStatus(StatusIdle, "")
 }
 
+// exitWarnWindow is how long the exit warning shows, and so how long a second
+// Ctrl+C quits.
+const exitWarnWindow = 2 * time.Second
+
 // cancel is Ctrl+C: it ends a running turn and restores the cancelled prompt
 // into the input line. On an idle prompt it clears the whole input, as real
-// claude does. A stalled fake ignores it.
+// claude does. With a background agent it also stops that and warns that the
+// next one exits. A stalled fake ignores it.
 func (t *tui) cancel() error {
 	if t.stalled {
 		return nil
+	}
+	if time.Now().Before(t.exitWarnUntil) {
+		t.quit = true
+		return nil
+	}
+	if t.bgAgent {
+		t.bgAgent = false
+		t.exitWarnUntil = time.Now().Add(exitWarnWindow)
+		t.redrawAfter(exitWarnWindow)
 	}
 	if t.pid.Status == StatusIdle {
 		t.typed.Reset()
@@ -101,6 +115,9 @@ func (t *tui) handleControl(c Control) error {
 		return t.writeBackgroundMarker(c.Running)
 	case ActionToolUse:
 		return t.startToolCalls(c.ToolCalls)
+	case ActionBackgroundAgent:
+		t.bgAgent = true
+		return nil
 	case ActionAskQuestion:
 		return t.askQuestion(c.Ask)
 	case ActionAskScreen:
@@ -406,6 +423,9 @@ func (t *tui) draw() {
 	}
 	if footer != "" && t.pid.Status == StatusIdle {
 		rows = append(rows, footer)
+	}
+	if time.Now().Before(t.exitWarnUntil) {
+		rows = append(rows, "Background agents stopped", "  Press Ctrl-C again to exit")
 	}
 	if t.opts.mouse {
 		rows = append(rows, fmt.Sprintf("wheel up %d down %d", t.wheelUp, t.wheelDown))

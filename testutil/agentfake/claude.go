@@ -79,6 +79,10 @@ const (
 	// entry of ToolCalls, with no tool_result, and go busy: the calls are in
 	// flight until ActionFinish.
 	ActionToolUse = "tooluse"
+	// ActionBackgroundAgent makes the TUI fake run a background agent. The next
+	// Ctrl+C stops it and shows claude's exit warning for a while, and another
+	// one inside that window quits.
+	ActionBackgroundAgent = "backgroundagent"
 	// ActionAskQuestion makes the TUI fake run the settings' PreToolUse hook
 	// for AskUserQuestion with Ask as its call, busy while the hook holds.
 	// Esc sends the hook SIGTERM.

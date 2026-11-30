@@ -91,6 +91,13 @@ type tui struct {
 	swallow int
 	// invisibleShown is set while notice is the "Removed N invisible character" line.
 	invisibleShown bool
+	// bgAgent is set by ActionBackgroundAgent while the agent runs; the exit
+	// warning shows until exitWarnUntil.
+	bgAgent       bool
+	exitWarnUntil time.Time
+	// redraws posts a delayed redraw back to the input loop, which stays the
+	// only writer to the PTY.
+	redraws chan TuiEvent
 	// descendants is the process tree an ActionDescendants started.
 	descendants DescendantTree
 	// askHook is the AskUserQuestion hook an ActionAskQuestion started; Esc ends it.
@@ -115,14 +122,10 @@ type tui struct {
 
 func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 	events := TuiEvents(in, ctl)
-	// A delayed redraw is posted back to the loop as a resize event so the loop
-	// stays the only writer to the PTY.
-	redraws := make(chan TuiEvent)
+	t.redraws = make(chan TuiEvent)
 	redraw := t.draw
 	if t.opts.redrawDelay > 0 {
-		redraw = func() {
-			time.AfterFunc(t.opts.redrawDelay, func() { redraws <- TuiEvent{Resized: true} })
-		}
+		redraw = func() { t.redrawAfter(t.opts.redrawDelay) }
 	}
 	if t.opts.mouse {
 		fmt.Fprint(t.out, "\x1b[?1049h\x1b[?1000h\x1b[?1006h")
@@ -141,7 +144,7 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 				return 0, nil
 			}
 			ev = e
-		case ev = <-redraws:
+		case ev = <-t.redraws:
 		}
 		switch {
 		case ev.Err != nil:
@@ -202,6 +205,9 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 			if err := t.cancel(); err != nil {
 				return 0, err
 			}
+			if t.quit {
+				return 0, t.exit(0)
+			}
 		case ev.Key == CtrlU && t.opts.clearIgnored:
 		case ev.Key == CtrlU:
 			t.typed.Reset()
@@ -221,6 +227,12 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 			redraw()
 		}
 	}
+}
+
+// redrawAfter has the input loop redraw the screen once d has passed.
+func (t *tui) redrawAfter(d time.Duration) {
+	redraws := t.redraws
+	time.AfterFunc(d, func() { redraws <- TuiEvent{Resized: true} })
 }
 
 // mouseSeqKey collects an escape sequence: an SGR mouse report counts its
