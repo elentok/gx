@@ -151,7 +151,7 @@ func (f PromptFixture) BlockCodex(t *testing.T, command string) {
 	t.Helper()
 	f.Block(t, agentfake.Control{Action: agentfake.ActionPermission, Command: command})
 	// The fake reports Blocked before it draws the dialog.
-	servertest.WaitForScreen(t, servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID)), "Blocked by hook")
+	servertest.WaitForScreen(t, servertest.WaitForHolder(t, filepath.Join(f.H.SessionsDir, f.ID)), agentfake.CodexApprovalFooter)
 }
 
 // Permission answers the pending permission request with decision.

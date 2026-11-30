@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/agentrunner/codexui"
 	gxharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
@@ -84,8 +85,8 @@ func TestPtyCodexApproval_ScreenDialog(t *testing.T) {
 			askPermission(t, id, "rg foo")
 
 			pending := awaitPending(t, p, s)
-			if pending.Tool != "Blocked by hook" || pending.Description != "rg foo" {
-				t.Fatalf("Pending = %+v, want the dialog's title and message", pending)
+			if pending.Tool != codexui.Title || pending.Description != "Environment: local $ rg foo" {
+				t.Fatalf("Pending = %+v, want the dialog's title and body", pending)
 			}
 			if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionAllow, RequestID: "stale"}); !errors.Is(err, agentrunner.ErrRequestMismatch) {
 				t.Fatalf("stale request id: err = %v, want ErrRequestMismatch", err)

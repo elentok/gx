@@ -328,13 +328,12 @@ func (c *codexFake) permission(command string, allowed func()) error {
 	return nil
 }
 
-// permissionScreen draws the dialog Codex 0.166.0 draws when no hook answered,
-// per the spec's text (the keys are codexui's, the one place that names them),
-// and waits for a key. rows, when set, replace the dialog text, so a screen gx
-// cannot read can be shown.
+// permissionScreen draws the dialog Codex draws when no hook answered and waits
+// for a key. rows, when set, replace the dialog text, so a screen gx cannot
+// read can be shown.
 func (c *codexFake) permissionScreen(command string, rows []string, resume func()) {
 	if len(rows) == 0 {
-		rows = []string{codexui.Title, command}
+		rows = agentfake.CodexApprovalDialog(command)
 	}
 	fmt.Fprint(c.out, "\r\n"+strings.Join(rows, "\r\n")+"\r\n")
 	var wait func(key byte) error

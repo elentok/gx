@@ -12,6 +12,7 @@ import (
 	agentharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake"
 )
 
 // keyChild sits at an approvable permission dialog and records the first key as
@@ -114,7 +115,7 @@ func stuckCodexHolder(t *testing.T, screen string) (c *holder.HolderClient, w *s
 	return c, w, keyFile
 }
 
-const codexDialog = "Blocked by hook\n  Run rm -rf build"
+var codexDialog = strings.Join(agentfake.CodexApprovalDialog("rm -rf build"), "\n")
 
 func TestHolderAnswer_CodexKeysAllowSendsY(t *testing.T) {
 	c, key := codexHolder(t, codexDialog)

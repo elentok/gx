@@ -297,8 +297,7 @@ Doctor and tests
   composer shows a hint that Codex skills start with `$`.
 - Approvals: a `PermissionRequest` hook holds the dialog and gives the card its text. Approve sends
   allow. Deny sends the person's reason, which the model sees. When the hook does not fire, gx
-  parses the screen dialog (the 0.166.0 text `Blocked by hook` plus the message) and answers with
-  keys.
+  parses the shell command approval on the screen and answers with keys (ADR 0051).
 - Startup dialogs (trust, hooks review, update, model nudge) are answered or disabled by gx. They
   look "ready" until a session id shows in the title, so gx handles them before it sends a prompt.
 - The Background flag (OSC 7501 `working` with title `Ready`) feeds the shared `Background` status

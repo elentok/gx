@@ -551,7 +551,7 @@ test("158. Allow once and Deny, readable Claude prompt; refused; Ignored Allow k
   expect(await readSince(fixture, standingConv, standingBefore)).toBe("")
 
   // Codex, readable or not: no card, and the notice offers only Show screen. Esc from the command line declines.
-  for (const text of ["rg codex-screen", ""]) {
+  for (const text of ["Environment: local $ rg codex-screen", ""]) {
     const codex = await blockedAt(fixture, "codex", text)
     await open(page, `#/agents/${codex.id}`)
     await expect(failure(page)).toContainText("The session asks for permission.")

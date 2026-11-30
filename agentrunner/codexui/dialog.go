@@ -1,4 +1,4 @@
-// Package codexui reads Codex's approval dialog off the screen.
+// Package codexui reads Codex's dialogs off the screen.
 package codexui
 
 import (
@@ -9,57 +9,64 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 )
 
-// The dialog text and the keys are from Codex 0.166.0's wording as the spec
-// records it and as fakecodex draws it; no real dialog was ever captured. They
-// live here only, so the live smoke checklist and `gx codex doctor` re-check
-// one place.
+// The wording and the keys of the shell command approval, as recorded from the
+// real binary. They live here only, so the live smoke checklist and
+// `gx codex doctor` re-check one place.
 const (
-	// Title is the line that opens the dialog; the message is below it.
-	Title = "Blocked by hook"
+	// Title is the line that opens the dialog.
+	Title       = "Would you like to run the following command?"
+	approvalYes = "1. Yes, proceed"
 	// AllowKey approves. DenyKey cancels, and the model then waits for a prompt.
 	AllowKey = "y"
 	DenyKey  = "\x1b"
 )
 
-// Dialog is a parsed approval dialog. The zero value means the rows show none.
+// Dialog is a parsed approval dialog. The zero value means the rows show none
+// that gx can read.
 type Dialog struct {
 	Header     string // Title
-	Body       string // normalized message below the title
+	Body       string // normalized rows between the title and the options
 	Approvable bool
 	// ID is a hash of Header and Body. Empty unless Approvable.
 	ID string
 }
 
-// ParseDialog reads the approval dialog off the screen rows. Anything it does
-// not recognise, or a dialog with no message to show, is not approvable: gx
-// never answers a screen it cannot read.
+// ParseDialog reads the shell command approval off the screen rows. Any other
+// dialog, or one still missing its title, command or first option, reads as
+// none: gx never approves a screen it cannot read.
 func ParseDialog(rows []string) Dialog {
+	// The live dialog is the lowest one on the screen.
 	title := -1
-	for i := len(rows) - 1; i >= 0; i-- {
-		if strings.EqualFold(strings.TrimSpace(rows[i]), Title) {
+	for i, row := range rows {
+		if strings.TrimSpace(row) == Title {
 			title = i
-			break
 		}
 	}
 	if title < 0 {
 		return Dialog{}
 	}
-	var body []string
-	for _, row := range rows[title+1:] {
-		t := strings.TrimSpace(row)
-		if t == "" {
-			if len(body) > 0 {
-				break
-			}
-			continue
+	rows = rows[title+1:]
+	// The last match, so a command that quotes the option stays whole in Body.
+	options := -1
+	for i, row := range rows {
+		if strings.HasPrefix(strings.TrimLeft(row, " ›"), approvalYes) {
+			options = i
 		}
-		body = append(body, t)
 	}
-	d := Dialog{Header: Title, Body: claudeui.Normalize(body...)}
-	if len(body) > 0 {
-		d.Approvable = true
-		sum := sha256.Sum256([]byte(d.Header + "\n" + d.Body))
-		d.ID = hex.EncodeToString(sum[:8])
+	if options < 0 || !hasCommand(rows[:options]) {
+		return Dialog{}
 	}
+	d := Dialog{Header: Title, Body: claudeui.Normalize(rows[:options]...), Approvable: true}
+	sum := sha256.Sum256([]byte(d.Header + "\n" + d.Body))
+	d.ID = hex.EncodeToString(sum[:8])
 	return d
+}
+
+func hasCommand(rows []string) bool {
+	for _, row := range rows {
+		if strings.HasPrefix(strings.TrimSpace(row), "$ ") {
+			return true
+		}
+	}
+	return false
 }

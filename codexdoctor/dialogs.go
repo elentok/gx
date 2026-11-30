@@ -28,8 +28,7 @@ func readsQuestion(rows []string) bool {
 }
 
 func readsApproval(rows []string) bool {
-	_, ok := codexui.ReadApproval(rows)
-	return ok
+	return codexui.ParseDialog(rows).Approvable
 }
 
 // blockedStatuses is each Blocked status gx's Codex watcher takes from the
@@ -69,16 +68,15 @@ func checkQuestionDialog(in Input) (string, bool) {
 }
 
 func checkPermissionDialog(in Input) (string, bool) {
-	var command string
+	var d codexui.Dialog
 	found := screenReads(in.Frames, func(rows []string) bool {
-		var ok bool
-		command, ok = codexui.ReadApproval(rows)
-		return ok
+		d = codexui.ParseDialog(rows)
+		return d.Approvable
 	})
 	if !found {
 		return fmt.Sprintf("gx read no approval dialog in %d frames", len(in.Frames)), false
 	}
-	return fmt.Sprintf("read the approval dialog for %q", command), true
+	return fmt.Sprintf("read the approval dialog %q", d.Body), true
 }
 
 // checkBlockedReport wants a report gx turns into Blocked on a permission. gx

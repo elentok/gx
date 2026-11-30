@@ -411,7 +411,7 @@ func TestHolderWatch_ReportsDialogChanges(t *testing.T) {
 			swapped(overlay, "› 1. red", "  1. red", "  2. None of the above", "› 2. None of the above"),
 			swapped(overlay, "Which color?", "Which size?"),
 		},
-		"codex approval": {{"Blocked by hook", "", "run ls"}, {"Blocked by hook", "", "run rm"}},
+		"codex approval": {agentfake.CodexApprovalDialog("ls"), agentfake.CodexApprovalDialog("rm")},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

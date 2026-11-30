@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
+	"github.com/elentok/gx/agentrunner/codexui"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/transcript"
 )
@@ -152,6 +153,27 @@ func BashPermissionDialog(command string) []string {
 		"Esc to cancel",
 	}
 }
+
+// CodexApprovalDialog is the screen rows of Codex's shell command approval for
+// command. An empty command leaves a dialog gx cannot read.
+func CodexApprovalDialog(command string) []string {
+	return []string{
+		"  " + codexui.Title,
+		"",
+		"  Environment: local",
+		"",
+		"  $ " + command,
+		"",
+		"› 1. Yes, proceed (y)",
+		"  2. No, and tell Codex what to do differently (esc)",
+		"",
+		"  " + CodexApprovalFooter,
+	}
+}
+
+// CodexApprovalFooter is the last row of CodexApprovalDialog, so a screen that
+// shows it shows the whole dialog.
+const CodexApprovalFooter = "Press enter to confirm or esc to cancel"
 
 // PlanDialog is Claude's plan approval for the plan in planPath. options are
 // the numbered rows; the real dialog lists three, the last "Tell Claude what to

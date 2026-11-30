@@ -9,7 +9,9 @@ New Codex launches install no `PermissionRequest` hook. The automatic approval r
   nothing and exits 0.
 - gx adds no Codex permission card. On a Codex permission block the web offers Show screen only,
   with no Allow once or Deny.
-- The command line answer verbs still answer an approval dialog they can read from the screen.
+- The command line answer verbs still answer from the screen, but they read one dialog only: the
+  shell command approval ("Would you like to run the following command?"). `y` allows it and Esc
+  declines it. Any other dialog, or an incomplete one, is unreadable.
 
 Why: a hook would hold the reviewer with no visible state. Codex runs the hook first, and starts the
 reviewer only after the hook ends with no decision. While the hook holds, Codex shows no dialog and
