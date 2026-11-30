@@ -883,8 +883,8 @@ func TestTUIClaude_QuestionMenuWorkerBlocksOnANonApprovableDialogUntilEsc(t *tes
 	f.typeLine("/gx-implement p:e/01")
 	f.waitStatus(StatusWaiting, "question menu")
 	f.waitScreen("Option A")
-	d := claudeui.ParseDialog(QuestionMenuDialog())
-	if d.Approvable || len(d.Options) != 2 {
+	d := claudeui.ReadDialog(QuestionMenuDialog())
+	if d.Approvable() || len(d.Options) != 2 {
 		t.Fatalf("question menu parses as %+v", d)
 	}
 

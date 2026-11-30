@@ -212,8 +212,10 @@ func TestCheckPermissionDialog_FailsOnMutatedFrame(t *testing.T) {
 		t.Fatalf("golden frame failed: %s", detail)
 	}
 	for name, mutate := range map[string]func(string) string{
-		"question moved":   func(f string) string { return strings.Replace(f, "Do you want", "Shall we", 1) },
-		"footer moved":     func(f string) string { return strings.Replace(f, "Esc to cancel", "Escape", 1) },
+		"question moved": func(f string) string { return strings.Replace(f, "Do you want", "Shall we", 1) },
+		"cursor on option 2": func(f string) string {
+			return strings.Replace(strings.Replace(f, "❯ 1.", "  1.", 1), "  2.", "❯ 2.", 1)
+		},
 		"options unnumber": func(f string) string { return strings.Replace(f, "1. Yes", "Yes", 1) },
 	} {
 		frames := []string{mutate(rec.Frames[0])}

@@ -43,12 +43,8 @@ func TestDialogReaders_CapturedWriteBesidePanel(t *testing.T) {
 	want := []string{"Yes", writeAcceptEdits, "No"}
 
 	v := ReadDialog(rows)
-	if v.Kind != DialogPermission || v.Header != "Create file" || !slices.Equal(v.Options, want) {
-		t.Fatalf("ReadDialog = %+v, want a Create file permission with options %q", v, want)
-	}
-	d := ParseDialog(rows)
-	if !d.Approvable || d.ID != v.ID || !slices.Equal(d.Options, want) {
-		t.Fatalf("ParseDialog = %+v, want approvable, id %q, options %q", d, v.ID, want)
+	if !v.Approvable() || v.ID == "" || v.Header != "Create file" || !slices.Equal(v.Options, want) {
+		t.Fatalf("ReadDialog = %+v, want an approvable Create file permission with options %q", v, want)
 	}
 }
 
@@ -60,7 +56,7 @@ func TestDialogReaders_ReadTheSameBesidePanel(t *testing.T) {
 		rows []string
 		read func([]string) any
 	}{
-		"permission": {screenRows(t, "permission-w160.screen.txt"), func(r []string) any { return ParseDialog(r) }},
+		"permission": {screenRows(t, "permission-w160.screen.txt"), func(r []string) any { return ReadDialog(r) }},
 		"plan":       {screenRows(t, "plan-approval.screen.txt"), func(r []string) any { return ReadDialog(r) }},
 		"plan file":  {screenRows(t, "plan-approval.screen.txt"), func(r []string) any { return PlanFilePath(r) }},
 		"question": {screenRows(t, "dialog-askuserquestion.screen.txt"), func(r []string) any {
@@ -71,7 +67,7 @@ func TestDialogReaders_ReadTheSameBesidePanel(t *testing.T) {
 			d, _ := ParseAddDirDialog(r)
 			return d
 		}},
-		"wide glyphs": {wide, func(r []string) any { return ParseDialog(r) }},
+		"wide glyphs": {wide, func(r []string) any { return ReadDialog(r) }},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -103,9 +99,6 @@ func TestDialogReaders_UncertainPanelIsUnreadable(t *testing.T) {
 			t.Parallel()
 			if v := ReadDialog(rows); v.Kind != DialogUnreadable {
 				t.Errorf("ReadDialog = %+v, want unreadable", v)
-			}
-			if d := ParseDialog(rows); d.Header != "" || d.Approvable {
-				t.Errorf("ParseDialog = %+v, want the zero Dialog", d)
 			}
 		})
 	}

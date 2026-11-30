@@ -87,8 +87,8 @@ var dialogScenarios = []dialogScenario{
 		prompt: panelWrite + "Then run exactly this Bash command: touch p2.txt",
 		panel:  askTouchPanelSettings,
 		read: besidePanel(func(rows []string) (string, bool) {
-			d := claudeui.ParseDialog(rows)
-			if !d.Approvable {
+			d := claudeui.ReadDialog(rows)
+			if !d.Approvable() {
 				return "no approvable permission dialog", false
 			}
 			return fmt.Sprintf("%q permission dialog", d.Header), true

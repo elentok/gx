@@ -275,10 +275,10 @@ func (h HolderAnswerer) blockedOnPermission() (bool, error) {
 	return w != nil && w.Status.State == harness.Blocked && w.Status.Blocked == harness.BlockedPermission, nil
 }
 
-func (h HolderAnswerer) CodexScreenDialog() (claudeui.Dialog, error) {
+func (h HolderAnswerer) CodexScreenDialog() (codexui.Dialog, error) {
 	rows, _, err := h.Holder.Screen(0)
 	if err != nil {
-		return claudeui.Dialog{}, h.died(err)
+		return codexui.Dialog{}, h.died(err)
 	}
 	return codexui.ParseDialog(rows), nil
 }

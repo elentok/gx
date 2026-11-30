@@ -9,82 +9,14 @@ import (
 	"unicode/utf8"
 )
 
-// approvableHeaders are the dialog titles ParseDialog marks Approvable. Answers
-// follow DialogView.Approvable instead, which has no header list.
-var approvableHeaders = map[string]bool{
-	"Bash command": true,
-	"Edit file":    true,
-	"Create file":  true,
-}
-
 // optionRow matches a numbered dialog option, with or without the ❯ cursor.
 var optionRow = regexp.MustCompile(`^(?:❯\s*)?(\d+)\.\s+(.*)$`)
 
-// Dialog is a parsed permission dialog. The zero value means the rows show no
-// recognizable dialog.
-type Dialog struct {
-	Header     string // title line, for example "Bash command"
-	Body       string // normalized text between the title and the question
-	Question   string // the "Do you want ...?" line
-	Options    []string
-	Approvable bool
-	// ID is a hash of Header and Body only, so it survives a changed cwd line,
-	// tip line, footer and terminal width. Empty unless Approvable.
-	ID string
-}
-
-// ParseDialog reads claude's permission dialog off the screen rows. It
-// returns a not-approvable Dialog for anything it does not recognize rather
-// than guessing: the layout is not a stable contract and changes between
-// claude releases.
-func ParseDialog(rows []string) Dialog {
-	rows = CutPanel(rows)
-	esc := -1
-	for i := len(rows) - 1; i >= 0; i-- {
-		if strings.HasPrefix(strings.TrimSpace(rows[i]), "Esc to cancel") {
-			esc = i
-			break
-		}
-	}
-	if esc < 0 {
-		return Dialog{}
-	}
-	q := -1
-	for i := esc - 1; i >= 0; i-- {
-		t := strings.TrimSpace(rows[i])
-		if strings.HasPrefix(t, "Do you want") && strings.HasSuffix(t, "?") {
-			q = i
-			break
-		}
-	}
-	if q < 0 {
-		return Dialog{}
-	}
-
-	options, _, clean := readOptions(rows[q+1 : esc])
-	if !clean || len(options) == 0 {
-		return Dialog{}
-	}
-
-	header, body := headerAndBody(rows, q)
-	d := Dialog{
-		Header:   header,
-		Body:     body,
-		Question: Normalize(rows[q]),
-		Options:  options,
-	}
-	if approvableHeaders[header] && options[0] == "Yes" {
-		d.Approvable = true
-		d.ID = dialogID(header, body)
-	}
-	return d
-}
-
 // readOptions reads the numbered options at the top of rows. A row indented to
 // the label column of the option above, with no number, is that option's
-// wrapped label and joins it. The first row that is neither stops the list and
-// clean is false; blank rows are skipped.
-func readOptions(rows []string) (options []string, cursor int, clean bool) {
+// wrapped label and joins it. The first row that is neither stops the list;
+// blank rows are skipped.
+func readOptions(rows []string) (options []string, cursor int) {
 	cursor = -1
 	textCol := 0
 	for _, row := range rows {
@@ -105,9 +37,9 @@ func readOptions(rows []string) (options []string, cursor int, clean bool) {
 			options[len(options)-1] = Normalize(options[len(options)-1], t)
 			continue
 		}
-		return options, cursor, false
+		break
 	}
-	return options, cursor, true
+	return options, cursor
 }
 
 // isHintRow reports whether t is a key hint claude prints under an option,
@@ -166,7 +98,8 @@ type DialogView struct {
 	Cursor int
 	// PlainYes is true when option 1 is exactly "Yes".
 	PlainYes bool
-	// ID hashes Header and Body, like Dialog.ID. Empty when unreadable.
+	// ID is a hash of Header and Body only, so it survives a changed cwd line,
+	// tip line, footer and terminal width. Empty when unreadable.
 	ID string
 }
 
@@ -188,8 +121,9 @@ func isQuestionRow(t string) bool {
 }
 
 // ReadDialog reads the last question line on screen plus the numbered options
-// under it. Unlike ParseDialog it needs no "Esc to cancel" row and applies no
-// header limit; Approvable decides whether the dialog may be approved.
+// under it. It needs no footer row and applies no header limit; Approvable
+// decides whether the dialog may be approved. The layout is not a stable
+// contract and changes between claude releases.
 func ReadDialog(rows []string) DialogView {
 	rows = CutPanel(rows)
 	q := -1
@@ -203,7 +137,7 @@ func ReadDialog(rows []string) DialogView {
 		return DialogView{}
 	}
 
-	options, cursor, _ := readOptions(rows[q+1:])
+	options, cursor := readOptions(rows[q+1:])
 	if len(options) == 0 {
 		return DialogView{}
 	}

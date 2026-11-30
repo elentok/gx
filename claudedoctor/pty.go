@@ -176,8 +176,8 @@ func checkPidStatus(in Input) (string, bool) {
 // approvable dialog, and gx would silently stop offering approval.
 func checkPermissionDialog(in Input) (string, bool) {
 	for i, frame := range in.Frames {
-		d := claudeui.ParseDialog(strings.Split(frame, "\n"))
-		if d.Approvable && d.ID != "" {
+		d := claudeui.ReadDialog(strings.Split(frame, "\n"))
+		if d.Approvable() && d.ID != "" {
 			return fmt.Sprintf("frame %d parses as %q dialog", i, d.Header), true
 		}
 	}

@@ -21,10 +21,19 @@ const (
 	DenyKey  = "\x1b"
 )
 
+// Dialog is a parsed approval dialog. The zero value means the rows show none.
+type Dialog struct {
+	Header     string // Title
+	Body       string // normalized message below the title
+	Approvable bool
+	// ID is a hash of Header and Body. Empty unless Approvable.
+	ID string
+}
+
 // ParseDialog reads the approval dialog off the screen rows. Anything it does
 // not recognise, or a dialog with no message to show, is not approvable: gx
 // never answers a screen it cannot read.
-func ParseDialog(rows []string) claudeui.Dialog {
+func ParseDialog(rows []string) Dialog {
 	title := -1
 	for i := len(rows) - 1; i >= 0; i-- {
 		if strings.EqualFold(strings.TrimSpace(rows[i]), Title) {
@@ -33,7 +42,7 @@ func ParseDialog(rows []string) claudeui.Dialog {
 		}
 	}
 	if title < 0 {
-		return claudeui.Dialog{}
+		return Dialog{}
 	}
 	var body []string
 	for _, row := range rows[title+1:] {
@@ -46,7 +55,7 @@ func ParseDialog(rows []string) claudeui.Dialog {
 		}
 		body = append(body, t)
 	}
-	d := claudeui.Dialog{Header: Title, Body: claudeui.Normalize(body...)}
+	d := Dialog{Header: Title, Body: claudeui.Normalize(body...)}
 	if len(body) > 0 {
 		d.Approvable = true
 		sum := sha256.Sum256([]byte(d.Header + "\n" + d.Body))

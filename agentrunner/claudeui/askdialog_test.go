@@ -492,8 +492,8 @@ func TestParseAskDialogIDIgnoresPreviewAndNote(t *testing.T) {
 	require.NotEqual(t, a.ID, parse("preview-multi-q2").ID)
 }
 
-func TestParseDialogAskUserQuestionNotApprovable(t *testing.T) {
+func TestReadDialogAskUserQuestionNotApprovable(t *testing.T) {
 	raw, err := os.ReadFile("testdata/dialog-askuserquestion.screen.txt")
 	require.NoError(t, err)
-	require.False(t, ParseDialog(strings.Split(string(raw), "\n")).Approvable)
+	require.False(t, ReadDialog(strings.Split(string(raw), "\n")).Approvable())
 }
