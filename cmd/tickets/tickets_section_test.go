@@ -371,6 +371,17 @@ func TestTicketsSection_ListContentWrites(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsSection_BareEpicSlug(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+
+	if _, err := runIn(t, repo, "tickets", "section", "epic", "Notes", "seen again"); err != nil {
+		t.Fatalf("section: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(project, "epic", "ticket.md")); !strings.Contains(string(got), "## Notes\n\nseen again") {
+		t.Errorf("epic ticket.md has no section:\n%s", got)
+	}
+}
+
 func TestRunTicketsSection_Append(t *testing.T) {
 	t.Parallel()
 	_, issuesDir := newAddEpic(t)

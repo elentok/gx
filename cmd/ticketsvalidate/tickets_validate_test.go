@@ -2,6 +2,7 @@ package ticketsvalidate
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,6 +102,23 @@ func TestExecute_TicketsValidate_EpicWithoutTicketMDFails(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), epicDir) || !strings.Contains(err.Error(), "ticket.md") {
 		t.Errorf("error = %q, want it to name %s and ticket.md", err.Error(), epicDir)
+	}
+}
+
+func TestExecute_TicketsValidate_BareEpicSlug(t *testing.T) {
+	repo, _ := cmdtest.SetupShowProject(t)
+
+	out, err := runIn(t, repo, "tickets", "validate", "epic")
+	if err != nil {
+		t.Fatalf("validate by slug: %v", err)
+	}
+	if !strings.Contains(out, "epic: valid epic") {
+		t.Errorf("stdout = %q, want the epic validated", out)
+	}
+
+	_, err = runIn(t, repo, "tickets", "validate", "missing.md")
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("err = %v, want the file error", err)
 	}
 }
 

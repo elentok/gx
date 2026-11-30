@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/config"
@@ -112,12 +113,45 @@ func ResolveProject(env cmdbase.Env, project string) (root, name string, err err
 	return root, project, err
 }
 
-// ResolveTicketRef turns a command's ticket argument — a file path or an
-// address — into the ticket file's path. An existing file always wins, so a
-// path never gets reinterpreted; anything that is not an address either is
-// passed through for the caller's own "no such file" error.
+// ParseEpicArg accepts "project:epic", or a bare epic slug, which leaves
+// project empty for the cwd project to fill in.
+func ParseEpicArg(s string) (project, epic string, ok bool) {
+	if project, epic, ok := tickets.ParseEpicAddress(s); ok {
+		return project, epic, true
+	}
+	if s == "" || strings.ContainsAny(s, ":/ \t\n") {
+		return "", "", false
+	}
+	return "", s, true
+}
+
+// ResolveEpic finds the ticket root, project and ticket.md for an epic
+// argument whose project may be empty (the cwd project), and checks the epic
+// exists.
+func ResolveEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, path string, err error) {
+	if project == "" {
+		root, err = tickets.RootForDirs(dirs, cwd)
+		project = tickets.ProjectName(root)
+	} else {
+		root, err = ProjectRoot(dirs, cwd, project)
+	}
+	if err != nil {
+		return "", "", "", err
+	}
+	path, err = tickets.EpicTicketMDPath(root, project, name)
+	if err != nil {
+		return "", "", "", err
+	}
+	return root, project, path, nil
+}
+
+// ResolveTicketRef turns a command's ticket argument — a file path, a ticket or
+// epic address, or a bare epic slug — into the ticket file's path. An existing
+// regular file always wins, so a path never gets reinterpreted; a directory
+// does not, as a worktree folder may share an epic's name. Anything else, and a
+// ".md" name, is passed through for the caller's own "no such file" error.
 func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string) (string, error) {
-	if _, err := os.Stat(arg); err == nil || getwd == nil {
+	if info, err := os.Stat(arg); (err == nil && info.Mode().IsRegular()) || getwd == nil {
 		return arg, nil
 	}
 	cwd, err := getwd()
@@ -125,15 +159,16 @@ func ResolveTicketRef(dirs config.Dirs, getwd func() (string, error), arg string
 		return "", err
 	}
 	if project, epic, ok := tickets.ParseEpicAddress(arg); ok {
-		root, err := ProjectRoot(dirs, cwd, project)
-		if err != nil {
-			return "", err
-		}
-		return tickets.EpicTicketMDPath(root, project, epic)
+		_, _, path, err := ResolveEpic(dirs, cwd, project, epic)
+		return path, err
 	}
 	_, t, err := FindTicket(dirs, cwd, arg)
 	var addrErr *tickets.AddressError
 	if errors.As(err, &addrErr) && addrErr.Code == tickets.CodeMalformedAddress {
+		if _, slug, ok := ParseEpicArg(arg); ok && !strings.HasSuffix(arg, ".md") {
+			_, _, path, err := ResolveEpic(dirs, cwd, "", slug)
+			return path, err
+		}
 		return arg, nil
 	}
 	if err != nil {

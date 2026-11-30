@@ -69,6 +69,57 @@ func TestExecute_TicketsSet_UnknownAddressRefused(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsSet_BareEpicSlug(t *testing.T) {
+	for name, occupy := range map[string]func(t *testing.T, repo string){
+		"nothing in cwd":                  func(*testing.T, string) {},
+		"directory in cwd with that name": func(t *testing.T, repo string) { testutil.Mkdir(t, filepath.Join(repo, "epic")) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, project := cmdtest.SetupShowProject(t)
+			occupy(t, repo)
+
+			out, err := runIn(t, repo, "tickets", "set", "epic", "--status", "draft")
+			if err != nil {
+				t.Fatalf("set by slug: %v", err)
+			}
+			if want := "mine:epic: updated (status=draft)\n"; out != want {
+				t.Errorf("set printed %q, want %q", out, want)
+			}
+			if got, _ := os.ReadFile(filepath.Join(project, "epic", "ticket.md")); !strings.Contains(string(got), "status: draft") {
+				t.Errorf("epic ticket.md not updated:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestExecute_TicketsSet_RegularFileBeatsEpicSlug(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	testutil.WriteFile(t, repo, "epic", showTicketFixture)
+	epicMD := filepath.Join(project, "epic", "ticket.md")
+	before, _ := os.ReadFile(epicMD)
+	t.Chdir(repo)
+
+	if _, err := runIn(t, repo, "tickets", "set", "epic", "--status", "draft"); err != nil {
+		t.Fatalf("set: %v", err)
+	}
+	if got, _ := os.ReadFile(filepath.Join(repo, "epic")); !strings.Contains(string(got), "status: draft") {
+		t.Errorf("file not updated:\n%s", got)
+	}
+	if after, _ := os.ReadFile(epicMD); string(after) != string(before) {
+		t.Errorf("epic ticket.md changed:\n%s", after)
+	}
+}
+
+func TestExecute_TicketsSet_UnknownEpicSlugRefused(t *testing.T) {
+	repo, _ := cmdtest.SetupShowProject(t)
+
+	_, err := runIn(t, repo, "tickets", "set", "nope", "--status", "draft")
+	var ae *tickets.AddressError
+	if !errors.As(err, &ae) || ae.Code != tickets.CodeUnknownEpic || !strings.Contains(err.Error(), `no epic "nope" in project "mine"`) {
+		t.Errorf("err = %v, want no epic in project", err)
+	}
+}
+
 // setupOtherProject registers a second project "theirs" holding theirs:epic/03.
 func setupOtherProject(t *testing.T, project string) string {
 	t.Helper()

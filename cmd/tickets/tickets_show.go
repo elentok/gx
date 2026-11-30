@@ -79,7 +79,7 @@ func showSections(dirs config.Dirs, cwd, addr string, opts showOptions, w io.Wri
 	a, t, err := ticketref.FindTicket(dirs, cwd, addr)
 	var addrErr *tickets.AddressError
 	if errors.As(err, &addrErr) && addrErr.Code == tickets.CodeMalformedAddress {
-		if project, epic, ok := parseEpicArg(addr); ok {
+		if project, epic, ok := ticketref.ParseEpicArg(addr); ok {
 			if jsonOut {
 				return &tickets.AddressError{Code: tickets.CodeEpicJSON, Msg: "--json is not supported for an epic address"}
 			}
@@ -121,25 +121,6 @@ func printTicketSection(a tickets.Address, t tickets.Ticket, section string, w i
 	}
 	_, err := fmt.Fprintf(w, "%s  %s\n%s\n\n", a, t.Title, schema.Section(t.Body, section))
 	return err
-}
-
-// resolveEpic finds the ticket root and project for an epic argument whose
-// project may be empty (the cwd project), and checks the epic exists.
-func resolveEpic(dirs config.Dirs, cwd, project, name string) (root, resolved, path string, err error) {
-	if project == "" {
-		root, err = tickets.RootForDirs(dirs, cwd)
-		project = tickets.ProjectName(root)
-	} else {
-		root, err = ticketref.ProjectRoot(dirs, cwd, project)
-	}
-	if err != nil {
-		return "", "", "", err
-	}
-	path, err = tickets.EpicTicketMDPath(root, project, name)
-	if err != nil {
-		return "", "", "", err
-	}
-	return root, project, path, nil
 }
 
 // ticketFilter is a parsed --tickets value. A number selects every ticket with
@@ -189,7 +170,7 @@ func parseTicketFilter(s string) (*ticketFilter, error) {
 // non-nil). A section found nowhere is an error unless it is optional; with
 // exists the caller reports absence through the exit code instead.
 func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filter *ticketFilter, exists bool, w io.Writer) error {
-	root, project, _, err := resolveEpic(dirs, cwd, project, name)
+	root, project, _, err := ticketref.ResolveEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
@@ -227,26 +208,14 @@ func showEpicSection(dirs config.Dirs, cwd, project, name, section string, filte
 	return nil
 }
 
-// parseEpicArg accepts "project:epic", or a bare epic slug, which leaves
-// project empty for the cwd project to fill in.
-func parseEpicArg(s string) (project, epic string, ok bool) {
-	if project, epic, ok := tickets.ParseEpicAddress(s); ok {
-		return project, epic, true
-	}
-	if s == "" || strings.ContainsAny(s, ":/ \t\n") {
-		return "", "", false
-	}
-	return "", s, true
-}
-
 // showEpicNextID prints the epic's highest ticket id and open ticket count, for
 // callers that would otherwise list the whole epic to learn them.
 func showEpicNextID(dirs config.Dirs, cwd, addr string, w io.Writer) error {
-	project, name, ok := parseEpicArg(addr)
+	project, name, ok := ticketref.ParseEpicArg(addr)
 	if !ok {
 		return fmt.Errorf("--next-id only applies to an epic address, got %q", addr)
 	}
-	root, _, _, err := resolveEpic(dirs, cwd, project, name)
+	root, _, _, err := ticketref.ResolveEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
@@ -280,7 +249,7 @@ func showEpicNextID(dirs config.Dirs, cwd, addr string, w io.Writer) error {
 // showEpic prints the epic's ticket.md verbatim, then one line per ticket.
 // With brief it prints only the ticket lines, each with its type.
 func showEpic(dirs config.Dirs, cwd, project, name string, brief bool, w io.Writer) error {
-	root, project, path, err := resolveEpic(dirs, cwd, project, name)
+	root, project, path, err := ticketref.ResolveEpic(dirs, cwd, project, name)
 	if err != nil {
 		return err
 	}
