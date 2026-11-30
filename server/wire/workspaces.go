@@ -1,6 +1,9 @@
 package wire
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // EventWorkspacesChanged announces that a workspace, a membership or a hold mark changed.
 const EventWorkspacesChanged = "workspaces-changed"
@@ -158,3 +161,12 @@ const (
 
 // SortDefault is what a workspace reads as until a Sort is set.
 const SortDefault = SortNeedsYou
+
+// Sorts is every Sort value, in the order help and refusals name them.
+var Sorts = []string{SortNeedsYou, SortActivity, SortName, SortProject, SortStatus}
+
+// SortsPhrase reads Sorts as "a, b or c".
+func SortsPhrase() string {
+	last := len(Sorts) - 1
+	return strings.Join(Sorts[:last], ", ") + " or " + Sorts[last]
+}

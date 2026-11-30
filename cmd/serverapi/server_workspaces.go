@@ -110,7 +110,7 @@ func newWorkspaceSortCmd(d Deps) *cobra.Command {
 	var jsonOut bool
 	v := &cobra.Command{
 		Use:   "sort <workspace> [value]",
-		Short: "show a workspace's Sort, or set it to needs-you, activity or name",
+		Short: "show a workspace's Sort, or set it to " + wire.SortsPhrase(),
 		Args:  cobra.RangeArgs(1, 2),
 		RunE: func(c *cobra.Command, args []string) error {
 			ctx := c.Context()

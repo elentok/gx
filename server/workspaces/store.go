@@ -37,8 +37,10 @@ const (
 	ReasonUnknownKey   Reason = "no such Design, epic or chat"
 	ReasonFollowsEpic  Reason = "a Queue or Design agent follows its epic; move the epic instead"
 	ReasonNotJoinable  Reason = "only a Design, an epic or a chat can join a workspace"
-	ReasonBadSort      Reason = "the sort must be one of needs-you, activity or name"
 )
+
+// ReasonBadSort is a variable because it names the values in wire.Sorts.
+var ReasonBadSort = Reason("the sort must be one of " + wire.SortsPhrase())
 
 func (r Reason) Error() string { return string(r) }
 
@@ -60,7 +62,7 @@ func (s state) clone() state {
 }
 
 func validSort(v string) bool {
-	return v == wire.SortNeedsYou || v == wire.SortActivity || v == wire.SortName || v == wire.SortProject || v == wire.SortStatus
+	return slices.Contains(wire.Sorts, v)
 }
 
 // sortOf reads a workspace's Sort; a missing entry or an unknown value is the default.

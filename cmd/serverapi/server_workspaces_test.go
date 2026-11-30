@@ -120,8 +120,20 @@ func TestServerWorkspaces_SortReadSetAndRefuse(t *testing.T) {
 	}
 
 	_, err = runWorkspaces(t, h, "sort", "Bugs", "random")
-	if err == nil || !strings.Contains(err.Error(), "activity") {
-		t.Errorf("unknown value err = %v, want the valid values", err)
+	if err == nil {
+		t.Fatal("an unknown value exited zero")
+	}
+	help, helpErr := runWorkspaces(t, h, "sort", "--help")
+	if helpErr != nil || len(wire.Sorts) != 5 {
+		t.Fatalf("help err = %v, wire.Sorts = %v, want five values", helpErr, wire.Sorts)
+	}
+	for _, v := range wire.Sorts {
+		if !strings.Contains(err.Error(), v) {
+			t.Errorf("unknown value err = %v, want it to name %q", err, v)
+		}
+		if !strings.Contains(help, v) {
+			t.Errorf("help = %q, want it to name %q", help, v)
+		}
 	}
 	if _, err = runWorkspaces(t, h, "sort", "Nope", "name"); err == nil {
 		t.Error("an unknown workspace on set exited zero")

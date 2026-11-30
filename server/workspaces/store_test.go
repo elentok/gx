@@ -79,6 +79,25 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+func TestSetSort_TakesAndNamesEveryListedValue(t *testing.T) {
+	s := open(t, t.TempDir(), broker.New(0))
+	if len(wire.Sorts) != 5 {
+		t.Fatalf("wire.Sorts = %v, want five values", wire.Sorts)
+	}
+	refusal := s.SetSort(DefaultName, "random")
+	if !errors.Is(refusal, ReasonBadSort) {
+		t.Fatalf("err = %v, want %q", refusal, ReasonBadSort)
+	}
+	for _, v := range wire.Sorts {
+		if err := s.SetSort(DefaultName, v); err != nil || s.Sort(DefaultName) != v {
+			t.Errorf("SetSort(%q) = %v, sort = %q", v, err, s.Sort(DefaultName))
+		}
+		if !strings.Contains(refusal.Error(), v) {
+			t.Errorf("refusal %q does not name %q", refusal, v)
+		}
+	}
+}
+
 func TestOrder(t *testing.T) {
 	s := open(t, t.TempDir(), broker.New(0))
 	for _, n := range []string{"A", "B"} {
