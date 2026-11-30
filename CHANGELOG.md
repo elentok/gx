@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.54.1 - 2026-11-30
+
+- **Breaking:** A finished one-off now stays in `one-offs` under the same address, and nothing new goes into `one-offs-archived`. After 30 days, a `done` or `cancelled` one-off and its children age out into a folder for the month each was created. Its address still opens on the web ticket page and in `gx tickets show`, but gx refuses every write to it. gx also refuses to cancel, pause, relaunch, start over or reopen a finished one-off.
+- **Breaking:** gx now refuses to archive a Design or epic while one of its Retros is queued, running or needs you. The Cleanup page shows the reason and a link to the Retro instead of the Archive button.
+- **Breaking:** Every Claude launch now blocks the Artifact tools, which saves about 13k to 15k tokens per request. The `gx-prototype` skill uses mock files instead of claude.ai artifacts.
+- Added a One-offs page to the sidebar's Epics menu. It lists the one-offs of every project, including aged-out ones, with statuses, search, filters, family grouping and "Show 50 more". `gx server one-offs` prints the same list.
+- Added a Map page that shows a Design's whole map with image thumbnails, ticket links and live updates, also for archived Designs. "View map" opens it from the menus of a Design and its implementation epic. It replaces the image row above the design chat.
+- Added Retro buttons to epic pages and archived views, and a Retro step to the Design page. A migration removes stored Retro links that point to the wrong ticket or one that can't be opened.
+- Added a Cancel button for draft and error one-offs.
+- Added the command menu to the chat draft brief, in both the textarea and the vi editor. It opens next to the typed line and lists the commands of the draft's project, folder and harness.
+- Added `--harness` to `gx agents commands --project`. The New session form now lists the picked harness's commands instead of always showing Claude's.
+- Changed gx-managed Codex sessions so they can write to the Go cache and read check and brief logs. Playwright daemon state is isolated for Codex, and sandboxed test runs stay capped and stoppable. `gx codex doctor` now checks the writes that verification needs.
+- Changed gx checkout builds to use a separate directory for each run, so overlapping checks can't replace each other's executable.
+- Changed the cost charts on the Stats page to show two decimal places in compact token and spend values, and the daily total in each tooltip.
+- Fixed the one-offs sweep deleting a new one-off and overwriting an older one's log. New one-offs no longer reuse the number of an archived one.
+- Fixed a slow first Codex prompt with pasted images, and a false missing-composer warning.
+- Fixed Codex command batches not tracking all their processes. Each batch now shows one row until every process exits.
+- Fixed pause details losing characters from identifiers and globs, and repair pauses on the One-offs page showing no reason.
+- Changed tests and housekeeping. Added fixture scenarios and Playwright flows, fixed tests and moved code into smaller packages.
+
 ## v0.54.0 - 2026-11-29
 
 - **Breaking:** gx no longer hooks Codex approvals, so Codex's automatic reviewer decides and the Codex Allow and Deny card is gone. A Codex approval dialog shows as Blocked with "Show screen" only, and a Codex Queue agent that shows one pauses with no Approve button. Command line answer verbs still answer a dialog they can read. `gx agent permission-request` now does nothing, for sessions started before the upgrade.
