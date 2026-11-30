@@ -41,15 +41,27 @@ func AgedOutRefusal(name string) *AddressError {
 // one-off of projectDir, else nil. A load or lookup failure is nil too: the
 // caller's own lookup reports it.
 func RefuseAgedOut(projectDir string, addr Address) *AddressError {
+	if at, ok := locateIn(projectDir, addr); ok && at.AgedOut {
+		return AgedOutRefusal(addr.String())
+	}
+	return nil
+}
+
+// RefuseFollowed is RefuseAgedOut for the FollowedRefusal of addr.
+func RefuseFollowed(projectDir string, addr Address) *AddressError {
+	if at, ok := locateIn(projectDir, addr); ok {
+		return at.FollowedRefusal(addr)
+	}
+	return nil
+}
+
+func locateIn(projectDir string, addr Address) (Location, bool) {
 	epics, err := Load(projectDir)
 	if err != nil {
-		return nil
+		return Location{}, false
 	}
 	at, err := Locate(addr.Project, projectDir, epics, addr)
-	if err != nil || !at.AgedOut {
-		return nil
-	}
-	return AgedOutRefusal(addr.String())
+	return at, err == nil
 }
 
 // AgedOutTicket is an aged-out one-off with the epic it left and its month of

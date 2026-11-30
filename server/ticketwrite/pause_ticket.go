@@ -48,6 +48,9 @@ func (w *Writer) PauseAs(address string, kind events.Kind, reason string) error 
 	if ref.AgedOut {
 		return tickets.AgedOutRefusal(address)
 	}
+	if ref.WriteRefusal != "" {
+		return errors.New(ref.WriteRefusal)
+	}
 	return w.Pause(ref.ProjectDir, addr, ref.Ticket.Path, kind, reason, runs.Run{})
 }
 

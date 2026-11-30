@@ -1,6 +1,7 @@
 package ticketops
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -62,7 +63,8 @@ func (o *Ops) CancelOneOffWeb(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	if ok && ref.Addr.Epic != queue.OneOffsEpic && ref.Addr.Epic != queue.OneOffsArchivedEpic {
+	// A followed address falls through to Cancel, whose refusal names the new one.
+	if ok && ref.WriteRefusal == "" && ref.Addr.Epic != queue.OneOffsEpic && ref.Addr.Epic != queue.OneOffsArchivedEpic {
 		return queue.Refusal(wire.ReasonNotOneOff, ref.Addr.String()+" is not a one-off; cancel it from the CLI"), nil
 	}
 	return o.Cancel(req)
@@ -177,6 +179,9 @@ func (o *Ops) CancelInvestigateOf(address, source string) error {
 	ref, ok, err := o.d.Writer.FindTicket(address)
 	if err != nil || !ok {
 		return err
+	}
+	if ref.WriteRefusal != "" {
+		return errors.New(ref.WriteRefusal)
 	}
 	return o.CancelInvestigateChild(ref, source)
 }

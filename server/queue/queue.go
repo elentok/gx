@@ -325,13 +325,16 @@ func (q *Queue) refusal(t queueTarget) *wire.QueueResult {
 }
 
 // missingTicketRefusal refuses an address the index does not hold: finished
-// when it is an aged-out one-off, else unknown.
+// when it is an aged-out one-off, old when it leads elsewhere or into the
+// archive, else unknown.
 func (q *Queue) missingTicketRefusal(address string) *wire.QueueResult {
 	r := Refusal(wire.ReasonUnknownTicket, "no ticket "+address)
 	if a, err := tickets.ParseAddress(address, tickets.AddressContext{}); err == nil {
 		if dir, err := q.projects.Dir(a.Project); err == nil {
 			if aged := tickets.RefuseAgedOut(dir, a); aged != nil {
 				r = Refusal(wire.ReasonOneOffFinished, aged.Msg)
+			} else if old := tickets.RefuseFollowed(dir, a); old != nil {
+				r = Refusal(wire.ReasonOldAddress, old.Msg)
 			}
 		}
 	}

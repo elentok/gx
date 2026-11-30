@@ -152,8 +152,12 @@ func (o *Ops) epicTarget(req wire.RepairRequest, needID, preferProject bool) (ep
 			continue
 		}
 		if id != "" {
-			if r := tickets.RefuseAgedOut(d, tickets.Address{Project: project, Epic: epic, ID: id}); r != nil {
+			a := tickets.Address{Project: project, Epic: epic, ID: id}
+			if r := tickets.RefuseAgedOut(d, a); r != nil {
 				return "", "", "", &repair.RefusalError{Reason: wire.ReasonOneOffFinished, Message: r.Msg}
+			}
+			if r := tickets.RefuseFollowed(d, a); r != nil {
+				return "", "", "", &repair.RefusalError{Reason: wire.ReasonOldAddress, Message: r.Msg}
 			}
 		}
 		cwd = req.Cwd

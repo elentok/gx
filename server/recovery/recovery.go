@@ -93,7 +93,7 @@ func (rec *Recovery) planRecovery(f recovery.Failure) (recoveryPlan, bool) {
 	ref, ok, err := rec.d.Writer.FindTicket(f.Address)
 	// An investigate ticket's own failure is a person's to handle, never another
 	// investigation: recovery must not recurse.
-	if err != nil || !ok || ref.Ticket.NoRecover || ref.Ticket.Type == string(schema.TypeInvestigate) {
+	if err != nil || !ok || ref.WriteRefusal != "" || ref.Ticket.NoRecover || ref.Ticket.Type == string(schema.TypeInvestigate) {
 		return recoveryPlan{}, false
 	}
 	log := rec.ticketEvents(ref, f)

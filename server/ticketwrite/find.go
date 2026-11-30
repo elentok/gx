@@ -32,10 +32,14 @@ func (w *Writer) FindTicket(address string) (queue.TicketRef, bool, error) {
 	if err != nil {
 		return queue.TicketRef{}, false, err
 	}
-	return queue.TicketRef{
+	ref := queue.TicketRef{
 		Addr: at.Addr, ProjectDir: projectDir, Repo: repo,
 		Ticket: at.Ticket, Epic: at.Epic, AgedOut: at.AgedOut,
-	}, true, nil
+	}
+	if refusal := at.FollowedRefusal(addr); refusal != nil {
+		ref.WriteRefusal = refusal.Msg
+	}
+	return ref, true, nil
 }
 
 // TicketWrite resolves the request's ticket and applies the refusals every
@@ -65,6 +69,9 @@ func (w *Writer) ResolvedWrite(req wire.QueueRequest, do func(queue.TicketRef) (
 	}
 	if ref.AgedOut {
 		return queue.Refusal(wire.ReasonOneOffFinished, tickets.AgedOutRefusal(addr).Msg), nil
+	}
+	if ref.WriteRefusal != "" {
+		return queue.Refusal(wire.ReasonOldAddress, ref.WriteRefusal), nil
 	}
 	return do(ref)
 }

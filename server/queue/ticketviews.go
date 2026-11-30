@@ -18,6 +18,9 @@ type TicketRef struct {
 	Epic       tickets.Epic
 	// AgedOut marks an aged-out one-off, see tickets.Location.
 	AgedOut bool
+	// WriteRefusal says why a write through the looked-up address is refused,
+	// see tickets.Location.FollowedRefusal. Empty when it is allowed.
+	WriteRefusal string
 }
 
 // Root is the root the ticket belongs to.

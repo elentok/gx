@@ -161,6 +161,9 @@ func (s *Scheduler) ClaimTicket(address, agentKind string) (bool, error) {
 	if err != nil || !ok {
 		return false, errors.Join(err, errors.New("no ticket "+address))
 	}
+	if ref.WriteRefusal != "" {
+		return false, errors.New(ref.WriteRefusal)
+	}
 	epics, err := tickets.Load(ref.ProjectDir)
 	if err != nil {
 		return false, err

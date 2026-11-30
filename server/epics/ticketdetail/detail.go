@@ -94,8 +94,8 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	}
 	d.State = detailState(evs, t)
 	rounds := ticketlog.Rounds(evs)
-	// An aged-out one-off is read-only.
-	if !ref.AgedOut {
+	// An aged-out one-off and a followed address are read-only.
+	if !ref.AgedOut && ref.WriteRefusal == "" {
 		if err := s.fillActions(&d, ref, t, evs, rounds); err != nil {
 			return wire.TicketDetail{}, err
 		}

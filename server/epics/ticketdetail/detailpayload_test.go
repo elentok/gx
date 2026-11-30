@@ -97,6 +97,47 @@ func TestTicketDetail_PausedTicketCarriesReason(t *testing.T) {
 	}
 }
 
+func TestTicketDetail_FollowedAddressIsReadOnly(t *testing.T) {
+	t.Parallel()
+	paused := func(extra string) map[string]string {
+		return map[string]string{"01-a.md": issueWithBody("01", "paused", "pause_reason: merge-conflict\n"+extra, "A", "## Paused\n\nConflict.\n")}
+	}
+	var movedPath string
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\n---\n", paused("original_address: proj:follow-ups/05\n"))
+		rigs.WriteEpicFiles(t, store, ".archive/old", "---\nstatus: done\n---\n", paused(""))
+		movedPath = filepath.Join(store, "proj", "work", "issues", "01-a.md")
+		withRepo(t, store)
+	})
+	if d := fetchDetail(t, h, base, "proj:work/01"); len(d.Actions) == 0 {
+		t.Fatal("the current address of a paused ticket has no actions")
+	}
+	for asked, want := range map[string]string{"proj:follow-ups/05": "proj:work/01", "proj:old/01": "proj:old/01"} {
+		if d := fetchDetail(t, h, base, asked); d.Address != want || len(d.Actions) != 0 {
+			t.Errorf("detail of %s = %s with actions %v, want %s with none", asked, d.Address, d.Actions, want)
+		}
+	}
+
+	before, err := os.ReadFile(movedPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie := servertest.Login(t, h.StateDir, servertest.WebBase(base))
+	for _, route := range []string{"/v1/tickets/cancel", "/v1/tickets/resume", "/v1/queue/add"} {
+		code, body := servertest.WebPostJSON(t, base+route, `{"address":"proj:follow-ups/05","state":"1:repair"}`, cookie, "", servertest.JSONPost(base))
+		var res wire.QueueResult
+		if err := json.Unmarshal([]byte(body), &res); err != nil {
+			t.Fatalf("%s: status %d, body %q: %v", route, code, body, err)
+		}
+		if !res.Refused || res.Reason != wire.ReasonOldAddress || !strings.Contains(res.Message, "proj:work/01") {
+			t.Errorf("%s = %+v, want an old-address refusal naming proj:work/01", route, res)
+		}
+	}
+	if after, err := os.ReadFile(movedPath); err != nil || string(after) != string(before) {
+		t.Errorf("the refused writes changed the ticket (err %v):\n%s", err, after)
+	}
+}
+
 func TestTicketDetail_MapTicketHasNoStats(t *testing.T) {
 	t.Parallel()
 	h, base := rigs.StartEpicDetail(t, func(store string) {

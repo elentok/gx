@@ -88,6 +88,7 @@ const (
 	ReasonServerNotRunning = "server-not-running"
 	ReasonUnknownTicket    = "unknown-ticket"
 	ReasonOneOffFinished   = "one-off-finished" // an aged-out one-off is read-only
+	ReasonOldAddress       = "old-address"      // see tickets.Location.FollowedRefusal
 	ReasonInvestigateStop  = "investigate-stop"
 	ReasonInvalidAddress   = "invalid-address"
 	ReasonInvalidAgent     = "invalid-agent"
