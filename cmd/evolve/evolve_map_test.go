@@ -113,6 +113,21 @@ func TestEvolveInputs_MapRowsAndFlags(t *testing.T) {
 	}
 }
 
+func TestEvolveInputs_MapCountsEveryItemOfAMessageInOneRecord(t *testing.T) {
+	t.Parallel()
+	f := mapFixture(t)
+	f.env.convDir = t.TempDir()
+	items := []conversations.GrillingItem{{MessageID: "m", Words: 59}, {MessageID: "m", Questions: 1, Words: 125}}
+	saveConv(t, f.env.convDir, "c4", "proj:epic/04", items)
+	saveConv(t, f.env.convDir, "c4-fork", "proj:epic/04", items)
+
+	for _, r := range runMapInputs(t, f).Rows {
+		if r.ID == "04" && (r.GrillingRounds != 1 || r.Words != 184) {
+			t.Errorf("ticket 04 rounds/words = %d/%d, want 1/184", r.GrillingRounds, r.Words)
+		}
+	}
+}
+
 func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
 	t.Parallel()
 	f := mapFixture(t)

@@ -14,23 +14,18 @@ func newStatsGrilling(n int) wire.StatsGrilling {
 }
 
 // buildGrilling sums the counted items of the Design records. isDesign is asked
-// for records that lack the Design flag. An item's message ID counts once
-// across all records. The hatching boundary is the earliest counted item of
-// any project, so it does not move with the project filter.
+// for records that lack the Design flag. The hatching boundary is the earliest
+// counted item of any project, so it does not move with the project filter.
 func buildGrilling(recs []conversations.Record, isDesign func(ticket string) bool, win limits.StatsWindow, project string) wire.StatsGrilling {
 	out := newStatsGrilling(len(win.Days))
-	seen := map[string]bool{}
+	var dedupe conversations.GrillingDedupe
 	var earliest time.Time
 	for _, r := range recs {
 		if r.Grilling == nil || !(r.Design || (r.Ticket != "" && isDesign(r.Ticket))) {
 			continue
 		}
 		inProject := project == "" || ticketProject(r.Ticket) == project
-		for _, it := range r.Grilling {
-			if seen[it.MessageID] {
-				continue
-			}
-			seen[it.MessageID] = true
+		for _, it := range dedupe.Take(r) {
 			if earliest.IsZero() || it.At.Before(earliest) {
 				earliest = it.At
 			}

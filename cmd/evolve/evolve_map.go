@@ -90,7 +90,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		}
 		return perTicket[id]
 	}
-	seen := map[string]bool{} // an item's message id counts once across records
+	var dedupe conversations.GrillingDedupe
 	epic := t.project + ":" + t.name
 	for _, r := range recs {
 		id, ok := strings.CutPrefix(r.Ticket, epic+"/")
@@ -102,11 +102,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			continue
 		}
 		s := statsOf(id)
-		for _, it := range r.Grilling {
-			if seen[it.MessageID] {
-				continue
-			}
-			seen[it.MessageID] = true
+		for _, it := range dedupe.Take(r) {
 			s.words += it.Words
 			if it.Questions > 0 {
 				s.rounds++

@@ -126,6 +126,24 @@ func TestStats_GrillingCountsAMessageOnce(t *testing.T) {
 	}
 }
 
+func TestStats_GrillingCountsEveryItemOfAMessageInOneRecord(t *testing.T) {
+	t.Parallel()
+	items := []conversations.GrillingItem{
+		grillItem("same", statsNoon(2), 0, 59), grillItem("same", statsNoon(2), 1, 125),
+	}
+	get := grillingStats(t, []conversations.Record{
+		{ID: "a", Ticket: "proj:design/01", Design: true, Grilling: items},
+		{ID: "b", Ticket: "proj:design/02", Design: true, Grilling: items},
+	})
+	s := get("?range=30")
+	if got := amountAt(t, s, s.Grilling.Words, 2); got.Value != 184 {
+		t.Errorf("words = %+v, want 184", got)
+	}
+	if got := amountAt(t, s, s.Grilling.Questions, 2); got.Value != 1 {
+		t.Errorf("questions = %+v, want 1", got)
+	}
+}
+
 func TestStats_GrillingProjectFilterKeepsTheGlobalBoundary(t *testing.T) {
 	t.Parallel()
 	get := grillingStats(t, []conversations.Record{

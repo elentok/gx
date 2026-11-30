@@ -63,6 +63,30 @@ type GrillingItem struct {
 	Words     int       `json:"words"`
 }
 
+// GrillingDedupe holds the message ids already counted. Its zero value is ready
+// to use.
+type GrillingDedupe struct{ seen map[string]bool }
+
+// Take returns the record's items whose message id no earlier record had, and
+// marks their ids. One record can hold several items under one message id (a
+// closing summary and a round), so all of them count; a forked record repeats
+// them, so they count nothing there.
+func (d *GrillingDedupe) Take(r Record) []GrillingItem {
+	var items []GrillingItem
+	for _, it := range r.Grilling {
+		if !d.seen[it.MessageID] {
+			items = append(items, it)
+		}
+	}
+	if d.seen == nil {
+		d.seen = map[string]bool{}
+	}
+	for _, it := range items {
+		d.seen[it.MessageID] = true
+	}
+	return items
+}
+
 // Totals are a finished conversation's tokens and cost, subagents included.
 type Totals struct {
 	TotalTokens int     `json:"total_tokens"`
