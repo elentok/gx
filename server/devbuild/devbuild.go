@@ -116,23 +116,31 @@ type Builder struct {
 	// checks shares one target check among concurrent reads.
 	checks singleflight.Group
 
-	mu   sync.Mutex
-	snap Snapshot
-	// target is what the start of the build snap describes found.
-	target Target
-	// out is the output of the build snap describes; nil without one.
-	out     *output
-	started time.Time
-	ended   time.Time
-
-	// cancel belongs to the build snap describes; closing it asks for the stop.
-	cancel chan struct{}
+	mu sync.Mutex
+	// latest is the running build, else the last one; nil before the first.
+	latest *build
 	closed bool
 
 	// builds counts the build without a result yet.
 	builds sync.WaitGroup
 	// stops counts the group stops still running.
 	stops sync.WaitGroup
+}
+
+// build is the state of one Dev build. Builder.mu guards snap, out and ended.
+type build struct {
+	snap Snapshot
+	// target is what the check at the start found.
+	target Target
+	// out is nil when the build has no log file.
+	out     *output
+	started time.Time
+	ended   time.Time
+
+	// ctx ends when the build is asked to stop. It does not descend from the
+	// Builder's ctx, which StopChecks ends without cancelling the build.
+	ctx    context.Context
+	cancel context.CancelFunc
 }
 
 // New returns an idle Builder.
@@ -154,7 +162,7 @@ func New(cfg Config) *Builder {
 		cfg.TargetTimeout = defaultTargetTimeout
 	}
 	ctx, stop := context.WithCancel(context.Background())
-	return &Builder{cfg: cfg, ctx: ctx, stopChecks: stop, snap: Snapshot{State: StateIdle}}
+	return &Builder{cfg: cfg, ctx: ctx, stopChecks: stop}
 }
 
 func graceOrDefault(grace time.Duration) time.Duration {
@@ -172,44 +180,45 @@ func (b *Builder) Start() error {
 	if err := b.refusal(checkout); err != nil {
 		return err
 	}
-	if err := b.claim(checkout, b.checkTarget(checkout)); err != nil {
+	run, err := b.claim(checkout, b.checkTarget(checkout))
+	if err != nil {
 		return err
 	}
 	throttle := broker.NewThrottle(b.cfg.OutputInterval, b.notify)
-	out, logErr := b.openLog(throttle.Trigger)
+	logErr := b.openLog(run, throttle.Trigger)
 	// Before the launch, so no observer call for the end can overtake it.
 	b.notify()
 	if logErr != nil {
-		b.finish(nil, StateFailed, nil, "cannot create the log file: "+logErr.Error())
+		b.finish(run, nil, StateFailed, nil, "cannot create the log file: "+logErr.Error())
 		return nil
 	}
 
-	cmd, err := b.launch(checkout, out)
+	cmd, err := b.launch(run)
 	if err != nil {
-		out.close()
+		run.out.close()
 		reason := err.Error()
 		if errors.Is(err, exec.ErrNotFound) {
 			reason = reasonNoMake
 		}
-		b.finish(nil, StateFailed, nil, reason)
+		b.finish(run, nil, StateFailed, nil, reason)
 		return nil
 	}
 	// Before the wait, so make is not reaped yet and its ID is still its own.
 	b.record(cmd.Process.Pid)
-	go b.wait(cmd, out, throttle)
+	go b.wait(run, cmd, throttle)
 	return nil
 }
 
 // openLog creates the claimed build's log file.
-func (b *Builder) openLog(onWrite func()) (*output, error) {
+func (b *Builder) openLog(run *build, onWrite func()) error {
 	out, err := openOutput(b.cfg.LogDir, onWrite)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.out, b.snap.LogPath = out, out.f.Name()
-	return out, nil
+	run.out, run.snap.LogPath = out, out.f.Name()
+	return nil
 }
 
 func (b *Builder) refusal(checkout string) error {
@@ -232,36 +241,45 @@ func (b *Builder) refusalLocked(checkout string) error {
 
 // claim asks every refusal again and takes the build slot. The guard's claim
 // checks once more, in one step, for a restart that came in between.
-func (b *Builder) claim(checkout string, target Target) error {
+func (b *Builder) claim(checkout string, target Target) (*build, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if err := b.refusalLocked(checkout); err != nil {
-		return err
+		return nil, err
 	}
 	if target.Off.Code != "" {
-		return &target.Off
+		return nil, &target.Off
 	}
 	if err := b.cfg.Guard.ClaimBuild(); err != nil {
-		return err
+		return nil, err
 	}
-	b.target = target
-	b.snap = Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout}
-	b.out, b.cancel = nil, make(chan struct{})
+	ctx, cancel := context.WithCancel(context.Background())
+	b.latest = &build{
+		snap:    Snapshot{State: StateRunning, ID: rand.Text(), Checkout: checkout},
+		target:  target,
+		started: time.Now(),
+		ctx:     ctx,
+		cancel:  cancel,
+	}
 	b.builds.Add(1)
-	b.started = time.Now()
-	return nil
+	return b.latest, nil
 }
 
-func (b *Builder) launch(checkout string, out *output) (*exec.Cmd, error) {
+// runningLocked reports whether a build has no result yet.
+func (b *Builder) runningLocked() bool {
+	return b.latest != nil && b.latest.snap.State == StateRunning
+}
+
+func (b *Builder) launch(run *build) (*exec.Cmd, error) {
 	// exec.Command would search the process PATH, not the build's.
 	path, err := brief.LookPath(b.cfg.Env, "make")
 	if err != nil {
 		return nil, err
 	}
 	cmd := exec.Command(path, "install")
-	cmd.Dir = checkout
+	cmd.Dir = run.snap.Checkout
 	cmd.Env = b.cfg.Env
-	cmd.Stdout, cmd.Stderr = out, out
+	cmd.Stdout, cmd.Stderr = run.out, run.out
 	cmd.WaitDelay = outputDelay
 	procgroup.Configure(cmd)
 	return cmd, cmd.Start()
@@ -269,10 +287,7 @@ func (b *Builder) launch(checkout string, out *output) (*exec.Cmd, error) {
 
 // wait ends the build when make exits, without waiting for what it left behind.
 // A cancelled build also waits for its group.
-func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
-	b.mu.Lock()
-	cancel := b.cancel
-	b.mu.Unlock()
+func (b *Builder) wait(run *build, cmd *exec.Cmd, throttle *broker.Throttle) {
 	// make leads its group.
 	pgid := cmd.Process.Pid
 	groupGone := make(chan struct{})
@@ -290,7 +305,7 @@ func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
 	var err error
 	select {
 	case err = <-exited:
-	case <-cancel:
+	case <-run.ctx.Done():
 		stopGroup()
 		err = <-exited
 	}
@@ -300,7 +315,7 @@ func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
 	}
 	// finish announces whatever output a pending call would have.
 	throttle.Stop()
-	out.close()
+	run.out.close()
 	stopGroup()
 
 	// ExitCode is negative when a signal ended make, or it never reported.
@@ -310,30 +325,30 @@ func (b *Builder) wait(cmd *exec.Cmd, out *output, throttle *broker.Throttle) {
 		if code != 0 {
 			result = StateFailed
 		}
-		b.finish(groupGone, result, &code, "")
+		b.finish(run, groupGone, result, &code, "")
 		return
 	}
-	b.finish(groupGone, StateFailed, nil, "make: "+err.Error())
+	b.finish(run, groupGone, StateFailed, nil, "make: "+err.Error())
 }
 
 // finish sets the result. A cancel accepted before this point wins over the
 // passed one, once groupGone is closed; nil means make never started.
-func (b *Builder) finish(groupGone <-chan struct{}, state State, exitCode *int, reason string) {
+func (b *Builder) finish(run *build, groupGone <-chan struct{}, state State, exitCode *int, reason string) {
 	defer b.builds.Done()
 	b.mu.Lock()
 	// Checked in the same locked step as the result is set, so no cancel can
 	// land in between.
-	if groupGone != nil && b.cancelledLocked() {
+	if groupGone != nil && run.ctx.Err() != nil {
 		b.mu.Unlock()
 		<-groupGone
 		b.mu.Lock()
 	}
-	if b.cancelledLocked() {
+	if run.ctx.Err() != nil {
 		state, exitCode, reason = StateCancelled, nil, ""
 	}
-	b.ended = time.Now()
-	b.snap.State, b.snap.ExitCode, b.snap.Reason = state, exitCode, reason
-	b.snap.Duration = b.ended.Sub(b.started)
+	run.ended = time.Now()
+	run.snap.State, run.snap.ExitCode, run.snap.Reason = state, exitCode, reason
+	run.snap.Duration = run.ended.Sub(run.started)
 	// With the result, so whoever reads it can start a restart or a build.
 	b.cfg.Guard.ReleaseBuild()
 	b.mu.Unlock()
@@ -350,13 +365,16 @@ func (b *Builder) notify() {
 // current checkout, else idle.
 func (b *Builder) Snapshot() Snapshot {
 	b.mu.Lock()
-	snap, out := b.snap, b.out
-	switch snap.State {
-	case StateRunning:
-		snap.Duration = time.Since(b.started)
-	case StateDone, StateFailed, StateCancelled:
-		ago := time.Since(b.ended)
-		snap.EndedAgo = &ago
+	snap := Snapshot{State: StateIdle}
+	var out *output
+	if run := b.latest; run != nil {
+		snap, out = run.snap, run.out
+		if snap.State == StateRunning {
+			snap.Duration = time.Since(run.started)
+		} else {
+			ago := time.Since(run.ended)
+			snap.EndedAgo = &ago
+		}
 	}
 	b.mu.Unlock()
 	if snap.State != StateRunning {

@@ -14,10 +14,10 @@ var (
 func (b *Builder) Cancel() error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.snap.State != StateRunning {
+	if !b.runningLocked() {
 		return ErrNoBuild
 	}
-	b.cancelLocked()
+	b.latest.cancel()
 	return nil
 }
 
@@ -30,28 +30,12 @@ func (b *Builder) StopChecks() { b.stopChecks() }
 func (b *Builder) Close() {
 	b.mu.Lock()
 	b.closed = true
-	if b.snap.State == StateRunning {
-		b.cancelLocked()
+	if b.runningLocked() {
+		b.latest.cancel()
 	}
 	b.mu.Unlock()
 	b.StopChecks()
 	// builds first: a build starts its group stop before it ends.
 	b.builds.Wait()
 	b.stops.Wait()
-}
-
-func (b *Builder) cancelLocked() {
-	if !b.cancelledLocked() {
-		close(b.cancel)
-	}
-}
-
-// cancelledLocked reports whether the current build was asked to stop.
-func (b *Builder) cancelledLocked() bool {
-	select {
-	case <-b.cancel:
-		return true
-	default:
-		return false
-	}
 }

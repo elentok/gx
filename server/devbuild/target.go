@@ -43,11 +43,11 @@ func (e *OffError) Error() string { return "devbuild: " + e.Reason }
 // Dev checkout.
 func (b *Builder) Target() Target {
 	b.mu.Lock()
-	running, atStart := b.snap.State == StateRunning, b.target
-	b.mu.Unlock()
-	if running {
-		return atStart
+	if b.runningLocked() {
+		defer b.mu.Unlock()
+		return b.latest.target
 	}
+	b.mu.Unlock()
 	checkout := b.cfg.Checkout()
 	if checkout == "" {
 		return Target{}
