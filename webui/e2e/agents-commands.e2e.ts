@@ -130,14 +130,29 @@ test("152. Phone, command menu", async ({ page, start }) => {
     })
     .toBe(true)
 
-  // First prompt opens below the field.
+  // First prompt opens below the field, and the sheet scrolls so the menu ends inside it.
+  await page.setViewportSize({ width: 390, height: 844 })
   await openNewForm(page)
   const prompt = promptBox(page)
   await prompt.fill("/")
   await expect(menu).toBeVisible()
-  const field = (await prompt.boundingBox())!
-  const below = (await menu.boundingBox())!
-  expect(below.y).toBeGreaterThanOrEqual(field.y + field.height - 1)
+  await expect(commandRows(page).filter({ hasText: "Clear the conversation" })).toBeAttached()
+  await expect
+    .poll(() =>
+      menu.evaluate((el) => {
+        const frame = el.closest("[data-placement]")!
+        const wrapper = frame.parentElement!
+        let box = wrapper.parentElement!
+        while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement!
+        const own = frame.getBoundingClientRect()
+        const field = wrapper.querySelector("textarea")!.getBoundingClientRect()
+        return {
+          inside: own.bottom <= box.getBoundingClientRect().bottom,
+          below: own.top >= field.bottom - 1,
+        }
+      }),
+    )
+    .toEqual({ inside: true, below: true })
   await commandRows(page).first().click()
   await expect(prompt).toHaveValue(/^\/\S+ $/)
 })

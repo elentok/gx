@@ -1,6 +1,8 @@
-import { fireEvent } from "@testing-library/react"
+import { ChakraProvider } from "@chakra-ui/react"
+import { fireEvent, render } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { renderThemed } from "../render"
+import { system } from "../theme"
 import { TONES } from "../tone"
 import { CommandMenu, type CommandMenuRow } from "./CommandMenu"
 
@@ -100,6 +102,48 @@ describe("CommandMenu", () => {
       const { container } = renderThemed(<CommandMenu {...base} compact placement="below" />)
       const menu = container.querySelector<HTMLElement>("[data-placement]")!
       expect(getComputedStyle(menu).maxHeight).toBe("246px")
+    })
+
+    it("scrolls its scrolling parent to fit a below menu, capped by the parent's bottom", () => {
+      stub({ height: 844 }, {})
+      let menuHeight = 30
+      let scrollTop = 0
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.dataset.testid === "scroller") return { top: 100, bottom: 500 } as DOMRect
+        if (this.dataset.placement) return { height: menuHeight } as DOMRect
+        return { top: 400 - scrollTop, bottom: 440 - scrollTop } as DOMRect
+      })
+      vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(() => scrollTop)
+      vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation((v) => {
+        scrollTop = v
+      })
+      const inScroller = (status: "loading" | "ready") => (
+        <ChakraProvider value={system}>
+          <div data-testid="scroller" style={{ overflowY: "auto" }}>
+            <div>
+              <CommandMenu {...base} status={status} compact placement="below" />
+            </div>
+          </div>
+        </ChakraProvider>
+      )
+      const { container, rerender } = render(inScroller("loading"))
+      const menu = container.querySelector<HTMLElement>("[data-placement]")!
+      expect(scrollTop).toBe(0)
+      expect(getComputedStyle(menu).maxHeight).toBe("120px")
+
+      // The rows arrive: scroll again.
+      menuHeight = 200
+      rerender(inScroller("ready"))
+      expect(scrollTop).toBe(154)
+      expect(getComputedStyle(menu).maxHeight).toBe("200px")
+
+      // A menu taller than the box stops with the field at the box's top.
+      menuHeight = 600
+      rerender(inScroller("loading"))
+      expect(scrollTop).toBe(300)
+      expect(getComputedStyle(menu).maxHeight).toBe("346px")
     })
 
     it("keeps a line placement's own height", () => {

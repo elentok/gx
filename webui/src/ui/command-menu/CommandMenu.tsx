@@ -64,13 +64,12 @@ export function CommandMenu({
   const line = typeof placement === "object" ? placement : undefined
   const side = typeof placement === "object" ? placement.side : placement
   // Only the phone has an on-screen keyboard to make room for. A line placement is already measured.
-  const room = useMenuRoom(ref, side, compact && !line)
-  const maxH = line?.maxH ?? room
+  useMenuRoom(ref, side, compact && !line, `${status}:${rows.length}`)
   const edge = line ? `${line.offset}px` : "calc(100% + 6px)"
   return (
     <Box
       ref={ref}
-      maxH={maxH === undefined ? undefined : `${maxH}px`}
+      maxH={line ? `${line.maxH}px` : undefined}
       data-tone={tone}
       data-placement={side}
       data-mock-part={line ? "command-menu" : undefined}
