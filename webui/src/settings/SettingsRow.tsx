@@ -325,6 +325,12 @@ export function writeErrorText(write: ReturnType<typeof useWrite>, key: string) 
   return { refused, text }
 }
 
+/** A write that lands clears only the draft it sent, so typing done while it was pending stays. */
+export const dropSent =
+  <T,>(sent: T) =>
+  (draft: T | undefined) =>
+    draft === sent ? undefined : draft
+
 export const serverText = (e: SettingsEntry) => {
   const v = e.set ? e.value : e.default
   return v === undefined || v === null ? "" : String(v)
@@ -418,7 +424,7 @@ export function SettingsRow({
     setNotices([])
     void write.run(() => onWrite([change]), {
       onDone: (res) => {
-        setDraft(undefined)
+        setDraft(dropSent(draft))
         setSaved(true)
         setNotices(res.notices ?? [])
         if (res.restart_needed?.includes(entry.key)) setRestartNeeded(true)

@@ -2,6 +2,7 @@ import { act, fireEvent } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
 import type { SettingsEntry, SettingsWriteResult } from "../generated/server"
 import { renderThemed } from "../ui/render"
+import { deferred } from "../restart/restart.testutil"
 import { ChecksEditor } from "./ChecksEditor"
 
 const entry = (value?: unknown): SettingsEntry => ({
@@ -164,6 +165,23 @@ describe("ChecksEditor", () => {
 
   it("shows no repo-file notice without the flag", () => {
     expect(setup().queryByTestId("repo-checks-notice")).toBeNull()
+  })
+
+  it("an edit made while a write is pending stays", async () => {
+    const write = deferred<SettingsWriteResult>()
+    const v = renderThemed(
+      <ChecksEditor
+        entry={entry({ lint: "l" })}
+        repoChecksFile={false}
+        onWrite={() => write.promise}
+      />,
+    )
+    const box = v.getByLabelText("lint command") as HTMLInputElement
+    fireEvent.change(box, { target: { value: "sent" } })
+    fireEvent.click(v.getByRole("button", { name: "Save" }))
+    fireEvent.change(box, { target: { value: "newer" } })
+    await act(async () => write.resolve({}))
+    expect(box.value).toBe("newer")
   })
 
   it("a refused save shows the reason", async () => {

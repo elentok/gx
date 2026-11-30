@@ -2,6 +2,7 @@ import { act, fireEvent, within } from "@testing-library/react"
 import { MemoryRouter } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import { renderThemed } from "../ui/render"
+import { deferred } from "../restart/restart.testutil"
 import { SettingsShellView } from "./SettingsShell"
 import { treeFromEntries } from "../test-utils/settingsTree"
 import type { SettingsEntry, SettingsWriteResult } from "../generated/server"
@@ -99,6 +100,22 @@ describe("Models table", () => {
     fireEvent.click(within(set).getByRole("button", { name: /reset/i }))
     await act(async () => {})
     expect(onWrite).toHaveBeenCalledWith([{ key: "agents.codex.light.effort", remove: true }])
+  })
+
+  it("a draft typed while a write is pending keeps the cell open", async () => {
+    const write = deferred<SettingsWriteResult>()
+    render(
+      models,
+      vi.fn(() => write.promise),
+    )
+    const target = cell("agents.claude.light.model")
+    fireEvent.click(within(target).getByText("haiku"))
+    const input = within(target).getByRole("textbox") as HTMLInputElement
+    fireEvent.change(input, { target: { value: "sonnet" } })
+    fireEvent.keyDown(input, { key: "Enter" })
+    fireEvent.change(input, { target: { value: "opus" } })
+    await act(async () => write.resolve({}))
+    expect((within(target).getByRole("textbox") as HTMLInputElement).value).toBe("opus")
   })
 
   it("a click opens the editor; Enter saves and the cell closes", async () => {

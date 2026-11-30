@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SettingsEntry, SettingsWriteResult } from "../generated/server"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { renderThemed } from "../ui/render"
+import { deferred } from "../restart/restart.testutil"
 import { DevFrontendRow } from "./DevFrontendRow"
 import { SettingsRow } from "./SettingsRow"
 
@@ -120,6 +121,23 @@ describe("SettingsRow", () => {
     expect(input.getAttribute("aria-invalid")).toBe("true")
     expect(getByText("Not saved: must be at least 1")).toBeTruthy()
     expect(queryByText("Saved")).toBeNull()
+  })
+
+  it("a draft typed while a write is pending stays", async () => {
+    const write = deferred<SettingsWriteResult>()
+    const { getByRole } = renderThemed(
+      <SettingsRow
+        entry={entry({ type: "string", set: true, value: "a" })}
+        pendingRestart={false}
+        onWrite={() => write.promise}
+      />,
+    )
+    const input = getByRole("textbox") as HTMLInputElement
+    fireEvent.change(input, { target: { value: "b" } })
+    fireEvent.click(getByRole("button", { name: "Save" }))
+    fireEvent.change(input, { target: { value: "c" } })
+    await act(async () => write.resolve({}))
+    expect(input.value).toBe("c")
   })
 
   describe("default harness row", () => {

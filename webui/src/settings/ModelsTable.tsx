@@ -4,7 +4,7 @@ import type { SettingChange, SettingsEntry } from "../generated/server"
 import { useWrite } from "../useWrite"
 import { useDevice } from "../useWide"
 import { removeChange, setChange } from "./settingsApi"
-import { serverText, TextControl, writeErrorText, type WriteSetting } from "./SettingsRow"
+import { dropSent, serverText, TextControl, writeErrorText, type WriteSetting } from "./SettingsRow"
 
 // The registry lists the key without a tier first; the table reads weakest to strongest. A tier not named here sorts last.
 const TIER_ORDER = ["light", "standard", "strongest"]
@@ -43,7 +43,7 @@ function ModelCell({
   const faint = current === ""
   const { refused, text: errorText } = writeErrorText(write, entry.key)
   const run = (change: SettingChange) =>
-    void write.run(() => onWrite([change]), { onDone: () => setDraft(undefined) })
+    void write.run(() => onWrite([change]), { onDone: () => setDraft(dropSent(draft)) })
   // An empty field in a project removes the key; in global scope it writes "".
   const save = (value: unknown) =>
     run(project && value === "" ? removeChange(entry.key) : setChange(entry.key, value))

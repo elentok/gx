@@ -18,7 +18,7 @@ import {
   type ChecksModel,
 } from "./checks"
 import { ChangedDot, SaveStatus, Segmented, TagChip } from "./parts"
-import type { WriteSetting } from "./SettingsRow"
+import { dropSent, type WriteSetting } from "./SettingsRow"
 
 const MODES: { value: CheckMode; label: string }[] = [
   { value: "default", label: "default" },
@@ -337,7 +337,7 @@ export function ChecksEditor({
           onClick={() =>
             void write.run(() => onWrite([modelToChange(model)]), {
               onDone: () => {
-                setDraft(undefined)
+                setDraft(dropSent(draft))
                 setSaved(true)
               },
             })
