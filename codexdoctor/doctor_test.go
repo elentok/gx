@@ -226,6 +226,35 @@ func TestRolloutFormat_FailsTheCheckOnAMutatedFixture(t *testing.T) {
 	}
 }
 
+func TestRun_SetsScreenOnlyOnAFailWithFrames(t *testing.T) {
+	t.Parallel()
+	drawn := Recording{Frames: []Frame{
+		{Data: []byte("first")},
+		{Data: []byte("\x1b[2J\x1b[Hlast drawn\r\n  second row")},
+		{Data: []byte("\x1b[2J\x1b[H")},
+	}}
+	table := []Check{
+		{Name: "passes", Mode: Fixture, Session: "drawn", Run: pass},
+		{Name: "fails", Mode: Fixture, Session: "drawn", Run: fail},
+		{Name: "warns", Mode: Fixture, Session: "drawn", Warn: true, Run: fail},
+		{Name: "errors", Mode: Fixture, Session: "timeout", Run: pass},
+		{Name: "frameless", Mode: Fixture, Run: fail},
+	}
+	src := Source{Session: func(name string) (Recording, error) {
+		if name == "timeout" {
+			return drawn, errors.New("timed out")
+		}
+		return drawn, nil
+	}}
+	got := Run(table, src)
+	const screen = "last drawn\n  second row"
+	for i, want := range []string{"", screen, "", screen, ""} {
+		if got[i].Screen != want {
+			t.Errorf("%s: screen = %q, want %q", got[i].Name, got[i].Screen, want)
+		}
+	}
+}
+
 func TestLiveRollout(t *testing.T) {
 	t.Parallel()
 	base := fixtures(t)

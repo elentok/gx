@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
@@ -74,6 +75,8 @@ type Result struct {
 	Mode   Mode               `json:"mode"`
 	Status Status             `json:"status"`
 	Detail string             `json:"detail"`
+	// Screen is the last non-blank screen of a failed check's session.
+	Screen string `json:"screen,omitempty"`
 }
 
 // Source supplies what the checks read: recorded fixtures, or a real claude
@@ -159,6 +162,7 @@ func runCheck(c Check, src Source, status map[string]Status, sessions map[string
 			}
 			if err != nil {
 				r.Status, r.Detail = Fail, fmt.Sprintf("session %s: %v", c.Session, err)
+				r.Screen = lastScreen(rec.Frames)
 				return r
 			}
 			sessions[c.Session] = rec
@@ -170,8 +174,19 @@ func runCheck(c Check, src Source, status map[string]Status, sessions map[string
 	r.Status, r.Detail = Fail, detail
 	if ok {
 		r.Status = Pass
+	} else {
+		r.Screen = lastScreen(in.Frames)
 	}
 	return r
+}
+
+func lastScreen(frames []string) string {
+	for _, f := range slices.Backward(frames) {
+		if strings.TrimSpace(f) != "" {
+			return f
+		}
+	}
+	return ""
 }
 
 func checkClaudeVersion(in Input) (string, bool) {

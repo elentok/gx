@@ -36,7 +36,8 @@ func newClaudeDoctorCmd(d Deps) *cobra.Command {
 		Long: `Check the claude features gx's native runners rely on.
 
 Prints one PASS|FAIL|SKIP line per check and exits 1 on any FAIL. A check
-whose dependency did not pass is skipped.`,
+whose dependency did not pass is skipped. A FAIL shows the last screen of its
+session under the line.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			src := liveDoctorSource()
@@ -51,7 +52,7 @@ whose dependency did not pass is skipped.`,
 		},
 	}
 	cmd.Flags().StringVar(&opts.runner, "runner", "", "runner to check: headless|pty (default: pty if config agent-runner is pty, else headless)")
-	cmd.Flags().BoolVar(&opts.json, "json", false, "print results as a JSON array of {runner,name,mode,status,detail}")
+	cmd.Flags().BoolVar(&opts.json, "json", false, "print results as a JSON array of {runner,name,mode,status,detail,screen}")
 	cmd.Flags().StringVar(&opts.record, "record", "", "save each canned session's raw events, screen frames and status snapshots to this directory, in test-fixture format")
 	return cmd
 }
@@ -234,6 +235,7 @@ func runClaudeDoctor(d Deps, opts claudeDoctorOptions, src claudedoctor.Source, 
 		fmt.Fprintf(d.Stdout, "claude %s (MinClaudeVersion %s)\n", version, nativerunner.MinClaudeVersion)
 		for _, r := range results {
 			fmt.Fprintf(d.Stdout, "%s %s - %s\n", r.Status, r.Name, r.Detail)
+			cmdbase.PrintDoctorScreen(d.Stdout, r.Screen)
 		}
 	}
 

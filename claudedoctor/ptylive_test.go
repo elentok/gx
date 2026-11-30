@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +110,24 @@ func TestPtyImagePaste_ChipAndImageBlockUnderDataDirWithSpace(t *testing.T) {
 	}
 	if r := runCheck(t, "image-paste", rec); r.Status != claudedoctor.Pass {
 		t.Errorf("image-paste: %s %s", r.Status, r.Detail)
+	}
+}
+
+func TestPtyLive_ReturnsTheFramesOfAStartThatFailed(t *testing.T) {
+	p := fakeImagePty(t)
+	// A claude that draws and then never reports a status: Start times out.
+	p.Claude = filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(p.Claude, []byte("#!/bin/sh\necho stuck here\nexec sleep 30\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.StartTimeout = time.Second
+
+	rec, err := claudedoctor.PtyLive(p, t.TempDir(), func(agentrunner.Session) error { return nil })
+	if err == nil {
+		t.Fatal("PtyLive succeeded, want a start failure")
+	}
+	if len(rec.Frames) == 0 || !strings.Contains(rec.Frames[len(rec.Frames)-1], "stuck here") {
+		t.Errorf("frames = %q, want the drawn screen", rec.Frames)
 	}
 }
 

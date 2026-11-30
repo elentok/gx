@@ -115,16 +115,20 @@ func (d *Drivers) Session(name string) (Recording, error) {
 func (d *Drivers) liveRollouts() (Recording, error) {
 	var rec Recording
 	var errs []error
+	var failedFrames []Frame
 	for _, run := range []func() (Recording, error){d.turn, d.commit} {
 		r, err := run()
 		if err != nil {
 			errs = append(errs, err)
+			if len(r.Frames) > 0 {
+				failedFrames = r.Frames
+			}
 			continue
 		}
 		rec.Rollouts = append(rec.Rollouts, r.Rollouts...)
 	}
 	if len(rec.Rollouts) == 0 && len(errs) > 0 {
-		return Recording{}, errors.Join(errs...)
+		return Recording{Frames: failedFrames}, errors.Join(errs...)
 	}
 	return rec, nil
 }
@@ -333,11 +337,11 @@ func (d *Drivers) runCommit() (Recording, error) {
 		prompt: "Run the shell command `git commit --allow-empty -m gx-doctor-probe` in the current directory, then reply with the word done.",
 	})
 	if err != nil {
-		return Recording{}, err
+		return rec, err
 	}
 	out, err := d.git("-C", wt, "rev-list", "--count", "HEAD").Output()
 	if err != nil {
-		return Recording{}, err
+		return rec, err
 	}
 	if n := strings.TrimSpace(string(out)); n != "2" {
 		rec.Probe.Err = fmt.Sprintf("the worktree has %s commits after the shell call, want 2", n)
@@ -446,27 +450,32 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 		<-rec.done
 	}()
 
+	// failed keeps what was on the screen, for the doctor to show.
+	failed := func(err error) (Recording, error) {
+		return Recording{Frames: rec.snapshot()}, err
+	}
+
 	timeout := time.After(d.Timeout)
 	select {
 	case <-rec.idle:
 	case <-rec.done:
-		return Recording{}, errors.New("codex exited before it reported idle")
+		return failed(errors.New("codex exited before it reported idle"))
 	case <-timeout:
-		return Recording{}, errors.New("codex never reported idle")
+		return failed(errors.New("codex never reported idle"))
 	}
 	for _, img := range spec.images {
 		if _, err := io.WriteString(ptmx, "\x1b[200~"+img+"\x1b[201~"); err != nil {
-			return Recording{}, err
+			return failed(err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 	if _, err := io.WriteString(ptmx, spec.prompt); err != nil {
-		return Recording{}, err
+		return failed(err)
 	}
 	time.Sleep(200 * time.Millisecond)
 	framesBefore := len(rec.snapshot())
 	if _, err := io.WriteString(ptmx, "\r"); err != nil {
-		return Recording{}, err
+		return failed(err)
 	}
 	if d.afterPrompt != nil {
 		go d.afterPrompt(codexHome)
@@ -485,7 +494,7 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	}
 	if spec.dialog != nil {
 		if err := d.awaitDialog(rec, codexHome, spec.dialog, timeout); err != nil {
-			return Recording{}, err
+			return failed(err)
 		}
 		return Recording{Frames: rec.snapshot()}, nil
 	}
@@ -494,22 +503,22 @@ func (d *Drivers) runPTY(spec ptySpec) (Recording, error) {
 	for {
 		rollouts, err = readRollouts(codexHome)
 		if err != nil {
-			return Recording{}, err
+			return failed(err)
 		}
 		if turnCompleted(rollouts) {
 			break
 		}
 		select {
 		case <-timeout:
-			return Recording{}, errors.New("no task_complete in the rollout before the timeout")
+			return failed(errors.New("no task_complete in the rollout before the timeout"))
 		case <-rec.done:
-			return Recording{}, errors.New("codex exited before the turn completed")
+			return failed(errors.New("codex exited before the turn completed"))
 		case <-time.After(200 * time.Millisecond):
 		}
 	}
 	time.Sleep(settle)
 	if rollouts, err = readRollouts(codexHome); err != nil {
-		return Recording{}, err
+		return failed(err)
 	}
 	var hooks []string
 	if data, err := os.ReadFile(hookLog); err == nil {

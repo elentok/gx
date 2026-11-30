@@ -2,6 +2,7 @@ package codexdoctor
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/agentrunner/codexui"
@@ -20,6 +21,21 @@ func screenReads(frames []Frame, read func(rows []string) bool) bool {
 		}
 	}
 	return false
+}
+
+// lastScreen replays frames the same way and returns the last screen that was
+// not blank, since an exiting codex can clear it.
+func lastScreen(frames []Frame) string {
+	scr := screen.NewScreen(ptyCols, ptyRows)
+	defer scr.Close()
+	var last string
+	for _, f := range frames {
+		_, _ = scr.Write(f.Data)
+		if s := strings.TrimRight(strings.Join(scr.Rows(), "\n"), " \n"); s != "" {
+			last = s
+		}
+	}
+	return last
 }
 
 func readsQuestion(rows []string) bool {

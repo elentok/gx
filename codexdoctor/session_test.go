@@ -237,8 +237,28 @@ func TestTurnSession_ErrorsWhenTheTurnNeverCompletes(t *testing.T) {
 	env, _, _ := fakecodexEnv(t)
 	d := NewDrivers(env)
 	d.Timeout = 3 * time.Second
-	if _, err := d.Session(TurnSession); err == nil || !strings.Contains(err.Error(), "task_complete") {
+	rec, err := d.Session(TurnSession)
+	if err == nil || !strings.Contains(err.Error(), "task_complete") {
 		t.Errorf("err = %v, want a missing task_complete", err)
+	}
+	if lastScreen(rec.Frames) == "" {
+		t.Error("no screen came back with the timeout")
+	}
+}
+
+func TestPTYSessions_ReturnTheirFramesWithTheError(t *testing.T) {
+	t.Parallel()
+	env := fakeEnv(t, "echo stuck here\n")
+	for _, name := range []string{TurnSession, CommitSession, QuestionDialogSession, ImagePasteSession, LiveRolloutsSession} {
+		d := NewDrivers(env)
+		d.Timeout = 10 * time.Second
+		rec, err := d.Session(name)
+		if err == nil {
+			t.Errorf("%s: no error, want codex exiting before idle", name)
+		}
+		if got := lastScreen(rec.Frames); got != "stuck here" {
+			t.Errorf("%s: screen = %q, want the drawn one", name, got)
+		}
 	}
 }
 

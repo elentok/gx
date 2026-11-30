@@ -29,7 +29,8 @@ func newCodexDoctorCmd(d Deps) *cobra.Command {
 		Long: `Check the Codex features gx relies on.
 
 Prints one PASS|FAIL|WARN|SKIP line per check and exits 1 on any FAIL. A check
-whose dependency did not pass is skipped.`,
+whose dependency did not pass is skipped. A FAIL shows the last screen of its
+session under the line.`,
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			fixtures, err := codexdoctor.FixtureSource()
@@ -43,7 +44,7 @@ whose dependency did not pass is skipped.`,
 			return runCodexDoctor(d, opts, src, fixtures.CodexVersion)
 		},
 	}
-	cmd.Flags().BoolVar(&opts.json, "json", false, "print results as a JSON array of {name,mode,status,detail}")
+	cmd.Flags().BoolVar(&opts.json, "json", false, "print results as a JSON array of {name,mode,status,detail,screen}")
 	cmd.Flags().StringVar(&opts.record, "record", "", "save each canned session's raw PTY frames and rollouts to this directory, in test-fixture format")
 	return cmd
 }
@@ -102,6 +103,7 @@ func runCodexDoctor(d Deps, opts codexDoctorOptions, src codexdoctor.Source, fix
 		fmt.Fprintf(d.Stdout, "codex %s (MinCodexVersion %s)\n", version, nativerunner.MinCodexVersion)
 		for _, r := range results {
 			fmt.Fprintf(d.Stdout, "%s %s - %s\n", r.Status, r.Name, r.Detail)
+			cmdbase.PrintDoctorScreen(d.Stdout, r.Screen)
 		}
 	}
 

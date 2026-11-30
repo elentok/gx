@@ -100,6 +100,8 @@ type Result struct {
 	Mode   Mode   `json:"mode"`
 	Status Status `json:"status"`
 	Detail string `json:"detail"`
+	// Screen is the last non-blank screen of a failed check's session.
+	Screen string `json:"screen,omitempty"`
 }
 
 // Source supplies what the checks read: recorded fixtures, or a real Codex
@@ -197,6 +199,7 @@ func runCheck(c Check, src Source, status map[string]Status, sessions map[string
 			}
 			if err != nil {
 				r.Status, r.Detail = Fail, fmt.Sprintf("session %s: %v", c.Session, err)
+				r.Screen = lastScreen(rec.Frames)
 				return r
 			}
 			sessions[c.Session] = rec
@@ -211,6 +214,9 @@ func runCheck(c Check, src Source, status map[string]Status, sessions map[string
 	}
 	if ok {
 		r.Status = Pass
+	}
+	if r.Status == Fail {
+		r.Screen = lastScreen(in.Frames)
 	}
 	return r
 }

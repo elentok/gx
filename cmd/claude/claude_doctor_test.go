@@ -77,6 +77,36 @@ func TestRunClaudeDoctor_DefaultedRunnerJSONIsUnchanged(t *testing.T) {
 	}
 }
 
+func TestRunClaudeDoctor_ShowsTheScreenUnderAFail(t *testing.T) {
+	t.Parallel()
+	run := func(asJSON bool) string {
+		out := &strings.Builder{}
+		d := testDeps(out, &strings.Builder{})
+		opts := claudeDoctorOptions{runner: "pty", json: asJSON, table: []claudedoctor.Check{
+			{Runner: "pty", Name: "fine", Mode: claudedoctor.Fixture, Session: "drawn", Run: func(claudedoctor.Input) (string, bool) { return "ok", true }},
+			{Runner: "pty", Name: "broken", Mode: claudedoctor.Fixture, Session: "drawn", Run: func(claudedoctor.Input) (string, bool) { return "nope", false }},
+		}}
+		src := claudedoctor.Source{Session: func(string) (claudedoctor.Recording, error) {
+			return claudedoctor.Recording{Frames: []string{"Allow?   \n\n  1. Yes\n   \n"}}, nil
+		}}
+		if err := runClaudeDoctor(d, opts, src, ""); err == nil {
+			t.Fatal("runClaudeDoctor passed, want exit 1")
+		}
+		return out.String()
+	}
+
+	if want := "PASS fine - ok\nFAIL broken - nope\n    Allow?\n\n      1. Yes\n"; !strings.HasSuffix(run(false), want) {
+		t.Errorf("output = %q, want suffix %q", run(false), want)
+	}
+	var got []map[string]string
+	if err := json.Unmarshal([]byte(run(true)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got[0]["screen"]; ok || got[1]["screen"] == "" {
+		t.Errorf("results = %v, want screen on the FAIL only", got)
+	}
+}
+
 func fixtureDoctorSource(t *testing.T) claudedoctor.Source {
 	t.Helper()
 	src, err := claudedoctor.FixtureSource()

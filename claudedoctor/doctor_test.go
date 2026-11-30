@@ -647,6 +647,44 @@ func TestRun_PassesSessionEventsAndFailsOnSessionError(t *testing.T) {
 	}
 }
 
+func TestRun_SetsScreenOnlyOnAFailWithFrames(t *testing.T) {
+	t.Parallel()
+	drawn := Recording{Frames: []string{"first", "last drawn", "  \n "}}
+	table := []Check{
+		{Runner: "pty", Name: "passes", Mode: Fixture, Session: "drawn", Run: pass},
+		{Runner: "pty", Name: "fails", Mode: Fixture, Session: "drawn", Run: fail},
+		{Runner: "pty", Name: "errors", Mode: Fixture, Session: "timeout", Run: pass},
+		{Runner: "pty", Name: "frameless", Mode: Fixture, Run: fail},
+	}
+	src := Source{Session: func(name string) (Recording, error) {
+		if name == "timeout" {
+			return drawn, errors.New("timed out")
+		}
+		return drawn, nil
+	}}
+	got := Run(table, "pty", src)
+	for i, want := range []string{"", "last drawn", "last drawn", ""} {
+		if got[i].Screen != want {
+			t.Errorf("%s: screen = %q, want %q", got[i].Name, got[i].Screen, want)
+		}
+	}
+}
+
+func TestRecord_ReturnsAFailedSessionsFramesAndWritesNothing(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	live := Source{ClaudeVersion: "2.1.300", Session: func(string) (Recording, error) {
+		return Recording{Frames: []string{"stuck"}}, errors.New("timed out")
+	}}
+	rec, err := Record(live, dir).Session("pty-status")
+	if err == nil || len(rec.Frames) != 1 {
+		t.Errorf("Session = %q, %v, want the frames with the error", rec.Frames, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 0 {
+		t.Errorf("recorded files = %v, %v, want none", entries, err)
+	}
+}
+
 func TestClaudeVersionCheck(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

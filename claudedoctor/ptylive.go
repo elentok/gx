@@ -51,8 +51,7 @@ func PtyLive(p *nativerunner.Pty, cwd string, drive func(agentrunner.Session) er
 
 	s, err := p.Start(agentrunner.StartOptions{Label: PtyLiveLabel, Epic: "doctor", Cwd: cwd, Kind: "claude", Args: args})
 	if err != nil {
-		stopRecording()
-		return Recording{}, err
+		return stopRecording(), err
 	}
 	err = drive(s)
 	out := stopRecording()

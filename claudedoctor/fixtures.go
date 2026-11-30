@@ -148,10 +148,10 @@ func Record(src Source, dir string) Source {
 	src.Session = func(name string) (Recording, error) {
 		rec, err := inner(name)
 		if err != nil {
-			return Recording{}, err
+			return rec, err
 		}
 		if err := writeFixture(dir, name, src.ClaudeVersion, rec); err != nil {
-			return Recording{}, err
+			return rec, err
 		}
 		return rec, nil
 	}

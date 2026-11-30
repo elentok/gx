@@ -57,6 +57,36 @@ func TestRunCodexDoctor_ExitsOneOnFail(t *testing.T) {
 	}
 }
 
+func TestRunCodexDoctor_ShowsTheScreenUnderAFail(t *testing.T) {
+	t.Parallel()
+	run := func(asJSON bool) string {
+		out := &strings.Builder{}
+		d := testDeps(t, out, &strings.Builder{})
+		opts := codexDoctorOptions{json: asJSON, table: []codexdoctor.Check{
+			{Name: "fine", Mode: codexdoctor.Fixture, Session: "drawn", Run: func(codexdoctor.Input) (string, bool) { return "ok", true }},
+			{Name: "broken", Mode: codexdoctor.Fixture, Session: "drawn", Run: func(codexdoctor.Input) (string, bool) { return "nope", false }},
+		}}
+		src := codexdoctor.Source{Session: func(string) (codexdoctor.Recording, error) {
+			return codexdoctor.Recording{Frames: []codexdoctor.Frame{{Data: []byte("Allow?\r\n\r\n  1. Yes")}}}, nil
+		}}
+		if err := runCodexDoctor(d, opts, src, ""); err == nil {
+			t.Fatal("runCodexDoctor passed, want exit 1")
+		}
+		return out.String()
+	}
+
+	if want := "PASS fine - ok\nFAIL broken - nope\n    Allow?\n\n      1. Yes\n"; !strings.HasSuffix(run(false), want) {
+		t.Errorf("output = %q, want suffix %q", run(false), want)
+	}
+	var got []map[string]string
+	if err := json.Unmarshal([]byte(run(true)), &got); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got[0]["screen"]; ok || got[1]["screen"] != "Allow?\n\n  1. Yes" {
+		t.Errorf("results = %v, want screen on the FAIL only", got)
+	}
+}
+
 func TestRunCodexDoctor_JSON(t *testing.T) {
 	t.Parallel()
 	out := &strings.Builder{}
