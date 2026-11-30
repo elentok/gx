@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/events"
@@ -408,6 +409,17 @@ type MuteRecord struct {
 // crash-recovery path like TypeImplement unless explicitly flagged.
 func (t Ticket) IsCommitless() bool {
 	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText
+}
+
+// IsCollectBody reports whether a verify ticket's body marks it as the collect
+// ticket of its round.
+func IsCollectBody(body string) bool {
+	for line := range strings.SplitSeq(body, "\n") {
+		if strings.TrimSpace(line) == "Role: collect" {
+			return true
+		}
+	}
+	return false
 }
 
 // ReportedFinished reports a claimed ticket whose agent reported `finished`,

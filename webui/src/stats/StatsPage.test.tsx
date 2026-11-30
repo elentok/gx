@@ -53,6 +53,9 @@ const statsOf = (over: Partial<Stats["throughput"]> = {}, extra: Partial<Stats> 
     follow_ups_created: [1, 0, 1],
     follow_ups_finished: [0, 2, 0],
     waiting_for_design: [4, 5, 7],
+    forks_code_review: [1, 0, 2],
+    forks_verify: [0, 1, 0],
+    forks_other: [3, 0, 1],
     ...over,
   },
   cost: { groups: [], sources: [], partial: false },
@@ -152,6 +155,12 @@ test("the Throughput cards follow their headline rules", async () => {
   expect(waiting).toContain("7")
   expect(waiting).toContain("maps open now")
   expect(waiting).not.toContain("/day")
+  const forks = await cardText("Forked tickets")
+  expect(forks).toContain("8")
+  expect(forks).toContain("2.7/day")
+  const legend = within(await cardEl("Forked tickets")).getByLabelText("Legend")
+  for (const label of ["Code review", "Verify", "Other"])
+    expect(within(legend).getByText(label)).toBeTruthy()
 })
 
 const cardEl = async (title: string) => {

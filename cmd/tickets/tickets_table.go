@@ -12,7 +12,7 @@ import (
 // table, so no agent retypes it and loses a row. A body with its own table
 // wins, as long as it keeps every parent row.
 func carryVerifyTable(epic tickets.Epic, t schema.Ticket, body string) (string, error) {
-	if t.Type != schema.TypeVerify || t.Parent == nil || !isCollectBody(body) {
+	if t.Type != schema.TypeVerify || t.Parent == nil || !schema.IsCollectBody(body) {
 		return body, nil
 	}
 	for _, parent := range epic.Tickets {
@@ -29,15 +29,6 @@ func carryVerifyTable(epic tickets.Epic, t schema.Ticket, body string) (string, 
 		return body, checkTableRows(table, schema.Section(body, schema.TableHeading))
 	}
 	return body, nil
-}
-
-func isCollectBody(body string) bool {
-	for line := range strings.SplitSeq(body, "\n") {
-		if strings.TrimSpace(line) == "Role: collect" {
-			return true
-		}
-	}
-	return false
 }
 
 // checkTableRows refuses a story table that lacks a row of the one it replaces.

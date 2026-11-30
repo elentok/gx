@@ -29,6 +29,10 @@ type StatsThroughput struct {
 	FollowUpsCreated  []int `json:"follow_ups_created"`
 	FollowUpsFinished []int `json:"follow_ups_finished"`
 	WaitingForDesign  []int `json:"waiting_for_design"`
+	// The forked tickets created each day, split by the direct parent's type.
+	ForksCodeReview []int `json:"forks_code_review"`
+	ForksVerify     []int `json:"forks_verify"`
+	ForksOther      []int `json:"forks_other"`
 }
 
 // StatsHarnessAmount is one harness's share of a group's day, for tooltips.

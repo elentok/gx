@@ -367,6 +367,62 @@ func TestStats_WaitingForDesignCountsOpenMapDays(t *testing.T) {
 	}
 }
 
+func TestStats_ForksCountPerDayByDirectParentType(t *testing.T) {
+	t.Parallel()
+	md := func(id, typ, status, parent string, created int, body string) string {
+		front := "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\ncreated_at: " + statsStamp(created) + "\n"
+		if parent != "" {
+			front += "parent: \"" + parent + "\"\n"
+		}
+		return front + "---\n\n# T" + id + "\n" + body
+	}
+	child := func(id, parent string) string { return md(id, "implement", "open", parent, 1, "") }
+	get := statsStore(t, func(store string) {
+		loop := "---\nstatus: open\n---\n"
+		rigs.WriteProjectEpic(t, store, "proj", "loop", loop, map[string]string{
+			"01-a.md": md("01", "code-review", "open", "", 2, ""),
+			"02-b.md": md("02", "verify", "open", "", 2, ""),
+			"03-c.md": md("03", "implement", "open", "", 2, ""),
+			"04-d.md": child("04", "01"),
+			"05-e.md": child("05", "02"),
+			"06-f.md": child("06", "03"),
+			"07-g.md": md("07", "implement", "cancelled", "01", 1, ""),
+			"08-h.md": md("08", "investigate", "open", "03", 1, ""),
+			"09-i.md": md("09", "conflict-resolution", "open", "03", 1, ""),
+			"10-j.md": md("10", "verify", "open", "02", 1, "\nRole: collect\n"),
+			"11-k.md": md("11", "verify", "open", "02", 1, ""),
+			"12-l.md": child("12", "04"),
+			"13-m.md": md("13", "implement", "cancelled", "03", 1, "\n## Resolution\n\n- reason: promoted\n"),
+		})
+		rigs.WriteProjectEpic(t, store, "proj", ".archive/old", loop, map[string]string{
+			"01-a.md": md("01", "code-review", "done", "", 4, ""),
+			"02-b.md": md("02", "implement", "done", "01", 3, ""),
+		})
+		rigs.WriteProjectEpic(t, store, "other", "loop", loop, map[string]string{
+			"01-a.md": md("01", "verify", "open", "", 2, ""),
+			"02-b.md": child("02", "01"),
+		})
+	})
+	for _, c := range []struct {
+		query                     string
+		day                       int
+		codeReview, verify, other int
+	}{
+		{"?range=30", 1, 2, 3, 3}, // both projects
+		{"?range=30", 2, 0, 0, 0},
+		{"?range=30", 3, 1, 0, 0},
+		{"?range=30&project=other", 1, 0, 1, 0},
+		{"?range=30&project=other", 3, 0, 0, 0},
+	} {
+		s := get(c.query)
+		tp := s.Throughput
+		got := [3]int{statsAt(t, s, tp.ForksCodeReview, c.day), statsAt(t, s, tp.ForksVerify, c.day), statsAt(t, s, tp.ForksOther, c.day)}
+		if want := [3]int{c.codeReview, c.verify, c.other}; got != want {
+			t.Errorf("%s day %d: forks [code-review verify other] = %v, want %v", c.query, c.day, got, want)
+		}
+	}
+}
+
 func statsAmountAt(t *testing.T, s wire.Stats, series []wire.StatsAmount, n int) wire.StatsAmount {
 	t.Helper()
 	i := slices.Index(s.Days, statsDate(n))

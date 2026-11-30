@@ -3783,6 +3783,12 @@ export interface StatsThroughput {
   follow_ups_created: number /* int */[];
   follow_ups_finished: number /* int */[];
   waiting_for_design: number /* int */[];
+  /**
+   * The forked tickets created each day, split by the direct parent's type.
+   */
+  forks_code_review: number /* int */[];
+  forks_verify: number /* int */[];
+  forks_other: number /* int */[];
 }
 /**
  * StatsHarnessAmount is one harness's share of a group's day, for tooltips.

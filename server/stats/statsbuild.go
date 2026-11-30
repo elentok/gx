@@ -39,6 +39,7 @@ func newStats(n int) wire.Stats {
 			LinesAdded: ints(), LinesRemoved: ints(),
 			FollowUpsCreated: ints(), FollowUpsFinished: ints(),
 			WaitingForDesign: ints(),
+			ForksCodeReview:  ints(), ForksVerify: ints(), ForksOther: ints(),
 		},
 		Friction: wire.StatsFriction{
 			PauseReasons:   []string{},
@@ -142,8 +143,39 @@ func (b *statsBuilder) addEpic(project string, e tickets.Epic) {
 			}
 		}
 	}
+	parents := e.ForkParents()
 	for _, tk := range e.Tickets {
+		b.addFork(parents, tk)
 		b.addTicket(project, e, tk, cost)
+	}
+}
+
+// addFork counts a forked ticket on its creation day. Tickets gx or the verify
+// plan make as children are no forks.
+func (b *statsBuilder) addFork(parents tickets.ForkParents, tk tickets.Ticket) {
+	if tk.Parent == nil {
+		return
+	}
+	switch schema.TicketType(tk.Type) {
+	case schema.TypeInvestigate, schema.TypeConflictResolution:
+		return
+	case schema.TypeVerify:
+		if schema.IsCollectBody(tk.Body) {
+			return
+		}
+	}
+	i := b.win.Bucket(tk.CreatedAt)
+	if i < 0 {
+		return
+	}
+	parent, _ := parents.Of(tk)
+	switch schema.TicketType(parent.Type) {
+	case schema.TypeCodeReview:
+		b.tp.ForksCodeReview[i]++
+	case schema.TypeVerify:
+		b.tp.ForksVerify[i]++
+	default:
+		b.tp.ForksOther[i]++
 	}
 }
 

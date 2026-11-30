@@ -90,6 +90,21 @@ function Throughput({ stats }: { stats: Stats }) {
         ]}
       />
       <StatCard
+        title="Forked tickets"
+        days={days}
+        chart="stacked"
+        series={[
+          {
+            key: "code-review",
+            label: "Code review",
+            tone: "waiting",
+            values: t.forks_code_review,
+          },
+          { key: "verify", label: "Verify", tone: "done", values: t.forks_verify },
+          { key: "other", label: "Other", tone: "running", values: t.forks_other },
+        ]}
+      />
+      <StatCard
         title="Waiting for design"
         days={days}
         chart="line"
