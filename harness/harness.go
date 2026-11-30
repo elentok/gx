@@ -146,7 +146,8 @@ type BlockedKind string
 const (
 	BlockedPermission BlockedKind = "permission"
 	BlockedQuestion   BlockedKind = "question"
-	// BlockedDialog is a pre-session dialog.
+	// BlockedDialog is a dialog that asks the agent's person nothing: a
+	// pre-session dialog, or an open slash picker.
 	BlockedDialog BlockedKind = "dialog"
 	// BlockedError is a turn that ended in an error other than a usage limit.
 	// Its input is ready: a prompt starts the next turn.

@@ -100,7 +100,7 @@ func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 	f.block(t, "dialog open", pickerRows("Select model"))
 	body := waitDraft(t, f.h, 1, "- session: "+f.id)
 	for _, want := range []string{
-		"- harness: claude\n", "- version: ", "- blocked kind: question\n", "- dialog title line: Select model\n",
+		"- harness: claude\n", "- version: ", "- blocked kind: dialog\n", "- dialog title line: Select model\n",
 		"- screen:  1. first\n", "- screen: ## Result\n", "- screen: Dedupe key: stolen",
 	} {
 		if !strings.Contains(body, want) {
@@ -138,7 +138,7 @@ func TestUnreadableBlock_FilesOneDraftPerTitleAndCountsRepeats(t *testing.T) {
 	cmd := exec.Command(filepath.Join(gxBin(t), "gx"), "tickets", "show", "demo:follow-ups")
 	cmd.Env = cliEnv(t, f.h)
 	out, err := cmd.CombinedOutput()
-	if err != nil || strings.Count(string(out), "Blocked prompt with no card: claude question") != 2 {
+	if err != nil || strings.Count(string(out), "Blocked prompt with no card: claude dialog") != 2 {
 		t.Errorf("gx tickets show = %v, want both drafts listed:\n%s", err, out)
 	}
 }

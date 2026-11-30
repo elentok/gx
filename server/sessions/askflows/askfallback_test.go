@@ -431,15 +431,20 @@ func TestAskFallback_PickerAndPermissionPromptListNoCard(t *testing.T) {
 	for name, tc := range map[string]struct {
 		waitingFor string
 		rows       []string
+		why        string
 	}{
-		"picker":     {"dialog open", []string{"Select a thing", "❯ 1. One", "  2. Two", "Esc to cancel"}},
-		"permission": {"permission prompt", agentfake.AskDialogRows("Which color?", "red", "blue")},
+		"picker":     {"dialog open", []string{"Select a thing", "❯ 1. One", "  2. Two", "Esc to cancel"}, "dialog"},
+		"permission": {"permission prompt", agentfake.AskDialogRows("Which color?", "red", "blue"), "permission"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			f := startAskFixture(t, nil)
 			f.block(t, tc.waitingFor, tc.rows)
 			f.waitDialog(t, tc.waitingFor)
+			testutil.WaitFor(t, 10*time.Second, "the failure to say "+tc.why, func() bool {
+				failure := f.info(t).Failure
+				return failure != nil && failure.Why == tc.why
+			})
 			f.noCardFor(t)
 		})
 	}

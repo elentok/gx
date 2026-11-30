@@ -205,6 +205,7 @@ func TestPidWatcher_ReportsSessionStatus(t *testing.T) {
 		{`,"status":"idle"`, Status{State: Idle}},
 		{`,"status":"waiting","waitingFor":"permission prompt"`, Status{State: Blocked, Blocked: BlockedPermission, Message: "permission prompt"}},
 		{`,"status":"waiting","waitingFor":"input needed"`, Status{State: Blocked, Blocked: BlockedQuestion, Message: "input needed"}},
+		{`,"status":"waiting","waitingFor":"dialog open"`, Status{State: Blocked, Blocked: BlockedDialog, Message: "dialog open"}},
 	}
 	for _, c := range cases {
 		writePidFile(t, dir, spawned, c.fields)
@@ -289,6 +290,34 @@ func feedOSC7501(w *PidWatcher, stream string) {
 
 func TestPidWatcher_ProgramStatusOverPidFile(t *testing.T) {
 	b64 := base64.StdEncoding.EncodeToString
+	const dialogOpen = `,"status":"waiting","waitingFor":"dialog open"`
+	picker := Status{State: Blocked, Blocked: BlockedDialog, Message: "dialog open"}
+	t.Run("OSC wins again after the picker closes, and a held ask over it", func(t *testing.T) {
+		dir, holder := t.TempDir(), t.TempDir()
+		spawned := time.Now()
+		w := newPidWatcher(dir, 4242, spawned)
+		w.SetAskDir(holder)
+		feedOSC7501(w, "\x1b]7501;state=working:app=claude\a")
+		writePidFile(t, dir, spawned, dialogOpen)
+		w.poll()
+		if got := w.Status(); got != picker {
+			t.Errorf("open: Status = %+v, want %+v", got, picker)
+		}
+		remove, err := AskHoldMarker(holder, os.Getpid())
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.poll()
+		if got := w.Status(); got != (Status{State: Blocked, Blocked: BlockedQuestion}) {
+			t.Errorf("held: Status = %+v, want Blocked/question", got)
+		}
+		remove()
+		writePidFile(t, dir, spawned, `,"status":"idle"`)
+		w.poll()
+		if got := w.Status(); got != (Status{State: Working}) {
+			t.Errorf("closed: Status = %+v, want the OSC Working", got)
+		}
+	})
 	cases := []struct {
 		name   string
 		pid    string // "" leaves the pid file unwritten
@@ -306,6 +335,10 @@ func TestPidWatcher_ProgramStatusOverPidFile(t *testing.T) {
 		{"blocked question", `,"status":"busy"`, "\x1b]7501;state=blocked:app=claude:kind=question:msg=" + b64([]byte("Which one?")) + "\a", Status{State: Blocked, Blocked: BlockedQuestion, Message: "Which one?"}},
 		{"clear falls back to the pid file", `,"status":"shell"`, "\x1b]7501;state=working:app=claude\a\x1b]7501;state=clear:app=claude\a", Status{State: Working, Background: true}},
 		{"a task report leaves the session status", `,"status":"idle"`, "\x1b]7501;state=working:app=claude:id=t1\a", Status{State: Idle}},
+		{"an open picker wins over working", dialogOpen, "\x1b]7501;state=working:app=claude\a", picker},
+		{"an open picker wins over done", dialogOpen, "\x1b]7501;state=done:app=claude\a", picker},
+		{"an open picker wins over idle", dialogOpen, "\x1b]7501;state=idle:app=claude\a", picker},
+		{"an open picker wins over a blocked question", dialogOpen, "\x1b]7501;state=blocked:app=claude:kind=question\a", picker},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

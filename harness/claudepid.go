@@ -26,9 +26,12 @@ const (
 	ClaudeWaiting = "waiting"
 )
 
-// claudePermissionPrompt is the waitingFor of a permission prompt; claude
-// waits on a question otherwise.
-const claudePermissionPrompt = "permission prompt"
+// The waitingFor values that aren't a question: a permission prompt, and an
+// open slash picker such as /model.
+const (
+	claudePermissionPrompt = "permission prompt"
+	claudeDialogOpen       = "dialog open"
+)
 
 // pidStatusPoll is how often the watcher rereads claude's pid status file.
 const pidStatusPoll = 100 * time.Millisecond
@@ -535,7 +538,8 @@ func (w *PidWatcher) state() pidState {
 // Status puts claude's last OSC 7501 report over its pid file, over a rate
 // limit in its transcript, over a pre-session dialog on screen. The rate limit
 // still covers their Idle, and a Working from before it: claude ends the
-// limited turn as any other, and only the next Working clears the hold.
+// limited turn as any other, and only the next Working clears the hold. An open
+// picker in the pid file beats the report.
 func (w *PidWatcher) Status() Status {
 	st := w.state()
 	if st.askHeld {
@@ -544,7 +548,8 @@ func (w *PidWatcher) Status() Status {
 	s, ok := programStatus(st.program)
 	// OSC done ends the turn but can't say a background shell outlives it;
 	// only the pid file's shell state does.
-	if !ok || (st.program.State == "done" && st.seen && st.last.Status == ClaudeShell) {
+	pickerOpen := st.last.Status == ClaudeWaiting && st.last.WaitingFor == claudeDialogOpen
+	if !ok || pickerOpen || (st.program.State == "done" && st.seen && st.last.Status == ClaudeShell) {
 		s = pidFileStatus(st)
 	}
 	if s.Background && st.bgStale {
@@ -572,8 +577,11 @@ func pidFileStatus(st pidState) Status {
 		return Status{State: Idle}
 	case ClaudeWaiting:
 		kind := BlockedQuestion
-		if st.last.WaitingFor == claudePermissionPrompt {
+		switch st.last.WaitingFor {
+		case claudePermissionPrompt:
 			kind = BlockedPermission
+		case claudeDialogOpen:
+			kind = BlockedDialog
 		}
 		return Status{State: Blocked, Blocked: kind, Message: st.last.WaitingFor}
 	}
