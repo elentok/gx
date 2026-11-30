@@ -111,6 +111,49 @@ func TestIterationSummaryRoundTrip(t *testing.T) {
 	}
 }
 
+func TestIterationSummaryIsEmptyGx(t *testing.T) {
+	empty := IterationSummary{
+		SessionID: "s1", Label: "gx", Did: "launched the agent and settled the run",
+		WentWrong: "none recorded", Decisions: "none", Left: "none",
+	}
+	for _, tc := range []struct {
+		name   string
+		change func(*IterationSummary)
+		want   bool
+	}{
+		{"empty gx entry", func(*IterationSummary) {}, true},
+		{"agent label", func(s *IterationSummary) { s.Label = "agent" }, false},
+		{"gx action", func(s *IterationSummary) { s.Did = "1 relaunch" }, false},
+		{"context overrun", func(s *IterationSummary) { s.WentWrong = "context overrun: 2x" }, false},
+		{"decision", func(s *IterationSummary) { s.Decisions = "kiss" }, false},
+		{"leftover", func(s *IterationSummary) { s.Left = "docs" }, false},
+	} {
+		s := empty
+		tc.change(&s)
+		if got := s.IsEmptyGx(); got != tc.want {
+			t.Errorf("%s: IsEmptyGx = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestWithoutEmptyGxEntries(t *testing.T) {
+	emptyGx := IterationSummary{
+		SessionID: "s1", Time: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC), Label: GxSummaryLabel,
+		Did: GxDidNothing, WentWrong: GxWentWrongNothing, Decisions: GxNone, Left: GxNone,
+	}.block()
+	agent := IterationSummary{SessionID: "s2", Label: "agent", Did: "built it", Left: "docs"}.block()
+	for _, tc := range []struct{ name, section, want string }{
+		{"only empty entries", emptyGx + "\n\n" + emptyGx, ""},
+		{"text before the entries", "note\n\n" + emptyGx + "\n\n" + agent, "note\n\n" + agent},
+		{"text after an empty entry", emptyGx + "\n\nlater note\n- Did: by hand", "later note\n- Did: by hand"},
+		{"heading that is not an entry", "### Notes\n\ntext", "### Notes\n\ntext"},
+	} {
+		if got := WithoutEmptyGxEntries(tc.section); got != tc.want {
+			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestOldBodyParsesUnchanged(t *testing.T) {
 	if ParseVerified(oldBody) != nil || ParseIterationSummaries(oldBody) != nil {
 		t.Fatal("old body must yield no entries")

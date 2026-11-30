@@ -33,10 +33,14 @@ func printBlockers(dirs config.Dirs, cwd string, a tickets.Address, t tickets.Ti
 			return err
 		}
 		for _, heading := range []string{schema.SpecDeviationsHeading, schema.IterationSummaryHeading} {
-			if !schema.HasSection(blocker.Body, heading) {
+			content := schema.Section(blocker.Body, heading)
+			if heading == schema.IterationSummaryHeading {
+				content = schema.WithoutEmptyGxEntries(content)
+			}
+			if content == "" {
 				continue
 			}
-			if _, err := fmt.Fprintf(w, "## %s\n\n%s\n\n", heading, schema.Section(blocker.Body, heading)); err != nil {
+			if _, err := fmt.Fprintf(w, "## %s: %s\n\n%s\n\n", blockerAddr, heading, content); err != nil {
 				return err
 			}
 		}

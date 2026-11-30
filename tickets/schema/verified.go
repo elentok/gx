@@ -129,6 +129,15 @@ func MarkVerifiedHistory(body string) string {
 	return SetSection(body, VerifiedHeading, strings.Join(lines, "\n"))
 }
 
+// The text of gx's own Iteration summaries entry, shared by its writer and
+// IsEmptyGx so the two cannot drift.
+const (
+	GxSummaryLabel     = "gx"
+	GxDidNothing       = "launched the agent and settled the run"
+	GxWentWrongNothing = "none recorded"
+	GxNone             = "none"
+)
+
 // IterationSummary is one "## Iteration summaries" entry.
 type IterationSummary struct {
 	SessionID string
@@ -200,6 +209,55 @@ func ParseIterationSummaries(body string) []IterationSummary {
 		}
 	}
 	return out
+}
+
+// IsEmptyGx reports whether s is a gx entry that records no action and nothing
+// wrong.
+func (s IterationSummary) IsEmptyGx() bool {
+	return s.Label == GxSummaryLabel && s.Did == GxDidNothing &&
+		s.WentWrong == GxWentWrongNothing && s.Decisions == GxNone && s.Left == GxNone
+}
+
+// WithoutEmptyGxEntries returns the content of an "## Iteration summaries"
+// section without its empty gx entries. Text that belongs to no entry stays.
+func WithoutEmptyGxEntries(section string) string {
+	var kept []string
+	var chunk []string
+	flush := func() {
+		if len(chunk) > 0 && strings.HasPrefix(chunk[0], "### ") {
+			// The entry is its heading and bullets; free text may follow it.
+			end := 1
+			for end < len(chunk) && (strings.TrimSpace(chunk[end]) == "" || isSummaryField(chunk[end])) {
+				end++
+			}
+			entry := ParseIterationSummaries(SetSection("", IterationSummaryHeading, strings.Join(chunk[:end], "\n")))
+			if len(entry) == 1 && entry[0].IsEmptyGx() {
+				chunk = chunk[end:]
+			}
+		}
+		if text := strings.TrimSpace(strings.Join(chunk, "\n")); text != "" {
+			kept = append(kept, text)
+		}
+		chunk = nil
+	}
+	for line := range strings.SplitSeq(section, "\n") {
+		if strings.HasPrefix(line, "### ") {
+			flush()
+		}
+		chunk = append(chunk, line)
+	}
+	flush()
+	return strings.Join(kept, "\n\n")
+}
+
+// isSummaryField reports whether line is one of an entry's own bullets.
+func isSummaryField(line string) bool {
+	for _, f := range summaryFields {
+		if strings.HasPrefix(line, "- "+f.label+":") {
+			return true
+		}
+	}
+	return strings.HasPrefix(line, "- Red-first:")
 }
 
 // appendEntry appends entry to body's "## heading" section, creating the

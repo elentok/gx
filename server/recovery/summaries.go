@@ -15,10 +15,6 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// GxSummaryLabel marks an Iteration summaries entry gx wrote, as opposed to
-// the agent's own.
-const GxSummaryLabel = "gx"
-
 // SummariesNote lists a ticket's earlier iteration summaries for a relaunched
 // session's prompt. A ticket with none gets no note. Verify tickets get their
 // Verified entries from VerifyResumeNote.
@@ -52,7 +48,7 @@ func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath string,
 	return schema.UpdateTicketWithBody(ticketPath, func(t *schema.Ticket, body *string) {
 		var since time.Time
 		for _, s := range schema.ParseIterationSummaries(*body) {
-			if s.Label == GxSummaryLabel && s.Time.After(since) {
+			if s.Label == schema.GxSummaryLabel && s.Time.After(since) {
 				since = s.Time
 			}
 		}
@@ -69,11 +65,11 @@ func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath string,
 		*body = schema.AppendIterationSummary(*body, schema.IterationSummary{
 			SessionID: cmp.Or(sessionID, "unknown"),
 			Time:      now,
-			Label:     GxSummaryLabel,
+			Label:     schema.GxSummaryLabel,
 			Did:       gxDid(c),
 			WentWrong: wentWrong,
-			Decisions: "none",
-			Left:      "none",
+			Decisions: schema.GxNone,
+			Left:      schema.GxNone,
 		})
 	})
 }
@@ -181,7 +177,7 @@ func gxDid(c gxCounts) string {
 		{c.nudges, "nudge", "nudges"},
 		{c.relaunches, "relaunch", "relaunches"},
 		{c.holders, "holder re-adoption or closure", "holder re-adoptions or closures"},
-	}, "launched the agent and settled the run")
+	}, schema.GxDidNothing)
 }
 
 // gxWentWrong lists how often gx had to step in.
@@ -197,4 +193,4 @@ func gxWentWrong(c gxCounts) string {
 	}, noneRecorded)
 }
 
-const noneRecorded = "none recorded"
+const noneRecorded = schema.GxWentWrongNothing

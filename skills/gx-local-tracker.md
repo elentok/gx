@@ -343,26 +343,24 @@ always a plain `--status done`; the children carry the rest.
 Never use the AskUserQuestion tool. To ask a person, run `gx tickets ask`. Do these steps in order. 1. Commit what is green. Work already done is not discarded while the question waits. 2. Run `gx tickets ask <addr> --body -` with the body on stdin. The body has two sections. `## Question`: a one-line plain-text summary first (no markdown, at most 120 characters), then optional detail. A person should be able to answer in one pass without reading the diff. When the answer is yes or no, or a pick from 2 to 6 choices, end the detail with a fenced ```gx-question block (YAML: `type: yes-no` with optional `yes:` and `no:` consequences, or `type: options` with `options:` entries of `id` and `label`; optional `recommended:`), so the person gets buttons instead of a text box. `## Handoff`: required and non-empty. Name the files you touched, the decisions you made and why, and what you do with each answer. List your findings (files, call sites and what they show), not only what you read, so a fresh session does not search again. 3. End your turn. The agent keeps its worktree, pane and slot while it waits. After `gx tickets ask`, end your turn. The person's reply reaches you as a new message, in this session or in a fresh one that starts from your handoff. If the reply leaves anything unclear, or you need more, run `gx tickets ask` again. Never end a turn with a question in plain text and no `ask` call. No one is told, and the ticket stalls. After you start a background task, wait for its completion notice. Do not poll the task and do not call `ListAgents` in a loop. Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut` (they already print the result and the log path), never change files with `sed -i` or a heredoc redirected into a file (use the file edit or file write tool), write an `rm` target that starts with a variable as `"${VAR:?}"/...` (a bare `$VAR/` is refused), and never run an interpreter heredoc script, even a read-only one: write the script to a file with the file write tool, then run that file.
 <!-- gx-system-prompt:end -->
 
-The block above is also the GX system prompt gx appends to every loop agent's Claude launch; a test
-keeps the two copies equal. The question can also carry an optional
+The block above is also the GX system prompt gx appends to each loop agent's Claude launch; a test
+keeps them equal. The question can carry an optional
 [`gx-question` block](gx-tracker-questions.md#the-question-block).
 
-Interactive tools block the pane and write nothing gx can read. A question asked that way is
-invisible by construction. `gx tickets ask` records the question in the ticket's log, where gx, the
-web UI, the TUI and the CLI all read it.
+Interactive tools block the pane and write nothing gx can read. `gx tickets ask` records the
+question in the ticket's log, where gx, the web UI, the TUI and the CLI all read it.
 
 `ask` validates the body, appends one question event to the ticket log, sets
 `iteration_status: asking` and returns at once. It writes nothing and refuses with a reason
 when the body is invalid, the handoff is empty, the ticket is unknown, or an earlier question is
 still open. It works for every ticket type. Do not write `--iteration-status asking` yourself
-and do not put the question in a body section. `gx tickets set --status open` and
-`--iteration-status asking` refuse when no matching open question exists, and name the verb to
-use.
+or put the question in a body section. `gx tickets set --status open` and
+`--iteration-status asking` refuse without a matching open question, and name the verb to use.
 
-When the server is down, `ask` refuses with `server-not-running`. Retry `ask` after a minute and do not end your turn.
+With the server down, `ask` refuses with `server-not-running`: retry after a minute, do not end your turn.
 
-This is **not a fork**. No child ticket is created; the same ticket resumes. Do not re-ask a question
-the log already answers. One answer has to be enough.
+This is **not a fork**: the same ticket resumes. Do not re-ask what the log already answers.
+One answer has to be enough.
 
 ### Answers, the log and the pause rounds
 
@@ -376,9 +374,10 @@ the log already answers. One answer has to be enough.
 - `gx tickets show <addr>` ends with a generated **Pause rounds** block: earlier rounds on one line
   each, the latest in full with its question, handoff and answer.
 - For a single ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block.
-  Per blocker, in `blocked_by` order: address, title and status, then its `## Spec deviations` and
-  `## Iteration summaries`, when it has them. A ref that does not resolve gets one line saying so.
-  The block is never written to the ticket; `--section` and `--json` leave it out.
+  Per blocker, in `blocked_by` order: address, title and status, then `## <blocker addr>: <section>`
+  for Spec deviations and Iteration summaries, minus empty gx entries and empty sections. An
+  unresolved ref gets one line saying so. It is never written to the ticket; `--section` and `--json`
+  leave it out.
 - `gx tickets log <addr> [--type ...]` prints the raw log events. `show` never prints raw events.
 - A claim after a plain resume (no answer) cold-starts from the handoff. The launch note says the
   question got no answer: take its `recommended` option as the default, or run `gx tickets ask`

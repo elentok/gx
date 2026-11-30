@@ -125,8 +125,19 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 	testutil.WriteFile(t, issues, "07-left.md", "---\nid: \"07\"\nstatus: done\ntype: implement\n---\n\n# 07 — Left\n\n"+
 		"## What to build\n\nplan\n\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n")
 	testutil.WriteFile(t, issues, "08-bare.md", "---\nid: \"08\"\nstatus: open\ntype: implement\n---\n\n# 08 — Bare\n\nbare body\n")
+	entry := func(session, label, did string) string {
+		return "### " + session + " — 2026-01-02T03:04:05Z — " + label +
+			"\n\n- Did: " + did + "\n- Went wrong: none recorded\n- Decisions: none\n- Left: none"
+	}
+	emptyGx := entry("s1", "gx", "launched the agent and settled the run")
+	actingGx := entry("s2", "gx", "1 relaunch")
+	agent := entry("s3", "agent", "built it")
+	testutil.WriteFile(t, issues, "10-quiet.md", "---\nid: \"10\"\nstatus: done\ntype: implement\n---\n\n# 10 — Quiet\n\n"+
+		"## Iteration summaries\n\n"+emptyGx+"\n\n"+emptyGx+"\n")
+	testutil.WriteFile(t, issues, "11-mixed.md", "---\nid: \"11\"\nstatus: done\ntype: implement\n---\n\n# 11 — Mixed\n\n"+
+		"## Iteration summaries\n\n"+emptyGx+"\n\n"+actingGx+"\n\n"+agent+"\n")
 	testutil.WriteFile(t, issues, "09-next.md",
-		"---\nid: \"09\"\nstatus: open\ntype: implement\nblocked_by: [\"08\", \"99\", \"07\"]\n---\n\n# 09 — Next\n\n## Notes\n\nbody\n")
+		"---\nid: \"09\"\nstatus: open\ntype: implement\nblocked_by: [\"08\", \"99\", \"10\", \"11\", \"07\"]\n---\n\n# 09 — Next\n\n## Notes\n\nbody\n")
 
 	out, err := runIn(t, repo, "tickets", "show", "mine:epic/09")
 	if err != nil {
@@ -140,7 +151,9 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 	if lines[0] != "mine:epic/08  Bare  open" || !strings.HasPrefix(lines[1], "99: cannot resolve: ") {
 		t.Errorf("first blocker lines = %q", lines[:2])
 	}
-	want := "mine:epic/07  Left  done\n## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: it\n\n"
+	want := "mine:epic/10  Quiet  done\n" +
+		"mine:epic/11  Mixed  done\n## mine:epic/11: Iteration summaries\n\n" + actingGx + "\n\n" + agent + "\n\n" +
+		"mine:epic/07  Left  done\n## mine:epic/07: Spec deviations\n\n- used focus()\n\n## mine:epic/07: Iteration summaries\n\n- Did: it\n\n"
 	if lines[2] != want {
 		t.Errorf("done blocker printed %q, want %q", lines[2], want)
 	}
