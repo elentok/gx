@@ -451,6 +451,16 @@ describe("GxMenu focus after an item", () => {
     })
   }
 
+  // jsdom lets an inert element take focus, so the attribute is what can be asserted here.
+  it("makes a closing wide menu inert, so its late focus cannot take the dialog's", async () => {
+    const r = render(true, true)
+    const menu = await open(r)
+    await waitFor(() => expect(document.activeElement).toBe(menu))
+    expect(menu.hasAttribute("inert")).toBe(false)
+    fireEvent.click(r.getByRole("menuitem", { name: "A" }))
+    await waitFor(() => expect(menu.hasAttribute("inert")).toBe(true))
+  })
+
   it("leaves no focus-settle timer pending once the wide menu unmounts", async () => {
     const SETTLE_MS = 2000
     const started: unknown[] = []

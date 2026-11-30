@@ -1,4 +1,4 @@
-import { Box, Menu as ChakraMenu, Portal, Text } from "@chakra-ui/react"
+import { Box, Menu as ChakraMenu, Portal, Text, useMenuContext } from "@chakra-ui/react"
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { useWide } from "../../useWide"
 import { useCloseSignal, useOnCloseSignal } from "../closeSignal"
@@ -219,10 +219,14 @@ function Entry({ entry }: { entry: MenuEntry }) {
 
 /** Portalled so a scrolling container (the sidebar) cannot clip the menu or its submenus. */
 function Panel({ entries }: { entries: MenuEntry[] }) {
+  const { open } = useMenuContext()
   return (
     <Portal>
       <ChakraMenu.Positioner>
         <ChakraMenu.Content
+          // Zag focuses the content a frame after a pointer move and never cancels it. When that frame is late, the
+          // menu is already closing: focus would move into it and drop to the body as it unmounts.
+          inert={!open}
           data-mock-part="menu"
           bg="surface.raised"
           borderWidth="1px"
