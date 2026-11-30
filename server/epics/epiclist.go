@@ -170,8 +170,9 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 		return wire.EpicList{}, err
 	}
 	list := wire.EpicList{Epics: []wire.EpicListRow{}, FollowUps: []wire.FollowUpCount{}}
-	designs := s.designActivities()
-	triageLive := s.triageSessions()
+	sessions := s.listSessions()
+	designs := designActivities(sessions)
+	triageLive := triageSessions(sessions)
 	qidx := s.newQueueIndex()
 	for _, dir := range dirs {
 		project := s.ProjectCache.Name(dir)

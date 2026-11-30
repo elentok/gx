@@ -53,16 +53,7 @@ func readCodexChild(path string) (codexChild, error) {
 // codexChildPath finds a child's rollout by its thread id, once per id.
 func (c *Chat) codexChildPath(threadID string, meta Meta) (string, bool) {
 	return c.transcripts.Resolve(threadID, meta.Status.State, c.clock(), c.cfg.TranscriptMissTTL, func() (string, bool) {
-		home, err := c.src.CodexHome()
-		if err != nil {
-			c.log.Warn("codex home", "session", meta.ID, "err", err)
-			return "", false
-		}
-		lookup := codexsession.RolloutPathIn
-		if c.rolloutPath != nil {
-			lookup = c.rolloutPath
-		}
-		path, ok, err := lookup(home, threadID)
+		path, ok, err := c.lookupRollout(threadID)
 		if err != nil {
 			c.log.Warn("find child rollout", "session", meta.ID, "thread", threadID, "err", err)
 			return "", false

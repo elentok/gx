@@ -24,11 +24,17 @@ import (
 // without a Server behind them.
 
 type fakeSessions struct {
-	list []wire.SessionInfo
-	err  error
+	list  []wire.SessionInfo
+	err   error
+	calls *int // counts ListSessions when set
 }
 
-func (f fakeSessions) ListSessions() ([]wire.SessionInfo, error) { return f.list, f.err }
+func (f fakeSessions) ListSessions() ([]wire.SessionInfo, error) {
+	if f.calls != nil {
+		*f.calls++
+	}
+	return f.list, f.err
+}
 
 type fakeQueue struct{ items []wire.QueueItem }
 
@@ -95,7 +101,7 @@ func TestEpicsDeps_DesignActivitiesReadsTheSessionsFake(t *testing.T) {
 	d := fakeEpics()
 	d.Sessions = fakeSessions{list: []wire.SessionInfo{{Design: true, Ticket: "p:map/01"}}}
 	s := New(d)
-	got := s.designActivities()
+	got := designActivities(s.listSessions())
 	if a := got[oneoff.EpicAddress("p:map/01")]; !a.running {
 		t.Fatalf("activities = %+v, want the map running", got)
 	}
@@ -105,8 +111,21 @@ func TestEpicsDeps_DesignActivitiesIsEmptyWhenSessionsFail(t *testing.T) {
 	d := fakeEpics()
 	d.Sessions = fakeSessions{err: errors.New("boom")}
 	s := New(d)
-	if got := s.designActivities(); len(got) != 0 {
+	if got := designActivities(s.listSessions()); len(got) != 0 {
 		t.Fatalf("activities = %+v, want none", got)
+	}
+}
+
+func TestEpicsDeps_CardListBuildListsSessionsOnce(t *testing.T) {
+	d := fakeEpics()
+	d.TicketStore = t.TempDir()
+	calls := 0
+	d.Sessions = fakeSessions{calls: &calls}
+	if _, err := New(d).buildCardList(); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("ListSessions calls = %d, want 1", calls)
 	}
 }
 

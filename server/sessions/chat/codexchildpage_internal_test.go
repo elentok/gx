@@ -203,7 +203,9 @@ func TestCodexChild_ReadsOneLookupAndOneParse(t *testing.T) {
 	lookups, parses := &atomic.Int32{}, &atomic.Int32{}
 	c := claudeChat(p.f.src, t.TempDir())
 	c.rolloutPath = func(home, id string) (string, bool, error) {
-		lookups.Add(1)
+		if id != testConv { // the parent's own rollout
+			lookups.Add(1)
+		}
 		return codexsession.RolloutPathIn(home, id)
 	}
 	c.reads.codexChild = func(path string) (codexChild, error) {

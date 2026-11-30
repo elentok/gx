@@ -44,7 +44,9 @@ func TestRead_CodexSubagentRowsTakeDetailsFromTheChildRollout(t *testing.T) {
 	c.cfg.TranscriptMissTTL = time.Minute
 	lookups, parses := &atomic.Int32{}, &atomic.Int32{}
 	c.rolloutPath = func(home, id string) (string, bool, error) {
-		lookups.Add(1)
+		if id != testConv { // the parent's own rollout
+			lookups.Add(1)
+		}
 		return codexsession.RolloutPathIn(home, id)
 	}
 	c.reads.codexChild = func(p string) (codexChild, error) {

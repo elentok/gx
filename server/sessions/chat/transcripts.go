@@ -1,6 +1,9 @@
 package chat
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,24 +59,43 @@ func (c *Chat) codexArchive(id string, meta Meta) (string, bool) {
 }
 
 // codexRollout finds the rollout of a session's conversation, like
-// ClaudeTranscript does for Claude.
+// ClaudeTranscript does for Claude. Codex moves and compresses old rollouts, so
+// a cached path whose file is gone is looked up again.
 func (c *Chat) codexRollout(id string, meta Meta) (string, bool) {
 	if meta.ConversationID == "" {
 		return "", false
 	}
-	return c.transcripts.Resolve(meta.ConversationID, meta.Status.State, time.Now(), c.cfg.TranscriptMissTTL, func() (string, bool) {
-		home, err := c.src.CodexHome()
-		if err != nil {
-			c.log.Warn("codex home", "session", id, "err", err)
-			return "", false
+	resolve := func() (string, bool) {
+		return c.transcripts.Resolve(meta.ConversationID, meta.Status.State, c.clock(), c.cfg.TranscriptMissTTL, func() (string, bool) {
+			path, ok, err := c.lookupRollout(meta.ConversationID)
+			if err != nil {
+				c.log.Warn("find rollout", "session", id, "err", err)
+				return "", false
+			}
+			return path, ok
+		})
+	}
+	path, ok := resolve()
+	if ok {
+		if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+			c.transcripts.Forget(meta.ConversationID)
+			return resolve()
 		}
-		path, ok, err := codexsession.RolloutPathIn(home, meta.ConversationID)
-		if err != nil {
-			c.log.Warn("find rollout", "session", id, "err", err)
-			return "", false
-		}
-		return path, ok
-	})
+	}
+	return path, ok
+}
+
+// lookupRollout walks the Codex sessions tree for the rollout of a conversation
+// or child thread.
+func (c *Chat) lookupRollout(conversationID string) (string, bool, error) {
+	home, err := c.src.CodexHome()
+	if err != nil {
+		return "", false, fmt.Errorf("codex home: %w", err)
+	}
+	if c.rolloutPath != nil {
+		return c.rolloutPath(home, conversationID)
+	}
+	return codexsession.RolloutPathIn(home, conversationID)
 }
 
 // ClaudeTranscript finds the claude transcript of a session's conversation. A

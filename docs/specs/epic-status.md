@@ -131,7 +131,7 @@ working looks as it does today.
   implementer's. For the joined card they follow the Branch rule above, then the `-impl` epic.
 - API contract, epic detail response: add a `working` flag for a Design (map) epic, computed from the
   same server rule. `buildMapDetail` passes an empty `designActivity`, but `decorateLive`
-  (`server/epics/epicdetail.go`) sets `DesignSection` again from `s.designActivities()` for every
+  (`server/epics/epicdetail.go`) sets `DesignSection` again from `designActivities` for every
   active map. Set the flag in `decorateLive` next to `DesignSection`, from the same
   `designActivity`. Name is implementer's, given as `working` here.
 - Detail freshness: the epic detail is refetched on ticket events, not on session changes. The Design

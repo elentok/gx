@@ -145,7 +145,7 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 			d.Deletable = deletable
 		}
 		step := queue.MapProgress(e)
-		act := s.designActivities()[d.Address]
+		act := designActivities(s.listSessions())[d.Address]
 		hasImpl := d.ImplAddress != ""
 		d.DesignSection = designSection(d.Address, e, step, hasImpl, act)
 		d.Working = designPlacementFor(d.Address, step, mapNotStarted(e, step), hasImpl, act, time.Time{}).working

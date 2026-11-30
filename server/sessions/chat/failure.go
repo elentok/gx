@@ -63,21 +63,11 @@ func (c *Chat) ReportedCodexTurn(m Meta) codexsession.TurnModel {
 	return turn
 }
 
-// CodexRollout is the rollout file of a Codex session's conversation.
+// CodexRollout is the rollout file of a Codex session's conversation. It is
+// asked once, so a remembered miss must not hide a rollout written since.
 func (c *Chat) CodexRollout(m Meta) (string, bool) {
-	home, err := c.src.CodexHome()
-	if err != nil {
-		return "", false
-	}
-	lookup := codexsession.RolloutPathIn
-	if c.rolloutPath != nil {
-		lookup = c.rolloutPath
-	}
-	path, ok, err := lookup(home, m.ConversationID)
-	if err != nil {
-		c.log.Warn("find codex rollout", "session", m.ID, "err", err)
-	}
-	return path, ok && err == nil
+	c.ForgetMiss(m.ConversationID)
+	return c.codexRollout(m.ID, m)
 }
 
 // ReportedCodex is ReportedCodexTurn plus the context tokens of the rollout's
@@ -85,16 +75,8 @@ func (c *Chat) CodexRollout(m Meta) (string, bool) {
 // rollout path lookup. Callers wanting both use it, not the two reads apart.
 func (c *Chat) ReportedCodex(m Meta) (codexsession.TurnModel, int) {
 	saved := m.SavedTurn()
-	home, err := c.src.CodexHome()
-	if err != nil {
-		return saved, 0
-	}
-	lookup := codexsession.RolloutPathIn
-	if c.rolloutPath != nil {
-		lookup = c.rolloutPath
-	}
-	path, ok, err := lookup(home, m.ConversationID)
-	if err != nil || !ok {
+	path, ok := c.codexRollout(m.ID, m)
+	if !ok {
 		return saved, 0
 	}
 	turn, err := c.codexTurns.Read(path, func(p string) (codexsession.TurnModel, error) {

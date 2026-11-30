@@ -30,16 +30,21 @@ type designActivity struct {
 	endedAt      time.Time
 }
 
+// listSessions is the sessions the read models fold; none when the list fails.
+func (s *Epics) listSessions() []wire.SessionInfo {
+	sessions, err := s.Sessions.ListSessions()
+	if err != nil {
+		s.Log.Warn("epics: list sessions", "err", err)
+		return nil
+	}
+	return sessions
+}
+
 // designActivities folds the sessions into one designActivity per map address.
 // A session counts for a map when its Session ticket is the map or one of its
 // tickets; live means not Exited.
-func (s *Epics) designActivities() map[string]designActivity {
+func designActivities(sessions []wire.SessionInfo) map[string]designActivity {
 	out := map[string]designActivity{}
-	sessions, err := s.Sessions.ListSessions()
-	if err != nil {
-		s.Log.Warn("design picker: list sessions", "err", err)
-		return out
-	}
 	for _, info := range sessions {
 		if !info.Design {
 			continue

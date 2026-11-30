@@ -180,13 +180,8 @@ func triagePercent(rec *triage.Record) int {
 
 // triageSessions folds the sessions into the projects with a live Triage
 // session: flow triage, not exited, no failure.
-func (s *Epics) triageSessions() map[string]bool {
+func triageSessions(sessions []wire.SessionInfo) map[string]bool {
 	out := map[string]bool{}
-	sessions, err := s.Sessions.ListSessions()
-	if err != nil {
-		s.Log.Warn("follow-ups card: list sessions", "err", err)
-		return out
-	}
 	for _, info := range sessions {
 		if info.Flow == string(tickets.FlowTriage) && info.Status.State != wire.SessionExited && info.Failure == nil {
 			out[info.FlowKey] = true

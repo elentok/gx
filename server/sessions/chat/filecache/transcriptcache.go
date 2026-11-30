@@ -26,7 +26,7 @@ type transcriptMiss struct {
 }
 
 // TranscriptPaths remembers where each conversation's transcript is. A found
-// path never moves, so a lookup globs the projects dir at most once per
+// path is kept until Forget, so a lookup globs the projects dir at most once per
 // conversation, and while it stays missing at most once per backed-off TTL.
 type TranscriptPaths struct {
 	mu     sync.Mutex
@@ -69,6 +69,13 @@ func (c *TranscriptPaths) Resolve(conversationID, state string, now time.Time, m
 	}
 	c.missed[conversationID] = transcriptMiss{at: now, state: state, tries: tries}
 	return "", false
+}
+
+// Forget drops a found path, for a file that is gone from it.
+func (c *TranscriptPaths) Forget(conversationID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.found, conversationID)
 }
 
 // ForgetMiss drops a remembered failed lookup, so the next Resolve globs again.
