@@ -23,7 +23,26 @@ func runVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, sm
 	for _, f := range tweak {
 		f(r)
 	}
+	return runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), ticketType, agent, smartZone, occupancy)
+}
+
+// runSeededCapWait is a Claude wait at verifyCapTestZone whose run log seed may
+// fill before it starts.
+func runSeededCapWait(t *testing.T, ticketType string, polls int, occupancy func(prompts []string) int, seed func(scratchDir string), tweak ...func(*fakes.BlipRunner)) fakes.VerifyCapFixture {
+	t.Helper()
+	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= polls })
+	for _, f := range tweak {
+		f(r)
+	}
 	scratchDir := fixture.EpicScratchDir(t, "epic")
+	if seed != nil {
+		seed(scratchDir)
+	}
+	return runCapWait(t, r, scratchDir, ticketType, agent.AgentClaude, verifyCapTestZone, occupancy)
+}
+
+func runCapWait(t *testing.T, r *fakes.BlipRunner, scratchDir, ticketType string, agent agent.AgentKind, smartZone int, occupancy func(prompts []string) int) fakes.VerifyCapFixture {
+	t.Helper()
 	read := func(string, string) (int, bool, error) { return occupancy(r.Prompts("iter-19")), true, nil }
 	d := deps.Deps{
 		Runner:           r,
@@ -108,6 +127,11 @@ func TestWaitForFinish_ForkGuard_FiredStateSurvivesASecondWait(t *testing.T) {
 	if got := len(r.Prompts("iter-19")); got != 1 {
 		t.Errorf("fork prompts across two waits = %d, want 1", got)
 	}
+}
+
+func TestWaitForFinish_VerifyCap_ReadsFiredStateFromRunLog(t *testing.T) {
+	t.Parallel()
+	assertCapLookup(t, "verify", events.VerifyCapStopped)
 }
 
 func TestWaitForFinish_VerifyCap_FailedPromptSendLogsCapStopOnce(t *testing.T) {

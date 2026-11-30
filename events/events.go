@@ -42,6 +42,9 @@ const (
 	// ForkGuardFired is an implement session interrupted before its smart zone
 	// and told to commit what passes and fork the rest.
 	ForkGuardFired Type = "fork-guard-fired"
+	// CapPromptDelivered is the wrap-up prompt of a cap stop reaching its
+	// session. A stop logged with PromptOwed counts only once this follows.
+	CapPromptDelivered Type = "cap-prompt-delivered"
 	// InterruptPending is an interrupt gx is still working on: refused with no
 	// key sent, sent with the agent not idle yet, or its follow-up prompt not
 	// delivered yet.

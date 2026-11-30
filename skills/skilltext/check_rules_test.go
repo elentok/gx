@@ -208,6 +208,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"## Forking when the ticket outgrows budget", "20000 below the smart zone",
 			"`gx tickets set <new-addr> --status open --expected-context-window <tokens>`",
 			"`--expected-context-window <tokens> --body -`",
+			"## When the fork guard rejects `gx check`",
 		}},
 		{"tracker fork steps", "gx-tracker-forking.md", []string{
 			"`gx tickets set <addr> --status open --expected-context-window <tokens>`",

@@ -3,12 +3,14 @@ package supervise
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/runlog"
 )
 
 // ContextCapMargin is how far below the smart zone a capped session is
@@ -29,9 +31,10 @@ const automatedStopNote = "This is an automated message from gx, and no person s
 	"Any \"user rejected\" or \"interrupted by user\" notice you saw came from this stop. " +
 	"Continue with the instructions that follow. "
 
-// ContextCapState is the iteration-wide "cap already fired" state, shared by
-// every wait of one iteration so a later wait (the corrective retry) does not
-// stop the session a second time.
+// ContextCapState is the "cap already fired" state shared by every wait of one
+// iteration, so a later wait (the corrective retry) does not stop the session a
+// second time. A resume starts with a fresh one, so ContextCap.Tick also reads
+// the run log: the cap interrupts one agent session at most once.
 type ContextCapState struct {
 	Fired bool
 	// owed: the session was interrupted and has not got the wrap-up prompt.
@@ -70,7 +73,8 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 		c.event, c.name = events.ForkGuardFired, "fork guard"
 		c.prompt = automatedStopNote + "gx stopped you because you passed %d tokens in the context window. Do not compact. " +
 			"Commit what passes and fork the rest into child tickets, as in \"Forking when the ticket outgrows budget\" " +
-			"in the `gx-implement` skill, then finish."
+			"in the `gx-implement` skill, then finish. " +
+			"`gx check` is still allowed and required: if this stop rejected a running `gx check`, run it again and then finish."
 	default:
 		return nil
 	}
@@ -79,15 +83,24 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 
 // Tick, the first time the occupancy of the session sessionID passes the cap,
 // interrupts the pane and sends the wrap-up prompt, or leaves it owed to
-// Deliver while the agent is not idle yet. stopped reports whether it did
-// interrupt, so the caller can reset its elapsed-poll-time counter. A nil
-// receiver never stops anything.
+// Deliver while the agent is not idle yet. A session the run log shows as
+// already stopped is left alone. stopped reports whether it did interrupt, so
+// the caller can reset its elapsed-poll-time counter. A nil receiver never
+// stops anything.
 func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stopped bool, err error) {
 	if c == nil || c.state.Fired {
 		return false, nil
 	}
 	occupancy, _, decidable, occErr := smartZoneOccupancy(d, p.Agent, p.SessionCwd, sessionID)
 	if occErr != nil || !decidable || occupancy <= c.limit {
+		return false, nil
+	}
+	fired, err := c.firedBefore(p, sessionID)
+	if err != nil {
+		return false, err
+	}
+	if fired {
+		c.state.Fired = true
 		return false, nil
 	}
 	result, err := interrupt(d, p, sessionID, c.name)
@@ -97,7 +110,9 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 	c.state.Fired, c.state.owed = true, true
 
 	reason := fmt.Sprintf("context occupancy %d exceeds the %s %d", occupancy, c.name, c.limit)
-	if err := p.LogAgentEvent(string(c.event), sessionID, reason); err != nil {
+	ev := p.AgentEvent(string(c.event), sessionID, reason)
+	ev.PromptOwed = true
+	if err := runlog.AppendEvent(p.ScratchDir, p.EpicName, ev); err != nil {
 		return true, err
 	}
 	if c.event == events.VerifyCapStopped {
@@ -108,6 +123,22 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 		_, err = c.Deliver(d, p, sessionID)
 	}
 	return true, err
+}
+
+// firedBefore reports whether an earlier wait stopped sessionID and the session
+// got the wrap-up prompt. A stop still owing it does not count: the session was
+// never told what to do.
+func (c *ContextCap) firedBefore(p LaunchParams, sessionID string) (bool, error) {
+	evs, _, err := runlog.ReadEvents(p.ScratchDir, p.EpicName)
+	if err != nil {
+		return false, fmt.Errorf("reading the run log for an earlier %s stop: %w", c.name, err)
+	}
+	return slices.ContainsFunc(evs, func(ev runlog.Event) bool {
+		if ev.Ticket != p.Ticket || ev.AgentSession != sessionID {
+			return false
+		}
+		return ev.Type == string(events.CapPromptDelivered) || ev.Type == string(c.event) && !ev.PromptOwed
+	}), nil
 }
 
 // PollInterval is how long a wait loop's next poll may take, given the interval
@@ -132,7 +163,7 @@ func (c *ContextCap) Deliver(d deps.Deps, p LaunchParams, sessionID string) (hel
 	sendErr := d.Runner.Prompt(p.SessionOrDefault(), fmt.Sprintf(c.prompt, c.limit))
 	if sendErr == nil {
 		c.state.owed = false
-		return true, nil
+		return true, p.LogAgentEvent(string(events.CapPromptDelivered), sessionID, "")
 	}
 	err = fmt.Errorf("sending the %s prompt to %s: %w", c.name, p.Label, sendErr)
 	if !errors.Is(sendErr, agentrunner.ErrNotDelivered) && !errors.Is(sendErr, agentrunner.ErrNotReady) {

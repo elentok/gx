@@ -58,7 +58,7 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 		if got.R.Interrupts != 1 || len(prompts) != 1 {
 			t.Fatalf("type %q: interrupts=%d prompts=%q, want one of each", ticketType, got.R.Interrupts, prompts)
 		}
-		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish"} {
+		for _, want := range []string{"110000 tokens", "Do not compact", "child tickets", "Forking when the ticket outgrows budget", "gx-implement", "finish", "`gx check` is still allowed and required", "run it again"} {
 			if !strings.Contains(prompts[0], want) {
 				t.Errorf("type %q: prompt %q lacks %q", ticketType, prompts[0], want)
 			}
@@ -69,6 +69,87 @@ func TestWaitForFinish_ForkGuard_InterruptsImplementOnceWithoutCompacting(t *tes
 		}
 		if n := fakes.CapStopEvents(t, got.ScratchDir); n != 0 {
 			t.Errorf("type %q: verify-cap-stopped events = %d, want 0", ticketType, n)
+		}
+	}
+}
+
+// seedEvents appends cap events of ticket 19 to the wait's run log before it starts.
+func seedEvents(t *testing.T, scratchDir, sessionID string, evs ...runlog.Event) {
+	t.Helper()
+	for _, ev := range evs {
+		ev.Ticket, ev.AgentSession = "19", sessionID
+		if err := runlog.AppendEvent(scratchDir, "epic", ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// assertCapLookup runs a wait over the limit on a fresh ContextCapState, as a
+// resume does, against a run log seeded with earlier events of the ticket.
+func assertCapLookup(t *testing.T, ticketType string, capEvent events.Type) {
+	t.Helper()
+	fired := runlog.Event{Type: string(capEvent)}
+	owed := runlog.Event{Type: string(capEvent), PromptOwed: true}
+	delivered := runlog.Event{Type: string(events.CapPromptDelivered)}
+	for _, tc := range []struct {
+		name, session string
+		seed          []runlog.Event
+		want          int
+	}{
+		{"same session", "sess-19", []runlog.Event{fired}, 0},
+		{"same session, prompt delivered", "sess-19", []runlog.Event{owed, delivered}, 0},
+		{"same session, prompt never delivered", "sess-19", []runlog.Event{owed}, 1},
+		{"another session", "sess-old", []runlog.Event{fired}, 1},
+	} {
+		got := runSeededCapWait(t, ticketType, 3, constOccupancy(forkGuardTestAbove),
+			func(scratchDir string) { seedEvents(t, scratchDir, tc.session, tc.seed...) })
+		if got.Err != nil {
+			t.Fatalf("%s: %v", tc.name, got.Err)
+		}
+		if prompts := got.R.Prompts("iter-19"); got.R.Interrupts != tc.want || len(prompts) != tc.want {
+			t.Errorf("%s: interrupts=%d prompts=%q, want %d of each", tc.name, got.R.Interrupts, prompts, tc.want)
+		}
+	}
+}
+
+func TestWaitForFinish_ForkGuard_ReadsFiredStateFromRunLog(t *testing.T) {
+	t.Parallel()
+	assertCapLookup(t, "implement", events.ForkGuardFired)
+}
+
+// A resumed wait must find the stop that this code logged itself.
+func TestWaitForFinish_ForkGuard_ResumeAfterRealStop(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		promptErr error
+		want      int
+	}{
+		{"delivered", nil, 0},
+		{"never delivered", agentrunner.ErrNotDelivered, 1},
+	} {
+		first := runSeededCapWait(t, "implement", 3, constOccupancy(forkGuardTestAbove), nil,
+			func(r *fakes.BlipRunner) { r.PromptErr = tc.promptErr })
+		if (first.Err != nil) != (tc.promptErr != nil) || first.R.Interrupts != 1 {
+			t.Fatalf("%s: first wait err=%v interrupts=%d", tc.name, first.Err, first.R.Interrupts)
+		}
+		second := runSeededCapWait(t, "implement", 3, constOccupancy(forkGuardTestAbove),
+			func(scratchDir string) {
+				evs, _, err := runlog.ReadEvents(first.ScratchDir, "epic")
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, ev := range evs {
+					if err := runlog.AppendEvent(scratchDir, "epic", ev); err != nil {
+						t.Fatal(err)
+					}
+				}
+			})
+		if second.Err != nil {
+			t.Fatalf("%s: %v", tc.name, second.Err)
+		}
+		if second.R.Interrupts != tc.want {
+			t.Errorf("%s: resumed interrupts = %d, want %d", tc.name, second.R.Interrupts, tc.want)
 		}
 	}
 }

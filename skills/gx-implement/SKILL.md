@@ -140,7 +140,8 @@ If the check itself fails (the command errors or can't identify the session), tr
 over-budget — fail toward forking, not past it.
 
 As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it to
-commit what passes and fork the rest without compacting.
+commit what passes and fork the rest without compacting. If that stop cut off `gx check`, see
+[When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check).
 
 Cost grows with turns as well as with context size, because the whole context is re-read on every
 turn. In one sample, the tickets in the costliest decile ran about 180 turns against about 40 for a
@@ -185,6 +186,16 @@ When either trigger fires:
    nothing to commit (design/exploration only, no diff), also pass `--commitless true`:
    `gx tickets set <addr> --iteration-status finished --commitless true`. Without it, ralph-loop's
    stalled-agent detection flags the forked original `needs-repair` instead of adopting it as done.
+
+## When the fork guard rejects `gx check`
+
+The fork guard's interrupt can reject a `gx check` that is running, and the tool result then reads
+as if a person refused it. gx interrupted it, and `gx check` is still required:
+
+1. Say so: gx interrupted `gx check` automatically, and it is still required.
+2. Run `gx check` again, then finish.
+3. If the rerun is denied, run `gx tickets ask`
+   (see [When only a person can answer](#when-only-a-person-can-answer)).
 
 ## When only a person can answer
 

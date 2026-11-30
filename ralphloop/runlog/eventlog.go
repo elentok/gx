@@ -82,6 +82,9 @@ type Event struct {
 	// Screen (launch-failed and prompt-nudged events) is the last lines of a pane
 	// that hung or kept a full input; Reason stays free of them.
 	Screen string `json:"screen,omitempty"`
+	// PromptOwed (cap stop events) marks a stop logged before its wrap-up prompt
+	// was sent.
+	PromptOwed bool `json:"prompt_owed,omitempty"`
 	// Text is what was typed into the pane (nudged) or the exact verbs a
 	// recovery proposes, one per line (recovery-proposed).
 	Text string `json:"text,omitempty"`
