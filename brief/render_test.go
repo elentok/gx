@@ -2,7 +2,10 @@ package brief
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -152,6 +155,83 @@ func TestRenderUnits_ManyFailuresWithOneCauseShowTheCauseOnce(t *testing.T) {
 	want := "100 tests failed with the same cause:\n  ReferenceError: foo is not defined\n"
 	if w.String() != want {
 		t.Errorf("renderUnits = %q, want %q", w.String(), want)
+	}
+}
+
+// loggedVitest is Vitest whose run prints a saved report.
+type loggedVitest struct {
+	Vitest
+	report string
+}
+
+func (v loggedVitest) Plan([]string, string, []string) (Invocation, error) {
+	return Invocation{Bin: "sh", Argv: []string{"-c", `cat "$1"; exit 1`, "sh", v.report}}, nil
+}
+
+// domReport writes a vitest report of failing tests with colored messages, one
+// per entry of messages, each followed by a DOM dump of its own.
+func domReport(t *testing.T, messages ...string) string {
+	t.Helper()
+	var results []map[string]any
+	for i, m := range messages {
+		dump := "Ignored nodes: comments, script, style\n\x1b[36m<body>\x1b[39m\n"
+		for n := range 20 {
+			dump += fmt.Sprintf("  \x1b[33m<p%d-%d />\x1b[39m\n", i, n)
+		}
+		results = append(results, map[string]any{
+			"fullName": fmt.Sprintf("test %d", i), "status": "failed",
+			"failureMessages": []string{"\x1b[31m" + m + "\x1b[39m\n\n" + dump + "</body>\n    at a.test.ts:1:1"},
+		})
+	}
+	data, err := json.Marshal(map[string]any{
+		"numTotalTests": len(messages),
+		"testResults":   []map[string]any{{"name": "a.test.ts", "status": "failed", "assertionResults": results}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// encoding/json sorts the keys, and Parse looks for this one first.
+	data = append([]byte(`{"numTotalTestSuites":1,`), data[1:]...)
+	path := filepath.Join(t.TempDir(), "report.json")
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestRun_VitestDOMDumpIsShortAndPrintedOncePerMessage(t *testing.T) {
+	var w bytes.Buffer
+	tool := loggedVitest{report: domReport(t, "Error: no button", "Error: no button", "Error: no link")}
+	Run(tool, Options{Dir: t.TempDir(), DataDir: t.TempDir(), Out: &w})
+	got := w.String()
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("report holds escape codes:\n%q", got)
+	}
+	for _, want := range []string{
+		"test 0\n    Error: no button\n    Ignored nodes: comments, script, style\n    <body>\n      <p0-0 />\n      <p0-1 />\n    [19 more lines cut",
+		"test 1\n    Error: no button\n    [same message: DOM dump under a.test.ts.test 0]\n  test 2",
+		"test 2\n    Error: no link\n    Ignored nodes: comments, script, style\n    <body>\n      <p2-0 />",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("report lacks %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestFailures_VitestLogKeepsFullDumpsWithoutEscapes(t *testing.T) {
+	data := t.TempDir()
+	tool := loggedVitest{report: domReport(t, "Error: no button", "Error: no button")}
+	_, outcome := RunOutcome(tool, Options{Dir: t.TempDir(), DataDir: data, Out: &bytes.Buffer{}})
+	var w bytes.Buffer
+	Failures(data, outcome.LogPath, "", false, &w)
+	got := w.String()
+	if strings.Contains(got, "\x1b") {
+		t.Errorf("failures hold escape codes:\n%q", got)
+	}
+	for _, want := range []string{"<p0-19 />", "<p1-19 />"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("failures lack %q:\n%s", want, got)
+		}
 	}
 }
 

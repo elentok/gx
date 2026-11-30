@@ -47,15 +47,17 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	if err != nil {
 		return CantRun(w, err.Error())
 	}
-	var failures []Unit
+	var outcome Outcome
 	if IsCheckLog(out) {
-		failures, toolName = ParseCheckLog(out), "check"
+		outcome, toolName = Outcome{Failures: ParseCheckLog(out)}, "check"
 	} else {
-		failures = tool.Parse(out, ExitFail).Failures
+		outcome = tool.Parse(out, ExitFail)
 	}
+	stripANSI(&outcome)
+	failures := outcome.Failures
 	if len(failures) == 0 && SaysFailed(out) {
 		fmt.Fprintf(w, "failed but no parsed failures in %s\n", logPath)
-		for _, l := range tailOf(out, 20) {
+		for _, l := range tailOf(ansiEscape.ReplaceAll(out, nil), 20) {
 			fmt.Fprintln(w, l)
 		}
 		return ExitFail
@@ -124,9 +126,9 @@ func tailOf(out []byte, n int) []string {
 }
 
 // fullText is the untrimmed text of a failure.
-func fullText(text string) []string {
-	if text == "" {
+func fullText(u Unit) []string {
+	if u.Text == "" {
 		return nil
 	}
-	return strings.Split(text, "\n")
+	return strings.Split(u.Text, "\n")
 }

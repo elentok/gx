@@ -418,6 +418,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	after := sample()
 
 	outcome := tool.Parse(out, exit)
+	stripANSI(&outcome)
 	outcome.LogPath = logPath
 	if er, ok := tool.(ExitReader); ok {
 		exit = er.ExitFromOutcome(exit, outcome)

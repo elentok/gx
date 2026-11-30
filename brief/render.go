@@ -76,7 +76,57 @@ func renderUnitsMax(w io.Writer, units []Unit, maxFull int) {
 // text of each unit shown with text. Units listed by name only get no call.
 // Every cut notice names log, the file that holds the full text.
 func renderUnitsWith(w io.Writer, units []Unit, maxFull int, log string, after func(Unit)) {
-	renderUnitsText(w, units, maxFull, after, func(s string) []string { return limitText(s, log) })
+	dumpUnder := map[string]string{} // message to the first test that failed with it
+	renderUnitsText(w, units, maxFull, after, func(u Unit) []string {
+		message, dump := splitDOMDump(u)
+		out := limitText(message, log)
+		if dump == nil {
+			return out
+		}
+		if first, ok := dumpUnder[message]; ok {
+			return append(out, "[same message: DOM dump under "+first+"]")
+		}
+		dumpUnder[message] = u.String()
+		for _, l := range dump[:min(len(dump), maxDumpLines)] {
+			out = append(out, cutLine(l, log))
+		}
+		if n := len(dump) - maxDumpLines; n > 0 {
+			out = append(out, cutNotice(n, "lines", log))
+		}
+		return out
+	})
+}
+
+// domDumpStart matches the first line of the DOM that Testing Library appends to
+// its message. A `<body />` in its list of roles is not one.
+var domDumpStart = regexp.MustCompile(`(?m)^\s*(Ignored nodes:.*|<body>?)$`)
+
+// jsFile matches the location of a test that can fail with a DOM dump.
+var jsFile = regexp.MustCompile(`\.[cm]?[jt]sx?$`)
+
+// splitDOMDump splits a failure's text into its message and the lines of the DOM
+// dump after it. Without a dump, or a message before it, the message is the whole
+// text.
+func splitDOMDump(u Unit) (message string, dump []string) {
+	loc := domDumpStart.FindStringIndex(u.Text)
+	if loc == nil || !jsFile.MatchString(u.Location) {
+		return u.Text, nil
+	}
+	message = strings.TrimSpace(u.Text[:loc[0]])
+	if message == "" {
+		return u.Text, nil
+	}
+	return message, strings.Split(strings.TrimLeft(u.Text[loc[0]:], "\n"), "\n")
+}
+
+// stripANSI removes color codes from the text of what a tool found.
+func stripANSI(o *Outcome) {
+	o.Unhandled = ansiEscape.ReplaceAllString(o.Unhandled, "")
+	for i := range o.Failures {
+		u := &o.Failures[i]
+		u.Text = ansiEscape.ReplaceAllString(u.Text, "")
+		u.Step = ansiEscape.ReplaceAllString(u.Step, "")
+	}
 }
 
 // cutNotice is the bracketed note where text was cut: it says how much, and
@@ -104,7 +154,7 @@ func sharedCause(units []Unit, maxFull int) (Unit, bool) {
 
 // renderUnitsText is renderUnitsWith with the text lines of a unit chosen by
 // the caller; gx brief failures passes an untrimmed one.
-func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), text func(string) []string) {
+func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), text func(Unit) []string) {
 	grouped, counts := collapseUnits(units)
 	// Repeats with a failing line count once, so a repeated flow keeps its name.
 	alike := units
@@ -113,7 +163,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 	}
 	if cause, ok := sharedCause(alike, maxFull); ok {
 		fmt.Fprintf(w, "%d tests failed with the same cause:\n", len(alike))
-		for _, l := range text(cause.Text) {
+		for _, l := range text(cause) {
 			fmt.Fprintf(w, "  %s\n", l)
 		}
 		renderStep(w, "  ", cause.Step)
@@ -145,7 +195,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		if named {
 			continue
 		}
-		for _, l := range text(u.Text) {
+		for _, l := range text(u) {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
 		renderStep(w, "    ", u.Step)
@@ -388,12 +438,23 @@ func limitText(text, log string) []string {
 		}
 		// The first line is the assertion or error, the message the reader
 		// needs (a guard's whole finding); only the lines after it are cut.
-		if r := []rune(l); i > 0 && len(r) > maxLineChars {
-			l = string(r[:maxLineChars]) + cutNotice(len(r)-maxLineChars, "chars", log)
+		if i > 0 {
+			l = cutLine(l, log)
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// maxDumpLines is how many lines of a DOM dump a report shows.
+const maxDumpLines = 4
+
+// cutLine cuts a line at maxLineChars, with a notice where it was cut.
+func cutLine(l, log string) string {
+	if r := []rune(l); len(r) > maxLineChars {
+		return string(r[:maxLineChars]) + cutNotice(len(r)-maxLineChars, "chars", log)
+	}
+	return l
 }
 
 var (
