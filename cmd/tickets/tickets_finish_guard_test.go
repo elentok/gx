@@ -19,7 +19,6 @@ import (
 
 type finishFixture struct {
 	wt, projectDir, ticket string
-	head                   string // Head stamped on records; empty for none
 }
 
 // newFinishFixture registers a bare repo as project p holding epic e (branch
@@ -65,10 +64,28 @@ func (f *finishFixture) recordTree(t *testing.T, tree string, exit int, kindFilt
 // or set a kind's Status.
 func (f *finishFixture) recordKinds(t *testing.T, tree string, exit int, kindFilter string, kinds ...check.KindRecord) {
 	t.Helper()
-	rec := check.Record{
-		Run: "r", Time: "2026-01-02T03:04:05Z", Head: f.head, Exit: exit, KindFilter: kindFilter, Branch: "ralph-loop/e-item-01", TreeID: tree,
+	f.appendRecord(t, check.Record{
+		Run: "r", Time: "2026-01-02T03:04:05Z", Exit: exit, KindFilter: kindFilter, Branch: "ralph-loop/e-item-01", TreeID: tree,
 		Kinds: kinds,
+	})
+}
+
+// baseTree is the tree of the commit the iteration branch started from.
+func (f *finishFixture) baseTree(t *testing.T) string {
+	t.Helper()
+	base, err := git.MergeBase(f.wt, "HEAD", "e")
+	if err != nil {
+		t.Fatal(err)
 	}
+	tree, err := git.RevParse(f.wt, base+"^{tree}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tree
+}
+
+func (f *finishFixture) appendRecord(t *testing.T, rec check.Record) {
+	t.Helper()
 	line, err := json.Marshal(rec)
 	if err != nil {
 		t.Fatal(err)
@@ -291,13 +308,7 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 
 	t.Run("failures already red on the base are waived", func(t *testing.T) {
 		f := newFinishFixture(t)
-		base, err := git.MergeBase(f.wt, "HEAD", "e")
-		if err != nil {
-			t.Fatal(err)
-		}
-		f.head = base
-		f.recordTree(t, "base-tree", check.ExitFail, "", "TestA")
-		f.head = ""
+		f.recordTree(t, f.baseTree(t), check.ExitFail, "", "TestA")
 		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
 		f.record(t, check.ExitFail, "", "TestA")
 		if err := f.finish(t); err != nil {
@@ -312,19 +323,45 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("a dirty-tree run at the base head does not waive", func(t *testing.T) {
+		f := newFinishFixture(t)
+		base, err := git.MergeBase(f.wt, "HEAD", "e")
+		if err != nil {
+			t.Fatal(err)
+		}
+		testutil.WriteFile(t, f.wt, "a.txt", "wip")
+		tree, err := history.TreeID(f.wt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.appendRecord(t, check.Record{Head: base, Exit: check.ExitFail, Branch: "ralph-loop/e-item-01", TreeID: tree,
+			Kinds: []check.KindRecord{{Kind: "test", Failed: []string{"TestA"}}}})
+		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
+		f.record(t, check.ExitFail, "", "TestA")
+		if err := f.finish(t); err == nil || !strings.Contains(err.Error(), "at least 1 follow-up") {
+			t.Fatalf("want a refusal needing 1 address, got %v", err)
+		}
+		f.assertUnwritten(t)
+	})
+
+	t.Run("a base-tree run from another head and branch waives", func(t *testing.T) {
+		f := newFinishFixture(t)
+		f.appendRecord(t, check.Record{Head: "1111111123456789abcdef0123456789abcdef01", Exit: check.ExitFail, Branch: "other", TreeID: f.baseTree(t),
+			Kinds: []check.KindRecord{{Kind: "test", Failed: []string{"TestA"}}}})
+		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
+		f.record(t, check.ExitFail, "", "TestA")
+		if err := f.finish(t); err != nil {
+			t.Fatalf("finish: %v", err)
+		}
+	})
+
 	t.Run("kinds that record no test names are waived by kind", func(t *testing.T) {
 		lint := check.KindRecord{Kind: "lint", Status: check.StatusFail}
 		test := check.KindRecord{Kind: "test", Status: check.StatusFail}
 		// setup records the base run, commits, and returns a recorder for the current tree.
 		setup := func(t *testing.T, base ...check.KindRecord) (*finishFixture, func(...check.KindRecord)) {
 			f := newFinishFixture(t)
-			mb, err := git.MergeBase(f.wt, "HEAD", "e")
-			if err != nil {
-				t.Fatal(err)
-			}
-			f.head = mb
-			f.recordKinds(t, "base-tree", check.ExitFail, "", base...)
-			f.head = ""
+			f.recordKinds(t, f.baseTree(t), check.ExitFail, "", base...)
 			cmdtest.CommitFile(t, f.wt, "a.txt", "a")
 			tree, err := history.TreeID(f.wt)
 			if err != nil {

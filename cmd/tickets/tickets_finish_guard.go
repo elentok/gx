@@ -124,7 +124,11 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	// Tests already red on the base are waived: a ticket claimed on a red tree
 	// can still finish. Only a failure the base did not have needs a follow-up.
 	failedNow := append(failedTests(*failing), namelessFailedKinds(*failing)...)
-	preexisting := baselineFailures(recs0, base)
+	baseTree, err := git.RevParse(wt, base+"^{tree}")
+	if err != nil {
+		return fmt.Errorf("%s: reading the tree of base commit %s: %w", label, base, err)
+	}
+	preexisting := baselineFailures(recs0, baseTree)
 	var fresh, waived []string
 	for _, n := range failedNow {
 		if slices.Contains(preexisting, n) {
@@ -302,10 +306,12 @@ func staleRunHint(recs []check.Record, branch string) string {
 }
 
 // baselineFailures is the failing set of the latest full failed `gx check`
-// run whose HEAD was the base commit: what was already red before the ticket.
-func baselineFailures(recs []check.Record, base string) []string {
+// run of the base commit's tree: what was already red before the ticket. The
+// record's head does not count, since a run with uncommitted work has the base
+// as its head until the first commit.
+func baselineFailures(recs []check.Record, baseTree string) []string {
 	for _, r := range slices.Backward(recs) {
-		if r.Head == base && r.Exit == check.ExitFail && r.KindFilter == "" {
+		if r.TreeID == baseTree && r.Exit == check.ExitFail && r.KindFilter == "" {
 			return append(failedTests(r), namelessFailedKinds(r)...)
 		}
 	}
