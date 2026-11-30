@@ -78,6 +78,7 @@ func (p *Pty) newSession(label string, meta Meta) *ptySession {
 	return &ptySession{
 		session:     agentrunner.Session{Label: label, ID: label, SessionID: meta.SessionID},
 		epic:        meta.Epic,
+		cwd:         meta.Cwd,
 		kind:        meta.Harness,
 		holderPID:   meta.HolderPID,
 		claudePID:   meta.PID,

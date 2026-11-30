@@ -190,9 +190,9 @@ func TestTUIClaude_PidFileFollowsControls(t *testing.T) {
 	probe := claudeui.BackgroundTasks(f.home, time.Now)
 	session := agentrunner.Session{Label: "a", SessionID: "sess-1"}
 	f.control(Control{Action: ActionBackground, Running: true})
-	f.waitFor("a running background task", func() bool { return probe(session) })
+	f.waitFor("a running background task", func() bool { return probe(session, "") })
 	f.control(Control{Action: ActionBackground})
-	f.waitFor("the background task to end", func() bool { return !probe(session) })
+	f.waitFor("the background task to end", func() bool { return !probe(session, "") })
 
 	f.control(Control{Action: ActionExit})
 	if code := f.waitExit(); code != 0 {

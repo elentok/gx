@@ -46,9 +46,11 @@ func TestBackgroundTasks(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			probe := claudeui.BackgroundTasks(home, func() time.Time { return now })
-			if got := probe(agentrunner.Session{Label: "a", SessionID: "sess-1"}); got != tt.want {
-				t.Fatalf("probe = %v, want %v", got, tt.want)
+			for _, cwd := range []string{"", "/work/repo"} {
+				probe := claudeui.BackgroundTasks(home, func() time.Time { return now })
+				if got := probe(agentrunner.Session{Label: "a", SessionID: "sess-1"}, cwd); got != tt.want {
+					t.Fatalf("probe with cwd %q = %v, want %v", cwd, got, tt.want)
+				}
 			}
 		})
 	}
@@ -74,11 +76,11 @@ func TestBackgroundTasks_CachesTranscriptPath(t *testing.T) {
 	writeTranscript(t, home, "/work/repo", "sess-1", startMarker("task-1", now))
 	probe := claudeui.BackgroundTasks(home, func() time.Time { return now })
 	s := agentrunner.Session{Label: "a", SessionID: "sess-1"}
-	if !probe(s) {
+	if !probe(s, "") {
 		t.Fatal("first probe = false, want true")
 	}
 	writeTranscript(t, home, "/work/other", "sess-1", startMarker("task-1", now))
-	if !probe(s) {
+	if !probe(s, "") {
 		t.Fatal("second probe = false, want the cached path to be reused")
 	}
 }
@@ -90,14 +92,14 @@ func TestBackgroundTasks_RefindsMovedTranscript(t *testing.T) {
 	old := writeTranscript(t, home, "/work/repo", "sess-1", startMarker("task-1", now))
 	probe := claudeui.BackgroundTasks(home, func() time.Time { return now })
 	s := agentrunner.Session{Label: "a", SessionID: "sess-1"}
-	if !probe(s) {
+	if !probe(s, "/work/repo") {
 		t.Fatal("first probe = false, want true")
 	}
 	if err := os.Remove(old); err != nil {
 		t.Fatal(err)
 	}
 	writeTranscript(t, home, "/work/moved", "sess-1", startMarker("task-1", now))
-	if !probe(s) {
+	if !probe(s, "/work/repo") {
 		t.Fatal("probe after move = false, want true")
 	}
 }
@@ -113,7 +115,7 @@ func TestBackgroundTasks_NoSessionID(t *testing.T) {
 	if err := os.WriteFile(path, []byte(startMarker("task-1", time.Now())+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if claudeui.BackgroundTasks(home, time.Now)(agentrunner.Session{Label: "a"}) {
+	if claudeui.BackgroundTasks(home, time.Now)(agentrunner.Session{Label: "a"}, "/work/repo") {
 		t.Fatal("probe = true for a session without a session id")
 	}
 }

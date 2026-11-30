@@ -514,7 +514,6 @@ func inputNotEmptyErr() error {
 	return fmt.Errorf("%w: %w", agentrunner.ErrNotDelivered, &claudeui.InputNotEmptyError{Screen: "> draft"})
 }
 
-// One input-not-empty failure is retried before any pause.
 func TestWaitIterationFinished_InputNotEmptyIsRetriedOnce(t *testing.T) {
 	t.Parallel()
 	d, r, one, _ := stallNudgeFixture(t, "", 2*time.Minute)

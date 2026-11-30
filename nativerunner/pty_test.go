@@ -143,7 +143,8 @@ func TestPty_NudgeAfterVimToggleLogsUnknownWithCaptureAndTypesNothing(t *testing
 func TestPty_BackgroundTasksFallbackReadsEnvHome(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
+	cwd := t.TempDir()
+	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: cwd, Kind: "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,6 +153,8 @@ func TestPty_BackgroundTasksFallbackReadsEnvHome(t *testing.T) {
 
 	withHome, noHome := ptyOn(p.Root, p.Claude), ptyOn(p.Root, p.Claude)
 	withHome.Env = p.Env
+	adopted, probedCwd := ptyOn(p.Root, p.Claude), ""
+	adopted.BackgroundTasks = func(_ agentrunner.Session, cwd string) bool { probedCwd = cwd; return true }
 	noHome.Env = slices.DeleteFunc(slices.Clone(p.Env), func(kv string) bool { return strings.HasPrefix(kv, "HOME=") })
 	for name, tc := range map[string]struct {
 		r          *nativerunner.Pty
@@ -169,6 +172,13 @@ func TestPty_BackgroundTasksFallbackReadsEnvHome(t *testing.T) {
 				t.Fatalf("Status = %+v, %v; want Idle, Background=%v", st, err, tc.background)
 			}
 		})
+	}
+	r, _, err := adopted.Reattach("e-01")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adopted.Status(r); err != nil || probedCwd != cwd {
+		t.Fatalf("adopted session probed cwd %q (err %v), want %q", probedCwd, err, cwd)
 	}
 }
 
@@ -884,7 +894,7 @@ func preparePtyAgent(t *testing.T, procs *fakeProcs) (*nativerunner.Pty, string)
 	p := &nativerunner.Pty{
 		Root:            shortTempDir(t),
 		Procs:           procs,
-		BackgroundTasks: func(agentrunner.Session) bool { return false },
+		BackgroundTasks: func(agentrunner.Session, string) bool { return false },
 	}
 	dir := filepath.Join(p.Root, "e-01")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

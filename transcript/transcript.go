@@ -81,6 +81,20 @@ func PathIn(home, cwd, sessionID string) string {
 	return filepath.Join(home, ".claude", "projects", Slugify(cwd), sessionID+".jsonl")
 }
 
+// ResolvedPathIn is PathIn for a cwd that may hold symlinks: claude names the
+// project directory after the resolved one.
+func ResolvedPathIn(home, cwd, sessionID string) string {
+	return PathIn(home, resolveCwd(cwd), sessionID)
+}
+
+// resolveCwd keeps a cwd that does not resolve, such as a removed one.
+func resolveCwd(cwd string) string {
+	if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
+		return resolved
+	}
+	return cwd
+}
+
 // FindByID searches every project directory under home/.claude/projects for
 // a transcript named <sessionID>.jsonl, for a caller that knows a session id
 // but not the cwd it was slugified from (Path/PathIn's precondition). It
@@ -130,11 +144,7 @@ func (l *Locator) Find() (string, bool, error) {
 	}
 	if !l.directOK {
 		l.directOK = true
-		cwd := l.Cwd
-		if resolved, err := filepath.EvalSymlinks(cwd); err == nil {
-			cwd = resolved
-		}
-		l.direct = filepath.Join(l.ProjectsDir, Slugify(cwd), l.SessionID+".jsonl")
+		l.direct = filepath.Join(l.ProjectsDir, Slugify(resolveCwd(l.Cwd)), l.SessionID+".jsonl")
 	}
 	if _, err := os.Stat(l.direct); err == nil {
 		l.found = l.direct

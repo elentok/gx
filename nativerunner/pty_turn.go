@@ -99,15 +99,15 @@ func (t ptyTurn) awaitIdle(ss *ptySession) error {
 	}
 }
 
-func (t ptyTurn) backgroundTasks(s agentrunner.Session) bool {
+func (t ptyTurn) backgroundTasks(ss *ptySession) bool {
 	p := t.p
 	if p.BackgroundTasks != nil {
-		return p.BackgroundTasks(s)
+		return p.BackgroundTasks(ss.session, ss.cwd)
 	}
 	p.envProbeOnce.Do(func() {
 		if home := envValue(p.Env, "HOME"); home != "" {
 			p.envProbe = claudeui.BackgroundTasks(home, time.Now)
 		}
 	})
-	return p.envProbe != nil && p.envProbe(s)
+	return p.envProbe != nil && p.envProbe(ss.session, ss.cwd)
 }

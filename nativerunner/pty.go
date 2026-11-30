@@ -54,10 +54,10 @@ type Pty struct {
 	Procs proctable.ProcessTable
 	// exits watches every adopted holder with one poller.
 	exits proctable.ExitWatcher
-	// BackgroundTasks reports whether the claude behind s still runs a
-	// background task. Nil reads the transcript under the HOME in Env, and
-	// means no gating without one.
-	BackgroundTasks func(s agentrunner.Session) bool
+	// BackgroundTasks reports whether the claude behind s, launched in cwd,
+	// still runs a background task. Nil reads the transcript under the HOME in
+	// Env, and means no gating without one.
+	BackgroundTasks func(s agentrunner.Session, cwd string) bool
 	// N is the configured runner wait; zero means agentrunner.DefaultN.
 	N time.Duration
 	// Env (KEY=VALUE) is appended to each holder child's env and is where
@@ -80,7 +80,7 @@ type Pty struct {
 	reg ptyRegistry
 
 	envProbeOnce sync.Once
-	envProbe     func(agentrunner.Session) bool
+	envProbe     func(agentrunner.Session, string) bool
 }
 
 var (
@@ -329,7 +329,7 @@ func (p *Pty) Status(s agentrunner.Session) (agentrunner.Status, error) {
 		// Idle, not Working, with a background task: Wait must return so the
 		// finish gate sees the task, logs the hold and lets recovery raise it.
 		st.State = agentrunner.StateIdle
-		st.Background = p.turns().backgroundTasks(ss.session)
+		st.Background = p.turns().backgroundTasks(ss)
 	case harness.ClaudeShell:
 		st.State, st.Background = agentrunner.StateIdle, true
 	case harness.ClaudeWaiting:

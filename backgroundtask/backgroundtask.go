@@ -81,9 +81,9 @@ const globMissEvery = 5 * time.Second
 
 var errNoTranscript = errors.New("transcript not found or ambiguous")
 
-// Reader reads a session's transcript by session id. The probe runs every few
-// seconds per held agent, and FindByID globs every project dir, so the found
-// path is cached per session id.
+// Reader reads a session's transcript by session id. FindByID globs every
+// project dir, which is too slow for a status read, so a known cwd's direct path
+// is tried first and the found path is cached per session id.
 type Reader struct {
 	Home string
 	Now  func() time.Time
@@ -135,14 +135,19 @@ func (rd *Reader) parse(sessionID, path string, now time.Time) (transcript.Backg
 // Read returns the reading for sessionID. A Codex session has no transcript,
 // so it is never live.
 func (rd *Reader) Read(sessionID string, pid Pid) Reading {
+	return rd.ReadIn(sessionID, "", pid)
+}
+
+// ReadIn is Read for a session launched in cwd; an empty cwd means unknown.
+func (rd *Reader) ReadIn(sessionID, cwd string, pid Pid) Reading {
 	if sessionID == "" {
 		return Resolve(pid, transcript.BackgroundTaskReading{FileStatus: transcript.BackgroundTaskUnsupported}, nil)
 	}
-	tr, err := rd.read(sessionID)
+	tr, err := rd.read(sessionID, cwd)
 	return Resolve(pid, tr, err)
 }
 
-func (rd *Reader) read(sessionID string) (transcript.BackgroundTaskReading, error) {
+func (rd *Reader) read(sessionID, cwd string) (transcript.BackgroundTaskReading, error) {
 	now := rd.Now
 	if now == nil {
 		now = time.Now
@@ -154,6 +159,12 @@ func (rd *Reader) read(sessionID string) (transcript.BackgroundTaskReading, erro
 		tr, err := rd.parse(sessionID, path, now())
 		if err == nil && tr.FileStatus != transcript.BackgroundTaskUnsupported {
 			return tr, nil
+		}
+	}
+	if cwd != "" {
+		direct := transcript.ResolvedPathIn(rd.Home, cwd, sessionID)
+		if _, err := os.Stat(direct); err == nil {
+			return rd.parseFound(sessionID, direct, now())
 		}
 	}
 	rd.mu.Lock()
@@ -179,7 +190,12 @@ func (rd *Reader) read(sessionID string) (transcript.BackgroundTaskReading, erro
 		rd.mu.Unlock()
 		return transcript.BackgroundTaskReading{}, errNoTranscript
 	}
-	tr, err := rd.parse(sessionID, paths[0], now())
+	return rd.parseFound(sessionID, paths[0], now())
+}
+
+// parseFound parses a newly found transcript and remembers its path.
+func (rd *Reader) parseFound(sessionID, path string, now time.Time) (transcript.BackgroundTaskReading, error) {
+	tr, err := rd.parse(sessionID, path, now)
 	if err != nil {
 		return tr, err
 	}
@@ -187,7 +203,7 @@ func (rd *Reader) read(sessionID string) (transcript.BackgroundTaskReading, erro
 	if rd.known == nil {
 		rd.known = map[string]string{}
 	}
-	rd.known[sessionID] = paths[0]
+	rd.known[sessionID] = path
 	rd.mu.Unlock()
 	return tr, nil
 }

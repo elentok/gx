@@ -115,8 +115,9 @@ func TestReader_MissingTranscriptGlobsOncePerInterval(t *testing.T) {
 		globs++
 		return transcript.FindByID(h, id)
 	}}
+	cwd := t.TempDir()
 	for range 20 {
-		if rd.Read("sess", backgroundtask.PidUnknown).Live {
+		if rd.ReadIn("sess", cwd, backgroundtask.PidUnknown).Live {
 			t.Fatal("no transcript: want not live")
 		}
 	}
@@ -133,6 +134,43 @@ func TestReader_MissingTranscriptGlobsOncePerInterval(t *testing.T) {
 	now = now.Add(time.Minute)
 	if !rd.Read("sess", backgroundtask.PidUnknown).Live {
 		t.Fatal("transcript appeared: want live after the interval")
+	}
+}
+
+// Claude names the project dir after the resolved cwd, so a symlinked one must
+// still hit the direct path.
+func TestReader_DirectPathNeverGlobs(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	home := t.TempDir()
+	target, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	path := transcript.PathIn(home, target, "sess")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(startLine("t1", now)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rd := &backgroundtask.Reader{Home: home, Now: func() time.Time { return now }, Glob: func(string, string) ([]string, error) {
+		t.Error("globbed with a transcript at the direct path")
+		return nil, nil
+	}}
+	if !rd.ReadIn("sess", link, backgroundtask.PidUnknown).Live {
+		t.Fatal("want live from the direct path")
+	}
+}
+
+func TestReader_OtherProjectDirIsFoundByGlob(t *testing.T) {
+	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+	rd, _ := newReader(t, startLine("t1", now), &now)
+	if !rd.ReadIn("sess", t.TempDir(), backgroundtask.PidUnknown).Live {
+		t.Fatal("want the glob fallback to find the transcript")
 	}
 }
 
