@@ -145,16 +145,19 @@ function Provider({
   )
 }
 
+// A provider with no window draws nothing, so callers use this to place separators.
+export function hasWindow(limits: UsageLimits | undefined): limits is UsageLimits {
+  return !!(limits?.five_hour || limits?.seven_day)
+}
+
 export function LimitsBlock({ summary, now }: { summary: UsageSummary; now: number }) {
+  const claude = hasWindow(summary.limits) ? summary.limits : undefined
+  const codex = hasWindow(summary.codex) ? summary.codex : undefined
   return (
     <>
-      <Provider title="Claude limits" prefix="" limits={summary.limits} now={now} />
-      {summary.codex && (
-        <>
-          <Box role="separator" h="1px" bg="border" my="1" />
-          <Provider title="Codex limits" prefix="Codex " limits={summary.codex} now={now} />
-        </>
-      )}
+      {claude && <Provider title="Claude limits" prefix="" limits={claude} now={now} />}
+      {claude && codex && <Box role="separator" h="1px" bg="border" my="1" />}
+      {codex && <Provider title="Codex limits" prefix="Codex " limits={codex} now={now} />}
     </>
   )
 }

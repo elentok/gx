@@ -5,7 +5,7 @@ import type { Connection } from "../connection"
 import { useCloseSignal, useOnCloseSignal } from "../ui/closeSignal"
 import { UsageModeLimits, UsageModeSpending, type UsageLimits } from "../generated/server"
 import { barTone, isPastReset, wholePercent } from "./format"
-import { LimitsBlock } from "./LimitsBlock"
+import { hasWindow, LimitsBlock } from "./LimitsBlock"
 import { SpendBlock } from "./SpendBlock"
 import { useUsageSummary, type FetchSummary } from "./useUsageSummary"
 
@@ -93,7 +93,9 @@ export function LimitsTray({ conn, fetcher }: { conn: Connection; fetcher?: Fetc
     ) : summary.mode === UsageModeSpending ? (
       <>
         <SpendBlock summary={summary} />
-        <Box role="separator" h="1px" bg="border" my="1" />
+        {(hasWindow(summary.limits) || hasWindow(summary.codex)) && (
+          <Box role="separator" h="1px" bg="border" my="1" />
+        )}
         <LimitsBlock summary={summary} now={state.now} />
       </>
     ) : null

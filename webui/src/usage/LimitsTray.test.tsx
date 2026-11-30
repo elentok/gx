@@ -95,4 +95,36 @@ describe("LimitsTray", () => {
     fireEvent.click(screen.getByRole("button", { name: "Usage limits" }))
     expect(await screen.findByText(/GX spend \(est\.\)/)).toBeTruthy()
   })
+
+  it.each([
+    {
+      name: "spending mode with no windows",
+      data: summary(UsageModeSpending),
+      titles: [],
+      separators: 0,
+    },
+    {
+      name: "spending mode with Codex windows only",
+      data: summary(UsageModeSpending, undefined, 85),
+      titles: ["Codex limits"],
+      separators: 1,
+    },
+    {
+      name: "limits mode with both providers",
+      data: summary(UsageModeLimits, 34, 85),
+      titles: ["Claude limits", "Codex limits"],
+      separators: 1,
+    },
+  ])("draws only titles and separators that have rows: $name", async (c) => {
+    await setup(async () => c.data)
+    fireEvent.click(screen.getByRole("button", { name: "Usage limits" }))
+    await screen.findByRole("dialog")
+    expect(screen.queryAllByText(/(Claude|Codex) limits/).map((e) => e.textContent)).toEqual(
+      c.titles,
+    )
+    expect(screen.queryAllByRole("separator")).toHaveLength(c.separators)
+    expect(screen.queryAllByText(/GX spend \(est\.\)/)).toHaveLength(
+      c.data.mode === UsageModeSpending ? 1 : 0,
+    )
+  })
 })
