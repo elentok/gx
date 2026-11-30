@@ -1,8 +1,11 @@
 package schedule
 
-import "github.com/elentok/gx/tickets"
-import "github.com/elentok/gx/tickets/schema"
-import "testing"
+import (
+	"testing"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
+)
 
 // TestRunScope_Counts_BucketsEveryStatus pins the mapping from
 // tickets.RenderedStatus to EpicCounts' buckets, including the
@@ -43,6 +46,21 @@ func TestRunScope_Counts_BucketsEveryStatus(t *testing.T) {
 	}
 	if counts.Total != 8 {
 		t.Errorf("Total = %d, want 8", counts.Total)
+	}
+}
+
+func TestRunScope_Counts_OneOffsLeavesOutDoneParent(t *testing.T) {
+	t.Parallel()
+	epic := tickets.Epic{Name: tickets.OneOffsEpic, Tickets: []tickets.Ticket{
+		{Number: 1, Identifier: "01", Status: "done"},
+		{Number: 2, Identifier: "02", Status: "open", Parent: strPtr("01")},
+		{Number: 3, Identifier: "03", Status: "open"},
+	}}
+
+	counts := WholeEpicScope().Counts(epic)
+
+	if counts.Total != 2 || counts.Done != 0 || counts.Blocked != 0 || counts.Ready != 2 {
+		t.Errorf("counts = %+v, want Total 2, Done 0, Blocked 0, Ready 2", counts)
 	}
 }
 

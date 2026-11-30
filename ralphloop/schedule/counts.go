@@ -28,7 +28,8 @@ type EpicCounts struct {
 // on its fork subtree (Epic.RenderedStatus's StatusWaitingForChildren)
 // merges in Blocked, not Done, matching DoneCount's existing rule that an
 // outstanding fork subtree is outstanding work. A one-offs epic never
-// completes, so its finished tickets are in neither Done nor Total.
+// completes, so a ticket whose own status is terminal is in no bucket and not
+// in Total, even while its fork child is unfinished.
 func (s RunScope) Counts(epic tickets.Epic) EpicCounts {
 	counts := EpicCounts{Total: s.TotalCount(epic)}
 	oneOffs := oneoff.IsOneOffsEpicName(epic.Name)
@@ -36,12 +37,12 @@ func (s RunScope) Counts(epic tickets.Epic) EpicCounts {
 		if !s.wholeEpic && !s.Contains(ticket, epic) {
 			continue
 		}
+		if oneOffs && ticket.IsTerminal() {
+			counts.Total--
+			continue
+		}
 		switch epic.RenderedStatus(ticket) {
 		case tickets.StatusDone, tickets.StatusCancelled:
-			if oneOffs {
-				counts.Total--
-				continue
-			}
 			counts.Done++
 		case tickets.StatusClaimed:
 			counts.InProgress++
