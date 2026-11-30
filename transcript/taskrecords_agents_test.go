@@ -96,6 +96,33 @@ func TestReadTaskRecords_AsyncSubagent(t *testing.T) {
 	}
 }
 
+func resumeLine(agentID, ts string) string {
+	return plainResultLine("sm", ts, false, "resumed", `{"success":true,"resumedAgentId":"`+agentID+`"}`)
+}
+
+func TestReadTaskRecords_ResumedAgentRunsAgain(t *testing.T) {
+	t.Parallel()
+	first := strings.Replace(enqueueLine("ag1", "completed", "done", t1), "</task-notification>", "<usage><subagent_tokens>1234</subagent_tokens><tool_uses>7</tool_uses></usage></task-notification>", 1)
+	syncLines := []string{
+		namedUseLine("Agent", "a1", t0, agentInput),
+		plainResultLine("a1", t1, false, "done", `{"status":"completed","agentId":"ag1"}`),
+	}
+	for name, lines := range map[string][]string{"async launch": asyncAgentLines(first), "foreground launch": syncLines} {
+		recs := readRecords(t, append(lines, resumeLine("ag1", t2))...)
+		if len(recs) != 1 {
+			t.Fatalf("%s: records = %+v, want one", name, recs)
+		}
+		r := recs[0]
+		if r.End != nil || r.TaskID != "ag1" || r.CallID != "a1" || !r.StartedAt.Equal(mustParseTime(t2)) || r.UsageFinal || r.Reported {
+			t.Errorf("%s: resumed = %+v", name, r)
+		}
+		r = readRecords(t, append(lines, resumeLine("ag1", t2), enqueueLine("ag1", "failed", "boom", t3))...)[0]
+		if r.End == nil || r.End.Outcome != TaskOutcomeFailure || !r.End.At.Equal(mustParseTime(t3)) {
+			t.Errorf("%s: second end = %+v", name, r.End)
+		}
+	}
+}
+
 func TestReadTaskRecords_AgentCallCarriesPromptAndSubagentType(t *testing.T) {
 	t.Parallel()
 	input := `{"description":"explore","prompt":"look around","subagent_type":"Explore"}`

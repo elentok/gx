@@ -175,6 +175,14 @@ func TestInFlightTool_LabelIn(t *testing.T) {
 	}
 }
 
+func TestNewInFlightTool_YieldSaysWhatItDoes(t *testing.T) {
+	t.Parallel()
+	got := NewInFlightTool("Yield", nil)
+	if got.Kind != InFlightOther || got.Label != "Waiting for background work" {
+		t.Errorf("Yield = %+v", got)
+	}
+}
+
 func TestReadInFlightTools_LabelIsFirstLineCapped(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("x", 80)

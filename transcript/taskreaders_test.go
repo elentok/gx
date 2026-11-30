@@ -24,6 +24,7 @@ func TestTaskReaders_AgreeOnRunning(t *testing.T) {
 		{"async agent outstanding", "agent-1", []string{asyncAgentLaunchLine("agent-1", start)}, true},
 		{"async agent interim notice", "agent-1", []string{asyncAgentLaunchLine("agent-1", start), interimAgentNotificationLine("agent-1", later)}, true},
 		{"async agent final notice", "agent-1", []string{asyncAgentLaunchLine("agent-1", start), notificationLine("agent-1", "u1", "completed", later)}, false},
+		{"async agent resumed", "agent-1", []string{asyncAgentLaunchLine("agent-1", start), notificationLine("agent-1", "u1", "completed", later), resumeLine("agent-1", later)}, true},
 	} {
 		path := writeTranscript(t, tc.lines...)
 

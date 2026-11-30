@@ -44,8 +44,10 @@ type taskRecordResult struct {
 	AgentID          string `json:"agentId"`
 	Status           string `json:"status"`
 	ResolvedModel    string `json:"resolvedModel"`
-	OutputFile       string `json:"outputFile"`
-	Description      string `json:"description"`
+	// ResumedAgentID is set on the SendMessage result that wakes a finished agent.
+	ResumedAgentID string `json:"resumedAgentId"`
+	OutputFile     string `json:"outputFile"`
+	Description    string `json:"description"`
 	// A TaskOutput result: {retrieval_status, task: {task_id, ...}}.
 	RetrievalStatus string `json:"retrieval_status"`
 	Task            struct {
@@ -177,6 +179,7 @@ func scanTaskRecords(path string, keepSidechain bool) (taskScan, error) {
 			if r := byTask[res.StoppedTaskID]; r != nil && res.StoppedTaskID != "" && r.End == nil {
 				r.End = &TaskEnd{At: ts, Outcome: TaskOutcomeKilled, Source: TaskEndTaskStop}
 			}
+			resumeAgent(recs, res.ResumedAgentID, ts, byTask)
 			for _, item := range toolResults(l.Message) {
 				r := byUse[item.id]
 				if r == nil {
@@ -239,6 +242,27 @@ func scanTaskRecords(path string, keepSidechain bool) (taskScan, error) {
 	}
 	scan.inFlight = open.result()
 	return scan, nil
+}
+
+// resumeAgent runs the subagent's record again from at, as a background task:
+// the same agent id notifies again when it finishes. The record keeps its call
+// id, so the call still opens the subagent's page.
+func resumeAgent(recs []*TaskRecord, agentID string, at time.Time, byTask map[string]*TaskRecord) {
+	if agentID == "" {
+		return
+	}
+	for _, r := range recs {
+		if r.Kind != TaskKindSubagent || r.ID != agentID {
+			continue
+		}
+		r.TaskID, r.StartedAt = agentID, at
+		r.End, r.TurnEnd = nil, time.Time{}
+		r.Reported, r.ReportedAt, r.AwaitingTurnEnd = false, time.Time{}, false
+		// The last notice's totals are stale; the subagent file has live ones.
+		r.UsageFinal = false
+		byTask[agentID] = r
+		return
+	}
 }
 
 // applyNotification ends the shell a final task-notification names. A

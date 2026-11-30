@@ -53,6 +53,8 @@ func NewInFlightTool(name string, in map[string]any) InFlightTool {
 		kind, value = InFlightSearch, arg("query")
 	case "WebFetch":
 		kind, value = InFlightSearch, arg("url")
+	case "Yield":
+		value = "Waiting for background work"
 	case "Read", "Edit", "Write":
 		if path := firstLine(arg("file_path")); path != "" {
 			t := InFlightTool{Kind: kind, File: FileCall{Tool: name, Path: path}}
