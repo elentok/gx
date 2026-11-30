@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { dismissToasts, expect, nav, test } from "./fixture"
+import { expect, nav, test } from "./fixture"
 import {
   ask,
   chatOf,
@@ -302,12 +302,8 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   // Click Interrupt on a Working Chat session and confirm.
   await go(page, `#/agents/${tools[0].id}`)
   await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toBeVisible()
-  // A toast over the confirm takes its click. Closing one under the modal closes the confirm too.
-  await expect(async () => {
-    await dismissToasts(page)
-    if (!(await confirm.isVisible())) await interrupt.click({ timeout: 1_000 })
-    await confirm.getByRole("button", { name: "Interrupt", exact: true }).click({ timeout: 1_000 })
-  }).toPass({ timeout: 15_000 })
+  await interrupt.click()
+  await confirm.getByRole("button", { name: "Interrupt", exact: true }).click()
   await expect(confirm).toHaveCount(0)
   await expect(page.getByRole("status").filter({ hasText: /^Working/ })).toHaveCount(0)
   await expect.poll(() => isWorking(tools[0].id)).toBe(false)

@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { dismissToasts, expect, nav, test, type Fixture } from "./fixture"
+import { dismissToasts, expect, nav, test, toasts, type Fixture } from "./fixture"
 import {
   chatOf,
   claudeIdle,
@@ -17,13 +17,24 @@ const conversationOf = async (fixture: Fixture, id: string) =>
 
 const countOf = (text: string, part: string) => text.split(part).length - 1
 
-// Another session's toast can lie over the composer's Send button and take the click. One can also arrive
-// between the dismiss and the click, so both retry together.
-async function send(page: Page) {
-  await expect(async () => {
-    await dismissToasts(page)
-    await sendButton(page).click({ timeout: 1_000 })
-  }).toPass({ timeout: 20_000 })
+const send = (page: Page) => sendButton(page).click()
+
+/** Raises a toast and checks that it sits at the top-right, under whatever the header variables reserve. */
+async function toastUnderHeader(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 800 })
+  // No page publishes a top bar height today, so the flow stands one in.
+  await page.evaluate(() => document.documentElement.style.setProperty("--top-bar-height", "60px"))
+  await moreActions(page).click()
+  await page.getByRole("menuitem", nav("Copy ID")).click()
+  const toast = toasts(page).filter({ hasText: /Copied|Could not copy/ })
+  await expect(toast.last()).toBeVisible()
+  await expect
+    .poll(async () => {
+      const box = (await toast.last().boundingBox())!
+      return box.y >= 60 && box.y < 400 && box.x + box.width > width - 40
+    })
+    .toBe(true)
+  await page.evaluate(() => document.documentElement.style.removeProperty("--top-bar-height"))
 }
 
 // 153 "Refused" was deleted as a duplicate of 78 Send refused; its checks live in AgentsPage.composer.test.tsx
@@ -38,8 +49,12 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   const costConv = await conversationOf(fixture, cost.id)
   await go(page, `#/agents/${cost.id}`)
   await fixture.controlClaude(costConv, { action: "commandoutput", message: "total cost: $1.00" })
+  await toastUnderHeader(page, 390)
+  await toastUnderHeader(page, 1280)
   await messageBox(page).fill("/cost")
-  await send(page)
+  // A toast that lies over Send takes the click, so a short timeout fails before the toast leaves.
+  await expect(toasts(page).last()).toBeVisible()
+  await sendButton(page).click({ timeout: 1_000 })
   // A command that starts no turn changes no status, so no event reaches the open chat: leave and come back.
   await expect
     .poll(async () => ((await chatOf(fixture, cost.id)) as { messages: unknown[] }).messages.length)
@@ -85,8 +100,13 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   // A Codex chat renames in gx and shows no failure. `fixture.input` reads only the Claude fake's file, so
   // the Go test in the prompt package is what proves what the Codex pane receives.
   const renameDialog = page.getByRole("dialog", nav("Rename chat"))
-  await moreActions(page).click()
-  await page.getByRole("menuitem", nav("Rename")).click()
+  // A toast can lie over the header actions and the menu (gx:follow-ups/1127). One can also arrive between
+  // the dismiss and a click, so all of it retries together.
+  await expect(async () => {
+    await dismissToasts(page)
+    await moreActions(page).click({ timeout: 1_000 })
+    await page.getByRole("menuitem", nav("Rename")).click({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
   await renameDialog.getByRole("textbox", nav("Title")).fill("codex-renamed")
   await page.keyboard.press("Enter")
   await expect(renameDialog).toHaveCount(0)

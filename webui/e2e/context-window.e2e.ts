@@ -3,7 +3,7 @@ import { basename } from "node:path"
 import type { Locator, Page } from "@playwright/test"
 import type { SessionInfo } from "../src/generated/server"
 import { ask, chatOf, composer, freshVisit, go, row, sessions, sidebar } from "./agentsKit"
-import { dismissToasts, expect, nav, test, type Fixture } from "./fixture"
+import { expect, nav, test, type Fixture } from "./fixture"
 
 const MODEL = /^(Claude|Codex) \S+/
 // A NoChat session's model text is not a Claude or Codex name, so only a two-word label is pinned.
@@ -15,18 +15,10 @@ const ring = (page: Page) => footer(page).getByTestId("context-ring")
 const fillOf = async (page: Page) => Number(await ring(page).getAttribute("data-fill"))
 const popover = (page: Page) => page.getByRole("dialog", { name: "Context usage" })
 
-/**
- * Opens or closes the popover from the badge. A bottom-end toast can cover the badge at any
- * moment, so the whole step retries; the state check keeps a retry from toggling it back.
- */
+/** Opens or closes the popover from the badge. */
 async function setPopover(page: Page, state: "open" | "closed") {
-  const count = state === "open" ? 1 : 0
-  await expect(async () => {
-    // Dismissing a toast is an outside click that may close the popover, so read the state after.
-    await dismissToasts(page)
-    if ((await popover(page).count()) !== count) await badge(page).click({ timeout: 1_000 })
-    await expect(popover(page)).toHaveCount(count, { timeout: 1_000 })
-  }).toPass({ timeout: 15_000 })
+  await badge(page).click()
+  await expect(popover(page)).toHaveCount(state === "open" ? 1 : 0)
 }
 
 /** An assistant line whose usage holds `tokens`; the badge follows the newest one. */
