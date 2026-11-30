@@ -199,7 +199,7 @@ func Run(opts Options) (Result, error) {
 	wg.Wait()
 	// A --kind run asked for those kinds only.
 	if len(opts.Kinds) == 0 {
-		size, err := checkFileSize(root, runDir, extra.largeFiles)
+		size, err := checkFileSize(root, runDir, extra.largeFiles, opts.Mode, files)
 		if err != nil {
 			return Result{}, err
 		}

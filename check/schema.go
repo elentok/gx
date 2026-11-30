@@ -24,7 +24,7 @@ func SchemaJSON() []byte {
 		LargeFilesKey: obj{
 			"type":                 "object",
 			"additionalProperties": false,
-			"description":          "The built-in size rule: a run without --kind fails when a staged file is over the limit. Not a check kind.",
+			"description":          "The built-in size rule: a run without --kind fails when a staged file is over the limit; a changed run also sizes changed and untracked files, and a --since run the committed ones. Not a check kind.",
 			"properties": obj{
 				"max-bytes": obj{"type": "integer", "minimum": 1, "default": defaultMaxFileBytes},
 				"allow": obj{

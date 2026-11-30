@@ -124,7 +124,7 @@
     },
     "large-files": {
       "additionalProperties": false,
-      "description": "The built-in size rule: a run without --kind fails when a staged file is over the limit. Not a check kind.",
+      "description": "The built-in size rule: a run without --kind fails when a staged file is over the limit; a changed run also sizes changed and untracked files, and a --since run the committed ones. Not a check kind.",
       "properties": {
         "allow": {
           "description": "Globs on repo-relative paths (* within a segment, ** across segments) of files that may be larger.",

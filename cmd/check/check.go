@@ -52,9 +52,12 @@ the exit code is 1. --staged and --full do not wait for guards.
 --tests-on-red-guards runs test although guards fail; the run still exits 1. The
 ticket finish gate refuses a failed run that skipped test for red guards.
 
-A built-in "filesize" check fails a run when a staged file is over 1,000,000
-bytes. Only staged files are sized, in every mode; --kind skips the check. The
-"large-files" key changes it: {"max-bytes": <n>, "allow": ["<glob>"]}.
+A built-in "filesize" check fails a run when a file a commit would hold is over
+1,000,000 bytes. Every mode sizes the staged files as staged. The changed
+(default) run also sizes changed and untracked files (not ignored ones) in the
+worktree, and --since the files it selects as committed in HEAD. --staged and
+--full size staged files only. --kind skips the check. The "large-files" key
+changes it: {"max-bytes": <n>, "allow": ["<glob>"]}.
 
 An entry may set "always": a list of commands that also run in every changed,
 staged and --since run (not --full, which covers them). An item is a command
