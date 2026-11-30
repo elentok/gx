@@ -1,0 +1,123 @@
+package repair_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/repair"
+	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
+)
+
+// mergeFixture is startOverFixture's ticket finished commitless, so a merge
+// lands it without any git.
+func mergeFixture(t *testing.T, state agentrunner.State) (repair.MergeInput, deps.Deps, *runnerfake.Runner, string, string) {
+	t.Helper()
+	over, d, runner, label := startOverFixture(t, state)
+	_, ticket, err := repair.FindEpicTicket(over.EpicPath, over.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := schema.UpdateTicket(ticket.Path, func(tk *schema.Ticket) {
+		tk.IterationStatus, tk.Commitless = schema.IterationStatusFinished, true
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cwd := t.TempDir()
+	in := repair.MergeInput{EpicPath: over.EpicPath, ID: over.ID, Getwd: func() (string, error) { return cwd, nil }}
+	return in, d, runner, label, ticket.Path
+}
+
+func TestMerge_ClosesAnIdleOrDoneAgentAfterLanding(t *testing.T) {
+	for _, state := range []agentrunner.State{agentrunner.StateIdle, agentrunner.StateDone} {
+		t.Run(string(state), func(t *testing.T) {
+			in, d, runner, label, _ := mergeFixture(t, state)
+			res, _, err := repair.Merge(in, d)
+			if err != nil {
+				t.Fatalf("Merge: %v", err)
+			}
+			if res.Warning != "" {
+				t.Errorf("warning = %q, want none", res.Warning)
+			}
+			if _, ok, _ := runner.Find(label); ok {
+				t.Error("the agent is still there")
+			}
+		})
+	}
+}
+
+func TestMerge_RefusesAnAgentItMayNotClose(t *testing.T) {
+	cases := map[string]struct {
+		state agentrunner.State
+		asked bool
+	}{
+		"working":            {state: agentrunner.StateWorking},
+		"blocked":            {state: agentrunner.StateBlocked},
+		"idle with question": {state: agentrunner.StateIdle, asked: true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			in, d, runner, label, ticketPath := mergeFixture(t, tc.state)
+			if tc.asked {
+				ask(t, ticketPath)
+			}
+			_, _, err := repair.Merge(in, d)
+			var r *repair.RefusalError
+			if !errors.As(err, &r) || r.Reason != repair.ReasonLiveAgentOnTab {
+				t.Fatalf("err = %v, want a %s refusal", err, repair.ReasonLiveAgentOnTab)
+			}
+			assertNoCLIFlag(t, r.Message)
+			if _, ok, _ := runner.Find(label); !ok {
+				t.Error("the agent was stopped")
+			}
+		})
+	}
+}
+
+func TestMerge_IgnoreLiveTabKeepsTheAgent(t *testing.T) {
+	in, d, runner, label, _ := mergeFixture(t, agentrunner.StateIdle)
+	in.IgnoreLiveTab = true
+	if _, _, err := repair.Merge(in, d); err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if _, ok, _ := runner.Find(label); !ok {
+		t.Error("the agent was stopped")
+	}
+}
+
+func TestMerge_ReportsAnAgentItCouldNotClose(t *testing.T) {
+	in, d, runner, label, ticketPath := mergeFixture(t, agentrunner.StateIdle)
+	runner.SetStopErr(label, errors.New("stop boom"))
+	res, summary, err := repair.Merge(in, d)
+	if err != nil {
+		t.Fatalf("Merge: %v", err)
+	}
+	if !strings.Contains(res.Warning, "stop boom") || !strings.Contains(summary, "stop boom") {
+		t.Errorf("warning = %q, summary = %q; want both to name the failed stop", res.Warning, summary)
+	}
+	tk, err := schema.ParseTicket(ticketPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tk.Status != schema.StatusDone {
+		t.Errorf("status = %s, want done", tk.Status)
+	}
+}
+
+func ask(t *testing.T, ticketPath string) {
+	t.Helper()
+	if _, err := ticketlog.AppendLog(ticketPath, ticketlog.LogEvent{Type: ticketlog.EventPauseQuestion, Summary: "which one?"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertNoCLIFlag(t *testing.T, msg string) {
+	t.Helper()
+	if strings.Contains(msg, "--") {
+		t.Errorf("message = %q, must not name a CLI flag", msg)
+	}
+}

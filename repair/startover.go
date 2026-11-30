@@ -80,7 +80,10 @@ func StartOver(in StartOverInput, d deps.Deps) (StartOverResult, error) {
 	}
 	epicName := filepath.Base(filepath.Clean(in.EpicPath))
 	if sess, alive := worktree.FindIterationSession(d, epicName, t.Identifier); alive {
-		if err := closeIdleSession(d.Runner, sess, in.ID); err != nil {
+		if _, err := checkIdleSession(d.Runner, sess, in.ID); err != nil {
+			return StartOverResult{}, err
+		}
+		if err := closeSession(d.Runner, sess, in.ID); err != nil {
 			return StartOverResult{}, err
 		}
 	}
@@ -115,23 +118,25 @@ func StartOver(in StartOverInput, d deps.Deps) (StartOverResult, error) {
 	return res, nil
 }
 
-// closeIdleSession stops an idle or done agent: it is a leftover pane, and
-// leaving it would make the next launch hit its label. A working agent, or
-// one whose state is unknown, refuses. A session that died is gone already:
-// Stop only clears the runner's record of it and reaps its holder.
-func closeIdleSession(r agentrunner.Runner, s agentrunner.Session, id string) error {
+// checkIdleSession accepts an agent that may be closed: idle, done or dead. A
+// working agent, or one whose state is unknown, refuses.
+func checkIdleSession(r agentrunner.Runner, s agentrunner.Session, id string) (dead bool, err error) {
 	st, err := r.Status(s)
 	if errors.Is(err, agentrunner.ErrSessionDied) {
-		if err := r.Stop(s); err != nil {
-			return fmt.Errorf("clearing the dead agent of ticket %s: %w", id, err)
-		}
-		return nil
+		return true, nil
 	}
 	if err != nil || (st.State != agentrunner.StateIdle && st.State != agentrunner.StateDone) {
-		return &RefusalError{Reason: ReasonLiveAgentOnTab, Message: fmt.Sprintf("an agent is still alive for ticket %s; stop it first", id)}
+		return false, &RefusalError{Reason: ReasonLiveAgentOnTab, Message: fmt.Sprintf("an agent is still alive for ticket %s; stop it first", id)}
 	}
+	return false, nil
+}
+
+// closeSession stops an agent that passed checkIdleSession: it is a leftover,
+// and leaving it would make the next launch hit its label. For a dead one Stop
+// only clears the runner's record and reaps its holder.
+func closeSession(r agentrunner.Runner, s agentrunner.Session, id string) error {
 	if err := r.Stop(s); err != nil {
-		return fmt.Errorf("closing the %s agent of ticket %s: %w", st.State, id, err)
+		return fmt.Errorf("closing the agent of ticket %s: %w", id, err)
 	}
 	return nil
 }
