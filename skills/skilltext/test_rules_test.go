@@ -311,6 +311,17 @@ func TestUnrelatedFlakyFlowRule(t *testing.T) {
 	checkAnchors(t, "gx-implement/SKILL.md", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md", "rerun the flow once")
 }
 
+// The documents once disagreed on how often to rerun a flow and when to run the base.
+func TestPlaywrightRerunRuleAgrees(t *testing.T) {
+	checkAnchors(t, "gx-failing-tests.md",
+		"**Exception: a Playwright flow in an implement ticket**", "rerun it once, with no base run")
+	checkAnchors(t, "gx-implement/SKILL.md",
+		"A flow file you touched is the exception", "](../gx-failing-tests.md#what-to-do)")
+	checkAnchors(t, gxOnlySkill,
+		"A flow file you touched is the exception", "](../../../skills/gx-failing-tests.md#what-to-do)", "both logs")
+	checkAnchors(t, "gx-verify-epic/SKILL.md", "](../gx-failing-tests.md#sorting-a-failing-test)")
+}
+
 func TestPlaywrightE2esRunsGuardBeforeFirstBrowserRun(t *testing.T) {
 	checkAnchors(t, gxOnlySkill,
 		"## Before the first browser run",

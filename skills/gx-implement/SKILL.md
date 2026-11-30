@@ -106,8 +106,9 @@ Then, while working:
   just to get green. For any other failing test, follow [gx-failing-tests](../gx-failing-tests.md).
 - **A Playwright flow fails outside your own steps: rerun the flow once, then file it and stop.**
   File it by loading [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`. No `--repeat-each`
-  loops and no baseline worktree. See [gx-playwright-tests](../gx-playwright-tests/SKILL.md) and the
-  `.ai/index.md` "Testing" section.
+  loops and no baseline worktree. A flow file you touched is the exception: you own that failure, so
+  fix, fork or block ([What to do](../gx-failing-tests.md#what-to-do)). See
+  [gx-playwright-tests](../gx-playwright-tests/SKILL.md) and the `.ai/index.md` "Testing" section.
 - **A Playwright flow fails: read its `error-context.md` first.** Do this before reproducing on a
   clean tree and before any `gx tickets ask`. See [gx-playwright-tests](../gx-playwright-tests/SKILL.md)
   and the `.ai/index.md` "Testing" section.

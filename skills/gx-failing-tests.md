@@ -20,6 +20,11 @@ and prints one verdict:
 
 **Any other test:**
 
+**Exception: a Playwright flow in an implement ticket** that the ticket does not own
+([What to do](#what-to-do)): rerun it once, with no base run, and file it as for a flake below,
+whether the rerun passes or fails. A passing rerun makes it a flake: put the logs of the failing run
+and of the rerun in the follow-up. Skip the two steps.
+
 1. Rerun **only that test** 3 times through `gx brief`. Any pass makes it a **flake**.
 2. If it failed all 3 times, run it on the base: `gx brief <tool> --base <target> ...` (`vitest`
    and `playwright`). It first prints the open follow-ups that name the test, then runs at

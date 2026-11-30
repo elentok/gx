@@ -150,13 +150,15 @@ Tickets 14 and 45b also lost time on hand-built baselines.
 before its own steps. Ticket 23c ran `--repeat-each` at escalating counts on a flow that already
 had a follow-up. A flake costs a minute per run and the reruns prove nothing new.
 
-**Fix:** when a flow fails at a step before or outside your own steps:
+**Fix:** when a flow fails at a step before or outside your own steps. A flow file you touched is
+the exception: you own that failure, so fix, fork or block
+([What to do](../../../skills/gx-failing-tests.md#what-to-do)). For any other flow:
 
 1. Rerun that flow **once** on your change, with `gx brief -C webui playwright <file> <flow number>`.
 2. If it fails the same way, file it with `gx-follow-up` (wording in `gx-flake-tickets`) and stop
    iterating on it. Do not add `--workers`, `--repeat-each` or a clean-worktree baseline.
-3. If it passes, say so in one line. Call it flaky only with that evidence, not after a single rerun
-   you did not compare.
+3. If it passes, file it the same way as a flake, with both logs: the failing run and the passing
+   rerun.
 
 Carry on with your own steps, and finish with `gx tickets set --check-failures` as `gx-failing-tests`
 says.
