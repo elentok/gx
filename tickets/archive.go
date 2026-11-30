@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/elentok/gx/config"
 )
 
 // ArchiveDir returns scratchDir's ".archive" subdirectory, the filesystem
@@ -55,6 +57,24 @@ func ArchivedEpicNames(scratchDir string) (map[string]bool, error) {
 // ".scratch/".
 func LoadArchived(scratchDir string) ([]Epic, error) {
 	return Load(ArchiveDir(scratchDir))
+}
+
+// LoadArchivedResolved is LoadArchived with each ticket held as LoadResolved
+// holds it, resolving refs against the archive and live, the project's loaded
+// epics. Without it a whole-epic blocker reads as an error.
+func LoadArchivedResolved(project, projectDir string, live []Epic) ([]Epic, error) {
+	archived, err := LoadArchived(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	names, err := ArchivedEpicNames(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	// As in LoadResolved, an unreadable project.json fails closed.
+	pf, _ := config.ReadProjectFile(projectDir)
+	all := slices.Concat(archived, live)
+	return resolveEpicHold(project, EpicReleaseOf(pf), all, names)[:len(archived)], nil
 }
 
 // LoadArchivedMeta is LoadArchived for a reader of entry-file fields only: the

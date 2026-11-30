@@ -95,12 +95,6 @@ func LoadOneOffs(projectDir string) (live, archived Epic, err error) {
 	return live, archived, nil
 }
 
-// archivedFrom is the tickets of the archive epic whose Resolution names addr
-// as their original.
-func archivedFrom(archive Epic, addr Address) []Ticket {
-	return slices.DeleteFunc(slices.Clone(archive.Tickets), func(t Ticket) bool { return !IsOriginal(t, addr) })
-}
-
 // FindOriginal is Locate for a caller with the store dir alone, so a client
 // needs no server. It answers with the ticket's current address.
 func FindOriginal(project, projectDir string, addr Address) (Address, Ticket, error) {
@@ -120,24 +114,67 @@ type Location struct {
 	// and aged-out tickets, so parent, fork and blocker links resolve.
 	Epic    Epic
 	AgedOut bool
+	// Archived is a ticket of an epic under .archive.
+	Archived bool
+	// Others labels the further holders of the asked address.
+	Others []string
+}
+
+// FollowedRefusal refuses a write that asked led to l: an archived ticket, or
+// one now under another address. It is nil for an aged-out ticket, which
+// RefuseAgedOut covers, and for a one-off address, whose writes follow the move.
+func (l Location) FollowedRefusal(asked Address) *AddressError {
+	if l.AgedOut || asked.Epic == OneOffsEpic || asked.Epic == ArchivedOneOffsEpic {
+		return nil
+	}
+	if l.Archived {
+		return &AddressError{Code: CodeOldAddress, Msg: l.Addr.String() + " is in an archived epic; it is read-only"}
+	}
+	if l.Addr != asked {
+		return &AddressError{Code: CodeOldAddress, Msg: fmt.Sprintf("%s is an old address; the ticket is now %s", asked, l.Addr)}
+	}
+	return nil
+}
+
+// ArchivedEpicRefusal refuses a write to the archived epic the caller named name.
+func ArchivedEpicRefusal(name string) *AddressError {
+	return &AddressError{Code: CodeOldAddress, Msg: name + " is an archived epic; it is read-only"}
+}
+
+func (l Location) live() bool {
+	return !l.Archived && !l.AgedOut && !strings.HasSuffix(l.Addr.Epic, "-archived")
+}
+
+func (l Location) label() string {
+	switch {
+	case l.Archived:
+		return l.Addr.String() + " (in .archive)"
+	case l.AgedOut:
+		return l.Addr.String() + " (aged out)"
+	}
+	return l.Addr.String()
 }
 
 // Locate is the one resolution order of a ticket address over epics, the loaded
-// epics of projectDir: a loaded ticket, then an aged-out one at that current
-// address, then the one ticket first created under addr, in one-offs-archived
-// or aged out. No match is CodeUnknownTicket; several old-address matches are
-// CodeAmbiguousOriginal.
+// epics of projectDir. A ticket currently at addr wins: loaded, then aged out.
+// Otherwise the holders are the ticket at addr under .archive and every ticket
+// first created under addr, loaded, under .archive or aged out; one holder, or
+// the only live one among several, wins. No holder is CodeUnknownTicket; no
+// single winner is CodeAmbiguousOriginal. A one-off address is searched only in
+// one-offs-archived and aged out.
 func Locate(project, projectDir string, epics []Epic, addr Address) (Location, error) {
-	for _, e := range epics {
-		if e.Name != addr.Epic {
-			continue
-		}
-		for _, t := range e.Tickets {
-			if t.Identifier == addr.ID {
-				return Location{Addr: addr, Ticket: t, Epic: e}, nil
-			}
-		}
+	isCurrent := func(e Epic, t Ticket) bool { return e.Name == addr.Epic && t.Identifier == addr.ID }
+	isOld := func(e Epic, t Ticket) bool {
+		return (addr.Epic != OneOffsEpic || e.Name == ArchivedOneOffsEpic) && IsOriginal(t, addr)
 	}
+	current := holders(project, epics, isCurrent)
+	// Only a follow-up address is reused by another ticket once it is closed, so
+	// other current matches spare the read of the archive.
+	if len(current) > 0 && addr.Epic != FollowUpsEpic {
+		current[0].Others = otherLabels(current[0], holders(project, epics, isOld))
+		return current[0], nil
+	}
+
 	aged, err := ListAgedOut(projectDir)
 	if err != nil {
 		return Location{}, err
@@ -148,20 +185,38 @@ func Locate(project, projectDir string, epics []Epic, addr Address) (Location, e
 			Ticket: a.Ticket, Epic: agedEpic(projectDir, epics, aged, a.Source), AgedOut: true,
 		}
 	}
-	if current := withAddress(aged, addr.Epic, addr.ID); len(current) > 0 {
-		return agedAt(current[0]), nil
+	if at := withAddress(aged, addr.Epic, addr.ID); len(current) == 0 && len(at) > 0 {
+		return agedAt(at[0]), nil
 	}
-	var found []Location
-	for _, e := range epics {
-		if e.Name != ArchivedOneOffsEpic {
-			continue
-		}
-		for _, t := range archivedFrom(e, addr) {
-			found = append(found, Location{Addr: Address{Project: project, Epic: e.Name, ID: t.Identifier}, Ticket: t, Epic: e})
+
+	var archive []Epic
+	if addr.Epic != OneOffsEpic {
+		if archive, err = LoadArchivedResolved(project, projectDir, epics); err != nil {
+			return Location{}, err
 		}
 	}
+	inArchive := func(match func(Epic, Ticket) bool) []Location {
+		out := holders(project, archive, match)
+		for i := range out {
+			out[i].Archived = true
+		}
+		return out
+	}
+	old := append(holders(project, epics, isOld), inArchive(isOld)...)
 	for _, a := range withOriginal(aged, addr) {
-		found = append(found, agedAt(a))
+		old = append(old, agedAt(a))
+	}
+	if len(current) > 0 {
+		current[0].Others = otherLabels(current[0], old)
+		return current[0], nil
+	}
+
+	found := inArchive(isCurrent)
+	for _, l := range old {
+		// A ticket can name its own current address as an original.
+		if !slices.ContainsFunc(found, func(f Location) bool { return f.Ticket.Path == l.Ticket.Path }) {
+			found = append(found, l)
+		}
 	}
 	switch len(found) {
 	case 0:
@@ -169,5 +224,35 @@ func Locate(project, projectDir string, epics []Epic, addr Address) (Location, e
 	case 1:
 		return found[0], nil
 	}
-	return Location{}, &AddressError{Code: CodeAmbiguousOriginal, Msg: fmt.Sprintf("%d archived tickets name %s as their original", len(found), addr)}
+	live := slices.DeleteFunc(slices.Clone(found), func(l Location) bool { return !l.live() })
+	if len(live) == 1 {
+		live[0].Others = otherLabels(live[0], found)
+		return live[0], nil
+	}
+	return Location{}, &AddressError{Code: CodeAmbiguousOriginal, Msg: fmt.Sprintf("%s was the address of several tickets: %s",
+		addr, strings.Join(otherLabels(Location{}, found), ", "))}
+}
+
+// holders is the tickets of epics that match, each under its current address.
+func holders(project string, epics []Epic, match func(Epic, Ticket) bool) []Location {
+	var out []Location
+	for _, e := range epics {
+		for _, t := range e.Tickets {
+			if match(e, t) {
+				out = append(out, Location{Addr: Address{Project: project, Epic: e.Name, ID: t.Identifier}, Ticket: t, Epic: e})
+			}
+		}
+	}
+	return out
+}
+
+// otherLabels labels the locations of all that are not won's ticket.
+func otherLabels(won Location, all []Location) []string {
+	var out []string
+	for _, l := range all {
+		if l.Ticket.Path != won.Ticket.Path {
+			out = append(out, l.label())
+		}
+	}
+	return out
 }

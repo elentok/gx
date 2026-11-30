@@ -48,6 +48,10 @@ const (
 
 	// CodeOneOffFinished refuses a write to an aged-out one-off.
 	CodeOneOffFinished = "one-off-finished"
+
+	// CodeOldAddress refuses a write that followed an old address, or that
+	// targets an archived epic.
+	CodeOldAddress = "old-address"
 )
 
 // AddressError is a refused address with a stable Code.

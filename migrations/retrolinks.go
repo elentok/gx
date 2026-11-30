@@ -81,8 +81,8 @@ type retroProject struct {
 	live []tickets.Epic
 }
 
-// find is the ticket address opens on the web. Archived epics are not loaded, as
-// the web cannot open their tickets.
+// find is the ticket address opens on the web. A ticket under .archive does not
+// count, as the web cannot open it.
 func (r retroTargets) find(address string) (tickets.Ticket, bool, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
@@ -99,7 +99,7 @@ func (r retroTargets) find(address string) (tickets.Ticket, bool, error) {
 	if err != nil {
 		return tickets.Ticket{}, false, err
 	}
-	return at.Ticket, true, nil
+	return at.Ticket, !at.Archived, nil
 }
 
 // load is the zero retroProject for a project the store does not have.

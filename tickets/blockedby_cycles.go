@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/config"
@@ -156,6 +157,11 @@ func (g *projectGraph) resolve(epic, ref string) (string, error) {
 func (g *projectGraph) isArchived(name string) bool {
 	_, live := g.epics[name]
 	return g.archived[name] && !live
+}
+
+// archivedFrom is the tickets of the archive epic first created under addr.
+func archivedFrom(archive Epic, addr Address) []Ticket {
+	return slices.DeleteFunc(slices.Clone(archive.Tickets), func(t Ticket) bool { return !IsOriginal(t, addr) })
 }
 
 // archivedOriginal is the node key of the archived one-off that was moved from

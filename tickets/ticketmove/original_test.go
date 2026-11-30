@@ -201,6 +201,93 @@ func TestPlanMove_KeepsOriginalAddress(t *testing.T) {
 	}
 }
 
+func TestFindOriginal_FollowedAddresses(t *testing.T) {
+	dir := t.TempDir()
+	write := func(folder, epic, id, frontmatter string) {
+		tickettest.WriteFile(t, filepath.Join(dir, folder, epic, "issues", id+"-job.md"),
+			"---\nid: \""+id+"\"\nstatus: done\ntype: implement\n"+frontmatter+"---\n")
+	}
+	write("", tickets.ArchivedFollowUpsEpic, "01", "original_address: p:follow-ups/943\n")
+	write(".archive", "old-2026-01-01", "02", "blocked_by: [work]\n")
+	write("", "work", "01", "original_address: p:follow-ups/07\n")
+	write(".archive", "old-2026-01-01", "03", "original_address: p:follow-ups/07\n")
+	write("", tickets.ArchivedFollowUpsEpic, "02", "original_address: p:follow-ups/08\n")
+	write(".archive", "old-2026-01-01", "04", "original_address: p:follow-ups/08\n")
+	write("", tickets.FollowUpsEpic, "09", "")
+	write(".archive", "old-2026-01-01", "05", "original_address: p:follow-ups/09\n")
+
+	for _, c := range []struct {
+		name, epic, id, want string
+		archived             bool
+		others               []string
+	}{
+		{name: "closed follow-up", epic: "follow-ups", id: "943", want: "p:follow-ups-archived/01"},
+		{name: "ticket in .archive", epic: "old-2026-01-01", id: "02", want: "p:old-2026-01-01/02", archived: true},
+		{name: "live holder wins", epic: "follow-ups", id: "07", want: "p:work/01",
+			others: []string{"p:old-2026-01-01/03 (in .archive)"}},
+		{name: "current address notes the others", epic: "follow-ups", id: "09", want: "p:follow-ups/09",
+			others: []string{"p:old-2026-01-01/05 (in .archive)"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			addr := tickets.Address{Project: "p", Epic: c.epic, ID: c.id}
+			epics, err := tickets.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at, err := tickets.Locate("p", dir, epics, addr)
+			if err != nil || at.Addr.String() != c.want || at.Archived != c.archived || !slices.Equal(at.Others, c.others) {
+				t.Errorf("got %v, archived %v, others %q, %v; want %s, %v, %q",
+					at.Addr, at.Archived, at.Others, err, c.want, c.archived, c.others)
+			}
+			if at.Ticket.BlockedByErr != "" {
+				t.Errorf("whole-epic blocker reads as error: %s", at.Ticket.BlockedByErr)
+			}
+		})
+	}
+	t.Run("a write that followed an old address is refused", func(t *testing.T) {
+		for _, c := range []struct {
+			asked   string
+			refused bool
+		}{
+			{"p:follow-ups/943", true},
+			{"p:old-2026-01-01/02", true},
+			{"p:follow-ups/09", false},
+		} {
+			asked, err := tickets.ParseAddress(c.asked, tickets.AddressContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			epics, err := tickets.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at, err := tickets.Locate("p", dir, epics, asked)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got := at.FollowedRefusal(asked)
+			if (got != nil) != c.refused || got != nil && (got.Code != tickets.CodeOldAddress || !strings.Contains(got.Msg, at.Addr.String())) {
+				t.Errorf("FollowedRefusal(%s) = %v, want refused %v naming %s", asked, got, c.refused, at.Addr)
+			}
+		}
+		if got := tickets.ArchivedEpicRefusal("old-2026-01-01"); got.Code != tickets.CodeOldAddress {
+			t.Errorf("ArchivedEpicRefusal code = %s", got.Code)
+		}
+	})
+	t.Run("several archived holders list every candidate", func(t *testing.T) {
+		_, _, err := tickets.FindOriginal("p", dir, tickets.Address{Project: "p", Epic: "follow-ups", ID: "08"})
+		var ae *tickets.AddressError
+		if !errors.As(err, &ae) || ae.Code != tickets.CodeAmbiguousOriginal {
+			t.Fatalf("err = %v, want %s", err, tickets.CodeAmbiguousOriginal)
+		}
+		for _, want := range []string{"p:follow-ups-archived/02", "p:old-2026-01-01/04 (in .archive)"} {
+			if !strings.Contains(ae.Msg, want) {
+				t.Errorf("message %q does not list %s", ae.Msg, want)
+			}
+		}
+	})
+}
+
 func TestFindOriginal(t *testing.T) {
 	dir := t.TempDir()
 	writeArchived(t, dir, "01", "- original: p:one-offs/03\n")
