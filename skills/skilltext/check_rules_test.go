@@ -80,6 +80,14 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
 			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
+		{"code-review report files", "gx-code-review/SKILL.md", []string{
+			"### Report files", "`###` or deeper", "Reply with the report path", "`Covered:` and `Not read:`",
+			"verdict lines", "`--append - < <file>`", "report file paths",
+		}},
+		{"evolve report files", "gx-evolve/SKILL.md", []string{
+			"`###` or deeper", "Reply with the report path", "`Not read: <digests, or none>`", "`joined.md`",
+			"verdict lines", "`--append - < <file>`",
+		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
 			"Open verify tickets own test gaps", "no open verify ticket covers that story",
 		}},

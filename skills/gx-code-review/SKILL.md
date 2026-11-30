@@ -122,6 +122,15 @@ reviewer still runs, whatever the wave count. On Claude the single launch messag
 
 Every subagent gets the shared review file's path from above.
 
+### Report files
+
+Give each subagent its own report file path in your scratchpad directory. The subagent writes its
+report there with a file write (Write). The report's first heading is `### Quality / <skill-name>` or
+`### Spec / <range>`, so the file carries its label. It uses `###` or deeper headings only, so it
+cannot break the ticket's `##` sections. Say all of this in each prompt, and say that the report file
+is the one exception to a reviewer skill's "You only read. Do not edit files" and that writing it
+replaces the skill's "return the findings" step.
+
 **Quality subagents** (one per configured skill) also get:
 
 - The `SKILL.md` path resolved in step 2, with the instruction to Read it and follow it against that
@@ -132,7 +141,8 @@ Every subagent gets the shared review file's path from above.
 - The brief: "Report findings as a list — file, line/hunk, summary, severity, suggested fix. Under
   500 words. The severity is one of `critical`, `high` or `medium`; drop anything lower. End with a
   last line `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in
-  full; it is not counted in the cap."
+  full; it is not counted in the cap. Write this to your report file. Reply with the report path
+  plus the `Not read:` line, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
@@ -152,7 +162,8 @@ Every subagent gets the shared review file's path from above.
   finding. Under 400 words of findings, then a line
   `Covered: <addresses reviewed> of <M> code-changing tickets` and a last line
   `Not read: <diff files, or none>`, naming each chunk of your scope you did not read in full.
-  Neither line is counted in the cap."
+  Neither line is counted in the cap. Write this to your report file. Reply with the report path
+  plus the `Covered:` and `Not read:` lines, not the report."
 - The test-gap rule: "Open verify tickets own test gaps. Report a missing test only when no open verify
   ticket covers that story."
 
@@ -161,11 +172,12 @@ count of that range. With no digest (M is 0), run one Spec subagent on the spec 
 go in the same message as the quality calls.
 
 **Coverage.** After the results return, check each `Covered:` line. When a range is only partly
-covered, re-dispatch a Spec subagent for the tickets left out before triage; it follows the same wave rule. Never let a partial
+covered, re-dispatch a Spec subagent for the tickets left out, with a new report path, before triage; it follows the same wave rule. Never let a partial
 review read as a full one: step 7 records `Spec reviewed N of M code-changing tickets`, with N counted from the
 `Covered:` lines.
 
-Collect every subagent's raw findings verbatim; don't summarize or filter them yourself here.
+Check that each report file exists and is not empty, in one shell call. Re-dispatch the subagent of a
+missing one once. Do not read the reviewer reports yourself.
 
 ## 4. Triage with a higher-tier consultant
 
@@ -174,8 +186,8 @@ Once every review subagent has returned, start **one** fresh-context, read-only 
 strongest tier — pass the output of `gx agent model strongest` as the subagent call's model; a second word is its `reasoning_effort`, see
 [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
-Brief it with every subagent's raw findings joined into one list, each labeled by the axis and skill
-that produced it (`Quality / <skill-name>`, or `Spec`), plus the epic's ticket list for context (what
+Brief it with the report file paths from step 3 (each file's first heading names its axis and skill
+or range), plus the epic's ticket list for context (what
 already shipped, what the epic was for), as the digest paths, and the `deviations.md` path. Tell it
 to answer "already covered by a fix ticket?" from the late-ticket list in `deviations.md`, not by
 searching tickets. Also give
@@ -213,18 +225,21 @@ re-run searches the reviewers already ran. Ask it to:
   authored?": yes means gx tooling). Never write the word `project` as the target. Group deferred findings that name the same fix;
   a group counts as one problem, so it files as one follow-up.
 
-The consultant only advises: it must not edit anything. Its output is the input to steps 6 and 7.
+The consultant only advises: it is read-only except for its own file, at a scratchpad path you give
+it. It writes its result there with a file write (Write), under `###` or deeper headings, and replies
+with that path plus verdict lines (one per finding: id, verdict, short title), not the result. That
+file is the input to steps 5 to 7.
 
 ## 5. Turn approved findings into tickets
 
-File the findings the consultant approved into the current epic, as children of this ticket. Read and
+Read the consultant file. File the findings the consultant approved into the current epic, as children of this ticket. Read and
 follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
 
 If the consultant approved zero findings, skip this step entirely; there's nothing to publish.
 
 ## 6. File deferred findings as follow-ups
 
-For each deferred group, call the `gx-follow-up` skill, `unattended`, passing the consultant's target
+For each deferred group in the consultant file, call the `gx-follow-up` skill, `unattended`, passing the consultant's target
 and category unchanged, and the group as the finding. Never replace them with another project (not
 `gx`, not this epic's project). If the target is not a registered project, leave it out so
 `gx-follow-up` applies its own routing test. Its Source names this epic and this code-review ticket's
@@ -235,14 +250,18 @@ If the consultant deferred zero findings, skip this step.
 
 ## 7. Close out
 
-- Write the ticket body (append under the existing sections, don't replace them) with three parts:
-  - **Raw findings**, per axis and reviewer skill, verbatim from step 3, with the coverage line
-    `Spec reviewed N of M code-changing tickets`. Next to it, record every diff file a reviewer
-    listed under `Not read:`, with that reviewer's name (or `none`), so a partial review never
-    reads as a full one. A report with no `Not read:` line counts as unknown: record that too.
-  - **Consultant triage**, verbatim from step 4.
-  - **Final disposition** of each finding: the fix ticket it became; for a deferred finding, the
-    follow-up it became, was appended to, or was dropped against; or why it was rejected.
+- Write the ticket body (append under the existing sections, don't replace them) with three parts.
+  Put a file on the ticket unchanged: `gx tickets section <addr> <heading>` with
+  `--append - < <file>`, one call per file, one after another.
+  - **Raw findings**: append each report file from step 3. Then write a scratch file (file write)
+    and append it too. It holds `### Coverage`, the line `Spec reviewed N of M code-changing tickets`,
+    every diff file a reviewer listed under `Not read:`, with that reviewer's name (or `none`), so a
+    partial review never reads as a full one, and a size-gate skip. A reply with no `Not read:` line
+    counts as unknown: record that too.
+  - **Consultant triage**: append the consultant file from step 4.
+  - **Final disposition**: write it yourself. For each finding: the fix ticket it became; for a
+    deferred finding, the follow-up it became, was appended to, or was dropped against; or why it was
+    rejected.
 - Append your entry to `## Iteration summaries`
   ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):
   `gx tickets summary add <addr> --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`.

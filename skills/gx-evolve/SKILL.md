@@ -25,9 +25,17 @@ Follow-ups format (the one place it lives); don't restate it here.
 
 ## 2. Run the inputs verb yourself
 
-Run `gx evolve inputs <epic>` directly in this session. It prints the per-ticket flag table and the
-directory holding one text digest per session. Never read transcripts or raw JSONL in the main
-session; only subagents read digests, and only for tickets you pick in step 3.
+Run `gx evolve inputs <epic>` directly in this session, and save its output fenced in a new report
+directory `<dir>` in your scratchpad:
+
+```sh
+{ echo '```text'; gx evolve inputs <epic>; echo '```'; } | tee <dir>/inputs.md
+```
+
+It prints the per-ticket flag table, a `### Launch rows` block and the directory holding one text
+digest per session. The pipeline hides a failed exit code, so check that the table is there. Never
+read transcripts or raw JSONL in the main session; only subagents read digests, and only for tickets
+you pick in step 3.
 
 A session reported `missing` is a gap, not a clean run — say so in the finding or the table.
 
@@ -48,13 +56,17 @@ Pick tickets from the flag table. A ticket with no flags is **never** read.
   that wrote it.
 
 Start every subagent in one turn, one per picked ticket, then wait for all of them (`general-purpose`, model from `gx agent model worker`,
-foreground; a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, and the digest paths for its sessions. Brief:
+foreground; a second word is its `reasoning_effort`, see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Each gets the ticket id, its flag row, the digest paths for its sessions, and its own report
+path in `<dir>`. It writes its report there with a file write (Write). The report starts with
+`### <ticket id>` and uses `###` or deeper headings only, so it cannot break the ticket's `##`
+sections. Brief:
 "Read these digests. Report what in the tooling or process cost time, tokens or correctness —
 prompts, skills, agent docs, gx/ralph-loop behaviour — each with a quoted line or ticket id as
 evidence. Also list loud or hand-built shell commands: one that printed far more output than the
 agent used, or a long pipeline built by hand again and again (`| rg`, `| tail`, `2>&1 | ...`).
 Quote the command and say what the agent was looking for. Ignore project-code quality. Under 500
-words."
+words. Write this to your report file. Reply with the report path plus a line
+`Not read: <digests, or none>`, not the report."
 
 A loud or hand-built command seen in more than one session is a finding: its suggested fix is a
 `gx brief` helper that prints only what the agent was looking for (category `idea`).
@@ -108,9 +120,11 @@ Both go through triage (step 5) and are filed through [gx-follow-up](../gx-follo
 
 ## 4. Join by symptom
 
-Group the subagent reports by symptom across tickets: one cause seen in five tickets is one finding
-listing all five. Keep the evidence verbatim. Add a plain table row (ticket, flags, "not read: past
-cap") for every flagged ticket you did not deep-read, so nothing flagged disappears.
+Read the report files and group them by symptom across tickets: one cause seen in five tickets is one
+finding listing all five. Write the joined list once, to `joined.md` in `<dir>` (file write): each
+finding's id, ticket ids, quoted evidence and fix. It also holds the check rows, the launch rows, the
+verify-part findings, the map flags and a plain table row (ticket, flags, "not read: past cap") for
+every flagged ticket you did not deep-read, so nothing flagged disappears.
 
 ### Map flags
 
@@ -125,14 +139,17 @@ review finding changed stories or scope. Report each flag as a finding. Read its
 Start **one** fresh-context, read-only subagent on the model from `gx agent model strongest` (as in gx-code-review). Brief it
 with:
 
-- The joined findings and the table rows from step 4.
+- The path of `joined.md` from step 4, and the report paths from step 3.
 - Titles and `## Problem` lines (read with `gx tickets show`) of every ticket in each **target
   follow-ups epic** (`gx:follow-ups`, and `<project>:follow-ups` when the project is not gx), of
   each one's archive (`follow-ups-archived`), and of every open ticket carrying a `category`,
   including follow-ups already moved out of the follow-ups epic.
 
 Ask it to dedupe, apply the bar below, rate impact, and approve or reject each finding with a
-one-line reason. It only advises; it must not edit anything.
+one-line reason. It only advises: it is read-only except for its own file, at a path in `<dir>`. It
+writes its result there with a file write (Write), under `###` or deeper headings, with each approved
+finding's target, `category` and follow-up match. It replies with that path plus verdict lines (one
+per finding: id, verdict, short title), not the result.
 
 **The bar** — a finding is approved only when it has all of:
 
@@ -146,8 +163,8 @@ Zero approved findings is a valid result. Don't pad.
 
 ## 6. File the approved findings
 
-Hand each approved finding to the [gx-follow-up](../gx-follow-up/SKILL.md) skill, **unattended**,
-with:
+Read the consultant file. Hand each approved finding to the
+[gx-follow-up](../gx-follow-up/SKILL.md) skill, **unattended**, with:
 
 - the finding, its evidence and suggested fix; Source names this epic, the ticket addresses, the
   session ids and `gx-evolve`;
@@ -159,9 +176,10 @@ The skill decides the outcome (file, seen again, regression or drop) and prints 
 
 ## 7. Record in your own ticket
 
-Append to the ticket body with `gx tickets section <addr> <heading> -`; don't replace its existing
-sections. No repo file. Write the text to a scratchpad file with Write and pipe it in; never a
-heredoc, never edit the ticket file by path.
+Append to the ticket body with `gx tickets section <addr> <heading>` and `--append - < <file>`, one
+call per file, one after another; don't replace its existing sections. No repo file; never a heredoc,
+never edit the ticket file by path. Put the files from `<dir>` on the ticket unchanged. Write
+**Result** and **Final disposition** yourself, to a scratchpad file with a file write (Write).
 
 - **Result** — never empty. It is the one message a person reads, so it has a fixed, short shape
   (detail belongs in the other sections):
@@ -177,9 +195,9 @@ heredoc, never edit the ticket file by path.
      deep-read cap and re-run", or "nothing to do" when nothing was filed.
 
   For a clean epic, say so and why (e.g. "no ticket flagged").
-- **Flag table** — the step 2 table.
-- **Raw findings** — the subagent reports, verbatim, per ticket.
-- **Consultant triage** — verbatim from step 5.
+- **Flag table** — append `inputs.md` from step 2.
+- **Raw findings** — append each report file from step 3.
+- **Consultant triage** — append the consultant file from step 5.
 - **Final disposition** — per finding: which follow-up it became, which it was appended to, which
   archived ticket it was dropped against, or why it was not filed (with its triage id).
 
