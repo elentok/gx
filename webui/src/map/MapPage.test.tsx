@@ -2,19 +2,22 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { EpicDetail, SessionInfo } from "../generated/server"
+import type { EpicDetail, EpicListRow, SessionInfo } from "../generated/server"
 import { appRoutes, type RouteFetchers } from "../routes"
 import { renderThemed } from "../ui/render"
 
-const unarchive = vi.hoisted(() => vi.fn())
-// The stub sits at the POST that Unarchive makes.
+const { archive, unarchive } = vi.hoisted(() => ({ archive: vi.fn(), unarchive: vi.fn() }))
+// The stub sits at the POST that Archive and Unarchive make.
 vi.mock("../design/open", async (orig) => ({
   ...(await orig<object>()),
-  postTargetsTo: (_path: string, body: { targets: string[] }) => unarchive(body.targets),
+  postTargetsTo: (path: string, body: { targets: string[]; dry_run?: boolean }) =>
+    path === "/v1/epics/archive" ? archive(body) : unarchive(body.targets),
 }))
 
 afterEach(() => {
   cleanup()
+  window.location.hash = ""
+  archive.mockReset()
   unarchive.mockReset()
   vi.unstubAllGlobals()
   sessionStorage.clear()
@@ -70,6 +73,7 @@ function render(
   path: string,
   answers: { live?: Answer; archived?: Answer },
   sessions: SessionInfo[] = [],
+  epics: EpicListRow[] = [],
 ) {
   let state = {
     snapshot: { sessions, pending: [] },
@@ -103,7 +107,7 @@ function render(
   }))
   const router = createMemoryRouter(
     appRoutes({
-      epicList: async () => ({ epics: [], follow_ups: [] }),
+      epicList: async () => ({ epics, follow_ups: [] }),
       epic: fetcher("live"),
       archivedEpic: fetcher("archived"),
       mapImages,
@@ -187,6 +191,64 @@ test("the archived menu holds Unarchive and Copy ID, and Unarchive opens the act
   fireEvent.click(screen.getByRole("menuitem", { name: "Unarchive" }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/e/demo:m-2"))
   expect(unarchive).toHaveBeenCalledWith(["demo:m"])
+})
+
+// The menu offers Archive only for an epic the list places in a workspace.
+const listed = [{ addresses: ["demo:m"], workspace: "Default" } as EpicListRow]
+
+/** Confirms Archive in the live menu and holds the real POST until the returned `finish` runs. */
+async function confirmArchive(newAddress: string) {
+  const results = [{ target: "demo:m", status: "done", new_address: newAddress }]
+  let finish = () => {}
+  archive.mockImplementation((body: { dry_run?: boolean }) =>
+    body.dry_run
+      ? Promise.resolve(results)
+      : new Promise((resolve) => (finish = () => resolve(results))),
+  )
+  // The memory router leaves the window's URL alone; the app's hash router moves it.
+  window.location.hash = "/map/demo:m"
+  await openMenu()
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Archive" }))
+  const dialog = await screen.findByRole("alertdialog")
+  const confirm = within(dialog).getByRole("button", { name: /^Archive/ })
+  await waitFor(() => expect(confirm.hasAttribute("disabled")).toBe(false))
+  fireEvent.click(confirm)
+  await waitFor(() => expect(archive).toHaveBeenCalledTimes(2))
+  return () => act(async () => finish())
+}
+
+test("Archive on a live map shows the new archive entry", async () => {
+  const answers: { live: Answer; archived?: Answer } = { live: map() }
+  const { router } = render("/map/demo:m", answers, [], listed)
+  const finish = await confirmArchive("demo:m-2")
+  expect(router.state.location.pathname).toBe("/map/demo:m")
+  answers.archived = map({ map: { address: "demo:m-2", archived: true } })
+  await finish()
+  await waitFor(() => expect(router.state.location.pathname).toBe("/archive-map/demo:m-2"))
+  expect(router.state.historyAction).toBe("REPLACE")
+})
+
+test("Archive shows the new entry after the page already fell back to the old one", async () => {
+  const answers: { live: Answer; archived?: Answer } = { live: map() }
+  const { router, publish } = render("/map/demo:m", answers, [], listed)
+  const finish = await confirmArchive("demo:m-2")
+  answers.live = "not-found"
+  answers.archived = map({ map: { address: "demo:m", archived: true } })
+  publish("demo:m")
+  await waitFor(() => expect(router.state.location.pathname).toBe("/archive-map/demo:m"))
+  window.location.hash = "/archive-map/demo:m"
+  await finish()
+  await waitFor(() => expect(router.state.location.pathname).toBe("/archive-map/demo:m-2"))
+})
+
+test("a person who left the map stays there when Archive returns", async () => {
+  const { router } = render("/map/demo:m", { live: map() }, [], listed)
+  const finish = await confirmArchive("demo:m-3")
+  await act(() => router.navigate("/epics"))
+  window.location.hash = "/epics"
+  await finish()
+  expect(await screen.findByText("Archived m-3")).toBeTruthy()
+  expect(router.state.location.pathname).toBe("/epics")
 })
 
 test.each([

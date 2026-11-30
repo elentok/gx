@@ -8,6 +8,7 @@ import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { useWide } from "../useWide"
 import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { useEntityActions } from "../workspaces/itemActions"
+import type { ItemWriters } from "../workspaces/itemWriters"
 import { postDeleteDesign, type DeleteDesign, type OpenFlow, type StopSession } from "./open"
 import { agentSection, liveSessionEntries } from "./SessionControls"
 
@@ -16,6 +17,7 @@ export interface DesignMenuWriters {
   open?: OpenFlow
   stop?: StopSession
   remove?: DeleteDesign
+  archive?: ItemWriters["archive"]
 }
 
 /**
@@ -85,6 +87,7 @@ export function DesignPageMenu({
         // An absent writer must stay absent: an undefined value would hide the default.
         ...(writers.open && { openDesign: writers.open }),
         ...(writers.stop && { stop: writers.stop }),
+        ...(writers.archive && { archive: writers.archive }),
         deleteDesign: async (body) => {
           const res = await (writers.remove ?? postDeleteDesign)(body)
           if (!res.refused) navigate("/epics")

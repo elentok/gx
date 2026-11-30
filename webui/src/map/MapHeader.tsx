@@ -8,12 +8,13 @@ import { designSession, liveSessions } from "../design/view"
 import { ActionRow, useEpicActions } from "../epic/EpicPage"
 import { useEpicList, type FetchEpicList } from "../epics/list"
 import type { EpicDetail } from "../generated/server"
-import { archiveHref, epicHref } from "../hrefs"
+import { archiveHref, epicHref, mapHref, routePath } from "../hrefs"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { slugOf } from "../slug"
 import { Button } from "../ui/button/Button"
 import { useWide } from "../useWide"
+import { postArchive } from "../workspaces/itemWriters"
 
 /** Registry ids neither Map page menu lists. */
 const HIDDEN_ACTIONS = ["view-map"]
@@ -36,6 +37,16 @@ export function LiveMapHeader({
   const { list } = useEpicList(fetchList, conn)
   const live = liveSessions(address, sessions)
   useRefetchOnLive(live, refetch)
+  const navigate = useNavigate()
+  // The new entry can have a suffixed address, while the old address may name an older archived map.
+  const archive = async (epic: string, opts: Parameters<typeof postArchive>[1]) => {
+    const res = await postArchive(epic, opts)
+    // The window's URL, not this render's: a server event can unmount this header before the answer.
+    const onThisMap = [mapHref(address), mapHref(address, true)].includes(window.location.hash)
+    if (!opts.dryRun && !res.refused && res.new_address && onThisMap)
+      navigate(routePath(mapHref(res.new_address, true)), { replace: true })
+    return res
+  }
   return (
     <MapHeader
       address={address}
@@ -51,7 +62,7 @@ export function LiveMapHeader({
           shown={designSession(address, sessions)}
           live={live}
           onSelect={() => {}}
-          writers={{}}
+          writers={{ archive }}
           noChat
           hide={HIDDEN_ACTIONS}
         />
