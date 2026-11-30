@@ -53,6 +53,10 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
 
 Section names are free. The part writes its results under `## Results` (step 4).
 
+**Part limit.** A verify part holds at most 45K tokens: the part base plus its items. This includes
+every part you open by hand (cap-stop leftovers, corrected checks, next round). Split the stories
+into more parts to stay under it. One story that is over the limit alone gets its own part.
+
 ## 1. Read the round and the inputs
 
 - The epic slug is the middle part of the ticket address. Read the ticket with
@@ -311,7 +315,7 @@ gets a row too, labelled `Mock <state> <width>`. Columns:
 
 **Cap-stop leftovers.** For the unchecked stories (never the `needs human` ones), open extra parts
 plus a collect ticket (the first one when you are a lone ticket) that names them in `blocked_by`, all
-with the same `Round: N`.
+with the same `Round: N`. Each extra part keeps the [part limit](#the-verify-part-body).
 
 - A story left unchecked for the second time in a round gets a solo extra part (one story).
 - If that solo part also stops at the cap, mark the story `fail`, "too large for one session",
@@ -323,7 +327,7 @@ it like a finding, one of two ways, and name the choice in its table row:
 
 - Correct the check. Open an extra part with a collect ticket, as for cap-stop leftovers, or use the
   next round if one opens anyway. The part carries the corrected check text in place of the
-  Verification entry.
+  Verification entry, within the [part limit](#the-verify-part-body).
 - Accept it as `unchecked`, with the reason in the table and in the `### Summary`.
 
 In both cases no new part repeats the same wording.
@@ -367,7 +371,8 @@ part. Its stories stay `unchecked`, with the reason in the table and in the `###
 - Open next-round parts in the format of [The verify part body](#the-verify-part-body), covering the
   failed and unchecked stories (not the blocked ones, the `needs human` ones, nor the ones accepted
   as `unchecked`) plus every passed story you expect a fix to touch, judged from the finding. Each
-  story carries its finding and fix ticket. Each part names its fix tickets in `blocked_by`.
+  story carries its finding and fix ticket. Each part names its fix tickets in `blocked_by`. Split
+  them into as many parts as the [part limit](#the-verify-part-body) needs.
 - Also open a new collect ticket, `Round: N+1`, that names the new parts in `blocked_by`. gx copies
   your table into it (see "Opening tickets").
 
@@ -395,8 +400,8 @@ the stories still failing or needing a recheck. End your turn. Do not report `fi
   edge. Pass `--allow-file-overlap` only for overlaps that cannot conflict, such as separate rows of
   an index file.
 - Every ticket you open is your child. Nothing about it is recorded on this ticket.
-- Each gets `expected_context_window`: the sum of its per-story estimates plus the base (parts), or
-  the collect estimate (collect tickets).
+- Each gets `expected_context_window`: the sum of its per-story estimates plus the base (parts, at or
+  under the [part limit](#the-verify-part-body)), or the collect estimate (collect tickets).
 - Every collect ticket you open gets a copy of `## Out of Scope`: from your own ticket, or for a
   lone ticket without one, from the spec.
 - Write your own final `## Table` before you open a collect ticket. When you add a `--type verify`

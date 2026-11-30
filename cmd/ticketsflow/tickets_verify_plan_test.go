@@ -21,7 +21,7 @@ const verifySpec = "## User Stories\n\n" +
 	"## Out of Scope\n\n- Nothing {{here}}.\n\n## Further Notes\n\nx\n"
 
 const (
-	smallPlan = "scenario: demo\nstories:\n  - story: 1\n    cli_checks: 1\n  - story: 2\n    web_flows: 1\n    mock_states: [calm]\n  - story: 3\n    go_tests: 1\n"
+	smallPlan = "scenario: demo\nstories:\n  - story: 1\n    cli_checks: 1\n  - story: 2\n    mock_states: [calm]\n  - story: 3\n    skill_quotes: 1\n"
 	bigPlan   = "scenario: demo\nstories:\n  - story: 1\n    web_flows: 8\n  - story: 2\n    web_flows: 8\n  - story: 3\n    web_flows: 8\n"
 )
 
@@ -50,7 +50,7 @@ func TestVerifyPlan_TablePrintsEstimates(t *testing.T) {
 		t.Fatalf("--table: %v", err)
 	}
 	wantLines(t, out, "web flow", "10K", "CLI check", "3K", "Go test run", "4K", "skill quote", "2K",
-		"mock state", "14K", "part base", "25K", "collect estimate", "35K + 3.5K/part", "split limit", "60K")
+		"mock state", "14K", "part base", "25K", "collect estimate", "35K + 3.5K/part", "split limit", "45K")
 }
 
 func TestVerifyPlan_PrintsEntries(t *testing.T) {

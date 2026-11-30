@@ -6,7 +6,8 @@ quote) and its mock states by name, plus the fixture scenario. gx does the estim
 
 `gx tickets verify-plan` reads the spec at `docs/specs/<name>.md`, copies each story's Verification
 entry and Mock states line word for word, packs the parts, and appends the verify entries and their
-body files to the publish manifest.
+body files to the publish manifest. A part is packed to at most 45K tokens, not the 60K of an
+implement ticket.
 
 gx gives one lone `verify` entry when every story fits one part. Otherwise it gives top-level
 `verify-part-N` entries and one `verify-collect` entry blocked by every part. The body formats

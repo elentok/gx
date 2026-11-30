@@ -98,7 +98,7 @@ func partTokens(stories []PlanStory) int {
 }
 
 // PackVerifyPlan packs stories greedily, in story order, into parts at or
-// under SplitLimitTokens. Stories sharing a group stay together unless the
+// under VerifySplitLimitTokens. Stories sharing a group stay together unless the
 // group alone is over the limit; a lone story over the limit gets its own part
 // with a note. One part gives a lone `verify` entry; more give `verify-part-N`
 // entries plus a `verify-collect` blocked by all of them.
@@ -112,13 +112,13 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 		}
 	}
 	place := func(unit []PlanStory) {
-		if len(cur) > 0 && partTokens(append(slices.Clone(cur), unit...)) > SplitLimitTokens {
+		if len(cur) > 0 && partTokens(append(slices.Clone(cur), unit...)) > VerifySplitLimitTokens {
 			flush()
 		}
 		cur = append(cur, unit...)
 	}
 	for _, unit := range groupUnits(plan.Stories) {
-		if len(unit) > 1 && partTokens(unit) > SplitLimitTokens {
+		if len(unit) > 1 && partTokens(unit) > VerifySplitLimitTokens {
 			for _, s := range unit {
 				place([]PlanStory{s})
 			}
@@ -137,9 +137,9 @@ func PackVerifyPlan(plan VerifyPlan) []VerifyEntry {
 		if len(parts) > 1 {
 			e.Role, e.Slug = RolePart, fmt.Sprintf("verify-part-%d", i+1)
 		}
-		if len(p) == 1 && e.ExpectedContextWindow > SplitLimitTokens {
+		if len(p) == 1 && e.ExpectedContextWindow > VerifySplitLimitTokens {
 			e.Note = fmt.Sprintf("over budget: story %d alone needs %d tokens, limit %d",
-				p[0].Story, e.ExpectedContextWindow, SplitLimitTokens)
+				p[0].Story, e.ExpectedContextWindow, VerifySplitLimitTokens)
 		}
 		out = append(out, e)
 	}
@@ -195,7 +195,7 @@ func WriteEstimateTable(w io.Writer) {
 		{"skill quote", SkillQuoteTokens, ""},
 		{"mock state", MockStateTokens, ""},
 		{"part base", VerifyPartBaseTokens, collectLine},
-		{"split limit", SplitLimitTokens, ""},
+		{"split limit", VerifySplitLimitTokens, ""},
 	}
 	for _, r := range rows {
 		fmt.Fprintf(w, "%-18s %dK\n%s", r.name, r.tokens/1000, r.after)

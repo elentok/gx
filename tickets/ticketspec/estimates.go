@@ -2,13 +2,18 @@ package ticketspec
 
 import "github.com/elentok/gx/tickets"
 
-// SplitLimitTokens is the most work one ticket should hold. It is an
+// SplitLimitTokens is the most work one implement ticket should hold. It is an
 // experiment: retune it after 2 or 3 epics.
 const SplitLimitTokens = 60_000
 
+// VerifySplitLimitTokens is the most work one verify part should hold. It is
+// below SplitLimitTokens because a verify session cannot fork: it is stopped at
+// the context cap and leaves the rest to new tickets.
+const VerifySplitLimitTokens = 45_000
+
 // Per-item estimates for a verify part. A part's expected tokens are
 // VerifyPartBaseTokens plus its items; verify-plan packs parts under
-// SplitLimitTokens. The ensure-verify stub window is a separate value.
+// VerifySplitLimitTokens. The ensure-verify stub window is a separate value.
 const (
 	WebFlowTokens        = 10_000
 	CLICheckTokens       = 3_000

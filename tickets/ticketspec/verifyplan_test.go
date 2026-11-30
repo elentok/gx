@@ -39,23 +39,25 @@ func TestVerifyPlan_PackSetsEntryRoles(t *testing.T) {
 	}
 }
 
-func TestVerifyPlan_PackSmallStoriesFitOnePart(t *testing.T) {
+func TestVerifyPlan_PackStoriesAtTheLimitFitOnePart(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), story(2, "", 1), story(3, "", 1)}})
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), story(2, "", 1)}})
 	if got := slugs(es); !slices.Equal(got, []string{"verify"}) {
 		t.Fatalf("slugs = %v, want [verify]", got)
 	}
-	if want := VerifyPartBaseTokens + 3*WebFlowTokens; es[0].ExpectedContextWindow != want {
-		t.Errorf("window = %d, want %d", es[0].ExpectedContextWindow, want)
+	if got := es[0].ExpectedContextWindow; got != 45_000 {
+		t.Errorf("window = %d, want 45000", got)
 	}
-	if len(es[0].BlockedBy) != 0 || !slices.Equal(es[0].Stories, []int{1, 2, 3}) {
+	if len(es[0].BlockedBy) != 0 || !slices.Equal(es[0].Stories, []int{1, 2}) || es[0].Note != "" {
 		t.Errorf("entry = %+v", es[0])
 	}
 }
 
 func TestVerifyPlan_PackOverLimitGivesPartsAndCollect(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 7), story(2, "", 1)}})
+	over := story(2, "", 1)
+	over.CLIChecks = 1 // 48K together: over the part limit, under the implement one
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), over}})
 	if got := slugs(es); !slices.Equal(got, []string{"verify-part-1", "verify-part-2", "verify-collect"}) {
 		t.Fatalf("slugs = %v", got)
 	}
@@ -99,7 +101,7 @@ func TestVerifyPlan_PackSharedGroupStaysTogether(t *testing.T) {
 
 func TestVerifyPlan_PackGroupOverLimitSplits(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "a", 2), story(2, "a", 2)}})
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "a", 1), story(2, "a", 2)}})
 	if got := slugs(es); !slices.Equal(got, []string{"verify-part-1", "verify-part-2", "verify-collect"}) {
 		t.Fatalf("slugs = %v", got)
 	}
@@ -110,7 +112,7 @@ func TestVerifyPlan_PackGroupOverLimitSplits(t *testing.T) {
 
 func TestVerifyPlan_PackSingleStoryOverLimitOwnPartWithNote(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), story(2, "", 9)}})
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 1), story(2, "", 3)}})
 	if es[0].Note != "" {
 		t.Errorf("part 1 note = %q", es[0].Note)
 	}
@@ -121,9 +123,9 @@ func TestVerifyPlan_PackSingleStoryOverLimitOwnPartWithNote(t *testing.T) {
 
 func TestVerifyPlan_PackSharedMockStateCountsOnce(t *testing.T) {
 	t.Parallel()
-	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 0, "s"), story(2, "", 0, "s", "t")}})
-	if want := VerifyPartBaseTokens + 2*MockStateTokens; es[0].ExpectedContextWindow != want {
-		t.Errorf("window = %d, want %d", es[0].ExpectedContextWindow, want)
+	es := PackVerifyPlan(VerifyPlan{Stories: []PlanStory{story(1, "", 0, "s"), story(2, "", 0, "s")}})
+	if want := VerifyPartBaseTokens + MockStateTokens; len(es) != 1 || es[0].ExpectedContextWindow != want {
+		t.Errorf("entries = %+v, want one with window %d", es, want)
 	}
 }
 

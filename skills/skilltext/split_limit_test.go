@@ -154,19 +154,27 @@ func TestToTicketsSeamReach(t *testing.T) {
 	}
 }
 
-// The split limit lives in two places: the skill text and the Go constant.
-// This test keeps them equal.
+// Each split limit lives in two places: the skill text and the Go constant.
+// These tests keep them equal.
 func TestToTicketsSplitLimit(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	m := regexp.MustCompile(`more than (\d+)K tokens`).FindStringSubmatch(text)
+	checkSplitLimit(t, "gx-to-tickets/SKILL.md", `more than (\d+)K tokens`, ticketspec.SplitLimitTokens)
+}
+
+func TestVerifyEpicSplitLimit(t *testing.T) {
+	checkSplitLimit(t, "gx-verify-epic/SKILL.md", `at most (\d+)K tokens`, ticketspec.VerifySplitLimitTokens)
+}
+
+func checkSplitLimit(t *testing.T, path, pattern string, want int) {
+	t.Helper()
+	m := regexp.MustCompile(pattern).FindStringSubmatch(normalizeSpace(readFile(t, path)))
 	if m == nil {
-		t.Fatal("gx-to-tickets/SKILL.md has no \"more than <N>K tokens\" split limit")
+		t.Fatalf("%s has no split limit matching %q", path, pattern)
 	}
 	k, err := strconv.Atoi(m[1])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := k * 1000; got != ticketspec.SplitLimitTokens {
-		t.Errorf("skill says %dK, ticketspec.SplitLimitTokens is %d", k, ticketspec.SplitLimitTokens)
+	if got := k * 1000; got != want {
+		t.Errorf("%s says %dK, the ticketspec limit is %d", path, k, want)
 	}
 }
