@@ -225,8 +225,13 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
       <ChakraMenu.Positioner>
         <ChakraMenu.Content
           // Zag focuses the content a frame after a pointer move and never cancels it. When that frame is late, the
-          // menu is already closing: focus would move into it and drop to the body as it unmounts.
-          inert={!open}
+          // menu is already closing: focus would drop to the body as it unmounts, so a field gets it back.
+          // A trigger does not: Chrome would draw its focus ring after a mouse pick. `inert` draws it too.
+          onFocus={(e) => {
+            if (open || e.target !== e.currentTarget) return
+            const from = e.relatedTarget as HTMLElement | null
+            if (from?.dataset.part !== "trigger") from?.focus()
+          }}
           data-mock-part="menu"
           bg="surface.raised"
           borderWidth="1px"
