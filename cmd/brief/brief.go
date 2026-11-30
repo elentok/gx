@@ -3,6 +3,7 @@
 package brief
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -41,8 +42,26 @@ func DefaultDeps() Deps { return Deps{} }
 
 const goCleanCache = "go-clean-cache"
 
-// baseTools are the tools that take --base.
-var baseTools = []string{"go-test", "vitest", "playwright"}
+// baseUsage names the tools that take --base.
+func baseUsage() string {
+	var names []string
+	for _, name := range brief.ToolNames() {
+		if tool, _ := brief.ToolByName(name); isBaseRunner(tool) {
+			names = append(names, name)
+		}
+	}
+	// playwright stays last: the order the message has always had.
+	slices.SortStableFunc(names, func(a, b string) int {
+		return cmp.Compare(strings.Count(a, "playwright"), strings.Count(b, "playwright"))
+	})
+	last := len(names) - 1
+	return "--base works only with " + strings.Join(names[:last], ", ") + " and " + names[last]
+}
+
+func isBaseRunner(tool brief.Tool) bool {
+	_, ok := tool.(brief.BaseRunner)
+	return ok
+}
 
 // resolveDir turns the -C value into the directory a tool runs in: cwd when
 // empty, otherwise the value made absolute.
@@ -276,8 +295,9 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		return briefUsageError(c, "put -C before the tool: gx brief -C <dir> "+args[0])
 	}
 	toolArgs, baseRef, onBase := extractFlag(args[1:], "--base")
-	if onBase && !slices.Contains(baseTools, args[0]) {
-		return briefUsageError(c, "--base works only with go-test, vitest and playwright")
+	runner, canBase := tool.(brief.BaseRunner)
+	if onBase && !canBase {
+		return briefUsageError(c, baseUsage())
 	}
 	if onBase && baseRef == "" {
 		return briefUsageError(c, "--base needs a ref")
@@ -334,9 +354,9 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 	switch {
 	case against:
 		o.Against = true
-		code = runOnBase(d, tool, o, againstRef, rep)
+		code = runOnBase(d, runner, o, againstRef, rep)
 	case onBase:
-		code = runOnBase(d, tool, o, baseRef, rep)
+		code = runOnBase(d, runner, o, baseRef, rep)
 	case rep.n > 0:
 		code, _ = brief.Repeat(tool, o, rep.n, rep.parallel)
 	default:

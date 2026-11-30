@@ -564,6 +564,30 @@ func (Playwright) SplitTestName(name string) (string, string) {
 	return splitByRe(nodeTestNameRe, name)
 }
 
+const playwrightFileMarker = ".e2e."
+
+// The web UI is built here, not left to Plan, so that a signal ends the build.
+func (Playwright) prepareBase(o Options) error {
+	dir, _ := playwrightRunDir(o.Dir, o.Args)
+	if err := installDeps(dir, o); err != nil {
+		return err
+	}
+	return buildMissingDist(o.Env, dir, o.Stop)
+}
+
+func (Playwright) MissingOnBase(callerDir, baseDir string, args []string) ([]string, bool) {
+	callerDir, _ = playwrightRunDir(callerDir, args)
+	baseDir, _ = playwrightRunDir(baseDir, args)
+	// A playwright file may be named relative to the test dir.
+	return missingFiles(callerDir, baseDir, testFileArgs(args, playwrightFileMarker), "", "e2e")
+}
+
+func (Playwright) ArgNames(args []string) []string {
+	return nodeArgNames(args, []string{playwrightFileMarker}, "-g", "--grep")
+}
+
+func (Playwright) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }
+
 // NarrowArgs runs one test. Bare flow numbers become a -g first, then every
 // -g is replaced. The pattern ends at the title with `$` but has no `^`: see
 // flowNumbersToGrep for what -g is matched against.

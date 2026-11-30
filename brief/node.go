@@ -400,6 +400,20 @@ var nodeTestNameRe = regexp.MustCompile(`^(.*?\.[cm]?[jt]sx?)\.(.+)$`)
 
 func (Vitest) SplitTestName(name string) (string, string) { return splitByRe(nodeTestNameRe, name) }
 
+var vitestFileMarkers = []string{".test.", ".spec."}
+
+func (Vitest) prepareBase(o Options) error { return installDeps(o.Dir, o) }
+
+func (Vitest) MissingOnBase(callerDir, baseDir string, args []string) ([]string, bool) {
+	return missingFiles(callerDir, baseDir, testFileArgs(args, vitestFileMarkers...), "")
+}
+
+func (Vitest) ArgNames(args []string) []string {
+	return nodeArgNames(args, vitestFileMarkers, "-t", "--testNamePattern")
+}
+
+func (Vitest) FailedNames(failures []Unit) []string { return nodeFailedNames(failures) }
+
 // Tsc wraps `tsc`.
 type Tsc struct{}
 

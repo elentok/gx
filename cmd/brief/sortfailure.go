@@ -124,7 +124,7 @@ func sortFailure(d Deps, o brief.Options, test, ref string, out io.Writer) int {
 		fmt.Fprintf(out, "brief: %v\n", err)
 		return brief.ExitCantRun
 	}
-	printKnownFollowUps(out, d, o.Dir, testNames(test))
+	printKnownFollowUps(out, d, o.Dir, brief.TestNames(test))
 	branch, err := runTally(o, test)
 	if err != nil {
 		return cantRun(err)

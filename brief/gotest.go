@@ -433,6 +433,39 @@ func (GoTest) RunFilter(args []string) string {
 	return pattern
 }
 
+// A fresh checkout is all go test needs.
+func (GoTest) prepareBase(Options) error { return nil }
+
+// MissingOnBase reports nothing: go test args name packages and tests, not test
+// files.
+func (GoTest) MissingOnBase(string, string, []string) ([]string, bool) { return nil, false }
+
+func (g GoTest) ArgNames(args []string) []string { return TestNames(g.RunFilter(args)) }
+
+func (g GoTest) FailedNames(failures []Unit) []string {
+	var names []string
+	for _, u := range failures {
+		_, test := g.SplitTestName(u.String())
+		names = append(names, TestNames(test)...)
+	}
+	return names
+}
+
+var testNameRe = regexp.MustCompile(`^(Test|Fuzz|Example)\w+$`)
+
+// TestNames reads the top-level test names a -run pattern spells out, such as
+// TestX in `^TestX$` or both names in `^(TestX|TestY)$`.
+func TestNames(pattern string) []string {
+	var names []string
+	for _, alt := range strings.Split(pattern, "|") {
+		top, _, _ := strings.Cut(alt, "/")
+		if name := strings.Trim(top, "^$()"); testNameRe.MatchString(name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
+
 // withRunPattern replaces any -run of the caller with pattern.
 func withRunPattern(args []string, pattern string) []string {
 	rest, tail := splitArgs(args)
