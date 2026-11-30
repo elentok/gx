@@ -637,6 +637,20 @@ func (r *Runner) ResumeIDs(label string) []string {
 	return ids
 }
 
+// StartCwds is the Cwd of each Start attempt of label, in order, failed
+// attempts included.
+func (r *Runner) StartCwds(label string) []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var cwds []string
+	for _, o := range r.starts {
+		if o.Label == label {
+			cwds = append(cwds, o.Cwd)
+		}
+	}
+	return cwds
+}
+
 // Answers returns the answers sent to the latest session started with label,
 // including a stopped one.
 func (r *Runner) Answers(label string) []agentrunner.Answer {

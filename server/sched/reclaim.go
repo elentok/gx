@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -24,6 +25,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -81,9 +83,10 @@ var errHandleMismatch = errors.New("handle mismatch")
 
 // ReclaimRuns takes over every persisted iteration that is still alive: its
 // agent is known to its runner and its worktree exists. It asks nothing, so a
-// restart is invisible to running work. A dead agent that left nothing behind
-// is reopened; any other handle that no longer matches is paused and left out
-// of the registry.
+// restart is invisible to running work. A dead agent with an open question
+// leaves its ticket paused on it; else one that left nothing behind is
+// reopened. Any other handle that no longer matches is paused. None of these
+// enter the registry.
 func (r *Reclaimer) ReclaimRuns() {
 	for _, t := range r.saved {
 		err := r.reclaim(t)
@@ -131,9 +134,9 @@ func (r *Reclaimer) pauseUnreclaimed(t runs.TrackedRun, cause error) {
 
 // reclaimNative takes over an iteration of a native runner (headless or pty): a
 // live agent keeps running on the adopted session, a finished one merges as if
-// it had just finished, and one that died with the server down is reopened when
-// it left nothing behind, else pauses stuck with its dir kept. A live agent
-// that was waiting for an answer stays waiting and unsettled.
+// it had just finished, and one that died with the server down is settled by
+// settleGone, else pauses stuck with its dir kept. A live agent that was waiting
+// for an answer stays waiting and unsettled.
 func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) error {
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
 	if err != nil {
@@ -152,7 +155,7 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		return r.stopLaunching(t, runner, session, "finished")
 	}
 	if verdict == nativerunner.VerdictDied {
-		if reopened, err := r.reopenEmptyClaim(t); err != nil || reopened {
+		if settled, err := r.settleGone(t); err != nil || settled {
 			return err
 		}
 		// A block report with work left behind settles below, whose pause names it.
@@ -209,13 +212,13 @@ func (r *Reclaimer) holdIfRateLimited(runner agentrunner.Runner, t runs.TrackedR
 // reclaim goes through the runner that started t, whatever runner is
 // configured now: a pty run under a headless server is still pty's. An
 // unavailable runner can't say whether the agent is gone, so only an agent
-// the runner reports gone is ever reopened.
+// the runner reports gone is ever settled as gone.
 func (r *Reclaimer) reclaim(t runs.TrackedRun) error {
 	name := t.Runner
 	runner := r.host.RunnerFor(t.Run)
 	if runner == nil {
 		// A runner that cannot be built means the agent is gone.
-		if reopened, err := r.reopenEmptyClaim(t); err != nil || reopened {
+		if settled, err := r.settleGone(t); err != nil || settled {
 			return err
 		}
 		label := runs.RunnerLabel(name)
@@ -228,16 +231,59 @@ func (r *Reclaimer) reclaim(t runs.TrackedRun) error {
 }
 
 // stopLaunching closes the agent of a launch the server died in, which is
-// waiting rather than working, so it may never have been prompted; then the
-// claim reopens if it is empty.
+// waiting rather than working, so it may never have been prompted; then
+// settleGone takes the claim.
 func (r *Reclaimer) stopLaunching(t runs.TrackedRun, runner agentrunner.Runner, session agentrunner.Session, status string) error {
 	if err := runner.Stop(session); err != nil {
 		return fmt.Errorf("stop launching agent: %w", err)
 	}
-	if reopened, err := r.reopenEmptyClaim(t); err != nil || reopened {
+	if settled, err := r.settleGone(t); err != nil || settled {
 		return err
 	}
 	return fmt.Errorf("%w: launching agent %s", errHandleMismatch, status)
+}
+
+// settleGone settles the ticket of a gone agent that needs no failure pause: one
+// with an open question waits for its answer, whatever the agent left, and an
+// empty claim reopens. It reports false when the caller must pause the ticket.
+func (r *Reclaimer) settleGone(t runs.TrackedRun) (bool, error) {
+	if kept, err := r.keepOpenQuestion(t); err != nil || kept {
+		return kept, err
+	}
+	return r.reopenEmptyClaim(t)
+}
+
+// keepOpenQuestion leaves a ticket with an open question paused on it, worktree
+// and branch kept for the launch after the answer. A still-claimed ticket gets
+// the question's pause. It reports false when no question holds the ticket.
+func (r *Reclaimer) keepOpenQuestion(t runs.TrackedRun) (bool, error) {
+	log, err := ticketlog.ReadLog(t.TicketPath)
+	if err != nil {
+		return false, err
+	}
+	q := ticketlog.OpenQuestion(log)
+	if q == nil {
+		return false, nil
+	}
+	ticket, err := schema.ParseTicket(t.TicketPath)
+	if err != nil {
+		return false, err
+	}
+	if ticket.Status != schema.StatusClaimed {
+		return ticket.PausedClass() != "", nil
+	}
+	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
+	if err != nil {
+		return false, err
+	}
+	dir, err := r.host.ProjectDir(addr.Project)
+	if err != nil {
+		return false, err
+	}
+	// An agent's question carries no kind.
+	kind := cmp.Or(events.Kind(q.PauseKind), events.SelfReported)
+	reason := "agent gone with a question open: " + q.Summary
+	return true, r.host.Pause(dir, addr, t.TicketPath, kind, reason, t.Run)
 }
 
 // Resume rebuilds the iteration a persisted handle stands for, whose worktree

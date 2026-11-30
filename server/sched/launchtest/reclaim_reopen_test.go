@@ -23,6 +23,17 @@ import (
 // worktree and ticket.
 func restartDead(t *testing.T, headless bool, work func(t *testing.T, wtPath string)) (string, string, string, string) {
 	t.Helper()
+	_, store, repo, wtPath, ticketPath := restartDeadAfter(t, headless, work, nil)
+	return store, repo, wtPath, ticketPath
+}
+
+// beforeRestart acts on the staged iteration just ahead of the restart.
+type beforeRestart func(t *testing.T, wtPath, ticketPath string)
+
+// restartDeadAfter is restartDead with before run ahead of the restart; it also
+// returns the restarted harness.
+func restartDeadAfter(t *testing.T, headless bool, work func(t *testing.T, wtPath string), before beforeRestart) (*servertest.Harness, string, string, string, string) {
+	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", repo)
@@ -37,8 +48,11 @@ func restartDead(t *testing.T, headless bool, work func(t *testing.T, wtPath str
 		h = servertest.StartWithStore(t, store)
 		wtPath, ticketPath = h.LeavePtyRun(t, store, repo, epicA01, false, func(p string) { work(t, p) })
 	}
+	if before != nil {
+		before(t, wtPath, ticketPath)
+	}
 	h.Restart(t)
-	return store, repo, wtPath, ticketPath
+	return h, store, repo, wtPath, ticketPath
 }
 
 // deadSession is the session of the run restartDead leaves: the headless fake's
@@ -102,6 +116,14 @@ func TestReclaim_DeadEmptyClaimReopens(t *testing.T) {
 // after a restart: the server builds only the configured fake runner.
 func restartUnbuildable(t *testing.T, recorded string, work func(wtPath string)) (string, string, string, string) {
 	t.Helper()
+	_, _, store, repo, wtPath, ticketPath := restartUnbuildableAfter(t, recorded, work, nil)
+	return store, repo, wtPath, ticketPath
+}
+
+// restartUnbuildableAfter is restartUnbuildable with before run ahead of the
+// restart; it also returns the restarted harness and the configured runner.
+func restartUnbuildableAfter(t *testing.T, recorded string, work func(wtPath string), before beforeRestart) (*servertest.Harness, *headlessFake, string, string, string, string) {
+	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", repo)
@@ -114,8 +136,11 @@ func restartUnbuildable(t *testing.T, recorded string, work func(wtPath string))
 	}))
 	wtPath, ticketPath := leaveIterationWith(t, h, store, repo, "herdr", work)
 	stampRun(t, h, recorded, herdrDeadSession)
+	if before != nil {
+		before(t, wtPath, ticketPath)
+	}
 	h.Restart(t)
-	return store, repo, wtPath, ticketPath
+	return h, configured, store, repo, wtPath, ticketPath
 }
 
 func TestReclaim_UnbuildableRunnerEmptyClaimReopens(t *testing.T) {
