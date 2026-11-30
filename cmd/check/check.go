@@ -25,8 +25,6 @@ type Deps struct {
 	LoadAvg func() float64
 	// Machine samples the machine for the --full preflight; nil reads it.
 	Machine func() check.Machine
-	// Delegation re-runs a gx checkout's own build; nil never does.
-	Delegation *selfbuild.Delegation
 }
 
 // New builds the `check` command.
@@ -79,9 +77,6 @@ Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.
 ` + selfbuild.Help,
 		Args: cobra.NoArgs,
 		RunE: func(c *cobra.Command, _ []string) error {
-			if done, err := d.Delegate(c, d.Delegation); done || err != nil {
-				return err
-			}
 			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, requireQuiet, since, kinds)
 		},
 	}
@@ -92,10 +87,6 @@ Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
 	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
-		// A flag this gx does not know may exist in the checkout's build.
-		if done, derr := d.Delegate(c, d.Delegation); done || derr != nil {
-			return derr
-		}
 		return checkUsageError(c, err.Error())
 	})
 	return cmd

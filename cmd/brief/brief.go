@@ -31,8 +31,6 @@ type Deps struct {
 	// Sample reads load and process count for the index line; nil is the real
 	// machine.
 	Sample machine.SampleFunc
-	// Delegation re-runs a gx checkout's own build; nil never does.
-	Delegation *selfbuild.Delegation
 	// Signals delivers the signals that interrupt a --base run, until the
 	// returned func is called; nil listens to the process's own.
 	Signals func() (<-chan os.Signal, func())
@@ -161,34 +159,8 @@ command with that package's -C.
 			return runBrief(c, d, args)
 		},
 	}
-	for _, sub := range []*cobra.Command{newHealth(d), newFailures(d), newLog(d), newSortFailure(d)} {
-		delegateDirect(d, sub)
-		cmd.AddCommand(sub)
-	}
+	cmd.AddCommand(newHealth(d), newFailures(d), newLog(d), newSortFailure(d))
 	return cmd
-}
-
-// delegateDirect makes `gx brief <sub>` delegate. Cobra sets CalledAs only when
-// it dispatched to sub itself; through `gx brief -C dir <sub>` runBrief has
-// already delegated.
-func delegateDirect(d Deps, sub *cobra.Command) {
-	run := sub.RunE
-	sub.RunE = func(c *cobra.Command, args []string) error {
-		if c.CalledAs() != "" {
-			if done, err := d.Delegate(c, d.Delegation); done || err != nil {
-				return err
-			}
-		}
-		return run(c, args)
-	}
-	// A flag this gx does not know may exist in the checkout's build.
-	onFlagError := sub.FlagErrorFunc()
-	sub.SetFlagErrorFunc(func(c *cobra.Command, flagErr error) error {
-		if done, err := d.Delegate(c, d.Delegation); done || err != nil {
-			return err
-		}
-		return onFlagError(c, flagErr)
-	})
 }
 
 // runOptions are the options of a tool run in dir, before its args are set.
@@ -271,25 +243,26 @@ func extractFlag(args []string, name string) (rest []string, val string, found b
 	return args, "", false
 }
 
-func runBrief(c *cobra.Command, d Deps, args []string) error {
-	dir := ""
+// SplitCDir takes the leading -C value off `gx brief`'s args. A -C with no
+// value stays in rest.
+func SplitCDir(args []string) (dir string, rest []string) {
 	if len(args) >= 2 && args[0] == "-C" {
-		dir, args = args[1], args[2:]
-	} else if len(args) >= 1 && strings.HasPrefix(args[0], "-C") && len(args[0]) > 2 {
-		dir, args = args[0][2:], args[1:]
+		return args[1], args[2:]
 	}
+	if len(args) >= 1 && strings.HasPrefix(args[0], "-C") && len(args[0]) > 2 {
+		return args[0][2:], args[1:]
+	}
+	return "", args
+}
+
+func runBrief(c *cobra.Command, d Deps, args []string) error {
+	dir, args := SplitCDir(args)
 	cFlag := dir
 	if len(args) == 0 && cFlag != "" || len(args) == 1 && args[0] == "-C" {
 		return briefUsageError(c, "missing tool name after -C")
 	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		return c.Help()
-	}
-	// conflicts needs no build, and must work in a half-merged checkout.
-	if args[0] != "conflicts" {
-		if done, err := d.Delegate(c, d.Delegation); done || err != nil {
-			return err
-		}
 	}
 	if sub := subcommand(c, args[0]); sub != nil {
 		return runSub(sub, cFlag, args[1:])

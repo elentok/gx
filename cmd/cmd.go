@@ -206,6 +206,12 @@ func execute(args []string, d Deps) error {
 		// explicit empty arg list so "gx" with no arguments opens status.
 		args = []string{}
 	}
+	// A second tree: deciding parses flags, which must not leak into the run.
+	if d.delegation != nil && delegates(newRootCmd(d), args) {
+		if done, err := d.Delegate(d.delegation); done || err != nil {
+			return err
+		}
+	}
 	root := newRootCmd(d)
 	root.SetArgs(args)
 	root.SetOut(d.Stdout)
@@ -276,8 +282,8 @@ Run without a command to open the status UI.`,
 		gitops.NewRun(d.gitopsDeps()),
 		agentcmd.NewHolder(),
 		term.New(term.Deps{Env: d.Env, GOOS: d.GOOS}),
-		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate, Delegation: d.delegation}),
-		check.New(check.Deps{Env: d.Env, Delegation: d.delegation}),
+		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate}),
+		check.New(check.Deps{Env: d.Env}),
 		doctor.New(d.doctorDeps()),
 		newVersionCmd(d),
 		serverctl.NewRestartCheck(d.serverctlDeps()),
