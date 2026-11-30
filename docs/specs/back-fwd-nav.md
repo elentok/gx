@@ -252,10 +252,12 @@ Next and previous sidebar item
   reload, the three layouts, real key presses, focus, hover and sidebar scroll. The `workspaces`
   scenario already has epic, Design and chat rows, nested agents, held epics and an Other section. The
   `web-setup` scenario covers the setup entry.
-- The nav steps are a new flow, although "Workspaces" and "Chords" start the same scenario. Both run
-  with a 120 s time limit and were already split to stay inside it, and this journey does not fit in
-  either. The ticket that adds the flow raises the `playwrightguard` flow budget if needed and says why
-  in its title.
+- The nav steps are three flows in `nav.e2e.ts`, "Nav buttons", "Nav keys" and "Nav current row",
+  each inside its 120 s time limit, although "Workspaces" and "Chords" start the same scenario. Those
+  two run with a 120 s time limit and were already split to stay inside it, and this journey does not
+  fit in either. "Nav buttons" has no room for the key steps, and "Nav keys" was split from "Nav
+  buttons" for the time limit. A ticket that adds one of these flows raises the `playwrightguard`
+  flow budget if needed and says why in its title.
 - What a component renders for its props is tested in component tests, not in a flow.
 - The one new unit seam is the pure next and previous module. Its table tests cover page ownership,
   hidden rows, nested agents, the last row and the ends of the list. Prior art is the sidebar model's
@@ -273,7 +275,7 @@ Next and previous sidebar item
 ## Verification
 
 Buttons and history state (stories 1 to 5, 7 to 9, 12 to 14, 16 to 16)
-- Flows: a new nav flow on scenario `workspaces`. The implementer picks the file and the flow's name.
+- Flows: the "Nav buttons" flow in `nav.e2e.ts` on scenario `workspaces`.
   At 1280px it checks the header order, opens two rows by click, and checks Back and Forward after
   each of a row click, a link inside a page, a Back click, the browser's own back, and a reload. With
   the sidebar hidden, no Back or Forward button is on the page. At 744px and 390px the open sidebar
@@ -282,10 +284,10 @@ Buttons and history state (stories 1 to 5, 7 to 9, 12 to 14, 16 to 16)
   `b2-shown-back-off` and `b2-hidden`.
 - Checks: `gx brief -C webui playwright <file> <flow numbers>` exits 0. A key listener added by the
   flow sees Meta+[ and Meta+] arrive with `defaultPrevented` false.
-- New flows to write: the nav flow above. It becomes an implementation ticket.
+- New flows to write: the "Nav buttons" flow above. It becomes an implementation ticket.
 
 First page (stories 6 to 6, 10 to 11)
-- Flows: a step in the new nav flow opens the root address in a new page, and then an unknown
+- Flows: a step in the "Nav buttons" flow opens the root address in a new page, and then an unknown
   address in another new page. Each lands on `#/epics` with Back greyed out. The flows
   "99. First-run setup", "100. Setup from the QR link" and "101. Setup and login with TOTP off" in
   `setup.e2e.ts` end with Back greyed out.
@@ -298,8 +300,8 @@ Unsupported browser (stories 15 to 15, 53 to 53)
   the address. Leader then `j` opens a row.
 
 Tooltips (stories 17 to 21)
-- Flows: a step in the new nav flow hovers a greyed-out Back in Chromium and in WebKit and sees its
-  tooltip. At 390px with touch, a tap on Forward shows no tooltip.
+- Flows: a step in the "Nav buttons" flow hovers a greyed-out Back in Chromium and in WebKit and
+  sees its tooltip. At 390px with touch, a tap on Forward shows no tooltip.
 - Checks: component tests read each header button's tooltip with a Mac and a Linux platform and with an
   empty Leader key. They find no `title` attribute on any header button, and a click on a greyed-out
   button moves nowhere.
@@ -315,7 +317,7 @@ Version line (stories 22 to 25)
 - New flows to write: none. The restart helpers change.
 
 Back and forward chords (stories 26 to 32)
-- Flows: the "Chords" flow in `chords.e2e.ts` and the new nav flow. Leader then `,` and `.` move
+- Flows: the "Chords" flow in `chords.e2e.ts` and the "Nav keys" flow. Leader then `,` and `.` move
   through history, also with the sidebar hidden. Leader then Shift+`,` closes the box and leaves the
   address. A step back to a chat opened with Enter focuses its prompt, as the browser's own back does.
 - Checks: component tests of the Chord box and the Chord host. The box lists "Back" and "Forward" after
@@ -324,7 +326,7 @@ Back and forward chords (stories 26 to 32)
 - New flows to write: the steps above.
 
 Next and previous order (stories 33 to 45, 52 to 52)
-- Flows: the new nav flow on `workspaces`. From the first row, repeated Leader then `j` visits the
+- Flows: the "Nav keys" flow on `workspaces`. From the first row, repeated Leader then `j` visits the
   visible rows in the sidebar's order and stops at the last, where "Next item" is hidden. `k` walks
   back. Collapsed rows and closed sections are skipped and stay closed. Focus stays in the Message box
   it was in, and a newly opened chat does not focus its prompt. Back returns to the previous item. With
@@ -334,8 +336,8 @@ Next and previous order (stories 33 to 45, 52 to 52)
 - New flows to write: the steps above.
 
 Current row (stories 46 to 51)
-- Flows: the new nav flow on `workspaces`. On a ticket page of an epic and on a chat's Diff page, `j`
-  and `k` open the neighbours of that item's row. With a nested agent's page open and its row collapsed
+- Flows: the "Nav current row" flow on `workspaces`. On a ticket page of an epic and on a chat's
+  Diff page, `j` and `k` open the neighbours of that item's row. With a nested agent's page open and its row collapsed
   again, `k` opens the parent and `j` the row after the hidden place. From the Settings page, also
   after a reload, `j` continues from the last row. In a new tab opened on Settings, `j` opens the first
   visible row and `k` the last. After a workspace switch that removes the last row, the same holds.
