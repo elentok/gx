@@ -450,6 +450,46 @@ test("while Resolve tickets is current its tickets show: closed folded, current 
   expect(within(current as HTMLElement).queryByLabelText("Blocked")).toBeNull()
 })
 
+// Run order differs from id order, with closed rows between the open ones. The current row is 3rd
+// here, but 4th by id and 2nd among the open rows.
+const runOrderRows = () => [
+  ticketRow("05", "Open five"),
+  ticketRow("04", "Done four", { rendered_status: "done" }),
+  ticketRow("03", "Current three", { current: true }),
+  ticketRow("01", "Dropped one", { rendered_status: "cancelled" }),
+  ticketRow("02a", "Fork of two", { parent: "gx:a/02" }),
+  ticketRow("02", "Open two"),
+]
+
+test("the tickets show one closed line, then the open ones flat in the order given", async () => {
+  render([map("a")], [], "/d/gx:a", detailOf({ rows: runOrderRows() }))
+  const p = await progress()
+  const closed = await p.findByText("2 closed · 1 cancelled")
+  const links = p.getAllByRole("link")
+  expect(links.map((l) => l.textContent)).toEqual([
+    "Open five",
+    "Current three",
+    "Fork of two",
+    "Open two",
+  ])
+  expect(closed.compareDocumentPosition(links[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(p.getAllByText(/\d+ closed/)).toHaveLength(1)
+  expect(p.queryByText(/Not started/)).toBeNull()
+})
+
+test("the desktop counter takes the current ticket's position in the rows given", async () => {
+  render([map("a")], [], "/d/gx:a", detailOf({ rows: runOrderRows() }))
+  expect((await screen.findByTestId("page-header-subtitle")).textContent).toMatch(
+    /^Resolve tickets · 03 Current three \(3 of 6\)/,
+  )
+})
+
+test("the phone counter takes the current ticket's position in the rows given", () =>
+  onPhone(async () => {
+    render([map("a")], [], "/d/gx:a", detailOf({ rows: runOrderRows() }))
+    expect(await screen.findByRole("button", { name: /^Resolve tickets · 3 of 6/ })).toBeTruthy()
+  }))
+
 test("the tickets show only while Resolve tickets is current", async () => {
   render(
     [map("a")],

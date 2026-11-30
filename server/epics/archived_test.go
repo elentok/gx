@@ -116,6 +116,29 @@ func TestEpicDetail_ArchivedLoopEpicHasArchivedAtAndNoLiveDecoration(t *testing.
 	}
 }
 
+func TestEpicDetail_ArchivedRowsComeInRunOrder(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, ".archive/work", archivedLoopFile("archived_at: 2026-02-01T10:00:00Z\n"), map[string]string{
+			"01-a.md":  rigs.IssueMD("01", "done", "claimed_at: 2026-01-01T11:00:00Z\n", "A"),
+			"02-b.md":  rigs.IssueMD("02", "done", "claimed_at: 2026-01-01T10:00:00Z\n", "B"),
+			"02a-c.md": rigs.IssueMD("02a", "done", "parent: \"02\"\nclaimed_at: 2026-01-01T12:00:00Z\n", "C"),
+		})
+	})
+
+	code, d, body := getArchivedDetail(t, h, base, "proj:work")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	var addrs []string
+	for _, r := range d.Rows {
+		addrs = append(addrs, r.Address)
+	}
+	if want := []string{"proj:work/02", "proj:work/02a", "proj:work/01"}; !slices.Equal(addrs, want) {
+		t.Errorf("addresses = %v, want %v", addrs, want)
+	}
+}
+
 func TestEpicDetail_ArchivedDesignAnswersToEitherAddressOfThePair(t *testing.T) {
 	t.Parallel()
 	done := map[string]string{"01-a.md": rigs.IssueMD("01", "done", "", "A")}
