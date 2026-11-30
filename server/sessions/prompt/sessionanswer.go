@@ -177,16 +177,16 @@ func (p *Prompt) answerPermissionCard(req wire.SessionAnswerRequest, card wire.Q
 	if a.Choice == "" {
 		if isPlan {
 			// Esc rejects the plan and leaves the session idle in plan mode.
-			return p.keysSession(wire.SessionKeysRequest{ID: req.ID, Key: "esc", OnlyBlocked: true}, source)
+			return keysSender{p}.keysSession(wire.SessionKeysRequest{ID: req.ID, Key: "esc", OnlyBlocked: true}, source)
 		}
-		return p.keysSession(wire.SessionKeysRequest{ID: req.ID, Permission: string(agentrunner.DecisionDeny)}, source)
+		return keysSender{p}.keysSession(wire.SessionKeysRequest{ID: req.ID, Permission: string(agentrunner.DecisionDeny)}, source)
 	}
 	i := slices.IndexFunc(card.Questions[0].Options, func(o wire.QuestionCardOption) bool { return o.ID == a.Choice })
 	if i < 0 {
 		return sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("choice %q is not an option of the dialog", a.Choice)), nil
 	}
 	if !card.Questions[0].Options[i].Text {
-		return p.keysSession(wire.SessionKeysRequest{ID: req.ID, Key: a.Choice, OnlyBlocked: true}, source)
+		return keysSender{p}.keysSession(wire.SessionKeysRequest{ID: req.ID, Key: a.Choice, OnlyBlocked: true}, source)
 	}
 	text := strings.TrimSpace(a.Text)
 	if text == "" {
@@ -207,12 +207,12 @@ func (p *Prompt) answerTextRow(id, digit, text, source string) (wire.SessionResu
 		if res.Refused || err != nil {
 			return res, err
 		}
-		sent, err := p.sendSessionKeys(in, source)
+		sent, err := keysSender{p}.sendSessionKeys(in, source)
 		if sent.res.Refused || err != nil {
 			return sent.res, err
 		}
 	}
-	return p.keysSession(wire.SessionKeysRequest{ID: id, Key: "enter", OnlyBlocked: true}, source)
+	return keysSender{p}.keysSession(wire.SessionKeysRequest{ID: id, Key: "enter", OnlyBlocked: true}, source)
 }
 
 func isAnswered(a wire.SessionAnswer) bool {

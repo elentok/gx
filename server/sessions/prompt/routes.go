@@ -31,8 +31,8 @@ func Routes(get func() *Prompt) []wire.Route {
 		{
 			Pattern:    "POST /v1/sessions/keys",
 			Web:        wire.WebWrite,
-			Handler:    func(w http.ResponseWriter, r *http.Request) { get().keysHandler(promptSourceCLI)(w, r) },
-			WebHandler: func(w http.ResponseWriter, r *http.Request) { get().keysHandler(promptSourceWeb)(w, r) },
+			Handler:    func(w http.ResponseWriter, r *http.Request) { keysSender{get()}.keysHandler(promptSourceCLI)(w, r) },
+			WebHandler: func(w http.ResponseWriter, r *http.Request) { keysSender{get()}.keysHandler(promptSourceWeb)(w, r) },
 		},
 		{
 			Pattern:    "POST /v1/sessions/auto-advance",

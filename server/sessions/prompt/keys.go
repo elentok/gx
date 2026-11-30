@@ -44,7 +44,10 @@ func init() {
 	}
 }
 
-func (p *Prompt) keysHandler(source string) http.HandlerFunc {
+// keysSender holds the session keys methods, keeping Prompt's own method count down.
+type keysSender struct{ *Prompt }
+
+func (p keysSender) keysHandler(source string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req wire.SessionKeysRequest
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -62,7 +65,7 @@ func (p *Prompt) keysHandler(source string) http.HandlerFunc {
 
 // keysSession sends a person's key or text to a live session. It stops gx's
 // own nudges, because the holder counts it as a person's input.
-func (p *Prompt) keysSession(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
+func (p keysSender) keysSession(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
 	if res, ok := livereads.QueueAgentRefusal(req.ID); ok {
 		return res, nil
 	}
@@ -123,7 +126,7 @@ func lockLiveSession(mg *sessions.Manager, id string, need livereads.Need) (live
 }
 
 // sendSessionKeys checks the session and sends it the keys, under metaMu.
-func (p *Prompt) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
+func (p keysSender) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
 	req := in.SessionKeysRequest
 	need := livereads.NeedLive
 	if req.OnlyBlocked {
@@ -176,7 +179,7 @@ func (p *Prompt) sendSessionKeys(in keyInput, source string) (sentKeys, error) {
 
 // answerSessionPermission answers the permission dialog of a Blocked session.
 // It is guarded, so it leaves a Design session's countdown alone.
-func (p *Prompt) answerSessionPermission(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
+func (p keysSender) answerSessionPermission(req wire.SessionKeysRequest, source string) (wire.SessionResult, error) {
 	live, res, err := lockLiveSession(p.sessions, req.ID, livereads.NeedPermission)
 	if res.Refused || err != nil {
 		return res, err
@@ -221,7 +224,7 @@ func sessionAnswerRefusal(id string, err error) (wire.SessionResult, error) {
 
 // waitLeftBlocked waits up to the prompt grace for a guarded send to move the
 // session out of Blocked.
-func (p *Prompt) waitLeftBlocked(id, dir string) (wire.SessionResult, error) {
+func (p keysSender) waitLeftBlocked(id, dir string) (wire.SessionResult, error) {
 	grace := cmp.Or(p.cfg.PromptGrace, deliver.DefaultNudgeCaps.Grace)
 	deadline := time.Now().Add(grace)
 	for {
@@ -326,7 +329,7 @@ func SettleScreen(read func() ([]string, error), step, cap time.Duration) []stri
 	}
 }
 
-func (p *Prompt) settleRows(read func() ([]string, error)) []string {
+func (p keysSender) settleRows(read func() ([]string, error)) []string {
 	return SettleScreen(read,
 		cmp.Or(p.cfg.KeysSettleStep, DefaultKeysSettleStep),
 		cmp.Or(p.cfg.KeysSettleCap, DefaultKeysSettleCap))

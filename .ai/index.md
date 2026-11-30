@@ -307,8 +307,9 @@ There is no `internal/` directory. Top-level packages live at the repo root:
   actionables, with `Routes()` for all six prompt routes (`sessions/auto-advance` and `/cancel`
   among them). It has no `Host`; its tests share `servertest/rigs/promptsession.go`. Its
   sub-packages include `promptimages/` (Prompt images, their routes and the Draft history pick),
-  `countdown/` (the per-session countdown set) and `dialogkeys/` (claude dialog answers: keys and
-  the held-call input);
+  `countdown/` (the per-session countdown set), `dialogkeys/` (claude dialog answers: keys and
+  the held-call input) and `answerflows/` (test-only: the keys, question card, plan card,
+  permission card and Codex question tests);
   `server/ticketops/` holds the ticket operations: ask and answer, the agent verbs, cancel, unmute,
   retry, recommend and the repair verbs (resume, start over, merge, verify), with `Routes()`. It
   reaches the run loop in the root through the `Launch` interface (the root implements it; the

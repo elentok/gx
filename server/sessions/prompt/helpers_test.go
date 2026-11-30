@@ -18,36 +18,28 @@ const (
 	countdownDelay = rigs.CountdownDelay
 )
 
-type grillingFixture = rigs.GrillingFixture
-
 var (
-	readMeta               = servertest.ReadMeta
-	report                 = servertest.Report
-	screenHas              = servertest.ScreenHas
-	waitForHolder          = servertest.WaitForHolder
-	waitForScreen          = servertest.WaitForScreen
-	waitForSession         = servertest.WaitForSession
-	waitUntil              = servertest.WaitUntil
-	storeWithMapStep       = rigs.StoreWithMapStep
-	writeAssistantMessage  = rigs.WriteAssistantMessage
-	clearByInput           = rigs.ClearByInput
-	startAdvancing         = rigs.StartAdvancing
-	writeRounds            = rigs.WriteRounds
-	endTurn                = rigs.EndTurn
-	sessionSnapshot        = rigs.SessionSnapshot
-	autoSends              = rigs.AutoSends
-	startWebDesign         = rigs.StartWebDesign
-	webSessionWrite        = rigs.WebSessionWrite
-	sessionToken           = rigs.SessionToken
-	startFakeSession       = servertest.StartFakeSession
-	idleWithAction         = servertest.IdleWithAction
-	startFakeSessionWith   = servertest.StartFakeSessionWith
-	startGrillingSessionIn = rigs.StartGrillingSessionIn
-	submitted              = servertest.Submitted
-	waitForSubmitted       = servertest.WaitForSubmitted
-	waitAlerts             = servertest.WaitAlerts
-	withAlerts             = servertest.WithAlerts
-	writeTranscript        = servertest.WriteTranscript
+	readMeta              = servertest.ReadMeta
+	report                = servertest.Report
+	screenHas             = servertest.ScreenHas
+	waitForHolder         = servertest.WaitForHolder
+	waitForScreen         = servertest.WaitForScreen
+	waitForSession        = servertest.WaitForSession
+	waitUntil             = servertest.WaitUntil
+	storeWithMapStep      = rigs.StoreWithMapStep
+	writeAssistantMessage = rigs.WriteAssistantMessage
+	startAdvancing        = rigs.StartAdvancing
+	endTurn               = rigs.EndTurn
+	sessionSnapshot       = rigs.SessionSnapshot
+	autoSends             = rigs.AutoSends
+	startFakeSession      = servertest.StartFakeSession
+	idleWithAction        = servertest.IdleWithAction
+	startFakeSessionWith  = servertest.StartFakeSessionWith
+	submitted             = servertest.Submitted
+	waitForSubmitted      = servertest.WaitForSubmitted
+	waitAlerts            = servertest.WaitAlerts
+	withAlerts            = servertest.WithAlerts
+	writeTranscript       = servertest.WriteTranscript
 )
 
 // designsFixture wraps rigs.DesignsFixture with lower-case fields.
@@ -69,14 +61,14 @@ func (f designsFixture) shared() rigs.DesignsFixture {
 	return rigs.DesignsFixture{H: f.h, Ctx: f.ctx, Evs: f.evs, Repo: f.repo, Base: f.base, Ck: f.ck}
 }
 
-func (f promptFixture) answer(t *testing.T, req wire.SessionAnswerRequest) wire.SessionResult {
+func (f promptFixture) keys(t *testing.T, req wire.SessionKeysRequest) wire.SessionResult {
 	t.Helper()
-	req.ID = f.id
-	res, err := f.h.Client.Sessions.Answer(f.ctx, req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return res
+	return f.fixture().Keys(t, req)
+}
+
+func seedSession(t *testing.T, f promptFixture, id, state string) {
+	t.Helper()
+	rigs.SeedSession(t, f.fixture(), id, state)
 }
 
 func sessionSnapshotOf(t *testing.T, f designsFixture, id string) wire.SessionInfo {

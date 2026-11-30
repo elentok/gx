@@ -154,4 +154,4 @@ The two launch settings reach different code. Neither one shortens the other pat
 | `GX_AGENTFAKE_PROGRAM_START_DELAY` | none | The wait before the program enters raw mode. | The Claude TUI fake. | `server/sessions/askflows/sessionscreen_test.go` |
 | `GX_AGENTFAKE_PROGRAM_READY_DELAY` | none | How long the input box takes to appear. | The Claude TUI fake. | `testutil/agentfake/programinput_test.go` |
 | `GX_AGENTFAKE_PROGRAM_FIFO_DELAY` | none | The wait between making the control FIFO and opening it. | The Claude TUI fake. | `testutil/agentfake/harness_test.go` |
-| `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds) | none | The Codex question overlay's redraw after each answer. | The Claude fake. | `server/sessions/prompt/codexquestion_test.go` |
+| `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds) | none | The Codex question overlay's redraw after each answer. | The Claude fake. | `server/sessions/prompt/answerflows/codexquestion_test.go` |

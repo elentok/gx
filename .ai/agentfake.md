@@ -28,7 +28,7 @@ The rigs add no stand-in, so what it does depends on the machine: no `gx` resume
 an installed `gx` holds until the session dir has a decision. Do not build a test on it. To test the
 answer path, write the request with `holder.WritePermissionRequest` and send an `ActionReport` with
 `State: "blocked", Kind: "permission"` (see `hookCodex` in
-`server/sessions/prompt/keys_permission_codex_test.go`).
+`server/sessions/prompt/answerflows/keys_permission_codex_test.go`).
 
 To get the dialog Codex draws when no hook answers (keys from `agentrunner/codexui`), use one of:
 

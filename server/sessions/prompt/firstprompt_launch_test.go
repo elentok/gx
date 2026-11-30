@@ -1,7 +1,6 @@
 package prompt_test
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -13,11 +12,12 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/transcript"
 )
 
-const launchPrompt = "/gx-implement gx:epic/01"
+const launchPrompt = rigs.LaunchPrompt
 
 type launchFixture struct {
 	firstPromptFixture
@@ -34,47 +34,13 @@ func startLaunchSession(t *testing.T, env ...string) launchFixture {
 
 func startLaunchSessionWith(t *testing.T, tune func(*server.Config), env ...string) launchFixture {
 	t.Helper()
-	bin, home := t.TempDir(), t.TempDir()
-	// The fake writes its transcript under CLAUDE_CONFIG_DIR, where transcript.PathIn looks.
-	config := filepath.Join(home, ".claude")
-	exports := "export " + agentfake.TUIEnv + "=1"
-	for _, e := range env {
-		exports += " '" + e + "'"
-	}
-	script := "#!/bin/sh\n" + exports + "\nexec '" + os.Args[0] + "' \"$@\"\n"
-	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	h := servertest.StartWithStore(t, t.TempDir(),
-		servertest.WithTestHolder(),
-		func(c *server.Config) {
-			c.LaunchTimings.Grace = 6 * time.Second
-			c.LaunchTimings.Window = 600 * time.Millisecond
-			c.LaunchTimings.Poll = 20 * time.Millisecond
-			c.LaunchTimings.RetypeEvery = 200 * time.Millisecond
-			if tune != nil {
-				tune(c)
-			}
-		},
-		servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "HOME="+home, "CLAUDE_CONFIG_DIR="+config),
-	)
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	t.Cleanup(cancel)
-	evs, err := h.Client.Events(ctx, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dir, err := filepath.EvalSymlinks(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: dir, Harness: "claude", Prompt: launchPrompt})
-	if err != nil || res.Session == nil {
-		t.Fatalf("create = %+v, %v", res, err)
-	}
-	id := res.Session.ID
-	conv, _ := readMeta(t, h, id)["conversation_id"].(string)
-	return launchFixture{firstPromptFixture{h: h, ctx: ctx, evs: evs, id: id, conv: conv}, home, dir}
+	f := rigs.StartLaunchSession(t, os.Getenv("PATH"), tune, env...)
+	return launchFixture{firstPromptFixture{h: f.H, ctx: f.Ctx, evs: f.Evs, id: f.ID, conv: f.Conv}, f.Home, f.Dir}
+}
+
+// fixture is the servertest fixture the shared methods run on.
+func (f launchFixture) fixture() rigs.LaunchFixture {
+	return rigs.LaunchFixture{H: f.h, Ctx: f.ctx, Evs: f.evs, ID: f.id, Conv: f.conv, Home: f.home, Dir: f.dir}
 }
 
 func (f launchFixture) transcript() string {
@@ -82,21 +48,11 @@ func (f launchFixture) transcript() string {
 	return string(data)
 }
 
-// launchRecords counts the transcript's person messages that are the launch command.
-func (f launchFixture) launchRecords() int {
-	msgs, _, _ := transcript.ReadChat(transcript.PathIn(f.home, f.dir, f.conv), "")
-	n := 0
-	for _, m := range msgs {
-		if m.Role == transcript.ChatRolePerson && m.Text == launchPrompt {
-			n++
-		}
-	}
-	return n
-}
+func (f launchFixture) launchRecords() int { return f.fixture().LaunchRecords() }
 
 func (f launchFixture) waitForUserRecord(t *testing.T) {
 	t.Helper()
-	servertest.WaitFor(t, 15*time.Second, "the launch command in the transcript", func() bool { return f.launchRecords() > 0 })
+	f.fixture().WaitForUserRecord(t)
 }
 
 func (f launchFixture) assertNoActionable(t *testing.T) {

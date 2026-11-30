@@ -64,13 +64,13 @@ func (p codexAsker) answerCodexQuestion(req wire.SessionAnswerRequest, card wire
 			k.ID = req.ID
 			if i == len(plan)-1 && j == len(plan[i])-1 {
 				// The last key submits; it waits for the session to leave Blocked.
-				res, err := p.keysSession(k.SessionKeysRequest, source)
+				res, err := keysSender{p.Prompt}.keysSession(k.SessionKeysRequest, source)
 				if res.Refused && sentAny {
 					return stop(res.Message)
 				}
 				return res, err
 			}
-			sent, err := p.sendSessionKeys(k, source)
+			sent, err := keysSender{p.Prompt}.sendSessionKeys(k, source)
 			if err != nil {
 				return wire.SessionResult{}, err
 			}

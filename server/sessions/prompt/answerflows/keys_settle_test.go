@@ -24,15 +24,15 @@ func startSettleSession(t *testing.T, tune func(*server.Config)) launchFixture {
 	f := startLaunchSessionWith(t, tune, agentfake.TUIRedrawDelayEnv+"="+settleRedraw.String())
 	// The session is Idle before gx types the launch command, and text a test
 	// types then mixes with it. So the record comes first.
-	f.waitForUserRecord(t)
-	servertest.WaitForSession(f.ctx, t, f.h, f.evs, f.id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
+	f.WaitForUserRecord(t)
+	servertest.WaitForSession(f.Ctx, t, f.H, f.Evs, f.ID, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
 	return f
 }
 
 func (f launchFixture) keys(t *testing.T, req wire.SessionKeysRequest) wire.SessionResult {
 	t.Helper()
-	req.ID = f.id
-	res, err := f.h.Client.Sessions.Keys(f.ctx, req)
+	req.ID = f.ID
+	res, err := f.H.Client.Sessions.Keys(f.Ctx, req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +59,7 @@ func TestSessionKeysSettle(t *testing.T) {
 		f := startSettleSession(t, nil)
 		f.mustKeys(t, wire.SessionKeysRequest{Text: "settled-text"})
 		servertest.WaitFor(t, 5*time.Second, "the typed text on screen", func() bool {
-			scr, err := f.h.Client.Sessions.Screen(f.ctx, f.id)
+			scr, err := f.H.Client.Sessions.Screen(f.Ctx, f.ID)
 			return err == nil && strings.Contains(strings.Join(scr.Rows, "\n"), "settled-text")
 		})
 		res := f.mustKeys(t, wire.SessionKeysRequest{Text: "x", Settle: true})
@@ -107,7 +107,7 @@ func TestSessionKeysSettle(t *testing.T) {
 			settled <- res
 		}()
 		servertest.WaitFor(t, 5*time.Second, "the typed text on screen", func() bool {
-			scr, err := f.h.Client.Sessions.Screen(f.ctx, f.id)
+			scr, err := f.H.Client.Sessions.Screen(f.Ctx, f.ID)
 			return err == nil && strings.Contains(strings.Join(scr.Rows, "\n"), "slow-text")
 		})
 		f.mustKeys(t, wire.SessionKeysRequest{Key: "Esc"})
