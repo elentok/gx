@@ -31,6 +31,10 @@ Read [gx-unslop](../gx-unslop/SKILL.md) before writing the brief, and
    gx designs open <slug> --idea - --project <project> < <brief file>
    ```
 
+   Add one `--image <path>` for every image the brief names. The command copies each file into the
+   new map's `images/` folder and lists the copies under the brief. So the brief names an image by
+   file name only: leave session folder paths out of it, as that folder can be removed.
+
 5. **Last message**: link the new Design page. Get the web base URL from `gx server web-url --json`
    (its `base_url` field) and add `/#/d/<project>:<slug>`. With no web UI, print `<project>:<slug>` only.
 
@@ -40,6 +44,8 @@ Read [gx-unslop](../gx-unslop/SKILL.md) before writing the brief, and
 - **Map created but the session did not start**: the command exits non-zero, printing
   `<project>:<slug>` and the start error. Report the error and the address. Create no second map.
 - **Brief over 32 KB**: shorten it before the call. Never let the call reject it.
+- **Refused image** (missing, unreadable, or two with the same file name): nothing was created. Fix
+  the path, or copy one file under another name, and run the command again.
 
 ## The brief
 

@@ -342,6 +342,14 @@ func (s *Designs) openHandler(web bool) http.HandlerFunc {
 // openDesign returns the Design's newest live session, or creates one. Calls
 // for one epic run one at a time, so a double click starts one session.
 func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.SessionResult, error) {
+	if len(req.ImagePaths) > 0 {
+		switch {
+		case web:
+			return sessions.Refusal(wire.ReasonSessionBadRequest, "image paths are not accepted from the web"), nil
+		case !req.NewDesign:
+			return sessions.Refusal(wire.ReasonSessionBadRequest, "image paths need a New Design"), nil
+		}
+	}
 	if req.NewDesign {
 		return s.openNewDesign(req)
 	}
@@ -504,6 +512,9 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	if msg := designClash(dir, req.Project, slug); msg != "" {
 		return sessions.Refusal(wire.ReasonDesignBranchClash, msg), nil
 	}
+	if msg := checkImagePaths(req.ImagePaths); msg != "" {
+		return sessions.Refusal(wire.ReasonSessionBadRequest, msg), nil
+	}
 
 	// A draft that is gone must not block Start: it just brings no images.
 	var images []string
@@ -530,6 +541,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 			s.log.Warn("save started draft to history", "draft", req.DraftID, "err", err)
 		}
 	}
+	images = append(images, req.ImagePaths...)
 	if err := createMap(s.conversationsDir, dir, slug, idea, images); err != nil {
 		return wire.SessionResult{}, err
 	}
@@ -576,6 +588,37 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}, nil
 	}
 	return s.startSession(req.Project, slug, d.Path, d.Note), nil
+}
+
+// checkImagePaths says why paths cannot be copied into a new map, naming the
+// path, or returns "". Names are compared ignoring case, as a case-insensitive
+// filesystem would overwrite one copy with the other.
+func checkImagePaths(paths []string) string {
+	seen := map[string]bool{}
+	for _, p := range paths {
+		if !filepath.IsAbs(p) {
+			return fmt.Sprintf("image %s is not an absolute path", p)
+		}
+		// Stat first: opening a named pipe would block.
+		fi, err := os.Stat(p)
+		if err != nil {
+			return fmt.Sprintf("image %s: %v", p, err)
+		}
+		if !fi.Mode().IsRegular() {
+			return fmt.Sprintf("image %s is not a regular file", p)
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return fmt.Sprintf("image %s: %v", p, err)
+		}
+		_ = f.Close()
+		name := strings.ToLower(filepath.Base(p))
+		if seen[name] {
+			return fmt.Sprintf("image %s has the same file name as another image", p)
+		}
+		seen[name] = true
+	}
+	return ""
 }
 
 // createMap writes the uncharted map epic for a New Design, at the Chart step.

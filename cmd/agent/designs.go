@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -126,10 +127,14 @@ func readIdea(idea string, stdin io.Reader) (string, error) {
 
 // designOpenRequest builds the request for `gx designs open`. --idea and
 // --project start a New Design, where the argument is the slug the map will
-// take; they go together and exclude --new.
-func designOpenRequest(arg, idea, project string, fresh bool) (wire.DesignOpenRequest, error) {
+// take; they go together and exclude --new. Only a New Design takes images,
+// made absolute here because the server's cwd differs.
+func designOpenRequest(arg, idea, project string, images []string, fresh bool) (wire.DesignOpenRequest, error) {
 	req := wire.DesignOpenRequest{Epic: arg, New: fresh}
 	if idea == "" && project == "" {
+		if len(images) > 0 {
+			return req, fmt.Errorf("--image needs --idea and --project")
+		}
 		return req, nil
 	}
 	switch {
@@ -142,14 +147,22 @@ func designOpenRequest(arg, idea, project string, fresh bool) (wire.DesignOpenRe
 	}
 	req.NewDesign, req.Idea, req.Project = true, idea, project
 	req.FromSession = os.Getenv(holder.AgentSessionEnv)
+	for _, p := range images {
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return req, fmt.Errorf("--image %s: %w", p, err)
+		}
+		req.ImagePaths = append(req.ImagePaths, abs)
+	}
 	return req, nil
 }
 
 func newDesignsOpenCmd(d Deps) *cobra.Command {
 	var jsonOut, fresh bool
 	var idea, project string
+	var images []string
 	cmd := &cobra.Command{
-		Use:   "open <project:epic[/NN]> [--new] | open <slug> --idea <text> --project <project>",
+		Use:   "open <project:epic[/NN]> [--new] | open <slug> --idea <text> --project <project> [--image <path>]...",
 		Short: "print the Design's live session, starting one if there is none",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
@@ -157,7 +170,7 @@ func newDesignsOpenCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			req, err := designOpenRequest(args[0], text, project, fresh)
+			req, err := designOpenRequest(args[0], text, project, images, fresh)
 			if err != nil {
 				return err
 			}
@@ -171,6 +184,7 @@ func newDesignsOpenCmd(d Deps) *cobra.Command {
 	cmd.Flags().BoolVar(&fresh, "new", false, "stop the live session and start a fresh one")
 	cmd.Flags().StringVar(&idea, "idea", "", "start a New Design for this idea, or - to read it from stdin (the argument is the map's slug)")
 	cmd.Flags().StringVar(&project, "project", "", "project the New Design's map will live in")
+	cmd.Flags().StringArrayVar(&images, "image", nil, "image file to copy into the New Design's map (repeatable)")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return cmd
 }

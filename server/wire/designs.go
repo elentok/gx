@@ -32,6 +32,10 @@ type DesignOpenRequest struct {
 	// DraftID is the draft being started: its images move into the
 	// map and the draft is deleted. An unknown id is ignored.
 	DraftID string `json:"draft_id,omitempty"`
+	// ImagePaths are absolute paths of files copied into the new map's images/
+	// folder. They need NewDesign, and the web mux refuses them: a browser must
+	// not make the server read its own files.
+	ImagePaths []string `json:"image_paths,omitempty"`
 }
 
 // DraftImageRequest is the body of POST /v1/designs/drafts/images/delete: ID is

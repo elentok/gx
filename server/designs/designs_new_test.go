@@ -2,6 +2,8 @@ package designs_test
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -137,6 +139,86 @@ func TestDesignsOpenNew_StartFailureIsOneResultWithStartError(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(store, "proj", "fresh-idea", "ticket.md")); err != nil {
 		t.Errorf("map missing: %v", err)
+	}
+}
+
+func TestDesignsOpenNew_CopiesTheImagesIntoTheMap(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	src := t.TempDir()
+	a, b := filepath.Join(src, "a.png"), filepath.Join(src, "b.png")
+	for _, p := range []string{a, b} {
+		if err := os.WriteFile(p, []byte(filepath.Base(p)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	res, err := f.h.Client.Sessions.OpenDesign(f.ctx, wire.DesignOpenRequest{Epic: "with-images", NewDesign: true, Idea: "an idea", Project: "proj", ImagePaths: []string{a, b}})
+	if err != nil || res.Refused {
+		t.Fatalf("open = %+v, %v", res, err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	imagesDir := filepath.Join(filepath.Dir(f.mapPath("with-images")), "images")
+	raw, err := os.ReadFile(f.mapPath("with-images"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "Images:\n" + filepath.Join(imagesDir, "a.png") + "\n" + filepath.Join(imagesDir, "b.png")
+	if !strings.Contains(string(raw), want) {
+		t.Errorf("map lacks %q:\n%s", want, raw)
+	}
+	for _, name := range []string{"a.png", "b.png"} {
+		if got, err := os.ReadFile(filepath.Join(imagesDir, name)); err != nil || string(got) != name {
+			t.Errorf("copy %s = %q, %v", name, got, err)
+		}
+	}
+}
+
+func TestDesignsOpen_ImagePathRefusals(t *testing.T) {
+	t.Parallel()
+	f := startDesigns(t)
+	src := t.TempDir()
+	good := filepath.Join(src, "a.png")
+	twin := filepath.Join(src, "other", "a.png")
+	locked := filepath.Join(src, "locked.png")
+	if err := os.Mkdir(filepath.Dir(twin), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for p, mode := range map[string]os.FileMode{good: 0o644, twin: 0o644, locked: 0} {
+		if err := os.WriteFile(p, []byte("x"), mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	missing := filepath.Join(src, "missing.png")
+	for name, tc := range map[string]struct {
+		paths []string
+		named string
+	}{
+		"relative":    {[]string{"a.png"}, "a.png"},
+		"missing":     {[]string{good, missing}, missing},
+		"unreadable":  {[]string{locked}, locked},
+		"not regular": {[]string{src}, src},
+		"duplicate":   {[]string{good, twin}, twin},
+	} {
+		res, err := f.h.Client.Sessions.OpenDesign(f.ctx, wire.DesignOpenRequest{Epic: "fresh-idea", NewDesign: true, Idea: "idea", Project: "proj", ImagePaths: tc.paths})
+		if err != nil || !res.Refused || res.Reason != wire.ReasonSessionBadRequest || res.EpicCreated || !strings.Contains(res.Message, tc.named) {
+			t.Errorf("%s: open = %+v, %v, want a refusal naming %s", name, res, err, tc.named)
+		}
+	}
+	res, err := f.h.Client.Sessions.OpenDesign(f.ctx, wire.DesignOpenRequest{Epic: "proj:map", ImagePaths: []string{good}})
+	if err != nil || !res.Refused || res.Reason != wire.ReasonSessionBadRequest {
+		t.Errorf("without new_design: open = %+v, %v, want a refusal", res, err)
+	}
+	body := fmt.Sprintf(`{"epic":"fresh-idea","new_design":true,"idea":"idea","project":"proj","image_paths":[%q]}`, good)
+	if code, out := servertest.WebPostJSON(t, f.base+"/v1/designs/open", body, f.ck, "", servertest.JSONPost(f.base)); code != http.StatusOK || servertest.ReasonOf(t, out) != wire.ReasonSessionBadRequest {
+		t.Errorf("web post = %d %s, want a refusal", code, out)
+	}
+	if _, err := os.Stat(filepath.Dir(f.mapPath("fresh-idea"))); err == nil {
+		t.Error("a refusal left a map")
+	}
+	if got := len(f.live(t)); got != 0 {
+		t.Errorf("live sessions = %d, want 0", got)
 	}
 }
 

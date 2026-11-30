@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -22,19 +23,39 @@ import (
 
 func TestDesignOpenRequest(t *testing.T) {
 	t.Setenv(holder.AgentSessionEnv, "")
-	got, err := designOpenRequest("fresh", "an idea", "proj", false)
+	got, err := designOpenRequest("fresh", "an idea", "proj", nil, false)
 	want := wire.DesignOpenRequest{Epic: "fresh", NewDesign: true, Idea: "an idea", Project: "proj"}
-	if err != nil || got != want {
+	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("request = %+v, %v, want %+v", got, err, want)
 	}
-	if got, err := designOpenRequest("proj:map", "", "", true); err != nil || got != (wire.DesignOpenRequest{Epic: "proj:map", New: true}) {
+	if got, err := designOpenRequest("proj:map", "", "", nil, true); err != nil || !reflect.DeepEqual(got, wire.DesignOpenRequest{Epic: "proj:map", New: true}) {
 		t.Errorf("plain request = %+v, %v", got, err)
+	}
+}
+
+func TestDesignOpenRequest_MakesImagePathsAbsolute(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := newDesignsOpenCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t)}})
+	if err := cmd.ParseFlags([]string{"--image", "a.png", "--image", "/tmp/b,c.png"}); err != nil {
+		t.Fatal(err)
+	}
+	images, err := cmd.Flags().GetStringArray("image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := designOpenRequest("fresh", "an idea", "proj", images, false)
+	want := []string{filepath.Join(cwd, "a.png"), "/tmp/b,c.png"}
+	if err != nil || !reflect.DeepEqual(got.ImagePaths, want) {
+		t.Errorf("image paths = %q, %v, want %q", got.ImagePaths, err, want)
 	}
 }
 
 func TestDesignOpenRequest_SendsTheCallingSession(t *testing.T) {
 	t.Setenv(holder.AgentSessionEnv, "chat-1")
-	got, err := designOpenRequest("fresh", "an idea", "proj", false)
+	got, err := designOpenRequest("fresh", "an idea", "proj", nil, false)
 	if err != nil || got.FromSession != "chat-1" {
 		t.Errorf("request = %+v, %v, want from_session chat-1", got, err)
 	}
@@ -45,6 +66,7 @@ func TestDesignsOpenCmd_UsageErrors(t *testing.T) {
 		"idea without project": {"fresh", "--idea", "x"},
 		"project without idea": {"fresh", "--project", "proj"},
 		"new with new design":  {"fresh", "--new", "--idea", "x", "--project", "proj"},
+		"image without idea":   {"proj:map", "--image", "a.png"},
 	} {
 		cmd := newDesignsOpenCmd(Deps{Env: cmdbase.Env{Env: cmdtest.EnvFor(t)}})
 		cmd.SetArgs(args)
@@ -65,7 +87,7 @@ func TestDesignsOpen_NewDesignJSON(t *testing.T) {
 		slug   string
 		reason string
 	}{"started": {"fresh-idea", ""}, "bad slug": {"Bad Slug", wire.ReasonSessionBadRequest}} {
-		req, err := designOpenRequest(tc.slug, "an idea", "proj", false)
+		req, err := designOpenRequest(tc.slug, "an idea", "proj", nil, false)
 		if err != nil {
 			t.Fatal(err)
 		}

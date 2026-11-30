@@ -170,6 +170,7 @@ func TestGxForkSkill(t *testing.T) {
 		"`queue`",
 		"`fix_of`",
 		"**Handled elsewhere**",
+		"gx designs drafts image add",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("gx-fork/SKILL.md lacks %q", want)
@@ -206,6 +207,7 @@ func TestGxPromoteToDesignSkill(t *testing.T) {
 	for _, want := range []string{
 		"gx agent actionable",
 		"gx designs open <slug> --idea - --project <project>",
+		"`--image <path>`",
 		"gx server web-url --json",
 		"gx agent transcript --json",
 		"## Failure handling",
