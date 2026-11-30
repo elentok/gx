@@ -197,7 +197,10 @@ export function EpicsPage({
   const arrival = useLatest({ navigate, pathname: location.pathname, note, focus })
   useEffect(() => {
     const { navigate, pathname, note, focus } = arrival.current
-    if (note) navigate(pathname, { replace: true, state: { focus } })
+    // A late effect must not override a newer navigation. An empty hash is a memory router.
+    const here = window.location.hash.split("?")[0]
+    if (note && (here === "" || here === "#/epics"))
+      navigate(pathname, { replace: true, state: { focus } })
   }, [])
   const focused = useRef<string | undefined>(undefined)
   const [scrollTo, setScrollTo] = useState<string>()

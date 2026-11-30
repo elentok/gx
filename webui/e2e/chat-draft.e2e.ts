@@ -26,6 +26,8 @@ import {
 import { expect, flag, holdRoute, nav, test, touch, type Fixture } from "./fixture"
 import { goto, sidebarKit, stillMotion } from "./sidebarKit"
 
+const removedNote = "This draft was removed."
+
 const draftPage = (page: Page) => ({
   brief: page.getByRole("textbox", nav("Brief")),
   start: page.getByRole("button", nav("Start chat")),
@@ -152,6 +154,7 @@ test("209. Chat draft page", async ({ page, start }) => {
     .getByRole("button", { name: /^Remove/ })
     .click()
   await expect(page).toHaveURL(/#\/epics/)
+  await expect(page.getByText(removedNote)).toBeVisible()
   await expect(draftRow(removeMe)).toHaveCount(0)
   expect((await drafts(fx)).map((x) => x.id)).not.toContain(removeMe)
   expect((await sessions(fx)).length).toBe(count)
@@ -178,6 +181,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect.poll(() => editedAt(fx, emptyId)).not.toBe(emptyWas)
   await d.remove.click()
   await expect(page).toHaveURL(/#\/epics/)
+  await expect(page.getByText(removedNote)).toBeVisible()
   await expect(page.getByRole("alertdialog")).toHaveCount(0)
   expect((await drafts(fx)).map((x) => x.id)).not.toContain(emptyId)
 
@@ -204,6 +208,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect(page.getByRole("menuitem", { name: /^x\s*Remove$/ })).toBeVisible()
   await page.keyboard.press("x")
   await expect(page).toHaveURL(/#\/epics/)
+  await expect(page.getByText(removedNote)).toBeVisible()
   await expect(page.getByRole("dialog")).toHaveCount(0)
   expect((await drafts(fx)).map((x) => x.id)).not.toContain(chordId)
 

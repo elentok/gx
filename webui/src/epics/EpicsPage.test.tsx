@@ -336,7 +336,7 @@ test("the New design button calls the action once", async () => {
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
-test("a note from a removed draft shows once", async () => {
+function renderRemovedNote() {
   stubFetch(mixed())
   const router = createMemoryRouter(appRoutes({ epicList: async () => mixed() }), {
     initialEntries: [{ pathname: "/epics", state: { note: "This draft was removed." } }],
@@ -346,6 +346,23 @@ test("a note from a removed draft shows once", async () => {
       <RouterProvider router={router} />
     </ConnectionContext.Provider>,
   )
+  return router
+}
+
+test("a late note cleanup leaves a newer page alone", async () => {
+  window.location.hash = "#/agents"
+  try {
+    const router = renderRemovedNote()
+    expect(await screen.findByText("This draft was removed.")).toBeTruthy()
+    expect(router.state.historyAction).toBe("POP")
+    expect(router.state.location.state?.note).toBe("This draft was removed.")
+  } finally {
+    window.location.hash = ""
+  }
+})
+
+test("a note from a removed draft shows once", async () => {
+  const router = renderRemovedNote()
   expect(await screen.findByText("This draft was removed.")).toBeTruthy()
   // The history entry no longer carries it, so a reload shows nothing.
   await waitFor(() => expect(router.state.location.state?.note).toBeUndefined())
