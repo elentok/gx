@@ -1,6 +1,6 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useState } from "react"
-import { ReasonDevBuildTargetMismatch, type DevBuildStatus } from "../generated/server"
+import { Fragment, useEffect, useState } from "react"
+import type { DevBuildStatus } from "../generated/server"
 import { Button } from "../ui/button/Button"
 import { DevBuildOutput } from "./DevBuildOutput"
 import { formatBuildTime } from "./formatBuildTime"
@@ -51,18 +51,17 @@ function ResultLine({
   )
 }
 
-function OffLine({ off_code, off_reason, install_target, restart_binary }: DevBuildStatus) {
+function OffLine({ off_reason = "" }: DevBuildStatus) {
   return (
     // A reason holds `go`'s own lines.
     <Text role="alert" color="tone.deadlocked.fg" whiteSpace="pre-wrap">
-      {off_code === ReasonDevBuildTargetMismatch ? (
-        <>
-          Build is off. <code>make install</code>
-          {` writes to ${install_target}, but a restart starts ${restart_binary}.`}
-        </>
-      ) : (
-        off_reason
-      )}
+      {off_reason.split("make install").map((part, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: pieces of one string have no other identity.
+        <Fragment key={i}>
+          {i > 0 && <code>make install</code>}
+          {part}
+        </Fragment>
+      ))}
     </Text>
   )
 }

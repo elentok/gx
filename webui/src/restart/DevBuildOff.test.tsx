@@ -9,14 +9,15 @@ import {
 import type { PostDevBuildStart } from "./api"
 import { build, openCard } from "./restart.testutil"
 
+// Not the server's real sentence, so a card that builds its own text cannot pass.
+const mismatchText =
+  "Build is off. make install writes to /go/bin/gx, but a restart starts /bin/gx. Then rerun make install."
 const mismatch: Partial<DevBuildStatus> = {
   off_code: ReasonDevBuildTargetMismatch,
-  off_reason: "Build is off. make install writes to /go/bin/gx, but a restart starts /bin/gx.",
+  off_reason: mismatchText,
   install_target: "/go/bin/gx",
   restart_binary: "/bin/gx",
 }
-const mismatchText =
-  "Build is off. make install writes to /go/bin/gx, but a restart starts /bin/gx."
 
 const reason =
   "Build is off. gx cannot find where make install writes: go list failed (exit status 1): go: bad go.mod\nline 3"
@@ -53,17 +54,18 @@ async function openOn(first: DevBuildStatus, startBuild?: PostDevBuildStart) {
 }
 
 describe("RestartDialog with Build off", () => {
-  it("names both paths when the install target differs", async () => {
-    const { alerts, button, getByText } = await openOn(build(mismatch))
+  it("shows the server's reason when the install target differs", async () => {
+    const { alerts, button, getAllByText } = await openOn(build(mismatch))
     expect(alerts()).toEqual([mismatchText])
-    expect(getByText("make install").tagName).toBe("CODE")
+    expect(getAllByText("make install").map((e) => e.tagName)).toEqual(["CODE", "CODE"])
     expect(button("Build").disabled).toBe(true)
     expect(button("Restart").disabled).toBe(false)
   })
 
   it("shows the server's reason, with its line breaks, when the target is unknown", async () => {
-    const { alerts, button } = await openOn(build(unknown))
+    const { alerts, button, getByText } = await openOn(build(unknown))
     expect(alerts()).toEqual([reason])
+    expect(getByText("make install").tagName).toBe("CODE")
     expect(button("Build").disabled).toBe(true)
     expect(button("Restart").disabled).toBe(false)
   })
