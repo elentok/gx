@@ -109,7 +109,7 @@ type ExitReader interface {
 
 // ReportReader is a Tool that times its tests from Invocation.ReportFile.
 type ReportReader interface {
-	ReadReport(path string) map[string]int64
+	ReadReport(path string) (durations map[string]int64, runs map[string]int)
 }
 
 // ContextReader is a Tool that also reads a page snapshot for each failing
@@ -139,6 +139,9 @@ type Outcome struct {
 	// TestDurations maps a test name (as in Tests) to its duration in
 	// milliseconds. A tool that does not time its tests leaves it nil.
 	TestDurations map[string]int64
+	// TestRuns maps a test name to how many results its duration is the longest
+	// of. Only a ReportReader fills it.
+	TestRuns map[string]int
 	// Contexts maps a failing test name (as in Tests) to its page snapshot.
 	Contexts map[string]string
 	// Refs maps a failing test name (as in Tests) to its source line and
@@ -245,6 +248,8 @@ type indexEntry struct {
 	Origin     string  `json:"origin,omitempty"`
 	// TestDurations is in milliseconds, keyed like Tests. Old lines lack it.
 	TestDurations map[string]int64 `json:"test_durations,omitempty"`
+	// testRuns is renamed with TestDurations and stays out of the index.
+	testRuns map[string]int
 }
 
 // unhandledTestName is the failed entry of a vitest run that exits non-zero
@@ -271,8 +276,8 @@ func StableName(tool, dir, name string) string {
 	return name
 }
 
-// nameTests rewrites Tests, Failed and the keys of TestDurations with
-// StableName.
+// nameTests rewrites Tests, Failed and the keys of TestDurations and testRuns
+// with StableName.
 func (e *indexEntry) nameTests(tool, dir string) {
 	rename := func(names []string) []string {
 		for i, n := range names {
@@ -285,9 +290,17 @@ func (e *indexEntry) nameTests(tool, dir string) {
 	if e.TestDurations != nil {
 		named := make(map[string]int64, len(e.TestDurations))
 		for n, ms := range e.TestDurations {
-			named[StableName(tool, dir, n)] += ms
+			key := StableName(tool, dir, n)
+			named[key] = max(named[key], ms)
 		}
 		e.TestDurations = named
+	}
+	if e.testRuns != nil {
+		named := make(map[string]int, len(e.testRuns))
+		for n, runs := range e.testRuns {
+			named[StableName(tool, dir, n)] += runs
+		}
+		e.testRuns = named
 	}
 }
 
@@ -410,7 +423,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		exit = er.ExitFromOutcome(exit, outcome)
 	}
 	if rr, ok := tool.(ReportReader); ok && plan.ReportFile != "" {
-		outcome.TestDurations = rr.ReadReport(plan.ReportFile)
+		outcome.TestDurations, outcome.TestRuns = rr.ReadReport(plan.ReportFile)
 		if cr, ok := tool.(ContextReader); ok && exit != 0 {
 			outcome.Contexts = cr.ReadContexts(plan.ReportFile)
 			outcome.Refs = cr.ReadRefs(plan.ReportFile)
@@ -446,6 +459,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 		Origin:     originOf(o.Env),
 
 		TestDurations: outcome.TestDurations,
+		testRuns:      outcome.TestRuns,
 	}
 	for _, u := range outcome.Failures {
 		entry.Failed = append(entry.Failed, u.String())
@@ -455,7 +469,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	}
 	entry.nameTests(tool.Name(), runDir)
 	outcome.Tests = slices.Clone(entry.Tests)
-	outcome.TestDurations = entry.TestDurations
+	outcome.TestDurations, outcome.TestRuns = entry.TestDurations, entry.testRuns
 	outcome.NoMatch = exit == 0 && len(outcome.Listing) == 0 && outcome.Units == 0 && outcome.Skipped == 0 && runFilter(tool, o.Args) != ""
 	if err := appendIndex(indexPath, entry); err != nil {
 		return fail("cannot write index: " + err.Error())
@@ -625,7 +639,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 			}
 			printRerun(o.Out, tool, o.CDir, o.baseArgs(), o.Args, rerun)
 		}
-		renderSlowest(tool, o.Out, outcome.TestDurations, true)
+		renderSlowest(tool, o.Out, outcome, true)
 		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail
 	case len(outcome.Listing) > 0:
@@ -652,7 +666,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		return code
 	default:
 		fmt.Fprintf(o.Out, "PASS %s: %s%s in %s\n", tool.Name(), outcome.Summary, skipNote(outcome), dur)
-		renderSlowest(tool, o.Out, outcome.TestDurations, false)
+		renderSlowest(tool, o.Out, outcome, false)
 		fmt.Fprintln(o.Out, e.Log)
 	}
 	return ExitPass

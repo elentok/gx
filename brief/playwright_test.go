@@ -405,21 +405,82 @@ func TestPlaywrightReadReport_KeysDurationsLikeFailureNames(t *testing.T) {
 	report := `{"suites":[{"title":"epics.e2e.ts","file":"epics.e2e.ts","specs":[
 	  {"title":"2. Epic looks right","file":"epics.e2e.ts","tests":[{"results":[{"duration":1200.4}]}]}],
 	  "suites":[{"title":"queue","file":"epics.e2e.ts","specs":[
-	  {"title":"3. Flaky","file":"epics.e2e.ts","tests":[{"results":[{"duration":100},{"duration":50}]}]}]}]}]}`
+	  {"title":"3. Flaky","file":"epics.e2e.ts","tests":[{"results":[{"duration":100},{"duration":50}]},{"results":[{"duration":70}]}]},
+	  {"title":"3. Flaky","file":"epics.e2e.ts","tests":[{"results":[{"duration":90}]}]}]}]}]}`
 	path := filepath.Join(t.TempDir(), "report.json")
 	if err := os.WriteFile(path, []byte(report), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got := Playwright{}.ReadReport(path)
+	got, runs := Playwright{}.ReadReport(path)
 	want := map[string]int64{
 		"epics.e2e.ts.2. Epic looks right": 1200,
-		"epics.e2e.ts.queue › 3. Flaky":    150,
+		"epics.e2e.ts.queue › 3. Flaky":    100,
 	}
 	if !maps.Equal(got, want) {
 		t.Errorf("durations = %v, want %v", got, want)
 	}
-	if (Playwright{}).ReadReport(filepath.Join(t.TempDir(), "missing.json")) != nil {
+	wantRuns := map[string]int{"epics.e2e.ts.2. Epic looks right": 1, "epics.e2e.ts.queue › 3. Flaky": 4}
+	if !maps.Equal(runs, wantRuns) {
+		t.Errorf("runs = %v, want %v", runs, wantRuns)
+	}
+	if d, _ := (Playwright{}).ReadReport(filepath.Join(t.TempDir(), "missing.json")); d != nil {
 		t.Error("a missing report must yield nil")
+	}
+}
+
+func TestPlaywrightReadContexts_ARepeatedTestKeepsTheFirst(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	var specs []string
+	for _, n := range []string{"first", "second"} {
+		md := filepath.Join(dir, n+".md")
+		if err := os.WriteFile(md, []byte(n), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		specs = append(specs, fmt.Sprintf(`{"title":"1. T","file":"a.e2e.ts","line":%d,"tests":[{"results":[{"attachments":[{"name":"error-context","path":%q}]}]}]}`, len(specs)+1, md))
+	}
+	path := filepath.Join(dir, "report.json")
+	if err := os.WriteFile(path, []byte(`{"suites":[{"specs":[`+strings.Join(specs, ",")+`]}]}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := (Playwright{}).ReadContexts(path)["a.e2e.ts.1. T"]; got != "first" {
+		t.Errorf("context = %q, want the first repeat's", got)
+	}
+	want := FailureRef{Line: "a.e2e.ts:1", Context: filepath.Join(dir, "first.md")}
+	if got := (Playwright{}).ReadRefs(path)["a.e2e.ts.1. T"]; got != want {
+		t.Errorf("ref = %+v, want %+v", got, want)
+	}
+}
+
+func TestReport_PlaywrightGroupsRepeatsOfOneFailure(t *testing.T) {
+	t.Parallel()
+	var o Outcome
+	for i := range maxFullUnits + 1 {
+		o.Failures = append(o.Failures, Unit{Location: "a.e2e.ts", Name: "1. T", Text: fmt.Sprintf("Error: chat %d", i), Step: "> 7 | x", FailLine: "a.e2e.ts:7"})
+	}
+	for _, text := range []string{"differing", "equal"} {
+		got := runReport(o, 1)
+		if !strings.Contains(got, "1. T (x6)\n    Error: chat 0\n") || strings.Contains(got, "chat 1") || strings.Contains(got, "same cause") {
+			t.Errorf("%s texts: want one block (x6) with the first text:\n%s", text, got)
+		}
+		for i := range o.Failures {
+			o.Failures[i].Text = "Error: chat 0"
+		}
+	}
+	o.Failures[1].Step = "> 9 | y"
+	o.Failures[2].FailLine = "a.e2e.ts:8"
+	if got := runReport(o, 1); !strings.Contains(got, "(x4)") || strings.Count(got, "  1. T") != 3 {
+		t.Errorf("a different step or line must stay apart:\n%s", got)
+	}
+}
+
+func TestReport_PlaywrightSlowestShowsTheRunCountAndMax(t *testing.T) {
+	t.Parallel()
+	got := runReport(Outcome{Units: 2, Summary: "2 tests",
+		TestDurations: map[string]int64{"a.1": 12000, "a.2": 1500},
+		TestRuns:      map[string]int{"a.1": 3, "a.2": 1}}, 0)
+	if want := "x3, max 12.0s  a.1\n1.5s  a.2\n"; !strings.Contains(got, want) {
+		t.Errorf("report lacks %q:\n%s", want, got)
 	}
 }
 

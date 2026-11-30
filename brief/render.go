@@ -105,15 +105,21 @@ func sharedCause(units []Unit, maxFull int) (Unit, bool) {
 // renderUnitsText is renderUnitsWith with the text lines of a unit chosen by
 // the caller; gx brief failures passes an untrimmed one.
 func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), text func(string) []string) {
-	if cause, ok := sharedCause(units, maxFull); ok {
-		fmt.Fprintf(w, "%d tests failed with the same cause:\n", len(units))
+	grouped, counts := collapseUnits(units)
+	// Repeats with a failing line count once, so a repeated flow keeps its name.
+	alike := units
+	if len(units) > 0 && units[0].FailLine != "" {
+		alike = grouped
+	}
+	if cause, ok := sharedCause(alike, maxFull); ok {
+		fmt.Fprintf(w, "%d tests failed with the same cause:\n", len(alike))
 		for _, l := range text(cause.Text) {
 			fmt.Fprintf(w, "  %s\n", l)
 		}
 		renderStep(w, "  ", cause.Step)
 		return
 	}
-	units, counts := collapseUnits(units)
+	units = grouped
 	prev := ""
 	for i, u := range units {
 		if i == 0 || u.Location != prev {
@@ -175,20 +181,25 @@ func renderStep(w io.Writer, indent, step string) {
 // maxSlowest is how many of the slowest tests renderSlowest prints.
 const maxSlowest = 5
 
-// renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each.
+// renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
+// or `x<runs>, max <seconds>s  <name>` for a test that ran more than once.
 // Playwright lists them on every run, go test only on a failed one. It prints
 // nothing when there are no durations.
-func renderSlowest(tool Tool, w io.Writer, durations map[string]int64, failed bool) {
+func renderSlowest(tool Tool, w io.Writer, o Outcome, failed bool) {
 	// The ContextReader check is a stand-in for "is playwright".
 	_, playwright := tool.(ContextReader)
 	_, goTest := tool.(GoTest)
 	if !playwright && !(goTest && failed) {
 		return
 	}
+	durations := o.TestDurations
 	names := slices.SortedFunc(maps.Keys(durations), func(a, b string) int {
 		return cmp.Or(cmp.Compare(durations[b], durations[a]), cmp.Compare(a, b))
 	})
 	for _, n := range names[:min(maxSlowest, len(names))] {
+		if runs := o.TestRuns[n]; runs > 1 {
+			fmt.Fprintf(w, "x%d, max ", runs)
+		}
 		fmt.Fprintf(w, "%.1fs  %s\n", float64(durations[n])/1000, n)
 	}
 }
@@ -223,14 +234,24 @@ var goFileLine = regexp.MustCompile(`[\w.-]+_test\.go:\d+`)
 // in any .go file, not only a test file.
 var goBuildFileLine = regexp.MustCompile(`[\w.-]+\.go:\d+`)
 
-// collapseUnits merges units that repeat another one exactly, as -count=N
-// does, and returns how many times each kept unit occurred. A repeat joins the
-// first occurrence, so units of one location stay adjacent.
+// repeats reports whether b is another occurrence of a. A unit with a step and
+// a failing line is one by test, line and step: its text can differ per run (ids
+// in an error). Any other unit must be equal.
+func repeats(a, b Unit) bool {
+	if a.Step != "" && a.FailLine != "" {
+		b.Text = a.Text
+	}
+	return a == b
+}
+
+// collapseUnits merges repeated units, as -count=N and --repeat-each make them,
+// and returns how many times each kept unit occurred. A repeat joins the first
+// occurrence, so units of one location stay adjacent.
 func collapseUnits(units []Unit) ([]Unit, []int) {
 	var out []Unit
 	var counts []int
 	for _, u := range units {
-		if i := slices.Index(out, u); i >= 0 {
+		if i := slices.IndexFunc(out, func(first Unit) bool { return repeats(first, u) }); i >= 0 {
 			counts[i]++
 			continue
 		}

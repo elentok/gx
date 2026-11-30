@@ -121,27 +121,33 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	}, nil
 }
 
-// ReadReport returns the duration in milliseconds of each test in the JSON
-// report at path, keyed like Outcome.Tests. A missing or unreadable report
-// yields nil.
-func (Playwright) ReadReport(path string) map[string]int64 {
-	var durations map[string]int64
+// ReadReport returns, for each test in the JSON report at path and keyed like
+// Outcome.Tests, the milliseconds of its longest single result and the number
+// of its results (repeats and retries). A missing or unreadable report yields
+// nils.
+func (Playwright) ReadReport(path string) (durations map[string]int64, runs map[string]int) {
 	for _, sp := range readSpecs(path) {
 		if durations == nil {
-			durations = map[string]int64{}
+			durations, runs = map[string]int64{}, map[string]int{}
 		}
-		durations[sp.key] += int64(math.Round(sp.ms))
+		durations[sp.key] = max(durations[sp.key], int64(math.Round(sp.ms)))
+		runs[sp.key] += sp.runs
 	}
-	return durations
+	return durations, runs
 }
 
 // ReadContexts returns the text of each failing test's error-context.md,
 // keyed like Outcome.Tests, found through the attachments the JSON report
-// lists for the test's results. A test with no readable file is left out.
+// lists for the test's results; a repeated test keeps the first, whose failure
+// text is the one shown. A test with no readable file is left out.
 func (Playwright) ReadContexts(path string) map[string]string {
 	var out map[string]string
 	for _, sp := range readSpecs(path) {
+		key := contextKey(sp.file, sp.name)
 		for _, a := range sp.attachments {
+			if _, ok := out[key]; ok {
+				break
+			}
 			data, err := os.ReadFile(a)
 			if err != nil {
 				continue
@@ -149,7 +155,7 @@ func (Playwright) ReadContexts(path string) map[string]string {
 			if out == nil {
 				out = map[string]string{}
 			}
-			out[contextKey(sp.file, sp.name)] = string(data)
+			out[key] = string(data)
 		}
 	}
 	return out
@@ -173,7 +179,11 @@ func (Playwright) ReadRefs(path string) map[string]FailureRef {
 		if out == nil {
 			out = map[string]FailureRef{}
 		}
-		out[contextKey(sp.file, sp.name)] = ref
+		// A passed repeat has only a line: it must not hide a failed one's file.
+		key := contextKey(sp.file, sp.name)
+		if out[key].Context == "" {
+			out[key] = ref
+		}
 	}
 	return out
 }
@@ -187,7 +197,8 @@ type reportSpec struct {
 	file, name  string
 	key         string
 	line        int
-	ms          float64
+	ms          float64  // the longest single result
+	runs        int      // results
 	attachments []string // paths of error-context.md files
 }
 
@@ -226,7 +237,8 @@ func readSpecs(path string) []reportSpec {
 			r := reportSpec{file: sp.File, line: sp.Line, name: name, key: Unit{Location: sp.File, Name: name}.String()}
 			for _, t := range sp.Tests {
 				for _, res := range t.Results {
-					r.ms += res.Duration
+					r.ms = max(r.ms, res.Duration)
+					r.runs++
 					for _, a := range res.Attachments {
 						if a.Name == "error-context" && a.Path != "" {
 							r.attachments = append(r.attachments, a.Path)

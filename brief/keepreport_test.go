@@ -17,7 +17,7 @@ type reportTool struct {
 func (r reportTool) Plan(_ []string, _ string, _ []string) (Invocation, error) {
 	return Invocation{Bin: "sh", Argv: []string{"-c", r.script}, Env: nil, ReportFile: r.report}, nil
 }
-func (reportTool) ReadReport(string) map[string]int64 { return nil }
+func (reportTool) ReadReport(string) (map[string]int64, map[string]int) { return nil, nil }
 
 func TestKeepReport_ByExitAndEnv(t *testing.T) {
 	for _, tc := range []struct {

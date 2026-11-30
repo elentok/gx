@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"os"
 	"reflect"
 	"testing"
 )
@@ -99,6 +100,29 @@ func TestStableName_IndexLineUsesOneNamePerTest(t *testing.T) {
 	if !reflect.DeepEqual(e.Tests, want) || !reflect.DeepEqual(e.Failed, want) || e.TestDurations["a.e2e.ts.2. Epic"] != 7 {
 		t.Errorf("tests = %v, failed = %v, durations = %v", e.Tests, e.Failed, e.TestDurations)
 	}
+}
+
+func TestStableName_MergedNamesKeepTheLongestDurationAndAllRuns(t *testing.T) {
+	t.Parallel()
+	tool := timedTool{shellTool{script: "exit 0", name: "playwright"}}
+	var buf bytes.Buffer
+	data := t.TempDir()
+	_, got := RunOutcome(tool, Options{Dir: t.TempDir(), DataDir: data, Out: &buf, Env: os.Environ()})
+	if got.TestDurations["a.e2e.ts.1. T"] != 9 || got.TestRuns["a.e2e.ts.1. T"] != 5 {
+		t.Errorf("durations = %v, runs = %v", got.TestDurations, got.TestRuns)
+	}
+}
+
+// timedTool reports one test under two names that StableName merges.
+type timedTool struct{ shellTool }
+
+func (r timedTool) Plan([]string, string, []string) (Invocation, error) {
+	return Invocation{Bin: "sh", Argv: []string{"-c", r.script}, ReportFile: "unused-report"}, nil
+}
+
+func (timedTool) ReadReport(string) (map[string]int64, map[string]int) {
+	return map[string]int64{"a.e2e.ts.1. T": 9, "e2e/a.e2e.ts.1. T": 4},
+		map[string]int{"a.e2e.ts.1. T": 2, "e2e/a.e2e.ts.1. T": 3}
 }
 
 func TestStableName_SilentVitestRedIsOneFailedEntry(t *testing.T) {
