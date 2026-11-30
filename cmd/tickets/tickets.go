@@ -83,6 +83,10 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			var opts AddOptions
+			if opts.AllowFileOverlap, err = addCmd.Flags().GetBool(ticketspec.AllowFileOverlapFlag); err != nil {
+				return err
+			}
 			epicPath, parent, err := ticketref.ResolveAddTarget(d.Env, arg, addParent)
 			if err != nil {
 				return err
@@ -97,7 +101,7 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runTicketsAddBody(d, epicPath, parent, addSlug, body, flags, addJSON, out, d.Stderr)
+			return runTicketsAddBody(d, epicPath, parent, addSlug, body, flags, opts, addJSON, out, d.Stderr)
 		})
 	addCmd.Flags().String("blocked-by", "", "with --body, set blocked_by (comma-separated ticket IDs; omitted means none)")
 	addCmd.Flags().String("type", "", "with --body, set the type field (default implement)")

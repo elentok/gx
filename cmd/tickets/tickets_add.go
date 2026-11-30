@@ -34,7 +34,7 @@ import (
 // with a real name instead of a placeholder the caller has to remember to
 // rename.
 func runTicketsAdd(d Deps, epicPath, parent, slug string, w io.Writer) error {
-	path, err := CreateTicket(epicPath, parent, slug, nil, addFrontmatter{})
+	path, err := CreateTicket(epicPath, parent, slug, nil, addFrontmatter{}, AddOptions{})
 	if err != nil {
 		return err
 	}
@@ -51,7 +51,7 @@ func runTicketsAdd(d Deps, epicPath, parent, slug string, w io.Writer) error {
 // The fields come from flags (see addFieldFlags) or, kept for older callers,
 // from a frontmatter block opening the body: its settable fields are merged in
 // rather than written as a second block. See BodyFrontmatter.
-func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFrontmatter, jsonOut bool, w, stderr io.Writer) error {
+func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFrontmatter, opts AddOptions, jsonOut bool, w, stderr io.Writer) error {
 	fm, text, err := BodyFrontmatter(body)
 	if err != nil {
 		return err
@@ -72,7 +72,7 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			return err
 		}
 	}
-	path, err := CreateTicket(epicPath, parent, slug, &text, fm)
+	path, err := CreateTicket(epicPath, parent, slug, &text, fm, opts)
 	if err != nil {
 		return err
 	}
@@ -101,8 +101,12 @@ type addFrontmatter struct {
 	// set names the fields given, by YAML name, so a zero value given
 	// (commitless: false) still conflicts with the same field from a flag.
 	set map[string]bool
-	// allowFileOverlap is --allow-file-overlap; a body can't set it.
-	allowFileOverlap bool
+}
+
+// AddOptions change how a ticket is added and are never written to it.
+type AddOptions struct {
+	// AllowFileOverlap is --allow-file-overlap.
+	AllowFileOverlap bool
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML
@@ -119,7 +123,6 @@ var addFieldFlags = []struct{ flag, field string }{
 // parsing them as `tickets set` does. An omitted --blocked-by is no blockers.
 func fieldFlags(fs *pflag.FlagSet) (addFrontmatter, error) {
 	fm := addFrontmatter{set: map[string]bool{}}
-	fm.allowFileOverlap, _ = fs.GetBool(ticketspec.AllowFileOverlapFlag)
 	for _, f := range addFieldFlags {
 		if !fs.Changed(f.flag) {
 			continue
@@ -175,7 +178,6 @@ func (fm *addFrontmatter) merge(flags addFrontmatter) error {
 	if flags.set["category"] {
 		fm.Category = flags.Category
 	}
-	fm.allowFileOverlap = flags.allowFileOverlap
 	return nil
 }
 
@@ -231,7 +233,7 @@ func BodyFrontmatter(body string) (addFrontmatter, string, error) {
 // CreateTicket allocates the next id under the epic lock and writes the new
 // ticket file, returning its path. A nil body writes the empty draft stub; a
 // non-nil body writes an open ticket carrying it, with fm's fields applied.
-func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter) (string, error) {
+func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter, opts AddOptions) (string, error) {
 	if slug == "" {
 		return "", errors.New("slug is required")
 	}
@@ -308,7 +310,7 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 	if err := tickets.CheckBlockedByWrite(path, t); err != nil {
 		return "", fmt.Errorf("rejecting blocked_by: %w", err)
 	}
-	if body != nil && !fm.allowFileOverlap {
+	if body != nil && !opts.AllowFileOverlap {
 		added := ticketspec.NewTicket{Name: slug, ID: id, Type: string(t.Type), Body: text, Parent: parent, BlockedBy: t.BlockedBy}
 		if err := errors.Join(ticketspec.NewTicketOverlaps(epicPath, epic.Tickets, added)...); err != nil {
 			return "", err

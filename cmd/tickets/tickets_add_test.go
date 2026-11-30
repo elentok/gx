@@ -102,7 +102,7 @@ func TestRunTicketsAddBody_NewEpicWritesTicketMD(t *testing.T) {
 	epicPath := filepath.Join(t.TempDir(), "new-epic")
 
 	var stdout bytes.Buffer
-	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "", "x", "# X\n", addFrontmatter{}, false, &stdout, nil); err != nil {
+	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "", "x", "# X\n", addFrontmatter{}, AddOptions{}, false, &stdout, nil); err != nil {
 		t.Fatalf("runTicketsAddBody: %v", err)
 	}
 
@@ -159,7 +159,7 @@ func TestRunTicketsAddBody_ExistingEpicKeepsTicketMD(t *testing.T) {
 	testutil.WriteFile(t, epicPath, "ticket.md", want)
 
 	var stdout bytes.Buffer
-	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "", "x", "# X\n", addFrontmatter{}, false, &stdout, nil); err != nil {
+	if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "", "x", "# X\n", addFrontmatter{}, AddOptions{}, false, &stdout, nil); err != nil {
 		t.Fatalf("runTicketsAddBody: %v", err)
 	}
 
@@ -203,7 +203,7 @@ func TestRunTicketsAddBody_CollectChildTable(t *testing.T) {
 				fm.Type = "verify"
 			}
 
-			err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "01", "child", c.body, fm, false, io.Discard, io.Discard)
+			err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, "01", "child", c.body, fm, AddOptions{}, false, io.Discard, io.Discard)
 
 			path := filepath.Join(issuesDir, "01a-child.md")
 			if c.wantErr != "" {
@@ -281,7 +281,7 @@ func TestRunTicketsAddBody_StampsCreatedAndOriginalAddress(t *testing.T) {
 
 	for _, parent := range []string{"", "01"} {
 		var stdout bytes.Buffer
-		if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, parent, "x", "# X\n", addFrontmatter{}, false, &stdout, nil); err != nil {
+		if err := runTicketsAddBody(testDeps(t, nil, nil, nil), epicPath, parent, "x", "# X\n", addFrontmatter{}, AddOptions{}, false, &stdout, nil); err != nil {
 			t.Fatalf("runTicketsAddBody(parent %q): %v", parent, err)
 		}
 		printed := strings.TrimSpace(stdout.String())
