@@ -2,10 +2,21 @@ import { Box, Link, Portal, Toast, Toaster, createToaster } from "@chakra-ui/rea
 import type { ComponentProps } from "react"
 
 import { Button } from "./button/Button"
+import { TOP_BAR_HEIGHT_VAR } from "./modal/useVisualViewportHeight"
 
-export const toaster = createToaster({ placement: "bottom-end", pauseOnPageIdle: true })
-// Chakra fixes a toast's placement to its toaster, so a top-right toast needs its own toaster.
-export const topToaster = createToaster({ placement: "top-end", pauseOnPageIdle: true })
+const GAP = "1rem"
+
+// At the top, so a toast never covers a bottom control such as Send; it starts under the sticky strips and top bar.
+export const toaster = createToaster({
+  placement: "top-end",
+  pauseOnPageIdle: true,
+  offsets: {
+    top: `calc(var(--shell-strips-height, 0px) + var(${TOP_BAR_HEIGHT_VAR}, 0px) + ${GAP})`,
+    right: GAP,
+    bottom: GAP,
+    left: GAP,
+  },
+})
 
 export interface ToastSpec {
   type: "success" | "error" | "warning" | "info"
@@ -20,8 +31,6 @@ export interface ToastSpec {
   actions?: { label: string; onClick: () => void }[]
   /** A raised card with an amber left edge instead of a filled alert; the close button stays. */
   card?: boolean
-  /** Shows the toast top-right instead of bottom-right. Remove it with `topToaster`. */
-  placement?: "top-end"
   /** Runs when the toast starts closing, from the close button or a dismiss. */
   onClose?: () => void
 }
@@ -35,12 +44,10 @@ export function showToast({
   persistent,
   actions,
   card,
-  placement,
   onClose,
 }: ToastSpec) {
-  const target = placement === "top-end" ? topToaster : toaster
   // Chakra spreads these over its defaults, so an undefined id or duration would erase them.
-  target.create({
+  toaster.create({
     ...(id && { id }),
     ...(persistent && { duration: Infinity }),
     ...((actions || card) && { meta: { actions, card } }),
@@ -57,7 +64,7 @@ export function showToast({
 
 type ToastOf = Parameters<NonNullable<ComponentProps<typeof Toaster>["children"]>>[0]
 
-function renderToast(toast: ToastOf, owner: typeof toaster) {
+function renderToast(toast: ToastOf) {
   const actions = toast.meta?.actions as ToastSpec["actions"]
   const card = toast.meta?.card as boolean | undefined
   const raised = !!actions || !!card
@@ -96,7 +103,7 @@ function renderToast(toast: ToastOf, owner: typeof toaster) {
                 borderColor={i === actions.length - 1 ? "tone.running.fg" : undefined}
                 onClick={() => {
                   a.onClick()
-                  owner.dismiss(toast.id)
+                  toaster.dismiss(toast.id)
                 }}
               >
                 {a.label}
@@ -115,10 +122,7 @@ export function AppToaster() {
   return (
     <Portal>
       <Toaster toaster={toaster} insetInline={{ smDown: "4" }}>
-        {(toast) => renderToast(toast, toaster)}
-      </Toaster>
-      <Toaster toaster={topToaster} insetInline={{ smDown: "4" }}>
-        {(toast) => renderToast(toast, topToaster)}
+        {renderToast}
       </Toaster>
     </Portal>
   )
