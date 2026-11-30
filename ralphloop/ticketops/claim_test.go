@@ -64,12 +64,21 @@ func TestClaimAndDone_StampClaimedAtAndDoneAt(t *testing.T) {
 func TestClaimWithBase_StampsEveryClaim(t *testing.T) {
 	t.Parallel()
 	path := fixture.WriteFrontmatterTicket(t, "open")
+	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	for _, stamp := range []string{"a@111", "main@222"} {
+		// Backdated, so the second pass proves a re-claim moves claimed_at.
+		if err := UpdateTicket(path, func(tk *schema.Ticket) { tk.ClaimedAt = old }); err != nil {
+			t.Fatalf("backdating claimed_at: %v", err)
+		}
 		if err := ClaimWithBase(path, stamp); err != nil {
 			t.Fatalf("ClaimWithBase: %v", err)
 		}
-		if got := fixture.MustParse(t, path).ResolvedBase; got != stamp {
-			t.Errorf("ResolvedBase = %q, want %q", got, stamp)
+		got := fixture.MustParse(t, path)
+		if got.ResolvedBase != stamp {
+			t.Errorf("ResolvedBase = %q, want %q", got.ResolvedBase, stamp)
+		}
+		if !got.ClaimedAt.After(old) {
+			t.Errorf("%s: ClaimedAt = %v, want a new stamp", stamp, got.ClaimedAt)
 		}
 	}
 }
