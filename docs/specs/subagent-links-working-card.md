@@ -130,7 +130,7 @@ Back link
 - Later, when at least one file grew, or a missing file appeared, the server sends one subagent-changed event to each watching client. The page reloads the chat. One tick sends at most one event per client.
 - A file that appears after the baseline counts as growth.
 - The checks continue while nothing runs, so a later subagent is picked up with no new report.
-- With no watching client, gx checks no file for the session. The existing poll of the parent transcript does not change.
+- With no watching client, gx checks no subagent file for the session. The poll of the parent transcript runs regardless of watchers. It takes its size baseline when the session becomes active, so a write before the first tick is announced.
 - The subagent page's own watch on one call keeps today's behaviour.
 
 ### Back link
@@ -183,7 +183,7 @@ Links in the log (stories 18 to 22)
 
 No task record (stories 23 to 23)
 
-- New flow on a new scenario, an old Codex session with a subagent call: the call is plain text on the chat page, in the folded and the open group, and as a plain line on a step page. The chat read marks it as having no record.
+- New flow on a new scenario, an old Codex session with a subagent call: on the chat page nothing shows while the group is folded, and the call is plain text in the open group. On a step page it is a plain line. The chat read marks it as having no record.
 
 Names (stories 24 to 25)
 
