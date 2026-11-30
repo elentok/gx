@@ -11,7 +11,8 @@ import (
 )
 
 // writeLines makes the program write lines "L<from>   x" up to, not
-// including, to, and waits for the screen to show the last.
+// including, to, on a 10-row screen, and waits for the final newline to have
+// scrolled the last one above the cursor's empty row.
 func (p *HeldProgram) writeLines(from, to int) {
 	p.t.Helper()
 	var b strings.Builder
@@ -19,7 +20,11 @@ func (p *HeldProgram) writeLines(from, to int) {
 		fmt.Fprintf(&b, "L%03d   x\r\n", i)
 	}
 	p.control(Control{Action: ActionWrite, Output: b.String()})
-	p.WaitScreen(fmt.Sprintf("L%03d", to-1))
+	last := fmt.Sprintf("L%03d", to-1)
+	p.WaitFor(last+" one row above the bottom", func() bool {
+		rows := p.rows()
+		return len(rows) > 8 && strings.Contains(rows[8], last)
+	})
 }
 
 // row returns the view's row i without styles or padding.

@@ -264,7 +264,7 @@ func TestScreen_TextLinesStayPutWhileTheScrollbackTrims(t *testing.T) {
 	if trimmed, n := s.ScrollbackSpan(); trimmed != 99 || n != 10_000 {
 		t.Fatalf("ScrollbackSpan() = %d, %d, want 99, 10000", trimmed, n)
 	}
-	if _, trimmed, _ := s.StyledView(0, 1); trimmed != 99 {
+	if _, trimmed, _, _ := s.StyledView(0, s.Pushed(), 1); trimmed != 99 {
 		t.Errorf("StyledView trimmed = %d, want 99", trimmed)
 	}
 	if got, want := s.Text(5000, 0, 5001, 4), "5000\n5001"; got != want {
@@ -286,19 +286,31 @@ func TestScreen_StyledViewAndTextSpanScrollbackAndScreen(t *testing.T) {
 		_, _ = fmt.Fprintf(s, "L%d   x\r\n", i)
 	}
 	// Scrollback L0-L3, screen L4, L5 and an empty row.
-	rows, _, scrollMax := s.StyledView(2, 4)
-	if scrollMax != 4 {
-		t.Fatalf("scrollMax = %d, want 4", scrollMax)
+	view := func(offset, since int) (plain []string, scrollMax, pushed int) {
+		rows, _, scrollMax, pushed := s.StyledView(offset, since, 4)
+		for _, r := range rows {
+			plain = append(plain, strings.TrimRight(ansi.Strip(r), " "))
+		}
+		return plain, scrollMax, pushed
 	}
-	var plain []string
-	for _, r := range rows {
-		plain = append(plain, strings.TrimRight(ansi.Strip(r), " "))
+	want := []string{"L2   x", "L3   x", "L4   x", "L5   x"}
+	plain, scrollMax, pushed := view(2, 4)
+	if scrollMax != 4 || pushed != 4 {
+		t.Fatalf("scrollMax, pushed = %d, %d, want 4, 4", scrollMax, pushed)
 	}
-	if want := []string{"L2   x", "L3   x", "L4   x", "L5   x"}; !slices.Equal(plain, want) {
-		t.Errorf("StyledView(2, 4) = %q, want %q", plain, want)
+	if !slices.Equal(plain, want) {
+		t.Errorf("StyledView at offset 2 = %q, want %q", plain, want)
 	}
-	if rows, _, _ := s.StyledView(99, 1); ansi.Strip(rows[0]) != "L0   x" {
-		t.Errorf("StyledView(99, 1) = %q, want the offset clamped to the oldest line", rows)
+	if plain, _, _ := view(99, pushed); plain[0] != "L0   x" {
+		t.Errorf("StyledView at offset 99 = %q, want the offset clamped to the oldest line", plain)
+	}
+	_, _ = fmt.Fprint(s, "L6   x\r\n")
+	plain, _, now := view(2, pushed)
+	if now != 5 {
+		t.Errorf("pushed after one more line = %d, want 5", now)
+	}
+	if !slices.Equal(plain, want) {
+		t.Errorf("StyledView against the older read = %q, want %q", plain, want)
 	}
 
 	if got, want := s.Text(3, 1, 4, 4), "3   x\nL4"; got != want {

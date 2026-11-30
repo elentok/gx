@@ -172,16 +172,17 @@ func (s *Screen) ScrollbackSpan() (trimmed, n int) {
 }
 
 // StyledView returns n styled rows of the scrollback followed by the screen,
-// starting offset lines above the screen's top, with "" past the end.
-// offset is clamped to scrollMax, the scrollback's length; trimmed is as in
-// ScrollbackSpan.
-func (s *Screen) StyledView(offset, n int) (rows []string, trimmed, scrollMax int) {
+// with "" past the end. They start offset lines above where the screen's top
+// was when Pushed returned since, so output since then does not move the view.
+// The distance from today's top is clamped to scrollMax, the scrollback's
+// length; trimmed is as in ScrollbackSpan, and pushed as in Pushed.
+func (s *Screen) StyledView(offset, since, n int) (rows []string, trimmed, scrollMax, pushed int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sb := s.emu.Scrollback()
-	trimmed, scrollMax = s.trimmed, sb.Len()
+	trimmed, scrollMax, pushed = s.trimmed, sb.Len(), s.pushed
 	scr := strings.Split(s.emu.Render(), "\n")
-	top := scrollMax - min(offset, scrollMax)
+	top := scrollMax - min(offset+pushed-since, scrollMax)
 	rows = make([]string, n)
 	for i := range rows {
 		switch l := top + i; {
@@ -191,7 +192,7 @@ func (s *Screen) StyledView(offset, n int) (rows []string, trimmed, scrollMax in
 			rows[i] = scr[l-scrollMax]
 		}
 	}
-	return rows, trimmed, scrollMax
+	return rows, trimmed, scrollMax, pushed
 }
 
 // Text returns the plain text from column startCol of line startLine up to,

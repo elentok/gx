@@ -84,9 +84,22 @@ type attachClient struct {
 	// offset is the viewer's scroll offset; newLines counts the lines output
 	// since it left zero.
 	offset, newLines int
+	// offsetAt is the screen's Pushed at the read offset counts from. It is each
+	// client's own: a read between flushes already has lines the next flush
+	// would count again.
+	offsetAt int
 	// ownerChanged wakes the attach loop to report the owner; the loop reads
 	// the current owner, so wakes coalesce.
 	ownerChanged chan struct{}
+}
+
+// follow moves c's scrolled view up by the lines pushed since offsetAt, so it
+// stays on the same lines.
+func (c *attachClient) follow(pushed int) {
+	grown := pushed - c.offsetAt
+	c.offset += grown
+	c.newLines += grown
+	c.offsetAt = pushed
 }
 
 func (c *attachClient) pending() bool {
@@ -162,22 +175,21 @@ func (f *frameHub) flushLocked() {
 	// Kept even with no attach, as the cursor a new attach's frame starts at.
 	f.cursor = cur
 	pushed := f.scr.Pushed()
-	grown := pushed - f.pushed
+	grew := pushed != f.pushed
 	f.pushed = pushed
 	// A mouse mode change goes out with the cursor, as frames carry both.
 	if mouse := f.scr.MouseReporting(); mouse != f.mouse {
 		f.mouse, moved = mouse, true
 	}
-	if len(dirty) == 0 && !moved && grown == 0 {
+	if len(dirty) == 0 && !moved && !grew {
 		return
 	}
 	for c := range f.subs {
 		if c.offset > 0 {
 			// A scrolled view changes only when lines arrive or it reaches
 			// down into the screen's dirty rows.
-			if grown > 0 || (len(dirty) > 0 && c.offset < f.viewHeightLocked(c)) {
-				c.offset += grown
-				c.newLines += grown
+			if pushed > c.offsetAt || (len(dirty) > 0 && c.offset < f.viewHeightLocked(c)) {
+				c.follow(pushed)
 				c.full = true
 			}
 		} else {
@@ -204,7 +216,12 @@ func (f *frameHub) scroll(c *attachClient, offset int) error {
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	c.offset = min(offset, f.scr.ScrollbackLen())
+	pushed := f.scr.Pushed()
+	if c.offset > 0 {
+		// Counts the new lines no flush or draw has seen yet.
+		c.follow(pushed)
+	}
+	c.offset, c.offsetAt = min(offset, f.scr.ScrollbackLen()), pushed
 	if c.offset == 0 {
 		c.newLines = 0
 	}
@@ -412,7 +429,8 @@ func (f *frameHub) fullFrameLocked(c *attachClient) Frame {
 // offset, which the scrollback shrinking may lower.
 func (f *frameHub) scrolledFrameLocked(c *attachClient) Frame {
 	n := f.viewHeightLocked(c)
-	rows, trimmed, scrollMax := f.scr.StyledView(c.offset, n)
+	rows, trimmed, scrollMax, pushed := f.scr.StyledView(c.offset, c.offsetAt, n)
+	c.follow(pushed)
 	c.offset = min(c.offset, scrollMax)
 	frame := c.frame(f.cursor, rows, allIndexes(n))
 	frame.Cursor.Visible = false
