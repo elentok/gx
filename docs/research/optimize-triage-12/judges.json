@@ -1,0 +1,646 @@
+{
+ "18": {
+  "usd": 0.0486408,
+  "ranking": [
+   2,
+   4,
+   1
+  ],
+  "reason": "All three diffs are byte-identical: each swaps the hand-rolled ref for useLatest, keeps the still-needed useRef import (focusOnOpen) and does not change behaviour. They are equal, so the order of the ranking means nothing.",
+  "letters": {
+   "A": 2,
+   "B": 4,
+   "C": 1
+  },
+  "versions": {
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "83": {
+  "usd": 0.187638,
+  "ranking": [
+   2,
+   4,
+   1
+  ],
+  "reason": "C also unsubscribes from server events while disabled, so a pending debounce timer cannot add a fetch after re-enabling, and it has the only test for events and reconnects. A and B are effectively equal: the same implementation, with the same minor debounce fault and comparable tests, so they could be listed in either order.",
+  "letters": {
+   "A": 4,
+   "B": 1,
+   "C": 2
+  },
+  "versions": {
+   "4": {
+    "grades": {
+     "correctness": "minor",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "correctness",
+      "severity": "minor",
+      "claim": "A server event received while disabled arms the refetch debounce timer; if enabled turns true before it fires, the hook makes an extra fetch caused by an event from the disabled period.",
+      "evidence": "useFetched.ts keeps useRefetchOnEvents(conn, retry, debounceMs) subscribed regardless of enabled; refetch.ts sets timer = setTimeout(refetch, debounceMs) on every event; openEntity.ts:40 passes conn."
+     }
+    ],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "minor",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "correctness",
+      "severity": "minor",
+      "claim": "A server event received while disabled arms the refetch debounce timer; if enabled turns true before it fires, the hook makes an extra fetch caused by an event from the disabled period.",
+      "evidence": "useFetched.ts keeps useRefetchOnEvents(conn, retry, debounceMs) subscribed regardless of enabled; refetch.ts debounce timer calls retry later; openEntity.ts:40 passes conn."
+     }
+    ],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "121": {
+  "usd": 0.158229,
+  "ranking": [
+   2,
+   1,
+   4
+  ],
+  "reason": "The production changes in all three versions are identical and correct, and each new message test fails on the old code. A ranks first because it also tests the no-refetch-on-rerender criterion, and C edges out B because its test also checks that the next address gets its own message, though B and C are nearly equal.",
+  "letters": {
+   "A": 2,
+   "B": 4,
+   "C": 1
+  },
+  "versions": {
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "76": {
+  "usd": 0.155639,
+  "ranking": [
+   1,
+   4,
+   2
+  ],
+  "reason": "All three refactors match the old block() behaviour and split at-rule and style-rule emission cleanly with one context object, but only B's ':where(th,td)' test can catch a wrong split of a comma inside parentheses. A and C are nearly equal; A is ranked slightly ahead because its keyframes test nests an at-rule and & deeper.",
+  "letters": {
+   "A": 4,
+   "B": 1,
+   "C": 2
+  },
+  "versions": {
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "minor",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "tests",
+      "severity": "minor",
+      "claim": "The 'comma inside :where(...)' case cannot detect a wrong split, because a wrong split rejoined with ', ' gives the same text.",
+      "evidence": "webui/src/ui/mockTokens.test.ts toCss 'resolves each part of a comma list, keeping commas inside parentheses': '&:hover,& :where(h1, h2)' split wrongly gives '.a :where(h1' + 'h2)', which joins to the expected '.a :where(h1, h2)'; the splitter in resolveParent joins parts with ', '."
+     }
+    ],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "minor",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "tests",
+      "severity": "minor",
+      "claim": "The ':where(.b, .c)' case cannot detect a wrong split of a comma inside parentheses, because the rejoined text is the same.",
+      "evidence": "webui/src/ui/mockTokens.test.ts toCss 'resolves & in nested selectors, part by part in a comma list': '&:where(.b, .c) em' split wrongly gives '.a:where(.b' + '.c) em', which joins with ', ' to the expected '.a:where(.b, .c) em'."
+     }
+    ],
+    "acceptable": true
+   }
+  }
+ },
+ "12": {
+  "usd": 0.10980000000000001,
+  "ranking": [
+   2,
+   1,
+   4
+  ],
+  "reason": "All three make the identical regex fix and add an equivalent table test over unindexed temp logs; the 0-failed case fails on the old code, and the 1, 10 and FAIL cases cover the still-failed criterion. The versions are equal, so the order is arbitrary.",
+  "letters": {
+   "A": 2,
+   "B": 1,
+   "C": 4
+  },
+  "versions": {
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "13": {
+  "usd": 0.16955540000000002,
+  "ranking": [
+   1,
+   2,
+   4
+  ],
+  "reason": "The code change is the same in all three versions and correct, so the ranking rests only on the tests. A and B are nearly equal: A's cases all fail on the old code and B checks the single-line output, while C's shared-log case does not tell the old code from the new.",
+  "letters": {
+   "A": 1,
+   "B": 2,
+   "C": 4
+  },
+  "versions": {
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "minor",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "tests",
+      "severity": "minor",
+      "claim": "The ticket-required 'two kinds sharing one log' case passes on the old code, so it does not prove the wrong-kind fix. The no-log case also passes on the old code, and the assertion is a loose strings.Contains.",
+      "evidence": "tickets_finish_guard_test.go case 'a shared log is listed once': now = lint(/logs/all.log), test(/logs/all.log, TestA), both waived. The old failingLog already returned /logs/all.log, and the expected output is the same."
+     }
+    ],
+    "acceptable": true
+   }
+  }
+ },
+ "14": {
+  "usd": 0.0951804,
+  "ranking": [
+   4,
+   2,
+   1
+  ],
+  "reason": "All three make the same correct production and help change, so they differ only in their tests. A stages a file and checks the exact output, while B uses a looser substring check and C never stages its file; B and C are close to each other and both are safe to merge.",
+  "letters": {
+   "A": 4,
+   "B": 2,
+   "C": 1
+  },
+  "versions": {
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "minor",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "tests",
+      "severity": "minor",
+      "claim": "The usage-line check uses substring matching, so it would not catch output beyond the single usage line.",
+      "evidence": "cmd/check/check_test.go TestRequireQuiet_NeedsFull: strings.Contains(out, \"check: --require-quiet needs --full\"), where A and C compare the whole output"
+     }
+    ],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "minor",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "tests",
+      "severity": "minor",
+      "claim": "a.txt is written but never staged, so in the staged case the 'no kind ran' check proves nothing; only the exact-output check catches the old behaviour.",
+      "evidence": "cmd/check/check_test.go TestRequireQuiet_NeedsFull: testutil.WriteFile(t, repo, \"a.txt\", \"x\") with no MustGitExported add, unlike A and B"
+     }
+    ],
+    "acceptable": true
+   }
+  }
+ },
+ "23": {
+  "usd": 0.1799754,
+  "ranking": [
+   4,
+   1,
+   2
+  ],
+  "reason": "All three have the same correct production change: Outcome fields set at every cantRun return, a shared cantRunLine, and a Repeat that no longer parses text. B ranks first because its tests also tie Err to the printed reason and check the Repeat lines exactly; A's checks are slightly looser and C's message check is the loosest, but none has a fault.",
+  "letters": {
+   "A": 1,
+   "B": 4,
+   "C": 2
+  },
+  "versions": {
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "40": {
+  "usd": 0.15277860000000001,
+  "ranking": [
+   4,
+   1,
+   2
+  ],
+  "reason": "All three make the same behaviour-preserving refactor with no cast, parse setup once, update every call site, and add tests that fail to compile on the old code. They are effectively equal and may be listed in any order; C's explicit ChecksModel[\"forms\"] annotation and B's comment are only style differences.",
+  "letters": {
+   "A": 2,
+   "B": 1,
+   "C": 4
+  },
+  "versions": {
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "42": {
+  "usd": 0.17977340000000003,
+  "ranking": [
+   1,
+   2,
+   4
+  ],
+  "reason": "All three meet every criterion with essentially the same table, Vitest file, agentsKit removal and comment fixes, and none has a confirmed fault. A ranks first only because each exclusion case checks both a reason session and a blocked session and it rejects unknown JSON keys, C also rejects unknown keys, and B does neither, so the order is a close call.",
+  "letters": {
+   "A": 1,
+   "B": 4,
+   "C": 2
+  },
+  "versions": {
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "43": {
+  "usd": 0.17257759999999997,
+  "ranking": [
+   1,
+   4,
+   2
+  ],
+  "reason": "A and C are equal: each moves the body builder into workerCore with a required key, keeps the renew handler's key choice, and adds a renew test with an old key that differs from the new one, which the existing test lacked. B is also correct but adds an optional-key fallback only the worker uses, which splits the key-choice rule, and it tests only the helper.",
+  "letters": {
+   "A": 1,
+   "B": 2,
+   "C": 4
+  },
+  "versions": {
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "minor",
+     "scope": "good"
+    },
+    "faults": [
+     {
+      "criterion": "design",
+      "severity": "minor",
+      "claim": "subscriptionBody gets an optional vapidKey with a fallback to the subscription's own key that only the renew handler uses, so the key-choice rule is split between the helper and createRenewHandler.",
+      "evidence": "workerCore.ts subscriptionBody: `vapid_key: vapidKey ?? base64url(sub.options?.applicationServerKey)`; createRenewHandler: `subscriptionBody(sub, key && base64url(key))`; both page callers (openChecks.ts:28, NotificationsPage.tsx:37) always pass a key string."
+     }
+    ],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ },
+ "94": {
+  "usd": 0.0587846,
+  "ranking": [
+   2,
+   1,
+   4
+  ],
+  "reason": "All three diffs are byte-identical (same blob hashes 726b054fb..6ad7ba71c) and correctly replace the local open-question rule with ticketlog.OpenQuestion, moving rounds down to just before DetailFor without changing behaviour. They are equal, so the ranking order is arbitrary.",
+  "letters": {
+   "A": 2,
+   "B": 1,
+   "C": 4
+  },
+  "versions": {
+   "2": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "1": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   },
+   "4": {
+    "grades": {
+     "correctness": "good",
+     "acceptance": "good",
+     "tests": "good",
+     "design": "good",
+     "scope": "good"
+    },
+    "faults": [],
+    "acceptable": true
+   }
+  }
+ }
+}
