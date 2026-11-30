@@ -142,8 +142,7 @@ function Group({ group, acts }: { group: CleanupGroup; acts: Acts }) {
               )
             }
           >
-            {group.id === "done-epics" &&
-              !e.archive_refusal &&
+            {e.action === "archive" &&
               button("Archive", () =>
                 acts.act(`epic:${e.name}`, "archive-epic", undefined, e.name),
               )}

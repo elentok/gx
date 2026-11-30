@@ -13,10 +13,10 @@ type CleanupEpic struct {
 	HasCodeReviewTicket bool   `json:"has_code_review_ticket"`
 	CodeReviewDone      bool   `json:"code_review_done"`
 	// Action is the one thing the page offers for the epic: CleanupActionArchive,
-	// CleanupActionAgent, or empty for none.
+	// CleanupActionRetroBlocked, CleanupActionAgent, or empty for none.
 	Action string `json:"action,omitempty"`
-	// ArchiveRefusal is why archive would refuse the epic, when a Retro does;
-	// RetroAddress names that Retro.
+	// ArchiveRefusal is the text saying why archive would refuse the epic, when
+	// a Retro does; RetroAddress names that Retro.
 	ArchiveRefusal string `json:"archive_refusal,omitempty"`
 	RetroAddress   string `json:"retro_address,omitempty"`
 }
@@ -27,6 +27,9 @@ const (
 	CleanupActionMergedDelete   = "merged-delete"
 	CleanupActionUnmergedRemove = "unmerged-remove"
 	CleanupActionArchive        = "archive"
+	// CleanupActionRetroBlocked marks an epic that would archive but for an
+	// unfinished Retro, so the page lists it without a button.
+	CleanupActionRetroBlocked = "retro-blocked"
 	// CleanupActionAgent marks a row no button can decide, so the cleanup agent does.
 	CleanupActionAgent = "agent"
 )

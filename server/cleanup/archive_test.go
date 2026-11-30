@@ -89,7 +89,7 @@ func TestCleanupReport_AnUnfinishedRetroTakesTheArchiveActionAway(t *testing.T) 
 		got[e.Name] = e
 	}
 	for name, want := range map[string]struct{ action, refusal, retro string }{
-		"landed": {"", "the Retro proj:one-offs/01 of landed is not finished; wait for it or cancel it", "proj:one-offs/01"},
+		"landed": {ops.CleanupActionRetroBlocked, "the Retro proj:one-offs/01 of landed is not finished; wait for it or cancel it", "proj:one-offs/01"},
 		"unlanded": {
 			ops.CleanupActionAgent,
 			"the Retro proj:one-offs/02 of unlanded is not finished; wait for it or cancel it",

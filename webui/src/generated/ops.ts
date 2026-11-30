@@ -184,12 +184,12 @@ export interface CleanupEpic {
   code_review_done: boolean;
   /**
    * Action is the one thing the page offers for the epic: CleanupActionArchive,
-   * CleanupActionAgent, or empty for none.
+   * CleanupActionRetroBlocked, CleanupActionAgent, or empty for none.
    */
   action?: string;
   /**
-   * ArchiveRefusal is why archive would refuse the epic, when a Retro does;
-   * RetroAddress names that Retro.
+   * ArchiveRefusal is the text saying why archive would refuse the epic, when
+   * a Retro does; RetroAddress names that Retro.
    */
   archive_refusal?: string;
   retro_address?: string;
@@ -199,13 +199,18 @@ export const CleanupActionMergedDelete = "merged-delete";
 export const CleanupActionUnmergedRemove = "unmerged-remove";
 export const CleanupActionArchive = "archive";
 /**
+ * CleanupActionRetroBlocked marks an epic that would archive but for an
+ * unfinished Retro, so the page lists it without a button.
+ */
+export const CleanupActionRetroBlocked = "retro-blocked";
+/**
  * CleanupActionAgent marks a row no button can decide, so the cleanup agent does.
  */
 export const CleanupActionAgent = "agent";
 /**
  * The per-row cleanup actions the server decides. The page only buckets by them.
  */
-export type CleanupAction = typeof CleanupActionMergedRemove | typeof CleanupActionMergedDelete | typeof CleanupActionUnmergedRemove | typeof CleanupActionArchive | typeof CleanupActionAgent;
+export type CleanupAction = typeof CleanupActionMergedRemove | typeof CleanupActionMergedDelete | typeof CleanupActionUnmergedRemove | typeof CleanupActionArchive | typeof CleanupActionRetroBlocked | typeof CleanupActionAgent;
 /**
  * CleanupWorktree is one branch or detached worktree in the cleanup scan.
  * SizeBytes is absent until the background size read for Path has landed.

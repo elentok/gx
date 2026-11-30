@@ -273,7 +273,7 @@ test("a Retro-blocked epic shows the reason and the Retro's link in place of Arc
       {
         ...report.epics[0]!,
         name: "retro-epic",
-        action: undefined,
+        action: "retro-blocked",
         archive_refusal: reason,
         retro_address: "gx:one-offs/07",
       },

@@ -132,7 +132,7 @@ func (c *Cleanup) Report(project string) (ops.CleanupReport, error) {
 			if retro != "" {
 				row.ArchiveRefusal, row.RetroAddress = why, retro
 				if row.Action == ops.CleanupActionArchive {
-					row.Action = ""
+					row.Action = ops.CleanupActionRetroBlocked
 				}
 			}
 		}

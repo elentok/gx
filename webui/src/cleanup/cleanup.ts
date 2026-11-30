@@ -92,8 +92,7 @@ export function groupReport(report: CleanupReport): CleanupGroup[] {
       title: "Done epics",
       hint: "Archive the epic",
       worktrees: [],
-      // An epic an unfinished Retro blocks has no action, yet stays listed with the reason.
-      epics: report.epics.filter((e) => e.action === "archive" || (!e.action && e.archive_refusal)),
+      epics: report.epics.filter((e) => e.action === "archive" || e.action === "retro-blocked"),
     },
     {
       id: "unmerged-worktrees",
