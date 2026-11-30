@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -78,8 +79,11 @@ func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath string,
 }
 
 // gxCounts is how often gx acted on one ticket since a point in time.
+// enterResends and answerRelaunches are the routine subsets of resends and
+// relaunches: gx did them, but nothing went wrong.
 type gxCounts struct {
 	resends, nudges, relaunches, holders                          int
+	enterResends, answerRelaunches                                int
 	launchFailures, escalations, finishBlocks, refreshes, retries int
 }
 
@@ -87,8 +91,28 @@ type gxCounts struct {
 // start-over. evs is in run-log order, so a start-over drops what came before.
 func countGxEvents(evs []runlog.Event, id string, since time.Time) gxCounts {
 	var c gxCounts
+	// What the next start answers to. Tracked from events before since too: a
+	// question can be older than the previous gx entry.
+	var asked, retried bool
 	for _, ev := range evs {
-		if ev.Ticket != id || !ev.Time.After(since) {
+		if ev.Ticket != id {
+			continue
+		}
+		answer, resumed := false, false
+		switch events.Type(ev.Type) {
+		case events.TicketStartedOver:
+			asked, retried = false, false
+		case events.Paused:
+			asked = events.Kind(ev.Kind).AwaitsAnswer()
+		case events.HumanRelaunch:
+			retried = true
+		case events.IterationStarted:
+			// A person's retry is already counted by its human-relaunch.
+			resumed = ev.Path == "resumed" && !retried
+			answer = resumed && asked
+			asked, retried = false, false
+		}
+		if !ev.Time.After(since) {
 			continue
 		}
 		switch events.Type(ev.Type) {
@@ -96,13 +120,19 @@ func countGxEvents(evs []runlog.Event, id string, since time.Time) gxCounts {
 			c = gxCounts{}
 		case events.PromptNudged:
 			c.resends++
+			if ev.Reason == string(claudeui.NudgeEnter) {
+				c.enterResends++
+			}
 		case events.Nudged, events.StallNudged:
 			c.nudges++
 		case events.HumanRelaunch:
 			c.relaunches++
 		case events.IterationStarted:
-			if ev.Path == "resumed" {
+			if resumed {
 				c.relaunches++
+			}
+			if answer {
+				c.answerRelaunches++
 			}
 		case events.Reclaimed, events.StalePaneClosed:
 			c.holders++
@@ -157,8 +187,8 @@ func gxDid(c gxCounts) string {
 // gxWentWrong lists how often gx had to step in.
 func gxWentWrong(c gxCounts) string {
 	return joinCounts([]countPart{
-		{c.resends, "prompt resend", "prompt resends"},
-		{c.relaunches, "relaunch", "relaunches"},
+		{c.resends - c.enterResends, "prompt resend", "prompt resends"},
+		{c.relaunches - c.answerRelaunches, "relaunch", "relaunches"},
 		{c.launchFailures, "launch failure", "launch failures"},
 		{c.escalations, "recovery escalation", "recovery escalations"},
 		{c.finishBlocks, "finish block", "finish blocks"},
