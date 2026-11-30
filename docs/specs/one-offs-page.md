@@ -52,7 +52,7 @@ above the design chat.
 26. As a person, I want tickets already in `one-offs-archived` to keep their addresses and age out the same way, with nothing new going into that epic, so that old links work.
 27. As a person, I want an aged-out address to work in the web ticket page, `gx tickets show`, `gx server one-off --wait` and the `gx evolve` note, with the same content and run history as before, so that age-out is invisible when I follow a link.
 28. As a person, I want every write to an aged-out one-off refused, in the web and the CLI, and no action buttons on its ticket page, so that finished history can't change.
-29. As a person, I want a new one-off to get a number above every number in any one-off folder and in every old `original_address`, so that an address is never given out twice.
+29. As a person, I want a new one-off to get a number above every number in any one-off folder and in every old `original_address`, everything under `.archive` included, so that an address is never given out twice.
 30. As a person, I want a Schedule's last runs to include aged-out runs, so that rarely run Schedules keep their history.
 31. As a person, I want the Stats page to count aged-out one-offs, so that age-out changes no number.
 32. As a person, I want a ticket blocked by a one-off to stay unblocked after that blocker ages out, so that age-out never stops my work.
@@ -149,6 +149,9 @@ names, the migration step name) are the implementer's choice.
   under it.
 - A new number is one above the highest number in `one-offs`, `one-offs-archived`, every month folder
   and every one-off address in `original_address` values and `- original:` Resolution lines.
+  Everything under `.archive` counts too: the ids in its `one-offs` and `one-offs-archived` folders,
+  numbered name-clash forms such as `one-offs-2` included, and the addresses any archived ticket
+  names.
 
 ### One-offs list route and page
 
@@ -319,7 +322,7 @@ Aged-out links, writes and numbers (stories 27 to 29)
 - `gx tickets show demo:one-offs/<OLD>` and the same for an old `one-offs-archived` address: exit 0, prints the Result.
 - `gx evolve run demo:<epic with aged-out Retro>`: non-zero, the note names that address.
 - `gx tickets set demo:one-offs/<OLD> --status open`, the file-path form of the same, `gx server tickets cancel demo:one-offs/<OLD>` and adding a child under it: each non-zero with the finished reason, and the file is unchanged.
-- `gx server one-off "ping" --project demo --json`: its number is above every seeded number, month folders and `original_address` included.
+- `gx server one-off "ping" --project demo --json`: its number is above every seeded number, month folders, `.archive` and `original_address` included.
 - Run: the new flow opens an aged-out row; the ticket page shows body and run history and no action button.
 - Go tests cover the `--wait` lookup of an aged-out address, which a fixture can't reach in real time.
 

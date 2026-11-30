@@ -152,7 +152,13 @@ func OneOffsPageScenario(shape string) (Scenario, bool) {
 		OneOffsPageOtherProject + ":" + tickets.OneOffsEpic: draft,
 		project + ":" + oneOffsEvolvedEpic:                  "status: open\nevolved_at: " + stamp(days(42)) + "\nevolve_ticket: " + project + ":" + tickets.OneOffsEpic + "/" + evolveID + "\n",
 	}
-	sc.Archived = []ArchivedEpic{{Project: project, Name: tickets.OneOffsEpic, Meta: draft, Tickets: []Ticket{{ID: "90", Slug: "hidden-in-the-archive", Opts: done("prompt", days(80), time.Minute, "Hidden.")}}}}
+	moved := done("prompt", days(85), time.Minute, "Moved.")
+	moved.OriginalAddress = project + ":" + tickets.OneOffsEpic + "/95"
+	sc.Archived = []ArchivedEpic{
+		{Project: project, Name: tickets.OneOffsEpic, Meta: draft, Tickets: []Ticket{{ID: "90", Slug: "hidden-in-the-archive", Opts: done("prompt", days(80), time.Minute, "Hidden.")}}},
+		// A one-off that moved on: only its old address spends the number.
+		{Project: project, Name: "retired-experiment", Meta: draft, Tickets: []Ticket{{ID: "01", Slug: "moved-out-of-one-offs", Opts: moved}}},
+	}
 	sc.Queue = []string{project + ":" + tickets.OneOffsEpic}
 	sc.Questions = map[string]questionseed.Question{
 		project + ":" + tickets.OneOffsEpic + "/" + asks: {

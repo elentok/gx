@@ -114,6 +114,11 @@ func LoadLockedEpic(epicPath string) (epic *tickets.Epic, unlock func(), err err
 // mirroring schema.TicketID's shape.
 var parentIDRe = regexp.MustCompile(`^(\d{2,})([a-z]?)(\d*)$`)
 
+// archivedOneOffsDirRe matches a one-offs folder under .archive, including the
+// numbered name archiving gives it when the plain one is taken.
+var archivedOneOffsDirRe = regexp.MustCompile(
+	`^(` + tickets.OneOffsEpic + `|` + tickets.ArchivedOneOffsEpic + `)(-\d+)?$`)
+
 // NextTicketID computes the next ticket ID to allocate within epic, given an
 // optional parent. It computes over epic.Tickets (as already loaded, e.g. by
 // Load) — callers needing atomicity across concurrent processes must reload
@@ -250,10 +255,10 @@ func nextNumber(existing []tickets.Ticket, prefix string) int {
 // spent outside that live epic, as tickets carrying at least Identifier and
 // Number: every address in epicName that a live, archived or aged-out ticket
 // names as an earlier one, and the own id of a ticket that left under its own
-// number. For one-offs those are the one-offs archive and the aged-out
-// tickets; for follow-ups only an archived follow-ups epic, since
-// follow-ups-archived numbers its tickets itself. An address stays answerable
-// after its ticket moved, so it is never reused.
+// number. For one-offs those are the one-offs archive, the aged-out tickets and
+// every one-offs folder under .archive; for follow-ups only an archived
+// follow-ups epic, since follow-ups-archived numbers its tickets itself. An
+// address stays answerable after its ticket moved, so it is never reused.
 func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
 	live, err := tickets.Load(projectDir)
 	if err != nil {
@@ -282,7 +287,8 @@ func spentIDs(projectDir, epicName string) ([]tickets.Ticket, error) {
 		named = append(named, e.Tickets...)
 	}
 	for _, e := range archived {
-		if epicName == tickets.FollowUpsEpic && e.Name == tickets.FollowUpsEpic {
+		if (epicName == tickets.OneOffsEpic && archivedOneOffsDirRe.MatchString(e.Name)) ||
+			(epicName == tickets.FollowUpsEpic && e.Name == tickets.FollowUpsEpic) {
 			spent = append(spent, e.Tickets...)
 		}
 		named = append(named, e.Tickets...)

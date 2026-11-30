@@ -72,6 +72,16 @@ func TestOneOffsPageScenario_FullShapeHoldsEveryRow(t *testing.T) {
 	if families <= 50 {
 		t.Errorf("%d families, want more than 50", families)
 	}
+
+	// The highest number the seed names is an original_address under .archive.
+	var submitted struct{ Address string }
+	out := r.Gx(t, "server", "one-off", "ping", "--project", "demo", "--json")
+	if err := json.Unmarshal([]byte(out), &submitted); err != nil {
+		t.Fatalf("one-off = %q: %v", out, err)
+	}
+	if submitted.Address != "demo:one-offs/96" {
+		t.Errorf("new one-off = %q, want demo:one-offs/96", submitted.Address)
+	}
 }
 
 func TestOneOffsPageScenario_EmptyShapeHasNoOneOff(t *testing.T) {

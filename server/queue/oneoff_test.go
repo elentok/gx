@@ -466,3 +466,18 @@ func TestOneOff_NumberIsAboveArchivedOriginalAddresses(t *testing.T) {
 		t.Fatalf("address = %q, want proj:one-offs/54", res.Address)
 	}
 }
+
+func TestOneOff_NumberIsAboveOneOffsUnderDotArchive(t *testing.T) {
+	t.Parallel()
+	h, repo := rigs.StartOneOffHarness(t)
+	servertest.WriteTicketWith(t, h.TicketStore, "proj", ".archive/one-offs", "90", "a",
+		servertest.TicketOpts{Type: "prompt", Status: "done"})
+
+	res, err := h.Client.Queue.OneOff(context.Background(), wire.OneOffRequest{Prompt: "next", Cwd: repo})
+	if err != nil || res.Refused {
+		t.Fatalf("one-off: %+v, %v", res, err)
+	}
+	if res.Address != "proj:one-offs/91" {
+		t.Fatalf("address = %q, want proj:one-offs/91", res.Address)
+	}
+}

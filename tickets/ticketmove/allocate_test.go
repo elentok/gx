@@ -352,7 +352,9 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 		frontmatter, body, want          string
 		live, agedSource, agedID, agedFM string
 		movedFM, movedBody, parent       string
-		dotArchiveFM                     string
+		dotArchiveFM, dotArchiveBody     string
+		// dotArchiveOwn is an archived epic that holds ticket 90.
+		dotArchiveOwn string
 	}
 	for name, c := range map[string]tc{
 		"archived id":           {want: "08"},
@@ -371,6 +373,15 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 		"moved child":           {movedFM: "original_address: p:one-offs/02b\n", parent: "02", want: "02c"},
 		"aged-out grandchild":   {agedSource: tickets.OneOffsEpic, agedID: "02a1", parent: "02a", want: "02a2"},
 		"dot-archive address":   {dotArchiveFM: "original_address: p:one-offs/68\n", want: "69"},
+		"dot-archive resolution": {
+			dotArchiveBody: "## Resolution\n\n- original: p:one-offs/69\n", want: "70",
+		},
+		"dot-archive id":                   {dotArchiveOwn: tickets.OneOffsEpic, want: "91"},
+		"dot-archive clash id":             {dotArchiveOwn: tickets.OneOffsEpic + "-2", want: "91"},
+		"dot-archive archived id":          {dotArchiveOwn: tickets.ArchivedOneOffsEpic, want: "91"},
+		"dot-archive archived clash id":    {dotArchiveOwn: tickets.ArchivedOneOffsEpic + "-13", want: "91"},
+		"dot-archive look-alike epic id":   {dotArchiveOwn: tickets.OneOffsEpic + "-cleanup", want: "08"},
+		"dot-archive child of a clash dir": {dotArchiveOwn: tickets.OneOffsEpic + "-2", parent: "90", want: "90a"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
@@ -383,7 +394,11 @@ func TestNextTicketID_OneOffsSkipsSpentIDs(t *testing.T) {
 			tickettest.WriteFile(t, filepath.Join(root, "other", "issues", "01-moved.md"),
 				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.movedFM+"---\n\n"+c.movedBody)
 			tickettest.WriteFile(t, filepath.Join(tickets.ArchiveDir(root), "old", "issues", "01-moved.md"),
-				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.dotArchiveFM+"---\n")
+				"---\nid: \"01\"\nstatus: done\ntype: implement\n"+c.dotArchiveFM+"---\n\n"+c.dotArchiveBody)
+			if c.dotArchiveOwn != "" {
+				tickettest.WriteFile(t, filepath.Join(tickets.ArchiveDir(root), c.dotArchiveOwn, "issues", "90-old.md"),
+					"---\nid: \"90\"\nstatus: done\ntype: prompt\n---\n")
+			}
 			assertNextTicketID(t, filepath.Join(root, tickets.OneOffsEpic), c.parent, c.want)
 		})
 	}
