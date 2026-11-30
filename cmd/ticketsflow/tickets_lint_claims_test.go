@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 type lintFixture struct {
@@ -81,7 +82,7 @@ func wantNoLines(t *testing.T, out string, bad ...string) {
 
 func TestLintClaims_CommandsPathsPatternsFlows(t *testing.T) {
 	f := newLintFixture(t)
-	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n## 5. Five\n\n## 7. Seven\n")
+	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n- **5. Five.**\n- **`a.e2e.ts` 7. Seven.**\n")
 	f.file("server/a_test.go", "package server\n\nfunc TestPublish(t *testing.T) {}\n")
 	f.file("skills/SKILL.md", "# skill\n")
 	f.ticket("01", "implement", "", "## Test seams\n\n"+
@@ -102,6 +103,62 @@ func TestLintClaims_CommandsPathsPatternsFlows(t *testing.T) {
 	wantNoLines(t, out, "TestPublish'`", "998", "tickets.Work", "SKILL.md", "flow 7:", "rev-parse")
 	if n := strings.Count(out, "miss: "); n != 6 {
 		t.Errorf("%d misses, want 6:\n%s", n, out)
+	}
+}
+
+func TestLintClaims_TypeMethodAndCommaRanges(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("server/server.go", "package server\n\n"+
+		"func (s *Server) Serve() {}\n\n"+
+		"func (Server) Close() {}\n\n"+
+		"func (s *Set[K, V]) Add() {}\n\n"+
+		"func Free() {}\n")
+	f.ticket("01", "implement", "", "## What to build\n\n"+
+		"`server/server.go:Server.Serve`, `server/server.go:Server.Close`, `server/server.go:Set.Add`.\n"+
+		"`server/server.go:Other.Serve`, `server/server.go:Server.Nope`, `server/server.go:Server.Free`.\n"+
+		"Add new `server/server.go:Server.Later`.\n"+
+		"`server/server.go:62-107,160-172`.\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: server/server.go:Other.Serve: no such function",
+		"miss: 01: server/server.go:Server.Nope: no such function",
+		"miss: 01: server/server.go:Server.Free: no such function",
+		"planned: 01: server/server.go:Server.Later",
+		"warning: 01: server/server.go:62-107,160-172: name a symbol, not a line")
+	if n := strings.Count(out, "miss: "); n != 3 {
+		t.Errorf("%d misses, want 3:\n%s", n, out)
+	}
+}
+
+func TestLintClaims_BoldEntryFlowCatalog(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n"+
+		"- **16. Needs you (+63, 28).**\n"+
+		"  - the popover shows `(+1 more)` at 375px (and 62. Card columns);\n"+
+		"- **`a.e2e.ts` 67. Checks (and 68. save, 69. refused).**\n"+
+		"- **`b.e2e.ts`:** **99. Setup**; **102. Login (+103 rate limit,\n  +104 help).**\n"+
+		"- **155. Output, with 159. exit.**\n"+
+		"- **1440px: the ring.** The TTL is 30. Then 31 more.\n")
+	f.ticket("01", "implement", "", "flow 16, flow 63, flow 28, flow 62, flow 67, flow 68, flow 69,\n"+
+		"flow 99, flow 102, flow 103, flow 104, flow 155, flow 159.\n"+
+		"flow 1, flow 30, flow 1440.\n")
+	out, _ := f.lint()
+	wantLines(t, out, "flow 1: flow 1 is not", "flow 30: flow 30 is not", "flow 1440: flow 1440 is not")
+	if n := strings.Count(out, "miss: "); n != 3 {
+		t.Errorf("%d misses, want 3:\n%s", n, out)
+	}
+}
+
+func TestLintClaims_RealFlowCatalogResolves(t *testing.T) {
+	t.Parallel()
+	flows := ticketspec.LoadFlowCatalog("../..")
+	for _, n := range []int{16, 63, 60, 69, 103, 209} {
+		if !flows[n] {
+			t.Errorf("flow %d is not in the real catalog", n)
+		}
 	}
 }
 

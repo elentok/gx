@@ -228,12 +228,21 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		return []claimProblem{{c.Text + ": no such file", created(c.File)}}
 	}
 	if c.Kind == ClaimFileFunc && strings.HasSuffix(c.File, ".go") {
-		re := regexp.MustCompile(`(?m)^(func\s+(\([^)]*\)\s*)?|type\s+|var\s+|const\s+)` + regexp.QuoteMeta(c.Func) + `\b`)
-		if !re.Match(data) {
+		if !goDeclRe(c.Func).Match(data) {
 			return []claimProblem{{c.Text + ": no such function in " + c.File, created(c.Func)}}
 		}
 	}
 	return nil
+}
+
+// goDeclRe matches the top-level declaration of name, or for "Type.Method" the
+// method on a Type receiver: pointer, value or generic.
+func goDeclRe(name string) *regexp.Regexp {
+	if typ, method, ok := strings.Cut(name, "."); ok {
+		return regexp.MustCompile(`(?m)^func\s+\(\s*(?:\w+\s+)?\*?` + regexp.QuoteMeta(typ) +
+			`(?:\[[^\]]*\])?\s*\)\s*` + regexp.QuoteMeta(method) + `\b`)
+	}
+	return regexp.MustCompile(`(?m)^(func\s+(\([^)]*\)\s*)?|type\s+|var\s+|const\s+)` + regexp.QuoteMeta(name) + `\b`)
 }
 
 // hasExactName reports whether the path's directory lists its base name with exactly that case.
@@ -334,9 +343,17 @@ var (
 	// Only the author's label: draft's "rg result, not verified" is about callers.
 	seamNotVerifiedRe = regexp.MustCompile(`(?i)\bseam\s+not\s+verified\b`)
 
-	goTestFuncRe  = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
-	flowHeadingRe = regexp.MustCompile(`(?m)^## (\d+)\. `)
-	skipWalkDirs  = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
+	goTestFuncRe = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
+	skipWalkDirs = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
+
+	// A flow's bold title starts with its number, sometimes after a file name;
+	// every "N." inside it is a flow the entry holds.
+	flowTitleRe  = regexp.MustCompile("\\*\\*(?:`[^`\n]+`:? )?(\\d+\\.(?:\\s[^*]*)?)\\*\\*")
+	flowNumberRe = regexp.MustCompile(`\b(\d+)\.(?:\s|$)`)
+	// Absorbed flows are listed in "(+63, 28)" or "(and 62. Name)", some of
+	// them in a step line outside any title.
+	flowAbsorbedRe     = regexp.MustCompile(`\((?:\+|and )\d+[^()]*\)`)
+	flowAbsorbedItemRe = regexp.MustCompile(`(?:\(and |\(\+|\+|, )(\d+)\b`)
 )
 
 // LoadGoTestNames returns the Test function names in the repo's Go test files,
@@ -378,10 +395,20 @@ func LoadFlowCatalog(root string) map[int]bool {
 	if err != nil {
 		return nil
 	}
+	text := string(data)
 	flows := map[int]bool{}
-	for _, m := range flowHeadingRe.FindAllSubmatch(data, -1) {
-		n, _ := strconv.Atoi(string(m[1]))
-		flows[n] = true
+	add := func(re *regexp.Regexp, s string) {
+		for _, m := range re.FindAllStringSubmatch(s, -1) {
+			n, _ := strconv.Atoi(m[1])
+			flows[n] = true
+		}
+	}
+	for _, m := range flowTitleRe.FindAllStringSubmatch(text, -1) {
+		add(flowNumberRe, m[1])
+	}
+	// A code span such as `(+1 more)` quotes UI text, not a flow.
+	for _, group := range flowAbsorbedRe.FindAllString(inlineSpanRe.ReplaceAllString(text, " "), -1) {
+		add(flowAbsorbedItemRe, group)
 	}
 	return flows
 }

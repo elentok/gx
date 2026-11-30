@@ -35,6 +35,8 @@ func TestExtractClaims_Spans(t *testing.T) {
 		{"file:func", "`tickets/x.go:Foo`", []Claim{{Kind: ClaimFileFunc, Text: "tickets/x.go:Foo", File: "tickets/x.go", Func: "Foo"}}},
 		{"file:N", "`server/x.go:42`", []Claim{{Kind: ClaimLineRef, Text: "server/x.go:42", File: "server/x.go"}}},
 		{"file:N-M", "`server/x.go:42-50`", []Claim{{Kind: ClaimLineRef, Text: "server/x.go:42-50", File: "server/x.go"}}},
+		{"file:Type.Method", "`server/x.go:Server.Serve`", []Claim{{Kind: ClaimFileFunc, Text: "server/x.go:Server.Serve", File: "server/x.go", Func: "Server.Serve"}}},
+		{"file:comma ranges", "`webui/x.tsx:62-107,160-172`", []Claim{{Kind: ClaimLineRef, Text: "webui/x.tsx:62-107,160-172", File: "webui/x.tsx"}}},
 		{"flow", "Covers flow 999.", []Claim{{Kind: ClaimFlow, Text: "flow 999", Flow: 999}}},
 		{"new flow", "Adds new flow 5.", []Claim{{Kind: ClaimFlow, Text: "new flow 5", Flow: 5, New: true}}},
 		{"flow inside a span is not prose", "`flow 7`", nil},

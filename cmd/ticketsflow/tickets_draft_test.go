@@ -214,7 +214,7 @@ func TestTicketsDraft_MissingNamesFail(t *testing.T) {
 			if name == "flow" {
 				cwd, _ := d.Getwd()
 				_ = os.MkdirAll(filepath.Join(cwd, "webui", "e2e"), 0o755)
-				_ = os.WriteFile(filepath.Join(cwd, "webui", "e2e", "CATALOG.md"), []byte("## 1. one\n"), 0o644)
+				_ = os.WriteFile(filepath.Join(cwd, "webui", "e2e", "CATALOG.md"), []byte("- **1. one**\n"), 0o644)
 			}
 			out, err := draftOut(t, d, plan, manifest)
 			if err == nil || !strings.Contains(out, "miss: ") || !strings.Contains(out, tc.want) {

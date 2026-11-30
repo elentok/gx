@@ -48,8 +48,8 @@ var (
 var (
 	inlineSpanRe = regexp.MustCompile("`([^`\n]+)`")
 	runFormRe    = regexp.MustCompile(`^-run (?:'([^']*)'|"([^"]*)")$`)
-	fileFuncRe   = regexp.MustCompile(`^([^:\s]+):([A-Za-z_]\w*)$`)
-	fileLineRe   = regexp.MustCompile(`^([^:\s]+):\d+(?:-\d+)?$`)
+	fileFuncRe   = regexp.MustCompile(`^([^:\s]+):([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)?)$`)
+	fileLineRe   = regexp.MustCompile(`^([^:\s]+):\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*$`)
 	proseFlowRe  = regexp.MustCompile(`(?i)\b(new )?flow (\d+)\b`)
 	proseLineRe  = regexp.MustCompile(`(?i)\blines? (\d+)\b`)
 	scopedRunRe  = regexp.MustCompile(`(?i)\bscoped runs?\b`)

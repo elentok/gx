@@ -238,6 +238,8 @@ file is the input to steps 5 to 7.
 
 Read the consultant file. File the findings the consultant approved into the current epic, as children of this ticket. Read and
 follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
+For an item of a spec's Verification list, write "Verification item N", not "flow N": `lint-claims` reads
+"flow N" as an e2e flow number.
 
 If the consultant approved zero findings, skip this step entirely; there's nothing to publish.
 
