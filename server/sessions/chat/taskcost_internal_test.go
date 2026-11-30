@@ -177,16 +177,7 @@ func TestTaskCost_UnchangedFilesParseOnce(t *testing.T) {
 
 	cf := newCodexFixture(t)
 	ce := newCostEnv(t, cf)
-	childFile := filepath.Join(cf.src.codexHome, "sessions", "2026", "01", "01", "rollout-2026-01-01T10-00-00-th-file.jsonl")
-	writeLines(t, childFile,
-		`{"type":"turn_context","payload":{"model":"child-model"}}`,
-		`{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100}}}}`)
-	writeLines(t, cf.path,
-		fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"cli_version":"0.150.0"}}`, costTS(0)),
-		fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"task_started"}}`, costTS(time.Second)),
-		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","call_id":"c1","arguments":"{\"task_name\":\"kid\"}"}}`, costTS(2*time.Second)),
-		fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"item_completed","item":{"type":"SubAgentActivity","kind":"started","id":"c1","agent_thread_id":"th-file","agent_path":"/root/x","model":"m"}}}`, costTS(3*time.Second)),
-	)
+	childFile := writeCostCodexChild(t, cf)
 	if got := ce.read(t).Tasks; len(got) != 1 || got[0].Tokens != 100 {
 		t.Fatalf("codex tasks = %+v, want one subagent with 100 tokens", got)
 	}
@@ -297,20 +288,49 @@ func TestTaskCost_WatchTickParsesNoSubagentFile(t *testing.T) {
 	agentFile := e.subagentFile("ag1")
 	writeLines(t, agentFile, costSubagentLine)
 	writeLines(t, f.path, costSubagent("a1", "ag1", time.Second)...)
+	wantWatchReadsNothing(t, e, "a1", agentFile)
+}
 
+func TestTaskCost_WatchTickParsesNoCodexChild(t *testing.T) {
+	t.Parallel()
+	f := newCodexFixture(t)
+	e := newCostEnv(t, f)
+	childFile := writeCostCodexChild(t, f)
+	wantWatchReadsNothing(t, e, "c1", childFile)
+}
+
+// wantWatchReadsNothing opens a watch on call, moves file, and requires that
+// neither the open nor the tick read any task file.
+func wantWatchReadsNothing(t *testing.T, e *costEnv, call, file string) {
+	t.Helper()
 	e.c.cfg.ChatPollInterval = 20 * time.Millisecond
 	moved := make(chan struct{}, 8)
-	w, known := WatchSubagent(e.c, "s1", "dir", "a1", func() { moved <- struct{}{} })
+	w, known := WatchSubagent(e.c, "s1", "dir", call, func() { moved <- struct{}{} })
 	if w == nil || !known {
 		t.Fatalf("WatchSubagent = %v, %v, want a watch", w, known)
 	}
 	defer w.Close()
-	atOpen := e.reads.all()
-	e.touch(t, agentFile)
+	wantReads(t, e, map[string]int{})
+	e.touch(t, file)
 	<-moved
-	if got := e.reads.all(); !reflect.DeepEqual(got, atOpen) {
-		t.Fatalf("reads after a watch tick = %v, want %v", got, atOpen)
-	}
+	wantReads(t, e, map[string]int{})
+}
+
+// writeCostCodexChild writes a Codex parent with one running spawn_agent call
+// "c1" and its child rollout, and returns the child's path.
+func writeCostCodexChild(t *testing.T, f *readFixture) string {
+	t.Helper()
+	childFile := filepath.Join(f.src.codexHome, "sessions", "2026", "01", "01", "rollout-2026-01-01T10-00-00-th-file.jsonl")
+	writeLines(t, childFile,
+		`{"type":"turn_context","payload":{"model":"child-model"}}`,
+		`{"type":"event_msg","payload":{"type":"token_count","info":{"total_token_usage":{"total_tokens":100}}}}`)
+	writeLines(t, f.path,
+		fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"cli_version":"0.150.0"}}`, costTS(0)),
+		fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"task_started"}}`, costTS(time.Second)),
+		fmt.Sprintf(`{"timestamp":%q,"type":"response_item","payload":{"type":"function_call","name":"spawn_agent","call_id":"c1","arguments":"{\"task_name\":\"kid\"}"}}`, costTS(2*time.Second)),
+		fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"item_completed","item":{"type":"SubAgentActivity","kind":"started","id":"c1","agent_thread_id":"th-file","agent_path":"/root/x","model":"m"}}}`, costTS(3*time.Second)),
+	)
+	return childFile
 }
 
 func TestTaskCost_ClockPastMonitorTimeoutChangesTheRowAndParsesNothing(t *testing.T) {

@@ -24,7 +24,7 @@ func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Met
 		http.Error(w, noSuchSubagent, http.StatusNotFound)
 		return
 	}
-	rec, ref, found := rc.rec, rc.ref, rc.hasRef
+	rec, ref, found := c.withCodexChildren([]transcript.TaskRecord{rc.rec}, meta)[0], rc.ref, rc.hasRef
 	var snap Snapshot
 	var err error
 	if found {

@@ -11,7 +11,9 @@ import (
 
 // SubagentWatch ticks while a page shows subagent work: one subagent page, or a
 // session's working card. It stats the files on the chat poll interval and calls
-// publish when a size or mtime moves; it never parses a subagent file.
+// publish when a size or mtime moves. It reads no subagent details, but a watch
+// on a nested call parses the task records of subagent files, to find the call's
+// record and judge whether it is live.
 type SubagentWatch struct {
 	stop chan struct{}
 	done chan struct{}

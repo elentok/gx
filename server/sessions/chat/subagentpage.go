@@ -36,7 +36,7 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 	rc := resolveCall(c, kind, path, meta, parent.Records, callID)
 	switch kind {
 	case harness.Claude:
-		c.claudeSubagentRead(w, id, dir, meta, rc, callID)
+		c.claudeSubagentRead(w, id, dir, path, meta, rc, callID)
 	case harness.Codex:
 		c.codexSubagentRead(w, id, dir, meta, rc, callID)
 	default:
@@ -46,7 +46,7 @@ func (c *Chat) subagentRead(w http.ResponseWriter, id, dir string, meta Meta, ca
 
 // claudeSubagentRead answers the page of one Claude subagent. A call the parent
 // does not hold is served when a nested file or a sidecar names it.
-func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Meta, rc resolvedCall, callID string) {
+func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir, parentPath string, meta Meta, rc resolvedCall, callID string) {
 	if !rc.known() {
 		http.Error(w, noSuchSubagent, http.StatusNotFound)
 		return
@@ -55,6 +55,8 @@ func (c *Chat) claudeSubagentRead(w http.ResponseWriter, id, dir string, meta Me
 	var snap Snapshot
 	var err error
 	if rc.hasRef {
+		// The transcript path is the parent's for a nested call too.
+		rec = c.withSubagentDetails([]transcript.TaskRecord{rec}, parentPath, meta.Dir)[0]
 		snap, err = c.subagentPages.Read(ref.Path, harness.Claude, false, c.reads.subagentLoader(dir))
 	}
 	if !rc.hasRef || os.IsNotExist(err) {
@@ -169,9 +171,10 @@ type resolvedCall struct {
 // alone gives a call without a record its file path.
 func (rc resolvedCall) known() bool { return rc.hasRecord || rc.hasRef }
 
-// resolveCall finds the record, the file and the calls above for callID. A Codex
-// miss is forgotten first: the lookup runs on an event or a tick, and a
-// remembered miss from before the rollout existed would hide it.
+// resolveCall finds the record, the file and the calls above for callID. It
+// fills no subagent details: the watch ticks through here, so only a page read
+// fills them. A Codex miss is forgotten first: the lookup runs on an event or a
+// tick, and a remembered miss from before the rollout existed would hide it.
 func resolveCall(c *Chat, kind agentrunner.Kind, path string, meta Meta, parentRecords []transcript.TaskRecord, callID string) resolvedCall {
 	rec, inParent := recordOfCall(parentRecords, callID)
 	switch kind {
@@ -183,7 +186,6 @@ func resolveCall(c *Chat, kind agentrunner.Kind, path string, meta Meta, parentR
 			return resolvedCall{}
 		}
 		c.transcripts.ForgetMiss(rec.ID)
-		rec = c.withCodexChildren([]transcript.TaskRecord{rec}, meta)[0]
 		ref, ok := c.codexSubagent(rec, meta)
 		return resolvedCall{rec: rec, ref: ref, hasRef: ok, hasRecord: true}
 	case harness.Claude:
@@ -205,9 +207,6 @@ func resolveCall(c *Chat, kind agentrunner.Kind, path string, meta Meta, parentR
 				rec, above, hasRecord = nestedCall(c, parentRecords, path, rec, subagentRef{ParentAgentID: maker})
 				ref, ok = c.claudeSubagent(rec, path)
 			}
-		}
-		if ok {
-			rec = c.withSubagentDetails([]transcript.TaskRecord{rec}, path, meta.Dir)[0]
 		}
 		return resolvedCall{rec: rec, ref: ref, hasRef: ok, above: above, hasRecord: hasRecord}
 	}
