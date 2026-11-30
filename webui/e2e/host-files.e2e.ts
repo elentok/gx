@@ -103,6 +103,8 @@ test("204. Hosted files, wide", async ({ page, start }) => {
       resolves.push(r.url())
   })
   await go(page, "#/")
+  // Back to back hash changes can render as none, and a chat that never unmounted resolves nothing.
+  await expect(page.getByRole("heading", { name: "Claude Code", level: 1 })).toHaveCount(0)
   await go(page, `#/agents/${sessionId}`)
   await expect(page.getByText("I wrote the plan to")).toBeVisible()
   // Assistant message, code span, mock and screenshot paths.
@@ -285,7 +287,8 @@ test("204. Hosted files, wide", async ({ page, start }) => {
   expect(fileFetches).toHaveLength(fetchedBefore)
   await md.getByRole("link", { name: "other.md#install" }).click()
   await expect(page).toHaveURL(/docs\/plans\/other\.md\?heading=install/)
-  await expect(page.getByRole("heading", { name: "Install", level: 2 })).toBeInViewport()
+  // The link's own hover card renders other.md too, so look in the page's Markdown only.
+  await expect(md.getByRole("heading", { name: "Install", level: 2, exact: true })).toBeInViewport()
 
   // Step 12: Copy link puts the stable viewer link on the clipboard.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"])
