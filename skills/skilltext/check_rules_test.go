@@ -99,6 +99,9 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"real project name", "[routing test](../gx-tracker-follow-ups.md#follow-ups)", "Never write the word `project`", "category unchanged", "Never replace them",
 		}},
 		{"code-review verification items", "gx-code-review/SKILL.md", []string{"\"Verification item N\""}},
+		{"code-review bug reachability", "gx-code-review/SKILL.md", []string{
+			"entry point", "call chain", "gates", "contradicting test", "`unverified`",
+		}},
 		{"tdd", "gx-tdd/SKILL.md", []string{"](../gx-failing-tests.md)"}},
 		{"verify", "gx-verify/SKILL.md", []string{
 			"gx check --staged", "`0`: pass", "`1`: fail", "`2`: could not run", "`3`: no applicable checks",
@@ -250,6 +253,22 @@ func TestSectionReadUsesTicketsFlag(t *testing.T) {
 		"`--tickets 31-46,18b,21c1`")
 	checkAnchors(t, "gx-code-review/SKILL.md",
 		`gx tickets show <epic> --section "Spec deviations"`, "--tickets", "hand-built `sed` or `head` loops over")
+}
+
+// Scoped to the section because the rest of the skill already holds the flag and
+// the link.
+func TestImplementPremiseRejectedAnchors(t *testing.T) {
+	_, rest, found := strings.Cut(readFile(t, "gx-implement/SKILL.md"), "\n## Premise rejected\n")
+	if !found {
+		t.Fatal("gx-implement/SKILL.md has no \"## Premise rejected\" section")
+	}
+	section, _, _ := strings.Cut(rest, "\n## ")
+	section = normalizeSpace(section)
+	for _, want := range []string{"`Premise rejected`", "--commitless true", "](../gx-follow-up/SKILL.md)"} {
+		if !strings.Contains(section, want) {
+			t.Errorf("Premise rejected section lacks %q", want)
+		}
+	}
 }
 
 // Everything inside the template is copied into ticket bodies, so notes for the

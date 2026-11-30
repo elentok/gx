@@ -197,7 +197,8 @@ without it, do not ask. Revert uncommitted changes first, run
 `gx tickets block <addr> --on <addr>` (your ticket, then the blocker) and end your turn. gx adds the
 blocker to `blocked_by`, reopens your ticket and claims it again once the blocker is done. Never
 report a commitless finish for it: that marks the ticket done unbuilt. With commits already made,
-ask or fork instead.
+ask or fork instead. A bug that cannot happen is not unbuilt work: see
+[Premise rejected](#premise-rejected).
 
 **Do not ask to confirm your own in-scope recommendation.** When the action you would recommend is
 to file a follow-up for work you could not reach (and it is in scope), file it and finish, and say so
@@ -215,6 +216,21 @@ Ask only for a real fork, where the right answer is not obvious or the cost is i
 before raising a limit. The [Mock check](#mock-check) rules still hold: an `unchecked` state still
 blocks `finished` where that section says so, and a ticket-allowed fallback does not override it
 unless the ticket's text says it does.
+
+## Premise rejected
+
+A bug fix ticket whose bug cannot happen does not pause you: do not ask, finish it. This needs
+evidence, such as the gate that blocks the call path or a test that shows the claimed behaviour does
+not occur. A red run you could not produce is not proof by itself.
+
+1. Revert uncommitted changes.
+2. Record a `Premise rejected` bullet, with the evidence, under `## Spec deviations`.
+3. For any side defect you saw, load [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`.
+4. Add the iteration summary (`Red-first`: `n/a: premise rejected`).
+5. Run `gx tickets set <addr> --iteration-status finished --commitless true`.
+
+If the ticket bundles other work whose premise holds, build that, keep the bullet, and finish with a
+normal commit instead.
 
 ## Mock check
 
@@ -423,7 +439,8 @@ Before the commit and the iteration summary, compare the final diff and tests wi
 acceptance criteria and Test seams. Every criterion or seam not met as written gets an entry under
 `## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is empty and
 nothing failed. It is also refused at finish when the work is above 2x `expected_context_window`:
-name what cost the tokens.
+name what cost the tokens. For a [rejected premise](#premise-rejected), its one bullet covers every
+criterion and seam it leaves unmet.
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):

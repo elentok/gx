@@ -198,7 +198,8 @@ searching tickets. Also give
 it the paths it would otherwise hunt for: the output of `gx tickets root`, the spec path (when there
 is one), the review file paths from step 3, and, for a finding that touches
 `webui/e2e/*.e2e.ts`, the `gx-playwright-tests` skill and the `.ai/index.md` Testing section. Tell it to verify a claim with one grep or one read, not to
-re-run searches the reviewers already ran. Ask it to:
+re-run searches the reviewers already ran. The reachability proof of a bug below is the exception: it
+reads as much of the call path as the proof needs. Ask it to:
 
 - Treat a finding that only restates a known spec deviation as **rejected** (reason: deliberate
   deviation, with the ticket address), but only after checking the deviation against the code. Keep
@@ -216,6 +217,11 @@ re-run searches the reviewers already ran. Ask it to:
     (a comment, whitespace, or about 10 changed lines or fewer) that has no neighbour in its area to
     merge into is **deferred**, never **approved**: a fix ticket costs a full iteration;
   - **rejected** — dropped.
+- Prove that each bug finding it approves can happen, and write under the finding: the entry point,
+  the call chain to the faulty code, the gates on the way (checks, flags, state), and any existing
+  contradicting test (a test that shows the claim is wrong), or `none`. A bug whose reachability it
+  cannot prove gets no fix ticket: it is **deferred** with category `bug`, labelled `unverified`, with
+  the command that would check it. A confirmed security finding stays approved (next rule).
 - Never defer a confirmed security finding: approve it, and reject it only when it is not real. The
   tiny-finding rule above does not apply to it. A security finding is one raised by the security
   reviewer, or by any other reviewer when it describes a vulnerability.
@@ -238,6 +244,8 @@ file is the input to steps 5 to 7.
 
 Read the consultant file. File the findings the consultant approved into the current epic, as children of this ticket. Read and
 follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
+Copy each bug's reachability facts from the consultant file into its fix ticket: the entry point, call
+chain, gates and contradicting test.
 For an item of a spec's Verification list, write "Verification item N", not "flow N": `lint-claims` reads
 "flow N" as an e2e flow number.
 
@@ -246,7 +254,8 @@ If the consultant approved zero findings, skip this step entirely; there's nothi
 ## 6. File deferred findings as follow-ups
 
 For each deferred group in the consultant file, call the `gx-follow-up` skill, `unattended`, passing the consultant's target
-and category unchanged, and the group as the finding. Never replace them with another project (not
+and category unchanged, and the group as the finding. For an `unverified` bug, the finding says that the
+follow-up's `## Problem` starts with `unverified` and the check command. Never replace them with another project (not
 `gx`, not this epic's project). If the target is not a registered project, leave it out so
 `gx-follow-up` applies its own routing test. Its Source names this epic and this code-review ticket's
 address. Its normal dedupe applies, so a group may be appended to an existing follow-up or dropped
