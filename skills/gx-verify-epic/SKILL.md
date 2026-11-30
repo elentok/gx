@@ -255,8 +255,10 @@ time with `gx tickets section <addr> "Verified" -`, keeping the earlier entries.
 1 and lists the valid keys when a line's key matches no `## Stories` unit.
 
 On a relaunch, start from that section. An entry counts only when its commit equals the current
-HEAD: trust it and skip that story. Re-check every other story, including entries marked
-`[history]`. The launch prompt lists both groups.
+HEAD and it is not an `unchecked` without a reason: trust it and skip that story. Check every
+other story, including entries marked `[history]`. The launch note lists up to three groups:
+"Skip these stories", "Re-check these stories" (the earlier verdict does not count at HEAD) and
+"Not yet checked" (no entry).
 
 ### Part cap stop
 

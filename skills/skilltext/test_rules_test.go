@@ -50,6 +50,11 @@ func TestVerifyEpicLoadedHostTimingRule(t *testing.T) {
 		"scripts/timing.sh <package> <base-ref>", "covers timing runs only")
 }
 
+// The paragraph names the launch note's groups.
+func TestVerifyEpicNamesUnrecordedGroup(t *testing.T) {
+	checkAnchors(t, "gx-verify-epic/SKILL.md", "Not yet checked")
+}
+
 // A check that cannot fit the load window made a verify part rerun it for ever.
 func TestLoadWindowCheckRules(t *testing.T) {
 	checkAnchors(t, "gx-to-spec/SKILL.md", "runs times duration must fit inside the window with a margin")

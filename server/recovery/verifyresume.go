@@ -9,13 +9,14 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// VerifyEveryStory opens every verify relaunch note: the lists adjust the
+// VerifyEveryStory opens every verify launch note: the lists adjust the
 // scope, they never narrow it to the listed stories.
 const VerifyEveryStory = "verify every story in the ticket; the lists below only adjust that"
 
-// VerifyResumeNote is what a relaunched verify agent is told on top of the
-// skill command: which recorded stories stand at head (skip them) and which
-// do not (check them again). A ticket with no Verified entries gets no note.
+// VerifyResumeNote is what a verify agent is told on top of the skill command:
+// which stories have a verdict that stands at head (skip them), which have one
+// that does not (check them again) and which have none yet. A ticket with
+// neither Verified entries nor Stories gets no note.
 func VerifyResumeNote(t tickets.Ticket, head string) string {
 	if !t.IsVerify() {
 		return ""
@@ -39,9 +40,9 @@ func VerifyResumeNote(t tickets.Ticket, head string) string {
 		}
 		latest[e.Story] = e
 	}
-	var skip, recheck []string
+	var skip, recheck, unrecorded []string
 	// With a ## Stories section the ticket owns the unit list, so a trimmed
-	// ## Verified cannot shrink what is re-checked.
+	// ## Verified cannot shrink what is checked.
 	if len(units) > 0 {
 		order = units
 	}
@@ -49,7 +50,7 @@ func VerifyResumeNote(t tickets.Ticket, head string) string {
 		e, ok := latest[s]
 		switch {
 		case !ok:
-			recheck = append(recheck, "- "+s)
+			unrecorded = append(unrecorded, "- "+s)
 		case e.Counts(head):
 			skip = append(skip, fmt.Sprintf("- %s (%s @ %s)", e.Story, e.Verdict, e.Commit))
 		default:
@@ -58,11 +59,11 @@ func VerifyResumeNote(t tickets.Ticket, head string) string {
 	}
 	var b strings.Builder
 	b.WriteString(VerifyEveryStory + "\n")
-	fmt.Fprintf(&b, "This is a relaunch. HEAD is %s.", head)
 	if len(entries) > 0 {
-		b.WriteString(" The ticket's ## Verified section records earlier verdicts.")
+		fmt.Fprintf(&b, "This is a relaunch. HEAD is %s. The ticket's ## Verified section records earlier verdicts.\n", head)
+	} else {
+		fmt.Fprintf(&b, "HEAD is %s.\n", head)
 	}
-	b.WriteString("\n")
 	if len(units) > 0 {
 		fmt.Fprintf(&b, "Write each ## Verified line as `%s`, with the unit key exactly as in ## Stories: %s\n",
 			schema.VerifiedLineFormat, strings.Join(units, "; "))
@@ -71,7 +72,10 @@ func VerifyResumeNote(t tickets.Ticket, head string) string {
 		fmt.Fprintf(&b, "Skip these stories, checked at HEAD:\n%s\n", strings.Join(skip, "\n"))
 	}
 	if len(recheck) > 0 {
-		fmt.Fprintf(&b, "Re-check these stories, recorded at another commit:\n%s\n", strings.Join(recheck, "\n"))
+		fmt.Fprintf(&b, "Re-check these stories, the earlier verdict does not count at HEAD:\n%s\n", strings.Join(recheck, "\n"))
+	}
+	if len(unrecorded) > 0 {
+		fmt.Fprintf(&b, "Not yet checked:\n%s\n", strings.Join(unrecorded, "\n"))
 	}
 	return strings.TrimSpace(b.String())
 }

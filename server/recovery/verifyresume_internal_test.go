@@ -23,23 +23,26 @@ func TestVerifyResumeNote_StoriesSectionOwnsTheList(t *testing.T) {
 	t.Parallel()
 	stories := schema.SetSection("", schema.StoriesHeading, schema.StoriesSection([]string{"Story 1", "Story 2", "Mock states: empty"}))
 	// Story 1 stands at HEAD, story 2 was recorded elsewhere, the Mock unit has no
-	// entry. Hand-trimming ## Verified (here: no entry for story 2 either) must not
-	// drop a unit from the re-check group.
+	// entry. A unit that ## Verified lacks must not drop out of the note.
 	body := schema.AppendVerified(stories, schema.VerifiedEntry{Story: "Story 1", Verdict: "pass", Commit: "head1"})
+	body = schema.AppendVerified(body, schema.VerifiedEntry{Story: "Story 2", Verdict: "pass", Commit: "head0"})
 	got := verifyNote(t, body, "head1")
 
-	skipAt, recheckAt := strings.Index(got, "Skip these stories"), strings.Index(got, "Re-check these stories")
-	if skipAt < 0 || recheckAt < skipAt {
-		t.Fatalf("want skip then re-check groups:\n%s", got)
+	skipAt := strings.Index(got, "Skip these stories")
+	recheckAt := strings.Index(got, "Re-check these stories")
+	newAt := strings.Index(got, "Not yet checked")
+	if skipAt < 0 || recheckAt < skipAt || newAt < recheckAt {
+		t.Fatalf("want skip, re-check, then not-yet-checked groups:\n%s", got)
 	}
-	skip, recheck := got[skipAt:recheckAt], got[recheckAt:]
-	if !strings.Contains(skip, "- Story 1 ") || strings.Contains(recheck, "Story 1") {
+	skip, recheck, unrecorded := got[skipAt:recheckAt], got[recheckAt:newAt], got[newAt:]
+	if !strings.Contains(skip, "- Story 1 ") || strings.Count(got, "- Story 1 ") != 1 {
 		t.Errorf("Story 1 belongs only under skip:\n%s", got)
 	}
-	for _, u := range []string{"- Story 2", "- Mock states: empty"} {
-		if !strings.Contains(recheck, u) {
-			t.Errorf("recheck lacks %q:\n%s", u, got)
-		}
+	if !strings.Contains(recheck, "- Story 2 ") || strings.Count(got, "- Story 2 ") != 1 {
+		t.Errorf("Story 2 belongs only under re-check:\n%s", got)
+	}
+	if !strings.Contains(unrecorded, "- Mock states: empty") || strings.Count(got, "- Mock states: empty") != 1 {
+		t.Errorf("the unrecorded unit belongs only under not yet checked:\n%s", got)
 	}
 	if !strings.Contains(got, VerifyEveryStory) {
 		t.Errorf("note lacks the scope sentence:\n%s", got)
@@ -50,8 +53,15 @@ func TestVerifyResumeNote_StoriesWithoutEntriesListsEveryUnit(t *testing.T) {
 	t.Parallel()
 	body := schema.SetSection("", schema.StoriesHeading, schema.StoriesSection([]string{"Story 1", "Story 2"}))
 	got := verifyNote(t, body, "head1")
-	if strings.Contains(got, "Skip these stories") || !strings.Contains(got, "- Story 1") || !strings.Contains(got, "- Story 2") {
-		t.Errorf("want both units under re-check:\n%s", got)
+	newAt := strings.Index(got, "Not yet checked")
+	if newAt < 0 || strings.Contains(got, "Skip these stories") || strings.Contains(got, "Re-check these stories") {
+		t.Fatalf("want only the not-yet-checked group:\n%s", got)
+	}
+	if unrecorded := got[newAt:]; !strings.Contains(unrecorded, "- Story 1") || !strings.Contains(unrecorded, "- Story 2") {
+		t.Errorf("want both units under not yet checked:\n%s", got)
+	}
+	if strings.Contains(got, "This is a relaunch") || !strings.Contains(got, "HEAD is head1.") {
+		t.Errorf("a first launch holds the HEAD and is no relaunch:\n%s", got)
 	}
 }
 
@@ -68,8 +78,11 @@ func TestVerifyResumeNote_NoVerifiedSectionDropsEarlierVerdictsSentence(t *testi
 		}
 	}
 	withEntry := schema.AppendVerified(body, schema.VerifiedEntry{Story: "Story 1", Verdict: "pass", Commit: "head0"})
-	if got := verifyNote(t, withEntry, "head1"); !strings.Contains(got, "records earlier verdicts") {
-		t.Errorf("a ticket with entries keeps the sentence:\n%s", got)
+	got = verifyNote(t, withEntry, "head1")
+	for _, want := range []string{"This is a relaunch", "records earlier verdicts"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("a ticket with entries lacks %q:\n%s", want, got)
+		}
 	}
 }
 
