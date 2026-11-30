@@ -103,8 +103,8 @@ import (
 // Nav buttons flow (+1): history moves, reload, three layouts, hover in WebKit and a touch tap need a real browser;
 // component tests cover each rule alone.
 //
-// Nav keys flow (+1): real chord keys through history, focus, sidebar scroll, new tabs and a reload need a real
-// browser; ChordHost and nextPrev tests cover each rule alone; split from Nav buttons for the time limit.
+// Nav keys flow (+1): real chord keys through history, focus, sidebar scroll and new tabs need a real browser;
+// ChordHost and nextPrev tests cover each rule alone; split from Nav buttons for the time limit.
 //
 // Nav current row flow (+1): the last row across a reload, new tabs and a workspace switch need a
 // real browser; nextPrev tests cover each rule alone.
