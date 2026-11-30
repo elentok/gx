@@ -25,6 +25,12 @@ export const LIST_ATTR = "data-nav-list"
 const items = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>(NAV))
 const keyOf = (it: HTMLElement) => it.getAttribute(NAV_ATTR) ?? ""
 
+const STOP_EVENT = "gx:sidebar-stop"
+
+/** Makes the row the sidebar's tab stop without focusing it. */
+export const setSidebarStop = (row: Element) =>
+  row.dispatchEvent(new Event(STOP_EVENT, { bubbles: true }))
+
 /**
  * One tab stop for the whole sidebar: the focused row (or the first) has tabindex 0, the rest -1.
  * The stop is tracked by the stop's key (the NAV_ATTR value), not its element or position, so rows
@@ -60,6 +66,10 @@ function useRovingFocus(root: RefObject<HTMLElement | null>) {
         apply()
       }
     }
+    const onStop = (e: Event) => {
+      stop = keyOf(e.target as HTMLElement)
+      apply()
+    }
     // A reorder's blur is followed by the observer's microtask, queued earlier than this one.
     const onFocusOut = () => queueMicrotask(() => (focused = el.contains(document.activeElement)))
     apply()
@@ -67,7 +77,9 @@ function useRovingFocus(root: RefObject<HTMLElement | null>) {
     observer.observe(el, { childList: true, subtree: true })
     el.addEventListener("focusin", onFocusIn)
     el.addEventListener("focusout", onFocusOut)
+    el.addEventListener(STOP_EVENT, onStop)
     return () => {
+      el.removeEventListener(STOP_EVENT, onStop)
       observer.disconnect()
       el.removeEventListener("focusin", onFocusIn)
       el.removeEventListener("focusout", onFocusOut)

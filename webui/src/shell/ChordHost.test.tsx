@@ -1,5 +1,7 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider, useLocation } from "react-router"
+import { Fragment, useEffect, useState } from "react"
+import { ShellContext, type Shell } from "./ShellContext"
 import { closeConfirm } from "../actions/confirmRequest"
 import { ConfirmHost } from "./ConfirmHost"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
@@ -232,6 +234,7 @@ function setupChats(
   sessions = [session("s1", "gamma"), session("s2", "gamma")],
   snapshot: Record<string, unknown> = {},
   extra: React.ReactNode = null,
+  Wrap: React.ComponentType<{ children: React.ReactNode }> = Fragment,
 ) {
   const state = {
     snapshot: { leader_key: "ctrl+e", sessions, ...snapshot },
@@ -254,7 +257,9 @@ function setupChats(
             <ConfirmHost />
             <WorkspacePickerHost />
             {extra}
-            <ChordHost fetchEpicList={emptyList} active="Default" />
+            <Wrap>
+              <ChordHost fetchEpicList={emptyList} active="Default" />
+            </Wrap>
           </>
         ),
       },
@@ -601,6 +606,17 @@ describe("Leader then , and .", () => {
   })
 })
 
+let setSidebarOpen: (open: boolean) => void
+
+/** A shell whose sidebar starts hidden; `setSidebarOpen` flips it. */
+function HiddenShell({ children }: { children: React.ReactNode }) {
+  const [sidebarOpen, set] = useState(false)
+  useEffect(() => {
+    setSidebarOpen = set
+  }, [])
+  return <ShellContext.Provider value={{ sidebarOpen } as Shell}>{children}</ShellContext.Provider>
+}
+
 describe("Leader then j and k", () => {
   const scrollIntoView = Element.prototype.scrollIntoView
   afterEach(() => {
@@ -612,7 +628,7 @@ describe("Leader then j and k", () => {
   const row = (name: string) => screen.queryByRole("menuitem", { name: new RegExp(name) })
   const nextRow = () => screen.findByRole("menuitem", { name: /Next item/ })
 
-  const mount = (at: string) =>
+  const mount = (at: string, Wrap?: React.ComponentType<{ children: React.ReactNode }>) =>
     setupChats(
       at,
       ids.map((id) => session(id, "gamma")),
@@ -626,6 +642,7 @@ describe("Leader then j and k", () => {
           </li>
         ))}
       </ul>,
+      Wrap,
     )
 
   /** Opens the box and waits for the row, which needs the epic list. */
@@ -728,6 +745,25 @@ describe("Leader then j and k", () => {
     await step("KeyJ", "Next item")
     expect(scroll.mock.contexts).toEqual([screen.getByText("s2")])
     expect(scroll).toHaveBeenCalledWith({ block: "nearest" })
+  })
+
+  test("a hidden step scrolls its latest target once, at the next show", async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    mount("/agents/s1", HiddenShell)
+    await step("KeyJ", "Next item")
+    await waitFor(() => expect(path()).toBe("/agents/s2"))
+    await step("KeyK", "Previous item")
+    await waitFor(() => expect(path()).toBe("/agents/s1"))
+    expect(scroll).not.toHaveBeenCalled()
+
+    act(() => setSidebarOpen(true))
+    expect(scroll.mock.contexts).toEqual([screen.getByText("s1")])
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest" })
+
+    act(() => setSidebarOpen(false))
+    act(() => setSidebarOpen(true))
+    expect(scroll).toHaveBeenCalledTimes(1)
   })
 })
 

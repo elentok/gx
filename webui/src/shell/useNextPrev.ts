@@ -1,9 +1,10 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useLocation, useNavigate } from "react-router"
 import type { FetchEpicList } from "../epics/list"
 import { nextPrev, type NavTarget } from "../workspaces/nextPrev"
 import type { ItemNav } from "./chords"
-import { LIST_ATTR, NAV_ATTR } from "./SidebarKeys"
+import { useShell } from "./ShellContext"
+import { LIST_ATTR, NAV_ATTR, setSidebarStop } from "./SidebarKeys"
 import { useSidebarModel } from "./SidebarRows"
 
 // Outside the `gx.page.` prefix, which pageCache clears.
@@ -28,6 +29,8 @@ function writeLastRow(id: string) {
 const list = () => document.querySelector(`[${LIST_ATTR}]`)
 const anchors = (root: Element | null) => Array.from(root?.querySelectorAll(`a[${NAV_ATTR}]`) ?? [])
 const navId = (el: Element) => el.getAttribute(NAV_ATTR) ?? ""
+const anchor = (id: string) => anchors(list()).find((el) => navId(el) === id)
+const reveal = (row: Element | undefined) => row?.scrollIntoView?.({ block: "nearest" })
 
 /**
  * The sidebar's rendered row ids, top to bottom. Held in state because a row expands with its own
@@ -69,13 +72,24 @@ export function useNextPrev(fetcher: FetchEpicList | undefined, active: string):
     if (lastRow) writeLastRow(lastRow)
   }, [lastRow])
 
+  // A hidden sidebar cannot scroll, so its latest step waits for the next show.
+  const hidden = useShell()?.sidebarOpen === false
+  const unseen = useRef<string>(undefined)
+  useEffect(() => {
+    if (hidden || !unseen.current) return
+    reveal(anchor(unseen.current))
+    unseen.current = undefined
+  }, [hidden])
+
   const step = (target: NavTarget | undefined) =>
     target &&
     (() => {
       void navigate(target.href.replace(/^#/, ""))
-      anchors(list())
-        .find((el) => navId(el) === target.id)
-        ?.scrollIntoView?.({ block: "nearest" })
+      const row = anchor(target.id)
+      if (!hidden) return reveal(row)
+      unseen.current = target.id
+      // Cmd/Ctrl+B and the `s` chord focus the tab stop as they show the sidebar.
+      if (row) setSidebarStop(row)
     })
   return { next: step(found?.next), prev: step(found?.prev) }
 }

@@ -206,6 +206,19 @@ test("Nav keys", async ({ page, start }) => {
   await expect(lastLink).not.toBeInViewport()
   await step(low, "k", last)
   await expect(lastLink).toBeInViewport()
+
+  // A step taken with the sidebar hidden scrolls and focuses its row at the next show.
+  const lowKit = sidebarKit(low)
+  const order420 = await rowOrder(low)
+  await lowKit.sidebar.locator(`a[data-nav][href="${order420[0]}"]`).scrollIntoViewIfNeeded()
+  await expect(lastLink).not.toBeInViewport()
+  await lowKit.sidebar.getByRole("button", nav("Hide sidebar")).click()
+  await expect(lowKit.sidebar).toBeHidden()
+  await step(low, "k", order420.at(-2)!)
+  await step(low, "j", last)
+  await low.keyboard.press("ControlOrMeta+b")
+  await expect(lastLink).toBeInViewport()
+  await expect(lastLink).toBeFocused()
   await low.close()
 
   // Another workspace: its held section is skipped and stays closed.

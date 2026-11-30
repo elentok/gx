@@ -780,8 +780,9 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     - Leader then `,` returns to the previous item. A step from the Epics page into a chat does not focus the Message
       box, and a step from a focused Message box to the neighbour chat keeps focus in it. The keys work and the sidebar
       keeps its state when hidden at 1280px (Back too), in select mode, and at 390px closed and open. At 1280x420 on a
-      new tab, `k` opens the last row and scrolls it into view. In "gx bugs" the closed "On hold (1)" section is skipped
-      and stays closed.
+      new tab, `k` opens the last row and scrolls it into view. There, with the list scrolled to the top and the sidebar
+      hidden, `k` then `j` step away and back; Cmd/Ctrl+B shows the sidebar with the last row in view and focused. In
+      "gx bugs" the closed "On hold (1)" section is skipped and stays closed.
   - **Nav current row**
     - (scenario `workspaces`, declares one reload): on a ticket page of `paused-epic` (the top row) Leader then `k`
       offers nothing and `j` opens the next row;
