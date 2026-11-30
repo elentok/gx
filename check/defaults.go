@@ -35,6 +35,11 @@ type step struct {
 	// listsDrift marks a tool that prints the drifted files and exits 0
 	// (gofmt -l, shfmt -l): any output fails the step.
 	listsDrift bool
+	fileCount  int // trailing files in argv, abbreviated in the log
+	// biomeReport is the arguments of a read-only run that names the files of a
+	// failed biome format. It is a second run so the log keeps biome's readable
+	// output and diff, which its JSON report lacks.
+	biomeReport []string
 }
 
 type stepResult struct {
@@ -183,7 +188,7 @@ func (r *runner) defaultSteps(kind string) (steps []step, notes []string) {
 	g := r.groups()
 	batched := func(name string, args []string, fs []string, listsDrift bool) {
 		for _, batch := range chunkFiles(fs, r.limit) {
-			steps = append(steps, step{name: name, dir: r.root, argv: append(slices.Clone(args), batch...), listsDrift: listsDrift})
+			steps = append(steps, step{name: name, dir: r.root, argv: append(slices.Clone(args), batch...), fileCount: len(batch), listsDrift: listsDrift})
 		}
 	}
 	files := func(name string, args []string, fs []string) { batched(name, args, fs, false) }
@@ -232,7 +237,7 @@ func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
 	run := func(tool string, args []string, fs []string) (out []step) {
 		argv := append(slices.Clone(p.lock.Runner[1:]), tool)
 		for _, batch := range chunkFiles(fs, r.limit) {
-			out = append(out, step{name: p.lock.Runner[0], dir: p.dir, argv: append(append(argv, args...), batch...), install: need})
+			out = append(out, step{name: p.lock.Runner[0], dir: p.dir, argv: slices.Concat(argv, args, batch), fileCount: len(batch), install: need})
 		}
 		return out
 	}
@@ -245,7 +250,12 @@ func (r *runner) jsSteps(kind string, p *jsPackage) ([]step, string) {
 			if full {
 				args = []string{"format", "--no-errors-on-unmatched"}
 			}
-			return run("biome", args, p.files), ""
+			out := run("biome", args, p.files)
+			for i := range out {
+				files := out[i].argv[len(out[i].argv)-out[i].fileCount:]
+				out[i].biomeReport = slices.Concat(p.lock.Runner[1:], []string{"biome", "format", "--no-errors-on-unmatched", "--reporter=json", "--max-diagnostics=none"}, files)
+			}
+			return out, ""
 		}
 		if !has("prettier") {
 			return nil, missing("biome or prettier")
@@ -380,13 +390,17 @@ func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
 		}
 	}
 	if s.brief == nil {
-		fmt.Fprintf(log, "$ %s\n", strings.Join(append([]string{s.name}, s.argv...), " "))
+		fmt.Fprintf(log, "$ %s\n", loggedCommand(s))
 		cmd := exec.Command(exe, s.argv...)
 		cmd.Dir = s.dir
 		cmd.Env = r.childEnv(kind)
 		if !s.listsDrift {
 			cmd.Stdout, cmd.Stderr = log, log
-			return stepResult{failed: cmd.Run() != nil}
+			sr := stepResult{failed: cmd.Run() != nil}
+			if sr.failed && s.biomeReport != nil {
+				sr.failures = r.biomeDrift(kind, exe, s)
+			}
+			return sr
 		}
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = io.MultiWriter(log, &out), log
@@ -412,6 +426,32 @@ func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
 		sr.causes = append(sr.causes, brief.FirstErrorLine(u.Text))
 	}
 	return sr
+}
+
+// loggedCommand is s's command line with its files abbreviated: the whole list
+// would flood whoever reads the log.
+func loggedCommand(s step) string {
+	flags := len(s.argv) - s.fileCount
+	words := append([]string{s.name}, s.argv[:flags]...)
+	return strings.Join(append(words, describeFiles(s.argv[flags:])), " ")
+}
+
+// biomeDrift names, repo-relative, the files biome reports for a failed format
+// step. Without a readable report it names none; the step has failed already
+// and the log holds its output.
+func (r *runner) biomeDrift(kind, exe string, s step) (failures []string) {
+	cmd := exec.Command(exe, s.biomeReport...)
+	cmd.Dir = s.dir
+	cmd.Env = r.childEnv(kind)
+	// The exit repeats the step's failure; only the report matters.
+	out, _ := cmd.CombinedOutput()
+	for _, u := range (brief.Biome{}).Parse(out, 0).Failures {
+		// Parse puts findings that belong to no file under a "(name)" location.
+		if !strings.HasPrefix(u.Location, "(") {
+			failures = append(failures, "needs formatting: "+filepath.Join(r.rel(s.dir), u.Location))
+		}
+	}
+	return failures
 }
 
 // ensureInstalled runs a frozen install once per directory and run; a later

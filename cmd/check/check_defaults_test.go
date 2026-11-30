@@ -331,6 +331,71 @@ func TestCheck_FormatPrefersBiomeOverPrettier(t *testing.T) {
 	}
 }
 
+func TestCheck_FailingBiomeFormatNamesTheUnformattedFiles(t *testing.T) {
+	report := `{"summary":{"errors":1},"diagnostics":[{"severity":"error","message":"Formatter would have printed the following content:","category":"format","location":{"path":"src/a.ts"}}]}`
+	for name, tc := range map[string]struct {
+		report string
+		named  bool
+	}{
+		"readable report": {report: report, named: true},
+		"no report":       {report: "biome crashed"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := checkRepo(t, `{}`)
+			fake := `case "$*" in *--reporter=json*) echo '` + tc.report + `';; *) echo "the biome diff";; esac; exit 1`
+			tools := fakeTools(t, map[string]string{"pnpm": fake}, "pnpm")
+			testutil.WriteFile(t, repo, "web/package.json", `{"devDependencies":{"@biomejs/biome":"2"}}`)
+			testutil.WriteFile(t, repo, "web/pnpm-lock.yaml", "")
+			testutil.WriteFile(t, repo, "web/node_modules/.keep", "")
+			testutil.WriteFile(t, repo, "web/src/a.ts", "export {}\n")
+
+			out, code := runCheckCmd(t, repo, "--kind", "format")
+			if code != 1 || !strings.Contains(out, "fail  format") {
+				t.Fatalf("exit %d\n%s", code, out)
+			}
+			if got := strings.Contains(out, "needs formatting: web/src/a.ts"); got != tc.named {
+				t.Errorf("file named = %v, want %v:\n%s", got, tc.named, out)
+			}
+			// With no file to name, the summary falls back to the log tail.
+			if tc.named && strings.Contains(out, "the biome diff") {
+				t.Errorf("summary holds the diff:\n%s", out)
+			}
+			log := logOf(t, out, "format")
+			if !strings.Contains(log, "the biome diff") || strings.Contains(log, `{"summary"`) {
+				t.Errorf("log must hold the readable output only:\n%s", log)
+			}
+			// The second run only reads: it must not carry --write.
+			want := "pnpm exec biome format --no-errors-on-unmatched --reporter=json --max-diagnostics=none src/a.ts\n"
+			if got := readLog(t, tools); !strings.HasSuffix(got, want) {
+				t.Errorf("tool log lacks the report run:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestCheck_FormatLogNamesTenFilesThenCountsTheRest(t *testing.T) {
+	repo := checkRepo(t, `{}`)
+	tools := fakeTools(t, nil, "gofmt")
+	var names []string
+	for i := range 12 {
+		name := fmt.Sprintf("f%02d.go", i)
+		testutil.WriteFile(t, repo, name, "package a\n")
+		names = append(names, name)
+	}
+
+	out, code := runCheckCmd(t, repo, "--kind", "format")
+	if code != 0 {
+		t.Fatalf("exit %d\n%s", code, out)
+	}
+	want := "$ gofmt -w 12 files: " + strings.Join(names[:10], ", ") + " and 2 more\n"
+	if log := logOf(t, out, "format"); !strings.Contains(log, want) || strings.Contains(log, "f11.go") {
+		t.Errorf("want %q in the log:\n%s", want, log)
+	}
+	if got := readLog(t, tools); got != "gofmt -w "+strings.Join(names, " ")+"\n" {
+		t.Errorf("the command that runs must keep every file:\n%s", got)
+	}
+}
+
 func TestCheck_FailedFrozenInstallFailsTheKindWithItsOutputInTheLog(t *testing.T) {
 	repo := checkRepo(t, `{}`)
 	fakeTools(t, map[string]string{"pnpm": `echo "lockfile is out of date"; exit 1`}, "pnpm")
