@@ -1,6 +1,7 @@
 package ralphloop
 
 import (
+	"errors"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"slices"
@@ -17,11 +18,14 @@ import (
 
 // serverVerifyCapWait runs WaitIterationFinished on a pane whose first polls
 // time out, with the occupancy reader fixed at occupancy.
-func serverVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, polls, occupancy int) fakes.VerifyCapFixture {
+func serverVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, polls, occupancy int, tweak ...func(*fakes.BlipRunner)) fakes.VerifyCapFixture {
 	t.Helper()
 	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= polls })
 	// The server's wait does not stop on blocked here, so every Wait is a poll.
 	r.FinishPollsOnly = false
+	for _, f := range tweak {
+		f(r)
+	}
 	scratchDir := fixture.EpicScratchDir(t, "epic")
 	read := func(string, string) (int, bool, error) { return occupancy, true, nil }
 	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
@@ -69,6 +73,29 @@ func TestWaitIterationFinished_VerifyCap_StopsVerifyOnce(t *testing.T) {
 	}
 	if n := fakes.CapStopEvents(t, v.ScratchDir); n != 1 {
 		t.Errorf("verify-cap-stopped events = %d, want 1", n)
+	}
+}
+
+func TestWaitIterationFinished_VerifyCap_SentInterruptPromptsBeforeReturning(t *testing.T) {
+	t.Parallel()
+	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	got := serverVerifyCapWait(t, "verify", agent.AgentClaude, 1, above,
+		func(r *fakes.BlipRunner) { r.InterruptErr = agentrunner.ErrInterruptSent })
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if prompts := got.R.Prompts("iter-19"); got.R.Interrupts != 1 || len(prompts) != 1 {
+		t.Errorf("interrupts=%d prompts=%q, want one of each", got.R.Interrupts, prompts)
+	}
+}
+
+func TestWaitIterationFinished_VerifyCap_UndeliverablePromptEndsTheWait(t *testing.T) {
+	t.Parallel()
+	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
+	got := serverVerifyCapWait(t, "verify", agent.AgentClaude, 1, above,
+		func(r *fakes.BlipRunner) { r.PromptErr = agentrunner.ErrNotDelivered })
+	if !errors.Is(got.Err, agentrunner.ErrNotDelivered) {
+		t.Errorf("WaitIterationFinished() = %v, want ErrNotDelivered", got.Err)
 	}
 }
 

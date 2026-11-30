@@ -3,8 +3,10 @@ package supervise
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/deps"
 )
 
@@ -73,19 +75,54 @@ func (r *smartZoneRecovery) recordGatedGiveUp() (exceeded bool) {
 	return r.gatedGiveUps >= maxConsecutiveGatedGiveUps
 }
 
-// interruptOrRetry interrupts the pane ahead of a recovery. Interrupt refuses
-// with ErrNotReady when the pane is in a state it can't safely interrupt; that
-// is not a failure, so retry reports true and the caller skips this poll and
-// tries again on the next one. Any other error aborts WaitForFinish.
-func interruptOrRetry(d deps.Deps, p LaunchParams, why string) (retry bool, err error) {
-	err = d.Runner.Interrupt(p.SessionOrDefault())
+type interruptResult int
+
+const (
+	// interruptIdle: the agent stopped and takes a prompt now.
+	interruptIdle interruptResult = iota
+	// interruptPending: the key went out but the agent is not idle yet.
+	interruptPending
+	// interruptRefused: no key went out.
+	interruptRefused
+)
+
+// interrupt sends one interrupt and logs it when the agent did not end up idle.
+// An error means the interrupt failed for a reason waiting won't fix.
+func interrupt(d deps.Deps, p LaunchParams, sessionID, why string) (interruptResult, error) {
+	err := d.Runner.Interrupt(p.SessionOrDefault())
+	var result interruptResult
+	var note string
 	switch {
 	case err == nil:
-		return false, nil
+		return interruptIdle, nil
+	// Checked first: it wraps ErrNotReady.
+	case errors.Is(err, agentrunner.ErrInterruptSent):
+		result, note = interruptPending, "interrupt key sent to %s after %s; waiting for idle without sending it again"
 	case errors.Is(err, agentrunner.ErrNotReady):
-		return true, nil
+		result, note = interruptRefused, "%s refused the interrupt after %s; retrying"
 	default:
-		return false, fmt.Errorf("interrupting %s after %s: %w", p.Label, why, err)
+		return interruptRefused, fmt.Errorf("interrupting %s after %s: %w", p.Label, why, err)
+	}
+	return result, p.LogAgentEvent(string(events.InterruptPending), sessionID, fmt.Sprintf(note, p.Label, why))
+}
+
+// interruptOrRetry interrupts the pane ahead of a recovery. retry reports a
+// refusal: the caller skips this poll and tries again on the next one. After a
+// sent key it blocks until the agent settles, so no later poll sends it again.
+func interruptOrRetry(d deps.Deps, p LaunchParams, sessionID, why string) (retry bool, err error) {
+	result, err := interrupt(d, p, sessionID, why)
+	if err != nil || result != interruptPending {
+		return result == interruptRefused, err
+	}
+	for waitedMs := 0; ; {
+		_, err := d.Runner.Wait(p.SessionOrDefault(), waitForFinishStates, SmartZonePollMs*time.Millisecond)
+		if err == nil {
+			return false, nil
+		}
+		waitedMs += SmartZonePollMs
+		if !errors.Is(err, agentrunner.ErrTimeout) || (p.FinishTimeoutMs > 0 && waitedMs >= p.FinishTimeoutMs) {
+			return false, fmt.Errorf("waiting for %s to go idle after the %s interrupt: %w", p.Label, why, err)
+		}
 	}
 }
 
@@ -105,7 +142,7 @@ func (r *smartZoneRecovery) checkAndRecover(d deps.Deps, p LaunchParams, session
 		return false, nil
 	}
 
-	if retry, err := interruptOrRetry(d, p, "smart-zone breach"); retry || err != nil {
+	if retry, err := interruptOrRetry(d, p, sessionID, "smart-zone breach"); retry || err != nil {
 		return false, err
 	}
 	reason := fmt.Sprintf("context occupancy %d exceeds --smart-zone %d", occupancy, r.zone)

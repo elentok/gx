@@ -6,8 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
@@ -95,18 +97,150 @@ func TestWaitForFinish_ForkGuard_SmartZoneStillCompactsAfterwards(t *testing.T) 
 	}
 }
 
-func TestWaitForFinish_ForkGuard_FailedSendIsLoggedNotRetried(t *testing.T) {
+func TestWaitForFinish_ForkGuard_SentInterruptPromptsOnceIdle(t *testing.T) {
 	t.Parallel()
-	got := runVerifyCapWait(t, "implement", agent.AgentClaude, verifyCapTestZone, 3, constOccupancy(forkGuardTestAbove),
-		func(r *fakes.BlipRunner) { r.PromptErr = errors.New("send failed") })
+	var busyPrompts []int
+	// Past the smart zone too, so recovery would send a second key if it ran
+	// while the cap prompt is owed.
+	got := runVerifyCapWait(t, "implement", agent.AgentClaude, verifyCapTestZone, 0, constOccupancy(verifyCapTestZone+1),
+		func(r *fakes.BlipRunner) {
+			r.InterruptErr = agentrunner.ErrInterruptSent
+			r.TimeoutIf = func(n int) bool {
+				if n > 3 {
+					return false
+				}
+				busyPrompts = append(busyPrompts, len(r.Prompts("iter-19")))
+				return true
+			}
+		})
 	if got.Err != nil {
 		t.Fatal(got.Err)
 	}
 	if got.R.Interrupts != 1 {
-		t.Errorf("interrupts = %d, want 1", got.R.Interrupts)
+		t.Errorf("interrupts = %d, want the sent key never resent", got.R.Interrupts)
 	}
-	if n := countEvents(t, got.ScratchDir, events.ForkGuardFired); n != 2 {
-		t.Errorf("fork-guard-fired events = %d, want the stop plus the failed send", n)
+	if !slices.Equal(busyPrompts, []int{0, 0, 0}) {
+		t.Errorf("prompts seen at each busy poll = %v, want none", busyPrompts)
+	}
+	if prompts := got.R.Prompts("iter-19"); len(prompts) != 1 || !strings.Contains(prompts[0], "child tickets") {
+		t.Errorf("prompts = %q, want the fork prompt once idle", prompts)
+	}
+	if n := countEvents(t, got.ScratchDir, events.InterruptPending); n != 1 {
+		t.Errorf("interrupt-pending events = %d, want 1", n)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_CodexExhaustionWaitsForOwedPrompt(t *testing.T) {
+	t.Parallel()
+	got := runVerifyCapWait(t, "implement", agent.AgentCodex, verifyCapTestZone, 0, constOccupancy(forkGuardTestAbove),
+		func(r *fakes.BlipRunner) {
+			r.InterruptErr = agentrunner.ErrInterruptSent
+			r.TimeoutIf = func(n int) bool {
+				if n == 2 {
+					r.ContextExhausted = "context_length_exceeded"
+				}
+				return n <= 2
+			}
+		})
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	if prompts := got.R.Prompts("iter-19"); got.R.Interrupts != 1 || len(prompts) != 1 {
+		t.Errorf("interrupts=%d prompts=%q, want one of each", got.R.Interrupts, prompts)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_FailedSendIsRetriedOnIdlePolls(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name         string
+		interruptErr error
+		sendErr      error
+	}{
+		{"not delivered", nil, agentrunner.ErrNotDelivered},
+		{"busy polls do not count", agentrunner.ErrInterruptSent, agentrunner.ErrNotReady},
+	} {
+		got := runVerifyCapWait(t, "implement", agent.AgentClaude, verifyCapTestZone, 5, constOccupancy(forkGuardTestAbove),
+			func(r *fakes.BlipRunner) {
+				r.InterruptErr = tc.interruptErr
+				r.FailNextPrompts("iter-19", maxCapPromptSends-1, tc.sendErr)
+			})
+		if got.Err != nil {
+			t.Fatalf("%s: %v", tc.name, got.Err)
+		}
+		if prompts := got.R.Prompts("iter-19"); got.R.Interrupts != 1 || len(prompts) != 1 {
+			t.Errorf("%s: interrupts=%d prompts=%q, want one of each", tc.name, got.R.Interrupts, prompts)
+		}
+	}
+}
+
+func TestWaitForFinish_ForkGuard_UndeliverablePromptEndsTheWait(t *testing.T) {
+	t.Parallel()
+	for _, sendErr := range []error{agentrunner.ErrNotDelivered, errors.New("send failed")} {
+		got := runVerifyCapWait(t, "implement", agent.AgentClaude, verifyCapTestZone, 1, constOccupancy(forkGuardTestAbove),
+			func(r *fakes.BlipRunner) { r.PromptErr = sendErr })
+		if !errors.Is(got.Err, sendErr) {
+			t.Errorf("WaitForFinish() = %v, want %v", got.Err, sendErr)
+		}
+		if got.R.Interrupts != 1 {
+			t.Errorf("%v: interrupts = %d, want 1", sendErr, got.R.Interrupts)
+		}
+	}
+}
+
+func TestWaitForFinish_SentInterruptWaitsForIdleThenCompacts(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		setup func(r *fakes.BlipRunner)
+	}{
+		{"smart zone", func(*fakes.BlipRunner) {}},
+		{"codex exhaustion", func(r *fakes.BlipRunner) { r.ContextExhausted = "context_length_exceeded" }},
+	} {
+		var busyPrompts []int
+		got := runVerifyCapWait(t, "code-review", agent.AgentCodex, verifyCapTestZone, 0, constOccupancy(verifyCapTestZone+1),
+			func(r *fakes.BlipRunner) {
+				r.InterruptErr = agentrunner.ErrInterruptSent
+				// Every Wait counts: the one for idle stops on the finish states too.
+				r.TimeoutIf = func(n int) bool {
+					if n > 3 {
+						return false
+					}
+					busyPrompts = append(busyPrompts, len(r.Prompts("iter-19")))
+					return true
+				}
+				tc.setup(r)
+			})
+		if got.Err != nil {
+			t.Fatalf("%s: %v", tc.name, got.Err)
+		}
+		if got.R.Interrupts != 1 {
+			t.Errorf("%s: interrupts = %d, want 1", tc.name, got.R.Interrupts)
+		}
+		if !slices.Equal(busyPrompts, []int{0, 0, 0}) {
+			t.Errorf("%s: prompts seen at each busy poll = %v, want none", tc.name, busyPrompts)
+		}
+		if prompts := got.R.Prompts("iter-19"); len(prompts) != 2 || prompts[0] != "/compact" {
+			t.Errorf("%s: prompts = %q, want /compact then finish-up", tc.name, prompts)
+		}
+		if n := countEvents(t, got.ScratchDir, events.InterruptPending); n != 1 {
+			t.Errorf("%s: interrupt-pending events = %d, want 1", tc.name, n)
+		}
+	}
+}
+
+func TestInterruptOrRetry_SentKeyWaitIsBoundedByFinishTimeout(t *testing.T) {
+	t.Parallel()
+	r := &fakes.BlipRunner{
+		Runner:       fakes.IdlePromptRunner("iter-19", "sess-19"),
+		InterruptErr: agentrunner.ErrInterruptSent,
+		TimeoutIf:    func(int) bool { return true },
+	}
+	p := boundGiveUpParams()
+	p.FinishTimeoutMs = 3 * SmartZonePollMs
+	_, err := interruptOrRetry(deps.Deps{Runner: r}, p, "sess-19", "smart-zone breach")
+	if !errors.Is(err, agentrunner.ErrTimeout) || r.Waits != 3 {
+		t.Errorf("err=%v waits=%d, want a timeout after 3 polls", err, r.Waits)
 	}
 }
 

@@ -122,6 +122,14 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 				elapsedMs = 0
 				continue
 			}
+			held, err := ccap.Deliver(d, p, sessionID)
+			if err != nil {
+				return err
+			}
+			if held {
+				elapsedMs = 0
+				continue
+			}
 			if !recovery.pendingUnresolved(d, p, sessionID) {
 				finished, err := WaitForBackgroundTasks(d, p, sessionID, waitForFinishStates, &elapsedMs)
 				if err != nil {
@@ -174,7 +182,8 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			if checkErr != nil {
 				return fmt.Errorf("detecting %s Codex quota: %w", p.Label, checkErr)
 			}
-			if evidence != "" {
+			// Recovery interrupts, so it waits until no cap prompt is owed.
+			if evidence != "" && !ccap.owes() {
 				// The Wait above already paced this poll.
 				elapsedMs, err = recoverCodexContextExhaustionPoll(d, p, sessionID, evidence, smartZone, elapsedMs, false)
 				if err != nil {
@@ -201,13 +210,14 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 // a *ModelMismatchError), the long-ticket alert, the context cap, then
 // smart-zone recovery. acted reports that either of the last two interrupted the
 // pane. The cap stop goes first and takes the whole tick: if occupancy is also
-// past the smart zone, the next poll runs its recovery.
+// past the smart zone, a poll after its prompt is delivered runs recovery, so
+// recovery never sends a second interrupt into a session still stopping.
 func guardTick(d deps.Deps, p LaunchParams, sessionID string, ccap *ContextCap, recovery *smartZoneRecovery, mguard *ModelGuard, lguard *LongTicketGuard) (acted bool, err error) {
 	if err := mguard.Tick(d, p, sessionID); err != nil {
 		return false, err
 	}
 	lguard.Tick(d, p, sessionID)
-	if stopped, err := ccap.Tick(d, p, sessionID); err != nil || stopped {
+	if stopped, err := ccap.Tick(d, p, sessionID); err != nil || stopped || ccap.owes() {
 		return stopped, err
 	}
 	return recovery.checkAndRecover(d, p, sessionID)

@@ -12,7 +12,6 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
-	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -107,31 +106,18 @@ func TestWaitForFinish_ForkGuard_FiredStateSurvivesASecondWait(t *testing.T) {
 	}
 }
 
-func TestWaitForFinish_VerifyCap_FailedPromptSendLogsCapStop(t *testing.T) {
+func TestWaitForFinish_VerifyCap_FailedPromptSendLogsCapStopOnce(t *testing.T) {
 	t.Parallel()
 	got := runVerifyCapWait(t, "verify", agent.AgentClaude, verifyCapTestZone, 3, constOccupancy(verifyCapTestZone),
 		func(r *fakes.BlipRunner) { r.PromptErr = errors.New("send failed") })
-	if got.Err != nil {
-		t.Fatal(got.Err)
+	if got.Err == nil || !strings.Contains(got.Err.Error(), "send failed") {
+		t.Fatalf("WaitForFinish() = %v, want the send error", got.Err)
 	}
-	evs, _, err := runlog.ReadEvents(got.ScratchDir, "epic")
-	if err != nil {
-		t.Fatal(err)
+	if n := fakes.CapStopEvents(t, got.ScratchDir); n != 1 {
+		t.Errorf("verify-cap-stopped events = %d, want 1", n)
 	}
-	var capStops, recoveryFailed int
-	for _, ev := range evs {
-		switch ev.Type {
-		case string(events.VerifyCapStopped):
-			capStops++
-		case string(events.SmartZoneRecoveryFailed):
-			recoveryFailed++
-		}
-	}
-	if recoveryFailed != 0 {
-		t.Errorf("smart-zone-recovery-failed events = %d, want 0", recoveryFailed)
-	}
-	if capStops != 2 {
-		t.Errorf("verify-cap-stopped events = %d, want the stop plus the failed send, with no retry", capStops)
+	if n := countEvents(t, got.ScratchDir, events.SmartZoneRecoveryFailed); n != 0 {
+		t.Errorf("smart-zone-recovery-failed events = %d, want 0", n)
 	}
 }
 

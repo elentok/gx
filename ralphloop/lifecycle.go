@@ -405,6 +405,13 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 			continue
 		}
 		sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
+		held, err := ccap.Deliver(d, p, sessionID)
+		if err != nil {
+			return err
+		}
+		if held {
+			continue
+		}
 		confirmed, err = supervise.WaitForBackgroundTasks(d, p, sessionID, until, &elapsedMs)
 		if err != nil {
 			return err

@@ -21,7 +21,7 @@ import (
 // sleeps one poll interval and counts it. A timed-out Wait already spent its
 // interval, so it passes false.
 func recoverCodexContextExhaustionPoll(d deps.Deps, p LaunchParams, sessionID, evidence string, smartZone, elapsedMs int, paceRetry bool) (int, error) {
-	retry, err := interruptOrRetry(d, p, "Codex context exhaustion")
+	retry, err := interruptOrRetry(d, p, sessionID, "Codex context exhaustion")
 	if err != nil {
 		return elapsedMs, err
 	}

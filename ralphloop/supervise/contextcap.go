@@ -1,8 +1,10 @@
 package supervise
 
 import (
+	"errors"
 	"fmt"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
@@ -12,11 +14,18 @@ import (
 // interrupted, leaving room for it to write its results or commit and fork.
 const ContextCapMargin = 20_000
 
+// maxCapPromptSends is how many idle polls may fail to deliver the wrap-up
+// prompt before the wait gives up.
+const maxCapPromptSends = 3
+
 // ContextCapState is the iteration-wide "cap already fired" state, shared by
 // every wait of one iteration so a later wait (the corrective retry) does not
 // stop the session a second time.
 type ContextCapState struct {
 	Fired bool
+	// owed: the session was interrupted and has not got the wrap-up prompt.
+	owed        bool
+	failedSends int
 }
 
 // ContextCap interrupts a verify or implement session once, when its context
@@ -58,9 +67,10 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 }
 
 // Tick, the first time the occupancy of the session sessionID passes the cap,
-// interrupts the pane and sends the wrap-up prompt. stopped reports whether it
-// did, so the caller can reset its elapsed-poll-time counter. A nil receiver
-// never stops anything.
+// interrupts the pane and sends the wrap-up prompt, or leaves it owed to
+// Deliver while the agent is not idle yet. stopped reports whether it did
+// interrupt, so the caller can reset its elapsed-poll-time counter. A nil
+// receiver never stops anything.
 func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stopped bool, err error) {
 	if c == nil || c.state.Fired {
 		return false, nil
@@ -69,11 +79,11 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 	if occErr != nil || !decidable || occupancy <= c.limit {
 		return false, nil
 	}
-	if retry, err := interruptOrRetry(d, p, c.name); retry || err != nil {
+	result, err := interrupt(d, p, sessionID, c.name)
+	if err != nil || result == interruptRefused {
 		return false, err
 	}
-	// Set before the prompt is sent on purpose: a failed send is logged, not retried.
-	c.state.Fired = true
+	c.state.Fired, c.state.owed = true, true
 
 	reason := fmt.Sprintf("context occupancy %d exceeds the %s %d", occupancy, c.name, c.limit)
 	if err := p.LogAgentEvent(string(c.event), sessionID, reason); err != nil {
@@ -83,10 +93,33 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 		p.EventSink().VerifyCapStopped(p.Ticket)
 	}
 
-	if err := d.Runner.Prompt(p.SessionOrDefault(), fmt.Sprintf(c.prompt, c.limit)); err != nil {
-		if lerr := p.LogAgentEvent(string(c.event), sessionID, fmt.Sprintf("sending the %s prompt to %s: %v", c.name, p.Label, err)); lerr != nil {
-			return true, lerr
-		}
+	if result == interruptIdle {
+		_, err = c.Deliver(d, p, sessionID)
 	}
-	return true, nil
+	return true, err
+}
+
+// owes reports whether the wrap-up prompt is still to be delivered.
+func (c *ContextCap) owes() bool { return c != nil && c.state.owed }
+
+// Deliver sends an owed wrap-up prompt to a session the caller found idle. held
+// reports that one was owed, so the session has not finished yet. An error means
+// the prompt can never be delivered. A nil receiver owes nothing.
+func (c *ContextCap) Deliver(d deps.Deps, p LaunchParams, sessionID string) (held bool, err error) {
+	if !c.owes() {
+		return false, nil
+	}
+	sendErr := d.Runner.Prompt(p.SessionOrDefault(), fmt.Sprintf(c.prompt, c.limit))
+	if sendErr == nil {
+		c.state.owed = false
+		return true, nil
+	}
+	err = fmt.Errorf("sending the %s prompt to %s: %w", c.name, p.Label, sendErr)
+	if !errors.Is(sendErr, agentrunner.ErrNotDelivered) && !errors.Is(sendErr, agentrunner.ErrNotReady) {
+		return true, err
+	}
+	if c.state.failedSends++; c.state.failedSends >= maxCapPromptSends {
+		return true, err
+	}
+	return true, p.LogAgentEvent(string(events.InterruptPending), sessionID, err.Error())
 }

@@ -198,12 +198,16 @@ func TestWaitForFinish_InterruptNotReadyRetriesNextPoll(t *testing.T) {
 				d.ReadCodexContext = func(string, string) (int, bool, error) { return 150001, true, nil }
 			}
 
+			scratchDir := fixture.EpicScratchDir(t, "epic")
 			err := WaitForFinish(d, LaunchParams{
 				Label: "iter-30", Agent: tc.agent, Pane: "pane-1", Ticket: "30", TicketPath: ticketPath,
-				SmartZone: 150_000, Gate: NewGate(),
+				SmartZone: 150_000, Gate: NewGate(), ScratchDir: scratchDir, EpicName: "epic",
 			}, "codex-session-30")
 			if err != nil {
 				t.Fatalf("WaitForFinish: %v", err)
+			}
+			if n := countEvents(t, scratchDir, eventsc.InterruptPending); n != 1 {
+				t.Errorf("interrupt-pending events = %d, want the refusal logged", n)
 			}
 			if r.Interrupts != 2 {
 				t.Errorf("interrupts = %d, want a refused one then a retry", r.Interrupts)
