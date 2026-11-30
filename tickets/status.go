@@ -284,6 +284,11 @@ func (e Epic) ParentDone(t Ticket) bool {
 // claimed is picked up by the next call. Two code-review tickets never
 // block each other, since neither is included in the other's expansion.
 func (e Epic) effectiveBlockedBy(t Ticket) []string {
+	// A cacheless epic would rebuild the lookups on every nested call below. The
+	// cache goes on this copy only: a kept one would go stale (see WithTickets).
+	if e.cache == nil {
+		e.cache = &epicCache{}
+	}
 	if t.IsVerify() {
 		return e.verifyBlockers(t)
 	}
@@ -473,7 +478,8 @@ func newLookups(ts []Ticket) lookups {
 }
 
 // epicCache shares one lookups between the copies of a loaded Epic, rebuilt only
-// when Tickets is a different slice. A hand-built Epic has no cache.
+// when Tickets is a different slice. A hand-built Epic has no cache; see
+// effectiveBlockedBy for the per-call one.
 type epicCache struct {
 	mu    sync.Mutex
 	first *Ticket

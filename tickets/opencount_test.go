@@ -80,6 +80,39 @@ func TestRenderedStatus_CollectsVerifyTicketsOncePerEpic(t *testing.T) {
 	}
 }
 
+// A cacheless epic (hand-built, or a WithTickets copy) still shares the lookups
+// within one effectiveBlockedBy call, and keeps none after it.
+func TestEffectiveBlockedBy_CachelessEpicBuildsLookupsOncePerCall(t *testing.T) {
+	e := codeReviewEpic(10)
+	e.cache = nil
+	e.Tickets = append(e.Tickets,
+		Ticket{Number: 11, Identifier: "11", Status: "open", Type: typeCodeReview},
+		Ticket{Number: 12, Identifier: "12", Status: "open", Type: string(schema.TypeVerify)})
+	// Parent links make descendsFrom walk the index for real.
+	root := "01"
+	e.Tickets[1].Parent = &root
+
+	for name, tk := range map[string]Ticket{"code-review": e.Tickets[9], "verify": e.Tickets[11]} {
+		t.Run(name, func(t *testing.T) {
+			collects, builds := verifyCollects.Load(), ticketIndexBuilds.Load()
+			e.effectiveBlockedBy(tk)
+			wantCollects := int64(1)
+			if tk.IsVerify() {
+				wantCollects = 0
+			}
+			if got := verifyCollects.Load() - collects; got != wantCollects {
+				t.Errorf("verify collects = %d, want %d", got, wantCollects)
+			}
+			if got := ticketIndexBuilds.Load() - builds; got > 1 {
+				t.Errorf("ticket-index builds = %d, want at most 1", got)
+			}
+			if e.cache != nil {
+				t.Error("caller's epic got a cache")
+			}
+		})
+	}
+}
+
 func BenchmarkRenderedStatus_CodeReviewEpic(b *testing.B) {
 	e := codeReviewEpic(70)
 	for b.Loop() {
