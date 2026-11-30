@@ -144,6 +144,9 @@ func init() {
 	// retro-link-repair: removes evolve_ticket links that open the wrong ticket
 	// or none. Never rename this step.
 	Default.Register(Step{Name: "retro-link-repair", Run: repairRetroLinks})
+	// recompute-session-totals: lowers ticket and conversation totals that were
+	// summed once per transcript line. Never rename this step.
+	Default.Register(Step{Name: "recompute-session-totals", Run: recomputeSessionTotals})
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

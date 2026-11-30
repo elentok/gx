@@ -10,10 +10,10 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-func TestDefault_IterationBlockedStatusStepIsLastAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
+func TestDefault_RecomputeSessionTotalsStepIsLastAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
 	names := Default.Names()
-	if got := names[len(names)-1]; got != "retro-link-repair" {
-		t.Fatalf("last step = %q, want retro-link-repair", got)
+	if got := names[len(names)-1]; got != "recompute-session-totals" {
+		t.Fatalf("last step = %q, want recompute-session-totals", got)
 	}
 	root := t.TempDir()
 	epic := filepath.Join(root, "e", "ticket.md")

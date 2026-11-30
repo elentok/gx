@@ -10,8 +10,10 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -25,6 +27,43 @@ func writeHomelessTranscript(t *testing.T, id string, input int) {
 	cmdtest.WriteSessionFixture(t, home, "-gone-worktree-"+id, id, []string{line})
 	if matches, _ := transcript.FindByID(home, id); len(matches) != 1 {
 		t.Fatalf("transcript for %s not found", id)
+	}
+}
+
+func TestExecute_TicketsMigrate_RecomputesInflatedTotals(t *testing.T) {
+	t.Parallel()
+	e := newGrillingEnv(t)
+	// One response written as two transcript lines, as Claude Code does.
+	line := `{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","requestId":"r1","message":{"id":"m1","model":"claude-sonnet-4-5","usage":{"input_tokens":100,"output_tokens":10}}}`
+	for _, id := range []string{"worker", "chat"} {
+		cmdtest.WriteSessionFixture(t, e.home, "-gone-worktree-"+id, id, []string{line, line})
+	}
+	if err := conversations.Save(e.records, conversations.Record{
+		ID: "chat", Dir: "/work/gone", Harness: "claude", Ticket: "proj:mapped/01",
+		Totals: &conversations.Totals{TotalTokens: 220, Cost: 9},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	ticketPath := filepath.Join(e.root, "mapped", "issues", "01-a.md")
+	testutil.WriteFile(t, e.root, "mapped/issues/01-a.md",
+		"---\nid: \"01\"\nstatus: done\ntype: research\ntotal_tokens: 440\nactual_cost: 18\nsession_ids: [worker]\n---\nBody.\n")
+	totals := func() (int64, int) {
+		t.Helper()
+		st, err := schema.ParseTicket(ticketPath)
+		if err != nil || st.TotalTokens == nil {
+			t.Fatalf("ticket totals: %v", err)
+		}
+		return *st.TotalTokens, e.record(t, "chat").Totals.TotalTokens
+	}
+
+	migrateGrilling(t, e, "--dry-run")
+	if ticket, chat := totals(); ticket != 440 || chat != 220 {
+		t.Errorf("after dry run = %d/%d, want 440/220", ticket, chat)
+	}
+
+	migrateGrilling(t, e)
+	if ticket, chat := totals(); ticket != 220 || chat != 110 {
+		t.Errorf("after migrate = %d/%d, want 220/110", ticket, chat)
 	}
 }
 

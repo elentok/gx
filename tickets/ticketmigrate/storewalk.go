@@ -10,11 +10,21 @@ type StoreEpic struct {
 	Epic     tickets.Epic
 }
 
-// backfillEpics calls step on every non-map epic of the project at root, live,
-// archived and aged-out (see tickets.AgedOutEpics), and collects the changes it reports (also on error, so a
+// backfillEpics is forEachEpic without the map epics.
+func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.MigrationChange, error)) ([]tickets.MigrationChange, error) {
+	return forEachEpic(root, func(epic *tickets.Epic) ([]tickets.MigrationChange, error) {
+		if epic.IsMap {
+			return nil, nil
+		}
+		return step(epic)
+	})
+}
+
+// forEachEpic calls step on every epic of the project at root, live, archived
+// and aged-out (see tickets.AgedOutEpics), and collects the changes it reports (also on error, so a
 // partial run still reports what it wrote). step may fill in the epic's
 // tickets in memory for the steps that follow it on the same epic.
-func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.MigrationChange, error)) ([]tickets.MigrationChange, error) {
+func forEachEpic(root string, step func(epic *tickets.Epic) ([]tickets.MigrationChange, error)) ([]tickets.MigrationChange, error) {
 	live, err := tickets.Load(root)
 	if err != nil {
 		return nil, err
@@ -30,9 +40,6 @@ func backfillEpics(root string, step func(epic *tickets.Epic) ([]tickets.Migrati
 	var changes []tickets.MigrationChange
 	for _, epics := range [][]tickets.Epic{live, archived, aged} {
 		for i := range epics {
-			if epics[i].IsMap {
-				continue
-			}
 			got, err := step(&epics[i])
 			changes = append(changes, got...)
 			if err != nil {

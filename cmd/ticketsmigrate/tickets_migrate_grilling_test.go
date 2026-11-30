@@ -114,7 +114,8 @@ func TestTicketsMigrate_GrillingBackfill(t *testing.T) {
 	e.writeGrillingTranscript(t, e.trunk, "plain", "", before)
 	e.writeGrillingTranscript(t, "/work/nocount", "nocount", "", before)
 	for _, r := range []conversations.Record{
-		{ID: "nocount", Dir: "/work/nocount", Harness: "claude", Ticket: "proj:mapped/01", Totals: &conversations.Totals{TotalTokens: 10, Cost: 0.5}},
+		// Below the transcript's figures, so recompute-session-totals keeps them.
+		{ID: "nocount", Dir: "/work/nocount", Harness: "claude", Ticket: "proj:mapped/01", Totals: &conversations.Totals{TotalTokens: 10, Cost: 0.001}},
 		{ID: "notranscript", Dir: "/work/gone", Harness: "claude", Ticket: "proj:mapped/01", Design: true, Totals: &conversations.Totals{TotalTokens: 1}},
 		{ID: "codex", Dir: "/work/nocount", Harness: "codex", Ticket: "proj:mapped/01", Design: true, Totals: &conversations.Totals{TotalTokens: 2}},
 	} {
