@@ -707,17 +707,17 @@ test("an archived Codex chat asks first, and Decode shows the decoded messages",
 })
 
 test("a decoded archived Codex conversation shows its subagent calls as plain text", async () => {
-  // The archive read has no task records, so its calls carry no state.
+  // The archive read has no task records, so its calls are no_record.
   vi.stubGlobal(
     "fetch",
     vi.fn(
-      async () => new Response(JSON.stringify(chatOf([markedTools(undefined)])), { status: 200 }),
+      async () => new Response(JSON.stringify(chatOf([markedTools("no_record")])), { status: 200 }),
     ),
   )
   try {
     renderChat([session({ harness: "codex" })], okChat(chatOf([], { archived: true })))
     fireEvent.click(await screen.findByRole("button", { name: "Decode" }))
-    expect((await screen.findByText("Agent · Explore · unmarked")).querySelector("a")).toBeNull()
+    expect((await screen.findByText("Agent · Explore · no_record")).querySelector("a")).toBeNull()
     expect(screen.queryByRole("link", { name: /↗/ })).toBeNull()
   } finally {
     vi.unstubAllGlobals()

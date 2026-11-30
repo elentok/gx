@@ -2684,8 +2684,8 @@ export interface SessionChatSubagentCall {
   type?: string;
   description?: string;
   /**
-   * State is a SubagentCall* value on a session's chat reads, and empty on a
-   * subagent page.
+   * State is a SubagentCall* value on a session's chat reads. Empty means a
+   * subagent page read, and the web UI links such a call.
    */
   state?: string;
 }

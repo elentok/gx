@@ -113,8 +113,8 @@ type SessionChatSubagentCall struct {
 	CallID      string `json:"call_id"`
 	Type        string `json:"type,omitempty"`
 	Description string `json:"description,omitempty"`
-	// State is a SubagentCall* value on a session's chat reads, and empty on a
-	// subagent page.
+	// State is a SubagentCall* value on a session's chat reads. Empty means a
+	// subagent page read, and the web UI links such a call.
 	State string `json:"state,omitempty"`
 }
 

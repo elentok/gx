@@ -135,20 +135,18 @@ function Separator({ children }: { children: string }) {
 function Entry({
   m,
   showTools,
-  linkAllCalls,
   sessionId,
 }: {
   m: SessionChatMessage
   showTools: boolean
-  linkAllCalls: boolean
   sessionId: string
 }) {
   if (m.kind === "compacted") return <Separator>Context compacted</Separator>
   if (m.kind === "interrupted") return <Separator>Turn interrupted</Separator>
   if (m.kind === "tools") {
-    if (showTools) return <ToolCalls m={m} sessionId={sessionId} linkAllCalls={linkAllCalls} />
+    if (showTools) return <ToolCalls m={m} sessionId={sessionId} />
     const shown = (m.subagent_calls ?? []).filter((c) => c.state !== SubagentCallRunning)
-    return <SubagentCallList calls={shown} sessionId={sessionId} linkAllCalls={linkAllCalls} />
+    return <SubagentCallList calls={shown} sessionId={sessionId} />
   }
   if (m.kind === "prompt" || m.kind === "command") {
     const images = m.images ?? []
@@ -213,18 +211,19 @@ const CALL_LIST_PROPS = {
 } as const
 
 // "Agent · <type> · " is plain text; on a linked line the description and the arrow open the subagent's page.
+// A running subagent is reached from the working card, so the parent's log links it only once it finishes.
+// A call with no state comes from the subagent page, which has no card, so it links.
 function SubagentCallLine({
   call,
   sessionId,
-  linked,
 }: {
   call: SessionChatSubagentCall
   sessionId: string
-  linked: boolean
 }) {
   const origin = useContext(SubagentOriginContext)
   const prefix = call.type ? `Agent · ${call.type} · ` : "Agent · "
-  if (!linked) return <CallLine marked>{`${prefix}${call.description ?? ""}`}</CallLine>
+  if (call.state && call.state !== SubagentCallFinished)
+    return <CallLine marked>{`${prefix}${call.description ?? ""}`}</CallLine>
   return (
     <CallLine marked>
       {prefix}
@@ -240,53 +239,32 @@ function SubagentCallLine({
   )
 }
 
-// A running subagent is reached from the working card, so the parent's log links it only once it finishes.
-// The subagent page has no card and its read has no call states, so it links every call.
-function isLinked(call: SessionChatSubagentCall, linkAllCalls: boolean) {
-  return linkAllCalls || call.state === SubagentCallFinished
-}
-
 // Subagent calls shown outside a tool list: on a page that hides tool calls, and under a folded run.
 function SubagentCallList({
   calls,
   sessionId,
-  linkAllCalls,
 }: {
   calls: SessionChatSubagentCall[]
   sessionId: string
-  linkAllCalls: boolean
 }) {
   if (calls.length === 0) return null
   return (
     <Box {...CALL_LIST_PROPS} fontSize="xs" color="text.dim">
       {calls.map((c) => (
-        <SubagentCallLine
-          key={c.call_id}
-          call={c}
-          sessionId={sessionId}
-          linked={isLinked(c, linkAllCalls)}
-        />
+        <SubagentCallLine key={c.call_id} call={c} sessionId={sessionId} />
       ))}
     </Box>
   )
 }
 
-function ToolCalls({
-  m,
-  sessionId,
-  linkAllCalls,
-}: {
-  m: SessionChatMessage
-  sessionId: string
-  linkAllCalls: boolean
-}) {
+function ToolCalls({ m, sessionId }: { m: SessionChatMessage; sessionId: string }) {
   const [open, setOpen] = useState(false)
   const calls = m.calls ?? []
   const subagentCalls = m.subagent_calls ?? []
   const marks = new Map(subagentCalls.map((c) => [c.index, c]))
   const n = m.tool_count ?? calls.length
-  const below =
-    open || linkAllCalls ? [] : subagentCalls.filter((c) => c.state === SubagentCallFinished)
+  // Not the link rule: a call with no state links, but must not repeat below a folded run.
+  const below = open ? [] : subagentCalls.filter((c) => c.state === SubagentCallFinished)
   return (
     <Box display="flex" flexDirection="column" gap="1">
       <Box
@@ -305,12 +283,7 @@ function ToolCalls({
             {withKeys(calls, (c) => c).map(({ key, item: c }, i) => {
               const mark = marks.get(i)
               return mark ? (
-                <SubagentCallLine
-                  key={key}
-                  call={mark}
-                  sessionId={sessionId}
-                  linked={isLinked(mark, linkAllCalls)}
-                />
+                <SubagentCallLine key={key} call={mark} sessionId={sessionId} />
               ) : (
                 <CallLine key={key}>
                   <LinkedText>{c}</LinkedText>
@@ -321,7 +294,7 @@ function ToolCalls({
         )}
       </Box>
       {/* Outside the <details>: the browser hides everything in a folded one. */}
-      <SubagentCallList calls={below} sessionId={sessionId} linkAllCalls={false} />
+      <SubagentCallList calls={below} sessionId={sessionId} />
     </Box>
   )
 }
@@ -464,14 +437,11 @@ export function ChatMessages({
   bottom,
   sessionId,
   showTools = false,
-  linkAllCalls = false,
   head,
   tail,
   end,
   topAnchor = false,
 }: {
-  /** Links every subagent call whatever its state; the subagent page sets it. */
-  linkAllCalls?: boolean
   /** A short log starts under the header, not at the bottom (the subagent page has no composer). */
   topAnchor?: boolean
   chat: SessionChatResponse
@@ -537,13 +507,7 @@ export function ChatMessages({
           </Box>
         )}
         {shownMessages.map((m, i) => (
-          <Entry
-            key={m.id || hiddenCount + i}
-            m={m}
-            showTools={showTools}
-            linkAllCalls={linkAllCalls}
-            sessionId={sessionId}
-          />
+          <Entry key={m.id || hiddenCount + i} m={m} showTools={showTools} sessionId={sessionId} />
         ))}
         {tail}
         {end}
