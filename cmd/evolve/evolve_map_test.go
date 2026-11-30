@@ -112,6 +112,85 @@ func TestEvolveInputs_MapRowsAndFlags(t *testing.T) {
 	}
 }
 
+func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
+	t.Parallel()
+	f := mapFixture(t)
+	f.env.convDir = t.TempDir()
+	// Message ids count once across records, so each record needs its own.
+	own := func(id string, n int) []conversations.GrillingItem {
+		items := rounds(n)
+		for i := range items {
+			items[i].MessageID = id + items[i].MessageID
+		}
+		return items
+	}
+	saveConv(t, f.env.convDir, "c4", "proj:epic/04", own("c4", 3))
+	saveConv(t, f.env.convDir, "c6", "proj:epic/06", nil, "ticket q?")
+	saveConv(t, f.env.convDir, "d-big", "proj:epic", own("d-big", 4))
+	saveConv(t, f.env.convDir, "d-huh", "proj:epic", own("d-huh", 1), "q1?", "q2?")
+	saveConv(t, f.env.convDir, "d-quiet", "proj:epic", nil)
+	saveConv(t, f.env.convDir, "other", "proj:epic2", own("other", 3))
+	f.env.homeDir = t.TempDir()
+	transcript := filepath.Join(f.env.homeDir, ".claude", "projects", "p", "d-big.jsonl")
+	if err := os.MkdirAll(filepath.Dir(transcript), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	turn := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"design talk"}]}}` + "\n"
+	if err := os.WriteFile(transcript, []byte(turn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	table := runMapInputs(t, f)
+	if len(table.Rows) != 9 {
+		t.Fatalf("rows = %d, want 6 tickets and 3 sessions", len(table.Rows))
+	}
+	rows := map[string]InputsRow{}
+	var order []string
+	for _, r := range table.Rows {
+		rows[r.ID] = r
+		order = append(order, r.ID)
+	}
+	if want := []string{"d-big", "04", "d-huh"}; !reflect.DeepEqual(order[:3], want) {
+		t.Errorf("row order = %v, want %v first", order, want)
+	}
+	for i := 1; i < len(table.Rows); i++ {
+		if len(table.Rows[i-1].Flags) == 0 && len(table.Rows[i].Flags) > 0 {
+			t.Errorf("flagged row after an unflagged one: %v", order)
+		}
+	}
+	want := map[string][]string{
+		"d-big":   {"many-rounds"},
+		"d-huh":   {"huh-cluster"},
+		"d-quiet": {},
+		"06":      {"huh-cluster"}, // 3 across the map only with the session's answers
+	}
+	for id, flags := range want {
+		if got := rows[id].Flags; !reflect.DeepEqual(got, flags) {
+			t.Errorf("row %s flags = %v, want %v", id, got, flags)
+		}
+	}
+	big := rows["d-big"]
+	if big.Type != "design-session" || big.GrillingRounds != 4 || big.Words != 40 || !reflect.DeepEqual(big.Sessions, []string{"d-big"}) {
+		t.Errorf("d-big row = %+v", big)
+	}
+	if len(big.Digests) != 1 || big.Digests[0].File == "" {
+		t.Fatalf("d-big digests = %+v, want one file", big.Digests)
+	}
+	if _, err := os.Stat(filepath.Join(table.DigestDir, big.Digests[0].File)); err != nil {
+		t.Error(err)
+	}
+	if d := rows["d-quiet"].Digests; len(d) != 1 || d[0].Source != "missing" {
+		t.Errorf("d-quiet digests = %+v, want missing", d)
+	}
+	clustered := map[string]int{}
+	for _, c := range table.HuhClusters {
+		clustered[c.Ticket] = len(c.Questions)
+	}
+	if want := map[string]int{"06": 1, "d-huh": 2}; !reflect.DeepEqual(clustered, want) {
+		t.Errorf("huh clusters = %v, want %v", clustered, want)
+	}
+}
+
 func TestEvolveInputs_MapBelowThresholdsNoFlags(t *testing.T) {
 	t.Parallel()
 	f := mapFixture(t)

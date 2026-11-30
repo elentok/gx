@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/elentok/gx/conversations"
@@ -23,10 +24,14 @@ const (
 // Thresholds of the map flags.
 const (
 	specRoundCap     = 2 // spec-round- tickets in the map
-	manyRounds       = 3 // grilling rounds on one ticket
-	huhClusterTicket = 2 // Huh? answers on one ticket
+	manyRounds       = 3 // grilling rounds on one row
+	huhClusterTicket = 2 // Huh? answers on one row
 	huhClusterMap    = 3 // Huh? answers across the map
 )
+
+// typeDesignSession is the row type of a Design session, which belongs to the
+// map itself and not to a ticket. Part of the JSON contract.
+const typeDesignSession = "design-session"
 
 const (
 	specRoundPrefix  = "spec-round-"
@@ -34,15 +39,16 @@ const (
 	scopeChangedMark = "(stories/scope changed)"
 )
 
-// HuhCluster lists the Huh? questions of one ticket that sits in a cluster; the
-// question text is the skill text that wrote it.
+// HuhCluster lists the Huh? questions of one row that sits in a cluster; the
+// question text is the skill text that wrote it. Ticket is the row's id.
 type HuhCluster struct {
 	Ticket    string                  `json:"ticket"`
 	Questions []conversations.HuhItem `json:"questions"`
 }
 
-// applyMapFlags fills a map table's grilling columns, flags and Huh? clusters
-// from the epic's tickets and the conversation records.
+// applyMapFlags adds a map table's Design session rows, fills its grilling
+// columns, flags and Huh? clusters from the epic's tickets and the conversation
+// records, and orders the rows for the deep read.
 func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Record) {
 	byID := map[string]tickets.Ticket{}
 	specRounds := 0
@@ -65,9 +71,13 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		return perTicket[id]
 	}
 	seen := map[string]bool{} // an item's message id counts once across records
+	epic := t.project + ":" + t.name
 	for _, r := range recs {
-		prefix := t.project + ":" + t.name + "/"
-		id, ok := strings.CutPrefix(r.Ticket, prefix)
+		id, ok := strings.CutPrefix(r.Ticket, epic+"/")
+		if r.Ticket == epic {
+			id, ok = r.ID, true
+			table.Rows = append(table.Rows, InputsRow{ID: id, Type: typeDesignSession, Sessions: []string{id}, Flags: []string{}})
+		}
 		if !ok {
 			continue
 		}
@@ -114,9 +124,18 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			table.HuhClusters = append(table.HuhClusters, HuhCluster{Ticket: row.ID, Questions: s.huh})
 		}
 	}
+
+	// A map has no severity: the deep read takes flagged rows by rounds.
+	sort.SliceStable(table.Rows, func(i, j int) bool {
+		a, b := table.Rows[i], table.Rows[j]
+		if flagged := len(a.Flags) > 0; flagged != (len(b.Flags) > 0) {
+			return flagged
+		}
+		return a.GrillingRounds > b.GrillingRounds
+	})
 }
 
-// printHuhClusters lists each clustered ticket's Huh? question text.
+// printHuhClusters lists each clustered row's Huh? question text.
 func printHuhClusters(w io.Writer, table InputsTable) error {
 	for _, c := range table.HuhClusters {
 		if _, err := fmt.Fprintf(w, "huh-cluster %s:\n", c.Ticket); err != nil {

@@ -208,6 +208,33 @@ func TestEvolveInputs_TableOutput(t *testing.T) {
 	}
 }
 
+func TestEvolveInputs_RoundsAndWordsColumnsAreMapOnly(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		fixture func(*testing.T) *evolveFixture
+		want    bool
+	}{
+		"map":   {mapFixture, true},
+		"queue": {inputsFixture, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := tc.fixture(t)
+			var out bytes.Buffer
+			if err := runEvolveInputs(f.env, &out, "proj:epic", false); err != nil {
+				t.Fatal(err)
+			}
+			first, _, _ := strings.Cut(out.String(), "\n")
+			header := strings.Fields(first)
+			for _, col := range []string{"ROUNDS", "WORDS"} {
+				if got := slices.Contains(header, col); got != tc.want {
+					t.Errorf("header %v has %s = %v, want %v", header, col, got, tc.want)
+				}
+			}
+		})
+	}
+}
+
 func TestEvolveInputs_TableShowsWorkNextToAct(t *testing.T) {
 	t.Parallel()
 	f := inputsFixture(t)

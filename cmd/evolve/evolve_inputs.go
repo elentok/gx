@@ -53,7 +53,7 @@ const (
 	severityPaused   = 3
 )
 
-// InputsRow is one ticket of the flag table.
+// InputsRow is one ticket, or a map's Design session, of the flag table.
 type InputsRow struct {
 	ID              string `json:"id"`
 	Type            string `json:"type"`
@@ -77,7 +77,7 @@ type InputsRow struct {
 	FixTickets []string `json:"fix_tickets,omitempty"`
 	Flags      []string `json:"flags"`
 	Severity   int      `json:"severity"`
-	// GrillingRounds and Words are a map ticket's counted Grilling rounds and
+	// GrillingRounds and Words are a map row's counted Grilling rounds and
 	// words; both stay zero for a queue epic.
 	GrillingRounds int `json:"grilling_rounds,omitempty"`
 	Words          int `json:"words,omitempty"`
@@ -106,7 +106,7 @@ type InputsTable struct {
 	// Launches are the launch-timed rows: each launch over events.SlowLaunch
 	// and the median when it is over.
 	Launches []LaunchRow `json:"launches"`
-	// HuhClusters lists the Huh? questions of each map ticket flagged huh-cluster.
+	// HuhClusters lists the Huh? questions of each map row flagged huh-cluster.
 	HuhClusters []HuhCluster `json:"huh_clusters,omitempty"`
 }
 
@@ -190,9 +190,9 @@ func buildInputsTable(t evolveTarget, evs []runlog.Event, merged map[string]bool
 	}
 	if e.IsMap {
 		applyMapFlags(t, &table, recs)
+	} else {
+		sort.SliceStable(table.Rows, func(i, j int) bool { return table.Rows[i].Severity > table.Rows[j].Severity })
 	}
-
-	sort.SliceStable(table.Rows, func(i, j int) bool { return table.Rows[i].Severity > table.Rows[j].Severity })
 	return table, nil
 }
 
@@ -369,7 +369,7 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 	if asJSON {
 		return cmdbase.WriteJSON(w, table)
 	}
-	if err := printInputsTable(w, table); err != nil {
+	if err := printInputsTable(w, table, t.epic.IsMap); err != nil {
 		return err
 	}
 	if err := printHuhClusters(w, table); err != nil {
@@ -387,18 +387,26 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 	return evolveReminder(env, t.mode, w)
 }
 
-func printInputsTable(w io.Writer, table InputsTable) error {
+func printInputsTable(w io.Writer, table InputsTable, isMap bool) error {
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tTYPE\tPARENT\tSTATUS\tEXP\tACT\tWORK\tELAPSED\tCOST\tSESSIONS\tEVENTS\tFLAGS\tSEV")
+	grillingHeader := ""
+	if isMap {
+		grillingHeader = "ROUNDS\tWORDS\t"
+	}
+	fmt.Fprintf(tw, "ID\tTYPE\tPARENT\tSTATUS\tEXP\tACT\tWORK\tELAPSED\tCOST\tSESSIONS\tEVENTS\t%sFLAGS\tSEV\n", grillingHeader)
 	for _, r := range table.Rows {
 		work := strconv.Itoa(r.WorkContext)
 		if r.WorkApprox {
 			work = "~" + work
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t%ds\t%.2f\t%s\t%s\t%s\t%d\n",
-			r.ID, r.Type, dash(r.Parent), r.Status, r.ExpectedContext, r.ActualContext, work,
+		grilling := ""
+		if isMap {
+			grilling = fmt.Sprintf("%d\t%d\t", r.GrillingRounds, r.Words)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%d\t%s\t%ds\t%.2f\t%s\t%s\t%s%s\t%d\n",
+			r.ID, r.Type, dash(r.Parent), dash(r.Status), r.ExpectedContext, r.ActualContext, work,
 			r.ElapsedSeconds, r.Cost, dash(strings.Join(r.Sessions, ",")),
-			dash(formatEventCounts(r.Events)), dash(strings.Join(r.Flags, ",")), r.Severity)
+			dash(formatEventCounts(r.Events)), grilling, dash(strings.Join(r.Flags, ",")), r.Severity)
 	}
 	return tw.Flush()
 }
