@@ -47,6 +47,19 @@ The installed `gx` binary is older than the worktree, so it shows old behaviour.
 themselves (package `selfbuild`). When a ticket changes any other gx CLI code, hand-run the command
 with `go run . <cmd>`, not the installed `gx`.
 
+To hand-run a command that needs a server, use a fixture server:
+
+1. Run `gx brief web-build`, and wait for it to finish.
+2. Start `go run ./testutil/gxfixture --env <scenario>` as a background call, with stdout redirected
+   to a file in your scratch folder.
+3. Wait for the file to fill, then `source` it and run `go run . <cmd>` in the same shell.
+4. Stop the fixture with `go run ./testutil/gxfixture stop "$GXF_PID"`.
+
+Never run a server command that acts on the live server (restart, stop, start, queue or any other
+server write). The OS service manager is shared, so leave out service commands (install, start,
+stop, restart) even with the fixture env; tests cover them. Scenarios and exported variables are in
+`skills/gx-ui-check/SKILL.md`.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

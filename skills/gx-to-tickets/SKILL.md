@@ -483,6 +483,8 @@ implementation list.
 
 If the implementing agent drops or changes a seam named here, it must log that under `## Spec deviations`, with the reason.
 For a ticket that changes gx CLI code, write its Run lines as `go run . <cmd>`: the installed `gx` is stale.
+A Run line or acceptance criterion never acts on the live server (restart, stop, start, queue or any
+other server write). Name a fixture server, or leave the step out: tests cover it.
 
 ## Where to look
 

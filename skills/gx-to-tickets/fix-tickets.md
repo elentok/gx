@@ -27,6 +27,9 @@ them again. Fix agents pay for every wrong detail, so:
   keep passing; "exit is clean" is wrong when an existing test requires an error exit. State which
   one wins.
 - **Do not bundle unrelated fixes** into one ticket; split at the ticket size cap.
+- **Keep Run lines off the live server.** A Run line or acceptance criterion never acts on the live
+  server (restart, stop, start, queue or any other server write). Name a fixture server, or leave
+  the step out: tests cover it.
 
 ### Body template
 
