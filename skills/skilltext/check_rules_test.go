@@ -119,6 +119,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"### Fixing a failing test", "whatever the size", "changes a test expectation", "## Spec deviations",
 			"### When to ask", "two designs", "raising any limit", "adding an exemption", "fails on trunk too",
 		}},
+		{"merge target guard failure", "gx-merge/SKILL.md", []string{
+			"Fix guards also failing on <target>", "separate commit", "`gx tickets follow-up search`",
+			"`gx tickets section --append <addr> Evidence -`", "](../gx-tracker-questions.md)", "```gx-question",
+			"answer only after the fix is on the target",
+		}},
 		{"merge regenerate commands", "gx-merge/SKILL.md", []string{
 			"### Regenerate command", "own output names a command", "the change is mechanical", "run it without asking",
 			"in the report", "allowlist entry",

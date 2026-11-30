@@ -3,8 +3,9 @@ name: gx-merge
 description:
   Merge a branch/worktree onto the repo's trunk. Tries gx's deterministic
   ff-only merge, and on non-fast-forward, rebases, resolves conflicts, runs
-  the repo's checks (fixes the branch's own guard and test failures, one
-  fixer pass, flaky-test triage), then retries the merge. With
+  the repo's checks (fixes the branch's own guard and test failures and
+  mechanical guard failures from the target, one fixer pass, flaky-test
+  triage), then retries the merge. With
   `--ticket <addr>` it runs as a merge ticket, never runs `gx merge`, and
   leaves the ff to the server. It never pauses for confirmation.
 disable-model-invocation: true
@@ -150,8 +151,17 @@ Fix the code, for example move or split code for a size limit, or replace an add
 mechanical move is not a design choice. Commit on the rebased branch as
 `<branch>: Fix guards after rebase onto <target>`, then rerun **all** checks from the start.
 
-A guard that also fails on `<target>` is not the branch's: keep the rebased branch and **stop:
-`guards fail after rebase onto <target>: <guards> (fails on trunk too)`** with the check output.
+A guard that also fails on `<target>` is yours to fix too when the fix is mechanical (moving or
+splitting code counts). Don't ask; "When to ask" lists the only exceptions. For such a fix:
+
+1. Commit it on the rebased branch as a separate commit, not mixed with other fixes:
+   `<branch>: Fix guards also failing on <target>`.
+2. Log it under `## Spec deviations` (`gx tickets section <addr> "Spec deviations" -`) in ticket
+   mode, or in the Step 5 report in manual mode.
+3. Find the open follow-up that tracks the failure with `gx tickets follow-up search` and append the
+   fix to it with `gx tickets section --append <addr> Evidence -`. With none, file it through
+   [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`.
+4. Rerun **all** checks from the start.
 
 ### Format, lint or typecheck failure: one fixer
 
@@ -209,7 +219,8 @@ an allowlist entry is not a regeneration: see "When to ask".
 
 ### When to ask
 
-For a guard or test failure the branch causes, stop only in these two cases:
+For a guard or test failure the branch causes, and for a guard failure that is also on `<target>`,
+stop only in these two cases:
 
 - **The fix means choosing between two designs**, including two test designs (for example,
   exempting a case versus adding cases), or you cannot tell whether the branch or the test is
@@ -219,6 +230,23 @@ For a guard or test failure the branch causes, stop only in these two cases:
 
 Never weaken, skip or delete an assertion to get green.
 
+When the stop is about a guard that also fails on `<target>`, keep the rebased branch. In ticket
+mode, end the `## Question` with a `gx-question` block (format:
+[gx-tracker-questions.md](../gx-tracker-questions.md) "The question block"). List the fixes the
+person can pick, plus this option, so a relaunch does not ask again while `<target>` is unchanged:
+
+```gx-question
+type: options
+options:
+  - id: wait
+    label: "Wait: answer only after the fix is on the target"
+  - id: here
+    label: "<the fix to make on this branch>"
+```
+
+On `wait`, run `git rebase <target>` again and rerun all checks. A fix picked for this branch
+follows the steps under "Guard failure".
+
 ### All checks pass
 
 Continue to Step 5.
@@ -227,8 +255,8 @@ Continue to Step 5.
 
 - **Manual** — re-invoke `gx merge <branch>` (the original arg, not the
   resolved `target`/`branch` pair) for the final ff-only merge now that the
-  rebase brought it up to date. Report the outcome and any flaky-test
-  follow-ups.
+  rebase brought it up to date. Report the outcome, any flaky-test
+  follow-ups, and any fix for a guard that also failed on the target.
 - **Ticket** — skip `gx merge`. If any flaky-test follow-ups were filed, list
   their addresses with `gx tickets section <addr> Resolution -`. Then run
   `gx tickets set <addr> --iteration-status finished`; the server checks the
