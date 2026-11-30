@@ -23,9 +23,9 @@ func (e Epic) ForkParents() ForkParents {
 }
 
 // Of returns the ticket t's Parent names, or ok=false when t has no parent or
-// its token names no ticket in the epic. A loaded epic never carries the
-// latter — quarantineInvalidParents drops dangling edges — so it only shows up
-// for hand-built Epic values.
+// its token names no ticket in the epic. In a loaded epic the latter is a parent
+// that is an aged-out one-off (see Epic.AgedOutBlocker), so callers see t as the
+// root of its family; quarantineInvalidParents drops every other dangling edge.
 func (p ForkParents) Of(t Ticket) (parent Ticket, ok bool) {
 	if t.Parent == nil {
 		return Ticket{}, false
@@ -36,8 +36,8 @@ func (p ForkParents) Of(t Ticket) (parent Ticket, ok bool) {
 }
 
 // ValidateParentGraph checks every Parent edge in e at once: each Parent must
-// name a ticket that exists in the epic, and following Parent hops from any
-// ticket must terminate rather than loop back onto a ticket already on the
+// name a ticket in the epic or an aged-out one-off, and following Parent hops
+// from any ticket must terminate rather than loop back onto a ticket already on the
 // walk (a ticket re-parented onto its own fork subtree). This deliberately
 // isn't part of schema.Validate — that sees one ticket's frontmatter with no
 // epic around it, and neither question can be answered from a single file.
@@ -95,7 +95,9 @@ func (e Epic) invalidParentEdges() map[string]error {
 		for current.Parent != nil {
 			parent, ok := parents.Of(current)
 			if !ok {
-				bad[ticketKey(current)] = fmt.Errorf("ticket %s: parent %q names no ticket in this epic", current.DisplayNumber(), *current.Parent)
+				if _, aged := e.AgedOutBlocker(*current.Parent); !aged {
+					bad[ticketKey(current)] = fmt.Errorf("ticket %s: parent %q names no ticket in this epic", current.DisplayNumber(), *current.Parent)
+				}
 				break
 			}
 			key := ticketKey(parent)

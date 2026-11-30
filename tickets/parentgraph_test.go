@@ -1,9 +1,11 @@
 package tickets
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func parentOf(id string) *string { return &id }
@@ -138,6 +140,42 @@ func TestLoad_DanglingParentIsNeverExposed(t *testing.T) {
 	}
 	if epics[0].Tickets[0].GraphErr == "" {
 		t.Error("no GraphErr recorded for the dangling parent")
+	}
+}
+
+func TestLoad_AgedOutOneOffParent(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "p")
+	month := time.Date(2026, 3, 1, 0, 0, 0, 0, time.UTC)
+	writeFile(t, AgedOutPath(dir, month, OneOffsEpic, "01-old.md"),
+		"---\nid: \"01\"\nstatus: done\ntype: implement\n---\n")
+	for id, parent := range map[string]string{"05": "01", "06": "99"} {
+		writeFile(t, filepath.Join(dir, OneOffsEpic, "issues", id+"-job.md"),
+			fmt.Sprintf("---\nid: %q\nstatus: open\ntype: implement\nparent: %q\n---\n", id, parent))
+	}
+	writeFile(t, filepath.Join(dir, OneOffsEpic, "ticket.md"), "---\nstatus: open\n---\n")
+
+	epics, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	e := epics[0]
+
+	aged := e.Tickets[0]
+	if aged.GraphErr != "" {
+		t.Errorf("aged-out parent: GraphErr = %q, want empty", aged.GraphErr)
+	}
+	if aged.Parent == nil || *aged.Parent != "01" {
+		t.Errorf("aged-out parent: Parent = %v, want 01 kept", aged.Parent)
+	}
+	if got := e.RenderedStatus(aged); got != StatusOpen {
+		t.Errorf("aged-out parent: status = %v, want StatusOpen", got)
+	}
+	if !e.ParentDone(aged) {
+		t.Error("aged-out parent: ParentDone = false, want true")
+	}
+
+	if e.Tickets[1].GraphErr == "" {
+		t.Error("parent naming no ticket: no GraphErr recorded")
 	}
 }
 

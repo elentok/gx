@@ -260,6 +260,7 @@ func pausedOnInvestigation(t Ticket, base RenderedStatus, forkChildren map[strin
 // it has nothing to wait on. A paused parent, like
 // any non-done status, holds the child; a commitless-done parent still has
 // Status: done (see ticket 08), so it releases the child same as any other.
+// An aged-out parent counts as done, as an aged-out blocker is satisfied.
 func (e Epic) ParentDone(t Ticket) bool {
 	if t.Parent == nil || t.Type == string(schema.TypeInvestigate) {
 		return true
@@ -267,7 +268,8 @@ func (e Epic) ParentDone(t Ticket) bool {
 	num, letters := splitBlockedByToken(*t.Parent)
 	parent, ok := e.byNumberAndSuffix()[siblingKey(num, letters)]
 	if !ok {
-		return false
+		_, aged := e.AgedOutBlocker(*t.Parent)
+		return aged
 	}
 	return parent.IsDone()
 }
@@ -378,9 +380,8 @@ func (e Epic) descendsFrom(t, ancestor Ticket) bool {
 // agent-maintained list a mid-flight fork can forget to update, whereas
 // Parent is the field `gx tickets add --parent` reliably writes on every
 // fork). The recursion carries no cycle guard: Epic construction quarantines
-// every cyclic or dangling Parent edge (see quarantineInvalidParents) before
-// one can reach here, so every walk down Parent reverse-edges is guaranteed
-// to terminate.
+// every cyclic Parent edge (see quarantineInvalidParents) before one can reach
+// here, so every walk down Parent reverse-edges is guaranteed to terminate.
 func (e Epic) Blocking(t Ticket) bool {
 	return e.blocking(t, e.forkChildren())
 }
