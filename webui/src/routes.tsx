@@ -174,16 +174,19 @@ function EpicRoute({
   openDesign,
   fixAgent,
   readOnly,
+  fetchArchived,
 }: {
   fetchDetail?: FetchEpicDetail
   fetchList?: FetchEpicList
   openDesign?: OpenDesign
   fixAgent?: FixAgent
   readOnly?: boolean
+  fetchArchived?: FetchEpicDetail
 }) {
   return (
     <EpicPage
       readOnly={readOnly}
+      fetchArchived={fetchArchived}
       address={useParams()["*"] ?? ""}
       fetchDetail={fetchDetail}
       fetchList={fetchList}
@@ -482,6 +485,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       element: (
         <EpicRoute
           fetchDetail={fetchers.epic}
+          fetchArchived={fetchers.archivedEpic}
           fetchList={fetchers.epicList}
           openDesign={fetchers.openDesign}
           fixAgent={fetchers.fixAgent}

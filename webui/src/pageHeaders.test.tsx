@@ -503,7 +503,7 @@ const rows: Row[] = [
     name: "epic not found",
     pattern: "/e/*",
     path: "/e/gx:map",
-    fetchers: { epic: notFound, epicList: never },
+    fetchers: { epic: notFound, archivedEpic: notFound, epicList: never },
     marker: "Epic not found",
   },
   {

@@ -117,6 +117,7 @@ function renderAt(
 
 const pending = <T,>() => new Promise<T>(() => {})
 const title = () => document.title
+const noEpic: FetchEpicDetail = async () => ({ kind: "not-found" })
 
 test.each([
   ["/epics", "Epics · gx"],
@@ -221,7 +222,7 @@ test("the epic page titles the tab by its slug while loading", async () => {
 })
 
 test("the epic page titles the tab by its slug when not found", async () => {
-  renderAt("/e/gx:nope", okFor, undefined, async () => ({ kind: "not-found" }))
+  renderAt("/e/gx:nope", okFor, undefined, noEpic, { archivedEpic: noEpic })
   await screen.findByText("Epic not found")
   expect(title()).toBe("nope · Epic · gx")
 })
@@ -411,7 +412,7 @@ test("a malformed epic address shows Epic not found, not the spinner", async () 
 })
 
 test("an unknown epic shows Epic not found", async () => {
-  renderAt("/e/gx:nope", okFor, undefined, async () => ({ kind: "not-found" }))
+  renderAt("/e/gx:nope", okFor, undefined, noEpic, { archivedEpic: noEpic })
   expect(await screen.findByText("Epic not found")).toBeTruthy()
 })
 

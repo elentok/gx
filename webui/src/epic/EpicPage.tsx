@@ -3,7 +3,7 @@ import { withKeys } from "../uniqueKeys"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
-import { useNavigate } from "react-router"
+import { Navigate, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { OpenDesign } from "../design/open"
 import { StartDesignButton } from "../design/SessionControls"
@@ -26,7 +26,7 @@ import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { BlockedBy } from "./BlockedBy"
 import { EpicRing } from "./EpicRing"
 import { MergeButton, StashMergeButton } from "../epics/MergeButton"
-import { archiveHref, designHref, epicHref } from "../hrefs"
+import { archiveHref, designHref, epicHref, routePath } from "../hrefs"
 import { ViewDiffLink } from "../diff/ViewDiffLink"
 import { formatDate } from "../formatDate"
 import { QueueButton } from "../epics/QueueButton"
@@ -508,6 +508,8 @@ type EpicPageProps = {
   fixAgent?: FixAgent
   /** The archived epic: read from the archive, one Unarchive action, ticket rows as plain text. */
   readOnly?: boolean
+  /** Asked when the active epic is not found, to send the page to the archive. */
+  fetchArchived?: FetchEpicDetail
 }
 
 // The body reads `useWide`, so it renders inside DetailPage's page mode.
@@ -525,6 +527,40 @@ function ActiveEpicPageBody(props: EpicPageProps) {
   return <EpicPageBody {...props} list={list} />
 }
 
+function EpicNotFound({ address }: { address: string }) {
+  return (
+    <>
+      <StateHeader title={slugOf(address)} />
+      <EmptyState title="Epic not found">{address} does not exist.</EmptyState>
+    </>
+  )
+}
+
+function EpicLoading({ address }: { address: string }) {
+  return (
+    <>
+      <StateHeader title={slugOf(address)} />
+      <FullScreenLoader label="Loading epic" />
+    </>
+  )
+}
+
+/** No active epic has this address, so it may have been archived. */
+function ArchivedFallback({
+  address,
+  fetchDetail,
+}: {
+  address: string
+  fetchDetail?: FetchEpicDetail
+}) {
+  const conn = useConnectionContext()
+  const { detail, notFound, source } = useEpicDetail(address, conn, fetchDetail, true)
+  // A cached answer may name an epic that has since left the archive.
+  if (detail && source === "network")
+    return <Navigate to={routePath(archiveHref(address))} replace />
+  return notFound ? <EpicNotFound address={address} /> : <EpicLoading address={address} />
+}
+
 function EpicPageBody({
   address,
   fetchDetail,
@@ -532,6 +568,7 @@ function EpicPageBody({
   fixAgent,
   list,
   readOnly,
+  fetchArchived,
 }: EpicPageProps & { list: EpicList | null }) {
   const conn = useConnectionContext()
   // Subscribing re-renders the page every tick, which keeps the running clocks counting.
@@ -558,10 +595,11 @@ function EpicPageBody({
   return (
     <FileLinkProvider base={{ project: address.split(":")[0] }}>
       {notFound ? (
-        <>
-          <StateHeader title={name} />
-          <EmptyState title="Epic not found">{address} does not exist.</EmptyState>
-        </>
+        readOnly ? (
+          <EpicNotFound address={address} />
+        ) : (
+          <ArchivedFallback address={address} fetchDetail={fetchArchived} />
+        )
       ) : detail ? (
         <>
           <PageHeader
@@ -626,10 +664,7 @@ function EpicPageBody({
           <MoreStats detail={detail} />
         </>
       ) : (
-        <>
-          <StateHeader title={name} />
-          <FullScreenLoader label="Loading epic" />
-        </>
+        <EpicLoading address={address} />
       )}
     </FileLinkProvider>
   )

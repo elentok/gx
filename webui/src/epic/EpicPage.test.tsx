@@ -1393,6 +1393,54 @@ test("the spinner shows before data and an unknown address says not found", asyn
   expect(await screen.findByText("Epic not found")).toBeTruthy()
 })
 
+function renderArchivedFallback(archivedEpic: FetchEpicDetail) {
+  const state = {
+    connected: true,
+    loadedOnce: true,
+    tick: 0,
+    snapshot: { sessions: [], pending: [] },
+  } as unknown as ConnectionState
+  const conn = {
+    getState: () => state,
+    subscribe: () => () => {},
+    onEvent: () => () => {},
+  } as unknown as Connection
+  const router = createMemoryRouter(
+    appRoutes({
+      epic: async () => ({ kind: "not-found" }),
+      archivedEpic,
+      epicList: async () => ({ epics: [], follow_ups: [] }),
+    }),
+    { initialEntries: ["/e/gx:old"] },
+  )
+  renderThemed(
+    <ConnectionContext.Provider value={conn}>
+      <RouterProvider router={router} />
+    </ConnectionContext.Provider>,
+  )
+  return router
+}
+
+test("an archived epic's URL ends on its archive page", async () => {
+  const router = renderArchivedFallback(async (address) => ({
+    kind: "ok",
+    detail: detailOf(address, "loop"),
+  }))
+  await vi.waitFor(() => expect(router.state.location.pathname).toBe("/archive/gx:old"))
+  expect(router.state.historyAction).toBe("REPLACE")
+})
+
+test("a cached archived detail does not redirect an epic the archive lost", async () => {
+  sessionStorage.setItem(
+    "gx.page.archived-epic",
+    JSON.stringify({ id: "gx:old", value: detailOf("gx:old", "loop") }),
+  )
+  const router = renderArchivedFallback(async () => ({ kind: "not-found" }))
+  expect(await screen.findByText("Epic not found")).toBeTruthy()
+  expect(router.state.location.pathname).toBe("/e/gx:old")
+  sessionStorage.clear()
+})
+
 test("a seeded page cache paints the header before the fetch resolves", async () => {
   sessionStorage.setItem(
     "gx.page.epic",

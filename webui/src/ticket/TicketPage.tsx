@@ -1,7 +1,8 @@
 import { Box } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
-import { useNavigate } from "react-router"
+import { Navigate, useNavigate } from "react-router"
 import { useActions } from "../actions/useActions"
+import { ticketPath } from "../hrefs"
 import { ActionStartOver, type TicketDetail } from "../generated/server"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
@@ -81,6 +82,10 @@ export function TicketPage({
   }, [taskLive, refetch])
   const sent = useSent(address)
   const [showScreen, setShowScreen] = useState(false)
+
+  // The server follows an old address. A cached answer may predate a later move, so only a fetched one redirects.
+  if (detail && source === "network" && detail.address !== address)
+    return <Navigate to={ticketPath(detail.address)} replace />
 
   return (
     <DetailPage title={{ kind: "Ticket", name: detail?.title.trim() || address }}>
