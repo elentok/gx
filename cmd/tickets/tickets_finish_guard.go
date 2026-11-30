@@ -121,6 +121,11 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 		return fmt.Errorf("%s: no passing `gx check` run for the current tree of %s%s; run `gx check` first (--check-failures and --known-failures only waive the failures of a recorded failed run)", label, branch, staleRunHint(recs0, branch))
 	}
 
+	// No waiver or follow-up covers tests that never ran on this tree.
+	if slices.ContainsFunc(failing.Kinds, func(k check.KindRecord) bool { return k.SkipReason == check.SkipGuardsFailed }) {
+		return fmt.Errorf("%s: the last failed `gx check` run of %s skipped the tests because guards failed, so no test ran on this tree; fix the guards, or if they are red for a reason this ticket does not own, run `gx check --tests-on-red-guards` (add `--since <ref>` if you used it)", label, branch)
+	}
+
 	// Tests already red on the base are waived: a ticket claimed on a red tree
 	// can still finish. Only a failure the base did not have needs a follow-up.
 	failedNow := append(failedTests(*failing), namelessFailedKinds(*failing)...)

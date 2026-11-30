@@ -342,7 +342,8 @@ Run Go tests with `gx brief go-test`, not raw `go test`. While iterating, always
 Run `gx check --kind guards` after each batch of edits (seconds), and always after you add lines
 to a package near its `sizeguard` limit, or add a wait. It runs the size, sleep, env, old-word,
 Playwright and setstate guards. A `test` kind that `gx check` skipped with `guards failed` has run
-no tests: fix the guards first, then rerun.
+no tests, and the finish is refused: fix the guards first, then rerun. For guards that are red for a
+reason the ticket does not own, run `gx check --tests-on-red-guards`.
 
 Before every commit, and before `--iteration-status finished`, run `gx check` once (changed files).
 It is the only package-wide run. Run it in the foreground, unpiped: no `tail`, no background.

@@ -34,6 +34,7 @@ type KindRecord struct {
 	Kind       string `json:"kind"`
 	Status     Status `json:"status"`
 	DurationMS int64  `json:"duration_ms"`
+	SkipReason string `json:"skip_reason,omitempty"` // set when Status is skip
 	// Failed names the failing tests of the brief runs this kind started. A
 	// configured command that never calls `gx brief` has none.
 	Failed []string `json:"failed,omitempty"`
@@ -166,7 +167,7 @@ func (r *runner) newRecord(opts Options, started time.Time, res Result, lock *Fu
 	}
 	for _, k := range res.Kinds {
 		rec.Kinds = append(rec.Kinds, KindRecord{
-			Kind: k.Kind, Status: k.Status, DurationMS: k.Duration.Milliseconds(), Failed: append(failed[k.Kind], k.SlowTests...), Log: k.Log, Slow: k.SlowTests, Warnings: k.Warnings,
+			Kind: k.Kind, Status: k.Status, SkipReason: k.Reason, DurationMS: k.Duration.Milliseconds(), Failed: append(failed[k.Kind], k.SlowTests...), Log: k.Log, Slow: k.SlowTests, Warnings: k.Warnings,
 		})
 	}
 	return rec

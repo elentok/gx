@@ -134,7 +134,9 @@ path; all paths run in both modes.
 
 While you fix a failure, run `gx check --kind guards` after each batch of edits
 (seconds), before the full `gx check --since <target>`. A `test` kind skipped
-with `guards failed` has run no tests: fix the guards first, then rerun.
+with `guards failed` has run no tests: fix the guards first, then rerun. For
+guards that are red for a reason the ticket does not own, run
+`gx check --since <target> --tests-on-red-guards`.
 
 A relaunched merge (ticket mode, a previous `## Handoff` that lists failing
 tests) reruns those tests before it reports `finished`.

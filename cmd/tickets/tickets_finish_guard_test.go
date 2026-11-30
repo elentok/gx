@@ -271,6 +271,29 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 		}
 	})
 
+	t.Run("tests skipped for red guards refuse every waiver until a run with tests", func(t *testing.T) {
+		f := newFinishFixture(t)
+		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
+		tree, err := history.TreeID(f.wt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		guards := check.KindRecord{Kind: "guards", Status: check.StatusFail}
+		skipped := check.KindRecord{Kind: "test", Status: check.StatusSkip, SkipReason: check.SkipGuardsFailed}
+		f.recordKinds(t, f.baseTree(t), check.ExitFail, "", guards) // waives guards
+		f.recordKinds(t, tree, check.ExitFail, "", guards, skipped)
+		for _, extra := range []string{"--commitless=false", "--check-failures=02", "--known-failures=02"} {
+			if err := f.finish(t, extra); err == nil || !strings.Contains(err.Error(), "--tests-on-red-guards") {
+				t.Fatalf("%s: err = %v, want a refusal naming the flag", extra, err)
+			}
+			f.assertUnwritten(t)
+		}
+		f.recordKinds(t, tree, check.ExitFail, "", guards, check.KindRecord{Kind: "test", Status: check.StatusPass})
+		if err := f.finish(t); err != nil {
+			t.Fatalf("after a run with tests: %v", err)
+		}
+	})
+
 	t.Run("failing line needs one address per failing test", func(t *testing.T) {
 		f := newFinishFixture(t)
 		cmdtest.CommitFile(t, f.wt, "a.txt", "a")

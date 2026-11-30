@@ -31,10 +31,10 @@ type Deps struct {
 
 // New builds the `check` command.
 func New(d Deps) *cobra.Command {
-	var staged, full, requireQuiet bool
+	var staged, full, requireQuiet, testsOnRed bool
 	var since, kinds string
 	cmd := &cobra.Command{
-		Use:   "check [--staged | --since <ref> | --full] [--kind <list>]",
+		Use:   "check [--staged | --since <ref> | --full] [--kind <list>] [--tests-on-red-guards]",
 		Short: "run the project's format, lint, typecheck and test checks",
 		Long: `Run the commands in .gx/checks.json (or the checks key of the project's
 project.json) on the files changed against HEAD plus untracked files, and print
@@ -51,6 +51,8 @@ format always runs first, then the other kinds in parallel. Changed (the
 default) and --since runs also finish guards before they start the rest: when
 guards fail, test is skipped ("guards failed"), lint and typecheck still run, and
 the exit code is 1. --staged and --full do not wait for guards.
+--tests-on-red-guards runs test although guards fail; the run still exits 1. The
+ticket finish gate refuses a failed run that skipped test for red guards.
 
 A built-in "filesize" check fails a run when a staged file is over 1,000,000
 bytes. Only staged files are sized, in every mode; --kind skips the check. The
@@ -80,7 +82,7 @@ Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.
 			if done, err := d.Delegate(c, d.Delegation); done || err != nil {
 				return err
 			}
-			return runCheck(c, d, staged, full, requireQuiet, since, kinds)
+			return runCheck(c, d, check.Options{TestsOnRedGuards: testsOnRed}, staged, full, requireQuiet, since, kinds)
 		},
 	}
 	cmd.Flags().BoolVar(&staged, "staged", false, "check the staged files")
@@ -88,6 +90,7 @@ Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.
 	cmd.Flags().BoolVar(&full, "full", false, "run the full command on every tracked file")
 	cmd.Flags().BoolVar(&requireQuiet, "require-quiet", false, "with --full, exit 2 before running when the machine is loaded")
 	cmd.Flags().StringVar(&kinds, "kind", "", "comma-separated kinds to run (default: all)")
+	cmd.Flags().BoolVar(&testsOnRed, "tests-on-red-guards", false, "run test although guards fail")
 	cmd.SetFlagErrorFunc(func(c *cobra.Command, err error) error {
 		// A flag this gx does not know may exist in the checkout's build.
 		if done, derr := d.Delegate(c, d.Delegation); done || derr != nil {
@@ -105,8 +108,7 @@ func checkUsageError(c *cobra.Command, msg string) error {
 	return &cmdbase.ExitError{Code: check.ExitCantRun}
 }
 
-func runCheck(c *cobra.Command, d Deps, staged, full, requireQuiet bool, since, kinds string) error {
-	opts := check.Options{}
+func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requireQuiet bool, since, kinds string) error {
 	modes := 0
 	if staged {
 		opts.Mode = check.ModeStaged

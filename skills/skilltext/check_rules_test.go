@@ -47,7 +47,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
-		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
+		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --tests-on-red-guards`"}},
 		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
 		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
@@ -108,7 +108,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"Do not run `make web-build` before `gx brief playwright`",
 			"use `gx brief web-build` instead of an ad hoc `pnpm build`",
 		}},
-		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
+		{"merge", "gx-merge/SKILL.md", []string{"gx check --since <target>", "](../gx-failing-tests.md)", "`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --since <target> --tests-on-red-guards`"}},
 		{"merge branch faults", "gx-merge/SKILL.md", []string{
 			"### Guard failure", "Fix guards after rebase onto <target>", "A mechanical move is not a design choice",
 			"### Fixing a failing test", "whatever the size", "changes a test expectation", "## Spec deviations",

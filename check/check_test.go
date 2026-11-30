@@ -326,8 +326,10 @@ func TestRunGuardsFirst(t *testing.T) {
 		since       string
 		kinds       []string
 		guardsFail  bool
+		testsOnRed  bool
 		wantSkipped bool
 	}{
+		{name: "changed, guards fail, tests on red guards", mode: ModeChanged, guardsFail: true, testsOnRed: true},
 		{name: "changed, guards fail", mode: ModeChanged, guardsFail: true, wantSkipped: true},
 		{name: "since, guards fail", mode: ModeSince, since: "HEAD~1", guardsFail: true, wantSkipped: true},
 		{name: "changed, guards pass", mode: ModeChanged},
@@ -361,9 +363,19 @@ func TestRunGuardsFirst(t *testing.T) {
 			testutil.WriteFile(t, repo, "staged.txt", "x")
 			testutil.MustGitExported(t, repo, "add", "staged.txt")
 
-			res, err := Run(Options{Dir: repo, DataDir: t.TempDir(), Mode: tc.mode, Since: tc.since, Kinds: tc.kinds, Env: []string{"PATH=" + os.Getenv("PATH")}})
+			data := t.TempDir()
+			res, err := Run(Options{Dir: repo, DataDir: data, Mode: tc.mode, Since: tc.since, Kinds: tc.kinds, TestsOnRedGuards: tc.testsOnRed, Env: []string{"PATH=" + os.Getenv("PATH")}})
 			if err != nil {
 				t.Fatal(err)
+			}
+			recs, err := ReadRecords(data, ProjectIn("", repo))
+			if err != nil || len(recs) != 1 {
+				t.Fatalf("records = %+v, err %v", recs, err)
+			}
+			for _, k := range recs[0].Kinds {
+				if k.Kind == "test" && (k.SkipReason == SkipGuardsFailed) != tc.wantSkipped {
+					t.Errorf("record skip reason = %q, want skipped for guards: %v", k.SkipReason, tc.wantSkipped)
+				}
 			}
 			ran := func(name string) bool {
 				_, err := os.Stat(filepath.Join(marks, name))

@@ -82,6 +82,30 @@ func TestCheck_RecordsNoTreeWhenTreeChangesDuringRun(t *testing.T) {
 	}
 }
 
+func TestCheck_TestsOnRedGuards(t *testing.T) {
+	repo, data := registeredCheckRepo(t, `{"guards":"false","test":"true"}`)
+	testutil.WriteFile(t, repo, "new.txt", "x")
+	for i, c := range []struct {
+		args   []string
+		status check.Status
+		reason string
+	}{
+		{status: check.StatusSkip, reason: check.SkipGuardsFailed},
+		{args: []string{"--tests-on-red-guards"}, status: check.StatusPass},
+	} {
+		if out, code := runCheckCmd(t, repo, c.args...); code != 1 {
+			t.Fatalf("%v: exit %d, want 1\n%s", c.args, code, out)
+		}
+		recs, err := check.ReadRecords(data, "p")
+		if err != nil || len(recs) != i+1 {
+			t.Fatalf("records = %+v, err %v", recs, err)
+		}
+		if k := kindRecord(t, recs[i], "test"); k.Status != c.status || k.SkipReason != c.reason {
+			t.Errorf("%v: test kind = %+v, want %s %q", c.args, k, c.status, c.reason)
+		}
+	}
+}
+
 const slowSuite = `{"test":{"full":"sleep 3","changed":"sleep 3","limits":{"suite":"1s"}}}`
 
 func TestCheck_SuiteLimitFailsFullRun(t *testing.T) {

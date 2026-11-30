@@ -34,6 +34,10 @@ const DefaultArgLimit = 100_000
 // tailLines is how many log lines a failing kind prints.
 const tailLines = 20
 
+// SkipGuardsFailed is why a changed or since run skips test. The finish gate
+// matches it in a record.
+const SkipGuardsFailed = "guards failed"
+
 // Status is one kind's outcome.
 type Status string
 
@@ -55,6 +59,8 @@ type Options struct {
 	Mode  Mode
 	Since string   // the ref for ModeSince
 	Kinds []string // empty means all
+	// TestsOnRedGuards runs test although guards failed; the run still fails.
+	TestsOnRedGuards bool
 	// ArgLimit overrides DefaultArgLimit; a test sets it small to force batches.
 	ArgLimit int
 	// ProjectChecks supplies the project.json fallback config. It is called only
@@ -180,7 +186,7 @@ func Run(opts Options) (Result, error) {
 	}
 	if guardsAt >= 0 {
 		results[guardsAt] = r.runKind(kindGuards)
-		r.guardsFailed = results[guardsAt].Status == StatusFail
+		r.skipTests = results[guardsAt].Status == StatusFail && !opts.TestsOnRedGuards
 	}
 	for i, k := range ordered {
 		if k != "format" && i != guardsAt {
@@ -265,7 +271,7 @@ type runner struct {
 	ticketStore           string
 	loadAvg               func() float64
 	loadStart, loadEnd    float64
-	guardsFailed          bool // set before the parallel kinds start; skips test
+	skipTests             bool // for red guards; set before the parallel kinds start
 
 	groupsOnce sync.Once
 	grp        *groups
@@ -291,8 +297,8 @@ func (r *runner) runKind(kind string) KindResult {
 		}
 		cmd = c.Changed
 	}
-	if kind == kindTest && r.guardsFailed {
-		return skip("guards failed")
+	if kind == kindTest && r.skipTests {
+		return skip(SkipGuardsFailed)
 	}
 	useDefault := !ok || cmd == ""
 
