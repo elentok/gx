@@ -175,12 +175,15 @@ the ticket title during `resolve-tickets`.
    on that has no source, as [Sourced facts](../gx-grilling/SKILL.md#sourced-facts) says. Print the
    list, or "none". When it has entries, file their probe tickets and end the run with the run-end
    line, so the next run matches step 3. Otherwise dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
-   the map body (Destination, Decisions so far) and each closed ticket's title and resolution gist,
-   not full ticket bodies. Gather the resolutions with
-   `gx tickets show <project:epic> --section Resolution`.
+   the map body (Destination, Decisions so far), the map epic and the address of every closed map
+   ticket. List the addresses with `gx tickets show <project:epic> --brief`; do not paste ticket
+   bodies into the brief.
    Also seed it with the list of stored mocks under `<root>/<map>/mocks/`.
    Name its commands in the brief: `gx tickets show <project:epic>` for the map,
-   `gx tickets show <project:epic>/<id>` for a ticket and `gx tickets root` for `<root>`. Tell it to
+   `gx tickets show <project:epic/NN>` for a ticket and `gx tickets root` for `<root>`. Tell it to
+   read every closed map ticket in full, because a decision lives only in its ticket. When a
+   Resolution points to a linked research file, it reads that file too. For a file on a
+   `research/<name>` branch it uses `git show <branch>:<path>`, without a checkout. Tell it to
    read large files one at a time with Read, not a shell command.
    The spec is where the map's gaps first show, so tell the subagent to sort
    every fact the map never decided:
@@ -201,8 +204,8 @@ the ticket title during `resolve-tickets`.
    - **One round = one closed ticket.** Record each grilling round as one closed `grilling` map
      ticket with the slug prefix `spec-round-` (Question is the questions, Resolution is the
      answers) plus a Decisions so far line, appended as the Close operation in
-     [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch gets them through the
-     closed-ticket gists.
+     [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch names these tickets
+     with the other closed ones, so the writer reads the answers there.
    - **2-round cap.** Count the `spec-round-` tickets, so the count survives `/clear`,
      auto-advance and detours. A detour never resets it. A question too big for one round becomes
      the next round.

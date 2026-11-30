@@ -523,8 +523,6 @@ func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 		sectionAfter(t, work, "4. Record the resolution", "5. Add newly-surfaced"), closePointer)
 
 	design := doc("gx-design/SKILL.md")
-	requirePhrases(t, "gx-design spec step",
-		sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`"), gather)
 	requirePhrases(t, "gx-design spec round",
 		sectionAfter(t, design, "**One round = one closed ticket.**", "**2-round cap.**"), closePointer)
 	requirePhrases(t, "gx-design review step",
@@ -561,6 +559,21 @@ func TestMapNotesStayTrue(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
 	requirePhrases(t, "gx-design resolve step", sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
 		"rewrite any Note it supersedes")
+}
+
+func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	requirePhrases(t, "gx-design step 4", step,
+		"`gx tickets show <project:epic> --brief`",
+		"`gx tickets show <project:epic/NN>`",
+		"Resolution points to a linked research file",
+		"`git show <branch>:<path>`")
+	for _, banned := range []string{"resolution gist", "closed-ticket gists"} {
+		if strings.Contains(step, banned) {
+			t.Errorf("gx-design step 4 still has %q", banned)
+		}
+	}
 }
 
 func sectionAfter(t *testing.T, text, start, end string) string {
