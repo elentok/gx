@@ -2,6 +2,17 @@
 
 Run on 2026-11-30. The question was whether the short sizing rubric, used with no multiplier, gives token estimates that one ratio per harness can calibrate.
 
+## Decision
+
+The person decided on 2026-11-30:
+
+- Verify uses the compact sizing rubric on Claude and Codex.
+- Workers give a plain estimate. gx multiplies it by the median ratio of real work to estimate, one ratio per harness. The ratios start at 1.49 (Claude) and 2.05 (Codex), then come from finished tickets. gx saves the plain estimate on each ticket.
+- The grouping limit stays 45K, checked against corrected estimates.
+- One short sizing file serves Verify and gx-to-tickets. The ticket-splitting rules stay in gx-to-tickets.
+- Tickets written from a spec keep today's multiplier. Ticket writing does not multiply a corrected Triage estimate again.
+- Codex stays at low effort, with rougher estimates accepted. The 13 remaining medium rows are not run.
+
 ## Result
 
 The pass bar: multiply each estimate by one ratio per harness (the median of work / estimate). At least 70% of the results must be within 0.67x to 1.5x of the real work.
@@ -25,7 +36,7 @@ The pass bar: multiply each estimate by one ratio per harness (the median of wor
 A second approved run repeated the Codex arm with `model_reasoning_effort="medium"` on the 22 valid rows. The prompt, snapshots and sandbox were the same. I stopped it after 9 rows, because the projected use was over the 4.5% stop line. **There is no pass or fail result for medium effort.**
 
 | Same 9 rows | Ratio | Within, calibrated | Leave-one-out | Within, raw | p25 / p75 | Correlation | Over 2x off |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| --- | --- | --- | --- | --- | --- | --- | --- |
 | Codex medium | 1.90 | 5/9 | 3/9 | 4/9 | 1.12 / 2.52 | 0.69 | 3/9 |
 | Codex low | 1.97 | 4/9 | 4/9 | 3/9 | 1.39 / 3.78 | 0.56 | 2/9 |
 | Claude | 1.18 | 6/9 | 4/9 | 5/9 | 0.79 / 1.51 | 0.77 | 1/9 |
