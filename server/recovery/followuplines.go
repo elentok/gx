@@ -43,23 +43,26 @@ func hasDedupeLine(body, key string) bool {
 func countRepeat(body, source, date string) string {
 	seen := fmt.Sprintf("Seen again in %s on %s", oneLine(source), date)
 	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(seen) + `(?: \((\d+) times\))?\.$`)
-	lines := strings.Split(body, "\n")
-	inEvidence := false
-	for i, line := range lines {
-		if heading, ok := strings.CutPrefix(line, "## "); ok {
-			inEvidence = strings.TrimSpace(heading) == "Evidence"
-			continue
+	counted := false
+	updated := schema.UpdateSection(body, "Evidence", func(content string) string {
+		lines := strings.Split(content, "\n")
+		for i, line := range lines {
+			m := pattern.FindStringSubmatch(line)
+			if m == nil {
+				continue
+			}
+			count := 1
+			if m[1] != "" {
+				count, _ = strconv.Atoi(m[1])
+			}
+			lines[i] = fmt.Sprintf("%s (%d times).", seen, count+1)
+			counted = true
+			break
 		}
-		m := pattern.FindStringSubmatch(line)
-		if !inEvidence || m == nil {
-			continue
-		}
-		count := 1
-		if m[1] != "" {
-			count, _ = strconv.Atoi(m[1])
-		}
-		lines[i] = fmt.Sprintf("%s (%d times).", seen, count+1)
 		return strings.Join(lines, "\n")
+	})
+	if counted {
+		return updated
 	}
 	return schema.AppendToSection(body, "Evidence", seen+".")
 }
