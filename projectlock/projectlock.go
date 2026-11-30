@@ -104,6 +104,11 @@ func lockPath(projectDir string) (string, error) {
 	if err := os.MkdirAll(locks, 0o700); err != nil {
 		return "", err
 	}
+	// Shared hashes an absolute path, so a relative one would lock another file.
+	projectDir, err = filepath.Abs(projectDir)
+	if err != nil {
+		return "", err
+	}
 	if resolved, err := filepath.EvalSymlinks(projectDir); err == nil {
 		projectDir = resolved
 	}

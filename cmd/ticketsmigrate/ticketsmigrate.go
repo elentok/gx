@@ -30,15 +30,19 @@ ledger from old transcripts (days the live poll already wrote are kept). A
 second run changes nothing.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if !toStore {
-				warnUnknownApplied(c.ErrOrStderr(), args[0])
-				return runTicketsMigrate(d.Dirs(), args[0], dryRun, c.OutOrStdout())
-			}
-			cwd, err := d.Getwd()
+			path, err := d.AbsPath(args[0])
 			if err != nil {
 				return err
 			}
-			return runTicketsMigrateToStore(d.Dirs(), cwd, args[0], project, dryRun, c.OutOrStdout())
+			if !toStore {
+				warnUnknownApplied(c.ErrOrStderr(), path)
+				return runTicketsMigrate(d.Dirs(), path, dryRun, c.OutOrStdout())
+			}
+			cwd, err := d.Cwd()
+			if err != nil {
+				return err
+			}
+			return runTicketsMigrateToStore(d.Dirs(), cwd, path, project, dryRun, c.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&toStore, "to-store", false, "copy the old tree into the ticket store (old tree is left untouched)")

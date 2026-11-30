@@ -3,6 +3,7 @@ package ticketsmigrate
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdtest"
@@ -48,6 +49,25 @@ func TestMigrate_PassingRunClearsTheProjectsFailure(t *testing.T) {
 	}
 	if !recordedFor(t, state, "beta") {
 		t.Error("beta's failure was cleared by alpha's migration")
+	}
+}
+
+func TestMigrate_RelativePathResolvesAgainstTheCallersFolder(t *testing.T) {
+	t.Parallel()
+	dirs := config.DirsFrom(cmdtest.EnvFor(t))
+	root := t.TempDir()
+	cmdtest.WriteStoreProject(t, root, "alpha", map[string]string{"01-a.md": cmdtest.LegacyStatusTicket})
+	state := seedFailure(t, dirs, "alpha")
+
+	out, err := runIn(t, root, "tickets", "migrate", "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "file(s) changed") {
+		t.Errorf("output = %q, want changed files", out)
+	}
+	if recordedFor(t, state, "alpha") {
+		t.Error("alpha's failure survived a passing migration")
 	}
 }
 

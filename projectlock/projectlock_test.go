@@ -90,6 +90,30 @@ func TestExclusiveBlocksShared(t *testing.T) {
 	}
 }
 
+func TestRelativeExclusiveBlocksAbsoluteShared(t *testing.T) {
+	dir, tp := makeProject(t)
+	t.Chdir(filepath.Dir(dir))
+	unlockEx, err := Exclusive(filepath.Base(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	isBlocked, done := blocked(100*time.Millisecond, func() {
+		u, err := Shared(tp)
+		if err == nil {
+			u()
+		}
+	})
+	if !isBlocked {
+		t.Fatal("shared lock was granted while the relative exclusive lock was held")
+	}
+	unlockEx()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("shared lock did not proceed after release")
+	}
+}
+
 func TestSharedDoesNotBlockShared(t *testing.T) {
 	_, tp := makeProject(t)
 	u1, err := Shared(tp)
