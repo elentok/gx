@@ -55,7 +55,7 @@ type prWatchHost struct{ s *Server }
 // Watched is every epic with a stamped PR and no merged_at, read from the index.
 func (h prWatchHost) Watched() []prflow.Target {
 	cache := h.s.idx.ProjectCache()
-	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return nil
 	}
@@ -80,7 +80,7 @@ func (h prWatchHost) Watched() []prflow.Target {
 // next tick. A merge project never qualifies.
 func (h prWatchHost) AutoPR() []prflow.Target {
 	cache := h.s.idx.ProjectCache()
-	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return nil
 	}
@@ -109,7 +109,7 @@ func (h prWatchHost) AutoPR() []prflow.Target {
 // with a PR is left alone: its PR stays tracked.
 func (h prWatchHost) CancelStalePRText() {
 	cache := h.s.idx.ProjectCache()
-	dirs, err := cache.Dirs(h.s.cfg.TicketStore)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return
 	}

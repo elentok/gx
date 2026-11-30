@@ -16,7 +16,7 @@ import (
 // Initiatives serves the Initiatives list: per project with an Initiative, one
 // row each with its state, done counts and current Milestone.
 func (s *Epics) Initiatives(w http.ResponseWriter, _ *http.Request) {
-	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -101,7 +101,7 @@ func (s *Epics) InitiativeDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Epics) archivedOf(project string) ([]tickets.Epic, error) {
-	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
 		return nil, err
 	}

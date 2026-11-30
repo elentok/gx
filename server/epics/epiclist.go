@@ -165,7 +165,7 @@ func (s *Epics) dropCardList() {
 // buildCardList builds the page's cards, sorted, with workspaces and holds applied.
 func (s *Epics) buildCardList() (wire.EpicList, error) {
 	s.cards.builds.Add(1)
-	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
 		return wire.EpicList{}, err
 	}

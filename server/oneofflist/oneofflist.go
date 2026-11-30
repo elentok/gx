@@ -31,10 +31,8 @@ type Prompts interface {
 	PermissionCard(addr tickets.Address) (*wire.PermissionCard, error)
 }
 
-// Lister reads the One-offs list. A nil ProjectCache reads the store from disk,
-// and a nil Log drops the warnings.
+// Lister reads the One-offs list. A nil Log drops the warnings.
 type Lister struct {
-	TicketStore  string
 	ProjectCache *tickets.ProjectCache
 	Projects     Projects
 	Prompts      Prompts
@@ -50,7 +48,7 @@ type entry struct {
 // List returns the page of every project's one-offs that q selects. A project
 // that cannot be read is left out, so one bad project does not empty the page.
 func (l *Lister) List(q wirelist.Query) (wirelist.OneOffList, error) {
-	dirs, err := l.ProjectCache.Dirs(l.TicketStore)
+	dirs, err := l.ProjectCache.Dirs()
 	if err != nil {
 		return wirelist.OneOffList{}, err
 	}

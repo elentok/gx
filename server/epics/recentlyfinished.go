@@ -39,10 +39,8 @@ func finishedOneOffs(project string, e tickets.Epic) []wire.FinishedEpic {
 // RecentlyFinished lists the last limit completed loop epics, newest first. It
 // reads the completed_at stamps of the last scan, so it needs no storage of its
 // own and a restart rebuilds the same list. A map epic never counts.
-func RecentlyFinished(cache *tickets.ProjectCache, storePath string, loaded map[string][]tickets.Epic, limit int) []wire.FinishedEpic {
+func RecentlyFinished(cache *tickets.ProjectCache, loaded map[string][]tickets.Epic, limit int) []wire.FinishedEpic {
 	out := []wire.FinishedEpic{}
-	// Builds the snapshot Name reads. On an error Name reads the disk.
-	_, _ = cache.Dirs(storePath)
 	for dir, epics := range loaded {
 		project := cache.Name(dir)
 		for _, e := range epics {

@@ -28,7 +28,7 @@ func newCachedStore(t *testing.T) (*cachedStore, Deps) {
 	t.Helper()
 	cs := &cachedStore{dir: t.TempDir()}
 	cs.writeProject(t, "alpha", "alpha")
-	cache := tickets.NewProjectCache(func() uint64 { return cs.gen })
+	cache := tickets.NewProjectCache(cs.dir, func() uint64 { return cs.gen })
 	cache.Read = func(dir string) (config.ProjectFile, error) {
 		cs.reads++
 		return config.ReadProjectFile(dir)
@@ -97,7 +97,7 @@ func TestBacklogArchivedAndFinished_ProjectFilesAreReadOncePerStoreGeneration(t 
 		for _, e := range serve[wire.ArchivedEpicList](t, s.ArchivedList).Epics {
 			names = append(names, "archived "+e.Project)
 		}
-		for _, f := range RecentlyFinished(d.ProjectCache, cs.dir, loaded, 5) {
+		for _, f := range RecentlyFinished(d.ProjectCache, loaded, 5) {
 			names = append(names, "finished "+f.Project)
 		}
 		return names
@@ -108,6 +108,89 @@ func TestBacklogArchivedAndFinished_ProjectFilesAreReadOncePerStoreGeneration(t 
 	want := []string{"backlog alpha", "archived alpha", "finished alpha"}
 	if got := projects(); !slices.Equal(got, want) || cs.reads != 1 {
 		t.Fatalf("projects = %v, reads = %d, want %v after 1 read", got, cs.reads, want)
+	}
+}
+
+func TestProjectCache_FirstReadBuildsTheSnapshot(t *testing.T) {
+	t.Parallel()
+	tests := map[string]func(cs *cachedStore, d Deps){
+		"Name": func(cs *cachedStore, d Deps) {
+			d.ProjectCache.Name(filepath.Join(cs.dir, "alpha"))
+			d.ProjectCache.Name(filepath.Join(cs.dir, "beta"))
+		},
+		"RecentlyFinished": func(cs *cachedStore, d Deps) {
+			loaded := map[string][]tickets.Epic{filepath.Join(cs.dir, "alpha"): nil, filepath.Join(cs.dir, "beta"): nil}
+			RecentlyFinished(d.ProjectCache, loaded, 5)
+		},
+	}
+	for name, read := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			cs, d := newCachedStore(t)
+			cs.writeProject(t, "beta", "beta")
+			read(cs, d)
+			read(cs, d)
+			if cs.reads != 2 {
+				t.Fatalf("project.json reads = %d with two projects and no Dirs call, want 2", cs.reads)
+			}
+		})
+	}
+}
+
+func TestProjectCache_ABadProjectFileFailsOneScanPerGeneration(t *testing.T) {
+	t.Parallel()
+	cs, d := newCachedStore(t)
+	cache := d.ProjectCache
+	// The scan goes in name order, so it stops between the two good projects.
+	cs.writeProject(t, "broken", `"`)
+	cs.writeProject(t, "zeta", "last")
+	zeta := filepath.Join(cs.dir, "zeta")
+	step := func(what string, wantReads int) {
+		t.Helper()
+		before := cs.reads
+		if got := cache.Name(zeta); got != "last" {
+			t.Fatalf("%s: name = %q, want last", what, got)
+		}
+		if pf, err := cache.File(zeta); err != nil || pf.Name == nil || *pf.Name != "last" {
+			t.Fatalf("%s: file = %+v, %v", what, pf, err)
+		}
+		if _, err := cache.Dirs(); err == nil {
+			t.Fatalf("%s: Dirs gave no error for a bad project file", what)
+		}
+		if got := cs.reads - before; got != wantReads {
+			t.Fatalf("%s: project.json reads = %d, want %d", what, got, wantReads)
+		}
+	}
+	// A scan reads alpha and broken; Name and File then read zeta from disk.
+	step("first read", 4)
+	step("same generation", 2)
+	cs.gen++
+	step("next generation", 4)
+	cache.Invalidate()
+	step("after Invalidate", 4)
+
+	cs.writeProject(t, "broken", "mended")
+	cs.gen++
+	if dirs, err := cache.Dirs(); err != nil || len(dirs) != 3 {
+		t.Fatalf("dirs after the file is mended = %v, %v, want 3", dirs, err)
+	}
+}
+
+func TestProjectCache_WithNoGenerationReadsTheDiskEachTime(t *testing.T) {
+	t.Parallel()
+	cs, _ := newCachedStore(t)
+	cache := tickets.NewProjectCache(cs.dir, nil)
+	dir := filepath.Join(cs.dir, "alpha")
+	if got := cache.Name(dir); got != "alpha" {
+		t.Fatalf("name = %q, want alpha", got)
+	}
+	cs.writeProject(t, "alpha", "renamed")
+	cs.writeProject(t, "beta", "beta")
+	if got := cache.Name(dir); got != "renamed" {
+		t.Fatalf("name after an edit = %q, want renamed", got)
+	}
+	if dirs, err := cache.Dirs(); err != nil || len(dirs) != 2 {
+		t.Fatalf("dirs = %v, %v, want 2", dirs, err)
 	}
 }
 

@@ -63,13 +63,7 @@ func (i *Index) Generation() uint64 { return i.gen.Load() }
 
 // ProjectCache is the store's project dirs, names and project files, valid
 // until the next scan.
-// A nil Index has none, which reads the disk each time.
-func (i *Index) ProjectCache() *tickets.ProjectCache {
-	if i == nil {
-		return nil
-	}
-	return i.projCache
-}
+func (i *Index) ProjectCache() *tickets.ProjectCache { return i.projCache }
 
 // OnRescan registers a step that runs after every store rescan, in
 // registration order. Call it before KeepFresh starts.
@@ -123,7 +117,7 @@ func New(storePath string, events *broker.Broker, log *slog.Logger) *Index {
 		log = slog.Default()
 	}
 	i := &Index{events: events, storePath: storePath, log: log}
-	i.projCache = tickets.NewProjectCache(i.gen.Load)
+	i.projCache = tickets.NewProjectCache(storePath, i.gen.Load)
 	list, loaded, err := scanStore(storePath)
 	if err != nil {
 		list, loaded = []indexedTicket{}, map[string][]tickets.Epic{}
@@ -287,8 +281,6 @@ func (i *Index) ProjectEpics(project string) (dir string, epics []tickets.Epic, 
 	// the disk.
 	loaded := i.Loaded()
 	cache := i.ProjectCache()
-	// Builds the snapshot Name reads. On an error Name reads the disk.
-	_, _ = cache.Dirs(i.storePath)
 	for d, es := range loaded {
 		if cache.Name(d) == project {
 			return d, es, true

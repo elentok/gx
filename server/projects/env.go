@@ -87,7 +87,7 @@ func (p *Registry) DefaultDeps() deps.Deps {
 	d := deps.DefaultDepsWithOverrides(o)
 	d.RefreshSkills = p.cfg().RefreshSkills
 	d.CodexRoots = func(projectDir string) []string {
-		return p.CodexRoots(p.idx.ProjectCache().Name(projectDir))
+		return p.CodexRoots(p.cache().Name(projectDir))
 	}
 	return d
 }

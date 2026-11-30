@@ -23,7 +23,7 @@ func TestRescan_MovesTheGenerationAndRefreshesTheProjectCache(t *testing.T) {
 	write("one")
 	idx := New(store, broker.New(1), nil)
 	cache := idx.ProjectCache()
-	dirs, err := cache.Dirs(store)
+	dirs, err := cache.Dirs()
 	if err != nil || len(dirs) != 1 {
 		t.Fatalf("dirs = %v, %v", dirs, err)
 	}
@@ -35,9 +35,6 @@ func TestRescan_MovesTheGenerationAndRefreshesTheProjectCache(t *testing.T) {
 	idx.Rescan()
 	if idx.Generation() == before {
 		t.Fatal("generation did not move on a rescan")
-	}
-	if _, err := cache.Dirs(store); err != nil {
-		t.Fatal(err)
 	}
 	if got := cache.Name(dirs[0]); got != "two" {
 		t.Fatalf("name after a rescan = %q, want two", got)

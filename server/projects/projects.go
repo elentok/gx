@@ -85,10 +85,19 @@ func NewChecks(cfg func() Env, reg *Registry, guards *runs.Guards) *Checks {
 	return &Checks{cfg: cfg, projects: reg, guards: guards}
 }
 
+// cache is the index's project cache. With no index there is no store scan to
+// follow, so every read goes to the store the config names now.
+func (p *Registry) cache() *tickets.ProjectCache {
+	if p.idx == nil {
+		return tickets.NewProjectCache(p.cfg().TicketStore, nil)
+	}
+	return p.idx.ProjectCache()
+}
+
 // Dir finds the project's directory in the store.
 func (p *Registry) Dir(project string) (string, error) {
-	cache := p.idx.ProjectCache()
-	dirs, err := cache.Dirs(p.cfg().TicketStore)
+	cache := p.cache()
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return "", err
 	}
@@ -102,7 +111,7 @@ func (p *Registry) Dir(project string) (string, error) {
 
 // ProjectFile is dir's project.json as of the last store scan.
 func (p *Registry) ProjectFile(dir string) (config.ProjectFile, error) {
-	return p.idx.ProjectCache().File(dir)
+	return p.cache().File(dir)
 }
 
 // Of finds the project's directory in the store and the repo its agents run in.
@@ -124,8 +133,8 @@ func (p *Registry) Of(project string) (dir, repo string, err error) {
 // Epics is the named project's epics as of the last store scan; a project the
 // scan has not seen yet is read from disk.
 func (p *Registry) Epics(project string) ([]tickets.Epic, error) {
-	cache := p.idx.ProjectCache()
-	dirs, err := cache.Dirs(p.cfg().TicketStore)
+	cache := p.cache()
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return nil, err
 	}

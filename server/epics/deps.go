@@ -72,8 +72,7 @@ type Deps struct {
 	// an event, so an unchanged Seq means an unchanged card list. Nil turns the
 	// card-list cache off.
 	Seq func() uint64
-	// ProjectCache serves project dirs and names between store scans; nil reads
-	// the disk each time.
+	// ProjectCache serves project dirs and names between store scans.
 	ProjectCache *tickets.ProjectCache
 
 	Harness  Harness

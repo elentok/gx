@@ -82,18 +82,28 @@ type fakePauses struct{}
 
 func (fakePauses) State(string) string { return "" }
 
+// storeEpics is fakeEpics over the ticket store at store, read from disk.
+func storeEpics(store string) Deps {
+	d := fakeEpics()
+	d.TicketStore = store
+	d.ProjectCache = tickets.NewProjectCache(store, nil)
+	return d
+}
+
 func fakeEpics() Deps {
 	return Deps{
-		Log:         slog.New(slog.NewTextHandler(io.Discard, nil)),
-		Harness:     fakeHarness{},
-		Projects:    &fakeProjects{},
-		Settings:    fakeSettings{},
-		Runs:        fakeRuns{},
-		Queue:       fakeQueue{},
-		Pauses:      fakePauses{},
-		Sessions:    fakeSessions{},
-		AutoFFMerge: func(string, tickets.Epic) bool { return true },
-		Delivery:    func(string) string { return "merge" },
+		Log: slog.New(slog.NewTextHandler(io.Discard, nil)),
+		// No store: a test that lists projects uses storeEpics.
+		ProjectCache: tickets.NewProjectCache("", nil),
+		Harness:      fakeHarness{},
+		Projects:     &fakeProjects{},
+		Settings:     fakeSettings{},
+		Runs:         fakeRuns{},
+		Queue:        fakeQueue{},
+		Pauses:       fakePauses{},
+		Sessions:     fakeSessions{},
+		AutoFFMerge:  func(string, tickets.Epic) bool { return true },
+		Delivery:     func(string) string { return "merge" },
 	}
 }
 
@@ -117,8 +127,7 @@ func TestEpicsDeps_DesignActivitiesIsEmptyWhenSessionsFail(t *testing.T) {
 }
 
 func TestEpicsDeps_CardListBuildListsSessionsOnce(t *testing.T) {
-	d := fakeEpics()
-	d.TicketStore = t.TempDir()
+	d := storeEpics(t.TempDir())
 	calls := 0
 	d.Sessions = fakeSessions{calls: &calls}
 	if _, err := New(d).buildCardList(); err != nil {
@@ -201,8 +210,7 @@ func TestEpicsDeps_EpicSummariesCarryTheBlockersOfAWaitingEpic(t *testing.T) {
 }
 
 func TestEpicsDeps_EpicListReadsTheSettingsFake(t *testing.T) {
-	d := fakeEpics()
-	d.TicketStore = t.TempDir()
+	d := storeEpics(t.TempDir())
 	d.Settings = fakeSettings{recentlyFinished: 7}
 	list := serve[wire.EpicList](t, New(d).EpicList)
 	if list.RecentlyFinished != 7 {
@@ -212,8 +220,7 @@ func TestEpicsDeps_EpicListReadsTheSettingsFake(t *testing.T) {
 
 func cachedEpics(t *testing.T, seq *atomic.Uint64) *Epics {
 	t.Helper()
-	d := fakeEpics()
-	d.TicketStore = t.TempDir()
+	d := storeEpics(t.TempDir())
 	d.Seq = seq.Load
 	return New(d)
 }
@@ -247,9 +254,7 @@ func TestCardList_ConcurrentCallsBuildOnce(t *testing.T) {
 }
 
 func TestCardList_NilSeqNeverCaches(t *testing.T) {
-	d := fakeEpics()
-	d.TicketStore = t.TempDir()
-	s := New(d)
+	s := New(storeEpics(t.TempDir()))
 	s.NeedsYouCounts()
 	s.NeedsYouCounts()
 	if got := s.cards.builds.Load(); got != 2 {

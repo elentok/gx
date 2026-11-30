@@ -37,7 +37,7 @@ func (p *Registry) CodexRoots(fromProject string, envOverrides ...string) []stri
 	if dataDir, err := dirs.DataDir(); err == nil {
 		roots = append(roots, harness.VerificationWritableRoots(dataDir)...)
 	}
-	if dirs, err := p.idx.ProjectCache().Dirs(p.cfg().TicketStore); err == nil {
+	if dirs, err := p.cache().Dirs(); err == nil {
 		for _, dir := range dirs {
 			roots = append(roots, filepath.Join(dir, tickets.FollowUpsEpic))
 		}

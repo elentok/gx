@@ -16,7 +16,7 @@ import (
 
 // ArchivedList serves the archived epics and Designs, newest archived first.
 func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
-	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

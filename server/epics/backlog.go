@@ -18,7 +18,7 @@ func (s *Epics) Backlog(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	dirs, err := s.ProjectCache.Dirs(s.TicketStore)
+	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

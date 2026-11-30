@@ -15,7 +15,7 @@ import (
 
 func query(t *testing.T, store string, q wirelist.Query) wirelist.OneOffList {
 	t.Helper()
-	l := &oneofflist.Lister{TicketStore: store, Projects: diskProjects{store}, Prompts: pendingPrompts{}}
+	l := &oneofflist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Prompts: pendingPrompts{}}
 	got, err := l.List(q)
 	if err != nil {
 		t.Fatal(err)

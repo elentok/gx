@@ -50,7 +50,7 @@ func ageOut(t *testing.T, store, project, epic, id string, created time.Time) {
 
 func list(t *testing.T, store string, prompts pendingPrompts) []wirelist.OneOffListRow {
 	t.Helper()
-	l := &oneofflist.Lister{TicketStore: store, Projects: diskProjects{store}, Prompts: prompts}
+	l := &oneofflist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Prompts: prompts}
 	got, err := l.List(wirelist.Query{})
 	if err != nil {
 		t.Fatal(err)

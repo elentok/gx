@@ -55,7 +55,7 @@ func (i *Index) ListProjects() ([]wire.ProjectInfo, error) {
 	}
 	list := []wire.ProjectInfo{}
 	cache := i.ProjectCache()
-	dirs, err := cache.Dirs(i.storePath)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (i *Index) ListProjects() ([]wire.ProjectInfo, error) {
 func (i *Index) locks(w http.ResponseWriter, _ *http.Request) {
 	list := []wire.LockInfo{}
 	cache := i.ProjectCache()
-	dirs, err := cache.Dirs(i.storePath)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -126,7 +126,7 @@ func (i *Index) history(w http.ResponseWriter, r *http.Request) {
 // ReadHistory is the ticket's events from its epic's run log, in log order.
 func (i *Index) ReadHistory(addr tickets.Address) ([]runlog.Event, error) {
 	cache := i.ProjectCache()
-	dirs, err := cache.Dirs(i.storePath)
+	dirs, err := cache.Dirs()
 	if err != nil {
 		return nil, err
 	}
