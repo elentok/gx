@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/transcript"
 )
 
 // ContextCapMargin is how far below the smart zone a capped session is
@@ -40,11 +41,15 @@ type ContextCapState struct {
 	// owed: the session was interrupted and has not got the wrap-up prompt.
 	owed        bool
 	failedSends int
+	// deferredSince is when a live background task first held the stop back, or
+	// zero while nothing does.
+	deferredSince time.Time
 }
 
 // ContextCap interrupts a verify or implement session once, when its context
 // occupancy first passes the smart zone minus ContextCapMargin. It sends a
-// wrap-up prompt and never compacts.
+// wrap-up prompt and never compacts. The stop waits for a live background task:
+// interrupting a session that waits on one can end with the agent quitting.
 type ContextCap struct {
 	limit int
 	event events.Type
@@ -84,15 +89,20 @@ func NewContextCap(p LaunchParams, smartZone int) *ContextCap {
 // Tick, the first time the occupancy of the session sessionID passes the cap,
 // interrupts the pane and sends the wrap-up prompt, or leaves it owed to
 // Deliver while the agent is not idle yet. A session the run log shows as
-// already stopped is left alone. stopped reports whether it did interrupt, so
-// the caller can reset its elapsed-poll-time counter. A nil receiver never
-// stops anything.
+// already stopped is left alone. While a background task is live the stop is
+// deferred, and a task that outlasts the hold cap pauses the ticket with a
+// *BlockedPausedError. stopped reports whether it did interrupt, so the caller
+// can reset its elapsed-poll-time counter. A nil receiver never stops anything.
 func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stopped bool, err error) {
 	if c == nil || c.state.Fired {
 		return false, nil
 	}
 	occupancy, _, decidable, occErr := smartZoneOccupancy(d, p.Agent, p.SessionCwd, sessionID)
-	if occErr != nil || !decidable || occupancy <= c.limit {
+	if occErr != nil || !decidable {
+		return false, nil
+	}
+	if occupancy <= c.limit {
+		c.state.deferredSince = time.Time{}
 		return false, nil
 	}
 	fired, err := c.firedBefore(p, sessionID)
@@ -102,6 +112,9 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 	if fired {
 		c.state.Fired = true
 		return false, nil
+	}
+	if deferred, err := c.deferForTask(d, p, sessionID); err != nil || deferred {
+		return false, err
 	}
 	result, err := interrupt(d, p, sessionID, c.name)
 	if err != nil || result == interruptRefused {
@@ -124,6 +137,31 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 	}
 	return true, err
 }
+
+// deferForTask reports whether a live background task holds the stop back. At
+// the hold cap it pauses the ticket and returns the pause as err.
+func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string) (bool, error) {
+	task, live, _ := readLiveTask(d, p, sessionID)
+	if !live {
+		c.state.deferredSince = time.Time{}
+		return false, nil
+	}
+	now := clockNow(d)
+	if c.state.deferredSince.IsZero() {
+		c.state.deferredSince = now
+	}
+	if now.Sub(c.state.deferredSince) < holdCap() {
+		return true, nil
+	}
+	var tasks []transcript.BackgroundTaskMarker
+	if task.TaskID != "" {
+		tasks = append(tasks, task)
+	}
+	return true, pauseBackgroundTaskHold(p, sessionID, tasks, nil)
+}
+
+// deferring reports whether a live background task is holding the stop back.
+func (c *ContextCap) deferring() bool { return c != nil && !c.state.deferredSince.IsZero() }
 
 // firedBefore reports whether an earlier wait stopped sessionID and the session
 // got the wrap-up prompt. A stop still owing it does not count: the session was

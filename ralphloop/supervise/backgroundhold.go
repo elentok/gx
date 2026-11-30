@@ -20,24 +20,29 @@ import (
 // about to act on a finish (the stall nudge, the zero-commit pause). A Codex
 // session is live while its title heuristic reports Background.
 func BackgroundTaskLive(d deps.Deps, p LaunchParams, sessionID string) bool {
+	_, live, awaitingTurnEnd := readLiveTask(d, p, sessionID)
+	return live || awaitingTurnEnd
+}
+
+// readLiveTask reports whether a task itself is live, and which (Codex names
+// none, so its marker is empty). awaitingTurnEnd is a turn a task woke, which
+// is not a live task.
+func readLiveTask(d deps.Deps, p LaunchParams, sessionID string) (task transcript.BackgroundTaskMarker, live, awaitingTurnEnd bool) {
 	if p.Agent == agent.AgentCodex {
 		if d.Runner == nil {
-			return false
+			return task, false, false
 		}
 		st, err := d.Runner.Status(p.SessionOrDefault())
-		return err == nil && st.Background
+		return task, err == nil && st.Background, false
 	}
 	if p.Agent != agent.AgentClaude || d.ReadBackgroundTasks == nil || sessionID == "" {
-		return false
+		return task, false, false
 	}
 	tr, err := d.ReadBackgroundTasks(p.SessionCwd, sessionID)
 	if err != nil {
-		return false
+		return task, false, false
 	}
 	reading := backgroundtask.Resolve(backgroundtask.PidUnknown, tr, nil)
-	if reading.AwaitingTurnEnd {
-		return true
-	}
 	reportedAt := reportCutoff(p, reading)
 	processDead := func(id string) bool {
 		if d.ReadBackgroundProcess == nil {
@@ -48,10 +53,10 @@ func BackgroundTaskLive(d deps.Deps, p LaunchParams, sessionID string) bool {
 	}
 	for _, m := range reading.Tasks {
 		if classifyTask(m, reportedAt, processDead) == taskLive {
-			return true
+			return m, true, reading.AwaitingTurnEnd
 		}
 	}
-	return false
+	return task, false, reading.AwaitingTurnEnd
 }
 
 type taskClass int

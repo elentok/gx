@@ -41,7 +41,7 @@ func runSeededCapWait(t *testing.T, ticketType string, polls int, occupancy func
 	return runCapWait(t, r, scratchDir, ticketType, agent.AgentClaude, verifyCapTestZone, occupancy)
 }
 
-func runCapWait(t *testing.T, r *fakes.BlipRunner, scratchDir, ticketType string, agent agent.AgentKind, smartZone int, occupancy func(prompts []string) int) fakes.VerifyCapFixture {
+func runCapWait(t *testing.T, r *fakes.BlipRunner, scratchDir, ticketType string, agent agent.AgentKind, smartZone int, occupancy func(prompts []string) int, setup ...func(*deps.Deps)) fakes.VerifyCapFixture {
 	t.Helper()
 	read := func(string, string) (int, bool, error) { return occupancy(r.Prompts("iter-19")), true, nil }
 	d := deps.Deps{
@@ -49,6 +49,9 @@ func runCapWait(t *testing.T, r *fakes.BlipRunner, scratchDir, ticketType string
 		ReadOccupancy:    read,
 		ReadCodexContext: read,
 		Sleep:            func(time.Duration) {},
+	}
+	for _, f := range setup {
+		f(&d)
 	}
 	p := boundGiveUpParams()
 	p.Agent = agent

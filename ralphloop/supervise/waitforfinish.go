@@ -211,13 +211,15 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 // smart-zone recovery. acted reports that either of the last two interrupted the
 // pane. The cap stop goes first and takes the whole tick: if occupancy is also
 // past the smart zone, a poll after its prompt is delivered runs recovery, so
-// recovery never sends a second interrupt into a session still stopping.
+// recovery never sends a second interrupt into a session still stopping. A cap
+// deferred for a background task skips recovery too, whose interrupt would hit
+// the same waiting session.
 func guardTick(d deps.Deps, p LaunchParams, sessionID string, ccap *ContextCap, recovery *smartZoneRecovery, mguard *ModelGuard, lguard *LongTicketGuard) (acted bool, err error) {
 	if err := mguard.Tick(d, p, sessionID); err != nil {
 		return false, err
 	}
 	lguard.Tick(d, p, sessionID)
-	if stopped, err := ccap.Tick(d, p, sessionID); err != nil || stopped || ccap.owes() {
+	if stopped, err := ccap.Tick(d, p, sessionID); err != nil || stopped || ccap.owes() || ccap.deferring() {
 		return stopped, err
 	}
 	return recovery.checkAndRecover(d, p, sessionID)
@@ -486,14 +488,19 @@ type stickyBaseline struct {
 // happen before "/compact" is submitted, so that any boundary this recovery
 // causes is strictly newer than both.
 func newStickyBaseline(d deps.Deps, p LaunchParams, sessionID string) *stickyBaseline {
-	now := time.Now()
-	if d.Now != nil {
-		now = d.Now()
-	}
+	now := clockNow(d)
 	return &stickyBaseline{
 		snapshot: readCompactBoundaries(d, p.Agent, p.SessionCwd, sessionID),
 		since:    now,
 	}
+}
+
+// clockNow is d's clock, or the real one when it has none.
+func clockNow(d deps.Deps) time.Time {
+	if d.Now != nil {
+		return d.Now()
+	}
+	return time.Now()
 }
 
 func (b *stickyBaseline) gates() bool {

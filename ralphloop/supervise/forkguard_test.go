@@ -12,8 +12,10 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
+	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/transcript"
 )
 
 const forkGuardTestAbove = verifyCapTestZone - ContextCapMargin + 1
@@ -224,6 +226,85 @@ func TestWaitForFinish_ForkGuard_SentInterruptPromptsOnceIdle(t *testing.T) {
 	}
 	if n := countEvents(t, got.ScratchDir, events.InterruptPending); n != 1 {
 		t.Errorf("interrupt-pending events = %d, want 1", n)
+	}
+	if n := countEvents(t, got.ScratchDir, events.CapPromptDelivered); n != 1 {
+		t.Errorf("cap-prompt-delivered events = %d, want 1", n)
+	}
+}
+
+// backgroundTaskWhile reports one background task, outstanding while live() and
+// resolved afterwards.
+func backgroundTaskWhile(live func() bool) func(*deps.Deps) {
+	return func(d *deps.Deps) {
+		d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
+			status := transcript.BackgroundTaskResolved
+			if live() {
+				status = transcript.BackgroundTaskOutstandingFresh
+			}
+			return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{{TaskID: "bg-1", Status: status}}}, nil
+		}
+	}
+}
+
+func TestWaitForFinish_ForkGuard_DefersWhileBackgroundTaskLive(t *testing.T) {
+	t.Parallel()
+	const livePolls = 3
+	var interruptsAtPoll []int
+	r := fakes.BoundGiveUpRunner(nil)
+	r.TimeoutIf = func(n int) bool {
+		interruptsAtPoll = append(interruptsAtPoll, r.Interrupts)
+		return n <= livePolls+1
+	}
+	live := func() bool { return r.FinishPolls <= livePolls }
+	// Past the smart zone while the task runs, so recovery would interrupt if it
+	// ran during the deferral.
+	occupancy := func([]string) int {
+		if live() {
+			return verifyCapTestZone + 1
+		}
+		return forkGuardTestAbove
+	}
+	got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone, occupancy,
+		backgroundTaskWhile(live))
+	if got.Err != nil {
+		t.Fatal(got.Err)
+	}
+	// The last two are the idle poll and its confirmation, after the one tick
+	// that found no task.
+	if want := []int{0, 0, 0, 0, 1, 1}; !slices.Equal(interruptsAtPoll, want) {
+		t.Errorf("interrupts before each poll = %v, want %v", interruptsAtPoll, want)
+	}
+	if prompts := r.Prompts("iter-19"); r.Interrupts != 1 || len(prompts) != 1 || !strings.Contains(prompts[0], "child tickets") {
+		t.Errorf("interrupts=%d prompts=%q, want one interrupt and the fork prompt", r.Interrupts, prompts)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_PausesWhenTaskOutlastsHoldCap(t *testing.T) {
+	t.Setenv(BackgroundTaskHoldCapEnv, "1m")
+	r := fakes.BoundGiveUpRunner(func(n int) bool { return n <= 5 })
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+		constOccupancy(verifyCapTestZone+1),
+		backgroundTaskWhile(func() bool { return true }),
+		func(d *deps.Deps) {
+			d.Now = func() time.Time { return start.Add(time.Duration(r.FinishPolls) * 30 * time.Second) }
+		})
+	var paused *BlockedPausedError
+	if !errors.As(got.Err, &paused) || !strings.Contains(paused.Reason, "background task bg-1") {
+		t.Fatalf("WaitForFinish() = %v, want a pause naming bg-1", got.Err)
+	}
+	// Deferred from the first poll, so the third one is a full minute later.
+	if r.FinishPolls != 3 || r.Interrupts != 0 || len(r.Prompts("iter-19")) != 0 {
+		t.Errorf("polls=%d interrupts=%d prompts=%q, want a pause at poll 3 and no stop", r.FinishPolls, r.Interrupts, r.Prompts("iter-19"))
+	}
+	evs, _, err := runlog.ReadEvents(got.ScratchDir, "epic")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(evs, func(ev runlog.Event) bool {
+		return ev.Type == string(events.Paused) && ev.Kind == string(events.BackgroundTaskGate)
+	}) {
+		t.Errorf("events = %+v, want a background-task-gate pause", evs)
 	}
 }
 
