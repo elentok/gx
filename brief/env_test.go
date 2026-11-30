@@ -73,9 +73,9 @@ func TestGoTestPlan_TimeoutDefaultsButCallerWins(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ args, want []string }{
-		{nil, []string{"test", "-json", "-v", "-timeout=30m"}},
-		{[]string{"-timeout", "5m", "./a"}, []string{"test", "-json", "-v", "-timeout", "5m", "./a"}},
-		{[]string{"-timeout=5m"}, []string{"test", "-json", "-v", "-timeout=5m"}},
+		{nil, []string{"test", "-json", "-timeout=30m"}},
+		{[]string{"-v", "-timeout", "5m", "./a"}, []string{"test", "-json", "-timeout", "5m", "./a"}},
+		{[]string{"-timeout=5m"}, []string{"test", "-json", "-timeout=5m"}},
 	} {
 		inv, err := GoTest{}.Plan([]string{"PATH=" + bin}, t.TempDir(), tt.args)
 		if err != nil {
@@ -114,7 +114,7 @@ func TestGoTestPlan_RunsTestBinariesThroughProcCapWhenPresent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"test", "-json", "-v", "-exec", script, "-timeout=30m"}
+	want := []string{"test", "-json", "-exec", script, "-timeout=30m"}
 	if !slices.Equal(inv.Argv, want) {
 		t.Errorf("argv = %v, want %v", inv.Argv, want)
 	}
@@ -135,9 +135,9 @@ func TestGoTestPlan_ServerGetsMoreParallelSlotsThanTheCPUCap(t *testing.T) {
 	}
 	env := []string{"PATH=" + bin, "GX_TEST_CPUS=5"} // cap 2
 	for _, tt := range []struct{ args, want []string }{
-		{[]string{"./server"}, []string{"test", "-json", "-v", "-timeout=30m", "-parallel=4", "./server"}},
-		{[]string{"./server", "-parallel", "3"}, []string{"test", "-json", "-v", "-timeout=30m", "./server", "-parallel", "3"}},
-		{[]string{"./cmd"}, []string{"test", "-json", "-v", "-timeout=30m", "./cmd"}},
+		{[]string{"./server"}, []string{"test", "-json", "-timeout=30m", "-parallel=4", "./server"}},
+		{[]string{"./server", "-parallel", "3"}, []string{"test", "-json", "-timeout=30m", "./server", "-parallel", "3"}},
+		{[]string{"./cmd"}, []string{"test", "-json", "-timeout=30m", "./cmd"}},
 	} {
 		inv, err := GoTest{}.Plan(env, t.TempDir(), tt.args)
 		if err != nil {

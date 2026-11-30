@@ -91,6 +91,9 @@ Tools: go-test, go-build, go-vet, vitest, tsc, biome, playwright, web-build,
 conflicts, go-clean-cache (the node
 tools run from the node_modules/.bin found walking up to the git root).
 go-build and go-vet print one line when clean and group errors by file.
+go-test shows a failed test's t.Error and t.Fatal messages. Its -v also prints
+what each test logged (t.Log, passing tests too), capped, and the slowest 5
+tests, also on a pass.
 web-build runs make web-build at the git root and takes no arguments: one line
 on a pass, only the errors on a failure.
 playwright needs -C webui:

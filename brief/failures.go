@@ -127,8 +127,8 @@ func tailOf(out []byte, n int) []string {
 
 // fullText is the untrimmed text of a failure.
 func fullText(u Unit) []string {
-	if u.Text == "" {
+	if u.FullText() == "" {
 		return nil
 	}
-	return strings.Split(u.Text, "\n")
+	return strings.Split(u.FullText(), "\n")
 }

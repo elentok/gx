@@ -16,6 +16,7 @@ const (
 	maxUnitLines = 10  // lines of text shown per failure unit
 	maxLineChars = 300 // longer lines are cut
 	maxFullUnits = 5   // units shown with text; the rest are listed by name
+	maxNamedOnly = 20  // units listed by name only; the rest are counted
 )
 
 // UnitKind says what failed. The zero value is a failing test.
@@ -51,6 +52,27 @@ type Unit struct {
 	// Step and FailLine are apart from Text so the line cap cannot drop them.
 	Step     string // source line that failed, as the tool marks it
 	FailLine string // "file:line" of the failure in the test's own file
+	// ErrorLed says that Text holds only what the tool marks as the test's error
+	// messages, and Rest the other output of the test.
+	ErrorLed bool
+	Rest     string
+}
+
+// FullText is everything the failure holds, what says it failed first.
+func (u Unit) FullText() string {
+	if u.Rest == "" {
+		return u.Text
+	}
+	return u.Text + "\n" + u.Rest
+}
+
+// FirstErrorLine is FirstErrorLine of the text, except that an error-led text
+// starts with its first error and needs no search.
+func (u Unit) FirstErrorLine() string {
+	if u.ErrorLed {
+		return firstLine(u.Text)
+	}
+	return FirstErrorLine(u.Text)
 }
 
 // String names the failure on one line: `package.TestName` for a test, the
@@ -79,6 +101,9 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 	dumpUnder := map[string]string{} // message to the first test that failed with it
 	renderUnitsText(w, units, maxFull, after, func(u Unit) []string {
 		log := hint(u)
+		if u.ErrorLed {
+			return errorText(u, log)
+		}
 		message, dump := splitDOMDump(u)
 		out := limitText(message, log)
 		if dump == nil {
@@ -96,6 +121,25 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 		}
 		return out
 	})
+}
+
+// errorText is limitText for an error-led unit: its error lines from the first
+// one on, so an earlier assertion is never dropped for a later line.
+func errorText(u Unit, log string) []string {
+	lines := strings.Split(u.Text, "\n")
+	shown := min(len(lines), 1+maxContextLines)
+	out := []string{lines[0]}
+	for _, l := range lines[1:shown] {
+		out = append(out, cutLine(l, log))
+	}
+	cut := len(lines) - shown
+	if u.Rest != "" {
+		cut += len(DropNoise(strings.Split(u.Rest, "\n")))
+	}
+	if cut > 0 {
+		out = append(out, cutNotice(cut, "lines", log))
+	}
+	return out
 }
 
 // domDumpStart matches the first line of the DOM that Testing Library appends to
@@ -122,11 +166,16 @@ func splitDOMDump(u Unit) (message string, dump []string) {
 
 // stripANSI removes color codes from the text of what a tool found.
 func stripANSI(o *Outcome) {
-	o.Unhandled = ansiEscape.ReplaceAllString(o.Unhandled, "")
+	strip := func(s *string) { *s = ansiEscape.ReplaceAllString(*s, "") }
+	strip(&o.Unhandled)
 	for i := range o.Failures {
 		u := &o.Failures[i]
-		u.Text = ansiEscape.ReplaceAllString(u.Text, "")
-		u.Step = ansiEscape.ReplaceAllString(u.Step, "")
+		strip(&u.Text)
+		strip(&u.Rest)
+		strip(&u.Step)
+	}
+	for i := range o.Logs {
+		strip(&o.Logs[i].Text)
 	}
 }
 
@@ -172,7 +221,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 	}
 	units = grouped
 	prev := ""
-	for i, u := range units {
+	for i, u := range units[:min(len(units), maxFull+maxNamedOnly)] {
 		if i == 0 || u.Location != prev {
 			fmt.Fprintln(w, u.Location)
 			prev = u.Location
@@ -204,8 +253,11 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 			after(u)
 		}
 	}
-	if len(units) > maxFull {
-		fmt.Fprintf(w, "%d more failures are listed by name only; see the log for their text\n", len(units)-maxFull)
+	switch more := len(units) - maxFull; {
+	case more > maxNamedOnly:
+		fmt.Fprintf(w, "%d more failures: %d listed by name only, %d not listed; see the log for their text\n", more, maxNamedOnly, more-maxNamedOnly)
+	case more > 0:
+		fmt.Fprintf(w, "%d more failures are listed by name only; see the log for their text\n", more)
 	}
 }
 
@@ -217,7 +269,7 @@ func unitFileLine(u Unit) string {
 		re = goBuildFileLine
 	}
 	src := u.Text
-	if l := FirstErrorLine(src); u.Kind == KindTest && re.MatchString(l) {
+	if l := u.FirstErrorLine(); u.Kind == KindTest && re.MatchString(l) {
 		src = l
 	}
 	return re.FindString(src)
@@ -234,13 +286,14 @@ const maxSlowest = 5
 
 // renderSlowest prints the slowest tests, one `<seconds>s  <name>` line each,
 // or `x<runs>, max <seconds>s  <name>` for a test that ran more than once.
-// Playwright lists them on every run, go test only on a failed one. It prints
-// nothing when there are no durations.
-func renderSlowest(tool Tool, w io.Writer, o Outcome, failed bool) {
+// Playwright lists them on every run, go test on a failed or -v one, where it
+// also marks the failed tests (the names in failed). It prints nothing when
+// there are no durations.
+func renderSlowest(tool Tool, w io.Writer, o Outcome, failed []string, goList bool) {
 	// The ContextReader check is a stand-in for "is playwright".
 	_, playwright := tool.(ContextReader)
 	_, goTest := tool.(GoTest)
-	if !playwright && !(goTest && failed) {
+	if !playwright && !(goTest && goList) {
 		return
 	}
 	durations := o.TestDurations
@@ -251,7 +304,38 @@ func renderSlowest(tool Tool, w io.Writer, o Outcome, failed bool) {
 		if runs := o.TestRuns[n]; runs > 1 {
 			fmt.Fprintf(w, "x%d, max ", runs)
 		}
-		fmt.Fprintf(w, "%.1fs  %s\n", float64(durations[n])/1000, n)
+		mark := ""
+		if goTest && slices.Contains(failed, n) {
+			mark = "  FAIL"
+		}
+		fmt.Fprintf(w, "%.1fs  %s%s\n", float64(durations[n])/1000, n, mark)
+	}
+}
+
+// Limits of the t.Log output of a -v run.
+const (
+	maxLogLines = maxUnitLines // per test
+	maxAllLogs  = 6 * maxUnitLines
+)
+
+// renderLogs prints what each test logged, for a -v run.
+func renderLogs(w io.Writer, logs []Unit, log string) {
+	left := maxAllLogs
+	for i, u := range logs {
+		if left == 0 {
+			fmt.Fprintln(w, cutNotice(len(logs)-i, "tests with logs", log))
+			return
+		}
+		fmt.Fprintln(w, u.String())
+		lines := strings.Split(u.Text, "\n")
+		shown := min(len(lines), maxLogLines, left)
+		for _, l := range lines[:shown] {
+			fmt.Fprintf(w, "  %s\n", cutLine(l, log))
+		}
+		if shown < len(lines) {
+			fmt.Fprintf(w, "  %s\n", cutNotice(len(lines)-shown, "lines", log))
+		}
+		left -= shown
 	}
 }
 

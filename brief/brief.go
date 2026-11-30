@@ -168,6 +168,9 @@ type Outcome struct {
 	// Err is why the run could not execute, or under --against why it gives no
 	// verdict (both exit 2); empty otherwise.
 	Err string
+	// Logs holds what each test printed besides its error messages, one unit per
+	// test. Only go test fills it, and only a -v report prints it.
+	Logs []Unit
 }
 
 // Options configure one run.
@@ -613,6 +616,14 @@ func eitherClosed(a, b, done <-chan struct{}) <-chan struct{} {
 // report prints the final lines of a run and returns the process exit code.
 func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int {
 	dur := (time.Duration(e.DurationMS) * time.Millisecond).Round(10 * time.Millisecond)
+	flags, _ := splitArgs(o.Args)
+	_, verbose := stripFlag(flags, false, "v")
+	details := func(failed bool) {
+		if verbose {
+			renderLogs(o.Out, outcome.Logs, logHint(tool, e.Log))
+		}
+		renderSlowest(tool, o.Out, outcome, e.Failed, failed || verbose)
+	}
 	switch {
 	case e.Exit != 0:
 		if len(outcome.Failures) == 0 && outcome.Unhandled != "" {
@@ -640,7 +651,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 			}
 			printRerun(o.Out, tool, o.CDir, o.baseArgs(), o.Args, rerun)
 		}
-		renderSlowest(tool, o.Out, outcome, true)
+		details(true)
 		fmt.Fprintln(o.Out, e.Log)
 		return ExitFail
 	case len(outcome.Listing) > 0:
@@ -667,7 +678,7 @@ func report(tool Tool, o Options, outcome Outcome, out []byte, e indexEntry) int
 		return code
 	default:
 		fmt.Fprintf(o.Out, "PASS %s: %s%s in %s\n", tool.Name(), outcome.Summary, skipNote(outcome), dur)
-		renderSlowest(tool, o.Out, outcome, false)
+		details(false)
 		fmt.Fprintln(o.Out, e.Log)
 	}
 	return ExitPass

@@ -41,7 +41,9 @@ type GoTest struct{}
 
 func (GoTest) Name() string { return "go-test" }
 
-// Plan always adds -json and -v, once. Flags after -args belong to the test
+// Plan always adds -json, once, and drops the caller's -v, which only changes
+// the report: next to -json it replaces -test.v=test2json, and then no event
+// says which lines are a test's error. Flags after -args belong to the test
 // binary and pass through untouched. It caps GOMAXPROCS (see goTestProcs)
 // unless env already sets it.
 func (GoTest) Plan(env []string, dir string, args []string) (Invocation, error) {
@@ -51,7 +53,7 @@ func (GoTest) Plan(env []string, dir string, args []string) (Invocation, error) 
 	}
 	rest, tail := splitArgs(args)
 	rest, _ = stripFlag(rest, false, "json", "v")
-	argv := []string{"test", "-json", "-v"}
+	argv := []string{"test", "-json"}
 	// A test binary that re-runs itself (a missing TestMain hook) fork-storms;
 	// proc-cap makes that fail instead of taking the machine down.
 	if _, has := stripFlag(rest, true, "exec"); !has {
@@ -94,6 +96,7 @@ type goTestEvent struct {
 	Package     string
 	Test        string
 	Output      string
+	OutputType  string  // "error" and "error-continue" mark t.Error and t.Fatal
 	ImportPath  string  // build-output and build-fail events
 	FailedBuild string  // package fail event of a package that did not build
 	Elapsed     float64 // seconds
@@ -107,6 +110,10 @@ type goPkg struct {
 	failed      bool
 	tests       []string // failed tests, in failure order
 	testOutput  map[string][]string
+	// testErrors and testLogs split testOutput by whether a line is part of a
+	// t.Error or t.Fatal message.
+	testErrors map[string][]string
+	testLogs   map[string][]string
 	// timeout holds every output line from go's "panic: test timed out" on.
 	// The panic text is attributed to a test or to the package depending on the
 	// Go version, so all lines count.
@@ -127,7 +134,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	pkg := func(name string) *goPkg {
 		p := pkgs[name]
 		if p == nil {
-			p = &goPkg{name: name, testOutput: map[string][]string{}}
+			p = &goPkg{name: name, testOutput: map[string][]string{}, testErrors: map[string][]string{}, testLogs: map[string][]string{}}
 			pkgs[name] = p
 			order = append(order, p)
 		}
@@ -135,6 +142,12 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	}
 	buildText := map[string][]string{}
 	finished := map[string]bool{}
+	var logs []Unit
+	addLogs := func(p *goPkg, test string) {
+		if l := p.testLogs[test]; len(l) > 0 {
+			logs = append(logs, Unit{Location: p.name, Name: test, Text: joinCollapsed(l)})
+		}
+	}
 	for _, line := range bytes.Split(out, []byte("\n")) {
 		var ev goTestEvent
 		if len(line) == 0 || line[0] != '{' || json.Unmarshal(line, &ev) != nil {
@@ -145,7 +158,10 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 			buildText[ev.ImportPath] = append(buildText[ev.ImportPath], strings.TrimRight(ev.Output, "\n"))
 		case "run":
 			// -count=N runs a test N times; keep the text of the latest run.
-			delete(pkg(ev.Package).testOutput, ev.Test)
+			p := pkg(ev.Package)
+			delete(p.testOutput, ev.Test)
+			delete(p.testErrors, ev.Test)
+			delete(p.testLogs, ev.Test)
 		case "output":
 			p := pkg(ev.Package)
 			l := strings.TrimRight(ev.Output, "\n")
@@ -156,11 +172,17 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 				p.output = append(p.output, l)
 			} else if !isGoTestNoise(l) {
 				p.testOutput[ev.Test] = append(p.testOutput[ev.Test], l)
+				lines := p.testLogs
+				if strings.HasPrefix(ev.OutputType, "error") {
+					lines = p.testErrors
+				}
+				lines[ev.Test] = append(lines[ev.Test], l)
 			}
 		case "skip":
 			// A skip with no test is a package without test files.
 			if ev.Test != "" {
 				skipped++
+				addLogs(pkg(ev.Package), ev.Test)
 			}
 		case "pass", "fail":
 			p := pkg(ev.Package)
@@ -173,6 +195,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 				continue
 			}
 			tests++
+			addLogs(p, ev.Test)
 			name := Unit{Location: ev.Package, Name: ev.Test}.String()
 			ran = append(ran, name)
 			if durations == nil {
@@ -205,14 +228,18 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 				continue
 			}
 			leaves++
-			failures = append(failures, Unit{Location: p.name, Name: t, Text: strings.Join(p.testOutput[t], "\n")})
+			u := Unit{Location: p.name, Name: t, Text: joinCollapsed(p.testOutput[t])}
+			if errs := p.testErrors[t]; len(errs) > 0 {
+				u.Text, u.Rest, u.ErrorLed = joinCollapsed(errs), joinCollapsed(p.testLogs[t]), true
+			}
+			failures = append(failures, u)
 		}
 		switch {
 		case p.failedBuild != "":
-			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: strings.Join(buildText[p.failedBuild], "\n"), Kind: KindBuildFailed})
+			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(buildText[p.failedBuild]), Kind: KindBuildFailed})
 		case p.failed && leaves == 0:
 			// The package failed without a failing test, such as a panic in TestMain.
-			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: strings.Join(p.output, "\n"), Kind: KindPackageFailed})
+			failures = append(failures, Unit{Location: p.name, Name: p.name, Text: joinCollapsed(p.output), Kind: KindPackageFailed})
 		}
 		if p.failed && p.timeout != nil {
 			timedOut = append(timedOut, p.name+" timed out after "+strings.TrimPrefix(p.timeout[0], goTimeoutPanic+" after "))
@@ -235,7 +262,27 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		OtherFailures: len(failures) - timeoutFailures,
 
 		TestDurations: durations,
+		Logs:          logs,
 	}
+}
+
+// joinCollapsed joins lines, writing consecutive repeats once with their count.
+// Blank lines stay as they are.
+func joinCollapsed(lines []string) string {
+	var out []string
+	for i := 0; i < len(lines); {
+		n := 1
+		for i+n < len(lines) && lines[i+n] == lines[i] && strings.TrimSpace(lines[i]) != "" {
+			n++
+		}
+		l := lines[i]
+		if n > 1 {
+			l += fmt.Sprintf(" (x%d)", n)
+		}
+		out = append(out, l)
+		i += n
+	}
+	return strings.Join(out, "\n")
 }
 
 var (
@@ -303,7 +350,7 @@ func goTimeoutUnits(pkg string, lines []string, testOutput map[string][]string) 
 			}
 			text = append(text, projectFrames(b)...)
 		}
-		units = append(units, Unit{Location: pkg, Name: t, Text: strings.Join(text, "\n")})
+		units = append(units, Unit{Location: pkg, Name: t, Text: joinCollapsed(text)})
 	}
 	return units
 }

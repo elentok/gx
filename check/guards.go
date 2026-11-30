@@ -56,12 +56,12 @@ func violations(run brief.IndexEntry) []string {
 	var out []string
 	for _, u := range tool.Parse(data, run.Exit).Failures {
 		out = append(out, u.String())
-		lines := strings.Split(u.Text, "\n")
+		lines := strings.Split(u.FullText(), "\n")
 		messages := slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return !guardMessageRE.MatchString(l) })
 		switch {
 		case len(messages) > 0:
 		case u.Kind == brief.KindTest:
-			messages = []string{brief.FirstErrorLine(u.Text)}
+			messages = []string{u.FirstErrorLine()}
 		default:
 			// A build or package failure has no test messages; every line counts.
 			messages = lines
