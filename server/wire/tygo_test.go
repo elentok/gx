@@ -213,6 +213,61 @@ func TestTygoAgentUnionsMatchGoConsts(t *testing.T) {
 	}
 }
 
+// stringTypes lists the generated types that are plain `string` in TypeScript.
+// It records what exists: a new enum should become a union, not a new entry.
+var stringTypes = map[string]bool{
+	"CardActionKind": true, "CardSection": true, "CardTimeKind": true, "EpicListState": true,
+	"HostedRootSource": true, "HostedVerdict": true, "LimitChipDirection": true,
+	"LimitForecastStatus": true, "LimitOutcome": true, "MapStepState": true, "PRActivityKind": true,
+	"PRState": true, "ProgressStep": true, "TriageState": true,
+}
+
+// stringTypeProblems compares the string types src declares with allowed, in
+// both directions. src must hold every generated file, or entries look stale.
+func stringTypeProblems(src string, allowed map[string]bool) []string {
+	decl := regexp.MustCompile(`(?m)^export type (\w+) = string;`)
+	var problems []string
+	declared := map[string]bool{}
+	for _, m := range decl.FindAllStringSubmatch(src, -1) {
+		declared[m[1]] = true
+		if !allowed[m[1]] {
+			problems = append(problems, m[1]+" is `string` in TypeScript, not a union: start every constant in its const block with the full type name, and declare 2 or more of them")
+		}
+	}
+	for name := range allowed {
+		if !declared[name] {
+			problems = append(problems, name+" is in stringTypes but no generated file declares it as `string`: remove the entry")
+		}
+	}
+	sort.Strings(problems)
+	return problems
+}
+
+func TestGeneratedStringTypesAreAllowlisted(t *testing.T) {
+	var all strings.Builder
+	for _, pkg := range tygoPackages(t) {
+		src, err := os.ReadFile(filepath.Join("..", "..", pkg.output))
+		if err != nil {
+			t.Fatal(err)
+		}
+		all.Write(src)
+		all.WriteString("\n")
+	}
+	for _, p := range stringTypeProblems(all.String(), stringTypes) {
+		t.Error(p)
+	}
+}
+
+func TestGeneratedStringTypeCheck(t *testing.T) {
+	src := "export type Old = string;\nexport type Fresh = string;\nexport type Good = typeof GoodA;\n"
+	got := stringTypeProblems(src, map[string]bool{"Old": true, "Gone": true})
+	if len(got) != 2 ||
+		!strings.HasPrefix(got[0], "Fresh ") || !strings.Contains(got[0], "full type name") ||
+		!strings.HasPrefix(got[1], "Gone ") || !strings.Contains(got[1], "remove the entry") {
+		t.Errorf("want one unlisted problem for Fresh and one stale problem for Gone, got %q", got)
+	}
+}
+
 // TestGeneratedTypesAreUnique catches tygo merging two const groups that share
 // a name prefix (both `Reason*` groups became `type Reason`), which breaks the
 // webui build with TS2300.

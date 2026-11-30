@@ -261,6 +261,9 @@ Web checks:
   constant or alias from another package, so give wire types literal values and map cross-package
   types in `type_mappings` (a wire type used by a `server` type needs an `import type` in the
   `server` entry's `frontmatter` too). Check `git diff` for `any`.
+  tygo makes a TypeScript union only when every constant in the block starts with the full type
+  name (tygo v0.2.21 also needs 2 or more such constants). Otherwise the type is `string`, which
+  `TestGeneratedStringTypesAreAllowlisted` fails unless the type is in `stringTypes`.
   `scripts/webtypes-diff.sh <base-sha>` regenerates the types on a base commit and on the working
   tree and compares them.
   `tygo.yaml` lists wire files, so moving a type to another file drops it from the generated
