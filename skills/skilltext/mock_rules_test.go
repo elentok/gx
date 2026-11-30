@@ -160,6 +160,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",
 			"`gx tickets show <epic> --section \"Person-only checks\"`",
 			"Never run `gx tickets ask` for them",
+			"`## Verification blocks`",
 		}},
 	}
 	for _, tc := range cases {

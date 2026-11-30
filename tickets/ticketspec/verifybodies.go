@@ -68,13 +68,20 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 				fmt.Fprintf(&b, "\nNote: %s\n", e.Note)
 			}
 			var states, units []string
+			var shared sharedBlocks
 			var blocks strings.Builder
 			for _, n := range e.Stories {
 				units = append(units, schema.StoryKey(n))
 				s := byNumber[n]
 				text, entry := lookup(s)
-				fmt.Fprintf(&blocks, "\n## Story %d (estimate %s)\n\nStory:\n\n%s\n\nVerification:\n\n%s\n",
-					n, tokensK(storyTokens(s)), fence(text), fence(entry))
+				var verify string
+				if _, numbered := SpecListItem(verification, n); numbered {
+					verify = "Verification:\n\n" + fence(entry)
+				} else {
+					verify = fmt.Sprintf("Verification: Block %d in `%s`.", shared.add(entry, schema.StoryKey(n)), verificationBlocksHeading)
+				}
+				fmt.Fprintf(&blocks, "\n## Story %d (estimate %s)\n\nStory:\n\n%s\n\n%s\n",
+					n, tokensK(storyTokens(s)), fence(text), verify)
 				for _, m := range s.MockStates {
 					if !slices.Contains(states, m) {
 						states = append(states, m)
@@ -93,6 +100,7 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 				}
 			}
 			fmt.Fprintf(&b, "\n## Stories\n\n%s\n", schema.StoriesSection(units))
+			shared.write(&b)
 			b.WriteString(blocks.String())
 		}
 		if e.Role != RolePart && outOfScope != "" {
@@ -104,6 +112,41 @@ func BuildVerifyTickets(plan VerifyPlan, spec, specPath string) ([]VerifyTicket,
 		return nil, errors.Join(errs...)
 	}
 	return out, nil
+}
+
+const verificationBlocksHeading = "## Verification blocks"
+
+// sharedBlocks holds one ticket's group blocks, so each is printed once however
+// many of its stories the ticket holds: part agents load the whole body.
+type sharedBlocks []sharedBlock
+
+type sharedBlock struct {
+	text    string
+	stories []string
+}
+
+// add records that story is covered by the block and returns the block's
+// 1-based number in this ticket.
+func (bs *sharedBlocks) add(text, story string) int {
+	i := slices.IndexFunc(*bs, func(b sharedBlock) bool { return b.text == text })
+	if i < 0 {
+		i = len(*bs)
+		*bs = append(*bs, sharedBlock{text: text})
+	}
+	(*bs)[i].stories = append((*bs)[i].stories, story)
+	return i + 1
+}
+
+func (bs sharedBlocks) write(w *strings.Builder) {
+	if len(bs) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "\n%s\n", verificationBlocksHeading)
+	for i, b := range bs {
+		heading, _, _ := strings.Cut(b.text, "\n")
+		fmt.Fprintf(w, "\n### Block %d: %s\n\nCovers: %s\n\n%s\n",
+			i+1, EscapePlaceholders(strings.Trim(heading, "# \t")), strings.Join(b.stories, ", "), fence(b.text))
+	}
 }
 
 // isVerifySlug reports whether slug is one of the rows verify-plan owns.

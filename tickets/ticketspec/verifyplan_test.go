@@ -219,8 +219,32 @@ func TestVerifyBodies_GroupHeadingGivesWholeBlock(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, body)
 		}
 	}
-	if strings.Contains(strings.SplitN(body, "## Story 4", 2)[0], "check c") {
-		t.Errorf("next group leaked into story 1:\n%s", body)
+	alpha, _, _ := strings.Cut(body, "### Block 2")
+	if strings.Contains(alpha, "check c") {
+		t.Errorf("next group leaked into block 1:\n%s", body)
+	}
+}
+
+func TestVerifyBodies_SharedBlockPrintsOnce(t *testing.T) {
+	t.Parallel()
+	body, err := buildBody(t, groupedSpec, 1, 3, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, once := range []string{"## Verification blocks\n", "- check a", "- check c"} {
+		if n := strings.Count(body, once); n != 1 {
+			t.Errorf("%q appears %d times, want 1:\n%s", once, n, body)
+		}
+	}
+	for _, want := range []string{
+		"### Block 1: Alpha (stories 1 to 3)\n\nCovers: Story 1, Story 3\n",
+		"### Block 2: Beta (stories 4 to 4)\n\nCovers: Story 4\n",
+		"Three\n```\n\nVerification: Block 1 in `## Verification blocks`.\n",
+		"Four\n```\n\nVerification: Block 2 in `## Verification blocks`.\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q in:\n%s", want, body)
+		}
 	}
 }
 
@@ -258,6 +282,21 @@ func TestVerifyBodies_NumberedItemBeatsGroup(t *testing.T) {
 	}
 	if !strings.Contains(body, "numbered two") || strings.Contains(body, "check a") {
 		t.Errorf("numbered item should win:\n%s", body)
+	}
+	_, own, _ := strings.Cut(body, "## Story 2")
+	if !strings.Contains(own, "numbered two") || strings.Contains(body, "## Verification blocks") {
+		t.Errorf("numbered item should stay under its story:\n%s", body)
+	}
+}
+
+func TestVerifyBodies_LastBlockStopsBeforeMockStates(t *testing.T) {
+	t.Parallel()
+	body, err := buildBody(t, groupedSpec+"\n**Mock states**\n\n- m1\n", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(body, "- check c\n```") || strings.Contains(body, "**Mock states**") {
+		t.Errorf("last block runs into the Mock states list:\n%s", body)
 	}
 }
 

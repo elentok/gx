@@ -45,8 +45,13 @@ This is the one definition of a part's body format. gx-to-tickets and the collec
 - `Round: N` and `Role: part`, one per line, at the top.
 - The resolved spec path.
 - The fixture scenario to start.
-- Per story: its spec number, its text and its Verification entry, both word for word, and its token
-  estimate.
+- Per story: its spec number, its text word for word, and its token estimate.
+- Each story's Verification entry, word for word. A numbered item of the spec's Verification section
+  goes under its story. Otherwise the entry is the shared block of the `(stories A to B)` heading
+  that holds the story. A block ends before the next such heading or the `**Mock states**` list.
+- Each shared block appears once, in `## Verification blocks`, under `### Block <k>: <heading>` with
+  a `Covers:` line listing the stories of this part that it covers. A covered story says
+  `Verification: Block <k>` instead of repeating it.
 - Per Mock states line of the spec's Verification section: the line word for word (mock path, state,
   width, scenario, parts), and its estimate from `gx tickets verify-plan --table`.
 - A next-round part also adds, per story, the finding and the fix ticket it rechecks.
@@ -90,7 +95,8 @@ Do not read the spec. A collect ticket checks nothing itself, except the checks 
 
 **Next-round part.** Before you check anything, read the diff of the fix tickets in its
 `blocked_by`. Add any other passed story whose code the diff changed: copy its text and Verification
-entry from the spec into your ticket's story list, in the format above.
+entry from the spec into your ticket, in the format above. When its shared block is already in
+`## Verification blocks`, only add the story to that block's `Covers:` line.
 
 **Lone.** The spec is `docs/specs/<epic-slug>.md`, then `<epic-dir>/spec.md`. Read only its User
 Stories and Verification sections. Read them in full. Never cut the output with `head`, `tail` or a

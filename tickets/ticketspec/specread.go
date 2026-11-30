@@ -105,16 +105,20 @@ func groupHeadingHolds(l string, n int) (heading, holds bool) {
 	return true, false
 }
 
+// mockStatesMarker starts the line that opens the Mock states list.
+const mockStatesMarker = "**Mock states**"
+
 // SpecGroupBlock returns the block of the group heading whose `(stories A to
 // B[, C to D ...])` ranges hold n, word for word: the heading and everything
-// up to the next group heading. A group heading is a line outside any list
-// that ends in the ranges; list lines and indented lines never count.
+// up to the next group heading or the Mock states list. A group heading is a
+// line outside any list that ends in the ranges; list lines and indented lines
+// never count.
 func SpecGroupBlock(section string, n int) (string, bool) {
 	lines := strings.Split(section, "\n")
 	start := -1
 	for i, l := range lines {
 		heading, holds := groupHeadingHolds(l, n)
-		if start >= 0 && heading {
+		if start >= 0 && (heading || strings.HasPrefix(l, mockStatesMarker)) {
 			return strings.TrimRight(strings.Join(lines[start:i], "\n"), "\n"), true
 		}
 		if holds && start < 0 {
@@ -143,7 +147,7 @@ func SpecMockLine(section, state string) (string, bool) {
 	inList := false
 	for i := 0; i < len(lines); i++ {
 		l := lines[i]
-		if strings.HasPrefix(l, "**Mock states**") {
+		if strings.HasPrefix(l, mockStatesMarker) {
 			inList = true
 			continue
 		}
