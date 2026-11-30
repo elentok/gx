@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/syshealth"
 )
 
@@ -25,7 +25,7 @@ type Machine struct {
 
 // SampleMachine reads the real machine. tmp is where gxfb-* fixture dirs live.
 func SampleMachine(tmp string, env []string) Machine {
-	m := Machine{Load: brief.SystemLoad()}
+	m := Machine{Load: machine.SystemLoad()}
 	ps := exec.Command("ps", "-axo", "pcpu=,comm=")
 	ps.Env = env
 	if out, err := ps.Output(); err == nil {

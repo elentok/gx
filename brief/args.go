@@ -5,6 +5,20 @@ import (
 	"strings"
 )
 
+// baseOnly reports a run of the base's own files.
+func (o Options) baseOnly() bool { return o.BaseRef != "" && !o.Against }
+
+// baseArgs are the flags that repeat a run on the same base.
+func (o Options) baseArgs() []string {
+	switch {
+	case o.BaseRef == "":
+		return nil
+	case o.Against:
+		return []string{"--against", o.BaseRef}
+	}
+	return []string{"--base", o.BaseRef}
+}
+
 // splitArgs separates the flags brief may rewrite from the "-args" tail, which
 // belongs to the test binary and passes through untouched. The tail keeps its
 // "-args" marker.

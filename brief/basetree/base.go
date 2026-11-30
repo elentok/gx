@@ -1,4 +1,5 @@
-package brief
+// Package basetree checks out the base of a branch into a throwaway worktree.
+package basetree
 
 import (
 	"errors"
@@ -22,20 +23,6 @@ type Base struct {
 	Tests []string
 	// Remove deletes the checkout.
 	Remove func() error
-}
-
-// baseOnly reports a run of the base's own files.
-func (o Options) baseOnly() bool { return o.BaseRef != "" && !o.Against }
-
-// baseArgs are the flags that repeat a run on the same base.
-func (o Options) baseArgs() []string {
-	switch {
-	case o.BaseRef == "":
-		return nil
-	case o.Against:
-		return []string{"--against", o.BaseRef}
-	}
-	return []string{"--base", o.BaseRef}
 }
 
 // AddBase checks out `git merge-base ref HEAD` of dir's repo into a new temp

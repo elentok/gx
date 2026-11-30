@@ -1,4 +1,6 @@
-package brief
+// Package conflicts reports the merge conflicts and leftover conflict markers
+// of a checkout, with brief's exit codes.
+package conflicts
 
 import (
 	"bufio"
@@ -8,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/git"
 )
 
@@ -16,17 +19,17 @@ import (
 func Conflicts(dir string, w io.Writer) int {
 	top, err := gitOut(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return cantRun(w, "not a git repository")
+		return brief.CantRun(w, "not a git repository")
 	}
 	files, err := gitOut(top, "diff", "--name-only", "--diff-filter=U")
 	if err != nil {
-		return cantRun(w, err.Error())
+		return brief.CantRun(w, err.Error())
 	}
 	op := inProgressOp(top)
 	unmerged := strings.Fields(files)
 	if len(unmerged) == 0 {
 		fmt.Fprintf(w, "no conflicts (%s)\n", op)
-		return ExitPass
+		return brief.ExitPass
 	}
 	fmt.Fprintf(w, "%d unmerged file(s) (%s)\n", len(unmerged), op)
 	for _, f := range unmerged {
@@ -40,7 +43,7 @@ func Conflicts(dir string, w io.Writer) int {
 			fmt.Fprintf(w, "  %s\n", m)
 		}
 	}
-	return ExitFail
+	return brief.ExitFail
 }
 
 // CheckConflictMarkers lists the conflict marker lines left in tracked files,
@@ -49,17 +52,17 @@ func Conflicts(dir string, w io.Writer) int {
 func CheckConflictMarkers(dir string, w io.Writer) int {
 	top, err := gitOut(dir, "rev-parse", "--show-toplevel")
 	if err != nil {
-		return cantRun(w, "not a git repository")
+		return brief.CantRun(w, "not a git repository")
 	}
 	// git grep exits 1 when nothing matches.
 	out, _, err := git.RunWith(top, git.NonInteractiveEnv(), git.RunOptions{AllowExit: map[int]bool{1: true}},
 		"grep", "--no-color", "--no-column", "-I", "-n", "-z", "-E", `^(<{7}|\|{7}|={7}|>{7})( |$)`)
 	if err != nil {
-		return cantRun(w, err.Error())
+		return brief.CantRun(w, err.Error())
 	}
 	if out == "" {
 		fmt.Fprintln(w, "no conflict markers in tracked files")
-		return ExitPass
+		return brief.ExitPass
 	}
 	var files []string
 	marks := map[string][]string{}
@@ -68,7 +71,7 @@ func CheckConflictMarkers(dir string, w io.Writer) int {
 		// <path> NUL <line number> NUL <text>
 		parts := strings.SplitN(match, "\x00", 3)
 		if len(parts) != 3 {
-			return cantRun(w, fmt.Sprintf("unexpected git grep line %q", match))
+			return brief.CantRun(w, fmt.Sprintf("unexpected git grep line %q", match))
 		}
 		f := parts[0]
 		if marks[f] == nil {
@@ -80,7 +83,7 @@ func CheckConflictMarkers(dir string, w io.Writer) int {
 	for _, f := range files {
 		fmt.Fprintf(w, "%s (%d): %s\n", f, len(marks[f]), strings.Join(marks[f], " "))
 	}
-	return ExitFail
+	return brief.ExitFail
 }
 
 func gitOut(dir string, args ...string) (string, error) {

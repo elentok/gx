@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/gocachegate"
@@ -186,8 +187,9 @@ type Options struct {
 	// Attempt is the number of this try on this tree; zero means compute it
 	// from the index.
 	Attempt int
-	// Sample reads the machine load and process count; nil means SystemSample.
-	Sample SampleFunc
+	// Sample reads the machine load and process count; nil means
+	// machine.SystemSample.
+	Sample machine.SampleFunc
 	// BaseRef is the --base or --against ref of a run in a base checkout, empty
 	// otherwise.
 	BaseRef string
@@ -322,7 +324,7 @@ func Run(tool Tool, o Options) int {
 func RunOutcome(tool Tool, o Options) (int, Outcome) {
 	var logPath string
 	fail := func(msg string) (int, Outcome) {
-		return cantRun(o.Out, msg), Outcome{LogPath: logPath, Err: msg}
+		return CantRun(o.Out, msg), Outcome{LogPath: logPath, Err: msg}
 	}
 	select {
 	case <-o.Stop:
@@ -365,7 +367,7 @@ func RunOutcome(tool Tool, o Options) (int, Outcome) {
 
 	sample := o.Sample
 	if sample == nil {
-		sample = SystemSample
+		sample = machine.SystemSample
 	}
 	indexPath := filepath.Join(logDir, "index.jsonl")
 	attempt := o.Attempt
@@ -686,7 +688,8 @@ func runFilter(tool Tool, args []string) string {
 	return ""
 }
 
-func cantRun(w io.Writer, msg string) int {
+// CantRun prints why a command could not run and returns ExitCantRun.
+func CantRun(w io.Writer, msg string) int {
 	fmt.Fprintln(w, cantRunLine(msg))
 	return ExitCantRun
 }

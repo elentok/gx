@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
 )
@@ -39,7 +39,7 @@ func StartFailureState(root, id string) string {
 		b.WriteString(agentDirState(filepath.Dir(path)))
 		return nil
 	})
-	sample := brief.SystemSample()
+	sample := machine.SystemSample()
 	fmt.Fprintf(&b, "\nagent dirs found: %d; user processes: %d; load: %.2f", dirs, sample.Procs, sample.Load)
 	return b.String()
 }

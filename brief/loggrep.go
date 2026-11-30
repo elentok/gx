@@ -24,7 +24,7 @@ func LogGrep(dataDir, logPath, text string, w io.Writer) int {
 	if logPath == "" {
 		entries, err := ReadIndex(dataDir)
 		if err != nil {
-			return cantRun(w, err.Error())
+			return CantRun(w, err.Error())
 		}
 		for _, e := range slices.Backward(entries) {
 			if e.Exit != 0 && e.Tool == (GoTest{}).Name() {
@@ -33,12 +33,12 @@ func LogGrep(dataDir, logPath, text string, w io.Writer) int {
 			}
 		}
 		if logPath == "" {
-			return cantRun(w, "no failed go-test run in the index")
+			return CantRun(w, "no failed go-test run in the index")
 		}
 	}
 	data, err := os.ReadFile(logPath)
 	if err != nil {
-		return cantRun(w, err.Error())
+		return CantRun(w, err.Error())
 	}
 	var lines []logLine
 	if IsCheckLog(data) {

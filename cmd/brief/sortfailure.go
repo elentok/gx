@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/basetree"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -151,8 +152,8 @@ func sortFailure(d Deps, o brief.Options, test, ref string, out io.Writer) int {
 		}
 		ref = repo.Trunk
 	}
-	checkout, err := brief.AddBase(o.Dir, ref, false)
-	if errors.Is(err, brief.ErrDirNotOnBase) {
+	checkout, err := basetree.AddBase(o.Dir, ref, false)
+	if errors.Is(err, basetree.ErrDirNotOnBase) {
 		return verdict("not on base", branch.failLog)
 	}
 	if err != nil {

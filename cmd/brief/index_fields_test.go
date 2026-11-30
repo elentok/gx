@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 )
@@ -64,8 +65,8 @@ func TestBrief_IndexSignatureAndMachineSample(t *testing.T) {
 	testutil.WriteFile(t, dir, "go.mod", "module example.com/tiny\n\ngo 1.21\n")
 	testutil.WriteFile(t, dir, "a_test.go", "package tiny\n\nimport \"testing\"\n\nfunc TestBad(t *testing.T) { t.Fatal(\"boom: "+strings.Repeat("x", 400)+"\") }\n")
 	calls := 0
-	samples := []brief.Sample{{Load: 1.5, Procs: 100}, {Load: 2.5, Procs: 120}}
-	fake := func() brief.Sample { calls++; return samples[min(calls-1, 1)] }
+	samples := []machine.Sample{{Load: 1.5, Procs: 100}, {Load: 2.5, Procs: 120}}
+	fake := func() machine.Sample { calls++; return samples[min(calls-1, 1)] }
 
 	if _, code := runBriefSampled(t, fake, dir, "go-test", "./..."); code != 1 {
 		t.Fatalf("exit %d, want 1", code)

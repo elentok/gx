@@ -13,6 +13,7 @@ import (
 	"syscall"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/basetree"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -28,7 +29,7 @@ func runOnBase(d Deps, tool brief.Tool, o brief.Options, ref string, rep repeatO
 	stop, release := stopOnSignal(d.Signals)
 	defer release()
 
-	base, err := brief.AddBase(o.Dir, ref, o.Against)
+	base, err := basetree.AddBase(o.Dir, ref, o.Against)
 	if err != nil {
 		fmt.Fprintf(o.Out, "brief: %v\n", err)
 		return brief.ExitCantRun

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
@@ -28,7 +29,7 @@ func runBriefCmd(t *testing.T, cwd string, args ...string) (string, int) {
 }
 
 // runBriefSampled is runBriefCmd with the machine reader injected.
-func runBriefSampled(t *testing.T, sample brief.SampleFunc, cwd string, args ...string) (string, int) {
+func runBriefSampled(t *testing.T, sample machine.SampleFunc, cwd string, args ...string) (string, int) {
 	t.Helper()
 	var out bytes.Buffer
 	d := Deps{Sample: sample, Env: cmdbase.Env{Stdout: &out, Stderr: &out, Getwd: func() (string, error) { return cwd, nil }, Env: cmdtest.EnvFor(t)}}

@@ -15,6 +15,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/conflicts"
+	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/gocachegate"
 	"github.com/elentok/gx/selfbuild"
@@ -28,7 +30,7 @@ type Deps struct {
 	CacheGate gocachegate.Deps
 	// Sample reads load and process count for the index line; nil is the real
 	// machine.
-	Sample brief.SampleFunc
+	Sample machine.SampleFunc
 	// Delegation re-runs a gx checkout's own build; nil never does.
 	Delegation *selfbuild.Delegation
 	// Signals delivers the signals that interrupt a --base run, until the
@@ -319,10 +321,10 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		return briefUsageError(c, err.Error())
 	}
 	if args[0] == "conflicts" {
-		run := brief.Conflicts
+		run := conflicts.Conflicts
 		switch {
 		case slices.Equal(toolArgs, []string{"--check"}):
-			run = brief.CheckConflictMarkers
+			run = conflicts.CheckConflictMarkers
 		case len(toolArgs) > 0:
 			return briefUsageError(c, "conflicts takes only --check")
 		}

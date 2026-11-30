@@ -19,7 +19,7 @@ import (
 func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	entries, err := ReadIndex(dataDir)
 	if err != nil {
-		return cantRun(w, err.Error())
+		return CantRun(w, err.Error())
 	}
 	toolName := GoTest{}.Name()
 	if logPath == "" {
@@ -30,7 +30,7 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 			}
 		}
 		if logPath == "" {
-			return cantRun(w, "no failed brief run in the index")
+			return CantRun(w, "no failed brief run in the index")
 		}
 	} else {
 		for _, e := range entries {
@@ -41,11 +41,11 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	}
 	tool, ok := ToolByName(toolName)
 	if !ok {
-		return cantRun(w, fmt.Sprintf("unknown tool %q for %s", toolName, logPath))
+		return CantRun(w, fmt.Sprintf("unknown tool %q for %s", toolName, logPath))
 	}
 	out, err := os.ReadFile(logPath)
 	if err != nil {
-		return cantRun(w, err.Error())
+		return CantRun(w, err.Error())
 	}
 	var failures []Unit
 	if IsCheckLog(out) {
@@ -67,7 +67,7 @@ func Failures(dataDir, logPath, test string, byFile bool, w io.Writer) int {
 	if test != "" {
 		i := slices.IndexFunc(failures, func(u Unit) bool { return u.Name == test || u.String() == test })
 		if i < 0 {
-			return cantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
+			return CantRun(w, fmt.Sprintf("no failure named %q in %s", test, logPath))
 		}
 		failures = failures[i : i+1]
 	}

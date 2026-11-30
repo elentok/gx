@@ -1,4 +1,4 @@
-package brief
+package basetree
 
 import (
 	"errors"
