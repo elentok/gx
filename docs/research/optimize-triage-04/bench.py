@@ -1,7 +1,7 @@
 """Rubric calibration benchmark (gx:optimize-triage/04).
 
     python3 -B bench.py prepare              select rows and build frozen inputs
-    python3 -B bench.py run <claude|codex> <row,row,...|rest> [--retry]
+    python3 -B bench.py run <claude|codex|codex_medium> <row,row,...|rest> [--retry]
 
 A worker starts only from an explicit `run`. Each (harness, row) pair is claimed
 by creating its output file exclusively, so a second call never starts it again.
@@ -37,6 +37,9 @@ BANDS = ((0, 20), (20, 30), (30, 40), (40, 999))
 PER_BAND = 6
 CLAUDE = ("claude-sonnet-5-5", "medium")
 CODEX = ("gpt-6.2-sol", "low")
+# Second approved run: the Codex arm again, at medium effort, on the valid rows only.
+CODEX_EFFORT = {"codex": CODEX[1], "codex_medium": "medium"}
+BASE_ALREADY_FIXED = (677, 850)
 CLAUDE_STOP_USD = 12.0
 
 # The compact prompt of the paired benchmark. Two changes: every ticket gets an
@@ -224,11 +227,11 @@ def claude_command():
             "--max-budget-usd", "1.0"]
 
 
-def codex_command(row_dir, results, fid):
+def codex_command(row_dir, results, fid, effort):
     profile = ('permissions.bench.filesystem={":minimal"="read","/private/tmp"="none",'
                f'"/tmp"="none","{row_dir}"="read"}}')
     args = ["codex", "exec", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check",
-            "-m", CODEX[0], "-c", f'model_reasoning_effort="{CODEX[1]}"', "-c", profile,
+            "-m", CODEX[0], "-c", f'model_reasoning_effort="{effort}"', "-c", profile,
             "-c", 'default_permissions="bench"', "-c", 'approval_policy="never"',
             "-c", 'web_search="disabled"', "-c", "include_apps_instructions=false",
             "-c", "skills.include_instructions=false"]
@@ -266,7 +269,7 @@ def worker(harness, fid, retry):
         except FileExistsError:
             return f"{harness} {fid} already started, skipped"
     command = (claude_command() if harness == "claude"
-               else codex_command(row_dir, results, tag))
+               else codex_command(row_dir, results, tag, CODEX_EFFORT[harness]))
     began = time.monotonic()
     with handle, open(results / f"{tag}.stderr", "w") as err:
         try:
@@ -281,8 +284,10 @@ def worker(harness, fid, retry):
 
 
 def run(harness, which, retry):
-    assert harness in ("claude", "codex")
+    assert harness == "claude" or harness in CODEX_EFFORT
     rows = [r["followup"] for r in json.loads((BENCH / "rows.json").read_text())]
+    if harness == "codex_medium":
+        rows = [f for f in rows if f not in BASE_ALREADY_FIXED]
     if which == "rest":
         todo = [f for f in rows if not (BENCH / harness / f"{f}.jsonl").exists()]
     else:

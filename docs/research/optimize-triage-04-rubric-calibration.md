@@ -12,12 +12,27 @@ The pass bar: multiply each estimate by one ratio per harness (the median of wor
 | Claude | all 24 | 1.55 | 16/24 (67%) | 16/24 (67%) | 10/24 (42%) | 1.11 / 2.04 | 0.52 | Fail |
 | Codex | 22 valid | 2.05 | 10/22 (45%) | 8/22 (36%) | 6/22 (27%) | 1.52 / 3.73 | 0.55 | Fail |
 | Codex | all 24 | 2.50 | 9/24 (38%) | 6/24 (25%) | 6/24 (25%) | 1.56 / 3.99 | 0.50 | Fail |
+| Codex medium | 9 of 22, stopped | 1.90 | 5/9 (56%) | 3/9 (33%) | 4/9 (44%) | 1.12 / 2.52 | 0.69 | No verdict |
 
 - **Codex fails** on both row sets, by a wide margin.
 - **Claude depends on two rows.** The bases of follow-ups 677 and 850 already held the fix. The run plan says to use another follow-up in that case, so the 22 valid rows are the main result. I found this after the runs, and Claude's answers on those two rows were 7.7x and 18.9x off. Treat the pass as weak.
 - The margin is one row. 16 of 22 is the minimum pass.
 - With each size band weighted by its share of the 124 candidates, Claude has 73% within on 22 rows and 68% on all 24. Codex has 45% and 41%.
 - 4 of 22 Claude estimates and 5 of 22 Codex estimates are over 2x off after calibration.
+
+### Codex at medium effort (partial)
+
+A second approved run repeated the Codex arm with `model_reasoning_effort="medium"` on the 22 valid rows. The prompt, snapshots and sandbox were the same. I stopped it after 9 rows, because the projected use was over the 4.5% stop line. **There is no pass or fail result for medium effort.**
+
+| Same 9 rows | Ratio | Within, calibrated | Leave-one-out | Within, raw | p25 / p75 | Correlation | Over 2x off |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Codex medium | 1.90 | 5/9 | 3/9 | 4/9 | 1.12 / 2.52 | 0.69 | 3/9 |
+| Codex low | 1.97 | 4/9 | 4/9 | 3/9 | 1.39 / 3.78 | 0.56 | 2/9 |
+| Claude | 1.18 | 6/9 | 4/9 | 5/9 | 0.79 / 1.51 | 0.77 | 1/9 |
+
+- The 9 rows are not a fair sample. 6 are under 20K, 2 are 20K to 30K and 1 is 40K or more. None is 30K to 40K.
+- 9 rows cannot tell low and medium apart. One row moves a share by 11 points.
+- To pass on 22 rows, at least 11 of the 13 missing rows would need to be within the bar, if the ratio stayed at 1.90.
 
 ### Compared with the saved November 26 estimates
 
@@ -50,6 +65,13 @@ Claude's ratio is not flat. In the smallest band the estimate is often higher th
 | Claude | 28 s | 32K | 111K | 3.7K |
 | Codex | 33 s | 31K | 88K | 1.0K |
 
+On the 9 rows that ran at both efforts, the medians were these.
+
+| Codex effort | Time | New input | Cached input | Output |
+| --- | --- | --- | --- | --- |
+| low | 29 s | 32K | 66K | 0.8K |
+| medium | 40 s | 50K | 114K | 1.4K |
+
 ## Method
 
 - **Rows.** 124 follow-ups of the November 26 Triage (`20261126T075537-6e5fd7`) have a saved estimate and a finished ticket. I took 6 per size band, evenly spaced after sorting by estimate. The choice did not use the real work.
@@ -66,40 +88,41 @@ Claude's ratio is not flat. In the smallest band the estimate is often higher th
 
 ## Rows
 
-Ratio is work / estimate, before calibration. Rows marked (x) had the fix in their base.
+Ratio is work / estimate, before calibration. Rows marked (x) had the fix in their base. A dash in the medium columns means no medium run.
 
-| Follow-up | Nov 26 estimate | Claude estimate | Codex estimate | Real work | Nov 26 ratio | Claude ratio | Codex ratio |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 779 | 5K | 8K | 2K | 15.7K | 3.15 | 1.97 | 7.87 |
-| 681 | 10K | 12K | 6K | 9.5K | 0.95 | 0.79 | 1.58 |
-| 846 | 10K | 25K | 10K | 13.9K | 1.39 | 0.56 | 1.39 |
-| 692 | 15K | 25K | 13K | 25.6K | 1.71 | 1.03 | 1.97 |
-| 749 | 15K | 35K | 28K | 23.6K | 1.57 | 0.67 | 0.84 |
-| 830 | 15K | 30K | 12K | 45.4K | 3.03 | 1.51 | 3.78 |
-| 734 | 20K | 35K | 44K | 51.6K | 2.58 | 1.47 | 1.17 |
-| 821 | 20K | 30K | 26K | 33.7K | 1.68 | 1.12 | 1.29 |
-| 667 | 25K | 30K | 26K | 32.6K | 1.30 | 1.09 | 1.25 |
-| 736 | 25K | 35K | 12K | 42.6K | 1.71 | 1.22 | 3.55 |
-| 805 | 25K | 35K | 16K | 61.7K | 2.47 | 1.76 | 3.85 |
-| 835 | 25K | 45K | 46K | 90.8K | 3.63 | 2.02 | 1.97 |
-| 677 (x) | 30K | 5K | 2K | 38.7K | 1.29 | 7.74 | 19.35 |
-| 707 | 30K | 40K | 25K | 48K | 1.60 | 1.20 | 1.92 |
-| 803 | 30K | 35K | 18K | 105.1K | 3.50 | 3.00 | 5.84 |
-| 668 | 35K | 40K | 16K | 70.4K | 2.01 | 1.76 | 4.40 |
-| 773 | 35K | 45K | 30K | 97.3K | 2.78 | 2.16 | 3.24 |
-| 840 | 35K | 50K | 34K | 104.5K | 2.99 | 2.09 | 3.07 |
-| 685 | 40K | 35K | 22K | 110.2K | 2.76 | 3.15 | 5.01 |
-| 731 | 40K | 45K | 30K | 86K | 2.15 | 1.91 | 2.87 |
-| 760 | 40K | 45K | 48K | 71.8K | 1.80 | 1.60 | 1.50 |
-| 850 (x) | 40K | 5K | 12K | 94.3K | 2.36 | 18.86 | 7.86 |
-| 806 | 45K | 45K | 25K | 53.2K | 1.18 | 1.18 | 2.13 |
-| 752 | 70K | 90K | 58K | 96.7K | 1.38 | 1.07 | 1.67 |
+| Follow-up | Nov 26 estimate | Claude estimate | Codex estimate | Real work | Nov 26 ratio | Claude ratio | Codex ratio | Codex medium estimate | Codex medium ratio |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 779 | 5K | 8K | 2K | 15.7K | 3.15 | 1.97 | 7.87 | 3K | 5.25 |
+| 681 | 10K | 12K | 6K | 9.5K | 0.95 | 0.79 | 1.58 | 5K | 1.90 |
+| 846 | 10K | 25K | 10K | 13.9K | 1.39 | 0.56 | 1.39 | 18K | 0.77 |
+| 692 | 15K | 25K | 13K | 25.6K | 1.71 | 1.03 | 1.97 | 12K | 2.14 |
+| 749 | 15K | 35K | 28K | 23.6K | 1.57 | 0.67 | 0.84 | 28K | 0.84 |
+| 830 | 15K | 30K | 12K | 45.4K | 3.03 | 1.51 | 3.78 | 18K | 2.52 |
+| 734 | 20K | 35K | 44K | 51.6K | 2.58 | 1.47 | 1.17 | 46K | 1.12 |
+| 821 | 20K | 30K | 26K | 33.7K | 1.68 | 1.12 | 1.29 | - | - |
+| 667 | 25K | 30K | 26K | 32.6K | 1.30 | 1.09 | 1.25 | - | - |
+| 736 | 25K | 35K | 12K | 42.6K | 1.71 | 1.22 | 3.55 | - | - |
+| 805 | 25K | 35K | 16K | 61.7K | 2.47 | 1.76 | 3.85 | 22K | 2.80 |
+| 835 | 25K | 45K | 46K | 90.8K | 3.63 | 2.02 | 1.97 | - | - |
+| 677 (x) | 30K | 5K | 2K | 38.7K | 1.29 | 7.74 | 19.35 | - | - |
+| 707 | 30K | 40K | 25K | 48K | 1.60 | 1.20 | 1.92 | - | - |
+| 803 | 30K | 35K | 18K | 105.1K | 3.50 | 3.00 | 5.84 | - | - |
+| 668 | 35K | 40K | 16K | 70.4K | 2.01 | 1.76 | 4.40 | - | - |
+| 773 | 35K | 45K | 30K | 97.3K | 2.78 | 2.16 | 3.24 | - | - |
+| 840 | 35K | 50K | 34K | 104.5K | 2.99 | 2.09 | 3.07 | - | - |
+| 685 | 40K | 35K | 22K | 110.2K | 2.76 | 3.15 | 5.01 | - | - |
+| 731 | 40K | 45K | 30K | 86K | 2.15 | 1.91 | 2.87 | - | - |
+| 760 | 40K | 45K | 48K | 71.8K | 1.80 | 1.60 | 1.50 | - | - |
+| 850 (x) | 40K | 5K | 12K | 94.3K | 2.36 | 18.86 | 7.86 | - | - |
+| 806 | 45K | 45K | 25K | 53.2K | 1.18 | 1.18 | 2.13 | 38K | 1.40 |
+| 752 | 70K | 90K | 58K | 96.7K | 1.38 | 1.07 | 1.67 | - | - |
 
 ## Spend
 
 - **Claude.** $4.25 at list price, for 24 workers ($4.24) and one probe ($0.01). The plan expected about $8.
 - **Codex.** The weekly limit went from 30% to 35% used, with 24 workers and two probes. No other Codex session ran during the workers. The plan expected 5% to 6%. `gx usage summary` still showed an older 26%.
 - **Check after 3 workers per harness.** The projections were about $3.2 and at most about 8%, both under the stop limits.
+- **Codex medium.** The weekly limit went from 35% to 37% used for 9 workers, with no other Codex session. The plan expected about 3% for 22. The reading is in whole percents, so the direct projection of about 4.9% is rough (about 2.5% to 7%). Medium used about 1.9 times the tokens of low on the same rows. From the low run's use, that projects to about 7% to 9%. No Claude workers ran.
 
 ## Faults and limits
 
@@ -107,9 +130,11 @@ Faults:
 
 - Rows 677 and 850 had the fix in their base. For 677, `c7b5cf64d` had already brought the package under its line limit. For 850, `b6eed3abd` and later work had already covered the Triage page link in the e2e flows. I did not replace them, because that needed more than the 48 approved workers.
 - I checked base code by hand only where a worker answered `fixed`. The other rows rely on the commit check. In row 736 Codex also answered `fixed`, but the base lacks the ticket's change, so the row stays.
-- All 48 workers returned structured output on the first try. There were no retries.
+- All 48 workers of the first run returned structured output on the first try. There were no retries.
 - The first Codex probe blocked its own working folder. The profile was fixed before the workers ran.
 - One Codex command in row 850 tried to list a `git` binary and the sandbox refused it. The command still exited normally.
+
+- The medium run stopped at 9 of 22 rows for its usage limit. All 9 returned structured output on the first try, and no sandbox refusal or outside path appeared.
 
 Limits:
 
@@ -144,7 +169,7 @@ From saved data only, no new runs. "Work" is peak context minus start-up prefix,
 Scripts and per-row numbers are in `docs/research/optimize-triage-04/`.
 
 - `est.py` and `join.py` join saved estimates to finished tickets.
-- `bench.py` builds the frozen inputs and runs the workers.
+- `bench.py` builds the frozen inputs and runs the workers. `codex_medium` is the medium effort run.
 - `analyze.py` prints the usage and the statistics, and writes `rows.csv`.
 
 Raw replies stay local in `/private/tmp/gx-rubric-calib`.

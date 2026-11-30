@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 BENCH = Path("/private/tmp/gx-rubric-calib")
-HARNESSES = ("claude", "codex")
+HARNESSES = ("claude", "codex", "codex_medium")
 BANDS = ("0-20K", "20-30K", "30-40K", "40-999K")
 # Follow-ups in each band of the 124 the sample came from.
 POPULATION = dict(zip(BANDS, (47, 28, 20, 29)))
