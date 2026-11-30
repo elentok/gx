@@ -33,7 +33,7 @@ test("one no-data group nulls the whole day and the card is partial", () => {
     [1000, null, 2000],
     [5, null, 0],
   ])
-  expect(props.headline).toBe("3K")
+  expect(props.headline).toBe("3.01K")
   expect(props.partial).toBe(true)
 })
 
@@ -57,10 +57,10 @@ test("sources dim rebuilt and stamp days and note them; live and missing stay pl
     ["ticket stamps only"],
     undefined,
   ])
-  expect(props.small).toBe("0/day · stamps")
+  expect(props.small).toBe("0.00/day · stamps")
 })
 
-test("the harness split sums per day and is omitted when both are zero", () => {
+test("each day has a total, and the harness split is omitted when both are zero", () => {
   const cost = {
     groups: [
       {
@@ -76,10 +76,11 @@ test("the harness split sums per day and is omitted when both are zero", () => {
   const props = tokens(statsOf(cost, ["a", "b"]))
   expect(props.extraRows).toEqual([
     [
-      { label: "Claude", value: "700" },
-      { label: "Codex", value: "300" },
+      { label: "Total", value: "1.00" },
+      { label: "Claude", value: "700.00" },
+      { label: "Codex", value: "300.00" },
     ],
-    undefined,
+    [{ label: "Total", value: "0.00" }],
   ])
   expect(props.partial).toBe(true)
 })
