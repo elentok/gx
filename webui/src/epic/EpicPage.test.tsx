@@ -816,11 +816,16 @@ test.each([
   },
 )
 
-test("a finished epic has no fold row", async () => {
-  live(doneRun("01", "02", "03", "04", "05"))
+test("a finished epic shows every card, with no fold row and no Not started line", async () => {
+  live([
+    ...doneRun("01", "02", "03", "04", "05"),
+    doneTk("06", { rendered_status: "cancelled" }),
+    ...["06a", "06b", "06c", "06d"].map((id) => doneTk(id, { parent: "gx:blog/06" })),
+  ])
   await cardOf("03")
   expect(screen.queryByRole("button", { name: /more tickets/ })).toBeNull()
-  expect(shownIds()).toEqual(["01", "02", "03", "04", "05"])
+  expect(document.querySelector('[data-mock-part="not-started-line"]')).toBeNull()
+  expect(shownIds()).toEqual(["01", "02", "03", "04", "05", "06", "06a", "06b", "06c", "06d"])
 })
 
 test("a live update keeps an open fold open, with the same button", async () => {
