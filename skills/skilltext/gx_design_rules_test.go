@@ -229,7 +229,6 @@ func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
 		"From the third draft on",
 		"## Self-decided design questions",
 		"disagree with, or one that changes user\n  stories or scope",
-		"needs research or a prototype becomes an open",
 		"then stop\n     without a redraft",
 		"Set `--design-step spec` only after the draft is written",
 	} {
@@ -242,6 +241,26 @@ func TestGxDesignSpecStepGrillsInPlace(t *testing.T) {
 			t.Errorf("gx-design/SKILL.md still has %q", banned)
 		}
 	}
+}
+
+func TestGxDesignProbeTicketType(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "**Research or prototype.**", "A spec never carries open design questions")
+	requirePhrases(t, "gx-design step 4", step,
+		"needs research or a prototype becomes an open probe map ticket",
+		"never a `grilling` one",
+		"`research` or `prototype`",
+		"[Ticket Types](../gx-wayfinder/SKILL.md#ticket-types)",
+		"`wayfinder:<type>` label",
+	)
+
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	types := sectionAfter(t, wayfinder, "## Ticket Types", "## Fog of war")
+	requirePhrases(t, "gx-wayfinder Research", sectionAfter(t, types, "- **Research**", "- **Prototype**"),
+		"unattended probes and measurements")
+	requirePhrases(t, "gx-wayfinder Ticket Types", types,
+		"real-run probe is `research` when the agent can answer it alone",
+		"`prototype` when the person must react to an artifact")
 }
 
 func TestGxDesignSecondReview(t *testing.T) {

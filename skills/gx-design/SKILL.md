@@ -220,9 +220,11 @@ the ticket title during `resolve-tickets`.
      in a `## Self-decided design questions` section of the spec: the question, the choice and
      the reason.
    - **Research or prototype.** Only a question that needs research or a prototype becomes an open
-     `grilling` map ticket. File it after the rest of its batch is grilled and recorded, then stop
-     without a redraft: the next run matches step 3 and resumes the map. Its probe ticket is filed
-     first, and the `grilling` ticket is blocked by it.
+     probe map ticket, never a `grilling` one. Choose `research` or `prototype` by gx-wayfinder
+     [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types), for both `--type` and the
+     `wayfinder:<type>` label. File it after the rest of its batch is grilled and recorded, then stop
+     without a redraft: the next run matches step 3 and resumes the map. The held question follows
+     [Sourced facts](../gx-grilling/SKILL.md#sourced-facts).
    - A spec never carries open design questions to the review.
    - Set `--design-step spec` only after the draft is written.
    - In a map with `initiative:`, after the spec is written follow "Item states" below. The
