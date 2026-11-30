@@ -133,6 +133,18 @@ func TestChatQuestionPush_PermissionCardPushesOncePerBlock(t *testing.T) {
 	servertest.WaitFor(t, 10*time.Second, "the second block's push", func() bool { return r.posted() == 2 })
 }
 
+func TestChatQuestionPush_SameScreenQuestionPushesAgainInANewBlock(t *testing.T) {
+	t.Parallel()
+	r := startPushRig(t, nil, nil)
+	rows := agentfake.AskDialogRows("Which color?", "red", "blue")
+	r.blockOn(t, colorDialogTitle, rows)
+	r.waitQuestion(t)
+	r.f.keys(t, "esc")
+	r.f.waitIdle(t)
+	r.blockOn(t, colorDialogTitle, rows)
+	servertest.WaitFor(t, 10*time.Second, "the second block's push", func() bool { return r.posted() == 2 })
+}
+
 // The hook registers the question before the session reports Blocked, and the
 // push must not wait for that report.
 func TestChatQuestionPush_HeldDialogPushesWhenItRegisters(t *testing.T) {

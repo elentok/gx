@@ -100,7 +100,8 @@ func (mg *Manager) NoteFailure(id string) {
 	if res.Refused || err != nil {
 		return
 	}
-	f := mg.SessionInfo(m).Failure
+	// Not SessionInfo: every chat poll runs this, and the rest of it costs CPU.
+	f := mg.chat.Failure(m.ChatMeta())
 	kind := ""
 	if f != nil {
 		kind = f.Kind
@@ -227,10 +228,11 @@ func (mg *Manager) NoteQuestionCards(id string) {
 		if card.Source != wire.CardSourceClaudeDialog && card.Source != wire.CardSourceCodex && card.Source != wire.CardSourcePermission {
 			continue
 		}
-		// The permission id holds the turn, which an empty snapshot leaves at
-		// zero, so the block's own start time tells two blocks of one dialog apart.
+		// Permission and screen-read ids hold the turn, which an empty snapshot
+		// leaves at zero, so the block's own start time tells two blocks of one
+		// dialog apart.
 		key := fmt.Sprintf("chat-question:%s:%s:%s", id, card.Source, card.ID)
-		if card.Source == wire.CardSourcePermission {
+		if card.Source == wire.CardSourcePermission || card.Fallback {
 			key += fmt.Sprintf(":%d", m.BlockedAt.UnixNano())
 		}
 		// A mark that cannot be taken sends nothing: a message may be lost, never doubled.
