@@ -322,6 +322,55 @@ func TestRunTicketsSection_TableOnOtherTypeUnchecked(t *testing.T) {
 	}
 }
 
+func TestTicketsSection_FlagAsContent(t *testing.T) {
+	t.Parallel()
+	for value, wantHelp := range map[string]bool{
+		"-h": true, "--help": true, "--clear": false, "--append": false, "--json": false,
+	} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+			_, issuesDir := newAddEpic(t)
+			path := filepath.Join(issuesDir, "01-a.md")
+			cmdtest.WriteTicket(t, path, "01", "open", "implement")
+			before, _ := os.ReadFile(path)
+
+			out, err := runIn(t, issuesDir, "tickets", "section", path, "Notes", value)
+			if wantHelp {
+				if err != nil || !strings.Contains(out, "Usage:") {
+					t.Errorf("err = %v, out = %q, want help", err, out)
+				}
+			} else if err == nil || !strings.Contains(err.Error(), "stdin") {
+				t.Errorf("err = %v, want a refusal naming stdin", err)
+			}
+			if after, _ := os.ReadFile(path); string(after) != string(before) {
+				t.Errorf("ticket changed:\n%s", after)
+			}
+
+			d := testDeps(t, nil, nil, nil)
+			d.Stdin = strings.NewReader(value)
+			if err := execute(t, []string{"tickets", "section", path, "Notes", "-"}, d); err != nil {
+				t.Fatalf("stdin write: %v", err)
+			}
+			if after, _ := os.ReadFile(path); !strings.Contains(string(after), "## Notes\n\n"+value+"\n") {
+				t.Errorf("stdin content not written:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestTicketsSection_ListContentWrites(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	path := filepath.Join(issuesDir, "01-a.md")
+	cmdtest.WriteTicket(t, path, "01", "open", "implement")
+	if _, err := runIn(t, issuesDir, "tickets", "section", path, "Notes", "- item"); err != nil {
+		t.Fatalf("section: %v", err)
+	}
+	if after, _ := os.ReadFile(path); !strings.Contains(string(after), "## Notes\n\n- item\n") {
+		t.Errorf("list not written:\n%s", after)
+	}
+}
+
 func TestRunTicketsSection_Append(t *testing.T) {
 	t.Parallel()
 	_, issuesDir := newAddEpic(t)

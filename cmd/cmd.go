@@ -214,7 +214,6 @@ func execute(args []string, d Deps) error {
 	}
 	root := newRootCmd(d)
 	root.SetArgs(args)
-	root.SetOut(d.Stdout)
 	root.SetErr(d.Stderr)
 	return root.Execute()
 }
@@ -302,5 +301,24 @@ Run without a command to open the status UI.`,
 		}
 	}
 
+	// The completion subcommands capture the output writer when they are
+	// created, so set it first.
+	root.SetOut(d.Stdout)
+	root.InitDefaultCompletionCmd()
+	refuseUnknownSubcommands(root)
+
 	return root
+}
+
+// refuseUnknownSubcommands makes every group under c that runs nothing fail on
+// an unknown subcommand. Cobra prints help and exits 0 for a non-runnable
+// command before it validates args, so the group needs a RunE too.
+func refuseUnknownSubcommands(c *cobra.Command) {
+	for _, sub := range c.Commands() {
+		refuseUnknownSubcommands(sub)
+	}
+	if c.HasSubCommands() && !c.Runnable() {
+		c.Args = cobra.NoArgs
+		c.RunE = func(c *cobra.Command, _ []string) error { return c.Help() }
+	}
 }

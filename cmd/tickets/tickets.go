@@ -126,12 +126,23 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 			"With --append, the content is added to the end of the section after a blank line (a missing section is created).\n" +
 			"To blank a section on purpose: gx tickets section --clear <addr> <heading>.",
 		Args: func(c *cobra.Command, args []string) error {
+			if len(args) == 3 {
+				switch args[2] {
+				case "-h", "--help":
+					return nil
+				case "--clear", "--append", "--json":
+					return fmt.Errorf("%s after the heading would be written as content: put flags before the address, or pass literal text through stdin (-)", args[2])
+				}
+			}
 			if sectionClear {
 				return cobra.ExactArgs(2)(c, args)
 			}
 			return cobra.RangeArgs(2, 3)(c, args)
 		},
 		RunE: func(c *cobra.Command, args []string) error {
+			if len(args) == 3 && (args[2] == "-h" || args[2] == "--help") {
+				return c.Help()
+			}
 			if len(args) == 2 && !sectionClear {
 				cwd, err := d.Getwd()
 				if err != nil {
