@@ -47,6 +47,18 @@ After you write or edit a flow, run `gx brief go-test ./playwrightguard` before 
 It checks the rules above (state read before an `expect`, flow budget) in seconds. A browser run
 takes 20-55 s, and `gx check` finds the same failures only at the end.
 
+## Red run of a flow
+
+The order of the steps is in `gx-implement` ("E2e work: one order"). This is the gx detail.
+
+- Run one flow with `gx brief -C webui playwright <file> <flow numbers>`. The run rebuilds a stale
+  `webui/dist` and the Go binaries, so a product edit needs no manual build.
+- For a test-only flow, break the line that produces what your new assertion reads: the label or
+  condition in `webui/src`, or the field the Go server sends. Do not break the flow or the fixture.
+- Check that the red run reaches the new steps. A failure at an earlier step shows nothing about
+  them. Break a later line, or one line per group of new steps.
+- After the restore, `git diff` shows no change to that line.
+
 ## Catalog layout
 
 `webui/e2e/CATALOG.md` is laid out for search:

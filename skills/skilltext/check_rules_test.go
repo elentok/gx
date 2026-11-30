@@ -32,7 +32,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
 		{"repeat-run forms", "gx-test-guidelines/SKILL.md", []string{
-			"## Repeat runs", "`-count=20`", "`--repeat 20`", "`--parallel M`", "at most 4", "`--repeat-each 20`", "new or changed flows", "shell loop",
+			"## Repeat runs", "`-count=20`", "`--repeat 20`", "`--parallel M`", "at most 4", "`--repeat-each 20`", "new or rewritten flows", "shell loop",
 		}},
 		{"repeat-run link in implement", "gx-implement/SKILL.md", []string{"](../gx-test-guidelines/SKILL.md#repeat-runs)"}},
 		{"repeat-run link in tdd", "gx-tdd/SKILL.md", []string{"](../gx-test-guidelines/SKILL.md#repeat-runs)"}},

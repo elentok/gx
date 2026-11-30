@@ -94,7 +94,7 @@ on the critical paths and complex logic instead of every edge case.
   next command runs in the wrong place. Run tests in a subshell, `(cd webui && pnpm exec vitest ...)`, or
   with absolute paths. Use the same worktree root for Bash and for Read/Edit paths.
 - **Time and concurrency tests run repeatedly.** A new or changed test that waits on time or
-  concurrency, and a new or changed Playwright flow, gets
+  concurrency, and a new or rewritten Playwright flow, gets
   [repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit.
 - **A failing test you did not expect** follows [gx-failing-tests](../gx-failing-tests.md).
 - **Refactoring is not part of the loop.** It belongs to the review stage (`code-review`), not the

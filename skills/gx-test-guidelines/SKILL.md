@@ -96,7 +96,7 @@ own docs.
   - Go: `-count=20`.
   - Vitest: `--repeat 20`. Add `--parallel M` (at most 4) to show failures that happen only under
     load.
-  - Playwright, for new or changed flows: `--repeat-each 20`.
+  - Playwright, for new or rewritten flows: `--repeat-each 20`.
   - Never build a shell loop around the runner.
 
 ## A long timeout for a missed event

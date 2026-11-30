@@ -313,6 +313,27 @@ func TestUnrelatedFlakyFlowRule(t *testing.T) {
 	checkAnchors(t, "gx-implement/SKILL.md", "(../gx-playwright-tests/SKILL.md)", ".ai/index.md", "rerun the flow once")
 }
 
+// The steps were once scattered, so agents ran them out of order and repeated them.
+func TestE2eWorkOrder(t *testing.T) {
+	const path = "gx-implement/SKILL.md"
+	const heading = "## E2e work: one order"
+	checkAnchors(t, path, heading, "`--repeat-each 20`, on new or rewritten flows only",
+		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)")
+	checkAnchors(t, gxOnlySkill, "## Red run of a flow", "reaches the new steps")
+
+	text := normalizeSpace(readFile(t, path))
+	_, section, _ := strings.Cut(text, heading)
+	section, _, _ = strings.Cut(section, " ## ")
+	last := -1
+	for _, step := range []string{"**Red run.**", "**Green.**", "**Repeat runs.**", "**Diff review.**", "**`gx check`.**", "**Commit.**"} {
+		at := strings.Index(section, step)
+		if at <= last {
+			t.Errorf("%s: step %q at %d, want it after %d", path, step, at, last)
+		}
+		last = at
+	}
+}
+
 // The documents once disagreed on how often to rerun a flow and when to run the base.
 func TestPlaywrightRerunRuleAgrees(t *testing.T) {
 	checkAnchors(t, "gx-failing-tests.md",

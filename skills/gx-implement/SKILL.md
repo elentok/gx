@@ -312,7 +312,8 @@ see it fail for the right reason (a compile error counts), then make the change.
 run on the old code says so in `Red-first` (`no: <reason>`). In a Go project, once the change is
 already written, `gx brief go-test --against <target> -run '^TestX$' ./pkg` (`HEAD` while it is
 uncommitted) runs your changed tests on the old code: exit 1 is the red run. Exit 2 is no verdict,
-for example when zero tests ran. Do not revert code by hand.
+for example when zero tests ran. Do not revert code by hand. The one exception is the temporary
+break in the red run of a test-only flow ([E2e work](#e2e-work-one-order)).
 
 **Run the neighbours before `finished`.** Run the test packages that import the changed package, or
 that test the changed behaviour, with a scoped `-run` where the package is large. Do not extend a
@@ -371,8 +372,9 @@ Never run `gx check --full`. Ticket agents run changed-file `gx check`. The epic
 the proof and the person run `gx check --full` (the verify ticket runs it and the soak in the
 background and polls).
 
-A new or changed test that waits on time or concurrency, and a new or changed Playwright flow, gets
-[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`.
+A new or changed test that waits on time or concurrency gets
+[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`. For a
+Playwright flow, follow [E2e work](#e2e-work-one-order).
 
 Before `--iteration-status finished`, check each new or changed test against
 [gx-test-guidelines](../gx-test-guidelines/SKILL.md) and the matching framework skill
@@ -387,6 +389,22 @@ When a test fails, search the log path (the last line of the output) with `rg` f
 Don't re-run the test to get raw output.
 
 Claiming already writes `status: claimed` for you — never write it yourself.
+
+## E2e work: one order
+
+For a new or changed Playwright flow, do these steps in this order. Run a step again only when a
+later step made you change the flow or the product code. In gx, the commands and the flow detail are
+in the `gx-only-e2es` skill.
+
+1. **Red run.** See the flow fail on the old product code, at the steps you added. A test-only flow
+   already passes there: temporarily break the product line it asserts, run the flow, and restore
+   the line with a file edit (Edit). When that is impractical, record `Red-first: n/a: <reason>`.
+2. **Green.** Make the change, or restore the broken line, and see the flow pass.
+3. **Repeat runs.** `--repeat-each 20`, on new or rewritten flows only
+   ([repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs)).
+4. **Diff review.** [Check the diff against the ticket](#check-the-diff-against-the-ticket).
+5. **`gx check`.** The final run, as [Other notes](#other-notes) says.
+6. **Commit.**
 
 ## Check the diff against the ticket
 
