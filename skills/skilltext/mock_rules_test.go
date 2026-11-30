@@ -116,10 +116,12 @@ func TestMockRulesAnchors(t *testing.T) {
 		{"to-spec", "gx-to-spec/SKILL.md", []string{
 			"**Mock states** list",
 			"`$(gx tickets root)/<map>/mocks/<NN>-<slug>.html`",
+			"Each entry stands alone",
 		}},
 		{"design", "gx-design/SKILL.md", []string{
 			"`<root>/<map>/mocks/`",
 			"Mock states line",
+			"point elsewhere for its surfaces or lists",
 		}},
 		{"to-tickets", "gx-to-tickets/SKILL.md", []string{
 			"## Mock check",

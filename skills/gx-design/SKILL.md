@@ -295,6 +295,9 @@ Review the spec against the map it came from and its own template, not in the ab
   is a finding, like a story with no entry.
 - Does a `## Verification` entry run something under load? One that does not state the measured
   durations of a run and of the load window, or whose runs cannot fit the window, is a finding.
+- Does a `## Verification` entry point elsewhere for its surfaces or lists (another story, "the pages
+  above", another spec section)? Each one is a finding. A group block's own lines and a Mock states
+  line named by its state are allowed.
 - Does each stored mock follow `MOCK.md` (real tokens and fonts, no invented values), and does the
   ticket's Resolution hold the comparison pairs (or the source-only note) and a clean helper result?
   A mock that does not is a finding. Check the Resolution and the helper result, not the design session.
