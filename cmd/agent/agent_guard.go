@@ -106,9 +106,9 @@ func withoutQuotedText(command string) string {
 
 // guardBashCommand returns why command must not run, or "" when it may.
 // It blocks the ways agents edit files that bypass Edit's staleness check
-// (sed -i, heredocs redirected into a file, interpreter heredoc scripts), and
-// commands that waste a run: a piped gx brief, the pnpm e2e script and an rm
-// that stops for a permission prompt.
+// (sed -i, heredocs redirected into a file, interpreter heredoc scripts),
+// commands that waste a run (a piped gx brief, the pnpm e2e script, an rm that
+// stops for a permission prompt) and a full environment dump.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
 }
@@ -125,6 +125,8 @@ func guardBashReason(command, editTool string) string {
 		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
 	case rmOnVariablePath(command):
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
+	case dumpsEnvironment(command):
+		return "A full environment dump can print secrets into the transcript. Read one value with `printenv NAME`."
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):
@@ -139,7 +141,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes) in ralph-loop agent sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes) and environment dumps in ralph-loop agent sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

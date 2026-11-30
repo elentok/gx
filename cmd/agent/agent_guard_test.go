@@ -149,6 +149,98 @@ func TestGuardBashCommand_RmOnVariablePath(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_FullEnvironmentDumpIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`env`, true},
+		{`env -0`, true},
+		{`env VAR=x`, true},
+		{`env -u HOME`, true},
+		{`env FOO="a b" -i`, true},
+		{`env FOO=1 printenv`, true},
+		{`/usr/bin/env`, true},
+		{`printenv`, true},
+		{`printenv -0`, true},
+		{`export`, true},
+		{`export -p`, true},
+		{`declare`, true},
+		{`declare -p`, true},
+		{`declare -x`, true},
+		{`set`, true},
+		{`env | rg -i claude | sed 's/=.*(TOKEN|KEY).*/=.../'`, true},
+		{`printenv | sort`, true},
+		{`set|head`, true},
+		{`env > f`, true},
+		{`env >"f"`, true},
+		{`export -p >> f`, true},
+		{`declare -x 2>&1`, true},
+		{`printenv &>/dev/null`, true},
+		{`env # show it all`, true},
+		{`cd x; env`, true},
+		{`cd x && printenv`, true},
+		{`ls || set`, true},
+		{`sleep 1 & env`, true},
+		{`(env)`, true},
+		{`echo $(env)`, true},
+		{"echo `env`", true},
+		{"cd x\nenv", true},
+		{`time env`, true},
+		{`timeout 5 printenv`, true},
+		{`X=1 set`, true},
+		{`if true; then env; fi`, true},
+		{"cat <<'EOF'\nit's text\nEOF\nenv", true},
+		{`echo it's; env`, true},
+
+		{`env VAR=x cmd`, false},
+		{`env -i VAR=x cmd`, false},
+		{`env -u HOME cmd`, false},
+		{"env VAR=x \\\n  cmd", false},
+		{`env FOO=1 printenv HOME`, false},
+		{`printenv NAME`, false},
+		{`printenv HOME PATH`, false},
+		{`printenv -0 CLAUDE_CODE_MESSAGING_TOKEN`, false},
+		{`declare -p NAME`, false},
+		{`declare -a arr`, false},
+		{`declare x=1`, false},
+		{`declare -f fn`, false},
+		{`export VAR=x`, false},
+		{`export PATH="$PATH:x"`, false},
+		{`set -euo pipefail`, false},
+		{`set -- a b`, false},
+		{`rg env .`, false},
+		{`ls env`, false},
+		{`command -v env`, false},
+		{`git commit -m "set"`, false},
+		{`git commit -m "refuse x; env"`, false},
+		{"gx tickets section 1/2 Notes - <<'EOF'\nenv\nEOF", false},
+		{`cat .env`, false},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			t.Parallel()
+			for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+				got := guardBashReason(tc.command, editTool)
+				if !tc.blocked {
+					if got != "" {
+						t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+					}
+					continue
+				}
+				for _, want := range []string{"print secrets", "`printenv NAME`"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("guardBashReason(%q) = %q, want it to hold %q", tc.command, got, want)
+					}
+				}
+				if strings.Contains(got, editTool) {
+					t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+				}
+			}
+		})
+	}
+}
+
 func TestGuardBashCommand(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

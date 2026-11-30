@@ -19,21 +19,27 @@ var (
 // Claude Code asks permission for one, and no one answers an unattended agent.
 func rmOnVariablePath(command string) bool {
 	for _, words := range simpleCommands(withoutHeredocBodies(command)) {
-		for len(words) > 0 {
-			if words[0] == "timeout" && len(words) > 1 {
-				words = words[2:]
-			} else if commandPrefix.MatchString(words[0]) {
-				words = words[1:]
-			} else {
-				break
-			}
-		}
+		words = withoutCommandPrefixes(words)
 		if len(words) > 0 && (words[0] == "rm" || words[0] == "/bin/rm") &&
 			slices.ContainsFunc(words[1:], bareVarPath.MatchString) {
 			return true
 		}
 	}
 	return false
+}
+
+// withoutCommandPrefixes drops the words before a simple command's name.
+func withoutCommandPrefixes(words []string) []string {
+	for len(words) > 0 {
+		if words[0] == "timeout" && len(words) > 1 {
+			words = words[2:]
+		} else if commandPrefix.MatchString(words[0]) {
+			words = words[1:]
+		} else {
+			break
+		}
+	}
+	return words
 }
 
 // simpleCommands splits command into its simple commands, each a list of words
