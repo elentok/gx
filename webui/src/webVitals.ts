@@ -34,7 +34,9 @@ function worstFrame(
 ): Pick<WebPerfInput, "worst_frame" | "worst_chunk"> {
   if (!frames?.length) return {}
   const frame = frames.reduce((a, b) => (b.duration > a.duration ? b : a))
-  const script = frame.scripts?.reduce((a, b) => (b.duration > a.duration ? b : a))
+  const script = frame.scripts?.length
+    ? frame.scripts.reduce((a, b) => (b.duration > a.duration ? b : a))
+    : undefined
   return {
     worst_frame: frame.duration,
     ...(script && { worst_chunk: chunkName(script.sourceURL, chunks) }),

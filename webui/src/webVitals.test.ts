@@ -114,6 +114,13 @@ test("a poor INP without Long Animation Frames omits the frame fields", () => {
   expect(sample).toHaveProperty("input_delay", 10)
 })
 
+test("a poor INP whose worst frame has no scripts omits only the chunk", () => {
+  const frames = [{ duration: 120, scripts: [] }]
+  const sample = toSample(inp(300, inpAttribution({ longAnimationFrameEntries: frames })))
+  expect(sample).toHaveProperty("worst_frame", 120)
+  expect(sample).not.toHaveProperty("worst_chunk")
+})
+
 test("poor LCP keeps only the four timings", () => {
   const sample = toSample(lcp(2501))
   expect(sample).toEqual({
