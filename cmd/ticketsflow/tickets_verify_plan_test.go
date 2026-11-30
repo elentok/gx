@@ -30,8 +30,10 @@ func verifyRepo(t *testing.T, plan string) (d Deps, project, dir, planPath, mani
 	t.Helper()
 	d, project, manifest = setupPublish(t)
 	cwd, _ := d.Getwd()
-	if err := os.MkdirAll(filepath.Join(cwd, "docs", "specs"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, sub := range []string{"docs/specs", "testutil/gxfixture"} {
+		if err := os.MkdirAll(filepath.Join(cwd, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := os.WriteFile(filepath.Join(cwd, "docs", "specs", "demo.md"), []byte(verifySpec), 0o644); err != nil {
 		t.Fatal(err)
@@ -152,7 +154,24 @@ func TestVerifyPlan_MissingMockStateFails(t *testing.T) {
 	}
 }
 
-// Seams 2 and 3: the copy is word for word after publish, {{commit}} is not
+func TestVerifyPlan_NoGxFixtureDropsMockStates(t *testing.T) {
+	d, _, dir, plan, _ := verifyRepo(t, "scenario: demo\nstories:\n  - story: 1\n    web_flows: 1\n    mock_states: [nosuch]\n")
+	cwd, _ := d.Getwd()
+	if err := os.RemoveAll(filepath.Join(cwd, "testutil")); err != nil {
+		t.Fatal(err)
+	}
+	m := filepath.Join(dir, "v.yaml")
+	if err := execute(t, []string{"tickets", "verify-plan", "mine:demo-impl", "--plan", plan, "--manifest", m}, d); err != nil {
+		t.Fatalf("verify-plan: %v", err)
+	}
+	wantLines(t, publishOut(d), "no testutil/gxfixture: dropped fixture scenario demo, mock states nosuch\n", "verify: window=35K")
+	wantLines(t, readManifestFile(t, m), "expected_context_window: 35000\n")
+	body := readManifestFile(t, filepath.Join(dir, "verify-body-verify.md"))
+	wantLines(t, body, "Fixture scenario: none\n")
+	wantNoLines(t, body, "## Mock states")
+}
+
+// Seams 2 and 3:the copy is word for word after publish, {{commit}} is not
 // stamped, implement and verify tickets publish in one call, and ensure-verify
 // adds nothing.
 func TestVerifyPlan_PublishesWithImplementTickets(t *testing.T) {

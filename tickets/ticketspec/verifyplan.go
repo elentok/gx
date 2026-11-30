@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -74,6 +75,29 @@ func ParseVerifyPlan(data []byte) (VerifyPlan, error) {
 		seen[s.Story] = true
 	}
 	return p, nil
+}
+
+// DropFixtureItems removes what only the gx fixture can run: the scenario and
+// every mock state. It returns a description of what it removed, empty when
+// nothing was. Call it before packing, so part sizes use the smaller estimate.
+func (p *VerifyPlan) DropFixtureItems() string {
+	var dropped, states []string
+	if p.Scenario != "" && p.Scenario != "none" {
+		dropped = append(dropped, "fixture scenario "+p.Scenario)
+	}
+	p.Scenario = ""
+	for i := range p.Stories {
+		for _, m := range p.Stories[i].MockStates {
+			if !slices.Contains(states, m) {
+				states = append(states, m)
+			}
+		}
+		p.Stories[i].MockStates = nil
+	}
+	if len(states) > 0 {
+		dropped = append(dropped, "mock states "+strings.Join(states, ", "))
+	}
+	return strings.Join(dropped, ", ")
 }
 
 // storyTokens is a story's estimate without its mock states, which are counted

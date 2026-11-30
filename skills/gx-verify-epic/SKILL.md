@@ -108,12 +108,16 @@ the epic's other tickets stand in for the spec.
 - If the spec has no Verification section, derive one: for each user story, pick the catalog flows
   from step 3 and the CLI or server checks it implies.
 - The Mock states list is part of the Verification section. Read it with the stories, and check its
-  lines like a part does (step 4).
+  lines like a part does (step 4). Without `testutil/gxfixture` (step 2), skip the list.
 - If the epic has no web, CLI or server change, close the ticket now (step 7, clean round).
 - Note the spec's `## Out of Scope` section. A lone ticket without one in its own ticket copies it
   from the spec when it opens a collect ticket (step 6).
 
 ## 2. Start the server
+
+**No gx fixture.** When `[ -d testutil/gxfixture ]` fails from the repo root, start no gx server and
+skip the rest of this step. Run the Verification entries with the project's own CLI, test or dev
+server commands. Stop any dev server before you finish.
 
 Start the temporary gx server on the fixture, using the build-and-start steps in section 1 of the
 `gx-ui-check` skill. A part uses the fixture scenario named in its ticket. Every part session starts
@@ -126,6 +130,9 @@ decides it like any finding (steps 5 and 6).
 ## 3. Map the diff to the flow catalog
 
 A part skips this step: it runs the Verification entries in its ticket.
+
+Without `testutil/gxfixture` (step 2), skip the flow-catalog mapping below. The full check still
+applies.
 
 Lone: the Verification section names the flows to run. As a backstop, also map the diff to the
 catalog:

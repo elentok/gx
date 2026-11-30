@@ -22,7 +22,10 @@ func newTicketsVerifyPlanCmd(d Deps) *cobra.Command {
 A numbered item ("3. ...") wins. Otherwise the entry is the whole group block whose
 heading line (outside any list) ends in "(stories A to B[, C to D ...][, including ...])" with the story in any range. The
 block runs to the next group heading or the end of the section. A story with neither
-fails with "has no entry in ## Verification".`,
+fails with "has no entry in ## Verification".
+
+Without a testutil/gxfixture directory, the plan's scenario and mock states are
+dropped, with a note.`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			if table {
@@ -71,6 +74,11 @@ func runVerifyPlan(cwd, epicArg, planPath, manifestPath string, w io.Writer) err
 	spec, err := os.ReadFile(filepath.Join(cwd, specPath))
 	if err != nil {
 		return err
+	}
+	if info, err := os.Stat(filepath.Join(cwd, "testutil", "gxfixture")); err != nil || !info.IsDir() {
+		if dropped := plan.DropFixtureItems(); dropped != "" {
+			fmt.Fprintf(w, "no testutil/gxfixture: dropped %s\n", dropped)
+		}
 	}
 	built, err := ticketspec.BuildVerifyTickets(plan, string(spec), filepath.ToSlash(specPath))
 	if err != nil {

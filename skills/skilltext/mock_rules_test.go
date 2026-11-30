@@ -147,6 +147,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`## What to verify`",
 			"`unchecked, needs human`",
 			"`## Person-only checks`",
+			"`[ -d testutil/gxfixture ]` fails from the repo root, list no `scenario` and no `mock_states`",
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{
 			"**Mock states lines.**",
@@ -161,6 +162,9 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`gx tickets show <epic> --section \"Person-only checks\"`",
 			"Never run `gx tickets ask` for them",
 			"`## Verification blocks`",
+			"`[ -d testutil/gxfixture ]` fails from the repo root, start no gx server",
+			"Without `testutil/gxfixture` (step 2), skip the list",
+			"Without `testutil/gxfixture` (step 2), skip the flow-catalog mapping",
 		}},
 	}
 	for _, tc := range cases {

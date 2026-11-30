@@ -14,6 +14,9 @@ gx gives one lone `verify` entry when every story fits one part. Otherwise it gi
 follow [gx-verify-epic](../gx-verify-epic/SKILL.md) ("The verify part body"). Every entry sets
 `expected_context_window`. Do not restate the formats here.
 
+**No gx fixture.** When `[ -d testutil/gxfixture ]` fails from the repo root, list no `scenario` and
+no `mock_states`. `gx tickets verify-plan` drops any you list and prints a note.
+
 **Human-only stories.** A story that needs hardware or a person is still listed. Mark it in the plan
 file with `needs_human: true`. The verify ticket lists every story under `## What to verify`, marked
 ones included, so the section is never empty. The verify agent marks them `unchecked, needs human`,
