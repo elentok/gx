@@ -168,6 +168,22 @@ func TestServerRestartNow_DuringADevBuildIsRefusedWithoutACheck(t *testing.T) {
 	}
 }
 
+func TestWriteRestartCheck_TooOldAdvisesTheTerminalRestart(t *testing.T) {
+	var out bytes.Buffer
+	err := writeRestartCheck(&out, ops.RestartCheckReport{
+		Status: ops.RestartCheckTooOld,
+		Error:  "unknown command",
+		Hint:   "that binary has no restart check",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "too old: unknown command\nthat binary has no restart check; use `gx server restart` instead\n"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("output = %q, want %q", out.String(), want)
+	}
+}
+
 func TestReloadConfig_FailsWhenNoServerRunning(t *testing.T) {
 	cl := apiclient.New(filepath.Join(cmdtest.ShortTempDir(t), "a.sock"))
 	var out bytes.Buffer

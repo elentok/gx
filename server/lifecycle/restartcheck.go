@@ -52,7 +52,7 @@ func (rs *Restarter) Check(ctx context.Context) ops.RestartCheckReport {
 			rep.Projects = out.Projects
 		}
 	case ops.RestartCheckTooOld:
-		rep.Hint = "that binary has no restart check; use `gx server restart` instead"
+		rep.Hint = "that binary has no restart check"
 	}
 	return rep
 }

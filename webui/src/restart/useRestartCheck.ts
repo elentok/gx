@@ -6,15 +6,16 @@ import type { DevBuild } from "./useDevBuild"
 
 export type RestartCheckView =
   | { state: "loading" }
-  /** A check after a good build is out; the first check is not one. `stale` is the earlier report. */
+  /** A later check is out (not the first one). `stale` is the earlier report. */
   | { state: "rechecking"; stale?: RestartCheckReport }
   | { state: "error"; error: string }
   /** `notice` says why a restart on these values was refused. */
   | { state: "report"; report: RestartCheckReport; notice?: string }
 
 /**
- * The restart check as the Restart server dialog sees it: one run on mount and one after each good
- * Dev build that ended too late for the latest run. No run starts while `restarting`.
+ * The restart check as the Restart server dialog sees it: one run on mount, one after each good
+ * Dev build that ended too late for the latest run, and one on `recheck`. No build starts a run
+ * while `restarting`.
  */
 export function useRestartCheck(
   check: FetchRestartCheck,
@@ -28,12 +29,13 @@ export function useRestartCheck(
 
   const checker = useLatest(check)
   // The newest check; anything that answers an older one is dropped. `startedAt` is monotonic.
-  const latest = useRef({ n: 0, startedAt: -Infinity })
+  const latest = useRef({ n: 0, startedAt: -Infinity, out: false })
   const runCheck = () => {
     const n = latest.current.n + 1
-    latest.current = { n, startedAt: performance.now() }
+    latest.current = { n, startedAt: performance.now(), out: true }
     const apply = (next: () => void) => {
       if (n !== latest.current.n) return
+      latest.current.out = false
       next()
       setRechecking(false)
     }
@@ -54,6 +56,16 @@ export function useRestartCheck(
 
   useEffect(runCheck, [])
 
+  const runAgain = () => {
+    setRechecking(true)
+    setNotice(undefined)
+    runCheck()
+  }
+
+  const recheck = () => {
+    if (!latest.current.out) runAgain()
+  }
+
   // A good build that ended after the latest check started makes that check stale. A layout effect,
   // so Restart is never painted as enabled on the old values.
   const rechecked = useRef(new Set<string | undefined>())
@@ -63,9 +75,7 @@ export function useRestartCheck(
     if (ended.ended_ago_ms >= ended.readAt - latest.current.startedAt) return
     if (rechecked.current.has(ended.build_id)) return
     rechecked.current.add(ended.build_id)
-    setRechecking(true)
-    setNotice(undefined)
-    runCheck()
+    runAgain()
   })
 
   /**
@@ -90,5 +100,5 @@ export function useRestartCheck(
         ? { state: "report", report, notice }
         : { state: "loading" }
 
-  return { view, applyRefusal }
+  return { view, recheck, applyRefusal }
 }

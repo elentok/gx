@@ -1074,6 +1074,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 ## Restart and migration (`restart`, `restart-run`, `migration`)
 
 - **`restart.e2e.ts`:** **129. Restart server keyboard**; **130. Restart dialog confirms**; **134. unreadable version**;
+  - 134 also covers a bad config, an old binary that a fix and "Check again" recover, and a missing binary;
   - **137. running agents**;
   - **138. dry run.**
 - **`restart-run.e2e.ts`:** **139. Restart with a failed migration**; **141. tab reloads**; **142. other tab**;

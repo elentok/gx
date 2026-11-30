@@ -83,8 +83,13 @@ test("134. Restart dialog, unreadable version", async ({ page, start }) => {
   await expect(dialog(page)).toHaveCount(0)
   await failing.setRestartControl("old", "1")
   await openDialog(page)
-  await expect(dialog(page).getByRole("alert")).toContainText("gx server restart")
+  await expect(dialog(page).getByRole("alert")).toContainText("that binary has no restart check")
+  await expect(dialog(page)).not.toContainText("gx server restart")
   await expect(restartButton(page)).toBeDisabled()
+  await failing.clearRestartControl("old")
+  await failing.setRestartControl("check.json", passing("fixture-next"))
+  await dialog(page).getByRole("button", { name: "Check again" }).click()
+  await expect(restartButton(page)).toBeEnabled()
 
   // A binary that is missing.
   const missing = await start("restart-missing")

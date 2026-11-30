@@ -1,6 +1,7 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
 import type { RestartCheckReport } from "../generated/server"
+import { Button } from "../ui/button/Button"
 import type { RestartCheckView } from "./useRestartCheck"
 
 export const RESTART_TIMEOUT_MS = 60_000
@@ -11,16 +12,15 @@ export const failedDryRuns = (r: RestartCheckReport) =>
 
 /** Why a restart on this report is off, or undefined when it is allowed. */
 export function disabledError(r: RestartCheckReport) {
-  const fallback = " Run `gx server restart` instead."
   if (r.status !== "ok") {
-    const hint = r.hint ? ` ${r.hint}.` : fallback
+    const hint = r.hint ? ` ${r.hint}.` : ""
     return `${r.error || "The restart check failed."}${hint}`
   }
-  if (!r.config.ok) return `${r.config.error || "The config is not valid."}${fallback}`
+  if (!r.config.ok) return r.config.error || "The config is not valid."
   return undefined
 }
 
-export function CheckPhase({ view }: { view: RestartCheckView }) {
+export function CheckPhase({ view, onRecheck }: { view: RestartCheckView; onRecheck: () => void }) {
   switch (view.state) {
     case "loading":
       return (
@@ -30,7 +30,10 @@ export function CheckPhase({ view }: { view: RestartCheckView }) {
       )
     case "error":
       return (
-        <Text role="alert">{`The restart check failed: ${view.error}. Run \`gx server restart\` instead.`}</Text>
+        <Box display="flex" flexDirection="column" gap="2">
+          <Text role="alert">{`The restart check failed: ${view.error}.`}</Text>
+          <CheckAgain onClick={onRecheck} />
+        </Box>
       )
     case "rechecking":
       // The earlier report is stale: nothing it says about the new version shows.
@@ -42,11 +45,23 @@ export function CheckPhase({ view }: { view: RestartCheckView }) {
         </Box>
       )
     case "report":
-      return <Report report={view.report} notice={view.notice} />
+      return <Report report={view.report} notice={view.notice} onRecheck={onRecheck} />
   }
 }
 
-function Report({ report, notice }: { report: RestartCheckReport; notice?: string }) {
+const CheckAgain = ({ onClick }: { onClick: () => void }) => (
+  <Button emphasis="secondary" size="sm" alignSelf="flex-start" onClick={onClick}>
+    Check again
+  </Button>
+)
+
+interface ReportProps {
+  report: RestartCheckReport
+  notice?: string
+  onRecheck: () => void
+}
+
+function Report({ report, notice, onRecheck }: ReportProps) {
   const ok = report.status === "ok"
   const error = disabledError(report)
   const failed = failedDryRuns(report)
@@ -56,6 +71,7 @@ function Report({ report, notice }: { report: RestartCheckReport; notice?: strin
       {ok && report.new_version !== undefined && <NextVersion version={report.new_version} />}
       {ok && report.new_version === report.running_version && <Text>Versions match</Text>}
       {error && <Text role="alert">{error}</Text>}
+      {error && <CheckAgain onClick={onRecheck} />}
       {failed.length > 0 && (
         <Box role="alert">
           <Text>A migration dry run failed for:</Text>

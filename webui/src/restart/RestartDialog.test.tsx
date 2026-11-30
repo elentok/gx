@@ -337,21 +337,62 @@ describe("RestartDialog", () => {
   })
 
   it.each([
-    ["unreadable", { status: "unreadable", error: "no such file" }, "no such file"],
     [
-      "too old",
-      {
-        status: "too_old",
-        error: "unknown command",
-        hint: "that binary has no restart check; use `gx server restart` instead",
-      },
-      "gx server restart",
+      "a rejected request",
+      () => Promise.reject(new Error("boom")),
+      "The restart check failed: boom.",
     ],
-    ["bad config", { config: { ok: false, error: "bad toml" } }, "bad toml"],
-  ])("disables Restart and names the error for %s", async (_n, over, text) => {
-    const { findByText, getByRole } = open(report(over))
-    expect((await findByText(new RegExp(text))).textContent).toContain("gx server restart")
-    expect((getByRole("button", { name: "Restart" }) as HTMLButtonElement).disabled).toBe(true)
+    [
+      "an unreadable binary",
+      () => Promise.resolve(report({ status: "unreadable", error: "no such file" })),
+      "no such file",
+    ],
+    [
+      "a binary too old",
+      () =>
+        Promise.resolve(
+          report({
+            status: "too_old",
+            error: "unknown command",
+            hint: "that binary has no restart check",
+          }),
+        ),
+      "unknown command that binary has no restart check.",
+    ],
+    [
+      "a bad config",
+      () => Promise.resolve(report({ config: { ok: false, error: "bad toml" } })),
+      "bad toml",
+    ],
+  ])("shows the cause of %s and checks again on click", async (_n, failed, text) => {
+    const check = vi
+      .fn<() => Promise<RestartCheckReport>>()
+      .mockImplementationOnce(failed)
+      .mockResolvedValue(report())
+    const { findByRole, getByRole, queryByRole } = open(report(), { check })
+    const again = await findByRole("button", { name: "Check again" })
+    expect(getByRole("alert").textContent).toBe(text)
+    expect(getByRole("dialog").textContent).not.toContain("gx server restart")
+    const restart = () => getByRole("button", { name: "Restart" }) as HTMLButtonElement
+    expect(restart().disabled).toBe(true)
+
+    fireEvent.click(again)
+    await waitFor(() => expect(restart().disabled).toBe(false))
+    expect(check).toHaveBeenCalledTimes(2)
+    expect(queryByRole("alert")).toBeNull()
+    expect(queryByRole("button", { name: "Check again" })).toBeNull()
+  })
+
+  it.each([
+    ["a good report", report()],
+    [
+      "a failed dry run",
+      report({ projects: [{ name: "p", ok: false, error: "boom", files: [], pending: 1 }] }),
+    ],
+  ])("shows no Check again button for %s", async (_n, good) => {
+    const { findByText, queryByRole } = open(good)
+    await findByText("Next version: v2")
+    expect(queryByRole("button", { name: "Check again" })).toBeNull()
   })
 
   it("re-sends the confirmed values and shows Restarting", async () => {

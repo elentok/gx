@@ -33,8 +33,8 @@ interface Props {
 }
 
 /**
- * Confirms a server restart: runs the check on mount and again after a good Dev build, then sends
- * the confirmed values.
+ * Confirms a server restart: runs the check on mount, again after a good Dev build or on Check
+ * again, then sends the confirmed values.
  */
 export function RestartDialog({
   liveInstance,
@@ -50,7 +50,7 @@ export function RestartDialog({
   const [sending, setSending] = useState(false)
   // Set once the restart is under way; there is no way back from it.
   const [restarting, setRestarting] = useState<{ instance: string; logPath?: string }>()
-  const { view, applyRefusal } = useRestartCheck(check, devBuild.ended, !!restarting)
+  const { view, recheck, applyRefusal } = useRestartCheck(check, devBuild.ended, !!restarting)
 
   const current = view.state === "report" ? view.report : undefined
   const blocked = !current || !!disabledError(current)
@@ -94,7 +94,7 @@ export function RestartDialog({
         />
       ) : (
         <>
-          <CheckPhase view={view} />
+          <CheckPhase view={view} onRecheck={recheck} />
           {devBuild.visible && (
             <DevBuildCard {...devBuild} checking={view.state === "rechecking"} />
           )}

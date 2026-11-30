@@ -131,17 +131,9 @@ describe("RestartDialog second check", () => {
   })
 
   it.each([
-    ["is rejected", undefined, "The restart check failed: boom. Run `gx server restart` instead."],
-    [
-      "reports a failure",
-      report({ status: "failed", error: "no binary" }),
-      "no binary Run `gx server restart` instead.",
-    ],
-    [
-      "reports a bad config",
-      report({ config: { ok: false, error: "bad toml" } }),
-      "bad toml Run `gx server restart` instead.",
-    ],
+    ["is rejected", undefined, "The restart check failed: boom."],
+    ["reports a failure", report({ status: "failed", error: "no binary" }), "no binary"],
+    ["reports a bad config", report({ config: { ok: false, error: "bad toml" } }), "bad toml"],
   ])("keeps Restart off and Build on when the second check %s", async (_n, answer, text) => {
     const ui = await openChecking()
     await ui.resolve(0, report())
@@ -150,6 +142,41 @@ describe("RestartDialog second check", () => {
     expect(ui.getByRole("alert").textContent).toBe(text)
     expect(ui.button("Restart").disabled).toBe(true)
     expect(ui.buildButton().disabled).toBe(false)
+    expect(ui.button("Check again").disabled).toBe(false)
+  })
+
+  it("runs one check for two clicks on Check again, in the rechecking view", async () => {
+    const ui = await openChecking()
+    await ui.resolve(0, report({ status: "unreadable", error: "no binary" }))
+    const again = ui.button("Check again")
+    // One batch, so the button is still there for the second click.
+    await act(async () => {
+      again.click()
+      again.click()
+    })
+    expect(ui.check).toHaveBeenCalledTimes(2)
+    ui.getByText("Next version: ...")
+    expect(ui.queryByRole("alert")).toBeNull()
+    expect(ui.button("Restart").disabled).toBe(true)
+
+    await ui.resolve(1, after)
+    ui.getByText("Next version: v3")
+    expect(ui.button("Restart").disabled).toBe(false)
+  })
+
+  it("clears a refusal notice on Check again", async () => {
+    const failed: RestartResult = {
+      ...refusal,
+      report: report({ config: { ok: false, error: "bad toml" } }),
+    }
+    const ui = await openChecking(undefined, { restart: () => Promise.resolve(failed) })
+    await ui.resolve(0, report())
+    await act(async () => void fireEvent.click(ui.button("Restart")))
+    ui.getByText("the values changed")
+    await act(async () => void fireEvent.click(ui.button("Check again")))
+    await ui.resolve(1, after)
+    ui.getByText("Next version: v3")
+    expect(ui.queryByText("the values changed")).toBeNull()
   })
 
   it("clears an old check error with a later good check", async () => {

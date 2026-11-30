@@ -105,7 +105,8 @@ func writeRestartCheck(w io.Writer, rep ops.RestartCheckReport) error {
 	fmt.Fprintf(w, "running: %s\nbinary:  %s\n", rep.RunningVersion, rep.Binary)
 	switch rep.Status {
 	case ops.RestartCheckTooOld:
-		fmt.Fprintf(w, "too old: %s\n%s\n", rep.Error, rep.Hint)
+		// The hint states the cause only, as the web shows it too.
+		fmt.Fprintf(w, "too old: %s\n%s; use `gx server restart` instead\n", rep.Error, rep.Hint)
 	case ops.RestartCheckUnreadable:
 		fmt.Fprintf(w, "unreadable version: %s\n", rep.Error)
 	default:

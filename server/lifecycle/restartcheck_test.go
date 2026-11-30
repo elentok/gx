@@ -110,7 +110,8 @@ func TestRestartCheck_BadBinariesAreThreeDistinctResults(t *testing.T) {
 			if rep.Status != c.status || rep.Error == "" || rep.RunningVersion != "running-1" || rep.Instance == "" {
 				t.Errorf("report = %+v", rep)
 			}
-			if hasHint := strings.Contains(rep.Hint, "gx server restart"); hasHint != (c.status == ops.RestartCheckTooOld) {
+			// The web shows the hint, so it names no command.
+			if (rep.Hint != "") != (c.status == ops.RestartCheckTooOld) || strings.Contains(rep.Hint, "gx ") {
 				t.Errorf("hint = %q", rep.Hint)
 			}
 			// The old server still answers.
