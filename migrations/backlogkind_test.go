@@ -10,10 +10,12 @@ import (
 	"github.com/elentok/gx/config"
 )
 
-func TestDefault_RecomputeSessionTotalsStepIsLastAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
+func TestDefault_RecomputeEpicTotalsStepIsLastAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
 	names := Default.Names()
-	if got := names[len(names)-1]; got != "recompute-session-totals" {
-		t.Fatalf("last step = %q, want recompute-session-totals", got)
+	// The epic step sums what the session step lowered, so the order matters.
+	last := names[len(names)-2:]
+	if want := []string{"recompute-session-totals", "recompute-epic-totals"}; !slices.Equal(last, want) {
+		t.Fatalf("last steps = %q, want %q", last, want)
 	}
 	root := t.TempDir()
 	epic := filepath.Join(root, "e", "ticket.md")

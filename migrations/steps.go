@@ -147,6 +147,9 @@ func init() {
 	// recompute-session-totals: lowers ticket and conversation totals that were
 	// summed once per transcript line. Never rename this step.
 	Default.Register(Step{Name: "recompute-session-totals", Run: recomputeSessionTotals})
+	// recompute-epic-totals: lowers the epic and map sums of those totals. Never
+	// rename this step.
+	Default.Register(Step{Name: "recompute-epic-totals", Run: recomputeEpicTotals})
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

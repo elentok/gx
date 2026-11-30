@@ -35,7 +35,18 @@ func TestExecute_TicketsMigrate_RecomputesInflatedTotals(t *testing.T) {
 	e := newGrillingEnv(t)
 	// One response written as two transcript lines, as Claude Code does.
 	line := `{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","requestId":"r1","message":{"id":"m1","model":"claude-sonnet-4-5","usage":{"input_tokens":100,"output_tokens":10}}}`
-	for _, id := range []string{"worker", "chat"} {
+	testutil.WriteFile(t, e.root, "loop/ticket.md", "---\nstatus: open\ntotal_tokens: 440\nactual_cost: 18\n---\n")
+	testutil.WriteFile(t, e.root, "loop/issues/01-a.md",
+		"---\nid: \"01\"\nstatus: done\ntype: implement\ntotal_tokens: 440\nactual_cost: 18\nsession_ids: [builder]\n---\nBody.\n")
+	epicTokens := func() int64 {
+		t.Helper()
+		epic := tickets.LoadEpicTicketMD(filepath.Join(e.root, "loop"))
+		if epic.TotalTokens == nil {
+			t.Fatal("epic lost its total_tokens")
+		}
+		return *epic.TotalTokens
+	}
+	for _, id := range []string{"worker", "chat", "builder"} {
 		cmdtest.WriteSessionFixture(t, e.home, "-gone-worktree-"+id, id, []string{line, line})
 	}
 	if err := conversations.Save(e.records, conversations.Record{
@@ -60,10 +71,16 @@ func TestExecute_TicketsMigrate_RecomputesInflatedTotals(t *testing.T) {
 	if ticket, chat := totals(); ticket != 440 || chat != 220 {
 		t.Errorf("after dry run = %d/%d, want 440/220", ticket, chat)
 	}
+	if got := epicTokens(); got != 440 {
+		t.Errorf("epic after dry run = %d, want 440", got)
+	}
 
 	migrateGrilling(t, e)
 	if ticket, chat := totals(); ticket != 220 || chat != 110 {
 		t.Errorf("after migrate = %d/%d, want 220/110", ticket, chat)
+	}
+	if got := epicTokens(); got != 110 {
+		t.Errorf("epic after migrate = %d, want its ticket's 110", got)
 	}
 }
 
