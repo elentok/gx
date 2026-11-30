@@ -83,7 +83,7 @@ in the scenario; the worker file is `.agentfake-worker.json`.
 | Host files, cache gate, launch state, images | `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go` |
 | Context window / usage lines | `spec/contextwindow.go` |
 | `dev-build`: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart controls; shapes `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`) | `spec/devbuild.go`, `devbuildseed`, `devbuild.go` |
-| `worktree-diff`: chat, clone, Queue, Design, Fix and Triage targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/worktreediff.go`, `spec/worktreediffedges.go` |
+| `worktree-diff`: chat, clone, Queue, Design, Fix and Triage targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/wtd/worktreediff.go`, `spec/wtd/edges.go` |
 | `one-offs-page`: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs; shapes `full` (default), `empty` | `spec/oneoffspage.go` |
 | `retro-links`: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive, broken Retro links the pending repair step removes (`PendingMigrations`) | `spec/retrolinks.go` |
 | `long-question`: a long and a short open agent question (`Questions` knob) | `catalog/questionscenarios.go` |
@@ -155,3 +155,51 @@ The two launch settings reach different code. Neither one shortens the other pat
 | `GX_AGENTFAKE_PROGRAM_READY_DELAY` | none | How long the input box takes to appear. | The Claude TUI fake. | `testutil/agentfake/programinput_test.go` |
 | `GX_AGENTFAKE_PROGRAM_FIFO_DELAY` | none | The wait between making the control FIFO and opening it. | The Claude TUI fake. | `testutil/agentfake/harness_test.go` |
 | `GX_FAKE_CODEX_QUESTION_REDRAW_MS` (milliseconds) | none | The Codex question overlay's redraw after each answer. | The Claude fake. | `server/sessions/prompt/answerflows/codexquestion_test.go` |
+
+## 9. Seeding a paused ticket
+
+The `paused` scenario in `testutil/gxfixture/catalog/scenarios.go` is the example to copy: one paused
+ticket per recovery path (not every `schema.PauseReason`).
+
+### The pause and its round
+
+- `servertest.TicketOpts{PauseReason: "..."}` (`server/servertest/store.go`) writes `status: paused`
+  with that `pause_reason`. `Status` is ignored.
+- `testutil/gxfixture/seed.go` then opens the pause round with `seedPauseRound`: a question round when
+  `schema.PauseReason.AsksQuestion()` is true, else a repair round. A Go server test that only calls
+  `servertest.WriteTicketFile` gets no round.
+- `Scenario.Questions` (key `project:epic/ID`) replaces that bare round with a real question and
+  earlier answered rounds, through `testutil/gxfixture/questionseed`.
+- `Scenario.Recommend` (same key) stores a recommendation on the bare round. It is ignored for a
+  ticket that is also in `Questions`.
+
+### What the server shows
+
+- The status follows the reason's class (`PauseReason.Class()`, `tickets/schema/pause.go`): the wire
+  status is the string of `schema.StatusLegacyAnswer` for the answer class and of
+  `schema.StatusLegacyRepair` for the repair class, not `paused` (`tickets/schema/ticket.go` has the
+  values).
+- The round follows `AsksQuestion()`, which is not the same test. `manual`, `dirty-trunk` and
+  `pr-dirty-trunk` are answer class but have a repair round and no question.
+
+### Without a tracked run
+
+Seeding alone starts no agent, so there is no run entry and no iteration worktree. If the page needs
+a worktree, make it by hand in `Scenario.PostStart` (return `nil` output if you print nothing). Worked
+example: `edgePostStart` in `testutil/gxfixture/spec/wtd/edges.go`.
+
+- Name the branch with `worktree.IterationBranch(epic, id)` and the directory with
+  `worktree.IterationWorktreePath(wtDir, epic, id)` (`ralphloop/worktree`). The example takes `wtDir`
+  from the parent of a claimed session's directory.
+- Base the branch on the epic branch, or on a blocker's iteration branch for a stacked ticket.
+
+### With a tracked run
+
+Do not set `PauseReason`: the agent pauses the ticket itself.
+
+- Put the epic in `Scenario.Queue` and give the ticket a worker behaviour that asks and keeps its
+  agent up: `Scenario.Behaviour[addr] = agentfake.BehaviourWriteAsk`. Example: the `wtdAsk` epic in
+  `testutil/gxfixture/spec/wtd/worktreediff.go`.
+- In `PostStart`, wait for the session whose `Queue` is true and `Ticket` is the address before you
+  read it (`waitSession`). The example then waits for `agentfake.UncommittedFile` in its directory.
+  The file is written before the question, so a test that reads the pause must still poll for it.
