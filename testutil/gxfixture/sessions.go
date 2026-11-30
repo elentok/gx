@@ -330,10 +330,7 @@ func (f sessionSeeder) recordTranscript(id string, s sessionSpec) error {
 		return err
 	}
 	if s.Key != "" {
-		if f.keyedTranscripts == nil {
-			f.keyedTranscripts = map[string]string{}
-		}
-		f.keyedTranscripts[s.Key] = path
+		f.setKeyedTranscript(s.Key, path)
 	}
 	if s.NoTranscript && s.BgSeed == nil {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {

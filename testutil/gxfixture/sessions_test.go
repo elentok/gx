@@ -3,13 +3,17 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/gxfixture/output"
 )
 
 // mkControlFIFO makes the control FIFO of conv and holds its read end, as the
@@ -32,6 +36,36 @@ func mkControlFIFO(t *testing.T, home, conv string) func() string {
 		buf := make([]byte, 512)
 		n, _ := syscall.Read(fd, buf)
 		return string(buf[:max(n, 0)])
+	}
+}
+
+func TestFixtureRecords_ConcurrentWrites(t *testing.T) {
+	const writers = 32
+	f := &fixture{}
+	f.setSubagents(&output.SubagentsOutput{SessionID: "parent"})
+	var wg sync.WaitGroup
+	for i := range writers {
+		wg.Go(func() {
+			name := strconv.Itoa(i)
+			f.setKeyedTranscript(name, "transcript-"+name)
+			f.setTaskFile(name, "task-"+name)
+			f.setTriageSubagent("triage", "call")
+		})
+	}
+	wg.Wait()
+
+	for i := range writers {
+		name := strconv.Itoa(i)
+		if got := f.keyedTranscripts[name]; got != "transcript-"+name {
+			t.Errorf("keyed transcript %s = %q", name, got)
+		}
+		if got := f.taskFiles[name]; got != "task-"+name {
+			t.Errorf("task file %s = %q", name, got)
+		}
+	}
+	want := output.SubagentsOutput{SessionID: "parent", TriageSessionID: "triage", TriageCallID: "call"}
+	if !reflect.DeepEqual(*f.subagents, want) {
+		t.Errorf("subagents = %+v, want %+v", *f.subagents, want)
 	}
 }
 

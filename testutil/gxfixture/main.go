@@ -289,11 +289,7 @@ type fixture struct {
 	codex bool
 	// spendDay is --now; empty means the real clock.
 	spendDay string
-	// keyedTranscripts are the transcript paths of the sessions that set SessionSpec.Key.
-	keyedTranscripts map[string]string
-	// taskFiles are the task output files of Output.TaskFiles, by name.
-	taskFiles map[string]string
-	subagents *output.SubagentsOutput
+	seedRecords
 	// restarted is true once the server exited on a web restart: the fixture stays up
 	// for the server that restart started, and stops that one at shutdown.
 	restarted bool

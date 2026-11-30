@@ -45,20 +45,14 @@ func (f sessionSeeder) seedBgProgress(id string, s sessionSpec) error {
 			return err
 		}
 		if file.Key != "" {
-			if f.taskFiles == nil {
-				f.taskFiles = map[string]string{}
-			}
-			f.taskFiles[file.Key] = file.Path
+			f.setTaskFile(file.Key, file.Path)
 		}
 	}
 	for _, file := range seed.Reserved {
 		if err := os.MkdirAll(filepath.Dir(file.Path), 0o755); err != nil {
 			return err
 		}
-		if f.taskFiles == nil {
-			f.taskFiles = map[string]string{}
-		}
-		f.taskFiles[file.Key] = file.Path
+		f.setTaskFile(file.Key, file.Path)
 	}
 	if err := appendLines(path, seed.Lines); err != nil {
 		return err
@@ -72,9 +66,9 @@ func (f sessionSeeder) seedBgProgress(id string, s sessionSpec) error {
 	switch {
 	case seed.Calls == nil:
 	case s.Triage != "":
-		f.subagents.TriageSessionID, f.subagents.TriageCallID = id, seed.Calls[bgtx.TriageCallName]
+		f.setTriageSubagent(id, seed.Calls[bgtx.TriageCallName])
 	default:
-		f.subagents = &output.SubagentsOutput{SessionID: id, Calls: seed.Calls, ParentPath: path}
+		f.setSubagents(&output.SubagentsOutput{SessionID: id, Calls: seed.Calls, ParentPath: path})
 	}
 	if seed.Ready != nil {
 		if err := f.waitFor(id, "the subagent calls", func(_ wire.SessionInfo, c wire.SessionChatResponse) bool { return seed.CallsShown(c) }); err != nil {
