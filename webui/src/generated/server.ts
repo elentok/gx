@@ -981,7 +981,8 @@ export interface EpicDetailRow extends HarnessLabel {
    */
   closed_at?: string;
   /**
-   * Blockers are the unresolved ones: own-epic ticket numbers ("04").
+   * Blockers are own-epic ticket numbers ("04"): the unresolved ones, or the
+   * parent of a fork that waits only for it.
    */
   blockers?: string[];
   /**

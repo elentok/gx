@@ -86,8 +86,8 @@ func TestEpicDetail_LoopEpic(t *testing.T) {
 	if d.WallClock != 3600 || d.AgentTime != 90 || d.CostTotal != 2 {
 		t.Errorf("wall_clock/agent_time/cost_total = %d/%d/%v, want 3600/90/2", d.WallClock, d.AgentTime, d.CostTotal)
 	}
-	if want := []string{"proj:work/01", "proj:work/02", "proj:work/03", "proj:work/04", "proj:work/05", "proj:work/06"}; !slices.Equal(rowAddresses(d), want) {
-		t.Errorf("rows = %v, want ticket order %v", rowAddresses(d), want)
+	if want := []string{"proj:work/01", "proj:work/02", "proj:work/03", "proj:work/06", "proj:work/04", "proj:work/05"}; !slices.Equal(rowAddresses(d), want) {
+		t.Errorf("rows = %v, want run order %v", rowAddresses(d), want)
 	}
 	if r := rowOf(t, d, "proj:work/02"); r.Parent != "proj:work/01" || r.Elapsed != 30 || r.Cost != 0.5 || r.Type != "implement" || r.RenderedStatus != "done" {
 		t.Errorf("row 02 = %+v", r)
@@ -213,15 +213,66 @@ func TestEpicDetail_RowHeldByEpicBlockerIsBlockedWithoutBlockers(t *testing.T) {
 		rigs.WriteEpicFiles(t, store, "first", "---\nstatus: open\n---\n",
 			map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
 		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\nblocked_by: [first]\n---\n",
-			map[string]string{"01-a.md": rigs.IssueMD("01", "open", "", "A")})
+			map[string]string{
+				"01-a.md": rigs.IssueMD("01", "open", "", "A"),
+				"02-b.md": rigs.IssueMD("02", "open", "parent: \"01\"\n", "B"),
+			})
 	})
 
 	code, d, body := getEpicDetail(t, h, base, "proj:work")
 	if code != http.StatusOK {
 		t.Fatalf("status %d: %s", code, body)
 	}
-	if r := rowOf(t, d, "proj:work/01"); r.RenderedStatus != "blocked" || len(r.Blockers) != 0 {
-		t.Errorf("row 01 = %+v, want blocked with no blockers", r)
+	for _, address := range []string{"proj:work/01", "proj:work/02"} {
+		if r := rowOf(t, d, address); r.RenderedStatus != "blocked" || len(r.Blockers) != 0 {
+			t.Errorf("row = %+v, want blocked with no blockers", r)
+		}
+	}
+}
+
+func TestEpicDetail_ForkWaitingForItsParentListsTheParent(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "claimed", "claimed_at: 2026-01-01T10:00:00Z\n", "A"),
+			"02-b.md": rigs.IssueMD("02", "open", "parent: \"1\"\n", "B"),
+			"03-c.md": rigs.IssueMD("03", "open", "", "C"),
+			"04-d.md": rigs.IssueMD("04", "open", "parent: \"01\"\nblocked_by: [\"03\"]\n", "D"),
+		})
+	})
+
+	code, d, body := getEpicDetail(t, h, base, "proj:work")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	for address, want := range map[string][]string{"proj:work/02": {"01"}, "proj:work/04": {"03"}} {
+		r := rowOf(t, d, address)
+		if r.RenderedStatus != "blocked" || r.Parent != "proj:work/01" || !slices.Equal(r.Blockers, want) {
+			t.Errorf("row = %+v, want blocked on %v under 01", r, want)
+		}
+	}
+}
+
+func TestEpicDetail_MapRowsArriveInRunOrder(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "atlas", "---\nstatus: open\nkind: map\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "open", "blocked_by: [\"03\"]\n", "A"),
+			"02-b.md": rigs.IssueMD("02", "done", "done_at: 2026-01-01T11:00:00Z\n", "B"),
+			"03-c.md": rigs.IssueMD("03", "open", "", "C"),
+			"04-d.md": rigs.IssueMD("04", "open", "parent: \"2\"\n", "D"),
+		})
+	})
+
+	code, d, body := getEpicDetail(t, h, base, "proj:atlas")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	if want := []string{"proj:atlas/02", "proj:atlas/04", "proj:atlas/03", "proj:atlas/01"}; !slices.Equal(rowAddresses(d), want) {
+		t.Errorf("rows = %v, want run order %v", rowAddresses(d), want)
+	}
+	if r := rowOf(t, d, "proj:atlas/04"); r.Parent != "proj:atlas/02" {
+		t.Errorf("row 04 parent = %q, want proj:atlas/02", r.Parent)
 	}
 }
 

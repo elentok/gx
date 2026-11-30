@@ -158,8 +158,11 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		d.Actions = mergeBlockActions(e.MergeBlockKind)
 		d.ActionInfo = ActionInfo(d.Actions)
 	}
-	for i, t := range e.Tickets {
-		s.decorateRow(&d.Rows[i], root, e, t)
+	for _, t := range e.Tickets {
+		address := root.TicketAddress(t.DisplayNumber())
+		if i := slices.IndexFunc(d.Rows, func(r wire.EpicDetailRow) bool { return r.Address == address }); i >= 0 {
+			s.decorateRow(&d.Rows[i], root, e, t)
+		}
 	}
 	s.decoratePRDetail(d, root, e)
 }
@@ -184,7 +187,7 @@ func (s *Epics) buildMapDetail(root queue.RootRef, epics []tickets.Epic, e ticke
 	}
 	d.DesignSection = designSection(d.Address, e, step, hasImpl, designActivity{})
 	current, blocked := mapTicketFlags(e)
-	for _, t := range e.Tickets {
+	for _, t := range e.RunOrder() {
 		status := e.RenderedStatus(t)
 		row := baseRow(root, e, t, status)
 		row.Current = current.DisplayNumber() != "" && t.DisplayNumber() == current.DisplayNumber()
@@ -248,7 +251,7 @@ func (s *Epics) buildLoopDetail(root queue.RootRef, e tickets.Epic, now time.Tim
 		Done: e.DoneCount(), Total: e.TotalCount(), Rows: []wire.EpicDetailRow{},
 		Draft: e.Status == string(schema.StatusDraft),
 	}
-	for _, t := range e.Tickets {
+	for _, t := range e.RunOrder() {
 		d.Rows = append(d.Rows, s.staticRow(root, e, t))
 		if t.Status == string(schema.StatusDone) {
 			d.AgentTime += t.ElapsedTime
@@ -299,10 +302,18 @@ func epicFriction(f *schema.FrictionSummary) *wire.EpicFriction {
 
 // baseRow is the part of a row both epic kinds share; status is e.RenderedStatus(t).
 func baseRow(root queue.RootRef, e tickets.Epic, t tickets.Ticket, status tickets.RenderedStatus) wire.EpicDetailRow {
-	return wire.EpicDetailRow{
+	row := wire.EpicDetailRow{
 		Address: root.TicketAddress(t.DisplayNumber()), Title: t.Title, RenderedStatus: status.Word(),
 		Type: t.Type, Blockers: e.UnresolvedBlockers(t), ClosedAt: t.FinishedAt(), HadCodex: t.HadCodex,
 	}
+	if parent, ok := e.ForkParents().Of(t); ok {
+		row.Parent = root.TicketAddress(parent.DisplayNumber())
+		// A held epic blocks every ticket, so the parent is not what the row waits for.
+		if status == tickets.StatusBlocked && len(row.Blockers) == 0 && len(e.UnreleasedBlockers) == 0 && !e.ParentDone(t) {
+			row.Blockers = []string{parent.DisplayNumber()}
+		}
+	}
+	return row
 }
 
 // staticRow is a loop epic's row built from the ticket files alone.
@@ -311,9 +322,6 @@ func (s *Epics) staticRow(root queue.RootRef, e tickets.Epic, t tickets.Ticket) 
 	row.Elapsed, row.Cost = t.ElapsedTime, t.ActualCost
 	if t.LongTicketTurns > 0 {
 		row.LongTicketTurns, row.LongTicketThreshold = t.LongTicketTurns, s.Settings.Load().LongTicketTurns
-	}
-	if t.Parent != nil {
-		row.Parent = root.TicketAddress(*t.Parent)
 	}
 	return row
 }
