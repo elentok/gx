@@ -30,148 +30,158 @@ func iterationSession(p iterationParams, pane string) agentrunner.Session {
 	return agentrunner.Session{Label: worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier), ID: pane}
 }
 
+// adoption is what an agent's report did to the iteration.
+type adoption int
+
+const (
+	// adoptedNone: no report ends the iteration.
+	adoptedNone adoption = iota
+	adoptedPaused
+	// adoptedAsked: paused on the agent's question.
+	adoptedAsked
+	// adoptedReleased: the ticket went back to open on the agent's block report,
+	// neither merged nor paused.
+	adoptedReleased
+)
+
+// adoptReport adopts a block or asking report, which both come before any
+// commit is counted: see adoptBlockReport and adoptAskingReport.
+func adoptReport(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (adoption, error) {
+	if a, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); a != adoptedNone || err != nil {
+		return a, err
+	}
+	asked, err := adoptAskingReport(p, path, pane, sessionID)
+	if asked {
+		return adoptedAsked, err
+	}
+	return adoptedNone, err
+}
+
+// settlement is how settleFinish left the iteration.
+type settlement struct {
+	report adoption
+	// merge says the iteration holds commits to merge.
+	merge     bool
+	sessionID string
+}
+
+// settleFinish owns every re-wait of a finish. A re-wait is a new agent turn
+// that can end with any report (ADR 0019), so each one loops back to the same
+// adoption steps the first wait gets.
+func settleFinish(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (settlement, error) {
+	blocks, retried, waited := 0, false, false
+	for {
+		report, err := adoptReport(d, p, path, pane, base, branch, sessionID)
+		if err != nil || report != adoptedNone {
+			return settlement{report: report, sessionID: sessionID}, err
+		}
+
+		units, err := uncheckedFinishUnits(d, p, path)
+		if err != nil {
+			return settlement{}, err
+		}
+		if len(units) > 0 {
+			list := strings.Join(units, ", ")
+			if blocks >= maxFinishBlocks {
+				return settlement{}, fmt.Errorf("verify ticket %s reported finished %d times with unchecked units: %s", p.Ticket.Identifier, blocks+1, list)
+			}
+			blocks++
+			if sessionID, err = blockFinish(d, p, path, pane, sessionID, list); err != nil {
+				return settlement{}, err
+			}
+			continue
+		}
+
+		ahead, err := settledCommitsAhead(d, path, base, branch)
+		if err != nil {
+			return settlement{}, err
+		}
+		if ahead > 0 {
+			return settlement{merge: true, sessionID: sessionID}, nil
+		}
+		commitless, err := adoptCommitlessFinish(d, p, path, pane, sessionID)
+		if err != nil {
+			return settlement{}, err
+		}
+		if commitless {
+			return settlement{}, finishCleanup(d, p.RepoDir, p.FeatureWorktree, path, branch, iterationSession(p, pane), true)
+		}
+
+		if !retried {
+			var sent bool
+			sent, sessionID, err = retryUnexecutedToolCallOnce(d, p, path, pane, sessionID)
+			if err != nil {
+				return settlement{}, err
+			}
+			if sent {
+				retried = true
+				continue
+			}
+		}
+		// Once only: a recovery-forced gate release leaves the task reading
+		// live, so a second wait could repeat forever.
+		if !waited {
+			waited, err = waitOutLiveBackgroundTask(d, p, path, pane, sessionID)
+			if err != nil {
+				return settlement{}, err
+			}
+			if waited {
+				continue
+			}
+		}
+
+		// The agent finished without merging any commits: leave the worktree/
+		// tab in place for inspection instead of silently marking done or
+		// retrying, and let the scheduler move on to other unblocked tickets.
+		if _, err := p.pauseAsking(events.ZeroCommit, zeroCommitReason(d, path), pane, sessionID, path); err != nil {
+			return settlement{}, fmt.Errorf("pausing ticket to ask: %w", err)
+		}
+		return settlement{report: adoptedPaused}, nil
+	}
+}
+
+// settledCommitsAhead counts the iteration's commits, rechecking a zero or a
+// failed count once. supervise.ConfirmFinished already guards against an agent
+// read idle mid-turn, but a commit can still land between that confirmation and
+// this count (a reattached iteration skips that debounce), and the count can
+// fail transiently right after the pane exits.
+func settledCommitsAhead(d deps.Deps, path, base, branch string) (int, error) {
+	ahead, err := iterationCommitsAhead(d, path, base, branch)
+	if err == nil && ahead > 0 {
+		return ahead, nil
+	}
+	d.Sleep(supervise.FinishDebounceMs * time.Millisecond)
+	ahead, err = iterationCommitsAhead(d, path, base, branch)
+	if err != nil {
+		return 0, fmt.Errorf("counting commits ahead of %s: %w", base, err)
+	}
+	return ahead, nil
+}
+
 // finishIteration merges a finished iteration's commits (or marks it
 // paused (answer) if it produced none), then removes its worktree/tab on success.
 // Fresh and reattached iterations both carry their native session and pane
-// identity through this shared completion path. A paused (answer) report is
-// adopted before any of that: see adoptAskingReport. So is a block report: see
-// adoptBlockReport.
-func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) error {
-	if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
-		return err
-	}
-	adopted, sessionID, err := adoptReportBlockingUnchecked(d, p, path, pane, sessionID)
+// identity through this shared completion path.
+func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (adoption, error) {
+	s, err := settleFinish(d, p, path, pane, base, branch, sessionID)
 	if err != nil {
-		if errors.Is(err, supervise.ErrBlockedPanePaused) {
-			return nil
+		// A wait that paused the ticket itself is an outcome, not a failure.
+		_, blocked := errors.AsType[*supervise.BlockedPausedError](err)
+		if blocked || errors.Is(err, supervise.ErrBlockedPanePaused) {
+			return adoptedPaused, nil
 		}
-		return err
+		return adoptedNone, err
 	}
-	if adopted && p.KeepAskedAgent {
-		return nil
-	}
-	if adopted {
+	if s.report == adoptedAsked && !p.KeepAskedAgent {
 		// The branch is what makes a later resume able to merge both sides of
 		// the answer boundary in one pick (see PrepareIteration's branch-reuse
 		// base computation). The worktree stays too, so the relaunch finds the
 		// agent's uncommitted work; only the session and tab are redundant
 		// while the ticket waits on an answer.
-		return stopSession(d, p, pane)
+		return s.report, stopSession(d, p, pane)
 	}
-
-	ahead, err := iterationCommitsAhead(d, path, base, branch)
-	if err != nil || ahead == 0 {
-		// supervise.WaitForFinish's own debounce (supervise.ConfirmFinished) already guards against
-		// the runner reporting the agent idle mid-turn, but a commit can still merge
-		// in the gap between that confirmation and this check (e.g. a reattached
-		// iteration, which skips supervise.WaitForFinish's launch-time debounce entirely).
-		// The count can also fail transiently right after the pane exits (e.g.
-		// a worktree/ref momentarily unresolvable during concurrent reconcile
-		// activity) even though the agent's work already merged. Recheck once
-		// more before giving up rather than orphaning a commit — or stranding
-		// an otherwise-finished ticket — on a one-off blip.
-		d.Sleep(supervise.FinishDebounceMs * time.Millisecond)
-		ahead, err = iterationCommitsAhead(d, path, base, branch)
-		if err != nil {
-			return fmt.Errorf("counting commits ahead of %s: %w", base, err)
-		}
-	}
-	if ahead == 0 {
-		// Re-read the ticket's current frontmatter rather than trusting
-		// p.Ticket (populated once at claim time, before the agent ran): the
-		// agent may have called `gx tickets set --iteration-status finished
-		// --commitless true` on itself during this iteration to declare the
-		// zero-commit finish intentional. iteration_status: finished is the
-		// "this was deliberate" signal — not a non-claimed status, which an
-		// agent can no longer write itself (see ticket 11's CLI guard) — so a
-		// commitless ticket that never reported finished falls through to the
-		// paused (answer) path below like any other zero-commit finish. This is
-		// the one place gx writes status: done with no cherry-pick, so it does
-		// so itself here rather than trusting the ticket file to already say
-		// done.
-		commitlessAdopted, err := adoptCommitlessFinish(d, p, path, pane, sessionID)
-		if err != nil {
-			return err
-		}
-		if commitlessAdopted {
-			return finishCleanup(d, p.RepoDir, p.FeatureWorktree, path, branch, iterationSession(p, pane), true)
-		}
-
-		// A zero-commit finish whose last turn is shaped like ticket 01's
-		// unexecuted-tool-call glitch gets one corrective nudge and re-wait
-		// before this falls to paused (answer) — see
-		// retryUnexecutedToolCallOnce. A non-match, a pane that isn't in a
-		// plain finish state any more, or a retry that itself paused on a
-		// blocked pane all skip straight past this unchanged.
-		retried, newAhead, newSessionID, err := retryUnexecutedToolCallOnce(d, p, path, pane, base, branch, sessionID)
-		if err != nil {
-			if errors.Is(err, supervise.ErrBlockedPanePaused) {
-				return nil
-			}
-			return err
-		}
-		if retried {
-			ahead = newAhead
-			sessionID = newSessionID
-
-			// The retry's own turn is a second, independent turn: it can end
-			// with its own iteration_status self-report that has nothing to
-			// do with the original glitch (see ADR 0019). Re-run the same
-			// adoption checks that already ran pre-retry so that report isn't
-			// silently dropped into the ordinary zero-commit/merge handling
-			// below.
-			if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
-				return err
-			}
-			adopted, err := adoptAskingReport(p, path, pane, sessionID)
-			if err != nil {
-				return err
-			}
-			if adopted && p.KeepAskedAgent {
-				return nil
-			}
-			if adopted {
-				return stopSession(d, p, pane)
-			}
-
-			if ahead == 0 {
-				commitlessAdopted, err := adoptCommitlessFinish(d, p, path, pane, sessionID)
-				if err != nil {
-					return err
-				}
-				if commitlessAdopted {
-					return finishCleanup(d, p.RepoDir, p.FeatureWorktree, path, branch, iterationSession(p, pane), true)
-				}
-			}
-		}
-
-		if ahead == 0 {
-			// One last read of the signal: a task started since the finish was
-			// confirmed means the agent is not done, so wait it out (the wait's
-			// cap pauses background-task-gate) and recount.
-			waited, newAhead, err := waitOutLiveBackgroundTask(d, p, path, pane, base, branch, sessionID)
-			if err != nil {
-				if _, paused := errors.AsType[*supervise.BlockedPausedError](err); paused {
-					return nil
-				}
-				return err
-			}
-			if waited {
-				if handled, err := adoptBlockReport(d, p, path, pane, base, branch, sessionID); handled || err != nil {
-					return err
-				}
-				ahead = newAhead
-			}
-		}
-		if ahead == 0 {
-			// The agent finished without merging any commits: leave the worktree/
-			// tab in place for inspection instead of silently marking done or
-			// retrying, and let the scheduler move on to other unblocked tickets.
-			if _, err := p.pauseAsking(events.ZeroCommit, zeroCommitReason(d, path), pane, sessionID, path); err != nil {
-				return fmt.Errorf("pausing ticket to ask: %w", err)
-			}
-			return nil
-		}
+	if !s.merge {
+		return s.report, nil
 	}
 
 	// Merging itself (cherry-pick, conflict resolution, mark-done, cleanup) is
@@ -185,13 +195,13 @@ func finishIteration(d deps.Deps, p iterationParams, path, pane, base, branch, s
 	// worker needs that only exists as live-process state — pane/tab/
 	// sessionID/path aren't available once this build goroutine returns.
 	if err := ticketops.MarkBuiltAwaitingMerge(p.Ticket.Path); err != nil {
-		return fmt.Errorf("marking ticket %s built awaiting merge: %w", p.Ticket.Identifier, err)
+		return adoptedNone, fmt.Errorf("marking ticket %s built awaiting merge: %w", p.Ticket.Identifier, err)
 	}
-	return &builtAwaitingMergeError{job: mergeJob{
+	return adoptedNone, &builtAwaitingMergeError{job: mergeJob{
 		ticket:    p.Ticket,
 		base:      base,
 		branch:    branch,
-		sessionID: sessionID,
+		sessionID: s.sessionID,
 		pane:      pane,
 		path:      path,
 	}}
@@ -231,29 +241,22 @@ func zeroCommitReason(d deps.Deps, path string) string {
 const unexecutedToolCallCorrection = "Your last turn ended with a tool call written as plain text instead of an " +
 	"actual tool invocation, so it never ran. Please invoke that tool call for real and continue."
 
-// retryUnexecutedToolCallOnce is finishIteration's single bounded retry for
-// ticket 01's unexecuted-tool-call glitch: a zero-commit finish whose
-// transcript ends in a text block shaped like an unexecuted tool call is a
-// bare model glitch a plain nudge reliably clears, not a genuine stall (see
-// ticket 02). It sends one corrective prompt and re-waits for finish, then
-// reports the recounted ahead value for finishIteration to resume its
-// zero-commit handling with.
+// retryUnexecutedToolCallOnce is settleFinish's single bounded retry for a
+// bare model glitch: a zero-commit finish whose transcript ends in a text block
+// shaped like an unexecuted tool call, which a plain nudge reliably clears. It
+// sends one corrective prompt and re-waits for finish.
 //
-// retried is false whenever no corrective prompt was sent — the transcript
-// doesn't match, or the pane's live status is no longer a plain finish state
-// (alreadyFinished) — so finishIteration's caller leaves ahead/sessionID
-// untouched and falls straight to paused (answer), same as before this ticket.
-// A pane that reads blocked at the moment of the check gets no prompt sent
-// at all, honoring the rule that gx never types into a pane sitting on a
-// dialog it did not raise; an err wrapping supervise.ErrBlockedPanePaused reports the
-// retry's own re-wait pausing after a Codex quota reset.
-func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (retried bool, ahead int, newSessionID string, err error) {
+// sent is false, and sessionID comes back unchanged, whenever no prompt was
+// sent: the transcript doesn't match, or the pane's live status is no longer a
+// plain finish state. A blocked pane therefore gets no prompt, since gx never
+// types into a pane sitting on a dialog it did not raise.
+func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, sessionID string) (sent bool, newSessionID string, err error) {
 	matched, err := d.ReadUnexecutedToolCall(path, sessionID)
 	if err != nil {
-		return false, 0, "", fmt.Errorf("reading transcript for unexecuted-tool-call detection: %w", err)
+		return false, sessionID, fmt.Errorf("reading transcript for unexecuted-tool-call detection: %w", err)
 	}
 	if !matched {
-		return false, 0, "", nil
+		return false, sessionID, nil
 	}
 
 	label := worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier)
@@ -266,10 +269,10 @@ func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, bas
 		status, err = d.Runner.Status(s)
 	}
 	if err != nil {
-		return false, 0, "", fmt.Errorf("reading live agent state for %s before corrective retry: %w", label, err)
+		return false, sessionID, fmt.Errorf("reading live agent state for %s before corrective retry: %w", label, err)
 	}
 	if !supervise.AlreadyFinished(string(status.State)) {
-		return false, 0, "", nil
+		return false, sessionID, nil
 	}
 
 	retrySessionID := cmp.Or(status.SessionID, sessionID)
@@ -277,46 +280,35 @@ func retryUnexecutedToolCallOnce(d deps.Deps, p iterationParams, path, pane, bas
 	launchParams.ContextCap, launchParams.LaunchedAt = p.contextCap, p.launchedAt
 	launchParams.Session = s
 	if err := supervise.PromptIdle(d, launchParams, unexecutedToolCallCorrection); err != nil {
-		return false, 0, "", fmt.Errorf("sending corrective prompt to %s: %w", label, err)
+		return false, sessionID, fmt.Errorf("sending corrective prompt to %s: %w", label, err)
 	}
 
 	if err := supervise.WaitForFinish(d, launchParams, retrySessionID); err != nil {
-		if errors.Is(err, supervise.ErrBlockedPanePaused) {
-			return false, 0, "", err
-		}
-		return false, 0, "", fmt.Errorf("waiting for %s to finish after corrective retry: %w", label, err)
+		return false, sessionID, fmt.Errorf("waiting for %s to finish after corrective retry: %w", label, err)
 	}
-
-	newAhead, err := iterationCommitsAhead(d, path, base, branch)
-	if err != nil {
-		return false, 0, "", fmt.Errorf("counting commits ahead of %s after corrective retry: %w", base, err)
-	}
-	return true, newAhead, retrySessionID, nil
+	return true, retrySessionID, nil
 }
 
 // waitOutLiveBackgroundTask waits for the agent to finish again when a
-// background task is live at the moment of the zero-commit pause, then recounts
-// the commits. waited is false when nothing was live.
-func waitOutLiveBackgroundTask(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (waited bool, ahead int, err error) {
+// background task is live at the moment of the zero-commit pause: it started
+// since the finish was confirmed, so the agent is not done. The wait's cap
+// pauses background-task-gate. waited is false when nothing was live.
+func waitOutLiveBackgroundTask(d deps.Deps, p iterationParams, path, pane, sessionID string) (waited bool, err error) {
 	label := worktree.IterationLabel(p.FeatureBranch, p.Ticket.Identifier)
 	lp := p.launchAndPromptParams(label, pane, "", path)
 	lp.ContextCap, lp.LaunchedAt = p.contextCap, p.launchedAt
 	if !supervise.BackgroundTaskLive(d, lp, sessionID) {
-		return false, 0, nil
+		return false, nil
 	}
 	s, found, err := d.Runner.Find(label)
 	if err != nil || !found {
-		return false, 0, nil
+		return false, nil
 	}
 	lp.Session = s
 	if err := supervise.WaitForFinish(d, lp, sessionID); err != nil {
-		return false, 0, fmt.Errorf("waiting for %s background task before pausing: %w", label, err)
+		return false, fmt.Errorf("waiting for %s background task before pausing: %w", label, err)
 	}
-	ahead, err = iterationCommitsAhead(d, path, base, branch)
-	if err != nil {
-		return false, 0, fmt.Errorf("counting commits ahead of %s after background task: %w", base, err)
-	}
-	return true, ahead, nil
+	return true, nil
 }
 
 // adoptCommitlessFinish honours a ticket's `gx tickets set --iteration-status
@@ -343,39 +335,12 @@ func adoptCommitlessFinish(d deps.Deps, p iterationParams, path, pane, sessionID
 	return true, nil
 }
 
-// maxFinishBlocks caps how often one launch's verify `finished` is refused
-// and resent. The counter is a local of the finishIteration call, so Retry,
-// Start over and relaunch (each a new launch) start from zero.
+// maxFinishBlocks caps how often one launch's verify `finished` that leaves
+// Stories units unchecked is refused and resent. Past it the finish errors,
+// which the scheduler turns into an iteration-error pause; the web's Retry and
+// Start over buttons are the ways out of it (ADR 0042). The counter is a local
+// of the settleFinish call, so each new launch starts from zero.
 const maxFinishBlocks = 2
-
-// adoptReportBlockingUnchecked runs adoptAskingReport, and first refuses a
-// verify `finished` that leaves Stories units unchecked: it clears the
-// finished status, types the unit list to the live session and re-waits, up
-// to maxFinishBlocks times. Past the cap it returns an error naming the units,
-// which the scheduler turns into an iteration-error pause. That is the only
-// new way into iteration-error from this work; the web's Retry and Start over
-// buttons are the ways out of it (ADR 0042). Tickets without ## Stories (and so the collect ticket) are never
-// blocked.
-func adoptReportBlockingUnchecked(d deps.Deps, p iterationParams, path, pane, sessionID string) (bool, string, error) {
-	for blocks := 0; ; blocks++ {
-		adopted, err := adoptAskingReport(p, path, pane, sessionID)
-		if err != nil || adopted {
-			return adopted, sessionID, err
-		}
-		units, err := uncheckedFinishUnits(d, p, path)
-		if err != nil || len(units) == 0 {
-			return false, sessionID, err
-		}
-		list := strings.Join(units, ", ")
-		if blocks >= maxFinishBlocks {
-			return false, sessionID, fmt.Errorf("verify ticket %s reported finished %d times with unchecked units: %s", p.Ticket.Identifier, blocks+1, list)
-		}
-		sessionID, err = blockFinish(d, p, path, pane, sessionID, list)
-		if err != nil {
-			return false, sessionID, err
-		}
-	}
-}
 
 // uncheckedFinishUnits is the Stories units with no live Verified entry equal
 // to HEAD, when the ticket is a verify ticket whose current report is finished.

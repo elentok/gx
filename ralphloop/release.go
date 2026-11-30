@@ -17,31 +17,27 @@ import (
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
-// errClaimReleased ends finishIteration for a ticket that went back to open on
-// the agent's block report: neither merged nor paused.
-var errClaimReleased = errors.New("claim released")
-
 // adoptBlockReport honours an agent's `iteration_status: blocked` report (`gx
-// tickets block`) before commits are counted. handled is false with no report.
-// A released claim returns errClaimReleased. An iteration that holds work, as
-// when the agent carried on after reporting, pauses and keeps everything.
-func adoptBlockReport(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (handled bool, err error) {
+// tickets block`) before commits are counted: it releases the claim, or, for an
+// iteration that holds work, as when the agent carried on after reporting,
+// pauses and keeps everything.
+func adoptBlockReport(d deps.Deps, p iterationParams, path, pane, base, branch, sessionID string) (adoption, error) {
 	current, err := schema.ParseTicket(p.Ticket.Path)
 	if err != nil {
-		return false, fmt.Errorf("reading ticket %s for block adoption: %w", p.Ticket.Path, err)
+		return adoptedNone, fmt.Errorf("reading ticket %s for block adoption: %w", p.Ticket.Path, err)
 	}
 	if current.IterationStatus != schema.IterationStatusBlocked {
-		return false, nil
+		return adoptedNone, nil
 	}
 	built, err := builtWork(d, path, base, branch)
 	if err != nil {
-		return false, fmt.Errorf("checking blocked iteration %s: %w", p.Ticket.Identifier, err)
+		return adoptedNone, fmt.Errorf("checking blocked iteration %s: %w", p.Ticket.Identifier, err)
 	}
 	if built == "" {
 		if err := releaseClaim(d, p, path, pane, branch, sessionID); err != nil {
-			return false, fmt.Errorf("releasing blocked ticket %s: %w", p.Ticket.Identifier, err)
+			return adoptedNone, fmt.Errorf("releasing blocked ticket %s: %w", p.Ticket.Identifier, err)
 		}
-		return true, errClaimReleased
+		return adoptedReleased, nil
 	}
 	_, err = ticketops.PauseTicket(p.Sink, ticketops.PauseRequest{
 		ScratchDir: p.ScratchDir, EpicName: p.FeatureBranch, Ticket: p.Ticket.Identifier, Path: p.Ticket.Path,
@@ -51,9 +47,9 @@ func adoptBlockReport(d deps.Deps, p iterationParams, path, pane, base, branch, 
 		Event:  p.agentEvent(pane, sessionID, path),
 	})
 	if err != nil {
-		return false, fmt.Errorf("pausing blocked ticket: %w", err)
+		return adoptedNone, fmt.Errorf("pausing blocked ticket: %w", err)
 	}
-	return true, nil
+	return adoptedPaused, nil
 }
 
 // builtWork names the commits and uncommitted files a release would lose; ""

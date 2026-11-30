@@ -246,8 +246,8 @@ func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane stri
 		launchedAt:          o.LaunchedAt,
 	}
 	sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
-	err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
-	if errors.Is(err, errClaimReleased) {
+	report, err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
+	if report == adoptedReleased {
 		return FinishOutcome{Released: true}, nil
 	}
 	var built *builtAwaitingMergeError
