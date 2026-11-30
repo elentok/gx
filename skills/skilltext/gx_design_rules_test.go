@@ -281,6 +281,19 @@ func TestGxDesignSecondReview(t *testing.T) {
 	}
 }
 
+func TestGxDesignMapTicketAfterSpec(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "--design-step rules",
+		sectionAfter(t, design, "- A move to an earlier step", "## Prefer the correct fix"),
+		"for a map ticket opened after the spec exists (step 3)")
+	requirePhrases(t, "gx-design resolve step",
+		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+		"`docs/specs/<epic>.md` exists", "`--allow-backward`",
+		"amend the spec with the answer before the run moves on")
+	requirePhrases(t, "After every run", design[strings.Index(design, "## After every run"):],
+		"the next run starts at step 4 and no draft exists", "leave `design_step` where it is")
+}
+
 func TestGxGrillingLowRiskDefaults(t *testing.T) {
 	text := readFile(t, "gx-grilling/SKILL.md")
 	for _, want := range []string{

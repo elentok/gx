@@ -26,7 +26,8 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
 - `branch` when it creates the `<epic>-impl` branch (step 8).
 - `done` only when this run itself closes the map. Reporting the `<epic>-impl` slug (step 9) does not.
 - A move to an earlier step needs `--allow-backward`. Pass `--allow-backward` only for a review finding that becomes a map ticket
-  (steps 5 and 6) and for the move back to `review` for the second review (step 6a), never for any other move.
+  (steps 5 and 6), for a map ticket opened after the spec exists (step 3)
+  and for the move back to `review` for the second review (step 6a), never for any other move.
 
 ## Prefer the correct fix
 
@@ -162,6 +163,9 @@ the ticket title during `resolve-tickets`.
    open, or its `blocked_by` are not all closed, say so and stop. A ticket address picks only the first ticket;
    after it closes, the run chains to the frontier. When step 1 or 2 matches first, run that step instead and
    name the ticket in the "Next:" line. Set `--design-step resolve-tickets` before resolving the ticket.
+   - When `docs/specs/<epic>.md` exists, the ticket was opened after the spec: add `--allow-backward`
+     to that command. After you record the Resolution, amend the spec with the answer before the run
+     moves on. Detection then picks the next step.
    - After a map ticket closes, chain to the next frontier ticket while the `--fits` check passes
      with the map-ticket growth (see "After every run").
    - Grilling, research and AFK task tickets chain. A chain never enters a prototype or HITL task ticket:
@@ -286,10 +290,10 @@ plain Design keeps today's wording.
 ## Item states
 
 In a map with `initiative:`, after the spec is written (step 4), and again after any review finding
-(steps 6 and 6b) that changes an item's answer, set each open deferred item for this Milestone with
-`gx initiatives deferred set <project:initiative> <item> --state taken` (the spec put it in), or
-re-defer it with `--to <milestone|unplaced> --why <new reason>`. The item states then match the
-spec's last version.
+(steps 6 and 6b) or later map ticket (step 3) that changes an item's answer, set each open
+deferred item for this Milestone with `gx initiatives deferred set <project:initiative> <item>
+--state taken` (the spec put it in), or re-defer it with `--to <milestone|unplaced> --why <new
+reason>`. The item states then match the spec's last version.
 
 ## Researching existing UI behavior
 
@@ -348,7 +352,9 @@ the server's auto-advance starts the next step in a fresh session. For a map tic
 `resolve-tickets` as the next step.
 
 Set `--design-step` to the step the next run starts, with
-`gx tickets set <project:epic> --design-step <step>`, before printing the run-end line.
+`gx tickets set <project:epic> --design-step <step>`, before printing the run-end line. When
+the next run starts at step 4 and no draft exists, leave `design_step` where it is: step 4 sets
+`spec` after it writes the draft.
 
 Before the run-end line, commit every edit in `<worktree>` on `<epic>-design`
 (`git -C <worktree> add -A`, then commit). The message starts with `<epic>:`. Skip it when the
