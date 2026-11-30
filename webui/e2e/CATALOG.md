@@ -647,9 +647,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the nested menu (a nested Fix agent's menu has the Agent block, Stop and Remove, and Remove from the open agent's
     row confirms in a popover on the row's ⋯, drops the row and the session from `gx agents list` and leaves the page
     for the agents list);
-  - the Manage workspaces dialog (order, rename, reorder, delete naming its members, no controls on Default);
-  - CLI rename, reorder and delete reaching the open page without a reload, deleting the active workspace dropping to
-    Default. Fork drafts: a chat draft and a Design draft made with `GX_AGENT_SESSION` set to a chat and to the Design
+  - Fork drafts: a chat draft and a Design draft made with `GX_AGENT_SESSION` set to a chat and to the Design
     session sit in the source's workspace and in no other (the Design draft not in Default);
   - Move on the chat draft's row follows in a second context with no reload;
   - both are removed again (the chat draft from its row menu's Remove, confirmed in the `alertdialog` popover). Design
@@ -658,11 +656,22 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a second browser context's sidebar follows the move, a sidebar "+ New" then New design (a draft page with the Prompt
     focused, a row in the active workspace only) and Start (the draft row gives way to one Design row in the same
     workspace) with no reload;
+  - Alt+Shift+2 picks the second workspace. The Manage dialog, CLI changes and Sort are in **Workspaces manage**, the
+    sidebar rows' keyboard, focus-ring and tree-row checks in **Sidebar rows** and the Leader key's Chord box in
+    **Chords**, all below. The swipes, the 744px and 390px shells, the New chat and New design forms and the footer
+    sizes are in **Workspaces touch**, below.
+- **Workspaces manage**
+  - (scenario `workspaces`; split from Workspaces for its time limit; `fx.cli` first moves the seeded draft "ws-draft"
+    to "gx bugs" and holds `ready-epic` and `ws-design`): the Manage workspaces dialog (order, rename, reorder, delete
+    naming its members, no controls on Default);
+  - the delete dialog names the draft by its label and the draft shows in Default afterwards;
+  - CLI rename, reorder and delete reach the open page without a reload, and deleting the active workspace drops to
+    Default;
+  - the gear menu's items, and Sort per workspace, following the CLI;
   - the draft sits in group "Draft" By status and in its project's group By project;
-  - the delete dialog names the draft by its label and the draft shows in Default afterwards. Alt+Shift+2 picks the
-    second workspace. The sidebar rows' keyboard, focus-ring and tree-row checks are in **Sidebar rows** and the Leader
-    key's Chord box in **Chords**, both below. The swipes, the 744px and 390px shells, the New chat and New design forms
-    and the footer sizes are in **Workspaces touch**, below.
+  - rows reorder live with keyboard focus on the same row, and under By last activity Alt+1 opens the first sorted row;
+  - a held row's menu opens with "." and Take off hold runs from the keyboard;
+  - More settings opens the Settings page.
 - **Sidebar rows**
   - (scenario `workspaces`; split from Workspaces for its time limit): one global keyboard ring (inset on a sidebar
     row's frame and the switcher, gap plus blue ring elsewhere, none after a click);

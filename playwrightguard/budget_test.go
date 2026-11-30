@@ -158,7 +158,10 @@ import (
 //
 // Epic order folds flow (+1): an outside change over a real server round trip, a reload, real keyboard focus and layout
 // at 390px; EpicPage.test.tsx runs in jsdom and cannot see them.
-const maxFlows = 190
+//
+// Workspaces manage flow (+1): Workspaces ran over the 45 s slow limit in full runs, so its Manage dialog, CLI
+// changes and Sort half runs as its own flow.
+const maxFlows = 191
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
