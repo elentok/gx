@@ -370,7 +370,8 @@ Never run `gx check --full`. Ticket agents run changed-file `gx check`. The epic
 the proof and the person run `gx check --full` (the verify ticket runs it and the soak in the
 background and polls).
 
-A new or changed test that waits on time or concurrency runs with `-count=20` before commit.
+A new or changed test that waits on time or concurrency, and a new or changed Playwright flow, gets
+[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`.
 
 Before `--iteration-status finished`, check each new or changed test against
 [gx-test-guidelines](../gx-test-guidelines/SKILL.md) and the matching framework skill

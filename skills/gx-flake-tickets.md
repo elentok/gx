@@ -14,4 +14,5 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
   ports, package-level consts) before you add a timeout or lengthen a wait.
 - **Acceptance names one exact `-run` pattern and one `-count`**, for example
   `-run '^TestX$' -count=20`, and says to stop there. No "fix any other hang", no escalating counts,
-  no broad patterns that match many tests.
+  no broad patterns that match many tests. Take the form from
+  [repeat runs](gx-test-guidelines/SKILL.md#repeat-runs).

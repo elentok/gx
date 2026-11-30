@@ -87,6 +87,18 @@ own docs.
   read) so the failure is deterministic. Then the fix goes from failing to passing in a few runs.
   Use repeats under load to find the shape of a failure, not to prove a fix.
 
+## Repeat runs
+
+- **Why:** one green run of a time or concurrency test can be luck. Each hand-made way to repeat
+  it differs, and a repeat can hide behind a cached or partial run.
+- **Fix:** run a new or changed test that waits on time or concurrency 20 times before commit, with
+  the runner's own repeat flag:
+  - Go: `-count=20`.
+  - Vitest: `--repeat 20`. Add `--parallel M` (at most 4) to show failures that happen only under
+    load.
+  - Playwright, for new or changed flows: `--repeat-each 20`.
+  - Never build a shell loop around the runner.
+
 ## A long timeout for a missed event
 
 - **Why:** a wait that fails after a long pause means the condition never became true, usually

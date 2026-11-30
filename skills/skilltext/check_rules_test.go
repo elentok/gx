@@ -31,11 +31,18 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
+		{"repeat-run forms", "gx-test-guidelines/SKILL.md", []string{
+			"## Repeat runs", "`-count=20`", "`--repeat 20`", "`--parallel M`", "at most 4", "`--repeat-each 20`", "new or changed flows", "shell loop",
+		}},
+		{"repeat-run link in implement", "gx-implement/SKILL.md", []string{"](../gx-test-guidelines/SKILL.md#repeat-runs)"}},
+		{"repeat-run link in tdd", "gx-tdd/SKILL.md", []string{"](../gx-test-guidelines/SKILL.md#repeat-runs)"}},
+		{"repeat-run link in failing tests", "gx-failing-tests.md", []string{"](gx-test-guidelines/SKILL.md#repeat-runs)"}},
+		{"repeat-run link in flake tickets", "gx-flake-tickets.md", []string{"](gx-test-guidelines/SKILL.md#repeat-runs)"}},
 		{"flake tickets test-health", "gx-flake-tickets.md", []string{"test-health", "seen again"}},
 		{"flake tickets in follow-up", "gx-follow-up/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
 		{"flake tickets in to-tickets", "gx-to-tickets/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
 		{"implement", "gx-implement/SKILL.md", []string{
-			"](../gx-failing-tests.md)", "-count=20", "`gx check`",
+			"](../gx-failing-tests.md)", "`gx check`",
 			"`gx tickets block <addr> --on <addr>`", "Revert uncommitted changes first", "Never report a commitless finish for it",
 		}},
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
@@ -79,7 +86,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
 			"real project name", "[routing test](../gx-local-tracker.md)", "Never write the word `project`", "category unchanged", "Never replace them",
 		}},
-		{"tdd", "gx-tdd/SKILL.md", []string{"](../gx-failing-tests.md)", "-count=20"}},
+		{"tdd", "gx-tdd/SKILL.md", []string{"](../gx-failing-tests.md)"}},
 		{"verify", "gx-verify/SKILL.md", []string{
 			"gx check --staged", "`0`: pass", "`1`: fail", "`2`: could not run", "`3`: no applicable checks",
 		}},

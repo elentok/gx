@@ -5,6 +5,9 @@ Use this for every failing test you did not expect. Sort it before you fix anyth
 **More than 10 failing tests in one run?** Skip the steps below and use
 [Many failures at once](#many-failures-at-once). With 10 or fewer, use these steps.
 
+To repeat a test beyond the steps below (for example to check a fix), use the
+[repeat runs](gx-test-guidelines/SKILL.md#repeat-runs) forms through `gx brief`.
+
 **A Go test:** run `gx brief sort-failure TestName ./pkg` (add `--base <target>` when the target
 is not the repo's trunk). It prints the open follow-ups that name the test, does both steps below
 and prints one verdict:
