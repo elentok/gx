@@ -26,6 +26,11 @@ var ticketFilenameRe = regexp.MustCompile(`^(\d+)([[:alpha:]]?\d*)-(.+)\.md$`)
 // renders the same empty state as a present-but-empty `.scratch/`. Any
 // dot-prefixed directory (e.g. `.archive`) is excluded from the result.
 func Load(scratchDir string) ([]Epic, error) {
+	return loadEpics(scratchDir, LoadEpic)
+}
+
+// loadEpics runs load on each epic directory in scratchDir, in directory order.
+func loadEpics(scratchDir string, load func(scratchDir, name string) Epic) ([]Epic, error) {
 	entries, err := os.ReadDir(scratchDir)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -53,7 +58,7 @@ func Load(scratchDir string) ([]Epic, error) {
 		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
-			epics[i] = LoadEpic(scratchDir, name)
+			epics[i] = load(scratchDir, name)
 			<-sem
 		}()
 	}
@@ -107,52 +112,17 @@ func loadIssueFiles(issuesDir string, isMap bool) ([]Ticket, error) {
 	return loaded, nil
 }
 
-type ticketCacheEntry struct {
-	modTime  time.Time
-	size     int64
-	cachedAt time.Time
-	ticket   Ticket
-}
-
 var (
-	ticketCacheMu sync.Mutex
-	ticketCache   = map[string]ticketCacheEntry{}
+	ticketCache = newStatCache(cloneTicket)
 	// readTicketFile is a seam so tests can count real reads.
 	readTicketFile = os.ReadFile
 )
 
-// ticketCacheRacy is how recent a file's mtime may be, relative to when it
-// was cached, before the entry is not trusted: a same-size edit inside the
-// filesystem's mtime granularity would otherwise look unchanged.
-const ticketCacheRacy = 2 * time.Second
-
-// loadTicketCached returns the parsed ticket at path, skipping the read and
-// parse when its mtime and size match the last load. The file stays the truth:
-// any stat difference, or a file modified too close to the cache time, reloads.
+// loadTicketCached returns the parsed ticket at path through ticketCache.
 func loadTicketCached(path string, number int, identifier, title string, isMap bool) Ticket {
-	info, statErr := os.Stat(path)
-	if statErr != nil {
+	return ticketCache.get(path, func() Ticket {
 		return loadTicketFile(path, number, identifier, title, isMap)
-	}
-
-	ticketCacheMu.Lock()
-	entry, ok := ticketCache[path]
-	ticketCacheMu.Unlock()
-	if ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) &&
-		entry.cachedAt.Sub(entry.modTime) > ticketCacheRacy {
-		return cloneTicket(entry.ticket)
-	}
-
-	ticket := loadTicketFile(path, number, identifier, title, isMap)
-	ticketCacheMu.Lock()
-	ticketCache[path] = ticketCacheEntry{
-		modTime:  info.ModTime(),
-		size:     info.Size(),
-		cachedAt: time.Now(),
-		ticket:   cloneTicket(ticket),
-	}
-	ticketCacheMu.Unlock()
-	return ticket
+	})
 }
 
 // SumBytes fingerprints a ticket file's bytes.
@@ -366,10 +336,15 @@ type ticketMDYAML struct {
 	TrunkConflictFiles   []string   `yaml:"trunk_conflict_files"`
 }
 
+// readEpicFile is a seam so tests can count real entry-file reads.
+var readEpicFile = os.ReadFile
+
+func epicEntryPath(epicPath string) string { return filepath.Join(epicPath, "ticket.md") }
+
 // loadEpicTicketMD fills epic from its ticket.md frontmatter. A missing
 // ticket.md leaves HasTicketMD false, which ValidateProject reports.
 func loadEpicTicketMD(epic *Epic) {
-	raw, err := os.ReadFile(filepath.Join(epic.Path, "ticket.md"))
+	raw, err := readEpicFile(epicEntryPath(epic.Path))
 	if err != nil {
 		return
 	}

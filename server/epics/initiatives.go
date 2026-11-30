@@ -29,7 +29,7 @@ func (s *Epics) Initiatives(w http.ResponseWriter, _ *http.Request) {
 			s.Log.Warn("initiatives: read project epics", "project", project, "err", err)
 			continue
 		}
-		archived, err := tickets.LoadArchived(dir)
+		archived, err := tickets.LoadArchivedMeta(dir)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -100,6 +100,7 @@ func (s *Epics) InitiativeDetail(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, initiativePage(root.Project, live[i], live, archived))
 }
 
+// archivedOf returns the project's archived epics without their tickets.
 func (s *Epics) archivedOf(project string) ([]tickets.Epic, error) {
 	dirs, err := s.ProjectCache.Dirs()
 	if err != nil {
@@ -107,7 +108,7 @@ func (s *Epics) archivedOf(project string) ([]tickets.Epic, error) {
 	}
 	for _, dir := range dirs {
 		if s.ProjectCache.Name(dir) == project {
-			return tickets.LoadArchived(dir)
+			return tickets.LoadArchivedMeta(dir)
 		}
 	}
 	return nil, nil

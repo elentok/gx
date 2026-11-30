@@ -631,6 +631,130 @@ func TestLoad_CachedTicketCarriesContentSum(t *testing.T) {
 	}
 }
 
+// writeArchivedEntry writes an archived epic's entry file, dated old enough
+// for the cache to trust it.
+func writeArchivedEntry(t *testing.T, scratch, epic, content string, mtime time.Time) string {
+	t.Helper()
+	path := filepath.Join(ArchiveDir(scratch), epic, "ticket.md")
+	writeFile(t, path, content)
+	if err := os.Chtimes(path, mtime, mtime); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func loadArchivedMeta(t *testing.T, scratch string) []Epic {
+	t.Helper()
+	epics, err := LoadArchivedMeta(scratch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return epics
+}
+
+func TestLoadArchivedMeta_MatchesLoadArchivedWithoutTickets(t *testing.T) {
+	dir := t.TempDir()
+	writeArchivedEntry(t, dir, "a-map", "---\nkind: map\ninitiative: big\nmilestone: one\narchived_at: 2026-03-01T00:00:00Z\n---\n# A map\n", time.Now().Add(-time.Hour))
+	writeFile(t, filepath.Join(ArchiveDir(dir), "a-map", "issues", "01-first.md"), "---\nid: \"01\"\nstatus: done\ntype: implement\n---\nBody.\n")
+	writeFile(t, filepath.Join(ArchiveDir(dir), "b-no-entry", "spec.md"), "Spec.\n")
+
+	want, err := LoadArchived(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	orig := readTicketFile
+	readTicketFile = func(p string) ([]byte, error) {
+		t.Errorf("read ticket file %s", p)
+		return orig(p)
+	}
+	t.Cleanup(func() { readTicketFile = orig })
+
+	got := loadArchivedMeta(t, dir)
+	for i := range want {
+		want[i] = want[i].WithTickets(nil)
+		got[i] = got[i].WithTickets(got[i].Tickets)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("LoadArchivedMeta = %+v\nwant %+v", got, want)
+	}
+}
+
+func TestLoadArchivedMeta_RereadsOnlyAChangedEntryFile(t *testing.T) {
+	dir := t.TempDir()
+	old := time.Now().Add(-time.Hour)
+	writeArchivedEntry(t, dir, "done-epic", "---\nstatus: open\n---\n", old)
+
+	reads := 0
+	orig := readEpicFile
+	readEpicFile = func(p string) ([]byte, error) { reads++; return orig(p) }
+	t.Cleanup(func() { readEpicFile = orig })
+
+	check := func(step, status string, wantReads int) {
+		t.Helper()
+		epics := loadArchivedMeta(t, dir)
+		if len(epics) != 1 || epics[0].Status != status || reads != wantReads {
+			t.Fatalf("%s: epics=%+v reads=%d, want status %q and %d reads", step, epics, reads, status, wantReads)
+		}
+	}
+	check("first load", "open", 1)
+	check("unchanged", "open", 1)
+	// Same size, so only the mtime tells it changed.
+	writeArchivedEntry(t, dir, "done-epic", "---\nstatus: done\n---\n", old.Add(time.Minute))
+	check("new mtime", "done", 2)
+	writeArchivedEntry(t, dir, "done-epic", "---\nstatus: draft\n---\n", old.Add(time.Minute))
+	check("new size", "draft", 3)
+
+	if err := os.RemoveAll(filepath.Join(ArchiveDir(dir), "done-epic")); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadArchivedMeta(t, dir); len(got) != 0 {
+		t.Fatalf("after removal: %+v, want no epics", got)
+	}
+}
+
+func TestLoadArchivedMeta_CallerCannotChangeTheCache(t *testing.T) {
+	dir := t.TempDir()
+	writeArchivedEntry(t, dir, "done-epic", `---
+blocked_by: [other]
+auto_merge: true
+lines_added: 1
+lines_removed: 2
+total_tokens: 3
+land_block_files: [a.go]
+trunk_conflict_files: [b.go]
+evolved_at: not-a-time
+friction:
+  pauses_by_reason: {stuck: 1}
+  run_events: {start: 1}
+  pause_endings: {person: 1}
+  person_pause_secs: [5]
+---
+`, time.Now().Add(-time.Hour))
+
+	scribble := func(e Epic) {
+		e.BlockedBy[0] = "x"
+		*e.AutoMerge = false
+		*e.LinesAdded, *e.LinesRemoved, *e.TotalTokens = 9, 9, 9
+		e.MergeBlockFiles[0], e.TrunkConflictFiles[0], e.FrontmatterErrs[0] = "x", "x", "x"
+		f := e.Friction
+		f.PausesByReason["stuck"], f.RunEvents["start"], f.PauseEndings["person"] = 9, 9, 9
+		f.PersonPauseSecs[0] = 9
+		f.TotalPausedSecs = 9
+	}
+	want, err := LoadArchived(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Once on the value that filled the cache, once on a cached one.
+	scribble(loadArchivedMeta(t, dir)[0])
+	scribble(loadArchivedMeta(t, dir)[0])
+	got := loadArchivedMeta(t, dir)[0]
+	if !reflect.DeepEqual(got.WithTickets(nil), want[0].WithTickets(nil)) {
+		t.Errorf("cached epic changed: %+v\nwant %+v", got, want[0])
+	}
+}
+
 func TestLoad_DoesNotTrustRecentlyModifiedTicketFile(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "cache-epic", "issues", "01-first.md")

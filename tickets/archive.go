@@ -1,8 +1,10 @@
 package tickets
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -53,4 +55,51 @@ func ArchivedEpicNames(scratchDir string) (map[string]bool, error) {
 // ".scratch/".
 func LoadArchived(scratchDir string) ([]Epic, error) {
 	return Load(ArchiveDir(scratchDir))
+}
+
+// LoadArchivedMeta is LoadArchived for a reader of entry-file fields only: the
+// epics carry no Tickets, no ticket file is opened, and an unchanged entry file
+// is parsed once. The archive only grows, so a request path must not read it
+// whole.
+func LoadArchivedMeta(scratchDir string) ([]Epic, error) {
+	return loadEpics(ArchiveDir(scratchDir), loadEpicMeta)
+}
+
+var epicMetaCache = newStatCache(cloneEpicMeta)
+
+func loadEpicMeta(scratchDir, name string) Epic {
+	epicPath := filepath.Join(scratchDir, name)
+	return epicMetaCache.get(epicEntryPath(epicPath), func() Epic {
+		epic := Epic{Name: name, Path: epicPath}
+		loadEpicTicketMD(&epic)
+		return epic
+	})
+}
+
+// cloneEpicMeta copies every reference an entry file can fill.
+func cloneEpicMeta(e Epic) Epic {
+	e.BlockedBy = slices.Clone(e.BlockedBy)
+	e.MergeBlockFiles = slices.Clone(e.MergeBlockFiles)
+	e.TrunkConflictFiles = slices.Clone(e.TrunkConflictFiles)
+	e.FrontmatterErrs = slices.Clone(e.FrontmatterErrs)
+	e.AutoMerge = clonePtr(e.AutoMerge)
+	e.LinesAdded = clonePtr(e.LinesAdded)
+	e.LinesRemoved = clonePtr(e.LinesRemoved)
+	e.TotalTokens = clonePtr(e.TotalTokens)
+	if e.Friction = clonePtr(e.Friction); e.Friction != nil {
+		f := e.Friction
+		f.PausesByReason = maps.Clone(f.PausesByReason)
+		f.RunEvents = maps.Clone(f.RunEvents)
+		f.PauseEndings = maps.Clone(f.PauseEndings)
+		f.PersonPauseSecs = slices.Clone(f.PersonPauseSecs)
+	}
+	return e
+}
+
+func clonePtr[T any](p *T) *T {
+	if p == nil {
+		return nil
+	}
+	v := *p
+	return &v
 }

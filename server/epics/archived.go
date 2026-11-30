@@ -29,7 +29,7 @@ func (s *Epics) ArchivedList(w http.ResponseWriter, _ *http.Request) {
 	}
 	list := wire.ArchivedEpicList{Epics: []wire.ArchivedEpicRow{}}
 	for _, dir := range dirs {
-		archived, err := tickets.LoadArchived(dir)
+		archived, err := tickets.LoadArchivedMeta(dir)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
