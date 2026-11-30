@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { Connection } from "./connection"
 import { useLatest, useOnChange } from "./hooks"
 import { readPageCache, writePageCache } from "./pageCache"
@@ -10,7 +10,11 @@ export interface FetchedState<T> {
   failed: boolean
   /** Where the data on screen came from; null while nothing is shown. Feeds `useFetchedReady`. */
   source: "cache" | "network" | null
-  retry: () => void
+  /**
+   * Fetches again. The promise resolves, also on failure, once a fetch started after this call has settled, or when
+   * disabling or unmounting means none will.
+   */
+  retry: () => Promise<void>
 }
 
 export interface FetchedOptions {
@@ -37,6 +41,20 @@ export function useFetched<T>(
   const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
+  // The open `retry` promises, oldest first.
+  const waiters = useRef<(() => void)[]>([])
+  const mounted = useRef(true)
+  const release = useCallback((count = Infinity) => {
+    for (const resolve of waiters.current.splice(0, count)) resolve()
+  }, [])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      release()
+    }
+  }, [release])
+
   // `attempt` only re-runs the fetch (retry, events, focus); nothing here reads it.
   useOnChange(
     [key, id, attempt, enabled],
@@ -45,15 +63,23 @@ export function useFetched<T>(
       setFailed(false)
       if (!enabled) {
         setLoaded(null)
+        release()
         return
       }
+      // A later `retry` call wants a newer fetch than this one, so only these are answered by it.
+      const answers = waiters.current.length
       latest.current().then(
         (data) => {
           if (!live) return
           setLoaded({ id, data })
           writePageCache(key, data, id)
+          release(answers)
         },
-        () => live && setFailed(true),
+        () => {
+          if (!live) return
+          setFailed(true)
+          release(answers)
+        },
       )
       return () => {
         live = false
@@ -62,7 +88,11 @@ export function useFetched<T>(
     { immediate: true },
   )
 
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
+  const retry = useCallback(() => {
+    if (!mounted.current) return Promise.resolve()
+    setAttempt((n) => n + 1)
+    return new Promise<void>((resolve) => waiters.current.push(resolve))
+  }, [])
   useRefetchOnEvents(conn, retry, debounceMs)
   // For state the server does not announce, such as files edited outside the app.
   useEffect(() => {

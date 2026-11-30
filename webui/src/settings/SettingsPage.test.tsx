@@ -3,6 +3,7 @@ import type { ComponentProps } from "react"
 import { MemoryRouter, Route, Routes } from "react-router"
 import { describe, expect, it, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import { deferred } from "../restart/restart.testutil"
 import { renderThemed } from "../ui/render"
 import { endsInDays } from "./logins"
 import { DeviceContext } from "../useWide"
@@ -972,6 +973,7 @@ describe("Notifications section: channel switches and kind rows", () => {
     postChanges = vi.fn(async () => ({}) as never),
     at = "/settings/s/notifications",
     device?: "phone",
+    fetchSettings = async () => snapshot(over),
   ) => {
     const view = renderThemed(
       <ConnectionContext.Provider value={conn}>
@@ -983,7 +985,7 @@ describe("Notifications section: channel switches and kind rows", () => {
                 element={
                   <SettingsPage
                     fetchAuth={auth}
-                    fetchSettings={async () => snapshot(over)}
+                    fetchSettings={fetchSettings}
                     postChanges={postChanges}
                   />
                 }
@@ -1060,6 +1062,47 @@ describe("Notifications section: channel switches and kind rows", () => {
         value: [...defaults.slice(0, 10), "long-ticket", ...defaults.slice(10)],
       },
     ])
+  })
+
+  /** Clicks a Telegram chip while the refetch that follows the write is held open. */
+  const clickWithHeldRefetch = async () => {
+    const refetch = deferred<never>()
+    const fetchSettings = vi
+      .fn(async () => snapshot())
+      .mockImplementationOnce(async () => snapshot())
+      .mockImplementationOnce(() => refetch.promise)
+    const view = renderPage({}, undefined, undefined, undefined, fetchSettings)
+    const row = await view.findByTestId("kind-row-long-ticket")
+    const chip = within(row).getByRole<HTMLButtonElement>("button", {
+      name: "Long ticket on Telegram",
+    })
+    fireEvent.click(chip)
+    await waitFor(() => expect(fetchSettings).toHaveBeenCalledTimes(2))
+    // The accepted write has answered, so only the open refetch can keep the chip disabled.
+    await act(async () => {})
+    expect(chip.disabled).toBe(true)
+    return { ...view, chip, refetch }
+  }
+
+  it("keeps the chips disabled until fresh settings show, and writes from them next", async () => {
+    const { chip, refetch, postChanges } = await clickWithHeldRefetch()
+    await act(async () =>
+      refetch.resolve(snapshot({ "telegram.kinds": ["kind-0", "long-ticket"] })),
+    )
+    expect(chip.disabled).toBe(false)
+    expect(chip.getAttribute("aria-pressed")).toBe("true")
+    fireEvent.click(chip)
+    await waitFor(() => expect(postChanges).toHaveBeenCalledTimes(2))
+    expect(postChanges).toHaveBeenLastCalledWith("global", [
+      { key: "notification-channels.telegram.kinds", value: ["kind-0"] },
+    ])
+  })
+
+  it("enables the chips again when the refetch after a write fails", async () => {
+    const { chip, refetch } = await clickWithHeldRefetch()
+    await act(async () => refetch.reject(new Error("no")))
+    expect(chip.disabled).toBe(false)
+    expect(chip.getAttribute("aria-pressed")).toBe("false")
   })
 
   it("shows the reason of a refused write", async () => {

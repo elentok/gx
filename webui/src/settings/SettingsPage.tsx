@@ -456,9 +456,10 @@ function useSettingsTarget(
   const onWrite: WriteSetting = async (changes) => {
     const res = await postChanges(target, changes)
     if (!res.refused) {
-      settings.retry()
       // The server reloaded: the push card must see the new contact email.
       if (changes.some((c) => c.key === PUSH_CONTACT_KEY)) void refreshPushDevice()
+      // The write stays pending until then: the next one is built from the settings on screen.
+      await settings.retry()
     }
     return res
   }

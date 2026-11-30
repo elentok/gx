@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
 import { beforeEach, expect, test, vi } from "vitest"
+import { deferred } from "./restart/restart.testutil"
 import { markReady } from "./routeSpans"
 import { ROUTE_NAMES } from "./routeNames"
 import { useFetched } from "./useFetched"
@@ -182,7 +183,7 @@ test("a disabled fetch never calls the fetcher and shows nothing, even with cach
   seed("off", "old")
   const fetcher = vi.fn().mockResolvedValue("new")
   const { result } = renderHook(() => useToggled("off", fetcher, false))
-  act(() => result.current.retry())
+  act(() => void result.current.retry())
   focus()
   expect(fetcher).not.toHaveBeenCalled()
   expect(result.current).toMatchObject({ data: null, source: null, failed: false })
@@ -238,6 +239,91 @@ test("disabling clears a failure", async () => {
   await waitFor(() => expect(result.current.failed).toBe(true))
   rerender({ on: false })
   expect(result.current.failed).toBe(false)
+})
+
+/** A fetcher whose calls stay open until the test answers them, in call order. */
+function heldFetcher() {
+  const calls: ReturnType<typeof deferred<string>>[] = []
+  const fetcher = () => {
+    const call = deferred<string>()
+    calls.push(call)
+    return call.promise
+  }
+  return { calls, fetcher }
+}
+
+async function renderHeld(key: string) {
+  const { calls, fetcher } = heldFetcher()
+  const view = renderHook(({ on }) => useToggled(key, fetcher, on), {
+    initialProps: { on: true },
+  })
+  await act(async () => calls[0].resolve("one"))
+  return { calls, ...view }
+}
+
+/** Calls `retry` and records whether its promise has settled. */
+function track(retry: () => Promise<void>) {
+  const waiter = { done: false }
+  act(() => void retry().then(() => (waiter.done = true)))
+  return waiter
+}
+
+test("the retry promise stays open until the fresh data is returned", async () => {
+  const { calls, result } = await renderHeld("w1")
+  const waiter = track(result.current.retry)
+  await act(async () => {})
+  expect(waiter.done).toBe(false)
+  await act(async () => calls[1].resolve("two"))
+  expect(waiter.done).toBe(true)
+  expect(result.current.data).toBe("two")
+})
+
+test("a fetch already in flight does not resolve the retry promise", async () => {
+  const { calls, result } = await renderHeld("w2")
+  act(() => void result.current.retry())
+  const waiter = { done: false }
+  // The older fetch answers after the call, but before the render that supersedes it.
+  await act(async () => {
+    void result.current.retry().then(() => (waiter.done = true))
+    calls[1].resolve("older")
+  })
+  expect(waiter.done).toBe(false)
+  await act(async () => calls[2].resolve("newer"))
+  expect(waiter.done).toBe(true)
+})
+
+test("a superseded retry resolves with the newer attempt", async () => {
+  const { calls, result } = await renderHeld("w3")
+  const waiter = track(result.current.retry)
+  focus()
+  await act(async () => calls[1].resolve("stale"))
+  expect(waiter.done).toBe(false)
+  await act(async () => calls[2].resolve("three"))
+  expect(waiter.done).toBe(true)
+  expect(result.current.data).toBe("three")
+})
+
+test("a failed refetch resolves the retry promise and keeps the last data", async () => {
+  const { calls, result } = await renderHeld("w4")
+  const waiter = track(result.current.retry)
+  await act(async () => calls[1].reject(new Error("no")))
+  expect(waiter.done).toBe(true)
+  expect(result.current).toMatchObject({ data: "one", failed: false })
+})
+
+test("disabling or unmounting releases the retry promise", async () => {
+  const disabled = await renderHeld("w5")
+  const first = track(disabled.result.current.retry)
+  await act(async () => disabled.rerender({ on: false }))
+  expect(first.done).toBe(true)
+
+  const unmounted = await renderHeld("w6")
+  const { retry } = unmounted.result.current
+  const open = track(retry)
+  await act(async () => unmounted.unmount())
+  const late = track(retry)
+  await act(async () => {})
+  expect([open.done, late.done]).toEqual([true, true])
 })
 
 test("without refetchOnFocus a focus event does not refetch", async () => {

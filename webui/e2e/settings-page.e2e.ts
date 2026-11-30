@@ -221,6 +221,7 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   const pushKinds = async () => (await fixture.globalConfig())["notification-channels"]?.push?.kinds
   await pushChip.click()
   await expect.poll(async () => (await pushKinds())?.includes("long-ticket")).toBe(true)
+  await expect(pushChip).toHaveAttribute("aria-pressed", "true")
   await pushChip.click()
   await expect.poll(async () => (await pushKinds())?.includes("long-ticket")).toBe(false)
   await go(page, globalHash("push"), "Push")
