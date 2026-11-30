@@ -124,7 +124,7 @@ func (pr *ptyRelay) cancelled() error {
 func (pr *ptyRelay) target() *deliver.Target {
 	io := HolderTypingIO(pr.ss.holder)
 	io.Session = pr.ss.session.SessionID
-	io.Log = pr.p.log
+	io.Log = pr.p.logger()
 	io.Caller = "pty-nudge"
 	typing := pr.p.typing(pr.ss)
 	return &deliver.Target{
@@ -237,8 +237,8 @@ func (pr *ptyRelay) awaitEmptyInput(wait time.Duration) error {
 				return err
 			}
 			gxCleared = cleared
-			if pr.p.log != nil {
-				pr.p.log.Info("input not empty, extra clear round", "session", pr.ss.session.SessionID, "cleared", cleared, "screen", before)
+			if log := pr.p.logger(); log != nil {
+				log.Info("input not empty, extra clear round", "session", pr.ss.session.SessionID, "cleared", cleared, "screen", before)
 			}
 			deadline = time.Now().Add(5 * pr.p.pollInterval())
 			continue

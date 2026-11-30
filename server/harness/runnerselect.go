@@ -88,11 +88,8 @@ func (h *Harness) untrackedAgent(addr tickets.Address) agent.AgentKind {
 }
 
 // GiveLog hands the server logger to a runner that logs the vim probe's
-// decisions. Runners are built before the logger exists, and a built runner is
-// shared, so the first handover must finish before any caller uses it.
+// decisions. Runners are built before the logger exists.
 func (h *Harness) GiveLog(r agentrunner.Runner) {
-	h.logGiven.Lock()
-	defer h.logGiven.Unlock()
 	if l, ok := r.(interface{ SetLog(*slog.Logger) }); ok {
 		l.SetLog(h.log)
 	}

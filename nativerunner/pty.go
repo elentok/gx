@@ -74,8 +74,8 @@ type Pty struct {
 	// so it may ask a person. Only the doctor sets it, to draw those dialogs.
 	AllowDialogs bool
 
-	// log receives the vim probe's decisions (see SetLog); nil logs nothing.
-	log *slog.Logger
+	// log receives the vim probe's decisions (see SetLog); read it through logger.
+	log atomic.Pointer[slog.Logger]
 
 	reg ptyRegistry
 
@@ -113,9 +113,12 @@ type ptySession struct {
 func (p *Pty) Name() string { return ptyRunnerName }
 
 // SetLog names the logger for the vim probe's decisions. The server owns the
-// logger and builds its runners before it exists, so it is set after, before
-// the runner's first use.
-func (p *Pty) SetLog(l *slog.Logger) { p.log = l }
+// logger and builds its runners before it exists, so it is set after, and is
+// safe to call while the runner is in use.
+func (p *Pty) SetLog(l *slog.Logger) { p.log.Store(l) }
+
+// logger is the SetLog logger; nil, which logs nothing, until one is set.
+func (p *Pty) logger() *slog.Logger { return p.log.Load() }
 
 func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) {
 	if err := p.reg.reserve(opts.Label); err != nil {

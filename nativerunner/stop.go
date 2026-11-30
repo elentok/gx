@@ -26,8 +26,9 @@ func (p *Pty) killLeftovers(ss *ptySession) {
 	if ss.claudePID <= 0 {
 		return
 	}
-	if err := syscall.Kill(-ss.claudePID, syscall.SIGKILL); err == nil && p.log != nil {
-		p.log.Info("killed leftover background tasks", "session", ss.session.SessionID, "pgid", ss.claudePID)
+	err := syscall.Kill(-ss.claudePID, syscall.SIGKILL)
+	if log := p.logger(); err == nil && log != nil {
+		log.Info("killed leftover background tasks", "session", ss.session.SessionID, "pgid", ss.claudePID)
 	}
 }
 

@@ -44,7 +44,7 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	if !codex && !agentrunner.VimCheckSkipped(ctx) {
 		io := HolderTypingIO(ss.holder)
 		io.Session = s.SessionID
-		io.Log = p.log
+		io.Log = p.logger()
 		io.Caller = "pty-launch"
 		if harness.CheckVimLaunch(io) {
 			return &claudeui.VimEditorError{}
@@ -98,7 +98,7 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	// undecided send may have run, so a relaunch could run it twice: the
 	// transcript proof decides it.
 	if err := pr.deliver(text, policy); errors.Is(err, deliver.ErrMaybeUnsent) {
-		cmp.Or(p.log, slog.Default()).Info("launch prompt undecided, the transcript decides", "session", s.SessionID, "err", err)
+		cmp.Or(p.logger(), slog.Default()).Info("launch prompt undecided, the transcript decides", "session", s.SessionID, "err", err)
 	} else if err != nil && !errors.Is(err, errPersonInput) {
 		return notDelivered(err)
 	}
@@ -224,7 +224,7 @@ func (p *Pty) launcher() ptyLauncher {
 }
 
 func (p *Pty) procCap() int {
-	return p.ProcCap.Limit(p.log)
+	return p.ProcCap.Limit(p.logger())
 }
 
 // launchCaps is the launch proof's caps with LaunchTimings' set fields applied.

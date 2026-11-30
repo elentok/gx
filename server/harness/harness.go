@@ -2,7 +2,6 @@ package harness
 
 import (
 	"log/slog"
-	"sync"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/server/index"
@@ -46,8 +45,6 @@ type Harness struct {
 	writer   *settingsapi.Writer
 	hook     *settingsHook
 
-	// logGiven serializes GiveLog.
-	logGiven sync.Mutex
 	// recorded caches sessionRecorded, which globs every Claude project dir.
 	recorded recordedCache
 }

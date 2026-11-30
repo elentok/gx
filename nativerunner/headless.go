@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -58,8 +59,9 @@ type Headless struct {
 	// headroom above the process count at that moment. The zero value means no cap.
 	ProcCap proccap.Source
 
-	// log receives the reason a launch goes uncapped (see SetLog); nil logs nothing.
-	log *slog.Logger
+	// log receives the reason a launch goes uncapped (see SetLog); read it
+	// through logger.
+	log atomic.Pointer[slog.Logger]
 
 	mu       sync.Mutex
 	sessions map[string]*headlessSession
@@ -227,8 +229,12 @@ func openAgentFiles(dir string) (agentFiles, error) {
 }
 
 // SetLog names the logger for uncapped launches. The server owns the logger and
-// builds its runners before it exists, so it is set after, before first use.
-func (h *Headless) SetLog(l *slog.Logger) { h.log = l }
+// builds its runners before it exists, so it is set after, and is safe to call
+// while the runner is in use.
+func (h *Headless) SetLog(l *slog.Logger) { h.log.Store(l) }
+
+// logger is the SetLog logger; nil, which logs nothing, until one is set.
+func (h *Headless) logger() *slog.Logger { return h.log.Load() }
 
 // spawn starts claude detached in its own session.
 func (h *Headless) spawn(opts agentrunner.StartOptions, sessionID string, f agentFiles) (*exec.Cmd, error) {
@@ -236,7 +242,7 @@ func (h *Headless) spawn(opts agentrunner.StartOptions, sessionID string, f agen
 	if claude == "" {
 		claude = "claude"
 	}
-	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.log), claude, launchArgs(sessionID, opts.Args))
+	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionID, opts.Args))
 	cmd := exec.Command(name, args...)
 	cmd.Dir = opts.Cwd
 	cmd.Env = LaunchEnv(os.Environ(), opts.Env)
