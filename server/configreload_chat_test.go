@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 // chatHook is a fake Slack webhook that records each body. With a gate, every
@@ -84,9 +85,9 @@ func reloadChatServerWith(t *testing.T, chat notify.ServerChatConfig) (*Server, 
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
 	store := t.TempDir()
 	path := filepath.Join(t.TempDir(), "config.json")
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: store, ConfigPath: path, Settings: Settings{
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: store, ConfigPath: path, Settings: Settings{
 		Chat: chat, NotifyChannels: allOn(),
-	}})
+	}}))
 	if err != nil {
 		t.Fatal(err)
 	}

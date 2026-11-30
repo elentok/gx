@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 // testFlushInterval stands in for the chat batcher's 6s tick in tests that
@@ -174,7 +175,7 @@ func TestServer_StopReleasesLockSoNewServerCanStart(t *testing.T) {
 	if _, err := h.Client.Handshake(context.Background()); err == nil {
 		t.Error("stopped server still answers")
 	}
-	next, err := server.New(server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner()})
+	next, err := server.New(serverenv.Isolate(t, server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner()}))
 	if err != nil {
 		t.Fatalf("new server on same state dir: %v", err)
 	}
@@ -209,7 +210,7 @@ func TestServer_SecondServerOnSameStateDirIsRefused(t *testing.T) {
 	t.Parallel()
 	h := servertest.Start(t)
 
-	_, err := server.New(server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner()})
+	_, err := server.New(serverenv.Isolate(t, server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner()}))
 	// The first server lives in this process, so the lock error names the
 	// same-process case after the retry window.
 	want := "lock still held by this process (pid " + strconv.Itoa(os.Getpid()) + ")"
@@ -266,7 +267,7 @@ func TestSnapshot_HandEditShowsUpWithWatchAndWithPollOnly(t *testing.T) {
 
 func TestNew_RequiresARunner(t *testing.T) {
 	t.Parallel()
-	_, err := server.New(server.Config{StateDir: t.TempDir(), TicketStore: t.TempDir()})
+	_, err := server.New(serverenv.Isolate(t, server.Config{StateDir: t.TempDir(), TicketStore: t.TempDir()}))
 	if err == nil || !strings.Contains(err.Error(), "Runner is required") {
 		t.Fatalf("err = %v, want it to name the missing runner", err)
 	}

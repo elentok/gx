@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 // Seam: Config.LogLevel decides whether s.log.Debug lines reach the server log.
@@ -29,7 +30,7 @@ func TestServer_LogLevelGatesDebugLines(t *testing.T) {
 			}
 			t.Cleanup(func() { os.RemoveAll(base) })
 			stateDir := filepath.Join(base, "s")
-			srv, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b", LogLevel: tc.level})
+			srv, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b", LogLevel: tc.level}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -61,7 +62,7 @@ func TestServer_WritesJSONLogToStateDir(t *testing.T) {
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	stateDir := filepath.Join(base, "s")
-	srv, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b"})
+	srv, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b"}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/subscription"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
@@ -178,10 +179,10 @@ func chatServerFlushing(t *testing.T, soft, hard float64, flush time.Duration) (
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(), Settings: Settings{BudgetSoftLimit: soft, BudgetHardLimit: hard, NotifyChannels: allOn(),
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(), Settings: Settings{BudgetSoftLimit: soft, BudgetHardLimit: hard, NotifyChannels: allOn(),
 		Chat: notify.ServerChatConfig{SlackWebhookURL: hook.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: flush}},
 		// Not the real ~/.claude.json, which could add an extra-usage notice.
-		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }})
+		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,11 +257,11 @@ func TestQuiet_RestPeriodSilencesBannerSoundAndChatTogether(t *testing.T) {
 		return now
 	}
 	notifier, player := &recNotifier{}, &recPlayer{}
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
 		Notifier: notifier, Player: player, RestClock: clock,
 		Settings: Settings{MentalHealth: mh, NotifyChannels: allOn(),
 			Chat: notify.ServerChatConfig{SlackWebhookURL: hook.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: 20 * time.Millisecond}},
-		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }})
+		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -733,9 +734,9 @@ func TestServerChat_EmptyGateStatePathUsesTheStateDir(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
 		Settings:        Settings{NotifyChannels: allOn(), Chat: notify.ServerChatConfig{SlackWebhookURL: hook.URL}},
-		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }})
+		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }}))
 	if err != nil {
 		t.Fatal(err)
 	}

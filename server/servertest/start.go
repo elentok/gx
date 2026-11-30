@@ -13,7 +13,6 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/commandlist"
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/notifykind"
@@ -21,7 +20,7 @@ import (
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/subscription"
 	"github.com/elentok/gx/testutil/agentfake"
-	"github.com/elentok/gx/testutil/claudeenv"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 // Start runs a server until the test ends. Tickets already written to
@@ -62,13 +61,14 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 		}
 	})
 
+	dirs := serverenv.In(t, stateDir)
 	h := &Harness{
 		tb:          t,
 		StateDir:    filepath.Join(stateDir, "state"),
-		SessionsDir: filepath.Join(stateDir, "sessions"),
+		SessionsDir: dirs.SessionsDir,
 		TicketStore: store,
 
-		ConversationsDir: filepath.Join(stateDir, "conversations"),
+		ConversationsDir: dirs.ConversationsDir,
 	}
 	// Runs before the temp dir goes, so no session holder outlives the test.
 	t.Cleanup(func() { stopSessionHolders(h.SessionsDir) })
@@ -95,24 +95,10 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 		return []commandlist.Model{}, nil
 	}
 	h.cfg.Models = commandlist.NewModelCache(commandlist.ModelCacheDeps{Claude: noModels, Codex: noModels})
-	// The server's env is the process env plus a poisoned home
-	// and a clean config dir of its own, so code that reads HOME where it should
-	// read CLAUDE_CONFIG_DIR trips the canary. The merge locks go under the
-	// stateDir, not the real home's state dir.
-	h.cfg.Env = os.Environ()
-	// The ticket store is the one repo product code creates in a server test;
-	// without this its commits start detached auto maintenance.
-	h.cfg.Env = git.WithMaintenanceOff(h.cfg.Env)
+	// The merge locks go under the stateDir, not the real home's state dir.
+	h.cfg.Env = dirs.Env
 	// The holders end with this test process, unless a test passes another pid.
 	h.cfg.Env = append(h.cfg.Env, TestPidEnv+"="+strconv.Itoa(os.Getpid()))
-	h.cfg.Env = append(h.cfg.Env, "HOME="+filepath.Join(stateDir, "home"))
-	h.cfg.Env = append(h.cfg.Env, claudeenv.In(filepath.Join(stateDir, "claude-home"))...)
-	// Last, so claudeenv.In's empty XDG_STATE_HOME doesn't win.
-	xdgState := filepath.Join(stateDir, "xdg-state")
-	if err := os.MkdirAll(xdgState, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	h.cfg.Env = append(h.cfg.Env, "XDG_STATE_HOME="+xdgState)
 	// The fake program's side channels, per test rather than shared on the machine.
 	h.cfg.Env = append(h.cfg.Env, agentfake.ProgramDirEnv+"="+agentfake.NewProgramDir(t))
 	// Every merge pauses on ralphloop's 3s finish debounce; the fake agents

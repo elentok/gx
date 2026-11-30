@@ -26,6 +26,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/subscription"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 type oneTarget struct{ webauth.PushTarget }
@@ -65,7 +66,7 @@ func pushServer(t *testing.T, now func() time.Time, tweak ...func(*Config)) (s *
 	for _, f := range tweak {
 		f(&cfg)
 	}
-	s, err = New(cfg)
+	s, err = New(serverenv.Isolate(t, cfg))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,7 @@ func TestBadge_SnapshotEqualsLiveBadge(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir()})
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir()}))
 	if err != nil {
 		t.Fatal(err)
 	}

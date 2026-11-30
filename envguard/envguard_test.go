@@ -280,6 +280,92 @@ func TestNoEnvReads(t *testing.T) {
 	}
 }
 
+const serverImport = `"github.com/elentok/gx/server"`
+
+// bareServerNews returns the line of each call in a server test file that builds
+// a server without serverenv.Isolate, so server.New would fill Env and the data
+// dirs from the developer's real home.
+func bareServerNews(path, src string) ([]int, error) {
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, path, src, 0)
+	if err != nil {
+		return nil, err
+	}
+	// Other packages under server/ have a New of their own.
+	inServer := filepath.Dir(path) == "server" && f.Name.Name == "server"
+	imports := slices.ContainsFunc(f.Imports, func(i *ast.ImportSpec) bool { return i.Path.Value == serverImport })
+	var lines []int
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, bare := call.Fun.(*ast.Ident)
+		if !(inServer && bare && id.Name == "New") && !(imports && selector(call.Fun, "server", "New")) {
+			return true
+		}
+		if len(call.Args) == 1 {
+			if arg, ok := call.Args[0].(*ast.CallExpr); ok && selector(arg.Fun, "serverenv", "Isolate") {
+				return true
+			}
+		}
+		lines = append(lines, fset.Position(call.Pos()).Line)
+		return true
+	})
+	return lines, nil
+}
+
+func TestServerTestsIsolateNew(t *testing.T) {
+	files := repofiles.List(t, "server/*_test.go")
+	if len(files) == 0 {
+		t.Fatal("found no server test files")
+	}
+	for _, path := range files {
+		src, err := os.ReadFile(filepath.Join("..", path))
+		if os.IsNotExist(err) {
+			continue // tracked but deleted in the working tree
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, err := bareServerNews(path, string(src))
+		if err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		for _, line := range lines {
+			t.Errorf("%s:%d: server.New reads the real home. Pass it serverenv.Isolate(t, cfg) (testutil/serverenv).", path, line)
+		}
+	}
+}
+
+func TestBareServerNews(t *testing.T) {
+	const external = "package server_test\nimport \"github.com/elentok/gx/server\"\n"
+	cases := []struct {
+		name, path, head, call string
+		want                   int
+	}{
+		{"isolated external", "server/a/a_test.go", external, `server.New(serverenv.Isolate(t, server.Config{}))`, 0},
+		{"bare external", "server/a/a_test.go", external, `server.New(server.Config{})`, 1},
+		{"bare external variable", "server/a_test.go", external, `server.New(cfg)`, 1},
+		{"isolated in package", "server/a_test.go", "package server\n", `New(serverenv.Isolate(t, cfg))`, 0},
+		{"bare in package", "server/a_test.go", "package server\n", `New(Config{})`, 1},
+		{"bare in package variable", "server/a_test.go", "package server\n", `New(cfg)`, 1},
+		{"another package's New", "server/web/a_test.go", "package web\n", `New(Config{})`, 0},
+		{"another server's New", "server/a/a_test.go", "package a\n", `server.New(cfg)`, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, err := bareServerNews(c.path, c.head+"func f() {\n\t"+c.call+"\n}\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != c.want {
+				t.Fatalf("reported lines %v, want %d", got, c.want)
+			}
+		})
+	}
+}
+
 func TestBadReasons_RejectsToRemove(t *testing.T) {
 	a := site{"a.go", ruleHomeDir}
 	if got := badReasons(map[site]entry{a: {1, reasonTool}}); len(got) != 0 {

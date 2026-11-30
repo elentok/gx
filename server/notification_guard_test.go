@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/sound"
 	"github.com/elentok/gx/subscription"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 )
 
 // Part A: a catalog row that one of the four places forgot fails with the id
@@ -305,9 +306,9 @@ func desktopServer(t *testing.T, ch settings.NotifyChannel) (*Server, *bannerLog
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
 	banners, player := &bannerLog{}, &recPlayer{}
 	sounds := config.AgentsSoundsConfig{Enabled: true}
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(), Notifier: banners, Player: player,
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(), Notifier: banners, Player: player,
 		Settings:        Settings{BudgetSoftLimit: 10, BudgetHardLimit: 20, AgentsBanners: true, AgentsSounds: sounds, NotifyChannels: settings.NotifyChannels{Desktop: ch}},
-		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }})
+		ExtraUsageCheck: func() subscription.State { return subscription.StateDisabled }}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -404,8 +405,8 @@ func webToastServer(t *testing.T, ch settings.NotifyChannel) *Server {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(stateDir) })
-	s, err := New(Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
-		Settings: Settings{NotifyChannels: settings.NotifyChannels{WebToast: ch}}})
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: t.TempDir(),
+		Settings: Settings{NotifyChannels: settings.NotifyChannels{WebToast: ch}}}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/runnerfake"
+	"github.com/elentok/gx/testutil/serverenv"
 	"github.com/elentok/gx/tokenledger"
 )
 
@@ -21,7 +22,7 @@ func TestTokenLedgerServerKeptAcrossRestart(t *testing.T) {
 	stateDir := filepath.Join(base, "s")
 
 	start := func() *server.Server {
-		s, err := server.New(server.Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b"})
+		s, err := server.New(serverenv.Isolate(t, server.Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b"}))
 		if err != nil {
 			t.Fatal(err)
 		}
