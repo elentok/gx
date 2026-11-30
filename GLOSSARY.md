@@ -698,7 +698,7 @@ asks the person in rounds, then the person approves once before anything is writ
 Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups, follow-ups review.
 
 **Judge** — a One-off gx starts for one filed follow-up. It closes it, writes a ready ticket, asks
-the person one quick question, or sends design work to a **Backlog**. It never changes code.
+the person at most one quick question, or sends design work to a **Backlog**. It never changes code.
 _Avoid_: Verify worker, triage agent.
 
 **Fix batch** — one ready ticket that holds up to a set number of related follow-ups, built by one
