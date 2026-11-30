@@ -118,6 +118,25 @@ func (o *Ops) dropDeadWaitingRun(addr string) {
 	}
 }
 
+// settleWaitingRun ends the kept waiting run of a ticket about to reopen: the
+// queue never claims a tracked ticket. Its agent, if still live, will not be
+// prompted again, so it is stopped and confirmed gone first. A direct run has
+// no registry.
+func (o *Ops) settleWaitingRun(addr tickets.Address) error {
+	if o.d.Registry == nil {
+		return nil
+	}
+	if t, ok := o.d.Registry.Tracked(addr.String()); !ok || t.WaitingSince.IsZero() {
+		return nil
+	}
+	anyLive := func(agentrunner.Runner, agentrunner.Session) bool { return true }
+	if _, _, err := o.SettleLive([]tickets.Address{addr}, true, wire.ReasonTicketLive, anyLive); err != nil {
+		return err
+	}
+	o.dropDeadWaitingRun(addr.String())
+	return nil
+}
+
 // CancelInvestigateChild is a person's recovery verb withdrawing ref's
 // unfinished investigate child and the epic's unfinished epic-level (parent-less)
 // investigate tickets, stopping their live agents, so an old investigation

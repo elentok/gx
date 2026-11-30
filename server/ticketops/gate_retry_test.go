@@ -46,8 +46,10 @@ func TestGateRetry_LiveTaskReplacesTheAgent(t *testing.T) {
 	if err != nil || res.Refused {
 		t.Fatalf("retry = %+v, %v; want accepted", res, err)
 	}
-	// The scheduler launches the fresh agent once the stopped run leaves the
-	// registry; the adopted run of this rig never does, so the reopen is the edge.
+	// A tracked run is never claimed again.
+	if runs := h.Server.Runs(); len(runs) != 0 {
+		t.Errorf("runs = %+v, want the old run gone", runs)
+	}
 	if s, ok, err := fake.Find("epic-a-iter-01"); err != nil || (ok && s.ID == first.ID) {
 		t.Errorf("old agent alive = %v, %v; want stopped", ok, err)
 	}
@@ -57,6 +59,37 @@ func TestGateRetry_LiveTaskReplacesTheAgent(t *testing.T) {
 	if n := len(fake.Prompts("epic-a-iter-01")); n != 0 {
 		t.Errorf("prompts = %d, want none: attaching to the waiting agent does nothing", n)
 	}
+}
+
+// A resumed gate pause whose agent exited is launched again, with no server
+// restart to drop its waiting run.
+func TestGateResume_GoneAgentIsLaunchedAgain(t *testing.T) {
+	t.Parallel()
+	h, ticketPath, fake := startWaitingRestartFake(t, 0)
+	waitFor(t, func() bool { return len(h.Server.Runs()) == 1 })
+	pauseOnGate(t, h.Server, h.TicketStore+"/proj", "")
+	first, ok, err := fake.Find("epic-a-iter-01")
+	if err != nil || !ok {
+		t.Fatalf("Find = %v, %v", ok, err)
+	}
+	if err := fake.Stop(first); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := h.Client.Admin.Repair(ctx, "resume", wire.RepairRequest{Address: answerAddr})
+	if err != nil || res.Refused {
+		t.Fatalf("resume = %+v, %v; want accepted", res, err)
+	}
+	if res, err := h.Client.Queue.Add(ctx, answerAddr, "claude"); err != nil || res.Refused {
+		t.Fatalf("queue add = %+v, %v", res, err)
+	}
+	waitFor(t, func() bool {
+		s, ok, err := fake.Find("epic-a-iter-01")
+		tk, perr := schema.ParseTicket(ticketPath)
+		return err == nil && ok && s.ID != first.ID && perr == nil && tk.Status == schema.StatusClaimed
+	})
 }
 
 // Retry of the dirty-worktree variant continues the live agent's work.

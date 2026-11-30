@@ -308,7 +308,7 @@ func (o *Ops) repairResume(req wire.RepairRequest, rc repairCtx) (wire.RepairRes
 	}
 	dir := filepath.Dir(epicPath)
 	addr := tickets.Address{Project: tickets.ProjectName(dir), Epic: filepath.Base(epicPath), ID: id}
-	_, t, ferr := repair.FindEpicTicket(epicPath, id)
+	epic, t, ferr := repair.FindEpicTicket(epicPath, id)
 	if ferr != nil {
 		// Not a ticket of this epic: the plain resume reports why.
 		res, err := repair.Resume(epicPath, id, time.Now(), "")
@@ -363,6 +363,13 @@ func (o *Ops) repairResume(req wire.RepairRequest, rc repairCtx) (wire.RepairRes
 			return repairOK(repair.ResumeResult{Ticket: id, Status: repair.ResumePrompted, Message: repair.MessagePrompted})
 		}
 	}
+	answered := paused && rc.RequireState && tk.PauseReason != schema.PauseSelfReported
+	// Only for a reopen that will happen: a refused resume must not stop an agent.
+	if answered || paused && epic.RenderedStatus(t) == tickets.StatusPausedAnswer {
+		if err := o.settleWaitingRun(addr); err != nil {
+			return wire.RepairResult{}, err
+		}
+	}
 	// The override lands before the reopen so a scheduler claim cannot beat it;
 	// a failed resume takes it back.
 	if req.Tier != "" {
@@ -371,7 +378,7 @@ func (o *Ops) repairResume(req wire.RepairRequest, rc repairCtx) (wire.RepairRes
 		}
 	}
 	var res repair.ResumeResult
-	if paused && rc.RequireState && tk.PauseReason != schema.PauseSelfReported {
+	if answered {
 		var refused *wire.RepairResult
 		res, refused, err = resumeAnswered(t.Path, id, req, rc.origin)
 		if refused != nil || err != nil {
