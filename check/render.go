@@ -2,6 +2,7 @@ package check
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/brief"
@@ -64,7 +65,7 @@ func (r Result) Render() string {
 			tail = brief.DiagnosticLines(tail)
 			tail = tail[max(0, len(tail)-tailLines):]
 		}
-		for _, line := range tail {
+		for _, line := range slices.Concat(k.Report, tail) {
 			fmt.Fprintf(&b, "  %s\n", line)
 		}
 		if k.Kind == "typecheck" {

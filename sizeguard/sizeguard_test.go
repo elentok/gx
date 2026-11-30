@@ -338,6 +338,9 @@ func TestSizeLimits(t *testing.T) {
 	for _, p := range check(files, exceptions) {
 		t.Error(p)
 	}
+	if t.Failed() {
+		return // headroom lines would bury the breaches
+	}
 	for _, h := range tightest(files, exceptions, 10) {
 		t.Log(h)
 	}

@@ -87,6 +87,9 @@ type KindResult struct {
 	Reason   string   // why a kind was skipped
 	Log      string   // set when the kind ran
 	Tail     []string // last lines of the log, set when the kind failed
+	// Report is what failed guards commands found; it is printed as it is, and
+	// stands in for Failures and Tail.
+	Report []string
 	// Failures name the failing tests of a failing gx default as brief renders
 	// them (`package.TestName`).
 	Failures []string
@@ -272,6 +275,7 @@ type runner struct {
 	loadAvg               func() float64
 	loadStart, loadEnd    float64
 	skipTests             bool // for red guards; set before the parallel kinds start
+	guardRuns             int  // failed brief runs reportGuard has seen
 
 	groupsOnce sync.Once
 	grp        *groups
@@ -336,7 +340,7 @@ func (r *runner) runKind(kind string) KindResult {
 		}
 	}
 	res.Duration = time.Since(start)
-	if res.Status == StatusFail && len(res.Failures) == 0 {
+	if res.Status == StatusFail && len(res.Failures) == 0 && res.Report == nil {
 		res.Failures = checkLogFailures(res.Log)
 	}
 	if kind == kindTest {
@@ -348,7 +352,7 @@ func (r *runner) runKind(kind string) KindResult {
 	if before != nil {
 		r.afterFormat(before, &res)
 	}
-	if res.Status == StatusFail && len(res.Failures) == 0 && res.Tail == nil {
+	if res.Status == StatusFail && len(res.Failures) == 0 && res.Tail == nil && res.Report == nil {
 		n := tailLines
 		if kind == "typecheck" {
 			n = math.MaxInt // Render drops info lines, so the window must not
@@ -365,8 +369,16 @@ func (r *runner) runShell(kind, cmd string, logFile io.Writer, res *KindResult) 
 	sh.Dir = r.root
 	sh.Env = r.childEnv(kind)
 	sh.Stdout, sh.Stderr = logFile, logFile
-	if err := sh.Run(); err != nil {
+	var from int64
+	if info, err := os.Stat(res.Log); err == nil {
+		from = info.Size()
+	}
+	err := sh.Run()
+	if err != nil {
 		res.Status = StatusFail
+	}
+	if kind == kindGuards {
+		r.reportGuard(res, from, err != nil)
 	}
 }
 
@@ -480,6 +492,11 @@ func lastLines(path string, n int) []string {
 	if err != nil {
 		return nil
 	}
+	return tailOf(data, n)
+}
+
+// tailOf is the last n lines of data.
+func tailOf(data []byte, n int) []string {
 	lines := strings.Split(string(bytes.TrimRight(data, "\n")), "\n")
 	if len(lines) > n {
 		lines = lines[len(lines)-n:]
