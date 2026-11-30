@@ -697,6 +697,10 @@ fixes, or a **Backlog** for what needs deciding) or closed with a reason. In the
 asks the person in rounds, then the person approves once before anything is written. Like a Design, a
 Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups, follow-ups review.
 
+**Verify worker** — an agent gx launches during a Triage's Verify step to check a group of
+follow-ups against the code. It is not a ticket and has no Queue row. _Avoid_: verify subagent (no
+session starts it).
+
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
 and a Design starts from a theme of tickets picked out of it. A project has about a dozen. _Avoid_:
