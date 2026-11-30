@@ -197,6 +197,12 @@ Pause only when gx cannot recover on its own. Every pause needs a web button tha
 a gx CLI step. A new pause kind needs a row in the pause-to-verb table. See
 [ADR 0042](../docs/adr/0042-few-pauses-all-recoverable-from-the-web.md).
 
+## Web UI is primary
+
+No web copy or flow sends the person to the TUI, a terminal or a `gx` CLI command.
+In specs and questions, name the exact surface (web Screen view, TUI Agents tab or a shell),
+not just "terminal". Pause buttons: see [Pauses](#pauses).
+
 ## Package map
 
 The map is in [packages.md](packages.md): what each package holds and may import. Read it with the
