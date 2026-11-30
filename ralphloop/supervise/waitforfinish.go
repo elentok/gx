@@ -60,6 +60,9 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	mguard := NewModelGuard(d, p)
 	lguard := NewLongTicketGuard(d, p)
 	var codexHold CodexHold
+	woken := WokenTurnGuard{Cap: ccap, Tick: func() (bool, error) {
+		return guardTick(d, p, sessionID, ccap, recovery, mguard, lguard)
+	}}
 	for {
 		pollMs := int(ccap.PollInterval(SmartZonePollMs*time.Millisecond) / time.Millisecond)
 		if p.FinishTimeoutMs > 0 {
@@ -131,14 +134,15 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 				continue
 			}
 			if !recovery.pendingUnresolved(d, p, sessionID) {
-				finished, err := WaitForBackgroundTasks(d, p, sessionID, waitForFinishStates, &elapsedMs)
+				finished, err := WaitForBackgroundTasks(d, p, sessionID, waitForFinishStates, &elapsedMs, woken)
 				if err != nil {
 					return err
 				}
 				if !finished {
-					// The gate released, but the recheck found the agent back at
-					// work reacting to the background task's result: not a real
-					// finish, same as a transient idle blip above.
+					// A guard interrupted a woken turn, or the gate released and
+					// the recheck found the agent back at work reacting to the
+					// background task's result: not a real finish, same as a
+					// transient idle blip above.
 					elapsedMs = 0
 					continue
 				}
@@ -157,7 +161,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			d.Sleep(SmartZonePollMs * time.Millisecond)
 			elapsedMs += SmartZonePollMs
 			if !recovery.pendingUnresolved(d, p, sessionID) {
-				finished, err := WaitForBackgroundTasks(d, p, sessionID, waitForFinishStates, &elapsedMs)
+				finished, err := WaitForBackgroundTasks(d, p, sessionID, waitForFinishStates, &elapsedMs, woken)
 				if err != nil {
 					return err
 				}
@@ -670,7 +674,11 @@ func ConfirmFinished(d deps.Deps, in *PersonInput, s agentrunner.Session, until 
 // FinishTimeoutMs instead of resetting it, and it paces re-reads at
 // SmartZonePollMs instead of spinning — same reasoning as
 // waitForCompactionSignal's own pacing.
-func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until []agentrunner.State, elapsedMs *int) (bool, error) {
+//
+// woken guards the polls of a turn a task woke inside the hold. A guard that
+// interrupts also returns false: the caller's loop owns whatever follows a stop,
+// such as delivering an owed prompt.
+func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until []agentrunner.State, elapsedMs *int, woken WokenTurnGuard) (bool, error) {
 	if p.Agent != agent.AgentClaude || d.ReadBackgroundTasks == nil || sessionID == "" {
 		return true, nil
 	}
@@ -679,6 +687,7 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 	gated := false
 	heldMs := 0
 	nextCheckMs := int(BackgroundTaskCheckEvery / time.Millisecond)
+	polled := false
 	for {
 		tr, err := d.ReadBackgroundTasks(p.SessionCwd, sessionID)
 		if err != nil {
@@ -756,8 +765,21 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 		if heldMs >= int(holdCap()/time.Millisecond) {
 			return false, pauseBackgroundTaskHold(p, sessionID, reading.Tasks, hs.held)
 		}
+		// Only a running turn is guarded: an ended one must never be interrupted
+		// or prompted.
+		interval := SmartZonePollMs * time.Millisecond
+		if reading.AwaitingTurnEnd && woken.Tick != nil {
+			if polled {
+				polled = false
+				acted, err := woken.Tick()
+				if err != nil || acted {
+					return false, err
+				}
+			}
+			interval = woken.Cap.PollInterval(interval)
+		}
 		// The last poll ends at the cap, so a cap shorter than a poll is not stretched to one.
-		pollMs := min(SmartZonePollMs, int(holdCap()/time.Millisecond)-heldMs)
+		pollMs := min(int(interval/time.Millisecond), int(holdCap()/time.Millisecond)-heldMs)
 		if p.FinishTimeoutMs > 0 {
 			remaining := p.FinishTimeoutMs - *elapsedMs
 			if remaining <= 0 {
@@ -770,7 +792,17 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 		d.Sleep(time.Duration(pollMs) * time.Millisecond)
 		*elapsedMs += pollMs
 		heldMs += pollMs
+		polled = true
 	}
+}
+
+// WokenTurnGuard is what a caller of WaitForBackgroundTasks runs while a turn a
+// task woke is running: Tick is the guards of the caller's own timed-out poll,
+// and Cap shortens the poll while it can still fire. The zero value guards
+// nothing.
+type WokenTurnGuard struct {
+	Cap  *ContextCap
+	Tick func() (acted bool, err error)
 }
 
 // contextOccupancy reads the selected agent's own local session data. A

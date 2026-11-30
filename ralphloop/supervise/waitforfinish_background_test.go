@@ -122,6 +122,60 @@ func TestWaitForFinish_RecoveryForceReleasesAHeldGate(t *testing.T) {
 	}
 }
 
+// A turn a task woke inside the hold is guarded like any running turn, while a
+// hold on a task alone never types into the ended turn.
+func TestWaitForFinish_BackgroundTaskHoldGuardsOnlyAWokenTurn(t *testing.T) {
+	t.Parallel()
+	const heldReads = 5
+	outstanding := []transcript.BackgroundTaskMarker{{TaskID: "task-1", Status: transcript.BackgroundTaskOutstandingFresh}}
+	woken := transcript.BackgroundTaskReading{AwaitingTurnEnd: true}
+	for _, tc := range []struct {
+		name       string
+		ticketType string
+		held       transcript.BackgroundTaskReading
+		occupancy  int
+		wantPrompt string
+	}{
+		{"woken turn over the cap", "implement", woken, forkGuardTestAbove, "child tickets"},
+		{"woken turn over the smart zone", "research", woken, verifyCapTestZone + 1, "/compact"},
+		{"outstanding task only", "implement", transcript.BackgroundTaskReading{Markers: outstanding}, verifyCapTestZone + 1, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := fakes.BoundGiveUpRunner(nil)
+			occupancy := func(prompts []string) int {
+				if slices.Contains(prompts, "/compact") {
+					return 10_000
+				}
+				return tc.occupancy
+			}
+			reads := 0
+			got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), tc.ticketType, agent.AgentClaude, verifyCapTestZone, occupancy,
+				func(d *deps.Deps) {
+					d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
+						if reads++; reads > heldReads {
+							return transcript.BackgroundTaskReading{}, nil
+						}
+						return tc.held, nil
+					}
+				})
+			if got.Err != nil {
+				t.Fatal(got.Err)
+			}
+			prompts := r.Prompts("iter-19")
+			if tc.wantPrompt == "" {
+				if r.Interrupts != 0 || len(prompts) != 0 {
+					t.Errorf("interrupts=%d prompts=%q, want nothing sent to an ended turn", r.Interrupts, prompts)
+				}
+				return
+			}
+			if r.Interrupts != 1 || len(prompts) == 0 || !strings.Contains(prompts[0], tc.wantPrompt) {
+				t.Errorf("interrupts=%d prompts=%q, want one interrupt then %q", r.Interrupts, prompts, tc.wantPrompt)
+			}
+		})
+	}
+}
+
 // finishedTicket writes a claimed ticket whose agent reported finished at at,
 // with the ticket's path set on the returned params.
 func finishedTicket(t *testing.T, scratchDir string, at time.Time) LaunchParams {

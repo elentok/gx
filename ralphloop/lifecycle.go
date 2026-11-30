@@ -328,6 +328,15 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	ccap := supervise.NewContextCap(p, p.SmartZone)
 	mguard := supervise.NewModelGuard(d, p)
 	lguard := supervise.NewLongTicketGuard(d, p)
+	// guardTick is the guards of one poll of a running turn. acted reports that
+	// the cap interrupted it.
+	guardTick := func(sessionID string) (acted bool, err error) {
+		if err := mguard.Tick(d, p, sessionID); err != nil {
+			return false, err
+		}
+		lguard.Tick(d, p, sessionID)
+		return ccap.Tick(d, p, sessionID)
+	}
 	elapsedMs := 0
 	nudged := false
 	outageResends := 0
@@ -344,11 +353,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				if err := codexHold.Tick(d, p, sessionID, int(poll/time.Millisecond)); err != nil {
 					return err
 				}
-				if err := mguard.Tick(d, p, sessionID); err != nil {
-					return err
-				}
-				lguard.Tick(d, p, sessionID)
-				if _, err := ccap.Tick(d, p, sessionID); err != nil {
+				if _, err := guardTick(sessionID); err != nil {
 					return err
 				}
 				// A timeout means the agent is still working: the outage that spent
@@ -412,7 +417,10 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		if held {
 			continue
 		}
-		confirmed, err = supervise.WaitForBackgroundTasks(d, p, sessionID, until, &elapsedMs)
+		woken := supervise.WokenTurnGuard{Cap: ccap, Tick: func() (bool, error) {
+			return guardTick(sessionID)
+		}}
+		confirmed, err = supervise.WaitForBackgroundTasks(d, p, sessionID, until, &elapsedMs, woken)
 		if err != nil {
 			return err
 		}
