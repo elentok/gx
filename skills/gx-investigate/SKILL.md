@@ -279,8 +279,11 @@ the `m` menu path (`m` on the ticket → Investigate / Answer… / Resume). Exam
 an explicit range; `merge_conflict_pending` → resolve in the feature worktree, then
 `merge --continue` or `--abort`; the merge-lock refusal → retry later. Don't retry around a refusal.
 
-**A live agent on the tab starts an investigation, not a stop.** `live_agent_on_tab` stands — don't
-use `--ignore-live-tab` to get past it. Read iteration status, the run log, the transcript and
+**A refused live agent starts an investigation, not a stop.** `merge` closes an idle or done agent
+once the commits are in, and you may run such a merge under the go-ahead rules above. If the result has a
+`warning`, the agent was left running: report it. `merge` refuses a working, blocked or unknown
+agent, or one with an open question, as `live_agent_on_tab`. That refusal stands — never pass
+`--ignore-live-tab` to get past it. Read iteration status, the run log, the transcript and
 `gx server tickets verify <project:epic/NN>` to answer _why it is not finishing_.
 
 **Report at the action, not in the write-up.** `merge` and `start-over` write their own run-log event

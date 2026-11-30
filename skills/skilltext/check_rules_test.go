@@ -167,6 +167,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"research", "gx-research/SKILL.md", []string{"`gx check`"}},
 		{"investigate", "gx-investigate/SKILL.md", []string{
 			"`gx check`", "**Write files with Write, in their own call.**", "never end on an \"Open question\"",
+			"closes an idle or done agent", "never pass `--ignore-live-tab`",
 		}},
 		{"to-tickets", "gx-to-tickets/SKILL.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail on an assertion against a stub", "Examples against the helper", "`gx brief -C webui vitest <paths>`", "`gx brief -C webui tsc`"}},
 		{"to-tickets changed label names e2e flows", "gx-to-tickets/SKILL.md", []string{"name the e2e flows to run"}},
