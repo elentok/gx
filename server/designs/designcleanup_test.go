@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -316,6 +317,35 @@ func TestDesignCleanup_StepMovingToDoneStopsTheLiveDesignSession(t *testing.T) {
 	f.setDesignStep(t, "done")
 	waitFor(t, func() bool { return f.sessionExited(t, res.Session.ID) })
 	waitFor(t, func() bool { return f.designGone(t, dir) })
+}
+
+// The session exit and the rescan can both clean up one map at once.
+func TestDesignCleanup_ConcurrentCallsRemoveBothWithoutWarning(t *testing.T) {
+	t.Parallel()
+	f := startDesignsAt(t, "create-tickets")
+	dir, id := f.openDesignWorktree(t, true)
+	f.stop(t, id)
+	// The session-exit cleanup must end before map-impl makes it remove anything.
+	f.waitForLog(t, "design cleanup checked", 1)
+	gitOut(t, f.repo, "branch", "map-impl", "map-design")
+
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Go(func() {
+			<-start
+			f.h.Server.Designs().CleanupDesign("proj", "map")
+		})
+	}
+	close(start)
+	wg.Wait()
+
+	if !f.designGone(t, dir) {
+		t.Errorf("design worktree or branch kept")
+	}
+	if log := f.serverLog(t); strings.Contains(log, "design cleanup kept") {
+		t.Errorf("a concurrent cleanup warned:\n%s", log)
+	}
 }
 
 // waitNoProcess waits until the session's agent process and holder are gone.

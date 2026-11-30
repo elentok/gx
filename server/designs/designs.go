@@ -140,11 +140,22 @@ func (s *Designs) resolveDesignDir(project, epic, excludeID string) (designDir, 
 // uncommitted edits and every design patch is in <map>-impl. Anything else
 // keeps both and logs a warning; the next trigger checks again.
 func (s *Designs) CleanupDesign(project, epic string) {
+	defer s.designCleanups.lock(project + ":" + epic)()
 	if err := s.tryCleanupDesign(project, epic); err != nil {
 		s.log.Warn("design cleanup kept the worktree and branch", "map", project+":"+epic, "err", err)
 		return
 	}
 	s.log.Info("design cleanup checked", "map", project+":"+epic)
+}
+
+// keyLocks holds one mutex per key.
+type keyLocks struct{ mutexes sync.Map }
+
+// lock takes key's mutex and returns the unlock.
+func (l *keyLocks) lock(key string) (unlock func()) {
+	mu, _ := l.mutexes.LoadOrStore(key, &sync.Mutex{})
+	mu.(*sync.Mutex).Lock()
+	return mu.(*sync.Mutex).Unlock
 }
 
 func (s *Designs) tryCleanupDesign(project, epic string) error {
@@ -763,6 +774,7 @@ func (s *Designs) deleteDesign(req wire.DesignDeleteRequest) (wire.SessionResult
 // hold: deleting the Design discards its edits and commits. A map that never
 // had either is a no-op.
 func (s *Designs) forceRemoveDesign(project, epic string) error {
+	defer s.designCleanups.lock(project + ":" + epic)()
 	c, err := s.designCtxOf(project, epic)
 	if err != nil {
 		return err
