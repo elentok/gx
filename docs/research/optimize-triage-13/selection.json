@@ -1,0 +1,162 @@
+{
+ "seed": "optimize-triage-13",
+ "rows": {
+  "750": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "gx brief go-test hides the failing assertion, the slowest tests and the real error under server log JSON"
+  },
+  "751": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "Size and sleep guard failures still show up one at a time at the end of a full gx check"
+  },
+  "706": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "gx brief failures --runs should cover go-test check runs"
+  },
+  "752": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": true,
+   "title": "No single command checks whether a failing test is already red on the base commit"
+  },
+  "711": {
+   "group": "ready",
+   "filer": "code review",
+   "codex": true,
+   "title": "Dismissed session notices stay hidden when raised again, and return on remount"
+  },
+  "723": {
+   "group": "ready",
+   "filer": "code review",
+   "codex": false,
+   "title": "The badge \"actionable\" rule lives in Go and TypeScript with only a comment to keep them equal"
+  },
+  "725": {
+   "group": "ready",
+   "filer": "code review",
+   "codex": false,
+   "title": "Push web UI repeats its busy/error handling and its renew-body encoding"
+  },
+  "726": {
+   "group": "ready",
+   "filer": "code review",
+   "codex": true,
+   "title": "WebLoginEntry push fields are hand-typed because webinfo.go is not in tygo"
+  },
+  "756": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "The code-review ticket re-reads the same bundle and sibling tickets, and gx-to-tickets omits the gx tickets add flags"
+  },
+  "757": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "Tickets name a timing knob that does not govern the scenario, and give no expected duration against the slow-test limit"
+  },
+  "772": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": false,
+   "title": "Agents need four tries to run `gx tickets follow-up add` because its syntax is in no prompt"
+  },
+  "774": {
+   "group": "ready",
+   "filer": "retro",
+   "codex": true,
+   "title": "gx-go-tests does not say cmd packages need cmdtest.ShortTempDir and cmdtest.Main for unix sockets"
+  },
+  "843": {
+   "group": "fixed",
+   "filer": "implement or check",
+   "codex": true,
+   "title": "sizeguard: server/sessions/chat.Chat has 51 methods, limit 50"
+  },
+  "792": {
+   "group": "fixed",
+   "filer": "verify",
+   "codex": true,
+   "title": "gx check --full: format fails on webui/src/agents/SessionView.tsx and e2e \"75. Read a session\" fails"
+  },
+  "827": {
+   "group": "obsolete",
+   "filer": "implement or check",
+   "codex": false,
+   "title": "worktree-diff fixture has no Queue agent chat with a dead run"
+  },
+  "780": {
+   "group": "obsolete",
+   "filer": "verify",
+   "codex": true,
+   "title": "Stored mock 02-one-mock-two-ways desktop-settings differs from the real Desktop settings section"
+  },
+  "837": {
+   "group": "merge",
+   "filer": "merge",
+   "codex": true,
+   "title": "Flake: DiffPage.test.tsx \"/ shows the filter focused without typing a slash, and it stays\""
+  },
+  "842": {
+   "group": "merge",
+   "filer": "implement or check",
+   "codex": false,
+   "title": "Gx check kind guards fails testutil gxfixture spec"
+  },
+  "763": {
+   "group": "backlog",
+   "filer": "person or chat",
+   "codex": true,
+   "title": "One page layout in the web UI: Header, Content, Footer"
+  },
+  "823": {
+   "group": "backlog",
+   "filer": "person or chat",
+   "codex": true,
+   "title": "A pasted slash command reaches the agent as plain text, not as a skill run"
+  },
+  "811": {
+   "group": "backlog",
+   "filer": "verify",
+   "codex": false,
+   "title": "Answer page option rows differ from the mock: description line, letter hint and amber star"
+  },
+  "656": {
+   "group": "question",
+   "filer": "other",
+   "codex": true,
+   "title": "gx-launched Codex uses different writable roots from the user config"
+  },
+  "807": {
+   "group": "question",
+   "filer": "code review",
+   "codex": true,
+   "title": "TUI Queue header draws the stuck-state suffix of \"Waiting on\" in plain style"
+  },
+  "822": {
+   "group": "question",
+   "filer": "retro",
+   "codex": false,
+   "title": "The state dir keeps about 408k gx-project-*.lock files that are never removed"
+  }
+ },
+ "probes": [
+  752,
+  843
+ ],
+ "candidates": {
+  "question": 14,
+  "backlog": 8,
+  "fixed": 34,
+  "obsolete": 11,
+  "merge": 7
+ },
+ "missing": [],
+ "snapshot": "c6527edd6"
+}

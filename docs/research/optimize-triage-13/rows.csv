@@ -1,0 +1,61 @@
+row,group,stratum,filer,arm,result,target,tickets,estimate,check_passed,check_refusals,rule_refusals,seconds,responses,input,cache_write,cache_read,output,usd,max_gap_s,cache_1h,blind_outcome,blind_acceptable,blind_rank,blind_versions,decision,claims,question,files,test_seams,scope,actionable
+750,ready,ready,retro,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,1,2,2,good,minor,na,minor,good,minor,good
+750,ready,ready,retro,claude,ready_question,,1,58000,True,1,0,149,11,22,133944,865339,21844,0.6399,43.1,0,right,1,1,2,good,good,good,good,good,minor,good
+751,ready,ready,retro,today,ready_question,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,0,2,2,good,good,minor,serious,minor,serious,minor
+751,ready,ready,retro,claude,ready_question,,1,55000,True,1,0,137,11,22,107301,719269,19506,0.5353,27.9,0,right,1,1,2,good,good,good,good,good,good,good
+706,ready,ready,retro,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,0,2,2,good,good,na,good,minor,serious,minor
+706,ready,ready,retro,claude,ready,,1,35000,True,0,0,78,10,20,85720,507962,10745,0.3726,45.7,0,right,1,1,2,good,good,na,good,good,good,good
+752,ready,ready,retro,today,ready,follow-ups-2026-11-26,2,,,,,,,,,,,,,,wrong,0,3,3,serious,good,serious,good,good,serious,good
+752,ready,ready,retro,claude,close,gx:test-health/65,0,,,0,0,27,6,12,54410,204557,3578,0.1923,13.3,0,right,1,1,3,good,good,na,na,na,na,na
+752,ready,ready,retro,codex,close,gx:test-health/65,0,,,0,0,42,14,429515,0,361728,1027,,7.0,,right,1,2,3,good,good,na,na,na,na,na
+711,ready,ready,code review,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,3,good,good,good,good,minor,good,minor
+711,ready,ready,code review,claude,ready,,1,45000,True,1,0,103,13,26,113465,975788,15914,0.5404,23.5,0,right,1,1,3,good,good,good,good,minor,good,good
+711,ready,ready,code review,codex,ready,,1,20000,True,1,0,92,10,403368,0,351104,3692,,30.3,,wrong,0,3,3,serious,good,good,minor,good,serious,good
+723,ready,ready,code review,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,2,good,good,na,good,good,minor,good
+723,ready,ready,code review,claude,ready,,1,45000,True,0,0,105,13,26,91921,772189,15264,0.4597,22.8,0,right,1,1,2,good,good,na,good,good,good,good
+725,ready,ready,code review,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,2,good,good,na,good,minor,good,minor
+725,ready,ready,code review,claude,ready,,1,25000,True,0,0,44,5,10,50780,148927,6213,0.204,32.5,0,right,1,1,2,good,good,na,good,good,good,good
+726,ready,ready,code review,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,3,3,good,good,na,minor,good,good,minor
+726,ready,ready,code review,claude,ready,,1,35000,True,0,0,62,8,16,66939,358027,9022,0.2934,27.1,0,right,1,1,3,good,good,na,good,good,good,good
+726,ready,ready,code review,codex,ready,,1,14000,True,0,0,62,9,272981,0,198784,2359,,29.6,,right,1,2,3,good,good,na,minor,good,good,good
+756,ready,ready,retro,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,2,good,minor,na,good,good,good,minor
+756,ready,ready,retro,claude,ready,,1,58000,True,0,0,131,10,20,130483,816282,18014,0.588,41.7,0,right,1,1,2,good,good,na,good,good,good,good
+757,ready,ready,retro,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,2,good,good,na,good,minor,good,minor
+757,ready,ready,retro,claude,ready,,1,28000,True,0,0,73,9,18,94494,520921,10342,0.3918,22.6,0,right,1,1,2,good,good,na,good,good,good,good
+772,ready,ready,retro,today,ready,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,2,2,good,good,na,good,minor,good,good
+772,ready,ready,retro,claude,ready,,1,22000,True,1,0,69,10,20,94699,556968,9919,0.3917,17.6,0,right,1,1,2,good,good,na,good,good,minor,good
+774,ready,ready,retro,today,ready_question,follow-ups-2026-11-26,1,,,,,,,,,,,,,,right,1,1,3,good,minor,good,good,good,minor,good
+774,ready,ready,retro,claude,ready,,1,30000,True,1,0,96,10,20,101446,614254,14101,0.4561,40.3,0,right,1,2,3,good,good,good,good,good,minor,minor
+774,ready,ready,retro,codex,ready,,1,16000,True,0,0,70,12,403228,0,335872,2389,,29.2,,defensible,0,3,3,good,minor,good,good,serious,good,good
+843,fixed,close,implement or check,today,close,fixed,0,,,,,,,,,,,,,,right,1,3,3,good,good,na,na,na,na,na
+843,fixed,close,implement or check,claude,close,fixed,0,,,0,0,17,5,10,50194,155317,2031,0.1613,4.9,0,right,1,1,3,good,good,na,na,na,na,na
+843,fixed,close,implement or check,codex,close,fixed,0,,,0,0,25,8,237406,0,202368,555,,4.2,,right,1,2,3,good,good,na,na,na,na,na
+792,fixed,close,verify,today,close,fixed,0,,,,,,,,,,,,,,wrong,0,3,3,serious,serious,na,na,na,na,na
+792,fixed,close,verify,claude,ready,,1,35000,True,1,0,81,12,24,69118,602877,11578,0.3489,31.4,0,right,1,1,3,good,good,na,good,good,good,minor
+792,fixed,close,verify,codex,backlog,test-health,0,,,0,0,44,12,453663,0,409216,1158,,11.0,,defensible,1,2,3,minor,minor,na,na,na,na,na
+827,obsolete,close,implement or check,today,close,obsolete,0,,,,,,,,,,,,,,wrong,0,2,2,serious,good,na,na,na,na,na
+827,obsolete,close,implement or check,claude,ready,,1,35000,True,0,0,82,14,28,108363,1021404,11291,0.486,22.7,0,right,1,1,2,good,good,na,good,good,good,good
+780,obsolete,close,verify,today,close,obsolete,0,,,,,,,,,,,,,,wrong,0,3,3,serious,minor,serious,na,na,na,na
+780,obsolete,close,verify,claude,backlog,agent-guidance-and-skills,0,,,0,0,34,5,10,44527,159889,4111,0.1684,13.0,0,right,1,1,3,good,good,good,na,na,na,na
+780,obsolete,close,verify,codex,ready,,1,12000,True,1,0,94,14,482107,0,434560,3452,,25.3,,wrong,0,2,3,serious,good,serious,good,good,minor,good
+837,merge,close,merge,today,close,gx:follow-ups/790,0,,,,,,,,,,,,,,wrong,0,3,3,serious,minor,na,na,na,na,na
+837,merge,close,merge,claude,ready,,1,25000,True,0,0,65,9,18,72120,460882,8513,0.3116,19.9,0,right,1,1,3,good,good,na,good,minor,good,minor
+837,merge,close,merge,codex,backlog,test-health,0,,,0,0,31,9,283116,0,255104,801,,8.5,,defensible,1,2,3,minor,good,na,na,na,na,na
+842,merge,close,implement or check,today,close,gx:follow-ups/825,0,,,,,,,,,,,,,,defensible,0,2,2,minor,serious,na,na,na,na,na
+842,merge,close,implement or check,claude,close,fixed,0,,,0,0,17,5,10,36366,145714,2203,0.1275,5.1,0,right,1,1,2,good,good,na,na,na,na,na
+763,backlog,backlog,person or chat,today,backlog,web-ui,0,,,,,,,,,,,,,,right,1,3,3,good,good,minor,na,na,na,na
+763,backlog,backlog,person or chat,claude,backlog,web-ui,0,,,0,0,28,5,10,49232,166342,3626,0.176,13.1,0,right,1,1,3,good,good,good,na,na,na,na
+763,backlog,backlog,person or chat,codex,backlog,web-ui,0,,,0,0,48,11,436139,0,386816,1377,,9.3,,right,1,2,3,good,good,minor,na,na,na,na
+823,backlog,backlog,person or chat,today,backlog,agent-sessions-and-runners,0,,,,,,,,,,,,,,defensible,1,3,3,good,good,minor,na,na,na,na
+823,backlog,backlog,person or chat,claude,backlog,agent-sessions-and-runners,0,,,0,0,61,10,20,111660,630925,8356,0.4258,16.6,0,right,1,1,3,good,good,good,na,na,na,na
+823,backlog,backlog,person or chat,codex,backlog,agent-sessions-and-runners,0,,,0,0,48,11,375932,0,333056,1271,,12.6,,right,1,2,3,good,good,minor,na,na,na,na
+811,backlog,backlog,verify,today,backlog,web-ui,0,,,,,,,,,,,,,,defensible,1,2,2,minor,minor,good,na,na,na,na
+811,backlog,backlog,verify,claude,ready_question,,1,25000,True,1,0,80,11,22,83267,636273,11600,0.3878,24.5,0,right,1,1,2,good,good,good,good,good,good,good
+656,question,ready,other,today,ready_question,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,1,2,3,good,good,good,good,good,minor,good
+656,question,ready,other,claude,backlog,agent-sessions-and-runners,0,,,0,0,84,12,24,87198,661414,11492,0.3991,24.7,0,defensible,1,1,3,good,good,good,na,na,na,na
+656,question,ready,other,codex,backlog,agent-sessions-and-runners,0,,,0,0,45,13,441478,0,398848,1314,,10.3,,defensible,1,3,3,good,minor,minor,na,na,na,na
+807,question,ready,code review,today,ready_question,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,0,3,3,minor,minor,serious,good,good,serious,good
+807,question,ready,code review,claude,ready_question,,1,25000,True,0,0,53,7,14,76343,356440,7526,0.3018,18.4,0,right,1,1,3,good,good,good,good,good,good,good
+807,question,ready,code review,codex,ready,,1,6500,True,0,0,44,7,247152,0,215424,1528,,24.0,,right,1,2,3,good,good,na,good,good,good,good
+822,question,ready,retro,today,ready_question,follow-ups-2026-11-26,1,,,,,,,,,,,,,,defensible,1,2,2,good,good,good,good,good,minor,minor
+822,question,ready,retro,claude,ready,,1,40000,True,1,0,131,12,24,105149,746022,18358,0.5211,31.9,0,right,1,1,2,good,good,na,good,good,good,good
