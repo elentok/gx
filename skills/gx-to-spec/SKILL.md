@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 This skill takes the current conversation context and codebase understanding and produces a spec. Do NOT interview the user; just synthesize what you already know.
 
-Specs live in the repo, not the issue tracker; see [gx-local-tracker.md](../gx-local-tracker.md).
+Specs live in the repo, not the issue tracker.
 
 ## Process
 

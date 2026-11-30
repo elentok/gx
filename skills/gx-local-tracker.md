@@ -256,6 +256,8 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
 - **Parallel cap:** 3 subagents on Codex v2, 6 on v1. A larger fan-out runs in waves.
 - **Never use worktree isolation for a subagent** (the `isolation` field with value `worktree`).
 - **Read a callee skill's `SKILL.md` by path** instead of calling a skill-loading tool.
+- **Read large docs with the file read tool (Read), one at a time**, not a shell command. A large
+  shell output comes back as a short preview.
 
 ## Tool names
 

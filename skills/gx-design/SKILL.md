@@ -169,6 +169,9 @@ the ticket title during `resolve-tickets`.
 4. **No `docs/specs/<epic>.md`** → dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
    the map body (Destination, Decisions so far) and each closed ticket's title and resolution gist,
    not full ticket bodies. Also seed it with the list of stored mocks under `<root>/<map>/mocks/`.
+   Name its commands in the brief: `gx tickets show <project:epic>` for the map,
+   `gx tickets show <project:epic>/<id>` for a ticket and `gx tickets root` for `<root>`. Tell it to
+   read large files one at a time with Read, not a shell command.
    The spec is where the map's gaps first show, so tell the subagent to sort
    every fact the map never decided:
    - **Implementer's choice** (a name, a config key, an internal marker only): the spec says the
@@ -210,6 +213,8 @@ the ticket title during `resolve-tickets`.
 5. **No `## Review findings` section on the map** → dispatch a design-review subagent (model from `gx agent model strongest`) against the
    spec (rubric below). It writes the findings as a markdown checklist (`- [ ] …`) with
    `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
+   Name its commands in the brief: `gx tickets show <project:epic>` for the map and that section
+   command. Tell it to read large files one at a time with Read, not a shell command.
 6. **Unchecked findings** → set `--design-step grill-findings`, then run a `gx-grilling` session on them, resident in this same run. Amend
    `docs/specs/<epic>.md` as each finding resolves. A finding with no objection to its "(default)"
    resolution is checked off after the person's next reply. Check each finding off with
@@ -224,6 +229,9 @@ the ticket title during `resolve-tickets`.
    with its resolutions and the full spec. It checks only the changed stories and scope and what
    they affect, and writes the findings as a checklist with `gx tickets section <project:epic>
    "Re-review findings" -`. It may write `- [x] No findings`.
+   Name its commands in the brief: `gx tickets show <project:epic>` for the map (it holds the first
+   checklist) and that section command. Tell it to read large files one at a time with Read, not a
+   shell command.
 6b. **Unchecked findings in `## Re-review findings`** → set `--design-step grill-findings`, then run
    one `gx-grilling` round on them, resident in this same run, checking each off as in step 6. Then
    continue to step 7, even if this round changes stories again. Never run a third review.

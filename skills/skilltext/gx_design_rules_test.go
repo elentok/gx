@@ -452,6 +452,21 @@ func TestGxDesignLaterPointerAppendsToOutOfScope(t *testing.T) {
 	}
 }
 
+func TestSubagentsReadLargeDocsWithRead(t *testing.T) {
+	tracker := collapseSpace(readFile(t, "gx-local-tracker.md"))
+	requirePhrases(t, "Skill conventions", sectionAfter(t, tracker, "## Skill conventions", "## Tool names"),
+		"Read large docs with the file read tool (Read), one at a time", "not a shell command")
+
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	const readRule = "read large files one at a time with Read"
+	requirePhrases(t, "spec writer brief", sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`"),
+		readRule, "`gx tickets show <project:epic>`", "`gx tickets root`")
+	requirePhrases(t, "first review brief", sectionAfter(t, design, "5. **No `## Review findings`", "6. **Unchecked findings**"),
+		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Review findings" -`)
+	requirePhrases(t, "second review brief", sectionAfter(t, design, "6a. **", "6b. **"),
+		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Re-review findings" -`)
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))

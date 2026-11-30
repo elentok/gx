@@ -2,12 +2,14 @@ package skilltext
 
 import "testing"
 
-// shellOutputLimit is the cap on what an agent's shell call returns. A tracker
-// doc above it reaches a subagent that prints it as a short preview.
+// shellOutputLimit is the cap on what an agent's shell call returns. A doc
+// above it reaches a subagent that prints it as a short preview.
 const shellOutputLimit = 30000
 
-func TestTrackerDocsFitShellOutput(t *testing.T) {
+func TestAgentDocsFitShellOutput(t *testing.T) {
 	for _, rel := range []string{
+		"../.ai/index.md",
+		"../.ai/packages.md",
 		"gx-local-tracker.md",
 		"gx-tracker-epics.md",
 		"gx-tracker-follow-ups.md",
