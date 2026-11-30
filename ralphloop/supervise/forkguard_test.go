@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -241,6 +242,58 @@ func TestInterruptOrRetry_SentKeyWaitIsBoundedByFinishTimeout(t *testing.T) {
 	_, err := interruptOrRetry(deps.Deps{Runner: r}, p, "sess-19", "smart-zone breach")
 	if !errors.Is(err, agentrunner.ErrTimeout) || r.Waits != 3 {
 		t.Errorf("err=%v waits=%d, want a timeout after 3 polls", err, r.Waits)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_PollsFasterOnlyWhileArmed(t *testing.T) {
+	t.Parallel()
+	const armed, normal = ContextCapPollMs * time.Millisecond, SmartZonePollMs * time.Millisecond
+	for _, tc := range []struct {
+		name, ticketType string
+		occupancy        int
+		want             []time.Duration
+	}{
+		{"armed", "implement", 1000, []time.Duration{armed, armed, armed}},
+		{"fired", "implement", forkGuardTestAbove, []time.Duration{armed, normal, normal}},
+		{"no cap", "code-review", forkGuardTestAbove, []time.Duration{normal, normal, normal}},
+	} {
+		got := runVerifyCapWait(t, tc.ticketType, agent.AgentClaude, verifyCapTestZone, len(tc.want), constOccupancy(tc.occupancy))
+		if got.Err != nil {
+			t.Fatalf("%s: %v", tc.name, got.Err)
+		}
+		t.Log(tc.name)
+		got.R.WantPolls(t, tc.want...)
+	}
+}
+
+func TestWaitForFinish_ForkGuard_FinishTimeoutCountsTheShortPolls(t *testing.T) {
+	t.Parallel()
+	r := fakes.BoundGiveUpRunner(func(int) bool { return true })
+	read := func(string, string) (int, bool, error) { return 1000, true, nil }
+	p := boundGiveUpParams()
+	p.SmartZone = verifyCapTestZone
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ContextCap = new(ContextCapState)
+	p.FinishTimeoutMs = SmartZonePollMs
+	if err := WaitForFinish(deps.Deps{Runner: r, ReadOccupancy: read}, p, "sess-19"); err == nil {
+		t.Fatal("WaitForFinish() = nil, want a finish timeout")
+	}
+	var waited time.Duration
+	for _, d := range r.Timeouts {
+		waited += d
+	}
+	if want := SmartZonePollMs * time.Millisecond; waited != want || len(r.Timeouts) < 2 {
+		t.Errorf("poll timeouts = %v, want several adding up to %v", r.Timeouts, want)
+	}
+}
+
+func TestContextCap_PollIntervalKeepsAShorterOne(t *testing.T) {
+	t.Parallel()
+	p := boundGiveUpParams()
+	p.TicketData = tickets.Ticket{Identifier: "19", Type: "implement"}
+	p.ContextCap = new(ContextCapState)
+	if got := NewContextCap(p, verifyCapTestZone).PollInterval(time.Second); got != time.Second {
+		t.Errorf("PollInterval(1s) = %v, want 1s", got)
 	}
 }
 

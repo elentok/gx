@@ -16,41 +16,44 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// serverVerifyCapWait runs WaitIterationFinished on a pane whose first polls
-// time out, with the occupancy reader fixed at occupancy.
+const armedPoll, normalPoll = supervise.ContextCapPollMs * time.Millisecond, supervise.SmartZonePollMs * time.Millisecond
+
+// serverCap wires a wait on r with the occupancy reader fixed at occupancy.
+func serverCap(t *testing.T, r *fakes.BlipRunner, ticketType string, agent agent.AgentKind, occupancy int) (deps.Deps, OneIteration) {
+	t.Helper()
+	// The server's wait does not stop on blocked here, so every Wait is a poll.
+	r.FinishPollsOnly = false
+	read := func(string, string) (int, bool, error) { return occupancy, true, nil }
+	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
+	return d, OneIteration{
+		Agent: agent, Epic: "epic", ScratchDir: fixture.EpicScratchDir(t, "epic"),
+		Ticket: tickets.Ticket{Identifier: "19", Type: ticketType},
+	}
+}
+
+func waitCap(d deps.Deps, one OneIteration) error {
+	return WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"})
+}
+
+// serverVerifyCapWait waits on a pane whose first polls time out.
 func serverVerifyCapWait(t *testing.T, ticketType string, agent agent.AgentKind, polls, occupancy int, tweak ...func(*fakes.BlipRunner)) fakes.VerifyCapFixture {
 	t.Helper()
 	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= polls })
-	// The server's wait does not stop on blocked here, so every Wait is a poll.
-	r.FinishPollsOnly = false
 	for _, f := range tweak {
 		f(r)
 	}
-	scratchDir := fixture.EpicScratchDir(t, "epic")
-	read := func(string, string) (int, bool, error) { return occupancy, true, nil }
-	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
-	one := OneIteration{
-		Agent: agent, Epic: "epic", ScratchDir: scratchDir,
-		Ticket: tickets.Ticket{Identifier: "19", Type: ticketType},
-	}
-	err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"})
-	return fakes.VerifyCapFixture{R: r, ScratchDir: scratchDir, Err: err}
+	d, one := serverCap(t, r, ticketType, agent, occupancy)
+	err := waitCap(d, one)
+	return fakes.VerifyCapFixture{R: r, ScratchDir: one.ScratchDir, Err: err}
 }
 
 func TestWaitIterationFinished_ForkGuard_OncePerRunAcrossWaits(t *testing.T) {
 	t.Parallel()
 	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait == 1 || wait == 3 })
-	r.FinishPollsOnly = false
-	above := agent.DefaultSmartZone - supervise.ContextCapMargin + 1
-	read := func(string, string) (int, bool, error) { return above, true, nil }
-	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
-	one := OneIteration{
-		Agent: agent.AgentClaude, Epic: "epic", ScratchDir: fixture.EpicScratchDir(t, "epic"),
-		Ticket: tickets.Ticket{Identifier: "19", Type: "implement"}, ContextCap: new(supervise.ContextCapState),
-	}
+	d, one := serverCap(t, r, "implement", agent.AgentClaude, agent.DefaultSmartZone-supervise.ContextCapMargin+1)
+	one.ContextCap = new(supervise.ContextCapState)
 	for i := range 2 {
-		err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"})
-		if err != nil {
+		if err := waitCap(d, one); err != nil {
 			t.Fatalf("wait %d: %v", i, err)
 		}
 	}
@@ -67,6 +70,7 @@ func TestWaitIterationFinished_VerifyCap_StopsVerifyOnce(t *testing.T) {
 	if v.Err != nil {
 		t.Fatal(v.Err)
 	}
+	v.R.WantPolls(t, armedPoll, normalPoll)
 	prompts := v.R.Prompts("iter-19")
 	if v.R.Interrupts != 1 || len(prompts) != 1 || !strings.Contains(prompts[0], "cap-stop step") || slices.Contains(prompts, "/compact") {
 		t.Errorf("interrupts=%d prompts=%q, want one interrupt and one finish-up prompt", v.R.Interrupts, prompts)
@@ -105,9 +109,12 @@ func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 	if below.Err != nil {
 		t.Fatal(below.Err)
 	}
+	below.R.WantPolls(t, armedPoll, armedPoll)
 	if below.R.Interrupts != 0 || len(below.R.Prompts("iter-19")) != 0 {
 		t.Errorf("below the cap: interrupts=%d prompts=%q, want neither", below.R.Interrupts, below.R.Prompts("iter-19"))
 	}
+	uncapped := serverVerifyCapWait(t, "code-review", agent.AgentClaude, 2, agent.DefaultSmartZone)
+	uncapped.R.WantPolls(t, normalPoll, normalPoll)
 
 	codex := serverVerifyCapWait(t, "verify", agent.AgentCodex, 2, agent.DefaultSmartZone-supervise.ContextCapMargin+1)
 	if codex.Err != nil {
@@ -120,18 +127,10 @@ func TestWaitIterationFinished_VerifyCap_BelowCapAndCodex(t *testing.T) {
 
 func TestWaitIterationFinished_VerifyCap_FollowsOneIterationSmartZone(t *testing.T) {
 	t.Parallel()
-	zone := agent.DefaultSmartZone + 40_000
 	r := fakes.BoundGiveUpRunner(func(wait int) bool { return wait <= 3 })
-	r.FinishPollsOnly = false
-	scratchDir := fixture.EpicScratchDir(t, "epic")
-	read := func(string, string) (int, bool, error) { return agent.DefaultSmartZone, true, nil }
-	d := deps.Deps{Runner: r, ReadOccupancy: read, ReadCodexContext: read, Sleep: func(time.Duration) {}}
-	one := OneIteration{
-		Agent: agent.AgentClaude, Epic: "epic", ScratchDir: scratchDir, SmartZone: zone,
-		Ticket: tickets.Ticket{Identifier: "19", Type: "verify"},
-	}
-	err := WaitIterationFinished(d, one, IterationWorktree{Label: "iter-19", Path: "/repo/iter-19"}, agentrunner.Session{Label: "iter-19", ID: "pane-1"})
-	if err != nil {
+	d, one := serverCap(t, r, "verify", agent.AgentClaude, agent.DefaultSmartZone)
+	one.SmartZone = agent.DefaultSmartZone + 40_000
+	if err := waitCap(d, one); err != nil {
 		t.Fatal(err)
 	}
 	if r.Interrupts != 0 {

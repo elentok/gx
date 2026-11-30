@@ -3,6 +3,7 @@ package supervise
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
@@ -13,6 +14,10 @@ import (
 // ContextCapMargin is how far below the smart zone a capped session is
 // interrupted, leaving room for it to write its results or commit and fork.
 const ContextCapMargin = 20_000
+
+// ContextCapPollMs is the poll interval while a cap can still fire. One
+// SmartZonePollMs poll is long enough for a session to run far past the limit.
+const ContextCapPollMs = 4_000
 
 // maxCapPromptSends is how many idle polls may fail to deliver the wrap-up
 // prompt before the wait gives up.
@@ -97,6 +102,15 @@ func (c *ContextCap) Tick(d deps.Deps, p LaunchParams, sessionID string) (stoppe
 		_, err = c.Deliver(d, p, sessionID)
 	}
 	return true, err
+}
+
+// PollInterval is how long a wait loop's next poll may take, given the interval
+// normal it uses with no cap to watch. A nil or fired cap keeps normal.
+func (c *ContextCap) PollInterval(normal time.Duration) time.Duration {
+	if c == nil || c.state.Fired {
+		return normal
+	}
+	return min(normal, ContextCapPollMs*time.Millisecond)
 }
 
 // owes reports whether the wrap-up prompt is still to be delivered.

@@ -61,7 +61,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	lguard := NewLongTicketGuard(d, p)
 	var codexHold CodexHold
 	for {
-		pollMs := SmartZonePollMs
+		pollMs := int(ccap.PollInterval(SmartZonePollMs*time.Millisecond) / time.Millisecond)
 		if p.FinishTimeoutMs > 0 {
 			remaining := p.FinishTimeoutMs - elapsedMs
 			if remaining <= 0 {

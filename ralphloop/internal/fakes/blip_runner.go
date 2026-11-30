@@ -40,6 +40,8 @@ type BlipRunner struct {
 	Waits            int
 	FinishPolls      int
 	Interrupts       int
+	// Timeouts is the timeout of each scripted Wait, in call order.
+	Timeouts []time.Duration
 }
 
 func (r *BlipRunner) RateLimit(s agentrunner.Session) (time.Time, bool, error) {
@@ -75,6 +77,7 @@ func (r *BlipRunner) Wait(s agentrunner.Session, states []agentrunner.State, tim
 		r.FinishPolls++
 		n = r.FinishPolls
 	}
+	r.Timeouts = append(r.Timeouts, timeout)
 	timedOut := n == r.TimeoutOn
 	if r.TimeoutIf != nil {
 		timedOut = r.TimeoutIf(n)
@@ -86,6 +89,14 @@ func (r *BlipRunner) Wait(s agentrunner.Session, states []agentrunner.State, tim
 		return agentrunner.Status{State: agentrunner.StateWorking}, agentrunner.ErrTimeout
 	}
 	return r.Runner.Wait(s, states, timeout)
+}
+
+// WantPolls fails t unless the first scripted Waits had the timeouts want.
+func (r *BlipRunner) WantPolls(t *testing.T, want ...time.Duration) {
+	t.Helper()
+	if len(r.Timeouts) < len(want) || !slices.Equal(r.Timeouts[:len(want)], want) {
+		t.Errorf("poll timeouts = %v, want them to start with %v", r.Timeouts, want)
+	}
 }
 
 // IdlePromptRunner is PaneRunner on pane-1 whose agent reports idle the moment

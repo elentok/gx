@@ -333,7 +333,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	outageResends := 0
 	var codexHold supervise.CodexHold
 	for {
-		poll := cmp.Or(d.GuardPoll, supervise.SmartZonePollMs*time.Millisecond)
+		poll := ccap.PollInterval(cmp.Or(d.GuardPoll, supervise.SmartZonePollMs*time.Millisecond))
 		st, err := d.Runner.Wait(s, waitStates, poll)
 		if err != nil {
 			if errors.Is(err, agentrunner.ErrTimeout) {
