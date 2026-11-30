@@ -9,10 +9,11 @@ import (
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
-// Flags of a map's rows. A map has no run log or metrics, so these replace the
-// queue flags.
+// Flags of a map and its rows. A map has no run log or metrics, so these replace
+// the queue flags.
 const (
 	flagSpecRoundCap = "spec-round-cap"
 	flagReReview     = "re-review"
@@ -34,8 +35,10 @@ const (
 const typeDesignSession = "design-session"
 
 const (
-	specRoundPrefix  = "spec-round-"
-	reReviewHeading  = "## Re-review findings"
+	specRoundPrefix = "spec-round-"
+	// The sections gx-design writes into the map's own body.
+	reviewSection    = "Review findings"
+	reReviewSection  = "Re-review findings"
 	scopeChangedMark = "(stories/scope changed)"
 )
 
@@ -46,10 +49,27 @@ type HuhCluster struct {
 	Questions []conversations.HuhItem `json:"questions"`
 }
 
-// applyMapFlags adds a map table's Design session rows, fills its grilling
-// columns, flags and Huh? clusters from the epic's tickets and the conversation
-// records, and orders the rows for the deep read.
+// mapBodyFlags reads the map's own findings sections. The marker counts nowhere
+// else, so a ticket that only quotes it fires nothing.
+func mapBodyFlags(body string) []string {
+	review, _ := ticketspec.SpecSection(body, reviewSection)
+	reReview, reReviewed := ticketspec.SpecSection(body, reReviewSection)
+	var flags []string
+	if reReviewed {
+		flags = append(flags, flagReReview)
+	}
+	if strings.Contains(review, scopeChangedMark) || strings.Contains(reReview, scopeChangedMark) {
+		flags = append(flags, flagScopeChanged)
+	}
+	return flags
+}
+
+// applyMapFlags sets a map table's own flags, adds its Design session rows, fills
+// its grilling columns, row flags and Huh? clusters from the epic's tickets and
+// the conversation records, and orders the rows for the deep read.
 func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Record) {
+	table.MapFlags = mapBodyFlags(t.epic.Body)
+
 	byID := map[string]tickets.Ticket{}
 	specRounds := 0
 	for _, tk := range t.epic.Tickets {
@@ -115,8 +135,6 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			}
 		}
 		add(specRounds >= specRoundCap && isSpecRound(tk), flagSpecRoundCap)
-		add(strings.Contains(tk.Body, reReviewHeading), flagReReview)
-		add(strings.Contains(tk.Body, scopeChangedMark), flagScopeChanged)
 		add(row.GrillingRounds >= manyRounds, flagManyRounds)
 		cluster := huhCount[row.ID] > 0 && (huhCount[row.ID] >= huhClusterTicket || huhTotal >= huhClusterMap)
 		add(cluster, flagHuhCluster)
@@ -133,6 +151,15 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 		}
 		return a.GrillingRounds > b.GrillingRounds
 	})
+}
+
+// printMapFlags prints the map's own flags, or nothing when it has none.
+func printMapFlags(w io.Writer, table InputsTable) error {
+	if len(table.MapFlags) == 0 {
+		return nil
+	}
+	_, err := fmt.Fprintf(w, "map flags: %s\n", strings.Join(table.MapFlags, ","))
+	return err
 }
 
 // printHuhClusters lists each clustered row's Huh? question text.

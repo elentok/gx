@@ -198,6 +198,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"evolve", "gx-evolve/SKILL.md", []string{
 			"### Check rows", "### Launch rows", "`slower:`", "`flake:`", "](../gx-follow-up/SKILL.md)", "Category `bug`", "Category `idea`",
 			"`design-session`", "`many-rounds`", "share the deep-read cap", "by rounds",
+			"### Map flags", "`map flags:`", "`map_flags`", `gx tickets section <project:epic> "Review findings"`,
+			`gx tickets section <project:epic> "Re-review findings"`,
 		}},
 		{"index", "../.ai/index.md", []string{"Verify with `gx check` in the foreground, unpiped", "## Shell is zsh", "${=var}"}},
 		{"index ticket reads", "../.ai/index.md", []string{

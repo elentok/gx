@@ -106,6 +106,8 @@ type InputsTable struct {
 	// Launches are the launch-timed rows: each launch over events.SlowLaunch
 	// and the median when it is over.
 	Launches []LaunchRow `json:"launches"`
+	// MapFlags are the flags of a map itself, read from its body.
+	MapFlags []string `json:"map_flags,omitempty"`
 	// HuhClusters lists the Huh? questions of each map row flagged huh-cluster.
 	HuhClusters []HuhCluster `json:"huh_clusters,omitempty"`
 }
@@ -370,6 +372,9 @@ func runEvolveInputs(env evolveEnv, w io.Writer, arg string, asJSON bool) error 
 		return cmdbase.WriteJSON(w, table)
 	}
 	if err := printInputsTable(w, table, t.epic.IsMap); err != nil {
+		return err
+	}
+	if err := printMapFlags(w, table); err != nil {
 		return err
 	}
 	if err := printHuhClusters(w, table); err != nil {

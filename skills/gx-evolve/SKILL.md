@@ -40,8 +40,8 @@ Pick tickets from the flag table. A ticket with no flags is **never** read.
 - **Then by severity** (paused-repair/paused-answer > conflict > overrun > the rest) until you reach the cap:
   `gx config get evolve.deep-read-cap` prints the effective cap.
 - Tickets flagged past the cap are not read; they appear as rows in step 4.
-- **A map**: its rows carry only the map flags (`spec-round-cap`, `re-review`, `scope-changed`,
-  `many-rounds`, `huh-cluster`), never queue flags. Besides its tickets it has one `design-session`
+- **A map**: its rows carry only the flags `spec-round-cap`, `many-rounds` and `huh-cluster`,
+  never queue flags. Besides its tickets it has one `design-session`
   row per Design session on the map itself. Session and ticket rows share the deep-read cap: take
   flagged rows by rounds, most first (the table's order), instead of by severity. For each
   `huh-cluster` the output lists the Huh? question text; that row's digest holds the skill text
@@ -111,6 +111,14 @@ Both go through triage (step 5) and are filed through [gx-follow-up](../gx-follo
 Group the subagent reports by symptom across tickets: one cause seen in five tickets is one finding
 listing all five. Keep the evidence verbatim. Add a plain table row (ticket, flags, "not read: past
 cap") for every flagged ticket you did not deep-read, so nothing flagged disappears.
+
+### Map flags
+
+For a map, `gx evolve inputs` can also print a `map flags:` line (`map_flags` in the JSON). It reads
+the map's own body: `re-review` means the Design needed a second review, and `scope-changed` means a
+review finding changed stories or scope. Report each flag as a finding. Read its evidence with
+`gx tickets section <project:epic> "Review findings"` and
+`gx tickets section <project:epic> "Re-review findings"`; a section may be absent.
 
 ## 5. Consultant triage
 

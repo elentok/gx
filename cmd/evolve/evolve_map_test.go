@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -27,7 +28,7 @@ func mapFixture(t *testing.T) *evolveFixture {
 	}
 	write("01-a.md", "done", "Body.\n")
 	write("02-spec-round-1.md", "done", "Body.\n")
-	write("03-spec-round-2.md", "done", "Body.\n\n## Re-review findings\n\n- fix it (stories/scope changed)\n")
+	write("03-spec-round-2.md", "done", "Body.\n")
 	write("04-many.md", "done", "Body.\n")
 	write("05-huh.md", "done", "Body.\n")
 	write("06-quiet.md", "done", "Body.\n")
@@ -91,7 +92,7 @@ func TestEvolveInputs_MapRowsAndFlags(t *testing.T) {
 	want := map[string][]string{
 		"01": {},
 		"02": {"spec-round-cap"},
-		"03": {"spec-round-cap", "re-review", "scope-changed"},
+		"03": {"spec-round-cap"},
 		"04": {"many-rounds"},
 		"05": {"huh-cluster"},
 		"06": {"huh-cluster"}, // below the per-ticket count, but 3 across the map
@@ -207,6 +208,60 @@ func TestEvolveInputs_MapBelowThresholdsNoFlags(t *testing.T) {
 		if len(r.Flags) != 0 {
 			t.Errorf("ticket %s flags = %v, want none", r.ID, r.Flags)
 		}
+	}
+}
+
+func TestEvolveInputs_MapBodyFlags(t *testing.T) {
+	t.Parallel()
+	const mark = "- fix it (stories/scope changed)\n"
+	cases := []struct {
+		name      string
+		mapBody   string
+		childBody string
+		want      []string
+	}{
+		{name: "re-review section only", mapBody: "## Re-review findings\n\n- fix it\n", want: []string{"re-review"}},
+		{name: "marker in first review", mapBody: "## Review findings\n\n" + mark, want: []string{"scope-changed"}},
+		{name: "marker in re-review", mapBody: "## Re-review findings\n\n" + mark, want: []string{"re-review", "scope-changed"}},
+		{name: "marker outside the sections", mapBody: "## Notes\n\n" + mark + "\n## Review findings\n\n- fix it\n"},
+		{name: "child ticket only", childBody: "## Review findings\n\n" + mark + "\n## Re-review findings\n\n" + mark},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := mapFixture(t)
+			write := func(path, content string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(f.epic, path), []byte(content), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("ticket.md", "---\nstatus: open\nkind: map\n---\n\n# epic\n\n"+c.mapBody)
+			write("issues/01-a.md", "---\nid: \"01\"\nstatus: done\ntype: research\n---\n"+c.childBody)
+
+			table := runMapInputs(t, f)
+			if !reflect.DeepEqual(table.MapFlags, c.want) {
+				t.Errorf("map flags = %v, want %v", table.MapFlags, c.want)
+			}
+			for _, r := range table.Rows {
+				for _, fl := range r.Flags {
+					if fl == "re-review" || fl == "scope-changed" {
+						t.Errorf("ticket %s carries a map flag: %v", r.ID, r.Flags)
+					}
+				}
+			}
+
+			var out bytes.Buffer
+			if err := runEvolveInputs(f.env, &out, "proj:epic", false); err != nil {
+				t.Fatal(err)
+			}
+			line := "map flags: " + strings.Join(c.want, ",") + "\n"
+			if got := strings.Contains(out.String(), "map flags:"); got != (c.want != nil) {
+				t.Errorf("map flags line present = %v in:\n%s", got, out.String())
+			} else if got && !strings.Contains(out.String(), line) {
+				t.Errorf("output lacks %q:\n%s", line, out.String())
+			}
+		})
 	}
 }
 
