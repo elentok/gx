@@ -140,15 +140,16 @@ test.each([100, 3000])(
     vi.useFakeTimers()
     const old = pageHeading()
     document.body.append(old)
-    open({
+    const req = open({
       removesOpenPage: true,
-      onConfirm: () => {
+      onConfirm: vi.fn(() => {
         window.history.pushState({}, "", "/somewhere-else")
         return undefined
-      },
+      }),
     })
     try {
       fireEvent.click(confirm(/^Remove/))
+      expect(req.onConfirm).toHaveBeenCalledTimes(1)
       await act(() => vi.advanceTimersByTimeAsync(delay))
       expect(document.activeElement).not.toBe(old)
       const next = pageHeading()
