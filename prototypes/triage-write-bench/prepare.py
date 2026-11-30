@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parents[1]
+REPO = next(p for p in HERE.parents if (p / "go.mod").exists())
 BENCH = Path("/private/tmp/gx-triage-write-bench")
 STORE = Path.home() / ".local/share/gx/tickets/gx"
 RECORD = STORE / ".triage/20261126T075537-6e5fd7.json"

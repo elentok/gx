@@ -1,5 +1,9 @@
 """PROTOTYPE, throwaway. Fake gx MCP server of the Write worker benchmark (gx:optimize-triage/10).
 
+Part 2 adds --check-*: a ticket submission is checked with `gx tickets publish --dry-run` and
+`lint-claims` in a disposable store. The first failing submission goes back to the worker; the
+next one is saved with its check result. Every attempt is saved under <state>/attempts/.
+
 Serves, over stdio, the one submit tool of a worker role and a read-only git history tool.
 gx binds the role, the rows, the repo and the revision through the arguments, so the model
 cannot change them. The first --refuse submit calls are refused with a reason. Every call is
@@ -46,6 +50,8 @@ TOOLS = {
                      "with the reason; fix them and call again with all tickets."),
         inputSchema=obj({"tickets": {"type": "array", "items": obj({
             "row": {"type": "integer"}, "title": {"type": "string"}, "body": {"type": "string"},
+            "estimate": {"type": "integer",
+                         "description": "tokens of work to implement this ticket, such as 35000"},
             "blockedBy": {"type": "array", "items": {"type": "integer"},
                           "description": "1-based positions in this list"},
         }, optional=("blockedBy",))}})),
@@ -90,15 +96,83 @@ def history(args, call):
     return False, text if len(text) <= LIMIT else text[:LIMIT] + "\n[cut; narrow with paths]"
 
 
-def submit(args, state, name, call):
+def wrong(schema, value, where):
+    """The first way value breaks schema, or ""."""
+    kind = schema.get("type")
+    want = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}[kind]
+    if not isinstance(value, want) or (kind == "integer" and isinstance(value, bool)):
+        return f"{where} must be {kind}"
+    if "enum" in schema and value not in schema["enum"]:
+        return f"{where} must be one of {', '.join(schema['enum'])}"
+    if kind == "object":
+        for key in schema["required"]:
+            if key not in value:
+                return f"{where}.{key} is missing"
+        for key, item in value.items():
+            if key not in schema["properties"]:
+                return f"{where}.{key} is not a field"
+            if problem := wrong(schema["properties"][key], item, f"{where}.{key}"):
+                return problem
+    if kind == "array":
+        for i, item in enumerate(value):
+            if problem := wrong(schema["items"], item, f"{where}[{i}]"):
+                return problem
+    return ""
+
+
+def check(args, folder, call):
+    """The publish checks of gx on one submission. Returns (passed, output)."""
+    tickets = call["tickets"]
+    slugs = [f"f{t['row']}-{i}" for i, t in enumerate(tickets, 1)]
+    manifest = []
+    for slug, ticket in zip(slugs, tickets):
+        (folder / f"{slug}.md").write_text(ticket["body"])
+        entry = dict(slug=slug, type="implement", expected_context_window=ticket["estimate"], body=f"{slug}.md")
+        blockers = [slugs[i - 1] for i in ticket.get("blockedBy") or [] if 0 < i <= len(slugs) and slugs[i - 1] != slug]
+        if blockers:
+            entry["blocked_by"] = blockers
+        manifest.append(entry)
+    path = folder / "manifest.yaml"
+    path.write_text(json.dumps(manifest, indent=1))
+    home = args.check_home
+    env = {"PATH": "/usr/bin:/bin:/opt/homebrew/bin", "HOME": home, "XDG_DATA_HOME": home + "/data",
+           "XDG_STATE_HOME": home + "/state", "XDG_CACHE_HOME": home + "/cache"}
+    epic = f"gx:bench-{args.epic}"
+    passed, output = True, []
+    # gx chains overlapping rows in code, so a file overlap is not the writer's fault.
+    for command in (["publish", epic, "--manifest", str(path), "--dry-run", "--allow-file-overlap"],
+                    ["lint-claims", epic, "--manifest", str(path)]):
+        done = sp.run([args.check_gx, "tickets", *command], cwd=args.check_repo, env=env, capture_output=True,
+                      text=True, errors="replace", timeout=90)
+        passed &= done.returncode == 0
+        output.append(f"$ {command[0]} (exit {done.returncode})\n{done.stdout}{done.stderr}")
+    return passed, "\n".join(output)
+
+
+def submit(args, state, name, call, schema):
     rows = [call.get("row")] if name == "submit_verdict" else sorted({t.get("row") for t in call.get("tickets") or []},
                                                                      key=str)
     allowed = {int(r) for r in args.rows.split(",")}
     if not rows or any(r not in allowed for r in rows):
         return True, f"gx refused: this worker may submit only rows {sorted(allowed)}", rows
-    missing = [k for k in TOOLS[name]["inputSchema"]["required"] if k not in call]
-    if missing:
-        return True, f"gx refused: missing {', '.join(missing)}", rows
+    if problem := wrong(schema, call, "input"):
+        return True, f"gx refused: {problem}", rows
+    note = {}
+    if args.check_gx and name == "submit_tickets":
+        if set(rows) != allowed:
+            return True, f"gx refused: send the tickets of every row {sorted(allowed)} in one call", rows
+        attempts = state / "attempts"
+        attempts.mkdir(exist_ok=True)
+        number = len(list(attempts.iterdir())) + 1
+        folder = attempts / str(number)
+        folder.mkdir()
+        passed, output = check(args, folder, call)
+        (folder / "check.json").write_text(json.dumps(dict(passed=passed, output=output, tickets=call["tickets"]),
+                                                      indent=1))
+        if not passed and number == 1:
+            return True, ("gx refused the tickets. Fix every miss below, then call submit_tickets again with all "
+                          "tickets.\n" + output[:LIMIT]), rows
+        note = dict(passed=passed, attempt=number)
     refused = state / "refused"
     done = len(refused.read_text().split()) if refused.exists() else 0
     if done < args.refuse:
@@ -106,7 +180,7 @@ def submit(args, state, name, call):
             f.write("1\n")
         return True, REFUSALS[name].format(rows=", ".join(map(str, rows))), rows
     (state / "saved").mkdir(exist_ok=True)
-    (state / "saved" / f"{'-'.join(map(str, rows))}.json").write_text(json.dumps(call, indent=1))
+    (state / "saved" / f"{'-'.join(map(str, rows))}.json").write_text(json.dumps(dict(call, **note), indent=1))
     return False, f"saved row {', '.join(map(str, rows))}", rows
 
 
@@ -118,7 +192,17 @@ def main():
     parser.add_argument("--revision", required=True)
     parser.add_argument("--tools", required=True, help="comma separated tool names")
     parser.add_argument("--refuse", type=int, default=1)
+    parser.add_argument("--compact", action="store_true", help="today's verdict reply, without functions and tests")
+    parser.add_argument("--check-gx")
+    parser.add_argument("--check-repo")
+    parser.add_argument("--check-home")
+    parser.add_argument("--epic")
     args = parser.parse_args()
+    if args.compact:
+        schema = TOOLS["submit_verdict"]["inputSchema"]
+        for key in ("functions", "tests"):
+            del schema["properties"][key]
+            schema["required"].remove(key)
     state = Path(args.state)
     state.mkdir(parents=True, exist_ok=True)
     names = args.tools.split(",")
@@ -151,7 +235,7 @@ def main():
             elif name == "git_history":
                 error, text = history(args, call)
             else:
-                error, text, rows = submit(args, state, name, call)
+                error, text, rows = submit(args, state, name, call, TOOLS[name]["inputSchema"])
             log(event="call", tool=name, error=error, rows=rows, reply_chars=len(text))
             reply["result"] = {"content": [{"type": "text", "text": text}], "isError": error}
         elif method == "ping":

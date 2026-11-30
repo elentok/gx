@@ -45,7 +45,10 @@ type job struct {
 	// Disallow is passed to Claude as --disallowedTools.
 	Disallow []string `json:"disallow"`
 	// Open drops --restricted on Claude; Daemon drops --no-daemon on Codex.
-	Open    bool   `json:"open"`
+	Open bool `json:"open"`
+	// Compact serves today's verdict reply; Check runs gx's publish checks on tickets.
+	Compact bool   `json:"compact"`
+	Check   bool   `json:"check"`
 	Daemon  bool   `json:"daemon"`
 	Cwd     string `json:"cwd"`
 	Minutes int    `json:"minutes"`
@@ -71,9 +74,19 @@ func mcpArgs(m mcpPaths, j job) []string {
 	for i, r := range j.Rows {
 		rows[i] = fmt.Sprint(r)
 	}
-	return []string{"-I", "-B", m.script, "--state", bench + "/mcp/" + j.ID, "--rows", strings.Join(rows, ","),
+	args := []string{"-I", "-B", m.script, "--state", bench + "/mcp/" + j.ID, "--rows", strings.Join(rows, ","),
 		"--repo", m.repo, "--revision", m.revision, "--tools", strings.Join(j.Tools, ","),
 		"--refuse", fmt.Sprint(j.Refuse)}
+	if j.Compact {
+		args = append(args, "--compact")
+	}
+	if j.Check {
+		// The checkout must be at the benchmark revision: the 2026-11-30 run passed m.repo
+		// (a newer worktree) here, so its check refusals were judged against newer code.
+		args = append(args, "--check-gx", bench+"/bin/gx", "--check-repo", bench+"/checkrepo",
+			"--check-home", bench+"/check/home", "--epic", j.ID)
+	}
+	return args
 }
 
 // The locked-down Claude launch of "Codex worker gx command".

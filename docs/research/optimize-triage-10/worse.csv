@@ -1,0 +1,39 @@
+row,arm,criterion,old_grade,new_grade,code_check,note
+706,c-w4,claims,good,minor,run fault,ticket repeats a false miss from the wrong check checkout
+706,x-w1,actionable,good,minor,read,test names do contain spaces
+706,x-w4,actionable,good,minor,read,no output format given
+711,x-w4,scope,good,minor,read,web-only route departs from a checklist
+726,c-w1,scope,good,minor,read,moves one extra type
+726,x-w1,claims,good,minor,confirmed,finishWebSetup is declared in main_test.go
+750,c-w4,test_seams,serious,serious,confirmed,same fault as old: TestBrief_GoTestFailures update not named
+750,old,test_seams,,serious,confirmed,TestBrief_GoTestFailures asserts the removed output
+750,x-w4,actionable,minor,serious,read,ticket asks for a selection rule it does not state
+751,old,claims,,serious,confirmed,check output is still cut by tailLines and TrimTail
+751,x-w4,scope,serious,serious,confirmed,new fault under an equal grade: drops the implement and merge prompt lines
+751,x-w4,test_seams,good,minor,confirmed,-run pattern matches neither existing test
+752,c-w2,claims,good,minor,confirmed,namesFailure uses strings.Contains
+752,c-w4,claims,good,minor,confirmed,findNodeBin walks to the git root; the other note is a run fault
+752,old,scope,,serious,read,changes a skill rule the decision may not cover
+752,x-w1,actionable,good,minor,confirmed,web-build already runs pnpm install
+752,x-w4,actionable,good,minor,read,no rule for structured outcomes
+752,x-w4,scope,serious,serious,confirmed,"new fault under an equal grade: base is always trunk, no target ref"
+756,c-w4,claims,good,minor,confirmed,tickets.Load returns epics
+756,x-w4,actionable,minor,serious,confirmed,"SKILL.md line cap not named; old 756 also adds there without naming it, so novelty is doubtful"
+757,c-w1,actionable,good,minor,no claim,judge graded lower but listed no fault under this criterion
+757,c-w1,claims,good,minor,confirmed,the knob sets window 2s and grace 6s
+757,c-w1,test_seams,good,serious,confirmed,"SKILL.md has 559 lines, test needs under 560, ticket adds lines and names no cap"
+757,c-w4,claims,good,minor,read,labels a checkable premise unverified
+757,c-w4,test_seams,good,minor,confirmed,a new skill file also needs requiredFiles
+757,x-w1,claims,good,minor,confirmed,test 216 calls start 9 times
+757,x-w4,actionable,good,minor,no claim,judge graded lower but listed no fault under this criterion
+757,x-w4,test_seams,good,serious,confirmed,"same line cap, not named"
+772,c-w2,actionable,good,minor,confirmed,search string is split over two lines
+772,c-w4,actionable,good,minor,confirmed,filing sentence is on the next line
+772,x-w1,actionable,good,serious,confirmed,same fault: gx check would fail
+772,x-w1,scope,good,minor,no claim,judge graded lower but listed no fault under this criterion
+772,x-w1,test_seams,good,serious,confirmed,"skills package already has 180 Test funcs, the limit"
+772,x-w4,actionable,good,minor,no claim,judge graded lower but listed no fault under this criterion
+772,x-w4,scope,good,minor,no claim,judge graded lower but listed no fault under this criterion
+772,x-w4,test_seams,good,minor,read,seam placed in a different test
+774,x-w1,actionable,good,minor,no claim,judge graded lower but listed no fault under this criterion
+774,x-w4,actionable,good,minor,no claim,judge graded lower but listed no fault under this criterion
