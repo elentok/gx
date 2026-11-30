@@ -217,35 +217,8 @@ The consultant only advises: it must not edit anything. Its output is the input 
 
 ## 5. Turn approved findings into tickets
 
-For every finding the consultant approved, call the `gx-to-tickets` skill, targeting the current
-epic, with the approved findings (one ticket per independent finding, grouped when several findings
-name the same fix) as the input spec instead of a plan/spec document. Before filing, merge every
-small fix (about 10 changed lines or fewer, whether code, docs, skill text or comments) with its
-neighbours in the same area into one ticket: each ticket pays the full start-up context of a new
-session, which costs more than a few lines of change. Follow gx-to-tickets's own
-process, skipping its step 5 (quiz the user) since this runs unattended — publish the drafted
-breakdown directly, same as any other unattended `gx-to-tickets` run.
-
-Write each fix-ticket body from the consultant's verified facts. Do not re-run greps or `sed -n`
-reads to check them again.
-
-The fix-ticket rules (verified "Where to look" paths, real ticket ids, chained `--blocked-by` for
-tickets that share a file, acceptance wording checked against existing tests) are in
-[gx-to-tickets](../gx-to-tickets/SKILL.md) section 4d. Follow them. The full `gx tickets add`
-command is there too, so don't read its `--help`.
-
-Pass `--parent <this-ticket-id>` on every `gx tickets add` call, as
-`gx tickets add <epic> --parent <id> --slug <slug> ...`. (The ticket-address form,
-`gx tickets add <epic>/<id> --slug <slug> ...`, needs no `--parent`: it already means "child of that
-ticket".) `--parent` makes the new ticket a
-scheduling and UI child of this one: the scheduler's scope resolution and the Queue tab's tree
-nesting both walk the child's own `parent:` field, the only edge there is, and nothing is recorded
-on this ticket. Never set it in a later `gx tickets set`. A running epic's scheduler can claim the
-ticket between the two calls, so the parent edge would arrive after pickup.
-
-`gx-to-tickets` already skips appending a trailing `type: code-review` ticket when the target epic
-has one — this epic does, namely the ticket this skill is running as — so no
-extra guard is needed here to avoid a duplicate.
+File the findings the consultant approved into the current epic, as children of this ticket. Read and
+follow [fix-tickets.md](../gx-to-tickets/fix-tickets.md). Do not run the `gx-to-tickets` skill.
 
 If the consultant approved zero findings, skip this step entirely; there's nothing to publish.
 

@@ -71,17 +71,17 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"gx tickets review-bundle <project:epic>", "`deviations.md`", "`tickets-<n>.md`",
 		}},
 		{"code-review ticket digests", "gx-code-review/SKILL.md", []string{
-			"M comes from `index.md`", "digest's range", "(../gx-to-tickets/SKILL.md) section 4d",
+			"M comes from `index.md`", "digest's range", "(../gx-to-tickets/fix-tickets.md)",
 		}},
-		{"to-tickets fix ticket add command", "gx-to-tickets/SKILL.md", []string{
+		{"to-tickets fix ticket add command", "gx-to-tickets/fix-tickets.md", []string{
 			"gx tickets add <epic> --parent <id> --slug <slug> --type implement --blocked-by <ids> --expected-context-window <tokens> --body -",
-			"one call per ticket",
+			"one call per ticket", "consultant's verified facts",
 		}},
 		{"code-review per-area files, spec path and coverage", "gx-code-review/SKILL.md", []string{
 			"at most 50 KB and under 2000 lines", "several chunks", "`offset` and `limit`", "`Not read: <diff files, or none>`", "listed under `Not read:`", "minus a trailing -impl", "`Covered:", "Spec reviewed N of M code-changing tickets", "Covered: <addresses reviewed> of <M> code-changing tickets", "`implement` tickets plus their fix children", "`gx tickets root`", "**deferred**, never **approved**",
 		}},
 		{"code-review test gaps and verified facts", "gx-code-review/SKILL.md", []string{
-			"Open verify tickets own test gaps", "no open verify ticket covers that story", "consultant's verified facts",
+			"Open verify tickets own test gaps", "no open verify ticket covers that story",
 		}},
 		{"code-review follow-up target", "gx-code-review/SKILL.md", []string{
 			"real project name", "[routing test](../gx-local-tracker.md)", "Never write the word `project`", "category unchanged", "Never replace them",

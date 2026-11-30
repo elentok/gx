@@ -19,22 +19,20 @@ func TestToTicketsPrefactorChecks(t *testing.T) {
 }
 
 func TestCodeReviewFixTicketRules(t *testing.T) {
-	toTickets := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	for _, anchor := range []string{"### 4d. Code-review fix tickets", "--blocked-by <earlier-id>", "never batch numbers"} {
-		if !strings.Contains(toTickets, normalizeSpace(anchor)) {
-			t.Errorf("gx-to-tickets/SKILL.md is missing %q", anchor)
-		}
+	checkAnchors(t, "gx-to-tickets/fix-tickets.md", "## Code-review fix tickets",
+		"--blocked-by <earlier-id>", "never batch numbers", "## What to build", "## Test seams",
+		"## Where to look", "## Acceptance criteria")
+	checkSplitLimit(t, "gx-to-tickets/fix-tickets.md", `more than (\d+)K tokens`, ticketspec.SplitLimitTokens)
+	if strings.Contains(normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md")), "never batch numbers") {
+		t.Error("gx-to-tickets/SKILL.md still holds the fix-ticket rules; they belong in fix-tickets.md")
 	}
-	review := normalizeSpace(readFile(t, "gx-code-review/SKILL.md"))
-	if !strings.Contains(review, "(../gx-to-tickets/SKILL.md)") {
-		t.Error("gx-code-review/SKILL.md must link the fix-ticket rules in gx-to-tickets")
-	}
+	checkAnchors(t, "gx-code-review/SKILL.md", "(../gx-to-tickets/fix-tickets.md)")
 }
 
 // Each rare-guidance file is linked once from SKILL.md and the link resolves.
 func TestToTicketsLinkedFiles(t *testing.T) {
 	skill := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	for _, name := range []string{"prefactor-tickets.md", "wide-refactors.md", "quiz-format.md", "verify-planning.md"} {
+	for _, name := range []string{"prefactor-tickets.md", "wide-refactors.md", "quiz-format.md", "verify-planning.md", "fix-tickets.md"} {
 		if got := strings.Count(skill, "]("+name+")"); got != 1 {
 			t.Errorf("gx-to-tickets/SKILL.md links %q %d times, want 1", name, got)
 		}

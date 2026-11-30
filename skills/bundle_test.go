@@ -40,6 +40,7 @@ var requiredFiles = []string{
 	"gx-to-tickets/wide-refactors.md",
 	"gx-to-tickets/quiz-format.md",
 	"gx-to-tickets/verify-planning.md",
+	"gx-to-tickets/fix-tickets.md",
 	"gx-tdd/SKILL.md",
 	"gx-tdd/tests.md",
 	"gx-tdd/mocking.md",

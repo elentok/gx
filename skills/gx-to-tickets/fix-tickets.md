@@ -1,0 +1,79 @@
+## Code-review fix tickets
+
+[gx-code-review](../gx-code-review/SKILL.md) files its approved findings with these rules. The input
+is those findings, in the current epic: one ticket per independent finding, grouped when several
+findings name the same fix. The review runs unattended, so there is no quiz: file the tickets
+directly.
+
+Merge every small fix (about 10 changed lines or fewer, whether code, docs, skill text or comments)
+with its neighbours in the same area into one ticket. Each ticket pays the full start-up context of a
+new session, which costs more than a few lines of change.
+
+Write each body from the consultant's verified facts. Do not re-run greps or `sed -n` reads to check
+them again. Fix agents pay for every wrong detail, so:
+
+- **Check each "Where to look" path against the diff before filing.** Open the file and confirm the
+  symbol lives there, and that the fix goes through it (a fix named in `install_plan.go` may really
+  belong in `syncSourceDir` in `cmd/skills/skills.go`). Give `file:func` and the component or helper
+  file, not only the e2e files.
+- **File one call per ticket**, body on stdin, and read the printed address before the next call.
+  The command is under "Size and filing".
+- **Use real ticket ids, never batch numbers.** "Tickets 1 and 2 of this batch" means nothing to the
+  agent. Write the printed ids (`14a`, `14b`) into later `--blocked-by` flags and bodies.
+- **Chain tickets that touch the same file up front** with `--blocked-by <earlier-id>` (`14c` on
+  `14b`, `14b` on `14a`; drop the flag when nothing blocks). Otherwise `add --body` refuses the file
+  overlap; pass `--allow-file-overlap` only when it cannot conflict (separate rows of an index file).
+- **Reject acceptance wording that contradicts an existing test.** Read each test the ticket must
+  keep passing; "exit is clean" is wrong when an existing test requires an error exit. State which
+  one wins.
+- **Do not bundle unrelated fixes** into one ticket; split at the ticket size cap.
+
+### Body template
+
+```markdown
+# <title>
+
+## What to build
+
+The behaviour the fix makes work.
+
+## Test seams
+
+- Seam: the public interface and the behaviour it should demonstrate. A bug-fix seam "must fail on
+  the old code".
+
+(Or: `none — <reason>`. The section is never empty.)
+
+## Where to look
+
+- Entry points: `file:func` ...
+
+## Mock check
+
+(Only for a look or layout finding.)
+
+- Mock file: `<full path>`
+- States: `<state name>` at `<width>`, ...
+- Parts this ticket builds: ..., each with its styling facts
+- Fixture scenario: `<gxfixture scenario>`
+
+## Acceptance criteria
+
+- [ ] Acceptance criterion (name the test or flow)
+```
+
+### Size and filing
+
+Split a ticket that needs more than 60K tokens of work. gx adds the start-up prefix itself.
+
+`gx tickets add <epic> --parent <id> --slug <slug> --type implement --blocked-by <ids> --expected-context-window <tokens> --body -`
+
+Do not read its `--help`. After each add, run `gx tickets validate <addr>` on the printed address.
+
+- Pass `--parent <this-ticket-id>` (the code-review ticket, `<id>` above) on every add. The
+  ticket-address form, `gx tickets add <epic>/<id> --slug <slug> ...`, needs no `--parent`: it
+  already means "child of that ticket".
+- The child's `parent:` field is the only edge: the scheduler's scope resolution and the Queue tab's
+  tree walk it, and nothing is recorded on the parent. Never set it in a later `gx tickets set`: a
+  running epic's scheduler can claim the ticket between the two calls.
+- Add no second code-review ticket: the epic already has the one that is running.
