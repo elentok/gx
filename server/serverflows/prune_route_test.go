@@ -1,4 +1,4 @@
-package server_test
+package serverflows_test
 
 import (
 	"errors"
@@ -64,7 +64,7 @@ func TestPrune_HeadlessDirsArePrunedUnderAPtyConfig(t *testing.T) {
 	paused := agentDir(t, root, "epic-a-iter-01", expired)
 	fresh := agentDir(t, root, "fresh", time.Now())
 
-	configured := newRenamedFake("pty", nativerunner.VerdictLive)
+	configured := servertest.NewRenamedFake("pty", nativerunner.VerdictLive)
 	servertest.StartWithStore(t, store, servertest.WithRunnerFor(configured, func(name, project string) agentrunner.Runner {
 		if name == "headless" && project == "proj" {
 			return &nativerunner.Headless{Root: root, Procs: noProcs{}}

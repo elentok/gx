@@ -1,4 +1,4 @@
-package server
+package hostedfiles
 
 import (
 	"encoding/json"
@@ -37,7 +37,7 @@ func (h hostedFiles) builtinRoots() []string {
 	return out
 }
 
-func (h hostedFiles) extraRoots() []string { return h.s.settings.Load().WebFilesRoots }
+func (h hostedFiles) extraRoots() []string { return h.d.Settings.Load().WebFilesRoots }
 
 func (h hostedFiles) allRoots() []ops.HostedRoot {
 	roots := []ops.HostedRoot{}
@@ -108,7 +108,7 @@ func (h hostedFiles) checkAddable(path string) (reason, msg string) {
 	if resolved == string(filepath.Separator) {
 		return ops.RootReasonIsSlash, "the whole disk cannot be a root"
 	}
-	if home, err := config.DirsFrom(h.s.cfg.Env).Home(); err == nil && resolved == files.Resolve(home) {
+	if home, err := config.DirsFrom(h.d.Env).Home(); err == nil && resolved == files.Resolve(home) {
 		return ops.RootReasonIsHome, "the home folder itself cannot be a root; add a subfolder of it"
 	}
 	info, err := os.Stat(path)
@@ -134,11 +134,11 @@ func (h hostedFiles) writeRoots(w http.ResponseWriter, f func(cur []string) []st
 		val, _ := json.Marshal(next)
 		change = settingsapi.Change{Key: filesRootsKey, Value: val}
 	}
-	if _, err := h.s.settingsWriter.Write(settingsapi.Target{}, []settingsapi.Change{change}); err != nil {
+	if _, err := h.d.SettingsWriter.Write(settingsapi.Target{}, []settingsapi.Change{change}); err != nil {
 		wire.WriteJSON(w, ops.HostedRootsResult{}.Refuse(ops.RootReasonWriteFailed, err.Error()))
 		return
 	}
-	if rr := h.s.settings.Reload(settings.TriggerWeb); rr.Refused {
+	if rr := h.d.Settings.Reload(settings.TriggerWeb); rr.Refused {
 		wire.WriteJSON(w, ops.HostedRootsResult{}.Refuse(ops.RootReasonWriteFailed, "saved, but the server could not apply it: "+rr.Message))
 		return
 	}

@@ -552,7 +552,7 @@ func New(cfg Config) (*Server, error) {
 	s.liveReads = livereads.New(livereads.Deps{Config: chatCfg, Source: chatSource{s}, Chat: s.sessionChat})
 	// The Manager copies projects, harness, sessionChat and liveReads, so it comes after them.
 	s.draftHistory = drafthistory.New(cfg.StateDir)
-	s.designs = designs.New(s.designsDeps())
+	s.designs = designs.New(designsDeps(s))
 	s.designs.Startup()
 	s.triage = triage.New(triage.Deps{TicketStore: cfg.TicketStore, Projects: s.projects, Events: events,
 		Sessions: func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() }})
@@ -573,9 +573,9 @@ func New(cfg Config) (*Server, error) {
 	s.webAttach = webattach.New(s.sessions, cfg.WebAttachIdle)
 	s.chatDrafts = newChatDrafts(s)
 	s.archive = newArchive(s)
-	s.sessions.Maps.OnDesignStart = s.clearHold
+	s.sessions.Maps.OnDesignStart = members{s}.clearHold
 	s.sessions.OnSessionGone = func(id string) {
-		s.dropSessionMember(id)
+		members{s}.dropSessionMember(id)
 		sessprompt.ForgetSession(s.prompt, id)
 		s.webAttach.Forget(id)
 	}
@@ -608,7 +608,7 @@ func New(cfg Config) (*Server, error) {
 	s.startDesign = startdesign.New(startDesignHost{sessionHost{s}})
 	s.prompt.GiveResumer(s.resumer)
 	s.PR = PRFlow{s}
-	s.epics = epics.New(s.epicsDeps())
+	s.epics = epics.New(epicsDeps(s))
 	s.detail = ticketdetail.New(ticketDetailDeps(s))
 	s.ops = newTicketOps(s)
 	s.schedRunner.Cancel = s.ops.Cancel
@@ -624,7 +624,7 @@ func New(cfg Config) (*Server, error) {
 	s.idx.OnRescan(s.oneOffs.Sweep)
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(s.triage.ScanRevisions)
-	s.idx.OnRescan(s.pruneEpicMembers)
+	s.idx.OnRescan(members{s}.pruneEpicMembers)
 	// Until the start-up migrations end no code may read or change tickets.
 	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })
 	s.routes = assembleRoutes(s)

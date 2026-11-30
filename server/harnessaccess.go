@@ -49,21 +49,27 @@ func (h queueHost) StampEpic(root queue.RootRef, epicPath string, keys ...string
 }
 
 // ClearHold takes the hold off the epic; the store maps an `-impl` epic to its Design.
-func (h queueHost) ClearHold(root queue.RootRef) { h.clearHold(root.Project + ":" + root.Epic) }
+func (h queueHost) ClearHold(root queue.RootRef) {
+	members{h.Server}.clearHold(root.Project + ":" + root.Epic)
+}
+
+// members keeps the workspace members and holds in step with the epics, Designs
+// and sessions they name. A type of its own, to keep Server under its method limit.
+type members struct{ s *Server }
 
 // clearHold unholds key when it is held, so an unheld key writes nothing.
-func (s *Server) clearHold(key string) {
-	if !s.workspaces.IsHeld(key) {
+func (m members) clearHold(key string) {
+	if !m.s.workspaces.IsHeld(key) {
 		return
 	}
-	if err := s.workspaces.Unhold(key); err != nil {
+	if err := m.s.workspaces.Unhold(key); err != nil {
 		slog.Warn("clear hold", "key", key, "err", err)
 	}
 }
 
 // dropSessionMember forgets a chat's workspace when its session exits or is removed.
-func (s *Server) dropSessionMember(id string) {
-	if err := s.workspaces.Remove(id); err != nil {
+func (m members) dropSessionMember(id string) {
+	if err := m.s.workspaces.Remove(id); err != nil {
 		slog.Warn("drop session workspace member", "session", id, "err", err)
 	}
 }
@@ -72,7 +78,8 @@ func (s *Server) dropSessionMember(id string) {
 // that no longer exist. A finished epic still exists, so it keeps its
 // workspace. Session keys are left to dropSessionMember, and an epic of a
 // project the index does not know yet is kept.
-func (s *Server) pruneEpicMembers() {
+func (m members) pruneEpicMembers() {
+	s := m.s
 	err := s.workspaces.Prune(func(key string) bool {
 		switch kind, id := workspaces.ClassifyDraftKey(key); kind {
 		case workspaces.DesignDraft:

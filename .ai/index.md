@@ -235,6 +235,8 @@ There is no `internal/` directory. Top-level packages live at the repo root:
   and owner probes, the CPU spike watch and the start incident note (the root implements `Sessions`
   for the session meta read; `cmd` imports it for `CPUSpikeDir`, `CPUWatchConfig`,
   `StartIncidentPath`, `FileSystemHealth` and `FileProcesses`);
+  `server/hostedfiles/` holds the hosted-file routes: resolve, link, the extra roots, and the raw
+  and token file reads (the root hands it `Deps`, read on each request);
   `server/stats/` holds the stats read model behind GET /v1/stats: throughput, friction, cost and
   grilling (imports `limits`; the root implements `MapEpics`; `WebShare` lives here for the epic
   detail);

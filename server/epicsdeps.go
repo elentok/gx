@@ -33,7 +33,7 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 
 // epicsDeps wires the epic read models to the root. The helpers that stay up
 // are bound late, so a test that swaps a Server member is still seen.
-func (s *Server) epicsDeps() epics.Deps {
+func epicsDeps(s *Server) epics.Deps {
 	return epics.Deps{
 		Log:         s.log,
 		TicketStore: s.cfg.TicketStore,

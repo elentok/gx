@@ -1,4 +1,4 @@
-package server
+package hostedfiles
 
 import (
 	"mime"
@@ -37,7 +37,7 @@ func (h hostedFiles) raw(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	download := r.URL.Query().Get("download") == "1"
-	gate := h.s.web.Gate()
+	gate := h.d.Web.Gate()
 	if loginID := webauth.LoginIDFrom(r.Context()); !download && loginID != "" && gate != nil && files.KindOf(hosted.Path) == ops.HostedKindHTML {
 		token := gate.MintFileToken(filepath.Dir(path), loginID)
 		http.Redirect(w, r, webauth.FileTokenPrefix+token+rest, http.StatusFound)
@@ -59,7 +59,7 @@ func (h hostedFiles) token(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	rest := strings.TrimPrefix(r.URL.EscapedPath(), webauth.FileTokenPrefix)
 	tokenStr, escaped, ok := strings.Cut(rest, "/")
-	gate := h.s.web.Gate()
+	gate := h.d.Web.Gate()
 	if !ok || gate == nil {
 		http.NotFound(w, r)
 		return

@@ -1,4 +1,4 @@
-package server_test
+package serverflows_test
 
 import (
 	"context"
@@ -12,13 +12,14 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/recovery"
 	srvrecovery "github.com/elentok/gx/server/recovery"
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 func TestRetryAndCancel_WorkingLeftoverRefuses(t *testing.T) {
 	t.Parallel()
-	h, fake, _, path := startWithLeftover(t, agentrunner.StateWorking)
+	h, fake, _, path := servertest.StartWithLeftover(t, agentrunner.StateWorking)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
@@ -30,7 +31,7 @@ func TestRetryAndCancel_WorkingLeftoverRefuses(t *testing.T) {
 	if err != nil || !res.Refused || res.Reason != wire.ReasonTicketLive {
 		t.Errorf("cancel = %+v, %v; want %s refusal", res, err, wire.ReasonTicketLive)
 	}
-	if _, ok, _ := fake.Find(holderLabel); !ok {
+	if _, ok, _ := fake.Find(servertest.HolderLabel); !ok {
 		t.Error("a refused verb closed the working leftover")
 	}
 	if data, _ := os.ReadFile(path); strings.Contains(string(data), "status: c") {
@@ -40,14 +41,14 @@ func TestRetryAndCancel_WorkingLeftoverRefuses(t *testing.T) {
 
 func TestCancel_StopClosesALeftoverThroughTheRunner(t *testing.T) {
 	t.Parallel()
-	h, fake, _, path := startWithLeftover(t, agentrunner.StateWorking)
+	h, fake, _, path := servertest.StartWithLeftover(t, agentrunner.StateWorking)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if res, err := h.Client.Tickets.Cancel(ctx, "proj:epic-a/01", true); err != nil || res.Refused {
 		t.Fatalf("cancel --stop = %+v, %v", res, err)
 	}
-	if _, ok, _ := fake.Find(holderLabel); ok {
+	if _, ok, _ := fake.Find(servertest.HolderLabel); ok {
 		t.Error("the leftover is still live")
 	}
 	if data, _ := os.ReadFile(path); !strings.Contains(string(data), "status: cancelled") {
@@ -57,7 +58,7 @@ func TestCancel_StopClosesALeftoverThroughTheRunner(t *testing.T) {
 
 func TestRelaunch_RecoveryEndsTheRoundWithSourceGx(t *testing.T) {
 	t.Parallel()
-	h, _, _, path := startWithLeftover(t, agentrunner.StateDone)
+	h, _, _, path := servertest.StartWithLeftover(t, agentrunner.StateDone)
 	if _, err := ticketlog.AppendLog(path, ticketlog.LogEvent{Type: ticketlog.EventPauseRepair, Summary: "stuck"}); err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +66,7 @@ func TestRelaunch_RecoveryEndsTheRoundWithSourceGx(t *testing.T) {
 	if _, err := h.Server.Recovery().Do(recovery.Call{Verb: recovery.VerbRelaunch, Address: "proj:epic-a/01"}); err != nil {
 		t.Fatal(err)
 	}
-	rounds := endedRounds(t, path)
+	rounds := servertest.EndedRounds(t, path)
 	if len(rounds) != 1 || rounds[0].End == nil || rounds[0].End.How != ticketlog.HowRelaunch || rounds[0].End.Source != ticketlog.SourceGx {
 		t.Errorf("rounds = %+v; want the repair round ended by a gx relaunch", rounds)
 	}
@@ -73,21 +74,21 @@ func TestRelaunch_RecoveryEndsTheRoundWithSourceGx(t *testing.T) {
 
 func TestRelaunch_OnlyAHumanRelaunchIsLogged(t *testing.T) {
 	t.Parallel()
-	h, _, _, _ := startWithLeftover(t, agentrunner.StateDone)
+	h, _, _, _ := servertest.StartWithLeftover(t, agentrunner.StateDone)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
 	if _, err := h.Server.Recovery().Do(recovery.Call{Verb: recovery.VerbRelaunch, Address: "proj:epic-a/01"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := ofType(runLog(t, h), events.HumanRelaunch); len(got) != 0 {
+	if got := servertest.OfType(servertest.RunLog(t, h), events.HumanRelaunch); len(got) != 0 {
 		t.Fatalf("recovery relaunch logged %+v", got)
 	}
 	h.Server.Registry().Delete("proj:epic-a/01")
 	if res, err := h.Client.Tickets.Relaunch(ctx, "proj:epic-a/01", true); err != nil || res.Refused {
 		t.Fatalf("relaunch = %+v, %v", res, err)
 	}
-	if got := ofType(runLog(t, h), events.HumanRelaunch); len(got) != 1 || got[0].Ticket != "01" {
+	if got := servertest.OfType(servertest.RunLog(t, h), events.HumanRelaunch); len(got) != 1 || got[0].Ticket != "01" {
 		t.Errorf("human-relaunch events = %+v, want one for 01", got)
 	}
 }

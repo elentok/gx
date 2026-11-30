@@ -1,4 +1,4 @@
-package server
+package harness_test
 
 import (
 	"errors"

@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/epics/ticketdetail"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
+	"github.com/elentok/gx/server/hostedfiles"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
@@ -58,7 +59,13 @@ import (
 var assembleRoutes = func(s *Server) []wire.Route {
 	return slices.Concat(
 		rootRoutes{s}.routes(),
-		hostedFiles{s}.routes(),
+		hostedfiles.Routes(func() hostedfiles.Deps {
+			return hostedfiles.Deps{
+				StateDir: s.cfg.StateDir, SessionsDir: s.cfg.SessionsDir, ConversationsDir: s.cfg.ConversationsDir,
+				ConfigPath: s.cfg.ConfigPath, TicketStore: s.cfg.TicketStore, Env: s.cfg.Env, UID: s.cfg.HostedFilesUID,
+				Settings: &s.settings, SettingsWriter: s.settingsWriter, Web: s.web, Sessions: s.sessions,
+			}
+		}),
 		devHost{s}.devRoutes(),
 		devbuild.Routes(func() *devbuild.Builder { return s.devBuild }),
 		web.Routes(func() *web.Web { return s.web }),

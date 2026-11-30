@@ -3,7 +3,7 @@ package server
 import "github.com/elentok/gx/server/designs"
 
 // designsDeps reads the fields the design code copies; call it once they are set.
-func (s *Server) designsDeps() designs.Deps {
+func designsDeps(s *Server) designs.Deps {
 	return designs.Deps{
 		Log: s.log, TicketStore: s.cfg.TicketStore, ConversationsDir: s.cfg.ConversationsDir,
 		StateDir: s.cfg.StateDir, History: s.draftHistory, ForkHookDir: s.cfg.ForkHookDir,

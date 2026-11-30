@@ -1,4 +1,6 @@
-package server
+// Package hostedfiles serves the hosted-file routes: resolve, link, roots, and
+// the raw and token file reads.
+package hostedfiles
 
 import (
 	"encoding/json"
@@ -12,6 +14,9 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server/files"
+	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/settings"
+	"github.com/elentok/gx/server/settingsapi"
 	"github.com/elentok/gx/server/web"
 	"github.com/elentok/gx/server/webauth"
 	"github.com/elentok/gx/server/webtls"
@@ -21,34 +26,53 @@ import (
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
-// hostedFiles serves the /v1/hosted-files/ routes. It is its own type so the
-// handlers stay off Server.
-type hostedFiles struct{ s *Server }
+// Deps is what the hosted-file handlers read from the server.
+type Deps struct {
+	StateDir         string
+	SessionsDir      string
+	ConversationsDir string
+	ConfigPath       string
+	TicketStore      string
+	Env              []string
+	// UID owns the hosted temp files; nil means this process's user.
+	UID            *uint32
+	Settings       *settings.Holder
+	SettingsWriter *settingsapi.Writer
+	Web            *web.Web
+	Sessions       *sessions.Manager
+}
 
-func (h hostedFiles) routes() []wire.Route {
+type hostedFiles struct{ d Deps }
+
+// Routes lists the hosted-file routes. deps is read on each request, so the
+// routes can be listed before the server exists.
+func Routes(deps func() Deps) []wire.Route {
+	on := func(handle func(hostedFiles, http.ResponseWriter, *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { handle(hostedFiles{deps()}, w, r) }
+	}
 	return []wire.Route{
-		{Pattern: "POST /v1/hosted-files/resolve", Handler: h.resolve, Web: wire.WebWrite},
-		{Pattern: "POST /v1/hosted-files/url", Handler: h.url},
-		{Pattern: "GET /v1/hosted-files/roots", Handler: h.listRoots, Web: wire.WebRead},
-		{Pattern: "POST /v1/hosted-files/roots/add", Handler: h.addRoot, Web: wire.WebWrite},
-		{Pattern: "POST /v1/hosted-files/roots/remove", Handler: h.removeRoot, Web: wire.WebWrite},
-		{Pattern: "GET " + webauth.FileTokenPrefix, Web: wire.WebReadPrefix, WebHandler: h.token},
-		{Pattern: "GET /v1/files/", Web: wire.WebReadPrefix, WebHandler: h.raw},
+		{Pattern: "POST /v1/hosted-files/resolve", Handler: on(hostedFiles.resolve), Web: wire.WebWrite},
+		{Pattern: "POST /v1/hosted-files/url", Handler: on(hostedFiles.url)},
+		{Pattern: "GET /v1/hosted-files/roots", Handler: on(hostedFiles.listRoots), Web: wire.WebRead},
+		{Pattern: "POST /v1/hosted-files/roots/add", Handler: on(hostedFiles.addRoot), Web: wire.WebWrite},
+		{Pattern: "POST /v1/hosted-files/roots/remove", Handler: on(hostedFiles.removeRoot), Web: wire.WebWrite},
+		{Pattern: "GET " + webauth.FileTokenPrefix, Web: wire.WebReadPrefix, WebHandler: on(hostedFiles.token)},
+		{Pattern: "GET /v1/files/", Web: wire.WebReadPrefix, WebHandler: on(hostedFiles.raw)},
 	}
 }
 
 // checker snapshots the roots once, so a request with 200 candidates lists the
 // worktrees once instead of per candidate.
 func (h hostedFiles) checker() *files.Checker {
-	cfg := h.s.cfg
+	cfg := h.d
 	builtin := h.projectRoots()
 	denied := []string{cfg.StateDir, cfg.SessionsDir, cfg.ConversationsDir}
 	if cfg.ConfigPath != "" {
 		denied = append(denied, filepath.Dir(cfg.ConfigPath))
 	}
 	uid := uint32(os.Getuid())
-	if cfg.HostedFilesUID != nil {
-		uid = *cfg.HostedFilesUID
+	if cfg.UID != nil {
+		uid = *cfg.UID
 	}
 	c := &files.Checker{
 		BuiltinRoots: func() []string { return builtin },
@@ -66,13 +90,13 @@ func (h hostedFiles) checker() *files.Checker {
 
 // projectRoots lists the worktrees of every project repo and the tickets store.
 func (h hostedFiles) projectRoots() []string {
-	return append(h.worktreePaths(), h.s.cfg.TicketStore)
+	return append(h.worktreePaths(), h.d.TicketStore)
 }
 
 // worktreePaths lists every checked-out worktree of every project repo. A bare
 // repo's own folder is left out: only its worktrees are hostable.
 func (h hostedFiles) worktreePaths() []string {
-	store := h.s.cfg.TicketStore
+	store := h.d.TicketStore
 	dirs, err := tickets.ProjectDirs(store)
 	if err != nil {
 		return nil
@@ -120,11 +144,11 @@ func (h hostedFiles) resolve(w http.ResponseWriter, r *http.Request) {
 	}
 	check := h.checker()
 	base := h.base(check, req)
-	home, _ := config.DirsFrom(h.s.cfg.Env).Home()
+	home, _ := config.DirsFrom(h.d.Env).Home()
 	res.Files = make([]ops.HostedResolved, 0, len(req.Candidates))
 	for _, cand := range req.Candidates {
 		out := ops.HostedResolved{Candidate: cand, Verdict: ops.HostedMissing}
-		abs, ok := h.s.web.ViewerLinkPath(cand)
+		abs, ok := h.d.Web.ViewerLinkPath(cand)
 		if !ok {
 			abs, ok = joinCandidate(cand, base, home)
 		}
@@ -150,14 +174,14 @@ func (h hostedFiles) url(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var res ops.HostedURLResult
-	base := h.s.web.URL()
+	base := h.d.Web.URL()
 	if base == "" {
 		off := web.OffInfo()
 		wire.WriteJSON(w, res.Refuse(off.Reason, off.Message))
 		return
 	}
 	if req.Host != "" {
-		if !webtls.HostAllowed(req.Host, h.s.settings.Load().WebAllowedHosts) {
+		if !webtls.HostAllowed(req.Host, h.d.Settings.Load().WebAllowedHosts) {
 			wire.WriteJSON(w, res.Refuse(ops.ReasonHostNotAllowed, "that host is not allowed: use an IP, localhost or a name in server.web.allowed-hosts"))
 			return
 		}
@@ -187,13 +211,13 @@ func (h hostedFiles) url(w http.ResponseWriter, r *http.Request) {
 func (h hostedFiles) base(check *files.Checker, req ops.HostedResolveRequest) string {
 	switch {
 	case req.Session != "":
-		_, meta, res, err := h.s.sessions.SessionDir(req.Session)
+		_, meta, res, err := h.d.Sessions.SessionDir(req.Session)
 		if err != nil || res.Refused {
 			return ""
 		}
 		return meta.Dir
 	case req.Project != "":
-		return ticketgit.TrunkCheckout(h.s.cfg.TicketStore, req.Project)
+		return ticketgit.TrunkCheckout(h.d.TicketStore, req.Project)
 	case req.Dir != "":
 		if !filepath.IsAbs(req.Dir) || !check.InRoots(req.Dir) {
 			return ""
