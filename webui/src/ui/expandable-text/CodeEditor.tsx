@@ -123,10 +123,26 @@ function lockExt(disabled: boolean) {
 const viSlot = new Compartment()
 const lockSlot = new Compartment()
 
-/** Turns the engine on in `v`, in insert mode, and reports every mode change. Returns the teardown. */
+/**
+ * Puts vim in INSERT and keeps the selection. Vim ignores `i` while the editor is read-only, so then only
+ * `blocked` is set, and the caller tries again when the lock lifts.
+ */
+function enterInsert(v: EditorView, blocked: MutableRefObject<boolean>) {
+  blocked.current = v.state.readOnly
+  const cm = getCM(v)
+  if (blocked.current || !cm?.state.vim || cm.state.vim.insertMode) return
+  // Entering insert mode with i collapses the selection; put it back.
+  const { anchor, head } = v.state.selection.main
+  Vim.handleKey(cm, "<Esc>", "user")
+  Vim.handleKey(cm, "i", "mapping")
+  v.dispatch({ selection: { anchor, head } })
+}
+
+/** Turns the engine on in `v`, in insert mode unless locked, and reports every mode change. Returns the teardown. */
 function startVi(
   v: EditorView,
   on: { mode: (mode: ViMode) => void; zz: () => void },
+  blocked: MutableRefObject<boolean>,
 ): (() => void) | undefined {
   mapOnce()
   const cm = getCM(v)
@@ -139,11 +155,11 @@ function startVi(
   }
   cm.on("vim-mode-change", onMode)
   closers.set(cm, on.zz)
-  // Entering insert mode with i collapses the selection; put it back.
-  const { anchor, head } = v.state.selection.main
-  Vim.handleKey(cm, "i", "mapping")
-  v.dispatch({ selection: { anchor, head } })
+  // Vim's first mode event fired before the subscription, and a locked editor sends no other.
+  onMode({ mode: "normal" })
+  enterInsert(v, blocked)
   return () => {
+    blocked.current = false
     // A vim notice (yanked, a refused :q) holds a 5 s timer that the engine never clears on destroy.
     ;(cm.state as { currentNotificationClose?: () => void }).currentNotificationClose?.()
     cm.off("vim-mode-change", onMode)
@@ -393,21 +409,32 @@ export default function CodeEditor({
     return () => v.destroy()
   }, [])
 
+  /** A start or reset to INSERT that the lock blocked. */
+  const insertBlocked = useRef(false)
+
+  // Before the vi and value effects: each of them may send `i`, which needs the current lock.
+  useEffect(() => {
+    const v = view.current
+    if (!v) return
+    v.dispatch({ effects: lockSlot.reconfigure(lockExt(disabled)) })
+    if (insertBlocked.current) enterInsert(v, insertBlocked)
+  }, [disabled])
+
   // All vi setup, on mount and on every toggle. On unmount the teardown runs after the view is destroyed.
   useEffect(() => {
     const v = view.current
     if (!v) return
     v.dispatch({ effects: viSlot.reconfigure(viMode ? vim() : []) })
     if (!viMode) return
-    return startVi(v, {
-      mode: (mode) => callbacks.current.onModeChange?.(mode),
-      zz: () => callbacks.current.onZZ?.(),
-    })
+    return startVi(
+      v,
+      {
+        mode: (mode) => callbacks.current.onModeChange?.(mode),
+        zz: () => callbacks.current.onZZ?.(),
+      },
+      insertBlocked,
+    )
   }, [viMode])
-
-  useEffect(() => {
-    view.current?.dispatch({ effects: lockSlot.reconfigure(lockExt(disabled)) })
-  }, [disabled])
 
   useEffect(() => {
     const v = view.current
@@ -428,13 +455,7 @@ export default function CodeEditor({
     }
     // A submit empties the box from outside: back to INSERT. A user edit never gets here (the doc already matches).
     // Not during a Cmd-G round trip: the large editor may empty the text and the mode must survive it.
-    if (inline && viMode && value === "" && !inline.holdMode) {
-      const cm = getCM(v)
-      if (cm?.state.vim && !cm.state.vim.insertMode) {
-        Vim.handleKey(cm, "<Esc>", "user")
-        Vim.handleKey(cm, "i", "mapping")
-      }
-    }
+    if (inline && viMode && value === "" && !inline.holdMode) enterInsert(v, insertBlocked)
   }, [value])
 
   // A fill that leaves the text as it was only moves the caret, so the value effect never runs. No

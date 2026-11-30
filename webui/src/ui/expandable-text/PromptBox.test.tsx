@@ -849,10 +849,24 @@ test("vi off or a coarse pointer has no pill", () => {
   expect(screen.queryByRole("status")).toBeNull()
 })
 
-test("a disabled box dims the pill and keeps its mode", async () => {
-  withVi(true, <Pill disabled />, false)
+function Enabling() {
+  const [disabled, setDisabled] = useState(true)
+  return (
+    <>
+      <button type="button" onClick={() => setDisabled(false)}>
+        enable
+      </button>
+      <Pill disabled={disabled} />
+    </>
+  )
+}
+
+test("a box mounted disabled dims the pill, shows NORMAL, then INSERT once enabled", async () => {
+  withVi(true, <Enabling />, false)
   await inlineView()
   expect(getComputedStyle(pill().parentElement!).opacity).toBe("0.5")
+  expect(pill().textContent).toBe("NORMAL")
+  fireEvent.click(screen.getByText("enable"))
   expect(pill().textContent).toBe("INSERT")
 })
 

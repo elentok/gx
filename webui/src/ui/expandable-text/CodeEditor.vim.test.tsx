@@ -357,6 +357,51 @@ describe("props applied after mount", () => {
     rerender({ inline: { rows: 5 } })
     expect(view.state.doc).toBe(doc)
   })
+
+  const modeOf = (view: EditorView) => view.dom.parentElement!.getAttribute("data-vi-mode")
+  const box = (disabled: boolean) => ({ viMode: true, inline: { rows: 3, disabled } })
+
+  test("a vi box mounted disabled is in NORMAL, then INSERT with its selection once enabled", () => {
+    const onModeChange = vi.fn<(m: ViMode) => void>()
+    const selection = { start: 4, end: 7 }
+    const { view, rerender } = open({ ...box(true), selection, onModeChange })
+    expect(modeOf(view)).toBe("NORMAL")
+    expect(onModeChange).toHaveBeenLastCalledWith("NORMAL")
+    rerender({ ...box(false), onModeChange })
+    expect(modeOf(view)).toBe("INSERT")
+    expect(onModeChange).toHaveBeenLastCalledWith("INSERT")
+    const { from, to } = view.state.selection.main
+    expect([from, to]).toEqual([4, 7])
+  })
+
+  test("a box in NORMAL that is disabled and enabled again stays NORMAL", () => {
+    const { view, rerender } = open(box(false))
+    act(() => void Vim.handleKey(getCM(view)!, "<Esc>", "user"))
+    rerender(box(true))
+    rerender(box(false))
+    expect(modeOf(view)).toBe("NORMAL")
+  })
+
+  test.each(["with the lock", "after the lock"])(
+    "a box emptied %s becomes INSERT once enabled",
+    (when) => {
+      const { view, rerender } = open(box(false))
+      act(() => void Vim.handleKey(getCM(view)!, "<Esc>", "user"))
+      if (when === "after the lock") rerender(box(true))
+      rerender({ ...box(true), value: "" })
+      expect(modeOf(view)).toBe("NORMAL")
+      rerender({ ...box(false), value: "" })
+      expect(modeOf(view)).toBe("INSERT")
+    },
+  )
+
+  test("a box enabled and emptied in one render becomes INSERT", () => {
+    const { view, rerender } = open(box(false))
+    act(() => void Vim.handleKey(getCM(view)!, "<Esc>", "user"))
+    rerender(box(true))
+    rerender({ ...box(false), value: "" })
+    expect(modeOf(view)).toBe("INSERT")
+  })
 })
 
 describe("escape() handle", () => {
