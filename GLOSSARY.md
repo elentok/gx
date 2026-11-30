@@ -701,6 +701,10 @@ Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups,
 follow-ups against the code. It is not a ticket and has no Queue row. _Avoid_: verify subagent (no
 session starts it).
 
+**Write worker** — an agent gx launches during a Triage's Write step to write the text of ready-epic
+tickets. It is not a ticket and has no Queue row. _Avoid_: writer (that is a subagent of
+gx-to-tickets).
+
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
 example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
 and a Design starts from a theme of tickets picked out of it. A project has about a dozen. _Avoid_:
