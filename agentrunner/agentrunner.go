@@ -262,6 +262,10 @@ var (
 	ErrDeliveryUnconfirmed = errors.New("agentrunner: prompt delivery unconfirmed")
 	// ErrNotReady: the session can't accept input (e.g. blocked on a dialog).
 	ErrNotReady = errors.New("agentrunner: session not ready")
+	// ErrInterruptSent: Interrupt sent its key but did not see the agent idle.
+	// The agent counts as interrupted, so never send the key again. It wraps
+	// ErrNotReady.
+	ErrInterruptSent = fmt.Errorf("%w: interrupt key sent, agent not idle yet", ErrNotReady)
 	// ErrTimeout: Wait gave up before the session reached a wanted state.
 	ErrTimeout = errors.New("agentrunner: wait timed out")
 	// ErrNotFound: the session is unknown or already stopped.

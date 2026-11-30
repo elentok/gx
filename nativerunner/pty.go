@@ -105,6 +105,9 @@ type ptySession struct {
 	// sentPresses is the probe's `i` count at the last send: an `i` pressed
 	// after it may still sit in the input.
 	sentPresses atomic.Int64
+	// owesClear is set while an interrupted claude may still hold the cancelled
+	// prompt in its input.
+	owesClear atomic.Bool
 	// died is set once a step left claude in a state gx can't trust; every
 	// later call fails with it, so the loop pauses the ticket for repair.
 	died error
@@ -447,6 +450,15 @@ func (p *Pty) PromptNudged(s agentrunner.Session, text string, onNudge func(stri
 	if err != nil {
 		return err
 	}
+	if ss.owesClear.Load() {
+		// Not busy is not enough: the clear must not reach an open dialog.
+		if err := p.turns().awaitIdle(ss); err != nil {
+			return err
+		}
+		if err := p.clearInterrupted(ss); err != nil {
+			return err
+		}
+	}
 	pr := &ptyRelay{p: p, ss: ss, turn: turn}
 	// Without the watch op a person's keys go unseen, as on any older holder.
 	if person, stop, err := p.PersonInput(s); err == nil {
@@ -480,7 +492,8 @@ func (p *Pty) PromptNudged(s agentrunner.Session, text string, onNudge func(stri
 // press, so it can't empty a multi-line prompt; Ctrl+C on an idle prompt clears
 // it all. It is sent once and only after idle, since a second quick Ctrl+C
 // quits claude. The session is kept, so smart-zone can send /compact next with
-// no further wait.
+// no further wait. When idle is not seen in time it returns ErrInterruptSent,
+// and the next Prompt sends the clear.
 func (p *Pty) Interrupt(s agentrunner.Session) error {
 	ss, err := p.reg.live(s)
 	if err != nil {
@@ -503,14 +516,31 @@ func (p *Pty) Interrupt(s agentrunner.Session) error {
 	if err := ss.holder.SendKeys(key); err != nil {
 		return p.died(ss, err)
 	}
-	if err := p.turns().awaitIdle(ss); err != nil {
-		return err
+	// A second Ctrl+C would quit Codex, so it never owes one.
+	if resp.WatchedView() == nil {
+		ss.owesClear.Store(true)
 	}
-	if resp.WatchedView() != nil {
-		// A second Ctrl+C would quit Codex.
+	err = p.turns().awaitIdle(ss)
+	if err == nil {
+		err = p.clearInterrupted(ss)
+	}
+	if errors.Is(err, agentrunner.ErrNotReady) || errors.Is(err, holder.ErrHolderUnreachable) {
+		return fmt.Errorf("%w: %w", agentrunner.ErrInterruptSent, err)
+	}
+	return err
+}
+
+// clearInterrupted sends the one Ctrl+C an interrupt still owes, if any. The
+// caller has seen claude idle.
+func (p *Pty) clearInterrupted(ss *ptySession) error {
+	if !ss.owesClear.CompareAndSwap(true, false) {
 		return nil
 	}
-	return p.died(ss, ss.holder.SendKeys("\x03"))
+	if err := ss.holder.SendKeys("\x03"); err != nil {
+		ss.owesClear.Store(true)
+		return p.died(ss, err)
+	}
+	return nil
 }
 
 // Answer answers the session's dialog; see holderAnswerer.AnswerClaude and
