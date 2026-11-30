@@ -133,6 +133,24 @@ func TestGuardBashCommand(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_ReadOnlyScriptHeredocNamesTheWorkingRoute(t *testing.T) {
+	t.Parallel()
+	command := "python3 - <<'PY'\nprint(open('a.go').read())\nPY"
+	for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+		got := guardBashReason(command, editTool)
+		for _, want := range []string{
+			"read-only",
+			"Write the script to a scratch file with " + editTool,
+			"`python3 <file>`",
+			"change files with " + editTool,
+		} {
+			if !strings.Contains(got, want) {
+				t.Errorf("guardBashReason(%q, %q) = %q, want it to hold %q", command, editTool, got, want)
+			}
+		}
+	}
+}
+
 func TestAgentGuardBash_CodexHarness(t *testing.T) {
 	t.Parallel()
 	run := func(stdin string) (string, error) {

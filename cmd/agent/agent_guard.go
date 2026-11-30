@@ -125,7 +125,7 @@ func guardBashReason(command, editTool string) string {
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):
-		return "A heredoc script that rewrites files is invisible when it hangs. " + hint
+		return "Every interpreter heredoc script is refused, read-only ones too: a hanging one is invisible. Write the script to a scratch file with " + editTool + ", then run it (`python3 <file>`). Do not rewrite files from a script: change files with " + editTool + "."
 	case heredoc.MatchString(command) && fileRedirect.MatchString(withoutQuotedText(devNull.ReplaceAllString(withoutHeredocBodies(command), ""))):
 		return "A heredoc written into a file skips imports and indentation checks. " + hint
 	}

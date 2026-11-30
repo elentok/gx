@@ -22,7 +22,7 @@ const GXWaitSentence = "After you start a background task, wait for its completi
 // GXShellSentence repeats the guard hook's rules up front: a rejected call
 // costs a turn and drops every command chained in it. It does not ban all
 // heredocs, because agents pipe ticket bodies into gx on stdin.
-const GXShellSentence = "Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut` (they already print the result and the log path), and never change files with `sed -i`, a heredoc redirected into a file or an interpreter heredoc script: use the file edit or file write tool."
+const GXShellSentence = "Never pipe `gx brief` or `gx check` into `tail`, `head` or `cut` (they already print the result and the log path), never change files with `sed -i` or a heredoc redirected into a file (use the file edit or file write tool), and never run an interpreter heredoc script, even a read-only one: write the script to a file with the file write tool, then run that file."
 
 // GXSystemPrompt is the text gx appends to the system prompt of every Claude
 // loop (ticket) agent, on launch and on resume. skills/gx-local-tracker.md

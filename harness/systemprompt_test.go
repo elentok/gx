@@ -173,6 +173,9 @@ func TestGXShellSentence_ReachesLoopPromptsOnly(t *testing.T) {
 		if !strings.Contains(prompt, harness.GXShellSentence) {
 			t.Errorf("%s prompt lacks the shell sentence", name)
 		}
+		if route := "write the script to a file with the file write tool, then run that file"; !strings.Contains(prompt, route) {
+			t.Errorf("%s prompt lacks %q", name, route)
+		}
 	}
 	if strings.Contains(harness.GXFilesSentence, harness.GXShellSentence) {
 		t.Error("files-only prompt carries the shell sentence")
