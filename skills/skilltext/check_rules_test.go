@@ -138,9 +138,13 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic no other runs during background check", "gx-verify-epic/SKILL.md", []string{
 			"start no other test, build or e2e run", "Do not `sleep` and poll",
 		}},
-		{"verify points to background rule", "gx-verify/SKILL.md", []string{
-			"start no other test, build or e2e run", "](../gx-verify-epic/SKILL.md)",
+		{"tracker slow check", "gx-local-tracker.md", []string{
+			"### A check that outlasts the shell limit", "Do not run it again", "Wait for the completion notice",
+			"Read the output", "start no other test, build or e2e run",
 		}},
+		{"implement slow check", "gx-implement/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
+		{"verify slow check", "gx-verify/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
+		{"verify-epic slow check", "gx-verify-epic/SKILL.md", []string{"](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit)"}},
 		{"verify-epic look fix mock check", "gx-verify-epic/SKILL.md", []string{
 			"look or layout", "`## Mock check` section", "mock path plus the width",
 		}},

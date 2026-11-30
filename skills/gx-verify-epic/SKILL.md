@@ -365,7 +365,8 @@ In both cases no new part repeats the same wording.
      or guard.
   3. Run `gx check` on the changed files: no `--full`, no `--kind`, in the foreground, unpiped, with
      a shell time limit of 600000 ms. It must pass. It rewrites format. Run it only after the
-     background `gx check --full` has ended.
+     background `gx check --full` has ended. If the call moves to the background, follow
+     [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
   4. Commit everything, including what `gx check` rewrote, with the subject
      `<epic>/<ticket id>: <what changed>`.
   5. Report `finished` at close-out (step 7).

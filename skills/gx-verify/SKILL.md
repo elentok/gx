@@ -28,8 +28,8 @@ Change files with a file edit (Edit) or file write (Write) only, never `sed -i`,
 
    For a failing test, follow [gx-failing-tests](../gx-failing-tests.md).
 
-   While a `gx check` runs in the background, start no other test, build or e2e run until it ends
-   (see [gx-verify-epic](../gx-verify-epic/SKILL.md)).
+   If the call still moves to the background, follow
+   [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
 
 ## One e2e flow
 

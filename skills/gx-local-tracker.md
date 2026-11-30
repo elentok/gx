@@ -282,6 +282,18 @@ Load a deferred tool before its first call: a deferred tool called without its s
 above, load it first. To wait on a background shell task, use the wait-for-a-background-task tool,
 not a hand-written `sleep` or `until` loop in a shell call.
 
+### A check that outlasts the shell limit
+
+Run `gx check` in the foreground first. If it passes the shell call's time limit and the harness
+moves it to the background:
+
+1. Do not run it again.
+2. Wait for the completion notice. Do not start a Monitor, and do not write a `sleep` or `until`
+   loop.
+3. Read the output. If the harness still lists the background shell, stop it.
+
+Until the check ends, start no other test, build or e2e run.
+
 ## Claiming
 
 An agent never claims a ticket. gx writes `status: claimed` before the agent's prompt is sent, so a

@@ -350,7 +350,8 @@ It is the only package-wide run. Run it in the foreground, unpiped: no `tail`, n
 Set the shell call's time limit to 600000 ms (see the Tool names table in
 [gx-local-tracker](../gx-local-tracker.md)): the default 120s moves it to the background. The `./server` tests alone
 take about 4 minutes. Iterate with `gx brief go-test -run <Test>`, then run `gx check` once at the
-end. Do not run the package separately first.
+end. Do not run the package separately first. If the call still moves to the background, follow
+[A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
 
 A ticket finishes only after a green `gx check`, or with
 `gx tickets set <addr> --iteration-status finished --check-failures <follow-ups>` naming one
