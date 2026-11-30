@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { Locator, Page } from "@playwright/test"
 import { PNG, sessions } from "./agentsKit"
 import { draftPage } from "./draftKit"
 import { expect, nav, swipe, test } from "./fixture"
@@ -6,8 +6,11 @@ import { expect, nav, swipe, test } from "./fixture"
 // 375 px is below the wide layout's 62em breakpoint.
 test.use({ viewport: { width: 375, height: 812 } })
 
+/** A named level-1 heading: an unnamed one can still be the previous page's right after a hash change. */
+const h1 = (page: Page, name: string) => page.getByRole("heading", { level: 1, ...nav(name) })
+
 /** The page's ⋯ is the last control of the heading's row, on the heading's line, flush with the row's right edge. */
-async function expectMoreAtRowEnd(page: Page, heading = page.locator("h1").first(), width = 390) {
+async function expectMoreAtRowEnd(page: Page, heading: Locator, width = 390) {
   await page.setViewportSize({ width, height: 844 })
   // The title row is the nearest ancestor of the heading that holds the ⋯ (PageHeader and the draft header differ).
   const rowEl = heading.locator("xpath=ancestor::*[.//button[@aria-label='More actions']][1]")
@@ -140,12 +143,13 @@ test.describe("53. Phone, epic page", () => {
 
     // The Epic page's ⋯ ends its title row, right of the ring.
     await page.evaluate(() => (location.hash = "#/e/demo:mixed-epic"))
-    await expectMoreAtRowEnd(page)
+    await expectMoreAtRowEnd(page, h1(page, "mixed-epic"))
 
     // A second start on `paused`:the ticket page of 08 has the same placement.
     await start("paused")
     await page.evaluate(() => (location.hash = "#/t/demo:paused-epic/08"))
-    await expectMoreAtRowEnd(page)
+    // The description repeats the title as a second h1.
+    await expectMoreAtRowEnd(page, h1(page, "manual").first())
 
     // Start over from the ⋯: at 390x500 with the reason focused the confirm is the bottom-placed dialog,
     // and at 390x844 it is the popover anchored on the ⋯.
@@ -301,7 +305,7 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   expect(c2.x + c2.width).toBeLessThanOrEqual(rm2.x)
 
   // The draft page's ⋯ ends its ring-less title row, right of History and the save icon.
-  await expectMoreAtRowEnd(page)
+  await expectMoreAtRowEnd(page, h1(page, "Untitled design"))
 
   // A second start on `chat-draft`: a chat draft page has the same placement.
   const chatFx = await start("chat-draft")
@@ -320,7 +324,7 @@ test("41. Phone, Design draft page", async ({ page, start }) => {
   }[]
   const address = archived.find((e) => e.address.endsWith("bulk-merged"))!.address
   await page.evaluate((hash) => (location.hash = hash), `#/archive/${address}`)
-  await expectMoreAtRowEnd(page)
+  await expectMoreAtRowEnd(page, h1(page, "bulk-merged"))
 })
 
 test("24. Phone, Design page", async ({ page, start }) => {
@@ -329,8 +333,8 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await page.evaluate(() => (location.hash = "#/d/demo:design-epic"))
   // With Start design session showing, the ⋯ still ends the title row (390 and 360).
   await expect(page.getByRole("button", nav("Start design session"))).toBeVisible()
-  await expectMoreAtRowEnd(page)
-  await expectMoreAtRowEnd(page, page.locator("h1").first(), 360)
+  await expectMoreAtRowEnd(page, h1(page, "design-epic"))
+  await expectMoreAtRowEnd(page, h1(page, "design-epic"), 360)
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByRole("button", nav("Start design session")).click()
   // The Questions view is up: the first message is hidden.
@@ -499,7 +503,7 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await expect(topBar).toBeVisible()
   await expect(more).toHaveCount(1)
   // The title-row ⋯ is the last control of the heading's row.
-  await expectMoreAtRowEnd(page)
+  await expectMoreAtRowEnd(page, h1(page, "design-epic"))
 
   // The ⋯ menu holds Effort, Tier and the link to the design epic; the model is in the footer, without effort.
   await more.click()
@@ -541,5 +545,5 @@ test("24. Phone, Design page", async ({ page, start }) => {
   const chats = await start("workspaces")
   const chat = (await sessions(chats)).find((s) => !s.design && !s.queue)!
   await page.evaluate((hash) => (location.hash = hash), `#/agents/${chat.id}`)
-  await expectMoreAtRowEnd(page)
+  await expectMoreAtRowEnd(page, h1(page, chat.name!))
 })
