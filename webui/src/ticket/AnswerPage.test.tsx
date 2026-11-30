@@ -190,12 +190,16 @@ const typeAnswer = (v: string) =>
   })
 const backButton = () => screen.getByRole("button", { name: "Back to ticket" })
 
-function renderLive(entries: string[], initial: TicketDetail = detail) {
+function renderLive(
+  entries: string[],
+  initial: TicketDetail = detail,
+  fetcher: FetchDetail = fetchServed,
+) {
   served = initial
   const router = createMemoryRouter(
     [
       { path: "/t/*", element: <TicketStub /> },
-      { path: "/answer/*", element: <AnswerRoute fetchDetail={fetchServed} /> },
+      { path: "/answer/*", element: <AnswerRoute fetchDetail={fetcher} /> },
     ],
     { initialEntries: entries, initialIndex: entries.length - 1 },
   )
@@ -257,11 +261,19 @@ test("a page opened on a replaced question is a fresh form with the note kept an
   await screen.findByText(/ticket page/)
   cleanup()
   const next = round(detail.latest!.seq + 1, "open", "tok-2")
-  renderLive([ticketUrl, answerUrl], next)
-  await screen.findByText("THE AGENT ASKS")
-  expect(screen.queryByRole("status")).toBeNull()
+  // The page first paints the old question from the page cache, so hold the new one back until then.
+  let deliver!: () => void
+  const held = new Promise<void>((resolve) => (deliver = resolve))
+  renderLive([ticketUrl, answerUrl], next, async (a) => {
+    await held
+    return fetchServed(a)
+  })
+  await screen.findByLabelText(`Answer to question ${detail.latest!.seq}`)
+  deliver()
   const seq = next.latest!.seq
-  expect((screen.getByLabelText(`Answer to question ${seq}`) as HTMLTextAreaElement).value).toBe("")
+  const answer = await screen.findByLabelText(`Answer to question ${seq}`)
+  expect(screen.queryByRole("status")).toBeNull()
+  expect((answer as HTMLTextAreaElement).value).toBe("")
   expect(
     (screen.getByLabelText(`Note text for question ${seq}`) as HTMLTextAreaElement).value,
   ).toBe("keep me")
