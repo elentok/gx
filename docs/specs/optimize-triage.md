@@ -37,7 +37,7 @@ no worse than today.
 6. As a person, I want judges to start before queued tickets and to respect the global and project limits, so that follow-ups are handled early and my limits still hold.
 7. As a person, I want judges to respect the daily budget and usage-limit holds, so that judging cannot spend past my limits.
 8. As a person, I want to set each harness's judge model and effort, defaulting to the worker model at medium effort, so that judge quality does not depend on my build settings.
-9. As a person, I want a Judge to be unable to change code, run commands or reach the network, so that I can let it run unattended.
+9. As a person, I want a Judge to be unable to change files, run commands that write or reach the network, so that I can let it run unattended.
 10. As a person, I want a Judge to read the current trunk and save the commit it read, so that its result can be checked against that code.
 11. As a person with a project without git, I want its follow-ups judged from the project folder, so that every follow-up gets the same judge.
 
@@ -85,7 +85,7 @@ no worse than today.
 39. As a person, I want the whole new Ready epic to wait for an older queued epic that holds a related ticket, so that the newer work builds on the older fix.
 40. As a person, I want the Ready epic to have a code review ticket and follow the project's merge settings, so that it lands like any epic.
 41. As a person, I want queueing the epic or any of its tickets to close it to new follow-ups for good, so that what I queued does not grow.
-42. As a person, I want to "Close" a follow-up in a batch before queueing, with a reason and a note, so that I can drop work I do not want.
+42. As a person, I want to "Close" a follow-up in a batch before queueing, with a reason, a note and for a duplicate the ticket I keep, so that I can drop work I do not want.
 43. As a person, I want to "Move to a backlog" a follow-up in a batch before queueing, so that it becomes an open grilling ticket to decide later.
 44. As a person, I want gx to remove empty batch tickets, and an empty Ready epic with its review ticket, so that nothing empty waits for me.
 45. As a person, I want size estimates corrected by a ratio that gx learns from finished tickets, so that batches stay the right size.
@@ -152,16 +152,17 @@ no worse than today.
 
 - gx saves on the follow-up ticket the judge state, the result, the commit read, the plain size estimate, the files, the source epics and the address of the current judge. The full text and history go to the follow-up's ticket log: evidence, question, drafted ticket, answer and "Reopen" notes. The implementer picks field and log event names.
 - A follow-up shows one of these on the web: waiting, judging, asking, failed or a result.
-- An asking follow-up is not a ticket pause. Its judge session has ended. The One-offs page shows that judge as "Needs you" with the question, and its ticket page links to the Follow-ups page, where the person answers.
+- An asking follow-up is not a ticket pause. Its judge session has ended and the judge One-off is `done`. The One-offs list shows "Needs you" with the question for a done judge that is still its follow-up's current judge and is asking. The list reads this from the follow-up. The judge's ticket page links to the Follow-ups page, where the person answers.
 - The recommended answer with no note lets gx publish the draft after checking it again. Any other answer, any note, or a failed check starts a new judge with the answer.
-- A judge fails when its session ends without a saved result and one retry also fails. A rate limit or budget hold is a wait, as for any One-off. The follow-up stores no failure. gx reads it from the judge One-off, which is paused with an existing pause reason. The implementer picks which one.
-- This is a new way into an existing pause (ADR 0042). gx cannot recover on its own because it already retried once. "Retry" on the web ends the pause by starting a new judge with the same inputs.
+- A judge fails when its session ends without a saved result and one retry also fails. A rate limit or budget hold is a wait, as for any One-off. The follow-up stores no failure. gx reads it from the current judge One-off: paused with the `retry-exhausted` reason, or cancelled.
+- This is a new way into an existing pause (ADR 0042). gx cannot recover on its own because it already retried once. The only web verb of a paused judge is "Retry", on the Follow-ups page and on the judge's ticket page. Both make the same call, which cancels the old One-off and then starts a new judge with the same inputs. A judge offers no Resume or Start over.
 - After a server restart, gx reconnects to live judges and relaunches only lost ones.
 
 ### The person's actions
 
-- The follow-up's ticket page gets a "Close" button, with the same reasons and note as the Close dialog of the Ready epic. No web action to close a follow-up exists today.
-- Closing, moving or claiming a follow-up stops its judge, drops its result and removes its rows. A claimed follow-up is judged again only if it returns to unclaimed with no saved result.
+- The follow-up's ticket page gets a "Close" button, with the same reasons, note and fields as the Close dialog of the Ready epic. No web action to close a follow-up exists today.
+- In both Close dialogs, picking Duplicate shows a ticket picker for the kept ticket, and the person must pick one before closing. It lists the tickets of the same project, without the follow-up itself and the tickets made from it. gx saves the picked address in the close note, followed by any typed note. The other reasons show no picker and keep an optional note.
+- Closing, moving or claiming a follow-up cancels its current judge in every state, drops its result and removes its rows. A done judge then no longer shows "Needs you". A claimed follow-up is judged again only if it returns to unclaimed with no saved result.
 - Cancelling a judge One-off leaves the follow-up failed with "Retry". gx does not restart it by itself.
 - "Reopen" appears only on results closed as fixed, duplicate or obsolete. It returns the follow-up to `follow-ups` and starts a new judge. An earlier "seen again" note stays.
 
@@ -176,7 +177,7 @@ no worse than today.
 - Each project has at most one open Ready epic, marked by a new epic field. The first is named `ready-follow-ups`. Later ones add a number, `ready-follow-ups-2`, skipping names that archived epics used. It is an unqueued implementation epic with a code review ticket and the project's merge settings. Its description says "Ready follow-ups join this epic until you queue it or one of its tickets." After queueing it says "Queued. New ready follow-ups now go into a new ready epic."
 - Queueing the epic or any ticket of it closes it to new follow-ups for good, also if it later leaves the queue. The next ready follow-up starts a new one.
 - A ready follow-up is published into the open epic and archived as promoted. Its ticket is an `implement` ticket.
-- A Fix batch lists its follow-ups in `original_address` and has one body section per follow-up. Its title is the first remaining follow-up's title, plus "and N more" when it holds others.
+- A Fix batch lists its follow-ups in `original_address` and has one body section per follow-up. When a follow-up joins any ticket, gx writes the commit its Judge read and the cited files into that follow-up's section. Its title is the first remaining follow-up's title, plus "and N more" when it holds others.
 - gx saves the plain estimate and the judge's harness on the ticket. The ticket's expected context window is the estimate in real work, converted with the harness ratio when the follow-up joins. It is not converted again later.
 - The ratio of a harness is the median of work to plain estimate over its last 50 finished judged tickets across all projects. Below 10 tickets it is 1.49 for Claude and 2.05 for Codex. Work is measured as `gx tickets calibration` measures it. gx stores no ratio.
 - A follow-up over 60K of real work becomes chained tickets, each at most 60K. The prompt states that limit in the judge's plain units and gx refuses a larger part. Split parts take no other follow-up.
@@ -187,19 +188,21 @@ no worse than today.
 - In the open epic, every newer ticket that shares a cause or a file with an older unbuilt ticket is blocked by it. Blockers point only from newer to older, so they cannot form a cycle. The newer ticket's body names the older ticket and describes its fix.
 - When the older ticket is in an earlier Ready epic whose code is not on trunk, the whole open epic gets that epic as a blocker, with today's epic blocking rule. No ticket waits for a ticket of another epic. The newer ticket is still told about the older fix.
 - gx removes an epic blocker it added when no ticket of the epic needs it any more. It keeps blockers that the person added.
-- The implementer of a ticket first checks changes made to the cited files since the saved commit. It reports an already fixed part with evidence instead of building it. It makes at least one commit per follow-up.
+- The implementer of a ticket first reads the commit and cited files from each follow-up's section, and checks changes made to those files since that commit. It reports an already fixed part with evidence instead of building it. It makes at least one commit per follow-up.
 
 ### Close and Move in the Ready epic
 
 - Buttons "Close" and "Move to a backlog" appear per follow-up on an open Ready epic only. A phone shows them in a menu. An epic that was ever queued has none.
 - Both remove the follow-up's section and update the original follow-up. For a split follow-up they act on all its unbuilt tickets. gx updates the title, the size and the blockers.
-- "Close" changes the follow-up's archived reason from promoted to Not worth it, Already fixed, Obsolete or Duplicate, with an optional note.
+- "Close" changes the follow-up's archived reason from promoted to Not worth it, Already fixed, Obsolete or Duplicate, with an optional note. Duplicate needs the kept ticket.
 - "Move" brings the original follow-up into the picked Backlog as an open `grilling` ticket with the note. When the project has no Backlog, the list offers the default one and gx creates it.
 - A ticket with no follow-up left is removed, and tickets that waited for it stop waiting for it. When no ticket is left except the code review ticket, gx removes the epic and the review ticket. An epic that holds a ticket the person added stays.
 
 ### Repeat sightings
 
 - Every automatic reporter (CI flake, long session, recovery and broken web rule) first looks for the same problem in open follow-ups and in unbuilt tickets made from follow-ups. On a match it adds "seen again" there and files nothing.
+- A reporter finds an unbuilt ticket through its `original_address` list. It reads the dedupe key in the `## Evidence` section of each archived original follow-up, so the key has one home.
+- Each follow-up's body section in a ticket ends with its own Evidence part. gx and reporters add "seen again" notes there, for a Judge's duplicate too. The publish checks and `gx tickets validate` accept that part.
 - The known-flake hint of the finish check includes those tickets, and a cited address of a promoted follow-up stays valid.
 - The filing skill does not change.
 
@@ -214,7 +217,7 @@ no worse than today.
 - The waiting row is one per project and reads "N follow-ups waiting". When some wait for an epic it adds "for <epic>", with "and N more" for further epics.
 - The Epics page follow-ups card keeps its counts. Its "Triage" button becomes "Follow-ups" and opens the Follow-ups page for that project. The card sits under "Needs you", with a line such as "2 questions · 1 failed", while there is a question or a failure. Otherwise it sits where it sits today with no live Triage.
 - The sidebar footer "Follow-ups" menu stays. Its Triage lines and amber Triage dot are removed.
-- The One-offs page has no new look. A failed judge shows "Needs you". Judges are not on the Epics page or in "Recently finished".
+- The One-offs page has no new look. A failed judge and an asking judge show "Needs you". Judges are not on the Epics page or in "Recently finished".
 - Stats shows judge cost as a "Judge" group. Build cost stays under the queue group.
 - Judge questions send one grouped notification that opens the Follow-ups page. A growing Ready epic sends none. A failed judge notifies as any paused One-off does.
 - New settings appear on the Settings page.
@@ -269,7 +272,7 @@ Limits, settings and launch (stories 4 to 11)
 
 - `gx server settings --json`: holds the judge limit with default 2, both batch limits with 4 and 77K, and a judge model and effort per harness with the worker model and medium.
 - On `run` with held judges: five follow-ups give two running judges; `gx server settings-set --set KEY=3` on the judge limit gives three; a project limit of 1 holds that project at one; a One-off limit of 1 does not lower the judge count; a queued ticket starts after the waiting judges.
-- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them.
+- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Codex they pin the read-only profile, the network off and the denied temp folders.
 - `gx tickets show <follow-up>` after a result: shows the commit read. For `notes` it shows none, and its judge saved a result.
 - Run: settings flows 200 and 201 with the new keys.
 
@@ -292,7 +295,8 @@ Questions (stories 23 to 27)
 Person actions and failures (stories 28 to 31)
 
 - Run: "Judge question and failure": "Close" on the follow-up page while judging, asking, failed and waiting removes the rows and leaves no result; a hooked failure retries once, then shows the reason and "Retry", which saves a result; cancelling a judge One-off leaves "Retry"; "Reopen" with a note starts a judge that cannot close, and no "Reopen" shows on ready or Backlog results.
-- `gx tickets show` on the person-closed follow-up: cancelled with the picked reason.
+- `gx tickets show` on the person-closed follow-up: cancelled with the picked reason. For Duplicate, the note starts with the kept ticket's address.
+- On `judge` shape `board`, closing an asking follow-up removes "Needs you" from the One-offs page.
 
 Ready epic and Fix batches (stories 33 to 37, 40 to 41)
 
@@ -308,14 +312,14 @@ Waiting between tickets (stories 38 to 39)
 
 Close and Move (stories 42 to 44)
 
-- Run: "Ready epic" at 1280 px and 390 px: Close with each reason, Move with a note, the default Backlog in a project with none, Close on a split follow-up, an emptied ticket leaves, an emptied epic leaves, a queued epic has no buttons.
+- Run: "Ready epic" at 1280 px and 390 px: Close with each reason, where Duplicate cannot be sent until a kept ticket is picked, Move with a note, the default Backlog in a project with none, Close on a split follow-up, an emptied ticket leaves, an emptied epic leaves, a queued epic has no buttons.
 - `gx tickets show <original follow-up>`: the new archived reason, or the open `grilling` Backlog ticket with the note.
 
 Size and building (stories 45 to 47)
 
 - Go tests: the start ratios below 10 samples, the median of the last 50 after, per harness and across projects; the 60K refusal.
 - On `batch`, the expected window of a new ticket equals the plain estimate times the seeded median.
-- A test pins that `gx-implement` holds the check of later changes and the commit per follow-up.
+- A test pins that `gx-implement` reads the commit and cited files from each follow-up's section, and holds the check of later changes and the commit per follow-up.
 
 Repeat sightings (stories 48 to 49)
 
