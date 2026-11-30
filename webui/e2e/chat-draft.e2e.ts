@@ -227,9 +227,15 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect.poll(() => editedAt(fx, codexId)).not.toBe(codexWas)
   await d.start.click()
   const codexChat = await chatIdOf(page)
-  const codexConversation = (await chatOf(fx, codexChat)).conversation_id
-  await expect.poll(async () => (await fx.codexLaunches(codexConversation)).length).toBe(1)
-  const codexArgs = (await fx.codexLaunches(codexConversation))[0]!
+  // The chat holds a placeholder conversation id until gx learns Codex's real one.
+  let codexArgs: string[] = []
+  await expect
+    .poll(async () => {
+      const launches = await fx.codexLaunches((await chatOf(fx, codexChat)).conversation_id)
+      codexArgs = launches[0] ?? []
+      return launches.length
+    })
+    .toBe(1)
   expect(flag(codexArgs, "model")).toBe("gpt-5.5-codex")
   expect(codexArgs).toContain('model_reasoning_effort="high"')
   await expect(draftRow(codexId)).toHaveCount(0)
