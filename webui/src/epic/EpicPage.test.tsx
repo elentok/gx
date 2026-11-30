@@ -753,7 +753,8 @@ test("done and open rows render in the given order, with no divider and no Show 
   const cards = [...document.querySelectorAll("[data-indent]")]
   expect(cards.map((c) => c.textContent?.slice(0, 2))).toEqual(["05", "02", "01", "04", "03"])
   const list = document.querySelector('[data-mock-part="list"]')!
-  expect([...list.children]).toEqual(cards)
+  const line = document.querySelector('[data-mock-part="not-started-line"]')
+  expect([...list.children]).toEqual([cards[0], line, ...cards.slice(1)])
   expect([...document.querySelectorAll('[data-mock-part="first-row"]')]).toEqual([cards[0]])
   expect(screen.queryByText(/\d+ done/)).toBeNull()
   expect(screen.queryByRole("button", { name: /^Show (\d+ more|fewer)$/ })).toBeNull()
@@ -851,6 +852,47 @@ test("a fresh mount starts with every fold closed", async () => {
   cleanup()
   live(foldable())
   expect((await foldButton("3 more tickets")).getAttribute("aria-expanded")).toBe("false")
+})
+
+const listParts = () =>
+  [...document.querySelector('[data-mock-part="list"]')!.children].map((el) =>
+    el.getAttribute("data-mock-part") === "not-started-line"
+      ? el.textContent
+      : el.textContent?.split("title")[0],
+  )
+
+test.each(["open", "blocked", "draft"])(
+  "the Not started line sits before the first top-level %s row, below an unstarted fork",
+  async (status) => {
+    live([
+      doneTk("01"),
+      tk("01a", { parent: "gx:blog/01" }),
+      tk("02", { rendered_status: "claimed" }),
+      tk("03", { rendered_status: status }),
+      tk("04"),
+    ])
+    await cardOf("03")
+    expect(listParts()).toEqual(["01", "01a", "02", "Not started", "03", "04"])
+  },
+)
+
+test("the Not started line is the first item when no ticket started, and follows a map epic too", async () => {
+  live([tk("01"), tk("02", { rendered_status: "blocked" })], "map")
+  await cardOf("01")
+  expect(listParts()).toEqual(["Not started", "01", "02"])
+  expect(document.querySelector('[data-mock-part="first-row"]')?.getAttribute("data-indent")).toBe(
+    "0",
+  )
+})
+
+test("an epic with only done and cancelled top-level rows has no Not started line", async () => {
+  live([
+    doneTk("01"),
+    doneTk("02", { rendered_status: "cancelled" }),
+    tk("02a", { parent: "gx:blog/02" }),
+  ])
+  await cardOf("02a")
+  expect(document.querySelector('[data-mock-part="not-started-line"]')).toBeNull()
 })
 
 test("a done loop card shows time and cost; a cancelled one reads cancelled", async () => {

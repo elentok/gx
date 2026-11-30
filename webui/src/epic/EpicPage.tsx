@@ -50,9 +50,10 @@ import { MoreStats } from "./MoreStats"
 import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
 import { TicketCard } from "./TicketCard"
-import { cardMeta, designStatParts, loopStatParts, rowContext } from "./rows"
+import { cardMeta, designStatParts, isNotStarted, loopStatParts, rowContext } from "./rows"
 import { FoldRow } from "./FoldRow"
 import { foldRows, toggleFold } from "./folds"
+import { NotStartedLine } from "./NotStartedLine"
 
 function EpicBody({
   detail,
@@ -71,9 +72,14 @@ function EpicBody({
   const pending = useConnectionState(useConnectionContext()).snapshot?.pending
   // Page state only: a reload or another epic starts with every fold closed.
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set<string>())
+  const items = foldRows(detail.rows, revealed)
+  // Indent 0 means no parent among the rows, so an unstarted fork of a started ticket stays above the line.
+  const lineAt = items.findIndex(
+    (item) => item.kind === "row" && item.indent === 0 && isNotStarted(item.row),
+  )
   return (
     <Box data-mock-part="list" mt="28px" display="flex" flexDirection="column" gap="8px">
-      {foldRows(detail.rows, revealed).map((item, i) => {
+      {items.map((item, i) => {
         if (item.kind === "fold")
           return (
             <FoldRow
@@ -84,20 +90,22 @@ function EpicBody({
           )
         const r = item.row
         return (
-          <TicketCard
-            key={r.address}
-            row={r}
-            meta={cardMeta(r, ctx)}
-            indent={item.indent}
-            mockPart={i === 0 ? "first-row" : undefined}
-            plain={plain}
-            fixAgent={fixAgent}
-            verdict={
-              r.holder_unreachable
-                ? "holder unreachable, retrying"
-                : verdictText(pending, r.address, r.launch_step)
-            }
-          />
+          <Fragment key={r.address}>
+            {i === lineAt && <NotStartedLine />}
+            <TicketCard
+              row={r}
+              meta={cardMeta(r, ctx)}
+              indent={item.indent}
+              mockPart={i === 0 ? "first-row" : undefined}
+              plain={plain}
+              fixAgent={fixAgent}
+              verdict={
+                r.holder_unreachable
+                  ? "holder unreachable, retrying"
+                  : verdictText(pending, r.address, r.launch_step)
+              }
+            />
+          </Fragment>
         )
       })}
     </Box>

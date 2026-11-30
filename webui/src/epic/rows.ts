@@ -199,6 +199,9 @@ export function cardLook(row: EpicDetailRow): CardLook {
 const isUpcoming = (row: EpicDetailRow) =>
   row.rendered_status === "open" || row.rendered_status === "blocked"
 
+export const isNotStarted = (row: EpicDetailRow) =>
+  isUpcoming(row) || row.rendered_status === "draft"
+
 // An upcoming row with blockers reads "after NN" with no status word; an open row with none is "ready".
 function stateOf(row: EpicDetailRow): { word?: string; after?: string } {
   const after = row.blockers?.length ? blockerNote(row.blockers) : undefined

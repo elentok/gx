@@ -1,5 +1,6 @@
 import { createECDH, randomBytes } from "node:crypto"
 import { readFile } from "node:fs/promises"
+import type { Locator } from "@playwright/test"
 import {
   blockEvents,
   card,
@@ -75,6 +76,19 @@ test("2. Epic looks right", async ({ page, start, context }) => {
   await expect(page.getByRole("link", { name: "06 asks ready" })).toBeVisible()
   await expect(page.getByRole("link", { name: "07 fails ready" })).toBeVisible()
   await expect(page.getByRole("link", { name: "05 dropped cancelled" })).toBeVisible()
+  // The Not started line sits under the started tickets and above the first open one.
+  const line = page.locator('[data-mock-part="not-started-line"]')
+  await expect(line).toHaveText("Not started")
+  const boxOf = async (locator: Locator) => (await locator.boundingBox())!
+  const ticketLink = (id: string) => page.locator(`a[href$="/t/demo:mixed-epic/${id}"]`)
+  await expect
+    .poll(async () => {
+      const [own, done, dropped, open] = await Promise.all(
+        [line, ticketLink("01"), ticketLink("05"), ticketLink("02")].map(boxOf),
+      )
+      return [done, dropped].every((b) => b.y + b.height <= own.y) && own.y + own.height <= open.y
+    })
+    .toBe(true)
   // The epic has no stats until work merges, so there is no More stats card yet.
   await expect(page.getByRole("button", { name: /^More stats/ })).toHaveCount(0)
 

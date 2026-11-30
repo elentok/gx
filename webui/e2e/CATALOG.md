@@ -465,7 +465,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     evolve ticket as a top-level one-off card;
   - the epic card's ⋯ menu (Move to workspace, Hold, Archive, Copy ID; Hold and Archive share Copy ID's neutral color)
     and a ticket card's ⋯ that holds Copy ID only and copies the ticket address;
-  - the page shows one list with the done and cancelled tickets in place and no done divider.
+  - the page shows one list with the done and cancelled tickets in place and no done divider;
+  - one "Not started" line sits below the done and cancelled tickets and above the first open one.
 - **2. Epic PWA: Force refresh and cold open:**
   - a fresh `mixed` fixture (declares `reloads: 1`): the manifest link, fields and icons;
   - the worker activates and an outside ticket still reaches the page through the event stream;
