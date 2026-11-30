@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -97,9 +98,9 @@ func (w *Writer) stampRetro(addr tickets.Address, ticketPath string, cancelled b
 	now := time.Now().UTC()
 	if cancelled {
 		// A cancel after a finished retro keeps the stamp that retro wrote.
-		err = tickets.StampEpicFields(epicPath, map[string]any{"evolved_at": now, "evolve_skipped": true})
+		err = epicstamp.StampEpicFields(epicPath, map[string]any{"evolved_at": now, "evolve_skipped": true})
 	} else {
-		err = tickets.OverwriteEpicFields(epicPath, map[string]any{"evolved_at": now, "evolve_ticket": addr.String()})
+		err = epicstamp.OverwriteEpicFields(epicPath, map[string]any{"evolved_at": now, "evolve_ticket": addr.String()})
 	}
 	if err != nil {
 		w.d.Log.Warn("stamp retro", "ticket", addr.String(), "err", err)

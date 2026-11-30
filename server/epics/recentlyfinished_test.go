@@ -9,11 +9,11 @@ import (
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/epicstamp"
 
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
-	"github.com/elentok/gx/tickets"
 )
 
 // writeFinishedEpic writes epic with one done ticket, stamped completed at.
@@ -21,7 +21,7 @@ func writeFinishedEpic(t *testing.T, store, epic string, at time.Time) {
 	t.Helper()
 	servertest.WriteTicketWith(t, store, "proj", epic, "01", "t", servertest.TicketOpts{Status: "done"})
 	servertest.WriteTicketWith(t, store, "proj", epic, "02", "u", servertest.TicketOpts{})
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"completed_at": at}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"completed_at": at}); err != nil {
 		t.Fatal(err)
 	}
 }

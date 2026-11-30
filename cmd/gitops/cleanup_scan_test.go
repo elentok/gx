@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -71,7 +72,7 @@ func TestExecute_CleanupScan_EpicsJSON(t *testing.T) {
 
 	// epic-stamped-branch-deleted: merged_at stamped, branch already gone.
 	writeCleanupScanTicket(t, project, "epic-stamped-branch-deleted", "01-work.md", "01", "done", "implement")
-	if err := tickets.StampEpicMerged(filepath.Join(project, "epic-stamped-branch-deleted"), time.Now().UTC()); err != nil {
+	if err := epicstamp.StampEpicMerged(filepath.Join(project, "epic-stamped-branch-deleted"), time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 

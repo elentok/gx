@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // BackfillEpicTimes stamps created_at on every epic under root that lacks it,
@@ -54,7 +55,7 @@ func backfillCreatedAt(epicPath string, epic tickets.Epic) (*tickets.MigrationCh
 	if err != nil {
 		return nil, err
 	}
-	if err := tickets.StampEpicFieldsInner(epicPath, map[string]any{"created_at": created}); err != nil {
+	if err := epicstamp.StampEpicFieldsInner(epicPath, map[string]any{"created_at": created}); err != nil {
 		return nil, err
 	}
 	return &tickets.MigrationChange{
@@ -82,7 +83,7 @@ func backfillMapCompletedAt(root, name string, epic tickets.Epic) (*tickets.Migr
 		}
 	}
 	epicPath := filepath.Join(root, name)
-	if err := tickets.StampEpicFieldsInner(epicPath, map[string]any{"completed_at": completed}); err != nil {
+	if err := epicstamp.StampEpicFieldsInner(epicPath, map[string]any{"completed_at": completed}); err != nil {
 		return nil, err
 	}
 	return &tickets.MigrationChange{

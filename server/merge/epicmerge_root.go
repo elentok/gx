@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/epicstats"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
@@ -385,7 +386,7 @@ func (s *Merger) StampEpicRange(root queue.RootRef, epicPath, base, tip string, 
 		fields["range_base"] = base
 		fields["range_tip"] = tip
 	}
-	if err := tickets.StampEpicFields(epicPath, fields); err != nil {
+	if err := epicstamp.StampEpicFields(epicPath, fields); err != nil {
 		s.log.Warn("stamp epic", "root", root, "keys", keys, "err", err)
 	}
 	// Every merge path stamps merged_at here, so an <map>-impl merge completes its map here.
@@ -470,7 +471,7 @@ func reflogRange(log *slog.Logger, root queue.RootRef, e tickets.Epic, repo, tar
 // stampTotals records the epic's summed tokens, cost, Codex marker and friction.
 // A failed stamp is logged, never fatal, like stampEpic's.
 func (s *Merger) stampTotals(root queue.RootRef, e tickets.Epic) {
-	if err := tickets.StampEpicFields(e.Path, epicstats.Sum(e.Tickets).Fields()); err != nil {
+	if err := epicstamp.StampEpicFields(e.Path, epicstats.Sum(e.Tickets).Fields()); err != nil {
 		s.log.Warn("stamp epic totals", "root", root, "err", err)
 	}
 }
@@ -481,7 +482,7 @@ func (s *Merger) stampMergedEpic(root queue.RootRef, e tickets.Epic, added, remo
 	if countErr != nil {
 		s.log.Warn("count merged lines", "root", root, "err", countErr)
 	} else {
-		err := tickets.StampEpicFields(e.Path, map[string]any{"lines_added": added, "lines_removed": removed})
+		err := epicstamp.StampEpicFields(e.Path, map[string]any{"lines_added": added, "lines_removed": removed})
 		if err != nil {
 			s.log.Warn("stamp epic lines", "root", root, "err", err)
 		}
@@ -504,7 +505,7 @@ type mergePause struct {
 }
 
 func (s *Merger) clearMergeBlock(root queue.RootRef, epicPath string) {
-	if err := tickets.ClearEpicFields(epicPath, mergeBlockKindKey, mergeBlockReasonKey, mergeBlockFilesKey); err != nil {
+	if err := epicstamp.ClearEpicFields(epicPath, mergeBlockKindKey, mergeBlockReasonKey, mergeBlockFilesKey); err != nil {
 		s.log.Warn("clear merge block", "root", root, "err", err)
 	}
 }
@@ -515,11 +516,11 @@ func (s *Merger) storeMergeBlock(root queue.RootRef, epicPath string, p mergePau
 	fields := map[string]any{mergeBlockReasonKey: p.reason, mergeBlockKindKey: string(p.kind)}
 	if len(p.files) > 0 {
 		fields[mergeBlockFilesKey] = p.files
-	} else if err := tickets.ClearEpicFields(epicPath, mergeBlockFilesKey); err != nil {
+	} else if err := epicstamp.ClearEpicFields(epicPath, mergeBlockFilesKey); err != nil {
 		s.log.Warn("clear merge block files", "root", root, "err", err)
 	}
 	// A retry can change the block's kind and reason: the new one replaces the old.
-	if err := tickets.OverwriteEpicFields(epicPath, fields); err != nil {
+	if err := epicstamp.OverwriteEpicFields(epicPath, fields); err != nil {
 		s.log.Warn("store merge block", "root", root, "err", err)
 	}
 }

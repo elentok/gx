@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -157,7 +158,7 @@ func (s *Landing) stashMergeLocked(m mergeEpicRef, one ralphloop.OneIteration, t
 // merged_at and no completed_at, so it stays queued and dependent epics wait.
 func (s *Landing) recordTrunkConflict(m mergeEpicRef, one ralphloop.OneIteration, target, ref string, files []string, now time.Time) (wire.QueueResult, *mergeDecision, error) {
 	root, e := m.root, m.epic
-	err := tickets.StampEpicFields(e.Path, map[string]any{
+	err := epicstamp.StampEpicFields(e.Path, map[string]any{
 		"trunk_fast_forwarded_at": now.UTC(),
 		"trunk_conflict_backup":   ref,
 		"trunk_conflict_files":    files,
@@ -166,7 +167,7 @@ func (s *Landing) recordTrunkConflict(m mergeEpicRef, one ralphloop.OneIteration
 		return wire.QueueResult{}, nil, fmt.Errorf("stamp %s: %w", root, err)
 	}
 	s.merger.clearMergeBlock(root, e.Path)
-	if err := tickets.ClearEpicFields(e.Path, "completed_at"); err != nil {
+	if err := epicstamp.ClearEpicFields(e.Path, "completed_at"); err != nil {
 		return wire.QueueResult{}, nil, fmt.Errorf("clear completed_at of %s: %w", root, err)
 	}
 	_ = runlog.AppendEvent(m.dir, root.Epic, runlog.Event{

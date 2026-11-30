@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -213,7 +214,7 @@ func readOptional(path string) ([]byte, error) {
 }
 
 func epicTicketMD(sidecar, body []byte) ([]byte, error) {
-	var wire tickets.EpicTiming
+	var wire epicstamp.EpicTiming
 	if err := yaml.Unmarshal(sidecar, &wire); err != nil {
 		return nil, err
 	}

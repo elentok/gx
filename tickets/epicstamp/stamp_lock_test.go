@@ -1,4 +1,4 @@
-package tickets
+package epicstamp_test
 
 import (
 	"os"
@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/tickettest"
 )
 
 // A `set`/`section` write that arrives while the stamp is in flight holds the
@@ -16,7 +18,7 @@ import (
 func TestStampEpicStarted_TicketMDWaitsForLockAndKeepsConcurrentWrite(t *testing.T) {
 	dir := t.TempDir()
 	ticketPath := filepath.Join(dir, "epic", "ticket.md")
-	writeFile(t, ticketPath, "---\nstatus: open\n---\n\nold body\n")
+	tickettest.WriteFile(t, ticketPath, "---\nstatus: open\n---\n\nold body\n")
 
 	unlock, err := schema.LockTicket(ticketPath)
 	if err != nil {
@@ -24,7 +26,7 @@ func TestStampEpicStarted_TicketMDWaitsForLockAndKeepsConcurrentWrite(t *testing
 	}
 
 	done := make(chan error, 1)
-	go func() { done <- StampEpicStarted(dir, "epic", time.Now()) }()
+	go func() { done <- epicstamp.StampEpicStarted(dir, "epic", time.Now()) }()
 
 	// Let the stamp reach the lock (or, unfixed, read and write straight away).
 	time.Sleep(100 * time.Millisecond)

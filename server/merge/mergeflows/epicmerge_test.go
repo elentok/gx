@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -571,7 +572,7 @@ func TestEpicMerge_ForkingAManualTicketClearsTheStoredBlock(t *testing.T) {
 	defer cancel()
 	completedUnmerged(ctx, t, f.schedFixture)
 	block := map[string]any{"land_block_kind": "dirty-trunk", "land_block_reason": "trunk dirty"}
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), block); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), block); err != nil {
 		t.Fatal(err)
 	}
 

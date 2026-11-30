@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
@@ -86,8 +87,8 @@ func MigrateDesignStep(root string, probe DesignProbe) ([]tickets.MigrationChang
 			continue
 		}
 		step := GuessDesignStep(e, byName, probe)
-		err := tickets.EditEpicFrontmatterInner(e.Path, func(mapping *yaml.Node) (bool, error) {
-			if tickets.MappingKeyIndex(mapping, "design_step") >= 0 {
+		err := epicstamp.EditEpicFrontmatterInner(e.Path, func(mapping *yaml.Node) (bool, error) {
+			if epicstamp.MappingKeyIndex(mapping, "design_step") >= 0 {
 				return false, nil
 			}
 			mapping.Content = append(mapping.Content,

@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -172,7 +173,7 @@ func TestTryAgain_RefusesAnEpicWithNeitherPause(t *testing.T) {
 
 func TestTryAgain_PRTextFailedStartsANewPRTextTicket(t *testing.T) {
 	f := openRig(t, "")
-	if err := tickets.OverwriteEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "pr-text-failed", "land_block_reason": "no Title:"}); err != nil {
+	if err := epicstamp.OverwriteEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "pr-text-failed", "land_block_reason": "no Title:"}); err != nil {
 		t.Fatal(err)
 	}
 	f.Rescan(t)

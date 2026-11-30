@@ -13,7 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil/ghfake"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // The servertest harness runs this test binary as its session holder;
@@ -200,7 +200,7 @@ func TestWatcher_SkipsMergedEpicsAndEpicsWithoutAPR(t *testing.T) {
 	other := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	openPR(other)
 	other.StampPR(t, 5, prURL)
-	if err := tickets.StampEpicMerged(other.EpicDir(), time.Now()); err != nil {
+	if err := epicstamp.StampEpicMerged(other.EpicDir(), time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	other.Rescan(t)
@@ -214,7 +214,7 @@ func TestWatcher_ActErrorIsPerEpicAndNotAnOutage(t *testing.T) {
 	f := rigs.StartPRFlow(t, rigs.PRFlowOpts{})
 	servertest.WriteTicket(t, f.Store, "proj", "epic-b", "01", "root", "")
 	epicB := filepath.Join(f.Store, "proj", "epic-b")
-	if err := tickets.StampEpicFields(epicB, map[string]any{"pr_number": 6, "pr_url": "https://github.com/o/r/pull/6"}); err != nil {
+	if err := epicstamp.StampEpicFields(epicB, map[string]any{"pr_number": 6, "pr_url": "https://github.com/o/r/pull/6"}); err != nil {
 		t.Fatal(err)
 	}
 	openPR(f)

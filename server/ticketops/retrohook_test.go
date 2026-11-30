@@ -2,22 +2,21 @@ package ticketops_test
 
 import (
 	"context"
-	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/server/queue"
-	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets/ticketmigrate"
-
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
+	"github.com/elentok/gx/tickets/ticketmigrate"
 )
 
 type schedFixture struct{ *servertest.SchedFixture }
@@ -79,7 +78,7 @@ func TestRetroHook_NothingWhenTheProjectOptedOut(t *testing.T) {
 func TestRetroHook_NothingWhenTheEpicWasAlreadyEvolved(t *testing.T) {
 	t.Parallel()
 	f := retroFixture(t, rigs.WithEvolve(config.EvolveContributor))
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"evolved_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"evolved_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.completeEpic(t); len(got) != 0 {

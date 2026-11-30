@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // BackfillMergedAt stamps merged_at on every loop epic under root that is
@@ -46,7 +47,7 @@ func BackfillMergedAt(root string, isMerged func(tickets.Epic) (bool, error)) ([
 		if !ok {
 			continue
 		}
-		if err := tickets.StampEpicFieldsInner(epic.Path, map[string]any{"merged_at": mergedAt}); err != nil {
+		if err := epicstamp.StampEpicFieldsInner(epic.Path, map[string]any{"merged_at": mergedAt}); err != nil {
 			return changes, err
 		}
 		changes = append(changes, tickets.MigrationChange{

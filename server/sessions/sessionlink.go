@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/epicstamp"
 
 	"github.com/elentok/gx/tickets"
 )
@@ -155,7 +156,7 @@ func (me *MapEpics) stampDesignStart(address string, now time.Time) error {
 	if err != nil || !ok {
 		return err
 	}
-	return tickets.StampEpicDesignStarted(epicDir, now)
+	return epicstamp.StampEpicDesignStarted(epicDir, now)
 }
 
 // epicDir resolves address ("project:epic" or "project:epic/NN") to its epic

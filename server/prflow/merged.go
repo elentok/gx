@@ -4,6 +4,7 @@ import (
 	"slices"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // closeOrMerge ends the watching of a PR GitHub reports MERGED or CLOSED. A
@@ -34,7 +35,7 @@ func (w *Watcher) Merged(t Target, mergeCommit string) error {
 	if !hasKind(entries, KindPRMerged) {
 		// Before the entry, so a crash retries the cancel along with the update.
 		w.host.CancelFlowTickets(t)
-		if err := tickets.ClearEpicFields(t.Dir, blockKindKey, blockReasonKey); err != nil {
+		if err := epicstamp.ClearEpicFields(t.Dir, blockKindKey, blockReasonKey); err != nil {
 			return err
 		}
 		if err := Append(t.Dir, Entry{Kind: KindPRMerged, Detail: t.URL, MergeCommit: mergeCommit}); err != nil {
@@ -81,7 +82,7 @@ func (w *Watcher) closed(t Target) error {
 	if tickets.LoadEpicAt(t.Dir).PRNumber == 0 {
 		return nil
 	}
-	if err := tickets.ClearEpicFields(t.Dir, "pr_number", "pr_url", blockKindKey, blockReasonKey); err != nil {
+	if err := epicstamp.ClearEpicFields(t.Dir, "pr_number", "pr_url", blockKindKey, blockReasonKey); err != nil {
 		return err
 	}
 	return Append(t.Dir, Entry{Kind: KindPRClosed, Detail: t.URL})

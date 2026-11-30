@@ -1,4 +1,4 @@
-package tickets
+package epicstamp_test
 
 import (
 	"os"
@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -23,13 +25,13 @@ func writeEpicTicketMD(t *testing.T, content string) string {
 func TestStampEpicDesignStarted_RoundTripsAndKeepsTheFirstStamp(t *testing.T) {
 	epic := writeEpicTicketMD(t, "---\nkind: map\n---\n\n# epic\n")
 	first := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	if err := StampEpicDesignStarted(epic, first); err != nil {
+	if err := epicstamp.StampEpicDesignStarted(epic, first); err != nil {
 		t.Fatal(err)
 	}
-	if err := StampEpicDesignStarted(epic, first.Add(time.Hour)); err != nil {
+	if err := epicstamp.StampEpicDesignStarted(epic, first.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadEpicTicketMD(epic).DesignStartedAt; !got.Equal(first) {
+	if got := tickets.LoadEpicTicketMD(epic).DesignStartedAt; !got.Equal(first) {
 		t.Errorf("DesignStartedAt = %v, want %v", got, first)
 	}
 }
@@ -52,7 +54,7 @@ friction:
 # epic
 `)
 
-	got := LoadEpicTicketMD(epic)
+	got := tickets.LoadEpicTicketMD(epic)
 
 	if got.LinesAdded == nil || *got.LinesAdded != 120 {
 		t.Errorf("LinesAdded = %v, want 120", got.LinesAdded)
@@ -80,7 +82,7 @@ friction:
 }
 
 func TestLoadEpicTicketMD_LeavesTheStatsFieldsUnsetWhenAbsent(t *testing.T) {
-	got := LoadEpicTicketMD(writeEpicTicketMD(t, "---\nstatus: open\n---\n\n# epic\n"))
+	got := tickets.LoadEpicTicketMD(writeEpicTicketMD(t, "---\nstatus: open\n---\n\n# epic\n"))
 
 	if got.LinesAdded != nil || got.LinesRemoved != nil || got.TotalTokens != nil || got.Friction != nil {
 		t.Errorf("want the pointer fields unset, got %+v", got)
@@ -93,7 +95,7 @@ func TestLoadEpicTicketMD_LeavesTheStatsFieldsUnsetWhenAbsent(t *testing.T) {
 func TestStampEpicFields_WritesTheStatsKeysAndNeverOverwritesThem(t *testing.T) {
 	epic := writeEpicTicketMD(t, "---\nstatus: open\ntotal_tokens: 10\n---\n\n# epic\n")
 
-	err := StampEpicFields(epic, map[string]any{
+	err := epicstamp.StampEpicFields(epic, map[string]any{
 		"lines_added":   7,
 		"lines_removed": 3,
 		"total_tokens":  99,
@@ -105,7 +107,7 @@ func TestStampEpicFields_WritesTheStatsKeysAndNeverOverwritesThem(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	got := LoadEpicTicketMD(epic)
+	got := tickets.LoadEpicTicketMD(epic)
 	if got.LinesAdded == nil || *got.LinesAdded != 7 || got.LinesRemoved == nil || *got.LinesRemoved != 3 {
 		t.Errorf("lines = %v/%v, want 7/3", got.LinesAdded, got.LinesRemoved)
 	}

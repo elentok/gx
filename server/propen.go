@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -89,7 +90,7 @@ func (h prOpenHost) PRMerged(root queue.RootRef, p pr.HeadPR) {
 	// Give the epic the PR's identity first: the Trunk update retries from the
 	// watcher's list, which holds epics that have one.
 	dir := h.EpicDir(root.Project, root.Epic)
-	if err := tickets.StampEpicFields(dir, map[string]any{"pr_number": p.Number, "pr_url": p.URL}); err != nil {
+	if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": p.Number, "pr_url": p.URL}); err != nil {
 		h.s.log.Warn("stamp adopted merged PR", "root", root, "err", err)
 		return
 	}

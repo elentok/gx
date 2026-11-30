@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/server/workspaces"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/archivekey"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/ticketgit"
 	"github.com/elentok/gx/triage"
@@ -398,7 +399,7 @@ func (a *Archive) write(target, dir string, halves []half, name string, cleanup 
 	}
 	defer a.timed(target, "rename, stamp and rekey")()
 	if emptiedOldEpic(dir, halves[0].epic) {
-		if err := tickets.StampEpicCompleted(dir, halves[0].epic, time.Now().UTC()); err != nil {
+		if err := epicstamp.StampEpicCompleted(dir, halves[0].epic, time.Now().UTC()); err != nil {
 			return err
 		}
 	}
@@ -443,7 +444,7 @@ func (a *Archive) write(target, dir string, halves []half, name string, cleanup 
 		if i == 0 && m.name != m.epic {
 			fields["branch_name"] = m.branch
 		}
-		if err := tickets.OverwriteEpicFields(filepath.Join(archive, m.name), fields); err != nil {
+		if err := epicstamp.OverwriteEpicFields(filepath.Join(archive, m.name), fields); err != nil {
 			return err
 		}
 		rekeyErrs = append(rekeyErrs, a.rekey(oneoff.EpicAddress, m.key, archivekey.New(m.key, m.name)))

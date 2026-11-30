@@ -3,7 +3,6 @@ package merge_test
 import (
 	"context"
 	"fmt"
-	"github.com/elentok/gx/server/wire"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -11,8 +10,10 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func TestMergeRoot_FastForwardMergesOntoTheTarget(t *testing.T) {
@@ -82,7 +83,7 @@ func TestMergeRoot_EpicAutoMergeOverridesTheProject(t *testing.T) {
 				servertest.SetProjectRepoNoAutoMerge(t, f.Store, "proj", f.Repo)
 			}
 			epic := filepath.Join(f.Store, "proj", schedEpic)
-			if err := tickets.StampEpicFields(epic, map[string]any{"auto_merge": tc.epic}); err != nil {
+			if err := epicstamp.StampEpicFields(epic, map[string]any{"auto_merge": tc.epic}); err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -248,7 +249,7 @@ func TestMergeRoot_NothingToMergeLeavesAnEpicWithAPRUnmerged(t *testing.T) {
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, _ *servertest.Turn, id string) {
 		f.FinishCommitless(t, id)
 	})
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
 		t.Fatal(err)
 	}
 	f.H.Server.Rescan()
@@ -322,7 +323,7 @@ func TestMergeRoot_SquashMergingTheBlockerLeavesTheStackedEpicsStampUnchanged(t 
 	// Ancestry cannot see a squash, so the person marks the blocker merged.
 	f.Git(t, "merge", "--squash", servertest.StackBlocker)
 	testutil.CommitAll(t, f.Repo, "squash blocker")
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", servertest.StackBlocker), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", servertest.StackBlocker), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	f.H.Server.Rescan()

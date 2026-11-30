@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"gopkg.in/yaml.v3"
 )
 
@@ -30,13 +31,13 @@ func MigrateDestinationUnconfirmed(root string) ([]tickets.MigrationChange, erro
 			continue
 		}
 		renamed := false
-		err := tickets.EditEpicFrontmatterInner(epicPath, func(mapping *yaml.Node) (bool, error) {
-			old := tickets.MappingKeyIndex(mapping, legacyProvisionalDestinationKey)
+		err := epicstamp.EditEpicFrontmatterInner(epicPath, func(mapping *yaml.Node) (bool, error) {
+			old := epicstamp.MappingKeyIndex(mapping, legacyProvisionalDestinationKey)
 			if old < 0 {
 				return false, nil
 			}
 			renamed = true
-			if tickets.MappingKeyIndex(mapping, "destination_unconfirmed") >= 0 {
+			if epicstamp.MappingKeyIndex(mapping, "destination_unconfirmed") >= 0 {
 				mapping.Content = append(mapping.Content[:old], mapping.Content[old+2:]...)
 			} else {
 				mapping.Content[old].Value = "destination_unconfirmed"

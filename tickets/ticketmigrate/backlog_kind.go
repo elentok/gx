@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // legacyAreaKind matches the `kind: area` line of an epic ticket.md front
@@ -47,7 +48,7 @@ func areaToBacklogIn(dir string) ([]tickets.MigrationChange, error) {
 		if !legacyAreaKind.Match(frontMatter(data)) {
 			continue
 		}
-		if err := tickets.OverwriteEpicFieldsInner(epicDir, map[string]any{"kind": tickets.KindBacklog}); err != nil {
+		if err := epicstamp.OverwriteEpicFieldsInner(epicDir, map[string]any{"kind": tickets.KindBacklog}); err != nil {
 			return changes, err
 		}
 		changes = append(changes, tickets.MigrationChange{Path: path, Notes: []string{"kind area renamed to backlog"}})

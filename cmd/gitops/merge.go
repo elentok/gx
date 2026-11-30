@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -94,7 +95,7 @@ func stampMergedEpic(dirs config.Dirs, repoRoot, branch string) error {
 	if _, err := os.Stat(filepath.Join(epicPath, "ticket.md")); err != nil {
 		return nil
 	}
-	return tickets.StampEpicMerged(epicPath, time.Now().UTC())
+	return epicstamp.StampEpicMerged(epicPath, time.Now().UTC())
 }
 
 // resolveMergeBranch follows the existing worktree listing when arg matches a

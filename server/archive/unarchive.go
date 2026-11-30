@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/workspaces"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/archivekey"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // Unarchive brings each target back out of .archive on its own, in order. It
@@ -96,7 +97,7 @@ func (a *Archive) restore(dir, project string, halves []half, name string, head 
 	var rekeyErrs []error
 	for i, h := range halves {
 		path := filepath.Join(dir, finals[i])
-		if err := tickets.ClearEpicFields(path, "archived_at", "archived_workspace"); err != nil {
+		if err := epicstamp.ClearEpicFields(path, "archived_at", "archived_workspace"); err != nil {
 			return err
 		}
 		if i == 0 {
@@ -104,9 +105,9 @@ func (a *Archive) restore(dir, project string, halves []half, name string, head 
 			branch := cmp.Or(head.BranchName, h.epic)
 			var err error
 			if branch == finals[0] {
-				err = tickets.ClearEpicFields(path, "branch_name")
+				err = epicstamp.ClearEpicFields(path, "branch_name")
 			} else {
-				err = tickets.OverwriteEpicFields(path, map[string]any{"branch_name": branch})
+				err = epicstamp.OverwriteEpicFields(path, map[string]any{"branch_name": branch})
 			}
 			if err != nil {
 				return err

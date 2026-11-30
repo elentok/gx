@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // WriteCompleteEpic writes epic with one done ticket and completed_at, but no merged_at.
@@ -21,7 +22,7 @@ func WriteCompleteEpic(t *testing.T, store, epic string) {
 	WriteTicketWith(t, store, "proj", epic, "01", "t", TicketOpts{})
 	path := filepath.Join(store, "proj", epic, "issues", "01-t.md")
 	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), strings.Replace(ReadFile(t, path), "status: open", "status: done", 1))
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"completed_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"completed_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 }

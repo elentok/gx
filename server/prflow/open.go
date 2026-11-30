@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
@@ -106,7 +107,7 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if found != nil {
 		switch found.State {
 		case "OPEN":
-			if err := tickets.StampEpicFields(dir, map[string]any{"pr_number": found.Number, "pr_url": found.URL}); err != nil {
+			if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": found.Number, "pr_url": found.URL}); err != nil {
 				return OutcomeSkipped, err
 			}
 			h.Reasons().set(root, "")
@@ -142,7 +143,7 @@ func Open(h OpenHost, root queue.RootRef) (Outcome, error) {
 	if err != nil {
 		return blocked(err.Error())
 	}
-	if err := tickets.StampEpicFields(dir, map[string]any{"pr_number": number, "pr_url": url}); err != nil {
+	if err := epicstamp.StampEpicFields(dir, map[string]any{"pr_number": number, "pr_url": url}); err != nil {
 		return OutcomeSkipped, err
 	}
 	h.Reasons().set(root, "")

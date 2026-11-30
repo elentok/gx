@@ -162,7 +162,7 @@ var allowed = map[string]int{
 	"testutil/gxfixture/limitsflows/restart_test.go":                   1, // poll loop with a deadline waiting on the running-agent count
 	"testutil/gxfixture/designflows/united_test.go":                    1,
 	"testutil/runnerfake/runnerfake_test.go":                           1,
-	"tickets/stamp_lock_test.go":                                       1,
+	"tickets/epicstamp/stamp_lock_test.go":                             1,
 	"tokenledger/ledger_test.go":                                       3, // mtime granularity: a no-op write must leave the file's mtime alone
 	"ui/agents/attach_test.go":                                         1,
 	"ui/agents/fake_client_test.go":                                    1,

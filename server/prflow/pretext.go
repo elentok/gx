@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -137,7 +138,7 @@ func AfterInvalidText(epicPath, ticketPath, reason string) (forked string, err e
 		}
 	}
 	if tries >= MaxTextTries {
-		return "", tickets.OverwriteEpicFields(epicPath, map[string]any{
+		return "", epicstamp.OverwriteEpicFields(epicPath, map[string]any{
 			blockKindKey: "pr-text-failed", blockReasonKey: reason,
 		})
 	}

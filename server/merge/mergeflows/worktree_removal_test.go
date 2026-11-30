@@ -10,12 +10,12 @@ import (
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/epicstamp"
 
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets"
 )
 
 const settleTimeout = 10 * time.Second
@@ -99,7 +99,7 @@ func (f *schedFixture) assertKeptLogged(t *testing.T, want string) {
 func (f *schedFixture) stampMergedByHand(t *testing.T) {
 	t.Helper()
 	fields := map[string]any{"merged_at": time.Now().UTC()}
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), fields); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), fields); err != nil {
 		t.Fatal(err)
 	}
 }

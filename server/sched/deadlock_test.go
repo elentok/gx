@@ -2,7 +2,6 @@ package sched_test
 
 import (
 	"context"
-	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -12,8 +11,10 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // An epic whose only unblocked ticket is paused logs deadlocked once, however
@@ -271,7 +272,7 @@ func TestDeadlock_WaitingEpicStartsWhenBlockerReleases(t *testing.T) {
 	t.Parallel()
 	h, store := waitingEpic(t, "", nil)
 	h.Server.Scheduler().ClaimNext()
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", "blocker"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", "blocker"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	h.Server.Rescan()

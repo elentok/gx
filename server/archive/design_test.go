@@ -12,7 +12,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/triage"
 )
 
@@ -211,7 +211,7 @@ func TestArchiveDesign_SecondRenameFailureRollsBack(t *testing.T) {
 
 func TestArchiveDesign_StuckBeforeDoneArchivesOnceItsImplMerged(t *testing.T) {
 	r := startPair(t, "chart", false)
-	if err := tickets.StampEpicFields(filepath.Join(r.store, "proj", "foo-impl"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(r.store, "proj", "foo-impl"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	got := r.archive(t, false, false, "proj:foo")[0]
@@ -225,7 +225,7 @@ func TestArchiveDesign_StuckBeforeDoneArchivesOnceItsImplMerged(t *testing.T) {
 
 func TestArchiveDesign_StuckBeforeDoneWithoutImplArchivesOnceMerged(t *testing.T) {
 	r := startPair(t, "chart", true)
-	if err := tickets.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.archive(t, false, false, "proj:foo")[0]; got.Status != wire.TargetDone {
@@ -275,7 +275,7 @@ func TestArchiveDesign_MergedMapWithoutTicketsOrImplArchives(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(r.store, "proj", "foo", "issues")); err != nil {
 		t.Fatal(err)
 	}
-	if err := tickets.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.archive(t, false, false, "proj:foo")[0]; got.Status != wire.TargetDone {
@@ -340,7 +340,7 @@ func TestArchiveDesign_DryRunWithoutImplReportsTrunkFromTheMap(t *testing.T) {
 	for _, merged := range []bool{true, false} {
 		r := startPair(t, "done", true)
 		if merged {
-			if err := tickets.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+			if err := epicstamp.StampEpicFields(filepath.Join(r.store, "proj", "foo"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 				t.Fatal(err)
 			}
 		}

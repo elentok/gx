@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/ghfake"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -198,7 +199,7 @@ func TestMerged_CancelsUnfinishedCIFixAndClearsCIFailing(t *testing.T) {
 	f, _ := mergedRig(t)
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "02", "fix", servertest.TicketOpts{Type: "ci-fix"})
 	servertest.WriteTicketWith(t, f.Store, "proj", "epic-a", "03", "fix", servertest.TicketOpts{Type: "ci-fix", PauseReason: "manual"})
-	if err := tickets.StampEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "red"}); err != nil {
+	if err := epicstamp.StampEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "red"}); err != nil {
 		t.Fatal(err)
 	}
 	f.Rescan(t)
@@ -217,7 +218,7 @@ func TestClosed_ClearsTheMergeBlockToAwaitingPR(t *testing.T) {
 	f := openRig(t, "")
 	openPR(f)
 	f.StampPR(t, 5, prURL)
-	if err := tickets.StampEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "red"}); err != nil {
+	if err := epicstamp.StampEpicFields(f.EpicDir(), map[string]any{"land_block_kind": "ci-failing", "land_block_reason": "red"}); err != nil {
 		t.Fatal(err)
 	}
 	f.GH.Update(func(s *ghfake.State) { s.PRs[0].State = "CLOSED" })

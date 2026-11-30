@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -244,7 +245,7 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 	if err := os.MkdirAll(filepath.Join(epicPath, "issues"), 0755); err != nil {
 		return "", err
 	}
-	if err := tickets.WriteEpicTicketMD(epicPath, schema.StatusOpen); err != nil {
+	if err := epicstamp.WriteEpicTicketMD(epicPath, schema.StatusOpen); err != nil {
 		return "", err
 	}
 

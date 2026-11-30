@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func TestHandMerged_PlainGitMergeReleasesAnOnMergedDependent(t *testing.T) {
@@ -89,7 +90,7 @@ func TestHandMerged_AnEpicWithAPRIsNotStampedByItsBranchBeingMerged(t *testing.T
 	writeCompleteEpic(t, store, "prepic")
 	servertest.WriteTicketWith(t, store, "proj", "dep", "01", "d", servertest.TicketOpts{})
 	servertest.WriteEpicBlockedBy(t, store, "proj", "dep", "prepic")
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", "prepic"), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", "prepic"), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
 		t.Fatal(err)
 	}
 	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -29,10 +30,10 @@ func MarkMapDone(implPath string, dryRun bool) (*tickets.MigrationChange, error)
 		return nil, nil
 	}
 	if !dryRun {
-		if err := tickets.StampEpicFieldsInner(mapPath, map[string]any{"merged_at": impl.MergedAt}); err != nil {
+		if err := epicstamp.StampEpicFieldsInner(mapPath, map[string]any{"merged_at": impl.MergedAt}); err != nil {
 			return nil, err
 		}
-		if err := tickets.OverwriteEpicFieldsInner(mapPath, map[string]any{"status": string(schema.StatusDone)}); err != nil {
+		if err := epicstamp.OverwriteEpicFieldsInner(mapPath, map[string]any{"status": string(schema.StatusDone)}); err != nil {
 			return nil, err
 		}
 	}

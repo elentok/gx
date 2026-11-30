@@ -1,10 +1,13 @@
-package tickets
+package epicstamp_test
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func TestEpicEvolveFields_LoadAndSurviveTimingWrite(t *testing.T) {
@@ -18,12 +21,11 @@ func TestEpicEvolveFields_LoadAndSurviveTimingWrite(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(epicDir, "ticket.md"), []byte(fm), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := StampEpicStarted(scratch, "epic", time.Now()); err != nil {
+	if err := epicstamp.StampEpicStarted(scratch, "epic", time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
-	epic := Epic{Path: epicDir}
-	loadEpicTicketMD(&epic)
+	epic := tickets.LoadEpicTicketMD(epicDir)
 	if len(epic.FrontmatterErrs) != 0 {
 		t.Fatalf("FrontmatterErrs = %v", epic.FrontmatterErrs)
 	}

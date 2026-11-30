@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
@@ -38,7 +39,7 @@ func repairRetroLinks(e Env) ([]tickets.MigrationChange, error) {
 			if found && slices.ContainsFunc(retroNames(epic, epics), own) {
 				continue
 			}
-			if err := tickets.ClearEpicFieldsInner(epic.Path, "evolve_ticket", "evolve_skipped"); err != nil {
+			if err := epicstamp.ClearEpicFieldsInner(epic.Path, "evolve_ticket", "evolve_skipped"); err != nil {
 				return changes, err
 			}
 			changes = append(changes, tickets.MigrationChange{

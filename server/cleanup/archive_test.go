@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func archiveReq(epic string) ops.CleanupWriteRequest {
@@ -22,7 +23,7 @@ func TestCleanupArchive_DoneMergedEpicLeavesTheActiveList(t *testing.T) {
 	repo, store := testutil.TempRepo(t), t.TempDir()
 	servertest.WriteCompleteEpic(t, store, "landed")
 	servertest.SetProjectRepo(t, store, "proj", repo)
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", "landed"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", "landed"), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
 	h := servertest.StartWithStore(t, store)
@@ -67,7 +68,7 @@ func TestCleanupReport_AnUnfinishedRetroTakesTheArchiveActionAway(t *testing.T) 
 		servertest.WriteCompleteEpic(t, store, epic)
 	}
 	for _, epic := range []string{"landed", "free"} {
-		if err := tickets.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+		if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", epic), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 			t.Fatal(err)
 		}
 	}

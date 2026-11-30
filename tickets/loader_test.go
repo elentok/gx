@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -477,7 +478,7 @@ func TestLoad_MergedAtRoundTrips(t *testing.T) {
 	epicPath := filepath.Join(dir, "e")
 	writeFile(t, filepath.Join(epicPath, "ticket.md"), "---\nstatus: open\n---\n# E\n")
 	merged := time.Date(2026, 1, 3, 3, 4, 5, 0, time.UTC)
-	if err := StampEpicMerged(epicPath, merged); err != nil {
+	if err := epicstamp.StampEpicMerged(epicPath, merged); err != nil {
 		t.Fatalf("StampEpicMerged: %v", err)
 	}
 

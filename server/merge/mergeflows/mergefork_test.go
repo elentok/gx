@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // moveMain commits on main in repo, so a branch cut before it no longer fast-forwards.
@@ -234,7 +235,7 @@ func TestMergeFork_DeliverySwitchToPRMidRunFinishesTheTicketAndLeavesTheEpicForA
 func TestMergeFork_AnEpicWithAPRIsNeverMergedLocally(t *testing.T) {
 	t.Parallel()
 	f := newForkFixture(t, nil)
-	if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"pr_number": 5, "pr_url": "https://github.com/o/r/pull/5"}); err != nil {
 		t.Fatal(err)
 	}
 	f.H.Server.Rescan()

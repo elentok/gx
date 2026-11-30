@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sessionlookup"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	ticketsoneoff "github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -206,7 +207,7 @@ func runEvolveSkip(env evolveEnv, w io.Writer, arg string, force bool) error {
 	if err := refuseUndoneMap(t, force); err != nil {
 		return err
 	}
-	err = tickets.StampEpicFields(t.epic.Path, map[string]any{"evolved_at": env.now().UTC(), "evolve_skipped": true})
+	err = epicstamp.StampEpicFields(t.epic.Path, map[string]any{"evolved_at": env.now().UTC(), "evolve_skipped": true})
 	if err != nil {
 		return err
 	}

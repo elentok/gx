@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
@@ -198,5 +199,5 @@ func EnsureDraftEpic(epicPath string) error {
 	if err := os.MkdirAll(filepath.Join(epicPath, "issues"), 0o755); err != nil {
 		return err
 	}
-	return tickets.WriteEpicTicketMD(epicPath, schema.StatusDraft)
+	return epicstamp.WriteEpicTicketMD(epicPath, schema.StatusDraft)
 }

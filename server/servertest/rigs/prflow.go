@@ -10,7 +10,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/ghfake"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // PRFlowGrace is the no-checks grace window StartPRFlow writes to config.json.
@@ -48,7 +48,7 @@ func (f *PRFlow) EpicDir() string { return filepath.Join(f.Store, "proj", "epic-
 // the server re-read the store.
 func (f *PRFlow) StampPR(t *testing.T, number int, url string) {
 	t.Helper()
-	if err := tickets.StampEpicFields(f.EpicDir(), map[string]any{"pr_number": number, "pr_url": url}); err != nil {
+	if err := epicstamp.StampEpicFields(f.EpicDir(), map[string]any{"pr_number": number, "pr_url": url}); err != nil {
 		t.Fatal(err)
 	}
 	f.Rescan(t)

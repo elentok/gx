@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/git/pr"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -45,7 +46,7 @@ func ResetBlock(epicDir, detail string) error {
 	if err := Append(epicDir, Entry{Kind: KindTryAgainReset, Detail: detail}); err != nil {
 		return err
 	}
-	return tickets.ClearEpicFields(epicDir, blockKindKey, blockReasonKey)
+	return epicstamp.ClearEpicFields(epicDir, blockKindKey, blockReasonKey)
 }
 
 // capReason says which cap gave out: the check's own, else the PR's.

@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/epicstats"
 )
 
@@ -41,7 +42,7 @@ func BackfillEpicTotals(root string, lines func(tickets.Epic) (added, removed in
 		if len(fields) == 0 {
 			return nil, nil
 		}
-		if err := tickets.StampEpicFieldsInner(epic.Path, fields); err != nil {
+		if err := epicstamp.StampEpicFieldsInner(epic.Path, fields); err != nil {
 			return nil, err
 		}
 		return []tickets.MigrationChange{{Path: filepath.Join(epic.Path, "ticket.md"), Notes: notes}}, nil

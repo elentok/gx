@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 const (
@@ -34,7 +35,7 @@ func viewDiffRig(t *testing.T, extra string, build func(store, repo string)) (*s
 
 func stampEpic(t *testing.T, store, epic string, fields map[string]any) {
 	t.Helper()
-	if err := tickets.StampEpicFields(filepath.Join(store, "proj", epic), fields); err != nil {
+	if err := epicstamp.StampEpicFields(filepath.Join(store, "proj", epic), fields); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 	"gopkg.in/yaml.v3"
 )
@@ -190,7 +191,7 @@ func StampMapCompletion(conversationsDir, mapPath string, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	return tickets.StampEpicFields(mapPath, fields)
+	return epicstamp.StampEpicFields(mapPath, fields)
 }
 
 // mapCompletionFields are the frontmatter keys StampMapCompletion writes. The

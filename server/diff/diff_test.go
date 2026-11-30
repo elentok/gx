@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 const project = "proj"
@@ -53,7 +53,7 @@ func startStamped(t *testing.T, epics map[string]string, sha string) (*servertes
 	}
 	if sha != "" {
 		for name := range epics {
-			err := tickets.StampEpicFields(filepath.Join(store, project, name), map[string]any{
+			err := epicstamp.StampEpicFields(filepath.Join(store, project, name), map[string]any{
 				"merged_at": time.Now().UTC(), "range_base": sha, "range_tip": sha,
 			})
 			if err != nil {

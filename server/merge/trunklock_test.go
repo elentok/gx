@@ -14,7 +14,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
-	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 func TestTrunkLock_TwoEpicsFinishingTogetherMergeOneAndPauseTheOtherAsNonFF(t *testing.T) {
@@ -83,7 +83,7 @@ func TestTrunkLock_AlreadyMergedEpicDoesNoGitWorkAndNotifiesOnce(t *testing.T) {
 	f := newSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(f *schedFixture, p *servertest.Turn, id string) {
 		commitWork(t, p, id)
 		// A person merged the epic while its last ticket ran.
-		if err := tickets.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
+		if err := epicstamp.StampEpicFields(filepath.Join(f.Store, "proj", schedEpic), map[string]any{"merged_at": time.Now().UTC()}); err != nil {
 			t.Error(err)
 		}
 	}, chat)

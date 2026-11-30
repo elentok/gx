@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/git/history"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 )
 
 // BackfillEpicRange stamps range_base and range_tip on every merged loop epic
@@ -50,7 +51,7 @@ func backfillEpicRangeIn(dir string, rangeOf func(tickets.Epic) (*history.Commit
 		if r == nil {
 			continue
 		}
-		if err := tickets.StampEpicFieldsInner(epic.Path, map[string]any{"range_base": r.Base, "range_tip": r.Tip}); err != nil {
+		if err := epicstamp.StampEpicFieldsInner(epic.Path, map[string]any{"range_base": r.Base, "range_tip": r.Tip}); err != nil {
 			return changes, err
 		}
 		changes = append(changes, tickets.MigrationChange{
