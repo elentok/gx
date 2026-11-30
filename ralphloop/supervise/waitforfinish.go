@@ -772,8 +772,17 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 			if polled {
 				polled = false
 				acted, err := woken.Tick()
-				if err != nil || acted {
+				if err != nil {
 					return false, err
+				}
+				if acted {
+					// The next wait holds afresh, so nothing may stay logged as held.
+					for _, id := range hs.releaseAll() {
+						if err := p.LogGateEvent(events.BackgroundTaskGateReleased, sessionID, id, fmt.Sprintf("background task %s: a guard stopped the turn", id)); err != nil {
+							return false, err
+						}
+					}
+					return false, nil
 				}
 			}
 			interval = woken.Cap.PollInterval(interval)

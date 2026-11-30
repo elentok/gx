@@ -138,6 +138,8 @@ func TestWaitForFinish_BackgroundTaskHoldGuardsOnlyAWokenTurn(t *testing.T) {
 	}{
 		{"woken turn over the cap", "implement", woken, forkGuardTestAbove, "child tickets"},
 		{"woken turn over the smart zone", "research", woken, verifyCapTestZone + 1, "/compact"},
+		// The stop leaves the hold, so the gate watcher must not see it still held.
+		{"woken turn holding a task", "research", transcript.BackgroundTaskReading{AwaitingTurnEnd: true, Markers: outstanding}, verifyCapTestZone + 1, "/compact"},
 		{"outstanding task only", "implement", transcript.BackgroundTaskReading{Markers: outstanding}, verifyCapTestZone + 1, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -154,13 +156,17 @@ func TestWaitForFinish_BackgroundTaskHoldGuardsOnlyAWokenTurn(t *testing.T) {
 				func(d *deps.Deps) {
 					d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
 						if reads++; reads > heldReads {
-							return transcript.BackgroundTaskReading{}, nil
+							return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{{TaskID: "task-1", Status: transcript.BackgroundTaskResolved}}}, nil
 						}
 						return tc.held, nil
 					}
 				})
 			if got.Err != nil {
 				t.Fatal(got.Err)
+			}
+			held := countEvents(t, got.ScratchDir, eventsc.BackgroundTaskGateHeld)
+			if released := countEvents(t, got.ScratchDir, eventsc.BackgroundTaskGateReleased); released != held {
+				t.Errorf("gate held %d times, released %d times, want them paired", held, released)
 			}
 			prompts := r.Prompts("iter-19")
 			if tc.wantPrompt == "" {
