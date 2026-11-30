@@ -219,6 +219,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 	}
 	checkAnchors(t, gxOnlySkill, "## Catalog layout", "short title line", "sub-bullets", "120 characters", "`playwrightguard`")
 	checkAnchors(t, gxOnlySkill, "`landed()`", "`data-main-heading`")
+	checkAnchors(t, gxOnlySkill, "search `webui/e2e` for the old text", "update this list")
 }
 
 func TestPlaywrightE2esSkillIsWired(t *testing.T) {
@@ -277,9 +278,8 @@ func TestGxImplementTestRules(t *testing.T) {
 		"There is no exemption list",
 		"`gx check --full`",
 		"changed-file `gx check`",
-		"`rg` the e2e files",
+		"search the end-to-end tests for the old text",
 		"the `gx-only-e2es` skill",
-		"`gx brief -C webui playwright`",
 		"Every new test needs a red run",
 		"packages that import the changed package",
 		"Do not extend a shared test fixture",

@@ -259,9 +259,6 @@ heading. It lists the mock file, the states with their widths, the parts and the
 - Skipping the check is never a question to ask a person: "OK to finish without it?" has one
   answer, run it. Only a tool failure you cannot get past (after the MOCK-CHECK.md setup steps)
   justifies "When only a person can answer", and then you ask about that failure.
-- A state named under "Fixture-unrenderable states" in `webui/e2e/CATALOG.md` cannot be rendered by
-  design. It is not a tool failure and not a question: record it `unchecked` under `## Spec
-  deviations` and finish without asking. It does not block `finished`.
 - Fix each look difference. A difference kept on purpose goes under `## Spec deviations` (below),
   with the reason.
 - Not the gx repo (no `testutil/gxfixture`)? The fixture-based check cannot run, and that is not a
@@ -314,14 +311,10 @@ Use [gx-tdd](../gx-tdd/SKILL.md) where possible, at pre-agreed seams. Every decl
 real assertion; if one cannot be observed, pause the ticket with `gx tickets ask`, naming the seam, instead of finishing
 (see "When only a person can answer").
 
-**Changing a visible label (a menu item, a sidebar prefix, a button name): `rg` the e2e files for
-the old text.** Fix every match, update the "Routes and labels" list in `webui/e2e/CATALOG.md`, and
-run the flows that hit it with `gx brief -C webui playwright`. Stale locators otherwise surface many
-tickets later in code-review. Rules for the flows are in the `gx-only-e2es` skill.
-
-**Hand-running changed gx CLI code: use `go run . <cmd>`, not the installed `gx`.** The installed
-binary is older than the worktree and shows old behaviour. `gx check` and `gx brief` need no
-`go run`: inside a gx checkout they build it and run that build by themselves.
+**Changing a visible label (a menu item, a sidebar prefix, a button name): search the end-to-end
+tests for the old text.** Fix every match and run the tests that hit it. Stale locators otherwise
+surface many tickets later in code-review. In gx, the rules for the flows are in the `gx-only-e2es`
+skill.
 
 **Bug fixes: confirm red on the old code first (mutation check).** Write the regression test, run
 it against the unfixed code, and see it fail for the bug's reason (not a harness error or timeout).
@@ -357,17 +350,17 @@ Run Go tests with `gx brief go-test`, not raw `go test`. While iterating, always
 `-timeout 60s` and `-run <pattern>` to `gx brief go-test`, and run one package per call.
 
 Run `gx check --kind guards` after each batch of edits (seconds), and always after you add lines
-to a package near its `sizeguard` limit, or add a wait. It runs the size, sleep, env, old-word,
-Playwright and setstate guards. A `test` kind that `gx check` skipped with `guards failed` has run
-no tests, and the finish is refused: fix the guards first, then rerun. For guards that are red for a
-reason the ticket does not own, run `gx check --tests-on-red-guards`.
+to a package near its size limit, or add a wait. The project's `.ai/index.md` says which guards it
+runs. A `test` kind that `gx check` skipped with `guards failed` has run no tests, and the finish is
+refused: fix the guards first, then rerun. For guards that are red for a reason the ticket does not
+own, run `gx check --tests-on-red-guards`.
 
 Before every commit, and before `--iteration-status finished`, run `gx check` once (changed files).
 It is the only package-wide run. Run it in the foreground, unpiped: no `tail`, no background.
 Set the shell call's time limit to 600000 ms (see the Tool names table in
-[gx-local-tracker](../gx-local-tracker.md)): the default 120s moves it to the background. The `./server` tests alone
-take about 4 minutes. Iterate with `gx brief go-test -run <Test>`, then run `gx check` once at the
-end. Do not run the package separately first. If the call still moves to the background, follow
+[gx-local-tracker](../gx-local-tracker.md)): the default 120s moves it to the background.
+Iterate with `gx brief go-test -run <Test>`, then run `gx check` once at the
+end. Do not run a slow package separately first. If the call still moves to the background, follow
 [A check that outlasts the shell limit](../gx-local-tracker.md#a-check-that-outlasts-the-shell-limit).
 
 A ticket finishes only after a green `gx check`, or with
@@ -376,7 +369,7 @@ follow-up per failing test.
 Committing after a failed run and re-running `gx check` prints a skip (exit 3), which does not clear
 the failure: the finish gate still sees the failed run.
 
-When the failures were already red before you started (a sibling ticket pushed `sizeguard` over a
+When the failures were already red before you started (a sibling ticket pushed a size guard over its
 limit, a test family red on the base), do not rebuild a baseline worktree to prove it and do not
 file one follow-up per test. File one follow-up for the family (or find the open one, which the
 refusal message names; file through [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`, here

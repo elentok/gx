@@ -52,7 +52,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
 		{"implement failure log", "gx-implement/SKILL.md", []string{"`gx brief failures <log> <test>`", "`guards.log`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
-		{"implement go run", "gx-implement/SKILL.md", []string{"go run ."}},
+		{"index go run", "../.ai/index.md", []string{"`go run . <cmd>`"}},
+		{"index guard list", "../.ai/index.md", []string{"size, sleep, env, old-word, Playwright and setstate guards"}},
+		{"index server check time", "../.ai/index.md", []string{"`./server` tests alone take about 4 minutes"}},
+		{"index webui typecheck", "../.ai/index.md", []string{"no `typecheck` pnpm script"}},
 		{"to-tickets go run", "gx-to-tickets/SKILL.md", []string{"go run ."}},
 		{"to-tickets no live server", "gx-to-tickets/SKILL.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
 		{"fix tickets no live server", "gx-to-tickets/fix-tickets.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
@@ -306,6 +309,9 @@ func TestCheckRulesAbsences(t *testing.T) {
 		unwant []string
 	}{
 		{"implement", "gx-implement/SKILL.md", []string{"whole package once at the end", "gofmt -l", "with `rg` for the details"}},
+		{"implement gx-only rules", "gx-implement/SKILL.md", []string{
+			"Fixture-unrenderable", "CATALOG.md", "sizeguard", "./server", "go run .", "setstate", "-C webui playwright",
+		}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{"each call is a turn", "one failed edit makes the rest of the batch fail"}},
 		{"to-tickets stamp and seams", "gx-to-tickets/SKILL.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
 		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"CLI commands the ticket quotes", "go test -list"}},

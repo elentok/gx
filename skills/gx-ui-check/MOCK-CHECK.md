@@ -107,6 +107,12 @@ steps below cannot work. That is not a tool failure and not a question for a per
    tiny or do not decode, whose part names differ, or whose mock selector names no part or state. Fix
    each reported line (a state you did not see becomes `unchecked`) before you report.
 
+## Fixture-unrenderable states
+
+A state named under "Fixture-unrenderable states" in `webui/e2e/CATALOG.md` cannot be rendered by
+design. It is not a tool failure and not a question. In an implement ticket, record it `unchecked`
+under `## Spec deviations` and finish without asking. It does not block `finished`.
+
 ## What wins
 
 - The mock wins on layout, spacing, sizes, colours and type.

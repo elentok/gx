@@ -357,7 +357,7 @@ still open. It works for every ticket type. Do not write `--iteration-status ask
 or put the question in a body section. `gx tickets set --status open` and
 `--iteration-status asking` refuse without a matching open question, and name the verb to use.
 
-With the server down, `ask` refuses with `server-not-running`: retry after a minute, do not end your turn.
+Server down? `ask` refuses with `server-not-running`. Retry `ask` after a minute and do not end your turn.
 
 This is **not a fork**: the same ticket resumes. Do not re-ask what the log already answers.
 One answer has to be enough.

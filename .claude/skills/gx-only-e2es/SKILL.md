@@ -75,6 +75,10 @@ Search for a number or title to get the short line, then add `rg -A` for the det
 
 `webui/e2e/CATALOG.md` has a "Routes and labels" list. Check it before you guess a route or a label.
 
+When you change a visible label (a menu item, a sidebar prefix, a button name), search `webui/e2e`
+for the old text. Fix every match, update this list, and run the flows that hit it with
+`gx brief -C webui playwright <file> <flow numbers>`.
+
 ## Faking the platform
 
 `isMac()` in `webui/src/platform.ts` reads `navigator.userAgentData.platform` first and

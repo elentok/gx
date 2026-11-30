@@ -412,7 +412,7 @@ Each item gives the route, its page and the page's main labels.
 ## Fixture-unrenderable states
 
 These states cannot be screenshotted by design, so a ticket's `## Mock check` never lists them
-(gx-to-tickets reads this list, and gx-implement treats a state named here as `unchecked`, not a tool failure):
+(gx-to-tickets reads this list, and the mock check treats a state named here as `unchecked`, not a tool failure):
 
 - `dev-mode` `running`: Vite's page is the fake's (`vitefake`), which has no gx UI.
 

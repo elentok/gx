@@ -143,7 +143,8 @@ A new config key must reach the settings page or be excluded with a reason:
   the first assertion and the log path, and the guard hook refuses `gx brief ... | tail`.
 - `server/` is the slowest package. Run it only when you touched `server/` or
   `server/servertest/`, and scope it with `-run` while iterating. A plain `go test ./server` runs
-  the tests in parallel and takes about 2 minutes.
+  the tests in parallel and takes about 2 minutes. In `gx check`, the `./server` tests alone take
+  about 4 minutes.
 - To time a package against a base ref (a verify story, a speed ticket), run
   `scripts/timing.sh ./server/ <base-ref>`. Do not build the runs or the load by hand. It takes
   several full runs, so start it with `run_in_background`.
@@ -227,7 +228,8 @@ declarations into a new file in the same package (for example `server/sessionsta
 `server/sessions.go`). Moves only: don't change behaviour in the same commit.
 
 `sizeguard` (a test-only package) fails when a limit is passed; never raise a limit. Run
-`gx check --kind guards` (seconds) after adding lines or waits to see it, with the other guards. A per-file or
+`gx check --kind guards` (seconds) after adding lines or waits. It runs the
+size, sleep, env, old-word, Playwright and setstate guards. A per-file or
 per-type breach is fixed by splitting. The package measures (files, source lines, test lines, `Test`
 funcs) are totals over the whole directory, so splitting a file cannot lower them (a new file adds
 header lines): trim tests or move code to another package. Take the fix from sizeguard's line
