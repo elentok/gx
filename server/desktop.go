@@ -99,7 +99,7 @@ func preflight(s *Server, name, kind string, system bool) string {
 	case !ch.Allows(kind, system):
 		return notify.OutcomeUnchecked
 	}
-	if state, err := notify.LoadNotificationState(s.cfg.Chat.GateStatePath); err == nil && state.Transports[name].ChannelTripped(time.Now(), s.cfg.ChannelBreakerClear) {
+	if state, err := notify.LoadNotificationState(s.cfg.Chat.GateStatePath); err == nil && state.Transports[name].ChannelTripped(s.breakerNow(), s.cfg.ChannelBreakerClear) {
 		return notify.OutcomeTripped
 	}
 	return notify.OutcomeSent
@@ -109,13 +109,20 @@ func preflight(s *Server, name, kind string, system bool) string {
 // last gate. It runs notice on the call that trips the breaker (that call is
 // dropped too) and send when the attempt goes out.
 func capped(s *Server, channel string, notice, send func()) {
-	ok, trip := notify.ChannelCap(s.cfg.Chat.GateStatePath, channel, time.Now(), s.cfg.ChannelBreakerClear)
+	ok, trip := notify.ChannelCap(s.cfg.Chat.GateStatePath, channel, s.breakerNow(), s.cfg.ChannelBreakerClear)
 	if trip {
 		notice()
 	}
 	if ok {
 		send()
 	}
+}
+
+func (s *Server) breakerNow() time.Time {
+	if s.cfg.ChannelBreakerNow != nil {
+		return s.cfg.ChannelBreakerNow()
+	}
+	return time.Now()
 }
 
 func breakerNotice(s *Server, channel string) string {

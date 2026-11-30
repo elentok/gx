@@ -630,7 +630,15 @@ func TestChannelBreaker_RestPeriodAndUncheckedKindAddNoAttempt(t *testing.T) {
 func TestChannelBreaker_ClearsWithTheShortKnob(t *testing.T) {
 	t.Parallel()
 	const clear = 300 * time.Millisecond
-	r := newBreakerRig(t, noonClock, func(c *Config) { c.ChannelBreakerClear = clear })
+	// The breaker clock only moves when the test moves it, so load cannot clear
+	// the breaker. It is atomic because the server may read it from a goroutine.
+	start := time.Now()
+	var elapsed atomic.Int64
+	advance := func(d time.Duration) { elapsed.Add(int64(d)) }
+	r := newBreakerRig(t, noonClock, func(c *Config) {
+		c.ChannelBreakerClear = clear
+		c.ChannelBreakerNow = func() time.Time { return start.Add(time.Duration(elapsed.Load())) }
+	})
 	for i := range 22 {
 		r.desktop(i)
 	}
@@ -639,13 +647,19 @@ func TestChannelBreaker_ClearsWithTheShortKnob(t *testing.T) {
 	}
 	// Attempts while tripped keep it tripped past one clear window.
 	for i := range 4 {
-		<-time.After(clear * 2 / 3)
+		advance(clear * 2 / 3)
 		r.desktop(100 + i)
 	}
 	if got := r.banners.n.Load(); got != 21 {
 		t.Fatalf("banners = %d while tripped, want 21", got)
 	}
-	<-time.After(clear + 50*time.Millisecond)
+	if got := preflight(r.s, notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeTripped {
+		t.Fatalf("preflight = %q while tripped, want %q", got, notify.OutcomeTripped)
+	}
+	advance(clear)
+	if got := preflight(r.s, notify.ChannelDesktop, notifykind.BudgetAndUsage, false); got != notify.OutcomeSent {
+		t.Fatalf("preflight = %q after the quiet window, want %q", got, notify.OutcomeSent)
+	}
 	r.desktop(200)
 	if got := r.banners.n.Load(); got != 22 {
 		t.Fatalf("banners = %d after the quiet window, want 22", got)

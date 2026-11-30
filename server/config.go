@@ -280,6 +280,9 @@ type Config struct {
 	// ChannelBreakerClear is how long a Desktop, Web toast or Push channel
 	// must see no attempt before its tripped breaker clears; zero means 5 minutes.
 	ChannelBreakerClear time.Duration
+	// ChannelBreakerNow is the breaker's clock; nil means time.Now. It must be
+	// safe for concurrent calls. Tests move it instead of waiting.
+	ChannelBreakerNow func() time.Time
 	// PushAllowHTTPEndpoints is a test seam: the subscription check accepts an
 	// http: endpoint, for the fixture's loopback push service. gxfixture sets it
 	// through GX_PUSH_ALLOW_HTTP_ENDPOINTS; false for every user.
