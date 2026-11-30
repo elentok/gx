@@ -3,7 +3,8 @@
 **Web UI: format with `pnpm --dir webui format <files>` (Biome), paths relative to `webui`. Never
 run prettier or `npx`.**
 
-Web UI: name test-only helpers `*.testutil.ts(x)` (e.g. `diff/renderDiff.testutil.tsx`), never plain `.ts` beside production code.
+Web UI: name test-only helpers `*.testutil.ts(x)` (e.g. `diff/renderDiff.testutil.tsx`),
+never plain `.ts` beside production code.
 
 ## Reading files
 
@@ -233,8 +234,10 @@ Before adding or changing a text box (an input or textarea a person types in), r
 
 Web checks:
 
-- Type-check with `gx brief -C webui tsc`, not a hand-built `pnpm exec tsc ... | tail`. The webui has no `typecheck` pnpm script.
-- The web UI formats with Biome (`webui/biome.jsonc`: no semicolons, double quotes, width 100). `pnpm --dir webui run lint` runs the linter.
+- Type-check with `gx brief -C webui tsc`, not a hand-built `pnpm exec tsc ... | tail`.
+  The webui has no `typecheck` pnpm script.
+- The web UI formats with Biome (`webui/biome.jsonc`: no semicolons, double quotes, width 100).
+  `pnpm --dir webui run lint` runs the linter.
   `gx check` runs `gx brief -C webui biome`, which fails on any finding, infos included.
   Run `pnpm --dir webui format <files>`, with paths relative to `webui`. `gx check --kind format`
   does the same. Never run prettier or npx.
@@ -263,6 +266,7 @@ Web checks:
 - Whenever possible prefer the LSP tool over grepping, see [gx-gopls](../skills/gx-gopls/SKILL.md)
 - Run Go tests per package (`go test ./<pkg>/...`), never `go test ./...`: the whole repo is slow
   and loud, and has caused context blowups. Never add `-v`.
-- Transient feedback uses `ui/notify` (not `m.statusMsg`): emit `notify.Info/Success/Warning/Error/Progress()` as `tea.Cmd`
+- Transient feedback uses `ui/notify` (not `m.statusMsg`):
+  emit `notify.Info/Success/Warning/Error/Progress()` as `tea.Cmd`
 - Avoid creating `New()` functions and prefer more descriptive functions, e.g.
   `log.NewModel()`, `keys.NewManager()`, ...
