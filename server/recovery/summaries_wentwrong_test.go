@@ -2,6 +2,27 @@ package recovery
 
 import "testing"
 
+func TestGxDid_Wording(t *testing.T) {
+	tests := []struct {
+		name string
+		c    gxCounts
+		want string
+	}{
+		{"none", gxCounts{}, "launched the agent and settled the run"},
+		{"all one", gxCounts{resends: 1, nudges: 1, relaunches: 1, holders: 1},
+			"1 prompt resend, 1 nudge, 1 relaunch, 1 holder re-adoption or closure"},
+		{"all two", gxCounts{resends: 2, nudges: 2, relaunches: 2, holders: 2},
+			"2 prompt resends, 2 nudges, 2 relaunches, 2 holder re-adoptions or closures"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := gxDid(tt.c); got != tt.want {
+				t.Errorf("gxDid = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestGxWentWrong_Wording(t *testing.T) {
 	tests := []struct {
 		name string

@@ -115,6 +115,7 @@ var allowed = map[string]allowance{
 	"config/agents_test.go":                                  allow("tests the resume-on-start alias", "resumeonstart"),
 	"testutil/gxfixture/deadsessions_test.go":                allow("starts a server with the resume-on-start alias", "resumeonstart"),
 	"events/legacy_test.go":                                  allow("tests the legacy event reader", "park", "needsanswer", "needsrepair", "land", "reset"),
+	"server/recovery/summaries_load_test.go":                 allow("counts a legacy start-over run-log line", "reset"),
 	"ralphloop/ticketops/claim_test.go":                      allow("tests demoting the legacy Needs Answer and Needs Repair sections", "park", "needsanswer", "needsrepair"),
 	"ralphloop/ticketops/resumeticket_test.go":               allow("tests demoting the legacy Needs Repair section", "needsrepair"),
 	"tickets/loader_test.go":                                 allow("loads legacy statuses, park_kind and headings", "land", "needsanswer", "needsrepair"),

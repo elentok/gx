@@ -149,7 +149,7 @@ func TestFinish_NoAgentSummaryStillFinishesAndGxWritesItsEntry(t *testing.T) {
 	if len(got) != 1 || got[0].Label != "gx" {
 		t.Fatalf("summaries = %+v, want one gx entry", got)
 	}
-	for _, want := range []string{"2 prompt resends", "1 relaunches"} {
+	for _, want := range []string{"2 prompt resends", "1 relaunch"} {
 		if !strings.Contains(got[0].Did, want) {
 			t.Errorf("gx entry did %q lacks %q", got[0].Did, want)
 		}

@@ -40,8 +40,8 @@ func SummariesNote(t tickets.Ticket) string {
 }
 
 // RecordGxSummary appends gx's own entry to the ticket's Iteration summaries:
-// what gx did since its previous entry, read from the epic's run log, and a
-// context overrun measured from the session transcript (homes and cwd locate
+// what gx did since its previous entry (see countGxEvents), read from the
+// epic's run log, and a context overrun measured from the session transcript (homes and cwd locate
 // it). It never fails an iteration, so the caller may ignore the error.
 func RecordGxSummary(scratchDir string, addr tickets.Address, ticketPath string, homes metrics.SessionHomes, cwd, sessionID string, now time.Time) error {
 	evs, _, err := runlog.ReadEvents(scratchDir, addr.Epic)
@@ -83,6 +83,8 @@ type gxCounts struct {
 	launchFailures, escalations, finishBlocks, refreshes, retries int
 }
 
+// countGxEvents counts the events of ticket id after since and after its latest
+// start-over. evs is in run-log order, so a start-over drops what came before.
 func countGxEvents(evs []runlog.Event, id string, since time.Time) gxCounts {
 	var c gxCounts
 	for _, ev := range evs {
@@ -90,6 +92,8 @@ func countGxEvents(evs []runlog.Event, id string, since time.Time) gxCounts {
 			continue
 		}
 		switch events.Type(ev.Type) {
+		case events.TicketStartedOver:
+			c = gxCounts{}
 		case events.PromptNudged:
 			c.resends++
 		case events.Nudged, events.StallNudged:
@@ -118,16 +122,21 @@ func countGxEvents(evs []runlog.Event, id string, since time.Time) gxCounts {
 }
 
 type countPart struct {
-	n    int
-	what string
+	n         int
+	one, many string
 }
 
 func joinCounts(parts []countPart, none string) string {
 	var out []string
 	for _, p := range parts {
-		if p.n > 0 {
-			out = append(out, fmt.Sprintf("%d %s", p.n, p.what))
+		if p.n <= 0 {
+			continue
 		}
+		what := p.many
+		if p.n == 1 {
+			what = p.one
+		}
+		out = append(out, fmt.Sprintf("%d %s", p.n, what))
 	}
 	if len(out) == 0 {
 		return none
@@ -135,20 +144,19 @@ func joinCounts(parts []countPart, none string) string {
 	return strings.Join(out, ", ")
 }
 
-// gxDid describes the gx actions logged for ticket id after since.
+// gxDid describes the gx actions counted in c.
 func gxDid(c gxCounts) string {
 	return joinCounts([]countPart{
-		{c.resends, "prompt resends"}, {c.nudges, "nudges"}, {c.relaunches, "relaunches"}, {c.holders, "holder re-adoptions or closures"},
+		{c.resends, "prompt resend", "prompt resends"},
+		{c.nudges, "nudge", "nudges"},
+		{c.relaunches, "relaunch", "relaunches"},
+		{c.holders, "holder re-adoption or closure", "holder re-adoptions or closures"},
 	}, "launched the agent and settled the run")
 }
 
-// gxWentWrong lists how often gx had to step in; the singular forms differ
-// from the plural only where the count is one.
+// gxWentWrong lists how often gx had to step in.
 func gxWentWrong(c gxCounts) string {
-	rows := []struct {
-		n         int
-		one, many string
-	}{
+	return joinCounts([]countPart{
 		{c.resends, "prompt resend", "prompt resends"},
 		{c.relaunches, "relaunch", "relaunches"},
 		{c.launchFailures, "launch failure", "launch failures"},
@@ -156,16 +164,7 @@ func gxWentWrong(c gxCounts) string {
 		{c.finishBlocks, "finish block", "finish blocks"},
 		{c.refreshes, "skill refresh", "skill refreshes"},
 		{c.retries, "skill retry", "skill retries"},
-	}
-	parts := make([]countPart, len(rows))
-	for i, r := range rows {
-		what := r.many
-		if r.n == 1 {
-			what = r.one
-		}
-		parts[i] = countPart{r.n, what}
-	}
-	return joinCounts(parts, noneRecorded)
+	}, noneRecorded)
 }
 
 const noneRecorded = "none recorded"
