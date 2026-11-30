@@ -1,5 +1,6 @@
-import { Portal, Tooltip } from "@chakra-ui/react"
+import { Tooltip } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
+import { TipContent } from "./TipContent"
 
 export interface TipTriggerProps {
   onClick: () => void
@@ -46,23 +47,7 @@ export function TipPopup({ content, children }: Props) {
           onBlur: () => setOpen(false),
         })}
       </Tooltip.Trigger>
-      <Portal>
-        <Tooltip.Positioner>
-          <Tooltip.Content
-            bg="surface.raised"
-            color="text"
-            borderWidth="1px"
-            borderColor="border"
-            borderRadius="box"
-            px="2"
-            py="1"
-            fontSize="xs"
-            maxW="64"
-          >
-            {content}
-          </Tooltip.Content>
-        </Tooltip.Positioner>
-      </Portal>
+      <TipContent>{content}</TipContent>
     </Tooltip.Root>
   )
 }

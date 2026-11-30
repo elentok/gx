@@ -1,5 +1,6 @@
-import { Portal, Tooltip } from "@chakra-ui/react"
+import { Tooltip } from "@chakra-ui/react"
 import type { ReactNode } from "react"
+import { TipContent } from "../ui/info-tip/TipContent"
 import { useShell } from "./ShellContext"
 
 /**
@@ -12,22 +13,7 @@ export function HeaderTooltip({ content, children }: { content: string; children
   return (
     <Tooltip.Root disabled={closed} lazyMount unmountOnExit>
       <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
-      <Portal>
-        <Tooltip.Positioner>
-          <Tooltip.Content
-            bg="surface.raised"
-            color="text"
-            borderWidth="1px"
-            borderColor="border"
-            borderRadius="control"
-            px="2"
-            py="1"
-            fontSize="xs"
-          >
-            {content}
-          </Tooltip.Content>
-        </Tooltip.Positioner>
-      </Portal>
+      <TipContent>{content}</TipContent>
     </Tooltip.Root>
   )
 }
