@@ -60,6 +60,18 @@ server write). The OS service manager is shared, so leave out service commands (
 stop, restart) even with the fixture env; tests cover them. Scenarios and exported variables are in
 `skills/gx-ui-check/SKILL.md`.
 
+### Measuring real agents
+
+Do not rebuild the setup by hand:
+
+- `eval "$(scripts/scratch-server.sh start <dir>)"` builds this checkout and runs it as an isolated
+  server (temporary `HOME`, state, data and `CODEX_HOME`). Run it from the folder the agents work
+  in, which Codex then trusts. Use a short empty `<dir>`. End your agent sessions, then
+  `scripts/scratch-server.sh stop <dir>`.
+- `scripts/watch-changes.sh [-i <seconds>] [-d <seconds>] -- <command>` prints an
+  epoch-millisecond line each time the command's output changes.
+- `gx agents screen <session> --trim --tail <N>` prints the last N non-blank rows.
+
 ### Domain docs
 
 Single-context: `GLOSSARY.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.

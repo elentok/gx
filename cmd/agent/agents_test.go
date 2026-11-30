@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -221,12 +223,67 @@ func TestAgentsScreen_JSON(t *testing.T) {
 		t.Fatalf("create = %+v, %v", res, err)
 	}
 	var out bytes.Buffer
-	if err := runAgentsSessionScreen(ctx, h.Client, &out, true, res.Session.ID); err != nil {
+	if err := runAgentsSessionScreen(ctx, h.Client, &out, true, screenFilter{}, res.Session.ID); err != nil {
 		t.Fatal(err)
 	}
 	var screen wire.SessionScreenResponse
 	if err := json.Unmarshal(out.Bytes(), &screen); err != nil || screen.Rows == nil {
 		t.Errorf("screen output %q: rows %v, %v; want a rows array", out.String(), screen.Rows, err)
+	}
+}
+
+func TestAgentsScreenCmd_TrimAndTail(t *testing.T) {
+	t.Parallel()
+	sock := filepath.Join(cmdtest.ShortTempDir(t), "a.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []string{"one", "", "two", "  \t ", "three", ""}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode(wire.SessionScreenResponse{Rows: rows})
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+
+	run := func(args ...string) (string, error) {
+		dial := func() (*apiclient.Client, error) { return apiclient.New(sock), nil }
+		cmd := newAgentsScreenCmd(Deps{Env: cmdbase.Env{NewClient: dial}})
+		var out bytes.Buffer
+		cmd.SetOut(&out)
+		cmd.SetErr(io.Discard)
+		cmd.SetArgs(append([]string{"s1"}, args...))
+		err := cmd.Execute()
+		return out.String(), err
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want []string
+	}{
+		{"neither", nil, rows},
+		{"trim", []string{"--trim"}, []string{"one", "two", "three"}},
+		{"tail", []string{"--tail", "3"}, []string{"  \t ", "three", ""}},
+		{"both", []string{"--trim", "--tail", "2"}, []string{"two", "three"}},
+		{"tail beyond the rows", []string{"--tail", "20"}, rows},
+		{"tail zero", []string{"--tail", "0"}, rows},
+	} {
+		text, err := run(tc.args...)
+		if want := strings.Join(tc.want, "\n") + "\n"; err != nil || text != want {
+			t.Errorf("%s: text = %q, %v; want %q", tc.name, text, err, want)
+		}
+		raw, err := run(append(tc.args, "--json")...)
+		if err != nil {
+			t.Errorf("%s: --json: %v", tc.name, err)
+			continue
+		}
+		var screen wire.SessionScreenResponse
+		if err := json.Unmarshal([]byte(raw), &screen); err != nil || !slices.Equal(screen.Rows, tc.want) {
+			t.Errorf("%s: json rows = %q, %v; want %q", tc.name, screen.Rows, err, tc.want)
+		}
+	}
+	if _, err := run("--tail", "-1"); err == nil || !strings.Contains(err.Error(), "--tail") {
+		t.Errorf("--tail -1 = %v, want a refusal naming --tail", err)
 	}
 }
 

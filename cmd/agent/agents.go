@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -750,27 +751,50 @@ func chatLine(m wire.SessionChatMessage) string {
 
 func newAgentsScreenCmd(d Deps) *cobra.Command {
 	var jsonOut bool
+	var filter screenFilter
 	cmd := &cobra.Command{
 		Use:   "screen <session>",
 		Short: "show a session's screen as plain text rows",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
+			if filter.tail < 0 {
+				return fmt.Errorf("--tail must be 0 or more, got %d", filter.tail)
+			}
 			cl, err := d.Dial()()
 			if err != nil {
 				return err
 			}
-			return runAgentsSessionScreen(c.Context(), cl, c.OutOrStdout(), jsonOut, args[0])
+			return runAgentsSessionScreen(c.Context(), cl, c.OutOrStdout(), jsonOut, filter, args[0])
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
+	cmd.Flags().BoolVar(&filter.trim, "trim", false, "drop blank rows")
+	cmd.Flags().IntVar(&filter.tail, "tail", 0, "keep the last N rows, counted after --trim (0 keeps all)")
 	return cmd
 }
 
-func runAgentsSessionScreen(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, id string) error {
+// screenFilter narrows the rows `agents screen` prints.
+type screenFilter struct {
+	trim bool
+	tail int
+}
+
+func (f screenFilter) apply(rows []string) []string {
+	if f.trim {
+		rows = slices.DeleteFunc(rows, func(row string) bool { return strings.TrimSpace(row) == "" })
+	}
+	if f.tail > 0 && len(rows) > f.tail {
+		rows = rows[len(rows)-f.tail:]
+	}
+	return rows
+}
+
+func runAgentsSessionScreen(ctx context.Context, cl *apiclient.Client, w io.Writer, jsonOut bool, filter screenFilter, id string) error {
 	screen, err := cl.Sessions.Screen(ctxOrBackground(ctx), id)
 	if err != nil {
 		return fmt.Errorf("server read failed (is `gx server` running?): %w", err)
 	}
+	screen.Rows = filter.apply(screen.Rows)
 	if jsonOut {
 		return cmdbase.EncodeProvenance(w, screen, cmdbase.ViaServer, cmdbase.CallerActor(os.Getwd))
 	}
