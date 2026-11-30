@@ -118,7 +118,7 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 	label := ticketref.TicketLabel(path)
 	if failing == nil {
-		return fmt.Errorf("%s: no passing `gx check` run for the current tree of %s%s; run `gx check` and fix it, or file follow-ups for flakes and pre-existing failures and finish with --check-failures <follow-up addrs>", label, branch, staleRunHint(recs0, branch))
+		return fmt.Errorf("%s: no passing `gx check` run for the current tree of %s%s; run `gx check` first (--check-failures and --known-failures only waive the failures of a recorded failed run)", label, branch, staleRunHint(recs0, branch))
 	}
 
 	// Tests already red on the base are waived: a ticket claimed on a red tree

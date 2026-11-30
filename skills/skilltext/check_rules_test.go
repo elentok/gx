@@ -38,7 +38,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"bump marks release runs", "gx-bump/SKILL.md", []string{"GX_CHECK_ORIGIN=release"}},
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
 		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`"}},
-		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "a file the ticket touched or a count it raised"}},
+		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
 		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
 		{"implement go run", "gx-implement/SKILL.md", []string{"go run ."}},

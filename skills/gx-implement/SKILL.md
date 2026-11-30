@@ -354,7 +354,8 @@ refusal message names; file through [gx-follow-up](../gx-follow-up/SKILL.md), `u
 and for `--check-failures`) and finish with `--iteration-status finished --known-failures <addr>`;
 `--check-failures` is for one follow-up per failing test of your own run. Both flags check that the
 follow-ups name every failing test (full name or the subtest's parent) in their title or `## Problem`
-section; a placeholder or unrelated address is refused.
+section; a placeholder or unrelated address is refused. Both flags need a recorded failed run of the
+current tree: they cannot replace running `gx check`.
 
 The paragraphs above and below do not cover a failure in a file the ticket touched or a count it
 raised: fix, fork or block, as [the failing-tests rule](../gx-failing-tests.md) says.

@@ -131,11 +131,21 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 	t.Run("commit with no record is refused", func(t *testing.T) {
 		f := newFinishFixture(t)
 		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
-		err := f.finish(t)
-		if err == nil || !strings.Contains(err.Error(), "gx check") || !strings.Contains(err.Error(), "--check-failures") {
-			t.Fatalf("err = %v, want a refusal naming gx check and --check-failures", err)
+		for _, extra := range [][]string{nil, {"--check-failures=02"}} {
+			err := f.finish(t, extra...)
+			if err == nil {
+				t.Fatalf("%v: want a refusal", extra)
+			}
+			for _, want := range []string{"run `gx check` first", "--check-failures", "--known-failures", "recorded failed run"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%v: err = %v, want it to contain %q", extra, err, want)
+				}
+			}
+			if strings.Contains(err.Error(), "file follow-ups") {
+				t.Errorf("%v: err = %v, must not offer filing follow-ups", extra, err)
+			}
+			f.assertUnwritten(t)
 		}
-		f.assertUnwritten(t)
 	})
 
 	t.Run("passing run is accepted, also after committing", func(t *testing.T) {
