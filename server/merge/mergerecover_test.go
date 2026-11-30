@@ -7,10 +7,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/events"
 	rlmerge "github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server"
@@ -116,6 +119,81 @@ func TestMergeRecovery_OrphanLockForAnUnmergedTicketRollsBackTheHalfPick(t *test
 	}
 	if _, err := os.Stat(filepath.Join(lockDir, "land.lock")); !os.IsNotExist(err) {
 		t.Errorf("merge lock still there: %v", err)
+	}
+}
+
+// conflictedMerge is a crashed merge of ticket 01 that had handed its conflict
+// to a resolver: the pick is in progress in feature and child 01a is claimed.
+type conflictedMerge struct {
+	h                       *servertest.Harness
+	store, feature          string
+	ticketPath, childTicket string
+}
+
+// startConflictedMerge stages it. Ticket 01's run stays saved, with a live agent
+// that reported finished, so the restarted server merges it again.
+func startConflictedMerge(t *testing.T) conflictedMerge {
+	t.Helper()
+	h, store, repo, _ := startCrashedMerge(t)
+	wt, ticketPath := h.LeavePtyRun(t, store, repo, servertest.EpicA01, true, func(wtPath string) {
+		testutil.WriteFile(t, wtPath, "agent.txt", "work")
+		testutil.CommitAll(t, wtPath, "agent work")
+	})
+	if err := schema.UpdateTicket(ticketPath, func(tk *schema.Ticket) { tk.IterationStatus = schema.IterationStatusFinished }); err != nil {
+		t.Fatal(err)
+	}
+	feature := filepath.Join(filepath.Dir(wt), "epic-a")
+	testutil.WriteFile(t, feature, "agent.txt", "conflicting")
+	testutil.CommitAll(t, feature, "conflict")
+	head, err := exec.Command("git", "-C", feature, "rev-parse", "HEAD").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := exec.Command("git", "-C", feature, "cherry-pick", worktree.IterationBranch("epic-a", "01")).Run(); err == nil {
+		t.Fatal("the cherry-pick did not conflict")
+	}
+	hit := runlog.Event{Type: string(events.ConflictHit), Ticket: "01", SHA: strings.TrimSpace(string(head))}
+	if err := runlog.AppendEvent(filepath.Join(store, "proj"), "epic-a", hit); err != nil {
+		t.Fatal(err)
+	}
+	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01a", "conflict-resolution", servertest.TicketOpts{
+		Type: string(schema.TypeConflictResolution), Parent: "01", Status: string(schema.StatusClaimed),
+	})
+	child := filepath.Join(store, "proj", "epic-a", "issues", "01a-conflict-resolution.md")
+	return conflictedMerge{h: h, store: store, feature: feature, ticketPath: ticketPath, childTicket: child}
+}
+
+func parseTicket(t *testing.T, path string) schema.Ticket {
+	t.Helper()
+	tk, err := schema.ParseTicket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk
+}
+
+func TestMergeRecovery_ResolvedPickIsMergedOnceAfterRestart(t *testing.T) {
+	t.Parallel()
+	m := startConflictedMerge(t)
+	// The resolver finished and exited while the server was down.
+	testutil.WriteFile(t, m.feature, "agent.txt", "resolved")
+	servertest.RunGitIn(t, m.feature, "add", "agent.txt")
+	servertest.RunGitIn(t, m.feature, "-c", "core.editor=true", "cherry-pick", "--continue")
+
+	restartAndSettle(t, m.h, wire.EventTicketDone)
+
+	if tk := parseTicket(t, m.ticketPath); tk.Status != schema.StatusDone {
+		t.Errorf("parent status = %q, want done", tk.Status)
+	}
+	if tk := parseTicket(t, m.childTicket); tk.Status != schema.StatusDone {
+		t.Errorf("child status = %q, want done", tk.Status)
+	}
+	if got, err := filepath.Glob(filepath.Join(filepath.Dir(m.childTicket), "*.md")); err != nil || len(got) != 2 {
+		t.Errorf("tickets = %v, err = %v, want the parent and one child", got, err)
+	}
+	out, err := exec.Command("git", "-C", m.feature, "log", "--format=%s").Output()
+	if n := strings.Count(string(out), "agent work"); err != nil || n != 1 {
+		t.Errorf("agent work commits = %d, err = %v, want 1\n%s", n, err, out)
 	}
 }
 

@@ -117,6 +117,18 @@ func (h *Harness) LeaveRecordedRun(t *testing.T, store, repo string, tg Target, 
 	})
 }
 
+// StartPtyAgent starts a live agent on project's pty runner, as an earlier
+// server's launch would have. Starts does not count it.
+func (h *Harness) StartPtyAgent(t *testing.T, project string, opts agentrunner.StartOptions) agentrunner.Session {
+	t.Helper()
+	// The embedded Pty is what keeps the launch out of Starts.
+	session, err := h.cfg.RunnerFor("pty", project).(*ptyRunner).Pty.Start(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return session
+}
+
 // LeavePtyRun stages a leftover iteration of tg on the pty runner. The next
 // Restart reclaims it.
 //
@@ -130,14 +142,9 @@ func (h *Harness) LeavePtyRun(t *testing.T, store, repo string, tg Target, live 
 		label, _, _ := worktree.IterationIdentity(tg.Epic, r.Ticket.Identifier, "")
 		session := agentrunner.Session{Label: label, ID: label, SessionID: "dead-session"}
 		if live {
-			var err error
-			// The embedded Pty, so the staged launch is not counted by Starts.
-			session, err = h.cfg.RunnerFor("pty", tg.Project).(*ptyRunner).Pty.Start(agentrunner.StartOptions{
+			session = h.StartPtyAgent(t, tg.Project, agentrunner.StartOptions{
 				Label: label, Epic: tg.Epic, Cwd: wt.Path, Kind: agentrunner.Kind("claude"),
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
 		} else {
 			dir := filepath.Join(nativerunner.AgentsRoot(h.StateDir, tg.Project), label)
 			if err := os.MkdirAll(dir, 0o755); err != nil {
