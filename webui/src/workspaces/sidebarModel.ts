@@ -23,7 +23,22 @@ import {
 } from "../generated/server"
 import { isActionable, isUnread, stateLabel } from "../agents/rules"
 import { RING_KIND, isLive, ringArc, ringProgress } from "../epics/ring"
-import { agentHref, chatDraftHref, designHref, draftHref, triageHref } from "../hrefs"
+import {
+  FollowUpStateAsking,
+  FollowUpStateFailed,
+  FollowUpStateJudging,
+  type FollowUpList,
+  type FollowUpRow,
+} from "../generated/followuplist"
+import {
+  agentHref,
+  chatDraftHref,
+  designHref,
+  draftHref,
+  followUpHref,
+  followUpsProjectHref,
+  triageHref,
+} from "../hrefs"
 import { isArchivable } from "../select/selectModel"
 import { titleHref } from "../epics/cardLinks"
 import type { Kind, Tone } from "../ui/tone"
@@ -99,10 +114,30 @@ export interface SidebarRow {
   addresses?: string[]
 }
 
+/** A judge row (a question, a failure or a running judge) or a project's one waiting row. */
+export interface JudgeRow {
+  key: string
+  title: string
+  /** The right label. */
+  words: string
+  tone: Extract<Tone, "waiting" | "paused" | "running" | "muted">
+  href: string
+  /** The project; the By project sort's group of this row. */
+  project: string
+  /** Set in the By project sort, as on SidebarRow. */
+  group?: string
+  /** A judge is running: the gavel taps. */
+  working?: boolean
+  /** A question title is drawn bold. */
+  bold?: boolean
+}
+
 export interface Sidebar {
   rows: SidebarRow[]
   held: SidebarRow[]
   other: SidebarAgent[]
+  /** Judge and waiting rows; they have no number and are not in `sidebarEntries`. */
+  judges: JudgeRow[]
 }
 
 export type NavKind = "row" | "agent"
@@ -117,12 +152,12 @@ export function parseNavId(navId: string): { kind: NavKind; key: string } | unde
   return kind ? { kind: kind as NavKind, key: key! } : undefined
 }
 
-export type SidebarEntry = { section: keyof Sidebar } & (
+export type SidebarEntry = { section: "rows" | "held" | "other" } & (
   | { row: SidebarRow }
   | { agent: SidebarAgent }
 )
 
-/** Every row and agent of the model, in the order SidebarRows renders them. */
+/** Every row and agent of the model, in the order SidebarRows renders them (judge rows aside). */
 export function sidebarEntries({ rows, held, other }: Sidebar): SidebarEntry[] {
   const withAgents = (section: "rows" | "held", list: SidebarRow[]) =>
     list.flatMap((row): SidebarEntry[] => [
@@ -147,6 +182,74 @@ export interface SidebarInput {
   chatDrafts?: ChatDraftRow[]
   /** The active workspace's Sort value; missing or unknown reads as needs-you. */
   sort?: string
+  /** The Follow-ups list; its open groups give the judge rows. Missing reads as none. */
+  followUps?: FollowUpList
+}
+
+const JUDGE_STATES = [
+  { state: FollowUpStateAsking, words: "question", tone: "waiting" },
+  { state: FollowUpStateFailed, words: "failed", tone: "paused" },
+  { state: FollowUpStateJudging, words: "judging", tone: "running" },
+] as const
+
+const epicName = (address: string) => address.slice(address.indexOf(":") + 1)
+
+/** "3 follow-ups waiting for blog and 1 more". */
+function waitingTitle(rows: FollowUpRow[]): string {
+  const epics = [...new Set(rows.flatMap((r) => (r.waiting_on ?? []).map(epicName)))]
+  const more = epics.length > 1 ? ` and ${epics.length - 1} more` : ""
+  const forEpic = epics.length ? ` for ${epics[0]}${more}` : ""
+  return `${rows.length} ${rows.length === 1 ? "follow-up" : "follow-ups"} waiting${forEpic}`
+}
+
+/** Question, failed and judging rows, then one waiting row per project, in every workspace. */
+function judgeRows(list: FollowUpList | undefined, byProject: boolean): JudgeRow[] {
+  if (!list) return []
+  const open = JUDGE_STATES.flatMap(({ state, words, tone }) =>
+    (list[state] ?? []).map(
+      (r): JudgeRow => ({
+        key: `judge:${r.address}`,
+        title: r.title,
+        words,
+        tone,
+        href: followUpHref(r.address),
+        project: r.project,
+        ...(state === FollowUpStateJudging ? { working: true } : {}),
+        ...(state === FollowUpStateAsking ? { bold: true } : {}),
+      }),
+    ),
+  )
+  const waiting = new Map<string, FollowUpRow[]>()
+  for (const r of list.waiting ?? []) waiting.set(r.project, [...(waiting.get(r.project) ?? []), r])
+  return [
+    ...open,
+    ...[...waiting].map(
+      ([project, rows]): JudgeRow => ({
+        key: `waiting:${project}`,
+        title: waitingTitle(rows),
+        words: byProject ? "queued" : project,
+        tone: "muted",
+        href: followUpsProjectHref(project),
+        project,
+      }),
+    ),
+  ]
+}
+
+const lower = (s: string) => s.toLowerCase()
+
+/**
+ * The By project sort's groups in order: each project's judge rows, then its epics. A project with
+ * judge rows and no other row still has a group.
+ */
+export function projectGroups({ rows, judges }: Pick<Sidebar, "rows" | "judges">) {
+  const names = [...new Set([...rows.map((r) => r.group ?? ""), ...judges.map((j) => j.project)])]
+  names.sort((a, b) => lower(a).localeCompare(lower(b)))
+  return names.map((group) => ({
+    group,
+    judges: judges.filter((j) => j.project === group),
+    rows: rows.filter((r) => (r.group ?? "") === group),
+  }))
 }
 
 /** A draft is never Needs you or Working; nothing else sets its status. */
@@ -290,6 +393,7 @@ export function buildSidebar({
   drafts = [],
   chatDrafts = [],
   sort,
+  followUps,
 }: SidebarInput): Sidebar {
   const mode = sortOf(sort)
   const byId = new Map(sessions.map((s) => [s.id, s]))
@@ -417,8 +521,12 @@ export function buildSidebar({
     if (i < MAX_NUMBERED) row.number = i + 1
   })
 
+  const judges = judgeRows(followUps, mode === SortProject)
+  if (mode === SortProject) for (const j of judges) j.group = j.project
+
   return {
     rows: all,
+    judges,
     held: sortBy(
       mode,
       mine.filter((r) => r.section === SectionOnHold).map((r) => cardEntry(r, true)),

@@ -31,6 +31,7 @@ import { RenameHost } from "./RenameHost"
 import { ShellContext, type Shell } from "./ShellContext"
 import { SidebarFooter } from "./SidebarFooter"
 import { LIST_ATTR, useSidebarKeys } from "./SidebarKeys"
+import type { FetchFollowUps } from "../followups/followups"
 import { SidebarRows } from "./SidebarRows"
 import { FooterSlot, HeadSlot, SelectButton, SidebarSelectProvider } from "./SidebarSelect"
 import { useActiveWorkspace, useWorkspaces } from "../workspaces/useActiveWorkspace"
@@ -116,11 +117,14 @@ function Strips() {
 export function AppShell({
   children,
   fetchEpicList,
+  fetchFollowUps,
   createWorkspace,
   onManageWorkspaces = () => {},
 }: {
   children?: React.ReactNode
   fetchEpicList?: FetchEpicList
+  /** The sidebar's judge rows read the Follow-ups list through this. */
+  fetchFollowUps?: FetchFollowUps
   createWorkspace?: CreateWorkspace
   /** Opens the manage-workspaces dialog. */
   onManageWorkspaces?: () => void
@@ -297,7 +301,11 @@ export function AppShell({
                 tabIndex={-1}
                 outline="none"
               >
-                <SidebarRows fetcher={fetchEpicList} active={active} />
+                <SidebarRows
+                  fetcher={fetchEpicList}
+                  fetchFollowUps={fetchFollowUps}
+                  active={active}
+                />
               </Box>
               <FooterSlot>
                 <SidebarFooter

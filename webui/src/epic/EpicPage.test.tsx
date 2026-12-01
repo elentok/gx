@@ -122,6 +122,7 @@ function render(
   const router = createMemoryRouter(
     appRoutes({
       fixAgent: extra.fixAgent,
+      followUps: async () => ({}) as never,
       epicList: async () => {
         listSettled()
         return list
@@ -1409,6 +1410,7 @@ function renderArchivedFallback(archivedEpic: FetchEpicDetail) {
     appRoutes({
       epic: async () => ({ kind: "not-found" }),
       archivedEpic,
+      followUps: async () => ({}) as never,
       epicList: async () => ({ epics: [], follow_ups: [] }),
     }),
     { initialEntries: ["/e/gx:old"] },

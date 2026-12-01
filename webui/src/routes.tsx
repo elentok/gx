@@ -352,7 +352,10 @@ export const catchAllRoute: RouteObject = {
 
 export function appRoutes(fetchers: RouteFetchers = {}): RouteObject[] {
   return [
-    { element: <AppShell fetchEpicList={fetchers.epicList} />, children: pageRoutes(fetchers) },
+    {
+      element: <AppShell fetchEpicList={fetchers.epicList} fetchFollowUps={fetchers.followUps} />,
+      children: pageRoutes(fetchers),
+    },
     catchAllRoute,
   ]
 }

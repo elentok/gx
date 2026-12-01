@@ -96,6 +96,10 @@ export const themeConfig = defineConfig({
         "30%": { opacity: 1 },
         "70%, 100%": { transform: "translateY(3px)", opacity: 0 },
       },
+      judgeTap: {
+        "0%, 100%": { transform: "rotate(0deg)" },
+        "50%": { transform: "rotate(-24deg)" },
+      },
       chatShimmer: {
         from: { maskPosition: "100% 0" },
         to: { maskPosition: "0% 0" },

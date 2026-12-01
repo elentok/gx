@@ -3,9 +3,17 @@ import { Fragment, useState, type ReactNode } from "react"
 import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicList, type FetchEpicList } from "../epics/list"
+import { useFetched } from "../useFetched"
+import {
+  fetchFollowUps as defaultFetchFollowUps,
+  type FetchFollowUps,
+} from "../followups/followups"
+import { FollowUpDefaultLimit, type FollowUpList } from "../generated/followuplist"
+import { JudgeRows } from "./JudgeRows"
 import {
   agentNavId,
   buildSidebar,
+  projectGroups,
   rowItemKind,
   rowNavId,
   type SidebarAgent,
@@ -25,7 +33,7 @@ import { GROUP_ON_HOLD, GROUP_OTHER } from "../select/selectModel"
 import { SelectBox, useSidebarSelect } from "./SidebarSelect"
 import { useAltHeld } from "./useShortcuts"
 
-const rowStyle = {
+export const rowStyle = {
   display: "flex",
   alignItems: "center",
   gap: "2",
@@ -261,11 +269,11 @@ function Chevron({
 // A row's frame (the mock's `padding 0 6px 0 4px`): 3px edge, 4px left padding, the chevron cell, then the icon slot.
 // The nested guide line sits in the icon column, 3px left of its centre so a Fix agent's wrench is not drawn over it.
 // `left` on an absolute child is measured from the padding edge, so the 3px border is not counted.
-const CHEVRON_W = 20
+export const CHEVRON_W = 20
 const GUIDE_X = `calc(4px + ${CHEVRON_W}px + 13px - 3px - 0.75px)`
 
 /** The frame both a top-level row and a nested agent row share: hover group, current background and edge. */
-function RowFrame({
+export function RowFrame({
   current,
   selected,
   children,
@@ -313,7 +321,7 @@ function RowCheck({ id, label }: { id: string; label: string }) {
   )
 }
 
-function IconSlot({ children }: { children?: ReactNode }) {
+export function IconSlot({ children }: { children?: ReactNode }) {
   return (
     <Box
       data-testid="icon-slot"
@@ -575,7 +583,7 @@ function Row({
 }
 
 /** A separator for a By project or By status group. */
-function GroupHeader({ title }: { title: string }) {
+export function GroupHeader({ title }: { title: string }) {
   return (
     <li role="presentation" data-part="group-header">
       <Box
@@ -665,7 +673,11 @@ function Section({
 }
 
 // The sidebar body: the active workspace's rows, its collapsed On hold, then the global Other.
-export function useSidebarModel(fetcher: FetchEpicList | undefined, active: string) {
+export function useSidebarModel(
+  fetcher: FetchEpicList | undefined,
+  active: string,
+  followUps?: FollowUpList | null,
+) {
   const conn = useConnectionContext()
   const { list } = useEpicList(fetcher, conn)
   const snapshot = useConnectionState(conn).snapshot
@@ -679,29 +691,60 @@ export function useSidebarModel(fetcher: FetchEpicList | undefined, active: stri
     chatDrafts: snapshot?.chat_drafts,
     workspace: active,
     sort,
+    followUps: followUps ?? undefined,
   })
 }
 
-export function SidebarRows({ fetcher, active }: { fetcher?: FetchEpicList; active: string }) {
-  const { workspaces } = useWorkspaces(useConnectionContext())
+export function SidebarRows({
+  fetcher,
+  fetchFollowUps = defaultFetchFollowUps,
+  active,
+}: {
+  fetcher?: FetchEpicList
+  fetchFollowUps?: FetchFollowUps
+  active: string
+}) {
+  const conn = useConnectionContext()
+  const { workspaces } = useWorkspaces(conn)
   const pathname = useLocation().pathname
-  const model = useSidebarModel(fetcher, active)
+  // The Follow-ups page's fetch and cache entry for every project, so there is no second state rule.
+  const { data: followUps } = useFetched(
+    "follow-ups",
+    () => fetchFollowUps(FollowUpDefaultLimit, ""),
+    conn,
+    { id: "" },
+  )
+  const model = useSidebarModel(fetcher, active, followUps)
   if (!model) return null
+  const renderRow = (r: SidebarRow) => (
+    <Row row={r} current={r.href === `#${pathname}`} active={active} workspaces={workspaces} />
+  )
+  const byProject = model.judges.some((j) => j.group !== undefined)
   return (
     <>
-      {model.rows.map((r, i) => (
-        <Fragment key={r.key}>
-          {r.group !== undefined && r.group !== model.rows[i - 1]?.group && (
-            <GroupHeader title={r.group} />
-          )}
-          <Row
-            row={r}
-            current={r.href === `#${pathname}`}
-            active={active}
-            workspaces={workspaces}
-          />
-        </Fragment>
-      ))}
+      {byProject ? (
+        projectGroups(model).map((g) => (
+          <Fragment key={g.group}>
+            <GroupHeader title={g.group} />
+            <JudgeRows judges={g.judges} />
+            {g.rows.map((r) => (
+              <Fragment key={r.key}>{renderRow(r)}</Fragment>
+            ))}
+          </Fragment>
+        ))
+      ) : (
+        <>
+          <JudgeRows judges={model.judges} />
+          {model.rows.map((r, i) => (
+            <Fragment key={r.key}>
+              {r.group !== undefined && r.group !== model.rows[i - 1]?.group && (
+                <GroupHeader title={r.group} />
+              )}
+              {renderRow(r)}
+            </Fragment>
+          ))}
+        </>
+      )}
       {model.held.length > 0 && (
         <Section id="hold" group={GROUP_ON_HOLD} title={`On hold (${model.held.length})`}>
           {model.held.map((r) => (

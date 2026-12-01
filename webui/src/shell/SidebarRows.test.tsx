@@ -16,6 +16,7 @@ import {
   type SessionInfo,
   type SessionPlacement,
 } from "../generated/server"
+import type { FollowUpList, FollowUpRow } from "../generated/followuplist"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
 import { AppShell } from "./AppShell"
@@ -78,15 +79,16 @@ function setup(
     sessions: [],
     placements: [],
   },
+  followUps: Partial<FollowUpList> = {},
 ) {
   vi.stubGlobal(
     "fetch",
-    vi.fn(
-      async () =>
-        new Response(JSON.stringify({ epics: [...rows, ...extraRows], follow_ups: [] }), {
-          status: 200,
-        }),
-    ),
+    vi.fn(async (url: string) => {
+      const json = String(url).includes("/v1/follow-ups")
+        ? followUps
+        : { epics: [...rows, ...extraRows], follow_ups: [] }
+      return new Response(JSON.stringify(json), { status: 200 })
+    }),
   )
   let state = {
     snapshot: {
@@ -727,6 +729,52 @@ test("a Design row with one live session shows Stop, and the confirm ends that s
     const call = fetchMock.mock.calls.find(([u]) => String(u).includes("/v1/sessions/stop"))
     expect(JSON.parse((call![1] as RequestInit).body as string).targets[0].id).toBe("s4")
   })
+})
+
+const followUp = (address: string, over: Partial<FollowUpRow> = {}): FollowUpRow => ({
+  address,
+  project: "p",
+  title: `Title ${address}`,
+  state: "asking",
+  ...over,
+})
+
+test("judge rows show their labels, a bold question, no menu, and link to the Follow-ups page", async () => {
+  setup(
+    "desktop",
+    "/",
+    [],
+    { sessions: [], placements: [] },
+    {
+      asking: [followUp("p:follow-ups/01")],
+      failed: [followUp("p:follow-ups/02", { state: "failed" })],
+      judging: [followUp("p:follow-ups/03", { state: "judging" })],
+      waiting: [followUp("p:follow-ups/04", { state: "waiting", waiting_on: ["p:blog"] })],
+    },
+  )
+  const question = await body().findByRole("link", { name: /Title p:follow-ups\/01/ })
+  expect(question.textContent).toContain("question")
+  expect(
+    getComputedStyle(question.querySelector("span:not([data-judge-icon])")!).fontWeight,
+  ).toContain("bold")
+  const failedRow = await body().findByRole("link", { name: /Title p:follow-ups\/02/ })
+  expect(
+    getComputedStyle(failedRow.querySelector("span:not([data-judge-icon])")!).fontWeight,
+  ).not.toContain("bold")
+  expect(question.getAttribute("href")).toBe("#/follow-ups?item=p%3Afollow-ups%2F01")
+  expect(within(question).getByRole("img", { name: "Judge" })).toBeTruthy()
+  expect(body().getByRole("link", { name: /Title p:follow-ups\/02/ }).textContent).toContain(
+    "failed",
+  )
+  expect(body().getByRole("link", { name: /Title p:follow-ups\/03/ }).textContent).toContain(
+    "judging",
+  )
+  const waiting = body().getByRole("link", { name: /1 follow-up waiting for blog/ })
+  expect(waiting.textContent).toContain("p")
+  expect(waiting.getAttribute("href")).toBe("#/follow-ups?project=p")
+  expect(body().queryByRole("link", { name: /Title p:follow-ups\/04/ })).toBeNull()
+  const li = question.closest("li")!
+  expect(within(li).queryByRole("button")).toBeNull()
 })
 
 test("a Design row with two live sessions has no Stop", async () => {

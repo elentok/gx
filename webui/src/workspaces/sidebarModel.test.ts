@@ -23,9 +23,75 @@ import {
   buildSidebar,
   NEEDS_YOU,
   parseNavId,
+  projectGroups,
   rowItemKind,
   rowNavId,
+  sidebarEntries,
 } from "./sidebarModel"
+import type { FollowUpList, FollowUpRow } from "../generated/followuplist"
+
+describe("judge rows", () => {
+  const fu = (address: string, project: string, over: Partial<FollowUpRow> = {}): FollowUpRow => ({
+    address,
+    project,
+    title: `T ${address}`,
+    state: "asking",
+    ...over,
+  })
+  const followUps = {
+    asking: [fu("p:follow-ups/01", "p")],
+    failed: [fu("q:follow-ups/02", "q", { state: "failed" })],
+    judging: [fu("p:follow-ups/03", "p", { state: "judging" })],
+    waiting: [
+      fu("p:follow-ups/04", "p", { state: "waiting", waiting_on: ["p:blog"] }),
+      fu("p:follow-ups/05", "p", { state: "waiting", waiting_on: ["p:shop", "p:blog"] }),
+      fu("r:follow-ups/06", "r", { state: "waiting" }),
+    ],
+  } as FollowUpList
+  const build = (over: Partial<Parameters<typeof buildSidebar>[0]> = {}) =>
+    buildSidebar({
+      ...base,
+      rows: [row("p:a", { name: "A", project: "p" }), row("p:b", { name: "B", project: "p" })],
+      sessions: [],
+      placements: [],
+      followUps,
+      ...over,
+    })
+
+  it("lists question, failed, judging, then one waiting row per project", () => {
+    const m = build()
+    expect(m.judges.map((j) => [j.title, j.words])).toEqual([
+      ["T p:follow-ups/01", "question"],
+      ["T q:follow-ups/02", "failed"],
+      ["T p:follow-ups/03", "judging"],
+      ["2 follow-ups waiting for blog and 1 more", "p"],
+      ["1 follow-up waiting", "r"],
+    ])
+    expect(m.judges.every((j) => j.group === undefined)).toBe(true)
+  })
+
+  it("is the same in every workspace and stays out of rows, held and entries", () => {
+    const a = build()
+    const b = build({ workspace: "Work" })
+    expect(b.judges).toEqual(a.judges)
+    expect(a.judges.some((j) => "number" in j)).toBe(false)
+    expect(a.rows.map((r) => r.title)).toEqual(["A", "B"])
+    expect(a.held).toEqual([])
+    expect(sidebarEntries(a).length).toBe(2)
+  })
+
+  it("sits in its project's group in the By project sort, before the epics", () => {
+    const m = build({ sort: "project" })
+    expect(m.judges.find((j) => j.key === "waiting:r")!.words).toBe("queued")
+    expect(
+      projectGroups(m).map((g) => [g.group, g.judges.length, g.rows.map((r) => r.title)]),
+    ).toEqual([
+      ["p", 3, ["A", "B"]],
+      ["q", 1, []],
+      ["r", 1, []],
+    ])
+  })
+})
 
 describe("parseNavId", () => {
   it.each([

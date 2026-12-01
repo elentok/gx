@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/archivekey"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Directory is what the membership rules and placement need from the server:
@@ -83,9 +84,34 @@ func inOneOffs(si wire.SessionInfo) bool {
 func (s *Store) Place(sessions []wire.SessionInfo) []wire.SessionPlacement {
 	out := make([]wire.SessionPlacement, 0, len(sessions))
 	for _, si := range sessions {
+		// A judge session has no placement: the sidebar shows it as a judge row.
+		if s.isJudge(si) {
+			continue
+		}
 		out = append(out, s.place(si))
 	}
 	return out
+}
+
+// isJudge reports whether the session works a ticket of the judge type.
+func (s *Store) isJudge(si wire.SessionInfo) bool {
+	if !si.Queue {
+		return false
+	}
+	a, err := tickets.ParseQueuedAddress(si.Ticket)
+	if err != nil || a.ID == "" {
+		return false
+	}
+	e, ok := s.dir().Epic(a.Project + ":" + a.Epic)
+	if !ok {
+		return false
+	}
+	for _, t := range e.Tickets {
+		if t.Identifier == a.ID || t.Identifier == tickets.PadID(a.ID) {
+			return t.Type == string(schema.TypeJudge)
+		}
+	}
+	return false
 }
 
 // WorkspaceOfSession is the workspace a session's work belongs in: a chat's

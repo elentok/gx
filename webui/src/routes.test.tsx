@@ -104,9 +104,12 @@ function renderAt(
   fetchEpic?: FetchEpicDetail,
   extra: RouteFetchers = {},
 ) {
-  const router = createMemoryRouter(appRoutes({ ticket: fetchDetail, epic: fetchEpic, ...extra }), {
-    initialEntries: [path].flat(),
-  })
+  // The sidebar's judge rows would otherwise call the global fetch the tests spy on.
+  const followUps = async () => ({}) as never
+  const router = createMemoryRouter(
+    appRoutes({ ticket: fetchDetail, epic: fetchEpic, followUps, ...extra }),
+    { initialEntries: [path].flat() },
+  )
   const rendered = renderThemed(
     <ConnectionContext.Provider value={conn}>
       <RouterProvider router={router} />

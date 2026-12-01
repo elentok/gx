@@ -44,7 +44,11 @@ const conn = {
 function renderTicket(current: () => TicketDetail, connection: Connection = conn) {
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: current() })
   const router = createMemoryRouter(
-    appRoutes({ ticket: fetchDetail, epicList: async () => ({ epics: [], follow_ups: [] }) }),
+    appRoutes({
+      ticket: fetchDetail,
+      epicList: async () => ({ epics: [], follow_ups: [] }),
+      followUps: async () => ({}) as never,
+    }),
     { initialEntries: ["/t/gx:demo/12"] },
   )
   return renderThemed(
@@ -477,7 +481,11 @@ test("the question card clamps its title to three lines and keeps the full text"
 test("Answer question pushes the answer page and back returns to the ticket", async () => {
   const fetchDetail: FetchDetail = async () => ({ kind: "ok", detail: withResume })
   const router = createMemoryRouter(
-    appRoutes({ ticket: fetchDetail, epicList: async () => ({ epics: [], follow_ups: [] }) }),
+    appRoutes({
+      ticket: fetchDetail,
+      epicList: async () => ({ epics: [], follow_ups: [] }),
+      followUps: async () => ({}) as never,
+    }),
     { initialEntries: ["/t/gx:demo/12"] },
   )
   renderThemed(

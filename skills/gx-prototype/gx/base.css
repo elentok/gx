@@ -462,6 +462,14 @@
       opacity: 0;
     }
   }
+  @keyframes judgeTap {
+    0%, 100% {
+      transform: rotate(0deg);
+    }
+    50% {
+      transform: rotate(-24deg);
+    }
+  }
   @keyframes chatShimmer {
     from {
       mask-position: 100% 0;

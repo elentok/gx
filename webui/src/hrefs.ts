@@ -54,6 +54,14 @@ export const ONE_OFFS_HREF = "#/one-offs"
 /** The Follow-ups page; `?project=` narrows it to one project. */
 export const FOLLOW_UPS_HREF = "#/follow-ups"
 
+/** The Follow-ups page with one follow-up selected (`?item=`). */
+export const followUpHref = (address: string) =>
+  `${FOLLOW_UPS_HREF}?item=${encodeURIComponent(address)}`
+
+/** The Follow-ups page filtered to one project. */
+export const followUpsProjectHref = (project: string) =>
+  `${FOLLOW_UPS_HREF}?project=${encodeURIComponent(project)}`
+
 export const INITIATIVES_HREF = "#/initiatives"
 
 /** One Initiative's page; the address holds a colon, so the route takes a splat. */

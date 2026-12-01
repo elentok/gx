@@ -267,6 +267,31 @@ func TestStorePlace_QueueAndOneOffAgents(t *testing.T) {
 	}
 }
 
+type judgeDir struct{ fakeDir }
+
+func (judgeDir) Epic(key string) (tickets.Epic, bool) {
+	_, name, _ := tickets.ParseEpicAddress(key)
+	return tickets.Epic{Name: name, Path: filepath.Join("/store", "proj", name), Tickets: []tickets.Ticket{
+		{Identifier: "03", Type: "judge"},
+		{Identifier: "04", Type: "prompt"},
+	}}, true
+}
+
+func TestStorePlace_JudgeSessionHasNoPlacement(t *testing.T) {
+	s, err := workspaces.Open(t.TempDir(), broker.New(0), func() workspaces.Directory { return judgeDir{} })
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s.Place([]wire.SessionInfo{
+		{ID: "judge", Queue: true, Ticket: "proj:one-offs/03"},
+		{ID: "other", Queue: true, Ticket: "proj:one-offs/04"},
+	})
+	want := []wire.SessionPlacement{{Session: "other", Kind: wire.PlacementOther}}
+	if !slices.Equal(got, want) {
+		t.Errorf("placements = %+v, want %+v", got, want)
+	}
+}
+
 func TestStoreWorkspaceOfSession(t *testing.T) {
 	s, err := workspaces.Open(t.TempDir(), broker.New(0), func() workspaces.Directory {
 		return fakeDir{designs: map[string]bool{"proj:map": true}, sessions: []wire.SessionInfo{

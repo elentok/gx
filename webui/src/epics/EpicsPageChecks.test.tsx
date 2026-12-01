@@ -71,7 +71,12 @@ function renderPage(
 ) {
   const list: EpicList = { epics: [epic("demo"), epic("auto")], follow_ups: [] }
   const router = createMemoryRouter(
-    appRoutes({ epicList: async () => list, checksStatus: checks, saveChecks }),
+    appRoutes({
+      epicList: async () => list,
+      followUps: async () => ({}) as never,
+      checksStatus: checks,
+      saveChecks,
+    }),
     {
       initialEntries: ["/epics"],
     },

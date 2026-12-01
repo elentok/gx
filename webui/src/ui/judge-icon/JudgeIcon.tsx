@@ -2,23 +2,51 @@ import { Box } from "@chakra-ui/react"
 import type { Tone } from "../tone"
 
 /** The Lucide gavel: a judge. Draws in the tone's colour. */
-export function JudgeIcon({ tone = "muted", size = 16 }: { tone?: Tone; size?: number }) {
+export function JudgeIcon({
+  tone = "muted",
+  size = 16,
+  strokeWidth = 2,
+  tap = false,
+  label,
+}: {
+  tone?: Tone
+  size?: number
+  strokeWidth?: number
+  /** The gavel taps (a judge is working); still under reduced motion. */
+  tap?: boolean
+  /** An accessible name; without one the icon is decorative. */
+  label?: string
+}) {
   return (
     <Box
       as="span"
       data-judge-icon=""
+      data-tap={tap ? "" : undefined}
       display="inline-flex"
       flexShrink="0"
       color={`tone.${tone}.fg`}
+      css={
+        tap
+          ? {
+              "& svg": {
+                transformOrigin: "75% 80%",
+                animation: "judgeTap 1.4s ease-in-out infinite",
+              },
+              "@media (prefers-reduced-motion: reduce)": { "& svg": { animation: "none" } },
+            }
+          : undefined
+      }
     >
       <svg
-        aria-hidden="true"
+        aria-label={label}
+        aria-hidden={label ? undefined : "true"}
+        role={label ? "img" : undefined}
         viewBox="0 0 24 24"
         width={size}
         height={size}
         fill="none"
         stroke="currentColor"
-        strokeWidth="2"
+        strokeWidth={strokeWidth}
         strokeLinecap="round"
         strokeLinejoin="round"
       >
