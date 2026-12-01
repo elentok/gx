@@ -12,8 +12,10 @@ export function PickerPanel({
   failure,
   maxW,
   listMaxH,
+  mockPart,
   children,
 }: {
+  mockPart?: string
   testId: string
   /** Name of the search box. */
   name: string
@@ -29,6 +31,7 @@ export function PickerPanel({
   return (
     <Box
       data-testid={testId}
+      data-mock-part={mockPart}
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
@@ -99,7 +102,7 @@ export function PickerRow({
       onClick={onClick}
     >
       <span>{title}</span>
-      <Text as="span" fontSize="13px" color="text.dim">
+      <Text as="span" fontSize="13px" color="text.dim" whiteSpace="nowrap" flexShrink={0} ml="2">
         {label}
       </Text>
     </chakra.button>

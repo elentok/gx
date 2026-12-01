@@ -1,78 +1,125 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
+import { useState } from "react"
+import { CloseDialog } from "../followups/CloseDialog"
+import { postReadyCloseFollowUp } from "../followups/followUpWrites"
 import { ticketHref } from "../hrefs"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
 import type { EpicFollowUp } from "../generated/server"
+import { MoveDialog } from "./MoveDialog"
+
+const LEAVES_HINT = "It leaves this ticket. A ticket with no follow-ups left is removed."
 
 /**
  * The follow-ups one Ready-epic ticket was made from, one line each. With `actions` each line
- * ends with Close and Move to a backlog; the dialogs come with a later ticket.
+ * ends with Close and Move to a backlog, which open their dialogs; `onDone` gets the address of
+ * the follow-up that left.
  */
 export function FollowUpLines({
   followUps,
   actions,
   mockPart,
+  onDone,
 }: {
   followUps: EpicFollowUp[]
   actions: boolean
   mockPart: string
+  onDone: (address: string) => void
 }) {
+  const [dialog, setDialog] = useState<{ kind: "close" | "move"; f: EpicFollowUp }>()
+  const done = () => {
+    if (dialog) onDone(dialog.f.address)
+    setDialog(undefined)
+  }
   return (
-    <Box
-      as="ul"
-      data-mock-part={mockPart}
-      listStyleType="none"
-      m="4px 0 8px"
-      ml="34px"
-      p="0"
-      display="flex"
-      flexDirection="column"
-    >
-      {followUps.map((f) => (
-        <Box
-          as="li"
-          key={f.address}
-          data-follow-up={f.address}
-          display="flex"
-          alignItems="center"
-          justifyContent="space-between"
-          gap="12px"
-          minH="44px"
-          pl="12px"
-          py="6px"
-        >
-          <Box display="flex" flexDirection="column" gap="2px" minW="0">
-            <chakra.a href={ticketHref(f.address)} fontSize="14px" lineHeight="22px" color="text">
-              {f.title}
-            </chakra.a>
-            <Box display="flex" flexWrap="wrap" alignItems="center" gap="8px">
-              <Text as="span" fontSize="12px" color="text.muted">
-                follow-up {f.number}
-              </Text>
-              {f.decisions?.map((d) => (
-                <Box key={d} display="inline-flex" alignItems="center" gap="8px">
-                  <Chip tone="muted" fontSize="xs" outlined>
-                    Decided by agent
-                  </Chip>
-                  <Text as="span" fontSize="12px" color="text.muted">
-                    {d}
-                  </Text>
-                </Box>
-              ))}
+    <>
+      <Box
+        as="ul"
+        data-mock-part={mockPart}
+        listStyleType="none"
+        m="4px 0 8px"
+        ml="34px"
+        p="0"
+        display="flex"
+        flexDirection="column"
+      >
+        {followUps.map((f) => (
+          <Box
+            as="li"
+            key={f.address}
+            data-follow-up={f.address}
+            display="flex"
+            alignItems="center"
+            justifyContent="space-between"
+            gap="12px"
+            minH="44px"
+            pl="12px"
+            py="6px"
+          >
+            <Box display="flex" flexDirection="column" gap="2px" minW="0">
+              <chakra.a href={ticketHref(f.address)} fontSize="14px" lineHeight="22px" color="text">
+                {f.title}
+              </chakra.a>
+              <Box display="flex" flexWrap="wrap" alignItems="center" gap="8px">
+                <Text as="span" fontSize="12px" color="text.muted">
+                  follow-up {f.number}
+                </Text>
+                {f.decisions?.map((d) => (
+                  <Box key={d} display="inline-flex" alignItems="center" gap="8px">
+                    <Chip tone="muted" fontSize="xs" outlined>
+                      Decided by agent
+                    </Chip>
+                    <Text as="span" fontSize="12px" color="text.muted">
+                      {d}
+                    </Text>
+                  </Box>
+                ))}
+              </Box>
             </Box>
+            {actions && (
+              <Box display="flex" gap="4px">
+                <Button
+                  emphasis="ghost"
+                  tone="muted"
+                  size="sm"
+                  weight="regular"
+                  onClick={() => setDialog({ kind: "move", f })}
+                >
+                  Move to a backlog
+                </Button>
+                <Button
+                  emphasis="ghost"
+                  tone="muted"
+                  size="sm"
+                  weight="regular"
+                  onClick={() => setDialog({ kind: "close", f })}
+                >
+                  Close
+                </Button>
+              </Box>
+            )}
           </Box>
-          {actions && (
-            <Box display="flex" gap="4px">
-              <Button emphasis="ghost" tone="muted" size="sm" weight="regular">
-                Move to a backlog
-              </Button>
-              <Button emphasis="ghost" tone="muted" size="sm" weight="regular">
-                Close
-              </Button>
-            </Box>
-          )}
-        </Box>
-      ))}
-    </Box>
+        ))}
+      </Box>
+      {dialog?.kind === "close" && (
+        <CloseDialog
+          address={dialog.f.address}
+          title={dialog.f.title}
+          hint={LEAVES_HINT}
+          post={postReadyCloseFollowUp}
+          onClose={() => setDialog(undefined)}
+          onDone={done}
+        />
+      )}
+      {dialog?.kind === "move" && (
+        <MoveDialog
+          address={dialog.f.address}
+          title={dialog.f.title}
+          hint={LEAVES_HINT}
+          onClose={() => setDialog(undefined)}
+          onDone={done}
+        />
+      )}
+    </>
   )
 }

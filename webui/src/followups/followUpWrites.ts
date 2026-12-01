@@ -1,5 +1,5 @@
 import { apiFetch } from "../apiFetch"
-import type { KeptTickets, QueueRequest, QueueResult } from "../generated/server"
+import type { BacklogChoices, KeptTickets, QueueRequest, QueueResult } from "../generated/server"
 import { WriteError } from "../useWrite"
 
 export type PostFollowUp = (req: QueueRequest) => Promise<QueueResult>
@@ -29,6 +29,21 @@ export const postReopenFollowUp: PostFollowUp = post("/v1/follow-ups/reopen")
 
 /** Closes an open follow-up; `close_reason` is the reason and `kept` the duplicate's kept ticket. */
 export const postCloseFollowUp: PostFollowUp = post("/v1/follow-ups/close")
+
+/** Closes a promoted follow-up out of its open Ready epic; same fields as the plain close. */
+export const postReadyCloseFollowUp: PostFollowUp = post("/v1/follow-ups/ready-close")
+/** Moves a promoted follow-up out of its open Ready epic to a Backlog (`backlog`, `note`). */
+export const postReadyMoveFollowUp: PostFollowUp = post("/v1/follow-ups/ready-move")
+
+export type FetchBacklogs = (address: string) => Promise<BacklogChoices>
+
+/** The Backlogs the follow-up at `address` can move to; the default one when the project has none. */
+export const fetchBacklogChoices: FetchBacklogs = async (address) => {
+  const res = await apiFetch(`/v1/follow-ups/backlogs?address=${encodeURIComponent(address)}`)
+  if (!res.ok)
+    throw new WriteError((await res.text().catch(() => "")).trim() || `HTTP ${res.status}`)
+  return res.json()
+}
 
 export type FetchKept = (address: string) => Promise<KeptTickets>
 

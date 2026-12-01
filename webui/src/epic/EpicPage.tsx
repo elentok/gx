@@ -26,7 +26,7 @@ import { useWorkspaces } from "../workspaces/useActiveWorkspace"
 import { BlockedBy } from "./BlockedBy"
 import { EpicRing } from "./EpicRing"
 import { MergeButton, StashMergeButton } from "../epics/MergeButton"
-import { archiveHref, designHref, epicHref, routePath } from "../hrefs"
+import { archiveHref, designHref, epicHref, EPICS_HREF, routePath } from "../hrefs"
 import { ViewDiffLink } from "../diff/ViewDiffLink"
 import { formatDate } from "../formatDate"
 import { QueueButton } from "../epics/QueueButton"
@@ -62,13 +62,22 @@ function EpicBody({
   designLive,
   fixAgent,
   plain,
+  refetch,
 }: {
   detail: EpicDetail
   now: number
   designLive: boolean
   fixAgent?: FixAgent
   plain?: boolean
+  refetch: () => void
 }) {
+  const navigate = useNavigate()
+  // A ticket stays while it has a follow-up other than the one that left; with none left the epic goes.
+  const afterLeave = (left: string) => {
+    const stays = detail.rows.some((r) => !r.follow_ups?.every((f) => f.address === left))
+    if (stays) refetch()
+    else navigate(routePath(EPICS_HREF))
+  }
   const ctx = rowContext(detail, now, designLive)
   const pending = useConnectionState(useConnectionContext()).snapshot?.pending
   // Page state only: a reload or another epic starts with every fold closed.
@@ -112,6 +121,7 @@ function EpicBody({
               <FollowUpLines
                 followUps={r.follow_ups}
                 actions={!!detail.follow_up_actions}
+                onDone={afterLeave}
                 mockPart={`members-0${withLines.indexOf(r.address) + 1}`}
               />
             )}
@@ -675,6 +685,7 @@ function EpicPageBody({
               designLive={designLive}
               fixAgent={fixAgent}
               plain={readOnly}
+              refetch={refetch}
             />
           )}
           <MoreStats detail={detail} />

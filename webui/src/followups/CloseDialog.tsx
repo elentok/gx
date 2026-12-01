@@ -76,16 +76,13 @@ export function CloseDialog({
       p="4"
       gap="3"
       borderRadius="12px"
+      maxH="calc(100vh - 32px)"
+      overflowY="auto"
     >
       <Text fontFamily="condensed" fontWeight="600" fontSize="xl">
         Close follow-up
       </Text>
       <Text>{title}</Text>
-      {hint && (
-        <Text fontSize="sm" color="text.muted">
-          {hint}
-        </Text>
-      )}
       <Box role="radiogroup" aria-label="Reason" display="flex" flexDirection="column" gap="2">
         {REASONS.map((r) => {
           const on = r.id === reason
@@ -98,6 +95,7 @@ export function CloseDialog({
               h="44px"
               px="3"
               textAlign="left"
+              fontWeight="600"
               borderRadius="8px"
               cursor="pointer"
               bg={on ? "tone.done.fg" : "tone.muted.bg"}
@@ -112,6 +110,7 @@ export function CloseDialog({
       {duplicate && (
         <PickerPanel
           testId="kept-picker"
+          mockPart="ticket-picker"
           name="kept-search"
           searchLabel="Search tickets"
           query={query}
@@ -135,10 +134,15 @@ export function CloseDialog({
         title="Note"
         placeholder="Note (optional)"
         radius="12px"
-        rows={3}
+        rows={2}
         value={note}
         onChange={setNote}
       />
+      {hint && (
+        <Text fontSize="sm" color="text.muted">
+          {hint}
+        </Text>
+      )}
       {failure && (
         <Text role="alert" fontSize="sm" color="tone.paused.fg">
           {failure}

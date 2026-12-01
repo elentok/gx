@@ -2083,3 +2083,134 @@ test("another epic shows no follow-up lines", async () => {
   await screen.findByText("Fix both")
   expect(document.querySelector('[data-mock-part^="members"]')).toBeNull()
 })
+
+type Call = { path: string; body?: Record<string, unknown> }
+
+// Stubs the dialogs' endpoints; `answers` maps a path to its JSON body.
+function stubWrites(answers: Record<string, unknown>) {
+  const calls: Call[] = []
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    const path = String(input).split("?")[0]
+    calls.push({ path, body: init?.body ? JSON.parse(String(init.body)) : undefined })
+    return new Response(JSON.stringify(answers[path] ?? {}), { status: 200 })
+  })
+  return calls
+}
+
+const LEAVES = "It leaves this ticket. A ticket with no follow-ups left is removed."
+
+async function openFor(title: string, button: string, detail: Partial<EpicDetail> = {}) {
+  const router = render("/e/gx:ready-follow-ups", [row("ready-follow-ups")], "loop", {
+    detail: { total: 1, rows: [readyRow], follow_up_actions: true, ...detail },
+  })
+  const line = (await screen.findByText(title)).closest("li") as HTMLElement
+  fireEvent.click(within(line).getByRole("button", { name: button }))
+  return { router, dialog: await screen.findByRole("dialog") }
+}
+
+test("Close posts the reason and the note, and shows the hint", async () => {
+  const calls = stubWrites({ "/v1/follow-ups/ready-close": { closed: "x" } })
+  try {
+    const { dialog } = await openFor("Fix the cache", "Close")
+    expect(dialog.textContent).toContain(LEAVES)
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Obsolete" }))
+    fireEvent.change(within(dialog).getByPlaceholderText("Note (optional)"), {
+      target: { value: "gone" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close follow-up" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(calls.find((c) => c.path === "/v1/follow-ups/ready-close")?.body).toEqual({
+      address: "gx:follow-ups/1048",
+      close_reason: "obsolete",
+      note: "gone",
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("Duplicate cannot be sent until a kept ticket is picked", async () => {
+  const calls = stubWrites({
+    "/v1/follow-ups/kept": { tickets: [{ address: "gx:a/01", title: "Other ticket" }] },
+    "/v1/follow-ups/ready-close": { closed: "x" },
+  })
+  try {
+    const { dialog } = await openFor("Fix the cache", "Close")
+    fireEvent.click(within(dialog).getByRole("radio", { name: "Duplicate" }))
+    const send = within(dialog).getByRole("button", { name: "Close follow-up" })
+    expect((send as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(await within(dialog).findByText("Other ticket"))
+    expect((send as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(send)
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(calls.find((c) => c.path === "/v1/follow-ups/ready-close")?.body).toMatchObject({
+      close_reason: "duplicate",
+      kept: "gx:a/01",
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("a refused Close stays in the dialog", async () => {
+  stubWrites({
+    "/v1/follow-ups/ready-close": { refused: true, reason: "epic-queued", message: "Queued now." },
+  })
+  try {
+    const { dialog } = await openFor("Fix the cache", "Close")
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close follow-up" }))
+    expect((await within(dialog).findByRole("alert")).textContent).toBe("Queued now.")
+    expect(screen.getByRole("dialog")).toBe(dialog)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("Move posts the picked Backlog and the note", async () => {
+  const calls = stubWrites({
+    "/v1/follow-ups/backlogs": { backlogs: ["backlog", "later"] },
+    "/v1/follow-ups/ready-move": { moved: "gx:later/01" },
+  })
+  try {
+    const { dialog } = await openFor("Fix the log", "Move to a backlog")
+    expect(dialog.textContent).toContain(LEAVES)
+    const first = await within(dialog).findByRole("radio", { name: "backlog" })
+    expect(first.getAttribute("aria-checked")).toBe("true")
+    fireEvent.click(within(dialog).getByRole("radio", { name: "later" }))
+    fireEvent.change(within(dialog).getByPlaceholderText("Note (optional)"), {
+      target: { value: "soon" },
+    })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Move" }))
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+    expect(calls.find((c) => c.path === "/v1/follow-ups/ready-move")?.body).toEqual({
+      address: "gx:follow-ups/1049",
+      backlog: "later",
+      note: "soon",
+    })
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("Move offers the default Backlog for a project with none", async () => {
+  stubWrites({ "/v1/follow-ups/backlogs": { backlogs: ["backlog"] } })
+  try {
+    const { dialog } = await openFor("Fix the log", "Move to a backlog")
+    const only = await within(dialog).findByRole("radio", { name: "backlog" })
+    expect(only.getAttribute("aria-checked")).toBe("true")
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+test("closing the last follow-up of the epic leads to the Epics page", async () => {
+  const one = { ...readyRow, follow_ups: [readyRow.follow_ups[0]] }
+  stubWrites({ "/v1/follow-ups/ready-close": { closed: "x" } })
+  try {
+    const { router, dialog } = await openFor("Fix the cache", "Close", { rows: [one] })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close follow-up" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/epics"))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
