@@ -44,6 +44,18 @@ func TestToTicketsLinkedFiles(t *testing.T) {
 	}
 }
 
+// The ticket writing rules and the sizing guide are shared with the Judge's
+// prompt, so the skill links them and leaves their rules to them.
+func TestToTicketsSharedFiles(t *testing.T) {
+	checkAnchors(t, "gx-to-tickets/SKILL.md",
+		"](../gx-ticket-writing.md)", "](../gx-ticket-sizing.md)")
+	checkAnchors(t, "gx-ticket-writing.md",
+		"## What to build", "## Test seams", "## Where to look", "## Acceptance criteria",
+		"`file:func`", "`gx brief -C webui vitest <paths>`", "`gx brief -C webui tsc`",
+		"`new`, `add`, `adds`, `added` or `adding`", "five words before", "`(new)`",
+		"directly after it", "## No person-only work")
+}
+
 func TestToTicketsQuizSkip(t *testing.T) {
 	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
 	for _, anchor := range []string{"### 5. Quiz the user (only when a trigger fires)", "`quiz skipped: no trigger fired`"} {

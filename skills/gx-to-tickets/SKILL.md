@@ -28,7 +28,8 @@ bundles more than about three jobs (for example registry, wire type, TS regenera
 split. When a ticket sits close to the 60K limit, or its prose does not list the files it touches, split it
 instead of trusting the number. A long ticket also costs more per token, since every turn re-reads the context.
 
-When estimating, budget for the work, not just the diff size. A ticket that only adds ~150
+Make that first guess with the [ticket sizing guide](../gx-ticket-sizing.md), then apply the
+multiplier. Budget for the work, not just the diff size. A ticket that only adds ~150
 lines can still blow the budget once you add:
 
 - **Full reads of existing files it touches.** If a ticket requires wiring new behavior through an
@@ -165,9 +166,8 @@ explore ticket, typed `implement`. A diagnosis or idea for a person to plan is a
 with the `gx-follow-up` skill (passing `unattended` when this skill runs unattended), never with a
 plain `add`.
 
-**Never publish person-only work.** Publish no ticket or acceptance criterion that only a person can
-do (real hardware or device, a check by eye no tool can drive, a human sign-off). Once the epic
-exists, add it to `## Person-only checks`, one bullet per check (what to do, what a pass looks like):
+**Never publish person-only work.** The [ticket writing rules](../gx-ticket-writing.md) define it.
+Once the epic exists, add it to `## Person-only checks`, one bullet per check (what to do, what a pass looks like):
 `gx tickets section <project:epic> "Person-only checks" --append -`. Human-only verify stories stay planned.
 
 ### 4. Declare each ticket's test seams
@@ -183,11 +183,10 @@ or test name. If no automated seam is appropriate for a ticket (pure documentati
 split, exploratory research), write an explicit `none` entry with the rationale — never leave the
 section silent.
 
-A seam may name the narrow `gx brief` command (e.g. `gx brief go-test -run 'TestX' ./pkg`) as an
-iteration hint. It is not the end-of-ticket check: that is always `gx check`.
-Write web commands as `gx brief -C webui vitest <paths>` and `gx brief -C webui tsc`; never `cd` plus
-`npx`, `npx`, or bare `pnpm exec` (denied). Vitest paths are `webui`-relative in the command, not repo-root.
-For a package near a `sizeguard` limit, name its line cap in Test seams.
+The [ticket writing rules](../gx-ticket-writing.md) say what every ticket body holds, including the
+test commands. A seam's `gx brief` command is an iteration hint. It is not the end-of-ticket check:
+that is always `gx check`. Never `cd` into the web directory in a command. For a package near a
+`sizeguard` limit, name its line cap in Test seams.
 
 For a ticket that changes **skill text**, the seam is one shared test file per skill area (extend the
 existing one, e.g. `skills/skilltext/mock_rules_test.go`), and each phrase is asserted once. Name the anchors as
@@ -312,8 +311,7 @@ the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patt
 A name that the ticket or a blocker marks as created is shown as planned and is fine.
 
 **How to tell a real miss from a false alarm.** A miss is real until you find a reason, often a name an earlier unpublished ticket creates. A bare mention plans nothing.
-Mark it in that ticket's "What to build" or "Acceptance criteria": one of the whole words `new`, `add`, `adds`, `added` or `adding` on the same line within the five words before the name ("adds `x`", "a new file `x`"), or `(new` directly after it ("`x` (new)").
-Mark a function name or `-run` pattern itself; for an unknown flag mark the flag, or its command on a line with the flag; for a flow write "new flow N". One mark covers later mentions.
+Mark it as the "Claim marks" section of the [ticket writing rules](../gx-ticket-writing.md) says.
 Block on that ticket and keep the claim out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
 
 If no map applies, write an explicit `none — <rationale>`, as with test seams. Code-review fix

@@ -207,6 +207,8 @@ skills/
   gx-failing-tests.md  — the shared rule for sorting a failing test
   gx-flake-tickets.md  — the shared rule for writing flake and timeout tickets
   gx-handoff.md        — the shared rules for the brief that starts a Design or a fork
+  gx-ticket-writing.md — the shared rules for a ticket body, also in the Judge's prompt
+  gx-ticket-sizing.md  — the shared sizing guide, also in the Judge's prompt
   gx-to-tickets/
     SKILL.md
   gx-tdd/

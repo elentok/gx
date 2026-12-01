@@ -35,6 +35,8 @@ var requiredFiles = []string{
 	"gx-failing-tests.md",
 	"gx-flake-tickets.md",
 	"gx-handoff.md",
+	"gx-ticket-writing.md",
+	"gx-ticket-sizing.md",
 	"gx-test-guidelines/SKILL.md",
 	"gx-go-tests/SKILL.md",
 	"gx-vitest-tests/SKILL.md",
