@@ -45,7 +45,7 @@ func (c *Chat) codexArchive(id string, meta Meta) (string, bool) {
 		c.log.Warn("codex conversation id is not a uuid; not looking for its archive", "session", id, "conversation", meta.ConversationID)
 		return "", false
 	}
-	home, err := c.src.CodexHome()
+	home, err := c.src.CodexHome(meta.RunTicket)
 	if err != nil {
 		c.log.Warn("codex home", "session", id, "err", err)
 		return "", false
@@ -67,7 +67,7 @@ func (c *Chat) codexRollout(id string, meta Meta) (string, bool) {
 	}
 	resolve := func() (string, bool) {
 		return c.transcripts.Resolve(meta.ConversationID, meta.Status.State, c.clock(), c.cfg.TranscriptMissTTL, func() (string, bool) {
-			path, ok, err := c.lookupRollout(meta.ConversationID)
+			path, ok, err := c.lookupRollout(meta.ConversationID, meta.RunTicket)
 			if err != nil {
 				c.log.Warn("find rollout", "session", id, "err", err)
 				return "", false
@@ -87,8 +87,8 @@ func (c *Chat) codexRollout(id string, meta Meta) (string, bool) {
 
 // lookupRollout walks the Codex sessions tree for the rollout of a conversation
 // or child thread.
-func (c *Chat) lookupRollout(conversationID string) (string, bool, error) {
-	home, err := c.src.CodexHome()
+func (c *Chat) lookupRollout(conversationID, runTicket string) (string, bool, error) {
+	home, err := c.src.CodexHome(runTicket)
 	if err != nil {
 		return "", false, fmt.Errorf("codex home: %w", err)
 	}

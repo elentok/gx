@@ -23,7 +23,7 @@ type fakeSource struct {
 	codexHome string
 }
 
-func (f fakeSource) CodexHome() (string, error) { return f.codexHome, nil }
+func (f fakeSource) CodexHome(string) (string, error) { return f.codexHome, nil }
 
 func newReads(src chat.Source, cfg chat.Config) *Reads {
 	c := chat.New(chat.Deps{Config: cfg, Source: src, Log: slog.New(slog.DiscardHandler)})

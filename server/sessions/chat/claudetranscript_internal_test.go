@@ -64,7 +64,7 @@ func (f *fakeSource) NoteFailure(id string)                { f.noted <- id }
 func (f *fakeSource) NoteCards(string)                     {}
 func (f *fakeSource) Stopped() <-chan struct{}             { return f.stopped }
 func (f *fakeSource) HasChatReader(h string) bool          { return f.readers[h] }
-func (f *fakeSource) CodexHome() (string, error)           { return f.codexHome, nil }
+func (f *fakeSource) CodexHome(string) (string, error)     { return f.codexHome, nil }
 func (f *fakeSource) Publish(event, id string)             { f.published <- [2]string{event, id} }
 func (f *fakeSource) TicketAsk(string) (ticketlog.Question, string, bool) {
 	return ticketlog.Question{}, "", false

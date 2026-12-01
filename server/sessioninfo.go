@@ -6,6 +6,7 @@ import (
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -60,6 +61,13 @@ func (c chatSource) StepFinal(ref chat.FlowRef) bool { return c.s.prompt.StepFin
 func (c chatSource) NoteFailure(id string)           { c.s.sessions.NoteFailure(id) }
 func (c chatSource) NoteCards(id string)             { c.s.sessions.NoteQuestionCards(id) }
 func (c chatSource) Stopped() <-chan struct{}        { return c.s.sessions.Watches.Stop }
-func (c chatSource) CodexHome() (string, error)      { return c.s.projects.CodexHome() }
-func (c chatSource) Publish(event, id string)        { c.s.events.Publish(event, id) }
-func (c chatSource) HasChatReader(h string) bool     { return c.s.settings.Load().HasChatReader(h) }
+func (c chatSource) CodexHome(runTicket string) (string, error) {
+	// A session that is no Queue agent has no ticket here.
+	addr, err := tickets.ParseAddress(runTicket, tickets.AddressContext{})
+	if err != nil {
+		return c.s.projects.CodexHome()
+	}
+	return c.s.projects.CodexHomeOf(addr)
+}
+func (c chatSource) Publish(event, id string)    { c.s.events.Publish(event, id) }
+func (c chatSource) HasChatReader(h string) bool { return c.s.settings.Load().HasChatReader(h) }

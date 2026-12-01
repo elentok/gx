@@ -83,11 +83,13 @@ func (mg *Manager) ReadableSession(id string) (string, Meta, wire.SessionResult,
 		}
 		// No Ticket: it would make the chat read the agent as a design step.
 		return row.Holder, Meta{
-			ID:             id,
-			Harness:        row.Harness,
-			Project:        row.Project,
-			Dir:            cmp.Or(d.Meta.Cwd, row.Dir),
-			ConversationID: d.Meta.SessionID,
+			ID:      id,
+			Harness: row.Harness,
+			Project: row.Project,
+			Dir:     cmp.Or(d.Meta.Cwd, row.Dir),
+			// The meta holds gx's start id; Codex names its rollout by the id
+			// its hook saved.
+			ConversationID: cmp.Or(harness.ReadCodexSessionID(row.Holder), d.Meta.SessionID),
 			Status:         row.Status,
 			RunTicket:      row.Ticket,
 		}, wire.SessionResult{}, nil

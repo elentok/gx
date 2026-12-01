@@ -64,7 +64,7 @@ func (c *Chat) missingCodexPage(id string, meta Meta, rec transcript.TaskRecord)
 	out := missingSubagentPage(c.clock(), id, meta, rec)
 	out.Subagent.Prompt = codexPromptUnreadable
 	if rec.ID != "" {
-		if home, err := c.src.CodexHome(); err == nil {
+		if home, err := c.src.CodexHome(meta.RunTicket); err == nil {
 			if _, ok, _ := codexsession.ArchivedRolloutIn(home, rec.ID); ok {
 				out.Subagent.Status = subagent.SubagentStatusNotAvailable
 				out.Subagent.Unavailable = subagent.SubagentUnavailableCompressed

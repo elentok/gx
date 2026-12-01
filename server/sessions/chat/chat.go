@@ -62,7 +62,9 @@ type Source interface {
 	// Stopped is closed when the session watches stop.
 	Stopped() <-chan struct{}
 	HasChatReader(harness string) bool
-	CodexHome() (string, error)
+	// CodexHome is where the rollouts of runTicket's agent are; "" is a session
+	// that is no Queue agent.
+	CodexHome(runTicket string) (string, error)
 	Publish(event, id string)
 	// TicketAsk is the open `gx tickets ask` question of a ticket and its state
 	// token; ok is false for an unknown address or a ticket with no answerable
