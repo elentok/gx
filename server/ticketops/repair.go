@@ -43,6 +43,8 @@ type repairCtx struct {
 	// investigator is the investigate ticket whose agent made the call, from
 	// InvestigateHeader. Its merge or start-over must not cancel its own ticket.
 	investigator string
+	// retry marks a resume the retry route dispatched, so it is a Retry.
+	retry bool
 }
 
 // retryPromptsRepair is true for a repair-class pause whose live agent a retry
@@ -114,7 +116,12 @@ func (o *Ops) ResumeAs(req wire.RepairRequest, origin string) (wire.RepairResult
 
 // ResumeHandler is the resume route's handler, for the retry route that
 // prompts a live agent instead of relaunching.
-func (o *Ops) ResumeHandler(web bool) http.HandlerFunc { return repairWriteAs(web, o.repairResume) }
+func (o *Ops) ResumeHandler(web bool) http.HandlerFunc {
+	return repairWriteAs(web, func(req wire.RepairRequest, rc repairCtx) (wire.RepairResult, error) {
+		rc.retry = true
+		return o.repairResume(req, rc)
+	})
+}
 
 func repairRefusal(err error) wire.RepairResult {
 	reason := repair.ReasonError
@@ -180,6 +187,9 @@ func (o *Ops) repairMerge(req wire.RepairRequest, rc repairCtx) (wire.RepairResu
 	}
 	epicPath, id, cwd, err := o.epicTarget(req, true, true)
 	if err != nil {
+		return repairRefusal(err), nil
+	}
+	if err := refuseJudgeRepair(epicPath, id); err != nil {
 		return repairRefusal(err), nil
 	}
 	if rc.RequireState {
@@ -250,6 +260,9 @@ func (o *Ops) repairStartOver(req wire.RepairRequest, rc repairCtx) (wire.Repair
 		return repairRefusal(err), nil
 	}
 	// Before any agent is stopped below.
+	if err := refuseJudgeRepair(epicPath, id); err != nil {
+		return repairRefusal(err), nil
+	}
 	if _, t, ferr := repair.FindEpicTicket(epicPath, id); ferr == nil {
 		if err := repair.RefuseFinishedOneOff(id, t); err != nil {
 			return repairRefusal(err), nil
@@ -329,6 +342,11 @@ func (o *Ops) repairResume(req wire.RepairRequest, rc repairCtx) (wire.RepairRes
 			return repairRefusal(err), nil
 		}
 		return repairOK(res)
+	}
+	if !rc.retry {
+		if err := refuseJudgeRepair(epicPath, id); err != nil {
+			return repairRefusal(err), nil
+		}
 	}
 	tk, perr := schema.ParseTicket(t.Path)
 	paused := perr == nil && tk.PausedAsking()

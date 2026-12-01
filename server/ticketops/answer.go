@@ -114,6 +114,9 @@ func validateAnswer(q ticketlog.Question, req wire.QueueRequest) (answer, note s
 // agent.
 func (o *Ops) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	return o.d.Writer.ResolvedWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
+		if res, refused := refuseJudgeWrite(ref); refused {
+			return res, nil
+		}
 		if o.d.Rec.AdoptFirst(ref.ProjectDir, ref.Addr, ref.Ticket.Path) {
 			return wire.QueueResult{Outcome: wire.OutcomeAdopted}, nil
 		}

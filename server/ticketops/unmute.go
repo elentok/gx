@@ -13,6 +13,9 @@ import (
 // Unmute clears a ticket's mutes and reopens it if the mute paused it.
 func (o *Ops) Unmute(req wire.QueueRequest) (wire.QueueResult, error) {
 	return o.d.Writer.TicketWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
+		if res, refused := refuseJudgeWrite(ref); refused {
+			return res, nil
+		}
 		if len(ref.Ticket.Mutes) == 0 {
 			return queue.Refusal(wire.ReasonNotMuted, ref.Addr.String()+" is not muted"), nil
 		}

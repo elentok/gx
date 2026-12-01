@@ -61,6 +61,9 @@ func (o *Ops) AgentAnswer(req wire.QueueRequest) (wire.QueueResult, error) {
 		return queue.Refusal(wire.ReasonBadDecision, "decision must be allow or deny"), nil
 	}
 	return o.d.Writer.ResolvedWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
+		if res, refused := refuseJudgeWrite(ref); refused {
+			return res, nil
+		}
 		runner, sess, ok, err := o.d.Harness.LiveSession(ref.Addr)
 		if err != nil {
 			return wire.QueueResult{}, err

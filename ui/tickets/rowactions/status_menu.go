@@ -24,6 +24,11 @@ import (
 func statusChangeCmd(tix tabapi.TicketsAPI, store string, epic tickets.Epic, ticket tickets.Ticket, status schema.Status) tea.Cmd {
 	file, address := ResolveTicketPath(store, ticket.Path)
 
+	if current, err := schema.ParseTicket(file); err == nil {
+		if msg := current.JudgeRefusal(address); msg != "" {
+			return notify.Error(msg)
+		}
+	}
 	if status == schema.StatusOpen {
 		if err := checkTicketBodyBeforeOpen(file); err != nil {
 			return notify.Error(err.Error())

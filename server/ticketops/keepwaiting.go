@@ -28,6 +28,9 @@ func (o *Ops) KeepWaiting(req wire.QueueRequest) (wire.QueueResult, error) {
 // event is logged and the finish wait starts over with a fresh cap.
 func (o *Ops) gateVerb(req wire.QueueRequest, heldReason string, act func(run runs.TrackedRun, taskID string) (*wire.QueueResult, error)) (wire.QueueResult, error) {
 	return o.d.Writer.ResolvedWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
+		if res, refused := refuseJudgeWrite(ref); refused {
+			return res, nil
+		}
 		address := ref.Addr.String()
 		t, err := schema.ParseTicket(ref.Ticket.Path)
 		if err != nil {

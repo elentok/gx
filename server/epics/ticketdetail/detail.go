@@ -269,7 +269,7 @@ func latestSummary(body string) *wire.LatestSummary {
 func detailActions(t schema.Ticket, latest *ticketlog.PauseRound, agentGone, tracked bool, task BackgroundTask, card *wire.PermissionCard) []string {
 	actions := []string{}
 	// A paused Judge's row is its whole list: no card or merge joins it.
-	judge := t.Type == schema.TypeJudge && t.PausedClass() != ""
+	judge := t.JudgeRefusal("") != ""
 	if !judge && card != nil && card.RequestID != "" {
 		actions = append(actions, wire.ActionApprove)
 	}

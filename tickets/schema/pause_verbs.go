@@ -122,10 +122,22 @@ func (t Ticket) EffectiveReason() PauseReason {
 // PauseRow is the row that recovers t's pause: the table's row for its reason,
 // except that a paused Judge is only ever retried, whatever the reason.
 func (t Ticket) PauseRow() (PauseRow, bool) {
-	if t.Type == TypeJudge && t.PausedClass() != "" {
+	if t.pausedJudge() {
 		return verbs(VerbRetry), true
 	}
 	return t.EffectiveReason().Row()
+}
+
+func (t Ticket) pausedJudge() bool { return t.Type == TypeJudge && t.PausedClass() != "" }
+
+// JudgeRefusal is why the ticket at address refuses every verb but Retry, or ""
+// when it is not a paused Judge. It leaves out the pause class and reason, which
+// read as other verbs ("answer").
+func (t Ticket) JudgeRefusal(address string) string {
+	if !t.pausedJudge() {
+		return ""
+	}
+	return fmt.Sprintf("%s is a paused judge; use %s", address, VerbRetry.Word())
 }
 
 // RecoveryVerb is the first verb of t's table row, the one a refusal points at,

@@ -124,6 +124,22 @@ func TestPauseRow_APausedJudgeIsOnlyRetried(t *testing.T) {
 	}
 }
 
+func TestJudgeRefusal_NamesOnlyRetryOnAPausedJudge(t *testing.T) {
+	t.Parallel()
+	paused := Ticket{Type: TypeJudge, Status: StatusPaused, PauseReason: PauseSelfReported}
+	if got, want := paused.JudgeRefusal("p:e/01"), "p:e/01 is a paused judge; use retry"; got != want {
+		t.Errorf("paused judge = %q, want %q", got, want)
+	}
+	for name, other := range map[string]Ticket{
+		"open judge":   {Type: TypeJudge, Status: StatusOpen},
+		"paused other": {Type: TypePrompt, Status: StatusPaused, PauseReason: PauseSelfReported},
+	} {
+		if got := other.JudgeRefusal("p:e/01"); got != "" {
+			t.Errorf("%s = %q, want no refusal", name, got)
+		}
+	}
+}
+
 func TestProcessStormReason(t *testing.T) {
 	got := ProcessStormReason(procwatch.Storm{
 		Descendants: 812, Limit: 3000, Rule: procwatch.RuleHardCeiling,

@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -437,6 +438,9 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 		if err := checkAgentStatusGuard(path, schema.Status(status), getwd); err != nil {
 			return err
 		}
+		if err := checkPausedJudgeGuard(path); err != nil {
+			return err
+		}
 		if schema.Status(status) == schema.StatusOpen {
 			if err := checkBodyBeforeOpen(path); err != nil {
 				return err
@@ -557,6 +561,19 @@ func checkFinishedOneOffGuard(path string) error {
 	}
 	if oneoff.IsFinishedOneOff(abs, string(current.Status)) {
 		return fmt.Errorf("%s: this one-off is finished (%s); its status can no longer change", path, current.Status)
+	}
+	return nil
+}
+
+// checkPausedJudgeGuard refuses a status write that would lift a paused judge's
+// pause by hand.
+func checkPausedJudgeGuard(path string) error {
+	current, err := schema.ParseTicket(path)
+	if err != nil {
+		return err
+	}
+	if msg := current.JudgeRefusal(ticketref.TicketLabel(path)); msg != "" {
+		return errors.New(msg)
 	}
 	return nil
 }
