@@ -34,6 +34,13 @@ import (
 
 const judgeLabel = "epic-a-iter-01"
 
+// The plain part limit each harness's judge prompt states: the split limit of
+// 60000 tokens over the harness's start ratio (1.49 and 2.05), rounded down.
+const (
+	claudePartLimit = 40268
+	codexPartLimit  = 29268
+)
+
 // queueJudge queues a judge ticket, with its record, under agentName, on a
 // machine whose claude reports version. It returns the ticket store too. setup
 // runs on the fake runner before anything can start.
@@ -73,7 +80,8 @@ func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentNa
 	var addrs []tickets.Address
 	for _, id := range ids {
 		judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: id}
-		if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(judge, followUp, ""); err != nil {
+		records := judges.New(judges.Deps{StateDir: h.StateDir, Harness: func(string) string { return agentName }})
+		if err := records.Create(judge, followUp, ""); err != nil {
 			t.Fatal(err)
 		}
 		addrs = append(addrs, judge)
@@ -106,7 +114,7 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CLAUDE_CODE_PLUGIN_DIRS"}) {
 		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the plugin dirs", got.OwnArgs, got.UnsetEnv)
 	}
-	prompt, err := skills.JudgePrompt(60000)
+	prompt, err := skills.JudgePrompt(claudePartLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +138,7 @@ func TestJudgeLaunch_IsLockedDownAndKeptOnRelaunch(t *testing.T) {
 	t.Parallel()
 	h, fake, _ := queueJudge(t, "claude", "2.1.328 (Claude Code)")
 	servertest.WaitFor(t, 10*time.Second, "the judge prompt", func() bool { return len(fake.Prompts(judgeLabel)) == 1 })
-	prompt, err := skills.JudgePrompt(60000)
+	prompt, err := skills.JudgePrompt(claudePartLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +279,7 @@ func wantCodexJudgeStart(t *testing.T, h *servertest.Harness, judge, login strin
 	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CODEX_SQLITE_HOME"}) {
 		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the sqlite home", got.OwnArgs, got.UnsetEnv)
 	}
-	prompt, err := skills.JudgePrompt(60000)
+	prompt, err := skills.JudgePrompt(codexPartLimit)
 	if err != nil {
 		t.Fatal(err)
 	}
