@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/followupclose"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -86,27 +88,68 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	return none, err
 }
 
-// closesNow reports whether gx closes the follow-up as it takes result. A
-// duplicate's close still waits for its note on the kept ticket.
+// closesNow reports whether gx closes the follow-up as it takes result.
 func closesNow(result wirejudges.Result) bool {
-	return result.Result == wirejudges.ResultClose && result.CloseReason != wirejudges.CloseDuplicate
+	return result.Result == wirejudges.ResultClose
 }
 
 // close closes the follow-up at loc with the Judge's reason and evidence, saving
-// its result in the same step.
+// its result in the same step, and for a duplicate noting it on the kept ticket.
 func (j *Judges) close(rec record, loc tickets.Location, result wirejudges.Result, save func(path string) error) error {
+	// One line, so the evidence cannot open a section of its own.
+	note := strings.Join(strings.Fields(result.Evidence), " ")
+	edits := []followupclose.Edit{{Path: loc.Ticket.FilePath(), Apply: save}}
+	if result.CloseReason == wirejudges.CloseDuplicate {
+		seen, err := j.seenAgain(rec, loc.Addr, result)
+		if err != nil {
+			return err
+		}
+		note = result.DuplicateOf + " " + note
+		edits = append(edits, seen)
+	}
 	if _, err := followupclose.Close(followupclose.Request{
 		Dirs: j.d.Dirs, Address: loc.Addr, Ticket: loc.Ticket, Refuse: j.d.RefuseActive,
-		Reason: string(result.CloseReason),
-		// One line, so the evidence cannot open a section of its own.
-		Note:  strings.Join(strings.Fields(result.Evidence), " "),
-		Edits: []followupclose.Edit{{Path: loc.Ticket.FilePath(), Apply: save}},
+		Reason: string(result.CloseReason), Note: note, Edits: edits,
 	}); err != nil {
 		return err
 	}
 	// The record remembers the close, as the follow-up's address can be reused.
 	rec.Closed = true
 	return j.save(rec)
+}
+
+// seenAgainRunes cuts the evidence on a kept ticket; the closed follow-up's
+// resolution holds all of it.
+const seenAgainRunes = 1000
+
+// seenAgain is the edit that notes a duplicate of closed on the ticket the Judge
+// keeps. A kept ticket that left the lists, and a note that cannot be written,
+// are each a *tickets.AddressError, so the submit is refused.
+func (j *Judges) seenAgain(rec record, closed tickets.Address, result wirejudges.Result) (followupclose.Edit, error) {
+	var none followupclose.Edit
+	found, err := j.survey(closed)
+	if err != nil {
+		return none, err
+	}
+	kept := result.DuplicateOf
+	// The title too, as a closed follow-up's address goes to another ticket.
+	i := slices.IndexFunc(found.duplicates, func(c candidates.Candidate) bool {
+		return c.Address.String() == kept && c.Ticket.Title == rec.Listed[kept].Title
+	})
+	if i < 0 {
+		return none, &tickets.AddressError{Msg: kept + " is gone or no longer a ticket this can duplicate"}
+	}
+	line := schema.OutsideTextLine(
+		fmt.Sprintf("Seen again in %s on %s", closed, time.Now().Format(time.DateOnly)), result.Evidence, seenAgainRunes)
+	return followupclose.Edit{Path: found.duplicates[i].NotePath, Apply: func(path string) error {
+		err := schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
+			*body = schema.AppendSection(*body, "Evidence", line)
+		})
+		if err != nil {
+			return &tickets.AddressError{Msg: fmt.Sprintf("the seen again note on %s failed: %v", kept, err)}
+		}
+		return nil
+	}}, nil
 }
 
 // followUpTicket reads the ticket now at the address of rec's follow-up, or the

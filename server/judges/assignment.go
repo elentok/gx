@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -23,28 +24,11 @@ func (j *Judges) build(rec *record) error {
 	if err != nil {
 		return err
 	}
-	project := followUp.Project
-	dir, err := j.d.Projects.Dir(project)
+	found, err := j.survey(followUp)
 	if err != nil {
 		return err
 	}
-	pf, err := j.d.Projects.ProjectFile(dir)
-	if err != nil {
-		return err
-	}
-	live, err := tickets.LoadResolved(project, dir)
-	if err != nil {
-		return err
-	}
-	archived, err := tickets.LoadArchived(dir)
-	if err != nil {
-		return err
-	}
-	judged, err := tickets.Locate(project, dir, live, followUp)
-	if err != nil {
-		return err
-	}
-	text, err := os.ReadFile(judged.Ticket.FilePath())
+	text, err := os.ReadFile(found.judged.Ticket.FilePath())
 	if err != nil {
 		return err
 	}
@@ -55,7 +39,7 @@ func (j *Judges) build(rec *record) error {
 		fmt.Fprintf(&b, skills.PersonNoteStartFormat+"\n%s\n"+skills.PersonNoteEndFormat+"\n\n", rec.Key, rec.Note, rec.Key)
 	}
 	fmt.Fprintf(&b, "%s\n## Backlogs\n\n", text)
-	for _, e := range live {
+	for _, e := range found.live {
 		if e.IsBacklog {
 			rec.Backlogs = append(rec.Backlogs, e.Name)
 		}
@@ -64,14 +48,8 @@ func (j *Judges) build(rec *record) error {
 
 	rows := map[candidates.Kind][]string{}
 	rec.Listed = map[string]listed{}
-	for _, c := range candidates.List(project, live, archived, noGit(pf)) {
+	for _, c := range found.duplicates {
 		address := c.Address.String()
-		// Only an older follow-up can be the one this duplicates; the address
-		// breaks a tie, and the judged one is not older than itself.
-		if c.Kind == candidates.KindFollowUp &&
-			cmp.Or(c.Ticket.CreatedAt.Compare(judged.Ticket.CreatedAt), cmp.Compare(address, rec.FollowUp)) >= 0 {
-			continue
-		}
 		rows[c.Kind] = append(rows[c.Kind], address+": "+c.Ticket.Title)
 		if _, ok := rec.Listed[address]; !ok {
 			rec.Listed[address] = listed{Path: c.Ticket.FilePath(), Title: c.Ticket.Title}
@@ -95,6 +73,46 @@ func (j *Judges) build(rec *record) error {
 	}
 	rec.Read = make([]bool, len(chunks))
 	return nil
+}
+
+// survey is what a project holds now for the Judge of one follow-up.
+type survey struct {
+	live   []tickets.Epic
+	judged tickets.Location
+	// duplicates are the rows the judged follow-up can be a duplicate of.
+	duplicates []candidates.Candidate
+}
+
+func (j *Judges) survey(followUp tickets.Address) (survey, error) {
+	var none survey
+	project := followUp.Project
+	dir, err := j.d.Projects.Dir(project)
+	if err != nil {
+		return none, err
+	}
+	pf, err := j.d.Projects.ProjectFile(dir)
+	if err != nil {
+		return none, err
+	}
+	live, err := tickets.LoadResolved(project, dir)
+	if err != nil {
+		return none, err
+	}
+	archived, err := tickets.LoadArchived(dir)
+	if err != nil {
+		return none, err
+	}
+	judged, err := tickets.Locate(project, dir, live, followUp)
+	if err != nil {
+		return none, err
+	}
+	// Only an older follow-up can be the one this duplicates; the address
+	// breaks a tie, and the judged one is not older than itself.
+	duplicates := slices.DeleteFunc(candidates.List(project, live, archived, noGit(pf)), func(c candidates.Candidate) bool {
+		return c.Kind == candidates.KindFollowUp &&
+			cmp.Or(c.Ticket.CreatedAt.Compare(judged.Ticket.CreatedAt), cmp.Compare(c.Address.String(), followUp.String())) >= 0
+	})
+	return survey{live: live, judged: judged, duplicates: duplicates}, nil
 }
 
 // noGit reports a project with no repo to read.

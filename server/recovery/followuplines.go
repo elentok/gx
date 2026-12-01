@@ -6,30 +6,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// OutsideTextLine renders text from outside gx as the one line "- label: value",
-// with value cut to maxRunes runes. The line starts with the label, so the value
-// cannot open a heading, a section, a code fence or a dedupe line.
-func OutsideTextLine(label, value string, maxRunes int) string {
-	if runes := []rune(value); len(runes) > maxRunes {
-		value = string(runes[:max(maxRunes, 0)])
-	}
-	return "- " + oneLine(label) + ": " + oneLine(value)
-}
-
-// oneLine turns every line break and control character into a space.
-func oneLine(s string) string {
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == ' ' || r == ' ' {
-			return ' '
-		}
-		return r
-	}, s)
-}
+var (
+	// OutsideTextLine is how a follow-up holds text from outside gx.
+	OutsideTextLine = schema.OutsideTextLine
+	oneLine         = schema.OneLine
+)
 
 func dedupeLine(key string) string { return "Dedupe key: " + oneLine(key) }
 

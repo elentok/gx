@@ -26,6 +26,9 @@ type Candidate struct {
 	Kind    Kind
 	Address tickets.Address
 	Ticket  tickets.Ticket
+	// NotePath is the file a "seen again" note on this row goes in: the batch
+	// ticket's for a follow-up inside it, else Ticket's.
+	NotePath string
 }
 
 // Unbuilt reports whether the code of e's ticket t is still to reach trunk. A
@@ -46,7 +49,8 @@ func List(project string, live, archived []tickets.Epic, noGit bool) []Candidate
 	all := slices.Concat(live, archived)
 	var out []Candidate
 	add := func(kind Kind, e tickets.Epic, t tickets.Ticket) {
-		out = append(out, Candidate{Kind: kind, Address: tickets.Address{Project: project, Epic: e.Name, ID: t.Identifier}, Ticket: t})
+		address := tickets.Address{Project: project, Epic: e.Name, ID: t.Identifier}
+		out = append(out, Candidate{Kind: kind, Address: address, Ticket: t, NotePath: t.FilePath()})
 	}
 	for i, e := range all {
 		isLive := i < len(live)
@@ -77,8 +81,9 @@ func List(project string, live, archived []tickets.Epic, noGit bool) []Candidate
 			for _, orig := range made {
 				if holder, f, ok := archivedFollowUp(all, orig); ok {
 					add(kind, holder, f)
+					out[len(out)-1].NotePath = t.FilePath()
 				} else {
-					out = append(out, Candidate{Kind: kind, Address: orig, Ticket: t})
+					out = append(out, Candidate{Kind: kind, Address: orig, Ticket: t, NotePath: t.FilePath()})
 				}
 			}
 		}
