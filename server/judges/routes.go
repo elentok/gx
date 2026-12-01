@@ -4,15 +4,22 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 )
 
-// Routes lists the Judge endpoints. They are for the gx tools of a Judge, so the
-// web does not serve them. The getter is called per request, so a route can be
-// listed before its Judges is built.
+// Routes lists the Judge endpoints. The /v1/judges ones are for the gx tools of a
+// Judge, so the web does not serve them. The getter is called per request, so a
+// route can be listed before its Judges is built.
 func Routes(get func() *Judges) []wire.Route {
+	retry := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().RetryFollowUp(req) }
 	return []wire.Route{
+		// A failed judge has no pause round to go stale, so the web sends no state.
+		{
+			Pattern: "POST /v1/follow-ups/retry", Web: wire.WebWrite,
+			Handler: queue.Handler(retry), WebHandler: queue.HandlerWebStateless(retry),
+		},
 		{Pattern: "POST /v1/judges/assignment", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {
 			var req wirejudges.AssignmentRequest
 			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {

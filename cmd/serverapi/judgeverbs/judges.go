@@ -1,4 +1,5 @@
-// Package judgeverbs holds `gx server judges`, the CLI of a Judge's calls.
+// Package judgeverbs holds `gx server judges`: the CLI of a Judge's calls, and
+// the retry of a failed one.
 package judgeverbs
 
 import (
@@ -14,13 +15,30 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/serverapi/apicall"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/judges"
 )
 
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
-	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls: its reads, ready signal and result"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d))
+	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls, or retry a failed Judge"}
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d))
+	return c
+}
+
+func newRetry(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "retry <follow-up>",
+		Short: "Replace the failed Judge of a follow-up with a new one",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.RetryFollowUp(ctx, args[0])
+			})
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return c
 }
 

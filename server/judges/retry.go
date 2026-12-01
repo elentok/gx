@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/elentok/gx/repair"
+	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -44,6 +45,35 @@ func (j *Judges) Retry(req wire.QueueRequest) (wire.QueueResult, error) {
 		return retryRefusal(refusal), err
 	}
 	return wire.QueueResult{}, j.start(target.candidate, target.note, target.judge)
+}
+
+// RetryFollowUp is Retry asked for the failed follow-up at req.Address.
+func (j *Judges) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) {
+	address, bad := queue.Canonical(req.Address)
+	if bad != nil {
+		return *bad, nil
+	}
+	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	loc, err := j.locate(addr)
+	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
+		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
+	}
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	tk, err := schema.ParseTicket(loc.Ticket.FilePath())
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	if tk.CurrentJudge == "" {
+		return retryRefusal(address + " has no judge to retry"), nil
+	}
+	// Retry checks that this judge still holds the follow-up, under its lock.
+	req.Address = tk.CurrentJudge
+	return j.Retry(req)
 }
 
 // retryRefusal is the zero result for an empty message.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/judges"
 )
 
@@ -23,6 +24,12 @@ func (j *Judges) Ready(ctx context.Context, judge string) (judges.Ready, error) 
 	var res judges.Ready
 	err := j.t.post(ctx, "/v1/judges/ready", judges.ReadyRequest{Judge: judge}, &res)
 	return res, err
+}
+
+// RetryFollowUp cancels the failed judge of the follow-up at address and starts
+// a new one with the same note.
+func (j *Judges) RetryFollowUp(ctx context.Context, address string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/retry", wire.QueueRequest{Address: address})
 }
 
 // Submit hands in the result of the follow-up the Judge is bound to.
