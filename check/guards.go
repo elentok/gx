@@ -14,23 +14,17 @@ import (
 var guardMessageRE = regexp.MustCompile(`^ {4}[\w.-]+\.go:\d+:(\s|$)|^panic: `)
 
 // reportGuard adds what one guards command found to res.Report: the failures of
-// the brief runs it started, else, when it failed, the end of its own output,
-// which starts at byte from of the log. It must follow every guards command, so
-// a failed run a passing command swallowed is not charged to the next one.
-func (r *runner) reportGuard(res *KindResult, from int64, failed bool) {
+// the brief runs it started (those indexed after mark), else the end of its own
+// output, which starts at byte from of the log.
+func (r *runner) reportGuard(res *KindResult, mark brief.IndexMark, from int64) {
 	var runs []brief.IndexEntry
-	if lines, err := brief.ReadIndex(r.dataDir); err == nil {
+	if lines, err := brief.ReadIndexSince(r.dataDir, mark); err == nil {
 		runs = slices.DeleteFunc(lines, func(l brief.IndexEntry) bool {
 			return l.CheckRun != r.runID || l.CheckKind != res.Kind || l.Exit == 0
 		})
 	}
-	fresh := runs[min(r.guardRuns, len(runs)):]
-	r.guardRuns = len(runs)
-	if !failed {
-		return
-	}
 	var report []string
-	for _, run := range fresh {
+	for _, run := range runs {
 		report = append(report, violations(run)...)
 	}
 	if len(report) == 0 {

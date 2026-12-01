@@ -275,7 +275,6 @@ type runner struct {
 	loadAvg               func() float64
 	loadStart, loadEnd    float64
 	skipTests             bool // for red guards; set before the parallel kinds start
-	guardRuns             int  // failed brief runs reportGuard has seen
 
 	groupsOnce sync.Once
 	grp        *groups
@@ -373,12 +372,15 @@ func (r *runner) runShell(kind, cmd string, logFile io.Writer, res *KindResult) 
 	if info, err := os.Stat(res.Log); err == nil {
 		from = info.Size()
 	}
-	err := sh.Run()
-	if err != nil {
-		res.Status = StatusFail
-	}
+	var mark brief.IndexMark
 	if kind == kindGuards {
-		r.reportGuard(res, from, err != nil)
+		mark = brief.MarkIndex(r.dataDir)
+	}
+	if err := sh.Run(); err != nil {
+		res.Status = StatusFail
+		if kind == kindGuards {
+			r.reportGuard(res, mark, from)
+		}
 	}
 }
 

@@ -317,6 +317,10 @@ func ReadIndex(dataDir string) ([]IndexEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return parseIndex(data), nil
+}
+
+func parseIndex(data []byte) []IndexEntry {
 	var entries []IndexEntry
 	for _, line := range bytes.Split(data, []byte("\n")) {
 		var e IndexEntry
@@ -324,7 +328,7 @@ func ReadIndex(dataDir string) ([]IndexEntry, error) {
 			entries = append(entries, e)
 		}
 	}
-	return entries, nil
+	return entries
 }
 
 // Run executes the tool and prints its report to o.Out. It returns the exit
