@@ -48,6 +48,7 @@ func TestJudgePromptContents(t *testing.T) {
 		"=== gx person note KEY ===", "=== end gx person note KEY ===",
 		"You must follow it",
 		"over 41000 tokens",
+		"{{part-N}}",
 	} {
 		if !strings.Contains(normalizeSpace(prompt), want) {
 			t.Errorf("the Judge prompt lacks %q", want)

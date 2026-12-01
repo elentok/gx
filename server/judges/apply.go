@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -46,8 +47,12 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	if ticket.JudgeResult != "" {
 		return none.Refuse(wirejudges.ReasonAlreadySubmitted, rec.FollowUp+" already has a result"), nil
 	}
-	if reasons := refusals(rec, result); len(reasons) > 0 {
-		return none.Refuse(wirejudges.ReasonBadResult, strings.Join(reasons, "\n")), nil
+	s, err := j.submissionOf(rec, loc.Addr.Project, result)
+	if err != nil {
+		return none, err
+	}
+	if reasons := refusals(s, result); len(reasons) > 0 {
+		return none.Refuse(wirejudges.ReasonBadResult, refusalText(reasons)), nil
 	}
 	state, kind := judgeFields(result)
 
@@ -93,6 +98,19 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 		return none.Refuse(wirejudges.ReasonBadResult, refused.Msg), nil
 	}
 	return none, err
+}
+
+// submissionOf is what the checks of result need, from rec and its project.
+func (j *Judges) submissionOf(rec record, project string, result wirejudges.Result) (submission, error) {
+	// The claim lint reads the server's working folder when it gets no checkout.
+	if hasParts(result) && rec.Checkout == "" {
+		return submission{}, fmt.Errorf("judge %s has no saved checkout: retry the follow-up to start a new judge", rec.Judge)
+	}
+	dir, err := j.d.Projects.Dir(project)
+	if err != nil {
+		return submission{}, err
+	}
+	return submission{record: rec, epicPath: filepath.Join(dir, tickets.ReadyFollowUpsEpic), command: j.d.CheckCommand}, nil
 }
 
 // movesNow reports whether gx moves the follow-up as it takes result.

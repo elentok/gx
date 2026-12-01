@@ -30,6 +30,7 @@ import (
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/syshealth"
+	"github.com/elentok/gx/tickets/ticketspec"
 	"github.com/elentok/gx/version"
 	"github.com/spf13/cobra"
 )
@@ -40,6 +41,8 @@ type Deps struct {
 	// Skills holds the `gx skills` hooks `gx server start` refreshes the bundle
 	// with; its Env is unset, New fills it.
 	Skills skillscmd.Deps
+	// CheckCommand is the server's check of a gx command against gx's tree.
+	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
 	// spawn replaces how `gx server start` launches the server; nil is the
 	// real launch. Tests set it so no process is started.
 	spawn spawnFunc
@@ -340,7 +343,7 @@ func runServer(ctx context.Context, d Deps) error {
 	serverSettings.Chat.FlushInterval = chatHooks.FlushInterval
 	serverSettings.Chat.ProgressInterval = chatHooks.ProgressInterval
 	serverSettings.Chat.TelegramBaseURL = chatHooks.TelegramBaseURL
-	srv, err := server.New(server.Config{Migrations: migrationReg, Settings: serverSettings, StateDir: stateDir, Build: getVersion(), Runner: runner, RunnerFor: runnerFor, RestartBinary: restartBin,
+	srv, err := server.New(server.Config{CheckCommand: d.CheckCommand, Migrations: migrationReg, Settings: serverSettings, StateDir: stateDir, Build: getVersion(), Runner: runner, RunnerFor: runnerFor, RestartBinary: restartBin,
 		TicketStore: cfg.TicketStore.Path, ConfigPath: configPath, AgentRunner: cfg.AgentRunner, RunnerWait: cfg.RunnerWait, WebAddr: cfg.Server.Web.Listen, LogLevel: logLevel,
 		AutoAdvanceDelay: autoAdvanceDelay, CommandListAge: commandListAge, StallThreshold: stallThreshold, FreeSpace: freeSpace, DiskPollInterval: diskPollInterval, Env: d.Env.Env,
 		SystemHealth: systemHealth, HealthPollInterval: healthPollInterval, UsagePollInterval: usagePollInterval, BudgetPollInterval: budgetPollInterval, TokenPollInterval: tokenPollInterval, PromptGrace: promptGrace, LaunchTimings: launchTimings, RateLimitResetBuffer: rateLimitBuffer, GuardPoll: guardPoll, BudgetKillGrace: budgetKillGrace, SpendNow: spendNow,

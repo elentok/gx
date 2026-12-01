@@ -6,11 +6,20 @@ import (
 	"strings"
 
 	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
+
+// submission is what a submit's checks know besides the result.
+type submission struct {
+	record
+	// epicPath is the epic a ready result's parts would join.
+	epicPath string
+	command  func(words, flags []string) []ticketspec.CommandProblem
+}
 
 // submitChecks is every check of a submit. Each returns all its reasons to
 // refuse, one short line each, so the Judge can fix them in one go.
-var submitChecks = []func(record, wirejudges.Result) []string{
+var submitChecks = []func(submission, wirejudges.Result) []string{
 	checkRead,
 	checkFields,
 	checkClose,
@@ -19,33 +28,58 @@ var submitChecks = []func(record, wirejudges.Result) []string{
 	checkBacklog,
 }
 
-// refusals lists why gx refuses result from rec's Judge, none when it takes it.
-func refusals(rec record, result wirejudges.Result) []string {
+// refusals lists why gx refuses result from s's Judge, none when it takes it.
+func refusals(s submission, result wirejudges.Result) []string {
 	var reasons []string
 	for _, check := range submitChecks {
-		reasons = append(reasons, check(rec, result)...)
+		reasons = append(reasons, check(s, result)...)
 	}
 	return reasons
 }
 
-func checkRead(rec record, _ wirejudges.Result) []string {
-	if rec.allRead() {
+// A refusal is a tool answer, which has a token limit.
+const (
+	maxReasonRunes  = 300
+	maxRefusalBytes = 20_000
+)
+
+// refusalText joins reasons, cut to what a tool answer holds.
+func refusalText(reasons []string) string {
+	var b strings.Builder
+	for i, reason := range reasons {
+		if runes := []rune(reason); len(runes) > maxReasonRunes {
+			reason = string(runes[:maxReasonRunes]) + "…"
+		}
+		if i > 0 {
+			if b.Len()+len(reason) >= maxRefusalBytes {
+				fmt.Fprintf(&b, "\nand %d more misses", len(reasons)-i)
+				break
+			}
+			b.WriteByte('\n')
+		}
+		b.WriteString(reason)
+	}
+	return b.String()
+}
+
+func checkRead(s submission, _ wirejudges.Result) []string {
+	if s.allRead() {
 		return nil
 	}
 	// Nothing read yet leaves no list at all, which also means part 1.
-	unread := max(slices.Index(rec.Read, false), 0)
+	unread := max(slices.Index(s.Read, false), 0)
 	return []string{fmt.Sprintf("read every part of your assignment first, from part %d", unread+1)}
 }
 
 // checkFields checks what every kind needs, and refuses the fields of other kinds.
-func checkFields(_ record, result wirejudges.Result) []string {
+func checkFields(_ submission, result wirejudges.Result) []string {
 	var reasons []string
 	if blank(result.Evidence) {
 		reasons = append(reasons, "`evidence` is empty")
 	}
 	kind := result.Result
 	isClose := kind == wirejudges.ResultClose
-	isReady := kind == wirejudges.ResultReady || kind == wirejudges.ResultReadyQuestion
+	isReady := hasParts(result)
 	isBacklog := kind == wirejudges.ResultBacklog
 	if !isClose && !isReady && !isBacklog {
 		return append(reasons, fmt.Sprintf("unknown result %q", kind))
@@ -71,7 +105,12 @@ func checkFields(_ record, result wirejudges.Result) []string {
 	return reasons
 }
 
-func checkClose(rec record, result wirejudges.Result) []string {
+// hasParts reports whether result's kind is one that gives ticket parts.
+func hasParts(result wirejudges.Result) bool {
+	return result.Result == wirejudges.ResultReady || result.Result == wirejudges.ResultReadyQuestion
+}
+
+func checkClose(s submission, result wirejudges.Result) []string {
 	if result.Result != wirejudges.ResultClose {
 		return nil
 	}
@@ -88,21 +127,23 @@ func checkClose(rec record, result wirejudges.Result) []string {
 		}
 		return nil
 	}
-	if _, ok := rec.Listed[result.DuplicateOf]; !ok {
+	if _, ok := s.Listed[result.DuplicateOf]; !ok {
 		return []string{"`duplicateOf` must be an address from the lists in your assignment"}
 	}
 	return nil
 }
 
-func checkParts(_ record, result wirejudges.Result) []string {
-	if result.Result != wirejudges.ResultReady && result.Result != wirejudges.ResultReadyQuestion {
+func checkParts(s submission, result wirejudges.Result) []string {
+	if !hasParts(result) {
 		return nil
 	}
 	if len(result.Parts) == 0 {
 		return []string{fmt.Sprintf("a %s result needs at least one part", result.Result)}
 	}
-	var reasons []string
+	var reasons, blankBodies []string
+	var parts []ticketspec.Part
 	for i, p := range result.Parts {
+		part := ticketspec.Part{Body: p.Body}
 		add := func(format string, args ...any) {
 			reasons = append(reasons, fmt.Sprintf("part %d: ", i+1)+fmt.Sprintf(format, args...))
 		}
@@ -111,6 +152,7 @@ func checkParts(_ record, result wirejudges.Result) []string {
 		}
 		if blank(p.Body) {
 			add("`body` is empty")
+			blankBodies = append(blankBodies, fmt.Sprintf("part %d: ", i+1))
 		}
 		if p.Estimate <= 0 {
 			add("`estimate` must be a positive number of tokens")
@@ -122,13 +164,26 @@ func checkParts(_ record, result wirejudges.Result) []string {
 			// i is the count of the parts before this one.
 			if b < 1 || b > i {
 				add("blocker %d is not an earlier part", b)
+				continue
 			}
+			part.BlockedBy = append(part.BlockedBy, b)
+		}
+		parts = append(parts, part)
+	}
+	// Every part goes in, so the numbers stay right. What is reported above is
+	// left out of the shared check's misses.
+	misses := ticketspec.CheckParts(ticketspec.PartsCheck{
+		Parts: parts, Root: s.Checkout, EpicPath: s.epicPath, Command: s.command,
+	})
+	for _, miss := range misses {
+		if !slices.ContainsFunc(blankBodies, func(name string) bool { return strings.HasPrefix(miss, name) }) {
+			reasons = append(reasons, miss)
 		}
 	}
 	return reasons
 }
 
-func checkQuestion(_ record, result wirejudges.Result) []string {
+func checkQuestion(_ submission, result wirejudges.Result) []string {
 	if result.Result != wirejudges.ResultReadyQuestion {
 		return nil
 	}
@@ -149,7 +204,7 @@ func checkQuestion(_ record, result wirejudges.Result) []string {
 	return reasons
 }
 
-func checkBacklog(rec record, result wirejudges.Result) []string {
+func checkBacklog(s submission, result wirejudges.Result) []string {
 	if result.Result != wirejudges.ResultBacklog {
 		return nil
 	}
@@ -161,12 +216,12 @@ func checkBacklog(rec record, result wirejudges.Result) []string {
 		reasons = append(reasons, "a backlog result needs `openQuestions`")
 	}
 	switch {
-	case len(rec.Backlogs) == 0:
+	case len(s.Backlogs) == 0:
 		if result.Backlog != "" {
 			reasons = append(reasons, "`backlog` must be empty: the project has no Backlog")
 		}
-	case !slices.Contains(rec.Backlogs, result.Backlog):
-		reasons = append(reasons, "`backlog` must be one of: "+strings.Join(rec.Backlogs, ", "))
+	case !slices.Contains(s.Backlogs, result.Backlog):
+		reasons = append(reasons, "`backlog` must be one of: "+strings.Join(s.Backlogs, ", "))
 	}
 	return reasons
 }

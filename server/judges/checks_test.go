@@ -1,13 +1,19 @@
 package judges_test
 
 import (
+	"context"
+	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 const (
@@ -28,12 +34,21 @@ func duplicateOf(address string) wirejudges.Result {
 	return res
 }
 
+// partBody is a ticket body that passes every check unless build or where
+// names something the checkout lacks.
+func partBody(build, where string) string {
+	return "## What to build\n\n" + build + "\n\n## Test seams\n\n- none — text only\n\n" +
+		"## Where to look\n\n" + where + "\n\n## Acceptance criteria\n\n- [ ] it works\n"
+}
+
+var passingBody = partBody("Change it.", "- the code")
+
 func readyResult(edit ...func(*wirejudges.Result)) wirejudges.Result {
 	res := wirejudges.Result{
 		Result: wirejudges.ResultReady, Evidence: "e",
 		Parts: []wirejudges.Part{
-			{Title: "first", Body: "body", Estimate: 3000, Files: []string{"a.go"}},
-			{Title: "second", Body: "body", Estimate: 4000, Files: []string{"b.go"}, BlockedBy: []int{1}},
+			{Title: "first", Body: passingBody, Estimate: 3000, Files: []string{"a.go"}},
+			{Title: "second", Body: passingBody, Estimate: 4000, Files: []string{"b.go"}, BlockedBy: []int{1}},
 		},
 	}
 	for _, e := range edit {
@@ -249,6 +264,90 @@ func TestSubmit_RefusesEachBrokenRule(t *testing.T) {
 			[]string{"`evidence` is empty", "a close needs `closeReason`: fixed, obsolete or duplicate"},
 		},
 	}, backlogResult("later"))
+}
+
+// oneBody is a ready result of one part with body.
+func oneBody(body string) wirejudges.Result {
+	return readyResult(func(res *wirejudges.Result) {
+		res.Parts = res.Parts[:1]
+		res.Parts[0].Body = body
+	})
+}
+
+func TestSubmit_RefusesAPartThatFailsAPublishOrClaimCheck(t *testing.T) {
+	r := start(t, func(store string) {
+		write(t, store, "ready-follow-ups", "01", "older-fix", servertest.TicketOpts{})
+		appendFile(t, filepath.Join(store, "proj", "ready-follow-ups", "issues", "01-older-fix.md"),
+			"\n## Where to look\n\n- `pkg/a.go`\n")
+		// The project folder has it now, the Judge's checkout does not.
+		testutil.WriteFile(t, filepath.Join(store, "proj", "pkg"), "trunk.go", "package pkg\n")
+	})
+	draft := "## What to build\n\n" + ticketspec.DraftMarker + " Change `pkg/gone.go`, run `-run 'TestGone'` and `gx nosuch`.\n\n" +
+		"## Where to look\n\n- `pkg/a.go`\n\n## Acceptance criteria\n\n- [ ] it works\n"
+	misses := []string{
+		"part 1: no ## Test seams section",
+		"part 1: still has a " + ticketspec.DraftMarker + " marker: write What to build and Acceptance criteria",
+		"part 1: pkg/gone.go: no such file",
+		"part 1: -run 'TestGone': matches no Test function",
+		"part 1: gx nosuch: no such command \"nosuch\"",
+	}
+	question := questionResult(func(res *wirejudges.Result) { res.Parts = oneBody(draft).Parts })
+
+	wantRefusals(t, r, map[string]broken{
+		"a ready draft":    {oneBody(draft), misses},
+		"a question draft": {question, misses},
+		"a file only on trunk": {
+			oneBody(partBody("Change `pkg/trunk.go`.", "- the code")),
+			[]string{"part 1: pkg/trunk.go: no such file"},
+		},
+	}, oneBody(partBody("Change `pkg/a.go`, run `-run 'TestHere'`.", "- `pkg/a.go`")))
+}
+
+func TestSubmit_CutsARefusalWithVeryManyMisses(t *testing.T) {
+	r := start(t, nil)
+	r.create(t, judge, "")
+	r.current(t, judge)
+	r.judgeTicket(t)
+	r.all(t, judge)
+	var build strings.Builder
+	fmt.Fprintf(&build, "Change `pkg/%s.go`.\n", strings.Repeat("long", 200))
+	for i := range 1000 {
+		fmt.Fprintf(&build, "Change `pkg/gone%d.go`.\n", i)
+	}
+
+	got := r.submit(t, judge, judged, oneBody(partBody(build.String(), "- the code")))
+
+	lines := strings.Split(got.Message, "\n")
+	if !got.Refused || len(got.Message) > 20_100 {
+		t.Fatalf("refused %v with %d bytes, want a refusal under the cap", got.Refused, len(got.Message))
+	}
+	var more int
+	if _, err := fmt.Sscanf(lines[len(lines)-1], "and %d more misses", &more); err != nil || more+len(lines)-1 != 1001 {
+		t.Errorf("last line = %q after %d misses, want the count of the rest of 1001", lines[len(lines)-1], len(lines)-1)
+	}
+	for _, line := range lines {
+		if utf8.RuneCountInString(line) > 301 {
+			t.Errorf("a reason has %d characters: %q", utf8.RuneCountInString(line), line)
+		}
+	}
+}
+
+func TestSubmit_FailsWithoutASavedCheckout(t *testing.T) {
+	r := start(t, nil)
+	if err := r.judges.Create(judge, judged, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.current(t, judge)
+	r.judgeTicket(t)
+	r.all(t, judge)
+
+	_, err := r.h.Client.Judges.Submit(context.Background(), wirejudges.SubmitRequest{
+		Judge: judge.String(), FollowUp: judged.String(), Result: readyResult(),
+	})
+
+	if err == nil || !strings.Contains(err.Error(), "no saved checkout") {
+		t.Errorf("err = %v, want it to name the missing checkout", err)
+	}
 }
 
 func TestSubmit_RefusesABacklogNameWhenTheProjectHasNoBacklog(t *testing.T) {

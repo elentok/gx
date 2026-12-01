@@ -292,7 +292,7 @@ func (l *Launcher) prepareAndLaunch(
 	var run runs.Run
 	if isJudge(one.Ticket) {
 		// No Ref means no git, which saves no commit.
-		err = l.Judges.SaveCommit(ticket, mode.Ref)
+		err = l.Judges.SaveCheckout(ticket, mode.Ref, wt.Path)
 	}
 	if err == nil {
 		run, err = l.launch(deps, ticket, *one, wt.Path)

@@ -10,11 +10,14 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/skills"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 var (
@@ -26,6 +29,16 @@ var (
 type rig struct {
 	h      *servertest.Harness
 	judges *judges.Judges
+	// checkout is the folder a created Judge reads.
+	checkout string
+}
+
+// checkCommand knows every gx command but nosuch.
+func checkCommand(words, _ []string) []ticketspec.CommandProblem {
+	if len(words) > 0 && words[0] == "nosuch" {
+		return []ticketspec.CommandProblem{{Words: words, Text: `no such command "nosuch"`}}
+	}
+	return nil
 }
 
 // write adds a ticket whose title is slug.
@@ -41,13 +54,20 @@ func start(t *testing.T, seed func(store string)) rig {
 	if seed != nil {
 		seed(store)
 	}
-	h := servertest.StartWithStore(t, store)
-	return rig{h: h, judges: judges.New(judges.Deps{StateDir: h.StateDir})}
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.CheckCommand = checkCommand })
+	checkout := t.TempDir()
+	testutil.WriteFile(t, filepath.Join(checkout, "pkg"), "a.go", "package pkg\n")
+	testutil.WriteFile(t, filepath.Join(checkout, "pkg"), "a_test.go", "package pkg\n\nfunc TestHere(t *testing.T) {}\n")
+	records := judges.New(judges.Deps{StateDir: h.StateDir, Projects: storeProjects(store)})
+	return rig{h: h, judges: records, checkout: checkout}
 }
 
 func (r rig) create(t *testing.T, address tickets.Address, note string) {
 	t.Helper()
 	if err := r.judges.Create(address, judged, note); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.judges.SaveCheckout(address, "", r.checkout); err != nil {
 		t.Fatal(err)
 	}
 }

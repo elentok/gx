@@ -24,6 +24,7 @@ import (
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // Projects is what Judges reads from the project registry.
@@ -50,6 +51,8 @@ type Deps struct {
 	Dirs         config.Dirs
 	RefuseActive func(tickets.Address) error
 	Rescan       func()
+	// CheckCommand checks a gx command a part's body quotes.
+	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
 }
 
 // Judges serves the Judges' reads and starts new Judges.
@@ -82,6 +85,9 @@ type record struct {
 	Ready    bool              `json:"ready,omitempty"`
 	// CodexHome is the Codex home of a Codex judge's latest launch.
 	CodexHome string `json:"codex_home,omitempty"`
+	// Checkout is the folder the Judge's latest launch reads, which a submit
+	// checks the parts against.
+	Checkout string `json:"checkout,omitempty"`
 	// Closed says the Judge's result closed its follow-up.
 	Closed bool `json:"closed,omitempty"`
 	// MovedTo is the Backlog ticket the Judge's result made of its follow-up.
@@ -117,11 +123,12 @@ func (j *Judges) FollowUp(judge tickets.Address) (string, error) {
 	return rec.FollowUp, nil
 }
 
-// SaveCommit saves on judge's follow-up the commit judge reads, "" for none.
-// Nothing is saved when the follow-up is gone, or its current judge is another
-// one: a closed follow-up's address can go to another ticket.
-func (j *Judges) SaveCommit(judge tickets.Address, commit string) error {
-	saved, err := j.FollowUp(judge)
+// SaveCheckout saves the folder judge reads on its record, and on its follow-up
+// the commit of that folder, "" for none. The follow-up is left alone when it is
+// gone, or its current judge is another one: a closed follow-up's address can go
+// to another ticket.
+func (j *Judges) SaveCheckout(judge tickets.Address, commit, path string) error {
+	saved, err := j.saveCheckoutPath(judge.String(), path)
 	if err != nil {
 		return err
 	}
@@ -142,6 +149,21 @@ func (j *Judges) SaveCommit(judge tickets.Address, commit string) error {
 			tk.JudgeCommit = commit
 		}
 	})
+}
+
+// saveCheckoutPath saves path on judge's record and returns its follow-up.
+func (j *Judges) saveCheckoutPath(judge, path string) (string, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, ok, err := j.load(judge)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.New(unknownJudge(judge))
+	}
+	rec.Checkout = path
+	return rec.FollowUp, j.save(rec)
 }
 
 // AllRead reports whether the Judge has read every part of its assignment.

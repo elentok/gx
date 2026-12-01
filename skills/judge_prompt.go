@@ -92,7 +92,8 @@ into the ticket in a form it can read back, so one choice is one line of plain t
 It gives the ticket body, a plain size estimate, the files it concerns and, when it applies, the older
 ready ticket with the same cause. Cover only this follow-up, and name what is out of scope when a
 reader could easily add it. A part whose plain estimate is over %d tokens is split into chained
-parts. Each part is a complete slice that can be verified on its own.
+parts. Each part is a complete slice that can be verified on its own. A body names another part as
+{{part-N}}, N counted from 1, and only a part that its blockedBy lists.
 
 # Submit
 

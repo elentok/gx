@@ -63,6 +63,9 @@ const (
 	ArchivedFollowUpsEpic = "follow-ups-archived"
 )
 
+// ReadyFollowUpsEpic is the name of a project's first Ready epic.
+const ReadyFollowUpsEpic = "ready-follow-ups"
+
 // QueueRefusal is why an epic's name or status rules out queueing it; the
 // server and the TUI share it.
 type QueueRefusal string

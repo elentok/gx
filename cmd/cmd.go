@@ -8,6 +8,7 @@ import (
 	agentcmd "github.com/elentok/gx/cmd/agent"
 	"github.com/elentok/gx/cmd/brief"
 	"github.com/elentok/gx/cmd/check"
+	"github.com/elentok/gx/cmd/claimlint"
 	claudecmd "github.com/elentok/gx/cmd/claude"
 	"github.com/elentok/gx/cmd/cmdbase"
 	codexcmd "github.com/elentok/gx/cmd/codex"
@@ -32,6 +33,7 @@ import (
 	"github.com/elentok/gx/logger"
 	"github.com/elentok/gx/selfbuild"
 	"github.com/elentok/gx/sessionlookup"
+	"github.com/elentok/gx/tickets/ticketspec"
 
 	"github.com/spf13/cobra"
 )
@@ -154,7 +156,13 @@ func (d Deps) serverapiDeps() serverapi.Deps {
 
 // serverctlDeps is the server lifecycle verbs' hooks joined with the shared env.
 func (d Deps) serverctlDeps() serverctl.Deps {
-	return serverctl.Deps{Env: d.Env, Skills: d.skills}
+	return serverctl.Deps{Env: d.Env, Skills: d.skills,
+		// The tree is built per call: building it with the root recurses, and
+		// concurrent submits must not share one cobra tree.
+		CheckCommand: func(words, flags []string) []ticketspec.CommandProblem {
+			return claimlint.CommandChecker(newRootCmd(d))(words, flags)
+		},
+	}
 }
 
 func defaultDeps() Deps {

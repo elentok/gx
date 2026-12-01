@@ -317,6 +317,21 @@ func TestExecute_WtUnknownSubcommand(t *testing.T) {
 	}
 }
 
+func TestServerctlDeps_ChecksCommandsAgainstTheRealTree(t *testing.T) {
+	t.Parallel()
+	check := Deps{}.serverctlDeps().CheckCommand
+
+	if check == nil {
+		t.Fatal("the server gets no command check")
+	}
+	if got := check([]string{"tickets", "show"}, nil); len(got) != 0 {
+		t.Errorf("gx tickets show: %+v, want it known", got)
+	}
+	if got := check([]string{"tickets", "nosuch"}, nil); len(got) != 1 {
+		t.Errorf("gx tickets nosuch: %+v, want one problem", got)
+	}
+}
+
 // lint-claims checks claims against the real, lazily built command tree: a
 // `gx tickets` verb and a `gx server` verb resolve, an unknown one is a miss.
 func TestLintClaims_RealCommandTree(t *testing.T) {

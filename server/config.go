@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/sound"
 	"github.com/elentok/gx/subscription"
 	"github.com/elentok/gx/syshealth"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 type Config struct {
@@ -48,6 +49,10 @@ type Config struct {
 	// user id that must own hosted temp files; nil means this process's user.
 	// A test sets another id to see a foreign-owned temp file refused.
 	HostedFilesUID *uint32
+
+	// CheckCommand checks a gx command a Judge's ticket body quotes. The
+	// command tree belongs to package cmd, so it is passed in; nil checks none.
+	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
 
 	StateDir    string
 	Build       string
