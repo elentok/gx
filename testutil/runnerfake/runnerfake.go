@@ -601,6 +601,20 @@ func (r *Runner) Args(label string) []string {
 	return nil
 }
 
+// StartOptions is the options of each Start attempt of label, in order, failed
+// attempts included.
+func (r *Runner) StartOptions(label string) []agentrunner.StartOptions {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []agentrunner.StartOptions
+	for _, o := range r.starts {
+		if o.Label == label {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // Kind returns the agent kind the latest session started with label was asked
 // for, including a stopped one.
 func (r *Runner) Kind(label string) agentrunner.Kind {
