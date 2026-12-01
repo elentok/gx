@@ -69,6 +69,10 @@ type ProjectFile struct {
 		MaxAgentsPerEpic *int `json:"max-agents-per-epic,omitempty"`
 		MaxOneOffAgents  *int `json:"max-one-off-agents,omitempty"`
 	} `json:"execution-queue,omitempty"`
+	FixBatch *struct {
+		MaxFollowUps  *int `json:"max-follow-ups,omitempty"`
+		MaxWorkTokens *int `json:"max-work-tokens,omitempty"`
+	} `json:"fix-batch,omitempty"`
 	DiskSpace *struct {
 		// CleanupCommand is a pointer to a slice so an empty list (cleanup off
 		// for this project) differs from an absent key (keep the global command).

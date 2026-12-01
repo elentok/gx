@@ -43,6 +43,13 @@ func coreEntries() []Entry {
 	e = queueInt("max-one-off-agents", "The most agents running one-off tickets at the same time.")
 	e.ProjectOverridable = true
 	add(limits, e)
+	add(limits, queueInt("max-judges", "The most Judge agents that run at the same time across all projects."))
+	batches := ralph(SectionExecutionQueue, "Fix batches")
+	batchInt := func(key, desc string) Entry {
+		return Entry{Key: Key("fix-batch", key), Type: TypeNumber, Min: minOf(1), Integer: true, ProjectOverridable: true, Description: desc}
+	}
+	add(batches, batchInt("max-follow-ups", "The most follow-ups that one Fix batch holds."))
+	add(batches, batchInt("max-work-tokens", "The most estimated real-work tokens that one Fix batch holds."))
 	waiting := ralph(SectionExecutionQueue, "Waiting and stalled agents")
 	add(waiting, dur(Key("execution-queue", "waiting-slot-grace"), "How long an agent that waits for an answer keeps its slot before the slot is freed."))
 	add(waiting, Entry{Key: Key("execution-queue", "max-released-agents"), Type: TypeNumber, Min: minOf(0), Integer: true,

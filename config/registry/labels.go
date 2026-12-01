@@ -3,6 +3,9 @@ package registry
 // labels names the rows whose key's last segment reads badly on its own, such
 // as "enabled" or "model". A row without an entry here is named from its key.
 var labels = map[string]string{
+	"execution-queue.max-judges":         "Judge limit",
+	"fix-batch.max-follow-ups":           "Follow-ups per Fix batch",
+	"fix-batch.max-work-tokens":          "Work tokens per Fix batch",
 	"notifications.telegram.bot-token":   "Telegram bot token",
 	"notifications.telegram.chat-id":     "Telegram chat ID",
 	"notifications.slack.webhook-url":    "Slack webhook URL",

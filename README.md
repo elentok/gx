@@ -367,6 +367,9 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `name-aliases`             | object                          | `{}`      | Map of exact worktree full-names to display aliases, applied before the normal dash-segment compression.                                                                                     |
 | `execution-queue.max-agents-per-epic` | integer (≥1) | `2` | Maximum agents that may run concurrently within one epic. |
 | `execution-queue.max-one-off-agents` | integer (≥1) | `3` | Maximum agents that may run concurrently across one project's one-off tickets. A project's `project.json` can override it. |
+| `execution-queue.max-judges` | integer (≥1) | `2` | Maximum Judge agents that may run concurrently across all projects. Global only. |
+| `fix-batch.max-follow-ups` | integer (≥1) | `4` | Maximum follow-ups in one Fix batch. A project's `project.json` can override it. |
+| `fix-batch.max-work-tokens` | integer (≥1) | `77000` | Maximum estimated real-work tokens in one Fix batch. A project's `project.json` can override it. |
 | `execution-queue.retry-storm-launches` | integer (≥1) | `3` | Consecutive failed launches of one ticket before it is paused as `retry-exhausted`. |
 | `execution-queue.spin-cycles` | integer (≥1) | `3` | Pause/re-claim cycles of one ticket within `spin-window` before it is quarantined as `spinning`. |
 | `execution-queue.spin-window` | duration string | `"5m"` | Window for counting `spin-cycles` (Go duration, e.g. `"90s"`). Unparsable or non-positive values keep the default. |

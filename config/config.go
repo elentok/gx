@@ -40,6 +40,7 @@ type Config struct {
 	NameAliases           map[string]string    `json:"name-aliases,omitempty"`
 	Log                   LogConfig            `json:"log,omitempty"`
 	ExecutionQueue        ExecutionQueueConfig `json:"execution-queue"`
+	FixBatch              FixBatchConfig       `json:"fix-batch"`
 	Budget                BudgetConfig         `json:"budget"`
 	Notifications         NotificationsConfig  `json:"notifications"`
 	// NotificationChannels is top-level so a project's notifications block
@@ -156,6 +157,7 @@ func defaultWith(dataDir func() (string, error)) Config {
 		InputModalBottom:      DefaultInputModalBottom(),
 		Log:                   DefaultLogConfig(),
 		ExecutionQueue:        DefaultExecutionQueueConfig(),
+		FixBatch:              DefaultFixBatchConfig(),
 		Budget:                DefaultBudgetConfig(),
 		Notifications:         DefaultNotificationsConfig(),
 		NotificationChannels:  DefaultNotificationChannelsConfig(),
@@ -267,6 +269,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 		if raw.ExecutionQueue.MaxOneOffAgents != nil {
 			cfg.ExecutionQueue.MaxOneOffAgents = clampExecutionQueueLimit(*raw.ExecutionQueue.MaxOneOffAgents)
 		}
+		if raw.ExecutionQueue.MaxJudges != nil {
+			cfg.ExecutionQueue.MaxJudges = clampExecutionQueueLimit(*raw.ExecutionQueue.MaxJudges)
+		}
 		if raw.ExecutionQueue.RetryStormLaunches != nil {
 			cfg.ExecutionQueue.RetryStormLaunches = clampExecutionQueueLimit(*raw.ExecutionQueue.RetryStormLaunches)
 		}
@@ -291,6 +296,9 @@ func parseWith(data []byte, dataDir func() (string, error)) (Config, error) {
 				cfg.ExecutionQueue.StalledNudgeDelay = d
 			}
 		}
+	}
+	if raw.FixBatch != nil {
+		cfg.FixBatch = cfg.FixBatch.overlay(raw.FixBatch.MaxFollowUps, raw.FixBatch.MaxWorkTokens)
 	}
 	if raw.Budget != nil {
 		if raw.Budget.SoftLimit != nil {

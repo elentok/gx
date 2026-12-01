@@ -112,7 +112,7 @@ var tree = []CategoryDef{
 		{SectionModels, []GroupDef{{Name: "Claude", Table: true}, {Name: "Codex", Table: true}}},
 	}},
 	{CategoryRalphLoop, []SectionDef{
-		{SectionExecutionQueue, groups("Agent limits", "Waiting and stalled agents")},
+		{SectionExecutionQueue, groups("Agent limits", "Waiting and stalled agents", "Fix batches")},
 		{SectionBudget, groups("Spend limits", "Alerts")},
 		{SectionPullRequests, groups("Skills", "CI fix limits", "Waiting")},
 		{SectionEvolveRecovery, groups("Evolve", "Recovery")},

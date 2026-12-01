@@ -180,6 +180,24 @@ func TestReadProjectCarriesNoNotificationCatalog(t *testing.T) {
 	}
 }
 
+func TestReadShowsJudgeAndFixBatchDefaults(t *testing.T) {
+	t.Parallel()
+	w, _ := readFixture(t, `{}`, `{}`)
+	resp, err := w.Read(Target{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]string{
+		"execution-queue.max-judges": "2",
+		"fix-batch.max-follow-ups":   "4",
+		"fix-batch.max-work-tokens":  "77000",
+	} {
+		if e := entryByKey(t, resp, key); string(e.Default) != want || e.Set {
+			t.Errorf("%s: default = %s, set = %v, want default %s", key, e.Default, e.Set, want)
+		}
+	}
+}
+
 func TestReadDistinguishesSetFromDefault(t *testing.T) {
 	t.Parallel()
 	w, _ := readFixture(t, `{"execution-queue":{"max-agents":3}}`, `{}`)

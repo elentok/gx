@@ -13,6 +13,7 @@ var liveKeys = strings.Fields(`
 execution-queue.max-agents execution-queue.max-agents-per-epic
 execution-queue.max-one-off-agents execution-queue.waiting-slot-grace
 execution-queue.max-released-agents execution-queue.stalled-nudge-delay
+execution-queue.max-judges fix-batch.max-follow-ups fix-batch.max-work-tokens
 budget.soft-limit budget.hard-limit budget.long-ticket-turns
 subscription.suppress-extra-usage-warning
 notifications.telegram.bot-token notifications.telegram.chat-id notifications.slack.webhook-url

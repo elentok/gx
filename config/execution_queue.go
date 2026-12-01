@@ -12,6 +12,9 @@ const (
 	defaultWaitingSlotGrace          = 10 * time.Minute
 	defaultMaxReleasedAgents         = 5
 	defaultStalledNudgeDelay         = 2 * time.Minute
+	defaultMaxJudges                 = 2
+	defaultFixBatchFollowUps         = 4
+	defaultFixBatchWorkTokens        = 77000
 )
 
 // ExecutionQueueConfig controls parallel execution from the Tickets and Queue tabs.
@@ -23,6 +26,8 @@ type ExecutionQueueConfig struct {
 	MaxAgents int `json:"max-agents"`
 	// MaxOneOffAgents caps live agents across one project's one-off tickets.
 	MaxOneOffAgents int `json:"max-one-off-agents"`
+	// MaxJudges caps live Judge agents across every project.
+	MaxJudges int `json:"max-judges"`
 	// RetryStormLaunches is how many consecutive failed launches pause a ticket
 	// as retry-exhausted.
 	RetryStormLaunches int `json:"retry-storm-launches"`
@@ -52,6 +57,7 @@ func DefaultExecutionQueueConfig() ExecutionQueueConfig {
 		MaxConcurrentEpics:          defaultExecutionQueueConcurrency,
 		MaxAgents:                   defaultMaxAgents,
 		MaxOneOffAgents:             defaultMaxOneOffAgents,
+		MaxJudges:                   defaultMaxJudges,
 		RetryStormLaunches:          defaultRetryStormLaunches,
 		SpinCycles:                  defaultSpinCycles,
 		SpinWindow:                  defaultSpinWindow,
@@ -63,4 +69,30 @@ func DefaultExecutionQueueConfig() ExecutionQueueConfig {
 
 func clampExecutionQueueLimit(value int) int {
 	return max(value, 1)
+}
+
+// FixBatchConfig sizes one Fix batch of a ready epic.
+type FixBatchConfig struct {
+	MaxFollowUps int `json:"max-follow-ups"`
+	// MaxWorkTokens is the estimated real work one batch may hold.
+	MaxWorkTokens int `json:"max-work-tokens"`
+}
+
+// overlay returns c with each limit that is set replacing its own.
+func (c FixBatchConfig) overlay(maxFollowUps, maxWorkTokens *int) FixBatchConfig {
+	if maxFollowUps != nil {
+		c.MaxFollowUps = clampExecutionQueueLimit(*maxFollowUps)
+	}
+	if maxWorkTokens != nil {
+		c.MaxWorkTokens = clampExecutionQueueLimit(*maxWorkTokens)
+	}
+	return c
+}
+
+// DefaultFixBatchConfig returns the Fix batch defaults.
+func DefaultFixBatchConfig() FixBatchConfig {
+	return FixBatchConfig{
+		MaxFollowUps:  defaultFixBatchFollowUps,
+		MaxWorkTokens: defaultFixBatchWorkTokens,
+	}
 }

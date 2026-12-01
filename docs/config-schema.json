@@ -330,6 +330,12 @@
           "minimum": 1,
           "type": "integer"
         },
+        "max-judges": {
+          "default": 2,
+          "description": "The most Judge agents that run at the same time across all projects.",
+          "minimum": 1,
+          "type": "integer"
+        },
         "max-one-off-agents": {
           "default": 3,
           "description": "The most agents running one-off tickets at the same time.",
@@ -358,6 +364,24 @@
         "waiting-slot-grace": {
           "description": "How long an agent that waits for an answer keeps its slot before the slot is freed.",
           "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "fix-batch": {
+      "additionalProperties": false,
+      "properties": {
+        "max-follow-ups": {
+          "default": 4,
+          "description": "The most follow-ups that one Fix batch holds.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max-work-tokens": {
+          "default": 77000,
+          "description": "The most estimated real-work tokens that one Fix batch holds.",
+          "minimum": 1,
+          "type": "integer"
         }
       },
       "type": "object"

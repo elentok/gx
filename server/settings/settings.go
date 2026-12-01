@@ -73,6 +73,9 @@ type Settings struct {
 	// MaxOneOffAgents caps live agents across one project's one-offs (config
 	// execution-queue.max-one-off-agents).
 	MaxOneOffAgents int
+	// MaxJudges caps live Judge agents across every project (config
+	// execution-queue.max-judges).
+	MaxJudges int
 	// WaitingSlotGrace and MaxReleasedAgents are config
 	// execution-queue.waiting-slot-grace and .max-released-agents; zero grace
 	// means the config default.
@@ -199,6 +202,7 @@ func FromConfig(cfg config.Config) Settings {
 		MaxAgents:           cfg.ExecutionQueue.MaxAgents,
 		MaxAgentsPerRoot:    cfg.ExecutionQueue.MaxConcurrentTicketsPerEpic,
 		MaxOneOffAgents:     cfg.ExecutionQueue.MaxOneOffAgents,
+		MaxJudges:           cfg.ExecutionQueue.MaxJudges,
 		WaitingSlotGrace:    cfg.ExecutionQueue.WaitingSlotGrace,
 		MaxReleasedAgents:   cfg.ExecutionQueue.MaxReleasedAgents,
 		StalledNudgeDelay:   cfg.ExecutionQueue.StalledNudgeDelay,

@@ -214,6 +214,22 @@
       },
       "type": "object"
     },
+    "fix-batch": {
+      "additionalProperties": false,
+      "properties": {
+        "max-follow-ups": {
+          "description": "The most follow-ups that one Fix batch holds.",
+          "minimum": 1,
+          "type": "integer"
+        },
+        "max-work-tokens": {
+          "description": "The most estimated real-work tokens that one Fix batch holds.",
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
     "landing": {
       "description": "When tickets that wait on a blocker are released: on-landed once it landed on trunk, on-done once it is done.",
       "enum": [

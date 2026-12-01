@@ -139,6 +139,7 @@ func changedKeys(old, next Settings) []string {
 		{"execution-queue.max-agents", old.MaxAgents, next.MaxAgents},
 		{"execution-queue.max-agents-per-epic", old.MaxAgentsPerRoot, next.MaxAgentsPerRoot},
 		{"execution-queue.max-one-off-agents", old.MaxOneOffAgents, next.MaxOneOffAgents},
+		{"execution-queue.max-judges", old.MaxJudges, next.MaxJudges},
 		{"execution-queue.waiting-slot-grace", old.WaitingSlotGrace, next.WaitingSlotGrace},
 		{"execution-queue.max-released-agents", old.MaxReleasedAgents, next.MaxReleasedAgents},
 		{"execution-queue.stalled-nudge-delay", old.StalledNudgeDelay, next.StalledNudgeDelay},

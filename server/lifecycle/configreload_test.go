@@ -80,6 +80,20 @@ func TestConfigReload_ReportsMaxOneOffAgentsChange(t *testing.T) {
 	}
 }
 
+func TestConfigReload_AppliesMaxJudgesChange(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	path := filepath.Join(t.TempDir(), "config.json")
+	h := servertest.StartWithStore(t, store, servertest.WithConfigFile(path))
+	servertest.WriteConfig(t, path, store, map[string]any{"execution-queue": map[string]any{"max-judges": 7}})
+	if res := reload(t, h); res.Refused || !slices.Contains(res.Changed, "execution-queue.max-judges") {
+		t.Fatalf("reload = %+v, want max-judges changed", res)
+	}
+	if got := h.Server.Settings().Load().MaxJudges; got != 7 {
+		t.Errorf("live MaxJudges = %d, want 7", got)
+	}
+}
+
 func waitRuns(ctx context.Context, t *testing.T, h *servertest.Harness, n int) {
 	t.Helper()
 	deadline, _ := ctx.Deadline()

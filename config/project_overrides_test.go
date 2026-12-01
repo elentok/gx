@@ -234,6 +234,32 @@ func TestWithProject_MaxOneOffAgents(t *testing.T) {
 	}
 }
 
+func TestWithProject_FixBatch(t *testing.T) {
+	global := Config{FixBatch: FixBatchConfig{MaxFollowUps: 6, MaxWorkTokens: 9000}}
+	for body, want := range map[string]FixBatchConfig{
+		`{"fix-batch": {"max-follow-ups": 2}}`:                       {MaxFollowUps: 2, MaxWorkTokens: 9000},
+		`{"fix-batch": {"max-work-tokens": 500}}`:                    {MaxFollowUps: 6, MaxWorkTokens: 500},
+		`{"fix-batch": {"max-follow-ups": 0, "max-work-tokens": 0}}`: {MaxFollowUps: 1, MaxWorkTokens: 1},
+		`{}`: global.FixBatch,
+	} {
+		pf, err := ReadProjectFile(writeProjectJSON(t, body))
+		if err != nil {
+			t.Errorf("%s: %v", body, err)
+			continue
+		}
+		if got := global.WithProject(pf).FixBatch; got != want {
+			t.Errorf("%s: FixBatch = %+v, want %+v", body, got, want)
+		}
+	}
+}
+
+func TestReadProjectFile_RefusesTheJudgeLimit(t *testing.T) {
+	_, err := ReadProjectFile(writeProjectJSON(t, `{"execution-queue": {"max-judges": 3}}`))
+	if err == nil || !strings.Contains(err.Error(), "execution-queue.max-judges") {
+		t.Errorf("err = %v, want max-judges refused", err)
+	}
+}
+
 func TestWithProject_TierOverlayMergesPerField(t *testing.T) {
 	global := Config{Agents: DefaultAgentsConfig()}
 	pf, err := ReadProjectFile(writeProjectJSON(t, `{"agents": {"claude": {"strongest": {"effort": "max"}}}}`))
