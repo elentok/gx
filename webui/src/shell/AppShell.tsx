@@ -227,6 +227,7 @@ export function AppShell({
           aria-label="Sidebar"
           data-device={device}
           data-open={open}
+          data-mock-part="sidebar"
           bg="sidebar"
           css={{ "--gx-focus-gap": "{colors.sidebar}" }}
           borderRightWidth="1px"
