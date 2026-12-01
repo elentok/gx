@@ -14,7 +14,7 @@ import (
 
 const (
 	// codexExitFilesWait bounds the wait for a holder that is still saving
-	// Codex's exit, which first drains the pty.
+	// Codex's exit, which first reads the rest of the pty.
 	codexExitFilesWait = 5 * time.Second
 	// codexExitRows is how much of the last screen the exit reason carries.
 	codexExitRows = 5
