@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -100,25 +101,26 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	}
 	defer unlock()
 
-	finder := newCallerFinder(co.Root, co.Commit, d.Env.Env, o.NoGopls)
-	misses, callers := draftMisses(&plan, co.Root, finder)
-	for i := range plan.Tickets {
-		plan.Tickets[i].Callers = callers
+	// The writer parts are checked at hand-in, where a name can be planned.
+	env := ticketspec.LintEnv{
+		Root:    co.Root,
+		GoTests: ticketspec.LoadGoTestNames(co.Root),
+		Flows:   ticketspec.LoadFlowCatalog(co.Root),
+		TopDirs: co.TopDirs,
 	}
+	found := Lookup(&plan, co, LookupOptions{
+		Env: env, Environ: d.Env.Env, NoGopls: o.NoGopls, Fact: ticketspec.CodeClaim.Verified,
+	})
 	rows := make([]ticketspec.ManifestRow, 0, len(plan.Tickets))
-	bodies, skeletons := map[string]string{}, map[string]string{}
+	bodies := map[string]string{}
 	for _, t := range plan.Tickets {
 		var parts ticketspec.WriterParts
 		if old, err := os.ReadFile(filepath.Join(target.dir(), t.BodyFileName())); err == nil {
 			parts = ticketspec.ParseWriterParts(string(old))
 		}
 		bodies[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, parts)
-		skeletons[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, ticketspec.WriterParts{})
 		rows = append(rows, ticketspec.ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Window: t.Window, Body: t.BodyFileName()})
 	}
-	// The writer parts are checked at hand-in, where a name can be planned.
-	misses = append(claimMisses(&plan, co, skeletons), misses...)
-
 	existing, err := os.ReadFile(target.manifest)
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -153,7 +155,10 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 		}
 		fmt.Fprintf(w, "%s (%s): %s\n", t.Slug, writer, filepath.Join(target.dir(), t.BodyFileName()))
 	}
-	for _, m := range misses {
+	if len(found.LeftOut) > 0 {
+		fmt.Fprintf(w, "note: claims not verified, so left out of the writers' facts: %s\n", strings.Join(found.LeftOut, ", "))
+	}
+	for _, m := range found.Misses {
 		fmt.Fprintf(w, "miss: %s\n", m)
 	}
 	refused := false
@@ -163,11 +168,11 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 			printRefused(w, row.Slug, row.Problems)
 		}
 	}
-	if note := finder.goplsNote(); note != "" {
-		fmt.Fprintf(w, "note: %s\n", note)
+	if found.GoplsNote != "" {
+		fmt.Fprintf(w, "note: %s\n", found.GoplsNote)
 	}
 	fmt.Fprintf(w, "draft took %s\n", time.Since(start).Round(time.Millisecond))
-	if len(misses) > 0 || refused {
+	if len(found.Misses) > 0 || refused {
 		return &cmdbase.ExitError{Code: 1}
 	}
 	return nil

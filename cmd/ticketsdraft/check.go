@@ -21,22 +21,55 @@ const (
 	goplsTimeout = 8 * time.Second
 )
 
-// claimMisses runs the claim lint on each ticket's rendered body, keyed by
-// BodyFileName.
-func claimMisses(plan *ticketspec.DraftPlan, co claimlint.Checkout, bodies map[string]string) []string {
-	env := ticketspec.LintEnv{
-		Root:    co.Root,
-		GoTests: ticketspec.LoadGoTestNames(co.Root),
-		Flows:   ticketspec.LoadFlowCatalog(co.Root),
-		TopDirs: co.TopDirs,
-	}
-	var misses []string
-	for _, t := range plan.Tickets {
-		for _, m := range ticketspec.ClaimMisses(bodies[t.BodyFileName()], env) {
-			misses = append(misses, t.Slug+": "+m)
+// LookupOptions say how Lookup reads a plan's names.
+type LookupOptions struct {
+	// Env is what the claim lint of the skeleton bodies looks names up in.
+	Env     ticketspec.LintEnv
+	Environ []string
+	NoGopls bool
+	// Fact selects the claims that become a ticket's code facts.
+	Fact func(ticketspec.CodeClaim) bool
+}
+
+// Found is what Lookup has to report.
+type Found struct {
+	// Misses are the names the plan cites that the checkout lacks and that no
+	// ticket creates.
+	Misses []string
+	// LeftOut are the ids of ticket claims that Fact rejected.
+	LeftOut   []string
+	GoplsNote string
+}
+
+// Lookup fills in each ticket's code facts, caller lists and seam facts, and
+// looks up in the checkout every name the plan cites. `gx tickets draft` and
+// `gx tickets check-plan` share it, so a checked plan drafts without misses.
+func Lookup(plan *ticketspec.DraftPlan, co claimlint.Checkout, o LookupOptions) Found {
+	var found Found
+	for i := range plan.Tickets {
+		t := &plan.Tickets[i]
+		facts, left := plan.FactsFor(t.Slug, o.Fact)
+		t.Facts = facts
+		for _, id := range left {
+			if !slices.Contains(found.LeftOut, id) {
+				found.LeftOut = append(found.LeftOut, id)
+			}
 		}
 	}
-	return misses
+	finder := newCallerFinder(co.Root, co.Commit, o.Environ, o.NoGopls)
+	symbolMisses, callers := draftMisses(plan, co.Root, finder)
+	for i := range plan.Tickets {
+		plan.Tickets[i].Callers = callers
+	}
+	for _, t := range plan.Tickets {
+		body := ticketspec.RenderDraftBody(t, plan.Scenario, ticketspec.WriterParts{})
+		for _, m := range ticketspec.ClaimMisses(body, o.Env, plan.PlannedNames(t.Slug)) {
+			found.Misses = append(found.Misses, t.Slug+": "+m)
+		}
+	}
+	found.Misses = append(found.Misses, symbolMisses...)
+	found.GoplsNote = finder.goplsNote()
+	return found
 }
 
 // draftMisses is one line per symbol, helper, make target or Playwright
@@ -56,7 +89,7 @@ func draftMisses(plan *ticketspec.DraftPlan, root string, finder *callerFinder) 
 			text, found := finder.callers(s)
 			if !found {
 				for _, t := range plan.Tickets {
-					if slices.Contains(t.EntrySymbols, s) || slices.Contains(t.ChangedSymbols, s) {
+					if (slices.Contains(t.EntrySymbols, s) || slices.Contains(t.ChangedSymbols, s)) && !plan.CreatesName(t.Slug, s) {
 						misses = append(misses, t.Slug+": `"+s+"`: no such symbol")
 					}
 				}
@@ -237,6 +270,10 @@ func (f *callerFinder) goDefinition(name string) (position, bool) {
 
 var rgWordArgs = []string{"-n", "--no-heading", "-w", "-F", "-e"}
 
+// notSpecs keeps the specs and stored ticket plans out of symbol searches: a
+// plan that names a symbol would otherwise prove that it exists.
+const notSpecs = "!docs/specs/**"
+
 // checkWith is the suffix of an unverified label: the rg command the
 // implementer runs to check it, narrowed by globs to the labelled files.
 func checkWith(name string, globs ...string) string {
@@ -249,7 +286,7 @@ func checkWith(name string, globs ...string) string {
 
 // rgLines is the file:line of every word match of name.
 func (f *callerFinder) rgLines(name string) []string {
-	cmd := f.command(context.Background(), "rg", append(slices.Clone(rgWordArgs), name, ".")...)
+	cmd := f.command(context.Background(), "rg", append(slices.Clone(rgWordArgs), name, "-g", notSpecs, ".")...)
 	out, _ := cmd.Output()
 	var lines []string
 	for l := range strings.SplitSeq(string(out), "\n") {

@@ -7,15 +7,16 @@ import (
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/cmd/ticketsdraft"
 	"github.com/elentok/gx/cmd/ticketsflow/runlogview"
+	"github.com/elentok/gx/cmd/ticketsplan"
 
 	"github.com/spf13/cobra"
 )
 
 // Commands returns the flow-side verbs of `gx tickets`: epic,
-// publish, follow-up, the ensure verbs, verify-plan, calibration, lint-claims
-// and filter-run-log.
+// publish, follow-up, the ensure verbs, verify-plan, calibration, lint-claims,
+// check-plan, claims and filter-run-log.
 func Commands(d Deps) []*cobra.Command {
-	return []*cobra.Command{
+	return append(ticketsplan.Commands(ticketsplan.Deps{Env: d.Env, CommandTree: d.CommandTree}),
 		newTicketsCalibrationCmd(d),
 		ticketref.NewEpicScopedCmd(d.Env, "ensure-code-review <epic>",
 			"no-op if the epic has a code-review ticket, else stamp out a stub",
@@ -37,7 +38,7 @@ func Commands(d Deps) []*cobra.Command {
 		newTicketsPausedCmd(d),
 		newTicketsTriageCmd(d),
 		newTicketsStartDesignCmd(d),
-	}
+	)
 }
 
 func newTicketsFollowUpCmd(d Deps) *cobra.Command {

@@ -50,30 +50,51 @@ type VerifyEntry struct {
 }
 
 // ParseVerifyPlan reads a plan and rejects unknown fields, empty plans,
-// missing or repeated story numbers and negative counts.
+// missing or repeated story numbers and negative counts. data is a verify plan,
+// or a stored ticket plan (it has `tickets`), whose `verify` key is read.
 func ParseVerifyPlan(data []byte) (VerifyPlan, error) {
+	var keys map[string]yaml.Node
+	if err := yaml.Unmarshal(data, &keys); err == nil {
+		if _, stored := keys["tickets"]; stored {
+			plan, err := DecodeDraftPlan(data)
+			if err != nil {
+				return VerifyPlan{}, err
+			}
+			if plan.Verify == nil {
+				return VerifyPlan{}, fmt.Errorf("the ticket plan has no `verify` key")
+			}
+			return *plan.Verify, plan.Verify.validate()
+		}
+	}
 	var p VerifyPlan
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&p); err != nil && err != io.EOF {
 		return VerifyPlan{}, fmt.Errorf("parse plan: %w", err)
 	}
+	if err := p.validate(); err != nil {
+		return VerifyPlan{}, err
+	}
+	return p, nil
+}
+
+func (p VerifyPlan) validate() error {
 	if len(p.Stories) == 0 {
-		return VerifyPlan{}, fmt.Errorf("plan has no stories")
+		return fmt.Errorf("plan has no stories")
 	}
 	seen := map[int]bool{}
 	for _, s := range p.Stories {
 		switch {
 		case s.Story <= 0:
-			return VerifyPlan{}, fmt.Errorf("plan story needs a positive number")
+			return fmt.Errorf("plan story needs a positive number")
 		case seen[s.Story]:
-			return VerifyPlan{}, fmt.Errorf("story %d appears twice", s.Story)
+			return fmt.Errorf("story %d appears twice", s.Story)
 		case min(s.WebFlows, s.CLIChecks, s.GoTests, s.SkillQuotes) < 0:
-			return VerifyPlan{}, fmt.Errorf("story %d has a negative count", s.Story)
+			return fmt.Errorf("story %d has a negative count", s.Story)
 		}
 		seen[s.Story] = true
 	}
-	return p, nil
+	return nil
 }
 
 // storyTokens is a story's estimate without its mock states, which are counted

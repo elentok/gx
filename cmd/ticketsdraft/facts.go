@@ -42,7 +42,7 @@ func draftFacts(plan *ticketspec.DraftPlan, root string, finder *callerFinder, r
 			}
 			if targets[name] {
 				t.SeamFacts = append(t.SeamFacts, fmt.Sprintf("make target `%s` exists in Makefile", name))
-			} else {
+			} else if !plan.CreatesName(t.Slug, name) {
 				misses = append(misses, fmt.Sprintf("%s: make target `%s` is not in Makefile", t.Slug, name))
 			}
 		}
@@ -57,7 +57,7 @@ func draftFacts(plan *ticketspec.DraftPlan, root string, finder *callerFinder, r
 		for _, p := range t.Playwright {
 			line, ok := playwrightFact(root, p)
 			t.SeamFacts = append(t.SeamFacts, line)
-			if !ok {
+			if !ok && !plan.CreatesName(t.Slug, p.File) {
 				misses = append(misses, t.Slug+": "+line)
 			}
 		}
@@ -67,7 +67,7 @@ func draftFacts(plan *ticketspec.DraftPlan, root string, finder *callerFinder, r
 		for _, h := range t.Helpers {
 			if line, ok := finder.helperFact(h); ok {
 				t.SeamFacts = append(t.SeamFacts, line)
-			} else {
+			} else if !plan.CreatesName(t.Slug, h) {
 				misses = append(misses, fmt.Sprintf("%s: helper `%s`: no such declaration", t.Slug, h))
 			}
 		}

@@ -134,16 +134,18 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 	return r
 }
 
-// ClaimMisses returns one line for every path, test pattern or flow id in body
-// that env cannot find. Nothing counts as planned: a draft names existing things.
-func ClaimMisses(body string, env LintEnv) []string {
+// ClaimMisses returns one line for every command, path, test pattern or flow id
+// in body that env cannot find and that planned does not mark as created.
+func ClaimMisses(body string, env LintEnv, planned string) []string {
 	var out []string
 	for _, c := range ExtractClaims(body, env.TopDirs) {
 		if c.Kind == ClaimLineRef {
 			continue
 		}
 		for _, p := range claimProblems(c, env) {
-			out = append(out, p.text)
+			if p.planned == nil || !p.planned(planned) {
+				out = append(out, p.text)
+			}
 		}
 	}
 	return out

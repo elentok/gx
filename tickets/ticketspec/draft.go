@@ -27,6 +27,17 @@ type DraftPlan struct {
 	// Scenario is the fixture scenario named in every Mock check section.
 	Scenario string        `yaml:"scenario"`
 	Tickets  []DraftTicket `yaml:"tickets"`
+
+	// The rest is only in the stored plan of a Design,
+	// `docs/specs/<epic>.tickets.yaml`.
+
+	// Verify is the verify plan, in the format of `gx tickets verify-plan`.
+	Verify *VerifyPlan `yaml:"verify"`
+	// Claims lists every claim about current code or behaviour in the spec and
+	// the plan. WrongClaims and ClaimPasses are written by `gx tickets claims`.
+	Claims      []CodeClaim  `yaml:"claims"`
+	WrongClaims []WrongClaim `yaml:"wrong_claims"`
+	ClaimPasses int          `yaml:"claim_passes"`
 }
 
 // DraftTicket is one ticket of a draft plan. MockStates are lines such as
@@ -52,13 +63,19 @@ type DraftTicket struct {
 	Helpers     []string          `yaml:"helpers"`
 	Migrations  bool              `yaml:"migrations"`
 	Playwright  []PlaywrightCheck `yaml:"playwright"`
+	// Stories are the spec's user stories the ticket covers. Creates are the
+	// names (paths, symbols, commands, flows) the ticket adds.
+	Stories []string `yaml:"stories"`
+	Creates []string `yaml:"creates"`
 
 	// Callers maps an entry or changed symbol to its caller list, already
 	// labelled; `draft` fills it in, the plan file does not.
 	Callers map[string]string `yaml:"-"`
 	// SeamFacts are printed lines under Test seams. Consumers and FieldTests
 	// map a changed field to its non-test and test mentions.
-	SeamFacts  []string          `yaml:"-"`
+	SeamFacts []string `yaml:"-"`
+	// Facts are the verified claims of the ticket; `draft` fills them in.
+	Facts      []string          `yaml:"-"`
 	Consumers  map[string]string `yaml:"-"`
 	FieldTests map[string]string `yaml:"-"`
 }
@@ -75,22 +92,39 @@ func (t DraftTicket) BodyFileName() string { return DraftBodyPrefix + t.Slug + "
 
 // ParseDraftPlan reads a draft plan and reports every problem.
 func ParseDraftPlan(data []byte) (DraftPlan, error) {
+	p, err := DecodeDraftPlan(data)
+	if err != nil {
+		return p, err
+	}
+	return p, errors.Join(p.Problems()...)
+}
+
+// DecodeDraftPlan reads a draft plan, rejecting unknown fields, and fills in
+// the default ticket type. Problems says whether its content is usable.
+func DecodeDraftPlan(data []byte) (DraftPlan, error) {
 	var p DraftPlan
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	if err := dec.Decode(&p); err != nil {
 		return p, fmt.Errorf("draft plan: %w", err)
 	}
+	for i := range p.Tickets {
+		if p.Tickets[i].Type == "" {
+			p.Tickets[i].Type = string(schema.TypeImplement)
+		}
+	}
+	return p, nil
+}
+
+// Problems lists what is wrong with the plan's tickets, writer groups and claim
+// list.
+func (p DraftPlan) Problems() []error {
 	var errs []error
 	if len(p.Tickets) == 0 {
 		errs = append(errs, errors.New("draft plan has no tickets"))
 	}
 	seen := map[string]bool{}
-	for i := range p.Tickets {
-		t := &p.Tickets[i]
-		if t.Type == "" {
-			t.Type = string(schema.TypeImplement)
-		}
+	for i, t := range p.Tickets {
 		switch {
 		case !manifestSlugRe.MatchString(t.Slug):
 			errs = append(errs, fmt.Errorf("ticket %d: slug %q must match [a-z][a-z0-9-]*", i+1, t.Slug))
@@ -103,10 +137,44 @@ func ParseDraftPlan(data []byte) (DraftPlan, error) {
 		}
 	}
 	errs = append(errs, writerErrors(p.Tickets)...)
-	if err := errors.Join(errs...); err != nil {
-		return p, err
+	return append(errs, claimErrors(p)...)
+}
+
+// CreatesName reports whether the ticket slug, or a ticket it waits on, adds name.
+func (p DraftPlan) CreatesName(slug, name string) bool {
+	return created(name)(p.PlannedNames(slug))
+}
+
+// PlannedNames is the text that marks as created every name that the ticket
+// slug, or a ticket it waits on, adds. An empty slug takes every ticket's.
+func (p DraftPlan) PlannedNames(slug string) string {
+	bySlug := map[string]DraftTicket{}
+	for _, t := range p.Tickets {
+		bySlug[t.Slug] = t
 	}
-	return p, nil
+	var b strings.Builder
+	seen := map[string]bool{}
+	var visit func(string)
+	visit = func(s string) {
+		if seen[s] {
+			return
+		}
+		seen[s] = true
+		for _, name := range bySlug[s].Creates {
+			fmt.Fprintf(&b, "new %s\n", name)
+		}
+		for _, ref := range bySlug[s].BlockedBy {
+			visit(ref)
+		}
+	}
+	if slug != "" {
+		visit(slug)
+		return b.String()
+	}
+	for _, t := range p.Tickets {
+		visit(t.Slug)
+	}
+	return b.String()
 }
 
 const (
@@ -202,8 +270,16 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 	details(parts.SeamDetails)
 
 	b.WriteString("\n## Where to look\n\n")
-	if len(t.EntrySymbols)+len(t.ChangedSymbols)+len(t.ChangedFields) == 0 && parts.LookDetails == "" {
+	if len(t.EntrySymbols)+len(t.ChangedSymbols)+len(t.ChangedFields)+len(t.Stories)+len(t.Creates)+len(t.Facts) == 0 && parts.LookDetails == "" {
 		b.WriteString("none — the plan names no entry symbols.\n")
+	}
+	if len(t.Stories) > 0 {
+		fmt.Fprintf(&b, "- Spec user stories: %s\n", EscapePlaceholders(strings.Join(t.Stories, ", ")))
+	}
+	// Plain text: the writer still marks each new name where the claim lint
+	// looks for it.
+	if len(t.Creates) > 0 {
+		fmt.Fprintf(&b, "- Creates: %s\n", EscapePlaceholders(strings.Join(t.Creates, ", ")))
 	}
 	for _, g := range []struct {
 		label string
@@ -222,6 +298,13 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 				fmt.Fprintf(&b, "    - consumers (%s)\n", EscapePlaceholders(c))
 				fmt.Fprintf(&b, "    - existing tests mentioning it (%s)\n", EscapePlaceholders(t.FieldTests[it]))
 			}
+		}
+	}
+
+	if len(t.Facts) > 0 {
+		b.WriteString("- Verified facts (checked against the code):\n")
+		for _, f := range t.Facts {
+			fmt.Fprintf(&b, "  - %s\n", EscapePlaceholders(f))
 		}
 	}
 
