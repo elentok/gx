@@ -1,11 +1,13 @@
-// Package judgeverbs holds `gx server judges`, the CLI of a Judge's reads.
+// Package judgeverbs holds `gx server judges`, the CLI of a Judge's calls.
 package judgeverbs
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -17,8 +19,63 @@ import (
 
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
-	c := &cobra.Command{Use: "judges", Short: "Read what a Judge reads: its assignment and the tickets it lists"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d))
+	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls: its reads, ready signal and result"}
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d))
+	return c
+}
+
+func newTools(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "tools <judge>",
+		Short: "List the gx tools a Judge gets",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (judges.Tools, error) {
+				return cl.Judges.Tools(ctx, args[0])
+			}, func(w io.Writer, res judges.Tools) error {
+				_, err := fmt.Fprintln(w, strings.Join(res.Tools, "\n"))
+				return err
+			})
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
+	return c
+}
+
+func newReady(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "ready <judge>",
+		Short: "Record that a Judge's gx tools are up",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (judges.Ready, error) {
+				return cl.Judges.Ready(ctx, args[0])
+			}, func(io.Writer, judges.Ready) error { return nil })
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
+	return c
+}
+
+func newSubmit(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "submit <judge> <follow-up>",
+		Short: "Hand in the result, as JSON on stdin, of the follow-up a Judge is bound to",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			req := judges.SubmitRequest{Judge: args[0], FollowUp: args[1]}
+			if err := json.NewDecoder(c.InOrStdin()).Decode(&req.Result); err != nil {
+				return fmt.Errorf("reading the result from stdin: %w", err)
+			}
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (judges.Submit, error) {
+				return cl.Judges.Submit(ctx, req)
+			}, func(io.Writer, judges.Submit) error { return nil })
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
 	return c
 }
 

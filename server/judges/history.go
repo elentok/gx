@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
@@ -27,24 +28,12 @@ var commitHash = regexp.MustCompile(`^[0-9a-f]{7,64}$`)
 // History reads the git history behind the commit the Judge's follow-up stores.
 func (j *Judges) History(req wirejudges.HistoryRequest) (wirejudges.History, error) {
 	var none wirejudges.History
-	rec, ok, err := j.saved(req.Judge)
+	rec, followUp, pf, ok, err := j.project(req.Judge)
 	if err != nil {
 		return none, err
 	}
 	if !ok {
 		return none.Refuse(wirejudges.ReasonUnknownJudge, unknownJudge(req.Judge)), nil
-	}
-	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
-	if err != nil {
-		return none, err
-	}
-	dir, err := j.d.Projects.Dir(followUp.Project)
-	if err != nil {
-		return none, err
-	}
-	pf, err := j.d.Projects.ProjectFile(dir)
-	if err != nil {
-		return none, err
 	}
 	if noGit(pf) {
 		return none.Refuse(wirejudges.ReasonNoGit, followUp.Project+" is a project without git"), nil
@@ -78,6 +67,25 @@ func (j *Judges) History(req wirejudges.HistoryRequest) (wirejudges.History, err
 		return none.Refuse(wirejudges.ReasonHistoryFailed, err.Error()), nil
 	}
 	return wirejudges.History{Text: cut(cmp.Or(text, "no commits"))}, nil
+}
+
+// project loads the Judge's record, its follow-up's address and that project's
+// file. ok is false when there is no such Judge.
+func (j *Judges) project(judge string) (rec record, followUp tickets.Address, pf config.ProjectFile, ok bool, err error) {
+	rec, ok, err = j.saved(judge)
+	if err != nil || !ok {
+		return
+	}
+	followUp, err = tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
+	if err != nil {
+		return
+	}
+	dir, err := j.d.Projects.Dir(followUp.Project)
+	if err != nil {
+		return
+	}
+	pf, err = j.d.Projects.ProjectFile(dir)
+	return
 }
 
 // saved loads the Judge's record without building its assignment.

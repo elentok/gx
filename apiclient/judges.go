@@ -7,8 +7,30 @@ import (
 	"github.com/elentok/gx/server/wire/judges"
 )
 
-// Judges makes a Judge's reads.
+// Judges makes a Judge's calls.
 type Judges struct{ t *transport }
+
+// Tools lists the gx tools the Judge gets.
+func (j *Judges) Tools(ctx context.Context, judge string) (judges.Tools, error) {
+	var res judges.Tools
+	q := url.Values{"judge": {judge}}
+	err := j.t.get(ctx, "/v1/judges/tools?"+q.Encode(), &res)
+	return res, err
+}
+
+// Ready records that the Judge's gx tools are up.
+func (j *Judges) Ready(ctx context.Context, judge string) (judges.Ready, error) {
+	var res judges.Ready
+	err := j.t.post(ctx, "/v1/judges/ready", judges.ReadyRequest{Judge: judge}, &res)
+	return res, err
+}
+
+// Submit hands in the result of the follow-up the Judge is bound to.
+func (j *Judges) Submit(ctx context.Context, req judges.SubmitRequest) (judges.Submit, error) {
+	var res judges.Submit
+	err := j.t.post(ctx, "/v1/judges/submit", req, &res)
+	return res, err
+}
 
 // Assignment returns one part of a Judge's assignment; the server records it as
 // read.

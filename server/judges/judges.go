@@ -1,7 +1,7 @@
-// Package judges serves a Judge's reads: its assignment, in parts, the text of a
-// ticket the assignment lists, and the git history behind the commit its
-// follow-up stores. It keeps one record per Judge, one JSON file each in the gx
-// state dir.
+// Package judges serves what a Judge's gx tools call: its assignment, in parts,
+// the text of a ticket the assignment lists, the git history behind the commit
+// its follow-up stores, its tool list, ready signal and result submit. It keeps
+// one record per Judge, one JSON file each in the gx state dir.
 package judges
 
 import (
@@ -53,6 +53,7 @@ type record struct {
 	Parts    []string          `json:"parts,omitempty"`
 	Read     []bool            `json:"read,omitempty"`
 	Listed   map[string]listed `json:"listed,omitempty"`
+	Ready    bool              `json:"ready,omitempty"`
 }
 
 // listed is where a ticket the assignment names was when it was built.
