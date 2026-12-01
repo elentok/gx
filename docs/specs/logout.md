@@ -357,13 +357,13 @@ Save error, who it applies to and Linux (stories 12 to 14)
 - Story 13 on `claude-login`, shape `no-subscription`: with `auth-method api-key`, and again with `auth-method missing`, then `keychain locked` and `advance 5m`, pass when there is no strip, no Settings "Claude" group, no "Claude login" entry in the sidebar, no captured notification and no refused start. A Go test covers: no group before the first status read, and a failed later read keeps the last state.
 - Story 14, Go server tests with the platform set to Linux: detection, queue hold, warning and sign-in behave as on macOS, `security` is never called and the locked state never appears.
 
-Queue hold (stories 15 to 16, including 25)
+Queue hold (stories 15 to 16, 25 to 25)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - On `claude-login`, shape `logged-out`: `gx server tickets explain demo:login-epic/02` says "waiting for Claude login", the same line shows on its card and ticket page, and no Claude agent starts. `codex-epic` starts its queued ticket and the Codex chat answers a message. In shape `locked` the line is "waiting: the keychain on the gx Mac is locked".
 - Go server tests: the login reason ranks after "harness missing" and before rate-limit and usage-limit reasons; an answered ticket that needs a new agent waits; automatic recovery on Claude is held; a manual Retry starts.
 
-Login hold and carrying on (stories 17 to 19, including 24, 26)
+Login hold and carrying on (stories 17 to 19, 24 to 24, 26 to 26)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - New flow "Claude logout and recovery" on `claude-login`, shape `ok`: the agent of ticket 01 commits, then run `api logged-out`, `login logged-out` and `turn demo:login-epic/01`. Pass: the ticket stays claimed, its branch is not merged and no pause shows. After `login ok`, `api ok`, `advance 30s`, the agent receives `continue` and the ticket finishes.
@@ -415,7 +415,7 @@ Sign-in dialog (stories 38 to 41)
 - Go test: success with a failing test request shows success while the logged-out state stays.
 - Go test: with `refused-code` and its delay between the line and the exit, the sign-in never reports the bad-code state and ends as failed with Claude's reason.
 
-One sign-in (stories 42 to 43, including 47)
+One sign-in (stories 42 to 43, 47 to 47)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - New flow "Claude web sign-in" on `claude-login`, shape `logged-out`: open the dialog, close it, reload, and open it in a second browser context. Pass: the same link, one `auth login` process in the call log, and Settings shows "Signing in" with "Continue sign-in". "Cancel sign-in" in one closes both, kills the process and leaves the login unchanged. Opening again starts a new one.
@@ -469,62 +469,62 @@ Shared strip (stories 57 to 60)
 
 Dates, day counts, the account, plan, link, code, disk values and error texts in the mocks are sample values. The compared parts are layout, tone, texts and buttons. Mock states of the strip mock marked "replaced" take their Claude texts and buttons from the named state of the dialog mock.
 
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `stacked` (Claude row replaced by `strip-logged-out`), width 960, scenario `app-notices` shape `stacked` offline: strip-offline, strip-logged-out, actions-logged-out, strip-disk-low, actions-disk-low, strip-version, actions-version.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `logged-out` (replaced by `strip-logged-out`), width 960, scenario `claude-login` shape `logged-out`: strip-logged-out, actions-logged-out.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `expires-soon` (replaced by `strip-expires`), width 960, scenario `claude-login` shape `ending`: strip-expires, actions-expires.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `keychain-locked` (replaced by `strip-locked`), width 960, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `offline`, width 960, scenario `claude-login` shape `ok` offline: strip-offline.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `migrating`, width 960, scenario `migrate-held`: strip-migrating.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `disk-low`, width 960, scenario `disk-low`: strip-disk-low, actions-disk-low.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `disk-held`, width 960, scenario `disk-low` with the disk set to held: strip-disk-held, actions-disk-held.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `disk-cleaning`, width 960, scenario `disk-low` with a clean running: strip-disk-low, actions-disk-low.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `disk-clean-failed`, width 960, scenario `disk-low` with a failing clean command: strip-disk-low, actions-disk-low.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `failed-migration`, width 960, scenario `app-notices` shape `failed-migration`: strip-migration, actions-migration.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `new-version`, width 960, scenario `app-notices` shape `new-version`: strip-version, actions-version.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `node-missing`, width 960, scenario `app-notices` shape `node-missing`: strip-node, close-node.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `skills-problem`, width 960, scenario `app-notices` shape `skills-problem`: strip-skills, close-skills.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `stacked-phone` (Claude row replaced by `strip-logged-out-phone`), width 390, scenario `app-notices` shape `stacked` offline: strip-offline, strip-logged-out, actions-logged-out, strip-disk-low, actions-disk-low, strip-version, actions-version.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `logged-out-phone` (replaced by `strip-logged-out-phone`), width 390, scenario `claude-login` shape `logged-out`: strip-logged-out, actions-logged-out.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `failed-migration-phone`, width 390, scenario `app-notices` shape `failed-migration`: strip-migration, actions-migration.
-- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, state `node-missing-phone`, width 390, scenario `app-notices` shape `node-missing`: strip-node, close-node.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-starting`, width 720, scenario `claude-login` shape `logged-out` with `sign-in hold-link`: dialog, head, spinner, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-link`, width 720, scenario `claude-login` shape `logged-out`: dialog, head, step-1, step-2, code, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-checking`, width 720, scenario `claude-login` shape `logged-out` with `sign-in hold-code`: dialog, head, step-1, step-2, code, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-bad-code`, width 720, scenario `claude-login` shape `logged-out` with `sign-in bad-code`: dialog, head, step-1, step-2, code, problem, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-success`, width 720, scenario `claude-login` shape `logged-out` with `sign-in ok`: dialog, head, account, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-failed`, width 720, scenario `claude-login` shape `logged-out` with `sign-in fail`: dialog, head, problem, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-expired`, width 720, scenario `claude-login` shape `logged-out` after `advance 15m`: dialog, head, reason, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-locked`, width 720, scenario `claude-login` shape `ok` with `keychain locked`, then "Log in again" in Settings: dialog, head, instruction, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-starting-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in hold-link`: dialog, head, spinner, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-link-phone`, width 390, scenario `claude-login` shape `logged-out`: dialog, head, step-1, step-2, code, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-checking-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in hold-code`: dialog, head, step-1, step-2, code, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-bad-code-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in bad-code`: dialog, head, step-1, step-2, code, problem, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-success-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in ok`: dialog, head, account, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-failed-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in fail`: dialog, head, problem, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-expired-phone`, width 390, scenario `claude-login` shape `logged-out` after `advance 15m`: dialog, head, reason, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `dialog-locked-phone`, width 390, scenario `claude-login` shape `ok` with `keychain locked`, then "Log in again" in Settings: dialog, head, instruction, actions.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-ok`, width 560, scenario `claude-login` shape `ok`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-signing-in`, width 560, scenario `claude-login` shape `ok` with an open sign-in: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-expiring`, width 560, scenario `claude-login` shape `ending`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-logged-out`, width 560, scenario `claude-login` shape `logged-out`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-locked`, width 560, scenario `claude-login` shape `locked`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-ok-phone`, width 358, scenario `claude-login` shape `ok`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-signing-in-phone`, width 358, scenario `claude-login` shape `ok` with an open sign-in: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-expiring-phone`, width 358, scenario `claude-login` shape `ending`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-logged-out-phone`, width 358, scenario `claude-login` shape `logged-out`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `settings-locked-phone`, width 358, scenario `claude-login` shape `locked`: claude-group.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-logged-out`, width 960, scenario `claude-login` shape `logged-out`: strip-logged-out, actions-logged-out.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-expires`, width 960, scenario `claude-login` shape `ending`: strip-expires, actions-expires, close-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-expires-last-day`, width 960, scenario `claude-login` shape `ending` advanced to the shown date: strip-expires, actions-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-date-passed`, width 960, scenario `claude-login` shape `ending` advanced past the shown date: strip-expires, actions-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-locked`, width 960, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-still-locked`, width 960, scenario `claude-login` shape `locked` after "Check again": strip-keychain, actions-keychain.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-logged-out-phone`, width 390, scenario `claude-login` shape `logged-out`: strip-logged-out, actions-logged-out.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-expires-phone`, width 390, scenario `claude-login` shape `ending`: strip-expires, actions-expires, close-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-expires-last-day-phone`, width 390, scenario `claude-login` shape `ending` advanced to the shown date: strip-expires, actions-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-date-passed-phone`, width 390, scenario `claude-login` shape `ending` advanced past the shown date: strip-expires, actions-expires.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-locked-phone`, width 390, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
-- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, state `strip-still-locked-phone`, width 390, scenario `claude-login` shape `locked` after "Check again": strip-keychain, actions-keychain.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `stacked`, (Claude row replaced by `strip-logged-out`), width 960, scenario `app-notices` shape `stacked` offline: strip-offline, strip-logged-out + actions-logged-out, strip-disk-low, actions-disk-low, strip-version, actions-version.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `logged-out`, (replaced by `strip-logged-out`), width 960, scenario `claude-login` shape `logged-out`: strip-logged-out + actions-logged-out.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `expires-soon`, (replaced by `strip-expires`), width 960, scenario `claude-login` shape `ending`: strip-expires + actions-expires.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `keychain-locked`, (replaced by `strip-locked`), width 960, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `offline`, width 960, scenario `claude-login` shape `ok` offline: strip-offline.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `migrating`, width 960, scenario `migrate-held`: strip-migrating.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `disk-low`, width 960, scenario `disk-low`: strip-disk-low, actions-disk-low.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `disk-held`, width 960, scenario `disk-low` with the disk set to held: strip-disk-held, actions-disk-held.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `disk-cleaning`, width 960, scenario `disk-low` with a clean running: strip-disk-low, actions-disk-low.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `disk-clean-failed`, width 960, scenario `disk-low` with a failing clean command: strip-disk-low, actions-disk-low.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `failed-migration`, width 960, scenario `app-notices` shape `failed-migration`: strip-migration, actions-migration.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `new-version`, width 960, scenario `app-notices` shape `new-version`: strip-version, actions-version.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `node-missing`, width 960, scenario `app-notices` shape `node-missing`: strip-node, close-node.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `skills-problem`, width 960, scenario `app-notices` shape `skills-problem`: strip-skills, close-skills.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `stacked-phone`, (Claude row replaced by `strip-logged-out-phone`), width 390, scenario `app-notices` shape `stacked` offline: strip-offline, strip-logged-out + actions-logged-out, strip-disk-low, actions-disk-low, strip-version, actions-version.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `logged-out-phone`, (replaced by `strip-logged-out-phone`), width 390, scenario `claude-login` shape `logged-out`: strip-logged-out + actions-logged-out.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `failed-migration-phone`, width 390, scenario `app-notices` shape `failed-migration`: strip-migration, actions-migration.
+- `$(gx tickets root)/logout/mocks/04-shared-app-strip.html`, `node-missing-phone`, width 390, scenario `app-notices` shape `node-missing`: strip-node, close-node.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-starting`, width 720, scenario `claude-login` shape `logged-out` with `sign-in hold-link`: dialog, head, spinner, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-link`, width 720, scenario `claude-login` shape `logged-out`: dialog, head, step-1, step-2, code, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-checking`, width 720, scenario `claude-login` shape `logged-out` with `sign-in hold-code`: dialog, head, step-1, step-2, code, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-bad-code`, width 720, scenario `claude-login` shape `logged-out` with `sign-in bad-code`: dialog, head, step-1, step-2, code, problem, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-success`, width 720, scenario `claude-login` shape `logged-out` with `sign-in ok`: dialog, head, account, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-failed`, width 720, scenario `claude-login` shape `logged-out` with `sign-in fail`: dialog, head, problem, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-expired`, width 720, scenario `claude-login` shape `logged-out` after `advance 15m`: dialog, head, reason, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-locked`, width 720, scenario `claude-login` shape `ok` with `keychain locked`, then "Log in again" in Settings: dialog, head, instruction, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-starting-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in hold-link`: dialog, head, spinner, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-link-phone`, width 390, scenario `claude-login` shape `logged-out`: dialog, head, step-1, step-2, code, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-checking-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in hold-code`: dialog, head, step-1, step-2, code, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-bad-code-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in bad-code`: dialog, head, step-1, step-2, code, problem, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-success-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in ok`: dialog, head, account, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-failed-phone`, width 390, scenario `claude-login` shape `logged-out` with `sign-in fail`: dialog, head, problem, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-expired-phone`, width 390, scenario `claude-login` shape `logged-out` after `advance 15m`: dialog, head, reason, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `dialog-locked-phone`, width 390, scenario `claude-login` shape `ok` with `keychain locked`, then "Log in again" in Settings: dialog, head, instruction, actions.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-ok`, width 560, scenario `claude-login` shape `ok`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-signing-in`, width 560, scenario `claude-login` shape `ok` with an open sign-in: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-expiring`, width 560, scenario `claude-login` shape `ending`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-logged-out`, width 560, scenario `claude-login` shape `logged-out`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-locked`, width 560, scenario `claude-login` shape `locked`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-ok-phone`, width 358, scenario `claude-login` shape `ok`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-signing-in-phone`, width 358, scenario `claude-login` shape `ok` with an open sign-in: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-expiring-phone`, width 358, scenario `claude-login` shape `ending`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-logged-out-phone`, width 358, scenario `claude-login` shape `logged-out`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `settings-locked-phone`, width 358, scenario `claude-login` shape `locked`: claude-group.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-logged-out`, width 960, scenario `claude-login` shape `logged-out`: strip-logged-out + actions-logged-out.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-expires`, width 960, scenario `claude-login` shape `ending`: strip-expires + actions-expires, close-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-expires-last-day`, width 960, scenario `claude-login` shape `ending` advanced to the shown date: strip-expires + actions-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-date-passed`, width 960, scenario `claude-login` shape `ending` advanced past the shown date: strip-expires + actions-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-locked`, width 960, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-still-locked`, width 960, scenario `claude-login` shape `locked` after "Check again": strip-keychain, actions-keychain.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-logged-out-phone`, width 390, scenario `claude-login` shape `logged-out`: strip-logged-out + actions-logged-out.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-expires-phone`, width 390, scenario `claude-login` shape `ending`: strip-expires + actions-expires, close-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-expires-last-day-phone`, width 390, scenario `claude-login` shape `ending` advanced to the shown date: strip-expires + actions-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-date-passed-phone`, width 390, scenario `claude-login` shape `ending` advanced past the shown date: strip-expires + actions-expires.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-locked-phone`, width 390, scenario `claude-login` shape `locked`: strip-keychain, actions-keychain.
+- `$(gx tickets root)/logout/mocks/09-claude-login-dialog-mock.html`, `strip-still-locked-phone`, width 390, scenario `claude-login` shape `locked` after "Check again": strip-keychain, actions-keychain.
 
 ## Out of Scope
 
