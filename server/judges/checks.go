@@ -116,6 +116,9 @@ func checkClose(s submission, result wirejudges.Result) []string {
 	if result.Result != wirejudges.ResultClose {
 		return nil
 	}
+	if s.NoClose {
+		return []string{"the person reopened this follow-up: do not close it again, submit a ready, ready_question or backlog result"}
+	}
 	const choices = "fixed, obsolete or duplicate"
 	if result.CloseReason == "" {
 		return []string{"a close needs `closeReason`: " + choices}

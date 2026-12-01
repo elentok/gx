@@ -22,7 +22,25 @@ import (
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
 	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls, or retry a failed Judge"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d))
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d))
+	return c
+}
+
+func newReopen(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	var note string
+	c := &cobra.Command{
+		Use:   "reopen <follow-up>",
+		Short: "Reopen a follow-up closed as fixed, duplicate or obsolete, with a new Judge",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.ReopenFollowUp(ctx, args[0], note)
+			})
+		},
+	}
+	c.Flags().StringVar(&note, "note", "", "a note for the new Judge")
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
 	return c
 }
 

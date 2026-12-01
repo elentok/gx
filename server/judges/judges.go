@@ -80,6 +80,10 @@ type Judges struct {
 
 	retryMu sync.Mutex // makes Retry's check, cancel and create one step
 
+	// takeMu is held by a take-over pass. Its cancels rescan, and the nested Scan
+	// skips the pass.
+	takeMu sync.Mutex
+
 	scanMu sync.Mutex // makes a check of a follow-up and its new judge one step
 	// failed is when a follow-up's judge last failed to start, under scanMu.
 	failed map[tickets.Address]time.Time
@@ -108,6 +112,8 @@ type record struct {
 	Checkout string `json:"checkout,omitempty"`
 	// Closed says the Judge's result closed its follow-up.
 	Closed bool `json:"closed,omitempty"`
+	// NoClose is set on a judge that Reopen started: its submit may not close.
+	NoClose bool `json:"no_close,omitempty"`
 	// MovedTo is the Backlog ticket the Judge's result made of its follow-up.
 	// FollowUp keeps the old address, which the Judge submits with.
 	MovedTo string `json:"moved_to,omitempty"`
@@ -125,10 +131,15 @@ type listed struct {
 // Create saves the record of a new Judge of followUp, replacing any older one.
 // note is the person's answer or note, empty when there is none.
 func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
+	return create(j, judge, followUp, note, false)
+}
+
+// create is Create, with noClose set for a judge that Reopen started.
+func create(j *Judges, judge, followUp tickets.Address, note string, noClose bool) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	return j.save(record{
-		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(),
+		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(), NoClose: noClose,
 		MaxPart: ticketspec.MaxPartPlain(j.ratio(followUp.Project)),
 	})
 }

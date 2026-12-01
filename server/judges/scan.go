@@ -21,6 +21,8 @@ type candidate struct {
 	createdAt     time.Time
 	// onStart edits the follow-up in the step that stores its new judge.
 	onStart func(*schema.Ticket)
+	// noClose makes the new judge's submit refuse a close.
+	noClose bool
 }
 
 // awaitsResult reports whether a ticket of epic is a follow-up with no judge
@@ -39,6 +41,7 @@ func needsJudge(epic string, tk schema.Ticket) bool {
 
 // Scan starts a judge for each follow-up that needs one, oldest first.
 func (j *Judges) Scan() {
+	takeOver(j)
 	j.scanMu.Lock()
 	defer j.scanMu.Unlock()
 	for _, c := range j.candidates() {
@@ -89,7 +92,7 @@ func (j *Judges) candidates() []candidate {
 func (j *Judges) start(c candidate, note, previous string) error {
 	stored := false
 	res, err := j.d.Submit(c.project, tickets.TicketTitle(c.path), j.d.Harness(c.project), func(judge tickets.Address) error {
-		if err := j.Create(judge, c.address, note); err != nil {
+		if err := create(j, judge, c.address, note, c.noClose); err != nil {
 			return err
 		}
 		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) {

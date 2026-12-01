@@ -32,8 +32,10 @@ type QueueResult struct {
 	// TrunkConflict is the address of the trunk-conflict ticket "Stash, merge and
 	// restore" added.
 	TrunkConflict string `json:"trunk_conflict,omitempty"`
-	Paused        bool   `json:"parked,omitempty"`
-	PauseKind     string `json:"park_kind,omitempty"`
+	// Reopened is the new address of a reopened follow-up.
+	Reopened  string `json:"reopened,omitempty"`
+	Paused    bool   `json:"parked,omitempty"`
+	PauseKind string `json:"park_kind,omitempty"`
 	// Outcome is an answer's result: delivered or adopted. A stale refusal
 	// carries the current Question and its State token.
 	Outcome  string              `json:"outcome,omitempty"`

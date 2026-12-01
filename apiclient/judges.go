@@ -38,6 +38,12 @@ func (j *Judges) AnswerFollowUp(ctx context.Context, address, choice, note strin
 	return j.t.queueWriteTo(ctx, "/v1/follow-ups/answer", wire.QueueRequest{Address: address, Choice: choice, Note: note})
 }
 
+// ReopenFollowUp returns the closed follow-up at address to follow-ups and
+// starts a new judge that holds the optional note. The result has the new address.
+func (j *Judges) ReopenFollowUp(ctx context.Context, address, note string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/reopen", wire.QueueRequest{Address: address, Note: note})
+}
+
 // Submit hands in the result of the follow-up the Judge is bound to.
 func (j *Judges) Submit(ctx context.Context, req judges.SubmitRequest) (judges.Submit, error) {
 	var res judges.Submit
