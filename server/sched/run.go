@@ -269,6 +269,10 @@ func (l *Launcher) finishRun(rc runContext) {
 	}
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
+	if isJudge(rc.one.Ticket) {
+		// The stall nudge names a gx command a Judge cannot run.
+		rc.one.StallNudgeDelay = 0
+	}
 	if !rc.one.PausesAtOnce() {
 		l.WatchChat(rc.deps.Runner, rc.run.Session, rc.ticketAddr)
 	}
@@ -490,6 +494,7 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		l.Writer.PauseModelMismatch(rc.one.ScratchDir, rc.one.Ticket.Path, addr, rc.run, mismatch)
 		return
 	}
+	err = l.judgeStartFailure(rc, addr, err)
 	// Best effort: a missing summary never blocks finishing or pauses the ticket.
 	if serr := srvrecovery.RecordGxSummary(one.ScratchDir, addr, one.Ticket.Path, deps.SessionHomes, wt.Path, run.Session.SessionID, time.Now()); serr != nil {
 		l.Log.Warn("write gx iteration summary", "ticket", ticketAddr, "err", serr)

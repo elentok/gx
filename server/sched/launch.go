@@ -204,6 +204,11 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	starts := 0
 	var launchedAt time.Time // of the latest start, the one that yields the session
 	start := func() (agentrunner.Session, error) {
+		if isJudge(t) {
+			if err := l.Judges.ClearReady(ticket); err != nil {
+				return agentrunner.Session{}, err
+			}
+		}
 		launchedAt = supervise.ClockOf(deps)
 		l.Registry.MarkAgentStart(ticket.String(), launchedAt)
 		if starts++; starts > 1 {

@@ -46,6 +46,18 @@ func (j *Judges) IsReady(judge tickets.Address) (bool, error) {
 	return rec.Ready, err
 }
 
+// ClearReady forgets an earlier session's Ready, ahead of a new one.
+func (j *Judges) ClearReady(judge tickets.Address) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, ok, err := j.load(judge.String())
+	if err != nil || !ok {
+		return err
+	}
+	rec.Ready = false
+	return j.save(rec)
+}
+
 // Submit checks that the result is for the Judge's own follow-up, then refuses
 // it: gx cannot save a result yet.
 func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error) {
