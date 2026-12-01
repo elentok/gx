@@ -125,6 +125,7 @@ func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(
 	home := r.h.getenv("HOME")
 	if turn := r.h.turn.Load(); turn != nil {
 		t := newTurn(r.h, text, r.agent(s.Label).cwd, s.SessionID)
+		t.status = func() (agentrunner.Status, error) { return r.Status(s) }
 		(*turn)(t)
 		if held := t.control.held; held != nil {
 			// A send can return before the fake has read the Enter, and a finish

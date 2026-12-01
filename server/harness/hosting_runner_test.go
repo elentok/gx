@@ -15,11 +15,11 @@ import (
 // working until the test ends, so the ticket stays claimed with a live session.
 func liveAgentFixture(t *testing.T) (*servertest.SchedFixture, context.Context) {
 	t.Helper()
-	started := make(chan struct{}, 1)
+	started := make(chan *servertest.Turn, 1)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, func(_ *servertest.SchedFixture, p *servertest.Turn, _ string) {
 		p.Stall()
 		select {
-		case started <- struct{}{}:
+		case started <- p:
 		default:
 		}
 	})
@@ -27,7 +27,11 @@ func liveAgentFixture(t *testing.T) (*servertest.SchedFixture, context.Context) 
 	t.Cleanup(cancel)
 	f.QueueEpic(ctx, t, "01")
 	select {
-	case <-started:
+	case turn := <-started:
+		// An agent that still reads idle may be closed by a repair.
+		if err := turn.WaitWorking(); err != nil {
+			t.Fatal(err)
+		}
 	case <-ctx.Done():
 		t.Fatal("the agent never took its turn")
 	}

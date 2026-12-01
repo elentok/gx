@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/transcript"
@@ -27,6 +28,8 @@ type Turn struct {
 	control   turnControl
 	h         *ptyHooks
 	sessionID string // the agent's conversation id
+	// status reads the agent's state from its runner.
+	status func() (agentrunner.Status, error)
 }
 
 // newTurn builds the Turn for an `agent prompt` whose text names the ticket as
@@ -102,6 +105,19 @@ func (t *Turn) Hold() (release func()) {
 			t.h.tb.Errorf("servertest: release the held turn: %v", err)
 		}
 	}
+}
+
+// WaitWorking waits until the runner, which the server asks, reports the agent
+// working. The prompt goes in only after the hook returns, so the hook must not
+// call it.
+func (t *Turn) WaitWorking() error {
+	if Poll(heldPromptWait, func() bool {
+		st, err := t.status()
+		return err == nil && st.State == agentrunner.StateWorking
+	}) {
+		return nil
+	}
+	return fmt.Errorf("session %s did not turn working within %s", t.sessionID, heldPromptWait)
 }
 
 // waitTUIBusy waits for the TUI fake running sessionID to report, in its pid
