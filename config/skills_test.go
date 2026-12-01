@@ -22,9 +22,9 @@ func TestCodeReviewDefaultMatchesSkillText(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := strings.Join(strings.Fields(string(data)), " ")
-	_, after, ok := strings.Cut(text, "fall back to the default list")
+	_, after, ok := strings.Cut(text, "uses the default list")
 	if !ok {
-		t.Fatal(`skill text has no "fall back to the default list"`)
+		t.Fatal(`skill text has no "uses the default list"`)
 	}
 	m := regexp.MustCompile("`(\\[[^`]*\\])`").FindStringSubmatch(after)
 	if m == nil {

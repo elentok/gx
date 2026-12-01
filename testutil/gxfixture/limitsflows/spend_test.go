@@ -11,6 +11,17 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
+// windowsNest reports whether the shorter of the week and month windows is inside
+// the longer one. Early in a month the week starts before the 1st.
+func windowsNest(s wire.UsageSpend) bool {
+	now := time.Now()
+	short, long := s.SinceSunday, s.SinceFirst
+	if now.Day() <= int(now.Weekday()) {
+		short, long = long, short
+	}
+	return s.Today <= short && short <= long
+}
+
 func TestSpendFixture_ShapesShowInTheSummary(t *testing.T) {
 	today := time.Now().Format("2006-01-02")
 	for _, tc := range []struct {
@@ -18,12 +29,12 @@ func TestSpendFixture_ShapesShowInTheSummary(t *testing.T) {
 		check func(t *testing.T, s wire.UsageSpend)
 	}{
 		{"", func(t *testing.T, s wire.UsageSpend) {
-			if s.Today != 4.82 || s.SinceSunday < s.Today || s.SinceFirst < s.SinceSunday {
+			if s.Today != 4.82 || !windowsNest(s) {
 				t.Errorf("default shape is not normal: %+v", s)
 			}
 		}},
 		{"normal", func(t *testing.T, s wire.UsageSpend) {
-			if s.Today != 4.82 || s.SinceSunday < s.Today || s.SinceFirst < s.SinceSunday {
+			if s.Today != 4.82 || !windowsNest(s) {
 				t.Errorf("windows do not nest: %+v", s)
 			}
 			if s.SinceSundayShort || s.SinceFirstShort {
