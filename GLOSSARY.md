@@ -1423,6 +1423,11 @@ _Avoid_: session, device session (a session is an agent session), sign-in
 that every Claude agent uses. It is separate from a **Web login**, which signs a device in to gx.
 _Avoid_: session, web login
 
+**Login hold** — a queue-launched Claude agent stopped by a logged-out **Claude login** or a locked
+keychain waits in place. Its ticket is not **Paused**, gx neither finishes nor merges it, and gx
+carries it on by itself once the login works again.
+_Avoid_: logout pause, **On hold** (a mark on a Design or epic)
+
 **Setup code** — a short one-time code that the CLI prints while the web UI has no password yet,
 or after the CLI resets the authenticator. The person enters it on the setup page to choose the
 password and TOTP, or on the login card to add a new authenticator. It works once and expires after
