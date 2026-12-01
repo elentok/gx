@@ -59,13 +59,22 @@ def publish():
     with open(plan, 'w') as fh:
         fh.write('tickets:\n  - slug: fake\n    title: Fake ticket\n    type: implement\n'
                  f'    window: 20000\n    test_files: [{test}]\n')
-    gx('tickets', 'draft', epic, '--plan', plan, '--manifest', manifest, '--no-gopls')
-    for path in glob.glob(os.path.join(RUN, 'tmp/*.md')):
+    # A gx with `draft submit` keeps a Design's drafts in the map and refuses --manifest.
+    submit = 'submit' in subprocess.run(['gx', 'tickets', 'draft', '--help'], capture_output=True, text=True).stdout
+    drafts = os.path.join(RUN, 'tmp')
+    if submit:
+        root = subprocess.run(['gx', 'tickets', 'root'], check=True, capture_output=True, text=True).stdout.strip()
+        drafts = os.path.join(root, spec, 'drafts')
+        manifest = os.path.join(drafts, 'manifest.yaml')
+    gx('tickets', 'draft', epic, '--plan', plan, '--no-gopls', *([] if submit else ['--manifest', manifest]))
+    for path in glob.glob(os.path.join(drafts, '*.md')):
         lines = open(path).read().split('\n')
         lines = [(f'- [ ] The fake check passes in {RUN}/clone.' if line.lstrip().startswith('- [')
                   else 'Fake body for gx-writer, verified at 1234abcd1.') if 'TODO' in line else line for line in lines]
         with open(path, 'w') as fh:
             fh.write('\n'.join(lines))
+    if submit:
+        gx('tickets', 'draft', 'submit', epic, 'fake')
     gx('tickets', 'publish', epic, '--manifest', manifest, '--allow-check-misses', '--allow-claim-misses')
     os.makedirs('docs/specs', exist_ok=True)
     with open(f'docs/specs/{spec}.md', 'w') as fh:

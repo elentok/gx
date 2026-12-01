@@ -89,5 +89,5 @@ python3 -I $B/bench.py run --harness claude|codex \
   `elentok` download folder. Both are now blocked.
 - `new_run.py` gives Codex the full global rules; live Codex lacks them ("Lean writer agent type").
   Not changed. The live `~/.codex/config.toml` is not copied.
-- Codex prices are not in the price file, so Codex reports tokens only until entries (`input`,
-  `output`, `cache_read`, `cache_write_5m`) are added.
+- Codex prices (`gpt-6.2-sol`, `gpt-6-astra`, `gpt-6-luna`) were added to the price file on
+  2026-12-01, from OpenAI's pricing page. The 30m write price stands for `cache_write_5m`.
