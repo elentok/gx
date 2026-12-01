@@ -1,6 +1,6 @@
 # Judge each follow-up when it is filed, build the ready ones in batches
 
-Source: wayfinder map `gx:optimize-triage`, tickets 01 to 20. Later tickets override earlier ones.
+Source: wayfinder map `gx:optimize-triage`, tickets 01 to 22. Later tickets override earlier ones.
 Terms (Follow-up, Judge, Fix batch, Ready epic, Backlog, One-off) are in `GLOSSARY.md`.
 
 ## Problem Statement
@@ -129,7 +129,14 @@ no worse than today.
 - A Judge runs on the PTY runner. gx uses the headless runner only when the person's config sets it. Codex has no headless runner. On the headless runner a judge also uses its own argument builder, and gx waits at least 120 seconds for its prompt to be delivered, in place of the usual 30.
 - The launch is locked down and gets its own argument builder, with no loop system prompt, loop tool bans or loop developer instructions.
   - Claude runs restricted, with a strict MCP config, the `dontAsk` permission mode, the `Read`, `Grep` and `Glob` tools plus the gx tools, and with no installed plugin: gx removes `CLAUDE_CODE_PLUGIN_DIRS` from the environment and denies by pattern every MCP tool outside the gx server, built-in ones included. The patterns name no plugin, so they cover later ones. Project settings, hooks and `CLAUDE.md` do not apply. gx's own settings still apply. Both 5-minute prompt cache variables are set.
-  - Codex runs without the daemon, with a gx read-only permission profile that denies the temp folders and lets it read only its checkout, with approval policy `never`, web search off, sub-agents off, every user MCP server disabled by name, plugins and apps off, no `AGENTS.md` loaded (`project_doc_max_bytes=0` covers only repository files, so the person's own file needs another setting), the gx tools shown directly, and without `--approve-for-me` or the workspace-write overrides.
+  - Codex runs without the daemon, with a gx read-only permission profile that denies the temp folders and lets it read only its checkout, with approval policy `never`, web search off, sub-agents off, plugins and apps off, no repository `AGENTS.md` loaded (`project_doc_max_bytes=0`), the gx tools shown directly, and without `--approve-for-me` or the workspace-write overrides.
+- Repository settings never load in a Codex judge. gx always launches it with its checkout, by canonical path, set to untrusted. For a judge only, gx answers the `Folder access` dialog with Enter (`Open restricted`). It never answers `Trust this folder?` for a judge, because that saves the repository as trusted.
+- Each Codex judge gets its own `CODEX_HOME` that gx writes. The person's hooks, MCP servers, `AGENTS.md` and other threads are then out of reach.
+  - gx links `auth.json` and `auth.lock` to the person's files with symlinks, never a copy or a hard link, which log the person out. It never runs `codex logout` in a judge home.
+  - gx removes `CODEX_SQLITE_HOME` from the judge's environment.
+  - gx saves the home on the run and keeps it. Cost, chat and usage limits read it from there.
+  - A keyring login is not visible in a new home. That judge fails with this reason.
+- gx takes the `codex_tui` namespace, which removes the writing thread tools. A hook refuses the other `codex_tui.*` tools and `send_message_to_user_async`. Its command is a constant `echo` to stderr followed by `exit 2`, with no program that can crash or be missing. `tools.experimental_request_user_input.enabled=false` removes the other question tools.
 - gx tools come from a new gx subcommand that runs as a stdio MCP server, one per judge, outside the agent's sandbox. gx binds the judge and its follow-up through its arguments. It saves nothing itself and forwards each call to the server. It offers `submit_result`, `open_ticket` and a read-only `git_history`.
 - The harness holds the prompt until the gx tools are ready. gx never waits a fixed time.
   - Claude: a `UserPromptSubmit` hook calls a hidden `gx_ready` tool of the gx MCP server and blocks the prompt when it fails. The server answers it only after it has listed its tools. A judge needs Claude Code 2.1.328 or later.
@@ -275,7 +282,7 @@ Limits, settings and launch (stories 4 to 11)
 
 - `gx server settings --json`: holds the judge limit with default 2, both batch limits with 4 and 77K, and a judge model and effort per harness with the worker model and medium.
 - On `run` with held judges: five follow-ups give two running judges; `gx server settings-set --set KEY=3` on the judge limit gives three; a project limit of 1 holds that project at one; a One-off limit of 1 does not lower the judge count; a queued ticket starts after the waiting judges.
-- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Claude they pin the ready hook, the plugin deny patterns and the removed `CLAUDE_CODE_PLUGIN_DIRS`. For Codex they pin the read-only profile, the network off, the denied temp folders, the required gx server, plugins and apps off and `AGENTS.md` off. A test with the fake judge fails a start that never becomes ready, and a headless start that becomes ready after 30 seconds is not reported as undelivered.
+- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Claude they pin the ready hook, the plugin deny patterns and the removed `CLAUDE_CODE_PLUGIN_DIRS`. For Codex they pin the read-only profile, the network off, the denied temp folders, the required gx server, plugins and apps off, `AGENTS.md` off, the untrusted canonical checkout, a home per judge with symlinked login files and no `CODEX_SQLITE_HOME`, the refuse hook and the question tool setting. Go tests with the fake Codex: gx answers `Folder access` for a judge and never `Trust this folder?`; a judge with no login file fails with the keyring reason; its cost is read from its own home. A test with the fake judge fails a start that never becomes ready, and a headless start that becomes ready after 30 seconds is not reported as undelivered.
 - `gx tickets show <follow-up>` after a result: shows the commit read. For `notes` it shows none, and its judge saved a result.
 - Run: settings flows 200 and 201 with the new keys.
 
@@ -397,6 +404,7 @@ Sample text in the mock differs from live text in two places. Batch titles follo
 - A Judge cannot read logs or files outside its checkout, apart from tickets it opens.
 - The 5-minute cache saves money at list price. The allowance saving is unproven, between zero and about 10%.
 - Claude's tool list also holds the built-in `EndConversation`, which cannot be removed.
+- Not proven for a Codex judge: a real token refresh through the linked login (proven only against a fake token server), and the keyring case (read in Codex's code). A refuse hook that times out lets the call through.
 - At the first start after the upgrade, gx judges every open follow-up in every project. The `gx` project alone held 34 on November 30, about $13 (estimate).
 - Starting points for the implementer: the draft judge rules in `docs/research/optimize-triage-13/judge-rules.md`, the compact sizing guide in the prompt of `docs/research/optimize-triage-04/bench.py`, the launch flags in `docs/research/optimize-triage-09-worker-command.md` on branch `research/optimize-triage-worker-command`, the ready signal and plugin flags in `docs/research/optimize-triage-21-judge-launch.md` on branch `research/optimize-triage-judge-launch`, the untrusted-checkout, headless runner and real-account findings in `docs/research/optimize-triage-22-judge-launch-gaps.md` on branch `research/optimize-triage-judge-launch-gaps`, the cache variables on branch `research/optimize-triage-worker-cache`, the lean launch on branch `prototype/optimize-triage-startup-cost`, and the web prototype on branch `prototype/optimize-triage-judge-web`.
 - Record the judge design in an ADR.
