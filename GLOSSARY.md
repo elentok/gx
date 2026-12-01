@@ -1450,6 +1450,13 @@ _Avoid_: page, panel
 Models.
 _Avoid_: subsection, card
 
+## Stats page
+
+**Pinned chart** — a chart the person keeps at the top of the Stats page, in the "Pinned" section
+instead of its own section. Every device shows the same Pinned charts. Unrelated to a "pinned"
+Harness.
+_Avoid_: favorite, starred chart
+
 ## Commands and completion
 
 **Command** — text at the start of a session's prompt that the harness runs itself instead of sending
