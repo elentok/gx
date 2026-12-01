@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/drafthistory"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
+	"github.com/elentok/gx/server/followuplist"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/hostedfiles"
@@ -103,6 +104,10 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		epics.Routes(func() *epics.Epics { return s.epics }),
 		oneofflist.Routes(func() *oneofflist.Lister {
 			return &oneofflist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
+		}),
+		followuplist.Routes(func() *followuplist.Lister {
+			return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges, Log: s.log,
+				WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) }}
 		}),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),

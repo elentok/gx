@@ -7,6 +7,7 @@ packages:
       export * from './subagent';
       export * from './initiative';
       export * from './oneofflist';
+      export * from './followuplist';
       import type { SessionSubagent } from './subagent';
     include_files:
       - archivedlist.go
@@ -52,6 +53,13 @@ packages:
     output_path: "webui/src/generated/initiative.ts"
     include_files:
       - initiative.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/followuplist"
+    output_path: "webui/src/generated/followuplist.ts"
+    include_files:
+      - followuplist.go
+    type_mappings:
+      time.Time: "string"
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/oneofflist"
     output_path: "webui/src/generated/oneofflist.ts"

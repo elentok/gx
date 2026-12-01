@@ -2,6 +2,7 @@ package judges
 
 import (
 	"errors"
+	"slices"
 
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
@@ -151,6 +152,15 @@ var reopenable = map[schema.JudgeResult]bool{
 	schema.JudgeResultClosedObsolete:  true,
 }
 
+// closedReopenable reports whether the person closed a promoted follow-up in its
+// Ready epic as fixed, duplicate or obsolete: its judge result stays ready, the
+// Resolution holds the picked reason.
+func closedReopenable(body string) bool {
+	return slices.ContainsFunc([]string{"fixed", "duplicate", "obsolete"}, func(r string) bool {
+		return schema.ResolutionHasLine(body, "- reason: "+r)
+	})
+}
+
 // reopen returns the follow-up that a judge closed to follow-ups and starts a
 // new judge that holds req.Note and may not close. It returns the new address.
 func reopen(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
@@ -174,7 +184,7 @@ func reopen(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	if loc.Epic.Name != tickets.ArchivedFollowUpsEpic || !reopenable[tk.JudgeResult] {
+	if loc.Epic.Name != tickets.ArchivedFollowUpsEpic || !(reopenable[tk.JudgeResult] || closedReopenable(loc.Ticket.Body)) {
 		return retryRefusal(address + " was not closed as fixed, duplicate or obsolete"), nil
 	}
 	j.scanMu.Lock()

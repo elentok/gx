@@ -1,0 +1,247 @@
+package followuplist_test
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/server/followuplist"
+	"github.com/elentok/gx/server/judges/judgestest"
+	wirelist "github.com/elentok/gx/server/wire/followuplist"
+	"github.com/elentok/gx/tickets"
+)
+
+type diskProjects struct{ store string }
+
+func (p diskProjects) Epics(project string) ([]tickets.Epic, error) {
+	return tickets.LoadResolved(project, filepath.Join(p.store, project))
+}
+
+// fakeJudges fails the named judges and holds back follow-ups with the named source.
+type fakeJudges struct {
+	failed  map[string]string
+	waiting map[string][]string
+}
+
+func (f fakeJudges) Failure(judge string) (string, bool, error) {
+	reason, ok := f.failed[judge]
+	return reason, ok, nil
+}
+
+func (f fakeJudges) waitingOn(sources []string) []string {
+	var out []string
+	for _, s := range sources {
+		out = append(out, f.waiting[s]...)
+	}
+	return out
+}
+
+// put writes a ticket file with the given frontmatter lines and body, and the epic's
+// ticket.md with epicFront on its first write.
+func put(t *testing.T, store, project, epic, epicFront, id, front, body string) {
+	t.Helper()
+	dir := filepath.Join(store, project, epic)
+	if err := os.MkdirAll(filepath.Join(dir, "issues"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, content := range map[string]string{
+		filepath.Join(store, project, "project.json"): `{"name":"` + project + `"}`,
+		filepath.Join(dir, "ticket.md"):               "---\nstatus: open\n" + epicFront + "---\n",
+	} {
+		if _, err := os.Stat(path); err != nil {
+			if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	file := "---\nid: \"" + id + "\"\n" + front + "---\n\n# t" + id + "\n\n" + body
+	if err := os.WriteFile(filepath.Join(dir, "issues", id+"-t"+id+".md"), []byte(file), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func list(t *testing.T, store string, j fakeJudges, q wirelist.FollowUpQuery) wirelist.FollowUpList {
+	t.Helper()
+	l := &followuplist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}, Judges: j, WaitingOn: j.waitingOn}
+	got, err := l.List(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func addresses(rows []wirelist.FollowUpRow) []string {
+	var out []string
+	for _, r := range rows {
+		out = append(out, r.Address)
+	}
+	return out
+}
+
+func judgeOneOff(t *testing.T, store, id, claimedAt string) {
+	t.Helper()
+	put(t, store, "p", tickets.OneOffsEpic, "", id, "status: claimed\ntype: judge\nclaimed_at: "+claimedAt+"\n", "")
+}
+
+func TestList_OpenFollowUpsFallInOneGroupEach(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	judgestest.WriteAskingFollowUp(t, store, "p", "01", "p:one-offs/10", "which way?")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "02", "status: open\ntype: implement\ncurrent_judge: p:one-offs/11\n", "")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "03", "status: open\ntype: implement\ncurrent_judge: p:one-offs/12\n", "")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "04", "status: draft\ntype: implement\nsource_epics: [p:big]\n", "")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "05", "status: open\ntype: implement\ncurrent_judge: p:one-offs/13\njudge_state: result\njudge_result: ready\n", "")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "06", "status: claimed\ntype: implement\n", "")
+	judgeOneOff(t, store, "11", "2026-01-02T00:00:00Z")
+	judgeOneOff(t, store, "12", "2026-01-03T00:00:00Z")
+	// An older judging row comes first.
+	put(t, store, "p", tickets.FollowUpsEpic, "", "07", "status: open\ntype: implement\ncurrent_judge: p:one-offs/14\n", "")
+	judgeOneOff(t, store, "14", "2026-01-01T00:00:00Z")
+
+	j := fakeJudges{failed: map[string]string{"p:one-offs/11": "retry-exhausted"}, waiting: map[string][]string{"p:big": {"p:big"}}}
+	got := list(t, store, j, wirelist.FollowUpQuery{})
+
+	if want := []string{"p:follow-ups/01"}; !slices.Equal(addresses(got.Asking), want) {
+		t.Errorf("asking = %v, want %v", addresses(got.Asking), want)
+	}
+	q := got.Asking[0].Question
+	if q == nil || q.Text != "which way?" || q.Recommended != "a" || !slices.Equal(q.Options, []string{"a", "b"}) || got.Asking[0].Since.IsZero() {
+		t.Errorf("asking row = %+v", got.Asking[0])
+	}
+	if want := []string{"p:follow-ups/02"}; !slices.Equal(addresses(got.Failed), want) {
+		t.Errorf("failed = %v, want %v", addresses(got.Failed), want)
+	}
+	if f := got.Failed[0]; f.Reason != "retry-exhausted" || f.Judge != "p:one-offs/11" || !f.Since.Equal(time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)) {
+		t.Errorf("failed row = %+v", f)
+	}
+	if want := []string{"p:follow-ups/07", "p:follow-ups/03"}; !slices.Equal(addresses(got.Judging), want) {
+		t.Errorf("judging (oldest first) = %v, want %v", addresses(got.Judging), want)
+	}
+	if want := []string{"p:follow-ups/04"}; !slices.Equal(addresses(got.Waiting), want) || !slices.Equal(got.Waiting[0].WaitingOn, []string{"p:big"}) {
+		t.Errorf("waiting = %+v", got.Waiting)
+	}
+	if got.Questions != 1 || got.Failures != 1 || got.InProgress != 3 {
+		t.Errorf("counts = %d, %d, %d; want 1, 1, 3", got.Questions, got.Failures, got.InProgress)
+	}
+	if len(got.Results) != 0 || !slices.Equal(got.Projects, []string{"p"}) {
+		t.Errorf("results = %v, projects = %v", got.Results, got.Projects)
+	}
+}
+
+func TestList_ProjectFilterCutsRowsAndCountsButNotTheProjectList(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	judgestest.WriteAskingFollowUp(t, store, "a", "01", "a:one-offs/1", "q")
+	put(t, store, "b", tickets.FollowUpsEpic, "", "01", "status: open\ntype: implement\n", "")
+
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{Projects: []string{"b"}})
+
+	if len(got.Asking) != 0 || got.Questions != 0 || got.InProgress != 1 || len(got.Waiting) != 1 {
+		t.Errorf("filtered list = %+v", got)
+	}
+	if !slices.Equal(got.Projects, []string{"a", "b"}) {
+		t.Errorf("projects = %v, want both", got.Projects)
+	}
+}
+
+func resolution(reason, note string) string {
+	return "## Resolution\n\n- reason: " + reason + "\n\n" + note + "\n"
+}
+
+func TestList_OutcomeRules(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	arch := tickets.ArchivedFollowUpsEpic
+	done := "status: done\ntype: implement\ndone_at: 2026-02-0%dT00:00:00Z\n"
+	put(t, store, "p", arch, "", "01", fmt.Sprintf(done, 1)+"judge_state: result\njudge_result: closed-fixed\n", resolution("fixed", "landed in abc"))
+	put(t, store, "p", arch, "", "02", fmt.Sprintf(done, 2)+"judge_state: result\njudge_result: closed-obsolete\n", resolution("not-worth-it", "too small"))
+	// The person closed a promoted follow-up in its Ready epic as fixed.
+	put(t, store, "p", arch, "", "03", fmt.Sprintf(done, 3)+"judge_state: result\njudge_result: ready\n", resolution("fixed", "done by hand"))
+	put(t, store, "p", arch, "", "04", fmt.Sprintf(done, 4)+"judge_state: result\njudge_result: ready\noriginal_address: p:follow-ups/04\n", resolution("promoted", ""))
+	// Taken over before a result, and closed with no judge: absent.
+	put(t, store, "p", arch, "", "05", fmt.Sprintf(done, 5), resolution("fixed", "by me"))
+	put(t, store, "p", arch, "", "06", fmt.Sprintf(done, 6), resolution("obsolete", ""))
+	put(t, store, "p", "ready", "ready_follow_ups: true\n", "01", "status: open\ntype: implement\noriginal_address: p:follow-ups/04\n",
+		"## Follow-ups\n\n### From p:follow-ups/04\n\n#### Decisions\n\n- picked a (decided by agent)\n")
+	put(t, store, "p", "backlog", "kind: backlog\n", "01", "status: open\ntype: implement\njudge_state: result\njudge_result: backlog\n", "")
+	put(t, store, "p", "backlog", "kind: backlog\n", "02", "status: open\ntype: implement\n", "")
+
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
+
+	type res struct {
+		outcome    wirelist.FollowUpOutcome
+		reopenable bool
+		detail     string
+	}
+	have := map[string]res{}
+	for _, r := range got.Results {
+		have[r.Address] = res{r.Outcome, r.Reopenable, r.Detail}
+	}
+	want := map[string]res{
+		"p:follow-ups-archived/01": {wirelist.FollowUpOutcomeFixed, true, "landed in abc"},
+		"p:follow-ups-archived/02": {wirelist.FollowUpOutcomeNotWorthIt, false, "too small"},
+		"p:follow-ups-archived/03": {wirelist.FollowUpOutcomeFixed, true, "done by hand"},
+		"p:follow-ups-archived/04": {wirelist.FollowUpOutcomeReady, false, "p:ready/01"},
+		"p:backlog/01":             {wirelist.FollowUpOutcomeBacklog, false, "p:backlog/01"},
+	}
+	if fmt.Sprint(have) != fmt.Sprint(want) {
+		t.Errorf("results = %v, want %v", have, want)
+	}
+	if got.ResultTotal != 5 || got.Results[0].Address != "p:follow-ups-archived/04" {
+		t.Errorf("total = %d, first = %s; want 5, newest first", got.ResultTotal, got.Results[0].Address)
+	}
+	for _, r := range got.Results {
+		if r.Address == "p:follow-ups-archived/04" && (r.Ticket != "p:ready/01" || !r.DecidedByAgent) {
+			t.Errorf("ready result = %+v", r)
+		}
+	}
+}
+
+func TestList_ResultsStopAtTheLimitWhileTheTotalCountsAll(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	for i := range 51 {
+		id := fmt.Sprintf("%02d", i+1)
+		put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", id, "status: done\ntype: implement\njudge_state: result\njudge_result: closed-fixed\n", resolution("fixed", "n"))
+	}
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
+	if len(got.Results) != 50 || got.ResultTotal != 51 {
+		t.Errorf("results = %d, total = %d; want 50, 51", len(got.Results), got.ResultTotal)
+	}
+	if small := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{Limit: 3}); len(small.Results) != 3 {
+		t.Errorf("limit 3 gave %d results", len(small.Results))
+	}
+}
+
+func TestList_ReadyEpicCounts(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	if got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{}); len(got.ReadyEpics) != 0 {
+		t.Errorf("no projects: %v", got.ReadyEpics)
+	}
+	ready := "ready_follow_ups: true\n"
+	// A follow-up split in two counts once; a code-review ticket counts none.
+	put(t, store, "a", "ready", ready, "01", "status: open\ntype: implement\noriginal_address: a:follow-ups/1\n", "")
+	put(t, store, "a", "ready", ready, "02", "status: open\ntype: implement\noriginal_address: a:follow-ups/1\n", "")
+	put(t, store, "a", "ready", ready, "03", "status: open\ntype: implement\noriginal_address: a:follow-ups/2\n", "")
+	put(t, store, "a", "ready", ready, "04", "status: open\ntype: code-review\noriginal_address: a:follow-ups/9\n", "")
+	if got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{}); len(got.ReadyEpics) != 1 || got.ReadyEpics[0] != (wirelist.ReadyEpicCount{Project: "a", Address: "a:ready", FollowUps: 2}) {
+		t.Errorf("one project: %v", got.ReadyEpics)
+	}
+	put(t, store, "b", "ready", ready, "01", "status: open\ntype: implement\noriginal_address: b:follow-ups/1\n", "")
+	// A queued Ready epic and an empty one are left out.
+	put(t, store, "c", "ready", ready+"queued_at: 2026-01-01T00:00:00Z\n", "01", "status: open\ntype: implement\noriginal_address: c:follow-ups/1\n", "")
+	put(t, store, "d", "ready", ready, "01", "status: open\ntype: implement\n", "")
+
+	both := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
+	if len(both.ReadyEpics) != 2 {
+		t.Errorf("two projects: %v", both.ReadyEpics)
+	}
+	only := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{Projects: []string{"b"}})
+	if len(only.ReadyEpics) != 1 || only.ReadyEpics[0].Address != "b:ready" || only.ReadyEpics[0].FollowUps != 1 {
+		t.Errorf("filtered: %v", only.ReadyEpics)
+	}
+}

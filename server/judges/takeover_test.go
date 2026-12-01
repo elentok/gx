@@ -287,6 +287,21 @@ func TestReopen_StartsAJudgeThatHoldsTheNoteAndMayNotClose(t *testing.T) {
 	}
 }
 
+func TestReopen_AllowsAReadyFollowUpThePersonClosedAsFixed(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	write(t, store, tickets.FollowUpsEpic, "02", "kept", servertest.TicketOpts{Status: "claimed"})
+	path := archive(t, store, "01", "stale", schema.JudgeResultReady)
+	appendFile(t, path, "\n## Resolution\n\n- reason: fixed\n")
+	h := holdingJudges(t, store, "01", "03")
+
+	reopened, _ := reopenedJudge(t, h, tickets.Address{Project: "proj", Epic: tickets.ArchivedFollowUpsEpic, ID: "01"}.String(), "back")
+
+	if addr, err := tickets.ParseAddress(reopened, tickets.AddressContext{}); err != nil || addr.Epic != tickets.FollowUpsEpic {
+		t.Errorf("reopened = %q, %v; want an address in follow-ups", reopened, err)
+	}
+}
+
 func TestReopen_IsRefusedUnlessTheFollowUpWasClosed(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()

@@ -206,6 +206,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/projects/retry-migration":         "project retry-migration",
 	"GET /v1/backlog":                           "server backlog",
 	"GET /v1/one-offs":                          "server one-offs",
+	"GET /v1/follow-ups":                        "server follow-ups",
 	"GET /v1/initiatives":                       "server initiatives",
 	"GET /v1/initiatives/detail":                "server initiative",
 	"GET /v1/epics":                             "server epics",

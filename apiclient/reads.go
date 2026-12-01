@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/server/wire/initiative"
 	"github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/server/wire/ops"
@@ -191,6 +192,13 @@ func (r *Reads) ArchivedEpics(ctx context.Context) (wire.ArchivedEpicList, error
 func (r *Reads) OneOffs(ctx context.Context, q oneofflist.Query) (oneofflist.OneOffList, error) {
 	var l oneofflist.OneOffList
 	err := r.t.get(ctx, "/v1/one-offs?"+q.Values().Encode(), &l)
+	return l, err
+}
+
+// FollowUps returns the Follow-ups page of the projects q selects.
+func (r *Reads) FollowUps(ctx context.Context, q followuplist.FollowUpQuery) (followuplist.FollowUpList, error) {
+	var l followuplist.FollowUpList
+	err := r.t.get(ctx, "/v1/follow-ups?"+q.Values().Encode(), &l)
 	return l, err
 }
 

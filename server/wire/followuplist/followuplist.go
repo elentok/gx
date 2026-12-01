@@ -1,0 +1,139 @@
+// Package followuplist holds the wire types of the Follow-ups page. They sit in a
+// package of their own because server/wire is at its size limit.
+package followuplist
+
+import (
+	"fmt"
+	"net/url"
+	"strconv"
+	"time"
+)
+
+// FollowUpDefaultLimit is the number of results a query that names no limit returns.
+const FollowUpDefaultLimit = 50
+
+// FollowUpQuery selects the projects of the list. Values combine with OR.
+type FollowUpQuery struct {
+	Projects []string `json:"projects,omitempty"`
+	// Limit is the result count, 0 is FollowUpDefaultLimit. The open groups are never cut.
+	Limit int `json:"limit,omitempty"`
+}
+
+// Values is the query's URL form, the one ParseQuery reads.
+func (q FollowUpQuery) Values() url.Values {
+	v := url.Values{"project": q.Projects}
+	if q.Limit != 0 {
+		v.Set("limit", strconv.Itoa(q.Limit))
+	}
+	return v
+}
+
+// ParseQuery reads a query from the request's URL values.
+func ParseQuery(v url.Values) (FollowUpQuery, error) {
+	q := FollowUpQuery{Projects: v["project"]}
+	if raw := v.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 {
+			return FollowUpQuery{}, fmt.Errorf("limit %q is not a positive number", raw)
+		}
+		q.Limit = n
+	}
+	return q, nil
+}
+
+// FollowUpState is where an open follow-up stands with its judge.
+type FollowUpState string
+
+const (
+	FollowUpStateAsking  FollowUpState = "asking"
+	FollowUpStateFailed  FollowUpState = "failed"
+	FollowUpStateJudging FollowUpState = "judging"
+	FollowUpStateWaiting FollowUpState = "waiting"
+)
+
+// FollowUpList is the Follow-ups page. Each open group is oldest first by its
+// rows' Since and never cut; Results are newest first. GET /v1/follow-ups.
+type FollowUpList struct {
+	// Asking needs the person's answer.
+	Asking  []FollowUpRow `json:"asking"`
+	Failed  []FollowUpRow `json:"failed"`
+	Judging []FollowUpRow `json:"judging"`
+	Waiting []FollowUpRow `json:"waiting"`
+	// Results are the closed and promoted follow-ups, and those in a backlog.
+	Results []FollowUpResult `json:"results"`
+	// ResultTotal counts every result, on the page or not.
+	ResultTotal int `json:"result_total"`
+	// Questions, Failures and InProgress (judging plus waiting) count the filtered
+	// projects' open follow-ups.
+	Questions  int `json:"questions"`
+	Failures   int `json:"failures"`
+	InProgress int `json:"in_progress"`
+	// Projects lists every project with follow-ups, whatever the query.
+	Projects []string `json:"projects"`
+	// ReadyEpics are the filtered projects' open Ready epics.
+	ReadyEpics []ReadyEpicCount `json:"ready_epics"`
+}
+
+// FollowUpQuestion is the judge's question to the person.
+type FollowUpQuestion struct {
+	Text        string   `json:"text"`
+	Options     []string `json:"options"`
+	Recommended string   `json:"recommended"`
+}
+
+// FollowUpRow is one open follow-up. Since is when it was asked, failed, started
+// judging or, while it waits, filed.
+type FollowUpRow struct {
+	Address string        `json:"address"`
+	Project string        `json:"project"`
+	Title   string        `json:"title"`
+	State   FollowUpState `json:"state"`
+	Since   time.Time     `json:"since,omitzero"`
+	// Judge is the address of the current judge, empty while it waits unstarted.
+	Judge string `json:"judge,omitempty"`
+	// Question is set on an asking row.
+	Question *FollowUpQuestion `json:"question,omitempty"`
+	// Reason is why a failed row failed.
+	Reason string `json:"reason,omitempty"`
+	// WaitingOn names the source epics (project:epic) that still hold the judge back.
+	WaitingOn []string `json:"waiting_on,omitempty"`
+}
+
+// FollowUpOutcome is what became of a result.
+type FollowUpOutcome string
+
+const (
+	FollowUpOutcomeReady      FollowUpOutcome = "ready"
+	FollowUpOutcomeBacklog    FollowUpOutcome = "backlog"
+	FollowUpOutcomeFixed      FollowUpOutcome = "fixed"
+	FollowUpOutcomeDuplicate  FollowUpOutcome = "duplicate"
+	FollowUpOutcomeObsolete   FollowUpOutcome = "obsolete"
+	FollowUpOutcomeNotWorthIt FollowUpOutcome = "not-worth-it"
+)
+
+// FollowUpResult is a follow-up a judge decided.
+type FollowUpResult struct {
+	Address string          `json:"address"`
+	Project string          `json:"project"`
+	Title   string          `json:"title"`
+	Outcome FollowUpOutcome `json:"outcome"`
+	// At is when it was archived or moved.
+	At time.Time `json:"at,omitzero"`
+	// Reopenable is true for a fixed, duplicate or obsolete result.
+	Reopenable bool `json:"reopenable"`
+	// Detail is the evidence of a closed result, or the ticket address of a
+	// ready or backlog one.
+	Detail string `json:"detail,omitempty"`
+	// Ticket is the ready or backlog ticket that holds the follow-up.
+	Ticket string `json:"ticket,omitempty"`
+	// DecidedByAgent is set on a ready result when the judge made decisions alone.
+	DecidedByAgent bool `json:"decided_by_agent,omitempty"`
+}
+
+// ReadyEpicCount is a project's open Ready epic and the follow-ups it holds.
+type ReadyEpicCount struct {
+	Project string `json:"project"`
+	// Address is project:epic.
+	Address   string `json:"address"`
+	FollowUps int    `json:"follow_ups"`
+}
