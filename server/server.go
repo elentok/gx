@@ -660,6 +660,7 @@ func New(cfg Config) (*Server, error) {
 		Settings: &s.settings, Registry: s.registry, Guards: s.guards, Events: s.events, Index: s.idx,
 		Budget: s.budget, Writer: s.writer, Harness: s.harness, Landing: s.landing, Merger: s.merger,
 		OneOffs: s.oneOffs, Chat: s.chat, Progress: s.progress, Blocks: s.sessions.Blocks,
+		Judges: s.judges, Socket: SocketPath(cfg.StateDir),
 	})
 	s.scheduler.Launcher = s.launcher
 	s.reclaimer = sched.NewReclaimer(s.log, reclaimHost{s}, s.registry, savedRuns)

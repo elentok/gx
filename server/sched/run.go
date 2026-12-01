@@ -148,6 +148,9 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	if !ok {
 		return false, nil
 	}
+	if isJudge(t) {
+		model, effort = agent.ResolveJudge(l.Projects.AgentsConfig(ticket.Project), agentKind)
+	}
 	answered := c.answered
 	// Cancelled at the server's stop: it cuts the install and the prompt wait short.
 	ctx, release := l.Sessions.Watches.Context()

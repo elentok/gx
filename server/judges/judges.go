@@ -70,6 +70,20 @@ func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
 	return j.save(record{Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text()})
 }
 
+// FollowUp is the address of the follow-up judge judges.
+func (j *Judges) FollowUp(judge tickets.Address) (string, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, ok, err := j.load(judge.String())
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", errors.New(unknownJudge(judge.String()))
+	}
+	return rec.FollowUp, nil
+}
+
 // AllRead reports whether the Judge has read every part of its assignment.
 func (j *Judges) AllRead(judge tickets.Address) (bool, error) {
 	j.mu.Lock()

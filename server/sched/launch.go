@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/server/budget"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
@@ -80,6 +81,10 @@ type LauncherDeps struct {
 	Progress *ProgressTimer
 	// Blocks reports a Queue agent's block that no card answers; nil is off.
 	Blocks *blockreport.Reporter
+	// Judges holds what each Judge ticket judges.
+	Judges *judges.Judges
+	// Socket is the server's socket, which a Judge's tools call back on.
+	Socket string
 }
 
 // Launcher claims a ticket, starts its agent and settles the run when the
@@ -172,33 +177,21 @@ func agentEnv(tabEnv []string, t tickets.Ticket, addr tickets.Address, agentKind
 func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string) (runs.Run, error) {
 	t, agentKind := one.Ticket, one.Agent
 	tabEnv := l.Settings.Load().TabEnv
-	var extraDirs []string
-	if t.Type == string(schema.TypeEvolve) {
-		extraDirs = l.evolveDirs(ticket)
-	}
-	if agentKind == agent.AgentCodex {
-		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, tabEnv...)...)
-	}
-	extraDirs = append(extraDirs, pnpmDirs(cwd, tabEnv, deps.SessionHomes.Claude)...)
 	// Every runner lookup uses the iteration label, not the ticket address.
 	label, _, _ := worktree.IterationIdentity(ticket.Epic, ticket.ID, "")
-	resumeID := one.ResumeSessionID
-	if agentKind == agent.AgentCodex && !l.CodexRolloutExists(cwd, resumeID) {
-		resumeID = ""
-	}
 	// A server stop ends the launch prompt's wait, which Serve would otherwise
 	// sit out before it can finish.
 	ctx := one.Context
-	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, extraDirs...)
-	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, l.Projects.AgentsConfig(ticket.Project).WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
-	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
-	args, noteFile, err := l.applyLaunchNote(ticket, launchNote(t, cwd), agentKind == agent.AgentCodex, args)
+	var spec agentrunner.StartOptions
+	var prompt string
+	var err error
+	if isJudge(t) {
+		spec, prompt, err = l.judgeSpec(ticket, one, tabEnv)
+	} else {
+		spec, prompt, err = l.loopSpec(deps, ticket, one, cwd, tabEnv)
+	}
 	if err != nil {
 		return runs.Run{}, err
-	}
-	if resumeID != "" {
-		// A resumed Codex keeps the sentence it was first launched with.
-		noteFile = ""
 	}
 	retry := func() {
 		if l.Registry.RetryLaunch(ticket.String()) {
@@ -216,18 +209,11 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 			l.setLaunchStep(ticket.String(), runs.StepStartingAgent)
 		}
 		mark := func(part string) { l.Registry.MarkLaunch(ticket.String(), part) }
-		launched, err := startprompt.StartAndPrompt(agentrunner.WithLaunchMark(ctx, mark), deps.Runner, agentrunner.StartOptions{
-			Mark:            mark,
-			NoAdopt:         true,
-			Label:           label,
-			Epic:            ticket.Epic,
-			Cwd:             cwd,
-			Kind:            agentrunner.Kind(agentKind),
-			Args:            args,
-			Env:             agentEnv(tabEnv, t, ticket, agentKind),
-			ResumeSessionID: resumeID,
-			NoteFile:        noteFile,
-		}, prompt, startprompt.Hooks{
+		opts := spec
+		opts.Mark, opts.NoAdopt = mark, true
+		opts.Label, opts.Epic, opts.Cwd = label, ticket.Epic, cwd
+		opts.Kind = agentrunner.Kind(agentKind)
+		launched, err := startprompt.StartAndPrompt(agentrunner.WithLaunchMark(ctx, mark), deps.Runner, opts, prompt, startprompt.Hooks{
 			OnNudge: func(attempt int, decision string) {
 				l.LogEvent(ticket, runlog.Event{Type: string(events.PromptNudged), Label: label, Attempt: attempt, Reason: decision})
 			},
@@ -256,15 +242,15 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		}
 		return runs.Run{}, err
 	}
-	if err != nil && resumeID != "" && !errors.Is(err, agentrunner.ErrLabelTaken) {
+	if err != nil && spec.ResumeSessionID != "" && !errors.Is(err, agentrunner.ErrLabelTaken) {
 		// The conversation may be gone or unreadable: the agent starts over
 		// from the ticket's latest round and handoff. A session that came up
 		// before the error is stopped so only one of the two attempts lives.
-		l.Log.Warn("resume failed, cold-starting", "ticket", ticket.String(), "session", resumeID, "err", err)
+		l.Log.Warn("resume failed, cold-starting", "ticket", ticket.String(), "session", spec.ResumeSessionID, "err", err)
 		if session.Label != "" {
 			_ = deps.Runner.Stop(session)
 		}
-		resumeID = ""
+		spec.ResumeSessionID = ""
 		session, err = start()
 	}
 	if errors.Is(err, agentrunner.ErrLabelTaken) {
@@ -286,7 +272,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		return runs.Run{}, err
 	}
 	path := "cold-start"
-	if resumeID != "" {
+	if spec.ResumeSessionID != "" {
 		path = "resumed"
 	}
 	l.LogEvent(ticket, runlog.Event{
@@ -306,6 +292,41 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	}
 	run := runs.Run{Address: ticket.String(), Agent: string(agentKind), Runner: deps.Runner.Name(), Session: session, Model: one.Model, Effort: one.Effort, LaunchedAt: launchedAt}
 	return run, nil
+}
+
+// loopSpec is the launch of a loop agent: the launch options of its own, which
+// launch completes, and the skill command it is prompted with.
+func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloop.OneIteration, cwd string, tabEnv []string) (agentrunner.StartOptions, string, error) {
+	t, agentKind := one.Ticket, one.Agent
+	var extraDirs []string
+	if t.Type == string(schema.TypeEvolve) {
+		extraDirs = l.evolveDirs(ticket)
+	}
+	if agentKind == agent.AgentCodex {
+		extraDirs = append(extraDirs, l.Projects.CodexRoots(ticket.Project, tabEnv...)...)
+	}
+	extraDirs = append(extraDirs, pnpmDirs(cwd, tabEnv, deps.SessionHomes.Claude)...)
+	resumeID := one.ResumeSessionID
+	if agentKind == agent.AgentCodex && !l.CodexRolloutExists(cwd, resumeID) {
+		resumeID = ""
+	}
+	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, extraDirs...)
+	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, l.Projects.AgentsConfig(ticket.Project).WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
+	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
+	args, noteFile, err := l.applyLaunchNote(ticket, launchNote(t, cwd), agentKind == agent.AgentCodex, args)
+	if err != nil {
+		return agentrunner.StartOptions{}, "", err
+	}
+	if resumeID != "" {
+		// A resumed Codex keeps the sentence it was first launched with.
+		noteFile = ""
+	}
+	return agentrunner.StartOptions{
+		Args:            args,
+		Env:             agentEnv(tabEnv, t, ticket, agentKind),
+		ResumeSessionID: resumeID,
+		NoteFile:        noteFile,
+	}, prompt, nil
 }
 
 // setLaunchStep moves the run's launch step and tells clients to re-snapshot
