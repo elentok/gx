@@ -2347,6 +2347,10 @@ export interface QueueResult {
    * Closed is the archived address of a closed follow-up.
    */
   closed?: string;
+  /**
+   * Moved is the Backlog address of a follow-up moved out of a Ready epic.
+   */
+  moved?: string;
   parked?: boolean;
   park_kind?: string;
   /**
@@ -2419,6 +2423,10 @@ export interface QueueRequest {
   close_reason?: string;
   kept?: string;
   /**
+   * Backlog is the Backlog a ready-move moves to; empty picks the first.
+   */
+  backlog?: string;
+  /**
    * Huh answers with the fixed Huh? message instead of a choice or text.
    */
   huh?: boolean;
@@ -2444,6 +2452,16 @@ export interface KeptTickets {
   reason?: string;
   message?: string;
   tickets: KeptTicket[];
+}
+/**
+ * BacklogChoices is the Backlogs a follow-up can move to, the default one
+ * included when the project has none: a read answer.
+ */
+export interface BacklogChoices {
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  backlogs: string[];
 }
 /**
  * ReasonServerNotRunning is produced by the CLI, never the server.

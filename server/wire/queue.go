@@ -35,7 +35,9 @@ type QueueResult struct {
 	// Reopened is the new address of a reopened follow-up.
 	Reopened string `json:"reopened,omitempty"`
 	// Closed is the archived address of a closed follow-up.
-	Closed    string `json:"closed,omitempty"`
+	Closed string `json:"closed,omitempty"`
+	// Moved is the Backlog address of a follow-up moved out of a Ready epic.
+	Moved     string `json:"moved,omitempty"`
 	Paused    bool   `json:"parked,omitempty"`
 	PauseKind string `json:"park_kind,omitempty"`
 	// Outcome is an answer's result: delivered or adopted. A stale refusal
@@ -82,6 +84,8 @@ type QueueRequest struct {
 	// obsolete or duplicate) and, for a duplicate, the kept ticket's address.
 	CloseReason string `json:"close_reason,omitempty"`
 	Kept        string `json:"kept,omitempty"`
+	// Backlog is the Backlog a ready-move moves to; empty picks the first.
+	Backlog string `json:"backlog,omitempty"`
 	// Huh answers with the fixed Huh? message instead of a choice or text.
 	Huh    bool   `json:"huh,omitempty"`
 	State  string `json:"state,omitempty"`
@@ -110,6 +114,23 @@ func (k KeptTickets) Refusal() (bool, string, string) { return k.Refused, k.Reas
 // Refuse is a refused KeptTickets.
 func (KeptTickets) Refuse(reason, message string) KeptTickets {
 	return KeptTickets{Refused: true, Reason: reason, Message: message, Tickets: []KeptTicket{}}
+}
+
+// BacklogChoices is the Backlogs a follow-up can move to, the default one
+// included when the project has none: a read answer.
+type BacklogChoices struct {
+	Refused  bool     `json:"refused,omitempty"`
+	Reason   string   `json:"reason,omitempty"`
+	Message  string   `json:"message,omitempty"`
+	Backlogs []string `json:"backlogs"`
+}
+
+// Refusal reports the refusal, if any.
+func (b BacklogChoices) Refusal() (bool, string, string) { return b.Refused, b.Reason, b.Message }
+
+// Refuse is a refused BacklogChoices.
+func (BacklogChoices) Refuse(reason, message string) BacklogChoices {
+	return BacklogChoices{Refused: true, Reason: reason, Message: message, Backlogs: []string{}}
 }
 
 // Refusal reasons of the queue writes. Stable: clients switch on them.

@@ -55,6 +55,17 @@ func EnsureBacklog(conversationsDir, projectDir, want string) (string, error) {
 	return name, err
 }
 
+// BacklogChoices lists the Backlogs a follow-up can move to: the project's own,
+// or the default one EnsureBacklog would create when it has none.
+func BacklogChoices(projectDir string) ([]string, error) {
+	names, err := tickets.BacklogNames(projectDir)
+	if err != nil || len(names) > 0 {
+		return names, err
+	}
+	name, err := freeBacklogName(projectDir)
+	return []string{name}, err
+}
+
 // freeBacklogName is the first of backlog, backlog-2 and so on that no epic,
 // live or archived, has.
 func freeBacklogName(projectDir string) (string, error) {

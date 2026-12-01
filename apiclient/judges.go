@@ -44,6 +44,25 @@ func (j *Judges) CloseFollowUp(ctx context.Context, address, reason, kept, note 
 	return j.t.queueWriteTo(ctx, "/v1/follow-ups/close", wire.QueueRequest{Address: address, CloseReason: reason, Kept: kept, Note: note})
 }
 
+// ReadyCloseFollowUp closes the promoted follow-up at address and takes it out of
+// the open Ready epic. A duplicate names the kept ticket's address.
+func (j *Judges) ReadyCloseFollowUp(ctx context.Context, address, reason, kept, note string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/ready-close", wire.QueueRequest{Address: address, CloseReason: reason, Kept: kept, Note: note})
+}
+
+// ReadyMoveFollowUp takes the promoted follow-up at address out of the open Ready
+// epic and moves it to a Backlog (empty: the first, or the default one).
+func (j *Judges) ReadyMoveFollowUp(ctx context.Context, address, backlog, note string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/ready-move", wire.QueueRequest{Address: address, Backlog: backlog, Note: note})
+}
+
+// BacklogChoices lists the Backlogs the follow-up at address can move to.
+func (j *Judges) BacklogChoices(ctx context.Context, address string) (wire.BacklogChoices, error) {
+	var res wire.BacklogChoices
+	err := j.t.get(ctx, "/v1/follow-ups/backlogs?"+url.Values{"address": {address}}.Encode(), &res)
+	return res, err
+}
+
 // KeptTickets lists the tickets a Duplicate close of the follow-up at address can keep.
 func (j *Judges) KeptTickets(ctx context.Context, address string) (wire.KeptTickets, error) {
 	var res wire.KeptTickets

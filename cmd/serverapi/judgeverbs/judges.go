@@ -22,7 +22,7 @@ import (
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
 	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls, or retry a failed Judge"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d), newClose(d), newKept(d))
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d), newClose(d), newKept(d), newReadyClose(d), newReadyMove(d), newBacklogs(d))
 	return c
 }
 
@@ -43,6 +43,64 @@ func newClose(d cmdbase.Env) *cobra.Command {
 	c.Flags().StringVar(&kept, "kept", "", "for a duplicate, the address of the ticket kept (see `kept`)")
 	c.Flags().StringVar(&note, "note", "", "an optional note")
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return c
+}
+
+func newReadyClose(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	var reason, kept, note string
+	c := &cobra.Command{
+		Use:   "ready-close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
+		Short: "Close a promoted follow-up and take it out of the open Ready epic",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.ReadyCloseFollowUp(ctx, args[0], reason, kept, note)
+			})
+		},
+	}
+	c.Flags().StringVar(&reason, "reason", "", "not-worth-it, fixed, obsolete or duplicate")
+	c.Flags().StringVar(&kept, "kept", "", "for a duplicate, the address of the ticket kept (see `kept`)")
+	c.Flags().StringVar(&note, "note", "", "an optional note")
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return c
+}
+
+func newReadyMove(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	var backlog, note string
+	c := &cobra.Command{
+		Use:   "ready-move <follow-up>",
+		Short: "Move a promoted follow-up out of the open Ready epic to a Backlog",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.ReadyMoveFollowUp(ctx, args[0], backlog, note)
+			})
+		},
+	}
+	c.Flags().StringVar(&backlog, "backlog", "", "the Backlog to move to (see `backlogs`; default: the first)")
+	c.Flags().StringVar(&note, "note", "", "an optional note")
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return c
+}
+
+func newBacklogs(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "backlogs <follow-up>",
+		Short: "List the Backlogs a follow-up can move to",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.BacklogChoices, error) {
+				return cl.Judges.BacklogChoices(ctx, args[0])
+			}, func(w io.Writer, res wire.BacklogChoices) error {
+				_, err := fmt.Fprintln(w, strings.Join(res.Backlogs, "\n"))
+				return err
+			})
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
 	return c
 }
 

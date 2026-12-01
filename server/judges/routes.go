@@ -17,7 +17,21 @@ func Routes(get func() *Judges) []wire.Route {
 	answer := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().Answer(req) }
 	reopen := func(req wire.QueueRequest) (wire.QueueResult, error) { return reopen(get(), req) }
 	closeIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return closeFollowUp(get(), req) }
+	readyCloseIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return readyClose(get(), req) }
+	readyMoveIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return readyMove(get(), req) }
 	return []wire.Route{
+		{
+			Pattern: "POST /v1/follow-ups/ready-close", Web: wire.WebWrite,
+			Handler: queue.Handler(readyCloseIt), WebHandler: queue.HandlerWebStateless(readyCloseIt),
+		},
+		{
+			Pattern: "POST /v1/follow-ups/ready-move", Web: wire.WebWrite,
+			Handler: queue.Handler(readyMoveIt), WebHandler: queue.HandlerWebStateless(readyMoveIt),
+		},
+		{Pattern: "GET /v1/follow-ups/backlogs", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) {
+			res, err := backlogChoices(get(), r.URL.Query().Get("address"))
+			write(w, res, err)
+		}},
 		{
 			Pattern: "POST /v1/follow-ups/close", Web: wire.WebWrite,
 			Handler: queue.Handler(closeIt), WebHandler: queue.HandlerWebStateless(closeIt),
