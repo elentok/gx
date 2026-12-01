@@ -128,6 +128,8 @@ func noticeCatalogID(kind string) string {
 		return notifykind.ProjectAndTrunk
 	case "server-started":
 		return notifykind.ServerStarted
+	case NoticeJudgeQuestion:
+		return notifykind.DesignQuestion
 	}
 	return ""
 }

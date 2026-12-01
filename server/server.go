@@ -157,11 +157,13 @@ type Server struct {
 	diff       *diff.Diff
 	tips       *tips.Tips
 	judges     *judges.Judges
-	events     *broker.Broker
-	writer     *ticketwrite.Writer
-	ops        *ticketops.Ops
-	pauseHold  ticketwrite.RecoveryHold
-	recovery   *srvrecovery.Recovery
+	// judgeQuestions latches the notice that Judge questions wait.
+	judgeQuestions judgeQuestions
+	events         *broker.Broker
+	writer         *ticketwrite.Writer
+	ops            *ticketops.Ops
+	pauseHold      ticketwrite.RecoveryHold
+	recovery       *srvrecovery.Recovery
 	// rec repairs merge state at startup and on each rescan.
 	rec *merge.Reconciler
 	// landing lands over a dirty trunk and handles trunk conflicts.
@@ -639,6 +641,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.JudgeFollowUps {
 		s.idx.OnRescan(s.judges.Scan)
 	}
+	s.idx.OnRescan(s.scanJudgeQuestions)
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(s.triage.ScanRevisions)
 	s.idx.OnRescan(members{s}.pruneEpicMembers)

@@ -56,7 +56,7 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	if err != nil {
 		return none, err
 	}
-	_, s.asked = lastQuestion(events)
+	_, s.asked = LastQuestion(events)
 	if reasons := refusals(s, result); len(reasons) > 0 {
 		return none.Refuse(wirejudges.ReasonBadResult, refusalText(reasons)), nil
 	}
@@ -127,9 +127,9 @@ func (j *Judges) submissionOf(rec record, project string, result wirejudges.Resu
 	return submission{record: rec, epicPath: filepath.Join(dir, tickets.ReadyFollowUpsEpic), command: j.d.CheckCommand}, nil
 }
 
-// lastQuestion is the result of the latest judge.result of events that asked a
+// LastQuestion is the result of the latest judge.result of events that asked a
 // question.
-func lastQuestion(events []ticketlog.LogEvent) (wirejudges.Result, bool) {
+func LastQuestion(events []ticketlog.LogEvent) (wirejudges.Result, bool) {
 	for _, ev := range slices.Backward(events) {
 		var result wirejudges.Result
 		if ev.Type == ticketlog.EventJudgeResult && json.Unmarshal(ev.Result, &result) == nil &&

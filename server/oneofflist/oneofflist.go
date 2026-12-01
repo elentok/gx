@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
@@ -59,9 +60,23 @@ func (l *Lister) List(q wirelist.Query) (wirelist.OneOffList, error) {
 		if err != nil && l.Log != nil {
 			l.Log.Warn("one-offs list: read project", "project", project, "err", err)
 		}
-		all = append(all, l.rows(project, entries)...)
+		all = append(all, l.rows(project, entries, l.asking(project))...)
 	}
 	return page(all, q), nil
+}
+
+// asking maps the address of each judge that is its follow-up's current judge
+// and waits for an answer to its question. A project that cannot be read has none.
+func (l *Lister) asking(project string) map[string]string {
+	epics, err := l.Projects.Epics(project)
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, a := range judges.AskingIn(project, epics) {
+		out[a.Judge] = a.Question
+	}
+	return out
 }
 
 // entries returns what it could read next to the error: a broken aged-out folder
@@ -89,7 +104,7 @@ func (l *Lister) entries(project, dir string) ([]entry, error) {
 	return out, err
 }
 
-func (l *Lister) rows(project string, entries []entry) []found {
+func (l *Lister) rows(project string, entries []entry, asking map[string]string) []found {
 	address := func(source, id string) tickets.Address {
 		return tickets.Address{Project: project, Epic: source, ID: id}
 	}
@@ -105,7 +120,12 @@ func (l *Lister) rows(project string, entries []entry) []found {
 	for _, e := range entries {
 		t := e.ticket
 		source := e.epic.Name
-		row := l.row(address(source, t.DisplayNumber()), e)
+		addr := address(source, t.DisplayNumber())
+		row := l.row(addr, e)
+		// The question is read from the follow-up, so only its current judge shows it.
+		if question, ok := asking[addr.String()]; ok && row.Status == wirelist.OneOffListStatusDone {
+			row.Status, row.SecondLine = wirelist.OneOffListStatusNeedsYou, question
+		}
 		var result string
 		if t.RawStatus() != tickets.StatusError {
 			result = schema.Section(t.Body, "Result")

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/judges/judgestest"
 	"github.com/elentok/gx/server/oneofflist"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -184,5 +185,39 @@ func TestOneOffList_ServedByTheServer(t *testing.T) {
 	}
 	if !slices.ContainsFunc(got.OneOffs, func(r wirelist.OneOffListRow) bool { return r.SecondLine == "Shipped it." }) {
 		t.Errorf("rows = %+v, want the done one-off's Result line", got.OneOffs)
+	}
+}
+
+func TestOneOffList_OnlyTheCurrentAskingJudgeNeedsYouWithTheQuestion(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	for _, id := range []string{"01", "02", "03"} {
+		write(t, store, "proj", tickets.OneOffsEpic, id, servertest.TicketOpts{Type: "judge", Status: "done", Result: "r" + id})
+	}
+	// Follow-up 01 asks through judge 02, so judge 01 is an older one of it. Follow-up
+	// 02 was asked by judge 03 and has answered since.
+	judgestest.WriteAskingFollowUp(t, store, "proj", "01", "proj:one-offs/02", "Which way?")
+	judgestest.WriteAskingFollowUp(t, store, "proj", "02", "proj:one-offs/03", "Settled?")
+	judgestest.AnswerFollowUp(t, store, "proj", "02", "proj:one-offs/09")
+
+	got := map[string]wirelist.OneOffListRow{}
+	for _, r := range list(t, store, nil) {
+		got[r.Address] = r
+	}
+	if r := got["proj:one-offs/02"]; r.Status != wirelist.OneOffListStatusNeedsYou || r.SecondLine != "Which way?" {
+		t.Errorf("current asking judge = %q %q, want Needs you with the question", r.Status, r.SecondLine)
+	}
+	for _, id := range []string{"01", "03"} {
+		if r := got["proj:one-offs/"+id]; r.Status != wirelist.OneOffListStatusDone || r.SecondLine != "r"+id {
+			t.Errorf("judge %s = %q %q, want Done with its result", id, r.Status, r.SecondLine)
+		}
+	}
+	l := &oneofflist.Lister{ProjectCache: tickets.NewProjectCache(store, nil), Projects: diskProjects{store}}
+	filtered, err := l.List(wirelist.Query{Statuses: []string{string(wirelist.OneOffListStatusNeedsYou)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(filtered.OneOffs) != 1 || filtered.OneOffs[0].Address != "proj:one-offs/02" {
+		t.Errorf("Needs you filter = %+v, want only the asking judge", filtered.OneOffs)
 	}
 }

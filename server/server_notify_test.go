@@ -16,9 +16,11 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/notifykind"
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/notify"
+	"github.com/elentok/gx/server/judges/judgestest"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/sched"
@@ -307,6 +309,100 @@ func TestServerNotices_RestartSendsOneServerLevelMessage(t *testing.T) {
 	<-done
 	if len(got) != 1 || !strings.Contains(got[0], "Server started") || !strings.Contains(got[0], "Build ") {
 		t.Fatalf("sends = %v, want one 'server started'", got)
+	}
+}
+
+// judgeQuestionNotes is a server with a Judge-question toast subscriber, after
+// the first rescan that seeds the latch.
+func judgeQuestionNotes(t *testing.T, store string) (*Server, func() []wire.Event) {
+	t.Helper()
+	stateDir, err := os.MkdirTemp("", "gx") // short path: unix socket limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(stateDir) })
+	s, err := New(serverenv.Isolate(t, Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, TicketStore: store,
+		Settings: Settings{NotifyChannels: settings.NotifyChannels{
+			WebToast: settings.NotifyChannel{Enabled: true, Kinds: []string{notifykind.DesignQuestion}}}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.chat.Close() })
+	// A rescan reads nothing until the start-up migrations end, which Serve does.
+	ctx, stop := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	go func() { served <- s.Serve(ctx) }()
+	t.Cleanup(func() { stop(); <-served })
+	ch, cancel, err := s.events.Subscribe(s.events.CurrentSeq())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cancel)
+	s.Rescan()
+	toasts := func() []wire.Event {
+		var out []wire.Event
+		for {
+			select {
+			case ev := <-ch:
+				if ev.Type == wire.EventNotificationToast {
+					out = append(out, ev)
+				}
+			default:
+				return out
+			}
+		}
+	}
+	toasts()
+	return s, toasts
+}
+
+func TestJudgeQuestionNotice_TwoQuestionsGiveOneToTheFollowUpsPageAndANewOneAfterBothEnd(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	s, toasts := judgeQuestionNotes(t, store)
+
+	judgestest.WriteAskingFollowUp(t, store, "proj", "01", "proj:one-offs/01", "Which way?")
+	s.Rescan()
+	judgestest.WriteAskingFollowUp(t, store, "proj", "02", "proj:one-offs/02", "Settled?")
+	s.Rescan()
+	s.Rescan()
+	got := toasts()
+	if len(got) != 1 || got[0].Path != "/follow-ups" {
+		t.Fatalf("toasts = %+v, want one to /follow-ups", got)
+	}
+
+	// One question ending leaves the other waiting: still no notice.
+	judgestest.AnswerFollowUp(t, store, "proj", "01", "proj:one-offs/03")
+	s.Rescan()
+	if got := toasts(); len(got) != 0 {
+		t.Fatalf("toasts after one answer = %+v, want none", got)
+	}
+	judgestest.AnswerFollowUp(t, store, "proj", "02", "proj:one-offs/04")
+	s.Rescan()
+	judgestest.WriteAskingFollowUp(t, store, "proj", "03", "proj:one-offs/05", "Again?")
+	s.Rescan()
+	if got := toasts(); len(got) != 1 || got[0].Path != "/follow-ups" {
+		t.Fatalf("toasts for a new question = %+v, want one to /follow-ups", got)
+	}
+}
+
+func TestJudgeQuestionNotice_RestartAndReadyResultGiveNone(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	s, toasts := judgeQuestionNotes(t, store)
+	// A ready result leaves a follow-up that does not ask.
+	judgestest.WriteFollowUp(t, store, "proj", "01")
+	s.Rescan()
+	if got := toasts(); len(got) != 0 {
+		t.Fatalf("toasts for a ready result = %+v, want none", got)
+	}
+
+	// A question that waited before the run is not announced by the run.
+	judgestest.WriteAskingFollowUp(t, store, "proj", "02", "proj:one-offs/02", "Which way?")
+	restarted, restartedToasts := judgeQuestionNotes(t, store)
+	restarted.Rescan()
+	if got := restartedToasts(); len(got) != 0 {
+		t.Fatalf("restarted server sent %+v, want none", got)
 	}
 }
 

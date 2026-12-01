@@ -392,6 +392,9 @@ type ServerNotice struct {
 	Target Target
 }
 
+// NoticeJudgeQuestion is the Kind of the notice that a Judge waits on an answer.
+const NoticeJudgeQuestion = "judge-question"
+
 // serverSource is the gate source for server-level notices; like "cli" it has
 // no ticket to write a mute onto.
 const serverSource = "server"

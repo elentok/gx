@@ -48,7 +48,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	asked, ok := lastQuestion(events)
+	asked, ok := LastQuestion(events)
 	if !ok {
 		return retryRefusal(address + " has no question in its log"), nil
 	}

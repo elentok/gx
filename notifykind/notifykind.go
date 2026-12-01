@@ -40,7 +40,7 @@ const (
 
 var catalog = []Kind{
 	{SessionAlert, "Session alert", "Actionable, blocked, idle and failed sessions", true},
-	{DesignQuestion, "Design question", "A design session waits on a round", true},
+	{DesignQuestion, "Design question", "A design session waits on a round, or a Judge waits on your answer", true},
 	{DesignReady, "Design ready", "A design is ready to review", true},
 	{ChatQuestion, "Chat question", "An agent asks you a question in chat", true},
 	{PausedTicket, "Paused ticket", "A ticket needs a human, including escalations", true},
