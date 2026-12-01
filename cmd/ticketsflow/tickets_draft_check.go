@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -26,13 +25,7 @@ const (
 // claimMisses runs the claim lint on each ticket's rendered body, keyed by
 // BodyFileName.
 func claimMisses(plan *ticketspec.DraftPlan, root string, bodies map[string]string) []string {
-	env := ticketspec.LintEnv{
-		Root:      root,
-		GoTests:   ticketspec.LoadGoTestNames(root),
-		Flows:     ticketspec.LoadFlowCatalog(root),
-		TopDirs:   claimlint.TopLevelDirs(root),
-		Basenames: ticketspec.LoadBasenames(root),
-	}
+	env := ticketspec.NewLintEnv(root, nil)
 	var misses []string
 	for _, t := range plan.Tickets {
 		for _, m := range ticketspec.ClaimMisses(bodies[t.BodyFileName()], env) {
@@ -55,7 +48,7 @@ func draftMisses(plan *ticketspec.DraftPlan, root string, finder *callerFinder) 
 		rgOK = false
 		misses = append(misses, "symbols: rg not found on PATH, so symbol existence and callers are unchecked")
 	}
-	topDirs := claimlint.TopLevelDirs(root)
+	topDirs := ticketspec.TopLevelDirs(root)
 	for _, s := range symbols {
 		var text, miss string
 		if file, ok := ticketspec.ParseFileEntry(s, topDirs); ok {

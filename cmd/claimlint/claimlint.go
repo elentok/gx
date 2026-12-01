@@ -6,7 +6,6 @@ package claimlint
 import (
 	"fmt"
 	"io"
-	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -35,7 +34,7 @@ func CheckoutAt(cwd string) (Checkout, error) {
 	if err != nil {
 		return Checkout{}, err
 	}
-	return Checkout{Root: root, Commit: commit, TopDirs: TopLevelDirs(root)}, nil
+	return Checkout{Root: root, Commit: commit, TopDirs: ticketspec.TopLevelDirs(root)}, nil
 }
 
 // LintEpic lints the epic's open tickets, or the manifest's entries when
@@ -65,29 +64,10 @@ func LintEpic(tree *cobra.Command, co Checkout, epicPath, manifestPath string, e
 	}
 	entries = append(entries, extra...)
 
-	env := ticketspec.LintEnv{
-		Root:    co.Root,
-		Command: CommandChecker(tree),
-		GoTests: ticketspec.LoadGoTestNames(co.Root),
-		Flows:   ticketspec.LoadFlowCatalog(co.Root),
-		TopDirs: co.TopDirs,
-
-		Basenames: ticketspec.LoadBasenames(co.Root),
-	}
+	env := ticketspec.NewLintEnv(co.Root, CommandChecker(tree))
 	report := ticketspec.LintClaims(entries, existing, env)
 	PrintReport(w, co.Commit, report)
 	return report, nil
-}
-
-func TopLevelDirs(root string) []string {
-	entries, _ := os.ReadDir(root)
-	var dirs []string
-	for _, e := range entries {
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			dirs = append(dirs, e.Name())
-		}
-	}
-	return dirs
 }
 
 var subcommandWordRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)

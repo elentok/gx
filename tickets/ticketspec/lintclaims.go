@@ -43,6 +43,31 @@ type LintEnv struct {
 	Basenames map[string][]string
 }
 
+// NewLintEnv looks names up in the checkout at root, and gx commands with
+// command.
+func NewLintEnv(root string, command func(words, flags []string) []CommandProblem) LintEnv {
+	return LintEnv{
+		Root:      root,
+		Command:   command,
+		GoTests:   LoadGoTestNames(root),
+		Flows:     LoadFlowCatalog(root),
+		TopDirs:   TopLevelDirs(root),
+		Basenames: LoadBasenames(root),
+	}
+}
+
+// TopLevelDirs is the repo's top-level directories, without the hidden ones.
+func TopLevelDirs(root string) []string {
+	entries, _ := os.ReadDir(root)
+	var dirs []string
+	for _, e := range entries {
+		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
+			dirs = append(dirs, e.Name())
+		}
+	}
+	return dirs
+}
+
 // LintFinding is one line of the lint's output.
 type LintFinding struct {
 	Entry string
