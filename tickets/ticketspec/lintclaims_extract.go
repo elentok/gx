@@ -21,6 +21,7 @@ const (
 	ClaimLineRef     ClaimKind = "line-ref"     // `x.go:42` or prose "line 42"
 	ClaimFlow        ClaimKind = "flow"         // prose "flow 3" / "new flow 3"
 	ClaimRawTest     ClaimKind = "raw-test"     // "Scoped run: `go test ./x`"
+	ClaimBanned      ClaimKind = "banned"       // `npx vitest`
 )
 
 // Claim is one name a ticket body asserts exists. Which fields are set
@@ -36,6 +37,7 @@ type Claim struct {
 	Func    string   // file-func
 	Flow    int      // flow
 	New     bool     // flow: written as "new flow N"
+	Reason  string   // banned: why
 }
 
 // Fixed lists for span classification. Every skip and extension rule lives here.
@@ -58,7 +60,8 @@ var (
 	testListRe = regexp.MustCompile(`\s-list\b`)
 )
 
-// ExtractClaims reads the backticked spans of every section of body, plus the
+// ExtractClaims reads the backticked spans of every section of body, the
+// arguments of the commands among them, plus the
 // prose forms "flow N", "new flow N" and "line N", the "Spec: <path>" line and
 // raw test commands on "scoped run" lines. Fenced code blocks are skipped. topDirs are the repo's top-level directory
 // names.
@@ -80,6 +83,10 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 	for _, s := range all {
 		text := stripFences(s.Content)
 		for _, m := range inlineSpanRe.FindAllStringSubmatch(text, -1) {
+			for _, c := range commandSpanClaims(strings.TrimSpace(m[1])) {
+				c.Section = s.Name
+				claims = append(claims, c)
+			}
 			if c, ok := classifySpan(m[1], topDirs); ok {
 				if (c.Kind == ClaimPath || c.Kind == ClaimBareFile) && specs[c.File] {
 					continue

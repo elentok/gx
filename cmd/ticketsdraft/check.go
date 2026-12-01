@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsdraft
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -22,12 +23,12 @@ const (
 
 // claimMisses runs the claim lint on each ticket's rendered body, keyed by
 // BodyFileName.
-func claimMisses(plan *ticketspec.DraftPlan, root string, bodies map[string]string) []string {
+func claimMisses(plan *ticketspec.DraftPlan, co claimlint.Checkout, bodies map[string]string) []string {
 	env := ticketspec.LintEnv{
-		Root:    root,
-		GoTests: ticketspec.LoadGoTestNames(root),
-		Flows:   ticketspec.LoadFlowCatalog(root),
-		TopDirs: topLevelDirs(root),
+		Root:    co.Root,
+		GoTests: ticketspec.LoadGoTestNames(co.Root),
+		Flows:   ticketspec.LoadFlowCatalog(co.Root),
+		TopDirs: co.TopDirs,
 	}
 	var misses []string
 	for _, t := range plan.Tickets {

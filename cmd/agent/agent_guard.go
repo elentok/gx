@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmdrules"
 	"github.com/spf13/cobra"
 )
 
@@ -23,14 +24,6 @@ var (
 	devNull      = regexp.MustCompile(`>>?\s*/dev/null`)
 	scriptHeredc = regexp.MustCompile(`\b(python[0-9.]*|perl|ruby|node)\b[^\n]*<<`)
 	heredocStart = regexp.MustCompile(`<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)`)
-	// pipedBrief matches `gx brief ...` or `gx check ...` piped into tail, head or cut.
-	// The span before the pipe stops at command separators but keeps `2>&1` and `&>`.
-	pipedBrief = regexp.MustCompile(`\bgx\s+(?:-\S+\s+)*(?:brief|check)\b(?:[^\n|&;]|>&|&>)*\|\s*(?:tail|head|cut)\b`)
-	// pnpmE2E matches a pnpm run of the `e2e` package script. pnpm must be in
-	// command position, so a search for the words is not a match.
-	pnpmE2E = regexp.MustCompile(`(?m)(?:^|[;&|(])[ \t]*(?:(?:[A-Za-z_]\w*=\S*|time|timeout[ \t]+\S+)[ \t]+)*` +
-		`pnpm(?:[ \t]+(?:(?:-C|-F|--dir|--filter)[ \t]+\S+|-[^\s;&|]+))*` +
-		`(?:[ \t]+run(?:-script)?(?:[ \t]+-[^\s;&|]+)*)?[ \t]+e2e(?:$|[\s;&|)<>])`)
 )
 
 // withoutHeredocBodies drops the lines a heredoc feeds to stdin, keeping the
@@ -78,32 +71,6 @@ func hasScriptHeredocBody(command string) bool {
 	return false
 }
 
-// withoutQuotedText empties quoted strings, keeping the quotes. A ">" inside
-// one (a commit trailer ending in `<noreply@x.com>"`) is not a redirect, while
-// `> "file"` still reads as one. A quote that never closes (an apostrophe in
-// prose) makes the pairing unreliable, so the command comes back unstripped and
-// the redirect check fails closed.
-func withoutQuotedText(command string) string {
-	var out strings.Builder
-	var open rune
-	for _, r := range command {
-		switch {
-		case open == 0 && (r == '"' || r == '\''):
-			open = r
-			out.WriteRune(r)
-		case open != 0 && r == open:
-			open = 0
-			out.WriteRune(r)
-		case open == 0:
-			out.WriteRune(r)
-		}
-	}
-	if open != 0 {
-		return command
-	}
-	return out.String()
-}
-
 // guardBashCommand returns why command must not run, or "" when it may.
 // It blocks the ways agents edit files that bypass Edit's staleness check
 // (sed -i, heredocs redirected into a file, interpreter heredoc scripts), and
@@ -116,17 +83,17 @@ func guardBashCommand(command string) string {
 func guardBashReason(command, editTool string) string {
 	hint := "Use " + editTool + " instead: it fails loudly on a stale read, a shell edit does not."
 	switch {
-	case pipedBrief.MatchString(withoutQuotedText(command)):
+	case cmdrules.PipedBrief(command):
 		// Claude Code shows a hook's stderr only on a blocking exit, so the
 		// warning is a refusal; the unpiped command passes.
 		return "gx brief and gx check already print the result and the log path, so no extra pipe is needed. A pipe into tail, head or cut hides the exit code and the log path. Run the command again without the pipe."
-	case pnpmE2E.MatchString(withoutQuotedText(withoutHeredocBodies(command))):
+	case cmdrules.PnpmE2E(withoutHeredocBodies(command)):
 		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):
 		return "A heredoc script that rewrites files is invisible when it hangs. " + hint
-	case heredoc.MatchString(command) && fileRedirect.MatchString(withoutQuotedText(devNull.ReplaceAllString(withoutHeredocBodies(command), ""))):
+	case heredoc.MatchString(command) && fileRedirect.MatchString(cmdrules.WithoutQuotedText(devNull.ReplaceAllString(withoutHeredocBodies(command), ""))):
 		return "A heredoc written into a file skips imports and indentation checks. " + hint
 	}
 	return ""

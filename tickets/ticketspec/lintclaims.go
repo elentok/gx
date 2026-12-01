@@ -52,12 +52,15 @@ type LintFinding struct {
 }
 
 // LintReport is the lint's result, in print order: Misses, Warnings, Planned,
-// Skipped.
+// Pending, Skipped.
 type LintReport struct {
 	Misses   []LintFinding
 	Warnings []LintFinding
 	Planned  []LintFinding
-	Skipped  []string
+	// Pending are names that cannot be judged yet: a blocker whose body is not
+	// written may still say it creates them.
+	Pending []LintFinding
+	Skipped []string
 }
 
 // Refused reports whether any miss stops the run.
@@ -99,6 +102,7 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 			}
 		}
 		planned := pb.String()
+		unwritten := unwrittenBlocker(e, byName)
 		if HasDraftMarker(e.Body) {
 			r.Misses = append(r.Misses, LintFinding{e.Name, "still has a " + DraftMarker + " marker: write What to build and Acceptance criteria", true})
 		}
@@ -117,6 +121,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 					r.Planned = append(r.Planned, f)
 				case e.Type == string(schema.TypeVerify):
 					r.Warnings = append(r.Warnings, f)
+				case p.planned != nil && unwritten != "":
+					f.Text += fmt.Sprintf(" (unchecked until %s is written)", unwritten)
+					r.Pending = append(r.Pending, f)
 				default:
 					f.Refuses = e.Type == string(schema.TypeImplement) || e.Type == string(schema.TypeResearch)
 					r.Misses = append(r.Misses, f)
@@ -150,10 +157,30 @@ func buildText(e LintEntry) string {
 // transitive blocker that byName can resolve.
 func plannedText(e LintEntry, byName map[string]LintEntry) string {
 	var sb strings.Builder
-	seen := map[string]bool{}
+	for _, x := range withBlockers(e, byName) {
+		fmt.Fprintln(&sb, buildText(x))
+	}
+	return sb.String()
+}
+
+// unwrittenBlocker names a transitive blocker of e that still has the draft
+// marker, or "".
+func unwrittenBlocker(e LintEntry, byName map[string]LintEntry) string {
+	for _, x := range withBlockers(e, byName)[1:] {
+		if HasDraftMarker(x.Body) {
+			return x.Name
+		}
+	}
+	return ""
+}
+
+// withBlockers is e followed by every transitive blocker byName can resolve.
+func withBlockers(e LintEntry, byName map[string]LintEntry) []LintEntry {
+	var out []LintEntry
+	seen := map[string]bool{e.Name: true}
 	var visit func(LintEntry)
 	visit = func(x LintEntry) {
-		fmt.Fprintln(&sb, buildText(x))
+		out = append(out, x)
 		for _, ref := range x.BlockedBy {
 			if b, ok := byName[ref]; ok && !seen[ref] {
 				seen[ref] = true
@@ -161,9 +188,8 @@ func plannedText(e LintEntry, byName map[string]LintEntry) string {
 			}
 		}
 	}
-	seen[e.Name] = true
 	visit(e)
-	return sb.String()
+	return out
 }
 
 type claimProblem struct {
@@ -194,10 +220,15 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 			return nil
 		}
 		if msg := testPatternProblem(c.Pattern, env.GoTests); msg != "" {
-			return []claimProblem{{c.Text + ": " + msg, created(c.Pattern)}}
+			// A creation word marks the test's name, which the pattern may anchor.
+			literal, name := created(c.Pattern), created(strings.TrimSuffix(strings.TrimPrefix(c.Pattern, "^"), "$"))
+			planned := func(s string) bool { return literal(s) || name(s) }
+			return []claimProblem{{c.Text + ": " + msg, planned}}
 		}
 	case ClaimFlow:
 		return flowProblems(c, env)
+	case ClaimBanned:
+		return []claimProblem{{c.Text + ": " + c.Reason, nil}}
 	case ClaimRawTest:
 		return []claimProblem{{c.Text + ": raw test command in a scoped run: write `gx brief go-test` or `gx brief -C webui vitest`", nil}}
 	}
@@ -334,9 +365,11 @@ var (
 	// Only the author's label: draft's "rg result, not verified" is about callers.
 	seamNotVerifiedRe = regexp.MustCompile(`(?i)\bseam\s+not\s+verified\b`)
 
-	goTestFuncRe  = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
-	flowHeadingRe = regexp.MustCompile(`(?m)^## (\d+)\. `)
-	skipWalkDirs  = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
+	goTestFuncRe = regexp.MustCompile(`(?m)^func (Test\w*)\(`)
+	// A catalog entry is a "## N. title" heading or a bold "**N. title**".
+	flowEntryRe    = regexp.MustCompile(`(?m)(?:^## |\*\*)(\d+)\. `)
+	numberedTestRe = regexp.MustCompile("\\btest(?:\\.\\w+)?\\(\\s*[\"'`](\\d+)\\. ")
+	skipWalkDirs   = map[string]bool{".git": true, "node_modules": true, ".worktrees": true, "vendor": true}
 )
 
 // LoadGoTestNames returns the Test function names in the repo's Go test files,
@@ -371,17 +404,28 @@ func LoadGoTestNames(root string) []string {
 	return names
 }
 
-// LoadFlowCatalog returns the flow numbers in webui/e2e/CATALOG.md, or nil when
-// the catalog does not exist.
+// LoadFlowCatalog returns the flow numbers the repo uses: the entries of
+// webui/e2e/CATALOG.md and the numbered test titles of the flow files beside it.
+// It is nil when the catalog does not exist.
 func LoadFlowCatalog(root string) map[int]bool {
-	data, err := os.ReadFile(filepath.Join(root, "webui", "e2e", "CATALOG.md"))
+	dir := filepath.Join(root, "webui", "e2e")
+	data, err := os.ReadFile(filepath.Join(dir, "CATALOG.md"))
 	if err != nil {
 		return nil
 	}
 	flows := map[int]bool{}
-	for _, m := range flowHeadingRe.FindAllSubmatch(data, -1) {
-		n, _ := strconv.Atoi(string(m[1]))
-		flows[n] = true
+	add := func(re *regexp.Regexp, text []byte) {
+		for _, m := range re.FindAllSubmatch(text, -1) {
+			n, _ := strconv.Atoi(string(m[1]))
+			flows[n] = true
+		}
+	}
+	add(flowEntryRe, data)
+	files, _ := filepath.Glob(filepath.Join(dir, "*.e2e.ts"))
+	for _, f := range files {
+		if source, err := os.ReadFile(f); err == nil {
+			add(numberedTestRe, source)
+		}
 	}
 	return flows
 }

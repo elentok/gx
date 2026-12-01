@@ -114,10 +114,8 @@ func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Mani
 	}
 
 	for _, e := range entries {
-		for _, m := range placeholderRe.FindAllStringSubmatch(e.Body, -1) {
-			if s := m[1]; s != "" && s != CommitSlug && !slugs[s] {
-				fail("%s: body references unknown slug {{%s}}", e.Slug, s)
-			}
+		for _, s := range unknownRefs(e.Body, slugs) {
+			fail("%s: body references unknown slug {{%s}}", e.Slug, s)
 		}
 		for _, ref := range e.BlockedBy {
 			switch {
@@ -141,6 +139,48 @@ func buildManifest(entries []ManifestEntry, dir string, epicIDs []string) (*Mani
 		return nil, err
 	}
 	return &Manifest{Entries: ordered}, nil
+}
+
+// unknownRefs lists the {{slug}} references of body that slugs does not hold,
+// one per use.
+func unknownRefs(body string, slugs map[string]bool) []string {
+	var out []string
+	for _, m := range placeholderRe.FindAllStringSubmatch(body, -1) {
+		if s := m[1]; s != "" && s != CommitSlug && !slugs[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// RefProblems lists what is wrong with the {{slug}} references of the entry
+// named slug: a slug the manifest lacks, or one that does not block it. entries
+// need only that entry's Body.
+func RefProblems(entries []ManifestEntry, slug string) []string {
+	slugs := map[string]bool{}
+	for _, e := range entries {
+		slugs[e.Slug] = true
+	}
+	var out []string
+	for _, e := range entries {
+		if e.Slug != slug {
+			continue
+		}
+		for _, s := range unknownRefs(e.Body, slugs) {
+			out = append(out, fmt.Sprintf("body references unknown slug {{%s}}", s))
+		}
+	}
+	for _, r := range (&Manifest{Entries: entries}).UnorderedRefs() {
+		if r.From == slug && slugs[r.To] {
+			out = append(out, UnorderedRefText(r.To))
+		}
+	}
+	return out
+}
+
+// UnorderedRefText says what is wrong with a reference to a non-blocker.
+func UnorderedRefText(to string) string {
+	return fmt.Sprintf("body refers to {{%s}}, which does not block it; add %s to blocked_by", to, to)
 }
 
 // orderEntries is a stable topological sort: entries keep manifest order and

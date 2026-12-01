@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsdraft_test
 
 import (
 	"bytes"
@@ -9,7 +9,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/cmd/ticketsflow"
 	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/testutil"
 )
 
 const draftPlan = `scenario: demo
@@ -38,7 +40,7 @@ tickets:
 `
 
 // draftFixture puts the files and symbols that draftPlan names into the repo.
-func draftFixture(t *testing.T, d Deps) {
+func draftFixture(t *testing.T, d ticketsflow.Deps) {
 	t.Helper()
 	cwd, _ := d.Getwd()
 	if err := os.MkdirAll(filepath.Join(cwd, "cmd"), 0o755); err != nil {
@@ -79,7 +81,7 @@ func onlyTools(t *testing.T, fakeGopls bool, tools ...string) {
 	t.Setenv("PATH", dir)
 }
 
-func draftOut(t *testing.T, d Deps, plan, manifest string) (string, error) {
+func draftOut(t *testing.T, d ticketsflow.Deps, plan, manifest string) (string, error) {
 	t.Helper()
 	var buf bytes.Buffer
 	d.Env.Stdout = &buf
@@ -87,9 +89,9 @@ func draftOut(t *testing.T, d Deps, plan, manifest string) (string, error) {
 	return buf.String(), err
 }
 
-func draftSetup(t *testing.T, plan string) (d Deps, planPath, manifest string) {
+func draftSetup(t *testing.T, plan string) (d ticketsflow.Deps, planPath, manifest string) {
 	t.Helper()
-	d, _, manifest = setupPublish(t)
+	d, _, manifest = draftSetupProject(t)
 	draftFixture(t, d)
 	onlyTools(t, false, "rg", "git") // never a real gopls: it takes seconds per run
 	planPath = filepath.Join(filepath.Dir(manifest), "plan.yaml")
@@ -101,7 +103,7 @@ func draftSetup(t *testing.T, plan string) (d Deps, planPath, manifest string) {
 }
 
 // mustDraft runs the draft command and returns its output.
-func mustDraft(t *testing.T, d Deps, plan, manifest string) string {
+func mustDraft(t *testing.T, d ticketsflow.Deps, plan, manifest string) string {
 	t.Helper()
 	out, err := draftOut(t, d, plan, manifest)
 	if err != nil {
@@ -110,7 +112,7 @@ func mustDraft(t *testing.T, d Deps, plan, manifest string) string {
 	return out
 }
 
-func runDraftCmd(t *testing.T, d Deps, plan, manifest string) {
+func runDraftCmd(t *testing.T, d ticketsflow.Deps, plan, manifest string) {
 	t.Helper()
 	if err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest}, d); err != nil {
 		t.Fatalf("draft: %v", err)
@@ -168,7 +170,7 @@ func TestTicketsDraft_RerunKeepsAgentTextAndDeletesRemovedSlug(t *testing.T) {
 }
 
 func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
-	d, _, dir, vplan, _ := verifyRepo(t, smallPlan)
+	d, _, dir, vplan, _ := verifyRepo(t)
 	draftFixture(t, d)
 	onlyTools(t, false, "rg", "git")
 	m := filepath.Join(dir, "both.yaml")
@@ -268,7 +270,7 @@ const factsPlan = `tickets:
       - {file: flow.e2e.ts, flows: [7], grep: "Seven"}
 `
 
-func factsFixture(t *testing.T, d Deps) {
+func factsFixture(t *testing.T, d ticketsflow.Deps) {
 	t.Helper()
 	cwd, _ := d.Getwd()
 	for name, content := range map[string]string{
@@ -446,4 +448,16 @@ func TestTicketsDraft_MarkerBodyRefusedByPublishAndLint(t *testing.T) {
 	if err := execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--dry-run", "--allow-check-misses"}, d); err == nil {
 		t.Error("--allow-check-misses must not skip the marker check")
 	}
+}
+
+// verifyRepo is draftSetupProject plus the spec and the plan `verify-plan` reads.
+func verifyRepo(t *testing.T) (d ticketsflow.Deps, project, dir, planPath, manifest string) {
+	t.Helper()
+	d, project, manifest = draftSetupProject(t)
+	cwd, _ := d.Getwd()
+	testutil.WriteFile(t, cwd, "docs/specs/demo.md",
+		"## User Stories\n\n1. As an agent, I want a, so that b.\n\n## Verification\n\n1. Run `go test`.\n")
+	dir = filepath.Dir(manifest)
+	testutil.WriteFile(t, dir, "verify-plan.yaml", "stories:\n  - story: 1\n    cli_checks: 1\n")
+	return d, project, dir, filepath.Join(dir, "verify-plan.yaml"), manifest
 }

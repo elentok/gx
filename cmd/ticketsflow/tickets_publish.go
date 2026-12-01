@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
@@ -135,7 +136,7 @@ var publishPreWriteChecks = []func(*publishPlan) []error{
 func checkUnorderedRefs(p *publishPlan) []error {
 	var errs []error
 	for _, r := range p.UnorderedRefs {
-		errs = append(errs, fmt.Errorf("%s: body refers to {{%s}}, which does not block it; add %s to blocked_by or pass --allow-unordered-refs", r.From, r.To, r.To))
+		errs = append(errs, fmt.Errorf("%s: %s or pass --allow-unordered-refs", r.From, ticketspec.UnorderedRefText(r.To)))
 	}
 	return errs
 }
@@ -385,7 +386,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if err != nil {
 		return nil, err
 	}
-	co, err := checkoutAt(cwd)
+	co, err := claimlint.CheckoutAt(cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +398,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	resolve := followUpResolver(d, cwd, project)
 
 	planFor := func(epic tickets.Epic) (*publishPlan, error) {
-		return planPublish(epicPath, manifestPath, co.commit, opts, epic, resolve)
+		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve)
 	}
 
 	info, statErr := os.Stat(epicPath)
@@ -431,7 +432,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if report.Refused() && !opts.AllowClaimMisses {
 		return nil, &cmdbase.ExitError{Code: 1}
 	}
-	printBundledAdvisories(lintOut, co.topDirs, plan)
+	printBundledAdvisories(lintOut, co.TopDirs, plan)
 
 	if opts.DryRun {
 		return nil, printPublished(w, plan.rows(), opts.JSON)

@@ -5,6 +5,7 @@ import (
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
+	"github.com/elentok/gx/cmd/ticketsdraft"
 	"github.com/elentok/gx/cmd/ticketsflow/runlogview"
 
 	"github.com/spf13/cobra"
@@ -29,7 +30,7 @@ func Commands(d Deps) []*cobra.Command {
 		newTicketsPublishCmd(d),
 		newTicketsLintClaimsCmd(d),
 		newTicketsVerifyPlanCmd(d),
-		newTicketsDraftCmd(d),
+		ticketsdraft.New(ticketsdraft.Deps{Env: d.Env, CommandTree: d.CommandTree}),
 		newTicketsFollowUpCmd(d),
 		newTicketsEpicCmd(d),
 		newTicketsFilterRunLogCmd(d),
