@@ -75,22 +75,22 @@ type tokenPoller struct {
 
 // tokenSession is one iteration session to meter.
 type tokenSession struct {
-	key     string // ledger key: address@session
-	project string
-	group   string
-	harness string
-	ref     metrics.SessionRef
-	path    string // transcript or rollout whose change means new usage
+	key       string // ledger key: address@session
+	project   string
+	group     string
+	harness   string
+	ref       metrics.SessionRef
+	codexHome string // home of a Codex session's rollout
+	path      string // transcript or rollout whose change means new usage
 }
 
-func (l *Limits) readTokens(ref metrics.SessionRef) (int64, float64, error) {
+func (l *Limits) readTokens(ts tokenSession) (int64, float64, error) {
 	if f := l.tokenPoll.read; f != nil {
-		return f(ref)
+		return f(ts.ref)
 	}
-	var homes metrics.SessionHomes
+	homes := metrics.SessionHomes{Codex: ts.codexHome}
 	homes.Claude, _ = l.projects.EnvHome()
-	homes.Codex, _ = l.projects.CodexHome()
-	return metrics.SessionsTotals(homes, []metrics.SessionRef{ref})
+	return metrics.SessionsTotals(homes, []metrics.SessionRef{ts.ref})
 }
 
 // tokenSessionOf resolves address's live iteration session, false when it has
@@ -108,13 +108,19 @@ func (l *Limits) tokenSessionOf(address string) (tokenSession, bool) {
 	agentDir := filepath.Join(nativerunner.AgentsRoot(l.cfg.StateDir, a.Project), label)
 	run, _ := l.registry.RunOf(address)
 	codex := IsCodexRun(run)
-	if d, err := nativerunner.OpenDir(agentDir); err == nil && agentrunner.Kind(d.Meta.Harness) == harness.Codex {
-		codex = true
+	// A judge runs outside the iteration worktree, and Codex matches its rollout
+	// by cwd.
+	cwd := worktree
+	if d, err := nativerunner.OpenDir(agentDir); err == nil {
+		codex = codex || agentrunner.Kind(d.Meta.Harness) == harness.Codex
+		if d.Meta.Cwd != "" {
+			cwd = d.Meta.Cwd
+		}
 	}
 	ts := tokenSession{project: a.Project, group: group}
 	if codex {
 		id := harness.ReadCodexSessionID(agentDir)
-		home, err := l.projects.CodexHome()
+		home, err := l.projects.CodexHomeOf(a)
 		if id == "" || err != nil {
 			return tokenSession{}, false
 		}
@@ -122,8 +128,8 @@ func (l *Limits) tokenSessionOf(address string) (tokenSession, bool) {
 		if !ok {
 			return tokenSession{}, false
 		}
-		ts.harness, ts.path = string(harness.Codex), path
-		ts.ref = metrics.SessionRef{Agent: agent.AgentCodex, Cwd: worktree, SessionID: id}
+		ts.harness, ts.path, ts.codexHome = string(harness.Codex), path, home
+		ts.ref = metrics.SessionRef{Agent: agent.AgentCodex, Cwd: cwd, SessionID: id}
 	} else {
 		it, ok := l.tokenHost.BudgetIteration(address)
 		home, err := l.projects.EnvHome()
@@ -199,7 +205,7 @@ func (l *Limits) pollSession(ts tokenSession, day string) {
 	if !l.tokenPoll.changed(ts) {
 		return
 	}
-	tokens, cost, err := l.readTokens(ts.ref)
+	tokens, cost, err := l.readTokens(ts)
 	if err != nil {
 		return
 	}
@@ -254,7 +260,7 @@ func (l *Limits) interactiveTokenSession(m InteractiveSession) (tokenSession, bo
 		if !ok {
 			return tokenSession{}, false
 		}
-		ts.path = path
+		ts.path, ts.codexHome = path, home
 	} else {
 		home, err := l.projects.EnvHome()
 		if err != nil {

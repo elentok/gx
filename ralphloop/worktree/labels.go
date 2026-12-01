@@ -6,6 +6,7 @@ import (
 	"crypto/sha1"
 	"fmt"
 	"path/filepath"
+	"strings"
 
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -28,9 +29,11 @@ import (
 // happen to share a long prefix truncate to different labels).
 const maxIterLabelLen = 32
 
+const iterSep = "-iter-"
+
 // IterationLabel is the agent name of an iteration.
 func IterationLabel(epicName, identifier string) string {
-	suffix := "-iter-" + identifier
+	suffix := iterSep + identifier
 	budget := maxIterLabelLen - len(suffix)
 	name := epicName
 	if len(name) > budget {
@@ -38,6 +41,16 @@ func IterationLabel(epicName, identifier string) string {
 		name = epicName[:budget-len(hashSuffix)] + hashSuffix
 	}
 	return name + suffix
+}
+
+// IterationID is the ticket identifier of a label IterationLabel built, false
+// for any other label. The epic cannot be read back: a long name is truncated.
+func IterationID(label string) (string, bool) {
+	i := strings.LastIndex(label, iterSep)
+	if i < 0 {
+		return "", false
+	}
+	return label[i+len(iterSep):], true
 }
 
 // iterItemName scopes an iteration by epicName as a single flat path/branch
