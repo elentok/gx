@@ -1,0 +1,79 @@
+package readyepic_test
+
+import (
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/readyepic"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+func whereToLook(files ...string) string {
+	body := "# t\n\n## Where to look\n\n"
+	for _, f := range files {
+		body += "- `" + f + "`\n"
+	}
+	return body
+}
+
+func TestOlders(t *testing.T) {
+	t.Parallel()
+	day := func(n int) time.Time { return time.Date(2026, 3, n, 0, 0, 0, 0, time.UTC) }
+	older := func(mutate func(*tickets.Ticket)) tickets.Ticket {
+		tk := tickets.Ticket{
+			Identifier: "01", Type: "implement", Status: "open", CreatedAt: day(1),
+			OriginalAddress: schema.OriginalAddresses{"proj:follow-ups/01"},
+			Body:            whereToLook("pkg/a.go"),
+		}
+		if mutate != nil {
+			mutate(&tk)
+		}
+		return tk
+	}
+	newer := readyepic.Newer{
+		Address: "proj:ready-follow-ups-2/01", Epic: "ready-follow-ups-2", ID: "01", Created: day(5),
+		Origins: []string{"proj:follow-ups/02"}, Files: []string{"pkg/a.go"},
+	}
+
+	tests := []struct {
+		name   string
+		mutate func(*tickets.Ticket)
+		epic   func(*tickets.Epic)
+		newer  func(*readyepic.Newer)
+		want   bool
+	}{
+		{name: "a shared file blocks", want: true},
+		{name: "a shared cause blocks", mutate: func(tk *tickets.Ticket) { tk.Body = whereToLook("pkg/other.go") },
+			newer: func(n *readyepic.Newer) { n.Files = nil; n.Named = []string{"proj:follow-ups/01"} }, want: true},
+		{name: "a shared folder alone does not", mutate: func(tk *tickets.Ticket) { tk.Body = whereToLook("pkg/other.go") }},
+		{name: "an older one is never waited for by a newer one", newer: func(n *readyepic.Newer) { n.Created = day(0) }},
+		{name: "a cancelled older ticket does not block", mutate: func(tk *tickets.Ticket) { tk.Status = "cancelled" }},
+		{name: "an older ticket of a merged epic does not block", epic: func(e *tickets.Epic) { e.MergedAt = day(3) }},
+		{name: "a done ticket in an unmerged epic blocks", mutate: func(tk *tickets.Ticket) { tk.Status = "done" }, want: true},
+		{name: "a ticket a person added is ignored", mutate: func(tk *tickets.Ticket) { tk.OriginalAddress = nil }},
+		{name: "a code review ticket is ignored", mutate: func(tk *tickets.Ticket) { tk.Type = "code-review" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			epic := tickets.Epic{Name: "ready-follow-ups", ReadyFollowUps: true, Tickets: []tickets.Ticket{older(tt.mutate)}}
+			if tt.epic != nil {
+				tt.epic(&epic)
+			}
+			n := newer
+			if tt.newer != nil {
+				tt.newer(&n)
+			}
+
+			got := readyepic.Olders("proj", []tickets.Epic{epic}, false, n)
+
+			if tt.want != (len(got) == 1) {
+				t.Errorf("Olders = %d tickets, want one: %v", len(got), tt.want)
+			}
+			if tt.want && got[0].Address.String() != "proj:ready-follow-ups/01" {
+				t.Errorf("older = %s, want proj:ready-follow-ups/01", got[0].Address)
+			}
+		})
+	}
+}

@@ -1,11 +1,16 @@
 package judges_test
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -69,6 +74,101 @@ func TestSubmit_AReadyResultWithoutChoicesHasNoDecisionsPart(t *testing.T) {
 	}
 	if text := read(t, ticketPath(r.h.TicketStore, "ready-follow-ups", "02", "first")); strings.Contains(text, "#### Decisions") {
 		t.Errorf("ticket has a Decisions part:\n%s", text)
+	}
+}
+
+// judgeTwoRelated publishes the first follow-up, then the second one with
+// another harness, so the two cannot share a batch. Both cite a.go.
+func judgeTwoRelated(t *testing.T, r rig, between func()) {
+	t.Helper()
+	r.judgeSecond(t)
+	if got := r.submit(t, judge, judged, onePart("first", 3000)); got.Refused {
+		t.Fatalf("first refused: %s", got.Message)
+	}
+	between()
+	// The repo stays, so the server still finds the project's tickets.
+	if err := servertest.WriteProjectRepo(r.h.TicketStore, "proj", t.TempDir(), `,"agents":{"default-harness":"codex"}`); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.submit(t, secondJudge, secondFollowUp, onePart("second", 4000)); got.Refused {
+		t.Fatalf("second refused: %s", got.Message)
+	}
+}
+
+func TestSubmit_ANewerRelatedTicketWaitsForTheOlderOneInTheSameEpic(t *testing.T) {
+	r, _ := judging(t, nil)
+
+	judgeTwoRelated(t, r, func() {})
+
+	older := ticketPath(r.h.TicketStore, "ready-follow-ups", "02", "first")
+	newer := ticketPath(r.h.TicketStore, "ready-follow-ups", "03", "second")
+	if tk, err := schema.ParseTicket(newer); err != nil || !slices.Equal(tk.BlockedBy, []schema.TicketID{"02"}) {
+		t.Errorf("newer blocked_by = %v (err %v), want [02]", tk.BlockedBy, err)
+	}
+	if tk, err := schema.ParseTicket(older); err != nil || len(tk.BlockedBy) != 0 {
+		t.Errorf("older blocked_by = %v (err %v), want none", tk.BlockedBy, err)
+	}
+	section := schema.Section(read(t, newer), "Older fix")
+	for _, want := range []string{"- `proj:ready-follow-ups/02` first. Fix: Change it."} {
+		if !strings.Contains(section, want) {
+			t.Errorf("Older fix = %q, want %q", section, want)
+		}
+	}
+	if err := tickets.ValidateTickets(filepath.Join(r.h.TicketStore, "proj"), []string{older, newer}); err != nil {
+		t.Errorf("validate: %v", err)
+	}
+}
+
+func TestSubmit_ANewerRelatedTicketInANewEpicWaitsForTheOlderEpic(t *testing.T) {
+	// Cancel finds a ticket only in a project with a repo.
+	r, _ := judging(t, func(store string) {
+		if err := servertest.WriteProjectRepo(store, "proj", t.TempDir(), ""); err != nil {
+			t.Fatal(err)
+		}
+		write(t, store, "other", "01", "other", servertest.TicketOpts{})
+	})
+	ctx := context.Background()
+	epicDir := func(name string) string { return filepath.Join(r.h.TicketStore, "proj", name) }
+
+	judgeTwoRelated(t, r, func() {
+		first := epicDir("ready-follow-ups")
+		if err := epicstamp.StampEpicFields(first, map[string]any{"queued_at": "2026-01-01T00:00:00Z"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := readyepic.MarkQueued(first); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	second := tickets.LoadEpicAt(epicDir("ready-follow-ups-2"))
+	if !slices.Equal(second.BlockedBy, []string{"ready-follow-ups"}) || !slices.Equal(second.AddedBlockers, []string{"ready-follow-ups"}) {
+		t.Fatalf("epic blocked_by = %q, gx_blocked_by = %q; want the older epic in both", second.BlockedBy, second.AddedBlockers)
+	}
+	for _, tk := range second.Tickets {
+		if len(tk.BlockedBy) != 0 {
+			t.Errorf("ticket %s blocked_by = %q, want none naming the other epic", tk.Identifier, tk.BlockedBy)
+		}
+	}
+
+	// A blocker the person adds stays when the ticket that needed gx's one goes.
+	if res, err := r.h.Client.Tickets.EpicBlocker(ctx, "proj:ready-follow-ups-2", "proj:other", false); err != nil || res.Refused {
+		t.Fatalf("person blocker: %+v, %v", res, err)
+	}
+	// Publish wrote the ticket file behind the server's index.
+	r.h.Server.Rescan()
+	var needing string
+	for _, tk := range second.Tickets {
+		if tk.Type == "implement" {
+			needing = "proj:ready-follow-ups-2/" + tk.Identifier
+		}
+	}
+	if res, err := r.h.Client.Tickets.Cancel(ctx, needing, false); err != nil || res.Refused {
+		t.Fatalf("cancel: %+v, %v", res, err)
+	}
+
+	second = tickets.LoadEpicAt(epicDir("ready-follow-ups-2"))
+	if !slices.Equal(second.BlockedBy, []string{"other"}) || len(second.AddedBlockers) != 0 {
+		t.Errorf("after cancel: blocked_by = %q, gx_blocked_by = %q; want only the person's other", second.BlockedBy, second.AddedBlockers)
 	}
 }
 
