@@ -59,7 +59,9 @@ type directLaunch struct {
 	projects *projects.Registry
 }
 
-func (l directLaunch) HostingDeps(tickets.Address) deps.Deps { return l.projects.DefaultDeps() }
+func (l directLaunch) HostingDeps(addr tickets.Address) deps.Deps {
+	return l.projects.DefaultDepsFor(addr)
+}
 
 // directBack is the projects.RegistryBack of a repair run without a server.
 type directBack struct{}

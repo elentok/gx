@@ -547,6 +547,7 @@ func New(cfg Config) (*Server, error) {
 		WorktreeDir: s.projects.WorktreeDir, GOOS: cfg.TipsGOOS, Extra: cfg.TipsExtra,
 	})
 	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects})
+	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)
 	chatCfg := chat.Config{
 		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
 		StallThreshold: cfg.StallThreshold, CommandListAge: cfg.CommandListAge,

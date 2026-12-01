@@ -66,6 +66,15 @@ type Registry struct {
 
 	projectFilesMu sync.Mutex
 	projectFiles   map[string]projectFileEntry
+
+	savedCodexHome func(tickets.Address) (string, error)
+}
+
+// SetSavedCodexHome sets where a ticket whose agent runs in a Codex home of its
+// own saved it; "" means it has none. It is a setter because the owner of those
+// homes is built after the Registry.
+func (p *Registry) SetSavedCodexHome(saved func(tickets.Address) (string, error)) {
+	p.savedCodexHome = saved
 }
 
 // NewRegistry builds the Registry.
@@ -229,9 +238,9 @@ func (p *Registry) WorktreeDir(project string) string {
 	return dir
 }
 
-// DepsWith is the default deps talking to runner.
-func (p *Registry) DepsWith(runner agentrunner.Runner) deps.Deps {
-	d := p.DefaultDeps()
+// DepsWith is addr's default deps talking to runner.
+func (p *Registry) DepsWith(runner agentrunner.Runner, addr tickets.Address) deps.Deps {
+	d := p.DefaultDepsFor(addr)
 	d.Runner = runner
 	if p.cfg().Sleep != nil {
 		d.Sleep = p.cfg().Sleep

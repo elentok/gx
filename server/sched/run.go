@@ -165,8 +165,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		OnSetupStart: func() { l.setLaunchStep(ticketAddr, runs.StepRunningSetup) },
 		ContextCap:   new(supervise.ContextCapState),
 	}
-	deps := l.Projects.DepsWith(l.Harness.LaunchRunner(ticket.Project, agentKind))
-	deps.GateReleased = l.Registry.GateReleased(ticketAddr)
+	deps := l.runDeps(l.Harness.LaunchRunner(ticket.Project, agentKind), ticketAddr)
 	// Only Claude and Codex on the pty runner resume; every other claim starts
 	// cold, and so does one under another harness than the answered session's:
 	// the Handoff carries it over. launch drops a Codex id whose rollout is gone.
@@ -217,6 +216,9 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	}
 	// The launch context ends with this function; the settle path outlives it.
 	one.Context = nil
+	// A judge's first launch saves its Codex home, so the deps built before it
+	// read the person's.
+	deps = l.runDeps(deps.Runner, ticketAddr)
 	l.Registry.Replace(runs.TrackedRun{
 		Run: run, Root: root.String(), Repo: repo, Workspace: one.WorkspaceID, Base: wt.Base(), Cwd: wt.Path, TicketPath: t.Path, StartedAt: entry.StartedAt,
 	})
@@ -228,14 +230,21 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 // Continue hands a reclaimed run to the settle machinery: settle now when
 // settleNow, else wait for the agent to finish first.
 func (l *Launcher) Continue(runner agentrunner.Runner, t runs.TrackedRun, root queue.RootRef, mode merge.IterationMode, one ralphloop.OneIteration, wt ralphloop.IterationWorktree, settleNow bool) {
-	deps := l.Projects.DepsWith(runner)
-	deps.GateReleased = l.Registry.GateReleased(t.Address)
-	rc := runContext{deps, root, mode, one, wt, t.Run, t.Address}
+	rc := runContext{l.runDeps(runner, t.Address), root, mode, one, wt, t.Run, t.Address}
 	if settleNow {
 		l.Guards.GoSettle(func() { l.settleRun(rc, nil) })
 		return
 	}
 	l.Guards.GoSettle(func() { l.finishRun(rc) })
+}
+
+// runDeps is the deps of the run of address, talking to runner.
+func (l *Launcher) runDeps(runner agentrunner.Runner, address string) deps.Deps {
+	// An address that does not parse has no saved home, so it reads the person's.
+	addr, _ := tickets.ParseAddress(address, tickets.AddressContext{})
+	d := l.Projects.DepsWith(runner, addr)
+	d.GateReleased = l.Registry.GateReleased(address)
+	return d
 }
 
 // prepareAndLaunch gives the ticket somewhere to run, then launches the agent

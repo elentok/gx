@@ -29,12 +29,12 @@ func (s *Server) FreshTicket(addr tickets.Address) (tickets.Epic, tickets.Ticket
 // merge see (and close) the agent where it actually runs.
 func (s *Server) HostingDeps(addr tickets.Address) deps.Deps {
 	if s.cfg.Runner == nil {
-		return s.projects.DefaultDeps()
+		return s.projects.DefaultDepsFor(addr)
 	}
 	// An unavailable runner is nil, which reports no session, as for an
 	// unreachable host.
 	runner, _ := s.harness.IterationRunner(addr)
-	return s.projects.DepsWith(runner)
+	return s.projects.DepsWith(runner, addr)
 }
 
 // RecoveryDeps is HostingDeps for startup recovery, when the run registry is
@@ -42,7 +42,7 @@ func (s *Server) HostingDeps(addr tickets.Address) deps.Deps {
 // separate because the reclaim writes those runs while requests are served.
 func (s *Server) RecoveryDeps(addr tickets.Address) deps.Deps {
 	if saved, ok := s.reclaimer.SavedRun(addr.String()); ok && s.cfg.Runner != nil {
-		return s.projects.DepsWith(s.harness.RunnerForRun(saved.Run))
+		return s.projects.DepsWith(s.harness.RunnerForRun(saved.Run), addr)
 	}
 	return s.HostingDeps(addr)
 }

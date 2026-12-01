@@ -182,7 +182,7 @@ func (s *Reconciler) adoptLateFinish(lf lateFinish) bool {
 	if mode.Feature != (lf.pause.Kind == string(events.MergeUnreported)) {
 		return false
 	}
-	deps := s.projects.DepsWith(runner)
+	deps := s.projects.DepsWith(runner, addr)
 	ahead := 0
 	if !mode.Commitless && !mode.Feature {
 		if ahead, err = deps.CommitsAhead(wt.Path, wt.Base(), wt.Branch); err != nil || (ahead == 0 && !lf.commitless) {

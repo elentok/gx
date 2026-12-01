@@ -201,6 +201,15 @@ func (j *Judges) built(judge string) (record, bool, error) {
 	return rec, true, j.save(rec)
 }
 
+// SavedCodexHome is the Codex home addr's judge record holds, "" without a
+// record or a home.
+func (j *Judges) SavedCodexHome(addr tickets.Address) (string, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, _, err := j.load(addr.String())
+	return rec.CodexHome, err
+}
+
 func (j *Judges) path(judge string) string {
 	return filepath.Join(j.d.StateDir, "judges", url.QueryEscape(judge)+".json")
 }

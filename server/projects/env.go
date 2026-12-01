@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -42,6 +43,17 @@ func (p *Registry) CodexHome() (string, error) {
 		return "", err
 	}
 	return filepath.Join(home, ".codex"), nil
+}
+
+// CodexHomeOf is the Codex home addr's agent runs in: its saved one, else
+// CodexHome.
+func (p *Registry) CodexHomeOf(addr tickets.Address) (string, error) {
+	if p.savedCodexHome != nil {
+		if home, err := p.savedCodexHome(addr); err != nil || home != "" {
+			return home, err
+		}
+	}
+	return p.CodexHome()
 }
 
 // lastCodexText is the text of the agent's last turn in a codex conversation:
@@ -80,9 +92,23 @@ func (p *Registry) TranscriptPath(cwd, sessionID string) (string, error) {
 
 // defaultDeps is ralphloop's default deps reading Config.Env's home dirs.
 func (p *Registry) DefaultDeps() deps.Deps {
-	o := deps.DepsOverrides{RateLimitResetBuffer: p.cfg().RateLimitResetBuffer, GuardPoll: p.cfg().GuardPoll}
+	codexHome, _ := p.CodexHome()
+	return p.depsIn(codexHome)
+}
+
+// DefaultDepsFor is DefaultDeps reading the Codex home of addr. A home that
+// cannot be read leaves Codex sessions unread: another home holds none of them.
+func (p *Registry) DefaultDepsFor(addr tickets.Address) deps.Deps {
+	codexHome, err := p.CodexHomeOf(addr)
+	if err != nil && p.log != nil {
+		p.log.Warn("read codex home", "ticket", addr.String(), "err", err)
+	}
+	return p.depsIn(codexHome)
+}
+
+func (p *Registry) depsIn(codexHome string) deps.Deps {
+	o := deps.DepsOverrides{RateLimitResetBuffer: p.cfg().RateLimitResetBuffer, GuardPoll: p.cfg().GuardPoll, CodexHome: codexHome}
 	o.Home, _ = p.EnvHome()
-	o.CodexHome, _ = p.CodexHome()
 	o.StateDir, _ = p.LockStateDir()
 	d := deps.DefaultDepsWithOverrides(o)
 	d.RefreshSkills = p.cfg().RefreshSkills
