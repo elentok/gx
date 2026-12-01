@@ -1,4 +1,5 @@
-package brief
+// Package childproc runs a child process that receives this process's interrupts.
+package childproc
 
 import (
 	"os"

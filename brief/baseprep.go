@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/elentok/gx/brief/childproc"
 )
 
 // BaseRunner is a Tool that can run on a base checkout; implementing it is all
@@ -56,7 +58,7 @@ func installDeps(dir string, o Options) error {
 func runQuiet(cmd *exec.Cmd, name string, stop <-chan struct{}) error {
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
-	if err := RunForwardingSignals(cmd, stop); err != nil {
+	if err := childproc.RunForwardingSignals(cmd, stop); err != nil {
 		lines := strings.Split(strings.TrimSpace(out.String()), "\n")
 		return fmt.Errorf("%s failed: %v\n%s", name, err, strings.Join(lines[max(0, len(lines)-10):], "\n"))
 	}

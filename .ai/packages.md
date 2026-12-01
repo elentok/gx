@@ -77,6 +77,8 @@ have a `DefaultDeps`).
   - `brief/basetree/`: checks out a branch's merge base with the changed tests (`AddBase`, `Base`, `ErrDirNotOnBase`)
   - `brief/machine/`: load and process count
     (`SystemSample`, `SystemLoad`, `Sample`, `SampleFunc`; never imports `brief`)
+  - `brief/childproc/`: runs a child that receives this process's interrupts
+    (`RunForwardingSignals`; never imports `brief`)
 
 ## `server/`: the gx server
 

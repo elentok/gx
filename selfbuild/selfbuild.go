@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/childproc"
 )
 
 // Module is the go.mod module path that marks a gx checkout.
@@ -191,7 +192,7 @@ func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bo
 	cmd.Dir = dir
 	cmd.Env = withPathPrefix(env, filepath.Dir(binary))
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = s.In, s.Out, s.Err
-	err = brief.RunForwardingSignals(cmd, nil)
+	err = childproc.RunForwardingSignals(cmd, nil)
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) {
 		return true, 0, err

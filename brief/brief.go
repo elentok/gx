@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/brief/childproc"
 	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/git/history"
@@ -585,7 +586,7 @@ func execute(exe string, argv []string, dir string, env []string, logFile io.Wri
 			}
 		}()
 	}
-	if err := RunForwardingSignals(cmd, stop); err != nil {
+	if err := childproc.RunForwardingSignals(cmd, stop); err != nil {
 		var ee *exec.ExitError
 		if !errors.As(err, &ee) {
 			return nil, 0, fmt.Errorf("cannot run %s: %v", exe, err)
