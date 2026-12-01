@@ -10,14 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 )
@@ -32,12 +35,23 @@ type Projects interface {
 type Deps struct {
 	StateDir string
 	Projects Projects
+	// The rest is what Scan needs. Loaded is each project's epics by project dir,
+	// Submit creates and queues a judge ticket, running before while the ticket
+	// is still a draft, and Harness is the agent a project's judges run.
+	Loaded  func() map[string][]tickets.Epic
+	Submit  func(project, title, agent string, before func(tickets.Address) error) (wire.OneOffResult, error)
+	Harness func(project string) string
+	Log     *slog.Logger
 }
 
-// Judges serves the Judges' reads.
+// Judges serves the Judges' reads and starts new Judges.
 type Judges struct {
 	d  Deps
 	mu sync.Mutex // guards the record files
+
+	scanMu sync.Mutex // makes Scan's check and create one step
+	// failed is when a follow-up's judge last failed to start, under scanMu.
+	failed map[tickets.Address]time.Time
 }
 
 // New builds Judges.

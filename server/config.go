@@ -74,6 +74,9 @@ type Config struct {
 	PollInterval time.Duration // zero means the default
 	DisableWatch bool          // poll only
 
+	// JudgeFollowUps starts a judge for each follow-up that needs one.
+	JudgeFollowUps bool
+
 	ConfigWatchDebounce time.Duration // zero means the default
 	// ConfigWatchAfter arms that debounce; nil means time.After.
 	ConfigWatchAfter func(time.Duration) <-chan time.Time

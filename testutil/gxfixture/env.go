@@ -88,6 +88,8 @@ func isolatedEnv(root, binDir string) (env, cliEnv []string) {
 		"PATH="+binDir+string(os.PathListSeparator)+hostPathWithoutCodex(root),
 		"GIT_CONFIG_GLOBAL="+os.DevNull,
 		osnotify.OffEnv+"=off",
+		// No follow-up of a fixture store starts a judge.
+		"GX_NO_JUDGING=1",
 		// The server and its holders stop when the process that started this
 		// fixture (the test binary) is gone, even if it was SIGKILLed.
 		syshealth.OwnerPIDEnv+"="+strconv.Itoa(os.Getppid()),

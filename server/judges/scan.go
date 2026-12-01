@@ -1,0 +1,97 @@
+package judges
+
+import (
+	"cmp"
+	"errors"
+	"slices"
+	"time"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// retryAfter is how long Scan leaves a follow-up whose judge failed to start.
+// The written and removed judge ticket wakes the watcher, so an immediate retry
+// of a lasting failure would loop.
+const retryAfter = time.Minute
+
+type candidate struct {
+	address       tickets.Address
+	path, project string
+	createdAt     time.Time
+}
+
+// needsJudge reports whether a ticket of epic is a follow-up that needs a judge.
+// The archive is another epic, and a claimed follow-up is neither draft nor open.
+func needsJudge(epic string, tk schema.Ticket) bool {
+	return epic == tickets.FollowUpsEpic &&
+		(tk.Status == schema.StatusDraft || tk.Status == schema.StatusOpen) &&
+		tk.JudgeResult == "" && tk.CurrentJudge == ""
+}
+
+// Scan starts a judge for each follow-up that needs one, oldest first.
+func (j *Judges) Scan() {
+	j.scanMu.Lock()
+	defer j.scanMu.Unlock()
+	for _, c := range j.candidates() {
+		if failed, ok := j.failed[c.address]; ok && time.Since(failed) < retryAfter {
+			continue
+		}
+		if err := j.start(c); err != nil {
+			j.d.Log.Warn("start judge", "follow-up", c.address.String(), "err", err)
+			if j.failed == nil {
+				j.failed = map[tickets.Address]time.Time{}
+			}
+			j.failed[c.address] = time.Now()
+		}
+	}
+}
+
+// candidates reads each follow-up's file again: the loaded epics may be older
+// than the last judge's write.
+func (j *Judges) candidates() []candidate {
+	var out []candidate
+	for dir, epics := range j.d.Loaded() {
+		project := tickets.ProjectName(dir)
+		for _, e := range epics {
+			if e.Name != tickets.FollowUpsEpic {
+				continue
+			}
+			for _, t := range e.Tickets {
+				tk, err := schema.ParseTicket(t.FilePath())
+				if err != nil || !needsJudge(e.Name, tk) {
+					continue
+				}
+				out = append(out, candidate{
+					address: tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()},
+					path:    t.FilePath(), project: project, createdAt: tk.CreatedAt,
+				})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b candidate) int {
+		return cmp.Or(a.createdAt.Compare(b.createdAt), cmp.Compare(a.address.String(), b.address.String()))
+	})
+	return out
+}
+
+// start creates the judge of c and stores its address on the follow-up. A failed
+// start leaves the follow-up without one.
+func (j *Judges) start(c candidate) error {
+	stored := false
+	res, err := j.d.Submit(c.project, tickets.TicketTitle(c.path), j.d.Harness(c.project), func(judge tickets.Address) error {
+		if err := j.Create(judge, c.address, ""); err != nil {
+			return err
+		}
+		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = judge.String() })
+		stored = err == nil
+		return err
+	})
+	if err == nil && res.Refused {
+		err = errors.New(res.Reason + ": " + res.Message)
+	}
+	if err != nil && stored {
+		err = errors.Join(err, schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = "" }))
+	}
+	return err
+}

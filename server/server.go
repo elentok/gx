@@ -546,7 +546,9 @@ func New(cfg Config) (*Server, error) {
 		},
 		WorktreeDir: s.projects.WorktreeDir, GOOS: cfg.TipsGOOS, Extra: cfg.TipsExtra,
 	})
-	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects})
+	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects, Log: log,
+		Loaded: s.idx.Loaded, Submit: s.oneOffs.SubmitJudge,
+		Harness: func(project string) string { return string(s.harness.DefaultHarness(project)) }})
 	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)
 	chatCfg := chat.Config{
 		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
@@ -627,6 +629,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.idx.OnRescan(scanLateFinishes)
 	s.idx.OnRescan(s.oneOffs.Sweep)
+	if cfg.JudgeFollowUps {
+		s.idx.OnRescan(s.judges.Scan)
+	}
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(s.triage.ScanRevisions)
 	s.idx.OnRescan(members{s}.pruneEpicMembers)

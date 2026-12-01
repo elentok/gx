@@ -3,6 +3,7 @@ package queue_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"os"
 	"path/filepath"
@@ -359,11 +360,38 @@ func TestOneOff_RefusesBadTypes(t *testing.T) {
 	for name, req := range map[string]wire.OneOffRequest{
 		"unknown type": {Prompt: "x", Cwd: repo, Type: "research"},
 		"implement":    {Prompt: "x", Cwd: repo, Type: "implement"},
+		"judge":        {Prompt: "x", Cwd: repo, Type: "judge"},
 	} {
 		res, err := h.Client.Queue.OneOff(context.Background(), req)
 		if err != nil || !res.Refused || res.Reason != wire.ReasonBadType {
 			t.Errorf("%s: %+v, %v; want invalid-type", name, res, err)
 		}
+	}
+}
+
+func TestOneOff_SubmitJudgeKeepsADraftUntilBeforeEnds(t *testing.T) {
+	t.Parallel()
+	h, _ := rigs.StartOneOffHarness(t)
+	var during, address string
+	failed := errors.New("no record")
+	_, err := h.Server.OneOffs().SubmitJudge("proj", "Slow scan", "claude", func(a tickets.Address) error {
+		address, during = a.String(), oneOffTicketFile(t, h, a.String())
+		return failed
+	})
+	if !errors.Is(err, failed) {
+		t.Fatalf("err = %v, want %v", err, failed)
+	}
+	for _, want := range []string{"status: draft\n", "type: judge\n", "recover: false\n", "agent: claude\n", "\n# Judge: Slow scan\n"} {
+		if !strings.Contains(during, want) {
+			t.Errorf("the ticket before the record lacks %q:\n%s", want, during)
+		}
+	}
+	a, err := tickets.ParseAddress(address, tickets.AddressContext{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files, _ := filepath.Glob(filepath.Join(h.TicketStore, a.Project, a.Epic, "issues", "*.md")); len(files) != 0 {
+		t.Errorf("a failed submit left %v", files)
 	}
 }
 

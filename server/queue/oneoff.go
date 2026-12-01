@@ -102,6 +102,38 @@ func (o *OneOffs) submit(req wire.OneOffRequest, scheduledFor time.Time) (wire.O
 	return o.oneOffEnqueue(plan, written)
 }
 
+// SubmitJudge creates and queues the judge ticket of the follow-up titled
+// title. The ticket stays a draft until before ends, so no launch reads a judge
+// whose record is not there yet. Only gx submits a judge.
+func (o *OneOffs) SubmitJudge(project, title, agent string, before func(addr tickets.Address) error) (wire.OneOffResult, error) {
+	var none wire.OneOffResult
+	_, dir, err := o.oneOffProject(wire.OneOffRequest{Project: project})
+	if err != nil {
+		return none, err
+	}
+	if dir == "" {
+		return none, fmt.Errorf("no project %s in the ticket store", project)
+	}
+	prompt := "# Judge: " + title
+	// No plan agent: it would become the queue agent of the whole one-offs epic.
+	// The ticket's own agent wins for the judge.
+	plan := oneOffPlan{project: project, dir: dir, epic: OneOffsEpic, slug: defaultOneOffName(prompt), prompt: prompt,
+		tk: schema.Ticket{Status: schema.StatusDraft, Type: schema.TypeJudge, NoRecover: true, Agent: agent}}
+	written, err := o.oneOffWrite(plan)
+	if err != nil {
+		return none, err
+	}
+	err = before(written.addr)
+	if err == nil {
+		err = schema.UpdateTicket(written.path, func(tk *schema.Ticket) { tk.Status = schema.StatusOpen })
+	}
+	if err != nil {
+		o.oneOffRemove(written)
+		return none, err
+	}
+	return o.oneOffEnqueue(plan, written)
+}
+
 // oneOffValidate checks the submit and fills plan. A refusal (or error) means
 // plan is unusable; nothing has been written.
 func (o *OneOffs) oneOffValidate(req wire.OneOffRequest, scheduledFor time.Time, plan *oneOffPlan) (wire.OneOffResult, error) {
@@ -175,12 +207,7 @@ func (o *OneOffs) oneOffWrite(p oneOffPlan) (writtenOneOff, error) {
 func (o *OneOffs) oneOffEnqueue(p oneOffPlan, w writtenOneOff) (wire.OneOffResult, error) {
 	res, err := o.oneOffQueue(p, w)
 	if err != nil || res.Refused {
-		if rmErr := os.Remove(w.path); rmErr != nil {
-			o.Log.Warn("remove unqueued one-off", "ticket", w.addr.String(), "err", rmErr)
-		}
-		if refreshErr := o.Index.Refresh(); refreshErr != nil {
-			o.Log.Warn("refresh after one-off cleanup", "err", refreshErr)
-		}
+		o.oneOffRemove(w)
 		return res, err
 	}
 	if err := runlog.AppendEvent(p.dir, p.epic, runlog.Event{
@@ -189,6 +216,16 @@ func (o *OneOffs) oneOffEnqueue(p oneOffPlan, w writtenOneOff) (wire.OneOffResul
 		o.Log.Warn("record submitted one-off", "ticket", w.addr.String(), "err", err)
 	}
 	return res, nil
+}
+
+// oneOffRemove removes the ticket of a submit that did not end in the queue.
+func (o *OneOffs) oneOffRemove(w writtenOneOff) {
+	if err := os.Remove(w.path); err != nil {
+		o.Log.Warn("remove unqueued one-off", "ticket", w.addr.String(), "err", err)
+	}
+	if err := o.Index.Refresh(); err != nil {
+		o.Log.Warn("refresh after one-off cleanup", "err", err)
+	}
 }
 
 func (o *OneOffs) oneOffQueue(p oneOffPlan, w writtenOneOff) (wire.OneOffResult, error) {
