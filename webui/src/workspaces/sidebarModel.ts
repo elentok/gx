@@ -37,7 +37,6 @@ import {
   draftHref,
   followUpHref,
   followUpsProjectHref,
-  triageHref,
 } from "../hrefs"
 import { isArchivable } from "../select/selectModel"
 import { titleHref } from "../epics/cardLinks"
@@ -274,8 +273,7 @@ export function sessionStatus(s: SessionInfo): SidebarStatus {
 const agentRow = (s: SessionInfo): SidebarAgent => ({
   id: s.id,
   label: s.name || s.ticket || s.id,
-  // A Triage opens its own page, not the agent chat.
-  href: s.flow === "triage" && s.flow_key ? triageHref(s.flow_key) : agentHref(s.id),
+  href: agentHref(s.id),
   status: sessionStatus(s),
   fix: !!s.fix_of,
   session: s,

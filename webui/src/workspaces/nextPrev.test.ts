@@ -128,7 +128,7 @@ describe("nextPrev page ownership", () => {
     ["chat page", "/agents/c1", chat],
     ["nested agent page", "/agents/n1", n1],
     ["Other agent page", "/agents/o1", o1],
-    ["Triage page", "/triage/p", triage],
+    ["old Triage session page", "/agents/t1", triage],
     ["Design draft page", "/drafts/dd", draft],
     ["chat draft page", "/chat-drafts/cd", chatDraft],
   ])("the %s belongs to its row", (_, url, owner) => {
@@ -169,7 +169,7 @@ describe("nextPrev targets", () => {
 
   it.each([
     ["the first row", "/d/p:a-design", [undefined, epic]],
-    ["the last row", "/triage/p", [o1, undefined]],
+    ["the last row", "/agents/t1", [o1, undefined]],
   ])("does not wrap at %s", (_, url, want) => {
     expect(step(url)).toEqual(want)
   })
@@ -193,7 +193,7 @@ describe("nextPrev targets", () => {
   it.each([
     ["between rendered rows", "/e/p:h-held", [chat, o1], [design, epic, chat, o1]],
     ["before all rendered rows", "/d/p:a-design", [undefined, chat], [chat, o1]],
-    ["after all rendered rows", "/triage/p", [chat, undefined], [design, chat]],
+    ["after all rendered rows", "/agents/t1", [chat, undefined], [design, chat]],
     ["on a hidden nested agent", "/agents/n1", [epic, chat], [design, epic, chat]],
     ["on a second hidden nested agent", "/agents/n2", [epic, chat], [design, epic, chat]],
   ])("starts at the place of a hidden current row %s", (_, url, want, rendered) => {

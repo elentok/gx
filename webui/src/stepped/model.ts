@@ -5,12 +5,12 @@ import type { EpicDetailRow, MapStep } from "../generated/server"
 export const RESOLVE_TICKETS = "resolve-tickets"
 const DONE = "done"
 
-export type Flow = "design" | "triage"
+export type Flow = "design"
 
 /** What the step line, Progress tree, steps sheet and Continue read: one shape for every stepped flow. */
 export interface SteppedModel {
   flow: Flow
-  /** A Design's map address, a Triage's project. */
+  /** A Design's map address. */
   key: string
   steps: MapStep[]
   /** 0 to 100. */
@@ -21,25 +21,6 @@ export interface SteppedModel {
   nextTitle?: string
   /** The map's tickets while Resolve tickets is the current step (Design only); else empty. */
   tickets: EpicDetailRow[]
-}
-
-/** A Triage payload's steps, as a model. Its own payload arrives in a later ticket. */
-export function triageModel(input: {
-  key: string
-  steps: MapStep[]
-  ringPercent?: number
-}): SteppedModel {
-  const current = input.steps.find((s) => s.state === "current")
-  return {
-    flow: "triage",
-    key: input.key,
-    steps: input.steps,
-    ringPercent: input.ringPercent ?? 0,
-    done: input.steps.some((s) => s.step === DONE && s.state === "done"),
-    current,
-    nextTitle: current?.label,
-    tickets: [],
-  }
 }
 
 /** A Design's model from its map's epic detail. A detail from an older server has no steps. */

@@ -8,22 +8,14 @@ import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
-import { DesignActionsMenu, Failure, StartDesignButton } from "../design/SessionControls"
+import { Failure, StartDesignButton } from "../design/SessionControls"
 import type { SessionInfo } from "../generated/server"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
-import type { MenuEntry } from "../ui/menu/Menu"
 import { useDevice } from "../useWide"
 import type { SteppedModel } from "./model"
-import {
-  Progress,
-  StepLine,
-  StepsSheet,
-  summaryLine,
-  type ExtraStep,
-  type StepRows,
-} from "./Progress"
+import { Progress, StepLine, StepsSheet, summaryLine, type ExtraStep } from "./Progress"
 
 /** The injected actions the frame talks to the server through. */
 export interface SteppedActions {
@@ -40,7 +32,7 @@ export interface SteppedActions {
   focus?: PostFocus
 }
 
-/** The Design page's own ⋯ menu (registry actions), given only by the Design page; Triage keeps `DesignActionsMenu`. */
+/** The Design page's own ⋯ menu (registry actions). */
 export type DesignMenu = (ctx: {
   shown?: SessionInfo
   live: SessionInfo[]
@@ -49,7 +41,7 @@ export type DesignMenu = (ctx: {
 }) => ReactNode
 
 export interface SteppedPageProps {
-  /** The flow's key: a Design's map address, a Triage's project. */
+  /** The flow's key: a Design's map address. */
   address: string
   /** This page's router path, which its subagent links lead back to. */
   origin?: string
@@ -66,32 +58,15 @@ export interface SteppedPageProps {
   actions: SteppedActions
   startLabel: string
   startFailure?: string
-  /** Replaces the Start button: a flow's primary header button, given the session the page shows. */
-  headerButton?: (session?: SessionInfo) => ReactNode
-  /** A header control left of the ring. */
-  beforeRing?: ReactNode
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
   working: (session?: SessionInfo) => { step?: string; title?: string }
   // Optional parts, each rendered only when given.
   subtitleSuffix?: ReactNode
-  metaLink?: ReactNode
   chatTop?: (ctx: { questions: boolean }) => ReactNode
-  /** After the Chat view's messages (Triage's plan card, under the agent's lead-in). */
-  logTail?: ReactNode
-  // Design only.
   ticketRows?: ReactNode
-  /** Sub-rows under any step (Triage: Questions and Review under Approve). */
-  stepRows?: StepRows
-  /** A step after the flow's own (Design only: Retro). */
+  /** A step after the flow's own (Retro). */
   extraStep?: ExtraStep
-  /** The Progress column fills the page height with its own border. */
-  progressColumn?: boolean
-  // Design only.
-  designMenu?: DesignMenu
-  /** Extra items for the ⋯ menu, beside Copy ID. */
-  menuItems?: MenuEntry[]
-  /** Under the Progress column; at the page's foot where Progress sits in a sheet. */
-  footer?: ReactNode
+  designMenu: DesignMenu
 }
 
 // The right of the title row, left of the menu: the failed-start message and the first Start button.
@@ -101,11 +76,7 @@ function SessionStrip({
   actions,
   startFailure,
   startLabel,
-  headerButton,
-}: Pick<
-  SteppedPageProps,
-  "address" | "actions" | "startFailure" | "startLabel" | "headerButton"
-> & {
+}: Pick<SteppedPageProps, "address" | "actions" | "startFailure" | "startLabel"> & {
   session?: SessionInfo
 }) {
   // The reason is for the failed start only: a live session means a retry worked.
@@ -113,11 +84,7 @@ function SessionStrip({
   return (
     <Box display="flex" alignItems="center" justifyContent="flex-end" gap="3">
       <Failure>{reason ?? ""}</Failure>
-      {headerButton
-        ? headerButton(session)
-        : !session && (
-            <StartDesignButton address={address} open={actions.open} label={startLabel} />
-          )}
+      {!session && <StartDesignButton address={address} open={actions.open} label={startLabel} />}
     </Box>
   )
 }
@@ -136,20 +103,12 @@ export function SteppedPage({
   actions,
   startLabel,
   startFailure,
-  headerButton,
-  beforeRing,
   working,
   subtitleSuffix,
-  metaLink,
   chatTop,
-  logTail,
   ticketRows,
-  stepRows,
   extraStep,
-  progressColumn,
   designMenu,
-  menuItems,
-  footer,
 }: SteppedPageProps) {
   const conn = useConnectionContext()
   const connState = useConnectionState(conn)
@@ -184,7 +143,6 @@ export function SteppedPage({
       actions={actions}
       startFailure={startFailure}
       startLabel={startLabel}
-      headerButton={headerButton}
     />
   )
   const chatty = hasChat(session?.harness)
@@ -200,28 +158,13 @@ export function SteppedPage({
   const questions = hasRound && (toggle?.key === viewKey ? toggle.on : true)
   useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
-    designMenu ? (
-      designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
-    ) : (
-      <DesignActionsMenu
-        address={address}
-        shown={session}
-        live={live}
-        extraItems={menuItems}
-        onSelect={setSelected}
-        open={actions.open}
-        newSession={actions.newSession}
-        stop={actions.stop}
-        onOpenChange={onOpenChange}
-      />
-    )
+    designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
   return (
     <>
       {stepsOpen && model && (
         <StepsSheet
           model={model}
           rows={ticketRows}
-          stepRows={stepRows}
           extraStep={extraStep}
           ring={ring?.("compact")}
           onClose={() => setStepsOpen(false)}
@@ -253,13 +196,11 @@ export function SteppedPage({
               rowGap="1"
               fontSize="12px"
             >
-              {metaLink}
               {!wide && strip}
             </Box>
           }
           actions={
             <>
-              {beforeRing}
               {ring &&
                 (stepsInline ? (
                   ring("header")
@@ -284,7 +225,7 @@ export function SteppedPage({
         display="grid"
         gridTemplateColumns={sideColumn ? "minmax(0, 1fr) 300px" : "1fr"}
         gridTemplateRows={"minmax(0, 1fr)"}
-        gap={progressColumn ? "0" : "4"}
+        gap="4"
         flex="1"
         minH="0"
       >
@@ -300,7 +241,6 @@ export function SteppedPage({
           gap="3"
           gridRow={1}
           gridColumn={1}
-          pr={progressColumn && sideColumn ? "4" : undefined}
         >
           {chatTop?.({ questions })}
           <SubagentOriginContext.Provider value={origin}>
@@ -313,7 +253,6 @@ export function SteppedPage({
               done={model?.done}
               nextTitle={model?.nextTitle}
               working={working(session)}
-              logTail={logTail}
               tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
               questions={questions}
               onQuestions={(on) => setToggle({ key: viewKey, on })}
@@ -335,29 +274,11 @@ export function SteppedPage({
             gridColumn={2}
             minH="0"
             overflowY="auto"
-            // Triage's column is flush: full page height, a hairline on its left, no card. A Design's panel is only as tall as its steps.
-            bg={progressColumn ? "sidebar" : undefined}
-            borderLeftWidth={progressColumn ? "1px" : undefined}
-            borderColor="hairline"
           >
-            {model && (
-              <Progress
-                model={model}
-                rows={ticketRows}
-                stepRows={stepRows}
-                extraStep={extraStep}
-                flush={progressColumn}
-              />
-            )}
-            {footer && <Box mt="4">{footer}</Box>}
+            {model && <Progress model={model} rows={ticketRows} extraStep={extraStep} />}
           </Box>
         )}
       </Box>
-      {footer && !stepsInline && (
-        <Box flex="none" maxH="30vh" overflowY="auto" mt="3">
-          {footer}
-        </Box>
-      )}
     </>
   )
 }

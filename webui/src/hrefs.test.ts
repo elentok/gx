@@ -20,7 +20,7 @@ test("a call id the router decoded stays whole, slashes included", () => {
   expect(subagentOrigin("")).toBeUndefined()
 })
 
-test.each(["/agents/s-2", "/d/demo:x", "/triage/demo"])("back goes to the origin %s", (origin) => {
+test.each(["/agents/s-2", "/d/demo:x"])("back goes to the origin %s", (origin) => {
   expect(backHref("s-1", origin)).toBe(`#${origin}`)
 })
 
@@ -34,7 +34,8 @@ test.each([
   "/agents",
   "/epics",
   "/d/x/y",
-  "/triage/demo?x=1",
+  "/triage/demo",
+  "/d/demo?x=1",
 ])("back goes to the chat page for the origin %s", (origin) => {
   expect(backHref("s-1", origin)).toBe("#/agents/s-1")
 })

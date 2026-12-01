@@ -2,7 +2,7 @@ import { cleanup, screen, within } from "@testing-library/react"
 import { afterEach, expect, it } from "vitest"
 import type { MapStep } from "../generated/server"
 import { renderThemed } from "../ui/render"
-import { designModel, triageModel } from "./model"
+import { designModel } from "./model"
 import { Progress, StepsSheet, summaryLine } from "./Progress"
 
 afterEach(cleanup)
@@ -24,19 +24,9 @@ const DESIGN = [
   "branch",
   "done",
 ]
-const TRIAGE = ["verify", "plan", "approve", "write", "done"]
 
-const triage = () => triageModel({ key: "gx", steps: stepsAt(TRIAGE, 2) })
-
-it("renders a Triage's five steps and marks the current one", () => {
-  renderThemed(<Progress model={triage()} />)
-  expect(screen.getAllByRole("listitem")).toHaveLength(5)
-  const current = screen.getAllByRole("listitem").filter((li) => li.dataset.state === "current")
-  expect(current.map((li) => li.dataset.step)).toEqual(["approve"])
-})
-
-it("renders a Design's eight steps", () => {
-  const model = designModel({
+const design = () =>
+  designModel({
     address: "gx:a",
     kind: "map",
     summary: "",
@@ -48,10 +38,14 @@ it("renders a Design's eight steps", () => {
     rows: [],
     queueable: false,
     queued: false,
-    steps: stepsAt(DESIGN, 0),
+    steps: stepsAt(DESIGN, 2),
   })
-  renderThemed(<Progress model={model} />)
+
+it("renders a Design's eight steps and marks the current one", () => {
+  renderThemed(<Progress model={design()} />)
   expect(screen.getAllByRole("listitem")).toHaveLength(8)
+  const current = screen.getAllByRole("listitem").filter((li) => li.dataset.state === "current")
+  expect(current.map((li) => li.dataset.step)).toEqual(["spec"])
 })
 
 it("shows the flow's slot only under Resolve tickets, and only when given", () => {
@@ -79,8 +73,8 @@ it("shows the flow's slot only under Resolve tickets, and only when given", () =
 })
 
 it("labels the steps sheet by flow", () => {
-  renderThemed(<StepsSheet model={triage()} ring={null} onClose={() => {}} />)
+  renderThemed(<StepsSheet model={design()} ring={null} onClose={() => {}} />)
   const dialog = screen.getByRole("dialog")
   expect(within(dialog).getByText(/Progress · 0%/)).toBeTruthy()
-  expect(dialog.getAttribute("aria-label")).toBe("Triage progress steps")
+  expect(dialog.getAttribute("aria-label")).toBe("Design progress steps")
 })

@@ -148,7 +148,7 @@ const openWithQuery = (query: string) =>
     subagentWatch: noWatch,
   })
 
-test.each(["/d/demo:x", "/triage/demo", "/agents/s-1"])(
+test.each(["/d/demo:x", "/agents/s-1"])(
   "the back link returns to the origin %s",
   async (origin) => {
     openWithQuery(`?from=${encodeURIComponent(origin)}`)

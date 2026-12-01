@@ -266,9 +266,7 @@ export function markReady(outcome: Outcome, dataSource: DataSource): void {
 // Pages that redirect with Navigate/replace (see routes.tsx). Only a REPLACE away from one of
 // these folds into the open span; any other REPLACE is its own navigation.
 function isKnownRedirectSource(pathname: string): boolean {
-  return (
-    pathname === "/settings/agents" || pathname.startsWith("/d/") || pathname.startsWith("/triage")
-  )
+  return pathname === "/settings/agents" || pathname.startsWith("/d/")
 }
 
 /** Starts a span per router navigation. Returns the cleanup. */

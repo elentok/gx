@@ -153,27 +153,6 @@ const rows: Row[] = [
     marker: "Loading epics",
   },
   {
-    name: "triage none",
-    pattern: "/triage/*",
-    path: "/triage/gx",
-    fetchers: { triage: notFound },
-    marker: "No Triage for gx",
-  },
-  {
-    name: "triage loading",
-    pattern: "/triage/*",
-    path: "/triage/gx",
-    fetchers: { triage: never },
-    marker: "Loading Triage",
-  },
-  {
-    name: "triage with no project redirects to epics",
-    pattern: "/triage/*",
-    path: "/triage",
-    fetchers: { epicList: failing },
-    marker: "Could not load epics",
-  },
-  {
     name: "schedule fresh failed",
     pattern: "/schedules/new",
     path: "/schedules/new",

@@ -371,12 +371,12 @@ describe("buildSidebar", () => {
     expect(s.rows[0].ring).toBeUndefined()
   })
 
-  it("keeps a Triage session out of the chat rows: it sits under Other", () => {
+  it("keeps an old Triage session out of the chat rows: it sits under Other and opens its Agents page", () => {
     const sessions = [session("t1", "p", { flow: "triage", flow_key: "p" })]
     const s = buildSidebar({ ...base, rows: [], sessions, placements: [place("t1", "other")] })
     expect(s.rows).toEqual([])
     expect(s.other.map((a) => a.id)).toEqual(["t1"])
-    expect(s.other[0].href).toBe("#/triage/p")
+    expect(s.other[0].href).toBe("#/agents/t1")
   })
 
   it("numbers only own rows, 1 to 9", () => {

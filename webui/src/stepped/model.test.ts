@@ -4,7 +4,7 @@ import type { EpicDetail } from "../epic/detail"
 import type { EpicDetailRow, MapStep } from "../generated/server"
 import { session } from "../agents/agentsTestKit"
 import { flowSession } from "../design/view"
-import { designModel, triageModel } from "./model"
+import { designModel } from "./model"
 
 const DESIGN_STEPS = [
   "chart",
@@ -16,7 +16,6 @@ const DESIGN_STEPS = [
   "branch",
   "done",
 ]
-const TRIAGE_STEPS = ["verify", "plan", "approve", "write", "done"]
 
 const stepsAt = (names: string[], current: number): MapStep[] =>
   names.map((step, i) => ({
@@ -78,18 +77,6 @@ describe("designModel", () => {
       ).done,
     ).toBe(true)
     expect(designModel(detailOf({ steps: undefined })).steps).toEqual([])
-  })
-})
-
-describe("triageModel", () => {
-  it("gives five steps keyed by project", () => {
-    const m = triageModel({ key: "gx", steps: stepsAt(TRIAGE_STEPS, 1), ringPercent: 20 })
-    expect(m.flow).toBe("triage")
-    expect(m.key).toBe("gx")
-    expect(m.steps).toHaveLength(5)
-    expect(m.current?.step).toBe("plan")
-    expect(m.ringPercent).toBe(20)
-    expect(m.done).toBe(false)
   })
 })
 

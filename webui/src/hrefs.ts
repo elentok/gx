@@ -22,9 +22,6 @@ export const draftHref = (id: string) => `#/drafts/${id}`
 /** A chat draft's page; the id is the draft's. */
 export const chatDraftHref = (id: string) => `#/chat-drafts/${id}`
 
-/** A Triage is its project's, so the address is the project name. */
-export const triageHref = (project: string) => `#/triage/${project}`
-
 /** The epic address of the open page, or "". */
 export function currentAddress(pathname: string): string {
   const [, kind, ...rest] = pathname.split("/")
@@ -89,8 +86,8 @@ export const subagentHref = (session: string, callId: string, origin?: string) =
 export const subagentOrigin = (search: string) =>
   new URLSearchParams(search).get("from") ?? undefined
 
-// The exact paths of the chat, Design and Triage pages. The origin comes from the URL, so nothing else is followed.
-const ORIGIN_PATH = /^\/(agents|d|triage)\/[^/?#]+$/
+// The exact paths of the chat and Design pages. The origin comes from the URL, so nothing else is followed.
+const ORIGIN_PATH = /^\/(agents|d)\/[^/?#]+$/
 
 /** Where a first-level subagent's back link goes: the origin, else the session's chat page. */
 export const backHref = (session: string, origin?: string) =>

@@ -76,7 +76,7 @@ test.each([
   expect(nextQuestion(l, "Default", "/epics").next?.name).toBe("x")
 })
 
-test("a Follow-ups card on its triage page steps to the next", () => {
+test("a Follow-ups card on its Follow-ups page steps to the next", () => {
   const f = row("f", { card_kind: CardKindFollowUps, waiting_since: undefined })
   const l = { epics: [f, a], follow_ups: [followUps("p", ["Default"])] }
   expect(names(needsYouCards(l, "Default"))).toEqual(["a", "f"])

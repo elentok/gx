@@ -18,9 +18,7 @@ import { sectionPath } from "./settings/SettingsShell"
 import type { PostSubagentWatch } from "./agents/subagentWatch"
 import type { FetchSubagentChat } from "./agents/useSubagentChat"
 import type { FetchChat } from "./design/chat"
-import type { DeleteDesign, OpenDesign, OpenFlow, ResumeSession, StopSession } from "./design/open"
-import type { AbandonTriage } from "./triage/api"
-import type { FetchTriage } from "./triage/useTriage"
+import type { DeleteDesign, OpenDesign, ResumeSession, StopSession } from "./design/open"
 import type { PostFocus } from "./design/focus"
 import type { PostAnswer, PostPrompt } from "./design/prompt"
 import type { FetchScreen } from "./design/screen"
@@ -118,9 +116,6 @@ const TicketPage = lazy(() =>
 )
 const TipsPage = lazy(() =>
   import("./tips/TipsPage").then(({ TipsPage }) => ({ default: TipsPage })),
-)
-const TriagePage = lazy(() =>
-  import("./triage/TriagePage").then(({ TriagePage }) => ({ default: TriagePage })),
 )
 
 const DraftPage = lazy(() =>
@@ -259,33 +254,7 @@ function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
   )
 }
 
-function TriageRoute({ fetchers }: { fetchers: RouteFetchers }) {
-  const project = useParams()["*"]
-  if (!project) return <Navigate to="/epics" replace />
-  return (
-    <TriagePage
-      project={project}
-      deps={{
-        fetchTriage: fetchers.triage,
-        fetchChat: fetchers.chat,
-        post: fetchers.prompt,
-        answer: fetchers.answer,
-        open: fetchers.openTriage,
-        stop: fetchers.stop,
-        resume: fetchers.resume,
-        fetchScreen: fetchers.screen,
-        focus: fetchers.focus,
-        abandon: fetchers.abandonTriage,
-        fetchEpics: fetchers.epicList,
-      }}
-    />
-  )
-}
-
 export interface RouteFetchers {
-  abandonTriage?: AbandonTriage
-  triage?: FetchTriage
-  openTriage?: OpenFlow
   openDesign?: OpenDesign
   deleteDesign?: DeleteDesign
   stop?: StopSession
@@ -485,7 +454,6 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
     { path: "/d/*", element: <DesignRoute fetchers={fetchers} /> },
     { path: "/drafts/:id", element: <DraftPage /> },
     { path: "/chat-drafts/:id", element: <ChatDraftPage /> },
-    { path: "/triage/*", element: <TriageRoute fetchers={fetchers} /> },
     {
       path: "/t/*",
       element: <TicketRoute fetchDetail={fetchers.ticket} fetchScreen={fetchers.ticketScreen} />,

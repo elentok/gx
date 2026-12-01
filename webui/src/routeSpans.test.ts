@@ -99,7 +99,7 @@ test("a replace away from a known redirect source is one span for the final rout
   const { router, go } = fakeRouter("/epics")
   const stop = trackRouter(router)
   markReady("ready", "network")
-  go("/triage", "PUSH", "/triage/*")
+  go("/d/demo", "PUSH", "/d/*")
   go("/epics", "REPLACE")
   markReady("ready", "network")
   stop()

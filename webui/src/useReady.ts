@@ -37,7 +37,7 @@ export function useReadyWhen(settled: boolean, outcome: Outcome, dataSource: Dat
 
 /**
  * Ends the span from a page's primary `useDetail` state: the first detail, or the not-found view.
- * `empty` is the page's own "nothing to show" test, such as a triage with no state.
+ * `empty` is the page's own "nothing to show" test, such as a design with no state.
  */
 export function useDetailReady(
   { detail, notFound, source }: Pick<DetailState<unknown>, "detail" | "notFound" | "source">,

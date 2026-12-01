@@ -156,12 +156,12 @@ test("a running subagent row links to its page and shows its current call", () =
 
 test("a subagent row link carries the page's origin", () => {
   renderThemed(
-    <SubagentOriginContext.Provider value="/triage/demo">
+    <SubagentOriginContext.Provider value="/d/demo">
       <WorkingCard tasks={[task({ kind: "subagent", label: "Explore", call_id: "c1" })]} />
     </SubagentOriginContext.Provider>,
   )
   expect(screen.getByRole("link", { name: "Explore ↗" }).getAttribute("href")).toBe(
-    "#/agents/s%201/subagents/c1?from=%2Ftriage%2Fdemo",
+    "#/agents/s%201/subagents/c1?from=%2Fd%2Fdemo",
   )
 })
 

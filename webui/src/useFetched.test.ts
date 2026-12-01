@@ -124,7 +124,6 @@ const READY_WIRING: Record<
   "/d/*": "useDetailReady",
   "/drafts/:id": "useReadyWhen",
   "/chat-drafts/:id": "useReadyWhen",
-  "/triage/*": "useDetailReady",
   "/t/*": "useDetailReady",
   "/answer/*": "useDetailReady",
   "/e/*": "useDetailReady",

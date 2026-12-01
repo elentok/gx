@@ -214,12 +214,10 @@ test("/settings lands on the first section and a section route shows that sectio
   await screen.findByText("Soft limit.")
 })
 
-test("#/triage/gx renders the Triage page and a ticket address still renders the ticket page", async () => {
-  renderAt("/triage/gx", okFor, undefined, undefined, {
-    triage: async () => ({ kind: "not-found" }),
-  })
-  await screen.findByText("No Triage for gx")
-  expect(title()).toBe("gx · Triage · gx")
+test("#/triage/demo has no page and falls to the not-found catch-all, and a ticket address still renders", async () => {
+  const { router } = renderAt("/triage/demo", okFor)
+  await waitFor(() => expect(epicsFilter()).toBeTruthy())
+  expect(router.state.location.pathname).toBe("/epics")
   cleanup()
   renderAt("/t/gx:e/01", okFor)
   await screen.findByText("Title of gx:e/01")
@@ -1360,7 +1358,7 @@ test("a route name comes from the pattern, never the URL", async () => {
   expect(JSON.stringify(samples())).not.toMatch(/proj|secret|frag/)
 })
 
-test("every page route pattern has one of the 26 route names", () => {
+test("every page route pattern has one of the 25 route names", () => {
   // /rest/* are demo routes on made-up state; they carry no route name on purpose.
   const real = pageRoutePatterns().filter((p) => !p.startsWith("/rest/"))
   for (const pattern of real) expect(ROUTE_NAMES[pattern], pattern).toBeTruthy()
@@ -1391,7 +1389,6 @@ test("every page route pattern has one of the 26 route names", () => {
       "stats",
       "tips",
       "ticket",
-      "triage",
     ].sort(),
   )
 })

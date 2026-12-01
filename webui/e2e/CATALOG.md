@@ -394,7 +394,6 @@ Each item gives the route, its page and the page's main labels.
   - heading = the open group (`Agents` by default);
   - switches such as "Restore sessions on start";
   - "Save" button
-- `/triage/*`: Triage (the splat is the project)
   - heading "Triage: demo" (level 1), step name pill (Verify), "Follow-ups" count image, "Continue" and "More actions"
     buttons;
   - link "Triage of demo:follow-ups ↗";

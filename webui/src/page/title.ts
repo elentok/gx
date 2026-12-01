@@ -18,15 +18,7 @@ export type PageTitle =
       name?: string
     }
   | {
-      kind:
-        | "Epic"
-        | "Design"
-        | "Map"
-        | "Triage"
-        | "Ticket"
-        | "Answer question"
-        | "File"
-        | "Initiative"
+      kind: "Epic" | "Design" | "Map" | "Ticket" | "Answer question" | "File" | "Initiative"
       name: string
     }
 

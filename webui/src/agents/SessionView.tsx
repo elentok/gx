@@ -10,7 +10,7 @@ import { switchRunning } from "../design/modelSwitch"
 import { useTypingInSheet } from "../design/useTypingInSheet"
 import { designOf, isTriage, promptable } from "../design/view"
 import type { SessionInfo } from "../generated/server"
-import { designHref, triageHref } from "../hrefs"
+import { designHref } from "../hrefs"
 import { useDevice, useWide } from "../useWide"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
 import { Button } from "../ui/button/Button"
@@ -27,14 +27,6 @@ function DesignLink({ map, ml }: { map: string; ml?: string }) {
   return (
     <Link fontSize="sm" ml={ml} color="tone.running.fg" href={designHref(map)}>
       Open design page →
-    </Link>
-  )
-}
-
-function TriageLink({ project }: { project: string }) {
-  return (
-    <Link fontSize="sm" color="tone.running.fg" href={triageHref(project)}>
-      Open triage page →
     </Link>
   )
 }
@@ -66,7 +58,6 @@ function SessionHeader({
           <>
             <StatusMark session={s} />
             {map && <DesignLink map={map} />}
-            {isTriage(s) && <TriageLink project={s.project} />}
             {actions}
           </>
         }

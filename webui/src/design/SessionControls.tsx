@@ -1,21 +1,11 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { copyText } from "../clipboard"
 import { useConnectionContext } from "../connection"
 import type { DesignOpenRequest, SessionInfo } from "../generated/server"
 import { Button } from "../ui/button/Button"
-import { GxMenu, menuGroups, type MenuEntry } from "../ui/menu/Menu"
-import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
-import { useWide } from "../useWide"
+import type { MenuEntry } from "../ui/menu/Menu"
 import { agentDetails } from "./agentDetails"
 import { useWrite } from "../useWrite"
-import {
-  postOpenDesign,
-  postStopSession,
-  rowToken,
-  stateToken,
-  type OpenFlow,
-  type StopSession,
-} from "./open"
+import { postOpenDesign, stateToken, type OpenFlow } from "./open"
 
 /** The shared write hook, with a connection refresh after every accepted write. */
 export function useDesignWrite() {
@@ -90,7 +80,7 @@ export function liveSessionEntries(
   pending: boolean,
   onSelect: (id: string) => void,
   onStop: (s: SessionInfo) => void,
-  /** The Design page's Stop opens a confirm, so its menu closes; Triage's runs at once and stays open. */
+  /** The Design page's Stop opens a confirm, so its menu closes. */
   closeOnStop = false,
 ): MenuEntry[] {
   const heading: MenuEntry = {
@@ -140,79 +130,6 @@ export function liveSessionEntries(
       ]
     }),
   ]
-}
-
-/**
- * The Triage page's "⋯" menu: the Agent block, New session, the live sessions (with 2 or more), Copy triage ID
- * and the flow's own items. The Design page reads the registry instead (`DesignPageMenu`).
- */
-export function DesignActionsMenu({
-  address,
-  shown,
-  live,
-  onSelect,
-  open,
-  newSession = true,
-  stop = postStopSession,
-  extraItems = [],
-  onOpenChange,
-}: {
-  /** True while the menu is open; the page holds its keyboard layout then. */
-  onOpenChange?: (open: boolean) => void
-  address: string
-  /** Items another flow adds beside Copy ID, such as the Triage's Abandon. */
-  extraItems?: MenuEntry[]
-  shown?: SessionInfo
-  /** Live sessions, newest first. */
-  live: SessionInfo[]
-  onSelect: (id: string) => void
-  open: OpenFlow
-  /** Off drops the New session item. */
-  newSession?: boolean
-  stop?: StopSession
-}) {
-  const { run, pending } = useDesignWrite()
-  const wide = useWide()
-
-  const groups: MenuEntry[][] = []
-  const agent = shown && agentSection(shown, wide)
-  if (agent) groups.push(agent)
-  const sessionItems: MenuEntry[] = []
-  if (shown && newSession)
-    sessionItems.push({
-      value: "new-session",
-      disabled: pending,
-      label: "New session",
-      hint:
-        shown.status.state === "exited"
-          ? "Start a fresh session"
-          : "Stop this session and start a fresh one",
-      onSelect: () => startNew(run, address, shown, open),
-    })
-  if (shown && live.length > 1)
-    sessionItems.push(
-      ...liveSessionEntries(live, shown, pending, onSelect, (s) =>
-        run(() => stop({ id: s.id, state: rowToken(s) })),
-      ),
-    )
-  if (sessionItems.length > 0) groups.push(sessionItems)
-  groups.push([
-    {
-      value: "copy-design-id",
-      label: "Copy triage ID",
-      hint: address,
-      inlineHint: true,
-      onSelect: () => void copyText(address, null),
-    },
-    ...extraItems,
-  ])
-  return (
-    <GxMenu
-      trigger={<MoreActionsButton />}
-      items={menuGroups(groups)}
-      onOpenChange={onOpenChange}
-    />
-  )
 }
 
 /**

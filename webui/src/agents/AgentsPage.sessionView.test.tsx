@@ -35,20 +35,17 @@ test("the header subtitle says Chat before the project", async () => {
   expect(screen.getByTestId("page-header-subtitle").textContent).toBe("Chat · proj")
 })
 
-test("a Triage session links to its project's triage page and a plain one does not", async () => {
+test("an old Triage session keeps its Triage label on its Agents page and has no triage page link", async () => {
   render(
     [session("s-1", "proj", { name: "one", flow: "triage", flow_key: "proj" })],
     "/agents/s-1",
     true,
     chatOf(chat()),
   )
-  const link = await screen.findByRole("link", { name: /Open triage page/ })
-  expect(link.getAttribute("href")).toBe("#/triage/proj")
-  expect(screen.queryByRole("link", { name: /Open design page/ })).toBeNull()
-  cleanup()
-  render([session("s-2", "proj", { name: "two" })], "/agents/s-2", true, chatOf(chat()))
-  await screen.findByRole("heading", { name: /two/ })
+  await screen.findByRole("heading", { name: /one/ })
+  expect(await screen.findByText("Composer off")).toBeTruthy()
   expect(screen.queryByRole("link", { name: /Open triage page/ })).toBeNull()
+  expect(screen.queryByRole("link", { name: /Open design page/ })).toBeNull()
 })
 
 test("renders messages, the truncation note and the task list", async () => {

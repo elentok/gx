@@ -16,7 +16,6 @@ const markOf = (s: MapStep) => STEP_MARKS[s.state] ?? STEP_MARKS.todo
 
 const SHEET_LABELS: Record<Flow, string> = {
   design: "Design progress steps",
-  triage: "Triage progress steps",
 }
 
 // The mark column is one fixed width, so every label in the tree starts at the same x.
@@ -43,9 +42,6 @@ export function Row({ glyph, tone, children }: { glyph: string; tone: Tone; chil
   )
 }
 
-/** Sub-rows under a step, by step id. */
-export type StepRows = Partial<Record<string, ReactNode>>
-
 /** A step shown after the flow's own, with its sub-rows. The summary line and the ring do not count it. */
 export type ExtraStep = MapStep & { rows: ReactNode }
 
@@ -53,12 +49,10 @@ export type ExtraStep = MapStep & { rows: ReactNode }
 function Steps({
   model,
   rows,
-  stepRows,
   extraStep,
 }: {
   model: SteppedModel
   rows?: ReactNode
-  stepRows?: StepRows
   extraStep?: ExtraStep
 }) {
   const steps: (MapStep & { rows?: ReactNode })[] = extraStep
@@ -89,7 +83,6 @@ function Steps({
               </Text>
             </Row>
             {s.step === RESOLVE_TICKETS && rows}
-            {stepRows?.[s.step]}
             {s.rows}
           </Box>
         )
@@ -152,14 +145,12 @@ export function StepsSheet({
   model,
   ring,
   rows,
-  stepRows,
   extraStep,
   onClose,
 }: {
   model: SteppedModel
   ring: ReactNode
   rows?: ReactNode
-  stepRows?: StepRows
   extraStep?: ExtraStep
   onClose: () => void
 }) {
@@ -174,7 +165,7 @@ export function StepsSheet({
           Close
         </Button>
       </Box>
-      <Steps model={model} rows={rows} stepRows={stepRows} extraStep={extraStep} />
+      <Steps model={model} rows={rows} extraStep={extraStep} />
     </BottomSheet>
   )
 }
@@ -183,13 +174,11 @@ export function StepsSheet({
 export function Progress({
   model,
   rows,
-  stepRows,
   extraStep,
   flush,
 }: {
   model: SteppedModel
   rows?: ReactNode
-  stepRows?: StepRows
   extraStep?: ExtraStep
   /** The column behind it paints the background. */
   flush?: boolean
@@ -197,7 +186,7 @@ export function Progress({
   // A panel like the Designs sidebar, only as tall as its steps.
   return (
     <Box bg={flush ? undefined : "surface.raised"} px="3" py="4">
-      <Steps model={model} rows={rows} stepRows={stepRows} extraStep={extraStep} />
+      <Steps model={model} rows={rows} extraStep={extraStep} />
     </Box>
   )
 }

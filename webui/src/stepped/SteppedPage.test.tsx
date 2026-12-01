@@ -3,7 +3,7 @@ import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { MapStep, SessionInfo } from "../generated/server"
 import { renderThemed } from "../ui/render"
-import { triageModel } from "./model"
+import { designModel } from "./model"
 import { SteppedPage, type SteppedPageProps } from "./SteppedPage"
 
 afterEach(cleanup)
@@ -30,40 +30,53 @@ const conn = {
   refresh: () => {},
 } as unknown as Connection
 
+const model = designModel({
+  address: "gx:a",
+  kind: "map",
+  summary: "",
+  done: 0,
+  total: 0,
+  agent_time: 0,
+  cost_total: 0,
+  stats: {},
+  rows: [],
+  queueable: false,
+  queued: false,
+  steps: STEPS,
+})
+
 function render(over: Partial<SteppedPageProps> = {}) {
   renderThemed(
     <ConnectionContext.Provider value={conn}>
       <SteppedPage
-        address="gx"
+        address="gx:a"
         title="gx"
         icon={null}
         wide
-        model={triageModel({ key: "gx", steps: STEPS })}
+        model={model}
         live={[]}
         actions={{ open: vi.fn(async () => ({})) }}
-        startLabel="Start triage session"
+        startLabel="Start design session"
         working={() => ({})}
+        designMenu={() => <button type="button">More actions</button>}
         {...over}
       />
     </ConnectionContext.Provider>,
   )
 }
 
-test("a Triage model renders its title, five steps, the Start button, and a menu without Delete, Hold or Move", async () => {
+test("a Design model renders its title, its steps, the Start button and the page menu", async () => {
   const open = vi.fn(async () => ({}))
   render({ actions: { open } })
   expect(screen.getByText("gx")).toBeTruthy()
   const progress = screen.getByRole("region", { name: "Progress" })
   for (const s of STEPS) expect(progress.textContent).toContain(s.label)
-  fireEvent.click(screen.getByRole("button", { name: "Start triage session" }))
-  expect(open).toHaveBeenCalledWith({ epic: "gx" })
-  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
-  const items = (await screen.findAllByRole("menuitem")).map((i) => i.textContent ?? "")
-  expect(items).toHaveLength(1)
-  expect(items[0]).toContain("Copy triage ID")
+  fireEvent.click(screen.getByRole("button", { name: "Start design session" }))
+  expect(open).toHaveBeenCalledWith({ epic: "gx:a" })
+  expect(screen.getByRole("button", { name: "More actions" })).toBeTruthy()
 })
 
-test("a live Triage session's header holds no model", async () => {
+test("a live session's header holds no model", async () => {
   const live = {
     id: "t-1",
     project: "gx",
@@ -82,17 +95,14 @@ test("a live Triage session's header holds no model", async () => {
   expect(screen.getByTestId("page-header-subtitle").textContent).not.toContain("Opus")
 })
 
-test("the Design slots render only when given", () => {
+test("the optional slots render only when given", () => {
   render()
-  expect(screen.queryByText("Design epic ↗")).toBeNull()
   expect(screen.queryByText(" · On hold")).toBeNull()
   cleanup()
   render({
-    metaLink: <a href="#x">Design epic ↗</a>,
     subtitleSuffix: " · On hold",
     chatTop: () => <p>chat top</p>,
   })
-  expect(screen.getByText("Design epic ↗")).toBeTruthy()
   expect(screen.getByText("chat top")).toBeTruthy()
   expect(screen.getByTestId("page-header-subtitle").textContent).toContain("On hold")
 })
