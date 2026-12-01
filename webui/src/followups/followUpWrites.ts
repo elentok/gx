@@ -1,5 +1,5 @@
 import { apiFetch } from "../apiFetch"
-import type { QueueRequest, QueueResult } from "../generated/server"
+import type { KeptTickets, QueueRequest, QueueResult } from "../generated/server"
 import { WriteError } from "../useWrite"
 
 export type PostFollowUp = (req: QueueRequest) => Promise<QueueResult>
@@ -26,6 +26,19 @@ export const postAnswerFollowUp: PostFollowUp = post("/v1/follow-ups/answer")
 export const postRetryFollowUp: PostFollowUp = post("/v1/follow-ups/retry")
 /** Reopens a closed follow-up; the result's `reopened` is its new address. */
 export const postReopenFollowUp: PostFollowUp = post("/v1/follow-ups/reopen")
+
+/** Closes an open follow-up; `close_reason` is the reason and `kept` the duplicate's kept ticket. */
+export const postCloseFollowUp: PostFollowUp = post("/v1/follow-ups/close")
+
+export type FetchKept = (address: string) => Promise<KeptTickets>
+
+/** The tickets a Duplicate close of the follow-up at `address` can keep. */
+export const fetchKeptTickets: FetchKept = async (address) => {
+  const res = await apiFetch(`/v1/follow-ups/kept?address=${encodeURIComponent(address)}`)
+  if (!res.ok)
+    throw new WriteError((await res.text().catch(() => "")).trim() || `HTTP ${res.status}`)
+  return res.json()
+}
 
 export interface FollowUpWrites {
   answer?: PostFollowUp

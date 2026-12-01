@@ -12,6 +12,8 @@ import { useConnectionContext, useConnectionState } from "../connection"
 import { FileLinkProvider } from "../files/FileLinkContext"
 import { fetchTicketScreen, type FetchScreen } from "../design/screen"
 import { ScreenModal } from "../design/ScreenModal"
+import { CloseDialog } from "../followups/CloseDialog"
+import type { FetchKept, PostFollowUp } from "../followups/followUpWrites"
 import { DetailPage } from "../page/DetailPage"
 import { VerdictLine, verdictText } from "../verdict"
 import { isExited } from "../agents/sessionWrites"
@@ -29,6 +31,10 @@ import { TicketHeader } from "./TicketHeader"
 import { hasSections, NothingHere, TicketSections } from "./TicketSections"
 
 const WAITING_REFETCH_MS = 2000
+
+// A follow-up the person can still close: any state but done or cancelled, claimed included.
+const isOpenFollowUp = (d: TicketDetail) =>
+  /:follow-ups\/[^/]+$/.test(d.address) && d.status !== "done" && d.status !== "cancelled"
 
 // The ⋯ of the page: Copy ID, then Start over and Cancel run. The confirm anchors on the ⋯ once the menu closed.
 function TicketMenu({ detail, onRecovered }: { detail: TicketDetail; onRecovered: () => void }) {
@@ -53,10 +59,12 @@ export function TicketPage({
   address,
   fetchDetail,
   fetchScreen = fetchTicketScreen,
+  closeWrites,
 }: {
   address: string
   fetchDetail?: FetchDetail
   fetchScreen?: FetchScreen
+  closeWrites?: { post?: PostFollowUp; fetchKept?: FetchKept }
 }) {
   const conn = useConnectionContext()
   // Subscribing re-renders the page every tick, which keeps a running ticket's clock counting.
@@ -82,6 +90,8 @@ export function TicketPage({
   }, [taskLive, refetch])
   const sent = useSent(address)
   const [showScreen, setShowScreen] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const canClose = !!detail && isOpenFollowUp(detail)
 
   // The server follows an old address. A cached answer may predate a later move, so only a fetched one redirects.
   if (detail && source === "network" && detail.address !== address)
@@ -110,8 +120,13 @@ export function TicketPage({
                 </Box>
               )}
             </PageHeader>
-            {(detail.has_screen || agent) && (
+            {(detail.has_screen || agent || canClose) && (
               <Box mt="2" display="flex" gap="2">
+                {canClose && (
+                  <Button emphasis="secondary" onClick={() => setClosing(true)}>
+                    Close
+                  </Button>
+                )}
                 {detail.has_screen && (
                   <Button emphasis="secondary" onClick={() => setShowScreen(true)}>
                     Screen
@@ -123,6 +138,19 @@ export function TicketPage({
                   </Button>
                 )}
               </Box>
+            )}
+            {closing && (
+              <CloseDialog
+                address={address}
+                title={detail.title}
+                post={closeWrites?.post}
+                fetchKept={closeWrites?.fetchKept}
+                onClose={() => setClosing(false)}
+                onDone={() => {
+                  setClosing(false)
+                  refetch()
+                }}
+              />
             )}
             {showScreen && (
               <ScreenModal

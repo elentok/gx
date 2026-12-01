@@ -1,8 +1,8 @@
-import { Box, chakra, Text } from "@chakra-ui/react"
+import { Text } from "@chakra-ui/react"
 import { useState } from "react"
 import { ReasonBlockedByCycle, type EpicBlockerResult } from "../generated/server"
 import { slugOf } from "../slug"
-import { TextBox } from "../ui/text-box/TextBox"
+import { PickerPanel, PickerRow } from "./PickerPanel"
 import { refusalText, useWrite } from "../useWrite"
 import { candidates, cycleSentence } from "./blockers"
 import { postBlockerAdd, postBlockerRemove } from "./blockerWrite"
@@ -32,43 +32,22 @@ export function BlockerPicker({
   const cycle = refusal?.reason === ReasonBlockedByCycle && refusal.blocker && refusal.chain?.length
   const failure = cycle ? cycleSentence(refusal) : refusal ? refusalText(refusal) : error
   return (
-    <Box
-      data-testid="blocker-picker"
-      bg="surface.raised"
-      borderWidth="1px"
-      borderColor="border"
-      borderRadius="box"
-      p="2"
+    <PickerPanel
+      testId="blocker-picker"
+      name="blocker-search"
+      searchLabel="Search epics"
+      query={query}
+      onQuery={setQuery}
+      failure={failure}
       maxW="380px"
     >
-      <TextBox
-        kind="search"
-        name="blocker-search"
-        label="Search epics"
-        hideLabel
-        placeholder="Search epics"
-        mb="2"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setQuery("")
-        }}
-      />
       {rows.map((c) => {
         const on = ticked.has(c.address)
         return (
-          <chakra.button
+          <PickerRow
             key={c.address}
-            type="button"
-            display="flex"
-            justifyContent="space-between"
-            w="full"
-            textAlign="left"
-            px="2"
-            py="1"
-            borderRadius="control"
-            cursor="pointer"
-            _hover={{ bg: "surface.hover" }}
+            title={`${on ? "☑" : "☐"} ${c.name}`}
+            label={c.state}
             onClick={() =>
               void run(
                 () =>
@@ -76,31 +55,12 @@ export function BlockerPicker({
                 { onDone: refetch },
               )
             }
-          >
-            <span>{`${on ? "☑" : "☐"} ${c.name}`}</span>
-            <Text as="span" fontSize="13px" color="text.dim">
-              {c.state}
-            </Text>
-          </chakra.button>
+          />
         )
       })}
       <Text fontSize="13px" color="text.dim" px="2" py="1">
         {`${slugOf(address)}: this epic`}
       </Text>
-      {failure ? (
-        <Box
-          role="alert"
-          mt="2"
-          fontSize="14px"
-          bg="tone.paused.bg"
-          color="tone.paused.text"
-          borderRadius="control"
-          px="3"
-          py="2"
-        >
-          {failure}
-        </Box>
-      ) : null}
-    </Box>
+    </PickerPanel>
   )
 }
