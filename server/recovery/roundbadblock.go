@@ -90,10 +90,8 @@ func (rec *Recovery) writeBadBlockFollowUp(id string, design chat.DesignRef, rou
 	for _, b := range bad {
 		fmt.Fprintf(&ev, "\nQ%s: %v\n\n```gx-question\n%s\n```\n", b.Label, b.Err, b.Raw)
 	}
-	appendEntry := func(body string) string {
-		return schema.AppendToSection(body, "Evidence", "Seen again: "+ev.String())
-	}
-	if path, found, err := noteOccurrence(epicPath, badBlockKey, appendEntry); found || err != nil {
+	seen := func(evidence string) string { return appendEntry(evidence, "Seen again: "+ev.String()) }
+	if path, found, err := noteOccurrence(epicPath, badBlockKey, seen); found || err != nil {
 		if err == nil {
 			rec.filedRounds.Store(round, struct{}{})
 		}

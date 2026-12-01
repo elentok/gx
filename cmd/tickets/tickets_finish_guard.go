@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/spf13/cobra"
 )
@@ -172,6 +174,12 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	var found []tickets.Ticket
 	for _, a := range addrs {
 		_, t, err := ticketref.FindTicket(dirs, cwd, a)
+		if ae := (*tickets.AddressError)(nil); errors.As(err, &ae) && ae.Code == tickets.CodeAmbiguousOriginal {
+			// A promoted follow-up whose ticket is done but unmerged: both finished.
+			if f, ok := promotedFollowUp(filepath.Dir(epicDir), a); ok {
+				t, err = f, nil
+			}
+		}
 		if err != nil {
 			return fmt.Errorf("%s: --check-failures %s: %w", label, a, err)
 		}
@@ -348,11 +356,32 @@ func knownFlakeHint(epicDir string, failed []string) string {
 				fmt.Fprintf(&b, "\nknown flake: %s (%s)", a, name)
 			}
 		}
+		// A ready ticket has no Problem section: its promoted follow-up has.
+		for _, m := range candidates.MadeIn(projectDir) {
+			if namesFailure(m.FollowUp, name) {
+				fmt.Fprintf(&b, "\nknown flake: %s (%s)", m.Address, name)
+			}
+		}
 	}
 	if b.Len() == 0 {
 		return ""
 	}
 	return b.String() + "\nrerun `gx check` once, then pass the address via --check-failures (or --known-failures for a family red on the base)"
+}
+
+// promotedFollowUp is the closed follow-up first filed at addr, when an unbuilt
+// ticket was made from it.
+func promotedFollowUp(projectDir, addr string) (tickets.Ticket, bool) {
+	asked, err := tickets.ParseAddress(addr, tickets.AddressContext{Project: tickets.ProjectName(projectDir)})
+	if err != nil {
+		return tickets.Ticket{}, false
+	}
+	for _, m := range candidates.MadeIn(projectDir) {
+		if m.Origin == asked {
+			return m.FollowUp, true
+		}
+	}
+	return tickets.Ticket{}, false
 }
 
 // splitAddrs reads a comma-separated address flag, trimmed and de-duplicated.

@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/followupclose"
+	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
@@ -247,8 +248,18 @@ func (j *Judges) seenAgain(rec record, closed tickets.Address, result wirejudges
 	}
 	line := schema.OutsideTextLine(
 		fmt.Sprintf("Seen again in %s on %s", closed, time.Now().Format(time.DateOnly)), result.Evidence, seenAgainRunes)
-	return followupclose.Edit{Path: found.duplicates[i].NotePath, Apply: func(path string) error {
+	dup := found.duplicates[i]
+	return followupclose.Edit{Path: dup.NotePath, Apply: func(path string) error {
 		err := schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, body *string) {
+			if dup.Kind == candidates.KindUnbuilt {
+				// A ticket made from follow-ups keeps each one's Evidence in its own part.
+				if out, ok := readyepic.UpdateEvidence(*body, dup.Origin.String(), func(e string) string {
+					return strings.TrimSpace(e + "\n\n" + line)
+				}); ok {
+					*body = out
+					return
+				}
+			}
 			*body = schema.AppendSection(*body, "Evidence", line)
 		})
 		if err != nil {

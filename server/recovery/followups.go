@@ -13,7 +13,9 @@ import (
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/epicstamp"
+	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
@@ -166,8 +168,8 @@ func WriteFollowUpIn(epicPath, source string, f ticketwrite.FollowUp, sourceEpic
 		return "", err
 	}
 	defer unlock()
-	path, found, err := noteOccurrence(epicPath, f.Key, func(body string) string {
-		return countRepeat(body, source, time.Now().Format("2006-01-02"))
+	path, found, err := noteOccurrence(epicPath, f.Key, func(evidence string) string {
+		return countRepeat(evidence, source, time.Now().Format("2006-01-02"))
 	})
 	if found || err != nil {
 		return path, err
@@ -204,10 +206,11 @@ func lockDraftEpic(epicPath string) (*tickets.Epic, func(), error) {
 	return ticketmove.LoadLockedEpic(epicPath)
 }
 
-// noteOccurrence rewrites with note the body of the open draft carrying key.
+// noteOccurrence rewrites with note the Evidence of the open draft carrying key.
 // Only a draft takes one: once a person opens the ticket a repeat is new work.
-// The caller holds the epic lock.
-func noteOccurrence(epicPath, key string, note func(body string) string) (path string, found bool, err error) {
+// With no such draft, the Evidence part of the same follow-up in an unbuilt
+// ticket made from it takes the note instead. The caller holds the epic lock.
+func noteOccurrence(epicPath, key string, note func(evidence string) string) (path string, found bool, err error) {
 	files, err := filepath.Glob(filepath.Join(epicPath, "issues", "*.md"))
 	if err != nil {
 		return "", false, err
@@ -222,9 +225,28 @@ func noteOccurrence(epicPath, key string, note func(body string) string) (path s
 			continue
 		}
 		err = schema.UpdateTicketWithBody(f, func(_ *schema.Ticket, b *string) {
-			*b = note(*b)
+			*b = schema.UpdateSection(*b, "Evidence", note)
 		})
 		return f, true, err
+	}
+	return noteUnbuilt(filepath.Dir(epicPath), key, note)
+}
+
+// noteUnbuilt notes a repeat in the Evidence part of the follow-up an unbuilt
+// ticket was made from, found by the dedupe key in the closed follow-up's
+// Evidence, so the key has one home.
+func noteUnbuilt(projectDir, key string, note func(evidence string) string) (path string, found bool, err error) {
+	for _, m := range candidates.MadeIn(projectDir) {
+		if !hasDedupeLine(m.FollowUp.Body, key) {
+			continue
+		}
+		wrote := false
+		err = schema.UpdateTicketWithBody(m.Ticket.FilePath(), func(_ *schema.Ticket, b *string) {
+			*b, wrote = readyepic.UpdateEvidence(*b, m.Origin.String(), note)
+		})
+		if err != nil || wrote {
+			return m.Ticket.FilePath(), err == nil, err
+		}
 	}
 	return "", false, nil
 }

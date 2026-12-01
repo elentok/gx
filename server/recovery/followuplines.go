@@ -23,31 +23,32 @@ func hasDedupeLine(body, key string) bool {
 	return slices.Contains(strings.Split(schema.Section(body, "Evidence"), "\n"), dedupeLine(key))
 }
 
-// countRepeat notes one repeat seen in source on date: it adds that pair's line
-// to Evidence, or raises the count on the line already there.
-func countRepeat(body, source, date string) string {
+// appendEntry adds entry as a new paragraph at the end of an Evidence text.
+func appendEntry(evidence, entry string) string {
+	existing := strings.TrimRight(evidence, "\n")
+	if strings.TrimSpace(existing) == "" {
+		return "\n" + entry + "\n"
+	}
+	return existing + "\n\n" + entry + "\n"
+}
+
+// countRepeat notes one repeat seen in source on date in an Evidence text: it
+// adds that pair's line, or raises the count on the line already there.
+func countRepeat(evidence, source, date string) string {
 	seen := fmt.Sprintf("Seen again in %s on %s", oneLine(source), date)
 	pattern := regexp.MustCompile(`^` + regexp.QuoteMeta(seen) + `(?: \((\d+) times\))?\.$`)
-	counted := false
-	updated := schema.UpdateSection(body, "Evidence", func(content string) string {
-		lines := strings.Split(content, "\n")
-		for i, line := range lines {
-			m := pattern.FindStringSubmatch(line)
-			if m == nil {
-				continue
-			}
-			count := 1
-			if m[1] != "" {
-				count, _ = strconv.Atoi(m[1])
-			}
-			lines[i] = fmt.Sprintf("%s (%d times).", seen, count+1)
-			counted = true
-			break
+	lines := strings.Split(evidence, "\n")
+	for i, line := range lines {
+		m := pattern.FindStringSubmatch(line)
+		if m == nil {
+			continue
 		}
+		count := 1
+		if m[1] != "" {
+			count, _ = strconv.Atoi(m[1])
+		}
+		lines[i] = fmt.Sprintf("%s (%d times).", seen, count+1)
 		return strings.Join(lines, "\n")
-	})
-	if counted {
-		return updated
 	}
-	return schema.AppendToSection(body, "Evidence", seen+".")
+	return appendEntry(evidence, seen+".")
 }

@@ -2,6 +2,7 @@ package readyepic
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/tickets/schema"
@@ -92,6 +93,49 @@ func Decisions(body string) map[string][]string {
 		}
 	}
 	return out
+}
+
+// UpdateEvidence rewrites the Evidence part of the follow-up at address in body's
+// Follow-ups section: rewrite gets the part's text and returns its new text. It
+// reports false, with body unchanged, when that follow-up has no such part.
+func UpdateEvidence(body, address string, rewrite func(evidence string) string) (string, bool) {
+	found := false
+	out := schema.UpdateSection(body, followUpsHeading, func(content string) string {
+		lines := strings.Split(content, "\n")
+		start, end := -1, len(lines)
+		fenced, inFrom := false, false
+		for i, line := range lines {
+			if strings.HasPrefix(strings.TrimSpace(line), "```") {
+				fenced = !fenced
+				continue
+			}
+			if fenced {
+				continue
+			}
+			switch {
+			case strings.HasPrefix(line, fromPrefix):
+				if start >= 0 {
+					end = i
+				}
+				inFrom = strings.TrimSpace(strings.TrimPrefix(line, fromPrefix)) == address
+			case inFrom && start < 0 && strings.TrimSpace(line) == evidenceHeading:
+				start = i + 1
+			}
+			if end < len(lines) {
+				break
+			}
+		}
+		if start < 0 {
+			return content
+		}
+		found = true
+		text := rewrite(strings.TrimSpace(strings.Join(lines[start:end], "\n")))
+		out := append(slices.Clone(lines[:start]), "")
+		out = append(out, strings.Split(strings.TrimSpace(text), "\n")...)
+		out = append(out, "")
+		return strings.Join(append(out, lines[end:]...), "\n")
+	})
+	return out, found
 }
 
 // sectionLines are the lines outside code fences, where a heading can start.

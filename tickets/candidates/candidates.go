@@ -5,6 +5,7 @@ package candidates
 import (
 	"slices"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -29,6 +30,9 @@ type Candidate struct {
 	// NotePath is the file a "seen again" note on this row goes in: the batch
 	// ticket's for a follow-up inside it, else Ticket's.
 	NotePath string
+	// Origin is the follow-up an unbuilt ticket's row stands for: its "### From"
+	// part of the ticket takes the note. Zero for any other row.
+	Origin tickets.Address
 }
 
 // Unbuilt reports whether the code of e's ticket t is still to reach trunk. A
@@ -71,6 +75,9 @@ func List(project string, live, archived []tickets.Epic, noGit bool) []Candidate
 				add(KindBacklog, e, t)
 			case len(made) > 0 && Unbuilt(e, t, noGit):
 				add(KindUnbuilt, e, t)
+				if len(made) == 1 {
+					out[len(out)-1].Origin = made[0]
+				}
 			default:
 				continue
 			}
@@ -81,14 +88,70 @@ func List(project string, live, archived []tickets.Epic, noGit bool) []Candidate
 			for _, orig := range made {
 				if holder, f, ok := archivedFollowUp(all, orig); ok {
 					add(kind, holder, f)
-					out[len(out)-1].NotePath = t.FilePath()
 				} else {
-					out = append(out, Candidate{Kind: kind, Address: orig, Ticket: t, NotePath: t.FilePath()})
+					out = append(out, Candidate{Kind: kind, Address: orig, Ticket: t})
+				}
+				row := &out[len(out)-1]
+				row.NotePath = t.FilePath()
+				if kind == KindUnbuilt {
+					row.Origin = orig
 				}
 			}
 		}
 	}
 	return out
+}
+
+// Made is one promoted follow-up of an unbuilt ticket: the ticket made from it
+// and the closed follow-up itself, which holds the title, Problem and dedupe key.
+type Made struct {
+	Address  tickets.Address // the unbuilt ticket
+	Ticket   tickets.Ticket
+	Origin   tickets.Address // the follow-up's original address
+	FollowUp tickets.Ticket
+}
+
+// MadeFrom lists, for every unbuilt ticket made from follow-ups, one row per
+// promoted follow-up it came from.
+func MadeFrom(project string, live, archived []tickets.Epic, noGit bool) []Made {
+	all := slices.Concat(live, archived)
+	var out []Made
+	for _, e := range all {
+		if e.Name == tickets.FollowUpsEpic || e.Name == tickets.ArchivedFollowUpsEpic {
+			continue
+		}
+		for _, t := range e.Tickets {
+			made := followUpOrigins(t)
+			if len(made) == 0 || !Unbuilt(e, t, noGit) {
+				continue
+			}
+			for _, orig := range made {
+				if _, f, ok := archivedFollowUp(all, orig); ok {
+					out = append(out, Made{
+						Address: tickets.Address{Project: project, Epic: e.Name, ID: t.Identifier},
+						Ticket:  t, Origin: orig, FollowUp: f,
+					})
+				}
+			}
+		}
+	}
+	return out
+}
+
+// MadeIn is MadeFrom for the project at projectDir, read from disk. An
+// unreadable store has none.
+func MadeIn(projectDir string) []Made {
+	project := tickets.ProjectName(projectDir)
+	live, err := tickets.LoadResolved(project, projectDir)
+	if err != nil {
+		return nil
+	}
+	archived, err := tickets.LoadArchived(projectDir)
+	if err != nil {
+		return nil
+	}
+	pf, _ := config.ReadProjectFile(projectDir)
+	return MadeFrom(project, live, archived, pf.Repo == nil || (pf.VCS != nil && *pf.VCS == config.VCSNone))
 }
 
 // followUpOrigins is the follow-ups t was made from.

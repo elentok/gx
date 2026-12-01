@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/brief/basetree"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/candidates"
 )
 
 // maxListedTests keeps the line of copied test files short on a large branch.
@@ -134,6 +135,12 @@ func printKnownFollowUps(w io.Writer, d Deps, dir string, names []string) {
 		if t.MentionsAny(names...) {
 			a := tickets.Address{Project: project, Epic: tickets.FollowUpsEpic, ID: t.Identifier}
 			fmt.Fprintf(w, "known follow-up: %s  %s\n", a, t.Title)
+		}
+	}
+	// A promoted follow-up is closed: its unbuilt ticket carries the known failure.
+	for _, m := range candidates.MadeIn(root) {
+		if m.FollowUp.MentionsAny(names...) {
+			fmt.Fprintf(w, "known follow-up: %s  %s\n", m.Address, m.Ticket.Title)
 		}
 	}
 }
