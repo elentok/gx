@@ -281,7 +281,7 @@ func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, err
 	}
 	text, err := os.ReadFile(want.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		text, err = j.readMoved(addr, want.Title)
+		text, err = readMoved(j, addr, want.Title)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return none.Refuse(wirejudges.ReasonTicketGone, fmt.Sprintf("%s is no longer in the ticket store", addr)), nil
@@ -294,7 +294,7 @@ func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, err
 
 // readMoved reads the ticket now at addr when it still has title, as a closed
 // follow-up's address goes to another ticket. Otherwise it is fs.ErrNotExist.
-func (j *Judges) readMoved(addr tickets.Address, title string) ([]byte, error) {
+func readMoved(j *Judges, addr tickets.Address, title string) ([]byte, error) {
 	loc, err := j.locate(addr)
 	var unresolved *tickets.AddressError
 	switch {

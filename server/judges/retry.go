@@ -102,7 +102,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 		return target, "", err
 	}
 	// An archived judge's record and follow-up still name its earlier address.
-	rec, ok, err := j.firstRecord(append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
+	rec, ok, err := firstRecord(j, append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
 	if err != nil || !ok {
 		return target, unknownJudge(address), err
 	}
@@ -140,7 +140,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 	}, "", nil
 }
 
-func (j *Judges) firstRecord(addresses []string) (record, bool, error) {
+func firstRecord(j *Judges, addresses []string) (record, bool, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	for _, a := range addresses {

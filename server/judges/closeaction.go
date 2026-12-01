@@ -24,12 +24,18 @@ func keptSet(j *Judges, followUp tickets.Address) ([]candidates.Candidate, error
 	if err != nil {
 		return nil, err
 	}
-	return slices.DeleteFunc(rows.all, func(c candidates.Candidate) bool {
-		if c.Address == followUp {
+	seen := map[tickets.Address]bool{}
+	return slices.DeleteFunc(slices.Clone(rows.all), func(c candidates.Candidate) bool {
+		// Each batch that holds a follow-up adds a row for it: one address, one row.
+		if c.Address == followUp || seen[c.Address] {
 			return true
 		}
 		// A follow-up of the same batch has its own row, which stays.
-		return c.Address.Epic != tickets.FollowUpsEpic && tickets.IsOriginal(c.Ticket, followUp)
+		if c.Address.Epic != tickets.FollowUpsEpic && tickets.IsOriginal(c.Ticket, followUp) {
+			return true
+		}
+		seen[c.Address] = true
+		return false
 	}), nil
 }
 

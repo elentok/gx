@@ -48,7 +48,7 @@ func TestPersonClose_EachReasonClosesARunningFollowUpAndItsJudge(t *testing.T) {
 			write(t, store, "later", "01", "backlog-ticket", servertest.TicketOpts{})
 			backlog(t, store, "later")
 			h := holdingJudges(t, store, "01")
-			judge := liveJudge(t, store, h)
+			liveJudge(t, store, h)
 
 			closed, refused, message := closeCall(t, h, followUp("01").String(), c.reason, c.kept, c.note)
 			if refused || closed == "" {
@@ -69,7 +69,9 @@ func TestPersonClose_EachReasonClosesARunningFollowUpAndItsJudge(t *testing.T) {
 			if tk := read(t, paths[0]); strings.Contains(tk, "judge_result") {
 				t.Errorf("archived ticket keeps a judge result: %s", tk)
 			}
-			if reason, failed := failure(t, store, judge); failed {
+			// The close clears the follow-up's judge, so nothing reads the
+			// cancelled judge as a failure.
+			if reason, failed := failure(t, store, currentJudge(t, paths[0])); failed {
 				t.Errorf("failure = %q, want none", reason)
 			}
 		})
@@ -84,7 +86,7 @@ func TestPersonClose_RefusesWhatItCannotCloseAndClosesNothing(t *testing.T) {
 		"a duplicate without an address":      {own, "duplicate", ""},
 		"a duplicate of itself":               {own, "duplicate", own},
 		"a duplicate of a ticket off the set": {own, "duplicate", "proj:nowhere/01"},
-		"a duplicate of a built ticket":       {own, "duplicate", "proj:work/01"},
+		"a duplicate of a built ticket":       {own, "duplicate", "proj:merged/01"},
 		"an unknown reason":                   {own, "later", ""},
 		"a ticket that is not a follow-up":    {"proj:later/01", "fixed", ""},
 	} {
@@ -132,8 +134,9 @@ func TestKeptTickets_ListsWhatADuplicateCanKeep(t *testing.T) {
 	slices.Sort(got)
 	want := []string{
 		"proj:follow-ups-archived/01", // the other follow-up of its batch
-		"proj:follow-ups/01", "proj:follow-ups/04", "proj:follow-ups/06", "proj:follow-ups/07",
+		"proj:follow-ups/01", "proj:follow-ups/03", "proj:follow-ups/04", "proj:follow-ups/06", "proj:follow-ups/07",
 		"proj:later/01",
+		"proj:work/01", // unbuilt, made from follow-ups 02 and 03
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("kept set = %q, want %q", got, want)
