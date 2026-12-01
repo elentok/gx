@@ -1,6 +1,6 @@
 # Judge each follow-up when it is filed, build the ready ones in batches
 
-Source: wayfinder map `gx:optimize-triage`, tickets 01 to 22. Later tickets override earlier ones.
+Source: wayfinder map `gx:optimize-triage`, tickets 01 to 23. Later tickets override earlier ones.
 Terms (Follow-up, Judge, Fix batch, Ready epic, Backlog, One-off) are in `GLOSSARY.md`.
 
 ## Problem Statement
@@ -137,7 +137,7 @@ no worse than today.
   - gx saves the home on the run and keeps it. Cost, chat and usage limits read it from there.
   - A keyring login is not visible in a new home. That judge fails with this reason.
 - gx takes the `codex_tui` namespace, which removes the writing thread tools. A hook refuses the other `codex_tui.*` tools and `send_message_to_user_async`. Its command is a constant `echo` to stderr followed by `exit 2`, with no program that can crash or be missing. `tools.experimental_request_user_input.enabled=false` removes the other question tools.
-- gx tools come from a new gx subcommand that runs as a stdio MCP server, one per judge, outside the agent's sandbox. gx binds the judge and its follow-up through its arguments. It saves nothing itself and forwards each call to the server. It offers `submit_result`, `open_ticket` and a read-only `git_history`.
+- gx tools come from a new gx subcommand that runs as a stdio MCP server, one per judge, outside the agent's sandbox. gx binds the judge and its follow-up through its arguments. It saves nothing itself and forwards each call to the server. It offers a read-only `read_assignment`, `submit_result`, `open_ticket` and a read-only `git_history`.
 - The harness holds the prompt until the gx tools are ready. gx never waits a fixed time.
   - Claude: a `UserPromptSubmit` hook calls a hidden `gx_ready` tool of the gx MCP server and blocks the prompt when it fails. The server answers it only after it has listed its tools. A judge needs Claude Code 2.1.328 or later.
   - Codex: the gx server is required, and the prompt travels in the launch arguments.
@@ -146,7 +146,10 @@ no worse than today.
 
 ### What the judge receives and returns
 
-- The prompt holds one shared ticket writing rules file, the short sizing guide, the follow-up as filed, the Backlog names, and the titles of older open follow-ups, unbuilt tickets and open Backlog tickets. The titles include every follow-up inside a Fix batch. The Judge can open any of them. A new judge also gets the person's answer or note, or the "Reopen" note.
+- The first prompt holds only gx's own fixed text: one shared ticket writing rules file and the short sizing guide. A test fails if that text holds a `$name` or `@path` mention, because Codex loads a skill from the first and Claude attaches a file for the second. Any later message that gx types into a judge is fixed text too.
+- The Judge reads its assignment through `read_assignment`, for Claude and Codex alike: the follow-up as filed, the Backlog names, and the titles of older open follow-ups, unbuilt tickets and open Backlog tickets. The titles include every follow-up inside a Fix batch. The Judge can open any of them. A new judge also gets the person's answer or note, or the "Reopen" note. Neither harness expands mentions in a tool result, so the text arrives unchanged.
+- gx splits the assignment into parts of at most 40,000 bytes. Each result says how many parts there are. Nothing is dropped.
+- gx launches a Codex judge with `tool_output_token_limit=10000`, so a server model list cannot cut a part and other tool results keep today's bundled limit.
 - `gx-to-tickets` links to the same ticket writing rules and sizing guide. Its ticket splitting rules and the multiplier for spec tickets do not change.
 - The rules, in order: close as fixed, obsolete or duplicate. Otherwise Backlog, for an open trade-off, a needed investigation or two or more questions. Otherwise a ready ticket with one question. Otherwise a ready ticket.
 - A Judge that cannot tell whether a problem still exists treats it as still there.
@@ -154,6 +157,7 @@ no worse than today.
 - It asks only when the answer changes something the person sees, a contract (UI, CLI, config key, skill rule), is costly to undo, or chooses between gx doing something automatically and doing it only when the person starts it.
 - A duplicate of a Backlog ticket with no Design yet is closed with a "seen again" note on that ticket. A "seen again" note goes under `## Evidence`.
 - A ready result carries the ticket body, a plain size estimate, the files it concerns and, when it applies, the older ready ticket with the same cause. A ticket body has the sections What to build, Test seams, Where to look and Acceptance criteria.
+- gx refuses a submit until the Judge has read every part of its assignment.
 - gx checks every submit: the result rules and, for tickets, the same publish and claim checks as `gx tickets publish`, against the commit the Judge read. A refusal returns its reasons to the same session. A refusal is not a failure.
 - The question limit is per follow-up. After one question, no later judge may ask. A judge started by "Reopen" may not close. gx refuses a submit that breaks either rule.
 - A Backlog result carries `grilling` or `research`, the closest Backlog and the open questions. The Judge never creates a Backlog. When the project has none, gx creates one default Backlog at the first need.
@@ -282,7 +286,7 @@ Limits, settings and launch (stories 4 to 11)
 
 - `gx server settings --json`: holds the judge limit with default 2, both batch limits with 4 and 77K, and a judge model and effort per harness with the worker model and medium.
 - On `run` with held judges: five follow-ups give two running judges; `gx server settings-set --set KEY=3` on the judge limit gives three; a project limit of 1 holds that project at one; a One-off limit of 1 does not lower the judge count; a queued ticket starts after the waiting judges.
-- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Claude they pin the ready hook, the plugin deny patterns and the removed `CLAUDE_CODE_PLUGIN_DIRS`. For Codex they pin the read-only profile, the network off, the denied temp folders, the required gx server, plugins and apps off, `AGENTS.md` off, the untrusted canonical checkout, a home per judge with symlinked login files and no `CODEX_SQLITE_HOME`, the refuse hook and the question tool setting. Go tests with the fake Codex: gx answers `Folder access` for a judge and never `Trust this folder?`; a judge with no login file fails with the keyring reason; its cost is read from its own home. A test with the fake judge fails a start that never becomes ready, and a headless start that becomes ready after 30 seconds is not reported as undelivered.
+- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Claude they pin the ready hook, the plugin deny patterns and the removed `CLAUDE_CODE_PLUGIN_DIRS`. For Codex they pin the read-only profile, the network off, the denied temp folders, the required gx server, plugins and apps off, `AGENTS.md` off, the untrusted canonical checkout, a home per judge with symlinked login files and no `CODEX_SQLITE_HOME`, the refuse hook and the question tool setting. Go tests with the fake Codex: gx answers `Folder access` for a judge and never `Trust this folder?`; a judge with no login file fails with the keyring reason; its cost is read from its own home. Go tests for both harnesses: the fixed prompt text holds no `$name` or `@path` mention and no follow-up text; `read_assignment` returns a large assignment whole in parts of at most 40,000 bytes; a submit before every part is read is refused; Codex gets the tool output limit. A test with the fake judge fails a start that never becomes ready, and a headless start that becomes ready after 30 seconds is not reported as undelivered.
 - `gx tickets show <follow-up>` after a result: shows the commit read. For `notes` it shows none, and its judge saved a result.
 - Run: settings flows 200 and 201 with the new keys.
 
@@ -404,9 +408,11 @@ Sample text in the mock differs from live text in two places. Batch titles follo
 - A Judge cannot read logs or files outside its checkout, apart from tickets it opens.
 - The 5-minute cache saves money at list price. The allowance saving is unproven, between zero and about 10%.
 - Claude's tool list also holds the built-in `EndConversation`, which cannot be removed.
+- Reading the assignment through a tool costs each judge at least one more model request, and one more per extra part. The cost is not measured.
+- A person who types `$name` into a judge session loads that skill. A Codex upgrade could scan tool results too, so rerun the `channel` probe group of ticket 23 after one.
 - Not proven for a Codex judge: a real token refresh through the linked login (proven only against a fake token server), and the keyring case (read in Codex's code). A refuse hook that times out lets the call through.
 - At the first start after the upgrade, gx judges every open follow-up in every project. The `gx` project alone held 34 on November 30, about $13 (estimate).
-- Starting points for the implementer: the draft judge rules in `docs/research/optimize-triage-13/judge-rules.md`, the compact sizing guide in the prompt of `docs/research/optimize-triage-04/bench.py`, the launch flags in `docs/research/optimize-triage-09-worker-command.md` on branch `research/optimize-triage-worker-command`, the ready signal and plugin flags in `docs/research/optimize-triage-21-judge-launch.md` on branch `research/optimize-triage-judge-launch`, the untrusted-checkout, headless runner and real-account findings in `docs/research/optimize-triage-22-judge-launch-gaps.md` on branch `research/optimize-triage-judge-launch-gaps`, the cache variables on branch `research/optimize-triage-worker-cache`, the lean launch on branch `prototype/optimize-triage-startup-cost`, and the web prototype on branch `prototype/optimize-triage-judge-web`.
+- Starting points for the implementer: the draft judge rules in `docs/research/optimize-triage-13/judge-rules.md`, the compact sizing guide in the prompt of `docs/research/optimize-triage-04/bench.py`, the launch flags in `docs/research/optimize-triage-09-worker-command.md` on branch `research/optimize-triage-worker-command`, the ready signal and plugin flags in `docs/research/optimize-triage-21-judge-launch.md` on branch `research/optimize-triage-judge-launch`, the untrusted-checkout, headless runner and real-account findings in `docs/research/optimize-triage-22-judge-launch-gaps.md` on branch `research/optimize-triage-judge-launch-gaps`, the skill loading and tool result limits in `docs/research/optimize-triage-23-judge-skill-loading.md` on branch `research/optimize-triage-judge-skill-loading`, the cache variables on branch `research/optimize-triage-worker-cache`, the lean launch on branch `prototype/optimize-triage-startup-cost`, and the web prototype on branch `prototype/optimize-triage-judge-web`.
 - Record the judge design in an ADR.
 
 ## Self-decided design questions
