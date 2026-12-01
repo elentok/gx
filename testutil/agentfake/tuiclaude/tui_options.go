@@ -18,6 +18,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 	"github.com/elentok/gx/testutil/agentfake/claudesettings"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 )
 
 // outageTurns parses TUIClassifierOutageEnv: a count of failing turns, 0 when unset or bad.
@@ -50,7 +51,9 @@ func TUIClaude() {
 type tuiOptions struct {
 	sessionID string
 	// prompt is the positional argument, "" once it has been submitted.
-	prompt    string
+	prompt string
+	// judge is the gx_judge server of --mcp-config, nil outside a Judge's launch.
+	judge     *judgeplay.Server
 	trust     bool
 	dropKey   bool
 	noPidFile bool
@@ -152,7 +155,8 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 	for _, name := range []string{"restricted", "disable-slash-commands", "strict-mcp-config"} {
 		fs.Bool(name, false, "")
 	}
-	for _, name := range []string{"tools", "mcp-config", "allowedTools"} {
+	mcpConfig := fs.String("mcp-config", "", "")
+	for _, name := range []string{"tools", "allowedTools"} {
 		fs.String(name, "", "")
 	}
 	if err := fs.Parse(args); err != nil {
@@ -198,6 +202,7 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 		classifierOutage:      outageTurns(os.Getenv(TUIClassifierOutageEnv)),
 		sessionID:             *sessionID,
 		prompt:                prompt,
+		judge:                 judgeServer(*mcpConfig),
 		trust:                 os.Getenv(TUITrustEnv) == "1" || fileExists(os.Getenv(TUITrustFileEnv)),
 		dropKey:               os.Getenv(TUITrustDropKeyEnv) == "1",
 		noPidFile:             os.Getenv(TUINoPidFileEnv) == "1",

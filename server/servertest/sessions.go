@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/judgemcp"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -97,6 +99,11 @@ func requireSessionProcesses() {
 func RunSessionProcesses() {
 	sessionProcessesRan.Store(true)
 	agentfake.RegisterHarness()
+	// First: a fake Judge starts this binary as its MCP server, and that child
+	// inherits the program markers checked below.
+	if len(os.Args) > 1 && os.Args[1] == judgeMCPArg {
+		runJudgeMCP(os.Args[2:])
+	}
 	if len(os.Args) > 1 && os.Args[1] == holderArg {
 		if pid, err := strconv.Atoi(os.Getenv(TestPidEnv)); err == nil {
 			go exitWithTest(pid)
@@ -117,6 +124,23 @@ func RunSessionProcesses() {
 	if os.Getenv(agentfake.CodexEnv) == "1" {
 		codex.TUICodex()
 	}
+}
+
+// judgeMCPArg is the `gx judge-mcp` subcommand a Judge's launch runs.
+const judgeMCPArg = "judge-mcp"
+
+// runJudgeMCP serves a Judge's gx tools as `gx judge-mcp` does, and exits.
+func runJudgeMCP(args []string) {
+	cmd := judgemcp.New(judgemcp.Deps{Env: cmdbase.Env{
+		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr,
+		Env: os.Environ(), Getenv: os.Getenv,
+	}})
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	os.Exit(0)
 }
 
 // exitWithTest ends the holder once the test process pid is gone. The

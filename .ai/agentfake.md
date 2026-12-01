@@ -60,6 +60,21 @@ only the actions in `(*codexFake).control` (`codex.go`) and fails on any other. 
   (`agentfake.CodexApprovalFooter`). An empty command draws a dialog gx cannot read.
 - `servertest.FakeCodexDir(t)`: builds the binary once per package.
 
+## Fake judge (Claude)
+
+The TUI fake plays a `judge` launch with no model when `.agentfake-worker.json` has a `judge` key
+(`judgeplay.Config`), committed in the project repo. Without the key, a judge launch stays a plain
+prompt.
+
+- `judge.scripts` maps a judge or follow-up address to a `judgeplay.Script`.
+- The launch prompt starts the `gx_judge` server of `--mcp-config`, calls `gx_ready`, reads every
+  assignment part, then sends each of `results` to `submit_result` until one is accepted.
+- `record` (absolute path) gets one `judgeplay.Event` per line; the last line of a play is `end`.
+  An error goes to the fake's stderr, so read the holder screen when a play stops short.
+- The server under test is the test binary: `servertest.RunSessionProcesses` serves `judge-mcp`.
+- Set `server.Config.ClaudeVersion`, or the server runs the `claude` on `PATH`. Example:
+  `server/sched/judgeplay_test.go`.
+
 ## A wait timed out
 
 `servertest.WaitForSession`, `WaitSessionState` and `WaitForScreen` print the holder screen in the
