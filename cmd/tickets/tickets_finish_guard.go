@@ -174,8 +174,10 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	var found []tickets.Ticket
 	for _, a := range addrs {
 		_, t, err := ticketref.FindTicket(dirs, cwd, a)
-		if ae := (*tickets.AddressError)(nil); errors.As(err, &ae) && ae.Code == tickets.CodeAmbiguousOriginal {
-			// A promoted follow-up whose ticket is done but unmerged: both finished.
+		ae := (*tickets.AddressError)(nil)
+		// A promoted follow-up resolves to its unbuilt ticket, which has no Problem
+		// section, or is ambiguous when that ticket is done but unmerged.
+		if (errors.As(err, &ae) && ae.Code == tickets.CodeAmbiguousOriginal) || (err == nil && filepath.Base(filepath.Dir(filepath.Dir(t.FilePath()))) != tickets.FollowUpsEpic) {
 			if f, ok := promotedFollowUp(filepath.Dir(epicDir), a); ok {
 				t, err = f, nil
 			}

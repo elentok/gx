@@ -136,6 +136,25 @@ func TestBrief_BasePrintsOpenFollowUps(t *testing.T) {
 	}
 }
 
+func TestBrief_BasePrintsReadyTicketOfPromotedFollowUp(t *testing.T) {
+	t.Parallel()
+	repo, _ := baseRepo(t, stableTest)
+	project := cmdtest.AddProject(t, cmdtest.IsolateTicketStore(t), "mine", repo)
+	for _, epic := range []string{"follow-ups-archived", "ready"} {
+		testutil.EnsureEpicTicketMD(t, filepath.Join(project, epic))
+	}
+	testutil.WriteFile(t, project, "follow-ups-archived/issues/10-x.md",
+		"---\nid: \"10\"\nstatus: cancelled\ntype: research\noriginal_address: [\"mine:follow-ups/10\"]\n---\n\n# 10 — Flaky one\n\n## Problem\n\nTestStable flakes.\n\n## Resolution\n\n- reason: promoted\n")
+	testutil.WriteFile(t, project, "ready/issues/01-fix.md",
+		"---\nid: \"01\"\nstatus: open\ntype: implement\noriginal_address: [\"mine:follow-ups/10\"]\n---\n\n# Fix the flake\n")
+
+	out, code := runBriefCmd(t, repo, "go-test", "--base", "main", "-run", "^TestStable$", "./sub")
+	const hit = "known follow-up: mine:ready/01  Fix the flake\n"
+	if code != 0 || !strings.HasPrefix(out, hit) {
+		t.Errorf("exit = %d, want the ready ticket first in:\n%s", code, out)
+	}
+}
+
 func TestBrief_BaseRepeatUsesOneWorktree(t *testing.T) {
 	t.Parallel()
 	seen := filepath.Join(t.TempDir(), "dirs")
