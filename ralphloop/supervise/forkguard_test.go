@@ -281,30 +281,84 @@ func TestWaitForFinish_ForkGuard_DefersWhileBackgroundTaskLive(t *testing.T) {
 
 func TestWaitForFinish_ForkGuard_PausesWhenTaskOutlastsHoldCap(t *testing.T) {
 	t.Setenv(BackgroundTaskHoldCapEnv, "1m")
-	r := fakes.BoundGiveUpRunner(func(n int) bool { return n <= 5 })
+	for _, tc := range []struct {
+		name string
+		// secondFrom is the first poll that sees bg-2 in place of bg-1.
+		secondFrom, wantPolls int
+		wantTask              string
+	}{
+		// Deferred from the first poll, so the third one is a full minute later.
+		{"one task", 100, 3, "bg-1"},
+		// bg-1 ends with no poll seeing no task, and bg-2 gets its own minute.
+		{"a later task starts its own deferral", 2, 4, "bg-2"},
+	} {
+		r := fakes.BoundGiveUpRunner(func(n int) bool { return n <= 5 })
+		start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+		got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+			constOccupancy(verifyCapTestZone+1),
+			func(d *deps.Deps) {
+				d.Now = func() time.Time { return start.Add(time.Duration(r.FinishPolls) * 30 * time.Second) }
+				d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
+					id := "bg-1"
+					if r.FinishPolls >= tc.secondFrom {
+						id = "bg-2"
+					}
+					return transcript.BackgroundTaskReading{Markers: []transcript.BackgroundTaskMarker{{TaskID: id, Status: transcript.BackgroundTaskOutstandingFresh}}}, nil
+				}
+			})
+		var paused *BlockedPausedError
+		if !errors.As(got.Err, &paused) || !strings.Contains(paused.Reason, "background task "+tc.wantTask) {
+			t.Fatalf("%s: WaitForFinish() = %v, want a pause naming %s", tc.name, got.Err, tc.wantTask)
+		}
+		if r.FinishPolls != tc.wantPolls || r.Interrupts != 0 || len(r.Prompts("iter-19")) != 0 {
+			t.Errorf("%s: polls=%d interrupts=%d prompts=%q, want a pause at poll %d and no stop", tc.name, r.FinishPolls, r.Interrupts, r.Prompts("iter-19"), tc.wantPolls)
+		}
+		evs, _, err := runlog.ReadEvents(got.ScratchDir, "epic")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.ContainsFunc(evs, func(ev runlog.Event) bool {
+			return ev.Type == string(events.Paused) && ev.Kind == string(events.BackgroundTaskGate)
+		}) {
+			t.Errorf("%s: events = %+v, want a background-task-gate pause", tc.name, evs)
+		}
+	}
+}
+
+func TestWaitForFinish_ForkGuard_PauseInAWokenTurnReleasesEveryHeldTask(t *testing.T) {
+	t.Parallel()
+	reads := 0
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	got := runCapWait(t, r, fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
-		constOccupancy(verifyCapTestZone+1),
-		backgroundTaskWhile(func() bool { return true }),
+	got := runCapWait(t, fakes.BoundGiveUpRunner(nil), fixture.EpicScratchDir(t, "epic"), "implement", agent.AgentClaude, verifyCapTestZone,
+		constOccupancy(forkGuardTestAbove),
 		func(d *deps.Deps) {
-			d.Now = func() time.Time { return start.Add(time.Duration(r.FinishPolls) * 30 * time.Second) }
+			// Each read is a whole cap later, so the second woken tick pauses.
+			d.Now = func() time.Time { return start.Add(time.Duration(reads) * BackgroundTaskHoldCap) }
+			d.ReadBackgroundTasks = func(string, string) (transcript.BackgroundTaskReading, error) {
+				reads++
+				return transcript.BackgroundTaskReading{AwaitingTurnEnd: true, Markers: []transcript.BackgroundTaskMarker{
+					{TaskID: "bg-1", Status: transcript.BackgroundTaskOutstandingFresh},
+					{TaskID: "bg-2", Status: transcript.BackgroundTaskOutstandingFresh},
+				}}, nil
+			}
 		})
 	var paused *BlockedPausedError
-	if !errors.As(got.Err, &paused) || !strings.Contains(paused.Reason, "background task bg-1") {
-		t.Fatalf("WaitForFinish() = %v, want a pause naming bg-1", got.Err)
-	}
-	// Deferred from the first poll, so the third one is a full minute later.
-	if r.FinishPolls != 3 || r.Interrupts != 0 || len(r.Prompts("iter-19")) != 0 {
-		t.Errorf("polls=%d interrupts=%d prompts=%q, want a pause at poll 3 and no stop", r.FinishPolls, r.Interrupts, r.Prompts("iter-19"))
+	if !errors.As(got.Err, &paused) {
+		t.Fatalf("WaitForFinish() = %v, want a pause", got.Err)
 	}
 	evs, _, err := runlog.ReadEvents(got.ScratchDir, "epic")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(evs, func(ev runlog.Event) bool {
-		return ev.Type == string(events.Paused) && ev.Kind == string(events.BackgroundTaskGate)
-	}) {
-		t.Errorf("events = %+v, want a background-task-gate pause", evs)
+	var released []string
+	for _, ev := range evs {
+		if ev.Type == string(events.BackgroundTaskGateReleased) {
+			released = append(released, ev.TaskID)
+		}
+	}
+	slices.Sort(released)
+	if want := []string{"bg-1", "bg-2"}; !slices.Equal(released, want) {
+		t.Errorf("released tasks = %q, want %q", released, want)
 	}
 }
 

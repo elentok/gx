@@ -44,6 +44,9 @@ type ContextCapState struct {
 	// deferredSince is when a live background task first held the stop back, or
 	// zero while nothing does.
 	deferredSince time.Time
+	// deferredTask is the task deferredSince belongs to. No tick runs while an
+	// ended turn is held, so one task can give way to another unobserved.
+	deferredTask string
 }
 
 // ContextCap interrupts a verify or implement session once, when its context
@@ -147,8 +150,8 @@ func (c *ContextCap) deferForTask(d deps.Deps, p LaunchParams, sessionID string)
 		return false, nil
 	}
 	now := clockNow(d)
-	if c.state.deferredSince.IsZero() {
-		c.state.deferredSince = now
+	if c.state.deferredSince.IsZero() || task.TaskID != c.state.deferredTask {
+		c.state.deferredSince, c.state.deferredTask = now, task.TaskID
 	}
 	if now.Sub(c.state.deferredSince) < holdCap() {
 		return true, nil
