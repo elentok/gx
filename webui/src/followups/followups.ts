@@ -142,7 +142,8 @@ export function metaLine(item: Item, now: number): string {
 
 /** The state chip's text and tone. */
 export function chipOf(item: Item): { label: string; tone: Tone } {
-  if (item.group === "results") return { label: outcomeLabel(item.result.outcome), tone: "muted" }
+  if (item.group === "results")
+    return { label: OUTCOME_PHRASES[item.result.outcome], tone: "muted" }
   const g = GROUPS.find((x) => x.key === item.group)!
   return { label: g.label, tone: g.tone }
 }

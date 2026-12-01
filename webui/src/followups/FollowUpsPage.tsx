@@ -1,10 +1,11 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactNode } from "react"
 import { useSearchParams } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import {
   FollowUpDefaultLimit,
   type FollowUpList,
+  type FollowUpResult,
   type FollowUpRow,
 } from "../generated/followuplist"
 import { ticketHref } from "../hrefs"
@@ -22,6 +23,14 @@ import type { Tone } from "../ui/tone"
 import { useFetched } from "../useFetched"
 import { useFetchedReady } from "../useReady"
 import { useWide } from "../useWide"
+import { refusalText, useWrite } from "../useWrite"
+import {
+  postAnswerFollowUp,
+  postReopenFollowUp,
+  postRetryFollowUp,
+  type FollowUpWrites,
+} from "./followUpWrites"
+import { ReopenDialog } from "./ReopenDialog"
 import {
   chipOf,
   fetchFollowUps,
@@ -124,51 +133,127 @@ const cardOf = (row: FollowUpRow): QuestionCard => {
 }
 
 // Keyed by the address, so each follow-up keeps its own pick and note while it is selected.
-function AskingDetail({ row }: { row: FollowUpRow }) {
+function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
   const [answer, setAnswer] = useState<Answer>({})
+  const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
   if (!row.question) return null
+  const card = cardOf(row)
+  const picked = card.options?.find((o) => o.id === answer.choice)
+  const failure = refusal ? refusalText(refusal) : error
+  const send = () =>
+    picked &&
+    void run(
+      () =>
+        (ctx.writes.answer ?? postAnswerFollowUp)({
+          address: row.address,
+          choice: picked.label,
+          note: answer.note ?? "",
+        }),
+      { onDone: ctx.refetch },
+    )
   return (
     <>
-      <Question
-        card={cardOf(row)}
-        answer={answer}
-        onChange={setAnswer}
-        onPicked={() => {}}
-        mode="notes"
-      />
+      <Question card={card} answer={answer} onChange={setAnswer} onPicked={() => {}} mode="notes" />
+      {failure && (
+        <Text role="alert" fontSize="sm" color="tone.paused.fg">
+          {failure}
+        </Text>
+      )}
       <Box display="flex" alignItems="center" justifyContent="space-between" gap="3">
         <Text fontSize="sm" color="text.dim">
           A note, or an answer other than the recommended one, starts a new judge.
         </Text>
-        <Button tone="waiting" size="sm" disabled flexShrink="0">
+        <Button
+          tone="waiting"
+          size="sm"
+          disabled={!picked || pending}
+          onClick={send}
+          flexShrink="0"
+        >
           Send answer
         </Button>
       </Box>
-      <OpenFollowUp address={row.address} />
+      <Actions>
+        <OpenFollowUp address={row.address} />
+      </Actions>
     </>
   )
 }
 
-const OpenFollowUp = ({ address }: { address: string }) => (
-  <Box>
-    <chakra.a
-      href={ticketHref(address)}
-      display="inline-flex"
-      alignItems="center"
-      h="32px"
-      px="3"
-      borderRadius="control"
-      fontSize="sm"
-      fontWeight="600"
-      color="text.muted"
-      _hover={{ bg: "tone.muted.bg" }}
-    >
-      Open follow-up
-    </chakra.a>
+const Actions = ({ children }: { children: ReactNode }) => (
+  <Box display="flex" alignItems="center" gap="2">
+    {children}
   </Box>
 )
 
-function Links({ item }: { item: Item }) {
+const OpenFollowUp = ({ address }: { address: string }) => (
+  <chakra.a
+    href={ticketHref(address)}
+    display="inline-flex"
+    alignItems="center"
+    h="32px"
+    px="3"
+    borderRadius="control"
+    fontSize="sm"
+    fontWeight="600"
+    color="text.muted"
+    _hover={{ bg: "tone.muted.bg" }}
+  >
+    Open follow-up
+  </chakra.a>
+)
+
+function RetryFollowUp({ address, ctx }: { address: string; ctx: Ctx }) {
+  const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
+  const failure = refusal ? refusalText(refusal) : error
+  return (
+    <>
+      <Button
+        emphasis="secondary"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          void run(() => (ctx.writes.retry ?? postRetryFollowUp)({ address }), {
+            onDone: ctx.refetch,
+          })
+        }
+      >
+        Retry
+      </Button>
+      {failure && (
+        <Text role="alert" fontSize="sm" color="tone.paused.fg">
+          {failure}
+        </Text>
+      )}
+    </>
+  )
+}
+
+function ReopenFollowUp({ result, ctx }: { result: FollowUpResult; ctx: Ctx }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button emphasis="secondary" size="sm" onClick={() => setOpen(true)}>
+        Reopen
+      </Button>
+      {open && (
+        <ReopenDialog
+          address={result.address}
+          title={result.title}
+          post={ctx.writes.reopen ?? postReopenFollowUp}
+          onClose={() => setOpen(false)}
+          onDone={(res) => {
+            setOpen(false)
+            if (res.reopened) ctx.open(res.reopened)
+            ctx.refetch()
+          }}
+        />
+      )}
+    </>
+  )
+}
+
+function Links({ item, ctx }: { item: Item; ctx: Ctx }) {
   if (item.group === "results") {
     const r = item.result
     return (
@@ -185,19 +270,20 @@ function Links({ item }: { item: Item }) {
             decided by agent
           </Text>
         )}
-        {!r.ticket && r.detail && (
-          <Text fontSize="md" color="text.muted">
-            {r.detail}
-          </Text>
+        {!r.ticket && r.detail && <Text fontSize="16px">{r.detail}</Text>}
+        {(!r.ticket || r.reopenable) && (
+          <Actions>
+            {r.reopenable && <ReopenFollowUp key={r.address} result={r} ctx={ctx} />}
+            {!r.ticket && <OpenFollowUp address={r.address} />}
+          </Actions>
         )}
-        {!r.ticket && <OpenFollowUp address={r.address} />}
       </>
     )
   }
   const { row } = item
   return (
     <>
-      {item.group === "asking" && <AskingDetail key={row.address} row={row} />}
+      {item.group === "asking" && <AskingDetail key={row.address} row={row} ctx={ctx} />}
       {item.group === "failed" && row.reason && (
         <Text fontSize="md" color="tone.paused.fg">
           {row.reason}
@@ -215,12 +301,19 @@ function Links({ item }: { item: Item }) {
           Waits for {row.waiting_on.join(", ")}
         </Text>
       )}
-      {item.group !== "asking" && <OpenFollowUp address={row.address} />}
+      {item.group !== "asking" && (
+        <Actions>
+          {item.group === "failed" && (
+            <RetryFollowUp key={row.address} address={row.address} ctx={ctx} />
+          )}
+          <OpenFollowUp address={row.address} />
+        </Actions>
+      )}
     </>
   )
 }
 
-function Detail({ item, now }: { item: Item; now: number }) {
+function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
   const chip = chipOf(item)
   const title = (item.group === "results" ? item.result : item.row).title
   return (
@@ -252,12 +345,26 @@ function Detail({ item, now }: { item: Item; now: number }) {
       {item.group !== "results" && item.row.problem && (
         <Text color="text.muted">{item.row.problem}</Text>
       )}
-      <Links item={item} />
+      <Links item={item} ctx={ctx} />
     </Box>
   )
 }
 
-export function FollowUpsPage({ fetchList = fetchFollowUps }: { fetchList?: FetchFollowUps }) {
+/** What the detail's actions need from the page. */
+interface Ctx {
+  writes: FollowUpWrites
+  refetch: () => void
+  /** Selects an address, such as a reopened follow-up's new one. */
+  open: (address: string) => void
+}
+
+export function FollowUpsPage({
+  fetchList = fetchFollowUps,
+  writes = {},
+}: {
+  fetchList?: FetchFollowUps
+  writes?: FollowUpWrites
+}) {
   const conn = useConnectionContext()
   const wide = useWide()
   // Read for its tick, which moves the times on.
@@ -374,7 +481,7 @@ export function FollowUpsPage({ fetchList = fetchFollowUps }: { fetchList?: Fetc
               </Box>
             ))}
           </Box>
-          <Detail item={selected} now={now} />
+          <Detail item={selected} now={now} ctx={{ writes, refetch: retry, open: select }} />
         </Box>
       )}
     </DetailPage>

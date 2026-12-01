@@ -41,6 +41,7 @@ import type {
   PostSwitch,
 } from "./schedules/schedules"
 import type { FetchBacklog, PostFinishMove, PostStartDesign } from "./backlog/backlog"
+import type { PostFollowUp } from "./followups/followUpWrites"
 import type { FetchFollowUps } from "./followups/followups"
 import type { FetchOneOffs } from "./oneoffs/oneoffs"
 import type { FetchInitiative, FetchInitiatives } from "./initiatives/initiatives"
@@ -304,6 +305,9 @@ export interface RouteFetchers {
   backlog?: FetchBacklog
   oneOffs?: FetchOneOffs
   followUps?: FetchFollowUps
+  answerFollowUp?: PostFollowUp
+  retryFollowUp?: PostFollowUp
+  reopenFollowUp?: PostFollowUp
   initiatives?: FetchInitiatives
   initiative?: FetchInitiative
   startDesign?: PostStartDesign
@@ -429,7 +433,19 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       ),
     },
     { path: "/one-offs", element: <OneOffsPage fetchList={fetchers.oneOffs} /> },
-    { path: "/follow-ups", element: <FollowUpsPage fetchList={fetchers.followUps} /> },
+    {
+      path: "/follow-ups",
+      element: (
+        <FollowUpsPage
+          fetchList={fetchers.followUps}
+          writes={{
+            answer: fetchers.answerFollowUp,
+            retry: fetchers.retryFollowUp,
+            reopen: fetchers.reopenFollowUp,
+          }}
+        />
+      ),
+    },
     { path: "/initiatives", element: <InitiativesPage fetchList={fetchers.initiatives} /> },
     // An Initiative's address holds a colon (project:slug), so it arrives as the splat.
     { path: "/initiatives/*", element: <InitiativePage fetchDetail={fetchers.initiative} /> },

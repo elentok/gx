@@ -5,6 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { FollowUpList, FollowUpResult, FollowUpRow } from "../generated/followuplist"
 import { renderThemed } from "../ui/render"
+import type { QueueResult } from "../generated/server"
+import type { FollowUpWrites } from "./followUpWrites"
 import { FollowUpsPage } from "./FollowUpsPage"
 import { headerLine, type FetchFollowUps } from "./followups"
 
@@ -83,11 +85,11 @@ function UrlProbe() {
   return <output data-testid="url" data-query={search} />
 }
 
-function renderPage(fetchList: FetchFollowUps, url = "/follow-ups") {
+function renderPage(fetchList: FetchFollowUps, url = "/follow-ups", writes: FollowUpWrites = {}) {
   renderThemed(
     <MemoryRouter initialEntries={[url]}>
       <ConnectionContext.Provider value={fakeConnection()}>
-        <FollowUpsPage fetchList={fetchList} />
+        <FollowUpsPage fetchList={fetchList} writes={writes} />
         <UrlProbe />
       </ConnectionContext.Provider>
     </MemoryRouter>,
@@ -289,4 +291,167 @@ test("a failed load shows a message and Retry loads again", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }))
   await advance(0)
   expect(rowOf("Follow-up 1")).toBeTruthy()
+})
+
+const sendButton = () =>
+  within(detail()).getByRole<HTMLButtonElement>("button", { name: "Send answer" })
+const post = (res: QueueResult = {}) =>
+  vi.fn<NonNullable<FollowUpWrites["answer"]>>(async () => res)
+const pick = (option: string) =>
+  fireEvent.click(within(detail()).getByRole("button", { name: option }))
+const typeNote = (text: string) => {
+  fireEvent.click(within(detail()).getByRole("button", { name: "Note on question 1" }))
+  fireEvent.change(within(detail()).getByPlaceholderText("Note on this question"), {
+    target: { value: text },
+  })
+}
+
+test("Send answer posts the picked option's text and the note, and the list refetches", async () => {
+  const answer = post()
+  const fetchList = vi.fn<FetchFollowUps>(async () => everything())
+  renderPage(fetchList, "/follow-ups", { answer })
+  await advance(0)
+
+  expect(sendButton().disabled).toBe(true)
+  pick("No")
+  expect(sendButton().disabled).toBe(false)
+  typeNote("Later, please")
+  fireEvent.click(sendButton())
+  await advance(0)
+
+  expect(answer).toHaveBeenCalledWith({
+    address: "gx:follow-ups/1",
+    choice: "No",
+    note: "Later, please",
+  })
+  expect(fetchList).toHaveBeenCalledTimes(2)
+})
+
+test("a note on the recommended option is sent too", async () => {
+  const answer = post()
+  renderPage(async () => everything(), "/follow-ups", { answer })
+  await advance(0)
+
+  pick("Yes")
+  typeNote("Check the docs")
+  fireEvent.click(sendButton())
+  await advance(0)
+
+  expect(answer).toHaveBeenCalledWith({
+    address: "gx:follow-ups/1",
+    choice: "Yes",
+    note: "Check the docs",
+  })
+})
+
+test("a refused answer shows its reason and keeps the pick and the note", async () => {
+  const answer = vi.fn(async () => ({ refused: true, message: "It is not waiting for an answer" }))
+  renderPage(async () => everything(), "/follow-ups", { answer })
+  await advance(0)
+
+  pick("No")
+  typeNote("Keep me")
+  fireEvent.click(sendButton())
+  await advance(0)
+
+  expect(within(detail()).getByText("It is not waiting for an answer")).toBeTruthy()
+  expect(
+    within(detail()).getByPlaceholderText<HTMLTextAreaElement>("Note on this question").value,
+  ).toBe("Keep me")
+  expect(sendButton().disabled).toBe(false)
+})
+
+test("an answered question leaves Needs you without a reload", async () => {
+  let answered = false
+  const fetchList = async () => (answered ? list({ waiting: [waiting] }) : everything())
+  renderPage(fetchList, "/follow-ups", {
+    answer: async () => {
+      answered = true
+      return {}
+    },
+  })
+  await advance(0)
+
+  pick("No")
+  fireEvent.click(sendButton())
+  await advance(0)
+
+  expect(screen.queryByText("Needs you 1")).toBeNull()
+})
+
+test("Retry shows for a failed item only and posts its address", async () => {
+  const retry = vi.fn<NonNullable<FollowUpWrites["retry"]>>(async () => ({}))
+  renderPage(async () => everything(), "/follow-ups", { retry })
+  await advance(0)
+
+  for (const title of ["Follow-up 1", "Follow-up 3", "Follow-up 4", "Result 6"]) {
+    fireEvent.click(rowOf(title))
+    await advance(0)
+    expect(within(detail()).queryByRole("button", { name: "Retry" })).toBeNull()
+  }
+  fireEvent.click(rowOf("Follow-up 2"))
+  await advance(0)
+  fireEvent.click(within(detail()).getByRole("button", { name: "Retry" }))
+  await advance(0)
+
+  expect(retry).toHaveBeenCalledWith({ address: "gx:follow-ups/2" })
+})
+
+const closed = list({
+  results: [
+    result(7, { outcome: "fixed", detail: "Fixed by commit abc", reopenable: true }),
+    result(8, { outcome: "ready", ticket: "gx:issues/12" }),
+    result(9, { outcome: "not-worth-it" }),
+  ],
+})
+
+test("Reopen shows only on a result the server allows", async () => {
+  renderPage(async () => closed)
+  await advance(0)
+
+  expect(within(detail()).getByRole("button", { name: "Reopen" })).toBeTruthy()
+  for (const title of ["Result 8", "Result 9"]) {
+    fireEvent.click(rowOf(title))
+    await advance(0)
+    expect(within(detail()).queryByRole("button", { name: "Reopen" })).toBeNull()
+  }
+})
+
+test("Reopen asks in a dialog, posts the note and selects the new address", async () => {
+  const reopen = vi.fn<NonNullable<FollowUpWrites["reopen"]>>(async () => ({
+    reopened: "gx:follow-ups/70",
+  }))
+  renderPage(async () => closed, "/follow-ups", { reopen })
+  await advance(0)
+
+  fireEvent.click(within(detail()).getByRole("button", { name: "Reopen" }))
+  const dialog = within(screen.getByRole("dialog", { name: "Reopen follow-up" }))
+  expect(dialog.getByText("Result 7")).toBeTruthy()
+  expect(
+    dialog.getByText("A new judge checks it again. It cannot close the follow-up a second time."),
+  ).toBeTruthy()
+  fireEvent.change(dialog.getByPlaceholderText("Note for the new judge (optional)"), {
+    target: { value: "It still fails" },
+  })
+  fireEvent.click(dialog.getByRole("button", { name: "Reopen" }))
+  await advance(0)
+
+  expect(reopen).toHaveBeenCalledWith({ address: "gx:follow-ups/7", note: "It still fails" })
+  expect(screen.queryByRole("dialog")).toBeNull()
+  expect(urlQuery()).toBe("?item=gx%3Afollow-ups%2F70")
+})
+
+test("a refused Reopen shows the reason in the dialog and keeps it open", async () => {
+  const reopen = async () => ({ refused: true, message: "Only a closed follow-up can reopen" })
+  renderPage(async () => closed, "/follow-ups", { reopen })
+  await advance(0)
+
+  fireEvent.click(within(detail()).getByRole("button", { name: "Reopen" }))
+  const dialog = within(screen.getByRole("dialog"))
+  fireEvent.click(dialog.getByRole("button", { name: "Reopen" }))
+  await advance(0)
+
+  expect(dialog.getByText("Only a closed follow-up can reopen")).toBeTruthy()
+  fireEvent.click(dialog.getByRole("button", { name: "Cancel" }))
+  expect(screen.queryByRole("dialog")).toBeNull()
 })
