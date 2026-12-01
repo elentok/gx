@@ -24,7 +24,7 @@ import backup, cap, drive, fetchcheck, grade, login, measure  # noqa: E402
 HOME = os.path.expanduser('~')
 BENCH_ROOT = os.path.join(HOME, '.local/share/gx-bench/optimize-ticket-writing')
 PIPELINES = ('today', 'small-writers', 'spec-slicing')
-LOGINS = {'claude': os.path.join(HOME, '.claude/.credentials.json'),
+LOGINS = {'claude': login.CLAUDE_KEYCHAIN,  # on macOS the file under ~/.claude can be stale
           'codex': os.path.join(HOME, '.codex/auth.json')}
 TRANSCRIPTS = {'claude': 'home/.claude/projects', 'codex': 'home/.codex/sessions'}
 LEAN_AGENT = os.path.join(HERE, 'agents/gx-writer.md')

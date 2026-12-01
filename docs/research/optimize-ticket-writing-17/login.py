@@ -12,21 +12,39 @@ CODEX_FILE = 'home/.codex/auth.json'
 TOKEN_FILE = 'claude-oauth-token'  # same name as new_run.OAUTH_TOKEN_FILE
 SECRETS_FILE = 'secrets.list'      # values to blank out of the run folder afterwards
 MIN_SECRET = 16
+# A source with this prefix names a macOS keychain item. It is only ever read.
+KEYCHAIN_PREFIX = 'keychain:'
+CLAUDE_KEYCHAIN = KEYCHAIN_PREFIX + 'Claude Code-credentials'
+SECURITY = '/usr/bin/security'
 
 
 class LoginError(Exception):
     pass
 
 
-def _load(path):
+def _keychain(service):
     try:
-        with open(path) as fh:
+        found = subprocess.run([SECURITY, 'find-generic-password', '-s', service, '-w'], capture_output=True,
+                               timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        # The exception can carry the output, so it is not passed on.
+        raise LoginError(f'could not read the keychain item {service}') from None
+    if found.returncode:
+        raise LoginError(f'could not read the keychain item {service} (security exit {found.returncode})')
+    return found.stdout
+
+
+def _load(source):
+    try:
+        if source.startswith(KEYCHAIN_PREFIX):
+            return json.loads(_keychain(source[len(KEYCHAIN_PREFIX):]))
+        with open(source) as fh:
             return json.load(fh)
     except FileNotFoundError:
-        raise LoginError(f'no login file: {path}')
+        raise LoginError(f'no login file: {source}')
     except ValueError:
-        # The parser's message can quote the file, so it is not passed on.
-        raise LoginError(f'login file is not JSON: {path}') from None
+        # The parser's message can quote the login, so it is not passed on.
+        raise LoginError(f'login is not JSON: {source}') from None
 
 
 def _jwt_expiry(token):

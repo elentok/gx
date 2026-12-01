@@ -161,3 +161,11 @@ Verified without a paid run:
   a running paid session.
 - 57 tests pass with both gx builds, `v0.54.2-0.20261201081115-c93a5a21d4a7` and
   `v0.54.2-0.20261201094254-9f8da3fa99d8`.
+
+## Claude login source (2026-12-01)
+
+The default Claude login is now the macOS keychain item `Claude Code-credentials`
+(`--claude-login keychain:<service>`, or a file path as before). `~/.claude/.credentials.json` was a
+stale leftover that a renewal does not update. The script reads the item with
+`security find-generic-password`, outside the sandbox, and never writes or deletes it. The run copy
+still has no refresh token, and `check_keychain` still refuses a run that can see the keychain.

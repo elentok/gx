@@ -116,6 +116,29 @@ class LoginTest(Temp):
         self.assertNotIn(REFRESH, str(caught.exception))
         self.assertIsNone(caught.exception.__cause__)
 
+    def fake_security(self, body):
+        path = self.at('security')
+        write(path, '#!/bin/sh\n' + body)
+        os.chmod(path, 0o700)
+        return mock.patch.object(login, 'SECURITY', path)
+
+    def test_claude_login_is_read_from_the_keychain(self):
+        stored = claude_login(self.at('item.json'))
+        # The fake serves only this one read, so any write or delete call fails.
+        with self.fake_security(f'[ "$*" = "find-generic-password -s Claude Code-credentials -w" ] '
+                                f'|| exit 9\ncat {stored}\n'):
+            hours = login.install(self.at('run'), 'claude', source=login.CLAUDE_KEYCHAIN)
+        self.assertAlmostEqual(hours, 8, delta=0.1)
+        self.assertEqual(files_holding(self.at('run'), REFRESH), [])
+        self.assertTrue(files_holding(self.at('run'), ACCESS))
+
+    def test_keychain_errors_do_not_quote_the_item(self):
+        for body in (f'echo {REFRESH}; exit 44\n', f'echo "not json {REFRESH}"\n'):
+            with self.fake_security(body), self.assertRaises(login.LoginError) as caught:
+                login.claude_copy(login.CLAUDE_KEYCHAIN)
+            self.assertNotIn(REFRESH, str(caught.exception))
+            self.assertIsNone(caught.exception.__cause__)
+
     def test_setup_token_goes_to_a_file_and_is_removed(self):
         write(self.at('token'), ACCESS + '\n')
         login.install(self.at('run'), 'claude', token_file=self.at('token'))
