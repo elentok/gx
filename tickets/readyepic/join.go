@@ -16,9 +16,9 @@ import (
 
 var moreSuffixRE = regexp.MustCompile(` and \d+ more$`)
 
-// candidates are the unbuilt tickets a follow-up may join or must wait behind,
-// with the files and window their frontmatter holds. paths[i] is cands[i]'s file.
-func candidates(epic tickets.Epic) (cands []readybatch.Candidate, paths []string) {
+// joinCandidates are the unbuilt tickets a follow-up may join, with the files
+// and window their frontmatter holds. paths[i] is cands[i]'s file.
+func joinCandidates(epic tickets.Epic) (cands []readybatch.Candidate, paths []string) {
 	for _, t := range epic.Tickets {
 		if t.Type != string(schema.TypeImplement) || len(t.OriginalAddress) == 0 || !t.FinishedAt().IsZero() {
 			continue
@@ -51,7 +51,7 @@ func join(req Request, epic tickets.Epic) (address string, restore func(), ok bo
 	}
 	part := req.Parts[0]
 	window := ticketspec.RealWork(part.Estimate, cmp.Or(req.Ratio, 1))
-	cands, paths := candidates(epic)
+	cands, paths := joinCandidates(epic)
 	i, found := readybatch.Choose(readybatch.Follow{
 		Cause: req.Cause, Files: part.Files, Work: window, Harness: req.Harness,
 	}, req.Limits, cands)

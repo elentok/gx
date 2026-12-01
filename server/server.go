@@ -551,7 +551,9 @@ func New(cfg Config) (*Server, error) {
 		Harness: func(project string) string { return string(s.harness.DefaultHarness(project)) },
 		Dirs:    config.DirsFrom(cfg.Env), RefuseActive: s.refuseActive, Rescan: s.idx.Rescan,
 		CheckCommand: cfg.CheckCommand, FixBatch: s.projects.FixBatchConfig,
-		Ratio: func(harness string) float64 { return judgeRatio(cfg.TicketStore, s.idx.Loaded(), harness) },
+		// s.epics is built later.
+		EpicBlocker: func(req wire.EpicBlockerRequest) (wire.EpicBlockerResult, error) { return s.epics.EpicBlocker(req) },
+		Ratio:       func(harness string) float64 { return judgeRatio(cfg.TicketStore, s.idx.Loaded(), harness) },
 		// s.ops is built later.
 		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) { return s.ops.Cancel(req) }})
 	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)

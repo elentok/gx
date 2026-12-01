@@ -57,6 +57,8 @@ type Deps struct {
 	Ratio func(harness string) float64
 	// FixBatch is the effective Fix batch limits of a project; nil is the defaults.
 	FixBatch func(project string) config.FixBatchConfig
+	// EpicBlocker adds or removes a gx epic blocker; nil leaves the blockers alone.
+	EpicBlocker func(wire.EpicBlockerRequest) (wire.EpicBlockerResult, error)
 }
 
 // ratio is the ratio of the harness that judges project.

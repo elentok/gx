@@ -3,10 +3,12 @@ package readyepic
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/fsutil"
@@ -45,6 +47,11 @@ type Request struct {
 	// Limits are the effective Fix batch limits; zero joins nothing.
 	Limits readybatch.Limits
 	Parts  []Part
+	// NoGit is a project without a trunk, where a done ticket is built.
+	NoGit bool
+	// EpicBlocker adds or removes the gx epic blockers a newer ticket needs;
+	// nil leaves them alone.
+	EpicBlocker BlockerFunc
 }
 
 // IsSplitPart reports whether t is one of several tickets made from one
@@ -65,7 +72,25 @@ func IsSplitPart(epic tickets.Epic, t tickets.Ticket) bool {
 // Publish writes one open implement ticket per part into the project's open
 // Ready epic and returns their addresses, in part order. remove deletes them
 // again, for a caller whose next step failed. On error nothing is left.
+// Newer tickets wait for the older related ones; see wait and Recompute.
 func Publish(req Request) (addresses []string, remove func(), err error) {
+	addresses, remove, err = publish(req)
+	if err != nil || req.EpicBlocker == nil {
+		return addresses, remove, err
+	}
+	// The epic's lock is free again, as the blocker write takes its own.
+	if err := Recompute(req.Project, req.ProjectDir, req.NoGit, true, req.EpicBlocker); err != nil {
+		remove()
+		return nil, nil, err
+	}
+	undo := remove
+	return addresses, func() {
+		undo()
+		_ = Recompute(req.Project, req.ProjectDir, req.NoGit, false, req.EpicBlocker)
+	}, nil
+}
+
+func publish(req Request) (addresses []string, remove func(), err error) {
 	epicPath, unlock, err := OpenEpic(req.ConversationsDir, req.ProjectDir, req.Project)
 	if err != nil {
 		return nil, nil, err
@@ -75,6 +100,11 @@ func Publish(req Request) (addresses []string, remove func(), err error) {
 	epic := tickets.LoadEpicAt(epicPath)
 	if joined, restore, ok, err := join(req, epic); err != nil || ok {
 		if err != nil {
+			return nil, nil, err
+		}
+		_, id, _ := strings.Cut(joined, "/")
+		if err := wait(req.Project, req.ProjectDir, epicPath, req.NoGit, []string{id}, req.Cause); err != nil {
+			restore()
 			return nil, nil, err
 		}
 		return []string{joined}, restore, nil
@@ -136,6 +166,9 @@ func Publish(req Request) (addresses []string, remove func(), err error) {
 		}
 		paths = append(paths, path)
 		addresses = append(addresses, address.String())
+	}
+	if err := wait(req.Project, req.ProjectDir, epicPath, req.NoGit, slices.Collect(maps.Values(ids)), req.Cause); err != nil {
+		return nil, nil, err
 	}
 	if err := tickets.ValidateTickets(req.ProjectDir, paths); err != nil {
 		return nil, nil, err

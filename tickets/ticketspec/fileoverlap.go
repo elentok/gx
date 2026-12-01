@@ -56,7 +56,7 @@ func FileOverlaps(epic tickets.Epic, focus map[string]string) []error {
 	for _, t := range epic.Tickets {
 		if t.Type == string(schema.TypeImplement) && !t.IsTerminal() {
 			live = append(live, t)
-			files = append(files, touchedFiles(t.Body))
+			files = append(files, TouchedFiles(t.Body))
 		}
 	}
 	chained := epic.WaitChains()
@@ -90,9 +90,9 @@ func FileOverlaps(epic tickets.Epic, focus map[string]string) []error {
 	return errs
 }
 
-// touchedFiles are the files body's "Where to look" and "Test seams" sections
+// TouchedFiles are the files body's "Where to look" and "Test seams" sections
 // name with a directory and a known extension, sorted.
-func touchedFiles(body string) []string {
+func TouchedFiles(body string) []string {
 	var files []string
 	// No top directories: they only make claims of directories, which don't count.
 	for _, c := range ExtractClaims(body, nil) {

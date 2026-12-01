@@ -199,6 +199,8 @@ type EpicBlockerRequest struct {
 	Address string `json:"address"`
 	Blocker string `json:"blocker"`
 	Remove  bool   `json:"remove,omitempty"`
+	// ByGx marks a blocker gx adds or removes for a Ready epic; never sent by a client.
+	ByGx bool `json:"-"`
 }
 
 // EpicBlockerResult is the answer to POST /v1/epics/blocker. BlockedBy is the

@@ -27,6 +27,8 @@ type EpicUpdate struct {
 	AllowBackward bool
 	// BlockedBy is written as given; check it first with CheckEpicBlockedByWrite.
 	BlockedBy *[]string
+	// AddedBlockers is gx_blocked_by: the BlockedBy entries gx added.
+	AddedBlockers *[]string
 	// CompletedAt completes a map epic: it is stamped with the tokens and cost
 	// in the same write as every other field, and an existing stamp is kept, so
 	// the first completion wins.
@@ -115,6 +117,11 @@ func UpdateEpicFields(ticketPath string, u EpicUpdate) error {
 		}
 		if u.DestinationUnconfirmed != nil {
 			if err := setMappingValue(mapping, "destination_unconfirmed", *u.DestinationUnconfirmed); err != nil {
+				return err
+			}
+		}
+		if u.AddedBlockers != nil {
+			if err := setMappingValue(mapping, "gx_blocked_by", *u.AddedBlockers); err != nil {
 				return err
 			}
 		}
