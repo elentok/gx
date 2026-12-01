@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
@@ -34,10 +35,10 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	if ticket.JudgeResult != "" {
 		return none.Refuse(wirejudges.ReasonAlreadySubmitted, rec.FollowUp+" already has a result"), nil
 	}
-	state, kind, problem := judgeFields(result)
-	if problem != "" {
-		return none.Refuse(wirejudges.ReasonBadResult, problem), nil
+	if reasons := refusals(rec, result); len(reasons) > 0 {
+		return none.Refuse(wirejudges.ReasonBadResult, strings.Join(reasons, "\n")), nil
 	}
+	state, kind := judgeFields(result)
 
 	full, err := json.Marshal(result)
 	if err != nil {
@@ -82,27 +83,24 @@ func (j *Judges) followUpTicket(rec record) (string, schema.Ticket, error) {
 	return path, ticket, err
 }
 
-// judgeFields is what a follow-up holds for result, or why it cannot hold it.
-func judgeFields(result wirejudges.Result) (schema.JudgeState, schema.JudgeResult, string) {
+// closedAs is what a follow-up holds for each reason a Judge can close it with.
+var closedAs = map[wirejudges.CloseReason]schema.JudgeResult{
+	wirejudges.CloseFixed:     schema.JudgeResultClosedFixed,
+	wirejudges.CloseObsolete:  schema.JudgeResultClosedObsolete,
+	wirejudges.CloseDuplicate: schema.JudgeResultClosedDuplicate,
+}
+
+// judgeFields is what a follow-up holds for a result that passed the checks.
+func judgeFields(result wirejudges.Result) (schema.JudgeState, schema.JudgeResult) {
 	switch result.Result {
 	case wirejudges.ResultClose:
-		switch result.CloseReason {
-		case wirejudges.CloseFixed:
-			return schema.JudgeStateResult, schema.JudgeResultClosedFixed, ""
-		case wirejudges.CloseObsolete:
-			return schema.JudgeStateResult, schema.JudgeResultClosedObsolete, ""
-		case wirejudges.CloseDuplicate:
-			return schema.JudgeStateResult, schema.JudgeResultClosedDuplicate, ""
-		}
-		return "", "", fmt.Sprintf("unknown close reason %q", result.CloseReason)
-	case wirejudges.ResultReady:
-		return schema.JudgeStateResult, schema.JudgeResultReady, ""
+		return schema.JudgeStateResult, closedAs[result.CloseReason]
 	case wirejudges.ResultReadyQuestion:
-		return schema.JudgeStateAsking, schema.JudgeResultQuestion, ""
+		return schema.JudgeStateAsking, schema.JudgeResultQuestion
 	case wirejudges.ResultBacklog:
-		return schema.JudgeStateResult, schema.JudgeResultBacklog, ""
+		return schema.JudgeStateResult, schema.JudgeResultBacklog
 	}
-	return "", "", fmt.Sprintf("unknown result %q", result.Result)
+	return schema.JudgeStateResult, schema.JudgeResultReady
 }
 
 // totals sums the parts' estimates and lists each of their files once.

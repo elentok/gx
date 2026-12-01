@@ -123,7 +123,7 @@ func resultSchema() object {
 		"estimate":  described("integer", "tokens of work to implement this ticket, such as 35000"),
 		"files":     stringsOf("the files the ticket concerns"),
 		"blockedBy": arrayOf(object{"type": "integer"}, "positions, counted from 1, of earlier parts"),
-	}, "title", "body", "estimate")
+	}, "title", "body", "estimate", "files")
 
 	question := objectOf(object{
 		"text":        object{"type": "string"},
@@ -146,7 +146,7 @@ func resultSchema() object {
 		"decisions":     stringsOf("ready and ready_question: the choices you made alone, each with its answer"),
 		"question":      question,
 		"backlogType":   backlog,
-		"backlog":       described("string", "backlog: the closest Backlog name, if any"),
+		"backlog":       described("string", "backlog: the closest listed Backlog; omit only when the project has none"),
 		"openQuestions": stringsOf("backlog: each open question with its options"),
 	}, "result", "evidence")
 }

@@ -144,7 +144,7 @@ type Result struct {
 	// ready_question
 	Question *Question `json:"question,omitempty"`
 
-	// backlog; Backlog may be empty.
+	// backlog; Backlog is empty only when the project has no Backlog.
 	BacklogType   BacklogType `json:"backlogType,omitempty"`
 	Backlog       string      `json:"backlog,omitempty"`
 	OpenQuestions []string    `json:"openQuestions,omitempty"`

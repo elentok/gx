@@ -1,0 +1,174 @@
+package judges
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	wirejudges "github.com/elentok/gx/server/wire/judges"
+)
+
+// submitChecks is every check of a submit. Each returns all its reasons to
+// refuse, one short line each, so the Judge can fix them in one go.
+var submitChecks = []func(record, wirejudges.Result) []string{
+	checkRead,
+	checkFields,
+	checkClose,
+	checkParts,
+	checkQuestion,
+	checkBacklog,
+}
+
+// refusals lists why gx refuses result from rec's Judge, none when it takes it.
+func refusals(rec record, result wirejudges.Result) []string {
+	var reasons []string
+	for _, check := range submitChecks {
+		reasons = append(reasons, check(rec, result)...)
+	}
+	return reasons
+}
+
+func checkRead(rec record, _ wirejudges.Result) []string {
+	if rec.allRead() {
+		return nil
+	}
+	// Nothing read yet leaves no list at all, which also means part 1.
+	unread := max(slices.Index(rec.Read, false), 0)
+	return []string{fmt.Sprintf("read every part of your assignment first, from part %d", unread+1)}
+}
+
+// checkFields checks what every kind needs, and refuses the fields of other kinds.
+func checkFields(_ record, result wirejudges.Result) []string {
+	var reasons []string
+	if blank(result.Evidence) {
+		reasons = append(reasons, "`evidence` is empty")
+	}
+	kind := result.Result
+	isClose := kind == wirejudges.ResultClose
+	isReady := kind == wirejudges.ResultReady || kind == wirejudges.ResultReadyQuestion
+	isBacklog := kind == wirejudges.ResultBacklog
+	if !isClose && !isReady && !isBacklog {
+		return append(reasons, fmt.Sprintf("unknown result %q", kind))
+	}
+	for _, field := range []struct {
+		name         string
+		set, allowed bool
+	}{
+		{"closeReason", result.CloseReason != "", isClose},
+		{"duplicateOf", result.DuplicateOf != "", isClose},
+		{"parts", len(result.Parts) > 0, isReady},
+		{"sameCause", result.SameCause != "", isReady},
+		{"decisions", len(result.Decisions) > 0, isReady},
+		{"question", result.Question != nil, kind == wirejudges.ResultReadyQuestion},
+		{"backlogType", result.BacklogType != "", isBacklog},
+		{"backlog", result.Backlog != "", isBacklog},
+		{"openQuestions", len(result.OpenQuestions) > 0, isBacklog},
+	} {
+		if field.set && !field.allowed {
+			reasons = append(reasons, fmt.Sprintf("`%s` does not belong to a %s result", field.name, kind))
+		}
+	}
+	return reasons
+}
+
+func checkClose(rec record, result wirejudges.Result) []string {
+	if result.Result != wirejudges.ResultClose {
+		return nil
+	}
+	const choices = "fixed, obsolete or duplicate"
+	if result.CloseReason == "" {
+		return []string{"a close needs `closeReason`: " + choices}
+	}
+	if _, ok := closedAs[result.CloseReason]; !ok {
+		return []string{fmt.Sprintf("unknown close reason %q: use %s", result.CloseReason, choices)}
+	}
+	if result.CloseReason != wirejudges.CloseDuplicate {
+		if result.DuplicateOf != "" {
+			return []string{"`duplicateOf` is only for a duplicate"}
+		}
+		return nil
+	}
+	if _, ok := rec.Listed[result.DuplicateOf]; !ok {
+		return []string{"`duplicateOf` must be an address from the lists in your assignment"}
+	}
+	return nil
+}
+
+func checkParts(_ record, result wirejudges.Result) []string {
+	if result.Result != wirejudges.ResultReady && result.Result != wirejudges.ResultReadyQuestion {
+		return nil
+	}
+	if len(result.Parts) == 0 {
+		return []string{fmt.Sprintf("a %s result needs at least one part", result.Result)}
+	}
+	var reasons []string
+	for i, p := range result.Parts {
+		add := func(format string, args ...any) {
+			reasons = append(reasons, fmt.Sprintf("part %d: ", i+1)+fmt.Sprintf(format, args...))
+		}
+		if blank(p.Title) {
+			add("`title` is empty")
+		}
+		if blank(p.Body) {
+			add("`body` is empty")
+		}
+		if p.Estimate <= 0 {
+			add("`estimate` must be a positive number of tokens")
+		}
+		if len(p.Files) == 0 {
+			add("`files` is empty")
+		}
+		for _, b := range p.BlockedBy {
+			// i is the count of the parts before this one.
+			if b < 1 || b > i {
+				add("blocker %d is not an earlier part", b)
+			}
+		}
+	}
+	return reasons
+}
+
+func checkQuestion(_ record, result wirejudges.Result) []string {
+	if result.Result != wirejudges.ResultReadyQuestion {
+		return nil
+	}
+	q := result.Question
+	if q == nil {
+		return []string{"a ready_question result needs `question`"}
+	}
+	var reasons []string
+	if blank(q.Text) {
+		reasons = append(reasons, "`question.text` is empty")
+	}
+	if len(q.Options) < 2 || len(q.Options) > 4 {
+		reasons = append(reasons, "`question.options` needs 2 to 4 options")
+	}
+	if !slices.Contains(q.Options, q.Recommended) {
+		reasons = append(reasons, "`question.recommended` must be one of the options, word for word")
+	}
+	return reasons
+}
+
+func checkBacklog(rec record, result wirejudges.Result) []string {
+	if result.Result != wirejudges.ResultBacklog {
+		return nil
+	}
+	var reasons []string
+	if result.BacklogType != wirejudges.BacklogGrilling && result.BacklogType != wirejudges.BacklogResearch {
+		reasons = append(reasons, "`backlogType` must be grilling or research")
+	}
+	if len(result.OpenQuestions) == 0 {
+		reasons = append(reasons, "a backlog result needs `openQuestions`")
+	}
+	switch {
+	case len(rec.Backlogs) == 0:
+		if result.Backlog != "" {
+			reasons = append(reasons, "`backlog` must be empty: the project has no Backlog")
+		}
+	case !slices.Contains(rec.Backlogs, result.Backlog):
+		reasons = append(reasons, "`backlog` must be one of: "+strings.Join(rec.Backlogs, ", "))
+	}
+	return reasons
+}
+
+func blank(s string) bool { return strings.TrimSpace(s) == "" }

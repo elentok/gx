@@ -55,13 +55,12 @@ func (j *Judges) build(rec *record) error {
 		fmt.Fprintf(&b, skills.PersonNoteStartFormat+"\n%s\n"+skills.PersonNoteEndFormat+"\n\n", rec.Key, rec.Note, rec.Key)
 	}
 	fmt.Fprintf(&b, "%s\n## Backlogs\n\n", text)
-	var backlogs []string
 	for _, e := range live {
 		if e.IsBacklog {
-			backlogs = append(backlogs, e.Name)
+			rec.Backlogs = append(rec.Backlogs, e.Name)
 		}
 	}
-	writeRows(&b, backlogs)
+	writeRows(&b, rec.Backlogs)
 
 	rows := map[candidates.Kind][]string{}
 	rec.Listed = map[string]listed{}

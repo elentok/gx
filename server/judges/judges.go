@@ -62,8 +62,9 @@ type Judges struct {
 // New builds Judges.
 func New(d Deps) *Judges { return &Judges{d: d} }
 
-// record is what gx saves of one Judge. Parts and Listed are built at the first
-// read and then kept, so a Judge never sees its assignment change under it.
+// record is what gx saves of one Judge. Parts, Listed and Backlogs are built at
+// the first read and then kept, so a Judge never sees its assignment change
+// under it.
 type record struct {
 	Judge    string            `json:"judge"`
 	FollowUp string            `json:"followUp"`
@@ -72,6 +73,7 @@ type record struct {
 	Parts    []string          `json:"parts,omitempty"`
 	Read     []bool            `json:"read,omitempty"`
 	Listed   map[string]listed `json:"listed,omitempty"`
+	Backlogs []string          `json:"backlogs,omitempty"`
 	Ready    bool              `json:"ready,omitempty"`
 	// CodexHome is the Codex home of a Codex judge's latest launch.
 	CodexHome string `json:"codex_home,omitempty"`
@@ -137,8 +139,10 @@ func (j *Judges) AllRead(judge tickets.Address) (bool, error) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	rec, _, err := j.load(judge.String())
-	return len(rec.Read) > 0 && !slices.Contains(rec.Read, false), err
+	return rec.allRead(), err
 }
+
+func (r record) allRead() bool { return len(r.Read) > 0 && !slices.Contains(r.Read, false) }
 
 // Assignment returns one part of the Judge's assignment and records it as read.
 func (j *Judges) Assignment(req wirejudges.AssignmentRequest) (wirejudges.Assignment, error) {

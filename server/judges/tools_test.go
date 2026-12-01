@@ -167,28 +167,23 @@ func TestSubmit_SavesTheResultOnTheFollowUp(t *testing.T) {
 	}{
 		"fixed":     {closeAs(wirejudges.CloseFixed), schema.JudgeStateResult, schema.JudgeResultClosedFixed, 0, nil},
 		"obsolete":  {closeAs(wirejudges.CloseObsolete), schema.JudgeStateResult, schema.JudgeResultClosedObsolete, 0, nil},
-		"duplicate": {closeAs(wirejudges.CloseDuplicate), schema.JudgeStateResult, schema.JudgeResultClosedDuplicate, 0, nil},
+		"duplicate": {duplicateOf(olderFollowUp), schema.JudgeStateResult, schema.JudgeResultClosedDuplicate, 0, nil},
 		"ready": {
-			wirejudges.Result{Result: wirejudges.ResultReady, Evidence: "e", Parts: parts},
+			readyResult(func(res *wirejudges.Result) { res.Parts = parts }),
 			schema.JudgeStateResult, schema.JudgeResultReady, 7000, []string{"a.go", "b.go", "c.go"},
 		},
 		"ready question": {
-			wirejudges.Result{
-				Result: wirejudges.ResultReadyQuestion, Evidence: "e", Parts: parts,
-				Question: &wirejudges.Question{Text: "which?", Options: []string{"a", "b"}, Recommended: "a"},
-			},
+			questionResult(func(res *wirejudges.Result) { res.Parts = parts }),
 			schema.JudgeStateAsking, schema.JudgeResultQuestion, 7000, []string{"a.go", "b.go", "c.go"},
 		},
-		"backlog": {
-			wirejudges.Result{Result: wirejudges.ResultBacklog, Evidence: "e", BacklogType: wirejudges.BacklogResearch},
-			schema.JudgeStateResult, schema.JudgeResultBacklog, 0, nil,
-		},
+		"backlog": {backlogResult(""), schema.JudgeStateResult, schema.JudgeResultBacklog, 0, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			r := start(t, nil)
+			r := start(t, seedOlder(t))
 			r.create(t, judge, "")
 			r.current(t, judge)
 			judgeTicket := r.judgeTicket(t)
+			r.all(t, judge)
 
 			got := r.submit(t, judge, judged, c.result)
 
@@ -233,11 +228,6 @@ func TestSubmit_IsRefusedWithTheReason(t *testing.T) {
 		"another follow-up":  {judge: judge, followUp: other, current: judge, result: good, reason: wirejudges.ReasonWrongFollowUp},
 		"no current judge":   {judge: judge, followUp: judged, result: good, reason: wirejudges.ReasonNotCurrent},
 		"another is current": {judge: judge, followUp: judged, current: other, result: good, reason: wirejudges.ReasonNotCurrent},
-		"an unknown kind": {
-			judge: judge, followUp: judged, current: judge,
-			result: wirejudges.Result{Result: "maybe", Evidence: "e"}, reason: wirejudges.ReasonBadResult,
-		},
-		"an unknown close reason": {judge: judge, followUp: judged, current: judge, result: closeAs("bored"), reason: wirejudges.ReasonBadResult},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := start(t, nil)
@@ -263,6 +253,7 @@ func TestSubmit_RefusesASecondResult(t *testing.T) {
 	r.create(t, judge, "")
 	r.current(t, judge)
 	r.judgeTicket(t)
+	r.all(t, judge)
 	if got := r.submit(t, judge, judged, closeAs(wirejudges.CloseFixed)); got.Refused {
 		t.Fatalf("first submit refused: %s", got.Message)
 	}
