@@ -90,7 +90,7 @@ def prepare_home(run_dir, harness, lean_writer):
 
 def worker_model(run_dir, harness):
     gx = os.path.join(run_dir, 'bin/gx')
-    code, out, err = inside(run_dir, '/usr/bin/env', f'GX_AGENT={harness}', gx, 'agent', 'model', 'worker')
+    code, out, err = inside(run_dir, gx, 'agent', 'model', 'worker')
     if code:
         raise SystemExit(f'gx agent model failed: {err.strip()[-300:]}')
     words = out.split()
@@ -222,7 +222,8 @@ def execute(args, is_test):
         print(f'run {run_id}: building the run folder', flush=True)
         run_dir = new_run.make_run(args.spec, 'spec', run_path, args.gx, frozen=args.set, gx_config=args.gx_config,
                                    rules_path=args.rules,
-                                   agent_bins={args.harness: args.agent_bin} if args.agent_bin else None)
+                                   agent_bins={args.harness: args.agent_bin} if args.agent_bin else None,
+                                   agent=args.harness)
         prepare_home(run_dir, args.harness, lean)
         model, effort = worker_model(run_dir, args.harness)
         model, effort = args.model or model, args.effort or effort

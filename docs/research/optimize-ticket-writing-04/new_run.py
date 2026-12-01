@@ -73,6 +73,8 @@ def sandbox_profile(run_dir):
         f'(allow network-outbound (remote unix-socket (subpath "{run_dir}")))',
         f'(allow file-read-data (literal "/private/tmp") (literal "{scratch}"))',
         f'(allow file-write-create (literal "{scratch}"))',
+        # Claude Code tracks each Bash call's folder in this file. Without it every call exits 1.
+        '(allow file-read-data file-write* (regex #"^/private/tmp/claude-[0-9a-f]+-cwd$"))',
         '',
     ])
 
@@ -93,11 +95,12 @@ def check_set(frozen):
 
 
 def make_run(spec_slug, stage, run_path, gx_path, frozen=DEFAULT_SET,
-             gx_config=DEFAULT_GX_CONFIG, rules_path=DEFAULT_RULES, agent_bins=None):
+             gx_config=DEFAULT_GX_CONFIG, rules_path=DEFAULT_RULES, agent_bins=None, agent=None):
     """Builds one run folder and returns its resolved path. Copies no credentials.
 
     agent_bins maps a tool name (claude, codex) to a file copied into the run's
     bin/, ahead of the installed tool. Tests use it to run a fake agent.
+    agent (claude, codex) is set as GX_AGENT, which `gx agent model` reads.
     """
     frozen = os.path.abspath(frozen)
     manifest = json.load(open(os.path.join(frozen, 'MANIFEST.json')))
@@ -180,6 +183,8 @@ def make_run(spec_slug, stage, run_path, gx_path, frozen=DEFAULT_SET,
     env = {'HOME': home, 'CODEX_HOME': os.path.join(home, '.codex'), 'TMPDIR': os.path.join(run_dir, 'tmp'),
            'PATH': path, 'LANG': 'en_US.UTF-8', 'TERM': 'xterm-256color', 'SHELL': '/bin/zsh', **go_env}
     env.update({'DISABLE_AUTOUPDATER': '1', 'CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS': '0'})
+    if agent:
+        env['GX_AGENT'] = agent
     assigns = ' '.join(f"{k}='{v}'" for k, v in env.items())
     # A setup token reaches the agent from a file, so it never shows in a process list.
     token = os.path.join(run_dir, OAUTH_TOKEN_FILE)

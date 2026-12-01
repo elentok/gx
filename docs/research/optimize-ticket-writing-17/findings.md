@@ -91,3 +91,32 @@ python3 -I $B/bench.py run --harness claude|codex \
   Not changed. The live `~/.codex/config.toml` is not copied.
 - Codex prices (`gpt-6.2-sol`, `gpt-6-astra`, `gpt-6-luna`) were added to the price file on
   2026-12-01, from OpenAI's pricing page. The 30m write price stands for `cache_write_5m`.
+
+## Paid test runs ("Benchmark test runs", 2026-12-01)
+
+Both used `bench.py test`, today's gx `v0.54.1-224-gf4caf0279`, spec `better-code-review`. Every
+script check passed on both: sign-in with the copied login, both subagents wrote their file and the
+run store, the sandbox blocked the live store. No fetch hits, no redacted files, no killed leftovers.
+
+| | Claude 2.1.333 | Codex 0.172.0 |
+| --- | --- | --- |
+| Main model, medium | `claude-sonnet-5-5` | `gpt-6.2-sol` |
+| Wall time | 24 s | 45 s |
+| Cost | $0.17 (equal to the CLI's own count) | $0.20 |
+| Writer 1 context, first / peak | 8,260 / 9,278 (`gx-writer`) | 15,186 / 17,139 |
+| Writer 2 context, first / peak | 15,256 / 19,276 (general) | 15,186 / 26,874 |
+
+- Lean writer, headless: tools Bash, Read, Edit, Write, SubagentHandback. It reported the `gx-unslop`
+  text as preloaded. The general subagent saw only its description. Not checked in a gx session.
+- Claude ran with `--min-login-hours 1.5`.
+- Codex lists `functions.request_user_input` (Plan mode) in `exec`.
+
+### Script changes after the runs (checked without a model, not by a paid run)
+
+- The sandbox blocked `/tmp/claude-<id>-cwd`, so Claude Bash calls exited 1. The profile now allows
+  that file name only.
+- `gx agent model worker` in the Codex run returned `sonnet`, because the run set no `GX_AGENT`.
+  `run.sh` now sets it to the harness.
+- Check: in a fresh run folder per harness, the cwd file writes and another `/tmp` file is blocked.
+  `gx agent model` returns `haiku`, `sonnet`, `opus` for Claude and `gpt-6-luna`, `gpt-6.2-sol`,
+  `gpt-6-astra` for Codex. The 33 tests pass with both gx builds.
