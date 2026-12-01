@@ -1393,12 +1393,10 @@ export interface EpicListRow extends BackLink {
   working_word?: string;
   work_kind?: WorkKind;
   /**
-   * StepLine is the second line of a Follow-ups card with a Triage under its
-   * pill, such as "Verifying 3 of 9"; RetryFailed is the failed rows a Write
-   * offers to retry (0: no "Retry failed" button).
+   * StepLine is the second line of a Follow-ups card in Needs you, such as
+   * "2 questions · 1 failed".
    */
   step_line?: string;
-  retry_failed?: number /* int */;
   /**
    * Reason is the line under the status words when there is something to say.
    */
@@ -1502,18 +1500,6 @@ export interface EpicBlockerResult {
   chain?: string[];
 }
 /**
- * FollowUpTriage is the Triage state a project's sidebar badge shows. Waiting is
- * exactly "the Follow-ups card is in Needs you".
- */
-export const FollowUpTriageNone = "none";
-export const FollowUpTriageRunning = "running";
-export const FollowUpTriageWaiting = "waiting";
-export const FollowUpTriageStopped = "stopped";
-/**
- * Spelled as literals for tygo; see the comment on EpicListState.
- */
-export type FollowUpTriage = typeof FollowUpTriageNone | typeof FollowUpTriageRunning | typeof FollowUpTriageWaiting | typeof FollowUpTriageStopped;
-/**
  * FollowUpCount is one project's follow-ups epic as the sidebar badge and popover
  * show it. Bugs, Ideas and Other (no category) sum to Open.
  */
@@ -1523,15 +1509,6 @@ export interface FollowUpCount {
   bugs: number /* int */;
   ideas: number /* int */;
   other: number /* int */;
-  /**
-   * Triage is the state of the project's live Triage.
-   */
-  triage: FollowUpTriage;
-  /**
-   * Left is the number of Triage snapshot rows whose follow-up is still draft or
-   * open; zero without a live Triage.
-   */
-  left: number /* int */;
   /**
    * Workspaces are the workspaces of the project's Design and Implementation
    * cards, or just the Default workspace when it has none.
@@ -1549,7 +1526,7 @@ export interface EpicList {
    */
   projects?: string[];
   /**
-   * FollowUps lists the projects with an open follow-up or a live Triage.
+   * FollowUps lists the projects with an open follow-up.
    */
   follow_ups: FollowUpCount[];
   /**

@@ -7,9 +7,12 @@ import (
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server/epics"
 	"github.com/elentok/gx/server/epics/ticketdetail"
+	"github.com/elentok/gx/server/followuplist"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
+	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
@@ -31,6 +34,19 @@ func (d epicDiffRefs) EpicBranchAhead(project string, epics []tickets.Epic, e ti
 	return base, ahead, err
 }
 
+// followUpLister reads the Follow-ups page; the card list counts from the same one.
+func followUpLister(s *Server) *followuplist.Lister {
+	return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges, Log: s.log,
+		WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) }}
+}
+
+// followUpsLate binds the lister late, as epicsDeps does for the other members.
+type followUpsLate struct{ s *Server }
+
+func (f followUpsLate) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
+	return followUpLister(f.s).List(q)
+}
+
 // epicsDeps wires the epic read models to the root. The helpers that stay up
 // are bound late, so a test that swaps a Server member is still seen.
 func epicsDeps(s *Server) epics.Deps {
@@ -48,6 +64,7 @@ func epicsDeps(s *Server) epics.Deps {
 		Queue:        s.queue,
 		Pauses:       &s.pauseHold,
 		Sessions:     s.sessions,
+		FollowUps:    followUpsLate{s},
 		Diff:         epicDiffRefs{s},
 
 		Workspaces: s.workspaces,

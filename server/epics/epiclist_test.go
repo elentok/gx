@@ -223,8 +223,8 @@ func TestEpicList_FollowUpsCardCountsByCategoryAndComesFirst(t *testing.T) {
 	if c.Address != "proj:follow-ups" || c.CardKind != wire.CardKindFollowUps || c.StatusWords != "2 bugs, 1 idea" {
 		t.Errorf("card = %+v", c)
 	}
-	if len(c.Actions) != 1 || c.Actions[0].Kind != wire.CardActionTriage || c.Actions[0].Target != "proj" {
-		t.Errorf("actions = %+v, want Triage on proj", c.Actions)
+	if len(c.Actions) != 1 || c.Actions[0].Kind != wire.CardActionOpen || c.Actions[0].Label != "Follow-ups" || c.Actions[0].Target != "proj" || c.Actions[0].Link != "#/follow-ups?project=proj" {
+		t.Errorf("actions = %+v, want one Follow-ups link on proj", c.Actions)
 	}
 	if len(design) != 2 || design[0].Address != "proj:follow-ups" {
 		t.Errorf("Ready to design = %+v, want the follow-ups card first", design)

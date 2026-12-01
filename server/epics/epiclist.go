@@ -15,7 +15,6 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/triage"
 )
 
 // followUpsEpicName is every project's contributor outbox epic.
@@ -172,8 +171,8 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 	list := wire.EpicList{Epics: []wire.EpicListRow{}, FollowUps: []wire.FollowUpCount{}}
 	sessions := s.listSessions()
 	designs := designActivities(sessions)
-	triageLive := triageSessions(sessions)
 	qidx := s.newQueueIndex()
+	needs, ready := s.followUpState()
 	for _, dir := range dirs {
 		project := s.ProjectCache.Name(dir)
 		list.Projects = append(list.Projects, project)
@@ -181,24 +180,19 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 		if err != nil {
 			continue
 		}
-		rec, err := triage.NewStore(dir).LoadLive()
-		if err != nil {
-			s.Log.Warn("follow-ups card: read triage", "project", project, "err", err)
-		}
 		for _, e := range epics {
 			if e.Name == followUpsEpicName {
-				if c, ok := followUpCount(project, e, rec, triageLive[project]); ok {
+				if c, ok := followUpCount(project, e); ok {
 					list.FollowUps = append(list.FollowUps, c)
 				}
 			}
 		}
-		var done *triage.Record
-		if rec == nil {
-			if hist, err := triage.NewStore(dir).History(); err == nil && len(hist) > 0 {
-				done = hist[0]
-			}
+		list.Epics = append(list.Epics, s.projectCards(project, epics, designs, needs[project], qidx)...)
+	}
+	for i, r := range list.Epics {
+		if n := ready[r.Address]; n > 0 && r.State == wire.EpicListReady && r.Reason == "" {
+			list.Epics[i].Reason = readyFollowUpsLine(n)
 		}
-		list.Epics = append(list.Epics, s.projectCards(project, epics, designs, rec, done, triageLive, qidx)...)
 	}
 	list.RecentlyFinished = s.Settings.Load().RecentlyFinished
 	list.Epics = capFinishedOneOffs(list.Epics, list.RecentlyFinished)
@@ -221,7 +215,7 @@ func (s *Epics) buildCardList() (wire.EpicList, error) {
 // projectCards builds one project's cards: follow-ups, one-offs, loop and map
 // epics, then pending Design cards. A listed map's card shows its -impl epic,
 // so that epic gets no row of its own.
-func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[string]designActivity, rec, done *triage.Record, triageLive map[string]bool, qidx queueIndex) []wire.EpicListRow {
+func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[string]designActivity, needs followUpNeeds, qidx queueIndex) []wire.EpicListRow {
 	byName := epicsByName(epics)
 	// joined maps a listed map's name to its -impl epic.
 	joined := map[string]tickets.Epic{}
@@ -240,7 +234,7 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 	all := slices.Concat(epics, archived)
 	var rows []wire.EpicListRow
 	if fu, ok := byName[followUpsEpicName]; ok {
-		if row, ok := followUpsCard(project, fu, rec, done, readyToQueue(project, done, epics, qidx), triageLive[project]); ok {
+		if row, ok := followUpsCard(project, fu, needs); ok {
 			rows = append(rows, row)
 		}
 	}

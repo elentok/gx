@@ -105,10 +105,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		oneofflist.Routes(func() *oneofflist.Lister {
 			return &oneofflist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Prompts: s.epics, Log: s.log}
 		}),
-		followuplist.Routes(func() *followuplist.Lister {
-			return &followuplist.Lister{ProjectCache: s.idx.ProjectCache(), Projects: s.projects, Judges: s.judges, Log: s.log,
-				WaitingOn: func(sources []string) []string { return judges.WaitingOn(s.projects, s.idx.Loaded(), sources) }}
-		}),
+		followuplist.Routes(func() *followuplist.Lister { return followUpLister(s) }),
 		designs.Routes(func() *designs.Designs { return s.designs }),
 		chatdrafts.Routes(func() *chatdrafts.ChatDrafts { return s.chatDrafts }),
 		drafthistory.Routes(func() *drafthistory.Store { return s.draftHistory }),

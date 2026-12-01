@@ -12,7 +12,6 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/triage"
 )
 
 // oneOffCards lists the cards of e's one-off tickets, none when e holds none. A
@@ -88,46 +87,6 @@ func capFinishedOneOffs(rows []wire.EpicListRow, limit int) []wire.EpicListRow {
 	return rows
 }
 
-// followUpsCard is the one card of a project's follow-ups epic, absent when it
-// has no open follow-up and no live Triage. The epic itself never gets a plain
-// card. rec is the project's live Triage record (nil for none).
-func followUpsCard(project string, e tickets.Epic, rec, done *triage.Record, ready int, sessionLive bool) (wire.EpicListRow, bool) {
-	bugs, ideas, other := splitFollowUps(e)
-	live := rec != nil && rec.State == triage.StateLive
-	if bugs+ideas+other == 0 && !live && ready == 0 {
-		return wire.EpicListRow{}, false
-	}
-	words := followUpWords(bugs, ideas, other)
-	if words == "" {
-		words = "0 left"
-	}
-	p := PlaceTriage(project, rec, sessionLive)
-	if !live && ready > 0 {
-		p = donePlacement(done.ReadyEpic, ready)
-	}
-	address := queue.RootRef{Project: project, Epic: followUpsEpicName}.String()
-	actions := []wire.CardAction{p.Action}
-	if p.RetryFailed > 0 {
-		retry := wire.CardAction{
-			Kind: wire.CardActionOpen, Label: fmt.Sprintf("Retry failed (%d)", p.RetryFailed),
-			Target: project, Link: "#/triage/" + project,
-		}
-		actions = []wire.CardAction{retry, p.Action}
-	}
-	row := wire.EpicListRow{
-		Address: address, Project: project, Name: followUpsEpicName, Kind: wire.EpicKindLoop,
-		State: wire.EpicListFollowUps, Addresses: []string{address}, CardKind: wire.CardKindFollowUps,
-		Section: p.Section, StatePill: p.Pill, StatusWords: words,
-		Actions: actions, StepLine: p.Line, RetryFailed: p.RetryFailed,
-	}
-	if live {
-		row.RingProgress = triagePercent(rec)
-	} else if p.Pill == "Done" {
-		row.RingProgress = 100
-	}
-	return row, true
-}
-
 // splitFollowUps counts the draft and open tickets of a follow-ups epic by
 // category; one with no category is "other".
 func splitFollowUps(e tickets.Epic) (bugs, ideas, other int) {
@@ -148,37 +107,13 @@ func splitFollowUps(e tickets.Epic) (bugs, ideas, other int) {
 }
 
 // followUpCount is the sidebar entry of a project's follow-ups epic, absent when
-// it has no open follow-up and no live Triage. Workspaces are filled by the caller.
-func followUpCount(project string, e tickets.Epic, rec *triage.Record, sessionLive bool) (wire.FollowUpCount, bool) {
+// it has no open follow-up. Workspaces are filled by the caller.
+func followUpCount(project string, e tickets.Epic) (wire.FollowUpCount, bool) {
 	bugs, ideas, other := splitFollowUps(e)
-	live := rec != nil && rec.State == triage.StateLive
-	if bugs+ideas+other == 0 && !live {
+	if bugs+ideas+other == 0 {
 		return wire.FollowUpCount{}, false
 	}
-	c := wire.FollowUpCount{Project: project, Open: bugs + ideas + other, Bugs: bugs, Ideas: ideas, Other: other, Triage: wire.FollowUpTriageNone}
-	if !live {
-		return c, true
-	}
-	switch p := PlaceTriage(project, rec, sessionLive); {
-	case p.Section == wire.SectionNeedsYou:
-		c.Triage = wire.FollowUpTriageWaiting
-	case p.Stopped:
-		c.Triage = wire.FollowUpTriageStopped
-	default:
-		c.Triage = wire.FollowUpTriageRunning
-	}
-	open := map[string]bool{}
-	for _, t := range e.Tickets {
-		if t.Status == string(schema.StatusDraft) || t.Status == string(schema.StatusOpen) {
-			open[project+":"+followUpsEpicName+"/"+t.Identifier] = true
-		}
-	}
-	for _, r := range rec.Rows {
-		if open[r.Address] {
-			c.Left++
-		}
-	}
-	return c, true
+	return wire.FollowUpCount{Project: project, Open: bugs + ideas + other, Bugs: bugs, Ideas: ideas, Other: other}, true
 }
 
 // followUpWords reads "5 bugs, 2 ideas"; follow-ups with no category count as "other".

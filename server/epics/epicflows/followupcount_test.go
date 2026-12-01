@@ -2,7 +2,6 @@ package epicflows_test
 
 import (
 	"net/http"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -11,13 +10,10 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
-	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/triage"
 )
 
-func TestEpicList_FollowUpCountCarriesTheSplitTheTriageStateAndWhatIsLeft(t *testing.T) {
+func TestEpicList_FollowUpCountCarriesTheSplitAndDropsAProjectWithNothingOpen(t *testing.T) {
 	t.Parallel()
-	var rs *triage.Store
 	var store string
 	loop := "---\nstatus: open\n---\n"
 	h, base := rigs.StartEpicDetail(t, func(s string) {
@@ -27,7 +23,6 @@ func TestEpicList_FollowUpCountCarriesTheSplitTheTriageStateAndWhatIsLeft(t *tes
 			"02-b.md": rigs.IssueMD("02", "open", "category: idea\n", "B"),
 			"03-c.md": rigs.IssueMD("03", "draft", "", "C"),
 		})
-		rs = triage.NewStore(filepath.Join(s, "proj"))
 	})
 	count := func() (wire.FollowUpCount, bool) {
 		t.Helper()
@@ -41,49 +36,17 @@ func TestEpicList_FollowUpCountCarriesTheSplitTheTriageStateAndWhatIsLeft(t *tes
 	}
 
 	c, ok := count()
-	if !ok || c.Bugs != 1 || c.Ideas != 1 || c.Other != 1 || c.Open != 3 || c.Triage != wire.FollowUpTriageNone || c.Left != 0 {
-		t.Fatalf("before any Triage: %+v, %v", c, ok)
+	if !ok || c.Bugs != 1 || c.Ideas != 1 || c.Other != 1 || c.Open != 3 {
+		t.Fatalf("with three open: %+v, %v", c, ok)
 	}
 
-	rec, err := rs.Create()
-	if err != nil {
-		t.Fatal(err)
-	}
-	rec.Step = tickets.StepPlan
-	// The snapshot holds 01, 02 and 04 (moved away since); 03 was filed after it.
-	rec.Rows = []triage.Row{
-		{Address: "proj:follow-ups/01"}, {Address: "proj:follow-ups/02"}, {Address: "proj:follow-ups/04"},
-	}
-	if err := rs.Save(rec); err != nil {
-		t.Fatal(err)
-	}
-	// The triage file's change reaches the card list through the watcher.
-	servertest.Poll(5*time.Second, func() bool { c, _ = count(); return c.Triage == wire.FollowUpTriageStopped })
-	if c.Triage != wire.FollowUpTriageStopped || c.Left != 2 {
-		t.Errorf("live, no session: %+v, want stopped with 2 left", c)
-	}
-
-	rec, _ = rs.LoadLive()
-	rec.Step = tickets.StepQuestions
-	if err := rs.Save(rec); err != nil {
-		t.Fatal(err)
-	}
-	servertest.Poll(5*time.Second, func() bool { c, _ = count(); return c.Triage == wire.FollowUpTriageWaiting })
-	if c.Triage != wire.FollowUpTriageWaiting {
-		t.Errorf("at Questions: %+v, want waiting", c)
-	}
-
-	// Every follow-up written: a live Triage at zero stays listed.
 	rigs.WriteEpicFiles(t, store, "follow-ups", loop, map[string]string{
 		"01-a.md": rigs.IssueMD("01", "done", "", "A"),
 		"02-b.md": rigs.IssueMD("02", "done", "", "B"),
 		"03-c.md": rigs.IssueMD("03", "done", "", "C"),
 	})
-	if !servertest.Poll(5e9, func() bool { c, ok = count(); return ok && c.Open == 0 }) {
-		t.Fatalf("live Triage at zero open is not listed: %+v, %v", c, ok)
-	}
-	if c.Triage != wire.FollowUpTriageWaiting || c.Left != 0 {
-		t.Errorf("at zero: %+v", c)
+	if !servertest.Poll(5*time.Second, func() bool { _, ok = count(); return !ok }) {
+		t.Errorf("a project with nothing open is still listed: %+v", c)
 	}
 }
 

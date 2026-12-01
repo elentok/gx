@@ -126,11 +126,9 @@ type EpicListRow struct {
 	Working     bool     `json:"working,omitempty"`
 	WorkingWord string   `json:"working_word,omitempty"`
 	WorkKind    WorkKind `json:"work_kind,omitempty"`
-	// StepLine is the second line of a Follow-ups card with a Triage under its
-	// pill, such as "Verifying 3 of 9"; RetryFailed is the failed rows a Write
-	// offers to retry (0: no "Retry failed" button).
-	StepLine    string `json:"step_line,omitempty"`
-	RetryFailed int    `json:"retry_failed,omitempty"`
+	// StepLine is the second line of a Follow-ups card in Needs you, such as
+	// "2 questions · 1 failed".
+	StepLine string `json:"step_line,omitempty"`
 	// Reason is the line under the status words when there is something to say.
 	Reason  string       `json:"reason,omitempty"`
 	Actions []CardAction `json:"actions,omitempty"`
@@ -216,18 +214,6 @@ type EpicBlockerResult struct {
 	Chain     []string `json:"chain,omitempty"`
 }
 
-// FollowUpTriage is the Triage state a project's sidebar badge shows. Waiting is
-// exactly "the Follow-ups card is in Needs you".
-type FollowUpTriage string
-
-// Spelled as literals for tygo; see the comment on EpicListState.
-const (
-	FollowUpTriageNone    FollowUpTriage = "none"
-	FollowUpTriageRunning FollowUpTriage = "running"
-	FollowUpTriageWaiting FollowUpTriage = "waiting"
-	FollowUpTriageStopped FollowUpTriage = "stopped"
-)
-
 // FollowUpCount is one project's follow-ups epic as the sidebar badge and popover
 // show it. Bugs, Ideas and Other (no category) sum to Open.
 type FollowUpCount struct {
@@ -236,11 +222,6 @@ type FollowUpCount struct {
 	Bugs    int    `json:"bugs"`
 	Ideas   int    `json:"ideas"`
 	Other   int    `json:"other"`
-	// Triage is the state of the project's live Triage.
-	Triage FollowUpTriage `json:"triage"`
-	// Left is the number of Triage snapshot rows whose follow-up is still draft or
-	// open; zero without a live Triage.
-	Left int `json:"left"`
 	// Workspaces are the workspaces of the project's Design and Implementation
 	// cards, or just the Default workspace when it has none.
 	Workspaces []string `json:"workspaces,omitempty"`
@@ -252,7 +233,7 @@ type EpicList struct {
 	// Projects is every project, including those with no epics: the project
 	// pickers list them all.
 	Projects []string `json:"projects,omitempty"`
-	// FollowUps lists the projects with an open follow-up or a live Triage.
+	// FollowUps lists the projects with an open follow-up.
 	FollowUps []FollowUpCount `json:"follow_ups"`
 	// RecentlyFinished is config server.recently-finished: how many Finished cards
 	// the page shows before a filter.

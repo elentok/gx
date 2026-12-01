@@ -65,8 +65,6 @@ test("a named workspace shows the Follow-ups card of a project in it and not of 
       bugs: 1,
       ideas: 0,
       other: 0,
-      triage: "none" as const,
-      left: 0,
       workspaces: ["Side"],
     },
     {
@@ -75,8 +73,6 @@ test("a named workspace shows the Follow-ups card of a project in it and not of 
       bugs: 1,
       ideas: 0,
       other: 0,
-      triage: "none" as const,
-      left: 0,
       workspaces: ["Default"],
     },
   ]

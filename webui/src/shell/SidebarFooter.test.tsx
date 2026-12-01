@@ -197,8 +197,6 @@ const followUps = (over: Record<string, unknown>) => ({
   bugs: 2,
   ideas: 1,
   other: 0,
-  triage: "none",
-  left: 0,
   ...over,
 })
 
@@ -246,8 +244,8 @@ test("the follow-ups button sums the projects and its popover has a line per pro
   vi.unstubAllGlobals()
 })
 
-test("every line opens the Epics page with the card focus, whatever the Triage field says", async () => {
-  stubList([followUps({}), followUps({ project: "webapp", triage: "waiting", left: 12 })])
+test("every line opens the Epics page with the card focus", async () => {
+  stubList([followUps({}), followUps({ project: "webapp" })])
   const router = setupWithRouter()
   fireEvent.click(await screen.findByRole("button", { name: /^Follow-ups/ }))
   expect(screen.queryByTestId("triage-ring")).toBeNull()
@@ -265,7 +263,7 @@ test("the follow-ups badge has no number at zero, and is always the running tone
   const zero = await screen.findByRole("button", { name: "Follow-ups" })
   expect(zero.textContent).toBe("")
   cleanup()
-  stubList([followUps({ triage: "waiting", left: 2 })])
+  stubList([followUps({})])
   setupWithRouter()
   const button = await screen.findByRole("button", { name: "Follow-ups · 3 open" })
   const badge = button.querySelector("[data-part=badge]")!
@@ -293,7 +291,7 @@ test("the health button and the gear carry a title tooltip", () => {
 })
 
 test("the Epics and Follow-ups badges show their count text", async () => {
-  stubList([followUps({ triage: "running", left: 2 })])
+  stubList([followUps({})])
   setupWithRouter({ needs_you_total: 2 })
   const epics = (await screen.findByRole("button", { name: "Epics · 2 need you" })).querySelector(
     "[data-part=badge]",

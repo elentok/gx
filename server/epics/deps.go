@@ -82,6 +82,9 @@ type Deps struct {
 	Queue    Queue
 	Pauses   Pauses
 	Sessions Sessions
+	// FollowUps counts the questions and failures of the Follow-ups card; nil
+	// leaves the card without needs.
+	FollowUps FollowUps
 
 	// Diff may be nil, which leaves an unmerged epic without View diff.
 	Diff DiffRefs

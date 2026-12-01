@@ -9,8 +9,6 @@ const count = (over: Partial<FollowUpCount> = {}): FollowUpCount => ({
   bugs: 2,
   ideas: 1,
   other: 0,
-  triage: "none",
-  left: 0,
   ...over,
 })
 
@@ -31,17 +29,6 @@ test("a line shows the split and the count, and targets the Epics card", () => {
   expect(badgeLine(count({ open: 5, bugs: 2, ideas: 1, other: 2 })).text).toBe(
     "2 bugs · 1 idea · 2 other",
   )
-})
-
-test("a line stays the plain count whatever the Triage field says", () => {
-  for (const triage of ["running", "waiting", "stopped"] as const) {
-    expect(badgeLine(count({ triage, left: 12 }))).toMatchObject({
-      text: "2 bugs · 1 idea",
-      count: 3,
-      path: "/epics",
-      state: { focus: "follow-ups:gx" },
-    })
-  }
 })
 
 test("the badge shows no number at zero, the number to 99 and 99+ above", () => {

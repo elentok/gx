@@ -1,7 +1,6 @@
 package designflows
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -12,92 +11,9 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake/triageplay"
-	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/triage"
 )
-
-type triageWant struct {
-	shape string
-	// section is the Follow-ups card's; empty means no card.
-	section wire.CardSection
-	pill    string
-	words   string
-	triage  wire.FollowUpTriage
-	step    string // current step of `server triage show`, empty without a Triage
-	state   ops.TriageState
-	// labels are the card's action labels in order; nil skips the check.
-	labels []string
-}
-
-func TestTriageScenario_EveryShapeShowsTheCardItNames(t *testing.T) {
-	t.Parallel()
-	for _, w := range []triageWant{
-		{shape: "c-zero", triage: ""},
-		{shape: "c-few", section: wire.SectionReadyToDesign, words: "1 bug, 1 idea", triage: wire.FollowUpTriageNone},
-		{shape: "c-many", section: wire.SectionReadyToDesign, words: "30 bugs, 15 ideas", triage: wire.FollowUpTriageNone},
-		{shape: "c-live", section: wire.SectionNeedsYou, pill: "Needs you", words: "6 bugs, 6 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "verify", section: wire.SectionDesigning, pill: "Verify", words: "30 bugs, 15 ideas", triage: wire.FollowUpTriageRunning, step: "verify", state: ops.TriageLive},
-		{shape: "route", section: wire.SectionNeedsYou, pill: "Needs you", words: "4 bugs, 2 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "route-12-backlogs", section: wire.SectionNeedsYou, pill: "Needs you", words: "4 bugs, 2 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "route-no-backlog", section: wire.SectionNeedsYou, pill: "Needs you", words: "4 bugs, 2 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "questions", section: wire.SectionNeedsYou, pill: "Needs you", words: "4 bugs, 2 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "final-approval", section: wire.SectionNeedsYou, pill: "Needs you", words: "4 bugs, 2 ideas", triage: wire.FollowUpTriageWaiting, step: "questions", state: ops.TriageLive},
-		{shape: "writing", section: wire.SectionDesigning, pill: "Write", words: "6 bugs", triage: wire.FollowUpTriageRunning, step: "write", state: ops.TriageLive, labels: []string{"Retry failed (2)", "Continue"}},
-		{shape: "result", section: wire.SectionReadyToDesign, pill: "Done", words: "2 bugs", triage: wire.FollowUpTriageNone, state: ops.TriageDone, labels: []string{"Queue"}},
-		{shape: "stopped", section: wire.SectionDesigning, pill: "Route", words: "4 bugs", triage: wire.FollowUpTriageStopped, step: "route", state: ops.TriageLive},
-		{shape: "journey", section: wire.SectionReadyToDesign, words: "3 bugs, 2 ideas", triage: wire.FollowUpTriageNone},
-	} {
-		t.Run(w.shape, func(t *testing.T) {
-			t.Parallel()
-			r := startWith(t, "triage", nil, "--shape", w.shape)
-			var list wire.EpicList
-			var card *wire.EpicListRow
-			var count *wire.FollowUpCount
-			ok := testutil.Poll(40*time.Second, 500*time.Millisecond, func() bool {
-				list, card, count = r.epicList(t), nil, nil
-				for i, c := range list.Epics {
-					if c.CardKind == wire.CardKindFollowUps && c.Project == project {
-						card = &list.Epics[i]
-					}
-				}
-				for i, c := range list.FollowUps {
-					if c.Project == project {
-						count = &list.FollowUps[i]
-					}
-				}
-				if w.section == "" {
-					return card == nil && count == nil
-				}
-				return card != nil && count != nil && card.Section == w.section && card.StatePill == w.pill && count.Triage == w.triage
-			})
-			if !ok {
-				t.Fatalf("follow-ups card %+v, count %+v; want section %q pill %q triage %q", card, count, w.section, w.pill, w.triage)
-			}
-			if w.section == "" {
-				return
-			}
-			if card.StatusWords != w.words {
-				t.Errorf("words = %q, want %q", card.StatusWords, w.words)
-			}
-			if w.labels != nil {
-				var got []string
-				for _, a := range card.Actions {
-					got = append(got, a.Label)
-				}
-				if !slices.Equal(got, w.labels) {
-					t.Errorf("action labels = %q, want %q", got, w.labels)
-				}
-			}
-			if w.state == "" {
-				return
-			}
-			if v := r.triageView(t); v.State != w.state || (w.step != "" && currentStep(v) != w.step) {
-				t.Errorf("triage state %q step %q, want %q and %q", v.State, currentStep(v), w.state, w.step)
-			}
-		})
-	}
-}
 
 // The backlog-count variants of route differ in the new-backlog card: three options
 // with some backlog, two with none, and none at all (a decided filing) at 12.
@@ -161,44 +77,6 @@ func (r *running) triageView(t *testing.T) ops.TriageView {
 		t.Fatal(err)
 	}
 	return v
-}
-
-// followUpsOf polls the follow-up counts until two projects show and returns
-// pick of each, sorted.
-func followUpsOf[T cmp.Ordered](t *testing.T, r *running, shape string, pick func(wire.FollowUpCount) (T, bool)) []T {
-	t.Helper()
-	var got []T
-	if !testutil.Poll(40*time.Second, 500*time.Millisecond, func() bool {
-		got = nil
-		for _, c := range r.epicList(t).FollowUps {
-			if v, ok := pick(c); ok {
-				got = append(got, v)
-			}
-		}
-		slices.Sort(got)
-		return len(got) == 2
-	}) {
-		t.Fatalf("%s: follow-up counts = %v, want two projects", shape, got)
-	}
-	return got
-}
-
-func TestTriageScenario_CNamedListsTheWorkspacesTwoProjects(t *testing.T) {
-	t.Parallel()
-	got := followUpsOf(t, startWith(t, "triage", nil, "--shape", "c-named"), "c-named", func(c wire.FollowUpCount) (string, bool) {
-		return c.Project, slices.Equal(c.Workspaces, []string{spec.TriageWorkspace})
-	})
-	if want := []string{project, spec.TriageSide}; !slices.Equal(got, want) {
-		t.Errorf("projects = %v, want %v", got, want)
-	}
-}
-
-func TestTriageScenario_CFewSpansTwoProjects(t *testing.T) {
-	t.Parallel()
-	got := followUpsOf(t, startWith(t, "triage", nil, "--shape", "c-few"), "c-few", func(c wire.FollowUpCount) (int, bool) { return c.Open, true })
-	if !slices.Equal(got, []int{1, 2}) {
-		t.Errorf("open counts = %v, want [1 2]", got)
-	}
 }
 
 // waitTriage polls the shown Triage until ok holds and returns that view.
