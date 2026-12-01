@@ -3,27 +3,16 @@ package ticketsmove
 import (
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
-	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/conversations"
-	"github.com/elentok/gx/ralphloop/runlog"
-	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/tickets"
-	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/followupclose"
 	"github.com/elentok/gx/tickets/schema"
-	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
 )
-
-var closeReasons = []string{"fixed", "obsolete", "duplicate", "not-worth-it", "promoted"}
 
 // ReasonPromoted is the close reason `gx tickets publish` records: the work
 // goes on in the tickets the follow-up was promoted to.
@@ -34,16 +23,11 @@ func CloseFollowUp(env cmdbase.Env, addr, reason, note string, w io.Writer) erro
 	return runTicketsClose(env, addr, reason, note, w)
 }
 
-// runTicketsClose cancels one draft/open follow-up with a recorded reason and
-// moves it into the project's archive epic, in one step. Every refusal runs
-// before anything is written.
+// runTicketsClose closes one follow-up through followupclose.
 func runTicketsClose(env cmdbase.Env, addr, reason, note string, w io.Writer) error {
-	if !slices.Contains(closeReasons, reason) {
-		return &tickets.AddressError{Code: tickets.CodeCloseReason, Msg: fmt.Sprintf("reason %q; want one of %s", reason, strings.Join(closeReasons, ", "))}
-	}
-	note = strings.TrimSpace(note)
-	if reason == "duplicate" && note == "" {
-		return &tickets.AddressError{Code: tickets.CodeCloseNoteNeeded, Msg: "a duplicate needs --note naming the kept ticket's address"}
+	// A bad reason is refused before the address is looked up.
+	if err := followupclose.CheckReason(reason, note); err != nil {
+		return err
 	}
 	cwd, err := env.Getwd()
 	if err != nil {
@@ -53,43 +37,11 @@ func runTicketsClose(env cmdbase.Env, addr, reason, note string, w io.Writer) er
 	if err != nil {
 		return err
 	}
-	if tickets.IsAgedOutPath(src.Path) {
-		return tickets.AgedOutRefusal(addr)
-	}
-	if a.Epic != tickets.FollowUpsEpic {
-		return &tickets.AddressError{Code: tickets.CodeNotFollowUpsEpic, Msg: fmt.Sprintf("close works on tickets in a %s epic, not %q", tickets.FollowUpsEpic, a.Epic)}
-	}
-	root := filepath.Dir(filepath.Dir(filepath.Dir(src.Path)))
-
-	if err := RefuseIfActive(env.Dirs(), env.Dial(), a); err != nil {
-		return err
-	}
-
-	resolution := fmt.Sprintf("- reason: %s\n", reason)
-	if note != "" {
-		resolution += fmt.Sprintf("- note: %s\n", note)
-	}
-	resolution += tickets.OriginalLine(a) + "\n"
-
-	runEvents, _, err := runlog.ReadEvents(root, a.Epic)
+	p, err := followupclose.Close(followupclose.Request{
+		Dirs: env.Dirs(), Address: a, Ticket: src, Reason: reason, Note: note,
+		Refuse: func(a tickets.Address) error { return RefuseIfActive(env.Dirs(), env.Dial(), a) },
+	})
 	if err != nil {
-		return err
-	}
-	log, err := ticketlog.ReadLog(src.Path)
-	if err != nil {
-		return err
-	}
-	friction := ticketops.Friction(a.ID, runEvents, log)
-
-	created, err := ensureArchiveEpic(env.Dirs(), root, filepath.Join(root, tickets.FollowUpsEpic))
-	if err != nil {
-		return err
-	}
-	p, err := archiveTicket(root, a, src, ticketmove.MoveOpts{Archive: true, Resolution: resolution, Friction: &friction})
-	if err != nil {
-		if created {
-			_ = os.RemoveAll(filepath.Join(root, tickets.ArchivedFollowUpsEpic))
-		}
 		return err
 	}
 	ticketref.PingServer(env, p.NewPath)
@@ -123,13 +75,13 @@ func runTicketsCloseSweep(env cmdbase.Env, project string, w io.Writer) error {
 	if len(swept) == 0 {
 		return nil
 	}
-	if _, err := ensureArchiveEpic(env.Dirs(), root, filepath.Join(root, tickets.FollowUpsEpic)); err != nil {
+	if _, err := followupclose.EnsureArchiveEpic(env.Dirs(), root); err != nil {
 		return err
 	}
 	for _, t := range swept {
 		a := tickets.Address{Project: project, Epic: tickets.FollowUpsEpic, ID: t.Identifier}
 		opts := ticketmove.MoveOpts{Archive: true, RecordOriginal: t.Status == string(schema.StatusCancelled)}
-		p, err := archiveTicket(root, a, t, opts)
+		p, err := followupclose.Archive(root, a, t, opts)
 		if err != nil {
 			return err
 		}
@@ -139,40 +91,6 @@ func runTicketsCloseSweep(env cmdbase.Env, project string, w io.Writer) error {
 		}
 	}
 	return nil
-}
-
-// ensureArchiveEpic creates the archive epic draft when missing, of the same
-// kind as the follow-ups epic it archives. It reports whether it created it.
-func ensureArchiveEpic(dirs config.Dirs, root, followUpsPath string) (bool, error) {
-	if info, err := os.Stat(filepath.Join(root, tickets.ArchivedFollowUpsEpic)); err == nil && info.IsDir() {
-		return false, nil
-	}
-	records, err := conversations.DirIn(dirs)
-	if err != nil {
-		return false, err
-	}
-	kind := tickets.KindLoop
-	if tickets.IsMapEpic(followUpsPath) {
-		kind = tickets.KindMap
-	}
-	_, err = epicwrite.CreateEpic(records, root, tickets.ArchivedFollowUpsEpic, epicwrite.EpicFields{Kind: kind, Status: string(schema.StatusDraft)}, "")
-	return err == nil, err
-}
-
-// archiveTicket moves src into the archive epic under both epic locks.
-func archiveTicket(root string, a tickets.Address, src tickets.Ticket, opts ticketmove.MoveOpts) (ticketmove.MovePlan, error) {
-	srcEpicPath := filepath.Join(root, a.Epic)
-	unlock, err := ticketmove.LockEpics(srcEpicPath, filepath.Join(root, tickets.ArchivedFollowUpsEpic))
-	if err != nil {
-		return ticketmove.MovePlan{}, err
-	}
-	defer unlock()
-
-	p, err := ticketmove.PlanMove(root, a, src, tickets.ArchivedFollowUpsEpic, "", opts)
-	if err != nil {
-		return ticketmove.MovePlan{}, err
-	}
-	return p, ticketmove.ApplyMove(p)
 }
 
 // NewCloseCmd builds `gx tickets close`.
