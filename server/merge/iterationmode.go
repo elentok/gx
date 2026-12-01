@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // IterationMode is where a ticket runs and how its iteration ends: on the epic's
@@ -71,8 +72,12 @@ func (s *Landing) IterationModeFor(addr tickets.Address, t tickets.Ticket) Itera
 	if typ == schema.TypePRText {
 		return s.prTextMode(addr)
 	}
-	m := IterationMode{Commitless: addr.Project == projects.ScratchProject || addr.Epic == queue.OneOffsEpic || typ == schema.TypePrompt || typ == schema.TypeInvestigate || typ == schema.TypeEvolve || typ == schema.TypeDiagnose}
-	if m.Commitless && (addr.Project == projects.ScratchProject || s.projectHasNoVCS(addr.Project)) {
+	m := IterationMode{Commitless: addr.Project == projects.ScratchProject || addr.Epic == queue.OneOffsEpic || typ == schema.TypePrompt || typ == schema.TypeInvestigate || typ == schema.TypeEvolve || typ == schema.TypeDiagnose || typ == schema.TypeJudge}
+	switch {
+	// A Judge reads the project's own files, so a scratch subdir is no use to it.
+	case typ == schema.TypeJudge && s.projectHasNoVCS(addr.Project):
+		m.ScratchDir, m.err = s.projectFolder(addr.Project)
+	case m.Commitless && (addr.Project == projects.ScratchProject || s.projectHasNoVCS(addr.Project)):
 		m.ScratchDir = projects.ScratchSubdir(s.cfg.TicketStore, addr.Epic)
 	}
 	return m
@@ -144,14 +149,29 @@ func checkoutDirFor(repoDir, target string) (git.Repo, string, error) {
 }
 
 // projectHasNoVCS: a commitless ticket in a vcs: none project has no repository
-// to check out, so it runs in a scratch subdir.
+// to check out.
 func (s *Landing) projectHasNoVCS(project string) bool {
+	pf := s.projectFile(project)
+	return pf.VCS != nil && *pf.VCS == config.VCSNone
+}
+
+// projectFolder is the folder of a vcs: none project, and an error when it is
+// gone: preparing a missing kept directory would create it.
+func (s *Landing) projectFolder(project string) (string, error) {
+	if dir := ticketgit.PlainFolder(s.projectFile(project)); dir != "" {
+		return dir, nil
+	}
+	return "", fmt.Errorf("no project folder for %s", project)
+}
+
+// projectFile is project's project.json, empty when it cannot be read.
+func (s *Landing) projectFile(project string) config.ProjectFile {
 	dir, err := s.projects.Dir(project)
 	if err != nil {
-		return false
+		return config.ProjectFile{}
 	}
 	pf, _ := config.ReadProjectFile(dir)
-	return pf.VCS != nil && *pf.VCS == config.VCSNone
+	return pf
 }
 
 func (m IterationMode) Prepare(d deps.Deps, o ralphloop.OneIteration) (ralphloop.IterationWorktree, error) {

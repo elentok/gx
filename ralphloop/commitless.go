@@ -17,7 +17,8 @@ import (
 // PrepareCommitless gives a commitless one-off somewhere to run that is never
 // the live checkout and leaves no branch. With a ref it is a detached worktree
 // at that ref; with ref "" (a project without a VCS) it is scratchDir, created
-// if missing and kept after the ticket ends.
+// if missing and kept after the ticket ends. A Judge only reads its worktree, so
+// it gets no dependency install.
 func PrepareCommitless(d deps.Deps, o OneIteration, scratchDir, ref string) (IterationWorktree, error) {
 	label := worktree.IterationLabel(o.Epic, o.Ticket.Identifier)
 	if ref == "" {
@@ -36,6 +37,9 @@ func PrepareCommitless(d deps.Deps, o OneIteration, scratchDir, ref string) (Ite
 		return IterationWorktree{}, fmt.Errorf("creating detached worktree at %s: %w", ref, err)
 	}
 	w := IterationWorktree{Path: path, Label: label, worktreeDir: wtDir}
+	if o.Ticket.Type == string(schema.TypeJudge) {
+		return w, nil
+	}
 	if err := installDepsIn(d, o, path, true); err != nil {
 		return IterationWorktree{}, discardAfterInstallFailure(err, DiscardCommitless(d, o, w))
 	}

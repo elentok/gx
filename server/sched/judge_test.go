@@ -6,15 +6,18 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/projects"
@@ -25,6 +28,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 const judgeLabel = "epic-a-iter-01"
@@ -40,12 +44,19 @@ func queueJudge(t *testing.T, agentName, version string, setup ...func(*runnerfa
 // queueJudges is queueJudge for the judge tickets ids of one epic.
 func queueJudges(t *testing.T, ids []string, agentName, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
 	t.Helper()
-	store, repo := t.TempDir(), testutil.TempRepo(t)
+	return queueJudgesAt(t, testutil.TempRepo(t), "", ids, agentName, version, setup...)
+}
+
+// queueJudgesAt is queueJudges for a project at repo, with projectJSON added to
+// its project.json.
+func queueJudgesAt(t *testing.T, repo, projectJSON string, ids []string, agentName, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
+	t.Helper()
+	store := t.TempDir()
 	for _, id := range ids {
 		servertest.WriteTicketWith(t, store, "proj", "epic-a", id, "judge", servertest.TicketOpts{Type: "judge"})
 	}
 	if err := servertest.WriteProjectRepo(store, "proj", repo,
-		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}},`+
+		projectJSON+`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}},`+
 			`"codex":{"judge":{"model":"codex-judge","effort":"medium"}}}`); err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +152,71 @@ func TestJudgeLaunch_IsLockedDownAndKeptOnRelaunch(t *testing.T) {
 	wantJudgeStart(t, h, fake.StartOptions(judgeLabel)[1])
 	// End the agent's turn so its run settles before the harness tears down.
 	fake.Finish(judgeLabel)
+}
+
+func TestJudgeCheckout_IsDetachedAtTrunkWithNoInstall(t *testing.T) {
+	t.Parallel()
+	repo := testutil.TempRepo(t)
+	trunk := judgeGit(t, repo, "rev-parse", "main")
+	// The live checkout moves off trunk, so its HEAD is not the answer.
+	judgeGit(t, repo, "switch", "-c", "other")
+	judgeGit(t, repo, "commit", "--allow-empty", "-m", "off trunk")
+	var installs atomic.Int32
+	h, fake, _ := queueJudgesAt(t, repo, "", []string{"01"}, "claude", "2.1.328 (Claude Code)", func(_ *runnerfake.Runner, c *server.Config) {
+		c.InstallDeps = func(context.Context, string, string, deps.SetupPlan) (deps.InstallResult, error) {
+			installs.Add(1)
+			return deps.InstallResult{}, nil
+		}
+	})
+	awaitJudgeRun(t, h, fake, 1)
+
+	cwd := fake.StartCwds(judgeLabel)[0]
+	if got := judgeGit(t, cwd, "rev-parse", "HEAD"); got != trunk {
+		t.Errorf("judge HEAD = %s, want trunk's commit %s", got, trunk)
+	}
+	if branch := judgeGit(t, cwd, "branch", "--show-current"); branch != "" {
+		t.Errorf("judge checkout is on branch %q, want detached", branch)
+	}
+	if n := installs.Load(); n != 0 {
+		t.Errorf("installs = %d, want none", n)
+	}
+	markJudgeReady(t, h)
+	fake.Finish(judgeLabel)
+}
+
+func TestJudgeCheckout_WithoutGitRunsInTheProjectFolderAndKeepsIt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	kept := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(kept, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h, fake, store := queueJudgesAt(t, dir, `,"vcs":"none"`, []string{"01"}, "claude", "2.1.328 (Claude Code)")
+	awaitJudgeRun(t, h, fake, 1)
+	if cwd := fake.StartCwds(judgeLabel)[0]; cwd != dir {
+		t.Errorf("judge cwd = %s, want the project folder %s", cwd, dir)
+	}
+
+	markJudgeReady(t, h)
+	path := filepath.Join(store, "proj", "epic-a", "issues", "01-judge.md")
+	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) { tk.IterationStatus = schema.IterationStatusFinished }); err != nil {
+		t.Fatal(err)
+	}
+	fake.Finish(judgeLabel)
+	waitJudgeTicket(t, store, "status: done")
+	servertest.WaitFor(t, 10*time.Second, "the run to settle", func() bool { return len(h.Server.Runs()) == 0 })
+	if _, err := os.Stat(kept); err != nil {
+		t.Errorf("project folder after the judge ended: %v", err)
+	}
+}
+
+func judgeGit(t *testing.T, dir string, args ...string) string {
+	t.Helper()
+	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return strings.TrimSpace(string(out))
 }
 
 // withCodexLogin points the server at a Codex home of the person's, holding an
