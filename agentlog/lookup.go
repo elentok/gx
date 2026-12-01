@@ -1,6 +1,7 @@
 package agentlog
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,10 +9,12 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/proctable"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
 )
@@ -30,6 +33,19 @@ func (l Locator) transcriptPath(cwd, sessionID string) string {
 		return ""
 	}
 	return transcript.PathIn(l.Home, cwd, sessionID)
+}
+
+// codexHomeOf is where a's Codex agent keeps its rollouts: a judge's saved home,
+// else CodexHome.
+func (l Locator) codexHomeOf(a tickets.Address) (string, error) {
+	home, err := judges.New(judges.Deps{StateDir: l.StateDir}).SavedCodexHome(a)
+	if err != nil {
+		return "", err
+	}
+	if home = cmp.Or(home, l.CodexHome); home == "" {
+		return "", errNoHome
+	}
+	return home, nil
 }
 
 // Log is where one agent's log lives.
@@ -57,7 +73,8 @@ type Locator struct {
 	// Home is the user's home, where claude keeps its transcripts. Empty means
 	// unknown: a native claude agent then has no transcript path.
 	Home string
-	// CodexHome is where Codex keeps its rollouts. Empty means unknown.
+	// CodexHome is the person's Codex home, which keeps their rollouts. Empty
+	// means unknown.
 	CodexHome string
 	// Procs overrides the process table native liveness checks use.
 	Procs proctable.ProcessTable
@@ -86,10 +103,12 @@ func (l Locator) AgentLog(ctx context.Context, a tickets.Address) (Log, error) {
 			return err == nil && !live
 		}
 		if d.ReadsTranscript() && string(d.Meta.Harness) == string(agent.AgentCodex) {
-			if l.CodexHome == "" {
-				return Log{}, errNoHome
+			home, err := l.codexHomeOf(a)
+			if err != nil {
+				return Log{}, err
 			}
-			p, ok, err := codexsession.RolloutPathIn(l.CodexHome, d.Meta.SessionID)
+			id := cmp.Or(harness.ReadCodexSessionID(path), d.Meta.SessionID)
+			p, ok, err := codexsession.RolloutPathIn(home, id)
 			if err != nil {
 				return Log{}, err
 			}

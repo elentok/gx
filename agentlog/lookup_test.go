@@ -10,10 +10,12 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/agentlog"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/nativerunner/proctable"
 	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
 )
@@ -167,6 +169,65 @@ func TestAgentLog_CodexPtyReadsTheRollout(t *testing.T) {
 	}
 	if got := l.Render([]byte(`{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"text":"hi"}]}}`)); !reflect.DeepEqual(got, []string{"[text] hi"}) {
 		t.Errorf("render got %q", got)
+	}
+}
+
+func TestJudgeAgentLog_CodexReadsItsHome(t *testing.T) {
+	t.Parallel()
+	const codexID = "codex-own-id"
+	personHome, stateDir := t.TempDir(), t.TempDir()
+	dir := writeRunnerDir(t, stateDir, "pty", holder.RawLogFile)
+	d, err := nativerunner.OpenDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta := d.Meta
+	meta.Harness = "codex"
+	raw, _ := json.Marshal(meta)
+	if err := os.WriteFile(filepath.Join(dir, nativerunner.MetaFile), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Codex names its rollout after its own id, not gx's start id.
+	saved := []byte(`{"session_id":"` + codexID + `"}`)
+	if err := os.WriteFile(filepath.Join(dir, harness.CodexSessionFile), saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	j := judges.New(judges.Deps{StateDir: stateDir})
+	if err := j.Create(addr, addr, ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(personHome, "auth.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	judgeHome, err := j.PrepareCodexHome(addr, personHome)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rollout := filepath.Join(judgeHome, "sessions", "rollout-"+codexID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rollout, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		procs fakeProcs
+		ended bool
+	}{
+		{"live", fakeProcs{41: {Start: "t0", Cmdline: "gx agent-holder --session-id " + session}, 42: liveProcs[42]}, false},
+		{"ended", fakeProcs{}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, err := agentlog.Locator{StateDir: stateDir, CodexHome: personHome, Procs: tc.procs}.AgentLog(context.Background(), addr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if l.Path != rollout || l.Ended() != tc.ended {
+				t.Errorf("got %+v, want rollout %s, ended %v", l, rollout, tc.ended)
+			}
+		})
 	}
 }
 

@@ -1,11 +1,13 @@
 package harness
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server/projects"
@@ -39,8 +41,36 @@ func TestSessionRecordedStatsTranscriptPathDirectly(t *testing.T) {
 	}
 	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"HOME=" + home}} }, nil, nil, nil, nil, nil)
 	h := &Harness{projects: reg}
-	if !h.sessionRecordedUncached(runlog.IterationSession{Agent: agent.AgentClaude, Cwd: cwd, Session: "sess-1"}, false) {
+	if !h.sessionRecordedUncached(tickets.Address{}, runlog.IterationSession{Agent: agent.AgentClaude, Cwd: cwd, Session: "sess-1"}, false) {
 		t.Fatal("transcript at the cwd slug not found")
+	}
+}
+
+func TestJudgeEarlierRunHarness_CodexReadsItsHome(t *testing.T) {
+	t.Parallel()
+	judgeHome, cwd := t.TempDir(), t.TempDir()
+	rollout := filepath.Join(judgeHome, "sessions", "rollout-c1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(rollout), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	meta := fmt.Sprintf(`{"type":"session_meta","payload":{"id":"c1","cwd":%q}}`+"\n", cwd)
+	if err := os.WriteFile(rollout, []byte(meta), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	judge := tickets.Address{Project: "p", Epic: "e", ID: "01"}
+	personHome := t.TempDir()
+	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: []string{"CODEX_HOME=" + personHome}} }, nil, nil, nil, nil, nil)
+	reg.SetSavedCodexHome(func(a tickets.Address) (string, error) {
+		if a == judge {
+			return judgeHome, nil
+		}
+		return "", nil
+	})
+	l := (&Harness{projects: reg}).Labeler()
+	l.events["p\x00e"] = []runlog.Event{{Type: string(events.IterationStarted), Ticket: "01", Agent: agent.AgentCodex, AgentSession: "c1", Cwd: cwd}}
+
+	if got := l.earlierRunHarness(judge); got != string(agent.AgentCodex) {
+		t.Errorf("earlier run = %q, want codex", got)
 	}
 }
 
@@ -54,7 +84,7 @@ func TestSessionRecordedOldRunSkipsGlob(t *testing.T) {
 	recent := runlog.IterationSession{Agent: agent.AgentClaude, Cwd: "/work/a", Session: "recent", Started: now}
 	old := runlog.IterationSession{Agent: agent.AgentClaude, Cwd: "/work/b", Session: "old", Started: now.Add(-oldRunAge - time.Minute)}
 	for _, r := range []runlog.IterationSession{recent, old} {
-		if h.sessionRecordedAt(r, now) {
+		if h.sessionRecordedAt(tickets.Address{}, r, now) {
 			t.Fatalf("%s found before it exists", r.Session)
 		}
 	}
@@ -69,10 +99,10 @@ func TestSessionRecordedOldRunSkipsGlob(t *testing.T) {
 		}
 	}
 	later := now.Add(recordedMissTTL + time.Second)
-	if !h.sessionRecordedAt(recent, later) {
+	if !h.sessionRecordedAt(tickets.Address{}, recent, later) {
 		t.Error("recent run did not re-check after the miss TTL")
 	}
-	if h.sessionRecordedAt(old, later) {
+	if h.sessionRecordedAt(tickets.Address{}, old, later) {
 		t.Error("old run re-globbed after the miss TTL")
 	}
 }

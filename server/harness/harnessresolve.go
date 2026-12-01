@@ -167,7 +167,7 @@ func (l *Labeler) runEvents(addr tickets.Address) []runlog.Event {
 
 func (l *Labeler) earlierRunHarness(addr tickets.Address) string {
 	for _, r := range runlog.IterationSessions(l.runEvents(addr), addr.ID) {
-		if l.h.sessionRecorded(r) {
+		if l.h.sessionRecorded(addr, r) {
 			return string(r.Agent)
 		}
 	}
@@ -192,17 +192,18 @@ func (h *Harness) EarlierRunHarness(addr tickets.Address) string {
 	return h.Labeler().earlierRunHarness(addr)
 }
 
-func (h *Harness) sessionRecorded(r runlog.IterationSession) bool {
-	return h.sessionRecordedAt(r, time.Now())
+// sessionRecorded reports whether r, a run of addr, left a transcript or rollout.
+func (h *Harness) sessionRecorded(addr tickets.Address, r runlog.IterationSession) bool {
+	return h.sessionRecordedAt(addr, r, time.Now())
 }
 
-func (h *Harness) sessionRecordedAt(r runlog.IterationSession, now time.Time) bool {
+func (h *Harness) sessionRecordedAt(addr tickets.Address, r runlog.IterationSession, now time.Time) bool {
 	key := string(r.Agent) + "\x00" + r.Cwd + "\x00" + r.Session
 	if found, ok := h.recorded.lookup(key, now); ok {
 		return found
 	}
 	old := !r.Started.IsZero() && now.Sub(r.Started) > oldRunAge
-	found := h.sessionRecordedUncached(r, old)
+	found := h.sessionRecordedUncached(addr, r, old)
 	missTTL := recordedMissTTL
 	if old {
 		missTTL = oldRecordedMissTTL
@@ -212,7 +213,7 @@ func (h *Harness) sessionRecordedAt(r runlog.IterationSession, now time.Time) bo
 }
 
 // sessionRecordedUncached skips the all-dirs glob for an old run.
-func (h *Harness) sessionRecordedUncached(r runlog.IterationSession, old bool) bool {
+func (h *Harness) sessionRecordedUncached(addr tickets.Address, r runlog.IterationSession, old bool) bool {
 	switch r.Agent {
 	case agent.AgentClaude:
 		home, err := h.projects.EnvHome()
@@ -232,7 +233,7 @@ func (h *Harness) sessionRecordedUncached(r runlog.IterationSession, old bool) b
 		found, err := transcript.FindByID(home, r.Session)
 		return err == nil && len(found) > 0
 	case agent.AgentCodex:
-		home, err := h.projects.CodexHome()
+		home, err := h.projects.CodexHomeOf(addr)
 		if err != nil {
 			return false
 		}

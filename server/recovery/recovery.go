@@ -493,16 +493,19 @@ func (rec *Recovery) failureSequence(log []runlog.Event, f recovery.Failure) []r
 	if seq[n-1].Kind == "" {
 		seq[n-1].Kind = f.Kind
 	}
-	seq[n-1].Text = rec.lastLoggedAssistantText(log[n-1])
+	// An epic's failure has no ticket address; the zero one has no saved home.
+	addr, _ := tickets.ParseAddress(f.Address, tickets.AddressContext{})
+	seq[n-1].Text = rec.lastLoggedAssistantText(addr, log[n-1])
 	return seq
 }
 
-// lastAssistantText is the last assistant text of the session a logged event
-// names, or "" when it names none or the transcript cannot be read. A Codex
-// agent that died before its first prompt has no rollout, which also reads "".
-func (rec *Recovery) lastLoggedAssistantText(ev runlog.Event) string {
+// lastLoggedAssistantText is the last assistant text of the session an event of
+// addr's agent names, or "" when it names none or the transcript cannot be read.
+// A Codex agent that died before its first prompt has no rollout, which also
+// reads "".
+func (rec *Recovery) lastLoggedAssistantText(addr tickets.Address, ev runlog.Event) string {
 	if ev.AgentSession != "" && ev.Agent == agent.AgentCodex {
-		home, err := rec.d.Projects.CodexHome()
+		home, err := rec.d.Projects.CodexHomeOf(addr)
 		if err != nil {
 			return ""
 		}
