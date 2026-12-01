@@ -549,6 +549,7 @@ func New(cfg Config) (*Server, error) {
 	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects, Log: log,
 		Loaded: s.idx.Loaded, Submit: s.oneOffs.SubmitJudge,
 		Harness: func(project string) string { return string(s.harness.DefaultHarness(project)) },
+		Dirs:    config.DirsFrom(cfg.Env), RefuseActive: s.refuseActive, Rescan: s.idx.Rescan,
 		// s.ops is built later.
 		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) { return s.ops.Cancel(req) }})
 	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)

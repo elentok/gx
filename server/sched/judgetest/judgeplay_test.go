@@ -88,8 +88,13 @@ func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerCon
 	return scriptedJudge{h: h, store: store, records: records, judge: judge, record: script.Record, repo: repo}
 }
 
-// followUpPath is the file of the follow-up that playJudge's judge judges.
+// followUpPath is the file of the follow-up that playJudge's judge judges, in
+// the archive once a result has closed it.
 func followUpPath(store string) string {
+	// The only error is a bad pattern.
+	if archived, _ := filepath.Glob(filepath.Join(store, "proj", "follow-ups-archived", "issues", "*-big.md")); len(archived) == 1 {
+		return archived[0]
+	}
 	return filepath.Join(store, "proj", "follow-ups", "issues", "07-big.md")
 }
 

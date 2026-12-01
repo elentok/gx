@@ -73,6 +73,9 @@ func (j *Judges) FinishSaved(judge tickets.Address) error {
 	if err != nil || !ok || rec.FollowUp == "" {
 		return err
 	}
+	if rec.Closed {
+		return j.reportFinished(rec.Judge)
+	}
 	_, ticket, err := j.followUpTicket(rec)
 	var unresolved *tickets.AddressError
 	if errors.As(err, &unresolved) {
@@ -89,6 +92,13 @@ func (j *Judges) FinishSaved(judge tickets.Address) error {
 
 // Submit saves the result of the Judge's own follow-up, once, and ends the Judge.
 func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error) {
+	closed := false
+	// Deferred first so it runs after the unlock: a rescan reaches the whole server.
+	defer func() {
+		if closed {
+			j.d.Rescan()
+		}
+	}()
 	// Held across the check and the save, so two submits cannot both pass.
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -108,6 +118,7 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 	if err != nil || got.Refused {
 		return got, err
 	}
+	closed = closesNow(req.Result)
 	return got, j.reportFinished(rec.Judge)
 }
 

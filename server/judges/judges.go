@@ -45,6 +45,11 @@ type Deps struct {
 	Log     *slog.Logger
 	// Cancel ends a judge ticket, for Retry.
 	Cancel func(wire.QueueRequest) (wire.QueueResult, error)
+	// The rest is what a submit that closes its follow-up needs. RefuseActive
+	// refuses a ticket that is queued or live, and Rescan reloads the tickets.
+	Dirs         config.Dirs
+	RefuseActive func(tickets.Address) error
+	Rescan       func()
 }
 
 // Judges serves the Judges' reads and starts new Judges.
@@ -77,6 +82,8 @@ type record struct {
 	Ready    bool              `json:"ready,omitempty"`
 	// CodexHome is the Codex home of a Codex judge's latest launch.
 	CodexHome string `json:"codex_home,omitempty"`
+	// Closed says the Judge's result closed its follow-up.
+	Closed bool `json:"closed,omitempty"`
 }
 
 // listed is where a ticket the assignment names was when it was built.

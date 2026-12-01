@@ -3,6 +3,7 @@
 package followupclose
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/tickets"
@@ -44,6 +46,15 @@ type Request struct {
 	// Refuse refuses a ticket that is queued or live. The caller knows how to
 	// ask: the CLI asks the server, and the server asks itself.
 	Refuse func(tickets.Address) error
+	// Edits are written with the close: when one fails, or the ticket cannot
+	// move, none of them stays.
+	Edits []Edit
+}
+
+// Edit changes the ticket at Path, or its log.
+type Edit struct {
+	Path  string
+	Apply func(path string) error
 }
 
 // Close cancels one draft/open follow-up and archives it. Every refusal runs
@@ -86,7 +97,7 @@ func Close(req Request) (ticketmove.MovePlan, error) {
 	if err != nil {
 		return none, err
 	}
-	p, err := Archive(root, a, src, ticketmove.MoveOpts{Archive: true, Resolution: resolution, Friction: &friction})
+	p, err := Archive(root, a, src, ticketmove.MoveOpts{Archive: true, Resolution: resolution, Friction: &friction}, req.Edits...)
 	if err != nil && created {
 		_ = os.RemoveAll(filepath.Join(root, tickets.ArchivedFollowUpsEpic))
 	}
@@ -111,17 +122,68 @@ func EnsureArchiveEpic(dirs config.Dirs, root string) (bool, error) {
 	return err == nil, err
 }
 
-// Archive moves src into the archive epic under both epic locks.
-func Archive(root string, a tickets.Address, src tickets.Ticket, opts ticketmove.MoveOpts) (ticketmove.MovePlan, error) {
-	unlock, err := ticketmove.LockEpics(filepath.Join(root, a.Epic), filepath.Join(root, tickets.ArchivedFollowUpsEpic))
+// Archive moves src into the archive epic under the locks of both epics and of
+// each edit's epic.
+func Archive(root string, a tickets.Address, src tickets.Ticket, opts ticketmove.MoveOpts, edits ...Edit) (p ticketmove.MovePlan, err error) {
+	epics := []string{filepath.Join(root, a.Epic), filepath.Join(root, tickets.ArchivedFollowUpsEpic)}
+	for _, e := range edits {
+		epics = append(epics, filepath.Dir(filepath.Dir(e.Path)))
+	}
+	// Locking one epic twice blocks forever.
+	slices.Sort(epics)
+	unlock, err := ticketmove.LockEpics(slices.Compact(epics)...)
 	if err != nil {
-		return ticketmove.MovePlan{}, err
+		return p, err
 	}
 	defer unlock()
 
-	p, err := ticketmove.PlanMove(root, a, src, tickets.ArchivedFollowUpsEpic, "", opts)
+	restore, err := snapshot(edits)
 	if err != nil {
-		return ticketmove.MovePlan{}, err
+		return p, err
+	}
+	defer func() {
+		// A new file means the move has started, and the edits went with it.
+		if err == nil {
+			return
+		}
+		if _, statErr := os.Stat(p.NewPath); p.NewPath == "" || os.IsNotExist(statErr) {
+			err = errors.Join(err, restore())
+		}
+	}()
+	for _, e := range edits {
+		if err := e.Apply(e.Path); err != nil {
+			return p, err
+		}
+	}
+	// Planned after the edits, as the plan holds the text the move writes.
+	p, err = ticketmove.PlanMove(root, a, src, tickets.ArchivedFollowUpsEpic, "", opts)
+	if err != nil {
+		return p, err
 	}
 	return p, ticketmove.ApplyMove(p)
+}
+
+// snapshot reads each edited ticket and its log, and returns what puts them back.
+func snapshot(edits []Edit) (restore func() error, err error) {
+	before := map[string][]byte{} // nil for a file that was missing
+	for _, e := range edits {
+		for _, path := range []string{e.Path, ticketlog.LogPath(e.Path)} {
+			data, err := os.ReadFile(path)
+			if err != nil && !os.IsNotExist(err) {
+				return nil, err
+			}
+			before[path] = data
+		}
+	}
+	return func() error {
+		var errs []error
+		for path, data := range before {
+			if data != nil {
+				errs = append(errs, fsutil.WriteFileAtomic(path, data))
+			} else if err := os.Remove(path); !os.IsNotExist(err) {
+				errs = append(errs, err)
+			}
+		}
+		return errors.Join(errs...)
+	}, nil
 }

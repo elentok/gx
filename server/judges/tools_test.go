@@ -138,6 +138,9 @@ func (r rig) judgeTicket(t *testing.T) func() schema.Ticket {
 func (r rig) saved(t *testing.T) (schema.Ticket, []ticketlog.LogEvent) {
 	t.Helper()
 	path := judgedPath(r.h.TicketStore)
+	if archived := archivedPaths(t, r.h.TicketStore); len(archived) == 1 {
+		path = archived[0]
+	}
 	tk, err := schema.ParseTicket(path)
 	if err != nil {
 		t.Fatal(err)

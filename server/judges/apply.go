@@ -9,18 +9,23 @@ import (
 
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/followupclose"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
+// errNotCurrent stops a save on a follow-up that has another current judge.
+var errNotCurrent = errors.New("not the current judge")
+
 // apply saves the result of rec's judge on its follow-up: the whole result in
 // the ticket log, then the judge fields on the ticket. CurrentJudge stays set,
-// as the asking list reads it. The caller holds mu.
+// as the asking list reads it. A result that closes the follow-up also archives
+// it, and then nothing is saved unless the close succeeds. The caller holds mu.
 func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit, error) {
 	var none wirejudges.Submit
 	notCurrent := none.Refuse(wirejudges.ReasonNotCurrent,
 		fmt.Sprintf("%s is not the current judge of %s", rec.Judge, rec.FollowUp))
-	path, ticket, err := j.followUpTicket(rec)
+	loc, ticket, err := j.followUpTicket(rec)
 	var unresolved *tickets.AddressError
 	if errors.As(err, &unresolved) {
 		return notCurrent, nil
@@ -44,43 +49,80 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	if err != nil {
 		return none, err
 	}
-	// The log goes first, so a follow-up with a result always has its full text.
-	if _, err := ticketlog.AppendLog(path, ticketlog.LogEvent{
-		Type: ticketlog.EventJudgeResult, By: rec.Judge, Result: full,
-	}); err != nil {
-		return none, err
-	}
-	current := false
-	if err := schema.UpdateTicket(path, func(tk *schema.Ticket) {
-		if current = tk.CurrentJudge == rec.Judge; !current {
-			return
+	save := func(path string) error {
+		// The log goes first, so a follow-up with a result always has its full text.
+		if _, err := ticketlog.AppendLog(path, ticketlog.LogEvent{
+			Type: ticketlog.EventJudgeResult, By: rec.Judge, Result: full,
+		}); err != nil {
+			return err
 		}
-		tk.JudgeState, tk.JudgeResult = state, kind
-		tk.PlainEstimate, tk.Files = totals(result.Parts)
-	}); err != nil {
-		return none, err
+		current := false
+		if err := schema.UpdateTicket(path, func(tk *schema.Ticket) {
+			if current = tk.CurrentJudge == rec.Judge; !current {
+				return
+			}
+			tk.JudgeState, tk.JudgeResult = state, kind
+			tk.PlainEstimate, tk.Files = totals(result.Parts)
+		}); err != nil {
+			return err
+		}
+		if !current {
+			return errNotCurrent
+		}
+		return nil
 	}
-	if !current {
+	if closesNow(result) {
+		err = j.close(rec, loc, result, save)
+	} else {
+		err = save(loc.Ticket.FilePath())
+	}
+	var refused *tickets.AddressError
+	switch {
+	case errors.Is(err, errNotCurrent):
 		return notCurrent, nil
+	case errors.As(err, &refused):
+		return none.Refuse(wirejudges.ReasonBadResult, refused.Msg), nil
 	}
-	return none, nil
+	return none, err
 }
 
-// followUpTicket reads the ticket now at the address of rec's follow-up. A gone
-// one is a *tickets.AddressError.
-func (j *Judges) followUpTicket(rec record) (string, schema.Ticket, error) {
+// closesNow reports whether gx closes the follow-up as it takes result. A
+// duplicate's close still waits for its note on the kept ticket.
+func closesNow(result wirejudges.Result) bool {
+	return result.Result == wirejudges.ResultClose && result.CloseReason != wirejudges.CloseDuplicate
+}
+
+// close closes the follow-up at loc with the Judge's reason and evidence, saving
+// its result in the same step.
+func (j *Judges) close(rec record, loc tickets.Location, result wirejudges.Result, save func(path string) error) error {
+	if _, err := followupclose.Close(followupclose.Request{
+		Dirs: j.d.Dirs, Address: loc.Addr, Ticket: loc.Ticket, Refuse: j.d.RefuseActive,
+		Reason: string(result.CloseReason),
+		// One line, so the evidence cannot open a section of its own.
+		Note:  strings.Join(strings.Fields(result.Evidence), " "),
+		Edits: []followupclose.Edit{{Path: loc.Ticket.FilePath(), Apply: save}},
+	}); err != nil {
+		return err
+	}
+	// The record remembers the close, as the follow-up's address can be reused.
+	rec.Closed = true
+	return j.save(rec)
+}
+
+// followUpTicket reads the ticket now at the address of rec's follow-up, or the
+// archived one once that address is free. A gone one is a *tickets.AddressError.
+func (j *Judges) followUpTicket(rec record) (tickets.Location, schema.Ticket, error) {
 	var none schema.Ticket
 	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
 	if err != nil {
-		return "", none, err
+		return tickets.Location{}, none, err
 	}
 	loc, err := j.locate(followUp)
 	if err != nil {
-		return "", none, err
+		return loc, none, err
 	}
-	path := loc.Ticket.FilePath()
-	ticket, err := schema.ParseTicket(path)
-	return path, ticket, err
+	ticket, err := schema.ParseTicket(loc.Ticket.FilePath())
+	return loc, ticket, err
 }
 
 // closedAs is what a follow-up holds for each reason a Judge can close it with.
