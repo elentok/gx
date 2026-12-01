@@ -101,8 +101,10 @@ From here on, **never `cd` and never edit the trunk checkout**:
 
 - Every git command is `git -C <worktree> …`. Every file path is absolute under `<worktree>`.
 - Detection checks `docs/specs/<epic>.md` and the ADRs under `<worktree>`, not the trunk checkout.
-- Every subagent (gx-to-spec, the design reviews, gx-to-tickets) gets `<worktree>`'s absolute path,
-  this rule, and the "Prefer the correct fix" section.
+- Every subagent (gx-to-spec, the claim checker, the design reviews, gx-to-tickets) gets `<worktree>`'s
+  absolute path, this rule, and the "Prefer the correct fix" section.
+- `gx tickets check-plan`, `claims`, `draft` and `verify-plan` read the checkout they run in: run each
+  from `<worktree>`.
 - When the worktree is outside the start folder (bare repos), Claude may ask for permission on the
   first edits. Tell the person to allow them.
 - The server does not see a plain session, so it can remove the worktree mid-run. Before the run-end
@@ -166,7 +168,9 @@ the ticket title during `resolve-tickets`.
    - Grilling, research and AFK task tickets chain. A chain never enters a prototype or HITL task ticket:
      end with the run-end line just before it. A run that starts on one ends after it.
    - The last map ticket closing chains into the spec step (step 4) when the budget allows.
-4. **No `docs/specs/<epic>.md`** → dispatch a subagent (model from `gx agent model worker`) to read [gx-to-spec](../gx-to-spec/SKILL.md) and follow it. Seed it with
+4. **No `docs/specs/<epic>.md`** → dispatch the spec writer: a subagent (model from `gx agent model worker`;
+   Claude description `spec writer`, Codex `task_name: spec_writer`) to read [gx-to-spec](../gx-to-spec/SKILL.md)
+   and follow it, including the ticket plan file `docs/specs/<epic>.tickets.yaml`. Seed it with
    the map body (Destination, Decisions so far) and each closed ticket's title and resolution gist,
    not full ticket bodies. Also seed it with the list of stored mocks under `<root>/<map>/mocks/`.
    The spec is where the map's gaps first show, so tell the subagent to sort
@@ -180,6 +184,9 @@ the ticket title during `resolve-tickets`.
      implementer confirms, checks or verifies it; the impl epic starts with no open question.
 
    You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
+
+   If it returns claims that need a real run, the [claim check](#claim-check-and-plan-check) files their
+   probe tickets.
 
    If it returns design questions with suggested answers, grill the person in this same session
    (`gx-grilling`), then dispatch the subagent again with the answers. Continuing the same subagent
@@ -207,29 +214,40 @@ the ticket title during `resolve-tickets`.
    - Set `--design-step spec` only after the draft is written.
    - In a map with `initiative:`, after the spec is written follow "Item states" below. The
      spec-round questions use "Scope answers" below.
-5. **No `## Review findings` section on the map** → dispatch a design-review subagent (model from `gx agent model strongest`) against the
-   spec (rubric below). It writes the findings as a markdown checklist (`- [ ] …`) with
+4a. **No `docs/specs/<epic>.tickets.yaml` and no `## Review findings` section on the map** → dispatch the
+   spec writer (as in step 4) to write the plan file only.
+5. **No `## Review findings` section on the map** → run the [claim check](#claim-check-and-plan-check). Then
+   dispatch a design-review subagent (model from `gx agent model strongest`) against the
+   spec and the plan file (rubric below). Give it the paths of both reports. It writes the findings as a markdown checklist (`- [ ] …`) with
    `gx tickets section <project:epic> "Review findings" -`. Write `- [x] No findings` if there are none. Then set `--design-step review`.
-6. **Unchecked findings** → set `--design-step grill-findings`, then run a `gx-grilling` session on them, resident in this same run. Amend
-   `docs/specs/<epic>.md` as each finding resolves. A finding with no objection to its "(default)"
+6. **Unchecked findings in `## Review findings`** → set `--design-step grill-findings`, then run a `gx-grilling` session on them
+   and the [claim cards](#claim-cards), resident in this same run. Edit
+   `docs/specs/<epic>.md` and the plan file together as each finding resolves. A finding with no objection to its "(default)"
    resolution is checked off after the person's next reply. Check each finding off with
    `gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
    checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
-   stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
+   stories or changed scope. Do not `/clear` between rounds. When every finding is checked, run
+   `gx tickets check-plan <project:epic>`, fix its misses yourself, and go back
    to "Detecting the next step".
 6a. **Every review finding is checked, at least one has the `(stories/scope changed)` marker, and the
    map has no `## Re-review findings` section** → run `gx agent context-window --fits review`; on
-   stop, end the run. Otherwise move back with `gx tickets set <project:epic> --design-step review
+   stop, end the run. Otherwise run the [claim check](#claim-check-and-plan-check), move back with `gx tickets set <project:epic> --design-step review
    --allow-backward` and dispatch the second design-review subagent (model from `gx agent model strongest`). Give it the first checklist
-   with its resolutions and the full spec. It checks only the changed stories and scope and what
-   they affect, and writes the findings as a checklist with `gx tickets section <project:epic>
+   with its resolutions, the full spec, the plan file and both reports. It checks only the changed stories and scope and what
+   they affect, and the claims checked after the first pass, and writes the findings as a checklist with `gx tickets section <project:epic>
    "Re-review findings" -`. It may write `- [x] No findings`.
 6b. **Unchecked findings in `## Re-review findings`** → set `--design-step grill-findings`, then run
-   one `gx-grilling` round on them, resident in this same run, checking each off as in step 6. Then
-   continue to step 7, even if this round changes stories again. Never run a third review.
-7. **No `<epic>-impl` epic, and neither findings section has an unchecked finding** → follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
-   spec (no separate explore or draft subagent: the main agent writes the plan and the writers
-   explore; `gx-to-tickets` names the draft command), publishing into `<epic>-impl`. Never publish into the map epic: its tickets are
+   one `gx-grilling` round on them and the claim cards, resident in this same run, checking each off and
+   running `check-plan` as in step 6. Then
+   continue detection, even if this round changes stories again. Never run a third review.
+6c. **An unchecked box in the map's `## Claim list`** → set `--design-step grill-findings`, then run one
+   round with only the [claim cards](#claim-cards), and run `check-plan` as in step 6.
+7. **No `<epic>-impl` epic, and no unchecked finding or claim box** → run the
+   [claim check](#claim-check-and-plan-check); if it leaves a claim box unchecked, go back to detection.
+   Then follow [gx-to-tickets](../gx-to-tickets/publishing.md) inline on the stored plan
+   (no separate explore or draft subagent, and no planning or exploring by you: the writers
+   explore), publishing into `<epic>-impl`. A map reviewed with no plan file follows
+   [its planning rules](../gx-to-tickets/SKILL.md) first. Never publish into the map epic: its tickets are
    hand-resolved decisions, and implementation tickets belong to ralph-loop. Set
    `--design-step create-tickets` before publishing, then continue to step 8 in the same run.
 8. **No `<epic>-impl` branch** (`git -C <worktree> rev-parse --verify refs/heads/<epic>-impl` fails) →
@@ -249,6 +267,38 @@ the ticket title during `resolve-tickets`.
    - Step 8 removes neither the design worktree nor the `<epic>-design` branch: the server does,
      once it sees the Design is past Branch.
 9. **Otherwise** → report the `<epic>-impl` slug and stop. Launch it from the TUI Queue tab. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
+
+## Claim check and plan check
+
+The plan file lists every claim about current code or behaviour. `gx tickets claims report <project:epic>`
+writes the claim report, saves the claim list on the map and prints what is left to do. Steps 5, 6a and
+7 send you here; a map with no plan file skips this section. Do this in order:
+
+1. If the report asks for a checker pass, run one, and only one per visit: a subagent (model from `gx agent model worker`;
+   Claude description `claim check pass <N>`, Codex `task_name: claim_check_<N>`), never you and never the
+   spec writer. Its prompt holds only the path of [claim-check.md](claim-check.md) with the instruction to
+   follow it, `<worktree>` and the epic address, so nothing steers its verdicts.
+2. For wrong claims and closed probes in the report, have the spec writer fix the spec and the plan:
+   continue its subagent, or dispatch a new one (as in step 4, description `spec writer: fixes`) that
+   follows [plan-file.md](../gx-to-spec/plan-file.md) "Fixes".
+3. A claim that needs a real run → file an open `research` or `prototype` map ticket for it, set the
+   claim's `probe` to its address, and end the run: step 3 resolves it first.
+4. A fix that changes a design decision → ask the person now, in a `gx-grilling` round with the claim
+   cards of those fixes. Record the answers as one closed `grilling` map ticket with the slug prefix
+   `claim-round-`, have the spec writer apply them, then `gx tickets claims accept <project:epic> <ref>...`.
+5. Run `gx tickets check-plan <project:epic>`. The spec writer fixes its misses; run it again. A miss it
+   shows to be a false alarm stays, with the reason in your message to the person.
+
+Other fixes wait for the next round. A pass the report asks for after your one pass waits for the next
+visit.
+
+## Claim cards
+
+Each unchecked box of the map's `## Claim list` is one question card in the round: the claim, the proof it
+had, what the checker found, the applied fix, and a request to accept the fix (recommended: accept).
+List the claims under "Not verified" above the cards, as information. On acceptance run
+`gx tickets claims accept <project:epic> <ref>...`, which checks the box. On another answer, change the
+spec, the plan file and the entry's `fix` to match it, then accept.
 
 ## Scope answers
 
@@ -285,12 +335,21 @@ guess from the source, and don't invoke it as a skill by name (Skill tool).
 
 ## Design-review rubric (step 5)
 
-Review the spec against the map it came from and its own template, not in the abstract:
+Review the spec against the map it came from and its own template, not in the abstract.
 
+Read the claim report and the plan check report first. Do not check a verified claim again, and do not
+repeat what the plan check covers (names that exist, stories in a ticket and in Verification, mock state
+coverage, blocker loops, ticket sizes, writer groups): judge only the misses its report still lists.
+
+- Does the design rest on a claim that is missing from the claim list, wrong or not verified? Each one is a
+  finding.
+- Do the plan file's tickets deliver the stories they list?
+- Is a blocker missing or wrong, or can two tickets that run at once edit the same lines?
+- Does a ticket bundle several jobs, or hold more work than its window?
+- Is a test seam missing, or one the ticket's tests cannot reach?
 - Does every user story trace back to the map's Destination and Decisions so far?
 - Is each user story testable?
-- Does every user story have an entry in the spec's `## Verification` section? A story with no
-  entry is a finding. An epic with no user-visible behavior may say so in one line instead.
+- Does each user story's entry in the spec's `## Verification` section really check it?
 - Does each state of each stored mock have a Mock states line in `## Verification`? A missing line
   is a finding, like a story with no entry.
 - Does a `## Verification` entry run something under load? One that does not state the measured

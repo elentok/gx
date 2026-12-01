@@ -18,6 +18,9 @@ Check with the user that these seams match their expectations.
 
 3. Write the spec using the template below, then write it to `docs/specs/<epic-slug>.md` at the repo root.
 
+4. When your prompt asks for the ticket plan file, write it after the spec: follow
+[plan-file.md](plan-file.md). With a design question open, write neither file.
+
 <spec-template>
 
 ## Problem Statement

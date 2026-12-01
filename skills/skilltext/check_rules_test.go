@@ -150,7 +150,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets changed label names e2e flows", "gx-to-tickets/writer.md", []string{"name the e2e flows to run"}},
 		{"to-tickets bundled advisory", "gx-to-tickets/SKILL.md", []string{"5 or more"}},
 		{"writer implement-only seams", "gx-to-tickets/writer.md", []string{"Every `implement` ticket"}},
-		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses"}},
+		{"to-tickets lint", "gx-to-tickets/publishing.md", []string{"lint-claims", "--allow-claim-misses"}},
 		{"writer lint marks", "gx-to-tickets/writer.md", []string{"name a symbol", "`Spec:`", "`new`, `add`, `adds`, `added` or `adding`", "five words before", "`(new`", "`gx tickets draft submit <project:epic> <slug>`", "`### Details`"}},
 		{"writer premises", "gx-to-tickets/writer.md", []string{"name the flow number or test name"}},
 		{"to-tickets reused setup is run", "gx-to-tickets/writer.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
@@ -163,7 +163,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
 		{"implement fork guard", "gx-implement/SKILL.md", []string{"## Forking when the ticket outgrows budget", "20000 below the smart zone"}},
-		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
+		{"to-tickets publish", "gx-to-tickets/publishing.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
 		{"writer literal commands and helper fit", "gx-to-tickets/writer.md", []string{"**Literal commands**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
 		{"writer helper rule and slug ID", "gx-to-tickets/writer.md", []string{"**Names a seam or hint relies on**", "finds nothing is not a seam", "that ticket's ID."}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{

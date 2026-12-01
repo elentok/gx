@@ -223,17 +223,17 @@ func TestGxDesignSecondReview(t *testing.T) {
 		"`(stories/scope changed)`",
 		"`## Re-review findings`",
 		"--design-step review\n   --allow-backward",
-		"the first checklist\n   with its resolutions and the full spec",
+		"the first checklist\n   with its resolutions, the full spec, the plan file and both reports",
 		"only the changed stories and scope and what\n   they affect",
 		"`- [x] No findings`",
 		"Never run a third review",
-		"neither findings section has an unchecked finding",
+		"no unchecked finding or claim box",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("gx-design/SKILL.md lacks %q", want)
 		}
 	}
-	order := []string{"\n6. **", "\n6a. **", "\n6b. **", "\n7. **"}
+	order := []string{"\n6. **", "\n6a. **", "\n6b. **", "\n6c. **", "\n7. **"}
 	last := -1
 	for _, marker := range order {
 		i := strings.Index(text, marker)

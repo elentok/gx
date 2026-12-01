@@ -32,8 +32,8 @@ in your final answer. Also report any ticket that submit still refuses and why.
 line), packages, `-run` patterns, flow ids, banned commands, `{{slug}}` references and mock paths.
 Leave those to it: run no command only to confirm them.
 
-- A name this ticket or a blocker creates is planned and passes. Mark it in "What to build" or
-  "Acceptance criteria": one of the whole words `new`, `add`, `adds`, `added` or `adding` on the
+- A name this ticket or a blocker creates (see a "Creates" line) is planned and passes. Mark it in
+  "What to build" or "Acceptance criteria": one of the whole words `new`, `add`, `adds`, `added` or `adding` on the
   same line within the five words before the name ("adds `x`"), or `(new` directly after it
   ("`x` (new)"). A bare mention plans nothing. Mark a function name or `-run` pattern itself; for an
   unknown flag mark the flag, or its command on a line with the flag; for a flow write "new flow N".
@@ -161,7 +161,8 @@ Every `implement` ticket has this map, or `none — <rationale>`. Give:
 
 ## Check each claim
 
-Cite `file:func` next to each claim.
+Cite `file:func` next to each claim. A body may list **Verified facts** under "Where to look": a
+checker verified them against the code, so do not check them again. Explore what they leave open.
 
 - **Current behaviour** ("X shows / allows / hides / does Y"): read the function that decides it, not
   the label. If the code or an e2e flow disagrees with the spec, say so and say which wins.

@@ -33,10 +33,13 @@ func TestCodeReviewFixTicketRules(t *testing.T) {
 
 // Each rare-guidance file is linked once from SKILL.md and the link resolves.
 func TestToTicketsLinkedFiles(t *testing.T) {
-	skill := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	for _, name := range []string{"prefactor-tickets.md", "wide-refactors.md", "quiz-format.md", "verify-planning.md"} {
+	for name, from := range map[string]string{
+		"prefactor-tickets.md": "SKILL.md", "wide-refactors.md": "SKILL.md",
+		"quiz-format.md": "publishing.md", "verify-planning.md": "publishing.md",
+	} {
+		skill := normalizeSpace(readFile(t, "gx-to-tickets/"+from))
 		if got := strings.Count(skill, "]("+name+")"); got != 1 {
-			t.Errorf("gx-to-tickets/SKILL.md links %q %d times, want 1", name, got)
+			t.Errorf("gx-to-tickets/%s links %q %d times, want 1", from, name, got)
 		}
 		readFile(t, "gx-to-tickets/"+name) // fails the test if missing
 	}
@@ -47,10 +50,10 @@ func TestToTicketsLinkedFiles(t *testing.T) {
 }
 
 func TestToTicketsQuizSkip(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	for _, anchor := range []string{"### 5. Quiz the user (only when a trigger fires)", "`quiz skipped: no trigger fired`"} {
+	text := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	for _, anchor := range []string{"## 2. Quiz the user (only when a trigger fires)", "`quiz skipped: no trigger fired`"} {
 		if got := strings.Count(text, normalizeSpace(anchor)); got != 1 {
-			t.Errorf("gx-to-tickets/SKILL.md has %d copies of %q, want 1", got, anchor)
+			t.Errorf("gx-to-tickets/publishing.md has %d copies of %q, want 1", got, anchor)
 		}
 	}
 	// The trigger list is stated once: one "over 45K tokens" trigger.
@@ -76,22 +79,26 @@ func TestGxDesignStep7PassesNoQuizRule(t *testing.T) {
 
 func TestToTicketsDraftWriters(t *testing.T) {
 	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	i := strings.Index(text, "### 4c.")
-	j := strings.Index(text, "### 4d.")
-	k := strings.Index(text, "### 5.")
-	if i < 0 || j < i || k < j {
-		t.Fatal("gx-to-tickets/SKILL.md steps 4c, 4d, 5 not found in order")
-	}
-	if !strings.Contains(text[i:j], "gx tickets draft") {
-		t.Error("step 4c does not point at `gx tickets draft`")
-	}
-	for _, anchor := range []string{
-		"**Under 4 agent-written tickets**", "**4 or more**: name a `writer`", "at most 3 tickets",
-		"gx agent model worker", "`subagent_type: gx-writer`", "`task_name: writer_N`", "[writer.md](writer.md), with the instruction",
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	for file, anchors := range map[string][]string{
+		"SKILL.md": {
+			"### 4c. Plan file", "**Under 4 agent-written tickets**", "**4 or more**: name a `writer`",
+			"at most 3 tickets",
+		},
+		"publishing.md": {
+			"gx tickets draft <project:epic> --plan <plan.yaml>", "gx agent model worker",
+			"`subagent_type: gx-writer`", "`task_name: writer_N`", "[writer.md](writer.md), with the instruction",
+		},
 	} {
-		if got := strings.Count(text, normalizeSpace(anchor)); got != 1 {
-			t.Errorf("gx-to-tickets/SKILL.md has %d copies of %q, want 1", got, anchor)
+		body := normalizeSpace(readFile(t, "gx-to-tickets/"+file))
+		for _, anchor := range anchors {
+			if got := strings.Count(body, normalizeSpace(anchor)); got != 1 {
+				t.Errorf("gx-to-tickets/%s has %d copies of %q, want 1", file, got, anchor)
+			}
 		}
+	}
+	if strings.Contains(publishing, "name a `writer`") {
+		t.Error("publishing.md restates the writer group rules of SKILL.md")
 	}
 	checkAnchors(t, "gx-to-tickets/writer.md", "Slugs, `blocked_by`, windows and generated lines belong to the main session")
 	const rule = "no separate explore or draft subagent"
@@ -125,18 +132,18 @@ func TestToTicketsSkillSize(t *testing.T) {
 // The dry-run instruction sits in step 5 (trigger 3 needs it) and the writer
 // lines use the wording the trace script's writers_wait bucket matches.
 func TestToTicketsDryRunAndWriterLines(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	i := strings.Index(text, "### 5.")
-	j := strings.Index(text, "### 6.")
+	text := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	i := strings.Index(text, "## 2. Quiz")
+	j := strings.Index(text, "## 3. Publish")
 	if i < 0 || j < i {
-		t.Fatal("gx-to-tickets/SKILL.md steps 5, 6 not found in order")
+		t.Fatal("gx-to-tickets/publishing.md steps 2, 3 not found in order")
 	}
 	if got := strings.Count(text[i:j], "--dry-run` first: trigger 3 needs its output"); got != 1 {
-		t.Errorf("step 5 has %d dry-run instructions, want 1", got)
+		t.Errorf("step 2 has %d dry-run instructions, want 1", got)
 	}
 	for _, anchor := range []string{"description that starts with `writer N`", "`writer N finished`"} {
 		if got := strings.Count(text, anchor); got != 1 {
-			t.Errorf("gx-to-tickets/SKILL.md has %d copies of %q, want 1", got, anchor)
+			t.Errorf("gx-to-tickets/publishing.md has %d copies of %q, want 1", got, anchor)
 		}
 	}
 }

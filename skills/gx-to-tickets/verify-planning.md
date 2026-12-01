@@ -13,6 +13,9 @@ gx gives one lone `verify` entry when every story fits one part. Otherwise it gi
 follow [gx-verify-epic](../gx-verify-epic/SKILL.md) ("The verify part body"). Every entry sets
 `expected_context_window`. Do not restate the formats here.
 
+A Design's stored plan holds this file's content under its `verify` key. `verify-plan --plan` takes the
+stored plan as it is.
+
 **Human-only stories.** A story that needs hardware or a person is still listed. Mark it in the plan
 file with `needs_human: true`. The verify ticket lists every story under `## What to verify`, marked
 ones included, so the section is never empty. The verify agent marks them `unchecked, needs human`,
