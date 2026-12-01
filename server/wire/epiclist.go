@@ -290,8 +290,6 @@ const (
 	CardActionDesign   CardActionKind = "design"
 	CardActionContinue CardActionKind = "continue"
 	CardActionOpen     CardActionKind = "open"
-	// Triage targets the project whose follow-ups the card counts.
-	CardActionTriage CardActionKind = "triage"
 	// Unhold targets the card's active address.
 	CardActionUnhold CardActionKind = "unhold"
 	// The PR actions target the epic. Open on GitHub is a link: its Link is the PR's URL.

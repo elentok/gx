@@ -239,7 +239,7 @@ export function EpicsPage({
 
   return (
     <DetailPage title={{ kind: "Epics" }}>
-      <Box ref={area}>
+      <Box ref={area} data-mock-part="page">
         <PageHeader
           title="Epics"
           icon={<PageIcon kind="epics" />}

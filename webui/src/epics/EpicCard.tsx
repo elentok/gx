@@ -13,7 +13,6 @@ import {
   CardActionOpenTicket,
   CardActionQueue,
   CardActionStashMerge,
-  CardActionTriage,
   CardActionTryAgain,
   CardActionUnhold,
   CardKindDesign,
@@ -31,9 +30,8 @@ import { PAGE_ATTR, PAGE_OPEN_ATTR } from "../select/pageKeys"
 import { SelectBox } from "../shell/SidebarSelect"
 import { followUpsFocus } from "../workspaces/followUpsBadge"
 import { ItemMenu, itemOfAnyCard, postUnhold, type ItemWriters } from "../workspaces/itemActions"
-import { designHref, epicHref, ticketHref, triageHref } from "../hrefs"
-import { postOpenDesign, type OpenDesign, type OpenFlow } from "../design/open"
-import { postOpenTriage } from "../triage/api"
+import { designHref, epicHref, followUpsProjectHref, ticketHref } from "../hrefs"
+import { postOpenDesign, type OpenDesign } from "../design/open"
 import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
 import { launchOrVerdictText } from "../verdict"
@@ -96,7 +94,6 @@ export interface CardWrites {
   createPR?: PostEpicWrite
   markMerged?: PostEpicWrite
   openDesign?: OpenDesign
-  openTriage?: OpenFlow
   /** Goes to a hash route. */
   navigate?: (href: string) => void
   unhold?: ItemWriters["unhold"]
@@ -139,7 +136,6 @@ function ActionButtons({
     tryAgain = postEpicTryAgain,
     createPR = postEpicCreatePR,
     openDesign = postOpenDesign,
-    openTriage = postOpenTriage,
     navigate = goTo,
     unhold = postUnhold,
   } = writes
@@ -147,8 +143,6 @@ function ActionButtons({
 
   const startDesign = (epic: string) =>
     run(() => openDesign({ epic }), { onDone: () => navigate(designHref(epic)) })
-  const startTriage = (project: string) =>
-    run(() => openTriage({ epic: project }), { onDone: () => navigate(triageHref(project)) })
 
   const mainIndex = row.card_kind === CardKindFollowUps ? footerActions(row).length - 1 : 0
 
@@ -210,20 +204,19 @@ function ActionButtons({
     const onClick = {
       [CardActionUnhold]: () => void run(() => unhold(target)),
       [CardActionDesign]: () => startDesign(target),
-      [CardActionContinue]: () => (followUps ? startTriage(target) : startDesign(target)),
-      [CardActionOpen]: () => navigate(a.link ?? designHref(target)),
+      [CardActionContinue]: () => startDesign(target),
+      [CardActionOpen]: () =>
+        navigate(a.link ?? (followUps ? followUpsProjectHref(target) : designHref(target))),
       [CardActionAnswer]: () =>
-        navigate(a.link ?? (followUps ? triageHref(target) : ticketHref(target))),
+        navigate(a.link ?? (followUps ? followUpsProjectHref(target) : ticketHref(target))),
       [CardActionOpenTicket]: () => navigate(ticketHref(target)),
       [CardActionOpenEpic]: () => navigate(epicHref(target)),
-      [CardActionTriage]: () => startTriage(target),
     }[a.kind]
     return (
       <Button key={i} tone="running" emphasis={emphasis} disabled={pending} onClick={onClick}>
-        {pending &&
-          (a.kind === CardActionDesign ||
-            a.kind === CardActionContinue ||
-            a.kind === CardActionTriage) && <Spinner size="sm" />}
+        {pending && (a.kind === CardActionDesign || a.kind === CardActionContinue) && (
+          <Spinner size="sm" />
+        )}
         {a.label}
       </Button>
     )

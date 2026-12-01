@@ -36,16 +36,13 @@ export const READY_FOR_REVIEW_REASON = "Waiting for you to merge the PR on GitHu
 
 export const needsYouTone = (row: EpicListRow): Tone => PILL_TONE[row.state_pill ?? ""] ?? "waiting"
 
-/** A Follow-ups step pill (Verify, Route, ...) is running; only the waiting pills are amber. */
+/** The Follow-ups "Needs you" pill is amber; the card is otherwise running. */
 export const followUpsTone = (row: EpicListRow): Tone =>
-  PILL_TONE[row.state_pill ?? ""] ?? "running"
+  row.state_pill === "Needs you" ? "waiting" : "running"
 
 export function ringTone(row: EpicListRow): Tone {
-  if (row.card_kind === CardKindFollowUps && row.state_pill) {
-    // The mock draws the same teal ring in every state; only the pill and border turn amber.
-    const tone = followUpsTone(row)
-    return tone === "waiting" ? "running" : tone
-  }
+  // The mock draws the same teal ring in every state; only the pill and border turn amber.
+  if (row.card_kind === CardKindFollowUps && row.state_pill) return "running"
   if (row.section === SectionNeedsYou) return needsYouTone(row)
   if (row.state === EpicListFinished || isReadyForReview(row)) return "done"
   return isLive(row) ? "running" : "muted"

@@ -1603,10 +1603,6 @@ export const CardActionDesign: CardActionKind = "design";
 export const CardActionContinue: CardActionKind = "continue";
 export const CardActionOpen: CardActionKind = "open";
 /**
- * Triage targets the project whose follow-ups the card counts.
- */
-export const CardActionTriage: CardActionKind = "triage";
-/**
  * Unhold targets the card's active address.
  */
 export const CardActionUnhold: CardActionKind = "unhold";

@@ -1498,7 +1498,14 @@ export const galleryEntries: GalleryEntry[] = [
               section: "ready-to-design",
               status_words: "5 bugs, 2 ideas",
               ring_progress: 0,
-              actions: [{ kind: "triage", label: "Triage", target: "demo" }],
+              actions: [
+                {
+                  kind: "open",
+                  label: "Follow-ups",
+                  target: "demo",
+                  link: "#/follow-ups?project=demo",
+                },
+              ],
             })}
           />
         ),

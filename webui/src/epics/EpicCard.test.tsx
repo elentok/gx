@@ -137,7 +137,7 @@ test("title targets: one-off ticket, follow-ups epic, joined card's active part,
         addresses: ["gx:follow-ups"],
       }),
     ),
-  ).toBe("#/triage/gx")
+  ).toBe("#/follow-ups?project=gx")
   expect(href(row({ address: "gx:blog", addresses: ["gx:blog-impl", "gx:blog"] }))).toBe(
     "#/e/gx:blog-impl",
   )
@@ -508,45 +508,28 @@ test("Answer opens the link the server sent, even on a joined implementation car
 const followUps = (over: Partial<EpicListRow> = {}) =>
   row({ card_kind: "follow-ups", project: "gx", ...over })
 
-test.each([
-  ["triage", "Triage"],
-  ["continue", "Continue"],
-])("%s on a Follow-ups card starts the Triage and opens its page", async (kind, label) => {
-  const openTriage = vi.fn().mockResolvedValue({})
+const FOLLOW_UPS_GX = "#/follow-ups?project=gx"
+
+test("the Follow-ups button opens the Follow-ups page for the project and starts nothing", () => {
   const openDesign = vi.fn()
   const navigate = vi.fn()
   renderThemed(
     <EpicCard
-      row={followUps({ actions: [{ kind, label, target: "gx" }] })}
-      writes={{ openTriage, openDesign, navigate }}
+      row={followUps({
+        actions: [{ kind: "open", label: "Follow-ups", target: "gx", link: FOLLOW_UPS_GX }],
+      })}
+      writes={{ openDesign, navigate }}
     />,
   )
-  fireEvent.click(screen.getByRole("button", { name: label }))
-  await waitFor(() => expect(navigate).toHaveBeenCalledWith("#/triage/gx"))
-  expect(openTriage).toHaveBeenCalledWith({ epic: "gx" })
+  expect(screen.queryByRole("button", { name: "Triage" })).toBeNull()
+  fireEvent.click(screen.getByRole("button", { name: "Follow-ups" }))
+  expect(navigate).toHaveBeenCalledWith(FOLLOW_UPS_GX)
   expect(openDesign).not.toHaveBeenCalled()
 })
 
-test("a refused Triage stays on the page and says why", async () => {
-  const openTriage = vi
-    .fn()
-    .mockResolvedValue({ refused: true, message: "Triage already starting" })
-  const navigate = vi.fn()
-  renderThemed(
-    <EpicCard
-      row={followUps({ actions: [{ kind: "triage", label: "Triage", target: "gx" }] })}
-      writes={{ openTriage, navigate }}
-    />,
-  )
-  fireEvent.click(screen.getByRole("button", { name: "Triage" }))
-  expect(await screen.findByText(/Triage already starting/)).toBeTruthy()
-  expect(navigate).not.toHaveBeenCalled()
-})
-
-test.each([undefined, "#/triage/gx"])(
-  "Answer (link %s) on a Needs you Follow-ups card opens the Triage page",
+test.each([undefined, FOLLOW_UPS_GX])(
+  "Answer (link %s) on a Needs you Follow-ups card opens the Follow-ups page",
   (link) => {
-    const openTriage = vi.fn()
     const navigate = vi.fn()
     const row = followUps({
       section: "needs-you",
@@ -554,13 +537,12 @@ test.each([undefined, "#/triage/gx"])(
       reason: "Round 1 · 2 questions left",
       actions: [{ kind: "answer", label: "Answer", target: "gx", link }],
     })
-    renderThemed(<EpicCard row={row} writes={{ openTriage, navigate }} />)
+    renderThemed(<EpicCard row={row} writes={{ navigate }} />)
     expect(screen.queryByRole("button", { name: "Continue" })).toBeNull()
     expect(text(screen.getByTestId("pill"))).toBe("Needs you")
     expect(screen.getByText("Round 1 · 2 questions left")).toBeTruthy()
     fireEvent.click(screen.getByRole("button", { name: "Answer" }))
-    expect(navigate).toHaveBeenCalledWith("#/triage/gx")
-    expect(openTriage).not.toHaveBeenCalled()
+    expect(navigate).toHaveBeenCalledWith(FOLLOW_UPS_GX)
   },
 )
 
@@ -577,7 +559,7 @@ test.each([
           section: "needs-you",
           state_pill: "Needs you",
           reason,
-          actions: [{ kind: "answer", label, target: "gx", link: "#/triage/gx" }],
+          actions: [{ kind: "answer", label, target: "gx", link: FOLLOW_UPS_GX }],
         })}
       />,
     )
@@ -599,11 +581,10 @@ const writeCard = (actions: EpicListRow["actions"]) =>
   })
 
 test("a Write card shows Retry failed small and secondary left of the main Continue", () => {
-  const retry = { kind: "open", label: "Retry failed (2)", target: "gx", link: "#/triage/gx" }
+  const retry = { kind: "open", label: "Retry failed (2)", target: "gx", link: FOLLOW_UPS_GX }
   const cont = { kind: "continue", label: "Continue", target: "gx" }
   const navigate = vi.fn()
-  const openTriage = vi.fn()
-  renderThemed(<EpicCard row={writeCard([retry, cont])} writes={{ navigate, openTriage }} />)
+  renderThemed(<EpicCard row={writeCard([retry, cont])} writes={{ navigate }} />)
   expect(text(screen.getByTestId("pill"))).toBe("Write")
   expect(screen.getByText("52 of 84 written")).toBeTruthy()
   expect(screen.getByText("85%")).toBeTruthy()
@@ -612,8 +593,7 @@ test("a Write card shows Retry failed small and secondary left of the main Conti
   expect(buttons[0].getAttribute("data-emphasis")).toBe("secondary")
   expect(buttons[1].getAttribute("data-emphasis")).toBe("main")
   fireEvent.click(buttons[0])
-  expect(navigate).toHaveBeenCalledWith("#/triage/gx")
-  expect(openTriage).not.toHaveBeenCalled()
+  expect(navigate).toHaveBeenCalledWith(FOLLOW_UPS_GX)
 })
 
 test("a Write card without failed rows shows only Continue", () => {
@@ -649,23 +629,18 @@ test("the ring of a Follow-ups Needs you card stays running while the pill is am
   expect(followUpsTone(row)).toBe("waiting")
 })
 
-test.each(["Review plan", "Review failures", "Open"])(
-  "%s opens the Triage page without posting",
-  (label) => {
-    const openTriage = vi.fn()
-    const navigate = vi.fn()
-    const open = { kind: "open", label, target: "gx", link: "#/triage/gx" }
-    renderThemed(
-      <EpicCard
-        row={followUps({ section: "needs-you", state_pill: "Waiting for you", actions: [open] })}
-        writes={{ openTriage, navigate }}
-      />,
-    )
-    fireEvent.click(screen.getByRole("button", { name: label }))
-    expect(navigate).toHaveBeenCalledWith("#/triage/gx")
-    expect(openTriage).not.toHaveBeenCalled()
-  },
-)
+test.each(["Review plan", "Review failures", "Open"])("%s opens the Follow-ups page", (label) => {
+  const navigate = vi.fn()
+  const open = { kind: "open", label, target: "gx", link: FOLLOW_UPS_GX }
+  renderThemed(
+    <EpicCard
+      row={followUps({ section: "needs-you", state_pill: "Waiting for you", actions: [open] })}
+      writes={{ navigate }}
+    />,
+  )
+  fireEvent.click(screen.getByRole("button", { name: label }))
+  expect(navigate).toHaveBeenCalledWith(FOLLOW_UPS_GX)
+})
 
 test.each([
   ["Waiting for you", "needs-you"],
@@ -700,7 +675,7 @@ test.each(["Verify", "Route"])(
 test("a Follow-ups Needs you pill stays amber but a step pill does not", () => {
   expect(followUpsTone(followUps({ state_pill: "Needs you" }))).toBe("waiting")
   expect(followUpsTone(followUps({ state_pill: "Verify" }))).toBe("running")
-  expect(followUpsTone(followUps({ state_pill: "Stopped" }))).toBe("paused")
+  expect(followUpsTone(followUps({ state_pill: "Stopped" }))).toBe("running")
 })
 
 test("the ring of a Follow-ups card is running with a pill and muted without", () => {
@@ -720,9 +695,9 @@ test("a Follow-ups card draws a teal arc at Write and Done, other cards keep the
   expect(ringArc(row({ state: "finished", working: false }))).toBeUndefined()
 })
 
-test("the Follow-ups title links to the Triage page and the ring shows the percent", () => {
+test("the Follow-ups title links to the Follow-ups page and the ring shows the percent", () => {
   renderThemed(<EpicCard row={followUps({ name: "Follow-ups", ring_progress: 40 })} />)
-  expect(screen.getByRole("link", { name: "Follow-ups" }).getAttribute("href")).toBe("#/triage/gx")
+  expect(screen.getByRole("link", { name: "Follow-ups" }).getAttribute("href")).toBe(FOLLOW_UPS_GX)
   expect(screen.getByText("40%")).toBeTruthy()
 })
 
