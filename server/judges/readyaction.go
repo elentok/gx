@@ -49,7 +49,12 @@ func readyClose(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 			if err != nil {
 				return readyStep{}, err
 			}
-			if !slices.ContainsFunc(set, func(c candidates.Candidate) bool { return c.Address.String() == kept }) {
+			// The close removes every ready ticket made only from this follow-up,
+			// so none of them can be the one kept.
+			origins := tickets.NamedAddresses(loc.Ticket)
+			if !slices.ContainsFunc(set, func(c candidates.Candidate) bool {
+				return c.Address.String() == kept && !slices.ContainsFunc(origins, func(o string) bool { return c.Ticket.OriginalAddress.Has(o) })
+			}) {
 				return readyStep{refusal: retryRefusal("a duplicate needs the address of a ticket it can keep; " + kept + " is not one")}, nil
 			}
 			note = strings.TrimSpace(kept + " " + note)
