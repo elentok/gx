@@ -108,7 +108,7 @@ func Scenario(shape string) (spec.Scenario, bool) {
 	}
 	record := func(name string) string { return spec.RootToken + "/judge-" + name + ".jsonl" }
 	sc.Judge = &judgeplay.Config{Scripts: map[string]judgeplay.Script{
-		gxJudge("05"):                       {Hold: true, Record: record("1055")},
+		gxJudge("05"):                        {Hold: true, Record: record("1055")},
 		OtherProject + ":" + oneOffs + "/01": {Hold: true, Record: record("2001")},
 	}}
 	sc.Queue = append(sc.Queue, Project+":"+oneOffs, OtherProject+":"+oneOffs)

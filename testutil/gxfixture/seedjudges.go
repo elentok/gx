@@ -12,13 +12,13 @@ import (
 
 // judgeConfig is cfg with spec.RootToken in each record path replaced by the
 // fixture's root, so a scenario can name a record before the root exists.
-func (f *fixture) judgeConfig(cfg *judgeplay.Config) *judgeplay.Config {
+func judgeConfig(root string, cfg *judgeplay.Config) *judgeplay.Config {
 	if cfg == nil {
 		return nil
 	}
 	out := judgeplay.Config{Scripts: maps.Clone(cfg.Scripts)}
 	for addr, s := range out.Scripts {
-		s.Record = strings.ReplaceAll(s.Record, spec.RootToken, f.root)
+		s.Record = strings.ReplaceAll(s.Record, spec.RootToken, root)
 		out.Scripts[addr] = s
 	}
 	return &out
@@ -26,8 +26,8 @@ func (f *fixture) judgeConfig(cfg *judgeplay.Config) *judgeplay.Config {
 
 // seedJudges saves the record of each seeded Judge, as a submit does before
 // the judge ticket is queued.
-func (f *fixture) seedJudges(seeds []spec.JudgeSeed) error {
-	records := judges.New(judges.Deps{StateDir: f.stateD})
+func seedJudges(stateDir string, seeds []spec.JudgeSeed) error {
+	records := judges.New(judges.Deps{StateDir: stateDir})
 	for _, s := range seeds {
 		judge, err := tickets.ParseAddress(s.Judge, tickets.AddressContext{})
 		if err != nil {
