@@ -363,10 +363,22 @@ func TestJudgeStart_UnreadyJudgeIsNotNudged(t *testing.T) {
 
 func TestJudgeStart_SessionDyingUnreadyFails(t *testing.T) {
 	t.Parallel()
-	_, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", func(fake *runnerfake.Runner, _ *server.Config) {
-		fake.DieAfterPrompt(judgeLabel, agentrunner.SessionDied("claude exited (code 1)"))
-	})
-	wantJudgePause(t, fake, store, exitedUnready+": agentrunner: session died: claude exited (code 1)")
+	for name, tc := range map[string]struct {
+		err    error
+		reason string
+	}{
+		"died": {agentrunner.SessionDied("claude exited (code 1)"), "agentrunner: session died: claude exited (code 1)"},
+		// A session already gone when the wait looks for it.
+		"not found": {agentrunner.ErrNotFound, "agentrunner: session not found"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", func(fake *runnerfake.Runner, _ *server.Config) {
+				fake.DieAfterPrompt(judgeLabel, tc.err)
+			})
+			wantJudgePause(t, fake, store, exitedUnready+": "+tc.reason)
+		})
+	}
 }
 
 func TestJudgeStart_ExitDuringDeliveryFails(t *testing.T) {

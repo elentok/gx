@@ -206,18 +206,29 @@ func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
 
 func TestJudgePlay_NeverReadyFailsTheLaunch(t *testing.T) {
 	t.Parallel()
-	s := playJudge(t, judgeplay.Script{
-		Behaviour: judgeplay.BehaviourNeverReady,
-		Results:   []json.RawMessage{json.RawMessage(closeResult)},
-	}, agentfake.WorkerConfig{})
-	events := s.waitEvent(t, judgeplay.EventEnd)
-	s.wantReady(t, false)
-	s.waitTicket(t, turnEndedUnready)
+	for name, tc := range map[string]struct {
+		behaviour string
+		reason    string
+	}{
+		"never ready": {judgeplay.BehaviourNeverReady, turnEndedUnready},
+		"exit":        {judgeplay.BehaviourExit, exitedUnready},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := playJudge(t, judgeplay.Script{
+				Behaviour: tc.behaviour,
+				Results:   []json.RawMessage{json.RawMessage(closeResult)},
+			}, agentfake.WorkerConfig{})
+			events := s.waitEvent(t, judgeplay.EventEnd)
+			s.wantReady(t, false)
+			s.waitTicket(t, tc.reason)
 
-	for _, e := range events {
-		if e.Name == "gx_ready" || e.Name == wirejudges.ToolReadAssignment || e.Name == wirejudges.ToolSubmitResult {
-			t.Errorf("recorded %s, want no call after the tools are listed", e.Name)
-		}
+			for _, e := range events {
+				if e.Name == "gx_ready" || e.Name == wirejudges.ToolReadAssignment || e.Name == wirejudges.ToolSubmitResult {
+					t.Errorf("recorded %s, want no call after the tools are listed", e.Name)
+				}
+			}
+		})
 	}
 }
 

@@ -52,7 +52,9 @@ func (l *Launcher) checkJudgeClaude(env []string) error {
 // a Judge that never started. A blocked Claude prompt reads as a finished turn,
 // so only the record tells. Any other end keeps waitErr.
 func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitErr error) error {
-	died := errors.Is(waitErr, agentrunner.ErrSessionDied) || errors.Is(waitErr, agentrunner.ErrHolderDead)
+	// A session that is already gone when the wait looks for it reads as not found.
+	died := errors.Is(waitErr, agentrunner.ErrSessionDied) || errors.Is(waitErr, agentrunner.ErrHolderDead) ||
+		errors.Is(waitErr, agentrunner.ErrNotFound)
 	if !isJudge(rc.one.Ticket) || (waitErr != nil && !died) {
 		return waitErr
 	}
