@@ -231,6 +231,7 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
 ```
 
 - The link is the line after "If the browser didn't open, visit:". The code goes to stdin. A line that Claude's own parser rejects (for example one with no `#`) leaves the process running and prints Claude's message, which gives the bad-code state with the same link. A well-formed code that Claude's server refuses exits 1, so the link is dead: the dialog shows "Login failed" with Claude's reason and "Start again". "Login successful." with exit 0 is success. Every exit 1 is failure, with Claude's reason.
+- After a code is sent, gx first removes Claude's paste prompt (`Paste code here if prompted > `) from the start of a printed line, because a message can follow the prompt on the same line. A line that then starts with `Couldn't log in:` or `Login successful.` keeps the checking state, and the process exit decides the result. Any other line printed while the process lives is the bad-code state.
 - Closing stdin does not end the process. Cancel and the 15-minute limit kill it. gx kills it on shutdown and kills a leftover one at start.
 - Opening the dialog starts a sign-in when none is open, and shows the open one otherwise. A start request while one is open returns it.
 - The dialog's close button only hides it. "Cancel sign-in" ends the sign-in, closes other open dialogs and keeps the current login. The 15 minutes count from the start.
@@ -246,7 +247,7 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
 
 ### Dialog and Settings
 
-- The dialog and Settings row follow the stored mock of the dialog, including its texts. On a phone the dialog is a bottom sheet.
+- The dialog and Settings row follow the stored mock of the dialog, including its texts, with one exception. The problem line in the bad-code state and Claude's reason in the failed state show Claude's printed text word for word. The mock's texts in those two places are samples. On a phone the dialog is a bottom sheet.
 - Settings has a "Claude" group with one row "Claude login", a state chip, a detail line and one button. On a phone it sits on the Settings home above "Account". On a computer a "Claude login" entry in the sidebar's Account block opens it. The route name is the implementer's choice.
 - Chip, in this order of priority: "Keychain locked" (button "Check again"), "Signing in" (button "Continue sign-in"), "Logged out" (button "Log in to Claude"), "May end Dec 26" or after the shown date "May have ended" (button "Log in again"), "Logged in" (button "Log in again"). The unclear state shows by the login's end date, as logged in or ending.
 
@@ -312,7 +313,7 @@ The new scenario `claude-login` seeds project `demo` with: a queued epic `login-
 - `turn <session or ticket>`, which makes that fake agent run its next turn, and `agent-fail <ticket> on|off`, which fails its turns while test requests succeed
 - `die <ticket>`, which kills that agent's process
 - `login-ends <days>`
-- `sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link`; with `bad-code` the process prints the message and keeps waiting, and with `refused-code` it prints Claude's refusal and exits 1
+- `sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link`; with `bad-code` the process prints "That doesn't look like the full code. Copy all of it, including the # in the middle." after the paste prompt and keeps waiting, and with `refused-code` it prints "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code." on stderr, waits a moment and exits 1
 - `advance <duration>`, which moves the login clock, including check intervals, retry delays, the 15-minute limits, warning timing and the 24-hour reminder
 
 The new scenario `app-notices` has shapes `stacked` (logged out, low disk and a newer web build), `node-missing`, `skills-problem`, `new-version` and `failed-migration` (a blocked migration of project `gx`).
@@ -409,9 +410,10 @@ Sign-in dialog (stories 38 to 41)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - New flow "Claude web sign-in" on `claude-login`, shape `logged-out`, at 390px and 1280px: "Log in to Claude" opens the dialog with "1. Sign in on Claude's page" (Open sign-in page, Copy link) and "2. Paste the code that page shows" (code field), with "Cancel sign-in" and "Log in". "Log in" is disabled while the field is empty. At 390px it is a bottom sheet.
-- With `sign-in bad-code`, a code shows Claude's message, the link stays the same and the process lives. With `sign-in refused-code`, a code shows "Login failed" with Claude's refusal and "Start again", the process is gone, and "Start again" shows a new link. With `sign-in ok`, the dialog shows "Logged in to Claude", the account, the plan and "Paused tickets start again by themselves.", and one test request is logged. On shape `ok`, where no ticket waits, "Log in again" in Settings and a successful code show success without that last line.
+- With `sign-in bad-code`, a code shows "That doesn't look like the full code. Copy all of it, including the # in the middle.", the link stays the same and the process lives. With `sign-in refused-code`, a code shows "Login failed" with "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, or from an earlier sign-in attempt. Sign in again to get a new code." and "Start again", the process is gone, and "Start again" shows a new link. With `sign-in ok`, the dialog shows "Logged in to Claude", the account, the plan and "Paused tickets start again by themselves.", and one test request is logged. On shape `ok`, where no ticket waits, "Log in again" in Settings and a successful code show success without that last line.
 - With `sign-in fail`, "Login failed" shows Claude's reason with "Start again". With `advance 15m`, "Sign-in expired" and "A sign-in stays open for 15 minutes. Your login did not change." show with "Start again", and the process is gone. With `sign-in no-link`, `advance 60s` gives "Login failed". "Start again" opens a new sign-in each time.
 - Go test: success with a failing test request shows success while the logged-out state stays.
+- Go test: with `refused-code` and its delay between the line and the exit, the sign-in never reports the bad-code state and ends as failed with Claude's reason.
 
 One sign-in (stories 42 to 43, including 47)
 
