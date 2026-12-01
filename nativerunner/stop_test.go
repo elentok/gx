@@ -63,11 +63,7 @@ func TestPty_KillLeftoversKillsBackgroundTaskAndLogsIt(t *testing.T) {
 
 func TestPty_CleanupRefusesWhileHolderLive(t *testing.T) {
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 
 	if err := p.Cleanup("e-01"); err == nil {
 		t.Fatal("Cleanup with a live holder = nil, want an error")

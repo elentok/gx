@@ -1,7 +1,6 @@
 package nativerunner_test
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,22 +88,14 @@ func TestPty_DenyAtNarrowWidth(t *testing.T) {
 func TestPty_LongPromptDeliveredAtNarrowWidth(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	viewerResized(t, p, s, narrowCols, 30)
 
 	text := strings.Repeat("please change the thing ", 20)
 	if err := p.Prompt(s, text); err != nil {
 		t.Fatalf("Prompt = %v", err)
 	}
-	in, err := os.ReadFile(agentfake.TUIInputPath(ptyHome(p), s.SessionID))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(in) != text+"\r" {
+	if in := fakeKeysTyped(t, p, s); in != text+"\r" {
 		t.Errorf("keys typed = %q; want the prompt once, then Enter", in)
 	}
 }

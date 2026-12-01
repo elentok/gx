@@ -40,6 +40,9 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	if err != nil {
 		return err
 	}
+	if ss.argPrompt != "" && text == ss.argPrompt {
+		return p.proveArgPrompt(ctx, s, ss, text)
+	}
 	codex := ss.kind == harness.Codex
 	if !codex && !agentrunner.VimCheckSkipped(ctx) {
 		io := HolderTypingIO(ss.holder)
@@ -71,11 +74,10 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	if codex {
 		firstUser = p.codexFirstUser(ss)
 	} else {
-		projects, err := harness.ClaudeProjectsDirIn(p.Env)
+		loc, err := p.claudeTranscript(ss)
 		if err != nil {
 			return err
 		}
-		loc := &transcript.Locator{ProjectsDir: projects, Cwd: ss.cwd, SessionID: s.SessionID}
 		firstUser = claudeui.NewSessionRecordSource(loc.SessionID, loc.Find)
 	}
 	// Deliver types and retypes while the pane says the skill is unknown; the
@@ -110,18 +112,45 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 		}
 		return err
 	}
-	proof := claudeui.LaunchProof{
-		FirstUser:   firstUser,
-		CheckPasted: true,
-		Pane:        pr.pane,
-		Now:         time.Now,
-		Sleep:       time.Sleep,
+	proof := claudeui.LaunchProof{FirstUser: firstUser, CheckPasted: true}
+	return proveClaudeLaunch(ctx, pr, proof, text, p.launcher().launchCaps(), p.promptGrace())
+}
+
+// proveArgPrompt is PromptLaunch for a prompt that is in the launch arguments:
+// nothing is typed, so it only waits for the record and the turn.
+func (p *Pty) proveArgPrompt(ctx context.Context, s agentrunner.Session, ss *ptySession, text string) error {
+	// typed from the start: a person's key counts as one after gx's prompt.
+	pr := &ptyRelay{p: p, ctx: ctx, ss: ss, typed: true}
+	if person, stop, err := p.PersonInput(s); err == nil {
+		defer stop()
+		pr.person = person
 	}
-	err = claudeui.CheckLaunchDelivered(ctx, proof, text, p.launcher().launchCaps())
+	loc, err := p.claudeTranscript(ss)
+	if err != nil {
+		return err
+	}
+	proof := claudeui.LaunchProof{FirstUser: claudeui.NewFreshRecordSource(loc.Find)}
+	return proveClaudeLaunch(ctx, pr, proof, text, p.launcher().launchCaps(), p.promptGrace())
+}
+
+// claudeTranscript locates the transcript of the claude session ss.
+func (p *Pty) claudeTranscript(ss *ptySession) (*transcript.Locator, error) {
+	projects, err := harness.ClaudeProjectsDirIn(p.Env)
+	if err != nil {
+		return nil, err
+	}
+	return &transcript.Locator{ProjectsDir: projects, Cwd: ss.cwd, SessionID: ss.session.SessionID}, nil
+}
+
+// proveClaudeLaunch waits for the transcript to show text and then for its
+// turn. proof carries the record source; the rest of it is filled here.
+func proveClaudeLaunch(ctx context.Context, pr *ptyRelay, proof claudeui.LaunchProof, text string, caps claudeui.LaunchProofCaps, startGrace time.Duration) error {
+	proof.Pane, proof.Now, proof.Sleep = pr.pane, time.Now, time.Sleep
+	err := claudeui.CheckLaunchDelivered(ctx, proof, text, caps)
 	if errors.Is(err, errPersonInput) {
 		// The person's keys end the wait; the transcript may still show the
 		// command from before they typed.
-		if content, ok, rerr := firstUser(); rerr != nil || !ok || !claudeui.LaunchedBy(content, text) {
+		if content, ok, rerr := proof.FirstUser(); rerr != nil || !ok || !claudeui.LaunchedBy(content, text) {
 			return fmt.Errorf("%w: %q: a person typed before the transcript showed the command", agentrunner.ErrDeliveryUnconfirmed, text)
 		}
 		return nil
@@ -131,7 +160,7 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	}
 	// The command is in the transcript; a launch prompt must also start a turn.
 	agentrunner.LaunchMark(ctx, agentrunner.MarkEchoed)
-	started, err := pr.waitStart(p.promptGrace())
+	started, err := pr.waitStart(startGrace)
 	switch {
 	case errors.Is(err, errPersonInput):
 		return nil
@@ -456,6 +485,15 @@ func (l ptyLauncher) spawn(opts agentrunner.StartOptions, dir, sessionID string)
 	return cmd, nil
 }
 
+// argPrompt is the prompt opts puts on the agent's command line, or "" for one
+// that is typed. Only a fresh Claude session takes it there.
+func argPrompt(opts agentrunner.StartOptions) string {
+	if !opts.PromptInArgs || opts.ResumeSessionID != "" || ptyKind(opts) != harness.Claude {
+		return ""
+	}
+	return opts.Prompt
+}
+
 // launchCommand is the command that runs the agent for opts in its pty.
 func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID string) (harness.Command, error) {
 	kind := ptyKind(opts)
@@ -469,6 +507,10 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 		// come from the caller whole.
 		if args, err = ptyLaunchArgs(opts.Args, dir, l.allowDialogs, opts.OwnArgs); err != nil {
 			return harness.Command{}, err
+		}
+		if prompt := argPrompt(opts); prompt != "" {
+			// First, so no variadic flag takes it as one of its values.
+			args = append([]string{prompt}, args...)
 		}
 	}
 	env := slices.Concat(l.env, opts.Env)

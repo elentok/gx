@@ -69,9 +69,13 @@ type StartOptions struct {
 	// UnsetEnv names variables the agent must not get, whichever env they come
 	// from.
 	UnsetEnv []string
+	// PromptInArgs gives the agent its launch prompt on the command line, so a
+	// runner that can do that types nothing. StartAndPrompt fills Prompt for it.
+	PromptInArgs bool
+	Prompt       string
 	// TurnStartTimeout lets this agent take longer than the runner's own wait to
-	// start a turn for a prompt. Only the headless runner reads it, and a
-	// reattached session loses it.
+	// start a turn for a prompt. The headless runner reads it, and the PTY runner
+	// for a prompt in the arguments. A reattached session loses it.
 	TurnStartTimeout time.Duration
 	// Mark, when set, is called as Start passes a named point of the launch
 	// (see the Mark* constants), so a caller can time the parts of the start.

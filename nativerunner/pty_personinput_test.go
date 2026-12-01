@@ -37,7 +37,7 @@ func attachTo(t *testing.T, p *nativerunner.Pty, s agentrunner.Session) *holder.
 	return a
 }
 
-func startPersonInputPty(t *testing.T, p *nativerunner.Pty) agentrunner.Session {
+func startClaudePty(t *testing.T, p *nativerunner.Pty) agentrunner.Session {
 	t.Helper()
 	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
 	if err != nil {
@@ -98,7 +98,7 @@ func TestPty_PersonInputAfterGxTypedEndsNudgesWithoutError(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
 	p.PromptGrace = 5 * time.Second
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionStall})
 	a := attachTo(t, p, s)
 
@@ -127,7 +127,7 @@ func TestPty_PersonInputAfterGxTypedEndsNudgesWithoutError(t *testing.T) {
 func TestPty_AttachWithNoKeysSendsNoPersonInput(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	events, stop, err := p.PersonInput(s)
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func TestOwner_PtyNudgeStepsAreBatchesAndWaitsHoldNothing(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
 	p.PromptGrace = 100 * time.Millisecond
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionStall})
 	a := attachTo(t, p, s)
 
@@ -206,7 +206,7 @@ func TestPty_PromptWaitsForDraftToGo(t *testing.T) {
 	t.Parallel()
 	p := draftPtyWith(t, "old draft")
 	p.PromptGrace = 10 * time.Second
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	a := attachTo(t, p, s)
 
 	done := make(chan error, 1)
@@ -239,7 +239,7 @@ func TestPty_PromptWaitsForDraftToGo(t *testing.T) {
 func TestPty_LoneIGxTypedIsClearedBeforeThePrompt(t *testing.T) {
 	t.Parallel()
 	p := draftPtyWith(t, "i")
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	gxharness.RecordInputPress(s.SessionID)
 	err := p.Prompt(s, "do it")
 	keys := fakeKeysTyped(t, p, s)
@@ -253,7 +253,7 @@ func TestPty_LoneIGxTypedIsClearedBeforeThePrompt(t *testing.T) {
 func TestPty_ResizedReadIsNotTrustedByTheDraftCheck(t *testing.T) {
 	t.Parallel()
 	p := draftPtyWith(t, "i")
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	if err := os.WriteFile(filepath.Join(p.Root, s.Label, holder.ResizeBeforeReadFile), nil, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -295,7 +295,7 @@ func TestPty_DraftsStayUnlessOwnUnsent(t *testing.T) {
 			if tc.resent {
 				p.PromptGrace = 3 * time.Second
 			}
-			s := startPersonInputPty(t, p)
+			s := startClaudePty(t, p)
 			dir := filepath.Join(p.Root, s.Label)
 			if tc.gxTypedI {
 				gxharness.RecordInputPress(s.SessionID)
@@ -360,7 +360,7 @@ func TestPty_ExtraClearRoundRemovesTheILeftByTheFirst(t *testing.T) {
 	p := draftPtyWith(t, "i", agentfake.TUIClearLeavesIEnv+"=1")
 	var logs bytes.Buffer
 	p.SetLog(slog.New(slog.NewJSONHandler(&logs, nil)))
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	gxharness.RecordInputPress(s.SessionID)
 
 	if err := p.Prompt(s, "do it"); err != nil {
@@ -375,7 +375,7 @@ func TestPty_ExtraClearRoundRemovesTheILeftByTheFirst(t *testing.T) {
 func TestPty_ClearIgnoredOnGxI_IsHungPane(t *testing.T) {
 	t.Parallel()
 	p := draftPtyWith(t, "i", agentfake.TUIClearIgnoredEnv+"=1")
-	s := startPersonInputPty(t, p)
+	s := startClaudePty(t, p)
 	gxharness.RecordInputPress(s.SessionID)
 
 	err := p.Prompt(s, "do it")

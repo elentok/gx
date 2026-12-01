@@ -103,6 +103,9 @@ func StartAndPrompt(ctx context.Context, r agentrunner.Runner, opts agentrunner.
 	hungPanes := 0
 	vimRelaunched := false
 	refreshed := false
+	if opts.PromptInArgs {
+		opts.Prompt = prompt
+	}
 	for attempt, retry := 1, false; ; attempt, retry = attempt+1, true {
 		if retry && hooks.OnRetry != nil {
 			hooks.OnRetry()

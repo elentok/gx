@@ -63,11 +63,7 @@ func ptyHome(p *nativerunner.Pty) string {
 // key the TUI fake read, and the Prompt error.
 func ptyKeysTyped(t *testing.T, p *nativerunner.Pty, text string) (string, error) {
 	t.Helper()
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	promptErr := p.Prompt(s, text)
 	in, err := os.ReadFile(agentfake.TUIInputPath(ptyHome(p), s.SessionID))
 	if err != nil {
@@ -116,11 +112,7 @@ func TestPty_NudgeAfterVimToggleLogsUnknownWithCaptureAndTypesNothing(t *testing
 	p.Env = append(claudeenv.In(t.TempDir()), holder.HolderEnv+"=1", agentfake.TUIEnv+"=1", agentfake.TUIVimWedgeEnv+"="+wedge)
 	var logs bytes.Buffer
 	p.SetLog(slog.New(slog.NewJSONHandler(&logs, nil)))
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	cfg, _ := envValue(p.Env, "CLAUDE_CONFIG_DIR")
 	if err := os.WriteFile(filepath.Join(cfg, ".claude.json"), []byte(`{"editorMode":"vim"}`), 0o600); err != nil {
 		t.Fatal(err)
@@ -188,11 +180,7 @@ func TestPty_BackgroundTasksFallbackReadsEnvHome(t *testing.T) {
 func TestPty_ShellStatusIsIdleWithBackground(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionShell})
 	// The session starts idle, so poll for the flag the control sets.
 	testutil.WaitFor(t, 10*time.Second, "Idle with Background", func() bool {
@@ -314,11 +302,7 @@ func ptyLastPrompt(t *testing.T, p *nativerunner.Pty, s agentrunner.Session) str
 // stalled one keeps the prompt open on Esc.
 func blockedPty(t *testing.T, p *nativerunner.Pty, stalled bool) agentrunner.Session {
 	t.Helper()
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Stop(s) })
+	s := startClaudePty(t, p)
 	// Stall goes first: controls arrive in order, so the blocked wait below
 	// also confirms the stall landed before any Esc.
 	if stalled {
@@ -431,11 +415,7 @@ func TestPty_StuckPromptNudgesAndRetypesOnce(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
 	p.PromptGrace = 500 * time.Millisecond
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionStall})
 
 	if err := p.Prompt(s, "do it"); !errors.Is(err, agentrunner.ErrNotDelivered) {
@@ -453,11 +433,7 @@ func TestPty_StuckPromptNudgesAndRetypesOnce(t *testing.T) {
 func TestPty_BlockedReasonIsWaitingFor(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionBlock, WaitingFor: "approve Bash"})
 	st, err := p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 5*time.Second)
 	if err != nil || st.BlockedReason != "approve Bash" {
@@ -573,13 +549,9 @@ func TestPty_ResumeStartsClaudeWithResumeAlone(t *testing.T) {
 func TestPty_ClaudeExitIsSessionDiedWithCode(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionExit, Code: 3})
-	_, err = p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 5*time.Second)
+	_, err := p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 5*time.Second)
 	if !errors.Is(err, agentrunner.ErrSessionDied) || !strings.Contains(err.Error(), "claude exited (code 3)") {
 		t.Fatalf("Wait = %v; want session died with code 3", err)
 	}
@@ -603,11 +575,7 @@ func TestPty_ExitBeforeExitCodeFileIsClaudeExited(t *testing.T) {
 func TestPty_HolderCrashIsSessionDied(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
+	s := startClaudePty(t, p)
 	meta := readPtyMeta(t, p)
 	if err := syscall.Kill(meta.HolderPID, syscall.SIGKILL); err != nil {
 		t.Fatal(err)

@@ -2,7 +2,6 @@ package nativerunner_test
 
 import (
 	"errors"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -16,18 +15,8 @@ import (
 func TestPty_InterruptHoldsCtrlCWhileTheExitWarningShows(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
-	received := func() string {
-		data, err := os.ReadFile(agentfake.TUIInputPath(ptyHome(p), s.SessionID))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
+	s := startClaudePty(t, p)
+	received := func() string { return fakeKeysTyped(t, p, s) }
 	if err := p.Prompt(s, "do it"); err != nil {
 		t.Fatal(err)
 	}
@@ -69,18 +58,8 @@ func TestPty_InterruptHoldsCtrlCWhileTheExitWarningShows(t *testing.T) {
 func TestPty_InterruptNotIdleInTimeOwesOneClear(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Stop(s)
-	received := func() string {
-		data, err := os.ReadFile(agentfake.TUIInputPath(ptyHome(p), s.SessionID))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(data)
-	}
+	s := startClaudePty(t, p)
+	received := func() string { return fakeKeysTyped(t, p, s) }
 	if err := p.Prompt(s, "do it"); err != nil {
 		t.Fatal(err)
 	}

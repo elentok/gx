@@ -100,6 +100,10 @@ type ptySession struct {
 	// The start times meta.json records; blank until launch records them.
 	holderStart string
 	claudeStart string
+	// argPrompt is the launch prompt Start put on the command line, and
+	// turnStartTimeout how long that one may take to start.
+	argPrompt        string
+	turnStartTimeout time.Duration
 	// exited closes once the holder process is gone.
 	exited  chan struct{}
 	stopped bool
@@ -163,6 +167,9 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 		kind:      ptyKind(opts),
 		holderPID: cmd.Process.Pid,
 		exited:    make(chan struct{}),
+
+		argPrompt:        argPrompt(opts),
+		turnStartTimeout: opts.TurnStartTimeout,
 	}
 	go func() {
 		_ = cmd.Wait()

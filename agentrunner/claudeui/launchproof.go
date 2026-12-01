@@ -66,7 +66,23 @@ var DefaultLaunchProofCaps = LaunchProofCaps{Grace: 30 * time.Second, UnknownGra
 // count. A fresh session counts 0; a resumed one keeps its old records out of
 // the proof.
 func NewRecordSource(find func() (path string, ok bool, err error)) func() (string, bool, error) {
-	texts := func() ([]string, error) {
+	texts := personTexts(find)
+	before := 0
+	if old, err := texts(); err == nil {
+		before = len(old)
+	}
+	return recordAfter(texts, before)
+}
+
+// NewFreshRecordSource is NewRecordSource for a fresh session whose prompt may
+// be recorded already, as one in the launch arguments: it counts nothing now.
+func NewFreshRecordSource(find func() (path string, ok bool, err error)) func() (string, bool, error) {
+	return recordAfter(personTexts(find), 0)
+}
+
+// personTexts reads the person records of the transcript that find locates.
+func personTexts(find func() (path string, ok bool, err error)) func() ([]string, error) {
+	return func() ([]string, error) {
 		path, ok, err := find()
 		if err != nil || !ok {
 			return nil, err
@@ -83,10 +99,10 @@ func NewRecordSource(find func() (path string, ok bool, err error)) func() (stri
 		}
 		return out, nil
 	}
-	before := 0
-	if old, err := texts(); err == nil {
-		before = len(old)
-	}
+}
+
+// recordAfter is the first record of texts past the first before ones.
+func recordAfter(texts func() ([]string, error), before int) func() (string, bool, error) {
 	return func() (string, bool, error) {
 		all, err := texts()
 		if err != nil || len(all) <= before {
