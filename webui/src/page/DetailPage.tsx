@@ -17,7 +17,7 @@ function usePageTitle(title: PageTitle) {
 }
 
 // The frame every page shares: the page container under the shell's strips.
-// `fill` makes the page exactly the window tall; its children then share that height.
+// `fill` makes the page exactly as tall as the window below the strips; its children share that height.
 export function DetailPage({
   fill,
   title,
@@ -35,7 +35,7 @@ export function DetailPage({
   return (
     <Box
       {...(fill && {
-        h: `var(${FILL_HEIGHT_VAR}, 100dvh)`,
+        h: `calc(var(${FILL_HEIGHT_VAR}, 100dvh) - var(${SHELL_STRIPS_HEIGHT_VAR}, 0px))`,
         overflow: "hidden",
         display: "flex",
         flexDirection: "column",
@@ -45,7 +45,6 @@ export function DetailPage({
         top: `var(${SHELL_STRIPS_HEIGHT_VAR}, 0px)`,
         left: "0",
         right: "0",
-        h: `calc(var(${FILL_HEIGHT_VAR}, 100dvh) - var(${SHELL_STRIPS_HEIGHT_VAR}, 0px))`,
       })}
     >
       <PageContainer fill={fill}>{children}</PageContainer>
