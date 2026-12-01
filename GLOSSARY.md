@@ -1410,6 +1410,10 @@ password and, when TOTP is on, a TOTP code. The person can rename it, and revoke
 Settings page. A phone's browser and its home-screen app hold separate web logins.
 _Avoid_: session, device session (a session is an agent session), sign-in
 
+**Claude login** — the Claude subscription sign-in that the Claude CLI keeps on the gx computer and
+that every Claude agent uses. It is separate from a **Web login**, which signs a device in to gx.
+_Avoid_: session, web login
+
 **Setup code** — a short one-time code that the CLI prints while the web UI has no password yet,
 or after the CLI resets the authenticator. The person enters it on the setup page to choose the
 password and TOTP, or on the login card to add a new authenticator. It works once and expires after
