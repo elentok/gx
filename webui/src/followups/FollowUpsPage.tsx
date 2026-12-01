@@ -30,6 +30,7 @@ import {
   postRetryFollowUp,
   type FollowUpWrites,
 } from "./followUpWrites"
+import { ReadyEpicButton } from "./ReadyEpicButton"
 import { ReopenDialog } from "./ReopenDialog"
 import {
   chipOf,
@@ -134,6 +135,7 @@ const cardOf = (row: FollowUpRow): QuestionCard => {
 
 // Keyed by the address, so each follow-up keeps its own pick and note while it is selected.
 function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
+  const wide = useWide()
   const [answer, setAnswer] = useState<Answer>({})
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
   if (!row.question) return null
@@ -159,16 +161,25 @@ function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
           {failure}
         </Text>
       )}
-      <Box display="flex" alignItems="center" justifyContent="space-between" gap="3">
+      <Box
+        display="flex"
+        flexDirection={wide ? "row" : "column"}
+        alignItems={wide ? "center" : "stretch"}
+        justifyContent="space-between"
+        gap="3"
+      >
         <Text fontSize="sm" color="text.dim">
           A note, or an answer other than the recommended one, starts a new judge.
         </Text>
         <Button
           tone="waiting"
-          size="sm"
+          size={wide ? "sm" : "md"}
           disabled={!picked || pending}
           onClick={send}
           flexShrink="0"
+          h={wide ? undefined : "44px"}
+          w={wide ? undefined : "full"}
+          justifyContent="center"
         >
           Send answer
         </Button>
@@ -316,12 +327,13 @@ function Links({ item, ctx }: { item: Item; ctx: Ctx }) {
 function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
   const chip = chipOf(item)
   const title = (item.group === "results" ? item.result : item.row).title
+  const wide = useWide()
   return (
     <Box
       data-mock-part="detail"
-      position="sticky"
+      position={wide ? "sticky" : undefined}
       top="4"
-      alignSelf="flex-start"
+      alignSelf={wide ? "flex-start" : undefined}
       flex="1"
       minW="0"
       display="flex"
@@ -411,7 +423,15 @@ export function FollowUpsPage({
     setParams(next, { replace: true })
   }
   const named = params.get(SELECTED)
-  const selected = items.find((i) => itemAddress(i) === named) ?? items[0]
+  // A phone shows the list until a row is picked; a wide page always has a detail beside it.
+  const selected = items.find((i) => itemAddress(i) === named) ?? (wide ? items[0] : undefined)
+  const showList = wide || !selected
+  const ready = <ReadyEpicButton epics={answer?.ready_epics ?? []} />
+  const back = () => {
+    const next = new URLSearchParams(params)
+    next.delete(SELECTED)
+    setParams(next, { replace: true })
+  }
 
   return (
     <DetailPage title={{ kind: "Follow-ups" }}>
@@ -420,9 +440,16 @@ export function FollowUpsPage({
           title="Follow-ups"
           icon={<PageIcon kind="followUps" />}
           subtitle={answer && headerLine(answer)}
+          actions={wide ? ready : undefined}
         />
       </Box>
-      <Box data-mock-part="filters" display="flex" alignItems="center" gap="4" mt="4">
+      <Box
+        data-mock-part="filters"
+        display="flex"
+        alignItems="center"
+        gap={wide ? "4" : "3"}
+        mt="4"
+      >
         <MultiFilter
           name="Project"
           plural="projects"
@@ -430,6 +457,7 @@ export function FollowUpsPage({
           selected={params.getAll("project")}
           onChange={(next) => replaceParam("project", next)}
         />
+        {!wide && <Box ml="auto">{ready}</Box>}
       </Box>
       {failed ? (
         <Box mt="6" display="flex" alignItems="center" gap="3">
@@ -440,7 +468,7 @@ export function FollowUpsPage({
         </Box>
       ) : !data ? (
         <FullScreenLoader label="Loading follow-ups" />
-      ) : !selected ? (
+      ) : items.length === 0 ? (
         <Box data-mock-part="empty">
           <EmptyState title="No follow-ups yet.">
             A judge starts as soon as someone files one.
@@ -448,40 +476,54 @@ export function FollowUpsPage({
         </Box>
       ) : (
         <Box display="flex" flexDirection={wide ? "row" : "column"} gap="5" mt="6" pb="20">
-          <Box
-            data-mock-part="list"
-            flex={wide ? "0 0 360px" : undefined}
-            w={wide ? "360px" : "full"}
-            pt="1px"
-            display="flex"
-            flexDirection="column"
-            gap="3"
-          >
-            {groups.map((g) => (
-              <Box key={g.key} as="section" aria-label={g.label}>
-                <Box mb="2" pb="1px" fontSize="xl" lineHeight="30px">
-                  <Tag tone={g.tone}>{`${g.label} ${g.items.length}`}</Tag>
-                </Box>
-                {g.items.map((item) => (
-                  <Row
-                    key={itemAddress(item)}
-                    item={item}
-                    selected={item === selected}
-                    now={now}
-                    onSelect={() => select(itemAddress(item))}
-                  />
-                ))}
-                {g.key === "results" && data.results.length < data.result_total && (
-                  <Box display="flex" justifyContent="center" pt="2">
-                    <Button emphasis="secondary" onClick={showMore}>
-                      Show {FollowUpDefaultLimit} more
-                    </Button>
+          {showList && (
+            <Box
+              data-mock-part="list"
+              flex={wide ? "0 0 360px" : undefined}
+              w={wide ? "360px" : "full"}
+              pt="1px"
+              display="flex"
+              flexDirection="column"
+              gap="3"
+            >
+              {groups.map((g) => (
+                <Box key={g.key} as="section" aria-label={g.label}>
+                  <Box mb="2" pb="1px" fontSize="xl" lineHeight="30px">
+                    <Tag tone={g.tone}>{`${g.label} ${g.items.length}`}</Tag>
                   </Box>
-                )}
+                  {g.items.map((item) => (
+                    <Row
+                      key={itemAddress(item)}
+                      item={item}
+                      selected={item === selected}
+                      now={now}
+                      onSelect={() => select(itemAddress(item))}
+                    />
+                  ))}
+                  {g.key === "results" && data.results.length < data.result_total && (
+                    <Box display="flex" justifyContent="center" pt="2">
+                      <Button emphasis="secondary" onClick={showMore}>
+                        Show {FollowUpDefaultLimit} more
+                      </Button>
+                    </Box>
+                  )}
+                </Box>
+              ))}
+            </Box>
+          )}
+          {selected && !wide && (
+            <Box display="flex" flexDirection="column" gap="2">
+              <Box alignSelf="flex-start">
+                <Button emphasis="ghost" size="sm" onClick={back}>
+                  ‹ All follow-ups
+                </Button>
               </Box>
-            ))}
-          </Box>
-          <Detail item={selected} now={now} ctx={{ writes, refetch: retry, open: select }} />
+              <Detail item={selected} now={now} ctx={{ writes, refetch: retry, open: select }} />
+            </Box>
+          )}
+          {selected && wide && (
+            <Detail item={selected} now={now} ctx={{ writes, refetch: retry, open: select }} />
+          )}
         </Box>
       )}
     </DetailPage>
