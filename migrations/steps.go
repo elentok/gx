@@ -146,6 +146,12 @@ func init() {
 	// reprice-claude-costs: reprices saved Claude costs and the daily spend
 	// history at the per-model-version prices. Never rename this step.
 	Default.Register(Step{Name: "reprice-claude-costs", Run: repriceClaudeCosts})
+	// follow-up-judge-fields: the judge ticket type, the follow-up and made
+	// ticket judge fields and the Ready epic fields are new and optional; absent
+	// is unset. Never rename this step.
+	Default.Register(Step{Name: "follow-up-judge-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

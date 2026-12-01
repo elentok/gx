@@ -135,6 +135,9 @@ const (
 	// TypePRText is system-generated only: the PR flow adds one to write the
 	// pull request's title and description. It is commitless.
 	TypePRText TicketType = "pr-text"
+	// TypeJudge is system-generated only: a commitless one-off that judges one
+	// follow-up.
+	TypeJudge TicketType = "judge"
 )
 
 // MinExpectedContextWindow is the smallest non-zero expected_context_window.
@@ -156,6 +159,7 @@ var validTypes = map[TicketType]bool{
 	TypeTrunkConflict:      true,
 	TypeCIFix:              true,
 	TypePRText:             true,
+	TypeJudge:              true,
 }
 
 // Valid reports whether t is one of the canonical type values.
@@ -376,6 +380,60 @@ type Ticket struct {
 	Friction *FrictionSummary
 	// Launch holds one stamp per timed launch of the ticket; empty until gx stamps it.
 	Launch []LaunchStamp
+	// The judge fields are gx-managed: no `gx tickets set` flag writes them, and
+	// the zero value means unset. A follow-up holds all of them but
+	// JudgeHarness; a made ticket holds PlainEstimate, Files and JudgeHarness.
+	JudgeState  JudgeState
+	JudgeResult JudgeResult
+	// JudgeCommit is the commit the judge read.
+	JudgeCommit string
+	// PlainEstimate is the judge's size estimate, before any conversion.
+	PlainEstimate int
+	// ConvertedSize is the real work a follow-up added to the ticket it joined,
+	// kept so it can be subtracted when the follow-up leaves that ticket.
+	ConvertedSize int
+	Files         []string
+	SourceEpics   []string
+	// CurrentJudge is the address of the follow-up's current judge ticket.
+	CurrentJudge string
+	JudgeHarness string
+}
+
+// JudgeState is what a follow-up itself holds about its judge. Waiting and
+// failed have no value on purpose: gx derives them.
+type JudgeState string
+
+const (
+	JudgeStateJudging JudgeState = "judging"
+	JudgeStateAsking  JudgeState = "asking"
+	JudgeStateResult  JudgeState = "result"
+)
+
+var validJudgeStates = map[JudgeState]bool{
+	JudgeStateJudging: true,
+	JudgeStateAsking:  true,
+	JudgeStateResult:  true,
+}
+
+// JudgeResult is the kind of result a judge saved on a follow-up.
+type JudgeResult string
+
+const (
+	JudgeResultClosedFixed     JudgeResult = "closed-fixed"
+	JudgeResultClosedObsolete  JudgeResult = "closed-obsolete"
+	JudgeResultClosedDuplicate JudgeResult = "closed-duplicate"
+	JudgeResultReady           JudgeResult = "ready"
+	JudgeResultBacklog         JudgeResult = "backlog"
+	JudgeResultQuestion        JudgeResult = "question"
+)
+
+var validJudgeResults = map[JudgeResult]bool{
+	JudgeResultClosedFixed:     true,
+	JudgeResultClosedObsolete:  true,
+	JudgeResultClosedDuplicate: true,
+	JudgeResultReady:           true,
+	JudgeResultBacklog:         true,
+	JudgeResultQuestion:        true,
 }
 
 // StampCreated records when the ticket was created and its original address:
@@ -408,7 +466,7 @@ type MuteRecord struct {
 // a real spike/scaffold commit as its actual output, so it stays on the
 // crash-recovery path like TypeImplement unless explicitly flagged.
 func (t Ticket) IsCommitless() bool {
-	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText
+	return t.Commitless || t.Type == TypeResearch || t.Type == TypeGrilling || t.Type == TypeCodeReview || t.Type == TypeConflictResolution || t.Type == TypePrompt || t.Type == TypeInvestigate || t.Type == TypeEvolve || t.Type == TypeMerge || t.Type == TypeDiagnose || t.Type == TypeVerify || t.Type == TypeTrunkConflict || t.Type == TypeCIFix || t.Type == TypePRText || t.Type == TypeJudge
 }
 
 // IsCollectBody reports whether a verify ticket's body marks it as the collect

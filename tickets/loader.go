@@ -311,6 +311,9 @@ type ticketMDYAML struct {
 	PRURL       string     `yaml:"pr_url"`
 	QueuedAt    *time.Time `yaml:"queued_at"`
 
+	ReadyFollowUps bool     `yaml:"ready_follow_ups"`
+	AddedBlockers  []string `yaml:"gx_blocked_by"`
+
 	ArchivedAt        *time.Time `yaml:"archived_at"`
 	ArchivedWorkspace string     `yaml:"archived_workspace"`
 	BranchName        string     `yaml:"branch_name"`
@@ -379,6 +382,7 @@ func loadEpicTicketMD(epic *Epic) {
 		epic.MergedAt = *wire.MergedAt
 	}
 	epic.PRNumber, epic.PRURL = wire.PRNumber, wire.PRURL
+	epic.ReadyFollowUps, epic.AddedBlockers = wire.ReadyFollowUps, wire.AddedBlockers
 	if wire.ArchivedAt != nil {
 		epic.ArchivedAt = *wire.ArchivedAt
 	}

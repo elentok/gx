@@ -1,6 +1,7 @@
 package schema
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -61,6 +62,7 @@ func TestIsCommitless(t *testing.T) {
 		{"merge, no flag", Ticket{Type: TypeMerge}, true},
 		{"ci-fix, no flag", Ticket{Type: TypeCIFix}, true},
 		{"pr-text, no flag", Ticket{Type: TypePRText}, true},
+		{"judge, no flag", Ticket{Type: TypeJudge}, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,6 +71,63 @@ func TestIsCommitless(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestValidate_JudgeType(t *testing.T) {
+	if err := Validate(Ticket{ID: "01", Status: StatusOpen, Type: TypeJudge}); err != nil {
+		t.Errorf("Validate(judge) = %v, want nil", err)
+	}
+}
+
+var judgeKeys = []string{
+	"judge_state", "judge_result", "judge_commit", "plain_estimate", "converted_size",
+	"files", "source_epics", "current_judge", "judge_harness",
+}
+
+func TestMarshalTicket_JudgeFields(t *testing.T) {
+	followUp := Ticket{
+		ID: "01", Status: StatusOpen, Type: TypeGrilling,
+		JudgeState:    JudgeStateResult,
+		JudgeResult:   JudgeResultReady,
+		JudgeCommit:   "abc123",
+		PlainEstimate: 12000,
+		ConvertedSize: 18000,
+		Files:         []string{"a/b.go", "c.go"},
+		SourceEpics:   []string{"proj:one", "proj:two"},
+		CurrentJudge:  "proj:one-offs/07",
+	}
+	made := Ticket{
+		ID: "02", Status: StatusOpen, Type: TypeImplement,
+		PlainEstimate: 12000,
+		Files:         []string{"a/b.go"},
+		JudgeHarness:  "codex",
+	}
+	for name, want := range map[string]Ticket{"follow-up": followUp, "made ticket": made} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := MarshalTicket(want, "body\n")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := ParseTicketFromRaw(string(raw), "01-t.md")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("round trip = %+v, want %+v\n%s", got, want, raw)
+			}
+		})
+	}
+	t.Run("unset", func(t *testing.T) {
+		raw, err := MarshalTicket(validTicket(), "body\n")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range judgeKeys {
+			if strings.Contains(string(raw), key+":") {
+				t.Errorf("unset ticket marshals %q:\n%s", key, raw)
+			}
+		}
+	})
 }
 
 func TestReportedFinished(t *testing.T) {

@@ -110,6 +110,7 @@ var commitlessByDesignTypes = map[string]bool{
 	string(schema.TypeTrunkConflict):      true,
 	string(schema.TypeCIFix):              true,
 	string(schema.TypePRText):             true,
+	string(schema.TypeJudge):              true,
 }
 
 // ShowsCommitlessSuffix reports whether t's UI row should append

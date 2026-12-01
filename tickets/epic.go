@@ -167,6 +167,10 @@ type Epic struct {
 	// PRNumber and PRURL name the epic's pull request; zero until stamped.
 	PRNumber int
 	PRURL    string
+	// ReadyFollowUps marks a Ready epic. AddedBlockers are the BlockedBy
+	// entries gx added, so it removes only those.
+	ReadyFollowUps bool
+	AddedBlockers  []string
 	// ArchivedAt, ArchivedWorkspace and BranchName are server-stamped. Zero
 	// means never archived, no stored workspace, or never renamed. On a Design
 	// pair they live on the Design and apply to both halves.

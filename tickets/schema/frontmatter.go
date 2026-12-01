@@ -57,6 +57,15 @@ type ticketYAML struct {
 	HadCodex              bool              `yaml:"had_codex,omitempty"`
 	Friction              *FrictionSummary  `yaml:"friction,omitempty"`
 	Launch                []LaunchStamp     `yaml:"launch,omitempty"`
+	JudgeState            string            `yaml:"judge_state,omitempty"`
+	JudgeResult           string            `yaml:"judge_result,omitempty"`
+	JudgeCommit           string            `yaml:"judge_commit,omitempty"`
+	PlainEstimate         int               `yaml:"plain_estimate,omitempty"`
+	ConvertedSize         int               `yaml:"converted_size,omitempty"`
+	Files                 []string          `yaml:"files,omitempty"`
+	SourceEpics           []string          `yaml:"source_epics,omitempty"`
+	CurrentJudge          string            `yaml:"current_judge,omitempty"`
+	JudgeHarness          string            `yaml:"judge_harness,omitempty"`
 
 	// Children is the retired field, declared here and nowhere else: the wire
 	// struct is the only place that has to recognize it (yaml.v3 silently
@@ -127,6 +136,15 @@ func (w ticketYAML) toTicket() Ticket {
 		HadCodex:              w.HadCodex,
 		Friction:              w.Friction,
 		Launch:                w.Launch,
+		JudgeState:            JudgeState(w.JudgeState),
+		JudgeResult:           JudgeResult(w.JudgeResult),
+		JudgeCommit:           w.JudgeCommit,
+		PlainEstimate:         w.PlainEstimate,
+		ConvertedSize:         w.ConvertedSize,
+		Files:                 copyStrings(w.Files),
+		SourceEpics:           copyStrings(w.SourceEpics),
+		CurrentJudge:          w.CurrentJudge,
+		JudgeHarness:          w.JudgeHarness,
 	}
 	if t.IterationFinishedAt.IsZero() {
 		t.IterationFinishedAt = w.LegacyFinishedAt
@@ -179,6 +197,15 @@ func ticketToYAML(t Ticket) ticketYAML {
 		HadCodex:              t.HadCodex,
 		Friction:              t.Friction,
 		Launch:                t.Launch,
+		JudgeState:            string(t.JudgeState),
+		JudgeResult:           string(t.JudgeResult),
+		JudgeCommit:           t.JudgeCommit,
+		PlainEstimate:         t.PlainEstimate,
+		ConvertedSize:         t.ConvertedSize,
+		Files:                 copyStrings(t.Files),
+		SourceEpics:           copyStrings(t.SourceEpics),
+		CurrentJudge:          t.CurrentJudge,
+		JudgeHarness:          t.JudgeHarness,
 	}
 	if t.Parent != nil {
 		w.Parent = string(*t.Parent)

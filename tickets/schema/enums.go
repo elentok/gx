@@ -17,6 +17,8 @@ func Enums() map[string][]string {
 		"category":         {string(CategoryBug), string(CategoryIdea)},
 		"pause_reason":     keys(pauseClasses),
 		"pause_kind":       events.KindNames(),
+		"judge_state":      keys(validJudgeStates),
+		"judge_result":     keys(validJudgeResults),
 	}
 	return out
 }

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -404,6 +405,27 @@ func TestLoad_PRFields(t *testing.T) {
 		}
 		if e.PRNumber != wantN || e.PRURL != wantURL {
 			t.Errorf("%s: PR = %d %q, want %d %q", e.Name, e.PRNumber, e.PRURL, wantN, wantURL)
+		}
+	}
+}
+
+func TestLoad_ReadyEpicFields(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "with", "ticket.md"), "---\nstatus: open\nready_follow_ups: true\ngx_blocked_by: [one, two]\n---\n# E\n")
+	writeFile(t, filepath.Join(dir, "without", "ticket.md"), "---\nstatus: open\n---\n# E\n")
+
+	epics, err := Load(dir)
+	if err != nil || len(epics) != 2 {
+		t.Fatalf("Load = %v, %v", epics, err)
+	}
+	for _, e := range epics {
+		var wantReady bool
+		var wantBlockers []string
+		if e.Name == "with" {
+			wantReady, wantBlockers = true, []string{"one", "two"}
+		}
+		if e.ReadyFollowUps != wantReady || !slices.Equal(e.AddedBlockers, wantBlockers) {
+			t.Errorf("%s: ready = %v %q, want %v %q", e.Name, e.ReadyFollowUps, e.AddedBlockers, wantReady, wantBlockers)
 		}
 	}
 }
