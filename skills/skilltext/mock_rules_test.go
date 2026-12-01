@@ -121,16 +121,18 @@ func TestMockRulesAnchors(t *testing.T) {
 			"`<root>/<map>/mocks/`",
 			"Mock states line",
 		}},
-		{"to-tickets", "gx-to-tickets/SKILL.md", []string{
+		{"writer mock template", "gx-to-tickets/writer.md", []string{
 			"## Mock check",
 			"- Mock file: `<full path>`",
+			"- Parts this ticket builds: ..., each with a line of styling facts: colours, casing, placement, tokens",
+		}},
+		{"to-tickets", "gx-to-tickets/SKILL.md", []string{
 			"gx tickets verify-plan <project:epic> --plan <file>",
 			"verify-plan --table` prints the estimates",
 			"add 14000 to `expected_context_window` per mock state",
 			"at most 4 mock states per implement ticket",
 			"never list a fixture-unrenderable state",
 			"checks the first 4 states",
-			"- Parts this ticket builds: ..., each with a line of styling facts: colours, casing, placement, tokens",
 			"Add one styling facts line per part",
 			"No `testutil/gxfixture`: plan no mock units",
 			"**Verify acceptance criteria must apply.**",

@@ -85,14 +85,15 @@ func TestToTicketsDraftWriters(t *testing.T) {
 	if !strings.Contains(text[i:j], "gx tickets draft") {
 		t.Error("step 4c does not point at `gx tickets draft`")
 	}
-	if strings.Contains(text[i:j], "with `rg` or `fd`") {
-		t.Error("step 4c still lists a per-claim rg check")
-	}
-	for _, anchor := range []string{"4 or more", "min(3, ticket count)", "never edits slugs or `blocked_by`", "gx agent model worker"} {
+	for _, anchor := range []string{
+		"**Under 4 agent-written tickets**", "**4 or more**: name a `writer`", "at most 3 tickets",
+		"gx agent model worker", "`subagent_type: gx-writer`", "`task_name: writer_N`", "[writer.md](writer.md), with the instruction",
+	} {
 		if got := strings.Count(text, normalizeSpace(anchor)); got != 1 {
 			t.Errorf("gx-to-tickets/SKILL.md has %d copies of %q, want 1", got, anchor)
 		}
 	}
+	checkAnchors(t, "gx-to-tickets/writer.md", "Slugs, `blocked_by`, windows and generated lines belong to the main session")
 	const rule = "no separate explore or draft subagent"
 	step2 := text[strings.Index(text, "### 2."):strings.Index(text, "### 3.")]
 	if !strings.Contains(step2, rule) {
@@ -141,11 +142,11 @@ func TestToTicketsDryRunAndWriterLines(t *testing.T) {
 }
 
 func TestToTicketsSeamReach(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	text := normalizeSpace(readFile(t, "gx-to-tickets/writer.md"))
 	i := strings.Index(text, "**Seam reach**")
 	j := strings.Index(text, "**Literal commands**")
 	if i < 0 || j < i {
-		t.Fatal("gx-to-tickets/SKILL.md has no **Seam reach** rule before **Literal commands**")
+		t.Fatal("gx-to-tickets/writer.md has no **Seam reach** rule before **Literal commands**")
 	}
 	for _, anchor := range []string{"`package x_test`", "internal or external", "existing helper", "`expected_context_window`"} {
 		if !strings.Contains(text[i:j], anchor) {
