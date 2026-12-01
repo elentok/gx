@@ -78,8 +78,19 @@ type EpicDetailRow struct {
 	// ticket, else the frontier one; Blocked is an open ticket with unresolved blockers.
 	Current bool `json:"current,omitempty"`
 	Blocked bool `json:"blocked,omitempty"`
+	// FollowUps are the follow-ups a Ready epic's ticket was made from.
+	FollowUps []EpicFollowUp `json:"follow_ups,omitempty"`
 	// HarnessLabel is set on a loop epic's open, blocked and claimed rows.
 	HarnessLabel `tstype:",extends"`
+}
+
+// EpicFollowUp is one follow-up of a Ready epic's ticket. Decisions are the
+// choices the Judge made alone, without the "(decided by agent)" mark.
+type EpicFollowUp struct {
+	Address   string   `json:"address"`
+	Number    string   `json:"number"`
+	Title     string   `json:"title"`
+	Decisions []string `json:"decisions,omitempty"`
 }
 
 // MapStepState is where a Progress step stands.
@@ -155,6 +166,9 @@ type EpicDetail struct {
 	// Queued is set when the epic holds a queue item. A Waiting epic that is not
 	// queued is not waiting for a slot.
 	Queued bool `json:"queued"`
+	// FollowUpActions is set on a Ready epic that is open and was never queued:
+	// only then do Close and Move apply to its follow-ups.
+	FollowUpActions bool `json:"follow_up_actions,omitempty"`
 	// MergeBlockKind and MergeBlockReason describe why a Merge blocked epic's last
 	// merge paused.
 	MergeBlockKind   string `json:"land_block_kind,omitempty"`

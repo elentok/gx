@@ -16,6 +16,7 @@ import (
 	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
@@ -250,6 +251,8 @@ func (s *Epics) buildLoopDetail(root queue.RootRef, e tickets.Epic, now time.Tim
 		Address: root.String(), Kind: wire.EpicKindLoop, Summary: schema.Section(e.Body, "Summary"),
 		Done: e.DoneCount(), Total: e.TotalCount(), Rows: []wire.EpicDetailRow{},
 		Draft: e.Status == string(schema.StatusDraft),
+		// The rule readyepic.Remove applies: an epic that was ever queued never changes.
+		FollowUpActions: e.ReadyFollowUps && e.QueuedAt.IsZero(),
 	}
 	for _, t := range e.RunOrder() {
 		d.Rows = append(d.Rows, s.staticRow(root, e, t))
@@ -322,6 +325,12 @@ func (s *Epics) staticRow(root queue.RootRef, e tickets.Epic, t tickets.Ticket) 
 	row.Elapsed, row.Cost = t.ElapsedTime, t.ActualCost
 	if t.LongTicketTurns > 0 {
 		row.LongTicketTurns, row.LongTicketThreshold = t.LongTicketTurns, s.Settings.Load().LongTicketTurns
+	}
+	if e.ReadyFollowUps {
+		for _, m := range readyepic.Members(t.Body) {
+			number := m.Address[strings.LastIndex(m.Address, "/")+1:]
+			row.FollowUps = append(row.FollowUps, wire.EpicFollowUp{Address: m.Address, Number: number, Title: m.Title, Decisions: m.Decisions})
+		}
 	}
 	return row
 }

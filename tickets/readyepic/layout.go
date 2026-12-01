@@ -95,6 +95,35 @@ func Decisions(body string) map[string][]string {
 	return out
 }
 
+// Member is one follow-up of body's Follow-ups section, as Render wrote it.
+type Member struct {
+	Address   string
+	Title     string
+	Decisions []string
+}
+
+// Members lists the follow-ups of body's Follow-ups section in order.
+func Members(body string) []Member {
+	var out []Member
+	inDecisions := false
+	for _, line := range sectionLines(schema.Section(body, followUpsHeading)) {
+		switch {
+		case strings.HasPrefix(line, fromPrefix):
+			out = append(out, Member{Address: strings.TrimSpace(strings.TrimPrefix(line, fromPrefix))})
+			inDecisions = false
+		case len(out) == 0:
+		case strings.HasPrefix(line, titlePrefix):
+			out[len(out)-1].Title = strings.TrimSpace(strings.TrimPrefix(line, titlePrefix))
+		case strings.HasPrefix(line, "#### "):
+			inDecisions = strings.TrimSpace(line) == decisionsHeading
+		case inDecisions && strings.HasPrefix(line, "- "):
+			m := &out[len(out)-1]
+			m.Decisions = append(m.Decisions, strings.TrimSuffix(strings.TrimPrefix(line, "- "), decidedByAgent))
+		}
+	}
+	return out
+}
+
 // UpdateEvidence rewrites the Evidence part of the follow-up at address in body's
 // Follow-ups section: rewrite gets the part's text and returns its new text. It
 // reports false, with body unchanged, when that follow-up has no such part.

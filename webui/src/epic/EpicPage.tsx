@@ -49,6 +49,7 @@ import type { FixAgent } from "./fixAgent"
 import { MoreStats } from "./MoreStats"
 import { action, PrActions, PrActivity, PrNotice } from "./PrFlow"
 import { RetroButton } from "./RetroButton"
+import { FollowUpLines } from "./FollowUpLines"
 import { TicketCard } from "./TicketCard"
 import { cardMeta, designStatParts, isNotStarted, loopStatParts, rowContext } from "./rows"
 import { FoldRow } from "./FoldRow"
@@ -73,6 +74,8 @@ function EpicBody({
   // Page state only: a reload or another epic starts with every fold closed.
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set<string>())
   const items = foldRows(detail.rows, revealed)
+  // The mock names its follow-up lists members-01, members-02 ... in page order.
+  const withLines = detail.rows.filter((r) => r.follow_ups?.length).map((r) => r.address)
   // Indent 0 means no parent among the rows, so an unstarted fork of a started ticket stays above the line.
   const lineAt = items.findIndex(
     (item) => item.kind === "row" && item.indent === 0 && isNotStarted(item.row),
@@ -105,6 +108,13 @@ function EpicBody({
                   : verdictText(pending, r.address, r.launch_step)
               }
             />
+            {!!r.follow_ups?.length && (
+              <FollowUpLines
+                followUps={r.follow_ups}
+                actions={!!detail.follow_up_actions}
+                mockPart={`members-0${withLines.indexOf(r.address) + 1}`}
+              />
+            )}
           </Fragment>
         )
       })}
@@ -516,7 +526,13 @@ type EpicPageProps = {
 export function EpicPage(props: EpicPageProps) {
   return (
     <DetailPage title={{ kind: "Epic", name: slugOf(props.address) }}>
-      {props.readOnly ? <EpicPageBody {...props} list={null} /> : <ActiveEpicPageBody {...props} />}
+      <Box data-mock-part="page">
+        {props.readOnly ? (
+          <EpicPageBody {...props} list={null} />
+        ) : (
+          <ActiveEpicPageBody {...props} />
+        )}
+      </Box>
     </DetailPage>
   )
 }

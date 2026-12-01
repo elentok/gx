@@ -1011,6 +1011,20 @@ export interface EpicDetailRow extends HarnessLabel {
    */
   current?: boolean;
   blocked?: boolean;
+  /**
+   * FollowUps are the follow-ups a Ready epic's ticket was made from.
+   */
+  follow_ups?: EpicFollowUp[];
+}
+/**
+ * EpicFollowUp is one follow-up of a Ready epic's ticket. Decisions are the
+ * choices the Judge made alone, without the "(decided by agent)" mark.
+ */
+export interface EpicFollowUp {
+  address: string;
+  number: string;
+  title: string;
+  decisions?: string[];
 }
 /**
  * MapStepState is where a Progress step stands.
@@ -1109,6 +1123,11 @@ export interface EpicDetail extends ViewDiff, BackLink {
    * queued is not waiting for a slot.
    */
   queued: boolean;
+  /**
+   * FollowUpActions is set on a Ready epic that is open and was never queued:
+   * only then do Close and Move apply to its follow-ups.
+   */
+  follow_up_actions?: boolean;
   /**
    * MergeBlockKind and MergeBlockReason describe why a Merge blocked epic's last
    * merge paused.

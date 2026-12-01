@@ -2034,3 +2034,52 @@ test("a later successful toggle clears the cycle block; a non-cycle failure keep
     vi.unstubAllGlobals()
   }
 })
+
+const readyRow = {
+  address: "gx:ready-follow-ups/01",
+  title: "Fix both",
+  rendered_status: "open",
+  follow_ups: [
+    {
+      address: "gx:follow-ups/1048",
+      number: "1048",
+      title: "Fix the cache",
+      decisions: ["used the small store"],
+    },
+    { address: "gx:follow-ups/1049", number: "1049", title: "Fix the log" },
+  ],
+}
+
+test("an open Ready epic lists each follow-up with Move and Close, and the agent's choice", async () => {
+  render("/e/gx:ready-follow-ups", [row("ready-follow-ups")], "loop", {
+    detail: { total: 1, rows: [readyRow], follow_up_actions: true },
+  })
+  const line = (await screen.findByText("Fix the cache")).closest("li") as HTMLElement
+  expect(within(line).getByRole("link", { name: "Fix the cache" }).getAttribute("href")).toBe(
+    "#/t/gx:follow-ups/1048",
+  )
+  expect(line.textContent).toContain("follow-up 1048")
+  expect(line.textContent).toContain("Decided by agent")
+  expect(line.textContent).toContain("used the small store")
+  expect(within(line).getByRole("button", { name: "Move to a backlog" })).toBeTruthy()
+  expect(within(line).getByRole("button", { name: "Close" })).toBeTruthy()
+  const other = screen.getByText("Fix the log").closest("li") as HTMLElement
+  expect(other.textContent).not.toContain("Decided by agent")
+})
+
+test("a queued Ready epic lists its follow-ups without buttons", async () => {
+  render("/e/gx:ready-follow-ups", [row("ready-follow-ups")], "loop", {
+    detail: { total: 1, rows: [readyRow] },
+  })
+  const line = (await screen.findByText("Fix the cache")).closest("li") as HTMLElement
+  expect(line.textContent).toContain("follow-up 1048")
+  expect(within(line).queryByRole("button")).toBeNull()
+})
+
+test("another epic shows no follow-up lines", async () => {
+  render("/e/gx:plain", [row("plain")], "loop", {
+    detail: { total: 1, rows: [{ ...readyRow, follow_ups: undefined }] },
+  })
+  await screen.findByText("Fix both")
+  expect(document.querySelector('[data-mock-part^="members"]')).toBeNull()
+})
