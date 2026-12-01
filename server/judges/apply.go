@@ -52,6 +52,11 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	if err != nil {
 		return none, err
 	}
+	events, err := ticketlog.ReadLog(loc.Ticket.FilePath())
+	if err != nil {
+		return none, err
+	}
+	_, s.asked = lastQuestion(events)
 	if reasons := refusals(s, result); len(reasons) > 0 {
 		return none.Refuse(wirejudges.ReasonBadResult, refusalText(reasons)), nil
 	}
@@ -120,6 +125,19 @@ func (j *Judges) submissionOf(rec record, project string, result wirejudges.Resu
 		return submission{}, err
 	}
 	return submission{record: rec, epicPath: filepath.Join(dir, tickets.ReadyFollowUpsEpic), command: j.d.CheckCommand}, nil
+}
+
+// lastQuestion is the result of the latest judge.result of events that asked a
+// question.
+func lastQuestion(events []ticketlog.LogEvent) (wirejudges.Result, bool) {
+	for _, ev := range slices.Backward(events) {
+		var result wirejudges.Result
+		if ev.Type == ticketlog.EventJudgeResult && json.Unmarshal(ev.Result, &result) == nil &&
+			result.Result == wirejudges.ResultReadyQuestion && result.Question != nil {
+			return result, true
+		}
+	}
+	return wirejudges.Result{}, false
 }
 
 // movesNow reports whether gx moves the follow-up as it takes result.

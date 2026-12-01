@@ -19,6 +19,8 @@ type candidate struct {
 	address       tickets.Address
 	path, project string
 	createdAt     time.Time
+	// onStart edits the follow-up in the step that stores its new judge.
+	onStart func(*schema.Ticket)
 }
 
 // awaitsResult reports whether a ticket of epic is a follow-up with no judge
@@ -90,7 +92,12 @@ func (j *Judges) start(c candidate, note, previous string) error {
 		if err := j.Create(judge, c.address, note); err != nil {
 			return err
 		}
-		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = judge.String() })
+		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) {
+			tk.CurrentJudge = judge.String()
+			if c.onStart != nil {
+				c.onStart(tk)
+			}
+		})
 		stored = err == nil
 		return err
 	})

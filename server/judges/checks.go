@@ -15,6 +15,8 @@ type submission struct {
 	// epicPath is the epic a ready result's parts would join.
 	epicPath string
 	command  func(words, flags []string) []ticketspec.CommandProblem
+	// asked says an earlier judge already asked this follow-up's one question.
+	asked bool
 }
 
 // submitChecks is every check of a submit. Each returns all its reasons to
@@ -190,9 +192,12 @@ func checkParts(s submission, result wirejudges.Result) []string {
 	return reasons
 }
 
-func checkQuestion(_ submission, result wirejudges.Result) []string {
+func checkQuestion(s submission, result wirejudges.Result) []string {
 	if result.Result != wirejudges.ResultReadyQuestion {
 		return nil
+	}
+	if s.asked {
+		return []string{"this follow-up was already asked its one question: decide alone and submit a ready, close or backlog result"}
 	}
 	q := result.Question
 	if q == nil {

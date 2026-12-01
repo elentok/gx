@@ -36,6 +36,9 @@ const (
 	// EventJudgeResult is the result (Result) the judge By submitted on a
 	// follow-up. It belongs to no pause round.
 	EventJudgeResult = "judge.result"
+	// EventJudgeAnswer is the person's answer to the question of a judge.result:
+	// the picked option (Choice) and an optional Note. It belongs to no pause round.
+	EventJudgeAnswer = "judge.answer"
 	// EventJudgeAttemptFailed is a failed run (Reason) of a judge ticket. It
 	// belongs to no pause round.
 	EventJudgeAttemptFailed = "judge.attempt_failed"
