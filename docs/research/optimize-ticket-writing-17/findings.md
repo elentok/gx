@@ -169,3 +169,11 @@ The default Claude login is now the macOS keychain item `Claude Code-credentials
 stale leftover that a renewal does not update. The script reads the item with
 `security find-generic-password`, outside the sandbox, and never writes or deletes it. The run copy
 still has no refresh token, and `check_keychain` still refuses a run that can see the keychain.
+
+## Permission mode and sandbox (2026-12-01)
+
+Auto mode's classifier denied the spec subagent of the first real Claude run, so that run is invalid.
+Claude now runs with `--permission-mode dontAsk` and an allow list (`CLAUDE_ALLOWED` in `drive.py`),
+chosen by the person. The sandbox now denies every write outside the run folder, `/dev` and Claude
+Code's own scratch files. The Go build cache is an APFS clone inside the run folder, and the module
+cache is read-only. The two earlier Codex runs used the older, wider sandbox.

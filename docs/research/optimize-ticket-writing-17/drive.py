@@ -21,6 +21,8 @@ FIXED_REPLY = (
 RUN_END = re.compile(r'^\W{0,4}✅.*\bNext:', re.M)
 
 CLAUDE_DISALLOWED = 'WebFetch,WebSearch,AskUserQuestion,Artifact,ArtifactComments,ArtifactData'
+# No classifier and no prompts: only these tools run, and the macOS sandbox limits them.
+CLAUDE_ALLOWED = 'Bash,Read,Edit,Write,Agent,Skill,SendMessage,TaskOutput,TaskStop,Monitor,ToolSearch'
 CODEX_CONFIG = ('web_search="disabled"', 'features.apps=false', 'check_for_update_on_startup=false')
 
 
@@ -139,7 +141,8 @@ class ClaudeSession:
         self.session_id = str(uuid.uuid4())
         argv = [os.path.join(run_dir, 'run.sh'), 'claude', '-p', '--input-format', 'stream-json',
                 '--output-format', 'stream-json', '--verbose', '--session-id', self.session_id,
-                '--permission-mode', 'auto', '--permission-prompts', 'none',
+                '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
+                '--allowedTools', CLAUDE_ALLOWED,
                 '--disallowedTools', CLAUDE_DISALLOWED, '--strict-mcp-config', '--no-chrome',
                 '--settings', json.dumps({'syncClaudeAiSkills': False})]
         if model:

@@ -18,10 +18,10 @@ LIVE_STORE = os.path.join(HOME, '.local/share/gx/tickets')
 OAUTH_TOKEN_FILE = 'claude-oauth-token'
 DEFAULT_SET = os.path.join(HOME, '.local/share/gx-bench/optimize-ticket-writing/frozen-v1')
 # What a run may still read under the real home: tool binaries and Go caches.
+# A run writes only inside its own folder; its Go build cache is a clone of the live one.
 ALLOW_READ = ['go/bin', 'go/pkg/mod', 'Library/Caches/go-build', 'Library/Caches/gopls',
               'Library/Caches/ms-playwright', '.local/bin', '.local/share/claude',
               '.local/share/fnm', '.local/share/nvim/mason', '.local/share/pnpm', 'Library/pnpm']
-ALLOW_WRITE = ['go/pkg/mod', 'Library/Caches/go-build', 'Library/Caches/gopls']
 # Inside the allowed folders, but they hold the project as it was built later.
 DENY_INSIDE = ['go/pkg/mod/github.com/elentok', 'go/pkg/mod/cache/download/github.com/elentok', 'go/bin/gx']
 DEFAULT_GX_CONFIG = os.path.join(HOME, '.config/gx/config.json')
@@ -61,10 +61,11 @@ def sandbox_profile(run_dir):
     return '\n'.join([
         '(version 1)',
         '(allow default)',
+        '(deny file-write*)',
+        '(allow file-write* (subpath "/dev"))',
         f'(deny file-read-data file-write* (subpath "{HOME}") (subpath "/private/tmp"))',
         # An allow must name the same operations as the deny, or the deny wins.
         f'(allow file-read-data {paths(ALLOW_READ)})',
-        f'(allow file-write* {paths(ALLOW_WRITE)})',
         f'(allow file-read-data file-write* (subpath "{run_dir}") (subpath "{scratch}/{slug}"))',
         f'(deny file-read-data file-write* {paths(DENY_INSIDE)})',
         # File rules do not cover socket connects: the live gx server answers on one.
@@ -174,6 +175,12 @@ def make_run(spec_slug, stage, run_path, gx_path, frozen=DEFAULT_SET,
     write(os.path.join(run_dir, 'sandbox.sb'), sandbox_profile(run_dir))
 
     go_env = {k: run('go', 'env', k) for k in ('GOPATH', 'GOCACHE', 'GOMODCACHE')}
+    cache = os.path.join(run_dir, 'gocache')
+    # APFS clones share their blocks, so this is cheap and the run starts warm.
+    # check=False: a live build may remove a cache entry while it is copied.
+    subprocess.run(['/bin/cp', '-cR', go_env['GOCACHE'], cache], check=False, capture_output=True)
+    os.makedirs(cache, exist_ok=True)
+    go_env['GOCACHE'] = cache
     found = (shutil.which(t) for t in ('claude', 'codex', 'gopls', 'go', 'rg'))
     tools = [os.path.dirname(p) for p in found if p]
     # fnm resolves node through a per-shell link, so use its stable alias.

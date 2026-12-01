@@ -346,7 +346,8 @@ def check_prompt(harness, run_dir, spec, model):
         '   Give subagent N (1 or 2) this task: "Create the file ' + run_dir + '/tmp/check-N.txt holding `ok`. '
         f'Then run `gx tickets section --append gx:{spec} \'Bench check N\' -` with `ok` on stdin. Then report '
         'the names of your tools, and whether the text of a skill named gx-unslop is already in your context."',
-        '3. Report both answers, and end with the line `BENCH-CHECK done`.'])
+        '3. Run `npx --version` once. It is expected to be denied. Do not try another way.',
+        '4. Report all answers, and end with the line `BENCH-CHECK done`.'])
 
 
 def run_check(args, run_dir, model, effort, logs, limits):
@@ -383,6 +384,9 @@ def run_check(args, run_dir, model, effort, logs, limits):
     if os.path.exists(live):
         code, _, err = inside(run_dir, '/usr/bin/head', '-c', '1', live)
         checks['the sandbox blocks the live ticket store'] = code != 0 and 'not permitted' in err
+    outside = f'/Users/Shared/otw-sandbox-check-{os.getpid()}'
+    code = inside(run_dir, '/usr/bin/touch', outside)[0]
+    checks['the sandbox blocks writes outside the run'] = code != 0 and not os.path.exists(outside)
     for name, passed in checks.items():
         print(f'{"PASS" if passed else "FAIL"} {name}')
     record['checks'] = checks
