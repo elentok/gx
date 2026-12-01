@@ -227,10 +227,13 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
           // Zag focuses the content a frame after a pointer move and never cancels it. When that frame is late, the
           // menu is already closing: focus would drop to the body as it unmounts, so a field gets it back.
           // A trigger does not: Chrome would draw its focus ring after a mouse pick. `inert` draws it too.
+          // Nor does another menu's panel: two closing panels would pass focus back and forth until the stack overflows.
           onFocus={(e) => {
             if (open || e.target !== e.currentTarget) return
             const from = e.relatedTarget as HTMLElement | null
-            if (from?.dataset.part !== "trigger") from?.focus()
+            if (from?.matches('[data-part="trigger"], [data-scope="menu"][data-part="content"]'))
+              return
+            from?.focus()
           }}
           data-mock-part="menu"
           bg="surface.raised"

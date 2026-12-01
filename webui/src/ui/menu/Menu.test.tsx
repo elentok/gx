@@ -466,6 +466,23 @@ describe("GxMenu focus after an item", () => {
     field.remove()
   })
 
+  it("does not hand focus back to another menu's panel when a closing wide menu is focused late", async () => {
+    const r = render(true, false)
+    // Stands for a second closing panel: handing focus back to it loops until the stack overflows.
+    const other = document.body.appendChild(document.createElement("div"))
+    Object.assign(other.dataset, { scope: "menu", part: "content" })
+    other.tabIndex = -1
+    const menu = await open(r)
+    await waitFor(() => expect(document.activeElement).toBe(menu))
+    fireEvent.click(r.getByRole("menuitem", { name: "A" }))
+    await waitFor(() => expect(menu.dataset.state).toBe("closed"))
+    other.focus()
+    expect(menu.isConnected).toBe(true)
+    menu.focus()
+    expect(document.activeElement).toBe(menu)
+    other.remove()
+  })
+
   it("leaves no focus-settle timer pending once the wide menu unmounts", async () => {
     const SETTLE_MS = 2000
     const started: unknown[] = []
