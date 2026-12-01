@@ -90,6 +90,9 @@ type TrackedRun struct {
 	// SlotReleased marks a waiting run that outlived the grace period: it stays
 	// alive but no longer counts toward the slot caps. Cleared by the answer.
 	SlotReleased bool `json:"slot_released,omitempty"`
+	// Judge marks a judge ticket's run: it counts toward the judge cap, and
+	// not toward its root's cap.
+	Judge bool `json:"judge,omitempty"`
 	// State is runLaunching from the claim until the agent has started and
 	// been prompted, so a crash in between leaves a handle reclaim can see.
 	State string `json:"state,omitempty"`
@@ -263,6 +266,25 @@ func (r *Registry) CountWhere(keep func(TrackedRun) bool) int {
 // CountRoot is how many iterations of root's tickets hold a slot.
 func (r *Registry) CountRoot(root string) int {
 	return r.CountWhere(func(t TrackedRun) bool { return t.Root == root })
+}
+
+// CountRootTickets is CountRoot without the judges, for the per-root cap.
+func (r *Registry) CountRootTickets(root string) int {
+	return r.CountWhere(func(t TrackedRun) bool { return t.Root == root && !t.Judge })
+}
+
+// CountJudges is how many judge agents are live. A released slot counts too:
+// the judge cap is on agents, not on slots.
+func (r *Registry) CountJudges() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := 0
+	for _, t := range r.runs {
+		if t.Judge {
+			n++
+		}
+	}
+	return n
 }
 
 // CountProject is how many iterations of the project's tickets hold a slot.

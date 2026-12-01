@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -52,9 +53,10 @@ func (s *Scheduler) KeepClaiming(ctx context.Context) {
 	}
 }
 
-// ClaimNext backfills free slots in queue order: it claims and launches the
-// frontier tickets of each queued root, up to its per-root cap, until the concurrency limit is reached.
-// claimRoot skips a ticket the claim hold names: a claim without an agent behind it would only be rolled back.
+// ClaimNext backfills free slots: first the open judges of the queued roots,
+// up to the judge cap, then in queue order the frontier tickets of each root,
+// up to its per-root cap, until the concurrency limit is reached.
+// claimInRoot skips a ticket the claim hold names: a claim without an agent behind it would only be rolled back.
 // Tests call it to force a pass. It does not wait for the start-up migrations:
 // KeepClaiming does.
 func (s *Scheduler) ClaimNext() {
@@ -63,8 +65,10 @@ func (s *Scheduler) ClaimNext() {
 	}
 	limit := s.ConcurrencyLimit()
 	running := s.Registry.Count()
+	items := s.pruneTerminal(s.Queue.List())
+	running = s.claimJudges(items, running, limit)
 	seen := map[string]bool{}
-	for _, item := range s.pruneTerminal(s.Queue.List()) {
+	for _, item := range items {
 		addr, err := tickets.ParseQueuedAddress(item.Address)
 		if err != nil {
 			continue
@@ -76,7 +80,7 @@ func (s *Scheduler) ClaimNext() {
 		seen[root] = true
 		// One root fills its own slots before the next root in the queue gets a turn.
 		for running < limit {
-			launched, err := s.claimRootAfterAdoption(item)
+			launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimRoot(item) })
 			if err != nil {
 				s.Log.Warn("claim queued root", "root", item.Address, "err", err)
 				break
@@ -87,6 +91,66 @@ func (s *Scheduler) ClaimNext() {
 			running++
 		}
 	}
+}
+
+// queuedJudge is an open judge and the queue entry that keeps its root queued.
+type queuedJudge struct {
+	item   wire.QueueItem
+	ticket tickets.Ticket
+	addr   string
+}
+
+// claimJudges starts the open judges of the queued roots, oldest first, and
+// returns the new running count. A held judge stays open and does not hold up
+// the next one.
+func (s *Scheduler) claimJudges(items []wire.QueueItem, running, limit int) int {
+	for _, j := range s.queuedJudges(items) {
+		if running >= limit || s.Registry.CountJudges() >= s.JudgeLimit() {
+			break
+		}
+		launched, err := s.claimAfterAdoption(func() (*claimed, error) { return s.claimJudge(j) })
+		if err != nil {
+			s.Log.Warn("claim judge", "ticket", j.addr, "err", err)
+		}
+		if launched {
+			running++
+		}
+	}
+	return running
+}
+
+// queuedJudges is the claimable judges of every queued root, oldest first.
+func (s *Scheduler) queuedJudges(items []wire.QueueItem) []queuedJudge {
+	var out []queuedJudge
+	seen := map[string]bool{}
+	for _, item := range items {
+		addr, err := tickets.ParseQueuedAddress(item.Address)
+		if err != nil {
+			continue
+		}
+		root := queue.RootOf(addr).String()
+		if seen[root] {
+			continue
+		}
+		seen[root] = true
+		// A load error is reported by the ordinary pass over the same root.
+		loaded, _ := s.Projects.Epics(addr.Project)
+		for _, e := range loaded {
+			if filepath.Base(e.Path) != addr.Epic {
+				continue
+			}
+			for _, t := range schedule.Frontier(e) {
+				ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
+				if isJudge(t) && !s.Registry.Has(ticketAddr) {
+					out = append(out, queuedJudge{item, t, ticketAddr})
+				}
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b queuedJudge) int {
+		return cmp.Or(a.ticket.CreatedAt.Compare(b.ticket.CreatedAt), cmp.Compare(a.addr, b.addr))
+	})
+	return out
 }
 
 // pruneTerminal takes queued ticket entries off the queue once their ticket is
@@ -189,15 +253,15 @@ func (s *Scheduler) StalledNudgeDelay() time.Duration {
 	return max(d, 0)
 }
 
-// claimRootAfterAdoption is claimRoot once a late-finish adoption in flight is
+// claimAfterAdoption runs claim once a late-finish adoption in flight is
 // done, so a root never launches an investigation the adoption is about to cancel.
 // The lock covers the decision and the claim write only; the launch runs on its
 // own goroutine, so one slow launch holds up neither the adoption nor the loop.
-func (s *Scheduler) claimRootAfterAdoption(item wire.QueueItem) (bool, error) {
+func (s *Scheduler) claimAfterAdoption(claim func() (*claimed, error)) (bool, error) {
 	c, err := s.claimAndReserve(func() (*claimed, error) {
 		s.Guards.AdoptMu.Lock()
 		defer s.Guards.AdoptMu.Unlock()
-		return s.claimRoot(item)
+		return claim()
 	})
 	if c == nil || err != nil {
 		return false, err
@@ -283,18 +347,55 @@ func (s *Scheduler) ConcurrencyLimit() int {
 	return config.DefaultExecutionQueueConfig().MaxAgents
 }
 
+// JudgeLimit is how many judge agents may be live across all projects.
+func (s *Scheduler) JudgeLimit() int {
+	return cmp.Or(s.Settings.Load().MaxJudges, config.DefaultExecutionQueueConfig().MaxJudges)
+}
+
 // claimRoot writes the claim of item's root's next ticket and returns it, or nil
-// when nothing was claimed. A claim that paused instead (ambiguous base)
-// launches nothing, so it used no slot.
+// when nothing was claimed.
 func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 	addr, err := tickets.ParseQueuedAddress(item.Address)
 	if err != nil {
 		return nil, err
 	}
 	root := queue.RootOf(addr)
-	if s.Registry.CountRoot(root.String()) >= s.PerRootLimit(root) {
+	if s.Registry.CountRootTickets(root.String()) >= s.PerRootLimit(root) {
 		return nil, nil
 	}
+	return s.claimInRoot(addr, func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool) {
+		s.CheckDeadlock(root, projectDir, e)
+		t, ok := s.NextUntracked(addr.Project, e)
+		if !ok {
+			s.Merger.RetryHeldMerge(root, e, loaded, repo)
+			return t, false
+		}
+		return t, !s.parentAwaitsAdoption(projectDir, addr, e, t)
+	})
+}
+
+// claimJudge claims j, unless the frontier no longer offers it. No root cap
+// applies to a judge.
+func (s *Scheduler) claimJudge(j queuedJudge) (*claimed, error) {
+	addr, err := tickets.ParseQueuedAddress(j.item.Address)
+	if err != nil {
+		return nil, err
+	}
+	return s.claimInRoot(addr, func(_, _ string, e tickets.Epic, _ []tickets.Epic) (tickets.Ticket, bool) {
+		for _, t := range schedule.Frontier(e) {
+			if t.Identifier == j.ticket.Identifier && isJudge(t) && !s.Registry.Has(j.addr) {
+				return t, true
+			}
+		}
+		return tickets.Ticket{}, false
+	})
+}
+
+// claimInRoot writes the claim of the ticket pick chooses in the epic of addr,
+// the root's queued address, and returns it, or nil when a project check or a
+// hold stops it. A claim that paused instead (ambiguous base) launches nothing,
+// so it used no slot.
+func (s *Scheduler) claimInRoot(addr tickets.Address, pick func(projectDir, repo string, e tickets.Epic, loaded []tickets.Epic) (tickets.Ticket, bool)) (*claimed, error) {
 	if _, _, atCap := s.ProjectAtCap(addr.Project); atCap {
 		return nil, nil
 	}
@@ -324,13 +425,8 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 		if filepath.Base(e.Path) != addr.Epic {
 			continue
 		}
-		s.CheckDeadlock(root, projectDir, e)
-		t, ok := s.NextUntracked(addr.Project, e)
+		t, ok := pick(projectDir, repo, e, loaded)
 		if !ok {
-			s.Merger.RetryHeldMerge(root, e, loaded, repo)
-			return nil, nil
-		}
-		if s.parentAwaitsAdoption(projectDir, addr, e, t) {
 			return nil, nil
 		}
 		ticketAddr := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}.String()
@@ -349,7 +445,7 @@ func (s *Scheduler) claimRoot(item wire.QueueItem) (*claimed, error) {
 		if _, held := s.Explain.ClaimHold(addr.Project, t, resolved.ResolvedHarness); held {
 			return nil, nil
 		}
-		return s.Launcher.claim(root, addr, t, repo, resolved.Harness, loaded)
+		return s.Launcher.claim(queue.RootOf(addr), addr, t, repo, resolved.Harness, loaded)
 	}
 	return nil, nil
 }
@@ -371,13 +467,14 @@ func (s *Scheduler) parentAwaitsAdoption(dir string, addr tickets.Address, e tic
 	return false
 }
 
-// NextUntracked is the first frontier ticket of e with no registry entry: the
-// ticket a claim of e's root starts next, and the one its pending row names.
+// NextUntracked is the first frontier ticket of e with no registry entry that
+// is not a judge: the ticket a claim of e's root starts next, and the one its
+// pending row names.
 // The last scan can still list a ticket whose launch already began.
 func (s *Scheduler) NextUntracked(project string, e tickets.Epic) (tickets.Ticket, bool) {
 	for _, t := range schedule.Frontier(e) {
 		addr := tickets.Address{Project: project, Epic: filepath.Base(e.Path), ID: t.Identifier}
-		if !s.Registry.Has(addr.String()) {
+		if !isJudge(t) && !s.Registry.Has(addr.String()) {
 			return t, true
 		}
 	}

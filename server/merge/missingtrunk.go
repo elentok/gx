@@ -67,7 +67,7 @@ func (m *missingTrunks) Get(project string) (string, bool) {
 }
 
 // CheckTrunks resolves trunk for every project with a queued root, on every
-// pass, so claimRoot can refuse a Missing trunk project before it derives any
+// pass, so a claim can refuse a Missing trunk project before it derives any
 // base. A project with nothing queued leaves the state silently: a re-queue
 // after a fix must not announce a stale "trunk found".
 func (s *Reconciler) CheckTrunks() {

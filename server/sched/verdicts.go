@@ -3,6 +3,7 @@ package sched
 import (
 	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,10 +110,16 @@ func (x *Explainer) scheduleVerdict(e tickets.Epic, t tickets.Ticket, addr ticke
 	// Every full cap is named, not just the first one hit.
 	var full []string
 	over := false // a cap lowered below the live count
+	judge := isJudge(t)
 	rootCap := x.Scheduler.PerRootLimit(queue.RootOf(addr))
-	if n, limit := x.Registry.CountRoot(root), rootCap; n >= limit {
-		full = append(full, fmt.Sprintf("epic cap %d/%d", n, limit))
-		over = over || n > limit
+	rootRunning := x.Registry.CountRootTickets(root)
+	capName, n, capLimit := "epic", rootRunning, rootCap
+	if judge {
+		capName, n, capLimit = "judge", x.Registry.CountJudges(), x.Scheduler.JudgeLimit()
+	}
+	if n >= capLimit {
+		full = append(full, fmt.Sprintf("%s cap %d/%d", capName, n, capLimit))
+		over = over || n > capLimit
 	}
 	if n, limit, atCap := x.Scheduler.ProjectAtCap(addr.Project); atCap {
 		full = append(full, fmt.Sprintf("project cap %d/%d", n, limit))
@@ -130,7 +137,9 @@ func (x *Explainer) scheduleVerdict(e tickets.Epic, t tickets.Ticket, addr ticke
 		if over {
 			ex.Reason += " (over cap, no new starts until one ends)"
 		}
-	case frontierIndex(e, t) >= rootCap-x.Registry.CountRoot(root):
+	case judge: // judges go before every queued ticket
+		ex.Verdict = wire.VerdictEligible
+	case frontierIndex(e, t) >= rootCap-rootRunning:
 		ex.Verdict, ex.Reason = wire.VerdictWaitingInQueue, "earlier tickets of the epic go first"
 	case ahead >= free:
 		ex.Verdict, ex.Reason = wire.VerdictWaitingInQueue, fmt.Sprintf("%d queued root(s) ahead for %d free slot(s)", ahead, free)
@@ -154,14 +163,11 @@ func (x *Explainer) CapHeld(root queue.RootRef, e tickets.Epic) (wire.Explanatio
 	return wire.Explanation{}, false
 }
 
-// frontierIndex is t's place among the epic's claimable tickets, or -1.
+// frontierIndex is t's place among the epic's claimable tickets that are not
+// judges, or -1.
 func frontierIndex(e tickets.Epic, t tickets.Ticket) int {
-	for i, f := range schedule.Frontier(e) {
-		if f.Identifier == t.Identifier {
-			return i
-		}
-	}
-	return -1
+	frontier := slices.DeleteFunc(schedule.Frontier(e), isJudge)
+	return slices.IndexFunc(frontier, func(f tickets.Ticket) bool { return f.Identifier == t.Identifier })
 }
 
 // rootsAhead counts the distinct idle roots queued before root, and whether

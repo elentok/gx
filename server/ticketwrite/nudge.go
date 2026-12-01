@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Nudge types req.Text into the live pane of a ticket's iteration. It is
@@ -72,6 +73,7 @@ func (w *Writer) WatchNudgedPane(ref queue.TicketRef, it LiveIter) {
 	t := runs.TrackedRun{
 		Run:  runs.Run{Address: ref.Addr.String(), Runner: it.Runner.Name(), Session: it.Session},
 		Root: ref.Root().String(), TicketPath: ref.Ticket.Path, Cwd: it.Info.Worktree, StartedAt: time.Now(), Watched: true,
+		Judge: ref.Ticket.Type == string(schema.TypeJudge),
 	}
 	r := it.Runner
 	w.d.Registry.Put(t)

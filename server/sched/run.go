@@ -82,6 +82,7 @@ func (l *Launcher) claim(root queue.RootRef, queued tickets.Address, t tickets.T
 			// The runner is named now: a reservation with none would mismatch the runner the run watchers look up.
 			Run:  runs.Run{Address: ticketAddr, Agent: string(agentKind), Runner: l.Harness.LaunchRunner(ticket.Project, agentKind).Name()},
 			Root: root.String(), Repo: repo, TicketPath: t.Path, StartedAt: time.Now(), State: runs.Launching, LaunchStep: runs.StepCreatingWorktree,
+			Judge: isJudge(t),
 		},
 	}, nil
 }
@@ -229,6 +230,7 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	deps = l.runDeps(deps.Runner, ticketAddr)
 	l.Registry.Replace(runs.TrackedRun{
 		Run: run, Root: root.String(), Repo: repo, Workspace: one.WorkspaceID, Base: wt.Base(), Cwd: wt.Path, TicketPath: t.Path, StartedAt: entry.StartedAt,
+		Judge: entry.Judge,
 	})
 	l.Events.Publish(wire.EventIterationStarted, ticketAddr)
 	l.Guards.GoSettle(func() { l.finishRun(runContext{deps, root, mode, one, wt, run, ticketAddr}) })
