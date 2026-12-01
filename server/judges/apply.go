@@ -1,6 +1,7 @@
 package judges
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,12 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/conversations"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/candidates"
 	"github.com/elentok/gx/tickets/followupclose"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
+	"github.com/elentok/gx/tickets/ticketmove"
 )
 
 // errNotCurrent stops a save on a follow-up that has another current judge.
@@ -21,8 +24,9 @@ var errNotCurrent = errors.New("not the current judge")
 
 // apply saves the result of rec's judge on its follow-up: the whole result in
 // the ticket log, then the judge fields on the ticket. CurrentJudge stays set,
-// as the asking list reads it. A result that closes the follow-up also archives
-// it, and then nothing is saved unless the close succeeds. The caller holds mu.
+// as the asking list reads it. A result that closes the follow-up or sends it to
+// a Backlog also moves it, and then nothing is saved unless the move succeeds.
+// The caller holds mu.
 func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit, error) {
 	var none wirejudges.Submit
 	notCurrent := none.Refuse(wirejudges.ReasonNotCurrent,
@@ -73,9 +77,12 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 		}
 		return nil
 	}
-	if closesNow(result) {
+	switch result.Result {
+	case wirejudges.ResultClose:
 		err = j.close(rec, loc, result, save)
-	} else {
+	case wirejudges.ResultBacklog:
+		err = j.toBacklog(rec, loc, result, save)
+	default:
 		err = save(loc.Ticket.FilePath())
 	}
 	var refused *tickets.AddressError
@@ -88,16 +95,70 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	return none, err
 }
 
-// closesNow reports whether gx closes the follow-up as it takes result.
-func closesNow(result wirejudges.Result) bool {
-	return result.Result == wirejudges.ResultClose
+// movesNow reports whether gx moves the follow-up as it takes result.
+func movesNow(result wirejudges.Result) bool {
+	return result.Result == wirejudges.ResultClose || result.Result == wirejudges.ResultBacklog
+}
+
+// oneLine keeps a Judge's text from opening a section of its own.
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
+
+// toBacklog moves the follow-up at loc to a Backlog as a ticket that holds the
+// Judge's open questions, saving its result in the same step.
+func (j *Judges) toBacklog(rec record, loc tickets.Location, result wirejudges.Result, save func(path string) error) error {
+	from := loc.Addr
+	if from.Epic != tickets.FollowUpsEpic {
+		return &tickets.AddressError{Code: tickets.CodeNotFollowUpsEpic, Msg: fmt.Sprintf("only a ticket in %s moves to a Backlog, not %s", tickets.FollowUpsEpic, from)}
+	}
+	// Asked before EnsureBacklog, so a refusal creates no Backlog.
+	if err := j.d.RefuseActive(from); err != nil {
+		return err
+	}
+	root, err := j.d.Projects.Dir(from.Project)
+	if err != nil {
+		return err
+	}
+	conversationsDir, err := conversations.DirIn(j.d.Dirs)
+	if err != nil {
+		return err
+	}
+	backlog, err := ticketmove.EnsureBacklog(conversationsDir, root, result.Backlog)
+	if err != nil {
+		return err
+	}
+	questions := make([]string, len(result.OpenQuestions))
+	for i, q := range result.OpenQuestions {
+		questions[i] = "- " + oneLine(q)
+	}
+	edit := followupclose.Edit{Path: loc.Ticket.FilePath(), Apply: func(path string) error {
+		if err := save(path); err != nil {
+			return err
+		}
+		return schema.UpdateTicketWithBody(path, func(tk *schema.Ticket, body *string) {
+			tk.Type = schema.TicketType(result.BacklogType)
+			// Any other status stays, so the move refuses it.
+			if tk.Status == schema.StatusDraft {
+				tk.Status = schema.StatusOpen
+			}
+			if len(tk.OriginalAddress) == 0 {
+				tk.OriginalAddress = schema.OriginalAddresses{from.String()}
+			}
+			*body = schema.AppendSection(*body, "Question", strings.Join(questions, "\n"))
+		})
+	}}
+	moved, err := followupclose.Move(root, from, loc.Ticket, backlog, ticketmove.MoveOpts{}, edit)
+	if err != nil {
+		return err
+	}
+	// The record remembers the move, as the follow-up's address can be reused.
+	rec.MovedTo = moved.To.String()
+	return j.save(rec)
 }
 
 // close closes the follow-up at loc with the Judge's reason and evidence, saving
 // its result in the same step, and for a duplicate noting it on the kept ticket.
 func (j *Judges) close(rec record, loc tickets.Location, result wirejudges.Result, save func(path string) error) error {
-	// One line, so the evidence cannot open a section of its own.
-	note := strings.Join(strings.Fields(result.Evidence), " ")
+	note := oneLine(result.Evidence)
 	edits := []followupclose.Edit{{Path: loc.Ticket.FilePath(), Apply: save}}
 	if result.CloseReason == wirejudges.CloseDuplicate {
 		seen, err := j.seenAgain(rec, loc.Addr, result)
@@ -152,11 +213,12 @@ func (j *Judges) seenAgain(rec record, closed tickets.Address, result wirejudges
 	}}, nil
 }
 
-// followUpTicket reads the ticket now at the address of rec's follow-up, or the
-// archived one once that address is free. A gone one is a *tickets.AddressError.
+// followUpTicket reads rec's follow-up: the ticket its judge moved it to, else
+// the one now at its address, or the archived one once that address is free. A
+// gone one is a *tickets.AddressError.
 func (j *Judges) followUpTicket(rec record) (tickets.Location, schema.Ticket, error) {
 	var none schema.Ticket
-	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
+	followUp, err := tickets.ParseAddress(cmp.Or(rec.MovedTo, rec.FollowUp), tickets.AddressContext{})
 	if err != nil {
 		return tickets.Location{}, none, err
 	}

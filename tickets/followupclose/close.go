@@ -122,10 +122,15 @@ func EnsureArchiveEpic(dirs config.Dirs, root string) (bool, error) {
 	return err == nil, err
 }
 
-// Archive moves src into the archive epic under the locks of both epics and of
-// each edit's epic.
-func Archive(root string, a tickets.Address, src tickets.Ticket, opts ticketmove.MoveOpts, edits ...Edit) (p ticketmove.MovePlan, err error) {
-	epics := []string{filepath.Join(root, a.Epic), filepath.Join(root, tickets.ArchivedFollowUpsEpic)}
+// Archive moves src into the archive epic, as Move does.
+func Archive(root string, a tickets.Address, src tickets.Ticket, opts ticketmove.MoveOpts, edits ...Edit) (ticketmove.MovePlan, error) {
+	return Move(root, a, src, tickets.ArchivedFollowUpsEpic, opts, edits...)
+}
+
+// Move moves src into dstEpic under the locks of both epics and of each edit's
+// epic. When an edit or the move fails, no edit stays.
+func Move(root string, a tickets.Address, src tickets.Ticket, dstEpic string, opts ticketmove.MoveOpts, edits ...Edit) (p ticketmove.MovePlan, err error) {
+	epics := []string{filepath.Join(root, a.Epic), filepath.Join(root, dstEpic)}
 	for _, e := range edits {
 		epics = append(epics, filepath.Dir(filepath.Dir(e.Path)))
 	}
@@ -156,7 +161,7 @@ func Archive(root string, a tickets.Address, src tickets.Ticket, opts ticketmove
 		}
 	}
 	// Planned after the edits, as the plan holds the text the move writes.
-	p, err = ticketmove.PlanMove(root, a, src, tickets.ArchivedFollowUpsEpic, "", opts)
+	p, err = ticketmove.PlanMove(root, a, src, dstEpic, "", opts)
 	if err != nil {
 		return p, err
 	}

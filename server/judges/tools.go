@@ -73,7 +73,7 @@ func (j *Judges) FinishSaved(judge tickets.Address) error {
 	if err != nil || !ok || rec.FollowUp == "" {
 		return err
 	}
-	if rec.Closed {
+	if rec.Closed || rec.MovedTo != "" {
 		return j.reportFinished(rec.Judge)
 	}
 	_, ticket, err := j.followUpTicket(rec)
@@ -92,10 +92,10 @@ func (j *Judges) FinishSaved(judge tickets.Address) error {
 
 // Submit saves the result of the Judge's own follow-up, once, and ends the Judge.
 func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error) {
-	closed := false
+	moved := false
 	// Deferred first so it runs after the unlock: a rescan reaches the whole server.
 	defer func() {
-		if closed {
+		if moved {
 			j.d.Rescan()
 		}
 	}()
@@ -118,7 +118,7 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 	if err != nil || got.Refused {
 		return got, err
 	}
-	closed = closesNow(req.Result)
+	moved = movesNow(req.Result)
 	return got, j.reportFinished(rec.Judge)
 }
 
