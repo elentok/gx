@@ -225,7 +225,6 @@ function setupWithRouter(snapshot: Record<string, unknown> = {}) {
     { path: "/", element: <SidebarFooter /> },
     { path: "/epics", element: <div>epics page</div> },
     { path: "/archive", element: <div>archive page</div> },
-    { path: "/triage/:project", element: <div>triage page</div> },
   ])
   renderThemed(
     <ConnectionContext.Provider value={conn}>
@@ -247,21 +246,20 @@ test("the follow-ups button sums the projects and its popover has a line per pro
   vi.unstubAllGlobals()
 })
 
-test("a line opens the Epics page with the card focus, and a live Triage line opens the Triage page", async () => {
+test("every line opens the Epics page with the card focus, whatever the Triage field says", async () => {
   stubList([followUps({}), followUps({ project: "webapp", triage: "waiting", left: 12 })])
   const router = setupWithRouter()
   fireEvent.click(await screen.findByRole("button", { name: /^Follow-ups/ }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: /webapp.*Triage · 12 left/ }))
-  await waitFor(() => expect(router.state.location.pathname).toBe("/triage/webapp"))
-  await router.navigate("/")
-  fireEvent.click(await screen.findByRole("button", { name: /^Follow-ups/ }))
-  fireEvent.click(await screen.findByRole("menuitem", { name: /gx.*2 bugs/ }))
+  expect(screen.queryByTestId("triage-ring")).toBeNull()
+  expect(screen.queryByText("Open")).toBeNull()
+  expect(screen.queryByText(/Triage/)).toBeNull()
+  fireEvent.click(await screen.findByRole("menuitem", { name: /webapp.*2 bugs/ }))
   await waitFor(() => expect(router.state.location.pathname).toBe("/epics"))
-  expect(router.state.location.state).toEqual({ focus: "follow-ups:gx" })
+  expect(router.state.location.state).toEqual({ focus: "follow-ups:webapp" })
   vi.unstubAllGlobals()
 })
 
-test("the follow-ups badge has no number at zero, and is amber for a waiting entry only", async () => {
+test("the follow-ups badge has no number at zero, and is always the running tone", async () => {
   stubList([followUps({ open: 0, bugs: 0, ideas: 0 })])
   setupWithRouter()
   const zero = await screen.findByRole("button", { name: "Follow-ups" })
@@ -269,41 +267,17 @@ test("the follow-ups badge has no number at zero, and is amber for a waiting ent
   cleanup()
   stubList([followUps({ triage: "waiting", left: 2 })])
   setupWithRouter()
-  const waiting = await screen.findByRole("button", { name: "Follow-ups · 3 open" })
-  expect(waiting.querySelector("span")?.className).not.toBe(undefined)
-  const waitingClass = waiting.querySelector("span")!.className
-  cleanup()
-  stubList([followUps({ triage: "running", left: 2 })])
-  setupWithRouter()
-  const running = await screen.findByRole("button", { name: "Follow-ups · 3 open" })
-  expect(running.querySelector("span")!.className).not.toBe(waitingClass)
-  vi.unstubAllGlobals()
-})
-
-test("the follow-ups badge takes its colours from theme tokens, so a light theme restyles it", async () => {
-  stubList([followUps({ triage: "waiting", left: 2 })])
-  setupWithRouter()
   const button = await screen.findByRole("button", { name: "Follow-ups · 3 open" })
-  const badge = button.querySelector("span")!
+  const badge = button.querySelector("[data-part=badge]")!
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n")
   const rule =
-    css.match(new RegExp(`\\.${badge.className.split(" ").join("\\.")}\\s*\\{[^}]*\\}`))?.[0] ?? ""
-  expect(rule).toContain("var(--chakra-colors-tone-waiting-fg)")
+    css.match(
+      new RegExp(`\\.${badge.className.trim().split(/\\s+/).join("\\.")}\\s*\\{[^}]*\\}`),
+    )?.[0] ?? ""
+  expect(rule).toContain("var(--chakra-colors-tone-running-fg)")
+  expect(rule).not.toContain("tone-waiting")
   expect(rule).toContain("var(--chakra-colors-surface)")
   expect(rule).not.toMatch(/#[0-9a-f]{3,8}\b/i)
-  vi.unstubAllGlobals()
-})
-
-test("a live Triage line draws a partial ring: amber, with a hairline top arc", async () => {
-  stubList([followUps({ project: "webapp", triage: "waiting", left: 12 })])
-  setupWithRouter()
-  fireEvent.click(await screen.findByRole("button", { name: /^Follow-ups/ }))
-  const ring = await screen.findByTestId("triage-ring")
-  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n")
-  const rule =
-    css.match(new RegExp(`\\.${ring.className.split(" ").join("\\.")}\\s*\\{[^}]*\\}`))?.[0] ?? ""
-  expect(rule).toMatch(/border-color:\s*var\(--chakra-colors-tone-waiting-fg\)/)
-  expect(rule).toMatch(/border-top-color:\s*var\(--chakra-colors-hairline\)/)
   vi.unstubAllGlobals()
 })
 

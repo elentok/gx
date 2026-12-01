@@ -777,6 +777,21 @@ test("judge rows show their labels, a bold question, no menu, and link to the Fo
   expect(within(li).queryByRole("button")).toBeNull()
 })
 
+test("on a phone a tap on a judge row closes the sliding sidebar", async () => {
+  setup(
+    "phone",
+    "/",
+    [],
+    { sessions: [], placements: [] },
+    { asking: [followUp("p:follow-ups/01")], failed: [], judging: [], waiting: [] },
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Show sidebar" }))
+  const aside = () => document.querySelector('aside[aria-label="Sidebar"]')!
+  expect(aside().getAttribute("data-open")).toBe("true")
+  fireEvent.click(await body().findByRole("link", { name: /Title p:follow-ups\/01/ }))
+  await waitFor(() => expect(aside().getAttribute("data-open")).toBe("false"))
+})
+
 test("a Design row with two live sessions has no Stop", async () => {
   setup("desktop", "/", [], {
     sessions: [session("s7", "p", { name: "designer2" })],

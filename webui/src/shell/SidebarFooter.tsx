@@ -8,13 +8,7 @@ import { STATS_HREF } from "../hrefs"
 import { GxMenu, type MenuEntry } from "../ui/menu/Menu"
 import { Tray } from "../ui/tray/Tray"
 import { LimitsTray } from "../usage/LimitsTray"
-import {
-  badgeLine,
-  badgeText,
-  badgeTotal,
-  badgeWaiting,
-  inWorkspace,
-} from "../workspaces/followUpsBadge"
+import { badgeLine, badgeText, badgeTotal, inWorkspace } from "../workspaces/followUpsBadge"
 import { useDevice } from "../useWide"
 import { FooterButton, footerHover, interactiveStyle } from "./FooterButton"
 import { GearMenu } from "./GearMenu"
@@ -216,52 +210,27 @@ function FollowUpsButton({ workspace }: { workspace?: string }) {
             value: l.project,
             label: (
               <Box as="span" display="flex" alignItems="center" gap="3" minW="240px">
-                {l.live && (
-                  <Box
-                    as="span"
-                    aria-hidden
-                    boxSize="16px"
-                    borderRadius="full"
-                    borderWidth="2px"
-                    borderColor="tone.waiting.fg"
-                    borderTopColor="hairline"
-                    data-testid="triage-ring"
-                  />
-                )}
                 <Text as="span" flex="1">
                   {l.project}
                 </Text>
                 <Text as="span" fontSize="xs" fontWeight="400" color="text.muted">
                   {l.text}
                 </Text>
-                {l.live ? (
-                  <Text
-                    as="span"
-                    px="2"
-                    borderRadius="control"
-                    borderWidth="1px"
-                    borderColor="border"
-                    fontSize="xs"
-                  >
-                    Open
-                  </Text>
-                ) : (
-                  <Text
-                    as="span"
-                    px="2"
-                    borderRadius="full"
-                    bg="surface"
-                    borderWidth="1px"
-                    borderColor="border"
-                    fontSize="xs"
-                  >
-                    {l.count}
-                  </Text>
-                )}
+                <Text
+                  as="span"
+                  px="2"
+                  borderRadius="full"
+                  bg="surface"
+                  borderWidth="1px"
+                  borderColor="border"
+                  fontSize="xs"
+                >
+                  {l.count}
+                </Text>
               </Box>
             ),
             onSelect: () => {
-              navigate(l.path, l.state && { state: l.state })
+              navigate(l.path, { state: l.state })
               shell?.closeSliding()
             },
           }),
@@ -285,11 +254,7 @@ function FollowUpsButton({ workspace }: { workspace?: string }) {
         <FooterButton
           title={label}
           aria-label={label}
-          badge={
-            total
-              ? { tone: badgeWaiting(counts) ? "waiting" : "running", text: badgeText(total) }
-              : undefined
-          }
+          badge={total ? { tone: "running", text: badgeText(total) } : undefined}
           {...interactiveStyle}
         >
           <InboxIcon />
