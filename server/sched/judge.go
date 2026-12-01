@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
@@ -48,18 +49,26 @@ func (l *Launcher) checkJudgeClaude(env []string) error {
 }
 
 // judgeStartFailure turns the end of a wait into a failed launch when the run is
-// a Judge that never became ready. A blocked prompt reads as a finished turn, so
-// only the record tells. Any other end keeps waitErr.
+// a Judge that never started. A blocked Claude prompt reads as a finished turn,
+// so only the record tells. Any other end keeps waitErr.
 func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitErr error) error {
 	died := errors.Is(waitErr, agentrunner.ErrSessionDied) || errors.Is(waitErr, agentrunner.ErrHolderDead)
 	if !isJudge(rc.one.Ticket) || (waitErr != nil && !died) {
 		return waitErr
 	}
-	ready, err := l.Judges.IsReady(addr)
+	// Codex has no hook that calls gx_ready: its rollout tells instead.
+	codex := rc.one.Agent == agent.AgentCodex
+	var started bool
+	var err error
+	if codex {
+		started, err = l.codexJudgeAnswered(rc, addr)
+	} else {
+		started, err = l.Judges.IsReady(addr)
+	}
 	if err != nil {
 		return errors.Join(waitErr, err)
 	}
-	if ready {
+	if started {
 		return waitErr
 	}
 	const exited = "the judge agent exited before its first model request"
@@ -70,10 +79,23 @@ func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitEr
 		why = fmt.Errorf(exited+": %w", serr)
 	} else if st.State == agentrunner.StateDone {
 		why = errors.New(exited)
+	} else if codex {
+		return nil
 	} else {
 		why = errors.New("the judge's turn ended before gx_ready succeeded: its prompt was blocked or never ran")
 	}
 	return &startprompt.LaunchFailure{Kind: events.IterationError, Err: fmt.Errorf("launch failed: %w", why)}
+}
+
+// codexJudgeAnswered reports whether the model answered this session of a Codex
+// Judge. The Judge's home outlives a session, so an older rollout does not count.
+func (l *Launcher) codexJudgeAnswered(rc runContext, addr tickets.Address) (bool, error) {
+	path, ok, err := codexsession.LocateRollout(l.Judges.CodexHome(addr), rc.wt.Path, rc.run.LaunchedAt)
+	if err != nil || !ok {
+		return false, err
+	}
+	usage, err := codexsession.ReadContextUsage(path)
+	return usage.First > 0, err
 }
 
 // judgeSpec is a Judge's launch in cwd: locked-down arguments of its own and a

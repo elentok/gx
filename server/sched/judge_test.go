@@ -390,6 +390,76 @@ func TestJudgeStart_ReadyJudgeDoesNotFail(t *testing.T) {
 	}
 }
 
+// Nothing marks a Codex judge ready, so a finished turn is a normal one.
+func TestJudgeStart_CodexFinishedTurnDoesNotFail(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		state    agentrunner.State
+		answered bool
+	}{
+		"idle": {agentrunner.StateIdle, false},
+		"done": {agentrunner.StateDone, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, setup := withCodexLogin(t, true)
+			h, fake, store := queueJudge(t, "codex", "unknown", setup)
+			awaitJudgeRun(t, h, fake, 1)
+			if tc.answered {
+				writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
+			}
+			fake.SetState(judgeLabel, tc.state, "")
+			servertest.WaitFor(t, 10*time.Second, "the run to settle", func() bool { return len(h.Server.Runs()) == 0 })
+			if body := readJudgeTicket(t, store); strings.Contains(body, "launch failed") {
+				t.Errorf("ticket = %s, want no failed start", body)
+			}
+		})
+	}
+}
+
+func TestJudgeStart_CodexExit(t *testing.T) {
+	t.Parallel()
+	const died = "agentrunner: session died: codex exited (code 1); screen: required MCP server failed"
+	for name, tc := range map[string]struct {
+		answered bool
+		reason   string
+	}{
+		"before the first model request": {false, exitedUnready + ": " + died},
+		"after the model answered":       {true, died},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, setup := withCodexLogin(t, true)
+			h, fake, store := queueJudge(t, "codex", "unknown", setup)
+			awaitJudgeRun(t, h, fake, 1)
+			if tc.answered {
+				writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
+			}
+			fake.SetCallErr(judgeLabel, agentrunner.SessionDied("codex exited (code 1); screen: required MCP server failed"))
+			wantJudgePause(t, fake, store, tc.reason)
+			if got := strings.Contains(readJudgeTicket(t, store), exitedUnready); got == tc.answered {
+				t.Errorf("failed start = %v, want %v", got, !tc.answered)
+			}
+		})
+	}
+}
+
+// writeJudgeAnswer writes the rollout of a Codex judge whose model answered one
+// request.
+func writeJudgeAnswer(t *testing.T, start agentrunner.StartOptions) {
+	t.Helper()
+	dir := filepath.Join(harness.LookupEnv(start.Env, "CODEX_HOME"), "sessions")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	rollout := fmt.Sprintf(`{"type":"session_meta","payload":{"cwd":%q,"source":"cli","timestamp":%q}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10}}}}
+`, start.Cwd, time.Now().Format(time.RFC3339Nano))
+	if err := os.WriteFile(filepath.Join(dir, "rollout.jsonl"), []byte(rollout), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Ready belongs to one session: a relaunch must earn it again.
 func TestJudgeStart_RelaunchClearsReady(t *testing.T) {
 	t.Parallel()
