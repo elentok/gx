@@ -38,6 +38,10 @@ const CodexUnknownSkillEnv = "GX_AGENTFAKE_CODEX_UNKNOWN_SKILL"
 // skill once gx has refreshed the install.
 const CodexUnknownUntilInstalledEnv = "GX_AGENTFAKE_CODEX_UNKNOWN_UNTIL_INSTALLED"
 
+// CodexBusyAtLaunchEnv, set to "1", makes a fake with a prompt argument start
+// its turn without reporting idle first.
+const CodexBusyAtLaunchEnv = "GX_AGENTFAKE_CODEX_BUSY_AT_LAUNCH"
+
 // CodexVersion is the Codex release the fake imitates; a test fixes it.
 const CodexVersion = "0.166.0"
 
@@ -479,7 +483,9 @@ func (c *codexFake) showNext() error {
 	if err := c.sessionStart(); err != nil {
 		return err
 	}
-	c.report("idle")
+	if c.argPrompt == "" || os.Getenv(CodexBusyAtLaunchEnv) != "1" {
+		c.report("idle")
+	}
 	c.box.Draw()
 	text := c.argPrompt
 	if text == "" {
