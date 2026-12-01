@@ -100,6 +100,8 @@ type TicketOpts struct {
 	// omitted when empty.
 	PlainEstimate int
 	JudgeHarness  string
+	// SourceEpics is the source_epics (project:epic) list of a follow-up, omitted when empty.
+	SourceEpics []string
 }
 
 // WriteTicketWith is WriteTicket with a type, a parent and several blockers. Unlike
@@ -217,6 +219,9 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 	}
 	if opts.JudgeHarness != "" {
 		fm += "judge_harness: " + opts.JudgeHarness + "\n"
+	}
+	if len(opts.SourceEpics) > 0 {
+		fm += "source_epics: [" + strings.Join(opts.SourceEpics, ", ") + "]\n"
 	}
 	if opts.LongTicketTurns > 0 {
 		fm += "long_ticket_turns: " + strconv.Itoa(opts.LongTicketTurns) + "\n"

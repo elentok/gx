@@ -57,6 +57,22 @@ func TestHandMerged_PlainGitMergeReleasesAnOnMergedDependent(t *testing.T) {
 	}
 }
 
+func TestHandMerged_AFollowUpsUnqueuedSourceEpicIsStampedWhenMergedByHand(t *testing.T) {
+	t.Parallel()
+	store, repo := t.TempDir(), testutil.TempRepo(t)
+	commitOnBranch(t, repo, "source")
+	writeCompleteEpic(t, store, "source")
+	servertest.WriteTicketWith(t, store, "proj", tickets.FollowUpsEpic, "01", "waiting", servertest.TicketOpts{SourceEpics: []string{"proj:source"}})
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", repo)
+	servertest.StartWithStore(t, store, func(c *server.Config) { c.PollInterval = 50 * time.Millisecond })
+
+	runGitIn(t, repo, "merge", "-q", "--ff-only", "source")
+
+	waitUntil(t, "the source epic to get merged_at", func() bool {
+		return strings.Contains(servertest.ReadFile(t, filepath.Join(store, "proj", "source", "ticket.md")), "merged_at:")
+	})
+}
+
 func TestHandMerged_PausedRootMergedByHandIsDequeuedWithEpicMerged(t *testing.T) {
 	t.Parallel()
 	chat, count := chatRecorder(t)

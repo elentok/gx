@@ -71,7 +71,7 @@ func (j *Judges) candidates() []candidate {
 			}
 			for _, t := range e.Tickets {
 				tk, err := schema.ParseTicket(t.FilePath())
-				if err != nil || !needsJudge(e.Name, tk) || j.waitsOnSource(loaded, tk.SourceEpics) {
+				if err != nil || !needsJudge(e.Name, tk) || waitsOnSource(j.d.Projects, loaded, tk.SourceEpics) {
 					continue
 				}
 				out = append(out, candidate{

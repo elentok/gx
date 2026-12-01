@@ -1,6 +1,7 @@
 package ticketsflow
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -10,8 +11,11 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdtest"
+	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -82,6 +86,75 @@ func TestExecute_TicketsFollowUpAdd_CategoryFlag(t *testing.T) {
 
 	if _, err = runIn(t, repo, "tickets", "follow-up", "add", "mine:follow-ups", "--category", "nope", "--body", followUpSections); err == nil {
 		t.Error("invalid --category was accepted")
+	}
+}
+
+// fileFollowUpAs files a follow-up in mine:follow-ups as the agent whose
+// session ticket is sessionTicket, and returns the parsed ticket and its body.
+func fileFollowUpAs(t *testing.T, repo, project, sessionTicket string) schema.Ticket {
+	t.Helper()
+	var stdout bytes.Buffer
+	d := testDeps(t, &stdout, bytes.NewBuffer(nil), func() (string, error) { return repo, nil })
+	if sessionTicket != "" {
+		d.Getenv = func(k string) string {
+			if k == holder.AgentSessionEnv {
+				return "s1"
+			}
+			return ""
+		}
+		d.ReadSession = func(string) (wire.SessionInfo, error) { return wire.SessionInfo{Ticket: sessionTicket}, nil }
+	}
+	body := "---\ncategory: idea\n---\n\n" + followUpSections
+	if err := execute(t, []string{"tickets", "follow-up", "add", "mine:follow-ups", "--body", body}, d); err != nil {
+		t.Fatal(err)
+	}
+	tk, err := schema.ParseTicket(cmdtest.AddedPath(t, filepath.Join(project, "follow-ups"), stdout.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(cmdtest.AddedPath(t, filepath.Join(project, "follow-ups"), stdout.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, body, _ = strings.Cut(strings.TrimPrefix(string(raw), "---\n"), "\n---\n")
+	if want := strings.TrimSpace(followUpSections); strings.TrimSpace(body) != want {
+		t.Errorf("body = %q, want only the filed sections %q", body, want)
+	}
+	return tk
+}
+
+func TestExecute_TicketsFollowUpAdd_RecordsTheCallersEpic(t *testing.T) {
+	repo, project := setupShowProject(t)
+	oneOffs := filepath.Join(project, tickets.OneOffsEpic)
+	writeEpicTicket(t, project, tickets.OneOffsEpic, "01-retro.md", ticketFrontmatter("01", "unique: \""+oneoff.RetroKey("mine", "reviewed")+"\"\n"))
+	testutil.EnsureEpicTicketMD(t, oneOffs)
+
+	for _, tc := range []struct {
+		name, session string
+		want          []string
+	}{
+		{"a ticket agent", "mine:epic/06", []string{"mine:epic"}},
+		{"a Retro stands for the epic it reviews", "mine:one-offs/01", []string{"mine:reviewed"}},
+		{"no agent facts", "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tk := fileFollowUpAs(t, repo, project, tc.session)
+			if !slices.Equal(tk.SourceEpics, tc.want) {
+				t.Errorf("source_epics = %q, want %q", tk.SourceEpics, tc.want)
+			}
+		})
+	}
+}
+
+func TestExecute_TicketsShow_PrintsTheSourceEpics(t *testing.T) {
+	repo, project := setupShowProject(t)
+	tk := fileFollowUpAs(t, repo, project, "mine:epic/06")
+	out, err := runIn(t, repo, "tickets", "show", "mine:follow-ups/"+string(tk.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "source_epics: mine:epic\n") {
+		t.Errorf("show lacks the source epics:\n%s", out)
 	}
 }
 

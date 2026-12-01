@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -181,11 +182,17 @@ type fakeSubmit struct {
 
 func (f *fakeSubmit) judges(t *testing.T, store string) *judges.Judges {
 	t.Helper()
+	return f.judgesOn(t, store, storeProjects(store))
+}
+
+// judgesOn is judges over projects, which decides whether the project has git.
+func (f *fakeSubmit) judgesOn(t *testing.T, store string, projects judges.Projects) *judges.Judges {
+	t.Helper()
 	dir := filepath.Join(store, "proj")
 	return judges.New(judges.Deps{
 		StateDir: t.TempDir(),
 		Log:      slog.New(slog.DiscardHandler),
-		Projects: storeProjects(store),
+		Projects: projects,
 		Loaded: func() map[string][]tickets.Epic {
 			epics, err := tickets.LoadResolved("proj", dir)
 			if err != nil {
@@ -229,6 +236,102 @@ func TestScan_ParallelScansCreateOneJudge(t *testing.T) {
 	if got, err := j.FollowUp(judge); err != nil || got != followUp("01").String() {
 		t.Errorf("the record's follow-up = %q, %v; want %s", got, err, followUp("01"))
 	}
+}
+
+// sourceRig is a follow-up 01 that names sources as its source epics, each an
+// unmerged epic with an open ticket, in a project with a git repo.
+func sourceRig(t *testing.T, sources ...string) (store string, f *fakeSubmit, j *judges.Judges) {
+	t.Helper()
+	store = t.TempDir()
+	refs := make([]string, len(sources))
+	for i, s := range sources {
+		refs[i] = "proj:" + s
+		write(t, store, s, "01", "work", servertest.TicketOpts{})
+	}
+	write(t, store, tickets.FollowUpsEpic, "01", "waiting", servertest.TicketOpts{SourceEpics: refs})
+	servertest.SetProjectRepoNoAutoMerge(t, store, "proj", testutil.TempRepo(t))
+	f = &fakeSubmit{}
+	return store, f, f.judgesOn(t, store, fileProjects{storeProjects(store)})
+}
+
+func stampSource(t *testing.T, store, epic string, fields map[string]any) {
+	t.Helper()
+	if err := epicstamp.OverwriteEpicFields(filepath.Join(store, "proj", epic), fields); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestScan_AFollowUpWaitsForItsSourceEpicToMerge(t *testing.T) {
+	t.Parallel()
+	for name, fields := range map[string]map[string]any{
+		"a merge or a hand merge": {"merged_at": "2026-01-01T00:00:00Z"},
+		"a cancel":                {"status": "cancelled"},
+		"an archive":              {"archived_at": "2026-01-01T00:00:00Z"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store, f, j := sourceRig(t, "src")
+
+			j.Scan()
+			if f.calls != 0 {
+				t.Fatalf("submits while the source epic is unmerged = %d, want 0", f.calls)
+			}
+			stampSource(t, store, "src", fields)
+			j.Scan()
+			if f.calls != 1 {
+				t.Errorf("submits after %s = %d, want 1", name, f.calls)
+			}
+		})
+	}
+}
+
+func TestScan_AFollowUpWaitsForEveryOneOfItsSourceEpics(t *testing.T) {
+	t.Parallel()
+	store, f, j := sourceRig(t, "src-a", "src-b")
+	merged := map[string]any{"merged_at": "2026-01-01T00:00:00Z"}
+
+	stampSource(t, store, "src-a", merged)
+	j.Scan()
+	if f.calls != 0 {
+		t.Fatalf("submits with one source still unmerged = %d, want 0", f.calls)
+	}
+	stampSource(t, store, "src-b", merged)
+	j.Scan()
+	if f.calls != 1 {
+		t.Errorf("submits with both merged = %d, want 1", f.calls)
+	}
+}
+
+func TestScan_ASourceThatHoldsNoCodeDoesNotMakeTheFollowUpWait(t *testing.T) {
+	t.Parallel()
+	for name, kind := range map[string]string{"a map": "map", "a backlog": "backlog"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store, f, j := sourceRig(t, "src")
+			stampSource(t, store, "src", map[string]any{"kind": kind})
+			j.Scan()
+			if f.calls != 1 {
+				t.Errorf("submits = %d, want 1", f.calls)
+			}
+		})
+	}
+	t.Run("the one-offs epic", func(t *testing.T) {
+		t.Parallel()
+		_, f, j := sourceRig(t, tickets.OneOffsEpic)
+		j.Scan()
+		if f.calls != 1 {
+			t.Errorf("submits = %d, want 1", f.calls)
+		}
+	})
+	t.Run("a project with no git", func(t *testing.T) {
+		t.Parallel()
+		store, f, _ := sourceRig(t, "src")
+		testutil.WriteFile(t, filepath.Join(store, "proj"), "project.json", `{"name":"proj"}`)
+		f.judges(t, store).Scan()
+		if f.calls != 1 {
+			t.Errorf("submits = %d, want 1", f.calls)
+		}
+	})
 }
 
 func TestScan_AFailedSubmitClearsTheJudgeAndWaits(t *testing.T) {

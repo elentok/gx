@@ -3,8 +3,10 @@ package recovery
 import (
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -303,6 +305,48 @@ func TestWriteFollowUp_GuardBodyAndDedupeKey(t *testing.T) {
 	}
 	if got = followUpTickets(t, store); len(got) != 2 {
 		t.Errorf("other key: %d tickets, want 2", len(got))
+	}
+}
+
+func TestWriteFollowUp_RecordsTheTicketsEpicAsTheSourceEpic(t *testing.T) {
+	t.Parallel()
+	s, store, _, _ := mergedInvestigation(t, investigateReport(proposalCatalogEntry), "proj:follow-ups")
+	spec := ticketwrite.FollowUp{Slug: "guard", Title: "Guard fired", Source: "S.", Problem: "P.", SuggestedFix: "F.", Key: "guard/a"}
+	spec2 := spec
+	spec2.Slug, spec2.Key = "other", "guard/b"
+	if _, err := s.WriteFollowUp(tickets.Address{Project: "proj", Epic: "epic-a", ID: "03"}, spec); err != nil {
+		t.Fatal(err)
+	}
+	// A ticket of another project files into the configured epic and still names its own epic.
+	if _, err := s.WriteFollowUp(tickets.Address{Project: "other", Epic: "epic-b", ID: "01"}, spec2); err != nil {
+		t.Fatal(err)
+	}
+
+	got := map[string][]string{}
+	for _, tk := range followUpTickets(t, store) {
+		parsed, err := schema.ParseTicket(tk.Path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got[strings.TrimSuffix(filepath.Base(tk.Path), ".md")] = parsed.SourceEpics
+	}
+	if want := map[string][]string{"01-guard": {"proj:epic-a"}, "02-other": {"other:epic-b"}}; !maps.EqualFunc(got, want, slices.Equal) {
+		t.Errorf("source epics by follow-up = %v, want %v", got, want)
+	}
+}
+
+func TestFileBrokenRule_RecordsNoSourceEpic(t *testing.T) {
+	t.Parallel()
+	s, store, _, _ := mergedInvestigation(t, investigateReport(proposalCatalogEntry), "proj:follow-ups")
+	if err := s.FileBrokenRule(brokenRule("rule-a", "v")); err != nil {
+		t.Fatal(err)
+	}
+	got := followUpTickets(t, store)
+	if len(got) != 1 {
+		t.Fatalf("follow-ups has %d tickets, want 1", len(got))
+	}
+	if parsed, err := schema.ParseTicket(got[0].Path); err != nil || len(parsed.SourceEpics) != 0 {
+		t.Errorf("source epics = %q, %v; want none", parsed.SourceEpics, err)
 	}
 }
 

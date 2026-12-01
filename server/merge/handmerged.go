@@ -24,6 +24,7 @@ func (s *Reconciler) StampHandMerged() {
 	if err != nil {
 		return
 	}
+	var sources map[string]bool // computed once, only when an epic needs it
 	for _, dir := range dirs {
 		project := tickets.ProjectName(dir)
 		epics, ok := s.idx.EpicsOf(dir)
@@ -42,12 +43,41 @@ func (s *Reconciler) StampHandMerged() {
 					waited = tickets.EpicsWaitedOn(project, epics)
 				}
 				if !waited[e.Name] {
-					continue
+					if sources == nil {
+						sources = s.liveSourceEpics(dirs)
+					}
+					if !sources[root.String()] {
+						continue
+					}
 				}
 			}
 			s.stampIfMerged(root, epics, e)
 		}
 	}
+}
+
+// liveSourceEpics returns the project:epic refs that a non-terminal follow-up,
+// in any project, records as its source. The judge waits for those epics to
+// merge. It reads the index only.
+func (s *Reconciler) liveSourceEpics(dirs []string) map[string]bool {
+	refs := map[string]bool{}
+	for _, dir := range dirs {
+		epics, ok := s.idx.EpicsOf(dir)
+		if !ok {
+			continue
+		}
+		for _, e := range epics {
+			for _, t := range e.Tickets {
+				if t.IsTerminal() {
+					continue
+				}
+				for _, ref := range t.SourceEpics {
+					refs[ref] = true
+				}
+			}
+		}
+	}
+	return refs
 }
 
 // stampIfMerged stamps merged_at on e once its branch is an ancestor of its

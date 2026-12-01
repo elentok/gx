@@ -327,6 +327,9 @@ func printTicket(a tickets.Address, t tickets.Ticket, jsonOut bool, w io.Writer)
 	if len(blocked) > 0 {
 		fmt.Fprintf(w, "blocked_by: %s\n", strings.Join(blocked, ", "))
 	}
+	if len(t.SourceEpics) > 0 {
+		fmt.Fprintf(w, "source_epics: %s\n", strings.Join(t.SourceEpics, ", "))
+	}
 	fmt.Fprintf(w, "path: %s\n%s", t.Path, t.Body)
 	if !strings.HasSuffix(t.Body, "\n") {
 		fmt.Fprintln(w)
