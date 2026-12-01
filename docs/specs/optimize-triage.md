@@ -1,6 +1,6 @@
 # Judge each follow-up when it is filed, build the ready ones in batches
 
-Source: wayfinder map `gx:optimize-triage`, tickets 01 to 23. Later tickets override earlier ones.
+Source: wayfinder map `gx:optimize-triage`, tickets 01 to 25. Later tickets override earlier ones.
 Terms (Follow-up, Judge, Fix batch, Ready epic, Backlog, One-off) are in `GLOSSARY.md`.
 
 ## Problem Statement
@@ -175,9 +175,9 @@ no worse than today.
 ### The person's actions
 
 - The follow-up's ticket page gets a "Close" button, with the same reasons, note and fields as the Close dialog of the Ready epic. No web action to close a follow-up exists today.
-- In both Close dialogs, picking Duplicate shows a ticket picker for the kept ticket, and the person must pick one before closing. It lists the tickets of the same project, without the follow-up itself and the tickets made from it. gx saves the picked address in the close note, followed by any typed note. The other reasons show no picker and keep an optional note.
-- Closing, moving or claiming a follow-up cancels its current judge in every state, drops its result and removes its rows. A done judge then no longer shows "Needs you". A claimed follow-up is judged again only if it returns to unclaimed with no saved result.
-- Cancelling a judge One-off leaves the follow-up failed with "Retry". gx does not restart it by itself.
+- In both Close dialogs, picking Duplicate shows a ticket picker for the kept ticket, and the person must pick one before closing. It lists the same set a Judge checks for duplicates, in the same project: open follow-ups, unbuilt tickets made from follow-ups and open Backlog tickets. Each follow-up inside a Fix batch is its own row, so the person can pick one from the same batch. The follow-up itself is left out, and so are the tickets made from it, but not the other follow-ups of its batch. The picker reuses the search panel of the blocker picker, with a "Search tickets" box. The server refuses an address outside that set, and the dialog shows the reason. gx saves the picked address in the close note, followed by any typed note. The other reasons show no picker and keep an optional note.
+- Closing, moving or claiming a follow-up cancels its current judge in every state, drops its result and removes its rows. A done judge then no longer shows "Needs you". gx also clears the follow-up's current judge address, so this cancel never counts as a failure. A claimed follow-up is judged again only if it returns to unclaimed with no saved result.
+- Cancelling a judge One-off from its own page leaves the follow-up failed with "Retry". gx does not restart it by itself.
 - "Reopen" appears only on results closed as fixed, duplicate or obsolete. It returns the follow-up to `follow-ups` and starts a new judge. An earlier "seen again" note stays.
 
 ### Source epics
@@ -308,9 +308,11 @@ Questions (stories 23 to 27)
 
 Person actions and failures (stories 28 to 31)
 
-- Run: "Judge question and failure": "Close" on the follow-up page while judging, asking, failed and waiting removes the rows and leaves no result; a hooked failure retries once, then shows the reason and "Retry", which saves a result; cancelling a judge One-off leaves "Retry"; "Reopen" with a note starts a judge that cannot close, and no "Reopen" shows on ready or Backlog results.
+- Run: "Judge question and failure": "Close" on the follow-up page while judging, asking, failed and waiting removes the rows and leaves no result; "Close" as Duplicate on the follow-up page cannot be sent until a kept ticket is picked; claiming a judging follow-up and releasing it starts a new judge with no "Retry"; a hooked failure retries once, then shows the reason and "Retry", which saves a result; cancelling a judge One-off leaves "Retry"; "Reopen" with a note starts a judge that cannot close, and no "Reopen" shows on ready or Backlog results.
 - `gx tickets show` on the person-closed follow-up: cancelled with the picked reason. For Duplicate, the note starts with the kept ticket's address.
 - On `judge` shape `board`, closing an asking follow-up removes "Needs you" from the One-offs page.
+- Vitest test on the picker's list model: it holds open follow-ups, unbuilt tickets made from follow-ups and open Backlog tickets, lists a follow-up of the same batch, and leaves out the follow-up itself and the tickets made only from it.
+- Go test: the server refuses a kept ticket outside that set, with a reason, and closes nothing.
 
 Ready epic and Fix batches (stories 33 to 37, 40 to 41)
 
@@ -351,7 +353,7 @@ Sidebar (stories 54 to 55, 57 to 57)
 
 Epics, One-offs and Stats (stories 56 to 56, 58 to 59)
 
-- Run: "Judge board": the card's line and button, its place with and without a need, judges on the One-offs page only. Mock states `epics-desktop`, `epics-phone`, `oneoffs-desktop`, `oneoffs-phone`, `epic-desktop`, `epic-close-desktop`, `epic-queued-desktop`, `epic-phone`, `epic-move-phone`.
+- Run: "Judge board": the card's line and button, its place with and without a need, judges on the One-offs page only. Mock states `epics-desktop`, `epics-phone`, `oneoffs-desktop`, `oneoffs-phone`, `epic-desktop`, `epic-close-desktop`, `epic-close-duplicate-desktop`, `epic-queued-desktop`, `epic-phone`, `epic-move-phone`.
 - Run: flows 230 and 16.
 - `gx server stats --json` on `upgrade` after one judge: a "Judge" group and the old "Triage" group. `gx server epics --all-finished`: no judge. Run: the Stats flows, 184 and 57.
 
@@ -363,7 +365,7 @@ Removal and upgrade (stories 60 to 62)
 
 **Mock states**
 
-Sample text in the mock differs from live text in two places. Batch titles follow the "and N more" rule. The failed reason "the usage limit was reached" is sample text, because a usage limit is a wait.
+Sample text in the mock differs from live text in two places. Batch titles follow the "and N more" rule. The failed reason "the usage limit was reached" is sample text, because a usage limit is a wait. The picker rows in `epic-close-duplicate-desktop` are sample data, so the live rows come from the fixture's own tickets.
 
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `followups-desktop`, 1280, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, header, filters, list, show-more, detail, title, note
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `followups-result-desktop`, 1280, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, header, filters, list, show-more, detail
@@ -377,6 +379,7 @@ Sample text in the mock differs from live text in two places. Batch titles follo
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `sidebar-by-project-phone`, 390, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-3-follow-ups-waiti, judge-backup-script-skip, page
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-desktop`, 1280, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, members-01, members-02, members-03
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-close-desktop`, 1280, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, members-01, members-02, dialog
+- `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-close-duplicate-desktop`, 1280, `judge` shape `board`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, members-01, members-02, members-03, dialog, ticket-picker
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-queued-desktop`, 1280, `judge` shape `queued`: sidebar, nav-buttons, judge-stats-page-counts-, judge-a-waiting-epic-hid, judge-archive-page-loses, judge-question-card-lose, judge-backup-script-skip, judge-3-follow-ups-waiti, page, members-01, members-02, members-03
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-phone`, 390, `judge` shape `board`: page, members-01, members-02, members-03
 - `$(gx tickets root)/optimize-triage/mocks/16-judge-web-mock.html`, `epic-move-phone`, 390, `judge` shape `board`: page, members-01, members-02, dialog
