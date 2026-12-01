@@ -35,6 +35,9 @@ func (s *Epics) oneOffCards(project string, e tickets.Epic, qidx queueIndex) []w
 		if t.IsTerminal() {
 			continue // a finished ticket can still hold a queue slot
 		}
+		if t.Type == string(schema.TypeJudge) {
+			continue // judges show on the One-offs page only
+		}
 		addr := tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}
 		row := oneOffRow(addr.String(), t.Title, project)
 		if n, ok := s.ticketWaitOf(root, e, t); ok {

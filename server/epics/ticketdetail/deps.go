@@ -59,6 +59,8 @@ type Deps struct {
 	AmbiguousBlockers func(addr tickets.Address) []string
 	// JudgeRetryable reports whether the Judge at address can be retried.
 	JudgeRetryable func(address string) (bool, error)
+	// JudgeFollowUp is the address of the follow-up the Judge at address judges.
+	JudgeFollowUp func(address string) string
 }
 
 // Details serves the ticket detail.

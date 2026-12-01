@@ -434,6 +434,10 @@ export interface TicketDetail extends ViewDiff {
    */
   pause_text?: string;
   type?: string;
+  /**
+   * FollowUp is the address of the follow-up a judge ticket judges; empty for any other ticket.
+   */
+  follow_up?: string;
   epic: string;
   /**
    * MapEpic is set for a ticket of a map epic, which has no stats and never pauses.

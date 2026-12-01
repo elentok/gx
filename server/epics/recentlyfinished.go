@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // finishedOneOffs lists the done one-offs of e, dated by done_at and then
@@ -25,7 +26,7 @@ func finishedOneOffs(project string, e tickets.Epic) []wire.FinishedEpic {
 		if at.IsZero() {
 			at = t.CompletedAt
 		}
-		if !t.IsDone() || at.IsZero() {
+		if !t.IsDone() || at.IsZero() || t.Type == string(schema.TypeJudge) {
 			continue
 		}
 		out = append(out, wire.FinishedEpic{

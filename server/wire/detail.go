@@ -160,7 +160,9 @@ type TicketDetail struct {
 	// client leaves it out of the description.
 	PauseText string `json:"pause_text,omitempty"`
 	Type      string `json:"type,omitempty"`
-	Epic      string `json:"epic"`
+	// FollowUp is the address of the follow-up a judge ticket judges; empty for any other ticket.
+	FollowUp string `json:"follow_up,omitempty"`
+	Epic     string `json:"epic"`
 	// MapEpic is set for a ticket of a map epic, which has no stats and never pauses.
 	MapEpic bool `json:"map_epic"`
 	// HasWorktree is set when a claimed or paused ticket's iteration worktree is on disk.

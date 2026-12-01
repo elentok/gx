@@ -1,6 +1,7 @@
 package judges
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 
@@ -138,6 +139,16 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 		candidate: candidate{address: loc.Addr, path: path, project: loc.Addr.Project},
 		judge:     rec.Judge, cancelled: cancelled, note: rec.Note,
 	}, "", nil
+}
+
+// FollowUpOf is the address of the follow-up the judge at address judges, where
+// the follow-up moved to if it moved. Empty when the judge has no record.
+func FollowUpOf(j *Judges, address string) string {
+	rec, ok, err := firstRecord(j, []string{address})
+	if err != nil || !ok {
+		return ""
+	}
+	return cmp.Or(rec.MovedTo, rec.FollowUp)
 }
 
 func firstRecord(j *Judges, addresses []string) (record, bool, error) {

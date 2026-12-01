@@ -2,7 +2,7 @@ import { Box } from "@chakra-ui/react"
 import { useEffect, useRef, useState } from "react"
 import { Navigate, useNavigate } from "react-router"
 import { useActions } from "../actions/useActions"
-import { ticketPath } from "../hrefs"
+import { FOLLOW_UPS_HREF, followUpHref, ticketPath } from "../hrefs"
 import { ActionStartOver, type TicketDetail } from "../generated/server"
 import { GxMenu, menuGroups } from "../ui/menu/Menu"
 import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
@@ -92,6 +92,7 @@ export function TicketPage({
   const [showScreen, setShowScreen] = useState(false)
   const [closing, setClosing] = useState(false)
   const canClose = !!detail && isOpenFollowUp(detail)
+  const isJudge = detail?.type === "judge"
 
   // The server follows an old address. A cached answer may predate a later move, so only a fetched one redirects.
   if (detail && source === "network" && detail.address !== address)
@@ -120,8 +121,15 @@ export function TicketPage({
                 </Box>
               )}
             </PageHeader>
-            {(detail.has_screen || agent || canClose) && (
+            {(detail.has_screen || agent || canClose || isJudge) && (
               <Box mt="2" display="flex" gap="2">
+                {isJudge && (
+                  <Button asChild emphasis="secondary">
+                    <a href={detail.follow_up ? followUpHref(detail.follow_up) : FOLLOW_UPS_HREF}>
+                      Open Follow-ups
+                    </a>
+                  </Button>
+                )}
                 {canClose && (
                   <Button emphasis="secondary" onClick={() => setClosing(true)}>
                     Close

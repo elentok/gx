@@ -288,6 +288,52 @@ func TestEpicList_OneOffCardsAndTheFinishedCap(t *testing.T) {
 	}
 }
 
+func TestEpicList_OneOffJudgesHaveNoCardAndNoFinishedEntry(t *testing.T) {
+	t.Parallel()
+	loop := "---\nstatus: open\n---\n"
+	doneAt := "done_at: " + time.Now().Add(-time.Hour).UTC().Format(time.RFC3339) + "\n"
+	judge := func(id, status, extra, title string) string {
+		return strings.Replace(rigs.IssueMD(id, status, extra, title), "type: implement", "type: judge", 1)
+	}
+	store := t.TempDir()
+	rigs.WriteEpicFiles(t, store, "one-offs", loop, map[string]string{
+		"01-queued.md":  judge("01", "open", "", "Judge queued"),
+		"02-running.md": judge("02", "claimed", "", "Judge running"),
+		"03-paused.md":  judge("03", "paused", "pause_reason: self-reported\n", "Judge paused"),
+		"04-done.md":    judge("04", "done", doneAt, "Judge done"),
+		"05-queued.md":  rigs.IssueMD("05", "open", "", "Plain queued"),
+		"06-running.md": rigs.IssueMD("06", "claimed", "", "Plain running"),
+		"07-paused.md":  rigs.IssueMD("07", "paused", "pause_reason: self-reported\n", "Plain paused"),
+		"08-done.md":    rigs.IssueMD("08", "done", doneAt, "Plain done"),
+	})
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.WebAddr = "127.0.0.1:0"; c.RecentlyFinished = 10 })
+	hs, err := h.Client.Handshake(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"01", "05"} {
+		if res, err := h.Client.Queue.Add(t.Context(), "proj:one-offs/"+id, ""); err != nil || res.Refused {
+			t.Fatalf("queue add %s = %+v, %v", id, res, err)
+		}
+	}
+	code, body := servertest.WebDo(t, h, http.MethodGet, hs.WebURL+"/v1/epics")
+	var cards []string
+	for _, r := range rigs.GetEpicList(t, code, body).Epics {
+		cards = append(cards, r.Address)
+	}
+	slices.Sort(cards)
+	if want := []string{"proj:one-offs/05", "proj:one-offs/06", "proj:one-offs/07", "proj:one-offs/08"}; !slices.Equal(cards, want) {
+		t.Errorf("cards = %v, want %v", cards, want)
+	}
+	snap, err := h.Client.Snapshot(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snap.RecentlyFinished) != 1 || snap.RecentlyFinished[0].Address != "proj:one-offs/08" {
+		t.Errorf("RecentlyFinished = %+v, want only the plain done one-off", snap.RecentlyFinished)
+	}
+}
+
 func TestBacklog_BacklogsCountsAndUnfinishedMoves(t *testing.T) {
 	t.Parallel()
 	loop := "---\nstatus: open\n---\n"

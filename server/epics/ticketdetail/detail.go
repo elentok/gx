@@ -66,6 +66,9 @@ func (s *Details) TicketDetail(ref queue.TicketRef) (wire.TicketDetail, error) {
 	}
 	d := newTicketDetail(ref)
 	fillHeader(&d, ref, t)
+	if t.Type == schema.TypeJudge && s.JudgeFollowUp != nil {
+		d.FollowUp = s.JudgeFollowUp(ref.Addr.String())
+	}
 	if t.Status == schema.StatusClaimed {
 		d.WaitingLabel = s.CheckWaitingLabel(ref.Addr.String())
 	}
