@@ -84,9 +84,11 @@ type FollowUpQuestion struct {
 // FollowUpRow is one open follow-up. Since is when it was asked, failed, started
 // judging or, while it waits, filed.
 type FollowUpRow struct {
-	Address string        `json:"address"`
-	Project string        `json:"project"`
-	Title   string        `json:"title"`
+	Address string `json:"address"`
+	Project string `json:"project"`
+	Title   string `json:"title"`
+	// Problem is the first paragraph of the follow-up's Problem section, empty when it has none.
+	Problem string        `json:"problem,omitempty"`
 	State   FollowUpState `json:"state"`
 	Since   time.Time     `json:"since,omitzero"`
 	// Judge is the address of the current judge, empty while it waits unstarted.

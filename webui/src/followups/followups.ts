@@ -81,6 +81,16 @@ const OUTCOME_LABELS: Record<FollowUpOutcome, string> = {
 }
 export const outcomeLabel = (o: FollowUpOutcome) => OUTCOME_LABELS[o]
 
+/** What a result row's second line starts with. */
+const OUTCOME_PHRASES: Record<FollowUpOutcome, string> = {
+  [FollowUpOutcomeReady]: "Ready",
+  [FollowUpOutcomeBacklog]: "In a backlog",
+  [FollowUpOutcomeFixed]: "Closed as fixed",
+  [FollowUpOutcomeDuplicate]: "Closed as duplicate",
+  [FollowUpOutcomeObsolete]: "Closed as obsolete",
+  [FollowUpOutcomeNotWorthIt]: "Closed as not worth it",
+}
+
 const seconds = (at: string | undefined, now: number) =>
   at ? Math.max(0, (now - Date.parse(at)) / 1000) : undefined
 
@@ -90,8 +100,6 @@ const ago = (at: string | undefined, now: number) => {
 }
 
 const join = (...parts: string[]) => parts.filter(Boolean).join(" · ")
-
-const epicName = (address: string) => address.slice(address.indexOf(":") + 1)
 
 /** What an open row's time reads, such as "asked 6m ago"; a judging row reads its running time. */
 export function sinceText(row: FollowUpRow, now: number): string {
@@ -113,12 +121,9 @@ export function sinceText(row: FollowUpRow, now: number): string {
 export function secondLine(item: Item, now: number): string {
   if (item.group === "results") {
     const r = item.result
-    return join(outcomeLabel(r.outcome), r.project, ago(r.at, now))
+    return join(OUTCOME_PHRASES[r.outcome], r.project, ago(r.at, now))
   }
   const { row } = item
-  if (row.state === FollowUpStateWaiting && row.waiting_on?.length) {
-    return join(row.project, `waits for ${row.waiting_on.map(epicName).join(", ")}`)
-  }
   return join(row.project, sinceText(row, now))
 }
 

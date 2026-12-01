@@ -92,7 +92,8 @@ func (l *Lister) List(q wirelist.FollowUpQuery) (wirelist.FollowUpList, error) {
 		return cmp.Or(b.At.Compare(a.At), cmp.Compare(a.Address, b.Address))
 	})
 	out.ResultTotal = len(results)
-	out.Results = results[:min(len(results), cmp.Or(q.Limit, wirelist.FollowUpDefaultLimit))]
+	// Appended, not sliced: a nil `results` sliced stays nil and encodes as null.
+	out.Results = append(out.Results, results[:min(len(results), cmp.Or(q.Limit, wirelist.FollowUpDefaultLimit))]...)
 	out.Questions, out.Failures = len(out.Asking), len(out.Failed)
 	out.InProgress = len(out.Judging) + len(out.Waiting)
 	return out, nil
@@ -131,7 +132,7 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 	if err != nil || (tk.Status != schema.StatusDraft && tk.Status != schema.StatusOpen) {
 		return wirelist.FollowUpRow{}, false
 	}
-	row := wirelist.FollowUpRow{Address: addr.String(), Project: addr.Project, Title: t.Title, Judge: tk.CurrentJudge}
+	row := wirelist.FollowUpRow{Address: addr.String(), Project: addr.Project, Title: t.Title, Problem: firstParagraph(schema.Section(t.Body, "Problem")), Judge: tk.CurrentJudge}
 	switch {
 	case tk.CurrentJudge != "" && tk.JudgeState == schema.JudgeStateAsking && tk.JudgeResult == schema.JudgeResultQuestion:
 		events, err := ticketlog.ReadLog(t.FilePath())
@@ -161,6 +162,11 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 		return wirelist.FollowUpRow{}, false
 	}
 	return row, true
+}
+
+func firstParagraph(text string) string {
+	para, _, _ := strings.Cut(text, "\n\n")
+	return strings.Join(strings.Fields(para), " ")
 }
 
 func lastResultTime(events []ticketlog.LogEvent) time.Time {

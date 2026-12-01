@@ -134,7 +134,7 @@ test("each row's second line reads its state", async () => {
   expect(within(rowOf("Follow-up 2")).getByText("gx · failed 18m ago")).toBeTruthy()
   expect(within(rowOf("Follow-up 3")).getByText("gx · 3m")).toBeTruthy()
   expect(within(rowOf("Follow-up 4")).getByText("gx · filed 4m ago")).toBeTruthy()
-  expect(within(rowOf("Follow-up 5")).getByText("other · waits for big-epic")).toBeTruthy()
+  expect(within(rowOf("Follow-up 5")).getByText(/^other · filed /)).toBeTruthy()
   expect(within(rowOf("Result 6")).getByText("Ready · gx · 12m ago")).toBeTruthy()
 })
 
@@ -205,6 +205,18 @@ test("a ready result says when the agent decided; a closed one shows its evidenc
   await advance(0)
   expect(within(detail()).getByText("Fixed by commit abc")).toBeTruthy()
   expect(within(detail()).getByRole("link", { name: "Open follow-up" })).toBeTruthy()
+})
+
+test("a closed result's second line says how it closed", async () => {
+  renderPage(async () => list({ results: [result(7, { outcome: "fixed" })] }))
+  await advance(0)
+  expect(within(rowOf("Result 7")).getByText(/^Closed as fixed · gx · /)).toBeTruthy()
+})
+
+test("an open follow-up's detail shows its problem text", async () => {
+  renderPage(async () => list({ asking: [{ ...asking, problem: "The totals differ." }] }))
+  await advance(0)
+  expect(within(detail()).getByText("The totals differ.")).toBeTruthy()
 })
 
 test("a waiting detail names its source epic", async () => {

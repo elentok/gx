@@ -81,6 +81,10 @@ export interface FollowUpRow {
   address: string;
   project: string;
   title: string;
+  /**
+   * Problem is the first paragraph of the follow-up's Problem section, empty when it has none.
+   */
+  problem?: string;
   state: FollowUpState;
   since?: string;
   /**

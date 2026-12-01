@@ -52,7 +52,7 @@ function Tag({ tone, children }: { tone: Tone; children: string }) {
       color={`tone.${tone}.fg`}
       fontFamily="condensed"
       fontWeight="600"
-      fontSize="sm"
+      fontSize="base"
       textTransform="uppercase"
     >
       {children}
@@ -79,7 +79,7 @@ function Row({
       aria-current={selected}
       onClick={onSelect}
       display="flex"
-      alignItems="center"
+      alignItems="flex-start"
       gap="2"
       w="full"
       minH="44px"
@@ -91,12 +91,12 @@ function Row({
       bg={selected ? "sidebar.current" : "transparent"}
       color="text"
     >
-      <JudgeIcon tone={gavelTone(item)} size={18} />
+      <Box pt="2px" flex="0 0 auto">
+        <JudgeIcon tone={gavelTone(item)} size={18} />
+      </Box>
       <Box minW="0" flex="1">
-        <Text fontSize="base" truncate>
-          {title}
-        </Text>
-        <Text fontSize="sm" color="text.muted" truncate>
+        <Text fontSize="sm">{title}</Text>
+        <Text fontSize="12px" color="text.muted">
           {secondLine(item, now)}
         </Text>
       </Box>
@@ -110,9 +110,10 @@ const cardOf = (row: FollowUpRow): QuestionCard => {
     label: "1",
     title: q.text,
     kind: "single-select",
-    recommended: q.recommended,
-    options: q.options.map((o) => ({
-      id: o,
+    recommended: String.fromCharCode(97 + q.options.indexOf(q.recommended)),
+    // The id is the key hint beside the option; the wire's recommended is an option's text.
+    options: q.options.map((o, k) => ({
+      id: String.fromCharCode(97 + k),
       label: o,
       consequence:
         o === q.recommended
@@ -245,9 +246,12 @@ function Detail({ item, now }: { item: Item; now: number }) {
           {metaLine(item, now)}
         </Text>
       </Box>
-      <Text fontFamily="condensed" fontWeight="600" fontSize="title">
+      <Text fontFamily="condensed" fontWeight="600" fontSize="title" lineHeight="1.2">
         {title}
       </Text>
+      {item.group !== "results" && item.row.problem && (
+        <Text color="text.muted">{item.row.problem}</Text>
+      )}
       <Links item={item} />
     </Box>
   )
@@ -341,13 +345,14 @@ export function FollowUpsPage({ fetchList = fetchFollowUps }: { fetchList?: Fetc
             data-mock-part="list"
             flex={wide ? "0 0 360px" : undefined}
             w={wide ? "360px" : "full"}
+            pt="1px"
             display="flex"
             flexDirection="column"
             gap="3"
           >
             {groups.map((g) => (
               <Box key={g.key} as="section" aria-label={g.label}>
-                <Box mb="1">
+                <Box mb="2" pb="1px" fontSize="xl" lineHeight="30px">
                   <Tag tone={g.tone}>{`${g.label} ${g.items.length}`}</Tag>
                 </Box>
                 {g.items.map((item) => (

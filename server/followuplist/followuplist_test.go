@@ -1,6 +1,7 @@
 package followuplist_test
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -84,6 +85,36 @@ func addresses(rows []wirelist.FollowUpRow) []string {
 func judgeOneOff(t *testing.T, store, id, claimedAt string) {
 	t.Helper()
 	put(t, store, "p", tickets.OneOffsEpic, "", id, "status: claimed\ntype: judge\nclaimed_at: "+claimedAt+"\n", "")
+}
+
+func TestList_EmptyGroupsEncodeAsArrays(t *testing.T) {
+	t.Parallel()
+	for name, store := range map[string]string{"no projects": t.TempDir()} {
+		raw, err := json.Marshal(list(t, store, fakeJudges{}, wirelist.FollowUpQuery{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"asking", "failed", "judging", "waiting", "results", "projects", "ready_epics"} {
+			if got := string(fields[key]); got != "[]" {
+				t.Errorf("%s: %s = %s, want []", name, key, got)
+			}
+		}
+	}
+}
+
+func TestList_RowCarriesTheFirstParagraphOfItsProblem(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	put(t, store, "p", tickets.FollowUpsEpic, "", "04", "status: draft\ntype: implement\n",
+		"## Source\n\nhere\n\n## Problem\n\nThe total counts\nhidden rows.\n\nMore detail.\n\n## Evidence\n\nx\n")
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
+	if len(got.Waiting) != 1 || got.Waiting[0].Problem != "The total counts hidden rows." {
+		t.Errorf("waiting = %+v", got.Waiting)
+	}
 }
 
 func TestList_OpenFollowUpsFallInOneGroupEach(t *testing.T) {

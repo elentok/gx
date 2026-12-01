@@ -71,7 +71,7 @@ func Scenario(shape string) (spec.Scenario, bool) {
 	ask := func(judge, id string, at time.Time, text string) {
 		raw, _ := json.Marshal(wirejudges.Result{
 			Result:   wirejudges.ResultReadyQuestion,
-			Question: &wirejudges.Question{Text: text, Options: []string{"Count them, and say so under the total", "Leave them out everywhere", "Show them as a separate line"}, Recommended: "a"},
+			Question: &wirejudges.Question{Text: text, Options: []string{"Count them, and say so under the total", "Leave them out everywhere", "Show them as a separate line"}, Recommended: "Count them, and say so under the total"},
 		})
 		sc.TicketLogs[Project+":"+followUps+"/"+id] = []ticketlog.LogEvent{{Type: ticketlog.EventJudgeResult, By: judge, TS: at, Result: raw}}
 	}
