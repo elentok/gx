@@ -183,6 +183,9 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 		close(ss.exited)
 	}()
 	if err := l.launch(ss, dir, opts.Cwd, ptyKind(opts), opts.Mark); err != nil {
+		if ss.kind == harness.Codex {
+			err = l.codexLaunchErr(ss, dir, err)
+		}
 		killLaunch(ss.claudePID, ss.holderPID)
 		<-ss.exited
 		return agentrunner.Session{}, err
@@ -295,9 +298,9 @@ func (p *Pty) awaitHolderGone(ss *ptySession, grace time.Duration) error {
 }
 
 // died maps a failed holder call to ErrNotReady when the holder refused keys
-// during a deny-reason, else to ErrSessionDied: claude's exit code when
-// the holder reported or saved one, so claude exited, else the holder failure
-// itself.
+// during a deny-reason, else to ErrSessionDied: the agent's exit code when
+// the holder reported or saved one, so the agent exited, else the holder failure
+// itself. Codex's also carries its last screen.
 func (p *Pty) died(ss *ptySession, err error) error {
 	if err == nil {
 		return nil
@@ -310,7 +313,22 @@ func (p *Pty) died(ss *ptySession, err error) error {
 		return err
 	}
 	var exited *holder.ClaudeExitedError
-	if errors.As(err, &exited) {
+	isExit := errors.As(err, &exited)
+	if ss.kind == harness.Codex {
+		var wait time.Duration
+		if isExit {
+			// The holder reports the exit before it has saved the files.
+			wait = codexExitFilesWait
+		}
+		dir := filepath.Join(p.Root, ss.session.Label)
+		if text, ok := codexExit(dir, ss.exited, p.pollInterval(), wait); ok {
+			return agentrunner.SessionDied(text)
+		}
+		if isExit {
+			return agentrunner.SessionDied(codexExitedText(fmt.Sprint(exited.Code)))
+		}
+	}
+	if isExit {
 		return agentrunner.SessionDied(exited.Error())
 	}
 	code, rerr := os.ReadFile(filepath.Join(p.Root, ss.session.Label, holder.ExitCodeFile))
