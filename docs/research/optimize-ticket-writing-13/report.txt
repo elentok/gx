@@ -1,0 +1,214 @@
+## Per-step table (median per agent; last column is the total over all runs)
+| Step / agent | n | wall s | resp | calls | uncached in | CW M | CR M | out M | cost $ | total $ |
+|---|---|---|---|---|---|---|---|---|---|---|
+| spec | 60 | 218 | 16 | 23 | 34 | 0.12 | 1.26 | 0.024 | 0.708 | 51.70 |
+| review | 41 | 212 | 27 | 29 | 54 | 0.09 | 1.95 | 0.019 | 1.187 | 57.21 |
+| re-review | 31 | 129 | 16 | 17 | 32 | 0.08 | 1.00 | 0.013 | 0.851 | 28.68 |
+| amend | 17 | 72 | 7 | 12 | 14 | 0.06 | 0.33 | 0.012 | 0.292 | 6.49 |
+| writer | 124 | 399 | 46 | 69 | 92 | 0.20 | 6.70 | 0.050 | 1.667 | 246.46 |
+
+## Main session by phase (per run, median; wall = span minus person waits)
+| Phase | runs | resp | uncached in | CW M | CR M | out M | cost $ | total $ | span s | person s | active s |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| pre-spec | 39 | 94 | 208 | 0.45 | 8.07 | 0.058 | 4.19 | 188.44 | 0 | 0 | 0 |
+| spec | 38 | 10 | 23 | 0.01 | 0.79 | 0.005 | 0.22 | 21.04 | 685 | 445 | 141 |
+| review+grilling | 38 | 23 | 55 | 0.13 | 1.89 | 0.015 | 0.83 | 40.68 | 3401 | 3107 | 315 |
+| create-tickets | 39 | 39 | 80 | 0.15 | 5.03 | 0.030 | 1.48 | 58.01 | 921 | 268 | 478 |
+| post | 39 | 2 | 4 | 0.00 | 0.26 | 0.001 | 0.04 | 1.99 | 0 | 0 | 0 |
+
+## Tool commands by kind (sum over runs; Bash segments, not calls)
+- spec agents (60 agents): tools {'Bash': 1193, 'Read': 152, 'SubagentHandback': 91, 'Edit': 53, 'Write': 44, 'Skill': 19, 'ToolSearch': 2, 'TaskStop': 2}; commands {'rg': 1622, 'sed-n': 730, 'ls/fd': 593, 'cat': 512, 'cd': 500, 'shell': 483, 'gx-read': 143, 'git': 123, 'other': 80, 'script': 75, 'build-other': 22, 'test': 21, 'gx-publish': 15, 'gx-other': 11}
+- review agents (72 agents): tools {'Bash': 1761, 'Read': 107, 'SubagentHandback': 73, 'Write': 41, 'Skill': 22, 'Edit': 4}; commands {'rg': 2041, 'shell': 822, 'sed-n': 635, 'cd': 486, 'ls/fd': 402, 'other': 251, 'cat': 227, 'gx-read': 163, 'script': 109, 'gx-publish': 85, 'git': 68, 'build-other': 25, 'gx-other': 21, 'test': 8, 'gx-lint': 1}
+- amend agents (17 agents): tools {'Edit': 144, 'Bash': 126, 'Read': 23, 'SubagentHandback': 17, 'Skill': 5, 'Write': 2}; commands {'rg': 109, 'shell': 96, 'cd': 51, 'sed-n': 50, 'cat': 44, 'git': 40, 'test': 37, 'ls/fd': 29, 'script': 28, 'other': 25, 'gx-publish': 25, 'build-other': 8, 'gx-read': 4, 'gx-other': 3}
+- draft agents (0 agents): tools {}; commands {}
+- writers (124 agents): tools {'Bash': 6661, 'Edit': 1381, 'Read': 1218, 'Write': 418, 'SubagentHandback': 143, 'Skill': 37, 'TaskStop': 5, 'bash': 4, 'Yield': 2, 'bash_placeholder': 1, 'ToolSearch': 1}; commands {'rg': 8872, 'sed-n': 5137, 'cd': 4326, 'cat': 1997, 'shell': 1735, 'ls/fd': 1719, 'gx-other': 490, 'other': 300, 'git': 202, 'test': 152, 'script': 140, 'build-other': 124, 'gx-read': 64, 'gx-lint': 18, 'gx-publish': 6}
+- main create-tickets: tools {'Bash': 1395, 'Read': 224, 'Edit': 152, 'Agent': 141, 'Yield': 123, 'Write': 111, 'SendMessage': 25, 'ToolSearch': 9, 'Skill': 7, 'TaskStop': 1, 'ListAgents': 1, 'ScheduleWakeup': 1, 'Monitor': 1}; commands {'rg': 1196, 'cd': 942, 'shell': 762, 'ls/fd': 642, 'git': 568, 'gx-publish': 435, 'cat': 322, 'sed-n': 307, 'gx-other': 278, 'gx-read': 262, 'gx-lint': 230, 'other': 176, 'gx-draft': 166, 'script': 116, 'build-other': 20, 'test': 7}
+
+## Writers (124)
+first ctx: median 33900 (p10 32646, p90 35268); last ctx: median 215258 (p90 386780); growth per call: median 3473
+cost by context size of the call:
+| ctx | calls | share of calls | cost $ | share of cost | CR M | CW M | out K |
+|---|---|---|---|---|---|---|---|
+| 0K-30K | 14 | 0% | 0.33 | 0% | 0.2 | 0.11 | 4 |
+| 30K-60K | 330 | 5% | 13.44 | 5% | 10.2 | 4.52 | 113 |
+| 60K-100K | 1054 | 16% | 28.48 | 12% | 80.6 | 5.69 | 618 |
+| 100K-150K | 1475 | 23% | 43.49 | 18% | 179.2 | 5.17 | 1265 |
+| 150K-up | 3565 | 55% | 160.72 | 65% | 840.8 | 12.15 | 4625 |
+cost share of the last half of each writer's calls: 58%; last third: 42%
+writer wall: median 399 s, p90 871 s, max 6096 s
+writer responses: median 46, p90 99; tool calls median 69; bash calls median 48
+seconds between responses (writers): median 4.4, mean 10.8
+writer totals: resp 6438, in 12970, CW 27.6M, CR 1111.0M, out 6.62M, cost $246
+
+## Cost by token kind (list price)
+| group | input $ | output $ | cache read $ | cache write $ | total $ | cache read share |
+|---|---|---|---|---|---|---|
+| writers | 0 | 66 | 111 | 69 | 246 | 45% |
+| spec agents | 0 | 15 | 10 | 27 | 52 | 19% |
+| review agents | 0 | 25 | 28 | 33 | 86 | 33% |
+
+## Models and context per agent kind
+| kind | agents | models | first ctx median | last ctx median | last ctx p90 | mean ctx per response |
+|---|---|---|---|---|---|---|
+| spec | 60 | {'claude-sonnet-5-5': 60} | 34057 | 120552 | 221934 | 94614 |
+| review | 41 | {'claude-opus-5-5': 40, 'claude-sonnet-5-5': 1} | 33583 | 100252 | 135183 | 76977 |
+| re-review | 31 | {'claude-opus-5-5': 31} | 33203 | 81180 | 102726 | 66127 |
+| amend | 17 | {'claude-sonnet-5-5': 17} | 33524 | 65380 | 119468 | 60198 |
+| writer | 124 | {'claude-sonnet-5-5': 124} | 33900 | 215258 | 386780 | 150284 |
+main sessions models: {'claude-sonnet-5-5': 295, 'claude-opus-5-5': 39, 'claude-haiku-5-5': 3}
+
+## Writer time split (sum over all writers)
+wall sum 68765 s; tool time 8594 s (12%); model time 60171 s (88%)
+tool time by first command kind: {'gx-other': 2711, 'rg': 1511, 'cat': 1177, 'sed-n': 1091, 'other': 535, 'ls/fd': 446, 'test': 321, 'script': 127}
+draft output (gx tickets draft) chars per run: median 8863; plan text written to scratch chars: median 50686
+
+## Per-run wall of subagents (sum over a run's agents of that kind; median over runs)
+- spec: 39 runs, median 449 s, p90 15020 s
+- review: 39 runs, median 212 s, p90 546 s
+- re-review: 31 runs, median 129 s, p90 230 s
+- amend: 13 runs, median 98 s, p90 459 s
+writers: distinct files read per writer median 48, reads per distinct file median 1.2 (p90 1.5)
+writer commands: rg 8872, sed-n 5137, cat 1997 of 25282 total (63% exploration)
+
+## Pipeline cost per run
+totals over 39 runs: total_in_scope $510, ct_total $304, writer $246, main:pre-spec $188, main:create-tickets $58, review $57, spec $52, main:review+grilling $41, re-review $29, main:spec $21, amend $6, main:post $2, draft $0
+share of in-scope cost (spec..create-tickets):
+  spec: 10.1%
+  main:spec: 4.1%
+  review: 11.2%
+  re-review: 5.6%
+  amend: 1.3%
+  main:review+grilling: 8.0%
+  main:create-tickets: 11.4%
+  draft: 0.0%
+  writer: 48.3%
+median per run: spec $1.16, main:spec $0.22, review $1.19, re-review $0.85, main:review+grilling $0.83, main:create-tickets $1.48, writer $5.46, total_in_scope $12.09, ct_total $7.08
+median ticket count 18, median writers 3; writer-phase span median 615 s, p90 1120 s; slowest writer median 562 s
+
+## Cost per published ticket (content tickets, i.e. without parent, excluding verify and code-review)
+runs with a ticket count: 36
+- writers per ticket: median $0.32, p10 $0.16, p90 $0.53
+- create-tickets (main + writers + drafts) per ticket: median $0.38, p10 $0.23, p90 $0.65
+- whole pipeline spec..create-tickets per ticket: median $0.67, p10 $0.47, p90 $0.97
+| tickets | runs | writers $/ticket | create-tickets $/ticket | writer span s | writer $ per writer |
+|---|---|---|---|---|---|
+| 0-19 | 21 | 0.29 | 0.37 | 463 | 1.37 |
+| 20-27 | 10 | 0.34 | 0.42 | 718 | 2.37 |
+| 28-35 | 3 | 0.33 | 0.38 | 751 | 3.62 |
+| 36-99 | 2 | 0.31 | 0.37 | 3671 | 3.22 |
+writer cost vs ticket count: slope $0.35 per ticket, intercept $-0.33, r=0.80
+writer-phase span vs ticket count: slope 49 s per ticket, r=0.48
+writer counts per run: {3: 35, 4: 3, 7: 1}
+  3 writers: 32 runs, writers $/ticket median 0.32, span median 595 s
+  4 writers: 3 runs, writers $/ticket median 0.29, span median 748 s
+  7 writers: 1 runs, writers $/ticket median 0.33, span median 1246 s
+
+## Reads by writers
+writer context growth total 24.1M tokens; est tokens of read results 26.1M (108% of growth, estimate is an upper bound: multi-command results are counted for each file)
+startup context (first call, ~34K tokens) re-read on every later call: cache-read cost $22 = 9% of writer cost
+chars per token (measured median of context growth over result size): 2.23
+| bucket | reads | est result tokens (K) | est carry cost $ | share of writer cost | mentioned in plan/draft output (reads) |
+|---|---|---|---|---|---|
+(carry cost scaled by 0.92 to cap read tokens at the measured growth: $163 = 66% of writer cost)
+| code | 4339 | 12974 | 87.15 | 35.4% | 1501 (35%) |
+| test files | 1731 | 4548 | 30.15 | 12.2% | 852 (49%) |
+| plan/draft (scratch) | 1072 | 1875 | 11.10 | 4.5% | 1014 (95%) |
+| e2e files | 577 | 1822 | 11.02 | 4.5% | 261 (45%) |
+| docs | 291 | 1277 | 9.71 | 3.9% | 141 (48%) |
+| skill:other | 208 | 653 | 4.25 | 1.7% | 140 (67%) |
+| spec | 166 | 1849 | 14.55 | 5.9% | 136 (82%) |
+| skill:gx-to-tickets | 144 | 1126 | 8.66 | 3.5% | 104 (72%) |
+all writer reads: 8528, est read-result tokens 26.1M, est carry cost $177 = 72% of writer cost
+reads of repo files (code, tests, e2e, docs, spec): 7104, mentioned in plan/draft text: 2891 (41%); by est tokens 48%
+
+## Duplicate reads
+writer reads of repo files (skills excluded): 8176; repeats of a file already read in the same run: 2623 (32%), est 8385K tokens, est carry cost $57 (23.2% of writer cost)
+repeats inside one writer (same writer rereads own file): 1738; repeats across different writers: 885
+exact same file and same line range read again by the same writer: 132 of 8044 distinct (writer, file, range) reads
+most-read single file in one run: ['13 x 04-prototype-calmer-diff-page.html', '11 x .ai/index.md', '9 x src/ui/expandable-text/CodeEditor.tsx', '9 x draft-body-waiting-epic-docs.md', '8 x draft-body-e2e-answer-page-flows.md', '8 x draft-body-blocker-list-wire.md']
+files read 5+ times in one run: 94; 9+ times: 4
+top repeated files (reads in runs where >1 read; number of runs):
+   118 reads in 29 runs, ~678K tokens  .ai/index.md
+    70 reads in 21 runs, ~295K tokens  webui/e2e/CATALOG.md
+    48 reads in 17 runs, ~164K tokens  plan.yaml
+    42 reads in 17 runs, ~98K tokens  manifest.yaml
+    37 reads in 11 runs, ~115K tokens  GLOSSARY.md
+    29 reads in 11 runs, ~82K tokens  cmd/server_parity_test.go
+    25 reads in  7 runs, ~66K tokens  testutil/gxfixture/catalog/scenarios.go
+    24 reads in  7 runs, ~46K tokens  server/server.go
+    22 reads in  7 runs, ~47K tokens  webui/e2e/fixture.ts
+    18 reads in  7 runs, ~115K tokens  e2e/CATALOG.md
+    16 reads in  5 runs, ~30K tokens  testutil/agentfake/tuiclaude/tui_prompt.go
+    15 reads in  6 runs, ~46K tokens  fixture.ts
+    15 reads in  5 runs, ~42K tokens  epic/EpicPage.tsx
+    15 reads in  7 runs, ~56K tokens  playwrightguard/budget_test.go
+    14 reads in  5 runs, ~46K tokens  server/sessions/sessionwatch.go
+    13 reads in  1 runs, ~9K tokens  04-prototype-calmer-diff-page.html
+    13 reads in  4 runs, ~38K tokens  bundle_test.go
+    13 reads in  6 runs, ~50K tokens  spec/spec.go
+
+## Overlap with earlier agents (writer reads of a file that an earlier agent of the same run already read)
+writer file reads (excl. skills, scratch plan files): 7104, est 22470K tokens
+  also read by spec agent(s) or session earlier in the run: 1017 reads (14%), est 4087K tokens (18%)
+  also read by review agent(s) or session earlier in the run: 572 reads (8%), est 3371K tokens (15%)
+  also read by re-review agent(s) or session earlier in the run: 367 reads (5%), est 2261K tokens (10%)
+  also read by amend agent(s) or session earlier in the run: 99 reads (1%), est 868K tokens (4%)
+  also read by spec+review agent(s) or session earlier in the run: 1451 reads (20%), est 6671K tokens (30%)
+  also read by main(all phases) agent(s) or session earlier in the run: 1103 reads (16%), est 5392K tokens (24%)
+
+## Skill file reads (gx-to-tickets SKILL.md and its linked files)
+| reader | file | reads | est tokens (K) | est carry cost $ |
+|---|---|---|---|---|
+| writer | SKILL.md | 121 | 1102 | 8.51 |
+| main | SKILL.md | 107 | 924 | 4.63 |
+| main | verify-planning.md | 46 | 46 | 0.27 |
+| writer | premises.md | 22 | 24 | 0.15 |
+| main | premises.md | 10 | 16 | 0.09 |
+| main | quiz-format.md | 17 | 20 | 0.08 |
+| main | prefactor-tickets.md | 5 | 3 | 0.02 |
+| main | wide-refactors.md | 1 | 0 | 0.00 |
+| writer | ../gx-local-tracker.md | 1 | 0 | 0.00 |
+skill read carry cost: main sessions $5.10 (8.8% of main create-tickets cost $58), writers $8.66 (3.5% of writer cost)
+runs where a writer read gx-to-tickets files: 30 of 39
+main-session gx-to-tickets reads: median est 20.8K tokens per run (all files), reads per run median 5.0
+
+## Commands that break repo rules
+| agent kind | rule break | count | runs |
+|---|---|---|---|
+| main | cd+runner | 180 | 17 |
+| writer | cd+runner | 55 | 13 |
+| other | cd+runner | 39 | 10 |
+| spec | cd+runner | 9 | 2 |
+| amend | cd+runner | 2 | 1 |
+| review | cd+runner | 2 | 1 |
+| re-review | cd+runner | 1 | 1 |
+| other | find | 17 | 5 |
+| writer | find | 2 | 2 |
+| writer | go-test-list-only | 79 | 13 |
+| writer | go-test-uncapped | 7 | 3 |
+| spec | go-test-uncapped | 6 | 2 |
+| main | go-test-uncapped | 6 | 1 |
+| other | go-test-uncapped | 2 | 1 |
+| other | grep | 600 | 12 |
+| main | grep | 80 | 23 |
+| writer | grep | 61 | 22 |
+| spec | grep | 6 | 5 |
+| amend | grep | 1 | 1 |
+| main | npx | 1 | 1 |
+| main | pnpm-exec | 26 | 6 |
+| writer | pnpm-exec | 18 | 3 |
+| other | pnpm-exec | 14 | 3 |
+| re-review | pnpm-exec | 1 | 1 |
+
+## Writer tool mix
+per writer (mean): tools {'Bash': 53.7, 'Edit': 11.1, 'Read': 9.8, 'Write': 3.4, 'SubagentHandback': 1.2, 'Skill': 0.3, 'TaskStop': 0.0, 'bash': 0.0, 'Yield': 0.0, 'bash_placeholder': 0.0, 'ToolSearch': 0.0}
+per writer (mean): bash commands {'rg': 71.5, 'sed-n': 41.4, 'cd': 34.9, 'cat': 16.1, 'shell': 14.0, 'ls/fd': 13.9, 'gx-other': 4.0, 'other': 2.4, 'git': 1.6, 'test': 1.2, 'script': 1.1, 'build-other': 1.0, 'gx-read': 0.5, 'gx-lint': 0.1, 'gx-publish': 0.0}
+
+## Writer restart simulation (illustrative upper bound, ignores lost knowledge)
+no restart (model of the cost): $246 (actual $246)
+restart above 100K: $182 (74% of modelled), 296 restarts
+restart above 150K: $194 (79% of modelled), 149 restarts
+restart above 200K: $207 (84% of modelled), 85 restarts
+writer response gaps above 5 minutes: 3 of 6438; cache writes at the 1-hour tier: 0% of writer cache-write tokens
+spec agents: 1-hour tier share of cache writes 0%
+review agents: 1-hour tier share of cache writes 0%

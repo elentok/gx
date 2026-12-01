@@ -1,0 +1,54 @@
+## Totals per step (39 runs)
+| Step | old $ | old share | new $ | new share | new/old | old median per run | new median per run |
+|---|---|---|---|---|---|---|---|
+| writer | 536 | 41.4% | 246 | 48.3% | 0.46 | 11.44 | 5.46 |
+| spec | 92 | 7.1% | 52 | 10.1% | 0.56 | 2.11 | 1.16 |
+| main:spec | 40 | 3.1% | 21 | 4.1% | 0.53 | 0.45 | 0.22 |
+| review | 283 | 21.9% | 57 | 11.2% | 0.20 | 6.07 | 1.19 |
+| re-review | 138 | 10.7% | 29 | 5.6% | 0.21 | 3.96 | 0.85 |
+| main:review+grilling | 76 | 5.9% | 41 | 8.0% | 0.54 | 1.49 | 0.83 |
+| main:create-tickets | 119 | 9.1% | 58 | 11.4% | 0.49 | 3.10 | 1.48 |
+| amend | 11 | 0.9% | 6 | 1.3% | 0.57 | 0.66 | 0.40 |
+| all | 1296 | 100% | 510 | 100% | 0.39 | 29.57 | 12.09 |
+
+## Totals per step and model
+| Step | model | resp | uncached in M | CW 5m M | CW 1h M | CR M | out M | old $ | new $ |
+|---|---|---|---|---|---|---|---|---|---|
+| writer | sonnet | 6436 | 0.013 | 27.64 | 0.00 | 1111.0 | 6.62 | 536.34 | 246.46 |
+| spec | sonnet | 1032 | 0.002 | 10.70 | 0.00 | 98.1 | 1.51 | 92.27 | 51.70 |
+| main:spec | sonnet | 642 | 0.002 | 0.00 | 2.89 | 54.4 | 0.40 | 39.73 | 21.04 |
+| review | opus | 1229 | 0.002 | 4.02 | 0.00 | 95.5 | 0.81 | 279.54 | 55.44 |
+| review | sonnet | 64 | 0.000 | 0.19 | 0.00 | 7.7 | 0.05 | 3.81 | 1.76 |
+| re-review | opus | 607 | 0.001 | 2.48 | 0.00 | 40.9 | 0.41 | 138.19 | 28.68 |
+| main:review+grilling | sonnet | 1158 | 0.003 | 0.00 | 5.88 | 99.9 | 0.72 | 76.01 | 40.68 |
+| main:create-tickets | sonnet | 1721 | 0.004 | 0.00 | 6.34 | 210.2 | 1.16 | 118.54 | 58.01 |
+| amend | sonnet | 169 | 0.000 | 1.16 | 0.00 | 10.6 | 0.25 | 11.33 | 6.49 |
+| all | opus | 1836 | 0.004 | 6.50 | 0.00 | 136.4 | 1.22 | 417.74 | 84.12 |
+| all | sonnet | 11222 | 0.023 | 39.69 | 15.11 | 1592.0 | 10.72 | 878.03 | 426.15 |
+
+## Share by token kind (all steps)
+- cache read: $186 (37%)
+- cache write 5m: $132 (26%)
+- output: $132 (26%)
+- cache write 1h: $60 (12%)
+- uncached input: $0 (0%)
+
+## Frozen specs: their original runs at new prices (in-scope steps)
+| epic | tickets | old $ | new $ | new $ per ticket | writers new $ |
+|---|---|---|---|---|---|
+| back-fwd-nav | 12 | 25.27 | 9.80 | 0.82 | 3.85 |
+| deliver-primitive | 25 | 62.35 | 24.13 | 0.97 | 16.65 |
+(better-code-review ran no writer subagents, so it is not in the sample)
+- runs of size small (3-9 tickets): 3, median new $6.47
+- runs of size medium (10-14): 6, median new $8.90
+- runs of size large (22-28): 6, median new $15.55
+- 41 tickets at the median cost per ticket: old $73, new $27
+- 42 tickets at the median cost per ticket: old $75, new $28
+
+## Derived figures for the waste list
+- old: writers $536.34; calls above 150K $367.20 (28.3% of all); startup re-read $65.08 (5.0% of all); lean 10K start saves $45.88 (3.5%) of re-reads, up to $56.72 (4.4%) if the whole first-call gap were also a saved cache write
+- new: writers $246.46; calls above 150K $160.72 (31.5% of all); startup re-read $21.69 (4.3% of all); lean 10K start saves $15.29 (3.0%) of re-reads, up to $22.52 (4.4%) if the whole first-call gap were also a saved cache write
+
+## Second review on the worker model (re-review tokens priced at both models)
+- review: 41 agents, median at Opus $1.19, at Sonnet $0.59, median saving $0.59, mean saving $0.72
+- re-review: 31 agents, median at Opus $0.85, at Sonnet $0.43, median saving $0.43, mean saving $0.46
