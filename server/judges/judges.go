@@ -1,0 +1,205 @@
+// Package judges serves a Judge's two reads: its assignment, in parts, and the
+// text of a ticket the assignment lists. It keeps one record per Judge, one JSON
+// file each in the gx state dir.
+package judges
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/url"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/fsutil"
+	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/tickets"
+)
+
+// Projects is what Judges reads from the project registry.
+type Projects interface {
+	Dir(project string) (string, error)
+	ProjectFile(dir string) (config.ProjectFile, error)
+}
+
+// Deps is what Judges reads from the Server.
+type Deps struct {
+	StateDir string
+	Projects Projects
+}
+
+// Judges serves the Judges' reads.
+type Judges struct {
+	d  Deps
+	mu sync.Mutex // guards the record files
+}
+
+// New builds Judges.
+func New(d Deps) *Judges { return &Judges{d: d} }
+
+// record is what gx saves of one Judge. Parts and Listed are built at the first
+// read and then kept, so a Judge never sees its assignment change under it.
+type record struct {
+	Judge    string            `json:"judge"`
+	FollowUp string            `json:"followUp"`
+	Note     string            `json:"note,omitempty"`
+	Key      string            `json:"key"`
+	Parts    []string          `json:"parts,omitempty"`
+	Read     []bool            `json:"read,omitempty"`
+	Listed   map[string]listed `json:"listed,omitempty"`
+}
+
+// listed is where a ticket the assignment names was when it was built.
+type listed struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+}
+
+// Create saves the record of a new Judge of followUp, replacing any older one.
+// note is the person's answer or note, empty when there is none.
+func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.save(record{Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text()})
+}
+
+// AllRead reports whether the Judge has read every part of its assignment.
+func (j *Judges) AllRead(judge tickets.Address) (bool, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, _, err := j.load(judge.String())
+	return len(rec.Read) > 0 && !slices.Contains(rec.Read, false), err
+}
+
+// Assignment returns one part of the Judge's assignment and records it as read.
+func (j *Judges) Assignment(req wirejudges.AssignmentRequest) (wirejudges.Assignment, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var none wirejudges.Assignment
+	rec, ok, err := j.built(req.Judge)
+	if err != nil {
+		return none, err
+	}
+	if !ok {
+		return none.Refuse(wirejudges.ReasonUnknownJudge, unknownJudge(req.Judge)), nil
+	}
+	if req.Part < 1 || req.Part > len(rec.Parts) {
+		return none.Refuse(wirejudges.ReasonPartOutOfRange,
+			fmt.Sprintf("no part %d: the assignment has parts 1 to %d", req.Part, len(rec.Parts))), nil
+	}
+	rec.Read[req.Part-1] = true
+	if err := j.save(rec); err != nil {
+		return none, err
+	}
+	return wirejudges.Assignment{Part: req.Part, Parts: len(rec.Parts), Text: rec.Parts[req.Part-1]}, nil
+}
+
+// OpenTicket returns the text of a ticket the Judge's assignment lists.
+func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	var none wirejudges.LinkedTicket
+	rec, ok, err := j.built(judge)
+	if err != nil {
+		return none, err
+	}
+	if !ok {
+		return none.Refuse(wirejudges.ReasonUnknownJudge, unknownJudge(judge)), nil
+	}
+	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
+	if err != nil {
+		return none, err
+	}
+	// An address that does not parse stays zero, which no assignment lists.
+	addr, _ := tickets.ParseAddress(address, tickets.AddressContext{Project: followUp.Project})
+	want, ok := rec.Listed[addr.String()]
+	if !ok {
+		return none.Refuse(wirejudges.ReasonUnlistedTicket, fmt.Sprintf("the assignment does not list %q", address)), nil
+	}
+	text, err := os.ReadFile(want.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		text, err = j.readMoved(addr, want.Title)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return none.Refuse(wirejudges.ReasonTicketGone, fmt.Sprintf("%s is no longer in the ticket store", addr)), nil
+	}
+	if err != nil {
+		return none, err
+	}
+	return wirejudges.LinkedTicket{Address: addr.String(), Text: string(text)}, nil
+}
+
+// readMoved reads the ticket now at addr when it still has title, as a closed
+// follow-up's address goes to another ticket. Otherwise it is fs.ErrNotExist.
+func (j *Judges) readMoved(addr tickets.Address, title string) ([]byte, error) {
+	dir, err := j.d.Projects.Dir(addr.Project)
+	if err != nil {
+		return nil, err
+	}
+	live, err := tickets.LoadResolved(addr.Project, dir)
+	if err != nil {
+		return nil, err
+	}
+	loc, err := tickets.Locate(addr.Project, dir, live, addr)
+	var unresolved *tickets.AddressError
+	switch {
+	case errors.As(err, &unresolved):
+		return nil, fs.ErrNotExist
+	case err != nil:
+		return nil, err
+	case loc.Ticket.Title != title:
+		return nil, fs.ErrNotExist
+	}
+	return os.ReadFile(loc.Ticket.FilePath())
+}
+
+func unknownJudge(judge string) string { return fmt.Sprintf("no judge %q", judge) }
+
+// built loads the Judge's record, building its assignment on the first read. ok
+// is false when there is no such Judge. The caller holds mu.
+func (j *Judges) built(judge string) (record, bool, error) {
+	rec, ok, err := j.load(judge)
+	if err != nil || !ok || len(rec.Parts) > 0 {
+		return rec, ok, err
+	}
+	if err := j.build(&rec); err != nil {
+		return rec, false, err
+	}
+	return rec, true, j.save(rec)
+}
+
+func (j *Judges) path(judge string) string {
+	return filepath.Join(j.d.StateDir, "judges", url.QueryEscape(judge)+".json")
+}
+
+func (j *Judges) load(judge string) (record, bool, error) {
+	var rec record
+	data, err := os.ReadFile(j.path(judge))
+	if errors.Is(err, fs.ErrNotExist) {
+		return rec, false, nil
+	}
+	if err != nil {
+		return rec, false, err
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		return rec, false, fmt.Errorf("judge record %s: %w", j.path(judge), err)
+	}
+	return rec, true, nil
+}
+
+func (j *Judges) save(rec record) error {
+	data, err := json.Marshal(rec)
+	if err != nil {
+		return err
+	}
+	path := j.path(rec.Judge)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return fsutil.WriteFilePrivateAtomic(path, data)
+}

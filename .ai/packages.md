@@ -46,6 +46,7 @@ have a `DefaultDeps`).
   shared helpers (`WebClient`, `RunWebCall`, `Refusable`, `RunTargets`) are in the leaf `cmd/serverapi/apicall`
   - `cmd/serverapi/webadmin`: `gx server web-*`
   - `cmd/serverapi/epicverbs`: `gx server epics`
+  - `cmd/serverapi/judgeverbs`: `gx server judges`
   - `cmd/serverapi/oneoff`: the one-off verb (`gx evolve` calls `DecideOneOff`)
   - `cmd/serverapi/devbuild`: `gx server build [status]`
 - `cmd/agentsession`: which coding-agent session a command runs in
@@ -127,6 +128,9 @@ import the root.
   `cmd` uses `CPUSpikeDir`, `CPUWatchConfig`, `StartIncidentPath`, `FileSystemHealth`, `FileProcesses`)
 - `server/hostedfiles/`: hosted-file routes: resolve, link, extra roots, raw and token file reads
   (`Deps` read on each request)
+- `server/judges/`: a Judge's assignment in parts and the tickets it lists, one record per Judge in the state dir
+  (`Create`, `AllRead`; routes not served by the web)
+- `server/wire/judges/`: wire types and the part size limit of a Judge's reads
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:

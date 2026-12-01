@@ -48,6 +48,7 @@ import (
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/lifecycle"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
@@ -155,6 +156,7 @@ type Server struct {
 	stats      *stats.Stats
 	diff       *diff.Diff
 	tips       *tips.Tips
+	judges     *judges.Judges
 	events     *broker.Broker
 	writer     *ticketwrite.Writer
 	ops        *ticketops.Ops
@@ -544,6 +546,7 @@ func New(cfg Config) (*Server, error) {
 		},
 		WorktreeDir: s.projects.WorktreeDir, GOOS: cfg.TipsGOOS, Extra: cfg.TipsExtra,
 	})
+	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects})
 	chatCfg := chat.Config{
 		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
 		StallThreshold: cfg.StallThreshold, CommandListAge: cfg.CommandListAge,

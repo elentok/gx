@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/hostedfiles"
 	"github.com/elentok/gx/server/index"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/merge"
 	"github.com/elentok/gx/server/oneofflist"
@@ -89,6 +90,7 @@ var assembleRoutes = func(s *Server) []wire.Route {
 		stats.Routes(func() *stats.Stats { return s.stats }),
 		diff.Routes(func() *diff.Diff { return s.diff }),
 		tips.Routes(func() *tips.Tips { return s.tips }),
+		judges.Routes(func() *judges.Judges { return s.judges }),
 		chat.Routes(func() *chat.Chat { return s.sessionChat }),
 		livereads.Routes(func() *livereads.Reads { return s.liveReads }),
 		sessions.Routes(func() *sessions.Manager { return s.sessions }, func() *sessions.Resumer { return s.resumer }, func() *queue.Queue { return s.queue }),

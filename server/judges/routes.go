@@ -1,0 +1,38 @@
+package judges
+
+import (
+	"encoding/json"
+	"net/http"
+
+	"github.com/elentok/gx/server/wire"
+	wirejudges "github.com/elentok/gx/server/wire/judges"
+)
+
+// Routes lists the Judge endpoints. They are for the gx tools of a Judge, so the
+// web does not serve them. The getter is called per request, so a route can be
+// listed before its Judges is built.
+func Routes(get func() *Judges) []wire.Route {
+	return []wire.Route{
+		{Pattern: "POST /v1/judges/assignment", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {
+			var req wirejudges.AssignmentRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			res, err := get().Assignment(req)
+			write(w, res, err)
+		}},
+		{Pattern: "GET /v1/judges/ticket", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {
+			res, err := get().OpenTicket(r.URL.Query().Get("judge"), r.URL.Query().Get("address"))
+			write(w, res, err)
+		}},
+	}
+}
+
+func write(w http.ResponseWriter, res any, err error) {
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	wire.WriteJSON(w, res)
+}

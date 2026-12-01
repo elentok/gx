@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/serverapi/devbuild"
 	"github.com/elentok/gx/cmd/serverapi/epicverbs"
+	"github.com/elentok/gx/cmd/serverapi/judgeverbs"
 	"github.com/elentok/gx/cmd/serverapi/oneoff"
 	"github.com/elentok/gx/cmd/serverapi/webadmin"
 )
@@ -37,5 +38,6 @@ func Commands(d Deps) []*cobra.Command {
 		newServerTriageCmd(d),
 		newServerFilesRootsCmd(d),
 		devbuild.NewCmd(d.Env),
+		judgeverbs.NewCmd(d.Env),
 	)
 }
