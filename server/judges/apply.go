@@ -87,6 +87,8 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 		err = j.close(rec, loc, result, save)
 	case wirejudges.ResultBacklog:
 		err = j.toBacklog(rec, loc, result, save)
+	case wirejudges.ResultReady:
+		err = j.ready(rec, loc, ticket.JudgeCommit, result, save)
 	default:
 		err = save(loc.Ticket.FilePath())
 	}

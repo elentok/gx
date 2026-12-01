@@ -1,0 +1,126 @@
+package readyepic
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"time"
+
+	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketmove"
+	"github.com/elentok/gx/tickets/ticketspec"
+)
+
+// maxSlugRunes keeps a long title from making a long file name.
+const maxSlugRunes = 40
+
+// Part is one ticket a ready result proposes.
+type Part struct {
+	Title    string
+	Body     string
+	Estimate int
+	Files    []string
+	// BlockedBy holds the positions, counted from 1, of earlier parts.
+	BlockedBy []int
+}
+
+// Request is one follow-up's ready result to publish.
+type Request struct {
+	ConversationsDir, ProjectDir, Project string
+	From                                  FollowUp
+	// Harness is the agent that judged the follow-up.
+	Harness string
+	Parts   []Part
+}
+
+// Publish writes one open implement ticket per part into the project's open
+// Ready epic and returns their addresses, in part order. remove deletes them
+// again, for a caller whose next step failed. On error nothing is left.
+func Publish(req Request) (addresses []string, remove func(), err error) {
+	epicPath, unlock, err := OpenEpic(req.ConversationsDir, req.ProjectDir, req.Project)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer unlock()
+
+	epic := tickets.LoadEpicAt(epicPath)
+	first, err := ticketmove.NextTicketID(epic, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	start, err := strconv.Atoi(first)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	ids := map[string]string{}
+	for i := range req.Parts {
+		ids[fmt.Sprintf("part-%d", i+1)] = fmt.Sprintf("%02d", start+i)
+	}
+	var paths []string
+	remove = func() {
+		for _, p := range paths {
+			_ = os.Remove(p)
+		}
+	}
+	defer func() {
+		if err != nil {
+			remove()
+			addresses, remove = nil, nil
+		}
+	}()
+
+	now := time.Now().UTC()
+	for i, part := range req.Parts {
+		id := ids[fmt.Sprintf("part-%d", i+1)]
+		path := filepath.Join(epicPath, "issues", id+"-"+slug(part.Title)+".md")
+		address, ok := tickets.AddressOfPath(path, id)
+		if !ok {
+			return nil, nil, fmt.Errorf("no address for new ticket %s", path)
+		}
+		t := schema.Ticket{
+			ID:                    schema.TicketID(id),
+			Status:                schema.StatusDraft,
+			Type:                  schema.TypeImplement,
+			ExpectedContextWindow: part.Estimate,
+			PlainEstimate:         part.Estimate,
+			JudgeHarness:          req.Harness,
+			Files:                 part.Files,
+		}
+		for _, n := range part.BlockedBy {
+			t.BlockedBy = append(t.BlockedBy, schema.TicketID(ids[fmt.Sprintf("part-%d", n)]))
+		}
+		t.StampCreated(now, req.From.Address)
+		body := Render(part.Title, ticketspec.RenderManifestBody(part.Body, ids), req.From)
+		data, err := schema.MarshalTicket(t, "\n"+body)
+		if err != nil {
+			return nil, nil, fmt.Errorf("marshaling %s: %w", path, err)
+		}
+		if err := fsutil.WriteFileAtomic(path, data); err != nil {
+			return nil, nil, fmt.Errorf("writing ticket %s: %w", path, err)
+		}
+		paths = append(paths, path)
+		addresses = append(addresses, address.String())
+	}
+	if err := tickets.ValidateTickets(req.ProjectDir, paths); err != nil {
+		return nil, nil, err
+	}
+	for _, p := range paths {
+		if err := schema.UpdateTicket(p, func(tk *schema.Ticket) { tk.Status = schema.StatusOpen }); err != nil {
+			return nil, nil, err
+		}
+	}
+	return addresses, remove, nil
+}
+
+func slug(title string) string {
+	s := []rune(oneoff.Slug(title))
+	if len(s) > maxSlugRunes {
+		s = s[:maxSlugRunes]
+	}
+	return string(s)
+}

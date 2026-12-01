@@ -1,0 +1,118 @@
+package readyepic
+
+import (
+	"strings"
+
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// PartSections are the sections of a ready ticket that carry the Judge's part,
+// in the order they are written. Each holds one "### From <address>" per follow-up.
+var PartSections = []string{"What to build", "Test seams", "Where to look", "Acceptance criteria"}
+
+const (
+	followUpsHeading = "Follow-ups"
+	fromPrefix       = "### From "
+	decisionsHeading = "#### Decisions"
+	evidenceHeading  = "#### Evidence"
+	decidedByAgent   = " (decided by agent)"
+)
+
+// FollowUp is what a ready ticket records about one follow-up it came from.
+type FollowUp struct {
+	Address string
+	// Commit is the commit the Judge read; empty without git.
+	Commit string
+	// Files are the files the Judge cited.
+	Files []string
+	// Decisions are the choices the Judge made alone.
+	Decisions []string
+	Evidence  string
+}
+
+// Render is the body of the ticket made from one part of follow-up from's result.
+// partBody is the Judge's text with the sections of PartSections.
+func Render(title, partBody string, from FollowUp) string {
+	var b strings.Builder
+	b.WriteString("# " + oneLine(title) + "\n")
+	for _, name := range PartSections {
+		text := schema.Section(partBody, name)
+		if text == "" {
+			continue
+		}
+		b.WriteString("\n## " + name + "\n\n" + fromPrefix + from.Address + "\n\n" + demote(text, 2) + "\n")
+	}
+
+	b.WriteString("\n## " + followUpsHeading + "\n\n" + fromPrefix + from.Address + "\n")
+	if from.Commit != "" {
+		b.WriteString("\n- Judged commit: " + from.Commit + "\n")
+	}
+	if len(from.Files) > 0 {
+		b.WriteString("\n- Files: " + strings.Join(from.Files, ", ") + "\n")
+	}
+	if len(from.Decisions) > 0 {
+		b.WriteString("\n" + decisionsHeading + "\n\n")
+		for _, d := range from.Decisions {
+			d = oneLine(d)
+			if !strings.HasSuffix(d, strings.TrimSpace(decidedByAgent)) {
+				d += decidedByAgent
+			}
+			b.WriteString("- " + d + "\n")
+		}
+	}
+	b.WriteString("\n" + evidenceHeading + "\n\n" + demote(strings.TrimSpace(from.Evidence), 3) + "\n")
+	return b.String()
+}
+
+// Decisions reads back, for each follow-up address in body's Follow-ups section,
+// the choices Render wrote under its Decisions part. A follow-up without any is absent.
+func Decisions(body string) map[string][]string {
+	out := map[string][]string{}
+	var address string
+	var inDecisions bool
+	for _, line := range sectionLines(schema.Section(body, followUpsHeading)) {
+		switch {
+		case strings.HasPrefix(line, fromPrefix):
+			address, inDecisions = strings.TrimSpace(strings.TrimPrefix(line, fromPrefix)), false
+		case strings.HasPrefix(line, "#### "):
+			inDecisions = strings.TrimSpace(line) == decisionsHeading
+		case inDecisions && strings.HasPrefix(line, "- "):
+			d := strings.TrimSuffix(strings.TrimPrefix(line, "- "), decidedByAgent)
+			out[address] = append(out[address], d)
+		}
+	}
+	return out
+}
+
+// sectionLines are the lines outside code fences, where a heading can start.
+func sectionLines(text string) []string {
+	var lines []string
+	fenced := false
+	for line := range strings.SplitSeq(text, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+		}
+		if !fenced {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+// demote moves each "##" and "###" heading of the Judge's text down by by levels,
+// so it cannot open a section of the ticket or a follow-up of its own.
+func demote(text string, by int) string {
+	lines := strings.Split(text, "\n")
+	fenced := false
+	for i, line := range lines {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+		}
+		if !fenced && (strings.HasPrefix(line, "## ") || strings.HasPrefix(line, "### ")) {
+			lines[i] = strings.Repeat("#", by) + line
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+func oneLine(text string) string { return strings.Join(strings.Fields(text), " ") }
