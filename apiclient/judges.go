@@ -38,6 +38,19 @@ func (j *Judges) AnswerFollowUp(ctx context.Context, address, choice, note strin
 	return j.t.queueWriteTo(ctx, "/v1/follow-ups/answer", wire.QueueRequest{Address: address, Choice: choice, Note: note})
 }
 
+// CloseFollowUp closes the open follow-up at address. A duplicate names the
+// kept ticket's address.
+func (j *Judges) CloseFollowUp(ctx context.Context, address, reason, kept, note string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/close", wire.QueueRequest{Address: address, CloseReason: reason, Kept: kept, Note: note})
+}
+
+// KeptTickets lists the tickets a Duplicate close of the follow-up at address can keep.
+func (j *Judges) KeptTickets(ctx context.Context, address string) (wire.KeptTickets, error) {
+	var res wire.KeptTickets
+	err := j.t.get(ctx, "/v1/follow-ups/kept?"+url.Values{"address": {address}}.Encode(), &res)
+	return res, err
+}
+
 // ReopenFollowUp returns the closed follow-up at address to follow-ups and
 // starts a new judge that holds the optional note. The result has the new address.
 func (j *Judges) ReopenFollowUp(ctx context.Context, address, note string) (wire.QueueResult, error) {

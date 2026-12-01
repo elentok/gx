@@ -64,6 +64,8 @@ var routeVerbs = map[string]string{
 	"POST /v1/follow-ups/retry":                 "server judges retry",
 	"POST /v1/follow-ups/answer":                "server judges answer",
 	"POST /v1/follow-ups/reopen":                "server judges reopen",
+	"POST /v1/follow-ups/close":                 "server judges close",
+	"GET /v1/follow-ups/kept":                   "server judges kept",
 	"POST /v1/budget/increase":                  "budget increase",
 	"POST /v1/afk":                              "afk",
 	"GET /v1/rest":                              "rest",

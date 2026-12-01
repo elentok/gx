@@ -33,7 +33,9 @@ type QueueResult struct {
 	// restore" added.
 	TrunkConflict string `json:"trunk_conflict,omitempty"`
 	// Reopened is the new address of a reopened follow-up.
-	Reopened  string `json:"reopened,omitempty"`
+	Reopened string `json:"reopened,omitempty"`
+	// Closed is the archived address of a closed follow-up.
+	Closed    string `json:"closed,omitempty"`
 	Paused    bool   `json:"parked,omitempty"`
 	PauseKind string `json:"park_kind,omitempty"`
 	// Outcome is an answer's result: delivered or adopted. A stale refusal
@@ -76,12 +78,38 @@ type QueueRequest struct {
 	// the body. A free-text answer uses Text.
 	Choice string `json:"choice,omitempty"`
 	Note   string `json:"note,omitempty"`
+	// CloseReason and Kept are a follow-up close's reason (not-worth-it, fixed,
+	// obsolete or duplicate) and, for a duplicate, the kept ticket's address.
+	CloseReason string `json:"close_reason,omitempty"`
+	Kept        string `json:"kept,omitempty"`
 	// Huh answers with the fixed Huh? message instead of a choice or text.
 	Huh    bool   `json:"huh,omitempty"`
 	State  string `json:"state,omitempty"`
 	Source string `json:"source,omitempty"`
 	// On is the address of the ticket a block report names as the blocker.
 	On string `json:"on,omitempty"`
+}
+
+// KeptTicket is one ticket a Duplicate close can keep.
+type KeptTicket struct {
+	Address string `json:"address"`
+	Title   string `json:"title"`
+}
+
+// KeptTickets is what a follow-up's Duplicate close can keep: a read answer.
+type KeptTickets struct {
+	Refused bool         `json:"refused,omitempty"`
+	Reason  string       `json:"reason,omitempty"`
+	Message string       `json:"message,omitempty"`
+	Tickets []KeptTicket `json:"tickets"`
+}
+
+// Refusal reports the refusal, if any.
+func (k KeptTickets) Refusal() (bool, string, string) { return k.Refused, k.Reason, k.Message }
+
+// Refuse is a refused KeptTickets.
+func (KeptTickets) Refuse(reason, message string) KeptTickets {
+	return KeptTickets{Refused: true, Reason: reason, Message: message, Tickets: []KeptTicket{}}
 }
 
 // Refusal reasons of the queue writes. Stable: clients switch on them.

@@ -85,7 +85,32 @@ type survey struct {
 
 func (j *Judges) survey(followUp tickets.Address) (survey, error) {
 	var none survey
-	project := followUp.Project
+	rows, err := rowsOf(j, followUp.Project)
+	if err != nil {
+		return none, err
+	}
+	judged, err := tickets.Locate(followUp.Project, rows.dir, rows.live, followUp)
+	if err != nil {
+		return none, err
+	}
+	// Only an older follow-up can be the one this duplicates; the address
+	// breaks a tie, and the judged one is not older than itself.
+	duplicates := slices.DeleteFunc(rows.all, func(c candidates.Candidate) bool {
+		return c.Kind == candidates.KindFollowUp &&
+			cmp.Or(c.Ticket.CreatedAt.Compare(judged.Ticket.CreatedAt), cmp.Compare(c.Address.String(), followUp.String())) >= 0
+	})
+	return survey{live: rows.live, judged: judged, duplicates: duplicates}, nil
+}
+
+// projectRows is the loaded epics of a project and its duplicate candidates.
+type projectRows struct {
+	dir  string
+	live []tickets.Epic
+	all  []candidates.Candidate
+}
+
+func rowsOf(j *Judges, project string) (projectRows, error) {
+	var none projectRows
 	dir, err := j.d.Projects.Dir(project)
 	if err != nil {
 		return none, err
@@ -102,17 +127,7 @@ func (j *Judges) survey(followUp tickets.Address) (survey, error) {
 	if err != nil {
 		return none, err
 	}
-	judged, err := tickets.Locate(project, dir, live, followUp)
-	if err != nil {
-		return none, err
-	}
-	// Only an older follow-up can be the one this duplicates; the address
-	// breaks a tie, and the judged one is not older than itself.
-	duplicates := slices.DeleteFunc(candidates.List(project, live, archived, noGit(pf)), func(c candidates.Candidate) bool {
-		return c.Kind == candidates.KindFollowUp &&
-			cmp.Or(c.Ticket.CreatedAt.Compare(judged.Ticket.CreatedAt), cmp.Compare(c.Address.String(), followUp.String())) >= 0
-	})
-	return survey{live: live, judged: judged, duplicates: duplicates}, nil
+	return projectRows{dir: dir, live: live, all: candidates.List(project, live, archived, noGit(pf))}, nil
 }
 
 // noGit reports a project with no repo to read.

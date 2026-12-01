@@ -22,7 +22,50 @@ import (
 // NewCmd builds `gx server judges` and its children.
 func NewCmd(d cmdbase.Env) *cobra.Command {
 	c := &cobra.Command{Use: "judges", Short: "Make a Judge's calls, or retry a failed Judge"}
-	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d))
+	c.AddCommand(newAssignment(d), newTicket(d), newHistory(d), newTools(d), newReady(d), newSubmit(d), newRetry(d), newAnswer(d), newReopen(d), newClose(d), newKept(d))
+	return c
+}
+
+func newClose(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	var reason, kept, note string
+	c := &cobra.Command{
+		Use:   "close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
+		Short: "Close an open follow-up, whatever its Judge is doing",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
+				return cl.Judges.CloseFollowUp(ctx, args[0], reason, kept, note)
+			})
+		},
+	}
+	c.Flags().StringVar(&reason, "reason", "", "not-worth-it, fixed, obsolete or duplicate")
+	c.Flags().StringVar(&kept, "kept", "", "for a duplicate, the address of the ticket kept (see `kept`)")
+	c.Flags().StringVar(&note, "note", "", "an optional note")
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
+	return c
+}
+
+func newKept(d cmdbase.Env) *cobra.Command {
+	var jsonOut bool
+	c := &cobra.Command{
+		Use:   "kept <follow-up>",
+		Short: "List the tickets a Duplicate close of a follow-up can keep",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			return run(d, c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.KeptTickets, error) {
+				return cl.Judges.KeptTickets(ctx, args[0])
+			}, func(w io.Writer, res wire.KeptTickets) error {
+				for _, t := range res.Tickets {
+					if _, err := fmt.Fprintf(w, "%s: %s\n", t.Address, t.Title); err != nil {
+						return err
+					}
+				}
+				return nil
+			})
+		},
+	}
+	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
 	return c
 }
 

@@ -2339,6 +2339,14 @@ export interface QueueResult {
    * restore" added.
    */
   trunk_conflict?: string;
+  /**
+   * Reopened is the new address of a reopened follow-up.
+   */
+  reopened?: string;
+  /**
+   * Closed is the archived address of a closed follow-up.
+   */
+  closed?: string;
   parked?: boolean;
   park_kind?: string;
   /**
@@ -2405,6 +2413,12 @@ export interface QueueRequest {
   choice?: string;
   note?: string;
   /**
+   * CloseReason and Kept are a follow-up close's reason (not-worth-it, fixed,
+   * obsolete or duplicate) and, for a duplicate, the kept ticket's address.
+   */
+  close_reason?: string;
+  kept?: string;
+  /**
    * Huh answers with the fixed Huh? message instead of a choice or text.
    */
   huh?: boolean;
@@ -2414,6 +2428,22 @@ export interface QueueRequest {
    * On is the address of the ticket a block report names as the blocker.
    */
   on?: string;
+}
+/**
+ * KeptTicket is one ticket a Duplicate close can keep.
+ */
+export interface KeptTicket {
+  address: string;
+  title: string;
+}
+/**
+ * KeptTickets is what a follow-up's Duplicate close can keep: a read answer.
+ */
+export interface KeptTickets {
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+  tickets: KeptTicket[];
 }
 /**
  * ReasonServerNotRunning is produced by the CLI, never the server.

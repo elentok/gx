@@ -16,7 +16,16 @@ func Routes(get func() *Judges) []wire.Route {
 	retry := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().RetryFollowUp(req) }
 	answer := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().Answer(req) }
 	reopen := func(req wire.QueueRequest) (wire.QueueResult, error) { return reopen(get(), req) }
+	closeIt := func(req wire.QueueRequest) (wire.QueueResult, error) { return closeFollowUp(get(), req) }
 	return []wire.Route{
+		{
+			Pattern: "POST /v1/follow-ups/close", Web: wire.WebWrite,
+			Handler: queue.Handler(closeIt), WebHandler: queue.HandlerWebStateless(closeIt),
+		},
+		{Pattern: "GET /v1/follow-ups/kept", Web: wire.WebRead, Handler: func(w http.ResponseWriter, r *http.Request) {
+			res, err := keptTickets(get(), r.URL.Query().Get("address"))
+			write(w, res, err)
+		}},
 		{
 			Pattern: "POST /v1/follow-ups/reopen", Web: wire.WebWrite,
 			Handler: queue.Handler(reopen), WebHandler: queue.HandlerWebStateless(reopen),
