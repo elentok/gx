@@ -251,13 +251,14 @@ func TestExecute_JudgeMCPIsRoutedAndHidden(t *testing.T) {
 	t.Parallel()
 	run := func(args ...string) (string, error) {
 		var stdout bytes.Buffer
-		err := execute(args, Deps{Env: cmdbase.Env{Stdout: &stdout, Stderr: bytes.NewBuffer(nil)}})
+		stdin := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}` + "\n")
+		err := execute(args, Deps{Env: cmdbase.Env{Stdin: stdin, Stdout: &stdout, Stderr: bytes.NewBuffer(nil)}})
 		return stdout.String(), err
 	}
 
-	_, err := run("judge-mcp", "--judge", "p:one-offs/01", "--follow-up", "p:follow-ups/05", "--socket", "s")
-	if err == nil || !strings.HasPrefix(err.Error(), "judge-mcp ") {
-		t.Errorf("judge-mcp: err = %v, want the command's own error", err)
+	out, err := run("judge-mcp", "--judge", "p:one-offs/01", "--follow-up", "p:follow-ups/05", "--socket", "s")
+	if want := `{"jsonrpc":"2.0","id":1,"result":{}}` + "\n"; err != nil || out != want {
+		t.Errorf("judge-mcp: out = %q, err = %v, want the ping reply", out, err)
 	}
 	if _, err := run("judge-mcp"); err == nil || !strings.Contains(err.Error(), `"follow-up", "judge", "socket"`) {
 		t.Errorf("judge-mcp without flags: err = %v, want all three required", err)

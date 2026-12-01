@@ -1,8 +1,3 @@
-//go:build judgemcp_pending
-
-// The tests of the protocol, written ahead of it: the ticket that builds it
-// removes the build constraint above.
-
 package judgemcp_test
 
 import (
@@ -266,10 +261,10 @@ func wireFields(typ reflect.Type, prefix string) []string {
 		return nil
 	}
 	var out []string
-	for i := range typ.NumField() {
-		name, _, _ := strings.Cut(typ.Field(i).Tag.Get("json"), ",")
+	for field := range typ.Fields() {
+		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		out = append(out, prefix+name)
-		out = append(out, wireFields(typ.Field(i).Type, prefix+name+".")...)
+		out = append(out, wireFields(field.Type, prefix+name+".")...)
 	}
 	return out
 }
