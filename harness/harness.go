@@ -34,6 +34,9 @@ type LaunchOptions struct {
 	SessionID string
 	// Args follow the harness's own args.
 	Args []string
+	// OwnArgs says Args are the whole launch: Codex adds no developer
+	// instructions and no writable dirs to them. Claude ignores it.
+	OwnArgs bool
 	// Env is added to the cleaned-up environment.
 	Env []string
 	// Cwd is the dir the session runs in. Codex resume takes it as --cd.

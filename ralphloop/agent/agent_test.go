@@ -250,6 +250,29 @@ func TestJudgeArgs_EmptyModelAndEffortPassNoFlag(t *testing.T) {
 	}
 }
 
+func TestCodexJudgeArgs_ServesTheJudgeItsGxTools(t *testing.T) {
+	t.Parallel()
+	args, err := CodexJudgeArgs(JudgeLaunch{
+		Model: "gpt-6.1-sol", Exe: "/bin/gx", Checkout: t.TempDir(),
+		Judge: "p:e/01", FollowUp: "p:follow-ups/02", Socket: "/run/gx.sock",
+		Env: []string{"HOME=/h", "XDG_CONFIG_HOME=/c", "XDG_DATA_HOME=/d", "XDG_STATE_HOME=/s", "GX_INVESTIGATE_TICKET=p:e/09"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `mcp_servers.gx_judge={command="/bin/gx",args=["judge-mcp","--judge","p:e/01",` +
+		`"--follow-up","p:follow-ups/02","--socket","/run/gx.sock"],required=true,startup_timeout_sec=120,` +
+		`enabled_tools=["read_assignment","submit_result","open_ticket","git_history"],` +
+		`default_tools_approval_mode="approve",omit_tools_from=["deferred","code_mode"],` +
+		`env={"XDG_CONFIG_HOME"="/c","XDG_DATA_HOME"="/d","XDG_STATE_HOME"="/s"}}`
+	if !slices.Contains(args, want) {
+		t.Errorf("args = %q\nwant %s", args, want)
+	}
+	if i := slices.Index(args, "--model"); i < 0 || args[i+1] != "gpt-6.1-sol" {
+		t.Errorf("args = %q, want the model", args)
+	}
+}
+
 func TestResolveJudge(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

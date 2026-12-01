@@ -192,6 +192,10 @@ type JudgeLaunch struct {
 	Exe             string
 	Judge, FollowUp string
 	Socket          string
+	// Checkout and Env are for Codex alone. Env is what the Judge's tools
+	// resolve gx's dirs from; nil is this process's own.
+	Checkout string
+	Env      []string
 }
 
 // judgeServer is the name of the MCP server that gives a Judge its gx tools.
@@ -215,13 +219,13 @@ func JudgeArgs(l JudgeLaunch) []string {
 	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{judgeServer: map[string]any{
 		"type":    "stdio",
 		"command": l.Exe,
-		"args":    []string{"judge-mcp", "--judge", l.Judge, "--follow-up", l.FollowUp, "--socket", l.Socket},
+		"args":    l.serverArgs(),
 		// Without it claude defers the tools behind a search tool the Judge
 		// does not have.
 		"alwaysLoad": true,
 	}}})
 	var allowed []string
-	for _, tool := range []string{judges.ToolReadAssignment, judges.ToolSubmitResult, judges.ToolOpenTicket, judges.ToolGitHistory} {
+	for _, tool := range judgeTools() {
 		allowed = append(allowed, "mcp__"+judgeServer+"__"+tool)
 	}
 	args := []string{
@@ -250,6 +254,35 @@ func JudgeArgs(l JudgeLaunch) []string {
 	args = append(args, "--settings", string(settings),
 		"--disallowedTools", strings.Join(denyOtherMCP(judgeServer), ","))
 	return harness.MergeClaudeSettings(args)
+}
+
+// CodexJudgeArgs is JudgeArgs for Codex. Launch it with
+// harness.LaunchOptions.OwnArgs.
+func CodexJudgeArgs(l JudgeLaunch) ([]string, error) {
+	// The Judge's tools are a gx process, which finds gx's dirs through these.
+	var env []string
+	for _, key := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME"} {
+		if v := harness.LookupEnv(l.Env, key); v != "" {
+			env = append(env, key+"="+v)
+		}
+	}
+	return harness.CodexJudgeArgs(harness.CodexJudgeInput{
+		Model: l.Model, Effort: l.Effort, Checkout: l.Checkout,
+		Server: harness.CodexMCPServer{
+			Name: judgeServer, Command: l.Exe,
+			Args: l.serverArgs(), Tools: judgeTools(), Env: env,
+		},
+	})
+}
+
+// serverArgs are the gx arguments that serve this Judge's tools.
+func (l JudgeLaunch) serverArgs() []string {
+	return []string{"judge-mcp", "--judge", l.Judge, "--follow-up", l.FollowUp, "--socket", l.Socket}
+}
+
+// judgeTools are the gx tools a Judge may call.
+func judgeTools() []string {
+	return []string{judges.ToolReadAssignment, judges.ToolSubmitResult, judges.ToolOpenTicket, judges.ToolGitHistory}
 }
 
 // denyOtherMCP is the deny rules that match every MCP tool except those of

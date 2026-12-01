@@ -1,6 +1,7 @@
 package harness_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -272,6 +273,130 @@ func TestCodexHarness_FilesOnlyLaunchCarriesTheSentenceAndResumeNothing(t *testi
 	resume, _ := h.Resume("abc", opts)
 	if strings.Contains(strings.Join(resume.Args, " "), "developer_instructions") {
 		t.Errorf("Resume args = %q, want no developer_instructions", resume.Args)
+	}
+}
+
+func TestCodexJudgeArgs_LocksTheJudgeDown(t *testing.T) {
+	t.Parallel()
+	// The temp dir is itself behind a symlink on macOS.
+	checkout, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(checkout, link); err != nil {
+		t.Fatal(err)
+	}
+	args, err := harness.CodexJudgeArgs(harness.CodexJudgeInput{
+		Model: "gpt-6.1-sol", Effort: "medium", Checkout: link,
+		Server: harness.CodexMCPServer{
+			Name: "srv", Command: "/bin/gx",
+			Args: []string{"judge-mcp", "--judge", "p:e/01"}, Tools: []string{"one", "two"},
+			Env: []string{"XDG_STATE_HOME=/st"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	quoted := harness.TOMLString(checkout)
+	want := []string{
+		"-c", "check_for_update_on_startup=false",
+		"-c", "disable_paste_burst=true",
+		"--dangerously-bypass-hook-trust",
+		"-c", `hooks.PreToolUse=[` +
+			`{matcher="Bash",hooks=[{type="command",command="gx agent guard-bash --harness codex"}]},` +
+			`{matcher="send_message_to_user_async|codex_tui.*",hooks=[{type="command",` +
+			`command="echo 'gx: a judge cannot use this tool' >&2; exit 2"}]}]`,
+		"-c", `hooks.SessionStart=[{hooks=[{type="command",command=` + harness.TOMLString(harness.CodexSessionStartCommand) + `}]}]`,
+		"--no-daemon",
+		"-c", `default_permissions="gx-worker"`,
+		"-c", `permissions.gx-worker.filesystem={":minimal"="read",` + quoted + `="read",` +
+			`"/tmp"="deny","/private/tmp"="deny","/private/var/tmp"="deny"}`,
+		"-c", "permissions.gx-worker.network.enabled=false",
+		"-c", `approval_policy="never"`,
+		"-c", `web_search="disabled"`,
+		"-c", "agents.enabled=false",
+		"--disable", "apps", "--disable", "plugins", "--disable", "computer_use",
+		"--disable", "browser_use", "--disable", "image_generation",
+		"--disable", "multi_agent", "--disable", "goals",
+		"-c", "include_apps_instructions=false",
+		"-c", "skills.include_instructions=false",
+		"-c", "project_doc_max_bytes=0",
+		"-c", `projects={` + quoted + `={trust_level="untrusted"}}`,
+		"-c", `mcp_servers.codex_tui={command="true",enabled=false}`,
+		"-c", "tools.experimental_request_user_input.enabled=false",
+		"-c", `mcp_servers.srv={command="/bin/gx",args=["judge-mcp","--judge","p:e/01"],required=true,` +
+			`startup_timeout_sec=120,enabled_tools=["one","two"],default_tools_approval_mode="approve",` +
+			`omit_tools_from=["deferred","code_mode"],env={"XDG_STATE_HOME"="/st"}}`,
+		"-c", "tool_output_token_limit=10000",
+		"--model", "gpt-6.1-sol",
+		"-c", `model_reasoning_effort="medium"`,
+	}
+	if !slices.Equal(args, want) {
+		t.Errorf("args = %q\nwant %q", args, want)
+	}
+
+	bare, err := harness.CodexJudgeArgs(harness.CodexJudgeInput{Checkout: checkout})
+	if err != nil {
+		t.Fatal(err)
+	}
+	joined := strings.Join(bare, " ")
+	for _, never := range []string{"--model", "model_reasoning_effort", "env={"} {
+		if strings.Contains(joined, never) {
+			t.Errorf("%q in %q with nothing set", never, joined)
+		}
+	}
+}
+
+func TestCodexJudgeArgs_RefusesAMissingCheckout(t *testing.T) {
+	t.Parallel()
+	_, err := harness.CodexJudgeArgs(harness.CodexJudgeInput{Checkout: filepath.Join(t.TempDir(), "gone")})
+	if err == nil {
+		t.Error("no error for a checkout that does not exist")
+	}
+}
+
+func TestCodexJudgeThreadGuard_RefusesWithAReason(t *testing.T) {
+	t.Parallel()
+	var stderr strings.Builder
+	cmd := exec.Command("sh", "-c", harness.CodexJudgeThreadGuardCommand)
+	cmd.Stderr = &stderr
+	var exit *exec.ExitError
+	// Codex blocks a call only on exit 2 with a reason on stderr.
+	if err := cmd.Run(); !errors.As(err, &exit) || exit.ExitCode() != 2 || stderr.Len() == 0 {
+		t.Errorf("guard: err = %v, stderr = %q, want exit 2 with a reason", err, stderr.String())
+	}
+}
+
+func TestCodexHarness_OwnArgsGetNoPromptAndNoWritableDirs(t *testing.T) {
+	t.Parallel()
+	session := t.TempDir()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := harness.LaunchOptions{
+		Args: []string{"--model", "m"}, OwnArgs: true, NoteFile: "/s/note.md",
+		Env: harness.CodexSessionEnv(session),
+	}
+	resume, _ := h.Resume("abc", opts)
+	for name, tc := range map[string]struct {
+		got  harness.Command
+		want []string
+	}{
+		"Launch": {h.Launch(opts), []string{"--model", "m"}},
+		"Resume": {resume, []string{"resume", "abc", "--model", "m"}},
+	} {
+		if !slices.Equal(tc.got.Args, tc.want) {
+			t.Errorf("%s args = %q, want %q", name, tc.got.Args, tc.want)
+		}
+		want := filepath.Join(session, harness.CodexSessionFile)
+		if got := harness.LookupEnv(tc.got.Env, harness.CodexSessionFileEnv); got != want {
+			t.Errorf("%s session file = %q, want %q", name, got, want)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(session, "checkout-bin")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("checkout-bin: err = %v, want none made", err)
 	}
 }
 

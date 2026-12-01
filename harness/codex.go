@@ -86,6 +86,11 @@ func codexHookGroup(matcher, command string) string {
 	return "{" + m + "hooks=[{type=\"command\",command=" + tomlString(command) + "}]}"
 }
 
+// CodexJudgeThreadGuardCommand refuses a Judge's thread tools. It runs no
+// program: Codex lets the call through when a hook crashes or is missing, and
+// blocks it only on exit 2 with a reason on stderr.
+const CodexJudgeThreadGuardCommand = `echo 'gx: a judge cannot use this tool' >&2; exit 2`
+
 // CodexHookCommands are the commands the inline hooks run. CodexArgs uses
 // DefaultCodexHookCommands; `gx codex doctor` swaps in a recording script.
 type CodexHookCommands struct {
@@ -105,13 +110,19 @@ func CodexHookArgs(c CodexHookCommands) []string { return codexHookArgs(c, true)
 // codexHookArgs is CodexHookArgs; guardQuestion false leaves out the group
 // that blocks the question tool.
 func codexHookArgs(c CodexHookCommands, guardQuestion bool) []string {
-	pre := codexHookGroup("Bash", c.GuardBash)
+	pre := []string{codexHookGroup("Bash", c.GuardBash)}
 	if guardQuestion {
-		pre += "," + codexHookGroup(CodexQuestionTool, c.GuardQuestion)
+		pre = append(pre, codexHookGroup(CodexQuestionTool, c.GuardQuestion))
 	}
+	return codexHookConfig(c.Session, pre)
+}
+
+// codexHookConfig puts every PreToolUse group in one value: a second -c for the
+// same key would replace the first.
+func codexHookConfig(session string, preGroups []string) []string {
 	return []string{
-		"-c", "hooks.PreToolUse=[" + pre + "]",
-		"-c", "hooks.SessionStart=[" + codexHookGroup("", c.Session) + "]",
+		"-c", "hooks.PreToolUse=[" + strings.Join(preGroups, ",") + "]",
+		"-c", "hooks.SessionStart=[" + codexHookGroup("", session) + "]",
 	}
 }
 
@@ -119,6 +130,9 @@ func codexHookArgs(c CodexHookCommands, guardQuestion bool) []string {
 // carry it again (an instruction survives a resume).
 func (codexHarness) Launch(opts LaunchOptions) Command {
 	args := slices.Clone(opts.Args)
+	if opts.OwnArgs {
+		return codexCommand(args, opts.Env, true)
+	}
 	prompt := GXSystemPromptFor(Codex)
 	if opts.FilesOnly {
 		prompt = GXFilesSentence
@@ -127,7 +141,7 @@ func (codexHarness) Launch(opts LaunchOptions) Command {
 		prompt += " " + GXNoteSentence(opts.NoteFile)
 	}
 	args = append(args, "-c", "developer_instructions="+tomlString(prompt))
-	return codexCommand(args, opts.Env)
+	return codexCommand(args, opts.Env, false)
 }
 
 // CodexNoteArgs is the Codex args that carry the launch note sentence alone,
@@ -142,10 +156,10 @@ func (codexHarness) Resume(conversationID string, opts LaunchOptions) (Command, 
 	if opts.Cwd != "" {
 		args = append(args, "--cd", opts.Cwd)
 	}
-	return codexCommand(append(args, opts.Args...), opts.Env), true
+	return codexCommand(append(args, opts.Args...), opts.Env, opts.OwnArgs), true
 }
 
-func codexCommand(args, env []string) Command {
+func codexCommand(args, env []string, ownArgs bool) Command {
 	// A server started inside a Claude shell carries a stale Claude session id,
 	// which would make `gx agent context-window` see two harnesses.
 	launch := slices.DeleteFunc(LaunchEnv(os.Environ(), nil), func(kv string) bool {
@@ -154,7 +168,7 @@ func codexCommand(args, env []string) Command {
 	sessionFile := LookupEnv(env, CodexSessionFileEnv)
 	managed := env != nil && filepath.IsAbs(sessionFile)
 	env = append(launch, env...)
-	if managed {
+	if managed && !ownArgs {
 		dir := filepath.Dir(sessionFile)
 		bins := filepath.Join(dir, "checkout-bin")
 		if err := os.MkdirAll(bins, 0o700); err == nil {
@@ -312,13 +326,108 @@ func CodexArgs(in CodexArgsInput) []string {
 	if roots := dedupe(in.WritableRoots); len(roots) > 0 {
 		args = append(args, "-c", "sandbox_workspace_write.writable_roots="+tomlStringArray(roots))
 	}
-	if in.Model != "" {
-		args = append(args, "--model", in.Model)
+	return appendCodexModel(args, in.Model, in.Effort)
+}
+
+// CodexJudgeInput is what one Codex Judge's launch is bound to.
+type CodexJudgeInput struct {
+	// Model and Effort are passed only when set.
+	Model, Effort string
+	// Checkout is the one dir the Judge may read.
+	Checkout string
+	Server   CodexMCPServer
+}
+
+// CodexMCPServer is a stdio MCP server whose Tools run without approval.
+type CodexMCPServer struct {
+	Name, Command string
+	Args, Tools   []string
+	// Env is KEY=value pairs. Codex hands a server only a short environment.
+	Env []string
+}
+
+// codexJudgeProfile names the Judge's read-only permission profile.
+const codexJudgeProfile = "gx-worker"
+
+// CodexJudgeArgs is the whole Codex argument list of a Judge: it reads its
+// checkout and calls its server's tools, and nothing else. Launch it with
+// LaunchOptions.OwnArgs.
+func CodexJudgeArgs(in CodexJudgeInput) ([]string, error) {
+	// Codex matches the trust key against the canonical path only.
+	checkout, err := filepath.EvalSymlinks(in.Checkout)
+	if err != nil {
+		return nil, fmt.Errorf("resolve the judge checkout: %w", err)
 	}
-	if in.Effort != "" {
+	args := []string{
+		"-c", "check_for_update_on_startup=false",
+		"-c", "disable_paste_burst=true",
+		"--dangerously-bypass-hook-trust",
+	}
+	args = append(args, codexHookConfig(DefaultCodexHookCommands.Session, []string{
+		codexHookGroup("Bash", DefaultCodexHookCommands.GuardBash),
+		codexHookGroup("send_message_to_user_async|codex_tui.*", CodexJudgeThreadGuardCommand),
+	})...)
+	config := func(values ...string) {
+		for _, v := range values {
+			args = append(args, "-c", v)
+		}
+	}
+	args = append(args, "--no-daemon")
+	// The temp dirs are denied by name: ":minimal" would leave them readable.
+	filesystem := `{":minimal"="read",` + tomlString(checkout) + `="read",` +
+		`"/tmp"="deny","/private/tmp"="deny","/private/var/tmp"="deny"}`
+	config(
+		"default_permissions="+tomlString(codexJudgeProfile),
+		"permissions."+codexJudgeProfile+".filesystem="+filesystem,
+		"permissions."+codexJudgeProfile+".network.enabled=false",
+		`approval_policy="never"`,
+		`web_search="disabled"`,
+		"agents.enabled=false",
+	)
+	for _, feature := range []string{"apps", "plugins", "computer_use", "browser_use", "image_generation", "multi_agent", "goals"} {
+		args = append(args, "--disable", feature)
+	}
+	config(
+		"include_apps_instructions=false",
+		"skills.include_instructions=false",
+		"project_doc_max_bytes=0",
+		// Untrusted keeps the repository's own settings from loading.
+		"projects={"+tomlString(checkout)+`={trust_level="untrusted"}}`,
+		// Taking the name removes the thread tools that write.
+		`mcp_servers.codex_tui={command="true",enabled=false}`,
+		"tools.experimental_request_user_input.enabled=false",
+		"mcp_servers."+in.Server.Name+"="+codexJudgeServer(in.Server),
+		// A server's model list could otherwise cut a part of the assignment.
+		"tool_output_token_limit=10000",
+	)
+	return appendCodexModel(args, in.Model, in.Effort), nil
+}
+
+// codexJudgeServer renders s as a required server whose tools the model sees
+// directly.
+func codexJudgeServer(s CodexMCPServer) string {
+	table := "{command=" + tomlString(s.Command) + ",args=" + tomlStringArray(s.Args) +
+		",required=true,startup_timeout_sec=120,enabled_tools=" + tomlStringArray(s.Tools) +
+		`,default_tools_approval_mode="approve",omit_tools_from=["deferred","code_mode"]`
+	var env []string
+	for _, kv := range s.Env {
+		k, v, _ := strings.Cut(kv, "=")
+		env = append(env, tomlString(k)+"="+tomlString(v))
+	}
+	if len(env) > 0 {
+		table += ",env={" + strings.Join(env, ",") + "}"
+	}
+	return table + "}"
+}
+
+func appendCodexModel(args []string, model, effort string) []string {
+	if model != "" {
+		args = append(args, "--model", model)
+	}
+	if effort != "" {
 		// Codex has no effort flag; -c is the only route, and gx does not
 		// manage a codex profile file to get one.
-		args = append(args, "-c", fmt.Sprintf("model_reasoning_effort=%q", in.Effort))
+		args = append(args, "-c", "model_reasoning_effort="+tomlString(effort))
 	}
 	return args
 }
