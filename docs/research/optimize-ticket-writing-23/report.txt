@@ -1,0 +1,137 @@
+generated 2026-12-01T16:39 | oldest kept transcript 2026-10-22
+past Designs 151 | with an -impl epic 142 | timed 80 | complete 79
+complete Designs: spec start 2026-11-01 to 2026-12-01
+end found by {'publish': 68, 'design-step branch': 11}
+not complete: 72 | no session found 51 | a recorded session is gone 39
+by map creation month (all, complete): {'2026-10': (66, 1), '2026-11': (84, 77), '2026-12': (1, 1)}
+harnesses in conversation records: {('claude',): 120, (): 31}
+
+== Speed and cost (complete Designs)
+published tickets: median 18, p10 9, p90 41 (n=78)
+cost $: median 8.96, p10 4.28, p90 20.34 (n=79)
+cost $ per ticket: median 0.50, p10 0.24, p90 0.92 (n=78)
+active s: median 1397, p10 799, p90 3382 (n=79)
+active s per ticket: median 83, p10 54, p90 174 (n=78)
+wall s: median 5440, p10 1763, p90 37561 (n=79)
+waiting s: median 3920, p10 464, p90 34985 (n=79)
+research and other subagents $ (inside cost): median 0.00, p10 0.00, p90 2.65 (n=79)
+pooled: $862.19, 1811 tickets, $0.48 per ticket
+
+-- with writer subagents (today's pipeline): n=42, spec start 2026-11-13 to 2026-12-01
+  pooled $606.24, 839 tickets, $0.72 per ticket
+  published_tickets: median 17, p10 10, p90 33 (n=41)
+  cost_usd: median 12.58, p10 6.65, p90 25.96 (n=42)
+  cost_per_ticket_usd: median 0.69, p10 0.51, p90 0.94 (n=41)
+  active_s: median 1753, p10 1140, p90 3715 (n=42)
+  active_s_per_ticket: median 107, p10 72, p90 182 (n=41)
+  spec: cost $ median 1.18, p10 0.48, p90 4.15 (n=42) | active s median 290, p10 124, p90 1321 (n=42) | tokens median 2889045, p10 844827, p90 11703502 (n=42)
+  review: cost $ median 3.35, p10 2.12, p90 5.49 (n=42) | active s median 536, p10 328, p90 1427 (n=42) | tokens median 6143502, p10 3270736, p90 13618300 (n=42)
+  writing: cost $ median 7.61, p10 2.88, p90 14.91 (n=42) | active s median 816, p10 398, p90 1320 (n=42) | tokens median 30084658, p10 9268315, p90 83888372 (n=42)
+
+-- without writer subagents: n=37, spec start 2026-11-01 to 2026-11-22
+  pooled $255.95, 972 tickets, $0.26 per ticket
+  published_tickets: median 22, p10 9, p90 45 (n=37)
+  cost_usd: median 6.15, p10 3.28, p90 11.38 (n=37)
+  cost_per_ticket_usd: median 0.33, p10 0.16, p90 0.49 (n=37)
+  active_s: median 1329, p10 565, p90 2307 (n=37)
+  active_s_per_ticket: median 70, p10 35, p90 99 (n=37)
+  spec: cost $ median 0.63, p10 0.40, p90 1.48 (n=37) | active s median 171, p10 108, p90 427 (n=37) | tokens median 1461122, p10 701505, p90 6086517 (n=37)
+  review: cost $ median 2.55, p10 1.65, p90 3.80 (n=37) | active s median 472, p10 238, p90 709 (n=37) | tokens median 4488204, p10 2235907, p90 7696701 (n=37)
+  writing: cost $ median 2.11, p10 0.72, p90 5.94 (n=37) | active s median 550, p10 152, p90 1384 (n=37) | tokens median 8294288, p10 2061551, p90 30357277 (n=37)
+
+== Per step
+spec: n=79, total $112.99
+  cost_usd: median 0.88, p10 0.41, p90 3.85 (n=79)
+  active_s: median 223, p10 108, p90 1048 (n=79)
+  responses: median 24, p10 11, p90 97 (n=79)
+  tool_calls: median 29, p10 13, p90 124 (n=79)
+  input: median 56, p10 24, p90 216 (n=79)
+  output: median 27019, p10 14338, p90 108957 (n=79)
+  cache_read: median 1771632, p10 649770, p90 8324434 (n=79)
+  cache_write_5m: median 137939, p10 75131, p90 443055 (n=79)
+  cache_write_1h: median 9973, p10 3531, p90 171468 (n=79)
+review: n=79, total $281.66
+  cost_usd: median 2.96, p10 1.81, p90 4.66 (n=79)
+  active_s: median 486, p10 268, p90 1018 (n=79)
+  responses: median 68, p10 41, p90 109 (n=79)
+  tool_calls: median 80, p10 46, p90 138 (n=79)
+  input: median 154, p10 86, p90 234 (n=79)
+  output: median 52202, p10 27336, p90 85417 (n=79)
+  cache_read: median 5204672, p10 2876026, p90 8732863 (n=79)
+  cache_write_5m: median 214419, p10 107409, p90 435302 (n=79)
+  cache_write_1h: median 107560, p10 22106, p90 235975 (n=79)
+writing: n=79, total $467.54
+  cost_usd: median 4.70, p10 1.08, p90 13.29 (n=79)
+  active_s: median 694, p10 223, p90 1337 (n=79)
+  responses: median 124, p10 28, p90 291 (n=79)
+  tool_calls: median 169, p10 37, p90 527 (n=79)
+  input: median 254, p10 58, p90 586 (n=79)
+  output: median 122313, p10 28391, p90 298461 (n=79)
+  cache_read: median 17022060, p10 2798081, p90 60900044 (n=79)
+  cache_write_5m: median 400856, p10 0, p90 1327278 (n=79)
+  cache_write_1h: median 108211, p10 40326, p90 221537 (n=79)
+
+== Writers (complete Designs with writer subagents)
+Designs 42 | writers 133 | writer start dates 2026-11-13 on
+  tickets: median 6, p10 3, p90 10 (n=124)
+  wall_s: median 432, p10 144, p90 968 (n=133)
+  active_s: median 427, p10 144, p90 862 (n=133)
+  cost_usd: median 1.75, p10 0.51, p90 4.29 (n=133)
+  peak_context: median 220147, p10 97305, p90 436134 (n=133)
+  tool_calls: median 72, p10 28, p90 156 (n=133)
+  Designs where every writer has a ticket count: 35 | of those, sum within 10% of published: 29
+
+== Process faults (complete Designs)
+  spec_redrafts: sum 60, Designs above zero 44, mean 0.76, median 1.0, p10 0.0, p90 2.0 (n=79)
+  spec_rounds_with_questions: sum 63, Designs above zero 47, mean 0.80, median 1.0, p10 0.0, p90 2.0 (n=79)
+  review_findings: sum 865, Designs above zero 78, mean 11.09, median 11.0, p10 5.0, p90 17.0 (n=78)
+  review_changed_scope: sum 217, Designs above zero 67, mean 2.78, median 3.0, p10 0.0, p90 6.0 (n=78)
+  re_review_findings: sum 458, Designs above zero 67, mean 6.84, median 6.0, p10 3.0, p90 11.0 (n=67)
+  re_review_changed_scope: sum 58, Designs above zero 26, mean 0.87, median 0.0, p10 0.0, p90 3.0 (n=67)
+  writers_failed: sum 2, Designs above zero 1, mean 0.03, median 0.0, p10 0.0, p90 0.0 (n=79)
+  writers_repeated_label: sum 0, Designs above zero 0, mean 0.00, median 0.0, p10 0.0, p90 0.0 (n=79)
+  failed_draft_calls: sum 10, Designs above zero 7, mean 0.13, median 0.0, p10 0.0, p90 0.0 (n=79)
+  failed_publish_calls: sum 15, Designs above zero 9, mean 0.19, median 0.0, p10 0.0, p90 1.0 (n=79)
+  review findings from the tracker, all past Designs: 139 of 151
+
+== Ticket quality from the build: all past Designs with an -impl epic (n=141)
+  impl tickets done / all: 3789 / 3838 | Designs fully built 140
+  paused with a question: 3.2% pooled (122 of 3789); per Design median 0.0, p10 0.0, p90 7.4 (n=141)
+  done tickets with a friction stamp: 3788 | with a ticket log 150
+  with a Spec deviations section: 35.1% pooled (1330 of 3789); per Design median 31.6, p10 0.0, p90 65.2 (n=141)
+  above 2x estimated context: 8.2% pooled (282 of 3435); per Design median 0.0, p10 0.0, p90 18.8 (n=141)
+  sized tickets with no stamped prefix (48K used): 1273
+  Designs with a code-review ticket: 141
+  review fix tickets per impl ticket: 0.11 pooled; per Design median 0.14, p10 0.03, p90 0.33 (n=141)
+  build cost per impl ticket, stamped: $2.45 pooled over 3762 tickets; per Design median 1.40, p10 0.79, p90 3.46 (n=140)
+  build cost per impl ticket, recomputed: $0.69 pooled over 2450 tickets; per Design median 0.63, p10 0.38, p90 0.88 (n=83)
+  Designs with 90%+ of tickets recomputable: 80 | per Design median 0.63, p10 0.38, p90 0.90 (n=80)
+  done tickets finished before the message-count fix: 3529
+
+== Ticket quality from the build: complete Designs only (n=77)
+  impl tickets done / all: 2375 / 2424 | Designs fully built 76
+  paused with a question: 3.8% pooled (90 of 2375); per Design median 0.0, p10 0.0, p90 10.7 (n=77)
+  done tickets with a friction stamp: 2374 | with a ticket log 112
+  with a Spec deviations section: 43.6% pooled (1036 of 2375); per Design median 40.0, p10 16.7, p90 73.7 (n=77)
+  above 2x estimated context: 12.2% pooled (257 of 2105); per Design median 5.9, p10 0.0, p90 33.3 (n=77)
+  sized tickets with no stamped prefix (48K used): 0
+  Designs with a code-review ticket: 77
+  review fix tickets per impl ticket: 0.10 pooled; per Design median 0.14, p10 0.03, p90 0.26 (n=77)
+  build cost per impl ticket, stamped: $1.25 pooled over 2364 tickets; per Design median 1.17, p10 0.65, p90 1.67 (n=77)
+  build cost per impl ticket, recomputed: $0.69 pooled over 2364 tickets; per Design median 0.63, p10 0.38, p90 0.90 (n=77)
+  Designs with 90%+ of tickets recomputable: 76 | per Design median 0.63, p10 0.38, p90 0.90 (n=76)
+  done tickets finished before the message-count fix: 2115
+
+== Ticket quality from the build: complete Designs with writer subagents (n=40)
+  impl tickets done / all: 980 / 1029 | Designs fully built 39
+  paused with a question: 3.1% pooled (30 of 980); per Design median 0.0, p10 0.0, p90 9.1 (n=40)
+  done tickets with a friction stamp: 979 | with a ticket log 34
+  with a Spec deviations section: 58.4% pooled (572 of 980); per Design median 54.4, p10 26.3, p90 85.0 (n=40)
+  above 2x estimated context: 16.7% pooled (154 of 923); per Design median 10.8, p10 0.0, p90 40.9 (n=40)
+  sized tickets with no stamped prefix (48K used): 0
+  Designs with a code-review ticket: 40
+  review fix tickets per impl ticket: 0.14 pooled; per Design median 0.17, p10 0.07, p90 0.26 (n=40)
+  build cost per impl ticket, stamped: $1.41 pooled over 980 tickets; per Design median 1.30, p10 0.93, p90 1.99 (n=40)
+  build cost per impl ticket, recomputed: $0.78 pooled over 980 tickets; per Design median 0.75, p10 0.53, p90 1.02 (n=40)
+  Designs with 90%+ of tickets recomputable: 40 | per Design median 0.75, p10 0.53, p90 1.02 (n=40)
+  done tickets finished before the message-count fix: 720

@@ -1,0 +1,29 @@
+{
+ "counts": {
+  "rollouts": 644,
+  "top rollouts": 490,
+  "spawn_agent calls": 223,
+  "child rollouts": 154,
+  "child with token_count": 150,
+  "child has parent_thread_id": 128,
+  "child has agent_nickname": 116,
+  "child has agent_path": 87,
+  "child has agent_role": 28,
+  "child first total starts from zero": 149,
+  "child first total carries earlier tokens": 1,
+  "parents checked": 84,
+  "parents whose total is own requests only": 84
+ },
+ "first": "2026-03-06",
+ "last": "2026-11-30",
+ "step_hits": [
+  {
+   "date": "2026-11-30",
+   "child": false,
+   "design_cwd": false,
+   "hits": {
+    "gx tickets draft": 2
+   }
+  }
+ ]
+}
