@@ -4,7 +4,9 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/elentok/gx/tickets"
@@ -68,6 +70,58 @@ func TestPlanMove_SourceKinds(t *testing.T) {
 				t.Errorf("original_address lost: %s, %v", b, err)
 			}
 		})
+	}
+}
+
+func TestEnsureBacklog_CreatesOneDefaultForCallsAtOnce(t *testing.T) {
+	root := t.TempDir()
+	// A live and an archived epic each take a name.
+	tickettest.WriteFile(t, filepath.Join(root, "backlog", "ticket.md"), "---\nstatus: open\nkind: loop\n---\n\n# backlog\n")
+	tickettest.WriteFile(t, filepath.Join(root, ".archive", "backlog-2", "ticket.md"), "---\nstatus: open\nkind: backlog\n---\n\n# backlog-2\n")
+
+	var wg sync.WaitGroup
+	var got [4]string
+	for i := range got {
+		wg.Go(func() {
+			name, err := EnsureBacklog(t.TempDir(), root, "")
+			if err != nil {
+				t.Error(err)
+			}
+			got[i] = name
+		})
+	}
+	wg.Wait()
+
+	if want := [4]string{"backlog-3", "backlog-3", "backlog-3", "backlog-3"}; got != want {
+		t.Errorf("names = %q, want %q", got, want)
+	}
+	if names, err := tickets.BacklogNames(root); err != nil || !slices.Equal(names, []string{"backlog-3"}) {
+		t.Errorf("backlogs = %q, %v; want the one default", names, err)
+	}
+	if text, err := os.ReadFile(filepath.Join(root, "backlog-3", "ticket.md")); err != nil ||
+		!strings.Contains(string(text), "status: open") || !strings.Contains(string(text), defaultBacklogBody) {
+		t.Errorf("ticket.md = %s, %v; want it open with its sentence", text, err)
+	}
+}
+
+func TestEnsureBacklog_AProjectWithABacklogGetsNoNewOne(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"later", "someday"} {
+		tickettest.WriteFile(t, filepath.Join(root, name, "ticket.md"), "---\nstatus: open\nkind: backlog\n---\n\n# "+name+"\n")
+	}
+
+	for want, name := range map[string]string{"": "later", "someday": "someday"} {
+		if got, err := EnsureBacklog(t.TempDir(), root, want); err != nil || got != name {
+			t.Errorf("EnsureBacklog(%q) = %q, %v; want %q", want, got, err, name)
+		}
+	}
+	_, err := EnsureBacklog(t.TempDir(), root, "gone")
+	var ae *tickets.AddressError
+	if !errors.As(err, &ae) || !strings.Contains(err.Error(), "later, someday") {
+		t.Errorf("err = %v, want a refusal with the current names", err)
+	}
+	if names, err := tickets.BacklogNames(root); err != nil || len(names) != 2 {
+		t.Errorf("backlogs = %q, %v; want no new one", names, err)
 	}
 }
 

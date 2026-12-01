@@ -1,0 +1,76 @@
+package ticketmove
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/epicwrite"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+const defaultBacklogBody = "gx made this Backlog for follow-ups that need deciding."
+
+// EnsureBacklog returns the Backlog of the project at projectDir that a
+// follow-up moves to. A named one must exist, and the refusal lists those that
+// do. With no name it picks the first, and creates the default one in a project
+// that has none.
+func EnsureBacklog(conversationsDir, projectDir, want string) (string, error) {
+	// Without the lock, two calls at once could each create a default.
+	unlock, err := lockEpicFile(projectDir)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
+
+	names, err := tickets.BacklogNames(projectDir)
+	if err != nil {
+		return "", err
+	}
+	if want != "" {
+		if slices.Contains(names, want) {
+			return want, nil
+		}
+		current := "none"
+		if len(names) > 0 {
+			current = strings.Join(names, ", ")
+		}
+		return "", MoveRefusal(tickets.CodeUnknownEpic, "no Backlog %q; the Backlogs now are: %s", want, current)
+	}
+	if len(names) > 0 {
+		return names[0], nil
+	}
+
+	name, err := freeBacklogName(projectDir)
+	if err != nil {
+		return "", err
+	}
+	fields := epicwrite.EpicFields{Kind: tickets.KindBacklog, Status: string(schema.StatusOpen)}
+	_, err = epicwrite.CreateEpic(conversationsDir, projectDir, name, fields, "# "+name+"\n\n"+defaultBacklogBody)
+	return name, err
+}
+
+// freeBacklogName is the first of backlog, backlog-2 and so on that no epic,
+// live or archived, has.
+func freeBacklogName(projectDir string) (string, error) {
+	archived, err := tickets.ArchivedEpicNames(projectDir)
+	if err != nil {
+		return "", err
+	}
+	name := tickets.KindBacklog
+	for n := 2; ; n++ {
+		_, err := os.Stat(filepath.Join(projectDir, name))
+		if errors.Is(err, fs.ErrNotExist) && !archived[name] {
+			return name, nil
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return "", err
+		}
+		name = fmt.Sprintf("%s-%d", tickets.KindBacklog, n)
+	}
+}
