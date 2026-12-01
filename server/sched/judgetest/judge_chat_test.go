@@ -1,4 +1,4 @@
-package sched_test
+package judgetest_test
 
 import (
 	"context"
