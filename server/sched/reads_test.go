@@ -83,8 +83,8 @@ func TestReads_ProjectWorktrees(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 1 || list[0].Project != "proj" {
-		t.Fatalf("worktrees = %+v, want only the project with a repo", list)
+	if len(list) != 2 || list[0].Project != "proj" || list[1].Project != "scratch" {
+		t.Fatalf("worktrees = %+v, want the project with a repo and scratch", list)
 	}
 	realRepo, _ := filepath.EvalSymlinks(repo)
 	realWt, _ := filepath.EvalSymlinks(wt)

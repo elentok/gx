@@ -254,6 +254,15 @@ func TestTrunkCheckout(t *testing.T) {
 		}
 	})
 
+	t.Run("vcs none project is its folder", func(t *testing.T) {
+		_, projectDir := trunkFixture(t, "")
+		folder := t.TempDir()
+		testutil.WriteFile(t, projectDir, "project.json", registered(folder, `,"vcs":"none"`))
+		if got := TrunkCheckout(filepath.Dir(projectDir), "p"); got != folder {
+			t.Errorf("TrunkCheckout() = %q, want %q", got, folder)
+		}
+	})
+
 	t.Run("bare repo without a trunk worktree is empty", func(t *testing.T) {
 		_, projectDir := bare(t)
 		if got := TrunkCheckout(filepath.Dir(projectDir), "p"); got != "" {

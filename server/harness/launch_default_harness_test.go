@@ -69,7 +69,7 @@ func TestProjectWorktrees_TiersFollowProjectDefaultHarness(t *testing.T) {
 		c.AgentsCodex = config.DefaultAgentsConfig().Codex
 	})
 	list, err := h.Client.Reads.ProjectWorktrees(context.Background())
-	if err != nil || len(list) != 2 {
+	if err != nil || len(list) != 3 { // the two above and scratch
 		t.Fatalf("worktrees = %+v, %v", list, err)
 	}
 	for _, p := range list {

@@ -27,8 +27,8 @@ func TestProjectWorktrees_PrintsRootAndWorktree(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
-	if len(lines) != 2 || !strings.HasPrefix(lines[0], "proj\t") || !strings.HasPrefix(lines[1], "proj\t") {
-		t.Fatalf("output = %q, want a root line and a worktree line", out.String())
+	if len(lines) != 3 || !strings.HasPrefix(lines[0], "proj\t") || !strings.HasPrefix(lines[1], "proj\t") || !strings.HasPrefix(lines[2], "scratch\t") {
+		t.Fatalf("output = %q, want a root line, a worktree line and scratch", out.String())
 	}
 	if !strings.HasSuffix(lines[1], "feature") || !strings.Contains(wt, "feature") {
 		t.Errorf("worktree line = %q", lines[1])

@@ -152,8 +152,21 @@ func BranchExists(repo, branch string) bool {
 	return refExists(repo, "refs/heads/"+branch)
 }
 
+// PlainFolder is the folder of a "vcs: none" project such as scratch, or "" when
+// the project has a VCS or the folder is gone.
+func PlainFolder(pf config.ProjectFile) string {
+	if pf.VCS == nil || *pf.VCS != config.VCSNone || pf.Repo == nil {
+		return ""
+	}
+	if info, err := os.Stat(*pf.Repo); err != nil || !info.IsDir() {
+		return ""
+	}
+	return *pf.Repo
+}
+
 // TrunkCheckout is the directory a design session runs in: the repo root of a
-// normal repo, or the worktree with trunk checked out in a bare one. It is empty
+// normal repo, or the worktree with trunk checked out in a bare one. A "vcs: none"
+// project has no trunk, so it is the project's folder. It is empty
 // when the project, its repo, its trunk or the trunk's worktree is missing, so
 // callers fall back to asking.
 func TrunkCheckout(storePath, project string) string {
@@ -164,6 +177,9 @@ func TrunkCheckout(storePath, project string) string {
 	pf, err := config.ReadProjectFile(projectDir)
 	if err != nil || pf.Repo == nil {
 		return ""
+	}
+	if dir := PlainFolder(pf); dir != "" {
+		return dir
 	}
 	repo, err := git.FindRepo(*pf.Repo)
 	if err != nil {

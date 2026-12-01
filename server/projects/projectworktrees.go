@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketgit"
 )
 
 // tierModels resolves each tier's model for the harness a web-created session
@@ -39,21 +40,27 @@ func (p *Registry) ListWorktrees() ([]wire.ProjectWorktrees, error) {
 		if err != nil || pf.Repo == nil {
 			continue
 		}
-		repo, err := git.FindRepo(*pf.Repo)
-		if err != nil {
-			continue
+		var repo *git.Repo
+		root := ticketgit.PlainFolder(pf)
+		if root == "" {
+			if repo, err = git.FindRepo(*pf.Repo); err != nil {
+				continue
+			}
+			root = repo.Root
 		}
 		name := tickets.ProjectName(dir)
-		p := wire.ProjectWorktrees{Project: name, Root: repo.Root, Worktrees: []string{}, Tiers: p.TierModels(name),
+		p := wire.ProjectWorktrees{Project: name, Root: root, Worktrees: []string{}, Tiers: p.TierModels(name),
 			TierModels: map[string]map[string]string{
 				"claude": p.tierModelsFor(name, "claude"),
 				"codex":  p.tierModelsFor(name, "codex"),
 			},
 		}
-		wts, _ := git.ListWorktrees(*repo)
-		for _, wt := range wts {
-			if filepath.Clean(wt.Path) != filepath.Clean(repo.Root) {
-				p.Worktrees = append(p.Worktrees, wt.Path)
+		if repo != nil {
+			wts, _ := git.ListWorktrees(*repo)
+			for _, wt := range wts {
+				if filepath.Clean(wt.Path) != filepath.Clean(root) {
+					p.Worktrees = append(p.Worktrees, wt.Path)
+				}
 			}
 		}
 		list = append(list, p)
