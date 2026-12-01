@@ -237,6 +237,24 @@ no worse than today.
 - New settings appear on the Settings page.
 - No web text or flow sends the person to the TUI or the CLI.
 
+### Settled at the ticket breakdown
+
+The person agreed to these on 2026-12-01.
+
+- A judge stopped by the hard budget limit goes back to waiting. Other launch or repair faults count as a failed attempt.
+- A judge may open only the tickets listed in its assignment.
+- gx sends the question notification only when no other question was already waiting.
+- gx records source epics only when a follow-up is filed. A repeat sighting adds none.
+- gx adds an epic blocker only when a ticket joins that needs it, so a blocker the person removed returns only then.
+- In a project without git, a done ticket counts as built.
+- The default Backlog is named `backlog`, then `backlog-2`.
+- On the Follow-ups page, open groups list the oldest first and results the newest first. A desktop selects the first row. Zero counts are hidden.
+- A sidebar judge row opens the page with that follow-up selected. A waiting row filters the page to its project and reads "1 follow-up waiting" for one.
+- Arrow keys reach judge rows. Next and previous, the jump palette and select mode skip them.
+- Emptying the Ready epic from its own page goes to the Epics page.
+- The Ready epic card shows its follow-up count, as the stored mock does.
+- The judge's ticket page link reads "Open Follow-ups". The "Judge" group on Stats has a new teal color.
+
 ### Schema and migration
 
 - New schema: the `judge` ticket type, the follow-up judge fields, the Ready epic mark, and the ticket's plain estimate, judge harness and files. The implementer adds one new named migration step that only registers them. It deletes and rewrites nothing.
@@ -311,7 +329,8 @@ Person actions and failures (stories 28 to 31)
 - Run: "Judge question and failure": "Close" on the follow-up page while judging, asking, failed and waiting removes the rows and leaves no result; "Close" as Duplicate on the follow-up page cannot be sent until a kept ticket is picked; claiming a judging follow-up and releasing it starts a new judge with no "Retry"; a hooked failure retries once, then shows the reason and "Retry", which saves a result; cancelling a judge One-off leaves "Retry"; "Reopen" with a note starts a judge that cannot close, and no "Reopen" shows on ready or Backlog results.
 - `gx tickets show` on the person-closed follow-up: cancelled with the picked reason. For Duplicate, the note starts with the kept ticket's address.
 - On `judge` shape `board`, closing an asking follow-up removes "Needs you" from the One-offs page.
-- Vitest test on the picker's list model: it holds open follow-ups, unbuilt tickets made from follow-ups and open Backlog tickets, lists a follow-up of the same batch, and leaves out the follow-up itself and the tickets made only from it.
+- Go test on the server's kept ticket list: it holds open follow-ups, unbuilt tickets made from follow-ups and open Backlog tickets, lists a follow-up of the same batch, and leaves out the follow-up itself and the tickets made only from it.
+- Vitest test on the picker's list model: it shows the server's reply, one row per follow-up of a batch.
 - Go test: the server refuses a kept ticket outside that set, with a reason, and closes nothing.
 
 Ready epic and Fix batches (stories 33 to 37, 40 to 41)
