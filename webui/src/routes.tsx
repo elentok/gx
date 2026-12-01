@@ -41,6 +41,7 @@ import type {
   PostSwitch,
 } from "./schedules/schedules"
 import type { FetchBacklog, PostFinishMove, PostStartDesign } from "./backlog/backlog"
+import type { FetchFollowUps } from "./followups/followups"
 import type { FetchOneOffs } from "./oneoffs/oneoffs"
 import type { FetchInitiative, FetchInitiatives } from "./initiatives/initiatives"
 import { EpicsPage } from "./epics/EpicsPage"
@@ -85,6 +86,9 @@ const BacklogPage = lazy(() =>
 )
 const OneOffsPage = lazy(() =>
   import("./oneoffs/OneOffsPage").then(({ OneOffsPage }) => ({ default: OneOffsPage })),
+)
+const FollowUpsPage = lazy(() =>
+  import("./followups/FollowUpsPage").then(({ FollowUpsPage }) => ({ default: FollowUpsPage })),
 )
 const InitiativesPage = lazy(() =>
   import("./initiatives/InitiativesPage").then(({ InitiativesPage }) => ({
@@ -299,6 +303,7 @@ export interface RouteFetchers {
   archived?: FetchArchived
   backlog?: FetchBacklog
   oneOffs?: FetchOneOffs
+  followUps?: FetchFollowUps
   initiatives?: FetchInitiatives
   initiative?: FetchInitiative
   startDesign?: PostStartDesign
@@ -424,6 +429,7 @@ function pageRoutes(fetchers: RouteFetchers): RouteObject[] {
       ),
     },
     { path: "/one-offs", element: <OneOffsPage fetchList={fetchers.oneOffs} /> },
+    { path: "/follow-ups", element: <FollowUpsPage fetchList={fetchers.followUps} /> },
     { path: "/initiatives", element: <InitiativesPage fetchList={fetchers.initiatives} /> },
     // An Initiative's address holds a colon (project:slug), so it arrives as the splat.
     { path: "/initiatives/*", element: <InitiativePage fetchDetail={fetchers.initiative} /> },

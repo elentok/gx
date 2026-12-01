@@ -51,6 +51,9 @@ export const BACKLOG_HREF = "#/backlog"
 
 export const ONE_OFFS_HREF = "#/one-offs"
 
+/** The Follow-ups page; `?project=` narrows it to one project. */
+export const FOLLOW_UPS_HREF = "#/follow-ups"
+
 export const INITIATIVES_HREF = "#/initiatives"
 
 /** One Initiative's page; the address holds a colon, so the route takes a splat. */

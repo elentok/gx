@@ -11,6 +11,7 @@ const PATHS = {
   agent: "M3 3.5h10v7H8l-3 2.5v-2.5H3z",
   backlog: "M2.5 5h11v8h-11zM4.5 3h7M6 8h4",
   initiative: "M3 13V3M3 4h8l-1.5 2.5L11 9H3",
+  followUps: "M3 13l5-5M6.5 4l3-1.5 3 3L11 8.5l-4.5-4.5zM9 13h5",
   oneOffs: "M8.5 2.5L4 9h4l-.5 4.5L12 7H8z",
 } as const
 

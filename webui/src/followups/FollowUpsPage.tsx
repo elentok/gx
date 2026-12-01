@@ -1,0 +1,377 @@
+import { Box, chakra, Text } from "@chakra-ui/react"
+import { useRef, useState } from "react"
+import { useSearchParams } from "react-router"
+import { useConnectionContext, useConnectionState } from "../connection"
+import {
+  FollowUpDefaultLimit,
+  type FollowUpList,
+  type FollowUpRow,
+} from "../generated/followuplist"
+import { ticketHref } from "../hrefs"
+import { DetailPage } from "../page/DetailPage"
+import { PageHeader } from "../page/PageHeader"
+import { PageIcon } from "../page/PageIcon"
+import { Button } from "../ui/button/Button"
+import { EmptyState } from "../ui/empty-state/EmptyState"
+import { JudgeIcon } from "../ui/judge-icon/JudgeIcon"
+import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
+import { MultiFilter } from "../ui/multi-filter/MultiFilter"
+import { Question } from "../ui/question-sheet/Question"
+import type { Answer, QuestionCard } from "../ui/question-sheet/round"
+import type { Tone } from "../ui/tone"
+import { useFetched } from "../useFetched"
+import { useFetchedReady } from "../useReady"
+import { useWide } from "../useWide"
+import {
+  chipOf,
+  fetchFollowUps,
+  gavelTone,
+  groupsOf,
+  headerLine,
+  itemAddress,
+  metaLine,
+  secondLine,
+  type FetchFollowUps,
+  type Item,
+} from "./followups"
+
+// The URL names of `FollowUpQuery` in the server's `followuplist` wire package.
+const QUERY_KEYS = ["project"]
+// The URL name of the selected item's address.
+const SELECTED = "item"
+
+function Tag({ tone, children }: { tone: Tone; children: string }) {
+  return (
+    <Box
+      as="span"
+      data-tone={tone}
+      display="inline-block"
+      px="2"
+      borderRadius="tiny"
+      bg={`tone.${tone}.bg`}
+      color={`tone.${tone}.fg`}
+      fontFamily="condensed"
+      fontWeight="600"
+      fontSize="sm"
+      textTransform="uppercase"
+    >
+      {children}
+    </Box>
+  )
+}
+
+function Row({
+  item,
+  selected,
+  now,
+  onSelect,
+}: {
+  item: Item
+  selected: boolean
+  now: number
+  onSelect: () => void
+}) {
+  const title = (item.group === "results" ? item.result : item.row).title
+  return (
+    <chakra.button
+      type="button"
+      data-mock-part="row"
+      aria-current={selected}
+      onClick={onSelect}
+      display="flex"
+      alignItems="center"
+      gap="2"
+      w="full"
+      minH="44px"
+      p="2"
+      textAlign="left"
+      borderRadius="control"
+      borderLeftWidth="3px"
+      borderLeftColor={selected ? "tone.running.fg" : "transparent"}
+      bg={selected ? "sidebar.current" : "transparent"}
+      color="text"
+    >
+      <JudgeIcon tone={gavelTone(item)} size={18} />
+      <Box minW="0" flex="1">
+        <Text fontSize="base" truncate>
+          {title}
+        </Text>
+        <Text fontSize="sm" color="text.muted" truncate>
+          {secondLine(item, now)}
+        </Text>
+      </Box>
+    </chakra.button>
+  )
+}
+
+const cardOf = (row: FollowUpRow): QuestionCard => {
+  const q = row.question!
+  return {
+    label: "1",
+    title: q.text,
+    kind: "single-select",
+    recommended: q.recommended,
+    options: q.options.map((o) => ({
+      id: o,
+      label: o,
+      consequence:
+        o === q.recommended
+          ? "The ticket is ready as soon as you answer."
+          : "A new judge writes the ticket.",
+    })),
+  }
+}
+
+// Keyed by the address, so each follow-up keeps its own pick and note while it is selected.
+function AskingDetail({ row }: { row: FollowUpRow }) {
+  const [answer, setAnswer] = useState<Answer>({})
+  if (!row.question) return null
+  return (
+    <>
+      <Question
+        card={cardOf(row)}
+        answer={answer}
+        onChange={setAnswer}
+        onPicked={() => {}}
+        mode="notes"
+      />
+      <Box display="flex" alignItems="center" justifyContent="space-between" gap="3">
+        <Text fontSize="sm" color="text.dim">
+          A note, or an answer other than the recommended one, starts a new judge.
+        </Text>
+        <Button tone="waiting" size="sm" disabled flexShrink="0">
+          Send answer
+        </Button>
+      </Box>
+      <OpenFollowUp address={row.address} />
+    </>
+  )
+}
+
+const OpenFollowUp = ({ address }: { address: string }) => (
+  <Box>
+    <chakra.a
+      href={ticketHref(address)}
+      display="inline-flex"
+      alignItems="center"
+      h="32px"
+      px="3"
+      borderRadius="control"
+      fontSize="sm"
+      fontWeight="600"
+      color="text.muted"
+      _hover={{ bg: "tone.muted.bg" }}
+    >
+      Open follow-up
+    </chakra.a>
+  </Box>
+)
+
+function Links({ item }: { item: Item }) {
+  if (item.group === "results") {
+    const r = item.result
+    return (
+      <>
+        {r.ticket && (
+          <Text fontSize="md">
+            <chakra.a href={ticketHref(r.ticket)} textDecoration="underline">
+              Open ticket {r.ticket}
+            </chakra.a>
+          </Text>
+        )}
+        {r.decided_by_agent && (
+          <Text fontSize="sm" color="text.muted">
+            decided by agent
+          </Text>
+        )}
+        {!r.ticket && r.detail && (
+          <Text fontSize="md" color="text.muted">
+            {r.detail}
+          </Text>
+        )}
+        {!r.ticket && <OpenFollowUp address={r.address} />}
+      </>
+    )
+  }
+  const { row } = item
+  return (
+    <>
+      {item.group === "asking" && <AskingDetail key={row.address} row={row} />}
+      {item.group === "failed" && row.reason && (
+        <Text fontSize="md" color="tone.paused.fg">
+          {row.reason}
+        </Text>
+      )}
+      {item.group === "judging" && row.judge && (
+        <Text fontSize="md">
+          <chakra.a href={ticketHref(row.judge)} textDecoration="underline">
+            Open the judge
+          </chakra.a>
+        </Text>
+      )}
+      {item.group === "waiting" && row.waiting_on && row.waiting_on.length > 0 && (
+        <Text fontSize="md" color="text.muted">
+          Waits for {row.waiting_on.join(", ")}
+        </Text>
+      )}
+      {item.group !== "asking" && <OpenFollowUp address={row.address} />}
+    </>
+  )
+}
+
+function Detail({ item, now }: { item: Item; now: number }) {
+  const chip = chipOf(item)
+  const title = (item.group === "results" ? item.result : item.row).title
+  return (
+    <Box
+      data-mock-part="detail"
+      position="sticky"
+      top="4"
+      alignSelf="flex-start"
+      flex="1"
+      minW="0"
+      display="flex"
+      flexDirection="column"
+      gap="3"
+      p="4"
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="box"
+    >
+      <Box display="flex" alignItems="center" gap="2" flexWrap="wrap">
+        <Tag tone={chip.tone}>{chip.label}</Tag>
+        <Text fontSize="sm" color="text.muted">
+          {metaLine(item, now)}
+        </Text>
+      </Box>
+      <Text fontFamily="condensed" fontWeight="600" fontSize="title">
+        {title}
+      </Text>
+      <Links item={item} />
+    </Box>
+  )
+}
+
+export function FollowUpsPage({ fetchList = fetchFollowUps }: { fetchList?: FetchFollowUps }) {
+  const conn = useConnectionContext()
+  const wide = useWide()
+  // Read for its tick, which moves the times on.
+  useConnectionState(conn)
+  const [params, setParams] = useSearchParams()
+  const query = new URLSearchParams(
+    [...params].filter(([key]) => QUERY_KEYS.includes(key)),
+  ).toString()
+  // The result count "Show 50 more" asked for; it outlives a refetch that overtakes that request.
+  const asked = useRef({ query, results: 0 })
+  const { data, failed, source, retry } = useFetched(
+    "follow-ups",
+    // Runs after render, so `data` is what is on screen, the cached copy included.
+    (): Promise<FollowUpList> => {
+      if (asked.current.query !== query) asked.current = { query, results: 0 }
+      const onScreen = data?.results.length ?? 0
+      return fetchList(Math.max(FollowUpDefaultLimit, asked.current.results, onScreen), query)
+    },
+    conn,
+    { id: query },
+  )
+  const groups = data ? groupsOf(data) : []
+  const items = groups.flatMap((g) => g.items)
+  useFetchedReady({ failed, source }, items.length === 0)
+  // The header and the filter options keep the last answer while the next query loads.
+  const [answer, setAnswer] = useState(data)
+  if (data && data !== answer) setAnswer(data)
+  const now = Date.now()
+
+  const showMore = () => {
+    asked.current = { query, results: (data?.results.length ?? 0) + FollowUpDefaultLimit }
+    retry()
+  }
+  const replaceParam = (key: string, values: string[]) => {
+    const next = new URLSearchParams(params)
+    next.delete(key)
+    for (const value of values) if (value) next.append(key, value)
+    next.delete(SELECTED)
+    setParams(next, { replace: true })
+  }
+  const select = (address: string) => {
+    const next = new URLSearchParams(params)
+    next.set(SELECTED, address)
+    setParams(next, { replace: true })
+  }
+  const named = params.get(SELECTED)
+  const selected = items.find((i) => itemAddress(i) === named) ?? items[0]
+
+  return (
+    <DetailPage title={{ kind: "Follow-ups" }}>
+      <Box data-mock-part="header">
+        <PageHeader
+          title="Follow-ups"
+          icon={<PageIcon kind="followUps" />}
+          subtitle={answer && headerLine(answer)}
+        />
+      </Box>
+      <Box data-mock-part="filters" display="flex" alignItems="center" gap="4" mt="4">
+        <MultiFilter
+          name="Project"
+          plural="projects"
+          options={answer?.projects ?? []}
+          selected={params.getAll("project")}
+          onChange={(next) => replaceParam("project", next)}
+        />
+      </Box>
+      {failed ? (
+        <Box mt="6" display="flex" alignItems="center" gap="3">
+          <Text color="text.muted">Could not load the follow-ups</Text>
+          <Button emphasis="ghost" onClick={retry}>
+            Retry
+          </Button>
+        </Box>
+      ) : !data ? (
+        <FullScreenLoader label="Loading follow-ups" />
+      ) : !selected ? (
+        <Box data-mock-part="empty">
+          <EmptyState title="No follow-ups yet.">
+            A judge starts as soon as someone files one.
+          </EmptyState>
+        </Box>
+      ) : (
+        <Box display="flex" flexDirection={wide ? "row" : "column"} gap="5" mt="6" pb="20">
+          <Box
+            data-mock-part="list"
+            flex={wide ? "0 0 360px" : undefined}
+            w={wide ? "360px" : "full"}
+            display="flex"
+            flexDirection="column"
+            gap="3"
+          >
+            {groups.map((g) => (
+              <Box key={g.key} as="section" aria-label={g.label}>
+                <Box mb="1">
+                  <Tag tone={g.tone}>{`${g.label} ${g.items.length}`}</Tag>
+                </Box>
+                {g.items.map((item) => (
+                  <Row
+                    key={itemAddress(item)}
+                    item={item}
+                    selected={item === selected}
+                    now={now}
+                    onSelect={() => select(itemAddress(item))}
+                  />
+                ))}
+                {g.key === "results" && data.results.length < data.result_total && (
+                  <Box display="flex" justifyContent="center" pt="2">
+                    <Button emphasis="secondary" onClick={showMore}>
+                      Show {FollowUpDefaultLimit} more
+                    </Button>
+                  </Box>
+                )}
+              </Box>
+            ))}
+          </Box>
+          <Detail item={selected} now={now} />
+        </Box>
+      )}
+    </DetailPage>
+  )
+}

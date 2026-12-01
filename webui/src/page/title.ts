@@ -2,7 +2,15 @@
 // An empty `name` renders as none.
 export type PageTitle =
   | {
-      kind: "Stats" | "Agents" | "Cleanup" | "Tips" | "Backlog" | "One-offs" | "Initiatives"
+      kind:
+        | "Stats"
+        | "Agents"
+        | "Cleanup"
+        | "Tips"
+        | "Backlog"
+        | "One-offs"
+        | "Follow-ups"
+        | "Initiatives"
       name?: never
     }
   | {

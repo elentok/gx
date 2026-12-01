@@ -14,6 +14,7 @@ export const ROUTE_NAMES: Record<string, string> = {
   "/cleanup": "cleanup",
   "/backlog": "backlog",
   "/one-offs": "one-offs",
+  "/follow-ups": "follow-ups",
   "/initiatives": "initiatives",
   "/initiatives/*": "initiative",
   "/schedules": "schedules",

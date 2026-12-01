@@ -27,6 +27,7 @@ import { ErrorCard } from "../ErrorBoundary"
 import { EpicCard } from "../epics/EpicCard"
 import { JumpRow } from "../nav/JumpMenu"
 import { Arc } from "../ui/arc/Arc"
+import { JudgeIcon } from "../ui/judge-icon/JudgeIcon"
 import { StatusIcon, STATUS_LABELS, type StatusKind } from "../ui/status-icon/StatusIcon"
 import { Badge } from "../ui/badge/Badge"
 import { Button } from "../ui/button/Button"
@@ -577,6 +578,7 @@ export const galleryEntries: GalleryEntry[] = [
       </Box>
     )),
   },
+  { name: "JudgeIcon", cases: perTone((tone) => <JudgeIcon tone={tone} />) },
   { name: "Badge", cases: perTone((tone) => <Badge tone={tone}>{tone}</Badge>) },
   {
     name: "ContextBadge",
