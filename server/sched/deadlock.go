@@ -1,6 +1,7 @@
 package sched
 
 import (
+	"slices"
 	"sync"
 
 	"github.com/elentok/gx/events"
@@ -88,6 +89,12 @@ func (s *Scheduler) CheckDeadlock(root queue.RootRef, projectDir string, e ticke
 	ev := runlog.Event{Type: string(events.Deadlocked), Kind: string(kind), Reason: reason}
 	if err := runlog.AppendEvent(projectDir, root.Epic, ev); err != nil {
 		s.Log.Warn("cannot record deadlock", "root", root, "err", err)
+	}
+	// A paused judge already had its retry, so a root held only by judges is a
+	// person's to clear.
+	notJudge := func(t tickets.Ticket) bool { return !isJudge(t) }
+	if kind == events.AllPaused && !slices.ContainsFunc(epics.PausedTickets(e), notJudge) {
+		return
 	}
 	s.Recovery.RecoverAsync(recovery.Failure{Address: root.String(), Type: events.Deadlocked, Kind: kind, Reason: reason})
 }

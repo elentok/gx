@@ -178,15 +178,20 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	}
 	mode := l.Landing.IterationModeFor(ticket, t)
 	if mode.Commitless && mode.ScratchDir == "" {
-		if mode.Ref, err = l.Host.CommitlessRef(ticket, t, repo, epics); err != nil {
-			return false, fmt.Errorf("base for %s: %w", ticketAddr, err)
-		}
+		mode.Ref, err = l.Host.CommitlessRef(ticket, t, repo, epics)
 		// A Judge's checkout is exactly the commit its follow-up saves, even if
 		// the branch moves meanwhile.
-		if isJudge(t) {
-			if mode.Ref, err = git.RevParse(repo, mode.Ref); err != nil {
-				return false, fmt.Errorf("base for %s: %w", ticketAddr, err)
+		if err == nil && isJudge(t) {
+			mode.Ref, err = git.RevParse(repo, mode.Ref)
+		}
+		if err != nil {
+			err = fmt.Errorf("base for %s: %w", ticketAddr, err)
+			if isJudge(t) {
+				// Before the reopen: the claim loop may take the ticket again at once.
+				l.Registry.DeleteStarted(ticketAddr, entry.StartedAt)
+				err = errors.Join(err, l.JudgeAttemptFailed(dir, ticket, t.Path, "launch failed: "+err.Error(), entry.Run))
 			}
+			return false, err
 		}
 	}
 	if mode.Feature {
@@ -217,7 +222,13 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		if kind == events.IterationError {
 			reason = markedIterationReason(err, reason)
 		}
-		if perr := l.Writer.Pause(dir, ticket, t.Path, kind, reason, entry.Run); perr != nil {
+		var perr error
+		if isJudge(t) {
+			perr = l.JudgeAttemptFailed(dir, ticket, t.Path, reason, entry.Run)
+		} else {
+			perr = l.Writer.Pause(dir, ticket, t.Path, kind, reason, entry.Run)
+		}
+		if perr != nil {
 			err = errors.Join(err, fmt.Errorf("pause: %w", perr))
 		}
 		l.Events.Publish(wire.EventIterationLaunchFailed, ticketAddr)
@@ -516,7 +527,8 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		return
 	}
 	var mismatch *supervise.ModelMismatchError
-	if errors.As(err, &mismatch) {
+	// A Judge files no model follow-up: a mismatch is one more failed attempt.
+	if errors.As(err, &mismatch) && !isJudge(one.Ticket) {
 		l.Writer.PauseModelMismatch(rc.one.ScratchDir, rc.one.Ticket.Path, addr, rc.run, mismatch)
 		return
 	}
@@ -524,6 +536,10 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 	// Best effort: a missing summary never blocks finishing or pauses the ticket.
 	if serr := srvrecovery.RecordGxSummary(one.ScratchDir, addr, one.Ticket.Path, deps.SessionHomes, wt.Path, run.Session.SessionID, time.Now()); serr != nil {
 		l.Log.Warn("write gx iteration summary", "ticket", ticketAddr, "err", serr)
+	}
+	if l.settleFailedJudge(rc, addr, err) {
+		keepRun = true
+		return
 	}
 	var out ralphloop.FinishOutcome
 	if err == nil {

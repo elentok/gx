@@ -29,6 +29,7 @@ import (
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 const judgeLabel = "epic-a-iter-01"
@@ -394,6 +395,7 @@ func TestJudgeLaunch_RefusesAnOldClaude(t *testing.T) {
 const (
 	turnEndedUnready = "launch failed: the judge's turn ended before gx_ready succeeded: its prompt was blocked or never ran"
 	exitedUnready    = "launch failed: the judge agent exited before its first model request"
+	noResult         = "the judge ended without a result"
 )
 
 // awaitJudgeRun waits until the judge has its prompt and a tracked run.
@@ -425,7 +427,7 @@ func TestJudgeStart_TurnEndingUnreadyFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)")
+			h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t))
 			awaitJudgeRun(t, h, fake, 1)
 			fake.SetState(judgeLabel, tc.state, "")
 			wantJudgePause(t, fake, store, tc.reason)
@@ -437,7 +439,7 @@ func TestJudgeStart_TurnEndingUnreadyFails(t *testing.T) {
 // while it never became ready.
 func TestJudgeStart_UnreadyJudgeIsNotNudged(t *testing.T) {
 	t.Parallel()
-	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", func(_ *runnerfake.Runner, c *server.Config) {
+	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t), func(_ *runnerfake.Runner, c *server.Config) {
 		c.StalledNudgeDelay = time.Millisecond
 	})
 	awaitJudgeRun(t, h, fake, 1)
@@ -462,7 +464,7 @@ func TestJudgeStart_SessionDyingUnreadyFails(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			_, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", func(fake *runnerfake.Runner, _ *server.Config) {
+			_, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t), func(fake *runnerfake.Runner, _ *server.Config) {
 				fake.DieAfterPrompt(judgeLabel, tc.err)
 			})
 			wantJudgePause(t, fake, store, exitedUnready+": "+tc.reason)
@@ -472,27 +474,27 @@ func TestJudgeStart_SessionDyingUnreadyFails(t *testing.T) {
 
 func TestJudgeStart_ExitDuringDeliveryFails(t *testing.T) {
 	t.Parallel()
-	_, _, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", func(fake *runnerfake.Runner, _ *server.Config) {
+	_, _, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t), func(fake *runnerfake.Runner, _ *server.Config) {
 		// Both StartAndPrompt attempts.
 		fake.FailNextPrompts(judgeLabel, 2, fmt.Errorf("%w: claude exited", agentrunner.ErrNotDelivered))
 	})
 	waitJudgeTicket(t, store, "claude exited")
 }
 
-func TestJudgeStart_ReadyJudgeDoesNotFail(t *testing.T) {
+func TestJudgeStart_ReadyJudgeIsNoFailedStart(t *testing.T) {
 	t.Parallel()
-	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)")
+	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t))
 	awaitJudgeRun(t, h, fake, 1)
 	markJudgeReady(t, h)
 	fake.Finish(judgeLabel)
-	servertest.WaitFor(t, 10*time.Second, "the run to settle", func() bool { return len(h.Server.Runs()) == 0 })
+	wantJudgePause(t, fake, store, noResult)
 	if body := readJudgeTicket(t, store); strings.Contains(body, "gx_ready") || strings.Contains(body, exitedUnready) {
 		t.Errorf("ticket = %s, want no failed start", body)
 	}
 }
 
-// Nothing marks a Codex judge ready, so a finished turn is a normal one.
-func TestJudgeStart_CodexFinishedTurnDoesNotFail(t *testing.T) {
+// Nothing marks a Codex judge ready, so a finished turn is no failed start.
+func TestJudgeStart_CodexFinishedTurnIsNoFailedStart(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
 		state    agentrunner.State
@@ -504,13 +506,13 @@ func TestJudgeStart_CodexFinishedTurnDoesNotFail(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, setup := withCodexLogin(t, true)
-			h, fake, store := queueJudge(t, "codex", "unknown", setup)
+			h, fake, store := queueJudge(t, "codex", "unknown", setup, spentRetry(t))
 			awaitJudgeRun(t, h, fake, 1)
 			if tc.answered {
 				writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
 			}
 			fake.SetState(judgeLabel, tc.state, "")
-			servertest.WaitFor(t, 10*time.Second, "the run to settle", func() bool { return len(h.Server.Runs()) == 0 })
+			wantJudgePause(t, fake, store, noResult)
 			if body := readJudgeTicket(t, store); strings.Contains(body, "launch failed") {
 				t.Errorf("ticket = %s, want no failed start", body)
 			}
@@ -531,7 +533,7 @@ func TestJudgeStart_CodexExit(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, setup := withCodexLogin(t, true)
-			h, fake, store := queueJudge(t, "codex", "unknown", setup)
+			h, fake, store := queueJudge(t, "codex", "unknown", setup, spentRetry(t))
 			awaitJudgeRun(t, h, fake, 1)
 			if tc.answered {
 				writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
@@ -564,7 +566,7 @@ func writeJudgeAnswer(t *testing.T, start agentrunner.StartOptions) {
 // Ready belongs to one session: a relaunch must earn it again.
 func TestJudgeStart_RelaunchClearsReady(t *testing.T) {
 	t.Parallel()
-	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)")
+	h, fake, store := queueJudge(t, "claude", "2.1.328 (Claude Code)", spentRetry(t))
 	awaitJudgeRun(t, h, fake, 1)
 	markJudgeReady(t, h)
 	fake.SetCallErr(judgeLabel, agentrunner.ErrHolderDead)
@@ -605,9 +607,22 @@ func waitJudgeTicket(t *testing.T, store, text string) {
 	})
 }
 
-// wantRefused waits for reason in the judge ticket and checks no agent started.
+// spentRetry is a setup that uses up the judge's retry before its first launch,
+// so that one failure pauses it.
+func spentRetry(t *testing.T) func(*runnerfake.Runner, *server.Config) {
+	return func(_ *runnerfake.Runner, c *server.Config) {
+		ev := ticketlog.LogEvent{Type: ticketlog.EventJudgeAttemptFailed, By: ticketlog.SourceGx}
+		if _, err := ticketlog.AppendLog(judgePath(c.TicketStore), ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// wantRefused waits for the judge to pause for reason and checks no agent
+// started.
 func wantRefused(t *testing.T, fake *runnerfake.Runner, store, reason string) {
 	t.Helper()
+	waitRetryExhausted(t, store)
 	waitJudgeTicket(t, store, reason)
 	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
 		t.Errorf("starts = %+v, want none", starts)
