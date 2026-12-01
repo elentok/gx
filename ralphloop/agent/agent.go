@@ -5,13 +5,16 @@ package agent
 
 import (
 	"cmp"
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -179,6 +182,73 @@ func AgentArgs(agent AgentKind, cwd, scratchDir, epicName, model, effort string,
 	}
 	// the runner launches claude from these args itself, so the editor mode goes in here.
 	return harness.MergeClaudeSettings(args)
+}
+
+// JudgeLaunch names what one Judge's launch is bound to. An empty Model or
+// Effort passes no flag.
+type JudgeLaunch struct {
+	Model, Effort string
+	// Exe is the gx executable that serves the Judge's tools.
+	Exe             string
+	Judge, FollowUp string
+	Socket          string
+}
+
+// judgeServer is the name of the MCP server that gives a Judge its gx tools.
+const judgeServer = "gx_judge"
+
+// JudgeArgs is the whole Claude argument list of a Judge: it reads its
+// checkout and calls its gx tools, and nothing else. It carries nothing of a
+// loop agent's, so launch it with agentrunner.StartOptions.OwnArgs.
+func JudgeArgs(l JudgeLaunch) []string {
+	// A map of strings and bools always marshals.
+	mcp, _ := json.Marshal(map[string]any{"mcpServers": map[string]any{judgeServer: map[string]any{
+		"type":    "stdio",
+		"command": l.Exe,
+		"args":    []string{"judge-mcp", "--judge", l.Judge, "--follow-up", l.FollowUp, "--socket", l.Socket},
+		// Without it claude defers the tools behind a search tool the Judge
+		// does not have.
+		"alwaysLoad": true,
+	}}})
+	var allowed []string
+	for _, tool := range []string{judges.ToolReadAssignment, judges.ToolSubmitResult, judges.ToolOpenTicket, judges.ToolGitHistory} {
+		allowed = append(allowed, "mcp__"+judgeServer+"__"+tool)
+	}
+	args := []string{
+		"--restricted", "--strict-mcp-config", "--disable-slash-commands",
+		"--tools", "Read,Grep,Glob",
+		"--mcp-config", string(mcp),
+		"--allowedTools", strings.Join(allowed, ","),
+		"--permission-mode", "dontAsk",
+	}
+	if l.Model != "" {
+		args = append(args, "--model", l.Model)
+	}
+	if l.Effort != "" {
+		args = append(args, "--effort", l.Effort)
+	}
+	// --disallowedTools takes a list, so it goes last. The empty --settings
+	// holds the merged settings' place ahead of it.
+	args = append(args, "--settings", "{}",
+		"--disallowedTools", strings.Join(denyOtherMCP(judgeServer), ","))
+	return harness.MergeClaudeSettings(args)
+}
+
+// denyOtherMCP is the deny rules that match every MCP tool except those of
+// server. A rule allows only a "*" wildcard, so they spell out "differs from
+// the server's prefix at position i" for each character a tool name can hold.
+func denyOtherMCP(server string) []string {
+	const nameChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"
+	prefix := server + "__"
+	var rules []string
+	for i := range len(prefix) {
+		for _, c := range nameChars {
+			if byte(c) != prefix[i] {
+				rules = append(rules, "mcp__"+prefix[:i]+string(c)+"*")
+			}
+		}
+	}
+	return rules
 }
 
 // Tier names one of the three model/effort pairs configured per agent.

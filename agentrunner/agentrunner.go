@@ -62,6 +62,13 @@ type StartOptions struct {
 	// a sentence in its developer instructions. Claude gets its note through
 	// the prompt file in Args instead.
 	NoteFile string
+	// OwnArgs makes Args the whole claude argument list: the runner adds no
+	// loop flag, no loop prompt and no --permission-mode, only what carries the
+	// session and the tools no gx agent may use.
+	OwnArgs bool
+	// UnsetEnv names variables the agent must not get, whichever env they come
+	// from.
+	UnsetEnv []string
 	// Mark, when set, is called as Start passes a named point of the launch
 	// (see the Mark* constants), so a caller can time the parts of the start.
 	Mark func(name string)

@@ -1,11 +1,14 @@
-package nativerunner
+package harness_test
 
 import (
 	"slices"
 	"testing"
+
+	"github.com/elentok/gx/harness"
 )
 
 func TestLaunchEnv_StripsNestedClaudeVarsAndDisablesAutoupdater(t *testing.T) {
+	t.Parallel()
 	base := []string{
 		"PATH=/bin",
 		"CLAUDECODE=1",
@@ -15,7 +18,7 @@ func TestLaunchEnv_StripsNestedClaudeVarsAndDisablesAutoupdater(t *testing.T) {
 		"CLAUDECODE_EXTRA=keep",
 	}
 	orig := slices.Clone(base)
-	got := LaunchEnv(base, []string{"FOO=bar"})
+	got := harness.LaunchEnv(base, []string{"FOO=bar"})
 	want := []string{
 		"PATH=/bin",
 		"CLAUDE_CONFIG_DIR=/cfg",

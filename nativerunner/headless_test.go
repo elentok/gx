@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/nativerunner/proctable"
 	"github.com/elentok/gx/proccap"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/tuiclaude"
 	"golang.org/x/sys/unix"
@@ -270,6 +271,59 @@ func envValue(env []string, name string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// A Judge's launch, on both runners: its own argument list and nothing of the
+// loop's, the launch env, and none of the removed variables.
+func TestOwnArgsLaunch_AddsNoLoopFlag(t *testing.T) {
+	h := newHarness(t)
+	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", "/plugins")
+	judge := agent.JudgeArgs(agent.JudgeLaunch{Exe: "/bin/gx"})
+	cache := []string{"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m"}
+	opts := agentrunner.StartOptions{
+		Label: "epic-07", Epic: "epic", Cwd: h.cwd, Args: judge,
+		Env:     append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, cache...),
+		OwnArgs: true, UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
+	}
+	s, err := h.runner.Start(opts)
+	if err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	t.Cleanup(func() { _ = h.runner.Stop(s) })
+	rec := h.launch(t)
+	pty, err := nativerunner.LaunchCommand(&nativerunner.Pty{}, opts, t.TempDir(), "sid")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The judge's list ends in its ban, which takes gx's ban in.
+	own := slices.Clone(judge)
+	own[len(own)-1] = agentrunner.ClaudeDisallowedTools + "," + own[len(own)-1]
+	want := append([]string{
+		"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+		"--session-id", s.SessionID,
+	}, own...)
+	if !slices.Equal(rec.Args, want) {
+		t.Errorf("headless args = %q\nwant %q", rec.Args, want)
+	}
+	// The pty folds the judge's --settings into the runner's, ahead of the rest.
+	at := slices.Index(own, "--settings")
+	if at < 0 || len(pty.Args) < 4 {
+		t.Fatalf("judge args = %q, pty args = %q", judge, pty.Args)
+	}
+	settings := pty.Args[3]
+	want = slices.Concat([]string{"--session-id", "sid", "--settings", settings}, own[:at], own[at+2:])
+	if !slices.Equal(pty.Args, want) {
+		t.Errorf("pty args = %q\nwant %q", pty.Args, want)
+	}
+	if !strings.Contains(settings, `"editorMode":"normal"`) || !strings.Contains(settings, "claude statusline --agent-dir") {
+		t.Errorf("pty settings = %s, want the editor mode and the statusline", settings)
+	}
+	for runner, env := range map[string][]string{"headless": rec.Env, "pty": pty.Env} {
+		if _, ok := envValue(env, "CLAUDE_CODE_PLUGIN_DIRS"); ok || !slices.Contains(env, cache[0]) || !slices.Contains(env, cache[1]) {
+			t.Errorf("%s env = %q, want both cache values and no plugin dirs", runner, env)
+		}
+	}
 }
 
 func TestHeadless_StartLaunchesDetachedClaude(t *testing.T) {

@@ -205,7 +205,9 @@ func ptyKind(opts agentrunner.StartOptions) agentrunner.Kind {
 	return opts.Kind
 }
 
-func ptyLaunchArgs(extra []string, dir string, allowDialogs bool) ([]string, error) {
+// ptyLaunchArgs puts the runner's flags ahead of extra. With ownArgs that is
+// only the settings: extra is otherwise the whole launch.
+func ptyLaunchArgs(extra []string, dir string, allowDialogs, ownArgs bool) ([]string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return nil, err
@@ -225,6 +227,9 @@ func ptyLaunchArgs(extra []string, dir string, allowDialogs bool) ([]string, err
 	})
 	if err != nil {
 		return nil, err
+	}
+	if ownArgs {
+		return append([]string{"--settings", string(settings)}, extra...), nil
 	}
 	args := append([]string{
 		"--permission-mode", "auto",

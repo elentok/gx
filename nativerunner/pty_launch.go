@@ -467,7 +467,7 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 	if kind == harness.Claude {
 		// Only claude takes the statusline settings; another harness's args
 		// come from the caller whole.
-		if args, err = ptyLaunchArgs(opts.Args, dir, l.allowDialogs); err != nil {
+		if args, err = ptyLaunchArgs(opts.Args, dir, l.allowDialogs, opts.OwnArgs); err != nil {
 			return harness.Command{}, err
 		}
 	}
@@ -485,6 +485,9 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 	} else {
 		launch = h.Launch(launchOpts)
 	}
+	// The harness builds the env from the server's, so removal comes after it.
+	// The holder gets this env and hands its own on to the agent.
+	launch.Env = withoutEnv(launch.Env, opts.UnsetEnv)
 	switch kind {
 	case harness.Claude:
 		if l.claude != "" {

@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 
 	"github.com/elentok/gx/agentrunner"
@@ -48,6 +50,15 @@ type Meta struct {
 // LaunchEnv is the claude harness's launch environment, which the headless
 // runner shares.
 var LaunchEnv = harness.LaunchEnv
+
+// withoutEnv drops every entry of env that sets one of names. It rewrites env
+// in place.
+func withoutEnv(env, names []string) []string {
+	return slices.DeleteFunc(env, func(kv string) bool {
+		name, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(names, name)
+	})
+}
 
 // StartDetached starts cmd in its own session so it outlives the server and
 // its pid leads a process group that can be signalled as a whole.

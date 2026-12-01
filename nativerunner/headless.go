@@ -242,10 +242,10 @@ func (h *Headless) spawn(opts agentrunner.StartOptions, sessionID string, f agen
 	if claude == "" {
 		claude = "claude"
 	}
-	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionID, opts.Args))
+	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionID, opts.Args, opts.OwnArgs))
 	cmd := exec.Command(name, args...)
 	cmd.Dir = opts.Cwd
-	cmd.Env = LaunchEnv(os.Environ(), opts.Env)
+	cmd.Env = withoutEnv(LaunchEnv(os.Environ(), opts.Env), opts.UnsetEnv)
 	cmd.Stdin = f.stdin
 	cmd.Stdout = f.out
 	cmd.Stderr = f.stderr
@@ -299,17 +299,24 @@ func lineBoundary(out *os.File) (int64, error) {
 	return end + int64(n), err
 }
 
-func launchArgs(sessionID string, extra []string) []string {
-	args := agentrunner.WithLoopDisallowedTools(append([]string{
+// launchArgs puts the flags that carry the stream-json session ahead of extra,
+// and the loop's flags too unless extra is the whole launch (ownArgs).
+func launchArgs(sessionID string, extra []string, ownArgs bool) []string {
+	args := []string{
 		"-p",
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",
 		"--verbose",
 		"--session-id", sessionID,
-		"--permission-mode", "auto",
-		"--permission-prompt-tool", "stdio",
-	}, extra...))
-	// Headless runs claude itself, so the harness never adds this ban.
+	}
+	// Headless runs claude itself, so the harness never adds its tool ban.
+	if ownArgs {
+		// No --permission-prompt-tool either: no person may be asked to allow a
+		// tool the launch does not.
+		return agentrunner.WithClaudeDisallowedTools(append(args, extra...))
+	}
+	args = append(args, "--permission-mode", "auto", "--permission-prompt-tool", "stdio")
+	args = agentrunner.WithLoopDisallowedTools(append(args, extra...))
 	return harness.WithGXSystemPrompt(agentrunner.WithClaudeDisallowedTools(args))
 }
 
