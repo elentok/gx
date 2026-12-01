@@ -65,6 +65,8 @@ func (h reclaimHost) ReportedFinished(ticketPath string) bool {
 	return sched.ReportedFinished(ticketPath)
 }
 
+func (h reclaimHost) FinishSavedJudge(a tickets.Address) error { return h.s.judges.FinishSaved(a) }
+
 func (h reclaimHost) WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string) {
 	h.s.launcher.WatchChat(runner, sess, address)
 }

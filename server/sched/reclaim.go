@@ -50,6 +50,8 @@ type ReclaimHost interface {
 	Continue(runner agentrunner.Runner, t runs.TrackedRun, root queue.RootRef, mode merge.IterationMode, one ralphloop.OneIteration, wt ralphloop.IterationWorktree, settleNow bool)
 	// ReportedFinished is whether the ticket file says its agent finished.
 	ReportedFinished(ticketPath string) bool
+	// FinishSavedJudge reports a Judge finished when its result is saved.
+	FinishSavedJudge(addr tickets.Address) error
 	// WatchChat is Launcher.WatchChat, for a reclaimed run that is not settled.
 	WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string)
 }
@@ -136,7 +138,8 @@ func (r *Reclaimer) pauseUnreclaimed(t runs.TrackedRun, cause error) {
 // live agent keeps running on the adopted session, a finished one merges as if
 // it had just finished, and one that died with the server down is settled by
 // settleGone, else pauses stuck with its dir kept. A live agent that was waiting
-// for an answer stays waiting and unsettled.
+// for an answer stays waiting and unsettled. A Judge the runner no longer knows
+// counts as died, and one whose result is saved merges as finished.
 func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) error {
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
 	if err != nil {
@@ -147,14 +150,28 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		return fmt.Errorf("%w: runner %s cannot reattach", errHandleMismatch, t.Runner)
 	}
 	session, verdict, err := re.Reattach(runs.IterationLabel(t.Address))
+	// A gone ticket reads as no Judge, which pauses it like any other.
+	parsed, parseErr := schema.ParseTicket(t.TicketPath)
+	judge := parseErr == nil && parsed.Type == schema.TypeJudge
+	if judge && errors.Is(err, agentrunner.ErrNotFound) {
+		verdict, err = nativerunner.VerdictDied, nil
+	}
 	if err != nil {
 		return fmt.Errorf("%w: reattach %s: %v", errHandleMismatch, t.Address, err)
 	}
-	if verdict == nativerunner.VerdictFinished && t.State == runs.Launching {
+	// A Judge's saved result settles it, whatever became of its agent.
+	finished := false
+	if judge {
+		if err := r.host.FinishSavedJudge(addr); err != nil {
+			return err
+		}
+		finished = r.host.ReportedFinished(t.TicketPath)
+	}
+	if !finished && verdict == nativerunner.VerdictFinished && t.State == runs.Launching {
 		// Never settle it: the agent may have finished without ever being prompted.
 		return r.stopLaunching(t, runner, session, "finished")
 	}
-	if verdict == nativerunner.VerdictDied {
+	if !finished && verdict == nativerunner.VerdictDied {
 		if settled, err := r.settleGone(t); err != nil || settled {
 			return err
 		}
@@ -302,13 +319,19 @@ func (r *Reclaimer) Resume(t runs.TrackedRun) (ralphloop.OneIteration, ralphloop
 // reopenEmptyClaim reopens the ticket of a gone agent that left nothing behind
 // (no commits past base, no edits), clearing its worktree and branch. It
 // reports false, touching nothing, when the iteration holds or may hold work.
+// A Judge's work is its saved result, so one with no report always reopens.
 func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 	one, wt, mode, err := r.ResolveRun(t)
 	if err != nil {
 		return false, err
 	}
-	empty, err := iterationEmpty(mode, wt, t.Repo, t.Base)
-	if err != nil || !empty {
+	reason := "agent gone, no commits, no edits"
+	if isJudge(one.Ticket) {
+		if r.host.ReportedFinished(t.TicketPath) {
+			return false, nil
+		}
+		reason = "judge agent gone"
+	} else if empty, err := iterationEmpty(mode, wt, t.Repo, t.Base); err != nil || !empty {
 		return false, err
 	}
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
@@ -329,7 +352,6 @@ func (r *Reclaimer) reopenEmptyClaim(t runs.TrackedRun) (bool, error) {
 	if err := mode.Discard(r.host.DefaultDeps(), one, wt); err != nil {
 		return false, err
 	}
-	const reason = "agent gone, no commits, no edits"
 	if err := ticketlog.StartOver(t.TicketPath, time.Now(), "reopened automatically after restart: "+reason, ""); err != nil {
 		return false, err
 	}

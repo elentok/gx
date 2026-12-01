@@ -1,6 +1,7 @@
 package judges
 
 import (
+	"errors"
 	"fmt"
 	"time"
 
@@ -48,8 +49,9 @@ func (j *Judges) IsReady(judge tickets.Address) (bool, error) {
 	return rec.Ready, err
 }
 
-// ClearReady forgets an earlier session's Ready, ahead of a new one.
-func (j *Judges) ClearReady(judge tickets.Address) error {
+// ClearSession forgets what an earlier session did, its Ready and the parts it
+// read, ahead of a new one. The assignment itself stays.
+func (j *Judges) ClearSession(judge tickets.Address) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	rec, ok, err := j.load(judge.String())
@@ -57,7 +59,32 @@ func (j *Judges) ClearReady(judge tickets.Address) error {
 		return err
 	}
 	rec.Ready = false
+	clear(rec.Read)
 	return j.save(rec)
+}
+
+// FinishSaved reports the Judge finished when its follow-up already holds its
+// result, as a stop can fall between the save and the report. Otherwise it does
+// nothing.
+func (j *Judges) FinishSaved(judge tickets.Address) error {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, ok, err := j.load(judge.String())
+	if err != nil || !ok || rec.FollowUp == "" {
+		return err
+	}
+	_, ticket, err := j.followUpTicket(rec)
+	var unresolved *tickets.AddressError
+	if errors.As(err, &unresolved) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if ticket.CurrentJudge != rec.Judge || ticket.JudgeResult == "" {
+		return nil
+	}
+	return j.reportFinished(rec.Judge)
 }
 
 // Submit saves the result of the Judge's own follow-up, once, and ends the Judge.

@@ -205,7 +205,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	var launchedAt time.Time // of the latest start, the one that yields the session
 	start := func() (agentrunner.Session, error) {
 		if isJudge(t) {
-			if err := l.Judges.ClearReady(ticket); err != nil {
+			if err := l.Judges.ClearSession(ticket); err != nil {
 				return agentrunner.Session{}, err
 			}
 		}

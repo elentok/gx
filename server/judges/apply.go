@@ -19,20 +19,11 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	var none wirejudges.Submit
 	notCurrent := none.Refuse(wirejudges.ReasonNotCurrent,
 		fmt.Sprintf("%s is not the current judge of %s", rec.Judge, rec.FollowUp))
-	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
-	if err != nil {
-		return none, err
-	}
-	loc, err := j.locate(followUp)
+	path, ticket, err := j.followUpTicket(rec)
 	var unresolved *tickets.AddressError
 	if errors.As(err, &unresolved) {
 		return notCurrent, nil
 	}
-	if err != nil {
-		return none, err
-	}
-	path := loc.FilePath()
-	ticket, err := schema.ParseTicket(path)
 	if err != nil {
 		return none, err
 	}
@@ -72,6 +63,23 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 		return notCurrent, nil
 	}
 	return none, nil
+}
+
+// followUpTicket reads the ticket now at the address of rec's follow-up. A gone
+// one is a *tickets.AddressError.
+func (j *Judges) followUpTicket(rec record) (string, schema.Ticket, error) {
+	var none schema.Ticket
+	followUp, err := tickets.ParseAddress(rec.FollowUp, tickets.AddressContext{})
+	if err != nil {
+		return "", none, err
+	}
+	loc, err := j.locate(followUp)
+	if err != nil {
+		return "", none, err
+	}
+	path := loc.FilePath()
+	ticket, err := schema.ParseTicket(path)
+	return path, ticket, err
 }
 
 // judgeFields is what a follow-up holds for result, or why it cannot hold it.
