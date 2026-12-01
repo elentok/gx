@@ -29,19 +29,22 @@ func judgeServer(mcpConfig string) *judgeplay.Server {
 	return &s
 }
 
-// judgeScripts is the judge config the launch prompt runs on, nil when this
-// prompt is not a scripted Judge's. Later prompts are plain ones.
-func (t *tui) judgeScripts() *judgeplay.Config {
+// judgeConfig is the worker config the launch prompt plays a Judge from, nil when
+// this prompt is not a scripted Judge's. Later prompts are plain ones.
+func judgeConfig(t *tui) *WorkerConfig {
 	if t.opts.prompt == "" || t.opts.judge == nil {
 		return nil
 	}
 	cfg, _ := LoadWorkerConfig(t.pid.Cwd)
-	return cfg.Judge
+	if cfg.Judge == nil {
+		return nil
+	}
+	return &cfg
 }
 
 // judgeTurn plays the Judge's script against the launch's MCP server, then ends
-// the turn.
-func (t *tui) judgeTurn(text string, cfg judgeplay.Config) error {
+// the turn, or the agent when the script says so.
+func judgeTurn(t *tui, text string, cfg WorkerConfig) error {
 	t.prompt = text
 	path, err := t.transcriptPath()
 	if err != nil {
@@ -56,8 +59,15 @@ func (t *tui) judgeTurn(text string, cfg judgeplay.Config) error {
 	}
 	server := *t.opts.judge
 	go func() {
-		if err := playJudge(cfg, server); err != nil {
+		behaviour, err := playJudge(cfg, server)
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "fakeclaude judge:", err)
+		}
+		if behaviour == judgeplay.BehaviourExit {
+			// Long enough for the launch proof to see the turn.
+			time.Sleep(stallTurnLength)
+			_ = SendControl(t.ctlPath, Control{Action: ActionExit, Code: 1})
+			return
 		}
 		time.Sleep(DesignTurnTime)
 		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
@@ -65,14 +75,18 @@ func (t *tui) judgeTurn(text string, cfg judgeplay.Config) error {
 	return nil
 }
 
-func playJudge(cfg judgeplay.Config, server judgeplay.Server) error {
-	play, err := judgeplay.Start(context.Background(), cfg, server)
+// playJudge plays one turn and returns the script's behaviour.
+func playJudge(cfg WorkerConfig, server judgeplay.Server) (string, error) {
+	play, err := judgeplay.Start(context.Background(), *cfg.Judge, server)
 	if err != nil {
-		return err
+		return "", err
 	}
-	err = play.Ready()
-	if err == nil {
-		err = play.Work()
+	behaviour := play.Behaviour()
+	if behaviour == "" {
+		err = play.Ready()
+		if err == nil {
+			err = play.Work(func() { WaitHold(cfg) })
+		}
 	}
-	return errors.Join(err, play.Close())
+	return behaviour, errors.Join(err, play.Close())
 }

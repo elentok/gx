@@ -68,8 +68,8 @@ func (t *tui) submit() error {
 	}
 	switch t.pid.Status {
 	case StatusIdle:
-		if cfg := t.judgeScripts(); cfg != nil {
-			return t.judgeTurn(text, *cfg)
+		if cfg := judgeConfig(t); cfg != nil {
+			return judgeTurn(t, text, *cfg)
 		}
 		if handled, err := t.skillPromptKnobs(text); handled || err != nil {
 			return err

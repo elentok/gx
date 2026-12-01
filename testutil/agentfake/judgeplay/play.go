@@ -21,14 +21,38 @@ type Config struct {
 
 // Script is one Judge's turn.
 type Script struct {
+	// Behaviour ends the turn before the Judge is ready; empty plays the script.
+	Behaviour string `json:"behaviour,omitempty"`
+	// Before are calls made before the assignment is read.
+	Before []Call `json:"before,omitempty"`
+	// Hold makes the play wait on the worker config's hold file before it submits.
+	Hold bool `json:"hold,omitempty"`
 	// Results are submit_result arguments, sent in order until one is accepted.
+	// None ends the turn with no submit.
 	Results []json.RawMessage `json:"results,omitempty"`
 	// Record is the absolute path every Event is appended to, one per line.
 	Record string `json:"record"`
 }
 
-// EventEnd names the last line of a play's record.
-const EventEnd = "end"
+// Call is one scripted tool call.
+type Call struct {
+	Tool string          `json:"tool"`
+	Args json.RawMessage `json:"args"`
+}
+
+const (
+	// BehaviourExit makes the agent exit before its first model request.
+	BehaviourExit = "exit"
+	// BehaviourNeverReady ends the turn with no gx_ready, as a blocked prompt does.
+	BehaviourNeverReady = "never-ready"
+)
+
+const (
+	// EventHold marks a play that started to wait on its hold.
+	EventHold = "hold"
+	// EventEnd names the last line of a play's record.
+	EventEnd = "end"
+)
 
 // Event is one recorded call. Name is the method, or the tool's name.
 type Event struct {
@@ -78,6 +102,9 @@ func (c Config) script(args []string) (Script, error) {
 	for _, flag := range []string{"--judge", "--follow-up"} {
 		if i := slices.Index(args, flag); i >= 0 && i+1 < len(args) {
 			if s, ok := c.Scripts[args[i+1]]; ok {
+				if !slices.Contains([]string{"", BehaviourExit, BehaviourNeverReady}, s.Behaviour) {
+					return Script{}, fmt.Errorf("judgeplay: unknown behaviour %q", s.Behaviour)
+				}
 				return s, nil
 			}
 		}
@@ -95,9 +122,19 @@ func (p *Play) Ready() error {
 	return err
 }
 
-// Work reads every part of the assignment, then submits the scripted results
-// until one is accepted.
-func (p *Play) Work() error {
+// Behaviour is the script's Behaviour. A play that has one must not get Ready or
+// Work.
+func (p *Play) Behaviour() string { return p.script.Behaviour }
+
+// Work makes the Before calls, reads every part of the assignment, calls hold if
+// the script holds, then submits the scripted results until one is accepted.
+func (p *Play) Work(hold func()) error {
+	// A refused look is only recorded: the script goes on.
+	for _, c := range p.script.Before {
+		if _, err := p.call(c.Tool, c.Args); err != nil {
+			return err
+		}
+	}
 	for part, parts := 1, 1; part <= parts; part++ {
 		res, err := p.call("read_assignment", json.RawMessage(fmt.Sprintf(`{"part":%d}`, part)))
 		if err != nil {
@@ -113,6 +150,12 @@ func (p *Play) Work() error {
 				return fmt.Errorf("read_assignment: heading %q: %w", heading, err)
 			}
 		}
+	}
+	if p.script.Hold {
+		if err := p.write(Event{Name: EventHold}); err != nil {
+			return err
+		}
+		hold()
 	}
 	for _, result := range p.script.Results {
 		res, err := p.call("submit_result", result)

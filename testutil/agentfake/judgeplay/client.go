@@ -12,8 +12,9 @@ import (
 	"time"
 )
 
-// playTimeout bounds a whole play, so a hung MCP server cannot hang a test.
-const playTimeout = time.Minute
+// requestTimeout bounds one request, so a hung MCP server cannot hang a test. It
+// is not a limit on the whole play, which a script's hold can stretch.
+const requestTimeout = time.Minute
 
 // Server is the stdio MCP server a Judge's launch names. Env entries are added
 // to the fake's own environment.
@@ -36,7 +37,7 @@ type client struct {
 }
 
 func dial(ctx context.Context, s Server) (*client, error) {
-	ctx, cancel := context.WithTimeout(ctx, playTimeout)
+	ctx, cancel := context.WithCancel(ctx)
 	cmd := exec.CommandContext(ctx, s.Command, s.Args...)
 	cmd.WaitDelay = time.Second
 	cmd.Env = append(os.Environ(), s.Env...)
@@ -63,6 +64,8 @@ func dial(ctx context.Context, s Server) (*client, error) {
 // request sends one request and returns the result of its reply.
 func (c *client) request(method string, params any) (json.RawMessage, error) {
 	c.id++
+	// Cancelling kills the server, which ends a blocked read.
+	defer time.AfterFunc(requestTimeout, c.cancel).Stop()
 	req := map[string]any{"jsonrpc": "2.0", "id": c.id, "method": method, "params": params}
 	if err := json.NewEncoder(c.in).Encode(req); err != nil {
 		return nil, c.broken(method, err)

@@ -67,8 +67,14 @@ The TUI fake plays a `judge` launch with no model when `.agentfake-worker.json` 
 prompt.
 
 - `judge.scripts` maps a judge or follow-up address to a `judgeplay.Script`.
-- The launch prompt starts the `gx_judge` server of `--mcp-config`, calls `gx_ready`, reads every
-  assignment part, then sends each of `results` to `submit_result` until one is accepted.
+- The launch prompt starts the `gx_judge` server of `--mcp-config`, calls `gx_ready`, makes the
+  `before` calls (`open_ticket`, `git_history`), reads every assignment part, then sends each of
+  `results` to `submit_result` until one is accepted. No `results` ends the turn with no submit.
+- `hold: true` records a `hold` line before the submits, then waits while the worker config's `hold`
+  file exists, bounded by `hold_timeout`.
+- `behaviour` stops after `tools/list`: `never-ready` ends the turn with no `gx_ready`, `exit` stays
+  busy for a moment, then exits with code 1. Both fail the launch.
+- A later prompt, such as a stall nudge, is a plain one.
 - `record` (absolute path) gets one `judgeplay.Event` per line; the last line of a play is `end`.
   An error goes to the fake's stderr, so read the holder screen when a play stops short.
 - The server under test is the test binary: `servertest.RunSessionProcesses` serves `judge-mcp`.

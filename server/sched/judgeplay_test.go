@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,23 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T) {
-	t.Parallel()
+const (
+	closeResult = `{"result":"close","evidence":"fake","closeReason":"obsolete"}`
+	fixedResult = `{"result":"close","evidence":"fixed","closeReason":"obsolete"}`
+)
+
+type scriptedJudge struct {
+	h       *servertest.Harness
+	store   string
+	records *judges.Judges
+	judge   tickets.Address
+	record  string
+}
+
+// playJudge queues a judge ticket that the TUI fake plays by script. worker adds
+// the settings of the fake that are not the Judge's own.
+func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerConfig) scriptedJudge {
+	t.Helper()
 	judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
 	followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "07"}
 	store, repo := t.TempDir(), testutil.TempRepo(t)
@@ -35,17 +51,13 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}}}`); err != nil {
 		t.Fatal(err)
 	}
-	record := filepath.Join(t.TempDir(), "judge.jsonl")
-	worker, err := json.Marshal(agentfake.WorkerConfig{Judge: &judgeplay.Config{Scripts: map[string]judgeplay.Script{
-		judge.String(): {
-			Record:  record,
-			Results: []json.RawMessage{json.RawMessage(`{"result":"close","evidence":"fake","closeReason":"obsolete"}`)},
-		},
-	}}})
+	script.Record = filepath.Join(t.TempDir(), "judge.jsonl")
+	worker.Judge = &judgeplay.Config{Scripts: map[string]judgeplay.Script{judge.String(): script}}
+	data, err := json.Marshal(worker)
 	if err != nil {
 		t.Fatal(err)
 	}
-	appendFile(t, filepath.Join(repo, agentfake.WorkerConfigFile), string(worker))
+	appendFile(t, filepath.Join(repo, agentfake.WorkerConfigFile), string(data))
 	testutil.CommitAll(t, repo, "script the fake judge")
 
 	h := servertest.StartWithStore(t, store, func(c *server.Config) {
@@ -61,34 +73,57 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 	if res, err := h.Client.Queue.Add(ctx, judge.String(), "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
+	return scriptedJudge{h: h, store: store, records: records, judge: judge, record: script.Record}
+}
 
+// waitEvent waits until the first play has recorded name, then returns the
+// events so far.
+func (s scriptedJudge) waitEvent(t *testing.T, name string) []judgeplay.Event {
+	t.Helper()
 	var events []judgeplay.Event
-	servertest.WaitState(t, 20*time.Second, "the end of the judge play", func() (bool, string) {
-		data, _ := os.ReadFile(record)
-		var done bool
-		events, done = playEvents(data)
-		return done, string(data) + "\nserver log:\n" + h.LogTail(20)
+	servertest.WaitState(t, 20*time.Second, "the "+name+" event of the judge play", func() (bool, string) {
+		data, _ := os.ReadFile(s.record)
+		events = playEvents(data)
+		return slices.ContainsFunc(events, func(e judgeplay.Event) bool { return e.Name == name }),
+			string(data) + "\nserver log:\n" + s.h.LogTail(20)
 	})
+	return events
+}
 
-	if ready, err := records.IsReady(judge); err != nil || !ready {
-		t.Errorf("IsReady = %v, %v; want true", ready, err)
+func (s scriptedJudge) waitTicket(t *testing.T, text string) {
+	t.Helper()
+	servertest.WaitState(t, 20*time.Second, "the reason in the judge ticket", func() (bool, string) {
+		body := readJudgeTicket(t, s.store)
+		return strings.Contains(body, text), body + "\nserver log:\n" + s.h.LogTail(20)
+	})
+}
+
+func (s scriptedJudge) wantReady(t *testing.T, want bool) {
+	t.Helper()
+	if ready, err := s.records.IsReady(s.judge); err != nil || ready != want {
+		t.Errorf("IsReady = %v, %v; want %v", ready, err, want)
 	}
-	if read, err := records.AllRead(judge); err != nil || !read {
+}
+
+func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T) {
+	t.Parallel()
+	s := playJudge(t, judgeplay.Script{Results: []json.RawMessage{json.RawMessage(closeResult)}}, agentfake.WorkerConfig{})
+	events := s.waitEvent(t, judgeplay.EventEnd)
+
+	s.wantReady(t, true)
+	if read, err := s.records.AllRead(s.judge); err != nil || !read {
 		t.Errorf("AllRead = %v, %v; want true", read, err)
 	}
 	var parts []string
-	var submits []judgeplay.Event
 	for _, e := range events {
-		switch e.Name {
-		case wirejudges.ToolReadAssignment:
-			if e.IsError {
-				t.Errorf("read_assignment %s: %s", e.Args, e.Reply)
-			}
-			heading, _, _ := strings.Cut(e.Reply, "\n")
-			parts = append(parts, heading)
-		case wirejudges.ToolSubmitResult:
-			submits = append(submits, e)
+		if e.Name != wirejudges.ToolReadAssignment {
+			continue
 		}
+		if e.IsError {
+			t.Errorf("read_assignment %s: %s", e.Args, e.Reply)
+		}
+		heading, _, _ := strings.Cut(e.Reply, "\n")
+		parts = append(parts, heading)
 	}
 	if len(parts) < 2 {
 		t.Errorf("read %d parts, want at least 2: %q", len(parts), parts)
@@ -98,26 +133,127 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 			t.Errorf("read %d = %q, want %q", i, heading, want)
 		}
 	}
-	if len(submits) != 1 || !submits[0].IsError || !strings.Contains(submits[0].Reply, "gx cannot save results yet") {
-		t.Errorf("submits = %+v, want one refused as not saveable", submits)
+	wantRefusals(t, events, closeResult)
+}
+
+func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
+	t.Parallel()
+	hold := filepath.Join(t.TempDir(), "hold")
+	appendFile(t, hold, "")
+	s := playJudge(t, judgeplay.Script{
+		Before: []judgeplay.Call{
+			{Tool: wirejudges.ToolOpenTicket, Args: json.RawMessage(`{"address":"proj:epic-a/99"}`)},
+			{Tool: wirejudges.ToolGitHistory, Args: json.RawMessage(`{"limit":1}`)},
+		},
+		Hold:    true,
+		Results: []json.RawMessage{json.RawMessage(closeResult), json.RawMessage(fixedResult)},
+	}, agentfake.WorkerConfig{Hold: hold, HoldTimeout: "30s"})
+
+	s.waitEvent(t, judgeplay.EventHold)
+	submitted := func() bool {
+		data, _ := os.ReadFile(s.record)
+		return slices.ContainsFunc(playEvents(data), func(e judgeplay.Event) bool {
+			return e.Name == wirejudges.ToolSubmitResult
+		})
+	}
+	// A play that does not wait submits at once.
+	if servertest.Poll(500*time.Millisecond, submitted) {
+		t.Fatal("submitted while the hold file exists")
+	}
+	if err := os.Remove(hold); err != nil {
+		t.Fatal(err)
+	}
+	events := s.waitEvent(t, judgeplay.EventEnd)
+
+	refusedLooks := map[string]string{
+		wirejudges.ToolOpenTicket: `does not list "proj:epic-a/99"`,
+		wirejudges.ToolGitHistory: "stores no commit",
+	}
+	var names []string
+	for _, e := range events {
+		// The number of parts is the assignment's business.
+		if len(names) == 0 || names[len(names)-1] != e.Name || e.Name != wirejudges.ToolReadAssignment {
+			names = append(names, e.Name)
+		}
+		// The server refuses both looks here, which shows that the arguments arrived
+		// and that a refusal does not stop the script.
+		if want, ok := refusedLooks[e.Name]; ok && (!e.IsError || !strings.Contains(e.Reply, want)) {
+			t.Errorf("%s %s = %q, want a refusal saying %q", e.Name, e.Args, e.Reply, want)
+		}
+	}
+	want := []string{
+		"initialize", "tools/list", "gx_ready",
+		wirejudges.ToolOpenTicket, wirejudges.ToolGitHistory, wirejudges.ToolReadAssignment,
+		judgeplay.EventHold, wirejudges.ToolSubmitResult, wirejudges.ToolSubmitResult, judgeplay.EventEnd,
+	}
+	if !slices.Equal(names, want) {
+		t.Errorf("events = %q, want %q", names, want)
+	}
+	wantRefusals(t, events, closeResult, fixedResult)
+}
+
+func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
+	t.Parallel()
+	s := playJudge(t, judgeplay.Script{}, agentfake.WorkerConfig{})
+	events := s.waitEvent(t, judgeplay.EventEnd)
+
+	s.wantReady(t, true)
+	wantRefusals(t, events)
+	if last := events[len(events)-2].Name; last != wirejudges.ToolReadAssignment {
+		t.Errorf("last call = %q, want %q", last, wirejudges.ToolReadAssignment)
 	}
 }
 
-// playEvents decodes the first play of a judge record, and reports whether it
-// has ended.
-func playEvents(data []byte) ([]judgeplay.Event, bool) {
+func TestJudgePlay_NeverReadyFailsTheLaunch(t *testing.T) {
+	t.Parallel()
+	s := playJudge(t, judgeplay.Script{
+		Behaviour: judgeplay.BehaviourNeverReady,
+		Results:   []json.RawMessage{json.RawMessage(closeResult)},
+	}, agentfake.WorkerConfig{})
+	events := s.waitEvent(t, judgeplay.EventEnd)
+	s.wantReady(t, false)
+	s.waitTicket(t, turnEndedUnready)
+
+	for _, e := range events {
+		if e.Name == "gx_ready" || e.Name == wirejudges.ToolReadAssignment || e.Name == wirejudges.ToolSubmitResult {
+			t.Errorf("recorded %s, want no call after the tools are listed", e.Name)
+		}
+	}
+}
+
+// wantRefusals checks that exactly results were submitted, in order, and each
+// was refused.
+func wantRefusals(t *testing.T, events []judgeplay.Event, results ...string) {
+	t.Helper()
+	var got []string
+	for _, e := range events {
+		if e.Name != wirejudges.ToolSubmitResult {
+			continue
+		}
+		got = append(got, string(e.Args))
+		if !e.IsError || !strings.Contains(e.Reply, "gx cannot save results yet") {
+			t.Errorf("submit %s = %q, want it refused as not saveable", e.Args, e.Reply)
+		}
+	}
+	if !slices.Equal(got, results) {
+		t.Errorf("submits = %q, want %q", got, results)
+	}
+}
+
+// playEvents decodes the first play of a judge record, up to its end.
+func playEvents(data []byte) []judgeplay.Event {
 	var events []judgeplay.Event
 	for line := range bytes.Lines(data) {
 		var e judgeplay.Event
 		if json.Unmarshal(line, &e) != nil {
 			break
 		}
-		if e.Name == judgeplay.EventEnd {
-			return events, true
-		}
 		events = append(events, e)
+		if e.Name == judgeplay.EventEnd {
+			break
+		}
 	}
-	return events, false
+	return events
 }
 
 // appendFile appends text to the file at path, creating it if needed.
