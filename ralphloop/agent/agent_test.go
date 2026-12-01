@@ -183,6 +183,46 @@ func TestResolveTier(t *testing.T) {
 	})
 }
 
+func TestResolveJudge(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, global, project string
+		agent                 AgentKind
+		wantModel, wantEffort string
+	}{
+		{"claude default is the worker model", `{}`, `{}`, AgentClaude, "sonnet", "medium"},
+		{"codex default is the worker model", `{}`, `{}`, AgentCodex, "gpt-6.1-sol", "medium"},
+		{"follows a global worker model, not its effort",
+			`{"agents": {"claude": {"model": "g", "effort": "high"}}}`, `{}`, AgentClaude, "g", "medium"},
+		{"follows a project worker model",
+			`{"agents": {"claude": {"model": "g"}}}`, `{"agents": {"claude": {"model": "p"}}}`, AgentClaude, "p", "medium"},
+		{"a global judge model wins over a project worker model",
+			`{"agents": {"codex": {"judge": {"model": " j "}}}}`, `{"agents": {"codex": {"model": "p"}}}`, AgentCodex, "j", "medium"},
+		{"a project judge pair wins",
+			`{"agents": {"claude": {"judge": {"model": "j"}}}}`, `{"agents": {"claude": {"judge": {"model": "pj", "effort": "low"}}}}`, AgentClaude, "pj", "low"},
+		{"an explicit empty effort stays empty",
+			`{"agents": {"claude": {"judge": {"effort": ""}}}}`, `{}`, AgentClaude, "sonnet", ""},
+		{"an empty worker model gives no model",
+			`{"agents": {"claude": {"model": ""}}}`, `{}`, AgentClaude, "", "medium"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			global, err := config.Parse([]byte(tc.global))
+			if err != nil {
+				t.Fatal(err)
+			}
+			pf, err := config.ParseProjectFile([]byte(tc.project))
+			if err != nil {
+				t.Fatal(err)
+			}
+			model, effort := ResolveJudge(global.WithProject(pf).Agents, tc.agent)
+			if model != tc.wantModel || effort != tc.wantEffort {
+				t.Errorf("ResolveJudge = %q, %q; want %q, %q", model, effort, tc.wantModel, tc.wantEffort)
+			}
+		})
+	}
+}
+
 func TestAgentFor(t *testing.T) {
 	for name, want := range map[string]AgentKind{"codex": AgentCodex, "claude": AgentClaude, "": AgentClaude} {
 		if got := AgentFor(name); got != want {

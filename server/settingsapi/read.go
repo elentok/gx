@@ -143,6 +143,9 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 	if v, ok := config.DefaultValue(e.Key); ok {
 		out.Default, _ = json.Marshal(v)
 	}
+	if e.Tier == registry.TierJudge && e.Column == registry.ColumnModel {
+		out.Default = judgeModelDefault(e.Key, project, targetDoc, globalDoc)
+	}
 	if project {
 		out.GlobalKey, out.GlobalValue = globalValue(e, globalDoc)
 		if e.Override == registry.OverrideAdd {
@@ -154,6 +157,25 @@ func buildEntry(e registry.Entry, project bool, targetDoc, globalDoc []byte) ops
 		}
 	}
 	return out
+}
+
+// judgeModelDefault is the worker model an unset judge model resolves to. An
+// empty project worker model does not override the global one, but an empty
+// global one is a real "no flag" setting.
+func judgeModelDefault(judge registry.KeyPath, project bool, targetDoc, globalDoc []byte) json.RawMessage {
+	worker := registry.Key("agents", judge[1], "model")
+	if project {
+		var model string
+		if raw, ok := lookup(targetDoc, worker); ok && json.Unmarshal(raw, &model) == nil && model != "" {
+			return raw
+		}
+	}
+	if raw, ok := lookup(globalDoc, worker); ok {
+		return raw
+	}
+	v, _ := config.DefaultValue(worker)
+	raw, _ := json.Marshal(v)
+	return raw
 }
 
 // globalValue is the current effective value of the global key a project

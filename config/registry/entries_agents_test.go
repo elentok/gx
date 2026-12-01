@@ -39,7 +39,7 @@ func TestAgentsEntries(t *testing.T) {
 		{key: Key("ticket-store", "push-remote"), typ: TypeString, section: ts},
 	}
 	for _, agent := range []string{"claude", "codex"} {
-		for _, tier := range [][]string{nil, {"light"}, {"strongest"}} {
+		for _, tier := range [][]string{nil, {"light"}, {"strongest"}, {"judge"}} {
 			for _, knob := range []string{"model", "effort"} {
 				parts := append(append([]string{"agents", agent}, tier...), knob)
 				cases = append(cases, want{key: Key(parts...), typ: TypeString, section: SectionModels, projectOv: true})
@@ -49,7 +49,8 @@ func TestAgentsEntries(t *testing.T) {
 	// The Standard tier stands for the key without a tier prefix.
 	tiers := map[string]Tier{"agents.claude.model": TierStandard, "agents.claude.effort": TierStandard,
 		"agents.claude.light.model": TierLight, "agents.claude.strongest.effort": TierStrongest,
-		"agents.codex.model": TierStandard, "agents.codex.light.effort": TierLight, "agents.codex.strongest.model": TierStrongest}
+		"agents.codex.model": TierStandard, "agents.codex.light.effort": TierLight, "agents.codex.strongest.model": TierStrongest,
+		"agents.claude.judge.model": TierJudge, "agents.codex.judge.effort": TierJudge}
 	for k, tier := range tiers {
 		e, _ := r.Lookup(Key(strings.Split(k, ".")...))
 		col := ColumnModel

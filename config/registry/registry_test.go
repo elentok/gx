@@ -267,7 +267,7 @@ func TestPlacementPinsTable(t *testing.T) {
 	pin("Agents/Agents/Runner", "agent-runner", "runner-wait")
 	for _, a := range []string{"claude", "codex"} {
 		group := map[string]string{"claude": "Claude", "codex": "Codex"}[a]
-		for _, prefix := range []string{"", "light.", "strongest."} {
+		for _, prefix := range []string{"", "light.", "strongest.", "judge."} {
 			pin("Agents/Models/"+group, "agents."+a+"."+prefix+"model", "agents."+a+"."+prefix+"effort")
 		}
 	}

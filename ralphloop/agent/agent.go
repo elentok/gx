@@ -4,6 +4,7 @@
 package agent
 
 import (
+	"cmp"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -209,4 +210,14 @@ func ResolveTier(agents config.AgentsConfig, agent AgentKind, tier Tier) (model,
 		return ac.Strongest.Model, ac.Strongest.Effort
 	}
 	return ac.Model, ac.Effort
+}
+
+// ResolveJudge is ResolveTier for the judge. An unset judge model follows the
+// worker model, while the effort never follows the worker effort.
+func ResolveJudge(agents config.AgentsConfig, kind AgentKind) (model, effort string) {
+	ac := agents.Claude
+	if kind == AgentCodex {
+		ac = agents.Codex
+	}
+	return cmp.Or(ac.Judge.Model, ac.Model), ac.Judge.Effort
 }

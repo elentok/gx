@@ -19,6 +19,7 @@ const (
 	defaultCodexLightEffort      = "medium"
 	defaultCodexStrongestModel   = "gpt-6-astra"
 	defaultCodexStrongestEffort  = "high"
+	defaultJudgeEffort           = "medium"
 )
 
 // TierConfig is the model and effort of one tier. An empty field means
@@ -30,12 +31,14 @@ type TierConfig struct {
 
 // AgentConfig controls which models and effort levels a coding agent runs
 // under. Model and Effort are the worker tier; Light and Strongest are the
-// other two.
+// other two. Judge is not a tier a ticket can pick: its empty model means the
+// worker model, while its empty effort still means no flag.
 type AgentConfig struct {
 	Model     string     `json:"model"`
 	Effort    string     `json:"effort"`
 	Light     TierConfig `json:"light"`
 	Strongest TierConfig `json:"strongest"`
+	Judge     TierConfig `json:"judge"`
 }
 
 // AgentsConfig holds per-agent model/effort settings, keyed by agent name,
@@ -110,11 +113,13 @@ func DefaultAgentsConfig() AgentsConfig {
 			Model: defaultClaudeModel, Effort: defaultClaudeEffort,
 			Light:     TierConfig{Model: defaultClaudeLightModel},
 			Strongest: TierConfig{Model: defaultClaudeStrongestModel, Effort: defaultClaudeStrongestEffort},
+			Judge:     TierConfig{Effort: defaultJudgeEffort},
 		},
 		Codex: AgentConfig{
 			Model: defaultCodexModel, Effort: defaultCodexEffort,
 			Light:     TierConfig{Model: defaultCodexLightModel, Effort: defaultCodexLightEffort},
 			Strongest: TierConfig{Model: defaultCodexStrongestModel, Effort: defaultCodexStrongestEffort},
+			Judge:     TierConfig{Effort: defaultJudgeEffort},
 		},
 		LeaderKey:       []string{DefaultLeaderKey},
 		FocusSidebarKey: []string{DefaultFocusSidebarKey},

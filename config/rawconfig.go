@@ -144,4 +144,5 @@ type rawAgentConfig struct {
 	rawTierConfig
 	Light     *rawTierConfig `json:"light"`
 	Strongest *rawTierConfig `json:"strongest"`
+	Judge     *rawTierConfig `json:"judge"`
 }

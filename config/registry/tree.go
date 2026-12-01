@@ -60,6 +60,7 @@ const (
 	TierLight     Tier = "light"
 	TierStandard  Tier = "standard" // the key without a tier prefix
 	TierStrongest Tier = "strongest"
+	TierJudge     Tier = "judge"
 
 	ColumnModel  Column = "model"
 	ColumnEffort Column = "effort"

@@ -31,24 +31,31 @@ func agentsEntries() []Entry {
 	add(agents("Defaults"), Entry{Key: Key("agents", "default-harness"), Type: TypeEnum, Enum: HarnessChoices, ProjectOverridable: true,
 		Description: "The coding agent that new sessions start with."})
 	for _, agent := range []struct{ id, group string }{{"claude", "Claude"}, {"codex", "Codex"}} {
+		model := func(desc string) string {
+			return "The model " + agent.id + " uses for " + desc + ". Empty keeps the agent's own setting."
+		}
+		effort := func(desc string) string {
+			return "The effort level " + agent.id + " uses for " + desc + ". Empty keeps the agent's own setting."
+		}
 		tiers := []struct {
-			tier Tier
-			path []string
-			desc string
+			tier                  Tier
+			path                  []string
+			modelDesc, effortDesc string
 		}{
-			{TierStandard, nil, "the standard tier"},
-			{TierLight, []string{"light"}, "the light tier"},
-			{TierStrongest, []string{"strongest"}, "the strongest tier"},
+			{TierStandard, nil, model("the standard tier"), effort("the standard tier")},
+			{TierLight, []string{"light"}, model("the light tier"), effort("the light tier")},
+			{TierStrongest, []string{"strongest"}, model("the strongest tier"), effort("the strongest tier")},
+			{TierJudge, []string{"judge"},
+				"The model " + agent.id + " uses for the judge. Empty uses the worker model.",
+				effort("the judge")},
 		}
 		for _, t := range tiers {
 			base := append([]string{"agents", agent.id}, t.path...)
 			place := Place{CategoryAgents, SectionModels, agent.group}
 			add(place, Entry{Key: Key(append(base[:len(base):len(base)], "model")...), Type: TypeString, ProjectOverridable: true,
-				Tier: t.tier, Column: ColumnModel,
-				Description: "The model " + agent.id + " uses for " + t.desc + ". Empty keeps the agent's own setting."})
+				Tier: t.tier, Column: ColumnModel, Description: t.modelDesc})
 			add(place, Entry{Key: Key(append(base[:len(base):len(base)], "effort")...), Type: TypeString, ProjectOverridable: true,
-				Tier: t.tier, Column: ColumnEffort,
-				Description: "The effort level " + agent.id + " uses for " + t.desc + ". Empty keeps the agent's own setting."})
+				Tier: t.tier, Column: ColumnEffort, Description: t.effortDesc})
 		}
 	}
 	add(agents("Sessions"), Entry{Key: Key("agents", "restore-sessions-on-start"), Type: TypeBool,

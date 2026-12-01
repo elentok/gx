@@ -152,11 +152,13 @@ func TestDefaultAgentsConfig(t *testing.T) {
 			Model: "sonnet", Effort: "medium",
 			Light:     TierConfig{Model: "haiku"},
 			Strongest: TierConfig{Model: "opus", Effort: "high"},
+			Judge:     TierConfig{Effort: "medium"},
 		}},
 		"codex": {cfg.Codex, AgentConfig{
 			Model: "gpt-6.1-sol", Effort: "medium",
 			Light:     TierConfig{Model: "gpt-6-luna", Effort: "medium"},
 			Strongest: TierConfig{Model: "gpt-6-astra", Effort: "high"},
+			Judge:     TierConfig{Effort: "medium"},
 		}},
 	}
 	for name, c := range want {

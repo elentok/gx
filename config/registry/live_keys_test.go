@@ -33,6 +33,7 @@ agents.claude.model agents.claude.effort agents.claude.light.model agents.claude
 agents.claude.strongest.model agents.claude.strongest.effort
 agents.codex.model agents.codex.effort agents.codex.light.model agents.codex.light.effort
 agents.codex.strongest.model agents.codex.strongest.effort
+agents.claude.judge.model agents.claude.judge.effort agents.codex.judge.model agents.codex.judge.effort
 agents.restore-sessions-on-start agents.banners.enabled agents.sounds.enabled
 agents.sounds.done agents.sounds.attention agents.claude-args agents.fix-agent-remote-control
 evolve recovery.enabled recovery.disabled recovery.follow-ups recovery.notify-hold

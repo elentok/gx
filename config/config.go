@@ -553,6 +553,9 @@ func applyAgentConfig(cfg *AgentConfig, raw *rawAgentConfig) {
 	if raw.Strongest != nil {
 		applyTierConfig(&cfg.Strongest.Model, &cfg.Strongest.Effort, *raw.Strongest)
 	}
+	if raw.Judge != nil {
+		applyTierConfig(&cfg.Judge.Model, &cfg.Judge.Effort, *raw.Judge)
+	}
 }
 
 func applyTierConfig(model, effort *string, raw rawTierConfig) {

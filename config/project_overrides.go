@@ -120,6 +120,7 @@ func overlayAgent(base, over AgentConfig) AgentConfig {
 	base.Effort = firstNonEmpty(over.Effort, base.Effort)
 	base.Light = overlayTier(base.Light, over.Light)
 	base.Strongest = overlayTier(base.Strongest, over.Strongest)
+	base.Judge = overlayTier(base.Judge, over.Judge)
 	return base
 }
 

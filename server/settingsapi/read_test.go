@@ -200,6 +200,46 @@ func TestReadDistinguishesSetFromDefault(t *testing.T) {
 	}
 }
 
+func TestReadJudgeDefaultsFollowTheWorkerModel(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, global, project  string
+		target                 Target
+		harness, wantModel     string
+		wantGlobalValueOfJudge string
+	}{
+		{"global claude default", `{}`, `{}`, Target{}, "claude", `"sonnet"`, ""},
+		{"global codex default", `{}`, `{}`, Target{}, "codex", `"gpt-6.1-sol"`, ""},
+		{"global worker model", `{"agents": {"claude": {"model": "g"}}}`, `{}`, Target{}, "claude", `"g"`, ""},
+		{"project view follows the global worker model", `{"agents": {"claude": {"model": "g"}}}`, `{}`,
+			Target{Project: "proj"}, "claude", `"g"`, `""`},
+		{"project view follows the project worker model", `{"agents": {"claude": {"model": "g"}}}`,
+			`{"agents": {"claude": {"model": "p"}}}`, Target{Project: "proj"}, "claude", `"p"`, `""`},
+		{"an empty global worker model stays empty", `{"agents": {"claude": {"model": ""}}}`, `{}`,
+			Target{Project: "proj"}, "claude", `""`, `""`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			w, _ := readFixture(t, tc.global, tc.project)
+			resp, err := w.Read(tc.target, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			model := entryByKey(t, resp, "agents."+tc.harness+".judge.model")
+			if string(model.Default) != tc.wantModel {
+				t.Errorf("judge model default = %s, want %s", model.Default, tc.wantModel)
+			}
+			if string(model.GlobalValue) != tc.wantGlobalValueOfJudge {
+				t.Errorf("judge model global value = %s, want %s", model.GlobalValue, tc.wantGlobalValueOfJudge)
+			}
+			effort := entryByKey(t, resp, "agents."+tc.harness+".judge.effort")
+			if string(effort.Default) != `"medium"` {
+				t.Errorf("judge effort default = %s, want medium", effort.Default)
+			}
+		})
+	}
+}
+
 func TestReadProjectListsOnlyProjectKeys(t *testing.T) {
 	t.Parallel()
 	w, _ := readFixture(t, `{"execution-queue":{"max-agents":6},"disk-space":{"cleanup-command":["x"]}}`,

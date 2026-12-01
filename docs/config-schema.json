@@ -38,6 +38,22 @@
               "description": "The effort level claude uses for the standard tier. Empty keeps the agent's own setting.",
               "type": "string"
             },
+            "judge": {
+              "additionalProperties": false,
+              "properties": {
+                "effort": {
+                  "default": "medium",
+                  "description": "The effort level claude uses for the judge. Empty keeps the agent's own setting.",
+                  "type": "string"
+                },
+                "model": {
+                  "default": "",
+                  "description": "The model claude uses for the judge. Empty uses the worker model.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
             "light": {
               "additionalProperties": false,
               "properties": {
@@ -92,6 +108,22 @@
               "default": "medium",
               "description": "The effort level codex uses for the standard tier. Empty keeps the agent's own setting.",
               "type": "string"
+            },
+            "judge": {
+              "additionalProperties": false,
+              "properties": {
+                "effort": {
+                  "default": "medium",
+                  "description": "The effort level codex uses for the judge. Empty keeps the agent's own setting.",
+                  "type": "string"
+                },
+                "model": {
+                  "default": "",
+                  "description": "The model codex uses for the judge. Empty uses the worker model.",
+                  "type": "string"
+                }
+              },
+              "type": "object"
             },
             "light": {
               "additionalProperties": false,
