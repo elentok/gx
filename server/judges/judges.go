@@ -54,6 +54,8 @@ type record struct {
 	Read     []bool            `json:"read,omitempty"`
 	Listed   map[string]listed `json:"listed,omitempty"`
 	Ready    bool              `json:"ready,omitempty"`
+	// CodexHome is the Codex home of a Codex judge's latest launch.
+	CodexHome string `json:"codex_home,omitempty"`
 }
 
 // listed is where a ticket the assignment names was when it was built.

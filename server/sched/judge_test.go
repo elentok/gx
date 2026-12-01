@@ -2,7 +2,9 @@ package sched_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -11,10 +13,12 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/projects"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/skills"
@@ -30,10 +34,19 @@ const judgeLabel = "epic-a-iter-01"
 // runs on the fake runner before anything can start.
 func queueJudge(t *testing.T, agentName, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
 	t.Helper()
+	return queueJudges(t, []string{"01"}, agentName, version, setup...)
+}
+
+// queueJudges is queueJudge for the judge tickets ids of one epic.
+func queueJudges(t *testing.T, ids []string, agentName, version string, setup ...func(*runnerfake.Runner, *server.Config)) (*servertest.Harness, *runnerfake.Runner, string) {
+	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "judge", servertest.TicketOpts{Type: "judge"})
+	for _, id := range ids {
+		servertest.WriteTicketWith(t, store, "proj", "epic-a", id, "judge", servertest.TicketOpts{Type: "judge"})
+	}
 	if err := servertest.WriteProjectRepo(store, "proj", repo,
-		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}}}`); err != nil {
+		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}},`+
+			`"codex":{"judge":{"model":"codex-judge","effort":"medium"}}}`); err != nil {
 		t.Fatal(err)
 	}
 	fake := runnerfake.NewRunner()
@@ -43,15 +56,22 @@ func queueJudge(t *testing.T, agentName, version string, setup ...func(*runnerfa
 			s(fake, c)
 		}
 	})
-	judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
+	// Every record is written first: queuing one ticket lets the epic launch.
 	followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "07"}
-	if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(judge, followUp, ""); err != nil {
-		t.Fatal(err)
+	var addrs []tickets.Address
+	for _, id := range ids {
+		judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: id}
+		if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(judge, followUp, ""); err != nil {
+			t.Fatal(err)
+		}
+		addrs = append(addrs, judge)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if res, err := h.Client.Queue.Add(ctx, judge.String(), agentName); err != nil || res.Refused {
-		t.Fatalf("add: %+v, %v", res, err)
+	for _, judge := range addrs {
+		if res, err := h.Client.Queue.Add(ctx, judge.String(), agentName); err != nil || res.Refused {
+			t.Fatalf("add: %+v, %v", res, err)
+		}
 	}
 	return h, fake, store
 }
@@ -123,10 +143,148 @@ func TestJudgeLaunch_IsLockedDownAndKeptOnRelaunch(t *testing.T) {
 	fake.Finish(judgeLabel)
 }
 
-func TestJudgeLaunch_RefusesCodex(t *testing.T) {
+// withCodexLogin points the server at a Codex home of the person's, holding an
+// auth.json when loggedIn.
+func withCodexLogin(t *testing.T, loggedIn bool) (string, func(*runnerfake.Runner, *server.Config)) {
+	t.Helper()
+	login := t.TempDir()
+	if loggedIn {
+		if err := os.WriteFile(filepath.Join(login, "auth.json"), []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return login, func(_ *runnerfake.Runner, c *server.Config) {
+		servertest.WithEnv("CODEX_HOME=" + login)(c)
+	}
+}
+
+// wantCodexJudgeStart checks one start of judge against the whole launch and
+// returns the judge's own Codex home.
+func wantCodexJudgeStart(t *testing.T, h *servertest.Harness, judge, login string, got agentrunner.StartOptions) string {
+	t.Helper()
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	args, err := agent.CodexJudgeArgs(agent.JudgeLaunch{
+		Model: "codex-judge", Effort: "medium", Exe: exe,
+		Judge: judge, FollowUp: "proj:follow-ups/07",
+		Socket:   server.SocketPath(h.StateDir),
+		Checkout: got.Cwd, Env: harness.LaunchEnv(os.Environ(), got.Env),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Args, args) {
+		t.Errorf("args = %q, want %q", got.Args, args)
+	}
+	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CODEX_SQLITE_HOME"}) {
+		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the sqlite home", got.OwnArgs, got.UnsetEnv)
+	}
+	prompt, err := skills.JudgePrompt(60000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.PromptInArgs || got.Prompt != prompt {
+		t.Errorf("PromptInArgs = %v, Prompt = %q; want the judge prompt in the arguments", got.PromptInArgs, got.Prompt)
+	}
+	if got.TurnStartTimeout != 2*time.Minute {
+		t.Errorf("TurnStartTimeout = %v, want 2m", got.TurnStartTimeout)
+	}
+	if !slices.Contains(got.Env, projects.AgentEnv+"=codex") {
+		t.Errorf("env lacks the agent")
+	}
+	for _, unwanted := range agent.JudgeEnv() {
+		if slices.Contains(got.Env, unwanted) {
+			t.Errorf("env holds the claude entry %s", unwanted)
+		}
+	}
+	home := harness.LookupEnv(got.Env, "CODEX_HOME")
+	if !strings.HasPrefix(home, h.StateDir+string(filepath.Separator)) {
+		t.Fatalf("CODEX_HOME = %q, want a dir under the state dir %s", home, h.StateDir)
+	}
+	if info, err := os.Stat(home); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("home = %v, %v; want a 0700 dir", info, err)
+	}
+	for _, name := range []string{"auth.json", "auth.lock"} {
+		target, err := os.Readlink(filepath.Join(home, name))
+		if want := filepath.Join(login, name); err != nil || target != want {
+			t.Errorf("%s links to %q (%v), want %s", name, target, err, want)
+		}
+	}
+	return home
+}
+
+// savedCodexHome is the Codex home in the lasting record of the judge.
+func savedCodexHome(t *testing.T, h *servertest.Harness, judge string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(h.StateDir, "judges", url.QueryEscape(judge)+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rec struct {
+		CodexHome string `json:"codex_home"`
+	}
+	if err := json.Unmarshal(data, &rec); err != nil {
+		t.Fatal(err)
+	}
+	return rec.CodexHome
+}
+
+func TestJudgeLaunch_CodexGetsItsOwnHome(t *testing.T) {
 	t.Parallel()
-	_, fake, store := queueJudge(t, "codex", "2.1.328 (Claude Code)")
-	wantRefused(t, fake, store, "a Codex judge is not supported yet")
+	const first, second = "proj:epic-a/01", "proj:epic-a/02"
+	const secondLabel = "epic-a-iter-02"
+	login, setup := withCodexLogin(t, true)
+	h, fake, _ := queueJudges(t, []string{"01", "02"}, "codex", "unknown", setup)
+	// awaitRuns waits for both runs, the first judge on its start number starts.
+	awaitRuns := func(starts int) {
+		t.Helper()
+		servertest.WaitFor(t, 10*time.Second, "both judge runs", func() bool {
+			return len(fake.StartOptions(judgeLabel)) == starts && len(fake.Prompts(judgeLabel)) == 1 &&
+				len(fake.Prompts(secondLabel)) == 1 && len(h.Server.Runs()) == 2 &&
+				// A run is listed before its launch returns; the session comes with it.
+				!slices.ContainsFunc(h.Server.Runs(), func(r runs.Run) bool { return r.Session.Label == "" })
+		})
+	}
+	awaitRuns(1)
+	home := wantCodexJudgeStart(t, h, first, login, fake.StartOptions(judgeLabel)[0])
+	other := wantCodexJudgeStart(t, h, second, login, fake.StartOptions(secondLabel)[0])
+	if home == other {
+		t.Errorf("both judges got the home %q", home)
+	}
+	for _, run := range h.Server.Runs() {
+		want := map[string]string{first: home, second: other}[run.Address]
+		if run.CodexHome != want {
+			t.Errorf("run %s home = %q, want %q", run.Address, run.CodexHome, want)
+		}
+		if got := savedCodexHome(t, h, run.Address); got != want {
+			t.Errorf("record %s home = %q, want %q", run.Address, got, want)
+		}
+	}
+
+	fake.SetCallErr(judgeLabel, agentrunner.ErrHolderDead)
+	awaitRuns(2)
+	if again := wantCodexJudgeStart(t, h, first, login, fake.StartOptions(judgeLabel)[1]); again != home {
+		t.Errorf("relaunch home = %q, want %q", again, home)
+	}
+	markJudgeReady(t, h)
+	fake.Finish(judgeLabel)
+	fake.Finish(secondLabel)
+}
+
+func TestJudgeLaunch_RefusesCodexWithoutALoginFile(t *testing.T) {
+	t.Parallel()
+	_, setup := withCodexLogin(t, false)
+	_, fake, store := queueJudge(t, "codex", "unknown", setup)
+	const reason = "a keyring login is not visible in a judge's home"
+	servertest.WaitFor(t, 10*time.Second, "a start or the reason", func() bool {
+		return len(fake.StartOptions(judgeLabel)) > 0 || strings.Contains(readJudgeTicket(t, store), reason)
+	})
+	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
+		t.Fatalf("starts = %+v, want none", starts)
+	}
+	wantRefused(t, fake, store, reason)
 }
 
 func TestJudgeLaunch_RefusesAnOldClaude(t *testing.T) {

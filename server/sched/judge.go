@@ -26,8 +26,8 @@ const judgeMaxPartTokens = 60000
 // failed hook (onFailure); an older one would run a Judge without its tools.
 const judgeMinClaudeVersion = "2.1.328"
 
-// judgeTurnStartTimeout covers the time claude may wait for the Judge's tools
-// (see agent.JudgeEnv) before it starts the first turn.
+// judgeTurnStartTimeout covers the time an agent may wait for the Judge's tools
+// (for claude, see agent.JudgeEnv) before it starts the first turn.
 const judgeTurnStartTimeout = 120 * time.Second
 
 func isJudge(t tickets.Ticket) bool { return t.Type == string(schema.TypeJudge) }
@@ -76,13 +76,10 @@ func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitEr
 	return &startprompt.LaunchFailure{Kind: events.IterationError, Err: fmt.Errorf("launch failed: %w", why)}
 }
 
-// judgeSpec is a Judge's launch: locked-down arguments of its own and a fixed
-// prompt. It takes no loop flags, extra dirs or launch note, and never resumes.
-func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration, tabEnv []string) (agentrunner.StartOptions, string, error) {
+// judgeSpec is a Judge's launch in cwd: locked-down arguments of its own and a
+// fixed prompt. It takes no loop flags, extra dirs or launch note, and never resumes.
+func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration, cwd string, tabEnv []string) (agentrunner.StartOptions, string, error) {
 	var none agentrunner.StartOptions
-	if one.Agent == agent.AgentCodex {
-		return none, "", errors.New("a Codex judge is not supported yet")
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return none, "", fmt.Errorf("judge tools: %w", err)
@@ -95,20 +92,57 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 	if err != nil {
 		return none, "", err
 	}
-	env := append(agentEnv(tabEnv, one.Ticket, ticket, one.Agent), agent.JudgeEnv()...)
-	if err := l.checkJudgeClaude(harness.LaunchEnv(os.Environ(), env)); err != nil {
+	launch := agent.JudgeLaunch{
+		Model: one.Model, Effort: one.Effort, Exe: exe,
+		Judge: ticket.String(), FollowUp: followUp, Socket: l.Socket,
+	}
+	env := agentEnv(tabEnv, one.Ticket, ticket, one.Agent)
+	var spec agentrunner.StartOptions
+	if one.Agent == agent.AgentCodex {
+		spec, err = l.codexJudgeSpec(ticket, launch, cwd, env)
+	} else {
+		spec, err = l.claudeJudgeSpec(launch, env)
+	}
+	if err != nil {
 		return none, "", err
 	}
+	spec.OwnArgs, spec.PromptInArgs = true, true
+	spec.TurnStartTimeout = judgeTurnStartTimeout
+	return spec, prompt, nil
+}
+
+// claudeJudgeSpec is the part of a Judge's launch that is claude's own.
+func (l *Launcher) claudeJudgeSpec(launch agent.JudgeLaunch, env []string) (agentrunner.StartOptions, error) {
+	env = append(env, agent.JudgeEnv()...)
+	if err := l.checkJudgeClaude(harness.LaunchEnv(os.Environ(), env)); err != nil {
+		return agentrunner.StartOptions{}, err
+	}
 	return agentrunner.StartOptions{
-		Args: agent.JudgeArgs(agent.JudgeLaunch{
-			Model: one.Model, Effort: one.Effort, Exe: exe,
-			Judge: ticket.String(), FollowUp: followUp, Socket: l.Socket,
-		}),
-		Env: env,
+		Args: agent.JudgeArgs(launch),
+		Env:  env,
 		// A plugin would add tools to the locked-down session.
-		UnsetEnv:         []string{"CLAUDE_CODE_PLUGIN_DIRS"},
-		OwnArgs:          true,
-		TurnStartTimeout: judgeTurnStartTimeout,
-		PromptInArgs:     true,
-	}, prompt, nil
+		UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
+	}, nil
+}
+
+// codexJudgeSpec is the part of a Judge's launch that is Codex's own. Its Codex
+// home puts the person's hooks, MCP servers and threads out of reach.
+func (l *Launcher) codexJudgeSpec(ticket tickets.Address, launch agent.JudgeLaunch, cwd string, env []string) (agentrunner.StartOptions, error) {
+	var none agentrunner.StartOptions
+	personHome, err := l.Projects.CodexHome()
+	if err != nil {
+		return none, err
+	}
+	home, err := l.Judges.PrepareCodexHome(ticket, personHome)
+	if err != nil {
+		return none, err
+	}
+	env = append(env, "CODEX_HOME="+home)
+	launch.Checkout, launch.Env = cwd, harness.LaunchEnv(os.Environ(), env)
+	args, err := agent.CodexJudgeArgs(launch)
+	if err != nil {
+		return none, err
+	}
+	// An inherited sqlite home would lead back to the person's threads.
+	return agentrunner.StartOptions{Args: args, Env: env, UnsetEnv: []string{"CODEX_SQLITE_HOME"}}, nil
 }

@@ -37,6 +37,9 @@ type Run struct {
 	// resets; TrackedRun.StartedAt is the earlier claim. Zero for a run an older
 	// server recorded.
 	LaunchedAt time.Time `json:"launched_at,omitzero"`
+	// CodexHome is the Codex home gx made for this run's agent; empty means the
+	// person's own.
+	CodexHome string `json:"codex_home,omitempty"`
 }
 
 // PauseEvent is the run's agent context on its pause event: the pause drops the

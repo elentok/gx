@@ -189,7 +189,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	var prompt string
 	var err error
 	if isJudge(t) {
-		spec, prompt, err = l.judgeSpec(ticket, one, tabEnv)
+		spec, prompt, err = l.judgeSpec(ticket, one, cwd, tabEnv)
 	} else {
 		spec, prompt, err = l.loopSpec(deps, ticket, one, cwd, tabEnv)
 	}
@@ -299,6 +299,9 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		l.LogEvent(ticket, ev)
 	}
 	run := runs.Run{Address: ticket.String(), Agent: string(agentKind), Runner: deps.Runner.Name(), Session: session, Model: one.Model, Effort: one.Effort, LaunchedAt: launchedAt}
+	if isJudge(t) && agentKind == agent.AgentCodex {
+		run.CodexHome = l.Judges.CodexHome(ticket)
+	}
 	return run, nil
 }
 
