@@ -55,6 +55,8 @@ type Deps struct {
 	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
 	// Ratio is the work-to-plain-estimate ratio of a harness; nil is its start ratio.
 	Ratio func(harness string) float64
+	// FixBatch is the effective Fix batch limits of a project; nil is the defaults.
+	FixBatch func(project string) config.FixBatchConfig
 }
 
 // ratio is the ratio of the harness that judges project.

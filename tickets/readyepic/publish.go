@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
+	"github.com/elentok/gx/tickets/readybatch"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -39,7 +40,11 @@ type Request struct {
 	// Ratio turns a part's plain estimate into the ticket's window, once, here.
 	// Zero keeps the plain estimate.
 	Ratio float64
-	Parts []Part
+	// Cause is the older ready ticket the Judge named as having the same cause.
+	Cause string
+	// Limits are the effective Fix batch limits; zero joins nothing.
+	Limits readybatch.Limits
+	Parts  []Part
 }
 
 // IsSplitPart reports whether t is one of several tickets made from one
@@ -68,6 +73,12 @@ func Publish(req Request) (addresses []string, remove func(), err error) {
 	defer unlock()
 
 	epic := tickets.LoadEpicAt(epicPath)
+	if joined, restore, ok, err := join(req, epic); err != nil || ok {
+		if err != nil {
+			return nil, nil, err
+		}
+		return []string{joined}, restore, nil
+	}
 	first, err := ticketmove.NextTicketID(epic, "")
 	if err != nil {
 		return nil, nil, err

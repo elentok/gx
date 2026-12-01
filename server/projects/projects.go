@@ -282,6 +282,22 @@ func (p *Registry) AgentsConfig(project string) config.AgentsConfig {
 	return cfg.Agents
 }
 
+// FixBatchConfig is config fix-batch.* for project, with the project's
+// overrides on top. It is read at each join, so a change applies at once.
+func (p *Registry) FixBatchConfig(project string) config.FixBatchConfig {
+	def := config.DefaultFixBatchConfig()
+	set := p.settings.Load().FixBatch
+	// A snapshot built without the block holds zeros, which mean the defaults.
+	cfg := config.Config{FixBatch: config.FixBatchConfig{
+		MaxFollowUps:  cmp.Or(set.MaxFollowUps, def.MaxFollowUps),
+		MaxWorkTokens: cmp.Or(set.MaxWorkTokens, def.MaxWorkTokens),
+	}}
+	if pf, ok := p.cachedProjectFile(project); ok {
+		cfg = cfg.WithProject(pf)
+	}
+	return cfg.FixBatch
+}
+
 // readProjectFile is swapped in tests to count parses.
 var readProjectFile = config.ReadProjectFile
 

@@ -81,6 +81,8 @@ type Settings struct {
 	// means the config default.
 	WaitingSlotGrace  time.Duration
 	MaxReleasedAgents int
+	// FixBatch is config fix-batch.*, the limits of one Fix batch.
+	FixBatch config.FixBatchConfig
 	// StalledNudgeDelay is config execution-queue.stalled-nudge-delay; zero
 	// means the config default.
 	StalledNudgeDelay time.Duration
@@ -205,6 +207,7 @@ func FromConfig(cfg config.Config) Settings {
 		MaxJudges:           cfg.ExecutionQueue.MaxJudges,
 		WaitingSlotGrace:    cfg.ExecutionQueue.WaitingSlotGrace,
 		MaxReleasedAgents:   cfg.ExecutionQueue.MaxReleasedAgents,
+		FixBatch:            cfg.FixBatch,
 		StalledNudgeDelay:   cfg.ExecutionQueue.StalledNudgeDelay,
 		Chat: notify.ServerChatConfig{
 			TelegramBotToken: cfg.Notifications.Telegram.BotToken,

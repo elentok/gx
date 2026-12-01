@@ -3,12 +3,22 @@ package judges
 import (
 	"strings"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/followupclose"
+	"github.com/elentok/gx/tickets/readybatch"
 	"github.com/elentok/gx/tickets/readyepic"
 )
+
+func (j *Judges) fixBatch(project string) readybatch.Limits {
+	fb := config.DefaultFixBatchConfig()
+	if j.d.FixBatch != nil {
+		fb = j.d.FixBatch(project)
+	}
+	return readybatch.Limits{MaxFollowUps: fb.MaxFollowUps, MaxWork: fb.MaxWorkTokens}
+}
 
 // ready publishes the parts of a ready result as tickets in the project's open
 // Ready epic, then closes the follow-up at loc as promoted, saving its result in
@@ -37,6 +47,8 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 		},
 		Harness: j.d.Harness(from.Project),
 		Ratio:   ratio,
+		Cause:   result.SameCause,
+		Limits:  j.fixBatch(from.Project),
 		Parts:   parts,
 	})
 	if err != nil {
