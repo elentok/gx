@@ -108,10 +108,13 @@ type codexOptions struct {
 	// model is --model/-m and effort is `-c model_reasoning_effort=`; empty
 	// when the launch gave none.
 	model, effort string
+	// prompt is the positional argument; empty when the launch gave none.
+	prompt string
 }
 
-// parseCodexArgs accepts exactly the launch flags the Codex harness passes, so
-// a new flag fails a test instead of passing unseen.
+// parseCodexArgs accepts exactly the launch flags the Codex harness passes and
+// one prompt as the last argument, so a new flag fails a test instead of
+// passing unseen.
 func parseCodexArgs(args []string) (codexOptions, error) {
 	var opts codexOptions
 	if len(args) > 0 && args[0] == "resume" {
@@ -130,6 +133,8 @@ func parseCodexArgs(args []string) (codexOptions, error) {
 	for _, name := range []string{"approve-for-me", "dangerously-bypass-hook-trust", "no-daemon"} {
 		flags.Bool(name, false, "")
 	}
+	// --disable names a feature the fake does not have, once per feature.
+	flags.Func("disable", "", func(string) error { return nil })
 	flags.Func("c", "", func(setting string) error {
 		key, value, _ := strings.Cut(setting, "=")
 		if key == "model_reasoning_effort" {
@@ -160,9 +165,11 @@ func parseCodexArgs(args []string) (codexOptions, error) {
 	if conflict && flags.Lookup("approve-for-me").Value.String() == "true" {
 		return opts, errors.New("--sandbox and --ask-for-approval cannot be used with '--approve-for-me'")
 	}
-	if flags.NArg() > 0 {
-		return opts, fmt.Errorf("fakecodex: unexpected argument %q", flags.Arg(0))
+	// Parse stops at the prompt, so anything after it counts as an argument.
+	if flags.NArg() > 1 {
+		return opts, fmt.Errorf("fakecodex: unexpected argument %q", flags.Arg(1))
 	}
+	opts.prompt = flags.Arg(0)
 	return opts, nil
 }
 
@@ -258,6 +265,8 @@ func runCodex() (int, error) {
 		model:   opts.model,
 		effort:  opts.effort,
 		row:     row,
+
+		argPrompt: opts.prompt,
 	}
 	c.box.Marker = codexMarker
 	c.box.Hung = agentfake.HangThisLaunch(os.Getenv(agentfake.TUIHangLaunchesEnv))
@@ -290,6 +299,8 @@ type codexFake struct {
 	ctlPath string
 	// onKey, when set, takes the next key instead of the input box.
 	onKey func(key byte) error
+	// argPrompt is the positional argument, "" once it has been submitted.
+	argPrompt string
 	// resumeWork is a ticket whose first prompt ended in a rate-limit error; the
 	// next prompt does its work.
 	resumeWork *agentfake.PendingWork
@@ -459,7 +470,7 @@ func (c *codexFake) run(in io.Reader, ctl io.Reader) (int, error) {
 
 // showNext shows the first startup dialog still waiting, or, with none left,
 // the idle prompt: SessionStart and Ready come only after every dialog is
-// answered, as in Codex.
+// answered, as in Codex. A prompt argument is then submitted.
 func (c *codexFake) showNext() error {
 	if len(c.dialogs) > 0 {
 		fmt.Fprint(c.out, c.dialogs[0]+"\r\n")
@@ -470,7 +481,12 @@ func (c *codexFake) showNext() error {
 	}
 	c.report("idle")
 	c.box.Draw()
-	return nil
+	text := c.argPrompt
+	if text == "" {
+		return nil
+	}
+	c.argPrompt = ""
+	return c.submitLogged(text)
 }
 
 func (c *codexFake) exit() {

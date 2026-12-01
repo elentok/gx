@@ -9,6 +9,14 @@ list and env knobs of both fakes, see [fixture-knobs.md](fixture-knobs.md).
   `codexquestion.go`). Binary: `testutil/agentfake/cmd/fakecodex`.
 - Server rigs: `server/servertest/rigs/promptsession.go`.
 
+## Launch
+
+- A prompt as the last argument is submitted once the fake is idle, after any startup dialog, like a
+  typed one.
+- To make a launch exit before any turn with a reason on screen (as real Codex does when a
+  `required=true` MCP server fails), give its `--model` the `agentfake.ModelExitAtStart` behaviour in
+  the `agentfake.CommandsFileEnv` model list.
+
 ## Hook path
 
 The fake reads the `-c hooks.<Event>=[...]` launch args and runs each command with `sh -c` and a

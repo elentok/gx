@@ -69,9 +69,16 @@ func TestCodex_ModelBehaviours(t *testing.T) {
 	})
 
 	t.Run("exit at start", func(t *testing.T) {
-		p := startCodex(t, t.TempDir(), "gone-1", modelArgs("gone", "low")...)
+		home := t.TempDir()
+		p := startCodex(t, home, "gone-1", modelArgs("gone", "low")...)
 		if err := <-p.done; err == nil {
 			t.Fatal("want a non-zero exit")
+		}
+		if out := p.out.String(); !strings.Contains(out, `model "gone" exits at start`) {
+			t.Errorf("screen = %q, want the exit reason", out)
+		}
+		if files := rolloutFiles(t, home); len(files) != 0 {
+			t.Errorf("rollouts = %v, want no turn", files)
 		}
 	})
 
