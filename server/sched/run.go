@@ -123,6 +123,9 @@ func (l *Launcher) WaitLaunches() { l.launching.Wait() }
 // reclaim does for an empty claim after a restart. Its worktree and agent are
 // already gone.
 func (l *Launcher) handBackStopped(ticket tickets.Address, ticketPath string) {
+	if noLongerClaimedJudge(ticketPath) {
+		return
+	}
 	const reason = "server stopped during launch"
 	if err := ticketlog.StartOver(ticketPath, time.Now(), reason, ""); err != nil {
 		l.Log.Warn("hand back stopped launch", "ticket", ticket.String(), "err", err)
@@ -239,6 +242,12 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 	// A judge's first launch saves its Codex home, so the deps built before it
 	// read the person's.
 	deps = l.runDeps(deps.Runner, ticketAddr)
+	// A cancel during the launch found no agent to stop. One written after this
+	// check finds this agent.
+	if noLongerClaimedJudge(t.Path) {
+		l.takeDownJudge(runContext{deps, root, mode, one, wt, run, ticketAddr})
+		return false, nil
+	}
 	l.Registry.Replace(runs.TrackedRun{
 		Run: run, Root: root.String(), Repo: repo, Workspace: one.WorkspaceID, Base: wt.Base(), Cwd: wt.Path, TicketPath: t.Path, StartedAt: entry.StartedAt,
 		Judge: entry.Judge,

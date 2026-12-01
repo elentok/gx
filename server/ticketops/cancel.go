@@ -39,13 +39,25 @@ func (o *Ops) Cancel(req wire.QueueRequest) (wire.QueueResult, error) {
 		anyLive := func(agentrunner.Runner, agentrunner.Session) bool { return true }
 		// A cancelled one-off is over, so its run can't be left alive behind it.
 		stop := req.Stop || ref.Addr.Epic == queue.OneOffsEpic
+		// A Judge's run reads a dead agent on a claimed ticket as a failed
+		// attempt and reopens it, so its status goes first. It never forks. Without
+		// stop, SettleLive may still refuse, so nothing is written yet.
+		statusFirst := stop && ref.Ticket.Type == string(schema.TypeJudge)
+		if statusFirst {
+			if err := o.writeCancelled(ref, ref.Ticket, req.Source); err != nil {
+				return wire.QueueResult{}, err
+			}
+		}
 		if res, refused, err := o.SettleLive(addrs, stop, wire.ReasonTicketLive, anyLive); refused || err != nil {
 			return res, err
 		}
 		for _, t := range targets {
-			if err := o.markCancelled(ref, t, req.Source); err != nil {
-				return wire.QueueResult{}, err
+			if !statusFirst {
+				if err := o.writeCancelled(ref, t, req.Source); err != nil {
+					return wire.QueueResult{}, err
+				}
 			}
+			o.cleanupCancelled(ref, t)
 		}
 		if ref.Addr.Epic == queue.OneOffsEpic {
 			o.d.Index.Rescan()
@@ -70,9 +82,9 @@ func (o *Ops) CancelOneOffWeb(req wire.QueueRequest) (wire.QueueResult, error) {
 	return o.Cancel(req)
 }
 
-// markCancelled closes t's pause round and settles it as cancelled. Its live
-// agent is the caller's to stop.
-func (o *Ops) markCancelled(ref queue.TicketRef, t tickets.Ticket, source string) error {
+// writeCancelled closes t's pause round and settles it as cancelled. Its live
+// agent is the caller's to stop, and cleanupCancelled follows.
+func (o *Ops) writeCancelled(ref queue.TicketRef, t tickets.Ticket, source string) error {
 	if err := ticketlog.EndOpenRound(t.Path, source, ticketlog.HowCancel, "cancelled"); err != nil {
 		return fmt.Errorf("end pause round of %s: %w", ref.Address(t), err)
 	}
@@ -85,6 +97,11 @@ func (o *Ops) markCancelled(ref queue.TicketRef, t tickets.Ticket, source string
 	}); err != nil {
 		return fmt.Errorf("cancel %s: %w", ref.Address(t), err)
 	}
+	return nil
+}
+
+// cleanupCancelled removes a cancelled ticket's worktree and tells the watchers.
+func (o *Ops) cleanupCancelled(ref queue.TicketRef, t tickets.Ticket) {
 	// The branch stays: it holds the commits.
 	if ref.Repo != "" && o.awaitRunSettled(ref.Address(t)) {
 		// The epic merge removes leftovers later, so a failed removal must not stop the cancel.
@@ -93,7 +110,6 @@ func (o *Ops) markCancelled(ref queue.TicketRef, t tickets.Ticket, source string
 		}
 	}
 	o.d.Events.Publish(wire.EventTicketCancelled, ref.Address(t))
-	return nil
 }
 
 // awaitRunSettled waits for a stopped run to leave the registry: its finish
@@ -167,9 +183,10 @@ func (o *Ops) CancelInvestigateChild(ref queue.TicketRef, source string) error {
 		if _, _, err := o.SettleLive([]tickets.Address{addr}, true, wire.ReasonTicketLive, anyLive); err != nil {
 			return err
 		}
-		if err := o.markCancelled(ref, t, source); err != nil {
+		if err := o.writeCancelled(ref, t, source); err != nil {
 			return err
 		}
+		o.cleanupCancelled(ref, t)
 	}
 	return nil
 }

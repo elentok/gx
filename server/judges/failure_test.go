@@ -1,13 +1,20 @@
 package judges_test
 
 import (
+	"context"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 )
 
@@ -61,6 +68,55 @@ func TestFailure_IsReadFromTheCurrentJudge(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestFailure_ACancelledLiveJudgeStaysFailed(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	dir := t.TempDir()
+	hold, record := filepath.Join(dir, "hold"), filepath.Join(dir, "judge.jsonl")
+	if err := os.WriteFile(hold, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := serveJudging(t, store, agentfake.WorkerConfig{
+		Hold: hold, HoldTimeout: "30s",
+		Judge: &judgeplay.Config{Scripts: map[string]judgeplay.Script{
+			followUp("01").String(): {Hold: true, Record: record},
+		}},
+	})
+	write(t, store, tickets.FollowUpsEpic, "01", "slow-scan", servertest.TicketOpts{})
+	judgeAddr := waitJudges(t, h, 1)[0].Address
+	servertest.WaitFor(t, 20*time.Second, "the running judge", func() bool {
+		played, _ := os.ReadFile(record)
+		saved, _ := os.ReadFile(filepath.Join(h.StateDir, "runs.json"))
+		return strings.Contains(string(played), `"`+judgeplay.EventHold+`"`) &&
+			strings.Contains(string(saved), judgeAddr) && !strings.Contains(string(saved), `"launching"`)
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res, err := h.Client.Tickets.Cancel(ctx, judgeAddr, false)
+	if err != nil || res.Refused {
+		t.Fatalf("cancel = %+v, %v", res, err)
+	}
+
+	check := func(when string) {
+		h.Server.Rescan()
+		got := listJudges(t, h)
+		if len(got) != 1 || string(got[0].Status) != string(schema.StatusCancelled) {
+			t.Errorf("%s: judges = %+v, want one cancelled", when, got)
+		}
+		current := currentJudge(t, followUpPath(store, "01", "slow-scan"))
+		if current != judgeAddr {
+			t.Errorf("%s: current judge = %q, want %q", when, current, judgeAddr)
+		}
+		if reason, failed := failure(t, store, current); reason != "cancelled" || !failed {
+			t.Errorf("%s: failure = %q, %v; want cancelled", when, reason, failed)
+		}
+	}
+	check("after the cancel")
+	h.Restart(t)
+	check("after a restart")
 }
 
 func TestFailure_WithoutACurrentJudgeIsNotFailed(t *testing.T) {

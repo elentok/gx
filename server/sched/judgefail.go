@@ -19,9 +19,17 @@ var errJudgeRetrySpent = errors.New("the judge's retry is spent")
 // JudgeAttemptFailed handles a failed attempt of the Judge at addr, which no
 // longer has a run: the first reopens the ticket without telling anyone, and
 // the next pauses it. The ticket's log counts the attempts, so a server restart
-// does not give the retry back, while a repair pause does.
+// does not give the retry back, while a repair pause does. A ticket that is no
+// longer claimed is left alone: a person cancelled it meanwhile.
 func (l *Launcher) JudgeAttemptFailed(dir string, addr tickets.Address, ticketPath, reason string, run runs.Run) error {
-	_, err := ticketlog.AppendLogFrom(ticketPath, func(evs []ticketlog.LogEvent) (ticketlog.LogEvent, error) {
+	t, err := schema.ParseTicket(ticketPath)
+	if err != nil {
+		return err
+	}
+	if t.Status != schema.StatusClaimed {
+		return nil
+	}
+	_, err = ticketlog.AppendLogFrom(ticketPath, func(evs []ticketlog.LogEvent) (ticketlog.LogEvent, error) {
 		for _, ev := range slices.Backward(evs) {
 			if ev.Type == ticketlog.EventPauseRepair {
 				break
@@ -119,6 +127,13 @@ func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (take
 		l.Log.Warn("reopen budget-stopped judge", "ticket", rc.ticketAddr, "err", err)
 	}
 	return true
+}
+
+// noLongerClaimedJudge reports a Judge ticket that something else, such as a
+// person's cancel, has taken from its launch. An unreadable ticket does not.
+func noLongerClaimedJudge(ticketPath string) bool {
+	t, err := schema.ParseTicket(ticketPath)
+	return err == nil && t.Type == schema.TypeJudge && t.Status != schema.StatusClaimed
 }
 
 // takeDownJudge removes the agent, worktree and registry entry of a Judge's run.

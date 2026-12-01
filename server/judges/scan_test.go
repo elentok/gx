@@ -53,6 +53,16 @@ func currentJudge(t *testing.T, path string) string {
 // of the follow-ups.
 func startJudging(t *testing.T, store string, followUps ...tickets.Address) *servertest.Harness {
 	t.Helper()
+	scripts := map[string]judgeplay.Script{}
+	for _, f := range followUps {
+		scripts[f.String()] = judgeplay.Script{Record: filepath.Join(t.TempDir(), f.ID+".jsonl")}
+	}
+	return serveJudging(t, store, agentfake.WorkerConfig{Judge: &judgeplay.Config{Scripts: scripts}})
+}
+
+// serveJudging is startJudging with the whole config of the fake agent.
+func serveJudging(t *testing.T, store string, cfg agentfake.WorkerConfig) *servertest.Harness {
+	t.Helper()
 	repo := testutil.TempRepo(t)
 	if err := os.MkdirAll(filepath.Join(store, "proj"), 0o755); err != nil {
 		t.Fatal(err)
@@ -61,11 +71,7 @@ func startJudging(t *testing.T, store string, followUps ...tickets.Address) *ser
 		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}}}`); err != nil {
 		t.Fatal(err)
 	}
-	scripts := map[string]judgeplay.Script{}
-	for _, f := range followUps {
-		scripts[f.String()] = judgeplay.Script{Record: filepath.Join(t.TempDir(), f.ID+".jsonl")}
-	}
-	data, err := json.Marshal(agentfake.WorkerConfig{Judge: &judgeplay.Config{Scripts: scripts}})
+	data, err := json.Marshal(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
