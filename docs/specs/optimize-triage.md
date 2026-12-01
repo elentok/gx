@@ -146,7 +146,7 @@ no worse than today.
 
 ### What the judge receives and returns
 
-- The first prompt holds only gx's own fixed text: one shared ticket writing rules file and the short sizing guide. A test fails if that text holds a `$name` or `@path` mention, because Codex loads a skill from the first and Claude attaches a file for the second. Any later message that gx types into a judge is fixed text too.
+- The first prompt holds only gx's own fixed text: one shared ticket writing rules file, the short sizing guide and the instruction to call `read_assignment` and read every part. A test fails if that text holds a `$name` or `@path` mention, because Codex loads a skill from the first and Claude attaches a file for the second. Any later message that gx types into a judge is fixed text too.
 - The Judge reads its assignment through `read_assignment`, for Claude and Codex alike: the follow-up as filed, the Backlog names, and the titles of older open follow-ups, unbuilt tickets and open Backlog tickets. The titles include every follow-up inside a Fix batch. The Judge can open any of them. A new judge also gets the person's answer or note, or the "Reopen" note. Neither harness expands mentions in a tool result, so the text arrives unchanged.
 - gx splits the assignment into parts of at most 40,000 bytes. Each result says how many parts there are. Nothing is dropped.
 - gx launches a Codex judge with `tool_output_token_limit=10000`, so a server model list cannot cut a part and other tool results keep today's bundled limit.
@@ -409,6 +409,7 @@ Sample text in the mock differs from live text in two places. Batch titles follo
 - The 5-minute cache saves money at list price. The allowance saving is unproven, between zero and about 10%.
 - Claude's tool list also holds the built-in `EndConversation`, which cannot be removed.
 - Reading the assignment through a tool costs each judge at least one more model request, and one more per extra part. The cost is not measured.
+- One real run per harness (Claude at medium effort, Codex at low effort) called `read_assignment` first and read both parts whole, with a prompt that said to read every part. Recovery from a refused early submit was not seen on a real model. In the Codex run, an instruction in the person's note was not followed, with a prompt that never said to follow the note.
 - A person who types `$name` into a judge session loads that skill. A Codex upgrade could scan tool results too, so rerun the `channel` probe group of ticket 23 after one.
 - Not proven for a Codex judge: a real token refresh through the linked login (proven only against a fake token server), and the keyring case (read in Codex's code). A refuse hook that times out lets the call through.
 - At the first start after the upgrade, gx judges every open follow-up in every project. The `gx` project alone held 34 on November 30, about $13 (estimate).
