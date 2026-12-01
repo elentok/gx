@@ -11,6 +11,7 @@ branch `research/optimize-ticket-writing-run-script`.
 | --- | --- |
 | `bench.py` | CLI |
 | `drive.py` | Drives the headless sessions |
+| `cap.py` | Spending cap of a run |
 | `login.py` | Copies the login into the run home and deletes it |
 | `measure.py` | Time, tokens, cost, writer peak context |
 | `fetchcheck.py` | Flags runs that fetched the public project |
@@ -32,14 +33,14 @@ run day:
 python3 -I $B/bench.py run --harness claude|codex \
   --pipeline today|small-writers|spec-slicing \
   --spec better-code-review|back-fwd-nav|deliver-primitive \
-  --gx <pipeline gx> --lint-gx <today gx> --prices $P --paid-run-approved
+  --gx <pipeline gx> --lint-gx <today gx> --prices $P --paid-run-approved --max-cost-usd <dollars>
 ```
 
 - Other commands: `preflight` and `test` (the paid setup check) take `--harness --gx --prices`;
   `measure <results>`; `grade --spec S --out DIR <results>...` (the key is written beside the grader
   folder); `backup --verify`; `cleanup <run folder>`.
 - Results: `~/.local/share/gx-bench/optimize-ticket-writing/runs/<id>/`.
-- Exit codes: 0 good, 1 failed, 3 throw the run away.
+- Exit codes: 0 good, 1 failed, 3 throw the run away, 4 capped.
 - Fallback logins: `--claude-oauth-token-file`, `--codex-login`.
 
 ## Choices made here
@@ -120,3 +121,43 @@ run store, the sandbox blocked the live store. No fetch hits, no redacted files,
 - Check: in a fresh run folder per harness, the cwd file writes and another `/tmp` file is blocked.
   `gx agent model` returns `haiku`, `sonnet`, `opus` for Claude and `gpt-6-luna`, `gpt-6.2-sol`,
   `gpt-6-astra` for Codex. The 33 tests pass with both gx builds.
+
+## Spending cap (ticket 21)
+
+- A paid `run` needs `--max-cost-usd <dollars>`. A paid `test` without it gets a $1 cap. The cap
+  covers one run, not a series of runs.
+- The script uses the prices and counting of `measure.py` on every Claude and Codex transcript in the
+  run folder, subagents included. Codex writes `token_count` only after the response's tool call, so
+  the cap also counts the earlier `token_usage_record`. For Claude it takes the CLI's own count, known
+  at each turn end, when that is higher.
+- A separate thread checks every 15 s (`--cost-check-seconds`, at most 30). The script also checks
+  before each message it sends.
+- Over the cap, the script kills the run's processes, removes the login copy and collects the results.
+  The status is `capped`, the exit code is 4 and `run.json` has `cost_cap`. A run that ends over the
+  cap is `capped` too.
+- The script also stops a run, with status `failed`, when it cannot know the cost:
+  - a model has no price;
+  - transcripts stay unreadable, or hold a broken complete line, for two intervals;
+  - the agent's output shows a response that no transcript holds after `--cost-grace-seconds`
+    (default 180, at most 600). A transcript that holds other responses gets three times as long.
+- The script ignores a last line without a newline, because the agent is still writing it.
+- Overshoot is at most the calls in flight during one interval. These are the calls recorded since the
+  last check and the calls still running at the kill. The final cost can miss the running ones.
+
+Limits of the cap:
+
+- A response counts only once the agent writes it to a transcript. If a transcript stays missing, the
+  run spends uncounted money for the grace time.
+- A Claude call that no transcript records shows only in the CLI's count, so only at a turn end.
+- The cap misses an agent started inside the run that writes no transcript, or writes it elsewhere.
+- A process that left the run folder, and does not name it, can survive the kill.
+- The script ignores Ctrl-Z. `SIGSTOP` on the script stops the checks but not the agent. If the script
+  dies, the login watcher kills the run. If both die, nothing stops it.
+
+Verified without a paid run:
+
+- On both saved test runs the live cost equals the saved cost: $0.172974 for Claude and $0.195663 for
+  Codex. A replay of their transcripts line by line never went above it. Nobody has checked the cap on
+  a running paid session.
+- 57 tests pass with both gx builds, `v0.54.2-0.20261201081115-c93a5a21d4a7` and
+  `v0.54.2-0.20261201094254-9f8da3fa99d8`.

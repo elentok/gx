@@ -4,13 +4,14 @@
 Run: python3 -I tests/test_bench.py
 The end-to-end tests need macOS, the frozen set and GX_BENCH_GX=<gx binary>.
 """
-import base64, glob, json, os, shutil, signal, subprocess, sys, tempfile, time, unittest, uuid
+import base64, contextlib, glob, io, json, os, shutil, signal, subprocess, sys, tempfile, time, unittest, uuid
+from unittest import mock
 
 sys.dont_write_bytecode = True
 TESTS = os.path.dirname(os.path.abspath(__file__))
 HERE = os.path.dirname(TESTS)
 sys.path.insert(0, HERE)
-import backup, bench, drive, fetchcheck, grade, login, measure  # noqa: E402
+import backup, bench, cap, drive, fetchcheck, grade, login, measure  # noqa: E402
 
 ACCESS = 'fake-access-token-0123456789abcdef'
 REFRESH = 'fake-refresh-token-0123456789abcdef'
@@ -324,6 +325,194 @@ class MeasureTest(Temp):
         self.assertAlmostEqual(got['to_publish']['cost_usd'], (1500 + 150 + 300) / 1e6)
 
 
+class GuardTest(Temp):
+    """The cost cap against hand-written transcripts and stream logs."""
+
+    MAIN = 'run/home/.claude/projects/p/s.jsonl'
+    SUB = 'run/home/.claude/projects/p/s/subagents/agent-a.jsonl'
+    ROLLOUT = 'run/home/.codex/sessions/2026/rollout-x-th1.jsonl'
+
+    def guard(self, max_cost=100, interval=0.05, grace=0.2):
+        os.makedirs(self.at('logs'), exist_ok=True)
+        return cap.Guard(self.at('run'), self.at('logs'), measure.load_prices(PRICES), max_cost, interval, grace)
+
+    def response(self, mid, **kwargs):
+        return claude_record(mid, '2026-12-01T09:00:00Z', **kwargs)  # $10 unless output says else
+
+    def said(self, mid, session='s'):
+        return {'type': 'assistant', 'session_id': session,
+                'message': {'id': mid, 'model': 'claude-sonnet-5-5', 'usage': {'output_tokens': 1}}}
+
+    def twice(self, guard, wait):
+        guard.check()
+        time.sleep(wait)
+        guard.check()
+        return guard.stop
+
+    def test_counts_every_agent_and_each_message_once(self):
+        lines(self.at(self.MAIN), self.response('m'), self.response('m'))
+        lines(self.at(self.SUB), self.response('m'), self.response('w'))
+        guard = self.guard(max_cost=20)
+        guard.check()
+        self.assertEqual((guard.transcript_cost, guard.stop), (20, None))  # at the cap is not over it
+        lines(self.at(self.SUB), self.response('w'), self.response('x', output=1))
+        guard.check()
+        self.assertEqual(guard.stop[0], 'over')
+        self.assertIn('over the cap', guard.verify())
+
+    def test_a_deleted_transcript_stays_counted(self):
+        lines(self.at(self.MAIN), self.response('m'))
+        guard = self.guard()
+        guard.check()
+        os.unlink(self.at(self.MAIN))
+        guard.check()
+        self.assertEqual(guard.cost, 10)
+
+    def test_startup_and_a_half_written_line_are_not_failures(self):
+        guard = self.guard()
+        self.assertIsNone(self.twice(guard, 0.3))
+        lines(self.at('logs/session-01.jsonl'), {'type': 'system', 'subtype': 'init', 'session_id': 's'})
+        with open(self.at('logs/session-01.jsonl'), 'a') as fh:
+            fh.write('{"type": "assis')
+        write(self.at(self.MAIN), json.dumps(self.response('m')) + '\n{"type": "assistant", "mess')
+        self.assertIsNone(self.twice(guard, 0.3))
+        self.assertEqual(guard.result()['stop'], None)
+
+    def test_a_line_that_stays_broken_stops_the_run(self):
+        write(self.at(self.MAIN), 'not json\n')
+        guard = self.guard()
+        guard.check()
+        self.assertIsNone(guard.stop)
+        self.assertIn('not JSON', self.twice(guard, 0.15)[1])
+
+    def test_an_error_that_passes_is_not_a_failure_but_one_that_stays_is(self):
+        lines(self.at(self.SUB), self.response('w'))
+        write(self.at(self.SUB[:-6] + '.meta.json'), '{"descr')
+        guard = self.guard()
+        guard.check()
+        write(self.at(self.SUB[:-6] + '.meta.json'), '{}')
+        self.assertIsNone(self.twice(guard, 0.15))
+        write(self.at(self.SUB[:-6] + '.meta.json'), '{"descr')
+        self.assertEqual(self.twice(guard, 0.15)[0], 'unknown')
+
+    def test_a_model_without_a_price_stops_at_once(self):
+        lines(self.at(self.MAIN), self.response('m', model='claude-new-9'))
+        guard = self.guard()
+        guard.check()
+        self.assertEqual(guard.stop, ('unknown', 'no price for model(s) claude-new-9'))
+
+    def test_answers_that_no_transcript_holds_stop_the_run_after_the_grace(self):
+        lines(self.at('logs/session-01.jsonl'), self.said('m1'))
+        guard = self.guard()
+        guard.check()
+        self.assertIsNone(guard.stop)
+        self.assertEqual(self.twice(guard, 0.25)[0], 'unknown')
+
+    def test_a_late_message_gets_longer_than_a_missing_transcript(self):
+        lines(self.at('logs/session-01.jsonl'), self.said('m1'), self.said('m2'))
+        lines(self.at(self.MAIN), self.response('m1'))
+        guard = self.guard(grace=0.4)
+        self.assertIsNone(self.twice(guard, 0.5))
+        time.sleep(0.8)
+        guard.check()
+        self.assertIn('claude message m2', guard.stop[1])
+
+    def test_a_running_subagent_without_a_transcript_stops_the_run(self):
+        lines(self.at('logs/session-01.jsonl'),
+              {'type': 'system', 'subtype': 'task_started', 'task_type': 'local_agent', 'task_id': 'a'},
+              {'type': 'system', 'subtype': 'task_progress', 'task_id': 'a'})
+        self.assertIn('agent-a', self.twice(self.guard(), 0.25)[1])
+        lines(self.at(self.SUB), self.response('w'))
+        self.assertIsNone(self.twice(self.guard(), 0.25))
+
+    def test_the_last_look_fails_on_a_missing_transcript_only(self):
+        lines(self.at('logs/session-01.jsonl'), self.said('m1'), self.said('cut'))
+        lines(self.at(self.MAIN), self.response('m1'))
+        got = self.guard().result()
+        self.assertEqual((got['stop'], got['unmatched']), (None, ['claude message cut']))
+        os.unlink(self.at(self.MAIN))
+        self.assertEqual(self.guard().result()['stop'], 'unknown')
+
+    def test_the_clis_own_count_is_a_floor(self):
+        result = lambda session, usd: {'type': 'result', 'session_id': session, 'total_cost_usd': usd}
+        lines(self.at('logs/session-01.jsonl'), result('s', 1), result('s', 3))
+        lines(self.at('logs/session-02.jsonl'), result('t', 4))
+        lines(self.at(self.MAIN), self.response('m', output=1))
+        lines(self.at('run/home/.claude/projects/p/t.jsonl'), self.response('n', output=1))
+        guard = self.guard(max_cost=6)
+        guard.check()
+        self.assertEqual((guard.cli_cost, guard.stop[0]), (7, 'over'))
+
+    def codex_lines(self, *records):
+        lines(self.at(self.ROLLOUT), {'type': 'session_meta', 'payload': {'id': 'th1', 'source': 'exec'}},
+              {'type': 'turn_context', 'payload': {'model': 'gpt-6.2-sol'}}, *records)
+
+    def test_codex_counts_a_usage_record_once_before_and_after_its_reading(self):
+        usage = {'input_tokens': 0, 'output_tokens': 100_000, 'total_tokens': 100_000}
+        record = {'type': 'token_usage_record', 'payload': {'usage': usage}}
+        reading = {'type': 'event_msg', 'payload': {
+            'type': 'token_count', 'info': {'total_token_usage': usage, 'last_token_usage': usage}}}
+        for written in ((record,), (record, reading)):
+            self.codex_lines(*written)
+            guard = self.guard()
+            guard.check()
+            self.assertAlmostEqual(guard.transcript_cost, 1.0)
+
+    def test_codex_turns_and_subagents_need_their_rollouts(self):
+        lines(self.at('logs/session-01.jsonl'), {'type': 'thread.started', 'thread_id': 'th1'},
+              {'type': 'turn.started'}, {'type': 'item.completed', 'item': {'type': 'agent_message'}})
+        self.assertIn('thread th1 turn 1', self.twice(self.guard(), 0.25)[1])
+        spawned = {'type': 'event_msg', 'payload': {'type': 'item_completed', 'item': {
+            'type': 'SubAgentActivity', 'kind': 'started', 'agent_thread_id': 'th2'}}}
+        usage = {'type': 'token_usage_record', 'payload': {'usage': {'output_tokens': 1}}}
+        self.codex_lines(usage)
+        self.assertIsNone(self.twice(self.guard(), 0.25))
+        self.codex_lines(usage, spawned)
+        self.assertIn('codex subagent th2', self.twice(self.guard(), 0.25)[1])
+
+    def test_codex_errors_without_a_response_expect_nothing(self):
+        lines(self.at('logs/session-01.jsonl'), {'type': 'thread.started', 'thread_id': 'th1'},
+              {'type': 'turn.started'}, {'type': 'item.completed', 'item': {'type': 'error'}},
+              {'type': 'turn.failed'})
+        self.assertIsNone(self.twice(self.guard(), 0.25))
+
+    def test_a_watch_that_is_not_running_stops_the_run(self):
+        self.assertIn('not running', self.guard().verify())
+
+    def test_the_watch_kills_the_run_while_nobody_asks(self):
+        os.makedirs(self.at('run'))
+        child = subprocess.Popen(['/bin/sleep', '600'], cwd=self.at('run'), start_new_session=True)
+        self.addCleanup(child.kill)
+        guard = self.guard(max_cost=1)
+        guard.start()
+        self.addCleanup(guard.close)
+        lines(self.at(self.MAIN), self.response('m'))
+        self.assertEqual(child.wait(timeout=30), -signal.SIGKILL)
+
+
+class CapArgumentTest(unittest.TestCase):
+    def test_the_cap_is_a_positive_number(self):
+        base = ['run', '--harness', 'claude', '--gx', 'g', '--prices', 'p', '--spec', 'back-fwd-nav',
+                '--pipeline', 'today']
+        self.assertEqual(bench.parser().parse_args(base + ['--max-cost-usd', '2.5']).max_cost_usd, 2.5)
+        for bad in (['--max-cost-usd', '0'], ['--max-cost-usd', '-1'], ['--max-cost-usd', 'nan'],
+                    ['--max-cost-usd', 'inf'], ['--max-cost-usd', 'x'], ['--cost-check-seconds', '31'],
+                    ['--cost-grace-seconds', '601']):
+            with self.subTest(bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                bench.parser().parse_args(base + bad)
+
+    def test_a_paid_run_without_a_cap_is_refused(self):
+        root = os.path.join(tempfile.gettempdir(), 'otw-never-made-' + uuid.uuid4().hex)
+        args = bench.parser().parse_args(
+            ['run', '--harness', 'claude', '--gx', 'g', '--prices', PRICES, '--spec', 'back-fwd-nav',
+             '--pipeline', 'today', '--paid-run-approved', '--bench-root', root])
+        # Every step after the refusal is cut off, so a broken refusal cannot start a paid run.
+        with mock.patch.object(bench, 'one_run_at_a_time', side_effect=AssertionError('not refused')):
+            with self.assertRaisesRegex(SystemExit, '--max-cost-usd'):
+                bench.execute(args, False)
+        self.assertFalse(os.path.exists(root))
+
+
 class FetchTest(Temp):
     def test_commands(self):
         for command in ('curl -s https://api.github.com/repos/elentok/gx',
@@ -551,6 +740,75 @@ class EndToEndTest(Temp):
         _, run, out = self.go('test', 'claude', 'publish')
         self.assertEqual(run['status'], 'passed', out)
         self.assertIn('PASS the sandbox blocks the live ticket store', out)
+
+    def priced(self):
+        """The price file, with a price for the fake Codex model."""
+        table = json.load(open(PRICES))
+        table['models']['gpt-6.1-sol'] = table['models']['gpt-6.2-sol']
+        write(self.at('prices.json'), table)
+        return ['--prices', self.at('prices.json')]
+
+    def capped(self, harness, mode, *extra, command='run', code=4):
+        extra = ['--cost-check-seconds', '0.3', *self.priced(), *extra]
+        folder, run, out = self.go(command, harness, mode, *extra, code=code)
+        wait_for(lambda: not login.run_processes(run['run_dir']))
+        if os.path.exists(run['run_dir'] + '/tmp/leftover.pid'):
+            with self.assertRaises(ProcessLookupError):
+                os.kill(int(open(run['run_dir'] + '/tmp/leftover.pid').read()), 0)
+        self.assertIn('login copy removed', out)
+        return folder, run, out
+
+    def test_the_cap_stops_a_silent_turn_with_a_busy_writer(self):
+        for harness in ('claude', 'codex'):
+            with self.subTest(harness):
+                self.root = self.at(f'bench-{harness}')
+                folder, run, out = self.capped(harness, 'spend', '--max-cost-usd', '1')
+                got = run['cost_cap']
+                self.assertEqual((run['status'], got['stop'], got['max_cost_usd']), ('capped', 'over', 1))
+                self.assertGreater(got['cost_usd'], 1)
+                self.assertLess(got['cost_usd'], 3)  # a few intervals of $1 a second at most
+                self.assertIn('CAPPED: cost $', out)
+                self.assertTrue(os.path.isfile(folder + '/metrics.json'))
+                self.assertTrue(glob.glob(folder + '/transcripts/**/*.jsonl', recursive=True))
+
+    def test_a_run_under_the_cap_publishes(self):
+        for harness in ('claude', 'codex'):
+            with self.subTest(harness):
+                self.root = self.at(f'bench-{harness}')
+                folder, run, out = self.capped(harness, 'publish', '--max-cost-usd', '5',
+                                               '--cost-grace-seconds', '60', code=0)
+                got = run['cost_cap']
+                self.assertEqual((run['status'], got['stop'], got['unmatched']), ('published', None, []))
+                metrics = json.load(open(folder + '/metrics.json'))
+                whole = metrics['to_publish']['cost_usd'] + metrics['after_publish']['cost_usd']
+                self.assertAlmostEqual(got['transcript_cost_usd'], whole, places=5)
+                self.assertNotIn('CAPPED', out)
+
+    def test_a_cap_passed_at_a_turn_end_sends_no_further_message(self):
+        # The fake CLI counts $0.50 at each result.
+        _, run, _ = self.capped('claude', 'publish', '--max-cost-usd', '0.4', '--cost-check-seconds', '30')
+        self.assertEqual((run['status'], run['replies']), ('capped', 1))
+        with open(run['run_dir'] + '/tmp/prompts.jsonl') as fh:
+            self.assertEqual(len(fh.readlines()), 1)
+
+    def test_the_cap_covers_the_setup_check(self):
+        _, run, _ = self.capped('claude', 'spend', '--max-cost-usd', '0.5', command='test')
+        self.assertEqual(run['status'], 'capped')
+
+    def test_missing_transcripts_stop_the_run(self):
+        for harness in ('claude', 'codex'):
+            with self.subTest(harness):
+                self.root = self.at(f'bench-{harness}')
+                _, run, out = self.capped(harness, 'lost', '--max-cost-usd', '5', '--cost-grace-seconds', '1',
+                                          code=1)
+                self.assertEqual((run['status'], run['cost_cap']['stop']), ('failed', 'unknown'))
+                self.assertIn('no transcript holds', run['error'])
+                self.assertIn('STOPPED BY THE COST CAP', out)
+
+    def test_a_model_without_a_price_stops_the_run(self):
+        _, run, _ = self.go('run', 'codex', 'publish', '--max-cost-usd', '5', '--cost-check-seconds', '0.3', code=1)
+        self.assertEqual(run['status'], 'failed')
+        self.assertIn('no price for model(s) gpt-6.1-sol', run['error'])
 
     def interrupt(self, signum):
         proc = subprocess.Popen(self.command('run', 'claude', 'hang'), stdout=subprocess.PIPE,

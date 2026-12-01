@@ -38,6 +38,13 @@ class Limits:
         self.max_hours = max_hours
         self.max_replies = max_replies
         self.max_sessions = max_sessions
+        self.guard = None                   # the cost cap of the run (cap.Guard)
+
+    def check_cost(self, now=False):
+        """now: look at the cost first, as before a message that starts new spending."""
+        reason = self.guard.verify(now) if self.guard else None
+        if reason:
+            raise DriveError(reason)
 
 
 class Process:
@@ -151,6 +158,7 @@ class ClaudeSession:
         while True:
             line = self.proc.next(0.5)
             now = time.time()
+            self.limits.check_cost()
             opened = publication.poll()
             if opened and now - opened > self.limits.after_publish:
                 return Turn(result or '', started, ended or now, ['stopped after publish'])
@@ -238,6 +246,7 @@ class CodexSession:
             while True:
                 line = self.proc.next(0.5)
                 now = time.time()
+                self.limits.check_cost()
                 opened = publication.poll()
                 if opened and now - opened > self.limits.after_publish:
                     return Turn(message, started, completed or now, ['stopped after publish'])
@@ -303,6 +312,7 @@ def run_design(harness, run_dir, spec, model, effort, logs, limits, extra_prompt
             message = start_prompt(harness, spec, extra_prompt)
             try:
                 while True:
+                    limits.check_cost(now=True)
                     sent_at = time.time()
                     exchange = {'session': number, 'sent': message, 'started': sent_at}
                     record['exchanges'].append(exchange)

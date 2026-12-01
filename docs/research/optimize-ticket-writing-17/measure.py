@@ -70,6 +70,7 @@ def claude_agents(projects):
                 for f in FIELDS + ('context',):
                     old[f] = max(old[f], r[f])
                 continue
+            r['id'] = mid
             seen[mid] = r
             agent['responses'].append(r)
         if agent['responses']:
@@ -78,11 +79,21 @@ def claude_agents(projects):
 
 
 # ---- Codex ----------------------------------------------------------------------------
-def codex_agents(sessions):
+def codex_response(used, at, model):
+    cached = used.get('cached_input_tokens', 0)
+    written = used.get('cache_write_input_tokens', 0)
+    return response(at, model, input=used.get('input_tokens', 0) - cached - written, cache_read=cached,
+                    cache_write_5m=written, output=used.get('output_tokens', 0))
+
+
+def codex_agents(sessions, live=False):
+    """live: for a run still going. Also lists agents without a response yet, and as
+    "pending" the responses whose usage record is written but not yet their reading,
+    which Codex writes only after the response's tool call."""
     agents, notes = [], []
     for path in sorted(glob.glob(os.path.join(sessions, '**/rollout-*.jsonl'), recursive=True)):
         agent = {'id': os.path.basename(path)[:-6], 'kind': 'main', 'description': '', 'agent_type': None,
-                 'responses': [], 'last_turn': None}
+                 'responses': [], 'last_turn': None, 'pending': [], 'spawned': [], 'spoke': False}
         start, model, effort, total, inherited, began = None, None, None, None, None, None
         with open(path, errors='replace') as fh:
             for number, line in enumerate(fh):
@@ -110,11 +121,18 @@ def codex_agents(sessions):
                 if kind == 'turn_context' and own:
                     model, effort = payload.get('model') or model, payload.get('effort') or effort
                     continue
-                if kind == 'response_item' and own and began is None and (
+                if kind == 'response_item' and own and (
                         payload.get('type') in MODEL_ITEMS or payload.get('role') == 'assistant'):
-                    began = record.get('timestamp')
+                    began = began or record.get('timestamp')
+                    agent['spoke'] = True
+                if kind == 'token_usage_record' and own:
+                    r = codex_response(payload.get('usage') or {}, epoch(record.get('timestamp')), model)
+                    agent['pending'].append(r)
                 if kind != 'event_msg':
                     continue
+                item = payload.get('item') or {}
+                if own and item.get('type') == 'SubAgentActivity' and item.get('kind') == 'started':
+                    agent['spawned'].append(item.get('agent_thread_id'))
                 if own and payload.get('type') in ('task_started', 'task_complete', 'turn_aborted'):
                     agent['last_turn'] = payload['type']
                 info = payload.get('info')
@@ -142,19 +160,16 @@ def codex_agents(sessions):
                 else:
                     used = {k: new.get(k, 0) - total.get(k, 0) for k in new}
                 total = new
-                cached = used.get('cached_input_tokens', 0)
-                written = used.get('cache_write_input_tokens', 0)
                 # Dated by the response's first output, as on Claude: the reading itself can
                 # come after a tool call of the response, such as the one that opens the epic.
-                r = response(epoch(began or record.get('timestamp')), model,
-                             input=used.get('input_tokens', 0) - cached - written, cache_read=cached,
-                             cache_write_5m=written, output=used.get('output_tokens', 0))
+                r = codex_response(used, epoch(began or record.get('timestamp')), model)
                 r['effort'] = effort
                 began = None
                 # One request's size. A growth covering a missed reading would overstate it.
                 r['context'] = last.get('input_tokens') or r['context']
                 agent['responses'].append(r)
-        if agent['responses'] or agent['kind'] == 'subagent':
+                agent['pending'] = []
+        if live or agent['responses'] or agent['kind'] == 'subagent':
             agents.append(agent)
     return agents, notes
 

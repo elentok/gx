@@ -4,7 +4,8 @@
 
 It speaks the same stdin and stdout protocol, writes transcripts in the same
 places and publishes real tickets with the run's gx. MODE is replaced by the
-test: publish, fail, fetch or hang.
+test: publish, fail, fetch, hang, spend (a silent turn with a busy writer) or
+lost (answers, but writes no transcript where the harness keeps them).
 """
 import glob, json, os, subprocess, sys, time, uuid
 
@@ -93,6 +94,19 @@ def claude_line(path, mid, model, content, **extra):
                   'message': {'id': mid, 'model': model, 'usage': usage(**extra), 'content': content}})
 
 
+def claude_says(session, mid):
+    """The stream's copy of a response: no content here, so a turn reads as before."""
+    emit(type='assistant', session_id=session, parent_tool_use_id=None,
+         message={'id': mid, 'model': 'claude-sonnet-5-5', 'usage': usage(), 'content': []})
+
+
+def spawn_leftover():
+    """A process of the run that outlives its parent unless the script kills it."""
+    child = subprocess.Popen(['/bin/sleep', '600'], start_new_session=True)
+    with open(os.path.join(RUN, 'tmp/leftover.pid'), 'w') as fh:
+        fh.write(str(child.pid))
+
+
 def claude():
     session = sys.argv[sys.argv.index('--session-id') + 1]
     folder = os.path.join(HOME, '.claude/projects/-fake-clone')
@@ -106,9 +120,21 @@ def claude():
         emit(type='system', subtype='init', session_id=session)
         mid = f'msg_{number}_{turn}'
         token = note_login(os.path.join(HOME, '.claude/.credentials.json'))
+        if MODE == 'lost':
+            claude_says(session, mid)
+            claude_line(os.path.join(RUN, 'tmp/elsewhere.jsonl'), mid, 'claude-sonnet-5-5', [])
+            spawn_leftover()
+            time.sleep(600)
         # Two lines of one message: usage must count once.
         claude_line(main, mid, 'claude-sonnet-5-5', [{'type': 'thinking'}])
         claude_line(main, mid, 'claude-sonnet-5-5', [{'type': 'text', 'text': 'x'}])
+        claude_says(session, mid)
+        if MODE == 'spend':
+            spawn_leftover()
+            sub = os.path.join(folder, session, 'subagents/agent-w1.jsonl')
+            for n in range(3000):  # the main session stays silent
+                claude_line(sub, f'msg_writer_{n}', 'claude-sonnet-5-5', [], output_tokens=20000)  # $0.20
+                time.sleep(0.2)
         if text.startswith('This is a short setup check'):
             for n in (1, 2):
                 with open(os.path.join(RUN, f'tmp/check-{n}.txt'), 'w') as fh:
@@ -170,6 +196,10 @@ def codex():
     path = os.path.join(HOME, f'.codex/sessions/2026/12/01/rollout-x-{thread}.jsonl')
     turn = 2 if resume else 1
     emit(type='thread.started', thread_id=thread)
+    if MODE == 'lost':
+        emit(type='item.completed', item={'type': 'agent_message', 'text': 'x'})
+        spawn_leftover()
+        time.sleep(600)
     if not resume:
         append(path, {'type': 'session_meta', 'timestamp': now(), 'payload': {'id': thread, 'source': 'exec'}})
     append(path, {'type': 'turn_context', 'timestamp': now(),
@@ -178,6 +208,17 @@ def codex():
         'type': 'token_count', 'info': {'total_token_usage': counts(turn), 'last_token_usage': counts(1)}}}
     append(path, token_line)
     append(path, token_line)  # Codex repeats snapshots
+    if MODE == 'spend':
+        spawn_leftover()
+        child = str(uuid.uuid4())
+        sub = os.path.join(os.path.dirname(path), f'rollout-x-{child}.jsonl')
+        append(sub, {'type': 'session_meta', 'payload': {'id': child, 'thread_source': 'subagent',
+                                                       'agent_path': '/root/writer_1'}})
+        append(sub, {'type': 'turn_context', 'payload': {'model': 'gpt-6.1-sol', 'effort': 'medium'}})
+        for _ in range(3000):  # a long tool call: usage records, but no reading yet
+            append(sub, {'type': 'token_usage_record', 'timestamp': now(),
+                         'payload': {'usage': {'input_tokens': 0, 'output_tokens': 20000}}})
+            time.sleep(0.2)
     if MODE == 'fail':
         emit(type='turn.failed', error={'message': 'fake'})
         sys.exit(1)

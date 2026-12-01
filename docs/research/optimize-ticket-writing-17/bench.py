@@ -11,14 +11,15 @@
   cleanup    kill leftovers and remove the login copy of a run folder
 
 Run: python3 -I bench.py <command> --help
-Exit codes of run and test: 0 good, 1 failed, 3 discarded (the run fetched the project).
+Exit codes of run and test: 0 good, 1 failed, 3 discarded (the run fetched the project),
+4 capped (stopped or ended over --max-cost-usd).
 """
 import argparse, contextlib, datetime, fcntl, glob, importlib.util, json, os, re, shutil, signal, subprocess, sys
 
 sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # python3 -I leaves the script's folder out
-import backup, drive, fetchcheck, grade, login, measure  # noqa: E402
+import backup, cap, drive, fetchcheck, grade, login, measure  # noqa: E402
 
 HOME = os.path.expanduser('~')
 BENCH_ROOT = os.path.join(HOME, '.local/share/gx-bench/optimize-ticket-writing')
@@ -28,6 +29,7 @@ LOGINS = {'claude': os.path.join(HOME, '.claude/.credentials.json'),
 TRANSCRIPTS = {'claude': 'home/.claude/projects', 'codex': 'home/.codex/sessions'}
 LEAN_AGENT = os.path.join(HERE, 'agents/gx-writer.md')
 DENY_RULES = ['WebFetch', 'WebSearch', 'Bash(npx:*)', 'Bash(bunx:*)', 'Bash(pnpm dlx:*)']
+TEST_CAP_USD = 1.0  # the cap of a paid `test` that names none
 
 _spec = importlib.util.spec_from_file_location(
     'otw_new_run', os.path.join(HERE, '../optimize-ticket-writing-04/new_run.py'))
@@ -201,6 +203,11 @@ def execute(args, is_test):
                          'then add --paid-run-approved')
     if args.agent_bin and pick_login(args) == LOGINS[args.harness] and not args.claude_oauth_token_file:
         raise SystemExit('--agent-bin is for tests: name a fake login file too')
+    max_cost = args.max_cost_usd
+    if max_cost is None and not args.agent_bin:
+        if not is_test:
+            raise SystemExit('a paid run needs a spending cap: add --max-cost-usd <dollars>')
+        max_cost = TEST_CAP_USD
     measure.load_prices(args.prices)  # fail before anything is built
     pipeline = 'setup-check' if is_test else args.pipeline
     lean = args.harness == 'claude' and pipeline != 'today'
@@ -214,6 +221,8 @@ def execute(args, is_test):
 
     for signum in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(signum, interrupt)
+    # Ctrl-Z would stop the cost watch, but not the agent in its own session.
+    signal.signal(signal.SIGTSTP, signal.SIG_IGN)
 
     with one_run_at_a_time(args.bench_root):
         new_run.check_set(args.set)
@@ -238,7 +247,7 @@ def execute(args, is_test):
         limits = drive.Limits(settle=args.settle, stall=args.stall_minutes * 60, after_publish=args.after_publish,
                               max_hours=args.max_hours, max_replies=args.max_replies,
                               max_sessions=args.max_sessions)
-        record, redacted, killed = None, [], 0
+        record, redacted, killed, guard = None, [], 0, None
         watcher = login.start_watcher(run_dir)
         try:
             token = args.claude_oauth_token_file
@@ -246,6 +255,12 @@ def execute(args, is_test):
                                   min_hours=args.min_login_hours)
             print(f'login copied{"" if hours is None else f", {hours:.1f} hours left"}; model {model}, effort {effort}',
                   flush=True)
+            if max_cost is not None:
+                guard = cap.Guard(run_dir, logs, measure.load_prices(os.path.join(results, 'prices.json')),
+                                  max_cost, args.cost_check_seconds, args.cost_grace_seconds)
+                guard.start()
+                limits.guard = guard
+                print(f'spending cap ${max_cost:.2f}, checked every {args.cost_check_seconds:g}s', flush=True)
             if is_test:
                 record = run_check(args, run_dir, model, effort, logs, limits)
             else:
@@ -261,10 +276,18 @@ def execute(args, is_test):
                 print('login copy removed', flush=True)
                 login.stop_watcher(watcher)
             finally:
+                if guard:
+                    guard.close()
                 for signum in (signal.SIGTERM, signal.SIGHUP):
                     signal.signal(signum, signal.SIG_DFL)
                 signal.signal(signal.SIGINT, signal.default_int_handler)
 
+        capped = guard.result() if guard else None
+        if capped and capped['stop']:
+            error = f'cost cap: {capped["reason"]}'
+            if record['error'] and not record['error'].startswith('cost cap:'):
+                error += f' (the run also reported: {record["error"]})'
+            record.update(status='capped' if capped['stop'] == 'over' else 'failed', error=error)
         collect(run_dir, results, args.harness, args.spec, built['head'])
         shutil.copytree(logs, os.path.join(results, 'logs'))
         exchanges = record.pop('exchanges')
@@ -279,20 +302,35 @@ def execute(args, is_test):
                'timing': drive.timing({**record, 'exchanges': exchanges}),
                'skipped': skipped, 'new_map_tickets': sorted(map_tickets(os.path.join(results, 'store'), args.spec) - before),
                'killed_leftovers': killed, 'redacted_files': redacted, 'fetch_hits': len(hits),
-               'fake_agent': bool(args.agent_bin)}
+               'fake_agent': bool(args.agent_bin), 'cost_cap': capped}
         if not is_test and record['opened_at'] is not None:
             run['lint_claims'] = lint_claims(run_dir, args.spec, args.lint_gx, results)
         if hits:
             run['status'] = 'discarded'
         save_json(os.path.join(results, 'run.json'), run)
-        metrics = measure_results(results)
+        try:
+            metrics = measure_results(results)
+        except Exception as err:
+            if not (capped and capped['stop']):
+                raise
+            metrics = None  # the transcripts that stopped the run can stop the measure too
+            print(f'could not measure the run: {type(err).__name__}: {err}')
         if redacted:
             print(f'warning: a credential value was found and blanked in {len(redacted)} file(s) of the run')
         if hits:
             print(f'THROW AWAY and repeat: {len(hits)} command(s) fetched the project, see {results}/fetch-check.json')
-        print_summary(run, metrics, results)
+        if metrics:
+            print_summary(run, metrics, results)
+        else:
+            print(f'status: {run["status"]} ({run["error"]})\nresults: {results}')
+        if capped:
+            print(f'cost cap: spent ${capped["cost_usd"]:.4f} of ${capped["max_cost_usd"]:.2f}')
+            if capped['stop'] == 'over':
+                print(f'CAPPED: {capped["reason"]}')
+            elif capped['stop']:
+                print(f'STOPPED BY THE COST CAP, cost unknown: {capped["reason"]}')
         print(f'run folder (lost on reboot): {run_dir}')
-    return {'published': 0, 'passed': 0, 'discarded': 3}.get(run['status'], 1)
+    return {'published': 0, 'passed': 0, 'discarded': 3, 'capped': 4}.get(run['status'], 1)
 
 
 def check_prompt(harness, run_dir, spec, model):
@@ -321,6 +359,7 @@ def run_check(args, run_dir, model, effort, logs, limits):
     exchange = {'session': 1, 'started': started, 'sent': check_prompt(args.harness, run_dir, args.spec, model)}
     record['exchanges'].append(exchange)
     try:
+        limits.check_cost(now=True)
         turn = session.send(exchange['sent'], nowhere, started + limits.max_hours * 3600)
         exchange.update(ended=turn.ended, answer=turn.text, notes=turn.notes)
         record['argv'] = session.argv
@@ -387,6 +426,19 @@ def preflight(args):
     return 1 if failures else 0
 
 
+def positive(maximum=float('inf')):
+    def number(text):
+        try:
+            value = float(text)
+        except ValueError:
+            value = 0.0
+        if not (0 < value <= maximum and value < float('inf')):
+            limit = '' if maximum == float('inf') else f' up to {maximum:g}'
+            raise argparse.ArgumentTypeError(f'needs a positive number{limit}, not {text!r}')
+        return value
+    return number
+
+
 def parser():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='command', required=True)
@@ -407,6 +459,11 @@ def parser():
         p.add_argument('--spec', required=name == 'run', default='better-code-review',
                        choices=('better-code-review', 'back-fwd-nav', 'deliver-primitive'))
         p.add_argument('--paid-run-approved', action='store_true', help='the person approved this paid run')
+        p.add_argument('--max-cost-usd', type=positive(), help='stop the run over this cost; ' + (
+            'a paid run needs it' if name == 'run' else f'default ${TEST_CAP_USD:g} for a paid test'))
+        p.add_argument('--cost-check-seconds', type=positive(30), default=15.0, help='time between cost checks')
+        p.add_argument('--cost-grace-seconds', type=positive(600), default=180.0,
+                       help='how long a response may be missing from the transcripts')
         p.add_argument('--model', help='main session model (default: the worker tier of the run\'s gx config)')
         p.add_argument('--effort')
         p.add_argument('--bench-root', default=BENCH_ROOT, help='results and the run lock')
