@@ -247,6 +247,26 @@ func TestExecute_Help(t *testing.T) {
 	}
 }
 
+func TestExecute_JudgeMCPIsRoutedAndHidden(t *testing.T) {
+	t.Parallel()
+	run := func(args ...string) (string, error) {
+		var stdout bytes.Buffer
+		err := execute(args, Deps{Env: cmdbase.Env{Stdout: &stdout, Stderr: bytes.NewBuffer(nil)}})
+		return stdout.String(), err
+	}
+
+	_, err := run("judge-mcp", "--judge", "p:one-offs/01", "--follow-up", "p:follow-ups/05", "--socket", "s")
+	if err == nil || !strings.HasPrefix(err.Error(), "judge-mcp ") {
+		t.Errorf("judge-mcp: err = %v, want the command's own error", err)
+	}
+	if _, err := run("judge-mcp"); err == nil || !strings.Contains(err.Error(), `"follow-up", "judge", "socket"`) {
+		t.Errorf("judge-mcp without flags: err = %v, want all three required", err)
+	}
+	if help, err := run("help"); err != nil || strings.Contains(help, "judge-mcp") {
+		t.Errorf("help lists judge-mcp or failed: %v\n%s", err, help)
+	}
+}
+
 func TestExecute_StatusWithTooManyArgs(t *testing.T) {
 	t.Parallel()
 	d := Deps{Env: cmdbase.Env{Stdout: bytes.NewBuffer(nil), Stderr: bytes.NewBuffer(nil)}}

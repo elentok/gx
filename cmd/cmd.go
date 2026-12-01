@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/cmd/files"
 	"github.com/elentok/gx/cmd/gitops"
 	"github.com/elentok/gx/cmd/initiatives"
+	"github.com/elentok/gx/cmd/judgemcp"
 	"github.com/elentok/gx/cmd/limits"
 	"github.com/elentok/gx/cmd/project"
 	"github.com/elentok/gx/cmd/rest"
@@ -280,6 +281,7 @@ Run without a command to open the status UI.`,
 		gitops.NewStashify(d.gitopsDeps()),
 		gitops.NewRun(d.gitopsDeps()),
 		agentcmd.NewHolder(),
+		judgemcp.New(judgemcp.Deps{Env: d.Env}),
 		term.New(term.Deps{Env: d.Env, GOOS: d.GOOS}),
 		brief.New(brief.Deps{Env: d.Env, CacheGate: brief.DefaultDeps().CacheGate}),
 		check.New(check.Deps{Env: d.Env}),

@@ -49,6 +49,7 @@ have a `DefaultDeps`).
   - `cmd/serverapi/judgeverbs`: `gx server judges`
   - `cmd/serverapi/oneoff`: the one-off verb (`gx evolve` calls `DecideOneOff`)
   - `cmd/serverapi/devbuild`: `gx server build [status]`
+- `cmd/judgemcp`: hidden `gx judge-mcp`, the stdio MCP server of a Judge's gx tools (protocol not built yet)
 - `cmd/agentsession`: which coding-agent session a command runs in
   (`Detect`, `ServerSession`, `ServerHarness`; used by `cmd/agent`, `cmd/tickets`)
 - `cmd/tickets`: `gx tickets` and edit verbs `set`, `add`, `section`, `summary add`, `schema`
