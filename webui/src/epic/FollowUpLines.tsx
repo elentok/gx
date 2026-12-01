@@ -5,6 +5,9 @@ import { postReadyCloseFollowUp } from "../followups/followUpWrites"
 import { ticketHref } from "../hrefs"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
+import { GxMenu } from "../ui/menu/Menu"
+import { MoreActionsButton } from "../ui/menu/MoreActionsButton"
+import { useWide } from "../useWide"
 import type { EpicFollowUp } from "../generated/server"
 import { MoveDialog } from "./MoveDialog"
 
@@ -26,6 +29,7 @@ export function FollowUpLines({
   mockPart: string
   onDone: (address: string) => void
 }) {
+  const wide = useWide()
   const [dialog, setDialog] = useState<{ kind: "close" | "move"; f: EpicFollowUp }>()
   const done = () => {
     if (dialog) onDone(dialog.f.address)
@@ -38,7 +42,8 @@ export function FollowUpLines({
         data-mock-part={mockPart}
         listStyleType="none"
         m="4px 0 8px"
-        ml="34px"
+        ml={wide ? "34px" : "14px"}
+        borderLeft={wide ? undefined : "1px solid {colors.border}"}
         p="0"
         display="flex"
         flexDirection="column"
@@ -60,7 +65,13 @@ export function FollowUpLines({
               <chakra.a href={ticketHref(f.address)} fontSize="14px" lineHeight="22px" color="text">
                 {f.title}
               </chakra.a>
-              <Box display="flex" flexWrap="wrap" alignItems="center" gap="8px">
+              <Box
+                display="flex"
+                flexWrap="wrap"
+                flexDirection={wide ? "row" : "column"}
+                alignItems={wide ? "center" : "flex-start"}
+                gap={wide ? "8px" : "2px"}
+              >
                 <Text as="span" fontSize="12px" color="text.muted">
                   follow-up {f.number}
                 </Text>
@@ -76,7 +87,24 @@ export function FollowUpLines({
                 ))}
               </Box>
             </Box>
-            {actions && (
+            {actions && !wide && (
+              <GxMenu
+                trigger={<MoreActionsButton />}
+                items={[
+                  {
+                    value: "move",
+                    label: "Move to a backlog",
+                    onSelect: () => setDialog({ kind: "move", f }),
+                  },
+                  {
+                    value: "close",
+                    label: "Close",
+                    onSelect: () => setDialog({ kind: "close", f }),
+                  },
+                ]}
+              />
+            )}
+            {actions && wide && (
               <Box display="flex" gap="4px">
                 <Button
                   emphasis="ghost"

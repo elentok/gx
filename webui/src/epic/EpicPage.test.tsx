@@ -7,7 +7,7 @@ import {
   within,
 } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type {
   EpicDetail,
@@ -2213,4 +2213,45 @@ test("closing the last follow-up of the epic leads to the Epics page", async () 
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+describe("Ready epic follow-up lines on a phone", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function phoneLine(actions: boolean) {
+    render("/e/gx:ready-follow-ups", [row("ready-follow-ups")], "loop", {
+      detail: { total: 1, rows: [readyRow], ...(actions && { follow_up_actions: true }) },
+    })
+    return (await screen.findByText("Fix the log")).closest("li") as HTMLElement
+  }
+
+  test("each line has one menu and no inline buttons", async () => {
+    const line = await phoneLine(true)
+    expect(within(line).getAllByRole("button")).toHaveLength(1)
+    expect(within(line).getByRole("button", { name: "More actions" })).toBeTruthy()
+  })
+
+  test.each([
+    ["Move to a backlog", "Move"],
+    ["Close", "Close follow-up"],
+  ])("the menu item %s opens its dialog", async (item, send) => {
+    stubWrites({ "/v1/follow-ups/backlogs": { backlogs: ["backlog"] } })
+    const line = await phoneLine(true)
+    fireEvent.click(within(line).getByRole("button", { name: "More actions" }))
+    fireEvent.click(await screen.findByRole("menuitem", { name: item }))
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByRole("button", { name: send })).toBeTruthy()
+  })
+
+  test("a queued epic has no menu", async () => {
+    const line = await phoneLine(false)
+    expect(within(line).queryByRole("button")).toBeNull()
+  })
 })
