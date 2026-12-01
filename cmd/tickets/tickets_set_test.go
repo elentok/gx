@@ -814,6 +814,33 @@ func TestExecute_TicketsSet_AgentBranch_PausedRefused(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsSet_PausedJudgeRefusesStatus(t *testing.T) {
+	t.Parallel()
+	for typ, refused := range map[string]bool{"judge": true, "implement": false} {
+		t.Run(typ, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "04b-ticket.md")
+			raw := "---\nid: \"04b\"\nstatus: paused\npause_reason: manual\ntype: " + typ + "\n---\nBody.\n"
+			cmdtest.WriteTicketFile(t, path, raw)
+			d := testDeps(t, bytes.NewBuffer(nil), bytes.NewBuffer(nil), cmdtest.AgentGetwd(t, "widget-hand-driven"))
+
+			err := execute(t, []string{"tickets", "set", path, "--status=open"}, d)
+			if !refused {
+				if err != nil {
+					t.Fatalf("set --status=open: %v, want accepted", err)
+				}
+				return
+			}
+			if err == nil || !strings.HasSuffix(err.Error(), "is a paused judge; use retry") {
+				t.Fatalf("set --status=open = %v, want the paused judge refusal", err)
+			}
+			if got, rerr := os.ReadFile(path); rerr != nil || string(got) != raw {
+				t.Errorf("ticket changed (%v):\n%s", rerr, got)
+			}
+		})
+	}
+}
+
 func TestExecute_TicketsSet_UnrecognisedBranch_StatusAccepted(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

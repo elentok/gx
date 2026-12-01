@@ -167,6 +167,42 @@ func TestDetail_ActionsFollowTheTable(t *testing.T) {
 	check("untracked", func(i int) []string { return cases[i].want }, func(int) bool { return false })
 }
 
+// A permission card and a commitless finish add Approve and Merge to any other
+// ticket, so the judge carries both.
+func TestDetail_PausedJudgeOffersRetryOnly(t *testing.T) {
+	t.Parallel()
+	h, ticketPath, fake := startWaitingRestartFake(t, 0)
+	waitFor(t, func() bool { return len(h.Server.Runs()) == 1 })
+	pauseWithQuestion(t, ticketPath, optionsBlock)
+	fake.SetPending("epic-a-iter-01", &agentrunner.Pending{
+		ID: "req-1", Tool: "Bash", Input: json.RawMessage(`{"command":"ls"}`), Description: "List files",
+	})
+	check := func(label string, allowed func([]string) bool) {
+		for _, reason := range []schema.PauseReason{
+			schema.PauseSelfReported, schema.PauseIterationError, schema.PauseMergeConflict,
+			schema.PauseStrandedCommits, schema.PauseAmbiguousBase, schema.PauseBlockedPane,
+			schema.PauseBackgroundTaskGate, schema.PauseManual, schema.PauseZeroCommit,
+		} {
+			if err := schema.UpdateTicket(ticketPath, func(tk *schema.Ticket) {
+				tk.Type, tk.Status, tk.PauseReason = schema.TypeJudge, schema.StatusPaused, reason
+				tk.PauseKind = ""
+				tk.IterationStatus, tk.Commitless = schema.IterationStatusFinished, true
+			}); err != nil {
+				t.Fatal(err)
+			}
+			d, err := h.Client.Reads.Detail(context.Background(), answerAddr)
+			if err != nil || !allowed(d.Actions) {
+				t.Errorf("%s %s: actions = %v, %v", label, reason, d.Actions, err)
+			}
+		}
+	}
+	retry := []string{wire.ActionRetry}
+	// A tracked run may hold Retry back until it ends, but offers nothing else.
+	check("tracked", func(got []string) bool { return len(got) == 0 || slices.Equal(got, retry) })
+	h.Server.Registry().Delete(answerAddr)
+	check("untracked", func(got []string) bool { return slices.Equal(got, retry) })
+}
+
 // A gate pause's live-task verbs follow a fresh read of the agent's task: Stop
 // task needs a task gx can stop, which only a Claude run has.
 func TestDetail_GatePauseVerbsFollowTheLiveTask(t *testing.T) {
