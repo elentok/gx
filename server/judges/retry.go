@@ -54,6 +54,12 @@ func retryRefusal(message string) wire.QueueResult {
 	return wire.QueueResult{Refused: true, Reason: repair.ReasonStatusRefused, Message: message}
 }
 
+// Retryable reports whether Retry would accept the judge at address.
+func (j *Judges) Retryable(address string) (bool, error) {
+	_, refusal, err := j.retryable(address)
+	return err == nil && refusal == "", err
+}
+
 // retryable reads the follow-up that the judge at address failed. A refusal says
 // why there is nothing to retry.
 func (j *Judges) retryable(address string) (target retryTarget, refusal string, err error) {

@@ -244,6 +244,13 @@ describe("availability", () => {
     expect(idsOf(e("ticket", { status: "claimed" }))).not.toContain("cancel-run")
   })
 
+  it("offers no Cancel run on a paused judge, only on a running one", () => {
+    const judge = (status: string) => e("ticket", { key: ONE_OFF, status, ticketType: "judge" })
+    for (const status of ["needs-answer", "needs-repair"]) // oldword:ok
+      expect(idsOf(judge(status))).not.toContain("cancel-run")
+    expect(idsOf(judge("claimed"))).toContain("cancel-run")
+  })
+
   it("offers Open PR only with a PR URL", () => {
     expect(idsOf(F.epic)).toContain("open-pr")
     expect(idsOf(e("epic"))).not.toContain("open-pr")

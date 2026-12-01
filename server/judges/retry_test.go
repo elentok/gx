@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/tickets"
@@ -111,6 +113,43 @@ func TestJudgeRetry_FromTheTicketStartsOneNewJudgeThatSavesAResult(t *testing.T)
 			part, err := records.Assignment(wirejudges.AssignmentRequest{Judge: addr.String(), Part: 1})
 			if err != nil || !strings.Contains(part.Text, retryNote) {
 				t.Errorf("new assignment = %q, %v; want the note %q (follow-up %s)", part.Text, err, retryNote, path)
+			}
+		})
+	}
+}
+
+func TestJudgeRetry_TheCancelledJudgePageOffersRetryWhileItIsCurrent(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		current string
+		want    []string
+	}{
+		"current":           {current: oldJudge.String(), want: []string{wire.ActionRetry}},
+		"no longer current": {current: "proj:one-offs/90", want: []string{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			write(t, store, tickets.OneOffsEpic, oldJudge.ID, "judge", servertest.TicketOpts{Type: "judge", Status: "cancelled"})
+			writeFailed(t, store, func(tk *schema.Ticket) { tk.CurrentJudge = c.current })
+			if err := servertest.WriteProjectRepo(store, "proj", testutil.TempRepo(t), ""); err != nil {
+				t.Fatal(err)
+			}
+			h := servertest.StartWithStore(t, store)
+			if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(oldJudge, followUp("01"), ""); err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+
+			d, err := h.Client.Reads.Detail(ctx, oldJudge.String())
+			if err != nil || !slices.Equal(d.Actions, c.want) {
+				t.Fatalf("actions = %v, %v; want %v", d.Actions, err, c.want)
+			}
+			for _, a := range c.want {
+				if info := d.ActionInfo[a]; info.Label != "Retry" || info.Tooltip == "" {
+					t.Errorf("action_info[%s] = %+v, want the Retry label and a tooltip", a, info)
+				}
 			}
 		})
 	}

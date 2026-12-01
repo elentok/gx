@@ -148,6 +148,14 @@ func (s *Details) fillActions(d *wire.TicketDetail, ref queue.TicketRef, t schem
 // DetailFor is what a person may do with a parsed ticket now, given its pause
 // rounds. The ticket detail and ticketRecommend both read their actions from here.
 func (s *Details) DetailFor(addr string, t schema.Ticket, rounds []ticketlog.PauseRound, card *wire.PermissionCard) ([]string, error) {
+	// A cancelled Judge is not paused, so the pause table below offers it nothing.
+	if t.Type == schema.TypeJudge && t.Status == schema.StatusCancelled {
+		ok, err := s.JudgeRetryable(addr)
+		if err != nil || !ok {
+			return []string{}, err
+		}
+		return []string{wire.ActionRetry}, nil
+	}
 	var last *ticketlog.PauseRound
 	if len(rounds) > 0 {
 		last = &rounds[len(rounds)-1]

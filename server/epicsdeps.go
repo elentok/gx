@@ -89,5 +89,6 @@ func ticketDetailDeps(s *Server) ticketdetail.Deps {
 		},
 		TaskCard:          func(address string) (*wire.BackgroundTaskCard, error) { return s.ops.TaskCard(address) },
 		AmbiguousBlockers: func(addr tickets.Address) []string { return s.ops.AmbiguousBlockers(addr) },
+		JudgeRetryable:    s.judges.Retryable,
 	}
 }

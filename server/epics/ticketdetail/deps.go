@@ -57,6 +57,8 @@ type Deps struct {
 	LiveTask          func(address string) (BackgroundTask, error)
 	TaskCard          func(address string) (*wire.BackgroundTaskCard, error)
 	AmbiguousBlockers func(addr tickets.Address) []string
+	// JudgeRetryable reports whether the Judge at address can be retried.
+	JudgeRetryable func(address string) (bool, error)
 }
 
 // Details serves the ticket detail.

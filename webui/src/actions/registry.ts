@@ -65,7 +65,12 @@ const liveOf = (e: Entity) => e.liveSessions ?? 0
 /** The page's cancel rule: a One-off that has not ended. The entity key is the ticket's address. */
 export const canCancelRun = (e: Entity) =>
   e.kind === "ticket" &&
-  canCancel({ address: e.key, status: e.status ?? "", parse_error: e.parseError })
+  canCancel({
+    address: e.key,
+    status: e.status ?? "",
+    type: e.ticketType,
+    parse_error: e.parseError,
+  })
 
 const stopsOnDesign = (e: Entity) =>
   e.surface === "page" ? !!e.session && !isExited(e.session) : liveOf(e) === 1

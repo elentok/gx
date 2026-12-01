@@ -642,6 +642,25 @@ test("a One-off with an open question shows Cancel run as a secondary button aft
   ])
 })
 
+test.each(["needs-answer", "needs-repair"])(
+  "a %s judge shows only Retry", // oldword:ok
+  async (status) => {
+    renderTicket(() => ({
+      ...oneOff(status),
+      type: "judge",
+      actions: ["retry"],
+      action_info: { retry: { label: "Retry", tooltip: "" } },
+    }))
+    await footerButton("Retry")
+    expect(footer().getAllByRole("button")).toHaveLength(1)
+  },
+)
+
+test("a running judge shows Cancel run", async () => {
+  renderTicket(() => ({ ...oneOff("claimed"), type: "judge" }))
+  expect(await footerButton("Cancel run")).toBeTruthy()
+})
+
 test.each([
   ["a done One-off", oneOff("done")],
   ["a cancelled One-off", oneOff("cancelled")],

@@ -31,6 +31,8 @@ export interface Entity {
   draftEmpty?: boolean
   /** The ticket's server action list (`detail.actions`). */
   serverActions?: Action[]
+  /** A ticket's type (`detail.type`). */
+  ticketType?: string
   /** A ticket's status word as the page reads it; the address is `key`. */
   status?: string
   /** Set when the ticket's file fails to parse. */

@@ -52,20 +52,29 @@ export const ticketEntity = (detail: TicketDetail): Entity => ({
   name: detail.title,
   surface: "page",
   serverActions: detail.actions as Action[],
+  ticketType: detail.type,
   status: detail.status,
   parseError: detail.parse_error,
   hasWorktree: detail.has_worktree,
   viewDiff: viewDiffOf(detail.epic, detail),
 })
 
+const PAUSED_STATUSES = ["needs-answer", "needs-repair"] // oldword:ok
+
 /**
  * A One-off that has not ended. The server refuses any other ticket, and cannot
- * rewrite a file it fails to parse.
+ * rewrite a file it fails to parse. A paused judge offers Retry only.
  */
-export const canCancel = (detail: { address: string; status: string; parse_error?: string }) =>
+export const canCancel = (detail: {
+  address: string
+  status: string
+  type?: string
+  parse_error?: string
+}) =>
   !detail.parse_error &&
   /^[^:]+:one-offs\//.test(detail.address) &&
-  CANCELLABLE_STATUSES.includes(detail.status)
+  CANCELLABLE_STATUSES.includes(detail.status) &&
+  !(detail.type === "judge" && PAUSED_STATUSES.includes(detail.status))
 
 export interface RecoverBody {
   address: string
