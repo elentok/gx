@@ -17,7 +17,7 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-const launchPrompt = rigs.LaunchPrompt
+var launchPrompt = rigs.LaunchPrompt
 
 type launchFixture struct {
 	firstPromptFixture

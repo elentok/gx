@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -54,7 +55,7 @@ func launchedInstructions(t *testing.T, noteFile string) string {
 func TestPtyCodex_NoteFileSentenceFollowsTheLoopPrompt(t *testing.T) {
 	t.Parallel()
 	got := launchedInstructions(t, testNoteFile)
-	want := `"` + gxharness.GXSystemPromptFor(gxharness.Codex) + " " + gxharness.GXNoteSentence(testNoteFile) + `"`
+	want := strconv.Quote(gxharness.GXSystemPromptFor(gxharness.Codex) + " " + gxharness.GXNoteSentence(testNoteFile))
 	if got != want {
 		t.Errorf("developer_instructions = %s; want %s", got, want)
 	}
@@ -66,7 +67,7 @@ func TestPtyCodex_NoteFileSentenceFollowsTheLoopPrompt(t *testing.T) {
 func TestPtyCodex_NoNoteKeepsTheLoopPromptAlone(t *testing.T) {
 	t.Parallel()
 	got := launchedInstructions(t, "")
-	if want := `"` + gxharness.GXSystemPromptFor(gxharness.Codex) + `"`; got != want {
+	if want := strconv.Quote(gxharness.GXSystemPromptFor(gxharness.Codex)); got != want {
 		t.Errorf("developer_instructions = %s; want %s", got, want)
 	}
 }

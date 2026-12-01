@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -15,7 +16,7 @@ import (
 )
 
 // LaunchPrompt is the slash first prompt a launch session starts with.
-const LaunchPrompt = "/gx-implement gx:epic/01"
+var LaunchPrompt = harness.SkillCommand("claude", "gx-implement", "gx:epic/01")
 
 // LaunchFixture is a claude session started with a first prompt. Home holds the
 // fake's transcript and Dir is the session's working directory.
