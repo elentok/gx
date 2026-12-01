@@ -14,7 +14,12 @@ import (
 // route can be listed before its Judges is built.
 func Routes(get func() *Judges) []wire.Route {
 	retry := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().RetryFollowUp(req) }
+	answer := func(req wire.QueueRequest) (wire.QueueResult, error) { return get().Answer(req) }
 	return []wire.Route{
+		{
+			Pattern: "POST /v1/follow-ups/answer", Web: wire.WebWrite,
+			Handler: queue.Handler(answer), WebHandler: queue.HandlerWebStateless(answer),
+		},
 		// A failed judge has no pause round to go stale, so the web sends no state.
 		{
 			Pattern: "POST /v1/follow-ups/retry", Web: wire.WebWrite,

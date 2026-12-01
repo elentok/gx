@@ -32,6 +32,12 @@ func (j *Judges) RetryFollowUp(ctx context.Context, address string) (wire.QueueR
 	return j.t.queueWriteTo(ctx, "/v1/follow-ups/retry", wire.QueueRequest{Address: address})
 }
 
+// AnswerFollowUp answers the question of the asking follow-up at address with
+// one of its options and an optional note.
+func (j *Judges) AnswerFollowUp(ctx context.Context, address, choice, note string) (wire.QueueResult, error) {
+	return j.t.queueWriteTo(ctx, "/v1/follow-ups/answer", wire.QueueRequest{Address: address, Choice: choice, Note: note})
+}
+
 // Submit hands in the result of the follow-up the Judge is bound to.
 func (j *Judges) Submit(ctx context.Context, req judges.SubmitRequest) (judges.Submit, error) {
 	var res judges.Submit
