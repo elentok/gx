@@ -27,6 +27,10 @@ type EpicFields struct {
 	Status                 string `yaml:"status,omitempty"`
 	DestinationUnconfirmed bool   `yaml:"destination_unconfirmed,omitempty"`
 
+	// ReadyFollowUps marks a Ready epic. Code sets it; a body may not (see
+	// ParseEpicFields, which refuses the key).
+	ReadyFollowUps bool `yaml:"ready_follow_ups,omitempty"`
+
 	// Initiative and Milestone are for a map epic only.
 	Initiative string `yaml:"initiative,omitempty"`
 	Milestone  string `yaml:"milestone,omitempty"`

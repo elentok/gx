@@ -106,6 +106,7 @@ struct epicwrite.EpicFields
   Kind string yaml:"kind,omitempty"
   Status string yaml:"status,omitempty"
   DestinationUnconfirmed bool yaml:"destination_unconfirmed,omitempty"
+  ReadyFollowUps bool yaml:"ready_follow_ups,omitempty"
   Initiative string yaml:"initiative,omitempty"
   Milestone string yaml:"milestone,omitempty"
   CreatedAt time.Time yaml:"created_at,omitempty"

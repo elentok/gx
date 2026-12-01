@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -21,7 +22,9 @@ import (
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketmove"
 )
 
 const queueFileName = projects.QueueFileName
@@ -351,6 +354,11 @@ func (q *Queue) addItem(req wire.QueueRequest) (wire.QueueResult, error) {
 	if badAgent != nil {
 		return *badAgent, nil
 	}
+	unlock, err := q.lockEpicsOf(target)
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	defer unlock()
 	res, err := q.Write(addr, func(items []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		if r := q.refusal(target); r != nil {
 			return nil, r
@@ -384,23 +392,58 @@ func (q *Queue) clearHoldOf(addr string) {
 	q.host.ClearHold(RootRef{Project: a.Project, Epic: a.Epic})
 }
 
+// epicOf is the epic a target names or belongs to.
+func (t queueTarget) epicOf() (string, bool) {
+	if t.isEpic() {
+		return t.epic, true
+	}
+	a, err := tickets.ParseQueuedAddress(t.address)
+	if err != nil {
+		return "", false
+	}
+	return a.Epic, true
+}
+
+// lockEpicsOf takes the allocation lock of each target's epic (those whose
+// directory exists), so a ready-ticket publish and a queue write never both
+// win. The caller holds it across the write and the stamp.
+func (q *Queue) lockEpicsOf(targets ...queueTarget) (func(), error) {
+	var paths []string
+	for _, t := range targets {
+		epic, ok := t.epicOf()
+		if !ok {
+			continue
+		}
+		dir, err := q.projects.Dir(t.project)
+		if err != nil {
+			continue
+		}
+		path := filepath.Join(dir, epic)
+		if info, err := os.Stat(path); err != nil || !info.IsDir() || slices.Contains(paths, path) {
+			continue
+		}
+		paths = append(paths, path)
+	}
+	return ticketmove.LockEpics(paths...)
+}
+
 // stampQueuedAt records the epic's first enqueue. StampEpicFields never
 // overwrites, so a later remove and add keeps the first time. A failed stamp is
 // logged, never fatal: the item is already queued.
 func (q *Queue) stampQueuedAt(t queueTarget) {
-	epic := t.epic
-	if !t.isEpic() {
-		a, err := tickets.ParseQueuedAddress(t.address)
-		if err != nil {
-			return
-		}
-		epic = a.Epic
+	epic, ok := t.epicOf()
+	if !ok {
+		return
 	}
 	dir, err := q.projects.Dir(t.project)
 	if err != nil {
 		return
 	}
-	q.host.StampEpic(RootRef{Project: t.project, Epic: epic}, filepath.Join(dir, epic), "queued_at")
+	epicPath := filepath.Join(dir, epic)
+	q.host.StampEpic(RootRef{Project: t.project, Epic: epic}, epicPath, "queued_at")
+	if err := readyepic.MarkQueued(epicPath); err != nil {
+		slog.Warn("marking ready epic queued", "epic", epicPath, "err", err)
+	}
 }
 
 // Remove takes req.Address and everything forked from it off the queue.
@@ -457,6 +500,7 @@ func (q *Queue) Replace(req wire.QueueRequest) (wire.QueueResult, error) {
 func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 	items := make([]wire.QueueItem, 0, len(req.Items))
 	seen := map[string]bool{}
+	var targets []queueTarget
 	for _, it := range req.Items {
 		addr, bad := Canonical(it.Address)
 		if bad != nil {
@@ -474,8 +518,14 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 		}
 		seen[addr] = true
 		items = append(items, NewItem(addr, agentKind))
+		targets = append(targets, queueTarget{address: addr, project: req.Project})
 	}
-	return q.Write("", func(cur []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
+	unlock, err := q.lockEpicsOf(targets...)
+	if err != nil {
+		return wire.QueueResult{}, err
+	}
+	defer unlock()
+	res, err := q.Write("", func(cur []wire.QueueItem) ([]wire.QueueItem, *wire.QueueResult) {
 		for _, it := range items {
 			if !q.hasTicket(it.Address) {
 				return nil, q.missingTicketRefusal(it.Address)
@@ -508,6 +558,12 @@ func (q *Queue) replaceItems(req wire.QueueRequest) (wire.QueueResult, error) {
 		}
 		return next, nil
 	})
+	if err == nil && !res.Refused {
+		for _, t := range targets {
+			q.stampQueuedAt(t)
+		}
+	}
+	return res, err
 }
 
 // NewItem is the one place an enqueue time is stamped.

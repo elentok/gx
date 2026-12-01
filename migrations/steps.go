@@ -152,6 +152,12 @@ func init() {
 	Default.Register(Step{Name: "follow-up-judge-fields", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// ready-epic-write-field: epicwrite.EpicFields gained the optional
+	// ready_follow_ups key, which code sets; absent is unset. Never rename this
+	// step.
+	Default.Register(Step{Name: "ready-epic-write-field", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project
