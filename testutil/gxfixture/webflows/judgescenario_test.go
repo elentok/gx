@@ -1,0 +1,117 @@
+package webflows
+
+import (
+	"encoding/json"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/followuplist"
+	"github.com/elentok/gx/server/wire/oneofflist"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
+	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
+	"github.com/elentok/gx/tickets/readyepic"
+)
+
+func (r *running) followUps(t *testing.T) followuplist.FollowUpList {
+	t.Helper()
+	var list followuplist.FollowUpList
+	if err := json.Unmarshal([]byte(r.Gx(t, "server", "follow-ups", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
+type judgeCounts struct{ asking, failed, judging, waiting, results, ready int }
+
+func (r *running) judgeCounts(t *testing.T) judgeCounts {
+	t.Helper()
+	l := r.followUps(t)
+	c := judgeCounts{len(l.Asking), len(l.Failed), len(l.Judging), len(l.Waiting), len(l.Results), 0}
+	for _, e := range l.ReadyEpics {
+		c.ready += e.FollowUps
+	}
+	return c
+}
+
+func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "judge", nil)
+
+	want := judgeCounts{asking: 2, failed: 1, judging: 2, waiting: 3, results: 5, ready: 6}
+	testutil.WaitFor(t, 30*time.Second, "the seeded board", func() bool { return r.judgeCounts(t) == want })
+
+	// The two asking judges and the retry-exhausted one need the person.
+	statuses := map[string]oneofflist.OneOffListStatus{}
+	for _, row := range r.oneOffRows(t) {
+		statuses[row.Address] = row.Status
+		if row.Type == "research" && row.Title != judgeseed.ResearchTitle {
+			t.Errorf("research one-off %q", row.Title)
+		}
+	}
+	wantStatuses := map[string]oneofflist.OneOffListStatus{
+		"gx:one-offs/01": oneofflist.OneOffListStatusDone, "gx:one-offs/02": oneofflist.OneOffListStatusNeedsYou,
+		"gx:one-offs/03": oneofflist.OneOffListStatusNeedsYou, "gx:one-offs/04": oneofflist.OneOffListStatusNeedsYou,
+		"gx:one-offs/05": oneofflist.OneOffListStatusRunning, "gx:one-offs/07": oneofflist.OneOffListStatusQueued,
+		"dotfiles:one-offs/01": oneofflist.OneOffListStatusRunning,
+	}
+	if !maps.Equal(statuses, wantStatuses) {
+		t.Errorf("one-off statuses = %v, want %v", statuses, wantStatuses)
+	}
+
+	// Nothing moves while the server ticks.
+	var moved judgeCounts
+	if testutil.Poll(3*time.Second, 200*time.Millisecond, func() bool { moved = r.judgeCounts(t); return moved != want }) {
+		t.Errorf("counts moved to %+v, want %+v", moved, want)
+	}
+}
+
+func TestJudgeScenario_EmptyHasNoFollowUpsAndKeepsWebPerf(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "judge", nil, "--shape", "empty")
+	if got := r.judgeCounts(t); got != (judgeCounts{}) {
+		t.Errorf("counts = %+v, want none", got)
+	}
+	if _, ok := r.epicRows(t)[judgeseed.WebPerf]; !ok {
+		t.Errorf("epic %s is missing", judgeseed.WebPerf)
+	}
+}
+
+func TestJudgeScenario_QueuedReadyEpicWaitsForASlot(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "judge", nil, "--shape", "queued")
+	rows := r.waitRows(t, func(rows map[string]wire.EpicListRow) bool { return rows[judgeseed.ReadyEpic].Name != "" })
+	// The epic list says "queued" for an epic holding a queue item that no slot runs.
+	if got := rows[judgeseed.ReadyEpic].State; got != "queued" {
+		t.Errorf("Ready epic state = %q, want queued", got)
+	}
+	if got := r.judgeCounts(t).ready; got != 0 {
+		t.Errorf("a queued Ready epic still counts %d follow-ups as ready", got)
+	}
+	meta, err := os.ReadFile(filepath.Join(r.Root(), "data", "gx", "tickets", judgeseed.Project, judgeseed.ReadyEpic, "ticket.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(meta), readyepic.QueuedSummary) {
+		t.Errorf("epic has no queued description:\n%s", meta)
+	}
+}
+
+func TestJudgeScenario_UnknownShapeFails(t *testing.T) {
+	t.Parallel()
+	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin, "--shape", "nope", "judge").CombinedOutput()
+	if err == nil {
+		t.Fatalf("--shape nope started:\n%s", out)
+	}
+	for _, shape := range judgeseed.Shapes {
+		if !strings.Contains(string(out), shape) {
+			t.Errorf("error does not list %q:\n%s", shape, out)
+		}
+	}
+}

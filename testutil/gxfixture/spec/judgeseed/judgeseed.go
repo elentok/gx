@@ -75,28 +75,24 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		})
 		sc.TicketLogs[Project+":"+followUps+"/"+id] = []ticketlog.LogEvent{{Type: ticketlog.EventJudgeResult, By: judge, TS: at, Result: raw}}
 	}
-	judgeTicket := func(slug string, opts servertest.TicketOpts) spec.Ticket {
+	judgeTicket := func(id, followUpID string, opts servertest.TicketOpts) spec.Ticket {
 		opts.Type = "judge"
-		return spec.Ticket{ID: slug[:2], Slug: slug, Opts: opts}
+		return spec.Ticket{ID: id, Slug: "judge-" + followUpID, Opts: opts}
 	}
-	doneJudge := func(slug string, created time.Time) spec.Ticket {
-		return judgeTicket(slug, servertest.TicketOpts{Status: "done", Commitless: true, CreatedAt: stamp(created), ClaimedAt: stamp(created), DoneAt: stamp(created.Add(3 * time.Minute))})
+	doneJudge := func(id, followUpID string, created time.Time) spec.Ticket {
+		return judgeTicket(id, followUpID, servertest.TicketOpts{Status: "done", Commitless: true, CreatedAt: stamp(created), ClaimedAt: stamp(created), DoneAt: stamp(created.Add(3 * time.Minute))})
 	}
-	openJudge := func(slug string, created time.Time) spec.Ticket {
-		return judgeTicket(slug, servertest.TicketOpts{CreatedAt: stamp(created)})
+	openJudge := func(id, followUpID string, created time.Time) spec.Ticket {
+		return judgeTicket(id, followUpID, servertest.TicketOpts{CreatedAt: stamp(created)})
 	}
 	gxJudge := func(n string) string { return Project + ":" + oneOffs + "/" + n }
 	gxOneOffs := []spec.Ticket{
 		{ID: "01", Slug: "tui-redraw", Opts: servertest.TicketOpts{Type: "research", Title: ResearchTitle, Status: "done", Commitless: true, CreatedAt: stamp(ago(5 * time.Hour)), ClaimedAt: stamp(ago(5 * time.Hour)), DoneAt: stamp(ago(4 * time.Hour))}},
-		doneJudge("02-judge-1052", ago(12*time.Minute)),
-		doneJudge("03-judge-1053", ago(8*time.Minute)),
-		judgeTicket("04-judge-1054", servertest.TicketOpts{PauseReason: "retry-exhausted", CreatedAt: stamp(ago(25 * time.Minute))}),
-		openJudge("05-judge-1055", ago(10*time.Minute)),
-		openJudge("07-judge-1056", ago(5*time.Minute)),
-	}
-	// The ids are the first two characters of the slug.
-	for i := range gxOneOffs[1:] {
-		gxOneOffs[i+1].Slug = gxOneOffs[i+1].Slug[3:]
+		doneJudge("02", "1052", ago(12*time.Minute)),
+		doneJudge("03", "1053", ago(8*time.Minute)),
+		judgeTicket("04", "1054", servertest.TicketOpts{PauseReason: "retry-exhausted", CreatedAt: stamp(ago(25 * time.Minute))}),
+		openJudge("05", "1055", ago(10*time.Minute)),
+		openJudge("07", "1056", ago(5*time.Minute)),
 	}
 	sc.Judges = []spec.JudgeSeed{
 		{Judge: gxJudge("02"), FollowUp: Project + ":" + followUps + "/1052"},
@@ -111,12 +107,14 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		gxJudge("05"):                        {Hold: true, Record: record("1055")},
 		OtherProject + ":" + oneOffs + "/01": {Hold: true, Record: record("2001")},
 	}}
-	sc.Queue = append(sc.Queue, Project+":"+oneOffs, OtherProject+":"+oneOffs)
+	// The queue offers its items in this order and each offers its oldest judge
+	// first, so dotfiles goes first: its judge and gx 05 get the two slots.
+	sc.Queue = append(sc.Queue, OtherProject+":"+oneOffs, Project+":"+oneOffs)
 
 	sc.Epics = append(sc.Epics,
 		spec.Epic{Project: Project, Name: oneOffs, Tickets: gxOneOffs},
 		spec.Epic{Project: OtherProject, Name: oneOffs, Tickets: []spec.Ticket{
-			judgeTicket("01-judge-2001", servertest.TicketOpts{CreatedAt: stamp(ago(9 * time.Minute))}),
+			judgeTicket("01", "2001", servertest.TicketOpts{CreatedAt: stamp(ago(9 * time.Minute))}),
 		}},
 	)
 	asking := func(id, title, problem, judge string) followUp {
