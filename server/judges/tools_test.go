@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -118,6 +119,21 @@ func (r rig) submit(t *testing.T, address, followUp tickets.Address, result wire
 	return got
 }
 
+// judgeTicket writes judge's one-off, which an accepted submit finishes, and
+// returns a read of it.
+func (r rig) judgeTicket(t *testing.T) func() schema.Ticket {
+	t.Helper()
+	write(t, r.h.TicketStore, judge.Epic, judge.ID, "judge", servertest.TicketOpts{Type: "judge"})
+	return func() schema.Ticket {
+		t.Helper()
+		tk, err := schema.ParseTicket(filepath.Join(r.h.TicketStore, judge.Project, judge.Epic, "issues", "01-judge.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tk
+	}
+}
+
 // saved is the follow-up's ticket and the results in its log.
 func (r rig) saved(t *testing.T) (schema.Ticket, []ticketlog.LogEvent) {
 	t.Helper()
@@ -172,11 +188,15 @@ func TestSubmit_SavesTheResultOnTheFollowUp(t *testing.T) {
 			r := start(t, nil)
 			r.create(t, judge, "")
 			r.current(t, judge)
+			judgeTicket := r.judgeTicket(t)
 
 			got := r.submit(t, judge, judged, c.result)
 
 			if got.Refused {
 				t.Fatalf("refused: %s", got.Message)
+			}
+			if j := judgeTicket(); j.IterationStatus != schema.IterationStatusFinished || j.IterationFinishedAt.IsZero() {
+				t.Errorf("judge ticket: iteration status %q at %v, want finished with its time", j.IterationStatus, j.IterationFinishedAt)
 			}
 			tk, events := r.saved(t)
 			if tk.JudgeState != c.state || tk.JudgeResult != c.kind || tk.PlainEstimate != c.estimate ||
@@ -242,6 +262,7 @@ func TestSubmit_RefusesASecondResult(t *testing.T) {
 	r := start(t, nil)
 	r.create(t, judge, "")
 	r.current(t, judge)
+	r.judgeTicket(t)
 	if got := r.submit(t, judge, judged, closeAs(wirejudges.CloseFixed)); got.Refused {
 		t.Fatalf("first submit refused: %s", got.Message)
 	}

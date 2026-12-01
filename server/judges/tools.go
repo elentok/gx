@@ -2,9 +2,11 @@ package judges
 
 import (
 	"fmt"
+	"time"
 
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Tools lists the gx tools the Judge gets.
@@ -58,7 +60,7 @@ func (j *Judges) ClearReady(judge tickets.Address) error {
 	return j.save(rec)
 }
 
-// Submit saves the result of the Judge's own follow-up, once.
+// Submit saves the result of the Judge's own follow-up, once, and ends the Judge.
 func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error) {
 	// Held across the check and the save, so two submits cannot both pass.
 	j.mu.Lock()
@@ -75,5 +77,25 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		return none.Refuse(wirejudges.ReasonWrongFollowUp,
 			fmt.Sprintf("the judge is bound to %s, not %q", rec.FollowUp, req.FollowUp)), nil
 	}
-	return j.apply(rec, req.Result)
+	got, err := j.apply(rec, req.Result)
+	if err != nil || got.Refused {
+		return got, err
+	}
+	return got, j.reportFinished(rec.Judge)
+}
+
+// reportFinished reports the Judge's one-off finished for it, as it has no gx
+// command: the scheduler then closes it and its session once the turn ends.
+func (j *Judges) reportFinished(judge string) error {
+	addr, err := tickets.ParseAddress(judge, tickets.AddressContext{})
+	if err != nil {
+		return err
+	}
+	loc, err := j.locate(addr)
+	if err != nil {
+		return err
+	}
+	return schema.UpdateTicket(loc.FilePath(), func(tk *schema.Ticket) {
+		tk.IterationStatus, tk.IterationFinishedAt = schema.IterationStatusFinished, time.Now().UTC()
+	})
 }

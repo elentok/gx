@@ -2,6 +2,7 @@ package servertest
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"github.com/elentok/gx/runnerbuild"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // The PTY runner's timings in a harness, short so a test waits milliseconds.
@@ -198,6 +200,22 @@ func (h *Harness) KillAgents(t *testing.T, tg Target) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// WaitDoneAndStopped waits until the ticket at ticketPath is done and no agent
+// of tg's epic is live. PTY only.
+func (h *Harness) WaitDoneAndStopped(t *testing.T, tg Target, ticketPath string) {
+	t.Helper()
+	if !h.ptyOnly("WaitDoneAndStopped") {
+		return
+	}
+	p := h.cfg.RunnerFor("pty", tg.Project).(*ptyRunner).Pty
+	WaitState(t, 20*time.Second, "a done ticket with no live agent", func() (bool, string) {
+		tk, err := schema.ParseTicket(ticketPath)
+		live, lerr := p.List(tg.Epic)
+		return err == nil && lerr == nil && tk.Status == schema.StatusDone && len(live) == 0,
+			fmt.Sprintf("status %q (err %v), live agents %+v (err %v)\nserver log:\n%s", tk.Status, err, live, lerr, h.LogTail(20))
+	})
 }
 
 // stopAgents stops every holder under the state dir's agents roots.

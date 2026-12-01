@@ -235,6 +235,7 @@ func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 	if followUp.JudgeState != schema.JudgeStateResult || followUp.JudgeResult != schema.JudgeResultClosedFixed {
 		t.Errorf("follow-up: state %q, result %q; want the accepted result", followUp.JudgeState, followUp.JudgeResult)
 	}
+	s.h.WaitDoneAndStopped(t, servertest.Target{Project: "proj", Epic: "epic-a"}, filepath.Join(s.store, "proj", "epic-a", "issues", "01-judge.md"))
 }
 
 func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
