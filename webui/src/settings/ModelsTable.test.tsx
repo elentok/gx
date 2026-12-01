@@ -75,6 +75,29 @@ describe("Models table", () => {
     expect(getByTestId("group-count-Codex").textContent).toBe("1")
   })
 
+  it("puts the Judge row after Strongest", () => {
+    const { getByTestId } = render([m("claude", "judge", "model"), ...models])
+    const rows = within(getByTestId("group-Claude")).getAllByRole("rowheader")
+    expect(rows.map((r) => r.querySelector("p")?.textContent)).toEqual([
+      "Light",
+      "Standard",
+      "Strongest",
+      "Judge",
+    ])
+  })
+
+  it("an unset judge model shows the worker model and opens an empty editor", () => {
+    render([m("claude", "judge", "model", { default: "sonnet" })])
+    const judge = cell("agents.claude.judge.model")
+    fireEvent.click(within(judge).getByRole("button", { name: "sonnet" }))
+    expect((within(judge).getByRole("textbox") as HTMLInputElement).value).toBe("")
+  })
+
+  it("an unset judge model with an empty worker model reads as the worker model", () => {
+    render([m("claude", "judge", "model", { default: "" })])
+    expect(cell("agents.claude.judge.model").textContent).toBe("worker model")
+  })
+
   it("a group the registry does not mark as a table renders as rows", () => {
     const { getByTestId, queryByText } = render(models, undefined, ["Codex"])
     expect(queryByText("agents.claude.light.*")).toBeNull()
@@ -232,6 +255,17 @@ describe("Models table", () => {
       expect(cell("agents.claude.strongest.model").textContent).toContain("global: opus")
       expect(cell("agents.claude.light.effort").textContent).toContain("global: Claude default")
       expect(cell("agents.claude.light.model").getAttribute("data-set")).toBeNull()
+    })
+
+    it.each([
+      { global_value: "opus", default: "sonnet", text: "global: opus" },
+      { global_value: "", default: "sonnet", text: "sonnet" },
+      { global_value: "", default: "", text: "worker model" },
+    ])("an unset judge model cell reads '$text'", ({ global_value, default: worker, text }) => {
+      const key = "agents.claude.judge.model"
+      const entry = m("claude", "judge", "model", g({ key, global_value, default: worker }))
+      render([entry], undefined, ["Claude"], "gx")
+      expect(cell(key).textContent).toBe(text)
     })
 
     it("a cell holding a value has the amber edge and a Use global value reset that removes the key", async () => {

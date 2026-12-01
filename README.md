@@ -368,6 +368,8 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `execution-queue.max-agents-per-epic` | integer (≥1) | `2` | Maximum agents that may run concurrently within one epic. |
 | `execution-queue.max-one-off-agents` | integer (≥1) | `3` | Maximum agents that may run concurrently across one project's one-off tickets. A project's `project.json` can override it. |
 | `execution-queue.max-judges` | integer (≥1) | `2` | Maximum Judge agents that may run concurrently across all projects. Global only. |
+| `agents.<claude\|codex>.judge.model` | string | `""` | Model of the Judge agent. Empty uses the agent's worker model (`agents.<claude\|codex>.model`). A project's `project.json` can override it. |
+| `agents.<claude\|codex>.judge.effort` | string | `"medium"` | Effort of the Judge agent. Empty passes no effort flag. A project's `project.json` can override it. |
 | `fix-batch.max-follow-ups` | integer (≥1) | `4` | Maximum follow-ups in one Fix batch. A project's `project.json` can override it. |
 | `fix-batch.max-work-tokens` | integer (≥1) | `77000` | Maximum estimated real-work tokens in one Fix batch. A project's `project.json` can override it. |
 | `execution-queue.retry-storm-launches` | integer (≥1) | `3` | Consecutive failed launches of one ticket before it is paused as `retry-exhausted`. |

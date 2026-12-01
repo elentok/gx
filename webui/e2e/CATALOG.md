@@ -1047,7 +1047,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     `auto`, `headless` and `pty`, no `herdr`): **200. Settings page, global journey** (the sidebar lists the seven
     global categories; a number and a duration reach config.json with the other keys intact and a newly set key raises
     its group's chip by one; one declared reload shows them; a refused save keeps the draft with "Not saved:"; Reset
-    removes the key; the Desktop section holds OS banners and Sounds; at 900 px the Notifications section shows five
+    removes the key; the judge limit and the two Fix batch limits show 2, 4 and 77000 and save to config.json;
+    the Desktop section holds OS banners and Sounds; at 900 px the Notifications section shows five
     channel switches and 16 kind rows, a chip click writes and restores that channel's list in config.json, turning
     Telegram off keeps its token and chat id and dims its chips, and a bad kind typed in the search results is refused
     with "Not saved:"; the Push section's "Server-wide Push" switch off keeps the contact email, dims the Push group and
@@ -1056,7 +1057,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     never in the read response or the DOM and a set Slack webhook is not echoed; Access holds the listen address, the
     allowed hosts and the one-time code switch; Display and development and Watchdogs open; a startup-only key (Agents,
     Runner wait) says "Restart needed to apply"; a Models cell saves on Enter, discards on Escape, writes `""` when
-    saved empty (the cell reads "Claude default") and Reset removes the key, each checked in config.json;
+    saved empty (the cell reads "Claude default") and Reset removes the key, each checked in config.json; the unset
+    judge model reads faintly as the worker model and follows it, with effort `medium`, and sets and resets;
     `#/settings/s/web-ui`, `cpu-watchdog` and `process-watchdog` land on Access, Watchdogs and Watchdogs; the
     Keybindings section lists the two Leader keys and vi escape with the "Press it to see the chords" help and no chord
     letters, the defaults `cmd+e`/`ctrl+e` each work on their own platform (pages with `navigator.platform` and
@@ -1068,8 +1070,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - **201. Settings page, project journey** (the project sidebar starts with Project, ends with Checks and has no
     Notifications or Account; an unset key shows "Uses the global value" and Override; the Project section's Repository
     and Delivery groups show and edit into project.json; Override and "Use global value" add and remove the key in
-    project.json, Remove cap and Set a cap, the hand-written notifications block survives another save, a Checks edit
-    lands in `checks`; a Models project cell sets and resets, and an empty save removes the key, against project.json;
+    project.json, a Fix batch limit is overridden and the judge limit is not listed, Remove cap and Set a cap, the
+    hand-written notifications block survives another save, a Checks edit lands in `checks`; a Models project cell
+    sets and resets, and an empty save removes the key, against project.json; the unset judge model reads as the
+    project's worker model and sets and resets;
     `/settings/p/<project>/s/cpu-watchdog` and `.../s/web-ui` land on the Project section).
 
 ## Restart and migration (`restart`, `restart-run`, `migration`)

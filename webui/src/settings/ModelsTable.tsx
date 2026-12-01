@@ -7,7 +7,7 @@ import { removeChange, setChange } from "./settingsApi"
 import { dropSent, serverText, TextControl, writeErrorText, type WriteSetting } from "./SettingsRow"
 
 // The registry lists the key without a tier first; the table reads weakest to strongest. A tier not named here sorts last.
-const TIER_ORDER = ["light", "standard", "strongest"]
+const TIER_ORDER = ["light", "standard", "strongest", "judge"]
 
 const capitalized = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const unique = (values: (string | undefined)[]) => [
@@ -34,12 +34,17 @@ function ModelCell({
   const write = useWrite({ toastRefusal: false })
   // A draft means the cell is open; closing drops it.
   const [draft, setDraft] = useState<string>()
+  // An empty judge model means the worker model, which the server sends as the entry's default.
+  // So that default is never shown as the cell's own value.
+  const judgeModel = entry.tier === "judge" && entry.column === "model"
   // In a project an unset key (or one hand-edited to "") shows what the global setting gives.
-  const current = project ? (entry.set ? textOf(entry.value) : "") : serverText(entry)
-  const inherited = project
-    ? textOf(entry.global_value) || textOf(entry.default) || `${agent} default`
-    : ""
-  const shown = project ? `global: ${inherited}` : `${agent} default`
+  const current = project || judgeModel ? (entry.set ? textOf(entry.value) : "") : serverText(entry)
+  const globalValue = project ? textOf(entry.global_value) : ""
+  const fallback = textOf(entry.default)
+  let shown: string
+  if (judgeModel && !globalValue) shown = fallback || "worker model"
+  else if (project) shown = `global: ${globalValue || fallback || `${agent} default`}`
+  else shown = `${agent} default`
   const faint = current === ""
   const { refused, text: errorText } = writeErrorText(write, entry.key)
   const run = (change: SettingChange) =>

@@ -122,6 +122,24 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   expect(reset["execution-queue"]["waiting-slot-grace"]).toBeUndefined()
   expect(reset["execution-queue"]["max-released-agents"]).toBe(5)
 
+  // The judge limit and the two Fix batch limits show their defaults and reach config.json.
+  for (const [label, initial, next] of [
+    ["Judge limit", "2", "3"],
+    ["Follow-ups per Fix batch", "4", "5"],
+    ["Work tokens per Fix batch", "77000", "90000"],
+  ] as const) {
+    await expect(text(page, label)).toHaveValue(initial)
+    await text(page, label).fill(next)
+    await save(page).click()
+    await expect(save(page)).toHaveCount(0)
+  }
+  await expect
+    .poll(async () => {
+      const config = await fixture.globalConfig()
+      return [config["execution-queue"]["max-judges"], config["fix-batch"]]
+    })
+    .toEqual([3, { "max-follow-ups": 5, "max-work-tokens": 90000 }])
+
   // Secrets: the read response and the page carry the state, never the value.
   await go(page, globalHash("desktop"), "Desktop")
   // Banners and sounds sit in the Desktop group.
@@ -274,6 +292,25 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   await expect.poll(strongestModel).toBeUndefined()
   await expect(strongest).not.toHaveAttribute("data-set", "true")
   await expect(strongest.getByRole("button", { name: "opus", exact: true })).toBeVisible()
+
+  // An unset judge model reads, faintly, as the worker model and follows it; its effort has its own default.
+  const judge = cell(page, "agents.claude.judge.model")
+  await expect(cell(page, "agents.claude.judge.effort")).toContainText("medium")
+  const worker = cell(page, "agents.claude.model")
+  await worker.getByRole("button").first().click()
+  await worker.getByRole("textbox").fill("haiku")
+  await worker.getByRole("textbox").press("Enter")
+  const inheritedJudge = judge.getByRole("button", { name: "haiku", exact: true })
+  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
+  await inheritedJudge.click()
+  await expect(judge.getByRole("textbox")).toHaveValue("")
+  await judge.getByRole("textbox").fill("opus")
+  await judge.getByRole("textbox").press("Enter")
+  await expect
+    .poll(async () => (await fixture.globalConfig()).agents?.claude?.judge?.model)
+    .toBe("opus")
+  await judge.getByRole("button", { name: "Reset agents.claude.judge.model" }).click()
+  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
 
   // The retired slugs land on the sections that took over their keys.
   await go(page, globalHash("web-ui"), "Access")
@@ -453,6 +490,17 @@ test("201. Settings page, project journey", async ({ page, start }) => {
     .click()
   await expect(page.getByRole("button", { name: "Override for demo" }).first()).toBeVisible()
 
+  // A project overrides a Fix batch limit; the judge limit is global only.
+  const batches = page.getByTestId("group-Fix batches")
+  await batches.getByRole("button", { name: "Override for demo" }).first().click()
+  await expect(text(page, "Follow-ups per Fix batch")).toHaveValue("4")
+  await text(page, "Follow-ups per Fix batch").fill("6")
+  await save(page).click()
+  await expect
+    .poll(async () => (await fixture.projectConfig("demo"))["fix-batch"])
+    .toEqual({ "max-follow-ups": 6 })
+  await expect(page.getByText("Judge limit")).toHaveCount(0)
+
   // The per-project cap (demo starts with one) is removed and set again.
   expect((await fixture.projectConfig("demo"))["max-agents"]).toBe(1)
   await page.getByRole("button", { name: "Remove cap" }).click()
@@ -497,6 +545,21 @@ test("201. Settings page, project journey", async ({ page, start }) => {
   await strongest.getByRole("textbox").fill("")
   await strongest.getByRole("textbox").press("Enter")
   await expect.poll(() => model("strongest")).toBeUndefined()
+  // An unset judge model shows the project's worker model, not labelled as a global value.
+  const worker = cell(page, "agents.claude.model")
+  await worker.getByRole("button").first().click()
+  await worker.getByRole("textbox").fill("haiku")
+  await worker.getByRole("textbox").press("Enter")
+  const judge = cell(page, "agents.claude.judge.model")
+  const inheritedJudge = judge.getByRole("button", { name: "haiku", exact: true })
+  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
+  await inheritedJudge.click()
+  await judge.getByRole("textbox").fill("opus")
+  await judge.getByRole("textbox").press("Enter")
+  await expect.poll(() => model("judge")).toBe("opus")
+  await judge.getByRole("button", { name: "Reset agents.claude.judge.model" }).click()
+  await expect.poll(() => model("judge")).toBeUndefined()
+  await expect(inheritedJudge).toHaveCSS("font-style", "italic")
 
   // Retired slugs land on the project's first section.
   await go(page, projectHash("demo", "cpu-watchdog"), "Project")
