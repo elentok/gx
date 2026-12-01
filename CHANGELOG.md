@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.55.0 - 2026-12-01
+
+- **Breaking:** `gx check` now runs `go vet` and `go build` by default on changed Go packages, so a check that passed before can fail. A skipped kind says why it was skipped.
+- **Breaking:** gx now refuses to finish a ticket when `gx check` skipped tests because guards failed. Use `gx check --tests-on-red-guards` for guards the ticket doesn't own. A `Red-first` answer of `yes` must now quote the failing assertion, and a build failure or timeout doesn't count.
+- **Breaking:** Ticket commands are stricter. gx refuses to open a forked `implement` ticket without `--expected-context-window`. `gx tickets section` refuses `--clear`, `--append` or `--json` after the heading. Unknown subcommands now fail instead of printing help and exiting 0.
+- **Breaking:** The Bash guard now refuses full environment dumps and `rm` on a path that starts with a bare `$VAR/`.
+- Changed the epic page to show one ticket list in run order, with forks under their parents. Started tickets come first, and a "Not started" line marks the upcoming ones. Long runs of closed tickets fold while the epic has open work. The Design page, archived epics and `gx server epics detail` use the same order.
+- Added redirects for old addresses of closed follow-ups and archived dated epics. The CLI, server and web can read them, but gx refuses writes through them. Follow-up numbers are never reused.
+- Added a "Forked tickets" chart to the Stats page, with daily counts by parent ticket type.
+- Added `gx tickets verified add`, which records a verify story result with one command.
+- Added a repeatable `--image` flag to `gx designs open --idea`. Promoted and forked chats now copy their screenshots into the new Design.
+- Added `--trim` and `--tail` to `gx server agents screen`.
+- Added a "Check again" button to the Restart server dialog when the restart check fails.
+- Changed "New session" on the Triage page to open a Triage session.
+- Changed ticket merge to close the ticket's idle, done or dead agent.
+- Changed Scheduled prompts to retry a run that can't start, then log it as skipped.
+- Changed `gx check` and `gx brief` output. Failures are shorter and clearer, repeated tests are grouped, Playwright failures print a re-run line, and a run with no applicable checks shows SKIP.
+- Changed `gx agent context-window` to print the total, prefix and work sizes.
+- Changed `gx codex doctor` to show the last screen under each FAIL.
+- Changed web toasts to all appear at the top end of the screen.
+- Changed gx skills and agent prompts. The tracker doc is split into a core file and role files, verify parts are smaller, and agent questions say "the Person" and "the Agent".
+- Added two migration steps that lower inflated token and cost totals on tickets, conversations, epics and maps.
+- Improved performance by reading session transcripts, Codex rollouts and archived epics less often.
+- Fixed the context cap interrupting a session more than once or during a background task, losing its follow-up prompt, and reacting slowly.
+- Fixed restarts losing a resolved conflict pick or a dead agent's open question.
+- Fixed running agents showing as exited after a server restart on single-digit days of the month.
+- Fixed the web chat not showing a local slash command's output, and resumed subagents missing from the Working card.
+- Fixed an open Claude slash picker not showing as Blocked, and gx not reading the real Codex command approval dialog. "Take over" is now disabled, with a reason, while gx holds the input.
+- Fixed web issues with scrolled attach views, typing a digit in the screen view, tapped tooltips, settings edits, focus after menus and deletes, the phone slash menu, and banners pushing buttons off screen.
+- Fixed "Start gx agent", chat drafts and Start over failing in projects with `vcs: none`.
+- Fixed a Triage stuck on Write after its epic was archived, and new one-offs reusing the number of an archived one.
+- Fixed the launchd job being used by a shell with a different state directory.
+- Changed tests and housekeeping. Added Playwright flows, fixed flaky tests and moved code into smaller packages.
+
 ## v0.54.1 - 2026-11-30
 
 - **Breaking:** A finished one-off now stays in `one-offs` under the same address, and nothing new goes into `one-offs-archived`. After 30 days, a `done` or `cancelled` one-off and its children age out into a folder for the month each was created. Its address still opens on the web ticket page and in `gx tickets show`, but gx refuses every write to it. gx also refuses to cancel, pause, relaunch, start over or reopen a finished one-off.
