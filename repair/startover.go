@@ -35,6 +35,8 @@ type StartOverInput struct {
 	ID       string
 	Reason   string
 	Force    bool
+	// NoRepo is a "vcs: none" project's ticket: it has no worktree or branch.
+	NoRepo bool
 	// DeleteBranch deletes the iteration branch instead of setting it aside.
 	DeleteBranch bool
 	// Source is who asked, a tickets.Source* value; it ends the ticket's open Pause round.
@@ -88,18 +90,11 @@ func StartOver(in StartOverInput, d deps.Deps) (StartOverResult, error) {
 		}
 	}
 
-	wtDir, err := d.WorktreeDir(in.Cwd)
-	if err != nil {
-		return StartOverResult{}, err
-	}
-	branch := worktree.IterationBranch(epicName, t.Identifier)
-	attic, err := gatherAttic(in, d, filepath.Join(wtDir, epicName), epicName, branch)
-	if err != nil {
-		return StartOverResult{}, err
-	}
-
-	if err := clearIteration(in, d, wtDir, epicName, t.Identifier, branch, attic); err != nil {
-		return StartOverResult{}, err
+	var attic atticInfo
+	if !in.NoRepo {
+		if attic, err = setIterationAside(in, d, epicName, t.Identifier); err != nil {
+			return StartOverResult{}, err
+		}
 	}
 
 	if err := ticketlog.StartOver(t.Path, in.Now, startOverNote(in, attic), in.Source); err != nil {
@@ -116,6 +111,21 @@ func StartOver(in StartOverInput, d deps.Deps) (StartOverResult, error) {
 		return StartOverResult{}, fmt.Errorf("logging ticket-started-over: %w", err)
 	}
 	return res, nil
+}
+
+// setIterationAside removes the ticket's iteration worktree and moves its
+// branch out of the way, returning what it kept.
+func setIterationAside(in StartOverInput, d deps.Deps, epic, id string) (atticInfo, error) {
+	wtDir, err := d.WorktreeDir(in.Cwd)
+	if err != nil {
+		return atticInfo{}, err
+	}
+	branch := worktree.IterationBranch(epic, id)
+	attic, err := gatherAttic(in, d, filepath.Join(wtDir, epic), epic, branch)
+	if err != nil {
+		return atticInfo{}, err
+	}
+	return attic, clearIteration(in, d, wtDir, epic, id, branch, attic)
 }
 
 // checkIdleSession accepts an agent that may be closed: idle, done or dead. A

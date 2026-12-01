@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
@@ -289,12 +290,18 @@ func (o *Ops) repairStartOver(req wire.RepairRequest, rc repairCtx) (wire.Repair
 	deleteBranch := req.DeleteBranch && !rc.RequireState
 	res, err := repair.StartOver(repair.StartOverInput{
 		EpicPath: epicPath, ID: id, Reason: req.Reason, Force: req.Force,
-		DeleteBranch: deleteBranch, Source: rc.origin, Cwd: cwd, Now: time.Now(), Subjects: repair.GitCommitSubjects,
+		DeleteBranch: deleteBranch, NoRepo: o.hasNoVCS(filepath.Dir(epicPath)), Source: rc.origin, Cwd: cwd, Now: time.Now(), Subjects: repair.GitCommitSubjects,
 	}, o.d.Launch.HostingDeps(epicTicketAddress(epicPath, id)))
 	if err != nil {
 		return repairRefusal(err), nil
 	}
 	return repairOK(res)
+}
+
+// hasNoVCS says whether the project at projectDir is "vcs: none".
+func (o *Ops) hasNoVCS(projectDir string) bool {
+	pf, err := config.ReadProjectFile(projectDir)
+	return err == nil && pf.VCS != nil && *pf.VCS == config.VCSNone
 }
 
 func epicTicketAddress(epicPath, id string) tickets.Address {
