@@ -1,6 +1,6 @@
 import { EditorView } from "@codemirror/view"
 import { act, fireEvent, screen } from "@testing-library/react"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router"
 import { vi } from "vitest"
 import type { FetchWorktrees } from "../agents/newSession"
 import type { FetchCommands } from "../commands/useCommandList"
@@ -55,8 +55,9 @@ export function fakeDrafts(over: Partial<ChatDraft> = {}) {
 export function Where() {
   const { pathname, state } = useLocation()
   const s = state as { note?: string; creating?: boolean } | null
+  const how = useNavigationType()
   return (
-    <p data-testid="where">
+    <p data-testid="where" data-how={how}>
       {pathname} {s?.note}
       {s?.creating ? "creating" : ""}
     </p>

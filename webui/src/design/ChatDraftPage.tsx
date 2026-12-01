@@ -222,7 +222,8 @@ function ChatDraftForm({
 
   const startNow = () => {
     if (startBlocked) return
-    void start((session) => navigate(agentPath(session), { state: CREATING_STATE }))
+    // The started page replaces the draft, so Back goes to the page before it.
+    void start((session) => navigate(agentPath(session), { replace: true, state: CREATING_STATE }))
   }
   const pasted = (e: ClipboardEvent) => {
     const files = imageFiles(e.clipboardData?.files)

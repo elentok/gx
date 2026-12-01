@@ -306,7 +306,11 @@ function DraftForm({
         onDone: (res) => {
           // With start_error the map exists though no session started; the Design page offers the retry.
           const address = `${draft.project}:${slug}`
-          navigate(designHref(address).slice(1), { state: { startFailure: res.start_error } })
+          // The Design page replaces the draft, so Back goes to the page before it.
+          navigate(designHref(address).slice(1), {
+            replace: true,
+            state: { startFailure: res.start_error },
+          })
           shell?.closeSliding()
         },
       },

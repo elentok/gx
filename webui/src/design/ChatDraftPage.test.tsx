@@ -39,6 +39,8 @@ test("Cmd+Enter in the brief starts the chat", async () => {
   await act(async () => fireEvent.keyDown(brief(), { key: "Enter", metaKey: true }))
   expect(fake.start).toHaveBeenCalledWith("c1", undefined)
   expect(where()).toBe("/agents/sess-9 creating")
+  // Back skips the draft.
+  expect(screen.getByTestId("where").dataset.how).toBe("REPLACE")
 })
 
 test("Ctrl+Enter in the brief starts the chat", async () => {

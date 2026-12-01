@@ -2,7 +2,7 @@ import { setViMode } from "../vimode"
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { ConfirmHost } from "../shell/ConfirmHost"
 import { afterEach, describe, expect, test, vi } from "vitest"
-import { MemoryRouter, Route, Routes, useLocation } from "react-router"
+import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router"
 import { ConnectionContext, type Connection } from "../connection"
 import type { DesignDraft } from "../generated/server"
 import { renderThemed } from "../ui/render"
@@ -68,8 +68,9 @@ function fakeDrafts(over: Partial<DesignDraft> = {}) {
 /** Shows where the router is, so a redirect is visible. */
 function Where() {
   const { pathname, state } = useLocation()
+  const how = useNavigationType()
   return (
-    <p data-testid="where">
+    <p data-testid="where" data-how={how}>
       {pathname} {(state as { note?: string } | null)?.note}
     </p>
   )
@@ -632,6 +633,8 @@ test("a good Start goes to the Design page with the draft id and no workspace", 
   expect(body.draft_id).toBe("d1")
   expect(body).not.toHaveProperty("workspace")
   expect(where()).toBe(`${designHref("gx:fresh").slice(1)} `)
+  // Back skips the draft.
+  expect(screen.getByTestId("where").dataset.how).toBe("REPLACE")
 })
 
 test("a refused Start keeps the text and the draft saves again", async () => {
