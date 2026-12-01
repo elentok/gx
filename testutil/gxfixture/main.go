@@ -15,6 +15,7 @@
 // --shape <c-zero|c-few|c-many|c-live|c-named|verify|route|route-12-backlogs|route-no-backlog|questions|final-approval|writing|result|stopped|journey|backlog|old-epics> picks the Triage state of the triage scenario (default c-few).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).
 // --shape <full|empty> picks the one-offs of the one-offs-page scenario (default full).
+// --shape <board|empty|queued> picks the Follow-ups page of the judge scenario: eight open follow-ups and five results, none, or the Ready epic queued behind two running judges (default board).
 // --shape <merged|running|unstamped|empty|missing-sha|pr|backfill> picks the Epic ranges and branches of the epic-diff scenario (default merged).
 // --shape <two-blockers|blocker-not-queued|blocker-paused|picker-open|cycle-refusal|release> picks the Waiting epics and blockers of the epic-waiting scenario (default two-blockers).
 // --shape <claude|single-task|subagent-with-inner-task|many|timed-out-shell|growing-output> picks the background tasks of the bg-progress scenario (default claude).
@@ -64,6 +65,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
+	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 )
 
 func main() {
@@ -110,6 +112,9 @@ func run(args []string) (err error) {
 	}
 	if sc.OneOffsPageShaped {
 		sc, _ = spec.OneOffsPageScenario(shape)
+	}
+	if sc.JudgeShaped {
+		sc, _ = judgeseed.Scenario(shape)
 	}
 	if sc.RestShaped {
 		sc, _ = spec.RestScenario(shape)

@@ -1,0 +1,45 @@
+package main
+
+import (
+	"maps"
+	"strings"
+
+	"github.com/elentok/gx/server/judges"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets"
+)
+
+// judgeConfig is cfg with spec.RootToken in each record path replaced by the
+// fixture's root, so a scenario can name a record before the root exists.
+func (f *fixture) judgeConfig(cfg *judgeplay.Config) *judgeplay.Config {
+	if cfg == nil {
+		return nil
+	}
+	out := judgeplay.Config{Scripts: maps.Clone(cfg.Scripts)}
+	for addr, s := range out.Scripts {
+		s.Record = strings.ReplaceAll(s.Record, spec.RootToken, f.root)
+		out.Scripts[addr] = s
+	}
+	return &out
+}
+
+// seedJudges saves the record of each seeded Judge, as a submit does before
+// the judge ticket is queued.
+func (f *fixture) seedJudges(seeds []spec.JudgeSeed) error {
+	records := judges.New(judges.Deps{StateDir: f.stateD})
+	for _, s := range seeds {
+		judge, err := tickets.ParseAddress(s.Judge, tickets.AddressContext{})
+		if err != nil {
+			return err
+		}
+		followUp, err := tickets.ParseAddress(s.FollowUp, tickets.AddressContext{})
+		if err != nil {
+			return err
+		}
+		if err := records.Create(judge, followUp, ""); err != nil {
+			return err
+		}
+	}
+	return nil
+}

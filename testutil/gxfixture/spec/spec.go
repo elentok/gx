@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/testutil/agentfake/triageplay"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
@@ -330,6 +331,12 @@ type Scenario struct {
 	// OneOffsPageShaped marks the one-offs-page scenario, whose whole content
 	// comes from the --shape value (OneOffsPageScenario).
 	OneOffsPageShaped bool
+	// JudgeShaped marks the judge scenario, whose whole content comes from the
+	// --shape value (judgeseed.Scenario). Judge tunes the fake Judges and Judges
+	// are the records seeded for them.
+	JudgeShaped bool
+	Judge       *judgeplay.Config
+	Judges      []JudgeSeed
 	// TicketLogs seeds ticket-log events by ticket address, project:epic/id.
 	TicketLogs map[string][]ticketlog.LogEvent
 	// Rest seeds the persisted Rest state and records before the server starts

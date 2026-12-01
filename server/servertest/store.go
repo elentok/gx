@@ -102,6 +102,13 @@ type TicketOpts struct {
 	JudgeHarness  string
 	// SourceEpics is the source_epics (project:epic) list of a follow-up, omitted when empty.
 	SourceEpics []string
+	// Title is the H1 of the body; the slug is used when empty.
+	Title string
+	// CurrentJudge, JudgeState and JudgeResult are the follow-up judge fields
+	// (current_judge, judge_state, judge_result), omitted when empty.
+	CurrentJudge, JudgeState, JudgeResult string
+	// Sections is raw markdown appended to the body, for sections such as Resolution.
+	Sections string
 }
 
 // WriteTicketWith is WriteTicket with a type, a parent and several blockers. Unlike
@@ -236,9 +243,21 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 				s.ClaimedAt.Format(time.RFC3339), s.TotalMs, s.WorktreeMs, s.DepsMs, s.AgentMs, s.PromptMs)
 		}
 	}
-	fm += "---\n\n# " + slug + "\n"
+	for _, f := range [][2]string{{"current_judge", opts.CurrentJudge}, {"judge_state", opts.JudgeState}, {"judge_result", opts.JudgeResult}} {
+		if f[1] != "" {
+			fm += f[0] + ": " + f[1] + "\n"
+		}
+	}
+	title := slug
+	if opts.Title != "" {
+		title = opts.Title
+	}
+	fm += "---\n\n# " + title + "\n"
 	if opts.Result != "" {
 		fm += "\n## Result\n\n" + opts.Result + "\n"
+	}
+	if opts.Sections != "" {
+		fm += "\n" + opts.Sections
 	}
 	if len(opts.Stories) > 0 {
 		fm = schema.SetSection(fm, schema.StoriesHeading, schema.StoriesSection(opts.Stories))

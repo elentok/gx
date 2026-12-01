@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/spec/epicdiff"
+	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 )
 
 // limitShapes are the --shape values of a limits scenario. Each builds the
@@ -67,6 +68,8 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = "list", spec.SchedulesShapes
 	case sc.OneOffsPageShaped:
 		def, names = spec.OneOffsPageShapes[0], spec.OneOffsPageShapes
+	case sc.JudgeShaped:
+		def, names = judgeseed.Shapes[0], judgeseed.Shapes
 	case sc.RestShaped:
 		def, names = spec.RestShapes[0], spec.RestShapes
 	case sc.EpicDiffShaped:
@@ -87,7 +90,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, one-offs-page, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, dev-mode, dev-build and host-files scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, dev-mode, dev-build and host-files scenarios")
 		}
 		return "", nil
 	}
