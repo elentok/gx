@@ -68,19 +68,30 @@ export function FollowUpLines({
               <Box
                 display="flex"
                 flexWrap="wrap"
-                flexDirection={wide ? "row" : "column"}
-                alignItems={wide ? "center" : "flex-start"}
-                gap={wide ? "8px" : "2px"}
+                alignItems="center"
+                columnGap="8px"
+                rowGap={wide ? "2px" : "8px"}
               >
                 <Text as="span" fontSize="12px" color="text.muted">
                   follow-up {f.number}
                 </Text>
                 {f.decisions?.map((d) => (
-                  <Box key={d} display="inline-flex" alignItems="center" gap="8px">
+                  // On a phone the box dissolves: the badge joins the id row, the note takes its own line.
+                  <Box
+                    key={d}
+                    display={wide ? "inline-flex" : "contents"}
+                    alignItems="center"
+                    gap="8px"
+                  >
                     <Chip tone="muted" fontSize="xs" outlined>
                       Decided by agent
                     </Chip>
-                    <Text as="span" fontSize="12px" color="text.muted">
+                    <Text
+                      as="span"
+                      fontSize="12px"
+                      color="text.muted"
+                      flexBasis={wide ? undefined : "100%"}
+                    >
                       {d}
                     </Text>
                   </Box>
