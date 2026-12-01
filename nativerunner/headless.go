@@ -91,6 +91,8 @@ type headlessSession struct {
 	writeMu sync.Mutex
 	exited  chan struct{}
 	tailed  chan struct{}
+	// turnStartTimeout is the launch's StartOptions.TurnStartTimeout.
+	turnStartTimeout time.Duration
 	// Guarded by Headless.mu. changed is closed and replaced on every
 	// update so Wait and Prompt can block on it.
 	track   tracker
@@ -144,6 +146,7 @@ func (h *Headless) Start(opts agentrunner.StartOptions) (agentrunner.Session, er
 	// Input waits in the FIFO until claude reads it, so the agent can take a
 	// prompt as soon as it is launched.
 	ss := newSession(meta, files.stdin)
+	ss.turnStartTimeout = opts.TurnStartTimeout
 	go func() {
 		_ = cmd.Wait()
 		close(ss.exited)
@@ -526,6 +529,7 @@ func (h *Headless) awaitTurn(ss *headlessSession, uuid string, turn int) error {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
+	timeout = max(timeout, ss.turnStartTimeout)
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	for {

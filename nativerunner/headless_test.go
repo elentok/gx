@@ -141,6 +141,9 @@ func fakeClaude() {
 				`{"type":"result","subtype":"success"}`)
 			continue
 		}
+		if content == "late" {
+			<-time.After(300 * time.Millisecond) // past the runner's prompt timeout
+		}
 		if content != "/compact" {
 			emit(lifecycle("queued"), lifecycle("started"))
 		}
@@ -197,10 +200,11 @@ func fakeClaude() {
 }
 
 type harness struct {
-	runner *nativerunner.Headless
-	root   string
-	cwd    string
-	record string
+	runner    *nativerunner.Headless
+	root      string
+	cwd       string
+	record    string
+	turnStart time.Duration // the TurnStartTimeout start launches with
 }
 
 func newHarness(t *testing.T) *harness {
@@ -231,12 +235,8 @@ func newHarness(t *testing.T) *harness {
 func (h *harness) start(t *testing.T, label string) agentrunner.Session {
 	t.Helper()
 	s, err := h.runner.Start(agentrunner.StartOptions{
-		Label: label,
-		Epic:  "epic",
-		Cwd:   h.cwd,
-		Kind:  "claude",
-		Args:  []string{"--model", "opus"},
-		Env:   []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record},
+		Label: label, Epic: "epic", Cwd: h.cwd, Kind: "claude", TurnStartTimeout: h.turnStart,
+		Args: []string{"--model", "opus"}, Env: []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record},
 	})
 	if err != nil {
 		t.Fatalf("Start: %v", err)
@@ -280,9 +280,8 @@ func TestOwnArgsLaunch_AddsNoLoopFlag(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", "/plugins")
 	judge := agent.JudgeArgs(agent.JudgeLaunch{Exe: "/bin/gx"})
 	opts := agentrunner.StartOptions{
-		Label: "epic-07", Epic: "epic", Cwd: h.cwd, Args: judge,
-		Env:     append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, agent.JudgeEnv()...),
-		OwnArgs: true, UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
+		Label: "epic-07", Epic: "epic", Cwd: h.cwd, Args: judge, OwnArgs: true, UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
+		Env: append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, agent.JudgeEnv()...),
 	}
 	s, err := h.runner.Start(opts)
 	if err != nil {
@@ -538,13 +537,16 @@ func TestHeadless_LabelsFindListAndStop(t *testing.T) {
 	}
 }
 
-func TestHeadless_PromptNeverStartedIsNotDelivered(t *testing.T) {
-	h := newHarness(t)
-	h.runner.PromptTimeout = 100 * time.Millisecond
-	s := h.start(t, "epic-07")
-
-	if err := h.runner.Prompt(s, "stall"); !errors.Is(err, agentrunner.ErrNotDelivered) {
-		t.Fatalf("Prompt = %v, want ErrNotDelivered", err)
+func TestHeadless_PromptWaitsTheLongerTimeoutForATurn(t *testing.T) {
+	for text, want := range map[string]error{"stall": agentrunner.ErrNotDelivered, "late": nil} {
+		t.Run(text, func(t *testing.T) {
+			h := newHarness(t)
+			h.runner.PromptTimeout, h.turnStart = 50*time.Millisecond, time.Second
+			s := h.start(t, "epic-07")
+			if err := h.runner.Prompt(s, text); !errors.Is(err, want) {
+				t.Fatalf("Prompt = %v, want %v", err, want)
+			}
+		})
 	}
 }
 
@@ -719,10 +721,8 @@ func TestHeadless_StatusDoesNotBlockOnAStartInProgress(t *testing.T) {
 	var started agentrunner.Session
 	go func() {
 		var err error
-		started, err = h.runner.Start(agentrunner.StartOptions{
-			Label: "epic-02", Epic: "epic", Cwd: h.cwd,
-			Env: []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record},
-		})
+		env := []string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}
+		started, err = h.runner.Start(agentrunner.StartOptions{Label: "epic-02", Epic: "epic", Cwd: h.cwd, Env: env})
 		done <- err
 	}()
 	<-b.entered

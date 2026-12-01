@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/harness"
@@ -22,6 +23,10 @@ const judgeMaxPartTokens = 60000
 // judgeMinClaudeVersion is the oldest claude release that blocks a prompt on a
 // failed hook (onFailure); an older one would run a Judge without its tools.
 const judgeMinClaudeVersion = "2.1.328"
+
+// judgeTurnStartTimeout covers the time claude may wait for the Judge's tools
+// (see agent.JudgeEnv) before it starts the first turn.
+const judgeTurnStartTimeout = 120 * time.Second
 
 func isJudge(t tickets.Ticket) bool { return t.Type == string(schema.TypeJudge) }
 
@@ -70,7 +75,8 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 		}),
 		Env: env,
 		// A plugin would add tools to the locked-down session.
-		UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
-		OwnArgs:  true,
+		UnsetEnv:         []string{"CLAUDE_CODE_PLUGIN_DIRS"},
+		OwnArgs:          true,
+		TurnStartTimeout: judgeTurnStartTimeout,
 	}, prompt, nil
 }

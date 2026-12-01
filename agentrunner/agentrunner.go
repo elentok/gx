@@ -69,6 +69,10 @@ type StartOptions struct {
 	// UnsetEnv names variables the agent must not get, whichever env they come
 	// from.
 	UnsetEnv []string
+	// TurnStartTimeout lets this agent take longer than the runner's own wait to
+	// start a turn for a prompt. Only the headless runner reads it, and a
+	// reattached session loses it.
+	TurnStartTimeout time.Duration
 	// Mark, when set, is called as Start passes a named point of the launch
 	// (see the Mark* constants), so a caller can time the parts of the start.
 	Mark func(name string)

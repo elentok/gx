@@ -68,6 +68,9 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CLAUDE_CODE_PLUGIN_DIRS"}) {
 		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the plugin dirs", got.OwnArgs, got.UnsetEnv)
 	}
+	if got.TurnStartTimeout != 2*time.Minute {
+		t.Errorf("TurnStartTimeout = %v, want 2m", got.TurnStartTimeout)
+	}
 	for _, want := range append(agent.JudgeEnv(), projects.AgentEnv+"=claude") {
 		if !slices.Contains(got.Env, want) {
 			t.Errorf("env lacks %s", want)
