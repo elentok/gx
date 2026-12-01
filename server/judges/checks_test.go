@@ -5,10 +5,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/git"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/testutil"
@@ -329,6 +333,97 @@ func TestSubmit_CutsARefusalWithVeryManyMisses(t *testing.T) {
 		if utf8.RuneCountInString(line) > 301 {
 			t.Errorf("a reason has %d characters: %q", utf8.RuneCountInString(line), line)
 		}
+	}
+}
+
+// fileProjects is storeProjects that reads each project's file.
+type fileProjects struct{ storeProjects }
+
+func (fileProjects) ProjectFile(dir string) (config.ProjectFile, error) {
+	return config.ReadProjectFile(dir)
+}
+
+// checkPartsAt is a Judges over a store whose project file names repo.
+func checkPartsAt(t *testing.T, repo, extra string) *judges.Judges {
+	t.Helper()
+	store := t.TempDir()
+	if err := os.Mkdir(filepath.Join(store, "proj"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := servertest.WriteProjectRepo(store, "proj", repo, extra); err != nil {
+		t.Fatal(err)
+	}
+	return judges.New(judges.Deps{Projects: fileProjects{storeProjects(store)}})
+}
+
+func partsNaming(files ...string) []wirejudges.Part {
+	return oneBody(partBody("Change `"+strings.Join(files, "`, `")+"`.", "- the code")).Parts
+}
+
+func TestCheckPartsAt_ChecksTheCommitAndLeavesNoWorktree(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	old := commit(t, repo, "pkg/a.go", "package pkg\n", "old")
+	commit(t, repo, "pkg/trunk.go", "package pkg\n", "later")
+	records := checkPartsAt(t, repo, "")
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+
+	misses, err := records.CheckPartsAt(judged, old, partsNaming("pkg/a.go", "pkg/trunk.go"))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"part 1: pkg/trunk.go: no such file"}; !slices.Equal(misses, want) {
+		t.Errorf("misses = %q, want %q", misses, want)
+	}
+	trees, err := git.ListWorktrees(git.Repo{Root: repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(trees) != 1 {
+		t.Errorf("worktrees = %+v, want only the repo's own", trees)
+	}
+	left, err := os.ReadDir(tmp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 0 {
+		t.Errorf("temp dir holds %v, want nothing", left)
+	}
+}
+
+func TestCheckPartsAt_ChecksTheFolderOfAProjectWithoutGit(t *testing.T) {
+	folder := t.TempDir()
+	testutil.WriteFile(t, folder, "pkg/a.go", "package pkg\n")
+	records := checkPartsAt(t, folder, `,"vcs":"none"`)
+
+	misses, err := records.CheckPartsAt(judged, "", partsNaming("pkg/a.go", "pkg/gone.go"))
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"part 1: pkg/gone.go: no such file"}; !slices.Equal(misses, want) {
+		t.Errorf("misses = %q, want %q", misses, want)
+	}
+}
+
+func TestCheckPartsAt_FailsWithoutSomethingToCheck(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	commit(t, repo, "pkg/a.go", "package pkg\n", "old")
+	for name, c := range map[string]struct{ repo, extra, commit, want string }{
+		"a ref for a commit":    {repo, "", "HEAD", "not a commit hash"},
+		"an unknown commit":     {repo, "", "0123456789abcdef", "0123456789abcdef"},
+		"no folder":             {"", `,"vcs":"none"`, "", "no folder"},
+		"no folder with git":    {"", "", "0123456789abcdef", "no folder"},
+		"a folder that is gone": {filepath.Join(repo, "gone"), `,"vcs":"none"`, "", "no folder"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := checkPartsAt(t, c.repo, c.extra).CheckPartsAt(judged, c.commit, partsNaming("pkg/a.go"))
+
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Errorf("err = %v, want it to say %q", err, c.want)
+			}
+		})
 	}
 }
 
