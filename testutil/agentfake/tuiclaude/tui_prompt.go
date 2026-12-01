@@ -170,10 +170,21 @@ func (t *tui) submit() error {
 		if cfg, err := LoadWorkerConfig(t.pid.Cwd); err == nil && cfg.Chat {
 			return t.chatTurn(text, images)
 		}
+		// promptAfterLimit writes the user record itself, so remember whether it
+		// will, to write that record only once.
+		limited := t.limited
 		if err := promptAfterLimit(t, text); err != nil {
 			return err
 		}
-		return t.setStatus(StatusBusy, "")
+		if err := t.setStatus(StatusBusy, ""); err != nil || t.opts.prompt == "" || limited {
+			return err
+		}
+		// The launch proof of a prompt argument reads its user record.
+		path, err := t.transcriptPath()
+		if err != nil {
+			return err
+		}
+		return AppendMessage(path, "user", text)
 	case StatusWaiting:
 		if t.ignoreAllow {
 			return nil

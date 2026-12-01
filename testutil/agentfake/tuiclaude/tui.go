@@ -296,12 +296,19 @@ func (t *tui) trustKey(key byte) (bool, error) {
 }
 
 // startSession writes the pid file, first without a status, as claude does
-// while it loads, then idle.
+// while it loads, then idle. A prompt argument is then submitted.
 func (t *tui) startSession() error {
 	t.opts.trust = false
 	if err := t.writePid(); err != nil {
 		return err
 	}
 	// Like real claude, the transcript appears with the first user record.
-	return t.setStatus(StatusIdle, "")
+	if err := t.setStatus(StatusIdle, ""); err != nil || t.opts.prompt == "" {
+		return err
+	}
+	t.typed.Reset()
+	t.typed.WriteString(t.opts.prompt)
+	err := t.submit()
+	t.opts.prompt = ""
+	return err
 }

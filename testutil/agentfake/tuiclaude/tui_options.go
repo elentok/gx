@@ -49,6 +49,8 @@ func TUIClaude() {
 
 type tuiOptions struct {
 	sessionID string
+	// prompt is the positional argument, "" once it has been submitted.
+	prompt    string
 	trust     bool
 	dropKey   bool
 	noPidFile bool
@@ -112,8 +114,6 @@ func vimWedge(spec string) (footer string, wedged bool) {
 	return "-- " + mode + " --", true
 }
 
-// parseTUIArgs accepts exactly the PTY runner's launch flags, so a new flag
-// fails the conformance suite instead of passing unseen.
 // pasteOverLimit reads a TUIPasteOverEnv spec: "<chars>", or
 // "<chars>:<n>:<counter file>" to paste only the first n launches that share
 // the counter file. A launch past n gets 0, which pastes nothing.
@@ -126,6 +126,8 @@ func pasteOverLimit(spec string) int {
 	return limit
 }
 
+// parseTUIArgs accepts exactly the PTY runner's launch flags and one prompt, so
+// a new flag fails the conformance suite instead of passing unseen.
 func parseTUIArgs(args []string) (tuiOptions, error) {
 	fs := flag.NewFlagSet("claude", flag.ContinueOnError)
 	sessionID := fs.String("session-id", "", "")
@@ -147,8 +149,25 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 	model := fs.String("model", "", "")
 	fs.String("effort", "", "")
 	fs.String("remote-control", "", "")
+	for _, name := range []string{"restricted", "disable-slash-commands", "strict-mcp-config"} {
+		fs.Bool(name, false, "")
+	}
+	for _, name := range []string{"tools", "mcp-config", "allowedTools"} {
+		fs.String(name, "", "")
+	}
 	if err := fs.Parse(args); err != nil {
 		return tuiOptions{}, err
+	}
+	// Parse stops at the prompt, so take it and parse the flags after it.
+	var prompt string
+	if fs.NArg() > 0 {
+		prompt = fs.Arg(0)
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return tuiOptions{}, err
+		}
+		if fs.NArg() > 0 {
+			return tuiOptions{}, fmt.Errorf("agentfake: unexpected argument %q", fs.Arg(0))
+		}
 	}
 	// Real claude fails with both unless --fork-session; --resume keeps the id.
 	if *sessionID != "" && *resume != "" {
@@ -178,6 +197,7 @@ func parseTUIArgs(args []string) (tuiOptions, error) {
 		plainScreen:           os.Getenv(TUIPlainScreenEnv) == "1",
 		classifierOutage:      outageTurns(os.Getenv(TUIClassifierOutageEnv)),
 		sessionID:             *sessionID,
+		prompt:                prompt,
 		trust:                 os.Getenv(TUITrustEnv) == "1" || fileExists(os.Getenv(TUITrustFileEnv)),
 		dropKey:               os.Getenv(TUITrustDropKeyEnv) == "1",
 		noPidFile:             os.Getenv(TUINoPidFileEnv) == "1",
