@@ -52,6 +52,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement blockers block", "gx-implement/SKILL.md", []string{"**Blockers** block", "blocker's recorded state wins"}},
 		{"implement guards kind", "gx-implement/SKILL.md", []string{"`gx check --kind guards`", "after each batch of edits", "`guards failed`", "`gx check --tests-on-red-guards`"}},
 		{"implement known failures", "gx-implement/SKILL.md", []string{"--known-failures", "--check-failures", "Both flags need a recorded failed run", "a file the ticket touched or a count it raised"}},
+		{"implement follow-up batch", "gx-implement/SKILL.md", []string{
+			"## Tickets made from follow-ups", "`## Follow-ups`", "`### From <address>`", "`Judged commit:`", "`Files:`",
+			"changes made to those files since that commit", "already fixed", "evidence", "at least one commit per follow-up",
+			"the commitless finish at the end of this skill",
+		}},
 		{"implement known red", "gx-implement/SKILL.md", []string{"gx tickets follow-up search", "\"known red\" line", "`project:epic/ID`"}},
 		{"implement failure log", "gx-implement/SKILL.md", []string{"`gx brief failures <log> <test>`", "`guards.log`"}},
 		{"implement follow-up route", "gx-implement/SKILL.md", []string{"](../gx-follow-up/SKILL.md)"}},
