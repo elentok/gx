@@ -68,6 +68,13 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CLAUDE_CODE_PLUGIN_DIRS"}) {
 		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the plugin dirs", got.OwnArgs, got.UnsetEnv)
 	}
+	prompt, err := skills.JudgePrompt(60000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.PromptInArgs || got.Prompt != prompt {
+		t.Errorf("PromptInArgs = %v, Prompt = %q; want the judge prompt in the arguments", got.PromptInArgs, got.Prompt)
+	}
 	if got.TurnStartTimeout != 2*time.Minute {
 		t.Errorf("TurnStartTimeout = %v, want 2m", got.TurnStartTimeout)
 	}

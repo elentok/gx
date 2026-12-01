@@ -78,5 +78,6 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 		UnsetEnv:         []string{"CLAUDE_CODE_PLUGIN_DIRS"},
 		OwnArgs:          true,
 		TurnStartTimeout: judgeTurnStartTimeout,
+		PromptInArgs:     true,
 	}, prompt, nil
 }

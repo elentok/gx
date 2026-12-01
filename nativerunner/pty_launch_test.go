@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudeenv"
+	"github.com/elentok/gx/transcript"
 )
 
 func launchPty(t *testing.T, caps deliver.LaunchTimings, env ...string) (*nativerunner.Pty, agentrunner.Session) {
@@ -176,6 +177,58 @@ func TestPty_LaunchPromptIsDeliveredWithoutWaitingForATranscript(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed > 10*time.Second {
 		t.Errorf("PromptLaunch took %v; want seconds, not a transcript wait", elapsed)
+	}
+}
+
+// startArgPrompt starts p with text in the launch arguments, then prompts it.
+func startArgPrompt(t *testing.T, p *nativerunner.Pty, text string) (agentrunner.Session, error) {
+	t.Helper()
+	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude",
+		PromptInArgs: true, Prompt: text, TurnStartTimeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Stop(s) })
+	return s, p.PromptLaunch(context.Background(), s, text, nil)
+}
+
+func TestPty_PromptInArgsIsReceivedOnceWithNothingTyped(t *testing.T) {
+	t.Parallel()
+	p := newPty(t)
+	const text = "judge this\nthen report"
+
+	s, err := startArgPrompt(t, p, text)
+	if err != nil {
+		t.Fatalf("PromptLaunch = %v; want nil", err)
+	}
+
+	if typed := fakeKeysTyped(t, p, s); typed != "" {
+		t.Errorf("keys typed = %q; want none", typed)
+	}
+	args, err := agentfake.ReadTUIArgs(ptyHome(p), s.SessionID)
+	if got := strings.Count(strings.Join(args, "\x00"), text); err != nil || got != 1 {
+		t.Errorf("args = %q, %v; want the prompt once", args, err)
+	}
+	meta := readPtyMeta(t, p)
+	msgs, _, err := transcript.ReadChat(transcript.ResolvedPathIn(ptyHome(p), meta.Cwd, s.SessionID), "")
+	records := slices.DeleteFunc(msgs, func(m transcript.ChatMessage) bool { return m.Role != transcript.ChatRolePerson })
+	if err != nil || len(records) != 1 || records[0].Text != text {
+		t.Errorf("person records = %+v, %v; want the prompt once", records, err)
+	}
+}
+
+func TestPty_PromptInArgsThatStartsNoTurnWaitsTheTurnStartTimeout(t *testing.T) {
+	t.Parallel()
+	p := newPty(t)
+	p.Env = append(p.Env, agentfake.TUINoTurnEnv+"=1")
+	p.PromptGrace = 10 * time.Millisecond
+	p.LaunchTimings = deliver.LaunchTimings{Grace: 10 * time.Millisecond}
+	start := time.Now()
+
+	_, err := startArgPrompt(t, p, "/gx-implement x/1")
+
+	if elapsed := time.Since(start); !errors.Is(err, agentrunner.ErrNotDelivered) || elapsed < time.Second {
+		t.Fatalf("PromptLaunch = %v after %v; want ErrNotDelivered after the turn-start timeout", err, elapsed)
 	}
 }
 

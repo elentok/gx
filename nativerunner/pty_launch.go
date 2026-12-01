@@ -130,7 +130,11 @@ func (p *Pty) proveArgPrompt(ctx context.Context, s agentrunner.Session, ss *pty
 		return err
 	}
 	proof := claudeui.LaunchProof{FirstUser: claudeui.NewFreshRecordSource(loc.Find)}
-	return proveClaudeLaunch(ctx, pr, proof, text, p.launcher().launchCaps(), p.promptGrace())
+	// Nothing can be resent, so a slow start gets turnStartTimeout for both the
+	// record and the turn.
+	caps := p.launcher().launchCaps()
+	caps.Grace = max(caps.Grace, ss.turnStartTimeout)
+	return proveClaudeLaunch(ctx, pr, proof, text, caps, max(p.promptGrace(), ss.turnStartTimeout))
 }
 
 // claudeTranscript locates the transcript of the claude session ss.
@@ -272,7 +276,8 @@ func (l ptyLauncher) retypeCaps(marker string) *deliver.LaunchCaps {
 }
 
 // launch connects to the holder ss started, records meta.json and waits for
-// claude to turn idle.
+// claude to turn idle. With a prompt in the arguments claude may be busy on it
+// before it is ever seen idle, so busy counts too.
 func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Kind, mark func(string)) error {
 	h, err := harness.Lookup(kind)
 	if err != nil {
@@ -350,6 +355,9 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 		}
 		claude := resp.Claude
 		if !watchReady && claude != nil && claude.Status == harness.ClaudeIdle {
+			return nil
+		}
+		if ss.argPrompt != "" && claude != nil && claude.Status == harness.ClaudeBusy {
 			return nil
 		}
 		select {
