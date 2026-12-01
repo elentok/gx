@@ -233,6 +233,8 @@ import the root.
   the dot folder hides it from every store scan
 - `tickets/`, `tickets/schema/`: local markdown ticket tracker
   - `tickets/tickettest`: shared test helpers
+  - `tickets/candidates`: the duplicate candidates of a project (`List`) and the "code not on trunk" predicate
+    (`Unbuilt`)
   - `tickets/epicstamp`: writers of an epic's `ticket.md` frontmatter
     (`WriteEpicTicketMD`, `EpicTiming`, `StampEpic*`, `OverwriteEpicFields*`, `ClearEpicFields*`,
     `EditEpicFrontmatterInner`, `MappingKeyIndex`;
