@@ -57,6 +57,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/hosted-files/roots/remove":        "server files-roots remove",
 	"POST /v1/judges/assignment":                "server judges assignment",
 	"GET /v1/judges/ticket":                     "server judges ticket",
+	"POST /v1/judges/history":                   "server judges history",
 	"POST /v1/budget/increase":                  "budget increase",
 	"POST /v1/afk":                              "afk",
 	"GET /v1/rest":                              "rest",

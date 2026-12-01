@@ -18,6 +18,13 @@ func (j *Judges) Assignment(ctx context.Context, req judges.AssignmentRequest) (
 	return res, err
 }
 
+// History reads the git history behind the commit the Judge's follow-up stores.
+func (j *Judges) History(ctx context.Context, req judges.HistoryRequest) (judges.History, error) {
+	var res judges.History
+	err := j.t.post(ctx, "/v1/judges/history", req, &res)
+	return res, err
+}
+
 // OpenTicket returns the text of a ticket the Judge's assignment lists.
 func (j *Judges) OpenTicket(ctx context.Context, judge, address string) (judges.LinkedTicket, error) {
 	var res judges.LinkedTicket

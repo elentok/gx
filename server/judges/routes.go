@@ -22,6 +22,15 @@ func Routes(get func() *Judges) []wire.Route {
 			res, err := get().Assignment(req)
 			write(w, res, err)
 		}},
+		{Pattern: "POST /v1/judges/history", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {
+			var req wirejudges.HistoryRequest
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				http.Error(w, err.Error(), http.StatusBadRequest)
+				return
+			}
+			res, err := get().History(req)
+			write(w, res, err)
+		}},
 		{Pattern: "GET /v1/judges/ticket", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {
 			res, err := get().OpenTicket(r.URL.Query().Get("judge"), r.URL.Query().Get("address"))
 			write(w, res, err)

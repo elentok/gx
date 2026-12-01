@@ -63,10 +63,9 @@ func (j *Judges) build(rec *record) error {
 	}
 	writeRows(&b, backlogs)
 
-	noGit := pf.Repo == nil || (pf.VCS != nil && *pf.VCS == config.VCSNone)
 	rows := map[candidates.Kind][]string{}
 	rec.Listed = map[string]listed{}
-	for _, c := range candidates.List(project, live, archived, noGit) {
+	for _, c := range candidates.List(project, live, archived, noGit(pf)) {
 		address := c.Address.String()
 		// Only an older follow-up can be the one this duplicates; the address
 		// breaks a tie, and the judged one is not older than itself.
@@ -97,6 +96,11 @@ func (j *Judges) build(rec *record) error {
 	}
 	rec.Read = make([]bool, len(chunks))
 	return nil
+}
+
+// noGit reports a project with no repo to read.
+func noGit(pf config.ProjectFile) bool {
+	return pf.Repo == nil || (pf.VCS != nil && *pf.VCS == config.VCSNone)
 }
 
 func writeRows(b *strings.Builder, rows []string) {

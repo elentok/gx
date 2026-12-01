@@ -128,7 +128,7 @@ import the root.
   `cmd` uses `CPUSpikeDir`, `CPUWatchConfig`, `StartIncidentPath`, `FileSystemHealth`, `FileProcesses`)
 - `server/hostedfiles/`: hosted-file routes: resolve, link, extra roots, raw and token file reads
   (`Deps` read on each request)
-- `server/judges/`: a Judge's assignment in parts and the tickets it lists, one record per Judge in the state dir
+- `server/judges/`: a Judge's assignment in parts, the tickets it lists and its pinned git history, one record per Judge in the state dir
   (`Create`, `AllRead`; routes not served by the web)
 - `server/wire/judges/`: wire types and the part size limit of a Judge's reads
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling

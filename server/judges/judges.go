@@ -1,6 +1,7 @@
-// Package judges serves a Judge's two reads: its assignment, in parts, and the
-// text of a ticket the assignment lists. It keeps one record per Judge, one JSON
-// file each in the gx state dir.
+// Package judges serves a Judge's reads: its assignment, in parts, the text of a
+// ticket the assignment lists, and the git history behind the commit its
+// follow-up stores. It keeps one record per Judge, one JSON file each in the gx
+// state dir.
 package judges
 
 import (
@@ -137,25 +138,35 @@ func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, err
 // readMoved reads the ticket now at addr when it still has title, as a closed
 // follow-up's address goes to another ticket. Otherwise it is fs.ErrNotExist.
 func (j *Judges) readMoved(addr tickets.Address, title string) ([]byte, error) {
-	dir, err := j.d.Projects.Dir(addr.Project)
-	if err != nil {
-		return nil, err
-	}
-	live, err := tickets.LoadResolved(addr.Project, dir)
-	if err != nil {
-		return nil, err
-	}
-	loc, err := tickets.Locate(addr.Project, dir, live, addr)
+	loc, err := j.locate(addr)
 	var unresolved *tickets.AddressError
 	switch {
 	case errors.As(err, &unresolved):
 		return nil, fs.ErrNotExist
 	case err != nil:
 		return nil, err
-	case loc.Ticket.Title != title:
+	case loc.Title != title:
 		return nil, fs.ErrNotExist
 	}
-	return os.ReadFile(loc.Ticket.FilePath())
+	return os.ReadFile(loc.FilePath())
+}
+
+// locate finds the ticket now at addr.
+func (j *Judges) locate(addr tickets.Address) (tickets.Ticket, error) {
+	var none tickets.Ticket
+	dir, err := j.d.Projects.Dir(addr.Project)
+	if err != nil {
+		return none, err
+	}
+	live, err := tickets.LoadResolved(addr.Project, dir)
+	if err != nil {
+		return none, err
+	}
+	loc, err := tickets.Locate(addr.Project, dir, live, addr)
+	if err != nil {
+		return none, err
+	}
+	return loc.Ticket, nil
 }
 
 func unknownJudge(judge string) string { return fmt.Sprintf("no judge %q", judge) }

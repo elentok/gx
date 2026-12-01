@@ -15,6 +15,7 @@ func TestJudgeVerbs_PrintTheServersRefusal(t *testing.T) {
 	for _, args := range [][]string{
 		{"assignment", "proj:one-offs/01", "1"},
 		{"ticket", "proj:one-offs/01", "proj:follow-ups/01"},
+		{"history", "proj:one-offs/01", "a.txt", "--patch", "--limit", "3", "--commit", "abc1234"},
 	} {
 		var out bytes.Buffer
 		d := Deps{Env: cmdbase.Env{
