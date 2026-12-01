@@ -290,7 +290,7 @@ The Part 1 Write workers had 13.9 s (Claude) and 17.6 s (Codex).
   worker totals, repeated on each of its rows.
 - [worse.csv](optimize-triage-10/worse.csv): the checked judge cases.
 - Scripts, also in `prototypes/triage-write-bench/`: `prepare.py`, `part2.py` (setup, waves, stop
-  lines), `driver.go`, `mcp.py`, `judge.py`, `analyze.py`, `report.py`, `rescore.py`.
+  lines), `driver.go.txt` (copy to `driver.go` to build), `mcp.py`, `judge.py`, `analyze.py`, `report.py`, `rescore.py`.
 - Before `part2.py setup`, `prepare.py` creates the work folder. The check also needs
   `bin/gx` (built from the design worktree) and `checkrepo` (a `git clone --shared` checked out at
   `a14715b07`) inside it. Both were made by hand.

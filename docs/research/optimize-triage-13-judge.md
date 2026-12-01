@@ -280,7 +280,7 @@ All in [optimize-triage-13/](optimize-triage-13/).
 - [judge-rules.md](optimize-triage-13/judge-rules.md): the draft rules.
 - [rows.csv](optimize-triage-13/rows.csv): one line per row and arm.
 - [blind-faults.csv](optimize-triage-13/blind-faults.csv): every blind judge fault.
-- Run order: `pick_rows.py`, `prepare.py setup`, `go build` of `driver.go` and of gx into the work
+- Run order: `pick_rows.py`, `prepare.py setup`, `go build` of `driver.go` (copied from `driver.go.txt`) and of gx into the work
   folder, `prepare.py jobs`, `run.py probe claude|codex`, `run.py judges claude|codex`,
   `blind.py prepare`, `blind.py run`, `report.py`. `store.py`, `mcp.py`, and `analyze.py` are used by
   them.

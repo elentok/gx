@@ -112,7 +112,7 @@ changes product behaviour.
 
 ## Files
 
-- `prepare.py`, `driver.go`, `run.sh`: build the run dirs and run them.
+- `prepare.py`, `driver.go.txt` (copy to `driver.go` to build), `run.sh`: build the run dirs and run them.
 - `analyze.py` with `sim_price.py`: usage, audit and `runs.csv`.
 - `judge.py`: judges. Their verdicts are in `judges.json`.
 - `sim.py`, `sens.py`: the free model made before the run.

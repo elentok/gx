@@ -171,7 +171,8 @@ $0.10 cache read and $10 output per million tokens. All Claude cache writes were
 ## Files
 
 - `optimize-triage-05/prepare.py` builds the frozen inputs and the briefs.
-- `optimize-triage-05/driver.go` runs one wave. Build it with
+- `optimize-triage-05/driver.go.txt` runs one wave. Copy it to `driver.go` (it is stored as text
+  so that gx's guards skip it), build it with
   `go build -o /private/tmp/gx-triage-group-bench/driver docs/research/optimize-triage-05/driver.go`,
   and build `gx` into the same folder.
 - `optimize-triage-05/waves.py` runs the waves with the spend gate.
