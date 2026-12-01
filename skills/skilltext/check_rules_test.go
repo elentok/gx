@@ -124,6 +124,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"merge branch faults", "gx-merge/SKILL.md", []string{
 			"### Guard failure", "Fix guards after rebase onto <target>", "A mechanical move is not a design choice",
 			"### Fixing a failing test", "whatever the size", "changes a test expectation", "## Spec deviations",
+			"`gx tickets section --append <addr> \"Spec deviations\" -`",
 			"### When to ask", "two designs", "raising any limit", "adding an exemption", "fails on trunk too",
 		}},
 		{"merge target guard failure", "gx-merge/SKILL.md", []string{
@@ -326,6 +327,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"verify", "gx-verify/SKILL.md", []string{"## Check Table"}},
 		{"merge", "gx-merge/SKILL.md", []string{
 			"touches neither the test file", "Any other branch-fault test", "Small test drift", "10 lines or fewer",
+			"gx tickets section <addr> \"Spec deviations\"",
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},

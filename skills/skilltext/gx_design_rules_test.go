@@ -432,7 +432,8 @@ func TestGroundedGrillingFacts(t *testing.T) {
 	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
 	requirePhrases(t, "gx-grilling Sourced facts", sectionAfter(t, grilling, "## Sourced facts", "## Closing"),
 		"performance", "OS behaviour", "source", "code, a captured screen or a probe", "how often the case happens",
-		"default", "probe ticket", "ask the rest of the round now", "no map", "Find the fact with a sub-agent")
+		"default", "probe ticket", "ask the rest of the round now", "no map", "Find the fact with a sub-agent",
+		"[gx-design](../gx-design/SKILL.md) step 4", "after the rest of its batch is grilled and recorded")
 
 	const pointer = "[Sourced facts](../gx-grilling/SKILL.md#sourced-facts)"
 	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))

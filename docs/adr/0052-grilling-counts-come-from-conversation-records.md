@@ -7,8 +7,9 @@ stamp would count it on the wrong day or lose it.
 
 Each Design record carries its counted items (message ID, time, words, questions), saved when the
 conversation ends or when the server's start-up sweep recounts it. `/v1/stats` reads those records
-once per request and buckets each item by its own timestamp. A message ID counts once across all
-records. Stats still never read transcripts on a request: the counts were taken earlier.
+once per request and buckets each item by its own timestamp. All items within one record count,
+even when they share a message ID. Only a later record that repeats an ID is skipped. Stats still
+never read transcripts on a request: the counts were taken earlier.
 
 Days before the earliest counted item, across all projects, are hatched as "no data". The boundary
 ignores the project filter, so a project's quiet day reads as 0 and not as missing history.

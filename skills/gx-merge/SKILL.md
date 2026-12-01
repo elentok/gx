@@ -156,8 +156,8 @@ splitting code counts). Don't ask; "When to ask" lists the only exceptions. For 
 
 1. Commit it on the rebased branch as a separate commit, not mixed with other fixes:
    `<branch>: Fix guards also failing on <target>`.
-2. Log it under `## Spec deviations` (`gx tickets section <addr> "Spec deviations" -`) in ticket
-   mode, or in the Step 5 report in manual mode.
+2. Log it under `## Spec deviations` (`gx tickets section --append <addr> "Spec deviations" -`)
+   in ticket mode, or in the Step 5 report in manual mode.
 3. Find the open follow-up that tracks the failure with `gx tickets follow-up search` and append the
    fix to it with `gx tickets section --append <addr> Evidence -`. With none, file it through
    [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`.
@@ -205,8 +205,8 @@ First decide why each one fails:
 
 Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`, then rerun
 **all** checks from the start. In ticket mode, log every fix that changes a test expectation under
-`## Spec deviations` (`gx tickets section <addr> "Spec deviations" -`): one bullet with the test,
-the old and new expectation, and why.
+`## Spec deviations` (`gx tickets section --append <addr> "Spec deviations" -`): one bullet with
+the test, the old and new expectation, and why.
 
 ### Regenerate command
 

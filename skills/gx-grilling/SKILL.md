@@ -120,7 +120,7 @@ Every fact a decision rests on needs a source: code, a captured screen or a prob
 - Each question card shows the fact its options rest on and its source. Say how often the case happens, when that is known.
 - A "decided unless you object" default rests on facts too. Its line names the fact and the source.
 - Look for the source first, yourself or with a sub-agent.
-- When a fact still has no source, hold the questions and defaults that rest on it. File a probe ticket first, then ask the rest of the round now.
+- When a fact still has no source, hold the questions and defaults that rest on it. File a probe ticket first, then ask the rest of the round now. One exception: in a spec round of a design session, file the probe ticket after the rest of its batch is grilled and recorded, as [gx-design](../gx-design/SKILL.md) step 4 says.
 - On a map, the probe ticket is a `research` or `prototype` map ticket that names the held question. Ask the question after the probe reports. If the current grilling closes before then, file the question as a `grilling` ticket blocked by the probe.
 - A grilling with no map (a plain chat) has no probe ticket to file. Find the fact with a sub-agent before you ask the question.
 
