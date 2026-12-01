@@ -163,7 +163,7 @@ func closeAs(reason wirejudges.CloseReason) wirejudges.Result {
 func TestSubmit_SavesTheResultOnTheFollowUp(t *testing.T) {
 	parts := []wirejudges.Part{
 		{Title: "first", Body: partBody(strings.Repeat("b", ticketlog.MaxLogTextChars+1), "- the code"), Estimate: 3000, Files: []string{"a.go", "b.go"}},
-		{Title: "second", Body: passingBody, Estimate: 4000, Files: []string{"b.go", "c.go"}},
+		{Title: "second", Body: passingBody, Estimate: 4000, Files: []string{"b.go", "c.go"}, BlockedBy: []int{1}},
 	}
 	for name, c := range map[string]struct {
 		result   wirejudges.Result

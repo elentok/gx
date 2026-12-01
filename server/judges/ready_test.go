@@ -35,7 +35,7 @@ func TestSubmit_AReadyResultPublishesTicketsAndArchivesTheFollowUp(t *testing.T)
 	for _, want := range []string{
 		"# first", "## What to build\n\n### From proj:follow-ups/05", "## Acceptance criteria",
 		"## Follow-ups\n\n### From proj:follow-ups/05", "- used the small store (decided by agent)", "#### Evidence\n\ne",
-		"type: implement", "status: open", "plain_estimate: 3000", "expected_context_window: 3000",
+		"type: implement", "status: open", "plain_estimate: 3000", "expected_context_window: 4470",
 		"original_address:", "proj:follow-ups/05",
 	} {
 		if !strings.Contains(text, want) {

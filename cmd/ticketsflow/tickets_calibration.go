@@ -3,7 +3,6 @@ package ticketsflow
 import (
 	"fmt"
 	"io"
-	"sort"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/config"
@@ -43,12 +42,8 @@ func buildCalibration(name string, e tickets.Epic) Calibration {
 	c := Calibration{Epic: name, Ratio: defaultCalibrationRatio, Tickets: []CalibrationRow{}}
 	var ratios []float64
 	for _, tk := range e.Tickets {
-		if tk.Status != "done" || tk.Type != "implement" || tk.Commitless ||
-			tk.ExpectedContextWindow <= 0 || tk.ActualContextWindow <= 0 {
-			continue
-		}
-		work, approx := ticketspec.Work(tk)
-		if work == 0 {
+		work, approx, ok := ticketspec.CountedWork(tk)
+		if !ok || tk.ExpectedContextWindow <= 0 {
 			continue
 		}
 		ratio := float64(work) / float64(tk.ExpectedContextWindow)
@@ -58,12 +53,7 @@ func buildCalibration(name string, e tickets.Epic) Calibration {
 	}
 	c.Count = len(ratios)
 	if c.Count > 0 {
-		sort.Float64s(ratios)
-		mid := c.Count / 2
-		c.Ratio = ratios[mid]
-		if c.Count%2 == 0 {
-			c.Ratio = (ratios[mid-1] + ratios[mid]) / 2
-		}
+		c.Ratio = ticketspec.Median(ratios)
 	}
 	return c
 }

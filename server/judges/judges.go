@@ -53,6 +53,20 @@ type Deps struct {
 	Rescan       func()
 	// CheckCommand checks a gx command a part's body quotes.
 	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
+	// Ratio is the work-to-plain-estimate ratio of a harness; nil is its start ratio.
+	Ratio func(harness string) float64
+}
+
+// ratio is the ratio of the harness that judges project.
+func (j *Judges) ratio(project string) float64 {
+	harness := ""
+	if j.d.Harness != nil {
+		harness = j.d.Harness(project)
+	}
+	if j.d.Ratio == nil {
+		return ticketspec.StartRatio(harness)
+	}
+	return j.d.Ratio(harness)
 }
 
 // Judges serves the Judges' reads and starts new Judges.
@@ -93,6 +107,9 @@ type record struct {
 	// MovedTo is the Backlog ticket the Judge's result made of its follow-up.
 	// FollowUp keeps the old address, which the Judge submits with.
 	MovedTo string `json:"moved_to,omitempty"`
+	// MaxPart is the largest plain estimate one part may have, saved when the
+	// Judge is created so its prompt and its submit check agree.
+	MaxPart int `json:"max_part,omitempty"`
 }
 
 // listed is where a ticket the assignment names was when it was built.
@@ -106,7 +123,33 @@ type listed struct {
 func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	return j.save(record{Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text()})
+	return j.save(record{
+		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(),
+		MaxPart: ticketspec.MaxPartPlain(j.ratio(followUp.Project)),
+	})
+}
+
+// maxPart is the largest plain estimate one part may have. A record saved
+// before the limit was kept gets the limit in real work.
+func (r record) maxPart() int {
+	if r.MaxPart > 0 {
+		return r.MaxPart
+	}
+	return ticketspec.SplitLimitTokens
+}
+
+// MaxPart is the largest plain estimate a part of judge's result may have.
+func (j *Judges) MaxPart(judge tickets.Address) (int, error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	rec, ok, err := j.load(judge.String())
+	if err != nil {
+		return 0, err
+	}
+	if !ok {
+		return 0, errors.New(unknownJudge(judge.String()))
+	}
+	return rec.maxPart(), nil
 }
 
 // FollowUp is the address of the follow-up judge judges.

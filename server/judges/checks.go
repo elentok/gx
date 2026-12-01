@@ -157,6 +157,13 @@ func checkParts(s submission, result wirejudges.Result) []string {
 		if p.Estimate <= 0 {
 			add("`estimate` must be a positive number of tokens")
 		}
+		if limit := s.maxPart(); p.Estimate > limit {
+			add("`estimate` %d is over the limit of %d tokens per part: split the work into chained parts, each blocked by the one before", p.Estimate, limit)
+		}
+		// i is the count of the parts before this one, so the one before is part i.
+		if i > 0 && !slices.Contains(p.BlockedBy, i) {
+			add("parts of one result are chained: this part must be blocked by part %d", i)
+		}
 		if len(p.Files) == 0 {
 			add("`files` is empty")
 		}

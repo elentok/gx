@@ -20,9 +20,6 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// judgeMaxPartTokens is the part limit the Judge's prompt names.
-const judgeMaxPartTokens = 60000
-
 // judgeMinClaudeVersion is the oldest claude release that blocks a prompt on a
 // failed hook (onFailure); an older one would run a Judge without its tools.
 const judgeMinClaudeVersion = "2.1.328"
@@ -112,7 +109,11 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 	if err != nil {
 		return none, "", err
 	}
-	prompt, err := skills.JudgePrompt(judgeMaxPartTokens)
+	maxPart, err := l.Judges.MaxPart(ticket)
+	if err != nil {
+		return none, "", err
+	}
+	prompt, err := skills.JudgePrompt(maxPart)
 	if err != nil {
 		return none, "", err
 	}

@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
 	"github.com/elentok/gx/tickets/ticketmove"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // errNotCurrent stops a save on a follow-up that has another current judge.
@@ -55,6 +56,8 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 		return none.Refuse(wirejudges.ReasonBadResult, refusalText(reasons)), nil
 	}
 	state, kind := judgeFields(result)
+	// One ratio for the saved size and the published windows, so they agree.
+	ratio := j.ratio(loc.Addr.Project)
 
 	full, err := json.Marshal(result)
 	if err != nil {
@@ -74,6 +77,10 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 			}
 			tk.JudgeState, tk.JudgeResult = state, kind
 			tk.PlainEstimate, tk.Files = totals(result.Parts)
+			tk.ConvertedSize = 0
+			for _, p := range result.Parts {
+				tk.ConvertedSize += ticketspec.RealWork(p.Estimate, ratio)
+			}
 		}); err != nil {
 			return err
 		}
@@ -88,7 +95,7 @@ func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit,
 	case wirejudges.ResultBacklog:
 		err = j.toBacklog(rec, loc, result, save)
 	case wirejudges.ResultReady:
-		err = j.ready(rec, loc, ticket.JudgeCommit, result, save)
+		err = j.ready(rec, loc, ticket.JudgeCommit, ratio, result, save)
 	default:
 		err = save(loc.Ticket.FilePath())
 	}

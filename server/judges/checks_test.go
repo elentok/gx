@@ -232,6 +232,7 @@ func TestSubmit_RefusesEachBrokenRule(t *testing.T) {
 			}),
 			[]string{
 				"part 1: blocker 1 is not an earlier part",
+				"part 2: parts of one result are chained: this part must be blocked by part 1",
 				"part 2: blocker 0 is not an earlier part", "part 2: blocker 3 is not an earlier part",
 			},
 		},

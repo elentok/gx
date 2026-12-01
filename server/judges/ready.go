@@ -13,7 +13,7 @@ import (
 // ready publishes the parts of a ready result as tickets in the project's open
 // Ready epic, then closes the follow-up at loc as promoted, saving its result in
 // the same step. When the close fails the new tickets are removed again.
-func (j *Judges) ready(rec record, loc tickets.Location, commit string, result wirejudges.Result, save func(path string) error) error {
+func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio float64, result wirejudges.Result, save func(path string) error) error {
 	from := loc.Addr
 	root, err := j.d.Projects.Dir(from.Project)
 	if err != nil {
@@ -36,6 +36,7 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, result w
 			Decisions: result.Decisions, Evidence: result.Evidence,
 		},
 		Harness: j.d.Harness(from.Project),
+		Ratio:   ratio,
 		Parts:   parts,
 	})
 	if err != nil {

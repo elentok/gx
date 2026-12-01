@@ -80,9 +80,12 @@ type Ticket struct {
 	CreatedAt       time.Time
 	OriginalAddress schema.OriginalAddresses
 	CancelledAt     time.Time
-	TotalTokens     *int64
-	HadCodex        bool
-	Friction        *schema.FrictionSummary
+	// PlainEstimate and JudgeHarness mirror schema.Ticket's fields of the same name.
+	PlainEstimate int
+	JudgeHarness  string
+	TotalTokens   *int64
+	HadCodex      bool
+	Friction      *schema.FrictionSummary
 	// Launch mirrors schema.Ticket.Launch.
 	Launch []schema.LaunchStamp
 

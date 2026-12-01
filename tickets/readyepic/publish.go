@@ -1,9 +1,11 @@
 package readyepic
 
 import (
+	"cmp"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -34,7 +36,25 @@ type Request struct {
 	From                                  FollowUp
 	// Harness is the agent that judged the follow-up.
 	Harness string
-	Parts   []Part
+	// Ratio turns a part's plain estimate into the ticket's window, once, here.
+	// Zero keeps the plain estimate.
+	Ratio float64
+	Parts []Part
+}
+
+// IsSplitPart reports whether t is one of several tickets made from one
+// follow-up. Such parts are chained, so a later follow-up never joins them.
+func IsSplitPart(epic tickets.Epic, t tickets.Ticket) bool {
+	if len(t.OriginalAddress) == 0 {
+		return false
+	}
+	n := 0
+	for _, other := range epic.Tickets {
+		if slices.Equal(other.OriginalAddress, t.OriginalAddress) {
+			n++
+		}
+	}
+	return n > 1
 }
 
 // Publish writes one open implement ticket per part into the project's open
@@ -86,7 +106,7 @@ func Publish(req Request) (addresses []string, remove func(), err error) {
 			ID:                    schema.TicketID(id),
 			Status:                schema.StatusDraft,
 			Type:                  schema.TypeImplement,
-			ExpectedContextWindow: part.Estimate,
+			ExpectedContextWindow: ticketspec.RealWork(part.Estimate, cmp.Or(req.Ratio, 1)),
 			PlainEstimate:         part.Estimate,
 			JudgeHarness:          req.Harness,
 			Files:                 part.Files,
