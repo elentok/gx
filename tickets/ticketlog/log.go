@@ -33,6 +33,9 @@ const (
 	// EventIterationBlocked is an agent's report that Blocker blocks its ticket.
 	// It belongs to no pause round.
 	EventIterationBlocked = "iteration.blocked"
+	// EventJudgeResult is the result (Result) the judge By submitted on a
+	// follow-up. It belongs to no pause round.
+	EventJudgeResult = "judge.result"
 )
 
 // Round-end sources: who ended the round.
@@ -107,6 +110,10 @@ type LogEvent struct {
 
 	// iteration.blocked: the blocking ticket's address
 	Blocker string `json:"blocker,omitempty"`
+
+	// judge.result: the whole submitted result. It is not clipped to
+	// MaxLogTextChars, as drafted ticket parts are longer.
+	Result json.RawMessage `json:"result,omitempty"`
 }
 
 // ClipLogText cuts text to MaxLogTextChars and says whether it cut anything.

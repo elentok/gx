@@ -2,13 +2,19 @@ package judges_test
 
 import (
 	"context"
+	"encoding/json"
+	"os"
+	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 func (r rig) tools(t *testing.T, address tickets.Address) wirejudges.Tools {
@@ -89,28 +95,177 @@ func TestToolsAndReady_RefuseAnUnknownJudge(t *testing.T) {
 	}
 }
 
-func TestSubmit_IsRefusedWithTheReason(t *testing.T) {
-	r := start(t, nil)
-	r.create(t, judge, "")
-	other := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "06"}
+// current makes address the current judge of the follow-up.
+func (r rig) current(t *testing.T, address tickets.Address) {
+	t.Helper()
+	err := schema.UpdateTicket(judgedPath(r.h.TicketStore), func(tk *schema.Ticket) {
+		tk.CurrentJudge = address.String()
+		tk.JudgeState = schema.JudgeStateJudging
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
+func (r rig) submit(t *testing.T, address, followUp tickets.Address, result wirejudges.Result) wirejudges.Submit {
+	t.Helper()
+	got, err := r.h.Client.Judges.Submit(context.Background(), wirejudges.SubmitRequest{
+		Judge: address.String(), FollowUp: followUp.String(), Result: result,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// saved is the follow-up's ticket and the results in its log.
+func (r rig) saved(t *testing.T) (schema.Ticket, []ticketlog.LogEvent) {
+	t.Helper()
+	path := judgedPath(r.h.TicketStore)
+	tk, err := schema.ParseTicket(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, err := ticketlog.ReadLog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tk, slices.DeleteFunc(events, func(e ticketlog.LogEvent) bool { return e.Type != ticketlog.EventJudgeResult })
+}
+
+func closeAs(reason wirejudges.CloseReason) wirejudges.Result {
+	return wirejudges.Result{Result: wirejudges.ResultClose, Evidence: "abc1234", CloseReason: reason}
+}
+
+func TestSubmit_SavesTheResultOnTheFollowUp(t *testing.T) {
+	parts := []wirejudges.Part{
+		{Title: "first", Body: strings.Repeat("b", ticketlog.MaxLogTextChars+1), Estimate: 3000, Files: []string{"a.go", "b.go"}},
+		{Title: "second", Body: "body", Estimate: 4000, Files: []string{"b.go", "c.go"}},
+	}
+	for name, c := range map[string]struct {
+		result   wirejudges.Result
+		state    schema.JudgeState
+		kind     schema.JudgeResult
+		estimate int
+		files    []string
+	}{
+		"fixed":     {closeAs(wirejudges.CloseFixed), schema.JudgeStateResult, schema.JudgeResultClosedFixed, 0, nil},
+		"obsolete":  {closeAs(wirejudges.CloseObsolete), schema.JudgeStateResult, schema.JudgeResultClosedObsolete, 0, nil},
+		"duplicate": {closeAs(wirejudges.CloseDuplicate), schema.JudgeStateResult, schema.JudgeResultClosedDuplicate, 0, nil},
+		"ready": {
+			wirejudges.Result{Result: wirejudges.ResultReady, Evidence: "e", Parts: parts},
+			schema.JudgeStateResult, schema.JudgeResultReady, 7000, []string{"a.go", "b.go", "c.go"},
+		},
+		"ready question": {
+			wirejudges.Result{
+				Result: wirejudges.ResultReadyQuestion, Evidence: "e", Parts: parts,
+				Question: &wirejudges.Question{Text: "which?", Options: []string{"a", "b"}, Recommended: "a"},
+			},
+			schema.JudgeStateAsking, schema.JudgeResultQuestion, 7000, []string{"a.go", "b.go", "c.go"},
+		},
+		"backlog": {
+			wirejudges.Result{Result: wirejudges.ResultBacklog, Evidence: "e", BacklogType: wirejudges.BacklogResearch},
+			schema.JudgeStateResult, schema.JudgeResultBacklog, 0, nil,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := start(t, nil)
+			r.create(t, judge, "")
+			r.current(t, judge)
+
+			got := r.submit(t, judge, judged, c.result)
+
+			if got.Refused {
+				t.Fatalf("refused: %s", got.Message)
+			}
+			tk, events := r.saved(t)
+			if tk.JudgeState != c.state || tk.JudgeResult != c.kind || tk.PlainEstimate != c.estimate ||
+				!slices.Equal(tk.Files, c.files) || tk.CurrentJudge != judge.String() {
+				t.Errorf("follow-up: state %q, result %q, estimate %d, files %q, judge %q; want %q, %q, %d, %q, %q",
+					tk.JudgeState, tk.JudgeResult, tk.PlainEstimate, tk.Files, tk.CurrentJudge,
+					c.state, c.kind, c.estimate, c.files, judge)
+			}
+			if len(events) != 1 || events[0].By != judge.String() {
+				t.Fatalf("log = %+v, want one result by %s", events, judge)
+			}
+			var logged wirejudges.Result
+			if err := json.Unmarshal(events[0].Result, &logged); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(logged, c.result) {
+				t.Errorf("logged %+v, want the whole result %+v", logged, c.result)
+			}
+		})
+	}
+}
+
+func TestSubmit_IsRefusedWithTheReason(t *testing.T) {
+	other := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "06"}
+	good := closeAs(wirejudges.CloseObsolete)
 	for name, c := range map[string]struct {
 		judge, followUp tickets.Address
-		reason          string
+		// current is the follow-up's current judge, zero for none.
+		current tickets.Address
+		result  wirejudges.Result
+		reason  string
 	}{
-		"an unknown judge":    {other, judged, wirejudges.ReasonUnknownJudge},
-		"another follow-up":   {judge, other, wirejudges.ReasonWrongFollowUp},
-		"the bound follow-up": {judge, judged, wirejudges.ReasonCannotSave},
+		"an unknown judge":   {judge: other, followUp: judged, current: judge, result: good, reason: wirejudges.ReasonUnknownJudge},
+		"another follow-up":  {judge: judge, followUp: other, current: judge, result: good, reason: wirejudges.ReasonWrongFollowUp},
+		"no current judge":   {judge: judge, followUp: judged, result: good, reason: wirejudges.ReasonNotCurrent},
+		"another is current": {judge: judge, followUp: judged, current: other, result: good, reason: wirejudges.ReasonNotCurrent},
+		"an unknown kind": {
+			judge: judge, followUp: judged, current: judge,
+			result: wirejudges.Result{Result: "maybe", Evidence: "e"}, reason: wirejudges.ReasonBadResult,
+		},
+		"an unknown close reason": {judge: judge, followUp: judged, current: judge, result: closeAs("bored"), reason: wirejudges.ReasonBadResult},
 	} {
-		got, err := r.h.Client.Judges.Submit(context.Background(), wirejudges.SubmitRequest{
-			Judge: c.judge.String(), FollowUp: c.followUp.String(),
-			Result: wirejudges.Result{Result: wirejudges.ResultClose, Evidence: "abc1234"},
+		t.Run(name, func(t *testing.T) {
+			r := start(t, nil)
+			r.create(t, judge, "")
+			if c.current != (tickets.Address{}) {
+				r.current(t, c.current)
+			}
+
+			got := r.submit(t, c.judge, c.followUp, c.result)
+
+			if !got.Refused || got.Reason != c.reason || got.Message == "" {
+				t.Errorf("got %+v, want a %s refusal", got, c.reason)
+			}
+			if tk, events := r.saved(t); tk.JudgeResult != "" || len(events) > 0 {
+				t.Errorf("saved result %q, log %+v; want nothing saved", tk.JudgeResult, events)
+			}
 		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !got.Refused || got.Reason != c.reason || got.Message == "" {
-			t.Errorf("%s: got %+v, want a %s refusal", name, got, c.reason)
-		}
+	}
+}
+
+func TestSubmit_RefusesASecondResult(t *testing.T) {
+	r := start(t, nil)
+	r.create(t, judge, "")
+	r.current(t, judge)
+	if got := r.submit(t, judge, judged, closeAs(wirejudges.CloseFixed)); got.Refused {
+		t.Fatalf("first submit refused: %s", got.Message)
+	}
+
+	got := r.submit(t, judge, judged, closeAs(wirejudges.CloseObsolete))
+
+	if !got.Refused || got.Reason != wirejudges.ReasonAlreadySubmitted || got.Message == "" {
+		t.Errorf("got %+v, want an already-submitted refusal", got)
+	}
+	if tk, events := r.saved(t); tk.JudgeResult != schema.JudgeResultClosedFixed || len(events) != 1 {
+		t.Errorf("result %q, %d logged; want the first one only", tk.JudgeResult, len(events))
+	}
+}
+
+func TestSubmit_RefusesAFollowUpThatIsGone(t *testing.T) {
+	r := start(t, nil)
+	r.create(t, judge, "")
+	if err := os.Remove(judgedPath(r.h.TicketStore)); err != nil {
+		t.Fatal(err)
+	}
+
+	got := r.submit(t, judge, judged, closeAs(wirejudges.CloseFixed))
+
+	if !got.Refused || got.Reason != wirejudges.ReasonNotCurrent || got.Message == "" {
+		t.Errorf("got %+v, want a not-current refusal", got)
 	}
 }

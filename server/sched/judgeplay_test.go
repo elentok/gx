@@ -25,8 +25,12 @@ import (
 
 const (
 	closeResult = `{"result":"close","evidence":"fake","closeReason":"obsolete"}`
-	fixedResult = `{"result":"close","evidence":"fixed","closeReason":"obsolete"}`
+	fixedResult = `{"result":"close","evidence":"fixed","closeReason":"fixed"}`
+	badResult   = `{"result":"close","evidence":"fake","closeReason":"bored"}`
 )
+
+// isCurrent seeds the follow-up with playJudge's judge as its current one.
+func isCurrent(tk *schema.Ticket) { tk.CurrentJudge = "proj:epic-a/01" }
 
 type scriptedJudge struct {
 	h       *servertest.Harness
@@ -93,7 +97,7 @@ func TestJudgePlay_FollowUpHoldsTheCommitTheJudgeReads(t *testing.T) {
 	t.Parallel()
 	s := playJudge(t, judgeplay.Script{
 		Before: []judgeplay.Call{{Tool: wirejudges.ToolGitHistory, Args: json.RawMessage(`{"limit":1}`)}},
-	}, agentfake.WorkerConfig{}, func(tk *schema.Ticket) { tk.CurrentJudge = "proj:epic-a/01" })
+	}, agentfake.WorkerConfig{}, isCurrent)
 	events := s.waitEvent(t, judgeplay.EventEnd)
 
 	followUp, err := schema.ParseTicket(followUpPath(s.store))
@@ -166,7 +170,7 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 			t.Errorf("read %d = %q, want %q", i, heading, want)
 		}
 	}
-	wantRefusals(t, events, closeResult)
+	wantSubmits(t, events, submit{closeResult, "not the current judge"})
 }
 
 func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
@@ -176,11 +180,11 @@ func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 	s := playJudge(t, judgeplay.Script{
 		Before: []judgeplay.Call{
 			{Tool: wirejudges.ToolOpenTicket, Args: json.RawMessage(`{"address":"proj:epic-a/99"}`)},
-			{Tool: wirejudges.ToolGitHistory, Args: json.RawMessage(`{"limit":1}`)},
+			{Tool: wirejudges.ToolGitHistory, Args: json.RawMessage(`{"commit":"HEAD"}`)},
 		},
 		Hold:    true,
-		Results: []json.RawMessage{json.RawMessage(closeResult), json.RawMessage(fixedResult)},
-	}, agentfake.WorkerConfig{Hold: hold, HoldTimeout: "30s"})
+		Results: []json.RawMessage{json.RawMessage(badResult), json.RawMessage(fixedResult)},
+	}, agentfake.WorkerConfig{Hold: hold, HoldTimeout: "30s"}, isCurrent)
 
 	s.waitEvent(t, judgeplay.EventHold)
 	submitted := func() bool {
@@ -200,7 +204,7 @@ func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 
 	refusedLooks := map[string]string{
 		wirejudges.ToolOpenTicket: `does not list "proj:epic-a/99"`,
-		wirejudges.ToolGitHistory: "stores no commit",
+		wirejudges.ToolGitHistory: "must be a hex hash",
 	}
 	var names []string
 	for _, e := range events {
@@ -222,7 +226,15 @@ func TestJudgePlay_LooksFirstHoldsThenSubmitsEachResultInTurn(t *testing.T) {
 	if !slices.Equal(names, want) {
 		t.Errorf("events = %q, want %q", names, want)
 	}
-	wantRefusals(t, events, closeResult, fixedResult)
+	wantSubmits(t, events, submit{badResult, "unknown close reason"}, submit{fixedResult, ""})
+
+	followUp, err := schema.ParseTicket(followUpPath(s.store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if followUp.JudgeState != schema.JudgeStateResult || followUp.JudgeResult != schema.JudgeResultClosedFixed {
+		t.Errorf("follow-up: state %q, result %q; want the accepted result", followUp.JudgeState, followUp.JudgeResult)
+	}
 }
 
 func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
@@ -231,7 +243,7 @@ func TestJudgePlay_NoResultEndsTheTurnWithNoSubmit(t *testing.T) {
 	events := s.waitEvent(t, judgeplay.EventEnd)
 
 	s.wantReady(t, true)
-	wantRefusals(t, events)
+	wantSubmits(t, events)
 	if last := events[len(events)-2].Name; last != wirejudges.ToolReadAssignment {
 		t.Errorf("last call = %q, want %q", last, wirejudges.ToolReadAssignment)
 	}
@@ -265,22 +277,23 @@ func TestJudgePlay_NeverReadyFailsTheLaunch(t *testing.T) {
 	}
 }
 
-// wantRefusals checks that exactly results were submitted, in order, and each
-// was refused.
-func wantRefusals(t *testing.T, events []judgeplay.Event, results ...string) {
+// submit is one expected submit_result call. refusal is part of its refusal,
+// empty when gx accepts the result.
+type submit struct{ result, refusal string }
+
+// wantSubmits checks that exactly submits were made, in order, with their answers.
+func wantSubmits(t *testing.T, events []judgeplay.Event, submits ...submit) {
 	t.Helper()
-	var got []string
-	for _, e := range events {
-		if e.Name != wirejudges.ToolSubmitResult {
-			continue
-		}
-		got = append(got, string(e.Args))
-		if !e.IsError || !strings.Contains(e.Reply, "gx cannot save results yet") {
-			t.Errorf("submit %s = %q, want it refused as not saveable", e.Args, e.Reply)
-		}
+	events = slices.DeleteFunc(slices.Clone(events), func(e judgeplay.Event) bool { return e.Name != wirejudges.ToolSubmitResult })
+	if len(events) != len(submits) {
+		t.Fatalf("submits = %+v, want %+v", events, submits)
 	}
-	if !slices.Equal(got, results) {
-		t.Errorf("submits = %q, want %q", got, results)
+	for i, want := range submits {
+		e := events[i]
+		refused := want.refusal != ""
+		if string(e.Args) != want.result || e.IsError != refused || !strings.Contains(e.Reply, want.refusal) {
+			t.Errorf("submit %s = error %v, %q; want %+v", e.Args, e.IsError, e.Reply, want)
+		}
 	}
 }
 

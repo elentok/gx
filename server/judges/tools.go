@@ -58,11 +58,13 @@ func (j *Judges) ClearReady(judge tickets.Address) error {
 	return j.save(rec)
 }
 
-// Submit checks that the result is for the Judge's own follow-up, then refuses
-// it: gx cannot save a result yet.
+// Submit saves the result of the Judge's own follow-up, once.
 func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error) {
+	// Held across the check and the save, so two submits cannot both pass.
+	j.mu.Lock()
+	defer j.mu.Unlock()
 	var none wirejudges.Submit
-	rec, ok, err := j.saved(req.Judge)
+	rec, ok, err := j.load(req.Judge)
 	if err != nil {
 		return none, err
 	}
@@ -73,5 +75,5 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		return none.Refuse(wirejudges.ReasonWrongFollowUp,
 			fmt.Sprintf("the judge is bound to %s, not %q", rec.FollowUp, req.FollowUp)), nil
 	}
-	return none.Refuse(wirejudges.ReasonCannotSave, "gx cannot save results yet"), nil
+	return j.apply(rec, req.Result)
 }

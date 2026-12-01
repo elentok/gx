@@ -11,17 +11,19 @@ const HistoryLimit = 8_000
 
 // Refusal reasons.
 const (
-	ReasonUnknownJudge   = "unknown-judge"
-	ReasonPartOutOfRange = "judge-part-out-of-range"
-	ReasonUnlistedTicket = "judge-ticket-unlisted"
-	ReasonTicketGone     = "judge-ticket-gone"
-	ReasonNoGit          = "judge-history-no-git"
-	ReasonNoCommit       = "judge-history-no-commit"
-	ReasonBadPath        = "judge-history-bad-path"
-	ReasonBadCommit      = "judge-history-bad-commit"
-	ReasonHistoryFailed  = "judge-history-failed"
-	ReasonWrongFollowUp  = "judge-wrong-follow-up"
-	ReasonCannotSave     = "judge-submit-cannot-save"
+	ReasonUnknownJudge     = "unknown-judge"
+	ReasonPartOutOfRange   = "judge-part-out-of-range"
+	ReasonUnlistedTicket   = "judge-ticket-unlisted"
+	ReasonTicketGone       = "judge-ticket-gone"
+	ReasonNoGit            = "judge-history-no-git"
+	ReasonNoCommit         = "judge-history-no-commit"
+	ReasonBadPath          = "judge-history-bad-path"
+	ReasonBadCommit        = "judge-history-bad-commit"
+	ReasonHistoryFailed    = "judge-history-failed"
+	ReasonWrongFollowUp    = "judge-wrong-follow-up"
+	ReasonNotCurrent       = "judge-not-current"
+	ReasonAlreadySubmitted = "judge-already-submitted"
+	ReasonBadResult        = "judge-bad-result"
 )
 
 // The names of the gx tools of a Judge.
