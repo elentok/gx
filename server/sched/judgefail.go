@@ -5,6 +5,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
@@ -33,7 +34,7 @@ func (l *Launcher) JudgeAttemptFailed(dir string, addr tickets.Address, ticketPa
 		return ticketlog.LogEvent{Type: ticketlog.EventJudgeAttemptFailed, By: ticketlog.SourceGx, Reason: clipped}, nil
 	})
 	if err == nil {
-		err = ticketlog.StartOver(ticketPath, time.Now(), "", "")
+		err = l.reopenJudge(addr, ticketPath)
 	}
 	if err != nil {
 		// A claimed ticket nobody works on is stuck, so a failed reopen pauses too.
@@ -42,8 +43,16 @@ func (l *Launcher) JudgeAttemptFailed(dir string, addr tickets.Address, ticketPa
 		}
 		return l.Writer.Pause(dir, addr, ticketPath, events.RetryExhausted, reason, run)
 	}
-	if rerr := l.Index.Refresh(); rerr != nil {
-		l.Log.Warn("refresh after judge retry", "ticket", addr.String(), "err", rerr)
+	return nil
+}
+
+// reopenJudge puts the Judge ticket back in the queue, spending no attempt.
+func (l *Launcher) reopenJudge(addr tickets.Address, ticketPath string) error {
+	if err := ticketlog.StartOver(ticketPath, time.Now(), "", ""); err != nil {
+		return err
+	}
+	if err := l.Index.Refresh(); err != nil {
+		l.Log.Warn("refresh after judge reopen", "ticket", addr.String(), "err", err)
 	}
 	l.Events.Publish(wire.EventTicketChanged, addr.String())
 	return nil
@@ -57,30 +66,78 @@ func (l *Launcher) settleFailedJudge(rc runContext, addr tickets.Address, waitEr
 	if !isJudge(rc.one.Ticket) {
 		return false
 	}
+	// First: a stopping server touches no Judge, not even one whose ticket the
+	// next server has already reopened.
+	if !l.Guards.Merges.Begin() {
+		return true
+	}
+	defer l.Guards.Merges.End()
 	t, err := schema.ParseTicket(rc.one.Ticket.Path)
 	if err != nil || t.Status != schema.StatusClaimed || t.IterationStatus == schema.IterationStatusFinished {
+		return false
+	}
+	l.takeDownJudge(rc)
+	reason := "the judge ended without a result"
+	if waitErr != nil {
+		reason = waitErr.Error()
+	}
+	l.failEndedJudge(rc, addr, reason)
+	return true
+}
+
+// settleStoppedJudge ends the run of a Judge gx stopped on purpose: a process
+// storm is a failed attempt, the budget hard limit only reopens it. A ticket a
+// person paused or cancelled loses its agent only. It reports false, touching
+// nothing, for a Judge that reported finished, which settles as usual. Else the
+// caller leaves the registry entry alone, as after settleFailedJudge.
+func (l *Launcher) settleStoppedJudge(rc runContext, addr tickets.Address) (taken bool) {
+	t, parseErr := schema.ParseTicket(rc.one.Ticket.Path)
+	claimed := parseErr == nil && t.Status == schema.StatusClaimed
+	if claimed && t.IterationStatus == schema.IterationStatusFinished {
 		return false
 	}
 	if !l.Guards.Merges.Begin() {
 		return true
 	}
 	defer l.Guards.Merges.End()
-	if err := rc.deps.Runner.Stop(rc.run.Session); err != nil {
-		l.Log.Warn("stop failed judge", "ticket", rc.ticketAddr, "err", err)
+	// Read before the take-down, which drops the mark with the registry entry.
+	stop, _, _ := l.Registry.ClaimStop(rc.ticketAddr)
+	// The stopping caller may still be closing the round; the reopen must not
+	// come first.
+	if err := ticketlog.EndOpenRound(rc.one.Ticket.Path, ticketlog.SourceGx, ticketlog.HowAuto, stop.CloseReason); err != nil {
+		l.Log.Warn("close stopped judge's round", "ticket", rc.ticketAddr, "err", err)
+	}
+	l.takeDownJudge(rc)
+	if !claimed {
+		return true
+	}
+	if stop.Kind != events.BudgetKilled {
+		l.failEndedJudge(rc, addr, stop.Reason)
+		return true
+	}
+	if err := l.reopenJudge(addr, rc.one.Ticket.Path); err != nil {
+		l.Log.Warn("reopen budget-stopped judge", "ticket", rc.ticketAddr, "err", err)
+	}
+	return true
+}
+
+// takeDownJudge removes the agent, worktree and registry entry of a Judge's run.
+func (l *Launcher) takeDownJudge(rc runContext) {
+	if err := rc.deps.Runner.Stop(rc.run.Session); err != nil && !errors.Is(err, agentrunner.ErrNotFound) {
+		l.Log.Warn("stop judge", "ticket", rc.ticketAddr, "err", err)
 	}
 	l.cleanupAgent(rc.deps.Runner, rc.run, rc.ticketAddr)
 	if err := rc.mode.Discard(rc.deps, rc.one, rc.wt); err != nil {
-		l.Log.Warn("discard failed judge's worktree", "ticket", rc.ticketAddr, "err", err)
+		l.Log.Warn("discard judge's worktree", "ticket", rc.ticketAddr, "err", err)
 	}
-	// Before the reopen: the claim loop may take the ticket again at once.
+	// Before any reopen: the claim loop may take the ticket again at once.
 	l.Registry.Delete(rc.ticketAddr)
-	reason := "the judge ended without a result"
-	if waitErr != nil {
-		reason = waitErr.Error()
-	}
+}
+
+// failEndedJudge counts the attempt of a run already taken down.
+func (l *Launcher) failEndedJudge(rc runContext, addr tickets.Address, reason string) {
 	if err := l.JudgeAttemptFailed(rc.one.ScratchDir, addr, rc.one.Ticket.Path, reason, rc.run); err != nil {
 		l.Log.Warn("pause failed judge", "ticket", rc.ticketAddr, "err", err)
 	}
 	l.Events.Publish(wire.EventIterationFailed, rc.ticketAddr)
-	return true
 }

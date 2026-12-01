@@ -49,7 +49,8 @@ func (s *Stopper) SettleStop(t TrackedRun) (stopping bool, err error) {
 }
 
 // pause stops the session through its runner, closes the open round and
-// pauses the ticket.
+// pauses the ticket. A Judge whose run still settles is not paused: that settle
+// decides, so a reopen never races the run's registry entry.
 func (s *Stopper) pause(t TrackedRun, stop Stop) error {
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
 	if err != nil {
@@ -68,6 +69,9 @@ func (s *Stopper) pause(t TrackedRun, stop Stop) error {
 	}
 	if err := ticketlog.EndOpenRound(t.TicketPath, ticketlog.SourceGx, ticketlog.HowAuto, stop.CloseReason); err != nil {
 		closeErr = errors.Join(closeErr, err)
+	}
+	if t.Judge && !t.Watched && t.WaitingSince.IsZero() {
+		return closeErr
 	}
 	pauseErr := s.PauseTicket(dir, addr, t.TicketPath, stop.Kind, stop.Reason, t.Run)
 	return errors.Join(closeErr, pauseErr)

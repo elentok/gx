@@ -65,6 +65,10 @@ func (h reclaimHost) ReportedFinished(ticketPath string) bool {
 	return sched.ReportedFinished(ticketPath)
 }
 
+func (h reclaimHost) JudgeAttemptFailed(dir string, addr tickets.Address, ticketPath, reason string, run runs.Run) error {
+	return h.s.launcher.JudgeAttemptFailed(dir, addr, ticketPath, reason, run)
+}
+
 func (h reclaimHost) FinishSavedJudge(a tickets.Address) error { return h.s.judges.FinishSaved(a) }
 
 func (h reclaimHost) WatchChat(runner agentrunner.Runner, sess agentrunner.Session, address string) {

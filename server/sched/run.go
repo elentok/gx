@@ -500,18 +500,26 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 			}
 		}
 	}()
-	// A run the budget hard limit is stopping never finishes, merges or pauses
-	// for its own reason: the first of it and the kill pauses it budget-killed.
+	addr, _ := tickets.ParseAddress(ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
+	// A run gx is stopping never finishes, merges or pauses for its own reason:
+	// the first of it and the stopping caller pauses it. A stopped Judge is
+	// settled here, and one that already reported finished merges.
 	if t, ok := l.Registry.Tracked(ticketAddr); ok {
 		stopping, perr := l.Budget.Stopper().SettleStop(t)
 		if perr != nil {
 			l.Log.Error("stop pause", "ticket", ticketAddr, "err", perr)
 		}
 		if stopping {
-			return
+			if !isJudge(one.Ticket) {
+				return
+			}
+			if l.settleStoppedJudge(rc, addr) {
+				keepRun = true
+				return
+			}
+			err = nil
 		}
 	}
-	addr, _ := tickets.ParseAddress(ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	if l.Recovery.PauseReleasedGate(one.ScratchDir, addr, one.Ticket.Path, run) {
 		return
 	}

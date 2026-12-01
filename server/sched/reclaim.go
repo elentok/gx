@@ -50,6 +50,8 @@ type ReclaimHost interface {
 	Continue(runner agentrunner.Runner, t runs.TrackedRun, root queue.RootRef, mode merge.IterationMode, one ralphloop.OneIteration, wt ralphloop.IterationWorktree, settleNow bool)
 	// ReportedFinished is whether the ticket file says its agent finished.
 	ReportedFinished(ticketPath string) bool
+	// JudgeAttemptFailed is Launcher.JudgeAttemptFailed.
+	JudgeAttemptFailed(dir string, addr tickets.Address, ticketPath, reason string, run runs.Run) error
 	// FinishSavedJudge reports a Judge finished when its result is saved.
 	FinishSavedJudge(addr tickets.Address) error
 	// WatchChat is Launcher.WatchChat, for a reclaimed run that is not settled.
@@ -116,21 +118,46 @@ func (r *Reclaimer) LogFlushingRunners() {
 }
 
 // pauseUnreclaimed pauses the ticket of a handle that cannot be reclaimed, so a
-// person sees it instead of it staying claimed forever.
+// person sees it instead of it staying claimed forever. For a Judge still at
+// work it is a failed attempt instead.
 func (r *Reclaimer) pauseUnreclaimed(t runs.TrackedRun, cause error) {
 	kind := events.IterationError
 	if errors.Is(cause, errHandleMismatch) {
 		kind = events.HandleMismatch
 	}
+	reason := "cannot reclaim iteration after restart: " + cause.Error()
 	addr, err := tickets.ParseAddress(t.Address, tickets.AddressContext{})
 	if err == nil {
 		var dir string
 		if dir, err = r.host.ProjectDir(addr.Project); err == nil {
-			err = r.host.Pause(dir, addr, t.TicketPath, kind, "cannot reclaim iteration after restart: "+cause.Error(), t.Run)
+			if parsed, perr := schema.ParseTicket(t.TicketPath); perr == nil && parsed.Type == schema.TypeJudge &&
+				parsed.Status == schema.StatusClaimed && parsed.IterationStatus != schema.IterationStatusFinished {
+				r.dropJudge(t)
+				err = r.host.JudgeAttemptFailed(dir, addr, t.TicketPath, reason, t.Run)
+			} else {
+				err = r.host.Pause(dir, addr, t.TicketPath, kind, reason, t.Run)
+			}
 		}
 	}
 	if err != nil {
 		r.log.Warn("pause unreclaimed iteration", "ticket", t.Address, "err", err)
+	}
+}
+
+// dropJudge stops what it can reach of a Judge's agent and removes its
+// worktree, so the next attempt starts clean.
+func (r *Reclaimer) dropJudge(t runs.TrackedRun) {
+	if runner := r.host.RunnerFor(t.Run); runner != nil {
+		if err := runner.Stop(t.Session); err != nil && !errors.Is(err, agentrunner.ErrNotFound) {
+			r.log.Warn("stop unreclaimed judge", "ticket", t.Address, "err", err)
+		}
+	}
+	one, wt, mode, err := r.ResolveRun(t)
+	if err == nil {
+		err = mode.Discard(r.host.DefaultDeps(), one, wt)
+	}
+	if err != nil {
+		r.log.Warn("discard unreclaimed judge's worktree", "ticket", t.Address, "err", err)
 	}
 }
 

@@ -3,6 +3,7 @@ package judgetest_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,12 +12,14 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/nativerunner"
+	"github.com/elentok/gx/procwatch"
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 // pausedField is in a judge ticket only while it is paused.
@@ -151,6 +154,161 @@ func TestJudgeRetry_LaunchThatFailsTwicePausesRetryExhausted(t *testing.T) {
 	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
 		t.Errorf("starts = %+v, want none", starts)
 	}
+}
+
+func judgeAttempts(t *testing.T, store string) int {
+	t.Helper()
+	log, err := ticketlog.ReadLog(judgePath(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, ev := range log {
+		if ev.Type == ticketlog.EventJudgeAttemptFailed {
+			n++
+		}
+	}
+	return n
+}
+
+// failOnce ends the running attempt without a result and waits for its retry,
+// which only an unspent retry allows.
+func failOnce(t *testing.T, h *servertest.Harness, fake *runnerfake.Runner, store string, next int) {
+	t.Helper()
+	fake.SetState(judgeLabel, agentrunner.StateIdle, "")
+	awaitRetry(t, h, fake, store, next)
+}
+
+func stormStopJudge(t *testing.T, h *servertest.Harness) {
+	t.Helper()
+	tracked, ok := h.Server.Registry().Tracked("proj:epic-a/01")
+	if !ok {
+		t.Fatal("judge run not tracked")
+	}
+	storm := procwatch.Storm{Descendants: 812, Limit: 500, Rule: procwatch.RuleStreak}
+	if err := h.Server.Budget().Stopper().StormStop(tracked, storm); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestJudgeRetry_RateLimitSpendsNoAttempt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
+	awaitJudgeRun(t, h, fake, 1)
+	markJudgeReady(t, h)
+
+	// A reset already past makes the hold prompt again at once.
+	fake.SetRateLimit(judgeLabel, time.Now().Add(-time.Hour))
+	fake.SetState(judgeLabel, agentrunner.StateDone, "")
+	servertest.WaitFor(t, 10*time.Second, "the prompt after the reset", func() bool {
+		return len(fake.Prompts(judgeLabel)) == 2
+	})
+	if n := judgeAttempts(t, store); n != 0 {
+		t.Errorf("%d attempts spent on a rate limit, want none", n)
+	}
+	fake.SetRateLimit(judgeLabel, time.Time{})
+
+	failOnce(t, h, fake, store, 2)
+	markJudgeReady(t, h)
+	fake.Finish(judgeLabel)
+	waitRetryExhausted(t, store)
+}
+
+func TestJudgeRetry_BudgetStopReopensWithoutAnAttempt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge, func(_ *runnerfake.Runner, c *server.Config) {
+		c.BudgetHardLimit = 5
+		c.BudgetKillGrace = time.Millisecond
+		c.BudgetPollInterval = time.Hour
+	})
+	awaitJudgeRun(t, h, fake, 1)
+	markJudgeReady(t, h)
+
+	h.Server.Budget().RecordSpend("other", 6)
+	h.Server.Budget().PollBudget()
+
+	servertest.WaitStatus(t, judgePath(store), schema.StatusOpen)
+	servertest.WaitFor(t, 10*time.Second, "the run to end", func() bool { return len(h.Server.Runs()) == 0 })
+	if n := judgeAttempts(t, store); n != 0 {
+		t.Errorf("%d attempts spent on a budget stop, want none", n)
+	}
+	wantNoNewTicket(t, store)
+
+	if res, err := h.Server.Budget().OverrideAt(time.Now()); err != nil || res.Refused {
+		t.Fatalf("override: %+v, %v", res, err)
+	}
+	awaitRetry(t, h, fake, store, 2)
+	failOnce(t, h, fake, store, 3)
+	fake.Finish(judgeLabel)
+}
+
+func TestJudgeRetry_ProcessStormCountsAsAnAttempt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
+	awaitJudgeRun(t, h, fake, 1)
+
+	stormStopJudge(t, h)
+	awaitRetry(t, h, fake, store, 2)
+	if n := judgeAttempts(t, store); n != 1 {
+		t.Errorf("%d attempts, want 1", n)
+	}
+	stormStopJudge(t, h)
+
+	wantRetryExhausted(t, h, store, "812")
+}
+
+func TestJudgeRetry_StopOfAFinishedJudgeStillMergesIt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
+	awaitJudgeRun(t, h, fake, 1)
+	markJudgeReady(t, h)
+	writeFollowUp(t, store)
+	updateTicket(t, followUpPath(store), func(tk *schema.Ticket) {
+		tk.CurrentJudge = "proj:epic-a/01"
+		tk.JudgeState, tk.JudgeResult = schema.JudgeStateResult, schema.JudgeResultClosedFixed
+	})
+	updateTicket(t, judgePath(store), func(tk *schema.Ticket) {
+		tk.IterationStatus, tk.IterationFinishedAt = schema.IterationStatusFinished, time.Now().UTC()
+	})
+
+	stormStopJudge(t, h)
+
+	servertest.WaitStatus(t, judgePath(store), schema.StatusDone)
+	if n := judgeAttempts(t, store); n != 0 {
+		t.Errorf("%d attempts, want none", n)
+	}
+}
+
+func TestJudgeRetry_UnreclaimableHandleCountsAsAnAttempt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge,
+		losingJudge(nativerunner.VerdictLive, errors.New("reattach broke")))
+	awaitJudgeRun(t, h, fake, 1)
+
+	h.Restart(t)
+
+	awaitRetry(t, h, fake, store, 2)
+	if n := judgeAttempts(t, store); n != 1 {
+		t.Errorf("%d attempts, want 1", n)
+	}
+
+	h.Restart(t)
+
+	waitRetryExhausted(t, store)
+	waitJudgeTicket(t, store, "reattach broke")
+	wantNoNewTicket(t, store)
+}
+
+func TestJudgeRetry_RestartOfALostJudgeSpendsNoAttempt(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge, losingJudge(nativerunner.VerdictDied, nil))
+	awaitJudgeRun(t, h, fake, 1)
+
+	h.Restart(t)
+
+	awaitRetry(t, h, fake, store, 2)
+	failOnce(t, h, fake, store, 3)
+	fake.Finish(judgeLabel)
 }
 
 func TestJudgeRetry_AttemptCountSurvivesARestart(t *testing.T) {
