@@ -61,7 +61,7 @@ announce-and-stop wording that names it. The Design page shows a question only f
 would show it.
 
 Every question to the person is a round, not only the occasions listed above. That includes the
-question that ends a prototype or mock ("Do you agree with B?", "Which look do you want?"): print
+question that ends a prototype or mock ("Is B the right pick?", "Which look should the Agent build?"): print
 it as a `❓ **Q1**` card with a `gx-question` block, after the link to the mock. Give a mock or spec file the person must open as a `gx files url <path>` link, and never start an HTTP server. Every UI mock follows [MOCK.md](../gx-prototype/MOCK.md). A question in plain
 prose gets no card, so the person sees only the chat and gx never marks the session Actionable.
 

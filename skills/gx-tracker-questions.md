@@ -3,6 +3,15 @@
 Part of the [gx local ticket tracker](gx-local-tracker.md). Read it before you write a `gx-question`
 block, in `gx tickets ask` or in chat.
 
+## Naming the Person and the Agent
+
+In a question, call the one who answers "the Person" and the one who asks "the Agent". Never write
+"I" or "you". This covers the title, the body, the recommendation, every `label`, `consequence`,
+`yes` and `no` value, and a free-text question with no block.
+
+- Write "The Agent renames the helper.", not "I rename the helper."
+- Write "The Person merges the branch.", not "You merge the branch."
+
 ## The question block
 
 An optional fenced block in the `## Question` text, marked ` ```gx-question `, holds YAML. This is
@@ -14,7 +23,7 @@ recommended: b         # optional: an option id, or yes / no
 options:               # options only: 2 to 6 entries
   - id: a
     label: Keep the old route
-    consequence: I leave the handler as it is.   # optional
+    consequence: The Agent leaves the handler as it is.   # optional
   - id: b
     label: Replace it
 links:                 # optional, any type: buttons on the card
@@ -28,8 +37,8 @@ links:                 # optional, any type: buttons on the card
   ```gx-question
   type: yes-no
   recommended: yes
-  yes: "I rename the helper."
-  no: "I leave it as it is."
+  yes: "The Agent renames the helper."
+  no: "The Agent leaves it as it is."
   ```
 - `options` takes `id`, `label` and an optional `consequence` per entry. Ids are unique.
 - `recommended` names one value. The UI shows a "Recommended" badge and preselects nothing.

@@ -68,7 +68,7 @@ Put the defaulted questions after the asked ones, after a `---` line, in plain t
 - A round where every question is defaulted prints one question card, "Accept these defaults?", so the round still waits for the person. List the defaults under the heading, after a `---` line that follows the card:
 
 ````
-❓ **Q1** - **Accept these defaults?**: Do you accept the defaults below?
+❓ **Q1** - **Accept these defaults?**: Should the Agent use the defaults below?
 
 ➡️ Yes
 
@@ -95,6 +95,8 @@ Write questions and recommendations at CEFR B2 level:
 - One line when one line does it.
 - Prefer bullets over long paragraphs.
 - Keep every fact or caveat that changes the decision, even at the cost of length. Cut words, not information.
+
+Call the two sides "the Person" and "the Agent", never "I" or "you", as [Naming the Person and the Agent](../gx-tracker-questions.md#naming-the-person-and-the-agent) says.
 
 Make every question **self-contained**. The user reads only the question card, not the chat around it, and must be able to answer from the card alone.
 
@@ -149,7 +151,7 @@ Always ask for the Destination grilling: gx-wayfinder's "Chart the map" (gx-desi
 To ask, send a one-question round, so the web shows it as a question. Write the summary first, then the question:
 
 ````
-❓ **Qn** - **Shared understanding**: Is this a shared understanding I can record and close?
+❓ **Qn** - **Shared understanding**: Should the Agent record this shared understanding and close?
 
 ➡️ Yes
 

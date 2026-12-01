@@ -497,7 +497,7 @@ func TestQuestionBlocksAreFlatYAML(t *testing.T) {
 		for _, want := range []string{
 			"Each is a flat string. A nested map",
 			"is not accepted",
-			"type: yes-no recommended: yes yes: \"I rename the helper.\" no: \"I leave it as it is.\"",
+			"type: yes-no recommended: yes yes: \"The Agent renames the helper.\" no: \"The Agent leaves it as it is.\"",
 		} {
 			if !strings.Contains(text, want) {
 				t.Errorf("gx-tracker-questions.md lacks %q", want)
