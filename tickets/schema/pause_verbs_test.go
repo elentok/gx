@@ -109,6 +109,21 @@ func TestPauseProcessStorm(t *testing.T) {
 	}
 }
 
+func TestPauseRow_APausedJudgeIsOnlyRetried(t *testing.T) {
+	for _, reason := range append(PauseKinds(), graphEventsNotPauses...) {
+		judge := Ticket{Type: TypeJudge, Status: StatusPaused, PauseReason: reason}
+		row, ok := judge.PauseRow()
+		if !ok || !slices.Equal(row.Verbs, []PauseVerb{VerbRetry}) || judge.RecoveryVerb() != "retry" {
+			t.Errorf("judge %s: row = %+v, ok=%v, recovery verb %q", reason, row, ok, judge.RecoveryVerb())
+		}
+	}
+	other := Ticket{Type: TypeImplement, Status: StatusPaused, PauseReason: PauseManual}
+	row, ok := other.PauseRow()
+	if !ok || !slices.Equal(row.Verbs, []PauseVerb{VerbResume, VerbStartOver}) {
+		t.Errorf("implement: row = %+v, ok=%v", row, ok)
+	}
+}
+
 func TestProcessStormReason(t *testing.T) {
 	got := ProcessStormReason(procwatch.Storm{
 		Descendants: 812, Limit: 3000, Rule: procwatch.RuleHardCeiling,

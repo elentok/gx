@@ -395,7 +395,7 @@ func (rec *Recovery) InvestigateRetryFailure(qc queue.Ctx, ref queue.TicketRef) 
 		return recovery.Failure{}, queue.Refusal(wire.ReasonInvestigateStop, "cannot read "+ref.Addr.String()+": "+err.Error()), false
 	}
 	reason := t.EffectiveReason()
-	row, hasRow := reason.Row()
+	row, hasRow := t.PauseRow()
 	if t.PausedClass() == "" || !hasRow || !slices.Contains(row.Verbs, schema.VerbRetry) ||
 		(t.PausedClass() != schema.PauseClassRepair && reason != schema.PauseZeroCommit) {
 		return recovery.Failure{}, queue.Refusal(wire.ReasonInvestigateStop, ref.Addr.String()+" is "+t.Describe()+"; only a person retries it"), false

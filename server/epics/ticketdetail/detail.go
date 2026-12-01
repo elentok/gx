@@ -174,7 +174,7 @@ func (s *Details) runFinishing(addr string, t schema.Ticket) bool {
 	if t.PausedClass() == "" || !s.Runs.Has(addr) {
 		return false
 	}
-	row, ok := t.EffectiveReason().Row()
+	row, ok := t.PauseRow()
 	return ok && slices.ContainsFunc(row.Verbs, t.EffectiveReason().VerbNeedsUntrackedRun)
 }
 
@@ -268,16 +268,18 @@ func latestSummary(body string) *wire.LatestSummary {
 // joins when the permission card can be approved from here.
 func detailActions(t schema.Ticket, latest *ticketlog.PauseRound, agentGone, tracked bool, task BackgroundTask, card *wire.PermissionCard) []string {
 	actions := []string{}
-	if card != nil && card.RequestID != "" {
+	// A paused Judge's row is its whole list: no card or merge joins it.
+	judge := t.Type == schema.TypeJudge && t.PausedClass() != ""
+	if !judge && card != nil && card.RequestID != "" {
 		actions = append(actions, wire.ActionApprove)
 	}
-	if t.FinishedCommitless() {
+	if !judge && t.FinishedCommitless() {
 		actions = append(actions, wire.ActionMerge)
 	}
 	if t.PausedClass() == "" {
 		return actions
 	}
-	row, ok := t.EffectiveReason().Row()
+	row, ok := t.PauseRow()
 	if !ok {
 		return actions
 	}
