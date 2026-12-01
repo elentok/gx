@@ -43,6 +43,8 @@ type Deps struct {
 	Submit  func(project, title, agent string, before func(tickets.Address) error) (wire.OneOffResult, error)
 	Harness func(project string) string
 	Log     *slog.Logger
+	// Cancel ends a judge ticket, for Retry.
+	Cancel func(wire.QueueRequest) (wire.QueueResult, error)
 }
 
 // Judges serves the Judges' reads and starts new Judges.
@@ -50,7 +52,9 @@ type Judges struct {
 	d  Deps
 	mu sync.Mutex // guards the record files
 
-	scanMu sync.Mutex // makes Scan's check and create one step
+	retryMu sync.Mutex // makes Retry's check, cancel and create one step
+
+	scanMu sync.Mutex // makes a check of a follow-up and its new judge one step
 	// failed is when a follow-up's judge last failed to start, under scanMu.
 	failed map[tickets.Address]time.Time
 }

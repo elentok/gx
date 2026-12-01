@@ -69,14 +69,15 @@ func TestPausedJudge_EveryVerbButRetryIsRefused(t *testing.T) {
 	rec := httptest.NewRecorder()
 	body := strings.NewReader(`{"address":"` + answerAddr + `"}`)
 	ops.Retry(false)(rec, httptest.NewRequest(http.MethodPost, "/v1/tickets/retry", body))
-	var res wire.RepairResult
+	var res wire.QueueResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
 		t.Fatalf("retry = %d %s: %v", rec.Code, rec.Body, err)
 	}
-	if out := resumeResult(t, res); out.Status != repair.ResumePrompted {
-		t.Errorf("retry = %+v; want prompted", out)
+	// This ticket has no judge record, so the judges retry refuses it.
+	if want := `no judge "` + answerAddr + `"`; !res.Refused || res.Message != want {
+		t.Errorf("retry = %+v; want refusal %q", res, want)
 	}
-	if got := e.Fake.Prompts(answerLabel); len(got) != 1 {
-		t.Errorf("retry prompts = %q; want one", got)
+	if got := e.Fake.Prompts(answerLabel); len(got) != 0 {
+		t.Errorf("retry prompted the agent: %q", got)
 	}
 }

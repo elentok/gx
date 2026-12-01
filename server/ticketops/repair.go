@@ -43,8 +43,6 @@ type repairCtx struct {
 	// investigator is the investigate ticket whose agent made the call, from
 	// InvestigateHeader. Its merge or start-over must not cancel its own ticket.
 	investigator string
-	// retry marks a resume the retry route dispatched, so it is a Retry.
-	retry bool
 }
 
 // retryPromptsRepair is true for a repair-class pause whose live agent a retry
@@ -117,10 +115,7 @@ func (o *Ops) ResumeAs(req wire.RepairRequest, origin string) (wire.RepairResult
 // ResumeHandler is the resume route's handler, for the retry route that
 // prompts a live agent instead of relaunching.
 func (o *Ops) ResumeHandler(web bool) http.HandlerFunc {
-	return repairWriteAs(web, func(req wire.RepairRequest, rc repairCtx) (wire.RepairResult, error) {
-		rc.retry = true
-		return o.repairResume(req, rc)
-	})
+	return repairWriteAs(web, o.repairResume)
 }
 
 func repairRefusal(err error) wire.RepairResult {
@@ -343,10 +338,8 @@ func (o *Ops) repairResume(req wire.RepairRequest, rc repairCtx) (wire.RepairRes
 		}
 		return repairOK(res)
 	}
-	if !rc.retry {
-		if err := refuseJudgeRepair(epicPath, id); err != nil {
-			return repairRefusal(err), nil
-		}
+	if err := refuseJudgeRepair(epicPath, id); err != nil {
+		return repairRefusal(err), nil
 	}
 	tk, perr := schema.ParseTicket(t.Path)
 	paused := perr == nil && tk.PausedAsking()

@@ -1,0 +1,203 @@
+package judges_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/repair"
+	"github.com/elentok/gx/server/judges"
+	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
+	wirejudges "github.com/elentok/gx/server/wire/judges"
+	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+const retryNote = "look at the new loader"
+
+// oldJudge differs from judge, the address fakeSubmit starts.
+var oldJudge = tickets.Address{Project: "proj", Epic: tickets.OneOffsEpic, ID: "80"}
+
+// writeFailed seeds a follow-up whose current judge is oldJudge.
+func writeFailed(t *testing.T, store string, mutate func(*schema.Ticket)) string {
+	t.Helper()
+	write(t, store, tickets.FollowUpsEpic, "01", "slow-scan", servertest.TicketOpts{})
+	path := followUpPath(store, "01", "slow-scan")
+	update(t, path, func(tk *schema.Ticket) {
+		tk.CurrentJudge = oldJudge.String()
+		if mutate != nil {
+			mutate(tk)
+		}
+	})
+	return path
+}
+
+func TestJudgeRetry_FromTheTicketStartsOneNewJudgeThatSavesAResult(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		web   bool
+		epic  string
+		judge servertest.TicketOpts
+	}{
+		"paused":    {epic: tickets.OneOffsEpic, judge: servertest.TicketOpts{PauseReason: "retry-exhausted"}},
+		"cancelled": {web: true, epic: tickets.OneOffsEpic, judge: servertest.TicketOpts{Status: "cancelled"}},
+		"cancelled and archived": {web: true, epic: queue.OneOffsArchivedEpic, judge: servertest.TicketOpts{
+			Status: "cancelled", OriginalAddress: oldJudge.String(),
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			c.judge.Type = "judge"
+			write(t, store, c.epic, oldJudge.ID, "judge", c.judge)
+			path := writeFailed(t, store, nil)
+			asked := tickets.Address{Project: "proj", Epic: c.epic, ID: oldJudge.ID}.String()
+			h := serveJudging(t, store, agentfake.WorkerConfig{Judge: &judgeplay.Config{Scripts: map[string]judgeplay.Script{
+				followUp("01").String(): {
+					Record:  filepath.Join(t.TempDir(), "judge.jsonl"),
+					Results: []json.RawMessage{json.RawMessage(`{"result":"close","evidence":"fake","closeReason":"obsolete"}`)},
+				},
+			}}})
+			records := judges.New(judges.Deps{StateDir: h.StateDir})
+			if err := records.Create(oldJudge, followUp("01"), retryNote); err != nil {
+				t.Fatal(err)
+			}
+
+			rec := httptest.NewRecorder()
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			h.Server.TicketOps().Retry(c.web)(rec, httptest.NewRequestWithContext(ctx, http.MethodPost,
+				"/v1/tickets/retry", strings.NewReader(`{"address":"`+asked+`"}`)))
+			var res wire.QueueResult
+			if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || res.Refused {
+				t.Fatalf("retry = %d %s: %v", rec.Code, rec.Body, err)
+			}
+
+			var started string
+			servertest.WaitState(t, 20*time.Second, "the new judge's result", func() (bool, string) {
+				got := listJudges(t, h)
+				data, _ := json.Marshal(got)
+				for _, j := range got {
+					if j.Address != asked && string(j.Status) == string(schema.StatusDone) {
+						started = j.Address
+					}
+				}
+				return started != "", string(data) + "\nserver log:\n" + h.LogTail(20)
+			})
+			got := listJudges(t, h)
+			if len(got) != 2 {
+				t.Errorf("judges = %+v, want the old one and one new", got)
+			}
+			for _, j := range got {
+				if j.Address == asked && string(j.Status) != string(schema.StatusCancelled) {
+					t.Errorf("old judge status = %s, want cancelled", j.Status)
+				}
+			}
+			addr, err := tickets.ParseAddress(started, tickets.AddressContext{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			part, err := records.Assignment(wirejudges.AssignmentRequest{Judge: addr.String(), Part: 1})
+			if err != nil || !strings.Contains(part.Text, retryNote) {
+				t.Errorf("new assignment = %q, %v; want the note %q (follow-up %s)", part.Text, err, retryNote, path)
+			}
+		})
+	}
+}
+
+// retrying is Judges over a fake submit, with oldJudge's ticket and record.
+func retrying(t *testing.T, store string, f *fakeSubmit, status string) *judges.Judges {
+	t.Helper()
+	write(t, store, tickets.OneOffsEpic, oldJudge.ID, "judge", servertest.TicketOpts{Type: "judge", Status: status})
+	j := f.judges(t, store)
+	if err := j.Create(oldJudge, followUp("01"), retryNote); err != nil {
+		t.Fatal(err)
+	}
+	return j
+}
+
+func TestJudgeRetry_TwoAtOnceMakeOneJudge(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	path := writeFailed(t, store, nil)
+	f := &fakeSubmit{}
+	j := retrying(t, store, f, "cancelled")
+
+	var wg sync.WaitGroup
+	results := make([]wire.QueueResult, 8)
+	for i := range results {
+		wg.Go(func() {
+			res, err := j.Retry(wire.QueueRequest{Address: oldJudge.String()})
+			if err != nil {
+				t.Error(err)
+			}
+			results[i] = res
+		})
+	}
+	wg.Wait()
+
+	accepted := 0
+	for _, res := range results {
+		if !res.Refused {
+			accepted++
+		}
+	}
+	if accepted != 1 || f.calls != 1 {
+		t.Errorf("accepted = %d, submits = %d; want 1 and 1", accepted, f.calls)
+	}
+	if got := currentJudge(t, path); got != judge.String() {
+		t.Errorf("current_judge = %q, want %q", got, judge)
+	}
+}
+
+func TestJudgeRetry_AFollowUpThatIsNotFailedIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		status   string
+		followUp func(*schema.Ticket)
+	}{
+		"a running judge":       {status: "claimed"},
+		"a done judge":          {status: "done"},
+		"not the current judge": {status: "cancelled", followUp: func(tk *schema.Ticket) { tk.CurrentJudge = "proj:one-offs/90" }},
+		"a saved result":        {status: "cancelled", followUp: func(tk *schema.Ticket) { tk.JudgeResult = schema.JudgeResultReady }},
+		"a claimed follow-up":   {status: "cancelled", followUp: func(tk *schema.Ticket) { tk.Status = schema.StatusClaimed }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			writeFailed(t, store, c.followUp)
+			f := &fakeSubmit{}
+			j := retrying(t, store, f, c.status)
+
+			res, err := j.Retry(wire.QueueRequest{Address: oldJudge.String()})
+			if err != nil || res.Reason != repair.ReasonStatusRefused || f.calls != 0 {
+				t.Errorf("retry = %+v, %v, submits = %d; want a status refusal and none", res, err, f.calls)
+			}
+		})
+	}
+}
+
+func TestJudgeRetry_AFailedStartKeepsThePreviousJudge(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	path := writeFailed(t, store, nil)
+	j := retrying(t, store, &fakeSubmit{err: errors.New("disk full")}, "cancelled")
+
+	if res, err := j.Retry(wire.QueueRequest{Address: oldJudge.String()}); err == nil {
+		t.Errorf("retry = %+v, want the submit error", res)
+	}
+	if got := currentJudge(t, path); got != oldJudge.String() {
+		t.Errorf("current_judge = %q, want %q", got, oldJudge)
+	}
+}

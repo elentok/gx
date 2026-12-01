@@ -21,12 +21,18 @@ type candidate struct {
 	createdAt     time.Time
 }
 
-// needsJudge reports whether a ticket of epic is a follow-up that needs a judge.
-// The archive is another epic, and a claimed follow-up is neither draft nor open.
-func needsJudge(epic string, tk schema.Ticket) bool {
+// awaitsResult reports whether a ticket of epic is a follow-up with no judge
+// result yet. The archive is another epic, and a claimed follow-up is neither
+// draft nor open.
+func awaitsResult(epic string, tk schema.Ticket) bool {
 	return epic == tickets.FollowUpsEpic &&
 		(tk.Status == schema.StatusDraft || tk.Status == schema.StatusOpen) &&
-		tk.JudgeResult == "" && tk.CurrentJudge == ""
+		tk.JudgeResult == ""
+}
+
+// needsJudge reports whether a ticket of epic is a follow-up that needs a judge.
+func needsJudge(epic string, tk schema.Ticket) bool {
+	return awaitsResult(epic, tk) && tk.CurrentJudge == ""
 }
 
 // Scan starts a judge for each follow-up that needs one, oldest first.
@@ -37,7 +43,7 @@ func (j *Judges) Scan() {
 		if failed, ok := j.failed[c.address]; ok && time.Since(failed) < retryAfter {
 			continue
 		}
-		if err := j.start(c); err != nil {
+		if err := j.start(c, "", ""); err != nil {
 			j.d.Log.Warn("start judge", "follow-up", c.address.String(), "err", err)
 			if j.failed == nil {
 				j.failed = map[tickets.Address]time.Time{}
@@ -76,11 +82,12 @@ func (j *Judges) candidates() []candidate {
 }
 
 // start creates the judge of c and stores its address on the follow-up. A failed
-// start leaves the follow-up without one.
-func (j *Judges) start(c candidate) error {
+// start leaves the follow-up with its previous judge, "" for none. The caller
+// holds scanMu.
+func (j *Judges) start(c candidate, note, previous string) error {
 	stored := false
 	res, err := j.d.Submit(c.project, tickets.TicketTitle(c.path), j.d.Harness(c.project), func(judge tickets.Address) error {
-		if err := j.Create(judge, c.address, ""); err != nil {
+		if err := j.Create(judge, c.address, note); err != nil {
 			return err
 		}
 		err := schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = judge.String() })
@@ -91,7 +98,7 @@ func (j *Judges) start(c candidate) error {
 		err = errors.New(res.Reason + ": " + res.Message)
 	}
 	if err != nil && stored {
-		err = errors.Join(err, schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = "" }))
+		err = errors.Join(err, schema.UpdateTicket(c.path, func(tk *schema.Ticket) { tk.CurrentJudge = previous }))
 	}
 	return err
 }

@@ -185,6 +185,7 @@ func (f *fakeSubmit) judges(t *testing.T, store string) *judges.Judges {
 	return judges.New(judges.Deps{
 		StateDir: t.TempDir(),
 		Log:      slog.New(slog.DiscardHandler),
+		Projects: storeProjects(store),
 		Loaded: func() map[string][]tickets.Epic {
 			epics, err := tickets.LoadResolved("proj", dir)
 			if err != nil {

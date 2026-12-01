@@ -7,8 +7,9 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// Every write verb but Retry asks one of these before its first state change. A
-// ticket that does not load is left to the verb to refuse.
+// Every write verb but Retry asks one of these before its first state change;
+// Retry goes to Judges. A ticket that does not load is left to the verb to
+// refuse.
 
 func refuseJudgeRepair(epicPath, id string) error {
 	_, t, err := repair.FindEpicTicket(epicPath, id)

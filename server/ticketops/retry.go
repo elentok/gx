@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/backgroundtask"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
@@ -56,10 +57,18 @@ func (o *Ops) stopGateAgent(address string) (bool, error) {
 // still running prompts that agent through the resume dispatch (status
 // prompted); a live-task gate pause stops its agent and task tree and reopens
 // the ticket through the same dispatch; every other retry relaunches. An
-// investigator's retry always relaunches.
+// investigator's retry always relaunches. A judge ticket's retry starts a new
+// judge instead.
 func (o *Ops) Retry(web bool) http.HandlerFunc {
 	relaunch := queue.HandlerAs(web, o.d.Writer.Relaunch)
 	resume := o.ResumeHandler(web)
+	retry := retryJudge(o.d)
+	judge := queue.Handler(retry)
+	if web {
+		// A cancelled judge has no pause round, so no state token. Judges refuses
+		// a stale retry: only the current judge can be retried.
+		judge = queue.HandlerWebStateless(retry)
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -71,6 +80,10 @@ func (o *Ops) Retry(web bool) http.HandlerFunc {
 			Address string `json:"address"`
 		}
 		parsed := json.Unmarshal(body, &req) == nil
+		if parsed && isJudge(o.d.Writer, req.Address) {
+			judge(w, r)
+			return
+		}
 		person := parsed && (web || r.Header.Get(wire.InvestigateHeader) == "")
 		if person {
 			stopped, err := o.stopGateAgent(req.Address)
@@ -88,5 +101,21 @@ func (o *Ops) Retry(web bool) http.HandlerFunc {
 			return
 		}
 		relaunch(w, r)
+	}
+}
+
+// isJudge leaves an address that does not resolve to the other retries, which
+// refuse it.
+func isJudge(w *ticketwrite.Writer, address string) bool {
+	ref, ok, err := w.FindTicket(address)
+	return err == nil && ok && ref.Ticket.Type == string(schema.TypeJudge)
+}
+
+func retryJudge(d Deps) func(wire.QueueRequest) (wire.QueueResult, error) {
+	return func(req wire.QueueRequest) (wire.QueueResult, error) {
+		return d.Writer.ResolvedWrite(req, func(ref queue.TicketRef) (wire.QueueResult, error) {
+			req.Address = ref.Addr.String()
+			return d.Judges.Retry(req)
+		})
 	}
 }

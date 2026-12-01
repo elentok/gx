@@ -548,7 +548,9 @@ func New(cfg Config) (*Server, error) {
 	})
 	s.judges = judges.New(judges.Deps{StateDir: cfg.StateDir, Projects: s.projects, Log: log,
 		Loaded: s.idx.Loaded, Submit: s.oneOffs.SubmitJudge,
-		Harness: func(project string) string { return string(s.harness.DefaultHarness(project)) }})
+		Harness: func(project string) string { return string(s.harness.DefaultHarness(project)) },
+		// s.ops is built later.
+		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) { return s.ops.Cancel(req) }})
 	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)
 	chatCfg := chat.Config{
 		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
