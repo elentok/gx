@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
@@ -179,6 +180,13 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		if mode.Ref, err = l.Host.CommitlessRef(ticket, t, repo, epics); err != nil {
 			return false, fmt.Errorf("base for %s: %w", ticketAddr, err)
 		}
+		// A Judge's checkout is exactly the commit its follow-up saves, even if
+		// the branch moves meanwhile.
+		if isJudge(t) {
+			if mode.Ref, err = git.RevParse(repo, mode.Ref); err != nil {
+				return false, fmt.Errorf("base for %s: %w", ticketAddr, err)
+			}
+		}
 	}
 	if mode.Feature {
 		if one.TargetTip, err = l.Host.MergeTargetTip(ticket, repo); err != nil {
@@ -259,7 +267,14 @@ func (l *Launcher) prepareAndLaunch(
 		return runs.Run{}, ralphloop.IterationWorktree{}, err
 	}
 	prepared(wt)
-	run, err := l.launch(deps, ticket, *one, wt.Path)
+	var run runs.Run
+	if isJudge(one.Ticket) {
+		// No Ref means no git, which saves no commit.
+		err = l.Judges.SaveCommit(ticket, mode.Ref)
+	}
+	if err == nil {
+		run, err = l.launch(deps, ticket, *one, wt.Path)
+	}
 	if err != nil {
 		if derr := mode.Discard(deps, *one, wt); derr != nil {
 			err = errors.Join(err, fmt.Errorf("discard worktree: %w", derr))

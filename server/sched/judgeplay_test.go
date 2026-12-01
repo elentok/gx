@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 const (
@@ -33,11 +34,13 @@ type scriptedJudge struct {
 	records *judges.Judges
 	judge   tickets.Address
 	record  string
+	repo    string
 }
 
 // playJudge queues a judge ticket that the TUI fake plays by script. worker adds
-// the settings of the fake that are not the Judge's own.
-func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerConfig) scriptedJudge {
+// the settings of the fake that are not the Judge's own. seed edits the
+// follow-up before the launch.
+func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerConfig, seed ...func(*schema.Ticket)) scriptedJudge {
 	t.Helper()
 	judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
 	followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "07"}
@@ -45,8 +48,13 @@ func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerCon
 	servertest.WriteTicketWith(t, store, judge.Project, judge.Epic, judge.ID, "judge", servertest.TicketOpts{Type: "judge"})
 	servertest.WriteTicketWith(t, store, followUp.Project, followUp.Epic, followUp.ID, "big", servertest.TicketOpts{})
 	// Longer than one part, so reading the whole assignment takes a loop.
-	appendFile(t, filepath.Join(store, followUp.Project, followUp.Epic, "issues", followUp.ID+"-big.md"),
-		"\n## Problem\n\n"+strings.Repeat("a long line of the follow-up's body\n", wirejudges.PartLimit/20))
+	followUpFile := followUpPath(store)
+	appendFile(t, followUpFile, "\n## Problem\n\n"+strings.Repeat("a long line of the follow-up's body\n", wirejudges.PartLimit/20))
+	for _, edit := range seed {
+		if err := schema.UpdateTicket(followUpFile, edit); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := servertest.WriteProjectRepo(store, judge.Project, repo,
 		`,"agents":{"claude":{"judge":{"model":"judge-model","effort":"high"}}}`); err != nil {
 		t.Fatal(err)
@@ -73,7 +81,32 @@ func playJudge(t *testing.T, script judgeplay.Script, worker agentfake.WorkerCon
 	if res, err := h.Client.Queue.Add(ctx, judge.String(), "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)
 	}
-	return scriptedJudge{h: h, store: store, records: records, judge: judge, record: script.Record}
+	return scriptedJudge{h: h, store: store, records: records, judge: judge, record: script.Record, repo: repo}
+}
+
+// followUpPath is the file of the follow-up that playJudge's judge judges.
+func followUpPath(store string) string {
+	return filepath.Join(store, "proj", "follow-ups", "issues", "07-big.md")
+}
+
+func TestJudgePlay_FollowUpHoldsTheCommitTheJudgeReads(t *testing.T) {
+	t.Parallel()
+	s := playJudge(t, judgeplay.Script{
+		Before: []judgeplay.Call{{Tool: wirejudges.ToolGitHistory, Args: json.RawMessage(`{"limit":1}`)}},
+	}, agentfake.WorkerConfig{}, func(tk *schema.Ticket) { tk.CurrentJudge = "proj:epic-a/01" })
+	events := s.waitEvent(t, judgeplay.EventEnd)
+
+	followUp, err := schema.ParseTicket(followUpPath(s.store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := judgeGit(t, s.repo, "rev-parse", "main"); followUp.JudgeCommit != want {
+		t.Errorf("judge_commit = %q, want the checkout's commit %q", followUp.JudgeCommit, want)
+	}
+	i := slices.IndexFunc(events, func(e judgeplay.Event) bool { return e.Name == wirejudges.ToolGitHistory })
+	if i < 0 || events[i].IsError || !strings.Contains(events[i].Reply, "script the fake judge") {
+		t.Errorf("git history = %+v, want the commits behind the saved one", events)
+	}
 }
 
 // waitEvent waits until the first play has recorded name, then returns the

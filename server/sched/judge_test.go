@@ -191,8 +191,21 @@ func TestJudgeCheckout_WithoutGitRunsInTheProjectFolderAndKeepsIt(t *testing.T) 
 	if err := os.WriteFile(kept, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	h, fake, store := queueJudgesAt(t, dir, `,"vcs":"none"`, []string{"01"}, "claude", "2.1.328 (Claude Code)")
+	var followUp string
+	h, fake, store := queueJudgesAt(t, dir, `,"vcs":"none"`, []string{"01"}, "claude", "2.1.328 (Claude Code)", func(_ *runnerfake.Runner, c *server.Config) {
+		// An earlier judge's commit, from when the project had git.
+		servertest.WriteTicketWith(t, c.TicketStore, "proj", "follow-ups", "07", "old", servertest.TicketOpts{})
+		followUp = filepath.Join(c.TicketStore, "proj", "follow-ups", "issues", "07-old.md")
+		if err := schema.UpdateTicket(followUp, func(tk *schema.Ticket) {
+			tk.CurrentJudge, tk.JudgeCommit = "proj:epic-a/01", "abc1234"
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
 	awaitJudgeRun(t, h, fake, 1)
+	if tk, err := schema.ParseTicket(followUp); err != nil || tk.JudgeCommit != "" {
+		t.Errorf("judge_commit = %q, %v; want none without git", tk.JudgeCommit, err)
+	}
 	if cwd := fake.StartCwds(judgeLabel)[0]; cwd != dir {
 		t.Errorf("judge cwd = %s, want the project folder %s", cwd, dir)
 	}

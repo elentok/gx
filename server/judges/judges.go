@@ -23,6 +23,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Projects is what Judges reads from the project registry.
@@ -98,6 +99,33 @@ func (j *Judges) FollowUp(judge tickets.Address) (string, error) {
 		return "", errors.New(unknownJudge(judge.String()))
 	}
 	return rec.FollowUp, nil
+}
+
+// SaveCommit saves on judge's follow-up the commit judge reads, "" for none.
+// Nothing is saved when the follow-up is gone, or its current judge is another
+// one: a closed follow-up's address can go to another ticket.
+func (j *Judges) SaveCommit(judge tickets.Address, commit string) error {
+	saved, err := j.FollowUp(judge)
+	if err != nil {
+		return err
+	}
+	followUp, err := tickets.ParseAddress(saved, tickets.AddressContext{})
+	if err != nil {
+		return err
+	}
+	loc, err := j.locate(followUp)
+	var unresolved *tickets.AddressError
+	if errors.As(err, &unresolved) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return schema.UpdateTicket(loc.FilePath(), func(tk *schema.Ticket) {
+		if tk.CurrentJudge == judge.String() {
+			tk.JudgeCommit = commit
+		}
+	})
 }
 
 // AllRead reports whether the Judge has read every part of its assignment.
