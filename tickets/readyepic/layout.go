@@ -1,6 +1,7 @@
 package readyepic
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/elentok/gx/tickets/schema"
@@ -13,6 +14,9 @@ var PartSections = []string{"What to build", "Test seams", "Where to look", "Acc
 const (
 	followUpsHeading = "Follow-ups"
 	fromPrefix       = "### From "
+	// titlePrefix starts the line that saves a follow-up's own title, which
+	// the ticket's title falls back to when the first follow-up leaves.
+	titlePrefix      = "- Title: "
 	decisionsHeading = "#### Decisions"
 	evidenceHeading  = "#### Evidence"
 	decidedByAgent   = " (decided by agent)"
@@ -28,6 +32,9 @@ type FollowUp struct {
 	// Decisions are the choices the Judge made alone.
 	Decisions []string
 	Evidence  string
+	// Estimate and Window are the plain estimate and the converted window this
+	// follow-up added to its ticket, saved so a removal subtracts them as they were.
+	Estimate, Window int
 }
 
 // Render is the body of the ticket made from one part of follow-up from's result.
@@ -43,9 +50,12 @@ func Render(title, partBody string, from FollowUp) string {
 		b.WriteString("\n## " + name + "\n\n" + fromPrefix + from.Address + "\n\n" + demote(text, 2) + "\n")
 	}
 
-	b.WriteString("\n## " + followUpsHeading + "\n\n" + fromPrefix + from.Address + "\n")
+	b.WriteString("\n## " + followUpsHeading + "\n\n" + fromPrefix + from.Address + "\n\n" + titlePrefix + oneLine(title) + "\n")
 	if from.Commit != "" {
 		b.WriteString("\n- Judged commit: " + from.Commit + "\n")
+	}
+	if from.Window > 0 {
+		fmt.Fprintf(&b, "\n- Size: %d plain, %d work\n", from.Estimate, from.Window)
 	}
 	if len(from.Files) > 0 {
 		b.WriteString("\n- Files: " + strings.Join(from.Files, ", ") + "\n")

@@ -156,7 +156,9 @@ func publish(req Request) (addresses []string, remove func(), err error) {
 			t.BlockedBy = append(t.BlockedBy, schema.TicketID(ids[fmt.Sprintf("part-%d", n)]))
 		}
 		t.StampCreated(now, req.From.Address)
-		body := Render(part.Title, ticketspec.RenderManifestBody(part.Body, ids), req.From)
+		from := req.From
+		from.Estimate, from.Window = part.Estimate, t.ExpectedContextWindow
+		body := Render(part.Title, ticketspec.RenderManifestBody(part.Body, ids), from)
 		data, err := schema.MarshalTicket(t, "\n"+body)
 		if err != nil {
 			return nil, nil, fmt.Errorf("marshaling %s: %w", path, err)

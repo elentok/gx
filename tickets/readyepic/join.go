@@ -65,7 +65,9 @@ func join(req Request, epic tickets.Epic) (address string, restore func(), ok bo
 	}
 	restore = func() { _ = os.WriteFile(path, before, 0o644) }
 
-	added := Render(part.Title, ticketspec.RenderManifestBody(part.Body, map[string]string{}), req.From)
+	from := req.From
+	from.Estimate, from.Window = part.Estimate, window
+	added := Render(part.Title, ticketspec.RenderManifestBody(part.Body, map[string]string{}), from)
 	var id schema.TicketID
 	err = schema.UpdateTicketWithBody(path, func(t *schema.Ticket, body *string) {
 		id = t.ID
