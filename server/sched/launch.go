@@ -85,6 +85,9 @@ type LauncherDeps struct {
 	Judges *judges.Judges
 	// Socket is the server's socket, which a Judge's tools call back on.
 	Socket string
+	// ClaudeVersion reads the claude release a Judge would run under env; nil
+	// is harness.ClaudeVersion.
+	ClaudeVersion func(env []string) string
 }
 
 // Launcher claims a ticket, starts its agent and settles the run when the

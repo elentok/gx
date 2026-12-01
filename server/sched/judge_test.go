@@ -23,9 +23,9 @@ import (
 
 const judgeLabel = "epic-a-iter-01"
 
-// queueJudge queues a judge ticket, with its record, under agentName. It
-// returns the ticket store too.
-func queueJudge(t *testing.T, agentName string) (*servertest.Harness, *runnerfake.Runner, string) {
+// queueJudge queues a judge ticket, with its record, under agentName, on a
+// machine whose claude reports version. It returns the ticket store too.
+func queueJudge(t *testing.T, agentName, version string) (*servertest.Harness, *runnerfake.Runner, string) {
 	t.Helper()
 	store, repo := t.TempDir(), testutil.TempRepo(t)
 	servertest.WriteTicketWith(t, store, "proj", "epic-a", "01", "judge", servertest.TicketOpts{Type: "judge"})
@@ -34,7 +34,9 @@ func queueJudge(t *testing.T, agentName string) (*servertest.Harness, *runnerfak
 		t.Fatal(err)
 	}
 	fake := runnerfake.NewRunner()
-	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake))
+	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), func(c *server.Config) {
+		c.ClaudeVersion = func([]string) string { return version }
+	})
 	judge := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}
 	followUp := tickets.Address{Project: "proj", Epic: "follow-ups", ID: "07"}
 	if err := judges.New(judges.Deps{StateDir: h.StateDir}).Create(judge, followUp, ""); err != nil {
@@ -66,10 +68,7 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 	if !got.OwnArgs || !slices.Equal(got.UnsetEnv, []string{"CLAUDE_CODE_PLUGIN_DIRS"}) {
 		t.Errorf("OwnArgs = %v, UnsetEnv = %q; want own args without the plugin dirs", got.OwnArgs, got.UnsetEnv)
 	}
-	for _, want := range []string{
-		"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m",
-		projects.AgentEnv + "=claude",
-	} {
+	for _, want := range append(agent.JudgeEnv(), projects.AgentEnv+"=claude") {
 		if !slices.Contains(got.Env, want) {
 			t.Errorf("env lacks %s", want)
 		}
@@ -81,7 +80,7 @@ func wantJudgeStart(t *testing.T, h *servertest.Harness, got agentrunner.StartOp
 
 func TestJudgeLaunch_IsLockedDownAndKeptOnRelaunch(t *testing.T) {
 	t.Parallel()
-	h, fake, _ := queueJudge(t, "claude")
+	h, fake, _ := queueJudge(t, "claude", "2.1.328 (Claude Code)")
 	servertest.WaitFor(t, 10*time.Second, "the judge prompt", func() bool { return len(fake.Prompts(judgeLabel)) == 1 })
 	prompt, err := skills.JudgePrompt(60000)
 	if err != nil {
@@ -110,11 +109,32 @@ func TestJudgeLaunch_IsLockedDownAndKeptOnRelaunch(t *testing.T) {
 
 func TestJudgeLaunch_RefusesCodex(t *testing.T) {
 	t.Parallel()
-	_, fake, store := queueJudge(t, "codex")
+	_, fake, store := queueJudge(t, "codex", "2.1.328 (Claude Code)")
+	wantRefused(t, fake, store, "a Codex judge is not supported yet")
+}
+
+func TestJudgeLaunch_RefusesAnOldClaude(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ version, found string }{
+		"older":   {"2.1.327 (Claude Code)", "2.1.327"},
+		"unknown": {"unknown", "unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, fake, store := queueJudge(t, "claude", tc.version)
+			wantRefused(t, fake, store,
+				"launch failed: a judge needs Claude Code 2.1.328 or later, found "+tc.found)
+		})
+	}
+}
+
+// wantRefused waits for reason in the judge ticket and checks no agent started.
+func wantRefused(t *testing.T, fake *runnerfake.Runner, store, reason string) {
+	t.Helper()
 	path := filepath.Join(store, "proj", "epic-a", "issues", "01-judge.md")
 	servertest.WaitFor(t, 10*time.Second, "the refusal in the ticket", func() bool {
 		body, err := os.ReadFile(path)
-		return err == nil && strings.Contains(string(body), "a Codex judge is not supported yet")
+		return err == nil && strings.Contains(string(body), reason)
 	})
 	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
 		t.Errorf("starts = %+v, want none", starts)

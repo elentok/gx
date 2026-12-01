@@ -197,6 +197,16 @@ type JudgeLaunch struct {
 // judgeServer is the name of the MCP server that gives a Judge its gx tools.
 const judgeServer = "gx_judge"
 
+// JudgeEnv is what a Judge's launch adds to the environment.
+func JudgeEnv() []string {
+	return []string{
+		// How long claude waits for the Judge's tools to start.
+		"MCP_TIMEOUT=120000",
+		// A Judge is one short run, so the longer cache lifetime does not pay.
+		"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m",
+	}
+}
+
 // JudgeArgs is the whole Claude argument list of a Judge: it reads its
 // checkout and calls its gx tools, and nothing else. It carries nothing of a
 // loop agent's, so launch it with agentrunner.StartOptions.OwnArgs.
@@ -227,9 +237,17 @@ func JudgeArgs(l JudgeLaunch) []string {
 	if l.Effort != "" {
 		args = append(args, "--effort", l.Effort)
 	}
-	// --disallowedTools takes a list, so it goes last. The empty --settings
-	// holds the merged settings' place ahead of it.
-	args = append(args, "--settings", "{}",
+	// The first prompt waits until the Judge's tools answer, and is blocked when
+	// they do not, so a Judge never runs without them.
+	settings, _ := json.Marshal(map[string]any{"hooks": map[string]any{"UserPromptSubmit": []any{
+		map[string]any{"hooks": []any{map[string]any{
+			"type": "mcp_tool", "server": judgeServer, "tool": "gx_ready",
+			"timeout": 130, "onFailure": "block",
+		}}},
+	}}})
+	// --disallowedTools takes a list, so it goes last. --settings holds the
+	// merged settings' place ahead of it.
+	args = append(args, "--settings", string(settings),
 		"--disallowedTools", strings.Join(denyOtherMCP(judgeServer), ","))
 	return harness.MergeClaudeSettings(args)
 }

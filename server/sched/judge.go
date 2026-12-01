@@ -4,8 +4,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/skills"
@@ -16,7 +19,26 @@ import (
 // judgeMaxPartTokens is the part limit the Judge's prompt names.
 const judgeMaxPartTokens = 60000
 
+// judgeMinClaudeVersion is the oldest claude release that blocks a prompt on a
+// failed hook (onFailure); an older one would run a Judge without its tools.
+const judgeMinClaudeVersion = "2.1.328"
+
 func isJudge(t tickets.Ticket) bool { return t.Type == string(schema.TypeJudge) }
+
+// checkJudgeClaude refuses a claude under env that is too old for a Judge, or
+// whose release cannot be read.
+func (l *Launcher) checkJudgeClaude(env []string) error {
+	read := l.ClaudeVersion
+	if read == nil {
+		read = harness.ClaudeVersion
+	}
+	// `claude --version` prints the number and then the product name.
+	found, _, _ := strings.Cut(read(env), " ")
+	if nativerunner.CompareVersions(found, judgeMinClaudeVersion) < 0 {
+		return fmt.Errorf("a judge needs Claude Code %s or later, found %s", judgeMinClaudeVersion, found)
+	}
+	return nil
+}
 
 // judgeSpec is a Judge's launch: locked-down arguments of its own and a fixed
 // prompt. It takes no loop flags, extra dirs or launch note, and never resumes.
@@ -37,14 +59,16 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 	if err != nil {
 		return none, "", err
 	}
+	env := append(agentEnv(tabEnv, one.Ticket, ticket, one.Agent), agent.JudgeEnv()...)
+	if err := l.checkJudgeClaude(harness.LaunchEnv(os.Environ(), env)); err != nil {
+		return none, "", err
+	}
 	return agentrunner.StartOptions{
 		Args: agent.JudgeArgs(agent.JudgeLaunch{
 			Model: one.Model, Effort: one.Effort, Exe: exe,
 			Judge: ticket.String(), FollowUp: followUp, Socket: l.Socket,
 		}),
-		// A Judge is one short run, so the longer cache lifetime does not pay.
-		Env: append(agentEnv(tabEnv, one.Ticket, ticket, one.Agent),
-			"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m"),
+		Env: env,
 		// A plugin would add tools to the locked-down session.
 		UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
 		OwnArgs:  true,

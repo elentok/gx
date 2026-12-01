@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/commandlist"
+	"github.com/elentok/gx/harness"
 )
 
 // probeEnv puts a "claude" and a "codex" (both this test binary) on PATH and
@@ -80,6 +81,14 @@ func assertEmptyDir(t *testing.T, dir string) {
 	}
 	if len(left) != 0 {
 		t.Fatalf("probe wrote files into %s: %v", dir, left)
+	}
+}
+
+// A Judge launch checks the release first; this one is the oldest it accepts.
+func TestClaudeVersion_IsNewEnoughForAJudge(t *testing.T) {
+	env, _, _ := probeEnv(t, nil)
+	if got := harness.ClaudeVersion(env); got != "2.1.328 (Claude Code)" {
+		t.Errorf("version = %q, want 2.1.328 (Claude Code)", got)
 	}
 }
 

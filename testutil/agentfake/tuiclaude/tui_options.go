@@ -208,7 +208,14 @@ func fileExists(path string) bool {
 	return err == nil
 }
 
+// versionLine is what `claude --version` prints, new enough for a Judge.
+const versionLine = "2.1.328 (Claude Code)"
+
 func runTUIClaude() (int, error) {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		fmt.Println(versionLine)
+		return 0, nil
+	}
 	if IsClaudeProbe(os.Args[1:]) {
 		return RunClaudeProbe()
 	}

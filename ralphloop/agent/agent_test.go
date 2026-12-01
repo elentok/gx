@@ -203,7 +203,8 @@ func TestJudgeArgs_LocksTheJudgeDownToItsGxTools(t *testing.T) {
 			"mcp__gx_judge__open_ticket,mcp__gx_judge__git_history",
 		"--permission-mode", "dontAsk",
 		"--model", "sonnet", "--effort", "medium",
-		"--settings", `{"editorMode":"normal"}`,
+		"--settings", `{"editorMode":"normal","hooks":{"UserPromptSubmit":[{"hooks":[{"onFailure":"block",` +
+			`"server":"gx_judge","timeout":130,"tool":"gx_ready","type":"mcp_tool"}]}]}}`,
 		"--disallowedTools",
 	}
 	if !slices.Equal(args[:last], want) {

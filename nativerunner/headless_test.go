@@ -279,10 +279,9 @@ func TestOwnArgsLaunch_AddsNoLoopFlag(t *testing.T) {
 	h := newHarness(t)
 	t.Setenv("CLAUDE_CODE_PLUGIN_DIRS", "/plugins")
 	judge := agent.JudgeArgs(agent.JudgeLaunch{Exe: "/bin/gx"})
-	cache := []string{"CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m"}
 	opts := agentrunner.StartOptions{
 		Label: "epic-07", Epic: "epic", Cwd: h.cwd, Args: judge,
-		Env:     append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, cache...),
+		Env:     append([]string{fakeClaudeEnv + "=1", fakeClaudeRecord + "=" + h.record}, agent.JudgeEnv()...),
 		OwnArgs: true, UnsetEnv: []string{"CLAUDE_CODE_PLUGIN_DIRS"},
 	}
 	s, err := h.runner.Start(opts)
@@ -319,9 +318,14 @@ func TestOwnArgsLaunch_AddsNoLoopFlag(t *testing.T) {
 	if !strings.Contains(settings, `"editorMode":"normal"`) || !strings.Contains(settings, "claude statusline --agent-dir") {
 		t.Errorf("pty settings = %s, want the editor mode and the statusline", settings)
 	}
+	hook := `"UserPromptSubmit":[{"hooks":[{"onFailure":"block","server":"gx_judge","timeout":130,"tool":"gx_ready","type":"mcp_tool"}]}]`
+	if !strings.Contains(strings.Join(rec.Args, " "), hook) || !strings.Contains(settings, hook) {
+		t.Errorf("headless args = %q\npty settings = %s\nwant the ready hook in both", rec.Args, settings)
+	}
+	wantEnv := []string{"MCP_TIMEOUT=120000", "CLAUDE_CODE_PROMPT_CACHE_TTL=5m", "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL=5m"}
 	for runner, env := range map[string][]string{"headless": rec.Env, "pty": pty.Env} {
-		if _, ok := envValue(env, "CLAUDE_CODE_PLUGIN_DIRS"); ok || !slices.Contains(env, cache[0]) || !slices.Contains(env, cache[1]) {
-			t.Errorf("%s env = %q, want both cache values and no plugin dirs", runner, env)
+		if _, ok := envValue(env, "CLAUDE_CODE_PLUGIN_DIRS"); ok || slices.ContainsFunc(wantEnv, func(kv string) bool { return !slices.Contains(env, kv) }) {
+			t.Errorf("%s env = %q, want %q and no plugin dirs", runner, env, wantEnv)
 		}
 	}
 }

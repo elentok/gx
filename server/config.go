@@ -152,6 +152,9 @@ type Config struct {
 
 	// LookPath finds a harness's program; nil looks over Env's PATH.
 	LookPath func(file string) (string, error)
+	// ClaudeVersion reads the claude release a Judge would run; nil runs
+	// `claude --version`.
+	ClaudeVersion func(env []string) string
 	// FreeSpace reads the disk holding a path; nil reads the real one.
 	FreeSpace func(path string) (wire.DiskReading, error)
 	// GoCacheDir finds the Go build cache; nil runs `go env GOCACHE`.
