@@ -46,6 +46,8 @@ def scrub_text(text, replacements, words):
     # Publish stamps caller lists with the run's own commit.
     text = re.sub(r'(verified at )`?[0-9a-f]{7,40}`?', r'\1<commit>', text)
     text = re.sub(r'(?m)^.*BENCH-SKIPPED.*\n?', '', text)
+    # Label lines that only one pipeline writes. The facts under them stay, to be graded.
+    text = re.sub(r'(?m)^\s*(?:- )?(?:Verified facts \(|Spec user stories:|Creates:).*\n', '', text)
     for word in words:
         text = re.sub(word, '<removed>', text, flags=re.I)
     return text
