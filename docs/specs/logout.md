@@ -76,7 +76,7 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 ### Web login
 
 38. As a person, I want to log in from a dialog with two numbered steps, on my phone or any computer, so that I need no ssh.
-39. As a person, I want a badly copied code to show Claude's message and keep the same link, so that I can paste again.
+39. As a person, I want a code that Claude cannot read to show Claude's message and keep the same link, so that I can paste again. A code that Claude's server refuses ends the sign-in as failed (story 41).
 40. As a person, I want to see the account and plan after a successful login, so that I know I used the right account.
 41. As a person, I want a failed or expired sign-in to say why and offer "Start again", so that I am never stuck.
 42. As a person, I want one open sign-in that survives reloads and shows on all my devices until I cancel it or 15 minutes pass, so that I can switch devices in the middle.
@@ -118,6 +118,7 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 ### When gx applies
 
 - With no `claude` on the server's PATH, or an `authMethod` other than `claude.ai` or `none`, the state is not applicable. gx runs no further checks and shows no strip, hold, notification or Settings "Claude" group.
+- A `claude` on the PATH that never logged in reports `none`, so it counts as logged out and gets the strip, the notification and the blocked starts. This holds also for a person who runs only Codex.
 - Before the first successful status read, Settings shows no group. A later failed read keeps the last state.
 - macOS and Linux get detection, the queue hold, the early warning and web login. The keychain check and the locked state exist on macOS only.
 
@@ -128,10 +129,13 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 - The keychain check runs `security show-keychain-info` on the login keychain under the server's home. Exit 36 or 152 is locked. Exit 0 is unlocked. Any other code is logged and changes nothing.
 - A locked result gives the locked state, whatever `auth status` says. gx still reads `auth status`, only to apply the "when gx applies" rule.
 - `loginExpiresAt` comes from `auth status`.
+- Every keychain check updates the shared login state, including the one before a sign-in starts.
 
 ### The test request
 
 - The test request is a small Claude call: print mode, the `haiku` model, no session persistence, no tools, no setting sources, strict MCP config, the system prompt "Reply ok", and the prompt "Reply ok". It asks for verbose stream-json output, so the final assistant line carries the error name.
+- Every trigger of the test request runs a full check first, or uses the check that raised it. A locked result gives the locked state and skips the test request.
+- A test result never moves the locked state to logged out unless the keychain check of the same pass said unlocked. gx drops a result when a later check found the keychain locked.
 - One test request runs at a time. A second trigger joins the running one. gx stops a test request after 3 minutes and treats it as unclear.
 - The result is **success**, **login error** or **unclear**. A login error is a final error of `authentication_failed`, a status 401, or `oauth_refresh_store_refused`. A status 403 or `network_edge_blocked` is never a login error. Every other failure is unclear. gx ignores the `api_retry` lines.
 - gx reads `auth status` after a failed test request, and classifies a 401 by that later read.
@@ -183,7 +187,7 @@ Terms follow the glossary. A **Claude login** is the subscription sign-in every 
 
 ### Session starts
 
-- In a blocking state the server refuses every new Claude session at one place, whoever asks: web, CLI or an agent. The refusal message is the state's title: "Claude is logged out" or "The keychain on the gx Mac is locked". The refusal reason name is the implementer's choice.
+- In a blocking state the server refuses every new Claude session at one place, whoever asks: web, CLI or an agent. The refusal message is the state's title: "Claude is logged out" or "The keychain on the gx Mac is locked". The refusal reasons are `claude-logged-out` and `claude-keychain-locked`.
 - Disabled with that title and a button beside them ("Log in to Claude", or "Check again" when locked): New chat start, chat draft Start (forks included), design draft Start, a design's Continue, Start Design on a backlog, Triage start and Continue, Fix agent (ticket and migration), Start cleanup agent, "New session" in the failure box, agent handoff, and the model switch of a Claude chat or design.
 - The server also refuses the cleanup agent, though it files a one-off. Other one-offs and Schedules are still accepted and wait in the queue.
 - A start whose chosen harness is Codex stays enabled. Drafts stay saved.
@@ -226,7 +230,7 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
   claude --settings '{"env":{"BROWSER":"/usr/bin/true"}}' auth login
 ```
 
-- The link is the line after "If the browser didn't open, visit:". The code goes to stdin. A rejected line leaves the process running and prints Claude's message, which gives the bad-code state. "Login successful." with exit 0 is success. Exit 1 is failure, with Claude's reason.
+- The link is the line after "If the browser didn't open, visit:". The code goes to stdin. A line that Claude's own parser rejects (for example one with no `#`) leaves the process running and prints Claude's message, which gives the bad-code state with the same link. A well-formed code that Claude's server refuses exits 1, so the link is dead: the dialog shows "Login failed" with Claude's reason and "Start again". "Login successful." with exit 0 is success. Every exit 1 is failure, with Claude's reason.
 - Closing stdin does not end the process. Cancel and the 15-minute limit kill it. gx kills it on shutdown and kills a leftover one at start.
 - Opening the dialog starts a sign-in when none is open, and shows the open one otherwise. A start request while one is open returns it.
 - The dialog's close button only hides it. "Cancel sign-in" ends the sign-in, closes other open dialogs and keeps the current login. The 15 minutes count from the start.
@@ -237,7 +241,7 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
 - Before a start gx runs the keychain check. A locked keychain shows the locked dialog with no link. A check that finds the keychain locked during a sign-in stops the sign-in and switches the dialog to locked.
 - "Check again" in the locked dialog follows the check rules. A logged-out result switches the dialog to a new sign-in. Success shows the success state. "Still locked." or "Could not check the login. gx tries again." shows under the instruction.
 - Success shows the account email and plan from `auth status` and sends the test request at once. The success state shows even if that test is not yet a success, and the strip stays until one is. "Paused tickets start again by themselves." shows only when a Claude ticket was waiting for the login.
-- The routes (start, code, cancel, read, "Check again") are web-only behind the web login, with no CLI verb (ADR 0028). Their refusal reason names are the implementer's choice.
+- The routes (start, code, cancel, read, "Check again") are web-only behind the web login, with no CLI verb (ADR 0028). Their refusal reasons are `claude-keychain-locked` (a code sent while the keychain is locked), `sign-in-checking` (a second code during a check) and `no-sign-in` (a code or a cancel with no open sign-in).
 - The snapshot carries the login state and that a sign-in is open. The link is served only by a web-only route. The link and code are never written to logs, events, tickets or disk, nor to browser storage. gx logs none of the sign-in process output. No extra password step is asked.
 
 ### Dialog and Settings
@@ -264,7 +268,7 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
 - Logout and locked each send once per episode. A change from logged out to locked sends locked once. A change from locked to logged out sends logged out once. A restart sends nothing again.
 - Restored follows the end of a logout or lock, and only if that notification was sent. Warnings alone get none.
 - Warnings go out when the strip first appears and every 24 hours until a new login or a blocking state, also after the date passes. Hiding the strip stops none of them. After a restart or a blocking state, gx sends one warning if 24 hours have passed since the last, and otherwise waits. Missed days are not sent.
-- During a rest period gx keeps these notifications. When the rest ends it sends the current one if its cause still holds. The next daily warning comes 24 hours after that send.
+- During a rest period gx keeps these notifications. The login module listens for the rest end and then sends the current one if its cause still holds. The notifier keeps no queue. The next daily warning comes 24 hours after that send.
 - The per-session "Claude login needed" alert waits for the test result. A blocking state drops it. Otherwise it is sent once, as a session alert that reads "Claude login error".
 
 ### Shared strip
@@ -280,14 +284,18 @@ BROWSER=/usr/bin/true CLAUDE_CODE_FULL_SIGN_IN_LINK=1 \
 
 - The Login hold adds a run-log event. Its name is the implementer's choice. The change adds a new named no-op migration step and updates the schema snapshot. No new pause kind, ticket field, status or section.
 - The notification kind needs the config migration above.
+- Glossary: edit **Rest period**. Claude login notifications are the exception to "never sends the held-back events later": gx sends the current one when the rest ends if its cause still holds.
+- ADR 0028: add the five web-only sign-in routes, with their refusal reasons as public contract, and the session start refusals `claude-logged-out` and `claude-keychain-locked`.
 - ADR 0042: the hold is a new way into the existing `blocked-pane` pause. gx cannot recover on its own because the test request proves the login works and three `continue` tries still failed. The web Retry button ends the pause. The Login hold and the queue hold are not pauses.
-- No new TUI screen or TUI work. No new config key.
+- No new TUI screen or TUI work. No new user-facing config key; the config migration adds one marker key.
 
 ## Testing Decisions
 
 - A good test drives gx from outside and checks what a person or a CLI sees: pages, command output, ticket status, notifications sent and processes started. It does not assert on internal state.
-- **One seam: the `claude` and `security` programs on the server's PATH.** All new behaviour comes from what these two programs report. The existing fake Claude gains `auth status`, `auth login`, the test request and login-error turns on both runners. A fake `security` answers the keychain check. Server tests and the web fixture share them. This is the highest seam, and it runs the real server, scheduler, runners and notifier.
-- Server tests set the platform and every login timing through server config, so both platforms and the 30-second, 5-minute, 15-minute, 24-hour and retry rules run fast on any machine. Tests never reach the real keychain or Claude config.
+- **First seam: the `claude` and `security` programs on the server's PATH.** All new login facts come from what these two programs report. The existing fake Claude gains `auth status`, `auth login`, the test request and login-error turns on both runners. A fake `security` answers the keychain check. Server tests and the web fixture share them. This is the highest seam, and it runs the real server, scheduler, runners and notifier.
+- **Second seam: the login clock.** The login module owns it. It covers check intervals, the unclear window, the sign-in limits, warning and reminder timing and the Login hold retry delays. The web fixture moves it through a test-only environment file, as it does for the disk and rate-limit release files. It exists because a running fixture has to skip minutes and days.
+- The slot grace does not use the login clock. The fixture sets the existing `execution-queue.waiting-slot-grace` short with `--config`.
+- Server tests set the platform and every login timing through test-only server options, so both platforms and the 30-second, 5-minute, 15-minute, 24-hour and retry rules run fast on any machine. Tests never reach the real keychain or Claude config.
 - The web fixture gains a `claude-login` scenario and an `app-notices` scenario, described in Verification, with control commands that change what the fakes report and move the login clock.
 - Modules tested: the login module (state rules, checks, sign-in, warning and notification timing), the scheduler hold and Login hold, session start refusals, the config migration, and the web strip, dialog, Settings row, failure box and disabled buttons.
 - Component and text rules go in Vitest. Server rules go in Go tests. New browser flows are limited to the three listed in Verification, and the flow budget rises by that number.
@@ -304,8 +312,8 @@ The new scenario `claude-login` seeds project `demo` with: a queued epic `login-
 - `turn <session or ticket>`, which makes that fake agent run its next turn, and `agent-fail <ticket> on|off`, which fails its turns while test requests succeed
 - `die <ticket>`, which kills that agent's process
 - `login-ends <days>`
-- `sign-in ok|hold-link|hold-code|bad-code|fail|no-link`
-- `advance <duration>`, which moves the login clock, including check intervals, retry delays, the slot grace, the 15-minute limits and the 24-hour reminder
+- `sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link`; with `bad-code` the process prints the message and keeps waiting, and with `refused-code` it prints Claude's refusal and exits 1
+- `advance <duration>`, which moves the login clock, including check intervals, retry delays, the 15-minute limits, warning timing and the 24-hour reminder
 
 The new scenario `app-notices` has shapes `stacked` (logged out, low disk and a newer web build), `node-missing`, `skills-problem`, `new-version` and `failed-migration` (a blocked migration of project `gx`).
 
@@ -339,6 +347,7 @@ Locked keychain (stories 10 to 11)
 - Press "Check again". Pass: "Still locked." shows. Run `keychain unlocked`, `api unreachable`, press "Check again". Pass: "Could not check the login. gx tries again." shows and the state stays. Run `api ok`, press "Check again". Pass: the strip goes.
 - Start `claude-login`, shape `locked`, again with `login logged-out`, `api logged-out`, `keychain unlocked`. Pass: "Check again" switches to the logged-out strip, and one logged-out notification is sent.
 - Go server tests: exit 36 and 152 are locked, 0 is unlocked, another code changes nothing; the unlock is noticed within 30 seconds without a press.
+- Go server test: an agent login error while the keychain is locked, with the state still logged in, runs no test request, gives the locked state, and sends one locked notification and no logged-out one. A locked check before a sign-in sets the locked state.
 
 Save error, who it applies to and Linux (stories 12 to 14)
 
@@ -386,7 +395,7 @@ Failure box and auto-advance (stories 31 to 32)
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - Vitest for the failure box, one case per row. Logged out: "Claude is logged out" / "Log in to Claude, then Retry.", Retry disabled, "Log in to Claude". Locked: "The keychain on the gx Mac is locked" / "Unlock “login” in Keychain Access on the gx Mac, then Retry.", Retry disabled, "Check again". Unclear or not declared: "Claude login error" / "Retry to continue.", Retry enabled. Login works again: "Claude login error" / "Claude login works again. Retry to continue.", Retry enabled.
 - New flow "Claude logout and recovery" on `claude-login`, shape `ok`: run `api logged-out` and `login logged-out`, send a message to `login-chat`, see the logged-out box, run `login ok`, `api ok` and `advance 30s`, see the box "Claude login error" / "Claude login works again. Retry to continue.", press Retry. Pass: the chat answers. No text anywhere says "claude /login", and gx sent the chat nothing before Retry.
-- Story 32: on `claude-login`, shape `ok`, run `api logged-out`, `login logged-out`, then `turn login-design` so its next step becomes due. Pass: "Auto-advance is waiting for the Claude login." shows and nothing is sent. After `login ok`, `api ok`, `advance 30s`, the step is sent once.
+- Story 32: start `claude-login`, shape `ok`, with a short `--auto-advance-delay` that still leaves time for the next commands. Run `turn login-design` under `api ok` so its next step becomes due. Before the countdown ends, run `api logged-out`, `login logged-out`, `advance 5m`. The countdown does not follow the login clock. Pass: after the countdown ends, "Auto-advance is waiting for the Claude login." shows and nothing is sent. After `login ok`, `api ok`, `advance 30s`, the step is sent once.
 
 Early warning (stories 33 to 37)
 
@@ -400,7 +409,7 @@ Sign-in dialog (stories 38 to 41)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - New flow "Claude web sign-in" on `claude-login`, shape `logged-out`, at 390px and 1280px: "Log in to Claude" opens the dialog with "1. Sign in on Claude's page" (Open sign-in page, Copy link) and "2. Paste the code that page shows" (code field), with "Cancel sign-in" and "Log in". "Log in" is disabled while the field is empty. At 390px it is a bottom sheet.
-- With `sign-in bad-code`, a code shows Claude's message and the link stays the same. With `sign-in ok`, the dialog shows "Logged in to Claude", the account, the plan and "Paused tickets start again by themselves.", and one test request is logged. On shape `ok`, where no ticket waits, "Log in again" in Settings and a successful code show success without that last line.
+- With `sign-in bad-code`, a code shows Claude's message, the link stays the same and the process lives. With `sign-in refused-code`, a code shows "Login failed" with Claude's refusal and "Start again", the process is gone, and "Start again" shows a new link. With `sign-in ok`, the dialog shows "Logged in to Claude", the account, the plan and "Paused tickets start again by themselves.", and one test request is logged. On shape `ok`, where no ticket waits, "Log in again" in Settings and a successful code show success without that last line.
 - With `sign-in fail`, "Login failed" shows Claude's reason with "Start again". With `advance 15m`, "Sign-in expired" and "A sign-in stays open for 15 minutes. Your login did not change." show with "Start again", and the process is gone. With `sign-in no-link`, `advance 60s` gives "Login failed". "Start again" opens a new sign-in each time.
 - Go test: success with a failing test request shows success while the logged-out state stays.
 
@@ -415,7 +424,7 @@ Safety of the sign-in (stories 44 to 45)
 
 - Fixture: `go run ./testutil/gxfixture --shape <shape> <scenario>`. `claude-login` seeds project `demo` with Claude epic `login-epic` (ticket 01 running, ticket 02 queued behind a limit of one Claude agent), a Codex epic `codex-epic`, a Claude chat `login-chat`, a Codex chat, an ended Claude chat and a Claude design `login-design`. In shapes `logged-out` and `locked` no Claude agent runs and both `login-epic` tickets wait. Short commands such as `api ok` or `advance 5m` are actions of `go run ./testutil/gxfixture claude <pid> <action>`.
 - Go server test: the `auth login` call has `BROWSER=/usr/bin/true`, `CLAUDE_CODE_FULL_SIGN_IN_LINK=1` and the `--settings` value that sets `BROWSER`, and the fake browser opener is never run.
-- Go server test: after a bad code, a success, a failure and a cancel, neither the link nor the code appears in the server log, the run logs, the events, the snapshot, the ticket store or any file under the state folder. The sign-in routes answer 404 or refuse without the web login, and have no CLI verb.
+- Go server test: after a bad code, a refused code, a success, a failure and a cancel, neither the link nor the code appears in the server log, the run logs, the events, the snapshot, the ticket store or any file under the state folder. The sign-in routes answer 404 or refuse without the web login, and have no CLI verb.
 - Browser check in the flow "Claude web sign-in" on `claude-login`, shape `logged-out`, after a code is sent: `sessionStorage` and `localStorage` hold neither link nor code.
 
 Locked dialog (stories 46 to 46)
