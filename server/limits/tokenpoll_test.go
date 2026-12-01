@@ -43,8 +43,14 @@ type tokenFixture struct {
 
 func newTokenFixture(t *testing.T, epic string, opts ...func(*server.Config)) *tokenFixture {
 	t.Helper()
+	return newTypedTokenFixture(t, epic, "", opts...)
+}
+
+// newTypedTokenFixture is newTokenFixture with the ticket's type set; "" keeps implement.
+func newTypedTokenFixture(t *testing.T, epic, typ string, opts ...func(*server.Config)) *tokenFixture {
+	t.Helper()
 	store := t.TempDir()
-	servertest.WriteTicket(t, store, "proj", epic, "01", "first", "")
+	servertest.WriteTicketWith(t, store, "proj", epic, "01", "first", servertest.TicketOpts{Type: typ})
 	servertest.SetProjectRepo(t, store, "proj", t.TempDir())
 	fake := runnerfake.NewRunner()
 	all := append([]func(*server.Config){
@@ -176,6 +182,25 @@ func TestTokenPoll_OneOffGroup(t *testing.T) {
 	f.grow(t, 25, 0.5)
 	f.h.Server.Limits().PollTokensAt(pollDay1)
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupOneOff, "claude", 15, 0.5)
+}
+
+func TestTokenPoll_JudgeGroup(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, epic, typ, group string }{
+		{"judge", "one-offs", "judge", tokenledger.GroupJudge},
+		{"other one-off", "one-offs", "", tokenledger.GroupOneOff},
+		{"build ticket", "epic-a", "", tokenledger.GroupQueue},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newTypedTokenFixture(t, tc.epic, tc.typ)
+			f.grow(t, 10, 0)
+			f.h.Server.Limits().PollTokensAt(pollDay1)
+			f.grow(t, 25, 0.5)
+			f.h.Server.Limits().PollTokensAt(pollDay1)
+			wantRow(t, f.day(t, pollDay1), tc.group, "claude", 15, 0.5)
+		})
+	}
 }
 
 func TestTokenPoll_RestartDoesNotDoubleCount(t *testing.T) {

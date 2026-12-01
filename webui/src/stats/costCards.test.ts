@@ -47,6 +47,18 @@ test("the Triage group has its own colour", () => {
   expect(series.color).toBe("amber")
 })
 
+test("the Judge group has a colour no other group has", () => {
+  const names = ["Queue", "Design", "Triage", "Judge", "One-off", "Other"]
+  const cost = {
+    groups: names.map((group) => ({ group, tokens: [amount(7)], spend: [], harness: [] })),
+    sources: [],
+    partial: false,
+  }
+  const colors = tokens(statsOf(cost, ["a"])).series.map((s) => s.color)
+  expect(colors[3]).toBe("teal")
+  expect(new Set(colors).size).toBe(names.length)
+})
+
 test("sources dim rebuilt and stamp days and note them; live and missing stay plain", () => {
   const cost = { groups: [], sources: ["live", "rebuilt", "stamp"], partial: false }
   const props = tokens(statsOf(cost, ["a", "b", "c", "d"]))

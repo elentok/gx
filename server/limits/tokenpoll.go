@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tokenledger"
 	"github.com/elentok/gx/transcript"
 )
@@ -94,14 +95,17 @@ func (l *Limits) readTokens(ts tokenSession) (int64, float64, error) {
 }
 
 // tokenSessionOf resolves address's live iteration session, false when it has
-// none yet.
-func (l *Limits) tokenSessionOf(address string) (tokenSession, bool) {
+// none yet. typ is the ticket's type, "" when the caller only wants the path.
+func (l *Limits) tokenSessionOf(address, typ string) (tokenSession, bool) {
 	a, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return tokenSession{}, false
 	}
 	group := tokenledger.GroupQueue
-	if a.Epic == tickets.OneOffsEpic {
+	switch {
+	case typ == string(schema.TypeJudge):
+		group = tokenledger.GroupJudge
+	case a.Epic == tickets.OneOffsEpic:
 		group = tokenledger.GroupOneOff
 	}
 	label, _, worktree := worktree.IterationIdentity(a.Epic, a.ID, l.projects.WorktreeDir(a.Project))
@@ -193,7 +197,7 @@ func (l *Limits) PollTokensAt(now time.Time) {
 		if t.Status != "claimed" && !l.registry.Has(t.Address) {
 			continue
 		}
-		if ts, ok := l.tokenSessionOf(t.Address); ok {
+		if ts, ok := l.tokenSessionOf(t.Address, t.Type); ok {
 			l.pollSession(ts, day)
 		}
 	}
@@ -332,7 +336,7 @@ func (l *Limits) AddLedgerTokens(d tokenledger.Delta) error { return l.tokens.Ad
 // TokenTranscriptPath is the file whose change makes the token poll read
 // address's session; false when the ticket has no live session.
 func (l *Limits) TokenTranscriptPath(address string) (string, bool) {
-	ts, ok := l.tokenSessionOf(address)
+	ts, ok := l.tokenSessionOf(address, "")
 	return ts.path, ok
 }
 

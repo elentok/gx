@@ -184,8 +184,12 @@ func attributeTickets(root, project string, set func(id, group, proj, h string))
 				if err != nil {
 					return err
 				}
+				g := group
+				if st.Type == schema.TypeJudge {
+					g = tokenledger.GroupJudge
+				}
 				for _, id := range st.SessionIDs {
-					set(id, group, project, "")
+					set(id, g, project, "")
 				}
 			}
 		}

@@ -30,6 +30,7 @@ func attrStore(t *testing.T) (config.Dirs, string, string) {
 	testutil.WriteFile(t, root, "project.json", `{}`)
 	testutil.WriteFile(t, root, "queued/issues/01-a.md", ticket("q1"))
 	testutil.WriteFile(t, root, "one-offs/issues/01-b.md", ticket("o1"))
+	testutil.WriteFile(t, root, "one-offs/issues/02-j.md", "---\nid: \"02\"\nstatus: done\ntype: judge\nsession_ids: [j1]\n---\nBody.\n")
 	testutil.WriteFile(t, root, ".aged-out/2026-01/one-offs/issues/02-d.md", ticket("aged"))
 	testutil.WriteFile(t, root, ".aged-out/2025-12/one-offs-archived/issues/01-e.md", ticket("aged-archived"))
 	testutil.WriteFile(t, root, "mapped/ticket.md", "---\nstatus: open\nkind: map\n---\n")
@@ -61,7 +62,7 @@ func TestAttributeGroupSources(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
-		"q1": tokenledger.GroupQueue, "o1": tokenledger.GroupOneOff, "m1": tokenledger.GroupDesign,
+		"q1": tokenledger.GroupQueue, "o1": tokenledger.GroupOneOff, "j1": tokenledger.GroupJudge, "m1": tokenledger.GroupDesign,
 		"aged": tokenledger.GroupOneOff, "aged-archived": tokenledger.GroupOneOff,
 		"d1": tokenledger.GroupDesign, "meta-design": tokenledger.GroupDesign, "meta-triage": tokenledger.GroupTriage, "x1": tokenledger.GroupOther,
 	}

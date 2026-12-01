@@ -15,6 +15,7 @@ const GROUP_COLORS: Record<string, ChartColor> = {
   Queue: "blue",
   Design: "purple",
   Triage: "amber",
+  Judge: "teal",
   "One-off": "green",
   Other: "muted",
 }

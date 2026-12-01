@@ -170,6 +170,7 @@ export const themeConfig = defineConfig({
           blue: { value: "#6cb4ff" },
           purple: { value: "#b48cff" },
           amber: { value: "#e8c25a" },
+          teal: { value: "#4fd1c5" },
           green: { value: "#5fd39a" },
           muted: { value: "#6b7584" },
         },

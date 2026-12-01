@@ -36,6 +36,7 @@ const (
 	GroupQueue  = "Queue"
 	GroupDesign = "Design"
 	GroupTriage = "Triage"
+	GroupJudge  = "Judge"
 	GroupOneOff = "One-off"
 	GroupOther  = "Other"
 )

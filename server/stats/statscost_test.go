@@ -188,8 +188,8 @@ func TestStatsCostSourceTriageGroup(t *testing.T) {
 	if o := got[0].Groups[tokenledger.GroupOther]; o.Tokens.Value != 0 {
 		t.Errorf("Other = %+v, want Triage not folded in", o)
 	}
-	if !slices.Contains(costGroups, tokenledger.GroupTriage) {
-		t.Error("costGroups lacks Triage")
+	if want := []string{"Queue", "Design", "Triage", "Judge", "One-off", "Other"}; !slices.Equal(costGroups, want) {
+		t.Errorf("costGroups = %v, want %v", costGroups, want)
 	}
 }
 
