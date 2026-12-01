@@ -128,10 +128,13 @@ no worse than today.
 - The Judge uses the project's harness. gx has a judge model setting and a judge effort setting for each harness. The model defaults to that harness's worker model and the effort to medium.
 - A Judge runs on the PTY runner. gx uses the headless runner only when the person's config sets it.
 - The launch is locked down and gets its own argument builder, with no loop system prompt, loop tool bans or loop developer instructions.
-  - Claude runs restricted, with a strict MCP config, the `dontAsk` permission mode, the `Read`, `Grep` and `Glob` tools plus the gx tools, and with plugin tools disallowed where known. Project settings, hooks and `CLAUDE.md` do not apply. gx's own settings still apply. Both 5-minute prompt cache variables are set.
-  - Codex runs without the daemon, with a gx read-only permission profile that denies the temp folders and lets it read only its checkout, with approval policy `never`, web search off, sub-agents off, every user MCP server disabled by name, the gx tools shown directly, and without `--approve-for-me` or the workspace-write overrides.
+  - Claude runs restricted, with a strict MCP config, the `dontAsk` permission mode, the `Read`, `Grep` and `Glob` tools plus the gx tools, and with no installed plugin: gx removes `CLAUDE_CODE_PLUGIN_DIRS` from the environment and denies by pattern every MCP tool outside the gx server, built-in ones included. The patterns name no plugin, so they cover later ones. Project settings, hooks and `CLAUDE.md` do not apply. gx's own settings still apply. Both 5-minute prompt cache variables are set.
+  - Codex runs without the daemon, with a gx read-only permission profile that denies the temp folders and lets it read only its checkout, with approval policy `never`, web search off, sub-agents off, every user MCP server disabled by name, plugins and apps off, `AGENTS.md` not loaded (`project_doc_max_bytes=0`), the gx tools shown directly, and without `--approve-for-me` or the workspace-write overrides.
 - gx tools come from a new gx subcommand that runs as a stdio MCP server, one per judge, outside the agent's sandbox. gx binds the judge and its follow-up through its arguments. It saves nothing itself and forwards each call to the server. It offers `submit_result`, `open_ticket` and a read-only `git_history`.
-- gx sends the prompt only after the MCP server has listed its tools, plus a short wait of about 3 seconds.
+- The harness holds the prompt until the gx tools are ready. gx never waits a fixed time.
+  - Claude: a `UserPromptSubmit` hook calls a hidden `gx_ready` tool of the gx MCP server and blocks the prompt when it fails. The server answers it only after it has listed its tools. A judge needs Claude Code 2.1.328 or later.
+  - Codex: the gx server is required, and the prompt travels in the launch arguments.
+- gx allows the gx server 120 seconds to start. A blocked prompt, an exit before the first model request, a Claude turn that ends without a successful `gx_ready`, or a Claude Code version that is too old fails the judge, with the usual one retry. gx shows the reason.
 - A Judge reads a clean checkout of the project's trunk at one commit, with no dependency install. gx saves that commit on the follow-up. It uses the existing checkout for commitless runs. A project without git gives the Judge its project folder, no history tool and no saved commit.
 
 ### What the judge receives and returns
@@ -272,7 +275,7 @@ Limits, settings and launch (stories 4 to 11)
 
 - `gx server settings --json`: holds the judge limit with default 2, both batch limits with 4 and 77K, and a judge model and effort per harness with the worker model and medium.
 - On `run` with held judges: five follow-ups give two running judges; `gx server settings-set --set KEY=3` on the judge limit gives three; a project limit of 1 holds that project at one; a One-off limit of 1 does not lower the judge count; a queued ticket starts after the waiting judges.
-- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Codex they pin the read-only profile, the network off and the denied temp folders.
+- Go tests: the usage-limit and budget holds stop new judges; the launch arguments and environment of both harnesses; the model and effort settings reach them. For Claude they pin the ready hook, the plugin deny patterns and the removed `CLAUDE_CODE_PLUGIN_DIRS`. For Codex they pin the read-only profile, the network off, the denied temp folders, the required gx server, plugins and apps off and `AGENTS.md` off. A test with the fake judge fails a start that never becomes ready.
 - `gx tickets show <follow-up>` after a result: shows the commit read. For `notes` it shows none, and its judge saved a result.
 - Run: settings flows 200 and 201 with the new keys.
 
@@ -395,7 +398,7 @@ Sample text in the mock differs from live text in two places. Batch titles follo
 - The 5-minute cache saves money at list price. The allowance saving is unproven, between zero and about 10%.
 - Claude's tool list also holds the built-in `EndConversation`, which cannot be removed.
 - At the first start after the upgrade, gx judges every open follow-up in every project. The `gx` project alone held 34 on November 30, about $13 (estimate).
-- Starting points for the implementer: the draft judge rules in `docs/research/optimize-triage-13/judge-rules.md`, the compact sizing guide in the prompt of `docs/research/optimize-triage-04/bench.py`, the launch flags in `docs/research/optimize-triage-09-worker-command.md` on branch `research/optimize-triage-worker-command`, the cache variables on branch `research/optimize-triage-worker-cache`, the lean launch on branch `prototype/optimize-triage-startup-cost`, and the web prototype on branch `prototype/optimize-triage-judge-web`.
+- Starting points for the implementer: the draft judge rules in `docs/research/optimize-triage-13/judge-rules.md`, the compact sizing guide in the prompt of `docs/research/optimize-triage-04/bench.py`, the launch flags in `docs/research/optimize-triage-09-worker-command.md` on branch `research/optimize-triage-worker-command`, the ready signal and plugin flags in `docs/research/optimize-triage-21-judge-launch.md` on branch `research/optimize-triage-judge-launch`, the cache variables on branch `research/optimize-triage-worker-cache`, the lean launch on branch `prototype/optimize-triage-startup-cost`, and the web prototype on branch `prototype/optimize-triage-judge-web`.
 - Record the judge design in an ADR.
 
 ## Self-decided design questions
