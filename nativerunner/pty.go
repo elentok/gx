@@ -104,6 +104,10 @@ type ptySession struct {
 	// turnStartTimeout how long that one may take to start.
 	argPrompt        string
 	turnStartTimeout time.Duration
+	// codexHome is CODEX_HOME as the child got it, and spawnedAt a time before
+	// the spawn. A reattached session has neither.
+	codexHome string
+	spawnedAt time.Time
 	// exited closes once the holder process is gone.
 	exited  chan struct{}
 	stopped bool
@@ -154,6 +158,7 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 		}
 	}
 	l := p.launcher()
+	spawnedAt := time.Now()
 	cmd, err := l.spawn(opts, dir, sessionID)
 	if err != nil {
 		return agentrunner.Session{}, err
@@ -170,6 +175,8 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 
 		argPrompt:        argPrompt(opts),
 		turnStartTimeout: opts.TurnStartTimeout,
+		codexHome:        harness.CodexHomeIn(cmd.Env),
+		spawnedAt:        spawnedAt,
 	}
 	go func() {
 		_ = cmd.Wait()

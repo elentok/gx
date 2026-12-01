@@ -53,7 +53,7 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 			return &claudeui.VimEditorError{}
 		}
 	}
-	if (codex && harness.CodexHomeIn(p.Env) == "") || (!codex && (home == "" || (ss.kind != "" && ss.kind != harness.Claude) || !deliver.IsSlash(text))) {
+	if (codex && ss.codexHomeOr(p.Env) == "") || (!codex && (home == "" || (ss.kind != "" && ss.kind != harness.Claude) || !deliver.IsSlash(text))) {
 		return p.PromptNudged(s, text, onNudge)
 	}
 	turn, err := p.turns().awaitNotBusy(ss)
@@ -72,7 +72,7 @@ func (p *Pty) PromptLaunch(ctx context.Context, s agentrunner.Session, text stri
 	// before the first send.
 	var firstUser func() (string, bool, error)
 	if codex {
-		firstUser = p.codexFirstUser(ss)
+		firstUser = p.codexFirstUser(ss, false)
 	} else {
 		loc, err := p.claudeTranscript(ss)
 		if err != nil {
@@ -125,11 +125,16 @@ func (p *Pty) proveArgPrompt(ctx context.Context, s agentrunner.Session, ss *pty
 		defer stop()
 		pr.person = person
 	}
-	loc, err := p.claudeTranscript(ss)
-	if err != nil {
-		return err
+	var proof claudeui.LaunchProof
+	if ss.kind == harness.Codex {
+		proof = claudeui.LaunchProof{FirstUser: p.codexFirstUser(ss, true), UnknownMarker: codexui.UnknownCommandMarker}
+	} else {
+		loc, err := p.claudeTranscript(ss)
+		if err != nil {
+			return err
+		}
+		proof = claudeui.LaunchProof{FirstUser: claudeui.NewFreshRecordSource(loc.Find)}
 	}
-	proof := claudeui.LaunchProof{FirstUser: claudeui.NewFreshRecordSource(loc.Find)}
 	// Nothing can be resent, so a slow start gets turnStartTimeout for both the
 	// record and the turn.
 	caps := p.launcher().launchCaps()
@@ -176,13 +181,25 @@ func proveClaudeLaunch(ctx context.Context, pr *ptyRelay, proof claudeui.LaunchP
 	return nil
 }
 
+// codexHomeOr is the Codex home ss's agent got. An adopted session does not
+// know it, so it reads the one in runnerEnv.
+func (ss *ptySession) codexHomeOr(runnerEnv []string) string {
+	return cmp.Or(ss.codexHome, harness.CodexHomeIn(runnerEnv))
+}
+
 // codexFirstUser returns the Codex proof's FirstUser: the first user record of
 // the launch's rollout after the offset taken now. The rollout is found by
 // session id once the SessionStart hook saved it, else by cwd and start time.
-func (p *Pty) codexFirstUser(ss *ptySession) func() (string, bool, error) {
-	codexHome := harness.CodexHomeIn(p.Env)
+// With inArgs the prompt may be there already, so the whole rollout counts,
+// and so does one started since the spawn.
+func (p *Pty) codexFirstUser(ss *ptySession, inArgs bool) func() (string, bool, error) {
+	codexHome := ss.codexHomeOr(p.Env)
 	dir := filepath.Join(p.Root, ss.session.Label)
-	since := time.Now().Add(-time.Second)
+	since := time.Now()
+	if inArgs {
+		since = ss.spawnedAt
+	}
+	since = since.Add(-time.Second)
 	locate := func() (string, bool, error) {
 		if id := harness.ReadCodexSessionID(dir); id != "" {
 			return codexsession.RolloutPathIn(codexHome, id)
@@ -190,7 +207,7 @@ func (p *Pty) codexFirstUser(ss *ptySession) func() (string, bool, error) {
 		return codexsession.LocateRollout(codexHome, ss.cwd, since)
 	}
 	var offset int64
-	if path, ok, err := locate(); err == nil && ok {
+	if path, ok, err := locate(); !inArgs && err == nil && ok {
 		if info, err := os.Stat(path); err == nil {
 			offset = info.Size()
 		}
@@ -276,8 +293,8 @@ func (l ptyLauncher) retypeCaps(marker string) *deliver.LaunchCaps {
 }
 
 // launch connects to the holder ss started, records meta.json and waits for
-// claude to turn idle. With a prompt in the arguments claude may be busy on it
-// before it is ever seen idle, so busy counts too.
+// claude to turn idle. With a prompt in the arguments the agent may be busy on
+// it before it is ever seen idle, so busy counts too.
 func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Kind, mark func(string)) error {
 	h, err := harness.Lookup(kind)
 	if err != nil {
@@ -358,6 +375,11 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 			return nil
 		}
 		if ss.argPrompt != "" && claude != nil && claude.Status == harness.ClaudeBusy {
+			return nil
+		}
+		// Turn counts Codex's "working" reports. Its watched state does not
+		// serve: a title spinner can read as working before a startup dialog.
+		if ss.argPrompt != "" && kind == harness.Codex && resp.Turn > 0 {
 			return nil
 		}
 		select {
@@ -494,9 +516,10 @@ func (l ptyLauncher) spawn(opts agentrunner.StartOptions, dir, sessionID string)
 }
 
 // argPrompt is the prompt opts puts on the agent's command line, or "" for one
-// that is typed. Only a fresh Claude session takes it there.
+// that is typed. Only a fresh Claude or Codex session takes it there.
 func argPrompt(opts agentrunner.StartOptions) string {
-	if !opts.PromptInArgs || opts.ResumeSessionID != "" || ptyKind(opts) != harness.Claude {
+	kind := ptyKind(opts)
+	if !opts.PromptInArgs || opts.ResumeSessionID != "" || (kind != harness.Claude && kind != harness.Codex) {
 		return ""
 	}
 	return opts.Prompt
@@ -526,7 +549,7 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 		// The SessionStart hook writes Codex's own session id here.
 		env = append(env, harness.CodexSessionEnv(dir)...)
 	}
-	launchOpts := harness.LaunchOptions{SessionID: sessionID, Args: args, Env: env, Cwd: opts.Cwd, NoteFile: opts.NoteFile}
+	launchOpts := harness.LaunchOptions{SessionID: sessionID, Args: args, Env: env, Cwd: opts.Cwd, NoteFile: opts.NoteFile, OwnArgs: opts.OwnArgs}
 	var launch harness.Command
 	if opts.ResumeSessionID != "" {
 		// --resume and --session-id fail together, so the agent gets only
@@ -534,6 +557,10 @@ func (l ptyLauncher) launchCommand(opts agentrunner.StartOptions, dir, sessionID
 		launch, _ = h.Resume(opts.ResumeSessionID, launchOpts)
 	} else {
 		launch = h.Launch(launchOpts)
+	}
+	if prompt := argPrompt(opts); prompt != "" && kind == harness.Codex {
+		// Last, after every flag the harness adds.
+		launch.Args = append(launch.Args, prompt)
 	}
 	// The harness builds the env from the server's, so removal comes after it.
 	// The holder gets this env and hands its own on to the agent.
