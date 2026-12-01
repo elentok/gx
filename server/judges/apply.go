@@ -77,7 +77,7 @@ func (j *Judges) followUpTicket(rec record) (string, schema.Ticket, error) {
 	if err != nil {
 		return "", none, err
 	}
-	path := loc.FilePath()
+	path := loc.Ticket.FilePath()
 	ticket, err := schema.ParseTicket(path)
 	return path, ticket, err
 }

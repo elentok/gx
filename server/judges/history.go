@@ -42,7 +42,7 @@ func (j *Judges) History(req wirejudges.HistoryRequest) (wirejudges.History, err
 	if err != nil {
 		return none, err
 	}
-	ticket, err := schema.ParseTicket(found.FilePath())
+	ticket, err := schema.ParseTicket(found.Ticket.FilePath())
 	if err != nil {
 		return none, err
 	}

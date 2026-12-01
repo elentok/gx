@@ -121,7 +121,7 @@ func (j *Judges) SaveCommit(judge tickets.Address, commit string) error {
 	if err != nil {
 		return err
 	}
-	return schema.UpdateTicket(loc.FilePath(), func(tk *schema.Ticket) {
+	return schema.UpdateTicket(loc.Ticket.FilePath(), func(tk *schema.Ticket) {
 		if tk.CurrentJudge == judge.String() {
 			tk.JudgeCommit = commit
 		}
@@ -204,15 +204,15 @@ func (j *Judges) readMoved(addr tickets.Address, title string) ([]byte, error) {
 		return nil, fs.ErrNotExist
 	case err != nil:
 		return nil, err
-	case loc.Title != title:
+	case loc.Ticket.Title != title:
 		return nil, fs.ErrNotExist
 	}
-	return os.ReadFile(loc.FilePath())
+	return os.ReadFile(loc.Ticket.FilePath())
 }
 
-// locate finds the ticket now at addr.
-func (j *Judges) locate(addr tickets.Address) (tickets.Ticket, error) {
-	var none tickets.Ticket
+// locate finds the ticket now at addr, with its epic.
+func (j *Judges) locate(addr tickets.Address) (tickets.Location, error) {
+	var none tickets.Location
 	dir, err := j.d.Projects.Dir(addr.Project)
 	if err != nil {
 		return none, err
@@ -221,11 +221,7 @@ func (j *Judges) locate(addr tickets.Address) (tickets.Ticket, error) {
 	if err != nil {
 		return none, err
 	}
-	loc, err := tickets.Locate(addr.Project, dir, live, addr)
-	if err != nil {
-		return none, err
-	}
-	return loc.Ticket, nil
+	return tickets.Locate(addr.Project, dir, live, addr)
 }
 
 func unknownJudge(judge string) string { return fmt.Sprintf("no judge %q", judge) }

@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/oneofflist"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketlog"
 )
 
 type diskProjects struct{ store string }
@@ -91,6 +92,23 @@ func TestOneOffList_MapsEachStoredStatus(t *testing.T) {
 		if got[addr] != c.want {
 			t.Errorf("%s (%+v) status = %q, want %q", addr, c.opts, got[addr], c.want)
 		}
+	}
+}
+
+func TestOneOffList_AJudgeOutOfRetriesNeedsYouWithTheReason(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	write(t, store, "proj", tickets.OneOffsEpic, "01", servertest.TicketOpts{Type: "judge", PauseReason: "retry-exhausted"})
+	path := filepath.Join(store, "proj", tickets.OneOffsEpic, "issues", "01-t01.md")
+	if _, err := ticketlog.AppendLog(path, ticketlog.LogEvent{
+		Type: ticketlog.EventPauseRepair, By: "gx", Reason: "the judge saved no result",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	rows := list(t, store, nil)
+	if len(rows) != 1 || rows[0].Status != wirelist.OneOffListStatusNeedsYou || rows[0].SecondLine != "the judge saved no result" {
+		t.Errorf("rows = %+v, want one that needs you with the reason", rows)
 	}
 }
 

@@ -122,7 +122,7 @@ func (j *Judges) reportFinished(judge string) error {
 	if err != nil {
 		return err
 	}
-	return schema.UpdateTicket(loc.FilePath(), func(tk *schema.Ticket) {
+	return schema.UpdateTicket(loc.Ticket.FilePath(), func(tk *schema.Ticket) {
 		tk.IterationStatus, tk.IterationFinishedAt = schema.IterationStatusFinished, time.Now().UTC()
 	})
 }
