@@ -1,11 +1,15 @@
 {
-  "source": "https://platform.claude.com/docs/en/about-claude/pricing (as recorded by map ticket 13); gpt-6.2-sol, gpt-6-astra, gpt-6-luna: https://developers.openai.com/api/docs/pricing, standard tier, its 30m write price as cache_write_5m",
+  "source": "https://platform.claude.com/docs/en/about-claude/pricing (as recorded by map ticket 13); gpt-6.2-sol, gpt-6.2-astra, gpt-6-astra, gpt-6-luna: https://developers.openai.com/api/docs/pricing, standard tier, its 30m write price as cache_write_5m",
   "fetched": "2026-12-01",
   "unit": "dollars per million tokens",
   "models": {
     "gpt-6-astra": {
       "input": 10, "output": 50, "cache_read": 1, "cache_write_5m": 12.5,
       "long_context": {"above": 272000, "input": 20, "output": 75, "cache_read": 2, "cache_write_5m": 25}
+    },
+    "gpt-6.2-astra": {
+      "input": 8, "output": 40, "cache_read": 0.4, "cache_write_5m": 10,
+      "long_context": {"above": 272000, "input": 16, "output": 60, "cache_read": 0.8, "cache_write_5m": 20}
     },
     "gpt-6-luna": {
       "input": 0.1, "output": 0.5, "cache_read": 0.01, "cache_write_5m": 0.125,
