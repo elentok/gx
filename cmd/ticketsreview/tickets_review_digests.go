@@ -3,31 +3,16 @@ package ticketsreview
 import (
 	"cmp"
 	"fmt"
-	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/typedticket"
 )
 
 // reviewDigestMaxTickets is the most tickets one Spec reviewer covers.
 const reviewDigestMaxTickets = 12
-
-// CodeChangingTickets lists, in ticket order, the epic's tickets that change
-// code: implement tickets, fix children included, that were not cancelled.
-func CodeChangingTickets(e tickets.Epic) []tickets.Ticket {
-	var out []tickets.Ticket
-	for _, tk := range e.Tickets {
-		if tk.Type == string(schema.TypeImplement) && !tk.IsCancelled() {
-			out = append(out, tk)
-		}
-	}
-	slices.SortStableFunc(out, func(a, b tickets.Ticket) int {
-		return cmp.Or(cmp.Compare(a.Number, b.Number), cmp.Compare(a.Identifier, b.Identifier))
-	})
-	return out
-}
 
 // ticketDigest is one digest file: a range of tickets in ticket order.
 type ticketDigest struct {
@@ -40,7 +25,7 @@ type ticketDigest struct {
 // are each safe to read in one Read.
 func reviewDigests(address string, e tickets.Epic) []*ticketDigest {
 	var out []*ticketDigest
-	for _, tk := range CodeChangingTickets(e) {
+	for _, tk := range typedticket.CodeChangingTickets(e) {
 		addr := fmt.Sprintf("%s/%s", address, tk.Identifier)
 		entry := digestEntry(addr, tk)
 		if len(out) == 0 || out[len(out)-1].n == reviewDigestMaxTickets || !fitsChunk(out[len(out)-1].body.String(), entry) {
