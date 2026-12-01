@@ -108,6 +108,8 @@ type ptySession struct {
 	// the spawn. A reattached session has neither.
 	codexHome string
 	spawnedAt time.Time
+	// folder answers the launch's Codex folder dialogs.
+	folder harness.FolderAccess
 	// exited closes once the holder process is gone.
 	exited  chan struct{}
 	stopped bool
@@ -177,6 +179,7 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 		turnStartTimeout: opts.TurnStartTimeout,
 		codexHome:        harness.CodexHomeIn(cmd.Env),
 		spawnedAt:        spawnedAt,
+		folder:           harness.FolderAccess{OpenRestricted: opts.OpenRestricted},
 	}
 	go func() {
 		_ = cmd.Wait()

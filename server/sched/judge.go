@@ -129,6 +129,7 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 		return none, "", err
 	}
 	spec.OwnArgs, spec.PromptInArgs = true, true
+	spec.OpenRestricted = one.Agent == agent.AgentCodex
 	spec.TurnStartTimeout = judgeTurnStartTimeout
 	return spec, prompt, nil
 }

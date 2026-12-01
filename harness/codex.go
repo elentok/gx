@@ -2,6 +2,7 @@ package harness
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -215,6 +216,9 @@ func codexHomeFrom(env []string) string {
 	return ""
 }
 
+// codexTrustText names the dialogs whose Enter saves the folder as trusted.
+var codexTrustText = []string{"do you trust the contents", "trust this directory", "trust this folder"}
+
 // codexDialogs holds the text that names each startup dialog, lowercase. Only
 // the trust wording is from real Codex; the rest is what the fake shows, since
 // no recorded stream has a dialog. Update and model nudge are also switched
@@ -229,7 +233,10 @@ var codexDialogs = []struct {
 	// answer must stop once the dialog has left the screen.
 	visibleOnly bool
 }{
-	{TrustDialog, []string{"do you trust the contents", "trust this directory", "trust this folder"}, "\r", false},
+	{TrustDialog, codexTrustText, "\r", false},
+	// The folder is already gone from the screen once opened, so a stale
+	// match in the scrollback would block the session.
+	{RestrictedDialog, []string{"open restricted"}, "\r", true},
 	{HooksReviewDialog, []string{"hooks review"}, "\r", false},
 	{UpdateDialog, []string{"update available"}, "\r", false},
 	{ModelNudgeDialog, []string{"model nudge"}, "\r", false},
@@ -254,7 +261,37 @@ func (codexHarness) StartupScreen(scrolled, rows []string) Startup {
 			}
 		}
 	}
+	// A trust dialog that also offers the restricted row must not pass as the
+	// harmless one.
+	trusts := func(t string) bool { return strings.Contains(visibleText, t) }
+	if out.Dialog == RestrictedDialog && slices.ContainsFunc(codexTrustText, trusts) {
+		out.Dialog = TrustDialog
+	}
 	return out
+}
+
+// FolderAccess is one launch's rule for Codex's folder dialogs. The zero value
+// leaves the Folder access dialog to the person.
+type FolderAccess struct {
+	// OpenRestricted opens the folder restricted, and refuses a trust dialog:
+	// its Enter saves the repository as trusted.
+	OpenRestricted bool
+	opened         bool
+}
+
+// Answer is the part of s that gx types for this launch.
+func (f *FolderAccess) Answer(s Startup) (Startup, error) {
+	switch {
+	case s.Dialog == RestrictedDialog:
+		// Once: a repeat would land in the prompt after the dialog closed.
+		if !f.OpenRestricted || f.opened {
+			return Startup{}, nil
+		}
+		f.opened = true
+	case s.Dialog == TrustDialog && f.OpenRestricted:
+		return Startup{}, errors.New("codex asks to trust the folder; gx does not answer, because that saves the repository as trusted")
+	}
+	return s, nil
 }
 
 // codexAttentionTitles start the two frames Codex blinks between while it

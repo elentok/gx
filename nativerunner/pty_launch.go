@@ -399,7 +399,11 @@ func (l ptyLauncher) launch(ss *ptySession, dir, cwd string, kind agentrunner.Ki
 			if err != nil {
 				return err
 			}
-			if startup := h.StartupScreen(scrolled, rows); startup.Dialog != harness.NoDialog {
+			startup, err := ss.folder.Answer(h.StartupScreen(scrolled, rows))
+			if err != nil {
+				return fmt.Errorf("pty start: %w", err)
+			}
+			if startup.Dialog != harness.NoDialog {
 				if startup.Settle > 0 && !settling {
 					// Let a key-refusing dialog open before its first key.
 					settling = true

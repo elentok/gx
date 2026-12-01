@@ -78,6 +78,37 @@ func TestPtyCodex_OwnArgsCarryNoLoopInstructions(t *testing.T) {
 	}
 }
 
+func TestPtyCodex_OpenRestrictedAnswersFolderAccessAndSendsThePrompt(t *testing.T) {
+	t.Parallel()
+	p, _ := codexRunner(t, codex.CodexIDEnv+"=thread-folder", codex.CodexFolderAccessEnv+"=1")
+
+	err := startArgPrompt(t, p, agentrunner.StartOptions{OwnArgs: true, OpenRestricted: true})
+	if err != nil {
+		t.Fatalf("PromptLaunch = %v; want nil", err)
+	}
+
+	if got := submittedEntries(t, "thread-folder"); !slices.Equal(got, []string{argPromptText}) {
+		t.Errorf("submitted = %q; want the argument prompt alone", got)
+	}
+}
+
+func TestPtyCodex_OpenRestrictedFailsTheStartAtATrustDialog(t *testing.T) {
+	t.Parallel()
+	p, _ := codexRunner(t, codex.CodexTrustFolderEnv+"=1")
+
+	s, err := p.Start(agentrunner.StartOptions{
+		Label: "e-01", Epic: "e", Cwd: realDir(t), Kind: gxharness.Codex,
+		OwnArgs: true, OpenRestricted: true,
+	})
+	if err == nil {
+		_ = p.Stop(s)
+		t.Fatal("Start = nil; want the trust dialog refused")
+	}
+	if !strings.Contains(err.Error(), "asks to trust the folder") {
+		t.Errorf("Start = %v; want the trust reason", err)
+	}
+}
+
 // The args install no SessionStart hook, so the rollout is found by cwd.
 func TestPtyCodex_PromptInArgsIsProvedUnderTheLaunchEnvsCodexHome(t *testing.T) {
 	t.Parallel()

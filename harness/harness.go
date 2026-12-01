@@ -186,6 +186,9 @@ const (
 	DaemonDialog
 	// AddDirDialog is claude's "Adding a new directory" dialog.
 	AddDirDialog
+	// RestrictedDialog is Codex's "Folder access" dialog for an untrusted
+	// folder; see FolderAccess.
+	RestrictedDialog
 )
 
 // Startup is a classified pre-session screen; Key answers Dialog.

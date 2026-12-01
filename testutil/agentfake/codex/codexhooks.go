@@ -27,6 +27,12 @@ const (
 	CodexUpdateEnv      = "GX_AGENTFAKE_CODEX_UPDATE"
 	CodexModelNudgeEnv  = "GX_AGENTFAKE_CODEX_MODEL_NUDGE"
 	CodexDaemonEnv      = "GX_AGENTFAKE_CODEX_DAEMON"
+	// The two dialogs of a folder Codex does not trust yet.
+	CodexFolderAccessEnv = "GX_AGENTFAKE_CODEX_FOLDER_ACCESS"
+	CodexTrustFolderEnv  = "GX_AGENTFAKE_CODEX_TRUST_FOLDER"
+
+	CodexFolderAccessDialog = "Folder access\r\n› 1. Open restricted\r\n  2. Back to Agent Command Center"
+	CodexTrustFolderDialog  = "Folder access\r\nTrust this folder? Press Enter to continue"
 
 	// CodexDaemonDialog is real Codex's wording; only the digit 1 passes it.
 	CodexDaemonDialog = "Background server has incompatible feature settings"
@@ -42,6 +48,8 @@ func codexDialogs() []string {
 	var out []string
 	for _, d := range []struct{ env, text string }{
 		{CodexTrustEnv, CodexTrustDialog},
+		{CodexFolderAccessEnv, CodexFolderAccessDialog},
+		{CodexTrustFolderEnv, CodexTrustFolderDialog},
 		{CodexHooksReviewEnv, CodexHooksReviewDialog},
 		{CodexUpdateEnv, CodexUpdateDialog},
 		{CodexModelNudgeEnv, CodexModelNudgeDialog},

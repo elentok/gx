@@ -69,6 +69,10 @@ type StartOptions struct {
 	// UnsetEnv names variables the agent must not get, whichever env they come
 	// from.
 	UnsetEnv []string
+	// OpenRestricted answers Codex's Folder access dialog with "Open
+	// restricted" and fails the launch at a trust dialog. Only the PTY runner
+	// reads it.
+	OpenRestricted bool
 	// PromptInArgs gives the agent its launch prompt on the command line, so a
 	// runner that can do that types nothing. StartAndPrompt fills Prompt for it.
 	PromptInArgs bool

@@ -335,13 +335,17 @@ func answerStartupDialogs(h harness.Harness, scr *screen.Screen, keys io.Writer,
 	var next time.Time
 	daemonAnswered := false
 	settling := false
+	// gx starts no holder with --trust for a restricted launch, so the zero
+	// value, which leaves that dialog alone, is the only one needed here.
+	var folder harness.FolderAccess
 	for {
 		st := watcher.Status()
 		if st.State != harness.Starting && st.Blocked != harness.BlockedDialog {
 			return
 		}
 		if !daemonAnswered && !time.Now().Before(next) {
-			startup := h.StartupScreen(scr.ScrollbackTail(StartupScrollback), scr.Rows())
+			// The zero FolderAccess never errors.
+			startup, _ := folder.Answer(h.StartupScreen(scr.ScrollbackTail(StartupScrollback), scr.Rows()))
 			if startup.Dialog == harness.DaemonDialog || trust && startup.Dialog != harness.NoDialog {
 				if startup.Settle > 0 && !settling {
 					// Let a key-refusing dialog open before its first key.

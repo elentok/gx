@@ -14,6 +14,58 @@ import (
 	"github.com/elentok/gx/selfbuild"
 )
 
+// folderScreen classifies text with the real Codex harness and asks f for it.
+func folderScreen(t *testing.T, f *harness.FolderAccess, text string) (harness.Startup, error) {
+	t.Helper()
+	h, err := harness.Lookup(harness.Codex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f.Answer(h.StartupScreen(nil, strings.Split(text, "\n")))
+}
+
+const folderAccessScreen = "Folder access\n  Opening will not change saved trust.\n› 1. Open restricted"
+
+func TestFolderAccess_OpensRestrictedOnce(t *testing.T) {
+	t.Parallel()
+	f := harness.FolderAccess{OpenRestricted: true}
+	for i, want := range []string{"\r", ""} {
+		got, err := folderScreen(t, &f, folderAccessScreen)
+		if err != nil || got.Key != want {
+			t.Errorf("answer %d = %+v, %v; want key %q", i, got, err, want)
+		}
+	}
+}
+
+func TestFolderAccess_RefusesATrustDialog(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"Folder access\nTrust this folder? Codex can read",
+		"Trust this directory?",
+		"Do you trust the contents of this directory?",
+		"Trust this folder?\n  1. Yes\n  2. Open restricted",
+	} {
+		got, err := folderScreen(t, &harness.FolderAccess{OpenRestricted: true}, text)
+		if err == nil || got.Key != "" {
+			t.Errorf("%q = %+v, %v; want no key and an error", text, got, err)
+		}
+	}
+}
+
+func TestFolderAccess_OtherLaunchesAnswerAsBefore(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]string{
+		folderAccessScreen:      "",
+		"Trust this directory?": "\r",
+		"Hooks review":          "\r",
+	} {
+		got, err := folderScreen(t, &harness.FolderAccess{}, text)
+		if err != nil || got.Key != want {
+			t.Errorf("%q = %+v, %v; want key %q", text, got, err, want)
+		}
+	}
+}
+
 func TestCodexSessionEnv(t *testing.T) {
 	t.Parallel()
 	got := harness.CodexSessionEnv("/a/dir")
