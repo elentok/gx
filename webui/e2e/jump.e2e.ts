@@ -367,7 +367,7 @@ test("22. Back link count, then the phone layout", async ({ page, start }) => {
     `#/agents/${wt.fix_agent.id}`,
   ])
     await showDiffOn(hash, true)
-  for (const hash of [`#/agents/${wt.clone.id}`, `#/t/${wt.unclaimed}`, `#/agents/${wt.triage.id}`])
+  for (const hash of [`#/agents/${wt.clone.id}`, `#/t/${wt.unclaimed}`])
     await showDiffOn(hash, false)
   await runShowDiff(`#/agents/${wt.chat.id}`, `chat:${wt.chat.id}`)
   await runShowDiff(`#/d/${wt.design.address}`, `design:${wt.design.address!.split(":")[1]}`)

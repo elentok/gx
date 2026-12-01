@@ -15,8 +15,6 @@ const NESTED = "Map the server packages"
 const GRANDCHILD = "Read the wire package"
 /** The running subagent of the card-pages scenario. */
 const WATCH = "Watch the build in the background"
-/** The finished subagent of the claude shape's Triage session. */
-const VERIFY = "Verify the open follow-ups"
 
 const namedLink = (page: Page, description: string) =>
   page.getByRole("link", { name: `${description} ↗`, exact: true })
@@ -47,7 +45,7 @@ const openTools = async (page: Page) => {
 // Why a flow: a real server round trip from the fixture's transcripts, meta.json files and rollouts to the chat read to
 // the page, a page-to-page journey across the Agents, Design and subagent pages with the browser Back button and a
 // reload, a live file growth seen with no reload, real layout at 390px, and the back link's origin carried through
-// real URLs from the Design, chat and Triage pages, and a Triage session's own transcript linking its call.
+// real URLs from the Design and chat pages.
 // SubagentPage.test.tsx, AgentsPage.subagent.test.tsx,
 // WorkingCard.test.tsx, ChatLog.test.tsx and the Go server tests cover each rule alone and cannot see these together.
 test("216. Subagent page", async ({ page, start }) => {
@@ -70,19 +68,6 @@ test("216. Subagent page", async ({ page, start }) => {
   await expect(page).toHaveURL(new RegExp(`${DESIGN}$`))
   await expect(cardLink(page, RUNNING)).toHaveAttribute("href", fromDesign)
   await expect(callLink(page, RUNNING)).toHaveCount(0)
-
-  // 1b. A finished call of the Triage session is a log link on the Triage page and opens its page.
-  const triage = "/triage/demo"
-  await go(page, `#${triage}`)
-  await expect(page).toHaveURL(ending(`#${triage}`))
-  const verifyUrl = ending(subUrl(sub.triageSessionId!, sub.triageCallId!, triage))
-  await expect(callLink(page, VERIFY)).toHaveAttribute("href", verifyUrl)
-  await expect(cardLink(page, VERIFY)).toHaveCount(0)
-  await callLink(page, VERIFY).click()
-  await expect(page).toHaveURL(verifyUrl)
-  await title(page, VERIFY)
-  await go(page, DESIGN)
-  await expect(page).toHaveURL(new RegExp(`${DESIGN}$`))
 
   // 2. Open from the Design page, Back, open again, the back link, then a reload.
   await cardLink(page, RUNNING).click()
@@ -303,10 +288,9 @@ test("216. Subagent page", async ({ page, start }) => {
   await expect(entry.getByText("spawn_agent", { exact: true })).toBeVisible()
   await expect(entry.getByRole("link")).toHaveCount(0)
 
-  // 12. Back link, from the card and from a log link on the Design, chat and Triage pages.
+  // 12. Back link, from the card and from a log link on the Design and chat pages.
   const pages = await start("card-pages", { reloads: 1 })
   const plain = (await sessions(pages)).find((s) => !s.flow)!
-  const view = page.getByRole("group", { name: "View" })
   // Opens a link, checks the origin its URL carries, and follows the back link to that page.
   const roundTrip = async (link: Locator, origin: string) => {
     await link.click()
@@ -316,12 +300,10 @@ test("216. Subagent page", async ({ page, start }) => {
     await expect(page).toHaveURL(ending(`#${origin}`))
   }
 
-  for (const origin of [DESIGN.slice(1), `/agents/${plain.id}`, "/triage/demo"]) {
+  for (const origin of [DESIGN.slice(1), `/agents/${plain.id}`]) {
     await go(page, `#${origin}`)
     await expect(page).toHaveURL(ending(`#${origin}`))
     await roundTrip(cardLink(page, WATCH), origin)
-    // The Triage session has an open round, so its page comes back in the Questions view, which has no log.
-    if (origin.startsWith("/triage")) await view.getByRole("button", { name: "Chat" }).click()
     await roundTrip(callLink(page, FINISHED), origin)
   }
 

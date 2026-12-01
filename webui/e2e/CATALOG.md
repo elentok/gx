@@ -904,7 +904,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - the Show diff steps (last, at 1200 px, restarting on `worktree-diff` and `epic-diff`): on `worktree-diff` a plain
     chat, a Design, a claimed ticket, a paused ticket with a worktree, the Queue agent chat and the Fix agent chat list
     "Show diff" in the palette's "This page" section and in the page's menu (before Rename on the chat), and the chat in
-    a separate clone, the unclaimed ticket and the Triage session do not;
+    a separate clone and the unclaimed ticket do not;
   - running it from the palette opens the `worktree=chat:`, `design:` and `ticket:` Diff URLs;
   - on `epic-diff` shape `merged` an epic and a done ticket show it, it opens the same URL as their "View diff" link,
     and the link still opens the Diff page;
@@ -1227,8 +1227,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`subagent-page.e2e.ts`:** **216. Subagent page**
   - (scenarios `subagents` and `card-pages`, 1280px then 390px, one `subagents` start per shape: `claude` links the
     running subagent as `<description> ↗` from the working card only, with no log link, on the Agents page (folded tools
-    entry opened) and on the Design page; on `#/triage/demo` the Triage session's finished call is a log link with that
-    page as `?from=` and opens its subagent page; a click from the Design page opens
+    entry opened) and on the Design page; a click from the Design page opens
     `#/agents/<id>/subagents/<call id>?from=<that page's path>` with the subagent title as heading, the browser Back
     returns to the Design page, "← Back to parent chat" returns to the Design page too, and a reload keeps the page; the
     subagent file grows and the new message shows with no reload; at 390px the running page and the file-gone page
@@ -1245,11 +1244,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     both subagent pages the Working row reads `Working · Read server/sessions/chat/tasks.go` and
     `Working · Edit …/decisions/server/sessions/current-call-labels.md`; at 390px the tool and file name are inside the
     viewport with no sideways scroll, and the long path is the part cut. `codex-nested` shows the child's nested
-    `spawn_agent` call as plain text in the tools entry with no link. `card-pages` (`reloads: 1`): on the Design, chat
-    and Triage pages (Chat view for the log) the card link and the finished call's log link carry the page as `?from=`
-    and the back link returns there; a reload keeps the target; a URL with no origin and one with an outside address go
-    to the chat page. `file-gone` (log link) and `parent-gone` (typed URL with an origin, no header): back returns to
-    the Design page.) **221. Subagent call with no record** (scenario `subagents`, shape `codex-old-call`: the CLI chat
+    `spawn_agent` call as plain text in the tools entry with no link. `card-pages` (`reloads: 1`): on the Design and
+    chat pages the card link and the finished call's log link carry the page as `?from=` and the back link returns
+    there; a reload keeps the target; a URL with no origin and one with an outside address go to the chat page.
+    `file-gone` (log link) and `parent-gone` (typed URL with an origin, no header): back returns to the Design page.)
+    **221. Subagent call with no record** (scenario `subagents`, shape `codex-old-call`: the CLI chat
     read marks the call `no_record`; the Agents page shows nothing while the tools entry is folded and the plain line
     `Agent · review` when open; the Design page of `demo:design-epic` shows the same plain line; no subagent link
     anywhere). **222. Working card live updates** (scenario `subagents`, shapes `card-two-running` and
@@ -1284,10 +1283,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     rows, Agents page at 390x844: the working card is at most 40% of the viewport height, the task list scrolls, the log
     stays visible above it and the header stays in view after a scroll to the last row; an appended 60-line background
     shell opens, "Show all" scrolls to its last line inside the capped card; no sideways scroll). **220. Working card
-    pages** (scenario `card-pages`: the Design page of `demo:design-epic`, the plain chat and the Triage page of `demo`
-    each show one card with its Working header, a running subagent row linking to its subagent page and a grey finished
-    row with no link; the Triage page, whose header has no title, shows it in the Questions view and then in the Chat
-    view).
+    pages** (scenario `card-pages`: the Design page of `demo:design-epic` and the plain chat each show one card with its
+    Working header, a running subagent row linking to its subagent page and a grey finished row with no link).
 - **`agents-keys.e2e.ts`:** **156. Key bar and Type field in the screen view**
   - (the screen settles after Type and each key with no Refresh and no extra read, "Screen unchanged", Refresh is one
     plain read);
@@ -1327,42 +1324,14 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.
-- **`triage.e2e.ts`:** **199. Triage journey**
-  - (three tests, split for the 45 s slow limit: the journey test holds the `final-approval`, `route*`-style and
-    `journey` steps through the phone and sidebar drawer; a "Backlog" test holds the shape `backlog` steps; an "Old
-    epics" test holds the shape `old-epics` steps; one start per shape: `verify` lists the five Progress steps; `route`
-    shows the summary card, "Round 1 of 3", the new-backlog card first with create, file under the closest backlog and
-    keep for later, and a typed "Move row 3 to ready" changes the summary lines; `route-no-backlog` has two options;
-    `route-12-backlogs` has no new-backlog card and lists the filing under "Decided unless you object"; `questions` has
-    the card pill "Needs you" with Answer, and the badge count; `final-approval` has "Write this plan?" and Review plan,
-    and "Object to decision 1" turns into a question, and the Follow-ups card's ⋯ holds Copy ID only; `journey`, with
-    one declared reload: the card moves to Designing and a second Continue starts no second record, a held Verify
-    session, the countdown chaining a second session, Route chaining into Questions with no countdown and the session
-    alive, round 1 with the decided list and no design question, the badge amber while the round waits and its popover
-    opening the page, Keep for later, answering by card and Send answers, the final card and Review plan, Write starting
-    only after "Yes, write it", failed rows with Retry and Keep for later (Retry only after a move) and "Retry failed
-    (2)" on the card, the Done Result card with Queue it on its ready line (gone after a reload and in a second tab), no
-    backlog row after the Triage; a second Triage: the Agents page labels its session, Abandon changes no ticket and no
-    epic address and the card shows a plain Triage button, two past Triages newest first; at 390 px a third Triage at
-    Questions has no Progress panel, no sideways scroll, a step line that opens the steps sheet, the ring and the menu,
-    and the sidebar drawer shows the badge and popover; then shape `backlog`: the Epics menu has a Backlog item and the
-    sidebar has no Backlog row, backlogs show 11, 5 and 0 open and Start Design is disabled on the empty one, the
-    5-ticket backlog's chat prints the "Start this Design?" card with all five tickets and a reason each, `drop 1` on
-    the 11-ticket backlog reprints the card once and yes prints the Design link, `gx tickets show` of the new map has
-    `kind: map`, `destination_unconfirmed: true` and the kept tickets' follow-up addresses while the backlog keeps the
-    dropped and the claimed ticket, a second Start Design click opens the same chat, Finish move completes the
-    half-filled map with no new chat, and at 390 px the dialog is a sheet with no sideways scroll). Then shape
-    `old-epics` (project `gx`): the chat's Route summary lists the three `move <epic> -> backlog <backlog>: n tickets`
-    lines and the "waiting: stuck-ticket-watchdog holds claimed gx:stuck-ticket-watchdog/01" line, the round asks only
-    the three follow-up questions (no question names a table backlog), and after the yes the Write view reads "Write · 0
-    of 10 rows" with move units as extra rows (a 60 s countdown holds it until Continue Write). The fixture's Write
-    agent then moves the tickets, stamps and archives each emptied epic (`test-flakes`, `agent-guidance`,
-    `scratch-ideas` show `completed_at` in `server epics archived`);
-  - `tickets-cli` (past charting), the epic with the claimed ticket and `ticket-authoring` (its own backlog) stay
-    unstamped;
-  - `oldepics` still lists the claimed epic as waiting;
-  - `tickets move` out of `tickets-cli` exits non-zero with `move-map-source` and "Design has started". The fixture
-    agent reads a round prompt's `Q<n> - title: answer` lines and the typed phrases in its Note.
+- **`triage.e2e.ts`:** **199. Backlog**
+  - (one test, scenario `triage`, shape `backlog`: the Epics menu has a Backlog item and the sidebar has no Backlog
+    row, backlogs show 11, 5 and 0 open and Start Design is disabled on the empty one, the 5-ticket backlog's chat
+    prints the "Start this Design?" card with all five tickets and a reason each, `drop 1` on the 11-ticket backlog
+    reprints the card once and yes prints the Design link, `gx tickets show` of the new map has `kind: map`,
+    `destination_unconfirmed: true` and the kept tickets' follow-up addresses while the backlog keeps the dropped and
+    the claimed ticket, a second Start Design click opens the same chat, Finish move completes the half-filled map with
+    no new chat, and at 390 px the dialog is a sheet with no sideways scroll).
 - **`schedules.e2e.ts`:** **203. Schedules journey**
   - (scenario `schedules`, part 1: the Epics menu has the item "Backlog" followed by "One-offs", a separator after
     Archive and the item "Scheduled prompts", which opens `#/schedules`; shape `list` shows three rows, the third
@@ -1409,12 +1378,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     and no hover card; Copy link puts the stable viewer link (`#/files/...`) on the clipboard; a tap outside closes the
     sheet; a tap on `flow.mmd` opens the same sheet with a diagram; Open goes to the viewer for that file).
 - **`context-window.e2e.ts`:** **202. Context badge (stories 1 to 28)**
-  - (scenario `context-window`, 1280 px: the badge on Agents, Design and Triage composers; "70K" after a usage line with
+  - (scenario `context-window`, 1280 px: the badge on Agents and Design composers; "70K" after a usage line with
     no reload, the ring fill grows, a tone per level, the popover (click) reading "N of 130K smart zone"; a fresh
     session, a finished one, a `/compact` one, one with no transcript and a Codex one; a Queue agent's view has the
     badge and its sidebar row does not; Note closed puts a borderless footer above the button row, Note open puts it in
-    the box; dark scheme; stopped Design and Triage keep the last count; no model in the Agents or Triage header. a
-    NoChat session (the fixture `nochat` harness) shows the footer model, no badge and no `context_tokens`.)
+    the box; dark scheme; a stopped Design keeps the last count; no model in the Agents header. a NoChat Agents and
+    Design session (the fixture `nochat` harness; the session list check ignores any other flow) shows the footer
+    model, no badge and no `context_tokens`.)
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the

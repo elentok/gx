@@ -131,18 +131,19 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await expect(popover(page)).toContainText(/90K\s*of 130K smart zone/)
   await setPopover(page, "closed")
 
-  // Story 27: a NoChat harness shows the model and no badge on Agents, Design and Triage, and its snapshot row has no count.
-  const noChat = (await sessions(fixture)).filter((s) => !s.queue && s.harness === "nochat")
-  expect(noChat.map((s) => s.flow ?? "agents").sort()).toEqual(["agents", "design", "triage"])
+  // Story 27: a NoChat harness shows the model and no badge on Agents and Design, and its snapshot row has no count.
+  const noChat = (await sessions(fixture)).filter(
+    (s) => !s.queue && s.harness === "nochat" && s.flow !== "triage",
+  )
+  expect(noChat.map((s) => s.flow ?? "agents").sort()).toEqual(["agents", "design"])
   for (const s of noChat) expect(s.context_tokens ?? null).toBeNull()
   const noChatRoutes = {
     agents: `#/agents/${noChat.find((s) => !s.flow)!.id}`,
     design: "#/d/nochat:design-nochat",
-    triage: "#/triage/nochat",
   }
   for (const route of Object.values(noChatRoutes)) {
     await go(page, route)
-    // Design and Triage show a notice in place of the composer for a NoChat harness.
+    // Design shows a notice in place of the composer for a NoChat harness.
     await expect(footer(page)).toContainText(NOCHAT_MODEL)
     await expect(badge(page)).toHaveCount(0)
   }
@@ -187,35 +188,12 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   expect(text).not.toBe(box)
   await page.emulateMedia({ colorScheme: "light" })
 
-  // Stories 3, 23, 25: the Triage composer, badge from a usage line, no model in the header.
-  const triage = all.find((s) => s.flow === "triage")!
-  await go(page, "#/triage/demo")
-  await expect(composer(page)).toBeVisible()
-  await expect(footer(page)).toContainText(MODEL)
-  await expect(badge(page)).toHaveCount(0)
-  await expect(page.getByTestId("page-header-meta")).not.toContainText(MODEL)
-  // An idle session's growth fires no event either, so a fresh visit reads the new count.
-  await fixture.controlClaude(await conversationOf(fixture, triage), {
-    action: "usage",
-    tokens: 95_000,
-  })
-  await expect
-    .poll(async () => (await sessions(fixture)).find((s) => s.id === triage.id)!.context_tokens)
-    .toBe(95_000)
-  const tri = await freshVisit(page, "#/triage/demo")
-  await expect(badge(tri)).toHaveText("95K")
-  await noteClosedAboveButtons(tri)
-
-  // Story 14: a Triage and a Design that end hide the composer and keep the last count.
-  await fixture.cli("agents", "stop", triage.id)
-  await expect(composer(tri)).toHaveCount(0)
-  await expect(footer(tri)).toContainText(MODEL)
-  await expect(badge(tri)).toHaveText("95K")
+  // Story 14: a Design that ends hides the composer and keeps the last count.
   await fixture.cli("agents", "stop", design.id)
-  await go(tri, "#/d/demo:design-epic")
-  await expect(composer(tri)).toHaveCount(0)
-  await expect(footer(tri)).toContainText(MODEL)
-  await expect(badge(tri)).toHaveText("128K")
+  await go(page, "#/d/demo:design-epic")
+  await expect(composer(page)).toHaveCount(0)
+  await expect(footer(page)).toContainText(MODEL)
+  await expect(badge(page)).toHaveText("128K")
 })
 
 /** Story 23: with Note closed the footer line sits directly above the button row, with no border. */

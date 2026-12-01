@@ -18,15 +18,12 @@ import (
 // Cleanup flow (+1): the gear menu pages, the size scan, the unmerged-worktree
 // removal on disk and the one-off's prompt need the real server and a git
 // worktree on disk; component tests and server/cleanup tests cover each piece alone.
-// Triage journey flow (+1): start, the Verify chain with its countdown, the Follow-ups
-// card moving between sections and the sidebar badge need the server round trip, SSE,
-// the fake Triage agent and a real browser; vitest and Go tests cannot see those together.
 // Settings page flows (+2): config.json and project.json round trips through the
 // real server (refused save, secrets never echoed, restart-needed, hand-written
 // notifications block kept) and the 390px layout; SettingsPage.test.tsx covers each
 // control alone but cannot see the files or the layout.
 // Context badge flow (+1): the badge's live update, tooltip, Note placement and dark
-// scheme on the Agents, Design and Triage pages need the server's transcript reads, SSE and
+// scheme on the Agents and Design pages need the server's transcript reads, SSE and
 // a real browser; FooterLine.test.tsx and the server snapshot tests cover each part alone.
 // Pause recovery tests (+7): the single "every pause reason recovers" flow was split into one
 // parallel test per recovery (hung relaunch, live task, dirty worktree, Codex task, classifier
@@ -80,8 +77,6 @@ import (
 // as their own flow.
 // Interrupt flow (+1): flow 75 ran over the 45 s slow limit under load, so the tools-in-flight and Interrupt steps run
 // as their own flow.
-// Triage split (+2): flow 199 ran over the 45 s slow limit under load, so the backlog and old-epics shapes run as their
-// own flows.
 // Delivery cards flow (+1): Copy needs the real clipboard, Dismiss across a second tab needs a real browser, and
 // Show screen and the later good send need the fixture's fake agents; DeliveryCard.test.tsx covers each card alone.
 // Question card flow (+1): the long title at 390px, the static button row and a One-off's Cancel need real layout and a
@@ -117,8 +112,7 @@ import (
 //
 // Working card height cap flow (+1): jsdom cannot see real layout and scroll.
 //
-// Working card pages flow (+1): a real server feeds one card to the Design, Triage and chat pages and the Questions
-// view; SteppedPage.test.tsx and WorkingCard.test.tsx render given props.
+// Working card pages flow (+1): a real server feeds one card to the Design and chat pages; SteppedPage.test.tsx and WorkingCard.test.tsx render given props.
 //
 // Subagent call with no record flow (+1): an old Codex rollout through the server to the chat read and two pages; no
 // other flow starts that scenario shape, and the vitest and Go tests each see one half.
@@ -161,7 +155,7 @@ import (
 //
 // Workspaces manage flow (+1): Workspaces ran over the 45 s slow limit in full runs, so its Manage dialog, CLI
 // changes and Sort half runs as its own flow.
-const maxFlows = 191
+const maxFlows = 189
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

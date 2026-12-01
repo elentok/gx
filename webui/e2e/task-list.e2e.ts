@@ -359,8 +359,8 @@ test("218. Working card shapes", async ({ page, start }) => {
   }
 })
 
-// Why a flow: the fixture's sessions reach three routes through the server, each page wiring its own header and the
-// Triage page's open round its own view. SteppedPage.test.tsx and WorkingCard.test.tsx (vitest) render given props.
+// Why a flow: the fixture's sessions reach two routes through the server, each page wiring its own header.
+// SteppedPage.test.tsx and WorkingCard.test.tsx (vitest) render given props.
 test("220. Working card pages", async ({ page, start }) => {
   const fixture = await start("card-pages")
   const plain = (await sessions(fixture)).find((s) => !s.flow)!
@@ -386,16 +386,6 @@ test("220. Working card pages", async ({ page, start }) => {
   await go(page, `#/agents/${plain.id}`)
   await expect(page).toHaveURL(new RegExp(`#/agents/${plain.id}$`))
   await sameCard(/^Working(?!:)/)
-
-  // The Triage session has an open round, so its page opens in the Questions view. Its header has no title.
-  await go(page, "#/triage/demo")
-  const view = page.getByRole("group", { name: "View" })
-  const questions = view.getByRole("button", { name: /^Questions/ })
-  await expect(questions).toHaveAttribute("aria-pressed", "true")
-  await sameCard(/^Working: Questions(?! ·)/)
-  await view.getByRole("button", { name: "Chat" }).click()
-  await expect(questions).toHaveAttribute("aria-pressed", "false")
-  await sameCard(/^Working: Questions(?! ·)/)
 })
 
 /** Two Claude transcript lines: a background shell and its launch result. */
