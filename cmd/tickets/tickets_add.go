@@ -106,12 +106,14 @@ type addFrontmatter struct {
 	set map[string]bool
 }
 
-// AddOptions change how a ticket is added and are never written to it.
+// AddOptions change how a ticket is added. Only SourceEpics is written to it.
 type AddOptions struct {
 	// AllowFileOverlap is --allow-file-overlap.
 	AllowFileOverlap bool
 	// AllowClaimMisses is --allow-claim-misses.
 	AllowClaimMisses bool
+	// SourceEpics is the project:epic list a follow-up was filed from.
+	SourceEpics []string
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML
@@ -307,6 +309,7 @@ func CreateTicket(epicPath, parent, slug string, body *string, fm addFrontmatter
 		t.ExpectedContextWindow = fm.ExpectedContextWindow
 		t.Commitless = fm.Commitless
 		t.Category = schema.Category(fm.Category)
+		t.SourceEpics = opts.SourceEpics
 		if text, err = carryVerifyTable(*epic, t, text); err != nil {
 			return "", err
 		}

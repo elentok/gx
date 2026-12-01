@@ -62,7 +62,8 @@ func (j *Judges) Scan() {
 // than the last judge's write.
 func (j *Judges) candidates() []candidate {
 	var out []candidate
-	for dir, epics := range j.d.Loaded() {
+	loaded := j.d.Loaded()
+	for dir, epics := range loaded {
 		project := tickets.ProjectName(dir)
 		for _, e := range epics {
 			if e.Name != tickets.FollowUpsEpic {
@@ -70,7 +71,7 @@ func (j *Judges) candidates() []candidate {
 			}
 			for _, t := range e.Tickets {
 				tk, err := schema.ParseTicket(t.FilePath())
-				if err != nil || !needsJudge(e.Name, tk) {
+				if err != nil || !needsJudge(e.Name, tk) || j.waitsOnSource(loaded, tk.SourceEpics) {
 					continue
 				}
 				out = append(out, candidate{

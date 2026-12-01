@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -149,12 +150,17 @@ func (rec *Recovery) WriteFollowUp(from tickets.Address, f ticketwrite.FollowUp)
 	if err != nil {
 		return "", err
 	}
-	return WriteFollowUpIn(epicPath, from.String(), f)
+	return WriteFollowUpIn(epicPath, from.String(), f, EpicRef(from))
 }
 
+// EpicRef is the project:epic a ticket's address sits in, the form a
+// follow-up's source epics are recorded in.
+func EpicRef(a tickets.Address) string { return a.Project + ":" + a.Epic }
+
 // WriteFollowUpIn is WriteFollowUp into the epic at epicPath, for a repeat seen
-// in source, a description of the place.
-func WriteFollowUpIn(epicPath, source string, f ticketwrite.FollowUp) (string, error) {
+// in source, a description of the place. A new follow-up records sourceEpics
+// (project:epic, which may be of another project) and a repeat records none.
+func WriteFollowUpIn(epicPath, source string, f ticketwrite.FollowUp, sourceEpics ...string) (string, error) {
 	epic, unlock, err := lockDraftEpic(epicPath)
 	if err != nil {
 		return "", err
@@ -172,9 +178,21 @@ func WriteFollowUpIn(epicPath, source string, f ticketwrite.FollowUp) (string, e
 			"\n# %s — %s\n\n## Source\n\n%s\n\n## Problem\n\n%s\n\n## Evidence\n\n%s\n\n## Suggested fix\n\n%s\n",
 			id, oneLine(f.Title), f.Source, f.Problem, dedupeLine(f.Key), f.SuggestedFix,
 		)
-		return schema.Ticket{ID: schema.TicketID(id), Status: schema.StatusDraft, Type: schema.TypeResearch, Category: schema.CategoryBug}, body
+		return schema.Ticket{ID: schema.TicketID(id), Status: schema.StatusDraft, Type: schema.TypeResearch, Category: schema.CategoryBug, SourceEpics: distinctEpics(sourceEpics)}, body
 	})
 	return path, err
+}
+
+// distinctEpics drops the empty and repeated refs, keeping the order; none
+// left is nil, so the field stays unset.
+func distinctEpics(refs []string) []string {
+	var out []string
+	for _, r := range refs {
+		if r != "" && !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // lockDraftEpic creates a missing epic and locks it, so that looking for an open
