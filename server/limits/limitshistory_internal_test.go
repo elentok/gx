@@ -116,6 +116,64 @@ func TestLimitHistory_DroppedWindowSavesNothing(t *testing.T) {
 	}
 }
 
+func TestLimitHistoryRecordTimed(t *testing.T) {
+	for _, ids := range []struct{ name, five, weekly string }{
+		{"claude", wire.LimitIDClaude5h, wire.LimitIDClaudeWeekly},
+		{"codex", wire.LimitIDCodex5h, wire.LimitIDCodexWeekly},
+	} {
+		t.Run(ids.name, func(t *testing.T) {
+			dir := t.TempDir()
+			h := openLimitHistory(dir)
+			record := func(rep wire.LimitsReport, now int64) {
+				t.Helper()
+				if err := h.recordTimed(ids.five, ids.weekly, rep, now); err != nil {
+					t.Fatal(err)
+				}
+			}
+			expect := func(id string, samples int, latest *wire.LimitSample) {
+				t.Helper()
+				for _, hist := range []*limitHistory{h, openLimitHistory(dir)} {
+					if n := len(hist.Samples(id)); n != samples {
+						t.Errorf("%s samples = %d, want %d", id, n, samples)
+					}
+					got, ok := hist.Latest(id)
+					switch {
+					case latest == nil && ok:
+						t.Errorf("%s latest = %+v, want none", id, got)
+					case latest != nil && got != *latest:
+						t.Errorf("%s latest = %+v, want %+v", id, got, *latest)
+					}
+				}
+			}
+			sample := func(id string, pct float64, reset, at int64) *wire.LimitSample {
+				return &wire.LimitSample{LimitID: id, UsedPercentage: pct, ResetsAt: reset, ReceivedAt: at}
+			}
+			both := func(fivePct float64) wire.LimitsReport {
+				return wire.LimitsReport{FiveHour: lw(fivePct, 5000, 0), SevenDay: lw(20, 9000, 0)}
+			}
+
+			record(both(97), 1000)
+			record(both(5), 1100)
+			expect(ids.five, 2, sample(ids.five, 5, 5000, 1100))
+			expect(ids.weekly, 1, sample(ids.weekly, 20, 9000, 1100))
+
+			record(both(5), 1200)
+			expect(ids.five, 2, sample(ids.five, 5, 5000, 1200))
+
+			record(five(5, 5000), 1300)
+			expect(ids.weekly, 1, nil)
+			expect(ids.five, 2, sample(ids.five, 5, 5000, 1300))
+
+			record(wire.LimitsReport{}, 1400)
+			expect(ids.five, 2, nil)
+
+			record(both(5), 1500)
+			expect(ids.five, 2, sample(ids.five, 5, 5000, 1500))
+			expect(ids.weekly, 1, sample(ids.weekly, 20, 9000, 1500))
+		})
+	}
+}
+
 func TestLimitHistory_WeeklyHasItsOwnID(t *testing.T) {
 	r := newHistoryRig(t, t.TempDir())
 	r.report(wire.LimitsReport{SevenDay: &wire.LimitWindow{UsedPercentage: 5, ResetsAt: 7000}}, 1000)

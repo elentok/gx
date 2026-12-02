@@ -27,11 +27,11 @@ func limitDayKey(epoch int64) string {
 }
 
 // newLimitBurnSeries walks samples (oldest first). A rise inside a window is
-// credited to the later sample's day. A fall keeps the baseline, so a stale
-// reading followed by the real one is not counted twice. A reset time moving
-// forward starts a window whose first sample counts in full; one moving backward
-// is dropped. The very first sample adds nothing: its percentage was used before
-// gx saw it.
+// credited to the later sample's day. A fall adds no burn and lowers the
+// baseline: a reading gx takes itself is the real state, even when lower. A
+// reset time moving forward starts a window whose first sample counts in full;
+// one moving backward is dropped. The very first sample adds nothing: its
+// percentage was used before gx saw it.
 func newLimitBurnSeries(samples []wire.LimitSample) limitBurnSeries {
 	s := limitBurnSeries{burn: map[string]float64{}, resets: map[string]bool{}}
 	var prev wire.LimitSample
@@ -51,6 +51,8 @@ func newLimitBurnSeries(samples []wire.LimitSample) limitBurnSeries {
 			prev = cur
 		case cur.UsedPercentage > prev.UsedPercentage:
 			s.burn[day] += cur.UsedPercentage - prev.UsedPercentage
+			prev = cur
+		case cur.UsedPercentage < prev.UsedPercentage:
 			prev = cur
 		}
 	}

@@ -63,6 +63,80 @@ func TestLimitsStoreMergeBranches(t *testing.T) {
 	}
 }
 
+func TestLimitsStoreApplyTimed(t *testing.T) {
+	const now = 1000
+	tests := []struct {
+		name    string
+		stored  *wire.LimitWindow
+		in      *wire.LimitWindow
+		outcome wire.LimitOutcome
+		prev    int64
+	}{
+		{"no stored", nil, lw(10, 2000, 0), wire.LimitNew, 0},
+		{"same reset lower", lw(97, 2000, 500), lw(5, 2000, 0), wire.LimitChanged, 500},
+		{"earlier reset", lw(30, 2000, 500), lw(90, 1500, 0), wire.LimitChanged, 500},
+		{"later reset", lw(30, 2000, 500), lw(30, 3000, 0), wire.LimitChanged, 500},
+		{"same whole number", lw(10.2, 2000, 500), lw(10.4, 2000, 0), wire.LimitConfirmed, 500},
+		{"unchanged", lw(10, 2000, 500), lw(10, 2000, 0), wire.LimitConfirmed, 500},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := openLimitsStore(dir)
+			s.state.FiveHour = tc.stored
+
+			res, err := s.applyTimed(wire.LimitsReport{FiveHour: tc.in}, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := wire.LimitResult{Outcome: tc.outcome, PrevReceivedAt: tc.prev}
+			if res.FiveHour == nil || *res.FiveHour != want {
+				t.Errorf("result = %+v, want %+v", res.FiveHour, want)
+			}
+			if res.SevenDay != nil {
+				t.Errorf("seven day result = %+v, want nil", res.SevenDay)
+			}
+			stored := win(tc.in.UsedPercentage, tc.in.ResetsAt, now)
+			if got := openLimitsStore(dir).read().FiveHour; got == nil || *got != stored {
+				t.Errorf("reopened window = %+v, want %+v", got, stored)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name   string
+		report wire.LimitsReport
+	}{
+		{"a missing window is cleared", five(10, 2000)},
+		{"an empty report clears both", wire.LimitsReport{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			s := openLimitsStore(dir)
+			seed := wire.LimitsReport{FiveHour: lw(10, 2000, 0), SevenDay: lw(20, 9000, 0)}
+			if _, err := s.applyTimed(seed, 500); err != nil {
+				t.Fatal(err)
+			}
+
+			res, err := s.applyTimed(tc.report, now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cleared := wire.LimitResult{Outcome: wire.LimitChanged, PrevReceivedAt: 500}
+			if res.SevenDay == nil || *res.SevenDay != cleared {
+				t.Errorf("seven day result = %+v, want %+v", res.SevenDay, cleared)
+			}
+			got := openLimitsStore(dir).read()
+			if got.SevenDay != nil {
+				t.Errorf("seven day = %+v, want cleared", got.SevenDay)
+			}
+			if (got.FiveHour == nil) != (tc.report.FiveHour == nil) {
+				t.Errorf("five hour = %+v, report %+v", got.FiveHour, tc.report.FiveHour)
+			}
+		})
+	}
+}
+
 func TestLimitsStoreWindowsMergeIndependently(t *testing.T) {
 	s := openLimitsStore(t.TempDir())
 	s.state = wire.LimitsReport{FiveHour: lw(50, 2000, 500), SevenDay: lw(10, 9000, 500)}

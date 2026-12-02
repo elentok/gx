@@ -3,6 +3,7 @@ package limits
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -86,34 +87,73 @@ func (h *limitHistory) Latest(id string) (wire.LimitSample, bool) {
 func (h *limitHistory) record(id string, w wire.LimitWindow, now int64) (saved bool, err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	next := h.state.clone()
+	if !next.note(id, w, now) {
+		h.state = next
+		return false, nil
+	}
+	if err := h.save(next); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// clone copies the maps. The sample slices are shared: note never writes into one.
+func (s limitHistoryState) clone() limitHistoryState {
+	return limitHistoryState{Samples: maps.Clone(s.Samples), Latest: maps.Clone(s.Latest)}
+}
+
+// note makes the reading the limit's latest and appends a sample when record's
+// rule asks for one, which it reports.
+func (s limitHistoryState) note(id string, w wire.LimitWindow, now int64) bool {
 	sample := wire.LimitSample{LimitID: id, UsedPercentage: w.UsedPercentage, ResetsAt: w.ResetsAt, ReceivedAt: now}
-	samples := h.state.Samples[id]
+	s.Latest[id] = sample
+	samples := s.Samples[id]
 	if n := len(samples); n > 0 {
 		last := samples[n-1]
 		unchanged := last.UsedPercentage == sample.UsedPercentage && last.ResetsAt == sample.ResetsAt
 		if unchanged && now-last.ReceivedAt < limitConfirmEverySeconds {
-			h.state.Latest[id] = sample
-			return false, nil
+			return false
 		}
 	}
-	next := limitHistoryState{Samples: map[string][]wire.LimitSample{}, Latest: map[string]wire.LimitSample{}}
-	for k, v := range h.state.Samples {
-		next.Samples[k] = v
-	}
-	for k, v := range h.state.Latest {
-		next.Latest[k] = v
-	}
-	next.Samples[id] = append(samples[:len(samples):len(samples)], sample)
-	next.Latest[id] = sample
+	s.Samples[id] = append(samples[:len(samples):len(samples)], sample)
+	return true
+}
+
+// save writes next and only then makes it the state; the caller holds mu.
+func (h *limitHistory) save(next limitHistoryState) error {
 	data, err := json.Marshal(next)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if err := fsutil.WriteFilePrivateAtomic(h.path, data); err != nil {
-		return false, err
+		return err
 	}
 	h.state = next
-	return true, nil
+	return nil
+}
+
+// recordTimed stores a reading gx took itself of one provider's two limits. A
+// window the report lacks loses its latest reading and keeps its samples. It
+// saves on every call, since a latest reading may be the stored window itself.
+func (h *limitHistory) recordTimed(fiveID, weeklyID string, report wire.LimitsReport, now int64) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	next := h.state.clone()
+	for _, c := range []struct {
+		id string
+		in *wire.LimitWindow
+	}{
+		{fiveID, report.FiveHour},
+		{weeklyID, report.SevenDay},
+	} {
+		if c.in == nil {
+			delete(next.Latest, c.id)
+			continue
+		}
+		next.note(c.id, *c.in, now)
+	}
+	return h.save(next)
 }
 
 // newerCodexReading reports whether a reading seen at seen is newer than the

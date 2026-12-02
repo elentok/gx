@@ -54,10 +54,18 @@ func TestLimitBurnDays(t *testing.T) {
 			want: map[string]float64{"2026-10-04": 5, "2026-10-05": 15},
 		},
 		{
-			name: "a fall is ignored and does not lower the baseline",
+			name: "a fall lowers the baseline",
 			samples: []wire.LimitSample{
 				ls(40, r1, 2026, 10, 5, 8, 0), ls(30, r1, 2026, 10, 5, 9, 0),
 				ls(45, r1, 2026, 10, 5, 10, 0),
+			},
+			want: map[string]float64{"2026-10-05": 15},
+		},
+		{
+			name: "a lower reading adds no burn",
+			samples: []wire.LimitSample{
+				ls(40, r1, 2026, 10, 5, 8, 0), ls(30, r1, 2026, 10, 5, 9, 0),
+				ls(30, r1, 2026, 10, 5, 10, 0), ls(35, r1, 2026, 10, 5, 11, 0),
 			},
 			want: map[string]float64{"2026-10-05": 5},
 		},
@@ -242,6 +250,11 @@ func TestLimitBurnChip(t *testing.T) {
 			name:    "no burn today yet is 0, still shown",
 			samples: []wire.LimitSample{ls(5, r, 2026, 10, 5, 8, 0), ls(9, r, 2026, 10, 6, 9, 0)},
 			want:    wire.LimitBurnChip{Today: 0, Yesterday: 4, Direction: wire.LimitChipDown},
+		},
+		{
+			name:    "a fall burns nothing and the rise after it counts",
+			samples: []wire.LimitSample{ls(40, r, 2026, 10, 5, 8, 0), ls(30, r, 2026, 10, 6, 9, 0), ls(35, r, 2026, 10, 7, 9, 0)},
+			want:    wire.LimitBurnChip{Today: 5, Yesterday: 0, Direction: wire.LimitChipUp},
 		},
 	}
 	for _, tc := range cases {

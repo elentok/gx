@@ -83,15 +83,61 @@ func (s *limitsStore) apply(report wire.LimitsReport, now int64) (wire.LimitsApp
 	if !touched {
 		return res, nil
 	}
+	return res, s.save(next)
+}
+
+// applyTimed stores a reading gx took itself at at. Unlike apply, it is the
+// real state: the stored windows become exactly the report's, even when lower or
+// absent, and every call saves. A cleared window reports LimitChanged.
+func (s *limitsStore) applyTimed(report wire.LimitsReport, at int64) (wire.LimitsApplyResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	next := copyLimits(report)
+	var res wire.LimitsApplyResult
+	for _, c := range []struct {
+		stored, in *wire.LimitWindow
+		into       **wire.LimitResult
+	}{
+		{s.state.FiveHour, next.FiveHour, &res.FiveHour},
+		{s.state.SevenDay, next.SevenDay, &res.SevenDay},
+	} {
+		if c.in != nil {
+			c.in.ReceivedAt = at
+		}
+		*c.into = timedResult(c.stored, c.in)
+	}
+	if err := s.save(next); err != nil {
+		return wire.LimitsApplyResult{}, err
+	}
+	return res, nil
+}
+
+// timedResult is what replacing stored with in did; nil when both are empty.
+func timedResult(stored, in *wire.LimitWindow) *wire.LimitResult {
+	switch {
+	case stored == nil && in == nil:
+		return nil
+	case stored == nil:
+		return &wire.LimitResult{Outcome: wire.LimitNew}
+	}
+	outcome := wire.LimitChanged
+	if in != nil && in.ResetsAt == stored.ResetsAt && math.Round(in.UsedPercentage) == math.Round(stored.UsedPercentage) {
+		outcome = wire.LimitConfirmed
+	}
+	return &wire.LimitResult{Outcome: outcome, PrevReceivedAt: stored.ReceivedAt}
+}
+
+// save writes next and only then makes it the state; the caller holds mu.
+func (s *limitsStore) save(next wire.LimitsReport) error {
 	data, err := json.Marshal(next)
 	if err != nil {
-		return res, err
+		return err
 	}
 	if err := fsutil.WriteFilePrivateAtomic(s.path, data); err != nil {
-		return res, err
+		return err
 	}
 	s.state = next
-	return res, nil
+	return nil
 }
 
 // mergeLimitWindow applies the order-safe rule to one window.
