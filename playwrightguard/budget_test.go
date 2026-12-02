@@ -194,7 +194,10 @@ import (
 //
 // Limits reading windows (+1): a reading that carries fewer windows must clear the stored rows through the
 // server, which a component test cannot see.
-const maxFlows = 203
+//
+// Codex v1 refusal (+1): the refusal round trip, the settings write and the relaunch together cross the
+// browser, the server and the fake Codex; vitest pins the picker alone and cannot see them together.
+const maxFlows = 204
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

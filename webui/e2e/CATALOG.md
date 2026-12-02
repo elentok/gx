@@ -969,6 +969,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **119. Codex approval card** (the ticket page offers only "Show screen"; `gx server agents answer` allows and
   denies), then a web answer to a plain chat's one-question card.
 
+### `codex-v1.e2e.ts`
+
+- **240. Codex v1 model refusal**
+  - (scenario `codex-v1`, 1280 px): "Restore" on the exited Design on the v1 model opens "Pick another model" with an
+    alert naming it, and "Use model" with another one resumes it;
+  - "Start design session" on the ready map does the same and starts no session before the pick;
+  - on the live Design the footer's "Switch to Codex GPT-5.6-Codex" opens "Switch model" with the alert, the same pick
+    there is refused again with the old model kept, and another model switches it.
+
 ## Layout and navigation (`jump`, `phone`, `modes`, `menu`)
 
 - **`jump.e2e.ts` 22. Epics button count, then the phone layout:**
