@@ -32,6 +32,16 @@ const (
 	ReasonSessionNoCard = "no-card"
 	// ReasonSessionBadName is ops.ReasonBadName, so the public contract has one value.
 	ReasonSessionBadName = "bad-name"
+	// ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
+	// v1 multi-agent model: gx would read its writers' state wrong. The result
+	// names the Role and the Model.
+	ReasonSessionCodexV1 = "codex-v1-model"
+)
+
+// SessionResult.Role of a ReasonSessionCodexV1 refusal.
+const (
+	CodexRoleWorker = "worker"
+	CodexRoleDesign = "design"
 )
 
 // SessionSwitchRequest is the body of POST /v1/sessions/switch. State is the web

@@ -2632,9 +2632,21 @@ export const ReasonSessionNoCard = "no-card";
  */
 export const ReasonSessionBadName = "bad-name";
 /**
+ * ReasonSessionCodexV1 refuses a Codex Design whose writer or own model is a
+ * v1 multi-agent model: gx would read its writers' state wrong. The result
+ * names the Role and the Model.
+ */
+export const ReasonSessionCodexV1 = "codex-v1-model";
+/**
  * Refusal reasons of the interactive-session writes.
  */
-export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName;
+export type ReasonSession = typeof ReasonSessionBadRequest | typeof ReasonSessionUnknownHarness | typeof ReasonSessionHarnessMissing | typeof ReasonSessionUnknown | typeof ReasonSessionLive | typeof ReasonSessionNotLive | typeof ReasonSessionNotIdle | typeof ReasonSessionNoAction | typeof ReasonSessionDirGone | typeof ReasonSessionNoResume | typeof ReasonSessionNotDesign | typeof ReasonSessionNameTaken | typeof ReasonSessionQueue | typeof ReasonSessionNotPlain | typeof ReasonSessionNotDeliveryCard | typeof ReasonSessionNoCard | typeof ReasonSessionBadName | typeof ReasonSessionCodexV1;
+export const CodexRoleWorker = "worker";
+export const CodexRoleDesign = "design";
+/**
+ * SessionResult.Role of a ReasonSessionCodexV1 refusal.
+ */
+export type CodexRole = typeof CodexRoleWorker | typeof CodexRoleDesign;
 /**
  * SessionSwitchRequest is the body of POST /v1/sessions/switch. State is the web
  * token of SessionRequest. gx checks neither Model nor Effort: the harness
@@ -3741,6 +3753,12 @@ export interface SessionResult {
    */
   epic_created?: boolean;
   start_error?: string;
+  /**
+   * Role and Model name what ReasonSessionCodexV1 refused: the role is
+   * CodexRoleWorker or CodexRoleDesign.
+   */
+  role?: string;
+  model?: string;
   /**
    * Rows is the settled screen of a keys request that set Settle.
    */

@@ -361,6 +361,10 @@ type SessionResult struct {
 	// epic but whose session did not start: the Design exists, Refused is false.
 	EpicCreated bool   `json:"epic_created,omitempty"`
 	StartError  string `json:"start_error,omitempty"`
+	// Role and Model name what ReasonSessionCodexV1 refused: the role is
+	// CodexRoleWorker or CodexRoleDesign.
+	Role  string `json:"role,omitempty"`
+	Model string `json:"model,omitempty"`
 	// Rows is the settled screen of a keys request that set Settle.
 	Rows []string `json:"rows,omitempty"`
 }
