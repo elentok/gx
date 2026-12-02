@@ -123,3 +123,16 @@ func TestIterationLabel_LongEpicName_StaysDistinctAcrossEpics(t *testing.T) {
 		t.Fatalf("IterationLabel(alpha, 01) = IterationLabel(beta, 01) = %q, want distinct labels", labelA)
 	}
 }
+
+// A mid-flight split keeps the same Number across every letter (04 ->
+// 04a/04b), so IterationLabel/IterationBranch must key off Identifier, not
+// Number, or lettered siblings would collide on the same worktree/branch.
+func TestIterLabelIterBranch_DistinctForLetteredSiblingsSharingNumber(t *testing.T) {
+	t.Parallel()
+	if IterationLabel("epic", "04a") == IterationLabel("epic", "04b") {
+		t.Errorf("IterationLabel(04a) == IterationLabel(04b) = %q, want distinct labels", IterationLabel("epic", "04a"))
+	}
+	if IterationBranch("epic", "04a") == IterationBranch("epic", "04b") {
+		t.Errorf("IterationBranch(04a) == IterationBranch(04b) = %q, want distinct branches", IterationBranch("epic", "04a"))
+	}
+}

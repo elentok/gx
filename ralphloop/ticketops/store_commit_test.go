@@ -1,7 +1,6 @@
-package ralphloop
+package ticketops_test
 
 import (
-	"github.com/elentok/gx/ralphloop/ticketops"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/storecommit"
 )
 

@@ -7,6 +7,7 @@ import (
 	"github.com/elentok/gx/ralphloop/supervise"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/elentok/gx/claudeauth"
@@ -48,6 +49,25 @@ var mergeDeferRetryInterval = 2 * time.Second
 
 // errMergeDeferred means a merge must wait: a human's conflict is pending.
 var errMergeDeferred = errors.New("merge deferred")
+
+// loginHeldMergeLocks holds the merge lock dirs whose holder is in a Login
+// hold. In memory is enough: only a run of this process holds for the login,
+// and it releases its lock when it ends.
+var loginHeldMergeLocks sync.Map
+
+// markLoginHeldMergeLock is next, also recording the hold against lockDir.
+func markLoginHeldMergeLock(lockDir string, next func(*claudeauth.LoginHold)) func(*claudeauth.LoginHold) {
+	return func(hold *claudeauth.LoginHold) {
+		if hold != nil {
+			loginHeldMergeLocks.Store(lockDir, true)
+		} else {
+			loginHeldMergeLocks.Delete(lockDir)
+		}
+		if next != nil {
+			next(hold)
+		}
+	}
+}
 
 // mergeLockDirFor is where an epic's merge lock and marker live, under d's lock
 // state dir.
@@ -173,6 +193,10 @@ func mergeOne(d deps.Deps, lp mergeQueueParams, job mergeJob) outcome {
 		return outcome{ticket: job.ticket, err: fmt.Errorf("taking merge lock: %w", err)}
 	}
 	defer merge.ReleaseMergeLock(lockDir)
+	// Deferred after the release, so it runs before it and cannot drop the next
+	// holder's mark.
+	defer loginHeldMergeLocks.Delete(lockDir)
+	p.onLoginHold = markLoginHeldMergeLock(lockDir, p.onLoginHold)
 
 	mergedSHA, err := mergeCherryPick(d, p, job.base, job.branch, job.sessionID, job.pane)
 	if err != nil {

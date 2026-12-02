@@ -1,0 +1,144 @@
+package ralphloop
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/ralphloop/internal/fakes"
+	"github.com/elentok/gx/ralphloop/merge"
+	"github.com/elentok/gx/ralphloop/worktree"
+	"github.com/elentok/gx/tickets"
+)
+
+// loggedOutLogin is a Claude login that is logged out until release.
+type loggedOutLogin struct {
+	released, stopped chan struct{}
+	reported          chan struct{}
+}
+
+func (l loggedOutLogin) ReportAgentError(claudeauth.AgentError) bool {
+	select {
+	case l.reported <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l loggedOutLogin) Snapshot() claudeauth.Snapshot {
+	select {
+	case <-l.released:
+		return claudeauth.Snapshot{Releases: 1}
+	default:
+		return claudeauth.Snapshot{State: claudeauth.StateLoggedOut, Blocking: true}
+	}
+}
+
+func (l loggedOutLogin) Changed() <-chan struct{} { return l.released }
+func (l loggedOutLogin) Done() <-chan struct{}    { return l.stopped }
+
+func TestMergeBuilt_LoginHoldOfTheLockHolderDoesNotUseUpTheDeferCap(t *testing.T) {
+	t.Parallel()
+	const holdWait = 10 * time.Second
+	capRetries := int(mergeDeferCap / mergeDeferRetryInterval)
+
+	// The holder's conflict resolver stops on a login error under the lock.
+	holder, hp, hbuilt, ticketPath := serverMergeFixture(t)
+	picked := false
+	holder.CherryPickRange = func(string, string, string) error { picked = true; return &fakeConflictErr{} }
+	holder.CherryPickInProgress = func(string) (bool, error) { return picked, nil }
+	// One report only: the turn that "continue" starts ends without an error.
+	login := loggedOutLogin{released: make(chan struct{}), stopped: make(chan struct{}), reported: make(chan struct{}, 1)}
+	holder.ClaudeLogin, holder.GuardPoll, holder.Now = login, time.Millisecond, time.Now
+	holder.Runner.(fakes.RecordingRunner).SetTurnError(worktree.ConflictLabel("01a"),
+		claudeauth.NewAgentError("t.jsonl", "line-1", "authentication_failed", "", 401, time.Time{}))
+	held := make(chan struct{}, 1)
+	hp.onLoginHold = func(h *claudeauth.LoginHold) {
+		if h != nil {
+			held <- struct{}{}
+		}
+	}
+	var holderErr error
+	holderDone := make(chan struct{})
+	go func() {
+		defer close(holderDone)
+		holderErr = mergeBuilt(holder, hp, hbuilt)
+	}()
+	t.Cleanup(func() {
+		close(login.stopped)
+		<-holderDone
+	})
+	select {
+	case <-held:
+	case <-holderDone:
+		t.Fatalf("holder ended without a Login hold: %v", holderErr)
+	case <-time.After(holdWait):
+		t.Fatal("no Login hold")
+	}
+
+	waiterPath := filepath.Join(filepath.Dir(ticketPath), "02-b.md")
+	if err := os.WriteFile(waiterPath, []byte("---\nid: \"02\"\nstatus: claimed\ntype: implement\n---\n# B\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	epics, err := tickets.Load(hp.ScratchDir)
+	if err != nil {
+		t.Fatalf("tickets.Load: %v", err)
+	}
+	wp := hp
+	wp.onLoginHold = nil
+	for _, tk := range epics[0].Tickets {
+		if tk.Identifier == "02" {
+			wp.Ticket = tk
+		}
+	}
+	wbuilt := &builtAwaitingMergeError{job: mergeJob{
+		ticket: wp.Ticket, base: "base", branch: worktree.IterationBranch("epic", "02"), path: worktree.IterationWorktreePath("/fake/worktrees", "epic", "02"),
+	}}
+	waiter, _, _ := fakes.FakeDeps()
+	retries := 0
+	waiter.Sleep = func(time.Duration) {
+		retries++
+		if retries != capRetries+1 {
+			return
+		}
+		close(login.released)
+		select {
+		case <-holderDone:
+		case <-time.After(holdWait):
+			t.Error("holder did not finish after the release")
+		}
+	}
+
+	if err := mergeBuilt(waiter, wp, wbuilt); err != nil {
+		t.Fatalf("waiter mergeBuilt() after %d retries error = %v", retries, err)
+	}
+	if retries != capRetries+1 {
+		t.Errorf("retries = %d, want %d", retries, capRetries+1)
+	}
+}
+
+func TestMergeBuilt_HeldMergeLockWithoutALoginHoldUsesUpTheDeferCap(t *testing.T) {
+	t.Parallel()
+	d, p, built, _ := serverMergeFixture(t)
+	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := merge.AcquireMergeLockFor(lockDir, "epic", "99"); err != nil {
+		t.Fatal(err)
+	}
+	retries := 0
+	d.Sleep = func(time.Duration) { retries++ }
+
+	err = mergeBuilt(d, p, built)
+
+	if err == nil || err.Error() != "merge deferred: merge lock held" {
+		t.Errorf("mergeBuilt() error = %v, want the deferred merge", err)
+	}
+	if want := int(mergeDeferCap / mergeDeferRetryInterval); retries != want {
+		t.Errorf("retries = %d, want %d", retries, want)
+	}
+}

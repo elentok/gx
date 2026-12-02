@@ -314,6 +314,7 @@ func runnerName(d deps.Deps) string {
 // mergeDeferCap bounds how long mergeBuilt waits out a held merge lock before it
 // gives up and lets the caller pause the ticket. It outlasts a whole conflict
 // resolution (conflictResolutionTimeoutMs) by the lock holder, plus its own.
+// Time the holder spends in a Login hold does not count: a hold has no limit.
 const mergeDeferCap = 2*conflictResolutionTimeoutMs*time.Millisecond + 10*time.Minute
 
 // WaitIterationFinished blocks until the agent in session s has really
@@ -666,12 +667,17 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 	// A held merge lock is routine (another merging, a person's conflict
 	// resolution), so retry instead of failing the finish.
 	logged := false
-	for waited := time.Duration(0); r.mergeDeferred && waited < mergeDeferCap; waited += mergeDeferRetryInterval {
+	// A failure here has already failed the mergeOne above.
+	lockDir, _ := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
+	for waited := time.Duration(0); r.mergeDeferred && waited < mergeDeferCap; {
 		if !logged {
 			logged = true
 			logMergeDeferred(d, p)
 		}
 		d.Sleep(mergeDeferRetryInterval)
+		if _, held := loginHeldMergeLocks.Load(lockDir); !held {
+			waited += mergeDeferRetryInterval
+		}
 		r = mergeOne(d, lp, built.job)
 	}
 	switch {

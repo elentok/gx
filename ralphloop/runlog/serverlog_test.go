@@ -1,4 +1,4 @@
-package ralphloop
+package runlog_test
 
 import (
 	"testing"
