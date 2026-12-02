@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/testutil/agentfake"
+	"github.com/elentok/gx/testutil/agentfake/judgeplay"
 )
 
 // CodexIDEnv, when not empty, is the session id a fresh fake launch takes
@@ -114,6 +115,8 @@ type codexOptions struct {
 	model, effort string
 	// prompt is the positional argument; empty when the launch gave none.
 	prompt string
+	// judge is the gx_judge server of the launch, nil outside a Judge's.
+	judge *judgeplay.Server
 }
 
 // parseCodexArgs accepts exactly the launch flags the Codex harness passes and
@@ -143,6 +146,11 @@ func parseCodexArgs(args []string) (codexOptions, error) {
 		key, value, _ := strings.Cut(setting, "=")
 		if key == "model_reasoning_effort" {
 			opts.effort = strings.Trim(value, `"`)
+		}
+		if key == judgeServerKey {
+			var err error
+			opts.judge, err = parseJudgeServer(value)
+			return err
 		}
 		event, isHook := strings.CutPrefix(key, "hooks.")
 		if !isHook {
@@ -269,6 +277,7 @@ func runCodex() (int, error) {
 		model:   opts.model,
 		effort:  opts.effort,
 		row:     row,
+		judge:   opts.judge,
 
 		argPrompt: opts.prompt,
 	}
@@ -287,6 +296,8 @@ type codexFake struct {
 	model, effort string
 	row           agentfake.ProbeModel
 	modelErrored  bool
+	// judge is the gx_judge server of a Judge's launch, nil for any other.
+	judge *judgeplay.Server
 	// contextTokens, when set by an ActionUsage, is the last_token_usage input
 	// each finished turn reports instead of the per-turn default.
 	contextTokens int

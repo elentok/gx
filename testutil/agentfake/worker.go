@@ -1,6 +1,7 @@
 package agentfake
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -315,6 +316,23 @@ func WorkTicket(cfg WorkerConfig, address string) error {
 	}
 	WaitHold(cfg)
 	return finishTicket(cfg, address)
+}
+
+// PlayJudge plays one Judge turn from cfg's script against server and returns
+// the script's behaviour, which an exit one asks the fake to act on.
+func PlayJudge(cfg WorkerConfig, server judgeplay.Server) (string, error) {
+	play, err := judgeplay.Start(context.Background(), *cfg.Judge, server)
+	if err != nil {
+		return "", err
+	}
+	behaviour := play.Behaviour()
+	if behaviour == "" {
+		err = play.Ready()
+		if err == nil {
+			err = play.Work(func() { WaitHold(cfg) })
+		}
+	}
+	return behaviour, errors.Join(err, play.Close())
 }
 
 func WaitHold(cfg WorkerConfig) {

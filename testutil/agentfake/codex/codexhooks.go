@@ -453,6 +453,9 @@ func (c *codexFake) submit(text string) error {
 		// The prompt vanishes: no user record, no turn.
 		return nil
 	}
+	if cfg := c.judgeConfig(); cfg != nil && !c.working {
+		return c.judgeTurn(text, *cfg)
+	}
 	if strings.HasPrefix(text, "$") && codexSkillUnknown(text) {
 		skill, _, _ := strings.Cut(text, " ")
 		fmt.Fprintf(c.out, "\r\n%s '%s'. Type \"/\" for a list of supported commands.\r\n", codexui.UnknownCommandMarker, skill)

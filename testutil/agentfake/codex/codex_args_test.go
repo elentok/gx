@@ -28,6 +28,17 @@ func TestParseCodexArgs_TakesDisableFlagsAndOnePrompt(t *testing.T) {
 	}
 }
 
+func TestParseCodexArgs_ReadsTheJudgeServer(t *testing.T) {
+	server := `{command="/bin/gx",args=["judge-mcp","--judge","p:one-offs/01"],required=true,env={"XDG_DATA_HOME"="/data"}}`
+	opts, err := parseCodexArgs(append(slices.Clone(judgeLaunchArgs), "-c", "mcp_servers.gx_judge="+server, argPrompt))
+	if err != nil || opts.judge == nil {
+		t.Fatalf("judge = %v, err = %v", opts.judge, err)
+	}
+	if got := opts.judge; got.Command != "/bin/gx" || !slices.Equal(got.Args, []string{"judge-mcp", "--judge", "p:one-offs/01"}) || !slices.Equal(got.Env, []string{"XDG_DATA_HOME=/data"}) {
+		t.Errorf("judge server = %+v", got)
+	}
+}
+
 func TestParseCodexArgs_RejectsASecondPrompt(t *testing.T) {
 	_, err := parseCodexArgs(append(slices.Clone(judgeLaunchArgs), argPrompt, "another"))
 	if err == nil || !strings.Contains(err.Error(), `unexpected argument "another"`) {

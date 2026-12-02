@@ -3,9 +3,7 @@ package tuiclaude
 import . "github.com/elentok/gx/testutil/agentfake"
 
 import (
-	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -59,7 +57,7 @@ func judgeTurn(t *tui, text string, cfg WorkerConfig) error {
 	}
 	server := *t.opts.judge
 	go func() {
-		behaviour, err := playJudge(cfg, server)
+		behaviour, err := PlayJudge(cfg, server)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "fakeclaude judge:", err)
 		}
@@ -73,20 +71,4 @@ func judgeTurn(t *tui, text string, cfg WorkerConfig) error {
 		_ = SendControl(t.ctlPath, Control{Action: ActionFinish})
 	}()
 	return nil
-}
-
-// playJudge plays one turn and returns the script's behaviour.
-func playJudge(cfg WorkerConfig, server judgeplay.Server) (string, error) {
-	play, err := judgeplay.Start(context.Background(), *cfg.Judge, server)
-	if err != nil {
-		return "", err
-	}
-	behaviour := play.Behaviour()
-	if behaviour == "" {
-		err = play.Ready()
-		if err == nil {
-			err = play.Work(func() { WaitHold(cfg) })
-		}
-	}
-	return behaviour, errors.Join(err, play.Close())
 }
