@@ -208,6 +208,35 @@ func TestClaudeLoginHoldEndsWithAStoppedSessionAndNoNudge(t *testing.T) {
 	r.assertPrompts(t)
 }
 
+// The conflict resolver's finish timeout is the caller of this: a hold that
+// outlasts it must not time the agent out.
+func TestClaudeLoginHoldTimeDoesNotUseUpTheFinishTimeout(t *testing.T) {
+	t.Parallel()
+	r := newHeldRig(t, "")
+	const timeoutMs = 20
+	p := supervise.LaunchParams{
+		Label: "iter-01", Agent: agent.AgentClaude, Session: agentrunner.Session{Label: "iter-01", ID: "pane-1"},
+		FinishTimeoutMs: timeoutMs,
+		OnLoginHold:     func(h *claudeauth.LoginHold) { r.holds <- h },
+	}
+	r.run = func() error { return supervise.WaitForFinish(r.d, p, "sess-1") }
+	r.start()
+	r.waitHeld(t)
+	// Each look comes at least one GuardPoll after the last, so these outlast
+	// the timeout.
+	for range 2 * timeoutMs {
+		receive(t, r.login.waits, "look at the login")
+	}
+	r.login.set(claudeauth.Snapshot{Releases: 1})
+	if h := receive(t, r.holds, "end of the hold"); h != nil {
+		t.Fatalf("hold = %+v, want it ended", h)
+	}
+	if err := receive(t, r.result, "end of the wait"); err != nil {
+		t.Fatalf("WaitForFinish: %v", err)
+	}
+	r.assertPrompts(t, "continue")
+}
+
 func TestClaudeLoginHoldEndsWhenTheServerStops(t *testing.T) {
 	t.Parallel()
 	for _, loop := range []string{"WaitIterationFinished", "WaitForFinish"} {
