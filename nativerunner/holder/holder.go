@@ -414,12 +414,13 @@ func (c *composerSeen) Write(p []byte) (int, error) {
 func (c *composerSeen) seen() bool { return c.flag.Load() }
 
 // ready is the watcher's ready signal, else the Composer seen flag. Neither
-// counts while the session is Blocked.
+// counts while the session is Blocked or the usage limit menu is up.
 func (h *holderServer) ready() harness.ReadySignal {
 	if r := h.watcher.Ready(); r != "" {
 		return r
 	}
-	if h.composer.seen() && h.watcher.Status().State != harness.Blocked {
+	menuOpen := h.pid != nil && h.pid.MenuOpen()
+	if h.composer.seen() && h.watcher.Status().State != harness.Blocked && !menuOpen {
 		return harness.ReadyComposer
 	}
 	return ""

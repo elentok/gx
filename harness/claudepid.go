@@ -121,8 +121,10 @@ type PidWatcher struct {
 	notBefore int64
 	// startup reports a pre-session dialog on screen; nil sees none.
 	startup func() bool
-	now     func() time.Time
-	find    func(projectsDir, conversationID string) ([]string, error)
+	// menu reports claude's usage limit menu on screen; nil sees none.
+	menu func() bool
+	now  func() time.Time
+	find func(projectsDir, conversationID string) ([]string, error)
 	// parents maps each running pid to its parent pid.
 	parents func() (map[int]int, error)
 
@@ -181,6 +183,13 @@ type pidState struct {
 	bgStale bool
 	// askHeld is a gx hook holding Claude's question dialog for the web.
 	askHeld bool
+	// menu is the usage limit menu on screen under a `dialog open`.
+	menu bool
+}
+
+// DialogOpen reports claude waiting on a dialog of its own, such as a picker.
+func (s PidStatus) DialogOpen() bool {
+	return s.Status == ClaudeWaiting && s.WaitingFor == claudeDialogOpen
 }
 
 // pidStartSlack is how far before the spawn claude's startedAt may fall and
@@ -239,8 +248,12 @@ func (w *PidWatcher) poll() {
 	// Before the new status shows, so a new turn never shows the limit its own
 	// prompt ended.
 	limitChanged := w.pollTranscript(f.SessionID)
+	// Read on every poll of an open dialog: claude may draw it after the pid
+	// file write, and a watch stream recomputes only on an announced change.
+	menu := s.DialogOpen() && w.menu != nil && w.menu()
 	w.mu.Lock()
-	changed := !w.live.seen || s != w.live.last || f.SessionID != w.live.conversationID
+	changed := !w.live.seen || s != w.live.last || f.SessionID != w.live.conversationID || menu != w.live.menu
+	w.live.menu = menu
 	// last starts as ClaudeStarting. The move from starting to idle is
 	// claude's startup, not a turn: a real claude writes no status or idle
 	// at launch and busy only after a prompt (docs/research/test-launch-baseline.md,
@@ -544,17 +557,24 @@ func (w *PidWatcher) state() pidState {
 // limit in its transcript, over a pre-session dialog on screen. The rate limit
 // still covers their Idle and Working, but not Blocked: claude ends the limited
 // turn as any other, so only the transcript ends the hold. An open picker in
-// the pid file beats the report.
+// the pid file beats the report. The usage limit menu is a rate limit, not a
+// Blocked picker.
 func (w *PidWatcher) Status() Status {
 	st := w.state()
 	if st.askHeld {
 		return Status{State: Blocked, Blocked: BlockedQuestion}
 	}
+	if st.menu {
+		var message string
+		if st.rateLimit != nil {
+			message = st.rateLimit.Message
+		}
+		return Status{State: RateLimited, Message: message}
+	}
 	s, ok := programStatus(st.program)
 	// OSC done ends the turn but can't say a background shell outlives it;
 	// only the pid file's shell state does.
-	pickerOpen := st.last.Status == ClaudeWaiting && st.last.WaitingFor == claudeDialogOpen
-	if !ok || pickerOpen || (st.program.State == "done" && st.seen && st.last.Status == ClaudeShell) {
+	if !ok || st.last.DialogOpen() || (st.program.State == "done" && st.seen && st.last.Status == ClaudeShell) {
 		s = pidFileStatus(st)
 	}
 	if s.Background && st.bgStale {
@@ -621,7 +641,7 @@ func (w *PidWatcher) Program(r ProgramReport) {
 // Ready is the earlier of the pid file's idle and an OSC 7501 idle or done
 // report, each stamped when seen. The screen never counts.
 func (w *PidWatcher) Ready() ReadySignal {
-	if w.Status().State == Blocked {
+	if w.Status().State == Blocked || w.MenuOpen() {
 		return ""
 	}
 	w.mu.Lock()
@@ -648,12 +668,16 @@ func (w *PidWatcher) ProgramState() string {
 	return st.program.State
 }
 
+// MenuOpen reports the usage limit menu on screen.
+func (w *PidWatcher) MenuOpen() bool { return w.state().menu }
+
 // RateLimitMessage is the message of the transcript's rate limit and its
-// line's timestamp. limited is false when there is none.
+// line's timestamp. The usage limit menu alone is limited with neither.
+// limited is false when there is no limit.
 func (w *PidWatcher) RateLimitMessage() (message string, at time.Time, limited bool) {
 	st := w.state()
 	if st.rateLimit == nil {
-		return "", time.Time{}, false
+		return "", time.Time{}, st.menu
 	}
 	return st.rateLimit.Message, st.rateLimit.Timestamp, true
 }

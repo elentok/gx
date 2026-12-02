@@ -125,6 +125,8 @@ type PidStatusWatcher interface {
 	// the message's reset clock is relative to. limited is false when there is
 	// none.
 	RateLimitMessage() (message string, at time.Time, limited bool)
+	// MenuOpen reports a usage limit menu on screen, which takes no prompt.
+	MenuOpen() bool
 	// Hold freezes what PidState and Status report until Release.
 	Hold()
 	Release()
