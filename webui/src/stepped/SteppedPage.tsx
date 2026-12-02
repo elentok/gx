@@ -59,6 +59,8 @@ export interface SteppedPageProps {
   startLabel: string
   startFailure?: string
   startRefused?: SessionResult
+  /** The shown session is over but the flow can go on: the header offers Continue. */
+  resumable?: boolean
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
   working: (session?: SessionInfo) => { step?: string; title?: string }
   // Optional parts, each rendered only when given.
@@ -74,7 +76,7 @@ export interface SteppedPageProps {
   designMenu: DesignMenu
 }
 
-// The right of the title row, left of the menu: the failed-start message and the first Start button.
+// The right of the title row, left of the menu: the failed-start message and the Start or Continue button.
 function SessionStrip({
   address,
   session,
@@ -82,9 +84,10 @@ function SessionStrip({
   startFailure,
   startRefused,
   startLabel,
+  resumable,
 }: Pick<
   SteppedPageProps,
-  "address" | "actions" | "startFailure" | "startRefused" | "startLabel"
+  "address" | "actions" | "startFailure" | "startRefused" | "startLabel" | "resumable"
 > & {
   session?: SessionInfo
 }) {
@@ -93,11 +96,11 @@ function SessionStrip({
   return (
     <Box display="flex" alignItems="center" justifyContent="flex-end" gap="3">
       <Failure>{reason ?? ""}</Failure>
-      {!session && (
+      {(!session || resumable) && (
         <StartDesignButton
           address={address}
           open={actions.open}
-          label={startLabel}
+          label={resumable ? "Continue" : startLabel}
           refused={startRefused}
         />
       )}
@@ -120,6 +123,7 @@ export function SteppedPage({
   startLabel,
   startFailure,
   startRefused,
+  resumable,
   working,
   subtitleSuffix,
   chatTop,
@@ -163,6 +167,7 @@ export function SteppedPage({
       startFailure={startFailure}
       startRefused={startRefused}
       startLabel={startLabel}
+      resumable={resumable}
     />
   )
   const chatty = hasChat(session?.harness)

@@ -470,6 +470,32 @@ test("a Design with no map yet and no session still offers Start design session"
 
 const progress = async () => within(await screen.findByRole("region", { name: "Progress" }))
 
+const exited = session("a", { status: { state: "exited" }, auto_advance: false })
+const continueButton = () => screen.queryByRole("button", { name: "Continue" })
+
+test("once the session ends at Create tickets, Continue resumes the Design", async () => {
+  const openDesign = vi.fn(async () => ({}))
+  const router = render(
+    [map("a")],
+    [session("a", { auto_advance: false })],
+    "/d/gx:a",
+    detailOf({ steps: stepsAt(5) }),
+    { openDesign },
+  )
+  await progress()
+  expect(continueButton()).toBeNull()
+  router.setSessions([exited])
+  expect(continueButton()).not.toBeNull()
+  fireEvent.click(continueButton()!)
+  await waitFor(() => expect(openDesign).toHaveBeenCalledWith({ epic: "gx:a" }))
+})
+
+test("a stopped session at another step offers no Continue", async () => {
+  render([map("a")], [exited], "/d/gx:a", detailOf({ steps: stepsAt(4) }))
+  await progress()
+  expect(continueButton()).toBeNull()
+})
+
 test("Progress shows the eight steps with their marks and the server's labels", async () => {
   render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(2) }))
   const p = await progress()

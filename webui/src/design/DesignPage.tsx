@@ -107,6 +107,7 @@ function DesignBody({
       startLabel="Start design session"
       startFailure={startFailure}
       startRefused={startRefused}
+      resumable={!live.length && !!current && model?.current?.step === "create-tickets"}
       working={(session) => {
         // The busy row follows what the agent reported; Progress and Continue keep following the map.
         const running =
