@@ -43,7 +43,7 @@ var requiredFiles = []string{
 	"gx-to-tickets/SKILL.md",
 	"gx-to-tickets/LICENSE",
 	"gx-to-tickets/README.md",
-	"gx-to-tickets/premises.md",
+	"gx-to-tickets/writer.md",
 	"gx-to-tickets/prefactor-tickets.md",
 	"gx-to-tickets/wide-refactors.md",
 	"gx-to-tickets/quiz-format.md",
@@ -936,7 +936,7 @@ func TestInvestigateHasNoNudgeGrant(t *testing.T) {
 	}
 }
 
-// representativeTicket exercises the exact shape gx-to-tickets/SKILL.md's
+// representativeTicket exercises the exact shape gx-to-tickets/writer.md's
 // <ticket-template> produces, including an explicit "none" seam with
 // rationale (the acceptance criterion for tickets that need no automated
 // seam) — checked against gx's real ticket validator, not a hand-rolled

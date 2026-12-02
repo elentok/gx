@@ -5,7 +5,7 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
 - **Title**: short descriptive name
 - **Blocked by**: which other tickets (if any) must complete first
 - **What it delivers**: the end-to-end behaviour this ticket makes work
-- **Test seams**: the seams from step 4
+- **Test seams**: the ticket's planned seams
 - **Estimated context window**: the token estimate behind step 3's split decision — always shown,
   not just when a ticket is borderline, so the user can judge granularity against the same number
   that drove the split

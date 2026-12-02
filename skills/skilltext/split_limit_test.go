@@ -86,22 +86,22 @@ func TestGxDesignStep7PassesNoQuizRule(t *testing.T) {
 
 func TestToTicketsDraftWriters(t *testing.T) {
 	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	i := strings.Index(text, "### 4c.")
-	j := strings.Index(text, "### 4d.")
-	k := strings.Index(text, "### 5.")
-	if i < 0 || j < i || k < j {
-		t.Fatal("gx-to-tickets/SKILL.md steps 4c, 4d, 5 not found in order")
+	i := strings.Index(text, "### 4.")
+	j := strings.Index(text, "### 5.")
+	if i < 0 || j < i {
+		t.Fatal("gx-to-tickets/SKILL.md steps 4, 5 not found in order")
 	}
 	if !strings.Contains(text[i:j], "gx tickets draft") {
-		t.Error("step 4c does not point at `gx tickets draft`")
+		t.Error("step 4 does not point at `gx tickets draft`")
 	}
-	if strings.Contains(text[i:j], "with `rg` or `fd`") {
-		t.Error("step 4c still lists a per-claim rg check")
-	}
-	for _, anchor := range []string{"4 or more", "min(3, ticket count)", "never edits slugs or `blocked_by`", "gx agent model worker"} {
+	for _, anchor := range []string{"4 or more", "min(3, ticket count)", "gx agent model worker"} {
 		if got := strings.Count(text, normalizeSpace(anchor)); got != 1 {
 			t.Errorf("gx-to-tickets/SKILL.md has %d copies of %q, want 1", got, anchor)
 		}
+	}
+	writer := normalizeSpace(readFile(t, "gx-to-tickets/writer.md"))
+	if got := strings.Count(writer, "never edits slugs or `blocked_by`"); got != 1 {
+		t.Errorf("gx-to-tickets/writer.md has %d copies of the slugs rule, want 1", got)
 	}
 	const rule = "no separate explore or draft subagent"
 	step2 := text[strings.Index(text, "### 2."):strings.Index(text, "### 3.")]
@@ -151,11 +151,11 @@ func TestToTicketsDryRunAndWriterLines(t *testing.T) {
 }
 
 func TestToTicketsSeamReach(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	text := normalizeSpace(readFile(t, "gx-to-tickets/writer.md"))
 	i := strings.Index(text, "**Seam reach**")
 	j := strings.Index(text, "**Literal commands**")
 	if i < 0 || j < i {
-		t.Fatal("gx-to-tickets/SKILL.md has no **Seam reach** rule before **Literal commands**")
+		t.Fatal("gx-to-tickets/writer.md has no **Seam reach** rule before **Literal commands**")
 	}
 	for _, anchor := range []string{"`package x_test`", "internal or external", "existing helper", "`expected_context_window`"} {
 		if !strings.Contains(text[i:j], anchor) {

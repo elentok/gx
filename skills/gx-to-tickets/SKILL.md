@@ -81,8 +81,7 @@ path, a ticket address) as an argument, read its full body (`gx tickets show <ad
 When the input is follow-up bodies and no spec, the input is the bodies
 themselves. In this "no spec" mode: skip `verify-plan`, `ensure-verify` and the quiz (the "spec does
 not name the slices" trigger does not apply); no verify ticket is made. Each manifest entry carries
-`from: <address of the follow-up>` (a list for a group; a group body needs one `### From <address>` group with at least one `- [ ]` item
-under `## Acceptance criteria` per member, and `publish` refuses it otherwise). Run `ensure-code-review` for the ready epic, then
+`from: <address of the follow-up>` (a list for a group). Run `ensure-code-review` for the ready epic, then
 `gx tickets set <epic> --status open` last, only if the epic is still `draft` (a re-run publishes into
 the epic it already made). `expected_context_window` is the follow-up's estimate (summed for a group, one per split part); `verify-plan --table` figures are not implement estimates.
 
@@ -90,7 +89,7 @@ the epic it already made). `expected_context_window` is the follow-up's estimate
 
 If you have not already explored the codebase, do so to understand the current state of the code.
 Ticket titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs
-in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 4d) explore.
+in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 4) explore.
 
 Look for opportunities to prefactor the code: "Make the change easy, then make the easy change."
 If a ticket will move code out of a package or free N lines or files, read
@@ -169,154 +168,11 @@ plain `add`.
 Once the epic exists, add it to `## Person-only checks`, one bullet per check (what to do, what a pass looks like):
 `gx tickets section <project:epic> "Person-only checks" --append -`. Human-only verify stories stay planned.
 
-### 4. Declare each ticket's test seams
+### 4. Draft the bodies
 
-Every `implement` ticket must declare its **approved public test seams** under a `## Test seams`
-heading. Verify and research tickets have no such section. Any non-blank line under the heading
-passes, including `none — <reason>`. The seams are the public interfaces `gx-tdd` (or whatever implements the ticket) is allowed to test against. This
-skill runs unattended under ralph-loop, so the seam decision has to be made now, in the ticket, not
-negotiated live with a human later.
-
-For each seam, name the interface and what behavior it should demonstrate — not a specific assertion
-or test name. If no automated seam is appropriate for a ticket (pure documentation, a design-only
-split, exploratory research), write an explicit `none` entry with the rationale — never leave the
-section silent.
-
-The [ticket writing rules](../gx-ticket-writing.md) say what every ticket body holds, including the
-test commands. A seam's `gx brief` command is an iteration hint. It is not the end-of-ticket check:
-that is always `gx check`. Never `cd` into the web directory in a command. For a package near a
-`sizeguard` limit, name its line cap in Test seams.
-
-For a ticket that changes **skill text**, the seam is one shared test file per skill area (extend the
-existing one, e.g. `skills/skilltext/mock_rules_test.go`), and each phrase is asserted once. Name the anchors as
-structural (headings, link paths, selector names, numbers), never long prose.
-
-For a **bug-fix ticket**, the regression seam must also say "the test must fail on the old code" and
-name the test form the Decisions chose (table test, server-level test, ...). A test that passes on
-the old code proves nothing. A test that reads a new field or calls a new function cannot run on the
-old code: it does not compile, and a compile error is never red. For such a seam write "must fail on
-an assertion against a stub": the agent adds a stub so that an assertion fails, else records
-`Red-first: no: <reason>`. When a seam names `ClaimNext`, name the queue
-step that feeds it too (e.g. `h.Client.QueueAdd(...)`), or the test never reaches the branch under test.
-
-A required red proof that cannot be shown after a reasonable attempt does not pause the agent: it records the seam, what it tried and why it stayed green under `## Spec deviations`, then continues.
-For every seam file, state what the agent cannot guess:
-
-- **Test environment**: name the environment of each seam file (read its first lines for
-  `// @vitest-environment node`). A seam that checks the DOM (`data-state`, roles) in a node-environment
-  file cannot be met; name a DOM-environment file or say to add one.
-- **Playwright filters**: give a `-g` pattern that matches the full test title. Check it with
-  `gx brief -C webui playwright <file> <flow numbers>`. A `^` anchor finds no tests, because Playwright
-  matches `-g` against the full title, which starts with the project and file prefix.
-- **Playwright skill**: when the seams include a Playwright file, tell the agent to load
-  `gx-playwright-tests` (its rules on waits before state reads and on `-g` filters). For gx's own
-  rules, point it at the `.ai/index.md` Testing section.
-- **Generated files**: when the ticket says "regenerate", name the exact command (e.g.
-  `make web-types`) after checking the Makefile target exists.
-- **Mock path**: for a ticket that builds from a stored mock, give the mock HTML path
-  (`$(gx tickets root)/<map>/mocks/<file>.html`), not only its name.
-- **Examples against the helper**: when a ticket reuses a predicate or helper (e.g.
-  `!needsTranscript(failure)`) and also gives examples of what it shows or hides, read the helper and
-  check each example against it. If they disagree, say which one wins.
-
-### 4b. Write each implement ticket's "Where to look" map
-
-Every `type: implement` ticket must carry a `## Where to look` section. You already have this from
-the planning pass; the implementing agent starts cold and otherwise overruns its context
-rediscovering it, then misses shared fixtures and fails the full suite late.
-
-- **Entry points**: `file:func` where the change starts.
-- **Fixture only**: an acceptance criterion or "Where to look" line that only needs a fixture server
-  started names `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill.
-- **Test helpers**: the existing helpers and fakes for each named seam (not just "the server with
-  runnerfake" — name the helper and the file it lives in).
-- **Shared contract**: callers, tests and fixtures that depend on a contract the ticket changes, and
-  which side of a package split (e.g. `server/` vs `ralphloop/`) each call site sits on.
-- **Regression data**: inline any transcript or fixture the ticket relies on. Never point at another
-  ticket for it.
-- **Consumers of a changed field or enum**: when the ticket changes a wire field (JSON tag,
-  `omitempty`), a schema field or an enum, run `rg` for the symbol and list every consumer: loaders
-  and in-memory structs, server and CLI call sites, web code, and comments that mirror it (e.g. a
-  "must match" note). Put every existing test that mentions it in Test seams, so the agent re-runs
-  them instead of finding them by failure.
-- **Removed or changed behaviour**: when the ticket deletes or changes behaviour, run `rg` for the
-  removed names and the changed label or text across all tests, e2e flows and fixtures. Read every
-  hit in full (no `| head`). List each affected test in Test seams, and give a scoped run (`-run`
-  pattern or file list) that covers every hit. Don't scope by the new feature's name. When a hit is
-  in an e2e flow, also name the e2e flows to run (`gx brief -C webui playwright <file> <flow numbers>`).
-- **Caller lists are verified, not recalled**: build every list of call sites with gopls
-  `go_symbol_references` (not from memory or a ticket's prose) and stamp it `verified at {{commit}}`;
-  `publish` fills in the commit. If gopls is unavailable, use `rg` and label the list
-  `not verified`, followed on the same bullet by the exact command that checks the claim.
-- **Doc pointers**: cite only a doc section you opened and confirmed exists (file and heading). A
-  pointer to guidance that is not there sends the agent searching. Cite a spec block by its exact
-  heading, confirmed with a heading search, as two code spans on one line: the doc path, then the
-  heading with its marks (`docs/specs/a.md` `### Entry list format`). `lint-claims` and `publish`
-  refuse a heading the file lacks. For an older spec with no headings, quote the plain line and say
-  that it is not a heading.
-
-### 4c. Check every claim against the code
-
-A ticket that contradicts the code costs a deviation and several runs. `gx tickets draft` checks
-the paths and symbols a plan names and stamps the caller lists (see 4d). The judgment checks below
-stay yours. Cite the file (`file:func`) in the ticket next to each claim:
-
-- **Current behaviour**: every sentence of the form "X shows / allows / hides / does Y". Read the
-  function that decides it (e.g. an `isMergeable` or `isExpanded` predicate), not just the label.
-  If the code or an existing e2e flow disagrees with the spec, say so in the ticket and state which
-  one wins.
-- **Migration numbers**: read the highest one now in use; never write "from 50 up" from memory.
-  Ticket IDs are not written by hand: use `{{slug}}`.
-- **Where a value is set**: when a ticket changes a field's value, name the function that sets it
-  (e.g. where a message id is assigned), not only the files that read it.
-- **Signature fallout**: when a hint says "do it as `other.ts` does", check that the pattern fits
-  here. If the shared function must change (e.g. become generic), say so.
-- **Wire shapes**: when the ticket reads a JSON payload, inline the field path (e.g. `message.usage.input_tokens`).
-- **Helper prerequisites**: for each helper or fixture a ticket cites, name its prerequisites (e.g.
-  `StartWithStore` needs a seeded project via `servertest.WriteTicket`) and its return value (e.g.
-  `CreateEpic` returns the epic dir).
-- **Names a seam or hint relies on**: for a fake, helper or generated type that a seam or hint
-  names, run the `rg` the implementing agent would run and confirm it hits. A seam that finds nothing is not a seam.
-- **Seam reach**: the test a seam asks for must be able to use it.
-  - Name each seam's test file and package, internal or external (Go: `package x` or `package x_test`; same idea elsewhere).
-  - Read the declaration of every hook, function and fixture the seam relies on: it is exported, or
-    the test is internal. If neither, change the seam, or say what the ticket exports or adds.
-  - For a seam that needs setup, name the existing helper that provides it. With none, pick a cheaper
-    seam, or put the new fixture in the ticket's scope and add its cost to `expected_context_window`.
-- **Literal commands**: for a regenerate or test step, write the exact command (e.g. `go test
-  ./schema -run TestSchema -update`), never "check the Makefile". Find it by running or reading
-  the real target, not from memory.
-- **Seam commands are dry-run**: before publishing, run each seam's command once (or its compile/
-  `-run -list` form if the test does not exist yet) and confirm it resolves.
-- **Reused helpers fit**: when a ticket says "reuse X", read X and check that it counts or covers
-  what this ticket needs (e.g. a counter keyed by session ids cannot see other agents). If it does
-  not fit, say so and name the change it needs.
-- **Criteria vs must-keep-passing tests**: for a fix ticket, read each test the ticket says must
-  keep passing and check every criterion against it. If a criterion contradicts a test, say which
-  one wins. Give the exact site (`file:func`) of each change, never "where rows are rendered".
-- **Wiring**: name the hidden registration points (route tables, allowlists, parity tests, the
-  query-and-prop path that feeds a page) and give `file:func` for anything the ticket says only by
-  line number or role. For a new server route, point at `.ai/index.md` "Adding a server route".
-- **Test patterns**: keep a `-run` pattern as narrow as the seams allow. A broad pattern can hit the
-  test-run time cap.
-- **Behaviour that must not change**: list one seam per state or variant of that behaviour, not only
-  the ones the ticket edits.
-- **Line numbers**: name a symbol, not a line. Check the premises in [premises](premises.md) too:
-  run each named flow on the base, label unrun facts `unverified`.
-
-Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It checks
-the `gx` commands and flags, file paths (also a plain `Spec:` line), `-run` patterns and flow ids that the tickets quote. A raw `go test` or `npx vitest` on a "Scoped run" line is also a miss. Fix each miss, or check that it is a false alarm.
-`gx tickets publish` runs the same lint again and refuses on a miss in an `implement` or `research` ticket. Misses in a `verify` ticket are only warnings.
-A name that the ticket or a blocker marks as created is shown as planned and is fine.
-
-**How to tell a real miss from a false alarm.** A miss is real until you find a reason, often a name an earlier unpublished ticket creates. A bare mention plans nothing.
-Mark it as the "Claim marks" section of the [ticket writing rules](../gx-ticket-writing.md) says.
-Block on that ticket and keep the claim out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
-
-If no map applies, write an explicit `none — <rationale>`, as with test seams. Code-review fix
-tickets follow [fix-tickets.md](fix-tickets.md) instead.
-
-### 4d. Draft the bodies
+Every ticket body follows [writer.md](writer.md), including bodies you write yourself: the template,
+test seams, the "Where to look" map and the claim checks. Code-review fix tickets follow
+[fix-tickets.md](fix-tickets.md) instead.
 
 Write a plan (slugs, titles, `blocked_by`, window, one-line scope) and run:
 
@@ -325,21 +181,18 @@ gx tickets draft <project:epic> --plan <plan.yaml> --manifest <manifest.yaml>
 ```
 
 It writes the manifest and a body skeleton per ticket, checks the paths and symbols the plan names,
-and prints the environment facts. Each skeleton has two TODO parts: "What to build" and the
-acceptance criteria. Verify tickets do not count as agent-written.
+stamps the caller lists and prints the environment facts. Each skeleton has two TODO parts: "What to
+build" and the acceptance criteria. Verify tickets do not count as agent-written.
 
 - **Under 4 agent-written tickets** (bodies with TODO markers): write all bodies yourself in one pass.
 - **4 or more**: start min(3, ticket count) writer subagents in one wave, with the tickets split
   evenly in manifest order. Use the model from `gx agent model worker`, on Claude and Codex alike
-  (see [Skill conventions](../gx-local-tracker.md#skill-conventions)).
-- **A writer** fills the two TODO parts of its bodies and explores the code it needs. It never edits
-  slugs or `blocked_by`. It reports any missing plan fact (an edge, entry symbol, test file, mock
-  state) to you instead. It fills bodies with Edit, never `sed -i`, `cat >` or a heredoc, one command per call.
-- **After all writers finish**, edit the plan and re-run `draft` once. A re-run keeps the writers'
-  parts.
+  (see [Skill conventions](../gx-local-tracker.md#skill-conventions)). Give each writer the path of
+  [writer.md](writer.md), its writer name (`writer N`), its tickets and the manifest path.
+- **After all writers finish**, fix the plan facts they report, then re-run `draft` once. A re-run
+  keeps the writers' parts.
 - **Progress**: give each Agent call a description that starts with `writer N`. Print a start line
-  `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends. Each writer appends one-line progress notes to `<manifest>.<writer>.log` next to the
-  manifest.
+  `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends.
 
 ### 5. Quiz the user (only when a trigger fires)
 
@@ -371,7 +224,14 @@ tickets exist. It also assigns the IDs, in dependency order:
 gx tickets publish <project:epic> --manifest <file>
 ```
 
-`publish` enforces the authoring rules from steps 3, 4 and 4b: an `implement` ticket needs a
+Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It runs the
+claim checks over the whole manifest. A raw `go test` or `npx vitest` on a "Scoped run" line is also
+a miss. Judge each miss as [writer.md](writer.md) says. `publish` runs the same lint again and
+refuses on a miss in an `implement` or `research` ticket; misses in a `verify` ticket are only
+warnings. When an earlier unpublished ticket creates the name, block on that ticket and keep the claim
+out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
+
+`publish` enforces the authoring rules from step 3 and [writer.md](writer.md): an `implement` ticket needs a
 non-empty `## Test seams`, a `## Where to look`, and a window at or under the cap. It also prints a
 "consider splitting" line for a ticket with 5 or more acceptance criteria and 5 or more files; that
 line never refuses a publish.
@@ -385,11 +245,11 @@ The manifest is a YAML list with one entry per ticket. Each entry has these fiel
 - `type`: the ticket type, for example `implement`.
 - `blocked_by`: the tickets it depends on. List slugs from this manifest, or a bare ID for a ticket
   that already exists. Never put a `/` in it. Leave it out when nothing gates the ticket.
-- `expected_context_window`: the estimate from step 4.
+- `expected_context_window`: your estimate for the ticket.
 - `from`: optional. The address (or a list of addresses) of the follow-ups this ticket promotes. Publish checks every one
   is a draft or open follow-up of the project, stamps them as the ticket's `original_address`, and
   archives them last as `promoted`.
-- `body`: the ticket body, from the per-ticket template below.
+- `body`: the ticket body, from the template in [writer.md](writer.md).
 
 To refer to another ticket from a body, write `{{slug}}`; `publish` replaces it with that ticket's
 ID. Name only tickets your entry is blocked by (describe a later one in words), or `publish` refuses
@@ -467,57 +327,6 @@ Last, once every ticket is written and validated, the Summary is written and `en
 (and `ensure-verify`, when it ran) have run, open the epic you created as a draft: `gx tickets set <project:epic>-impl --status open`.
 Nothing comes after this call.
 
-<ticket-template>
-
-```markdown
-# <Ticket title>
-
-## What to build
-
-The end-to-end behaviour this ticket makes work, from the user's perspective — not a layer-by-layer
-implementation list.
-
-## Test seams
-
-- Seam 1: the public interface and the behavior it should demonstrate.
-- Seam 2: ...
-
-(Or, when no automated seam applies: `none — <rationale>`.)
-
-A Run line or acceptance criterion never acts on the live server (restart, stop, start, queue or any
-other server write). Name a fixture server, or leave the step out: tests cover it.
-
-## Where to look
-
-- Entry points: `file:func` ...
-- Test helpers: ...
-- Shared contract (callers, tests, fixtures): ...
-
-(Or: `none — <rationale>`.)
-
-## Mock check
-
-- Mock file: `<full path>`
-- States: `<state name>` at `<width>`, ...
-- Parts this ticket builds: ..., each with a line of styling facts: colours, casing, placement, tokens
-- Fixture scenario: `<gxfixture scenario>`
-
-(Only on an implement ticket that builds part of a stored mock. A UI ticket that builds no mock
-part has no `## Mock check`. A fix ticket for a look or layout finding also gets this section.)
-
-## Acceptance criteria
-
-- [ ] Acceptance criterion 1 (name the flow number or test name; label unrun premises `unverified`, with the checking command)
-- [ ] Acceptance criterion 2
-```
-
-</ticket-template>
-
-**gx CLI Run lines.** In the gx repo, a gx CLI ticket's Run lines say `go run . <cmd>`: the installed `gx` is stale.
-
-**Flake and timeout tickets** follow [gx-flake-tickets](../gx-flake-tickets.md): the acceptance
-criterion names one exact `-run '^TestX$'` and one `-count`.
-
 **Mock check rules.** No `testutil/gxfixture`: plan no mock units and no 14000 per mock state. Else name the
 gxfixture scenario for every mock state; if none exists, add an implement ticket that creates it and
 block every ticket that checks it. Read "Fixture-unrenderable states" in `webui/e2e/CATALOG.md`: never
@@ -535,9 +344,3 @@ empty ticket is schedulable. Without `--body`, the stub is
 the descendant alone, with `--parent <id>` on `gx tickets add`, never a later `gx tickets set`
 (the scheduler can claim the ticket in between); a ticket published from a plan or spec has no `parent` and records nothing
 about the tickets that follow it.
-
-Avoid specific file paths or code snippets in the body — they go stale fast. Exceptions: the
-`## Where to look` section, which exists to name them, and a
-snippet from a prototype. If a prototype produced a snippet that encodes a decision more precisely than prose can (state machine,
-reducer, schema, type shape), inline it and note briefly that it came from a prototype. Trim to the
-decision-rich parts — not a working demo, just the important bits.

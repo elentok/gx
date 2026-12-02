@@ -31,7 +31,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"index links fixture start", "../.ai/index.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"verify-epic links fixture start", "gx-verify-epic/SKILL.md", []string{"](../gx-ui-check/FIXTURE.md)"}},
-		{"to-tickets names fixture start", "gx-to-tickets/SKILL.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
+		{"to-tickets names fixture start", "gx-to-tickets/writer.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
 		{"repeat-run forms", "gx-test-guidelines/SKILL.md", []string{
@@ -43,7 +43,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"repeat-run link in flake tickets", "gx-flake-tickets.md", []string{"](gx-test-guidelines/SKILL.md#repeat-runs)"}},
 		{"flake tickets test-health", "gx-flake-tickets.md", []string{"test-health", "seen again"}},
 		{"flake tickets in follow-up", "gx-follow-up/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
-		{"flake tickets in to-tickets", "gx-to-tickets/SKILL.md", []string{"](../gx-flake-tickets.md)"}},
+		{"flake tickets in to-tickets", "gx-to-tickets/writer.md", []string{"](../gx-flake-tickets.md)"}},
 		{"implement", "gx-implement/SKILL.md", []string{
 			"](../gx-failing-tests.md)", "`gx check`",
 			"`gx tickets block <addr> --on <addr>`", "Revert uncommitted changes first", "Never report a commitless finish for it",
@@ -64,8 +64,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"index guard list", "../.ai/index.md", []string{"size, sleep, env, old-word, Playwright and setstate guards"}},
 		{"index server check time", "../.ai/index.md", []string{"`./server` tests alone take about 4 minutes"}},
 		{"index webui typecheck", "../.ai/index.md", []string{"no `typecheck` pnpm script"}},
-		{"to-tickets go run", "gx-to-tickets/SKILL.md", []string{"go run ."}},
-		{"to-tickets no live server", "gx-to-tickets/SKILL.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
+		{"to-tickets go run", "gx-to-tickets/writer.md", []string{"go run ."}},
+		{"to-tickets no live server", "gx-to-tickets/writer.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
 		{"fix tickets no live server", "gx-to-tickets/fix-tickets.md", []string{"never acts on the live server", "Name a fixture server, or leave the step out"}},
 		{"index fixture recipe", "../.ai/index.md", []string{"`go run ./testutil/gxfixture --env <scenario>`", "Never run a server command that acts on the live server"}},
 		{"implement red run helper", "gx-implement/SKILL.md", []string{"`gx brief go-test --against <target> -run '^TestX$' ./pkg`", "exit 1 is the red run"}},
@@ -186,7 +186,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic copied table", "gx-verify-epic/SKILL.md", []string{
 			"Write your own final `## Table` before you open", "gx copies your table", "Only a lone cap stop",
 		}},
-		{"to-tickets runnable script", "gx-to-tickets/premises.md", []string{"runnable script", "run it once"}},
+		{"to-tickets runnable script", "gx-to-tickets/writer.md", []string{"runnable script", "run it once"}},
 		{"implement unrunnable script", "gx-implement/SKILL.md", []string{"script your ticket ships"}},
 		{"iteration summaries", "gx-local-tracker.md", []string{
 			"## Iteration summaries", "`Did`, `Went wrong`, `Decisions`, `Left`, `Red-first`", "labelled `gx`", "never blocks finishing",
@@ -204,19 +204,22 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx check`", "**Write files with Write, in their own call.**", "never end on an \"Open question\"",
 			"closes an idle or done agent", "never pass `--ignore-live-tab`",
 		}},
-		{"to-tickets", "gx-to-tickets/SKILL.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail on an assertion against a stub", "Examples against the helper"}},
-		{"to-tickets changed label names e2e flows", "gx-to-tickets/SKILL.md", []string{"name the e2e flows to run"}},
-		{"to-tickets bundled and implement-only seams", "gx-to-tickets/SKILL.md", []string{"Every `implement` ticket", "5 or more"}},
-		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses", "name a symbol", "`Spec:`", "\"Claim marks\" section"}},
-		{"to-tickets spec heading", "gx-to-tickets/SKILL.md", []string{"`### Entry list format`", "heading search", "not a heading"}},
+		{"writer edit-only", "gx-to-tickets/writer.md", editOnlyRule},
+		{"to-tickets", "gx-to-tickets/writer.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail on an assertion against a stub", "Examples against the helper"}},
+		{"to-tickets changed label names e2e flows", "gx-to-tickets/writer.md", []string{"name the e2e flows to run"}},
+		{"to-tickets implement-only seams", "gx-to-tickets/writer.md", []string{"Every `implement` ticket"}},
+		{"to-tickets bundled", "gx-to-tickets/SKILL.md", []string{"5 or more"}},
+		{"to-tickets publish lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses"}},
+		{"to-tickets writer lint", "gx-to-tickets/writer.md", []string{"Name a symbol", "`Spec:`", "\"Claim marks\" section"}},
+		{"to-tickets spec heading", "gx-to-tickets/writer.md", []string{"`### Entry list format`", "heading search", "not a heading"}},
 		{"to-spec decision headings", "gx-to-spec/SKILL.md", []string{"`### <name>` heading"}},
-		{"to-tickets premises", "gx-to-tickets/SKILL.md", []string{"](premises.md)", "name the flow number or test name"}},
-		{"to-tickets reused setup is run", "gx-to-tickets/premises.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
+		{"to-tickets premises", "gx-to-tickets/writer.md", []string{"name the flow number or test name"}},
+		{"to-tickets reused setup is run", "gx-to-tickets/writer.md", []string{"run it once for the behaviour", "`seam not verified: <why>", "Only when running is impractical", "`lint-claims` warns"}},
 		{"to-tickets file overlap", "gx-to-tickets/SKILL.md", []string{"--allow-file-overlap"}},
 		{"verify-epic file overlap", "gx-verify-epic/SKILL.md", []string{"--allow-file-overlap"}},
 		{"implement claim passes file overlap", "gx-implement/SKILL.md", []string{"gx tickets validate <addr> --allow-file-overlap"}},
-		{"to-tickets premises rules", "gx-to-tickets/premises.md", []string{"# Check the premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
-		{"to-tickets assertion removal and related tickets", "gx-to-tickets/premises.md", []string{"Removing an assertion", "root cause", "`<project:epic>/<ID>`"}},
+		{"to-tickets premises rules", "gx-to-tickets/writer.md", []string{"### Premises", "Run it on the base", "`unverified`", "Search strings, not line numbers", "Shared file ordering", "](../../.ai/fixture-knobs.md", "`test.limits.slow`", "planned split", "`not verified` label", "exact command that checks the claim"}},
+		{"to-tickets assertion removal and related tickets", "gx-to-tickets/writer.md", []string{"Removing an assertion", "root cause", "`<project:epic>/<ID>`"}},
 		{"fixture timing knobs", "../.ai/fixture-knobs.md", []string{"## 8. Timing knobs", "`GX_LAUNCH_TIMINGS`"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"median work-to-expected ratio", "more than about three jobs", "60K"}},
 		{"to-tickets calibration", "gx-to-tickets/SKILL.md", []string{"gx tickets calibration", "3 or more finished", "1.4"}},
@@ -233,8 +236,8 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**90K** of **total**"}},
 		{"tracker budget is work", "gx-local-tracker.md", []string{"estimated **work** tokens"}},
 		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
-		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/SKILL.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
-		{"to-tickets 4c helper rule and slug ID", "gx-to-tickets/SKILL.md", []string{"**Names a seam or hint relies on**", "seam that finds nothing is not a seam", "that ticket's ID."}},
+		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
+		{"to-tickets 4c helper rule and slug ID", "gx-to-tickets/writer.md", []string{"**Names a seam or hint relies on**", "seam that finds nothing is not a seam", "that ticket's ID."}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{
 			"**Make one Edit per contiguous region, not one per line.**",
 			"**Send file edits to one file one after another, never in parallel.**",
@@ -303,11 +306,11 @@ func TestImplementPremiseRejectedAnchors(t *testing.T) {
 // Everything inside the template is copied into ticket bodies, so notes for the
 // ticket author must stay outside it.
 func TestTicketTemplateHoldsNoAuthorNotes(t *testing.T) {
-	text := readFile(t, "gx-to-tickets/SKILL.md")
+	text := readFile(t, "gx-to-tickets/writer.md")
 	_, rest, opened := strings.Cut(text, "\n<ticket-template>\n")
 	template, after, closed := strings.Cut(rest, "\n</ticket-template>\n")
 	if !opened || !closed {
-		t.Fatal("gx-to-tickets/SKILL.md has no <ticket-template> block")
+		t.Fatal("gx-to-tickets/writer.md has no <ticket-template> block")
 	}
 	template = normalizeSpace(template)
 	for _, bad := range []string{"go run", "drops or changes a seam"} {
@@ -334,6 +337,8 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"to-tickets stamp and seams", "gx-to-tickets/SKILL.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
 		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"CLI commands the ticket quotes", "go test -list"}},
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"for the whole session", "median of 2 times", "check their actual cost", "1.12", "1.28", "0.83"}},
+		{"writer stamp and seams", "gx-to-tickets/writer.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
+		{"writer lint", "gx-to-tickets/writer.md", []string{"CLI commands the ticket quotes", "go test -list", "with `rg` or `fd`"}},
 		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{
 			"gx tickets epic add <project:epic> --kind loop --status draft",
 			"gx tickets add <epic-slug> --slug <slug> --type implement",

@@ -225,7 +225,7 @@ func TestGxOnlyE2esSkillIsWired(t *testing.T) {
 }
 
 func TestPlaywrightE2esSkillIsWired(t *testing.T) {
-	checkAnchors(t, "gx-to-tickets/SKILL.md", "gx-playwright-tests")
+	checkAnchors(t, "gx-to-tickets/writer.md", "gx-playwright-tests")
 }
 
 func TestGxUICheckBlocksWorkersByDefault(t *testing.T) {
@@ -305,7 +305,7 @@ func TestGxImplementTestRules(t *testing.T) {
 		"(../gx-playwright-tests/SKILL.md)",
 		".ai/index.md",
 	)
-	for _, skill := range []string{"gx-tdd/SKILL.md", "gx-to-tickets/SKILL.md"} {
+	for _, skill := range []string{"gx-tdd/SKILL.md", "gx-to-tickets/writer.md"} {
 		checkAnchors(t, skill, "Spec deviations", "cannot be shown")
 	}
 	if strings.Contains(readFile(t, "gx-implement/SKILL.md"), "If you cannot make it fail, pause with `gx tickets ask`") {
