@@ -65,7 +65,7 @@ have a `DefaultDeps`).
   `verify-plan`, `calibration`, `lint-claims`, `filter-run-log`
   (`Commands`; `Deps` has `WriteFile` and a lazy `CommandTree`)
   - `cmd/ticketsflow/runlogview`: prints the filtered run log (`Filter`, `Print`, `IsSchedulerScan`)
-- `cmd/ticketsdraft`: `gx tickets draft`, a publish manifest and body skeletons from a draft plan
+- `cmd/ticketsdraft`: `gx tickets draft` (publish manifest and body skeletons)
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`
 - `cmd/ticketsreview`: `gx tickets review-bundle` (`ensure-code-review` uses `CodeChangingTickets`)
@@ -75,8 +75,7 @@ have a `DefaultDeps`).
 
 ## `cmdrules/`
 
-- `cmdrules/`: shell command rules shared by the guard-bash hook and the claim lint (leaf, standard
-  library only)
+- `cmdrules/`: shell rules of the guard-bash hook and claim lint (leaf, stdlib only)
 
 ## `brief/`
 
@@ -141,8 +140,8 @@ import the root.
   one record per Judge in the state dir
   (`Create`, `AllRead`; routes not served by the web)
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
-- `server/wire/ticketwriting/`: wire types of a Design's ticket-writing progress, generated to
-  `webui/src/generated/ticketwriting.ts`
+- `server/wire/ticketwriting/`: ticket-writing progress wire types (generated)
+- `server/wire/prompttext/`: typed-text checks
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
@@ -217,8 +216,7 @@ import the root.
   route `epics/archive`, also called by `cleanup/archive-epic`
 - `server/designs/`: Design sessions (open, worktree, delete, cleanup the Manager and rescan call back);
   routes `designs/open`, `designs/delete`, `designs/worktree`
-- `server/designs/ticketwriting/`: pure rules for a Design's ticket-writing progress: writer and ticket
-  states from the progress file and the sessions' subagent runs (`Build`)
+- `server/designs/ticketwriting/`: writer and ticket states of ticket writing (pure; `Build`)
 - `server/ticketops/`: ticket operations:
   ask and answer, agent verbs, cancel, unmute, retry, recommend, repair (resume, start over, merge, verify).
   Reaches the root run loop through `Launch` (tests use `launchFake`)
