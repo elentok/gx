@@ -93,7 +93,8 @@ type TrackedRun struct {
 	// alive for the answer. Zero while it works.
 	WaitingSince time.Time `json:"waiting_since,omitzero"`
 	// SlotReleased marks a waiting run that outlived the grace period: it stays
-	// alive but no longer counts toward the slot caps. Cleared by the answer.
+	// alive but no longer counts toward the slot caps. Cleared by the answer, or
+	// by the "continue" of a Login hold.
 	SlotReleased bool `json:"slot_released,omitempty"`
 	// Judge marks a judge ticket's run: it counts toward the judge cap, and
 	// not toward its root's cap.
@@ -213,6 +214,13 @@ func Open(stateDir string, log *slog.Logger) (*Registry, []TrackedRun, error) {
 	var saved []TrackedRun
 	if err := json.Unmarshal(data, &saved); err != nil {
 		return nil, nil, err
+	}
+	for i := range saved {
+		// Only an answer wait is saved: a slot a Login hold freed comes back
+		// with the restart that drops the hold.
+		if saved[i].WaitingSince.IsZero() {
+			saved[i].SlotReleased = false
+		}
 	}
 	return r, saved, nil
 }
@@ -373,7 +381,8 @@ func (r *Registry) WaitStateOf(address string, now time.Time, grace time.Duratio
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	t, ok := r.runs[address]
-	if !ok || t.WaitingSince.IsZero() {
+	// A held run is not one that waits for an answer, released or not.
+	if !ok || t.WaitingSince.IsZero() || t.LoginHold != nil {
 		return WaitState{}
 	}
 	if t.SlotReleased {
@@ -391,9 +400,19 @@ func (r *Registry) WaitStateOf(address string, now time.Time, grace time.Duratio
 	return WaitState{Waiting: true, CapHeld: released >= max}
 }
 
+// slotWaitSince is when t began the wait that may free its slot: the earlier of
+// its wait for an answer and its Login hold's. Zero while it works.
+func (t TrackedRun) slotWaitSince() time.Time {
+	since := t.WaitingSince
+	if h := t.LoginHold; h != nil && !h.Working && (since.IsZero() || h.Since.Before(since)) {
+		since = h.Since
+	}
+	return since
+}
+
 // ReleaseWaiting releases the slot of each run that has waited at least grace,
-// oldest wait first, while fewer than max runs are released. It reports how
-// many it released.
+// for an answer or in a Login hold, oldest wait first, while fewer than max
+// runs are released. It reports how many it released.
 func (r *Registry) ReleaseWaiting(now time.Time, grace time.Duration, max int) int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -403,11 +422,11 @@ func (r *Registry) ReleaseWaiting(now time.Time, grace time.Duration, max int) i
 		switch {
 		case t.SlotReleased:
 			released++
-		case !t.WaitingSince.IsZero() && now.Sub(t.WaitingSince) >= grace:
+		case !t.slotWaitSince().IsZero() && now.Sub(t.slotWaitSince()) >= grace:
 			due = append(due, t)
 		}
 	}
-	slices.SortFunc(due, func(a, b TrackedRun) int { return a.WaitingSince.Compare(b.WaitingSince) })
+	slices.SortFunc(due, func(a, b TrackedRun) int { return a.slotWaitSince().Compare(b.slotWaitSince()) })
 	n := 0
 	for _, t := range due {
 		if released+n >= max {

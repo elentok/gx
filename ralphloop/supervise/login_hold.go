@@ -90,13 +90,22 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 			return false, err
 		}
 	}
-	since := d.Now()
-	retries := loginRetries{blocks: turn.seen.Blocks}
-	for fresh {
-		hold := &claudeauth.LoginHold{Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: since}
+	report := func(hold *claudeauth.LoginHold) {
 		if p.OnLoginHold != nil {
 			p.OnLoginHold(hold)
 		}
+	}
+	// A failed hold is over too, else a recovered agent would still read as
+	// waiting. A server stop is not a failure: the hold stands.
+	defer func() {
+		if err != nil && !errors.Is(err, ErrServerStopping) {
+			report(nil)
+		}
+	}()
+	retries := loginRetries{blocks: turn.seen.Blocks}
+	for fresh {
+		hold := &claudeauth.LoginHold{Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: d.Now()}
+		report(hold)
 		reason := fmt.Sprintf("Claude login error: %s, status %d", hold.Error, hold.Status)
 		p.EventSink().IterationPaused(p.Ticket, p.Label, runlog.PauseClaudeLogin, reason)
 		if err := p.LogAgentEvent(string(events.LoginHeld), sessionID, reason); err != nil {
@@ -105,6 +114,10 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		if err := waitLoginRetry(d, p, turn, &retries); err != nil {
 			return true, err
 		}
+		// Before the prompt, so the run counts again as the agent starts.
+		working := *hold
+		working.Working = true
+		report(&working)
 		if err := PromptIdle(d, p, "continue"); err != nil {
 			return true, fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
 		}
@@ -115,9 +128,7 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		sessionID = cmp.Or(status.SessionID, sessionID)
 		turn, fresh = reportFreshLoginError(d, p, sessionID)
 	}
-	if p.OnLoginHold != nil {
-		p.OnLoginHold(nil)
-	}
+	report(nil)
 	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseClaudeLogin)
 	return true, p.LogLifecycleEvent(string(events.Resumed), sessionID)
 }

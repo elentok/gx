@@ -2,7 +2,8 @@ package runs
 
 import "github.com/elentok/gx/claudeauth"
 
-// MarkLoginHold sets (nil clears) the Login hold of the run at address. It
+// MarkLoginHold sets (nil clears) the Login hold of the run at address. A hold
+// that stops waiting takes the slot back at once, even over the limit. It
 // reports whether the hold changed.
 func (r *Registry) MarkLoginHold(address string, hold *claudeauth.LoginHold) bool {
 	r.mu.Lock()
@@ -17,7 +18,15 @@ func (r *Registry) MarkLoginHold(address string, hold *claudeauth.LoginHold) boo
 		hold = &own
 	}
 	t.LoginHold = hold
+	// A run that also waits for an answer stays released until the answer.
+	retake := t.SlotReleased && t.WaitingSince.IsZero() && (hold == nil || hold.Working)
+	if retake {
+		t.SlotReleased = false
+	}
 	r.runs[address] = t
+	if retake {
+		r.save()
+	}
 	return true
 }
 

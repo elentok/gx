@@ -138,6 +138,14 @@ func (r *heldRig) waitHeld(t *testing.T) {
 	}
 }
 
+// waitContinued takes the hold's report that comes before a "continue".
+func (r *heldRig) waitContinued(t *testing.T) {
+	t.Helper()
+	if h := receive(t, r.holds, "report before continue"); h == nil || !h.Working {
+		t.Fatalf("hold = %+v, want a working one", h)
+	}
+}
+
 // setAndLookAt moves the login and waits for the hold to read it again.
 func (r *heldRig) setAndLookAt(t *testing.T, s claudeauth.Snapshot) {
 	t.Helper()
@@ -168,11 +176,13 @@ func TestClaudeLoginHoldWaitsThenContinuesOnce(t *testing.T) {
 	next := claudeauth.NewAgentError("t.jsonl", "line-2", "authentication_failed", "", 401, time.Time{})
 	r.runner.SetTurnError("iter-01", next)
 	r.login.set(claudeauth.Snapshot{Releases: 1})
+	r.waitContinued(t)
 	r.waitHeld(t) // the first hold's second report
 	r.assertPrompts(t, "continue")
 
 	// The old line starts no further hold; with no report the stall nudge follows.
 	r.login.set(claudeauth.Snapshot{Releases: 2})
+	r.waitContinued(t)
 	if h := receive(t, r.holds, "end of the hold"); h != nil {
 		t.Fatalf("hold = %+v, want it ended", h)
 	}
@@ -247,6 +257,7 @@ func TestClaudeLoginHoldTimeDoesNotUseUpTheFinishTimeout(t *testing.T) {
 		receive(t, r.login.waits, "look at the login")
 	}
 	r.login.set(claudeauth.Snapshot{Releases: 1})
+	r.waitContinued(t)
 	if h := receive(t, r.holds, "end of the hold"); h != nil {
 		t.Fatalf("hold = %+v, want it ended", h)
 	}

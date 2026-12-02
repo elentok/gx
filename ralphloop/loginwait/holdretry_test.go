@@ -71,6 +71,7 @@ func (r *retryRig) failedTry(t *testing.T, want time.Duration) {
 	d := r.delay(t, want)
 	r.nextTurnFails()
 	close(d.due)
+	r.waitContinued(t)
 	r.waitHeld(t)
 }
 
@@ -81,6 +82,7 @@ func (r *retryRig) release(t *testing.T) {
 	r.snap.State, r.snap.Blocking = claudeauth.StateLoggedIn, false
 	r.snap.Releases++
 	r.login.set(r.snap)
+	r.waitContinued(t)
 	r.waitHeld(t)
 }
 
@@ -109,6 +111,7 @@ func TestClaudeLoginHoldGivesUpAfterThreeDelayedTries(t *testing.T) {
 	r.assertPrompts(t, continues(1)...)
 	r.nextTurnFails()
 	close(first.due)
+	r.waitContinued(t)
 	r.waitHeld(t)
 
 	r.failedTry(t, 2*time.Minute)
@@ -124,6 +127,10 @@ func TestClaudeLoginHoldGivesUpAfterThreeDelayedTries(t *testing.T) {
 	r.succeed(t)
 
 	err := receive(t, r.result, "end of the hold")
+	// A failed hold is over, so the run is not left reading as held.
+	if h := receive(t, r.holds, "end of the failed hold"); h != nil {
+		t.Errorf("hold = %+v, want it ended", h)
+	}
 	var retries *supervise.LoginRetriesError
 	if !errors.As(err, &retries) {
 		t.Fatalf("err = %v, want a LoginRetriesError", err)
@@ -163,6 +170,7 @@ func TestClaudeLoginRetryCountResetsAfterACleanTurn(t *testing.T) {
 	r.succeed(t)
 	// No new error line: the turn this "continue" starts is clean.
 	close(r.delay(t, 2*time.Minute).due)
+	r.waitContinued(t)
 	if h := receive(t, r.holds, "end of the hold"); h != nil {
 		t.Fatalf("hold = %+v, want it ended", h)
 	}
