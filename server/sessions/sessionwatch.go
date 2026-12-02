@@ -104,6 +104,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			exit = wire.SessionExitCrashed
 		}
 		update(func(m *Meta) bool { return mg.recordSessionExit(m, exit) })
+		NoteLoginError(mg, dir, id)
 	}
 	// A switch that never reached idle ends with its run.
 	defer mg.switches.take(id, run)
@@ -260,6 +261,11 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			mark, marked := chat.TurnMark{}, false
 			if idleEdge {
 				mark, marked = mg.prompter.MarkTurn(dir, id)
+			}
+			// After the mark, so a line flushed after this read still grows the
+			// transcript for the settle step.
+			if !busy {
+				NoteLoginError(mg, dir, id)
 			}
 			if design.Conversation != "" {
 				mg.prompter.DetectDesignActionable(dir, id, design)

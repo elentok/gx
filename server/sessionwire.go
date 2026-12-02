@@ -74,8 +74,9 @@ func newManager(s *Server) *sessions.Manager {
 		Models:   s.cfg.Models,
 		Env:      s.cfg.Env,
 
-		Workspaces: s.workspaces,
-		Blocked:    blockreport.Deps{Delay: s.cfg.BlockReportDelay, File: s.recovery.FileUnreadableBlock},
+		Workspaces:  s.workspaces,
+		LoginErrors: s.claudeLogin,
+		Blocked:     blockreport.Deps{Delay: s.cfg.BlockReportDelay, File: s.recovery.FileUnreadableBlock},
 	})
 }
 

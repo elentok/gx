@@ -102,6 +102,8 @@ type Manager struct {
 	workspaces WorkspaceMembers
 	// rollouts answers whether Codex still has a rollout for a session.
 	rollouts codexRollouts
+	// loginErrors is told the error a turn ended with; nil is a no-op.
+	loginErrors loginErrors
 	// switches are the hand switches that have not reached idle yet.
 	switches switchStates
 	// diffDirs marks the chats whose directory can show a diff.
@@ -132,6 +134,8 @@ type ManagerDeps struct {
 	Prompter Prompter
 	Designs  designCleaner
 	Rollouts codexRollouts
+	// LoginErrors may be nil.
+	LoginErrors loginErrors
 	// Models may be nil, which builds the real cache; tests pass one with fake probes.
 	Models *commandlist.ModelCache
 	// Env is the environment the real cache's probes run with.
@@ -172,6 +176,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Maps:    maps,
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
+		loginErrors: d.LoginErrors,
 	}
 	mg.Pages = &PageWatches{mg: mg, focus: d.Focus}
 	mg.Launcher, mg.Stopper = &Launcher{mg}, &Stopper{mg}

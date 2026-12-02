@@ -66,6 +66,7 @@ wait:
 	if err != nil || info.Size() == mark.Size {
 		return
 	}
+	sessions.NoteLoginError(p.sessions, dir, id)
 	if design.Conversation != "" {
 		p.DetectDesignActionable(dir, id, design)
 	}
