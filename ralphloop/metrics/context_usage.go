@@ -3,7 +3,7 @@ package metrics
 import "github.com/elentok/gx/transcript"
 
 // TranscriptFileUsage accounts for one file, excluding adjacent subagent files.
-// Callers can cache each file independently, including while the parent is idle.
+// Callers can follow each file independently, including while the parent is idle.
 type TranscriptFileUsage struct {
 	First, Peak, Compactions              int
 	Stale                                 bool
@@ -11,14 +11,21 @@ type TranscriptFileUsage struct {
 	Cost                                  float64
 }
 
-// ReadTranscriptFileUsage reduces reported request usage and compaction markers.
-func ReadTranscriptFileUsage(path string) (TranscriptFileUsage, error) {
-	lines, _, err := transcript.ReadAll(path)
-	if err != nil {
-		return TranscriptFileUsage{}, err
-	}
+// NewUsageFollower follows transcripts, reducing each file's reported request
+// usage and compaction markers.
+func NewUsageFollower() *transcript.Follower[TranscriptFileUsage] {
+	return transcript.NewFollower(func() transcript.FollowState[TranscriptFileUsage] {
+		return &usageState{}
+	})
+}
+
+type usageState struct{ transcript.MessageLines }
+
+// Snapshot reduces every kept line again: a repeated message replaces a line
+// that running figures such as First and Peak could not take back.
+func (s *usageState) Snapshot() TranscriptFileUsage {
 	var result TranscriptFileUsage
-	for _, line := range lines {
+	for line := range s.All() {
 		if line.IsCompactBoundary() {
 			result.Compactions++
 			result.Stale = true
@@ -41,5 +48,5 @@ func ReadTranscriptFileUsage(path string) (TranscriptFileUsage, error) {
 		result.Total += int64(turnTokens(u))
 		result.Cost += TurnCost(u)
 	}
-	return result, nil
+	return result
 }

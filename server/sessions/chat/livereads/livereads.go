@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/transcript"
 )
 
 // Deps is what New needs. Config and Source are the ones Chat was built with.
@@ -30,9 +31,9 @@ type Reads struct {
 
 	// commandLists caches the harnesses' command lists.
 	commandLists *commandlist.Cache
-	// claudeTotals and codexTotals cache cumulative usage for the composer popover.
-	claudeTotals filecache.FileCache[metrics.TranscriptFileUsage]
-	codexTotals  filecache.FileCache[codexsession.ContextUsage]
+	// claudeUsage and codexTotals hold cumulative usage for the composer popover.
+	claudeUsage *transcript.Follower[metrics.TranscriptFileUsage]
+	codexTotals filecache.FileCache[codexsession.ContextUsage]
 }
 
 // New builds a Reads.
@@ -40,6 +41,7 @@ func New(d Deps) *Reads {
 	return &Reads{
 		cfg: d.Config, src: d.Source, chat: d.Chat,
 		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
+		claudeUsage:  metrics.NewUsageFollower(),
 	}
 }
 

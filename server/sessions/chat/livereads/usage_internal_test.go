@@ -1,10 +1,13 @@
 package livereads
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/elentok/gx/server/sessions/chat"
@@ -63,6 +66,81 @@ func TestConversationUsageCodexCategories(t *testing.T) {
 	}
 	if got.MainTokens != nil || got.SubagentTokens != nil || got.EstimatedCost != nil {
 		t.Fatalf("invented accounting: %+v", got)
+	}
+}
+
+func claudeUsageFixture(t *testing.T) (config string, m chat.Meta, path, sub string) {
+	t.Helper()
+	config = t.TempDir()
+	m = chat.Meta{ID: "s1", Harness: "claude", Dir: testCwd, ConversationID: testConv}
+	path = filepath.Join(config, "projects", transcript.Slugify(testCwd), testConv+".jsonl")
+	return config, m, path, filepath.Join(filepath.Dir(path), testConv, "subagents", "agent-a.jsonl")
+}
+
+func claudeReads(config string) *Reads {
+	return newReads(fakeSource{}, chat.Config{Env: []string{"CLAUDE_CONFIG_DIR=" + config}})
+}
+
+func assistantLine(id string, input int) string {
+	return fmt.Sprintf(`{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"id":%q,"model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":1}}}`, id, input)
+}
+
+const compactLine = `{"type":"system","subtype":"compact_boundary"}`
+
+func TestConversationUsageCountsAMessageRepeatedAcrossReadsOnce(t *testing.T) {
+	config, m, path, sub := claudeUsageFixture(t)
+	r := claudeReads(config)
+	mainLines := []string{assistantLine("m1", 500)}
+	subLines := []string{assistantLine("s1", 7)}
+	writeLines(t, path, mainLines...)
+	writeLines(t, sub, subLines...)
+	if got := r.ConversationUsage(m); got == nil || got.FirstContext != 500 || got.TotalTokens != 509 {
+		t.Fatalf("first read = %+v", got)
+	}
+
+	// m1 held the first and peak figures, and a compaction splits its two lines.
+	writeLines(t, path, append(mainLines, assistantLine("m2", 100), compactLine, assistantLine("m1", 50))...)
+	writeLines(t, sub, append(subLines, assistantLine("s1", 9))...)
+	got := r.ConversationUsage(m)
+	if got == nil || got.FirstContext != 100 || got.PeakContext != 100 || got.ContextStale ||
+		got.TotalTokens != 162 || *got.SubagentTokens != 10 {
+		t.Fatalf("grown = %+v", got)
+	}
+	if fresh := claudeReads(config).ConversationUsage(m); !reflect.DeepEqual(got, fresh) {
+		t.Fatalf("followed = %+v, one full read = %+v", got, fresh)
+	}
+}
+
+func TestConversationUsageConcurrentReadsOfAGrowingFile(t *testing.T) {
+	config, m, path, _ := claudeUsageFixture(t)
+	r := claudeReads(config)
+	writeLines(t, path, assistantLine("m0", 1))
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			for range 20 {
+				if r.ConversationUsage(m) == nil {
+					t.Error("no usage")
+				}
+			}
+		})
+	}
+	for i := 1; i <= 50; i++ {
+		if _, err := fmt.Fprintln(file, assistantLine(fmt.Sprint("m", i/2), i)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wg.Wait()
+
+	got, fresh := r.ConversationUsage(m), claudeReads(config).ConversationUsage(m)
+	if got == nil || !reflect.DeepEqual(got, fresh) {
+		t.Fatalf("followed = %+v, one full read = %+v", got, fresh)
 	}
 }
 

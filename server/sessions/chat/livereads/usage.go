@@ -6,13 +6,13 @@ import (
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
-	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 )
 
-// ConversationUsage returns request input and cumulative usage. Each transcript,
-// including each Claude subagent, is cached independently by size and mtime.
+// ConversationUsage returns request input and cumulative usage. Each Claude
+// transcript, including each subagent's, is followed independently; a Codex
+// one is cached by size and mtime.
 func (l *Reads) ConversationUsage(m chat.Meta) *wire.SessionUsage {
 	path, _, ok := l.chat.Transcript(m.ID, m)
 	if !ok {
@@ -48,7 +48,7 @@ func (l *Reads) ConversationUsage(m chat.Meta) *wire.SessionUsage {
 	if err != nil {
 		return nil
 	}
-	main, err := l.claudeTotals.Read(path, metrics.ReadTranscriptFileUsage)
+	main, err := l.claudeUsage.Read(path)
 	if err != nil {
 		return nil
 	}
@@ -58,7 +58,7 @@ func (l *Reads) ConversationUsage(m chat.Meta) *wire.SessionUsage {
 		return nil
 	}
 	for _, file := range files {
-		sub, err := l.claudeTotals.Read(file, metrics.ReadTranscriptFileUsage)
+		sub, err := l.claudeUsage.Read(file)
 		if err != nil {
 			return nil
 		}

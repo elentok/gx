@@ -513,7 +513,7 @@ func (l Line) IsCompactBoundary() bool {
 }
 
 // ReadAll parses the transcript at path in order, one assistant line per API
-// response (see keepLastPerMessage), skipping
+// response (see MessageLines), skipping
 // lines that are malformed JSON or lack a parseable timestamp (both
 // possible on a torn final line from a killed process) rather than failing
 // the whole read. The one exception is a compaction boundary, kept with a zero
@@ -530,52 +530,11 @@ func ReadAll(path string) (lines []Line, ok bool, err error) {
 	}
 	defer f.Close()
 
-	scanErr := ForEachLine(f, func(lineBytes []byte) {
-		raw := strings.TrimSpace(string(lineBytes))
-		if raw == "" {
-			return
-		}
-		var entry transcriptLine
-		if jsonErr := json.Unmarshal([]byte(raw), &entry); jsonErr != nil {
-			return
-		}
-		line := Line{
-			Type:           entry.Type,
-			Subtype:        entry.Subtype,
-			CompactTrigger: entry.CompactMetadata.Trigger,
-			Usage:          usageFromLine(entry),
-		}
-		ts, tsErr := time.Parse(time.RFC3339Nano, entry.Timestamp)
-		if tsErr != nil && !line.IsCompactBoundary() {
-			return
-		}
-		line.Timestamp = ts
-		if line.Type == "assistant" {
-			line.messageID = entry.Message.ID
-		}
-		lines = append(lines, line)
-	})
-	if scanErr != nil {
-		return nil, false, scanErr
+	var messages MessageLines
+	if err := ForEachLine(f, messages.Add); err != nil {
+		return nil, false, err
 	}
-	return keepLastPerMessage(lines), true, nil
-}
-
-// keepLastPerMessage drops all but the last line of each message id. Claude
-// Code writes one assistant line per content block of a response, each carrying
-// that response's usage, so summing or counting every line counts it again.
-func keepLastPerMessage(lines []Line) []Line {
-	last := map[string]int{}
-	for i, l := range lines {
-		last[l.messageID] = i
-	}
-	kept := lines[:0]
-	for i, l := range lines {
-		if l.messageID == "" || last[l.messageID] == i {
-			kept = append(kept, l)
-		}
-	}
-	return kept
+	return slices.Collect(messages.All()), true, nil
 }
 
 // CountCompactions counts how many of lines are a compaction-boundary marker
