@@ -107,6 +107,9 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if _, err := harness.Lookup(agentrunner.Kind(req.Harness)); err != nil {
 		return Refusal(wire.ReasonSessionUnknownHarness, err.Error()), nil
 	}
+	if res, refused := mg.ClaudeStartRefusal(req.Harness); refused {
+		return res, nil
+	}
 	if msg := mg.harness.InteractiveMissingReason(req.Harness, from); msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg), nil
 	}

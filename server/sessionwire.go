@@ -76,6 +76,7 @@ func newManager(s *Server) *sessions.Manager {
 
 		Workspaces:  s.workspaces,
 		LoginErrors: s.claudeLogin,
+		ClaudeLogin: s.claudeLogin,
 		Blocked:     blockreport.Deps{Delay: s.cfg.BlockReportDelay, File: s.recovery.FileUnreadableBlock},
 	})
 }

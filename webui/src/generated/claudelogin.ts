@@ -10,6 +10,12 @@ Package claudelogin holds the Claude login's wire types.
  * EventClaudeLoginChanged says the snapshot's claude_login changed.
  */
 export const EventClaudeLoginChanged = "claude-login-changed";
+export const ReasonClaudeLoggedOut = "claude-logged-out";
+export const ReasonClaudeKeychainLocked = "claude-keychain-locked";
+/**
+ * Refusal reasons of a new Claude session while the login blocks.
+ */
+export type ReasonClaude = typeof ReasonClaudeLoggedOut | typeof ReasonClaudeKeychainLocked;
 /**
  * ClaudeLoginState is the state of the Claude login, where gx watches it.
  */

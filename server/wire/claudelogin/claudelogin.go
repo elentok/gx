@@ -6,6 +6,12 @@ import "time"
 // EventClaudeLoginChanged says the snapshot's claude_login changed.
 const EventClaudeLoginChanged = "claude-login-changed"
 
+// Refusal reasons of a new Claude session while the login blocks.
+const (
+	ReasonClaudeLoggedOut      = "claude-logged-out"
+	ReasonClaudeKeychainLocked = "claude-keychain-locked"
+)
+
 // ClaudeLoginState is the state of the Claude login, where gx watches it.
 type ClaudeLoginState string
 
