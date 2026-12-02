@@ -1530,6 +1530,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - "writer 1 ↗" opens the subagent page and its back link returns to the cards;
   - the "Writing view" switch swaps the cards for the chat's composer and back;
   - 390px: no column headers, the state under the title, no sideways scroll, the count in the steps sheet.
+  - Real `draft submit` runs and `publish` then turn every row, the totals and the sidebar to
+    "14 of 14 published" at 1440px and 390px, no reload; shape `published` loads with the same words.
   - First, shape `planning` (nothing drafted, a working Design session): the switch and "Planning tickets" in
     "Writer status" and the Progress sidebar, "Planning tickets..." in `gx server epics --json`; at 390px too;
     a real `draft` replaces it with the "Main agent" card, no reload.

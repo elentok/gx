@@ -1,4 +1,5 @@
 import { appendFile, writeFile } from "node:fs/promises"
+import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
 import { expect, type Fixture, nav, test } from "./fixture"
@@ -74,8 +75,71 @@ async function questionThenStatus(page: Page) {
   await expect(views.getByRole("button", nav("Status"))).toHaveAttribute("aria-pressed", "true")
 }
 
-// Why a flow: the writer cards come from real `draft` and `draft submit` runs and the server's reading of the
-// subagent transcripts, both have to reach the open page, and the 390px form is real layout.
+const IMPL = "demo:design-epic-impl"
+
+const GOOD_BODY = `## What to build
+
+One part of the writer split.
+
+## Acceptance criteria
+
+- [ ] It works.
+
+## Test seams
+
+none — fixture data
+
+## Where to look
+
+The drafts folder.
+`
+
+/** Every row, the totals line and the sidebar say published, at desktop and phone width. */
+async function allPublished(page: Page) {
+  const words = "14 of 14 published"
+  const rows = status(page).getByText("published", { exact: true })
+  await expect(rows).toHaveCount(14)
+  await expect(status(page).getByText(words)).toBeVisible()
+  await expect(page.getByRole("region", nav("Progress")).getByText(words)).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(rows).toHaveCount(14)
+  await expect(status(page).getByText(words)).toBeVisible()
+  await page.getByRole("button", nav("Show progress steps")).click()
+  await expect(page.getByRole("dialog").getByText(words)).toBeVisible()
+}
+
+/** Hands in what the writing shape still lacks, then publishes under the open page. */
+async function publishWithoutReload(page: Page, fixture: Fixture) {
+  const gx = (...args: string[]) => fixture.cliInputIn(fixture.repo, {}, "", "tickets", ...args)
+  await page.keyboard.press("Escape")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  // A later fixture hides a reload from the final count; a reload would drop this mark.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }))
+
+  const drafts = join((await gx("root")).trim(), "design-epic", "drafts")
+  await writeFile(join(drafts, "05-run-state.md"), GOOD_BODY)
+  await writeFile(join(drafts, "08-list-card.md"), GOOD_BODY)
+  for (const slug of [
+    "run-state",
+    "list-card",
+    "failed-writer",
+    "small-runs",
+    "writer-transcript",
+    "e2e-flow",
+    "skill-text",
+    "writer-adr",
+  ]) {
+    await gx("draft", "submit", IMPL, slug)
+  }
+  await gx("publish", IMPL)
+
+  await allPublished(page)
+  expect(await page.evaluate(() => "notReloaded" in window)).toBe(true)
+}
+
+// Why a flow: the writer cards come from real `draft`, `draft submit` and `publish` runs and the server's
+// reading of the subagent transcripts, both have to reach the open page, and the 390px form is real layout.
 // DesignPage.test.tsx and the Go server tests cover each side alone and cannot see them together.
 test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
@@ -147,6 +211,15 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   expect(await sideways()).toBe(false)
   await page.getByRole("button", nav("Show progress steps")).click()
   await expect(page.getByRole("dialog").getByText("6 of 14 written")).toBeVisible()
+
+  // 6. The rest is handed in and published: the open page changes its words.
+  await publishWithoutReload(page, fixture)
+
+  // 7. A page loaded after the publish says the same.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start("ticket-writers", { shape: "published" })
+  await go(page, DESIGN)
+  await allPublished(page)
 
   await page.setViewportSize({ width: 1440, height: 900 })
   await start("ticket-writers", { shape: "question" })
