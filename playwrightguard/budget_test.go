@@ -155,7 +155,10 @@ import (
 //
 // Workspaces manage flow (+1): Workspaces ran over the 45 s slow limit in full runs, so its Manage dialog, CLI
 // changes and Sort half runs as its own flow.
-const maxFlows = 189
+//
+// Judge journey flow (+1, "closes"): server round trips, SSE, the fake judge and restarts that vitest and Go tests
+// cannot see together. Its "ready, Backlog and restart" half is a follow-up ticket and adds one more.
+const maxFlows = 190
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

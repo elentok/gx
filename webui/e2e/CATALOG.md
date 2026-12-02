@@ -513,6 +513,17 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a CLI reopen of `04` leaves the top fold open at "Hide 4 tickets" and moves `04` among the unstarted rows;
   - the reload closes both folds.
 
+### `judge.e2e.ts`
+
+- **234. Judge journey: closes**
+  - scenario `judge`, shape `run`, judge limit 8, no reload. A filed follow-up gets its result row on the Follow-ups
+    page and `gx server one-offs --type judge --json` lists one judge for it besides the seeded one;
+  - fixed, obsolete and the three duplicate closes show "Closed as ..." and their evidence note, a duplicate's note
+    starts with the kept ticket;
+  - the "Seen again in" line is on the older follow-up, the unbuilt ticket and the Backlog ticket, and
+    `gx tickets show demo:follow-ups-archived/<NN>` holds the close reason.
+- **234. Judge journey: ready, Backlog and restart:** not written yet, see the follow-up ticket.
+
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**

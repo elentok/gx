@@ -275,6 +275,8 @@ export interface Fixture {
   readonly transcripts: Record<string, string>
   /** The `judge` scenario's `source` shape: each filer's session id (the `GX_AGENT_SESSION` value) and working directory, by key (`epic`, `retro`, `chat`, `merged`). Empty elsewhere. */
   readonly filers: Record<string, { session: string; cwd: string }>
+  /** The `judge` scenario's `run` shape: the file of `<address> <mode>` lines that hooks judges. Empty elsewhere. */
+  readonly judgeHook: string
   /** The `bg-progress` scenario's task output files by name; append lines to the `growing-output` one, then `\n[exited with code 0]\n` to end its shell. Empty elsewhere. */
   readonly taskFiles: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent call ids by name (`running`, `finished`, `missing`); the subagent files and meta.json are in `taskFiles`. Undefined elsewhere. */
@@ -456,6 +458,7 @@ async function startFixture(
     releaseRateLimit: () => writeFile(out.ratelimit_release_file ?? "", ""),
     transcripts: out.transcripts ?? {},
     filers: out.filers ?? {},
+    judgeHook: out.judge_hook ?? "",
     taskFiles: out.task_files ?? {},
     subagents: out.subagents && {
       sessionId: out.subagents.session_id,
