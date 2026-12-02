@@ -90,158 +90,182 @@ type taskScan struct {
 }
 
 func scanTaskRecords(path string, keepSidechain bool) (taskScan, error) {
-	var scan taskScan
 	f, err := os.Open(path)
 	if err != nil {
 		if os.IsNotExist(err) {
-			scan.missing = true
-			return scan, nil
+			return taskScan{missing: true}, nil
 		}
 		return taskScan{}, err
 	}
 	defer f.Close()
 
-	var recs []*TaskRecord
-	var open inFlightTracker
-	byUse := map[string]*TaskRecord{}
-	byTask := map[string]*TaskRecord{}
-
-	err = ForEachLine(f, func(b []byte) {
-		if len(bytes.TrimSpace(b)) == 0 {
-			return
-		}
-		scan.nonBlank++
-		var l taskRecordLine
-		if json.Unmarshal(b, &l) != nil {
-			return
-		}
-		scan.parsed++
-		if l.IsSidechain && !keepSidechain {
-			return
-		}
-		if l.Type == "assistant" || l.Type == "user" {
-			var m struct {
-				Content json.RawMessage `json:"content"`
-			}
-			_ = json.Unmarshal(l.Message, &m)
-			open.feed(l.Type, m.Content)
-		}
-		ts, tsErr := time.Parse(time.RFC3339Nano, l.Timestamp)
-		if tsErr != nil {
-			return
-		}
-		var res taskRecordResult
-		_ = json.Unmarshal(l.ToolUseResult, &res)
-		applyReports(recs, l, res, string(b), ts)
-		switch l.Type {
-		case "assistant":
-			for id, u := range taskToolUses(l.Message) {
-				r := &TaskRecord{Kind: TaskKindCall, Label: u.label(), StartedAt: ts, Command: u.Command}
-				switch u.name {
-				case "Monitor":
-					r.Kind = TaskKindMonitor
-				case "Agent", "Task":
-					r.Kind = TaskKindSubagent
-					r.CallID = id
-					r.Prompt, r.SubagentType = u.Prompt, u.SubagentType
-				default:
-					if u.RunInBackground {
-						r.Kind = TaskKindShell
-					}
-				}
-				byUse[id] = r
-				recs = append(recs, r)
-			}
-		case "system":
-			if l.Subtype != "turn_duration" {
-				return
-			}
-			for _, r := range recs {
-				// A subagent with an id is async or already answered.
-				foreground := r.Kind == TaskKindCall || (r.Kind == TaskKindSubagent && r.ID == "")
-				if foreground && r.End == nil && r.TurnEnd.IsZero() {
-					r.TurnEnd = ts
-				}
-			}
-		case "queue-operation":
-			if l.Operation == "enqueue" {
-				applyNotification(l.Content, ts, byTask)
-			}
-		case "user":
-			var text string
-			var m struct {
-				Content json.RawMessage `json:"content"`
-			}
-			if json.Unmarshal(l.Message, &m) == nil && json.Unmarshal(m.Content, &text) == nil {
-				applyNotification(text, ts, byTask)
-				return
-			}
-			if r := byTask[res.StoppedTaskID]; r != nil && res.StoppedTaskID != "" && r.End == nil {
-				r.End = &TaskEnd{At: ts, Outcome: TaskOutcomeKilled, Source: TaskEndTaskStop}
-			}
-			resumeAgent(recs, res.ResumedAgentID, ts, byTask)
-			for _, item := range toolResults(l.Message) {
-				r := byUse[item.id]
-				if r == nil {
-					continue
-				}
-				switch {
-				case r.Kind == TaskKindMonitor:
-					if res.TimeoutMs != nil && res.MonitorTaskID != "" {
-						r.Timeout = time.Duration(*res.TimeoutMs) * time.Millisecond
-						r.TaskID = res.MonitorTaskID
-						byTask[res.MonitorTaskID] = r
-					}
-				case r.Kind == TaskKindSubagent && res.Status == "async_launched":
-					r.ID, r.TaskID, r.Model = res.AgentID, res.AgentID, res.ResolvedModel
-					r.OutputPath = usableOutputPath(res.OutputFile)
-					if res.AgentID != "" {
-						byTask[res.AgentID] = r
-					}
-				case res.BackgroundTaskID != "":
-					r.Kind, r.TaskID = TaskKindShell, res.BackgroundTaskID
-					byTask[res.BackgroundTaskID] = r
-					if p := outputPathText.FindStringSubmatch(item.text); p != nil {
-						r.OutputPath = p[1]
-					}
-				case (r.Kind == TaskKindCall || r.Kind == TaskKindSubagent) && r.End == nil:
-					if res.AgentID != "" {
-						r.ID = res.AgentID
-					}
-					end := &TaskEnd{At: ts, Outcome: TaskOutcomeSuccess, Source: TaskEndToolResult}
-					if item.isError {
-						end.Outcome = TaskOutcomeFailure
-						if m := exitCodeText.FindStringSubmatch(item.text); m != nil {
-							r.ExitCode = atoiPtr(m[1])
-						}
-					}
-					r.End = end
-				}
-			}
-		}
-		// A launch result with no tool_use of its own in the transcript, on a
-		// line of any type, still starts a background task.
-		if id, kind := res.launch(); id != "" && byTask[id] == nil {
-			r := &TaskRecord{Kind: kind, TaskID: id, Label: res.Description, StartedAt: ts}
-			if kind == TaskKindSubagent {
-				r.ID = id
-			}
-			if kind == TaskKindMonitor {
-				r.Timeout = time.Duration(*res.TimeoutMs) * time.Millisecond
-			}
-			byTask[id] = r
-			recs = append(recs, r)
-		}
-	})
-	if err != nil {
+	s := newTaskScanner(keepSidechain)
+	if err := ForEachLine(f, s.add); err != nil {
 		return taskScan{}, err
 	}
-	scan.records = make([]TaskRecord, len(recs))
-	for i, r := range recs {
-		scan.records[i] = *r
+	return s.scan(), nil
+}
+
+// taskScanner builds a taskScan one line at a time.
+type taskScanner struct {
+	keepSidechain bool
+
+	recs             []*TaskRecord
+	open             inFlightTracker
+	byUse, byTask    map[string]*TaskRecord
+	nonBlank, parsed int
+}
+
+func newTaskScanner(keepSidechain bool) *taskScanner {
+	return &taskScanner{keepSidechain: keepSidechain, byUse: map[string]*TaskRecord{}, byTask: map[string]*TaskRecord{}}
+}
+
+// scan is a copy that later lines do not change. A record's pointer fields are
+// shared: the scanner replaces them and never writes through them.
+func (s *taskScanner) scan() taskScan {
+	records := make([]TaskRecord, len(s.recs))
+	for i, r := range s.recs {
+		records[i] = *r
 	}
-	scan.inFlight = open.result()
-	return scan, nil
+	return taskScan{records: records, inFlight: s.open.result(), nonBlank: s.nonBlank, parsed: s.parsed}
+}
+
+func (s *taskScanner) add(b []byte) {
+	if len(bytes.TrimSpace(b)) == 0 {
+		return
+	}
+	s.nonBlank++
+	var l taskRecordLine
+	if json.Unmarshal(b, &l) != nil {
+		return
+	}
+	s.parsed++
+	if l.IsSidechain && !s.keepSidechain {
+		return
+	}
+	if l.Type == "assistant" || l.Type == "user" {
+		var m struct {
+			Content json.RawMessage `json:"content"`
+		}
+		_ = json.Unmarshal(l.Message, &m)
+		s.open.feed(l.Type, m.Content)
+	}
+	ts, tsErr := time.Parse(time.RFC3339Nano, l.Timestamp)
+	if tsErr != nil {
+		return
+	}
+	var res taskRecordResult
+	_ = json.Unmarshal(l.ToolUseResult, &res)
+	applyReports(s.recs, l, res, string(b), ts)
+	switch l.Type {
+	case "assistant":
+		s.addLaunches(l, ts)
+	case "system":
+		if l.Subtype != "turn_duration" {
+			return
+		}
+		for _, r := range s.recs {
+			// A subagent with an id is async or already answered.
+			foreground := r.Kind == TaskKindCall || (r.Kind == TaskKindSubagent && r.ID == "")
+			if foreground && r.End == nil && r.TurnEnd.IsZero() {
+				r.TurnEnd = ts
+			}
+		}
+	case "queue-operation":
+		if l.Operation == "enqueue" {
+			applyNotification(l.Content, ts, s.byTask)
+		}
+	case "user":
+		var text string
+		var m struct {
+			Content json.RawMessage `json:"content"`
+		}
+		if json.Unmarshal(l.Message, &m) == nil && json.Unmarshal(m.Content, &text) == nil {
+			applyNotification(text, ts, s.byTask)
+			return
+		}
+		s.addResults(l, res, ts)
+	}
+	// A launch result with no tool_use of its own in the transcript, on a
+	// line of any type, still starts a background task.
+	if id, kind := res.launch(); id != "" && s.byTask[id] == nil {
+		r := &TaskRecord{Kind: kind, TaskID: id, Label: res.Description, StartedAt: ts}
+		if kind == TaskKindSubagent {
+			r.ID = id
+		}
+		if kind == TaskKindMonitor {
+			r.Timeout = time.Duration(*res.TimeoutMs) * time.Millisecond
+		}
+		s.byTask[id] = r
+		s.recs = append(s.recs, r)
+	}
+}
+
+// addLaunches records the calls an assistant line starts.
+func (s *taskScanner) addLaunches(l taskRecordLine, ts time.Time) {
+	for id, u := range taskToolUses(l.Message) {
+		r := &TaskRecord{Kind: TaskKindCall, Label: u.label(), StartedAt: ts, Command: u.Command}
+		switch u.name {
+		case "Monitor":
+			r.Kind = TaskKindMonitor
+		case "Agent", "Task":
+			r.Kind = TaskKindSubagent
+			r.CallID = id
+			r.Prompt, r.SubagentType = u.Prompt, u.SubagentType
+		default:
+			if u.RunInBackground {
+				r.Kind = TaskKindShell
+			}
+		}
+		s.byUse[id] = r
+		s.recs = append(s.recs, r)
+	}
+}
+
+// addResults applies the tool results of a user line.
+func (s *taskScanner) addResults(l taskRecordLine, res taskRecordResult, ts time.Time) {
+	if r := s.byTask[res.StoppedTaskID]; r != nil && res.StoppedTaskID != "" && r.End == nil {
+		r.End = &TaskEnd{At: ts, Outcome: TaskOutcomeKilled, Source: TaskEndTaskStop}
+	}
+	resumeAgent(s.recs, res.ResumedAgentID, ts, s.byTask)
+	for _, item := range toolResults(l.Message) {
+		r := s.byUse[item.id]
+		if r == nil {
+			continue
+		}
+		switch {
+		case r.Kind == TaskKindMonitor:
+			if res.TimeoutMs != nil && res.MonitorTaskID != "" {
+				r.Timeout = time.Duration(*res.TimeoutMs) * time.Millisecond
+				r.TaskID = res.MonitorTaskID
+				s.byTask[res.MonitorTaskID] = r
+			}
+		case r.Kind == TaskKindSubagent && res.Status == "async_launched":
+			r.ID, r.TaskID, r.Model = res.AgentID, res.AgentID, res.ResolvedModel
+			r.OutputPath = usableOutputPath(res.OutputFile)
+			if res.AgentID != "" {
+				s.byTask[res.AgentID] = r
+			}
+		case res.BackgroundTaskID != "":
+			r.Kind, r.TaskID = TaskKindShell, res.BackgroundTaskID
+			s.byTask[res.BackgroundTaskID] = r
+			if p := outputPathText.FindStringSubmatch(item.text); p != nil {
+				r.OutputPath = p[1]
+			}
+		case (r.Kind == TaskKindCall || r.Kind == TaskKindSubagent) && r.End == nil:
+			if res.AgentID != "" {
+				r.ID = res.AgentID
+			}
+			end := &TaskEnd{At: ts, Outcome: TaskOutcomeSuccess, Source: TaskEndToolResult}
+			if item.isError {
+				end.Outcome = TaskOutcomeFailure
+				if m := exitCodeText.FindStringSubmatch(item.text); m != nil {
+					r.ExitCode = atoiPtr(m[1])
+				}
+			}
+			r.End = end
+		}
+	}
 }
 
 // resumeAgent runs the subagent's record again from at, as a background task:

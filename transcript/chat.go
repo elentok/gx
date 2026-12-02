@@ -189,70 +189,105 @@ func ReadSubagentChatFrom(r io.Reader, imagesDir string) (msgs []ChatMessage, re
 }
 
 func readChat(r io.Reader, imagesDir string, subagentFile bool) (msgs []ChatMessage, result string, resultAt time.Time, err error) {
-	var run *ChatMessage
-	// pending is the image message whose source-path line (isMeta, same
-	// promptId) may still follow; its images start as placeholders.
-	var pendingIdx = -1
-	var pendingPrompt string
-	flush := func() {
-		if run != nil {
-			msgs = append(msgs, *run)
-			run = nil
-		}
-	}
-	handle := func(line chatLine) {
-		if subagentFile {
-			line.IsSidechain = false
-		}
-		if line.IsMeta && pendingIdx >= 0 && line.PromptID == pendingPrompt {
-			resolveImages(&msgs[pendingIdx], line, imagesDir)
-			pendingIdx = -1
-		}
-		if line.Type == "system" && line.Subtype == compactBoundarySubtype {
-			flush()
-			msgs = append(msgs, ChatMessage{ID: line.UUID, Kind: ChatKindCompacted, At: line.at()})
-			return
-		}
-		if msg, visible := line.message(); visible {
-			flush()
-			msgs = append(msgs, msg)
-			if len(msg.Images) > 0 {
-				pendingIdx, pendingPrompt = len(msgs)-1, line.PromptID
-			}
-		}
-		for _, call := range line.toolCalls() {
-			if subagentFile && call.Name == SubagentHandbackTool {
-				var in struct {
-					Message string `json:"message"`
-				}
-				_ = json.Unmarshal(call.Input, &in)
-				result, resultAt = in.Message, line.at()
-				continue
-			}
-			if run == nil {
-				run = &ChatMessage{ID: line.UUID, Role: ChatRoleAgent, Kind: ChatKindTools, At: line.at()}
-			}
-			run.ToolCount++
-			run.LastTool = call.Name
-			if (call.Name == "Agent" || call.Name == "Task") && call.ID != "" {
-				var in taskUse
-				_ = json.Unmarshal(call.Input, &in)
-				run.SubagentCalls = append(run.SubagentCalls, SubagentCall{Index: len(run.Calls), CallID: call.ID, Type: in.SubagentType, Description: in.Description})
-			}
-			run.Calls = append(run.Calls, call.Summary())
-		}
-	}
-	err = ForEachLine(r, func(raw []byte) {
-		var line chatLine
-		if json.Unmarshal(bytes.TrimSpace(raw), &line) == nil {
-			handle(line)
-		}
-	})
-	if err != nil {
+	p := newChatParser(imagesDir, subagentFile)
+	if err := ForEachLine(r, p.add); err != nil {
 		return nil, "", time.Time{}, err
 	}
-	flush()
-	return msgs, result, resultAt, nil
+	return p.messages(), p.result, p.resultAt, nil
+}
+
+// chatParser builds the messages of a transcript one line at a time.
+type chatParser struct {
+	imagesDir    string
+	subagentFile bool
+
+	msgs []ChatMessage
+	// run is the open tools entry; the next visible message closes it.
+	run *ChatMessage
+	// pendingIdx is the image message whose source-path line (isMeta, same
+	// promptId) may still follow, or -1; its images start as placeholders.
+	pendingIdx    int
+	pendingPrompt string
+
+	result   string
+	resultAt time.Time
+}
+
+func newChatParser(imagesDir string, subagentFile bool) *chatParser {
+	return &chatParser{imagesDir: imagesDir, subagentFile: subagentFile, pendingIdx: -1}
+}
+
+func (p *chatParser) add(raw []byte) {
+	var line chatLine
+	if json.Unmarshal(bytes.TrimSpace(raw), &line) != nil {
+		return
+	}
+	if p.subagentFile {
+		line.IsSidechain = false
+	}
+	if line.IsMeta && p.pendingIdx >= 0 && line.PromptID == p.pendingPrompt {
+		resolveImages(&p.msgs[p.pendingIdx], line, p.imagesDir)
+		p.pendingIdx = -1
+	}
+	if line.Type == "system" && line.Subtype == compactBoundarySubtype {
+		p.flush()
+		p.msgs = append(p.msgs, ChatMessage{ID: line.UUID, Kind: ChatKindCompacted, At: line.at()})
+		return
+	}
+	if msg, visible := line.message(); visible {
+		p.flush()
+		p.msgs = append(p.msgs, msg)
+		if len(msg.Images) > 0 {
+			p.pendingIdx, p.pendingPrompt = len(p.msgs)-1, line.PromptID
+		}
+	}
+	for _, call := range line.toolCalls() {
+		p.addCall(line, call)
+	}
+}
+
+func (p *chatParser) addCall(line chatLine, call contentBlock) {
+	if p.subagentFile && call.Name == SubagentHandbackTool {
+		var in struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(call.Input, &in)
+		p.result, p.resultAt = in.Message, line.at()
+		return
+	}
+	if p.run == nil {
+		p.run = &ChatMessage{ID: line.UUID, Role: ChatRoleAgent, Kind: ChatKindTools, At: line.at()}
+	}
+	p.run.ToolCount++
+	p.run.LastTool = call.Name
+	if (call.Name == "Agent" || call.Name == "Task") && call.ID != "" {
+		var in taskUse
+		_ = json.Unmarshal(call.Input, &in)
+		p.run.SubagentCalls = append(p.run.SubagentCalls, SubagentCall{Index: len(p.run.Calls), CallID: call.ID, Type: in.SubagentType, Description: in.Description})
+	}
+	p.run.Calls = append(p.run.Calls, call.Summary())
+}
+
+func (p *chatParser) flush() {
+	if p.run != nil {
+		p.msgs = append(p.msgs, *p.run)
+		p.run = nil
+	}
+}
+
+// messages is a copy that later lines do not change. It shows the open tools
+// entry without closing it, so a later call still joins it.
+func (p *chatParser) messages() []ChatMessage {
+	out := slices.Clone(p.msgs)
+	if p.pendingIdx >= 0 {
+		out[p.pendingIdx].Images = slices.Clone(out[p.pendingIdx].Images)
+	}
+	if p.run != nil {
+		run := *p.run
+		run.Calls, run.SubagentCalls = slices.Clone(run.Calls), slices.Clone(run.SubagentCalls)
+		out = append(out, run)
+	}
+	return out
 }
 
 // ForEachLine calls fn with each line of r, newline included; a last line with
