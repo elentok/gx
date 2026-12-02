@@ -6,45 +6,22 @@ import { useEpicList, type FetchEpicList } from "../epics/list"
 import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
-import { SectionHeading } from "../page/SectionHeading"
 import { Button } from "../ui/button/Button"
-import type { ReactNode } from "react"
 import type { StatsAmount } from "../generated/server"
 import type { DaySeries } from "../ui/day-chart/DayChart"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { StatCard } from "../ui/stat-card/StatCard"
 import type { Tone } from "../ui/tone"
-import { amounts, compact, costCardProps, sumNullable } from "./costCards"
+import { amounts, compact, costCardProps, formatDuration, sumNullable } from "./costCards"
+import { DesignStats } from "./DesignStats"
 import { LimitBurnCards } from "./LimitBurnCards"
+import { Section } from "./Section"
 import { parseRange, RANGES, useStats, type FetchStats, type Stats } from "./stats"
 import { WebPerformance, type PerfTab } from "./WebPerformance"
 
 const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 const perDay = (values: number[]) =>
   (values.length === 0 ? 0 : sum(values) / values.length).toFixed(1)
-
-function Section({
-  id,
-  title,
-  tone,
-  children,
-}: {
-  id: string
-  title: string
-  tone: Tone
-  children: ReactNode
-}) {
-  return (
-    <Box mt="6" role="region" aria-labelledby={id}>
-      <SectionHeading id={id} tone={tone}>
-        {title}
-      </SectionHeading>
-      <Box display="grid" gridTemplateColumns={{ base: "1fr", sm: "1fr 1fr" }} gap="4">
-        {children}
-      </Box>
-    </Box>
-  )
-}
 
 function Throughput({ stats }: { stats: Stats }) {
   const { days, throughput: t } = stats
@@ -217,12 +194,6 @@ const ENDING_LABELS: Record<string, string> = {
 const countSeries = (key: string, days: { [key: string]: number }[]) => days.map((d) => d[key] ?? 0)
 const keysOf = (days: { [key: string]: number }[]) =>
   [...new Set(days.flatMap((d) => Object.keys(d)))].sort()
-
-function formatDuration(secs: number) {
-  if (secs < 60) return `${secs}s`
-  if (secs < 3600) return `${Math.round(secs / 60)}m`
-  return `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m`
-}
 
 function Friction({ stats }: { stats: Stats }) {
   const { days, friction: f } = stats
@@ -424,6 +395,7 @@ export function StatsPage({
           <Grilling stats={stats} />
           <Friction stats={stats} />
           <Launch stats={stats} />
+          <DesignStats designs={stats.designs} />
           <WebPerformance
             data={stats.web_performance}
             days={stats.days}

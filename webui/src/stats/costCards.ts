@@ -26,6 +26,12 @@ const compactFormat = new Intl.NumberFormat("en-US", {
 })
 export const compact = (n: number) => compactFormat.format(n)
 
+export function formatDuration(secs: number) {
+  if (secs < 60) return `${secs}s`
+  if (secs < 3600) return `${Math.round(secs / 60)}m`
+  return `${Math.floor(secs / 3600)}h ${Math.round((secs % 3600) / 60)}m`
+}
+
 export function costCardProps(
   stats: Stats,
   title: string,
