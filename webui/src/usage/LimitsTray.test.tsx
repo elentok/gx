@@ -13,7 +13,10 @@ import { renderThemed } from "../ui/render"
 import { barFill, LimitsTray, type RefreshUsage } from "./LimitsTray"
 import type { FetchSummary } from "./useUsageSummary"
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const NOW = Date.now()
 const win = (used: number) => ({
@@ -113,6 +116,35 @@ describe("LimitsTray", () => {
     await act(async () => {})
     expect(refresh).toHaveBeenCalledTimes(1)
     expect(document.querySelector('[data-mock-part="panel"]')).toBeTruthy()
+  })
+
+  it("turns just now into the age one minute after the read, between two refreshes", async () => {
+    vi.useFakeTimers()
+    let emit: (address: string, type: string) => void = () => {}
+    const live = {
+      onEvent: (handler: typeof emit) => {
+        emit = handler
+        return () => {}
+      },
+    } as unknown as Connection
+    let readAt: number | undefined
+    const fetcher: FetchSummary = async () => {
+      const s = summary(UsageModeLimits, 34)
+      return { ...s, limits: { ...s.limits, read_at: readAt } }
+    }
+    renderThemed(<LimitsTray conn={live} fetcher={fetcher} />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: "Usage limits" }))
+    // The read lands after the mount, so the first interval refetch sees it under a minute old.
+    await act(() => vi.advanceTimersByTimeAsync(5_000))
+    readAt = Date.now() / 1000
+    await act(async () => emit("", EventLimitsReadEnded))
+    const readTime = () => document.querySelector('[data-mock-part="claude-read-time"]')!
+    expect(readTime().textContent).toBe("just now")
+
+    await act(() => vi.advanceTimersByTimeAsync(61_000))
+    expect(readTime().textContent).toBe("1m ago")
+    expect(readTime().getAttribute("data-tone")).toBeNull()
   })
 
   it("shows C and X bars that follow each provider's usage", async () => {

@@ -30,8 +30,18 @@ export const fetchSummary: FetchSummary = async () => {
 
 export interface UsageSummaryState {
   summary: UsageSummary
-  /** Date.now() at the moment the summary arrived. */
+  /** Date.now() when the summary arrived, or later when a read time stopped being "just now". */
   now: number
+}
+
+// The first moment after `now` at which a shown "just now" has to become an age. It must match
+// readTime, which shows no "just now" for a failed provider.
+function nextJustNowEnd({ summary, now }: UsageSummaryState): number | undefined {
+  const ends = [summary.limits, summary.codex].flatMap((l) =>
+    l?.read_at === undefined || l.failed ? [] : [l.read_at * 1000 + 60_000],
+  )
+  const pending = ends.filter((end) => end > now)
+  return pending.length ? Math.min(...pending) : undefined
 }
 
 // Not useFetched: a failed refresh must clear the data, and nothing is cached across reloads.
@@ -66,6 +76,15 @@ export function useUsageSummary(
       latest++
     }
   }, [conn, fetcher])
+
+  // The refresh interval alone can leave "just now" up for almost two intervals. One timeout for
+  // that moment costs less when idle than a faster tick.
+  useEffect(() => {
+    const end = state && nextJustNowEnd(state)
+    if (!end) return
+    const timer = setTimeout(() => setState({ ...state, now: Date.now() }), end - Date.now())
+    return () => clearTimeout(timer)
+  }, [state])
 
   return state
 }
