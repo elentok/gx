@@ -175,10 +175,10 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 	for _, kv := range sc.Env {
 		f.env = append(f.env, strings.ReplaceAll(kv, spec.RootToken, f.root))
 	}
-	if sc.ClaudeLogin {
+	if name := sc.HiddenCommand; name != "" {
 		// The last PATH wins over isolatedEnv's.
 		f.env = append(f.env, "PATH="+filepath.Join(f.root, "bin")+string(os.PathListSeparator)+
-			hidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-noclaude"), "claude"))
+			hidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-no"+name), name))
 	}
 	return nil
 }

@@ -110,6 +110,11 @@ Read this before you guess; each wrong guess costs a rebuild.
   and `security` call, and notifications are written to `chat_capture` and `push_capture` (push only once
   a device subscribes).
 
+- **App notices.** The `app-notices` scenario raises one notice per shape: `--shape node-missing`
+  (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change
+  the skills problem text on a running fixture, rewrite `<state_dir>/skills-install.json`
+  (`{"problem":"..."}`) through a temp file and `mv`.
+
 - **Fake CPU and memory.** Every scenario reads them from `<health_dir>/system`, space-separated
   `key=value` pairs: `cpu=20` (percent busy, or `cpu=unavailable` for the unknown state), `mem=50`
   (percent used), optional `total=16G` (memory size) and `pressure=none|normal|warn|critical`. It

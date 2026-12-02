@@ -164,6 +164,12 @@ Each entry says what a shape seeds and where it is defined.
   - Output: `Output.ClaudeLogin` names `calls_file`, a JSONL log of every fake `claude` and `security` call
   - Defined in: `spec/claudelogin.go`, `fixturectl/claude.go`, `webflows/claudelogin_test.go`,
     `webflows/claudeloginshapes_test.go`
+- `app-notices`
+  - Seeds: one app notice at a time over project `demo` with one small epic
+  - Shapes: `node-missing` (default: no `node` on the server's PATH), `skills-problem` (a recorded skill
+    install problem, re-read from `state/gx/skills-install.json` on every snapshot), `failed-migration`
+    (a second project `gx` whose migration fails)
+  - Defined in: `spec/appnotices.go`, `webflows/appnotices_test.go`
 - `long-question`
   - Seeds: a long and a short open agent question (`Questions` knob)
   - Defined in: `catalog/questionscenarios.go`

@@ -58,6 +58,8 @@ func ClaudeLoginScenario(shape string) (Scenario, bool) {
 	return Scenario{
 		ClaudeLogin:      true,
 		ClaudeLoginBlock: block,
+		// So that `auth-method missing` finds no claude.
+		HiddenCommand: "claude",
 		Epics: []epic{
 			{project, "login-epic", two},
 			{project, "codex-epic", two},

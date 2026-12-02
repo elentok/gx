@@ -75,6 +75,8 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.RestShapes[0], spec.RestShapes
 	case sc.ClaudeLoginShaped:
 		def, names = spec.ClaudeLoginShapes[0], spec.ClaudeLoginShapes
+	case sc.AppNoticesShaped:
+		def, names = spec.AppNoticesShapes[0], spec.AppNoticesShapes
 	case sc.EpicDiffShaped:
 		def, names = epicdiff.EpicDiffShapes[0], epicdiff.EpicDiffShapes
 	case sc.EpicWaitingShaped:
@@ -97,7 +99,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build and host-files scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, limits-timed, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, claim-cards, ticket-writers, dev-mode, dev-build, host-files and app-notices scenarios")
 		}
 		return "", nil
 	}

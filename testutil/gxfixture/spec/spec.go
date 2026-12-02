@@ -358,12 +358,15 @@ type Scenario struct {
 	// ClaudeLoginShaped marks the claude-login scenario, whose whole content comes
 	// from the --shape value (ClaudeLoginScenario).
 	ClaudeLoginShaped bool
-	// ClaudeLogin prints Output.ClaudeLogin and takes the host's claude off PATH,
-	// so that `auth-method missing` finds none.
+	// ClaudeLogin prints Output.ClaudeLogin.
 	ClaudeLogin bool
 	// ClaudeLoginBlock, when set, blocks the login after the sessions and designs
 	// are seeded and queues Queue only once the server shows it.
 	ClaudeLoginBlock *ClaudeLoginBlock
+	// AppNoticesShaped marks the app-notices scenario (AppNoticesScenario).
+	AppNoticesShaped bool
+	// HiddenCommand is a host command taken off the server's PATH.
+	HiddenCommand string
 	// EpicDiffShaped marks the epic-diff scenario, whose whole content comes
 	// from the --shape value (EpicDiffScenario).
 	EpicDiffShaped bool

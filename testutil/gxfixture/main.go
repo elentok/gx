@@ -25,6 +25,7 @@
 // --shape <writing|planning|question|failed|waiting|codex|published|main> picks the writer state of the ticket-writers Design (default writing).
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
+// --shape <node-missing|skills-problem|failed-migration> picks the app notice of the app-notices scenario (default node-missing).
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
 // `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
 // `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
@@ -36,7 +37,6 @@
 //
 // --fakecodex installs that executable as `codex` next to `claude`; without it codex is on PATH only
 // in a scenario that needs it.
-//
 // Every scenario has a fake `security` on PATH; --fakesecurity picks the binary.
 //
 // A binary left out is built with `go build -tags gxfixture` into the fixture's own temp dir, which
@@ -131,6 +131,9 @@ func run(args []string) (err error) {
 	}
 	if sc.ClaudeLoginShaped {
 		sc, _ = spec.ClaudeLoginScenario(shape)
+	}
+	if sc.AppNoticesShaped {
+		sc, _ = spec.AppNoticesScenario(shape)
 	}
 	if sc.EpicDiffShaped {
 		sc, _ = epicdiff.EpicDiffScenario(shape)

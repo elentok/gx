@@ -154,6 +154,24 @@ func TestCheckShape_DevBuild(t *testing.T) {
 	}
 }
 
+func TestCheckShape_AppNotices(t *testing.T) {
+	sc := catalog.Scenarios["app-notices"]
+	if got, err := checkShape(sc, ""); err != nil || got != "node-missing" {
+		t.Errorf("default = %q, %v, want node-missing", got, err)
+	}
+	for _, shape := range []string{"node-missing", "skills-problem", "failed-migration"} {
+		if got, err := checkShape(sc, shape); err != nil || got != shape {
+			t.Errorf("%s = %q, %v", shape, got, err)
+		}
+	}
+	if _, err := checkShape(sc, "bogus"); err == nil || !strings.Contains(err.Error(), "skills-problem") {
+		t.Errorf("bogus err = %v, want the known list", err)
+	}
+	if _, err := checkShape(catalog.Scenarios["empty"], "node-missing"); err == nil || !strings.Contains(err.Error(), "app-notices") {
+		t.Errorf("shape on empty err = %v, want it to name app-notices", err)
+	}
+}
+
 func TestCheckShape_DevMode(t *testing.T) {
 	sc := catalog.Scenarios["dev-mode"]
 	if got, err := checkShape(sc, ""); err != nil || got != "running" {
