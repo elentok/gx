@@ -63,7 +63,8 @@ Notes name `sync` and list tickets 01 to 04, of which 03 and 04 are still in the
 (`gx agents start-design demo:<backlog>`) runs a fake chat: it prints the "Start this Design?" card (title, map name,
 numbered tickets with a reason each: every open ticket up to 14, so the 5-ticket backlog shows the small case),
 `drop <n>` removes the n-th ticket and reprints the card once, any other text reprints it unchanged, and `yes` runs
-`gx tickets start-design` and prints the Design link (`triageplay.PhraseDesignYes`, `PhraseDesignDrop`). The `schedules`
+`gx tickets start-design` and prints the Design link
+(`startdesignplay.PhraseDesignYes`, `PhraseDesignDrop`). The `schedules`
 scenario seeds Schedules in the project `demo` (`start("schedules", { shape })`; default `list`). Set times are local,
 at least two hours ahead, and each switched-on Schedule's baseline is the start time, so no run starts by itself.
 `list` has three Schedules: "Weather check" (every day, two times) and "Morning PR digest" (weekdays) on,

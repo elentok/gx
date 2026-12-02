@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/testutil/agentfake/triageplay"
+	"github.com/elentok/gx/testutil/agentfake/startdesignplay"
 )
 
 type tui struct {
@@ -71,12 +71,9 @@ type tui struct {
 	seq                []byte
 	wheelUp, wheelDown int
 	design             DesignState
-	// triageProject is the project of the Triage session this fake runs; a
-	// plain typed message then goes to the Triage player.
-	triageProject string
 	// startDesign is the card of the Start Design chat this fake runs; a plain
 	// typed message then edits or approves it.
-	startDesign *triageplay.DesignCard
+	startDesign *startdesignplay.DesignCard
 	// resume is the ticket a ratelimit or question-menu worker finishes on the
 	// next prompt, whatever that prompt says.
 	resume *PendingWork

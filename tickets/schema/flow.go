@@ -58,18 +58,6 @@ const (
 	FlowTriage Flow = "triage"
 )
 
-// Triage step names. "done" is shared with Design (StepDone).
-const (
-	StepVerify    = "verify"
-	StepRoute     = "route"
-	StepQuestions = "questions"
-	StepWrite     = "write"
-	// StepPlan and StepApprove are version 1 steps, kept for reading old records
-	// and the epic card's ring.
-	StepPlan    = "plan"
-	StepApprove = "approve"
-)
-
 // FlowSpec describes one Flow.
 type FlowSpec struct {
 	Steps  []string

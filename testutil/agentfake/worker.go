@@ -12,7 +12,6 @@ import (
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
-	"github.com/elentok/gx/testutil/agentfake/triageplay"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -65,8 +64,6 @@ type WorkerConfig struct {
 	// DesignByMap scripts the turns of one map's design session, by the map's
 	// address; it wins over Design for a /gx-design prompt naming that address.
 	DesignByMap map[string][]string `json:"design_by_map,omitempty"`
-	// Triage tunes the /gx-triage-follow-ups fake. Nil plays it with no knobs.
-	Triage *triageplay.Config `json:"triage,omitempty"`
 	// Judge scripts the TUI fake's judge launches. Nil plays none: other tests
 	// launch judge args whose MCP command is a test binary with no dispatch.
 	Judge *judgeplay.Config `json:"judge,omitempty"`

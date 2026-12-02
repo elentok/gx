@@ -8,12 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/elentok/gx/testutil/agentfake/triageplay"
+	"github.com/elentok/gx/testutil/agentfake/startdesignplay"
 )
 
 // startDesignTurn plays the Start Design chat: the skill prompt proposes the
-// card, a typed message edits it or, on yes, creates the Design. The turn ends
-// as triageTurn's does.
+// card, a typed message edits it or, on yes, creates the Design.
 func (t *tui) startDesignTurn(text string) error {
 	t.prompt = text
 	cfg, _ := LoadWorkerConfig(t.pid.Cwd)
@@ -25,14 +24,14 @@ func (t *tui) startDesignTurn(text string) error {
 		return err
 	}
 	typed := ""
-	if !strings.HasPrefix(text, triageplay.StartDesignPromptPrefix) {
+	if !strings.HasPrefix(text, startdesignplay.StartDesignPromptPrefix) {
 		typed = text
 		if err := AppendMessage(path, "user", typed); err != nil {
 			return err
 		}
 	}
 	go func() {
-		p := triageplay.DesignPlayer{Gx: cfg.Gx, Env: cfg.Env, Dir: t.pid.Cwd}
+		p := startdesignplay.DesignPlayer{Gx: cfg.Gx, Env: cfg.Env, Dir: t.pid.Cwd}
 		var msg string
 		var err error
 		switch {

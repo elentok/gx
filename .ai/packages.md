@@ -64,7 +64,6 @@ have a `DefaultDeps`).
 - `cmd/ticketsflow`: workflow verbs `epic`, `publish`, `follow-up`, ensure verbs,
   `verify-plan`, `calibration`, `lint-claims`, `filter-run-log`
   (`Commands`; `Deps` has `WriteFile` and a lazy `CommandTree`)
-  - `cmd/ticketsflow/triagecmd`: the `triage` verbs
   - `cmd/ticketsflow/runlogview`: prints the filtered run log (`Filter`, `Print`, `IsSchedulerScan`)
 - `cmd/ticketsmigrate`: `gx tickets migrate` (`gx restart-check` calls `DryRunChanges`)
 - `cmd/ticketsvalidate`: `gx tickets validate`
@@ -227,8 +226,6 @@ import the root.
 - `server/prflow/`: server logic of the PR flow (separate because likely hosts are at `sizeguard` limits);
   so far the ticketless PR activity log `pr-activity.jsonl` beside an epic's `ticket.md`
   (`Append`, `Read` newest first, `ResetTime`, counts only after the newest Try again reset)
-- `triage/`: durable Triage state: one JSON record per Triage under `<project dir>/.triage/`
-  (record types, atomic create with live marker, revision-checked save, live/by-id/history reads)
 - `schedules/`: stored Schedules (prompt plus run times):
   one markdown file per Schedule at `<project dir>/.schedules/<slug>.md`,
   validation with stable reasons, `Store` create/get/list/update/delete;
