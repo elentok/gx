@@ -50,7 +50,7 @@ func New(d Deps) *cobra.Command {
 			}
 			err = d.runDraft(draftOptions{
 				Cwd: cwd, Env: d.Env.Env, EpicArg: args[0], PlanPath: planPath, ManifestPath: manifest,
-				MakeDir: design, NoGopls: noGopls,
+				Design: design, NoGopls: noGopls,
 			}, c.OutOrStdout())
 			ticketref.PingServer(d.Env, manifest)
 			return err
@@ -89,8 +89,9 @@ type draftOptions struct {
 	EpicArg      string
 	PlanPath     string
 	ManifestPath string
-	// MakeDir creates the manifest's folder, which gx owns for a Design.
-	MakeDir bool
+	// Design means ManifestPath sits in the drafts folder of a map: gx creates
+	// that folder and reads the map's code areas.
+	Design  bool
 	NoGopls bool
 }
 
@@ -109,6 +110,14 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	dir := filepath.Dir(o.ManifestPath)
+	var mapBody string
+	if o.Design {
+		mapBody = tickets.LoadEpicTicketMD(filepath.Dir(dir)).Body
+	}
+	if err := ticketspec.ApplyCodeAreas(&plan, mapBody); err != nil {
+		return err
+	}
 	co, err := claimlint.CheckoutAt(o.Cwd)
 	if err != nil {
 		return err
@@ -119,8 +128,7 @@ func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	for i := range plan.Tickets {
 		plan.Tickets[i].Callers = callers
 	}
-	dir := filepath.Dir(o.ManifestPath)
-	if o.MakeDir {
+	if o.Design {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}

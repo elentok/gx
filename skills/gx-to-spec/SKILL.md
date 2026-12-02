@@ -18,6 +18,21 @@ Pick the seams yourself and record each one, with its reason, under `## Testing 
 
 3. Write the spec using the template below, then write it to `docs/specs/<epic-slug>.md` at the repo root.
 
+4. **Save the code areas** (only in a Design, which has a map). With no map, write no section. After
+   the spec is written, save what you found about the code, so ticket writers do not explore it again:
+   `gx tickets section <project:epic> "Code areas" -` on the map, one block per area:
+
+   ```markdown
+   ### <area name>
+
+   - Stories: 1, 2, 5
+   - Files: `path/to/file.go` (entry point `FuncName`), ...
+   - Test helpers: ...
+   ```
+
+   A redraft replaces the section. Name only files that exist, each in backticks with its full path
+   from the repo root. The spec file holds no file paths: they live only in this section.
+
 <spec-template>
 
 ## Problem Statement

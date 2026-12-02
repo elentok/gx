@@ -37,7 +37,9 @@ type DraftTicket struct {
 	Type  string `yaml:"type"`
 	// Writer is the number of the writer subagent that writes the ticket. 0 is
 	// the main session.
-	Writer         int      `yaml:"writer"`
+	Writer int `yaml:"writer"`
+	// Area names a block of the map's code-areas section, or NoArea.
+	Area           string   `yaml:"area"`
 	BlockedBy      []string `yaml:"blocked_by"`
 	Window         int      `yaml:"window"`
 	EntrySymbols   []string `yaml:"entry_symbols"`
@@ -56,6 +58,8 @@ type DraftTicket struct {
 	// Callers maps an entry or changed symbol to its caller list, already
 	// labelled; `draft` fills it in, the plan file does not.
 	Callers map[string]string `yaml:"-"`
+	// AreaPointers is the map's block of Area; ApplyCodeAreas fills it in.
+	AreaPointers string `yaml:"-"`
 	// SeamFacts are printed lines under Test seams. Consumers and FieldTests
 	// map a changed field to its non-test and test mentions.
 	SeamFacts  []string          `yaml:"-"`
@@ -226,6 +230,10 @@ func RenderDraftBody(t DraftTicket, scenario string, parts WriterParts) string {
 	}
 
 	details(parts.LookDetails)
+
+	if t.AreaPointers != "" {
+		fmt.Fprintf(&b, "\n## %s\n\n%s\n", areaPointersHeading, EscapePlaceholders(t.AreaPointers))
+	}
 
 	if len(t.MockStates) > 0 {
 		b.WriteString("\n## Mock check\n\n")

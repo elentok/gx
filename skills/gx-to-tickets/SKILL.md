@@ -93,6 +93,10 @@ If you have not already explored the codebase, do so to understand the current s
 Ticket titles and descriptions should use the project's domain glossary vocabulary, and respect ADRs
 in the area you're touching. Use no separate explore or draft subagent: you write the plan, and the writers (step 5) explore.
 
+**Code areas.** In a Design, first read the map: `gx tickets show <project:epic> --section "Code areas"`
+(the epic without `-impl`). With that section, slice tickets inside its areas, group them by area and
+do not explore the whole code again. With no section, explore the code yourself, and name no `area`.
+
 Look for opportunities to prefactor the code: "Make the change easy, then make the easy change."
 If a ticket will move code out of a package or free N lines or files, read
 [prefactor-tickets.md](prefactor-tickets.md) before drafting it. Tickets that add entries to one registry file (for example `testutil/gxfixture/catalog/scenarios.go`)
@@ -207,12 +211,17 @@ a ticket's scope goes to whoever writes its body, not into the plan. A `mock_sta
 `<mock file>, <state>, <width>, parts: <parts>`. Name every test file each ticket's seams will use in
 `test_files`.
 
+**`area`.** When the map has a "Code areas" section, every agent-written ticket has an `area` key: one
+area's name from its `###` headings, or `none`. `draft` copies that block into the body under
+`## Area pointers`. A `miss:` for a pointer path that does not exist means the map is stale: fix the
+section with `gx tickets section <project:epic> "Code areas" -` and re-run `draft`.
+
 **Writers.** Verify tickets do not count as agent-written.
 
 - **Under 4 agent-written tickets**: name no `writer`. You write the bodies.
 - **4 or more**: name a `writer` (1, 2, ...) on every agent-written ticket. Group the tickets by code
-  area, so that one writer explores one area. A writer gets at most 3 tickets. Pick the groups
-  yourself, with no subagent.
+  area, so that one writer explores one area: tickets with the same `area` share a writer where the
+  cap allows. A writer gets at most 3 tickets. Pick the groups yourself, with no subagent.
 
 Every ticket body follows [writer.md](writer.md), including bodies you write yourself. Code-review fix
 tickets follow [fix-tickets.md](fix-tickets.md) instead.

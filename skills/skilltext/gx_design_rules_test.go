@@ -620,6 +620,18 @@ func TestGxDesignSpecWriterReadsClosedTickets(t *testing.T) {
 	}
 }
 
+func TestCodeAreasSavedBySpecStep(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "4. **No `docs/specs/<epic>.md`**", "5. **No `## Review findings`")
+	requirePhrases(t, "gx-design step 4", step,
+		`"Code areas"`, "no ticket plan file", "no `blocked_by`", "writes neither")
+	requirePhrases(t, "gx-to-spec", collapseSpace(readFile(t, "gx-to-spec/SKILL.md")),
+		"`gx tickets section <project:epic> \"Code areas\" -`",
+		"### <area name>", "- Stories:", "- Files:", "- Test helpers:",
+		"replaces the section", "With no map, write no section",
+		"The spec file holds no file paths")
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))

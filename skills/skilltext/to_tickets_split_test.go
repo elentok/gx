@@ -38,6 +38,19 @@ func TestToTicketsWriterLaunch(t *testing.T) {
 	}
 }
 
+func TestToTicketsCodeAreas(t *testing.T) {
+	skill := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	for _, anchor := range []string{
+		`"Code areas"`, "`area`", "`none`", "do not explore the whole code again",
+		"With no section, explore the code yourself",
+	} {
+		if !strings.Contains(skill, anchor) {
+			t.Errorf("gx-to-tickets/SKILL.md lacks %q", anchor)
+		}
+	}
+	checkAnchors(t, "gx-to-tickets/writer.md", "`## Area pointers`")
+}
+
 // A ticket writer reads writer.md alone, so it is self-contained.
 func TestToTicketsWriterFile(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md",

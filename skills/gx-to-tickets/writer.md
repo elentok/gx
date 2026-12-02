@@ -10,7 +10,8 @@ check each claim against the code.
 
 For each of your tickets:
 
-1. Open its body file. Explore only the code that ticket needs.
+1. Open its body file. Explore only the code that ticket needs. Start from `## Area pointers`, if
+   present, and check each pointer against the code before relying on it.
 2. Replace both `<!-- TODO -->` markers: "What to build" and "Acceptance criteria".
 3. Add what the seam and map rules below ask for, under a `### Details` heading at the end of
    `## Test seams` and of `## Where to look`.

@@ -196,6 +196,11 @@ the ticket title during `resolve-tickets`.
      process behaves): a design question, never an implementer's choice. The spec never says the
      implementer confirms, checks or verifies it; the impl epic starts with no open question.
 
+   After it writes the spec, the subagent also saves the map's "Code areas" section, as gx-to-spec's
+   "Save the code areas" step says. A redraft replaces it. A subagent that returns design questions
+   writes neither the spec nor the section. It plans no ticket list and no sizes, and writes no ticket
+   plan file and no `blocked_by`.
+
    You, not the spec subagent, hand the spec to the person: give its path as a `gx files url <path>` link, and never start an HTTP server.
 
    If it returns design questions with suggested answers, grill the person in this same session
