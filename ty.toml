@@ -1,0 +1,7 @@
+# The research and benchmark scripts are one-off records of runs that already
+# happened. An override, not an exclude: gx check passes changed files by name.
+[[overrides]]
+include = ["docs/research/**", "prototypes/triage-write-bench/**"]
+
+[overrides.rules]
+all = "ignore"

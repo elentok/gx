@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/judges/judgestest"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 type diskProjects struct{ store string }
@@ -200,7 +201,7 @@ func TestList_ProjectFilterCutsRowsAndCountsButNotTheProjectList(t *testing.T) {
 }
 
 func resolution(reason, note string) string {
-	return "## Resolution\n\n" + tickets.Resolution{Reason: reason, Note: note}.Render()
+	return "## Resolution\n\n" + schema.Resolution{Reason: reason, Note: note}.Render()
 }
 
 func TestList_OutcomeRules(t *testing.T) {
@@ -255,7 +256,7 @@ func TestList_OutcomeRules(t *testing.T) {
 func TestList_DuplicateDetailIsTheNoteAlone(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
-	body := "## Resolution\n\n" + tickets.Resolution{Reason: "duplicate", Kept: "p:follow-ups/9", Note: "same bug", Original: "p:follow-ups/1"}.Render()
+	body := "## Resolution\n\n" + schema.Resolution{Reason: "duplicate", Kept: "p:follow-ups/9", Note: "same bug", Original: "p:follow-ups/1"}.Render()
 	put(t, store, "p", tickets.ArchivedFollowUpsEpic, "", "01", "status: done\ntype: implement\njudge_state: result\njudge_result: closed-duplicate\n", body)
 
 	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})

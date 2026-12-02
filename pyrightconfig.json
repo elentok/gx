@@ -1,0 +1,6 @@
+{
+  // The research and benchmark scripts are one-off records of runs that already
+  // happened. `ignore`, not `exclude`: gx check passes changed files by name,
+  // which overrides `exclude`.
+  "ignore": ["docs/research", "prototypes/triage-write-bench"]
+}

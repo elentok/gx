@@ -79,7 +79,7 @@ func Close(req Request) (ticketmove.MovePlan, error) {
 		return none, err
 	}
 
-	resolution := tickets.Resolution{Reason: req.Reason, Note: req.Note, Kept: req.Kept, Original: a.String()}.Render()
+	resolution := schema.Resolution{Reason: req.Reason, Note: req.Note, Kept: req.Kept, Original: a.String()}.Render()
 
 	runEvents, _, err := runlog.ReadEvents(root, a.Epic)
 	if err != nil {

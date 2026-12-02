@@ -1,15 +1,15 @@
-package tickets
+package schema
 
-import (
-	"strings"
-
-	"github.com/elentok/gx/tickets/schema"
-)
+import "strings"
 
 const (
 	reasonPrefix = "- reason:"
 	notePrefix   = "- note:"
 )
+
+// OriginalPrefix starts the Resolution line recording the address a ticket was
+// moved from.
+const OriginalPrefix = "- original: "
 
 // Resolution is the "## Resolution" section of a closed or moved ticket. It is
 // the one writer and reader of that section.
@@ -34,7 +34,7 @@ func (r Resolution) Render() string {
 		out += notePrefix + " " + note + "\n"
 	}
 	if r.Original != "" {
-		out += originalPrefix + r.Original + "\n"
+		out += OriginalPrefix + r.Original + "\n"
 	}
 	return out
 }
@@ -45,7 +45,7 @@ func ParseResolution(body string) Resolution {
 	var r Resolution
 	var note string
 	var extra []string
-	for line := range strings.SplitSeq(schema.Section(body, "Resolution"), "\n") {
+	for line := range strings.SplitSeq(Section(body, "Resolution"), "\n") {
 		line = strings.TrimSpace(line)
 		switch {
 		case line == "":
@@ -53,8 +53,8 @@ func ParseResolution(body string) Resolution {
 			r.Reason = strings.TrimSpace(strings.TrimPrefix(line, reasonPrefix))
 		case strings.HasPrefix(line, notePrefix):
 			note = strings.TrimSpace(strings.TrimPrefix(line, notePrefix))
-		case strings.HasPrefix(line, originalPrefix):
-			r.Original = strings.TrimSpace(strings.TrimPrefix(line, originalPrefix))
+		case strings.HasPrefix(line, OriginalPrefix):
+			r.Original = strings.TrimSpace(strings.TrimPrefix(line, OriginalPrefix))
 		default:
 			extra = append(extra, line)
 		}

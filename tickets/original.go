@@ -15,12 +15,10 @@ const ArchivedOneOffsEpic = "one-offs-archived"
 // OneOffsEpic is where one-offs are submitted.
 const OneOffsEpic = "one-offs"
 
-const originalPrefix = "- original: "
-
 // OriginalLine is the Resolution line recording the address a ticket was moved
 // from, without a trailing newline. NamesOriginal is its matcher.
 func OriginalLine(addr Address) string {
-	return originalPrefix + addr.String()
+	return schema.OriginalPrefix + addr.String()
 }
 
 // NamesOriginal reports whether a ticket body's Resolution records addr as its
@@ -44,7 +42,7 @@ func IsOriginal(t Ticket, addr Address) bool {
 func NamedAddresses(t Ticket) []string {
 	out := slices.Clone([]string(t.OriginalAddress))
 	for line := range strings.SplitSeq(schema.Section(t.Body, "Resolution"), "\n") {
-		if addr, ok := strings.CutPrefix(strings.TrimSpace(line), originalPrefix); ok {
+		if addr, ok := strings.CutPrefix(strings.TrimSpace(line), schema.OriginalPrefix); ok {
 			out = append(out, addr)
 		}
 	}

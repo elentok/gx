@@ -224,7 +224,7 @@ func archivedResult(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic
 		Address: addr.String(), Project: addr.Project, Title: t.Title,
 		At: cmp.Or(t.FinishedAt(), t.CreatedAt),
 	}
-	res := tickets.ParseResolution(t.Body)
+	res := schema.ParseResolution(t.Body)
 	reason := res.Reason
 	if outcome, ok := outcomes[reason]; ok {
 		r.Outcome = outcome

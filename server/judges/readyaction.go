@@ -55,8 +55,8 @@ func readyClose(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 		return readyStep{
 			finish: func() error {
 				return schema.UpdateTicketWithBody(loc.Ticket.FilePath(), func(_ *schema.Ticket, body *string) {
-					res := tickets.ParseResolution(*body)
-					*body = schema.SetSection(*body, "Resolution", tickets.Resolution{Reason: req.CloseReason, Note: note, Kept: kept, Original: res.Original}.Render())
+					res := schema.ParseResolution(*body)
+					*body = schema.SetSection(*body, "Resolution", schema.Resolution{Reason: req.CloseReason, Note: note, Kept: kept, Original: res.Original}.Render())
 				})
 			},
 			result: func() wire.QueueResult { return wire.QueueResult{Closed: loc.Addr.String()} },
@@ -102,7 +102,7 @@ func readyMove(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 					if len(tk.OriginalAddress) == 0 {
 						tk.OriginalAddress = schema.OriginalAddresses{from.String()}
 					}
-					*body = schema.SetSection(*body, "Resolution", tickets.Resolution{Original: tickets.ParseResolution(*body).Original}.Render())
+					*body = schema.SetSection(*body, "Resolution", schema.Resolution{Original: schema.ParseResolution(*body).Original}.Render())
 					if note != "" {
 						*body = schema.AppendSection(*body, "Note", note)
 					}
