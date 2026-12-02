@@ -329,9 +329,9 @@ func ReadIndex(dataDir string) ([]IndexEntry, error) {
 
 func parseIndex(data []byte) []IndexEntry {
 	var entries []IndexEntry
-	for _, line := range bytes.Split(data, []byte("\n")) {
+	for line := range bytes.Lines(data) {
 		var e IndexEntry
-		if len(line) > 0 && json.Unmarshal(line, &e) == nil {
+		if json.Unmarshal(line, &e) == nil {
 			entries = append(entries, e)
 		}
 	}

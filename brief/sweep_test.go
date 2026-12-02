@@ -10,6 +10,28 @@ import (
 	"time"
 )
 
+func TestSweepIndex_KeepsLongLineAndLaterLines(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, indexName)
+	past := time.Now().Add(-30 * 24 * time.Hour)
+	expired := fmt.Sprintf(`{"time":%q,"tool":"old"}`+"\n", past.Format(time.RFC3339))
+	long := `{"tool":"` + strings.Repeat("x", 1<<20) + `"}` + "\n"
+	later := "not json\r\n"
+	if err := os.WriteFile(path, []byte(expired+long+later), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	sweepIndex(dir, time.Now().Add(-Retention))
+
+	got, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := long + later; string(got) != want {
+		t.Errorf("index is %d bytes, want the %d bytes of the long and later lines", len(got), len(want))
+	}
+}
+
 func TestSweepIndex_KeepsConcurrentAppends(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, indexName)

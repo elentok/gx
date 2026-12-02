@@ -1,7 +1,6 @@
 package brief
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
@@ -69,18 +68,20 @@ func sweepIndex(logDir string, cutoff time.Time) {
 	}
 	var kept bytes.Buffer
 	dropped := false
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 1<<20)
-	for sc.Scan() {
+	// No bufio.Scanner: its line cap would cut off the rest of the index.
+	for line := range bytes.Lines(data) {
 		var e indexEntry
-		if json.Unmarshal(sc.Bytes(), &e) == nil {
+		if json.Unmarshal(line, &e) == nil {
 			if t, err := time.Parse(time.RFC3339, e.Time); err == nil && t.Before(cutoff) {
 				dropped = true
 				continue
 			}
 		}
-		kept.Write(sc.Bytes())
-		kept.WriteByte('\n')
+		kept.Write(line)
+		// An unterminated last line would swallow the next append.
+		if !bytes.HasSuffix(line, []byte("\n")) {
+			kept.WriteByte('\n')
+		}
 	}
 	if !dropped {
 		return
