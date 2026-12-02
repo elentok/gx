@@ -47,6 +47,8 @@ repo root.
   every-day schedules.
 - List the queue with `rigs.QueueAddresses` (`queue.go`, addresses in order) or `rigs.QueueRows`
   (`queueagents.go`, Queue rows of the session list).
+- Claude login tests use `claudelogin.go` (`WatchLogin`, `HangTests`, `EndTurnWith`, `WaitHolds`).
+  Login hold flows live in `server/sched/loginflows`.
 
 ## Seam text
 
