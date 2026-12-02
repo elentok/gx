@@ -26,6 +26,10 @@ type Deps struct {
 	ReadSessionHarness func(sessionID string) (string, error)
 	// Now is the clock of `summary add`; nil means time.Now.
 	Now func() time.Time
+	// CommandTree builds the gx command tree `add --body` checks quoted commands
+	// against, lazily: building it at construction would recurse. Nil skips the
+	// claim lint.
+	CommandTree func() *cobra.Command
 }
 
 func (d Deps) dirs() config.Dirs { return d.Env.Dirs() }
@@ -87,6 +91,9 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 			if opts.AllowFileOverlap, err = addCmd.Flags().GetBool(ticketspec.AllowFileOverlapFlag); err != nil {
 				return err
 			}
+			if opts.AllowClaimMisses, err = addCmd.Flags().GetBool(AllowClaimMissesFlag); err != nil {
+				return err
+			}
 			epicPath, parent, err := ticketref.ResolveAddTarget(d.Env, arg, addParent)
 			if err != nil {
 				return err
@@ -113,6 +120,7 @@ func newTicketsAddCmd(d Deps) *cobra.Command {
 	addCmd.Flags().StringVar(&addBody, "body", "", "ticket body, or - to read it from stdin; the ticket is written open and printed by address")
 	addCmd.Flags().BoolVar(&addJSON, "json", false, "with --body, emit {address, path} JSON")
 	addCmd.Flags().Bool(ticketspec.AllowFileOverlapFlag, false, "with --body, add even when the ticket and one it isn't chained to name the same file in ## Where to look or ## Test seams")
+	addCmd.Flags().Bool(AllowClaimMissesFlag, false, "with --body, add an implement or research ticket even when the claim lint finds a miss")
 	return addCmd
 }
 

@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/spf13/cobra"
 )
 
 func TestRunTicketsAdd_WaitsForProjectMigrationAndSaysSo(t *testing.T) {
@@ -148,6 +149,24 @@ func TestExecute_TicketsAddBody_FileOverlap(t *testing.T) {
 		if err != nil || !strings.HasSuffix(got, tc.wantID) {
 			t.Errorf("%s: address %q, err %v, want id %s", tc.flag, got, err, tc.wantID)
 		}
+	}
+}
+
+func TestTicketsAddBody_ClaimLintSkipNote(t *testing.T) {
+	t.Parallel()
+	const body = "# X\n\n## What to build\n\nSee `docs/nowhere.md`.\n"
+	var stderr bytes.Buffer
+	var stdout bytes.Buffer
+	epicPath := filepath.Join(t.TempDir(), "widget-epic")
+	d := testDeps(t, &stdout, &stderr, func() (string, error) { return t.TempDir(), nil })
+	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+
+	err := execute(t, []string{"tickets", "add", epicPath, "--slug", "new-thing", "--body", body}, d)
+	if err != nil {
+		t.Fatalf("add outside the project: %v", err)
+	}
+	if !strings.Contains(stderr.String(), "claim lint skipped") || strings.Contains(stdout.String(), "claim lint") {
+		t.Errorf("stderr = %q, stdout = %q; want the skip note on stderr only", stderr.String(), stdout.String())
 	}
 }
 

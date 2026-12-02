@@ -20,6 +20,7 @@ func (d Deps) ticketsDeps() tickets.Deps {
 		ReadSessionHarness: func(sessionID string) (string, error) {
 			return agentsession.ServerHarness(d.Dirs(), sessionID)
 		},
+		CommandTree: func() *cobra.Command { return newRootCmd(d) },
 	}
 }
 

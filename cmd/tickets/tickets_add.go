@@ -72,6 +72,9 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			return err
 		}
 	}
+	if err := lintAddedClaims(d, epicPath, slug, fm.Type, text, fm.BlockedBy, opts, stderr); err != nil {
+		return err
+	}
 	path, err := CreateTicket(epicPath, parent, slug, &text, fm, opts)
 	if err != nil {
 		return err
@@ -107,6 +110,8 @@ type addFrontmatter struct {
 type AddOptions struct {
 	// AllowFileOverlap is --allow-file-overlap.
 	AllowFileOverlap bool
+	// AllowClaimMisses is --allow-claim-misses.
+	AllowClaimMisses bool
 }
 
 // addFieldFlags are add's per-field flags, keyed by flag name, with the YAML

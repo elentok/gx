@@ -320,3 +320,38 @@ func TestLintClaims_RealCommandTree(t *testing.T) {
 		}
 	}
 }
+
+func TestTicketsAddBody_RealCommandTreeClaimLint(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	issues := filepath.Join(project, "epic", "issues")
+	testutil.WriteFile(t, issues, "07-adds.md",
+		"---\nid: \"07\"\nstatus: open\ntype: implement\n---\n\n# 07\n\n## What to build\n\nThis adds `docs/planned.md`.\n")
+	count := func() int {
+		files, _ := filepath.Glob(filepath.Join(issues, "*.md"))
+		return len(files)
+	}
+	add := func(claim string, extra ...string) (string, error) {
+		body := "# Fix\n\n## What to build\n\nSee " + claim + ".\n"
+		args := append([]string{"tickets", "add", "mine:epic", "--slug", "fix", "--body", body}, extra...)
+		return runIn(t, repo, args...)
+	}
+	before := count()
+
+	for _, claim := range []string{"`docs/nowhere.md`", "`gx tickets nosuch`"} {
+		if out, err := add(claim); err == nil {
+			t.Fatalf("add with %s exit 0:\n%s", claim, out)
+		}
+		if got := count(); got != before {
+			t.Fatalf("a refused add with %s wrote a file (%d tickets, had %d)", claim, got, before)
+		}
+	}
+	if out, err := add("`docs/nowhere.md`", "--allow-claim-misses"); err != nil {
+		t.Fatalf("--allow-claim-misses: %v\n%s", err, out)
+	}
+	if got := count(); got != before+1 {
+		t.Fatalf("--allow-claim-misses wrote %d tickets, want %d", got, before+1)
+	}
+	if out, err := add("`docs/planned.md`", "--blocked-by", "07"); err != nil {
+		t.Fatalf("a blocker's adds name was refused: %v\n%s", err, out)
+	}
+}

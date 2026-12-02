@@ -12,6 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/cmd/ticketsmove"
@@ -385,7 +386,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if err != nil {
 		return nil, err
 	}
-	co, err := checkoutAt(cwd)
+	co, err := claimlint.CheckoutAt(cwd)
 	if err != nil {
 		return nil, err
 	}
@@ -397,7 +398,7 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	resolve := followUpResolver(d, cwd, project)
 
 	planFor := func(epic tickets.Epic) (*publishPlan, error) {
-		return planPublish(epicPath, manifestPath, co.commit, opts, epic, resolve)
+		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve)
 	}
 
 	info, statErr := os.Stat(epicPath)
@@ -424,14 +425,14 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	if opts.JSON && d.Stderr != nil {
 		lintOut = d.Stderr
 	}
-	report, err := lintEpicClaims(d, co, epicPath, manifestPath, lintOut)
+	report, err := claimlint.LintEpic(d.CommandTree(), co, epicPath, manifestPath, nil, lintOut)
 	if err != nil {
 		return nil, err
 	}
 	if report.Refused() && !opts.AllowClaimMisses {
 		return nil, &cmdbase.ExitError{Code: 1}
 	}
-	printBundledAdvisories(lintOut, co.topDirs, plan)
+	printBundledAdvisories(lintOut, co.TopDirs, plan)
 
 	if opts.DryRun {
 		return nil, printPublished(w, plan.rows(), opts.JSON)

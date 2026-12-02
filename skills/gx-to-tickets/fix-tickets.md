@@ -80,3 +80,8 @@ Do not read its `--help`. After each add, run `gx tickets validate <addr>` on th
   tree walk it, and nothing is recorded on the parent. Never set it in a later `gx tickets set`: a
   running epic's scheduler can claim the ticket between the two calls.
 - Add no second code-review ticket: the epic already has the one that is running.
+- `add --body` runs the claim lint on an `implement` or `research` body: a command, file or test it
+  names that the checkout lacks refuses the add, prints each miss on stderr and creates nothing. A
+  name that a blocker's body says it adds counts as planned. Fix the claim; pass
+  `--allow-claim-misses` only for a false alarm you checked (the misses still print). Outside a git
+  checkout of the epic's project the lint is skipped, with a one-line note.
