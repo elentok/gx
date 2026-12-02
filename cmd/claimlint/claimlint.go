@@ -39,9 +39,9 @@ func CheckoutAt(cwd string) (Checkout, error) {
 }
 
 // LintEpic lints the epic's open tickets, or the manifest's entries when
-// manifestPath is set, against the checkout, and prints the report. extra
-// entries are linted too, as if they were already in the epic: a ticket about
-// to be added.
+// manifestPath is set, against the checkout, and prints the report. A non-empty
+// extra, a ticket about to be added, replaces the open tickets and is linted as
+// if it were already in the epic.
 func LintEpic(tree *cobra.Command, co Checkout, epicPath, manifestPath string, extra []ticketspec.LintEntry, w io.Writer) (ticketspec.LintReport, error) {
 	epic := tickets.LoadEpicAt(epicPath)
 	var existing, entries []ticketspec.LintEntry

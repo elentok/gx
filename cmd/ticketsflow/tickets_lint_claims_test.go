@@ -109,9 +109,18 @@ func TestLintClaims_CommandsPathsPatternsFlows(t *testing.T) {
 func TestLintClaims_SpecHeading(t *testing.T) {
 	f := newLintFixture(t)
 	f.file("docs/spec.md", "# Spec\n\n### Entry list format\n\n```\n### Fenced only\n```\n")
+	f.file("skills/one/SKILL.md", "## Present\n")
+	f.file("a/twice.md", "## Present\n")
+	f.file("b/twice.md", "## Present\n")
+	f.file("README.md", "## At the root\n")
+	f.file("docs/README.md", "# Docs\n")
 	f.ticket("01", "implement", "", "## Where to look\n\n"+
 		"`docs/spec.md` `### Entry list format`.\n"+
 		"`docs/spec.md` `### Fenced only` and `### Settings tab`.\n"+
+		"`SKILL.md` `## Present` and `## Nope`.\n"+
+		"`twice.md` `## Present`.\n"+
+		"`README.md` `## At the root`.\n"+
+		"`gone.md` `## Anything`.\n"+
 		"Ticket section `## Spec deviations` stays free.\n")
 	out, code := f.lint()
 	if code != 1 {
@@ -119,8 +128,14 @@ func TestLintClaims_SpecHeading(t *testing.T) {
 	}
 	wantLines(t, out,
 		"miss: 01: ### Settings tab: no such heading in docs/spec.md",
-		"miss: 01: ### Fenced only: no such heading in docs/spec.md")
-	wantNoLines(t, out, "Entry list format", "Spec deviations")
+		"miss: 01: ### Fenced only: no such heading in docs/spec.md",
+		"miss: 01: ## Nope: no such heading in skills/one/SKILL.md",
+		"miss: 01: ## Present: 2 files are named twice.md: write the repo path",
+		"miss: 01: gone.md: no such file anywhere in the repo")
+	wantNoLines(t, out, "Entry list format", "Spec deviations", "At the root", "## Anything")
+	if n := strings.Count(out, "miss: "); n != 5 {
+		t.Errorf("%d misses, want 5:\n%s", n, out)
+	}
 }
 
 func TestLintClaims_TypeMethodAndCommaRanges(t *testing.T) {

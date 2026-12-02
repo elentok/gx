@@ -39,8 +39,8 @@ type LintEnv struct {
 	GoTests []string
 	Flows   map[int]bool
 	TopDirs []string
-	// Basenames is every file name in the repo; nil skips the bare-file check.
-	Basenames map[string]bool
+	// Basenames is LoadBasenames' index; nil skips the bare-file check.
+	Basenames map[string][]string
 }
 
 // LintFinding is one line of the lint's output.
@@ -188,7 +188,7 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 	case ClaimHeading:
 		return headingProblems(c, env)
 	case ClaimBareFile:
-		if env.Basenames == nil || env.Basenames[c.File] {
+		if env.Basenames == nil || len(env.Basenames[c.File]) > 0 {
 			return nil
 		}
 		return []claimProblem{{c.Text + ": no such file anywhere in the repo", created(c.File)}}
@@ -239,9 +239,17 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 }
 
 // headingProblems checks that c.File has c.Text as a heading line outside code
-// fences. A missing file is the path claim's to report.
+// fences. A bare name means the root file, else the one file that has the name.
+// A missing file is the path or bare-file claim's to report.
 func headingProblems(c Claim, env LintEnv) []claimProblem {
-	path := filepath.FromSlash(c.File)
+	file := c.File
+	if paths := env.Basenames[file]; len(paths) > 0 && !slices.Contains(paths, file) {
+		if len(paths) > 1 {
+			return []claimProblem{{fmt.Sprintf("%s: %d files are named %s: write the repo path", c.Text, len(paths), file), nil}}
+		}
+		file = paths[0]
+	}
+	path := filepath.FromSlash(file)
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(env.Root, path)
 	}
@@ -254,7 +262,7 @@ func headingProblems(c Claim, env LintEnv) []claimProblem {
 			return nil
 		}
 	}
-	return []claimProblem{{c.Text + ": no such heading in " + c.File, created(c.Text)}}
+	return []claimProblem{{c.Text + ": no such heading in " + file, created(c.Text)}}
 }
 
 // goDeclRe matches the top-level declaration of name, or for "Type.Method" the
@@ -327,9 +335,10 @@ func caseClash(path string) string {
 	return ""
 }
 
-// LoadBasenames returns the set of file names anywhere under root.
-func LoadBasenames(root string) map[string]bool {
-	names := map[string]bool{}
+// LoadBasenames maps every file name anywhere under root to the repo paths that
+// have it.
+func LoadBasenames(root string) map[string][]string {
+	names := map[string][]string{}
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -340,7 +349,9 @@ func LoadBasenames(root string) map[string]bool {
 			}
 			return nil
 		}
-		names[d.Name()] = true
+		if rel, err := filepath.Rel(root, p); err == nil {
+			names[d.Name()] = append(names[d.Name()], filepath.ToSlash(rel))
+		}
 		return nil
 	})
 	return names
