@@ -103,20 +103,83 @@ func TestStats_DesignRowsAndMediansComeFromTheSavedFieldsAndImplTickets(t *testi
 		`"fixes_per_ticket":0.3333333333333333,"build_cost_per_ticket":4}},`+
 		`"writers":[{"writer":1,"tickets":3,"seconds":40,"cost":1,"peak_context":1000,"tool_calls":10},`+
 		`{"writer":2,"tickets":1,"seconds":20}]}`)
-	wantJSON(t, "beta", beta, `{"project":"proj","map":"beta","values":{`+
+	wantJSON(t, "beta", beta, `{"project":"proj","map":"beta","before_change":true,"values":{`+
 		`"published_tickets":1,"cost_per_ticket":3,`+
 		`"spec":{"cost":3,"tokens":20},"claim_check":{},"review":{},"ticket_writing":{},`+
 		`"faults":{"failed_writers":3},`+
 		`"quality":{"paused_share":0,"deviation_share":0,"fixes_per_ticket":0}}}`)
+	// Only alpha has a gx version, so beta is in no median.
 	wantJSON(t, "medians", s.Designs.Medians, `{`+
-		`"published_tickets":1.5,"seconds_per_ticket":100,"cost_per_ticket":3,`+
-		`"spec":{"seconds":100,"cost":2,"tokens":15},"claim_check":{"seconds":20,"cost":0.5,"tokens":5},`+
+		`"published_tickets":2,"seconds_per_ticket":100,"cost_per_ticket":3,`+
+		`"spec":{"seconds":100,"cost":1,"tokens":10},"claim_check":{"seconds":20,"cost":0.5,"tokens":5},`+
 		`"review":{"seconds":30,"cost":1.5,"tokens":15},"ticket_writing":{"seconds":50,"cost":3,"tokens":30},`+
-		`"faults":{"failed_writers":2,"restarted_writers":0,"wrong_claims":2},`+
-		`"quality":{"paused_share":0.3333333333333333,"deviation_share":0.16666666666666666,"overrun_share":0.5,`+
-		`"fixes_per_ticket":0.16666666666666666,"build_cost_per_ticket":4}}`)
+		`"faults":{"failed_writers":1,"restarted_writers":0,"wrong_claims":2},`+
+		`"quality":{"paused_share":0.6666666666666666,"deviation_share":0.3333333333333333,"overrun_share":0.5,`+
+		`"fixes_per_ticket":0.3333333333333333,"build_cost_per_ticket":4}}`)
 	wantJSON(t, "writer medians", s.Designs.WriterMedians,
 		`{"tickets":2,"seconds":30,"cost":1,"peak_context":1000,"tool_calls":10}`)
+}
+
+// pastDesign is a map with no gx version: its spec cost, and writer subagents
+// that cost as much when writers is true.
+func pastDesign(completedDaysAgo int, specCost string, writers bool, extra string) string {
+	saved := "design_step_stats:\n  spec: {cost: " + specCost + "}\n" + extra
+	if writers {
+		saved += "design_writer_stats:\n  - {writer: 1, cost: " + specCost + "}\n"
+	}
+	return designMap("done", completedDaysAgo, saved)
+}
+
+func TestStats_BeforeTheChangeUsesPastDesignsWithWritersOfAnyDay(t *testing.T) {
+	t.Parallel()
+	get := statsStore(t, func(store string) {
+		const open = "---\nstatus: open\n---\n"
+		add := func(project, name, ticketMD string) {
+			rigs.WriteProjectEpic(t, store, project, name, ticketMD, nil)
+			rigs.WriteProjectEpic(t, store, project, name+"-impl", open, map[string]string{
+				"01-a.md": implIssue("01", "implement", "done", "total_tokens: 10\nactual_cost: 100\n", ""),
+			})
+		}
+		add("proj", "run", pastDesign(1, "2", true, "design_build_cost: 7\n"))
+		add("proj", "old", pastDesign(100, "4", true, ""))
+		add("proj", "earlier", pastDesign(1, "40", false, ""))
+		add("proj", "lost", designMap("done", 1, ""))
+		add("proj", "new", designMap("done", 1, alphaSaved))
+		add("other", "elsewhere", pastDesign(1, "40", true, ""))
+	})
+	d := get("?project=proj").Designs
+
+	var marks []string
+	for _, r := range d.Rows {
+		if r.BeforeChange {
+			marks = append(marks, r.Map+": before")
+		} else {
+			marks = append(marks, r.Map)
+		}
+	}
+	wantJSON(t, "rows", marks, `["earlier: before","lost: before","new","run: before"]`)
+	if len(d.Rows) != 4 {
+		return
+	}
+	wantJSON(t, "no saved numbers", d.Rows[1].Values.Spec, `{}`)
+	wantJSON(t, "no saved build cost", d.Rows[1].Values.Quality.BuildCostPerTicket, `null`)
+	wantJSON(t, "saved build cost", d.Rows[3].Values.Quality.BuildCostPerTicket, `7`)
+
+	b := d.BeforeChange
+	wantJSON(t, "baseline designs", b.Designs, `2`)
+	wantJSON(t, "baseline cost per ticket, spec and build",
+		[]*float64{b.Medians.CostPerTicket, b.Medians.Spec.Cost, b.Medians.Quality.BuildCostPerTicket}, `[3,3,7]`)
+	wantJSON(t, "baseline writers", b.WriterMedians, `{"cost":3}`)
+	wantJSON(t, "30 days", get("?range=30&project=proj").Designs.BeforeChange, string(mustJSON(t, b)))
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
 }
 
 func TestStats_DesignsFollowTheProjectFilterAndRange(t *testing.T) {

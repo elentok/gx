@@ -13,10 +13,27 @@ Package statsdesigns is the wire shape of the stats Design section.
  */
 export interface StatsDesigns {
   rows: StatsDesignRow[];
+  /**
+   * Medians are over the rows that have a gx version.
+   */
   medians: StatsDesignValues;
   /**
-   * WriterMedians are over every ticket writer of every row.
+   * WriterMedians are over every ticket writer of those rows.
    */
+  writer_medians: StatsDesignWriter;
+  /**
+   * BeforeChange is what the medians are compared with.
+   */
+  before_change: StatsDesignBaseline;
+}
+/**
+ * StatsDesignBaseline is the medians over the Designs from before the change
+ * that ran writer subagents, of any day: with the day range it would leave the
+ * page.
+ */
+export interface StatsDesignBaseline {
+  designs: number /* int */;
+  medians: StatsDesignValues;
   writer_medians: StatsDesignWriter;
 }
 /**
@@ -26,6 +43,10 @@ export interface StatsDesignRow {
   project: string;
   map: string;
   gx_version?: string;
+  /**
+   * BeforeChange marks a Design with no gx version.
+   */
+  before_change?: boolean;
   values: StatsDesignValues;
   writers?: StatsDesignWriter[];
 }

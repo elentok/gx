@@ -13,18 +13,21 @@ import (
 // notAvailable stands for a value with no source, which must not read as 0.
 const notAvailable = "not available"
 
-// printDesigns prints the Design section; a range with no finished Design has
-// none.
+// beforeChange names a Design with no gx version.
+const beforeChange = "before the change"
+
+// printDesigns prints the Design section; there is none when the range has no
+// finished Design and no Design is left to compare with.
 func printDesigns(w io.Writer, d statsdesigns.StatsDesigns, days int) error {
-	if len(d.Rows) == 0 {
+	if len(d.Rows) == 0 && d.BeforeChange.Designs == 0 {
 		return nil
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "designs (%d days)\n", days)
 	for _, r := range d.Rows {
 		version := "gx " + r.GxVersion
-		if r.GxVersion == "" {
-			version = "gx version " + notAvailable
+		if r.BeforeChange {
+			version = beforeChange
 		}
 		fmt.Fprintf(&b, "  %s:%s (%s)\n", r.Project, r.Map, version)
 		writeDesignValues(&b, r.Values)
@@ -35,9 +38,16 @@ func printDesigns(w io.Writer, d statsdesigns.StatsDesigns, days int) error {
 			writeDesignWriter(&b, fmt.Sprintf("writer %d", wr.Writer), wr)
 		}
 	}
-	b.WriteString("  medians\n")
-	writeDesignValues(&b, d.Medians)
-	writeDesignWriter(&b, "writer median", d.WriterMedians)
+	if len(d.Rows) > 0 {
+		b.WriteString("  medians\n")
+		writeDesignValues(&b, d.Medians)
+		writeDesignWriter(&b, "writer median", d.WriterMedians)
+	}
+	if base := d.BeforeChange; base.Designs > 0 {
+		fmt.Fprintf(&b, "  %s: medians of %d Designs that ran writer subagents, any day\n", beforeChange, base.Designs)
+		writeDesignValues(&b, base.Medians)
+		writeDesignWriter(&b, "writer median", base.WriterMedians)
+	}
 	_, err := io.WriteString(w, b.String())
 	return err
 }

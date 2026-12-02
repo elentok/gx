@@ -25,10 +25,15 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
 		Rows: []statsdesigns.StatsDesignRow{
 			{Project: "demo", Map: "alpha", GxVersion: "v1.2.3", Values: values, Writers: []statsdesigns.StatsDesignWriter{writer}},
-			{Project: "demo", Map: "bare"},
+			{Project: "demo", Map: "bare", BeforeChange: true},
 		},
 		Medians:       values,
 		WriterMedians: statsdesigns.StatsDesignWriter{Tickets: f64(4)},
+		BeforeChange: statsdesigns.StatsDesignBaseline{
+			Designs:       5,
+			Medians:       statsdesigns.StatsDesignValues{CostPerTicket: f64(9)},
+			WriterMedians: statsdesigns.StatsDesignWriter{Tickets: f64(6)},
+		},
 	}}
 	var buf bytes.Buffer
 	if err := printStats(&buf, s, false); err != nil {
@@ -40,6 +45,7 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 	}
 	alpha, rest, _ := strings.Cut(section, "demo:bare")
 	bare, med, _ := strings.Cut(rest, "medians")
+	med, baseline, _ := strings.Cut(med, "before the change")
 	for name, tt := range map[string]struct {
 		got   string
 		wants []string
@@ -56,7 +62,7 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 			"paused 0%, deviations 50%, overrun not available, fix tickets per ticket 0.5, build cost per ticket not available",
 		}},
 		"bare": {bare, []string{
-			"(gx version not available)",
+			"(before the change)",
 			"published tickets not available, per ticket: time not available, cost not available",
 			"spec: time not available, cost not available, tokens not available",
 			"writers: not available",
@@ -65,11 +71,30 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 			"per ticket: time 100s, cost $3.00",
 			"writer median: tickets 4, time not available",
 		}},
+		"baseline": {baseline, []string{
+			"medians of 5 Designs that ran writer subagents, any day",
+			"per ticket: time not available, cost $9.00",
+			"writer median: tickets 6,",
+		}},
 	} {
 		for _, want := range tt.wants {
 			if !strings.Contains(tt.got, want) {
 				t.Errorf("%s lacks %q: %s", name, want, tt.got)
 			}
 		}
+	}
+}
+
+func TestServerStats_TextShowsBeforeTheChangeWhenTheRangeHasNoDesign(t *testing.T) {
+	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
+		BeforeChange: statsdesigns.StatsDesignBaseline{Designs: 2},
+	}}
+	var buf bytes.Buffer
+	if err := printStats(&buf, s, false); err != nil {
+		t.Fatal(err)
+	}
+	got := buf.String()
+	if !strings.Contains(got, "before the change: medians of 2 Designs") || strings.Contains(got, "  medians\n") {
+		t.Errorf("want the baseline and no medians of the range: %s", got)
 	}
 }

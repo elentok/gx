@@ -25,35 +25,59 @@ func buildDesigns(all []ticketmigrate.StoreEpic, win limits.StatsWindow, project
 		}
 	}
 	out := statsdesigns.StatsDesigns{Rows: []statsdesigns.StatsDesignRow{}}
+	var current, baseline []statsdesigns.StatsDesignRow
 	for _, se := range all {
-		if (project != "" && se.Project != project) || !finishedDesign(se.Epic) || win.Bucket(se.Epic.CompletedAt) < 0 {
+		if project != "" && se.Project != project {
 			continue
 		}
 		impl, hasImpl := impls[[2]string{se.Project, se.Epic.Name + tickets.ImplEpicSuffix}]
+		if !finishedDesign(se.Epic, hasImpl) {
+			continue
+		}
 		row := designRow(se.Project, se.Epic)
 		if hasImpl {
 			addImpl(&row, se.Epic, impl)
 		}
+		// Earlier Designs without writer subagents cost far less per ticket.
+		if row.BeforeChange && len(row.Writers) > 0 {
+			baseline = append(baseline, row)
+		}
+		if win.Bucket(se.Epic.CompletedAt) < 0 {
+			continue
+		}
 		out.Rows = append(out.Rows, row)
+		if !row.BeforeChange {
+			current = append(current, row)
+		}
 	}
 	slices.SortFunc(out.Rows, func(a, b statsdesigns.StatsDesignRow) int {
 		return cmp.Or(cmp.Compare(a.Project, b.Project), cmp.Compare(a.Map, b.Map))
 	})
-	var values []statsdesigns.StatsDesignValues
-	var writers []statsdesigns.StatsDesignWriter
-	for _, r := range out.Rows {
-		values = append(values, r.Values)
-		writers = append(writers, r.Writers...)
-	}
-	out.Medians, out.WriterMedians = medians(values), medians(writers)
+	out.Medians, out.WriterMedians = rowMedians(current)
+	out.BeforeChange.Designs = len(baseline)
+	out.BeforeChange.Medians, out.BeforeChange.WriterMedians = rowMedians(baseline)
 	return out
 }
 
-// finishedDesign: a map at Branch or Done that has saved numbers.
-func finishedDesign(e tickets.Epic) bool {
+// rowMedians are the medians over the rows' values and over all their writers.
+func rowMedians(rows []statsdesigns.StatsDesignRow) (statsdesigns.StatsDesignValues, statsdesigns.StatsDesignWriter) {
+	var values []statsdesigns.StatsDesignValues
+	var writers []statsdesigns.StatsDesignWriter
+	for _, r := range rows {
+		values = append(values, r.Values)
+		writers = append(writers, r.Writers...)
+	}
+	return medians(values), medians(writers)
+}
+
+// finishedDesign: a map at Branch or Done that has saved numbers, or one with no
+// gx version whose tickets were published, so a past Design with nothing left to
+// measure still shows.
+func finishedDesign(e tickets.Epic, hasImpl bool) bool {
 	step := tickets.DesignStep(e.DesignStep)
 	saved := e.DesignGxVersion != "" || e.DesignStepStats != nil || e.DesignWriterStats != nil || e.DesignFaults != nil
-	return e.IsMap && saved && (step == tickets.StepBranch || step == tickets.StepDone)
+	past := e.DesignGxVersion == "" && hasImpl
+	return e.IsMap && (saved || past) && (step == tickets.StepBranch || step == tickets.StepDone)
 }
 
 func number[T int | float64](v T) *float64 {
@@ -78,7 +102,7 @@ func ratio(n float64, of int) *float64 {
 
 // designRow is what the map's own saved fields say.
 func designRow(project string, m tickets.Epic) statsdesigns.StatsDesignRow {
-	row := statsdesigns.StatsDesignRow{Project: project, Map: m.Name, GxVersion: m.DesignGxVersion}
+	row := statsdesigns.StatsDesignRow{Project: project, Map: m.Name, GxVersion: m.DesignGxVersion, BeforeChange: m.DesignGxVersion == ""}
 	v := &row.Values
 	if s := m.DesignStepStats; s != nil {
 		v.Spec, v.ClaimCheck = designStep(s.Spec), designStep(s.ClaimCheck)
@@ -193,9 +217,11 @@ func addImpl(row *statsdesigns.StatsDesignRow, m, impl tickets.Epic) {
 	q.OverrunShare = ratio(float64(overrun), sized)
 	q.FixesPerTicket = ratio(float64(fixes), base)
 	// A Design with no version predates the saved numbers, and its tickets'
-	// cost stamps may be at old prices.
+	// cost stamps may be at old prices: the migration recomputed its cost.
 	if m.DesignGxVersion != "" {
 		q.BuildCostPerTicket = ratio(cost, costed)
+	} else {
+		q.BuildCostPerTicket = optNumber(m.DesignBuildCost)
 	}
 }
 

@@ -45,16 +45,16 @@ func TestDesignStatsScenario_StatsReturnTheSeededTotals(t *testing.T) {
 		`{"writer":2,"tickets":1,"seconds":20,"cost":1,"peak_context":50000,"tool_calls":10}]}`)
 	same("stats-beta version", rows["stats-beta"].GxVersion, `"v1.2.4"`)
 	same("stats-beta claim check", rows["stats-beta"].Values.ClaimCheck, `{}`)
-	same("stats-gamma", rows["stats-gamma"], `{"project":"demo","map":"stats-gamma",`+
+	same("stats-gamma", rows["stats-gamma"], `{"project":"demo","map":"stats-gamma","before_change":true,`+
 		`"values":{"published_tickets":1,"cost_per_ticket":3,`+
 		`"spec":{"cost":3,"tokens":20000},"claim_check":{},"review":{},"ticket_writing":{},`+
 		`"faults":{"failed_writers":3},`+
 		`"quality":{"paused_share":0,"deviation_share":0,"fixes_per_ticket":0}}}`)
 	m := d.Medians
-	same("median time and cost per ticket", []*float64{m.SecondsPerTicket, m.CostPerTicket, m.Quality.BuildCostPerTicket}, `[80,3,2]`)
+	same("median time and cost per ticket", []*float64{m.SecondsPerTicket, m.CostPerTicket, m.Quality.BuildCostPerTicket}, `[80,2.5,2]`)
 	same("writer medians", d.WriterMedians, `{"tickets":1,"seconds":40,"cost":2,"peak_context":70000,"tool_calls":20}`)
 	text := r.Gx(t, "server", "stats")
-	for _, want := range []string{"demo:stats-alpha (gx v1.2.3)", "demo:stats-gamma (gx version not available)", "writers: not available"} {
+	for _, want := range []string{"demo:stats-alpha (gx v1.2.3)", "demo:stats-gamma (before the change)", "writers: not available"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}

@@ -66,6 +66,18 @@ const statsOf = (over: Partial<Stats["throughput"]> = {}, extra: Partial<Stats> 
     rows: [],
     medians: { spec: {}, claim_check: {}, review: {}, ticket_writing: {}, faults: {}, quality: {} },
     writer_medians: {},
+    before_change: {
+      designs: 0,
+      medians: {
+        spec: {},
+        claim_check: {},
+        review: {},
+        ticket_writing: {},
+        faults: {},
+        quality: {},
+      },
+      writer_medians: {},
+    },
   },
   limit_burn: {
     claude_5h: { days: [], sum: 0, average: 0 },

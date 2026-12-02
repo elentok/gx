@@ -5,19 +5,33 @@ package statsdesigns
 // the medians over them. A value with no source is absent, and a median skips
 // it.
 type StatsDesigns struct {
-	Rows    []StatsDesignRow  `json:"rows"`
+	Rows []StatsDesignRow `json:"rows"`
+	// Medians are over the rows that have a gx version.
 	Medians StatsDesignValues `json:"medians"`
-	// WriterMedians are over every ticket writer of every row.
+	// WriterMedians are over every ticket writer of those rows.
+	WriterMedians StatsDesignWriter `json:"writer_medians"`
+	// BeforeChange is what the medians are compared with.
+	BeforeChange StatsDesignBaseline `json:"before_change"`
+}
+
+// StatsDesignBaseline is the medians over the Designs from before the change
+// that ran writer subagents, of any day: with the day range it would leave the
+// page.
+type StatsDesignBaseline struct {
+	Designs       int               `json:"designs"`
+	Medians       StatsDesignValues `json:"medians"`
 	WriterMedians StatsDesignWriter `json:"writer_medians"`
 }
 
 // StatsDesignRow is one Design.
 type StatsDesignRow struct {
-	Project   string              `json:"project"`
-	Map       string              `json:"map"`
-	GxVersion string              `json:"gx_version,omitempty"`
-	Values    StatsDesignValues   `json:"values"`
-	Writers   []StatsDesignWriter `json:"writers,omitempty"`
+	Project   string `json:"project"`
+	Map       string `json:"map"`
+	GxVersion string `json:"gx_version,omitempty"`
+	// BeforeChange marks a Design with no gx version.
+	BeforeChange bool                `json:"before_change,omitempty"`
+	Values       StatsDesignValues   `json:"values"`
+	Writers      []StatsDesignWriter `json:"writers,omitempty"`
 }
 
 // StatsDesignValues are the numbers a Design and the medians share.
