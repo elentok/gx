@@ -23,7 +23,9 @@ skeleton has two TODO parts: "What to build" and the acceptance criteria.
 the main session. Start all writers together. Where the harness limits parallel subagents, run them
 in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
-- **Model**: pass the exact output of `gx agent model worker`, on Claude and Codex alike.
+- **Model**: run `gx agent model worker`. The first word is `model`, the second word, if any, is
+  `reasoning_effort`. On empty output, leave out both (see
+  [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 - **Name**: gx matches writers to subagents by these names, so use them exactly.
   - Claude: the Agent call's `description` starts with `writer N`, with
     `subagent_type: gx-writer`.
@@ -36,6 +38,7 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
   - the exact submit command, `gx tickets draft submit <project:epic> <slug>`, with the epic address
     filled in, and `--manifest <file>` when `draft` took it
   - its ticket slugs and body file paths
+  - the scope of each ticket
   - the spec path, and the plan facts those tickets need
 
 Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends. When a

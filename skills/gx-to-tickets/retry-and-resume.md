@@ -39,8 +39,9 @@ Before you plan, run `resume`. On `no draft manifest: plan from the start`, do t
 plan and the bodies exist already:
 
 1. If it prints a `record the move first:` line, run that command.
-2. For each `writer N` line, start writer N with those slugs and body paths. For each `Main agent`
-   line, write the ticket yourself.
+2. For each `writer N` line, start writer N with those slugs and body paths, with the launch rules
+   and prompt of [publishing.md](publishing.md) step 1. For each `Main agent` line, write the ticket
+   yourself.
 3. Once every ticket is handed in, go to [publishing.md](publishing.md) step 2.
 
 Keep the manifest and the bodies: do not run `draft` again, and leave handed-in tickets as they are.

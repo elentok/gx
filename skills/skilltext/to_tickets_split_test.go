@@ -51,6 +51,24 @@ func TestToTicketsCodeAreas(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md", "`## Area pointers`")
 }
 
+// A writer has only a skeleton title, so the prompt carries the scope. Codex
+// prints "model effort", so the output is not one model name.
+func TestToTicketsWriterPromptAndModel(t *testing.T) {
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	requirePhrases(t, "gx-to-tickets writer Model",
+		sectionAfter(t, publishing, "- **Model**", "- **Name**"),
+		"first word is `model`", "second word, if any, is `reasoning_effort`",
+		"empty output, leave out both", "(../gx-local-tracker.md#skill-conventions)")
+	requirePhrases(t, "gx-to-tickets writer Prompt",
+		sectionAfter(t, publishing, "- **Prompt**", "Print `writers started"),
+		"the scope of each ticket")
+
+	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
+	requirePhrases(t, "retry-and-resume Resume a draft",
+		sectionAfter(t, rules, "## Resume a draft", "## Published but not opened"),
+		"[publishing.md](publishing.md) step 1")
+}
+
 // A failed writer and a resumed run follow one file, which the publishing steps
 // and gx-design step 7 point at.
 func TestToTicketsRetryAndResume(t *testing.T) {
