@@ -28,7 +28,9 @@ import (
 
 func TestMain(m *testing.M) {
 	RunSessionProcesses()
-	os.Exit(m.Run())
+	code := m.Run()
+	RemoveFakeCodex()
+	os.Exit(code)
 }
 
 func startPty(t *testing.T, store, repo string, opts ...func(*server.Config)) *Harness {

@@ -34,9 +34,12 @@ func FakeCodexDir(t *testing.T) string {
 	return fakeCodexBin
 }
 
-// RemoveFakeCodex deletes the dir FakeCodexDir built, if any.
+// RemoveFakeCodex deletes the dirs FakeCodexDir and WithReadingPrograms built,
+// if any.
 func RemoveFakeCodex() {
-	if fakeCodexBin != "" {
-		os.RemoveAll(fakeCodexBin)
+	for _, dir := range []string{fakeCodexBin, readingProgramsBin} {
+		if dir != "" {
+			os.RemoveAll(dir)
+		}
 	}
 }
