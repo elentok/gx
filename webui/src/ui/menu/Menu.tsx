@@ -234,7 +234,8 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
             if (open || e.target !== e.currentTarget) return
             const from = e.relatedTarget as HTMLElement | null
             if (!from || from.matches('[data-scope="menu"][data-part="content"]')) return
-            const focusVisible = !from.matches('[data-part="trigger"]') || lastInput() !== "pointer"
+            if (!from.matches('[data-part="trigger"]')) return from.focus()
+            const focusVisible = lastInput() !== "pointer"
             from.focus({ focusVisible, preventScroll: true } as FocusOptions)
           }}
           data-mock-part="menu"
