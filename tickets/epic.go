@@ -234,6 +234,9 @@ type Epic struct {
 	// DesignWriterStats and DesignFaults are saved with them.
 	DesignWriterStats schema.DesignWriterStats
 	DesignFaults      *schema.DesignFaults
+	// DesignBuildCost is the cost per implementation ticket of building the
+	// Design, nil when no ticket's sessions could be read.
+	DesignBuildCost *float64
 
 	// FrontmatterErrs holds ticket.md field values that failed to parse, each
 	// prefixed with its field name; ValidateProject reports them.

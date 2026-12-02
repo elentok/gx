@@ -1,6 +1,7 @@
 package ticketmigrate
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"reflect"
@@ -22,30 +23,93 @@ type DesignNumbers struct {
 
 // BackfillDesignStats fills the stats of the past Designs under root: the maps
 // past Branch that have no gx version. A saved value is never replaced, as the
-// transcripts it came from may be gone by now.
+// transcripts it came from may be gone by now. totals is as in
+// BackfillTicketTotals.
 func BackfillDesignStats(
 	root string,
 	measure func(mapName, mapDir string) (DesignNumbers, error),
+	totals func(ids []string) (int64, float64, error),
 ) ([]tickets.MigrationChange, error) {
-	return forEachEpic(root, func(m *tickets.Epic) ([]tickets.MigrationChange, error) {
-		step := tickets.DesignStep(m.DesignStep)
-		past := (step == tickets.StepBranch || step == tickets.StepDone) && m.DesignGxVersion == ""
-		if !m.IsMap || !past {
-			return nil, nil
+	// A map's -impl epic can be in another of the live, archived and aged-out
+	// lists, so all are collected before any map is filled.
+	var past []tickets.Epic
+	loops := map[string]tickets.Epic{}
+	if _, err := forEachEpic(root, func(e *tickets.Epic) ([]tickets.MigrationChange, error) {
+		step := tickets.DesignStep(e.DesignStep)
+		if !e.IsMap {
+			if _, ok := loops[e.Name]; !ok {
+				loops[e.Name] = *e
+			}
+		} else if (step == tickets.StepBranch || step == tickets.StepDone) && e.DesignGxVersion == "" {
+			past = append(past, *e)
 		}
+		return nil, nil
+	}); err != nil {
+		return nil, err
+	}
+
+	var changes []tickets.MigrationChange
+	for _, m := range past {
 		numbers, err := measure(m.Name, m.Path)
 		if err != nil {
-			return nil, fmt.Errorf("measuring %s: %w", m.Path, err)
+			return changes, fmt.Errorf("measuring %s: %w", m.Path, err)
 		}
-		changed, err := fillDesignStats(*m, numbers)
-		if err != nil || !changed {
-			return nil, err
+		changed, err := fillDesignStats(m, numbers)
+		if err != nil {
+			return changes, err
 		}
-		return []tickets.MigrationChange{{
-			Path:  filepath.Join(m.Path, "ticket.md"),
-			Notes: []string{"Design stats backfilled"},
-		}}, nil
-	})
+		if impl, ok := loops[m.Name+tickets.ImplEpicSuffix]; ok && m.DesignBuildCost == nil {
+			cost, ok, err := buildCost(impl, totals)
+			if err != nil {
+				return changes, err
+			}
+			if ok {
+				if err := epicstamp.StampEpicFieldsInner(m.Path, map[string]any{"design_build_cost": cost}); err != nil {
+					return changes, err
+				}
+				changed = true
+			}
+		}
+		if changed {
+			changes = append(changes, tickets.MigrationChange{
+				Path:  filepath.Join(m.Path, "ticket.md"),
+				Notes: []string{"Design stats backfilled"},
+			})
+		}
+	}
+	return changes, nil
+}
+
+// buildCost is the mean cost of impl's done implementation tickets that have a
+// readable session; ok is false when none has one.
+func buildCost(impl tickets.Epic, totals func(ids []string) (int64, float64, error)) (cost float64, ok bool, err error) {
+	parents := impl.ForkParents()
+	var costed int
+	for _, t := range impl.Tickets {
+		if schema.TicketType(t.Type) != schema.TypeImplement || parents.IsReviewFix(t) || !t.IsDone() {
+			continue
+		}
+		st, err := schema.ParseTicket(t.FilePath())
+		if err != nil {
+			return 0, false, err
+		}
+		if len(st.SessionIDs) == 0 {
+			continue
+		}
+		_, one, err := totals(st.SessionIDs)
+		if errors.Is(err, ErrUnreadable) {
+			continue
+		}
+		if err != nil {
+			return 0, false, fmt.Errorf("totals of %s: %w", t.FilePath(), err)
+		}
+		cost += one
+		costed++
+	}
+	if costed == 0 {
+		return 0, false, nil
+	}
+	return cost / float64(costed), true, nil
 }
 
 // fillDesignStats adds to the map m what numbers measured and m lacks.

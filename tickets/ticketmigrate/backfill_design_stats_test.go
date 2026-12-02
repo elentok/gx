@@ -2,6 +2,7 @@ package ticketmigrate_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -42,7 +43,7 @@ func TestBackfillDesignStats_FillsOnlyMissingAndKeepsValues(t *testing.T) {
 		names = append(names, name)
 		return measured(), nil
 	}
-	changes, err := ticketmigrate.BackfillDesignStats(root, measure)
+	changes, err := ticketmigrate.BackfillDesignStats(root, measure, noTotals)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +79,7 @@ func TestBackfillDesignStats_FillsOnlyMissingAndKeepsValues(t *testing.T) {
 	}
 	gone := func(name, dir string) (ticketmigrate.DesignNumbers, error) { return ticketmigrate.DesignNumbers{}, nil }
 	for _, rerun := range []func(string, string) (ticketmigrate.DesignNumbers, error){measure, gone} {
-		changes, err = ticketmigrate.BackfillDesignStats(root, rerun)
+		changes, err = ticketmigrate.BackfillDesignStats(root, rerun, noTotals)
 		if err != nil || len(changes) != 0 {
 			t.Fatalf("rerun changes = %+v, err = %v, want none", changes, err)
 		}
@@ -103,7 +104,7 @@ func TestBackfillDesignStats_NoTimedBounds(t *testing.T) {
 		n.Timed = false
 		return n, nil
 	}
-	if _, err := ticketmigrate.BackfillDesignStats(root, untimed); err != nil {
+	if _, err := ticketmigrate.BackfillDesignStats(root, untimed, noTotals); err != nil {
 		t.Fatal(err)
 	}
 
@@ -118,8 +119,61 @@ func TestBackfillDesignStats_NoTimedBounds(t *testing.T) {
 	failed := errors.New("boom")
 	_, err := ticketmigrate.BackfillDesignStats(root, func(string, string) (ticketmigrate.DesignNumbers, error) {
 		return ticketmigrate.DesignNumbers{}, failed
-	})
+	}, noTotals)
 	if !errors.Is(err, failed) {
 		t.Errorf("err = %v, want the measuring error", err)
+	}
+}
+
+func noTotals([]string) (int64, float64, error) { return 0, 0, ticketmigrate.ErrUnreadable }
+
+func TestBackfillDesignStats_BuildCostPerTicket(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	write := func(path, content string) { testutil.WriteFile(t, root, path, content) }
+	ticket := func(id, typ, session, extra string) {
+		write(".archive/past-impl/issues/"+id+"-t.md", fmt.Sprintf(
+			"---\nid: %q\ntype: %s\nstatus: done\nsession_ids: [%s]\n%s---\nBody.\n", id, typ, session, extra))
+	}
+	const past = "---\nkind: map\nstatus: done\ndesign_step: done\n---\n"
+	write(".archive/past/ticket.md", past)
+	ticket("01", "implement", "one", "")
+	ticket("02", "implement", "four", "")
+	ticket("03", "implement", "gone", "")
+	ticket("04", "code-review", "review", "")
+	ticket("04a", "implement", "fix", "parent: \"04\"\n")
+	write("lost/ticket.md", past)
+	write("lost-impl/issues/01-t.md", "---\nid: \"01\"\ntype: implement\nstatus: done\nsession_ids: [gone]\n---\nBody.\n")
+
+	costs := map[string]float64{"one": 1, "four": 4, "review": 100, "fix": 100}
+	totals := func(ids []string) (int64, float64, error) {
+		cost, ok := costs[ids[0]]
+		if !ok {
+			return 0, 0, ticketmigrate.ErrUnreadable
+		}
+		return 1, cost, nil
+	}
+	nothing := func(string, string) (ticketmigrate.DesignNumbers, error) { return ticketmigrate.DesignNumbers{}, nil }
+	cost := func(dir string) *float64 {
+		return tickets.LoadEpicTicketMD(filepath.Join(root, dir)).DesignBuildCost
+	}
+
+	changes, err := ticketmigrate.BackfillDesignStats(root, nothing, totals)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cost(".archive/past"); got == nil || *got != 2.5 || len(changes) != 1 {
+		t.Errorf("build cost = %v, changes = %+v, want 2.5 in 1 change", got, changes)
+	}
+	if got := cost("lost"); got != nil {
+		t.Errorf("build cost with no readable session = %v, want none", *got)
+	}
+
+	changes, err = ticketmigrate.BackfillDesignStats(root, nothing, noTotals)
+	if err != nil || len(changes) != 0 {
+		t.Fatalf("rerun changes = %+v, err = %v, want none", changes, err)
+	}
+	if got := cost(".archive/past"); got == nil || *got != 2.5 {
+		t.Errorf("build cost after the rerun = %v, want 2.5", got)
 	}
 }

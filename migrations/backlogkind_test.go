@@ -14,8 +14,8 @@ func TestDefault_LastStepsAndBacklogEpicKindRewritesAreaKind(t *testing.T) {
 	names := Default.Names()
 	// The epic step sums what the session step lowered, and the reprice runs on
 	// the recomputed totals, so the order matters.
-	last := names[len(names)-7:]
-	if want := []string{"recompute-session-totals", "recompute-epic-totals", "reprice-claude-costs", "follow-up-judge-fields", "ready-epic-write-field", "design-step-stats", "design-writer-stats"}; !slices.Equal(last, want) {
+	last := names[len(names)-8:]
+	if want := []string{"recompute-session-totals", "recompute-epic-totals", "reprice-claude-costs", "follow-up-judge-fields", "ready-epic-write-field", "design-step-stats", "design-writer-stats", "backfill-design-stats"}; !slices.Equal(last, want) {
 		t.Fatalf("last steps = %q, want %q", last, want)
 	}
 	root := t.TempDir()

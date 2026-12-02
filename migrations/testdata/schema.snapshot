@@ -104,6 +104,7 @@ struct tickets.Epic
   DesignStepStats *schema.DesignStepStats 
   DesignWriterStats schema.DesignWriterStats 
   DesignFaults *schema.DesignFaults 
+  DesignBuildCost *float64 
   FrontmatterErrs []string 
   cache *tickets.epicCache 
 struct epicwrite.EpicFields
@@ -122,5 +123,5 @@ enum pause_kind: agent_name_taken agent_prompt_stalled all-paused ambiguous-base
 enum pause_reason: agent_name_taken agent_prompt_stalled ambiguous-base ambiguous-merge background-task-gate blocked-cycle blocked-pane budget-killed ci-failing classifier-outage conflict-markers dirty-trunk duplicate-live handle-mismatch iteration-error manual merge-conflict merge-error merge-unreported model-mismatch needs-rebase parent-defect pr-dirty-trunk pr-foreign-conflict pr-text-failed pr-trunk-update process-storm retry-exhausted self-reported spinning stranded-commits trunk-missing zero-commit
 enum status: cancelled claimed done draft needs-answer needs-repair open paused
 enum type: ci-fix code-review conflict-resolution diagnose evolve grilling implement investigate judge merge pr-text prompt prototype research trunk-conflict verify
-epic server-stamped: created_at completed_at merged_at queued_at design_started_at design_gx_version design_step_stats design_writer_stats design_faults land_block_kind land_block_reason land_block_files trunk_fast_forwarded_at trunk_conflict_backup trunk_conflict_files evolved_at evolve_skipped evolve_ticket lines_added lines_removed total_tokens actual_cost had_codex friction pr_number pr_url archived_at archived_workspace branch_name range_base range_tip ready_follow_ups gx_blocked_by
+epic server-stamped: created_at completed_at merged_at queued_at design_started_at design_gx_version design_step_stats design_writer_stats design_faults design_build_cost land_block_kind land_block_reason land_block_files trunk_fast_forwarded_at trunk_conflict_backup trunk_conflict_files evolved_at evolve_skipped evolve_ticket lines_added lines_removed total_tokens actual_cost had_codex friction pr_number pr_url archived_at archived_workspace branch_name range_base range_tip ready_follow_ups gx_blocked_by
 sections: ## Paused | ## Needs Answer | ## Needs Repair

@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/tickets"
@@ -33,6 +34,18 @@ type Pass struct {
 
 	indexOnce sync.Once
 	index     *transcript.Index
+
+	designOnce sync.Once
+	designs    *designstats.Scanner
+}
+
+// designScanner measures Designs, reading their transcripts once per pass.
+func (p *Pass) designScanner(homes designstats.Homes) *designstats.Scanner {
+	if p == nil {
+		return designstats.NewScanner(homes)
+	}
+	p.designOnce.Do(func() { p.designs = designstats.NewScanner(homes) })
+	return p.designs
 }
 
 // transcripts finds transcripts by session id, listing the project folders

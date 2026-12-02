@@ -139,6 +139,7 @@ settable via ` + "`tickets set`" + `, and unset until gx stamps them.
     seconds, cost, peak_context and tool_calls
   design_faults (map only) — failed_writers, restarted_writers, refused_hand_ins,
     spec_redrafts, review_findings, scope_findings and wrong_claims
+  design_build_cost (map only) — the cost of building the Design per implementation ticket
   lines_added, lines_removed — lines the epic's branch added and removed
   total_tokens — input + output + cache writes + cache reads over every session of every
     ticket; a stamped 0 is different from unset, and actual_cost is stamped whenever it is
