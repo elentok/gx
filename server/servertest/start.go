@@ -122,6 +122,8 @@ func startWith(t *testing.T, store string, opts ...func(*server.Config)) *Harnes
 	// A reading runs claude and codex, which on a developer's machine read the
 	// real login; the timer is off unless a test turns it on (WithLimitsReads).
 	h.cfg.LimitsReadInterval = -1
+	// LookPath answers a claude that cannot run; WithClaudeLogin turns the checks on.
+	h.cfg.ClaudeLogin.Off = true
 	// Tests write a transcript right after the server first looked for it, so
 	// a remembered miss would hide it. Negative turns the miss cache off.
 	h.cfg.TranscriptMissTTL = -1

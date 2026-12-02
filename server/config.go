@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/diffdir"
 	"github.com/elentok/gx/server/sessions/alerting"
@@ -179,6 +180,8 @@ type Config struct {
 
 	// LookPath finds a harness's program; nil looks over Env's PATH.
 	LookPath func(file string) (string, error)
+	// ClaudeLogin tunes the Claude login checks; the zero value is production.
+	ClaudeLogin claudelogin.Options
 	// ClaudeVersion reads the claude release a Judge would run; nil runs
 	// `claude --version`.
 	ClaudeVersion func(env []string) string

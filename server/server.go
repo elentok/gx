@@ -37,6 +37,7 @@ import (
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/budget"
 	"github.com/elentok/gx/server/chatdrafts"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/cleanup"
 	"github.com/elentok/gx/server/designs"
 	"github.com/elentok/gx/server/devbuild"
@@ -109,6 +110,8 @@ type Server struct {
 	settings settings.Holder
 	disks    *disk.Disk
 	health   *health.Health
+	// claudeLogin is wired in claudeloginwire.go.
+	claudeLogin *claudelogin.Login
 	// schedState and schedRunner start Scheduled runs at each set time.
 	schedState  *schedules.State
 	schedRunner *schedules.Scheduler
@@ -516,6 +519,7 @@ func New(cfg Config) (*Server, error) {
 		Settings: &s.settings, Projects: s.projects, Events: events, Chat: s.chat, Guards: s.guards, Log: log,
 		HealthSink: func(now time.Time) { s.health.ObserveDisk(now) },
 	})
+	s.claudeLogin = newClaudeLogin(cfg, log)
 	s.health = health.New(health.Deps{
 		Config: health.Config{
 			Build: cfg.Build, StateDir: cfg.StateDir, SessionsDir: cfg.SessionsDir,
@@ -776,6 +780,8 @@ func (s *Server) Serve(ctx context.Context) error {
 	}()
 	// A claim must not see a low disk before the watcher has recorded its projects.
 	s.disks.Check()
+	loginDone := make(chan struct{})
+	go func() { defer close(loginDone); s.claudeLogin.Run(freshCtx) }()
 	claimDone := make(chan struct{})
 	go func() { defer close(claimDone); s.scheduler.KeepClaiming(freshCtx) }()
 	pruneDone := make(chan struct{})
@@ -849,6 +855,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	}{
 		{"wait-startup", startupDone},
 		{"wait-fresh", freshDone},
+		{"wait-claude-login", loginDone},
 		{"wait-claim", claimDone},
 		{"wait-prune", pruneDone},
 		{"wait-budget", budgetDone},

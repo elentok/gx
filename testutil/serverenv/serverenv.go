@@ -69,5 +69,9 @@ func Isolate[C any](t testing.TB, cfg C) C {
 	if f := target.FieldByName("LimitsReadInterval"); f.IsZero() {
 		f.SetInt(-1)
 	}
+	// The login checks run claude and security, which may be the real ones.
+	if f := target.FieldByName("ClaudeLogin"); f.IsValid() && f.IsZero() {
+		f.FieldByName("Off").SetBool(true)
+	}
 	return cfg
 }

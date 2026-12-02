@@ -122,6 +122,8 @@ import the root.
   imports stdlib, `x/ansi`, `brief`, `broker`, `procgroup`, `wire`)
 - `server/webauth/`: web login: login store (password, TOTP, devices, setup code, rate limits),
   cookie gate (`Gate`), login routes (imports `webtls`, `wire`; also used by `cmd`, `testutil/gxfixture`)
+- `server/claudelogin/`: the Claude login state: keychain and `claude auth status` checks, their
+  schedule and login clock, saved state (root wires it in `claudeloginwire.go`; `servertest.WithClaudeLogin`)
 - `server/disk/`: free-space status, watch loop, hold, clean-now flow, temp sweep
   (root sets `HealthSink`; `cmd` uses `FileFreeSpace`)
 - `server/limits/`: Claude limit store, limit history, per-harness usage samples with gate and override,

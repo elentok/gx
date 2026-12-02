@@ -24,6 +24,7 @@ import (
 	"github.com/elentok/gx/projectlock"
 	"github.com/elentok/gx/runnerbuild"
 	"github.com/elentok/gx/server"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/disk"
 	"github.com/elentok/gx/server/health"
 	"github.com/elentok/gx/server/queue"
@@ -362,6 +363,8 @@ func runServer(ctx context.Context, d Deps) error {
 		SystemHealth: systemHealth, HealthPollInterval: healthPollInterval, UsagePollInterval: usagePollInterval, BudgetPollInterval: budgetPollInterval, TokenPollInterval: tokenPollInterval, LimitsReadInterval: limitsReadInterval, LimitsReadTimeout: limitsReadTimeout, PromptGrace: promptGrace, LaunchTimings: launchTimings, RateLimitResetBuffer: rateLimitBuffer, GuardPoll: guardPoll, BudgetKillGrace: budgetKillGrace, SpendNow: spendNow,
 		ProcessSource: processSource, RefreshSkills: skillscmd.NewSharedRefresh(func() error { return skillscmd.Refresh(d.skillsDeps(), io.Discard) }).Refresh, ForkHookDir: os.Getenv("GX_FORK_HOOK_DIR"), WrapLateFinishScan: wrapLateFinishScan(os.Getenv), Sleep: fastSleep(os.Getenv), PollInterval: fastPollInterval(os.Getenv),
 		PushAllowHTTPEndpoints: os.Getenv("GX_PUSH_ALLOW_HTTP_ENDPOINTS") == "1",
+		// Test hooks: gxfixture moves the login clock and picks the platform's login checks.
+		ClaudeLogin: claudelogin.Options{ClockFile: os.Getenv("GX_CLAUDE_LOGIN_CLOCK_FILE"), GOOS: os.Getenv("GX_CLAUDE_LOGIN_GOOS")},
 		// Test hook: gxfixture turns judging off, so no fixture starts judges.
 		JudgeFollowUps: os.Getenv("GX_NO_JUDGING") == "", ResumeEndedDesigns: true,
 		StampDesignStats: true})

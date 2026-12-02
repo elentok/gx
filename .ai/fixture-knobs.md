@@ -323,6 +323,17 @@ The two launch settings reach different code. Neither one shortens the other pat
   - Governs: every wait before a "continue" re-send in a classifier outage.
   - Does **not** govern: the number of re-sends.
   - Used by: `classifier-outage`
+- `GX_CLAUDE_LOGIN_CLOCK_FILE` (a file holding a duration)
+  - Field or flag: `Config.ClaudeLogin.ClockFile`
+  - Governs: how far the Claude login clock runs ahead of real time, re-read every 100 ms, so writing
+    an offset fires a due login check.
+  - Does **not** govern: every other server clock.
+  - Used by: none yet
+- `GX_CLAUDE_LOGIN_GOOS` (an OS name, not a duration)
+  - Field or flag: `Config.ClaudeLogin.GOOS`; `servertest.WithClaudeLogin` sets `darwin`
+  - Governs: which platform's login checks run: `darwin` adds the keychain check.
+  - Does **not** govern: the login schedule.
+  - Used by: none yet
 
 ### Fake agents
 

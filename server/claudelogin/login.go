@@ -1,0 +1,372 @@
+// Package claudelogin owns the server's one view of the Claude login: it runs
+// the keychain and `claude auth status` checks on a schedule, and keeps the
+// resulting state across restarts. See docs/specs/logout.md.
+package claudelogin
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"runtime"
+	"sync"
+	"time"
+
+	"github.com/elentok/gx/fsutil"
+)
+
+// State is the state of the Claude login.
+type State string
+
+const (
+	StateNotApplicable State = "not-applicable"
+	StateLoggedIn      State = "logged-in"
+	StateUnclear       State = "unclear"
+	StateLoggedOut     State = "logged-out"
+	StateLocked        State = "keychain-locked"
+)
+
+// Blocking reports whether claude cannot work in this state.
+func (s State) Blocking() bool { return s == StateLoggedOut || s == StateLocked }
+
+// Status is what is known about the login.
+type Status struct {
+	State State `json:"state"`
+	// Known is false until the first successful status read. Consumers treat an
+	// unknown state like StateNotApplicable.
+	Known bool `json:"known"`
+	// LoggedIn is what the last status read said; State may disagree.
+	LoggedIn   bool      `json:"loggedIn"`
+	AuthMethod string    `json:"authMethod,omitempty"`
+	Email      string    `json:"email,omitempty"`
+	Plan       string    `json:"plan,omitempty"`
+	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
+}
+
+func (s Status) equal(o Status) bool {
+	sameExpiry := s.ExpiresAt.Equal(o.ExpiresAt)
+	s.ExpiresAt, o.ExpiresAt = time.Time{}, time.Time{}
+	return sameExpiry && s == o
+}
+
+// The schedule and the limit of one program, from the spec.
+const (
+	defaultCheckInterval        = 5 * time.Minute
+	defaultBlockedCheckInterval = 30 * time.Second
+	defaultProgramTimeout       = 30 * time.Second
+)
+
+// Options tune the module; a zero field means the spec value.
+type Options struct {
+	// Off runs no check and loads no saved state.
+	Off bool
+	// GOOS picks the platform's checks; empty means the real one.
+	GOOS                 string
+	CheckInterval        time.Duration
+	BlockedCheckInterval time.Duration
+	ProgramTimeout       time.Duration
+	// ClockFile moves the login clock ahead by the duration written in it. A
+	// test seam.
+	ClockFile string
+}
+
+func (o Options) withDefaults() Options {
+	if o.GOOS == "" {
+		o.GOOS = runtime.GOOS
+	}
+	if o.CheckInterval == 0 {
+		o.CheckInterval = defaultCheckInterval
+	}
+	if o.BlockedCheckInterval == 0 {
+		o.BlockedCheckInterval = defaultBlockedCheckInterval
+	}
+	if o.ProgramTimeout == 0 {
+		o.ProgramTimeout = defaultProgramTimeout
+	}
+	return o
+}
+
+// Deps is what New needs.
+type Deps struct {
+	// Env is the env gx's agents run with; both programs get it.
+	Env      []string
+	LookPath func(file string) (string, error)
+	StateDir string
+	Log      *slog.Logger
+	Options  Options
+}
+
+const stateFileName = "claude-login.json"
+
+// saved is the state file. Later fields go beside the embedded Status.
+type saved struct {
+	Status
+}
+
+// Login holds the login state. Its methods are safe for concurrent use.
+type Login struct {
+	env      []string
+	lookPath func(string) (string, error)
+	path     string
+	log      *slog.Logger
+	opts     Options
+	clock    *Clock
+
+	// ctx ends every check, shared by all callers, when Run ends.
+	ctx    context.Context
+	cancel context.CancelFunc
+	checks sync.WaitGroup
+	// probing serialises the program runs and the state changes they cause, so
+	// an older reading never lands after a newer one.
+	probing sync.Mutex
+	// checked wakes Run to time the next check from the one that just ended.
+	checked chan struct{}
+
+	mu       sync.Mutex
+	status   Status
+	inflight chan struct{} // closed when the running check ends; nil when none runs
+	last     time.Time     // end of the last check, on clock
+	// stopped is set once a check ends not applicable: no program runs again
+	// until the next start.
+	stopped  bool
+	onChange []func(prev, next Status)
+}
+
+// New loads the saved state, so it holds before the first check ends.
+func New(d Deps) *Login {
+	opts := d.Options.withDefaults()
+	l := &Login{
+		env: d.Env, lookPath: d.LookPath, path: filepath.Join(d.StateDir, stateFileName), log: d.Log,
+		opts: opts, clock: &Clock{file: opts.ClockFile}, checked: make(chan struct{}, 1),
+		status: Status{State: StateNotApplicable}, stopped: opts.Off,
+	}
+	l.ctx, l.cancel = context.WithCancel(context.Background())
+	if !opts.Off {
+		l.load()
+	}
+	return l
+}
+
+func (l *Login) load() {
+	data, err := os.ReadFile(l.path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	var s saved
+	if err == nil {
+		err = json.Unmarshal(data, &s)
+	}
+	if err != nil {
+		l.log.Warn("reading the saved Claude login state failed", "err", err)
+		return
+	}
+	l.status = s.Status
+}
+
+func (l *Login) save(s Status) {
+	data, err := json.Marshal(saved{Status: s})
+	if err == nil {
+		err = fsutil.WriteFilePrivateAtomic(l.path, data)
+	}
+	if err != nil {
+		l.log.Warn("saving the Claude login state failed", "err", err)
+	}
+}
+
+// Clock is the login clock.
+func (l *Login) Clock() *Clock { return l.clock }
+
+// Status is the current state.
+func (l *Login) Status() Status {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.status
+}
+
+// OnChange registers fn to run after each state change; register before Run.
+// fn must not call Check or CheckKeychain: it runs inside the check.
+func (l *Login) OnChange(fn func(prev, next Status)) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.onChange = append(l.onChange, fn)
+}
+
+// Run checks now and then on the schedule until ctx ends.
+func (l *Login) Run(ctx context.Context) {
+	defer func() {
+		// Under mu, so no check starts after the Wait.
+		l.mu.Lock()
+		l.cancel()
+		l.mu.Unlock()
+		l.checks.Wait()
+	}()
+	if l.opts.Off {
+		<-ctx.Done()
+		return
+	}
+	defer context.AfterFunc(ctx, l.cancel)()
+	l.Check(ctx)
+	for {
+		l.mu.Lock()
+		stopped, interval, last := l.stopped, l.opts.CheckInterval, l.last
+		if l.status.State.Blocking() {
+			interval = l.opts.BlockedCheckInterval
+		}
+		l.mu.Unlock()
+		if stopped {
+			<-ctx.Done()
+			return
+		}
+		due, drop := l.clock.After(last.Add(interval).Sub(l.clock.Now()))
+		select {
+		case <-ctx.Done():
+			drop()
+			return
+		case <-l.checked:
+			drop()
+		case <-due:
+			l.Check(ctx)
+		}
+	}
+}
+
+// Check runs a check, or joins the one running, and returns the state after it.
+// It returns early, with the current state, when ctx ends.
+func (l *Login) Check(ctx context.Context) Status {
+	l.mu.Lock()
+	done := l.inflight
+	if done == nil && !l.stopped && l.ctx.Err() == nil {
+		done = make(chan struct{})
+		l.inflight = done
+		l.checks.Add(1)
+		go l.check(done)
+	}
+	l.mu.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+		}
+	}
+	return l.Status()
+}
+
+func (l *Login) check(done chan struct{}) {
+	defer l.checks.Done()
+	l.probing.Lock()
+	defer l.probing.Unlock()
+	l.probe()
+	l.mu.Lock()
+	l.inflight, l.last = nil, l.clock.Now()
+	l.mu.Unlock()
+	close(done)
+	select {
+	case l.checked <- struct{}{}:
+	default:
+	}
+}
+
+// probe is one check: the PATH lookup, the keychain, then the status.
+func (l *Login) probe() {
+	if l.isStopped() {
+		return
+	}
+	claude, err := l.lookPath("claude")
+	if err != nil {
+		l.apply(Status{State: StateNotApplicable, Known: l.Status().Known}, true)
+		return
+	}
+	kc, err := l.readKeychain(l.ctx)
+	if err != nil && l.ctx.Err() == nil {
+		l.log.Warn("Claude login", "err", err)
+	}
+	st, err := l.readStatus(l.ctx, claude)
+	if l.ctx.Err() != nil {
+		return // a stopped server's killed programs say nothing about the login
+	}
+	if err != nil {
+		l.log.Warn("Claude login", "err", err)
+	}
+	next, applies := derive(l.Status(), kc, st)
+	l.apply(next, !applies)
+}
+
+// derive is the state after a check. A nil st is a failed status read, and
+// applies is false when the login is not gx's to watch.
+func derive(prev Status, kc keychain, st *authStatus) (next Status, applies bool) {
+	next = prev
+	if st == nil {
+		if prev.Known && prev.State == StateNotApplicable {
+			return next, true
+		}
+		return withKeychain(next, kc), true
+	}
+	next = Status{State: prev.State, Known: true, LoggedIn: st.LoggedIn, AuthMethod: st.AuthMethod, Email: st.Email, Plan: st.SubscriptionType}
+	if st.LoginExpiresAt != nil {
+		next.ExpiresAt = *st.LoginExpiresAt
+	}
+	if st.AuthMethod != "claude.ai" && st.AuthMethod != "none" {
+		next.State = StateNotApplicable
+		return next, false
+	}
+	if next.State == StateNotApplicable {
+		next.State = StateLoggedIn
+	}
+	return withKeychain(next, kc), true
+}
+
+func withKeychain(s Status, kc keychain) Status {
+	switch {
+	case kc == keychainShut:
+		s.State = StateLocked
+	case kc == keychainOpen && s.State == StateLocked:
+		s.State = StateLoggedIn
+	}
+	return s
+}
+
+// CheckKeychain runs the keychain check alone and updates the state with it.
+// err means the check learned nothing.
+func (l *Login) CheckKeychain(ctx context.Context) (locked bool, err error) {
+	l.probing.Lock()
+	defer l.probing.Unlock()
+	if l.isStopped() {
+		return false, nil
+	}
+	kc, err := l.readKeychain(ctx)
+	if err != nil {
+		return false, err
+	}
+	l.apply(withKeychain(l.Status(), kc), false)
+	select {
+	case l.checked <- struct{}{}:
+	default:
+	}
+	return kc == keychainShut, nil
+}
+
+func (l *Login) isStopped() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.stopped
+}
+
+// apply stores next, and saves and reports it when it changed. The caller
+// holds probing.
+func (l *Login) apply(next Status, stop bool) {
+	l.mu.Lock()
+	prev, fns := l.status, l.onChange
+	l.status = next
+	l.stopped = l.stopped || stop
+	l.mu.Unlock()
+	if prev.equal(next) {
+		return
+	}
+	l.save(next)
+	for _, fn := range fns {
+		fn(prev, next)
+	}
+}
