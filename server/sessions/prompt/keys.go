@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat/livereads"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/deliver"
@@ -298,8 +299,8 @@ func validateSessionKeys(req wire.SessionKeysRequest) (keyInput, wire.SessionRes
 		return bad(wire.ReasonSessionBadRequest, "text may not hold a control character")
 	case strings.HasPrefix(req.Text, "!"):
 		return bad(wire.ReasonPromptPrefixNotAllowed, "text may not start with !")
-	case len(req.Text) > wire.MaxSessionPromptBytes:
-		return bad(wire.ReasonPromptTextTooLong, fmt.Sprintf("text is over %d bytes", wire.MaxSessionPromptBytes))
+	case len(req.Text) > prompttext.MaxSessionPromptBytes:
+		return bad(wire.ReasonPromptTextTooLong, fmt.Sprintf("text is over %d bytes", prompttext.MaxSessionPromptBytes))
 	case !utf8.ValidString(req.Text):
 		return bad(wire.ReasonSessionBadRequest, "text is not valid UTF-8")
 	}

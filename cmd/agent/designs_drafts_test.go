@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/server/workspaces"
 )
 
@@ -297,7 +298,7 @@ func TestDesignsDrafts_CreateJSONHasID(t *testing.T) {
 
 func TestDesignsDrafts_CreateRefusals(t *testing.T) {
 	t.Setenv(holder.AgentSessionEnv, "")
-	big := strings.Repeat("a", wire.MaxSessionPromptBytes+1)
+	big := strings.Repeat("a", prompttext.MaxSessionPromptBytes+1)
 	cases := map[string]struct {
 		args  []string
 		stdin string

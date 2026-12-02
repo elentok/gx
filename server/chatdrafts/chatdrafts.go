@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/tickets/ticketgit"
 )
 
@@ -131,7 +132,7 @@ func (c *ChatDrafts) create(w http.ResponseWriter, r *http.Request) {
 
 // build validates req and makes the record to store. A refusal is the result.
 func (c *ChatDrafts) build(req ops.ChatDraftCreateRequest) (*ops.ChatDraft, ops.ChatDraftResult, error) {
-	brief, bad := wire.ValidatePromptText(req.Brief, "the brief")
+	brief, bad := prompttext.ValidatePromptText(req.Brief, "the brief")
 	if bad != nil {
 		return nil, refuse(bad.Reason, bad.Message), nil
 	}

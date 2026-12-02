@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -114,7 +115,7 @@ func TestSessionPromptImages_TextCapCountsOnlyTheText(t *testing.T) {
 	t.Parallel()
 	f := startPromptSession(t)
 	ids, paths := f.upload(t, 1)
-	atCap := strings.Repeat("a", wire.MaxSessionPromptBytes)
+	atCap := strings.Repeat("a", prompttext.MaxSessionPromptBytes)
 	if res := f.promptImages(t, atCap+"b", ids...); !res.Refused || res.Reason != wire.ReasonPromptTextTooLong {
 		t.Fatalf("over the cap = %+v, want %s", res, wire.ReasonPromptTextTooLong)
 	}

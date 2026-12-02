@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/spf13/cobra"
 )
 
@@ -118,7 +119,7 @@ func readIdea(idea string, stdin io.Reader) (string, error) {
 	if idea != "-" {
 		return idea, nil
 	}
-	b, err := io.ReadAll(io.LimitReader(stdin, wire.MaxSessionPromptBytes+1))
+	b, err := io.ReadAll(io.LimitReader(stdin, prompttext.MaxSessionPromptBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read idea from stdin: %w", err)
 	}

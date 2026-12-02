@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/agentrunner/screen"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 )
 
 // heartbeat keeps an idle event stream from being dropped by a proxy.
@@ -50,7 +51,7 @@ func (as *Attaches) inputWrite(w http.ResponseWriter, r *http.Request) {
 		res, err = as.Key(req, screen.Key{Code: rune(req.Key.Code), Text: req.Key.Text, Mod: screen.KeyMod(req.Key.Mod)})
 	case req.Paste != "" && req.Key == nil:
 		// The same bang rule as the prompt and keys routes.
-		if _, refused := wire.ValidatePromptText(req.Paste, "text"); refused != nil {
+		if _, refused := prompttext.ValidatePromptText(req.Paste, "text"); refused != nil {
 			wire.WriteJSON(w, *refused)
 			return
 		}

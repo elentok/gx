@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/sessions/prompt"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -78,7 +79,7 @@ func TestSessionRename_Refusals(t *testing.T) {
 		"unknown":    {"nope", "x", wire.ReasonSessionUnknown},
 		"queue":      {queue.AgentIDPrefix + "1", "x", wire.ReasonSessionQueue},
 		"design":     {f.id, "x", wire.ReasonSessionNotPlain},
-		"too long":   {id, strings.Repeat("a", wire.MaxSessionPromptBytes+1), wire.ReasonPromptTextTooLong},
+		"too long":   {id, strings.Repeat("a", prompttext.MaxSessionPromptBytes+1), wire.ReasonPromptTextTooLong},
 		"empty":      {id, "  ", wire.ReasonSessionBadName},
 		"line break": {id, "a\nb", wire.ReasonSessionBadName},
 	} {

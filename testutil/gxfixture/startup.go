@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
 	"github.com/elentok/gx/testutil/gxfixture/limitstimed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 )
@@ -408,7 +409,7 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 		f.env = append(f.env, "GX_BUDGET_POLL_INTERVAL="+spendPollInterval)
 	}
 	if sc.WebPerf != nil {
-		if err := seedWebPerf(f.stateD, sc.WebPerf()); err != nil {
+		if err := perfdata.Seed(f.stateD, sc.WebPerf()); err != nil {
 			return fmt.Errorf("seed web performance: %w", err)
 		}
 	}

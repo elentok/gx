@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/harness"
@@ -72,7 +73,7 @@ func (p *Prompt) promptSession(req wire.SessionPromptRequest, source string) (wi
 	if !p.settings.Load().HasChatReader(meta.Harness) {
 		return sessions.Refusal(wire.ReasonPromptHarnessNotSupported, fmt.Sprintf("session %s runs a harness with no chat", req.ID)), nil
 	}
-	text, refusal := wire.ValidatePromptText(req.Text, "text")
+	text, refusal := prompttext.ValidatePromptText(req.Text, "text")
 	if !req.Continue {
 		if refusal != nil {
 			return *refusal, nil

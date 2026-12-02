@@ -1,15 +1,14 @@
-package main
+package perfdata
 
 import (
 	"fmt"
 	"time"
 
-	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/webperf"
 )
 
-// seedWebPerf writes the samples through the store, each day's batch received at noon of that past day.
-func seedWebPerf(stateDir string, days []perfdata.WebPerfDay) error {
+// Seed writes the samples through the store, each day's batch received at noon of that past day.
+func Seed(stateDir string, days []WebPerfDay) error {
 	now := time.Now()
 	store, err := webperf.Open(stateDir, time.Now)
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/syshealth"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -62,7 +63,7 @@ func yesNoReply(q ticketlog.Question, answer string) string {
 // validateAnswer checks the answer against the question's kind and returns the
 // text to deliver and log: the choice (or the free text) and the note.
 func validateAnswer(q ticketlog.Question, req wire.QueueRequest) (answer, note string, bad *wire.QueueResult) {
-	note = strings.TrimSpace(wire.NormalizeAnswer(req.Note))
+	note = strings.TrimSpace(prompttext.NormalizeAnswer(req.Note))
 	if req.Huh {
 		// Huh? stands in for the answer on any kind; free text takes no note.
 		if q.Kind == ticketlog.QuestionText {
@@ -76,7 +77,7 @@ func validateAnswer(q ticketlog.Question, req wire.QueueRequest) (answer, note s
 	}
 	switch q.Kind {
 	case ticketlog.QuestionText:
-		answer, note = strings.TrimSpace(wire.NormalizeAnswer(req.Text)), ""
+		answer, note = strings.TrimSpace(prompttext.NormalizeAnswer(req.Text)), ""
 		if req.Choice != "" {
 			r := queue.Refusal(wire.ReasonBadChoice, "this question takes free text, not a choice")
 			return "", "", &r

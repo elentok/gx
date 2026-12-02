@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicwrite"
 	"github.com/elentok/gx/tickets/oneoff"
@@ -506,12 +507,12 @@ func validateDraftTarget(slug, rawIdea string) (idea, reason, msg string) {
 	if !designSlugRe.MatchString(slug) {
 		return "", wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not a slug (want lowercase words joined by -)", slug)
 	}
-	idea = strings.TrimSpace(wire.NormalizeAnswer(rawIdea))
+	idea = strings.TrimSpace(prompttext.NormalizeAnswer(rawIdea))
 	switch {
 	case idea == "":
 		return "", wire.ReasonEmptyPrompt, "an idea is required"
-	case len(idea) > wire.MaxSessionPromptBytes:
-		return "", wire.ReasonPromptTextTooLong, fmt.Sprintf("idea is over %d bytes", wire.MaxSessionPromptBytes)
+	case len(idea) > prompttext.MaxSessionPromptBytes:
+		return "", wire.ReasonPromptTextTooLong, fmt.Sprintf("idea is over %d bytes", prompttext.MaxSessionPromptBytes)
 	}
 	return idea, "", ""
 }

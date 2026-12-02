@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 )
 
 // WebCreateSessionRequest is the body of POST /v1/sessions/create on the web
@@ -81,7 +82,7 @@ func CheckProjectDir(mg *Manager, project, dir string) (*wire.SessionResult, err
 
 // CreateWebSession is the web create route's logic, shared with chat draft Start.
 func (mg *Manager) CreateWebSession(req WebCreateSessionRequest) (wire.SessionResult, error) {
-	prompt, refusal := wire.ValidatePromptText(req.Prompt, "the first prompt")
+	prompt, refusal := prompttext.ValidatePromptText(req.Prompt, "the first prompt")
 	if refusal != nil {
 		return *refusal, nil
 	}

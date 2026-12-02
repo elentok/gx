@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 )
 
 // namer holds the session-name methods, keeping Prompt's own method count down.
@@ -195,8 +196,8 @@ func (p namer) renameSession(req wire.SessionRenameRequest) (wire.SessionResult,
 	if meta.Flow != "" || meta.Ticket != "" || meta.FixOf != "" {
 		return sessions.Refusal(wire.ReasonSessionNotPlain, fmt.Sprintf("session %s is not a plain chat", req.ID)), nil
 	}
-	if len(req.Name) > wire.MaxSessionPromptBytes {
-		return sessions.Refusal(wire.ReasonPromptTextTooLong, fmt.Sprintf("name is over %d bytes", wire.MaxSessionPromptBytes)), nil
+	if len(req.Name) > prompttext.MaxSessionPromptBytes {
+		return sessions.Refusal(wire.ReasonPromptTextTooLong, fmt.Sprintf("name is over %d bytes", prompttext.MaxSessionPromptBytes)), nil
 	}
 	name, ok := validName(req.Name)
 	if !ok {

@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -151,7 +152,7 @@ func TestDesignsOpenCmd_IdeaFromStdin(t *testing.T) {
 		slug, idea, reason string
 	}{
 		"fits":     {"stdin-idea", "an idea", ""},
-		"too long": {"long-idea", strings.Repeat("a", wire.MaxSessionPromptBytes+1), wire.ReasonPromptTextTooLong},
+		"too long": {"long-idea", strings.Repeat("a", prompttext.MaxSessionPromptBytes+1), wire.ReasonPromptTextTooLong},
 	} {
 		cmd := newDesignsOpenCmd(Deps{Env: cmdbase.Env{
 			Env:       cmdtest.EnvFor(t),

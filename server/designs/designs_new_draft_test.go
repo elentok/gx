@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/server/workspaces"
 )
 
@@ -494,7 +495,7 @@ func TestWebDesignDrafts_CreateRouteRefusals(t *testing.T) {
 		req    ops.DesignDraftCreateRequest
 		reason string
 	}{
-		"too long":      {ops.DesignDraftCreateRequest{Project: "p", Slug: "s", Idea: strings.Repeat("a", wire.MaxSessionPromptBytes+1)}, wire.ReasonPromptTextTooLong},
+		"too long":      {ops.DesignDraftCreateRequest{Project: "p", Slug: "s", Idea: strings.Repeat("a", prompttext.MaxSessionPromptBytes+1)}, wire.ReasonPromptTextTooLong},
 		"empty idea":    {ops.DesignDraftCreateRequest{Project: "p", Slug: "s", Idea: " \n"}, wire.ReasonEmptyPrompt},
 		"blank project": {ops.DesignDraftCreateRequest{Project: " ", Slug: "s", Idea: "i"}, wire.ReasonSessionBadRequest},
 		"bad slug":      {ops.DesignDraftCreateRequest{Project: "p", Slug: "Bad Slug", Idea: "i"}, wire.ReasonSessionBadRequest},
@@ -515,7 +516,7 @@ func TestDesignsOpenNew_RefusesLikeTheDraftRoute(t *testing.T) {
 	t.Parallel()
 	f := startDesigns(t)
 	cases := map[string]struct{ slug, idea string }{
-		"too long":     {"s", strings.Repeat("a", wire.MaxSessionPromptBytes+1)},
+		"too long":     {"s", strings.Repeat("a", prompttext.MaxSessionPromptBytes+1)},
 		"empty idea":   {"s", " \n"},
 		"bad slug":     {"Bad Slug", "i"},
 		"missing slug": {"", "i"},

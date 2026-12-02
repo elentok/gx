@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/server/workspaces"
 )
 
@@ -131,7 +132,7 @@ func TestAgentsDrafts_OversizeBriefIsRefusedAndStoresNothing(t *testing.T) {
 	f := rigs.StartDesigns(t)
 	var out bytes.Buffer
 	t.Setenv(holder.AgentSessionEnv, "")
-	big := strings.Repeat("a", wire.MaxSessionPromptBytes+1)
+	big := strings.Repeat("a", prompttext.MaxSessionPromptBytes+1)
 	err := execute(t, []string{"agents", "drafts", "create", "--project", "proj", "--brief", "-", "--folder", "trunk"}, draftsCmdDeps(f, big, &out))
 	if err == nil || !strings.Contains(err.Error(), wire.ReasonPromptTextTooLong) {
 		t.Fatalf("err = %v, want %s", err, wire.ReasonPromptTextTooLong)

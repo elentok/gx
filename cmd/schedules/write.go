@@ -7,9 +7,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/elentok/gx/server/wire"
-
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 )
 
 var (
@@ -70,7 +69,7 @@ func readPrompt(prompt string, stdin io.Reader) (string, error) {
 	if prompt != "-" {
 		return prompt, nil
 	}
-	b, err := io.ReadAll(io.LimitReader(stdin, wire.MaxSessionPromptBytes+1))
+	b, err := io.ReadAll(io.LimitReader(stdin, prompttext.MaxSessionPromptBytes+1))
 	if err != nil {
 		return "", fmt.Errorf("read prompt from stdin: %w", err)
 	}

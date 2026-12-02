@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/server/wire/prompttext"
 	"github.com/elentok/gx/server/workspaces"
 )
 
@@ -245,7 +246,7 @@ func TestChatDraftCreate_RefusalsStoreNothing(t *testing.T) {
 		req    ops.ChatDraftCreateRequest
 		reason string
 	}{
-		"over 32 KiB":     {ops.ChatDraftCreateRequest{Brief: strings.Repeat("x", wire.MaxSessionPromptBytes+1)}, wire.ReasonPromptTextTooLong},
+		"over 32 KiB":     {ops.ChatDraftCreateRequest{Brief: strings.Repeat("x", prompttext.MaxSessionPromptBytes+1)}, wire.ReasonPromptTextTooLong},
 		"bang prefix":     {ops.ChatDraftCreateRequest{Brief: "!ls"}, wire.ReasonPromptPrefixNotAllowed},
 		"unknown project": {ops.ChatDraftCreateRequest{Project: "nope"}, wire.ReasonSessionBadRequest},
 		"unknown harness": {ops.ChatDraftCreateRequest{Harness: "nope"}, wire.ReasonSessionUnknownHarness},
