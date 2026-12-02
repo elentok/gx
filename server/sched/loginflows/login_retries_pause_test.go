@@ -25,7 +25,10 @@ type failingFixture struct {
 	*servertest.SchedFixture
 	continues atomic.Int32
 	restarted atomic.Bool
-	chatSaid  func(string) int
+	// afterRestart is a turn once restarted is set; by default it reports 01
+	// finished.
+	afterRestart func(p *servertest.Turn)
+	chatSaid     func(string) int
 }
 
 // newFailingFixture is a ticket whose agent keeps ending on a new login error
@@ -42,6 +45,8 @@ func newFailingFixture(t *testing.T, first func(f *servertest.SchedFixture, p *s
 	ff.SchedFixture = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
 		func(f *servertest.SchedFixture, p *servertest.Turn, _ string) {
 			switch {
+			case ff.restarted.Load() && ff.afterRestart != nil:
+				ff.afterRestart(p)
 			case ff.restarted.Load():
 				rigs.ReportFinished(t, f, "01")
 				p.Transcript("done")
@@ -117,8 +122,11 @@ func TestClaudeLoginHoldPausesAQueueAgentAfterThreeFailedTries(t *testing.T) {
 // Covers settleRun's check on the finish path's error.
 func TestClaudeLoginHoldPausesTheParentOfAMergeConflictAgentAfterThreeFailedTries(t *testing.T) {
 	t.Parallel()
-	ff := newFailingFixture(t, func(f *servertest.SchedFixture, p *servertest.Turn) {
+	var resolvers atomic.Int32
+	var ff *failingFixture
+	ff = newFailingFixture(t, func(f *servertest.SchedFixture, p *servertest.Turn) {
 		if rigs.IsResolver(p) {
+			resolvers.Add(1)
 			rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
 			return
 		}
@@ -126,11 +134,43 @@ func TestClaudeLoginHoldPausesTheParentOfAMergeConflictAgentAfterThreeFailedTrie
 		rigs.ReportFinished(t, f, "01")
 		p.Transcript("done")
 	})
+	ff.afterRestart = func(p *servertest.Turn) {
+		if rigs.IsResolver(p) {
+			resolvers.Add(1)
+			rigs.ResolveClash(t, p)
+		} else {
+			rigs.ReportFinished(t, ff.SchedFixture, "01")
+		}
+		p.Transcript("done")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
 	defer cancel()
 	evs := ff.QueueEpic(ctx, t, "01")
 
+	// Also checks the resolver is stopped.
 	ff.assertRetriesPause(ctx, t, evs)
+	servertest.GitOut(t, ff.FeatureWorktree(t), "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD")
+	for _, path := range ticketFiles(t, ff.Issues) {
+		if body := servertest.ReadFile(t, path); path != ff.TicketFile(t, "01") && !strings.Contains(body, "status: claimed") {
+			t.Fatalf("conflict child %s is not claimed:\n%s", path, body)
+		}
+	}
+
+	ff.restarted.Store(true)
+	if res, err := ff.H.Client.Tickets.Retry(ctx, heldAddress, false); err != nil || res.Refused {
+		t.Fatalf("retry: %+v, %v", res, err)
+	}
+
+	// Not root-completed: the stale child stays paused for repair. The branch is
+	// deleted last by a merge.
+	servertest.WaitState(t, rigs.DetectWait, "01 to be merged", func() (bool, string) {
+		branches := ff.Git(t, "branch", "--list", "ralph-loop/*")
+		return strings.TrimSpace(branches) == "", branches
+	})
+	ff.AssertMerged(t, "01")
+	if n := resolvers.Load(); n != 2 {
+		t.Fatalf("merge-conflict agents = %d, want a new one after Retry", n)
+	}
 }
 
 // ticketFiles is the epic's tickets, without the logs written beside them.

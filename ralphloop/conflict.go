@@ -104,9 +104,12 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	// This call now owns the active sequencer state. Always clean it up on
 	// failure, otherwise the next merging serialized behind this one could
 	// mistake this ticket's CHERRY_PICK_HEAD for its own conflict. A server stop
-	// is not a failure: the resolver lives on and still owns that state.
+	// is not a failure: the resolver lives on and still owns that state. Nor are
+	// spent login retries: the child stays claimed, and without its pick the next
+	// finish would accept a resolution that never happened.
 	defer func() {
-		if resultErr == nil || errors.Is(resultErr, supervise.ErrServerStopping) {
+		_, loginSpent := errors.AsType[*supervise.LoginRetriesError](resultErr)
+		if resultErr == nil || loginSpent || errors.Is(resultErr, supervise.ErrServerStopping) {
 			return
 		}
 		active, checkErr := d.CherryPickInProgress(p.FeatureWorktree)
