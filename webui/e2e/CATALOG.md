@@ -27,7 +27,19 @@ Codex ticket running. To make the usage scan save a new Codex sample, append a `
 (`{"timestamp":<ISO>,"type":"event_msg","payload":{"type":"token_count",
 "rate_limits":{"primary":{"used_percent":N,"window_minutes":10080,"resets_at":<epoch>}}}}`) to the `rollout-*.jsonl`
 under `fixture.codexSessionsDir` (`codex_sessions_dir` in the fixture output). `fixture.cliInput(input, ...args)` and
-`fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `web-performance` scenario
+`fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `judge` scenario's `run`
+shape (`start("judge", { shape: "run" })`) runs real judges, which the other shapes do not: the server starts without
+`GX_NO_JUDGING`, and the fake claude plays each judge from the text of its follow-up. Projects: `demo` and `side` have
+a repo, `notes` has no git; `demo` has a Fix epic, an unbuilt ticket and a Backlog, `side` has no Backlog. The first
+line of the follow-up's Problem that starts with `judge:` is the directive, none means `ready`: `close fixed`,
+`close obsolete`, `close duplicate follow-up|unbuilt|backlog`, `ready [cause=<w>] [files=<a,b>] [estimate=<n>]
+[parts=<n>]`, `ready-question` and `backlog grilling|research` (`testutil/agentfake/judgeplay/text.go`). File one with
+`gx tickets follow-up add <project>:follow-ups --body ...` (it needs a category, Source, Problem, Suggested fix and
+Evidence). A closed or moved follow-up gets a new address, so match its result by title. `judge_hook` in the output is a
+file of `<address> <mode>` lines, read when a judge starts: `hold` (waits), `fail` (ends before it is ready, on every
+attempt) or `refuse` (the first submit is refused); address is the judge's or its follow-up's, and removing the file
+unhooks. `gx server judges retry <follow-up>` retries a failed one. The records dir, `judge-records` under the fixture
+root, holds one `.jsonl` per judge with what it was given. The `web-performance` scenario
 seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);

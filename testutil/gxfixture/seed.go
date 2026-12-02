@@ -124,8 +124,19 @@ func (f *fixture) seed(sc scenario) error {
 				return "", err
 			}
 		}
-		if sc.Chat || (sc.Judge != nil && sc.Judge.Text != nil) {
+		if sc.Chat {
 			return dir, os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644)
+		}
+		if sc.Judge != nil && sc.Judge.Text != nil {
+			// A judge runs in a worktree of the repo, which only sees what is committed.
+			if err := os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644); err != nil {
+				return "", err
+			}
+			for _, args := range [][]string{{"add", agentfake.WorkerConfigFile}, {"commit", "-m", "worker config"}} {
+				if err := f.git(dir, args...); err != nil {
+					return "", err
+				}
+			}
 		}
 		return dir, nil
 	}
@@ -172,6 +183,18 @@ func (f *fixture) seed(sc scenario) error {
 		if !sc.NoCheckConfig {
 			body := `{"name":"` + p + `","checks":{}}`
 			if err := os.WriteFile(filepath.Join(f.store, p, "project.json"), []byte(body), 0o644); err != nil {
+				return err
+			}
+		}
+		if slices.Contains(sc.PlainFolders, p) {
+			dir := filepath.Join(f.root, p+"-folder")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644); err != nil {
+				return err
+			}
+			if err := servertest.WriteProjectRepo(f.store, p, dir, `,"vcs":"none"`); err != nil {
 				return err
 			}
 		}
