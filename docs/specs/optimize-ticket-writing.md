@@ -52,7 +52,7 @@ Writer types and launch
 16. As the person, I want Codex writers to be normal subagents named `writer_N`, so that Codex needs no custom role.
 17. As the person, I want `gx skills install` to install the lean agent file under `~/.claude/agents/`, so that the pipeline works on a fresh machine.
 18. As the design agent, I want all writers to start together, in waves where the harness limits parallel subagents (Codex runs at most 3), so that wall-clock time stays short.
-19. As the person, I want gx to refuse a Codex v1 multi-agent model for a Design session, with a message that names the model and lets me pick another, so that writer state is never silently wrong.
+19. As the person, I want gx to refuse a Codex v1 multi-agent model for a Design session, with a message that names the model, so that writer state is never silently wrong. For the Design model the message lets me pick another. For the writer model it sends me to the Settings page.
 
 Area map
 
@@ -148,7 +148,7 @@ Writer launch
 - `gx skills install` also installs this agent file under `~/.claude/agents/`.
 - Model value. The skills launch writers and the claim checker with the output of `gx agent model worker`. For a full Claude ID it already prints the family alias (`sonnet`) that the Agent tool accepts (commit `1550edb4f`, `follow-ups-2026-11-30/48`), so this epic changes skill text only.
 - Codex: a normal subagent with `task_name: writer_N`. A retry may use `writer_N_2`, which counts as writer N. Codex has no tool allowlist and a custom role did not change `model_provider` in one run, so no Codex lean role is built.
-- gx refuses Codex v1 multi-agent models for Design sessions. It checks the Design session's model and the writer (worker tier) model against Codex's local model list. The check runs on start or resume of a Codex Design session and on a model switch in gx. The web shows the message, names the model and lets the person pick another. A model missing from the list is allowed. A `/model` switch typed inside Codex and a hand-started Codex session are not blocked. There the writer card may show less, and ticket states still work. gx reads no such list today, so this is new code.
+- gx refuses Codex v1 multi-agent models for Design sessions. It checks the Design session's model and the writer (worker tier) model against Codex's local model list. The check runs on start or resume of a Codex Design session and on a model switch in gx. The web shows the message, names the model and lets the person pick another Design model. For the writer (worker tier) model the dialog only names it and links to the Settings page, where the person changes it. A model missing from the list is allowed. A `/model` switch typed inside Codex and a hand-started Codex session are not blocked. There the writer card may show less, and ticket states still work. gx reads no such list today, so this is new code.
 
 Area map
 
@@ -173,7 +173,7 @@ Claim rules
 - After review fixes, the checker's second pass looks only at new or changed claims. Wrong claims found then go in the next round, before create-tickets.
 - The design reviewer reads the claim list and flags a design that rests on a missing or weak claim. It does not recheck verified claims. The second review and the re-review stay on the strongest model.
 - The review rubric in `gx-design` gains the claim-list checks. The claim check runs inside the spec step of `gx-design`, before the review. It adds no `design_step` value, no Progress sidebar row and no migration. Stats find its cost through the checker subagent's name, so the checker's name is fixed in the skill text.
-- The checker runs exactly two passes per Design: one before the review and one on the claims changed by review fixes. Each pass writes its result to `<map>/claim-check/pass-1.md` or `pass-2.md` in the ticket store, and the checks read those files. The implementer picks the rest of the format. Checker cost is reported apart from the other steps so Stats can show it.
+- The checker runs at most two passes per Design: one before the review and one on the claims that review fixes added or changed. With no such claim, no second pass starts. Each pass writes its result to `<map>/claim-check/pass-1.md` or `pass-2.md` in the ticket store, and the checks read those files. The implementer picks the rest of the format. Checker cost is reported apart from the other steps so Stats can show it.
 
 Writer progress view
 
@@ -195,6 +195,7 @@ Failures and resume
 - Publishing stays with the main session. `publish` still checks every body.
 - When the Design's agent ends during Create tickets (crash, reboot, closed session), the Design resumes at Create tickets in a new session. With auto-advance on, this starts without a click. With it off, the Design waits with Continue raised, and Continue does the same. A new gx command reads the progress file and prints the resume plan: which tickets go to a writer and which go to the Main agent. The skill follows that plan, then publishes. The implementer picks the command's name. If `drafts/` holds no manifest (the agent ended during planning), the resume plans from the start. If it holds one, the resume never runs `draft` again and never redrafts a handed-in ticket. An ended Design agent is not a writer failure: a resumed writer counts as a first try unless the progress file already records a retry. The progress file records the tries for each ticket, and a ticket whose retry was used goes to the Main agent. All resume state is in `<map>/drafts/`, with no file outside it.
 - A gx server restart does not end the Design's agent or its writer subagents, so it needs no resume. The Restart server dialog does not change.
+- With `agents.restore-sessions-on-start` on, a reboot reopens the same conversation, as today, and not a new session.
 
 Design pipeline stats
 
@@ -416,11 +417,11 @@ The `ticket-writers` scenario and its shapes do not exist yet. They are listed a
 
 ### Real-session checks
 
-These are the [real] checks above. They run after the epic is built, once per harness, on one small Design (the frozen spec `better-code-review` or a spec of similar size), in the verify ticket. The verify ticket uses the run script and the frozen spec from `research/optimize-ticket-writing-run-script` and `research/optimize-ticket-writing-frozen-specs` as tools and does not merge them.
+These are the [real] checks above. No ticket runs them. After the epic is built they are listed under the epic's Person-only checks, and the person runs them or asks an agent to, once per harness, on one small Design (the frozen spec `better-code-review` or a spec of similar size). A verify ticket spends no Claude or Codex allowance on them and marks them unchecked. The run uses the run script and the frozen spec from `research/optimize-ticket-writing-run-script` and `research/optimize-ticket-writing-frozen-specs` as tools and does not merge them.
 
-- Cost cap: $15 per harness (ticket 13 puts a median run at $12.09). The verify agent reads the session cost from gx after each step and stops the Design at $15. Every [real] check the run did not reach is reported as not run, and the verify ticket pauses for the person and does not pass.
-- Seed plan: before the run, the verify ticket writes three claims into the frozen map ticket Resolutions (a wrong one, one whose fix changes a design decision, one that needs a real run). It answers the review round with one written fix that adds one claim and changes one.
-- Approval: the verify ticket prints its plan (harness, spec, cap, the checks it covers) and waits for the person's approval before it spends Claude or Codex allowance.
+- Cost cap: $15 per harness (ticket 13 puts a median run at $12.09). Whoever runs them reads the session cost from gx after each step and stops the Design at $15. Every [real] check the run did not reach is reported as not run.
+- Seed plan: before the run, three claims are written into the frozen map ticket Resolutions (a wrong one, one whose fix changes a design decision, one that needs a real run). It answers the review round with one written fix that adds one claim and changes one.
+- Approval: the person approves the plan (harness, spec, cap, the checks it covers) before any Claude or Codex allowance is spent.
 - It runs in a disposable epic and store, never the live tracker.
 - Claude run covers every [real] check above and the lean writer session check. The Codex run covers the Codex [real] checks and the Codex checker.
 
