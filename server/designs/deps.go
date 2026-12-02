@@ -40,6 +40,8 @@ type Deps struct {
 	OnBranch func(project, epic string)
 	// ForkHookDir is the test-hook dir (see chatdrafts.HookArmed); empty turns the hooks off.
 	ForkHookDir string
+	// ResumeEnded turns ResumeEndedDesign on.
+	ResumeEnded bool
 }
 
 // Workspaces is the slice of the workspace store a promoted Design uses.
@@ -69,6 +71,7 @@ type Designs struct {
 	onBranch   func(project, epic string)
 	// forkHookDir is the test-hook dir; empty turns the hooks off.
 	forkHookDir string
+	resumeEnded bool
 	// seeded: the Ready seed mark has been settled this run.
 	seeded atomic.Bool
 	// sessions comes later than Designs: the Manager calls CleanupDesign back,
@@ -95,7 +98,7 @@ func New(d Deps) *Designs {
 		log: d.Log, ticketStore: d.TicketStore, conversationsDir: d.ConversationsDir,
 		idx: d.Idx, projects: d.Projects, events: d.Events, guards: d.Guards,
 		chat: d.Chat, webURL: d.WebURL, workspaces: d.Workspaces,
-		onBranch: d.OnBranch, forkHookDir: d.ForkHookDir,
+		onBranch: d.OnBranch, forkHookDir: d.ForkHookDir, resumeEnded: d.ResumeEnded,
 		drafts: drafts.NewWith(d.StateDir, d.History), history: d.History,
 	}
 }

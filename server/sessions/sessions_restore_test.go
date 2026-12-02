@@ -3,7 +3,6 @@ package sessions_test
 import (
 	"context"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
@@ -15,18 +14,6 @@ import (
 )
 
 func resumeOnStart(c *server.Config) { c.AgentsResumeOnStart = true }
-
-// killWhileDown stops the server, then kills the session's holder and child,
-// as a reboot would.
-func killWhileDown(t *testing.T, h *servertest.Harness, id string) {
-	t.Helper()
-	waitForHolder(t, filepath.Join(h.SessionsDir, id))
-	if err := h.Stop(); err != nil {
-		t.Fatal(err)
-	}
-	child := killHolder(t, h, id)
-	_ = syscall.Kill(-child, syscall.SIGKILL)
-}
 
 // waitForSnapshot polls the snapshot until session id satisfies ok: a
 // restarted server's events may fire before a new stream subscribes.

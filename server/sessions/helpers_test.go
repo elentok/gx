@@ -35,6 +35,8 @@ type slackHook = rigs.SlackHook
 
 var (
 	report                 = servertest.Report
+	killHolder             = servertest.KillHolder
+	killWhileDown          = servertest.KillWhileDown
 	readMeta               = servertest.ReadMeta
 	waitForHolder          = servertest.WaitForHolder
 	waitForSession         = servertest.WaitForSession

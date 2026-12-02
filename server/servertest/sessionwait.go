@@ -5,8 +5,11 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -37,6 +40,38 @@ func WaitForHolder(t *testing.T, dir string) *holder.HolderClient {
 		t.Fatalf("no holder in %s: %v", dir, err)
 	}
 	return c
+}
+
+// KillHolder SIGKILLs the session's holder, leaving its child, and returns the
+// child's pid.
+func KillHolder(t *testing.T, h *Harness, id string) int {
+	t.Helper()
+	child := WaitForHolder(t, filepath.Join(h.SessionsDir, id)).ChildPID()
+	ps := exec.Command("ps", "-o", "ppid=", "-p", strconv.Itoa(child))
+	ps.Env = os.Environ()
+	out, err := ps.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parent, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := syscall.Kill(parent, syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	return child
+}
+
+// KillWhileDown stops the server, then kills the session's holder and child, as
+// a reboot would.
+func KillWhileDown(t *testing.T, h *Harness, id string) {
+	t.Helper()
+	WaitForHolder(t, filepath.Join(h.SessionsDir, id))
+	if err := h.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	_ = syscall.Kill(-KillHolder(t, h, id), syscall.SIGKILL)
 }
 
 // SessionState describes what a timed-out wait on a session can see: the live

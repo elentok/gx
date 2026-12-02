@@ -82,6 +82,10 @@ type Config struct {
 	// JudgeFollowUps starts a judge for each follow-up that needs one.
 	JudgeFollowUps bool
 
+	// ResumeEndedDesigns starts a new session for a Design whose agent ends
+	// during Create tickets.
+	ResumeEndedDesigns bool
+
 	ConfigWatchDebounce time.Duration // zero means the default
 	// ConfigWatchAfter arms that debounce; nil means time.After.
 	ConfigWatchAfter func(time.Duration) <-chan time.Time

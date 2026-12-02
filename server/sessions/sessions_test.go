@@ -658,25 +658,6 @@ func title(t *testing.T, conv, title string) {
 	}
 }
 
-// killHolder SIGKILLs the session's holder, leaving its child, and returns
-// the child's pid.
-func killHolder(t *testing.T, h *servertest.Harness, id string) int {
-	t.Helper()
-	child := waitForHolder(t, filepath.Join(h.SessionsDir, id)).ChildPID()
-	out, err := exec.Command("ps", "-o", "ppid=", "-p", strconv.Itoa(child)).Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	holder, err := strconv.Atoi(strings.TrimSpace(string(out)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := syscall.Kill(holder, syscall.SIGKILL); err != nil {
-		t.Fatal(err)
-	}
-	return child
-}
-
 func TestReportSessionStep_StoredWhileBusyAndClearedOnIdle(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, conv := startFakeSession(t)
