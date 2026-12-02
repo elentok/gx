@@ -272,7 +272,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
 - `ticket-writers-resume`, a Design at Create tickets holding written and unwritten tickets, whose agent can be killed.
 - `design-stats`, a store with finished Designs (new, and past ones filled from seeded transcripts).
 
-**Small writers, hand-in and drafts (stories 1 to 10)**
+### Small writers, hand-in and drafts (stories 1 to 10)
 
 - Flow-catalog flows: none cover these.
 - CLI and server checks, each in a temporary ticket store with a Design map:
@@ -287,7 +287,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - With no Design (a follow-up epic), `gx tickets draft <project:epic> --plan <plan> --manifest <path>` still writes to `<path>`.
 - New flows or scenarios to write: command-level Go tests for the cap, the refusal list, the lock and the folder; no browser flow.
 
-**Writer rules and writer types (stories 11 to 19)**
+### Writer rules and writer types (stories 11 to 19, 68 to 68)
 
 - Flow-catalog flows: none.
 - CLI and server checks:
@@ -303,7 +303,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - `gx agent model worker` prints `sonnet` when the configured worker model is a full Claude ID. `rg -n 'agent model worker' skills/gx-design/SKILL.md skills/gx-to-tickets` finds each writer and checker launch rule (story 68). [real] The first writer spawn and the claim checker spawn succeed with no retry on another model value.
 - New flows or scenarios to write: a `ticket-writers` shape `codex` (3 running, a fourth waiting) and a web flow for the v1 refusal message with its model picker, for a start, a resume and a model switch.
 
-**Area map (stories 20 to 27)**
+### Area map (stories 20 to 27)
 
 - Flow-catalog flows: the Design flows in `design.e2e.ts` (the first design step, an answered round and Continue) must stay green.
 - CLI and server checks:
@@ -315,7 +315,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - The ticket quiz still appears when a trigger fires, and the spec and the review findings are still written.
 - New flows or scenarios to write: a skill text guard for the reader split; a fixture Design scenario with and without a code-areas section.
 
-**Claim rules (stories 28 to 38)**
+### Claim rules (stories 28 to 38)
 
 - Flow-catalog flows: the Design flows that answer a grilling round (`design.e2e.ts`, "An all-defaulted round") must stay green.
 - CLI and server checks:
@@ -331,7 +331,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - [real] The checker subagent runs on the worker tier on Claude and on Codex (`gx agent model worker`).
 - New flows or scenarios to write: a web flow for the claim cards in the review round (a card per wrong claim, accept, not verified listed); a fixture Design with seeded claims, one wrong and one needing a run; a Codex variant.
 
-**Writer progress view (stories 39 to 51)**
+### Writer progress view (stories 39 to 51)
 
 - Flow-catalog flows: `design.e2e.ts` (Progress region and ring, auto-advance, stopped session card) and `design-page.e2e.ts` (two live sessions) must stay green. The `subagents` scenario's flow covers the subagent transcript page that the card links to.
 - CLI and server checks:
@@ -351,7 +351,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - Click the transcript link on a writer card: it opens that writer's subagent transcript page, and the Main agent card has no link (stories 41 and 45).
 - New flows or scenarios to write: the `ticket-writers` scenario and its shapes, and one web flow per bullet above (the existing catalog has none).
 
-**Failures and resume (stories 52 to 57)**
+### Failures and resume (stories 52 to 57, 69 to 69)
 
 - Flow-catalog flows: none cover these. The restart flows in `restart.e2e.ts` must stay green, since the Restart server dialog does not change.
 - CLI and server checks:
@@ -367,7 +367,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - Restart the fixture server while writers run: the writers keep running, and the Restart server dialog is unchanged (its agents line still says agents keep running).
 - New flows or scenarios to write: the `ticket-writers-resume` scenario and a flow for the resume with both auto-advance settings.
 
-**Design pipeline stats (stories 58 to 66)**
+### Design pipeline stats (stories 58 to 66)
 
 - Flow-catalog flows: `stats.e2e.ts` (the live token ledger, Stats limit burn at 390px, and the Stats Grilling section at 390px) must stay green.
 - CLI and server checks:
@@ -382,7 +382,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - On the Stats page at 1440px and 390px, the Design section shows its sub-sections, and a stat that cannot be filled shows "not available".
 - New flows or scenarios to write: the `design-stats` scenario, a web flow for the Design section at 1440px and 390px, and Go tests for the builder and the fill.
 
-**Migration (story 67)**
+### Migration (stories 67 to 67, 70 to 70)
 
 - Flow-catalog flows: none.
 - CLI and server checks:
@@ -391,6 +391,28 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - On a store with a past Design that lacks the stamped stats fields and has seeded transcripts, the automatic migration at server start fills them. A past Design with no transcript shows "not available". A run of `gx tickets migrate` by hand after the transcripts are deleted keeps the filled values.
   - Start the server on a store with two projects and pending steps: the web banner names each project, its place ("1 of 2 projects") and a step count that grows (story 70).
 - New flows or scenarios to write: a Go test of the backfill step with and without transcripts; a flow for the banner progress.
+
+**Mock states**
+
+Mock: `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`. Each state is checked against the fixture at the same width, with the parts named. The mock's list-card ring and "47w" age come from fixture data, not from this design.
+
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `planning-desktop`, 1440px, scenario `ticket-writers` shape `planning`, parts `page`, `nav-buttons`, `view-switch`, `status`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `planning-phone`, 390px, scenario `ticket-writers` shape `planning`, parts `page`, `view-switch`, `status`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `writing-desktop`, 1440px, scenario `ticket-writers` shape `writing`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `writing-phone`, 390px, scenario `ticket-writers` shape `writing`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `question-desktop`, 1440px, scenario `ticket-writers` shape `question`, parts `page`, `nav-buttons`, `view-switch`, `chat`, `sheet`, `title`, `note`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `question-phone`, 390px, scenario `ticket-writers` shape `question`, parts `page`, `view-switch`, `chat`, `sheet`, `title`, `note`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `failed-desktop`, 1440px, scenario `ticket-writers` shape `failed`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `failed-phone`, 390px, scenario `ticket-writers` shape `failed`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `published-desktop`, 1440px, scenario `ticket-writers` shape `published`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `published-phone`, 390px, scenario `ticket-writers` shape `published`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `main-desktop`, 1440px, scenario `ticket-writers` shape `main`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `main-phone`, 390px, scenario `ticket-writers` shape `main`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `steps-sheet-phone`, 390px, scenario `ticket-writers` shape `writing`, parts `page`, `steps-sheet`, `progress-count`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `list-card-desktop`, 1440px, scenario `ticket-writers` shape `writing` (the Epics list), part `list-card`.
+- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, `list-card-phone`, 390px, scenario `ticket-writers` shape `writing` (the Epics list), part `list-card`.
+
+The `ticket-writers` scenario and its shapes do not exist yet. They are listed above under new flows or scenarios to write.
 
 ### Real-session checks
 
@@ -401,28 +423,6 @@ These are the [real] checks above. They run after the epic is built, once per ha
 - Approval: the verify ticket prints its plan (harness, spec, cap, the checks it covers) and waits for the person's approval before it spends Claude or Codex allowance.
 - It runs in a disposable epic and store, never the live tracker.
 - Claude run covers every [real] check above and the lean writer session check. The Codex run covers the Codex [real] checks and the Codex checker.
-
-### Mock states
-
-Mock: `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`. Each state is checked against the fixture at the same width, with the parts named. The mock's list-card ring and "47w" age come from fixture data, not from this design.
-
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `planning-desktop`, 1440px, scenario `ticket-writers` shape `planning`, parts `page`, `nav-buttons`, `view-switch`, `status`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `planning-phone`, 390px, scenario `ticket-writers` shape `planning`, parts `page`, `view-switch`, `status`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `writing-desktop`, 1440px, scenario `ticket-writers` shape `writing`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `writing-phone`, 390px, scenario `ticket-writers` shape `writing`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `question-desktop`, 1440px, scenario `ticket-writers` shape `question`, parts `page`, `nav-buttons`, `view-switch`, `chat`, `sheet`, `title`, `note`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `question-phone`, 390px, scenario `ticket-writers` shape `question`, parts `page`, `view-switch`, `chat`, `sheet`, `title`, `note`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `failed-desktop`, 1440px, scenario `ticket-writers` shape `failed`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `failed-phone`, 390px, scenario `ticket-writers` shape `failed`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `published-desktop`, 1440px, scenario `ticket-writers` shape `published`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `published-phone`, 390px, scenario `ticket-writers` shape `published`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`, `writer-2`, `writer-3`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `main-desktop`, 1440px, scenario `ticket-writers` shape `main`, parts `page`, `nav-buttons`, `view-switch`, `status`, `totals`, `writer-1`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `main-phone`, 390px, scenario `ticket-writers` shape `main`, parts `page`, `view-switch`, `status`, `totals`, `writer-1`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `steps-sheet-phone`, 390px, scenario `ticket-writers` shape `writing`, parts `page`, `steps-sheet`, `progress-count`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `list-card-desktop`, 1440px, scenario `ticket-writers` shape `writing` (the Epics list), part `list-card`.
-- `$(gx tickets root)/optimize-ticket-writing/mocks/05-writer-progress-view.html`, state `list-card-phone`, 390px, scenario `ticket-writers` shape `writing` (the Epics list), part `list-card`.
-
-The `ticket-writers` scenario and its shapes do not exist yet. They are listed above under new flows or scenarios to write.
 
 ## Out of Scope
 
