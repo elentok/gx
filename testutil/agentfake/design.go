@@ -58,6 +58,9 @@ const (
 	// DesignTurnClaimCards is the findings round of a Design with a claim list
 	// and no review finding: the not verified claims, then the claim cards.
 	DesignTurnClaimCards = "claim-cards"
+	// DesignTurnResumeTickets follows `draft resume` with real gx verbs. Only
+	// the claude fake plays it.
+	DesignTurnResumeTickets = "resume-tickets"
 )
 
 // defaultsSection is the gx-grilling format: after the asked questions, after

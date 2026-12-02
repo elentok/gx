@@ -25,6 +25,10 @@ func (t *tui) designTurn(text string) error {
 	if IsDesignPrompt(text) {
 		t.design.Active = true
 	}
+	if t.design.Turns < len(script) && script[t.design.Turns] == DesignTurnResumeTickets {
+		t.design.Turns++
+		return t.resumeTicketsTurn(text)
+	}
 	busy := DesignTurnTime
 	if t.design.Turns < len(script) && script[t.design.Turns] == DesignTurnSlow {
 		busy = DesignSlowTime
