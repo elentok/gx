@@ -36,8 +36,54 @@ type TicketProgress struct {
 	Writer   int           `json:"writer"`
 	State    ProgressState `json:"state"`
 	Problems []string      `json:"problems,omitempty"`
+	// Tries holds the writer number of each try, the planned one first.
+	Tries []int `json:"tries,omitempty"`
 
 	unknown map[string]json.RawMessage
+}
+
+// Retried reports whether the one retry is recorded.
+func (t TicketProgress) Retried() bool { return len(t.Tries) > 1 }
+
+// Plan takes the writer number of the draft plan. A recorded retry is kept, so a
+// later draft run never puts an old writer back.
+func (t *TicketProgress) Plan(writer int) {
+	if t.Retried() {
+		return
+	}
+	t.Writer, t.Tries = writer, nil
+	if writer > 0 {
+		t.Tries = []int{writer}
+	}
+}
+
+// Retry records the one retry, under the same writer number.
+func (t *TicketProgress) Retry() error {
+	switch {
+	case t.State == ProgressWritten:
+		return errors.New("already handed in")
+	case t.Writer == 0:
+		return errors.New("the Main agent has it; there is no writer to retry")
+	case t.Retried():
+		return errors.New("the one retry is spent; move it to the Main agent with `gx tickets draft takeover`")
+	}
+	if len(t.Tries) == 0 {
+		t.Tries = []int{t.Writer}
+	}
+	t.Tries = append(t.Tries, t.Writer)
+	return nil
+}
+
+// TakeOver moves the ticket to the Main agent, keeping its tries.
+func (t *TicketProgress) TakeOver() error {
+	switch {
+	case t.State == ProgressWritten:
+		return errors.New("already handed in")
+	case t.Writer != 0 && !t.Retried():
+		return errors.New("its retry is not spent; record it with `gx tickets draft retry`")
+	}
+	t.Writer = 0
+	return nil
 }
 
 // progressFields is TicketProgress without its JSON methods.
@@ -52,7 +98,7 @@ func (t *TicketProgress) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*progressFields)(t)); err != nil {
 		return err
 	}
-	for _, known := range []string{"slug", "title", "writer", "state", "problems"} {
+	for _, known := range []string{"slug", "title", "writer", "state", "problems", "tries"} {
 		delete(all, known)
 	}
 	t.unknown = all

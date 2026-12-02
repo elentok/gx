@@ -57,6 +57,7 @@ func New(d Deps) *cobra.Command {
 		},
 	}
 	c.AddCommand(newSubmitCmd(d))
+	c.AddCommand(newResumeCmds(d)...)
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
 	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")

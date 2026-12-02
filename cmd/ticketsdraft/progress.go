@@ -25,7 +25,8 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 		if r := old.Ticket(t.Slug); r != nil {
 			row = *r
 		}
-		row.Title, row.Writer = t.Title, t.Writer
+		row.Title = t.Title
+		row.Plan(t.Writer)
 		if row.State != ticketspec.ProgressWaiting {
 			if checker == nil {
 				c, err := d.bodyChecker(o.Cwd, o.EpicArg, o.ManifestPath)
