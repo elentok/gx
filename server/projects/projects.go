@@ -44,6 +44,7 @@ type Env struct {
 	RateLimitResetBuffer time.Duration
 	RunnerWait           time.Duration
 	Sleep                func(time.Duration)
+	ClaudeLogin          deps.LoginReporter
 }
 
 // The three types hold a getter for the Server's config and call it on every
@@ -242,6 +243,7 @@ func (p *Registry) WorktreeDir(project string) string {
 func (p *Registry) DepsWith(runner agentrunner.Runner, addr tickets.Address) deps.Deps {
 	d := p.DefaultDepsFor(addr)
 	d.Runner = runner
+	d.ClaudeLogin = p.cfg().ClaudeLogin
 	if p.cfg().Sleep != nil {
 		d.Sleep = p.cfg().Sleep
 	}

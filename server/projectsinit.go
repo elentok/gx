@@ -10,11 +10,16 @@ import (
 // this getter and call it on every read, so a later change to the config shows.
 func (s *Server) projectsEnvOf() projects.Env {
 	c := &s.cfg
-	return projects.Env{
+	env := projects.Env{
 		TicketStore: c.TicketStore, StateDir: c.StateDir, Env: c.Env, Migrations: c.Migrations,
 		Chat: c.Chat, GuardPoll: c.GuardPoll, RefreshSkills: c.RefreshSkills,
 		InstallDeps: c.InstallDeps, RateLimitResetBuffer: c.RateLimitResetBuffer, RunnerWait: c.RunnerWait, Sleep: c.Sleep,
 	}
+	// A nil *claudelogin.Login in the interface would not read as nil.
+	if s.claudeLogin != nil {
+		env.ClaudeLogin = s.claudeLogin
+	}
+	return env
 }
 
 // initProjects builds the projects Registry, Migrator and Checks from the
