@@ -101,6 +101,12 @@ Read this before you guess; each wrong guess costs a rebuild.
   space unchanged. Set `clean` first, then `free`. Write each file to a temp file and `mv` it over, so the server never reads half a file.
   `free` also takes `free/total` (`8G/500G`); the total defaults to `500G`.
 
+- **Fake Claude login.** The `claude-login` scenario (`--shape ok`, the default) starts logged in.
+  Change the login with `go run ./testutil/gxfixture claude <scenario|pid> <action> [value]`; an
+  unknown action lists the known ones. The output's `claude_login.calls_file` logs every fake `claude`
+  and `security` call, and notifications are written to `chat_capture` and `push_capture` (push only once
+  a device subscribes).
+
 - **Fake CPU and memory.** Every scenario reads them from `<health_dir>/system`, space-separated
   `key=value` pairs: `cpu=20` (percent busy, or `cpu=unavailable` for the unknown state), `mem=50`
   (percent used), optional `total=16G` (memory size) and `pressure=none|normal|warn|critical`. It
