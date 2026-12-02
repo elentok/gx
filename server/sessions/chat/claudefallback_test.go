@@ -120,6 +120,19 @@ func TestPreviewLog_Match(t *testing.T) {
 	}
 }
 
+func TestTrustCard(t *testing.T) {
+	t.Parallel()
+	cards := TrustCard(claudeui.TrustDialog{Dir: "/x/repo", ID: "trust-ab"}, 3)
+	if len(cards) != 1 || cards[0].ID != "trust-ab-3" || !cards[0].Fallback || cards[0].Source != wire.CardSourceClaudeDialog {
+		t.Fatalf("cards = %+v", cards)
+	}
+	q := cards[0].Questions[0]
+	want := []wire.QuestionCardOption{{ID: "1", Label: "Yes, I trust this folder"}, {ID: "2", Label: "No, exit"}}
+	if q.Title != "Trust /x/repo?" || !reflect.DeepEqual(q.Options, want) {
+		t.Errorf("question = %+v", q)
+	}
+}
+
 func TestAddDirCard(t *testing.T) {
 	cards := AddDirCard(claudeui.AddDirDialog{Dir: "/x/pnpm", ID: "adddir-ab"}, 3)
 	if len(cards) != 1 || cards[0].ID != "adddir-ab-3" || !cards[0].Fallback {

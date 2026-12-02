@@ -128,18 +128,32 @@ func addDirCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []wire.Que
 	return AddDirCard(d, personTurns(snap.Msgs))
 }
 
-// AddDirCard is the add-directory dialog as a claude-dialog card with the
-// two options of the dialog, numbered by position.
+// AddDirCard is the add-directory dialog as a claude-dialog card.
 func AddDirCard(d claudeui.AddDirDialog, turn int) []wire.QuestionCard {
+	return dirDialogCard(d.ID, turn, "Add "+d.Dir+"?",
+		"This session hasn't worked here before. Claude Code will be able to read, edit and run files there.",
+		"Yes, add it")
+}
+
+// TrustCard is the trust dialog as a claude-dialog card.
+func TrustCard(d claudeui.TrustDialog, turn int) []wire.QuestionCard {
+	return dirDialogCard(d.ID, turn, "Trust "+d.Dir+"?",
+		"Claude Code will be able to read, edit and run files there.",
+		"Yes, I trust this folder")
+}
+
+// dirDialogCard is a startup dialog about a directory, with its accept and exit
+// options numbered 1 and 2.
+func dirDialogCard(id string, turn int, title, body, yes string) []wire.QuestionCard {
 	return []wire.QuestionCard{{
 		Source: wire.CardSourceClaudeDialog,
-		ID:     fmt.Sprintf("%s-%d", d.ID, turn),
+		ID:     fmt.Sprintf("%s-%d", id, turn),
 		Questions: []wire.QuestionCardQuestion{{
 			Kind:  "options",
-			Title: "Add " + d.Dir + "?",
-			Body:  "This session hasn't worked here before. Claude Code will be able to read, edit and run files there.",
+			Title: title,
+			Body:  body,
 			Options: []wire.QuestionCardOption{
-				{ID: "1", Label: "Yes, add it"},
+				{ID: "1", Label: yes},
 				{ID: "2", Label: "No, exit"},
 			},
 		}},

@@ -6,6 +6,17 @@ import (
 	"testing"
 )
 
+func TestDialogSignal_TrustDialogHasASignal(t *testing.T) {
+	t.Parallel()
+	b, err := os.ReadFile("../../agentrunner/claudeui/testdata/trust-w160.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if dialogSignal(strings.Split(string(b), "\n")) == "" {
+		t.Error("no signal for the trust dialog")
+	}
+}
+
 func TestDialogSignal_PreviewDialogDependsOnlyOnScreen(t *testing.T) {
 	t.Parallel()
 	b, err := os.ReadFile("../../agentrunner/claudeui/testdata/ask-preview-single.screen.txt")

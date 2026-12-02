@@ -24,6 +24,9 @@ func dialogSignal(rows []string) string {
 	if d, ok := claudeui.ParseAddDirDialog(rows); ok {
 		found = append(found, d)
 	}
+	if d, ok := claudeui.ParseTrustDialog(rows); ok {
+		found = append(found, d)
+	}
 	if o, ok := codexui.ParseOverlay(rows); ok {
 		found = append(found, o)
 	}
