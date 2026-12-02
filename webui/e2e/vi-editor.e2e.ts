@@ -217,7 +217,7 @@ test.describe("125. Vi editor: commands", () => {
     await expect(mode).toHaveText("NORMAL")
     await page.keyboard.type("gg")
 
-    const cursor = dialog.locator(".cm-cursor, .cm-fat-cursor").first()
+    const cursor = dialog.locator(".cm-vimCursorLayer .cm-fat-cursor")
     await expect(cursor).toBeVisible()
     const before = (await cursor.boundingBox())!
     await page.keyboard.press("j")
