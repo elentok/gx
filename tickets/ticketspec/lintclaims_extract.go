@@ -21,6 +21,7 @@ const (
 	ClaimLineRef     ClaimKind = "line-ref"     // `x.go:42` or prose "line 42"
 	ClaimFlow        ClaimKind = "flow"         // prose "flow 3" / "new flow 3"
 	ClaimRawTest     ClaimKind = "raw-test"     // "Scoped run: `go test ./x`"
+	ClaimHeading     ClaimKind = "heading"      // `docs/a.md` then `### Name` on one line
 )
 
 // Claim is one name a ticket body asserts exists. Which fields are set
@@ -91,6 +92,32 @@ func ExtractClaims(body string, topDirs []string) []Claim {
 		prose := inlineSpanRe.ReplaceAllString(text, " ")
 		claims = append(claims, proseClaims(prose, s.Name)...)
 		claims = append(claims, rawTestClaims(text, s.Name)...)
+		claims = append(claims, headingClaims(text, s.Name, topDirs)...)
+	}
+	return claims
+}
+
+var headingSpanRe = regexp.MustCompile(`^#{2,4} \S`)
+
+// headingClaims finds a heading span ("## " to "#### " then text) after a
+// Markdown path span on the same line. The nearest path before it wins; a
+// heading with no path before it is a ticket section name, not a claim.
+func headingClaims(text, section string, topDirs []string) []Claim {
+	var claims []Claim
+	for line := range strings.SplitSeq(text, "\n") {
+		file := ""
+		for _, m := range inlineSpanRe.FindAllStringSubmatch(line, -1) {
+			span := strings.TrimSpace(m[1])
+			if headingSpanRe.MatchString(span) {
+				if file != "" {
+					claims = append(claims, Claim{Kind: ClaimHeading, Text: span, Section: section, File: file})
+				}
+				continue
+			}
+			if c, ok := classifySpan(span, topDirs); ok && (c.Kind == ClaimPath || c.Kind == ClaimBareFile) && strings.HasSuffix(c.File, ".md") {
+				file = c.File
+			}
+		}
 	}
 	return claims
 }

@@ -52,6 +52,20 @@ func TestExtractClaims_Spans(t *testing.T) {
 		{"spec line backticked twice", "Spec: `docs/specs/a.md`\nsee `docs/specs/a.md`", []Claim{{Kind: ClaimPath, Text: "docs/specs/a.md", File: "docs/specs/a.md"}}},
 		{"spec line not a single path", "Spec: none\nSpec: see docs/a.md\nSpec: docs/specs/<name>.md\n  Spec: docs/indented.md", nil},
 		{"spec line in a fence", "```text\nSpec: docs/specs/a.md\n```", nil},
+		{"heading after md path", "`docs/a.md` `### Entry list`", []Claim{
+			{Kind: ClaimPath, Text: "docs/a.md", File: "docs/a.md"},
+			{Kind: ClaimHeading, Text: "### Entry list", File: "docs/a.md"},
+		}},
+		{"heading with no path is a section name", "see `## Spec deviations` and `### Name`", nil},
+		{"heading after a non-md path is ignored", "`tickets/x.go` `### Name`", []Claim{{Kind: ClaimPath, Text: "tickets/x.go", File: "tickets/x.go"}}},
+		{"heading on another line than the path", "`docs/a.md`\n`### Name`", []Claim{{Kind: ClaimPath, Text: "docs/a.md", File: "docs/a.md"}}},
+		{"nearest path wins", "`docs/a.md` `docs/b.md` `## Name`", []Claim{
+			{Kind: ClaimPath, Text: "docs/a.md", File: "docs/a.md"},
+			{Kind: ClaimPath, Text: "docs/b.md", File: "docs/b.md"},
+			{Kind: ClaimHeading, Text: "## Name", File: "docs/b.md"},
+		}},
+		{"heading with five marks is no claim", "`docs/a.md` `##### Name`", []Claim{{Kind: ClaimPath, Text: "docs/a.md", File: "docs/a.md"}}},
+		{"heading in a fence skipped", "```\n`docs/a.md` `### Name`\n```", nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

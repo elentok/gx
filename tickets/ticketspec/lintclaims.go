@@ -185,6 +185,8 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 		return out
 	case ClaimPath, ClaimFileFunc:
 		return fileProblems(c, env)
+	case ClaimHeading:
+		return headingProblems(c, env)
 	case ClaimBareFile:
 		if env.Basenames == nil || env.Basenames[c.File] {
 			return nil
@@ -234,6 +236,25 @@ func fileProblems(c Claim, env LintEnv) []claimProblem {
 		}
 	}
 	return nil
+}
+
+// headingProblems checks that c.File has c.Text as a heading line outside code
+// fences. A missing file is the path claim's to report.
+func headingProblems(c Claim, env LintEnv) []claimProblem {
+	path := filepath.FromSlash(c.File)
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(env.Root, path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil
+	}
+	for fl := range fenceLines(string(data)) {
+		if !fl.InFence && strings.TrimRight(fl.Text, " \t") == c.Text {
+			return nil
+		}
+	}
+	return []claimProblem{{c.Text + ": no such heading in " + c.File, created(c.Text)}}
 }
 
 // goDeclRe matches the top-level declaration of name, or for "Type.Method" the

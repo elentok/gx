@@ -106,6 +106,23 @@ func TestLintClaims_CommandsPathsPatternsFlows(t *testing.T) {
 	}
 }
 
+func TestLintClaims_SpecHeading(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("docs/spec.md", "# Spec\n\n### Entry list format\n\n```\n### Fenced only\n```\n")
+	f.ticket("01", "implement", "", "## Where to look\n\n"+
+		"`docs/spec.md` `### Entry list format`.\n"+
+		"`docs/spec.md` `### Fenced only` and `### Settings tab`.\n"+
+		"Ticket section `## Spec deviations` stays free.\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: ### Settings tab: no such heading in docs/spec.md",
+		"miss: 01: ### Fenced only: no such heading in docs/spec.md")
+	wantNoLines(t, out, "Entry list format", "Spec deviations")
+}
+
 func TestLintClaims_TypeMethodAndCommaRanges(t *testing.T) {
 	f := newLintFixture(t)
 	f.file("server/server.go", "package server\n\n"+

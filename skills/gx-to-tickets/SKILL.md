@@ -249,7 +249,11 @@ rediscovering it, then misses shared fixtures and fails the full suite late.
   `publish` fills in the commit. If gopls is unavailable, use `rg` and label the list
   `not verified`, followed on the same bullet by the exact command that checks the claim.
 - **Doc pointers**: cite only a doc section you opened and confirmed exists (file and heading). A
-  pointer to guidance that is not there sends the agent searching.
+  pointer to guidance that is not there sends the agent searching. Cite a spec block by its exact
+  heading, confirmed with a heading search, as two code spans on one line: the doc path, then the
+  heading with its marks (`docs/specs/a.md` `### Entry list format`). `lint-claims` and `publish`
+  refuse a heading the file lacks. For an older spec with no headings, quote the plain line and say
+  that it is not a heading.
 
 ### 4c. Check every claim against the code
 
