@@ -29,6 +29,8 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
     `subagent_type: gx-writer`.
   - Codex: a normal subagent with no custom role or agent type, with `task_name: writer_N`. On a
     tier override, use `fork_turns: none`.
+- **Background**: on Claude, run each writer in the background (`run_in_background`), so you can
+  read a message from the person while they work.
 - **Prompt**, one per writer:
   - the full path of [writer.md](writer.md): read it first, and no other gx-to-tickets file
   - the exact submit command, `gx tickets draft submit <project:epic> <slug>`, with the epic address
@@ -36,7 +38,9 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
   - its ticket slugs and body file paths
   - the spec path, and the plan facts those tickets need
 
-Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends.
+Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends. When a
+writer leaves a ticket not handed in, when the person asks to stop one, or when a manifest from an
+earlier run exists, follow [retry-and-resume.md](retry-and-resume.md).
 
 **After all writers finish**, fix the plan facts they reported, then run `draft` once more. It keeps
 the writers' parts and checks every handed-in body again.

@@ -51,6 +51,27 @@ func TestToTicketsCodeAreas(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md", "`## Area pointers`")
 }
 
+// A failed writer and a resumed run follow one file, which the publishing steps
+// and gx-design step 7 point at.
+func TestToTicketsRetryAndResume(t *testing.T) {
+	rules := normalizeSpace(readFile(t, "gx-to-tickets/retry-and-resume.md"))
+	for _, anchor := range []string{
+		"`gx tickets draft resume <project:epic>`",
+		"`gx tickets draft retry <project:epic> <slug>...`",
+		"`gx tickets draft takeover <project:epic> <slug>...`",
+		"`writer_N_2`", `"Main agent"`,
+	} {
+		if got := strings.Count(rules, anchor); got != 1 {
+			t.Errorf("gx-to-tickets/retry-and-resume.md has %d copies of %q, want 1", got, anchor)
+		}
+	}
+	design := normalizeSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "7. **No `<epic>-impl` epic", "8. **No `<epic>-impl` branch**")
+	requirePhrases(t, "gx-design step 7", step,
+		"`design_step` is `create-tickets` and the `<epic>-impl` epic is still `draft`",
+		"(../gx-to-tickets/retry-and-resume.md)")
+}
+
 // A ticket writer reads writer.md alone, so it is self-contained.
 func TestToTicketsWriterFile(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md",

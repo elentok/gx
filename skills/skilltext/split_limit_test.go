@@ -35,7 +35,7 @@ func TestToTicketsLinkedFiles(t *testing.T) {
 	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
 	for name, from := range map[string]string{
 		"prefactor-tickets.md": skill, "wide-refactors.md": skill, "fix-tickets.md": skill, "publishing.md": skill,
-		"quiz-format.md": publishing, "verify-planning.md": publishing,
+		"quiz-format.md": publishing, "verify-planning.md": publishing, "retry-and-resume.md": publishing,
 	} {
 		if got := strings.Count(from, "]("+name+")"); got != 1 {
 			t.Errorf("%q is linked %d times, want 1", name, got)

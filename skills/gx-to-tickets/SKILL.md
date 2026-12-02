@@ -71,6 +71,9 @@ never changes a number; you apply the ratio by hand.
 
 ## Process
 
+If an earlier run may have drafted this epic (a Design with a manifest in its map's `drafts/`, or a
+`--manifest` file), first follow "Resume a draft" in [retry-and-resume.md](retry-and-resume.md).
+
 ### 1. Gather context
 
 Work from whatever is already in the conversation context. If the user passes a reference (a spec
