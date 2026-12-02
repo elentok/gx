@@ -28,7 +28,7 @@ export function JudgeRows({ judges }: { judges: JudgeRow[] }) {
             px="0"
           >
             <IconSlot>
-              <JudgeIcon tone={j.tone} size={18} strokeWidth={1.6} tap={j.working} label="Judge" />
+              <JudgeIcon color={color} size={18} strokeWidth={1.6} tap={j.working} label="Judge" />
             </IconSlot>
             <Box
               as="span"

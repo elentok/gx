@@ -1,15 +1,17 @@
 import { Box } from "@chakra-ui/react"
 import type { Tone } from "../tone"
 
-/** The Lucide gavel: a judge. Draws in the tone's colour. */
+/** The Lucide gavel: a judge. Draws in the tone's colour, unless `color` says otherwise. */
 export function JudgeIcon({
   tone = "muted",
+  color,
   size = 16,
   strokeWidth = 2,
   tap = false,
   label,
 }: {
   tone?: Tone
+  color?: string
   size?: number
   strokeWidth?: number
   /** The gavel taps (a judge is working); still under reduced motion. */
@@ -24,7 +26,7 @@ export function JudgeIcon({
       data-tap={tap ? "" : undefined}
       display="inline-flex"
       flexShrink="0"
-      color={`tone.${tone}.fg`}
+      color={color ?? `tone.${tone}.fg`}
       css={
         tap
           ? {
