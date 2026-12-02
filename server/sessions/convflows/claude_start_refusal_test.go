@@ -1,19 +1,26 @@
 package convflows_test
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/migratefail"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
+	"github.com/elentok/gx/server/wire/ops"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
 )
 
@@ -26,10 +33,8 @@ func TestClaudeStartRefusal(t *testing.T) {
 		reason  string
 		message string
 	}{
-		{"logged out", func(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut },
-			claudeauth.StateLoggedOut, loginwire.ReasonClaudeLoggedOut, "Claude is logged out"},
-		{"keychain locked", func(s *claudefake.State) { s.KeychainExit = 36 },
-			claudeauth.StateLocked, loginwire.ReasonClaudeKeychainLocked, "The keychain on the gx Mac is locked"},
+		{"logged out", logOutClaude, claudeauth.StateLoggedOut, loginwire.ReasonClaudeLoggedOut, "Claude is logged out"},
+		{"keychain locked", lockKeychain, claudeauth.StateLocked, loginwire.ReasonClaudeKeychainLocked, "The keychain on the gx Mac is locked"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -98,6 +103,172 @@ func TestClaudeStartRefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func logOutClaude(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut }
+
+func lockKeychain(s *claudefake.State) { s.KeychainExit = 36 }
+
+// revokeLogin makes the test request fail with a 401 while the status still says
+// logged in, and changes the expiry so that the next check tests.
+func revokeLogin(s *claudefake.State) {
+	expires := time.Date(2031, 1, 1, 0, 0, 0, 0, time.UTC)
+	s.API, s.LoginExpiresAt = claudefake.APIRefresh401, &expires
+}
+
+// allowedStates are the login states that refuse none of the paths below.
+var allowedStates = []struct {
+	name  string
+	block func(*claudefake.State)
+	state claudeauth.State
+}{
+	{"logged out", logOutClaude, claudeauth.StateLoggedOut},
+	{"keychain locked", lockKeychain, claudeauth.StateLocked},
+	{"unclear", revokeLogin, claudeauth.StateUnclear},
+}
+
+func TestClaudeStartRefusal_QueuedWorkIsAllowed(t *testing.T) {
+	t.Parallel()
+	for _, c := range allowedStates {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			// The login checks find claudefake through LookPath; sessions and the
+			// command probe find this TUI fake on PATH, never a real claude.
+			bin, home := t.TempDir(), t.TempDir()
+			commands := filepath.Join(t.TempDir(), "commands.json")
+			if err := os.WriteFile(commands, []byte(`{"entries":[{"name":"myskill"}]}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			script := "#!/bin/sh\nexport " + agentfake.TUIEnv + "=1 " + agentfake.CommandsFileEnv + "='" + commands + "'\nexec '" + os.Args[0] + "' \"$@\"\n"
+			if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			fake := claudefake.New(t)
+			h, repo := rigs.StartOneOffHarness(t, servertest.WithTestHolder(), servertest.WithClaudeLogin(fake),
+				servertest.WithDefaultHarness("claude"),
+				servertest.WithEnv("PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"), "HOME="+home, "CLAUDE_CONFIG_DIR="+filepath.Join(home, ".claude")))
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			t.Cleanup(cancel)
+			waitClaudeLogin(t, h, claudeauth.StateLoggedIn)
+			fake.Update(c.block)
+			waitClaudeLogin(t, h, c.state)
+
+			oneOff, err := h.Client.Queue.OneOff(ctx, wire.OneOffRequest{Prompt: "do it", Project: "proj"})
+			if err != nil || oneOff.Refused || oneOff.Address == "" {
+				t.Errorf("one-off = %+v, %v, want a queued ticket", oneOff, err)
+			}
+
+			sched, err := h.Client.Schedules.Create(ctx, ops.ScheduleCreateRequest{Name: "Nightly", Prompt: "check the logs",
+				Days: []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"}, Times: []string{"09:00"}, Project: "proj"})
+			if err != nil || sched.Refused {
+				t.Fatalf("schedule create = %+v, %v", sched, err)
+			}
+			run, err := h.Client.Schedules.RunNow(ctx, ops.ScheduleRunNowRequest{Project: "proj", Slug: sched.Schedule.Slug})
+			if err != nil || run.Refused || run.Address == "" {
+				t.Errorf("schedule run = %+v, %v, want a queued ticket", run, err)
+			}
+
+			list, err := h.Client.Sessions.Commands(ctx, "", "proj", repo, "claude", "")
+			listed := slices.ContainsFunc(list.Entries, func(e wire.SessionCommandEntry) bool { return e.Name == "myskill" })
+			if err != nil || list.Degraded || !listed {
+				t.Errorf("commands = %+v, %v, want myskill listed", list, err)
+			}
+
+			// Logged out and locked refuse a new session: TestClaudeStartRefusal.
+			if c.state != claudeauth.StateUnclear {
+				return
+			}
+			res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: repo, Harness: "claude"})
+			if err != nil || res.Refused || res.Session == nil {
+				t.Errorf("create = %+v, %v, want a session", res, err)
+			}
+		})
+	}
+}
+
+func TestClaudeStartRefusal_LiveSessionIsAllowed(t *testing.T) {
+	t.Parallel()
+	for _, c := range allowedStates {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			fake := claudefake.New(t)
+			f := rigs.StartLaunchSession(t, os.Getenv("PATH"), func(cfg *server.Config) {
+				servertest.WithClaudeLogin(fake)(cfg)
+				cfg.AgentsResumeOnStart = true
+			})
+			h, id := f.H, f.ID
+			dir := filepath.Join(h.SessionsDir, id)
+			// waitUp waits for the session's current run to be past starting.
+			waitUp := func() {
+				t.Helper()
+				servertest.WaitState(t, 15*time.Second, "the session up", func() (bool, string) {
+					state := sessionState(t, h, id)
+					return state != "" && state != wire.SessionStarting && state != wire.SessionExited, state
+				})
+				waitForHolder(t, dir)
+			}
+			runNumber := func() float64 {
+				run, _ := readMeta(t, h, id)["run"].(float64)
+				return run
+			}
+
+			f.WaitForUserRecord(t)
+			waitClaudeLogin(t, h, claudeauth.StateLoggedIn)
+			fake.Update(c.block)
+			waitClaudeLogin(t, h, c.state)
+
+			waitForSession(f.Ctx, t, h, f.Evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
+			res, err := h.Client.Sessions.Prompt(f.Ctx, wire.SessionPromptRequest{ID: id, Text: "hello"})
+			if err != nil || res.Refused {
+				t.Fatalf("prompt = %+v, %v", res, err)
+			}
+
+			before := runNumber()
+			server.ResumerOf(h.Server).RestartFresh(dir, id, "again")
+			if run := runNumber(); run <= before {
+				t.Fatalf("run after RestartFresh = %v, want above %v", run, before)
+			}
+			waitUp()
+
+			if res, err = h.Client.Sessions.Stop(f.Ctx, id); err != nil || res.Refused {
+				t.Fatalf("stop = %+v, %v", res, err)
+			}
+			waitForSession(f.Ctx, t, h, f.Evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionExited })
+			if res, err = h.Client.Sessions.Resume(f.Ctx, id); err != nil || res.Refused {
+				t.Fatalf("resume = %+v, %v", res, err)
+			}
+			waitUp()
+
+			before = runNumber()
+			if err := h.Stop(); err != nil {
+				t.Fatal(err)
+			}
+			child := servertest.KillHolder(t, h, id)
+			if err := syscall.Kill(-child, syscall.SIGKILL); err != nil {
+				t.Fatal(err)
+			}
+			h.Restart(t)
+			servertest.WaitState(t, 15*time.Second, "the restore at server start", func() (bool, string) {
+				run := runNumber()
+				return run > before, fmt.Sprintf("run %v, session %s", run, sessionState(t, h, id))
+			})
+			waitUp()
+		})
+	}
+}
+
+func sessionState(t *testing.T, h *servertest.Harness, id string) string {
+	t.Helper()
+	snap, err := h.Client.Snapshot(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range snap.Sessions {
+		if s.ID == id {
+			return s.Status.State
+		}
+	}
+	return ""
 }
 
 func waitClaudeLogin(t *testing.T, h *servertest.Harness, want claudeauth.State) {
