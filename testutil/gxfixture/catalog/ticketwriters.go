@@ -1,7 +1,3 @@
-//go:build ignore
-
-// Not wired yet: the ticket that wires the scenario removes the tag above.
-
 package catalog
 
 import (

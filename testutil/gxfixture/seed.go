@@ -389,9 +389,12 @@ func (f *fixture) git(dir string, args ...string) error {
 	return err
 }
 
-func (f *fixture) cli(args ...string) ([]byte, error) {
-	cmd := exec.Command(f.gx, args...)
-	cmd.Env = f.env
+func (f *fixture) cli(args ...string) ([]byte, error) { return runGx(f.gx, f.env, "", args) }
+
+// runGx runs the gx binary from dir and returns its combined output.
+func runGx(gx string, env []string, dir string, args []string) ([]byte, error) {
+	cmd := exec.Command(gx, args...)
+	cmd.Dir, cmd.Env = dir, env
 	return cmd.CombinedOutput()
 }
 

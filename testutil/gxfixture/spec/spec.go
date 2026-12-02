@@ -367,6 +367,8 @@ type Scenario struct {
 	OptionPreviewShaped bool
 	// ClaimCardsShaped does the same for catalog.ClaimCardsScenario.
 	ClaimCardsShaped bool
+	// TicketWritersShaped does the same for catalog.TicketWritersScenario.
+	TicketWritersShaped bool
 	// DevMode seeds a Dev checkout and the fake pnpm in the state the --shape
 	// value names (default running); see DevModeShapes and devmode.go.
 	DevMode bool

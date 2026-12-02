@@ -325,6 +325,7 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 		cl := apiclient.New(server.SocketPath(f.stateD))
 		s.worktreeDiff, err = sc.PostStart(output.PostStartEnv{
 			Root: f.root, Repo: filepath.Join(f.root, "repo"), Store: f.store, Git: f.git,
+			Gx:       func(dir string, args ...string) ([]byte, error) { return runGx(f.gx, f.env, dir, args) },
 			Sessions: func() ([]wire.SessionInfo, error) { return cl.Sessions.List(ctx) },
 		})
 		if err != nil {

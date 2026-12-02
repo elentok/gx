@@ -1,12 +1,9 @@
-//go:build ignore
-
-// Not wired yet: the ticket that wires the scenario removes the tag above.
-
 package main
 
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -58,7 +55,8 @@ func TestTicketWriters_Writing(t *testing.T) {
 	}
 
 	submit := exec.Command(fixturetest.GxBin, "tickets", "draft", "submit", "demo:design-epic-impl", "writer-rows")
-	submit.Dir, submit.Env = r.Repo(), r.Env
+	// r.Env has no PATH, and submit shells out to git.
+	submit.Dir, submit.Env = r.Repo(), append(slices.Clone(r.Env), "PATH="+os.Getenv("PATH"))
 	if out, err := submit.CombinedOutput(); err != nil {
 		t.Fatalf("draft submit: %v\n%s", err, out)
 	}
