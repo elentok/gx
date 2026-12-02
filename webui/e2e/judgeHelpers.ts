@@ -21,6 +21,27 @@ export const file = async (fixture: Fixture, project: string, tag: string, direc
     )
   ).trim()
 
+/** Files a follow-up in `demo` as an agent of the `source` shape: its session id and working directory. */
+export const fileAs = async (
+  fixture: Fixture,
+  filer: { session: string; cwd: string },
+  tag: string,
+  directive: string,
+) =>
+  (
+    await fixture.cliInputIn(
+      filer.cwd,
+      { GX_AGENT_SESSION: filer.session },
+      body(tag, directive),
+      "tickets",
+      "follow-up",
+      "add",
+      "demo:follow-ups",
+      "--body",
+      "-",
+    )
+  ).trim()
+
 /** The titles of the judge One-offs, newest first. */
 export const judges = async (fixture: Fixture) =>
   (

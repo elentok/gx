@@ -149,6 +149,13 @@ export interface Fixture {
   cliInput(input: string, ...args: string[]): Promise<string>
   /** Like `cliEnv`, with `input` written to the command's stdin. */
   cliEnvInput(extra: Record<string, string>, input: string, ...args: string[]): Promise<string>
+  /** Like `cliEnvInput`, run in `cwd`: the `source` shape's filers are told apart by session and directory. */
+  cliInputIn(
+    cwd: string,
+    extra: Record<string, string>,
+    input: string,
+    ...args: string[]
+  ): Promise<string>
   /** Answers the open question of a seeded ticket and asks a new one; open pages update at once. */
   replaceQuestion(address: string): Promise<void>
   /** Lets the workers frozen by `start(scenario, { hold: true })` finish. */
@@ -224,8 +231,12 @@ export interface Fixture {
   launches(): Promise<string[][]>
   /** The argv of every fake codex launch of one session, oldest first. */
   codexLaunches(session: string): Promise<string[][]>
-  /** Arms (true) or disarms the fork draft failure hook `name` (`save-fail` or `start-fail`). */
-  forkHook(name: "save-fail" | "start-fail", armed: boolean): Promise<void>
+  /** Arms (true) or disarms the fork draft failure hook `name` (`save-fail` or `start-fail`), or the `source` shape's `reporter-follow-up` file, which the server reads once. */
+  forkHook(
+    name: "save-fail" | "start-fail" | "reporter-follow-up",
+    armed: boolean,
+    content?: string,
+  ): Promise<void>
   /**
    * True when the fake claude's pid file for this conversation (the chat's `conversation_id`) says
    * `idle`. Call it only after the reply is in the chat: the fake sets busy before it appends the
@@ -330,9 +341,10 @@ function runWithInput(
   args: string[],
   env: NodeJS.ProcessEnv,
   input: string,
+  cwd = tmpdir(),
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const proc = spawn(bin, args, { env, cwd: tmpdir(), stdio: ["pipe", "pipe", "pipe"] })
+    const proc = spawn(bin, args, { env, cwd, stdio: ["pipe", "pipe", "pipe"] })
     let stdout = ""
     let stderr = ""
     proc.stdout.on("data", (chunk: Buffer) => (stdout += chunk))
@@ -506,6 +518,8 @@ async function startFixture(
     cliInput: (input, ...args) => runWithInput(out.gx, args, env, input),
     cliEnvInput: (extra, input, ...args) =>
       runWithInput(out.gx, args, cliEnvWith(env, extra), input),
+    cliInputIn: (cwd, extra, input, ...args) =>
+      runWithInput(out.gx, args, cliEnvWith(env, extra), input, cwd),
     async replaceQuestion(address) {
       // By pid, and from this process's directory: the command refuses another worktree's fixture.
       await run(process.env.GX_E2E_GXFIXTURE!, ["replace-question", String(proc.pid), address], {
@@ -622,9 +636,9 @@ async function startFixture(
         .filter(Boolean)
         .map((line) => JSON.parse(line) as string[])
     },
-    async forkHook(name, armed) {
+    async forkHook(name, armed, content = "") {
       const file = join(out.fork_hook_dir!, name)
-      if (armed) await writeFile(file, "")
+      if (armed) await writeFile(file, content)
       else await rm(file, { force: true })
     },
     async turnEnded(conversation) {

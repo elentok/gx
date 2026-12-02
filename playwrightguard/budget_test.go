@@ -173,7 +173,11 @@ import (
 // Ready epic flow (+2, "Close and Move" at 1280px and on a phone): the buttons, the phone menu, the dialogs,
 // the server's rewrite of tickets and blockers, and the repeat sighting cross the browser, the server, the CLI
 // and the fake judge; the phone menu is a different layout and needs its own run.
-const maxFlows = 196
+//
+// Source epic wait (+1): the wait of a follow-up for its source epic crosses the CLI, the server's
+// epic merge and cancel, the fake judge, the Follow-ups page and the sidebar row; a Go test of the
+// rule cannot see the page or the row.
+const maxFlows = 197
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

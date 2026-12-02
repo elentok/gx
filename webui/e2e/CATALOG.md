@@ -573,6 +573,17 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - Close on a split follow-up (`parts=2`) empties both tickets; the queued epic has no buttons;
   - a repeat (`close duplicate unbuilt`) adds "Seen again in <follow-up>" to `demo:fixes/01` and files nothing new.
 
+### `source-wait.e2e.ts`
+
+- **239. Source epic wait**
+  - scenario `judge`, shape `source`, agents held; the epic's agent, its Retro and the reporter hook (`demo:legacy`)
+    file follow-ups that wait, the plain chat and the merged epic's agent are judged at once (two judges);
+  - the Follow-ups page Waiting list shows "Waits for demo:checkout" twice and "demo:legacy" once; the sidebar row
+    reads "3 follow-ups waiting for <epic> and 1 more"; `gx tickets show` names `demo:checkout` and the body holds
+    only Source, Problem, Suggested fix and Evidence;
+  - `gx server epics merge demo:checkout` gives the first two their results while the reporter's keeps waiting
+    ("1 follow-up waiting for legacy"); setting `status: cancelled` in `legacy/ticket.md` judges the last one.
+
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**
