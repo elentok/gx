@@ -163,6 +163,11 @@ func init() {
 	Default.Register(Step{Name: "design-step-stats", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// design-writer-stats: design_writer_stats and design_faults are new and
+	// optional; old Designs are filled by a later step. Never rename this step.
+	Default.Register(Step{Name: "design-writer-stats", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

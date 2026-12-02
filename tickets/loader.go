@@ -441,6 +441,8 @@ func loadEpicEvolveFields(epic *Epic, fm string) {
 	decode("design_step", &epic.DesignStep)
 	decode("design_gx_version", &epic.DesignGxVersion)
 	decode("design_step_stats", &epic.DesignStepStats)
+	decode("design_writer_stats", &epic.DesignWriterStats)
+	decode("design_faults", &epic.DesignFaults)
 	// A failed decode leaves a pointer to false: never merge on a guess.
 	decode("auto_merge", &epic.AutoMerge)
 	if epic.DesignStep != "" {

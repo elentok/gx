@@ -108,11 +108,27 @@ func (s *StatsStamper) write(project, epic string) error {
 	if saved.DesignStepStats != nil {
 		stats = stats.Over(*saved.DesignStepStats)
 	}
+	writers := measured.Writers.Over(saved.DesignWriterStats)
+	faults := measured.Faults
+	if saved.DesignFaults != nil {
+		faults = faults.Over(*saved.DesignFaults)
+	}
 	if err := epicstamp.StampEpicFields(path, map[string]any{"design_gx_version": version.Get()}); err != nil {
 		return err
 	}
+	// A field with nothing measured and nothing saved stays off the map.
+	fields := map[string]any{}
 	if stats != (schema.DesignStepStats{}) {
-		if err := epicstamp.OverwriteEpicFields(path, map[string]any{"design_step_stats": stats}); err != nil {
+		fields["design_step_stats"] = stats
+	}
+	if len(writers) > 0 {
+		fields["design_writer_stats"] = writers
+	}
+	if faults != (schema.DesignFaults{}) {
+		fields["design_faults"] = faults
+	}
+	if len(fields) > 0 {
+		if err := epicstamp.OverwriteEpicFields(path, fields); err != nil {
 			return err
 		}
 	}

@@ -228,6 +228,62 @@ func TestDraftSubmit_RerunOfDraftRechecksAndKeepsRows(t *testing.T) {
 	}
 }
 
+func TestDraftSubmit_CountsRefusalsOnlyWhereTheFileHasTheCount(t *testing.T) {
+	// refusals is the progress file's count, nil when the file has none.
+	refusals := func(t *testing.T, manifest string) *int {
+		t.Helper()
+		var p struct{ Refusals *int }
+		if err := json.Unmarshal([]byte(readFile(t, progressPath(manifest))), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.Refusals
+	}
+	refuseTwiceThenAccept := func(t *testing.T, d Deps, manifest string) {
+		t.Helper()
+		fillBody(t, manifest, "alpha")
+		editBody(t, manifest, "alpha", "## Where to look", badPath)
+		for range 2 {
+			out, _, err := submitOut(t, d, manifest, "alpha")
+			requireExit1(t, err, out)
+		}
+		editBody(t, manifest, "alpha", "docs/nowhere.md", "cmd/sym.go")
+		if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+			t.Fatalf("submit after the fix: %v\n%s", err, out)
+		}
+	}
+
+	t.Run("a new file counts them", func(t *testing.T) {
+		d, _, manifest := submitSetup(t)
+		refuseTwiceThenAccept(t, d, manifest)
+		if got := refusals(t, manifest); got == nil {
+			t.Error("refusals is absent, want 2")
+		} else if *got != 2 {
+			t.Errorf("refusals = %d, want 2", *got)
+		}
+	})
+	t.Run("a file without the count stays without it", func(t *testing.T) {
+		d, plan, manifest := submitSetup(t)
+		path := progressPath(manifest)
+		var old map[string]any
+		if err := json.Unmarshal([]byte(readFile(t, path)), &old); err != nil {
+			t.Fatal(err)
+		}
+		delete(old, "refusals")
+		raw, err := json.Marshal(old)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		refuseTwiceThenAccept(t, d, manifest)
+		runDraftCmd(t, d, plan, manifest)
+		if got := refusals(t, manifest); got != nil {
+			t.Errorf("refusals = %d, want none", *got)
+		}
+	})
+}
+
 // The Main agent's elapsed time counts from the first draft run.
 func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
 	d, plan, manifest := submitSetup(t)

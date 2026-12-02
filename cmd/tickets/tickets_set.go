@@ -135,6 +135,10 @@ settable via ` + "`tickets set`" + `, and unset until gx stamps them.
   design_gx_version (map only) — the gx version that first saved the Design's step numbers
   design_step_stats (map only) — spec, claim_check, review and ticket_writing, each with
     seconds, cost and tokens; a value that cannot be measured is absent, not 0
+  design_writer_stats (map only) — one entry per writer number: writer, tickets,
+    seconds, cost, peak_context and tool_calls
+  design_faults (map only) — failed_writers, restarted_writers, refused_hand_ins,
+    spec_redrafts, review_findings, scope_findings and wrong_claims
   lines_added, lines_removed — lines the epic's branch added and removed
   total_tokens — input + output + cache writes + cache reads over every session of every
     ticket; a stamped 0 is different from unset, and actual_cost is stamped whenever it is

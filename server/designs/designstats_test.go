@@ -2,6 +2,7 @@ package designs_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,6 +156,71 @@ func TestDesignStats_MovesStampAndKeepSavedValues(t *testing.T) {
 	}
 	f.moveStep(t, "create-tickets")
 	assertStats(t, f.stamped(t, 3).DesignStepStats)
+}
+
+func TestDesignStats_StampAndKeepWriterStatsAndFaults(t *testing.T) {
+	t.Parallel()
+	f := startDesignsAt(t, "spec", stampDesignStats)
+	f.rescan(t)
+	main := f.seedDesignTranscript(t)
+	writer := filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "writer")
+	mapDir := filepath.Join(f.h.TicketStore, "proj", "map")
+	progress := filepath.Join(mapDir, "drafts", "manifest.progress.json")
+	pass := filepath.Join(mapDir, "claim-check", "pass-1.md")
+	for path, content := range map[string]string{
+		writer + ".jsonl": `{"type":"assistant","timestamp":"2026-12-01T10:00:32Z","message":{"id":"w1","model":"claude-sonnet-5",` +
+			`"content":[],"usage":{"input_tokens":1000,"output_tokens":100}}}` + "\n",
+		writer + ".meta.json": `{"description":"writer 1"}`,
+		progress:              `{"refusals":0,"tickets":[{"slug":"a","writer":1,"state":"written"}]}`,
+		pass:                  "## C1: wrong\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(e tickets.Epic, wrongClaims int) {
+		t.Helper()
+		if len(e.DesignWriterStats) != 1 {
+			t.Fatalf("design_writer_stats = %+v, want one writer", e.DesignWriterStats)
+		}
+		w := e.DesignWriterStats[0]
+		if w.Writer != 1 || w.Tickets == nil || *w.Tickets != 1 || w.Seconds == nil || w.Cost == nil ||
+			w.PeakContext == nil || w.ToolCalls == nil || *w.ToolCalls != 0 {
+			t.Errorf("writer = %+v, want writer 1, 1 ticket and every number, 0 tool calls", w)
+		}
+		got, err := json.Marshal(e.DesignFaults)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf(`{"failed_writers":0,"restarted_writers":0,"refused_hand_ins":0,"wrong_claims":%d}`, wrongClaims)
+		if string(got) != want {
+			t.Errorf("design_faults = %s, want %s", got, want)
+		}
+	}
+
+	f.moveStep(t, "review")
+	check(f.stamped(t, 1), 1)
+
+	// Without the progress file, its counts have no source; the claim check does.
+	if err := os.Remove(progress); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(pass, []byte("## C1: wrong\n## C2: wrong\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f.moveStep(t, "grill-findings")
+	check(f.stamped(t, 2), 2)
+
+	for _, path := range []string{main, writer + ".jsonl", pass} {
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.moveStep(t, "create-tickets")
+	check(f.stamped(t, 3), 2)
 }
 
 func TestDesignStats_SessionExitStamps(t *testing.T) {

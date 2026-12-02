@@ -231,6 +231,9 @@ type Epic struct {
 	// and DesignStepStats those numbers; empty and nil when never saved.
 	DesignGxVersion string
 	DesignStepStats *schema.DesignStepStats
+	// DesignWriterStats and DesignFaults are saved with them.
+	DesignWriterStats schema.DesignWriterStats
+	DesignFaults      *schema.DesignFaults
 
 	// FrontmatterErrs holds ticket.md field values that failed to parse, each
 	// prefixed with its field name; ValidateProject reports them.
