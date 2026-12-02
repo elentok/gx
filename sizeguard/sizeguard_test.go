@@ -10,13 +10,14 @@ import (
 	"go/token"
 	"maps"
 	"os"
-	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/testutil/repofiles"
 )
 
 // Default limits.
@@ -318,15 +319,11 @@ func tightest(files map[string]string, allow map[string]exception, n int) []pack
 
 func trackedSources(t *testing.T) map[string]string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", "..", "ls-files", "*.go").Output()
-	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
-	}
 	files := map[string]string{}
-	for p := range strings.FieldsSeq(string(out)) {
+	for _, p := range repofiles.List(t, "*.go") {
 		src, err := os.ReadFile(filepath.Join("..", p))
 		if err != nil {
-			continue // tracked but deleted in the working tree
+			continue // listed but deleted in the working tree
 		}
 		files[p] = string(src)
 	}

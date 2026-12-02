@@ -6,11 +6,12 @@ package testmainguard
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/testutil/repofiles"
 )
 
 // The import path is split so this file does not match its own scan.
@@ -68,12 +69,8 @@ func hasHooks(src string) bool {
 }
 
 func TestEveryServertestImporterHasTheTestMainHooks(t *testing.T) {
-	out, err := exec.Command("git", "-C", "..", "ls-files", "*_test.go").Output()
-	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
-	}
 	files := map[string]string{}
-	for path := range strings.FieldsSeq(string(out)) {
+	for _, path := range repofiles.List(t, "*_test.go") {
 		src, err := os.ReadFile(filepath.Join("..", path))
 		if os.IsNotExist(err) {
 			continue // tracked but deleted in the working tree

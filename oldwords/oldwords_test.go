@@ -6,13 +6,14 @@ package oldwords
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/elentok/gx/testutil/repofiles"
 )
 
 // oldWords are the retired spellings. "land" is matched only as a token of an
@@ -164,11 +165,7 @@ var allowed = map[string]allowance{
 
 func trackedFiles(t *testing.T) []string {
 	t.Helper()
-	out, err := exec.Command("git", "-C", "..", "ls-files").Output()
-	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
-	}
-	return strings.Split(strings.TrimSpace(string(out)), "\n")
+	return repofiles.List(t, ".")
 }
 
 func allowanceFor(rel string) (string, allowance, bool) {
