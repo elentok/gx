@@ -108,7 +108,6 @@ var allowed = map[string]int{
 	"server/recovery/recovery_investigate_test.go":                     1,
 	"server/recovery/recovery_push_test.go":                            1, // negative wait: a wrong extra push would show within it
 	"server/recovery/recovery_gates_test.go":                           6,
-	"server/sched/runner_test.go":                                      1,
 	"server/schedules/scheduler_test.go":                               1, // negative wait: a second run or a skip would show within a few checks
 	"server/server_notify_test.go":                                     1,
 	"server/ticketops/queue_permission_card_test.go":                   2, // negative waits: a pause would show once the dwell re-checks; a late event from the block would pass for the redraw's

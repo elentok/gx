@@ -39,10 +39,15 @@ func TestRunner_RefusesAClaimWhenTheFileChangedUnderTheIndexThenClaimsOnTheNextP
 	}
 
 	path := filepath.Join(store, "proj", "epic-a", "issues", "01-first.md")
-	// The server rescans once right after start; let that finish so the edit merges after it.
-	// Not a condition wait: nothing observable marks the end of that rescan, and a snapshot
-	// that already lists the ticket does not (the edit then lands inside the rescan).
-	time.Sleep(300 * time.Millisecond)
+	// The edit must land after the first rescan, or the index sees it and the claim succeeds.
+	// A snapshot that already lists the ticket does not prove that rescan ended.
+	startup, startupCancel := call()
+	defer startupCancel()
+	select {
+	case <-h.Server.StartupDone():
+	case <-startup.Done():
+		t.Fatal("startup did not finish")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
