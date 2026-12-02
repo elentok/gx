@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
-import { afterEach, expect, test, vi } from "vitest"
+import { afterEach, expect, onTestFinished, test, vi } from "vitest"
 import { closeConfirm } from "../actions/confirmRequest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type {
@@ -376,6 +376,47 @@ test("without a session the title row offers to start one", async () => {
 })
 
 const failedStart = { pathname: "/d/gx:a", state: { startFailure: "agent binary missing" } }
+
+test.each([
+  ["design", { epic: "gx:a", model: "gpt-6.1-sol" }],
+  ["worker", { epic: "gx:a" }],
+])(
+  "after a v1 start refusal of the %s model the Start button opens with %o",
+  async (role, body) => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        models: [{ id: "gpt-6.1-sol", efforts: ["high"] }],
+        aliases: [],
+        refreshing: false,
+      }),
+    )
+    onTestFinished(() => void vi.unstubAllGlobals())
+    const openDesign = vi.fn(async () => ({}))
+    const startRefused = {
+      refused: true,
+      reason: "codex-v1-model",
+      message: "old-model is v1",
+      role,
+      model: "old-model",
+    }
+    render(
+      [map("a")],
+      [],
+      { pathname: "/d/gx:a", state: { startFailure: "old-model is v1", startRefused } },
+      detailOf(),
+      { openDesign },
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Start design session" }))
+    if (role === "design") {
+      const picker = within(await screen.findByRole("dialog", { name: "Pick another model" }))
+      expect(picker.getByRole("alert").textContent).toContain("old-model is v1")
+      expect(openDesign).not.toHaveBeenCalled()
+      await picker.findByRole("radio", { name: /gpt-6.1-sol/i })
+      fireEvent.click(picker.getByRole("button", { name: "Use model" }))
+    }
+    await waitFor(() => expect(openDesign).toHaveBeenCalledWith(body))
+  },
+)
 
 test("a failed start's reason shows above Start design session when the map has no session", async () => {
   render([map("a")], [], failedStart)

@@ -34,6 +34,7 @@ import { StateHeader } from "../page/StateHeader"
 import { useClaimHeader } from "../page/useClaimHeader"
 import { designHref } from "../hrefs"
 import { postOpenDesign, type OpenDesign } from "./open"
+import { isCodexV1 } from "../shell/modelPickerOpen"
 import { saveUnsaved, type Restored } from "./unsaved"
 import { useDesignWrite } from "./SessionControls"
 import { useViMode } from "../vimode"
@@ -309,7 +310,13 @@ function DraftForm({
           // The Design page replaces the draft, so Back goes to the page before it.
           navigate(designHref(address).slice(1), {
             replace: true,
-            state: { startFailure: res.start_error },
+            state: {
+              startFailure: res.start_error,
+              // The picker reads a refusal; this answer holds one in start_error, not in message.
+              startRefused: isCodexV1(res)
+                ? { ...res, refused: true, message: res.start_error }
+                : undefined,
+            },
           })
           shell?.closeSliding()
         },

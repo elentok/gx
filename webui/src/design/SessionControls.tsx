@@ -1,6 +1,12 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useConnectionContext } from "../connection"
-import type { DesignOpenRequest, SessionInfo } from "../generated/server"
+import {
+  CodexRoleDesign,
+  type DesignOpenRequest,
+  type SessionInfo,
+  type SessionResult,
+} from "../generated/server"
+import { askForModel } from "../shell/modelPickerOpen"
 import { Button } from "../ui/button/Button"
 import type { MenuEntry } from "../ui/menu/Menu"
 import { agentDetails } from "./agentDetails"
@@ -35,20 +41,25 @@ export function StartDesignButton({
   open = postOpenDesign,
   onStarted,
   label = "Start design session",
+  refused,
 }: {
   address: string
   open?: OpenFlow
   onStarted?: () => void
   label?: string
+  /** The v1 refusal of a start already tried. */
+  refused?: SessionResult
 }) {
   const { run, pending } = useDesignWrite()
+  const start = () => {
+    // Only the Design's own model can be picked here. A worker model is a Setting the person may
+    // have changed since, so that one is just tried again.
+    if (refused?.role !== CodexRoleDesign) return open({ epic: address })
+    return askForModel(refused, (pick) => open({ epic: address, ...pick }))
+  }
   return (
     <Box display="flex" alignItems="center" gap="2">
-      <Button
-        tone="running"
-        disabled={pending}
-        onClick={() => run(() => open({ epic: address }), { onDone: onStarted })}
-      >
+      <Button tone="running" disabled={pending} onClick={() => run(start, { onDone: onStarted })}>
         {pending && <Spinner size="sm" />}
         {label}
       </Button>

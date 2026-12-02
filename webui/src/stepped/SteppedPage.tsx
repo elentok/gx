@@ -9,7 +9,7 @@ import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
 import { Failure, StartDesignButton } from "../design/SessionControls"
-import type { SessionInfo } from "../generated/server"
+import type { SessionInfo, SessionResult } from "../generated/server"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
@@ -58,6 +58,7 @@ export interface SteppedPageProps {
   actions: SteppedActions
   startLabel: string
   startFailure?: string
+  startRefused?: SessionResult
   /** What the busy row names: the step the agent reported and, for a ticket step, its title. */
   working: (session?: SessionInfo) => { step?: string; title?: string }
   // Optional parts, each rendered only when given.
@@ -75,8 +76,12 @@ function SessionStrip({
   session,
   actions,
   startFailure,
+  startRefused,
   startLabel,
-}: Pick<SteppedPageProps, "address" | "actions" | "startFailure" | "startLabel"> & {
+}: Pick<
+  SteppedPageProps,
+  "address" | "actions" | "startFailure" | "startRefused" | "startLabel"
+> & {
   session?: SessionInfo
 }) {
   // The reason is for the failed start only: a live session means a retry worked.
@@ -84,7 +89,14 @@ function SessionStrip({
   return (
     <Box display="flex" alignItems="center" justifyContent="flex-end" gap="3">
       <Failure>{reason ?? ""}</Failure>
-      {!session && <StartDesignButton address={address} open={actions.open} label={startLabel} />}
+      {!session && (
+        <StartDesignButton
+          address={address}
+          open={actions.open}
+          label={startLabel}
+          refused={startRefused}
+        />
+      )}
     </Box>
   )
 }
@@ -103,6 +115,7 @@ export function SteppedPage({
   actions,
   startLabel,
   startFailure,
+  startRefused,
   working,
   subtitleSuffix,
   chatTop,
@@ -142,6 +155,7 @@ export function SteppedPage({
       session={session}
       actions={actions}
       startFailure={startFailure}
+      startRefused={startRefused}
       startLabel={startLabel}
     />
   )

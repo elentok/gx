@@ -1,6 +1,6 @@
 import { RestKindBedtime, RestKindBreak } from "./generated/server"
 import { RestDemoPage } from "./RestDemoPage"
-import { lazy } from "react"
+import { lazy, type ComponentProps } from "react"
 import {
   createHashRouter,
   Navigate,
@@ -231,12 +231,16 @@ function ScheduleRoute({ fetchers }: { fetchers: RouteFetchers }) {
 function DesignRoute({ fetchers }: { fetchers: RouteFetchers }) {
   // A Design's address holds a colon (project:epic), so it arrives as the splat.
   const address = useParams()["*"]
-  const startFailure = (useLocation().state as { startFailure?: string } | null)?.startFailure
+  const state = useLocation().state as Pick<
+    ComponentProps<typeof DesignPage>,
+    "startFailure" | "startRefused"
+  > | null
   if (!address) return <Navigate to="/epics" replace />
   return (
     <DesignPage
       address={address}
-      startFailure={startFailure}
+      startFailure={state?.startFailure}
+      startRefused={state?.startRefused}
       fetchList={fetchers.epicList}
       deps={{
         fetchDetail: fetchers.epic,

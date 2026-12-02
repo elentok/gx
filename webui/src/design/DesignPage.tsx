@@ -23,7 +23,7 @@ import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
 import { designModel } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
-import { SectionOnHold, type EpicListRow } from "../generated/server"
+import { SectionOnHold, type EpicListRow, type SessionResult } from "../generated/server"
 import { slugOf } from "../slug"
 import { useWide } from "../useWide"
 import { designHref, routePath } from "../hrefs"
@@ -52,12 +52,14 @@ function DesignBody({
   deps,
   epics,
   startFailure,
+  startRefused,
 }: {
   address: string
   wide: boolean
   deps: DesignDeps
   epics: EpicListRow[]
   startFailure?: string
+  startRefused?: SessionResult
 }) {
   const conn = useConnectionContext()
   const { detail, source, refetch } = useEpicDetail(address, conn, deps.fetchDetail)
@@ -88,6 +90,7 @@ function DesignBody({
       actions={{ ...deps, open: deps.open ?? postOpenDesign }}
       startLabel="Start design session"
       startFailure={startFailure}
+      startRefused={startRefused}
       working={(session) => {
         // The busy row follows what the agent reported; Progress and Continue keep following the map.
         const running =
@@ -132,6 +135,8 @@ type DesignPageProps = {
   deps?: DesignDeps
   /** Why the session did not start, when the New Design modal created the map but the start failed. */
   startFailure?: string
+  /** That failure as a refusal, when a Codex v1 model caused it. */
+  startRefused?: SessionResult
 }
 
 // The body reads `useWide`, so it renders inside DetailPage's page mode. The list loads out here
@@ -149,6 +154,7 @@ function DesignPageBody({
   address,
   deps = {},
   startFailure,
+  startRefused,
   list,
   failed,
 }: DesignPageProps & { list: EpicList | null; failed: boolean }) {
@@ -173,6 +179,7 @@ function DesignPageBody({
           deps={deps}
           epics={list.epics ?? []}
           startFailure={startFailure}
+          startRefused={startRefused}
         />
       )}
     </>

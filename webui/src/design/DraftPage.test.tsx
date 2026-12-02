@@ -70,7 +70,7 @@ function Where() {
   const { pathname, state } = useLocation()
   const how = useNavigationType()
   return (
-    <p data-testid="where" data-how={how}>
+    <p data-testid="where" data-how={how} data-state={JSON.stringify(state)}>
       {pathname} {(state as { note?: string } | null)?.note}
     </p>
   )
@@ -635,6 +635,23 @@ test("a good Start goes to the Design page with the draft id and no workspace", 
   expect(where()).toBe(`${designHref("gx:fresh").slice(1)} `)
   // Back skips the draft.
   expect(screen.getByTestId("where").dataset.how).toBe("REPLACE")
+})
+
+test("a Start that made the map but hit a v1 model hands the refusal to the Design page", async () => {
+  const failed = {
+    refused: false,
+    start_error: "old-model is v1",
+    reason: "codex-v1-model",
+    role: "design",
+    model: "old-model",
+  }
+  const open = vi.fn<OpenDesign>(async () => failed)
+  await mount(fakeDrafts({ slug: "fresh", idea: "an idea" }), { open })
+  await act(async () => void fireEvent.click(start()))
+  expect(JSON.parse(screen.getByTestId("where").dataset.state!)).toEqual({
+    startFailure: "old-model is v1",
+    startRefused: { ...failed, refused: true, message: "old-model is v1" },
+  })
 })
 
 test("a refused Start keeps the text and the draft saves again", async () => {
