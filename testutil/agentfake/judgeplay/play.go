@@ -17,6 +17,8 @@ import (
 type Config struct {
 	// Scripts maps a judge address, or its follow-up's, to what that Judge does.
 	Scripts map[string]Script `json:"scripts"`
+	// Text plays every Judge no script names, from its assignment's text.
+	Text *TextScripts `json:"text,omitempty"`
 }
 
 // Script is one Judge's turn.
@@ -32,6 +34,10 @@ type Script struct {
 	Results []json.RawMessage `json:"results,omitempty"`
 	// Record is the absolute path every Event is appended to, one per line.
 	Record string `json:"record"`
+	// Text takes Results from the assignment's directive (see Decide).
+	Text bool `json:"text,omitempty"`
+	// RefuseFirst puts a submit gx refuses before the text's result.
+	RefuseFirst bool `json:"refuse_first,omitempty"`
 }
 
 // Call is one scripted tool call.
@@ -109,6 +115,9 @@ func (c Config) script(args []string) (Script, error) {
 			}
 		}
 	}
+	if c.Text != nil {
+		return c.Text.textScript(args)
+	}
 	return Script{}, fmt.Errorf("judgeplay: no script for %q", args)
 }
 
@@ -135,6 +144,7 @@ func (p *Play) Work(hold func()) error {
 			return err
 		}
 	}
+	var assignment strings.Builder
 	for part, parts := 1, 1; part <= parts; part++ {
 		res, err := p.call("read_assignment", json.RawMessage(fmt.Sprintf(`{"part":%d}`, part)))
 		if err != nil {
@@ -143,6 +153,8 @@ func (p *Play) Work(hold func()) error {
 		if res.IsError {
 			return fmt.Errorf("read_assignment: %s", res.Reply)
 		}
+		assignment.WriteString(res.Reply)
+		assignment.WriteByte('\n')
 		if part == 1 {
 			heading, _, _ := strings.Cut(res.Reply, "\n")
 			var first int
@@ -150,6 +162,13 @@ func (p *Play) Work(hold func()) error {
 				return fmt.Errorf("read_assignment: heading %q: %w", heading, err)
 			}
 		}
+	}
+	if p.script.Text {
+		results, err := Decide(assignment.String(), p.script.RefuseFirst)
+		if err != nil {
+			return err
+		}
+		p.script.Results = results
 	}
 	if p.script.Hold {
 		if err := p.write(Event{Name: EventHold}); err != nil {
