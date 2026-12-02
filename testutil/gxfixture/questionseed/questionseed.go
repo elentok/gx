@@ -21,6 +21,8 @@ var Replacement = Question{
 
 // Question is the open question of a paused ticket, with its earlier rounds.
 type Question struct {
+	// Handoff is required: without it the fixture dies at start with
+	// "pause.question by agent needs a handoff".
 	Summary, Text, Block, Handoff string
 	Earlier                       []Round
 }
@@ -28,6 +30,7 @@ type Question struct {
 // Round is one answered round. Choice answers a choice question; Reply answers a
 // text one. Note rides on the answer.
 type Round struct {
+	// Handoff is required, like Question.Handoff: earlier rounds go through the same check.
 	Summary, Text, Block, Handoff string
 	Choice, Reply, Note           string
 }

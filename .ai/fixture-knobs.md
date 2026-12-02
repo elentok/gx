@@ -169,7 +169,9 @@ ticket per recovery path (not every `schema.PauseReason`).
   `schema.PauseReason.AsksQuestion()` is true, else a repair round. A Go server test that only calls
   `servertest.WriteTicketFile` gets no round.
 - `Scenario.Questions` (key `project:epic/ID`) replaces that bare round with a real question and
-  earlier answered rounds, through `testutil/gxfixture/questionseed`.
+  earlier answered rounds, through `testutil/gxfixture/questionseed`. Every question and every
+  earlier round needs a `Handoff`; without it the fixture dies at start with
+  `pause.question by agent needs a handoff`.
 - `Scenario.Recommend` (same key) stores a recommendation on the bare round. It is ignored for a
   ticket that is also in `Questions`.
 
