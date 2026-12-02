@@ -38,6 +38,10 @@ function stateWords({ state, problems = 0 }: DraftedTicket): string {
   return `${state} · ${counted(problems, "problem")}`
 }
 
+// A ticket with problems was handed in once, so it keeps the full title colour.
+const isUnstarted = ({ state, problems = 0 }: DraftedTicket) =>
+  state === "waiting" || (state === "not written" && problems === 0)
+
 /** The right end of a card head: how long the writer has run, or that it has not started. */
 function headWords({ state, started_at, ended_at }: TicketWriter, now: number): string | undefined {
   if (state === "waiting") return "Waiting"
@@ -67,7 +71,7 @@ function WriterMark({ state }: { state: WriterState }) {
           animation="taskPulse 1.6s ease-in-out infinite"
         />
       ) : (
-        <Text as="span" color={`tone.${WRITER_MARKS[state].tone}.fg`}>
+        <Text as="span" fontSize="xs" color={`tone.${WRITER_MARKS[state].tone}.fg`}>
           {WRITER_MARKS[state].glyph}
         </Text>
       )}
@@ -134,7 +138,7 @@ function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolea
               {ticket.number}
             </chakra.td>
             <chakra.td {...cell} pr={wide ? "3" : "0"} overflowWrap="anywhere">
-              <Text as="span" color={ticket.state === "waiting" ? "text.muted" : "text"}>
+              <Text as="span" color={isUnstarted(ticket) ? "text.muted" : "text"}>
                 {ticket.title}
               </Text>
               {!wide && <Box mt="1">{pill(ticket)}</Box>}
