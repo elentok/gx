@@ -107,15 +107,15 @@ func batchBody(project string, froms []readyFrom) string {
 // addReadyEpic adds the Ready epic: three batch tickets and the review ticket.
 // The queued shape stamps queued_at so the epic reads as queued.
 func addReadyEpic(sc *spec.Scenario, shape string, now time.Time) {
-	epic, meta, summary := ReadyEpicIn(Project, shape == "queued", now)
+	epic, meta, body := ReadyEpicIn(Project, shape == "queued", now)
 	sc.Epics = append(sc.Epics, epic)
 	key := Project + ":" + ReadyEpic
-	sc.EpicMeta[key], sc.EpicBody[key] = meta, summary
+	sc.EpicMeta[key], sc.EpicBody[key] = meta, body
 }
 
 // ReadyEpicIn is the Ready epic of project with its ticket.md frontmatter and
 // body; the fixture's add-ready-epic control writes it into a running fixture.
-func ReadyEpicIn(project string, queued bool, now time.Time) (epic spec.Epic, meta, summary string) {
+func ReadyEpicIn(project string, queued bool, now time.Time) (epic spec.Epic, meta, body string) {
 	batch := func(id, slug, title string, froms ...readyFrom) spec.Ticket {
 		if len(froms) > 1 {
 			title += fmt.Sprintf(" and %d more", len(froms)-1)
@@ -144,12 +144,14 @@ func ReadyEpicIn(project string, queued bool, now time.Time) (epic spec.Epic, me
 			readyFrom{"1041", "gx files url refuses a symlinked temp folder", nil}),
 		review,
 	}}
-	meta, summary = "status: open\nkind: loop\nready_follow_ups: true\n", readyepic.OpenSummary
+	meta = "status: open\nkind: loop\nready_follow_ups: true\n"
+	summary := readyepic.OpenSummary
 	if queued {
 		meta += "queued_at: " + stamp(now.Add(-time.Minute)) + "\n"
 		summary = readyepic.QueuedSummary
 	}
-	return epic, meta, summary
+	// The page reads the summary line from this section only.
+	return epic, meta, "# " + ReadyEpic + "\n\n## Summary\n\n" + summary + "\n"
 }
 
 // MoreResults is n more closed results for the archived follow-ups epic, older

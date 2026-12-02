@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 	"github.com/elentok/gx/testutil/gxfixture/spec/judgeseed"
 	"github.com/elentok/gx/tickets/readyepic"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 func (r *running) followUps(t *testing.T) followuplist.FollowUpList {
@@ -46,6 +47,14 @@ func TestJudgeScenario_BoardHoldsEveryState(t *testing.T) {
 
 	want := judgeCounts{asking: 2, failed: 1, judging: 2, waiting: 3, results: 5, ready: 6}
 	testutil.WaitFor(t, 30*time.Second, "the seeded board", func() bool { return r.judgeCounts(t) == want })
+
+	meta, err := os.ReadFile(filepath.Join(r.Root(), "data", "gx", "tickets", judgeseed.Project, judgeseed.ReadyEpic, "ticket.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := schema.Section(string(meta), "Summary"); got != readyepic.OpenSummary {
+		t.Errorf("Ready epic ## Summary = %q, want %q:\n%s", got, readyepic.OpenSummary, meta)
+	}
 
 	// The two asking judges and the retry-exhausted one need the person.
 	statuses := map[string]oneofflist.OneOffListStatus{}
