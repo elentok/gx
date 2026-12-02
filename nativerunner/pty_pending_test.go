@@ -27,11 +27,7 @@ func permissionDialog(header, body string) []string {
 // blockedOnDialog leaves a fresh pty agent blocked on the given dialog rows.
 func blockedOnDialog(t *testing.T, p *nativerunner.Pty, rows []string) agentrunner.Session {
 	t.Helper()
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Stop(s) })
+	s := startClaudePty(t, p)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionBlock, WaitingFor: "permission prompt", Dialog: rows})
 	if _, err := p.Wait(s, []agentrunner.State{agentrunner.StateBlocked}, 5*time.Second); err != nil {
 		t.Fatal(err)

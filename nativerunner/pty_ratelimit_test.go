@@ -35,12 +35,7 @@ func waitRateLimit(t *testing.T, p *nativerunner.Pty, s agentrunner.Session, lim
 func startRateLimitSession(t *testing.T) (*nativerunner.Pty, agentrunner.Session) {
 	t.Helper()
 	p := newPty(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { p.Stop(s) })
-	return p, s
+	return p, startClaudePty(t, p)
 }
 
 func TestPty_RateLimitReadsTheTranscriptResetTime(t *testing.T) {

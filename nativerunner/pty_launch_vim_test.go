@@ -68,11 +68,7 @@ func TestPty_VimRelaunchAfterTheCheckDeliversThePrompt(t *testing.T) {
 	if err := p.Stop(s); err != nil {
 		t.Fatal(err)
 	}
-	s2, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Stop(s2) })
+	s2 := startClaudePty(t, p)
 
 	// The relaunch is healthy: the check passes and the prompt is typed. No
 	// worker config for this cwd, so only the typed keys are asserted.

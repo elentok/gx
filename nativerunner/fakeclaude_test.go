@@ -32,11 +32,7 @@ func fakeclaudeRunner(t *testing.T) *nativerunner.Pty {
 func TestFakeclaude_PtyReadsScreenAndAnswersPermission(t *testing.T) {
 	t.Parallel()
 	p := fakeclaudeRunner(t)
-	s, err := p.Start(agentrunner.StartOptions{Label: "e-01", Epic: "e", Cwd: t.TempDir(), Kind: "claude"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = p.Stop(s) })
+	s := startClaudePty(t, p)
 	if _, err := p.Wait(s, []agentrunner.State{agentrunner.StateIdle}, 5*time.Second); err != nil {
 		t.Fatalf("idle screen not read as idle: %v", err)
 	}
