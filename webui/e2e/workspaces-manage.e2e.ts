@@ -1,5 +1,5 @@
 import { expect, nav, test } from "./fixture"
-import { goto, sidebarKit, stillMotion } from "./sidebarKit"
+import { goto, sidebarKit, STEP_ROWS, stillMotion } from "./sidebarKit"
 
 // Managing workspaces over the `workspaces` scenario: the Manage dialog, CLI changes and the gear menu's Sort; split
 // from the Workspaces flow so each stays inside its time limit.
@@ -141,7 +141,7 @@ test("Workspaces manage", async ({ page, start }) => {
   // Under "By last activity", Alt+1 opens the first row of the sorted list.
   await fx.cli("server", "workspaces", "sort", "Default workspace", "activity")
   await goto(page, "#/epics")
-  const sortedFirst = (await sidebar.getByRole("link").first().getAttribute("href"))!.slice(1)
+  const sortedFirst = (await sidebar.locator(STEP_ROWS).first().getAttribute("href"))!.slice(1)
   await page.keyboard.press("Alt+1")
   await expect.poll(() => new URL(page.url()).hash.slice(1)).toBe(sortedFirst)
   await fx.cli("server", "workspaces", "sort", "Default workspace", "needs-you")

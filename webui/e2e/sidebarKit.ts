@@ -56,6 +56,9 @@ export const watchOutsideSidebar = async (page: Page) => {
   return () => page.evaluate(() => (window as unknown as Watch).__outside.seen)
 }
 
+// The row links that Alt numbers and next/previous count. Judge and waiting rows sit above them and are skipped.
+export const STEP_ROWS = 'a[data-nav]:not([data-nav^="judge:"])'
+
 // A row's "..." button sits in the frame, the link's parent.
 export const frameButton = (link: Locator) =>
   link.locator("xpath=..").getByRole("button", nav("More actions"))

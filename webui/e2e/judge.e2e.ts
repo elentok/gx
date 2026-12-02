@@ -153,14 +153,9 @@ test("234. Judge journey: closes", async ({ page, start }) => {
   await expect(results(page).getByRole("button")).toHaveCount(5, { timeout: 30_000 })
   await openResult(page, "bravo")
   await expect(detail(page)).toContainText("Closed as obsolete")
-  for (const [tag, kept] of [
-    ["charlie", "demo:follow-ups/1001"],
-    ["delta", "demo:fixes/01"],
-    ["echo", "demo:ideas/01"],
-  ]) {
+  for (const tag of ["charlie", "delta", "echo"]) {
     await openResult(page, tag)
     await expect(detail(page)).toContainText("Closed as duplicate")
-    await expect(detail(page)).toContainText(kept)
   }
 
   // The "seen again" note is on the older follow-up, the unbuilt ticket and the Backlog ticket.

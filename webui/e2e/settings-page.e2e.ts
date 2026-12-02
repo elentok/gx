@@ -72,7 +72,7 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   const before = await fixture.globalConfig()
 
   // The sidebar lists the seven global categories (Project and Checks hold project-only keys).
-  const categories = page.locator('[data-mock-part="sidebar"] button[aria-expanded]')
+  const categories = page.locator('nav[data-mock-part="sidebar"] button[aria-expanded]')
   await expect(categories).toHaveCount(7)
   for (const name of [
     "Agents",
@@ -454,7 +454,7 @@ test("201. Settings page, project journey", async ({ page, start }) => {
 
   // The project tree starts with Project, ends with Checks and has no Notifications or Account.
   await go(page, projectHash("plain", "execution-queue"), "Execution queue")
-  const categories = page.locator('[data-mock-part="sidebar"] button[aria-expanded]')
+  const categories = page.locator('nav[data-mock-part="sidebar"] button[aria-expanded]')
   await expect(categories.first()).toContainText("Project")
   await expect(categories.last()).toContainText("Checks")
   await expect(categories.filter({ hasText: "Notifications" })).toHaveCount(0)

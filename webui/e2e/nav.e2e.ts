@@ -2,7 +2,7 @@ import { type BrowserContext, type Page, webkit } from "@playwright/test"
 import { sessions } from "./agentsKit"
 import { chordKit } from "./chordKit"
 import { expect, nav, test } from "./fixture"
-import { goto, sidebarKit, stillMotion } from "./sidebarKit"
+import { goto, sidebarKit, STEP_ROWS, stillMotion } from "./sidebarKit"
 
 const LEADER_TOOLTIP = /^Back \((⌘E|Ctrl\+E) ,\)$/
 
@@ -35,9 +35,9 @@ async function hoverShowsTooltip(page: Page) {
   await expect(page.getByRole("tooltip")).toHaveText(LEADER_TOOLTIP)
 }
 
-/** The hashes of the sidebar's rendered rows, top to bottom; read from the DOM so a hidden sidebar still answers. */
+/** The hashes of the sidebar's rendered step rows, top to bottom; read from the DOM so a hidden sidebar still answers. */
 async function rowOrder(page: Page) {
-  const rows = page.locator("[data-nav-list] a[data-nav]")
+  const rows = page.locator(`[data-nav-list] ${STEP_ROWS}`)
   await expect(rows).not.toHaveCount(0)
   return rows.evaluateAll((links) => links.map((a) => a.getAttribute("href")!))
 }

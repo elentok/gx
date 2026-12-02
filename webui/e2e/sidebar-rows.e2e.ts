@@ -1,6 +1,13 @@
 import type { Locator } from "@playwright/test"
 import { card, expect, nav, test, touch } from "./fixture"
-import { frameButton, goto, sidebarKit, stillMotion, watchOutsideSidebar } from "./sidebarKit"
+import {
+  frameButton,
+  goto,
+  sidebarKit,
+  STEP_ROWS,
+  stillMotion,
+  watchOutsideSidebar,
+} from "./sidebarKit"
 
 // The sidebar rows over the `workspaces` scenario: focus ring, expand and collapse, Alt numbers, keyboard moves and tree
 // rows; split from the Workspaces flow so each stays inside its time limit.
@@ -113,7 +120,7 @@ test("Sidebar rows", async ({ page, start }) => {
   await expect(numbers).toHaveCount(0)
   await page.keyboard.up("Alt")
   await page.evaluate(() => document.getElementById("alt-probe")?.remove())
-  const firstHref = (await sidebar.getByRole("link").first().getAttribute("href"))!.slice(1)
+  const firstHref = (await sidebar.locator(STEP_ROWS).first().getAttribute("href"))!.slice(1)
   await page.keyboard.press("Alt+1")
   await expect.poll(() => new URL(page.url()).hash.slice(1)).toBe(firstHref)
   await goto(page, "#/epics")
