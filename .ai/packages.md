@@ -385,6 +385,8 @@ import the root.
   (control file `VITEFAKE_CONTROL`, binary in `cmd/pnpm`)
 - `testutil/readfake`: scripted fake `claude` and `codex` for limits readings
 - `testutil/ghfake`: fake `gh` for the PR flow scenarios
+- `testutil/claudefake`: Claude login fakes. State and call log in `GX_CLAUDEFAKE_LOGIN_DIR`,
+  read by the fake claude's `auth status` and the fake macOS `security` (`cmd/security`)
 
 ### `testutil/gxfixture`: e2e fixture program
 
