@@ -9,16 +9,18 @@ import {
   type SessionRenameRequest,
   type SessionRequest,
   type SessionResult,
+  type SessionResumeRequest,
   type TargetResult,
   type TargetsResult,
 } from "../generated/server"
 import { apiFetch } from "../apiFetch"
+import { askForModel, isCodexV1, type SwitchModel } from "../shell/modelPickerOpen"
 import { WriteError } from "../useWrite"
 
 export type OpenDesign = (body: DesignOpenRequest) => Promise<SessionResult>
 /** Opens a stepped flow's session. `epic` is the flow's key: a Design's map address, a Triage's project. */
 export type OpenFlow = (
-  body: Pick<DesignOpenRequest, "epic" | "new" | "state">,
+  body: Pick<DesignOpenRequest, "epic" | "new" | "state" | "model" | "effort">,
 ) => Promise<SessionResult>
 export type DeleteDesign = (body: DesignDeleteRequest) => Promise<SessionResult>
 export type StopSession = (body: SessionRequest) => Promise<SessionResult>
@@ -51,7 +53,21 @@ export async function readWrite<R extends object>(res: Response): Promise<R> {
   throw new WriteError(text.trim() || `HTTP ${res.status}`)
 }
 
-export const postOpenDesign: OpenDesign = postJson("/v1/designs/open")
+/**
+ * A start or resume: a Codex v1 refusal opens the model picker, which posts again with the pick.
+ * A body that already has a model is that retry, so its refusal goes back to the open picker.
+ */
+function postPickingModel<B extends { model?: string }>(path: string) {
+  const post = postJson(path)
+  return async (body: B): Promise<SessionResult> => {
+    const res = await post(body)
+    if (!res.refused || !isCodexV1(res) || body.model) return res
+    return askForModel(res, (pick) => post({ ...body, ...pick }))
+  }
+}
+
+export const postOpenDesign: OpenDesign = postPickingModel("/v1/designs/open")
+export const postSwitchSession: SwitchModel = postJson("/v1/sessions/switch")
 export const postDeleteDesign: DeleteDesign = postJson("/v1/designs/delete")
 /** POSTs to a many-target route: one result per target in the server's answer. */
 export async function postTargetsTo<Req>(path: string, body: Req): Promise<TargetResult[]> {
@@ -83,7 +99,8 @@ export type DismissNotice = (body: SessionNoticeRequest) => Promise<SessionResul
 export const postDismissNotice: DismissNotice = postJson("/v1/sessions/dismiss-notice")
 export type RenameSession = (body: SessionRenameRequest) => Promise<SessionResult>
 export const postRenameSession: RenameSession = postJson("/v1/sessions/rename")
-export const postResumeSession: ResumeSession = postJson("/v1/sessions/resume")
+export const postResumeSession: ResumeSession =
+  postPickingModel<SessionResumeRequest>("/v1/sessions/resume")
 export const postInterruptSession: InterruptSession = postJson("/v1/sessions/interrupt")
 export type SetAutoAdvance = (body: AutoAdvanceRequest) => Promise<SessionResult>
 export type CancelAutoAdvance = (body: SessionRequest) => Promise<SessionResult>

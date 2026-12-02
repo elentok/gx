@@ -2,12 +2,12 @@ import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import type { SessionInfo } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
 import { modelName } from "../modelName"
-import { openModelPicker, postSwitchSession } from "../shell/modelPickerOpen"
+import { openModelPicker } from "../shell/modelPickerOpen"
 import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
 import { blockedNote, TokenCostWarning } from "./modelSwitch"
 import { LinkButton } from "./LinkButton"
-import { stateToken } from "./open"
+import { postSwitchSession, stateToken } from "./open"
 
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 

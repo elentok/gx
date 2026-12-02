@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import { postOpenDesign, postResumeSession } from "../design/open"
 import type { SessionInfo, SessionModelRow, SessionModelsResponse } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { ModelPickerHost } from "./ModelPickerHost"
@@ -262,6 +263,102 @@ describe("token cost warning", () => {
     open()
     await screen.findByRole("radio", { name: /GPT-6.1-Sol/ })
     expect(screen.queryByText(WARNING)).toBeNull()
+  })
+})
+
+describe("a Codex v1 refusal", () => {
+  const refusal = (role: string) => ({
+    refused: true,
+    reason: "codex-v1-model",
+    message: `old-model is a Codex v1 model (${role})`,
+    role,
+    model: "old-model",
+  })
+
+  // The server: the list without a session, then one queued answer per POST.
+  function server(...answers: object[]) {
+    const posts: { url: string; body: unknown }[] = []
+    const reads: string[] = []
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (init?.method !== "POST") {
+        reads.push(url)
+        return new Response(JSON.stringify(MODELS))
+      }
+      posts.push({ url, body: JSON.parse(String(init.body)) })
+      return new Response(JSON.stringify(answers.shift() ?? {}))
+    })
+    return { posts, reads }
+  }
+  afterEach(() => vi.unstubAllGlobals())
+
+  const use = () => screen.getByRole("button", { name: "Use model" }) as HTMLButtonElement
+
+  test.each([
+    ["open", postOpenDesign, { epic: "gx:m" }, "/v1/designs/open"],
+    ["resume", postResumeSession, { id: "s1" }, "/v1/sessions/resume"],
+  ] as const)("on %s lists Codex models and retries with the pick", async (_, call, body, url) => {
+    const { posts, reads } = server(refusal("design"), refusal("design"), {})
+    renderHost()
+    let done: unknown
+    act(() => {
+      void call(body as never).then((res) => (done = res))
+    })
+
+    fireEvent.click(await screen.findByRole("radio", { name: /GPT-6.1-Sol/ }))
+    expect(screen.getByRole("alert").textContent).toContain("old-model")
+    expect(reads[0]).toContain("/v1/sessions/models?harness=codex")
+
+    // A refusal after the pick stays in the open picker.
+    fireEvent.click(use())
+    await waitFor(() => expect(posts).toHaveLength(2))
+    await waitFor(() => expect(use().disabled).toBe(false))
+    expect(screen.getByRole("alert").textContent).toContain("old-model")
+    expect(done).toBeUndefined()
+
+    fireEvent.click(use())
+    await waitFor(() => expect(done).toEqual({}))
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(posts[2].url).toContain(url)
+    expect(posts[2].body).toEqual({ ...body, model: "gpt-6.1-sol" })
+  })
+
+  test("cancel answers with the refusal and posts nothing more", async () => {
+    const { posts } = server(refusal("design"))
+    renderHost()
+    let done: unknown
+    act(() => {
+      void postResumeSession({ id: "s1" }).then((res) => (done = res))
+    })
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }))
+    await waitFor(() => expect(done).toEqual(refusal("design")))
+    expect(posts).toHaveLength(1)
+  })
+
+  const expectWorkerDialog = async () => {
+    const link = await screen.findByRole("link", { name: "Open Settings" })
+    expect(link.getAttribute("href")).toBe("#/settings/s/models")
+    expect(screen.getByRole("dialog").textContent).toMatch(/old-model.*Codex worker model/)
+    expect(screen.queryByRole("radio")).toBeNull()
+    expect(screen.queryByRole("button", { name: /Use model|Switch/ })).toBeNull()
+  }
+
+  test("a worker model only names it and links to Settings, writing nothing", async () => {
+    const { posts, reads } = server(refusal("worker"))
+    renderHost()
+    act(() => {
+      void postOpenDesign({ epic: "gx:m" })
+    })
+    await expectWorkerDialog()
+    expect(posts).toHaveLength(1)
+    expect(reads).toEqual([])
+  })
+
+  test("a switch refused for the worker model shows the same dialog", async () => {
+    const switchModel = open()
+    switchModel.mockResolvedValue(refusal("worker"))
+    fireEvent.click(await screen.findByRole("radio", { name: /GPT-6.1-Sol/ }))
+    fireEvent.click(switchButton())
+    await expectWorkerDialog()
   })
 })
 

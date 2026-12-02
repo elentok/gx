@@ -3,8 +3,14 @@ import { useMemo, useState, type FormEvent, type KeyboardEvent } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useOnChange } from "../hooks"
 import { blockedNote, TokenCostWarning } from "../design/modelSwitch"
-import { stateToken } from "../design/open"
-import type { SessionInfo, SessionModelsResponse } from "../generated/server"
+import { postSwitchSession, stateToken } from "../design/open"
+import {
+  CodexRoleWorker,
+  type SessionInfo,
+  type SessionModelsResponse,
+  type SessionResult,
+} from "../generated/server"
+import { SETTINGS_HREF } from "../hrefs"
 import { Button } from "../ui/button/Button"
 import { Modal } from "../ui/modal/Modal"
 import { useFocusFirstField } from "../ui/modal/useFocusFirstField"
@@ -13,9 +19,11 @@ import { refusalText, useWrite } from "../useWrite"
 import { buildGroups, effortFor, filterGroups } from "./modelPickerList"
 import {
   closeModelPicker,
+  fetchCodexModels,
   fetchSessionModels,
-  postSwitchSession,
+  isCodexV1,
   useModelPickerRequest,
+  type CodexPick,
   type FetchModels,
   type SwitchModel,
 } from "./modelPickerOpen"
@@ -34,14 +42,54 @@ const KEY_HINTS = [
 export function ModelPickerHost() {
   const request = useModelPickerRequest()
   if (!request) return null
+  const { session, pick, fetchModels, switchModel } = request
+  // A pick for a worker model cannot fix it, so there is nothing to list.
+  if (pick?.refused.role === CodexRoleWorker) return <WorkerModelDialog refused={pick.refused} />
   // The id keys the dialog, so a new request starts from that chat's own model and effort.
   return (
     <ModelPicker
-      key={request.session.id}
-      opened={request.session}
-      fetchModels={request.fetchModels}
-      switchModel={request.switchModel}
+      key={session?.id ?? "pick"}
+      opened={session ?? NO_SESSION}
+      pick={pick}
+      fetchModels={fetchModels ?? (pick ? fetchCodexModels : fetchSessionModels)}
+      switchModel={switchModel}
     />
+  )
+}
+
+/** A pick has no session: only the harness decides the list and the effort rules. */
+const NO_SESSION = { id: "", harness: "codex" } as SessionInfo
+
+/** The writer model is a Setting, so the person changes it there and then runs the action again. */
+function WorkerModelDialog({ refused }: { refused: SessionResult }) {
+  return (
+    <Modal
+      label="Codex worker model"
+      onClose={closeModelPicker}
+      bg="surface.raised"
+      w="full"
+      maxW="440px"
+    >
+      <Text fontWeight="600">Change the worker model</Text>
+      <Text role="alert" fontSize="sm">
+        {refused.model} is the Codex worker model. It is a v1 multi-agent model, which a Design
+        cannot run on. Change it in Settings, then try again.
+      </Text>
+      <chakra.div display="flex" justifyContent="flex-end" alignItems="center" gap="3">
+        <chakra.a
+          href={`${SETTINGS_HREF}/s/models`}
+          onClick={closeModelPicker}
+          color="tone.running.fg"
+          textDecoration="underline"
+          fontSize="sm"
+        >
+          Open Settings
+        </chakra.a>
+        <Button type="button" emphasis="secondary" onClick={closeModelPicker}>
+          Close
+        </Button>
+      </chakra.div>
+    </Modal>
   )
 }
 
@@ -72,11 +120,13 @@ function useModels(sessionId: string, fetchModels: FetchModels) {
 
 function ModelPicker({
   opened,
-  fetchModels = fetchSessionModels,
+  pick,
+  fetchModels,
   switchModel = postSwitchSession,
 }: {
   opened: SessionInfo
-  fetchModels?: FetchModels
+  pick?: CodexPick
+  fetchModels: FetchModels
   switchModel?: SwitchModel
 }) {
   const { snapshot } = useConnectionState(useConnectionContext())
@@ -96,26 +146,31 @@ function ModelPicker({
   // the filter hides it.
   const selected = flat.find((r) => r.id === (choice ?? current?.id)) ?? flat[0]
   const effort = selected ? effortFor(selected, wantedEffort, session.harness) : ""
-  const note = blockedNote(session)
+  const note = pick ? null : blockedNote(session)
   const blocked = note !== null
   const changed =
     !!selected &&
     (selected.id !== current?.id ||
       (selected.efforts.length > 0 && effort !== (session.effort ?? "")))
   const canSwitch = changed && !blocked && !pending
+  // A pick's own refusal shows until a retry answers with a newer one.
+  const shownRefusal: SessionResult | undefined = refusal ?? pick?.refused
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
     if (!canSwitch || !selected) return
+    const chosen = { model: selected.id, ...(effort ? { effort } : {}) }
     void run(
       () =>
-        switchModel({
-          id: session.id,
-          state: stateToken(session),
-          model: selected.id,
-          ...(effort ? { effort } : {}),
-        }),
-      { onDone: closeModelPicker },
+        pick
+          ? pick.retry(chosen)
+          : switchModel({ id: session.id, state: stateToken(session), ...chosen }),
+      {
+        onDone: (res) => {
+          pick?.settle(res)
+          closeModelPicker()
+        },
+      },
     )
   }
 
@@ -150,9 +205,14 @@ function ModelPicker({
     e.preventDefault()
   }
 
+  // A switch can be refused for the worker model too.
+  if (shownRefusal && isCodexV1(shownRefusal) && shownRefusal.role === CodexRoleWorker)
+    return <WorkerModelDialog refused={shownRefusal} />
+
+  const title = pick ? "Pick another model" : "Switch model"
   return (
     <Modal
-      label="Switch model"
+      label={title}
       onClose={closeModelPicker}
       as="form"
       onSubmit={submit}
@@ -173,10 +233,10 @@ function ModelPicker({
         borderBottomWidth="1px"
         borderColor="border"
       >
-        <Text fontWeight="600">Switch model</Text>
+        <Text fontWeight="600">{title}</Text>
         <Text fontSize="xs" color="text.dim">
           {session.harness === "codex" ? "Codex" : "Claude"}
-          {blocked ? "" : " · this chat only"}
+          {blocked || pick ? "" : " · this chat only"}
         </Text>
       </chakra.div>
       <TextBox
@@ -332,7 +392,7 @@ function ModelPicker({
           </chakra.div>
         </chakra.div>
       )}
-      {refusal && (
+      {shownRefusal && (
         <Text
           role="alert"
           mx="3.5"
@@ -344,7 +404,7 @@ function ModelPicker({
           color="tone.paused.fg"
           bg="tone.paused.bg"
         >
-          {refusalText(refusal)}
+          {refusalText(shownRefusal)}
         </Text>
       )}
       <chakra.div
@@ -388,7 +448,7 @@ function ModelPicker({
           {blocked ? "Close" : "Cancel"}
         </Button>
         <Button type="submit" tone="running" disabled={!canSwitch}>
-          Switch
+          {pick ? "Use model" : "Switch"}
         </Button>
       </chakra.div>
     </Modal>

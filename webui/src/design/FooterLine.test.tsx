@@ -12,9 +12,10 @@ import { SwitchLine } from "./modelSwitch"
 import { OutdatedModel } from "./OutdatedModel"
 
 const { posted, openPicker } = vi.hoisted(() => ({ posted: vi.fn(), openPicker: vi.fn() }))
-vi.mock("../shell/modelPickerOpen", () => ({
+vi.mock("../shell/modelPickerOpen", () => ({ openModelPicker: openPicker }))
+vi.mock("./open", async (original) => ({
+  ...(await original<typeof import("./open")>()),
   postSwitchSession: posted,
-  openModelPicker: openPicker,
 }))
 
 beforeEach(() => {
