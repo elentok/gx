@@ -1135,6 +1135,97 @@ test("Chat shows the chat, which then counts as on screen, and Status brings the
   expect(screen.queryByRole("button", { name: "Note" })).toBeNull()
 })
 
+// A Design at Create tickets whose chat and writing data the test can change under the page.
+async function renderAsking(over: RouteFetchers = {}) {
+  const now: { round: unknown[] | null; writing: TicketWriting } = {
+    round: [askCard],
+    writing: ticketWriting(),
+  }
+  const page = render([map("a")], [session("a")], "/d/gx:a", writingDetail(), {
+    epic: async () => ({ kind: "ok", detail: writingDetail({ ticket_writing: now.writing }) }),
+    chat: (...args) => roundChat(now.round).chat!(...args),
+    ...over,
+  })
+  await screen.findByRole("group", { name: "Questions" })
+  return { page, now }
+}
+
+const writingView = () => within(screen.getByRole("group", { name: "Writing view" }))
+const pressedViews = () =>
+  writingView()
+    .getAllByRole("button")
+    .map((b) => [b.textContent, b.getAttribute("aria-pressed")])
+const statusShown = [
+  ["Status", "true"],
+  ["Chat", "false"],
+]
+const countLine = () => screen.getByText("5 of 14 written", { selector: "span" }).parentElement!
+
+test("a round adds the Questions tab, opens it, and puts the count line above the sheet", async () => {
+  await renderAsking()
+  expect(pressedViews()).toEqual([
+    ["Status", "false"],
+    ["Questions (0 of 1)", "true"],
+    ["Chat", "false"],
+  ])
+  expect(screen.queryByRole("group", { name: "View" })).toBeNull()
+  expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
+  const line = await waitFor(countLine)
+  expect(line.textContent).toBe("5 of 14 written · 2 refused · 1 writer running")
+  const sheet = screen.getByRole("group", { name: "Questions" })
+  expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+})
+
+test("the count line follows the writers, and leaves out its zero parts", async () => {
+  const { page, now } = await renderAsking()
+  await waitFor(countLine)
+  const [first, main] = ticketWriting().writers
+  now.writing = { ...ticketWriting(), writers: [first, { ...main, state: "running" }] }
+  page.emit("s-a", "session-chat-changed", {})
+  await waitFor(() => expect(countLine().textContent).toMatch(/ · 2 writers running$/))
+  now.writing = { ...ticketWriting(), refused: 0, writers: [main] }
+  page.emit("s-a", "session-chat-changed", {})
+  await waitFor(() => expect(countLine().textContent).toBe("5 of 14 written"))
+})
+
+test("Status and Chat stay reachable while the round is open", async () => {
+  await renderAsking()
+  fireEvent.click(writingView().getByRole("button", { name: "Status" }))
+  expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Writer status" })).toBeTruthy()
+  expect(screen.queryByRole("group", { name: "Questions" })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Send answers" })).toBeNull()
+  fireEvent.click(writingView().getByRole("button", { name: "Chat" }))
+  expect(screen.getByRole("button", { name: "Send answers" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "writer 1" })).toBeNull()
+  expect(screen.queryByRole("group", { name: "Questions" })).toBeNull()
+  expect(screen.queryByText(/writer running/)).toBeNull()
+  fireEvent.click(writingView().getByRole("button", { name: /^Questions/ }))
+  expect(screen.getByRole("group", { name: "Questions" })).toBeTruthy()
+})
+
+test("sending the answers returns to Status, also once the round is gone", async () => {
+  const answer = vi.fn(async () => ({}))
+  const { page, now } = await renderAsking({ answer })
+  // A Chat pick from before the round must not come back after it.
+  fireEvent.click(writingView().getByRole("button", { name: "Chat" }))
+  fireEvent.click(screen.getByRole("button", { name: "Send answers" }))
+  fireEvent.click(await screen.findByRole("button", { name: "Send anyway" }))
+  await screen.findByRole("region", { name: "writer 1" })
+  now.round = null
+  page.emit("s-a", "session-chat-changed", {})
+  await waitFor(() => expect(pressedViews()).toEqual(statusShown))
+})
+
+test("Escape from Questions returns to Status", async () => {
+  await renderAsking()
+  fireEvent.keyDown(window, { key: "Escape" })
+  expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
+  expect(writingView().getByRole("button", { name: "Status" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  )
+})
+
 test.each([
   ["another step with writer data", { steps: stepsAt(6) }],
   [

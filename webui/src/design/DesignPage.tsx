@@ -30,7 +30,7 @@ import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
 import { useRefetchOnLive, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
-import { PlanningStatus, WriterStatus } from "./WriterStatus"
+import { CountLine, PlanningStatus, WriterStatus } from "./WriterStatus"
 
 /** The injected fetchers and actions the Design page talks to the server through. */
 export interface DesignDeps {
@@ -89,6 +89,7 @@ function DesignBody({
           writing && <WriterStatus writing={writing} origin={origin} wide={wide} />
         )
       }
+      countLine={writing && <CountLine writing={writing} />}
       title={name}
       icon={<PageIcon kind="design" />}
       wide={wide}

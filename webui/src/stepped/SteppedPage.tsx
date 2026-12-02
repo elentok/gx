@@ -1,8 +1,8 @@
 import { Box, chakra } from "@chakra-ui/react"
-import { useEffect, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { currentConfirm, useConfirmRequest } from "../actions/confirmRequest"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { DesignChat, SegButton } from "../design/ChatLog"
+import { DesignChat, SegButton, SegGroup, type ChatView } from "../design/ChatLog"
 import { hasChat, roundKeyOf, roundOf, useSessionChat, type FetchChat } from "../design/chat"
 import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
@@ -66,6 +66,8 @@ export interface SteppedPageProps {
   chatTop?: (ctx: { questions: boolean }) => ReactNode
   /** A view that takes the chat's place until the reader picks Chat on the switch it adds. */
   status?: ReactNode
+  /** Above an open round's questions. */
+  countLine?: ReactNode
   ticketRows?: ReactNode
   /** A step after the flow's own (Retro). */
   extraStep?: ExtraStep
@@ -122,6 +124,7 @@ export function SteppedPage({
   subtitleSuffix,
   chatTop,
   status,
+  countLine,
   ticketRows,
   extraStep,
   designMenu,
@@ -129,10 +132,8 @@ export function SteppedPage({
   const conn = useConnectionContext()
   const connState = useConnectionState(conn)
   const [selected, setSelected] = useState<string>()
-  const [toggle, setToggle] = useState<{ key: string; on: boolean }>()
+  const [pick, setPick] = useState<{ key: string; view: ChatView }>()
   const [stepsOpen, setStepsOpen] = useState(false)
-  const [chatPicked, setChatPicked] = useState(false)
-  const showStatus = !!status && !chatPicked
   // Below desktop the chat takes the full width: the footer's Add, Note, Auto, countdown and Send need it on one line.
   // The steps then open from the header like on a phone.
   const sideColumn = useDevice() === "desktop"
@@ -170,13 +171,19 @@ export function SteppedPage({
     conn,
     actions.fetchChat,
   )
-  // Derived, not stored, so it cannot go stale: a round opens in Questions, and the reader's toggle holds for
+  // Derived, not stored, so it cannot go stale: a round opens in Questions, and the reader's pick holds for
   // that session and round only. The message list and the impl link both read it.
   const viewKey = `${session?.id}|${roundKeyOf(chat)}`
   const hasRound = chatty && roundOf(chat).length > 0
-  const questions = hasRound && (toggle?.key === viewKey ? toggle.on : true)
+  const picked = pick?.key === viewKey ? pick.view : undefined
+  const gone = (picked === "status" && !status) || (picked === "questions" && !hasRound)
+  const view: ChatView =
+    picked && !gone ? picked : hasRound ? "questions" : status ? "status" : "chat"
+  const onView = useCallback((next: ChatView) => setPick({ key: viewKey, view: next }), [viewKey])
+  // With a round, the switch and the status sit inside the chat, which counts the answers.
+  const statusOnly = view === "status" && !hasRound
   // With the chat hidden its working card is not on screen, so the agent's questions still notify.
-  const chatShown = !!session && chatty && !showStatus
+  const chatShown = !!session && chatty && view !== "status"
   useFocusReport(conn, session?.id, connState.streams, chatShown, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
     designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
@@ -251,7 +258,7 @@ export function SteppedPage({
         minH="0"
       >
         <Box
-          aria-label={showStatus ? "Writer status" : "Chat"}
+          aria-label={view === "status" ? "Writer status" : "Chat"}
           role="region"
           minW="0"
           minH="0"
@@ -264,31 +271,21 @@ export function SteppedPage({
           gridColumn={1}
         >
           {/* Hidden with the title row: the question needs the height the keyboard leaves. */}
-          {!!status && !compact && (
-            <Box
-              data-mock-part="view-switch"
-              role="group"
-              aria-label="Writing view"
-              display="flex"
-              gap="3px"
-              p="3px"
-              flex="none"
-              bg="surface.raised"
-              borderRadius="box"
-            >
-              <SegButton on={showStatus} onClick={() => setChatPicked(false)}>
+          {!!status && !hasRound && !compact && (
+            <SegGroup writing>
+              <SegButton on={view === "status"} onClick={() => onView("status")}>
                 Status
               </SegButton>
-              <SegButton on={!showStatus} onClick={() => setChatPicked(true)}>
+              <SegButton on={view === "chat"} onClick={() => onView("chat")}>
                 Chat
               </SegButton>
-            </Box>
+            </SegGroup>
           )}
-          {showStatus ? (
+          {statusOnly ? (
             status
           ) : (
             <>
-              {chatTop?.({ questions })}
+              {view !== "status" && chatTop?.({ questions: view === "questions" })}
               <SubagentOriginContext.Provider value={origin}>
                 <DesignChat
                   session={session}
@@ -300,8 +297,10 @@ export function SteppedPage({
                   nextTitle={model?.nextTitle}
                   working={working(session)}
                   tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
-                  questions={questions}
-                  onQuestions={(on) => setToggle({ key: viewKey, on })}
+                  view={view}
+                  onView={onView}
+                  status={status}
+                  countLine={countLine}
                   actions={{
                     address,
                     open: actions.open,

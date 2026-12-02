@@ -208,6 +208,33 @@ export function PlanningStatus() {
   )
 }
 
+function Totals({ writing }: { writing: TicketWriting }) {
+  return (
+    <>
+      <chakra.span fontWeight="700">{writtenLine(writing)}</chakra.span>
+      {writing.refused > 0 && (
+        <chakra.span color="tone.waiting.fg"> · {writing.refused} refused</chakra.span>
+      )}
+    </>
+  )
+}
+
+/** The totals above an open round's questions, with the writers still at work. */
+export function CountLine({ writing }: { writing: TicketWriting }) {
+  const running = writing.writers.filter((w) => w.state === "running").length
+  return (
+    <Text fontSize="sm" flex="none">
+      <Totals writing={writing} />
+      {running > 0 && (
+        <chakra.span color="text.dim">
+          {" "}
+          · {running} {running === 1 ? "writer" : "writers"} running
+        </chakra.span>
+      )}
+    </Text>
+  )
+}
+
 /** The Status view of a Design at Create tickets: the totals, then one card per writer. */
 export function WriterStatus({
   writing,
@@ -231,10 +258,7 @@ export function WriterStatus({
     <Box data-mock-part="status" display="flex" flexDirection="column" gap="3" flex="none">
       <Box data-mock-part="totals" display="flex" flexDirection="column" gap="2">
         <Text>
-          <chakra.span fontWeight="700">{writtenLine(writing)}</chakra.span>
-          {writing.refused > 0 && (
-            <chakra.span color="tone.waiting.fg"> · {writing.refused} refused</chakra.span>
-          )}
+          <Totals writing={writing} />
         </Text>
         <ProgressBar value={writing.written} max={writing.total} />
       </Box>
