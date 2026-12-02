@@ -40,7 +40,9 @@ type TuiEvent struct {
 	PasteFollows bool
 	Control      *Control
 	Resized      bool
-	Err          error
+	// EscTimeout ends the wait for the rest of an escape sequence.
+	EscTimeout bool
+	Err        error
 }
 
 func PtyClosed(err error) bool {

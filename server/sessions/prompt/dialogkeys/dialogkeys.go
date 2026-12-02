@@ -1,6 +1,6 @@
-// Package dialogkeys answers claude's own AskUserQuestion and add-directory
-// dialogs by sending keys to the session's terminal, for a card with no hook
-// held behind it.
+// Package dialogkeys answers claude's own AskUserQuestion, add-directory and
+// trust dialogs by sending keys to the session's terminal, for a card with no
+// hook held behind it.
 package dialogkeys
 
 import (
@@ -121,7 +121,19 @@ func (k *keyDriver) run(req wire.SessionAnswerRequest) error {
 	}
 	k.rows = rows
 	if ad, ok := claudeui.ParseAddDirDialog(rows); ok {
-		return k.addDir(req, ad)
+		return k.dirDialog(req, ad.ID, "Yes, add it", func(rows []string) bool {
+			_, open := claudeui.ParseAddDirDialog(rows)
+			return open
+		}, k.sendAddDirKey)
+	}
+	if td, ok := claudeui.ParseTrustDialog(rows); ok {
+		return k.dirDialog(req, td.ID, "Yes, I trust this folder", func(rows []string) bool {
+			_, open := claudeui.ParseTrustDialog(rows)
+			return open
+		}, func(key string) error {
+			_, err := k.press(key)
+			return err
+		})
 	}
 	d, ok := claudeui.ParseAskDialog(rows)
 	if !ok || !strings.HasPrefix(req.CardID, d.ID+"-") {
@@ -403,40 +415,50 @@ func (k *keyDriver) press(keys string) (bool, error) {
 	return !slices.Equal(k.rows, before), nil
 }
 
-// addDirAttempts bounds the keys sent to the add-directory dialog.
-const addDirAttempts = 4
+// dirDialogAttempts bounds the keys sent to accept a directory dialog.
+const dirDialogAttempts = 4
 
-// addDir answers the add-directory dialog: option 1 adds the directory, 2 (or
-// no pick) exits. The dialog refuses keys typed soon after one it refused, so
-// each key is followed by a wait before the screen is read again.
-func (k *keyDriver) addDir(req wire.SessionAnswerRequest, d claudeui.AddDirDialog) error {
-	if !strings.HasPrefix(req.CardID, d.ID+"-") {
+// dirDialog answers a startup dialog about a directory: option 1 accepts, 2
+// (or no pick) exits. send types one key toward accepting and reads the screen
+// again; open says whether the dialog is still on it.
+func (k *keyDriver) dirDialog(req wire.SessionAnswerRequest, id, yes string, open func([]string) bool, send func(key string) error) error {
+	if !strings.HasPrefix(req.CardID, id+"-") {
 		return dialogMismatch("the dialog on screen is not the one the card shows")
 	}
 	a := firstAnswer(req.Answers)
 	if !Answered(a) || a.Choice == "2" && len(a.Choices) == 0 && strings.TrimSpace(a.Text) == "" {
-		_, err := k.press("\x1b")
-		return err
+		// No screen read after it: claude exits, and the holder with it.
+		return k.conn.SendPersonKeys("\x1b")
 	}
 	if a.Choice != "1" || len(a.Choices) > 0 || strings.TrimSpace(a.Text) != "" {
-		return badAnswer("pick Yes, add it or No, exit")
+		return badAnswer("pick " + yes + " or No, exit")
 	}
-	for range addDirAttempts {
-		if _, ok := claudeui.ParseAddDirDialog(k.rows); !ok {
+	// Claude may drop a key, so one that changed nothing is sent again.
+	for range dirDialogAttempts {
+		if !open(k.rows) {
 			return nil
 		}
-		if err := k.conn.SendPersonKeys(claudeui.TrustKey(k.rows)); err != nil {
+		if err := send(claudeui.TrustKey(k.rows)); err != nil {
 			return err
 		}
-		time.Sleep(harness.AddDirSettle)
-		rows, _, err := k.conn.Screen(0)
-		if err != nil {
-			return err
-		}
-		k.rows = rows
 	}
-	if _, ok := claudeui.ParseAddDirDialog(k.rows); ok {
+	if open(k.rows) {
 		return dialogMismatch("the dialog is still open")
 	}
+	return nil
+}
+
+// sendAddDirKey waits a fixed time after a key: the add-directory dialog
+// refuses keys typed soon after one it refused.
+func (k *keyDriver) sendAddDirKey(key string) error {
+	if err := k.conn.SendPersonKeys(key); err != nil {
+		return err
+	}
+	time.Sleep(harness.AddDirSettle)
+	rows, _, err := k.conn.Screen(0)
+	if err != nil {
+		return err
+	}
+	k.rows = rows
 	return nil
 }

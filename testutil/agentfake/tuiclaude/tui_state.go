@@ -383,7 +383,7 @@ func (t *tui) draw() {
 		if t.trustYes {
 			no, yes = "  No, exit", "❯ Yes, I trust this folder"
 		}
-		rows = []string{"Quick safety check: Is this a project you created or one you trust?", "", no, yes}
+		rows = []string{"Accessing workspace:", "", t.pid.Cwd, "", "Quick safety check: Is this a project you created or one you trust?", "", no, yes}
 	case t.localDialog != "":
 		rows = localDialogRows(t)
 	case t.compact != nil && t.pid.Status == StatusBusy:

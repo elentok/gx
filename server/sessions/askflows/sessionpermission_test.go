@@ -70,10 +70,6 @@ func TestSessionPermission_UnreadableDialogsListNoCard(t *testing.T) {
 	}{
 		"unreadable permission": {"permission prompt", []string{"something no one can read"}},
 		"slash picker":          {"dialog open", []string{"Select model", "❯ 1. Default", "  2. Opus", "Esc to cancel"}},
-		"startup dialog": {"dialog open", []string{
-			"Quick safety check: Is this a project you created or one you trust?", "",
-			"❯ No, exit", "  Yes, I trust this folder",
-		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

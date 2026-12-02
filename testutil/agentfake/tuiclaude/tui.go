@@ -155,6 +155,11 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 			return 0, ev.Err
 		case ev.Resized:
 			t.draw()
+		case ev.EscTimeout:
+			// A lone Esc at the trust dialog exits.
+			if t.opts.trust && len(t.arrow) == 1 {
+				return 1, nil
+			}
 		case ev.Control != nil:
 			if ev.Control.Action == ActionExit {
 				return ev.Control.Code, t.exit(ev.Control.Code)
@@ -265,6 +270,10 @@ func (t *tui) trustKey(key byte) (bool, error) {
 		return false, nil
 	}
 	if key == EscKey || len(t.arrow) > 0 {
+		if len(t.arrow) == 0 {
+			redraws := t.redraws
+			time.AfterFunc(60*time.Millisecond, func() { redraws <- TuiEvent{EscTimeout: true} })
+		}
 		t.arrow = append(t.arrow, key)
 		if len(t.arrow) == len("\x1b[B") {
 			if s := string(t.arrow); s == "\x1b[A" || s == "\x1b[B" {

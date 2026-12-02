@@ -20,7 +20,7 @@ import (
 // question from a picker.
 func (c *Chat) claudeFallbackCards(dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	if m.Status.State == wire.SessionBlocked && m.Status.Kind == "dialog" {
-		return addDirCards(c.log, dir, m, snap)
+		return startupDialogCards(c.log, dir, m, snap)
 	}
 	if !blockedOnQuestion(m) {
 		return nil
@@ -108,24 +108,26 @@ func reviewBody(items []claudeui.AskReviewItem) string {
 	return strings.Join(lines, "\n")
 }
 
-// addDirCards is the card of the "Adding a new directory" dialog a launch is
-// stuck on, when its screen parses. gx also answers the dialog itself; the
-// card is for when that fails.
-func addDirCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []wire.QuestionCard {
+// startupDialogCards is the card of the directory dialog a launch is stuck on,
+// "Adding a new directory" or trust, when its screen parses. gx also answers
+// these itself where it may; the card is for where it does not or fails.
+func startupDialogCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []wire.QuestionCard {
 	conn, err := holder.DialHolder(dir)
 	if err != nil {
 		return nil
 	}
 	rows, _, err := conn.Screen(0)
 	if err != nil {
-		log.Warn("read screen for add-dir card", "session", m.ID, "err", err)
+		log.Warn("read screen for startup dialog card", "session", m.ID, "err", err)
 		return nil
 	}
-	d, ok := claudeui.ParseAddDirDialog(rows)
-	if !ok {
-		return nil
+	if d, ok := claudeui.ParseAddDirDialog(rows); ok {
+		return AddDirCard(d, personTurns(snap.Msgs))
 	}
-	return AddDirCard(d, personTurns(snap.Msgs))
+	if d, ok := claudeui.ParseTrustDialog(rows); ok {
+		return TrustCard(d, personTurns(snap.Msgs))
+	}
+	return nil
 }
 
 // AddDirCard is the add-directory dialog as a claude-dialog card.

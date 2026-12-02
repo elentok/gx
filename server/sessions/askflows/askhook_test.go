@@ -85,7 +85,10 @@ func startAskFixtureAs(t *testing.T, create wire.CreateSessionRequest, link *wir
 		t.Fatal(err)
 	}
 	bin, home := t.TempDir(), t.TempDir()
-	script := "#!/bin/sh\nexport " + agentfake.TUIEnv + "=1\nexec '" + os.Args[0] + "' \"$@\"\n"
+	// A test that writes require-trust asks the trust dialog of later launches.
+	script := "#!/bin/sh\nexport " + agentfake.TUIEnv + "=1\n" +
+		"[ -f '" + filepath.Join(home, "require-trust") + "' ] && export " + agentfake.TUITrustEnv + "=1 " + agentfake.TUITrustDropKeyEnv + "=1\n" +
+		"exec '" + os.Args[0] + "' \"$@\"\n"
 	if err := os.WriteFile(filepath.Join(bin, "claude"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
