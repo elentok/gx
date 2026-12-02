@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/index"
 	"github.com/elentok/gx/server/queue"
@@ -91,6 +92,36 @@ func statsStore(t *testing.T, setup func(store string)) (get func(query string) 
 			t.Fatalf("body %q: %v", body, err)
 		}
 		return s
+	}
+}
+
+func TestStats_ATicketChangedBetweenRequestsChangesTheSecondPayload(t *testing.T) {
+	t.Parallel()
+	var ticket string
+	get := statsStore(t, func(store string) {
+		ticket = filepath.Join(store, "proj", "loop", "issues", "01-a.md")
+		rigs.WriteProjectEpic(t, store, "proj", "loop", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "done", "done_at: "+statsStamp(1)+"\n", "A"),
+		})
+	})
+	first := get("?range=30")
+	if n := statsAt(t, first, first.Throughput.TicketsMerged, 1); n != 1 {
+		t.Fatalf("tickets merged on day 1 = %d, want 1", n)
+	}
+
+	moved := rigs.IssueMD("01", "done", "done_at: "+statsStamp(2)+"\n", "A")
+	if err := fsutil.WriteFileAtomic(ticket, []byte(moved)); err != nil {
+		t.Fatal(err)
+	}
+	// Parallel requests share the one cache.
+	for i := range 4 {
+		t.Run("request"+strconv.Itoa(i), func(t *testing.T) {
+			t.Parallel()
+			second := get("?range=30")
+			if d1, d2 := statsAt(t, second, second.Throughput.TicketsMerged, 1), statsAt(t, second, second.Throughput.TicketsMerged, 2); d1 != 0 || d2 != 1 {
+				t.Errorf("tickets merged on days 1 and 2 = %d, %d, want 0, 1", d1, d2)
+			}
+		})
 	}
 }
 

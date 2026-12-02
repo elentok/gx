@@ -15,8 +15,8 @@ export type { Stats }
 export const RANGES = [StatsRangeWeek, StatsRangeMonth, StatsRangeQuarter]
 export const DEFAULT_RANGE = StatsDefaultRange
 
-// Stats move slowly, so a burst of events waits longer than on the Epics page.
-export const STATS_REFETCH_DEBOUNCE_MS = 2000
+// Stats move slowly, and each read walks the whole store: events refetch at most this often, visible tab only.
+export const STATS_REFETCH_INTERVAL_MS = 5 * 60 * 1000
 
 export interface StatsQuery {
   range: number
@@ -65,7 +65,7 @@ export function useStats(
     conn,
     {
       id: `${range}:${project}:${includeDev}`,
-      debounceMs: STATS_REFETCH_DEBOUNCE_MS,
+      minRefetchIntervalMs: STATS_REFETCH_INTERVAL_MS,
     },
   )
   // useFetched never shows another id's data, so a filter change reads as

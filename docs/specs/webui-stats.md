@@ -70,8 +70,9 @@ The Stats page
     that I can tell missing data from a real zero.
 16. As the person running gx, I want a zero day drawn as an empty slot on the baseline, so that a
     quiet day looks quiet.
-17. As the person running gx, I want the page to refresh when the server reports changes, so that I
-    need no manual reload.
+17. As the person running gx, I want the open page to refresh when the server reports changes, at
+    most every 5 minutes and not in a hidden tab, so that I need no manual reload and the server
+    stays idle.
 
 Throughput
 
@@ -248,9 +249,11 @@ Data and migration
   keyed on modification time. There is no precomputed daily table. Target: the page loads in under
   1 second on a store with 10 times today's ~2,600 ticket files.
 - Days use the server's local time zone. The range ends with today, which is a partial day.
-- The page refetches on server events, debounced like the Epics page. The debounce interval is the
-  implementer's choice, and it may be longer than the Epics page's 500 ms because one stats fetch can
-  take close to a second. Loading, error and offline states follow the Epics page.
+- The page refetches on server events and reconnects, at most once every 5 minutes, and not while the
+  tab is hidden. Returning to the tab refetches under the same limit. The first load, a filter change
+  and a manual retry fetch at once. The server loads each epic once and reuses it until its folder,
+  its `issues` folder or its `ticket.md` changes, so a request re-reads only what changed. Loading,
+  error and offline states follow the Epics page.
 
 **Layout** (from the approved prototype, branch `prototype/webui-stats-layout`, commit `f49cea56`,
 never merged)
@@ -518,7 +521,7 @@ These rules apply to old days only. The token ledger feeds live and rebuilt days
   target. Whether it runs in CI is the implementer's choice.
 - Web: Vitest renders the Stats page with a canned stats fetch, through the router like the epic page
   tests. Covers the three sections, each card's headline rules, hatched "no data" bars, "partial", the
-  tooltip, URL filters, the tab order, and a debounced refetch on a server event. The epic page tests
+  tooltip, URL filters, the tab order, and a refetch on a server event under the 5 minute limit. The epic page tests
   cover the Stats section rows for a merged loop epic, an unmerged one, a Design with and without a
   stamp, and the Codex rule for cost. Prior art: the epic page, Epics page and routes tests.
 

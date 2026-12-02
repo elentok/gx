@@ -44,10 +44,14 @@ type Deps struct {
 }
 
 // Stats serves the stats payload.
-type Stats struct{ Deps }
+type Stats struct {
+	Deps
+	// epics keeps each epic loaded until it changes; buildStats only reads them.
+	epics *ticketmigrate.StoreCache
+}
 
 // New builds the stats read model.
-func New(d Deps) *Stats { return &Stats{Deps: d} }
+func New(d Deps) *Stats { return &Stats{Deps: d, epics: ticketmigrate.NewStoreCache()} }
 
 var statsRanges = []int{wire.StatsRangeWeek, wire.StatsRangeMonth, wire.StatsRangeQuarter}
 
@@ -70,7 +74,7 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	project := r.URL.Query().Get("project")
-	all, err := ticketmigrate.LoadStoreEpics(s.TicketStore)
+	all, err := s.epics.Load(s.TicketStore)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return

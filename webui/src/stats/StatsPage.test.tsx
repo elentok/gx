@@ -5,7 +5,7 @@ import { ConnectionContext, type Connection, type ConnectionState } from "../con
 import type { EpicList, StatsFriction } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
-import { STATS_REFETCH_DEBOUNCE_MS, type FetchStats, type Stats } from "./stats"
+import type { FetchStats, Stats } from "./stats"
 
 afterEach(() => {
   cleanup()
@@ -734,7 +734,7 @@ test("repaints from the page cache before the fetch lands", async () => {
   expect(screen.getByText("Tickets merged")).toBeTruthy()
 })
 
-test("a server event triggers one debounced refetch", async () => {
+test("server events trigger one refetch, once the 5 minute limit has passed", async () => {
   vi.useFakeTimers()
   const { conn, emit } = eventConn()
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
@@ -746,7 +746,7 @@ test("a server event triggers one debounced refetch", async () => {
     emit()
   })
   await act(async () => {
-    vi.advanceTimersByTime(STATS_REFETCH_DEBOUNCE_MS - 1)
+    vi.advanceTimersByTime(5 * 60 * 1000 - 1)
   })
   expect(fetchStats).toHaveBeenCalledTimes(before)
   await act(async () => {

@@ -1,5 +1,6 @@
 import { act, renderHook, waitFor } from "@testing-library/react"
-import { beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import type { Connection } from "./connection"
 import { deferred } from "./restart/restart.testutil"
 import { markReady } from "./routeSpans"
 import { ROUTE_NAMES } from "./routeNames"
@@ -324,6 +325,102 @@ test("disabling or unmounting releases the retry promise", async () => {
   const late = track(retry)
   await act(async () => {})
   expect([open.done, late.done]).toEqual([true, true])
+})
+
+function eventConn() {
+  const listeners = new Set<() => void>()
+  const conn = {
+    getState: () => ({ connected: true }),
+    subscribe: () => () => {},
+    onEvent: (l: () => void) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+  } as unknown as Connection
+  return {
+    conn,
+    emit: () =>
+      act(() => {
+        for (const l of listeners) l()
+      }),
+  }
+}
+
+function setVisibility(state: "visible" | "hidden") {
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue(state)
+}
+
+const LIMIT = 60_000
+
+async function limited(
+  options: { minRefetchIntervalMs?: number } = { minRefetchIntervalMs: LIMIT },
+) {
+  vi.useFakeTimers()
+  const fetcher = vi.fn().mockResolvedValue("one")
+  const { conn, emit } = eventConn()
+  const hook = renderHook(
+    ({ id }) => useFetched("lim", fetcher, conn, { id, debounceMs: 10, ...options }),
+    { initialProps: { id: "a" } },
+  )
+  await act(async () => {})
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  return { fetcher, emit, hook }
+}
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
+
+test("event refetches wait for the interval and a later event does not push them back", async () => {
+  const { fetcher, emit } = await limited()
+  emit()
+  await act(async () => vi.advanceTimersByTime(30_000))
+  emit()
+  await act(async () => vi.advanceTimersByTime(LIMIT - 30_000 - 1))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  await act(async () => vi.advanceTimersByTime(1))
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  emit()
+  await act(async () => vi.advanceTimersByTime(LIMIT - 1))
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  await act(async () => vi.advanceTimersByTime(1))
+  expect(fetcher).toHaveBeenCalledTimes(3)
+})
+
+test("a hidden document starts no event refetch", async () => {
+  const { fetcher, emit } = await limited()
+  setVisibility("hidden")
+  emit()
+  await act(async () => vi.advanceTimersByTime(LIMIT * 2))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+test("a refetch due while the document is hidden is dropped", async () => {
+  const { fetcher, emit } = await limited()
+  emit()
+  setVisibility("hidden")
+  await act(async () => vi.advanceTimersByTime(LIMIT * 2))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+})
+
+test("an id change and retry fetch at once under the limit", async () => {
+  const { fetcher, hook } = await limited()
+  hook.rerender({ id: "b" })
+  await act(async () => {})
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  await act(async () => {
+    void hook.result.current.retry()
+  })
+  expect(fetcher).toHaveBeenCalledTimes(3)
+})
+
+test("without the interval option an event refetches after the debounce, hidden or not", async () => {
+  const { fetcher, emit } = await limited({})
+  setVisibility("hidden")
+  emit()
+  await act(async () => vi.advanceTimersByTime(10))
+  expect(fetcher).toHaveBeenCalledTimes(2)
 })
 
 test("without refetchOnFocus a focus event does not refetch", async () => {

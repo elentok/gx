@@ -20,6 +20,8 @@ export interface FetchedState<T> {
 export interface FetchedOptions {
   id?: string
   debounceMs?: number
+  /** Event refetches run at most this often, and not in a hidden tab. Fetches on mount, `id` change and `retry` are not limited. */
+  minRefetchIntervalMs?: number
   refetchOnFocus?: boolean
   enabled?: boolean
 }
@@ -34,7 +36,13 @@ export function useFetched<T>(
   key: string,
   fetcher: () => Promise<T>,
   conn?: Connection,
-  { id = "", debounceMs, refetchOnFocus = false, enabled = true }: FetchedOptions = {},
+  {
+    id = "",
+    debounceMs,
+    minRefetchIntervalMs,
+    refetchOnFocus = false,
+    enabled = true,
+  }: FetchedOptions = {},
 ): FetchedState<T> {
   const latest = useLatest(fetcher)
   const [loaded, setLoaded] = useState<{ id: string; data: T } | null>(null)
@@ -93,7 +101,7 @@ export function useFetched<T>(
     setAttempt((n) => n + 1)
     return new Promise<void>((resolve) => waiters.current.push(resolve))
   }, [])
-  useRefetchOnEvents(conn, retry, debounceMs)
+  useRefetchOnEvents(conn, retry, debounceMs, minRefetchIntervalMs)
   // For state the server does not announce, such as files edited outside the app.
   useEffect(() => {
     if (!refetchOnFocus) return
