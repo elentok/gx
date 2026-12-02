@@ -21,7 +21,9 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/draftseed"
+	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/testutil/gxfixture/websignin"
 )
@@ -303,7 +305,7 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 	if err := sessionsOf(f).seedSessions(sc); err != nil {
 		return s, err
 	}
-	if sc.QueueAfterSessions {
+	if sc.QueueAfterSessions && sc.ClaudeLoginBlock == nil {
 		if err := f.queueAll(ctx, sc); err != nil {
 			return s, err
 		}
@@ -313,6 +315,14 @@ func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s se
 	}
 	if err := f.seedDesigns(ctx, sc); err != nil {
 		return s, err
+	}
+	if b := sc.ClaudeLoginBlock; b != nil {
+		if err := fixturectl.BlockClaudeLogin(ctx, server.SocketPath(f.stateD), *spec.ClaudeLoginOutput(f.root), *b); err != nil {
+			return s, err
+		}
+		if err := f.queueAll(ctx, sc); err != nil {
+			return s, err
+		}
 	}
 	if sc.TokenPoll {
 		if s.transcripts, err = f.liveTranscripts(ctx); err != nil {

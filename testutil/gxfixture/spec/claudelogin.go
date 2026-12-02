@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
+	wire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/tickets"
@@ -13,7 +14,16 @@ import (
 
 // ClaudeLoginShapes are the --shape names of the claude-login scenario; the
 // first is the default.
-var ClaudeLoginShapes = []string{"ok"}
+var ClaudeLoginShapes = []string{"ok", "logged-out", "locked", "ending", "no-subscription"}
+
+// ClaudeLoginBlock blocks the login of a started server before anything is
+// queued: a server that starts blocked could not seed the Claude sessions.
+type ClaudeLoginBlock struct {
+	// Actions are `gxfixture claude` (action, value) pairs that change the fake login.
+	Actions [][2]string
+	// State is what the snapshot must show before the queue starts.
+	State wire.ClaudeLoginState
+}
 
 const claudeLoginDir = "claude-login"
 
@@ -21,19 +31,33 @@ const claudeLoginDir = "claude-login"
 // and Codex work for the login strip and the queue hold to act on, over a fake
 // login that `gxfixture claude` changes.
 func ClaudeLoginScenario(shape string) (Scenario, bool) {
-	if shape != "ok" {
-		return Scenario{}, false
-	}
 	const design = project + ":login-design"
 	expires := time.Now().AddDate(0, 0, 30)
 	// The same account claudefake.New starts with.
-	state, _ := json.Marshal(claudefake.State{
+	login := claudefake.State{
 		LoggedIn: true, AuthMethod: "claude.ai", LoginExpiresAt: &expires,
 		Email: "dev@example.com", SubscriptionType: "max", API: claudefake.APIOK,
-	})
+	}
+	var block *ClaudeLoginBlock
+	switch shape {
+	case "ok":
+	case "logged-out":
+		// A logged-out status alone is not enough: a test request must fail too.
+		block = &ClaudeLoginBlock{[][2]string{{"login", "logged-out"}, {"api", claudefake.APILoggedOut}}, wire.ClaudeLoginStateLoggedOut}
+	case "locked":
+		block = &ClaudeLoginBlock{[][2]string{{"keychain", "locked"}}, wire.ClaudeLoginStateKeychainLocked}
+	case "ending":
+		expires = time.Now().Add(10*24*time.Hour - time.Minute)
+	case "no-subscription":
+		login.AuthMethod = "api_key"
+	default:
+		return Scenario{}, false
+	}
+	state, _ := json.Marshal(login)
 	two := []ticket{{"01", "running", servertest.TicketOpts{}}, {"02", "queued", servertest.TicketOpts{}}}
 	return Scenario{
-		ClaudeLogin: true,
+		ClaudeLogin:      true,
+		ClaudeLoginBlock: block,
 		Epics: []epic{
 			{project, "login-epic", two},
 			{project, "codex-epic", two},
