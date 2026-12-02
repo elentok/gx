@@ -13,7 +13,7 @@ export function keptLabel(address: string): string {
   const slash = path.lastIndexOf("/")
   const epic = path.slice(0, slash)
   const id = path.slice(slash + 1)
-  return epic === "follow-ups" ? `follow-up ${id}` : path
+  return epic === "follow-ups" || epic === "follow-ups-archived" ? `follow-up ${id}` : path
 }
 
 /** Every ticket the server says a Duplicate close can keep, as rows. The server owns the set. */

@@ -32,4 +32,5 @@ test("search narrows by title or label, and one row can be picked", () => {
 test("no reply gives no rows", () => {
   expect(keptRows(null)).toEqual([])
   expect(keptLabel("gx:follow-ups/7")).toBe("follow-up 7")
+  expect(keptLabel("gx:follow-ups-archived/7")).toBe("follow-up 7")
 })
