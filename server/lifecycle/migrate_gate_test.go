@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/elentok/gx/server/servertest/rigs"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,7 +14,51 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/tickets/readyepic"
 )
+
+// A Ready epic's add takes its allocation lock, and two adds to one plain epic
+// must not wait on each other: all must show while the migration is held.
+func TestMigrate_QueueAddsShowWhileHeld(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
+	servertest.WriteTicket(t, store, "proj", "epic-a", "02", "second", "01")
+	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
+	_, unlock, err := readyepic.OpenEpic(t.TempDir(), filepath.Join(store, "proj"), "proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	opt, entered, release := servertest.HeldMigration(t)
+	h := servertest.StartWithStore(t, store, opt)
+	<-entered
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	addrs := []string{"proj:ready-follow-ups", "proj:epic-a/01", "proj:epic-a/02"}
+	added := make(chan error, len(addrs))
+	for _, addr := range addrs {
+		go func() {
+			res, err := h.Client.Queue.Add(ctx, addr, "")
+			if err == nil && res.Refused {
+				err = errors.New("refused: " + res.Message)
+			}
+			added <- err
+		}()
+	}
+	waitFor(t, func() bool {
+		got := rigs.QueueAddresses(t, h)
+		return !slices.ContainsFunc(addrs, func(a string) bool { return !slices.Contains(got, a) })
+	})
+
+	release()
+	for range addrs {
+		if err := <-added; err != nil {
+			t.Errorf("manual queue add: %v", err)
+		}
+	}
+}
 
 // Seam 1 and 2: while migrating, a queued ready ticket is not claimed and a
 // pending recovery does not start, yet reads and a queue add still work; after

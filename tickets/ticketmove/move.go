@@ -25,6 +25,18 @@ func MoveRefusal(code, format string, args ...any) error {
 // LockEpics locks every epic in path order, so two moves in opposite
 // directions can't each hold one lock and wait on the other.
 func LockEpics(paths ...string) (unlock func(), err error) {
+	return lockInPathOrder(LockEpic, paths)
+}
+
+// LockEpicAllocations is LockEpics without the project's migration lock, for a
+// caller that must not wait out a migration before it writes. A later write
+// under that lock inverts LockEpic's order, which is safe only because no
+// migration step takes an allocation lock.
+func LockEpicAllocations(paths ...string) (unlock func(), err error) {
+	return lockInPathOrder(lockEpicFile, paths)
+}
+
+func lockInPathOrder(lock func(string) (func(), error), paths []string) (unlock func(), err error) {
 	sorted := slices.Sorted(slices.Values(paths))
 	var unlocks []func()
 	release := func() {
@@ -33,7 +45,7 @@ func LockEpics(paths ...string) (unlock func(), err error) {
 		}
 	}
 	for _, p := range sorted {
-		u, err := LockEpic(p)
+		u, err := lock(p)
 		if err != nil {
 			release()
 			return nil, err

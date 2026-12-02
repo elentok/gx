@@ -404,9 +404,10 @@ func (t queueTarget) epicOf() (string, bool) {
 	return a.Epic, true
 }
 
-// lockEpicsOf takes the allocation lock of each target's epic (those whose
-// directory exists), so a ready-ticket publish and a queue write never both
-// win. The caller holds it across the write and the stamp.
+// lockEpicsOf takes the allocation lock of each target's Ready epic, so a
+// ready-ticket publish and a queue write never both win. The caller holds it
+// across the write and the stamp. Other epics are not locked: a held migration
+// keeps the stamp waiting, and a second add must not time out behind the first.
 func (q *Queue) lockEpicsOf(targets ...queueTarget) (func(), error) {
 	var paths []string
 	for _, t := range targets {
@@ -419,12 +420,12 @@ func (q *Queue) lockEpicsOf(targets ...queueTarget) (func(), error) {
 			continue
 		}
 		path := filepath.Join(dir, epic)
-		if info, err := os.Stat(path); err != nil || !info.IsDir() || slices.Contains(paths, path) {
+		if !tickets.LoadEpicTicketMD(path).ReadyFollowUps || slices.Contains(paths, path) {
 			continue
 		}
 		paths = append(paths, path)
 	}
-	return ticketmove.LockEpics(paths...)
+	return ticketmove.LockEpicAllocations(paths...)
 }
 
 // stampQueuedAt records the epic's first enqueue. StampEpicFields never
