@@ -21,6 +21,12 @@ func judgeConfig(root string, cfg *judgeplay.Config) *judgeplay.Config {
 		s.Record = strings.ReplaceAll(s.Record, spec.RootToken, root)
 		out.Scripts[addr] = s
 	}
+	if cfg.Text != nil {
+		text := *cfg.Text
+		text.RecordDir = strings.ReplaceAll(text.RecordDir, spec.RootToken, root)
+		text.HookFile = strings.ReplaceAll(text.HookFile, spec.RootToken, root)
+		out.Text = &text
+	}
 	return &out
 }
 

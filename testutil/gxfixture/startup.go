@@ -223,6 +223,11 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 			return err
 		}
 	}
+	if sc.Judge != nil && sc.Judge.Text != nil {
+		// Text-driven judges run for real, so follow-ups of this store start one.
+		// Before setupMigrate, whose server script copies f.env.
+		f.env = slices.DeleteFunc(f.env, func(kv string) bool { return kv == "GX_NO_JUDGING=1" })
+	}
 	if sc.Migrate {
 		if err := f.setupMigrate(sc.MigrateHold); err != nil {
 			return err
@@ -292,6 +297,9 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	}
 	if sc.Migrate {
 		res.MigrateDir = f.migrateDir()
+	}
+	if sc.Judge != nil && sc.Judge.Text != nil {
+		res.JudgeHook = judgeConfig(f.root, sc.Judge).Text.HookFile
 	}
 	if sc.DevBuild {
 		res.DevBuildDir = devbuildseed.Dir(f.root)

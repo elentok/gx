@@ -124,7 +124,7 @@ func (f *fixture) seed(sc scenario) error {
 				return "", err
 			}
 		}
-		if sc.Chat {
+		if sc.Chat || (sc.Judge != nil && sc.Judge.Text != nil) {
 			return dir, os.WriteFile(filepath.Join(dir, agentfake.WorkerConfigFile), cfg, 0o644)
 		}
 		return dir, nil

@@ -85,6 +85,8 @@ interface FixtureOutput {
   restart_dir?: string
   /** Only the migrate scenarios have the migration control files and the bare-server script. */
   migrate_dir?: string
+  /** Only the `judge` scenario's `run` shape has the file of hooked judges. */
+  judge_hook?: string
   /** Only the `dev-build` scenario has the fake `make` and `go` and their control files. */
   dev_build_dir?: string
   /** The `dev-mode` scenario's fake pnpm control file. */

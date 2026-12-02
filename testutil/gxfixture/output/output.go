@@ -69,6 +69,8 @@ type Output struct {
 	RestartDir string `json:"restart_dir,omitempty"`
 	// MigrateDir holds the migrate scenarios' control files and server script (see migrate.go); empty elsewhere.
 	MigrateDir string `json:"migrate_dir,omitempty"`
+	// JudgeHook is the file of hooked judges (`<address> fail|hold|refuse` lines) of the judge scenario's run shape; empty elsewhere.
+	JudgeHook string `json:"judge_hook,omitempty"`
 	// LogFile is the server's combined stdout and stderr, which carries the cleanup
 	// command's output tail ("disk cleanup command failed") and every server warning.
 	LogFile string `json:"log_file"`
@@ -211,6 +213,9 @@ func (o Output) ShellEnv() string {
 	}
 	if o.MigrateDir != "" {
 		export("GXF_MIGRATE_DIR", o.MigrateDir)
+	}
+	if o.JudgeHook != "" {
+		export("GXF_JUDGE_HOOK", o.JudgeHook)
 	}
 	if o.LogFile != "" {
 		export("GXF_LOG_FILE", o.LogFile)

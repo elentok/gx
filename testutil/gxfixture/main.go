@@ -14,7 +14,7 @@
 // --shape <menu|few-days|stale|past-reset|stats> picks the seeded limit history of the limit-burn scenario (default menu).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).
 // --shape <full|empty> picks the one-offs of the one-offs-page scenario (default full).
-// --shape <board|empty|queued> picks the Follow-ups page of the judge scenario: eight open follow-ups and five results, none, or the Ready epic queued behind two running judges (default board).
+// --shape <board|empty|queued|run> picks the Follow-ups page of the judge scenario: eight open follow-ups and five results, none, the Ready epic queued behind two running judges, or real text-driven judges over the demo, side and notes projects (default board).
 // --shape <merged|running|unstamped|empty|missing-sha|pr|backfill> picks the Epic ranges and branches of the epic-diff scenario (default merged).
 // --shape <two-blockers|blocker-not-queued|blocker-paused|picker-open|cycle-refusal|release> picks the Waiting epics and blockers of the epic-waiting scenario (default two-blockers).
 // --shape <claude|single-task|subagent-with-inner-task|many|timed-out-shell|growing-output> picks the background tasks of the bg-progress scenario (default claude).
