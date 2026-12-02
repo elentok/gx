@@ -7,13 +7,17 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/apiclient"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/tickets"
 )
 
@@ -31,6 +35,26 @@ func TestServerCleanupWrite_JSONPrintsAndARefusalExitsNonZero(t *testing.T) {
 	err := runServerCleanupWrite(context.Background(), h.Client, &out, call, ops.CleanupWriteRequest{Project: "proj", Branch: "nope"}, true)
 	if err == nil || !strings.Contains(out.String(), ops.ReasonCleanupUnknown) {
 		t.Errorf("err = %v, out = %s", err, out.String())
+	}
+}
+
+func TestClaudeStartRefusal_CleanupAgentPrintsTheTitle(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	// A done epic that has not landed on trunk is work for the cleanup agent.
+	servertest.WriteCompleteEpic(t, store, "pending")
+	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut })
+	f := rigs.StartDesignsIn(t, store, servertest.WithClaudeLogin(fake), servertest.WithDefaultHarness("claude"))
+	servertest.WaitState(t, 10*time.Second, "claude logged out", func() (bool, string) {
+		s := f.H.Server.ClaudeLogin().Status()
+		return s.Known && s.State == claudeauth.StateLoggedOut, string(s.State)
+	})
+
+	_, err := runServer(t, f.H, "cleanup-agent", "--project", "proj")
+	want := "refused (" + loginwire.ReasonClaudeLoggedOut + "): Claude is logged out"
+	if err == nil || err.Error() != want {
+		t.Errorf("err = %v, want %q", err, want)
 	}
 }
 

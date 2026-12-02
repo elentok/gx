@@ -505,6 +505,9 @@ func New(cfg Config) (*Server, error) {
 	s.cleanup = cleanup.New(cleanup.Deps{TicketStore: cfg.TicketStore, Env: cfg.Env, Events: events,
 		Sessions:     func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() },
 		SubmitOneOff: s.oneOffs.Submit,
+		StartRefusal: func(project string) (wire.SessionResult, bool) {
+			return s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(project))
+		},
 		ArchiveEpic: func(project, epic string, yes bool) (ops.CleanupWriteResult, error) {
 			return s.archive.Cleanup(project, epic, yes)
 		},

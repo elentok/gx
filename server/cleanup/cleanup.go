@@ -40,6 +40,10 @@ type Deps struct {
 	RetroBlock func(project, epic string) (address, message string, err error)
 	// SubmitOneOff starts a one-off agent ticket.
 	SubmitOneOff func(wire.OneOffRequest) (wire.OneOffResult, error)
+	// StartRefusal is the refusal of a new interactive session in project.
+	// SubmitOneOff queues work the Claude login does not refuse, but the
+	// cleanup agent is a person's press that expects an agent now.
+	StartRefusal func(project string) (wire.SessionResult, bool)
 }
 
 // Cleanup is the cleanup read route's state: the size cache.

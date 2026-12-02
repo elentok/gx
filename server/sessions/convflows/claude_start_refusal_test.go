@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
+	"github.com/elentok/gx/tickets"
 )
 
 func TestClaudeStartRefusal(t *testing.T) {
@@ -103,6 +104,77 @@ func TestClaudeStartRefusal(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestClaudeStartRefusal_CleanupAgent(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		harness string
+		block   func(*claudefake.State)
+		state   claudeauth.State
+		reason  string
+		message string
+	}{
+		{"logged out", "claude", logOutClaude, claudeauth.StateLoggedOut, loginwire.ReasonClaudeLoggedOut, "Claude is logged out"},
+		{"keychain locked", "claude", lockKeychain, claudeauth.StateLocked, loginwire.ReasonClaudeKeychainLocked, "The keychain on the gx Mac is locked"},
+		{"codex project", "codex", logOutClaude, claudeauth.StateLoggedOut, "", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			store := t.TempDir()
+			servertest.WriteTicket(t, store, "proj", "open-epic", "01", "first", "")
+			fake := claudefake.New(t)
+			fake.Update(c.block)
+			f := rigs.StartDesignsIn(t, store, servertest.WithClaudeLogin(fake), servertest.WithDefaultHarness(c.harness))
+			addIdleBranch(t, f.Repo, "unresolved")
+			waitClaudeLogin(t, f.H, c.state)
+			// Only the queued ticket matters; a dispatched one slows the shutdown.
+			if _, err := f.H.Client.Queue.Pause(f.Ctx); err != nil {
+				t.Fatal(err)
+			}
+
+			res, err := f.H.Client.Reads.StartCleanupAgent(f.Ctx, ops.CleanupWriteRequest{Project: "proj"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			written, err := filepath.Glob(filepath.Join(store, "proj", tickets.OneOffsEpic, "*"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.reason == "" {
+				if res.Refused || res.Address == "" || len(written) == 0 {
+					t.Errorf("cleanup agent = %+v, written %v, want a queued ticket", res, written)
+				}
+				return
+			}
+			if !res.Refused || res.Reason != c.reason || res.Message != c.message {
+				t.Errorf("cleanup agent = %+v, want refusal %s %q", res, c.reason, c.message)
+			}
+			if len(written) != 0 {
+				t.Errorf("one-off written: %v", written)
+			}
+		})
+	}
+}
+
+// addIdleBranch adds an old unmerged branch, which only the cleanup agent can
+// decide.
+func addIdleBranch(t *testing.T, repo, branch string) {
+	t.Helper()
+	old := time.Now().Add(-30 * 24 * time.Hour).Format(time.RFC3339)
+	git := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_DATE="+old, "GIT_COMMITTER_DATE="+old)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("switch", "-c", branch)
+	git("commit", "--allow-empty", "-m", branch)
+	git("switch", "-")
 }
 
 func logOutClaude(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut }

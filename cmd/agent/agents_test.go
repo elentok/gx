@@ -15,9 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
+	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/subagent"
+	"github.com/elentok/gx/testutil/claudefake"
 
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -364,6 +367,30 @@ func TestAgentsCreateCmd_Tier(t *testing.T) {
 	}
 	if strings.Contains(help.String(), "default claude") || !strings.Contains(help.String(), "Default harness") {
 		t.Errorf("help = %q, want --harness to name the Default harness", help.String())
+	}
+}
+
+func TestClaudeStartRefusal_AgentsCreateAndFixPrintTheTitle(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	servertest.WriteTicketWith(t, store, "proj", "loop", "01", "broken", servertest.TicketOpts{PauseReason: "merge-conflict"})
+	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.LoggedIn, s.API = false, claudefake.APILoggedOut })
+	f := rigs.StartDesignsIn(t, store, servertest.WithClaudeLogin(fake), servertest.WithDefaultHarness("claude"))
+	servertest.WaitState(t, 10*time.Second, "claude logged out", func() (bool, string) {
+		s := f.H.Server.ClaudeLogin().Status()
+		return s.Known && s.State == claudeauth.StateLoggedOut, string(s.State)
+	})
+	want := "refused (" + loginwire.ReasonClaudeLoggedOut + "): Claude is logged out"
+	for _, args := range [][]string{
+		{"agents", "create", "--project", "proj", "--dir", f.Repo, "--harness", "claude"},
+		{"agents", "fix", "proj:loop/01"},
+	} {
+		var out bytes.Buffer
+		err := execute(t, args, draftsCmdDeps(f, "", &out))
+		if err == nil || err.Error() != want {
+			t.Errorf("%v err = %v, want %q", args, err, want)
+		}
 	}
 }
 

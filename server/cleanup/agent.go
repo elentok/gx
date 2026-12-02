@@ -38,6 +38,9 @@ func (c *Cleanup) StartAgent(project string) (wire.OneOffResult, error) {
 	if len(branches) == 0 && len(epics) == 0 {
 		return wire.OneOffResult{Refused: true, Reason: ops.ReasonCleanupNothingForAgent, Message: "no branch or epic needs the cleanup agent"}, nil
 	}
+	if res, refused := c.d.StartRefusal(project); refused {
+		return wire.OneOffResult{Refused: true, Reason: res.Reason, Message: res.Message}, nil
+	}
 	return c.d.SubmitOneOff(wire.OneOffRequest{
 		Prompt:  agentPrompt(project, branches, epics),
 		Project: project,
