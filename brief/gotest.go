@@ -513,6 +513,15 @@ func TestNames(pattern string) []string {
 	return names
 }
 
+// FreshArgs adds -count=1 before any -args tail, unless the caller set -count.
+func (GoTest) FreshArgs(args []string) []string {
+	rest, tail := splitArgs(args)
+	if _, has := stripFlag(rest, true, "count"); has {
+		return args
+	}
+	return append(append([]string{"-count=1"}, rest...), tail...)
+}
+
 // withRunPattern replaces any -run of the caller with pattern.
 func withRunPattern(args []string, pattern string) []string {
 	rest, tail := splitArgs(args)

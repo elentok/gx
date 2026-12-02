@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -392,6 +393,77 @@ func TestBrief_RepeatRuns(t *testing.T) {
 	}
 	if !strings.HasPrefix(out, "2 runs: 0 passed, 2 failed") || !strings.HasSuffix(lastLine(out), ".log") {
 		t.Errorf("out:\n%s", out)
+	}
+}
+
+// countingModule is a module whose test appends a line to a file outside it,
+// and returns that file. Its source embeds the file path, so no older Go cache
+// entry can answer.
+func countingModule(t *testing.T) (dir, counter string) {
+	t.Helper()
+	dir = t.TempDir()
+	counter = filepath.Join(t.TempDir(), "runs")
+	testutil.WriteFile(t, dir, "go.mod", "module example.com/counting\n\ngo 1.21\n")
+	src := `package counting
+
+import (
+	"flag"
+	"os"
+	"testing"
+)
+
+var extra = flag.String("extra", "", "")
+
+func TestCount(t *testing.T) {
+	f, err := os.OpenFile(%q, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if _, err := f.WriteString("run " + *extra + "\n"); err != nil {
+		t.Fatal(err)
+	}
+}
+`
+	testutil.WriteFile(t, dir, "a_test.go", fmt.Sprintf(src, counter))
+	return dir, counter
+}
+
+func countLines(t *testing.T, path string) int {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Count(string(b), "\n")
+}
+
+func TestBrief_RepeatExecutesEveryRunDespiteTheGoTestCache(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"no count", []string{"go-test", "--repeat", "3", "."}, 3},
+		{"callers count kept", []string{"go-test", "--repeat", "3", "-count=2", "."}, 6},
+		{"args reach the test binary", []string{"go-test", "--repeat", "2", ".", "-args", "-extra=hi"}, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir, counter := countingModule(t)
+			out, code := runBriefCmd(t, dir, tc.args...)
+			if code != 0 {
+				t.Fatalf("exit = %d, out:\n%s", code, out)
+			}
+			if got := countLines(t, counter); got != tc.want {
+				t.Errorf("test ran %d times, want %d, out:\n%s", got, tc.want, out)
+			}
+			if tc.name == "args reach the test binary" {
+				b, _ := os.ReadFile(counter)
+				if !strings.Contains(string(b), "run hi") {
+					t.Errorf("-extra=hi did not reach the test binary: %q", b)
+				}
+			}
+		})
 	}
 }
 

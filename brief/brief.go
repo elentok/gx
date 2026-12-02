@@ -108,6 +108,12 @@ type ExitReader interface {
 	ExitFromOutcome(exit int, o Outcome) int
 }
 
+// FreshRunner is a Tool that can be told to skip its own result cache, so each
+// run of `--repeat` really executes.
+type FreshRunner interface {
+	FreshArgs(args []string) []string
+}
+
 // ReportReader is a Tool that times its tests from Invocation.ReportFile.
 type ReportReader interface {
 	ReadReport(path string) (durations map[string]int64, runs map[string]int)

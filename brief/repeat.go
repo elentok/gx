@@ -18,6 +18,9 @@ func Repeat(tool Tool, o Options, n, parallel int) (int, []Unit) {
 		exit    int
 		outcome Outcome
 	}
+	if f, ok := tool.(FreshRunner); ok {
+		o.Args = f.FreshArgs(o.Args)
+	}
 	results := make([]result, n)
 	sem := make(chan struct{}, max(parallel, 1))
 	var wg sync.WaitGroup
