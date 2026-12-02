@@ -43,7 +43,7 @@ func withoutCommandPrefixes(words []string) []string {
 }
 
 // simpleCommands splits command into its simple commands, each a list of words
-// that keep their quotes. It is not withoutQuotedText because the rm rule must
+// that keep their quotes. It is not cmdrules.WithoutQuotedText because the rm rule must
 // tell a single-quoted target from a double-quoted one.
 func simpleCommands(command string) [][]string {
 	var commands [][]string

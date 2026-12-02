@@ -73,6 +73,11 @@ have a `DefaultDeps`).
   (`FindTicket`, `ProjectRoot`, `ResolveEpicArg`, `TicketLabel`, `NewEpicScopedCmd`,
   `ResolveAddTarget`, `CompleteEpicNames`, `SplitProjectEpic`, `PingServer`, `PingLabels`)
 
+## `cmdrules/`
+
+- `cmdrules/`: shell command rules shared by the guard-bash hook and the claim lint (leaf, standard
+  library only)
+
 ## `brief/`
 
 - `brief/`: runs a developer tool and prints a short report (core of `gx brief`: tools, log, index, exit codes).

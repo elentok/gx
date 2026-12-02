@@ -42,7 +42,7 @@ func BundledCounts(body string, topDirs []string) (criteria, files int) {
 
 	seen := map[string]bool{}
 	for _, c := range ExtractClaims(body, topDirs) {
-		if c.Section != "Where to look" && c.Section != "Test seams" {
+		if c.InCommand || c.Section != "Where to look" && c.Section != "Test seams" {
 			continue
 		}
 		switch c.Kind {

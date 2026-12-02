@@ -96,7 +96,7 @@ func TouchedFiles(body string) []string {
 	var files []string
 	// No top directories: they only make claims of directories, which don't count.
 	for _, c := range ExtractClaims(body, nil) {
-		if c.Section != "Where to look" && c.Section != "Test seams" {
+		if c.InCommand || c.Section != "Where to look" && c.Section != "Test seams" {
 			continue
 		}
 		if strings.Contains(c.File, "/") && hasKnownExt(c.File) {

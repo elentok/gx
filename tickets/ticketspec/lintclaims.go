@@ -249,10 +249,14 @@ func claimProblems(c Claim, env LintEnv) []claimProblem {
 			return nil
 		}
 		if msg := testPatternProblem(c.Pattern, env.GoTests); msg != "" {
-			return []claimProblem{{c.Text + ": " + msg, created(c.Pattern)}}
+			// A creation word marks the test's name, which the pattern may anchor.
+			literal, name := created(c.Pattern), created(strings.TrimSuffix(strings.TrimPrefix(c.Pattern, "^"), "$"))
+			return []claimProblem{{c.Text + ": " + msg, func(s string) bool { return literal(s) || name(s) }}}
 		}
 	case ClaimFlow:
 		return flowProblems(c, env)
+	case ClaimBanned:
+		return []claimProblem{{c.Text + ": " + c.Reason, nil}}
 	case ClaimRawTest:
 		return []claimProblem{{c.Text + ": raw test command in a scoped run: write `gx brief go-test` or `gx brief -C webui vitest`", nil}}
 	}

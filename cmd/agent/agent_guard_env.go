@@ -5,6 +5,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/elentok/gx/cmdrules"
 )
 
 var (
@@ -22,7 +24,7 @@ var (
 func dumpsEnvironment(command string) bool {
 	// Comments go first: an apostrophe in one would pair with a later quote and
 	// hide the commands between them.
-	bare := withoutQuotedText(withoutComments(withoutHeredocBodies(command)))
+	bare := cmdrules.WithoutQuotedText(withoutComments(withoutHeredocBodies(command)))
 	bare = redirect.ReplaceAllString(strings.ReplaceAll(bare, "\\\n", " "), " ")
 	for _, simple := range commandEnd.Split(bare, -1) {
 		if isEnvironmentDump(withoutCommandPrefixes(strings.Fields(simple))) {

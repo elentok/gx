@@ -250,6 +250,10 @@ func TestLintClaims_SeamNotVerifiedWarns(t *testing.T) {
 
 func TestLintClaims_RawTestCommandInScopedRunRefuses(t *testing.T) {
 	f := newLintFixture(t)
+	// The packages must exist: a command's package arguments are checked too.
+	for _, pkg := range []string{"a", "wrapped", "before", "after-wrap", "tail", "once", "next-line", "config", "verify"} {
+		f.file(pkg+"/x.txt", "x\n")
+	}
 	f.ticket("01", "implement", "", "## Test seams\n\n"+
 		"Scoped run: `cd webui && npx vitest run src`.\n\n"+
 		"- scoped runs: `-run 'Test'`, `go test ./a`.\n\n"+
