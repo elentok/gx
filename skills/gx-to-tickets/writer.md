@@ -24,8 +24,6 @@ For each of your tickets:
 - A writer never edits slugs or `blocked_by`, windows or generated lines.
 - Report each missing or wrong plan fact (an edge, entry symbol, test file, mock state, a cost the
   window lacks) in your final answer. Also report any body submit still refuses, and why.
-- After each step, append a one-line progress note to `<manifest>.<writer>.log` next to the
-  manifest.
 
 ## Your shell calls
 

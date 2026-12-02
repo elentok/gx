@@ -94,9 +94,6 @@ func TestToTicketsDraftWriters(t *testing.T) {
 	for _, c := range []struct{ name, text, anchor string }{
 		{"SKILL.md", text, "4 or more"},
 		{"publishing.md", publishing, "gx tickets draft <project:epic> --plan"},
-		{"publishing.md", publishing, "one writer subagent per `writer` number"},
-		{"publishing.md", publishing, "the path of [writer.md](writer.md)"},
-		{"publishing.md", publishing, "gx agent model worker"},
 	} {
 		if got := strings.Count(c.text, c.anchor); got != 1 {
 			t.Errorf("gx-to-tickets/%s has %d copies of %q, want 1", c.name, got, c.anchor)
@@ -146,7 +143,7 @@ func TestToTicketsDryRunAndWriterLines(t *testing.T) {
 	if got := strings.Count(text[i:j], "--dry-run` first: trigger 3 needs its output"); got != 1 {
 		t.Errorf("step 2 has %d dry-run instructions, want 1", got)
 	}
-	for _, anchor := range []string{"description that starts with `writer N`", "`writer N finished`"} {
+	for _, anchor := range []string{"`writers started: writer 1: <tickets>, ...`", "`writer N finished`"} {
 		if got := strings.Count(text, anchor); got != 1 {
 			t.Errorf("gx-to-tickets/publishing.md has %d copies of %q, want 1", got, anchor)
 		}

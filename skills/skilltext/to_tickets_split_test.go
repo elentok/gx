@@ -15,6 +15,28 @@ func TestToTicketsFileSizes(t *testing.T) {
 	}
 }
 
+// gx matches writers to subagents by name, so the names are exact.
+func TestToTicketsWriterLaunch(t *testing.T) {
+	publishing := normalizeSpace(readFile(t, "gx-to-tickets/publishing.md"))
+	for _, anchor := range []string{
+		"one writer subagent per `writer` number",
+		"run them in waves",
+		"`gx agent model worker`",
+		"`description` starts with `writer N`",
+		"`task_name: writer_N`",
+		"`fork_turns: none`",
+		"the full path of [writer.md](writer.md)",
+		"the exact submit command, `gx tickets draft submit <project:epic> <slug>`",
+	} {
+		if got := strings.Count(publishing, anchor); got != 1 {
+			t.Errorf("gx-to-tickets/publishing.md has %d copies of %q, want 1", got, anchor)
+		}
+	}
+	if strings.Contains(readFile(t, "gx-to-tickets/writer.md"), ".log`") {
+		t.Error("gx-to-tickets/writer.md still asks for a writer log file")
+	}
+}
+
 // A ticket writer reads writer.md alone, so it is self-contained.
 func TestToTicketsWriterFile(t *testing.T) {
 	checkAnchors(t, "gx-to-tickets/writer.md",

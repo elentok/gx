@@ -142,7 +142,8 @@ the ticket title during `resolve-tickets`.
    - **Scope questions.** See "Scope answers" below.
    - **Tiers.** The charting session runs on the strongest tier. Its subagents follow the tier list,
      not the session: `gx agent model strongest` for the design reviews, `gx agent model worker`
-     for gx-to-spec, gx-to-tickets and gx-research. Research tickets spawned while charting also use
+     for gx-to-spec, gx-to-tickets and gx-research (gx-to-tickets runs inline, so there the tier is
+     for its ticket writers). Research tickets spawned while charting also use
      `gx agent model worker`. Pass the output's first word as `model` and its second word, if any, as
      `reasoning_effort` (see [Skill conventions](../gx-local-tracker.md#skill-conventions)).
    - **No map epic** (`gx tickets epics --maps` doesn't list it): a direct invocation. Text after the

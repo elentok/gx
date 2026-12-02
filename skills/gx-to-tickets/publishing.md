@@ -19,17 +19,26 @@ skeleton has two TODO parts: "What to build" and the acceptance criteria.
 **No `writer` in the plan**: follow [writer.md](writer.md) for every body, then hand in each one with
 `gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).
 
-**Writers in the plan**: start one writer subagent per `writer` number, all in one wave.
+**Writers in the plan**: start one writer subagent per `writer` number of the plan, as a subagent of
+the main session. Start all writers together. Where the harness limits parallel subagents, run them
+in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
-- Use the model from `gx agent model worker`, on Claude and Codex alike (see
-  [Skill conventions](../gx-local-tracker.md#skill-conventions)).
-- Give each writer the path of [writer.md](writer.md), its writer name (`writer N`), its tickets with
-  the scope of each, and the manifest path.
-- Give each Agent call a description that starts with `writer N`. Print a start line
-  `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends.
+- **Model**: pass the exact output of `gx agent model worker`, on Claude and Codex alike.
+- **Name**: gx matches writers to subagents by these names, so use them exactly.
+  - Claude: the Agent call's `description` starts with `writer N`.
+  - Codex: a normal subagent with no custom role or agent type, with `task_name: writer_N`. On a
+    tier override, use `fork_turns: none`.
+- **Prompt**, one per writer:
+  - the full path of [writer.md](writer.md): read it first, and no other gx-to-tickets file
+  - the exact submit command, `gx tickets draft submit <project:epic> <slug>`, with the epic address
+    filled in, and `--manifest <file>` when `draft` took it
+  - its ticket slugs and body file paths
+  - the spec path, and the plan facts those tickets need
 
-**After all writers finish**, fix the plan facts they report, then re-run `draft` once. A re-run
-keeps the writers' parts.
+Print `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends.
+
+**After all writers finish**, fix the plan facts they reported, then run `draft` once more. It keeps
+the writers' parts and checks every handed-in body again.
 
 ## 2. Quiz the user (only when a trigger fires)
 
