@@ -283,16 +283,17 @@ func RunEpicSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer, ge
 	if err := epicwrite.UpdateEpicFields(path, update); err != nil {
 		return fmt.Errorf("%s: %w", ticketref.TicketLabel(path), err)
 	}
-	ticketref.PingLabels(dial, ticketref.TicketLabel(path))
+	label := ticketref.TicketLabel(path)
+	ticketref.PingLabels(dial, label)
 
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`
 			Path    string   `json:"path"`
 			Updated []string `json:"updated"`
-		}{ticketref.TicketLabel(path), path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
+		}{label, path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
 	}
-	fmt.Fprintf(w, "%s: updated (%s)\n", ticketref.TicketLabel(path), strings.Join(changed, ", "))
+	fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(changed, ", "))
 	return nil
 }
 
@@ -529,15 +530,16 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	if err != nil {
 		return err
 	}
-	ticketref.PingLabels(dial, ticketref.TicketLabel(path))
+	label := ticketref.TicketLabel(path)
+	ticketref.PingLabels(dial, label)
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`
 			Path    string   `json:"path"`
 			Updated []string `json:"updated"`
-		}{ticketref.TicketLabel(path), path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
+		}{label, path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
 	}
-	fmt.Fprintf(w, "%s: updated (%s)\n", ticketref.TicketLabel(path), strings.Join(changed, ", "))
+	fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(changed, ", "))
 	if waivedNote != "" {
 		fmt.Fprintln(w, waivedNote)
 	}

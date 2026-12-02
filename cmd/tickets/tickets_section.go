@@ -60,6 +60,5 @@ func runTicketsSection(d Deps, path, heading, content string, opts sectionOption
 	if err != nil {
 		return err
 	}
-	ticketref.PingServer(d.Env, path)
-	return PrintTicketRef(path, jsonOut, w)
+	return PingAndPrintTicketRef(d.Env, path, jsonOut, w)
 }

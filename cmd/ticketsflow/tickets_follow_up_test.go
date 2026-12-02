@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/server/wire"
@@ -86,6 +87,32 @@ func TestExecute_TicketsFollowUpAdd_CategoryFlag(t *testing.T) {
 
 	if _, err = runIn(t, repo, "tickets", "follow-up", "add", "mine:follow-ups", "--category", "nope", "--body", followUpSections); err == nil {
 		t.Error("invalid --category was accepted")
+	}
+}
+
+func TestExecute_TicketsFollowUpAdd_PrintsAddressWhenPingMovesTheFile(t *testing.T) {
+	repo, project := setupShowProject(t)
+	var stdout bytes.Buffer
+	d := testDeps(t, &stdout, bytes.NewBuffer(nil), func() (string, error) { return repo, nil })
+	// The ping starts the judge, which can archive the new file at once.
+	d.NewClient = func() (*apiclient.Client, error) {
+		files, err := filepath.Glob(filepath.Join(project, "follow-ups", "issues", "*.md"))
+		if err != nil || len(files) != 1 {
+			t.Errorf("follow-up files = %v, %v; want one", files, err)
+		}
+		for _, f := range files {
+			if err := os.Rename(f, f+".moved"); err != nil {
+				t.Error(err)
+			}
+		}
+		return nil, errors.New("no server")
+	}
+
+	if err := execute(t, []string{"tickets", "follow-up", "add", "mine:follow-ups", "--category", "idea", "--body", followUpSections}, d); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(stdout.String()); got != "mine:follow-ups/01" {
+		t.Errorf("printed %q, want mine:follow-ups/01", got)
 	}
 }
 

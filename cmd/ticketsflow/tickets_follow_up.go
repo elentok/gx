@@ -91,8 +91,7 @@ func runTicketsFollowUpAdd(d Deps, epicPath, body, category string, opts followU
 	if err != nil {
 		return err
 	}
-	ticketref.PingServer(d.Env, path)
-	return ticketscmd.PrintTicketRef(path, opts.JSON, w)
+	return ticketscmd.PingAndPrintTicketRef(d.Env, path, opts.JSON, w)
 }
 
 // openFollowUpWithTitle returns the address of an open (not done or

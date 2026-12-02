@@ -74,6 +74,5 @@ func runTicketsVerifiedAdd(d Deps, path string, r schema.StoryResult, w io.Write
 	if err != nil {
 		return err
 	}
-	ticketref.PingServer(d.Env, path)
-	return PrintTicketRef(path, false, w)
+	return PingAndPrintTicketRef(d.Env, path, false, w)
 }

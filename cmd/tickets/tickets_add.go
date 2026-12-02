@@ -38,10 +38,9 @@ func runTicketsAdd(d Deps, epicPath, parent, slug string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	ticketref.PingServer(d.Env, path)
 	// The address, like everywhere else the CLI names a ticket: `set` and
 	// `section` accept it to fill the stub in, and `show` gives the path.
-	return PrintTicketRef(path, false, w)
+	return PingAndPrintTicketRef(d.Env, path, false, w)
 }
 
 // runTicketsAddBody is runTicketsAdd for agents: the ticket arrives with its
@@ -84,8 +83,7 @@ func runTicketsAddBody(d Deps, epicPath, parent, slug, body string, flags addFro
 			fmt.Fprintf(stderr, "warning: body says id %q; the allocated id wins: %s\n", fm.ID, got)
 		}
 	}
-	ticketref.PingServer(d.Env, path)
-	return PrintTicketRef(path, jsonOut, w)
+	return PingAndPrintTicketRef(d.Env, path, jsonOut, w)
 }
 
 // addFrontmatter is what `add --body` takes from a frontmatter block at the
@@ -379,7 +377,19 @@ func liveSiblingWithTitle(epic tickets.Epic, parent, title string) string {
 // PrintTicketRef prints the ticket at path by address, or as {address, path}
 // JSON.
 func PrintTicketRef(path string, jsonOut bool, w io.Writer) error {
+	return printTicketLabel(ticketref.TicketLabel(path), path, jsonOut, w)
+}
+
+// PingAndPrintTicketRef is PrintTicketRef after a write: it also pings a
+// running server. The label is read before the ping, because the ping starts
+// the judge, which can move the file and leave only its path to print.
+func PingAndPrintTicketRef(env cmdbase.Env, path string, jsonOut bool, w io.Writer) error {
 	label := ticketref.TicketLabel(path)
+	ticketref.PingLabels(env.Dial(), label)
+	return printTicketLabel(label, path, jsonOut, w)
+}
+
+func printTicketLabel(label, path string, jsonOut bool, w io.Writer) error {
 	if !jsonOut {
 		_, err := fmt.Fprintln(w, label)
 		return err
