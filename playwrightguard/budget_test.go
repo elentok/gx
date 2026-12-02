@@ -200,7 +200,10 @@ import (
 //
 // Claim cards (+1): the flow needs the fixture's fake agent and the server's round parsing to turn the
 // findings round into cards and send the answer back; a Go test cannot see the page.
-const maxFlows = 205
+//
+// Writer status (+1): real hand-ins and subagent transcripts have to reach the page through the
+// server; vitest and the Go tests cannot see them together.
+const maxFlows = 206
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

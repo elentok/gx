@@ -1522,6 +1522,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     the box; dark scheme; a stopped Design keeps the last count; no model in the Agents header. a NoChat Agents and
     Design session (the fixture `nochat` harness; the session list check ignores any other flow) shows the footer
     model, no badge and no `context_tokens`.)
+- **`ticket-writers.e2e.ts`:** **242. Ticket writers' status**
+  - (scenario `ticket-writers` shape `writing`: Design `demo:design-epic` at Create tickets, 14 tickets, 5 written,
+    2 refused, three running writer subagents). 1440px: `gx server epics --json` names the step;
+  - one card per writer with number, title and state per ticket, the totals line and the Progress sidebar count.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
