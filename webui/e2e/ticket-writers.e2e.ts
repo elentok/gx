@@ -12,7 +12,8 @@ const row = (page: Page, n: number, title: string) =>
   writer(page, n).getByRole("row", { name: title })
 
 // Why a flow: the writer cards come from real `draft submit` runs and the server's reading of the subagent
-// transcripts. DesignPage.test.tsx and the Go server tests cover each side alone and cannot see them together.
+// transcripts, a hand-in has to reach the open page, and the 390px form is real layout.
+// DesignPage.test.tsx and the Go server tests cover each side alone and cannot see them together.
 test("242. Ticket writers' status", async ({ page, start }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   const fixture = await start("ticket-writers", { shape: "writing" })
@@ -34,4 +35,46 @@ test("242. Ticket writers' status", async ({ page, start }) => {
   await expect(writer(page, 3)).toContainText("1 of 4")
   await expect(writer(page, 2).getByRole("columnheader")).toHaveText(["#", "Ticket", "State"])
   await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText(["07", WAITING, "waiting"])
+
+  // 2. A hand-in reaches the open page; the fixture fails the flow on a reload.
+  await fixture.cliInputIn(
+    fixture.repo,
+    {},
+    "",
+    "tickets",
+    "draft",
+    "submit",
+    "demo:design-epic-impl",
+    "writer-rows",
+  )
+  await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText(["07", WAITING, "written"])
+  await expect(writer(page, 2)).toContainText("3 of 5")
+  await expect(status(page).getByText("6 of 14 written · 2 refused")).toBeVisible()
+  await expect(progress.getByText("6 of 14 written")).toBeVisible()
+
+  // 3. A writer's name opens its subagent transcript, and the way back returns to the cards.
+  await writer(page, 1).getByRole("link", nav("writer 1 ↗")).click()
+  await expect(page).toHaveURL(/\/subagents\/[^/?]+\?from=/)
+  await expect(page.getByRole("heading", { level: 1, ...nav("writer 1") })).toBeVisible()
+  await page.getByRole("link", nav("← Back to parent chat")).click()
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+
+  // 4. Chat swaps the cards for the chat, and Status brings them back.
+  const views = page.getByRole("group", nav("Writing view"))
+  await views.getByRole("button", nav("Chat")).click()
+  await expect(page.getByRole("form", nav("Composer"))).toBeVisible()
+  await expect(status(page)).toBeHidden()
+  await views.getByRole("button", nav("Status")).click()
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  await expect(page.getByRole("form", nav("Composer"))).toBeHidden()
+
+  // 5. Phone: no column headers, the state sits under the title, nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(writer(page, 2).getByRole("columnheader")).toHaveCount(0)
+  await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText(["07", `${WAITING}written`])
+  const sideways = () =>
+    page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+  expect(await sideways()).toBe(false)
+  await page.getByRole("button", nav("Show progress steps")).click()
+  await expect(page.getByRole("dialog").getByText("6 of 14 written")).toBeVisible()
 })

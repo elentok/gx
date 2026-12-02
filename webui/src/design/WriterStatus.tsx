@@ -42,7 +42,14 @@ function WriterMark({ state }: { state: WriterState }) {
   return (
     <Box as="span" aria-hidden w="16px" flex="none" display="flex" justifyContent="center">
       {state === "running" ? (
-        <Box as="span" w="7px" h="7px" borderRadius="full" bg="tone.running.fg" />
+        <Box
+          as="span"
+          w="7px"
+          h="7px"
+          borderRadius="full"
+          bg="tone.running.fg"
+          animation="taskPulse 1.6s ease-in-out infinite"
+        />
       ) : (
         <Text as="span" color={`tone.${WRITER_MARKS[state].tone}.fg`}>
           {WRITER_MARKS[state].glyph}
@@ -75,15 +82,15 @@ function WriterName({ writer, origin }: { writer: TicketWriter; origin: string }
 }
 
 function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolean }) {
-  const cell = { py: "1", pr: "2", textAlign: "left", verticalAlign: "baseline" } as const
-  const head = { ...cell, fontSize: "sm", fontWeight: "400", color: "text.dim" } as const
+  const cell = { py: "2", pr: "3", textAlign: "left", verticalAlign: "top" } as const
+  const head = { ...cell, py: "1", fontSize: "sm", fontWeight: "400", color: "text.dim" } as const
   const pill = (ticket: DraftedTicket) => (
     <Chip tone={TICKET_TONES[ticket.state]} outlined={false}>
       {stateWords(ticket)}
     </Chip>
   )
   return (
-    <chakra.table w="100%" fontSize="md" tableLayout="fixed" borderCollapse="collapse">
+    <chakra.table w="100%" mt="2" fontSize="md" tableLayout="fixed" borderCollapse="collapse">
       <colgroup>
         <chakra.col w={wide ? "48px" : "32px"} />
         <col />
@@ -110,13 +117,17 @@ function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolea
             <chakra.td {...cell} fontFamily="condensed" color="text.dim">
               {ticket.number}
             </chakra.td>
-            <chakra.td {...cell} overflowWrap="anywhere">
+            <chakra.td {...cell} pr={wide ? "3" : "0"} overflowWrap="anywhere">
               <Text as="span" color={ticket.state === "waiting" ? "text.muted" : "text"}>
                 {ticket.title}
               </Text>
-              {!wide && <Box>{pill(ticket)}</Box>}
+              {!wide && <Box mt="1">{pill(ticket)}</Box>}
             </chakra.td>
-            {wide && <chakra.td {...cell}>{pill(ticket)}</chakra.td>}
+            {wide && (
+              <chakra.td {...cell} pr="0">
+                {pill(ticket)}
+              </chakra.td>
+            )}
           </chakra.tr>
         ))}
       </tbody>
@@ -145,8 +156,7 @@ function WriterCard({
       borderWidth="1px"
       borderColor="border"
       borderRadius="box"
-      px="3"
-      py="2"
+      p="3"
     >
       <Box display="flex" alignItems="baseline" gap="2">
         <WriterMark state={state} />
@@ -197,7 +207,7 @@ export function WriterStatus({
   }, [running])
   return (
     <Box data-mock-part="status" display="flex" flexDirection="column" gap="3" flex="none">
-      <Box data-mock-part="totals" display="flex" flexDirection="column" gap="1">
+      <Box data-mock-part="totals" display="flex" flexDirection="column" gap="2">
         <Text>
           <chakra.span fontWeight="700">{writtenLine(writing)}</chakra.span>
           {writing.refused > 0 && (

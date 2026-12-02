@@ -85,6 +85,7 @@ function Steps({
             {model.note?.step === s.step && (
               <Text
                 data-mock-part="progress-count"
+                mt="1"
                 pl={`calc(${MARK_W} + {spacing.${GAP}})`}
                 color="text.muted"
               >

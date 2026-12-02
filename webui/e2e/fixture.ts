@@ -57,6 +57,8 @@ interface FixtureOutput {
   totp_step?: number
   env: string[]
   gx: string
+  /** The git repo of the fixture's project. */
+  repo?: string
   hold_file: string
   disk_dir: string
   health_dir: string
@@ -149,6 +151,8 @@ export interface WorktreeDiff {
 }
 
 export interface Fixture {
+  /** The git repo of the fixture's project, for verbs that need one as their directory. */
+  repo: string
   /** Runs a gx CLI verb against this fixture's server and no other. */
   cli(...args: string[]): Promise<string>
   /** Like `cli`, with extra environment variables. */
@@ -473,6 +477,7 @@ async function startFixture(
   // has not accepted yet starts at 0.
   const lastSteps = new Map<string, number>([[totpSecret, out.totp_step ?? 0]])
   const fixture: Fixture = {
+    repo: out.repo!,
     password: out.password ?? "",
     totpSecret: out.totp_secret ?? "",
     agentTranscript: out.agent_transcript ?? "",

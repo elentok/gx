@@ -1526,6 +1526,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (scenario `ticket-writers` shape `writing`: Design `demo:design-epic` at Create tickets, 14 tickets, 5 written,
     2 refused, three running writer subagents). 1440px: `gx server epics --json` names the step;
   - one card per writer with number, title and state per ticket, the totals line and the Progress sidebar count.
+  - A real `draft submit` turns a row to `written` and moves the writer's, totals and sidebar counts, no reload;
+  - "writer 1 ↗" opens the subagent page and its back link returns to the cards;
+  - the "Writing view" switch swaps the cards for the chat's composer and back;
+  - 390px: no column headers, the state under the title, no sideways scroll, the count in the steps sheet.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
