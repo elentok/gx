@@ -1182,10 +1182,11 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     last sentence typed and Start pressed at once reaches the chat's first message, the draft row gone, and with the
     snapshot held the page shows "Starting chat…" and never "Session not found"; the chat opens on the draft's
     `opus`/`max`; the old draft link, opened by a hash change, lands on the new chat; with the `start-fail` hook armed a
-    Start on the new-worktree draft keeps the draft, shows the error and names the worktree, and Start again runs in
-    that folder; Remove on a draft created by CLI deletes it after the footer's `alertdialog` popover (its own Remove
-    button) and starts no chat; an empty draft's Remove, and Leader then `x`, act at once with no confirm and leave for
-    the Epics page; the Codex draft launches `codex` with `--model gpt-5.5-codex` and high effort; a held upload then a
+    Start on the new-worktree draft keeps the draft and shows the error without a worktree note (the unchanged
+    worktree is removed), and Start again opens a chat in a new worktree named after the draft; Remove on a draft
+    created by CLI deletes it after the footer's `alertdialog` popover (its own Remove button) and starts no chat; an
+    empty draft's Remove, and Leader then `x`, act at once with no confirm and leave for the Epics page; the Codex
+    draft launches `codex` with `--model gpt-5.5-codex` and high effort; a held upload then a
     failed one block Start with its reason in a tooltip opened by focus; a refused edit (worktree `../out`) shows the
     error and keeps the draft and no new chat; with `save-fail` armed the save icon shows "Not saved, retrying" until
     the hook is removed, then the draft saves. The Chat drafts popup on another draft page shows the started draft, then

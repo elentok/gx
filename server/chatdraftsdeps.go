@@ -2,6 +2,7 @@ package server
 
 import (
 	"github.com/elentok/gx/server/chatdrafts"
+	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -14,5 +15,8 @@ func newChatDrafts(s *Server) *chatdrafts.ChatDrafts {
 		Sessions:    func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() },
 		CreateChat:  s.sessions.CreateWebSession,
 		AddWorktree: s.sessions.AddSessionWorktree, ForkHookDir: s.cfg.ForkHookDir,
+		RemoveWorktree: func(project, name, path string) (bool, error) {
+			return sessions.RemoveSessionWorktree(s.projects, project, name, path)
+		},
 	})
 }

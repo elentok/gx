@@ -4,9 +4,12 @@ import (
 	"encoding/json"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/chatdrafts"
 	"github.com/elentok/gx/server/servertest"
@@ -56,7 +59,19 @@ func TestForkHooks_SaveFailRefusesTheChatDraftCreateAndStoresNothing(t *testing.
 	}
 }
 
-func TestForkHooks_StartFailKeepsTheWorktreeAndTheErrorThenStartWorks(t *testing.T) {
+// worktreeFolder is where a draft's worktree name lands, and whether its
+// branch exists.
+func worktreeFolder(t *testing.T, f rigs.DesignsFixture, name string) (folder string, branch bool) {
+	t.Helper()
+	repo, err := git.FindRepo(f.Repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = exec.Command("git", "-C", f.Repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+name).Run()
+	return filepath.Join(repo.LinkedWorktreeDir(), name), err == nil
+}
+
+func TestForkHooks_StartFailRemovesTheWorktreeAndTheBranchThenStartWorks(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	f := hookRig(t, dir)
@@ -68,16 +83,41 @@ func TestForkHooks_StartFailKeepsTheWorktreeAndTheErrorThenStartWorks(t *testing
 		t.Fatalf("armed start = %+v", res)
 	}
 	got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft
-	if got == nil || got.WorktreePath == "" || got.StartError != chatdrafts.ErrHookStartFail.Error() {
-		t.Fatalf("draft after failed start = %+v, want the worktree path and the error", got)
+	if got == nil || got.WorktreePath != "" || got.StartError != chatdrafts.ErrHookStartFail.Error() {
+		t.Fatalf("draft after failed start = %+v, want no worktree path and the error", got)
 	}
-	if _, err := os.Stat(got.WorktreePath); err != nil {
-		t.Errorf("worktree folder: %v", err)
+	folder, branch := worktreeFolder(t, f, "hook-wt")
+	if _, err := os.Stat(folder); !os.IsNotExist(err) || branch {
+		t.Errorf("after a failed start: folder stat = %v, branch exists = %v, want both gone", err, branch)
 	}
 
 	disarm(t, dir, chatdrafts.HookStartFail)
 	if res := post(t, f, "start", ops.ChatDraftReadRequest{ID: d.ID}); res.Started == "" {
 		t.Fatalf("disarmed start = %+v, want a chat", res)
+	}
+}
+
+func TestForkHooks_StartFailKeepsAWorktreeWithChangesAndNamesIt(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	f := hookRig(t, dir)
+	hook := filepath.Join(f.Repo, ".git", "hooks", "post-checkout")
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho x > dirty.txt\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	d := mustCreate(t, f, ops.ChatDraftCreateRequest{Folder: ops.ChatDraftFolderWorktree, Worktree: "dirty-wt"})
+
+	arm(t, dir, chatdrafts.HookStartFail)
+	res := post(t, f, "start", ops.ChatDraftReadRequest{ID: d.ID})
+	folder, _ := worktreeFolder(t, f, "dirty-wt")
+	if !res.Refused || !strings.Contains(res.Message, folder+" was kept") {
+		t.Fatalf("armed start = %+v, want the error naming %s", res, folder)
+	}
+	if _, err := os.Stat(folder); err != nil {
+		t.Errorf("worktree folder: %v", err)
+	}
+	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft; got == nil || got.WorktreePath != "" {
+		t.Fatalf("draft = %+v, want no worktree path", got)
 	}
 }
 

@@ -2,6 +2,7 @@ package chatdrafts
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/elentok/gx/server/sessions"
@@ -66,21 +67,19 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 		c.Log.Warn("save chat draft to history", "draft", id, "err", err)
 	}
 	dir := d.Dir
+	made := false
 	if d.Folder == ops.ChatDraftFolderWorktree {
 		if d.WorktreePath == "" {
 			path, refusal := c.AddWorktree(d.Project, d.Worktree)
 			if refusal != "" {
-				return c.startFailed(d, wire.ReasonSessionBadRequest, refusal)
+				return c.startFailed(d, false, wire.ReasonSessionBadRequest, refusal)
 			}
-			// Saved before the chat exists, so a retry reuses the folder.
-			d.WorktreePath = path
-			if err := c.store.write(d); err != nil {
-				return ops.ChatDraftResult{}, err
-			}
+			// Not saved: a failed Start drops it, so no record keeps it.
+			d.WorktreePath, made = path, true
 		}
 		dir = d.WorktreePath
 		if HookArmed(c.ForkHookDir, HookStartFail) {
-			return c.startFailed(d, ops.ReasonChatDraftStartFailed, ErrHookStartFail.Error())
+			return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, ErrHookStartFail.Error())
 		}
 	}
 	ws := ""
@@ -90,7 +89,7 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	// The draft goes once the chat runs, so its images are copied out first.
 	images, err := c.store.CopyImages(d)
 	if err != nil {
-		return c.startFailed(d, ops.ReasonChatDraftStartFailed, err.Error())
+		return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, err.Error())
 	}
 	res, err := c.CreateChat(sessions.WebCreateSessionRequest{
 		Project: d.Project, Dir: dir, Name: d.Name, Prompt: d.Brief, ImagePaths: images,
@@ -98,9 +97,9 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	})
 	switch {
 	case err != nil:
-		return c.startFailed(d, ops.ReasonChatDraftStartFailed, err.Error())
+		return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, err.Error())
 	case res.Refused || res.Session == nil:
-		return c.startFailed(d, res.Reason, res.Message)
+		return c.startFailed(d, made, res.Reason, res.Message)
 	}
 	if err := c.store.RecordStart(id, res.Session.ID); err != nil {
 		c.Log.Warn("record chat draft start", "draft", id, "err", err)
@@ -125,7 +124,19 @@ func (c *ChatDrafts) finishStart(id, session string) ops.ChatDraftResult {
 }
 
 // startFailed keeps d, saves msg on it as start_error and returns the refusal.
-func (c *ChatDrafts) startFailed(d *ops.ChatDraft, reason, msg string) (ops.ChatDraftResult, error) {
+// It forgets d's worktree path. A worktree this Start made (made) is removed
+// when it has no changes; one that stays is named in msg.
+func (c *ChatDrafts) startFailed(d *ops.ChatDraft, made bool, reason, msg string) (ops.ChatDraftResult, error) {
+	if made {
+		kept, err := c.RemoveWorktree(d.Project, d.Worktree, d.WorktreePath)
+		if err != nil {
+			c.Log.Warn("remove the worktree of a failed chat draft start", "draft", d.ID, "path", d.WorktreePath, "err", err)
+		}
+		if kept || err != nil {
+			msg += fmt.Sprintf(" (the worktree at %s was kept)", d.WorktreePath)
+		}
+	}
+	d.WorktreePath = ""
 	d.StartError = msg
 	if err := c.store.write(d); err != nil {
 		return ops.ChatDraftResult{}, err

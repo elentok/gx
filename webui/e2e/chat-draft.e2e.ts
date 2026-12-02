@@ -52,7 +52,7 @@ const chatIdOf = async (page: Page) => {
 }
 
 // One journey over the `chat-draft` scenario: the draft page edits a brief, Start launches the chat
-// on the draft's model and effort, and a failed Start keeps the draft with its worktree.
+// on the draft's model and effort, and a failed Start keeps the draft and removes its unchanged worktree.
 test("209. Chat draft page", async ({ page, start }) => {
   test.setTimeout(120_000)
   const fx = await start("chat-draft", { reloads: 1 })
@@ -107,7 +107,7 @@ test("209. Chat draft page", async ({ page, start }) => {
   await goto(page, `#/chat-drafts/${claudeId}`)
   await expect(page).toHaveURL(new RegExp(`#/agents/${claudeChat}$`))
 
-  // A Start that fails after the new worktree exists keeps the draft and names the worktree; Start again runs there.
+  // A Start that fails after the new worktree exists keeps the draft and removes the unchanged worktree; Start again makes a new one.
   const worktreeId = await draftId(fx, "worktree-draft")
   await fx.forkHook("start-fail", true)
   await goto(page, `#/chat-drafts/${worktreeId}`)
@@ -119,14 +119,15 @@ test("209. Chat draft page", async ({ page, start }) => {
   await popup.close()
   await d.start.click()
   await expect(d.error).toContainText("test hook")
-  await expect(d.error).toContainText("Start made a worktree at")
-  const made = /worktree at (\S+?);/.exec((await d.error.textContent())!)![1]!
+  await expect(d.error).not.toContainText("was kept")
   await expect(page).toHaveURL(new RegExp(`#/chat-drafts/${worktreeId}$`))
   await expect(draftRow(worktreeId)).toBeVisible()
   await fx.forkHook("start-fail", false)
   await d.start.click()
   const worktreeChat = await chatIdOf(page)
-  expect((await sessions(fx)).find((s) => s.id === worktreeChat)!.dir).toBe(made)
+  expect((await sessions(fx)).find((s) => s.id === worktreeChat)!.dir).toMatch(
+    /\/\.worktrees\/worktree-draft-[^/]+$/,
+  )
   await expect(draftRow(worktreeId)).toHaveCount(0)
 
   // Remove deletes the draft and starts no chat.

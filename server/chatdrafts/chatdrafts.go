@@ -45,6 +45,9 @@ type Deps struct {
 	// Manager.AddSessionWorktree, as fields so sessions need not be built in tests.
 	CreateChat  func(sessions.WebCreateSessionRequest) (wire.SessionResult, error)
 	AddWorktree func(project, name string) (path, refusal string)
+	// RemoveWorktree is sessions.RemoveSessionWorktree: it removes a worktree
+	// AddWorktree made, unless it has changes (kept).
+	RemoveWorktree func(project, name, path string) (kept bool, err error)
 	// ForkHookDir is the test-hook dir (see HookArmed); empty turns the hooks off.
 	ForkHookDir string
 	// History is the Draft history store, shared with the other draft kinds.

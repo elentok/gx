@@ -5,7 +5,9 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -61,6 +63,12 @@ type startRig struct {
 	worktrees atomic.Int32
 	wtRefusal string
 	stateDir  string
+	// removed lists the paths RemoveWorktree was called with; keep and removeErr
+	// set what it answers.
+	removeMu  sync.Mutex
+	removed   []string
+	keep      bool
+	removeErr error
 }
 
 func newStartRig(t *testing.T) *startRig {
@@ -86,6 +94,12 @@ func newStartRig(t *testing.T) *startRig {
 				return "", r.wtRefusal
 			}
 			return "/wt/" + name, ""
+		},
+		RemoveWorktree: func(project, name, path string) (bool, error) {
+			r.removeMu.Lock()
+			defer r.removeMu.Unlock()
+			r.removed = append(r.removed, path)
+			return r.keep, r.removeErr
 		},
 	})
 	return r
@@ -175,28 +189,93 @@ func TestStart_FailureKeepsTheDraftRecordsTheErrorAndPublishesNothing(t *testing
 	}
 }
 
-func TestStart_WorktreeIsMadeOnceAndTheRetryReusesIt(t *testing.T) {
+func TestStart_FailedStartRemovesItsWorktreeAndTheRetryMakesANewOne(t *testing.T) {
+	t.Parallel()
+	failures := map[string]func() (wire.SessionResult, error){
+		"create error": func() (wire.SessionResult, error) { return wire.SessionResult{}, errors.New("boom") },
+		"create refusal": func() (wire.SessionResult, error) {
+			return wire.SessionResult{Refused: true, Reason: wire.ReasonSessionBadRequest, Message: "no good"}, nil
+		},
+	}
+	for name, fail := range failures {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newStartRig(t)
+			r.createRes = fail
+			d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
+			if res, _ := r.c.Start(d.ID); !res.Refused {
+				t.Fatalf("first start = %+v", res)
+			}
+			if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" {
+				t.Fatalf("worktree_path = %q, want empty", got.WorktreePath)
+			}
+			if !reflect.DeepEqual(r.removed, []string{"/wt/wt"}) {
+				t.Fatalf("removed = %v", r.removed)
+			}
+			r.createRes = func() (wire.SessionResult, error) {
+				return wire.SessionResult{Session: &wire.SessionInfo{ID: "sess-2"}}, nil
+			}
+			if res, _ := r.c.Start(d.ID); res.Started != "sess-2" {
+				t.Fatalf("retry = %+v", res)
+			}
+			if n := r.worktrees.Load(); n != 2 {
+				t.Errorf("AddWorktree calls = %d, want 2", n)
+			}
+		})
+	}
+}
+
+func TestStart_StartFailHookRemovesTheWorktree(t *testing.T) {
+	t.Parallel()
+	r := newStartRig(t)
+	r.c.ForkHookDir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(r.c.ForkHookDir, HookStartFail), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
+	res, _ := r.c.Start(d.ID)
+	if !res.Refused || res.Message != ErrHookStartFail.Error() {
+		t.Fatalf("start = %+v", res)
+	}
+	if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" || len(r.removed) != 1 {
+		t.Fatalf("worktree_path = %q, removed = %v", got.WorktreePath, r.removed)
+	}
+}
+
+func TestStart_ChangedWorktreeStaysAndTheErrorNamesIt(t *testing.T) {
+	t.Parallel()
+	for name, set := range map[string]func(*startRig){
+		"has changes":    func(r *startRig) { r.keep = true },
+		"removal failed": func(r *startRig) { r.removeErr = errors.New("busy") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := newStartRig(t)
+			set(r)
+			r.createRes = func() (wire.SessionResult, error) { return wire.SessionResult{}, errors.New("boom") }
+			d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
+			res, _ := r.c.Start(d.ID)
+			if !strings.Contains(res.Message, "boom") || !strings.Contains(res.Message, "/wt/wt was kept") {
+				t.Fatalf("message = %q", res.Message)
+			}
+			got, _ := r.c.store.Get(d.ID)
+			if got.WorktreePath != "" || got.StartError != res.Message {
+				t.Fatalf("draft = %+v", got)
+			}
+		})
+	}
+}
+
+func TestStart_AnOldWorktreePathIsClearedNotRemoved(t *testing.T) {
 	t.Parallel()
 	r := newStartRig(t)
 	r.createRes = func() (wire.SessionResult, error) { return wire.SessionResult{}, errors.New("boom") }
-	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
+	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt", WorktreePath: "/old/wt"})
 	if res, _ := r.c.Start(d.ID); !res.Refused {
-		t.Fatalf("first start = %+v", res)
+		t.Fatalf("start = %+v", res)
 	}
-	if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "/wt/wt" {
-		t.Fatalf("worktree_path = %q", got.WorktreePath)
-	}
-	r.createRes = func() (wire.SessionResult, error) {
-		return wire.SessionResult{Session: &wire.SessionInfo{ID: "sess-2"}}, nil
-	}
-	if res, _ := r.c.Start(d.ID); res.Started != "sess-2" {
-		t.Fatalf("retry = %+v", res)
-	}
-	if n := r.worktrees.Load(); n != 1 {
-		t.Errorf("AddWorktree calls = %d, want 1", n)
-	}
-	if last := r.reqs[len(r.reqs)-1]; last.Dir != "/wt/wt" {
-		t.Errorf("retry dir = %q", last.Dir)
+	if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" || len(r.removed) != 0 || r.worktrees.Load() != 0 {
+		t.Fatalf("worktree_path = %q, removed = %v, adds = %d", got.WorktreePath, r.removed, r.worktrees.Load())
 	}
 }
 
