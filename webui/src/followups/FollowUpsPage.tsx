@@ -168,7 +168,7 @@ function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
         justifyContent="space-between"
         gap="3"
       >
-        <Text fontSize="sm" color="text.dim">
+        <Text fontSize="sm" color="text.muted">
           A note, or an answer other than the recommended one, starts a new judge.
         </Text>
         <Button
