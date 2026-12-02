@@ -510,11 +510,7 @@ func WebShare(endings map[string]int) *float64 {
 func originalEpic(tk tickets.Ticket, current string) string {
 	raw := tk.OriginalAddress.First() // a list names follow-ups of one epic
 	if raw == "" {
-		for line := range strings.SplitSeq(schema.Section(tk.Body, "Resolution"), "\n") {
-			if rest, ok := strings.CutPrefix(strings.TrimSpace(line), "- original: "); ok {
-				raw = rest
-			}
-		}
+		raw = tickets.ParseResolution(tk.Body).Original
 	}
 	if raw == "" {
 		return current

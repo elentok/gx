@@ -43,6 +43,8 @@ type Request struct {
 	Ticket  tickets.Ticket
 	Reason  string
 	Note    string
+	// Kept is the ticket a duplicate keeps. It counts as a note for CheckReason.
+	Kept string
 	// Refuse refuses a ticket that is queued or live. The caller knows how to
 	// ask: the CLI asks the server, and the server asks itself.
 	Refuse func(tickets.Address) error
@@ -62,7 +64,7 @@ type Edit struct {
 func Close(req Request) (ticketmove.MovePlan, error) {
 	var none ticketmove.MovePlan
 	a, src := req.Address, req.Ticket
-	if err := CheckReason(req.Reason, req.Note); err != nil {
+	if err := CheckReason(req.Reason, req.Kept+req.Note); err != nil {
 		return none, err
 	}
 	if tickets.IsAgedOutPath(src.Path) {
@@ -77,11 +79,7 @@ func Close(req Request) (ticketmove.MovePlan, error) {
 		return none, err
 	}
 
-	resolution := fmt.Sprintf("- reason: %s\n", req.Reason)
-	if note := strings.TrimSpace(req.Note); note != "" {
-		resolution += fmt.Sprintf("- note: %s\n", note)
-	}
-	resolution += tickets.OriginalLine(a) + "\n"
+	resolution := tickets.Resolution{Reason: req.Reason, Note: req.Note, Kept: req.Kept, Original: a.String()}.Render()
 
 	runEvents, _, err := runlog.ReadEvents(root, a.Epic)
 	if err != nil {

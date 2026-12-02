@@ -219,11 +219,12 @@ func archivedResult(addr tickets.Address, t tickets.Ticket, epics []tickets.Epic
 		Address: addr.String(), Project: addr.Project, Title: t.Title,
 		At: cmp.Or(t.FinishedAt(), t.CreatedAt),
 	}
-	reason := resolutionReason(t.Body)
+	res := tickets.ParseResolution(t.Body)
+	reason := res.Reason
 	if outcome, ok := outcomes[reason]; ok {
 		r.Outcome = outcome
 		r.Reopenable = outcome != wirelist.FollowUpOutcomeNotWorthIt
-		r.Detail = cmp.Or(resolutionNote(t.Body), lastEvidence(t.FilePath()))
+		r.Detail = cmp.Or(res.Note, lastEvidence(t.FilePath()))
 		return r, true
 	}
 	if reason != "promoted" || tk.JudgeResult != schema.JudgeResultReady {
@@ -289,29 +290,6 @@ func readyCounts(project string, epics []tickets.Epic) []wirelist.ReadyEpicCount
 		}
 	}
 	return out
-}
-
-// resolutionReason is the reason the Resolution of a closed follow-up gives.
-func resolutionReason(body string) string {
-	for line := range strings.SplitSeq(schema.Section(body, "Resolution"), "\n") {
-		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), "- reason:"); ok {
-			return strings.TrimSpace(reason)
-		}
-	}
-	return ""
-}
-
-// resolutionNote is what the Resolution says beyond its "- reason:" and
-// "- original:" lines.
-func resolutionNote(body string) string {
-	var note []string
-	for line := range strings.SplitSeq(schema.Section(body, "Resolution"), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "- reason:") && !strings.HasPrefix(line, "- original:") {
-			note = append(note, line)
-		}
-	}
-	return strings.Join(note, "\n")
 }
 
 // lastEvidence is the evidence of the last result a judge logged on the follow-up.

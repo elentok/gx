@@ -40,50 +40,28 @@ func backlogChoices(j *Judges, address string) (wire.BacklogChoices, error) {
 // follow-up is archived already.
 func readyClose(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	return readyAct(j, req, func(loc tickets.Location, note string) (readyStep, error) {
-		if !slices.Contains(personCloseReasons, req.CloseReason) {
-			return readyStep{refusal: retryRefusal("close reason " + req.CloseReason + "; want one of " + strings.Join(personCloseReasons, ", "))}, nil
-		}
-		if req.CloseReason == "duplicate" {
-			kept := strings.TrimSpace(req.Kept)
-			set, err := keptSet(j, loc.Addr)
-			if err != nil {
-				return readyStep{}, err
+		// The close removes every ready ticket made only from this follow-up,
+		// so none of them can be the one kept.
+		origins := tickets.NamedAddresses(loc.Ticket)
+		kept, refusal, err := checkPersonClose(j, loc, req, func(c candidates.Candidate) bool {
+			return slices.ContainsFunc(origins, func(o string) bool { return c.Ticket.OriginalAddress.Has(o) })
+		})
+		if err != nil || refusal != nil {
+			if refusal != nil {
+				return readyStep{refusal: *refusal}, nil
 			}
-			// The close removes every ready ticket made only from this follow-up,
-			// so none of them can be the one kept.
-			origins := tickets.NamedAddresses(loc.Ticket)
-			if !slices.ContainsFunc(set, func(c candidates.Candidate) bool {
-				return c.Address.String() == kept && !slices.ContainsFunc(origins, func(o string) bool { return c.Ticket.OriginalAddress.Has(o) })
-			}) {
-				return readyStep{refusal: retryRefusal("a duplicate needs the address of a ticket it can keep; " + kept + " is not one")}, nil
-			}
-			note = strings.TrimSpace(kept + " " + note)
+			return readyStep{}, err
 		}
 		return readyStep{
 			finish: func() error {
 				return schema.UpdateTicketWithBody(loc.Ticket.FilePath(), func(_ *schema.Ticket, body *string) {
-					lines := []string{"- reason: " + req.CloseReason}
-					if note != "" {
-						lines = append(lines, "- note: "+note)
-					}
-					*body = schema.SetSection(*body, "Resolution", strings.Join(append(lines, resolutionKept(*body)...), "\n"))
+					res := tickets.ParseResolution(*body)
+					*body = schema.SetSection(*body, "Resolution", tickets.Resolution{Reason: req.CloseReason, Note: note, Kept: kept, Original: res.Original}.Render())
 				})
 			},
 			result: func() wire.QueueResult { return wire.QueueResult{Closed: loc.Addr.String()} },
 		}, nil
 	})
-}
-
-// resolutionKept is the Resolution lines other than the reason and the note: the
-// "- original:" ones.
-func resolutionKept(body string) []string {
-	var keep []string
-	for line := range strings.SplitSeq(schema.Section(body, "Resolution"), "\n") {
-		if t := strings.TrimSpace(line); t != "" && !strings.HasPrefix(t, "- reason:") && !strings.HasPrefix(t, "- note:") {
-			keep = append(keep, line)
-		}
-	}
-	return keep
 }
 
 // readyStep is what an action does once the follow-up is located: finish
@@ -124,7 +102,7 @@ func readyMove(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 					if len(tk.OriginalAddress) == 0 {
 						tk.OriginalAddress = schema.OriginalAddresses{from.String()}
 					}
-					*body = schema.SetSection(*body, "Resolution", strings.Join(resolutionKept(*body), "\n"))
+					*body = schema.SetSection(*body, "Resolution", tickets.Resolution{Original: tickets.ParseResolution(*body).Original}.Render())
 					if note != "" {
 						*body = schema.AppendSection(*body, "Note", note)
 					}
