@@ -38,7 +38,7 @@ func (s *Designs) sendReady(project, epic string, counts map[string]int) {
 		return
 	}
 	if isNew {
-		s.chat.DesignReady(project, s.projects.ChatOverride(project), epic, impl, n, s.epicLink(project, impl))
+		s.chat.DesignReady(project, s.projects.ChatOverride(project), epic, impl, n, epicLink(s.webURL(), project, impl))
 	}
 }
 
@@ -81,9 +81,8 @@ func (s *Designs) seedReady() {
 	}
 }
 
-// epicLink is the epic's page; empty when the web listener is off.
-func (s *Designs) epicLink(project, epic string) string {
-	base := s.webURL()
+// epicLink is the epic's page under base; empty when the web listener is off.
+func epicLink(base, project, epic string) string {
 	if base == "" {
 		return ""
 	}

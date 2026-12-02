@@ -130,6 +130,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 		FirstPrompt:    req.Prompt,
 		RemoteControl:  sc.RemoteControl,
 		RebaseNote:     req.RebaseNote,
+		AutoSends:      sc.AutoSends,
 		ConversationID: conv,
 		CreatedAt:      time.Now(),
 	}
@@ -679,7 +680,16 @@ func (mg *Manager) SessionDir(id string) (string, Meta, wire.SessionResult, erro
 // end claude and waits for the holder to save its exit and last screen. It
 // leaves no Unread.
 func (mg *Manager) StopSession(req wire.SessionRequest) (wire.SessionResult, error) {
-	dir, starting, res, err := mg.markSessionStopped(req.ID)
+	return stopSession(mg, req, false)
+}
+
+// StopSessionNoResume is StopSession for a stop that no new session may undo.
+func StopSessionNoResume(mg *Manager, req wire.SessionRequest) (wire.SessionResult, error) {
+	return stopSession(mg, req, true)
+}
+
+func stopSession(mg *Manager, req wire.SessionRequest, noResume bool) (wire.SessionResult, error) {
+	dir, starting, res, err := mg.markSessionStopped(req.ID, noResume)
 	if res.Refused || err != nil {
 		return res, err
 	}
@@ -711,7 +721,7 @@ func (mg *Manager) StopSession(req wire.SessionRequest) (wire.SessionResult, err
 // markSessionStopped saves Stopped before the holder is asked to stop, so the
 // watch records the exit the stop causes as clean. starting reports the
 // session was still Starting.
-func (mg *Manager) markSessionStopped(id string) (dir string, starting bool, res wire.SessionResult, err error) {
+func (mg *Manager) markSessionStopped(id string, noResume bool) (dir string, starting bool, res wire.SessionResult, err error) {
 	mg.Watches.MetaMu.Lock()
 	defer mg.Watches.MetaMu.Unlock()
 	dir, meta, res, err := mg.SessionDir(id)
@@ -721,7 +731,7 @@ func (mg *Manager) markSessionStopped(id string) (dir string, starting bool, res
 	if meta.Status.State == wire.SessionExited {
 		return "", false, Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has exited", id)), nil
 	}
-	meta.Stopped = true
+	meta.Stopped, meta.NoResume = true, noResume
 	starting = meta.Status.State == "" || meta.Status.State == wire.SessionStarting
 	return dir, starting, wire.SessionResult{}, WriteMeta(dir, meta)
 }
@@ -793,8 +803,8 @@ func (mg *Manager) sessionGone(id string) {
 
 // UpdateSessionMeta applies change to the session's saved meta and, when it
 // reports a change, saves it and publishes it.
-// A Design session this change moved to Exited triggers the design cleanup once
-// the lock is released.
+// A Design session this change moved to Exited triggers the design cleanup, then
+// the resume check, once the lock is released.
 func (mg *Manager) UpdateSessionMeta(dir, id string, change func(*Meta) bool) error {
 	meta, exited, err := mg.saveSessionMetaUpdate(dir, id, change)
 	if exited {
@@ -804,6 +814,7 @@ func (mg *Manager) UpdateSessionMeta(dir, id string, change func(*Meta) bool) er
 		if project, epic, ok := strings.Cut(oneoff.EpicAddress(meta.Ticket), ":"); ok {
 			time.Sleep(mg.cfg.SessionExitCleanupDelay)
 			mg.designs.CleanupDesign(project, epic)
+			mg.designs.ResumeEndedDesign(meta)
 		}
 	}
 	return err

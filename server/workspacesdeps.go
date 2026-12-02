@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
 )
@@ -62,7 +63,8 @@ func (d workspacesDirectory) RootQueued(key string) bool {
 }
 
 func (d workspacesDirectory) StopSession(id string) error {
-	res, err := d.s.sessions.StopSession(wire.SessionRequest{ID: id})
+	// Only Hold and Archive stop through here, and neither may be undone.
+	res, err := sessions.StopSessionNoResume(d.s.sessions, wire.SessionRequest{ID: id})
 	if err != nil {
 		return err
 	}

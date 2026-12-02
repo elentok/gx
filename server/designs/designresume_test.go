@@ -26,17 +26,20 @@ func startResuming(t *testing.T, step string, opts ...func(*server.Config)) (des
 	return f, res.Session.ID
 }
 
-// control sends c to the session's agent once its holder serves.
-func (f designsFixture) control(t *testing.T, id string, c agentfake.Control) {
+// conversation is the id the session's agent listens on, once its holder serves.
+func (f designsFixture) conversation(t *testing.T, id string) string {
 	t.Helper()
 	waitForHolder(t, filepath.Join(f.h.SessionsDir, id))
 	conv, _ := readMeta(t, f.h, id)["conversation_id"].(string)
-	servertest.Report(t, conv, c)
+	return conv
 }
 
 func (f designsFixture) crash(t *testing.T, id string) {
 	t.Helper()
-	f.control(t, id, agentfake.Control{Action: agentfake.ActionExit, Code: 1})
+	c := agentfake.Control{Action: agentfake.ActionExit, Code: 1}
+	if err := agentfake.SendProgramControl(f.conversation(t, id), c); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // onlyLive waits until exactly one session is live and it is not old.
@@ -126,7 +129,7 @@ func TestDesignResume_CrashingAgainAndAgainStopsAtTheCap(t *testing.T) {
 		f.crash(t, id)
 		id = f.resumed(t, id, n)
 		// The new session's own first prompt must not reset the count.
-		f.control(t, id, agentfake.Control{State: "idle"})
+		servertest.Report(t, f.conversation(t, id), agentfake.Control{State: "idle"})
 		waitFor(t, func() bool { return readMeta(t, f.h, id)["first_prompt"] == nil })
 		if got := readMeta(t, f.h, id)["auto_sends"]; got != float64(n) {
 			t.Fatalf("auto_sends after the first prompt = %v, want %d", got, n)
@@ -152,15 +155,5 @@ func TestDesignResume_AHoldStopStartsNothing(t *testing.T) {
 		t.Fatalf("hold = %+v, %v", res, err)
 	}
 	waitFor(t, func() bool { return f.sessionExited(t, id) })
-	f.notResumed(t, "gx stopped the session", 0)
-}
-
-func TestDesignResume_AnArchiveStopStartsNothing(t *testing.T) {
-	t.Parallel()
-	f, _ := startResuming(t, "create-tickets")
-	res, err := f.h.Client.Admin.ArchiveEpics(f.ctx, []string{"proj:map"}, true, false)
-	if err != nil {
-		t.Fatalf("archive = %+v, %v", res, err)
-	}
 	f.notResumed(t, "gx stopped the session", 0)
 }

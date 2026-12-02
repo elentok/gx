@@ -242,9 +242,10 @@ type FirstPrompt interface {
 	Stop()
 }
 
-// designCleaner is the designs back-call of the remove path.
+// designCleaner is the designs back-call of the exit paths.
 type designCleaner interface {
 	CleanupDesign(project, epic string)
+	ResumeEndedDesign(ended Meta)
 }
 
 // codexRollouts is the sched back-call of the resume path.

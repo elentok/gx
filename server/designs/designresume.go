@@ -1,0 +1,68 @@
+package designs
+
+import (
+	"strings"
+
+	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/prompt"
+	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/oneoff"
+)
+
+// ResumeEndedDesign starts a new session for the Design whose session ended
+// during Create tickets, and logs why when it does not.
+//
+// It returns before the work is done: a New open stops the old session while it
+// holds the map's open lock, so opening on the exit path would deadlock.
+func (s *Designs) ResumeEndedDesign(ended sessions.Meta) {
+	if !s.resumeEnded {
+		return
+	}
+	s.guards.GoSettle(func() {
+		addr := oneoff.EpicAddress(ended.Ticket)
+		id, reason, err := resumeDesign(s, addr, ended)
+		switch {
+		case err != nil:
+			s.log.Warn("design not resumed", "map", addr, "session", ended.ID, "reason", err.Error())
+		case reason != "":
+			s.log.Info("design not resumed", "map", addr, "session", ended.ID, "reason", reason)
+		default:
+			s.log.Info("design resumed", "map", addr, "session", ended.ID, "new_session", id)
+		}
+	})
+}
+
+// resumeDesign opens the session that replaces ended. It returns the new
+// session's id, or the reason nothing started.
+func resumeDesign(s *Designs, addr string, ended sessions.Meta) (id, reason string, err error) {
+	switch {
+	case ended.NoResume:
+		return "", "gx stopped the session", nil
+	case ended.AutoAdvanceOff:
+		return "", "auto-advance is off", nil
+	case ended.AutoSends >= prompt.MaxAutoSends:
+		return "", "too many in a row", nil
+	}
+	project, epic, _ := strings.Cut(addr, ":")
+	dir, _, msg := s.mapEpicDir(project, epic)
+	if msg != "" {
+		return "", msg, nil
+	}
+	if loadDesignEpic(dir, epic).DesignStep != string(tickets.StepCreateTickets) {
+		return "", "the step is not create-tickets", nil
+	}
+	req := wire.DesignOpenRequest{Epic: addr}
+	sc := designLaunchCtx(req)
+	sc.AutoSends = ended.AutoSends + 1
+	res, existing, err := s.openEpicDesign(req, false, sc)
+	switch {
+	case err != nil:
+		return "", "", err
+	case res.Refused:
+		return "", res.Message, nil
+	case existing:
+		return "", "the Design has a live session", nil
+	}
+	return res.Session.ID, "", nil
+}

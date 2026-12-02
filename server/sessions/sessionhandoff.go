@@ -139,6 +139,7 @@ func (rs *Resumer) restartConversation(dir string, meta *Meta, old string, chang
 	}
 	meta.Run++
 	meta.Status, meta.StatusChangedAt, meta.Exit, meta.Stopped = wire.SessionStatus{}, time.Now(), "", false
+	meta.NoResume = false
 	if err := m.startSessionHolder(dir, meta, 0, 0, false); err != nil {
 		return err
 	}

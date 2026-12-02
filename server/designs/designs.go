@@ -132,7 +132,7 @@ func (s *Designs) resolveDesignDir(project, epic, excludeID string) (designDir, 
 	if err != nil {
 		return designDir{}, err
 	}
-	return designDir{Path: path, Note: s.rebaseDesign(project, epic, path, excludeID)}, nil
+	return designDir{Path: path, Note: s.RebaseDesign(project, epic, path, excludeID)}, nil
 }
 
 // CleanupDesign removes the map's design worktree and branch once the Design is
@@ -280,11 +280,11 @@ func (s *Designs) ensureDesignWorktree(c designCtx) (string, error) {
 	return c.path, git.AddWorktree(*c.repo, c.branch, c.path, trunk)
 }
 
-// rebaseDesign rebases the design worktree's branch onto trunk, so the agent
+// RebaseDesign rebases the design worktree's branch onto trunk, so the agent
 // reads current code and docs. A problem never blocks the open: it skips the
 // rebase, leaves the branch at its old tip and returns a note saying why.
 // excludeID is a session that does not count as another live one.
-func (s *Designs) rebaseDesign(project, epic, worktree, excludeID string) string {
+func (s *Designs) RebaseDesign(project, epic, worktree, excludeID string) string {
 	if err := s.tryRebase(project, epic, worktree, excludeID); err != nil {
 		return "the design branch was not rebased onto trunk: " + err.Error()
 	}
@@ -364,14 +364,21 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 	if req.NewDesign {
 		return s.openNewDesign(req)
 	}
+	res, _, err := s.openEpicDesign(req, web, designLaunchCtx(req))
+	return res, err
+}
+
+// openEpicDesign is openDesign for an existing map, creating the session with
+// sc. existing reports that the result is a session that was already live.
+func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessions.SessionCtx) (res wire.SessionResult, existing bool, err error) {
 	epicAddr, ticket, _ := strings.Cut(req.Epic, "/")
 	project, epic, ok := strings.Cut(epicAddr, ":")
 	if !ok || project == "" || epic == "" || (strings.Contains(req.Epic, "/") && !designTicketRe.MatchString(ticket)) {
-		return sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic or project:epic/NN)", req.Epic)), nil
+		return sessions.Refusal(wire.ReasonSessionBadRequest, fmt.Sprintf("%q is not an epic address (want project:epic or project:epic/NN)", req.Epic)), false, nil
 	}
 	dir, reason, msg := s.mapEpicDir(project, epic)
 	if reason != "" {
-		return sessions.Refusal(reason, msg), nil
+		return sessions.Refusal(reason, msg), false, nil
 	}
 
 	mu, _ := s.designOpens.LoadOrStore(epicAddr, &sync.Mutex{})
@@ -380,39 +387,39 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 
 	live, err := s.liveDesignSession(epicAddr)
 	if err != nil {
-		return wire.SessionResult{}, err
+		return wire.SessionResult{}, false, err
 	}
 	if live != nil && !req.New {
-		return wire.SessionResult{Session: live}, nil
+		return wire.SessionResult{Session: live}, true, nil
 	}
 	if live != nil {
 		if msg := designClash(dir, project, epic); msg != "" {
-			return sessions.Refusal(wire.ReasonDesignBranchClash, msg), nil
+			return sessions.Refusal(wire.ReasonDesignBranchClash, msg), false, nil
 		}
 		if web && req.State != sessions.SessionStateToken(*live) {
-			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), nil
+			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), false, nil
 		}
 		if res := sessions.DesignLaunchRefusal(s.sessions, project, epicAddr, req.Model); res.Refused {
-			return res, nil
+			return res, false, nil
 		}
 		if res, err := s.sessions.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
-			return res, err
+			return res, false, err
 		}
 	}
 
 	d, err := s.resolveDesignDir(project, epic, "")
 	if err != nil {
-		return wire.SessionResult{}, err
+		return wire.SessionResult{}, false, err
 	}
 	if d.Clash != "" {
-		return sessions.Refusal(wire.ReasonDesignBranchClash, d.Clash), nil
+		return sessions.Refusal(wire.ReasonDesignBranchClash, d.Clash), false, nil
 	}
 	target := epicAddr
 	if ticket != "" {
 		target += "/" + ticket
 	}
 	prompt := harness.SkillCommand(s.projects.LaunchHarness(project), "gx-design", target)
-	return s.sessions.CreateSession(wire.CreateSessionRequest{
+	res, err = s.sessions.CreateSession(wire.CreateSessionRequest{
 		Project:      project,
 		Dir:          d.Path,
 		MadeWorktree: !d.Past,
@@ -420,7 +427,8 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 		Ticket:       epicAddr,
 		Prompt:       prompt,
 		RebaseNote:   d.Note,
-	}, designLaunchCtx(req))
+	}, sc)
+	return res, false, err
 }
 
 // designLaunchCtx is the context of the design launch req asks for.
@@ -798,11 +806,6 @@ func (s *Designs) LiveDesignSessionID(epicAddr, excludeID string) string {
 		return ""
 	}
 	return live.ID
-}
-
-// RebaseDesign is rebaseDesign: the skip note, or "" when it rebased. For tests.
-func (s *Designs) RebaseDesign(project, epic, worktree, excludeID string) string {
-	return s.rebaseDesign(project, epic, worktree, excludeID)
 }
 
 // liveDesignSession is the session of the Design at epicAddr that has not

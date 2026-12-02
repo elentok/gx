@@ -120,7 +120,7 @@ func (rs *Resumer) startResumedHolderAs(dir string, meta *Meta, override *launch
 	}
 	meta.Run++
 	meta.Status, meta.StatusChangedAt, meta.Exit, meta.Stopped = wire.SessionStatus{}, time.Now(), "", false
-	meta.RestoreCrashed = false
+	meta.NoResume, meta.RestoreCrashed = false, false
 	if err := rs.mg.startSessionHolderAs(dir, meta, override, 0, 0, true); err != nil {
 		return err
 	}
@@ -212,11 +212,18 @@ func (rs *Resumer) RestoreSessions() {
 // endDeadSession ends a session whose holder died while it was live as Exited
 // crashed, launching nothing: the person restores it by hand.
 func (rs *Resumer) endDeadSession(id string) {
+	// The resume check opens a session, so it runs after the lock is released.
+	if meta, ended := rs.markDeadSessionCrashed(id); ended && meta.IsDesign() {
+		rs.mg.designs.ResumeEndedDesign(meta)
+	}
+}
+
+func (rs *Resumer) markDeadSessionCrashed(id string) (meta Meta, ended bool) {
 	rs.mg.Watches.MetaMu.Lock()
 	defer rs.mg.Watches.MetaMu.Unlock()
 	dir, meta, ok := rs.deadSessionMeta(id)
 	if !ok {
-		return
+		return meta, false
 	}
 	rs.mg.log.Info("session not restored on start", "session", id)
 	// Not endFailedStart: the server dying is not news about the session, so
@@ -224,9 +231,10 @@ func (rs *Resumer) endDeadSession(id string) {
 	rs.mg.markExited(&meta, wire.SessionExitCrashed)
 	if err := WriteMeta(dir, meta); err != nil {
 		rs.mg.log.Warn("save session meta", "session", id, "err", err)
-		return
+		return meta, false
 	}
 	rs.mg.events.Publish(wire.EventSessionChanged, id)
+	return meta, true
 }
 
 // deadSessionMeta reads a dead session's dir and meta, not ok when it is

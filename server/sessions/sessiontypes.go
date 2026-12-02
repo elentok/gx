@@ -35,6 +35,8 @@ type SessionCtx struct {
 	// ImagePaths are image files copied into the new session's image folder and
 	// pasted before its first prompt.
 	ImagePaths []string
+	// AutoSends carries the count of the session this one replaces.
+	AutoSends int
 }
 
 // SwitchTarget is the model, effort and by-hand flag a rollback restores.
@@ -118,10 +120,13 @@ type Meta struct {
 	StatusChangedAt time.Time          `json:"status_changed_at,omitzero"`
 	// BlockedAt is when the last block started; it holds across status changes
 	// inside the block.
-	BlockedAt time.Time          `json:"blocked_at,omitzero"`
-	Exit      string             `json:"exit,omitempty"`
-	Stopped   bool               `json:"stopped,omitempty"`
-	Unread    wire.SessionUnread `json:"unread,omitzero"`
+	BlockedAt time.Time `json:"blocked_at,omitzero"`
+	Exit      string    `json:"exit,omitempty"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	// NoResume marks a Stopped session gx ended on purpose (Hold, Archive), so
+	// no new session replaces it.
+	NoResume bool               `json:"no_resume,omitempty"`
+	Unread   wire.SessionUnread `json:"unread,omitzero"`
 	// Actionable is the agent-raised one, which the person's next input clears,
 	// or a gx-raised one, which it spares. Exit clears either.
 	Actionable wire.SessionActionable `json:"actionable,omitzero"`
