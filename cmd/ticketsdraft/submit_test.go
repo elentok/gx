@@ -1,0 +1,212 @@
+package ticketsdraft
+
+// The progress file is read and written as raw text under a literal name, so
+// that these tests pin what other tools read from it.
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/elentok/gx/cmd/cmdbase"
+
+	"github.com/spf13/cobra"
+)
+
+const submitPlan = `scenario: demo
+tickets:
+  - slug: alpha
+    title: Alpha thing
+    window: 40000
+    entry_symbols: [runAlpha]
+    test_files: [cmd/alpha_test.go]
+  - slug: beta
+    title: Beta thing
+    blocked_by: [alpha]
+    window: 40000
+    entry_symbols: [runBeta]
+    test_files: [cmd/beta_test.go]
+`
+
+// badPath sits in a `### Details` block: names in What to build and Acceptance
+// criteria count as planned, and a re-run of draft keeps this block.
+const badPath = "### Details\n\nSee `docs/nowhere.md`.\n\n## Where to look"
+
+// submitSetup drafts submitPlan.
+func submitSetup(t *testing.T) (d Deps, plan, manifest string) {
+	t.Helper()
+	d, plan, manifest = draftSetup(t, submitPlan)
+	d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+	runDraftCmd(t, d, plan, manifest)
+	return d, plan, manifest
+}
+
+func submitOut(t *testing.T, d Deps, manifest, slug string) (out, errOut string, err error) {
+	t.Helper()
+	var stdout, stderr bytes.Buffer
+	d.Env.Stdout, d.Env.Stderr = &stdout, &stderr
+	err = execute(t, []string{"tickets", "draft", "submit", "mine:demo-impl", slug, "--manifest", manifest}, d)
+	return stdout.String(), stderr.String(), err
+}
+
+// editBody replaces old with new in the body of slug.
+func editBody(t *testing.T, manifest, slug, old, new string) {
+	t.Helper()
+	path := filepath.Join(filepath.Dir(manifest), "draft-body-"+slug+".md")
+	body := readFile(t, path)
+	if !strings.Contains(body, old) {
+		t.Fatalf("%s body lacks %q:\n%s", slug, old, body)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(body, old, new, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// fillBody writes both parts the skeleton of slug leaves open.
+func fillBody(t *testing.T, manifest, slug string) {
+	t.Helper()
+	editBody(t, manifest, slug, "<!-- TODO -->", "Build the thing.")
+	editBody(t, manifest, slug, "<!-- TODO -->", "- [ ] The thing works.")
+}
+
+func progressPath(manifest string) string {
+	return filepath.Join(filepath.Dir(manifest), "draft.progress.json")
+}
+
+func progressRow(t *testing.T, manifest, slug string) map[string]any {
+	t.Helper()
+	var p struct{ Tickets []map[string]any }
+	if err := json.Unmarshal([]byte(readFile(t, progressPath(manifest))), &p); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range p.Tickets {
+		if row["slug"] == slug {
+			return row
+		}
+	}
+	t.Fatalf("no progress row for %s", slug)
+	return nil
+}
+
+func requireState(t *testing.T, manifest, slug, want string) {
+	t.Helper()
+	if got := progressRow(t, manifest, slug)["state"]; got != want {
+		t.Errorf("%s state = %v, want %s", slug, got, want)
+	}
+}
+
+func requireExit1(t *testing.T, err error, out string) {
+	t.Helper()
+	var exit *cmdbase.ExitError
+	if !errors.As(err, &exit) || exit.Code != 1 {
+		t.Fatalf("err = %v, want exit 1\n%s", err, out)
+	}
+}
+
+func TestDraftSubmit_RefusesWithEveryProblemThenAccepts(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	editBody(t, manifest, "alpha", "<!-- TODO -->", "Build the alpha.")
+	editBody(t, manifest, "alpha", "<!-- TODO -->", "")
+	editBody(t, manifest, "alpha", "## Where to look", badPath)
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	requireExit1(t, err, out)
+	for _, want := range []string{"alpha: refused, 2 problem(s)", "## Acceptance criteria is empty", "docs/nowhere.md"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	requireState(t, manifest, "alpha", "refused")
+
+	editBody(t, manifest, "alpha", "## Acceptance criteria\n", "## Acceptance criteria\n\n- [ ] The alpha works.\n")
+	editBody(t, manifest, "alpha", "docs/nowhere.md", "cmd/sym.go")
+	out, _, err = submitOut(t, d, manifest, "alpha")
+	if err != nil {
+		t.Fatalf("submit after the fix: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "alpha: written") {
+		t.Errorf("output:\n%s", out)
+	}
+	requireState(t, manifest, "alpha", "written")
+}
+
+func TestDraftSubmit_NoServerIsSilent(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	fillBody(t, manifest, "alpha")
+
+	out, errOut, err := submitOut(t, d, manifest, "alpha")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	if errOut != "" {
+		t.Errorf("stderr = %q, want nothing", errOut)
+	}
+	requireState(t, manifest, "alpha", "written")
+	requireState(t, manifest, "beta", "waiting")
+}
+
+func TestDraftSubmit_ConcurrentRunsBothCount(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	slugs := []string{"alpha", "beta"}
+	for _, slug := range slugs {
+		fillBody(t, manifest, slug)
+	}
+
+	var wg sync.WaitGroup
+	for _, slug := range slugs {
+		wg.Go(func() {
+			if out, _, err := submitOut(t, d, manifest, slug); err != nil {
+				t.Errorf("submit %s: %v\n%s", slug, err, out)
+			}
+		})
+	}
+	wg.Wait()
+	for _, slug := range slugs {
+		requireState(t, manifest, slug, "written")
+	}
+}
+
+func TestDraftSubmit_RerunOfDraftRechecksAndKeepsRows(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	fillBody(t, manifest, "alpha")
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	path := progressPath(manifest)
+	marked := strings.Replace(readFile(t, path), `"slug": "alpha",`, `"slug": "alpha", "note": "keep me",`, 1)
+	if err := os.WriteFile(path, []byte(marked), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	editBody(t, manifest, "alpha", "## Where to look", badPath)
+
+	out, err := draftOut(t, d, plan, manifest)
+	requireExit1(t, err, out)
+	if !strings.Contains(out, "alpha: refused") || !strings.Contains(out, "docs/nowhere.md") {
+		t.Errorf("output:\n%s", out)
+	}
+	requireState(t, manifest, "alpha", "refused")
+	requireState(t, manifest, "beta", "waiting")
+	if got := progressRow(t, manifest, "alpha")["note"]; got != "keep me" {
+		t.Errorf("unknown field = %v, want it kept", got)
+	}
+}
+
+func TestDraftSubmit_UnwrittenBlockerMakesAMissAWarning(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	fillBody(t, manifest, "beta")
+	editBody(t, manifest, "beta", "## Where to look", badPath)
+
+	out, _, err := submitOut(t, d, manifest, "beta")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "warning: ") || !strings.Contains(out, "docs/nowhere.md") {
+		t.Errorf("output:\n%s", out)
+	}
+	requireState(t, manifest, "beta", "written")
+}

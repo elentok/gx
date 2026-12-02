@@ -1,6 +1,7 @@
 // Package ticketsdraft holds `gx tickets draft`, which writes a publish
 // manifest and body skeletons from a draft plan. Root hands it to tickets.New
-// as an extra command.
+// as an extra command. `draft submit` records each handed-in body in the
+// progress file beside the manifest, which publish gates on.
 package ticketsdraft
 
 import (

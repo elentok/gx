@@ -158,6 +158,11 @@ func designPublish(t *testing.T) (d Deps, project, drafts string) {
 
 func TestPublishDesignUsesDraftsManifestAndKeepsFiles(t *testing.T) {
 	d, project, drafts := designPublish(t)
+	// Drafted bodies need these sections; every row is handed in.
+	for _, n := range []string{"a", "b", "c"} {
+		writeTicketFile(t, filepath.Join(drafts, n+".md"), "# "+n+"\n\n## What to build\n\nBuild it.\n\n## Acceptance criteria\n\n- [ ] It works.\n"+shapeSections)
+	}
+	writeProgress(t, drafts, `{"tickets":[{"slug":"a","state":"written"},{"slug":"b","state":"written"},{"slug":"c","state":"written"}]}`)
 
 	if err := execute(t, []string{"tickets", "publish", "mine:e-impl", "--dry-run"}, d); err != nil {
 		t.Fatalf("dry-run: %v", err)
@@ -171,7 +176,7 @@ func TestPublishDesignUsesDraftsManifestAndKeepsFiles(t *testing.T) {
 	if got := issueNames(t, project, "e-impl"); len(got) != 3 {
 		t.Errorf("published %v, want 3 tickets", got)
 	}
-	for _, name := range []string{"manifest.yaml", "a.md", "b.md", "c.md"} {
+	for _, name := range []string{"manifest.yaml", "manifest.progress.json", "a.md", "b.md", "c.md"} {
 		if _, err := os.Stat(filepath.Join(drafts, name)); err != nil {
 			t.Errorf("draft file gone after publish: %v", err)
 		}
@@ -410,6 +415,61 @@ func TestPublishPlannedNameDoesNotRefuse(t *testing.T) {
 	writeManifest(t, dir, "- {slug: a, type: implement, body: a.md}\n- {slug: b, type: implement, blocked_by: [a], body: b.md}\n")
 	mustPublish(t, d, manifest)
 	if got := strings.Join(issueNames(t, project, "e"), " "); got != "01-a.md 02-b.md" {
+		t.Errorf("issues = %s", got)
+	}
+}
+
+// publishHandIn publishes one drafted ticket "a" whose progress row is state,
+// as `draft submit` leaves it. criteria is its Acceptance criteria section.
+func publishHandIn(t *testing.T, state, criteria string, extra ...string) (d Deps, project string, err error) {
+	t.Helper()
+	d, project, manifest := setupPublish(t)
+	dir := filepath.Dir(manifest)
+	writeTicketFile(t, filepath.Join(dir, "a.md"), "# a\n\nsee `docs/nowhere.md`\n\n## What to build\n\nBuild a.\n\n## Acceptance criteria\n\n"+criteria+"\n"+shapeSections)
+	writeManifest(t, dir, "- {slug: a, type: implement, body: a.md}\n")
+	writeProgress(t, dir, `{"tickets":[{"slug":"a","state":"`+state+`"}]}`)
+	err = execute(t, append([]string{"tickets", "publish", "mine:e", "--manifest", manifest}, extra...), d)
+	return d, project, err
+}
+
+// writeProgress writes the progress file of dir's manifest.yaml.
+func writeProgress(t *testing.T, dir, content string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(dir, "manifest.progress.json"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestPublishHandInGate(t *testing.T) {
+	const criteria = "- [ ] a works."
+	for name, tc := range map[string]struct {
+		state, criteria string
+		extra           []string
+	}{
+		"refused":                          {"refused", criteria, []string{"--dry-run"}},
+		"waiting":                          {"waiting", criteria, []string{"--dry-run"}},
+		"waiting with allow-claim-misses":  {"waiting", criteria, []string{"--allow-claim-misses"}},
+		"refused for more than the claims": {"refused", "", []string{"--allow-claim-misses"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, project, err := publishHandIn(t, tc.state, tc.criteria, tc.extra...)
+			if err == nil || !strings.Contains(err.Error(), "a: "+tc.state+"; hand it in") {
+				t.Fatalf("err = %v, want the gate to name a", err)
+			}
+			if out := publishOut(d); strings.Contains(out, "SLUG") {
+				t.Errorf("refused publish printed a table:\n%s", out)
+			}
+			noEpic(t, project)
+		})
+	}
+}
+
+func TestPublishAllowClaimMissesPassesClaimRefusedTicket(t *testing.T) {
+	_, project, err := publishHandIn(t, "refused", "- [ ] a works.", "--allow-claim-misses")
+	if err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+	if got := strings.Join(issueNames(t, project, "e"), " "); got != "01-a.md" {
 		t.Errorf("issues = %s", got)
 	}
 }
