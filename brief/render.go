@@ -52,6 +52,7 @@ type Unit struct {
 	// Step and FailLine are apart from Text so the line cap cannot drop them.
 	Step     string // source line that failed, as the tool marks it
 	FailLine string // "file:line" of the failure in the test's own file
+	Blocker  string // last call-log line that says why an action was blocked
 	// ErrorLed says that Text holds only what the tool marks as the test's error
 	// messages, and Rest the other output of the test.
 	ErrorLed bool
@@ -173,6 +174,7 @@ func stripANSI(o *Outcome) {
 		strip(&u.Text)
 		strip(&u.Rest)
 		strip(&u.Step)
+		strip(&u.Blocker)
 	}
 	for i := range o.Logs {
 		strip(&o.Logs[i].Text)
@@ -216,7 +218,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		for _, l := range text(cause) {
 			fmt.Fprintf(w, "  %s\n", l)
 		}
-		renderStep(w, "  ", cause.Step)
+		renderStep(w, "  ", cause)
 		return
 	}
 	units = grouped
@@ -248,7 +250,7 @@ func renderUnitsText(w io.Writer, units []Unit, maxFull int, after func(Unit), t
 		for _, l := range text(u) {
 			fmt.Fprintf(w, "    %s\n", l)
 		}
-		renderStep(w, "    ", u.Step)
+		renderStep(w, "    ", u)
 		if after != nil {
 			after(u)
 		}
@@ -275,9 +277,17 @@ func unitFileLine(u Unit) string {
 	return re.FindString(src)
 }
 
-func renderStep(w io.Writer, indent, step string) {
-	if step != "" {
-		fmt.Fprintf(w, "%sstep: %s\n", indent, step)
+func renderStep(w io.Writer, indent string, u Unit) {
+	if u.Step != "" {
+		fmt.Fprintf(w, "%sstep: %s\n", indent, u.Step)
+	}
+	if r := []rune(u.Blocker); len(r) > maxLineChars {
+		// The ending names the blocker, so the middle goes.
+		keep := maxLineChars - 1
+		u.Blocker = string(r[:keep/2]) + "…" + string(r[len(r)-(keep-keep/2):])
+	}
+	if u.Blocker != "" {
+		fmt.Fprintf(w, "%sblocked by: %s\n", indent, u.Blocker)
 	}
 }
 
@@ -373,6 +383,7 @@ var goBuildFileLine = regexp.MustCompile(`[\w.-]+\.go:\d+`)
 // a failing line is one by test, line and step: its text can differ per run (ids
 // in an error). Any other unit must be equal.
 func repeats(a, b Unit) bool {
+	b.Blocker = a.Blocker
 	if a.Step != "" && a.FailLine != "" {
 		b.Text = a.Text
 	}

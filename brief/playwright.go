@@ -483,6 +483,12 @@ var (
 	// playwrightStack captures the file and line of a stack frame, with or
 	// without a function name.
 	playwrightStack = regexp.MustCompile(`^at (?:.*\()?(.+?):(\d+):\d+\)?$`)
+	// playwrightBlocker matches a call-log line that says why an action could
+	// not run. "waiting for element to be visible" is not one.
+	playwrightBlocker = regexp.MustCompile(`intercepts pointer events|element (?:is not (?:visible|enabled|stable|editable)|is outside of the viewport|was detached)`)
+	// playwrightClassAttr is dropped from element tags so the blocker words stay
+	// inside the line cap.
+	playwrightClassAttr = regexp.MustCompile(` class="[^"]*"`)
 	// playwrightListed matches a test line of the list under "N failed", such
 	// as `    [chromium] › epics.e2e.ts:12:5 › 2. Epic looks right`.
 	playwrightListed = regexp.MustCompile(`^\s+(?:\[[^\]]+\] › )?(\S+?):(\d+:\d+) › (.+?)(?: ─+)?\s*$`)
@@ -557,6 +563,9 @@ func (Playwright) Parse(out []byte, _ int) Outcome {
 		// come after the call log, so both are looked for past the cut too.
 		if m := playwrightMarked.FindStringSubmatch(t); cur.Step == "" && m != nil {
 			cur.Step, marked = t, m[1]
+		}
+		if playwrightBlocker.MatchString(t) {
+			cur.Blocker = playwrightClassAttr.ReplaceAllString(strings.TrimPrefix(t, "- "), "")
 		}
 		if m := playwrightStack.FindStringSubmatch(t); m != nil {
 			anyStack = true

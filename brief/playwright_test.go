@@ -51,6 +51,41 @@ func TestPlaywrightParse_KeepsOnlyTheFirstErrorOfEachFailure(t *testing.T) {
 	}
 }
 
+func TestPlaywrightParse_KeepsTheLastBlockerLineOfTheCallLog(t *testing.T) {
+	const head = `Running 1 test using 1 worker
+  1) [chromium] › a.e2e.ts:12:5 › 1. T ──────────
+
+    TimeoutError: locator.click: Timeout 20000ms exceeded.
+    Call log:
+      - waiting for getByRole('button')
+        2 × waiting for element to be visible, enabled and stable
+          - element is not visible
+          - <span data-part="badge" class="css-ws3h15">1</span> from <aside data-open="true" class="css-167y1rf" aria-label="Sidebar">…</aside> subtree intercepts pointer events
+        - retrying click action
+
+      14 |   await a
+    > 15 |   await b.click()
+         |           ^
+        at /repo/webui/e2e/a.e2e.ts:15:5
+
+  1 failed
+`
+	f := Playwright{}.Parse([]byte(head), 1).Failures[0]
+	want := `<span data-part="badge"…</span> from <aside data-open="true" aria-label="Sidebar">…</aside> subtree intercepts pointer events`
+	if strings.Contains(f.Blocker, "class=") || !strings.HasSuffix(f.Blocker, "subtree intercepts pointer events") {
+		t.Errorf("blocker = %q, want the last blocker line without class attributes, like %q", f.Blocker, want)
+	}
+	if f.Text != "TimeoutError: locator.click: Timeout 20000ms exceeded." || f.Step != "> 15 |   await b.click()" {
+		t.Errorf("text, step = %q, %q, want them unchanged", f.Text, f.Step)
+	}
+	none := strings.Replace(head, "intercepts pointer events", "is fine", 1)
+	none = strings.Replace(none, "element is not visible", "waiting for element to be visible, enabled and stable", 1)
+	got := Playwright{}.Parse([]byte(none), 1).Failures[0].Blocker
+	if got != "" {
+		t.Errorf("blocker = %q, want none without a blocker line", got)
+	}
+}
+
 func TestPlaywrightParse_TwoFailedFlowsAreBothListedWithTheirFailingStep(t *testing.T) {
 	out := `Running 3 tests using 2 workers
   1) [chromium] › a.e2e.ts:12:5 › 1. First flow ──────────
@@ -513,6 +548,31 @@ func TestReport_PlaywrightGroupsRepeatsOfOneFailure(t *testing.T) {
 	o.Failures[2].FailLine = "a.e2e.ts:8"
 	if got := runReport(o, 1); !strings.Contains(got, "(x4)") || strings.Count(got, "  1. T") != 3 {
 		t.Errorf("a different step or line must stay apart:\n%s", got)
+	}
+}
+
+func TestReport_PlaywrightPrintsTheBlockerBesideTheStepAndKeepsItsEnding(t *testing.T) {
+	t.Parallel()
+	long := "<div>" + strings.Repeat("x", maxLineChars) + "</div> subtree intercepts pointer events"
+	u := Unit{Location: "a.e2e.ts", Name: "1. T", Text: strings.Repeat("e\n", 20), Step: "> 7 | x", FailLine: "a.e2e.ts:7", Blocker: long}
+	got := runReport(Outcome{Failures: []Unit{u}}, 1)
+	var line string
+	for l := range strings.SplitSeq(got, "\n") {
+		if strings.Contains(l, "blocked by:") {
+			line = l
+		}
+	}
+	if !strings.HasSuffix(line, "subtree intercepts pointer events") || len([]rune(line)) > maxLineChars+30 || !strings.Contains(line, "…") {
+		t.Errorf("blocker line = %q, want a cut middle and the blocker words at the end", line)
+	}
+	o := Outcome{}
+	for i := range 3 {
+		r := u
+		r.Blocker = fmt.Sprintf("<b%d></b> intercepts pointer events", i)
+		o.Failures = append(o.Failures, r)
+	}
+	if got := runReport(o, 1); !strings.Contains(got, "1. T (x3)") {
+		t.Errorf("repeats differing only in the blocker must be one block:\n%s", got)
 	}
 }
 
