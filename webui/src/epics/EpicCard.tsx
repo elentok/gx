@@ -284,6 +284,7 @@ export function EpicCard({
   return (
     <Box
       data-kind={kind}
+      data-mock-part="list-card"
       {...{ [PAGE_ATTR]: row.address }}
       data-focus-ring="inset"
       data-section={row.section}

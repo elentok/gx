@@ -19,16 +19,37 @@ func draftManifestPath(m tickets.Epic) string {
 	return filepath.Join(m.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
 }
 
+// publishedSlugs maps the slug of each ticket of impl to its ID.
+func publishedSlugs(impl tickets.Epic) map[string]string {
+	published := map[string]string{}
+	for _, t := range impl.Tickets {
+		_, slug, _ := strings.Cut(strings.TrimSuffix(filepath.Base(t.FilePath()), ".md"), "-")
+		published[slug] = t.DisplayNumber()
+	}
+	return published
+}
+
+// writtenCounts counts m's drafted tickets and those written, by the rules of
+// the detail's progress. It reads no transcript, so the list can call it. total
+// is zero without drafts, and for a progress file that does not parse, which the
+// detail logs.
+func writtenCounts(m, impl tickets.Epic) (written, total int) {
+	progress, err := ticketspec.ReadProgress(draftManifestPath(m))
+	if err != nil {
+		return 0, 0
+	}
+	built := ticketwriting.Build(ticketwriting.Input{Rows: progress.Tickets, Published: publishedSlugs(impl)})
+	return built.Written, built.Total
+}
+
 // ticketWriting is the ticket-writing progress of the map at address, nil while
 // its drafts folder holds no manifest. impl is the zero Epic before publish.
 func (s *Epics) ticketWriting(address string, m, impl tickets.Epic) *wiretw.TicketWriting {
 	path := draftManifestPath(m)
-	published := map[string]string{}
+	published := publishedSlugs(impl)
 	var implIDs []string
 	for _, t := range impl.Tickets {
 		implIDs = append(implIDs, t.Identifier)
-		_, slug, _ := strings.Cut(strings.TrimSuffix(filepath.Base(t.FilePath()), ".md"), "-")
-		published[slug] = t.DisplayNumber()
 	}
 
 	manifest, err := ticketspec.ParseManifest(path, implIDs)

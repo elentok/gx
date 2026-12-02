@@ -92,14 +92,14 @@ func TestDecorateDesignCard_CreateTickets(t *testing.T) {
 	impl := &wire.EpicListRow{Address: "proj:map-impl", Total: 4}
 	var row wire.EpicListRow
 	row.Address, row.ProgressStep = "proj:map", wire.ProgressCreateTickets
-	decorateDesignCard(&row, m, impl, designActivity{running: true})
+	decorateDesignCard(&row, m, impl, tickets.Epic{}, designActivity{running: true})
 	if !row.Working || row.WorkingWord != "Creating tickets" || row.WorkKind != wire.WorkKindDesign ||
 		row.StatusWords != "Creating tickets (4 so far)..." || row.RingProgress != 0 {
 		t.Fatalf("idle session: %+v", row)
 	}
 
 	row = wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
-	decorateDesignCard(&row, m, impl, designActivity{})
+	decorateDesignCard(&row, m, impl, tickets.Epic{}, designActivity{})
 	if row.Working || row.StatusWords != "Designing" || row.Reason != "No design session is running" ||
 		strings.Contains(row.StatusWords, "so far") {
 		t.Fatalf("no session: %+v", row)
@@ -116,21 +116,46 @@ func TestDecorateDesignCard_Planning(t *testing.T) {
 		t.Fatal(err)
 	}
 	planning := tickets.Epic{Name: "map", IsMap: true, Path: t.TempDir()}
+	counted := tickets.Epic{Name: "map", IsMap: true, Path: t.TempDir()}
+	countedManifest := filepath.Join(counted.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
+	if err := os.MkdirAll(filepath.Dir(countedManifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(countedManifest, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	progress := ticketspec.Progress{Tickets: []ticketspec.TicketProgress{
+		{Slug: "first", State: ticketspec.ProgressWritten},
+		// Published counts as written whatever its row still says.
+		{Slug: "second", State: ticketspec.ProgressWaiting},
+		{Slug: "third", State: ticketspec.ProgressRefused},
+	}}
+	if err := ticketspec.WriteProgress(countedManifest, progress); err != nil {
+		t.Fatal(err)
+	}
+	published := tickets.Epic{Tickets: []tickets.Ticket{{Identifier: "02", Path: "issues/02-second.md"}}}
 	countdown := designActivity{running: true, countdownAt: time.Unix(100, 0)}
 	for _, c := range []struct {
 		name  string
 		m     tickets.Epic
+		impl  tickets.Epic
 		act   designActivity
 		work  bool
 		words string
 	}{
-		{"planning", planning, designActivity{running: true}, true, "Planning tickets..."},
-		{"countdown before planning", planning, countdown, false, "Designing"},
-		{"drafts in a countdown", drafted, countdown, true, "Creating tickets..."},
+		{"planning", planning, tickets.Epic{}, designActivity{running: true}, true, "Planning tickets..."},
+		{"countdown before planning", planning, tickets.Epic{}, countdown, false, "Designing"},
+		{"drafts without progress in a countdown", drafted, tickets.Epic{}, countdown, true, "Creating tickets..."},
+		{"counted", counted, published, designActivity{running: true}, true, "Creating tickets (2 of 3 written)"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			row := wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
-			decorateDesignCard(&row, c.m, nil, c.act)
+			var impl *wire.EpicListRow
+			if len(c.impl.Tickets) > 0 {
+				impl = &wire.EpicListRow{Address: "proj:map-impl", Total: len(c.impl.Tickets)}
+				row.ProgressStep = wire.ProgressCreateTickets
+			}
+			decorateDesignCard(&row, c.m, impl, c.impl, c.act)
 			if row.Working != c.work || row.StatusWords != c.words {
 				t.Fatalf("working %v words %q, want %v %q", row.Working, row.StatusWords, c.work, c.words)
 			}

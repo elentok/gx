@@ -165,7 +165,12 @@ export function StepsSheet({
   onClose: () => void
 }) {
   return (
-    <BottomSheet label={SHEET_LABELS[model.flow]} onClose={onClose} bg="surface.raised">
+    <BottomSheet
+      data-mock-part="steps-sheet"
+      label={SHEET_LABELS[model.flow]}
+      onClose={onClose}
+      bg="surface.raised"
+    >
       <Box display="flex" alignItems="center" gap="2">
         {ring}
         <Text fontWeight="700" flex="1">

@@ -250,11 +250,12 @@ func (s *Epics) projectCards(project string, epics []tickets.Epic, designs map[s
 		if e.IsMap {
 			row.ProgressStep = queue.MapProgress(e)
 			var impl *wire.EpicListRow
-			if implEpic, ok := joined[e.Name]; ok {
+			implEpic, ok := joined[e.Name]
+			if ok {
 				r := s.epicListRow(project, implEpic, qidx)
 				impl = &r
 			}
-			decorateDesignCard(&row, e, impl, designs[row.Address])
+			decorateDesignCard(&row, e, impl, implEpic, designs[row.Address])
 		}
 		row.BackLink = backLinkOf(project, e, all)
 		// e, not the row: a joined card can carry the -impl address.

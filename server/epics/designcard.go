@@ -50,9 +50,9 @@ func designSection(address string, m tickets.Epic, step wire.ProgressStep, hasPl
 }
 
 // decorateDesignCard fills the card fields of a map row. impl is the card row of
-// the map's -impl epic, or nil when the map has none. A joined card lists the
-// active part's address first.
-func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicListRow, act designActivity) {
+// the map's -impl epic, or nil when the map has none, and implEpic is that epic,
+// zero without one. A joined card lists the active part's address first.
+func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicListRow, implEpic tickets.Epic, act designActivity) {
 	row.CardKind = wire.CardKindDesign
 	row.Addresses = []string{row.Address}
 	if impl != nil {
@@ -78,7 +78,10 @@ func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicLi
 			row.RingProgress = 0
 			// The word stays in every case: the client reads it to know there is no fraction.
 			row.WorkingWord = designWords[wire.ProgressCreateTickets]
+			written, total := writtenCounts(m, implEpic)
 			switch {
+			case total > 0:
+				row.StatusWords = fmt.Sprintf("%s (%d of %d written)", row.WorkingWord, written, total)
 			case impl != nil:
 				row.StatusWords = fmt.Sprintf("Creating tickets (%d so far)...", impl.Total)
 			case !planned:

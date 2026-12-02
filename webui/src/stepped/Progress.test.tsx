@@ -72,6 +72,13 @@ it("shows the flow's slot only under Resolve tickets, and only when given", () =
   expect(summaryLine(model)).toBe("RESOLVE-TICKETS · 03 Chat content (1 of 1)")
 })
 
+it("shows the count line under its step in the steps sheet", () => {
+  const model = { ...design(), note: { step: "create-tickets", text: "5 of 14 written" } }
+  renderThemed(<StepsSheet model={model} ring={null} onClose={() => {}} />)
+  const line = within(screen.getByRole("dialog")).getByText("5 of 14 written")
+  expect(line.closest("li")!.dataset.step).toBe("create-tickets")
+})
+
 it("labels the steps sheet by flow", () => {
   renderThemed(<StepsSheet model={design()} ring={null} onClose={() => {}} />)
   const dialog = screen.getByRole("dialog")
