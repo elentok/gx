@@ -48,7 +48,7 @@ func TestOpenPage(t *testing.T) {
 	}
 	want := [][]string{
 		{"-s=wt", "open", "about:blank"},
-		{"-s=wt", "cookie-set", "gx_login", secrets[0], "--domain=127.0.0.1", "--path=/", "--secure"},
+		{"-s=wt", "cookie-set", "--domain=127.0.0.1", "--path=/", "--secure", "--", "gx_login", secrets[0]},
 		{"-s=wt", "goto", "https://127.0.0.1:1/"},
 		{"-s=wt", "run-code", waitForHeading},
 		{"-s=wt", "snapshot"},
@@ -60,6 +60,22 @@ func TestOpenPage(t *testing.T) {
 		"snapshot output <redacted> <redacted> <redacted>\n"
 	if printed.String() != wantPrinted {
 		t.Errorf("printed %q, want %q", printed.String(), wantPrinted)
+	}
+}
+
+func TestOpenPage_DashCookieIsPositional(t *testing.T) {
+	var calls [][]string
+	var printed strings.Builder
+	info := signedInOutput()
+	info.Cookie = "-dash-cookie"
+	if err := openPage(info, fakeBrowser(&calls, ""), &printed); err != nil {
+		t.Fatal(err)
+	}
+	set := calls[1]
+	sep := slices.Index(set, "--")
+	val := slices.Index(set, info.Cookie)
+	if sep < 0 || val < sep {
+		t.Errorf("cookie-set = %q, want the value after --", set)
 	}
 }
 

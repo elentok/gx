@@ -145,7 +145,8 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
 
 - **Url and cookie:** after `source`-ing the `--env` output, use `$GXF_WEB_URL` and
   `$GXF_WEB_COOKIE` (`name=value`). Do not parse the JSON line.
-- **Cookie flags:** `playwright-cli -s=$GXF_BROWSER_SESSION cookie-set <name> <value> --domain=127.0.0.1 --path=/ --secure`.
+- **Cookie flags:** `playwright-cli -s=$GXF_BROWSER_SESSION cookie-set --domain=127.0.0.1 --path=/ --secure -- <name> <value>`.
+  Keep `--` before the name: a value that starts with `-` is otherwise read as a flag.
   `--url ... --secure` ends on a 404. Set the cookie, then `goto` the page.
 - **Print only an eval result:** `playwright-cli --raw -s=$GXF_BROWSER_SESSION eval "() => document.title"`.
   `--raw` goes before the verb and drops the status and code lines.

@@ -48,7 +48,7 @@ func playwrightCLI(args ...string) ([]byte, error) {
 func openPage(info output.Output, run runner, w io.Writer) error {
 	steps := [][]string{{"open", "about:blank"}}
 	if info.Cookie != "" {
-		steps = append(steps, []string{"cookie-set", info.CookieName, info.Cookie, "--domain=127.0.0.1", "--path=/", "--secure"})
+		steps = append(steps, []string{"cookie-set", "--domain=127.0.0.1", "--path=/", "--secure", "--", info.CookieName, info.Cookie})
 	}
 	steps = append(steps, []string{"goto", info.WebURL}, []string{"run-code", waitForHeading}, []string{"snapshot"})
 
