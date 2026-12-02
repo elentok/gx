@@ -203,7 +203,10 @@ import (
 //
 // Writer status (+1): real hand-ins and subagent transcripts have to reach the open page through the
 // server with no reload, and the 390px form is real layout; vitest and the Go tests cannot see them.
-const maxFlows = 206
+//
+// Quiet and failed writers (+1): the age comes from real subagent files and the open page has to read it
+// again; the first writer flow has no time left for three more fixtures.
+const maxFlows = 207
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

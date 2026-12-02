@@ -1535,6 +1535,15 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     a real `draft` replaces it with the "Main agent" card, no reload.
   - Last, shape `question` (`writing` plus one open round, the main agent's turn ended), 1440px: the switch shows
     "Questions (0 of 1)" selected with the count line; picking an option and "Send answers" returns to Status.
+- **`ticket-writers.e2e.ts`:** **243. Ticket writers that failed, wait or run on Codex**
+  - (scenario `ticket-writers` shapes `failed`, `waiting` and `codex`, 1440px). `failed`: the totals end
+    "3 not written"; writer 2 reads "failed · 6m 28s" and "Stopped with 3 tickets not written." with
+    "not written" rows; writer 3 is done;
+  - `waiting`: one card per number (writer 2 spawned twice), writer 3 "Waiting" with its tickets, writer 1 quiet for
+    30 minutes still running, no Stop button;
+  - "Last activity N min ago" grows with the page clock and, after a new line in the writer's subagent file,
+    reads 0 or 1 with no reload (the working main session's transcript events make the page read again);
+  - `codex`: cards named `writer_N`, one card checked per state.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
