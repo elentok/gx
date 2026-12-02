@@ -37,6 +37,16 @@ func TestDetectRateLimit_MatchesKnownMessageVariants(t *testing.T) {
 			text:      "✻ Cogitated for 2m 42s · done 6:49 PM\nYou've hit your session limit · resets 10:50pm",
 			wantToken: "10:50pm",
 		},
+		{
+			name:      "weekly limit hit with a dated reset",
+			text:      "You've hit your weekly limit · resets Dec 5 at 2pm (Asia/Jerusalem)",
+			wantToken: "Dec 5 at 2pm (Asia/Jerusalem)",
+		},
+		{
+			name:      "dated reset with minutes and no zone",
+			text:      "You've hit your weekly limit · resets Dec 5 at 2:30pm",
+			wantToken: "Dec 5 at 2:30pm",
+		},
 	}
 
 	for _, tc := range cases {
@@ -126,6 +136,63 @@ func TestSecondsUntilReset_HonorsZoneSuffixElseNowsZone(t *testing.T) {
 			}
 			if got != tc.want {
 				t.Errorf("SecondsUntilReset(%q) = %v, want %v", tc.token, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSecondsUntilReset_DatedTokenTakesNearestYear(t *testing.T) {
+	t.Parallel()
+	idt := time.FixedZone("IDT", 3*60*60)
+	day := 24 * time.Hour
+
+	cases := []struct {
+		name  string
+		token string
+		now   time.Time
+		want  time.Duration
+	}{
+		{"zone suffix", "Dec 5 at 2pm (Asia/Jerusalem)", time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), 3 * day},
+		{"minutes, in now's zone", "Dec 5 at 2:30pm", time.Date(2026, 12, 2, 14, 0, 0, 0, idt), 3*day + 30*time.Minute},
+		{"next year seen in late December", "Jan 2 at 9am", time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC), 3 * day},
+		{"leap day next year", "Feb 29 at 9am", time.Date(2027, 12, 31, 9, 0, 0, 0, time.UTC), 60 * day},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := SecondsUntilReset(tc.token, tc.now)
+			if !ok {
+				t.Fatalf("SecondsUntilReset(%q) ok = false, want true", tc.token)
+			}
+			if got != tc.want {
+				t.Errorf("SecondsUntilReset(%q) = %v, want %v", tc.token, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestSecondsUntilReset_DatedTokenPastOrImpossible_ReturnsNotOK(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 5, 14, 0, 0, 0, time.UTC)
+
+	cases := []struct {
+		name  string
+		token string
+		now   time.Time
+	}{
+		{"earlier the same day", "Dec 5 at 1pm", now},
+		{"exactly now", "Dec 5 at 2pm", now},
+		{"last year seen in early January", "Dec 30 at 2pm", time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC)},
+		{"no such day", "Feb 30 at 2pm", time.Date(2027, 2, 1, 9, 0, 0, 0, time.UTC)},
+		{"leap day outside a leap year", "Feb 29 at 2pm", time.Date(2027, 2, 1, 9, 0, 0, 0, time.UTC)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if d, ok := SecondsUntilReset(tc.token, tc.now); ok {
+				t.Errorf("SecondsUntilReset(%q) = %v, true; want ok = false", tc.token, d)
 			}
 		})
 	}
