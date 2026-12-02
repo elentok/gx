@@ -182,7 +182,7 @@ import (
 // second Ready epic, a closed follow-up) and a journey over the Follow-ups, Epics and One-offs pages and
 // the sidebar; vitest pins each component alone. One test per fixture shape and one for the sidebar
 // and pages keep each under the time limit.
-const maxFlows = 200
+const maxFlows = 199
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -304,7 +304,7 @@ export interface Fixture {
     calls: Record<string, string>
     parentPath: string
   }
-  /** The `limit-burn` scenario's Codex sessions dir; append a `token_count` line to its rollout to make the usage scan save a Codex sample. Empty elsewhere. */
+  /** The `limit-burn` scenario's held worker's Codex sessions dir. Empty elsewhere. */
   readonly codexSessionsDir: string
   /** The `dev-build` scenario's checkouts, fakes and their control files. Empty elsewhere. */
   readonly devBuildDir: string

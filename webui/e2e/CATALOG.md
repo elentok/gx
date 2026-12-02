@@ -23,11 +23,8 @@ seeds the limits state: `start("limits", { shape })` takes `fresh` (default), `s
 holds one fake agent running; append an assistant usage line to `fixture.agentTranscript` (create its directory first)
 and the ledger, polled every second, adds its cost. The `limit-burn` scenario seeds `claude-limits.json` and the limit
 history (`start("limit-burn", { shape })` takes `menu` (default), `few-days`, `stale` or `past-reset`) and holds one
-Codex ticket running. To make the usage scan save a new Codex sample, append a `token_count` line
-(`{"timestamp":<ISO>,"type":"event_msg","payload":{"type":"token_count",
-"rate_limits":{"primary":{"used_percent":N,"window_minutes":10080,"resets_at":<epoch>}}}}`) to the `rollout-*.jsonl`
-under `fixture.codexSessionsDir` (`codex_sessions_dir` in the fixture output). `fixture.cliInput(input, ...args)` and
-`fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `judge` scenario's `run`
+Codex ticket running. The usage scan saves no limit number from its rollout. `fixture.cliInput(input, ...args)`
+and `fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `judge` scenario's `run`
 shape (`start("judge", { shape: "run" })`) runs real judges, which the other shapes do not: the server starts without
 `GX_NO_JUDGING`, and the fake claude plays each judge from the text of its follow-up. Projects: `demo` and `side` have
 a repo, `notes` has no git; `demo` has a Fix epic, an unbuilt ticket and a Backlog, `side` has no Backlog. The first
@@ -423,7 +420,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (190). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (199). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1024,11 +1021,10 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - at 390px the Design page's jump menu is a full-screen sheet.
 - **`menu.e2e.ts`:**
   - the sidebar footer's limits tray (between the health meter and the gear; the bars read C and X, fill and tone follow
-    the tighter of the 5h and weekly windows) and its popover: a statusline report reaches the open popover;
-  - the amount rises while it is open;
-  - the open popover flips to limits and its output matches the no-server run;
-  - the narrow popover fits and updates live. The tray keeps its bars fresh while closed, so a closed popover still
-    fetches.
+    the tighter of the 5h and weekly windows) and its popover: a statusline report is ignored, so a reload shows
+    the seeded numbers, and the hook output matches the no-server run;
+  - the amount rises while the popover is open;
+  - the narrow popover fits. The tray keeps its bars fresh while closed, so a closed popover still fetches.
 
 - **`cleanup.e2e.ts` 198. Cleanup:**
   - scenario `cleanup`. The gear menu lists More settings, Cleanup and Tips and Tips opens its page;
