@@ -177,7 +177,8 @@ function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
           disabled={!picked || pending}
           onClick={send}
           flexShrink="0"
-          h={wide ? undefined : "44px"}
+          // An undefined height would override the button's own.
+          h={wide ? "32px" : "44px"}
           w={wide ? undefined : "full"}
           justifyContent="center"
         >
@@ -433,8 +434,14 @@ export function FollowUpsPage({
     setParams(next, { replace: true })
   }
 
+  const projects = params.getAll("project")
+  // Nothing to filter on an empty page. A selected project keeps the filter, to unselect it.
+  const showFilter = !data || items.length > 0 || projects.length > 0
+  // On a phone the Ready epic button lives in this row, so it keeps the row alive on its own.
+  const phoneReady = !wide && !!answer?.ready_epics?.length
+
   return (
-    <DetailPage title={{ kind: "Follow-ups" }}>
+    <DetailPage title={{ kind: "Follow-ups" }} mockPart="page">
       <Box data-mock-part="header">
         <PageHeader
           title="Follow-ups"
@@ -443,22 +450,26 @@ export function FollowUpsPage({
           actions={wide ? ready : undefined}
         />
       </Box>
-      <Box
-        data-mock-part="filters"
-        display="flex"
-        alignItems="center"
-        gap={wide ? "4" : "3"}
-        mt="4"
-      >
-        <MultiFilter
-          name="Project"
-          plural="projects"
-          options={answer?.projects ?? []}
-          selected={params.getAll("project")}
-          onChange={(next) => replaceParam("project", next)}
-        />
-        {!wide && <Box ml="auto">{ready}</Box>}
-      </Box>
+      {(showFilter || phoneReady) && (
+        <Box
+          data-mock-part="filters"
+          display="flex"
+          alignItems="center"
+          gap={wide ? "4" : "3"}
+          mt="4"
+        >
+          {showFilter && (
+            <MultiFilter
+              name="Project"
+              plural="projects"
+              options={answer?.projects ?? []}
+              selected={projects}
+              onChange={(next) => replaceParam("project", next)}
+            />
+          )}
+          {!wide && <Box ml="auto">{ready}</Box>}
+        </Box>
+      )}
       {failed ? (
         <Box mt="6" display="flex" alignItems="center" gap="3">
           <Text color="text.muted">Could not load the follow-ups</Text>
@@ -469,13 +480,19 @@ export function FollowUpsPage({
       ) : !data ? (
         <FullScreenLoader label="Loading follow-ups" />
       ) : items.length === 0 ? (
-        <Box data-mock-part="empty">
+        <Box data-mock-part="empty" mt="6">
           <EmptyState title="No follow-ups yet.">
             A judge starts as soon as someone files one.
           </EmptyState>
         </Box>
       ) : (
-        <Box display="flex" flexDirection={wide ? "row" : "column"} gap="5" mt="6" pb="20">
+        <Box
+          display="flex"
+          flexDirection={wide ? "row" : "column"}
+          gap="5"
+          mt={wide ? "5" : "4"}
+          pb="20"
+        >
           {showList && (
             <Box
               data-mock-part="list"
@@ -501,8 +518,14 @@ export function FollowUpsPage({
                     />
                   ))}
                   {g.key === "results" && data.results.length < data.result_total && (
-                    <Box display="flex" justifyContent="center" pt="2">
-                      <Button emphasis="secondary" onClick={showMore}>
+                    <Box data-mock-part="show-more" display="flex" justifyContent="center" pt="3">
+                      <Button
+                        emphasis="secondary"
+                        onClick={showMore}
+                        h="auto"
+                        py="2"
+                        fontSize="base"
+                      >
                         Show {FollowUpDefaultLimit} more
                       </Button>
                     </Box>
@@ -514,7 +537,7 @@ export function FollowUpsPage({
           {selected && !wide && (
             <Box display="flex" flexDirection="column" gap="2">
               <Box alignSelf="flex-start">
-                <Button emphasis="ghost" size="sm" onClick={back}>
+                <Button emphasis="ghost" tone="muted" size="sm" onClick={back}>
                   ‹ All follow-ups
                 </Button>
               </Box>

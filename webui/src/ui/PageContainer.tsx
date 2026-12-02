@@ -1,9 +1,18 @@
 import { Box } from "@chakra-ui/react"
 import type { ReactNode } from "react"
 
-export function PageContainer({ children, fill }: { children: ReactNode; fill?: boolean }) {
+export function PageContainer({
+  children,
+  fill,
+  mockPart,
+}: {
+  children: ReactNode
+  fill?: boolean
+  mockPart?: string
+}) {
   return (
     <Box
+      data-mock-part={mockPart}
       p="4"
       pt="0"
       // A full-height page ends in its composer. On desktop its bottom row lines up with the docked sidebar's footer (8px of padding); phone and tablet keep the same small gap.

@@ -275,6 +275,18 @@ test("with nothing at all the page says so", async () => {
   expect(screen.getByText("Nothing open")).toBeTruthy()
 })
 
+test("an empty page with no selected project has no filter row", async () => {
+  renderPage(async () => list())
+  await advance(0)
+  expect(screen.queryByRole("button", { name: "Project" })).toBeNull()
+})
+
+test("an empty page keeps the filter row while a project is selected", async () => {
+  renderPage(async () => list(), "/follow-ups?project=other")
+  await advance(0)
+  expect(screen.getByRole("button", { name: "Project" })).toBeTruthy()
+})
+
 test("a server answer with null groups shows the empty page", async () => {
   renderPage(async () => ({ ...list(), results: null, asking: null }) as unknown as FollowUpList)
   await advance(0)

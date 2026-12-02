@@ -21,10 +21,13 @@ function usePageTitle(title: PageTitle) {
 export function DetailPage({
   fill,
   title,
+  mockPart,
   children,
 }: {
   title: PageTitle
   fill?: boolean
+  /** The page container's name in a mock check. */
+  mockPart?: string
   children: ReactNode
 }) {
   usePageTitle(title)
@@ -47,7 +50,9 @@ export function DetailPage({
         right: "0",
       })}
     >
-      <PageContainer fill={fill}>{children}</PageContainer>
+      <PageContainer fill={fill} mockPart={mockPart}>
+        {children}
+      </PageContainer>
     </Box>
   )
 }
