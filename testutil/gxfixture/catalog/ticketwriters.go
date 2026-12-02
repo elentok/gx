@@ -23,10 +23,11 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex", "published"}
+var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex", "published", "main"}
 
-// ticketWritersSeeds are the writer subagents of each shape; planning has none.
+// ticketWritersSeeds is what each shape's session did; planning has nothing.
 var ticketWritersSeeds = map[string]bgtx.Subagent{
+	"main":      bgtx.TicketWritersMainShape,
 	"writing":   bgtx.TicketWritersShape,
 	"question":  bgtx.TicketWritersShape,
 	"failed":    bgtx.TicketWritersFailedShape,
@@ -67,6 +68,18 @@ func codexPlan() []draftTicket {
 		t.writer, t.problems, t.body = i/2+1, 0, ""
 		t.submit = slices.Contains([]int{1, 3, 5, 9, 10, 11}, i+1)
 	}
+	return plan
+}
+
+// mainPlan is a run too small for writers: the main session writes all three,
+// as writer 0.
+func mainPlan() []draftTicket {
+	plan := slices.Clone(writingTickets[:3])
+	for i := range plan {
+		plan[i].writer = 0
+	}
+	plan[1].submit, plan[1].problems, plan[1].body = true, 1, draftOneMiss
+	plan[2].submit = false
 	return plan
 }
 
@@ -115,7 +128,8 @@ var writingTickets = []draftTicket{
 // `draft submit` runs. Shape question is writing plus an open round. In shape
 // planning nothing is drafted yet. Shapes failed, waiting and codex (a Codex
 // session) hold the other writer states (see bgtx). Shape published runs a real
-// `publish` after every ticket is handed in.
+// `publish` after every ticket is handed in. Shape main has no writer: the main
+// session writes three tickets itself.
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
@@ -148,8 +162,11 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 			seed.Ready, seed.Calls, seed.Version = sub.Ready, sub.Calls, sub.Version
 			return seed
 		}
-		plan := writingTickets
+		plan, ran := writingTickets, 5*time.Minute
 		switch shape {
+		case "main":
+			// The main session's elapsed time counts from the first draft.
+			plan, ran = mainPlan(), 96*time.Second
 		case "failed":
 			plan = failedPlan()
 		case "codex":
@@ -157,7 +174,7 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 		case "published":
 			plan = publishedPlan()
 		}
-		sc.Files = draftFiles(plan)
+		sc.Files = draftFiles(plan, ran)
 		sc.PostStart = submitDrafts(plan)
 		if shape == "published" {
 			sc.PostStart = publishDrafts(plan)
@@ -168,12 +185,13 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 }
 
 // draftFiles are the manifest, bodies and progress file `draft` would write.
-// They are written here because `draft` refuses a writer with this many tickets.
-func draftFiles(plan []draftTicket) map[string]string {
+// They are written here because `draft` refuses a writer with this many tickets,
+// and because it would stamp the start as now; ran backdates it.
+func draftFiles(plan []draftTicket, ran time.Duration) map[string]string {
 	dir := "data/gx/tickets/" + project + "/design-epic/" + ticketspec.DraftsDir + "/"
 	files := map[string]string{}
 	var manifest strings.Builder
-	progress := ticketspec.Progress{StartedAt: time.Now().Add(-5 * time.Minute)}
+	progress := ticketspec.Progress{StartedAt: time.Now().Add(-ran)}
 	for i, t := range plan {
 		body := fmt.Sprintf("%02d-%s.md", i+1, t.slug)
 		fmt.Fprintf(&manifest, "- slug: %s\n  type: implement\n  body: %s\n", t.slug, body)

@@ -157,11 +157,14 @@ function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolea
 
 function WriterCard({
   writer,
+  place,
   now,
   origin,
   wide,
 }: {
   writer: TicketWriter
+  /** The card's position from 1, which names it in the mock: the Main agent's number is 0. */
+  place: number
   now: number
   origin: string
   wide: boolean
@@ -173,7 +176,7 @@ function WriterCard({
     <Box
       as="section"
       aria-label={writer.name}
-      data-mock-part={`writer-${writer.number}`}
+      data-mock-part={`writer-${place}`}
       bg="surface.raised"
       borderWidth="1px"
       borderColor="border"
@@ -302,9 +305,17 @@ export function WriterStatus({
         />
       </Box>
       {[...writing.writers]
-        .sort((a, b) => a.number - b.number)
-        .map((writer) => (
-          <WriterCard key={writer.number} writer={writer} now={now} origin={origin} wide={wide} />
+        // Number 0 is the Main agent, which comes after the writers.
+        .sort((a, b) => (a.number || Infinity) - (b.number || Infinity))
+        .map((writer, i) => (
+          <WriterCard
+            key={writer.number}
+            writer={writer}
+            place={i + 1}
+            now={now}
+            origin={origin}
+            wide={wide}
+          />
         ))}
     </Box>
   )

@@ -223,9 +223,28 @@ func TestTicketWriters_Published(t *testing.T) {
 	}
 }
 
+func TestTicketWriters_Main(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "ticket-writers", nil, "--shape", "main")
+
+	got := r.ticketWriting(t)
+	if got.Total != 3 || got.Written != 1 || got.Refused != 1 {
+		t.Errorf("totals = %d of %d written, %d refused, want 1 of 3 and 1", got.Written, got.Total, got.Refused)
+	}
+	checkWriterRows(t, got, "Main agent running: 01 written 0, 02 refused 1, 03 waiting 0")
+	w := got.Writers[0]
+	if w.Number != 0 || w.CallID != "" || w.CurrentCall != "Write .scratch/ticket-drafts/02-writer-split.md" {
+		t.Errorf("main writer number %d call id %q current call %q", w.Number, w.CallID, w.CurrentCall)
+	}
+	started, err := time.Parse(time.RFC3339, w.StartedAt)
+	if ran := time.Since(started); err != nil || ran < 96*time.Second || ran > 4*time.Minute {
+		t.Errorf("main writer started_at %q, want 1m36s before the seed", w.StartedAt)
+	}
+}
+
 func TestTicketWriters_BadShapeFails(t *testing.T) {
 	t.Parallel()
-	const want = "known: writing, planning, question, failed, waiting, codex, published"
+	const want = "known: writing, planning, question, failed, waiting, codex, published, main"
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin,
 		"--fakegh", fixturetest.FakeGHBin, "--shape", "bogus", "ticket-writers").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), want) {

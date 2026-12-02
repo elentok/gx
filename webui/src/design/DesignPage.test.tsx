@@ -1017,6 +1017,15 @@ const ticketWriting = (): TicketWriting => ({
   published: 1,
   writers: [
     {
+      number: 0,
+      name: "Main agent",
+      state: "failed",
+      session_id: "s-a",
+      started_at: "2026-01-01T10:00:00Z",
+      ended_at: "2026-01-01T10:00:09Z",
+      tickets: [drafted("6", "not written")],
+    },
+    {
       number: 1,
       name: "writer 1",
       state: "running",
@@ -1031,15 +1040,6 @@ const ticketWriting = (): TicketWriting => ({
         drafted("4", "refused", 1),
         drafted("5", "waiting"),
       ],
-    },
-    {
-      number: 0,
-      name: "main session",
-      state: "failed",
-      session_id: "s-a",
-      started_at: "2026-01-01T10:00:00Z",
-      ended_at: "2026-01-01T10:00:09Z",
-      tickets: [drafted("6", "not written")],
     },
   ],
 })
@@ -1059,11 +1059,11 @@ const rowTexts = (name: string) =>
     .slice(1)
     .map((row) => row.textContent)
 
-test("at Create tickets each writer has a card, in number order, with its tickets' states", async () => {
+test("at Create tickets each writer has a card, in number order and the Main agent last", async () => {
   const status = await renderWriters()
   expect(status.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
-    "main session",
     "writer 1",
+    "Main agent",
   ])
   expect(rowTexts("writer 1")).toEqual([
     "1Ticket 1written",
@@ -1072,7 +1072,7 @@ test("at Create tickets each writer has a card, in number order, with its ticket
     "4Ticket 4refused · 1 problem",
     "5Ticket 5waiting",
   ])
-  expect(rowTexts("main session")).toEqual(["6Ticket 6not written"])
+  expect(rowTexts("Main agent")).toEqual(["6Ticket 6not written"])
   expect(screen.queryByRole("textbox")).toBeNull()
 })
 
@@ -1081,18 +1081,18 @@ test("a card head shows the handed-in count, the elapsed time and a running writ
   expect(card("writer 1").getByText("2 of 5")).toBeTruthy()
   expect(card("writer 1").getByText(/^4m 1\ds$/)).toBeTruthy()
   expect(card("writer 1").getByText("Reading the spec")).toBeTruthy()
-  expect(card("main session").getByText("0 of 1")).toBeTruthy()
-  expect(card("main session").getByText("failed · 9s")).toBeTruthy()
+  expect(card("Main agent").getByText("0 of 1")).toBeTruthy()
+  expect(card("Main agent").getByText("failed · 9s")).toBeTruthy()
 })
 
-test("a writer's name links to its transcript page; the main session's is plain text", async () => {
+test("a writer's name links to its transcript page; the Main agent's is plain text", async () => {
   await renderWriters()
   const links = card("writer 1").getAllByRole("link")
   expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
     ["writer 1 ↗", "#/agents/s-a/subagents/call-1?from=%2Fd%2Fgx%3Aa"],
   ])
-  expect(card("main session").queryByRole("link")).toBeNull()
-  expect(card("main session").getByText("main session")).toBeTruthy()
+  expect(card("Main agent").queryByRole("link")).toBeNull()
+  expect(card("Main agent").getByText("Main agent")).toBeTruthy()
 })
 
 const writerOf = (number: number, over: Partial<TicketWriter>): TicketWriter => ({
@@ -1263,8 +1263,8 @@ test("on a phone the steps sheet has the count and the table has no header row",
   onPhone(async () => {
     render([map("a")], [], "/d/gx:a", writingDetail())
     await screen.findByRole("region", { name: "Writer status" })
-    expect(card("main session").getAllByRole("row")).toHaveLength(1)
-    expect(card("main session").queryByRole("columnheader")).toBeNull()
+    expect(card("Main agent").getAllByRole("row")).toHaveLength(1)
+    expect(card("Main agent").queryByRole("columnheader")).toBeNull()
     fireEvent.click(screen.getByRole("button", { name: "Show progress steps" }))
     expect(within(sheet()!).getByText("5 of 14 written")).toBeTruthy()
   }))
@@ -1355,7 +1355,7 @@ test("the count line takes the working card's place above the sheet; Chat keeps 
 test("the count line follows the writers, and leaves out its zero parts", async () => {
   const { page, now } = await renderAsking()
   await waitFor(countLine)
-  const [first, main] = ticketWriting().writers
+  const [main, first] = ticketWriting().writers
   now.writing = { ...ticketWriting(), writers: [first, { ...main, state: "running" }] }
   page.emit("s-a", "session-chat-changed", {})
   await waitFor(() => expect(countLine().textContent).toMatch(/ · 2 writers running$/))

@@ -97,6 +97,15 @@ var TicketWritersPublishedShape = Subagent{
 	Ready: []string{"writer 1", "writer 2", "writer 3"},
 }
 
+// TicketWritersMainShape is no writer subagent: the main session writes the
+// tickets itself, with one open call.
+var TicketWritersMainShape = Subagent{
+	Build: func(b *Lines) {
+		b.use(8*sec, "toolu_main_write", "Write", map[string]any{"file_path": b.p.Session + writerDraftDir + "02-writer-split.md"})
+	},
+	Ready: []string{"02-writer-split.md"},
+}
+
 // Writer2RetryCall is the second spawn of writer 2 in the waiting shape.
 const Writer2RetryCall = "toolu_writer_2_retry"
 
