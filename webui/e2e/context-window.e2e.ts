@@ -132,9 +132,7 @@ test("202. Context badge (stories 1 to 28)", async ({ page, start }) => {
   await setPopover(page, "closed")
 
   // Story 27: a NoChat harness shows the model and no badge on Agents and Design, and its snapshot row has no count.
-  const noChat = (await sessions(fixture)).filter(
-    (s) => !s.queue && s.harness === "nochat" && s.flow !== "triage",
-  )
+  const noChat = (await sessions(fixture)).filter((s) => !s.queue && s.harness === "nochat")
   expect(noChat.map((s) => s.flow ?? "agents").sort()).toEqual(["agents", "design"])
   for (const s of noChat) expect(s.context_tokens ?? null).toBeNull()
   const noChatRoutes = {

@@ -83,7 +83,7 @@ in the scenario; the worker file is `.agentfake-worker.json`.
 | Host files, cache gate, launch state, images | `catalog/hostfiles.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go` |
 | Context window / usage lines | `spec/contextwindow.go` |
 | `dev-build`: Dev build with a fake `make` and `go` steered through `dev_build_dir` files, plus the restart controls; shapes `ready`, `mismatch`, `no-checkout` (control table in `webui/e2e/CATALOG.md`) | `spec/devbuild.go`, `devbuildseed`, `devbuild.go` |
-| `worktree-diff`: chat, clone, Queue, Design, Fix and Triage targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/wtd/worktreediff.go`, `spec/wtd/edges.go` |
+| `worktree-diff`: chat, clone, Queue, Design and Fix targets; capped (501 untracked), oversize, clean and paused-ticket worktrees (`GitSetup` + `PostStart`) | `spec/wtd/worktreediff.go`, `spec/wtd/edges.go` |
 | `one-offs-page`: One-offs in every status, old ones for the first age-out sweep, an old Schedule's runs; shapes `full` (default), `empty` | `spec/oneoffspage.go` |
 | `judge`: the Follow-ups page (2 asking, 1 failed, 2 judging, 3 waiting, 5 results), judge One-offs held or queued, a Ready epic of 6 follow-ups; shapes `board` (default), `empty`, `queued` (Ready epic queued behind two running judges, `execution-queue.max-agents=2`); projects `gx` and `dotfiles` | `spec/judgeseed/`, `seedjudges.go`, `catalog/judgescenario.go` |
 | `retro-links`: every Retro state on Designs, archived and name-reusing epics, Retros blocking Cleanup Archive, broken Retro links the pending repair step removes (`PendingMigrations`) | `spec/retrolinks.go` |

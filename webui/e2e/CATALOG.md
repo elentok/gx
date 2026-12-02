@@ -29,27 +29,7 @@ Codex ticket running. To make the usage scan save a new Codex sample, append a `
 under `fixture.codexSessionsDir` (`codex_sessions_dir` in the fixture output). `fixture.cliInput(input, ...args)` and
 `fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `web-performance` scenario
 seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
-under 20 samples of every metric and one route with 6. The `triage` scenario seeds follow-ups of both categories and a
-Triage in the state its shape names (`start("triage", { shape })`; default `c-few`). Each shape is its own server start,
-because the sidebar badge sums every project of a workspace. Counts: `c-zero` (no open follow-up), `c-few` (3: 2 bugs
-and 1 idea across `demo` and `side`), `c-many` (45: 30 bugs, 15 ideas), `c-live` (a Triage waiting for Approve, 12 rows
-left), `c-named` (a named workspace, "triage ws", holding both projects). Triage pages: `verify` (45 rows, 31 verdicts
-saved, session running), `route` (6 rows, verdicts saved, 3 backlogs seeded: the session plays Route, saves the plan and
-chains to Questions, so it settles on round 1 waiting with the new-backlog question first and three options),
-`route-12-backlogs` (12 backlogs: no new-backlog question, the second row is filed under the closest backlog and listed
-under "Decided unless you object"), `route-no-backlog` (no backlog: the new-backlog question has two options),
-`questions` (plan saved, round 1 open: the new-backlog question waiting, one question answered and folded, a "Decided
-unless you object" list, 3 backlogs), `final-approval` (every round answered, the final "Write this plan?" waiting,
-session idle and alive). The page's step name comes from the record: a saved plan not yet approved is Questions. The
-fake agent of a live session reacts to these typed phrases (`triageplay.PhraseYes`, `PhraseMove`, `PhraseAnswer`,
-`PhraseObject`): `yes` approves; `Move row <n> to <backlog>` or `Move row <n> to ready` is a routing correction and
-reprints the changed summary lines; `Answer <question id>: <answer>` answers a question (the new-backlog question's id
-is `backlog-new`, its answers `Create tooling`, `File under <backlog>` and `Keep for later`); `Object to decision <n>`
-objects to the n-th line of the decided list. Any other text gets a one-line help reply. `writing` (session running, two
-failed rows: one before its move, one after), `result` (Done, two kept rows, a ready epic and a map epic), `stopped`
-(started from the CLI: no session, stopped at Plan). `journey` has follow-ups and no record, for the Triage journey
-flow. Records are written with the `triage` package; the `verify` and `writing` sessions are started with
-`gx server triage open`. Data: `testutil/gxfixture/spec/triage.go`. `fork-source` seeds workspace `fork-ws`
+under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);
 `chat-draft` seeds the same workspace holding three chat drafts with distinct briefs: Claude (`opus`/`max`, folder
 source), Codex (`gpt-5.5-codex`/`high`, source) and a Claude one with a new-worktree folder. It also serves the
@@ -77,21 +57,17 @@ newest first (each text is the constant in `testutil/gxfixture/spec/drafthistory
   "History sent chat message" (Chat kind, name `history-sent-chat`), "History sent message with images" (two images),
   then "History sent plain A" (Design kind), "History sent plain B" and "History sent plain C" (Chat kind). None of the
   names or slugs belongs to a seeded session.
-`backlog` (project `demo`, no Triage) seeds three backlogs holding 11 (`parser`, plus a claimed ticket that is not
+`backlog` (project `demo`) seeds three backlogs holding 11 (`parser`, plus a claimed ticket that is not
 counted), 5 (`sync`) and 0 (`webui`) open tickets, and the half-filled charting map `retry-work` for "Finish move": its
 Notes name `sync` and list tickets 01 to 04, of which 03 and 04 are still in the backlog. Start Design
 (`gx agents start-design demo:<backlog>`) runs a fake chat: it prints the "Start this Design?" card (title, map name,
 numbered tickets with a reason each: every open ticket up to 14, so the 5-ticket backlog shows the small case),
 `drop <n>` removes the n-th ticket and reprints the card once, any other text reprints it unchanged, and `yes` runs
-`gx tickets start-design` and prints the Design link (`triageplay.PhraseDesignYes`, `PhraseDesignDrop`). `old-epics`
-(project `gx`, a Triage open at Route, no backlog) seeds charting maps whose Notes say "Triaged from follow-ups":
-`test-flakes`, `agent-guidance` and `ticket-authoring` (slugs in the shipped table), `scratch-ideas` (not in the table),
-plus `tickets-cli` (past charting, never a candidate), `gx-check` (empty) and `stuck-ticket-watchdog` (holds only a
-claimed ticket, so the summary shows it as waiting). Route saves a move unit per table epic, registers the table
-backlogs, and lists the moves and the waiting epic on its summary card. The `schedules` scenario seeds Schedules in the
-project `demo` (`start("schedules", { shape })`; default `list`). Set times are local, at least two hours ahead, and
-each switched-on Schedule's baseline is the start time, so no run starts by itself. `list` has three Schedules: "Weather
-check" (every day, two times) and "Morning PR digest" (weekdays) on, "Weekly cleanup report" (Sunday) off. `all-off` has
+`gx tickets start-design` and prints the Design link (`triageplay.PhraseDesignYes`, `PhraseDesignDrop`). The `schedules`
+scenario seeds Schedules in the project `demo` (`start("schedules", { shape })`; default `list`). Set times are local,
+at least two hours ahead, and each switched-on Schedule's baseline is the start time, so no run starts by itself.
+`list` has three Schedules: "Weather check" (every day, two times) and "Morning PR digest" (weekdays) on,
+"Weekly cleanup report" (Sunday) off. `all-off` has
 the same three, all off. `empty` has none. `page` has "Weather check" on with four Last runs, newest first: Finished,
 Finished, Ran late and a Skipped set time (reason `late`); `paused` adds a paused One-off above them. `missing-project`
 has one Schedule, on, in a store folder with no `project.json`. `restart` has "Weather check" on with one set time two
@@ -120,7 +96,7 @@ both untracked) and `clean` (no changes, HEAD at its merge-base with `main`: "No
 with an iteration worktree: `paused_run` (its agent stays up and the run entry stays in `runs.json`, with
 `uncommitted-note.txt` in the worktree), `paused_stacked` (no run entry; starts from `paused_blocker_branch`, which
 stays as a branch only) and `paused_feature` (no run entry; starts from the epic's feature branch `feature_branch`).
-`triage` is the managed Triage chat. A Queue agent chat with no tracked run is not seeded: the session leaves the list
+A Queue agent chat with no tracked run is not seeded: the session leaves the list
 with its run (see the ticket's Spec deviations). The `epic-diff` scenario seeds real git history and stored epics in the
 project `demo` for the Diff page (`start("epic-diff", { shape })`; default `merged`). Shapes: `merged` is the merged
 `widgets-impl` (map `widgets`, merged, no range) with a stamped Epic range of 15 commits over tickets 01 (every commit
@@ -187,10 +163,7 @@ transcript and subagent files hold subagents (`start("subagents", { shape })`; d
 `finished`, `missing`; only the names a shape holds), `taskFiles` has `subagent-running-file` and
 `subagent-running-meta` (grow the file, rewrite the meta) and `subagent-finished-file` and `subagent-finished-meta`.
 Every `meta.json` has `toolUseId` equal to its call id; the running one has no `finished`, the finished one has
-`finished: true`. The `claude` shape also seeds an open follow-ups epic and a second Working session, linked to the
-Triage of `demo` (`#/triage/demo`, at the Route step, no open round), with one finished subagent, "Verify the open
-follow-ups"; only that shape prints `subagents.triage_session_id` and `subagents.triage_call_id`.
-The other shapes add call names `stopped`, `background`, `nested`, `grandchild`, `starting` and
+`finished: true`. The other shapes add call names `stopped`, `background`, `nested`, `grandchild`, `starting` and
 `marked` and task-file keys `subagent-<name>-file` and `subagent-<name>-meta` for each of them (`grandchild` under the
 nested one). Shapes: `claude` (the mock states `a-parent`, `a-subagent-running`, `a-subagent-finished`,
 `a-subagent-missing`) holds all three below; `foreground-running` is an `Agent` call with no result, "Survey the
@@ -231,11 +204,11 @@ own lines hold a `spawn_agent` call (no link is expected). `codex-running-call`:
 open call (`git log --oneline`) and its own lines end in another (`go vet ./...`), the row's and the Working row's
 current call. `codex-old-call` differs: the parent rollout is 0.143.0, so its `spawn_agent` call (`spawn`, no `thread`,
 no child rollout) is marked with no record and there is no task row; the session is linked to `demo:design-epic`. Data:
-`bgtx/codex_subagents.go`. The `card-pages` scenario seeds three Working Claude sessions, each with the running "Watch
+`bgtx/codex_subagents.go`. The `card-pages` scenario seeds two Working Claude sessions, each with the running "Watch
 the build in the background" and the finished "Check the wire types" subagent: a Design of `demo:design-epic`
-(`#/d/demo:design-epic`), a session linked to the Triage of `demo` (`#/triage/demo`, at the questions step, with an open
-round) and a plain chat with no link (`#/agents/<id>`). It has no `subagents` output key: find a session's id in the
-session list by its flow. Data: `testutil/gxfixture/spec/cardpages.go` and `bgtx/cardpages.go`.
+(`#/d/demo:design-epic`) and a plain chat with no link (`#/agents/<id>`). It has no `subagents` output key:
+find a session's id in the session list by its flow. Data: `testutil/gxfixture/spec/cardpages.go` and
+`bgtx/cardpages.go`.
 
 The `option-preview` scenario is one plain Claude chat holding a question with Option previews
 (`start("option-preview", { shape })`; default shape `all`: `Which layout?` with `Sidebar`, `Stacked` and
@@ -304,10 +277,10 @@ s. Data: `testutil/gxfixture/catalog/deliverscenarios.go`. The `deliver-launch-u
 session and one first-prompt knob each; a Go test creates the session with `gx agents create` and reads the card `Kind`
 (no flow starts them). The `context-window` scenario seeds Claude sessions at 40K, 90K, 128K and 170K tokens (output
 `transcripts` keys `green`, `yellow`, `orange`, `red`, plus `compact`, a session that ran `/compact`), a fresh one, a
-finished one, one with no transcript file, a Codex one, a Queue agent, a Design session at 128K and an open Triage. The
+finished one, one with no transcript file, a Codex one, a Queue agent, and a Design session at 128K. The
 server announces transcript growth only while a session works, so a flow appends a usage line (to a keyed transcript, or
 with `controlClaude` `usage`) and then runs a turn (`ask`) or opens a fresh page to see the new count. Use
-`autoAdvanceDelay: "1h"` so the Triage session keeps its conversation. The `launch-held` scenario queues one ticket
+The `launch-held` scenario queues one ticket
 whose worktree has a tracked `package-lock.json`, with a fake `npm` on `PATH`: the ticket stays `claimed` at "installing
 dependencies" while `<gate_dir>/npm-hold` exists (`<gate_dir>/npm-started` marks the wait), and removing the hold lets
 the launch go on. The `epic-at-cap` scenario queues four independent tickets under
@@ -394,10 +367,6 @@ Each item gives the route, its page and the page's main labels.
   - heading = the open group (`Agents` by default);
   - switches such as "Restore sessions on start";
   - "Save" button
-  - heading "Triage: demo" (level 1), step name pill (Verify), "Follow-ups" count image, "Continue" and "More actions"
-    buttons;
-  - link "Triage of demo:follow-ups ↗";
-  - regions "Chat" (with "Composer" form) and "Progress" listing Verify, Route, Questions, Write, Done
 - `/diff`: Diff
   - heading "Diff";
   - range chip with an "Edit refs" button that opens the "Base ref" and "Tip ref" textboxes (Enter applies, Esc and a
@@ -529,8 +498,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **First step, ids, answer, Continue and a fresh round:**
   - the first design step and an answered round;
-  - then the session reports flow `design` and its Agents page shows no Triage label or `/triage/` link (the shared
-    stepped-session model changed nothing).
+  - then the session reports flow `design`.
 - **1440px: the Progress region and the ring show each step in turn.**
 - **Cancel stops the send and Continue stays.**
 - **An all-defaulted round:**
@@ -582,7 +550,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     confirm naming the session);
   - the page's own Stop asks with Cancel focused, Esc keeps the session, Stop ends it, and with the shown session exited
     the menu offers Open design epic and no Stop;
-  - the live Design session reports flow `design` with no Triage label or `/triage/` link.
+  - the live Design session reports flow `design`.
 - **The ⋯ menu before Start**
   - lists Open design epic, View map, Move to workspace, Hold, Archive and Copy ID, and Copy ID puts
     `<project>:<name>` on the clipboard.
