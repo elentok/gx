@@ -19,14 +19,7 @@ func init() {
 	Default.Register(Step{Name: "backfill-epic-times", Append: true, Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return ticketmigrate.BackfillEpicTimes(e.Root)
 	}})
-	Default.Register(Step{Name: "backfill-ticket-totals", Run: func(e Env) ([]tickets.MigrationChange, error) {
-		home, err := e.Dirs.Home()
-		if err != nil {
-			return nil, err
-		}
-		totals := func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(home, ids) }
-		return ticketmigrate.BackfillTicketTotals(e.Root, totals, conflictSessionsUnder(e.LookupRoot))
-	}})
+	Default.Register(Step{Name: "backfill-ticket-totals", Run: backfillTicketTotals})
 	Default.Register(Step{Name: "backfill-friction", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return ticketmigrate.BackfillFriction(e.Root, ticketFrictionUnder(e.LookupRoot))
 	}})
@@ -150,6 +143,18 @@ func init() {
 	// recompute-epic-totals: lowers the epic and map sums of those totals. Never
 	// rename this step.
 	Default.Register(Step{Name: "recompute-epic-totals", Run: recomputeEpicTotals})
+}
+
+// backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project
+// at e.Root.
+func backfillTicketTotals(e Env) ([]tickets.MigrationChange, error) {
+	home, err := e.Dirs.Home()
+	if err != nil {
+		return nil, err
+	}
+	find := e.Pass.transcripts(home).Find
+	totals := func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(find, ids) }
+	return ticketmigrate.BackfillTicketTotals(e.Root, totals, conflictSessionsUnder(e.LookupRoot))
 }
 
 // pauseUnit plans the pause migration, runs the frontmatter migration and the

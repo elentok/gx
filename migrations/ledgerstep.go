@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tokenledger"
+	"github.com/elentok/gx/transcript"
 )
 
 // ledgerStepName is a released name once shipped: never rename or reuse it.
@@ -28,6 +29,19 @@ type Pass struct {
 	claude   []metrics.SessionDay
 	codex    []codexsession.DayUsage
 	scanErr  error
+
+	indexOnce sync.Once
+	index     *transcript.Index
+}
+
+// transcripts finds transcripts by session id, listing the project folders
+// once per pass.
+func (p *Pass) transcripts(home string) *transcript.Index {
+	if p == nil {
+		return transcript.NewIndex(home)
+	}
+	p.indexOnce.Do(func() { p.index = transcript.NewIndex(home) })
+	return p.index
 }
 
 // claimNoProject reports whether this is the first run of the pass, which owns

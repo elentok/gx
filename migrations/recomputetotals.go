@@ -42,12 +42,13 @@ func recomputeSessionTotals(e Env) ([]tickets.MigrationChange, error) {
 	if err != nil {
 		return nil, err
 	}
+	find := e.Pass.transcripts(home).Find
 	return ticketmigrate.RecomputeSessionTotals(ticketmigrate.RecomputeInput{
 		Root:             e.Root,
 		Project:          tickets.ProjectName(e.LookupRoot),
 		ConversationDir:  convos,
 		DryRun:           e.DryRun,
-		Totals:           func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(home, ids) },
+		Totals:           func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(find, ids) },
 		ConflictSessions: conflictSessionsUnder(e.LookupRoot),
 	})
 }
