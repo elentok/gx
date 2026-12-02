@@ -36,7 +36,15 @@ func readRollout(path string, execShape bool, gate *childGate) (Rollout, error) 
 	}
 	defer f.Close()
 
-	s := &scanner{
+	s := newScanner(execShape, gate)
+	if err := transcript.ForEachLine(f, s.line); err != nil {
+		return Rollout{}, err
+	}
+	return s.rollout(), nil
+}
+
+func newScanner(execShape bool, gate *childGate) *scanner {
+	return &scanner{
 		execShape:   execShape,
 		gate:        gate,
 		byCall:      map[string]*cell{},
@@ -53,14 +61,16 @@ func readRollout(path string, execShape bool, gate *childGate) (Rollout, error) 
 		yielded: map[string]string{},
 		waits:   map[string]string{},
 	}
-	if err := transcript.ForEachLine(f, s.line); err != nil {
-		return Rollout{}, err
-	}
+}
+
+// rollout is what the lines so far yield. The records are copies; copying the
+// values is enough, because End and ExitCode are assigned, never written through.
+func (s *scanner) rollout() Rollout {
 	out := Rollout{InFlight: make([]transcript.InFlightTool, 0, len(s.calls))}
 	for _, c := range slices.Backward(s.calls) {
 		out.InFlight = append(out.InFlight, c.tool)
 	}
-	if execShape {
+	if s.execShape {
 		for _, c := range s.cells {
 			out.Records = append(out.Records, *c.rec)
 		}
@@ -69,7 +79,7 @@ func readRollout(path string, execShape bool, gate *childGate) (Rollout, error) 
 		}
 		slices.SortStableFunc(out.Records, func(a, b transcript.TaskRecord) int { return a.StartedAt.Compare(b.StartedAt) })
 	}
-	return out, nil
+	return out
 }
 
 // cell is one exec cell that runs a command.
@@ -145,6 +155,11 @@ func (s *scanner) line(raw []byte) {
 	if json.Unmarshal(raw, &line) != nil {
 		return
 	}
+	s.add(line, raw)
+}
+
+// add takes the next line, already decoded; raw is that line.
+func (s *scanner) add(line chatRolloutLine, raw []byte) {
 	if !s.gate.admit(line.Ordinal) {
 		return
 	}

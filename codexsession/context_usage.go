@@ -36,43 +36,51 @@ type usageLine struct {
 // ReadContextUsage reads cumulative snapshots, never sums token_count events.
 // gx measures request input, which differs from Codex's input+output context display.
 func ReadContextUsage(path string) (ContextUsage, error) {
-	var result ContextUsage
-	var previous string
-	err := scanLines(path, func(line usageLine) {
-		if line.Type == "compacted" {
-			result.Compactions++
-			result.Stale = true
-			return
-		}
-		info := line.Payload.Info
-		if line.Type != "event_msg" || line.Payload.Type != "token_count" || info == nil {
-			return
-		}
-		if info.Capacity > 0 {
-			result.Capacity = info.Capacity
-		}
-		if info.Total.Total > 0 {
-			result.Total = info.Total
-		}
-		// Codex can emit a local estimate with input=0 after compaction. Keep the
-		// last request reading and its stale marker until a fresh request arrives.
-		if info.Latest.Input == nil || *info.Latest.Input <= 0 {
-			return
-		}
-		// Spending-only updates can change totals while retaining the old request.
-		// They must not clear a compaction's stale marker.
-		signature, _ := json.Marshal(info.Latest)
-		if string(signature) == previous {
-			return
-		}
-		previous = string(signature)
-		input := int(*info.Latest.Input)
-		if result.First == 0 {
-			result.First = input
-		}
-		result.Peak = max(result.Peak, input)
-		result.Latest = info.Latest
-		result.Stale = false
-	})
-	return result, err
+	var state usageState
+	err := scanLines(path, state.add)
+	return state.result, err
+}
+
+// usageState builds a ContextUsage one rollout line at a time.
+type usageState struct {
+	result ContextUsage
+	// previous is the signature of the last request reading.
+	previous string
+}
+
+func (s *usageState) add(line usageLine) {
+	if line.Type == "compacted" {
+		s.result.Compactions++
+		s.result.Stale = true
+		return
+	}
+	info := line.Payload.Info
+	if line.Type != "event_msg" || line.Payload.Type != "token_count" || info == nil {
+		return
+	}
+	if info.Capacity > 0 {
+		s.result.Capacity = info.Capacity
+	}
+	if info.Total.Total > 0 {
+		s.result.Total = info.Total
+	}
+	// Codex can emit a local estimate with input=0 after compaction. Keep the
+	// last request reading and its stale marker until a fresh request arrives.
+	if info.Latest.Input == nil || *info.Latest.Input <= 0 {
+		return
+	}
+	// Spending-only updates can change totals while retaining the old request.
+	// They must not clear a compaction's stale marker.
+	signature, _ := json.Marshal(info.Latest)
+	if string(signature) == s.previous {
+		return
+	}
+	s.previous = string(signature)
+	input := int(*info.Latest.Input)
+	if s.result.First == 0 {
+		s.result.First = input
+	}
+	s.result.Peak = max(s.result.Peak, input)
+	s.result.Latest = info.Latest
+	s.result.Stale = false
 }

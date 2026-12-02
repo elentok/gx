@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,120 +127,155 @@ type chatOpts struct {
 }
 
 func readChat(r io.Reader, imagesDir string, opts chatOpts) (Chat, error) {
-	var chat Chat
-	var gate *childGate
-	if opts.child {
-		gate = newChildGate(opts.startOrdinal)
-	}
-	var run *transcript.ChatMessage
-	flush := func() {
-		if run != nil {
-			chat.Messages = append(chat.Messages, *run)
-			run = nil
-		}
-	}
-	n := 0
-	err := transcript.ForEachLine(r, func(raw []byte) {
-		n++
-		var line chatRolloutLine
-		if json.Unmarshal(raw, &line) != nil {
-			return
-		}
-		id := fmt.Sprintf("l%d", n)
-		if line.Ordinal != nil {
-			id = fmt.Sprintf("o%d", *line.Ordinal)
-		}
-		// The gate sees every line first: a session_meta line can reach the start.
-		if !gate.admit(line.Ordinal) && line.Type != "session_meta" {
-			return
-		}
-		at, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
-		p := line.Payload
-		switch {
-		case line.Type == "session_meta":
-			chat.Version = p.CLIVersion
-		case line.Type == "event_msg" && p.Type == "task_complete":
-			chat.Turns++
-		case line.Type == "event_msg" && p.Type == "turn_aborted":
-			if p.Reason == "interrupted" {
-				flush()
-				chat.Messages = append(chat.Messages, transcript.ChatMessage{ID: id, Kind: transcript.ChatKindInterrupted, At: at})
-			}
-		case line.Type == "compacted":
-			flush()
-			chat.Messages = append(chat.Messages, transcript.ChatMessage{ID: id, Kind: transcript.ChatKindCompacted, At: at})
-		case line.Type != "response_item":
-		case p.Type == "custom_tool_call" || p.Type == "function_call":
-			if run == nil {
-				run = &transcript.ChatMessage{ID: id, Role: transcript.ChatRoleAgent, Kind: transcript.ChatKindTools, At: at}
-			}
-			run.ToolCount++
-			run.LastTool = p.Name
-			args := map[string]any{}
-			if json.Unmarshal([]byte(p.Arguments), &args) != nil {
-				// A custom tool call's input is free text, such as a patch.
-				args = map[string]any{"command": firstLine(p.Input)}
-			}
-			if p.Name == "spawn_agent" && p.CallID != "" && !opts.child {
-				desc, _ := args["task_name"].(string)
-				run.SubagentCalls = append(run.SubagentCalls, transcript.SubagentCall{Index: len(run.Calls), CallID: p.CallID, Description: desc})
-			}
-			run.Calls = append(run.Calls, transcript.SummarizeCall(p.Name, args))
-		case p.Type == "message" && (p.Role == "assistant" || p.Role == "user"):
-			var raw []string
-			var images []transcript.ChatImage
-			inImage := false
-			for _, c := range p.Content {
-				if p.Role == "user" {
-					if m := imageOpenRE.FindStringSubmatch(c.Text); m != nil {
-						images = append(images, transcript.SavedImage(m[1], imagesDir))
-						inImage = true
-						continue
-					}
-					if strings.TrimSpace(c.Text) == "</image>" {
-						inImage = false
-						continue
-					}
-					if c.Type == "input_image" {
-						if !inImage {
-							images = append(images, transcript.ChatImage{Placeholder: true})
-						}
-						continue
-					}
-				}
-				raw = append(raw, c.Text)
-			}
-			// A prompt carries images exactly when the loop collected one.
-			var texts []string
-			for _, t := range raw {
-				if len(images) > 0 {
-					t = transcript.StripImageChips(t)
-				}
-				if t = strings.TrimSpace(t); t != "" && (p.Role == "assistant" || !IsInjected(t)) {
-					texts = append(texts, t)
-				}
-			}
-			if len(texts) == 0 && len(images) == 0 {
-				return
-			}
-			flush()
-			msg := transcript.ChatMessage{ID: id, Text: strings.Join(texts, "\n\n"), Images: images, At: at}
-			switch {
-			case p.Role == "assistant":
-				msg.Role, msg.Kind = transcript.ChatRoleAgent, transcript.ChatKindText
-			case strings.HasPrefix(msg.Text, gxCommandPrefix), strings.HasPrefix(msg.Text, "/"):
-				msg.Role, msg.Kind = transcript.ChatRolePerson, transcript.ChatKindCommand
-			default:
-				msg.Role, msg.Kind = transcript.ChatRolePerson, transcript.ChatKindPrompt
-			}
-			chat.Messages = append(chat.Messages, msg)
-		}
-	})
-	if err != nil {
+	parser := newChatParser(imagesDir, opts)
+	if err := transcript.ForEachLine(r, func(raw []byte) { parser.add(raw) }); err != nil {
 		return Chat{}, err
 	}
-	flush()
-	return chat, nil
+	return parser.snapshot(), nil
+}
+
+// chatParser builds a Chat one rollout line at a time.
+type chatParser struct {
+	chat Chat
+	// run is the open tool run, not yet in chat.Messages.
+	run       *transcript.ChatMessage
+	n         int // lines seen, for the "l<line>" ids
+	gate      *childGate
+	opts      chatOpts
+	imagesDir string
+}
+
+func newChatParser(imagesDir string, opts chatOpts) *chatParser {
+	p := &chatParser{opts: opts, imagesDir: imagesDir}
+	if opts.child {
+		p.gate = newChildGate(opts.startOrdinal)
+	}
+	return p
+}
+
+// add takes the next line and returns its decoding, so that a caller with a
+// second reader does not decode it again. ok is false for a malformed line.
+func (cp *chatParser) add(raw []byte) (line chatRolloutLine, ok bool) {
+	cp.n++
+	if json.Unmarshal(raw, &line) != nil {
+		return line, false
+	}
+	cp.addLine(line)
+	return line, true
+}
+
+// snapshot returns the chat so far, with the open run, which stays open. Later
+// lines do not change what it returns.
+func (cp *chatParser) snapshot() Chat {
+	chat := cp.chat
+	chat.Messages = slices.Clone(chat.Messages)
+	if cp.run != nil {
+		run := *cp.run
+		run.Calls = slices.Clone(run.Calls)
+		run.SubagentCalls = slices.Clone(run.SubagentCalls)
+		chat.Messages = append(chat.Messages, run)
+	}
+	return chat
+}
+
+func (cp *chatParser) flush() {
+	if cp.run != nil {
+		cp.chat.Messages = append(cp.chat.Messages, *cp.run)
+		cp.run = nil
+	}
+}
+
+func (cp *chatParser) addLine(line chatRolloutLine) {
+	id := fmt.Sprintf("l%d", cp.n)
+	if line.Ordinal != nil {
+		id = fmt.Sprintf("o%d", *line.Ordinal)
+	}
+	// The gate sees every line first: a session_meta line can reach the start.
+	if !cp.gate.admit(line.Ordinal) && line.Type != "session_meta" {
+		return
+	}
+	at, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
+	p := line.Payload
+	switch {
+	case line.Type == "session_meta":
+		cp.chat.Version = p.CLIVersion
+	case line.Type == "event_msg" && p.Type == "task_complete":
+		cp.chat.Turns++
+	case line.Type == "event_msg" && p.Type == "turn_aborted":
+		if p.Reason == "interrupted" {
+			cp.flush()
+			cp.chat.Messages = append(cp.chat.Messages, transcript.ChatMessage{ID: id, Kind: transcript.ChatKindInterrupted, At: at})
+		}
+	case line.Type == "compacted":
+		cp.flush()
+		cp.chat.Messages = append(cp.chat.Messages, transcript.ChatMessage{ID: id, Kind: transcript.ChatKindCompacted, At: at})
+	case line.Type != "response_item":
+	case p.Type == "custom_tool_call" || p.Type == "function_call":
+		if cp.run == nil {
+			cp.run = &transcript.ChatMessage{ID: id, Role: transcript.ChatRoleAgent, Kind: transcript.ChatKindTools, At: at}
+		}
+		run := cp.run
+		run.ToolCount++
+		run.LastTool = p.Name
+		args := map[string]any{}
+		if json.Unmarshal([]byte(p.Arguments), &args) != nil {
+			// A custom tool call's input is free text, such as a patch.
+			args = map[string]any{"command": firstLine(p.Input)}
+		}
+		if p.Name == "spawn_agent" && p.CallID != "" && !cp.opts.child {
+			desc, _ := args["task_name"].(string)
+			run.SubagentCalls = append(run.SubagentCalls, transcript.SubagentCall{Index: len(run.Calls), CallID: p.CallID, Description: desc})
+		}
+		run.Calls = append(run.Calls, transcript.SummarizeCall(p.Name, args))
+	case p.Type == "message" && (p.Role == "assistant" || p.Role == "user"):
+		var raw []string
+		var images []transcript.ChatImage
+		inImage := false
+		for _, c := range p.Content {
+			if p.Role == "user" {
+				if m := imageOpenRE.FindStringSubmatch(c.Text); m != nil {
+					images = append(images, transcript.SavedImage(m[1], cp.imagesDir))
+					inImage = true
+					continue
+				}
+				if strings.TrimSpace(c.Text) == "</image>" {
+					inImage = false
+					continue
+				}
+				if c.Type == "input_image" {
+					if !inImage {
+						images = append(images, transcript.ChatImage{Placeholder: true})
+					}
+					continue
+				}
+			}
+			raw = append(raw, c.Text)
+		}
+		// A prompt carries images exactly when the loop collected one.
+		var texts []string
+		for _, t := range raw {
+			if len(images) > 0 {
+				t = transcript.StripImageChips(t)
+			}
+			if t = strings.TrimSpace(t); t != "" && (p.Role == "assistant" || !IsInjected(t)) {
+				texts = append(texts, t)
+			}
+		}
+		if len(texts) == 0 && len(images) == 0 {
+			return
+		}
+		cp.flush()
+		msg := transcript.ChatMessage{ID: id, Text: strings.Join(texts, "\n\n"), Images: images, At: at}
+		switch {
+		case p.Role == "assistant":
+			msg.Role, msg.Kind = transcript.ChatRoleAgent, transcript.ChatKindText
+		case strings.HasPrefix(msg.Text, gxCommandPrefix), strings.HasPrefix(msg.Text, "/"):
+			msg.Role, msg.Kind = transcript.ChatRolePerson, transcript.ChatKindCommand
+		default:
+			msg.Role, msg.Kind = transcript.ChatRolePerson, transcript.ChatKindPrompt
+		}
+		cp.chat.Messages = append(cp.chat.Messages, msg)
+	}
 }
 
 // IsInjected reports a user message Codex injected (AGENTS.md, environment),
