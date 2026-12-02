@@ -56,21 +56,15 @@ func waitFile(path string) error {
 	return fmt.Errorf("%s did not appear", path)
 }
 
-// edgePostStart seeds the targets that need the server: the Queue agents, the
-// Triage and the paused tickets. wtDir is the directory the iteration worktrees live in.
+// edgePostStart seeds the targets that need the server: the Queue agents and
+// the paused tickets. wtDir is the directory the iteration worktrees live in.
 func edgePostStart(env output.PostStartEnv, out *output.WorktreeDiffOutput, wtDir string) error {
 	target := func(addr string, si wire.SessionInfo) output.WorktreeTarget {
 		return output.WorktreeTarget{ID: si.ID, Path: si.Dir, Address: addr}
 	}
-	si, err := waitSession(env, "triage", func(si wire.SessionInfo) bool { return si.Flow == "triage" })
-	if err != nil {
-		return err
-	}
-	out.Triage = target(project+":"+"triage", si)
-
 	// The asking agent stays up: its ticket pauses with the run still tracked.
 	askAddr := wtdAddr(wtdAsk, "01")
-	si, err = waitSession(env, askAddr, func(si wire.SessionInfo) bool { return si.Queue && si.Ticket == askAddr })
+	si, err := waitSession(env, askAddr, func(si wire.SessionInfo) bool { return si.Queue && si.Ticket == askAddr })
 	if err != nil {
 		return err
 	}

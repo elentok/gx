@@ -42,6 +42,4 @@ type WorktreeDiffOutput struct {
 	// feature branch FeatureBranch.
 	PausedFeature WorktreeTarget `json:"paused_feature"`
 	FeatureBranch string         `json:"feature_branch"`
-	// Triage is a managed Triage chat.
-	Triage WorktreeTarget `json:"triage"`
 }

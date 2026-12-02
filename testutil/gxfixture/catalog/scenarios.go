@@ -690,9 +690,6 @@ var Scenarios = map[string]scenario{
 	"worktree-diff": wtd.Scenario(),
 	// backlog: three Backlogs and a half-filled map, with the fake Start Design chat. See spec/backlog.go.
 	"backlog": spec.BacklogScenario(),
-	// triage: follow-ups and a Triage in the state --shape names (default c-few).
-	// run swaps in spec.TriageScenario(shape).
-	"triage": {TriageShaped: true},
 	// schedules: Schedules and their Last runs in the shape --shape names (default list).
 	// run swaps in spec.SchedulesScenario(shape).
 	"schedules": {SchedulesShaped: true},
@@ -711,7 +708,7 @@ var Scenarios = map[string]scenario{
 	// subagents, in the shape --shape names (default claude). run swaps in
 	// spec.SubagentsScenario(shape).
 	"subagents": {SubagentsShaped: true},
-	// card-pages: Working sessions with subagents on the Design, Triage and chat
+	// card-pages: Working sessions with subagents on the Design and chat
 	// pages. See spec.CardPagesScenario.
 	"card-pages": spec.CardPagesScenario(),
 	// dev-mode: a Dev checkout and a fake pnpm in the state --shape names (default running).
@@ -782,8 +779,8 @@ var Scenarios = map[string]scenario{
 	// the Agents mock, and a worktree in demo. See spec.AgentsScenario.
 	"agents": spec.AgentsScenario(),
 	// context-window: Claude sessions at each context level, a fresh, a finished, a
-	// no-chat, a /compact and a no-transcript session, Codex, Queue, Design and
-	// Triage agents. See spec.ContextWindowScenario.
+	// no-chat, a /compact and a no-transcript session, Codex, Queue and Design
+	// agents. See spec.ContextWindowScenario.
 	"context-window": spec.ContextWindowScenario(),
 	// agents-tools: four Working Claude sessions with tool calls in flight. See spec.ToolsScenario.
 	"agents-tools": spec.ToolsScenario(),

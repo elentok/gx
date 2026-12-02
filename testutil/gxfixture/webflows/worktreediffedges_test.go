@@ -3,12 +3,10 @@ package webflows
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/git/rangediff"
-	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec/wtd"
@@ -30,7 +28,7 @@ func hasRun(t *testing.T, r *running, addr string) bool {
 	return strings.Contains(string(data), `"address":"`+addr+`"`)
 }
 
-func assertEdgeStates(t *testing.T, r *running, w *output.WorktreeDiffOutput, sessions []wire.SessionInfo) {
+func assertEdgeStates(t *testing.T, r *running, w *output.WorktreeDiffOutput) {
 	t.Helper()
 
 	// The capped worktree has one untracked file more than the cap, and a committed tracked change.
@@ -86,10 +84,5 @@ func assertEdgeStates(t *testing.T, r *running, w *output.WorktreeDiffOutput, se
 	}
 	if _, err := os.Stat(filepath.Join(w.PausedRun.Path, agentfake.UncommittedFile)); err != nil {
 		t.Errorf("paused run: %v", err)
-	}
-
-	// The Triage chat is managed, so it has no worktree actions.
-	if i := slices.IndexFunc(sessions, func(si wire.SessionInfo) bool { return si.ID == w.Triage.ID }); i < 0 || sessions[i].Flow != "triage" {
-		t.Errorf("triage: no triage session with id %q", w.Triage.ID)
 	}
 }

@@ -42,10 +42,3 @@ func (r *seedRecords) setSubagents(out *output.SubagentsOutput) {
 	defer r.mu.Unlock()
 	r.subagents = out
 }
-
-// setTriageSubagent adds to the output the parent session's seed set.
-func (r *seedRecords) setTriageSubagent(sessionID, callID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.subagents.TriageSessionID, r.subagents.TriageCallID = sessionID, callID
-}

@@ -62,8 +62,6 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = "normal", slices.Sorted(maps.Keys(spendShapes))
 	case sc.LimitBurn:
 		def, names = "menu", slices.Sorted(maps.Keys(limitseed.Shapes))
-	case sc.TriageShaped:
-		def, names = "c-few", spec.TriageShapes
 	case sc.SchedulesShaped:
 		def, names = "list", spec.SchedulesShapes
 	case sc.OneOffsPageShaped:
@@ -90,7 +88,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = spec.HostFilesShapes[0], spec.HostFilesShapes
 	default:
 		if shape != "" {
-			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, triage, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, dev-mode, dev-build and host-files scenarios")
+			return "", fmt.Errorf("--shape only applies to the limits, spend, limit-burn, schedules, one-offs-page, judge, rest, epic-diff, epic-waiting, bg-progress, subagents, option-preview, dev-mode, dev-build and host-files scenarios")
 		}
 		return "", nil
 	}

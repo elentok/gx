@@ -61,8 +61,8 @@ func addResults(sc *spec.Scenario, ago func(time.Duration) time.Time) {
 				resolution("fixed", "Fixed in the toast layout change."), servertest.TicketOpts{}),
 			done("1040", "Low disk warning shows twice", "closed-duplicate", time.Hour,
 				resolution("duplicate", "Same as the disk strip follow-up."), servertest.TicketOpts{}),
-			done("1030", "Triage Write step skips rows that are gone", "closed-obsolete", 2*time.Hour,
-				resolution("obsolete", "The Write step was removed, so nothing skips rows now."), servertest.TicketOpts{}),
+			done("1030", "Sync step skips rows that are gone", "closed-obsolete", 2*time.Hour,
+				resolution("obsolete", "The Sync step was removed, so nothing skips rows now."), servertest.TicketOpts{}),
 		}},
 		spec.Epic{Project: Project, Name: Backlog, Tickets: []spec.Ticket{
 			done("01", "Group epics by area on the Epics page", "backlog", 25*time.Hour, "", servertest.TicketOpts{Status: "open"}),

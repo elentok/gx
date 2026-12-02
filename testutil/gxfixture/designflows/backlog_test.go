@@ -10,6 +10,15 @@ import (
 	"github.com/elentok/gx/testutil"
 )
 
+func (r *running) epicList(t *testing.T) wire.EpicList {
+	t.Helper()
+	var list wire.EpicList
+	if err := json.Unmarshal([]byte(r.Gx(t, "server", "epics", "--json")), &list); err != nil {
+		t.Fatal(err)
+	}
+	return list
+}
+
 func TestBacklogScenario_StartDesignChatReprintsOnceThenMovesTheTickets(t *testing.T) {
 	t.Parallel()
 	r := startWith(t, "backlog", nil)

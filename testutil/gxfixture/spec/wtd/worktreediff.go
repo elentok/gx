@@ -144,7 +144,6 @@ func Scenario() spec.Scenario {
 			{Project: project, Prompt: wtdChatPR, Read: true, Dir: spec.RootToken + "/" + wtdOversizeDir},
 			{Project: project, Prompt: wtdChatPR, Read: true, Dir: spec.RootToken + "/" + wtdCleanDir},
 		},
-		StepsAfterSessions: [][]string{{"server", "triage", "open", project}},
 	}
 	sc.Epics = append(sc.Epics,
 		open(wtdAsk, work("01", "asks", servertest.TicketOpts{})),

@@ -18,14 +18,12 @@ func TestCardPages(t *testing.T) {
 	if err := json.Unmarshal([]byte(r.Gx(t, "agents", "list", "--json")), &list); err != nil {
 		t.Fatal(err)
 	}
-	var links, asking []string
+	var links []string
 	for _, si := range list {
 		var link string
 		switch {
 		case si.Flow == string(tickets.FlowDesign):
 			link = "design " + si.Ticket
-		case si.Flow == string(tickets.FlowTriage):
-			link = "triage " + si.FlowKey
 		case si.Ticket == "" && si.Flow == "":
 			link = "none"
 		default:
@@ -48,15 +46,12 @@ func TestCardPages(t *testing.T) {
 			t.Errorf("%s: tasks = %+v, want %q running and %q finished", link, chat.Tasks, bgtx.SubBackgroundDesc, bgtx.SubFinishedDesc)
 		}
 		if len(chat.Questions) > 0 {
-			asking = append(asking, link)
+			t.Errorf("%s: has questions, want none", link)
 		}
 	}
 
 	slices.Sort(links)
-	if want := []string{"design demo:design-epic", "none", "triage demo"}; !slices.Equal(links, want) {
+	if want := []string{"design demo:design-epic", "none"}; !slices.Equal(links, want) {
 		t.Errorf("links = %q, want %q", links, want)
-	}
-	if want := []string{"triage demo"}; !slices.Equal(asking, want) {
-		t.Errorf("sessions with questions = %q, want %q", asking, want)
 	}
 }

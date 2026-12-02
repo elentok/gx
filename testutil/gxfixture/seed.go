@@ -24,25 +24,7 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
-	triagerec "github.com/elentok/gx/triage"
 )
-
-// seedTriage writes the scenario's Triage records with the triage package, so a
-// seeded record is one the real verbs read.
-func seedTriage(storeDir string, sc scenario) error {
-	for _, s := range sc.Triage {
-		store := triagerec.NewStore(filepath.Join(storeDir, s.Project))
-		rec, err := store.Create()
-		if err != nil {
-			return err
-		}
-		s.Edit(rec)
-		if err := store.Save(rec); err != nil {
-			return err
-		}
-	}
-	return nil
-}
 
 // writeConfig writes the fixture's config. overrides are `dotted.key=<json>`
 // entries (a value that is not JSON is a string) set over the defaults.
@@ -103,7 +85,7 @@ func (f *fixture) seed(sc scenario) error {
 	if sc.Hold {
 		holdTimeout = "1h"
 	}
-	wcfg := agentfake.WorkerConfig{Gx: f.gx, Env: f.cliEnv, Hold: f.hold, HoldTimeout: holdTimeout, Behaviour: sc.Behaviour, Design: sc.Design, DesignHold: sc.DesignHold, DesignByMap: sc.DesignByMap, Triage: sc.TriageAgent, Chat: sc.Chat, Judge: judgeConfig(f.root, sc.Judge), Transcript: sc.Transcripts, ExitAfterAsk: sc.AgentExitsAfterAsk}
+	wcfg := agentfake.WorkerConfig{Gx: f.gx, Env: f.cliEnv, Hold: f.hold, HoldTimeout: holdTimeout, Behaviour: sc.Behaviour, Design: sc.Design, DesignHold: sc.DesignHold, DesignByMap: sc.DesignByMap, Chat: sc.Chat, Judge: judgeConfig(f.root, sc.Judge), Transcript: sc.Transcripts, ExitAfterAsk: sc.AgentExitsAfterAsk}
 	if sc.Usage {
 		resets := time.Now().Add(72 * time.Hour).Unix()
 		wcfg.Usage = &agentfake.UsageConfig{

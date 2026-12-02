@@ -49,7 +49,6 @@ func TestFixtureRecords_ConcurrentWrites(t *testing.T) {
 			name := strconv.Itoa(i)
 			f.setKeyedTranscript(name, "transcript-"+name)
 			f.setTaskFile(name, "task-"+name)
-			f.setTriageSubagent("triage", "call")
 		})
 	}
 	wg.Wait()
@@ -63,7 +62,7 @@ func TestFixtureRecords_ConcurrentWrites(t *testing.T) {
 			t.Errorf("task file %s = %q", name, got)
 		}
 	}
-	want := output.SubagentsOutput{SessionID: "parent", TriageSessionID: "triage", TriageCallID: "call"}
+	want := output.SubagentsOutput{SessionID: "parent"}
 	if !reflect.DeepEqual(*f.subagents, want) {
 		t.Errorf("subagents = %+v, want %+v", *f.subagents, want)
 	}

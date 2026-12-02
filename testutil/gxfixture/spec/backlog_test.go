@@ -7,7 +7,7 @@ import (
 	"github.com/elentok/gx/tickets/ticketmove"
 )
 
-func TestBacklogScenario_SeedsThreeBacklogsAndAnUnfinishedMapWithNoTriage(t *testing.T) {
+func TestBacklogScenario_SeedsThreeBacklogsAndAnUnfinishedMap(t *testing.T) {
 	t.Parallel()
 	sc := BacklogScenario()
 	open := map[string]int{}
@@ -24,8 +24,5 @@ func TestBacklogScenario_SeedsThreeBacklogsAndAnUnfinishedMapWithNoTriage(t *tes
 	backlog, ids, ok := ticketmove.ParseStartDesignNotes(sc.EpicBody[project+":retry-work"])
 	if !ok || backlog != "sync" || !slices.Contains(ids, "03") {
 		t.Errorf("map Notes = backlog %q ids %v, want sync with a ticket still in the backlog", backlog, ids)
-	}
-	if len(sc.Triage) != 0 {
-		t.Errorf("Triage seeds = %v, want none", sc.Triage)
 	}
 }

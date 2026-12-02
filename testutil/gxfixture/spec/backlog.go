@@ -49,7 +49,7 @@ func backlogScenario(sc *Scenario) {
 }
 
 // BacklogScenario is the backlog scenario: the Backlogs and the half-filled map,
-// with a fake Start Design chat and no Triage.
+// with a fake Start Design chat.
 func BacklogScenario() Scenario {
 	sc := Scenario{Chat: true, Hold: true}
 	backlogScenario(&sc)

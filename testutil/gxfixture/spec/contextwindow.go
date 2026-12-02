@@ -2,12 +2,12 @@ package spec
 
 import "github.com/elentok/gx/tickets"
 
-// noChatProject runs the fixture-only NoChat harness by default, so its Design and
-// Triage sessions have no chat reader.
+// noChatProject runs the fixture-only NoChat harness by default, so its Design
+// sessions have no chat reader.
 const noChatProject = "nochat"
 
 // addNoChatAgents adds a plain Agents session on the NoChat harness, and a project
-// that defaults to it with its own Design session. Its Triage opens in the caller.
+// that defaults to it with its own Design session.
 func addNoChatAgents(sc *scenario) {
 	const mapAddr = "design-nochat"
 	sc.Sessions = append(sc.Sessions, sessionSpec{Project: project, Harness: "nochat"})
@@ -50,9 +50,5 @@ func ContextWindowScenario() scenario {
 	addQueueAgent(&sc)
 	addDesignAgents(&sc)
 	addNoChatAgents(&sc)
-	sc.Epics = append(sc.Epics, followUps(project, 1, 0), followUps(noChatProject, 1, 0))
-	sc.StepsAfterSessions = append(sc.StepsAfterSessions,
-		[]string{"server", "triage", "open", project},
-		[]string{"server", "triage", "open", noChatProject})
 	return sc
 }

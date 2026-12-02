@@ -11,7 +11,6 @@ import (
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
-	"github.com/elentok/gx/testutil/agentfake/triageplay"
 	"github.com/elentok/gx/testutil/gxfixture/bgtx"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
@@ -192,7 +191,7 @@ type Scenario struct {
 	// agent's control file would otherwise break seedSession's before/after diff.
 	QueueAfterSessions bool
 	// StepsAfterSessions are `gx` commands run once the sessions are seeded, for
-	// what starts an agent (triage open) and so has the same control-file problem.
+	// what starts an agent and so has the same control-file problem.
 	StepsAfterSessions [][]string
 	// QueueAfterUsage lists the epics queued once the server has stored a usage
 	// sample, so the usage gate is already up when they first try to claim.
@@ -315,13 +314,6 @@ type Scenario struct {
 	// Fix agent runs, the ticket is rewritten as done, so the epic can be archived
 	// with that agent on it (a Fix agent only starts on a paused ticket).
 	DoneAfterFixAgents map[string]string
-	// Triage seeds Triage records before the server starts (see TriageScenario).
-	Triage []TriageSeed
-	// TriageAgent tunes the fake Triage agent (see triageplay.Config).
-	TriageAgent *triageplay.Config
-	// TriageShaped marks the triage scenario, whose whole content comes from the
-	// --shape value (TriageScenario).
-	TriageShaped bool
 	// Schedules seeds Schedules and their per-machine state before the server
 	// starts (see SchedulesScenario).
 	Schedules []ScheduleSeed
@@ -414,8 +406,6 @@ type SessionSpec struct {
 	Workspace string
 	// Link is the map address the finished session is marked a design session of.
 	Link string
-	// Triage is the project whose Triage the settled session is linked to.
-	Triage string
 	// Read clears the Unread the finished turn (or the crash) raised.
 	Read bool
 	// Actionable is the reason the session raises with `gx agent actionable`.

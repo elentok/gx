@@ -347,9 +347,6 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) error {
 		// The short usage poll lets the server see the window's reset well inside the flow's wait.
 		f.env = append(f.env, "GX_RATE_LIMIT_BUFFER=1s", "GX_USAGE_POLL_INTERVAL="+limitBurnUsagePollInterval, supervise.RateLimitReleaseFileEnv+"="+f.rateLimitReleaseFile())
 	}
-	if err := seedTriage(f.store, sc); err != nil {
-		return fmt.Errorf("seed triage: %w", err)
-	}
 	if err := storeseed.SeedSchedules(f.stateD, f.store, sc); err != nil {
 		return fmt.Errorf("seed schedules: %w", err)
 	}

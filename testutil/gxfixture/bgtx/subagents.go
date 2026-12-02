@@ -55,12 +55,6 @@ const (
 	SubStringFileKey   = "subagent-string-file"
 	SubStringMetaKey   = "subagent-string-meta"
 
-	// The claude shape's Triage session and its one finished subagent.
-	SubTriageCall  = "toolu_sub_triage"
-	SubTriageAgent = "a5ub0013"
-	SubTriageDesc  = "Verify the open follow-ups"
-	TriageCallName = "triage" // the name of SubTriageCall in that session's Seed.Calls
-
 	// The file-call shape: one subagent reading a file inside the session's
 	// directory, one editing a file with a long path outside it.
 	SubReadCall  = "toolu_sub_read"
@@ -308,12 +302,6 @@ func (b *Lines) subOpenCall(ago time.Duration, useID, id, desc, tool, filePath, 
 
 func (b *Lines) subFinished(ago time.Duration) {
 	b.subHandedBack(ago, SubFinishedCall, SubFinishedAgent, SubFinishedDesc, SubFinishedFileKey, SubFinishedMetaKey)
-}
-
-// TriageSubagent is the lines of the claude shape's Triage session. Its files
-// take no key: TaskFiles names the Design session's.
-func TriageSubagent(b *Lines) {
-	b.subHandedBack(2*minute, SubTriageCall, SubTriageAgent, SubTriageDesc, "", "")
 }
 
 // subHandedBack is a subagent whose file ends with its handback and whose parent

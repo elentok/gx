@@ -62,12 +62,7 @@ func (f sessionSeeder) seedBgProgress(id string, s sessionSpec) error {
 			return err
 		}
 	}
-	// The Triage session is seeded after the parent and only adds to its output.
-	switch {
-	case seed.Calls == nil:
-	case s.Triage != "":
-		f.setTriageSubagent(id, seed.Calls[bgtx.TriageCallName])
-	default:
+	if seed.Calls != nil {
 		f.setSubagents(&output.SubagentsOutput{SessionID: id, Calls: seed.Calls, ParentPath: path})
 	}
 	if seed.Ready != nil {
