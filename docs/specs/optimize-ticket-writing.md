@@ -112,15 +112,16 @@ Design pipeline stats
 61. As the person, I want build quality shown (share of tickets that paused with a question, share with spec deviations, tickets above 2x their estimated context, code-review fix tickets per implementation ticket, build cost per implementation ticket), so that ticket quality is judged from real builds.
 62. As the person, I want these stats per Design and as medians, so that I can read one run and the trend.
 63. As the person, I want each Design to save its gx version, so that I can compare Designs before and after the change.
-64. As the person, I want gx to fill the new stats once for past Designs and show them as "before the change", so that the comparison has a baseline on day one.
+64. As the person, I want gx to fill the new stats for past Designs during the automatic migration, from the transcripts still on this machine, and show them as "before the change", so that every machine has its own baseline with no manual step.
 65. As the person, I want past and new Designs priced with one price table, with usage counted once per message id and Codex subagent usage added to its parent, so that "before" and "after" are comparable.
 66. As the person, I want the Stats page to read saved fields and never transcripts at request time, so that the page stays fast and keeps working after Claude drops old transcripts.
 
 Migration
 
-67. As a gx maintainer, I want no migration step for the new map sections (code areas, claim list) or for the `drafts/` files, and one `ticketmigrate` backfill step for the new stamped stats fields, so that existing maps keep working and past Designs get their numbers once.
-68. As the person, I want the skills to start writers and the claim checker with a model value the Claude Agent tool accepts (the alias that `gx agent model worker` returns for a subagent launch), so that no Design loses a turn on a refused model value or runs the wrong model.
-69. As the design agent, I want a resume to read the progress file and start writers only for unsubmitted tickets, and a ticket whose retry already failed to go to the Main agent, so that a crash never repeats a spent retry.
+67. As a gx maintainer, I want no migration step for the new map sections (code areas, claim list) or for the `drafts/` files, and one automatic `ticketmigrate` backfill step for the new stamped stats fields, so that existing maps keep working and past Designs get their numbers.
+68. As the design agent, I want the skills to launch writers and the claim checker with the exact output of `gx agent model worker`, so that every launch runs the worker tier.
+70. As the person, I want the "Migrating tickets" banner to name the project being migrated, its place among the projects and the step count, so that I can see that a long upgrade is moving.
+69. As the design agent, I want a gx command that reads the progress file and prints the resume plan (which tickets go to a writer, which go to the Main agent), so that a resume rule lives in code and a crash never repeats a spent retry.
 
 ## Implementation Decisions
 
@@ -145,7 +146,7 @@ Writer launch
 
 - Claude: a lean agent definition with the tools Bash, Read, Edit and Write and `gx-unslop` preloaded through `skills:`. Skills that start Claude writers name it. Its context starts at about 8K, against about 15K for the general subagent (measured in a headless test run, not yet in a gx session).
 - `gx skills install` also installs this agent file under `~/.claude/agents/`.
-- Model value. `gx agent model worker` returns a full model ID, which the Claude Agent tool refuses (ticket 21). For a subagent launch gx returns the alias the Agent tool accepts, and the skills (writers, claim checker) pass that value. The first writer spawn of a Design must succeed with no retry on `sonnet`.
+- Model value. The skills launch writers and the claim checker with the output of `gx agent model worker`. For a full Claude ID it already prints the family alias (`sonnet`) that the Agent tool accepts (commit `1550edb4f`, `follow-ups-2026-11-30/48`), so this epic changes skill text only.
 - Codex: a normal subagent with `task_name: writer_N`. A retry may use `writer_N_2`, which counts as writer N. Codex has no tool allowlist and a custom role did not change `model_provider` in one run, so no Codex lean role is built.
 - gx refuses Codex v1 multi-agent models for Design sessions. It checks the Design session's model and the writer (worker tier) model against Codex's local model list. The check runs on start or resume of a Codex Design session and on a model switch in gx. The web shows the message, names the model and lets the person pick another. A model missing from the list is allowed. A `/model` switch typed inside Codex and a hand-started Codex session are not blocked. There the writer card may show less, and ticket states still work. gx reads no such list today, so this is new code.
 
@@ -190,9 +191,9 @@ Failures and resume
 
 - A writer is failed when it ends with one of its tickets not handed in through `draft submit`. The rule is a condition, not a shape, so it holds on both harnesses.
 - One retry. A fresh writer takes only the unsubmitted tickets and reuses their body files. It may reuse the writer number. If the retry also fails, the main agent writes the remaining tickets and hands them in as "Main agent". There is no pause and no new pause kind.
-- There is no automatic stall limit. Each running writer card shows "Last activity N min ago", the time since the writer's last tool call. It adds no state and no threshold. The person stops a writer by sending a message to the Design agent through the Chat switch. The Design agent stops the subagent and the card ends failed, so the retry rule applies. There is no Stop button, since no web control stops one subagent. A limit can come later from the Design pipeline stats.
+- There is no automatic stall limit. Each running writer card shows "Last activity N min ago", the time since the writer's last tool call. It adds no state and no threshold. The person stops a writer by sending a message to the Design agent through the Chat switch. Stop method: Claude writers run in the background, so the Design agent can read the message, and it stops one writer with the task stop tool. On Codex the Design agent interrupts the writer. The card then ends failed and the retry rule applies. If the real-session check shows that a harness cannot stop one writer, story 56 records that harness. There is no Stop button, since no web control stops one subagent. A limit can come later from the Design pipeline stats.
 - Publishing stays with the main session. `publish` still checks every body.
-- When the Design's agent ends during Create tickets (crash, reboot, closed session), the Design resumes at Create tickets in a new session. With auto-advance on, this starts without a click. With it off, the Design waits with Continue raised, and Continue does the same. A resume does not re-run `draft`. The session reads the progress file, starts writers only for tickets not handed in, never redrafts a handed-in ticket, then publishes. A ticket whose retry was already used before the crash goes to the Main agent and gets no second retry. The files in `<map>/drafts/` hold all state. Nothing new is stored.
+- When the Design's agent ends during Create tickets (crash, reboot, closed session), the Design resumes at Create tickets in a new session. With auto-advance on, this starts without a click. With it off, the Design waits with Continue raised, and Continue does the same. A new gx command reads the progress file and prints the resume plan: which tickets go to a writer and which go to the Main agent. The skill follows that plan, then publishes. The implementer picks the command's name. If `drafts/` holds no manifest (the agent ended during planning), the resume plans from the start. If it holds one, the resume never runs `draft` again and never redrafts a handed-in ticket. An ended Design agent is not a writer failure: a resumed writer counts as a first try unless the progress file already records a retry. The progress file records the tries for each ticket, and a ticket whose retry was used goes to the Main agent. All resume state is in `<map>/drafts/`, with no file outside it.
 - A gx server restart does not end the Design's agent or its writer subagents, so it needs no resume. The Restart server dialog does not change.
 
 Design pipeline stats
@@ -205,14 +206,15 @@ Design pipeline stats
 - gx saves the new fields in the frontmatter of the map epic at the time of each step: `design_gx_version`, `design_step_stats` (per step: seconds, cost, tokens), `design_writer_stats` (per writer: tickets, seconds, cost, peak context, tool calls) and `design_faults` (the fault counts). The implementer may adjust the sub-field names, and the skills and the schema use the same ones. Stats read these saved fields, not transcripts, at request time (ADR 0041).
 - Counting: usage is counted once per message id and priced with one current price table for old and new Designs. gx's stamped cost before commit `9bbeaab42` is not used. A Codex parent's total must include its Codex subagents, which gx totals leave out today (it reads only the session's own rollout and skips `.zst` files). This holds in the Design stats only. gx's general session totals (ticket cost stamps, budget) stay as they are, and a general fix is a follow-up.
 - Price table. This epic updates gx's price table with current Claude prices and adds Codex prices (ticket 13 found Opus at $15/$75 and no Codex prices). The Design stats tickets are blocked by it. It closes `gx:follow-ups/1149`.
-- One-time fill for past Designs. It covers time and cost for Designs from 2026-11-01 and review findings and build quality from 2026-10-07, using the saved past-designs data (`designs.json`, with its scripts on branch `research/optimize-ticket-writing-past-numbers`), because Claude drops transcripts after 30 days. Past Designs show as "before the change". Stats that cannot be filled show as not available: claim check, rejected hand-ins, restarted writers and gx version (the release tag at the end date is only an estimate). No past Codex Design exists.
+- Fill for past Designs. The automatic migration step computes the numbers on each machine from the Claude transcripts still there, with the same code that measures new Designs. There is no data file and no new command. It covers time and cost for Designs whose transcripts still exist, and review findings and build quality from 2026-10-07 from the tracker. Claude drops transcripts after 30 days, so older time and cost show as not available. On the machine of the past-numbers findings the writer-subagent baseline starts on 2026-11-13, so an upgrade by about 2026-12-13 catches all of it. Past Designs show as "before the change". Stats that cannot be filled show as not available: claim check, rejected hand-ins, restarted writers and gx version (the release tag at the end date is only an estimate). No past Codex Design exists. The scripts on branch `research/optimize-ticket-writing-past-numbers` are prior art for the computation.
 - The "before the change" median uses only the 42 Designs that ran writer subagents (from 2026-11-13). The 37 earlier Designs without writer subagents cost $0.33 per ticket against $0.69 with them and are not mixed in. Baseline medians for these 42: $0.69 per ticket (p10 to p90 0.51 to 0.94), 107 s active per ticket, 17 tickets, $12.58 and 1,753 s per Design; per writer 6 tickets, $1.75, 432 s, 220K peak context, 72 tool calls.
 - Active time counts every gap except one ending in a new message or an `AskUserQuestion` answer, as in the past-numbers findings, so a permission prompt counts as work.
 
 Migration
 
 - The new map sections (code areas, claim list) are body text read by heading, and the `drafts/` files are not frontmatter. They need no migration step.
-- The new stamped stats fields are frontmatter, so a `ticketmigrate` step backfills them once, as ADR 0041 says. It reads `designs.json` from the path set by the environment variable `GX_PAST_DESIGNS_JSON` when that path holds the file, and fills time, cost and the other fillable values for past Designs (this is the one-time fill). When the path is not set or the file is missing, it leaves the values "not available" and marks nothing as filled, so the step can run again later on a machine that has the file. A second run changes nothing.
+- The new stamped stats fields are frontmatter, so an automatic `ticketmigrate` step backfills them, as ADR 0041 says. It is the fill for past Designs above. A run by hand (`gx tickets migrate` reruns every step) fills only missing values and never replaces a filled value, so a deleted transcript cannot erase a number.
+- The "Migrating tickets" banner shows the project name, its place among the projects and the step count, for example "Migrating tickets: gx (2 of 5 projects), step 3 of 12". Only the text of the existing banner changes, so it needs no mock.
 
 Prior art on branches (throwaway, not for merge)
 
@@ -231,7 +233,7 @@ Seams, each with its reason.
 1. **The gx fixture server with a fake agent, driven through the web UI and the `gx` CLI.** It is the highest seam and it already exists (`testutil/gxfixture`, the Playwright flows). It covers the progress view, the Questions tab, the list card, the resume, the writer states and the Stats Design section in one place. The new fixture scenarios seed a Design at each state of the mock and a fake writer that hands in through the real `draft submit`.
 2. **The `gx tickets draft`, `draft submit` and `publish` commands against a temporary ticket store.** A real command seam: plan in, refusals and files out, no agent needed. It covers the 3-ticket cap, the checks, the lock, the `drafts/` folder, the retry rule's file effects and the resume after the agent ends. Prior art: the tests of the existing draft and publish commands.
 3. **Skill text guards.** The skill tests that already check skill text (rules and links) cover `writer.md` rules, the claim-list rule in gx-design and the size and reader split of `gx-to-tickets`. Prior art: `skills/...` tests and the skilltext rule checks.
-4. **Stats unit seam.** The stats builder tested with seeded saved fields and a seeded fill file. Prior art: `server/stats` tests. It is a second seam because the fill and the counting rules (once per message id, one price table, Codex children added) are logic that is too fine for a browser flow.
+4. **Stats unit seam.** The stats builder tested with seeded saved fields, and the backfill step with seeded transcripts. Prior art: `server/stats` tests. It is a second seam because the backfill and the counting rules (once per message id, one price table, Codex children added) are logic that is too fine for a browser flow.
 
 Modules to test: the draft and submit commands, the progress file reader, the writer state readers for Claude task records and Codex rollouts, the model-list refusal, the stats builder and the fill, and the skill text.
 
@@ -249,7 +251,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
 
 - `ticket-writers`, a Design of project `demo` at Create tickets, with a fake agent and shapes `planning`, `writing`, `question`, `failed`, `published`, `main`, `waiting` and `codex`.
 - `ticket-writers-resume`, a Design at Create tickets holding written and unwritten tickets, whose agent can be killed.
-- `design-stats`, a store with finished Designs (new and past) and a seeded fill file.
+- `design-stats`, a store with finished Designs (new, and past ones filled from seeded transcripts).
 
 **Small writers, hand-in and drafts (stories 1 to 10)**
 
@@ -279,7 +281,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - Mark the model v1 after a Codex Design exists and resume that Design: gx refuses the resume with the same message. Switch the model to a v1 model in the web model picker: gx refuses the switch and keeps the old model.
   - [real] Claude Design with four or more agent-written tickets in a normal gx session: the writers' transcripts show the lean agent type, first context at or below 12K, no read of `gx-to-tickets/SKILL.md` and a read of `writer.md` (stories 4 and 15). The Claude writer spawns start within one wave, with start times within 60 seconds of each other (story 18).
   - [real] Codex Design the same way: the writer subagents are named `writer_1`, `writer_2`, no more than 3 run at once, and each transcript shows the same `writer.md` read and no `SKILL.md` read (stories 14 and 18).
-  - The first writer spawn and the claim checker spawn of a Design use the alias that `gx agent model worker` returns for a subagent launch, and the spawn succeeds with no retry on another model value (story 68). `rg -n 'agent model worker' skills/gx-design/SKILL.md skills/gx-to-tickets` finds each launch rule with the alias form. [real] The first spawn in a real Claude session succeeds on the first try.
+  - `gx agent model worker` prints `sonnet` when the configured worker model is a full Claude ID. `rg -n 'agent model worker' skills/gx-design/SKILL.md skills/gx-to-tickets` finds each writer and checker launch rule (story 68). [real] The first writer spawn and the claim checker spawn succeed with no retry on another model value.
 - New flows or scenarios to write: a `ticket-writers` shape `codex` (3 running, a fourth waiting) and a web flow for the v1 refusal message with its model picker, for a start, a resume and a model switch.
 
 **Area map (stories 20 to 27)**
@@ -289,7 +291,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - [real] After the spec step in a Design, `gx tickets section <project:epic> "<code-areas heading>"` prints at least one area with its user stories, key files and entry points, and test helpers (story 20). `rg -n '\.go|\.tsx?' docs/specs/<epic>.md` prints no file path (story 21).
   - After the spec step, no `<epic>.tickets.yaml` exists and `rg -n 'blocked_by' docs/specs/<epic>.md` prints nothing (story 24). A spec may mention writers.
   - [real] After create-tickets, the plan written by the main session gives every ticket a writer, and tickets of one area share a writer where the cap allows. Each body's facts hold its area's pointers (stories 22 and 23).
-  - A Design whose map has no code-areas section reaches published `-impl` tickets (story 25). [real] The transcript shows create-tickets exploring the code itself.
+  - A Design whose map has no code-areas section reaches published `-impl` tickets (story 25).
   - `wc -c skills/gx-to-tickets/*.md` after the split (story 26). Expected, from the small-writers and spec-slicing prototypes: `SKILL.md` at most 17 KB (16,071 bytes in the prototype, against about 37 KB today), `publishing.md` at most 12 KB (10,760 bytes), `writer.md` at most 14 KB (12,636 bytes). No file the main session reads at the start of create-tickets holds writer-only text, and `writer.md` holds no planning text. `rg -n 'writer.md' skills/gx-to-tickets/SKILL.md` finds the writer hand-off.
   - The ticket quiz still appears when a trigger fires, and the spec and the review findings are still written.
 - New flows or scenarios to write: a skill text guard for the reader split; a fixture Design scenario with and without a code-areas section.
@@ -336,7 +338,11 @@ New fixture scenarios used below, named by the implementer's choice but kept the
 - CLI and server checks:
   - In fixture shape `failed`, writer 1 ends with 3 tickets not handed in. The progress file marks writer 1 failed. A second writer starts with the same number and takes only those 3 tickets, and their body files are the ones from `drafts/`.
   - When the second writer also fails, the main agent hands in the 3 tickets, the page shows "Main agent", and `gx tickets paused` shows no paused ticket and no new pause kind.
-  - A running writer with no tool call for 10 minutes of fixture time shows "Last activity 10 min ago". Send the Design agent a stop message through the Chat switch: the card shows failed and the retry starts. No stall limit stops it earlier (the writer stays running for 30 minutes of fixture time with no stop). The page has no Stop button.
+  - A running writer with no tool call for 10 minutes of fixture time shows "Last activity 10 min ago". No stall limit stops it (the writer stays running for 30 minutes of fixture time). The page has no Stop button.
+  - [real] On Claude and on Codex, send the Design agent a message in the Chat switch to stop one running writer: it reads the message while writers run, only that writer stops, its card shows failed and the retry starts (story 56).
+  - The resume plan command, in a temporary store (a Go test): handed-in tickets are in no list, a ticket with no recorded retry goes to a writer, and a ticket whose retry is recorded goes to the Main agent.
+  - With no manifest in `drafts/`, a resume plans from the start. With a manifest, it does not run `draft` again (checksum of manifest and bodies unchanged).
+  - [real] Claude only: kill the Design agent during ticket writing and resume: the session follows the printed resume plan.
   - Kill the Design's agent during ticket writing with 5 of 14 tickets handed in. With auto-advance on, a new session starts at Create tickets and writes only the 9 other tickets, and `gx tickets show <project:epic>-impl` shows 14 published tickets with the 5 bodies unchanged (checksum of the body files before and after). With auto-advance off, Continue is raised, nothing starts, and Continue starts the same resume.
   - Resume after a spent retry: kill the Design's agent after writer 1's retry has failed. The resumed session does not run `draft` again (the manifest and body files are unchanged by checksum), starts no second retry for those tickets and hands them to the Main agent (story 69).
   - Restart the fixture server while writers run: the writers keep running, and the Restart server dialog is unchanged (its agents line still says agents keep running).
@@ -350,7 +356,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - A new Design in the fixture holds its gx version (`gx server stats --json`); the filled past Designs show "before the change" and no gx version.
   - The medians of "before the change" use only the Designs that ran writer subagents. A seeded earlier Design without writer subagents does not change them.
   - A seeded Codex Design with two subagent rollouts has a Design-stats total equal to its own plus both children. gx's general session total for the same session is unchanged.
-  - Run the fill twice: the second run changes nothing.
+  - Run the migration step twice: the second run changes nothing.
   - With the transcripts of a past Design deleted, the Stats page still shows its filled values.
   - The same message id in two transcript lines is counted once. A stamped cost of the old table is not shown.
   - The price table holds current Claude prices and Codex prices: a seeded Opus and a seeded Codex session each show the cost from that table.
@@ -363,14 +369,16 @@ New fixture scenarios used below, named by the implementer's choice but kept the
 - CLI and server checks:
   - `gx tickets validate --all` exits 0 on a store with maps that have a code-areas section and a claim-list section, and on a store with older maps that have neither.
   - `rg -n 'code areas|claim list' cmd/evolve tickets/ticketmigrate` prints nothing, so no migration step was added for them.
-  - On a store with a past Design that lacks the stamped stats fields, `gx tickets migrate` with `GX_PAST_DESIGNS_JSON` set to a seeded `designs.json` fills them. A second run changes nothing. With the variable unset, the Design keeps "not available" values, and a later run with the variable set fills them.
-- New flows or scenarios to write: a Go test of the backfill step with and without the file.
+  - On a store with a past Design that lacks the stamped stats fields and has seeded transcripts, the automatic migration at server start fills them. A past Design with no transcript shows "not available". A run of `gx tickets migrate` by hand after the transcripts are deleted keeps the filled values.
+  - Start the server on a store with two projects and pending steps: the web banner names each project, its place ("1 of 2 projects") and a step count that grows (story 70).
+- New flows or scenarios to write: a Go test of the backfill step with and without transcripts; a flow for the banner progress.
 
 ### Real-session checks
 
-These are the [real] checks above. They run after the epic is built, once per harness, on one small Design (the frozen spec `better-code-review` or a spec of similar size), in the verify ticket.
+These are the [real] checks above. They run after the epic is built, once per harness, on one small Design (the frozen spec `better-code-review` or a spec of similar size), in the verify ticket. The verify ticket uses the run script and the frozen spec from `research/optimize-ticket-writing-run-script` and `research/optimize-ticket-writing-frozen-specs` as tools and does not merge them.
 
-- Cost cap: $15 per harness (ticket 13 puts a median run at $12.09). The run stops at the cap and the verify ticket reports it.
+- Cost cap: $15 per harness (ticket 13 puts a median run at $12.09). The verify agent reads the session cost from gx after each step and stops the Design at $15. Every [real] check the run did not reach is reported as not run, and the verify ticket pauses for the person and does not pass.
+- Seed plan: before the run, the verify ticket writes three claims into the frozen map ticket Resolutions (a wrong one, one whose fix changes a design decision, one that needs a real run). It answers the review round with one written fix that adds one claim and changes one.
 - Approval: the verify ticket prints its plan (harness, spec, cap, the checks it covers) and waits for the person's approval before it spends Claude or Codex allowance.
 - It runs in a disposable epic and store, never the live tracker.
 - Claude run covers every [real] check above and the lean writer session check. The Codex run covers the Codex [real] checks and the Codex checker.
@@ -408,7 +416,7 @@ The `ticket-writers` scenario and its shapes do not exist yet. They are listed a
 - A block or hook on a writer's own shell calls.
 - A change to the Restart server dialog, an automatic stall limit, more than one writer retry, a new pause kind, and a Design page that shows retries.
 - A final ralph-loop build comparison of pipelines. Quality is judged from real builds with the Design pipeline stats.
-- The benchmark run script and its frozen specs. They stay on the research branches.
+- Merging the benchmark run script and its frozen specs. They stay on the research branches.
 - A change to gx's general session totals (ticket cost stamps, budget), including Codex subagent usage outside the Design stats. A follow-up covers it.
 
 ## Further Notes
@@ -416,6 +424,6 @@ The `ticket-writers` scenario and its shapes do not exist yet. They are listed a
 - Measured numbers behind the design (Claude only): writers 48% of the cost, both reviews 17%, first review about $1.19 per run. Small writers alone is capped near 10 to 13% of the pipeline. On the small frozen spec, small writers cost $0.44 per published ticket against $0.74 today (one run each). The area map was never run.
 - The lean Claude writer saves about 3% of the pipeline (estimate). It started at 8,260 tokens against 15,256 for the general subagent in a headless test run. A check in a normal gx session is part of the verify ticket of the build epic.
 - Codex facts that hold in a real run: writes into the map folder and `drafts/`, running and finished, a follow-up reopening a writer, stopped (`interrupted`), a failed spawn over the cap. A failed Codex turn was never produced, which is why failure is a condition.
-- The 30-day limit: Claude drops transcripts after 30 days, so the fill uses the saved past-designs data and the product must not depend on old transcripts.
+- The 30-day limit: Claude drops transcripts after 30 days, so the backfill fills only what is still there, saves it in frontmatter and never reads transcripts at request time.
 - Mock: the stored mock is `05-writer-progress-view.html`, approved layout A. Its mocklint is clean and the comparison pairs showed no differences, except that the header and sidebar frame were not compared.
 - Cost of the design work: about $27.85 of benchmark runs on the small spec plus $5.47 of grading. The map's token profile, reprice and past-numbers findings are on the `research/optimize-ticket-writing-*` branches.
