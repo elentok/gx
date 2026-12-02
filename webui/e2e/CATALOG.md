@@ -428,7 +428,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (201). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (203). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1047,6 +1047,22 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **241. Two tabs**
   - scenario `limits-timed`, shape `fresh`, two pages of one browser context with the panel open;
   - a press in the first page shows `reading…` and disabled icons in both, and both get the new numbers.
+
+### `limits-failures.e2e.ts`
+
+- **242. Refresh failures**
+  - scenario `limits-timed`, three starts. Shape `fail-claude`: a Claude press leaves its row at a red
+    `failed · 2m ago` with the old numbers and an enabled icon, while Codex reads `just now` in green;
+  - a held then released press turns both rows green with new numbers;
+  - with both fakes logged out, and then hanging past the fixture's timeout, both rows turn red `failed · …`, the
+    icons are enabled and the numbers stay;
+  - shape `no-codex`: the first press drops the "Codex limits" section, nothing is red and Claude reads `just now`;
+  - shape `no-number`: after a failed `gx usage refresh` the panel has no title row, read time, red text or refresh
+    icon.
+- **243. Reading windows**
+  - scenario `limits-timed`, shape `plus`. The Claude 5-hour row shows `waiting` and
+    `reset passed · waiting for the next reading`;
+  - a press reads weekly windows only: both 5-hour rows disappear and both weekly rows show the new numbers.
 
 - **`cleanup.e2e.ts` 198. Cleanup:**
   - scenario `cleanup`. The gear menu lists More settings, Cleanup and Tips and Tips opens its page;

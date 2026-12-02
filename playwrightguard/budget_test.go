@@ -188,7 +188,13 @@ import (
 //
 // Limits two tabs (+1): a press in one page must reach a second page over the events, which a component test
 // cannot see.
-const maxFlows = 201
+//
+// Limits refresh failures (+1): failed and hanging readings, the reading events and further server starts
+// need the server and the fake programs; LimitsBlock.test.tsx only sees given props.
+//
+// Limits reading windows (+1): a reading that carries fewer windows must clear the stored rows through the
+// server, which a component test cannot see.
+const maxFlows = 203
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
