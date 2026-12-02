@@ -249,7 +249,7 @@ type FocusReport struct {
 	Focused     bool   `json:"focused,omitempty"`
 	Session     string `json:"session,omitempty"`
 	TermProgram string `json:"term_program,omitempty"`
-	// Card: the page shows the session's working card.
+	// Card: the page shows the session's subagent activity, on its working card or writer cards.
 	Card bool `json:"card,omitempty"`
 	// Seq grows within one client; an older web report is ignored.
 	Seq int64 `json:"seq,omitempty"`

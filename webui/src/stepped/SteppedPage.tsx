@@ -187,9 +187,8 @@ export function SteppedPage({
   const onView = useCallback((next: ChatView) => setPick({ key: viewKey, view: next }), [viewKey])
   // With a round, the switch and the status sit inside the chat, which counts the answers.
   const statusOnly = view === "status" && !hasRound
-  // With the chat hidden its working card is not on screen, so the agent's questions still notify.
-  const chatShown = !!session && chatty && view !== "status"
-  useFocusReport(conn, session?.id, connState.streams, chatShown, actions.focus)
+  // The Status view counts too: its writer cards update from the same subagent watch as the chat.
+  useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
     designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
   return (

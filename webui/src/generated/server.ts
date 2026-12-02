@@ -2904,7 +2904,7 @@ export interface FocusReport {
   session?: string;
   term_program?: string;
   /**
-   * Card: the page shows the session's working card.
+   * Card: the page shows the session's subagent activity, on its working card or writer cards.
    */
   card?: boolean;
   /**

@@ -345,7 +345,7 @@ test("on a phone the steps sheet has the count and the table has no header row",
     expect(within(sheet()!).getByText("5 of 14 written")).toBeTruthy()
   }))
 
-test("Chat shows the chat, which then counts as on screen, and Status brings the cards back", async () => {
+test("Status and Chat both count as on screen, and Status brings the cards back", async () => {
   const focus = vi.fn(async () => {})
   await renderWriters({ focus, ...roundChat(null) })
   const view = within(screen.getByRole("group", { name: "Writing view" }))
@@ -357,7 +357,7 @@ test("Chat shows the chat, which then counts as on screen, and Status brings the
   ])
   const lastCard = () => (focus.mock.lastCall as unknown as [FocusReport])[0].card
   // The report is sent from an effect, which can run after the cards are on screen.
-  await waitFor(() => expect(lastCard()).toBeUndefined())
+  await waitFor(() => expect(lastCard()).toBe(true))
   fireEvent.click(view.getByRole("button", { name: "Chat" }))
   expect(await screen.findByRole("button", { name: "Note" })).toBeTruthy()
   expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()

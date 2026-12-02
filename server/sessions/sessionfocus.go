@@ -92,8 +92,8 @@ func (f *FocusReports) report(r wire.FocusReport) reportOutcome {
 	return reportApplied
 }
 
-// watchedSession is the session whose working card the client's focused web
-// page shows.
+// watchedSession is the session whose subagent activity the client's focused web
+// page shows (FocusReport.Card).
 func (f *FocusReports) watchedSession(client string) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
