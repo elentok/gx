@@ -48,6 +48,7 @@ func (ss *session) view() agentrunner.Status {
 }
 
 type Runner struct {
+	TurnErrors
 	// PromptState is the state a session moves to after a delivered Prompt.
 	// Defaults to working; set it to done for tests that don't care about the
 	// turn in between.

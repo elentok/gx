@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/nativerunner/turnerror"
 )
 
 // requiredCapabilities are the init capabilities the headless runner relies
@@ -47,6 +48,7 @@ type event struct {
 		Status   string `json:"status"`
 		ResetsAt int64  `json:"resetsAt"`
 	} `json:"rate_limit_info"`
+	turnerror.Line
 	// unknownCommand marks claude rejecting a "/" command. Claude words it in
 	// different event shapes, so it is found in the raw line; assistant text is
 	// skipped, since the agent may quote the phrase.
@@ -97,6 +99,7 @@ type tracker struct {
 	// unknownCommands counts "Unknown command:" rejections; a launch prompt
 	// compares it against the count before it was sent.
 	unknownCommands int
+	errs            turnerror.Tracker
 }
 
 func (t *tracker) status() agentrunner.Status {
@@ -240,9 +243,13 @@ func (t *tracker) apply(e event) {
 		}
 	case "assistant", "stream_event":
 		t.beginTurn()
+		if e.Type == "assistant" {
+			t.errs.Reply(e.UUID, e.Line)
+		}
 	case "result":
 		t.working = false
 		t.finished = true
+		t.errs.Result(e.UUID, e.Line)
 	}
 }
 
@@ -273,6 +280,7 @@ func (t *tracker) beginTurn() {
 		t.working = true
 		t.turn++
 		t.turnCmd = false
+		t.errs.NewTurn()
 	}
 }
 

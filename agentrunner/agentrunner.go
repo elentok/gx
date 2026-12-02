@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/elentok/gx/claudeauth"
 )
 
 // Kind is the agent executable, e.g. "claude" or "codex".
@@ -363,6 +365,12 @@ type HealthChecker interface {
 // (nativerunner.Headless), dropped once the iteration landed.
 type Cleaner interface {
 	Cleanup(label string) error
+}
+
+// TurnErrorReader is implemented by runners that see the error ending a turn
+// in their own stream; gx reads the transcript for the others.
+type TurnErrorReader interface {
+	TurnError(s Session) (claudeauth.AgentError, bool, error)
 }
 
 // Nudger is implemented by runners whose Prompt nudges a prompt the agent
