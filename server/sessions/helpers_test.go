@@ -39,6 +39,7 @@ var (
 	killWhileDown          = servertest.KillWhileDown
 	readMeta               = servertest.ReadMeta
 	waitForHolder          = servertest.WaitForHolder
+	killHolder             = servertest.KillHolder
 	waitForSession         = servertest.WaitForSession
 	submitted              = servertest.Submitted
 	waitForSubmitted       = servertest.WaitForSubmitted
