@@ -197,7 +197,10 @@ import (
 //
 // Codex v1 refusal (+1): the refusal round trip, the settings write and the relaunch together cross the
 // browser, the server and the fake Codex; vitest pins the picker alone and cannot see them together.
-const maxFlows = 204
+//
+// Claim cards (+1): the flow needs the fixture's fake agent and the server's round parsing to turn the
+// findings round into cards and send the answer back; a Go test cannot see the page.
+const maxFlows = 205
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

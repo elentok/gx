@@ -666,6 +666,13 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - open refuses an existing epic;
   - delete removes an uncharted design and refuses a charted one.
 
+### `claim-cards.e2e.ts`
+
+- **241. Claim cards** (scenario `claim-cards`):
+  - the findings round shows one card for the wrong claim, with the claim, the proof, what was found and the fix;
+  - the not verified claim is listed in the round's message and has no card;
+  - Yes and "Send answers" send the answer, which the chat shows as the person's message.
+
 ### `design-page.e2e.ts`
 
 - **Two live sessions:**
