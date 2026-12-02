@@ -96,6 +96,8 @@ type TicketOpts struct {
 	// ActualContextWindow and PrefixTokens are the finish-time stamps of the same
 	// names, omitted when 0.
 	ActualContextWindow, PrefixTokens int
+	// ExpectedContextWindow is the ticket's estimate, omitted when 0.
+	ExpectedContextWindow int
 	// PlainEstimate and JudgeHarness are the judge fields of a made ticket,
 	// omitted when empty.
 	PlainEstimate int
@@ -219,7 +221,7 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 	for _, n := range []struct {
 		key string
 		val int
-	}{{"actual_context_window", opts.ActualContextWindow}, {"prefix_tokens", opts.PrefixTokens}, {"plain_estimate", opts.PlainEstimate}} {
+	}{{"actual_context_window", opts.ActualContextWindow}, {"prefix_tokens", opts.PrefixTokens}, {"expected_context_window", opts.ExpectedContextWindow}, {"plain_estimate", opts.PlainEstimate}} {
 		if n.val > 0 {
 			fm += n.key + ": " + strconv.Itoa(n.val) + "\n"
 		}

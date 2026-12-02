@@ -57,7 +57,10 @@ func printStats(w io.Writer, s wire.Stats, includeDev bool) error {
 	if err != nil {
 		return err
 	}
-	return printWebPerformance(w, s, includeDev)
+	if err := printWebPerformance(w, s, includeDev); err != nil {
+		return err
+	}
+	return printDesigns(w, s.Designs, s.Range)
 }
 
 func printWebPerformance(w io.Writer, s wire.Stats, includeDev bool) error {
