@@ -878,4 +878,16 @@ export async function dismissToasts(page: Page) {
   }).toPass({ timeout: 15_000 })
 }
 
+/**
+ * Clicks `target` where a toast can cover it. A toast can arrive between the dismiss and the click,
+ * so both retry together. The click timeout is short, and a click that timed out did not happen, so
+ * a switch is never toggled twice.
+ */
+export async function clickPastToasts(page: Page, target: Locator) {
+  await expect(async () => {
+    await dismissToasts(page)
+    await target.click({ timeout: 1_000 })
+  }).toPass({ timeout: 20_000 })
+}
+
 export { expect }

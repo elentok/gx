@@ -4,6 +4,7 @@ import type { Locator } from "@playwright/test"
 import {
   blockEvents,
   card,
+  clickPastToasts,
   expect,
   holdRoute,
   nav,
@@ -493,10 +494,10 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
     // Stories 46, 47, 50: the Push server switch off disables the device switch and the test row,
     // and the device is still On when the server switch comes back.
     const serverSwitch = notif.getByRole("switch", { name: "Server-wide Push", exact: true })
-    await serverSwitch.click()
+    await clickPastToasts(notif, serverSwitch)
     await expect(toggle).toBeDisabled()
     await expect(testRow).toBeDisabled()
-    await serverSwitch.click()
+    await clickPastToasts(notif, serverSwitch)
     await expect(toggle).toBeEnabled()
     await expect(toggle).toHaveAttribute("aria-checked", "true")
 
@@ -505,7 +506,7 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
     await pauseTicket("07")
     await expect.poll(applied).toBe(count + 1)
     const clearedBefore = (await pushState()).cleared
-    await toggle.click()
+    await clickPastToasts(notif, toggle)
     await expect(toggle).toHaveAttribute("aria-checked", "false")
     await expect.poll(async () => (await pushState()).cleared).toBeGreaterThan(clearedBefore)
     expect(await applied()).toBe(0)
@@ -515,13 +516,13 @@ test("2. Epic PWA: Force refresh and cold open", async ({ page, start, context }
 
     // Story 18: Remove on the login's page keeps the login and drops the push.
     await go("#/settings/s/push")
-    await toggle.click()
+    await clickPastToasts(notif, toggle)
     await expect(toggle).toHaveAttribute("aria-checked", "true")
     await go("#/settings/logins")
-    await loginRow.click()
+    await clickPastToasts(notif, loginRow)
     await expect(notif).toHaveURL(/#\/settings\/logins\/.+/)
     await expect(notif.locator('[data-mock-part="push-row"]')).toBeVisible()
-    await notif.getByRole("button", { name: "Remove" }).click()
+    await clickPastToasts(notif, notif.getByRole("button", { name: "Remove" }))
     await expect(notif.locator('[data-mock-part="push-row"]')).toHaveCount(0)
     await go("#/settings/logins")
     await expect(loginRow).toBeVisible()
