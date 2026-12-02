@@ -1,6 +1,7 @@
 package sched_test
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/recovery"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
@@ -100,16 +102,17 @@ func assertNothingReported(t *testing.T, h *servertest.Harness, fake *claudefake
 }
 
 // endTurnWith makes lines the end of the turn's transcript, in the file under
-// HOME that the run reads.
-func endTurnWith(t *testing.T, h *servertest.Harness, p *servertest.Turn, lines ...string) {
+// HOME that the run reads, and returns that file.
+func endTurnWith(t *testing.T, h *servertest.Harness, p *servertest.Turn, lines ...string) string {
 	t.Helper()
 	p.Transcript("working")
 	files, err := filepath.Glob(filepath.Join(h.Env("HOME"), ".claude", "projects", transcript.Slugify(p.Cwd), "*.jsonl"))
 	if err != nil || len(files) != 1 {
 		t.Errorf("transcripts of %s = %v, %v; want one", p.Cwd, files, err)
-		return
+		return ""
 	}
 	servertest.AppendLines(t, files[0], lines...)
+	return files[0]
 }
 
 func commitAndEndWith(t *testing.T, line string) func(*servertest.SchedFixture, *servertest.Turn, string) {
@@ -119,10 +122,15 @@ func commitAndEndWith(t *testing.T, line string) func(*servertest.SchedFixture, 
 	}
 }
 
-func waitFileHas(t *testing.T, path, want string) {
+// waitFileHas waits for the one file glob matches to hold want.
+func waitFileHas(t *testing.T, glob, want string) {
 	t.Helper()
-	servertest.WaitState(t, detectWait, path+" with "+want, func() (bool, string) {
-		body, err := os.ReadFile(path)
+	servertest.WaitState(t, detectWait, glob+" with "+want, func() (bool, string) {
+		matches, _ := filepath.Glob(glob)
+		if len(matches) != 1 {
+			return false, fmt.Sprint(matches)
+		}
+		body, err := os.ReadFile(matches[0])
 		return strings.Contains(string(body), want), fmt.Sprintf("%v\n%s", err, body)
 	})
 }
@@ -155,6 +163,106 @@ func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 
 	waitFileHas(t, f.TicketFile(t, "01"), "status: paused")
 	assertLoggedOutByOneTest(t, f.H, fake)
+}
+
+// waitGateHolds waits for n runs to have held on a background task.
+func waitGateHolds(t *testing.T, f *servertest.SchedFixture, n int) {
+	t.Helper()
+	scratch := filepath.Dir(filepath.Dir(f.Issues))
+	servertest.WaitState(t, detectWait, fmt.Sprintf("%d background task holds", n), func() (bool, string) {
+		log, _, err := runlog.ReadEvents(scratch, servertest.SchedEpic)
+		held := 0
+		for _, e := range log {
+			if e.Type == string(events.BackgroundTaskGateHeld) {
+				held++
+			}
+		}
+		return held >= n, fmt.Sprintf("%d holds, %v", held, err)
+	})
+}
+
+// The first test request never ends: a finished one saves the login state, which
+// would keep the error's key even if the report itself did not.
+func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	// A background task holds the run open after it read the error.
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	launch := `{"type":"assistant","uuid":"b1","timestamp":"` + now + `","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_bg","name":"Bash","input":{"command":"sleep 60","run_in_background":true}}]}}`
+	started := `{"type":"user","timestamp":"` + now + `","toolUseResult":{"backgroundTaskId":"bg1"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":"started"}]}}`
+	notice := `{"type":"user","timestamp":"` + now + `","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>toolu_bg</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
+	notice = strings.ReplaceAll(notice, "\n", `\n`)
+	// The turn the notice wakes has to end, or the run keeps waiting.
+	ended := `{"type":"assistant","uuid":"a2","timestamp":"` + now + `","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}`
+	first := make(chan string, 1)
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {BlockedBy: []string{"01"}}},
+		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
+			servertest.CommitWork(t, p, id)
+			if id == "01" {
+				first <- endTurnWith(t, f.H, p, launch, started, rigs.APIError401)
+				return
+			}
+			endTurnWith(t, f.H, p, rigs.APIError401)
+		}, watchLogin(fake))
+	waitLoginKnown(t, f.H)
+	hangTests(fake)
+	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+	defer cancel()
+	f.QueueEpic(ctx, t, "01")
+	waitGateHolds(t, f, 1)
+	servertest.WaitState(t, detectWait, "the first test request", func() (bool, string) {
+		n := testRequests(fake)
+		return n == 1, fmt.Sprintf("%d test requests", n)
+	})
+
+	f.H.Restart(t)
+	waitLoginKnown(t, f.H)
+	// A run holds only after it read the error, so a second hold proves that the
+	// reattached run read the same line again.
+	waitGateHolds(t, f, 2)
+	evs := f.Subscribe(ctx, t)
+	select {
+	case path := <-first:
+		servertest.AppendLines(t, path, notice, ended)
+	case <-ctx.Done():
+		t.Fatal("ticket 01 never took its turn")
+	}
+
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+	f.AssertMerged(t, "01", "02")
+	if n := testRequests(fake); n != 1 {
+		t.Fatalf("test requests = %d, want 1", n)
+	}
+}
+
+func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	h, repo := rigs.StartOneOffHarness(t, watchLogin(fake))
+	ticket := filepath.Join(h.TicketStore, "proj", "one-offs", "issues", "01-*.md")
+	h.OnTurn(func(p *servertest.Turn) {
+		endTurnWith(t, h, p, rigs.APIError401)
+		matches, err := filepath.Glob(ticket)
+		if err != nil || len(matches) != 1 {
+			t.Errorf("one-off tickets = %v, %v; want one", matches, err)
+			return
+		}
+		servertest.ReportIteration(t, matches[0], "finished\ncommitless: true")
+	})
+	waitLoginKnown(t, h)
+	hangTests(fake)
+	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+	defer cancel()
+	res, err := h.Client.Queue.OneOff(ctx, wire.OneOffRequest{Prompt: "fix it", Cwd: repo})
+	if err != nil || res.Refused {
+		t.Fatalf("one-off: %+v, %v", res, err)
+	}
+	if _, err := h.Client.Queue.Resume(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	waitFileHas(t, ticket, "status: done")
+	assertLoggedOutByOneTest(t, h, fake)
 }
 
 func TestClaudeLogin403ReportsNothing(t *testing.T) {
