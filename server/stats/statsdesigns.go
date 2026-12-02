@@ -162,7 +162,7 @@ func addImpl(row *statsdesigns.StatsDesignRow, m, impl tickets.Epic) {
 		if schema.TicketType(tk.Type) != schema.TypeImplement {
 			continue
 		}
-		if parent, ok := parents.Of(tk); ok && schema.TicketType(parent.Type) == schema.TypeCodeReview {
+		if parents.IsReviewFix(tk) {
 			fixes++
 			continue
 		}

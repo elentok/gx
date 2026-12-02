@@ -39,7 +39,10 @@ func codexAgents(home string, design designRef) ([]agent, error) {
 			continue
 		}
 		take, err := design.takes(id, r.meta.Cwd,
-			func() ([]byte, error) { return readRollout(r.path) },
+			func() (bool, error) {
+				raw, err := readRollout(r.path)
+				return mentionsStep(raw), err
+			},
 			func() ([]toolCall, error) {
 				a, err := readCodexAgent(r.path)
 				return a.calls, err

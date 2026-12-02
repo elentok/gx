@@ -26,6 +26,9 @@ type Stats struct {
 	Spec, ClaimCheck, Review, Writing *Step
 	Writers                           schema.DesignWriterStats
 	Faults                            schema.DesignFaults
+	// Timed says whether the transcripts show where the Design's spec and ticket
+	// writing started and that it ran on after the spec. Only Measure sets it.
+	Timed bool
 }
 
 type stepName int

@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/elentok/gx/cmdrules"
 	"github.com/elentok/gx/conversations"
@@ -30,11 +31,40 @@ var cwdField = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
 // project:mapName and measures them together. mapDir is the map's folder in the
 // ticket store, which holds its progress file, findings and claim check.
 func Measure(homes Homes, project, mapName, mapDir string) (Stats, error) {
-	design, err := newDesignRef(homes.Conversations, project, mapName)
-	if err != nil {
-		return Stats{}, err
+	return NewScanner(homes).Measure(project, mapName, mapDir)
+}
+
+// Scanner measures Designs, listing the conversation records and reading every
+// Claude transcript for its owner only once however many Designs it measures.
+type Scanner struct {
+	homes Homes
+	scan  sync.Once
+	// records and sessions are what the one scan found, err why it failed.
+	records  []conversations.Record
+	sessions []session
+	err      error
+}
+
+// session is what tells whether a main transcript is a Design's.
+type session struct {
+	path, cwd string
+	// mentionsStep says whether the transcript can have set a design step; calls
+	// are kept only then.
+	mentionsStep bool
+	calls        []toolCall
+}
+
+// NewScanner is a Scanner that has read nothing yet.
+func NewScanner(homes Homes) *Scanner { return &Scanner{homes: homes} }
+
+// Measure is the package's Measure over the scanner's one scan.
+func (s *Scanner) Measure(project, mapName, mapDir string) (Stats, error) {
+	s.scan.Do(func() { s.err = s.read() })
+	if s.err != nil {
+		return Stats{}, s.err
 	}
-	mains, err := findMains(homes.Claude, design)
+	design := newDesignRef(s.records, project, mapName)
+	mains, err := s.findMains(design)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -42,7 +72,7 @@ func Measure(homes Homes, project, mapName, mapDir string) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
-	codex, err := codexAgents(homes.Codex, design)
+	codex, err := codexAgents(s.homes.Codex, design)
 	if err != nil {
 		return Stats{}, err
 	}
@@ -54,6 +84,8 @@ func Measure(homes Homes, project, mapName, mapDir string) (Stats, error) {
 		return Stats{}, err
 	}
 	marks := findMarks(agents, project, mapName)
+	// writing is only found after spec.
+	out.Timed = !marks.writing.IsZero() && marks.end.After(marks.spec)
 	out.Writers = writerStats(agents, marks, progress)
 	writerFaults(&out.Faults, progress)
 	out.Faults.SpecRedrafts = specRedrafts(agents, marks)
@@ -67,26 +99,25 @@ type designRef struct {
 	recorded map[string]bool
 }
 
-func newDesignRef(records, project, mapName string) (designRef, error) {
+func newDesignRef(records []conversations.Record, project, mapName string) designRef {
 	d := designRef{project: project, mapName: mapName, recorded: map[string]bool{}}
-	all, err := conversations.List(records)
-	if err != nil {
-		return d, err
-	}
 	ref := project + ":" + mapName
-	for _, r := range all {
+	for _, r := range records {
 		if r.Ticket == ref || strings.HasPrefix(r.Ticket, ref+"/") {
 			d.recorded[r.ID] = true
 		}
 	}
-	return d, nil
+	return d
 }
+
+// mentionsStep spares parsing the transcripts that cannot have set a design step.
+func mentionsStep(raw []byte) bool { return bytes.Contains(raw, []byte("--design-step")) }
 
 // takes reports whether the session id, started in cwd, is one of the Design's:
 // recorded, run in the design worktree, or one that set the map's design step.
-// A session under /tmp never is. raw and calls read the session only when the
-// answer needs them.
-func (d designRef) takes(id, cwd string, raw func() ([]byte, error), calls func() ([]toolCall, error)) (bool, error) {
+// A session under /tmp never is. mentions and calls read the session only when
+// the answer needs them.
+func (d designRef) takes(id, cwd string, mentions func() (bool, error), calls func() ([]toolCall, error)) (bool, error) {
 	if strings.HasPrefix(cwd, "/tmp/") || strings.HasPrefix(cwd, "/private/tmp/") {
 		return false, nil
 	}
@@ -94,9 +125,7 @@ func (d designRef) takes(id, cwd string, raw func() ([]byte, error), calls func(
 	if d.recorded[id] || inProject && filepath.Base(cwd) == d.mapName+"-design" {
 		return true, nil
 	}
-	// The substring check spares parsing the transcripts that cannot match.
-	content, err := raw()
-	if err != nil || !bytes.Contains(content, []byte("--design-step")) {
+	if mentioned, err := mentions(); err != nil || !mentioned {
 		return false, err
 	}
 	refs := []string{d.project + ":" + d.mapName}
@@ -108,29 +137,48 @@ func (d designRef) takes(id, cwd string, raw func() ([]byte, error), calls func(
 	return setsDesignStep(all, refs), err
 }
 
-// findMains returns the Design's Claude main transcripts, each once.
-func findMains(home string, design designRef) ([]string, error) {
-	paths, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", "*.jsonl"))
+// read lists the conversation records and takes from each Claude main transcript
+// what telling its Design needs.
+func (s *Scanner) read() error {
+	records, err := conversations.List(s.homes.Conversations)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var mains []string
+	s.records = records
+	paths, err := filepath.Glob(filepath.Join(s.homes.Claude, ".claude", "projects", "*", "*.jsonl"))
+	if err != nil {
+		return err
+	}
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)
 		if err != nil {
-			return nil, err
+			return err
 		}
-		take, err := design.takes(strings.TrimSuffix(filepath.Base(path), ".jsonl"), firstCwd(raw),
-			func() ([]byte, error) { return raw, nil },
-			func() ([]toolCall, error) {
-				a, err := readAgent(path)
-				return a.calls, err
-			})
+		found := session{path: path, cwd: firstCwd(raw), mentionsStep: mentionsStep(raw)}
+		if found.mentionsStep {
+			a, err := readAgent(path)
+			if err != nil {
+				return err
+			}
+			found.calls = a.calls
+		}
+		s.sessions = append(s.sessions, found)
+	}
+	return nil
+}
+
+// findMains returns the Design's Claude main transcripts, each once.
+func (s *Scanner) findMains(design designRef) ([]string, error) {
+	var mains []string
+	for _, found := range s.sessions {
+		take, err := design.takes(strings.TrimSuffix(filepath.Base(found.path), ".jsonl"), found.cwd,
+			func() (bool, error) { return found.mentionsStep, nil },
+			func() ([]toolCall, error) { return found.calls, nil })
 		if err != nil {
 			return nil, err
 		}
 		if take {
-			mains = append(mains, path)
+			mains = append(mains, found.path)
 		}
 	}
 	return mains, nil

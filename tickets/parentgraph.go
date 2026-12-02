@@ -3,6 +3,8 @@ package tickets
 import (
 	"errors"
 	"fmt"
+
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // ForkParents is an epic's canonical fork-parent lookup: the one way to walk
@@ -33,6 +35,13 @@ func (p ForkParents) Of(t Ticket) (parent Ticket, ok bool) {
 	num, letters := splitBlockedByToken(*t.Parent)
 	parent, ok = p.bySibling[siblingKey(num, letters)]
 	return parent, ok
+}
+
+// IsReviewFix reports whether t was forked from a code-review ticket, which
+// makes it a fix and not an implementation ticket of its own.
+func (p ForkParents) IsReviewFix(t Ticket) bool {
+	parent, ok := p.Of(t)
+	return ok && schema.TicketType(parent.Type) == schema.TypeCodeReview
 }
 
 // ValidateParentGraph checks every Parent edge in e at once: each Parent must
