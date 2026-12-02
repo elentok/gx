@@ -145,8 +145,12 @@ func (r *ptyRunner) promptWith(s agentrunner.Session, text string, onNudge func(
 		if t.control.busy {
 			arm = agentfake.ActionBusy
 		}
-		if err := agentfake.SendTUIControl(home, s.SessionID, agentfake.Control{Action: arm}); err != nil {
-			return err
+		// Only the Claude fake reads this channel. A Codex turn stays open until
+		// the test finishes it; a control that needs a busy turn fails here, loudly.
+		if r.agent(s.Label).kind == "claude" || t.control.busy {
+			if err := agentfake.SendTUIControl(home, s.SessionID, agentfake.Control{Action: arm}); err != nil {
+				return err
+			}
 		}
 		if after := t.control.after; after != nil {
 			defer func() {

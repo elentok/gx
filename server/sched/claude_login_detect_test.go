@@ -19,6 +19,7 @@ import (
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/transcript"
 )
@@ -119,6 +120,27 @@ func commitAndEndWith(t *testing.T, line string) func(*servertest.SchedFixture, 
 	return func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
 		servertest.CommitWork(t, p, id)
 		endTurnWith(t, f.H, p, line)
+	}
+}
+
+// endCodexTurnWith ends the one Codex agent's open turn, with line in the file a
+// Claude transcript of the same conversation would be. Without that file the
+// absence of a report would prove nothing: there would be nothing to read.
+func endCodexTurnWith(t *testing.T, h *servertest.Harness, cwd, line string) {
+	t.Helper()
+	glob := filepath.Join(h.Env("HOME"), ".codex", "sessions", "*", "*", "*", "rollout-*.jsonl")
+	// The fake drops a finish that arrives before its turn started.
+	waitFileHas(t, glob, "task_started")
+	rollouts, err := filepath.Glob(glob)
+	if err != nil || len(rollouts) != 1 {
+		t.Fatalf("rollouts = %v, %v; want one", rollouts, err)
+	}
+	const prefix = "rollout-2006-01-02T15-04-05-"
+	conv := strings.TrimSuffix(filepath.Base(rollouts[0])[len(prefix):], ".jsonl")
+	path := transcript.PathIn(h.Env("HOME"), cwd, conv)
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), line+"\n")
+	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -273,6 +295,37 @@ func TestClaudeLogin403ReportsNothing(t *testing.T) {
 	waitLoginKnown(t, f.H)
 
 	f.RunEpic(t, wire.EventRootCompleted)
+
+	f.AssertMerged(t, "01")
+	assertNothingReported(t, f.H, fake)
+}
+
+func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	// Without the fake on PATH the launch finds the machine's own codex.
+	codexOnPath := servertest.WithEnv("PATH=" + servertest.FakeCodexDir(t) + string(os.PathListSeparator) + os.Getenv("PATH"))
+	turned := make(chan string, 1)
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
+		func(_ *servertest.SchedFixture, p *servertest.Turn, id string) {
+			servertest.CommitWork(t, p, id)
+			turned <- p.Cwd
+		}, watchLogin(fake), codexOnPath)
+	waitLoginKnown(t, f.H)
+	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+	defer cancel()
+	evs := f.Subscribe(ctx, t)
+	if res, err := f.H.Client.Queue.Add(ctx, "proj:epic/01", "codex"); err != nil || res.Refused {
+		t.Fatalf("add: %+v, %v", res, err)
+	}
+	select {
+	case cwd := <-turned:
+		endCodexTurnWith(t, f.H, cwd, rigs.APIError401)
+	case <-ctx.Done():
+		t.Fatal("the ticket never took its turn")
+	}
+
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
 
 	f.AssertMerged(t, "01")
 	assertNothingReported(t, f.H, fake)
