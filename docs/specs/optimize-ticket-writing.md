@@ -205,7 +205,26 @@ Design pipeline stats
 - Each Design saves its gx version in `design_gx_version`.
 - gx saves the new fields in the frontmatter of the map epic at the time of each step: `design_gx_version`, `design_step_stats` (per step: seconds, cost, tokens), `design_writer_stats` (per writer: tickets, seconds, cost, peak context, tool calls) and `design_faults` (the fault counts). The implementer may adjust the sub-field names, and the skills and the schema use the same ones. Stats read these saved fields, not transcripts, at request time (ADR 0041).
 - Counting: usage is counted once per message id and priced with one current price table for old and new Designs. gx's stamped cost before commit `9bbeaab42` is not used. A Codex parent's total must include its Codex subagents, which gx totals leave out today (it reads only the session's own rollout and skips `.zst` files). This holds in the Design stats only. gx's general session totals (ticket cost stamps, budget) stay as they are, and a general fix is a follow-up.
-- Price table. This epic updates gx's price table with current Claude prices and adds Codex prices (ticket 13 found Opus at $15/$75 and no Codex prices). The Design stats tickets are blocked by it. It closes `gx:follow-ups/1149`.
+- Price table. The Claude part is already built by `gx:follow-ups-2026-12-01/44` (price by model version and cache write lifetime). This epic adds only Codex prices to that table. The Design stats tickets are blocked until the Claude table is on `main`. The new table prices all new gx costs, including ticket cost stamps and the budget. Rewriting already saved costs belongs to `gx:follow-ups-2026-12-01/45`, not to this epic.
+- Codex prices, USD per million tokens, standard tier, from https://developers.openai.com/api/docs/pricing, read 2026-12-02. "Long" applies to a request with more than 272K input tokens. Cells are input / cached input / output.
+
+  | Model | Normal | Long |
+  | --- | --- | --- |
+  | gpt-6.2-astra | 8 / 0.40 / 40 | 16 / 0.80 / 60 |
+  | gpt-6.2-sol, gpt-6.1-sol | 2 / 0.10 / 10 | 4 / 0.20 / 15 |
+  | gpt-6.1-terra | 1 / 0.05 / 5 | 2 / 0.10 / 7.50 |
+  | gpt-6-astra | 10 / 1 / 50 | 20 / 2 / 75 |
+  | gpt-6-sol | 2 / 0.20 / 10 | 4 / 0.40 / 15 |
+  | gpt-6-luna | 0.10 / 0.01 / 0.50 | 0.20 / 0.02 / 0.75 |
+  | gpt-5.6-sol | 5 / 0.50 / 30 | 10 / 1 / 45 |
+  | gpt-5.6-terra | 2 / 0.20 / 12 | 4 / 0.40 / 18 |
+  | gpt-5.6-luna | 0.20 / 0.02 / 1.20 | 0.40 / 0.04 / 1.80 |
+  | gpt-5.5 | 5 / 0.50 / 30 | 10 / 1 / 45 |
+  | gpt-5.4 | 2.50 / 0.25 / 15 | 5 / 0.50 / 22.50 |
+  | gpt-5.4-mini | 0.75 / 0.075 / 4.50 | same |
+  | gpt-5.3-codex | 1.75 / 0.175 / 14 | same |
+
+  A cache write count, when a usage record has one, is priced at 1.25 times the input price of the same column. A version not in the table takes the newest known price of its family (astra, sol, terra, luna), and an unknown family takes the newest sol price. The page says its promotional prices hold at least through 2026-12-31, and regional endpoints, which cost 10% more, are not priced apart.
 - Fill for past Designs. The automatic migration step computes the numbers on each machine from the Claude transcripts still there, with the same code that measures new Designs. There is no data file and no new command. It covers time and cost for Designs whose transcripts still exist, and review findings and build quality from 2026-10-07 from the tracker. Claude drops transcripts after 30 days, so older time and cost show as not available. On the machine of the past-numbers findings the writer-subagent baseline starts on 2026-11-13, so an upgrade by about 2026-12-13 catches all of it. Past Designs show as "before the change". Stats that cannot be filled show as not available: claim check, rejected hand-ins, restarted writers and gx version (the release tag at the end date is only an estimate). No past Codex Design exists. The scripts on branch `research/optimize-ticket-writing-past-numbers` are prior art for the computation.
 - The "before the change" median uses only the 42 Designs that ran writer subagents (from 2026-11-13). The 37 earlier Designs without writer subagents cost $0.33 per ticket against $0.69 with them and are not mixed in. Baseline medians for these 42: $0.69 per ticket (p10 to p90 0.51 to 0.94), 107 s active per ticket, 17 tickets, $12.58 and 1,753 s per Design; per writer 6 tickets, $1.75, 432 s, 220K peak context, 72 tool calls.
 - Active time counts every gap except one ending in a new message or an `AskUserQuestion` answer, as in the past-numbers findings, so a permission prompt counts as work.
@@ -359,7 +378,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - Run the migration step twice: the second run changes nothing.
   - With the transcripts of a past Design deleted, the Stats page still shows its filled values.
   - The same message id in two transcript lines is counted once. A stamped cost of the old table is not shown.
-  - The price table holds current Claude prices and Codex prices: a seeded Opus and a seeded Codex session each show the cost from that table.
+  - A seeded Opus 5.5 session and a seeded `gpt-6.1-sol` Codex session each show the cost worked out by hand from the tables (Claude: follow-up 44's table; Codex: the table in this spec). Example: 1,000,000 Codex input tokens in requests under 272K, none cached, and 100,000 output tokens on `gpt-6.1-sol` cost $3.00. A request over 272K uses the long column.
   - On the Stats page at 1440px and 390px, the Design section shows its sub-sections, and a stat that cannot be filled shows "not available".
 - New flows or scenarios to write: the `design-stats` scenario, a web flow for the Design section at 1440px and 390px, and Go tests for the builder and the fill.
 
@@ -417,7 +436,7 @@ The `ticket-writers` scenario and its shapes do not exist yet. They are listed a
 - A change to the Restart server dialog, an automatic stall limit, more than one writer retry, a new pause kind, and a Design page that shows retries.
 - A final ralph-loop build comparison of pipelines. Quality is judged from real builds with the Design pipeline stats.
 - Merging the benchmark run script and its frozen specs. They stay on the research branches.
-- A change to gx's general session totals (ticket cost stamps, budget), including Codex subagent usage outside the Design stats. A follow-up covers it.
+- Rewriting already saved costs (`gx:follow-ups-2026-12-01/45`), and Codex subagent usage in gx's general session totals (ticket cost stamps, budget) outside the Design stats. The new prices do apply to all new gx costs.
 
 ## Further Notes
 
