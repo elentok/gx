@@ -158,6 +158,28 @@ func TestAgentfakeTextRound_ParsesToOneTextCard(t *testing.T) {
 	}
 }
 
+func TestAgentfakeClaimCardsRound_ParsesToOneYesNoCardPerWrongClaim(t *testing.T) {
+	t.Parallel()
+	text := agentfake.DesignRoundText(agentfake.DesignTurnClaimCards)
+	cards := roundparse.RoundCards(text)
+	if len(cards) != 1 {
+		t.Fatalf("claim round cards = %+v, want one for the one wrong claim", cards)
+	}
+	c := cards[0]
+	if c.Kind != "yes-no" || c.Note != "" {
+		t.Errorf("claim card = %+v, want a clean yes-no card", c)
+	}
+	for _, want := range []string{agentfake.WrongClaim, agentfake.WrongClaimProof, agentfake.WrongClaimFound, agentfake.WrongClaimFix} {
+		if !strings.Contains(c.Body, want) {
+			t.Errorf("claim card body %q lacks %q", c.Body, want)
+		}
+	}
+	above, _, _ := strings.Cut(text, "❓")
+	if !strings.Contains(above, agentfake.UnverifiedClaim) || strings.Contains(c.Body, agentfake.UnverifiedClaim) {
+		t.Errorf("claim round = %q, want the not verified claim listed above the card only", text)
+	}
+}
+
 func TestGxGrillingAllDefaultedTemplate_IsGrilling(t *testing.T) {
 	t.Parallel()
 	var found string

@@ -55,6 +55,9 @@ const (
 	DesignTurnText = "text"
 	// DesignTurnSlow is a plain-text turn that stays busy for designSlowTime.
 	DesignTurnSlow = "slow"
+	// DesignTurnClaimCards is the findings round of a Design with a claim list
+	// and no review finding: the not verified claims, then the claim cards.
+	DesignTurnClaimCards = "claim-cards"
 )
 
 // defaultsSection is the gx-grilling format: after the asked questions, after
@@ -85,6 +88,8 @@ func DesignRoundText(turn string) string {
 		return mixedRound
 	case DesignTurnText:
 		return textRound
+	case DesignTurnClaimCards:
+		return claimRound
 	}
 	return defaultedRound
 }
@@ -132,6 +137,8 @@ func (d *DesignState) Message(text string, script []string) string {
 		return mixedRound
 	case DesignTurnText:
 		return textRound
+	case DesignTurnClaimCards:
+		return claimRound
 	case DesignTurnSlow:
 		return "Working through the tickets."
 	}
