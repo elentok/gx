@@ -1,17 +1,18 @@
 import { Box, Link, Portal, Toast, Toaster, createToaster } from "@chakra-ui/react"
 import type { ComponentProps } from "react"
 
+import { PAGE_HEADER_BOTTOM_VAR } from "../page/usePublishHeaderBottom"
 import { Button } from "./button/Button"
-import { TOP_BAR_HEIGHT_VAR } from "./modal/useVisualViewportHeight"
 
 const GAP = "1rem"
 
-// At the top, so a toast never covers a bottom control such as Send; it starts under the sticky strips and top bar.
+// At the top, so a toast never covers a bottom control such as Send; it starts under the sticky strips, and under
+// the page header while that is on screen.
 export const toaster = createToaster({
   placement: "top-end",
   pauseOnPageIdle: true,
   offsets: {
-    top: `calc(var(--shell-strips-height, 0px) + var(${TOP_BAR_HEIGHT_VAR}, 0px) + ${GAP})`,
+    top: `calc(max(var(${PAGE_HEADER_BOTTOM_VAR}, 0px), var(--shell-strips-height, 0px)) + ${GAP})`,
     right: GAP,
     bottom: GAP,
     left: GAP,

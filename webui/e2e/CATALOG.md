@@ -1302,7 +1302,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     Flow 153 also swallows the first Enter of `/compact foo` and sends an unknown `/` command to the Codex chat (red
     card with Resend and Restart agent).
     Before the first Send, flow 153 raises a toast (More actions, Copy ID) at 390 and 1280 px, checks that it sits
-    top-right below a stand-in top bar, and clicks Send while a toast is up.
+    top-right below the page header actions, opens "More actions" again with the toast up, and clicks Send while a
+    toast is up.
 - **`agents-delivery-cards.e2e.ts`:** **212. Delivery cards**
   - (`deliver-cards`, 1280 px: the "May not have been sent" card has no Resend, Copy puts the text as sent on the
     clipboard, Show screen opens the Screen dialog, Dismiss clears it in a second tab and the CLI `gx agents dismiss`

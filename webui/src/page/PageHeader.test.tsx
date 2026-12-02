@@ -1,5 +1,6 @@
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import { renderThemed } from "../ui/render"
+import { PAGE_HEADER_BOTTOM_VAR } from "./usePublishHeaderBottom"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { ShellContext } from "../shell/ShellContext"
 import { DeviceContext, type Device, WideContext } from "../useWide"
@@ -102,6 +103,37 @@ test("no subtitle, no meta renders no empty rows", () => {
   expect(queryByTestId("page-header-subtitle")).toBeNull()
   expect(queryByTestId("page-header-meta")).toBeNull()
   expect(queryByTestId("page-header-actions")).toBeNull()
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+test.each([
+  ["a rich header", <i key="i" />],
+  ["a bare heading", undefined],
+])("%s publishes its row's visible bottom edge until it unmounts", (_name, icon) => {
+  let bottom = 80
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+    () => ({ bottom }) as DOMRect,
+  )
+  const published = () => document.documentElement.style.getPropertyValue(PAGE_HEADER_BOTTOM_VAR)
+  const { unmount, container } = render(<PageHeader title="t" icon={icon} />)
+  expect(published()).toBe("80px")
+
+  bottom = 30
+  // A scroll event does not bubble, so this one is seen only by a capture listener.
+  container.dispatchEvent(new Event("scroll"))
+  expect(published()).toBe("30px")
+
+  bottom = 50
+  window.dispatchEvent(new Event("resize"))
+  expect(published()).toBe("50px")
+
+  bottom = -20
+  window.dispatchEvent(new Event("scroll"))
+  expect(published()).toBe("0px")
+
+  unmount()
+  expect(published()).toBe("")
 })
 
 test("a bare title renders children", () => {

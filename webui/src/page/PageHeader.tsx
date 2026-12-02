@@ -1,10 +1,11 @@
 import { Box, Heading } from "@chakra-ui/react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { MAIN_HEADING_ATTR } from "../shell/focusMainHeading"
 import { MascotToggle } from "../shell/MascotToggle"
 import { useShell } from "../shell/ShellContext"
 import { useWide } from "../useWide"
 import { useClaimHeader } from "./useClaimHeader"
+import { usePublishHeaderBottom } from "./usePublishHeaderBottom"
 
 /** The one header every page uses: icon, title, subtitle, actions, then an optional meta bar. It owns the room above it, since the page container has no top padding. */
 export function PageHeader({
@@ -36,8 +37,13 @@ export function PageHeader({
   // Inside the shell the mascot toggle leads the header; a page icon beside it reads as a second toggle.
   const shell = useShell()
   useClaimHeader()
+  const rich = icon || subtitle || actions || inline || shell
+  // State, not a ref: the row is another element when the header turns rich or bare.
+  const [row, setRow] = useState<HTMLElement | null>(null)
+  usePublishHeaderBottom(row)
   const h1 = (
     <Heading
+      ref={rich ? undefined : setRow}
       as="h1"
       {...{ [MAIN_HEADING_ATTR]: "" }}
       tabIndex={-1}
@@ -51,11 +57,11 @@ export function PageHeader({
       {title}
     </Heading>
   )
-  const rich = icon || subtitle || actions || inline || shell
   return (
     <Box mt="4">
       {rich ? (
         <Box
+          ref={setRow}
           display="flex"
           flexWrap="wrap"
           alignItems={subtitle ? "flex-start" : "center"}

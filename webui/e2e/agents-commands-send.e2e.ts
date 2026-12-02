@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test"
-import { dismissToasts, expect, nav, test, toasts, type Fixture } from "./fixture"
+import { expect, nav, test, toasts, type Fixture } from "./fixture"
 import {
   chatOf,
   claudeIdle,
@@ -19,22 +19,28 @@ const countOf = (text: string, part: string) => text.split(part).length - 1
 
 const send = (page: Page) => sendButton(page).click()
 
-/** Raises a toast and checks that it sits at the top-right, under whatever the header variables reserve. */
+/** Raises a toast and checks that it sits at the top-right, below the header actions, which stay clickable. */
 async function toastUnderHeader(page: Page, width: number) {
   await page.setViewportSize({ width, height: 800 })
-  // No page publishes a top bar height today, so the flow stands one in.
-  await page.evaluate(() => document.documentElement.style.setProperty("--top-bar-height", "60px"))
   await moreActions(page).click()
   await page.getByRole("menuitem", nav("Copy ID")).click()
   const toast = toasts(page).filter({ hasText: /Copied|Could not copy/ })
   await expect(toast.last()).toBeVisible()
+  const actions = page.getByTestId("page-header-actions")
+  await expect(actions).toBeVisible()
   await expect
     .poll(async () => {
       const box = (await toast.last().boundingBox())!
-      return box.y >= 60 && box.y < 400 && box.x + box.width > width - 40
+      const header = (await actions.boundingBox())!
+      const below = box.y >= header.y + header.height
+      return below && box.y < 400 && box.x + box.width > width - 40
     })
     .toBe(true)
-  await page.evaluate(() => document.documentElement.style.removeProperty("--top-bar-height"))
+  // A toast that lies over the button takes the click, so a short timeout fails before the toast leaves.
+  await moreActions(page).click({ timeout: 1_000 })
+  await expect(page.getByRole("menu")).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("menuitem", nav("Copy ID"))).toHaveCount(0)
 }
 
 // 153 "Refused" was deleted as a duplicate of 78 Send refused; its checks live in AgentsPage.composer.test.tsx
@@ -94,13 +100,8 @@ test("153. Send a command, typed once or nudged, and /clear", async ({ page, sta
   // A Codex chat renames in gx and shows no failure. `fixture.input` reads only the Claude fake's file, so
   // the Go test in the prompt package is what proves what the Codex pane receives.
   const renameDialog = page.getByRole("dialog", nav("Rename chat"))
-  // A toast can lie over the header actions and the menu (gx:follow-ups/1127). One can also arrive between
-  // the dismiss and a click, so all of it retries together.
-  await expect(async () => {
-    await dismissToasts(page)
-    await moreActions(page).click({ timeout: 1_000 })
-    await page.getByRole("menuitem", nav("Rename")).click({ timeout: 1_000 })
-  }).toPass({ timeout: 20_000 })
+  await moreActions(page).click()
+  await page.getByRole("menuitem", nav("Rename")).click()
   await renameDialog.getByRole("textbox", nav("Title")).fill("codex-renamed")
   await page.keyboard.press("Enter")
   await expect(renameDialog).toHaveCount(0)
