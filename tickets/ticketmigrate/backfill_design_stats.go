@@ -81,12 +81,19 @@ func BackfillDesignStats(
 }
 
 // buildCost is the mean cost of impl's done implementation tickets that have a
-// readable session; ok is false when none has one.
+// readable session; ok is false when none has one, or while impl is still being
+// built: the cost is stamped once, so a part of it would stay.
 func buildCost(impl tickets.Epic, totals func(ids []string) (int64, float64, error)) (cost float64, ok bool, err error) {
 	parents := impl.ForkParents()
 	var costed int
 	for _, t := range impl.Tickets {
-		if schema.TicketType(t.Type) != schema.TypeImplement || parents.IsReviewFix(t) || !t.IsDone() {
+		if schema.TicketType(t.Type) != schema.TypeImplement {
+			continue
+		}
+		if !t.IsTerminal() {
+			return 0, false, nil
+		}
+		if parents.IsReviewFix(t) || !t.IsDone() {
 			continue
 		}
 		st, err := schema.ParseTicket(t.FilePath())

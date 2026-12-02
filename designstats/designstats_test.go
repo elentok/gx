@@ -96,15 +96,6 @@ func writeSubagent(t *testing.T, main, name, description string, lines ...line) 
 	writeFile(t, base+".meta.json", marshal(t, line{"description": description}))
 }
 
-func measure(t *testing.T, mains ...string) designstats.Stats {
-	t.Helper()
-	got, err := designstats.MeasureClaude(mains, "demo", "shiny")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return got
-}
-
 func assertStep(t *testing.T, name string, got *designstats.Step, seconds, responses int) {
 	t.Helper()
 	if got == nil || got.Seconds == nil {
@@ -129,12 +120,12 @@ func assertAbsent(t *testing.T, name string, got *designstats.Step) {
 	}
 }
 
-func TestMeasureClaude_StepsOfADesign(t *testing.T) {
+func TestMeasure_StepsOfADesign(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	homes := newHomes(t)
 	stepSpec := response(10, "m1", bash("c1", "gx agent step spec"))
 	claim := response(100, "m2", call("c2", "Agent", line{"description": "claim check pass 1"}))
-	main := writeTranscript(t, filepath.Join(dir, "a.jsonl"),
+	main := designMain(t, homes, "a",
 		prompt(0),
 		stepSpec,
 		result(12, "c1"),
@@ -154,11 +145,11 @@ func TestMeasureClaude_StepsOfADesign(t *testing.T) {
 		result(2705, "c8"),
 		response(2800, "m9"),
 	)
-	resumed := writeTranscript(t, filepath.Join(dir, "b.jsonl"), stepSpec)
+	designMain(t, homes, "b", stepSpec) // the resumed session
 	writeSubagent(t, main, "agent-claim", "claim check pass 1",
 		prompt(100), response(160, "cc1"))
 
-	got := measure(t, main, resumed)
+	got := measureDesign(t, homes)
 
 	// The claim check's time is inside the spec window and taken out of it.
 	assertStep(t, "spec", got.Spec, 420, 4)
@@ -167,15 +158,16 @@ func TestMeasureClaude_StepsOfADesign(t *testing.T) {
 	assertStep(t, "writing", got.Writing, 105, 2)
 }
 
-func TestMeasureClaude_MissingStepsAreAbsent(t *testing.T) {
+func TestMeasure_MissingStepsAreAbsent(t *testing.T) {
 	t.Parallel()
-	main := writeTranscript(t, filepath.Join(t.TempDir(), "a.jsonl"),
+	homes := newHomes(t)
+	designMain(t, homes, "a",
 		prompt(0),
 		response(10, "m1", bash("c1", "gx agent step spec")),
 		result(40, "c1"),
 	)
 
-	got := measure(t, main)
+	got := measureDesign(t, homes)
 
 	assertStep(t, "spec", got.Spec, 30, 1)
 	assertAbsent(t, "claim check", got.ClaimCheck)
@@ -183,9 +175,10 @@ func TestMeasureClaude_MissingStepsAreAbsent(t *testing.T) {
 	assertAbsent(t, "writing", got.Writing)
 }
 
-func TestMeasureClaude_SubagentsAndMarks(t *testing.T) {
+func TestMeasure_SubagentsAndMarks(t *testing.T) {
 	t.Parallel()
-	main := writeTranscript(t, filepath.Join(t.TempDir(), "a.jsonl"),
+	homes := newHomes(t)
+	main := designMain(t, homes, "a",
 		prompt(0),
 		response(10, "m1"), // before the spec starts
 		prompt(400),
@@ -209,7 +202,7 @@ func TestMeasureClaude_SubagentsAndMarks(t *testing.T) {
 	writeSubagent(t, main, "agent-writer", "writer 1",
 		prompt(450), response(460, "w1"))
 
-	got := measure(t, main)
+	got := measureDesign(t, homes)
 
 	assertStep(t, "spec", got.Spec, 30, 1)
 	assertStep(t, "review", got.Review, 50, 2)

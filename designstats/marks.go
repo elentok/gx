@@ -13,6 +13,9 @@ import (
 // each zero when no transcript shows it.
 type marks struct {
 	spec, review, writing, end time.Time
+	// timed says whether the marks bound the steps. Without a publish or branch
+	// mark, end is the last transcript line, which unrelated later work moves.
+	timed bool
 }
 
 // seen holds every time a transcript shows each kind of mark.
@@ -49,7 +52,9 @@ func findMarks(agents []agent, project, mapName string) marks {
 	}
 	m.writing = earliest(s.writing, m.spec)
 	endFrom := cmp.Or(m.writing, m.spec)
-	m.end = cmp.Or(earliest(s.publish, endFrom), earliest(s.branch, endFrom), last)
+	closed := cmp.Or(earliest(s.publish, endFrom), earliest(s.branch, endFrom))
+	m.timed = !m.writing.IsZero() && closed.After(m.spec)
+	m.end = cmp.Or(closed, last)
 	m.review = earliest(s.review, m.spec)
 	if !m.writing.IsZero() && !m.review.Before(m.writing) {
 		m.review = time.Time{}

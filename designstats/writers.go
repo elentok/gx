@@ -16,15 +16,22 @@ type writerRun struct {
 }
 
 // writerStats gives one entry per writer number: its transcripts' numbers, and
-// the tickets the progress file says it was given.
+// the tickets the progress file says it was given. A writer whose name has no
+// number, as past Designs named them, gets one after the highest in use, in
+// start order.
 func writerStats(agents []agent, m marks, progress ticketspec.Progress) schema.DesignWriterStats {
+	given := map[int]int{}
+	highest := 0
+	for _, row := range progress.Tickets {
+		for _, number := range slices.Compact(slices.Sorted(slices.Values(tries(row)))) {
+			given[number]++
+			highest = max(highest, number)
+		}
+	}
+
 	runs := map[int]*writerRun{}
 	responses, calls := map[string]bool{}, map[string]bool{}
-	for _, a := range agents {
-		number, ok := ticketspec.WriterNumber(a.label)
-		if !ok || a.kind == mainAgent || !m.covers(a) {
-			continue
-		}
+	add := func(number int, a agent) {
 		run := runs[number]
 		if run == nil {
 			run = &writerRun{}
@@ -44,11 +51,21 @@ func writerStats(agents []agent, m marks, progress ticketspec.Progress) schema.D
 		}
 	}
 
-	given := map[int]int{}
-	for _, row := range progress.Tickets {
-		for _, number := range slices.Compact(slices.Sorted(slices.Values(tries(row)))) {
-			given[number]++
+	var unnumbered []agent
+	for _, a := range agents {
+		if a.kind == mainAgent || !m.covers(a) {
+			continue
 		}
+		if number, ok := ticketspec.WriterNumber(a.label); ok {
+			highest = max(highest, number)
+			add(number, a)
+		} else if a.kind == writerAgent {
+			unnumbered = append(unnumbered, a)
+		}
+	}
+	slices.SortStableFunc(unnumbered, func(x, y agent) int { return x.start().Compare(y.start()) })
+	for i, a := range unnumbered {
+		add(highest+1+i, a)
 	}
 
 	numbers := slices.Concat(slices.Collect(maps.Keys(runs)), slices.Collect(maps.Keys(given)))

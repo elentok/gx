@@ -77,18 +77,16 @@ func (s *Scanner) Measure(project, mapName, mapDir string) (Stats, error) {
 		return Stats{}, err
 	}
 	agents = append(agents, codex...)
-	out := measureAgents(agents, project, mapName)
+	m := findMarks(agents, project, mapName)
+	out := measureAgents(agents, m)
 
 	progress, err := ticketspec.ReadProgress(filepath.Join(mapDir, ticketspec.DraftsDir, ticketspec.DraftManifestName))
 	if err != nil {
 		return Stats{}, err
 	}
-	marks := findMarks(agents, project, mapName)
-	// writing is only found after spec.
-	out.Timed = !marks.writing.IsZero() && marks.end.After(marks.spec)
-	out.Writers = writerStats(agents, marks, progress)
+	out.Writers = writerStats(agents, m, progress)
 	writerFaults(&out.Faults, progress)
-	out.Faults.SpecRedrafts = specRedrafts(agents, marks)
+	out.Faults.SpecRedrafts = specRedrafts(agents, m)
 	return out, mapFaults(&out.Faults, mapDir)
 }
 

@@ -144,6 +144,9 @@ func TestBackfillDesignStats_BuildCostPerTicket(t *testing.T) {
 	ticket("04a", "implement", "fix", "parent: \"04\"\n")
 	write("lost/ticket.md", past)
 	write("lost-impl/issues/01-t.md", "---\nid: \"01\"\ntype: implement\nstatus: done\nsession_ids: [gone]\n---\nBody.\n")
+	write("building/ticket.md", past)
+	write("building-impl/issues/01-t.md", "---\nid: \"01\"\ntype: implement\nstatus: done\nsession_ids: [one]\n---\nBody.\n")
+	write("building-impl/issues/02-t.md", "---\nid: \"02\"\ntype: implement\nstatus: open\n---\nBody.\n")
 
 	costs := map[string]float64{"one": 1, "four": 4, "review": 100, "fix": 100}
 	totals := func(ids []string) (int64, float64, error) {
@@ -167,6 +170,9 @@ func TestBackfillDesignStats_BuildCostPerTicket(t *testing.T) {
 	}
 	if got := cost("lost"); got != nil {
 		t.Errorf("build cost with no readable session = %v, want none", *got)
+	}
+	if got := cost("building"); got != nil {
+		t.Errorf("build cost of a half-built epic = %v, want none", *got)
 	}
 
 	changes, err = ticketmigrate.BackfillDesignStats(root, nothing, noTotals)

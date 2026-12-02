@@ -27,7 +27,8 @@ type Stats struct {
 	Writers                           schema.DesignWriterStats
 	Faults                            schema.DesignFaults
 	// Timed says whether the transcripts show where the Design's spec and ticket
-	// writing started and that it ran on after the spec. Only Measure sets it.
+	// writing started and, by a publish or branch mark, that it ended after the
+	// spec.
 	Timed bool
 }
 
@@ -48,18 +49,7 @@ type window struct {
 	span
 }
 
-// MeasureClaude measures the Design map project:mapName from its Claude main
-// transcripts. Each one's subagent transcripts are read too.
-func MeasureClaude(mains []string, project, mapName string) (Stats, error) {
-	agents, err := readAgents(mains)
-	if err != nil {
-		return Stats{}, err
-	}
-	return measureAgents(agents, project, mapName), nil
-}
-
-func measureAgents(agents []agent, project, mapName string) Stats {
-	m := findMarks(agents, project, mapName)
+func measureAgents(agents []agent, m marks) Stats {
 	windows := m.windows()
 
 	var steps [writingStep + 1]Step
@@ -118,7 +108,7 @@ func measureAgents(agents []agent, project, mapName string) Stats {
 		steps[w.step].Seconds, has[w.step] = &seconds, true
 	}
 
-	var out Stats
+	out := Stats{Timed: m.timed}
 	for name, dst := range map[stepName]**Step{specStep: &out.Spec, reviewStep: &out.Review, writingStep: &out.Writing} {
 		if has[name] {
 			*dst = &steps[name]

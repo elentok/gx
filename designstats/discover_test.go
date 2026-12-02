@@ -43,6 +43,62 @@ func measureDesign(t *testing.T, homes designstats.Homes) designstats.Stats {
 	return got
 }
 
+// designMain writes a main transcript recorded against demo:shiny.
+func designMain(t *testing.T, homes designstats.Homes, id string, lines ...line) string {
+	t.Helper()
+	seedRecord(t, homes, id, "demo:shiny")
+	return writeTranscript(t, filepath.Join(homes.Claude, ".claude", "projects", "p", id+".jsonl"), lines...)
+}
+
+func TestMeasure_TimedOnlyWithAPublishOrBranchMark(t *testing.T) {
+	t.Parallel()
+	for command, want := range map[string]bool{
+		"ls":                            false,
+		"gx tickets publish shiny-impl": true,
+		"gx tickets set shiny --design-step branch": true,
+	} {
+		homes := newHomes(t)
+		designMain(t, homes, "main",
+			prompt(0),
+			response(10, "m1", bash("c1", "gx agent step spec")),
+			result(11, "c1"),
+			response(20, "m2", bash("c2", "gx agent step create-tickets")),
+			result(21, "c2"),
+			response(30, "m3", bash("c3", command)),
+			result(31, "c3"),
+		)
+		if got := measureDesign(t, homes).Timed; got != want {
+			t.Errorf("%q: timed = %v, want %v", command, got, want)
+		}
+	}
+}
+
+func TestMeasure_SplitWritersGetAStandInNumber(t *testing.T) {
+	t.Parallel()
+	homes := newHomes(t)
+	main := designMain(t, homes, "main",
+		prompt(0),
+		response(10, "m1", bash("c1", "gx agent step spec")),
+		result(11, "c1"),
+		response(500, "m2"),
+	)
+	writeSubagent(t, main, "agent-late", "split two ticket bodies", prompt(300), response(340, "late"))
+	writeSubagent(t, main, "agent-w2", "writer 2", prompt(200), response(220, "w2"))
+	writeSubagent(t, main, "agent-early", "split two ticket bodies", prompt(100), response(110, "early"))
+
+	got := measureDesign(t, homes).Writers
+
+	if len(got) != 3 {
+		t.Fatalf("writers = %+v, want writer 2 and both splitters", got)
+	}
+	// The splitters follow the highest writer number, in start order.
+	for i, want := range []struct{ writer, seconds int }{{2, 20}, {3, 10}, {4, 40}} {
+		if got[i].Writer != want.writer || got[i].Seconds == nil || *got[i].Seconds != want.seconds {
+			t.Errorf("writer %d = %+v, want number %d with %ds", i, got[i], want.writer, want.seconds)
+		}
+	}
+}
+
 func TestMeasure_FindsTheDesignsSessions(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
