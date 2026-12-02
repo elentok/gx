@@ -26,7 +26,7 @@ func runOnBase(d Deps, tool brief.BaseRunner, o brief.Options, ref string, rep r
 	stop, release := stopOnSignal(d.Signals)
 	defer release()
 
-	base, err := basetree.AddBase(o.Dir, ref, o.Against)
+	base, err := basetree.AddBase(o.Dir, ref, o.Against, o.Out)
 	if err != nil {
 		fmt.Fprintf(o.Out, "brief: %v\n", err)
 		return brief.ExitCantRun

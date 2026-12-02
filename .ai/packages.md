@@ -76,7 +76,7 @@ have a `DefaultDeps`).
 - `brief/`: runs a developer tool and prints a short report (core of `gx brief`: tools, log, index, exit codes).
   Sub-packages may import it, never the reverse
   - `brief/conflicts/`: merge conflicts and leftover markers (`Conflicts`, `CheckConflictMarkers`)
-  - `brief/basetree/`: checks out a branch's merge base with the changed tests (`AddBase`, `Base`, `ErrDirNotOnBase`)
+  - `brief/basetree/`: checks out a branch's merge base with the changed tests (`AddBase`, `Base`, `ErrDirNotOnBase`); each checkout holds a file lock, and the next `AddBase` sweeps this repo's abandoned ones
   - `brief/machine/`: load and process count
     (`SystemSample`, `SystemLoad`, `Sample`, `SampleFunc`; never imports `brief`)
   - `brief/childproc/`: runs a child that receives this process's interrupts
