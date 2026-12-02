@@ -93,6 +93,9 @@ type TaskRecord struct {
 	CurrentCall string
 	// CurrentCallPath is the part of CurrentCall that names a file.
 	CurrentCallPath string
-	EventCount      int
-	LastEventAt     time.Time
+	// LastCallAt is when a Claude subagent made its newest tool call; zero when
+	// its file was not read.
+	LastCallAt  time.Time
+	EventCount  int
+	LastEventAt time.Time
 }

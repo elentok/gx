@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"slices"
+	"time"
 )
 
 // SubagentDetails is what a subagent's own transcript shows.
@@ -13,11 +14,15 @@ type SubagentDetails struct {
 	ToolCalls int
 	// CurrentCall is the newest tool call with no result yet; zero when none.
 	CurrentCall InFlightTool
+	// LastCallAt is the time of the newest tool call, answered or not; zero when
+	// none.
+	LastCallAt time.Time
 }
 
 type subagentLine struct {
-	Type    string `json:"type"`
-	Message struct {
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	Message   struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"`
@@ -71,6 +76,8 @@ func ReadSubagentFile(path string) (SubagentDetails, error) {
 				}
 				seenCalls[blk.ID] = true
 				out.ToolCalls++
+				// A line with no readable time leaves it zero, not an older call's.
+				out.LastCallAt, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
 				var in map[string]any
 				_ = json.Unmarshal(blk.Input, &in)
 				calls = append(calls, open{blk.ID, NewInFlightTool(blk.Name, in)})

@@ -3,7 +3,7 @@ package chat
 import "github.com/elentok/gx/transcript"
 
 // withSubagentDetails returns records with each Claude subagent's model,
-// tokens, tool calls and current call filled. It runs on every chat read and
+// tokens, tool calls, current call and last call time filled. It runs on every chat read and
 // not in the snapshot: the subagent's file grows while the parent's is quiet.
 // It copies what it changes: the records belong to the cached snapshot. workDir
 // is the session's, for the current call's label.
@@ -23,7 +23,7 @@ func (c *Chat) withSubagentDetails(records []transcript.TaskRecord, parentPath, 
 		},
 		usable: func(d transcript.SubagentDetails) bool { return d != (transcript.SubagentDetails{}) },
 		merge: func(r *transcript.TaskRecord, d transcript.SubagentDetails) {
-			r.Tokens, r.ToolCalls = d.Tokens, d.ToolCalls
+			r.Tokens, r.ToolCalls, r.LastCallAt = d.Tokens, d.ToolCalls, d.LastCallAt
 			if d.Model != "" {
 				r.Model = d.Model
 			}
