@@ -103,6 +103,31 @@ func TestUsageRefresh_NoCodexIsSkipped(t *testing.T) {
 	assertRefreshed(t, "codex", res.Codex, wire.UsageRefreshStateSkipped)
 }
 
+func TestUsageRefresh_ProgramsSeeTheServersAccountFolders(t *testing.T) {
+	dir := t.TempDir()
+	dumpEnv := func(name string) func(*server.Config) {
+		return beforeReading(t, name, "/usr/bin/env > '"+filepath.Join(dir, name)+"'")
+	}
+	h := refreshServer(t,
+		servertest.WithEnv("CLAUDE_CONFIG_DIR="+t.TempDir(), "CODEX_HOME="+t.TempDir()),
+		servertest.WithReadingPrograms(t), dumpEnv("claude"), dumpEnv("codex"))
+
+	refreshUsage(t, h)
+
+	for _, name := range []string{"claude", "codex"} {
+		data, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := strings.Split(string(data), "\n")
+		for _, key := range []string{"HOME", "CLAUDE_CONFIG_DIR", "CODEX_HOME"} {
+			if want := key + "=" + h.Env(key); !slices.Contains(seen, want) {
+				t.Errorf("%s did not see %q", name, want)
+			}
+		}
+	}
+}
+
 // waitingRefreshes counts the in-process server's requests waiting for a
 // reading. Nothing the server publishes says that a second request joined.
 func waitingRefreshes() int {
