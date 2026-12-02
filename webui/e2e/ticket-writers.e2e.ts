@@ -1,6 +1,7 @@
+import { writeFile } from "node:fs/promises"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
-import { expect, nav, test } from "./fixture"
+import { expect, type Fixture, nav, test } from "./fixture"
 import { go } from "./agentsKit"
 
 const DESIGN = "#/d/demo:design-epic"
@@ -11,10 +12,58 @@ const writer = (page: Page, n: number) => status(page).getByRole("region", nav(`
 const row = (page: Page, n: number, title: string) =>
   writer(page, n).getByRole("row", { name: title })
 
-// Why a flow: the writer cards come from real `draft submit` runs and the server's reading of the subagent
-// transcripts, a hand-in has to reach the open page, and the 390px form is real layout.
+const PLANNING = "Planning tickets"
+
+const PLAN = `tickets:
+  - {slug: first, title: First part, window: 40000}
+  - {slug: second, title: Second part, window: 40000}
+`
+
+/** Nothing is drafted yet: the page shows one Planning row until `draft` writes a manifest. */
+async function planningThenCards(page: Page, fixture: Fixture, planPath: string) {
+  const views = page.getByRole("group", nav("Writing view"))
+  const planning = status(page).getByText(PLANNING)
+  await go(page, DESIGN)
+  await expect(planning).toBeVisible()
+  await expect(views).toBeVisible()
+  await expect(page.getByRole("region", nav("Progress")).getByText(PLANNING)).toBeVisible()
+  const listed = JSON.parse(await fixture.cli("server", "epics", "--json")) as EpicList
+  expect(listed.epics).toContainEqual(
+    expect.objectContaining({ address: "demo:design-epic", status_words: `${PLANNING}...` }),
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(planning).toBeVisible()
+  await expect(views).toBeVisible()
+
+  // The final reload count only reads the last fixture's origin; a reload would drop this mark.
+  await page.evaluate(() => Object.assign(window, { notReloaded: true }))
+  await writeFile(planPath, PLAN)
+  await fixture.cliInputIn(
+    fixture.repo,
+    {},
+    "",
+    "tickets",
+    "draft",
+    "demo:design-epic-impl",
+    "--plan",
+    planPath,
+  )
+  await expect(status(page).getByRole("region", nav("Main agent"))).toContainText("First part")
+  await expect(planning).toBeHidden()
+  expect(await page.evaluate(() => "notReloaded" in window)).toBe(true)
+}
+
+// Why a flow: the writer cards come from real `draft` and `draft submit` runs and the server's reading of the
+// subagent transcripts, both have to reach the open page, and the 390px form is real layout.
 // DesignPage.test.tsx and the Go server tests cover each side alone and cannot see them together.
-test("242. Ticket writers' status", async ({ page, start }) => {
+test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await planningThenCards(
+    page,
+    await start("ticket-writers", { shape: "planning" }),
+    testInfo.outputPath("plan.yaml"),
+  )
+
   await page.setViewportSize({ width: 1440, height: 900 })
   const fixture = await start("ticket-writers", { shape: "writing" })
   // The text listing has no step column; the JSON row names it.

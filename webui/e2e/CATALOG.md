@@ -1530,6 +1530,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - "writer 1 ↗" opens the subagent page and its back link returns to the cards;
   - the "Writing view" switch swaps the cards for the chat's composer and back;
   - 390px: no column headers, the state under the title, no sideways scroll, the count in the steps sheet.
+  - First, shape `planning` (nothing drafted, a working Design session): the switch and "Planning tickets" in
+    "Writer status" and the Progress sidebar, "Planning tickets..." in `gx server epics --json`; at 390px too;
+    a real `draft` replaces it with the "Main agent" card, no reload.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the

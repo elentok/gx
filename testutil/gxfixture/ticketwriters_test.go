@@ -67,7 +67,7 @@ func TestTicketWriters_Writing(t *testing.T) {
 
 func TestTicketWriters_BadShapeFails(t *testing.T) {
 	t.Parallel()
-	const want = "known: writing"
+	const want = "known: writing, planning"
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin,
 		"--fakegh", fixturetest.FakeGHBin, "--shape", "bogus", "ticket-writers").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), want) {

@@ -23,7 +23,7 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing"}
+var TicketWritersShapes = []string{"writing", "planning"}
 
 // draftTicket is one ticket of the seeded plan. Its position in the plan is its
 // number.
@@ -64,31 +64,34 @@ var writingTickets = []draftTicket{
 	{slug: "writer-adr", title: "Record the writer split in an ADR", writer: 3},
 }
 
-// TicketWritersScenario is a Design at Create tickets whose session runs three
-// writer subagents. The progress file starts with every ticket waiting; the
-// written and refused states come from real `draft submit` runs.
+// TicketWritersScenario is a Design at Create tickets with a working session. In
+// shape writing the session runs three writer subagents: the progress file starts
+// with every ticket waiting, and the written and refused states come from real
+// `draft submit` runs. In shape planning nothing is drafted yet.
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
 	}
-	session := spec.SessionSpec{
-		Project: project, Prompt: agentfake.ChatSlowMarker + " subagents", Link: ticketWritersAt, Key: shape,
-		BgSeed: func(now time.Time, p bgtx.Paths) bgtx.Seed {
+	session := spec.SessionSpec{Project: project, Prompt: agentfake.ChatSlowMarker, Link: ticketWritersAt, Key: shape}
+	sc := spec.Scenario{
+		Epics:       []epic{{Project: project, Name: "design-epic"}},
+		DesignSteps: map[string]string{ticketWritersAt: string(tickets.StepCreateTickets)},
+		Chat:        true,
+	}
+	if shape == "writing" {
+		session.Prompt += " subagents"
+		session.BgSeed = func(now time.Time, p bgtx.Paths) bgtx.Seed {
 			lines := bgtx.NewLines(now, p)
 			bgtx.TicketWritersShape.Build(lines)
 			seed := lines.Seed()
 			seed.Ready, seed.Calls = bgtx.TicketWritersShape.Ready, bgtx.TicketWritersShape.Calls
 			return seed
-		},
+		}
+		sc.Files = draftFiles(writingTickets)
+		sc.PostStart = submitDrafts(writingTickets)
 	}
-	return spec.Scenario{
-		Epics:       []epic{{Project: project, Name: "design-epic"}},
-		DesignSteps: map[string]string{ticketWritersAt: string(tickets.StepCreateTickets)},
-		Chat:        true,
-		Sessions:    []spec.SessionSpec{session},
-		Files:       draftFiles(writingTickets),
-		PostStart:   submitDrafts(writingTickets),
-	}, true
+	sc.Sessions = []spec.SessionSpec{session}
+	return sc, true
 }
 
 // draftFiles are the manifest, bodies and progress file `draft` would write.

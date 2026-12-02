@@ -22,7 +22,7 @@
 // --shape <claude|foreground-running|finished-handback|file-gone|stopped-no-handback|background-returned|nested|starting|finished-no-handback|string-background|file-call|parent-gone|exited|codex-starting|codex-child|codex-null-role|codex-compressed|codex-nested|codex-running-call> picks the subagents of the subagents scenario (default claude).
 // --shape <all|multi|wide-long|screen> picks the held question of the option-preview scenario (default all).
 // --shape <claude|codex> picks the harness of the claim-cards Design (default claude).
-// --shape <writing> picks the writer state of the ticket-writers Design (default writing).
+// --shape <writing|planning> picks the writer state of the ticket-writers Design (default writing).
 // --shape <running|off|installing|starting|down|no-checkout> picks the Dev mode state of the dev-mode scenario (default running).
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
