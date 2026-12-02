@@ -1323,8 +1323,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     The held rename shows the new name in the sidebar
     and `gx agents list` at once, types nothing into the dialog, and sends `/rename <name>` once after the sheet
     answer's digit.
-- **`triage.e2e.ts`:** **199. Backlog**
-  - (one test, scenario `triage`, shape `backlog`: the Epics menu has a Backlog item and the sidebar has no Backlog
+- **`backlog.e2e.ts`:** **233. Backlog and Start Design**
+  - (one test, scenario `backlog`: the Epics menu has a Backlog item and the sidebar has no Backlog
     row, backlogs show 11, 5 and 0 open and Start Design is disabled on the empty one, the 5-ticket backlog's chat
     prints the "Start this Design?" card with all five tickets and a reason each, `drop 1` on the 11-ticket backlog
     reprints the card once and yes prints the Design link, `gx tickets show` of the new map has `kind: map`,

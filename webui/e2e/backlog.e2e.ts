@@ -7,14 +7,14 @@ const openBacklog = (page: Page) => page.evaluate(() => (location.hash = "#/back
 const sideways = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)
 
-test.describe("199. Backlog", () => {
+test.describe("233. Backlog and Start Design", () => {
   test("Backlog: counts, Start Design, Finish move and the phone sheet", async ({
     page,
     start,
   }) => {
     test.setTimeout(360_000)
     // Backlog: the Epics menu has the item, the sidebar has no row, and each backlog shows its open count.
-    const fx = await start("triage", { shape: "backlog" })
+    const fx = await start("backlog")
     await expect(page.getByRole("link", { name: /Backlog/ })).toHaveCount(0)
     await epicsButton(page).click()
     await page.getByRole("menuitem", { name: "Backlog", exact: true }).click()

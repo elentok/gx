@@ -688,6 +688,8 @@ var Scenarios = map[string]scenario{
 	"initiative-resume":          initiativespec.InitiativeResumeScenario(),
 	// worktree-diff: one target for each way a Worktree diff opens. See wtd.Scenario.
 	"worktree-diff": wtd.Scenario(),
+	// backlog: three Backlogs and a half-filled map, with the fake Start Design chat. See spec/backlog.go.
+	"backlog": spec.BacklogScenario(),
 	// triage: follow-ups and a Triage in the state --shape names (default c-few).
 	// run swaps in spec.TriageScenario(shape).
 	"triage": {TriageShaped: true},
