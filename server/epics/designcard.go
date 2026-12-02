@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"fmt"
 	"github.com/elentok/gx/server/wire"
+	"os"
 	"slices"
 	"time"
 
@@ -40,8 +41,8 @@ func reachedBranch(step wire.ProgressStep) bool {
 // designSection is the section of the map's own Design card, whether or not a
 // joined card currently shows the -impl epic instead. A finished Design only
 // stays in Needs you while a question is still waiting on an answer.
-func designSection(address string, m tickets.Epic, step wire.ProgressStep, hasImpl bool, act designActivity) wire.CardSection {
-	p := designPlacementFor(address, step, mapNotStarted(m, step), hasImpl, act, time.Time{})
+func designSection(address string, m tickets.Epic, step wire.ProgressStep, hasPlan bool, act designActivity) wire.CardSection {
+	p := designPlacementFor(address, step, mapNotStarted(m, step), hasPlan, act, time.Time{})
 	if step == wire.ProgressDone && p.section != wire.SectionNeedsYou {
 		return wire.SectionFinished
 	}
@@ -69,13 +70,20 @@ func decorateDesignCard(row *wire.EpicListRow, m tickets.Epic, impl *wire.EpicLi
 	default:
 		row.RingProgress = designPercent(m, row.ProgressStep)
 		fallback := cmp.Or(lastActivity(m), m.CreatedAt)
-		p := designPlacementFor(row.Address, row.ProgressStep, mapNotStarted(m, row.ProgressStep), impl != nil, act, fallback)
+		planned := hasPlan(m, impl != nil)
+		p := designPlacementFor(row.Address, row.ProgressStep, mapNotStarted(m, row.ProgressStep), planned, act, fallback)
 		p.applyTo(row)
-		if row.Working && creatingTickets(row.ProgressStep, impl != nil) {
+		if row.Working && creatingTickets(row.ProgressStep, planned, act) {
 			// The ring has no fraction to show yet; the client draws its placeholder.
 			row.RingProgress = 0
+			// The word stays in every case: the client reads it to know there is no fraction.
 			row.WorkingWord = designWords[wire.ProgressCreateTickets]
-			row.StatusWords = fmt.Sprintf("Creating tickets (%d so far)...", impl.Total)
+			switch {
+			case impl != nil:
+				row.StatusWords = fmt.Sprintf("Creating tickets (%d so far)...", impl.Total)
+			case !planned:
+				row.StatusWords = "Planning tickets..."
+			}
 		}
 	}
 	setCardTime(row, cardTimeSources{startedAt: m.DesignStartedAt})
@@ -165,18 +173,28 @@ type designPlacement struct {
 	actions         []wire.CardAction
 }
 
-// creatingTickets is the map at Create tickets with its -impl epic present,
-// which works even while the session is idle.
-func creatingTickets(step wire.ProgressStep, hasImpl bool) bool {
-	return hasImpl && step == wire.ProgressCreateTickets
+// creatingTickets is the map at Create tickets, which works even while the
+// session is idle: background writers run then. hasPlan is a drafts manifest or
+// the -impl epic. Without one, a countdown means planning has not started.
+func creatingTickets(step wire.ProgressStep, hasPlan bool, act designActivity) bool {
+	return step == wire.ProgressCreateTickets && (hasPlan || act.countdownAt.IsZero())
+}
+
+// hasPlan reports whether the map's tickets are drafted or published.
+func hasPlan(m tickets.Epic, hasImpl bool) bool {
+	if hasImpl {
+		return true
+	}
+	_, err := os.Stat(draftManifestPath(m))
+	return err == nil
 }
 
 // designPlacementFor is the one placement decision of a map's Design card, read
 // by the card, the epic detail and the section helper. It owns the creating rule.
 // fallback starts a question's wait when the session holds no time for it. step
 // is the map's own step, which names the working word when no step is reported.
-func designPlacementFor(address string, step wire.ProgressStep, notStarted, hasImpl bool, act designActivity, fallback time.Time) designPlacement {
-	return placeDesign(address, act, notStarted, fallback, step, creatingTickets(step, hasImpl))
+func designPlacementFor(address string, step wire.ProgressStep, notStarted, hasPlan bool, act designActivity, fallback time.Time) designPlacement {
+	return placeDesign(address, act, notStarted, fallback, step, creatingTickets(step, hasPlan, act))
 }
 
 // placeDesign places the Design card of the map at address from its sessions. A

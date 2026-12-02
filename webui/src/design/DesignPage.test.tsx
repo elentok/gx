@@ -755,6 +755,23 @@ test("with no ticket writing, a session's transcript events leave the detail alo
   expect(epic).not.toHaveBeenCalled()
 })
 
+test("a Design planning its tickets says so in the Status view and the sidebar", async () => {
+  render([map("a")], [session("a")], "/d/gx:a", detailOf({ steps: stepsAt(5) }))
+  const status = await screen.findByRole("region", { name: "Writer status" })
+  expect(within(status).getByText("Planning tickets")).toBeTruthy()
+  expect(within(await progressRegion()).getByText("Planning tickets")).toBeTruthy()
+})
+
+test.each([
+  ["an -impl epic and no drafts", [session("a")], { impl_address: "gx:a-impl" }],
+  ["no live session", [session("a", { status: { state: "exited" } })], {}],
+])("with %s the page does not say Planning tickets", async (_, sessions, over) => {
+  render([map("a")], sessions, "/d/gx:a", detailOf({ steps: stepsAt(5), ...over }))
+  await screen.findByRole("region", { name: "Chat" })
+  await progressRegion()
+  expect(screen.queryByText("Planning tickets")).toBeNull()
+})
+
 test("on a phone the implementation epic link sits in the Chat region at Branch", () =>
   onPhone(async () => {
     render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), impl_address: "gx:a-impl" }))
@@ -1120,7 +1137,10 @@ test("Chat shows the chat, which then counts as on screen, and Status brings the
 
 test.each([
   ["another step with writer data", { steps: stepsAt(6) }],
-  ["Create tickets with no writer data", { ticket_writing: undefined }],
+  [
+    "Create tickets with an -impl epic and no writer data",
+    { ticket_writing: undefined, impl_address: "gx:a-impl" },
+  ],
 ])("%s keeps today's page", async (_, over) => {
   render([map("a")], [session("a")], "/d/gx:a", writingDetail(over))
   const p = await progress()

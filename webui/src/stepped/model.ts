@@ -26,21 +26,33 @@ export interface SteppedModel {
   note?: { step: string; text: string }
 }
 
+const creatingTickets = (detail: EpicDetail) =>
+  detail.steps?.find((s) => s.state === "current")?.step === CREATE_TICKETS
+
 /** The writers' progress, which the page shows only while Create tickets is the current step. */
 export function writingOf(detail: EpicDetail) {
-  const current = detail.steps?.find((s) => s.state === "current")
-  return current?.step === CREATE_TICKETS ? detail.ticket_writing : undefined
+  return creatingTickets(detail) ? detail.ticket_writing : undefined
 }
+
+/**
+ * Whether the map's tickets are neither drafted nor published at Create tickets. The page also
+ * needs a live session and no countdown before it calls this planning.
+ */
+export const awaitsPlan = (detail: EpicDetail) =>
+  creatingTickets(detail) && !detail.ticket_writing && !detail.impl_address
+
+export const PLANNING_TICKETS = "Planning tickets"
 
 export const writtenLine = (writing: { written: number; total: number }) =>
   `${writing.written} of ${writing.total} written`
 
 /** A Design's model from its map's epic detail. A detail from an older server has no steps. */
-export function designModel(detail: EpicDetail): SteppedModel {
+export function designModel(detail: EpicDetail, planning = false): SteppedModel {
   const steps = detail.steps ?? []
   const current = steps.find((s) => s.state === "current")
   const resolving = current?.step === RESOLVE_TICKETS
   const writing = writingOf(detail)
+  const noteText = planning ? PLANNING_TICKETS : writing && writtenLine(writing)
   return {
     flow: "design",
     key: detail.address,
@@ -50,6 +62,6 @@ export function designModel(detail: EpicDetail): SteppedModel {
     current,
     nextTitle: (resolving && detail.rows.find((r) => r.current)?.title) || current?.label,
     tickets: resolving ? detail.rows : [],
-    note: writing && { step: CREATE_TICKETS, text: writtenLine(writing) },
+    note: noteText ? { step: CREATE_TICKETS, text: noteText } : undefined,
   }
 }

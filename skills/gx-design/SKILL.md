@@ -278,11 +278,13 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
    pass 2 as "Claim check" says. Its wrong claims are unchecked boxes, so detection then matches
    step 6 for one more round before create-tickets. There are never more than two passes.
-7. **No `<epic>-impl` epic, and neither findings section has an unchecked finding** → follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
+7. **No `<epic>-impl` epic, and neither findings section has an unchecked finding** → first set
+   `--design-step create-tickets`, before any planning, so the page shows that tickets are being
+   planned. Then follow [gx-to-tickets](../gx-to-tickets/SKILL.md) inline on the amended
    spec (no separate explore or draft subagent: the main agent writes the plan and the writers
    explore; `gx-to-tickets` names the draft command), publishing into `<epic>-impl`. Never publish into the map epic: its tickets are
-   hand-resolved decisions, and implementation tickets belong to ralph-loop. Set
-   `--design-step create-tickets` before publishing, then continue to step 8 in the same run.
+   hand-resolved decisions, and implementation tickets belong to ralph-loop. Then continue to step 8
+   in the same run.
 8. **No `<epic>-impl` branch** (`git -C <worktree> rev-parse --verify refs/heads/<epic>-impl` fails) →
    put the design branch into a new `<epic>-impl`, so that implementation agents see the design
    docs in their worktrees. The server adopts a branch that already exists, so creating it here is safe.

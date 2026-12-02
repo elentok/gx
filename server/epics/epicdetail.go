@@ -153,9 +153,9 @@ func (s *Epics) decorateLive(d *wire.EpicDetail, root queue.RootRef, e tickets.E
 		}
 		step := queue.MapProgress(e)
 		act := designActivities(s.listSessions())[d.Address]
-		hasImpl := d.ImplAddress != ""
-		d.DesignSection = designSection(d.Address, e, step, hasImpl, act)
-		d.Working = designPlacementFor(d.Address, step, mapNotStarted(e, step), hasImpl, act, time.Time{}).working
+		planned := hasPlan(e, d.ImplAddress != "")
+		d.DesignSection = designSection(d.Address, e, step, planned, act)
+		d.Working = designPlacementFor(d.Address, step, mapNotStarted(e, step), planned, act, time.Time{}).working
 		return
 	}
 	d.State = EpicStateFor(root, e, s.Delivery(root.Project), s.Runs.StartedAtOf)

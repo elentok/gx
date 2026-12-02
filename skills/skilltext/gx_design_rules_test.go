@@ -649,6 +649,16 @@ func TestGxDesignClaimRules(t *testing.T) {
 		"Do not check a verified claim again")
 }
 
+func TestGxDesignMovesToCreateTicketsBeforePlanning(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	step := sectionAfter(t, design, "7. **No `<epic>-impl` epic", "8. **No `<epic>-impl` branch**")
+	move := strings.Index(step, "--design-step create-tickets")
+	plan := strings.Index(step, "(../gx-to-tickets/SKILL.md)")
+	if move < 0 || plan < 0 || move > plan {
+		t.Errorf("gx-design step 7 must set create-tickets (at %d) before planning (at %d)", move, plan)
+	}
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))

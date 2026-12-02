@@ -1,6 +1,8 @@
 package epics
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -8,6 +10,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 func TestPlaceDesign_Working(t *testing.T) {
@@ -28,7 +31,8 @@ func TestPlaceDesign_Working(t *testing.T) {
 		{"no session does not work", designActivity{}, wire.ProgressCreateTickets, "Designing", false, false},
 		{"creating works while idle", designActivity{running: true}, wire.ProgressCreateTickets, "Creating tickets", true, true},
 		{"creating works in a countdown", designActivity{running: true, countdownAt: t0}, wire.ProgressCreateTickets, "Creating tickets", true, true},
-		{"create tickets without impl is not creating", designActivity{running: true}, wire.ProgressCreateTickets, "Designing", false, false},
+		{"planning works while idle without drafts or impl", designActivity{running: true}, wire.ProgressCreateTickets, "Creating tickets", true, false},
+		{"a countdown before planning is not creating", designActivity{running: true, countdownAt: t0}, wire.ProgressCreateTickets, "Designing", false, false},
 		{"countdown otherwise keeps words", designActivity{running: true, working: true, countdownAt: t0}, wire.ProgressSpec, "Designing", false, false},
 	}
 	for _, c := range cases {
@@ -99,5 +103,40 @@ func TestDecorateDesignCard_CreateTickets(t *testing.T) {
 	if row.Working || row.StatusWords != "Designing" || row.Reason != "No design session is running" ||
 		strings.Contains(row.StatusWords, "so far") {
 		t.Fatalf("no session: %+v", row)
+	}
+}
+
+func TestDecorateDesignCard_Planning(t *testing.T) {
+	drafted := tickets.Epic{Name: "map", IsMap: true, Path: t.TempDir()}
+	manifest := filepath.Join(drafted.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
+	if err := os.MkdirAll(filepath.Dir(manifest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifest, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	planning := tickets.Epic{Name: "map", IsMap: true, Path: t.TempDir()}
+	countdown := designActivity{running: true, countdownAt: time.Unix(100, 0)}
+	for _, c := range []struct {
+		name  string
+		m     tickets.Epic
+		act   designActivity
+		work  bool
+		words string
+	}{
+		{"planning", planning, designActivity{running: true}, true, "Planning tickets..."},
+		{"countdown before planning", planning, countdown, false, "Designing"},
+		{"drafts in a countdown", drafted, countdown, true, "Creating tickets..."},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			row := wire.EpicListRow{Address: "proj:map", ProgressStep: wire.ProgressCreateTickets}
+			decorateDesignCard(&row, c.m, nil, c.act)
+			if row.Working != c.work || row.StatusWords != c.words {
+				t.Fatalf("working %v words %q, want %v %q", row.Working, row.StatusWords, c.work, c.words)
+			}
+			if c.work && (row.WorkingWord != "Creating tickets" || row.RingProgress != 0) {
+				t.Fatalf("word %q ring %d", row.WorkingWord, row.RingProgress)
+			}
+		})
 	}
 }

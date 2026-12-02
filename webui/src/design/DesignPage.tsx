@@ -20,7 +20,7 @@ import {
 } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
-import { designModel, writingOf } from "../stepped/model"
+import { awaitsPlan, designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
 import { SectionOnHold, type EpicListRow, type SessionResult } from "../generated/server"
@@ -30,7 +30,7 @@ import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
 import { useRefetchOnLive, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
-import { WriterStatus } from "./WriterStatus"
+import { PlanningStatus, WriterStatus } from "./WriterStatus"
 
 /** The injected fetchers and actions the Design page talks to the server through. */
 export interface DesignDeps {
@@ -67,11 +67,12 @@ function DesignBody({
   // Not-found keeps the loader here, so it is not an empty outcome.
   useDetailReady({ detail, notFound: false, source })
   const sessions = useConnectionState(conn).snapshot?.sessions ?? []
-  const model = detail ? designModel(detail) : undefined
   const name = slugOf(address)
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
+  const planning = !!detail && awaitsPlan(detail) && live.length > 0 && !card?.countdown_ends_at
+  const model = detail ? designModel(detail, planning) : undefined
   useRefetchOnLive(live, refetch)
   const current = designSession(address, sessions)
   useRefetchOnWriting(detail?.ticket_writing ? current?.id : undefined, conn, refetch)
@@ -81,7 +82,13 @@ function DesignBody({
     <SteppedPage
       address={address}
       origin={origin}
-      status={writing && <WriterStatus writing={writing} origin={origin} wide={wide} />}
+      status={
+        planning ? (
+          <PlanningStatus />
+        ) : (
+          writing && <WriterStatus writing={writing} origin={origin} wide={wide} />
+        )
+      }
       title={name}
       icon={<PageIcon kind="design" />}
       wide={wide}

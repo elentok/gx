@@ -15,10 +15,14 @@ import (
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
+func draftManifestPath(m tickets.Epic) string {
+	return filepath.Join(m.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
+}
+
 // ticketWriting is the ticket-writing progress of the map at address, nil while
 // its drafts folder holds no manifest. impl is the zero Epic before publish.
 func (s *Epics) ticketWriting(address string, m, impl tickets.Epic) *wiretw.TicketWriting {
-	path := filepath.Join(m.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
+	path := draftManifestPath(m)
 	published := map[string]string{}
 	var implIDs []string
 	for _, t := range impl.Tickets {

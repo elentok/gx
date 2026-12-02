@@ -1,4 +1,4 @@
-import { Box, Text, chakra } from "@chakra-ui/react"
+import { Box, Spinner as ChakraSpinner, Text, chakra } from "@chakra-ui/react"
 import { useEffect, useState } from "react"
 import type {
   DraftState,
@@ -8,7 +8,7 @@ import type {
   WriterState,
 } from "../generated/ticketwriting"
 import { subagentHref } from "../hrefs"
-import { writtenLine } from "../stepped/model"
+import { PLANNING_TICKETS, writtenLine } from "../stepped/model"
 import { Chip } from "../ui/chip/Chip"
 import { ProgressBar } from "../ui/progress-bar/ProgressBar"
 import type { Tone } from "../ui/tone"
@@ -182,6 +182,29 @@ function WriterCard({
         </Box>
       )}
       <TicketTable tickets={writer.tickets} wide={wide} />
+    </Box>
+  )
+}
+
+/** The Status view until the first ticket table exists. */
+export function PlanningStatus() {
+  return (
+    <Box
+      data-mock-part="status"
+      display="flex"
+      alignItems="center"
+      justifyContent="center"
+      gap="2"
+      p="4"
+      flex="none"
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="box"
+      color="text.muted"
+    >
+      <ChakraSpinner size="sm" />
+      <Text>{PLANNING_TICKETS}</Text>
     </Box>
   )
 }
