@@ -289,6 +289,16 @@ async function codexWriters(page: Page) {
   await expect(card("writer_6")).toContainText("Stopped with 1 ticket not written.")
 }
 
+/** No writer was spawned: the main session's own card has no transcript page to link to. */
+async function mainAgentWriter(page: Page) {
+  await go(page, DESIGN)
+  await expect(status(page).getByRole("region")).toHaveCount(1)
+  const card = status(page).getByRole("region", nav("Main agent"))
+  await expect(card).toBeVisible()
+  await expect(card.getByRole("link")).toHaveCount(0)
+  await expect(status(page).getByText("1 of 3 written · 1 refused")).toBeVisible()
+}
+
 // Why a flow: these states come from the server's reading of real subagent files, and the open page has
 // to read a running card's age again. DesignPage.test.tsx and the Go tests cover each side alone.
 test("243. Ticket writers that failed, wait or run on Codex", async ({ page, start }) => {
@@ -302,4 +312,7 @@ test("243. Ticket writers that failed, wait or run on Codex", async ({ page, sta
 
   await start("ticket-writers", { shape: "codex" })
   await codexWriters(page)
+
+  await start("ticket-writers", { shape: "main" })
+  await mainAgentWriter(page)
 })
