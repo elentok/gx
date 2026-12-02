@@ -427,9 +427,13 @@ func (e Epic) unresolvedAmong(blockedBy []string) []string {
 		if !ok {
 			_, resolved = e.AgedOutBlocker(token)
 		}
-		if !resolved {
-			unresolved = append(unresolved, token)
+		if resolved {
+			continue
 		}
+		if ok {
+			token = other.DisplayNumber()
+		}
+		unresolved = append(unresolved, token)
 	}
 	return unresolved
 }

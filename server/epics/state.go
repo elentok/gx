@@ -106,13 +106,18 @@ func PausedReason(root queue.RootRef, e tickets.Epic) string {
 func CycleReason(root queue.RootRef, e tickets.Epic) string {
 	ctx := tickets.AddressContext{Project: root.Project, Epic: root.Epic}
 	var parts []string
+	forkParents := e.ForkParents()
 	for _, t := range e.Tickets {
 		if e.RenderedStatus(t) != tickets.StatusBlocked {
 			continue
 		}
 		waits := slices.Clone(e.UnresolvedBlockers(t))
 		if !e.ParentDone(t) {
-			waits = append(waits, *t.Parent)
+			parent := *t.Parent
+			if p, ok := forkParents.Of(t); ok {
+				parent = p.DisplayNumber()
+			}
+			waits = append(waits, parent)
 		}
 		var on []string
 		for _, b := range waits {

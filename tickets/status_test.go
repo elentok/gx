@@ -1,6 +1,7 @@
 package tickets
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/tickets/schema"
@@ -230,8 +231,8 @@ func TestEpic_UnresolvedBlockers_LinearForkChainWaitsForWholeChain(t *testing.T)
 		{Number: 3, Identifier: "03a1", Status: "open", Parent: &mid},
 	}}
 	got := epic.UnresolvedBlockers(epic.Tickets[0])
-	if len(got) != 1 || got[0] != "3" {
-		t.Fatalf("UnresolvedBlockers = %v, want [3] while 03a1 is still open", got)
+	if len(got) != 1 || got[0] != "03" {
+		t.Fatalf("UnresolvedBlockers = %v, want [03] while 03a1 is still open", got)
 	}
 
 	epic.Tickets[3].Status = "done"
@@ -253,8 +254,8 @@ func TestEpic_UnresolvedBlockers_ForkWithParallelChildrenRequiresAllDone(t *test
 		{Number: 3, Identifier: "03b", Status: "open", Parent: &original},
 	}}
 	got := epic.UnresolvedBlockers(epic.Tickets[0])
-	if len(got) != 1 || got[0] != "3" {
-		t.Fatalf("UnresolvedBlockers = %v, want [3] while 03b is still open", got)
+	if len(got) != 1 || got[0] != "03" {
+		t.Fatalf("UnresolvedBlockers = %v, want [03] while 03b is still open", got)
 	}
 
 	epic.Tickets[3].Status = "done"
@@ -326,8 +327,8 @@ func TestEpic_UnresolvedBlockers_NestedForkDepthDoesntMatter(t *testing.T) {
 		{Number: 1, Identifier: "01a1", Status: "done", Parent: &mid},
 		{Number: 1, Identifier: "01a2", Status: "open", Parent: &mid},
 	}}
-	if got := epic.UnresolvedBlockers(epic.Tickets[0]); len(got) != 1 || got[0] != "1" {
-		t.Fatalf("UnresolvedBlockers(9) = %v, want [1] while 01a2 is still open", got)
+	if got := epic.UnresolvedBlockers(epic.Tickets[0]); len(got) != 1 || got[0] != "01" {
+		t.Fatalf("UnresolvedBlockers(9) = %v, want [01] while 01a2 is still open", got)
 	}
 	if got := epic.UnresolvedBlockers(epic.Tickets[1]); len(got) != 1 || got[0] != "01a" {
 		t.Fatalf("UnresolvedBlockers(08) = %v, want [01a] while 01a2 is still open", got)
@@ -797,6 +798,25 @@ func TestEpic_RenderedStatus_ForkChildParentEdgeIsNonRecursive(t *testing.T) {
 	}
 	if got := epic.RenderedStatus(epic.Tickets[2]); got != StatusOpen {
 		t.Errorf("RenderedStatus(01b) = %v, want StatusOpen: the parent edge checks 01's own status only, not its subtree", got)
+	}
+}
+
+func TestEpic_UnresolvedBlockers_NamesTicketsByDisplayNumber(t *testing.T) {
+	epic := Epic{Tickets: []Ticket{
+		{Number: 1, Identifier: "01", Status: "open"},
+		{Number: 9, Identifier: "09a", Status: "open"},
+		{Number: 10, Identifier: "10", Type: typeCodeReview, Status: "open"},
+		{Number: 11, Identifier: "11", Type: string(schema.TypeVerify), Status: "open"},
+		{Number: 12, Identifier: "12", Status: "open", BlockedBy: []string{"1", "9A", "77"}},
+	}}
+	if got := epic.UnresolvedBlockers(epic.Tickets[4]); !slices.Equal(got, []string{"01", "09a", "77"}) {
+		t.Errorf("UnresolvedBlockers(12) = %v, want [01 09a 77]: file tokens spelled as the tickets, unmatched as written", got)
+	}
+	if got := epic.UnresolvedBlockers(epic.Tickets[2]); !slices.Equal(got, []string{"01", "09a", "12"}) {
+		t.Errorf("UnresolvedBlockers(code-review 10) = %v, want [01 09a 12]", got)
+	}
+	if got := epic.UnresolvedBlockers(epic.Tickets[3]); !slices.Equal(got, []string{"10"}) {
+		t.Errorf("UnresolvedBlockers(verify 11) = %v, want [10]", got)
 	}
 }
 

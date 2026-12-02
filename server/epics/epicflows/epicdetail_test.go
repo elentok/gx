@@ -253,6 +253,27 @@ func TestEpicDetail_ForkWaitingForItsParentListsTheParent(t *testing.T) {
 	}
 }
 
+func TestEpicDetail_DerivedBlockersSpelledLikeTheRows(t *testing.T) {
+	t.Parallel()
+	h, base := rigs.StartEpicDetail(t, func(store string) {
+		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": rigs.IssueMD("01", "open", "", "A"),
+			"02-r.md": strings.Replace(rigs.IssueMD("02", "open", "", "R"), "type: implement", "type: code-review", 1),
+			"03-v.md": strings.Replace(rigs.IssueMD("03", "open", "", "V"), "type: implement", "type: verify", 1),
+		})
+	})
+
+	code, d, body := getEpicDetail(t, h, base, "proj:work")
+	if code != http.StatusOK {
+		t.Fatalf("status %d: %s", code, body)
+	}
+	for address, want := range map[string][]string{"proj:work/02": {"01"}, "proj:work/03": {"02"}} {
+		if r := rowOf(t, d, address); !slices.Equal(r.Blockers, want) {
+			t.Errorf("row %s blockers = %v, want %v", address, r.Blockers, want)
+		}
+	}
+}
+
 func TestEpicDetail_MapRowsArriveInRunOrder(t *testing.T) {
 	t.Parallel()
 	h, base := rigs.StartEpicDetail(t, func(store string) {
