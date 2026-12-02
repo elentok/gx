@@ -50,6 +50,7 @@ test("Sidebar rows", async ({ page, start }) => {
   await closeMenus()
   await pick("Default workspace")
   await expect(switcher).toHaveCSS("box-shadow", "none")
+  await expect(switcher).toBeFocused()
   await page.keyboard.press("Tab")
   await expect(page.locator(":focus")).toHaveCSS(
     "box-shadow",

@@ -2,6 +2,7 @@ import { Box, Menu as ChakraMenu, Portal, Text, useMenuContext } from "@chakra-u
 import { Fragment, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { useWide } from "../../useWide"
 import { useCloseSignal, useOnCloseSignal } from "../closeSignal"
+import { lastInput } from "../inputModality"
 import { focusTopDialog } from "../modal/layers"
 import { PhoneMenu } from "./PhoneMenu"
 import { useReportOpen } from "./useReportOpen"
@@ -226,14 +227,15 @@ function Panel({ entries }: { entries: MenuEntry[] }) {
         <ChakraMenu.Content
           // Zag focuses the content a frame after a pointer move and never cancels it. When that frame is late, the
           // menu is already closing: focus would drop to the body as it unmounts, so a field gets it back.
-          // A trigger does not: Chrome would draw its focus ring after a mouse pick. `inert` draws it too.
-          // Nor does another menu's panel: two closing panels would pass focus back and forth until the stack overflows.
+          // A trigger gets it too, without a ring after a pointer pick (a browser that ignores `focusVisible` shows
+          // one; accepted). `inert` would draw the ring as well.
+          // Another menu's panel does not: two closing panels would pass focus back and forth until the stack overflows.
           onFocus={(e) => {
             if (open || e.target !== e.currentTarget) return
             const from = e.relatedTarget as HTMLElement | null
-            if (from?.matches('[data-part="trigger"], [data-scope="menu"][data-part="content"]'))
-              return
-            from?.focus()
+            if (!from || from.matches('[data-scope="menu"][data-part="content"]')) return
+            const focusVisible = !from.matches('[data-part="trigger"]') || lastInput() !== "pointer"
+            from.focus({ focusVisible, preventScroll: true } as FocusOptions)
           }}
           data-mock-part="menu"
           bg="surface.raised"

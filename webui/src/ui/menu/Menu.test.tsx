@@ -1,6 +1,6 @@
 import { fireEvent, waitFor, within } from "@testing-library/react"
 import { useState } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { WideContext } from "../../useWide"
 import { Modal } from "../modal/Modal"
 import { renderThemed } from "../render"
@@ -451,13 +451,20 @@ describe("GxMenu focus after an item", () => {
     })
   }
 
+  // Holds the frame that unmounts the closed menu, so it stays connected and can take focus.
+  const pickAndKeepMounted = async (r: ReturnType<typeof render>, menu: HTMLElement) => {
+    const raf = vi.spyOn(window, "requestAnimationFrame").mockReturnValue(0)
+    onTestFinished(() => raf.mockRestore())
+    fireEvent.click(r.getByRole("menuitem", { name: "A" }))
+    await waitFor(() => expect(menu.dataset.state).toBe("closed"))
+  }
+
   it("hands focus back to a field when a closing wide menu is focused late", async () => {
     const r = render(true, false)
     const field = document.body.appendChild(document.createElement("input"))
     const menu = await open(r)
     await waitFor(() => expect(document.activeElement).toBe(menu))
-    fireEvent.click(r.getByRole("menuitem", { name: "A" }))
-    await waitFor(() => expect(menu.dataset.state).toBe("closed"))
+    await pickAndKeepMounted(r, menu)
     field.focus()
     // A detached element cannot take focus, which would pass this test for nothing.
     expect(menu.isConnected).toBe(true)
@@ -465,6 +472,30 @@ describe("GxMenu focus after an item", () => {
     expect(document.activeElement).toBe(field)
     field.remove()
   })
+
+  for (const [input, focusVisible] of [
+    ["pointer", false],
+    ["keyboard", true],
+  ] as const) {
+    it(`hands focus back to the trigger after a ${input} pick when a closing wide menu is focused late`, async () => {
+      const r = render(true, false)
+      const trigger = r.getByRole("button", { name: "Menu" })
+      const menu = await open(r)
+      await waitFor(() => expect(document.activeElement).toBe(menu))
+      document.documentElement.setAttribute("data-input", input)
+      onTestFinished(() => document.documentElement.removeAttribute("data-input"))
+      await pickAndKeepMounted(r, menu)
+      expect(menu.isConnected).toBe(true)
+      trigger.focus()
+      const focus = vi.spyOn(trigger, "focus")
+      menu.focus()
+      expect(document.activeElement).toBe(trigger)
+      expect(focus).toHaveBeenCalledWith(
+        expect.objectContaining(focusVisible ? { preventScroll: true } : { focusVisible: false }),
+      )
+      if (focusVisible) expect(focus.mock.calls[0]?.[0]).not.toHaveProperty("focusVisible", false)
+    })
+  }
 
   it("does not hand focus back to another menu's panel when a closing wide menu is focused late", async () => {
     const r = render(true, false)
@@ -474,8 +505,7 @@ describe("GxMenu focus after an item", () => {
     other.tabIndex = -1
     const menu = await open(r)
     await waitFor(() => expect(document.activeElement).toBe(menu))
-    fireEvent.click(r.getByRole("menuitem", { name: "A" }))
-    await waitFor(() => expect(menu.dataset.state).toBe("closed"))
+    await pickAndKeepMounted(r, menu)
     other.focus()
     expect(menu.isConnected).toBe(true)
     menu.focus()

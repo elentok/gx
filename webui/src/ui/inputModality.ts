@@ -5,6 +5,12 @@
  */
 const EVENTS = { keydown: "keyboard", pointermove: "pointer", pointerdown: "pointer" } as const
 
+/** The last kind of input on `doc`, or undefined before any. */
+export function lastInput(doc: Document = document): "keyboard" | "pointer" | undefined {
+  const mode = doc.documentElement.getAttribute("data-input")
+  return mode === "keyboard" || mode === "pointer" ? mode : undefined
+}
+
 /** Starts the tracking on `doc`; returns a function that stops it. */
 export function installInputModality(doc: Document = document): () => void {
   const handlers = Object.entries(EVENTS).map(([type, mode]) => {
