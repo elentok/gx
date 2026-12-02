@@ -145,25 +145,14 @@ func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, cla
 		if t.TotalTokens == nil {
 			continue
 		}
-		st, err := schema.ParseTicket(t.FilePath())
+		ids, addrs, ok, err := ticketSources(in, records, claims, epic.Name, *t)
 		if err != nil {
 			return changes, err
 		}
-		ids := slices.Clone(st.SessionIDs)
-		if len(ids) == 0 && st.Type == schema.TypeConflictResolution && st.Parent != nil {
-			if ids, err = in.ConflictSessions(epic.Name, string(*st.Parent)); err != nil {
-				return changes, fmt.Errorf("run log of %s: %w", epic.Name, err)
-			}
-		}
-		addr := tickets.Address{Project: in.Project, Epic: epic.Name, ID: string(st.ID)}.String()
-		earlier := earlierAddresses(*t, addr)
-		shared := slices.ContainsFunc(records, func(r conversations.Record) bool {
-			return slices.Contains(earlier, r.Ticket) && !claims.sole(r.Ticket)
-		})
-		if shared || (claims.orphan && len(earlier) > 0) {
+		if !ok {
 			continue
 		}
-		chat, chats, complete := ticketConversations(records, append(earlier, addr))
+		chat, chats, complete := ticketConversations(records, addrs)
 		if !complete || (len(ids) == 0 && chats == 0) {
 			continue
 		}
@@ -197,6 +186,31 @@ func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, cla
 		})
 	}
 	return changes, nil
+}
+
+// ticketSources is what t's totals are summed from: its session ids, and the
+// addresses its conversation records are filed under. ok false means a record at
+// an earlier address may be another ticket's, or may be missing.
+func ticketSources(in RecomputeInput, records []conversations.Record, claims addressClaims, epicName string, t tickets.Ticket) (ids, addrs []string, ok bool, err error) {
+	st, err := schema.ParseTicket(t.FilePath())
+	if err != nil {
+		return nil, nil, false, err
+	}
+	ids = slices.Clone(st.SessionIDs)
+	if len(ids) == 0 && st.Type == schema.TypeConflictResolution && st.Parent != nil {
+		if ids, err = in.ConflictSessions(epicName, string(*st.Parent)); err != nil {
+			return nil, nil, false, fmt.Errorf("run log of %s: %w", epicName, err)
+		}
+	}
+	addr := tickets.Address{Project: in.Project, Epic: epicName, ID: string(st.ID)}.String()
+	earlier := earlierAddresses(t, addr)
+	shared := slices.ContainsFunc(records, func(r conversations.Record) bool {
+		return slices.Contains(earlier, r.Ticket) && !claims.sole(r.Ticket)
+	})
+	if shared || (claims.orphan && len(earlier) > 0) {
+		return nil, nil, false, nil
+	}
+	return ids, append(earlier, addr), true, nil
 }
 
 // ticketConversations sums the records of addrs and counts them. complete is
