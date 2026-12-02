@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"log/slog"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -125,9 +126,20 @@ func startupDialogCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []w
 		return AddDirCard(d, personTurns(snap.Msgs))
 	}
 	if d, ok := claudeui.ParseTrustDialog(rows); ok {
+		d.Dir = ownDir(m.Dir, d.Dir)
 		return TrustCard(d, personTurns(snap.Msgs))
 	}
 	return nil
+}
+
+// ownDir is the session's folder own, as claude shows it, when the trust dialog
+// can be about it: only own still has the spaces a wrapped screen lost. Else it
+// is the parsed folder.
+func ownDir(own, parsed string) string {
+	if real, err := filepath.EvalSymlinks(own); err == nil && claudeui.SameDir(parsed, real) {
+		return real
+	}
+	return parsed
 }
 
 // AddDirCard is the add-directory dialog as a claude-dialog card.

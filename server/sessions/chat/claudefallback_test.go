@@ -133,6 +133,33 @@ func TestTrustCard(t *testing.T) {
 	}
 }
 
+func TestOwnDir(t *testing.T) {
+	t.Parallel()
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaced := filepath.Join(real, "My Docs")
+	if err := os.Mkdir(spaced, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(real, "link")
+	if err := os.Symlink(spaced, link); err != nil {
+		t.Fatal(err)
+	}
+	shown := filepath.Join(real, "MyDocs") // the screen wrapped at the space
+	for _, c := range []struct{ name, own, parsed, want string }{
+		{"the session folder", spaced, shown, spaced},
+		{"reached through a symlink", link, shown, spaced},
+		{"another folder", real, shown, shown},
+		{"no session folder", "", shown, shown},
+	} {
+		if got := ownDir(c.own, c.parsed); got != c.want {
+			t.Errorf("%s: ownDir = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestAddDirCard(t *testing.T) {
 	cards := AddDirCard(claudeui.AddDirDialog{Dir: "/x/pnpm", ID: "adddir-ab"}, 3)
 	if len(cards) != 1 || cards[0].ID != "adddir-ab-3" || !cards[0].Fallback {

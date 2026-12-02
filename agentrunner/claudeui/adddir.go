@@ -22,8 +22,8 @@ func ParseAddDirDialog(rows []string) (AddDirDialog, bool) {
 	return AddDirDialog{Dir: dir, ID: id}, ok
 }
 
-// parseDirDialog reads a startup dialog that names a directory on the first
-// non-blank row under its title. The id is prefix and a hash of the directory.
+// parseDirDialog reads a startup dialog that names a directory in the block of
+// rows under its title. The id is prefix and a hash of the directory.
 func parseDirDialog(rows []string, kind Startup, title, prefix string) (dir, id string, ok bool) {
 	rows = CutPanel(rows)
 	if ClassifyStartup(Normalize(rows...)) != kind {
@@ -34,11 +34,24 @@ func parseDirDialog(rows []string, kind Startup, title, prefix string) (dir, id 
 			continue
 		}
 		for _, next := range rows[i+1:] {
-			if dir := strings.TrimSpace(next); dir != "" {
-				sum := sha256.Sum256([]byte(dir))
-				return dir, prefix + hex.EncodeToString(sum[:6]), true
+			part := strings.TrimSpace(next)
+			if part == "" && dir != "" {
+				break
 			}
+			dir += part
+		}
+		if dir != "" {
+			sum := sha256.Sum256([]byte(unspaced(dir)))
+			return dir, prefix + hex.EncodeToString(sum[:6]), true
 		}
 	}
 	return "", "", false
 }
+
+// SameDir reports whether a dialog's Dir can be the directory path. Claude wraps
+// a long path over several rows, mid-word or at a space it then drops, so the
+// screen does not tell where the spaces were. The dialog id ignores them for the
+// same reason: it must not change with the screen width.
+func SameDir(dialogDir, path string) bool { return unspaced(dialogDir) == unspaced(path) }
+
+func unspaced(s string) string { return strings.Join(strings.Fields(s), "") }

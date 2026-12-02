@@ -26,6 +26,12 @@ func screenFixture(t *testing.T, name string) string {
 
 func replayFixture(t *testing.T, name string, cols, rows int) string {
 	t.Helper()
+	s := replayScreen(t, name, cols, rows)
+	return ScreenText(s.ScrollbackTail(100), s.Rows())
+}
+
+func replayScreen(t *testing.T, name string, cols, rows int) *screen.Screen {
+	t.Helper()
 	raw, err := os.ReadFile(filepath.Join("testdata", name+".raw"))
 	if err != nil {
 		t.Fatal(err)
@@ -35,7 +41,7 @@ func replayFixture(t *testing.T, name string, cols, rows int) string {
 	if _, err := s.Write(raw); err != nil {
 		t.Fatal(err)
 	}
-	return ScreenText(s.ScrollbackTail(100), s.Rows())
+	return s
 }
 
 func fixtureRows(t *testing.T, name string) []string {

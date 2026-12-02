@@ -25,4 +25,12 @@ func TestParseTrustDialog(t *testing.T) {
 	if got, ok := ParseTrustDialog(quoted); ok {
 		t.Errorf("a quoted anchor parsed as %+v", got)
 	}
+
+	// The same dialog on a 60-column screen wraps the folder mid-word.
+	const long = "/Users/david/.local/share/gx/tickets/gx/agent-runner-phase2/evidence/02-vt/claude-run/w60/cwd"
+	wrapped, ok := ParseTrustDialog(replayScreen(t, "trust-w60", 60, 30).Rows())
+	oneRow, _ := ParseTrustDialog(strings.Split(strings.Replace(string(b), dir, long, 1), "\n"))
+	if !ok || wrapped.Dir != long || wrapped.ID != oneRow.ID {
+		t.Errorf("wrapped = %+v, %v; on one row = %+v", wrapped, ok, oneRow)
+	}
 }

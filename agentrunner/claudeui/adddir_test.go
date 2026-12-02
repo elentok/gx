@@ -22,4 +22,19 @@ func TestParseAddDirDialog(t *testing.T) {
 	if other.ID == d.ID {
 		t.Error("different directories share an id")
 	}
+
+	// Claude splits a long word anywhere, and drops the space it wraps at.
+	screen := func(dirRows ...string) []string {
+		return append(append([]string{rows[0], ""}, dirRows...), rows[3:]...)
+	}
+	for _, c := range []struct{ name, one, first, second, want string }{
+		{"mid-word", "/Users/x/Library/pnpm", " /Users/x/Libr", " ary/pnpm", "/Users/x/Library/pnpm"},
+		{"at a space", "/Users/x/My Docs", " /Users/x/My", " Docs", "/Users/x/MyDocs"},
+	} {
+		wrapped, ok := ParseAddDirDialog(screen(c.first, c.second))
+		oneRow, _ := ParseAddDirDialog(screen(c.one))
+		if !ok || wrapped.Dir != c.want || wrapped.ID != oneRow.ID {
+			t.Errorf("%s: wrapped = %+v, %v; on one row = %+v", c.name, wrapped, ok, oneRow)
+		}
+	}
 }
