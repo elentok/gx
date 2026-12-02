@@ -153,6 +153,11 @@ test("the pill and reason show on a Needs-you card; a quiet card shows neither",
   expect(screen.queryByTestId("reason")).toBeNull()
 })
 
+test("a reason with a long unbroken path wraps inside the card", () => {
+  renderThemed(<EpicCard row={needsYou({ reason: `invalid ticket /tmp/${"x".repeat(80)}` })} />)
+  expect(getComputedStyle(screen.getByTestId("reason")).overflowWrap).toBe("anywhere")
+})
+
 test("a non-Needs-you card shows a reason but no pill", () => {
   renderThemed(
     <EpicCard row={row({ state: "queued", reason: "Starts after agent-runner-phase2" })} />,

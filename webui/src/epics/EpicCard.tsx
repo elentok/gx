@@ -428,6 +428,8 @@ export function EpicCard({
               data-testid="reason"
               fontSize="14px"
               color="text.dim"
+              // A reason can hold a path with no spaces, which widens a phone page otherwise.
+              overflowWrap="anywhere"
               lineClamp={followUps ? undefined : "2"}
             >
               {reason}
