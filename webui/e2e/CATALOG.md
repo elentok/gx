@@ -1533,6 +1533,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - First, shape `planning` (nothing drafted, a working Design session): the switch and "Planning tickets" in
     "Writer status" and the Progress sidebar, "Planning tickets..." in `gx server epics --json`; at 390px too;
     a real `draft` replaces it with the "Main agent" card, no reload.
+  - Last, shape `question` (`writing` plus one open round, the main agent's turn ended), 1440px: the switch shows
+    "Questions (0 of 1)" selected with the count line; picking an option and "Send answers" returns to Status.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the

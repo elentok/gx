@@ -23,7 +23,7 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing", "planning"}
+var TicketWritersShapes = []string{"writing", "planning", "question"}
 
 // draftTicket is one ticket of the seeded plan. Its position in the plan is its
 // number.
@@ -67,22 +67,30 @@ var writingTickets = []draftTicket{
 // TicketWritersScenario is a Design at Create tickets with a working session. In
 // shape writing the session runs three writer subagents: the progress file starts
 // with every ticket waiting, and the written and refused states come from real
-// `draft submit` runs. In shape planning nothing is drafted yet.
+// `draft submit` runs. Shape question is writing plus an open round. In shape
+// planning nothing is drafted yet.
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
 	}
 	session := spec.SessionSpec{Project: project, Prompt: agentfake.ChatSlowMarker, Link: ticketWritersAt, Key: shape}
+	if shape == "question" {
+		// An agent that asks has ended its turn; a busy one takes no answer.
+		session.Prompt = "write the tickets"
+	}
 	sc := spec.Scenario{
 		Epics:       []epic{{Project: project, Name: "design-epic"}},
 		DesignSteps: map[string]string{ticketWritersAt: string(tickets.StepCreateTickets)},
 		Chat:        true,
 	}
-	if shape == "writing" {
+	if shape != "planning" {
 		session.Prompt += " subagents"
 		session.BgSeed = func(now time.Time, p bgtx.Paths) bgtx.Seed {
 			lines := bgtx.NewLines(now, p)
 			bgtx.TicketWritersShape.Build(lines)
+			if shape == "question" {
+				lines.TicketWritersRound()
+			}
 			seed := lines.Seed()
 			seed.Ready, seed.Calls = bgtx.TicketWritersShape.Ready, bgtx.TicketWritersShape.Calls
 			return seed

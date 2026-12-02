@@ -53,6 +53,27 @@ async function planningThenCards(page: Page, fixture: Fixture, planPath: string)
   expect(await page.evaluate(() => "notReloaded" in window)).toBe(true)
 }
 
+/** An open round adds the Questions view and opens it; the sent answer goes back to Status. */
+async function questionThenStatus(page: Page) {
+  const views = page.getByRole("group", nav("Writing view"))
+  await go(page, DESIGN)
+  await expect(views.getByRole("button")).toHaveText(["Status", "Questions (0 of 1)", "Chat"])
+  await expect(views.getByRole("button", nav("Questions (0 of 1)"))).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await expect(page.getByRole("region", nav("Chat"))).toContainText(
+    "5 of 14 written · 2 refused · 3 writers running",
+  )
+  const sheet = page.getByRole("group", nav("Questions"))
+  await sheet.getByRole("button", { name: "Store it beside the map" }).click()
+  const sent = page.waitForResponse("**/v1/sessions/answer")
+  await page.getByRole("button", nav("Send answers")).click()
+  expect((await sent).ok()).toBe(true)
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  await expect(views.getByRole("button", nav("Status"))).toHaveAttribute("aria-pressed", "true")
+}
+
 // Why a flow: the writer cards come from real `draft` and `draft submit` runs and the server's reading of the
 // subagent transcripts, both have to reach the open page, and the 390px form is real layout.
 // DesignPage.test.tsx and the Go server tests cover each side alone and cannot see them together.
@@ -126,4 +147,8 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   expect(await sideways()).toBe(false)
   await page.getByRole("button", nav("Show progress steps")).click()
   await expect(page.getByRole("dialog").getByText("6 of 14 written")).toBeVisible()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start("ticket-writers", { shape: "question" })
+  await questionThenStatus(page)
 })

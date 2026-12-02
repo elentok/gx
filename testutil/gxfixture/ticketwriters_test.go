@@ -65,9 +65,39 @@ func TestTicketWriters_Writing(t *testing.T) {
 	}
 }
 
+func TestTicketWriters_Question(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "ticket-writers", nil, "--shape", "question")
+
+	if got := r.ticketWriting(t); got.Written != 5 {
+		t.Errorf("written = %d, want 5", got.Written)
+	}
+	if r.Subagents == nil {
+		t.Fatal("output has no subagents")
+	}
+	chat, err := apiclient.New(r.Socket).Sessions.Chat(context.Background(), r.Subagents.SessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var open []string
+	for _, card := range chat.Questions {
+		for _, q := range card.Questions {
+			var labels []string
+			for _, o := range q.Options {
+				labels = append(labels, o.Label)
+			}
+			open = append(open, fmt.Sprintf("%s %s %q: %s (recommended %s)", card.Source, q.Label, q.Title, strings.Join(labels, " | "), q.Recommended))
+		}
+	}
+	want := []string{`round 1 "Where should the per-ticket writing state live?": Keep it in the run folder | Store it beside the map (recommended b)`}
+	if !slices.Equal(open, want) {
+		t.Errorf("open questions =\n%s\nwant\n%s", strings.Join(open, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestTicketWriters_BadShapeFails(t *testing.T) {
 	t.Parallel()
-	const want = "known: writing, planning"
+	const want = "known: writing, planning, question"
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin,
 		"--fakegh", fixturetest.FakeGHBin, "--shape", "bogus", "ticket-writers").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), want) {

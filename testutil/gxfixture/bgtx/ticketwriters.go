@@ -29,6 +29,20 @@ var TicketWritersShape = Subagent{
 	Ready: []string{"writer 1", "writer 2", "writer 3"},
 }
 
+const ticketWritersRound = "❓ **Q1** - **Where should the per-ticket writing state live?**: " +
+	"Ticket 05 stores it in the run folder. That folder is removed when the run ends.\n\n" +
+	"```gx-question\ntype: options\nrecommended: b\noptions:\n" +
+	"  - id: a\n    label: Keep it in the run folder\n    consequence: Failed writers' tickets are forgotten after the run.\n" +
+	"  - id: b\n    label: Store it beside the map\n    consequence: It survives a server restart. One more file to clean up.\n```"
+
+// TicketWritersRound is the main agent's open Grilling round, said after it
+// started the writers: the server reads a round from the trailing agent text,
+// whatever the session is doing.
+func (b *Lines) TicketWritersRound() {
+	b.add(2*minute, map[string]any{"type": "assistant", "message": map[string]any{"id": "msg_writers_round",
+		"role": "assistant", "content": []any{map[string]any{"type": "text", "text": ticketWritersRound}}}})
+}
+
 // writer is a running subagent whose one tool call has no result yet.
 func (b *Lines) writer(number int, ago time.Duration, useID, tool string, input map[string]any) {
 	id := fmt.Sprintf("a5ubw%03d", number)
