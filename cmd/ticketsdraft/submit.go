@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -68,6 +69,7 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
+	row.HandedInAt = time.Now().UTC()
 	if row.State == ticketspec.ProgressRefused && progress.Refusals != nil {
 		*progress.Refusals++
 	}

@@ -22,6 +22,11 @@ func row(slug string, writer int, state ticketspec.ProgressState, problems ...st
 	return ticketspec.TicketProgress{Slug: slug, Title: "T " + slug, Writer: writer, State: state, Problems: problems}
 }
 
+func handedInAt(r ticketspec.TicketProgress, min int) ticketspec.TicketProgress {
+	r.HandedInAt = at(min)
+	return r
+}
+
 // running is a run that started at min and still works.
 func running(session, call, label string, min int) Run {
 	return Run{SessionID: session, SubagentRun: chat.SubagentRun{Record: transcript.TaskRecord{
@@ -159,10 +164,25 @@ func TestBuild_Writers(t *testing.T) {
 			want: []wiretw.TicketWriter{mainWriter(wiretw.WriterStateWaiting, wiretw.DraftStateWaiting)},
 		},
 		{
-			name: "main agent handed in all",
+			name: "main agent handed in all, with no hand-in time, has no end",
 			rows: []ticketspec.TicketProgress{row("a", 0, written)},
 			main: working,
 			want: []wiretw.TicketWriter{mainWriter(wiretw.WriterStateFinished, wiretw.DraftStateWritten)},
+		},
+		{
+			name: "a finished main agent ends at its last hand-in",
+			rows: []ticketspec.TicketProgress{handedInAt(row("a", 0, written), 7), handedInAt(row("b", 0, written), 3)},
+			want: []wiretw.TicketWriter{{Name: "Main agent", State: wiretw.WriterStateFinished,
+				StartedAt: stampAt(-5), EndedAt: stampAt(7), Tickets: []wiretw.DraftedTicket{
+					ticket("01", "a", wiretw.DraftStateWritten, 0),
+					ticket("02", "b", wiretw.DraftStateWritten, 0)}}},
+		},
+		{
+			name: "a waiting codex writer has its task name",
+			rows: oneRow,
+			main: Main{SessionID: "m", Codex: true},
+			want: []wiretw.TicketWriter{{Number: 1, Name: "writer_1", State: wiretw.WriterStateWaiting,
+				Tickets: []wiretw.DraftedTicket{ticket("01", "a", wiretw.DraftStateWaiting, 0)}}},
 		},
 	}
 	for _, tt := range tests {

@@ -38,6 +38,9 @@ type TicketProgress struct {
 	Problems []string      `json:"problems,omitempty"`
 	// Tries holds the writer number of each try, the planned one first.
 	Tries []int `json:"tries,omitempty"`
+	// HandedInAt is the time of the last `draft submit`. A recheck by `draft`
+	// keeps it, since nobody handed anything in.
+	HandedInAt time.Time `json:"handed_in_at,omitzero"`
 
 	unknown map[string]json.RawMessage
 }
@@ -98,7 +101,7 @@ func (t *TicketProgress) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*progressFields)(t)); err != nil {
 		return err
 	}
-	for _, known := range []string{"slug", "title", "writer", "state", "problems", "tries"} {
+	for _, known := range []string{"slug", "title", "writer", "state", "problems", "tries", "handed_in_at"} {
 		delete(all, known)
 	}
 	t.unknown = all

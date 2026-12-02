@@ -221,6 +221,14 @@ test("a waiting card says Waiting, with no time, call or link", async () => {
   expect(rowTexts("writer 4")).toEqual(["1Ticket 1waiting"])
 })
 
+test("a finished card with no end time shows no elapsed time", async () => {
+  // A recent start, so that a running clock would read in seconds.
+  const started_at = new Date(Date.now() - 30_000).toISOString()
+  await renderCards(writerOf(0, { name: "Main agent", state: "finished", started_at }))
+  expect(card("Main agent").getByText("0 of 1")).toBeTruthy()
+  expect(card("Main agent").queryByText(/\d+s$/)).toBeNull()
+})
+
 test("a running card counts the minutes since its last call, with no stall state or Stop", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true })
   const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()

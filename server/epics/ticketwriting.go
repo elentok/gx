@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/designs/ticketwriting"
 	"github.com/elentok/gx/server/wire"
 	wiretw "github.com/elentok/gx/server/wire/ticketwriting"
@@ -113,6 +114,7 @@ func (s *Epics) designRuns(address string) ([]ticketwriting.Run, ticketwriting.M
 			state := info.Status.State
 			main = ticketwriting.Main{
 				SessionID:   info.ID,
+				Codex:       info.Harness == string(harness.Codex),
 				Working:     state == wire.SessionStarting || state == wire.SessionWorking,
 				CurrentCall: current,
 			}

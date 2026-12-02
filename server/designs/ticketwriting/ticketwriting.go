@@ -22,7 +22,9 @@ type Run struct {
 
 // Main is the Design's main session.
 type Main struct {
-	SessionID   string
+	SessionID string
+	// Codex is whether the session runs Codex, which names a writer by task_name.
+	Codex       bool
 	Working     bool
 	CurrentCall *wire.SessionInFlightTool
 }
@@ -72,7 +74,10 @@ func Build(in Input) wiretw.TicketWriting {
 			w = mainWriter(in, handedIn)
 		} else {
 			run, spawned := runs[number]
-			w = subagentWriter(number, run, spawned, handedIn)
+			w = subagentWriter(number, run, spawned, handedIn, in.Main.Codex)
+		}
+		if number == 0 && w.State == wiretw.WriterStateFinished {
+			w.EndedAt = stamp(lastHandIn(own))
 		}
 		for _, r := range own {
 			t := draftedTicket(r, position[r.Slug], in.Published[r.Slug], w.State == wiretw.WriterStateFailed)
@@ -113,9 +118,12 @@ func newestRuns(runs []Run) map[int]Run {
 // subagentWriter fails an ended run for a ticket not handed in, whatever
 // outcome it ended with, and a run marked Failed regardless. A hand-in with no
 // spawn record (after /clear) is finished. A Codex writer is named by its
-// task_name.
-func subagentWriter(number int, run Run, spawned, handedIn bool) wiretw.TicketWriter {
+// task_name, and writer_N before it has one.
+func subagentWriter(number int, run Run, spawned, handedIn, codex bool) wiretw.TicketWriter {
 	w := wiretw.TicketWriter{Number: number, Name: fmt.Sprintf("writer %d", number)}
+	if codex {
+		w.Name = fmt.Sprintf("writer_%d", number)
+	}
 	if ticketspec.IsCodexWriterName(run.Record.Label) {
 		w.Name = run.Record.Label
 	}
@@ -155,6 +163,17 @@ func mainWriter(in Input, handedIn bool) wiretw.TicketWriter {
 		}
 	}
 	return w
+}
+
+// lastHandIn is zero when no row has a hand-in time.
+func lastHandIn(rows []ticketspec.TicketProgress) time.Time {
+	var last time.Time
+	for _, r := range rows {
+		if r.HandedInAt.After(last) {
+			last = r.HandedInAt
+		}
+	}
+	return last
 }
 
 func draftedTicket(r ticketspec.TicketProgress, position int, publishedID string, writerFailed bool) wiretw.DraftedTicket {

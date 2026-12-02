@@ -193,7 +193,7 @@ func TestTicketWriters_Codex(t *testing.T) {
 		"writer_1 running: 01 written 0, 02 waiting 0",
 		"writer_2 running: 03 written 0, 04 waiting 0",
 		"writer_3 running: 05 written 0, 06 waiting 0",
-		"writer 4 waiting: 07 waiting 0, 08 waiting 0",
+		"writer_4 waiting: 07 waiting 0, 08 waiting 0",
 		"writer_5 finished: 09 written 0, 10 written 0",
 		"writer_6 failed: 11 written 0, 12 not written 0",
 		"writer_7 failed: 13 not written 0, 14 not written 0",

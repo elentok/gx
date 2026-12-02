@@ -284,6 +284,50 @@ func TestDraftSubmit_CountsRefusalsOnlyWhereTheFileHasTheCount(t *testing.T) {
 	})
 }
 
+// The finished Main agent's elapsed time ends at the last hand-in.
+func TestDraftSubmit_HandInTimeSurvivesASecondDraftRun(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	handedInAt := func() string {
+		t.Helper()
+		var p struct {
+			Tickets []struct {
+				Slug       string `json:"slug"`
+				HandedInAt string `json:"handed_in_at"`
+			} `json:"tickets"`
+		}
+		if err := json.Unmarshal([]byte(readFile(t, progressPath(manifest))), &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range p.Tickets {
+			if row.Slug == "alpha" {
+				return row.HandedInAt
+			}
+		}
+		t.Fatal("no row for alpha")
+		return ""
+	}
+
+	fillBody(t, manifest, "alpha")
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	first := handedInAt()
+	if _, err := time.Parse(time.RFC3339, first); err != nil {
+		t.Fatalf("handed_in_at = %q, want the time of the submit", first)
+	}
+	// An old value, so that a restamp within the same instant cannot pass.
+	const old = "2020-01-02T03:04:05Z"
+	path := progressPath(manifest)
+	if err := os.WriteFile(path, []byte(strings.Replace(readFile(t, path), first, old, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runDraftCmd(t, d, plan, manifest)
+
+	if got := handedInAt(); got != old {
+		t.Errorf("handed_in_at = %q, want %q", got, old)
+	}
+}
+
 // The Main agent's elapsed time counts from the first draft run.
 func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
 	d, plan, manifest := submitSetup(t)

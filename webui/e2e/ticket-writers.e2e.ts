@@ -298,7 +298,7 @@ async function codexWriters(page: Page) {
   await go(page, DESIGN)
   await expect(status(page).getByRole("region")).toHaveCount(7)
   await expect(card("writer_1")).toContainText("Last activity")
-  await expect(card("writer 4")).toContainText("Waiting")
+  await expect(card("writer_4")).toContainText("Waiting")
   await expect(card("writer_5")).toContainText("2 of 2")
   await expect(card("writer_6")).toContainText("Stopped with 1 ticket not written.")
 }

@@ -45,7 +45,8 @@ const isUnstarted = ({ state, problems = 0 }: DraftedTicket) =>
 /** The right end of a card head: how long the writer has run, or that it has not started. */
 function headWords({ state, started_at, ended_at }: TicketWriter, now: number): string | undefined {
   if (state === "waiting") return "Waiting"
-  const end = ended_at ? Date.parse(ended_at) : state === "failed" ? undefined : now
+  // Only a running writer's clock moves; any other state without an end has no known time.
+  const end = ended_at ? Date.parse(ended_at) : state === "running" ? now : undefined
   const elapsed = started_at && end !== undefined && formatElapsed(end - Date.parse(started_at))
   if (state !== "failed") return elapsed || undefined
   return elapsed ? `failed · ${elapsed}` : "failed"
