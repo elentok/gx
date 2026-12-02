@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"math"
 	"path/filepath"
 	"testing"
 	"time"
@@ -224,7 +225,21 @@ func TestWriteMergedMetrics_RecordedConversationWithoutTotals_LeavesTicketUnstam
 	}
 }
 
-func TestWriteMergedMetrics_MixedCodexTicket_StampsClaudeCostAndMarker(t *testing.T) {
+func TestWriteMergedMetrics_CodexTicket_StampsItsCost(t *testing.T) {
+	ticketPath, cwd, homes := stampTotalsFixture(t, "[sess-codex]")
+	writeCodexRollout(t, homes.Codex, cwd, "sess-codex", "gpt-6.1-sol", 1, 7000, 100)
+
+	if _, _, err := WriteMergedMetrics(homes, agent.AgentCodex, cwd, "sess-codex", ticketPath); err != nil {
+		t.Fatalf("WriteMergedMetrics: %v", err)
+	}
+
+	got := fixture.MustParse(t, ticketPath)
+	if want := 7000.0/1e6*2 + 100.0/1e6*10; math.Abs(got.ActualCost-want) > 1e-9 {
+		t.Errorf("ActualCost = %v, want %v", got.ActualCost, want)
+	}
+}
+
+func TestWriteMergedMetrics_MixedCodexTicket_StampsBothCostsAndMarker(t *testing.T) {
 	ticketPath, cwd, homes := stampTotalsFixture(t, "[sess-claude, sess-codex]")
 	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	fixture.WriteFakeTranscript(t, homes.Claude, cwd, "sess-claude", start, [3]any{"claude-sonnet-5", 1000, 0})
@@ -232,24 +247,18 @@ func TestWriteMergedMetrics_MixedCodexTicket_StampsClaudeCostAndMarker(t *testin
 	if err != nil {
 		t.Fatalf("SessionsTotals: %v", err)
 	}
-	rollout := filepath.Join(homes.Codex, "sessions", "rollout-sess-codex.jsonl")
-	if err := fixture.WriteCodexSessionMeta(rollout, 0, "sess-codex", cwd); err != nil {
-		t.Fatal(err)
-	}
-	if err := fixture.WriteCodexUsageLine(rollout, 1, 500, 7000); err != nil {
-		t.Fatal(err)
-	}
+	writeCodexRollout(t, homes.Codex, cwd, "sess-codex", "gpt-6.1-sol", 1, 7000, 100)
 
 	if _, _, err := WriteMergedMetrics(homes, agent.AgentCodex, cwd, "sess-codex", ticketPath); err != nil {
 		t.Fatalf("WriteMergedMetrics: %v", err)
 	}
 
 	got := fixture.MustParse(t, ticketPath)
-	if got.TotalTokens == nil || *got.TotalTokens != claudeTokens+7000 {
-		t.Errorf("TotalTokens = %v, want %d", got.TotalTokens, claudeTokens+7000)
+	if got.TotalTokens == nil || *got.TotalTokens != claudeTokens+7100 {
+		t.Errorf("TotalTokens = %v, want %d", got.TotalTokens, claudeTokens+7100)
 	}
-	if got.ActualCost != claudeCost {
-		t.Errorf("ActualCost = %v, want only the Claude cost %v", got.ActualCost, claudeCost)
+	if want := claudeCost + 7000.0/1e6*2 + 100.0/1e6*10; math.Abs(got.ActualCost-want) > 1e-9 {
+		t.Errorf("ActualCost = %v, want %v", got.ActualCost, want)
 	}
 	if !got.HadCodex {
 		t.Error("HadCodex = false, want the Codex marker")

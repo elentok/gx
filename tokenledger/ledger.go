@@ -386,8 +386,8 @@ func (l *Ledger) PlanRebuilt(rows []Row) (days, skippedDays int, tokens int64, d
 // repriced returns the buckets Reprice would change, with their new dollars,
 // and the sum of the differences. A bucket takes its share, by tokens, of its
 // row's dollars. A row with fewer tokens than the bucket has lost transcripts,
-// so it cannot price it. Codex has no dollars to reprice. The caller holds the
-// ledger state fresh.
+// so it cannot price it. Rebuilt Codex rows carry no dollars, so there is
+// nothing to reprice them from. The caller holds the ledger state fresh.
 func (l *Ledger) repriced(rows []Row) (changed []Row, delta float64) {
 	for _, row := range rows {
 		b, ok := l.buckets[row.Key]

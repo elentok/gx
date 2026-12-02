@@ -318,8 +318,10 @@ func TestTokenPoll_IdlePollReadsNothing(t *testing.T) {
 	}
 }
 
-func TestTokenPoll_CodexAddsTokensWithoutDollars(t *testing.T) {
-	t.Parallel()
+// codexPollFixture is a token fixture whose ticket runs Codex, with the path of
+// its rollout, which is not written yet.
+func codexPollFixture(t *testing.T) (*tokenFixture, string) {
+	t.Helper()
 	f := newTokenFixture(t, "epic-a")
 	label, _, _ := worktree.IterationIdentity(f.epic, "01", "")
 	dir := filepath.Join(nativerunner.AgentsRoot(f.h.StateDir, "proj"), label)
@@ -333,23 +335,42 @@ func TestTokenPoll_CodexAddsTokensWithoutDollars(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, harness.CodexSessionFile), []byte(`{"session_id":"`+id+`"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	// Not polled until the rollout exists.
+	return f, filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-2026-10-06T00-00-00-"+id+".jsonl")
+}
+
+// pollRollout sets what the reader returns, grows the rollout and polls.
+func (f *tokenFixture) pollRollout(t *testing.T, rollout string, tokens int64, cost float64) {
+	t.Helper()
 	f.mu.Lock()
-	f.tokens = 500
+	f.tokens, f.cost = tokens, cost
 	f.mu.Unlock()
+	appendLine(t, rollout)
+	f.h.Server.Limits().PollTokensAt(pollDay1)
+}
+
+func TestTokenPoll_CodexAddsTokensAndDollars(t *testing.T) {
+	t.Parallel()
+	f, rollout := codexPollFixture(t)
+	// Not polled until the rollout exists.
 	f.h.Server.Limits().PollTokensAt(pollDay1)
 	if f.readCount() != 0 {
 		t.Fatal("polled a Codex session without a rollout")
 	}
-	rollout := filepath.Join(f.h.Env("HOME"), ".codex", "sessions", "2026", "10", "06", "rollout-2026-10-06T00-00-00-"+id+".jsonl")
-	appendLine(t, rollout)
-	f.h.Server.Limits().PollTokensAt(pollDay1) // first seen
-	f.mu.Lock()
-	f.tokens = 800
-	f.mu.Unlock()
-	appendLine(t, rollout)
-	f.h.Server.Limits().PollTokensAt(pollDay1)
+	f.pollRollout(t, rollout, 500, 1) // first seen
+	f.pollRollout(t, rollout, 800, 1.5)
+	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "codex", 300, 0.5)
+}
+
+// A session seen before Codex had prices has tokens and no dollars stored. Its
+// first priced poll must not add its whole past cost to the day.
+func TestTokenPoll_CodexSeenWithoutDollarsAddsNoneOnFirstPricedPoll(t *testing.T) {
+	t.Parallel()
+	f, rollout := codexPollFixture(t)
+	f.pollRollout(t, rollout, 500, 0)
+	f.pollRollout(t, rollout, 800, 4)
 	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "codex", 300, 0)
+	f.pollRollout(t, rollout, 900, 4.5)
+	wantRow(t, f.day(t, pollDay1), tokenledger.GroupQueue, "codex", 400, 0.5)
 }
 
 // sessionFixture meters interactive sessions written straight to the sessions dir.

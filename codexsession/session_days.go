@@ -55,7 +55,7 @@ func readSessionDays(path string, loc *time.Location) ([]DayUsage, error) {
 			id, cwd = line.Payload.ID, line.Payload.Cwd
 			return
 		}
-		total := line.Payload.Info.TotalTokenUsage.TotalTokens
+		total := int(line.Payload.Info.TotalTokenUsage.Total)
 		if id == "" || !line.isTokenCount() || total <= 0 || line.Timestamp.IsZero() {
 			return
 		}

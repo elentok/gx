@@ -101,14 +101,8 @@ func TestSessionsTotals(t *testing.T) {
 		}
 	})
 
-	t.Run("codex session adds its total and no cost", func(t *testing.T) {
-		rollout := filepath.Join(home, ".codex", "sessions", "2026", "08", "04", "rollout-2026-08-04T12-00-00-codex-1.jsonl")
-		if err := fixture.WriteCodexSessionMeta(rollout, 1, "codex-1", cwd); err != nil {
-			t.Fatal(err)
-		}
-		if err := fixture.WriteCodexUsageLine(rollout, 2, 500, 7777); err != nil {
-			t.Fatal(err)
-		}
+	t.Run("codex session adds its total and cost", func(t *testing.T) {
+		writeCodexRollout(t, homes.Codex, cwd, "codex-1", "gpt-6.1-sol", 1, 7000, 777)
 		tokens, cost, err := SessionsTotals(homes, []SessionRef{
 			{Agent: agent.AgentClaude, Cwd: cwd, SessionID: "sess-a"},
 			{Agent: agent.AgentCodex, Cwd: cwd, SessionID: "codex-1"},
@@ -116,7 +110,7 @@ func TestSessionsTotals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		wantCost := 1000.0/1e6*3 + 10.0/1e6*15
+		wantCost := 1000.0/1e6*3 + 10.0/1e6*15 + 7000.0/1e6*2 + 777.0/1e6*10
 		if tokens != 1010+7777 || math.Abs(cost-wantCost) > 1e-9 {
 			t.Errorf("got %d tokens, %v cost; want %d, %v", tokens, cost, 1010+7777, wantCost)
 		}

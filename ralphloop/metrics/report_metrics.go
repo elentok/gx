@@ -172,7 +172,7 @@ type SessionRef struct {
 // SessionsTotals sums the total tokens and cost of every session in refs, read
 // under homes. All-or-nothing: if any session cannot be read or found, it
 // returns an error and no partial sum. A Codex session adds its reported total
-// and no cost.
+// and the cost of its requests, without its subagents.
 func SessionsTotals(homes SessionHomes, refs []SessionRef) (tokens int64, cost float64, err error) {
 	sum, err := sumSessions(refs, errTranscriptNotFound, func(ref SessionRef) (sessionStats, agent.AgentKind, bool, error) {
 		stats, err := readAgentSessionStats(homes, sessionKey{agent: ref.Agent, cwd: ref.Cwd, sessionID: ref.SessionID})
@@ -271,6 +271,7 @@ func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, er
 		peakOccupancy:  stats.PeakContext,
 		firstOccupancy: stats.FirstContext,
 		totalTokens:    stats.TotalTokens,
+		cost:           codexCost(stats.Requests),
 		ok:             true,
 	}, nil
 }

@@ -25,6 +25,16 @@ type Stats struct {
 	// the rollout has none.
 	FirstContext int
 	TotalTokens  int
+	Requests     []Request
+}
+
+// Request is the usage of one model request: the change of the cumulative total
+// between two token_count lines. Input includes Cached and Written.
+type Request struct {
+	Model string
+	// Prompt is the request's own input tokens.
+	Prompt                         int
+	Input, Cached, Written, Output int64
 }
 
 // ReadStatsIn returns duration endpoints, peak per-turn context, and the
@@ -66,8 +76,8 @@ func ReadTotalTokens(path string) (tokens int64, ok bool, err error) {
 		if !line.isTokenCount() {
 			return
 		}
-		if total := line.Payload.Info.TotalTokenUsage.TotalTokens; total > 0 {
-			tokens, ok = int64(total), true
+		if total := line.Payload.Info.TotalTokenUsage.Total; total > 0 {
+			tokens, ok = total, true
 		}
 	})
 	if err != nil {
@@ -196,13 +206,13 @@ type sessionLine struct {
 		ID   string `json:"id"`
 		Cwd  string `json:"cwd"`
 		Type string `json:"type"`
-		Info struct {
+		// Model is set on turn_context lines.
+		Model string `json:"model"`
+		Info  struct {
 			LastTokenUsage struct {
 				InputTokens int `json:"input_tokens"`
 			} `json:"last_token_usage"`
-			TotalTokenUsage struct {
-				TotalTokens int `json:"total_tokens"`
-			} `json:"total_token_usage"`
+			TotalTokenUsage TokenBreakdown `json:"total_token_usage"`
 		} `json:"info"`
 		RateLimits struct {
 			Primary   quotaWindow `json:"primary"`
@@ -247,7 +257,31 @@ func resolveDir(p string) string {
 	return p
 }
 
+// requestSince is the usage between two cumulative totals, false when nothing
+// grew. A drop counts as 0.
+func requestSince(prev, next TokenBreakdown) (Request, bool) {
+	diff := func(a, b *int64) int64 {
+		var from, to int64
+		if a != nil {
+			from = *a
+		}
+		if b != nil {
+			to = *b
+		}
+		return max(to-from, 0)
+	}
+	r := Request{
+		Input:   diff(prev.Input, next.Input),
+		Cached:  diff(prev.Cached, next.Cached),
+		Written: diff(prev.Written, next.Written),
+		Output:  diff(prev.Output, next.Output),
+	}
+	return r, r != Request{}
+}
+
 func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
+	var model string
+	var total TokenBreakdown
 	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
 		if line.Type == "session_meta" {
 			if !line.Timestamp.IsZero() {
@@ -258,8 +292,21 @@ func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
 		if !line.Timestamp.IsZero() && (stats.End.IsZero() || line.Timestamp.After(stats.End)) {
 			stats.End = line.Timestamp
 		}
+		if line.Type == "turn_context" {
+			model = line.Payload.Model
+			return
+		}
 		if !line.isTokenCount() {
 			return
+		}
+		// A total without input_tokens is skipped: taking it as zeros would make
+		// the next difference the whole session.
+		if next := line.Payload.Info.TotalTokenUsage; next.Input != nil {
+			if r, grew := requestSince(total, next); grew {
+				r.Model, r.Prompt = model, line.Payload.Info.LastTokenUsage.InputTokens
+				stats.Requests = append(stats.Requests, r)
+			}
+			total = next
 		}
 		if stats.FirstContext == 0 {
 			stats.FirstContext = line.Payload.Info.LastTokenUsage.InputTokens
@@ -267,8 +314,8 @@ func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
 		if line.Payload.Info.LastTokenUsage.InputTokens > stats.PeakContext {
 			stats.PeakContext = line.Payload.Info.LastTokenUsage.InputTokens
 		}
-		if line.Payload.Info.TotalTokenUsage.TotalTokens > 0 {
-			stats.TotalTokens = line.Payload.Info.TotalTokenUsage.TotalTokens
+		if line.Payload.Info.TotalTokenUsage.Total > 0 {
+			stats.TotalTokens = int(line.Payload.Info.TotalTokenUsage.Total)
 		}
 	})
 	if err != nil {

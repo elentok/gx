@@ -223,6 +223,11 @@ func (l *Limits) pollSession(ts tokenSession, day string) {
 	d := tokenledger.Delta{Key: tokenledger.Key{Day: day, Project: ts.project, Group: ts.group, Harness: ts.harness}}
 	if seen {
 		d.Tokens, d.Dollars = max(tokens-prev.Tokens, 0), max(cost-prev.Dollars, 0)
+		// Tokens with no dollars were stored before Codex had prices: this cost
+		// covers the whole past of the session, not what is new.
+		if ts.harness == string(harness.Codex) && prev.Dollars == 0 && prev.Tokens > 0 {
+			d.Dollars = 0
+		}
 	}
 	if err := l.tokens.Record(d, ts.key, cur); err != nil {
 		l.log.Error("save token ledger", "err", err)
