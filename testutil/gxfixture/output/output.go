@@ -147,6 +147,20 @@ type Output struct {
 	ModelFakes *ModelFakesOutput `json:"model_fakes,omitempty"`
 	// LimitsTimed is the limits-timed scenario's fake files; nil elsewhere.
 	LimitsTimed *LimitsTimedOutput `json:"limits_timed,omitempty"`
+	// ClaudeLogin is the claude-login scenario's fake login files; nil elsewhere.
+	ClaudeLogin *ClaudeLoginOutput `json:"claude_login,omitempty"`
+}
+
+// ClaudeLoginOutput names what steers and records the fake Claude login.
+type ClaudeLoginOutput struct {
+	// StateDir is the claudefake state directory.
+	StateDir string `json:"state_dir"`
+	// ClockFile holds how far the login clock runs ahead, as a Go duration.
+	ClockFile string `json:"clock_file"`
+	// CallsFile logs every fake `claude` and `security` call as JSONL.
+	CallsFile string `json:"calls_file"`
+	// BinDir is the directory on the fixture PATH that holds `claude`.
+	BinDir string `json:"bin_dir"`
 }
 
 // LimitsTimedOutput names what a limits-timed flow reads and writes.

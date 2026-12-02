@@ -27,9 +27,7 @@
 // --shape <main-worktree|no-main-worktree> picks whether demo's trunk is checked out in the host-files scenario (default main-worktree).
 // `gxfixture stop <scenario|pid>` requests shutdown for a fixture from the same worktree.
 // `gxfixture open <scenario|pid>` signs the worktree's playwright-cli session in to such a fixture and prints a snapshot, without the login secrets.
-// `gxfixture replace-question <scenario|pid> <project:epic/NN>` finds such a fixture the way `open` does,
-// answers that ticket's open question, asks a new one and tells the server, so an open page changes at once.
-// It refuses a ticket with no open question.
+// `gxfixture replace-question` swaps a ticket's open question for a new one (fixturectl.ReplaceQuestion).
 // --env prints `export` lines (see Output.ShellEnv) instead of the JSON, so a shell can source them.
 // --config <dotted.key>=<json> sets a config key, e.g. --config server.web.foo=true; repeatable.
 // --mock-dir <path> serves that directory over loopback HTTP and reports its base URL as mock_url.
@@ -97,6 +95,9 @@ func run(args []string) (err error) {
 	}
 	if o.replaceQuestion != "" {
 		return fixturectl.ReplaceQuestion(o.replaceQuestion, o.ticket)
+	}
+	if o.claude != nil {
+		return fixturectl.Claude(o.claude[0], o.claude[1], o.claude[2])
 	}
 	if o.add != nil {
 		if o.add[0] == "add-ready-epic" {

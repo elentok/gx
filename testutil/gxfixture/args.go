@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/testutil/gxfixture/catalog"
+	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
 )
 
 // opts is what the command line asked for, before the scenario is looked up.
@@ -23,7 +24,8 @@ type opts struct {
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
 	replaceQuestion, ticket string
 	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
-	add []string
+	add    []string
+	claude []string // `<target> <action> <value>` of `claude`
 }
 
 // flagDef is one flag. Exactly one of on, value and list is set, and parseArgs
@@ -64,6 +66,7 @@ func usage() string {
        gxfixture replace-question <scenario|pid> <project:epic/NN>
        gxfixture add-results <scenario|pid> <n>
        gxfixture add-ready-epic <scenario|pid> <project>
+       gxfixture claude <scenario|pid> <action> [value]
 
 flags:
 `)
@@ -93,6 +96,10 @@ func parseArgs(args []string) (opts, error) {
 			return opts{}, errors.New("usage: gxfixture replace-question <scenario|pid> <project:epic/NN>")
 		}
 		return opts{replaceQuestion: args[1], ticket: args[2]}, nil
+	}
+	if len(args) > 0 && args[0] == "claude" {
+		claude, err := fixturectl.ParseClaudeArgs(args[1:])
+		return opts{claude: claude}, err
 	}
 	if len(args) > 0 && (args[0] == "add-results" || args[0] == "add-ready-epic") {
 		if len(args) != 3 {

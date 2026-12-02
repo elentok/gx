@@ -96,9 +96,14 @@ func (f *Fake) LookPath(file string) (string, error) {
 // Update edits the state under the lock the programs take.
 func (f *Fake) Update(edit func(*State)) {
 	f.t.Helper()
-	if err := locked(f.dir, func(s *State) error { edit(s); return save(f.dir, *s) }); err != nil {
+	if err := Edit(f.dir, edit); err != nil {
 		f.t.Fatal(err)
 	}
+}
+
+// Edit changes the state in a DirEnv directory, for a process that is not a test.
+func Edit(dir string, edit func(*State)) error {
+	return locked(dir, func(s *State) error { edit(s); return save(dir, *s) })
 }
 
 // Calls returns every call, oldest first.
