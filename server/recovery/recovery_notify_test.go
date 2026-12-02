@@ -38,7 +38,7 @@ func startNotifyRecovery(t *testing.T, hold time.Duration, remedy recovery.Remed
 	})
 }
 
-func startNotifyRecoveryWith(t *testing.T, hold time.Duration, entry recovery.Entry) (*servertest.Harness, func() []string) {
+func startNotifyRecoveryWith(t *testing.T, hold time.Duration, entry recovery.Entry, opts ...func(*server.Config)) (*servertest.Harness, func() []string) {
 	t.Helper()
 	var mu sync.Mutex
 	var bodies []string
@@ -56,6 +56,9 @@ func startNotifyRecoveryWith(t *testing.T, hold time.Duration, entry recovery.En
 		c.Recovery = recovery.Catalog{Enabled: true, Entries: []recovery.Entry{entry}}
 		c.RecoverySettings.NotifyHold = hold
 		c.Chat = notify.ServerChatConfig{SlackWebhookURL: hook.URL, GateStatePath: filepath.Join(t.TempDir(), "gate.json"), FlushInterval: testFlushInterval}
+		for _, opt := range opts {
+			opt(c)
+		}
 	})
 	return h, func() []string {
 		mu.Lock()

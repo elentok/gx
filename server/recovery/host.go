@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
 	harnesschoice "github.com/elentok/gx/server/harness"
@@ -27,20 +28,29 @@ type Host interface {
 	LiveIteration(address string) (ticketwrite.LiveIter, bool)
 }
 
+// ClaudeLogin is what recovery needs of the Claude login.
+type ClaudeLogin interface {
+	Snapshot() claudeauth.Snapshot
+	// WaitUnblocked reports false when the server stops first.
+	WaitUnblocked() bool
+}
+
 // Deps is what New needs.
 type Deps struct {
-	Log      *slog.Logger
-	Settings *settings.Holder
-	Projects *projects.Registry
-	Migrator *projects.Migrator
-	Index    *index.Index
-	Queue    *queue.Queue
-	Events   *broker.Broker
-	Guards   *runs.Guards
-	Registry *runs.Registry
-	Harness  *harnesschoice.Harness
-	Chat     *notify.ServerChat
-	Writer   *ticketwrite.Writer
+	// ClaudeLogin holds a Claude ticket's rule remedy while it blocks.
+	ClaudeLogin ClaudeLogin
+	Log         *slog.Logger
+	Settings    *settings.Holder
+	Projects    *projects.Registry
+	Migrator    *projects.Migrator
+	Index       *index.Index
+	Queue       *queue.Queue
+	Events      *broker.Broker
+	Guards      *runs.Guards
+	Registry    *runs.Registry
+	Harness     *harnesschoice.Harness
+	Chat        *notify.ServerChat
+	Writer      *ticketwrite.Writer
 	// Hold is the pause hold the server also reads for a ticket's recovery state.
 	Hold *ticketwrite.RecoveryHold
 	// CompactRewaitTimeout bounds R7's extended wait; zero means

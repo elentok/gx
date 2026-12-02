@@ -479,6 +479,7 @@ func New(cfg Config) (*Server, error) {
 	s.cfg.Player = quietPlayer{next: s.cfg.Player, quiet: silent}
 	s.push = newPush(s, quiet)
 	s.writer = newTicketWriter(s)
+	s.claudeLogin = newClaudeLogin(cfg, events, log)
 	s.recovery = newRecovery(s)
 	// Built once the fields they copy are set; they and rec reach each other through s.
 	s.rec, s.landing, s.merger = merge.New(s.mergeDeps())
@@ -519,7 +520,6 @@ func New(cfg Config) (*Server, error) {
 		Settings: &s.settings, Projects: s.projects, Events: events, Chat: s.chat, Guards: s.guards, Log: log,
 		HealthSink: func(now time.Time) { s.health.ObserveDisk(now) },
 	})
-	s.claudeLogin = newClaudeLogin(cfg, events, log)
 	s.health = health.New(health.Deps{
 		Config: health.Config{
 			Build: cfg.Build, StateDir: cfg.StateDir, SessionsDir: cfg.SessionsDir,

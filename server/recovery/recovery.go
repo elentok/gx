@@ -162,8 +162,30 @@ func (rec *Recovery) recoverFrom(plan recoveryPlan, f recovery.Failure) {
 	case actionPropose:
 		rec.propose(plan, f)
 	case actionRunRule:
-		rec.runRule(plan, f)
+		if rec.waitForClaudeLogin(plan, f) {
+			rec.runRule(plan, f)
+		}
 	}
+}
+
+// waitForClaudeLogin holds a Claude ticket's remedy while the login blocks. It
+// reports false when the remedy must not run: the server stopped, or the ticket
+// moved on during the wait.
+func (rec *Recovery) waitForClaudeLogin(plan recoveryPlan, f recovery.Failure) bool {
+	if !rec.d.ClaudeLogin.Snapshot().Blocking || rec.d.Harness.ResolveTicket(plan.ref.Addr, plan.ref.Ticket).Harness != agent.AgentClaude {
+		return true
+	}
+	if !rec.d.ClaudeLogin.WaitUnblocked() {
+		return false
+	}
+	// A person may have retried it: a late relaunch is refused and would escalate
+	// for nothing.
+	if f.Type == events.Paused && !rec.stillPaused(f.Address) {
+		rec.d.Hold.Take(f.Address)
+		rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
+		return false
+	}
+	return true
 }
 
 // runRule runs the entry's remedy unattended. A failed remedy, or an ok one

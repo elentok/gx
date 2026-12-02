@@ -285,6 +285,26 @@ func (l *Login) Changed() <-chan struct{} {
 	return l.changed
 }
 
+// WaitUnblocked waits until the state is not blocking. It reports false when the
+// server stops first.
+func (l *Login) WaitUnblocked() bool {
+	for {
+		// Taken before the state is read, so no change falls between them.
+		changed := l.Changed()
+		if l.ctx.Err() != nil {
+			return false
+		}
+		if !l.Snapshot().Blocking {
+			return true
+		}
+		select {
+		case <-changed:
+		case <-l.ctx.Done():
+			return false
+		}
+	}
+}
+
 // OnChange registers fn to run after each state change; register before Run.
 // fn must not call Check, CheckAgain or CheckKeychain: it runs inside them.
 func (l *Login) OnChange(fn func(prev, next Status)) {
