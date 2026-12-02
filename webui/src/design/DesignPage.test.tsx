@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, onTestFinished, test, vi } from "vitest"
 import { closeConfirm } from "../actions/confirmRequest"
-import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import { ConnectionContext, TICK_MS, type Connection, type ConnectionState } from "../connection"
 import type {
   EpicDetail,
   EpicDetailRow,
@@ -159,7 +159,13 @@ function render(
     act(() => {
       for (const fn of events) fn(...event)
     })
-  return Object.assign(router, { setSessions, emit })
+  const tick = () => {
+    state = { ...state, tick: state.tick + 1 }
+    act(() => {
+      for (const fn of listeners) fn()
+    })
+  }
+  return Object.assign(router, { setSessions, emit, tick })
 }
 
 const metaText = async () => (await screen.findByTestId("page-header-meta")).textContent
@@ -1156,6 +1162,40 @@ test("a running card counts the minutes since its last call, with no stall state
   now.writing = writingOf(writerOf(1, { last_call_at: ago(0) }))
   page.emit("s-a", "session-chat-changed", {})
   await screen.findByText("Last activity 0 min ago")
+})
+
+// Renders the cards over a detail the test can change, with the connection's tick running.
+const renderTicking = async (writer: TicketWriter) => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const now = { writing: writingOf(writer) }
+  const epic = vi.fn(async () => ({
+    kind: "ok" as const,
+    detail: writingDetail({ ticket_writing: now.writing }),
+  }))
+  const page = render([map("a")], [session("a")], "/d/gx:a", writingDetail(), {
+    epic,
+    ...roundChat(null),
+  })
+  await screen.findByRole("region", { name: "Writer status" })
+  const timer = setInterval(page.tick, TICK_MS)
+  onTestFinished(() => clearInterval(timer))
+  return { now, epic }
+}
+
+test("with a running writer and no event, the next tick reads its new last call", async () => {
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const { now } = await renderTicking(writerOf(1, { last_call_at: ago(10) }))
+  await screen.findByText("Last activity 10 min ago")
+  now.writing = writingOf(writerOf(1, { last_call_at: ago(0) }))
+  await act(() => vi.advanceTimersByTimeAsync(TICK_MS))
+  expect(card("writer 1").getByText(/^Last activity [01] min ago$/)).toBeTruthy()
+})
+
+test("with no running writer, the ticks add no read", async () => {
+  const { epic } = await renderTicking(writerOf(1, { state: "waiting" }))
+  const reads = epic.mock.calls.length
+  await act(() => vi.advanceTimersByTimeAsync(5 * TICK_MS))
+  expect(epic.mock.calls.length).toBe(reads)
 })
 
 test("the totals line and the sidebar count the written tickets", async () => {

@@ -27,6 +27,19 @@ export function useRefetchOnWriting(
 }
 
 /**
+ * A running writer's tool call writes only its subagent file, which publishes no event while the
+ * main session is quiet. The connection's `tick` bounds how stale its last activity can read.
+ */
+export function useRefetchOnTick(active: boolean, tick: number, refetch: () => void) {
+  const seen = useRef(tick)
+  useEffect(() => {
+    if (seen.current === tick) return
+    seen.current = tick
+    if (active) refetch()
+  }, [active, tick, refetch])
+}
+
+/**
  * Reads the Design's detail again when its live sessions change: `deletable` depends on them, and a
  * session stop is no ticket event. The header ring reads the detail's `working` flag, which follows
  * each session's state and background mark.

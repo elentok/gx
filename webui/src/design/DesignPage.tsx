@@ -28,7 +28,7 @@ import { slugOf } from "../slug"
 import { useWide } from "../useWide"
 import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
-import { useRefetchOnLive, useRefetchOnWriting } from "./useRefetchOnLive"
+import { useRefetchOnLive, useRefetchOnTick, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
 import { CountLine, PlanningStatus, WriterStatus } from "./WriterStatus"
 
@@ -66,7 +66,8 @@ function DesignBody({
   const { detail, source, refetch } = useEpicDetail(address, conn, deps.fetchDetail)
   // Not-found keeps the loader here, so it is not an empty outcome.
   useDetailReady({ detail, notFound: false, source })
-  const sessions = useConnectionState(conn).snapshot?.sessions ?? []
+  const { snapshot, tick } = useConnectionState(conn)
+  const sessions = snapshot?.sessions ?? []
   const name = slugOf(address)
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
@@ -78,6 +79,7 @@ function DesignBody({
   useRefetchOnWriting(detail?.ticket_writing ? current?.id : undefined, conn, refetch)
   const origin = routePath(designHref(address))
   const writing = detail && writingOf(detail)
+  useRefetchOnTick(!!writing?.writers.some((w) => w.state === "running"), tick, refetch)
   return (
     <SteppedPage
       address={address}
