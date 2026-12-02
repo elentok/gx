@@ -2,7 +2,7 @@ import { chakra, Popover, Portal, Text } from "@chakra-ui/react"
 import type { SessionInfo } from "../generated/server"
 import { SETTINGS_HREF } from "../hrefs"
 import { modelName } from "../modelName"
-import { openModelPicker } from "../shell/modelPickerOpen"
+import { isCodexV1, openModelPicker } from "../shell/modelPickerOpen"
 import { Button } from "../ui/button/Button"
 import { useWrite } from "../useWrite"
 import { blockedNote, TokenCostWarning } from "./modelSwitch"
@@ -27,14 +27,18 @@ export function OutdatedModel({ session, text }: { session: SessionInfo; text: s
         ? `Keeps effort ${kept}. Only this session changes.`
         : `Changes effort to ${kept}. Only this session changes.`)
   const switchNow = () =>
-    void run(() =>
-      postSwitchSession({
+    void run(async () => {
+      const res = await postSwitchSession({
         id: session.id,
         state: stateToken(session),
         model: latest,
         ...(kept ? { effort: kept } : {}),
-      }),
-    )
+      })
+      if (!res.refused || !isCodexV1(res)) return res
+      // A Design has no other way into the picker, so the refusal opens it instead of a toast.
+      openModelPicker({ session, refused: res })
+      return {}
+    })
   return (
     <Popover.Root
       positioning={{ placement: "top-start", gutter: 8, fitViewport: true, overflowPadding: 8 }}

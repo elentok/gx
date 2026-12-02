@@ -1,8 +1,10 @@
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import type { ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import { postOpenDesign, postResumeSession } from "../design/open"
+import { OutdatedModel } from "../design/OutdatedModel"
 import type { SessionInfo, SessionModelRow, SessionModelsResponse } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { ModelPickerHost } from "./ModelPickerHost"
@@ -54,7 +56,7 @@ const MODELS = list(
 )
 
 // The picker reads the live session from the connection; an empty snapshot keeps the opened one.
-function renderHost() {
+function renderHost(beside?: ReactNode) {
   const state = { snapshot: { sessions: [] }, connected: true } as unknown as ConnectionState
   const conn = {
     getState: () => state,
@@ -63,6 +65,7 @@ function renderHost() {
   } as unknown as Connection
   renderThemed(
     <ConnectionContext.Provider value={conn}>
+      {beside}
       <ModelPickerHost />
     </ConnectionContext.Provider>,
   )
@@ -351,6 +354,19 @@ describe("a Codex v1 refusal", () => {
     await expectWorkerDialog()
     expect(posts).toHaveLength(1)
     expect(reads).toEqual([])
+  })
+
+  test("a refused one-click switch opens Switch model with the refusal", async () => {
+    const { posts } = server(refusal("design"))
+    renderHost(
+      <OutdatedModel session={chat({ design: true, latest_model: "gpt-6.1-sol" })} text="old" />,
+    )
+    fireEvent.click(screen.getByTestId("outdated-model"))
+    fireEvent.click(await screen.findByRole("button", { name: /^Switch to / }))
+    const dialog = await screen.findByRole("dialog", { name: "Switch model" })
+    expect(within(dialog).getByRole("alert").textContent).toContain("old-model")
+    expect(await within(dialog).findByRole("radio", { name: /GPT-6.1-Sol/ })).toBeTruthy()
+    expect(posts).toHaveLength(1)
   })
 
   test("a switch refused for the worker model shows the same dialog", async () => {

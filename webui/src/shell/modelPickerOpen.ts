@@ -25,7 +25,15 @@ export type ModelPickerRequest = {
   /** Override the real calls; tests inject fakes. */
   fetchModels?: FetchModels
   switchModel?: SwitchModel
-} & ({ session: SessionInfo; pick?: undefined } | { session?: undefined; pick: CodexPick })
+} & (
+  | {
+      session: SessionInfo
+      pick?: undefined
+      /** A switch made outside the picker and refused; the open picker starts with it. */
+      refused?: SessionResult
+    }
+  | { session?: undefined; pick: CodexPick; refused?: undefined }
+)
 
 const readModels = async (query: string) => {
   try {

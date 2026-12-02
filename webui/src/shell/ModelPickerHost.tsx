@@ -42,7 +42,7 @@ const KEY_HINTS = [
 export function ModelPickerHost() {
   const request = useModelPickerRequest()
   if (!request) return null
-  const { session, pick, fetchModels, switchModel } = request
+  const { session, pick, refused, fetchModels, switchModel } = request
   // A pick for a worker model cannot fix it, so there is nothing to list.
   if (pick?.refused.role === CodexRoleWorker) return <WorkerModelDialog refused={pick.refused} />
   // The id keys the dialog, so a new request starts from that chat's own model and effort.
@@ -51,6 +51,7 @@ export function ModelPickerHost() {
       key={session?.id ?? "pick"}
       opened={session ?? NO_SESSION}
       pick={pick}
+      refused={refused}
       fetchModels={fetchModels ?? (pick ? fetchCodexModels : fetchSessionModels)}
       switchModel={switchModel}
     />
@@ -121,11 +122,13 @@ function useModels(sessionId: string, fetchModels: FetchModels) {
 function ModelPicker({
   opened,
   pick,
+  refused,
   fetchModels,
   switchModel = postSwitchSession,
 }: {
   opened: SessionInfo
   pick?: CodexPick
+  refused?: SessionResult
   fetchModels: FetchModels
   switchModel?: SwitchModel
 }) {
@@ -153,8 +156,8 @@ function ModelPicker({
     (selected.id !== current?.id ||
       (selected.efforts.length > 0 && effort !== (session.effort ?? "")))
   const canSwitch = changed && !blocked && !pending
-  // A pick's own refusal shows until a retry answers with a newer one.
-  const shownRefusal: SessionResult | undefined = refusal ?? pick?.refused
+  // The refusal that opened the picker shows until a newer answer.
+  const shownRefusal: SessionResult | undefined = refusal ?? pick?.refused ?? refused
 
   const submit = (e?: FormEvent) => {
     e?.preventDefault()
