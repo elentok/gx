@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/migrationstate"
 )
 
 // projectsEnvOf is how the projects types see the Server's config: they hold
@@ -47,6 +48,11 @@ func (b projectsBack) FailuresChanged() {
 	s.guards.Kick() // a clear ends a Migration block: claim now, not at the next tick
 }
 
+// ProgressChanged implements projects.MigratorBack.
+func (b projectsBack) ProgressChanged() {
+	b.s.events.Publish(migrationstate.EventProgress, "")
+}
+
 // migrationView holds the Migrator and its Server-level accessors; the Server
 // embeds it so these methods stay off the Server's own method count.
 type migrationView struct{ migrator *projects.Migrator }
@@ -58,7 +64,9 @@ func (v migrationView) MigrationsDone() <-chan struct{} { return v.migrator.Done
 
 // MigrationFailures reads the saved failed migrations of the projects now in
 // the ticket store. The CLI writes the record, so each call reads the file.
-func (v migrationView) MigrationFailures() []wire.MigrationFailure { return v.migrator.Failures() }
+func (v migrationView) MigrationFailures() []migrationstate.MigrationFailure {
+	return v.migrator.Failures()
+}
 
 // StartupDone closes once the startup steps, the first rescan among them, ended.
 func (v migrationView) StartupDone() <-chan struct{} { return v.migrator.StartupDone() }

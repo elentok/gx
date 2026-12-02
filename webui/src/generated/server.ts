@@ -6,6 +6,8 @@ export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
 export * from './statsdesigns';
+export * from './migrationstate';
+import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
@@ -2014,17 +2016,6 @@ export interface TicketInfo extends HarnessLabel {
   epic_merge_target?: string;
 }
 /**
- * MigrationFailure is a saved failed migration as the live state reports it.
- */
-export interface MigrationFailure {
-  project: string;
-  error: string;
-  /**
-   * RetryCommand is the shell command that migrates the project again.
-   */
-  retry_command: string;
-}
-/**
  * Snapshot is the /v1/snapshot payload: tickets sorted by address (so each
  * epic's fork tree reads top-down via Parent) and the sequence number of the
  * index state they were read at.
@@ -2050,6 +2041,11 @@ export interface Snapshot {
    * Migrating is set until the start-up migration run ends; filled in by the handler.
    */
   migrating?: boolean;
+  /**
+   * MigrationProgress is nil between projects and before the first step is
+   * known; filled in by the handler.
+   */
+  migration_progress?: MigrationProgress;
   /**
    * Budget is today's spend, filled in by the handler.
    */

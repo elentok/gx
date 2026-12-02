@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/migratefail"
 	"github.com/elentok/gx/migrations"
 	"github.com/elentok/gx/projectlock"
+	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets"
 )
@@ -20,6 +21,8 @@ import (
 type MigratorBack interface {
 	// FailuresChanged announces a change to the saved migration failures.
 	FailuresChanged()
+	// ProgressChanged announces a change to Migrator.Progress.
+	ProgressChanged()
 }
 
 // Migrator runs the start-up migration of every project and the retries, and
@@ -38,6 +41,26 @@ type Migrator struct {
 	mu    sync.Mutex
 	ended sync.Cond
 	now   map[string]bool
+	// progress is the start-up run's current step, nil between projects; mu guards it.
+	progress *migrationstate.MigrationProgress
+}
+
+// Progress is where the start-up run is, or nil. A retry reports none.
+func (m *Migrator) Progress() *migrationstate.MigrationProgress {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.progress
+}
+
+// setProgress replaces the progress; p is never changed afterwards.
+func (m *Migrator) setProgress(p *migrationstate.MigrationProgress) {
+	m.mu.Lock()
+	changed := m.progress != p
+	m.progress = p
+	m.mu.Unlock()
+	if changed {
+		m.back.ProgressChanged()
+	}
 }
 
 // Done is closed when the start-up migration of every project has ended,
@@ -93,7 +116,7 @@ func (m *Migrator) MigrateAll(ctx context.Context) {
 	// Done promises that no start-up migration is still going, so wait for the
 	// retries that took a project from this run.
 	defer func() { m.awaitEnd(skipped) }()
-	for _, dir := range dirs {
+	for i, dir := range dirs {
 		if ctx.Err() != nil {
 			return
 		}
@@ -103,7 +126,10 @@ func (m *Migrator) MigrateAll(ctx context.Context) {
 			skipped = append(skipped, name)
 			continue
 		}
-		m.migrateProject(reg, dir, pass)
+		m.migrateProject(reg, dir, pass, func(step, total int) {
+			m.setProgress(&migrationstate.MigrationProgress{Project: name, Place: i + 1, Projects: len(dirs), Step: step, Steps: total})
+		})
+		m.setProgress(nil)
 		m.end(name)
 	}
 }
@@ -131,7 +157,7 @@ func (m *Migrator) Retry(project string) (ops.RetryMigrationResult, error) {
 	}
 	go func() {
 		defer m.end(project)
-		m.migrateProject(m.Steps(), dir, &migrations.Pass{})
+		m.migrateProject(m.Steps(), dir, &migrations.Pass{}, nil)
 	}()
 	return ops.RetryMigrationResult{Started: true}, nil
 }
@@ -164,7 +190,7 @@ func (m *Migrator) awaitEnd(projects []string) {
 	}
 }
 
-func (m *Migrator) migrateProject(reg *migrations.Registry, dir string, pass *migrations.Pass) {
+func (m *Migrator) migrateProject(reg *migrations.Registry, dir string, pass *migrations.Pass, progress func(step, total int)) {
 	name := tickets.ProjectName(dir)
 	unlock, err := projectlock.Exclusive(dir)
 	if err != nil {
@@ -176,7 +202,7 @@ func (m *Migrator) migrateProject(reg *migrations.Registry, dir string, pass *mi
 		Dirs: config.DirsFrom(m.cfg().Env), Root: dir, LookupRoot: dir,
 		AppliedPath: filepath.Join(dir, migrations.AppliedFile),
 		SkipApplied: true,
-		StateDir:    m.cfg().StateDir, Pass: pass, Log: m.log,
+		StateDir:    m.cfg().StateDir, Pass: pass, Log: m.log, Progress: progress,
 	})
 	for _, c := range changes {
 		for _, note := range c.Notes {

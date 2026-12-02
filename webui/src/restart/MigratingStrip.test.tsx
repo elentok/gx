@@ -1,6 +1,7 @@
 import { act, cleanup, screen } from "@testing-library/react"
 import { afterEach, expect, test } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import type { Snapshot } from "../snapshot"
 import { renderThemed } from "../ui/render"
 import { MigratingStrip } from "./MigratingStrip"
 
@@ -27,9 +28,10 @@ function setup(migrating: boolean) {
       <p>page body</p>
     </ConnectionContext.Provider>,
   )
-  return (next: boolean) =>
+  return (next: boolean, progress?: Snapshot["migration_progress"]) =>
     act(() => {
-      state = { ...state, snapshot: { ...state.snapshot!, migrating: next } } as ConnectionState
+      const snapshot = { ...state.snapshot!, migrating: next, migration_progress: progress }
+      state = { ...state, snapshot } as ConnectionState
       for (const fn of subs) fn()
     })
 }
@@ -38,6 +40,14 @@ test("shows the line while migrating and does not block the page", () => {
   setup(true)
   expect(screen.getByText("Migrating tickets")).toBeTruthy()
   expect(screen.getByText("page body")).toBeTruthy()
+})
+
+test("names the project, its place and the step, and follows each new snapshot", () => {
+  const set = setup(true)
+  set(true, { project: "gx", place: 2, projects: 5, step: 3, steps: 12 })
+  expect(screen.getByText("Migrating tickets: gx (2 of 5 projects), step 3 of 12")).toBeTruthy()
+  set(true)
+  expect(screen.getByText("Migrating tickets")).toBeTruthy()
 })
 
 test("absent when not migrating", () => {

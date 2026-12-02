@@ -97,6 +97,25 @@ func TestRun_SkipsListedNamesAndRecordsTheRest(t *testing.T) {
 	}
 }
 
+func TestRun_ProgressCountsPendingStepsOnly(t *testing.T) {
+	path := filepath.Join(t.TempDir(), AppliedFile)
+	if err := os.WriteFile(path, []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var ran []string
+	var got [][2]int
+	_, _, err := appliedRegistry(&ran, false).Run(Env{
+		AppliedPath: path, SkipApplied: true,
+		Progress: func(step, total int) { got = append(got, [2]int{step, total}) },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := [][2]int{{1, 2}, {2, 2}}; !slices.Equal(got, want) {
+		t.Errorf("progress = %v, want %v", got, want)
+	}
+}
+
 func TestRun_NoListRunsEverythingThenRecords(t *testing.T) {
 	path := filepath.Join(t.TempDir(), AppliedFile)
 	var ran []string

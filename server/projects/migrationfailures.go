@@ -9,13 +9,13 @@ import (
 
 	"github.com/elentok/gx/migratefail"
 	"github.com/elentok/gx/server/index"
-	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets"
 )
 
 // Failures reads the saved failed migrations of the projects now in the ticket
 // store. The CLI writes the record, so each call reads the file.
-func (m *Migrator) Failures() []wire.MigrationFailure {
+func (m *Migrator) Failures() []migrationstate.MigrationFailure {
 	dirs, err := tickets.ProjectDirs(m.cfg().TicketStore)
 	if err != nil {
 		return nil
@@ -32,9 +32,9 @@ func (m *Migrator) Failures() []wire.MigrationFailure {
 		m.log.Warn("read migration failures", "err", err)
 		return nil
 	}
-	out := make([]wire.MigrationFailure, 0, len(recorded))
+	out := make([]migrationstate.MigrationFailure, 0, len(recorded))
 	for _, f := range recorded {
-		out = append(out, wire.MigrationFailure{Project: f.Project, Error: f.Error, RetryCommand: "gx tickets migrate '" + strings.ReplaceAll(dirOf[f.Project], "'", `'\''`) + "'"})
+		out = append(out, migrationstate.MigrationFailure{Project: f.Project, Error: f.Error, RetryCommand: "gx tickets migrate '" + strings.ReplaceAll(dirOf[f.Project], "'", `'\''`) + "'"})
 	}
 	return out
 }

@@ -66,7 +66,9 @@ test("169. Migrating state holds scheduling", async ({ start, page }) => {
 
   await test.step("the handshake and snapshot say migrating, and the page shows one plain line", async () => {
     expect(JSON.parse(await fixture.cli("server", "status", "--json")).migrating).toBe(true)
-    await expect(page.getByText("Migrating tickets", { exact: true })).toBeVisible()
+    await expect(
+      page.getByText(/^Migrating tickets: \S+ \(1 of \d+ projects\), step 1 of \d+$/),
+    ).toBeVisible()
   })
 
   await test.step("the server says migrating, and `gx server start` returns fast with exit 0", async () => {
@@ -102,7 +104,7 @@ test("169. Migrating state holds scheduling", async ({ start, page }) => {
 
   await test.step("when the hold ends the line goes, each step runs once and the ticket is claimed", async () => {
     await fixture.releaseMigration()
-    await expect(page.getByText("Migrating tickets", { exact: true })).toBeHidden({
+    await expect(page.getByText(/^Migrating tickets/)).toBeHidden({
       timeout: 30_000,
     })
     await migrated(fixture)

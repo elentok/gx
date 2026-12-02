@@ -1226,6 +1226,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **`migration.e2e.ts`:** **169. Migrating state holds scheduling**; **171. Writes wait for the migration**;
   - **173. Failed start and Migration block**;
   - **161. Server migrates on start.**
+  - 169's banner reads "Migrating tickets: <project> (1 of <m> projects), step 1 of <k>" while held.
 - **`dev-build.e2e.ts`** (scenario `dev-build`): **223. Dev build card** (the card's place and checkout path, 390 px,
   Build during a held restart check and after a failed one, a bad config, Dev mode on, no card on `no-checkout`);
   - **224. Dev build runs** (two pages follow one build through close, reload and a failing dry run; a second start

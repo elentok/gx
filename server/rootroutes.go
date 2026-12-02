@@ -95,6 +95,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 	snap.Instance = s.restarter.Instance()
 	snap.MigrationFailures = s.MigrationFailures()
 	snap.Migrating = s.migrator.Migrating()
+	snap.MigrationProgress = s.migrator.Progress()
 	snap.Budget = s.budget.Status(time.Now())
 	snap.ExtraUsage = s.budget.ExtraUsageOn()
 	snap.Disks = s.disks.Listed()

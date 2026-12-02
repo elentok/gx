@@ -3,6 +3,7 @@ package projects_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
 )
@@ -336,6 +338,52 @@ func TestMigrate_HandshakeAndSnapshotReportMigratingUntilTheRunEnds(t *testing.T
 	}
 	if snap, err = h.Client.Snapshot(ctx); err != nil || snap.Migrating {
 		t.Errorf("snapshot after the run: migrating=%v err=%v", snap.Migrating, err)
+	}
+}
+
+// Seam: the snapshot names the running project, its place and the step, the step
+// number grows, and the progress is gone after the run.
+func TestMigrate_SnapshotReportsProgress(t *testing.T) {
+	t.Parallel()
+	store := migrateStore(t, "proj")
+	// The harness adds the scratch project, so the run has two projects.
+	release := make(chan struct{})
+	done := make(chan struct{})
+	t.Cleanup(func() { close(done) })
+	reg := &migrations.Registry{}
+	for _, name := range []string{"one", "two"} {
+		reg.Register(migrations.Step{Name: name, Run: func(env migrations.Env) ([]tickets.MigrationChange, error) {
+			if filepath.Base(env.Root) == "proj" {
+				select {
+				case <-release:
+				case <-done:
+				}
+			}
+			return nil, nil
+		}})
+	}
+	h := servertest.StartWithStore(t, store, func(c *server.Config) { c.Migrations = reg })
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	progressAt := func(step int) {
+		t.Helper()
+		want := migrationstate.MigrationProgress{Project: "proj", Place: 1, Projects: 2, Step: step, Steps: 2}
+		servertest.WaitState(t, 5*time.Second, "the migration progress", func() (bool, string) {
+			snap, err := h.Client.Snapshot(ctx)
+			if err != nil || snap.MigrationProgress == nil {
+				return false, fmt.Sprintf("no progress, err=%v", err)
+			}
+			return *snap.MigrationProgress == want, fmt.Sprintf("%+v", *snap.MigrationProgress)
+		})
+	}
+	progressAt(1)
+	release <- struct{}{}
+	progressAt(2)
+	release <- struct{}{}
+	waitMigrations(t, h)
+	snap, err := h.Client.Snapshot(ctx)
+	if err != nil || snap.MigrationProgress != nil {
+		t.Errorf("progress after the run = %+v, %v; want none", snap.MigrationProgress, err)
 	}
 }
 

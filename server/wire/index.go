@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -61,14 +62,6 @@ type TicketInfo struct {
 	EpicMergeTarget string `json:"epic_merge_target,omitempty"`
 }
 
-// MigrationFailure is a saved failed migration as the live state reports it.
-type MigrationFailure struct {
-	Project string `json:"project"`
-	Error   string `json:"error"`
-	// RetryCommand is the shell command that migrates the project again.
-	RetryCommand string `json:"retry_command"`
-}
-
 // Snapshot is the /v1/snapshot payload: tickets sorted by address (so each
 // epic's fork tree reads top-down via Parent) and the sequence number of the
 // index state they were read at.
@@ -82,9 +75,12 @@ type Snapshot struct {
 	Instance string `json:"instance,omitempty"`
 	// MigrationFailures are the saved failed migrations; filled in by the
 	// handler, so a change to the record shows without a restart.
-	MigrationFailures []MigrationFailure `json:"migration_failures,omitempty"`
+	MigrationFailures []migrationstate.MigrationFailure `json:"migration_failures,omitempty"`
 	// Migrating is set until the start-up migration run ends; filled in by the handler.
 	Migrating bool `json:"migrating,omitempty"`
+	// MigrationProgress is nil between projects and before the first step is
+	// known; filled in by the handler.
+	MigrationProgress *migrationstate.MigrationProgress `json:"migration_progress,omitempty"`
 	// Budget is today's spend, filled in by the handler.
 	Budget BudgetStatus `json:"budget"`
 	// ExtraUsage is set while the account auto-purchases extra usage, so the

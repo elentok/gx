@@ -10,6 +10,8 @@ packages:
       export * from './followuplist';
       export * from './ticketwriting';
       export * from './statsdesigns';
+      export * from './migrationstate';
+      import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
       import type { StatsDesigns } from './statsdesigns';
@@ -45,6 +47,8 @@ packages:
       subagent.SessionSubagent: "SessionSubagent"
       ticketwriting.TicketWriting: "TicketWriting"
       statsdesigns.StatsDesigns: "StatsDesigns"
+      migrationstate.MigrationFailure: "MigrationFailure"
+      migrationstate.MigrationProgress: "MigrationProgress"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"
@@ -64,6 +68,11 @@ packages:
     output_path: "webui/src/generated/statsdesigns.ts"
     include_files:
       - statsdesigns.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/migrationstate"
+    output_path: "webui/src/generated/migrationstate.ts"
+    include_files:
+      - migrationstate.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/initiative"
     output_path: "webui/src/generated/initiative.ts"

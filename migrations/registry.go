@@ -47,6 +47,9 @@ type Env struct {
 	// Log receives lines a step wants a person to read but that are not
 	// changes (a refusal). Nil means no logging.
 	Log *slog.Logger
+	// Progress is called before each pending step with its number (from 1) and
+	// the count of pending steps. Nil means no one is watching.
+	Progress func(step, total int)
 }
 
 // StepFunc runs one step and returns the files it changed.
@@ -114,9 +117,10 @@ func (r *Registry) Run(env Env) (changes []tickets.MigrationChange, early bool, 
 			return nil, true, err
 		}
 	}
-	for _, s := range r.steps {
-		if slices.Contains(applied, s.Name) {
-			continue
+	pending := slices.DeleteFunc(slices.Clone(r.steps), func(s Step) bool { return slices.Contains(applied, s.Name) })
+	for i, s := range pending {
+		if env.Progress != nil {
+			env.Progress(i+1, len(pending))
 		}
 		got, err := s.Run(env)
 		if s.Append {

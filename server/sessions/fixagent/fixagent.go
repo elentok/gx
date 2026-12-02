@@ -16,6 +16,7 @@ import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketgit"
@@ -25,7 +26,7 @@ import (
 // Host is what the fix agent needs from the rest of the server.
 type Host interface {
 	FindTicket(address string) (queue.TicketRef, bool, error)
-	MigrationFailures() []wire.MigrationFailure
+	MigrationFailures() []migrationstate.MigrationFailure
 	// CreateSession creates the session; remoteControl, when set, is the
 	// --remote-control name it starts under.
 	CreateSession(req wire.CreateSessionRequest, remoteControl string) (wire.SessionResult, error)
@@ -133,7 +134,7 @@ func FixAgentPrompt(agentKind, addr string, t tickets.Ticket) string {
 }
 
 // fixProjectPrompt is the prompt of an agent fixing a project's failed migration.
-func fixProjectPrompt(agentKind string, f wire.MigrationFailure) string {
+func fixProjectPrompt(agentKind string, f migrationstate.MigrationFailure) string {
 	return harness.SkillCommand(agentKind, "gx-investigate", fmt.Sprintf(
 		"the migration of project %s failed with: %s\nAfter fixing it, run `%s` to retry.",
 		f.Project, f.Error, f.RetryCommand))
@@ -141,7 +142,7 @@ func fixProjectPrompt(agentKind string, f wire.MigrationFailure) string {
 
 // startProject starts the agent fixing a project's saved failed migration.
 func (fa *FixAgent) startProject(project string) (wire.FixAgentResult, error) {
-	var failure *wire.MigrationFailure
+	var failure *migrationstate.MigrationFailure
 	for _, f := range fa.host.MigrationFailures() {
 		if f.Project == project {
 			failure = &f
