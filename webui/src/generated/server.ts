@@ -4188,22 +4188,27 @@ export interface UsageLimitWindow extends LimitWindow {
   forecast?: LimitForecast;
 }
 /**
- * UsageLimits is the 5-hour and weekly window of one provider.
+ * UsageLimits is the 5-hour and weekly window of one provider. ReadAt (epoch
+ * seconds) is how old the numbers are, and Failed is set while the last reading
+ * failed. Both are absent when there is no window.
  */
 export interface UsageLimits {
   five_hour?: UsageLimitWindow;
   seven_day?: UsageLimitWindow;
+  read_at?: number /* int64 */;
+  failed?: boolean;
 }
 /**
  * UsageSummary is the one read the web menu fetches. The spend block is always
  * filled; the client picks the block to show by Mode. Codex is set only once
- * the history holds a Codex sample.
+ * the history holds a Codex sample. Reading is set while a reading runs.
  */
 export interface UsageSummary {
   mode: string;
   limits: UsageLimits;
   codex?: UsageLimits;
   spend: UsageSpend;
+  reading?: boolean;
 }
 /**
  * BudgetStatus is today's spend against the configured limits, in dollars. A

@@ -252,7 +252,13 @@ func (r *refresher) note(attempt, readAt int64, got Reading, l *Limits) {
 }
 
 func (l *Limits) readStatus() readStatus {
+	status, _ := l.readSnapshot()
+	return status
+}
+
+// readSnapshot is the status and whether a reading runs, taken together.
+func (l *Limits) readSnapshot() (readStatus, bool) {
 	l.refresher.mu.Lock()
 	defer l.refresher.mu.Unlock()
-	return l.refresher.status
+	return l.refresher.status, l.refresher.running != nil
 }

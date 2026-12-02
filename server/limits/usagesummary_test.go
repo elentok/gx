@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/server/limits"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 )
@@ -124,6 +125,78 @@ func TestUsageSummary_CodexRowsAreStaleByLatestReceivedAt(t *testing.T) {
 	}
 	if u.Limits.FiveHour != nil || u.Limits.SevenDay != nil {
 		t.Errorf("claude limits = %+v, want none", u.Limits)
+	}
+}
+
+// seedWindows stores one old window per limit of both providers, received at
+// the given times, and the read state, then restarts the server on them.
+func seedWindows(t *testing.T, h *servertest.Harness, fiveHourAt, weeklyAt int64, state limits.ReadState) {
+	t.Helper()
+	window := func(at int64) *wire.LimitWindow {
+		return &wire.LimitWindow{UsedPercentage: 40, ResetsAt: 4_000_000_000, ReceivedAt: at}
+	}
+	if err := limits.SeedState(h.StateDir, wire.LimitsReport{FiveHour: window(fiveHourAt), SevenDay: window(weeklyAt)}); err != nil {
+		t.Fatal(err)
+	}
+	samples := map[string][]wire.LimitSample{}
+	for id, at := range map[string]int64{wire.LimitIDCodex5h: fiveHourAt, wire.LimitIDCodexWeekly: weeklyAt} {
+		samples[id] = []wire.LimitSample{{LimitID: id, UsedPercentage: 40, ResetsAt: 4_000_000_000, ReceivedAt: at}}
+	}
+	if err := limits.SeedHistory(h.StateDir, samples); err != nil {
+		t.Fatal(err)
+	}
+	if err := limits.SeedReadState(h.StateDir, state); err != nil {
+		t.Fatal(err)
+	}
+	h.Restart(t)
+}
+
+func TestUsageSummary_ReadAtIsTheLastAccurateReading(t *testing.T) {
+	h := limitsHarness(t)
+	seedWindows(t, h, 1000, 2000, limits.ReadState{LastAttempt: 9000, ClaudeReadAt: 5000, CodexReadAt: 6000})
+
+	u := usageSummary(t, h)
+	if u.Limits.ReadAt != 5000 || u.Codex == nil || u.Codex.ReadAt != 6000 {
+		t.Errorf("read_at = claude %d, codex %+v, want 5000 and 6000", u.Limits.ReadAt, u.Codex)
+	}
+}
+
+func TestUsageSummary_ReadAtCarriesOverTheStoredWindow(t *testing.T) {
+	for name, at := range map[string]struct{ fiveHour, weekly int64 }{
+		"weekly is newest": {1000, 2000},
+		"5h is newest":     {2000, 1000},
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := limitsHarness(t)
+			seedWindows(t, h, at.fiveHour, at.weekly, limits.ReadState{})
+
+			u := usageSummary(t, h)
+			if u.Limits.ReadAt != 2000 || u.Codex == nil || u.Codex.ReadAt != 2000 {
+				t.Errorf("read_at = claude %d, codex %+v, want the newest received_at 2000", u.Limits.ReadAt, u.Codex)
+			}
+		})
+	}
+}
+
+func TestUsageSummary_NoWindowsHasNoReadState(t *testing.T) {
+	h := limitsHarness(t)
+	if err := limits.SeedReadState(h.StateDir, limits.ReadState{LastAttempt: 9000, ClaudeReadAt: 5000, CodexReadAt: 6000}); err != nil {
+		t.Fatal(err)
+	}
+	h.Restart(t)
+
+	u := usageSummary(t, h)
+	if u.Limits.ReadAt != 0 || u.Limits.Failed || u.Codex != nil {
+		t.Errorf("claude = %+v, codex = %+v, want no read state and no codex", u.Limits, u.Codex)
+	}
+}
+
+func TestUsageSummary_ReadingIsFalseAfterRestart(t *testing.T) {
+	h := limitsHarness(t)
+	seedWindows(t, h, 1000, 2000, limits.ReadState{LastAttempt: time.Now().Unix()})
+
+	if u := usageSummary(t, h); u.Reading {
+		t.Errorf("reading = true after a start that reads nothing: %+v", u)
 	}
 }
 

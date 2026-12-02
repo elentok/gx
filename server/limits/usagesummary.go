@@ -53,7 +53,26 @@ func (l *Limits) codexSummary(now time.Time) *wire.UsageLimits {
 	return &out
 }
 
+// setReadState says how old u's numbers are and whether the last reading failed.
+// readAt is the last accurate reading's time; before the first one, the newest
+// received-at of u's windows stands in. No window means no read state.
+func setReadState(u *wire.UsageLimits, readAt int64, failed bool) {
+	if u.FiveHour == nil && u.SevenDay == nil {
+		return
+	}
+	if readAt == 0 {
+		for _, w := range []*wire.UsageLimitWindow{u.FiveHour, u.SevenDay} {
+			if w != nil {
+				readAt = max(readAt, w.ReceivedAt)
+			}
+		}
+	}
+	u.ReadAt, u.Failed = readAt, failed
+}
+
 func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
+	// Before the windows, so read_at is never newer than the numbers.
+	status, reading := l.readSnapshot()
 	stored := l.store.read()
 	mode := wire.UsageModeSpending
 	if stored.FiveHour != nil || stored.SevenDay != nil {
@@ -67,11 +86,17 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 	if stored.SevenDay != nil {
 		claude.SevenDay = l.usageLimitWindow(*stored.SevenDay, wire.LimitIDClaudeWeekly, true, now)
 	}
+	setReadState(&claude, status.state.ClaudeReadAt, status.claudeFailed)
+	codex := l.codexSummary(now)
+	if codex != nil {
+		setReadState(codex, status.state.CodexReadAt, status.codexFailed)
+	}
 	sw := computeSpendWindows(l.spendNow(), l.spendDays())
 	wire.WriteJSON(w, wire.UsageSummary{
-		Mode:   mode,
-		Limits: claude,
-		Codex:  l.codexSummary(now),
+		Mode:    mode,
+		Limits:  claude,
+		Codex:   codex,
+		Reading: reading,
 		Spend: wire.UsageSpend{
 			Today:            sw.Today.Total,
 			SinceSunday:      sw.Week.Total,

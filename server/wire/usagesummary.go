@@ -32,20 +32,25 @@ type UsageLimitWindow struct {
 	Forecast    *LimitForecast `json:"forecast,omitempty"`
 }
 
-// UsageLimits is the 5-hour and weekly window of one provider.
+// UsageLimits is the 5-hour and weekly window of one provider. ReadAt (epoch
+// seconds) is how old the numbers are, and Failed is set while the last reading
+// failed. Both are absent when there is no window.
 type UsageLimits struct {
 	FiveHour *UsageLimitWindow `json:"five_hour,omitempty"`
 	SevenDay *UsageLimitWindow `json:"seven_day,omitempty"`
+	ReadAt   int64             `json:"read_at,omitempty"`
+	Failed   bool              `json:"failed,omitempty"`
 }
 
 // UsageSummary is the one read the web menu fetches. The spend block is always
 // filled; the client picks the block to show by Mode. Codex is set only once
-// the history holds a Codex sample.
+// the history holds a Codex sample. Reading is set while a reading runs.
 type UsageSummary struct {
-	Mode   string       `json:"mode"`
-	Limits UsageLimits  `json:"limits"`
-	Codex  *UsageLimits `json:"codex,omitempty"`
-	Spend  UsageSpend   `json:"spend"`
+	Mode    string       `json:"mode"`
+	Limits  UsageLimits  `json:"limits"`
+	Codex   *UsageLimits `json:"codex,omitempty"`
+	Spend   UsageSpend   `json:"spend"`
+	Reading bool         `json:"reading,omitempty"`
 }
 
 // BudgetStatus is today's spend against the configured limits, in dollars. A
