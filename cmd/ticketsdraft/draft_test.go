@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsdraft
 
 import (
 	"bytes"
@@ -80,25 +80,17 @@ func onlyTools(t *testing.T, fakeGopls bool, tools ...string) {
 	t.Setenv("PATH", dir)
 }
 
-func draftOut(t *testing.T, d Deps, plan, manifest string) (string, error) {
-	t.Helper()
-	var buf bytes.Buffer
-	d.Env.Stdout = &buf
-	err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest}, d)
-	return buf.String(), err
-}
-
 func draftSetup(t *testing.T, plan string) (d Deps, planPath, manifest string) {
 	t.Helper()
-	d, _, manifest = setupPublish(t)
+	d = setupProject(t)
 	draftFixture(t, d)
 	onlyTools(t, false, "rg", "git") // never a real gopls: it takes seconds per run
-	planPath = filepath.Join(filepath.Dir(manifest), "plan.yaml")
+	dir := t.TempDir()
+	planPath = filepath.Join(dir, "plan.yaml")
 	if err := os.WriteFile(planPath, []byte(plan), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	manifest = filepath.Join(filepath.Dir(manifest), "draft.yaml")
-	return d, planPath, manifest
+	return d, planPath, filepath.Join(dir, "draft.yaml")
 }
 
 // mustDraft runs the draft command and returns its output.
@@ -121,14 +113,14 @@ func runDraftCmd(t *testing.T, d Deps, plan, manifest string) {
 func TestTicketsDraft_WritesManifestAndBodies(t *testing.T) {
 	d, plan, manifest := draftSetup(t, draftPlan)
 	runDraftCmd(t, d, plan, manifest)
-	m := readManifestFile(t, manifest)
+	m := readFile(t, manifest)
 	for _, want := range []string{"slug: alpha\n", "slug: beta\n", "slug: gamma\n", "body: draft-body-beta.md", "- alpha"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("manifest lacks %q:\n%s", want, m)
 		}
 	}
 	for _, slug := range []string{"alpha", "beta", "gamma"} {
-		body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-"+slug+".md"))
+		body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-"+slug+".md"))
 		for _, want := range []string{"# " + strings.ToUpper(slug[:1]) + slug[1:] + " thing", "## Test seams", "## Where to look", "## Mock check", "Fixture scenario: demo", "cmd/" + slug + "_test.go", "run" + strings.ToUpper(slug[:1]) + slug[1:]} {
 			if !strings.Contains(body, want) {
 				t.Errorf("%s body lacks %q:\n%s", slug, want, body)
@@ -145,7 +137,7 @@ func TestTicketsDraft_RerunKeepsAgentTextAndDeletesRemovedSlug(t *testing.T) {
 	runDraftCmd(t, d, plan, manifest)
 	dir := filepath.Dir(manifest)
 	alpha := filepath.Join(dir, "draft-body-alpha.md")
-	edited := strings.Replace(readManifestFile(t, alpha), "<!-- TODO -->", "Build the alpha.", 1)
+	edited := strings.Replace(readFile(t, alpha), "<!-- TODO -->", "Build the alpha.", 1)
 	if err := os.WriteFile(alpha, []byte(edited), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -156,20 +148,20 @@ func TestTicketsDraft_RerunKeepsAgentTextAndDeletesRemovedSlug(t *testing.T) {
 	}
 	runDraftCmd(t, d, plan, manifest)
 
-	got := readManifestFile(t, alpha)
+	got := readFile(t, alpha)
 	if !strings.Contains(got, "Build the alpha.") || !strings.Contains(got, "runGamma") || strings.Count(got, "<!-- TODO -->") != 1 {
 		t.Errorf("alpha after re-run:\n%s", got)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "draft-body-gamma.md")); !os.IsNotExist(err) {
 		t.Errorf("gamma body file still exists: %v", err)
 	}
-	if m := readManifestFile(t, manifest); strings.Contains(m, "gamma") || strings.Count(m, "slug: alpha") != 1 {
+	if m := readFile(t, manifest); strings.Contains(m, "gamma") || strings.Count(m, "slug: alpha") != 1 {
 		t.Errorf("manifest after re-run:\n%s", m)
 	}
 }
 
 func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
-	d, _, dir, vplan, _ := verifyRepo(t, smallPlan)
+	d, dir, vplan := verifySetup(t)
 	draftFixture(t, d)
 	onlyTools(t, false, "rg", "git")
 	m := filepath.Join(dir, "both.yaml")
@@ -181,14 +173,14 @@ func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
 		t.Fatal(err)
 	}
 	runDraftCmd(t, d, dplan, m)
-	got := readManifestFile(t, m)
+	got := readFile(t, m)
 	for _, want := range []string{"slug: verify\n", "slug: alpha\n", "slug: gamma\n"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("manifest lacks %q:\n%s", want, got)
 		}
 	}
 	runDraftCmd(t, d, dplan, m)
-	if again := readManifestFile(t, m); strings.Count(again, "slug: verify\n") != 1 || strings.Count(again, "slug: alpha\n") != 1 {
+	if again := readFile(t, m); strings.Count(again, "slug: verify\n") != 1 || strings.Count(again, "slug: alpha\n") != 1 {
 		t.Errorf("re-run duplicated rows:\n%s", again)
 	}
 }
@@ -229,7 +221,7 @@ func TestTicketsDraft_GoodPlanStampsCallersFromGopls(t *testing.T) {
 	d, plan, manifest := draftSetup(t, draftPlan)
 	onlyTools(t, true, "rg", "git")
 	out := mustDraft(t, d, plan, manifest)
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md"))
 	if !strings.Contains(body, "callers (verified at ") || !strings.Contains(body, "cmd/sym.go:8") {
 		t.Errorf("body:\n%s", body)
 	}
@@ -242,7 +234,7 @@ func TestTicketsDraft_NoGoplsFallsBackToRg(t *testing.T) {
 	d, plan, manifest := draftSetup(t, draftPlan)
 	onlyTools(t, false, "rg", "git")
 	out := mustDraft(t, d, plan, manifest)
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md"))
 	if !strings.Contains(body, "callers (rg result, not verified: ") || strings.Contains(body, "verified at ") {
 		t.Errorf("body:\n%s", body)
 	}
@@ -294,7 +286,7 @@ func TestTicketsDraft_PrintsEnvironmentFacts(t *testing.T) {
 	d, plan, manifest := draftSetup(t, factsPlan)
 	factsFixture(t, d)
 	mustDraft(t, d, plan, manifest)
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
 	names := migrations.Default.Names()
 	for _, want := range []string{
 		fmt.Sprintf("highest migration number in use: %d (step %s)", len(names), names[len(names)-1]),
@@ -331,7 +323,7 @@ func TestTicketsDraft_VerifiedAtAfterDaemonDialError(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustDraft(t, d, plan, manifest)
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
 	if !strings.Contains(body, "callers (verified at ") {
 		t.Errorf("body:\n%s", body)
 	}
@@ -381,7 +373,7 @@ func TestTicketsDraft_GoplsFailureNotedOnceAndStopsGopls(t *testing.T) {
 	if strings.Index(out, "note:") > strings.Index(out, "draft took") {
 		t.Errorf("note must come before draft took:\n%s", out)
 	}
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-facts.md"))
 	if !strings.Contains(body, "rg result, not verified") {
 		t.Errorf("body:\n%s", body)
 	}
@@ -459,13 +451,13 @@ func TestTicketsDraft_FileEntries(t *testing.T) {
 	if !slices.Equal(misses, wantMisses) {
 		t.Errorf("misses:\n%s\nwant:\n%s", strings.Join(misses, "\n"), strings.Join(wantMisses, "\n"))
 	}
-	body := readManifestFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-files.md"))
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-files.md"))
 	for _, e := range entries {
 		if got := strings.Contains(body, "  - `"+e.entry+"`\n    - callers ("); got != e.callers {
 			t.Errorf("%s has callers = %v, want %v:\n%s", e.entry, got, e.callers, body)
 		}
 	}
-	if calls := readManifestFile(t, log); calls != "-remote=auto references cmd/sym.go:4:6\n" {
+	if calls := readFile(t, log); calls != "-remote=auto references cmd/sym.go:4:6\n" {
 		t.Errorf("gopls calls:\n%s", calls)
 	}
 }

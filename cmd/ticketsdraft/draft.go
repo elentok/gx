@@ -1,4 +1,7 @@
-package ticketsflow
+// Package ticketsdraft holds `gx tickets draft`, which writes a publish
+// manifest and body skeletons from a draft plan. Root hands it to tickets.New
+// as an extra command.
+package ticketsdraft
 
 import (
 	"fmt"
@@ -9,12 +12,18 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
-	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
-func newTicketsDraftCmd(d Deps) *cobra.Command {
+// Deps is the hooks of the draft verb.
+type Deps struct {
+	cmdbase.Env
+}
+
+// New returns `gx tickets draft`.
+func New(d Deps) *cobra.Command {
 	var planPath, manifestPath string
 	var noGopls bool
 	c := &cobra.Command{
@@ -64,15 +73,12 @@ func runDraft(o draftOptions, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	root, err := git.Toplevel(o.Cwd)
+	co, err := claimlint.CheckoutAt(o.Cwd)
 	if err != nil {
 		return err
 	}
-	commit, err := git.ShortHead(root)
-	if err != nil {
-		return err
-	}
-	finder := newCallerFinder(root, commit, o.Env, o.NoGopls)
+	root := co.Root
+	finder := newCallerFinder(root, co.Commit, o.Env, o.NoGopls)
 	misses, callers := draftMisses(&plan, root, finder)
 	for i := range plan.Tickets {
 		plan.Tickets[i].Callers = callers

@@ -4,6 +4,7 @@ import (
 	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/serverapi"
 	"github.com/elentok/gx/cmd/tickets"
+	"github.com/elentok/gx/cmd/ticketsdraft"
 	"github.com/elentok/gx/cmd/ticketsflow"
 	"github.com/elentok/gx/cmd/ticketsmigrate"
 	"github.com/elentok/gx/cmd/ticketsreview"
@@ -32,6 +33,7 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		serverapi.NewAskCmd(d.serverapiDeps()),
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
 		serverapi.NewBlockCmd(d.serverapiDeps()),
+		ticketsdraft.New(ticketsdraft.Deps{Env: d.Env}),
 	}
 	flow := ticketsflow.Commands(ticketsflow.Deps{
 		Env:         d.Env,

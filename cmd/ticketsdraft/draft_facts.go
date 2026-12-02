@@ -1,4 +1,4 @@
-package ticketsflow
+package ticketsdraft
 
 import (
 	"fmt"
