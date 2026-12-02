@@ -2,6 +2,7 @@ package promptflows_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -90,6 +91,28 @@ func TestDerivedActionable_PlainTurnAfterGrillingClears(t *testing.T) {
 	idleWith(ctx, t, h, evs, id, conv, path, plainTurn)
 	if got := settled(ctx, t, h, evs, id, conv); got.Reason != "" {
 		t.Errorf("actionable = %+v, want none", got)
+	}
+}
+
+func TestDerivedActionable_RoundWhileSubagentRuns(t *testing.T) {
+	t.Parallel()
+	h, ctx, evs, id, conv, path := designPromptSession(t)
+	writeAssistantMessage(t, path, grillTurn)
+	report(t, conv, agentfake.Control{State: "working"})
+	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionWorking })
+	report(t, conv, agentfake.Control{State: "background"})
+	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.Background && s.Actionable.Grilling })
+
+	list, err := h.Client.Reads.Epics(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list.Epics, func(r wire.EpicListRow) bool { return slices.Contains(r.Addresses, "proj:map") })
+	if i < 0 {
+		t.Fatalf("no row for proj:map in %+v", list.Epics)
+	}
+	if r := list.Epics[i]; r.Section != wire.SectionNeedsYou || r.Working {
+		t.Errorf("row = section %q working %v, want needs-you and not working", r.Section, r.Working)
 	}
 }
 

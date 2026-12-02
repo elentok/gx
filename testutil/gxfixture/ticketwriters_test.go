@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/apiclient"
+	"github.com/elentok/gx/server/wire"
 	wiretw "github.com/elentok/gx/server/wire/ticketwriting"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
 )
@@ -93,6 +94,27 @@ func TestTicketWriters_Question(t *testing.T) {
 	want := []string{`round 1 "Where should the per-ticket writing state live?": Keep it in the run folder | Store it beside the map (recommended b)`}
 	if !slices.Equal(open, want) {
 		t.Errorf("open questions =\n%s\nwant\n%s", strings.Join(open, "\n"), strings.Join(want, "\n"))
+	}
+
+	client := apiclient.New(r.Socket)
+	sessions, err := client.Sessions.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(sessions, func(s wire.SessionInfo) bool { return s.ID == r.Subagents.SessionID })
+	if i < 0 || !sessions[i].Actionable.Grilling {
+		t.Errorf("session %s has no Grilling actionable in %+v", r.Subagents.SessionID, sessions)
+	}
+	list, err := client.Reads.Epics(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	j := slices.IndexFunc(list.Epics, func(e wire.EpicListRow) bool { return slices.Contains(e.Addresses, "demo:design-epic") })
+	if j < 0 {
+		t.Fatalf("no row for demo:design-epic in %+v", list.Epics)
+	}
+	if row := list.Epics[j]; row.Section != wire.SectionNeedsYou || row.Working {
+		t.Errorf("row = section %q working %v, want needs-you and not working", row.Section, row.Working)
 	}
 }
 

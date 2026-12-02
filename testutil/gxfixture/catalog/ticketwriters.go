@@ -134,11 +134,9 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
 	}
-	session := spec.SessionSpec{Project: project, Prompt: agentfake.ChatSlowMarker, Link: ticketWritersAt, Key: shape}
-	if shape == "question" {
-		// An agent that asks has ended its turn; a busy one takes no answer.
-		session.Prompt = "write the tickets"
-	}
+	// An agent that asks has ended its turn; a busy one takes no answer.
+	session := spec.SessionSpec{Project: project, Prompt: agentfake.ChatSlowMarker, Link: ticketWritersAt, Key: shape,
+		FinishAfterSeed: shape == "question"}
 	sc := spec.Scenario{
 		Epics:       []epic{{Project: project, Name: "design-epic"}},
 		DesignSteps: map[string]string{ticketWritersAt: string(tickets.StepCreateTickets)},

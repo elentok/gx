@@ -319,10 +319,18 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 	if s.HostFilesSecond {
 		return f.seedHostFilesSecondChat(id, s.Harness)
 	}
-	if s.BgSeed != nil {
-		return f.seedBgProgress(id, s)
+	if s.BgSeed == nil {
+		return nil
 	}
-	return nil
+	if err := f.seedBgProgress(id, s); err != nil || !s.FinishAfterSeed {
+		return err
+	}
+	if err := sendControl(agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		return err
+	}
+	return f.waitFor(id, "an idle session waiting on a Grilling round", func(si wire.SessionInfo, _ wire.SessionChatResponse) bool {
+		return si.Status.State == wire.SessionIdle && si.Actionable.Grilling
+	})
 }
 
 // recordTranscript notes the Claude session's transcript path under its Key, and

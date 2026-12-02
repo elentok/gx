@@ -440,6 +440,10 @@ type SessionSpec struct {
 	// ThenPrompt is one more chat turn sent after the control, so a reply
 	// carries what the control changed.
 	ThenPrompt string
+	// FinishAfterSeed ends a ChatSlowMarker turn once BgSeed is in, and waits
+	// for the Grilling round the seeded lines close with. The server looks for a
+	// round only on a status change, so lines added after the turn go unread.
+	FinishAfterSeed bool
 	// Steps are "/" commands sent once the session is idle, in order.
 	Steps []CommandStep
 	// Images appends the saved-image messages of agentsImagesScenario to the chat.
