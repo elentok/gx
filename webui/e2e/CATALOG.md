@@ -1095,7 +1095,9 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (declares one reload, on the stats route, so the Web performance counts start from a real hard load; also: web
     performance counts rise after a click and a hidden page, the Web performance region sits after Launch, the Include
     dev toggle round trip, and the Hard loads and Route changes tabs with their cards);
-  - **57. Stats, Grilling section, phone.**
+  - **57. Stats, Grilling and Design sections, phone and wide.**
+    - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a
+      phone and two at 1440px, with no sideways scroll).
 - **`health.e2e.ts` 81. Tray popover (and 82. Tray offline).**
 - **`disk.e2e.ts`:** **76. Disk banner and Clean now (and 78. Clean now fails)**; **77. Disk hold.**
 - **`check-lock.e2e.ts`:**

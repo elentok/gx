@@ -210,20 +210,56 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   expect(overflow).toBeLessThanOrEqual(0)
 })
 
-// Kept as its own flow: the Grilling cards only exist in the grilling-stats scenario, not in 184's.
-test.describe("phone", () => {
-  test.use({ viewport: { width: 375, height: 812 } })
+const DESIGN_BOXES = [
+  "Speed and cost per ticket",
+  "Per step",
+  "Per writer",
+  "Process faults",
+  "Build quality",
+]
 
-  test("57.Stats, Grilling section, phone", async ({ page, start }) => {
-    await start("grilling-stats")
+// Which column and row each Design box sits in, so one assertion covers the whole grid.
+async function designGrid(page: Page) {
+  const region = page.getByRole("region", nav("Design"))
+  const boxes = await Promise.all(
+    DESIGN_BOXES.map(async (name) => (await region.getByRole("group", nav(name)).boundingBox())!),
+  )
+  const rank = (values: number[]) => {
+    const sorted = [...new Set(values)].sort((a, b) => a - b)
+    return values.map((v) => sorted.indexOf(v))
+  }
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  return {
+    columns: rank(boxes.map((b) => b.x)),
+    rows: rank(boxes.map((b) => b.y)),
+    sideways: sideways > 0,
+  }
+}
+
+// Kept as its own flow: the Grilling and Design sections only have values in design-stats, not in 184's.
+test.describe("phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } })
+
+  test("57. Stats, Grilling and Design sections, phone and wide", async ({ page, start }) => {
+    await start("design-stats")
     await page.evaluate(() => (location.hash = "#/stats?range=30"))
     const first = (await statCard(page, "Words read").boundingBox())!
     const second = (await statCard(page, "Questions asked").boundingBox())!
     expect(second.x).toBe(first.x)
     expect(second.y).toBeGreaterThan(first.y)
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    )
-    expect(overflow).toBeLessThanOrEqual(0)
+
+    const design = page.getByRole("region", nav("Design"))
+    for (const name of DESIGN_BOXES)
+      await expect(design.getByRole("group", nav(name))).toBeVisible()
+    await expect
+      .poll(() => designGrid(page))
+      .toEqual({ columns: [0, 0, 0, 0, 0], rows: [0, 1, 2, 3, 4], sideways: false })
+
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await expect
+      .poll(() => designGrid(page))
+      .toEqual({ columns: [0, 1, 0, 1, 0], rows: [0, 0, 1, 1, 2], sideways: false })
   })
 })
