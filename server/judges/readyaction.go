@@ -138,6 +138,32 @@ func readyMove(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	})
 }
 
+// archivedOriginal is the archived follow-up first filed at addr, if there is one.
+func archivedOriginal(j *Judges, addr tickets.Address) (tickets.Location, bool, error) {
+	dir, err := j.d.Projects.Dir(addr.Project)
+	if err != nil {
+		return tickets.Location{}, false, err
+	}
+	live, err := tickets.LoadResolved(addr.Project, dir)
+	if err != nil {
+		return tickets.Location{}, false, err
+	}
+	for _, e := range live {
+		if e.Name != tickets.ArchivedFollowUpsEpic {
+			continue
+		}
+		for _, t := range e.Tickets {
+			if tickets.IsOriginal(t, addr) && tickets.IsPromoted(t) {
+				return tickets.Location{
+					Addr:   tickets.Address{Project: addr.Project, Epic: e.Name, ID: t.Identifier},
+					Ticket: t, Epic: e,
+				}, true, nil
+			}
+		}
+	}
+	return tickets.Location{}, false, nil
+}
+
 // readyAct runs the shared steps of the two actions: locate the promoted
 // follow-up, remove it from the open Ready epic and let the action's finish
 // update the follow-up under the epic's lock. prepare returns the finish step.
@@ -155,6 +181,15 @@ func readyAct(j *Judges, req wire.QueueRequest,
 		return wire.QueueResult{}, err
 	}
 	loc, err := j.locate(addr)
+	if addr.Epic == tickets.FollowUpsEpic {
+		// The Ready epic names a follow-up by its original address, which the Ready ticket made from
+		// it holds too, and locate picks that live ticket.
+		if archived, ok, aerr := archivedOriginal(j, addr); aerr != nil {
+			return wire.QueueResult{}, aerr
+		} else if ok {
+			loc, err = archived, nil
+		}
+	}
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}

@@ -104,6 +104,22 @@ func TestReadyClose_EachReasonRewritesTheResolutionAndLeavesTheEpic(t *testing.T
 	}
 }
 
+// The Ready epic page names a follow-up by its original address, which the Ready ticket made from it
+// also holds.
+func TestReadyClose_TheOriginalAddressReachesTheArchivedFollowUp(t *testing.T) {
+	t.Parallel()
+	r, _, path := promoted(t, nil)
+
+	_, refused, message := readyClose(t, r, judged.String(), "obsolete", "", "")
+
+	if refused {
+		t.Fatalf("refused: %s", message)
+	}
+	if text := read(t, path); !strings.Contains(text, "- reason: obsolete") {
+		t.Errorf("archived follow-up = %s, want the reason obsolete", text)
+	}
+}
+
 func TestReadyClose_ADuplicateWithoutAKeepableTicketChangesNothing(t *testing.T) {
 	t.Parallel()
 	for name, kept := range map[string]string{

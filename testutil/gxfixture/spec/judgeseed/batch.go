@@ -37,7 +37,7 @@ func batchScenario() spec.Scenario {
 	ago := func(d time.Duration) string { return stamp(now.Add(-d)) }
 	sc := spec.Scenario{
 		Hold: true, Migrate: true,
-		Projects: []string{Demo}, OwnRepos: []string{Demo},
+		Projects: []string{Demo, Side}, OwnRepos: []string{Demo, Side},
 		EpicMeta: map[string]string{}, EpicBody: map[string]string{}, TicketLogs: map[string][]ticketlog.LogEvent{},
 		Judge: &judgeplay.Config{Text: &judgeplay.TextScripts{
 			RecordDir: spec.RootToken + "/" + RecordDirName, HookFile: spec.RootToken + "/" + HookFileName,
@@ -62,6 +62,11 @@ func batchScenario() spec.Scenario {
 		{Project: Demo, Name: Fixes, Tickets: []spec.Ticket{
 			{ID: "01", Slug: "unbuilt", Opts: servertest.TicketOpts{Title: "Quote names that hold a comma", OriginalAddress: Demo + ":" + followUps + "/1002", CreatedAt: ago(time.Hour)}},
 		}},
+		// Demo has a Backlog for Move; Side has none, so Move offers the default one.
+		{Project: Demo, Name: Backlog, Tickets: []spec.Ticket{
+			{ID: "01", Slug: "group-by-area", Opts: servertest.TicketOpts{Title: "Group exports by area", CreatedAt: ago(time.Hour)}},
+		}},
 	}
+	sc.EpicMeta[Demo+":"+Backlog] = "kind: backlog\n"
 	return sc
 }

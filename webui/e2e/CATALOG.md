@@ -562,6 +562,16 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     with no blocker, and after `queue remove` nothing joins 04; queueing the whole epic and filing a file-sharing
     follow-up gives the newer epic the blocker `ready-follow-ups` (state `waiting-on-epic`);
   - every Ready ticket validates and none is blocked by a ticket of another epic.
+- **237. Ready epic: Close and Move** (238 repeats it at 390px, where the buttons sit in the "More actions" menu)
+  - scenario `judge`, shape `batch` (projects `demo` with a Backlog and `side` with none), agents held; the older
+    epic is queued and a file-sharing follow-up makes `ready-follow-ups-2` wait; "Close" on it removes the blocker
+    from `gx server epics detail`;
+  - Close with Already fixed, Obsolete and Not worth it shows the reason in `gx tickets show <follow-up>` and drops
+    the emptied ticket; Duplicate stays disabled until a kept ticket is picked;
+  - "Move to a backlog" with a note puts the note on the original follow-up; in `side` it offers the default
+    Backlog, and the emptied epic leaves with its review ticket;
+  - Close on a split follow-up (`parts=2`) empties both tickets; the queued epic has no buttons;
+  - a repeat (`close duplicate unbuilt`) adds "Seen again in <follow-up>" to `demo:fixes/01` and files nothing new.
 
 ### `initiatives.e2e.ts`
 

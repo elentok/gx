@@ -1,5 +1,6 @@
-import { expect, test } from "./fixture"
+import { expect, landed, test } from "./fixture"
 import type { Fixture } from "./fixture"
+import type { Locator, Page } from "@playwright/test"
 import { readFile } from "node:fs/promises"
 import { file } from "./judgeHelpers"
 
@@ -8,14 +9,27 @@ import { file } from "./judgeHelpers"
 
 // The seeded median of claude's judged tickets in shape `batch` (`judge_ratios`).
 const claudeMedian = 2
-const readyAddr = /demo:ready-follow-ups(?:-2)?\/\d+/g
+const readyAddr = /(?:demo|side):ready-follow-ups(?:-2)?\/\d+/g
 
 /** Files a ready follow-up and returns its address and the Ready ticket it landed in. */
-const place = async (fixture: Fixture, tag: string, files: string) => {
-  const followUp = await file(fixture, "demo", tag, `ready files=${files} estimate=2000`)
+const place = async (
+  fixture: Fixture,
+  tag: string,
+  files: string,
+  opts: { project?: string; extra?: string } = {},
+) => {
+  const project = opts.project ?? "demo"
+  const followUp = await file(
+    fixture,
+    project,
+    tag,
+    `ready files=${files} estimate=2000${opts.extra ?? ""}`,
+  )
   const found = async () => {
     for (const epic of ["ready-follow-ups", "ready-follow-ups-2"]) {
-      const brief = await fixture.cli("tickets", "show", `demo:${epic}`, "--brief").catch(() => "")
+      const brief = await fixture
+        .cli("tickets", "show", `${project}:${epic}`, "--brief")
+        .catch(() => "")
       for (const m of brief.matchAll(readyAddr)) {
         const shown = await fixture.cli("tickets", "show", m[0]).catch(() => "")
         if (shown.includes(`From ${followUp}`)) return m[0]
@@ -24,6 +38,10 @@ const place = async (fixture: Fixture, tag: string, files: string) => {
     return ""
   }
   await expect.poll(found, { timeout: 30_000 }).not.toBe("")
+  // The ticket is published before its follow-up is closed as promoted, and Close needs that.
+  await expect
+    .poll(() => fixture.cli("tickets", "show", followUp), { timeout: 30_000 })
+    .toContain("promoted")
   return { followUp, ticket: await found() }
 }
 
@@ -121,4 +139,155 @@ test("236. Ready epic: batching and waiting", async ({ start }) => {
       expect(blockedBy?.[1] ?? "").not.toContain(":")
     }
   }
+})
+
+/** The follow-up's line on the epic page. */
+const line = (page: Page, followUp: string) => page.locator(`li[data-follow-up="${followUp}"]`)
+
+/** Presses Close or Move to a backlog on a follow-up's line; a phone has them in a menu. */
+const act = async (page: Page, followUp: string, action: "Close" | "Move to a backlog") => {
+  const li = line(page, followUp)
+  if (page.viewportSize()!.width < 600) {
+    await li.getByRole("button", { name: "More actions" }).click()
+    await page.getByRole("menuitem", { name: action, exact: true }).click()
+  } else {
+    await li.getByRole("button", { name: action, exact: true }).click()
+  }
+}
+
+const closeWith = async (page: Page, followUp: string, reason: string, note = "") => {
+  await act(page, followUp, "Close")
+  const dialog = page.getByRole("dialog", { name: "Close follow-up" })
+  await dialog.getByRole("radio", { name: reason }).click()
+  if (note) await dialog.getByPlaceholder("Note (optional)").fill(note)
+  return dialog
+}
+
+const sendClose = async (dialog: Locator) => {
+  await dialog.getByRole("button", { name: "Close follow-up" }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
+const moveTo = async (page: Page, followUp: string, note: string) => {
+  await act(page, followUp, "Move to a backlog")
+  const dialog = page.getByRole("dialog", { name: "Move to a backlog" })
+  await expect(dialog.getByRole("radio")).toHaveCount(1)
+  await dialog.getByPlaceholder("Note (optional)").fill(note)
+  await dialog.getByRole("button", { name: "Move", exact: true }).click()
+  await expect(dialog).toHaveCount(0)
+}
+
+const epicPage = async (page: Page, epic: string) => {
+  await page.evaluate((h) => (window.location.hash = h), `#/e/${epic}`)
+  await landed(page, new RegExp(`/e/${epic}$`), epic.split(":")[1])
+}
+
+/** The tickets of an epic that hold a `From <followUp>` section. */
+const holding = async (fixture: Fixture, epic: string, followUp: string) => {
+  const found: string[] = []
+  for (const m of (await brief(fixture, epic).catch(() => "")).matchAll(readyAddr)) {
+    const shown = await fixture.cli("tickets", "show", m[0]).catch(() => "")
+    if (shown.includes(`From ${followUp}`)) found.push(m[0])
+  }
+  return found
+}
+
+/** Close and Move on one layout: the desktop buttons and the phone menu share every step. */
+const closeAndMove = async (page: Page, fixture: Fixture) => {
+  const set = (...args: string[]) => fixture.cli("server", "queue", ...args)
+  const shown = (address: string) => () => fixture.cli("tickets", "show", address)
+
+  // The older epic is queued, so a follow-up that shares its file makes the newer epic wait.
+  const older = await place(fixture, "older", "src/a.go")
+  await set("add", "demo:ready-follow-ups")
+  const waits = await place(fixture, "waits", "src/a.go")
+  expect(waits.ticket).toBe("demo:ready-follow-ups-2/02")
+  await expect.poll(() => blockerNames(fixture, "ready-follow-ups-2")).toEqual(["ready-follow-ups"])
+  const others = await Promise.all(
+    ["fixed", "obsolete", "worthless", "dup", "moved", "split"].map((tag, i) =>
+      place(fixture, tag, `dir${i}/x.go`, tag === "split" ? { extra: " parts=2" } : {}),
+    ),
+  )
+  const [fixed, obsolete, worthless, dup, moved, split] = others
+
+  // Closing the follow-up that made the epic wait removes the blocker.
+  await epicPage(page, "demo:ready-follow-ups-2")
+  await sendClose(await closeWith(page, waits.followUp, "Already fixed", "done elsewhere"))
+  await expect(line(page, waits.followUp)).toHaveCount(0)
+  await expect.poll(() => blockerNames(fixture, "ready-follow-ups-2")).toEqual([])
+  await expect.poll(shown(waits.followUp)).toContain("fixed")
+  expect(await holding(fixture, "ready-follow-ups-2", waits.followUp)).toEqual([])
+
+  // Each reason lands on the original follow-up, and an emptied ticket leaves the epic.
+  await sendClose(await closeWith(page, obsolete.followUp, "Obsolete"))
+  await expect.poll(shown(obsolete.followUp)).toContain("obsolete")
+  await sendClose(await closeWith(page, worthless.followUp, "Not worth it"))
+  await expect.poll(shown(worthless.followUp)).toContain("not-worth-it")
+  for (const f of [obsolete, worthless])
+    expect(await holding(fixture, "ready-follow-ups-2", f.followUp)).toEqual([])
+
+  // Duplicate cannot be sent until a kept ticket is picked.
+  const dialog = await closeWith(page, dup.followUp, "Duplicate")
+  await expect(dialog.getByRole("button", { name: "Close follow-up" })).toBeDisabled()
+  await dialog.getByRole("searchbox", { name: "Search tickets" }).fill("Quote names")
+  await dialog.getByTestId("kept-picker").getByRole("button").first().click()
+  await sendClose(dialog)
+  await expect.poll(shown(dup.followUp)).toContain("demo:fixes/01")
+
+  // Move with a note creates an open grilling ticket in the Backlog.
+  await moveTo(page, moved.followUp, "decide the export shape")
+  await expect.poll(shown(moved.followUp)).toContain("decide the export shape")
+  await expect(line(page, moved.followUp)).toHaveCount(0)
+
+  // A split follow-up closes in all its unbuilt tickets.
+  expect((await holding(fixture, "ready-follow-ups-2", split.followUp)).length).toBe(2)
+  await sendClose(await closeWith(page, split.followUp, "Not worth it"))
+  await expect.poll(() => holding(fixture, "ready-follow-ups-2", split.followUp)).toEqual([])
+
+  // Fixed stays: its line still shows, so the epic is not empty.
+  await expect(line(page, fixed.followUp)).toBeVisible()
+
+  // A project with no Backlog offers the default one, and the emptied epic leaves with its review ticket.
+  const side = await place(fixture, "side", "src/s.go", { project: "side" })
+  await epicPage(page, "side:ready-follow-ups")
+  await moveTo(page, side.followUp, "later")
+  await expect(page).toHaveURL(/\/epics$/)
+  await expect
+    .poll(() =>
+      fixture.cli("tickets", "show", "side:ready-follow-ups", "--brief").then(
+        () => "there",
+        () => "gone",
+      ),
+    )
+    .toBe("gone")
+  await expect.poll(shown(side.followUp)).toContain("later")
+
+  // A queued epic has no buttons.
+  await epicPage(page, "demo:ready-follow-ups")
+  await expect(line(page, older.followUp)).toBeVisible()
+  await expect(line(page, older.followUp).getByRole("button")).toHaveCount(0)
+
+  // A repeat of an unbuilt problem adds a note to its ticket and files no new follow-up.
+  const again = await file(fixture, "demo", "again", "close duplicate unbuilt")
+  await expect.poll(shown("demo:fixes/01")).toContain(`Seen again in ${again}`)
+  await expect.poll(shown(again)).toContain("duplicate")
+}
+
+test("237. Ready epic: Close and Move", async ({ page, start }) => {
+  const fixture = await start("judge", {
+    shape: "batch",
+    hold: true,
+    config: { "execution-queue.max-judges": "8" },
+  })
+  await closeAndMove(page, fixture)
+})
+
+test("238. Ready epic: Close and Move on a phone", async ({ page, start }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const fixture = await start("judge", {
+    shape: "batch",
+    hold: true,
+    config: { "execution-queue.max-judges": "8" },
+  })
+  await closeAndMove(page, fixture)
 })

@@ -169,7 +169,11 @@ import (
 //
 // Ready epic flow (+1, "batching and waiting"): batches, size limits, the queue and an epic's wait come from the
 // fake judge, the server's settings and queue, and the CLI together; tickets/readybatch tests the rule alone.
-const maxFlows = 194
+//
+// Ready epic flow (+2, "Close and Move" at 1280px and on a phone): the buttons, the phone menu, the dialogs,
+// the server's rewrite of tickets and blockers, and the repeat sighting cross the browser, the server, the CLI
+// and the fake judge; the phone menu is a different layout and needs its own run.
+const maxFlows = 196
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
