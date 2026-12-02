@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -134,6 +135,8 @@ const stateFileName = "claude-login.json"
 type saved struct {
 	Status
 	counters
+	// Seen are the keys of the agent errors already acted on, oldest first.
+	Seen []string `json:"seen,omitempty"`
 }
 
 // counters are the ones claudeauth.Snapshot documents.
@@ -176,9 +179,13 @@ type Login struct {
 	// published is the last encoded Block, guarded by probing.
 	published []byte
 
+	// saving orders the writes of the state file.
+	saving sync.Mutex
+
 	mu       sync.Mutex
 	status   Status
 	counts   counters
+	seen     []string
 	changed  chan struct{} // closed and replaced when the snapshot changes
 	inflight *pass         // nil when no check runs
 	last     time.Time     // end of the last check, on clock
@@ -227,10 +234,17 @@ func (l *Login) load() {
 		l.log.Warn("reading the saved Claude login state failed", "err", err)
 		return
 	}
-	l.status, l.counts = s.Status, s.counters
+	l.status, l.counts, l.seen = s.Status, s.counters, s.Seen
 }
 
-func (l *Login) save(s saved) {
+// save writes the current state. It reads it under saving, so of two writers
+// the later write holds the later state.
+func (l *Login) save() {
+	l.saving.Lock()
+	defer l.saving.Unlock()
+	l.mu.Lock()
+	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen)}
+	l.mu.Unlock()
 	data, err := json.Marshal(s)
 	if err == nil {
 		err = fsutil.WriteFilePrivateAtomic(l.path, data)
@@ -485,13 +499,12 @@ func (l *Login) apply(next Status, stop, succeeded bool) {
 	if next.State.Blocking() && next.State != prev.State {
 		l.counts.Blocks++
 	}
-	file := saved{Status: next, counters: l.counts}
 	dirty := !prev.equal(next) || counted != l.counts
 	l.mu.Unlock()
 	if !dirty {
 		return
 	}
-	l.save(file)
+	l.save()
 	// Closed after the save, so what a waiter sees survives a restart.
 	l.mu.Lock()
 	if l.snapshot() != before {
