@@ -44,8 +44,8 @@ var noUpgradeList = map[string]string{
 func TestNotificationGuard_EveryCatalogIDIsInRegistryMigrationSnapshotAndRouter(t *testing.T) {
 	t.Parallel()
 	ids := notifykind.IDs()
-	if len(ids) != 16 {
-		t.Fatalf("catalog has %d ids, want 16", len(ids))
+	if len(ids) != 17 {
+		t.Fatalf("catalog has %d ids, want 17", len(ids))
 	}
 	channels := notifykind.Channels()
 	reg := registry.Default()

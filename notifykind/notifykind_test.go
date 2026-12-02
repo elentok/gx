@@ -6,10 +6,10 @@ import (
 	"testing"
 )
 
-func TestCatalog_SixteenUniqueLowercaseIDs(t *testing.T) {
+func TestCatalog_SeventeenUniqueLowercaseIDs(t *testing.T) {
 	all := All()
-	if len(all) != 16 {
-		t.Fatalf("catalog has %d rows, want 16", len(all))
+	if len(all) != 17 {
+		t.Fatalf("catalog has %d rows, want 17", len(all))
 	}
 	seen := map[string]bool{}
 	for _, k := range all {
@@ -36,8 +36,8 @@ func TestCatalog_OnlyLongTicketIsUncheckedByDefault(t *testing.T) {
 	if !slices.Equal(unchecked, []string{LongTicket}) {
 		t.Errorf("unchecked by default = %v, want [long-ticket]", unchecked)
 	}
-	if got := len(DefaultIDs()); got != 15 {
-		t.Errorf("DefaultIDs has %d ids, want 15", got)
+	if got := len(DefaultIDs()); got != 16 {
+		t.Errorf("DefaultIDs has %d ids, want 16", got)
 	}
 }
 

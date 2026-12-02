@@ -1,4 +1,4 @@
-// Package notifykind is the catalog of notification kinds: the 16 rows a
+// Package notifykind is the catalog of notification kinds: the 17 rows a
 // person checks per channel. It imports only the standard library so config,
 // the registry, the router and the server can all read it.
 //
@@ -34,6 +34,7 @@ const (
 	BudgetAndUsage            = "budget-and-usage"
 	Disk                      = "disk"
 	ProjectAndTrunk           = "project-and-trunk"
+	ClaudeLogin               = "claude-login"
 	ServerStarted             = "server-started"
 	CLIMessage                = "cli-message"
 )
@@ -56,6 +57,7 @@ var catalog = []Kind{
 	{BudgetAndUsage, "Budget and usage", "Soft and hard limit, extra usage and the daily summary", true},
 	{Disk, "Disk", "Low disk space, resume and clean", true},
 	{ProjectAndTrunk, "Project and trunk problems", "Trunk missing or found, project unavailable", true},
+	{ClaudeLogin, "Claude login", "Logout, locked keychain, expiry warnings and restore", true},
 	{ServerStarted, "Server started", "The gx server started", true},
 	{CLIMessage, "CLI message", "A message sent with gx notify", true},
 }

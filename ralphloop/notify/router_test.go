@@ -115,6 +115,7 @@ func catalogCalls(t *testing.T) map[string]func(*ServerChat) {
 		notifykind.BudgetAndUsage:  notice("budget-soft-limit"),
 		notifykind.Disk:            notice("disk-warn"),
 		notifykind.ProjectAndTrunk: notice("trunk-missing"),
+		notifykind.ClaudeLogin:     notice("claude-logged-out"),
 		notifykind.ServerStarted:   notice("server-started"),
 		notifykind.CLIMessage:      func(c *ServerChat) { c.NotifyOutcomes("hi") },
 	}
@@ -143,6 +144,19 @@ func TestRouter_EveryCatalogKindReachesBothChatsOnlyWhenChecked(t *testing.T) {
 			}
 			if got := r.state(); got != "" {
 				t.Errorf("an unchecked kind wrote the state file:\n%s", got)
+			}
+		})
+	}
+}
+
+func TestRouter_EveryClaudeLoginNoticeStopsWhenTheKindIsUnchecked(t *testing.T) {
+	for _, kind := range []string{"claude-logged-out", "claude-keychain-locked", "claude-login-ending", "claude-login-restored"} {
+		t.Run(kind, func(t *testing.T) {
+			r := newRouterRig(t)
+			r.policy.set(r.policy.unchecked, notifykind.ClaudeLogin, true)
+			notice(kind)(r.chat)
+			if slack, tg := r.sends(); slack != 0 || tg != 0 {
+				t.Errorf("slack=%d telegram=%d, want nothing", slack, tg)
 			}
 		})
 	}

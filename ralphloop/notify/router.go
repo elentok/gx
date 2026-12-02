@@ -126,6 +126,8 @@ func noticeCatalogID(kind string) string {
 		return notifykind.Disk
 	case "trunk-missing", "trunk-found", "project-unavailable":
 		return notifykind.ProjectAndTrunk
+	case "claude-logged-out", "claude-keychain-locked", "claude-login-ending", "claude-login-restored":
+		return notifykind.ClaudeLogin
 	case "server-started":
 		return notifykind.ServerStarted
 	case NoticeJudgeQuestion:

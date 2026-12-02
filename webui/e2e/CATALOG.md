@@ -1204,7 +1204,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     its group's chip by one; one declared reload shows them; a refused save keeps the draft with "Not saved:"; Reset
     removes the key; the judge limit and the two Fix batch limits show 2, 4 and 77000 and save to config.json;
     the Desktop section holds OS banners and Sounds; at 900 px the Notifications section shows five
-    channel switches and 16 kind rows, a chip click writes and restores that channel's list in config.json, turning
+    channel switches and 17 kind rows, a chip click writes and restores that channel's list in config.json, turning
     Telegram off keeps its token and chat id and dims its chips, and a bad kind typed in the search results is refused
     with "Not saved:"; the Push section's "Server-wide Push" switch off keeps the contact email, dims the Push group and
     the Push chips (still editable) and shows the strip's Push switch off, and on again restores it; on a phone the kind

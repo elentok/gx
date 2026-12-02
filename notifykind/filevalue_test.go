@@ -14,9 +14,9 @@ func TestChecked(t *testing.T) {
 		raw          string
 		ids, unknown []string
 	}{
-		"list keeps its order":     {`["disk","session-alert"]`, []string{Disk, SessionAlert}, nil},
-		"empty list":               {`[]`, []string{}, nil},
-		"list with a newer kind":   {`["disk","from-the-future"]`, []string{Disk}, []string{"from-the-future"}},
+		"list keeps its order":     {`["disk","session-alert"]`, []string{Disk, SessionAlert, ClaudeLogin}, nil},
+		"empty list":               {`[]`, []string{ClaudeLogin}, nil},
+		"list with a newer kind":   {`["disk","from-the-future"]`, []string{Disk, ClaudeLogin}, []string{"from-the-future"}},
 		"null":                     {`null`, nil, nil},
 		"missing kinds default":    {`{"disk":false}`, defaultsBut(Disk), nil},
 		"object with a newer kind": {`{"disk":false,"from-the-future":true}`, defaultsBut(Disk), []string{"from-the-future"}},

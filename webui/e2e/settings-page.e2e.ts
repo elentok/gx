@@ -169,7 +169,7 @@ test("200. Settings page, global journey", async ({ page, start }) => {
   await go(page, globalHash("notifications"), "Notifications")
   const strip = page.locator('[data-mock-part="channel-switches"]')
   await expect(strip.getByRole("switch")).toHaveCount(5)
-  await expect(page.locator('[data-testid^="kind-row-"]')).toHaveCount(16)
+  await expect(page.locator('[data-testid^="kind-row-"]')).toHaveCount(17)
   // One chip changes one cell: every kind of that channel is written, then written back.
   const slackKinds = async () =>
     (await fixture.globalConfig())["notification-channels"]?.slack?.kinds
