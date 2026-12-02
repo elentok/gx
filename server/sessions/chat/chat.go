@@ -10,7 +10,6 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
-	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -106,10 +105,10 @@ type Chat struct {
 
 	// chats caches parsed session chats by transcript file.
 	chats Cache
-	// claudeChats follows the Claude transcripts of chats, by images folder: a
-	// follower saves the images it meets into its own folder.
-	claudeMu    sync.Mutex
-	claudeChats map[string]*transcript.Follower[transcript.ClaudeChat]
+	// followers follow the transcripts of chats, by images folder: a follower
+	// saves the images it meets into its own folder.
+	followersMu sync.Mutex
+	followers   map[string]chatFollowers
 	// transcripts caches where each conversation's transcript is.
 	transcripts filecache.TranscriptPaths
 	// authFailures caches whether each transcript ends in an auth error.
@@ -164,23 +163,36 @@ func New(d Deps) *Chat {
 // the session's state dir.
 func (c *Chat) ReadSnapshot(path string, kind agentrunner.Kind, ref FlowRef, sessionDir string) (Snapshot, error) {
 	final := c.src.StepFinal(ref)
-	var claude *transcript.Follower[transcript.ClaudeChat]
-	if kind != harness.Codex {
-		claude = c.claudeFollower(filepath.Join(sessionDir, ImagesDir))
-	}
-	return c.chats.Read(path, kind, final, Loader(kind, ref, sessionDir, final, claude))
+	followers := c.followersFor(filepath.Join(sessionDir, ImagesDir))
+	return c.chats.Read(path, kind, final, Loader(kind, ref, final, followers))
 }
 
-func (c *Chat) claudeFollower(imagesDir string) *transcript.Follower[transcript.ClaudeChat] {
-	c.claudeMu.Lock()
-	defer c.claudeMu.Unlock()
-	if c.claudeChats == nil {
-		c.claudeChats = map[string]*transcript.Follower[transcript.ClaudeChat]{}
+// chatFollowers are the chat followers of one images folder, one per
+// transcript format.
+type chatFollowers struct {
+	claude *transcript.Follower[transcript.ClaudeChat]
+	codex  *transcript.Follower[codexsession.FollowedChat]
+}
+
+func newFollowers(imagesDir string, onLine func()) chatFollowers {
+	return chatFollowers{
+		claude: transcript.NewClaudeChatFollower(imagesDir, onLine),
+		codex:  codexsession.NewChatFollower(imagesDir, hasExecShape, onLine),
 	}
-	if c.claudeChats[imagesDir] == nil {
-		c.claudeChats[imagesDir] = transcript.NewClaudeChatFollower(imagesDir, c.reads.chatLine)
+}
+
+func (c *Chat) followersFor(imagesDir string) chatFollowers {
+	c.followersMu.Lock()
+	defer c.followersMu.Unlock()
+	if c.followers == nil {
+		c.followers = map[string]chatFollowers{}
 	}
-	return c.claudeChats[imagesDir]
+	f, ok := c.followers[imagesDir]
+	if !ok {
+		f = newFollowers(imagesDir, c.reads.chatLine)
+		c.followers[imagesDir] = f
+	}
+	return f
 }
 
 func refuse(reason, msg string) wire.SessionResult {

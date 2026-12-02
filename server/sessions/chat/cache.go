@@ -2,13 +2,11 @@ package chat
 
 import (
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/chatreader"
-	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/grillround"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
@@ -97,14 +95,12 @@ func (c *Cache) entry(path string) *cacheEntry {
 const ImagesDir = "images"
 
 // Loader returns the load func for a session running ref's flow; final is
-// whether the flow is at a step with no Continue. sessionDir is the
-// session's state dir, whose images folder the chat's saved images sit in.
-// claude follows a Claude transcript with that images folder; a Codex load
-// does not use it.
-func Loader(kind agentrunner.Kind, ref FlowRef, sessionDir string, final bool, claude *transcript.Follower[transcript.ClaudeChat]) func(string) (Snapshot, error) {
+// whether the flow is at a step with no Continue. followers are those of the
+// session's images folder.
+func Loader(kind agentrunner.Kind, ref FlowRef, final bool, followers chatFollowers) func(string) (Snapshot, error) {
 	return func(path string) (Snapshot, error) {
 		if kind != harness.Codex {
-			followed, err := claude.Read(path)
+			followed, err := followers.claude.Read(path)
 			if err != nil {
 				return Snapshot{}, err
 			}
@@ -112,16 +108,14 @@ func Loader(kind agentrunner.Kind, ref FlowRef, sessionDir string, final bool, c
 			snap.Records, snap.InFlight = followed.Records, followed.InFlight
 			return snap, nil
 		}
-		read, _, err := chatreader.ReadFile(kind, path, filepath.Join(sessionDir, ImagesDir))
-		if err != nil {
+		followed, err := followers.codex.Read(path)
+		if os.IsNotExist(err) {
+			followed.InFlight = []transcript.InFlightTool{}
+		} else if err != nil {
 			return Snapshot{}, err
 		}
-		snap := SnapshotOf(read, kind, ref, final)
-		rollout, err := codexsession.ReadRollout(path, hasExecShape(read.CodexVersion))
-		if err != nil {
-			return Snapshot{}, err
-		}
-		snap.InFlight, snap.Records = rollout.InFlight, rollout.Records
+		snap := SnapshotOf(chatreader.Result{Messages: followed.Messages, Unreadable: followed.Unreadable(), CodexVersion: followed.Version}, kind, ref, final)
+		snap.Records, snap.InFlight = followed.Records, followed.InFlight
 		return snap, nil
 	}
 }

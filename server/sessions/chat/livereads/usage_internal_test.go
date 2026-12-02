@@ -50,9 +50,7 @@ func TestConversationUsageCodexCategories(t *testing.T) {
 		t.Fatal(err)
 	}
 	data := `{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":100,"cached_input_tokens":60,"cache_write_input_tokens":10},"total_token_usage":{"input_tokens":300,"cached_input_tokens":200,"cache_write_input_tokens":20,"output_tokens":50,"reasoning_output_tokens":30,"total_tokens":350},"model_context_window":475000}}}`
-	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
-		t.Fatal(err)
-	}
+	writeLines(t, path, data)
 	r := newReads(src, chat.Config{})
 	got := r.ConversationUsage(chat.Meta{ID: "s1", Harness: "codex", ConversationID: testConv})
 	if got == nil {
@@ -66,6 +64,28 @@ func TestConversationUsageCodexCategories(t *testing.T) {
 	}
 	if got.MainTokens != nil || got.SubagentTokens != nil || got.EstimatedCost != nil {
 		t.Fatalf("invented accounting: %+v", got)
+	}
+}
+
+func codexCountLine(input, total int) string {
+	return fmt.Sprintf(`{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":%d},"total_token_usage":{"total_tokens":%d}}}}`, input, total)
+}
+
+func TestConversationUsageCodexParsesOnlyAppendedLines(t *testing.T) {
+	t.Parallel()
+	src := fakeSource{codexHome: t.TempDir()}
+	path := filepath.Join(src.codexHome, "sessions", "rollout-"+testConv+".jsonl")
+	writeLines(t, path, codexCountLine(100, 150))
+	r := newReads(src, chat.Config{})
+	m := chat.Meta{ID: "s1", Harness: "codex", ConversationID: testConv}
+	if got := r.ConversationUsage(m); got == nil || got.FirstContext != 100 || got.TotalTokens != 150 {
+		t.Fatalf("usage = %+v", got)
+	}
+
+	// The first line keeps its length with another input: a reparse would show it.
+	writeLines(t, path, codexCountLine(999, 150), codexCountLine(200, 400))
+	if got := r.ConversationUsage(m); got == nil || got.FirstContext != 100 || got.TotalTokens != 400 || got.PeakContext != 200 {
+		t.Fatalf("usage after the append = %+v", got)
 	}
 }
 

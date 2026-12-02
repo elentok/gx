@@ -10,7 +10,6 @@ import (
 	"github.com/elentok/gx/commandlist"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/server/sessions/chat"
-	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
 )
@@ -31,9 +30,9 @@ type Reads struct {
 
 	// commandLists caches the harnesses' command lists.
 	commandLists *commandlist.Cache
-	// claudeUsage and codexTotals hold cumulative usage for the composer popover.
+	// claudeUsage and codexUsage hold cumulative usage for the composer popover.
 	claudeUsage *transcript.Follower[metrics.TranscriptFileUsage]
-	codexTotals filecache.FileCache[codexsession.ContextUsage]
+	codexUsage  *transcript.Follower[codexsession.ContextUsage]
 }
 
 // New builds a Reads.
@@ -42,6 +41,7 @@ func New(d Deps) *Reads {
 		cfg: d.Config, src: d.Source, chat: d.Chat,
 		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
 		claudeUsage:  metrics.NewUsageFollower(),
+		codexUsage:   codexsession.NewUsageFollower(),
 	}
 }
 

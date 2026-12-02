@@ -10,16 +10,15 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-// ConversationUsage returns request input and cumulative usage. Each Claude
-// transcript, including each subagent's, is followed independently; a Codex
-// one is cached by size and mtime.
+// ConversationUsage returns request input and cumulative usage. Each transcript
+// is followed, including each Claude subagent's, which is followed on its own.
 func (l *Reads) ConversationUsage(m chat.Meta) *wire.SessionUsage {
 	path, _, ok := l.chat.Transcript(m.ID, m)
 	if !ok {
 		return nil
 	}
 	if m.Harness == string(harness.Codex) {
-		usage, err := l.codexTotals.Read(path, codexsession.ReadContextUsage)
+		usage, err := l.codexUsage.Read(path)
 		if err != nil || usage.Total.Total == 0 {
 			return nil
 		}
