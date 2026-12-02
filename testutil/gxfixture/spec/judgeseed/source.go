@@ -47,12 +47,12 @@ func sourceScenario() spec.Scenario {
 		Status: "done", Commitless: true, CreatedAt: ago(3 * time.Hour), ClaimedAt: ago(3 * time.Hour), DoneAt: ago(2 * time.Hour),
 	}
 	sc := spec.Scenario{
-		Hold: true, Migrate: true, ForkHooks: true,
+		Hold: true, ForkHooks: true,
 		Projects: []string{Demo}, OwnRepos: []string{Demo},
 		EpicMeta: map[string]string{
-			Demo + ":" + Open:      "status: open\n",
-			Demo + ":" + Cancelled: "status: open\n",
-			Demo + ":" + Merged:    "status: open\ncompleted_at: " + ago(4*time.Hour) + "\nmerged_at: " + ago(3*time.Hour) + "\n",
+			Demo + ":" + Open:      "status: open\nkind: loop\n",
+			Demo + ":" + Cancelled: "status: open\nkind: loop\n",
+			Demo + ":" + Merged:    "status: open\nkind: loop\ncompleted_at: " + ago(4*time.Hour) + "\nmerged_at: " + ago(3*time.Hour) + "\n",
 		},
 		EpicBody: map[string]string{}, TicketLogs: map[string][]ticketlog.LogEvent{},
 		Judge: &judgeplay.Config{Text: &judgeplay.TextScripts{

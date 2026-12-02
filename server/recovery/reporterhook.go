@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/elentok/gx/server/ticketwrite"
+	"github.com/elentok/gx/tickets"
 )
 
 // ReporterHookFile is the name of the fixture-only hook file: each project:epic
@@ -29,10 +30,13 @@ func (rec *Recovery) ScanReporterHook(dir string) {
 		if !ok {
 			continue
 		}
-		epicPath, err := rec.FollowUpsEpicPath(project)
+		// The follow-ups epic of the source's own project, not the settings'
+		// target: a fixture's target project may not exist.
+		projectDir, err := rec.d.Projects.Dir(project)
 		if err != nil {
 			continue
 		}
+		epicPath := filepath.Join(projectDir, tickets.FollowUpsEpic)
 		_, _ = WriteFollowUpIn(epicPath, "the reporter hook", ticketwrite.FollowUp{
 			Slug:         "reporter-hook",
 			Title:        "Reporter hook found a problem in " + ref,

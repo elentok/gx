@@ -47,7 +47,15 @@ median, so a Ready ticket's `expected_context_window` is the directive's `estima
 follow-up with `judge: close duplicate unbuilt` is filed. Related follow-ups share `files=` and join one batch of the
 `ready-follow-ups` epic; no batch mixes harnesses. To judge with Codex, add `,"agents":{"default-harness":"codex"}` to
 `data/gx/tickets/demo/project.json` (read live), write `home/.codex/auth.json` (a Codex judge needs it) and start the
-fixture with `--fakecodex`. The `web-performance` scenario
+fixture with `--fakecodex`. The `source` shape (`start("judge", { shape: "source" })`) is for the wait on a
+follow-up's source epic: project `demo` with unmerged epics `checkout` and `legacy` and merged `shipped`, nothing
+queued. The output's `filers` maps `epic` (ticket agent of `checkout/01`), `retro` (its Retro), `chat` (no ticket) and
+`merged` (agent of `shipped/01`) to a session id and cwd; file as one with `GX_AGENT_SESSION=<session>` in that cwd
+(`gx tickets follow-up add demo:follow-ups`). Filings from `epic` and `retro` record `demo:checkout` and wait; `chat`
+and `merged` are judged at once. Writing `demo:legacy` to the `reporter-follow-up` file in `fork_hook_dir` makes the
+server file a follow-up from `legacy` and removes the file. `gx server epics merge demo:checkout` ends its wait
+(commitless, no branch). No epic cancel verb exists: set `status: cancelled` in `legacy/ticket.md`. The
+`web-performance` scenario
 seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);
