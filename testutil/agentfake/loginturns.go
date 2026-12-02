@@ -8,6 +8,12 @@ const BehaviourLoginTurns = "login-turns"
 // ActionTurn ends the busy turn of a BehaviourLoginTurns TUI fake.
 const ActionTurn = "turn"
 
+// LoginTicketPath is the marker that holds the ticket of a login-turns session.
+// --resume keeps the session id, so a relaunched fake finds it.
+func LoginTicketPath(home, sessionID string) string {
+	return TUIControlPath(home, sessionID) + ".login-turns"
+}
+
 // CommitOnce commits address's work unless the worktree already has it, so a
 // relaunch adds no second commit.
 func CommitOnce(address string) error {

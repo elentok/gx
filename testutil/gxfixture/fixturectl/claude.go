@@ -21,21 +21,21 @@ const ClaudeUsage = "usage: gxfixture claude <scenario|pid> <action> [value]"
 // claudeAction is one control action. parse checks the value without touching
 // the fixture, so a bad command fails before any fixture is looked up.
 type claudeAction struct {
-	parse func(value string) (func(output.ClaudeLoginOutput) error, error)
+	parse func(value string) (func(output.Output) error, error)
 }
 
 // claudeActions is the one action table; a new action is a new row.
 var claudeActions = map[string]claudeAction{
-	"login": choice(map[string]func(output.ClaudeLoginOutput) error{
+	"login": choice(map[string]func(output.Output) error{
 		"ok":         editState(func(s *claudefake.State) { s.LoggedIn = true }),
 		"logged-out": editState(func(s *claudefake.State) { s.LoggedIn = false }),
 	}),
 	// 36 is what the macOS `security` exits with on a locked keychain.
-	"keychain": choice(map[string]func(output.ClaudeLoginOutput) error{
+	"keychain": choice(map[string]func(output.Output) error{
 		"locked":   editState(func(s *claudefake.State) { s.KeychainExit = 36 }),
 		"unlocked": editState(func(s *claudefake.State) { s.KeychainExit = 0 }),
 	}),
-	"auth-method": choice(map[string]func(output.ClaudeLoginOutput) error{
+	"auth-method": choice(map[string]func(output.Output) error{
 		"claude.ai": authMethod("claude.ai"),
 		"api-key":   authMethod("api_key"),
 		"missing":   hideClaude,
@@ -44,10 +44,13 @@ var claudeActions = map[string]claudeAction{
 		claudefake.APIEdge403, claudefake.APIUnreach, claudefake.APISaveRefuse)),
 	"login-ends": {parse: parseLoginEnds},
 	"advance":    {parse: parseAdvance},
+	"turn":       ticketAgent(turnAgent),
+	"die":        ticketAgent(killAgent),
+	"agent-fail": {parse: parseAgentFail},
 }
 
-func choice(values map[string]func(output.ClaudeLoginOutput) error) claudeAction {
-	return claudeAction{parse: func(value string) (func(output.ClaudeLoginOutput) error, error) {
+func choice(values map[string]func(output.Output) error) claudeAction {
+	return claudeAction{parse: func(value string) (func(output.Output) error, error) {
 		run, ok := values[value]
 		if !ok {
 			return nil, fmt.Errorf("unknown value %q", value)
@@ -56,12 +59,12 @@ func choice(values map[string]func(output.ClaudeLoginOutput) error) claudeAction
 	}}
 }
 
-func editState(edit func(*claudefake.State)) func(output.ClaudeLoginOutput) error {
-	return func(c output.ClaudeLoginOutput) error { return claudefake.Edit(c.StateDir, edit) }
+func editState(edit func(*claudefake.State)) func(output.Output) error {
+	return func(info output.Output) error { return claudefake.Edit(info.ClaudeLogin.StateDir, edit) }
 }
 
-func apiValues(values ...string) map[string]func(output.ClaudeLoginOutput) error {
-	m := map[string]func(output.ClaudeLoginOutput) error{}
+func apiValues(values ...string) map[string]func(output.Output) error {
+	m := map[string]func(output.Output) error{}
 	for _, v := range values {
 		m[v] = editState(func(s *claudefake.State) { s.API = v })
 	}
@@ -72,13 +75,15 @@ func apiValues(values ...string) map[string]func(output.ClaudeLoginOutput) error
 // PATH no longer finds it.
 const hiddenClaude = "claude.hidden"
 
-func hideClaude(c output.ClaudeLoginOutput) error {
+func hideClaude(info output.Output) error {
+	c := info.ClaudeLogin
 	return moveIfThere(filepath.Join(c.BinDir, "claude"), filepath.Join(c.BinDir, hiddenClaude))
 }
 
 // authMethod sets what the status names. Only claude.ai puts a hidden claude back.
-func authMethod(method string) func(output.ClaudeLoginOutput) error {
-	return func(c output.ClaudeLoginOutput) error {
+func authMethod(method string) func(output.Output) error {
+	return func(info output.Output) error {
+		c := info.ClaudeLogin
 		if method == "claude.ai" {
 			if err := moveIfThere(filepath.Join(c.BinDir, hiddenClaude), filepath.Join(c.BinDir, "claude")); err != nil {
 				return err
@@ -95,12 +100,13 @@ func moveIfThere(from, to string) error {
 	return nil
 }
 
-func parseLoginEnds(value string) (func(output.ClaudeLoginOutput) error, error) {
+func parseLoginEnds(value string) (func(output.Output) error, error) {
 	days, err := strconv.Atoi(value)
 	if err != nil {
 		return nil, fmt.Errorf("%q is not a number of days", value)
 	}
-	return func(c output.ClaudeLoginOutput) error {
+	return func(info output.Output) error {
+		c := info.ClaudeLogin
 		offset, err := clockOffset(c.ClockFile)
 		if err != nil {
 			return err
@@ -110,12 +116,13 @@ func parseLoginEnds(value string) (func(output.ClaudeLoginOutput) error, error) 
 	}, nil
 }
 
-func parseAdvance(value string) (func(output.ClaudeLoginOutput) error, error) {
+func parseAdvance(value string) (func(output.Output) error, error) {
 	by, err := time.ParseDuration(value)
 	if err != nil {
 		return nil, fmt.Errorf("%q is not a duration", value)
 	}
-	return func(c output.ClaudeLoginOutput) error {
+	return func(info output.Output) error {
+		c := info.ClaudeLogin
 		offset, err := clockOffset(c.ClockFile)
 		if err != nil {
 			return err
@@ -144,10 +151,11 @@ func clockOffset(path string) (time.Duration, error) {
 // ParseClaudeArgs reads `<target> <action> [value]` into those three. An action
 // that takes no value gets the empty one.
 func ParseClaudeArgs(args []string) ([]string, error) {
-	if len(args) < 2 || len(args) > 3 {
+	// agent-fail alone takes two values: the ticket and on|off.
+	if len(args) < 2 || len(args) > 3 && (len(args) > 4 || args[1] != "agent-fail") {
 		return nil, errors.New(ClaudeUsage)
 	}
-	parsed := []string{args[0], args[1], strings.Join(args[2:], "")}
+	parsed := []string{args[0], args[1], strings.Join(args[2:], " ")}
 	if _, err := parseClaudeAction(parsed[1], parsed[2]); err != nil {
 		return nil, err
 	}
@@ -155,7 +163,7 @@ func ParseClaudeArgs(args []string) ([]string, error) {
 }
 
 // parseClaudeAction checks an action and its value and returns what applies them.
-func parseClaudeAction(action, value string) (func(output.ClaudeLoginOutput) error, error) {
+func parseClaudeAction(action, value string) (func(output.Output) error, error) {
 	a, ok := claudeActions[action]
 	if !ok {
 		names := make([]string, 0, len(claudeActions))
@@ -173,7 +181,7 @@ func parseClaudeAction(action, value string) (func(output.ClaudeLoginOutput) err
 }
 
 // Claude is the `claude` subcommand: it changes what the fake Claude login of a
-// running fixture reports, or moves its login clock.
+// running fixture reports, moves its login clock, or steers a ticket agent.
 func Claude(target, action, value string) error {
 	worktree, roots, err := lookupScope()
 	if err != nil {
@@ -196,5 +204,5 @@ func ApplyClaude(info output.Output, action, value string) error {
 	if info.ClaudeLogin == nil {
 		return errors.New("the fixture has no fake Claude login (start the claude-login scenario)")
 	}
-	return run(*info.ClaudeLogin)
+	return run(info)
 }

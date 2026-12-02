@@ -11,10 +11,8 @@ import (
 
 // These are functions, not methods: tui is at its method limit.
 
-// loginTicketPath holds the ticket of a login-turns session. --resume keeps the
-// session id, so a relaunched fake finds it.
 func loginTicketPath(t *tui) string {
-	return TUIControlPath(t.opts.home, t.pid.SessionID) + ".login-turns"
+	return LoginTicketPath(t.opts.home, t.pid.SessionID)
 }
 
 // loginTicket is the session's login-turns ticket and its worker config; ok is

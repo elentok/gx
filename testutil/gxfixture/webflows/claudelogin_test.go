@@ -3,18 +3,25 @@ package webflows
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/testutil/gxfixture/chatcapture"
+	"github.com/elentok/gx/testutil/gxfixture/fixturectl"
+	"github.com/elentok/gx/transcript"
 )
 
 func TestClaudeLogin_OkShapeSeedsALoggedInFixture(t *testing.T) {
@@ -67,6 +74,143 @@ func TestClaudeLogin_OkShapeSeedsALoggedInFixture(t *testing.T) {
 
 	assertClaudeLoginCalls(t, r.ClaudeLogin.CallsFile)
 	assertDesignQuestionCaptured(t, r)
+}
+
+// The ticket of the claude-login scenario's login-turns agent, and one no agent
+// works on.
+const (
+	loginTurnsTicket = "demo:login-epic/01"
+	noSuchTicket     = "demo:login-epic/99"
+)
+
+func TestClaudeLogin_TurnUnderAPIOKFinishesTheTicket(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	r.waitTicketAgent(t, r.Web(t))
+
+	r.claude(t, "turn", loginTurnsTicket)
+
+	r.waitTicketDone(t)
+}
+
+func TestClaudeLogin_TurnUnderALogoutEndsOnALoginError(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	web := r.Web(t)
+	meta := r.waitTicketAgent(t, web)
+
+	r.claude(t, "api", claudefake.APILoggedOut)
+	r.claude(t, "login", "logged-out")
+	r.claude(t, "turn", loginTurnsTicket)
+
+	r.assertLoginErrorLine(t, meta)
+	r.waitSnapshot(t, web, "the logged-out state", func(s wire.Snapshot) bool {
+		return s.ClaudeLogin != nil && s.ClaudeLogin.State == claudelogin.ClaudeLoginStateLoggedOut
+	})
+	if n := r.testRequests(t); n != 1 {
+		t.Fatalf("test requests after the error turn = %d, want 1", n)
+	}
+}
+
+func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	web := r.Web(t)
+	meta := r.waitTicketAgent(t, web)
+
+	r.claude(t, "agent-fail", loginTurnsTicket+" on")
+	r.claude(t, "turn", loginTurnsTicket)
+
+	r.assertLoginErrorLine(t, meta)
+	err := fixturectl.ApplyClaude(r.Output, "turn", loginTurnsTicket)
+	if err == nil || !strings.Contains(err.Error(), "not in a turn") {
+		t.Errorf("turn on an idle agent = %v, want a refusal", err)
+	}
+	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool { return r.testRequests(t) > 0 }) {
+		t.Fatal("no test request after the error turn")
+	}
+	var snap wire.Snapshot
+	web.Get(t, "/v1/snapshot", &snap)
+	if snap.ClaudeLogin == nil || snap.ClaudeLogin.State != claudelogin.ClaudeLoginStateLoggedIn {
+		t.Fatalf("claude_login = %+v, want logged in: the test request succeeds", snap.ClaudeLogin)
+	}
+	if n := r.testRequests(t); n != 1 {
+		t.Fatalf("test requests after the error turn = %d, want 1", n)
+	}
+}
+
+func TestClaudeLogin_DieKillsTheTicketAgent(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	meta := r.waitTicketAgent(t, r.Web(t))
+
+	for action, value := range map[string]string{
+		"turn": noSuchTicket, "die": noSuchTicket, "agent-fail": noSuchTicket + " on",
+	} {
+		err := fixturectl.ApplyClaude(r.Output, action, value)
+		if err == nil || !strings.Contains(err.Error(), "no agent for "+noSuchTicket) {
+			t.Errorf("%s %s = %v, want an unknown-target error", action, value, err)
+		}
+	}
+
+	r.claude(t, "die", loginTurnsTicket)
+
+	if err := syscall.Kill(meta.PID, 0); !errors.Is(err, syscall.ESRCH) {
+		t.Fatalf("kill -0 %d = %v, want no such process", meta.PID, err)
+	}
+}
+
+// waitTicketAgent waits for the login-turns agent to run and returns its launch
+// record.
+func (r *running) waitTicketAgent(t *testing.T, web *web) nativerunner.Meta {
+	t.Helper()
+	r.waitSnapshot(t, web, "the Claude ticket agent working", func(s wire.Snapshot) bool {
+		return slices.ContainsFunc(s.Sessions, func(i wire.SessionInfo) bool {
+			return i.Name == "login-epic-iter-01" && i.Status.State == "working"
+		})
+	})
+	path := filepath.Join(nativerunner.AgentsRoot(r.StateDir, "demo"), "login-epic-iter-01", nativerunner.MetaFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var meta nativerunner.Meta
+	if err := json.Unmarshal(data, &meta); err != nil {
+		t.Fatalf("%s: %v", path, err)
+	}
+	return meta
+}
+
+func (r *running) waitTicketDone(t *testing.T) {
+	t.Helper()
+	var status string
+	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool {
+		status = r.TicketStatus(t, loginTurnsTicket)
+		return status == "done"
+	}) {
+		t.Fatalf("%s status = %q, want done", loginTurnsTicket, status)
+	}
+}
+
+func (r *running) testRequests(t *testing.T) int {
+	t.Helper()
+	return countCalls(t, r.ClaudeLogin.CallsFile, "claude", "-p", "Reply ok")
+}
+
+// assertLoginErrorLine checks the agent's transcript ends on an API error.
+func (r *running) assertLoginErrorLine(t *testing.T, meta nativerunner.Meta) {
+	t.Helper()
+	projects, err := harness.ClaudeProjectsDirIn(r.Env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	paths, err := filepath.Glob(filepath.Join(projects, "*", meta.SessionID+".jsonl"))
+	if err != nil || len(paths) != 1 {
+		t.Fatalf("transcripts of %s = %v, %v; want one", meta.SessionID, paths, err)
+	}
+	if _, ok, err := transcript.LastAPIError(paths[0]); !ok || err != nil {
+		t.Fatalf("LastAPIError = %v, %v; want an error line", ok, err)
+	}
 }
 
 // assertClaudeLoginCalls checks the call log names both programs with their args.
