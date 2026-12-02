@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/claudedoctor"
+	"github.com/elentok/gx/testutil/claudefake"
 )
 
 // ClaudeEnv, set to "1", makes a test binary that calls Claude from its
@@ -297,6 +298,8 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 		queue []string
 		// dialog makes the next "/" command open a dialog, as /help does.
 		dialog bool
+		// failed counts the failing turns, to give each its own uuid.
+		failed int
 	)
 	sendInit := func() {
 		if !initSent {
@@ -310,8 +313,8 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 		sendInit()
 		emit(`{"type":"assistant","message":{"content":[{"type":"text","text":"ok"}]}}`)
 	}
-	endTurn := func(subtype string) {
-		emit(fmt.Sprintf(`{"type":"result","subtype":%q}`, subtype))
+	closeTurn := func(result ...string) {
+		emit(result...)
 		if cmd != "" {
 			emit(lifecycle(cmd, "completed"))
 			cmd = ""
@@ -321,6 +324,27 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 			queue = queue[1:]
 			startCmd(next)
 		}
+	}
+	endTurn := func(subtype string) {
+		closeTurn(fmt.Sprintf(`{"type":"result","subtype":%q}`, subtype))
+	}
+	// finishTurn ends a turn the model answered, with the error the claudefake
+	// login scripts, if any.
+	finishTurn := func() error {
+		failure, isError, err := claudefake.TurnError()
+		if err != nil || !isError {
+			if err == nil {
+				endTurn("success")
+			}
+			return err
+		}
+		failed++
+		lines, err := errorTurnLines(failure, fmt.Sprintf("fake-%d-%d", os.Getpid(), failed))
+		if err != nil {
+			return err
+		}
+		closeTurn(lines...)
+		return nil
 	}
 
 	scanner := bufio.NewScanner(in)
@@ -380,7 +404,9 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 					emit(`{"type":"system","subtype":"compact_boundary","compact_metadata":{"trigger":"manual"}}`)
 					compacting = false
 				}
-				endTurn("success")
+				if err := finishTurn(); err != nil {
+					return err
+				}
 			case ActionBlock:
 				emit(
 					`{"type":"control_request","request_id":"perm-1","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"}}}`,
@@ -404,4 +430,32 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 		}
 	}
 	return scanner.Err()
+}
+
+// errorTurnLines are the assistant and result lines `claude -p` ends a turn with
+// when its API call fails. id makes their uuids, which gx dedupes the error by.
+func errorTurnLines(failure claudefake.APIError, id string) ([]string, error) {
+	var status any // null with no status
+	if failure.Status != 0 {
+		status = failure.Status
+	}
+	assistant := map[string]any{
+		"type": "assistant", "uuid": id + "-reply", "error": failure.Name, "api_error_status": status,
+		"message": map[string]any{"content": []map[string]any{{"type": "text", "text": "API Error: " + failure.Name}}},
+	}
+	result := map[string]any{
+		"type": "result", "subtype": "success", "uuid": id + "-result", "is_error": true, "api_error_status": status,
+	}
+	if failure.Code != "" {
+		assistant["apiError"], result["api_error"] = failure.Code, failure.Code
+	}
+	var lines []string
+	for _, line := range []map[string]any{assistant, result} {
+		data, err := json.Marshal(line)
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, string(data))
+	}
+	return lines, nil
 }
