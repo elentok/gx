@@ -32,7 +32,6 @@ export function ReopenDialog({
       w="480px"
       p="4"
       gap="3"
-      borderRadius="12px"
     >
       <Text fontFamily="condensed" fontWeight="600" fontSize="xl">
         Reopen follow-up
@@ -46,7 +45,6 @@ export function ReopenDialog({
         label="Note for the new judge"
         title="Note for the new judge"
         placeholder="Note for the new judge (optional)"
-        radius="12px"
         rows={3}
         value={note}
         onChange={setNote}

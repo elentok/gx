@@ -65,7 +65,6 @@ export function MoveDialog({
       w="480px"
       p="4"
       gap="3"
-      borderRadius="12px"
       maxH="calc(100vh - 32px)"
       overflowY="auto"
     >
@@ -83,10 +82,10 @@ export function MoveDialog({
               role="radio"
               aria-checked={on}
               h="44px"
-              px="3"
+              px="4"
               textAlign="left"
-              fontWeight="600"
-              borderRadius="8px"
+              fontWeight="500"
+              borderRadius="control"
               cursor="pointer"
               bg={on ? "tone.done.fg" : "tone.muted.bg"}
               color={on ? "surface" : "text"}
@@ -102,7 +101,6 @@ export function MoveDialog({
         label="Note"
         title="Note"
         placeholder="Note (optional)"
-        radius="12px"
         rows={2}
         value={note}
         onChange={setNote}
