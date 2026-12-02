@@ -220,7 +220,11 @@ func SendControl(stdin string, c Control) error {
 // Claude runs the fake claude over stdin and stdout and exits.
 func Claude() {
 	go exitWithParent()
-	sessionID := os.Args[slices.Index(os.Args, "--session-id")+1]
+	flag := "--session-id"
+	if slices.Contains(os.Args, "--resume") {
+		flag = "--resume"
+	}
+	sessionID := os.Args[slices.Index(os.Args, flag)+1]
 	init, err := initEvent(sessionID)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)

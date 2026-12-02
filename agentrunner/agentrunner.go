@@ -56,9 +56,9 @@ type StartOptions struct {
 	// NoAdopt makes a live session with the label ErrLabelTaken whatever its
 	// cwd, so the launch always gets a fresh agent and prompt.
 	NoAdopt bool
-	// ResumeSessionID names a previous Claude session to continue instead of
-	// starting a new one; the session keeps that id. Only the pty runner
-	// resumes: headless and Codex ignore it and cold-start.
+	// ResumeSessionID names a previous session to continue instead of starting
+	// a new one; the session keeps that id. Claude resumes on both runners,
+	// Codex only on the pty runner.
 	ResumeSessionID string
 	// NoteFile is the launch note file a fresh Codex agent is told to read, by
 	// a sentence in its developer instructions. Claude gets its note through

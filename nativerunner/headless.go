@@ -109,9 +109,12 @@ func (h *Headless) Start(opts agentrunner.StartOptions) (agentrunner.Session, er
 	defer h.release(opts.Label)
 
 	dir := filepath.Join(h.Root, opts.Label)
-	sessionID, err := NewUUID()
-	if err != nil {
-		return agentrunner.Session{}, err
+	sessionID := opts.ResumeSessionID
+	if sessionID == "" {
+		var err error
+		if sessionID, err = NewUUID(); err != nil {
+			return agentrunner.Session{}, err
+		}
 	}
 	files, err := openAgentFiles(dir)
 	if err != nil {
@@ -245,7 +248,13 @@ func (h *Headless) spawn(opts agentrunner.StartOptions, sessionID string, f agen
 	if claude == "" {
 		claude = "claude"
 	}
-	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionID, opts.Args, opts.OwnArgs))
+	// The two flags fail together. A conversation claude cannot find makes it
+	// exit with no turn, which fails the launch prompt.
+	sessionFlag := "--session-id"
+	if opts.ResumeSessionID != "" {
+		sessionFlag = "--resume"
+	}
+	name, args := proccap.CappedCommand(h.ProcCap.Limit(h.logger()), claude, launchArgs(sessionFlag, sessionID, opts.Args, opts.OwnArgs))
 	cmd := exec.Command(name, args...)
 	cmd.Dir = opts.Cwd
 	cmd.Env = withoutEnv(LaunchEnv(os.Environ(), opts.Env), opts.UnsetEnv)
@@ -304,13 +313,13 @@ func lineBoundary(out *os.File) (int64, error) {
 
 // launchArgs puts the flags that carry the stream-json session ahead of extra,
 // and the loop's flags too unless extra is the whole launch (ownArgs).
-func launchArgs(sessionID string, extra []string, ownArgs bool) []string {
+func launchArgs(sessionFlag, sessionID string, extra []string, ownArgs bool) []string {
 	args := []string{
 		"-p",
 		"--input-format", "stream-json",
 		"--output-format", "stream-json",
 		"--verbose",
-		"--session-id", sessionID,
+		sessionFlag, sessionID,
 	}
 	// Headless runs claude itself, so the harness never adds its tool ban.
 	if ownArgs {

@@ -172,9 +172,9 @@ func (l *Launcher) launchClaimed(c *claimed) (launched bool, err error) {
 		ContextCap:   new(supervise.ContextCapState),
 	}
 	deps := l.runDeps(l.Harness.LaunchRunner(ticket.Project, agentKind), ticketAddr)
-	// Only Claude and Codex on the pty runner resume; every other claim starts
-	// cold, and so does one under another harness than the answered session's:
-	// the Handoff carries it over. launch drops a Codex id whose rollout is gone.
+	// A claim canResume refuses starts cold, and so does one under another
+	// harness than the answered session's: the Handoff carries it over. launch
+	// drops a Codex id whose rollout is gone.
 	earlier := l.Harness.EarlierRunHarness(ticket)
 	switchedHarness := earlier != "" && earlier != string(agentKind)
 	if canResume(agentKind, deps.Runner) && !switchedHarness {
@@ -373,9 +373,16 @@ func (l *Launcher) logHungNudge(rc runContext, addr tickets.Address, hung error)
 }
 
 // canResume reports whether a launch under kind on runner can resume a session:
-// only Claude and Codex on the pty runner do; every other launch starts cold.
+// Claude does on the pty and headless runners, Codex on the pty runner only;
+// every other launch starts cold.
 func canResume(kind agent.AgentKind, runner agentrunner.Runner) bool {
-	return (kind == agent.AgentClaude || kind == agent.AgentCodex) && runner.Name() == string(agentrunner.ChoicePTY)
+	switch runner.Name() {
+	case string(agentrunner.ChoicePTY):
+		return kind == agent.AgentClaude || kind == agent.AgentCodex
+	case string(agentrunner.ChoiceHeadless):
+		return kind == agent.AgentClaude
+	}
+	return false
 }
 
 // relaunchDeadHolder stops what is left of the run's session and launches the
