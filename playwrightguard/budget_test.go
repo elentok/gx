@@ -166,7 +166,10 @@ import (
 // Judge question and failure flow (+1, "failures and person actions"): Close from the ticket page, a claim and
 // release, a hooked failure with Retry, a cancelled judge and Reopen each cross the browser, the server and the
 // fake judge; the Go tests cover each rule alone.
-const maxFlows = 193
+//
+// Ready epic flow (+1, "batching and waiting"): batches, size limits, the queue and an epic's wait come from the
+// fake judge, the server's settings and queue, and the CLI together; tickets/readybatch tests the rule alone.
+const maxFlows = 194
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -550,6 +550,19 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     "Retry", which saves a result once the hook is gone;
   - "Reopen" with a note gives a ready result with no "Reopen"; ready and Backlog results show no "Reopen".
 
+### `ready-epic.e2e.ts`
+
+- **236. Ready epic: batching and waiting**
+  - scenario `judge`, shape `batch`, agents held, no reload; ready follow-ups sharing `src/a.go` (`estimate=2000`):
+    four join `demo:ready-follow-ups/02` ("Fix the follow-up and 3 more", four `From` sections, `original_address`,
+    plain estimate 8000, window 16000, harness), the fifth is ticket 03 with `blocked_by: 02` and an "Older fix";
+  - `fix-batch.max-follow-ups` 1 gives a ticket of its own: a folder-only follow-up has no blocker, a shared file
+    is blocked by 02 and 03; `fix-batch.max-work-tokens` of one window does the same; both settings are removed;
+  - `gx server queue add demo:ready-follow-ups/04` makes the next ready follow-up open `ready-follow-ups-2`
+    with no blocker, and after `queue remove` nothing joins 04; queueing the whole epic and filing a file-sharing
+    follow-up gives the newer epic the blocker `ready-follow-ups` (state `waiting-on-epic`);
+  - every Ready ticket validates and none is blocked by a ticket of another epic.
+
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**
