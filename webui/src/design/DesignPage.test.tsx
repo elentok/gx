@@ -13,13 +13,19 @@ import type {
   SessionRoundCard,
   FocusReport,
 } from "../generated/server"
-import type { DraftState, DraftedTicket, TicketWriting } from "../generated/ticketwriting"
+import type {
+  DraftState,
+  DraftedTicket,
+  TicketWriter,
+  TicketWriting,
+} from "../generated/ticketwriting"
 import { appRoutes, type RouteFetchers } from "../routes"
 import { roundCards } from "./roundFixture"
 import { renderThemed } from "../ui/render"
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   // A refused confirm stays open by design; the store outlives the render.
   closeConfirm()
 })
@@ -1070,7 +1076,7 @@ test("a card head shows the handed-in count, the elapsed time and a running writ
   expect(card("writer 1").getByText(/^4m 1\ds$/)).toBeTruthy()
   expect(card("writer 1").getByText("Reading the spec")).toBeTruthy()
   expect(card("main session").getByText("0 of 1")).toBeTruthy()
-  expect(card("main session").getByText("9s")).toBeTruthy()
+  expect(card("main session").getByText("failed · 9s")).toBeTruthy()
 })
 
 test("a writer's name links to its transcript page; the main session's is plain text", async () => {
@@ -1083,10 +1089,79 @@ test("a writer's name links to its transcript page; the main session's is plain 
   expect(card("main session").getByText("main session")).toBeTruthy()
 })
 
+const writerOf = (number: number, over: Partial<TicketWriter>): TicketWriter => ({
+  number,
+  name: `writer ${number}`,
+  state: "running",
+  tickets: [drafted("1", "waiting")],
+  ...over,
+})
+
+const writingOf = (...writers: TicketWriter[]) => ({ ...ticketWriting(), writers })
+
+const renderCards = async (...writers: TicketWriter[]) => {
+  render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: writingOf(...writers) }))
+  await screen.findByRole("region", { name: "Writer status" })
+}
+
+test("a failed card says how long it ran and how many tickets it did not write", async () => {
+  const times = { started_at: "2026-01-01T10:00:00Z", ended_at: "2026-01-01T10:06:28Z" }
+  await renderCards(
+    writerOf(1, {
+      state: "failed",
+      ...times,
+      tickets: [
+        drafted("1", "written"),
+        drafted("2", "not written", 2),
+        drafted("3", "not written"),
+      ],
+    }),
+    writerOf(2, { state: "failed", tickets: [drafted("4", "not written", 1)] }),
+  )
+  expect(card("writer 1").getByText("failed · 6m 28s")).toBeTruthy()
+  expect(card("writer 1").getByText("Stopped with 2 tickets not written.")).toBeTruthy()
+  expect(rowTexts("writer 1")).toEqual([
+    "1Ticket 1written",
+    "2Ticket 2not written · 2 problems",
+    "3Ticket 3not written",
+  ])
+  expect(card("writer 2").getByText("failed")).toBeTruthy()
+  expect(card("writer 2").getByText("Stopped with 1 ticket not written.")).toBeTruthy()
+  expect(rowTexts("writer 2")).toEqual(["4Ticket 4not written · 1 problem"])
+})
+
+test("a waiting card says Waiting, with no time, call or link", async () => {
+  await renderCards(writerOf(4, { state: "waiting" }))
+  expect(card("writer 4").getByText("Waiting")).toBeTruthy()
+  expect(card("writer 4").queryByText(/\d+s$/)).toBeNull()
+  expect(card("writer 4").queryByText(/Last activity/)).toBeNull()
+  expect(card("writer 4").queryByRole("link")).toBeNull()
+  expect(rowTexts("writer 4")).toEqual(["1Ticket 1waiting"])
+})
+
+test("a running card counts the minutes since its last call, with no stall state or Stop", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString()
+  const now = { writing: writingOf(writerOf(1, { last_call_at: ago(10) })) }
+  const page = render([map("a")], [session("a")], "/d/gx:a", writingDetail(), {
+    epic: async () => ({ kind: "ok", detail: writingDetail({ ticket_writing: now.writing }) }),
+    ...roundChat(null),
+  })
+  await screen.findByText("Last activity 10 min ago")
+  await act(() => vi.advanceTimersByTimeAsync(20 * 60_000))
+  expect(card("writer 1").getByText("Last activity 30 min ago")).toBeTruthy()
+  expect(card("writer 1").queryByText(/failed|stalled/)).toBeNull()
+  expect(screen.queryByRole("button", { name: /^Stop/ })).toBeNull()
+
+  now.writing = writingOf(writerOf(1, { last_call_at: ago(0) }))
+  page.emit("s-a", "session-chat-changed", {})
+  await screen.findByText("Last activity 0 min ago")
+})
+
 test("the totals line and the sidebar count the written tickets", async () => {
   const status = await renderWriters()
   expect(status.getByText("5 of 14 written").parentElement?.textContent).toBe(
-    "5 of 14 written · 2 refused",
+    "5 of 14 written · 2 refused · 1 not written",
   )
   expect(status.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("5")
   const p = await progress()
@@ -1095,8 +1170,8 @@ test("the totals line and the sidebar count the written tickets", async () => {
   expect(p.getAllByText(/ written$/)).toHaveLength(1)
 })
 
-test("the totals line drops the refused tail at zero", async () => {
-  const writing = { ...ticketWriting(), refused: 0 }
+test("the totals line drops its tails at zero", async () => {
+  const writing = { ...ticketWriting(), refused: 0, not_written: 0 }
   render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: writing }))
   const status = within(await screen.findByRole("region", { name: "Writer status" }))
   expect(status.getByText("5 of 14 written").parentElement?.textContent).toBe("5 of 14 written")
@@ -1171,7 +1246,7 @@ test("a round adds the Questions tab, opens it, and puts the count line above th
   expect(screen.queryByRole("group", { name: "View" })).toBeNull()
   expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
   const line = await waitFor(countLine)
-  expect(line.textContent).toBe("5 of 14 written · 2 refused · 1 writer running")
+  expect(line.textContent).toBe("5 of 14 written · 2 refused · 1 not written · 1 writer running")
   const sheet = screen.getByRole("group", { name: "Questions" })
   expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
@@ -1202,7 +1277,7 @@ test("the count line follows the writers, and leaves out its zero parts", async 
   now.writing = { ...ticketWriting(), writers: [first, { ...main, state: "running" }] }
   page.emit("s-a", "session-chat-changed", {})
   await waitFor(() => expect(countLine().textContent).toMatch(/ · 2 writers running$/))
-  now.writing = { ...ticketWriting(), refused: 0, writers: [main] }
+  now.writing = { ...ticketWriting(), refused: 0, not_written: 0, writers: [main] }
   page.emit("s-a", "session-chat-changed", {})
   await waitFor(() => expect(countLine().textContent).toBe("5 of 14 written"))
 })

@@ -30,10 +30,26 @@ const WRITER_MARKS: Record<Exclude<WriterState, "running">, { glyph: string; ton
   waiting: { glyph: "○", tone: "muted" },
 }
 
+const counted = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`
+
+// A refused ticket of a failed writer reads as not written and keeps its problems.
 function stateWords({ state, problems = 0 }: DraftedTicket): string {
-  if (state !== "refused") return state
-  return `refused · ${problems} ${problems === 1 ? "problem" : "problems"}`
+  if (problems === 0 || (state !== "refused" && state !== "not written")) return state
+  return `${state} · ${counted(problems, "problem")}`
 }
+
+/** The right end of a card head: how long the writer has run, or that it has not started. */
+function headWords({ state, started_at, ended_at }: TicketWriter, now: number): string | undefined {
+  if (state === "waiting") return "Waiting"
+  const end = ended_at ? Date.parse(ended_at) : state === "failed" ? undefined : now
+  const elapsed = started_at && end !== undefined && formatElapsed(end - Date.parse(started_at))
+  if (state !== "failed") return elapsed || undefined
+  return elapsed ? `failed · ${elapsed}` : "failed"
+}
+
+// The client's clock only ticks each second, so a call just made can be ahead of it.
+const minutesSince = (at: string, now: number) =>
+  Math.max(0, Math.floor((now - Date.parse(at)) / 60_000))
 
 const handedIn = (tickets: DraftedTicket[]) =>
   tickets.filter((t) => t.state === "written" || t.state === "published").length
@@ -146,7 +162,9 @@ function WriterCard({
   origin: string
   wide: boolean
 }) {
-  const { started_at, ended_at, state } = writer
+  const { state, last_call_at } = writer
+  const head = headWords(writer, now)
+  const notWritten = writer.tickets.filter((t) => t.state === "not written").length
   return (
     <Box
       as="section"
@@ -164,15 +182,15 @@ function WriterCard({
         <Text as="span" fontSize="sm" color="text.dim">
           {handedIn(writer.tickets)} of {writer.tickets.length}
         </Text>
-        {started_at && (
+        {head && (
           <Text
             as="span"
             ml="auto"
             fontSize="xs"
-            color="text.dim"
+            color={state === "failed" ? "tone.paused.fg" : "text.dim"}
             css={{ fontVariantNumeric: "tabular-nums" }}
           >
-            {formatElapsed((ended_at ? Date.parse(ended_at) : now) - Date.parse(started_at))}
+            {head}
           </Text>
         )}
       </Box>
@@ -180,6 +198,16 @@ function WriterCard({
         <Box display="flex" pl="6" fontSize="xs" color="text.dim" whiteSpace="nowrap" minW="0">
           <CallLabel label={writer.current_call} path={writer.current_call_path} />
         </Box>
+      )}
+      {state === "running" && last_call_at && (
+        <Text pl="6" fontSize="xs" color="text.dim">
+          Last activity {minutesSince(last_call_at, now)} min ago
+        </Text>
+      )}
+      {state === "failed" && notWritten > 0 && (
+        <Text pl="6" fontSize="xs" color="tone.paused.fg">
+          Stopped with {counted(notWritten, "ticket")} not written.
+        </Text>
       )}
       <TicketTable tickets={writer.tickets} wide={wide} />
     </Box>
@@ -214,6 +242,9 @@ function Totals({ writing }: { writing: TicketWriting }) {
       <chakra.span fontWeight="700">{writtenLine(writing)}</chakra.span>
       {writing.refused > 0 && (
         <chakra.span color="tone.waiting.fg"> · {writing.refused} refused</chakra.span>
+      )}
+      {writing.not_written > 0 && (
+        <chakra.span color="tone.paused.fg"> · {writing.not_written} not written</chakra.span>
       )}
     </>
   )
