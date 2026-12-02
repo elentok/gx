@@ -107,6 +107,29 @@ func TestFriction(t *testing.T) {
 			}},
 		},
 		{
+			name: "a Login hold is paused time, beside any round",
+			evs: []runlog.Event{
+				run(0, "login-held", ""), run(40, "resumed", ""),
+				run(50, "resumed", ""),
+				run(60, "login-held", ""), run(65, "iteration-started", ""),
+			},
+			log: []ticketlog.LogEvent{q(1, 100, "zero-commit"), closed(2, 1, 110, "gx")},
+			want: schema.FrictionSummary{
+				PausesByReason:  map[string]int{"zero-commit": 1},
+				PauseEndings:    map[string]int{"gx": 1},
+				RunEvents:       map[string]int{"login-held": 2},
+				TotalPausedSecs: 55,
+			},
+		},
+		{
+			name: "old data: a Login hold is paused time",
+			evs:  []runlog.Event{run(0, "login-held", ""), run(20, "resumed", "")},
+			want: schema.FrictionSummary{
+				RunEvents:       map[string]int{"login-held": 1},
+				TotalPausedSecs: 20,
+			},
+		},
+		{
 			name: "run events: left-out events",
 			evs: []runlog.Event{
 				run(0, "nudged", ""), run(1, "stall-nudged", ""), run(2, "prompt-nudged", ""),

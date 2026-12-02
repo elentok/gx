@@ -2,6 +2,7 @@ package ticketops
 
 import (
 	"slices"
+	"time"
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -24,6 +25,7 @@ var frictionRunEvents = map[events.Type]events.Type{
 	events.RecoveryEscalated: events.RecoveryEscalated,
 	events.PausedRateLimit:   events.PausedRateLimit,
 	events.LaunchFailed:      events.LaunchFailed,
+	events.LoginHeld:         events.LoginHeld,
 }
 
 // Friction builds the Friction summary of one ticket. runEvents is the epic's
@@ -47,6 +49,7 @@ func Friction(ticket string, runEvents []runlog.Event, log []ticketlog.LogEvent)
 		}
 	}
 
+	f.TotalPausedSecs = loginHeldSecs(mine)
 	if rounds := ticketlog.AllRounds(log); len(rounds) > 0 {
 		for _, r := range rounds {
 			frictionRound(&f, r)
@@ -106,6 +109,27 @@ func frictionSpells(f *schema.FrictionSummary, evs []runlog.Event) {
 			start = nil
 		}
 	}
+}
+
+// loginHeldSecs sums the Login holds. A hold is no Pause round, so it counts
+// beside the rounds as well as beside the old data's spells.
+func loginHeldSecs(evs []runlog.Event) int {
+	var secs int
+	var start time.Time
+	for _, ev := range evs {
+		switch events.Type(ev.Type) {
+		case events.LoginHeld:
+			if start.IsZero() {
+				start = ev.Time
+			}
+		case events.IterationStarted, events.Resumed:
+			if !start.IsZero() {
+				secs += int(ev.Time.Sub(start).Seconds())
+			}
+			start = time.Time{}
+		}
+	}
+	return secs
 }
 
 func bump(m *map[string]int, key string) {

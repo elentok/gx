@@ -352,6 +352,29 @@ func TestClaudeLoginReportsChanges(t *testing.T) {
 	}
 }
 
+func TestClaudeLoginDoneClosesAtStop(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	login := direct(t, fake, fake.LookPath)
+	ctx, stop := context.WithCancel(context.Background())
+	defer stop()
+	ran := make(chan struct{})
+	go func() { defer close(ran); login.Run(ctx) }()
+
+	select {
+	case <-login.Done():
+		t.Fatal("Done is closed while the login runs")
+	default:
+	}
+	stop()
+	select {
+	case <-login.Done():
+	case <-time.After(wait):
+		t.Error("Done is still open after the stop")
+	}
+	<-ran
+}
+
 func TestClaudeLoginSecondCallerJoinsTheCheck(t *testing.T) {
 	fake := claudefake.New(t)
 	var lookups atomic.Int32

@@ -285,6 +285,9 @@ func (l *Login) Changed() <-chan struct{} {
 	return l.changed
 }
 
+// Done is closed when the server stops.
+func (l *Login) Done() <-chan struct{} { return l.ctx.Done() }
+
 // WaitUnblocked waits until the state is not blocking. It reports false when the
 // server stops first.
 func (l *Login) WaitUnblocked() bool {

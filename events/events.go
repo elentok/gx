@@ -37,8 +37,10 @@ const (
 	// it carries no expected model. A note, not a pause: nothing ran on a wrong
 	// model, so it is a Type and not a pause Kind.
 	ModelCheckSkipped Type = "model-check-skipped"
-	Resumed           Type = "resumed"
-	VerifyCapStopped  Type = "verify-cap-stopped"
+	// LoginHeld starts a Login hold; Resumed ends it.
+	LoginHeld        Type = "login-held"
+	Resumed          Type = "resumed"
+	VerifyCapStopped Type = "verify-cap-stopped"
 	// ForkGuardFired is an implement session interrupted before its smart zone
 	// and told to commit what passes, then finish a tiny remainder or fork a
 	// larger one.

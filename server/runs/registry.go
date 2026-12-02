@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/worktree"
@@ -112,6 +113,8 @@ type TrackedRun struct {
 	// restart re-derives the hold from the runner's rate-limit check.
 	RateLimited    bool      `json:"-"`
 	RateLimitReset time.Time `json:"-"`
+	// LoginHold is set while the run is in a Login hold. Not saved.
+	LoginHold *claudeauth.LoginHold `json:"-"`
 	// HolderUnreachable marks a run whose holder is alive but did not answer
 	// its dial; the settle loop retries. Never saved: a restart re-adopts.
 	HolderUnreachable bool `json:"-"`

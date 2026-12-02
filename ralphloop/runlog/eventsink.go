@@ -35,6 +35,8 @@ type IterationStats struct {
 
 const (
 	PauseRateLimit PauseKind = "rate-limit"
+	// PauseClaudeLogin is a Login hold: it ends by itself when the login works.
+	PauseClaudeLogin PauseKind = "claude-login"
 	// PauseRepair marks the fault-side recovery an iteration goroutine's
 	// own error drives (loop.go's r.err handling): the ticket is flagged
 	// paused (repair) and dropped out of the frontier for a human to clear, while

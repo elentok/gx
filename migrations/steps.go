@@ -171,6 +171,11 @@ func init() {
 	// backfill-design-stats: fills the stats and the new design_build_cost of
 	// past Designs from the transcripts still on disk. Never rename this step.
 	Default.Register(Step{Name: "backfill-design-stats", Run: backfillDesignStats})
+	// login-held-event: the run log gained the login-held event; older logs hold
+	// none. Never rename this step.
+	Default.Register(Step{Name: "login-held-event", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project
