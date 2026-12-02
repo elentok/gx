@@ -10,8 +10,9 @@ import (
 	"github.com/elentok/gx/harness"
 )
 
-// ptyTurn waits for a session's turn state: not busy, idle and background
-// tasks. It reads Pty's timing settings and failure mapping through p.
+// ptyTurn readies a session for a turn and waits on its state: the usage limit
+// menu, not busy, idle and background tasks. It reads Pty's timing settings and
+// failure mapping through p.
 type ptyTurn struct{ p *Pty }
 
 func (p *Pty) turns() ptyTurn { return ptyTurn{p} }

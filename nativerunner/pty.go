@@ -487,6 +487,10 @@ func (p *Pty) PromptNudged(s agentrunner.Session, text string, onNudge func(stri
 	if err != nil {
 		return err
 	}
+	// Before the turn is read, so the Esc's status change is not delivery.
+	if err := p.turns().closeRateLimitMenu(ss); err != nil {
+		return err
+	}
 	turn, err := p.turns().awaitNotBusy(ss)
 	if err != nil {
 		return err
