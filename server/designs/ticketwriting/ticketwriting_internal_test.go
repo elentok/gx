@@ -123,6 +123,30 @@ func TestBuild_Writers(t *testing.T) {
 				Tickets: []wiretw.DraftedTicket{ticket("01", "a", wiretw.DraftStateWritten, 0)}}},
 		},
 		{
+			name: "a codex retry is the same writer, named by its task name",
+			rows: oneRow,
+			runs: []Run{ended("s1", "old", "writer_1", 0, ""), running("s1", "new", "writer_1_2", 10)},
+			want: []wiretw.TicketWriter{func() wiretw.TicketWriter {
+				w := runningWriter("s1", "new", 10)
+				w.Name = "writer_1_2"
+				return w
+			}()},
+		},
+		{
+			name: "a stopped codex writer or refused spawn is failed even with all written",
+			rows: []ticketspec.TicketProgress{row("a", 1, written)},
+			runs: []Run{func() Run {
+				r := ended("s1", "c1", "writer_1", 0, "killed")
+				r.Failed = true
+				return r
+			}()},
+			want: []wiretw.TicketWriter{func() wiretw.TicketWriter {
+				w := endedWriter(wiretw.WriterStateFailed, ticket("01", "a", wiretw.DraftStateWritten, 0))
+				w.Name = "writer_1"
+				return w
+			}()},
+		},
+		{
 			name: "main agent works",
 			rows: []ticketspec.TicketProgress{row("a", 0, waiting)},
 			main: working,

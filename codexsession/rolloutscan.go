@@ -368,7 +368,20 @@ func (s *scanner) task(line chatRolloutLine, ts time.Time) {
 		if s.agentWaits[p.CallID] {
 			s.agentsCompleted(p.Output, ts)
 		}
+		if a := s.spawns[p.CallID]; a != nil {
+			s.failedSpawn(a, p.Output, ts)
+		}
 	}
+}
+
+// failedSpawn ends a spawn Codex refused: it has no child rollout and no
+// SubAgentActivity, so the call's output is all that says it.
+func (s *scanner) failedSpawn(a *subagent, output json.RawMessage, at time.Time) {
+	var text string
+	if json.Unmarshal(output, &text) != nil || !strings.HasPrefix(text, "collab spawn failed:") {
+		return
+	}
+	a.rec.End = &transcript.TaskEnd{At: at, Outcome: transcript.TaskOutcomeFailure, Source: transcript.TaskEndToolResult}
 }
 
 func (s *scanner) endSubagent(a *subagent, at time.Time) {

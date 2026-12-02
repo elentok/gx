@@ -43,7 +43,7 @@ func (c *Chat) codexSubagentRead(w http.ResponseWriter, id, dir string, meta Met
 	head := buildHead(id, callID, rec, state)
 	head.Type, head.Prompt = rec.SubagentType, codexPromptUnreadable
 	switch {
-	case state.finished && rec.End != nil:
+	case state.finished && rec.End != nil && rec.End.Outcome != transcript.TaskOutcomeKilled:
 		head.Status = subagent.SubagentStatusDone
 		head.Result = lastAgentText(snap.Msgs)
 	case state.finished:

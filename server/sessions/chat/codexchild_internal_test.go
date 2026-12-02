@@ -154,6 +154,17 @@ func TestRead_CodexSubagentRowTakesTheChildsCurrentCall(t *testing.T) {
 	if got := row(); !got.Finished || got.CurrentCall != "" {
 		t.Errorf("ended row = %+v, want finished with no current call", got)
 	}
+
+	// A follow-up task reopens the child, though the parent's record has ended.
+	lines = append(lines, fmt.Sprintf(`{"ordinal":5,"timestamp":%q,"type":"event_msg","payload":{"type":"task_started"}}`, nowStamp()), codexCallLine(6, "c3", "followup-cmd"))
+	writeLines(t, p.child, lines...)
+	if files, _, ok := runningSubagentFiles(c, "s1", ""); !ok || files[p.child].size == 0 {
+		t.Errorf("watched = %+v, %v, want the reopened child", files, ok)
+	}
+	runs, _, err := c.SubagentRuns("s1")
+	if err != nil || len(runs) != 2 || runs[0].Finished || runs[0].Record.CurrentCall != "followup-cmd" {
+		t.Errorf("runs = %+v, %v, want the first one running again", runs, err)
+	}
 }
 
 func spawnLine(call string) string {

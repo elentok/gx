@@ -144,7 +144,9 @@ func WatchSession(c *Chat, id, dir string, publish func()) *SubagentWatch {
 // when the parent transcript cannot be read.
 //
 // It judges a call by the parent transcript alone: resolvedCall.live also reads
-// the sidecar's finished key, and filling the records would parse the files.
+// the sidecar's finished key, and filling the records would parse the files. A
+// Codex child is stamped even after its record ended, since a follow-up task
+// reopens it and only its own file moves first.
 func runningSubagentFiles(c *Chat, id, dir string) (files map[string]fileStamp, running, ok bool) {
 	meta, err := c.src.ReadMeta(dir)
 	if err != nil {
@@ -160,15 +162,22 @@ func runningSubagentFiles(c *Chat, id, dir string) (files map[string]fileStamp, 
 	}
 	files = map[string]fileStamp{}
 	for _, rec := range parent.Records {
-		if rec.Kind != transcript.TaskKindSubagent || resolveTask(rec, meta, c.clock()).finished {
+		if rec.Kind != transcript.TaskKindSubagent {
 			continue
 		}
-		running = true
+		finished := resolveTask(rec, meta, c.clock()).finished
+		if finished && kind != harness.Codex {
+			continue
+		}
+		running = running || !finished
 		var ref subagentRef
 		var has bool
 		switch kind {
 		case harness.Codex:
-			c.transcripts.ForgetMiss(rec.ID)
+			// An ended child's miss is kept: its rollout is not coming.
+			if !finished {
+				c.transcripts.ForgetMiss(rec.ID)
+			}
 			ref, has = c.codexSubagent(rec, meta)
 		case harness.Claude:
 			ref, has = c.claudeSubagent(rec, path)
@@ -202,7 +211,8 @@ func resolveSubagent(c *Chat, id, dir, callID string) subagentTarget {
 	if !rc.known() {
 		return subagentTarget{}
 	}
-	t := subagentTarget{known: true, live: rc.live(c, meta)}
+	// A Codex child with a rollout stays watched: a follow-up task reopens it.
+	t := subagentTarget{known: true, live: rc.live(c, meta) || (kind == harness.Codex && rc.hasRef)}
 	if rc.hasRef {
 		t.path = existingFile(rc.ref.Path)
 	}

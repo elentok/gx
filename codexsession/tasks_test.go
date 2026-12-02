@@ -302,6 +302,12 @@ func TestReadTasks_SubagentRows(t *testing.T) {
 			t.Errorf("got %+v", got)
 		}
 	})
+	t.Run("a failed spawn output ends it as failed", func(t *testing.T) {
+		t.Parallel()
+		spawn := subagentLines()[0]
+		got := readTasks(t, spawn, waitOut(2, "sp1", `collab spawn failed: agent thread limit reached`))
+		wantEnd(t, got[0], 2, transcript.TaskOutcomeFailure, nil)
+	})
 	t.Run("without a started event only label and time", func(t *testing.T) {
 		t.Parallel()
 		got := readTasks(t, subagentLines()...)

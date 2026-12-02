@@ -14,6 +14,7 @@ type codexChild struct {
 	Role string
 	// CurrentCall is the newest open call of the child's own lines; zero when none.
 	CurrentCall transcript.InFlightTool
+	State       codexsession.ChildState
 }
 
 // codexChildInFlight lists the open calls of a child's own lines, newest first.
@@ -47,7 +48,27 @@ func readCodexChild(path string) (codexChild, error) {
 	if len(open) > 0 {
 		out.CurrentCall = open[0]
 	}
+	out.State, err = codexsession.ReadChildState(path, meta.HistoryStartOrdinal)
+	if err != nil {
+		return codexChild{}, err
+	}
 	return out, nil
+}
+
+// applyChildTurn replaces the parent record's end with the child's own: a
+// running child has none, whatever the parent said. Without a turn event the
+// parent's end stands.
+func applyChildTurn(r *transcript.TaskRecord, s codexsession.ChildState) {
+	end := &transcript.TaskEnd{At: s.EndedAt, Source: transcript.TaskEndToolResult}
+	switch s.Turn {
+	case codexsession.ChildTurnRunning:
+		r.End = nil
+	case codexsession.ChildTurnEnded:
+		r.End = end
+	case codexsession.ChildTurnStopped:
+		end.Outcome = transcript.TaskOutcomeKilled
+		r.End = end
+	}
 }
 
 // codexChildPath finds a child's rollout by its thread id, once per id.
@@ -62,8 +83,19 @@ func (c *Chat) codexChildPath(threadID string, meta Meta) (string, bool) {
 	})
 }
 
+// codexRuns is withCodexChildren for a read on an event or a tick, where a
+// remembered miss from before a rollout existed would hide it.
+func (c *Chat) codexRuns(records []transcript.TaskRecord, meta Meta) []transcript.TaskRecord {
+	for _, r := range records {
+		if r.Kind == transcript.TaskKindSubagent && r.ID != "" {
+			c.transcripts.ForgetMiss(r.ID)
+		}
+	}
+	return c.withCodexChildren(records, meta)
+}
+
 // withCodexChildren returns records with each Codex subagent's model, token
-// total and current call filled from its child rollout. Like withSubagentDetails it runs on every
+// total, end, current call and last call time filled from its child rollout.Like withSubagentDetails it runs on every
 // chat read and not in the snapshot: the child grows while the parent is quiet.
 // A missing child leaves the started event's model and no tokens. It copies what
 // it changes: the records belong to the cached snapshot.
@@ -87,6 +119,8 @@ func (c *Chat) withCodexChildren(records []transcript.TaskRecord, meta Meta) []t
 			if d.Model != "" {
 				r.Model = d.Model
 			}
+			applyChildTurn(r, d.State)
+			r.LastCallAt = d.State.LastCallAt
 			if r.End == nil {
 				r.CurrentCall, r.CurrentCallPath = d.CurrentCall.LabelIn(meta.Dir)
 			}

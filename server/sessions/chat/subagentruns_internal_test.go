@@ -67,7 +67,7 @@ func TestSubagentRuns_RunningAndEndedWithTheMainCurrentCall(t *testing.T) {
 	}
 }
 
-func TestSubagentRuns_CodexSessionHasNone(t *testing.T) {
+func TestSubagentRuns_CodexSessionWithNoRolloutHasNone(t *testing.T) {
 	t.Parallel()
 	f := newSubagentFixture(t, `{"status":"completed"}`, "")
 	f.src.meta.Harness = "codex"
