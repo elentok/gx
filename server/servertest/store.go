@@ -83,6 +83,8 @@ type TicketOpts struct {
 	// stamps; both are omitted when TotalTokens is 0.
 	TotalTokens int64
 	ActualCost  float64
+	// SessionIDs is the session_ids field, omitted when empty.
+	SessionIDs []string
 	// Launch is the ticket's launch: stamps, omitted when empty.
 	Launch []schema.LaunchStamp
 	// Result is the body of a "## Result" section, omitted when empty.
@@ -237,6 +239,9 @@ func WriteTicketFile(store, project, epic, id, slug string, opts TicketOpts) err
 	}
 	if opts.TotalTokens > 0 {
 		fm += "total_tokens: " + strconv.FormatInt(opts.TotalTokens, 10) + "\nactual_cost: " + strconv.FormatFloat(opts.ActualCost, 'f', -1, 64) + "\n"
+	}
+	if len(opts.SessionIDs) > 0 {
+		fm += "session_ids: [" + strings.Join(opts.SessionIDs, ", ") + "]\n"
 	}
 	if len(opts.Launch) > 0 {
 		fm += "launch:\n"

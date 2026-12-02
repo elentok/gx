@@ -32,9 +32,30 @@ func TestDesignStatsScenario_StatsReturnTheSeededTotals(t *testing.T) {
 	for _, row := range d.Rows {
 		rows[row.Map] = row
 	}
-	if len(rows) != 3 {
-		t.Fatalf("rows = %+v, want 3 Designs", d.Rows)
+	if len(rows) != 6 {
+		t.Fatalf("rows = %+v, want 6 Designs", d.Rows)
 	}
+	past := rows["past-writers"]
+	if !past.BeforeChange || past.GxVersion != "" || past.Values.Spec.Cost == nil ||
+		past.Values.Quality.BuildCostPerTicket == nil || len(past.Writers) != 1 {
+		t.Errorf("past-writers = %+v, want a filled Design from before the change", past)
+	}
+	// past-solo and past-lost ran no writers, so the medians are past-writers' own.
+	base := d.BeforeChange
+	if base.Designs != 1 {
+		t.Errorf("before change designs = %d, want 1", base.Designs)
+	}
+	same("before change medians", base.Medians, marshal(t, past.Values))
+	if len(past.Writers) == 1 {
+		w := past.Writers[0]
+		w.Writer = 0
+		same("before change writer medians", base.WriterMedians, marshal(t, w))
+	}
+	if solo := rows["past-solo"].Values.Spec; solo.Tokens == nil || past.Values.Spec.Tokens == nil || *solo.Tokens == *past.Values.Spec.Tokens {
+		t.Errorf("past-solo spec = %+v, want tokens that differ from past-writers", solo)
+	}
+	same("past-lost spec", rows["past-lost"].Values.Spec, `{}`)
+	same("past-lost ticket writing", rows["past-lost"].Values.TicketWriting, `{}`)
 	same("stats-alpha", rows["stats-alpha"], `{"project":"demo","map":"stats-alpha","gx_version":"v1.2.3",`+
 		`"values":{"published_tickets":2,"seconds_per_ticket":100,"cost_per_ticket":3,`+
 		`"spec":{"seconds":100,"cost":1,"tokens":10000},"claim_check":{"seconds":20,"cost":0.5,"tokens":5000},`+
@@ -54,10 +75,25 @@ func TestDesignStatsScenario_StatsReturnTheSeededTotals(t *testing.T) {
 	same("median time and cost per ticket", []*float64{m.SecondsPerTicket, m.CostPerTicket, m.Quality.BuildCostPerTicket}, `[80,2.5,2]`)
 	same("writer medians", d.WriterMedians, `{"tickets":1,"seconds":40,"cost":2,"peak_context":70000,"tool_calls":20}`)
 	text := r.Gx(t, "server", "stats")
-	for _, want := range []string{"demo:stats-alpha (gx v1.2.3)", "demo:stats-gamma (before the change)", "writers: not available"} {
+	for _, want := range []string{
+		"demo:stats-alpha (gx v1.2.3)", "demo:stats-gamma (before the change)", "writers: not available",
+		"demo:past-writers (before the change)",
+		"before the change: medians of 1 Designs that ran writer subagents",
+		"demo:past-lost (before the change)\n    published tickets 1, per ticket: time not available",
+		"spec: time not available, cost not available, tokens not available",
+	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
 	}
 	r.Stop(t)
+}
+
+func marshal(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

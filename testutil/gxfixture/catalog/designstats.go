@@ -3,11 +3,14 @@ package catalog
 import (
 	"fmt"
 	"maps"
+	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/transcript"
 )
 
 func init() {
@@ -44,13 +47,43 @@ const statsGammaSaved = `design_step_stats:
 design_faults: {failed_writers: 3}
 `
 
-// designStatsScenario is grilling-stats plus three finished Designs with their
-// -impl epics, so both stats sections have values.
+// designLine is one transcript line of a past Design: a response at minute that
+// runs command and used tokens input tokens.
+func designLine(cwd, id string, minute, tokens int, command string) string {
+	return fmt.Sprintf(`{"type":"assistant","cwd":%q,"timestamp":"2026-01-01T10:%02d:00Z","message":{"id":"m-%[3]s","model":"claude-sonnet-4-5","usage":{"input_tokens":%d,"output_tokens":100},"content":[{"type":"tool_use","id":"c-%[3]s","name":"Bash","input":{"command":%[5]q}}]}}`+"\n",
+		cwd, minute, id, tokens, command)
+}
+
+// seedPastTranscript adds the main transcript of mapName's Design to files and,
+// with writer, its one writer subagent.
+func seedPastTranscript(files map[string]string, mapName string, tokens int, writer bool) {
+	cwd := "/work/" + project + "/" + mapName + "-design"
+	main := transcript.PathIn("home", cwd, mapName+"-main")
+	line := func(id string, minute int, command string) string {
+		return designLine(cwd, mapName+"-"+id, minute, tokens, command)
+	}
+	files[main] = line("spec", 0, "gx agent step spec") +
+		line("tickets", 3, "gx agent step create-tickets") +
+		line("branch", 6, "gx tickets set "+mapName+" --design-step branch")
+	if !writer {
+		return
+	}
+	sub := filepath.Join(strings.TrimSuffix(main, ".jsonl"), "subagents", "agent-w1")
+	files[sub+".jsonl"] = line("w1", 4, "ls") + line("w2", 5, "ls")
+	files[sub+".meta.json"] = `{"description":"writer 1"}`
+}
+
+// designStatsScenario is grilling-stats plus finished Designs with their -impl
+// epics, so both stats sections have values. The past-* ones have no saved
+// numbers: the pending migration step fills them from their transcripts.
 func designStatsScenario() scenario {
 	sc := spec.GrillingStats()
 	// The base's slices and maps are shared with every scenario built on it.
 	sc.Epics = slices.Clone(sc.Epics)
 	sc.EpicMeta = maps.Clone(sc.EpicMeta)
+	sc.PendingMigrations = []string{"backfill-design-stats"}
+	sc.Files = map[string]string{}
+	maps.Copy(sc.Files, spec.GrillingStats().Files)
 	now := time.Now()
 	stamp := func(daysAgo int) string { return now.AddDate(0, 0, -daysAgo).Format(time.RFC3339) }
 	add := func(name string, daysAgo int, saved string, tickets ...ticket) {
@@ -88,5 +121,16 @@ func designStatsScenario() scenario {
 	add("stats-gamma", 3, statsGammaSaved,
 		ticket{ID: "01", Slug: "copy", Opts: servertest.TicketOpts{Status: "done", TotalTokens: 48_000, ActualCost: 1}},
 	)
+
+	// The token counts differ, so a median that mixed the two would change.
+	seedPastTranscript(sc.Files, "past-writers", 1_000, true)
+	seedPastTranscript(sc.Files, "past-solo", 9_000, false)
+	built := done(1, 90_000)
+	built.SessionIDs = []string{"past-build"}
+	sc.Files[transcript.PathIn("home", "/work/"+project+"/past-build", "past-build")] =
+		designLine("/work/"+project+"/past-build", "build", 0, 2_000, "ls")
+	add("past-writers", 4, "", ticket{ID: "01", Slug: "build", Opts: built})
+	add("past-solo", 5, "", ticket{ID: "01", Slug: "build", Opts: done(1, 90_000)})
+	add("past-lost", 6, "", ticket{ID: "01", Slug: "build", Opts: done(1, 90_000)})
 	return sc
 }
