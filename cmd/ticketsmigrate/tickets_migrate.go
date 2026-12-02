@@ -124,7 +124,7 @@ func clearMigrationFailure(dirs config.Dirs, projectDir string) error {
 // tracker root, so each step reads the previous step's output and the real
 // files are never written. Any failure is returned with the real paths in it.
 func runTicketsMigrateDry(dirs config.Dirs, scratchRoot string, w io.Writer) error {
-	changes, err := DryRunChanges(dirs, scratchRoot, false)
+	changes, err := DryRunChanges(dirs, scratchRoot, false, &migrations.Pass{})
 	if err != nil {
 		return err
 	}
@@ -137,8 +137,9 @@ func runTicketsMigrateDry(dirs config.Dirs, scratchRoot string, w io.Writer) err
 // DryRunChanges runs the migration chain on a scratch copy of scratchRoot and
 // returns the files it would change, with real paths. With skipApplied the steps
 // in the project's applied list are skipped, as the server's own run skips them.
-// The list is read from the copy, so a run never touches the real one.
-func DryRunChanges(dirs config.Dirs, scratchRoot string, skipApplied bool) ([]tickets.MigrationChange, error) {
+// The list is read from the copy, so a run never touches the real one. Calls
+// for several projects share pass, so the transcripts are read only once.
+func DryRunChanges(dirs config.Dirs, scratchRoot string, skipApplied bool, pass *migrations.Pass) ([]tickets.MigrationChange, error) {
 	tmp, err := os.MkdirTemp("", "gx-migrate-dry-")
 	if err != nil {
 		return nil, err
@@ -159,7 +160,7 @@ func DryRunChanges(dirs config.Dirs, scratchRoot string, skipApplied bool) ([]ti
 	if err != nil {
 		return nil, err
 	}
-	env := migrations.Env{Dirs: dirs, Root: work, LookupRoot: scratchRoot, DryRun: true, StateDir: state, Pass: &migrations.Pass{}}
+	env := migrations.Env{Dirs: dirs, Root: work, LookupRoot: scratchRoot, DryRun: true, StateDir: state, Pass: pass}
 	if skipApplied {
 		env.SkipApplied, env.AppliedPath = true, filepath.Join(work, migrations.AppliedFile)
 	}

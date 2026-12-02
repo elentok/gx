@@ -68,6 +68,7 @@ func dryRunProjects(dirs config.Dirs, storePath string) []restartCheckProject {
 	if err != nil {
 		return append(projects, restartCheckProject{Name: filepath.Base(storePath), Error: err.Error(), Files: []string{}})
 	}
+	pass := &migrations.Pass{}
 	for _, dir := range dirList {
 		p := restartCheckProject{Name: tickets.ProjectName(dir), Files: []string{}}
 		pending, err := migrations.Default.PendingCount(dir)
@@ -75,7 +76,7 @@ func dryRunProjects(dirs config.Dirs, storePath string) []restartCheckProject {
 		// Nothing pending: skip the scratch copy.
 		if err == nil && pending > 0 {
 			var changes []tickets.MigrationChange
-			if changes, err = ticketsmigrate.DryRunChanges(dirs, dir, true); err == nil {
+			if changes, err = ticketsmigrate.DryRunChanges(dirs, dir, true, pass); err == nil {
 				for _, c := range changes {
 					p.Files = append(p.Files, c.Path)
 				}

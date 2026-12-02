@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/elentok/gx/cmd/cmdtest"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/tokenledger"
+	"github.com/elentok/gx/transcript"
 )
 
 func writeRestartCheckConfig(t *testing.T, dirs config.Dirs, body string) {
@@ -145,4 +148,39 @@ func TestRestartCheck_FailingMigrationShowsAsFailedAndWritesNothing(t *testing.T
 		t.Errorf("projects = %+v, want a failed dry run naming the project path", got.Projects)
 	}
 	cmdtest.AssertTreeUnchanged(t, dir, before)
+}
+
+// A session of no project is claimed once per pass, so only one project listing
+// the ledger shows that the projects shared a pass, and its transcript scan.
+func TestRestartCheck_ProjectsShareOneMigrationPass(t *testing.T) {
+	t.Parallel()
+	dirs := config.DirsFrom(cmdtest.TempEnv(t))
+	store := t.TempDir()
+	cmdtest.WriteStoreProject(t, store, "alpha", map[string]string{"01-a.md": legacyStatusTicket})
+	cmdtest.WriteStoreProject(t, store, "beta", map[string]string{"01-a.md": legacyStatusTicket})
+	writeRestartCheckConfig(t, dirs, `{"ticket-store": {"path": "`+store+`"}}`)
+	home, err := dirs.Home()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loose := transcript.PathIn(home, "/work/loose", "loose")
+	if err := os.MkdirAll(filepath.Dir(loose), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	turn := `{"type":"assistant","timestamp":"2026-01-01T12:00:00Z","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":500}}}` + "\n"
+	if err := os.WriteFile(loose, []byte(turn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := runRestartCheckJSON(t, dirs)
+
+	var listing []string
+	for _, p := range got.Projects {
+		if slices.ContainsFunc(p.Files, func(f string) bool { return filepath.Base(f) == tokenledger.FileName }) {
+			listing = append(listing, p.Name)
+		}
+	}
+	if !slices.Equal(listing, []string{"alpha"}) {
+		t.Errorf("projects listing the ledger = %v, want [alpha]; projects = %+v", listing, got.Projects)
+	}
 }
