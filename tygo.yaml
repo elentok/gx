@@ -11,6 +11,7 @@ packages:
       export * from './ticketwriting';
       export * from './statsdesigns';
       export * from './migrationstate';
+      export * from './claudelogin';
       import type { MigrationFailure, MigrationProgress } from './migrationstate';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
@@ -78,6 +79,13 @@ packages:
     output_path: "webui/src/generated/initiative.ts"
     include_files:
       - initiative.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/claudelogin"
+    output_path: "webui/src/generated/claudelogin.ts"
+    include_files:
+      - claudelogin.go
+    type_mappings:
+      time.Time: "string"
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/followuplist"
     output_path: "webui/src/generated/followuplist.ts"

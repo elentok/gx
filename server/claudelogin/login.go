@@ -83,6 +83,9 @@ type Options struct {
 	// ClockFile moves the login clock ahead by the duration written in it. A
 	// test seam.
 	ClockFile string
+	// Location is the time zone of the early warning's dates; nil means
+	// time.Local.
+	Location *time.Location
 }
 
 func (o Options) withDefaults() Options {
@@ -106,6 +109,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.TestTimeout == 0 {
 		o.TestTimeout = defaultTestTimeout
+	}
+	if o.Location == nil {
+		o.Location = time.Local
 	}
 	return o
 }

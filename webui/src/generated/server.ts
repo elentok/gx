@@ -7,6 +7,7 @@ export * from './followuplist';
 export * from './ticketwriting';
 export * from './statsdesigns';
 export * from './migrationstate';
+export * from './claudelogin';
 import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
