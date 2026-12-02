@@ -15,3 +15,7 @@ and a button finishes the job after it. No pause needs a gx CLI command.
 - A spec that adds a pause kind, or a new way into an existing one, says why gx cannot recover on
   its own and which web button ends the pause. The gx-design review raises a finding when it
   doesn't.
+- The Login hold is a way into `blocked-pane`: an agent that still fails on the login after three
+  `continue` tries pauses its ticket. gx cannot recover on its own, because the test request proves
+  the login works and the tries are spent. The web Retry button ends the pause. The Login hold
+  itself and the queue hold are not pauses.

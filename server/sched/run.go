@@ -578,6 +578,9 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		l.Writer.PauseModelMismatch(rc.one.ScratchDir, rc.one.Ticket.Path, addr, rc.run, mismatch)
 		return
 	}
+	if l.settleLoginRetries(rc, addr, err) {
+		return
+	}
 	err = l.judgeStartFailure(rc, addr, err)
 	// Best effort: a missing summary never blocks finishing or pauses the ticket.
 	if serr := srvrecovery.RecordGxSummary(one.ScratchDir, addr, one.Ticket.Path, deps.SessionHomes, wt.Path, run.Session.SessionID, time.Now()); serr != nil {
@@ -607,6 +610,10 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		}
 		// The finish path wrote the merge or the pause; the store watch is only a hint.
 		l.Index.Rescan()
+	}
+	// The merge-conflict agent of the finish path can spend its tries too.
+	if l.settleLoginRetries(rc, addr, err) {
+		return
 	}
 	if err != nil {
 		l.Log.Warn("finish iteration", "ticket", ticketAddr, "err", err)

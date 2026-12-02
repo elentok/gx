@@ -19,6 +19,18 @@ import (
 // lost a race with a merge) is not an error to the caller: nothing is left to pause.
 // run is the paused run, zero when none launched.
 func (w *Writer) Pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error {
+	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.AnnouncePause)
+}
+
+// PauseWithoutRecovery is Pause for a cause gx has already given up on: it goes
+// to chat at once and no recovery is chosen for it. reason must be gx's own text
+// for a person: chat gets it whole, because the sentence of its kind may
+// describe another cause.
+func (w *Writer) PauseWithoutRecovery(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error {
+	return w.pause(scratchDir, addr, ticketPath, kind, reason, run, w.sendDetail)
+}
+
+func (w *Writer) pause(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run, announce func(tickets.Address, string, events.Kind, string)) error {
 	if err := ticketops.Pause(scratchDir, addr.Epic, addr.ID, ticketPath, kind, reason, run.PauseEvent()); errors.Is(err, ticketops.ErrPauseDone) {
 		w.d.Log.Warn("pause refused: ticket is done", "ticket", addr.String(), "kind", kind, "reason", reason)
 		return nil
@@ -31,7 +43,7 @@ func (w *Writer) Pause(scratchDir string, addr tickets.Address, ticketPath strin
 		w.d.Log.Warn("refresh after pause", "ticket", addr.String(), "err", err)
 	}
 	w.d.Events.Publish(wire.EventTicketPaused, addr.String())
-	w.AnnouncePause(addr, ticketPath, kind, reason)
+	announce(addr, ticketPath, kind, reason)
 	return nil
 }
 
@@ -71,8 +83,12 @@ func (w *Writer) NotifyPause(addr tickets.Address, ticketPath string, kind event
 
 // sendPause sends the one notification for a pause; the router gives it to every channel.
 func (w *Writer) sendPause(addr tickets.Address, ticketPath string, kind events.Kind, reason string) {
+	w.sendDetail(addr, ticketPath, kind, PauseChatDetail(ticketPath, kind, reason))
+}
+
+// sendDetail is sendPause with the message's sentence already chosen.
+func (w *Writer) sendDetail(addr tickets.Address, ticketPath string, kind events.Kind, detail string) {
 	status := ticketops.PauseStatus(kind)
-	detail := PauseChatDetail(ticketPath, kind, reason)
 	w.d.Chat.Pause(addr.Project, w.d.Projects.ChatOverride(addr.Project), addr.Epic, ticketPath, addr.ID, status, kind, detail, w.epicCounts(addr.Project, addr.Epic))
 }
 

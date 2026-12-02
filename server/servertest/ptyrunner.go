@@ -206,6 +206,19 @@ func (h *Harness) KillAgents(t *testing.T, tg Target) {
 	}
 }
 
+// LiveAgents is the number of live agents of tg's epic. PTY only.
+func (h *Harness) LiveAgents(t *testing.T, tg Target) int {
+	t.Helper()
+	if !h.ptyOnly("LiveAgents") {
+		return 0
+	}
+	live, err := h.cfg.RunnerFor("pty", tg.Project).(*ptyRunner).Pty.List(tg.Epic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(live)
+}
+
 // WaitDoneAndStopped waits until the ticket at ticketPath is done and no agent
 // of tg's epic is live. PTY only.
 func (h *Harness) WaitDoneAndStopped(t *testing.T, tg Target, ticketPath string) {
