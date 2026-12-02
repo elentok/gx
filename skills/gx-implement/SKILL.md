@@ -248,6 +248,8 @@ normal commit instead.
 
 If the ticket has a `## Mock check` section, run it before you report finished. Find it by that
 heading. It lists the mock file, the states with their widths, the parts and the fixture scenario.
+A ticket without that heading does not read `MOCK-CHECK.md`, even if it cites mock styling or says a
+later ticket runs the look check.
 
 - Read the mock HTML styling for the parts you build before you write any code: colours, casing,
   placement and token names. Code against those facts, so styling gaps do not show up after the

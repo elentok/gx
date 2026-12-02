@@ -39,7 +39,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"[data-mock-state=<s>] [data-mock-part=<p>]",
 			"`[data-mock-state=<s>]`",
 			"device scale factor 1",
-			"Start the fixture scenario with [gx-ui-check](SKILL.md)",
+			"Start the fixture scenario as [FIXTURE.md](FIXTURE.md)",
 			"A later decision wins on behaviour",
 			"--mock-dir \"$mocks\"",
 			"`mock_url`",
@@ -70,15 +70,18 @@ func TestMockRulesAnchors(t *testing.T) {
 			"record it `unchecked` under `## Spec deviations` and finish without asking",
 			"It does not block `finished`",
 		}},
-		{"ui check build", "gx-ui-check/SKILL.md", []string{
+		{"ui check fixture start", "gx-ui-check/FIXTURE.md", []string{
 			"go run ./testutil/gxfixture [--hold] <scenario>",
 			"`-tags gxfixture`",
-			"`playwright-cli -s=<browser_session>",
 			"`--mock-dir <path>`",
 			"`PLAYWRIGHT_BROWSERS_PATH`",
 			"Resolve `gx tickets root` before any `cd`",
-			"`waitUntil: \"domcontentloaded\"`",
 			"`cookie_name`",
+		}},
+		{"ui check browser", "gx-ui-check/SKILL.md", []string{
+			"](FIXTURE.md)",
+			"`playwright-cli -s=<browser_session>",
+			"`waitUntil: \"domcontentloaded\"`",
 			"`nextTotpCode()`",
 			"## 0. Preflight the browser",
 			"open about:blank",
@@ -87,6 +90,7 @@ func TestMockRulesAnchors(t *testing.T) {
 		{"implement", "gx-implement/SKILL.md", []string{
 			"## Mock check",
 			"](../gx-ui-check/MOCK-CHECK.md)",
+			"does not read `MOCK-CHECK.md`",
 			"$(gx tickets root)/<map>/mocks/",
 			"minus `-impl`",
 			"blocks `finished`",

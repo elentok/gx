@@ -46,7 +46,7 @@ func TestFilesURLNotesGxDesignHandovers(t *testing.T) {
 
 // gx-ui-check serves its own fixture mock over http.server; the note does not apply there.
 func TestFilesURLNotesAbsentFromUICheck(t *testing.T) {
-	for _, path := range []string{"gx-ui-check/SKILL.md", "gx-ui-check/MOCK-CHECK.md"} {
+	for _, path := range []string{"gx-ui-check/SKILL.md", "gx-ui-check/FIXTURE.md", "gx-ui-check/MOCK-CHECK.md"} {
 		if strings.Contains(readFile(t, path), "gx files url") {
 			t.Errorf("%s must not mention gx files url", path)
 		}

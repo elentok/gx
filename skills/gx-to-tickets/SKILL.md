@@ -228,6 +228,8 @@ the planning pass; the implementing agent starts cold and otherwise overruns its
 rediscovering it, then misses shared fixtures and fails the full suite late.
 
 - **Entry points**: `file:func` where the change starts.
+- **Fixture only**: an acceptance criterion or "Where to look" line that only needs a fixture server
+  started names `skills/gx-ui-check/FIXTURE.md`, not the whole `gx-ui-check` skill.
 - **Test helpers**: the existing helpers and fakes for each named seam (not just "the server with
   runnerfake" — name the helper and the file it lives in).
 - **Shared contract**: callers, tests and fixtures that depend on a contract the ticket changes, and

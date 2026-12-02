@@ -26,9 +26,12 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"More than 10 failing tests", "## Many failures at once", "one grouped follow-up", "--workers=2",
 			"touches", "child tickets", "`gx tickets ask`", "verify ticket", "`gx brief failures", "`guards.log`",
 		}},
-		{"ui-check build order and repo path", "gx-ui-check/SKILL.md", []string{
+		{"ui-check build order and repo path", "gx-ui-check/FIXTURE.md", []string{
 			"Always run `gx brief web-build`", "`gx brief web-build` must finish before any Go test", "GXF_REPO",
 		}},
+		{"index links fixture start", "../.ai/index.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
+		{"verify-epic links fixture start", "gx-verify-epic/SKILL.md", []string{"](../gx-ui-check/FIXTURE.md)"}},
+		{"to-tickets names fixture start", "gx-to-tickets/SKILL.md", []string{"`skills/gx-ui-check/FIXTURE.md`"}},
 		{"mock-check web build", "gx-ui-check/MOCK-CHECK.md", []string{"always run `gx brief web-build`"}},
 		{"flake tickets", "gx-flake-tickets.md", []string{"`uptime`", "shared state", "`-run '^TestX$' -count=20`"}},
 		{"repeat-run forms", "gx-test-guidelines/SKILL.md", []string{

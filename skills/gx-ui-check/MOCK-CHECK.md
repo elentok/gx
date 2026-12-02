@@ -45,7 +45,7 @@ steps below cannot work. That is not a tool failure and not a question for a per
 
 1. Resolve the mock directory first: `mocks=$(gx tickets root)/<map>/mocks`. Do it before any `cd`;
    outside a git repo `gx tickets root` fails with "not inside a git repo".
-2. Start the fixture scenario with [gx-ui-check](SKILL.md) (section 1), adding `--mock-dir "$mocks"`.
+2. Start the fixture scenario as [FIXTURE.md](FIXTURE.md) says, adding `--mock-dir "$mocks"`.
    A New Design mock with several drafts (several-drafts, naming, switcher-open) uses the `drafts`
    scenario, which seeds three drafts: do not script the UI to create them.
    That includes its build step: always run `gx brief web-build` before the fixture starts. Sign in
@@ -124,5 +124,5 @@ under `## Spec deviations` and finish without asking. It does not block `finishe
 A phone state is a fixed-width box in the mock, where media queries do not fire. Compare it with the
 built page at that viewport width, not at the desktop width.
 
-Stop the fixture (gx-ui-check, section 3) when you are done, even when the check failed. That also
-stops the mock's http server.
+[Stop the fixture](FIXTURE.md#stop-the-fixture) when you are done, even when the check failed. That
+also stops the mock's http server.

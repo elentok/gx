@@ -119,8 +119,8 @@ the epic's other tickets stand in for the spec.
 skip the rest of this step. Run the Verification entries with the project's own CLI, test or dev
 server commands. Stop any dev server before you finish.
 
-Start the temporary gx server on the fixture, using the build-and-start steps in section 1 of the
-`gx-ui-check` skill. A part uses the fixture scenario named in its ticket. Every part session starts
+Start the temporary gx server on the fixture, using the build-and-start steps in
+[FIXTURE.md](../gx-ui-check/FIXTURE.md). A part uses the fixture scenario named in its ticket. Every part session starts
 its own server; never share one. The fixture is isolated: it uses temp state dirs and never touches
 real gx state. Start it in the background (`run_in_background`), never `nohup` or `&`. Stop it before you finish.
 

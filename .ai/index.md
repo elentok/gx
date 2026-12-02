@@ -58,7 +58,7 @@ To hand-run a command that needs a server, use a fixture server:
 Never run a server command that acts on the live server (restart, stop, start, queue or any other
 server write). The OS service manager is shared, so leave out service commands (install, start,
 stop, restart) even with the fixture env; tests cover them. Scenarios and exported variables are in
-`skills/gx-ui-check/SKILL.md`.
+`skills/gx-ui-check/FIXTURE.md`.
 
 ### Measuring real agents
 

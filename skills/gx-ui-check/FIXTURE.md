@@ -1,0 +1,98 @@
+# Fixture server
+
+Start and stop a throwaway gx server. This is all a CLI or server check needs. To drive its web UI
+in a browser, follow [gx-ui-check](SKILL.md).
+
+## Build and start a scenario
+
+Build, then start the scenario, from the repo root. The `gx` binary embeds `webui/dist`; without
+it the page shows "This build has no web UI", and with a stale one you check old UI. The fixture
+rebuilds neither. Always run `gx brief web-build` first, even when `webui/dist` exists:
+
+```
+gx brief web-build
+go run ./testutil/gxfixture [--hold] <scenario>
+```
+
+`gx brief web-build` must finish before any Go test or `go run ./testutil/gxfixture` starts. Never
+run it in parallel with `gx brief go-test`: a racing build makes every package fail to build.
+
+- Do not run `go build` by hand. The fixture builds `gx` with `-tags gxfixture` (the `agents`
+  scenario needs it for `fakecodex`) and `fakeclaude` into its own temp dir, so sibling worktree
+  sessions never overwrite each other's binaries or kill each other's fixtures.
+- A scenario that needs codex has the fake one already. To add it to any other scenario, build it
+  into your own temp dir (the one exception to the rule above), then pass
+  `--fakecodex <binary>`: `go build -o "$TMPDIR/fakecodex" ./testutil/agentfake/cmd/fakecodex`.
+  The value must be an executable file.
+- `go run ./testutil/gxfixture --help` lists every flag and scenario.
+- Run it as a background shell call (see the Tool names table in
+  [gx-local-tracker](../gx-local-tracker.md)). It prints one JSON line, then keeps running until SIGTERM.
+- Never start it with `nohup` or `&`. Only a background shell call lets the harness track and stop it; a
+  fixture started any other way keeps running after you finish, with its `gx server` and fake agents.
+  As a backstop it exits when its parent process dies or after 2 hours.
+- The scenario names are in the catalog (`webui/e2e/CATALOG.md`): `empty`, `ready`, `drafts` (`ready` plus three seeded New Design drafts, two images on one), `mixed`, `finishing`, `paused`, `united`,
+  `dirty-trunk`, `design`, `design-*`, `many-done`, `edge`, `disk-low`, `health`, `agents`, `agents-failures`, `limits` (pick its seeded state with `--shape fresh|stale|past-reset|one-window`), `spend` (seeded budget ledger, `--shape normal|short|empty`, one held agent; its `agent_transcript` takes appended usage lines; `--now YYYY-MM-DD` moves the seeded days and the summary's "today", so the short shape's "since" notes show on any real day when it names a day that is not a Sunday or the 1st), and the sign-in scenarios `web-setup`, `web-login`
+  and `web-logins`. An unknown name makes the command list
+  the known ones.
+- Pass `--hold` only for a flow that says so (flow 7, and the Stash flow on `dirty-trunk`). It
+  freezes the workers until you delete the file named by `hold_file`.
+- Each run is its own isolated server and state. Start one per flow.
+- Resolve `gx tickets root` before any `cd`. It fails with "not inside a git repo" from `$TMPDIR`.
+  Resolve it before you source the fixture env too: the env changes `HOME` and `XDG_*`, so `gx
+  tickets root` then points at the fixture's empty state.
+- The build takes about 2 minutes. Redirect the run's stdout to `fx.json` and wait for it with:
+  `until [ -s fx.json ]; do sleep 2; done`. (Use the `--env` file the same way.) The file holds the
+  cookie, password and TOTP secret, so read from it only the field you need.
+- To run `gx` against the fixture from the shell, pass `--env` and source the output. It prints
+  `export` lines instead of the JSON: the `env` entries, plus `GXF_WEB_URL`, `GXF_GX`,
+  `GXF_DISK_DIR`, `GXF_HEALTH_DIR`, `GXF_HOLD_FILE`, `GXF_STATE_DIR`, `GXF_SOCKET` and `GXF_LOG_FILE`. Redirect the background run's stdout to a file,
+  wait for it to fill, then `source` it in the same shell as your `gx` calls. Do not retype the
+  `HOME`/`XDG_*` exports.
+
+## Output fields
+
+The JSON line has these fields:
+
+- `pages`: every page name the scenario holds, mapped to its full URL. Every scenario has `home`;
+  seeded drafts are `draft_1`.. (Design) and `chat_draft_1`.. (chat), and agent sessions are
+  `session_1`.. (the URL ends in the session id). `--env` exports each as `GXF_PAGE_<NAME>`, for
+  example `$GXF_PAGE_DRAFT_1`. Read the page from here; do not guess ids or paths.
+- `web_url`: the page URL. It is HTTPS from the fixture's own root certificate.
+- `cookie_name` and `cookie`: the web login the fixture created. Add this cookie to the browser
+  (secure, with `web_url` as its URL) and the page is signed in. Both are empty in the `web-setup`
+  and `web-login` scenarios, which start signed out.
+- `password`: the password of the fixture's web login.
+- `totp_secret`: the TOTP secret. Absent when the fixture runs with `server.web.totp=false`, which
+  you pass through `start`'s `config` in a Playwright flow (`{ "server.web.totp": "false" }`).
+- `gx`: the gx binary to use for CLI steps.
+- `env`: `KEY=value` entries. Set them for every `gx` call, so the call reaches this fixture's server
+  and no other. They include the real `PLAYWRIGHT_BROWSERS_PATH`: the fixture replaces `HOME`, and
+  Playwright would otherwise look for its browsers in the empty temp one. Keep it set for any
+  Playwright script you run.
+- `mock_url`: only with `--mock-dir <path>`. The fixture serves that directory over loopback http at
+  this base URL (`file:` is blocked in the browser) and stops it with itself. `--env` exports it as
+  `GXF_MOCK_URL`.
+- `browser_session`: the worktree directory name. Pass it to every browser command as
+  `playwright-cli -s=<browser_session> ...`. The default session is shared by concurrent sessions,
+  so another session's tabs would interfere. `--env` exports it as `GXF_BROWSER_SESSION`. If
+  `open` fails to launch, see "Open parameters" in gx-playwright-cli (`--browser=chromium`).
+- `worktree`: the directory the fixture was started from. To tell your fixture from a sibling
+  worktree's, compare it with your own `pwd`; never kill one that names another worktree. `--env`
+  exports it as `GXF_WORKTREE`. It is the checkout, not the demo repo.
+- `pid`: the fixture's own process id. `--env` exports it as `GXF_PID`. Stop the fixture with
+  `go run ./testutil/gxfixture stop <scenario|pid>` (see "Stop the fixture").
+- `repo`: the fixture's demo repo (`<root>/repo`). `--env` exports it as `GXF_REPO`.
+- `log_file`: the server's combined stdout and stderr. A failed cleanup command shows up there as
+  `disk cleanup command failed`, with the command's exit code and output tail. Read it when the UI
+  shows a failure you cannot explain. `--env` exports it as `GXF_LOG_FILE`.
+- `hold_file`: the file that holds the workers when you passed `--hold`.
+- `disk_dir`: the directory of the fake disk's control files (see
+  ["How the fixture behaves"](SKILL.md#how-the-fixture-behaves)).
+- `health_dir`: the directory of the fake CPU and memory control file (same section).
+
+## Stop the fixture
+
+Run `go run ./testutil/gxfixture stop <scenario|pid>` (the pid is `GXF_PID`), or stop the background
+task. It sends SIGTERM, and the fixture shuts down the server and its agents and removes its state.
+`stop` only ends a fixture started from your own worktree and refuses a sibling's. Never use
+`pkill -f gxfixture`: it matches every worktree's fixture. Stop it even when the flow failed.
