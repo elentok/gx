@@ -19,15 +19,15 @@ var (
 // dumpsEnvironment reports whether command prints the whole environment, which
 // can put secrets into the transcript.
 //
-// It does not split with simpleCommands: when a quote never closes, the text
+// It does not split with cmdrules.SimpleCommands: when a quote never closes, the text
 // stays unstripped and this check must still see a command after that quote.
 func dumpsEnvironment(command string) bool {
 	// Comments go first: an apostrophe in one would pair with a later quote and
 	// hide the commands between them.
-	bare := cmdrules.WithoutQuotedText(withoutComments(withoutHeredocBodies(command)))
+	bare := cmdrules.WithoutQuotedText(withoutComments(cmdrules.WithoutHeredocBodies(command)))
 	bare = redirect.ReplaceAllString(strings.ReplaceAll(bare, "\\\n", " "), " ")
 	for _, simple := range commandEnd.Split(bare, -1) {
-		if isEnvironmentDump(withoutCommandPrefixes(strings.Fields(simple))) {
+		if isEnvironmentDump(cmdrules.WithoutCommandPrefixes(strings.Fields(simple))) {
 			return true
 		}
 	}

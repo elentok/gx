@@ -23,28 +23,7 @@ var (
 	fileRedirect = regexp.MustCompile(`(^|[^<>&0-9])>>?\s*[^\s>&]`)
 	devNull      = regexp.MustCompile(`>>?\s*/dev/null`)
 	scriptHeredc = regexp.MustCompile(`\b(python[0-9.]*|perl|ruby|node)\b[^\n]*<<`)
-	heredocStart = regexp.MustCompile(`<<-?\s*['"]?([A-Za-z_][A-Za-z0-9_]*)`)
 )
-
-// withoutHeredocBodies drops the lines a heredoc feeds to stdin, keeping the
-// command lines. A ">" in a body (a ticket's prose, say) is not a redirect.
-func withoutHeredocBodies(command string) string {
-	var kept []string
-	delim := ""
-	for _, line := range strings.Split(command, "\n") {
-		if delim != "" {
-			if strings.TrimSpace(line) == delim {
-				delim = ""
-			}
-			continue
-		}
-		kept = append(kept, line)
-		if m := heredocStart.FindStringSubmatch(line); m != nil {
-			delim = m[1]
-		}
-	}
-	return strings.Join(kept, "\n")
-}
 
 // hasScriptHeredocBody reports whether an interpreter heredoc (python <<EOF)
 // feeds a script that has content. An empty or whitespace-only body runs
@@ -63,7 +42,7 @@ func hasScriptHeredocBody(command string) bool {
 			}
 			continue
 		}
-		if m := heredocStart.FindStringSubmatch(line); m != nil {
+		if m := cmdrules.HeredocStart.FindStringSubmatch(line); m != nil {
 			delim = m[1]
 			inScript = scriptHeredc.MatchString(line)
 		}
@@ -88,7 +67,7 @@ func guardBashReason(command, editTool string) string {
 		// Claude Code shows a hook's stderr only on a blocking exit, so the
 		// warning is a refusal; the unpiped command passes.
 		return "gx brief and gx check already print the result and the log path, so no extra pipe is needed. A pipe into tail, head or cut hides the exit code and the log path. Run the command again without the pipe."
-	case cmdrules.PnpmE2E(withoutHeredocBodies(command)):
+	case cmdrules.PnpmE2E(cmdrules.WithoutHeredocBodies(command)):
 		return "pnpm can drop the file and -g filter of the e2e script, and then every flow runs. Run `gx brief -C <web dir> playwright <file> <flow numbers>` instead (or `--all` for the whole suite)."
 	case rmOnVariablePath(command):
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
@@ -98,7 +77,7 @@ func guardBashReason(command, editTool string) string {
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):
 		return "Every interpreter heredoc script is refused, read-only ones too: a hanging one is invisible. Write the script to a scratch file with " + editTool + ", then run it (`python3 <file>`). Do not rewrite files from a script: change files with " + editTool + "."
-	case heredoc.MatchString(command) && fileRedirect.MatchString(cmdrules.WithoutQuotedText(devNull.ReplaceAllString(withoutHeredocBodies(command), ""))):
+	case heredoc.MatchString(command) && fileRedirect.MatchString(cmdrules.WithoutQuotedText(devNull.ReplaceAllString(cmdrules.WithoutHeredocBodies(command), ""))):
 		return "A heredoc written into a file skips imports and indentation checks. " + hint
 	}
 	return ""
