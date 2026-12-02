@@ -51,6 +51,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -91,6 +92,16 @@ func run(args []string) (err error) {
 	}
 	if o.replaceQuestion != "" {
 		return fixturectl.ReplaceQuestion(o.replaceQuestion, o.ticket)
+	}
+	if o.add != nil {
+		if o.add[0] == "add-ready-epic" {
+			return fixturectl.AddReadyEpic(o.add[1], o.add[2])
+		}
+		n, err := strconv.Atoi(o.add[2])
+		if err != nil {
+			return fmt.Errorf("add-results: %q is not a number", o.add[2])
+		}
+		return fixturectl.AddResults(o.add[1], n)
 	}
 	sc, ok := catalog.Scenarios[o.scenario]
 	if !ok {

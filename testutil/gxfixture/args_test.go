@@ -35,6 +35,8 @@ func TestParseArgs(t *testing.T) {
 		{name: "open by name", args: []string{"open", "ready"}, want: opts{open: "ready"}},
 		{name: "open needs a target", args: []string{"open"}, wantErr: "usage: gxfixture open <scenario|pid>"},
 		{name: "replace-question", args: []string{"replace-question", "ready", "demo:epic/02"}, want: opts{replaceQuestion: "ready", ticket: "demo:epic/02"}},
+		{name: "add-results", args: []string{"add-results", "judge", "50"}, want: opts{add: []string{"add-results", "judge", "50"}}},
+		{name: "add-ready-epic needs a project", args: []string{"add-ready-epic", "judge"}, wantErr: "usage: gxfixture add-ready-epic <scenario|pid> <project>"},
 		{name: "replace-question needs a ticket", args: []string{"replace-question", "ready"}, wantErr: "usage: gxfixture replace-question <scenario|pid> <project:epic/NN>"},
 		{name: "missing value", args: []string{"ready", "--gx"}, wantErr: "--gx needs a value"},
 		{name: "missing config value", args: []string{"--config"}, wantErr: "--config needs a value"},

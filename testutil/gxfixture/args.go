@@ -20,6 +20,8 @@ type opts struct {
 	stop, open string
 	// replaceQuestion is the name or pid of `replace-question`, and ticket its address.
 	replaceQuestion, ticket string
+	// add is `add-results <target> <n>` or `add-ready-epic <target> <project>`; nil without it.
+	add []string
 }
 
 // flagDef is one flag. Exactly one of on, value and list is set, and parseArgs
@@ -56,6 +58,8 @@ func usage() string {
        gxfixture stop <scenario|pid>
        gxfixture open <scenario|pid>
        gxfixture replace-question <scenario|pid> <project:epic/NN>
+       gxfixture add-results <scenario|pid> <n>
+       gxfixture add-ready-epic <scenario|pid> <project>
 
 flags:
 `)
@@ -85,6 +89,12 @@ func parseArgs(args []string) (opts, error) {
 			return opts{}, errors.New("usage: gxfixture replace-question <scenario|pid> <project:epic/NN>")
 		}
 		return opts{replaceQuestion: args[1], ticket: args[2]}, nil
+	}
+	if len(args) > 0 && (args[0] == "add-results" || args[0] == "add-ready-epic") {
+		if len(args) != 3 {
+			return opts{}, fmt.Errorf("usage: gxfixture %s <scenario|pid> <%s>", args[0], map[string]string{"add-results": "n", "add-ready-epic": "project"}[args[0]])
+		}
+		return opts{add: args}, nil
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

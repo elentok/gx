@@ -77,18 +77,20 @@ type readyFrom struct {
 	decisions      []string
 }
 
-func (r readyFrom) address1() string { return Project + ":" + followUps + "/" + r.address }
+func (r readyFrom) address1(project string) string {
+	return project + ":" + followUps + "/" + r.address
+}
 
 // batchBody renders the body (without its H1) of a ticket made from several
-// follow-ups, merging their sections the way a join does.
-func batchBody(froms []readyFrom) string {
+// follow-ups of project, merging their sections the way a join does.
+func batchBody(project string, froms []readyFrom) string {
 	part := func(title string) string {
 		return "## What to build\n\n" + title + ".\n\n## Test seams\n\n- The fixture flows.\n\n## Acceptance criteria\n\n- [ ] " + title + ".\n"
 	}
 	var body string
 	for i, f := range froms {
 		added := readyepic.Render(f.title, part(f.title), readyepic.FollowUp{
-			Address: f.address1(), Decisions: f.decisions, Evidence: "Seen in the fixture.",
+			Address: f.address1(project), Decisions: f.decisions, Evidence: "Seen in the fixture.",
 		})
 		if i == 0 {
 			body = added
@@ -105,23 +107,32 @@ func batchBody(froms []readyFrom) string {
 // addReadyEpic adds the Ready epic: three batch tickets and the review ticket.
 // The queued shape stamps queued_at so the epic reads as queued.
 func addReadyEpic(sc *spec.Scenario, shape string, now time.Time) {
+	epic, meta, summary := ReadyEpicIn(Project, shape == "queued", now)
+	sc.Epics = append(sc.Epics, epic)
+	key := Project + ":" + ReadyEpic
+	sc.EpicMeta[key], sc.EpicBody[key] = meta, summary
+}
+
+// ReadyEpicIn is the Ready epic of project with its ticket.md frontmatter and
+// body; the fixture's add-ready-epic control writes it into a running fixture.
+func ReadyEpicIn(project string, queued bool, now time.Time) (epic spec.Epic, meta, summary string) {
 	batch := func(id, slug, title string, froms ...readyFrom) spec.Ticket {
 		if len(froms) > 1 {
 			title += fmt.Sprintf(" and %d more", len(froms)-1)
 		}
 		var originals []string
 		for _, f := range froms {
-			originals = append(originals, `"`+f.address1()+`"`)
+			originals = append(originals, `"`+f.address1(project)+`"`)
 		}
 		return spec.Ticket{ID: id, Slug: slug, Opts: servertest.TicketOpts{
 			Title: title, OriginalAddress: "[" + strings.Join(originals, ", ") + "]",
-			CreatedAt: stamp(now.Add(-time.Hour)), Sections: batchBody(froms),
+			CreatedAt: stamp(now.Add(-time.Hour)), Sections: batchBody(project, froms),
 		}}
 	}
 	review := spec.Ticket{ID: "04", Slug: "review", Opts: servertest.TicketOpts{
 		Type: "code-review", Title: "Review the epic", BlockedBy: []string{"01", "02", "03"}, CreatedAt: stamp(now.Add(-time.Hour)),
 	}}
-	sc.Epics = append(sc.Epics, spec.Epic{Project: Project, Name: ReadyEpic, Tickets: []spec.Ticket{
+	epic = spec.Epic{Project: project, Name: ReadyEpic, Tickets: []spec.Ticket{
 		batch("01", "still-pages", "Keep the Epics and epic pages still during live updates",
 			readyFrom{"1048", "Epic page jumps to the top when a ticket merges", []string{"Keep the scroll position, with no animation."}},
 			readyFrom{"1039", "Epics page filter loses focus on a live update", nil},
@@ -132,12 +143,27 @@ func addReadyEpic(sc *spec.Scenario, shape string, now time.Time) {
 		batch("03", "files-url", "Let gx files url accept a symlinked temp folder",
 			readyFrom{"1041", "gx files url refuses a symlinked temp folder", nil}),
 		review,
-	}})
-	meta, summary := "status: open\nkind: loop\nready_follow_ups: true\n", readyepic.OpenSummary
-	if shape == "queued" {
+	}}
+	meta, summary = "status: open\nkind: loop\nready_follow_ups: true\n", readyepic.OpenSummary
+	if queued {
 		meta += "queued_at: " + stamp(now.Add(-time.Minute)) + "\n"
 		summary = readyepic.QueuedSummary
 	}
-	key := Project + ":" + ReadyEpic
-	sc.EpicMeta[key], sc.EpicBody[key] = meta, summary
+	return epic, meta, summary
+}
+
+// MoreResults is n more closed results for the archived follow-ups epic, older
+// than the board's, in the form addResults uses.
+func MoreResults(n int, now time.Time) spec.Epic {
+	e := spec.Epic{Project: Project, Name: archived}
+	for i := range n {
+		done := now.Add(-(3*time.Hour + time.Duration(i)*time.Minute))
+		id := fmt.Sprintf("%d", 2000+i)
+		e.Tickets = append(e.Tickets, spec.Ticket{ID: id, Slug: "r" + id, Opts: servertest.TicketOpts{
+			Title: fmt.Sprintf("Older result %d", i+1), Commitless: true, JudgeState: "result", JudgeResult: "closed-fixed",
+			Status: "done", CreatedAt: stamp(done.Add(-time.Hour)), DoneAt: stamp(done),
+			Sections: resolution("fixed", "Fixed long ago."),
+		}})
+	}
+	return e
 }

@@ -34,6 +34,15 @@ func ReplaceQuestion(target, address string) error {
 	})
 }
 
+func dataHome(info output.Output) (string, error) {
+	for _, kv := range info.Env {
+		if v, ok := strings.CutPrefix(kv, "XDG_DATA_HOME="); ok && v != "" {
+			return v, nil
+		}
+	}
+	return "", fmt.Errorf("the fixture's env has no XDG_DATA_HOME")
+}
+
 func replaceQuestion(info output.Output, address string, changed func(socket, address string) error) error {
 	a, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
@@ -42,14 +51,9 @@ func replaceQuestion(info output.Output, address string, changed func(socket, ad
 	if a.Project == "" {
 		return fmt.Errorf("%q names no project (want project:epic/NN)", address)
 	}
-	var data string
-	for _, kv := range info.Env {
-		if v, ok := strings.CutPrefix(kv, "XDG_DATA_HOME="); ok {
-			data = v
-		}
-	}
-	if data == "" {
-		return fmt.Errorf("the fixture's env has no XDG_DATA_HOME")
+	data, err := dataHome(info)
+	if err != nil {
+		return err
 	}
 	pattern := filepath.Join(data, "gx", "tickets", a.Project, a.Epic, "issues", a.ID+"-*.md")
 	found, err := filepath.Glob(pattern)
