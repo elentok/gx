@@ -39,7 +39,15 @@ Evidence). A closed or moved follow-up gets a new address, so match its result b
 file of `<address> <mode>` lines, read when a judge starts: `hold` (waits), `fail` (ends before it is ready, on every
 attempt) or `refuse` (the first submit is refused); address is the judge's or its follow-up's, and removing the file
 unhooks. `gx server judges retry <follow-up>` retries a failed one. The records dir, `judge-records` under the fixture
-root, holds one `.jsonl` per judge with what it was given. The `web-performance` scenario
+root, holds one `.jsonl` per judge with what it was given. The `batch` shape (`start("judge", { shape: "batch" })`)
+is `run` for project `demo` alone, plus ten finished judged tickets per harness in epic `history` (plain estimate
+1000, ratio 2 for claude and 3 for codex, not the start ratios 1.49 and 2.05); the output's `judge_ratios` prints each
+median, so a Ready ticket's `expected_context_window` is the directive's `estimate=` times it. An unbuilt ticket
+`demo:fixes/01` (original `demo:follow-ups/1002`) gets a "Seen again in <follow-up>" line in its Evidence when a
+follow-up with `judge: close duplicate unbuilt` is filed. Related follow-ups share `files=` and join one batch of the
+`ready-follow-ups` epic; no batch mixes harnesses. To judge with Codex, add `,"agents":{"default-harness":"codex"}` to
+`data/gx/tickets/demo/project.json` (read live), write `home/.codex/auth.json` (a Codex judge needs it) and start the
+fixture with `--fakecodex`. The `web-performance` scenario
 seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
 (`spec.WorkspaceFork`) holding a plain Claude chat, a plain Codex chat and a live Design session (map `fork-design`);

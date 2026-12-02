@@ -301,6 +301,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	if sc.Judge != nil && sc.Judge.Text != nil {
 		res.JudgeHook = judgeConfig(f.root, sc.Judge).Text.HookFile
 	}
+	res.JudgeRatios = sc.JudgeRatios
 	if sc.DevBuild {
 		res.DevBuildDir = devbuildseed.Dir(f.root)
 	}

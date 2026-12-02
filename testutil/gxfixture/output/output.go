@@ -71,6 +71,8 @@ type Output struct {
 	MigrateDir string `json:"migrate_dir,omitempty"`
 	// JudgeHook is the file of hooked judges (`<address> fail|hold|refuse` lines) of the judge scenario's run shape; empty elsewhere.
 	JudgeHook string `json:"judge_hook,omitempty"`
+	// JudgeRatios is the median ratio of each harness (claude, codex) in the batch shape's history; empty elsewhere.
+	JudgeRatios map[string]float64 `json:"judge_ratios,omitempty"`
 	// LogFile is the server's combined stdout and stderr, which carries the cleanup
 	// command's output tail ("disk cleanup command failed") and every server warning.
 	LogFile string `json:"log_file"`

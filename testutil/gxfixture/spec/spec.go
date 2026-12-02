@@ -332,6 +332,8 @@ type Scenario struct {
 	JudgeShaped bool
 	Judge       *judgeplay.Config
 	Judges      []JudgeSeed
+	// JudgeRatios is the median work-to-plain ratio the seeded history gives each harness.
+	JudgeRatios map[string]float64
 	// TicketLogs seeds ticket-log events by ticket address, project:epic/id.
 	TicketLogs map[string][]ticketlog.LogEvent
 	// Rest seeds the persisted Rest state and records before the server starts
