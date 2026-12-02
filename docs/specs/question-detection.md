@@ -183,7 +183,7 @@ Notifications and upkeep
 - When a session is Blocked and gx has not typed its pending first prompt, the server ends the launch hold. A lone viewer that attached during the hold gets the input without a click. Any kind of block releases it.
 - The first prompt stays pending, and gx types it after the dialog is answered.
 - The release runs only while the prompt is pending. It never ends a batch gx opened to type, and it cannot race with typing.
-- gx still accepts the trust dialog only in folders it made: its worktrees, and its scratch workspace with the subfolders. Add a line to the investigate skill's gotchas and close `gx:follow-ups/878`.
+- gx still accepts the trust dialog itself only in folders it made: its worktrees, and its scratch workspace with the subfolders. Elsewhere the chat shows a trust card with "Yes, I trust this folder" and "No, exit". Add a line to the investigate skill's gotchas and close `gx:follow-ups/878`.
 
 ### Notifications
 

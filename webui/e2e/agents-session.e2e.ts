@@ -128,7 +128,7 @@ test("75. Read a session", async ({ page, start }) => {
   await expect(page.getByText("while failing", { exact: true })).toHaveCount(1)
   await expect(page.getByText("after recovery", { exact: true })).toBeVisible()
 
-  // A new chat stuck on the trust dialog gives its viewer the input, and gx types the prompt after.
+  // A new chat stuck on the trust dialog shows its card, and gx types the prompt after.
   await fixture.requireTrust()
   const before = await sessions(fixture)
   await openNewAgent(page, "demo")
@@ -136,18 +136,13 @@ test("75. Read a session", async ({ page, start }) => {
   await createButton(page).click()
   const trusting = await created(fixture, before)
   await go(page, `#/agents/${trusting.id}`)
-  await page
-    .getByRole("region", { name: "Session failure" })
-    .getByRole("button", { name: "Show screen", exact: true })
-    .click()
-  const screen = page.getByRole("dialog", { name: "Screen" })
-  await expect(screen.getByLabel("Input owner")).toContainText("Input: this client")
-  const keys = screen.getByRole("group", { name: "Keys" })
-  await keys.getByRole("button", { name: "Down", exact: true }).click()
-  await expect(screen.getByLabel("Screen rows")).toContainText("❯ Yes, I trust this folder")
-  await keys.getByRole("button", { name: "Enter", exact: true }).click()
-  // The dialog goes with the notice once the session leaves Blocked.
-  await expect(screen).toHaveCount(0)
+  const trust = page.getByRole("group", { name: "Questions" })
+  await expect(trust).toContainText("Trust /")
+  await expect(trust.getByRole("button", { name: /No, exit/ })).toBeVisible()
+  await trust.getByRole("button", { name: /Yes, I trust this folder/ }).click()
+  await page.getByRole("button", { name: "Submit", exact: true }).click()
+  // The card goes once the session leaves Blocked.
+  await expect(trust).toHaveCount(0)
   await expect(page.getByText(REPLY)).toBeVisible()
   await expect(page.getByText("after the trust dialog", { exact: true })).toHaveCount(1)
   await expect

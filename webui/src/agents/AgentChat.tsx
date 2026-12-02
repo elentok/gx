@@ -43,15 +43,15 @@ function CardSheet({
   post,
   refetch,
   hold,
-  aboveBanner,
+  crowded,
   onScreen,
 }: {
   /** The chat owns the screen, as a released card unmounts this sheet. */
   onScreen: () => void
   session: SessionInfo
   card: QuestionCard
-  /** A failure banner shows under the card. */
-  aboveBanner: boolean
+  /** A failure banner or the first-prompt row takes height beside the card. */
+  crowded: boolean
   lastMessage?: string
   post: PostAnswer
   refetch: () => void
@@ -140,8 +140,8 @@ function CardSheet({
       gap="2"
       maxH={typing ? undefined : preview ? "70dvh" : "50dvh"}
       minH="0"
-      // A preview card, or any card with a banner under it, can push what follows under the composer, so it gives way on a short screen.
-      flex={typing || preview || aboveBanner ? "0 1 auto" : "none"}
+      // A preview card, or any card with a row or banner beside it, can push what follows under the composer, so it gives way on a short screen.
+      flex={typing || preview || crowded ? "0 1 auto" : "none"}
     >
       <QuestionSheet
         round={cards}
@@ -270,7 +270,7 @@ export function AgentChat({
             post={post}
             refetch={refetch}
             hold={hold}
-            aboveBanner={!!banner}
+            crowded={!!banner || !!session.first_prompt_pending}
             onScreen={() => setScreenFor(session.id)}
           />
         )}

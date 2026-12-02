@@ -5,7 +5,7 @@ fixing commit whenever a bug diagnosed via [gx-investigate](SKILL.md) gets fixed
 re-explain what the linked commit already documents. Never cite a ticket or epic: they get
 archived and renumbered, and the tracker isn't on every machine.
 
-- **A new chat on a startup dialog (e.g. trust) shows "gx is typing", refuses keys and ignores Take over.** The launch hold ended only with gx's first batch, and gx never types while Blocked. Fixed: a Blocked status with the first prompt still pending ends the hold (`releaseBlockedHold`, `server/sessions/prompt/firstprompt.go`). Recovery on an older server: `gx agents keys <id> --key Down`, then `--key Enter`.
+- **A new chat on a startup dialog (e.g. trust) shows "gx is typing", refuses keys and ignores Take over.** The launch hold ended only with gx's first batch, and gx never types while Blocked. Fixed: a Blocked status with the first prompt still pending ends the hold (`releaseBlockedHold`, `server/sessions/prompt/firstprompt.go`). For the trust dialog the chat now shows a trust card, so answer it there. Recovery on an older server: `gx agents keys <id> --key Down`, then `--key Enter`.
 - **A blocking task-output retrieval or a stop-background-shell call (`TaskOutput`/`TaskStop`) never resolves the background-task gate, stalling
   a ticket `claimed` ("implementing...") until the 2h aged-out cap.**
   `transcript.ReadBackgroundTasks` (`transcript/background_task.go`) only recognized resolution
