@@ -43,8 +43,16 @@ export const awaitsPlan = (detail: EpicDetail) =>
 
 export const PLANNING_TICKETS = "Planning tickets"
 
-export const writtenLine = (writing: { written: number; total: number }) =>
-  `${writing.written} of ${writing.total} written`
+type WritingCounts = { written: number; published: number; total: number }
+
+export const allPublished = ({ published, total }: WritingCounts) =>
+  total > 0 && published === total
+
+/** A partial publish keeps the written words: published tickets count as written. */
+export const writtenLine = (writing: WritingCounts) =>
+  allPublished(writing)
+    ? `${writing.published} of ${writing.total} published`
+    : `${writing.written} of ${writing.total} written`
 
 /** A Design's model from its map's epic detail. A detail from an older server has no steps. */
 export function designModel(detail: EpicDetail, planning = false): SteppedModel {

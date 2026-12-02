@@ -1217,6 +1217,37 @@ test("the totals line drops its tails at zero", async () => {
   expect(status.getByText("5 of 14 written").parentElement?.textContent).toBe("5 of 14 written")
 })
 
+const allPublished = (): TicketWriting => ({
+  total: 2,
+  written: 2,
+  refused: 0,
+  not_written: 0,
+  published: 2,
+  writers: [
+    writerOf(1, { state: "finished", tickets: [drafted("1", "published")] }),
+    writerOf(2, { state: "finished", tickets: [drafted("2", "published")] }),
+  ],
+})
+
+test("with every ticket published, the totals and the sidebar say published in the done tone", async () => {
+  render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: allPublished() }))
+  const status = within(await screen.findByRole("region", { name: "Writer status" }))
+  expect(status.getByText("2 of 2 published").parentElement?.textContent).toBe("2 of 2 published")
+  expect(status.getByRole("progressbar").getAttribute("data-tone")).toBe("done")
+  expect(rowTexts("writer 2")).toEqual(["2Ticket 2published"])
+  const step = (await progress()).getByText("Create tickets").closest("li")!
+  expect(within(step).getByText("2 of 2 published")).toBeTruthy()
+})
+
+test("with some tickets only written, the totals keep the written words and tone", async () => {
+  const writing = { ...allPublished(), published: 1 }
+  render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: writing }))
+  const status = within(await screen.findByRole("region", { name: "Writer status" }))
+  expect(status.getByText("2 of 2 written")).toBeTruthy()
+  expect(status.getByRole("progressbar").getAttribute("data-tone")).toBe("running")
+  expect(screen.queryByText("2 of 2 published")).toBeNull()
+})
+
 test("on a phone the steps sheet has the count and the table has no header row", () =>
   onPhone(async () => {
     render([map("a")], [], "/d/gx:a", writingDetail())

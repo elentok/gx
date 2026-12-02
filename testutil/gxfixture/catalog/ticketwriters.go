@@ -23,15 +23,26 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex"}
+var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex", "published"}
 
 // ticketWritersSeeds are the writer subagents of each shape; planning has none.
 var ticketWritersSeeds = map[string]bgtx.Subagent{
-	"writing":  bgtx.TicketWritersShape,
-	"question": bgtx.TicketWritersShape,
-	"failed":   bgtx.TicketWritersFailedShape,
-	"waiting":  bgtx.TicketWritersWaitingShape,
-	"codex":    bgtx.TicketWritersCodexShape,
+	"writing":   bgtx.TicketWritersShape,
+	"question":  bgtx.TicketWritersShape,
+	"failed":    bgtx.TicketWritersFailedShape,
+	"waiting":   bgtx.TicketWritersWaitingShape,
+	"codex":     bgtx.TicketWritersCodexShape,
+	"published": bgtx.TicketWritersPublishedShape,
+}
+
+// publishedPlan is writingTickets with every ticket handed in and accepted.
+func publishedPlan() []draftTicket {
+	plan := slices.Clone(writingTickets)
+	for i := range plan {
+		t := &plan[i]
+		t.submit, t.problems, t.body = true, 0, ""
+	}
+	return plan
 }
 
 // failedPlan is writingTickets as the failed shape's writers left it: writer 1
@@ -103,7 +114,8 @@ var writingTickets = []draftTicket{
 // with every ticket waiting, and the written and refused states come from real
 // `draft submit` runs. Shape question is writing plus an open round. In shape
 // planning nothing is drafted yet. Shapes failed, waiting and codex (a Codex
-// session) hold the other writer states (see bgtx).
+// session) hold the other writer states (see bgtx). Shape published runs a real
+// `publish` after every ticket is handed in.
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
@@ -142,9 +154,14 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 			plan = failedPlan()
 		case "codex":
 			plan = codexPlan()
+		case "published":
+			plan = publishedPlan()
 		}
 		sc.Files = draftFiles(plan)
 		sc.PostStart = submitDrafts(plan)
+		if shape == "published" {
+			sc.PostStart = publishDrafts(plan)
+		}
 	}
 	sc.Sessions = []spec.SessionSpec{session}
 	return sc, true
@@ -175,6 +192,21 @@ func draftFiles(plan []draftTicket) map[string]string {
 	files[dir+ticketspec.DraftManifestName] = manifest.String()
 	files[dir+ticketspec.ProgressPath(ticketspec.DraftManifestName)] = string(raw)
 	return files
+}
+
+// publishDrafts hands the plan in and publishes it into the map's -impl epic,
+// which publish creates as a draft. The drafts folder stays.
+func publishDrafts(plan []draftTicket) func(output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
+	submit := submitDrafts(plan)
+	return func(env output.PostStartEnv) (*output.WorktreeDiffOutput, error) {
+		if _, err := submit(env); err != nil {
+			return nil, err
+		}
+		if out, err := env.Gx(env.Repo, "tickets", "publish", ticketWritersAt+"-impl"); err != nil {
+			return nil, fmt.Errorf("publish: %w\n%s", err, out)
+		}
+		return nil, nil
+	}
 }
 
 // submitDrafts hands in every ticket marked submit. A refusal exits non-zero, so

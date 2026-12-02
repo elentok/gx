@@ -205,9 +205,27 @@ func TestTicketWriters_Codex(t *testing.T) {
 	}
 }
 
+func TestTicketWriters_Published(t *testing.T) {
+	t.Parallel()
+	r := startWith(t, "ticket-writers", nil, "--shape", "published")
+
+	got := r.ticketWriting(t)
+	if got.Total != 14 || got.Written != 14 || got.Published != 14 {
+		t.Errorf("totals = %d of %d written, %d published, want 14 of 14 and 14", got.Written, got.Total, got.Published)
+	}
+	checkWriterRows(t, got,
+		"writer 1 finished: 01 published 0, 02 published 0, 05 published 0, 09 published 0, 13 published 0",
+		"writer 2 finished: 03 published 0, 06 published 0, 07 published 0, 10 published 0, 12 published 0",
+		"writer 3 finished: 04 published 0, 08 published 0, 11 published 0, 14 published 0",
+	)
+	if w := got.Writers[0]; between(t, w.StartedAt, w.EndedAt) != 11*time.Minute+2*time.Second {
+		t.Errorf("writer 1 ran %s to %s, want 11m2s", w.StartedAt, w.EndedAt)
+	}
+}
+
 func TestTicketWriters_BadShapeFails(t *testing.T) {
 	t.Parallel()
-	const want = "known: writing, planning, question, failed, waiting, codex"
+	const want = "known: writing, planning, question, failed, waiting, codex, published"
 	out, err := exec.Command(fixturetest.FixtureBin, "--gx", fixturetest.GxBin, "--fakeclaude", fixturetest.FakeBin,
 		"--fakegh", fixturetest.FakeGHBin, "--shape", "bogus", "ticket-writers").CombinedOutput()
 	if err == nil || !strings.Contains(string(out), want) {

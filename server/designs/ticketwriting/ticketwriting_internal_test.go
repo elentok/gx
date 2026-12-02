@@ -214,3 +214,17 @@ func TestBuild_NumbersPublishedTicketsAndTotals(t *testing.T) {
 		t.Errorf("total, written, refused, not written, published = %v, want %v", totals, want)
 	}
 }
+
+func TestBuild_AllPublishedTotals(t *testing.T) {
+	t.Parallel()
+	got := Build(Input{
+		// The progress rows may lag the publish.
+		Rows:      []ticketspec.TicketProgress{row("a", 1, ticketspec.ProgressWritten), row("b", 2, ticketspec.ProgressRefused, "x")},
+		Order:     []string{"a", "b"},
+		Published: map[string]string{"a": "01", "b": "02"},
+	})
+	totals := []int{got.Total, got.Written, got.Refused, got.NotWritten, got.Published}
+	if want := []int{2, 2, 0, 0, 2}; !reflect.DeepEqual(totals, want) {
+		t.Errorf("total, written, refused, not written, published = %v, want %v", totals, want)
+	}
+}

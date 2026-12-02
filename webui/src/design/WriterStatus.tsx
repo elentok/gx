@@ -8,7 +8,7 @@ import type {
   WriterState,
 } from "../generated/ticketwriting"
 import { subagentHref } from "../hrefs"
-import { PLANNING_TICKETS, writtenLine } from "../stepped/model"
+import { allPublished, PLANNING_TICKETS, writtenLine } from "../stepped/model"
 import { Chip } from "../ui/chip/Chip"
 import { ProgressBar } from "../ui/progress-bar/ProgressBar"
 import type { Tone } from "../ui/tone"
@@ -295,7 +295,11 @@ export function WriterStatus({
         <Text>
           <Totals writing={writing} />
         </Text>
-        <ProgressBar value={writing.written} max={writing.total} />
+        <ProgressBar
+          value={writing.written}
+          max={writing.total}
+          tone={allPublished(writing) ? "done" : "running"}
+        />
       </Box>
       {[...writing.writers]
         .sort((a, b) => a.number - b.number)

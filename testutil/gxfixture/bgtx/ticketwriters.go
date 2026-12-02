@@ -86,6 +86,17 @@ var TicketWritersFailedShape = Subagent{
 	Ready: []string{"writer 1", "writer 2", "writer 3"},
 }
 
+// TicketWritersPublishedShape is three writers that all finished.
+var TicketWritersPublishedShape = Subagent{
+	Build: func(b *Lines) {
+		b.endedWriter(1, 12*minute, 11*minute+2*sec, Writer1Call, true)
+		b.endedWriter(2, 11*minute+30*sec, 9*minute+58*sec, Writer2Call, true)
+		b.endedWriter(3, 11*minute, 7*minute+44*sec, Writer3Call, true)
+	},
+	Calls: map[string]string{"writer1": Writer1Call, "writer2": Writer2Call, "writer3": Writer3Call},
+	Ready: []string{"writer 1", "writer 2", "writer 3"},
+}
+
 // Writer2RetryCall is the second spawn of writer 2 in the waiting shape.
 const Writer2RetryCall = "toolu_writer_2_retry"
 
