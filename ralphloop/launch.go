@@ -2,6 +2,7 @@ package ralphloop
 
 import (
 	"github.com/elentok/gx/agentrunner/claudeui"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -61,6 +62,9 @@ type iterationParams struct {
 	// Sink receives this Run call's lifecycle events, safe to call
 	// concurrently from any iteration's goroutine.
 	Sink runlog.EventSink
+	// onLoginHold: see supervise.LaunchParams.OnLoginHold. Every wait of this
+	// iteration reports its hold here, the conflict resolver's included.
+	onLoginHold func(*claudeauth.LoginHold)
 	// Report writes a line to the loop's output, safe to call concurrently.
 	// Nil (a no-op) when driven through Run, which has no legacy text sink to
 	// source one from — see supervise.LaunchParams.Report for why this
@@ -76,21 +80,22 @@ type iterationParams struct {
 // conflict-resolved itself).
 func (p iterationParams) launchAndPromptParams(label, pane, prompt, sessionCwd string) supervise.LaunchParams {
 	return supervise.LaunchParams{
-		Label:      label,
-		Agent:      p.Agent,
-		Model:      p.Model,
-		Effort:     p.Effort,
-		Pane:       pane,
-		Prompt:     prompt,
-		SessionCwd: sessionCwd,
-		SmartZone:  p.SmartZone,
-		Gate:       p.Gate,
-		Sink:       p.Sink,
-		Ticket:     p.Ticket.Identifier,
-		TicketPath: p.Ticket.Path,
-		TicketData: p.Ticket,
-		ScratchDir: p.ScratchDir,
-		EpicName:   p.FeatureBranch,
+		Label:       label,
+		Agent:       p.Agent,
+		Model:       p.Model,
+		Effort:      p.Effort,
+		Pane:        pane,
+		Prompt:      prompt,
+		SessionCwd:  sessionCwd,
+		SmartZone:   p.SmartZone,
+		Gate:        p.Gate,
+		Sink:        p.Sink,
+		Ticket:      p.Ticket.Identifier,
+		TicketPath:  p.Ticket.Path,
+		TicketData:  p.Ticket,
+		ScratchDir:  p.ScratchDir,
+		EpicName:    p.FeatureBranch,
+		OnLoginHold: p.onLoginHold,
 	}
 }
 

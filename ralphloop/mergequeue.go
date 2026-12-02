@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/merge"
@@ -108,6 +109,8 @@ type mergeQueueParams struct {
 	SmartZone  int
 	Gate       *supervise.Gate
 	Sink       runlog.EventSink
+
+	onLoginHold func(*claudeauth.LoginHold)
 }
 
 // iterationParamsFor rebuilds the iterationParams mergeCherryPick/
@@ -131,6 +134,7 @@ func (lp mergeQueueParams) iterationParamsFor(job mergeJob) iterationParams {
 		SmartZone:           lp.SmartZone,
 		Gate:                lp.Gate,
 		Sink:                lp.Sink,
+		onLoginHold:         lp.onLoginHold,
 	}
 }
 

@@ -323,9 +323,7 @@ func (l *Launcher) finishRun(rc runContext) {
 		l.Registry.MarkRateLimit(rc.ticketAddr, false, resetAt)
 	}
 	rc.one.OnRateLimitContinued = resumed
-	rc.one.OnLoginHold = func(hold *claudeauth.LoginHold) {
-		l.markLoginHold(rc.ticketAddr, hold)
-	}
+	rc.one.OnLoginHold = l.loginHoldMarker(rc.ticketAddr)
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
 	if isJudge(rc.one.Ticket) {
@@ -434,6 +432,11 @@ func (l *Launcher) markLoginHold(address string, hold *claudeauth.LoginHold) {
 	if l.Registry.MarkLoginHold(address, hold) {
 		l.Events.Publish(wire.EventTicketChanged, address)
 	}
+}
+
+// loginHoldMarker is a run's OnLoginHold.
+func (l *Launcher) loginHoldMarker(address string) func(*claudeauth.LoginHold) {
+	return func(hold *claudeauth.LoginHold) { l.markLoginHold(address, hold) }
 }
 
 // markHolderUnreachable sets or clears the card's retrying state, logging the
@@ -595,6 +598,8 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		defer l.Guards.Merges.End()
 		one.Model, one.Effort = l.Projects.RunAgentConfig(addr.Project, one.Agent, run)
 		one.KeepAskedAgent, one.LaunchedAt = keepsAskedAgent(run), run.LaunchedAt
+		// A run settled at reattach never went through finishRun.
+		one.OnLoginHold = l.loginHoldMarker(ticketAddr)
 		out, err = mode.Finish(deps, one, wt, run.Session.ID)
 		if errors.Is(err, supervise.ErrServerStopping) {
 			keepRun = true

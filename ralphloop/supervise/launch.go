@@ -82,6 +82,9 @@ type LaunchParams struct {
 	// rendering a chat message has the ticket's own fields (title, etc.)
 	// without re-reading TicketPath itself.
 	TicketData tickets.Ticket
+	// ReportPath is the ticket a Login hold reads for an agent report, when that
+	// is not TicketPath: a merge-conflict agent's parent already says finished.
+	ReportPath string
 	// ContextCap opts this pane into the context cap when TicketData is a verify
 	// or implement ticket, and holds the iteration-wide state every wait of it
 	// shares. Only the main iteration launch sets it; nil means no cap.

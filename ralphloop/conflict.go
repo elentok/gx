@@ -62,7 +62,7 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 		}
 		resolutionSessionID := ""
 		if found {
-			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live)
+			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live, child.Path)
 			if err != nil {
 				return merge.MergeResult{}, "", err
 			}
@@ -103,9 +103,10 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	}
 	// This call now owns the active sequencer state. Always clean it up on
 	// failure, otherwise the next merging serialized behind this one could
-	// mistake this ticket's CHERRY_PICK_HEAD for its own conflict.
+	// mistake this ticket's CHERRY_PICK_HEAD for its own conflict. A server stop
+	// is not a failure: the resolver lives on and still owns that state.
 	defer func() {
-		if resultErr == nil {
+		if resultErr == nil || errors.Is(resultErr, supervise.ErrServerStopping) {
 			return
 		}
 		active, checkErr := d.CherryPickInProgress(p.FeatureWorktree)
@@ -412,7 +413,7 @@ func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) e
 // reattachLiveConflictResolver waits out a conflict-resolution agent that
 // survived a restart, instead of aborting the cherry-pick sequencer state it
 // still owns, then ends its session. Accepting its work is the caller's job.
-func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session) (sessionID string, resultErr error) {
+func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session, childPath string) (sessionID string, resultErr error) {
 	label := live.Label
 
 	agent, err := d.Runner.Status(live)
@@ -422,6 +423,7 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	sessionID = agent.SessionID
 
 	launchParams := p.launchAndPromptParams(label, live.ID, "", p.FeatureWorktree)
+	launchParams.ReportPath = childPath
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
 	if !supervise.AlreadyFinished(string(agent.State)) {
 		if err := supervise.WaitForFinish(d, launchParams, sessionID); err != nil {
@@ -505,6 +507,10 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 		return "", fmt.Errorf("starting conflict-resolution agent %s: %w", label, err)
 	}
 	defer func() {
+		// The next server finds the agent still waiting on its turn.
+		if errors.Is(resultErr, supervise.ErrServerStopping) {
+			return
+		}
 		if stopErr := d.Runner.Stop(l.Session); stopErr != nil {
 			if resultErr != nil {
 				resultErr = fmt.Errorf("%w (also failed stopping conflict-resolution agent: %v)", resultErr, stopErr)
@@ -515,6 +521,7 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	}()
 
 	launchParams := p.launchAndPromptParams(label, l.ID, prompt, p.FeatureWorktree)
+	launchParams.ReportPath = childPath
 	launchParams.Session = l.Session
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
 	switch {

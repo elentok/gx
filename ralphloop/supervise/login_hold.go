@@ -60,8 +60,8 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		return false, nil
 	}
 	// A report sent before the error still counts: the finish checks run.
-	if p.TicketPath != "" {
-		if reported, err := AgentReported(p.TicketPath); err != nil || reported {
+	if path := cmp.Or(p.ReportPath, p.TicketPath); path != "" {
+		if reported, err := AgentReported(path); err != nil || reported {
 			return false, err
 		}
 	}

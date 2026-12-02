@@ -244,27 +244,41 @@ func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 func TestClaudeLoginMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	resolved := make(chan struct{}, 1)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
 		func(f *servertest.SchedFixture, p *servertest.Turn, _ string) {
-			if rigs.IsResolver(p) {
+			switch {
+			case p.Text == "continue":
+				p.Transcript("done")
+			case rigs.IsResolver(p):
 				rigs.ResolveClash(t, p)
 				rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
-				resolved <- struct{}{}
-				return
+			default:
+				rigs.CommitAndClash(t, f, p)
 			}
-			rigs.CommitAndClash(t, f, p)
 		}, rigs.WatchLogin(fake))
 	rigs.WaitLoginKnown(t, f.H)
 	rigs.HangTests(fake)
 
-	f.RunEpic(t, wire.EventRootCompleted)
+	assertResolverHeldByOneTest(t, f, fake)
+}
 
-	if len(resolved) != 1 {
-		t.Fatalf("no merge-conflict agent ran; turns = %v", f.Turns())
-	}
-	f.AssertMerged(t, "01")
+// assertResolverHeldByOneTest queues ticket 01, whose merge-conflict agent ends
+// on a login error: one test request runs, and the ticket lands once the login
+// works again.
+func assertResolverHeldByOneTest(t *testing.T, f *servertest.SchedFixture, fake *claudefake.Fake) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
+	defer cancel()
+	evs := f.QueueEpic(ctx, t, "01")
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 	assertLoggedOutByOneTest(t, f.H, fake)
+
+	fake.Update(func(s *claudefake.State) { s.API = claudefake.APIOK })
+	if out, err := f.H.Server.ClaudeLogin().CheckAgain(ctx); err != nil || out != claudelogin.OutcomeOK {
+		t.Fatalf("successful test = %q, %v", out, err)
+	}
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+	f.AssertMerged(t, "01")
 }
 
 // startRecoverable is a server with one ticket and the recovery agent on.
@@ -403,11 +417,12 @@ func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing
 	t.Parallel()
 	fake := claudefake.New(t)
 	var f *servertest.SchedFixture
-	resolved := make(chan struct{}, 1)
 	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, _ string) agentfake.Control {
-		if rigs.IsResolver(p) {
+		switch {
+		case p.Text == "continue":
+			return headlessFinish
+		case rigs.IsResolver(p):
 			rigs.ResolveClash(t, p)
-			resolved <- struct{}{}
 			return headlessLoginError
 		}
 		rigs.CommitAndClash(t, f, p)
@@ -417,13 +432,7 @@ func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing
 	rigs.WaitLoginKnown(t, f.H)
 	rigs.HangTests(fake)
 
-	f.RunEpic(t, wire.EventRootCompleted)
-
-	if len(resolved) != 1 {
-		t.Fatal("no merge-conflict agent ran")
-	}
-	f.AssertMerged(t, "01")
-	assertLoggedOutByOneTest(t, f.H, fake)
+	assertResolverHeldByOneTest(t, f, fake)
 }
 
 func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
