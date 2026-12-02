@@ -393,7 +393,8 @@ test("24. Phone, Design page", async ({ page, start }) => {
 
   // The question cards own horizontal swipes: a swipe right never opens the sidebar, a swipe left moves to the next
   // question. A wide code block is not in the fixture, so the vitest case in useSidebarSwipe covers a scroller.
-  const sidebar = page.getByRole("complementary", nav("Sidebar"))
+  // Closed, the aside leaves the accessibility tree, so it is found by label, not role.
+  const sidebar = page.locator('aside[aria-label="Sidebar"]')
   const prev = page.getByRole("button", nav("← Prev"))
   const next = page.getByRole("button", nav("Next →"))
   // Picking SQLite moved to the second card; go back to the first.
@@ -401,24 +402,39 @@ test("24. Phone, Design page", async ({ page, start }) => {
   await prev.click()
   await expect(prev).toBeDisabled()
   // Prev scrolls the cards smoothly; swiping mid-scroll gets lost, so wait until the card stops moving.
-  const body = questions.getByTestId("question-body")
-  await expect(body).toBeVisible()
-  let cardsBox = (await body.boundingBox())!
-  await expect
-    .poll(async () => {
-      const prevBox = cardsBox
-      cardsBox = (await body.boundingBox())!
-      return cardsBox.x === prevBox.x && cardsBox.y === prevBox.y
-    })
-    .toBe(true)
-  const cardY = cardsBox.y + 40
-  await swipe(page, [150, cardY], [300, cardY + 5])
-  await expect(sidebar).toBeHidden()
+  // The swipe must start inside the marked row (it sits inside the scrolling question-body), so aim at the row's
+  // own box, measured in the page once it has not moved for 30 frames (a slower layout shift moves it again).
+  const swipeRow = questions.locator("[data-no-sidebar-swipe]")
+  const swipeInRow = async (dx: number, from: number) => {
+    await expect(swipeRow).toBeVisible()
+    const y = await swipeRow.evaluate(
+      (el, x) =>
+        new Promise<number>((resolve) => {
+          let still = 0
+          let prev = ""
+          const frame = () => {
+            const r = el.getBoundingClientRect()
+            const py = r.y + Math.min(40, r.height / 2)
+            const hit = document.elementFromPoint(x, py)?.closest("[data-no-sidebar-swipe]") === el
+            const key = `${r.x},${r.y},${r.height}`
+            still = hit && key === prev ? still + 1 : 0
+            prev = key
+            if (still >= 30) resolve(py)
+            else requestAnimationFrame(frame)
+          }
+          frame()
+        }),
+      from,
+    )
+    await swipe(page, [from, y], [from + dx, y + 5])
+  }
+  await swipeInRow(150, 150)
+  await expect(sidebar).toHaveAttribute("data-open", "false")
   await expect(prev).toBeDisabled()
-  await swipe(page, [340, cardY], [40, cardY + 5])
+  await swipeInRow(-300, 340)
   await expect(prev).toBeEnabled()
   await expect(next).toBeDisabled()
-  await expect(sidebar).toBeHidden()
+  await expect(sidebar).toHaveAttribute("data-open", "false")
 
   // With a single question (the next round) a swipe right still leaves the sidebar closed.
   await questions.getByRole("button", { name: /Yes/ }).click()
@@ -432,9 +448,10 @@ test("24. Phone, Design page", async ({ page, start }) => {
     if (await cont.isVisible()) await cont.click({ timeout: 2000 })
     await expect(questions.getByText("0 of 1 answered")).toBeVisible({ timeout: 2000 })
   }).toPass()
-  const single = (await questions.getByTestId("question-body").boundingBox())!
-  await swipe(page, [150, single.y + 40], [300, single.y + 45])
-  await expect(sidebar).toBeHidden()
+  // The new round's step dots render after its card and push it down, so a swipe aimed before them lands on the dots.
+  await expect(questions.getByRole("button", { name: "Question 9", exact: true })).toBeVisible()
+  await swipeInRow(150, 150)
+  await expect(sidebar).toHaveAttribute("data-open", "false")
   await expect(questions.getByText("0 of 1 answered")).toBeVisible()
 
   // The step line stays above the sheet in the Questions view.
