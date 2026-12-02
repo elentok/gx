@@ -131,8 +131,8 @@ func TestTakeOver_AStoreWriteClearsWhatTheJudgeLeft(t *testing.T) {
 	}
 	for takeName, takeOver := range takeovers {
 		for _, phase := range []string{"running", "asking", "failed"} {
-			// A judge that already failed is left alone once its follow-up is
-			// closed or moved: only a claim clears it.
+			// A cancelled judge's close and move are in
+			// TestTakeOver_ACloseOrMoveClearsTheFieldsOfAFinishedJudge.
 			if phase == "failed" && takeName != "claimed" {
 				continue
 			}
@@ -167,6 +167,62 @@ func TestTakeOver_AStoreWriteClearsWhatTheJudgeLeft(t *testing.T) {
 				if got := askingRows(t, store); len(got) != 0 {
 					t.Errorf("needs you = %+v, want none", got)
 				}
+			})
+		}
+	}
+}
+
+// A person usually answers or closes a question long after its judge ended, so
+// the take-over clears a finished judge's fields too.
+func TestTakeOver_ACloseOrMoveClearsTheFieldsOfAFinishedJudge(t *testing.T) {
+	t.Parallel()
+	takeovers := map[string]func(t *testing.T, store, path string) string{
+		"closed into the archive": func(t *testing.T, store, path string) string {
+			update(t, path, func(tk *schema.Ticket) { tk.Status = schema.StatusCancelled })
+			return moveTo(t, path, store, tickets.ArchivedFollowUpsEpic, "01")
+		},
+		"moved out": func(t *testing.T, store, path string) string {
+			write(t, store, "later", "01", "other", servertest.TicketOpts{})
+			return moveTo(t, path, store, "later", "05")
+		},
+	}
+	for takeName, takeOver := range takeovers {
+		for _, ended := range []schema.Status{schema.StatusDone, schema.StatusCancelled} {
+			t.Run(takeName+" after the judge is "+string(ended), func(t *testing.T) {
+				t.Parallel()
+				store := t.TempDir()
+				h := holdingJudges(t, store, "01")
+				judge := liveJudge(t, store, h)
+				path := followUpPath(store, "01", "slow-scan")
+				ask(t, store, path, judge)
+				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+				defer cancel()
+				if res, err := h.Client.Tickets.Cancel(ctx, judge, false); err != nil || res.Refused {
+					t.Fatalf("cancel = %+v, %v", res, err)
+				}
+				waitNoLiveJudge(t, h)
+				if ended == schema.StatusDone {
+					addr, err := tickets.ParseAddress(judge, tickets.AddressContext{})
+					if err != nil {
+						t.Fatal(err)
+					}
+					files, _ := filepath.Glob(filepath.Join(store, "proj", addr.Epic, "issues", addr.ID+"-*.md"))
+					if len(files) != 1 {
+						t.Fatalf("judge files = %q, want one", files)
+					}
+					update(t, files[0], func(tk *schema.Ticket) { tk.Status = schema.StatusDone })
+				}
+
+				path = takeOver(t, store, path)
+				h.Server.Rescan()
+
+				servertest.WaitState(t, 20*time.Second, "the judge fields cleared", func() (bool, string) {
+					tk, err := schema.ParseTicket(path)
+					if err != nil {
+						return false, err.Error()
+					}
+					return tk.CurrentJudge == "" && tk.JudgeState == "" && tk.JudgeResult == "" && tk.JudgeCommit == "", tk.CurrentJudge + " " + string(tk.JudgeState) + " " + string(tk.JudgeResult)
+				})
 			})
 		}
 	}

@@ -89,13 +89,9 @@ func takenOverBy(j *Judges, judge string, held map[string]heldFollowUp, live boo
 	}
 	f, inFollowUps := held[rec.FollowUp]
 	if !inFollowUps {
-		// A finished judge's follow-up is left alone: only a live one is looked for.
-		if !live {
-			return false
-		}
 		f, err = movedFollowUp(j, rec.FollowUp)
 		if errors.Is(err, errGone) {
-			return true
+			return live
 		}
 		if err != nil {
 			j.d.Log.Warn("find the follow-up of a judge", "judge", judge, "err", err)
