@@ -1,6 +1,7 @@
 package supervise
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -61,6 +62,17 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	mguard := NewModelGuard(d, p)
 	lguard := NewLongTicketGuard(d, p)
 	var codexHold CodexHold
+	if resume := p.Resume; resume != nil {
+		p.Resume = func(id string) (agentrunner.Session, error) {
+			s, err := resume(id)
+			if err == nil {
+				p.Session, p.Pane = s, s.ID
+				// A fresh start has a transcript of its own.
+				sessionID = cmp.Or(s.SessionID, sessionID)
+			}
+			return s, err
+		}
+	}
 	woken := WokenTurnGuard{Cap: ccap, Tick: func() (bool, error) {
 		return guardTick(d, p, sessionID, ccap, recovery, mguard, lguard)
 	}}
@@ -117,7 +129,11 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 
 			confirmed, err := ConfirmFinished(d, nil, p.SessionOrDefault(), waitForFinishStates)
 			if err != nil {
-				ReportLoginError(d, p, sessionID)
+				if held, herr := HoldDiedTurn(d, p, sessionID, waitForFinishStates, err); herr != nil {
+					return herr
+				} else if held {
+					continue
+				}
 				return fmt.Errorf("confirming %s finished: %w", p.Label, err)
 			}
 			if !confirmed {
@@ -184,7 +200,11 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			continue
 		}
 		if !errors.Is(err, agentrunner.ErrTimeout) {
-			ReportLoginError(d, p, sessionID)
+			if held, herr := HoldDiedTurn(d, p, sessionID, waitForFinishStates, err); herr != nil {
+				return herr
+			} else if held {
+				continue
+			}
 			return fmt.Errorf("waiting for agent to finish: %w", err)
 		}
 		elapsedMs += pollMs

@@ -74,9 +74,45 @@ func reportFreshLoginError(d deps.Deps, p LaunchParams, sessionID string) (turn 
 	return loginTurn{err: e, seen: seen}, d.ClaudeLogin.ReportAgentError(e)
 }
 
+// HoldDiedTurn is the hold's way in for a turn that died with its process (a
+// headless exit). held is false when the caller's died error stands.
+func HoldDiedTurn(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State, died error) (held bool, err error) {
+	if p.Resume == nil || !errors.Is(died, agentrunner.ErrSessionDied) {
+		ReportLoginError(d, p, sessionID)
+		return false, nil
+	}
+	return HoldClaudeLogin(d, p, sessionID, waitStates)
+}
+
+// continueHeld sends a held agent its "continue", resuming one whose process
+// died. p follows the new session.
+func continueHeld(d deps.Deps, p *LaunchParams, sessionID string) error {
+	if p.Resume != nil {
+		status, err := d.Runner.Status(p.SessionOrDefault())
+		if errors.Is(err, agentrunner.ErrSessionDied) || (err == nil && status.State == agentrunner.StateDone) {
+			s, err := p.Resume(sessionID)
+			if err != nil {
+				select {
+				case <-d.ClaudeLogin.Done():
+					return ErrServerStopping
+				default:
+					return fmt.Errorf("resuming %s after a Claude login hold: %w", p.Label, err)
+				}
+			}
+			p.Session, p.Pane = s, s.ID
+			return nil
+		}
+	}
+	if err := PromptIdle(d, *p, "continue"); err != nil {
+		return fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
+	}
+	return nil
+}
+
 // HoldClaudeLogin keeps an agent whose turn ended on a new login error in
-// place until the login works, then sends it "continue". It holds again for
-// each new error line and has no time limit. An agent that keeps failing while
+// place until the login works, then sends it "continue", or resumes it through
+// p.Resume if it died. It holds again for each new error line and has no time
+// limit. An agent that keeps failing while
 // the login works ends it with a LoginRetriesError. held is false when there
 // was nothing to hold for, and the caller's finish checks then run.
 func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State) (held bool, err error) {
@@ -118,11 +154,16 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		working := *hold
 		working.Working = true
 		report(&working)
-		if err := PromptIdle(d, p, "continue"); err != nil {
-			return true, fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
+		if err := continueHeld(d, &p, sessionID); err != nil {
+			return true, err
 		}
 		status, err := waitHeldTurn(d, p, waitStates)
 		if err != nil {
+			if p.Resume != nil && errors.Is(err, agentrunner.ErrSessionDied) {
+				if turn, fresh = reportFreshLoginError(d, p, sessionID); fresh {
+					continue
+				}
+			}
 			return true, err
 		}
 		sessionID = cmp.Or(status.SessionID, sessionID)
@@ -135,7 +176,8 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 
 // waitLoginRetry waits until the held agent is due a "continue": at once on a
 // release since its turn, else a retry delay after a successful test request.
-// A session that is gone or died ends the wait with its error.
+// A session that is gone ends the wait with its error, and so does a died one
+// that p cannot resume.
 func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries) error {
 	delays := d.ClaudeLogin.RetryDelays()
 	var due <-chan struct{}
@@ -174,7 +216,7 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		case <-d.ClaudeLogin.Done():
 			return ErrServerStopping
 		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
-			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil {
+			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil && (p.Resume == nil || !errors.Is(err, agentrunner.ErrSessionDied)) {
 				return fmt.Errorf("%s ended during a Claude login hold: %w", p.Label, err)
 			}
 		}

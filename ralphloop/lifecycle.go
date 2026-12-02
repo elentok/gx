@@ -104,6 +104,11 @@ type OneIteration struct {
 	// OnLoginHold hears the Login hold: the hold when it starts or changes, nil
 	// when it ends. Nil hears nothing.
 	OnLoginHold func(hold *claudeauth.LoginHold)
+	// Resume: see supervise.LaunchParams.Resume.
+	Resume func(sessionID string) (agentrunner.Session, error)
+	// ResumePrompt replaces the skill prompt of a launch that resumes; a cold
+	// start keeps the skill prompt.
+	ResumePrompt string
 	// Context cancels the launch's dependency install; nil means
 	// context.Background().
 	Context context.Context
@@ -333,8 +338,20 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		OnLoginHold: o.OnLoginHold,
 	}
 	in := supervise.WatchPersonInput(d.Runner, s)
-	defer in.Close()
+	defer func() { in.Close() }()
 	p.Input = in
+	if o.Resume != nil {
+		// The wait follows the resumed agent.
+		p.Resume = func(id string) (agentrunner.Session, error) {
+			resumed, err := o.Resume(id)
+			if err == nil {
+				in.Close()
+				s, in = resumed, supervise.WatchPersonInput(d.Runner, resumed)
+				p.Session, p.Pane, p.Input = s, s.ID, in
+			}
+			return resumed, err
+		}
+	}
 	ccap := supervise.NewContextCap(p, p.SmartZone)
 	mguard := supervise.NewModelGuard(d, p)
 	lguard := supervise.NewLongTicketGuard(d, p)
@@ -377,7 +394,11 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				}
 				continue
 			}
-			supervise.ReportLoginError(d, p, lastSessionID)
+			if held, herr := supervise.HoldDiedTurn(d, p, lastSessionID, waitStates, err); herr != nil {
+				return herr
+			} else if held {
+				continue
+			}
 			return err
 		}
 		lastSessionID = cmp.Or(st.SessionID, lastSessionID)
@@ -427,7 +448,11 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		confirmed, err := supervise.ConfirmFinished(d, in, s, until)
 		if err != nil {
-			supervise.ReportLoginError(d, p, lastSessionID)
+			if held, herr := supervise.HoldDiedTurn(d, p, lastSessionID, waitStates, err); herr != nil {
+				return herr
+			} else if held {
+				continue
+			}
 			return fmt.Errorf("confirming %s finished: %w", w.Label, err)
 		}
 		if !confirmed {

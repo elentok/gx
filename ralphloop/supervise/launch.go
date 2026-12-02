@@ -45,6 +45,10 @@ type LaunchParams struct {
 	// starts or changes, nil when it ends. Nil hears nothing.
 	OnLoginHold func(hold *claudeauth.LoginHold)
 
+	// Resume starts a held agent whose process died: with sessionID's
+	// conversation and "continue", else fresh. Nil leaves it dead.
+	Resume func(sessionID string) (agentrunner.Session, error)
+
 	// SessionCwd is the cwd Pane's agent was launched in.
 	SessionCwd string
 	// LaunchedAt is when the agent was launched: the turn guards ignore turns

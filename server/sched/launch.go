@@ -221,7 +221,11 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 		opts.Mark, opts.NoAdopt = mark, true
 		opts.Label, opts.Epic, opts.Cwd = label, ticket.Epic, cwd
 		opts.Kind = agentrunner.Kind(agentKind)
-		launched, err := startprompt.StartAndPrompt(agentrunner.WithLaunchMark(ctx, mark), deps.Runner, opts, prompt, startprompt.Hooks{
+		send := prompt
+		if opts.ResumeSessionID != "" {
+			send = cmp.Or(one.ResumePrompt, prompt)
+		}
+		launched, err := startprompt.StartAndPrompt(agentrunner.WithLaunchMark(ctx, mark), deps.Runner, opts, send, startprompt.Hooks{
 			OnNudge: func(attempt int, decision string) {
 				l.LogEvent(ticket, runlog.Event{Type: string(events.PromptNudged), Label: label, Attempt: attempt, Reason: decision})
 			},

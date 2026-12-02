@@ -324,6 +324,7 @@ func (l *Launcher) finishRun(rc runContext) {
 	}
 	rc.one.OnRateLimitContinued = resumed
 	rc.one.OnLoginHold = l.loginHoldMarker(rc.ticketAddr)
+	rc.one.Resume = l.resumeHeld(&rc)
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
 	if isJudge(rc.one.Ticket) {
@@ -340,12 +341,12 @@ func (l *Launcher) finishRun(rc runContext) {
 // finishWithRecovery waits for the run, relaunching a hung pane once and then a
 // dead holder once. rc follows any relaunch.
 func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) error {
-	err := l.waitKeepingHolder(*rc, addr)
+	err := l.waitKeepingHolder(rc, addr)
 	if _, hung := errors.AsType[*ralphloop.RelaunchRequest](err); hung {
 		l.logHungNudge(*rc, addr, err)
 		err = l.relaunchHung(rc, err)
 		if err == nil {
-			err = l.waitKeepingHolder(*rc, addr)
+			err = l.waitKeepingHolder(rc, addr)
 			if _, again := errors.AsType[*ralphloop.RelaunchRequest](err); again {
 				l.logHungNudge(*rc, addr, err)
 				l.stopHung(*rc)
@@ -360,10 +361,27 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) erro
 		if rerr := l.relaunchDeadHolder(rc); rerr != nil {
 			err = fmt.Errorf("holder dead (%v); relaunch failed: %w", err, rerr)
 		} else {
-			err = l.waitKeepingHolder(*rc, addr)
+			err = l.waitKeepingHolder(rc, addr)
 		}
 	}
 	return err
+}
+
+// resumeHeld is a run's OneIteration.Resume. A resume that fails cold-starts
+// inside launch.
+func (l *Launcher) resumeHeld(rc *runContext) func(string) (agentrunner.Session, error) {
+	return func(sessionID string) (agentrunner.Session, error) {
+		resumeID := ""
+		if canResume(rc.one.Agent, rc.deps.Runner) {
+			resumeID = cmp.Or(sessionID, rc.run.Session.SessionID)
+		}
+		rc.one.ResumePrompt = "continue"
+		defer func() { rc.one.ResumePrompt = "" }()
+		if err := l.relaunch(rc, resumeID, nil); err != nil {
+			return agentrunner.Session{}, err
+		}
+		return rc.run.Session, nil
+	}
 }
 
 // logHungNudge records the pane of a stall nudge that hung: the error that goes
@@ -404,7 +422,7 @@ const HolderReadoptCap = 5
 // alive but does not answer: each tick it probes the session again (the
 // re-adopt) and resumes the wait once a dial works. The run stays tracked and
 // is never relaunched; only the cap ends it.
-func (l *Launcher) waitKeepingHolder(rc runContext, addr tickets.Address) error {
+func (l *Launcher) waitKeepingHolder(rc *runContext, addr tickets.Address) error {
 	failures := 0 // above zero, the loop is probing the session instead of waiting
 	holder.ArmUnreachableStatusDials()
 	for {

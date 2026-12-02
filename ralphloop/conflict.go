@@ -428,6 +428,7 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	launchParams := p.launchAndPromptParams(label, live.ID, "", p.FeatureWorktree)
 	launchParams.ReportPath = childPath
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
+	launchParams.Resume = resumeConflictResolver(d, p, &live)
 	if !supervise.AlreadyFinished(string(agent.State)) {
 		if err := supervise.WaitForFinish(d, launchParams, sessionID); err != nil {
 			return "", fmt.Errorf("waiting for reattached conflict-resolution agent %s to finish: %w", label, err)
@@ -447,6 +448,71 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	}
 
 	return sessionID, nil
+}
+
+func conflictPrompt(p iterationParams) string {
+	return agent.SkillPrompt(p.Agent, "gx-resolving-merge-conflicts", "")
+}
+
+// startConflictResolver starts the conflict-resolution agent label in the
+// feature worktree, resuming resumeID when set.
+func startConflictResolver(d deps.Deps, p iterationParams, label, resumeID, prompt string) (startprompt.Launched, error) {
+	var codexRoots []string
+	if p.Agent == agent.AgentCodex && d.CodexRoots != nil {
+		codexRoots = d.CodexRoots(p.ScratchDir)
+	}
+	return startprompt.StartAndPrompt(context.Background(), d.Runner, agentrunner.StartOptions{
+		Label:           label,
+		Epic:            p.FeatureBranch,
+		Cwd:             p.FeatureWorktree,
+		Kind:            agentrunner.Kind(p.Agent),
+		ResumeSessionID: resumeID,
+		Args:            harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agent.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
+	}, prompt, startprompt.Hooks{
+		OnFail: func(attempt int, kind events.Kind, err error) {
+			p.logLaunchFailed(label, attempt, kind, err)
+		},
+		OnNudge: func(attempt int, decision string) {
+			p.logPromptNudged(label, attempt, decision)
+		},
+		RefreshSkills: d.RefreshSkills,
+		OnRefresh:     func(err error) { p.logSkillsRefreshed(label, err) },
+	})
+}
+
+// resumeConflictResolver is the supervise.LaunchParams.Resume of the resolver in
+// session, which it points at the new one. The cherry-pick stays as it is.
+func resumeConflictResolver(d deps.Deps, p iterationParams, session *agentrunner.Session) func(string) (agentrunner.Session, error) {
+	return func(sessionID string) (agentrunner.Session, error) {
+		label := session.Label
+		stop := func(s agentrunner.Session) error {
+			if err := d.Runner.Stop(s); err != nil {
+				return fmt.Errorf("stopping dead conflict-resolution agent %s: %w", label, err)
+			}
+			return nil
+		}
+		if err := stop(*session); err != nil {
+			return agentrunner.Session{}, err
+		}
+		var l startprompt.Launched
+		var err error
+		if sessionID != "" {
+			l, err = startConflictResolver(d, p, label, sessionID, "continue")
+		}
+		if sessionID == "" || err != nil {
+			if l.Session.Label != "" {
+				if serr := stop(l.Session); serr != nil {
+					return agentrunner.Session{}, errors.Join(err, serr)
+				}
+			}
+			l, err = startConflictResolver(d, p, label, "", conflictPrompt(p))
+		}
+		if err != nil {
+			return agentrunner.Session{}, fmt.Errorf("restarting conflict-resolution agent %s: %w", label, err)
+		}
+		*session = l.Session
+		return l.Session, nil
+	}
 }
 
 // resolveCherryPickConflict forks p.Ticket into a claimed conflict-resolution
@@ -470,7 +536,7 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	}
 
 	label := worktree.ConflictLabel(childID)
-	prompt := agent.SkillPrompt(p.Agent, "gx-resolving-merge-conflicts", "")
+	prompt := conflictPrompt(p)
 	if err := stopStaleConflictAgents(d, p, childID); err != nil {
 		return "", err
 	}
@@ -483,27 +549,8 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 		return "", pauseConflictResolutionChildRepair(p, childPath, childID, label, reason)
 	}
 
-	var codexRoots []string
-	if p.Agent == agent.AgentCodex && d.CodexRoots != nil {
-		codexRoots = d.CodexRoots(p.ScratchDir)
-	}
 	launchedAt := supervise.ClockOf(d)
-	l, err := startprompt.StartAndPrompt(context.Background(), d.Runner, agentrunner.StartOptions{
-		Label: label,
-		Epic:  p.FeatureBranch,
-		Cwd:   p.FeatureWorktree,
-		Kind:  agentrunner.Kind(p.Agent),
-		Args:  harness.WritableDirectoryArgs(agentrunner.Kind(p.Agent), agent.AgentArgs(p.Agent, p.FeatureWorktree, p.ScratchDir, p.FeatureBranch, p.Model, p.Effort, codexRoots...), p.WritableDirectories, d.SessionHomes.Claude, d.SessionHomes.Codex, p.FeatureWorktree),
-	}, prompt, startprompt.Hooks{
-		OnFail: func(attempt int, kind events.Kind, err error) {
-			p.logLaunchFailed(label, attempt, kind, err)
-		},
-		OnNudge: func(attempt int, decision string) {
-			p.logPromptNudged(label, attempt, decision)
-		},
-		RefreshSkills: d.RefreshSkills,
-		OnRefresh:     func(err error) { p.logSkillsRefreshed(label, err) },
-	})
+	l, err := startConflictResolver(d, p, label, "", prompt)
 
 	var launchFail *startprompt.LaunchFailure
 	if errors.As(err, &launchFail) {
@@ -527,6 +574,8 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	launchParams.ReportPath = childPath
 	launchParams.Session = l.Session
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
+	// l.Session follows the resumed agent, so the deferred stop closes it.
+	launchParams.Resume = resumeConflictResolver(d, p, &l.Session)
 	switch {
 	case err != nil:
 		err = fmt.Errorf("sending initial prompt: %w", err)
