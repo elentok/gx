@@ -88,8 +88,7 @@ deliberate, explicit-invoke-only, never something to trigger on the model's own 
 conversation. `gx-one-off` sets the same flag: the server launches it for `type: prompt` tickets,
 never the model on its own. One-offs never commit: `gx server one-off` has no `--commits` or
 `--base`. `gx-evolve` sets it too: the server launches it for `type: evolve`
-retros, never the model on its own. `gx-triage-follow-ups` sets it as well: emptying a follow-ups
-epic closes, moves and creates tickets in bulk, so a person starts it, never the model. `gx-design`
+retros, never the model on its own. `gx-design`
 sets it too: a person walks one epic through map, review and implement. `gx-initiative` sets it as
 well, and `agents/openai.yaml` sets `allow_implicit_invocation: false` for Codex: shaping an Initiative,
 running its Gate and creating a Design are deliberate steps a person starts. `gx-to-tickets`, `gx-tdd`,
@@ -199,7 +198,7 @@ skills/
   gx.md                — this file
   gx-local-tracker.md  — the shared local ticket tracker contract
   gx-tracker-epics.md  — tracker role file: epics and moving tickets
-  gx-tracker-follow-ups.md — tracker role file: follow-ups and the Triage record
+  gx-tracker-follow-ups.md — tracker role file: follow-ups
   gx-tracker-forking.md — tracker role file: mid-flight forking
   gx-tracker-maps.md   — tracker role file: map epics and wayfinding
   gx-tracker-questions.md — tracker role file: the question block
@@ -241,9 +240,6 @@ skills/
     SKILL.md
     agents/openai.yaml
   gx-evolve/
-    SKILL.md
-    agents/openai.yaml
-  gx-triage-follow-ups/
     SKILL.md
     agents/openai.yaml
   gx-design/

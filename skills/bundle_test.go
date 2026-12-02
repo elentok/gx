@@ -76,9 +76,6 @@ var requiredFiles = []string{
 	"gx-one-off/agents/openai.yaml",
 	"gx-evolve/SKILL.md",
 	"gx-evolve/agents/openai.yaml",
-	"gx-triage-follow-ups/SKILL.md",
-	"gx-triage-follow-ups/agents/openai.yaml",
-	"gx-triage-follow-ups/old-epic-backlogs.txt",
 	"gx-gopls/SKILL.md",
 	"gx-playwright-cli/SKILL.md",
 	"gx-playwright-cli/README.md",
@@ -299,7 +296,6 @@ var wantInvocationPolicy = map[string]bool{
 	"gx-bump":                      true,
 	"gx-one-off":                   true,
 	"gx-evolve":                    true,
-	"gx-triage-follow-ups":         true,
 	"gx-design":                    true,
 	"gx-promote-to-design":         true,
 	"gx-fork":                      true,
@@ -744,22 +740,6 @@ func TestInvestigateUnattendedVerbs(t *testing.T) {
 	}
 	if !strings.Contains(never, "any other verb the matched entry does not list") {
 		t.Errorf("never bullet must forbid every unlisted verb: %q", never)
-	}
-}
-
-// TestResolveFollowUpsUsesMovedAddress pins that the skill tells the agent to
-// use the address `move` prints: a move renumbers, so the pre-move address
-// targets nothing.
-func TestResolveFollowUpsUsesMovedAddress(t *testing.T) {
-	raw := readFile(t, "gx-triage-follow-ups/SKILL.md")
-	if !strings.Contains(raw, "A move renumbers the ticket.") {
-		t.Error("skill must explain that a move renumbers the ticket")
-	}
-	for line := range strings.SplitSeq(raw, "\n") {
-		if strings.Contains(line, "<addr> --type") || strings.Contains(line, "<addr> --blocked-by") ||
-			strings.Contains(line, "section <addr> Question") {
-			t.Errorf("post-move step uses the pre-move address: %q", line)
-		}
 	}
 }
 

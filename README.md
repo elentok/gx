@@ -17,7 +17,7 @@ _gx_ is an agentic development platform for desktop and mobile.
 - **Web UI and terminal UI.** The web UI is the main interface, on desktop and mobile. It uses HTTPS and a one-time code from an authenticator app. A terminal UI is also available.
 - **Budget and notifications.** A daily budget caps spend. Telegram or Slack tells you when an agent needs you.
 - **Resource monitoring.** gx watches CPU, memory and disk space, and warns when disk space runs low.
-- **Learning loop.** `gx evolve` reviews a finished epic. Follow-ups collect bugs and ideas found along the way, and a triage step goes through them.
+- **Learning loop.** `gx evolve` reviews a finished epic. Follow-ups collect bugs and ideas found along the way, and a judge checks each one when it is filed.
 - **Built on popular skills.** gx bundles adapted skills from Matt Pocock, Lauren Tan (pstack) and Cursor. See [Credits](#credits).
 - **Git TUI.** gx is also a git TUI for worktrees, staging, history and stashes.
 

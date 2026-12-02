@@ -491,7 +491,7 @@ using. _Avoid_: "state" for this (state is the runner's coarse view).
 rate-limited, or exited) while no person was looking at it. Viewing the session marks it read.
 Says nothing about whether the person must act. An Implementation card is also Unread while it
 sits in Needs you or Merged and the person has not opened it since it got there. The web sidebar
-draws Unread as a bold title; Queue and Triage agents carry none. _Avoid_: needs attention
+draws Unread as a bold title; Queue agents carry none. _Avoid_: needs attention
 (retired name, see ADR 0018), unseen.
 
 **Actionable** — the agent needs something specific from the person: an answer to a permission
@@ -682,7 +682,7 @@ edges; a project with a failed migration is in **Migration block**).
 is the code-review ticket, so it sits in that ticket's fork subtree.
 
 **Follow-up** — a ticket filed for later in a project's `follow-ups` epic, outside any planned epic.
-Unlike a fix ticket it has no parent, and it is not scheduled until it is triaged into a real epic.
+Unlike a fix ticket it has no parent, and it is not scheduled until a Judge moves it into a real epic.
 Each follow-up has a **category**: a **bug** (something that works wrongly) or an **idea** (something
 missing or painful). The category is not the ticket's type: the type still picks which skill works
 it. A follow-up leaves the epic in one of two ways: it is **resolved** into a real epic, or it is
@@ -690,12 +690,6 @@ it. A follow-up leaves the epic in one of two ways: it is **resolved** into a re
 **follow-ups archive** so the same finding is not filed again. A ticket stays a follow-up after it
 moves. What makes it one is the epic it was filed in. _Avoid_: process (for one follow-up leaving
 the epic).
-
-**Triage** — one run that empties a project's `follow-ups` epic: each follow-up is checked against
-the code, duplicates are merged, and every one is either resolved into a real epic (a ready epic of
-fixes, or a **Backlog** for what needs deciding) or closed with a reason. In the Questions step the agent
-asks the person in rounds, then the person approves once before anything is written. Like a Design, a
-Triage moves through steps in one or more sessions. _Avoid_: resolve follow-ups, follow-ups review.
 
 **Judge** — a One-off gx starts for one filed follow-up. It closes it, writes a ready ticket, asks
 the person at most one quick question, or sends design work to a **Backlog**. It never changes code.
@@ -711,7 +705,7 @@ new follow-ups for good, even if it leaves the queue, and the next ready follow-
 _Avoid_: approval list, batch epic.
 
 **Backlog** — a project's standing epic of follow-ups that need deciding, grouped by subject (for
-example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Triage adds to it,
+example test health; epic `kind: backlog`). A backlog never runs a Design itself. A Judge adds to it,
 and a Design starts from a theme of tickets picked out of it. A project has about a dozen. _Avoid_:
 area, backlog map epic (the old per-Triage map epics a backlog replaces).
 
@@ -740,12 +734,12 @@ places it. _Avoid_: follow-up (a follow-up is found after something ships), back
 Assumption and each Deferred item placement, then the Gate note records one outcome: continue,
 reshape or stop. _Avoid_: retro (a Retro judges the tooling, a Gate judges the product), review.
 
-**Flow** — the kind of stepped work a session runs: a Design or a Triage. Each flow has its own step
-list, final step and skill. _Avoid_: wizard (it implies a person clicking through screens), workflow.
+**Flow** — the kind of stepped work a session runs: a Design. Each flow has its own step
+list, final step and skill. Old Triage sessions keep their label. _Avoid_: wizard (it implies a person clicking through screens), workflow.
 
-**Stepped session** — an interactive session that runs a **Flow**: a design session or a Triage
-session. Both show Progress, offer Continue between steps and can auto-advance, except that a Triage
-stops at its Questions step until the person answers and approves.
+**Stepped session** — an interactive session that runs a **Flow**: a design session. It
+shows Progress, offers Continue between steps and can auto-advance. Old Triage sessions keep their
+label.
 
 **Retro** — a look back at one finished loop epic's run, judging the tooling and process (not the
 project's code) and filing follow-ups for what went wrong. An epic gets at most one retro; once it
@@ -767,7 +761,7 @@ Budget ledger it holds tokens as well as dollars, and its totals still differ fr
 usage table, token log.
 
 **Agent group** — the label that says what a session's work was for in the Token ledger: Queue,
-Design, Triage, One-off or Other. _Avoid_: kind, agent kind (**Harness** keeps those words), category.
+Design, Judge, One-off or Other (Triage is old data). _Avoid_: kind, agent kind (**Harness** keeps those words), category.
 
 ## Ticket Forking
 

@@ -25,7 +25,7 @@ match on `id`). Refuse in one line and create nothing when:
 - `GX_AGENT_SESSION` is unset, or no row matches it;
 - `queue` is true (a Queue agent);
 - `fix_of` is set (a Fix agent);
-- `flow` is set and `design` is false (a Triage or another stepped session);
+- `flow` is set and `design` is false (another stepped session);
 - `ticket` is set and `design` is false (a one-off ticket session).
 
 A Design source is a row with `design: true`; its map address is `flow_key` (`<project>:<epic>`). Read

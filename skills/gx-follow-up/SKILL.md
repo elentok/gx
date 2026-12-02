@@ -97,7 +97,7 @@ not.
   questions from the conversation or the caller's input. No preview.
 - **A flake, hang or timeout** → also follow [gx-flake-tickets](../gx-flake-tickets.md) for the
   Evidence and the Suggested fix. A new flake goes to `<project>:follow-ups` first, after the dedupe
-  above. `gx-triage-follow-ups` then moves it on, and the survivors end up in `test-health`. Never
+  above. A judge then moves it on, and the survivors end up in `test-health`. Never
   file a new flake straight into `test-health` and never invent a different epic.
 - **Several problems** → one follow-up each, each through step 2. A caller's group of findings that
   name the same fix counts as one problem.

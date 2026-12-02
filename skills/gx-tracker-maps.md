@@ -16,7 +16,7 @@ writes the statuses directly:
 
 `paused` and `cancelled` stay server-only, even here.
 
-A map epic seeded by gx-triage-follow-ups carries **`destination_unconfirmed: true`** in its
+A map epic seeded by `gx tickets start-design` carries **`destination_unconfirmed: true`** in its
 `ticket.md`: the Destination is a guess from the follow-ups, not yet confirmed. gx-design confirms
 it with the person, then clears the flag with `gx tickets set <project:epic> --destination-unconfirmed
 false`. Treat a map with the flag set as not ready to chart further. (The old field name,

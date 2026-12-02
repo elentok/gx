@@ -11,10 +11,34 @@ import (
 
 func collapseSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+func TestStartDesignHoldsActionableFormOnce(t *testing.T) {
+	startDesign := collapseSpace(readFile(t, "gx-start-design/SKILL.md"))
+	if n := strings.Count(startDesign, `gx agent actionable "<reason>"`); n != 1 {
+		t.Errorf("gx-start-design has the actionable form %d times, want once", n)
+	}
+}
+
+func TestToTicketsNoSpecModeAnchors(t *testing.T) {
+	toTickets := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
+	start := strings.Index(toTickets, "#### No spec mode")
+	end := strings.Index(toTickets, "### 2. Explore")
+	if start < 0 || end < start {
+		t.Fatal("gx-to-tickets lacks the No spec mode section")
+	}
+	for _, want := range []string{
+		"skip `verify-plan`, `ensure-verify` and the quiz", "`expected_context_window`",
+		"`verify-plan --table`", "not implement estimates",
+	} {
+		if !strings.Contains(toTickets[start:end], normalizeSpace(want)) {
+			t.Errorf("No spec mode lacks %q", want)
+		}
+	}
+}
+
 func TestSkillsAskForTierNotModel(t *testing.T) {
 	for _, path := range []string{
 		"gx-design/SKILL.md", "gx-wayfinder/SKILL.md", "gx-code-review/SKILL.md",
-		"gx-evolve/SKILL.md", "gx-triage-follow-ups/SKILL.md",
+		"gx-evolve/SKILL.md",
 	} {
 		if !strings.Contains(readFile(t, path), "gx agent model") {
 			t.Errorf("%s lacks `gx agent model`", path)
