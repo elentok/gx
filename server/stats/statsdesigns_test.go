@@ -1,0 +1,128 @@
+package stats_test
+
+import (
+	"encoding/json"
+	"testing"
+
+	"github.com/elentok/gx/server/servertest/rigs"
+	"github.com/elentok/gx/server/wire"
+)
+
+func designMap(step string, completedDaysAgo int, extra string) string {
+	return "---\nkind: map\nstatus: done\ndesign_step: " + step + "\ncompleted_at: " + statsStamp(completedDaysAgo) + "\n" + extra + "---\n"
+}
+
+func implIssue(id, typ, status, extra, body string) string {
+	return "---\nid: \"" + id + "\"\nstatus: " + status + "\ntype: " + typ + "\n" + extra + "---\n\n# " + id + "\n" + body
+}
+
+const alphaSaved = `design_gx_version: v1.2.3
+design_step_stats:
+  spec: {seconds: 100, cost: 1, tokens: 10}
+  claim_check: {seconds: 20, cost: 0.5, tokens: 5}
+  review: {seconds: 30, cost: 1.5, tokens: 15}
+  ticket_writing: {seconds: 50, cost: 3, tokens: 30}
+design_writer_stats:
+  - {writer: 1, tickets: 3, seconds: 40, cost: 1, peak_context: 1000, tool_calls: 10}
+  - {writer: 2, tickets: 1, seconds: 20}
+design_faults: {failed_writers: 1, restarted_writers: 0, wrong_claims: 2}
+`
+
+// betaSaved is a Design filled in part: no gx version, and a step with no time.
+const betaSaved = `design_step_stats:
+  spec: {cost: 3, tokens: 20}
+design_faults: {failed_writers: 3}
+`
+
+func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
+	t.Helper()
+	return statsStore(t, func(store string) {
+		const open = "---\nstatus: open\n---\n"
+		const friction = "friction:\n  pauses_by_reason:\n    blocked-pane: 1\n"
+		rigs.WriteProjectEpic(t, store, "proj", "alpha", designMap("done", 1, alphaSaved), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "alpha-impl", open, map[string]string{
+			// Paused by its log, deviates, above twice its estimate.
+			"01-a.md": implIssue("01", "implement", "done",
+				"total_tokens: 10\nactual_cost: 2\nactual_context_window: 150000\nprefix_tokens: 50000\nexpected_context_window: 40000\n",
+				"\n## Spec deviations\n\n- narrowed the scope\n"),
+			"01-a.jsonl": `{"seq":1,"type":"pause.question","summary":"which?"}` + "\n",
+			// Paused by its friction stamp (no log), inside its estimate.
+			"02-b.md": implIssue("02", "implement", "done",
+				friction+"total_tokens: 10\nactual_cost: 4\nactual_context_window: 90000\nexpected_context_window: 40000\n",
+				"\n## Spec deviations\n\n- None.\n"),
+			"03-review.md": implIssue("03", "code-review", "done", "total_tokens: 10\nactual_cost: 100\n", ""),
+			"03a-fix.md":   implIssue("03a", "implement", "done", "parent: \"03\"\ntotal_tokens: 10\nactual_cost: 100\n", ""),
+			"04-verify.md": implIssue("04", "verify", "done", "", ""),
+			// A fork is not published. Its log wins over its friction stamp.
+			"05-fork.md":    implIssue("05", "implement", "done", "parent: \"01\"\n"+friction+"total_tokens: 10\nactual_cost: 6\n", ""),
+			"05-fork.jsonl": `{"seq":1,"type":"note","summary":"x"}` + "\n",
+		})
+		rigs.WriteProjectEpic(t, store, "proj", "beta", designMap("branch", 10, betaSaved), nil)
+		rigs.WriteProjectEpic(t, store, "proj", ".archive/beta-impl", open, map[string]string{
+			"01-a.md": implIssue("01", "implement", "done", "total_tokens: 10\nactual_cost: 8\n", "\n## Spec deviations\n\nn/a\n"),
+		})
+		rigs.WriteProjectEpic(t, store, "other", "gamma", designMap("done", 1, "design_gx_version: v2\n"), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "unfinished", designMap("create-tickets", 1, "design_gx_version: v1\n"), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "unsaved", designMap("done", 1, ""), nil)
+	})
+}
+
+func designRows(s wire.Stats) []string {
+	out := []string{}
+	for _, r := range s.Designs.Rows {
+		out = append(out, r.Project+"/"+r.Map)
+	}
+	return out
+}
+
+func wantJSON(t *testing.T, what string, got any, want string) {
+	t.Helper()
+	b, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != want {
+		t.Errorf("%s = %s\nwant %s", what, b, want)
+	}
+}
+
+func TestStats_DesignRowsAndMediansComeFromTheSavedFieldsAndImplTickets(t *testing.T) {
+	t.Parallel()
+	s := designStatsStore(t)("?range=30&project=proj")
+	wantJSON(t, "rows", designRows(s), `["proj/alpha","proj/beta"]`)
+	if len(s.Designs.Rows) != 2 {
+		return
+	}
+	alpha, beta := s.Designs.Rows[0], s.Designs.Rows[1]
+	wantJSON(t, "alpha", alpha, `{"project":"proj","map":"alpha","gx_version":"v1.2.3","values":{`+
+		`"published_tickets":2,"seconds_per_ticket":100,"cost_per_ticket":3,`+
+		`"spec":{"seconds":100,"cost":1,"tokens":10},"claim_check":{"seconds":20,"cost":0.5,"tokens":5},`+
+		`"review":{"seconds":30,"cost":1.5,"tokens":15},"ticket_writing":{"seconds":50,"cost":3,"tokens":30},`+
+		`"faults":{"failed_writers":1,"restarted_writers":0,"wrong_claims":2},`+
+		`"quality":{"paused_share":0.6666666666666666,"deviation_share":0.3333333333333333,"overrun_share":0.5,`+
+		`"fixes_per_ticket":0.3333333333333333,"build_cost_per_ticket":4}},`+
+		`"writers":[{"writer":1,"tickets":3,"seconds":40,"cost":1,"peak_context":1000,"tool_calls":10},`+
+		`{"writer":2,"tickets":1,"seconds":20}]}`)
+	wantJSON(t, "beta", beta, `{"project":"proj","map":"beta","values":{`+
+		`"published_tickets":1,"cost_per_ticket":3,`+
+		`"spec":{"cost":3,"tokens":20},"claim_check":{},"review":{},"ticket_writing":{},`+
+		`"faults":{"failed_writers":3},`+
+		`"quality":{"paused_share":0,"deviation_share":0,"fixes_per_ticket":0}}}`)
+	wantJSON(t, "medians", s.Designs.Medians, `{`+
+		`"published_tickets":1.5,"seconds_per_ticket":100,"cost_per_ticket":3,`+
+		`"spec":{"seconds":100,"cost":2,"tokens":15},"claim_check":{"seconds":20,"cost":0.5,"tokens":5},`+
+		`"review":{"seconds":30,"cost":1.5,"tokens":15},"ticket_writing":{"seconds":50,"cost":3,"tokens":30},`+
+		`"faults":{"failed_writers":2,"restarted_writers":0,"wrong_claims":2},`+
+		`"quality":{"paused_share":0.3333333333333333,"deviation_share":0.16666666666666666,"overrun_share":0.5,`+
+		`"fixes_per_ticket":0.16666666666666666,"build_cost_per_ticket":4}}`)
+	wantJSON(t, "writer medians", s.Designs.WriterMedians,
+		`{"tickets":2,"seconds":30,"cost":1,"peak_context":1000,"tool_calls":10}`)
+}
+
+func TestStats_DesignsFollowTheProjectFilterAndRange(t *testing.T) {
+	t.Parallel()
+	get := designStatsStore(t)
+	wantJSON(t, "7 days", designRows(get("")), `["other/gamma","proj/alpha"]`)
+	wantJSON(t, "30 days", designRows(get("?range=30")), `["other/gamma","proj/alpha","proj/beta"]`)
+	wantJSON(t, "other", designRows(get("?range=30&project=other")), `["other/gamma"]`)
+}

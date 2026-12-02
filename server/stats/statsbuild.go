@@ -99,6 +99,7 @@ func buildStats(in statsInput) wire.Stats {
 	}))
 	out.Grilling = buildGrilling(in.Records, in.IsDesign, win, project)
 	out.LimitBurn = in.Burn
+	out.Designs = buildDesigns(in.Epics, win, project)
 	return out
 }
 

@@ -9,8 +9,10 @@ packages:
       export * from './oneofflist';
       export * from './followuplist';
       export * from './ticketwriting';
+      export * from './statsdesigns';
       import type { SessionSubagent } from './subagent';
       import type { TicketWriting } from './ticketwriting';
+      import type { StatsDesigns } from './statsdesigns';
     include_files:
       - archivedlist.go
       - backlog.go
@@ -42,6 +44,7 @@ packages:
       json.RawMessage: "unknown"
       subagent.SessionSubagent: "SessionSubagent"
       ticketwriting.TicketWriting: "TicketWriting"
+      statsdesigns.StatsDesigns: "StatsDesigns"
       agent.ContextLevel: '"green" | "yellow" | "orange" | "red"'
       agent.Tier: '"light" | "worker" | "strongest"'
     enum_style: "union"
@@ -56,6 +59,11 @@ packages:
     output_path: "webui/src/generated/ticketwriting.ts"
     include_files:
       - ticketwriting.go
+    enum_style: "union"
+  - path: "github.com/elentok/gx/server/wire/statsdesigns"
+    output_path: "webui/src/generated/statsdesigns.ts"
+    include_files:
+      - statsdesigns.go
     enum_style: "union"
   - path: "github.com/elentok/gx/server/wire/initiative"
     output_path: "webui/src/generated/initiative.ts"

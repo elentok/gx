@@ -1,12 +1,12 @@
 package wire
 
+import "github.com/elentok/gx/server/wire/statsdesigns"
+
 // The ranges the stats page offers, in days. The web UI reads them from the
 // generated types. They stay separate declarations: tygo turns a const block
 // into a union type named after the block.
 const StatsRangeWeek = 7
-
 const StatsRangeMonth = 30
-
 const StatsRangeQuarter = 90
 
 const StatsDefaultRange = StatsRangeWeek
@@ -88,15 +88,16 @@ type StatsLaunch struct {
 
 // Stats is the /v1/stats payload.
 type Stats struct {
-	Range      int             `json:"range"`
-	Project    string          `json:"project,omitempty"`
-	Days       []string        `json:"days"`
-	Throughput StatsThroughput `json:"throughput"`
-	Cost       StatsCost       `json:"cost"`
-	Friction   StatsFriction   `json:"friction"`
-	Launch     StatsLaunch     `json:"launch"`
-	Grilling   StatsGrilling   `json:"grilling"`
-	LimitBurn  StatsLimitBurns `json:"limit_burn"`
+	Range      int                       `json:"range"`
+	Project    string                    `json:"project,omitempty"`
+	Days       []string                  `json:"days"`
+	Throughput StatsThroughput           `json:"throughput"`
+	Cost       StatsCost                 `json:"cost"`
+	Friction   StatsFriction             `json:"friction"`
+	Launch     StatsLaunch               `json:"launch"`
+	Grilling   StatsGrilling             `json:"grilling"`
+	LimitBurn  StatsLimitBurns           `json:"limit_burn"`
+	Designs    statsdesigns.StatsDesigns `json:"designs"`
 
 	WebPerformance StatsWebPerformance `json:"web_performance"`
 	MentalHealth   StatsMentalHealth   `json:"mental_health"`

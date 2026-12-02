@@ -62,6 +62,11 @@ const statsOf = (over: Partial<Stats["throughput"]> = {}, extra: Partial<Stats> 
   friction: { pause_reasons: [], pauses_by_reason: [], run_events: [], pause_endings: [] },
   launch: { count: 0, target_ms: 15000, days: [], step_median_ms: {} },
   grilling: { words: [], questions: [] },
+  designs: {
+    rows: [],
+    medians: { spec: {}, claim_check: {}, review: {}, ticket_writing: {}, faults: {}, quality: {} },
+    writer_medians: {},
+  },
   limit_burn: {
     claude_5h: { days: [], sum: 0, average: 0 },
     claude_weekly: { days: [], sum: 0, average: 0 },

@@ -5,8 +5,10 @@ export * from './initiative';
 export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
+export * from './statsdesigns';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
+import type { StatsDesigns } from './statsdesigns';
 
 //////////
 // source: archivedlist.go
@@ -3939,6 +3941,7 @@ export interface Stats {
   launch: StatsLaunch;
   grilling: StatsGrilling;
   limit_burn: StatsLimitBurns;
+  designs: StatsDesigns;
   web_performance: StatsWebPerformance;
   mental_health: StatsMentalHealth;
 }
