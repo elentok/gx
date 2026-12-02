@@ -188,20 +188,28 @@ test, with the rerun results and the evidence.
 - **Pre-existing failure** — not the branch's. Keep the rebased branch and
   **stop: `tests fail after rebase onto <target>: <tests> (fails on trunk
   too)`** with the check output. Fix the branch faults first.
-- **All flaky** — continue with the remaining checks. File one follow-up per
-  flaky test through [gx-follow-up](../gx-follow-up/SKILL.md) (it dedupes):
-  the finding is the test, its rerun results and output; Source names the
-  branch and, in ticket mode, `<addr>`; pass `unattended` and `category: bug`.
-  Note the address it returns for each.
+- **Flaky** — one rule. Fix the flake only when the branch changed that test
+  file (`git diff <target>...HEAD --name-only`); how to fix it is under
+  "Fixing a failing test". Otherwise continue with the remaining checks and
+  file one follow-up per flaky test through
+  [gx-follow-up](../gx-follow-up/SKILL.md) (it dedupes): the finding is the
+  test, its rerun results and output; Source names the branch and, in ticket
+  mode, `<addr>`; pass `unattended` and `category: bug`. Note the address it
+  returns for each.
+  After a flake fix, once all checks pass, find its follow-up with
+  `gx tickets follow-up search` and run
+  `gx tickets close <addr> --reason fixed --note <note>`, where the note names
+  the fix commit and the branch. Close it before the fix is on <target>.
 
 ### Fixing a failing test
 
 First decide why each one fails:
 
 - **It caught a real bug** in the branch — fix the code, not the test.
-- **It is flaky, or checks behaviour the branch changed or removed on purpose** — fix the test, or
-  delete it when nothing is left to assert. A flaky test waits for the event (poll with a
-  timeout), never a fixed sleep.
+- **It checks behaviour the branch changed or removed on purpose** — fix the test, or
+  delete it when nothing is left to assert.
+- **It is flaky** — apply the flake rule in "Test failure: flaky-test triage". When it applies, the
+  test waits for the event (poll with a timeout), never a fixed sleep.
 
 Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`, then rerun
 **all** checks from the start. In ticket mode, log every fix that changes a test expectation under
@@ -256,9 +264,10 @@ Continue to Step 5.
 - **Manual** — re-invoke `gx merge <branch>` (the original arg, not the
   resolved `target`/`branch` pair) for the final ff-only merge now that the
   rebase brought it up to date. Report the outcome, any flaky-test
-  follow-ups, and any fix for a guard that also failed on the target.
-- **Ticket** — skip `gx merge`. If any flaky-test follow-ups were filed, list
-  their addresses with `gx tickets section <addr> Resolution -`. Then run
+  follow-ups filed, any follow-ups closed, and any fix for a guard that also
+  failed on the target.
+- **Ticket** — skip `gx merge`. If any flaky-test follow-ups were filed or
+  closed, list their addresses with `gx tickets section <addr> Resolution -`. Then run
   `gx tickets set <addr> --iteration-status finished`; the server checks the
   rebase finished and `<target>` is an ancestor of the branch, then does the
   ff.

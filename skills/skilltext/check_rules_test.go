@@ -132,6 +132,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx tickets section --append <addr> Evidence -`", "](../gx-tracker-questions.md)", "```gx-question",
 			"answer only after the fix is on the target",
 		}},
+		{"merge flake rule", "gx-merge/SKILL.md", []string{
+			"Fix the flake only when the branch changed that test file", "`gx tickets close <addr> --reason fixed --note <note>`",
+			"Close it before the fix is on <target>", "any follow-ups closed",
+		}},
 		{"merge regenerate commands", "gx-merge/SKILL.md", []string{
 			"### Regenerate command", "own output names a command", "the change is mechanical", "run it without asking",
 			"in the report", "allowlist entry",
