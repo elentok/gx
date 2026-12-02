@@ -822,6 +822,7 @@ func (s *Server) Serve(ctx context.Context) error {
 	go func() { defer close(prWatchDone); s.prWatch.Run(freshCtx) }()
 	schedulesDone := make(chan struct{})
 	go func() { defer close(schedulesDone); s.schedRunner.Run(freshCtx) }()
+	go watchSnapshotBuild(freshCtx, s.cfg.SnapshotBuild, s.events)
 	s.health.FileStartIncident(time.Now())
 	var err error
 	select {

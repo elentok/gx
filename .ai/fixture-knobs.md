@@ -168,8 +168,12 @@ Each entry says what a shape seeds and where it is defined.
   - Seeds: one app notice at a time over project `demo` with one small epic
   - Shapes: `node-missing` (default: no `node` on the server's PATH), `skills-problem` (a recorded skill
     install problem, re-read from `state/gx/skills-install.json` on every snapshot), `failed-migration`
-    (a second project `gx` whose migration fails)
-  - Defined in: `spec/appnotices.go`, `webflows/appnotices_test.go`
+    (a second project `gx` whose migration fails), `new-version` (no notice until the caller writes a
+    build name to `<app_notices_dir>/build`, which the snapshot then reports as `build`; empty or
+    missing file: the real build; the server reads it through `GX_SNAPSHOT_BUILD_FILE`, `gxfixture`
+    build only)
+  - Defined in: `spec/appnotices.go`, `webflows/appnotices_test.go`,
+    `cmd/serverctl/fixture_hooks_fixture.go`
 - `long-question`
   - Seeds: a long and a short open agent question (`Questions` knob)
   - Defined in: `catalog/questionscenarios.go`

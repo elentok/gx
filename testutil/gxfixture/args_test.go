@@ -159,7 +159,7 @@ func TestCheckShape_AppNotices(t *testing.T) {
 	if got, err := checkShape(sc, ""); err != nil || got != "node-missing" {
 		t.Errorf("default = %q, %v, want node-missing", got, err)
 	}
-	for _, shape := range []string{"node-missing", "skills-problem", "failed-migration"} {
+	for _, shape := range []string{"node-missing", "skills-problem", "failed-migration", "new-version"} {
 		if got, err := checkShape(sc, shape); err != nil || got != shape {
 			t.Errorf("%s = %q, %v", shape, got, err)
 		}

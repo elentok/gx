@@ -1,10 +1,25 @@
 package spec
 
-import "github.com/elentok/gx/server/servertest"
+import (
+	"path/filepath"
+
+	"github.com/elentok/gx/server/servertest"
+)
 
 // AppNoticesShapes are the --shape names of the app-notices scenario; the first
 // is the default.
-var AppNoticesShapes = []string{"node-missing", "skills-problem", "failed-migration"}
+var AppNoticesShapes = []string{"node-missing", "skills-problem", "failed-migration", "new-version"}
+
+// AppNoticesDir holds the new-version shape's build file, under the fixture root.
+const AppNoticesDir = "app-notices"
+
+// AppNoticesOutputDir is sc's build file directory under root; "" without one.
+func AppNoticesOutputDir(root string, sc Scenario) string {
+	if !sc.SnapshotBuildFile {
+		return ""
+	}
+	return filepath.Join(root, AppNoticesDir)
+}
 
 // AppNoticesScenario is the app-notices scenario in the given shape: one small
 // epic, and the state that raises that shape's app notice and no other.
@@ -25,6 +40,12 @@ func AppNoticesScenario(shape string) (Scenario, bool) {
 		sc.OwnRepos = []string{failing}
 		sc.Queue = []string{failing + ":broken-epic"}
 		sc.Migrate = true
+	case "new-version":
+		// While the file holds text, the server reports it as the web build.
+		const file = AppNoticesDir + "/build"
+		sc.SnapshotBuildFile = true
+		sc.Env = []string{"GX_SNAPSHOT_BUILD_FILE=" + RootToken + "/" + file}
+		sc.Files = map[string]string{file: ""}
 	default:
 		return Scenario{}, false
 	}

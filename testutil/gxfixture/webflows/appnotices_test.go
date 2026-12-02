@@ -1,6 +1,13 @@
 package webflows
 
 import (
+	"bufio"
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -60,4 +67,63 @@ func TestAppNotices_FailedMigrationShapeBlocksGx(t *testing.T) {
 	t.Parallel()
 	_, snap := appNotices(t, "failed-migration")
 	assertOnlyNotices(t, snap, false, "", "gx")
+}
+
+func TestAppNotices_NewVersionShapeFollowsTheBuildFile(t *testing.T) {
+	t.Parallel()
+	r, snap := appNotices(t, "new-version")
+	assertOnlyNotices(t, snap, false, "")
+	real := snap.Build
+	waitEvent := r.eventsSince(t, snap.Seq)
+	web := r.Web(t)
+
+	for _, step := range []struct{ write, want string }{
+		{"fixture-next\n", "fixture-next"},
+		{"", real},
+	} {
+		if err := os.WriteFile(filepath.Join(r.AppNoticesDir, "build"), []byte(step.write), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var got wire.Snapshot
+		web.Get(t, "/v1/snapshot", &got)
+		if got.Build != step.want {
+			t.Fatalf("build after writing %q = %q, want %q", step.write, got.Build, step.want)
+		}
+		waitEvent("snapshot-build-changed")
+	}
+}
+
+// eventsSince opens the event stream after seq and returns a wait for the next
+// event of a type.
+func (r *running) eventsSince(t *testing.T, seq uint64) func(typ string) {
+	t.Helper()
+	u, err := url.Parse(r.WebURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := fmt.Sprintf("%s://%s/v1/events?since=%d", u.Scheme, u.Host, seq)
+	ctx, cancel := context.WithTimeout(t.Context(), r.BudgetLeft())
+	t.Cleanup(cancel)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := r.WebClient(t, true).Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = resp.Body.Close() })
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET %s: %d", target, resp.StatusCode)
+	}
+	lines := bufio.NewScanner(resp.Body)
+	return func(typ string) {
+		t.Helper()
+		for lines.Scan() {
+			if lines.Text() == "event: "+typ {
+				return
+			}
+		}
+		t.Fatalf("never saw the %s event: %v", typ, lines.Err())
+	}
 }

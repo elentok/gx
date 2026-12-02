@@ -149,6 +149,9 @@ type Output struct {
 	LimitsTimed *LimitsTimedOutput `json:"limits_timed,omitempty"`
 	// ClaudeLogin is the claude-login scenario's fake login files; nil elsewhere.
 	ClaudeLogin *ClaudeLoginOutput `json:"claude_login,omitempty"`
+	// AppNoticesDir holds the `build` file of the app-notices new-version shape;
+	// empty elsewhere.
+	AppNoticesDir string `json:"app_notices_dir,omitempty"`
 }
 
 // ClaudeLoginOutput names what steers and records the fake Claude login.
@@ -277,6 +280,9 @@ func (o Output) ShellEnv() string {
 	}
 	if o.FeatureWorktree != "" {
 		export("GXF_FEATURE_WORKTREE", o.FeatureWorktree)
+	}
+	if o.AppNoticesDir != "" {
+		export("GXF_APP_NOTICES_DIR", o.AppNoticesDir)
 	}
 	return b.String()
 }

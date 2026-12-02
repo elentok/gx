@@ -4,6 +4,9 @@ package serverctl
 
 import "time"
 
+// snapshotBuild is always nil (the real build) in a release build.
+func snapshotBuild(func(string) string) func() string { return nil }
+
 // fastSleep is always nil in a release build.
 func fastSleep(func(string) string) func(time.Duration) { return nil }
 

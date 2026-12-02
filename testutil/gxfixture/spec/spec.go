@@ -365,6 +365,8 @@ type Scenario struct {
 	ClaudeLoginBlock *ClaudeLoginBlock
 	// AppNoticesShaped marks the app-notices scenario (AppNoticesScenario).
 	AppNoticesShaped bool
+	// SnapshotBuildFile marks a scenario with a build file in AppNoticesDir.
+	SnapshotBuildFile bool
 	// HiddenCommand is a host command taken off the server's PATH.
 	HiddenCommand string
 	// EpicDiffShaped marks the epic-diff scenario, whose whole content comes

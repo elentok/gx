@@ -113,7 +113,9 @@ Read this before you guess; each wrong guess costs a rebuild.
 - **App notices.** The `app-notices` scenario raises one notice per shape: `--shape node-missing`
   (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change
   the skills problem text on a running fixture, rewrite `<state_dir>/skills-install.json`
-  (`{"problem":"..."}`) through a temp file and `mv`.
+  (`{"problem":"..."}`) through a temp file and `mv`. `--shape new-version` starts with no notice:
+  once the page is open, write a name such as `fixture-next` to `<app_notices_dir>/build` to raise
+  "New version, reload"; empty the file to report the real build again.
 
 - **Fake CPU and memory.** Every scenario reads them from `<health_dir>/system`, space-separated
   `key=value` pairs: `cpu=20` (percent busy, or `cpu=unavailable` for the unknown state), `mem=50`

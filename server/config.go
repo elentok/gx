@@ -55,9 +55,12 @@ type Config struct {
 	// command tree belongs to package cmd, so it is passed in; nil checks none.
 	CheckCommand func(words, flags []string) []ticketspec.CommandProblem
 
-	StateDir    string
-	Build       string
-	TicketStore string // ticket-store root; kept fresh by watch + poll
+	StateDir string
+	Build    string
+	// SnapshotBuild overrides the snapshot's build while it returns text; nil in a
+	// release build.
+	SnapshotBuild func() string
+	TicketStore   string // ticket-store root; kept fresh by watch + poll
 	// Migrations is the registry the start-up migration runs; nil means
 	// migrations.Default. Tests inject one; the release binary leaves it nil.
 	Migrations *migrations.Registry

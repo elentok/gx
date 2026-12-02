@@ -310,8 +310,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 	res.PushServiceURL, res.PushControl, res.PushCapture = f.pushURL, f.pushControl, f.pushCapture
 	res.Transcripts = transcripts
 	res.TaskFiles = f.taskFiles
-	res.Filers = f.filers
-	res.Subagents = f.subagents
+	res.Filers, res.Subagents, res.HostFiles = f.filers, f.subagents, f.hostFiles
 	if sc.LimitBurn {
 		res.CodexSessionsDir = filepath.Join(f.root, "home", ".codex", "sessions")
 	}
@@ -340,10 +339,10 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 			CodexDir:   filepath.Dir(codex.CodexLaunchLogPath(filepath.Join(home, ".codex"), "x")),
 		}
 	}
-	res.HostFiles = f.hostFiles
 	if sc.ClaudeLogin {
 		res.ClaudeLogin = spec.ClaudeLoginOutput(f.root)
 	}
+	res.AppNoticesDir = spec.AppNoticesOutputDir(f.root, sc)
 	res.LimitsTimed = f.limitsTimed
 	res.Repo = filepath.Join(f.root, "repo")
 	res.PID = os.Getpid()

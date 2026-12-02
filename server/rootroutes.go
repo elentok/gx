@@ -91,7 +91,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 		}
 	}
 	s.merger.FillEpicMergeTargets(snap.Tickets)
-	snap.Build = s.cfg.Build
+	snap.Build = snapshotBuild(s.cfg)
 	snap.Instance = s.restarter.Instance()
 	snap.MigrationFailures = s.MigrationFailures()
 	snap.Migrating = s.migrator.Migrating()

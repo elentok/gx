@@ -5,6 +5,7 @@ package serverctl
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -22,6 +23,24 @@ func spendClock(getenv func(string) string) (func() time.Time, error) {
 	}
 	noon := day.Add(12 * time.Hour)
 	return func() time.Time { return noon }, nil
+}
+
+// snapshotBuild reads the web build the snapshot reports from the file named by
+// GX_SNAPSHOT_BUILD_FILE, so a flow can fake a new version with one binary. A
+// missing or empty file reads as "", the real build. It returns nil when the
+// variable is unset.
+func snapshotBuild(getenv func(string) string) func() string {
+	path := getenv("GX_SNAPSHOT_BUILD_FILE")
+	if path == "" {
+		return nil
+	}
+	return func() string {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return ""
+		}
+		return strings.TrimSpace(string(data))
+	}
 }
 
 // fastSleep caps each ralphloop pacing wait (finish debounce, poll backoffs) so
