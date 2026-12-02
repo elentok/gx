@@ -15,7 +15,7 @@ import (
 // fixture of a Design session.
 func triageSession(t *testing.T) (rigs.PromptFixture, string, string) {
 	t.Helper()
-	f := rigs.StartPromptSession(t, rigs.FirstPromptGrace)
+	f := rigs.StartPromptSession(t, longPromptGrace)
 	res, err := f.H.Client.Sessions.Create(f.Ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind)})
 	if err != nil || res.Session == nil {
 		t.Fatalf("create = %+v, %v", res, err)

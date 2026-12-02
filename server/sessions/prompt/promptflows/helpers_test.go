@@ -6,13 +6,21 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/server/wire"
 )
 
+// firstPromptGrace is the short resend wait. Only a test that exercises a
+// nudge, a retype, a give-up or a start timeout asks for it, by name.
 const firstPromptGrace = rigs.FirstPromptGrace
+
+// longPromptGrace is the default resend wait: longer than any test wait
+// (servertest.WaitForSubmitted waits 10s), so a loaded machine cannot make
+// the server retype an answer the test is still waiting to see.
+const longPromptGrace = 30 * time.Second
 
 const (
 	runEndText     = rigs.RunEndText
@@ -92,6 +100,13 @@ type promptFixture struct {
 }
 
 func startPromptSession(t *testing.T) promptFixture {
+	t.Helper()
+	return fromPrompt(rigs.StartPromptSession(t, longPromptGrace))
+}
+
+// startPromptSessionWithShortGrace is for a test that exercises a nudge, a
+// retype or a give-up.
+func startPromptSessionWithShortGrace(t *testing.T) promptFixture {
 	t.Helper()
 	return fromPrompt(rigs.StartPromptSession(t, firstPromptGrace))
 }

@@ -63,7 +63,7 @@ func TestSentSave_WebSendsSaveForChatAndDesignOnly(t *testing.T) {
 		"fix":    {wire.CreateSessionRequest{FixOf: "proj:plain/02"}, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := fromPrompt(rigs.StartPromptSessionAs(t, firstPromptGrace, tc.create))
+			f := fromPrompt(rigs.StartPromptSessionAs(t, longPromptGrace, tc.create))
 			if res := f.webPrompt(t, "hello"); res.Refused {
 				t.Fatalf("prompt = %+v", res)
 			}
@@ -89,7 +89,7 @@ func TestSentSave_WebSendsSaveForChatAndDesignOnly(t *testing.T) {
 
 func TestSentSave_CliContinuePromoteAndRefusalsSaveNothing(t *testing.T) {
 	t.Parallel()
-	f := fromPrompt(rigs.StartPromptSessionAs(t, firstPromptGrace, wire.CreateSessionRequest{Name: "my chat"}))
+	f := fromPrompt(rigs.StartPromptSessionAs(t, longPromptGrace, wire.CreateSessionRequest{Name: "my chat"}))
 	if res := f.prompt(t, "from the cli"); res.Refused {
 		t.Fatalf("cli prompt = %+v", res)
 	}

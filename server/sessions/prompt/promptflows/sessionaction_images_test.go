@@ -27,7 +27,7 @@ func (f promptFixture) failSend(t *testing.T, text string, ids ...string) wire.S
 
 func TestSessionAction_FailedSendKeepsItsImages(t *testing.T) {
 	t.Parallel()
-	f := startPromptSession(t)
+	f := startPromptSessionWithShortGrace(t)
 	ids, _ := f.upload(t, 2)
 	got := f.failSend(t, "look at these", ids...)
 	if !slices.Equal(got.Images, ids) || !slices.Equal(got.Action, []string{"look at these"}) {
@@ -37,7 +37,7 @@ func TestSessionAction_FailedSendKeepsItsImages(t *testing.T) {
 
 func TestSessionAction_ReplayPastesEachImageThenTheText(t *testing.T) {
 	t.Parallel()
-	f := startPromptSession(t)
+	f := startPromptSessionWithShortGrace(t)
 	ids, paths := f.upload(t, 2)
 	f.failSend(t, "look at these", ids...)
 	res, err := f.h.Client.Sessions.RunAction(f.ctx, f.id)

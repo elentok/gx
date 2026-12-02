@@ -23,7 +23,7 @@ const (
 // arguments the helpers here take.
 func designPromptSession(t *testing.T) (*servertest.Harness, context.Context, <-chan wire.Event, string, string, string) {
 	t.Helper()
-	f := rigs.StartPromptSession(t, rigs.FirstPromptGrace)
+	f := rigs.StartPromptSession(t, longPromptGrace)
 	return f.H, f.Ctx, f.Evs, f.ID, f.Conv, f.Transcript
 }
 

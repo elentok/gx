@@ -27,14 +27,7 @@ func TestSessionPrompt_CodexDaemonDialogIsAnsweredAtStartup(t *testing.T) {
 // each other's controls.
 func startCodexPromptSession(t *testing.T, extraEnv ...string) promptFixture {
 	t.Helper()
-	return startCodexPromptSessionWithGrace(t, firstPromptGrace, extraEnv...)
-}
-
-// startCodexPromptSessionWithGrace is startCodexPromptSession with a longer
-// wait for an answer to take effect, for a test whose fake does real work first.
-func startCodexPromptSessionWithGrace(t *testing.T, grace time.Duration, extraEnv ...string) promptFixture {
-	t.Helper()
-	return fromPrompt(rigs.StartCodexPromptSessionWithGrace(t, grace, extraEnv...))
+	return fromPrompt(rigs.StartCodexPromptSessionWithGrace(t, longPromptGrace, extraEnv...))
 }
 
 func TestSessionPrompt_CodexIsRefusedWhileWorkingAndTypedAtIdle(t *testing.T) {

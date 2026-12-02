@@ -13,7 +13,7 @@ import (
 
 func TestSessionAutoAdvance_FlipsTheSwitchOnADesignSession(t *testing.T) {
 	t.Parallel()
-	f := rigs.StartPromptSession(t, rigs.FirstPromptGrace)
+	f := rigs.StartPromptSession(t, longPromptGrace)
 	snapshotSwitch := func() bool {
 		snap, err := f.H.Client.Snapshot(f.Ctx)
 		if err != nil {
@@ -46,7 +46,7 @@ func TestSessionAutoAdvance_FlipsTheSwitchOnADesignSession(t *testing.T) {
 
 func TestSessionAutoAdvance_RefusesAPlainAndAnUnknownSession(t *testing.T) {
 	t.Parallel()
-	f := rigs.StartPromptSession(t, rigs.FirstPromptGrace)
+	f := rigs.StartPromptSession(t, longPromptGrace)
 	plain, err := f.H.Client.Sessions.Create(f.Ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind)})
 	if err != nil || plain.Session == nil {
 		t.Fatalf("create = %+v, %v", plain, err)

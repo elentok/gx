@@ -15,7 +15,7 @@ func TestDeliveryCards(t *testing.T) {
 	t.Parallel()
 	t.Run("PlainGiveUpIsSendFailedWithTheTextToResend", func(t *testing.T) {
 		t.Parallel()
-		f := startPromptSession(t)
+		f := startPromptSessionWithShortGrace(t)
 		got := f.failSend(t, "do the thing")
 		if !slices.Equal(got.Action, []string{"do the thing"}) || got.CopyText != "do the thing" || strings.HasPrefix(got.Reason, "Send failed") {
 			t.Errorf("card = %+v, want the text in Action and CopyText and a reason without the old prefix", got)

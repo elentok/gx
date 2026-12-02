@@ -140,7 +140,7 @@ func TestSessionPromptImages_SlashCommandPastesImagesThenTypesItOnce(t *testing.
 // again, and the images have to be pasted again with it.
 func TestSessionPromptImages_RetypePastesTheImagesAgain(t *testing.T) {
 	t.Parallel()
-	f := startPromptSession(t)
+	f := startPromptSessionWithShortGrace(t)
 	ids, paths := f.upload(t, 2)
 	for range 2 {
 		if err := agentfake.SendProgramControl(f.conv, agentfake.Control{Action: agentfake.ActionSwallowEnter}); err != nil {

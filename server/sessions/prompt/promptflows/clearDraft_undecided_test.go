@@ -17,7 +17,7 @@ import (
 // took the "no draft" branch and wiped notices instead.
 func TestClearDraft_UndecidedReadWithoutResizeRaisesTheNotice(t *testing.T) {
 	t.Parallel()
-	f := fromPrompt(rigs.StartPromptSessionAs(t, firstPromptGrace, wire.CreateSessionRequest{Name: "old"}, servertest.WithEnv(agentfake.ProgramDraftEnv+"=█ logo")))
+	f := fromPrompt(rigs.StartPromptSessionAs(t, longPromptGrace, wire.CreateSessionRequest{Name: "old"}, servertest.WithEnv(agentfake.ProgramDraftEnv+"=█ logo")))
 	if _, err := f.h.Client.Sessions.Rename(f.ctx, wire.SessionRenameRequest{ID: f.id, Name: "new name"}); err != nil {
 		t.Fatal(err)
 	}

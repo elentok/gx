@@ -27,7 +27,7 @@ func startQuestionRig(t *testing.T, afk bool) *questionRig {
 	t.Helper()
 	chat := rigs.NewSlackHook(t)
 	gate := filepath.Join(t.TempDir(), "gate.json")
-	f := rigs.StartPromptSessionWith(t, rigs.FirstPromptGrace, servertest.WithAlerts(true, false), func(c *server.Config) {
+	f := rigs.StartPromptSessionWith(t, longPromptGrace, servertest.WithAlerts(true, false), func(c *server.Config) {
 		c.Chat = notify.ServerChatConfig{SlackWebhookURL: chat.URL, GateStatePath: gate, FlushInterval: servertest.FlushInterval}
 	})
 	started := chat.WaitStarted(t)

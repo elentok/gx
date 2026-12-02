@@ -14,7 +14,7 @@ import (
 // with a sound; the Done-session kind is not needed.
 func TestDesignQuestion_DesktopBannerNeedsOnlyDesignQuestion(t *testing.T) {
 	t.Parallel()
-	f := rigs.StartPromptSessionWith(t, rigs.FirstPromptGrace, servertest.WithAlerts(true, true),
+	f := rigs.StartPromptSessionWith(t, longPromptGrace, servertest.WithAlerts(true, true),
 		servertest.WithChannel("desktop", true, []string{notifykind.DesignQuestion}))
 	r := &questionRig{f: f}
 	r.askRound(t, 1)
