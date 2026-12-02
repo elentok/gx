@@ -1,4 +1,5 @@
-import { Box, Flex, Text } from "@chakra-ui/react"
+import { Box, chakra, Flex, Text } from "@chakra-ui/react"
+import { LuRefreshCw } from "react-icons/lu"
 import {
   LimitChipDown,
   LimitChipUp,
@@ -16,6 +17,7 @@ import {
   forecastLine,
   isPastReset,
   limitTone,
+  readTime,
   resetsIn,
   wholePercent,
 } from "./format"
@@ -105,22 +107,27 @@ function LimitRow({
   )
 }
 
-function Provider({
-  title,
-  prefix,
+function TitleRow({
+  provider,
   limits,
   now,
+  reading,
+  onRefresh,
 }: {
-  title: string
-  prefix: string
+  provider: "Claude" | "Codex"
   limits: UsageLimits
   now: number
+  reading: boolean
+  onRefresh: () => void
 }) {
-  const { five_hour, seven_day } = limits
+  const read = readTime(limits, reading, now)
+  const part = provider.toLowerCase()
+  const label = `Refresh ${provider} usage`
   return (
-    <>
+    <Flex align="center" gap="2" wrap="nowrap" pr="3">
       <Text
-        px="3"
+        flex="1"
+        pl="3"
         pt="1.5"
         pb="0.5"
         fontSize="xs"
@@ -128,8 +135,82 @@ function Provider({
         letterSpacing="0.06em"
         color="text.faint"
       >
-        {title}
+        {provider} limits
       </Text>
+      {read && (
+        <Text
+          as="span"
+          data-mock-part={`${part}-read-time`}
+          data-tone={read.tone}
+          fontSize="xs"
+          color={read.tone ? `tone.${read.tone}.fg` : "text.faint"}
+          mr="1"
+          mt="0.5"
+        >
+          {read.text}
+        </Text>
+      )}
+      <chakra.button
+        type="button"
+        data-mock-part={`${part}-refresh-button`}
+        aria-label={label}
+        title={label}
+        disabled={reading}
+        onClick={onRefresh}
+        display="inline-flex"
+        alignItems="center"
+        h="22px"
+        px="6px"
+        mt="3px"
+        fontSize="xs"
+        color="text.muted"
+        bg="transparent"
+        borderWidth="1px"
+        borderColor="transparent"
+        borderRadius="control"
+        cursor="pointer"
+        _hover={{ color: "text", bg: "tone.muted.bg" }}
+        _disabled={{ opacity: 0.5, pointerEvents: "none" }}
+      >
+        <Box
+          as="span"
+          display="inline-flex"
+          data-spinning={reading ? "" : undefined}
+          animation={reading ? "spin 1s linear infinite" : undefined}
+          _motionReduce={{ animation: "none" }}
+        >
+          <LuRefreshCw size={14} strokeWidth={2} aria-hidden />
+        </Box>
+      </chakra.button>
+    </Flex>
+  )
+}
+
+function Provider({
+  provider,
+  prefix,
+  limits,
+  now,
+  reading,
+  onRefresh,
+}: {
+  provider: "Claude" | "Codex"
+  prefix: string
+  limits: UsageLimits
+  now: number
+  reading: boolean
+  onRefresh: () => void
+}) {
+  const { five_hour, seven_day } = limits
+  return (
+    <>
+      <TitleRow
+        provider={provider}
+        limits={limits}
+        now={now}
+        reading={reading}
+        onRefresh={onRefresh}
+      />
       {five_hour && (
         <LimitRow name="5h limit" label={`${prefix}5h limit`} win={five_hour} now={now} />
       )}
@@ -145,14 +226,24 @@ export function hasWindow(limits: UsageLimits | undefined): limits is UsageLimit
   return !!(limits?.five_hour || limits?.seven_day)
 }
 
-export function LimitsBlock({ summary, now }: { summary: UsageSummary; now: number }) {
+export function LimitsBlock({
+  summary,
+  now,
+  onRefresh,
+}: {
+  summary: UsageSummary
+  now: number
+  /** Starts one reading of both providers, whichever button is pressed. */
+  onRefresh: () => void
+}) {
   const claude = hasWindow(summary.limits) ? summary.limits : undefined
   const codex = hasWindow(summary.codex) ? summary.codex : undefined
+  const shared = { now, reading: !!summary.reading, onRefresh }
   return (
     <>
-      {claude && <Provider title="Claude limits" prefix="" limits={claude} now={now} />}
+      {claude && <Provider provider="Claude" prefix="" limits={claude} {...shared} />}
       {claude && codex && <Box role="separator" h="1px" bg="border" my="1" />}
-      {codex && <Provider title="Codex limits" prefix="Codex " limits={codex} now={now} />}
+      {codex && <Provider provider="Codex" prefix="Codex " limits={codex} {...shared} />}
     </>
   )
 }

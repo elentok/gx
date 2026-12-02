@@ -1,7 +1,21 @@
 import { useEffect, useState } from "react"
 import { RESYNC_EVENT, type Connection } from "../connection"
-import { EventBudgetChanged, EventLimitsChanged, type UsageSummary } from "../generated/server"
+import {
+  EventBudgetChanged,
+  EventLimitsChanged,
+  EventLimitsReadEnded,
+  EventLimitsReadStarted,
+  type UsageSummary,
+} from "../generated/server"
 import { fetchJson } from "../ticket/detail"
+
+const REFETCH_EVENTS: string[] = [
+  RESYNC_EVENT,
+  EventLimitsChanged,
+  EventBudgetChanged,
+  EventLimitsReadStarted,
+  EventLimitsReadEnded,
+]
 
 export type FetchSummary = () => Promise<UsageSummary>
 
@@ -44,8 +58,7 @@ export function useUsageSummary(
     refetch()
     const timer = setInterval(refetch, REFRESH_MS)
     const off = conn.onEvent((_address, type) => {
-      if (type === RESYNC_EVENT || type === EventLimitsChanged || type === EventBudgetChanged)
-        refetch()
+      if (REFETCH_EVENTS.includes(type)) refetch()
     })
     return () => {
       clearInterval(timer)

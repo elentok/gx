@@ -1,5 +1,5 @@
-import { fireEvent, within } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { cleanup, fireEvent, within } from "@testing-library/react"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import type { LimitWindow, UsageLimitWindow, UsageSummary } from "../generated/server"
 import { UsageModeLimits } from "../generated/server"
 import { renderThemed } from "../ui/render"
@@ -19,10 +19,102 @@ const summary = (limits: UsageSummary["limits"]): UsageSummary => ({
   limits,
   spend: {} as UsageSummary["spend"],
 })
-const show = (limits: UsageSummary["limits"]) =>
-  renderThemed(<LimitsBlock summary={summary(limits)} now={now} />)
+const showSummary = (s: UsageSummary, onRefresh: () => void = () => {}) =>
+  renderThemed(<LimitsBlock summary={s} now={now} onRefresh={onRefresh} />)
+const show = (limits: UsageSummary["limits"]) => showSummary(summary(limits))
+
+// Both providers, each with a number read `age` seconds ago.
+const both = (
+  claude: Partial<UsageSummary["limits"]> = {},
+  over: Partial<UsageSummary> = {},
+  age = 120,
+): UsageSummary => ({
+  ...summary({ five_hour: win(34), read_at: sec - age, ...claude }),
+  codex: { five_hour: win(12), read_at: sec - age },
+  ...over,
+})
+const part = (name: string) => document.querySelector(`[data-mock-part="${name}"]`)!
+const readTexts = () =>
+  ["claude", "codex"].map((p) => [
+    part(`${p}-read-time`).textContent,
+    part(`${p}-read-time`).getAttribute("data-tone"),
+  ])
+const refreshButtons = (v: ReturnType<typeof showSummary>) =>
+  ["Refresh Claude usage", "Refresh Codex usage"].map(
+    (name) => v.getByRole("button", { name }) as HTMLButtonElement,
+  )
 
 describe("LimitsBlock", () => {
+  afterEach(cleanup)
+
+  describe("read time and refresh", () => {
+    it("idle: each title row shows the age, faint, with a named refresh button", () => {
+      const v = showSummary(both())
+      expect(readTexts()).toEqual([
+        ["2m ago", null],
+        ["2m ago", null],
+      ])
+      const buttons = refreshButtons(v)
+      expect(buttons.map((b) => b.title)).toEqual(["Refresh Claude usage", "Refresh Codex usage"])
+      expect(buttons.map((b) => b.disabled)).toEqual([false, false])
+      expect(document.querySelector("[data-spinning]")).toBeNull()
+      expect(part("claude-refresh-button")).toBe(buttons[0])
+      expect(part("codex-refresh-button")).toBe(buttons[1])
+    })
+
+    it("reading: both texts say reading, both buttons are disabled and spin, numbers stay", () => {
+      const onRefresh = vi.fn()
+      const v = showSummary(both({ failed: true }, { reading: true }), onRefresh)
+      expect(readTexts()).toEqual([
+        ["reading…", null],
+        ["reading…", null],
+      ])
+      for (const b of refreshButtons(v)) {
+        expect(b.disabled).toBe(true)
+        expect(b.querySelector("[data-spinning]")).toBeTruthy()
+        fireEvent.click(b)
+      }
+      expect(onRefresh).not.toHaveBeenCalled()
+      expect(v.getByText("34%")).toBeTruthy()
+      expect(v.getByText("12%")).toBeTruthy()
+    })
+
+    it("done: a reading under a minute old reads just now in green", () => {
+      showSummary(both({}, {}, 30))
+      expect(readTexts()).toEqual([
+        ["just now", "done"],
+        ["just now", "done"],
+      ])
+    })
+
+    it("failed: only that provider turns red, and its button retries once per click", () => {
+      const onRefresh = vi.fn()
+      const v = showSummary(both({ failed: true }), onRefresh)
+      expect(readTexts()).toEqual([
+        ["failed · 2m ago", "deadlocked"],
+        ["2m ago", null],
+      ])
+      const [claude] = refreshButtons(v)
+      expect(claude.disabled).toBe(false)
+      fireEvent.click(claude)
+      expect(onRefresh).toHaveBeenCalledTimes(1)
+    })
+
+    it("a provider with no window has no title row and no button, even when failed", () => {
+      const v = showSummary({ ...summary({ failed: true }), codex: { five_hour: win(12) } })
+      expect(v.queryByText("Claude limits")).toBeNull()
+      expect(v.queryByRole("button", { name: "Refresh Claude usage" })).toBeNull()
+      expect(v.queryByText(/failed/)).toBeNull()
+      expect(v.getByRole("button", { name: "Refresh Codex usage" })).toBeTruthy()
+    })
+
+    it("a 3-hour-old number says its age once, with no seen text", () => {
+      const v = showSummary(both({}, {}, 3 * 3600))
+      expect(readTexts()[0]).toEqual(["3h ago", null])
+      expect(v.queryByText(/seen/)).toBeNull()
+    })
+  })
+
   it("fresh: two rows, weekly amber", () => {
     const v = show({
       five_hour: win(34),
@@ -84,7 +176,7 @@ describe("LimitsBlock", () => {
   it("holds the exact reset time in a tooltip that opens on focus", async () => {
     const w = win(34)
     const v = show({ five_hour: w })
-    const tip = v.getByRole("button")
+    const tip = v.getByRole("button", { name: "5h limit reset time" })
     fireEvent.focus(tip)
     expect(await v.findByText(exactTime(w.resets_at))).toBeTruthy()
   })
@@ -92,7 +184,7 @@ describe("LimitsBlock", () => {
   it("opens the reset-time tooltip on click, as a tap does", async () => {
     const w = win(34)
     const v = show({ five_hour: w })
-    fireEvent.click(v.getByRole("button"))
+    fireEvent.click(v.getByRole("button", { name: "5h limit reset time" }))
     expect(await v.findByText(exactTime(w.resets_at))).toBeTruthy()
   })
 
@@ -196,15 +288,10 @@ describe("LimitsBlock", () => {
     })
 
     it("present with 5-hour and weekly rows", () => {
-      const v = renderThemed(
-        <LimitsBlock
-          summary={{
-            ...summary({ five_hour: win(34) }),
-            codex: { five_hour: win(12), seven_day: win(40) },
-          }}
-          now={now}
-        />,
-      )
+      const v = showSummary({
+        ...summary({ five_hour: win(34) }),
+        codex: { five_hour: win(12), seven_day: win(40) },
+      })
       expect(v.getByText("Codex limits")).toBeTruthy()
       expect(within(v.getByRole("group", { name: "Codex 5h limit" })).getByText("12%")).toBeTruthy()
       expect(

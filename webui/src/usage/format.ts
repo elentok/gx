@@ -6,6 +6,7 @@ import {
   LimitForecastProjected,
   type LimitBurnChip,
   type LimitForecast,
+  type UsageLimits,
 } from "../generated/server"
 import type { Tone } from "../ui/tone"
 
@@ -32,6 +33,22 @@ export const isPastReset = (resetsAtSec: number, nowMs: number): boolean =>
 
 export const resetsIn = (resetsAtSec: number, nowMs: number): string =>
   `resets in ${formatAge(resetsAtSec * 1000 - nowMs)}`
+
+/** The text of a provider's title row; undefined when there is neither a read time nor a failure to say. */
+export function readTime(
+  limits: Pick<UsageLimits, "read_at" | "failed">,
+  reading: boolean,
+  nowMs: number,
+): { text: string; tone?: "done" | "deadlocked" } | undefined {
+  if (reading) return { text: "reading…" }
+  const age = limits.read_at === undefined ? undefined : nowMs - limits.read_at * 1000
+  // formatAge says "<1m" under a minute, so a failure never reads "just now".
+  const ago = age === undefined ? undefined : `${formatAge(age)} ago`
+  if (limits.failed) return { text: ago ? `failed · ${ago}` : "failed", tone: "deadlocked" }
+  if (age === undefined) return undefined
+  if (age < 60_000) return { text: "just now", tone: "done" }
+  return { text: ago! }
+}
 
 const exactTimeFormat = new Intl.DateTimeFormat("en-US", {
   weekday: "short",

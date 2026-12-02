@@ -1,9 +1,16 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { Connection } from "../connection"
-import { UsageModeLimits, UsageModeSpending, type UsageSummary } from "../generated/server"
+import {
+  EventLimitsReadEnded,
+  EventLimitsReadStarted,
+  UsageModeLimits,
+  UsageModeSpending,
+  type UsageRefreshResult,
+  type UsageSummary,
+} from "../generated/server"
 import { renderThemed } from "../ui/render"
-import { barFill, LimitsTray } from "./LimitsTray"
+import { barFill, LimitsTray, type RefreshUsage } from "./LimitsTray"
 import type { FetchSummary } from "./useUsageSummary"
 
 afterEach(cleanup)
@@ -70,6 +77,42 @@ describe("LimitsTray", () => {
       throw new Error("down")
     })
     expect(screen.queryByRole("button", { name: "Usage limits" })).toBeNull()
+  })
+
+  it.each([EventLimitsReadStarted, EventLimitsReadEnded])(
+    "refetches the summary on %s",
+    async (event) => {
+      let emit: (address: string, type: string) => void = () => {}
+      const live = {
+        onEvent: (handler: typeof emit) => {
+          emit = handler
+          return () => {}
+        },
+      } as unknown as Connection
+      const fetcher = vi.fn<FetchSummary>(async () => summary(UsageModeLimits, 34))
+      renderThemed(<LimitsTray conn={live} fetcher={fetcher} />)
+      await act(async () => {})
+      expect(fetcher).toHaveBeenCalledTimes(1)
+      await act(async () => emit("", event))
+      expect(fetcher).toHaveBeenCalledTimes(2)
+    },
+  )
+
+  it("a refresh button in the popover posts one reading", async () => {
+    const refresh = vi.fn<RefreshUsage>(async () => ({}) as UsageRefreshResult)
+    renderThemed(
+      <LimitsTray
+        conn={conn}
+        fetcher={async () => summary(UsageModeLimits, 34)}
+        refresh={refresh}
+      />,
+    )
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: "Usage limits" }))
+    fireEvent.click(await screen.findByRole("button", { name: "Refresh Claude usage" }))
+    await act(async () => {})
+    expect(refresh).toHaveBeenCalledTimes(1)
+    expect(document.querySelector('[data-mock-part="panel"]')).toBeTruthy()
   })
 
   it("shows C and X bars that follow each provider's usage", async () => {

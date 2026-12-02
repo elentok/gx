@@ -3,7 +3,14 @@ import { Box, chakra, Popover, Portal } from "@chakra-ui/react"
 import { useState } from "react"
 import type { Connection } from "../connection"
 import { useCloseSignal, useOnCloseSignal } from "../ui/closeSignal"
-import { UsageModeLimits, UsageModeSpending, type UsageLimits } from "../generated/server"
+import { postJson } from "../design/open"
+import {
+  UsageModeLimits,
+  UsageModeSpending,
+  type UsageLimits,
+  type UsageRefreshResult,
+} from "../generated/server"
+import { useWrite } from "../useWrite"
 import { barTone, isPastReset, wholePercent } from "./format"
 import { hasWindow, LimitsBlock } from "./LimitsBlock"
 import { SpendBlock } from "./SpendBlock"
@@ -80,23 +87,39 @@ function Bar({
   )
 }
 
+export type RefreshUsage = () => Promise<UsageRefreshResult>
+
+const postUsageRefresh: RefreshUsage = () => postJson<UsageRefreshResult>("/v1/usage/refresh")({})
+
 // Renders nothing until a fetch succeeds, as the gear menu's block did: no spinner.
-export function LimitsTray({ conn, fetcher }: { conn: Connection; fetcher?: FetchSummary }) {
+export function LimitsTray({
+  conn,
+  fetcher,
+  refresh = postUsageRefresh,
+}: {
+  conn: Connection
+  fetcher?: FetchSummary
+  refresh?: RefreshUsage
+}) {
   const state = useUsageSummary(conn, fetcher)
   const [open, setOpen] = useState(false)
+  // The reading state on screen comes from the summary; this only reports a failed post.
+  const { run } = useWrite()
+  const onRefresh = () => void run(refresh)
   useOnCloseSignal(useCloseSignal(), () => setOpen(false))
   const summary = state?.summary
   if (!state || !summary) return null
+  const limitsBlock = <LimitsBlock summary={summary} now={state.now} onRefresh={onRefresh} />
   const body =
     summary.mode === UsageModeLimits ? (
-      <LimitsBlock summary={summary} now={state.now} />
+      limitsBlock
     ) : summary.mode === UsageModeSpending ? (
       <>
         <SpendBlock summary={summary} />
         {(hasWindow(summary.limits) || hasWindow(summary.codex)) && (
           <Box role="separator" h="1px" bg="border" my="1" />
         )}
-        <LimitsBlock summary={summary} now={state.now} />
+        {limitsBlock}
       </>
     ) : null
   if (!body) return null
@@ -135,6 +158,7 @@ export function LimitsTray({ conn, fetcher }: { conn: Connection; fetcher?: Fetc
           <Popover.Content
             role="dialog"
             aria-label={label}
+            data-mock-part="panel"
             bg="surface.raised"
             borderWidth="1px"
             borderColor="border"

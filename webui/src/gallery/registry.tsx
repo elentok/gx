@@ -173,21 +173,35 @@ function LimitsTrayDemo({
   claude,
   codex,
   spending,
+  age = 120,
+  reading,
+  failed,
 }: {
   claude: number
   codex?: number
   spending?: boolean
+  /** Seconds since both providers were last read. */
+  age?: number
+  reading?: boolean
+  /** Whether Claude's last reading failed. */
+  failed?: boolean
 }) {
   const win = (pct: number): LimitWindow => ({
     used_percentage: pct,
     resets_at: Date.now() / 1000 + 7800,
     received_at: Date.now() / 1000 - 60,
   })
+  const limits = (pct: number) => ({
+    five_hour: win(pct),
+    seven_day: win(pct),
+    read_at: Date.now() / 1000 - age,
+  })
   const summary = {
     mode: spending ? UsageModeSpending : UsageModeLimits,
-    limits: { five_hour: win(claude), seven_day: win(claude) },
-    codex: codex === undefined ? undefined : { five_hour: win(codex), seven_day: win(codex) },
+    limits: { ...limits(claude), failed },
+    codex: codex === undefined ? undefined : limits(codex),
     spend: { today: 4.82, since_sunday: 21.5, since_first: 96.1, first_day: "2026-09-01" },
+    reading,
   } as UsageSummary
   return <LimitsTray conn={idleEpicConnection} fetcher={async () => summary} />
 }
@@ -1187,6 +1201,21 @@ export const galleryEntries: GalleryEntry[] = [
           </OpenTip>
         ),
       },
+      ...(
+        [
+          ["popover idle", {}],
+          ["popover reading", { reading: true }],
+          ["popover done", { age: 10 }],
+          ["popover failed", { failed: true }],
+        ] as const
+      ).map(([label, read]) => ({
+        label,
+        node: (
+          <OpenTip>
+            <LimitsTrayDemo claude={34} codex={12} {...read} />
+          </OpenTip>
+        ),
+      })),
       {
         label: "spending popover",
         node: (

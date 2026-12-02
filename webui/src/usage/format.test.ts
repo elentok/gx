@@ -6,10 +6,29 @@ import {
   forecastLine,
   isPastReset,
   limitTone,
+  readTime,
   resetsIn,
   sinceLabel,
   wholePercent,
 } from "./format"
+
+describe("readTime", () => {
+  const now = Date.UTC(2026, 9, 31, 12, 0, 0)
+  const ago = (s: number) => now / 1000 - s
+
+  it.each([
+    [{ read_at: ago(0) }, false, { text: "just now", tone: "done" }],
+    [{ read_at: ago(59) }, false, { text: "just now", tone: "done" }],
+    [{ read_at: ago(60) }, false, { text: "1m ago" }],
+    [{ read_at: ago(5) }, true, { text: "reading…" }],
+    [{ read_at: ago(120), failed: true }, false, { text: "failed · 2m ago", tone: "deadlocked" }],
+    [{ read_at: ago(5), failed: true }, false, { text: "failed · <1m ago", tone: "deadlocked" }],
+    [{ failed: true }, false, { text: "failed", tone: "deadlocked" }],
+    [{}, false, undefined],
+  ])("%j reading=%s", (limits, reading, want) => {
+    expect(readTime(limits, reading, now)).toEqual(want)
+  })
+})
 
 describe("forecastLine and chip text", () => {
   it("formats each forecast", () => {
