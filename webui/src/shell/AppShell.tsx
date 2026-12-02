@@ -106,8 +106,7 @@ function Strips() {
     }
   }, [])
   return (
-    // flow-root keeps a strip's bottom margin inside the box, so the published height counts it.
-    <Box ref={box} display="flow-root" position="sticky" top="0" zIndex="sticky" bg="surface">
+    <Box ref={box} position="sticky" top="0" zIndex="sticky" bg="surface">
       {!connected && (
         <Strip tone="waiting" icon={<LuWifiOff />} title="Offline, reconnecting…" part="offline" />
       )}

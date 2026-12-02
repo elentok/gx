@@ -1,11 +1,13 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
 import { useState } from "react"
+import { LuTriangleAlert } from "react-icons/lu"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useDesignWrite } from "../design/SessionControls"
 import { FixAgentDialog } from "../epic/FixAgentDialog"
 import type { FixAgent } from "../epic/fixAgent"
 import type { MigrationFailure } from "../generated/server"
 import { Button } from "../ui/button/Button"
+import { Strip } from "../ui/strip/Strip"
 import { postRetryMigration, type RetryMigration } from "./api"
 
 // The server's own prompt adds the harness preamble; this is what the person can copy.
@@ -24,40 +26,39 @@ function FailureRow({
   const [fixing, setFixing] = useState(false)
   const { run, pending } = useDesignWrite()
   return (
-    <Box
-      role="status"
-      display="flex"
-      alignItems="center"
-      justifyContent="space-between"
-      gap="2"
-      bg="surface.raised"
-      borderWidth="1px"
-      borderColor="border"
-      borderRadius="box"
-      px="3"
-      py="2"
-      mb="3"
-    >
-      <Box minW="0">
-        <Text fontWeight="600">{`${failure.project}: Migration blocked`}</Text>
-        <Text overflowWrap="anywhere">{failure.error}</Text>
-        <Box as="code" fontFamily="mono" fontSize="sm">
-          {failure.retry_command}
-        </Box>
-      </Box>
-      <Box display="flex" gap="2">
-        <Button
-          size="sm"
-          disabled={pending}
-          onClick={() => run(() => retry({ project: failure.project }))}
-        >
-          {pending && <Spinner size="sm" />}
-          Retry migration
-        </Button>
-        <Button tone="running" size="sm" onClick={() => setFixing(true)}>
-          Fix agent
-        </Button>
-      </Box>
+    <>
+      <Strip
+        tone="paused"
+        icon={<LuTriangleAlert />}
+        part="migration"
+        title={`${failure.project}: Migration blocked`}
+        detail={
+          <>
+            {/* The global reset sets break-word on each element, so the Strip's value is not inherited. */}
+            <Text overflowWrap="anywhere">{failure.error}</Text>
+            <Box as="code" fontFamily="mono" overflowWrap="anywhere">
+              {failure.retry_command}
+            </Box>
+          </>
+        }
+        actions={
+          <>
+            <Button
+              size="sm"
+              emphasis="secondary"
+              tone="paused"
+              disabled={pending}
+              onClick={() => run(() => retry({ project: failure.project }))}
+            >
+              {pending && <Spinner size="sm" />}
+              Retry migration
+            </Button>
+            <Button size="sm" tone="paused" onClick={() => setFixing(true)}>
+              Fix agent
+            </Button>
+          </>
+        }
+      />
       {fixing && (
         <FixAgentDialog
           prompt={promptFor(failure)}
@@ -66,7 +67,7 @@ function FailureRow({
           onClose={() => setFixing(false)}
         />
       )}
-    </Box>
+    </>
   )
 }
 

@@ -77,6 +77,25 @@ test("two failures render two rows with name, error and retry command", () => {
   expect(screen.getAllByRole("button", { name: "Retry migration" })).toHaveLength(2)
 })
 
+test("a failure is a paused strip with the error as its second paragraph and no close button", () => {
+  setup([fail("gx", "bad schema")], (f) => <FailedMigrationStrip fixAgent={f} />)
+  const row = screen.getByRole("status")
+  expect(row.getAttribute("data-tone")).toBe("paused")
+  expect(row.getAttribute("data-mock-part")).toBe("strip-migration")
+  expect(row.querySelectorAll("p")[1]?.textContent).toBe("bad schema")
+  expect(row.querySelector("code")?.textContent).toBe("gx tickets migrate")
+  const retry = screen.getByRole("button", { name: "Retry migration" })
+  expect(retry.closest("[data-mock-part]")?.getAttribute("data-mock-part")).toBe(
+    "actions-migration",
+  )
+  expect(retry.getAttribute("data-emphasis")).toBe("secondary")
+  expect(retry.getAttribute("data-tone")).toBe("paused")
+  const fix = screen.getByRole("button", { name: "Fix agent" })
+  expect(fix.getAttribute("data-emphasis")).toBe("main")
+  expect(fix.getAttribute("data-tone")).toBe("paused")
+  expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
+})
+
 test("Retry migration posts the project of its row", async () => {
   const calls: unknown[] = []
   setup([fail("gx", "bad schema"), fail("web", "disk full")], () => (

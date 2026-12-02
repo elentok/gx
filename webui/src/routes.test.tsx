@@ -1,4 +1,13 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { resetBuildBaseline, useBuildChanged } from "./restart/NewVersionStrip"
 import { useState } from "react"
 import { createMemoryRouter, Navigate, RouterProvider } from "react-router"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
@@ -1066,6 +1075,27 @@ test("Offline, Migrating tickets and a disk strip show together, in that order",
     "strip-migrating",
     "strip-disk-low",
   ])
+})
+
+test("a disk, a failed migration and a new version show together, in that order", async () => {
+  resetBuildBaseline()
+  renderHook(() => useBuildChanged("old")).unmount()
+  const conn = fakeConnection(true, {
+    ...emptySnapshot,
+    build: "new",
+    disks: [diskOf()],
+    migration_failures: [{ project: "gx", error: "bad schema", retry_command: "gx migrate" }],
+  })
+  renderAt("/epics", okFor, conn)
+  await screen.findByRole("button", { name: "Clean now" })
+  const strips = screen.getAllByRole("status").filter((s) => s.getAttribute("data-tone") !== null)
+  expect(strips.map((s) => s.getAttribute("data-mock-part"))).toEqual([
+    "strip-disk-low",
+    "strip-migration",
+    "strip-version",
+  ])
+  expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
+  resetBuildBaseline()
 })
 
 test("Clean now posts the disk id", async () => {

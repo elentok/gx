@@ -1,5 +1,6 @@
-import { Box, Text } from "@chakra-ui/react"
+import { LuDownload } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
+import { Strip } from "../ui/strip/Strip"
 
 // Module level: each page mounts its own top bar, so a per-mount baseline
 // would reset on navigation and hide the strip.
@@ -21,24 +22,16 @@ export function NewVersionStrip({
   reload?: () => void
 }) {
   return (
-    <Box
-      role="status"
-      display="flex"
-      alignItems="center"
-      justifyContent="space-between"
-      gap="2"
-      bg="surface.raised"
-      borderWidth="1px"
-      borderColor="border"
-      borderRadius="box"
-      px="3"
-      py="2"
-      mb="3"
-    >
-      <Text>New version, reload</Text>
-      <Button tone="running" size="sm" onClick={reload}>
-        Reload
-      </Button>
-    </Box>
+    <Strip
+      tone="running"
+      icon={<LuDownload />}
+      part="version"
+      title="New version, reload"
+      actions={
+        <Button tone="running" size="sm" onClick={reload}>
+          Reload
+        </Button>
+      }
+    />
   )
 }

@@ -490,6 +490,7 @@ describe("NewVersionStrip", () => {
     expect(queryByText("New version, reload")).toBeNull()
     rerender(themed(<Probe build="v2" reload={reload} />))
     expect(queryByText("New version, reload")).toBeTruthy()
+    expect(getByRole("status").getAttribute("data-tone")).toBe("running")
     fireEvent.click(getByRole("button", { name: "Reload" }))
     expect(reload).toHaveBeenCalledOnce()
   })
