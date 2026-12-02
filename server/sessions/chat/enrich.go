@@ -15,6 +15,8 @@ type taskReads struct {
 	subagentScan func(dir string)
 	// subagentPage is called once per parse of a subagent file for its page.
 	subagentPage func(path string)
+	// chatLine is called once per parsed line of a Claude chat's transcript.
+	chatLine func()
 }
 
 // enrichSpec says how one kind of record picks its file and takes the details.

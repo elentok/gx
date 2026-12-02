@@ -723,7 +723,7 @@ func TestRead_TasksListMonitorsAndSubagents(t *testing.T) {
 	if got := f.chat(t, "/v1/sessions/chat").Tasks; len(got) != 1 {
 		t.Errorf("running subagent = %v", taskLabels(got))
 	}
-	writeLines(t, f.path, append(append([]string{}, agent...), note("ag1", "completed", time.Minute))...)
+	writeLines(t, f.path, append(append([]string{}, agent...), note("ag1", "", time.Minute), note("ag1", "completed", time.Minute))...)
 	if got := f.chat(t, "/v1/sessions/chat").Tasks; len(got) != 0 {
 		t.Errorf("after final notice = %v", taskLabels(got))
 	}

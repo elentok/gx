@@ -379,27 +379,41 @@ func TestTaskCost_ClockPastMonitorTimeoutChangesTheRowAndParsesNothing(t *testin
 	wantReads(t, e, map[string]int{shellFile: 1})
 }
 
-// Not parallel: it swaps the package's task-scan variable.
-func TestLoader_ClaudeScansTheTranscriptOnceForTasksAndOpenCalls(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "s.jsonl")
-	line := costUse("Bash", "b1", 0, `{"command":"sleep 5"}`)
-	if err := os.WriteFile(path, []byte(line+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+func TestTaskCost_ClaudeParsesEachAppendedLineOnce(t *testing.T) {
+	t.Parallel()
+	f := newClaudeFixture(t)
+	c := claudeChat(f.src, f.config)
+	var parsed atomic.Int32
+	c.reads.chatLine = func() { parsed.Add(1) }
+	dir := t.TempDir()
+	read := func(wantParsed int32, wantMsgs, wantTasks int) Snapshot {
+		t.Helper()
+		snap, err := c.ReadSnapshot(f.path, harness.Claude, f.src.meta.Flow, dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := parsed.Load(); got != wantParsed || len(snap.Msgs) != wantMsgs || len(snap.Records) != wantTasks || len(snap.InFlight) != wantTasks {
+			t.Fatalf("parsed = %d, msgs = %d, records = %d, open calls = %d; want %d, %d, %d, %d",
+				got, len(snap.Msgs), len(snap.Records), len(snap.InFlight), wantParsed, wantMsgs, wantTasks, wantTasks)
+		}
+		return snap
 	}
-	scans := 0
-	orig := readClaudeTasks
-	readClaudeTasks = func(p string) ([]transcript.TaskRecord, []transcript.InFlightTool, error) {
-		scans++
-		return orig(p)
-	}
-	t.Cleanup(func() { readClaudeTasks = orig })
 
-	snap, err := Loader(harness.Claude, FlowRef{}, t.TempDir(), false)(path)
-	if err != nil {
-		t.Fatal(err)
+	lines := []string{costUse("Bash", "b1", 0, `{"command":"sleep 5"}`)}
+	writeLines(t, f.path, lines...)
+	read(1, 1, 1)
+
+	lines = append(lines,
+		costUse("Bash", "b2", time.Second, `{"command":"sleep 6"}`),
+		fmt.Sprintf(`{"type":"assistant","timestamp":%q,"message":{"content":[{"type":"text","text":"✅ Design: done\nNext: build"}]}}`, costTS(2*time.Second)))
+	writeLines(t, f.path, lines...)
+	if next := read(3, 2, 2).Next; next == nil || !next.Action.DesignContinue {
+		t.Fatalf("next = %+v, want a Continue", next)
 	}
-	if scans != 1 || len(snap.Records) != 1 || len(snap.InFlight) != 1 {
-		t.Errorf("scans = %d, records = %d, open calls = %d; want 1, 1, 1", scans, len(snap.Records), len(snap.InFlight))
+
+	f.src.final = true
+	if next := read(3, 2, 2).Next; next == nil || next.Action.DesignContinue {
+		t.Fatalf("next at the final step = %+v, want no Continue", next)
 	}
 }
 

@@ -4,10 +4,13 @@ package chat
 
 import (
 	"log/slog"
+	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/codexsession"
+	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
@@ -103,6 +106,10 @@ type Chat struct {
 
 	// chats caches parsed session chats by transcript file.
 	chats Cache
+	// claudeChats follows the Claude transcripts of chats, by images folder: a
+	// follower saves the images it meets into its own folder.
+	claudeMu    sync.Mutex
+	claudeChats map[string]*transcript.Follower[transcript.ClaudeChat]
 	// transcripts caches where each conversation's transcript is.
 	transcripts filecache.TranscriptPaths
 	// authFailures caches whether each transcript ends in an auth error.
@@ -157,7 +164,23 @@ func New(d Deps) *Chat {
 // the session's state dir.
 func (c *Chat) ReadSnapshot(path string, kind agentrunner.Kind, ref FlowRef, sessionDir string) (Snapshot, error) {
 	final := c.src.StepFinal(ref)
-	return c.chats.Read(path, kind, final, Loader(kind, ref, sessionDir, final))
+	var claude *transcript.Follower[transcript.ClaudeChat]
+	if kind != harness.Codex {
+		claude = c.claudeFollower(filepath.Join(sessionDir, ImagesDir))
+	}
+	return c.chats.Read(path, kind, final, Loader(kind, ref, sessionDir, final, claude))
+}
+
+func (c *Chat) claudeFollower(imagesDir string) *transcript.Follower[transcript.ClaudeChat] {
+	c.claudeMu.Lock()
+	defer c.claudeMu.Unlock()
+	if c.claudeChats == nil {
+		c.claudeChats = map[string]*transcript.Follower[transcript.ClaudeChat]{}
+	}
+	if c.claudeChats[imagesDir] == nil {
+		c.claudeChats[imagesDir] = transcript.NewClaudeChatFollower(imagesDir, c.reads.chatLine)
+	}
+	return c.claudeChats[imagesDir]
 }
 
 func refuse(reason, msg string) wire.SessionResult {

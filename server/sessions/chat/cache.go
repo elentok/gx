@@ -99,32 +99,32 @@ const ImagesDir = "images"
 // Loader returns the load func for a session running ref's flow; final is
 // whether the flow is at a step with no Continue. sessionDir is the
 // session's state dir, whose images folder the chat's saved images sit in.
-func Loader(kind agentrunner.Kind, ref FlowRef, sessionDir string, final bool) func(string) (Snapshot, error) {
+// claude follows a Claude transcript with that images folder; a Codex load
+// does not use it.
+func Loader(kind agentrunner.Kind, ref FlowRef, sessionDir string, final bool, claude *transcript.Follower[transcript.ClaudeChat]) func(string) (Snapshot, error) {
 	return func(path string) (Snapshot, error) {
+		if kind != harness.Codex {
+			followed, err := claude.Read(path)
+			if err != nil {
+				return Snapshot{}, err
+			}
+			snap := SnapshotOf(chatreader.Result{Messages: followed.Messages}, kind, ref, final)
+			snap.Records, snap.InFlight = followed.Records, followed.InFlight
+			return snap, nil
+		}
 		read, _, err := chatreader.ReadFile(kind, path, filepath.Join(sessionDir, ImagesDir))
 		if err != nil {
 			return Snapshot{}, err
 		}
 		snap := SnapshotOf(read, kind, ref, final)
-		if kind == harness.Codex {
-			execShape := hasExecShape(read.CodexVersion)
-			rollout, err := codexsession.ReadRollout(path, execShape)
-			if err != nil {
-				return Snapshot{}, err
-			}
-			snap.InFlight, snap.Records = rollout.InFlight, rollout.Records
-			return snap, nil
-		}
-		if snap.Records, snap.InFlight, err = readClaudeTasks(path); err != nil {
+		rollout, err := codexsession.ReadRollout(path, hasExecShape(read.CodexVersion))
+		if err != nil {
 			return Snapshot{}, err
 		}
+		snap.InFlight, snap.Records = rollout.InFlight, rollout.Records
 		return snap, nil
 	}
 }
-
-// readClaudeTasks is one scan for the task records and the open calls. A
-// variable so a test can count the scans.
-var readClaudeTasks = transcript.ReadTaskRecords
 
 // execShapeSince is the first Codex version whose rollouts record exec cells.
 const execShapeSince = "0.144.1"
