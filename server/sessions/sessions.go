@@ -413,7 +413,7 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 			"--dir", dir,
 		},
 		procCapArgs(mg),
-		trustFlag(meta.MadeWorktree),
+		trustFlag(meta.MadeWorktree || projects.InScratchWorkspace(mg.cfg.TicketStore, meta.Dir)),
 		holdInputFlag(meta.FirstPrompt != ""),
 		[]string{"--", launch.Name},
 		launch.Args)
@@ -551,10 +551,11 @@ func (mg *Manager) endFailedStart(dir string, meta *Meta) {
 	mg.events.Publish(wire.EventSessionChanged, meta.ID)
 }
 
-// trustFlag has the holder answer the trust dialog, only for a worktree gx
-// made: any other dir is left for the person to trust.
-func trustFlag(madeWorktree bool) []string {
-	if madeWorktree {
+// trustFlag has the holder answer the trust dialog, only for a dir gx made (a
+// worktree, or the scratch workspace): any other is left for the person to
+// trust.
+func trustFlag(gxMadeDir bool) []string {
+	if gxMadeDir {
 		return []string{"--trust"}
 	}
 	return nil

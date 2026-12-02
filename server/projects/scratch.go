@@ -20,6 +20,22 @@ func ScratchSubdir(ticketStore, epic string) string {
 	return filepath.Join(ScratchWorkspace(ticketStore), epic)
 }
 
+// InScratchWorkspace reports whether dir is the scratch workspace or below it.
+// Symlinks are resolved, so a link that leaves the workspace is outside it. A
+// path that does not resolve is outside too.
+func InScratchWorkspace(ticketStore, dir string) bool {
+	if ticketStore == "" {
+		return false
+	}
+	workspace, errW := filepath.EvalSymlinks(ScratchWorkspace(ticketStore))
+	resolved, errD := filepath.EvalSymlinks(dir)
+	if errW != nil || errD != nil {
+		return false
+	}
+	rel, err := filepath.Rel(workspace, resolved)
+	return err == nil && filepath.IsLocal(rel)
+}
+
 // PruneScratchWorkspace deletes the subdirs of tickets that have left the
 // scratch project, which is what archiving one does.
 func PruneScratchWorkspace(ticketStore string) error {

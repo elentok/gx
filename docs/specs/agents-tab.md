@@ -538,7 +538,8 @@ matters. Avoid "agent kind", "needs attention" as a status name, "restart".
   after start; while Blocked (e.g. a dialog) it waits; if the session Exits it is dropped. [T04,
   review]
 - Launch: `claude --session-id <uuid>` plus the extra-args key; env cleanup as loops; trust dialog
-  auto-answered only for a gx-made new worktree. [T04]
+  auto-answered only for a gx-made new worktree, and in gx's scratch workspace and its
+  subfolders. [T04]
 - Stop: holder `stop` op; the session stays Exited (clean), with no Unread, banner or sound. The
   tab shows its saved last screen. [T04, review]
   **Assumption:** Stop always asks y/n (ticket 06's `x` confirm), not only when Working as ticket

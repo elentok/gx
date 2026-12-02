@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/designs/drafts"
+	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -546,13 +547,80 @@ func TestCreateSession_RequestCarriesMadeWorktreeAndRebaseNote(t *testing.T) {
 func TestCreateSession_ExistingDirLeavesTrustDialog(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, _ := startFakeSession(t, servertest.WithEnv(agentfake.ProgramTrustEnv+"=1"))
-	want := wire.SessionStatus{State: wire.SessionBlocked, Kind: "dialog"}
-	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status == want })
+	assertTrustDialogLeft(ctx, t, h, evs, map[string]string{"existing dir": id})
+}
+
+// assertTrustDialogLeft fails for each session, keyed by case name, whose
+// trust dialog gx answered.
+func assertTrustDialogLeft(ctx context.Context, t *testing.T, h *servertest.Harness, evs <-chan wire.Event, ids map[string]string) {
+	t.Helper()
+	blocked := wire.SessionStatus{State: wire.SessionBlocked, Kind: "dialog"}
+	for _, id := range ids {
+		waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status == blocked })
+	}
 	// Negative wait: outlasts the holder's trust key repeat, which is the only way the dialog would be answered.
 	time.Sleep(time.Second)
-	if !screenHas(t, waitForHolder(t, filepath.Join(h.SessionsDir, id)), agentfake.ProgramTrustPrompt) {
-		t.Error("trust dialog answered for a dir gx did not make")
+	for name, id := range ids {
+		if !screenHas(t, waitForHolder(t, filepath.Join(h.SessionsDir, id)), agentfake.ProgramTrustPrompt) {
+			t.Errorf("%s: trust dialog answered for a dir gx did not make", name)
+		}
 	}
+}
+
+func TestCreateSession_ScratchWorkspaceAnswersTrustDialog(t *testing.T) {
+	t.Parallel()
+	store := filepath.Join(t.TempDir(), "tickets")
+	workspace := projects.ScratchWorkspace(store)
+	sub, sibling := filepath.Join(workspace, "epic"), workspace+"-other"
+	escape := filepath.Join(workspace, "escape")
+	h := servertest.StartWithStore(t, store, servertest.WithTestHolder(), servertest.WithEnv(agentfake.ProgramTrustEnv+"=1"))
+	// After the start, which prunes the workspace's subdirs.
+	for _, dir := range []string{sub, sibling} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(sibling, escape); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	evs, err := h.Client.Events(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	create := func(dir string) string {
+		res, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{
+			Project: projects.ScratchProject, Dir: dir, Harness: string(agentfake.HarnessKind),
+		})
+		if err != nil || res.Session == nil {
+			t.Fatalf("create in %s = %+v, %v", dir, res, err)
+		}
+		return res.Session.ID
+	}
+	shown := func(id string) int {
+		raw, _ := os.ReadFile(filepath.Join(h.SessionsDir, id, holder.RawLogFile))
+		return strings.Count(string(raw), agentfake.ProgramTrustPrompt)
+	}
+	waitAnswered := func(id string, before int) {
+		hc := waitForHolder(t, filepath.Join(h.SessionsDir, id))
+		servertest.WaitFor(t, 10*time.Second, "the trust dialog to be shown and answered", func() bool {
+			return shown(id) > before && !screenHas(t, hc, agentfake.ProgramTrustPrompt)
+		})
+	}
+
+	subID := create(sub)
+	waitAnswered(create(workspace), 0)
+	waitAnswered(subID, 0)
+
+	stopFakeSession(ctx, t, h, evs, subID)
+	before := shown(subID)
+	if res, err := h.Client.Sessions.Resume(ctx, subID); err != nil || res.Refused {
+		t.Fatalf("resume = %+v, %v", res, err)
+	}
+	waitAnswered(subID, before)
+
+	assertTrustDialogLeft(ctx, t, h, evs, map[string]string{"sibling": create(sibling), "symlink out": create(escape)})
 }
 
 func TestCreateSession_RefusesBadWorktrees(t *testing.T) {

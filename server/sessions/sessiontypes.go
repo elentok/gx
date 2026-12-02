@@ -50,8 +50,7 @@ type Meta struct {
 	Harness string `json:"harness"`
 	Project string `json:"project"`
 	Dir     string `json:"dir"`
-	// MadeWorktree marks a Dir gx made for this session: only there is the
-	// trust dialog answered for the person.
+	// MadeWorktree marks a Dir gx made for this session, which trustFlag reads.
 	MadeWorktree bool   `json:"made_worktree,omitempty"`
 	Name         string `json:"name,omitempty"`
 	// AutoName marks a fallback name the Display name replaces; a typed name
