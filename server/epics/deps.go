@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/epics/prstate"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -111,6 +112,8 @@ type Deps struct {
 	// the configured attempts per check. Nil means no reset and the default cap.
 	PRCIFix         func(e tickets.Epic) (since time.Time, perCheck int)
 	DesignUncharted func(epicAddr string, e tickets.Epic) (bool, error)
+	// SubagentRuns is a session's subagent runs and its current call.
+	SubagentRuns func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error)
 	// Rescan re-reads the ticket store so open pages follow a write. May be nil.
 	Rescan func()
 }

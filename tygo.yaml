@@ -10,6 +10,7 @@ packages:
       export * from './followuplist';
       export * from './ticketwriting';
       import type { SessionSubagent } from './subagent';
+      import type { TicketWriting } from './ticketwriting';
     include_files:
       - archivedlist.go
       - backlog.go

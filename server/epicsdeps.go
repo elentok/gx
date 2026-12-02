@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/prflow"
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	wirelist "github.com/elentok/gx/server/wire/followuplist"
 	"github.com/elentok/gx/tickets"
@@ -82,6 +83,9 @@ func epicsDeps(s *Server) epics.Deps {
 			return since, perCheck
 		},
 		DesignUncharted: s.designs.Uncharted,
+		SubagentRuns: func(id string) ([]chat.SubagentRun, *wire.SessionInFlightTool, error) {
+			return s.sessionChat.SubagentRuns(id)
+		},
 	}
 }
 

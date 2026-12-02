@@ -2,6 +2,8 @@ package wire
 
 import (
 	"time"
+
+	"github.com/elentok/gx/server/wire/ticketwriting"
 )
 
 // Epic kinds of an EpicDetail.
@@ -216,6 +218,8 @@ type EpicDetail struct {
 	// Deletable is set on an uncharted design, the rule the designs delete route guards.
 	Deletable bool      `json:"deletable,omitempty"`
 	Stats     EpicStats `json:"stats"`
+	// TicketWriting is a map epic's, absent while it has no drafts manifest.
+	TicketWriting *ticketwriting.TicketWriting `json:"ticket_writing,omitempty"`
 }
 
 // PRActivityKind sets the dot colour of a PR activity entry.

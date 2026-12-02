@@ -6,6 +6,7 @@ export * from './oneofflist';
 export * from './followuplist';
 export * from './ticketwriting';
 import type { SessionSubagent } from './subagent';
+import type { TicketWriting } from './ticketwriting';
 
 //////////
 // source: archivedlist.go
@@ -1214,6 +1215,10 @@ export interface EpicDetail extends ViewDiff, BackLink {
    */
   deletable?: boolean;
   stats: EpicStats;
+  /**
+   * TicketWriting is a map epic's, absent while it has no drafts manifest.
+   */
+  ticket_writing?: TicketWriting;
 }
 /**
  * PRActivityKind sets the dot colour of a PR activity entry.
