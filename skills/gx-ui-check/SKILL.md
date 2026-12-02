@@ -102,6 +102,9 @@ Read this before you guess; each wrong guess costs a rebuild.
   `free` also takes `free/total` (`8G/500G`); the total defaults to `500G`.
 
 - **Fake Claude login.** The `claude-login` scenario (`--shape ok`, the default) starts logged in.
+  `--shape logged-out` and `--shape locked` (keychain) start blocked, with no Claude ticket agent.
+  `--shape ending` shows the early warning, and `--shape no-subscription` is an API key login, which
+  has no `claude_login`. `auth-method api-key` and `auth-method missing` stop all later login checks.
   Change the login with `go run ./testutil/gxfixture claude <scenario|pid> <action> [value]`; an
   unknown action lists the known ones. The output's `claude_login.calls_file` logs every fake `claude`
   and `security` call, and notifications are written to `chat_capture` and `push_capture` (push only once

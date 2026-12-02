@@ -31,7 +31,7 @@ func claudeState(t *testing.T, info output.Output) (got claudefake.State) {
 
 func apply(t *testing.T, info output.Output, action, value string) {
 	t.Helper()
-	if err := applyClaude(info, action, value); err != nil {
+	if err := ApplyClaude(info, action, value); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -104,12 +104,12 @@ func TestClaudeLogin_AdvanceAddsUpAndLoginEndsCountsFromTheClock(t *testing.T) {
 func TestClaudeLogin_RefusesABadCommand(t *testing.T) {
 	info := claudeFixture(t)
 	for _, c := range [][2]string{{"nope", "ok"}, {"login", "maybe"}, {"api", "hang"}, {"login-ends", "soon"}, {"advance", "5"}, {"keychain", ""}} {
-		err := applyClaude(info, c[0], c[1])
+		err := ApplyClaude(info, c[0], c[1])
 		if err == nil || !strings.Contains(err.Error(), ClaudeUsage) {
 			t.Errorf("%q: err = %v, want the usage line", c, err)
 		}
 	}
-	if err := applyClaude(output.Output{}, "login", "ok"); err == nil {
+	if err := ApplyClaude(output.Output{}, "login", "ok"); err == nil {
 		t.Error("a fixture without a fake login was accepted")
 	}
 }

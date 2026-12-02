@@ -17,7 +17,7 @@ func BlockClaudeLogin(ctx context.Context, socket string, login output.ClaudeLog
 	info := output.Output{ClaudeLogin: &login}
 	// The advance makes the next periodic check due now.
 	for _, a := range append(block.Actions, [2]string{"advance", "5m"}) {
-		if err := applyClaude(info, a[0], a[1]); err != nil {
+		if err := ApplyClaude(info, a[0], a[1]); err != nil {
 			return fmt.Errorf("claude %s %s: %w", a[0], a[1], err)
 		}
 	}

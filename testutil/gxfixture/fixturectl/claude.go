@@ -183,10 +183,12 @@ func Claude(target, action, value string) error {
 	if err != nil {
 		return err
 	}
-	return applyClaude(info, action, value)
+	return ApplyClaude(info, action, value)
 }
 
-func applyClaude(info output.Output, action, value string) error {
+// ApplyClaude is Claude on an already found fixture, for a test that holds the
+// fixture's output.
+func ApplyClaude(info output.Output, action, value string) error {
 	run, err := parseClaudeAction(action, value)
 	if err != nil {
 		return err
