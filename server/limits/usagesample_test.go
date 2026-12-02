@@ -51,7 +51,7 @@ func (r *usageRig) limits(env []string, eventInterval time.Duration) *Limits {
 	reg := projects.NewRegistry(func() projects.Env { return projects.Env{Env: env} }, slog.New(slog.NewTextHandler(io.Discard, nil)), nil, set, nil, nil)
 	l := New(Deps{
 		Config:   Config{StateDir: r.stateDir, SessionsDir: r.sessionsDir, TicketStore: r.store, LimitsEventInterval: eventInterval},
-		Settings: set, Projects: reg, Events: broker.New(64), Guards: runs.NewGuards(),
+		Settings: set, Projects: reg, Events: broker.New(64), Guards: runs.NewGuards(), Env: env,
 		Log:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		SpendDays: func() map[string]float64 { return nil },
 	})

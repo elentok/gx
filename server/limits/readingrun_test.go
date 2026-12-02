@@ -1,6 +1,7 @@
 package limits
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
 )
@@ -41,7 +43,9 @@ func newFakeProvider(t *testing.T, program, body string) fakeProvider {
 		"CODEX_HOME=" + filepath.Join(dir, "codex-home"),
 		"FAKE_DIR=" + dir,
 	}}
+	// The script names its own dir too, so two fakes can share one env.
 	script := `#!/bin/sh
+FAKE_DIR='` + dir + `'
 echo run >> "$FAKE_DIR/count"
 for a in "$@"; do printf '[%s]\n' "$a"; done > "$FAKE_DIR/argv"
 env > "$FAKE_DIR/env"
@@ -133,6 +137,19 @@ func assertFailedReading(t *testing.T, got readingResult) {
 	}
 }
 
+// envLookup finds a program over env's PATH, as the server's default does.
+func envLookup(env []string) programLookup {
+	return func(file string) (string, error) { return brief.LookPath(env, file) }
+}
+
+func claudeReading(env []string, dir string, timeout time.Duration) readingResult {
+	return runClaudeReading(context.Background(), envLookup(env), env, dir, timeout)
+}
+
+func codexReading(env []string, dir string, timeout time.Duration) readingResult {
+	return runCodexReading(context.Background(), envLookup(env), env, dir, timeout)
+}
+
 func assertSkipped(t *testing.T, run func([]string, string, time.Duration) readingResult, program string) {
 	t.Helper()
 	f := newFakeProvider(t, program, "")
@@ -171,7 +188,7 @@ EOF`
 
 	t.Run("a usage report gives the windows", func(t *testing.T) {
 		f := newFakeProvider(t, "claude", prints(stream))
-		got := runClaudeReading(f.env, t.TempDir(), answerTimeout)
+		got := claudeReading(f.env, t.TempDir(), answerTimeout)
 
 		assertReading(t, got, wire.LimitsReport{
 			FiveHour: readingWindow(41, 1796156400),
@@ -195,7 +212,7 @@ EOF`
 	} {
 		t.Run(name+" is a failed reading", func(t *testing.T) {
 			f := newFakeProvider(t, "claude", body)
-			assertFailedReading(t, runClaudeReading(f.env, t.TempDir(), answerTimeout))
+			assertFailedReading(t, claudeReading(f.env, t.TempDir(), answerTimeout))
 			f.assertRunOnceWithEnv(t)
 		})
 	}
@@ -206,11 +223,11 @@ EOF`
 sleep 60 &
 echo $$ > "$FAKE_DIR/pid"
 wait`)
-		assertStopped(t, runClaudeReading, f)
+		assertStopped(t, claudeReading, f)
 	})
 
 	t.Run("no claude on PATH is a skip", func(t *testing.T) {
-		assertSkipped(t, runClaudeReading, "claude")
+		assertSkipped(t, claudeReading, "claude")
 	})
 }
 
@@ -234,7 +251,7 @@ echo '{"method":"account/updated","params":{}}'
 
 	t.Run("the id 2 reply gives the windows", func(t *testing.T) {
 		f := newFakeProvider(t, "codex", replies(`{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300,"resetsAt":1796156400},"secondary":{"usedPercent":7,"windowDurationMins":10080,"resetsAt":1796472000}}}}`))
-		got := runCodexReading(f.env, t.TempDir(), answerTimeout)
+		got := codexReading(f.env, t.TempDir(), answerTimeout)
 
 		assertReading(t, got, wire.LimitsReport{
 			FiveHour: readingWindow(12, 1796156400),
@@ -261,7 +278,7 @@ echo '{"method":"account/updated","params":{}}'
 		t.Run(name+" is a failed reading", func(t *testing.T) {
 			f := newFakeProvider(t, "codex", body)
 			start := time.Now()
-			assertFailedReading(t, runCodexReading(f.env, t.TempDir(), answerTimeout))
+			assertFailedReading(t, codexReading(f.env, t.TempDir(), answerTimeout))
 			if took := time.Since(start); took >= answerTimeout {
 				t.Errorf("waited for the timeout: %s", took)
 			}
@@ -273,10 +290,10 @@ echo '{"method":"account/updated","params":{}}'
 		f := newFakeProvider(t, "codex", `sleep 60 &
 echo $$ > "$FAKE_DIR/pid"
 wait`)
-		assertStopped(t, runCodexReading, f)
+		assertStopped(t, codexReading, f)
 	})
 
 	t.Run("no codex on PATH is a skip", func(t *testing.T) {
-		assertSkipped(t, runCodexReading, "codex")
+		assertSkipped(t, codexReading, "codex")
 	})
 }

@@ -2279,11 +2279,15 @@ export interface LimitsApplyResult {
 }
 export const EventLimitsChanged = "limits-changed";
 export const EventBudgetChanged = "budget-changed";
+export const EventLimitsReadStarted = "limits-read-started";
+export const EventLimitsReadEnded = "limits-read-ended";
 /**
  * EventLimitsChanged is emitted when a stored Claude limits window really
  * changed. EventBudgetChanged is emitted when the budget summary changes.
+ * EventLimitsReadStarted and EventLimitsReadEnded bracket one limits reading;
+ * the stored numbers are final when the ended one is emitted.
  */
-export type Event = typeof EventLimitsChanged | typeof EventBudgetChanged;
+export type Event = typeof EventLimitsChanged | typeof EventBudgetChanged | typeof EventLimitsReadStarted | typeof EventLimitsReadEnded;
 
 //////////
 // source: queue.go

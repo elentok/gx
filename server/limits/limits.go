@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/projects"
@@ -31,6 +32,8 @@ type Config struct {
 	LimitsEventInterval time.Duration
 	// TokenPollInterval is how often live sessions' tokens are metered; zero means DefaultPoll.
 	TokenPollInterval time.Duration
+	// ReadingTimeout stops one limits reading; zero means readingTimeout.
+	ReadingTimeout time.Duration
 }
 
 // Deps is what the limits need from the root. SpendDays returns a copy of the
@@ -49,6 +52,10 @@ type Deps struct {
 	SpendDays func() map[string]float64
 	// SpendNow dates the spend windows; nil means time.Now.
 	SpendNow func() time.Time
+	// Env is the environment the reading programs run in.
+	Env []string
+	// LookPath finds a reading program; nil looks over Env's PATH.
+	LookPath func(file string) (string, error)
 }
 
 // Limits is the limit store, the history, the usage samples and their loop.
@@ -61,6 +68,8 @@ type Limits struct {
 	log       *slog.Logger
 	spendDays func() map[string]float64
 	spendNow  func() time.Time
+	env       []string
+	lookPath  func(file string) (string, error)
 
 	registry  *runs.Registry
 	tokens    *tokenledger.Ledger
@@ -72,6 +81,7 @@ type Limits struct {
 	usage      *usageSamples // Claude's
 	usageCodex *usageSamples
 	throttle   *broker.Throttle
+	refresher  *refresher
 }
 
 // New opens the persisted state in the state dir.
@@ -79,7 +89,11 @@ func New(d Deps) *Limits {
 	if d.SpendNow == nil {
 		d.SpendNow = time.Now
 	}
+	if d.LookPath == nil {
+		d.LookPath = func(file string) (string, error) { return brief.LookPath(d.Env, file) }
+	}
 	return &Limits{
+		env: d.Env, lookPath: d.LookPath, refresher: openRefresher(d.Config.StateDir),
 		cfg: d.Config, settings: d.Settings, projects: d.Projects, events: d.Events, guards: d.Guards, log: d.Log,
 		spendDays: d.SpendDays, spendNow: d.SpendNow,
 		registry: d.Registry, tokens: d.Tokens, tokenHost: d.TokenHost,
@@ -92,8 +106,11 @@ func New(d Deps) *Limits {
 	}
 }
 
-// Stop ends the limits-changed throttle.
-func (l *Limits) Stop() { l.throttle.Stop() }
+// Stop ends a running reading and the limits-changed throttle.
+func (l *Limits) Stop() {
+	l.refresher.stop()
+	l.throttle.Stop()
+}
 
 // IsCodexRun reports a run on a harness other than Claude (today only Codex).
 // Only Claude has a dollar cost for the budget to count. An unset agent counts

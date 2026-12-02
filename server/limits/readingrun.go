@@ -3,21 +3,21 @@ package limits
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os/exec"
 	"time"
 
-	"github.com/elentok/gx/brief"
 	"github.com/elentok/gx/server/procgroup"
 	"github.com/elentok/gx/server/wire"
 )
 
 // A runner starts one provider program and takes one reading from what it
-// prints. env is the program's whole environment and its PATH finds the program.
-// dir must not be a project checkout, so no project settings or trust dialog
-// reaches the program.
+// prints, and stops it when ctx ends. env is the program's whole environment and
+// lookPath finds the program. dir must not be a project checkout, so no project
+// settings or trust dialog reaches the program.
 
 // readingTimeout is how long one reading may run before it is stopped.
 const readingTimeout = 30 * time.Second
@@ -55,10 +55,12 @@ func parsedReading(report wire.LimitsReport, err error) readingResult {
 	return readingResult{state: readingOK, report: report}
 }
 
+type programLookup func(file string) (string, error)
+
 // readingCommand returns the command in its own process group, or false when
-// env's PATH has no such program.
-func readingCommand(env []string, dir, program string, args ...string) (*exec.Cmd, bool) {
-	path, err := brief.LookPath(env, program)
+// lookPath finds no such program.
+func readingCommand(lookPath programLookup, env []string, dir, program string, args ...string) (*exec.Cmd, bool) {
+	path, err := lookPath(program)
 	if err != nil {
 		return nil, false
 	}
@@ -70,8 +72,8 @@ func readingCommand(env []string, dir, program string, args ...string) (*exec.Cm
 
 // runClaudeReading reads only stdout: claude exits 0 on every failure that
 // returns, so the parser alone finds a failed reading.
-func runClaudeReading(env []string, dir string, timeout time.Duration) readingResult {
-	cmd, found := readingCommand(env, dir, "claude",
+func runClaudeReading(ctx context.Context, lookPath programLookup, env []string, dir string, timeout time.Duration) readingResult {
+	cmd, found := readingCommand(lookPath, env, dir, "claude",
 		"-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode",
 		"--no-session-persistence", "--strict-mcp-config", "--tools", "")
 	if !found {
@@ -89,18 +91,20 @@ func runClaudeReading(env []string, dir string, timeout time.Duration) readingRe
 		defer close(exited)
 		_ = cmd.Wait()
 	}()
-	timedOut := false
+	var stopped error
 	select {
 	case <-exited:
 	case <-time.After(timeout):
-		timedOut = true
+		stopped = fmt.Errorf("claude: stopped after %s", timeout)
+	case <-ctx.Done():
+		stopped = fmt.Errorf("claude: %w", ctx.Err())
 	}
 	// Also after a normal exit, for what claude left running.
 	procgroup.Stop(cmd.Process.Pid, readingStopGrace)
 	<-exited
 
-	if timedOut {
-		return failedReading(fmt.Errorf("claude: stopped after %s", timeout))
+	if stopped != nil {
+		return failedReading(stopped)
 	}
 	return parsedReading(parseClaudeUsage(stdout.Bytes()))
 }
@@ -117,8 +121,8 @@ const (
 
 // runCodexReading ends codex app-server as soon as it replies: the server would
 // otherwise stay up.
-func runCodexReading(env []string, dir string, timeout time.Duration) readingResult {
-	cmd, found := readingCommand(env, dir, "codex", "app-server")
+func runCodexReading(ctx context.Context, lookPath programLookup, env []string, dir string, timeout time.Duration) readingResult {
+	cmd, found := readingCommand(lookPath, env, dir, "codex", "app-server")
 	if !found {
 		return readingResult{state: readingSkipped}
 	}
@@ -149,6 +153,8 @@ func runCodexReading(env []string, dir string, timeout time.Duration) readingRes
 		}
 	case <-time.After(timeout):
 		result = failedReading(fmt.Errorf("codex app-server: stopped after %s", timeout))
+	case <-ctx.Done():
+		result = failedReading(fmt.Errorf("codex app-server: %w", ctx.Err()))
 	}
 
 	_ = stdin.Close()

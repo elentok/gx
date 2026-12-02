@@ -44,7 +44,11 @@ type LimitsApplyResult struct {
 
 // EventLimitsChanged is emitted when a stored Claude limits window really
 // changed. EventBudgetChanged is emitted when the budget summary changes.
+// EventLimitsReadStarted and EventLimitsReadEnded bracket one limits reading;
+// the stored numbers are final when the ended one is emitted.
 const (
-	EventLimitsChanged = "limits-changed"
-	EventBudgetChanged = "budget-changed"
+	EventLimitsChanged     = "limits-changed"
+	EventBudgetChanged     = "budget-changed"
+	EventLimitsReadStarted = "limits-read-started"
+	EventLimitsReadEnded   = "limits-read-ended"
 )

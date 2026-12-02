@@ -27,6 +27,11 @@ func SeedHistory(stateDir string, samples map[string][]wire.LimitSample) error {
 	return writeSeed(stateDir, limitHistoryFile, limitHistoryState{Samples: samples, Latest: latest})
 }
 
+// SeedReadState is SeedState for the saved read state.
+func SeedReadState(stateDir string, state ReadState) error {
+	return writeSeed(stateDir, limitReadsFile, state)
+}
+
 func writeSeed(stateDir, name string, v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
