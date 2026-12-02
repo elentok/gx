@@ -185,6 +185,16 @@ func TestDesignActionable_EndingOnAProseQuestionRaisesNoContinue(t *testing.T) {
 	}
 }
 
+// A stored Triage session has no flow left: its step is final, so auto-advance
+// never sends it a Continue.
+func TestStepFinal_StoredTriageSessionIsFinal(t *testing.T) {
+	t.Parallel()
+	p := codexPrompt(t.TempDir())
+	if !p.StepFinal(chat.FlowRef{Flow: tickets.FlowTriage, Key: "proj"}) {
+		t.Error("StepFinal(triage) = false, want true")
+	}
+}
+
 func TestEpicState_FollowUpsEpicIsNotReady(t *testing.T) {
 	t.Parallel()
 	s := epicState{step: tickets.StepBranch, impl: tickets.Epic{Name: tickets.FollowUpsEpic, Status: "open"}}
