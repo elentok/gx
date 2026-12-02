@@ -375,6 +375,7 @@ import the root.
 - `testutil/agentfake/tuiclaude`: fake interactive claude, `TUIClaude` (imports `agentfake`)
 - `testutil/runnerfake`, `testutil/vtterm` (terminal-emulator rig), `testutil/teatestv2`, `testutil/claudeenv`
 - `testutil/vitefake`: scripted fake `pnpm` for Dev mode fixtures
+- `testutil/readfake`: scripted fake `claude` and `codex` for limits readings
   (control file `VITEFAKE_CONTROL`, binary in `cmd/pnpm`)
 - `testutil/ghfake`: fake `gh` for the PR flow scenarios
 
