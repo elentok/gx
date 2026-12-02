@@ -31,6 +31,7 @@ func draftFacts(plan *ticketspec.DraftPlan, root string, finder *callerFinder, r
 	var targets map[string]bool
 	for i := range plan.Tickets {
 		t := &plan.Tickets[i]
+		t.SeamFacts = append(t.SeamFacts, runFacts(root, t)...)
 		for _, f := range t.TestFiles {
 			if env, ok := vitestEnv(root, f); ok {
 				t.SeamFacts = append(t.SeamFacts, fmt.Sprintf("test environment of `%s`: %s", f, env))
@@ -139,15 +140,6 @@ func playwrightFact(root string, p ticketspec.PlaywrightCheck) (string, bool) {
 		return label + ": finds no tests (Playwright matches the full title, which starts with the project and file, so a ^ anchor never matches)", false
 	}
 	return fmt.Sprintf("%s: finds %d test(s): %s", label, len(matched), strings.Join(matched, "; ")), true
-}
-
-func flowListed(title string, flows []int) bool {
-	for _, f := range flows {
-		if strings.HasPrefix(title, fmt.Sprintf("%d. ", f)) {
-			return true
-		}
-	}
-	return false
 }
 
 // helperFact prints the declaration line of a cited helper and the comment

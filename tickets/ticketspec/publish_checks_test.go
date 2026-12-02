@@ -52,6 +52,13 @@ func TestBundledCounts_ReadsPastSubHeadingAndFencedComment(t *testing.T) {
 	}
 }
 
+func TestBundledCounts_IgnoresNamesInsideCommands(t *testing.T) {
+	body := "## Test seams\n\n`gx brief -C webui vitest src/a.test.ts` and `go test ./pkg`\n"
+	if _, files := BundledCounts(body, nil); files != 0 {
+		t.Fatalf("files = %d, want 0", files)
+	}
+}
+
 func verifyRowSlugs(t *testing.T, manifest []byte) []string {
 	t.Helper()
 	var out []string

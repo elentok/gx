@@ -283,6 +283,87 @@ func TestLintClaims_RawTestCommandInScopedRunRefuses(t *testing.T) {
 	}
 }
 
+func TestLintClaims_BannedCommands(t *testing.T) {
+	const (
+		packageBin = "npx, bunx, pnpm dlx or pnpm exec"
+		pnpmE2E    = "the pnpm e2e script"
+		clipped    = "no clipping pipe"
+		cdRunner   = "cd before a runner"
+	)
+	// rule "" means the body passes.
+	cases := []struct{ name, body, rule string }{
+		{"npx", "`npx vitest`", packageBin},
+		{"bunx", "`bunx tsc`", packageBin},
+		{"pnpm dlx", "`pnpm dlx cowsay`", packageBin},
+		{"pnpm exec", "`pnpm exec playwright test`", packageBin},
+		{"pnpm e2e", "`pnpm e2e disk`", pnpmE2E},
+		{"clipped brief", "`gx brief go-test ./a | tail -5`", clipped},
+		{"clipped check", "`gx check 2>&1 | head`", clipped},
+		{"cd then runner", "`cd webui && pnpm test`", cdRunner},
+		{"prose list marker", "- npx vitest run", packageBin},
+		{"prose checkbox", "- [ ] npx vitest run", packageBin},
+		{"prose run label", "Run: npx vitest run", packageBin},
+		{"bare mention", "Never use `npx` or `pnpm exec`.", ""},
+		{"fenced block", "```sh\nnpx vitest run\n```", ""},
+		{"text fence", "```text\nnpx vitest run\n`npx vitest run`\n```", ""},
+	}
+	f := newLintFixture(t)
+	f.file("a/x.txt", "x\n")
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			f.t = t
+			f.ticket("01", "implement", "", "## What to build\n\n"+c.body+"\n")
+			out, code := f.lint()
+			if c.rule == "" {
+				if code != 0 {
+					t.Errorf("exit = %d, want 0:\n%s", code, out)
+				}
+				wantNoLines(t, out, "banned command")
+				return
+			}
+			if code != 1 {
+				t.Errorf("exit = %d, want 1", code)
+			}
+			wantLines(t, out, "miss: 01: ", "banned command", c.rule)
+		})
+	}
+	t.Run("verify only warns", func(t *testing.T) {
+		f.t = t
+		f.ticket("01", "verify", "", "## What to verify\n\n`npx vitest`\n")
+		out, code := f.lint()
+		if code != 0 {
+			t.Errorf("exit = %d, want 0:\n%s", code, out)
+		}
+		wantLines(t, out, "warning: 01: npx vitest: banned command")
+	})
+}
+
+func TestLintClaims_NamesInsideCommandSpans(t *testing.T) {
+	f := newLintFixture(t)
+	f.file("webui/e2e/CATALOG.md", "# Catalog\n\n- **5. Five.**\n")
+	f.file("a/a_test.go", "package a\n\nfunc TestOther(t *testing.T) {}\n")
+	f.ticket("01", "implement", "", "## What to build\n\nAdd `TestNew`.\n\n## Test seams\n\n"+
+		"`gx brief go-test ./nopkg`\n"+
+		"`gx brief -C webui vitest src/nope.test.ts`\n"+
+		"`gx brief -C webui playwright nope.e2e.ts 999`\n"+
+		"`gx brief go-test -run '^TestNew$' ./a`\n")
+	out, code := f.lint()
+	if code != 1 {
+		t.Errorf("exit = %d, want 1", code)
+	}
+	wantLines(t, out,
+		"miss: 01: `nopkg` in ",
+		"miss: 01: `webui/src/nope.test.ts` in ",
+		"miss: 01: `webui/e2e/nope.e2e.ts` in ",
+		"miss: 01: flow 999 in ",
+		"planned: 01: ")
+	// The test command tree has no `brief`, so each such span also misses as an
+	// unknown command; only the names are counted.
+	if n := strings.Count(out, "miss: ") - strings.Count(out, `no such command "brief"`); n != 4 {
+		t.Errorf("%d name misses, want 4:\n%s", n, out)
+	}
+}
+
 func TestLintClaims_PlannedByBlocker(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "## What to build\n\nAdd `docs/nowhere.md`.\n")

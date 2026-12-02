@@ -135,6 +135,37 @@ func TestDraftSubmit_RefusesWithEveryProblemThenAccepts(t *testing.T) {
 	requireState(t, manifest, "alpha", "written")
 }
 
+func TestDraftSubmitAndPublish_RefuseBannedCommands(t *testing.T) {
+	for name, tc := range map[string]struct{ command, rule string }{
+		"pnpm exec":      {"pnpm exec vitest", "npx, bunx, pnpm dlx or pnpm exec"},
+		"cd then runner": {"cd webui && pnpm exec playwright test", "cd before a runner"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, _, manifest := submitSetup(t)
+			fillBody(t, manifest, "alpha")
+			fillBody(t, manifest, "beta")
+			editBody(t, manifest, "alpha", "Build the thing.", "Run: "+tc.command)
+
+			out, _, err := submitOut(t, d, manifest, "alpha")
+			requireExit1(t, err, out)
+			if !strings.Contains(out, tc.command+": banned command") || !strings.Contains(out, tc.rule) {
+				t.Errorf("submit output lacks the %q rule:\n%s", tc.rule, out)
+			}
+
+			// With the progress file, publish stops at the hand-in gate instead.
+			if err := os.Remove(progressPath(manifest)); err != nil {
+				t.Fatal(err)
+			}
+			var buf bytes.Buffer
+			d.Env.Stdout, d.Env.Stderr = &buf, &buf
+			err = execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--dry-run"}, d)
+			if err == nil || !strings.Contains(err.Error()+buf.String(), tc.rule) {
+				t.Errorf("publish err = %v, want the %q rule:\n%s", err, tc.rule, buf.String())
+			}
+		})
+	}
+}
+
 func TestDraftSubmit_NoServerIsSilent(t *testing.T) {
 	d, _, manifest := submitSetup(t)
 	fillBody(t, manifest, "alpha")

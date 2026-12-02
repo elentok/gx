@@ -41,6 +41,10 @@ func TestFileOverlaps(t *testing.T) {
 			overlapTicket(1, "01", whereToLook("`pkg/a.go:12`, new `pkg/new_test.go`")),
 			second(whereToLook("`pkg/new_test.go`, `pkg/a.go`")),
 		}, []string{"pkg/a.go, pkg/new_test.go"}},
+		{"file named only inside a command", []tickets.Ticket{
+			overlapTicket(1, "01", whereToLook("`gx brief -C web vitest src/a.test.ts`")),
+			second(whereToLook("`gx brief -C web vitest src/a.test.ts`")),
+		}, nil},
 		{"no shared file", []tickets.Ticket{first, second(whereToLook("`pkg/b.go`"))}, nil},
 		{"direct chain", []tickets.Ticket{first, second(whereToLook(shared), "01")}, nil},
 		{"transitive chain", []tickets.Ticket{first, second(whereToLook("none"), "01"), overlapTicket(3, "03", whereToLook(shared), "02")}, nil},

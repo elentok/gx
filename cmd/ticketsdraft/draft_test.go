@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -407,7 +408,7 @@ const factsPlan = `tickets:
     title: Facts thing
     window: 40000
     entry_symbols: [runAlpha]
-    test_files: [webui/src/node.test.ts, webui/src/dom.test.ts]
+    test_files: [webui/src/node.test.ts, webui/src/dom.test.ts, cmd/field_test.go, cmd/alpha_test.go, webui/e2e/flow.e2e.ts, webui/e2e/other.e2e.ts]
     make_targets: [web-types]
     helpers: [AlphaFn]
     migrations: true
@@ -419,15 +420,24 @@ const factsPlan = `tickets:
 
 func factsFixture(t *testing.T, d Deps) {
 	t.Helper()
-	cwd, _ := d.Getwd()
-	for name, content := range map[string]string{
+	writeRepoFiles(t, d, map[string]string{
 		"Makefile":               "web-types:\n\ttrue\n",
+		"scripts/proc-cap":       "#!/bin/sh\n",
+		"webui/package.json":     "{}\n",
 		"webui/src/node.test.ts": "// @vitest-environment node\nimport 'x'\n",
 		"webui/src/dom.test.ts":  "import 'x'\n",
-		"webui/e2e/flow.e2e.ts":  "test(\"7. Seven things\", async () => {})\n",
+		"webui/e2e/CATALOG.md":   "- **7. Seven.**\n- **12. Twelve.**\n- **13. Thirteen.**\n",
+		"webui/e2e/flow.e2e.ts":  "test(\"7. Seven things\", async () => {})\ntest(\"8. Eight things\", async () => {})\n",
+		"webui/e2e/other.e2e.ts": "test(\"12. Twelve\", async () => {})\ntest(\"unnumbered\", async () => {})\ntest(\"13. Thirteen\", async () => {})\n",
 		"cmd/field.go":           "package cmd\n\ntype Alpha struct{ Field int }\n\nfunc useField(a Alpha) int { return a.Field }\n",
 		"cmd/field_test.go":      "package cmd\n\nimport \"testing\"\n\nfunc TestField(t *testing.T) { _ = Alpha{Field: 1} }\n",
-	} {
+	})
+}
+
+func writeRepoFiles(t *testing.T, d Deps, files map[string]string) {
+	t.Helper()
+	cwd, _ := d.Getwd()
+	for name, content := range files {
 		p := filepath.Join(cwd, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -457,9 +467,59 @@ func TestTicketsDraft_PrintsEnvironmentFacts(t *testing.T) {
 		"; check: `rg -n --no-heading -w -F -e 'Field' -g '!*_test.go' -g '!*.test.ts' -g '!*.test.tsx' -g '!*.e2e.ts' .`)",
 		"; check: `rg -n --no-heading -w -F -e 'Field' -g '*_test.go' -g '*.test.ts' -g '*.test.tsx' -g '*.e2e.ts' .`)",
 		"; check: `rg -n --no-heading -w -F -e 'AlphaFn' .`)",
+		"\n- run: `gx brief go-test ./cmd` (runs under the scripts/proc-cap wrapper)\n",
+		"\n- run: `gx brief -C webui vitest src/node.test.ts`\n",
+		"\n- run: `gx brief -C webui vitest src/dom.test.ts`\n",
+		"\n- run: `gx brief -C webui playwright e2e/flow.e2e.ts 7`\n- flow ids: 7\n",
+		"\n- run: `gx brief -C webui playwright e2e/other.e2e.ts 12 13`\n- flow ids: 12, 13\n",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body lacks %q:\n%s", want, body)
+		}
+	}
+	// Two Go test files of one package share a command.
+	if n := strings.Count(body, "gx brief go-test"); n != 1 {
+		t.Errorf("%d go-test lines, want 1:\n%s", n, body)
+	}
+	if regexp.MustCompile(`npx|grep `).MatchString(body) {
+		t.Errorf("body names npx or grep:\n%s", body)
+	}
+}
+
+func TestTicketsDraft_RunLinesAtRootAndForMissingDirs(t *testing.T) {
+	plan := `tickets:
+  - slug: root
+    title: Root thing
+    window: 40000
+    test_files: [root_test.go, root.test.ts, root.e2e.ts, nodir/x_test.go, nodir/x.test.ts]
+`
+	d, planPath, manifest := draftSetup(t, plan)
+	writeRepoFiles(t, d, map[string]string{
+		"package.json": "{}\n",
+		"root_test.go": "package root\n",
+		"root.test.ts": "import 'x'\n",
+		"root.e2e.ts":  "test(\"unnumbered\", async () => {})\n",
+	})
+	out, err := draftOut(t, d, planPath, manifest)
+	if err == nil || !strings.Contains(out, "nodir/x_test.go") {
+		t.Fatalf("err = %v, want a miss for the missing files:\n%s", err, out)
+	}
+	body := readFile(t, filepath.Join(filepath.Dir(manifest), "draft-body-root.md"))
+	for _, want := range []string{
+		"\n- run: `gx brief go-test .`\n",
+		"\n- run: `gx brief vitest root.test.ts`\n",
+		"\n- run: `gx brief playwright root.e2e.ts`\n",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body lacks %q:\n%s", want, body)
+		}
+	}
+	if n := strings.Count(body, "- run: "); n != 3 {
+		t.Errorf("%d run lines, want 3:\n%s", n, body)
+	}
+	for _, bad := range []string{"flow ids", "proc-cap"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("body has %q:\n%s", bad, body)
 		}
 	}
 }
