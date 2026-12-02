@@ -1,9 +1,11 @@
-import { appendFile, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { appendFile, readdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
 import { card, expect, type Fixture, nav, test } from "./fixture"
 import { freshVisit, go } from "./agentsKit"
+import { dialog, expectReloaded, openDialog, pidLine, restartButton } from "./restart-helpers"
 
 const DESIGN = "#/d/demo:design-epic"
 const WAITING = "Show writer rows under Create tickets"
@@ -310,6 +312,126 @@ async function mainAgentWriter(page: Page) {
   await expect(card.getByRole("link")).toHaveCount(0)
   await expect(status(page).getByText("1 of 3 written · 1 refused")).toBeVisible()
 }
+
+/** Handed in before the resume: the resumed session must leave these bodies alone. */
+const HANDED_IN = ["01", "02", "03", "04", "06"]
+const RETRIED = ["run-state", "failed-writer", "skill-text"]
+
+type DraftProgress = {
+  started_at: string
+  tickets: { slug: string; writer: number; tries?: number[] }[]
+}
+
+/** The checksum of the manifest and every body, by file name, and the progress file. */
+async function drafts(fixture: Fixture) {
+  const root = await fixture.cliInputIn(fixture.repo, {}, "", "tickets", "root")
+  const dir = join(root.trim(), "design-epic", "drafts")
+  const sums: Record<string, string> = {}
+  for (const name of await readdir(dir)) {
+    if (name !== "manifest.yaml" && !name.endsWith(".md")) continue
+    sums[name] = createHash("sha256")
+      .update(await readFile(join(dir, name)))
+      .digest("hex")
+  }
+  const progress = await readFile(join(dir, "manifest.progress.json"), "utf8")
+  return { sums, progress: JSON.parse(progress) as DraftProgress }
+}
+
+/** The manifest and the handed-in bodies are as before, every other body is new, all 14 are tickets. */
+async function expectResumedFrom(fixture: Fixture, before: Record<string, string>) {
+  const after = (await drafts(fixture)).sums
+  const kept = Object.keys(before).filter((name) => after[name] === before[name])
+  expect(kept.map((name) => name.split(/[-.]/)[0]).sort()).toEqual([...HANDED_IN, "manifest"])
+  expect(Object.keys(after)).toHaveLength(15)
+  const shown = await fixture.cliInputIn(fixture.repo, {}, "", "tickets", "show", IMPL)
+  expect(shown.match(/^\s*\d\d\b/gm)).toHaveLength(14)
+}
+
+/** The id and state columns of `gx agents list`. */
+async function agents(fixture: Fixture) {
+  const listed = await fixture.cli("agents", "list")
+  return listed
+    .trim()
+    .split("\n")
+    .map((line) => line.split("\t"))
+    .map(([id, state]) => ({ id, state }))
+}
+
+const liveAgents = async (fixture: Fixture) =>
+  (await agents(fixture)).filter((a) => a.state !== "exited").map((a) => a.id)
+
+async function restartWhileWriting(page: Page, fixture: Fixture, session: string) {
+  const before = await pidLine(fixture)
+  await go(page, DESIGN)
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  await openDialog(page)
+  await expect(dialog(page)).toContainText("1 agent is running")
+  await expect(dialog(page)).toContainText("Agents keep running through the restart")
+  await restartButton(page).click()
+  await expectReloaded(page)
+  await expect.poll(() => pidLine(fixture)).not.toBe(before)
+  await expect(status(page).getByRole("region")).toHaveCount(3)
+  await expect(status(page).getByText("5 of 14 written · 2 refused")).toBeVisible()
+  expect(await liveAgents(fixture)).toEqual([session])
+  await expect(page.getByRole("button", nav("Continue"))).toHaveCount(0)
+}
+
+/** Auto-advance off: the ended session starts nothing until the person clicks Continue. */
+async function continueResumes(page: Page, fixture: Fixture, session: string) {
+  const before = (await drafts(fixture)).sums
+  await fixture.cli("agents", "auto-advance", session, "off")
+  await fixture.cli("agents", "stop", session)
+  const resume = page.getByRole("button", nav("Continue"))
+  await expect(resume).toBeVisible()
+  // The server's decision is the signal that nothing will start by itself.
+  await expect
+    .poll(() => fixture.cli("server", "logs"))
+    .toMatch(/design not resumed.*auto-advance is off/)
+  expect(await liveAgents(fixture)).toEqual([])
+  await resume.click()
+  await allPublished(page)
+  await expectResumedFrom(fixture, before)
+}
+
+/** Auto-advance on, after writer 1's retry was spent: a new session takes its tickets over. */
+async function autoResumes(page: Page, fixture: Fixture, session: string) {
+  const gx = (...args: string[]) => fixture.cliInputIn(fixture.repo, {}, "", "tickets", ...args)
+  await gx("draft", "retry", IMPL, ...RETRIED)
+  const before = await drafts(fixture)
+  await go(page, DESIGN)
+  await expect(status(page).getByRole("region").first()).toBeVisible()
+
+  await fixture.cli("agents", "stop", session)
+  await allPublished(page)
+  await expectResumedFrom(fixture, before.sums)
+  const { progress } = await drafts(fixture)
+  expect(progress.started_at).toBe(before.progress.started_at)
+  expect(progress.tickets.map((t) => t.tries)).toEqual(before.progress.tickets.map((t) => t.tries))
+  expect(progress.tickets.filter((t) => RETRIED.includes(t.slug)).map((t) => t.writer)).toEqual([
+    0, 0, 0,
+  ])
+
+  const resumed = (await agents(fixture)).filter((a) => a.id !== session)
+  expect(resumed).toHaveLength(1)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await go(page, `#/agents/${resumed[0].id}`)
+  const reply = page.getByRole("main")
+  for (const slug of RETRIED) await expect(reply).toContainText(`Main agent: ${slug}`)
+}
+
+// Why a flow: only a real server and agent show an ended session leading to a new one, and a restarted
+// server finding the old one still running. The Go server tests fake the session's end.
+test("244. Resume a Design at Create tickets", async ({ page, start }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const manual = await start("ticket-writers-resume")
+  const first = manual.filers.writing.session
+  await restartWhileWriting(page, manual, first)
+  await continueResumes(page, manual, first)
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const auto = await start("ticket-writers-resume")
+  await autoResumes(page, auto, auto.filers.writing.session)
+})
 
 // Why a flow: these states come from the server's reading of real subagent files, and the open page has
 // to read a running card's age again. DesignPage.test.tsx and the Go tests cover each side alone.

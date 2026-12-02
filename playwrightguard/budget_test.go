@@ -206,7 +206,10 @@ import (
 //
 // Quiet and failed writers (+1): the age comes from real subagent files and the open page has to read it
 // again; the first writer flow has no time left for three more fixtures.
-const maxFlows = 207
+//
+// Resume at Create tickets (+1): only a real server and agent show an ended session leading to a new one;
+// the Go tests fake the session's end.
+const maxFlows = 208
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

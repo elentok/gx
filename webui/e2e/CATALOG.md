@@ -1548,6 +1548,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     reads 0 or 1 with no reload (the working main session's transcript events make the page read again);
   - `codex`: cards named `writer_N`, one card checked per state.
   - `main`: one "Main agent" card with no transcript link, totals "1 of 3 written · 1 refused".
+- **`ticket-writers.e2e.ts`:** **244. Resume a Design at Create tickets**
+  - (scenario `ticket-writers-resume`: shape `writing` with the fake restart binary and a resume turn, 1440px).
+  - "Restart server" while writers run: the dialog says "1 agent is running. Agents keep running through the
+    restart", the pid changes, the same session stays live and no "Continue" shows.
+  - Auto-advance off, `gx agents stop`: "Continue" shows, the server logs why nothing starts; the click publishes
+    all 14; the manifest and the 5 handed-in bodies keep their checksum.
+  - A fresh server, writer 1's retry already recorded, auto-advance on: the stop alone publishes all 14 with the
+    same checksums, start time and tries; the three retried tickets move to the Main agent, as the reply lists.
 - **`model-switch.e2e.ts`:** **205. Model switch**
   - (scenario `model-switch`, 1280 px; the fixture's fake model lists are per harness, and its controls are
     `fixture.modelFakes`: `fake_config` (rewrite it to set a model's `behaviour`, e.g. `hold`, or `modelsFail`) and the
