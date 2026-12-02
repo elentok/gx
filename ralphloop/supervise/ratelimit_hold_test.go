@@ -1,6 +1,7 @@
 package supervise
 
 import (
+	"errors"
 	"slices"
 	"testing"
 	"time"
@@ -23,33 +24,198 @@ func (r *clearLimitRunner) Prompt(s agentrunner.Session, text string) error {
 	return r.Runner.Prompt(s, text)
 }
 
-func TestHoldRateLimit_SamePastResetSleepsBetweenPrompts(t *testing.T) {
+var holdClock = time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+// holdFixture is an idle agent on a fake clock that Sleep advances. A test sets
+// onSleep and onPrompt to change the agent; both get the total slept so far.
+type holdFixture struct {
+	*runnerfake.Runner
+	d                 deps.Deps
+	p                 LaunchParams
+	slept             time.Duration
+	onSleep, onPrompt func(slept time.Duration)
+	promptedAt        []time.Duration
+	holds             []bool
+}
+
+func newHoldFixture(t *testing.T) *holdFixture {
+	t.Helper()
 	fake := runnerfake.NewRunner()
 	fake.PromptState = agentrunner.StateIdle
 	s, err := fake.Start(agentrunner.StartOptions{Label: "iter-01"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
-	reset := now.Add(-time.Hour)
-	fake.SetRateLimit(s.Label, reset)
-	var sleeps []time.Duration
-	d := deps.Deps{
-		Runner: &clearLimitRunner{Runner: fake, clearAfter: 3},
-		Now:    func() time.Time { return now },
-		Sleep:  func(dur time.Duration) { sleeps = append(sleeps, dur) },
+	f := &holdFixture{Runner: fake, p: LaunchParams{Label: s.Label, Session: s, ScratchDir: t.TempDir(), EpicName: "e"}}
+	f.d = deps.Deps{
+		Runner: f,
+		Now:    func() time.Time { return holdClock.Add(f.slept) },
+		Sleep: func(dur time.Duration) {
+			f.slept += dur
+			if f.onSleep != nil {
+				f.onSleep(f.slept)
+			}
+		},
 	}
-	p := LaunchParams{Label: s.Label, Session: s, ScratchDir: t.TempDir(), EpicName: "e"}
+	return f
+}
 
-	if err := HoldRateLimit(d, nil, p, RunnerFinishStates, reset); err != nil {
+func (f *holdFixture) Prompt(s agentrunner.Session, text string) error {
+	f.promptedAt = append(f.promptedAt, f.slept)
+	err := f.Runner.Prompt(s, text)
+	if f.onPrompt != nil {
+		f.onPrompt(f.slept)
+	}
+	return err
+}
+
+// Wait ends a working turn as soon as the loop waits for it.
+func (f *holdFixture) Wait(s agentrunner.Session, states []agentrunner.State, timeout time.Duration) (agentrunner.Status, error) {
+	f.SetState(s.Label, agentrunner.StateIdle, "")
+	return f.Runner.Wait(s, states, timeout)
+}
+
+func (f *holdFixture) limit(resetAt time.Time) { f.SetRateLimit(f.p.Label, resetAt) }
+
+func (f *holdFixture) release() { f.limit(time.Time{}) }
+
+func (f *holdFixture) hold(t *testing.T, resetAt time.Time) {
+	t.Helper()
+	onRateLimit := func(limited bool, _ time.Time) { f.holds = append(f.holds, limited) }
+	if err := HoldRateLimit(f.d, onRateLimit, f.p, RunnerFinishStates, resetAt); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	if got := fake.Prompts(s.Label); !slices.Equal(got, []string{"continue", "continue", "continue"}) {
+func TestHoldRateLimit_SamePastResetSleepsBetweenPrompts(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(-time.Hour)
+	f.limit(reset)
+	f.d.Runner = &clearLimitRunner{Runner: f.Runner, clearAfter: 3}
+
+	f.hold(t, reset)
+
+	if got := f.Prompts(f.p.Label); !slices.Equal(got, []string{"continue", "continue", "continue"}) {
 		t.Errorf("prompts = %q, want three continues", got)
 	}
 	// None before the first prompt: a past reset continues at once.
-	if want := []time.Duration{RateLimitPollInterval, RateLimitPollInterval}; !slices.Equal(sleeps, want) {
-		t.Errorf("sleeps = %v, want %v", sleeps, want)
+	if want := 2 * RateLimitPollInterval; f.slept != want {
+		t.Errorf("slept %v, want %v", f.slept, want)
+	}
+}
+
+func TestHoldRateLimit_ReleasedLimitEndsTheHoldEarly(t *testing.T) {
+	cases := map[string]func(f *holdFixture) time.Time{
+		"known reset": func(f *holdFixture) time.Time {
+			f.limit(holdClock.Add(time.Hour))
+			return holdClock.Add(time.Hour)
+		},
+		"unknown reset": func(f *holdFixture) time.Time {
+			f.SetLimitedUnknownReset(f.p.Label)
+			return time.Time{}
+		},
+	}
+	for name, limit := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			resetAt := limit(f)
+			f.onSleep = func(time.Duration) { f.release() }
+
+			f.hold(t, resetAt)
+
+			if want := []time.Duration{RateLimitRecheckInterval}; !slices.Equal(f.promptedAt, want) {
+				t.Errorf("continue sent after %v, want %v", f.promptedAt, want)
+			}
+		})
+	}
+}
+
+func TestHoldRateLimit_ReleasedWorkingAgentGetsNoPrompt(t *testing.T) {
+	f := newHoldFixture(t)
+	f.limit(holdClock.Add(time.Hour))
+	f.onSleep = func(time.Duration) {
+		f.SetState(f.p.Label, agentrunner.StateWorking, "")
+		f.release()
+	}
+
+	f.hold(t, holdClock.Add(time.Hour))
+
+	if got := f.Prompts(f.p.Label); len(got) != 0 {
+		t.Errorf("prompts = %q, want none for a working agent", got)
+	}
+	if !slices.Equal(f.holds, []bool{true, false}) {
+		t.Errorf("OnRateLimit calls = %v, want hold then release", f.holds)
+	}
+}
+
+// Neither a failed read nor a busy agent says the limit is gone.
+func TestHoldRateLimit_OutlastsNonReleases(t *testing.T) {
+	cases := map[string]func(f *holdFixture){
+		"read error": func(f *holdFixture) { f.SetRateLimitErr(f.p.Label, errors.New("no transcript")) },
+		"busy agent": func(f *holdFixture) { f.SetState(f.p.Label, agentrunner.StateWorking, "") },
+	}
+	reset := holdClock.Add(time.Minute)
+	full := time.Minute + RateLimitResetBuffer
+	for name, during := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newHoldFixture(t)
+			f.limit(reset)
+			f.onSleep = func(slept time.Duration) {
+				if slept < full {
+					during(f)
+					return
+				}
+				f.SetRateLimitErr(f.p.Label, nil)
+				f.release()
+			}
+
+			f.hold(t, reset)
+
+			if want := []time.Duration{full}; !slices.Equal(f.promptedAt, want) {
+				t.Errorf("continue sent after %v, want %v", f.promptedAt, want)
+			}
+			if !slices.Equal(f.holds, []bool{true, false}) {
+				t.Errorf("OnRateLimit calls = %v, want one hold that was not cut short", f.holds)
+			}
+		})
+	}
+}
+
+// A reset the hold was released from is still ahead, so it is waited for again.
+func TestHoldRateLimit_SameResetAfterEarlyReleaseIsWaitedFor(t *testing.T) {
+	f := newHoldFixture(t)
+	reset := holdClock.Add(time.Hour)
+	f.limit(reset)
+	f.onSleep = func(slept time.Duration) {
+		if slept == RateLimitRecheckInterval {
+			f.release()
+		}
+	}
+	f.onPrompt = func(time.Duration) {
+		if len(f.promptedAt) == 1 {
+			f.limit(reset)
+			return
+		}
+		f.release()
+	}
+
+	f.hold(t, reset)
+
+	want := []time.Duration{RateLimitRecheckInterval, time.Hour + RateLimitResetBuffer}
+	if !slices.Equal(f.promptedAt, want) {
+		t.Errorf("continues sent after %v, want %v", f.promptedAt, want)
+	}
+}
+
+// claude can open its usage limit menu during the dwell.
+func TestDwellThenPauseBlocked_LimitShownDuringTheDwellDoesNotPause(t *testing.T) {
+	f := newHoldFixture(t)
+	f.SetState(f.p.Label, agentrunner.StateBlocked, "usage limit")
+	f.onSleep = func(time.Duration) { f.limit(holdClock.Add(time.Hour)) }
+
+	reason, paused, err := DwellThenPauseBlocked(f.d, f.p, agentrunner.ChoicePTY, "")
+
+	if err != nil || paused {
+		t.Fatalf("DwellThenPauseBlocked = %q, %v, %v; want no pause", reason, paused, err)
 	}
 }

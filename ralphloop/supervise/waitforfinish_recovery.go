@@ -78,7 +78,7 @@ var ErrBlockedPanePaused = errors.New("iteration paused: pane blocked on an unan
 // DwellThenPauseBlocked is the server wait loop's dwell-and-recheck
 // (WaitIterationFinished): it waits out BlockedDwellMs, then re-reads the
 // session once via Runner.Status (a peek, not another Wait) and, only if it is
-// still blocked at that instant, writes the pane-answered pause (paused
+// still blocked and not rate limited at that instant, writes the pane-answered pause (paused
 // (answer), a reason, and a "## Needs Answer" stub, both naming p.Label — the
 // pane is named by its iteration label, never a raw pane id, since a label
 // still resolves after a restart or reattach and a pane id does not).
@@ -100,6 +100,11 @@ func DwellThenPauseBlocked(d deps.Deps, p LaunchParams, runner agentrunner.Choic
 		return "", false, fmt.Errorf("rechecking %s for pause: %w", p.Label, err)
 	}
 	if st.State != agentrunner.StateBlocked {
+		return "", false, nil
+	}
+	// claude can open its usage limit menu just after the limit was first asked
+	// for. That is a hold, which the caller's next round starts.
+	if _, limited, _, _ := RunnerRateLimit(d, p); limited {
 		return "", false, nil
 	}
 

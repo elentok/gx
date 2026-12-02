@@ -1,7 +1,9 @@
 package ralphloop
 
 import (
+	"cmp"
 	"errors"
+	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/supervise"
 	"os"
 	"path/filepath"
@@ -93,7 +95,7 @@ func TestWaitIterationFinished_RateLimitHoldsUntilResetPlusBuffer(t *testing.T) 
 	if got := r.Prompts("iter-01"); !slices.Equal(got, []string{"continue"}) {
 		t.Errorf("prompts = %q, want one continue and no stall nudge", got)
 	}
-	if want := []time.Duration{30*time.Second + supervise.RateLimitResetBuffer}; !slices.Equal(holdSleeps(*sleeps, 1), want) {
+	if want := 30*time.Second + supervise.RateLimitResetBuffer; fakes.Slept(holdSleeps(*sleeps, 6)) != want {
 		t.Errorf("sleeps = %v, want %v first", *sleeps, want)
 	}
 	if !slices.Equal(*holds, []bool{true, false}) {
@@ -166,11 +168,7 @@ func TestWaitIterationFinished_RateLimitReleaseFileEndsTheHoldBeforeTheReset(t *
 	if got := r.Prompts("iter-01"); !slices.Equal(got, []string{"continue"}) {
 		t.Errorf("prompts = %q, want one continue", got)
 	}
-	var total time.Duration
-	for _, s := range *sleeps {
-		total += s
-	}
-	if total >= time.Hour {
+	if fakes.Slept(*sleeps) >= time.Hour {
 		t.Errorf("sleeps = %v, want the release file to end the hold early", *sleeps)
 	}
 }
@@ -183,51 +181,50 @@ func TestWaitIterationFinished_RateLimitUnknownResetPollsWhileLimitedAgain(t *te
 	if got := r.Prompts("iter-01"); !slices.Equal(got, []string{"continue", "continue"}) {
 		t.Errorf("prompts = %q, want two continues", got)
 	}
-	if want := []time.Duration{supervise.RateLimitPollInterval, supervise.RateLimitPollInterval}; !slices.Equal(holdSleeps(*sleeps, 2), want) {
+	if want := 2 * supervise.RateLimitPollInterval; fakes.Slept(holdSleeps(*sleeps, 40)) != want {
 		t.Errorf("sleeps = %v, want %v first", *sleeps, want)
 	}
 }
 
-// codexBlockedLimitFixture is a blocked Codex agent on pty with a quota
-// limit; onReset runs on the hold sleep.
-func codexBlockedLimitFixture(t *testing.T, onReset func(r *runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
+// codexBlockedLimitFixture is a blocked Codex agent on pty with a quota limit
+// that resets in a minute; onReset runs once the hold has slept past buffer.
+func codexBlockedLimitFixture(t *testing.T, buffer time.Duration, onReset func(r *runnerfake.Runner)) (deps.Deps, *runnerfake.Runner, OneIteration, *[]time.Duration) {
 	t.Helper()
 	d, r, one, sleeps, _ := rateLimitFixture(t, func(r *runnerfake.Runner) {
 		r.SetState("iter-01", agentrunner.StateBlocked, "Approve command?")
 		r.SetRateLimit("iter-01", rateLimitClock.Add(time.Minute))
 	}, func(*runnerfake.Runner, int) {})
 	one.Agent, one.Runner = agent.AgentCodex, agentrunner.ChoicePTY
-	d.Sleep = func(dur time.Duration) {
-		*sleeps = append(*sleeps, dur)
+	d.RateLimitResetBuffer = buffer
+	fakes.OnSlept(&d, time.Minute+cmp.Or(buffer, supervise.RateLimitResetBuffer), func() {
 		r.SetRateLimit("iter-01", time.Time{})
-		if onReset != nil && len(*sleeps) == 1 {
+		if onReset != nil {
 			onReset(r)
 		}
-	}
+	})
 	return d, r, one, sleeps
 }
 
 func TestWaitIterationFinished_RateLimitResetBufferOverridesTheDefault(t *testing.T) {
-	d, _, one, sleeps := codexBlockedLimitFixture(t, func(r *runnerfake.Runner) {
+	d, _, one, sleeps := codexBlockedLimitFixture(t, time.Second, func(r *runnerfake.Runner) {
 		r.SetState("iter-01", agentrunner.StateIdle, "")
 	})
-	d.RateLimitResetBuffer = time.Second
 	if err := waitBlocked(t, d, one); err != nil {
 		t.Fatalf("err = %v, want nil", err)
 	}
-	if want := time.Minute + time.Second; (*sleeps)[0] != want {
-		t.Errorf("first sleep = %v, want %v", (*sleeps)[0], want)
+	if want := time.Minute + time.Second; fakes.Slept(holdSleeps(*sleeps, 5)) != want {
+		t.Errorf("sleeps = %v, want %v first", *sleeps, want)
 	}
 }
 
 func TestWaitIterationFinished_CodexQuotaWhileBlockedHoldsThenContinues(t *testing.T) {
-	d, r, one, sleeps := codexBlockedLimitFixture(t, func(r *runnerfake.Runner) {
+	d, r, one, sleeps := codexBlockedLimitFixture(t, 0, func(r *runnerfake.Runner) {
 		r.SetState("iter-01", agentrunner.StateIdle, "")
 	})
 	if err := waitBlocked(t, d, one); err != nil {
 		t.Fatalf("err = %v, want nil: a Codex quota holds, it does not pause", err)
 	}
-	if (*sleeps)[0] != time.Minute+supervise.RateLimitResetBuffer {
+	if fakes.Slept(holdSleeps(*sleeps, 8)) != time.Minute+supervise.RateLimitResetBuffer {
 		t.Errorf("sleeps = %v, want the hold sleep first", *sleeps)
 	}
 	if got := r.Prompts("iter-01"); !slices.Equal(got, []string{"continue"}) {
@@ -236,12 +233,12 @@ func TestWaitIterationFinished_CodexQuotaWhileBlockedHoldsThenContinues(t *testi
 }
 
 func TestWaitIterationFinished_CodexBlockedAfterQuotaResetPausesWithoutContinue(t *testing.T) {
-	d, r, one, sleeps := codexBlockedLimitFixture(t, nil)
+	d, r, one, sleeps := codexBlockedLimitFixture(t, 0, nil)
 	var paused *supervise.BlockedPausedError
 	if err := waitBlocked(t, d, one); !errors.As(err, &paused) {
 		t.Fatalf("err = %v, want *supervise.BlockedPausedError", err)
 	}
-	if want := []time.Duration{time.Minute + supervise.RateLimitResetBuffer, supervise.BlockedDwellMs * time.Millisecond}; !slices.Equal(*sleeps, want) {
+	if want, dwell := time.Minute+supervise.RateLimitResetBuffer, supervise.BlockedDwellMs*time.Millisecond; fakes.Slept(*sleeps) != want+dwell || (*sleeps)[len(*sleeps)-1] != dwell {
 		t.Errorf("sleeps = %v, want hold then dwell", *sleeps)
 	}
 	if got := r.Prompts("iter-01"); len(got) != 0 {
@@ -255,17 +252,16 @@ func TestWaitIterationFinished_RateLimitedBlockedAgentHolds(t *testing.T) {
 		r.SetRateLimit("iter-01", rateLimitClock.Add(time.Minute))
 	}, func(*runnerfake.Runner, int) {})
 	one.Agent, one.Runner = agent.AgentClaude, agentrunner.ChoiceHeadless
-	d.Sleep = func(dur time.Duration) {
-		*sleeps = append(*sleeps, dur)
+	fakes.OnSlept(&d, time.Minute+supervise.RateLimitResetBuffer, func() {
 		r.SetState("iter-01", agentrunner.StateIdle, "")
 		r.SetRateLimit("iter-01", time.Time{})
-	}
+	})
 	err := waitBlocked(t, d, one)
 	var paused *supervise.BlockedPausedError
 	if errors.As(err, &paused) || err != nil {
 		t.Fatalf("err = %v, want nil: a limited block holds, it does not pause", err)
 	}
-	if len(*sleeps) == 0 || (*sleeps)[0] != time.Minute+supervise.RateLimitResetBuffer {
+	if fakes.Slept(holdSleeps(*sleeps, 8)) != time.Minute+supervise.RateLimitResetBuffer {
 		t.Errorf("sleeps = %v, want the hold sleep first", *sleeps)
 	}
 }

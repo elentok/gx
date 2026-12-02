@@ -18,6 +18,10 @@ import (
 // reset time in its rate-limit message couldn't be parsed.
 const RateLimitPollInterval = 5 * time.Minute
 
+// RateLimitRecheckInterval is how often a sleeping hold asks whether the limit
+// is gone.
+const RateLimitRecheckInterval = 15 * time.Second
+
 // RateLimitResetBuffer is added past a successfully-parsed reset time so the
 // loop wakes just after the quota actually rolls over, not right at it.
 const RateLimitResetBuffer = 60 * time.Second
@@ -29,19 +33,41 @@ const RateLimitReleaseFileEnv = "GX_RATE_LIMIT_RELEASE_FILE"
 
 const rateLimitReleasePoll = 100 * time.Millisecond
 
-// sleepRateLimit waits out a hold, ending it early once the release file exists.
-func sleepRateLimit(d deps.Deps, wait time.Duration) {
+// sleepRateLimit waits out a hold. It ends early once the release file exists,
+// or once the runner no longer reports a limit, which released says. It takes no
+// new reset time from the rechecks: a clock time resolved after it passed means
+// the next day. wait is counted down rather than read from the clock.
+func sleepRateLimit(d deps.Deps, p LaunchParams, wait time.Duration) (released bool) {
 	file := os.Getenv(RateLimitReleaseFileEnv)
-	if file == "" {
-		d.Sleep(wait)
-		return
+	step := RateLimitRecheckInterval
+	if file != "" {
+		step = rateLimitReleasePoll
 	}
-	for ; wait > 0; wait -= rateLimitReleasePoll {
-		if _, err := os.Stat(file); err == nil {
-			return
+	var sinceCheck time.Duration
+	for wait > 0 {
+		if file != "" {
+			if _, err := os.Stat(file); err == nil {
+				return false
+			}
 		}
-		d.Sleep(min(wait, rateLimitReleasePoll))
+		next := min(wait, step)
+		d.Sleep(next)
+		wait -= next
+		sinceCheck += next
+		if wait > 0 && sinceCheck >= RateLimitRecheckInterval {
+			sinceCheck = 0
+			// A failed read also answers "not limited", so it releases nothing.
+			if _, limited, _, err := RunnerRateLimit(d, p); err == nil && !limited {
+				return true
+			}
+		}
 	}
+	return false
+}
+
+func working(d deps.Deps, p LaunchParams) bool {
+	st, err := d.Runner.Status(p.SessionOrDefault())
+	return err == nil && st.State == agentrunner.StateWorking
 }
 
 func codexBlocked(d deps.Deps, p LaunchParams) bool {
@@ -51,10 +77,11 @@ func codexBlocked(d deps.Deps, p LaunchParams) bool {
 
 // HoldRateLimit keeps a rate-limited agent in place: no nudge, no pause kind,
 // no question ticket. It sends "continue" once the reset (plus RateLimitResetBuffer)
-// has passed, or every RateLimitPollInterval when the reset is unknown, and
-// returns when a turn ends without the runner reporting a limit. It asks the
-// runner after each turn, not the transcript alone: on PTY an idle agent's
-// transcript keeps the old error as its newest entry.
+// has passed, or every RateLimitPollInterval when the reset is unknown, or as
+// soon as the runner stops reporting the limit, and returns when a turn ends
+// without the runner reporting a limit. It asks the runner after each turn, not
+// the transcript alone: on PTY an idle agent's transcript keeps the old error as
+// its newest entry.
 func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time), p LaunchParams, waitStates []agentrunner.State, resetAt time.Time) error {
 	sessionID := ""
 	if status, err := d.Runner.Status(p.SessionOrDefault()); err == nil {
@@ -73,18 +100,20 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		if onRateLimit != nil {
 			onRateLimit(true, resetAt)
 		}
+		wait := RateLimitPollInterval
 		if !resetAt.IsZero() {
-			waitedFor = resetAt
+			wait = resetAt.Add(cmp.Or(d.RateLimitResetBuffer, RateLimitResetBuffer)).Sub(d.Now())
 		}
-		if resetAt.IsZero() {
-			d.Sleep(RateLimitPollInterval)
-		} else if wait := resetAt.Add(cmp.Or(d.RateLimitResetBuffer, RateLimitResetBuffer)).Sub(d.Now()); wait > 0 {
-			sleepRateLimit(d, wait)
+		released := sleepRateLimit(d, p, wait)
+		// A reset the sleep was released from is still ahead, not waited for.
+		if !released && !resetAt.IsZero() {
+			waitedFor = resetAt
 		}
 		// A Codex pane back on its own dialog is not waiting for "continue": that
 		// is a prompt, not a dialog answer. Release the hold and let the caller's
-		// blocked rule pause it.
-		if !(p.Agent == agent.AgentCodex && codexBlocked(d, p)) {
+		// blocked rule pause it. An agent that went back to work on an early
+		// release needs no prompt either.
+		if !(released && working(d, p)) && !(p.Agent == agent.AgentCodex && codexBlocked(d, p)) {
 			// A refused prompt means the agent is already working (claude's own
 			// auto-continue) or blocked; the wait below and the caller handle both.
 			if err := d.Runner.Prompt(p.SessionOrDefault(), "continue"); err != nil && !errors.Is(err, agentrunner.ErrNotReady) {
