@@ -436,7 +436,11 @@ func (l *Launcher) labelHolder(r agentrunner.Runner, ticket tickets.Address, lab
 		return h
 	}
 	tracked := slices.ContainsFunc(l.Registry.List(), func(t runs.TrackedRun) bool {
-		return t.Address != ticket.String() && (t.Session.Label == sess.Label || (sess.ID != "" && t.Session.ID == sess.ID))
+		// Each project has its own runner, so labels and session ids repeat
+		// across projects.
+		other, _ := tickets.ParseAddress(t.Address, tickets.AddressContext{})
+		return other.Project == ticket.Project && t.Address != ticket.String() &&
+			(t.Session.Label == sess.Label || (sess.ID != "" && t.Session.ID == sess.ID))
 	})
 	h.stale = !tracked && (err != nil || h.Waiting())
 	return h

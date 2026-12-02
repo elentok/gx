@@ -375,7 +375,7 @@ test("103. Rate-limit hold", async ({ page, start }) => {
 
   // The Agents page has no session list, so the queue agent is opened by its address.
   const [queueAgent] = (await sessions(fixture)).filter((s) =>
-    s.id.startsWith("queue-limited-epic"),
+    s.id.startsWith("queue-demo~limited-epic~"),
   )
   await go(page, `#/agents/${queueAgent.id}`)
   const mark = page.getByTestId("page-header-actions").getByRole("img", { name: "rate-limited" })

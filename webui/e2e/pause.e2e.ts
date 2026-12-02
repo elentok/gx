@@ -820,7 +820,7 @@ test.describe("215. Answer page, stale and permission refusal", () => {
       await expect(answer).toBeVisible()
 
       // The Queue agent's own chat offers the same decision, and follows it with no reload.
-      await page.evaluate(() => (location.hash = "#/agents/queue-permission-epic-iter-01"))
+      await page.evaluate(() => (location.hash = "#/agents/queue-demo~permission-epic~01"))
       const sheet = page.getByRole("group", { name: "Questions" })
       await expect(sheet.getByRole("button", { name: /Approve/ })).toBeVisible(gateWait())
       await expect(sheet.getByRole("button", { name: /Deny/ })).toBeVisible()
@@ -854,7 +854,7 @@ test.describe("215. Answer page, stale and permission refusal", () => {
     // A fresh start: this needs the ticket ask still open, and the send above answered it.
     await test.step("a prompt gx cannot approve offers only the screen", async () => {
       const blocked = await start("permission")
-      const chat = "queue-permission-epic-iter-01"
+      const chat = "queue-demo~permission-epic~01"
       await page.evaluate((id) => (location.hash = `#/agents/${id}`), chat)
       const sheet = page.getByRole("group", { name: "Questions" })
       await expect(sheet.getByRole("button", { name: /Approve/ })).toBeVisible(gateWait())

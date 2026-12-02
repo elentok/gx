@@ -104,12 +104,13 @@ func TestLabelHolder_StaleWhenDeadAndUntrackedOnly(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
 		callErr error
-		tracked bool
+		tracked string // address of the run that tracks the holder, if any
 		want    bool
 	}{
-		{"dead holder", agentrunner.HolderDied("dial"), false, true},
-		{"dead holder tracked by another run", agentrunner.HolderDied("dial"), true, false},
-		{"other status error", errors.New("status flaked"), false, false},
+		{"dead holder", agentrunner.HolderDied("dial"), "", true},
+		{"dead holder tracked by another run", agentrunner.HolderDied("dial"), "proj:epic-a/02", false},
+		{"dead holder tracked by another project's run", agentrunner.HolderDied("dial"), "other:epic-a/01", true},
+		{"other status error", errors.New("status flaked"), "", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -123,8 +124,8 @@ func TestLabelHolder_StaleWhenDeadAndUntrackedOnly(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if tc.tracked {
-				reg.PutRun("root", runs.Run{Address: "proj:epic-a/02", Session: sess})
+			if tc.tracked != "" {
+				reg.PutRun("root", runs.Run{Address: tc.tracked, Session: sess})
 			}
 			l := NewLauncher(LauncherDeps{Registry: reg})
 			addr := tickets.Address{Project: "proj", Epic: "epic-a", ID: "01"}

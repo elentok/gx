@@ -14,8 +14,6 @@ import (
 	"github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
-	"github.com/elentok/gx/server/queue"
-	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil"
@@ -198,7 +196,7 @@ func TestReads_IterationsAndQueue(t *testing.T) {
 		its, err = h.Client.Reads.Iterations(ctx)
 		return err == nil && len(its) == 1
 	})
-	wantAgent := queue.AgentIDPrefix + runs.IterationLabel("proj:epic-a/01")
+	wantAgent := "queue-proj~epic-a~01"
 	if its[0].Address != "proj:epic-a/01" || its[0].Runner != "pty" || its[0].QueueAgent != wantAgent ||
 		its[0].Branch != "ralph-loop/epic-a-item-01" || !strings.HasSuffix(its[0].Worktree, "epic-a-item-01") ||
 		!strings.HasSuffix(its[0].Transcript, ".jsonl") {

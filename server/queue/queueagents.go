@@ -17,7 +17,15 @@ import (
 const AgentIDPrefix = "queue-"
 
 // AgentID is the session id of the Queue agent that runs the ticket at address.
-func AgentID(address string) string { return AgentIDPrefix + runs.IterationLabel(address) }
+// Unlike the agent label it names the project, because every project numbers
+// its own tickets.
+func AgentID(address string) string {
+	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
+	if err != nil {
+		return AgentIDPrefix + address
+	}
+	return AgentIDPrefix + addr.Project + "~" + addr.Epic + "~" + addr.ID
+}
 
 // listSessionsWithQueue is listSessions plus a row per PTY Queue agent. Only
 // the snapshot and the sessions route show Queue rows; every other caller
