@@ -27,6 +27,22 @@ var (
 	resultLine    = regexp.MustCompile(`^- (Story [1-9][0-9]*|Mock .+?): (pass|fail|unchecked)\b`)
 )
 
+// VerifiedAddCommand is the command a verify agent runs to record one verdict
+// for the ticket at path. Prompts to verify agents use it, so none asks for a
+// hand-written line.
+func VerifiedAddCommand(path string) string {
+	return "gx tickets verified add " + shellQuote(path) +
+		" --unit '<unit key>' --verdict pass|fail|unchecked --note '<note>'" +
+		" (for a \"" + MockStatesKey("") + "\" unit, add --mock-label 'Mock <mock path> <state> <width>')"
+}
+
+func shellQuote(s string) string {
+	if !strings.ContainsAny(s, " \t'\"\\$`") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
 // RecordResult writes r into body's "## Results" and "## Verified" sections,
 // replacing the unit's earlier line and live entry. A refused r returns body
 // unchanged.

@@ -72,10 +72,13 @@ func TestVerifyResumeNote_NoVerifiedSectionDropsEarlierVerdictsSentence(t *testi
 	if strings.Contains(got, "records earlier verdicts") {
 		t.Errorf("no ## Verified section, yet the note promises verdicts:\n%s", got)
 	}
-	for _, want := range []string{schema.VerifiedLineFormat, "Story 1; Story 2"} {
+	for _, want := range []string{"gx tickets verified add ", "01-verify.md", "--unit", "--verdict", "--note", "--mock-label", "Story 1; Story 2"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("note lacks %q:\n%s", want, got)
 		}
+	}
+	if strings.Contains(got, schema.VerifiedLineFormat) {
+		t.Errorf("note still asks for a hand-written line:\n%s", got)
 	}
 	withEntry := schema.AppendVerified(body, schema.VerifiedEntry{Story: "Story 1", Verdict: "pass", Commit: "head0"})
 	got = verifyNote(t, withEntry, "head1")

@@ -74,7 +74,7 @@ func TestFinishIteration_VerifyFinishWithUncheckedStories_BlocksAndResends(t *te
 	if len(*prompts) != 2 {
 		t.Fatalf("prompts = %v, want launch + one block", *prompts)
 	}
-	if got := (*prompts)[1]; !strings.Contains(got, "Story 1, Story 2") || strings.HasPrefix(got, "/") {
+	if got := (*prompts)[1]; !strings.Contains(got, "Story 1, Story 2") || !strings.Contains(got, "gx tickets verified add "+path+" --unit") || strings.HasPrefix(got, "/") {
 		t.Errorf("block prompt = %q, want plain text naming both units", got)
 	}
 	if n := countEvents(t, scratchDir, "finish-blocked"); n != 1 {
