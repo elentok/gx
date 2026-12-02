@@ -160,6 +160,100 @@ func TestTicketsDraft_RerunKeepsAgentTextAndDeletesRemovedSlug(t *testing.T) {
 	}
 }
 
+// writersPlan has one ticket per writer number (0 names none), then one verify
+// ticket.
+func writersPlan(writers ...int) string {
+	var b strings.Builder
+	b.WriteString("tickets:\n")
+	for i, w := range writers {
+		fmt.Fprintf(&b, "  - {slug: t%d, title: T, window: 40000, writer: %d}\n", i, w)
+	}
+	b.WriteString("  - {slug: check, title: Check, window: 40000, type: verify}\n")
+	return b.String()
+}
+
+func TestTicketsDraft_WriterRulesRefuseThePlan(t *testing.T) {
+	for name, tc := range map[string]struct {
+		writers []int
+		want    []string
+	}{
+		"over the limit":    {[]int{1, 1, 1, 1}, []string{"writer 1 has 4 tickets", "the limit is 3"}},
+		"writer under four": {[]int{1, 0, 0}, []string{"t0: remove `writer`"}},
+		"missing writer":    {[]int{1, 1, 2, 0}, []string{"t3: name its `writer`"}},
+		"below one":         {[]int{-1, 1, 1, 2}, []string{"t0: writer -1 must be 1 or more"}},
+		"all together":      {[]int{1, 1, 1, 1, 0}, []string{"writer 1 has 4 tickets", "t4: name its `writer`"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, plan, manifest := draftSetup(t, writersPlan(tc.writers...))
+			_, err := draftOut(t, d, plan, manifest)
+			for _, want := range tc.want {
+				if err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("err = %v, want %q", err, want)
+				}
+			}
+			if written, _ := filepath.Glob(filepath.Join(filepath.Dir(manifest), "draft*")); len(written) != 0 {
+				t.Errorf("a refused plan wrote %v", written)
+			}
+		})
+	}
+}
+
+func TestTicketsDraft_PrintsWhoWritesEachTicket(t *testing.T) {
+	for name, tc := range map[string]struct {
+		writers []int
+		want    []string
+	}{
+		"three per writer": {[]int{1, 1, 1, 2, 2, 2}, []string{"t0 (writer 1)", "t5 (writer 2)", "check (main session)"}},
+		"under four":       {[]int{0, 0, 0}, []string{"t0 (main session)", "t2 (main session)"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, plan, manifest := draftSetup(t, writersPlan(tc.writers...))
+			out := mustDraft(t, d, plan, manifest)
+			if !strings.Contains(out, "manifest: "+manifest+"\n") {
+				t.Errorf("no manifest line:\n%s", out)
+			}
+			for _, want := range tc.want {
+				slug, _, _ := strings.Cut(want, " ")
+				line := want + ": " + filepath.Join(filepath.Dir(manifest), "draft-body-"+slug+".md") + "\n"
+				if !strings.Contains(out, line) {
+					t.Errorf("output lacks %q:\n%s", line, out)
+				}
+			}
+		})
+	}
+}
+
+func TestTicketsDraft_RerunKeepsWriterParts(t *testing.T) {
+	d, plan, manifest := draftSetup(t, draftPlan)
+	runDraftCmd(t, d, plan, manifest)
+	alpha := filepath.Join(filepath.Dir(manifest), "draft-body-alpha.md")
+	// The fenced "### Details" is generated-section text, so it is dropped.
+	edited := strings.NewReplacer(
+		"## What to build\n\n<!-- TODO -->", "## What to build\n\nBuild the alpha.",
+		"## Acceptance criteria\n\n<!-- TODO -->", "## Acceptance criteria\n\n- [ ] it works",
+		"\n## Where to look\n", "\n```\n### Details\nfenced text\n```\n\n### Details\n\nSeam note.\n\n## Where to look\n",
+		"\n## Mock check\n", "\n### Details\n\nLook note.\n\n## Mock check\n",
+	).Replace(readFile(t, alpha))
+	if err := os.WriteFile(alpha, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	runDraftCmd(t, d, plan, manifest)
+
+	got := readFile(t, alpha)
+	for _, want := range []string{
+		"Build the alpha.", "- [ ] it works",
+		"\n### Details\n\nSeam note.\n\n## Where to look\n",
+		"\n### Details\n\nLook note.\n\n## Mock check\n",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("alpha lacks %q after re-run:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "fenced text") {
+		t.Errorf("a fenced heading was read as Details:\n%s", got)
+	}
+}
+
 func TestTicketsDraft_AppendKeepsVerifyEntries(t *testing.T) {
 	d, dir, vplan := verifySetup(t)
 	draftFixture(t, d)

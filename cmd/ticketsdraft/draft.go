@@ -59,7 +59,7 @@ type draftOptions struct {
 	NoGopls      bool
 }
 
-// runDraft renders every ticket of the plan. A re-run keeps the agent's parts
+// runDraft renders every ticket of the plan. A re-run keeps the writer parts
 // of an existing body, and deletes the body file of a slug the plan dropped.
 // It then checks the plan's names against the checkout at cwd and exits
 // non-zero when any is missing; the files are written either way.
@@ -86,15 +86,18 @@ func runDraft(o draftOptions, w io.Writer) error {
 	dir := filepath.Dir(o.ManifestPath)
 	rows := make([]ticketspec.ManifestRow, 0, len(plan.Tickets))
 	bodies := map[string]string{}
+	skeletons := map[string]string{}
 	for _, t := range plan.Tickets {
-		var what, accept string
+		var parts ticketspec.WriterParts
 		if old, err := os.ReadFile(filepath.Join(dir, t.BodyFileName())); err == nil {
-			what, accept = ticketspec.AgentParts(string(old))
+			parts = ticketspec.ParseWriterParts(string(old))
 		}
-		bodies[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, what, accept)
+		bodies[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, parts)
+		skeletons[t.BodyFileName()] = ticketspec.RenderDraftBody(t, plan.Scenario, ticketspec.WriterParts{})
 		rows = append(rows, ticketspec.ManifestRow{Slug: t.Slug, Type: t.Type, BlockedBy: t.BlockedBy, Window: t.Window, Body: t.BodyFileName()})
 	}
-	misses = append(claimMisses(&plan, root, bodies), misses...)
+	// Only the generated text is linted: writer text may name things it plans.
+	misses = append(claimMisses(&plan, root, skeletons), misses...)
 
 	existing, err := os.ReadFile(o.ManifestPath)
 	if err != nil && !os.IsNotExist(err) {
@@ -117,8 +120,13 @@ func runDraft(o draftOptions, w io.Writer) error {
 			return err
 		}
 	}
-	for _, r := range rows {
-		fmt.Fprintf(w, "%s: %s\n", r.Slug, r.Body)
+	fmt.Fprintf(w, "manifest: %s\n", o.ManifestPath)
+	for _, t := range plan.Tickets {
+		writer := "main session"
+		if t.Writer > 0 {
+			writer = fmt.Sprintf("writer %d", t.Writer)
+		}
+		fmt.Fprintf(w, "%s (%s): %s\n", t.Slug, writer, filepath.Join(dir, t.BodyFileName()))
 	}
 	for _, m := range misses {
 		fmt.Fprintf(w, "miss: %s\n", m)
