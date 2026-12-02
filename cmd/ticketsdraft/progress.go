@@ -15,9 +15,9 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 	if err != nil {
 		return false, err
 	}
-	next := ticketspec.Progress{StartedAt: old.StartedAt}
+	next := ticketspec.Progress{StartedAt: old.StartedAt, Refusals: old.Refusals}
 	if next.StartedAt.IsZero() {
-		next.StartedAt = time.Now().UTC()
+		next.StartedAt, next.Refusals = time.Now().UTC(), new(int)
 	}
 	var checker *ticketspec.BodyChecker
 	for _, t := range plan {

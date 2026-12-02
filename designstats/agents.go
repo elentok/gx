@@ -76,6 +76,7 @@ type toolCall struct {
 		Command  string `json:"command"`
 		FilePath string `json:"file_path"`
 		Skill    string `json:"skill"`
+		To       string `json:"to"`
 	}
 	id string
 }
@@ -93,11 +94,25 @@ type response struct {
 	id     string
 	cost   float64
 	tokens int
+	// context is the request's input, cache read and cache write.
+	context int
+}
+
+// sentMessage is a message that continues a subagent.
+type sentMessage struct {
+	at     time.Time
+	id, to string
 }
 
 // agent is one transcript: a main session or a subagent.
 type agent struct {
-	kind      agentKind
+	kind agentKind
+	// id and label name a subagent: what a message to it targets, and the
+	// description or task_name it was spawned with.
+	id, label string
+	// toolIDs holds the id of every tool call.
+	toolIDs   []string
+	sent      []sentMessage
 	lines     []activity // in time order, never empty
 	responses []response
 	calls     []toolCall
@@ -147,13 +162,14 @@ func readAgents(mains []string) ([]agent, error) {
 			return nil, err
 		}
 		for _, path := range append([]string{main}, subs...) {
-			kind := mainAgent
+			kind, id, label := mainAgent, "", ""
 			if path != main {
 				desc, err := description(strings.TrimSuffix(path, ".jsonl") + ".meta.json")
 				if err != nil {
 					return nil, err
 				}
-				kind = subagentKind(desc)
+				kind, label = subagentKind(desc), desc
+				id = strings.TrimPrefix(strings.TrimSuffix(filepath.Base(path), ".jsonl"), "agent-")
 			}
 			a, err := readAgent(path)
 			if err != nil {
@@ -162,7 +178,7 @@ func readAgents(mains []string) ([]agent, error) {
 			if len(a.lines) == 0 {
 				continue
 			}
-			a.kind = kind
+			a.kind, a.id, a.label = kind, id, label
 			agents = append(agents, a)
 		}
 	}
@@ -193,10 +209,11 @@ func readAgent(path string) (agent, error) {
 	for _, l := range all {
 		if l.Type == "assistant" {
 			a.responses = append(a.responses, response{
-				at:     l.Timestamp,
-				id:     l.MessageID(),
-				cost:   metrics.TurnCost(l.Usage),
-				tokens: l.Usage.Occupancy() + l.Usage.OutputTokens,
+				at:      l.Timestamp,
+				id:      l.MessageID(),
+				cost:    metrics.TurnCost(l.Usage),
+				tokens:  l.Usage.Occupancy() + l.Usage.OutputTokens,
+				context: l.Usage.Occupancy(),
 			})
 		}
 	}
@@ -242,6 +259,10 @@ func readAgent(path string) (agent, error) {
 				// An input of another shape has none of the fields read here.
 				_ = json.Unmarshal(b.Input, &call.input)
 				a.calls = append(a.calls, call)
+				a.toolIDs = append(a.toolIDs, b.ID)
+				if b.Name == "SendMessage" {
+					a.sent = append(a.sent, sentMessage{at: at, id: b.ID, to: call.input.To})
+				}
 				if b.Name == "AskUserQuestion" || b.Name == "ExitPlanMode" {
 					asks[b.ID] = true
 				}

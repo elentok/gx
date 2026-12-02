@@ -95,7 +95,7 @@ func (s *StatsStamper) write(project, epic string) error {
 	if err != nil {
 		s.log.Warn("design stats: no Codex home", "err", err)
 	}
-	measured, err := designstats.Measure(designstats.Homes{Claude: s.home, Conversations: s.conversationsDir, Codex: codexHome}, project, epic)
+	measured, err := designstats.Measure(designstats.Homes{Claude: s.home, Conversations: s.conversationsDir, Codex: codexHome}, project, epic, path)
 	if err != nil {
 		return err
 	}

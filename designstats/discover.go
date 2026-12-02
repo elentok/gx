@@ -11,6 +11,7 @@ import (
 
 	"github.com/elentok/gx/cmdrules"
 	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // Homes are the directories a Design's transcripts are found in.
@@ -26,8 +27,9 @@ type Homes struct {
 var cwdField = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
 
 // Measure finds the Claude and Codex transcripts of the Design map
-// project:mapName and measures them together.
-func Measure(homes Homes, project, mapName string) (Stats, error) {
+// project:mapName and measures them together. mapDir is the map's folder in the
+// ticket store, which holds its progress file, findings and claim check.
+func Measure(homes Homes, project, mapName, mapDir string) (Stats, error) {
 	design, err := newDesignRef(homes.Conversations, project, mapName)
 	if err != nil {
 		return Stats{}, err
@@ -44,7 +46,18 @@ func Measure(homes Homes, project, mapName string) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
-	return measureAgents(append(agents, codex...), project, mapName), nil
+	agents = append(agents, codex...)
+	out := measureAgents(agents, project, mapName)
+
+	progress, err := ticketspec.ReadProgress(filepath.Join(mapDir, ticketspec.DraftsDir, ticketspec.DraftManifestName))
+	if err != nil {
+		return Stats{}, err
+	}
+	marks := findMarks(agents, project, mapName)
+	out.Writers = writerStats(agents, marks, progress)
+	writerFaults(&out.Faults, progress)
+	out.Faults.SpecRedrafts = specRedrafts(agents, marks)
+	return out, mapFaults(&out.Faults, mapDir)
 }
 
 // designRef tells which sessions are a Design's main ones.

@@ -5,9 +5,7 @@ package ticketwriting
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/elentok/gx/server/sessions/chat"
@@ -42,13 +40,6 @@ type Input struct {
 	// StartedAt is when the drafts manifest was first written.
 	StartedAt time.Time
 }
-
-// writerLabelRe matches the description a Claude Agent call gives a writer, and
-// codexWriterRe the task_name of a Codex spawn, whose retry adds a suffix.
-var (
-	writerLabelRe = regexp.MustCompile(`^writer (\d+)\b`)
-	codexWriterRe = regexp.MustCompile(`^writer_(\d+)(?:_\d+)?$`)
-)
 
 // Build derives the writers, by number, their tickets, in publish order, and the
 // totals.
@@ -108,15 +99,8 @@ func Build(in Input) wiretw.TicketWriting {
 func newestRuns(runs []Run) map[int]Run {
 	newest := map[int]Run{}
 	for _, r := range runs {
-		m := writerLabelRe.FindStringSubmatch(r.Record.Label)
-		if m == nil {
-			m = codexWriterRe.FindStringSubmatch(r.Record.Label)
-		}
-		if m == nil {
-			continue
-		}
-		number, err := strconv.Atoi(m[1])
-		if err != nil {
+		number, ok := ticketspec.WriterNumber(r.Record.Label)
+		if !ok {
 			continue
 		}
 		if old, ok := newest[number]; !ok || r.Record.StartedAt.After(old.Record.StartedAt) {
@@ -132,7 +116,7 @@ func newestRuns(runs []Run) map[int]Run {
 // task_name.
 func subagentWriter(number int, run Run, spawned, handedIn bool) wiretw.TicketWriter {
 	w := wiretw.TicketWriter{Number: number, Name: fmt.Sprintf("writer %d", number)}
-	if codexWriterRe.MatchString(run.Record.Label) {
+	if ticketspec.IsCodexWriterName(run.Record.Label) {
 		w.Name = run.Record.Label
 	}
 	switch {

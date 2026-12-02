@@ -2,6 +2,7 @@ package designstats
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"io/fs"
@@ -67,6 +68,10 @@ func codexAgents(home string, design designRef) ([]agent, error) {
 			continue
 		}
 		a.kind = kind
+		if kind != mainAgent {
+			a.label = path.Base(r.meta.AgentPath)
+			a.id = a.label
+		}
 		agents = append(agents, a)
 	}
 	return agents, nil
@@ -167,7 +172,21 @@ func readCodexAgent(file string) (agent, error) {
 			at:     r.At,
 			cost:   metrics.CodexCost([]codexsession.Request{r}),
 			tokens: int(r.Input + r.Output),
+			// A Codex input already includes both cache counts.
+			context: int(r.Input),
 		})
+	}
+	for _, c := range t.ToolCalls {
+		a.toolIDs = append(a.toolIDs, c.ID)
+		switch c.Name {
+		case "send_message", "followup_task", "send_input":
+			var args struct {
+				Target string `json:"target"`
+			}
+			// A call of another shape names no target.
+			_ = json.Unmarshal([]byte(c.Arguments), &args)
+			a.sent = append(a.sent, sentMessage{at: c.At, id: c.ID, to: args.Target})
+		}
 	}
 	return a, nil
 }

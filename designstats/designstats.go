@@ -6,6 +6,8 @@ import (
 	"math"
 	"slices"
 	"time"
+
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Step is one step's measurements.
@@ -18,9 +20,12 @@ type Step struct {
 	Tokens int
 }
 
-// Stats holds each step's measurements, nil for a step that cannot be measured.
+// Stats holds each step's measurements, nil for a step that cannot be measured,
+// and the Design's writers and faults.
 type Stats struct {
 	Spec, ClaimCheck, Review, Writing *Step
+	Writers                           schema.DesignWriterStats
+	Faults                            schema.DesignFaults
 }
 
 type stepName int
@@ -72,7 +77,7 @@ func measureAgents(agents []agent, project, mapName string) Stats {
 			}
 			continue
 		}
-		if m.spec.IsZero() || a.kind != mainAgent && !(span{m.spec, m.end}).contains(a.start()) {
+		if !m.covers(a) {
 			continue
 		}
 		busy = append(busy, a.busy()...)
@@ -135,6 +140,12 @@ func firstSight(seen map[string]bool, id string) bool {
 	}
 	seen[id] = true
 	return true
+}
+
+// covers reports whether a is part of the Design: any main session, or a
+// subagent started within it.
+func (m marks) covers(a agent) bool {
+	return !m.spec.IsZero() && (a.kind == mainAgent || (span{m.spec, m.end}).contains(a.start()))
 }
 
 // within is s cut to w, empty when they do not overlap.

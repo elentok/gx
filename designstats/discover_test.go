@@ -36,7 +36,7 @@ func newHomes(t *testing.T) designstats.Homes {
 
 func measureDesign(t *testing.T, homes designstats.Homes) designstats.Stats {
 	t.Helper()
-	got, err := designstats.Measure(homes, "demo", "shiny")
+	got, err := designstats.Measure(homes, "demo", "shiny", t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}

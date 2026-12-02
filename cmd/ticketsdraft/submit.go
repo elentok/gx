@@ -68,6 +68,9 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	if err != nil {
 		return err
 	}
+	if row.State == ticketspec.ProgressRefused && progress.Refusals != nil {
+		*progress.Refusals++
+	}
 	if err := ticketspec.WriteProgress(manifest, progress); err != nil {
 		return err
 	}

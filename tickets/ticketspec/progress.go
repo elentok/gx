@@ -124,6 +124,9 @@ type Progress struct {
 	// later draft run rewrites the manifest, so no file time keeps it.
 	StartedAt time.Time        `json:"started_at,omitzero"`
 	Tickets   []TicketProgress `json:"tickets"`
+	// Refusals counts every refused `draft submit`. It is nil in a file started
+	// before it was counted, which a later submit must not turn into a count.
+	Refusals *int `json:"refusals,omitempty"`
 }
 
 // Ticket returns the row of slug, or nil.

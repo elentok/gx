@@ -15,6 +15,16 @@ type Timeline struct {
 	Lines    []Activity
 	Commands []Command
 	Requests []Request
+	// ToolCalls are the model's calls; Commands are what the shell ones ran.
+	ToolCalls []ToolCall
+}
+
+// ToolCall is one tool call of the model.
+type ToolCall struct {
+	ID, Name string
+	// Arguments is the call's JSON arguments, empty for a custom tool call.
+	Arguments string
+	At        time.Time
 }
 
 // Activity is one line the agent or the person wrote.
@@ -40,6 +50,7 @@ type timelineLine struct {
 		Type        string          `json:"type"`
 		Name        string          `json:"name"`
 		CallID      string          `json:"call_id"`
+		Arguments   string          `json:"arguments"`
 		StartedAtMS int64           `json:"started_at_ms"`
 		Item        json.RawMessage `json:"item"`
 	} `json:"payload"`
@@ -99,10 +110,11 @@ func ReadTimeline(path string) (Timeline, error) {
 		switch p.Type {
 		case "task_started":
 			afterWait = true
-		case "function_call":
+		case "function_call", "custom_tool_call":
 			if p.Name == "request_user_input" {
 				asks[p.CallID] = true
 			}
+			t.ToolCalls = append(t.ToolCalls, ToolCall{ID: p.CallID, Name: p.Name, Arguments: p.Arguments, At: line.Timestamp})
 		case "function_call_output":
 			afterWait = asks[p.CallID]
 		case "item_completed":
