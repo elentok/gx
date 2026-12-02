@@ -12,6 +12,7 @@ import (
 // opts is what the command line asked for, before the scenario is looked up.
 type opts struct {
 	gx, fakeClaude, fakeCodex, fakeGH, scenario string
+	fakeSecurity                                string
 	autoAdvance, commandListAge, stallThreshold string
 	mockDir, shape, now                         string
 	limitsReadInterval                          string
@@ -51,6 +52,7 @@ var flagDefs = []flagDef{
 	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
 	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},
 	{name: "--fakegh", arg: "<binary>", help: "use this fake gh instead of building one", value: func(o *opts) *string { return &o.fakeGH }},
+	{name: "--fakesecurity", arg: "<binary>", help: "use this fake security instead of building one", value: func(o *opts) *string { return &o.fakeSecurity }},
 }
 
 // usage is the --help text.

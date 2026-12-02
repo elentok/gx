@@ -223,6 +223,22 @@ func TestStart_WorktreeIsTheOwningWorkingDirectory(t *testing.T) {
 	}
 }
 
+func TestStart_FakeSecurityIsFirstOnPath(t *testing.T) {
+	t.Parallel()
+	r := start(t, "empty")
+	root := filepath.Dir(filepath.Dir(r.StateDir))
+	bin := filepath.Join(root, "bin")
+	env, _ := isolatedEnv(root, bin)
+	got, err := brief.LookPath(env, "security")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Only the path is checked: running a wrong one would reach the real keychain.
+	if want := filepath.Join(bin, "security"); got != want {
+		t.Errorf("security resolves to %q, want %q", got, want)
+	}
+}
+
 func TestShellEnv_ExportsWorktreeWhenSet(t *testing.T) {
 	got := output.Output{Worktree: "/w/wt-1"}.ShellEnv()
 	if want := "export GXF_WORKTREE='/w/wt-1'\n"; !strings.Contains(got, want) {

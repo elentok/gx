@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/vitefake"
 )
 
@@ -47,7 +48,7 @@ func installFakePnpm(f *fixture, dir, bin string, start vitefake.Control) error 
 	if err := os.MkdirAll(bin, 0o755); err != nil {
 		return err
 	}
-	if _, err := binary("", filepath.Join(bin, "pnpm"), "github.com/elentok/gx/testutil/vitefake/cmd/pnpm"); err != nil {
+	if _, err := fakebin.Build("", filepath.Join(bin, "pnpm"), "github.com/elentok/gx/testutil/vitefake/cmd/pnpm"); err != nil {
 		return err
 	}
 	f.devControl = filepath.Join(dir, "vitefake.json")

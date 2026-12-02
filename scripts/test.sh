@@ -60,7 +60,7 @@ mkdir "$fixture_bins"
 GOMAXPROCS=2 go build -tags gxfixture -o "$fixture_bins/" -p 4 \
 	. ./testutil/gxfixture \
 	./testutil/agentfake/cmd/fakeclaude ./testutil/agentfake/cmd/fakecodex \
-	./testutil/ghfake/cmd/gh
+	./testutil/ghfake/cmd/gh ./testutil/claudefake/cmd/security
 mv "$fixture_bins/fakeclaude" "$fixture_bins/claude"
 mv "$fixture_bins/fakecodex" "$fixture_bins/codex"
 

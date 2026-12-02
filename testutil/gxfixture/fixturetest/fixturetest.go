@@ -34,8 +34,8 @@ import (
 	"github.com/elentok/gx/testutil/gxfixture/output"
 )
 
-// The binaries Run prepares: gx, the fixture program, fakeclaude, fakecodex and the fake gh.
-var GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin string
+// The binaries Run prepares: gx, the fixture program, fakeclaude, fakecodex, the fake gh and the fake security.
+var GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin, FakeSecurityBin string
 
 // RunMatches reports whether a -run filter lets a test whose name contains
 // part run: true when there is no filter. A package's shared fixture starts
@@ -91,9 +91,10 @@ func prepareBinaries() (func(), error) {
 
 	GxBin, FixtureBin, FakeBin = filepath.Join(dir, "gx"), filepath.Join(dir, "gxfixture"), filepath.Join(dir, "claude")
 	FakeCodexBin, FakeGHBin = filepath.Join(dir, "codex"), filepath.Join(dir, "gh")
+	FakeSecurityBin = filepath.Join(dir, "security")
 	// The output names match the layout produced by scripts/test.sh.
 	if shared {
-		for _, path := range []string{GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin} {
+		for _, path := range []string{GxBin, FixtureBin, FakeBin, FakeCodexBin, FakeGHBin, FakeSecurityBin} {
 			info, err := os.Stat(path)
 			if err != nil {
 				return nil, fmt.Errorf("GX_TEST_FIXTURE_BIN_DIR: %w", err)
@@ -105,11 +106,12 @@ func prepareBinaries() (func(), error) {
 		return cleanup, nil
 	}
 	for out, pkg := range map[string]string{
-		FakeGHBin:    "github.com/elentok/gx/testutil/ghfake/cmd/gh",
-		GxBin:        "github.com/elentok/gx",
-		FixtureBin:   "github.com/elentok/gx/testutil/gxfixture",
-		FakeBin:      "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude",
-		FakeCodexBin: "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex",
+		FakeGHBin:       "github.com/elentok/gx/testutil/ghfake/cmd/gh",
+		FakeSecurityBin: "github.com/elentok/gx/testutil/claudefake/cmd/security",
+		GxBin:           "github.com/elentok/gx",
+		FixtureBin:      "github.com/elentok/gx/testutil/gxfixture",
+		FakeBin:         "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude",
+		FakeCodexBin:    "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex",
 	} {
 		if b, err := exec.Command("go", "build", "-tags", "gxfixture", "-o", out, pkg).CombinedOutput(); err != nil {
 			cleanup()
@@ -294,7 +296,8 @@ func explainStartErr(err error) error {
 }
 
 func launchProc(wait time.Duration, register func(func()), scenario string, env []string, flags ...string) (*Running, error) {
-	args := append([]string{"--gx", GxBin, "--fakeclaude", FakeBin, "--fakegh", FakeGHBin}, flags...)
+	args := append([]string{"--gx", GxBin, "--fakeclaude", FakeBin, "--fakegh", FakeGHBin,
+		"--fakesecurity", FakeSecurityBin}, flags...)
 	cmd := exec.Command(FixtureBin, append(args, scenario)...)
 	cmd.Env = append(os.Environ(), env...)
 	// Its own group, so Kill reaches the server and everything else the fixture

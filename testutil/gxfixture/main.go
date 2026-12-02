@@ -39,6 +39,8 @@
 // --fakecodex installs that executable as `codex` next to `claude`; without it codex is on PATH only
 // in a scenario that needs it.
 //
+// Every scenario has a fake `security` on PATH; --fakesecurity picks the binary.
+//
 // A binary left out is built with `go build -tags gxfixture` into the fixture's own temp dir, which
 // needs the module as the working directory. So `go run ./testutil/gxfixture <scenario>` is the
 // one-step build-and-start; nothing is shared with a sibling worktree's run.

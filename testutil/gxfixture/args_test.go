@@ -21,10 +21,10 @@ func TestParseArgs(t *testing.T) {
 		{name: "bool flags", args: []string{"--hide-codex", "--hold", "--env", "ready"}, want: opts{scenario: "ready", hideCodex: true, hold: true, shellEnv: true}},
 		{name: "value flags", args: []string{
 			"--auto-advance-delay", "1s", "--command-list-age", "2s", "--stall-threshold", "3s",
-			"--mock-dir", "/m", "--shape", "stale", "--gx", "/gx", "--fakeclaude", "/fc", "--fakecodex", "/fx", "mixed",
+			"--mock-dir", "/m", "--shape", "stale", "--gx", "/gx", "--fakeclaude", "/fc", "--fakecodex", "/fx", "--fakesecurity", "/fs", "mixed",
 		}, want: opts{
 			scenario: "mixed", autoAdvance: "1s", commandListAge: "2s", stallThreshold: "3s",
-			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx",
+			mockDir: "/m", shape: "stale", gx: "/gx", fakeClaude: "/fc", fakeCodex: "/fx", fakeSecurity: "/fs",
 		}},
 		{name: "repeated config", args: []string{"--config", "a.b=1", "edge", "--config", "c.d=true"}, want: opts{scenario: "edge", configs: []string{"a.b=1", "c.d=true"}}},
 		{name: "last positional wins", args: []string{"ready", "mixed"}, want: opts{scenario: "mixed"}},

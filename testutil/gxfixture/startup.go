@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +16,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/fakebin"
 	"github.com/elentok/gx/testutil/gxfixture/limitstimed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/perfdata"
@@ -37,19 +37,7 @@ func removeAll(dir string) {
 	}
 }
 
-// binary returns given when set, and otherwise builds pkg into out.
-func binary(given, out, pkg string) (string, error) {
-	if given != "" {
-		return filepath.Abs(given)
-	}
-	// The gxfixture tag adds the fake NoChat harness to the gx binary.
-	if b, err := exec.Command("go", "build", "-tags", "gxfixture", "-o", out, pkg).CombinedOutput(); err != nil {
-		return "", fmt.Errorf("go build %s: %w\n%s", pkg, err, b)
-	}
-	return out, nil
-}
-
-// installBinaries builds or resolves the gx, fakeclaude and (when wanted) fakecodex
+// installBinaries builds or resolves the gx, fakeclaude, fake security and (when wanted) fakecodex
 // binaries and lays out the fixture's PATH dir. It returns the resolved gx binary,
 // the bin dir and whether codex is installed.
 func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, codex bool, err error) {
@@ -60,18 +48,18 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 		}
 	}
 	if sc.LimitsTimed {
-		if o.fakeClaude, o.fakeCodex, err = limitstimed.BuildFakes(root, o.shape, binary); err != nil {
+		if o.fakeClaude, o.fakeCodex, err = limitstimed.BuildFakes(root, o.shape, fakebin.Build); err != nil {
 			return "", "", false, err
 		}
 	}
-	if gxBin, err = binary(o.gx, filepath.Join(root, "gx"), "github.com/elentok/gx"); err != nil {
+	if gxBin, err = fakebin.Build(o.gx, filepath.Join(root, "gx"), "github.com/elentok/gx"); err != nil {
 		return "", "", false, err
 	}
 	binDir = filepath.Join(root, "bin")
 	if err := os.MkdirAll(binDir, 0o755); err != nil {
 		return "", "", false, err
 	}
-	fakeBin, err := binary(o.fakeClaude, filepath.Join(binDir, "claude"), "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude")
+	fakeBin, err := fakebin.Build(o.fakeClaude, filepath.Join(binDir, "claude"), "github.com/elentok/gx/testutil/agentfake/cmd/fakeclaude")
 	if err != nil {
 		return "", "", false, err
 	}
@@ -84,7 +72,7 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 	// needs codex has it anyway; --hide-codex takes it off PATH once the scenario is seeded.
 	fakeCodexBin := o.fakeCodex
 	if fakeCodexBin != "" || sc.Codex {
-		if fakeCodexBin, err = binary(fakeCodexBin, filepath.Join(root, "codex"), "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex"); err != nil {
+		if fakeCodexBin, err = fakebin.Build(fakeCodexBin, filepath.Join(root, "codex"), "github.com/elentok/gx/testutil/agentfake/cmd/fakecodex"); err != nil {
 			return "", "", false, err
 		}
 		if err := os.Symlink(fakeCodexBin, filepath.Join(binDir, "codex")); err != nil {
@@ -93,13 +81,13 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 	}
 	// The bin dir is first on PATH, so this gh is the one the server and its agents run.
 	if sc.FakeGH != nil {
-		ghBin, err := binary(o.fakeGH, filepath.Join(root, "ghbin"), "github.com/elentok/gx/testutil/ghfake/cmd/gh")
-		if err != nil {
+		if err := fakebin.Install(binDir, "gh", o.fakeGH, filepath.Join(root, "ghbin"), "github.com/elentok/gx/testutil/ghfake/cmd/gh"); err != nil {
 			return "", "", false, err
 		}
-		if err := os.Symlink(ghBin, filepath.Join(binDir, "gh")); err != nil {
-			return "", "", false, err
-		}
+	}
+	// In every scenario, so that no fixture reaches the real keychain.
+	if err := fakebin.Install(binDir, "security", o.fakeSecurity, filepath.Join(root, "securitybin"), "github.com/elentok/gx/testutil/claudefake/cmd/security"); err != nil {
+		return "", "", false, err
 	}
 	// Agent hooks run a bare `gx`; it must be the build under test, not the host's.
 	if err := os.Symlink(gxBin, filepath.Join(binDir, "gx")); err != nil {

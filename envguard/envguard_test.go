@@ -74,7 +74,7 @@ var allowed = map[site]entry{
 	{"testutil/agentfake/tuiclaude/tui_options.go", ruleHomeDir}:         {1, reasonChild},
 	{"nativerunner/holder/testbinary.go", ruleChildEnv}:                  {1, reasonChild},
 	{"testutil/agentfake/worker.go", ruleChildEnv}:                       {3, reasonChild},
-	{"testutil/gxfixture/startup.go", ruleChildEnv}:                      {1, reasonStartup},
+	{"testutil/gxfixture/fakebin/fakebin.go", ruleChildEnv}:              {1, reasonStartup},
 	{"testutil/gxfixture/serve.go", ruleChildEnv}:                        {1, reasonStartup},
 	{"testutil/gxfixture/env.go", ruleEnvRead}:                           {1, reasonStartup},
 	{"testutil/gxfixture/env.go", ruleHomeDir}:                           {1, reasonStartup},
