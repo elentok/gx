@@ -157,8 +157,9 @@ import (
 // changes and Sort half runs as its own flow.
 //
 // Judge journey flow (+1, "closes"): server round trips, SSE, the fake judge and restarts that vitest and Go tests
-// cannot see together. Its "ready, Backlog and restart" half is a follow-up ticket and adds one more.
-const maxFlows = 190
+// cannot see together. Its "ready, Backlog and restart" half (+1) needs the same: the fake judge's ready
+// and Backlog results across three projects, and a server restart with a hooked judge.
+const maxFlows = 191
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

@@ -1,6 +1,7 @@
 import { expect, test } from "./fixture"
 import type { Fixture } from "./fixture"
 import type { Page } from "@playwright/test"
+import { writeFile } from "node:fs/promises"
 
 // Server round trips, SSE, the fake judge and restarts, which vitest and Go tests cannot see together.
 // The Problem's first line is the title, and the directive line makes the fake judge pick the result.
@@ -30,8 +31,13 @@ const judges = async (fixture: Fixture) =>
   ).one_offs.map((o) => o.title)
 
 const openFollowUps = async (page: Page) => {
-  await page.getByRole("button", { name: "Follow-ups", exact: true }).click()
-  await expect(page.getByRole("heading", { name: "Follow-ups", level: 1 })).toBeVisible()
+  // The first click can land while the page still loads, so the click and the heading retry together.
+  await expect(async () => {
+    await page.getByRole("button", { name: "Follow-ups", exact: true }).click({ timeout: 2_000 })
+    await expect(page.getByRole("heading", { name: "Follow-ups", level: 1 })).toBeVisible({
+      timeout: 2_000,
+    })
+  }).toPass({ timeout: 15_000 })
 }
 
 const results = (page: Page) => page.getByRole("region", { name: "Results" })
@@ -44,6 +50,118 @@ const openResult = async (page: Page, tag: string) => {
     .click()
   await expect(detail(page)).toContainText(`${tag} export misbehaves`, { ignoreCase: true })
 }
+
+/** The ticket address in the result's "Open ticket" links, in link order. */
+const openedTickets = async (page: Page, pattern: RegExp) => {
+  const links = detail(page).getByRole("link", { name: /^Open ticket / })
+  await expect(links.first()).toBeVisible()
+  const hrefs = await links.evaluateAll((els) => els.map((e) => e.getAttribute("href") ?? ""))
+  return hrefs.map((h) => pattern.exec(decodeURIComponent(h))?.[0] ?? h)
+}
+
+test("234. Judge journey: ready, Backlog and restart", async ({ page, start }) => {
+  const fixture = await start("judge", {
+    shape: "run",
+    config: { "execution-queue.max-judges": "8" },
+    reloads: 1,
+  })
+  await openFollowUps(page)
+  const readyAddr = /demo:ready-follow-ups\/\d+/
+
+  // Ready: one ticket that passes validation, with the judged commit in its Follow-ups section.
+  const golf = await file(fixture, "demo", "golf", "ready estimate=6000")
+  await openResult(page, "golf")
+  await expect(detail(page)).toContainText("decided by agent")
+  const [ticket] = await openedTickets(page, readyAddr)
+  expect(ticket).toMatch(readyAddr)
+  const shown = await fixture.cli("tickets", "show", ticket)
+  for (const h of [
+    "## What to build",
+    "## Test seams",
+    "## Where to look",
+    "## Acceptance criteria",
+  ])
+    expect(shown).toContain(h)
+  expect(shown).toMatch(/Judged commit: [0-9a-f]{7,}/)
+  await fixture.cli("tickets", "validate", ticket)
+  expect(await fixture.cli("tickets", "show", golf)).toMatch(/Judged commit: [0-9a-f]{7,}/)
+
+  // Large: two parts under the size limit, chained.
+  await file(fixture, "demo", "hotel", "ready estimate=70000 parts=2")
+  await openResult(page, "hotel")
+  // The result links the first part. The second has the next number and is blocked by it.
+  const [first] = await openedTickets(page, readyAddr)
+  const second = first.replace(/\d+$/, (n) => String(Number(n) + 1).padStart(n.length, "0"))
+  const part2 = await fixture.cli("tickets", "show", second)
+  expect(part2).toContain("(part 2)")
+  expect(part2).toMatch(new RegExp(`blocked_by:.*${/\d+$/.exec(first)![0]}`))
+
+  // Design: a backlog result puts the ticket in "In a backlog".
+  await file(fixture, "demo", "india", "backlog grilling")
+  await openResult(page, "india")
+  await expect(detail(page)).toContainText("In a backlog")
+  expect(await fixture.cli("tickets", "show", "demo:ideas/02")).toContain("grilling")
+
+  // Two design results in one project give one default Backlog.
+  await file(fixture, "side", "juliet", "backlog research")
+  await file(fixture, "side", "kilo", "backlog grilling")
+  const sideBacklogs = async () => {
+    const all = JSON.parse(await fixture.cli("server", "backlog", "--json")) as {
+      projects: Array<{
+        project: string
+        epics: Array<{ address: string; name: string; open: number }>
+      }>
+    }
+    return all.projects.filter((p) => p.project === "side").flatMap((p) => p.epics)
+  }
+  await expect
+    .poll(sideBacklogs, { timeout: 30_000 })
+    .toEqual([{ address: "side:backlog", name: "backlog", open: 2 }])
+
+  // A plain folder has no commit to judge.
+  await file(fixture, "notes", "lima", "ready")
+  const limaTicket = () =>
+    fixture.cli("tickets", "show", "notes:ready-follow-ups/02").catch(() => "")
+  await expect.poll(limaTicket, { timeout: 30_000 }).toContain("## What to build")
+  expect(await limaTicket()).not.toContain("Judged commit")
+
+  // Restart: the judge list survives, and a held judge is not duplicated.
+  await fixture.serverCtl("kill")
+  const mike = await file(fixture, "demo", "mike", "close fixed")
+  await fixture.serverCtl("start")
+  const up = () =>
+    fixture
+      .cli("server", "status", "--json")
+      .then((s) => JSON.parse(s).running)
+      .catch(() => false)
+  await expect.poll(up, { timeout: 30_000 }).toBe(true)
+  await expect
+    .poll(
+      async () => (await judges(fixture).catch(() => [])).filter((t) => t.includes("Mike")).length,
+      {
+        timeout: 30_000,
+      },
+    )
+    .toBe(1)
+  // Follow-up numbers are sequential, so the next one is known before it is filed.
+  const next = Number(/\d+$/.exec(mike)![0]) + 1
+  await writeFile(fixture.judgeHook, `demo:follow-ups/${next} hold\n`)
+  const november = await file(fixture, "demo", "november", "close fixed")
+  expect(november).toBe(`demo:follow-ups/${next}`)
+  await expect
+    .poll(async () => (await judges(fixture)).filter((t) => t.includes("November")).length)
+    .toBe(1)
+  await fixture.serverCtl("kill")
+  await fixture.serverCtl("start")
+  await expect.poll(up, { timeout: 30_000 }).toBe(true)
+  await expect
+    .poll(async () => (await judges(fixture)).filter((t) => t.includes("November")).length)
+    .toBe(1)
+  await fixture.release()
+  await page.reload()
+  await openResult(page, "november")
+  await expect(detail(page)).toContainText("Closed as fixed")
+})
 
 test("234. Judge journey: closes", async ({ page, start }) => {
   const fixture = await start("judge", {

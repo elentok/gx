@@ -522,7 +522,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     starts with the kept ticket;
   - the "Seen again in" line is on the older follow-up, the unbuilt ticket and the Backlog ticket, and
     `gx tickets show demo:follow-ups-archived/<NN>` holds the close reason.
-- **234. Judge journey: ready, Backlog and restart:** not written yet, see the follow-up ticket.
+- **234. Judge journey: ready, Backlog and restart**
+  - scenario `judge`, shape `run`, judge limit 8, one reload at the end. `ready estimate=6000` links "Open ticket
+    demo:ready-follow-ups/NN", says "decided by agent", the ticket has the four sections and validates, and the
+    follow-up holds "Judged commit";
+  - `ready estimate=70000 parts=2` gives two chained tickets, the second blocked by the first;
+  - `backlog grilling` shows "In a backlog" and `demo:ideas/NN`; two design results in `side` give one
+    `side:backlog` with 2 open; a ready result in plain folder `notes` has no "Judged commit";
+  - a follow-up filed while the server is killed gets its judge after the restart; a judge hooked with `hold`
+    stays one judge across a restart, and `release` lets it close the follow-up.
 
 ### `initiatives.e2e.ts`
 
