@@ -12,6 +12,8 @@ import (
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/testutil"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/transcript"
 )
@@ -66,6 +68,27 @@ func EndTurnWith(t *testing.T, h *servertest.Harness, p *servertest.Turn, lines 
 	}
 	servertest.AppendLines(t, files[0], lines...)
 	return files[0]
+}
+
+// EndCodexTurnWith ends the one Codex agent's open turn, with line in the file a
+// Claude transcript of the same conversation would be. Without that file the
+// absence of a report would prove nothing: there would be nothing to read.
+func EndCodexTurnWith(t *testing.T, h *servertest.Harness, cwd, line string) {
+	t.Helper()
+	glob := filepath.Join(h.Env("HOME"), ".codex", "sessions", "*", "*", "*", "rollout-*.jsonl")
+	// The fake drops a finish that arrives before its turn started.
+	WaitFileHas(t, glob, "task_started")
+	rollouts, err := filepath.Glob(glob)
+	if err != nil || len(rollouts) != 1 {
+		t.Fatalf("rollouts = %v, %v; want one", rollouts, err)
+	}
+	const prefix = "rollout-2006-01-02T15-04-05-"
+	conv := strings.TrimSuffix(filepath.Base(rollouts[0])[len(prefix):], ".jsonl")
+	path := transcript.PathIn(h.Env("HOME"), cwd, conv)
+	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), line+"\n")
+	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // CommitAndEndWith is a turn that commits, reports finished and ends with line.

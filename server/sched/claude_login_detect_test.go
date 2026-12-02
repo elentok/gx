@@ -67,27 +67,6 @@ func assertNothingReported(t *testing.T, h *servertest.Harness, fake *claudefake
 	}
 }
 
-// endCodexTurnWith ends the one Codex agent's open turn, with line in the file a
-// Claude transcript of the same conversation would be. Without that file the
-// absence of a report would prove nothing: there would be nothing to read.
-func endCodexTurnWith(t *testing.T, h *servertest.Harness, cwd, line string) {
-	t.Helper()
-	glob := filepath.Join(h.Env("HOME"), ".codex", "sessions", "*", "*", "*", "rollout-*.jsonl")
-	// The fake drops a finish that arrives before its turn started.
-	rigs.WaitFileHas(t, glob, "task_started")
-	rollouts, err := filepath.Glob(glob)
-	if err != nil || len(rollouts) != 1 {
-		t.Fatalf("rollouts = %v, %v; want one", rollouts, err)
-	}
-	const prefix = "rollout-2006-01-02T15-04-05-"
-	conv := strings.TrimSuffix(filepath.Base(rollouts[0])[len(prefix):], ".jsonl")
-	path := transcript.PathIn(h.Env("HOME"), cwd, conv)
-	testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), line+"\n")
-	if err := agentfake.SendProgramControl(conv, agentfake.Control{Action: agentfake.ActionFinish}); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func TestClaudeLoginQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
@@ -230,7 +209,7 @@ func TestClaudeLoginCodexAgentReportsNothing(t *testing.T) {
 	}
 	select {
 	case cwd := <-turned:
-		endCodexTurnWith(t, f.H, cwd, rigs.APIError401)
+		rigs.EndCodexTurnWith(t, f.H, cwd, rigs.APIError401)
 	case <-ctx.Done():
 		t.Fatal("the ticket never took its turn")
 	}
