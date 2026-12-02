@@ -65,6 +65,8 @@ const (
 	defaultTestTimeout          = 3 * time.Minute
 )
 
+var defaultRetryDelays = []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute}
+
 // Options tune the module; a zero field means the spec value.
 type Options struct {
 	// Off runs no check and loads no saved state.
@@ -81,6 +83,9 @@ type Options struct {
 	TestInterval  time.Duration
 	// TestTimeout is the real time one test request may run.
 	TestTimeout time.Duration
+	// RetryDelays are the Login hold's waits before each "continue" to an agent
+	// that still fails while the login works, on the login clock.
+	RetryDelays []time.Duration
 	// ClockFile moves the login clock ahead by the duration written in it. A
 	// test seam.
 	ClockFile string
@@ -110,6 +115,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.TestTimeout == 0 {
 		o.TestTimeout = defaultTestTimeout
+	}
+	if o.RetryDelays == nil {
+		o.RetryDelays = defaultRetryDelays
 	}
 	if o.Location == nil {
 		o.Location = time.Local
@@ -256,6 +264,12 @@ func (l *Login) save() {
 
 // Clock is the login clock.
 func (l *Login) Clock() *Clock { return l.clock }
+
+// After is Clock().After.
+func (l *Login) After(d time.Duration) (<-chan struct{}, func()) { return l.clock.After(d) }
+
+// RetryDelays are Options.RetryDelays.
+func (l *Login) RetryDelays() []time.Duration { return l.opts.RetryDelays }
 
 // Status is the current state.
 func (l *Login) Status() Status {

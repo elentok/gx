@@ -1,0 +1,226 @@
+package loginwait
+
+import (
+	"errors"
+	"fmt"
+	"testing"
+	"time"
+
+	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/supervise"
+)
+
+// retryRig is a heldRig that runs the Login hold alone and keeps the login
+// state the test last set, so each step changes only its own counter.
+type retryRig struct {
+	*heldRig
+	snap  claudeauth.Snapshot
+	lines int
+}
+
+func newRetryRig(t *testing.T, snap claudeauth.Snapshot) *retryRig {
+	t.Helper()
+	r := &retryRig{heldRig: newHeldRig(t, ""), snap: snap}
+	r.login.set(snap)
+	p := supervise.LaunchParams{
+		Label: "iter-01", Agent: agent.AgentClaude, Session: agentrunner.Session{Label: "iter-01", ID: "pane-1"},
+		OnLoginHold: func(h *claudeauth.LoginHold) { r.holds <- h },
+	}
+	r.run = func() error {
+		_, err := supervise.HoldClaudeLogin(r.d, p, "sess-1", []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle})
+		return err
+	}
+	return r
+}
+
+func (r *retryRig) set(t *testing.T, change func(*claudeauth.Snapshot)) {
+	t.Helper()
+	change(&r.snap)
+	r.setAndLookAt(t, r.snap)
+}
+
+// succeed is a successful test request while the login works.
+func (r *retryRig) succeed(t *testing.T) {
+	t.Helper()
+	r.snap.Successes++
+	r.login.set(r.snap)
+}
+
+func (r *retryRig) delay(t *testing.T, want time.Duration) fakeDelay {
+	t.Helper()
+	got := receive(t, r.login.delays, "delay")
+	if got.d != want {
+		t.Fatalf("delay = %v, want %v", got.d, want)
+	}
+	return got
+}
+
+// nextTurnFails makes the turn the next "continue" starts end on a new error.
+func (r *retryRig) nextTurnFails() {
+	r.lines++
+	r.runner.SetTurnError("iter-01", claudeauth.NewAgentError("t.jsonl", fmt.Sprint("retry-", r.lines), "authentication_failed", "", 401, time.Time{}))
+}
+
+// failedTry lets a successful test start the delay, ends it and waits for the
+// hold that the failed turn brings.
+func (r *retryRig) failedTry(t *testing.T, want time.Duration) {
+	t.Helper()
+	r.succeed(t)
+	d := r.delay(t, want)
+	r.nextTurnFails()
+	close(d.due)
+	r.waitHeld(t)
+}
+
+// release ends a blocking state, which sends "continue" at once.
+func (r *retryRig) release(t *testing.T) {
+	t.Helper()
+	r.nextTurnFails()
+	r.snap.State, r.snap.Blocking = claudeauth.StateLoggedIn, false
+	r.snap.Releases++
+	r.login.set(r.snap)
+	r.waitHeld(t)
+}
+
+func continues(n int) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = "continue"
+	}
+	return out
+}
+
+func TestClaudeLoginHoldGivesUpAfterThreeDelayedTries(t *testing.T) {
+	t.Parallel()
+	r := newRetryRig(t, claudeauth.Snapshot{State: claudeauth.StateLoggedOut, Blocking: true})
+	r.start()
+	r.waitHeld(t)
+	r.release(t)
+
+	r.set(t, func(*claudeauth.Snapshot) {})
+	if len(r.login.delays) != 0 {
+		t.Fatal("a delay started before a successful test")
+	}
+	r.succeed(t)
+	first := r.delay(t, time.Minute)
+	r.set(t, func(*claudeauth.Snapshot) {})
+	r.assertPrompts(t, continues(1)...)
+	r.nextTurnFails()
+	close(first.due)
+	r.waitHeld(t)
+
+	r.failedTry(t, 2*time.Minute)
+	r.failedTry(t, 4*time.Minute)
+	r.set(t, func(*claudeauth.Snapshot) {})
+	select {
+	case err := <-r.result:
+		t.Fatalf("the hold ended before a successful test: %v", err)
+	default:
+	}
+	// A success that also releases must not send one more "continue".
+	r.snap.Releases++
+	r.succeed(t)
+
+	err := receive(t, r.result, "end of the hold")
+	var retries *supervise.LoginRetriesError
+	if !errors.As(err, &retries) {
+		t.Fatalf("err = %v, want a LoginRetriesError", err)
+	}
+	want := "Claude login error: the agent still fails after 3 tries. Retry to start it again. Error: authentication_failed (status 401)."
+	if err.Error() != want {
+		t.Errorf("reason = %q, want %q", err.Error(), want)
+	}
+	r.assertPrompts(t, continues(4)...)
+}
+
+func TestClaudeLoginRetriesReasonNamesCodeAndStatusWhenSet(t *testing.T) {
+	t.Parallel()
+	const prefix = "Claude login error: the agent still fails after 3 tries. Retry to start it again. Error: "
+	for _, tc := range []struct {
+		code   string
+		status int
+		want   string
+	}{
+		{"", 401, "authentication_failed (status 401)."},
+		{"token_expired", 403, "token_expired (status 403)."},
+		{"", 0, "authentication_failed."},
+	} {
+		e := claudeauth.NewAgentError("t.jsonl", "line", "authentication_failed", tc.code, tc.status, time.Time{})
+		if got := (&supervise.LoginRetriesError{Agent: e}).Error(); got != prefix+tc.want {
+			t.Errorf("reason = %q, want %q", got, prefix+tc.want)
+		}
+	}
+}
+
+func TestClaudeLoginRetryCountResetsAfterACleanTurn(t *testing.T) {
+	t.Parallel()
+	r := newRetryRig(t, claudeauth.Snapshot{State: claudeauth.StateLoggedIn})
+	r.start()
+	r.waitHeld(t)
+	r.failedTry(t, time.Minute)
+	r.succeed(t)
+	// No new error line: the turn this "continue" starts is clean.
+	close(r.delay(t, 2*time.Minute).due)
+	if h := receive(t, r.holds, "end of the hold"); h != nil {
+		t.Fatalf("hold = %+v, want it ended", h)
+	}
+	if err := receive(t, r.result, "end of the first hold"); err != nil {
+		t.Fatal(err)
+	}
+
+	r.nextTurnFails()
+	r.start()
+	r.waitHeld(t)
+	r.succeed(t)
+	r.delay(t, time.Minute)
+	close(r.login.done)
+	receive(t, r.result, "end of the second hold")
+}
+
+func TestClaudeLoginRetryCountResetsOnABlockingState(t *testing.T) {
+	t.Parallel()
+	r := newRetryRig(t, claudeauth.Snapshot{State: claudeauth.StateLoggedIn})
+	r.start()
+	r.waitHeld(t)
+	r.failedTry(t, time.Minute)
+	r.succeed(t)
+	second := r.delay(t, 2*time.Minute)
+
+	r.set(t, func(s *claudeauth.Snapshot) {
+		s.State, s.Blocking = claudeauth.StateLoggedOut, true
+		s.Blocks++
+	})
+	receive(t, second.dropped, "dropped delay")
+	r.assertPrompts(t, continues(1)...)
+	r.release(t)
+	r.assertPrompts(t, continues(2)...)
+
+	r.succeed(t)
+	r.delay(t, time.Minute)
+	close(r.login.done)
+	receive(t, r.result, "end of the hold")
+}
+
+func TestClaudeLoginRetryStaysHeldWhileUnclear(t *testing.T) {
+	t.Parallel()
+	r := newRetryRig(t, claudeauth.Snapshot{State: claudeauth.StateLoggedIn})
+	r.start()
+	r.waitHeld(t)
+	r.succeed(t)
+	first := r.delay(t, time.Minute)
+	r.set(t, func(s *claudeauth.Snapshot) { s.State = claudeauth.StateUnclear })
+	close(first.due)
+	r.set(t, func(*claudeauth.Snapshot) {})
+	r.assertPrompts(t)
+
+	// The success that ends the unclear state sends "continue" at once.
+	r.snap.Successes++
+	r.release(t)
+	r.assertPrompts(t, continues(1)...)
+	r.succeed(t)
+	r.delay(t, time.Minute)
+	close(r.login.done)
+	receive(t, r.result, "end of the hold")
+}

@@ -135,7 +135,9 @@ func TestClaudeLoginSnapshotAndEvents(t *testing.T) {
 	if b.Warning.DaysLeft != 6 || b.Warning.ShownDate != shown {
 		t.Errorf("warning = %+v, want 6 days left until %s", b.Warning, shown)
 	}
-	setClock("432h")
+	// Past the whole warning day at any time of day: half a day past it can
+	// still be that day.
+	setClock("456h")
 	next("the passed phase", phase(loginwire.ClaudeWarningPhasePassed))
 
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })

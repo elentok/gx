@@ -28,12 +28,36 @@ func AgentReported(ticketPath string) (bool, error) {
 	return false, nil
 }
 
+// LoginRetriesError ends a Login hold whose agent still fails after every
+// delayed "continue" while the login works.
+type LoginRetriesError struct {
+	// Agent is the login error that ended the last try.
+	Agent claudeauth.AgentError
+}
+
+// Error is gx's own pause text: Claude's message names a terminal command.
+func (e *LoginRetriesError) Error() string {
+	detail := cmp.Or(e.Agent.Code, e.Agent.Name)
+	if e.Agent.Status != 0 {
+		detail += fmt.Sprintf(" (status %d)", e.Agent.Status)
+	}
+	return "Claude login error: the agent still fails after 3 tries. Retry to start it again. Error: " + detail + "."
+}
+
 // loginTurn is the login error that ended the latest turn, as one report of it saw it.
 type loginTurn struct {
 	err claudeauth.AgentError
-	// releases is read before the report, so a release the report itself brings
-	// about is not missed.
-	releases uint64
+	// seen is read before the report, so what the report itself brings about is
+	// not missed.
+	seen claudeauth.Snapshot
+}
+
+// loginRetries counts the delayed "continue" tries of one Login hold.
+type loginRetries struct {
+	tries int
+	// blocks is the last count seen: a block declared at any time since,
+	// during a turn too, starts the tries again.
+	blocks uint64
 }
 
 // reportFreshLoginError reports the turn's login error. fresh is false for a
@@ -46,14 +70,15 @@ func reportFreshLoginError(d deps.Deps, p LaunchParams, sessionID string) (turn 
 	if !ok {
 		return loginTurn{}, false
 	}
-	releases := d.ClaudeLogin.Snapshot().Releases
-	return loginTurn{err: e, releases: releases}, d.ClaudeLogin.ReportAgentError(e)
+	seen := d.ClaudeLogin.Snapshot()
+	return loginTurn{err: e, seen: seen}, d.ClaudeLogin.ReportAgentError(e)
 }
 
 // HoldClaudeLogin keeps an agent whose turn ended on a new login error in
 // place until the login works, then sends it "continue". It holds again for
-// each new error line and has no time limit. held is false when there was
-// nothing to hold for, and the caller's finish checks then run.
+// each new error line and has no time limit. An agent that keeps failing while
+// the login works ends it with a LoginRetriesError. held is false when there
+// was nothing to hold for, and the caller's finish checks then run.
 func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State) (held bool, err error) {
 	turn, fresh := reportFreshLoginError(d, p, sessionID)
 	if !fresh {
@@ -66,6 +91,7 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		}
 	}
 	since := d.Now()
+	retries := loginRetries{blocks: turn.seen.Blocks}
 	for fresh {
 		hold := &claudeauth.LoginHold{Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: since}
 		if p.OnLoginHold != nil {
@@ -76,7 +102,7 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		if err := p.LogAgentEvent(string(events.LoginHeld), sessionID, reason); err != nil {
 			return true, err
 		}
-		if err := waitLoginRelease(d, p, turn.releases); err != nil {
+		if err := waitLoginRetry(d, p, turn, &retries); err != nil {
 			return true, err
 		}
 		if err := PromptIdle(d, p, "continue"); err != nil {
@@ -96,16 +122,43 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 	return true, p.LogLifecycleEvent(string(events.Resumed), sessionID)
 }
 
-// waitLoginRelease waits for a release past releases with a state that is not
-// blocking. A session that is gone or died ends the wait with its error.
-func waitLoginRelease(d deps.Deps, p LaunchParams, releases uint64) error {
+// waitLoginRetry waits until the held agent is due a "continue": at once on a
+// release since its turn, else a retry delay after a successful test request.
+// A session that is gone or died ends the wait with its error.
+func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries) error {
+	delays := d.ClaudeLogin.RetryDelays()
+	var due <-chan struct{}
+	drop := func() {}
+	defer func() { drop() }()
+	waiting, elapsed := false, false
 	for {
 		// Taken before the read, so no change falls between the two.
 		changed := d.ClaudeLogin.Changed()
-		if s := d.ClaudeLogin.Snapshot(); s.Releases > releases && !s.Blocking {
+		s := d.ClaudeLogin.Snapshot()
+		if s.Blocks > r.blocks {
+			r.tries, r.blocks = 0, s.Blocks
+			drop()
+			due, waiting, elapsed = nil, false, false
+		}
+		succeeded := s.Successes > turn.seen.Successes
+		switch {
+		case s.Blocking:
+		// Before the release: an unclear state that a success ends releases too,
+		// and would otherwise repeat without end.
+		case succeeded && r.tries >= len(delays):
+			return &LoginRetriesError{Agent: turn.err}
+		case s.Releases > turn.seen.Releases:
 			return nil
+		case elapsed && s.State != claudeauth.StateUnclear:
+			r.tries++
+			return nil
+		case succeeded && !waiting:
+			due, drop = d.ClaudeLogin.After(delays[r.tries])
+			waiting = true
 		}
 		select {
+		case <-due:
+			due, elapsed = nil, true
 		case <-changed:
 		case <-d.ClaudeLogin.Done():
 			return ErrServerStopping

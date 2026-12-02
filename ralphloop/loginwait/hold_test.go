@@ -26,6 +26,25 @@ type fakeLogin struct {
 	seen          map[string]bool
 	// waits gets one value per Changed call: the hold has looked at the state.
 	waits chan struct{}
+	// delays gets each wait the hold starts on the login clock.
+	delays chan fakeDelay
+}
+
+// fakeDelay is one wait on the manual login clock: closing due ends it, and
+// dropped is closed when the hold gives it up.
+type fakeDelay struct {
+	d            time.Duration
+	due, dropped chan struct{}
+}
+
+func (f *fakeLogin) After(d time.Duration) (<-chan struct{}, func()) {
+	delay := fakeDelay{d: d, due: make(chan struct{}), dropped: make(chan struct{})}
+	f.delays <- delay
+	return delay.due, sync.OnceFunc(func() { close(delay.dropped) })
+}
+
+func (f *fakeLogin) RetryDelays() []time.Duration {
+	return []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute}
 }
 
 func (f *fakeLogin) ReportAgentError(e claudeauth.AgentError) bool {
@@ -79,7 +98,7 @@ func newHeldRig(t *testing.T, front string) *heldRig {
 	login := &fakeLogin{
 		snap:    claudeauth.Snapshot{State: claudeauth.StateLoggedOut, Blocking: true},
 		changed: make(chan struct{}), done: make(chan struct{}),
-		seen: map[string]bool{}, waits: make(chan struct{}, 1),
+		seen: map[string]bool{}, waits: make(chan struct{}, 1), delays: make(chan fakeDelay, 8),
 	}
 	d.ClaudeLogin, d.GuardPoll, d.Now = login, time.Millisecond, time.Now
 	r.SetTurnError("iter-01", authFailed(401))

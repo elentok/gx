@@ -1,6 +1,8 @@
 package deps
 
 import (
+	"time"
+
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/transcript"
 )
@@ -15,6 +17,12 @@ type LoginReporter interface {
 	Changed() <-chan struct{}
 	// Done is closed when the login stops, as the server does.
 	Done() <-chan struct{}
+	// After is closed once d has passed on the login clock; the func drops the
+	// wait.
+	After(d time.Duration) (<-chan struct{}, func())
+	// RetryDelays are the waits before each "continue" sent to an agent that
+	// still fails while the login works.
+	RetryDelays() []time.Duration
 }
 
 // readTurnError is DefaultDeps' ReadTurnError under home.

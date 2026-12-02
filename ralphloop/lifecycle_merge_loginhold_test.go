@@ -40,6 +40,10 @@ func (l loggedOutLogin) Snapshot() claudeauth.Snapshot {
 func (l loggedOutLogin) Changed() <-chan struct{} { return l.released }
 func (l loggedOutLogin) Done() <-chan struct{}    { return l.stopped }
 
+// No test request succeeds here, so no retry delay starts.
+func (l loggedOutLogin) After(time.Duration) (<-chan struct{}, func()) { return nil, func() {} }
+func (l loggedOutLogin) RetryDelays() []time.Duration                  { return nil }
+
 func TestMergeBuilt_LoginHoldOfTheLockHolderDoesNotUseUpTheDeferCap(t *testing.T) {
 	t.Parallel()
 	const holdWait = 10 * time.Second
