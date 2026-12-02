@@ -318,17 +318,14 @@ func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, er
 	}, nil
 }
 
-// WriteMergedMetrics reads sessionID's own transcript — the same
-// readAgentSessionStats call `gx ralph-loop report` uses, just invoked at
-// merge-time instead of report-time — and, if its stats are available, writes
-// its peak context occupancy and wall-clock duration into ticketPath's
-// actual_context_window/elapsed_time frontmatter fields, also returning the
-// same two values (ok=true) so mergeCherryPick can stamp them onto the merged
-// commit's trailers too, matching what's in the frontmatter. A no-op
-// (ok=false, not an error) when sessionID is empty or the transcript can't be
-// read yet: a repair/reattached merging (see reconcile.go) has no fresh
-// session of its own to read, and these metrics are a merging-time
-// convenience, not a precondition for the cherry-pick itself to succeed.
+// WriteMergedMetrics stamps ticketPath's metrics at merge time and returns
+// them, so the merged commit's trailers match the frontmatter. The figures are
+// a convenience, not a precondition of the merge, so an unreadable transcript
+// is never an error.
+//
+// actual_context_window and prefix_tokens come from the largest session (see
+// largestRun) of the ticket's session_ids plus sessionID. elapsed_time comes
+// from sessionID alone, and ok reports whether its transcript was readable.
 //
 // Tokens and cost are stamped over every session in the ticket's session_ids
 // plus sessionID, independent of whether sessionID's own transcript was
@@ -349,19 +346,26 @@ func WriteMergedMetrics(homes SessionHomes, agentKind agent.AgentKind, cwd, sess
 		return MergedMetrics{}, false, err
 	}
 	sum, totalsErr := collectTicketTotals(homes, agentKind, cwd, sessionID, ticketPath, current)
-	if !stats.ok && totalsErr != nil {
+	run, measured := largestRun(withSession(current.SessionIDs, sessionID), current.SessionIDs, func(id string) sessionStats {
+		if id == sessionID {
+			return stats
+		}
+		return liveStats(homes, cwd, id)
+	})
+	if !measured && totalsErr != nil {
 		return MergedMetrics{}, false, nil
 	}
-	m = MergedMetrics{Cost: sum.cost, CostStamped: totalsErr == nil}
+	m = MergedMetrics{ContextWindow: run.ActualContextWindow, ContextStamped: measured, Cost: sum.cost, CostStamped: totalsErr == nil}
 	if stats.ok {
-		m.ContextWindow = stats.peakOccupancy
 		m.ElapsedSeconds = int(stats.end.Sub(stats.start).Seconds())
 	}
 	err = ticketops.UpdateTicket(ticketPath, func(t *schema.Ticket) {
+		if measured {
+			t.ActualContextWindow = run.ActualContextWindow
+			t.PrefixTokens = run.PrefixTokens
+		}
 		if stats.ok {
-			t.ActualContextWindow = m.ContextWindow
 			t.ElapsedTime = m.ElapsedSeconds
-			t.PrefixTokens = prefixTokens(stats, current.SessionIDs, sessionID)
 		}
 		if m.CostStamped {
 			total := sum.tokens
@@ -402,10 +406,12 @@ func collectTicketTotals(homes SessionHomes, agentKind agent.AgentKind, cwd, ses
 	return sum, nil
 }
 
-// MergedMetrics are the figures WriteMergedMetrics stamped. Cost is the sum over
-// every session and is only meaningful when CostStamped.
+// MergedMetrics are the figures WriteMergedMetrics stamped. ContextWindow is
+// only meaningful when ContextStamped. Cost is the sum over every session and
+// is only meaningful when CostStamped.
 type MergedMetrics struct {
 	ContextWindow, ElapsedSeconds int
+	ContextStamped                bool
 	Cost                          float64
 	CostStamped                   bool
 }
@@ -433,12 +439,18 @@ func recordedConversationTotals(path, id string) (conversations.Totals, error) {
 	return sum, nil
 }
 
+// withSession is ids plus id, unless id is empty or already there.
+func withSession(ids []string, id string) []string {
+	if id == "" || slices.Contains(ids, id) {
+		return ids
+	}
+	return append(slices.Clone(ids), id)
+}
+
 // ticketSessionsTotals sums tokens and cost over ids plus current. A session's
 // agent is only known for current; any other is tried as Claude, then Codex.
 func ticketSessionsTotals(homes SessionHomes, agentKind agent.AgentKind, cwd, current string, ids []string) (sessionSum, error) {
-	if current != "" && !slices.Contains(ids, current) {
-		ids = append(slices.Clone(ids), current)
-	}
+	ids = withSession(ids, current)
 	refs := make([]SessionRef, len(ids))
 	for i, id := range ids {
 		refs[i] = SessionRef{Agent: agent.AgentClaude, Cwd: cwd, SessionID: id}

@@ -18,18 +18,21 @@ func TestLiveOverrun(t *testing.T) {
 		expected int
 		wantWork int // 0: no overrun
 	}{
-		{"work is the newest session's peak minus its prefix", []string{"sess-0", "sess-1"}, budget, peak - prefix},
+		{"work is a session's peak minus its prefix", []string{"sess-1"}, budget, peak - prefix},
+		{"an earlier session over the budget is reported", []string{"sess-1", "small"}, budget, peak - prefix},
 		{"exactly twice the budget is not over", []string{"sess-1"}, (peak - prefix) / 2, 0},
 		{"a resumed session takes the fallback prefix", []string{"sess-1", "sess-1"}, 1_000, peak - ticketspec.FallbackPrefixTokens},
 		{"no budget", []string{"sess-1"}, 0, 0},
 		{"no session", nil, budget, 0},
-		{"missing transcript of the newest session", []string{"sess-1", "gone"}, budget, 0},
+		{"missing transcript of the newest session", []string{"sess-1", "gone"}, budget, peak - prefix},
+		{"no readable transcript", []string{"gone"}, budget, 0},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, cwd, homes := stampTotalsFixture(t, "[]")
 			fixture.WriteFakeTranscript(t, homes.Claude, cwd, "sess-1", start,
 				[3]any{"claude-sonnet-5", prefix, 0}, [3]any{"claude-sonnet-5", peak, 0})
+			fixture.WriteFakeTranscript(t, homes.Claude, cwd, "small", start, [3]any{"claude-sonnet-5", prefix, 0})
 
 			got, over := LiveOverrun(homes, cwd, tt.ids, tt.expected)
 

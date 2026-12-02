@@ -18,26 +18,48 @@ func (o Overrun) String() string {
 	return fmt.Sprintf("work %d of %d expected (%.1fx)", o.Work, o.Expected, float64(o.Work)/float64(o.Expected))
 }
 
-// LiveOverrun measures the newest of sessionIDs from its transcript, for
+// LiveOverrun measures the largest of sessionIDs from their transcripts, for
 // callers that run before merge stamps actual_context_window. Claude
 // transcripts are found by id alone; cwd is only needed for a Codex one. It
-// reports false when there is no budget, no session or no readable transcript,
-// so a caller never acts on a figure it could not measure.
+// reports false when there is no budget or no readable transcript, so a caller
+// never acts on a figure it could not measure.
 func LiveOverrun(homes SessionHomes, cwd string, sessionIDs []string, expected int) (Overrun, bool) {
-	if expected <= 0 || len(sessionIDs) == 0 {
+	if expected <= 0 {
 		return Overrun{}, false
 	}
-	id := sessionIDs[len(sessionIDs)-1]
-	stats := liveStats(homes, cwd, id)
-	if !stats.ok {
+	run, ok := largestRun(sessionIDs, sessionIDs, func(id string) sessionStats {
+		return liveStats(homes, cwd, id)
+	})
+	if !ok {
 		return Overrun{}, false
 	}
-	run := tickets.Ticket{ActualContextWindow: stats.peakOccupancy, PrefixTokens: prefixTokens(stats, sessionIDs, id)}
 	work, _ := ticketspec.Work(run)
 	if !ticketspec.IsOverrun(work, expected) {
 		return Overrun{}, false
 	}
 	return Overrun{Work: work, Expected: expected}, true
+}
+
+// largestRun returns the context figures of the session in ids with the most
+// work. A ticket's sessions each have their own context, so adding them up or
+// taking only the last one would misstate it. recorded is the ticket's
+// session_ids, which tells a resumed session apart. A session read cannot
+// return is skipped; ok is false when none is readable. Equal work goes to the
+// larger peak.
+func largestRun(ids, recorded []string, read func(id string) sessionStats) (run tickets.Ticket, ok bool) {
+	best := 0
+	for _, id := range ids {
+		stats := read(id)
+		if !stats.ok {
+			continue
+		}
+		candidate := tickets.Ticket{ActualContextWindow: stats.peakOccupancy, PrefixTokens: prefixTokens(stats, recorded, id)}
+		work, _ := ticketspec.Work(candidate)
+		if !ok || work > best || (work == best && candidate.ActualContextWindow > run.ActualContextWindow) {
+			run, best, ok = candidate, work, true
+		}
+	}
+	return run, ok
 }
 
 func liveStats(homes SessionHomes, cwd, id string) sessionStats {

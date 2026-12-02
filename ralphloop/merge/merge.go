@@ -295,9 +295,9 @@ func mergeTrailerValue(lp MergeParams) string {
 	return TicketTrailerValue(lp.FeatureBranch, lp.TicketID)
 }
 
-// StampMerged writes the merging session's metrics into the ticket's
-// frontmatter, then stamps HEAD with the ticket trailer — plus the metrics
-// trailers when a session was recoverable — in a single amend. The ticket
+// StampMerged writes the ticket's metrics into its frontmatter, then stamps
+// HEAD with the ticket trailer — plus the metrics trailers for whatever could
+// be measured (see metrics.WriteMergedMetrics) — in a single amend. The ticket
 // trailer then goes on every earlier commit of lp.PickStart..HEAD too, so the
 // metrics are counted once. The merged SHA is HEAD after that rewrite.
 // Metrics are omitted, never fabricated, when no session is recoverable. It is
@@ -311,11 +311,11 @@ func StampMerged(d MergeDeps, lp MergeParams) (MergeResult, error) {
 
 	trailerValue := mergeTrailerValue(lp)
 	trailers := []history.Trailer{{Key: TicketTrailerKey, Value: trailerValue}}
+	if m.ContextStamped {
+		trailers = append(trailers, history.Trailer{Key: TokensTrailerKey, Value: strconv.Itoa(m.ContextWindow)})
+	}
 	if hasMetrics {
-		trailers = append(trailers,
-			history.Trailer{Key: TokensTrailerKey, Value: strconv.Itoa(m.ContextWindow)},
-			history.Trailer{Key: ElapsedTrailerKey, Value: strconv.Itoa(m.ElapsedSeconds) + "s"},
-		)
+		trailers = append(trailers, history.Trailer{Key: ElapsedTrailerKey, Value: strconv.Itoa(m.ElapsedSeconds) + "s"})
 		if m.CostStamped {
 			trailers = append(trailers, history.Trailer{Key: CostTrailerKey, Value: tickets.FormatCost(m.Cost)})
 		}

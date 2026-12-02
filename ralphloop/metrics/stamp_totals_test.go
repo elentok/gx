@@ -101,6 +101,42 @@ func TestWriteMergedMetrics_PrefixTokens_FromThePeakSession(t *testing.T) {
 	}
 }
 
+func TestWriteMergedMetrics_StampsLargestWorkSession(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	cases := []struct {
+		name, merging string
+		wantOK        bool
+		wantElapsed   int
+	}{
+		{"over a merging session with a larger peak", "sess-2", true, 1},
+		{"with the merging session unreadable", "sess-gone", false, 0},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ticketPath, cwd, homes := stampTotalsFixture(t, "[sess-1, sess-2]")
+			// The older session ran in another worktree.
+			fixture.WriteFakeTranscript(t, homes.Claude, cwd+"-old", "sess-1", start,
+				[3]any{"claude-sonnet-5", 10000, 0}, [3]any{"claude-sonnet-5", 60000, 0})
+			fixture.WriteFakeTranscript(t, homes.Claude, cwd, "sess-2", start,
+				[3]any{"claude-sonnet-5", 45000, 0}, [3]any{"claude-sonnet-5", 90000, 0})
+
+			m, ok, err := WriteMergedMetrics(homes, agent.AgentClaude, cwd, c.merging, ticketPath)
+			if err != nil || ok != c.wantOK {
+				t.Fatalf("WriteMergedMetrics ok = %v, err = %v; want ok %v", ok, err, c.wantOK)
+			}
+
+			got := fixture.MustParse(t, ticketPath)
+			if got.ActualContextWindow != 60000 || got.PrefixTokens != 10000 || m.ContextWindow != 60000 {
+				t.Errorf("ActualContextWindow = %d, PrefixTokens = %d, returned %d; want 60000, 10000, 60000",
+					got.ActualContextWindow, got.PrefixTokens, m.ContextWindow)
+			}
+			if got.ElapsedTime != c.wantElapsed {
+				t.Errorf("ElapsedTime = %d, want the merging session's %d", got.ElapsedTime, c.wantElapsed)
+			}
+		})
+	}
+}
+
 func TestWriteMergedMetrics_CodexStampsPrefixTokensFromFirstTokenCount(t *testing.T) {
 	ticketPath, cwd, homes := stampTotalsFixture(t, "[sess-codex]")
 	rollout := filepath.Join(homes.Codex, "sessions", "rollout-sess-codex.jsonl")

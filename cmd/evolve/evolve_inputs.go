@@ -62,8 +62,9 @@ type InputsRow struct {
 	ExpectedContext int    `json:"expected_context"`
 	ActualContext   int    `json:"actual_context"`
 	// WorkContext is ActualContext minus the session prefix: what the
-	// context-overrun flag compares against ExpectedContext. WorkApprox is true
-	// when the prefix is the fallback, not a stamped value.
+	// context-overrun flag compares against ExpectedContext. Both are the
+	// ticket's largest session. WorkApprox is true when the prefix is the
+	// fallback, not a stamped value.
 	WorkContext      int            `json:"work_context"`
 	WorkApprox       bool           `json:"work_approx,omitempty"`
 	ElapsedSeconds   int            `json:"elapsed_seconds"`

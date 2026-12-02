@@ -89,6 +89,29 @@ func TestMergeTicket_NoRecoverableSession_OmitsMetrics(t *testing.T) {
 	}
 }
 
+func TestMergeTicket_UnreadableMergingSession_TrailersCarryContextOnly(t *testing.T) {
+	dir, lp := mergeFixture(t, false)
+	home := t.TempDir()
+	fixture.WriteFakeTranscript(t, home, "/fake/worktrees/old", "sess-old", time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		[3]any{"claude-sonnet-5", 7000, 0})
+	lp.TicketPath = filepath.Join(t.TempDir(), "03-a.md")
+	if err := os.WriteFile(lp.TicketPath, []byte("---\nid: \"03\"\nstatus: claimed\ntype: implement\nsession_ids: [sess-old]\n---\n# A\n"), 0o644); err != nil {
+		t.Fatalf("WriteFile: %v", err)
+	}
+	lp.Session = MergeSession{Agent: agent.AgentClaude, Cwd: "/fake/worktrees/new", ID: "sess-gone"}
+	d := MergeDepsOf(fakes.TestDeps())
+	d.SessionHomes = metrics.SessionHomes{Claude: home}
+
+	res, err := MergeTicket(d, lp)
+	if err != nil || res.Outcome != Merged || res.MetricsStamped {
+		t.Fatalf("MergeTicket = (%+v, %v), want Merged without full metrics", res, err)
+	}
+	msg := headMessage(t, dir)
+	if !strings.Contains(msg, TokensTrailerKey+": 7000") || strings.Contains(msg, ElapsedTrailerKey) || strings.Contains(msg, CostTrailerKey) {
+		t.Errorf("want only the context trailer:\n%s", msg)
+	}
+}
+
 func TestMergeTicket_MultiCommitPick_StampsEveryCommitMetricsOnHeadOnly(t *testing.T) {
 	dir := testutil.TempRepo(t)
 	base, _ := git.RevParse(dir, "HEAD")
