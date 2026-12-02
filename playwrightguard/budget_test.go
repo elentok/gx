@@ -182,7 +182,13 @@ import (
 // second Ready epic, a closed follow-up) and a journey over the Follow-ups, Epics and One-offs pages and
 // the sidebar; vitest pins each component alone. One test per fixture shape and one for the sidebar
 // and pages keep each under the time limit.
-const maxFlows = 199
+//
+// Limits refresh (+1, "Refresh now"): the press crosses the refresh route, the reading events and the fake
+// programs, and the browser renders the disabled, spinning icon; LimitsBlock.test.tsx only sees given props.
+//
+// Limits two tabs (+1): a press in one page must reach a second page over the events, which a component test
+// cannot see.
+const maxFlows = 201
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

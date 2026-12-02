@@ -428,7 +428,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (199). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (201). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1033,6 +1033,20 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
     the seeded numbers, and the hook output matches the no-server run;
   - the amount rises while the popover is open;
   - the narrow popover fits. The tray keeps its bars fresh while closed, so a closed popover still fetches.
+
+### `limits-timed.e2e.ts`
+
+Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are described at the top of this file.
+
+- **240. Refresh now**
+  - scenario `limits-timed`, shape `fresh`. The panel's two title rows show `2m ago` and the enabled icons
+    `Refresh Claude usage` and `Refresh Codex usage`;
+  - a Claude press with the reading fakes held shows `reading…` and disabled, spinning icons in both rows and keeps
+    the old numbers; the release shows the lower numbers and a green `just now`;
+  - a Codex press reads both providers too.
+- **241. Two tabs**
+  - scenario `limits-timed`, shape `fresh`, two pages of one browser context with the panel open;
+  - a press in the first page shows `reading…` and disabled icons in both, and both get the new numbers.
 
 - **`cleanup.e2e.ts` 198. Cleanup:**
   - scenario `cleanup`. The gear menu lists More settings, Cleanup and Tips and Tips opens its page;

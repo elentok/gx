@@ -103,6 +103,14 @@ interface FixtureOutput {
   model_fakes?: ModelFakes
   /** The server's `GX_FORK_HOOK_DIR`; only the scenarios with `ForkHooks` print it. */
   fork_hook_dir?: string
+  /** Only the `limits-timed` scenario prints its fake files. */
+  limits_timed?: LimitsTimedFiles
+}
+
+/** The `limits-timed` scenario's reading fake files (`testutil/gxfixture/output/output.go`). */
+export interface LimitsTimedFiles {
+  control_file: string
+  launch_log: string
 }
 
 /** The `host-files` scenario's paths (`testutil/gxfixture/spec/hostfiles.go`). */
@@ -316,6 +324,8 @@ export interface Fixture {
   readonly worktreeDiff?: WorktreeDiff
   /** The `model-switch` scenario's fake files (`testutil/gxfixture/spec/output.go`). Undefined elsewhere. */
   readonly modelFakes?: ModelFakes
+  /** The `limits-timed` scenario's reading fake files. Undefined elsewhere. */
+  readonly limitsTimed?: LimitsTimedFiles
 }
 
 /** The `model-switch` scenario's fake files: the config the fakes read, and a launch log dir per harness. */
@@ -498,6 +508,7 @@ async function startFixture(
     hostFiles: out.host_files,
     worktreeDiff: out.worktree_diff,
     modelFakes: out.model_fakes,
+    limitsTimed: out.limits_timed,
     async cli(...args) {
       // A CLI call that blocks would otherwise eat the whole test timeout with no hint of which call hung.
       try {
