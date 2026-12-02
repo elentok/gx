@@ -94,6 +94,13 @@ func TestSessionFailure_AuthFromTheLastAPIErrorWhileIdle(t *testing.T) {
 	}
 	writeTranscript(t, path, apiError401, reply)
 	waitForFailure(ctx, t, h, id, "")
+
+	writeTranscript(t, path, apiErrorNoStatus)
+	waitForFailure(ctx, t, h, id, "auth")
+	for _, refused := range []string{apiError403, apiErrorEdge} {
+		writeTranscript(t, path, apiErrorNoStatus, reply, refused)
+		waitForFailure(ctx, t, h, id, "")
+	}
 }
 
 func TestSessionFailure_StalledWhenTheTranscriptIsOldWhileWorking(t *testing.T) {
@@ -138,7 +145,7 @@ func TestSessionFailure_ARestoreCrashingWithinAMinuteIsReported(t *testing.T) {
 func TestSessionFailure_NonChatHarnessNeverGetsAuthOrStalled(t *testing.T) {
 	t.Parallel()
 	h, ctx, evs, id, conv, path := startFailureSession(t, false, time.Minute)
-	writeTranscript(t, path, apiError401)
+	writeTranscript(t, path, apiError401, apiErrorNoStatus)
 	report(t, conv, agentfake.Control{State: "done"})
 	waitForSession(ctx, t, h, evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
 	if list, chat := failureNow(ctx, t, h, id); list != nil || chat != nil {

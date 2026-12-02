@@ -2,9 +2,23 @@ package claudeauth_test
 
 import (
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/claudeauth"
 )
+
+func TestNewAgentError_KeyIsTheLineUUIDElsePathAndTime(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
+	got := claudeauth.NewAgentError("/t.jsonl", "e1", "authentication_failed", "", 401, at)
+	if want := (claudeauth.AgentError{Key: "e1", Name: "authentication_failed", Status: 401, At: at}); got != want {
+		t.Errorf("NewAgentError = %+v, want %+v", got, want)
+	}
+	got = claudeauth.NewAgentError("/t.jsonl", "", "invalid_request", "oauth_refresh_store_refused", 0, at)
+	if want := "/t.jsonl@2026-01-01T10:00:00Z"; got.Key != want || !got.LoginError() {
+		t.Errorf("Key = %q, LoginError = %v; want %q, true", got.Key, got.LoginError(), want)
+	}
+}
 
 func TestClaudeLoginErrorClassification(t *testing.T) {
 	t.Parallel()

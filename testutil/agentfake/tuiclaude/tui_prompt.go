@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/testutil/agentfake/startdesignplay"
+	"github.com/elentok/gx/testutil/claudefake"
 )
 
 // submit is Enter. A stalled fake leaves the text unsent in the input box.
@@ -92,6 +93,18 @@ func (t *tui) submit() error {
 			return t.setStatus(StatusBusy, "")
 		}
 		kind, address, cfg := t.classify(text)
+		// A skill prompt starts a turn, a built-in command does not. A queue
+		// agent's turn does not read the login state.
+		if kind != promptWorker && (!strings.HasPrefix(text, "/") || strings.HasPrefix(text, "/gx-")) {
+			failure, failed, err := claudefake.TurnError()
+			if err != nil {
+				return err
+			}
+			if failed {
+				t.prompt = text
+				return t.apiErrorTurn(text, failure)
+			}
+		}
 		switch kind {
 		case promptDesign:
 			return t.designTurn(text)
@@ -206,14 +219,19 @@ func (t *tui) failsFirstMessage() bool {
 	return !t.modelErrored && (b == ModelNotFound || b == ModelError)
 }
 
-// modelErrorTurn answers the first message with the assistant line claude
-// writes for a failed API call (model <synthetic>), then goes idle again.
+// modelErrorTurn answers the first message with the launch model's API error.
 func (t *tui) modelErrorTurn(text string) error {
 	t.modelErrored = true
-	code := cmp.Or(t.opts.modelRow.ErrorCode, "unknown")
+	name := cmp.Or(t.opts.modelRow.ErrorCode, "unknown")
 	if t.opts.modelRow.Behaviour == ModelNotFound {
-		code = "model_not_found"
+		name = "model_not_found"
 	}
+	return t.apiErrorTurn(text, claudefake.APIError{Name: name})
+}
+
+// apiErrorTurn answers text with the assistant line claude writes for a failed
+// API call (model <synthetic>), then goes idle again.
+func (t *tui) apiErrorTurn(text string, failure claudefake.APIError) error {
 	path, err := t.transcriptPath()
 	if err != nil {
 		return err
@@ -224,18 +242,18 @@ func (t *tui) modelErrorTurn(text string) error {
 	if err := t.setStatus(StatusBusy, ""); err != nil {
 		return err
 	}
-	if err := AppendLine(path, map[string]any{
-		"type":              "assistant",
-		"timestamp":         time.Now().UTC().Format(time.RFC3339Nano),
-		"isApiErrorMessage": true,
-		"error":             code,
-		"apiErrorStatus":    nil,
-		"message": map[string]any{
-			"role":    "assistant",
-			"model":   "<synthetic>",
-			"content": []map[string]any{{"type": "text", "text": "API Error: " + code}},
-		},
-	}); err != nil {
+	extra := map[string]any{"isApiErrorMessage": true, "error": failure.Name, "apiErrorStatus": nil}
+	if failure.Status != 0 {
+		extra["apiErrorStatus"] = failure.Status
+	}
+	if failure.Code != "" {
+		extra["apiError"] = failure.Code
+	}
+	if err := WriteEntry(path, "assistant", map[string]any{
+		"role":    "assistant",
+		"model":   "<synthetic>",
+		"content": []map[string]any{{"type": "text", "text": "API Error: " + failure.Name}},
+	}, extra); err != nil {
 		return err
 	}
 	return t.setStatus(StatusIdle, "")

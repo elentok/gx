@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/queue"
@@ -178,7 +179,7 @@ func (c *Chat) transcriptFailure(m Meta) *wire.SessionFailure {
 	case wire.SessionIdle:
 		auth, err := c.authFailures.Read(path, func(p string) (bool, error) {
 			e, ok, err := transcript.LastAPIError(p)
-			return ok && (e.Status == 401 || e.Error == "authentication_error"), err
+			return ok && claudeauth.NewAgentError(p, e.UUID, e.Error, e.Code, e.Status, e.Timestamp).LoginError(), err
 		})
 		if err == nil && auth {
 			return &wire.SessionFailure{Kind: wire.FailureKindAuth, Label: "Claude login needed", Text: "Run `claude /login` on this computer, then Retry."}

@@ -37,7 +37,7 @@ type State struct {
 	KeychainExit int `json:"keychainExit"`
 	// StatusFails makes `auth status` print text that is not JSON.
 	StatusFails bool `json:"statusFails"`
-	// API is how the test request ends; empty means APIOK.
+	// API is how the test request and the interactive turns end; empty means APIOK.
 	API string `json:"api"`
 }
 

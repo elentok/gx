@@ -16,6 +16,10 @@ type APIError struct {
 	Status    int
 	Message   string
 	Timestamp time.Time
+	// UUID is the line's own id, empty when it has none.
+	UUID string
+	// Code is the line's `apiError`, finer than Error and often absent.
+	Code string
 }
 
 // ModelNotFound is the error kind of a reply from a model that does not exist
@@ -28,12 +32,15 @@ func (e APIError) RateLimited() bool {
 }
 
 type apiErrorLine struct {
-	Type       string `json:"type"`
-	Timestamp  string `json:"timestamp"`
-	IsAPIError bool   `json:"isApiErrorMessage"`
-	Error      string `json:"error"`
-	Status     int    `json:"apiErrorStatus"`
-	Message    struct {
+	Type        string `json:"type"`
+	UUID        string `json:"uuid"`
+	Timestamp   string `json:"timestamp"`
+	IsSidechain bool   `json:"isSidechain"`
+	IsAPIError  bool   `json:"isApiErrorMessage"`
+	Error       string `json:"error"`
+	Code        string `json:"apiError"`
+	Status      int    `json:"apiErrorStatus"`
+	Message     struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
 	// Subtype and Content are a system line's own.
@@ -41,19 +48,24 @@ type apiErrorLine struct {
 	Content json.RawMessage `json:"content"`
 }
 
+// apiError is the assistant line as an APIError, its time zero when unparsable.
+func (l apiErrorLine) apiError() APIError {
+	ts, _ := time.Parse(time.RFC3339Nano, l.Timestamp)
+	return APIError{Error: l.Error, Status: l.Status, Message: contentText(l.Message.Content), Timestamp: ts, UUID: l.UUID, Code: l.Code}
+}
+
 // LastAPIError returns the transcript's last assistant line when it is an API
 // error; ok is false when that line is a reply, so a later successful turn
-// ends the error.
+// ends the error. A subagent's lines do not count either way.
 func LastAPIError(path string) (e APIError, ok bool, err error) {
 	err = tailScan(path, func(lines []string) bool {
 		for _, raw := range slices.Backward(lines) {
 			var line apiErrorLine
-			if json.Unmarshal([]byte(raw), &line) != nil || line.Type != "assistant" {
+			if json.Unmarshal([]byte(raw), &line) != nil || line.Type != "assistant" || line.IsSidechain {
 				continue
 			}
 			if line.IsAPIError {
-				ts, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
-				e, ok = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content), Timestamp: ts}, true
+				e, ok = line.apiError(), true
 			}
 			return true
 		}
@@ -67,8 +79,7 @@ func LastAPIError(path string) (e APIError, ok bool, err error) {
 
 type limitLine struct {
 	apiErrorLine
-	IsMeta      bool `json:"isMeta"`
-	IsSidechain bool `json:"isSidechain"`
+	IsMeta bool `json:"isMeta"`
 }
 
 // isPrompt reports a prompt that starts a turn. Its content may be a string or,
@@ -99,18 +110,18 @@ func LastLimit(path string) (e APIError, ok bool, err error) {
 				if !strings.HasPrefix(text, "Usage limit reached") {
 					continue
 				}
-				found = APIError{Error: "rate_limit", Message: text}
+				ts, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
+				found = APIError{Error: "rate_limit", Message: text, Timestamp: ts}
 			case line.isPrompt(), line.Type == "assistant" && !line.IsAPIError:
 				return true
 			case line.Type == "assistant":
-				found = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content)}
+				found = line.apiError()
 				if !found.RateLimited() {
 					continue
 				}
 			default:
 				continue
 			}
-			found.Timestamp, _ = time.Parse(time.RFC3339Nano, line.Timestamp)
 			e, ok = found, true
 			return true
 		}
@@ -140,8 +151,7 @@ func FirstAssistantAfter(path string, at time.Time) (e APIError, isError, found 
 			if !ts.After(at) {
 				return true
 			}
-			found, isError = true, line.IsAPIError
-			e = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content), Timestamp: ts}
+			found, isError, e = true, line.IsAPIError, line.apiError()
 		}
 		return false
 	})

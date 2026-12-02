@@ -20,6 +20,9 @@ func TestMain(m *testing.M) {
 // their short names.
 const (
 	apiError401       = rigs.APIError401
+	apiErrorNoStatus  = rigs.APIErrorNoStatus
+	apiError403       = rigs.APIError403
+	apiErrorEdge      = rigs.APIErrorEdge
 	reply             = rigs.Reply
 	testFlushInterval = servertest.FlushInterval
 )

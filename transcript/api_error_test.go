@@ -14,6 +14,10 @@ const (
 	bare429       = `{"type":"assistant","timestamp":"2026-10-11T07:02:00.000Z","isApiErrorMessage":true,"error":"unknown","apiErrorStatus":429,"message":{"content":"API Error: 429"}}`
 	serverError   = `{"type":"assistant","timestamp":"2026-10-11T07:02:00.000Z","isApiErrorMessage":true,"error":"server_error","apiErrorStatus":null,"message":{"content":[{"type":"text","text":"API Error: Your computer went to sleep mid-response."}]}}`
 	retryInFlight = `{"type":"system","subtype":"api_error","level":"error","timestamp":"2026-10-11T07:03:00.000Z","error":{"status":529},"retryInMs":531,"retryAttempt":1}`
+
+	refreshRefused = `{"type":"assistant","uuid":"e7","timestamp":"2026-10-11T07:02:00.000Z","isApiErrorMessage":true,"error":"invalid_request","apiError":"oauth_refresh_store_refused"}`
+	sidechainError = `{"type":"assistant","isSidechain":true,"timestamp":"2026-10-11T07:02:00.000Z","isApiErrorMessage":true,"error":"authentication_failed"}`
+	sidechainReply = `{"type":"assistant","isSidechain":true,"timestamp":"2026-10-11T07:03:00.000Z","message":{"content":"looked"}}`
 )
 
 func TestLastAPIError(t *testing.T) {
@@ -31,6 +35,9 @@ func TestLastAPIError(t *testing.T) {
 		{"a retry after the error is not a reply", []string{sessionLimit, userLine, retryInFlight}, APIError{Error: "rate_limit", Status: 429, Message: "You've hit your session limit · resets 11pm (Asia/Jerusalem)", Timestamp: at}, true, true},
 		{"a later successful turn", []string{sessionLimit, userLine, replyLine}, APIError{}, false, false},
 		{"no assistant line", []string{userLine}, APIError{}, false, false},
+		{"the line's uuid and code", []string{refreshRefused}, APIError{Error: "invalid_request", Code: "oauth_refresh_store_refused", UUID: "e7", Timestamp: at}, true, false},
+		{"a subagent's error does not count", []string{replyLine, sidechainError}, APIError{}, false, false},
+		{"a subagent's reply does not end the error", []string{serverError, sidechainReply}, APIError{Error: "server_error", Message: "API Error: Your computer went to sleep mid-response.", Timestamp: at}, true, false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

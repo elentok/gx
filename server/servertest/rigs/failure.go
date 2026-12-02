@@ -11,7 +11,11 @@ import (
 
 const (
 	APIError401 = `{"type":"assistant","uuid":"e1","isApiErrorMessage":true,"error":"authentication_error","apiErrorStatus":401,"timestamp":"2026-01-01T10:00:00Z","message":{"content":[{"type":"text","text":"Invalid API key"}]}}`
-	Reply       = `{"type":"assistant","uuid":"a1","timestamp":"2026-01-01T10:00:01Z","message":{"content":[{"type":"text","text":"hi"}]}}`
+	// The login error with no status, and the refusals that are not one.
+	APIErrorNoStatus = `{"type":"assistant","uuid":"e2","isApiErrorMessage":true,"error":"authentication_failed","timestamp":"2026-01-01T10:00:02Z"}`
+	APIError403      = `{"type":"assistant","uuid":"e3","isApiErrorMessage":true,"error":"authentication_failed","apiErrorStatus":403,"timestamp":"2026-01-01T10:00:03Z"}`
+	APIErrorEdge     = `{"type":"assistant","uuid":"e4","isApiErrorMessage":true,"error":"authentication_failed","apiError":"network_edge_blocked","timestamp":"2026-01-01T10:00:04Z"}`
+	Reply            = `{"type":"assistant","uuid":"a1","timestamp":"2026-01-01T10:00:01Z","message":{"content":[{"type":"text","text":"hi"}]}}`
 )
 
 // FailureNow reads session id's failure from the list route and the chat route.

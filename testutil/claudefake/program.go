@@ -58,19 +58,49 @@ func RunClaude(args []string, stdout io.Writer) (code int, handled bool) {
 // hangFor bounds a hung test request, so one nobody stopped does not stay.
 const hangFor = time.Minute
 
-// apiError is what a failed test request reports.
-type apiError struct {
-	name, code string
-	status     int
+// APIError is what a failed call to the API reports.
+type APIError struct {
+	Name, Code string
+	// Status is zero with no HTTP status.
+	Status int
 }
 
-var apiErrors = map[string]apiError{
-	APILoggedOut:  {name: "authentication_failed"},
-	APIRefresh401: {name: "authentication_failed", status: 401},
-	APIEdge403:    {name: "authentication_failed", code: "network_edge_blocked", status: 403},
-	APIUnreach:    {name: "server_error", code: "connection_failed"},
-	APISaveRefuse: {name: "invalid_request", code: "oauth_refresh_store_refused"},
-	APIRateLimit:  {name: "rate_limit", status: 429},
+var apiErrors = map[string]APIError{
+	APILoggedOut:  {Name: "authentication_failed"},
+	APIRefresh401: {Name: "authentication_failed", Status: 401},
+	APIEdge403:    {Name: "authentication_failed", Code: "network_edge_blocked", Status: 403},
+	APIUnreach:    {Name: "server_error", Code: "connection_failed"},
+	APISaveRefuse: {Name: "invalid_request", Code: "oauth_refresh_store_refused"},
+	APIRateLimit:  {Name: "rate_limit", Status: 429},
+}
+
+// failureFor is the error api stands for; failed is false for a success.
+func failureFor(api string) (failure APIError, failed bool, err error) {
+	if api == "" || api == APIOK {
+		return APIError{}, false, nil
+	}
+	failure, known := apiErrors[api]
+	if !known {
+		return APIError{}, false, fmt.Errorf("unknown API %q", api)
+	}
+	return failure, true, nil
+}
+
+// TurnError is the error a turn of the fake interactive claude ends with, read
+// without logging a call. APIHang is only the test request's: a turn ignores it.
+func TurnError() (failure APIError, failed bool, err error) {
+	dir := os.Getenv(DirEnv)
+	if dir == "" {
+		return APIError{}, false, nil
+	}
+	var api string
+	if err := locked(dir, func(s *State) error { api = s.API; return nil }); err != nil {
+		return APIError{}, false, err
+	}
+	if api == APIHang {
+		return APIError{}, false, nil
+	}
+	return failureFor(api)
 }
 
 // hangPoll is how often a hung test request re-reads the state.
@@ -102,19 +132,19 @@ func testRequest(api string, stdout io.Writer) int {
 	assistant := map[string]any{"type": "assistant"}
 	result := map[string]any{"type": "result", "subtype": "success", "is_error": false}
 	code := 0
-	if api != "" && api != APIOK {
-		failure, known := apiErrors[api]
-		if !known {
-			return fail(fmt.Errorf("unknown API %q", api))
-		}
+	failure, failed, err := failureFor(api)
+	if err != nil {
+		return fail(err)
+	}
+	if failed {
 		var status any // null with no status
-		if failure.status != 0 {
-			status = failure.status
+		if failure.Status != 0 {
+			status = failure.Status
 		}
-		assistant["error"], assistant["api_error_status"] = failure.name, status
+		assistant["error"], assistant["api_error_status"] = failure.Name, status
 		result["is_error"], result["api_error_status"] = true, status
-		if failure.code != "" {
-			assistant["apiError"], result["api_error"] = failure.code, failure.code
+		if failure.Code != "" {
+			assistant["apiError"], result["api_error"] = failure.Code, failure.Code
 		}
 		code = 1
 	}
