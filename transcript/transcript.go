@@ -28,6 +28,10 @@ type Usage struct {
 	OutputTokens             int
 	CacheReadInputTokens     int
 	CacheCreationInputTokens int
+	// The split of CacheCreationInputTokens by cache lifetime, both zero on
+	// transcripts written before Claude Code recorded it.
+	CacheCreation5mInputTokens int
+	CacheCreation1hInputTokens int
 }
 
 // Occupancy returns u's current-context-occupancy figure: the input-side
@@ -210,6 +214,10 @@ type transcriptLine struct {
 			OutputTokens             int `json:"output_tokens"`
 			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 			CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+			CacheCreation            struct {
+				Ephemeral5mInputTokens int `json:"ephemeral_5m_input_tokens"`
+				Ephemeral1hInputTokens int `json:"ephemeral_1h_input_tokens"`
+			} `json:"cache_creation"`
 		} `json:"usage"`
 	} `json:"message"`
 	CompactMetadata struct {
@@ -355,12 +363,14 @@ func parseLine(raw string) (transcriptLine, bool) {
 func usageFromLine(line transcriptLine) Usage {
 	at, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
 	return Usage{
-		Model:                    line.Message.Model,
-		At:                       at,
-		InputTokens:              line.Message.Usage.InputTokens,
-		OutputTokens:             line.Message.Usage.OutputTokens,
-		CacheReadInputTokens:     line.Message.Usage.CacheReadInputTokens,
-		CacheCreationInputTokens: line.Message.Usage.CacheCreationInputTokens,
+		Model:                      line.Message.Model,
+		At:                         at,
+		InputTokens:                line.Message.Usage.InputTokens,
+		OutputTokens:               line.Message.Usage.OutputTokens,
+		CacheReadInputTokens:       line.Message.Usage.CacheReadInputTokens,
+		CacheCreationInputTokens:   line.Message.Usage.CacheCreationInputTokens,
+		CacheCreation5mInputTokens: line.Message.Usage.CacheCreation.Ephemeral5mInputTokens,
+		CacheCreation1hInputTokens: line.Message.Usage.CacheCreation.Ephemeral1hInputTokens,
 	}
 }
 

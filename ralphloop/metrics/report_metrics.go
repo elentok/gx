@@ -18,49 +18,6 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// pricing is per-million-token USD pricing for one Claude model tier.
-type pricing struct {
-	input, output, cacheRead, cacheWrite float64
-}
-
-// modelPricingTable maps a model-name substring (matched case-insensitively
-// against transcript.Usage.Model) to its per-million-token pricing tier.
-// Anthropic prices by tier (Opus/Sonnet/Haiku) rather than by exact dated
-// model string, so matching on the tier name resolves any dated variant
-// (e.g. "claude-haiku-4-5-20251001") without needing to enumerate every
-// model release.
-var modelPricingTable = []struct {
-	match   string
-	pricing pricing
-}{
-	{"opus", pricing{input: 15, output: 75, cacheRead: 1.5, cacheWrite: 18.75}},
-	{"sonnet", pricing{input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75}},
-	{"haiku", pricing{input: 0.8, output: 4, cacheRead: 0.08, cacheWrite: 1}},
-}
-
-// pricingForModel returns model's pricing tier, falling back to Sonnet-tier
-// pricing for an unrecognized model name rather than silently reporting
-// zero cost.
-func pricingForModel(model string) pricing {
-	lower := strings.ToLower(model)
-	for _, entry := range modelPricingTable {
-		if strings.Contains(lower, entry.match) {
-			return entry.pricing
-		}
-	}
-	return modelPricingTable[1].pricing
-}
-
-// turnCost returns one assistant turn's USD cost, priced by its own model.
-func turnCost(u transcript.Usage) float64 {
-	const perMTok = 1_000_000.0
-	p := pricingForModel(u.Model)
-	return float64(u.InputTokens)/perMTok*p.input +
-		float64(u.OutputTokens)/perMTok*p.output +
-		float64(u.CacheReadInputTokens)/perMTok*p.cacheRead +
-		float64(u.CacheCreationInputTokens)/perMTok*p.cacheWrite
-}
-
 // turnTokens returns one assistant turn's total tokens: input, output, cache
 // writes and cache reads.
 func turnTokens(u transcript.Usage) int {

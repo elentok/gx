@@ -155,6 +155,24 @@ func TestLastAssistantUsage_ReturnsOnlyTheLastAssistantLine(t *testing.T) {
 	}
 }
 
+func TestReadAll_FillsTheCacheWriteSplit(t *testing.T) {
+	path := writeTranscript(t,
+		`{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"id":"old","model":"claude-sonnet-4-5","usage":{"cache_creation_input_tokens":70}}}`,
+		`{"type":"assistant","timestamp":"2026-01-01T00:00:01Z","message":{"id":"new","model":"claude-opus-5-5","usage":{"cache_creation_input_tokens":70,"cache_creation":{"ephemeral_5m_input_tokens":30,"ephemeral_1h_input_tokens":40}}}}`,
+	)
+
+	lines, _, err := ReadAll(path)
+	if err != nil || len(lines) != 2 {
+		t.Fatalf("ReadAll() = %d lines, error %v, want 2 lines", len(lines), err)
+	}
+	for i, want := range []struct{ total, write5m, write1h int }{{70, 0, 0}, {70, 30, 40}} {
+		u := lines[i].Usage
+		if u.CacheCreationInputTokens != want.total || u.CacheCreation5mInputTokens != want.write5m || u.CacheCreation1hInputTokens != want.write1h {
+			t.Errorf("line %d usage = %+v, want %+v", i, u, want)
+		}
+	}
+}
+
 func TestLastAssistantReading_SkipsZeroOccupancyLineButKeepsItsModel(t *testing.T) {
 	path := writeTranscript(t,
 		`{"type":"assistant","message":{"model":"claude-opus-5","usage":{"input_tokens":3,"cache_read_input_tokens":90000,"cache_creation_input_tokens":0}}}`,

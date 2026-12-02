@@ -21,17 +21,50 @@ USAGE=(
 "  -h, --help     print this usage and exit\n"
 "\n"
 "Reads ~/.claude/projects/*/<session>/subagents/*.jsonl and the ticket store. Read-only.\n"
-"Baseline (36 runs to 2026-11-01): median 2.0 API responses and $0.38 per ticket, p90 3.6 and $1.22.")
+"Baseline (36 runs to 2026-11-01, at older prices): median 2.0 API responses and $0.38 per ticket, p90 3.6 and $1.22.")
 ROOT=os.path.expanduser('~/.claude/projects')
-PRICE={'opus':(15,75,1.5,18.75),'sonnet':(3,15,0.3,3.75),'haiku':(0.8,4,0.08,1)}
-def price(model):
-    m=(model or '').lower()
-    for k,v in PRICE.items():
-        if k in m: return v
-    return PRICE['sonnet']
+# A copy of modelPrices in ralphloop/metrics/pricing.go; a Go test compares them.
+# Columns: input, 5m cache write, 1h cache write, cache read, output (USD per million tokens).
+PRICES_JSON='''{"long_prompt_over": 100000, "models": [
+{"tier": "fable", "version": "5-2", "price": [8, 10, 16, 0.20, 40]},
+{"tier": "fable", "version": "5-1", "price": [10, 12.50, 20, 0.25, 50]},
+{"tier": "fable", "version": "5", "price": [10, 12.50, 20, 1, 50]},
+{"tier": "mythos", "version": "5-2", "price": [8, 10, 16, 0.20, 40]},
+{"tier": "mythos", "version": "5-1", "price": [10, 12.50, 20, 0.25, 50]},
+{"tier": "mythos", "version": "5", "price": [10, 12.50, 20, 1, 50]},
+{"tier": "opus", "version": "5-5", "price": [4, 5, 8, 0.20, 20]},
+{"tier": "opus", "version": "5", "price": [5, 6.25, 10, 0.50, 25]},
+{"tier": "opus", "version": "4-8", "price": [5, 6.25, 10, 0.50, 25]},
+{"tier": "opus", "version": "4-7", "price": [5, 6.25, 10, 0.50, 25]},
+{"tier": "opus", "version": "4-6", "price": [5, 6.25, 10, 0.50, 25]},
+{"tier": "opus", "version": "4-5", "price": [5, 6.25, 10, 0.50, 25]},
+{"tier": "opus", "version": "4-1", "price": [15, 18.75, 30, 1.50, 75]},
+{"tier": "opus", "version": "4", "price": [15, 18.75, 30, 1.50, 75]},
+{"tier": "sonnet", "version": "5-5", "price": [2, 2.50, 4, 0.10, 10]},
+{"tier": "sonnet", "version": "5", "price": [2, 2.50, 4, 0.20, 10]},
+{"tier": "sonnet", "version": "4-6", "price": [3, 3.75, 6, 0.30, 15]},
+{"tier": "sonnet", "version": "4-5", "price": [3, 3.75, 6, 0.30, 15]},
+{"tier": "sonnet", "version": "4", "price": [3, 3.75, 6, 0.30, 15]},
+{"tier": "haiku", "version": "5-5", "price": [0.10, 0.125, 0.20, 0.01, 0.50], "long_price": [0.50, 0.625, 1, 0.05, 2.50]},
+{"tier": "haiku", "version": "4-5", "price": [1, 1.25, 2, 0.10, 5]}
+]}'''
+PRICES=json.loads(PRICES_JSON)
+MODEL_ID=re.compile(r'(fable|mythos|opus|sonnet|haiku)((?:-\d+)*)')
+def price(model,prompt):
+    """The model's own row, else the newest of its tier, else the newest Sonnet."""
+    m=MODEL_ID.search((model or '').lower())
+    tier=m.group(1) if m else 'sonnet'
+    version='-'.join(p for p in m.group(2).split('-') if p and len(p)<8) if m else ''
+    rows=[r for r in PRICES['models'] if r['tier']==tier]
+    row=next((r for r in rows if r['version']==version),rows[0])
+    return row['long_price'] if 'long_price' in row and prompt>PRICES['long_prompt_over'] else row['price']
+def prompt_of(u):
+    return u.get('input_tokens',0)+u.get('cache_read_input_tokens',0)+u.get('cache_creation_input_tokens',0)
 def cost_of(u,model):
-    p=price(model)
-    return (u.get('input_tokens',0)*p[0]+u.get('output_tokens',0)*p[1]+u.get('cache_read_input_tokens',0)*p[2]+u.get('cache_creation_input_tokens',0)*p[3])/1e6
+    p=price(model,prompt_of(u))
+    write1h=(u.get('cache_creation') or {}).get('ephemeral_1h_input_tokens',0)
+    write5m=u.get('cache_creation_input_tokens',0)-write1h
+    return (u.get('input_tokens',0)*p[0]+write5m*p[1]+write1h*p[2]+u.get('cache_read_input_tokens',0)*p[3]+u.get('output_tokens',0)*p[4])/1e6
 def ts(s): return datetime.datetime.fromisoformat(s.replace('Z','+00:00'))
 def load(rel: str) -> dict[str, Any]:
     recs=[json.loads(l) for l in open(os.path.join(ROOT,rel))]
@@ -56,7 +89,7 @@ def load(rel: str) -> dict[str, Any]:
                     if b.get('type')=='tool_use':
                         calls.append(dict(id=b['id'],name=b['name'],input=b['input'],msg=mid,ts=d.get('timestamp'),seq=len(calls)))
     msgcost={k:cost_of(u,mo) for k,(u,mo) in msgs.items()}
-    msgctx={k:u.get('cache_read_input_tokens',0)+u.get('cache_creation_input_tokens',0)+u.get('input_tokens',0) for k,(u,mo) in msgs.items()}
+    msgctx={k:prompt_of(u) for k,(u,mo) in msgs.items()}
     order=list(msgs.keys())
     cost_dedup=sum(msgcost.values())
     # gx method: sum per record (no dedupe)
@@ -328,12 +361,11 @@ def removal_cost(run,tag):
     first=sum(run['msgcost'][c['msg']]/per_msg[c['msg']] for c in ids)
     order={m:i for i,m in enumerate(run['order'])}
     model=run['models'][0] if run['models'] else ''
-    p=price(model)[2]
     second=0.0
     for c in ids:
         res=run['results'].get(c['id'],('',0))[0]
-        later=len(run['order'])-order[c['msg']]-1
-        second+=len(res)/3.5*later*p/1e6
+        later=run['order'][order[c['msg']]+1:]
+        second+=len(res)/3.5*sum(price(model,run['msgctx'][m])[3] for m in later)/1e6
     return first,second,len(ids)
 def pct(v,p):
     v=sorted(v); 
