@@ -42,6 +42,8 @@ type State struct {
 	StatusFails bool `json:"statusFails"`
 	// API is how the test request and the interactive turns end; empty means APIOK.
 	API string `json:"api"`
+	// AgentFail lists the tickets whose agents' turns fail; see SetAgentFail.
+	AgentFail []string `json:"agentFail,omitempty"`
 }
 
 // The values of State.API. Every one but APIOK exits 1.
