@@ -61,6 +61,11 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 	if d.Brief == "" {
 		return refuse(wire.ReasonEmptyPrompt, "a brief is required"), nil
 	}
+	// Before startFailed's reach: a blocked login leaves no start_error and no
+	// worktree.
+	if res, refused := c.ClaudeStartRefusal(d.Harness); refused {
+		return refuse(res.Reason, res.Message), nil
+	}
 	// Saved before any launch step, so every failure keeps the entry; a repeat
 	// Start is skipped by the store. A failed save is logged and Start goes on
 	// (an explicit delete refuses instead, see deleteDraft).

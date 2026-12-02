@@ -82,6 +82,7 @@ func newStartRig(t *testing.T) *startRig {
 	r.c = NewChatDrafts(Deps{
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil)), StateDir: r.stateDir,
 		History: drafthistory.New(r.stateDir), Events: r.events, Workspaces: r.ws,
+		ClaudeStartRefusal: func(string) (wire.SessionResult, bool) { return wire.SessionResult{}, false },
 		CreateChat: func(req sessions.WebCreateSessionRequest) (wire.SessionResult, error) {
 			r.chats.Add(1)
 			r.reqMu.Lock()

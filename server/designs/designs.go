@@ -394,6 +394,10 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 	if live != nil && !req.New {
 		return wire.SessionResult{Session: live}, true, nil
 	}
+	// Before the live session is stopped or a worktree made.
+	if res, refused := s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(project)); refused {
+		return res, false, nil
+	}
 	if live != nil {
 		if msg := designClash(dir, project, epic); msg != "" {
 			return sessions.Refusal(wire.ReasonDesignBranchClash, msg), false, nil
@@ -528,6 +532,10 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	dir, err := s.projects.Dir(req.Project)
 	if err != nil {
 		return sessions.Refusal(wire.ReasonSessionBadRequest, err.Error()), nil
+	}
+	// A refusal, not a StartError: no map is made and the draft stays.
+	if res, refused := s.sessions.ClaudeStartRefusal(s.projects.LaunchHarness(req.Project)); refused {
+		return res, nil
 	}
 	addr := req.Project + ":" + slug
 

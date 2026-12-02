@@ -47,6 +47,8 @@ type Deps struct {
 	// sessions need not be built in tests.
 	CreateChat  func(sessions.WebCreateSessionRequest) (wire.SessionResult, error)
 	AddWorktree func(project, name string) (path, refusal string)
+	// ClaudeStartRefusal is Manager.ClaudeStartRefusal.
+	ClaudeStartRefusal func(harness string) (wire.SessionResult, bool)
 	// RemoveWorktree is draftworktree.Remove: it removes a worktree AddWorktree
 	// made, unless it has changes (kept). A draftworktree.BranchKeptError means
 	// only the branch is left.
