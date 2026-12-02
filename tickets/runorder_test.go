@@ -88,6 +88,15 @@ func TestEpic_RunOrder(t *testing.T) {
 			roTicket("03", "draft"),
 			roTicket("04", "open"),
 		}, "04 03 01 02"},
+		{"a cycle held through a chain to a draft, and a cycle with no draft", []Ticket{
+			roTicket("05", "open", roBy("06")),
+			roTicket("06", "open", roBy("05", "07")),
+			roTicket("07", "open", roBy("08")),
+			roTicket("08", "draft"),
+			roTicket("09", "open", roBy("10")),
+			roTicket("10", "open", roBy("09")),
+			roTicket("11", "open"),
+		}, "11 09 10 08 07 05 06"},
 		{"a done code review passes no draft on", []Ticket{
 			roTicket("01", "draft"),
 			roTicket("02", "done", review),

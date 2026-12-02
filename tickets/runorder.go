@@ -36,16 +36,29 @@ type runOrder struct {
 	status   []RenderedStatus
 	// reviewOpen says whether verify tickets rank after the ordinary ones.
 	reviewOpen bool
+	// blockers holds each ticket's effective blockers that exist in the epic, done
+	// or not; waits only the unresolved ones, as families; held says a draft
+	// holds it.
+	blockers [][]int
+	waits    [][]int
+	held     []bool
 }
 
 func newRunOrder(e Epic) *runOrder {
 	n := len(e.Tickets)
+	// A cacheless epic would rebuild the lookups on every call below.
+	if e.cache == nil {
+		e.cache = &epicCache{}
+	}
 	r := &runOrder{
 		e:        e,
 		byKey:    make(map[string]int, n),
 		parent:   make([]int, n),
 		children: make([][]int, n),
 		status:   make([]RenderedStatus, n),
+		blockers: make([][]int, n),
+		waits:    make([][]int, n),
+		held:     make([]bool, n),
 	}
 	for i, t := range e.Tickets {
 		r.byKey[ticketKey(t)] = i
@@ -64,6 +77,16 @@ func newRunOrder(e Epic) *runOrder {
 		r.parent[i] = j
 		r.children[j] = append(r.children[j], i)
 	}
+	for i, t := range e.Tickets {
+		effective := e.effectiveBlockedBy(t)
+		for _, token := range effective {
+			if j, ok := r.resolve(token); ok {
+				r.blockers[i] = append(r.blockers[i], j)
+			}
+		}
+		r.waits[i] = r.waitsOf(i, effective)
+	}
+	r.markHeld()
 	return r
 }
 
@@ -76,7 +99,7 @@ func (r *runOrder) sortLevel(level []int) []int {
 		members[i] = true
 		switch r.status[i] {
 		case StatusOpen, StatusBlocked, StatusDraft:
-			if r.heldByDraft(i) {
+			if r.held[i] {
 				held = append(held, i)
 			} else {
 				unstarted = append(unstarted, i)
@@ -125,11 +148,7 @@ func (r *runOrder) byBlockers(group []int, level map[int]bool) []int {
 // free reports whether no unlisted sibling blocks i. A blocker inside a
 // sibling's forks counts as that sibling.
 func (r *runOrder) free(i int, level, unlisted map[int]bool) bool {
-	return !slices.ContainsFunc(r.e.effectiveBlockedBy(r.e.Tickets[i]), func(token string) bool {
-		j, ok := r.resolve(token)
-		if !ok {
-			return false
-		}
+	return !slices.ContainsFunc(r.blockers[i], func(j int) bool {
 		for j >= 0 && !level[j] {
 			j = r.parent[j]
 		}
@@ -148,36 +167,34 @@ func (r *runOrder) class(i int) int {
 	return 0
 }
 
-// heldByDraft follows everything start waits for, looking for a draft. It never
-// follows the waits of a started ticket. Nothing is cached between calls: a
-// partial answer from inside a blocked_by cycle would be wrong.
-func (r *runOrder) heldByDraft(start int) bool {
-	visited := map[int]bool{start: true}
-	queue := []int{start}
-	for len(queue) > 0 {
-		i := queue[0]
-		queue = queue[1:]
-		switch r.status[i] {
-		case StatusDraft:
-			return true
-		case StatusOpen, StatusBlocked:
-			for _, j := range r.waits(i) {
-				if !visited[j] {
-					visited[j] = true
-					queue = append(queue, j)
-				}
+// markHeld sets held for every draft and every open or blocked ticket that waits
+// on a held one, by passes until nothing changes. A started ticket is never held
+// and its waits are not followed. Passes, not a graph walk, stay right inside a
+// blocked_by cycle.
+func (r *runOrder) markHeld() {
+	for i, s := range r.status {
+		r.held[i] = s == StatusDraft
+	}
+	for changed := true; changed; {
+		changed = false
+		for i, s := range r.status {
+			if r.held[i] || s != StatusOpen && s != StatusBlocked {
+				continue
+			}
+			if slices.ContainsFunc(r.waits[i], func(j int) bool { return r.held[j] }) {
+				r.held[i] = true
+				changed = true
 			}
 		}
 	}
-	return false
 }
 
-// waits is every ticket i still waits for: each unresolved blocker with its
+// waitsOf is every ticket i still waits for: each unresolved blocker with its
 // whole fork family, and an unfinished fork parent.
-func (r *runOrder) waits(i int) []int {
+func (r *runOrder) waitsOf(i int, effective []string) []int {
 	t := r.e.Tickets[i]
 	var waits []int
-	for _, token := range r.e.UnresolvedBlockers(t) {
+	for _, token := range r.e.unresolvedAmong(effective) {
 		if j, ok := r.resolve(token); ok {
 			waits = r.appendFamily(waits, j)
 		}

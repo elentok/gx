@@ -408,7 +408,12 @@ func (e Epic) blocking(t Ticket, forkChildren map[string][]Ticket) bool {
 // counts as unresolved (it can't be verified done), unless it names an aged-out
 // one-off.
 func (e Epic) UnresolvedBlockers(t Ticket) []string {
-	blockedBy := e.effectiveBlockedBy(t)
+	return e.unresolvedAmong(e.effectiveBlockedBy(t))
+}
+
+// unresolvedAmong filters effective Blocked by: tokens down to the unresolved
+// ones; see UnresolvedBlockers.
+func (e Epic) unresolvedAmong(blockedBy []string) []string {
 	var unresolved []string
 	if len(blockedBy) == 0 {
 		return unresolved
