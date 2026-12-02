@@ -41,7 +41,8 @@ export function FollowUpLines({
         as="ul"
         data-mock-part={mockPart}
         listStyleType="none"
-        m="4px 0 8px"
+        // The negative top takes back part of the page list's gap, which would part the lines from their card.
+        m="-4px 0 8px"
         ml={wide ? "34px" : "14px"}
         borderLeft={wide ? undefined : "1px solid {colors.border}"}
         p="0"
