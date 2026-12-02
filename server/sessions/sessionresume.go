@@ -36,13 +36,14 @@ func (rs *Resumer) ResumeSession(req wire.SessionRequest) (wire.SessionResult, e
 	if meta.Status.State != wire.SessionExited {
 		return Refusal(wire.ReasonSessionLive, fmt.Sprintf("session %s is live", req.ID)), nil
 	}
+	// Before the refusals, so the model they check is the one launched.
+	if meta.HandoffTier && meta.Exit == wire.SessionExitCrashed {
+		applyTier(rs.mg, &meta, meta.Tier)
+	}
 	if res := rs.resumeRefusal(meta); res.Refused {
 		return res, nil
 	}
 	meta.RestoredAt = time.Now()
-	if meta.HandoffTier && meta.Exit == wire.SessionExitCrashed {
-		applyTier(rs.mg, &meta, meta.Tier)
-	}
 	if err := rs.startResumedHolder(dir, &meta, time.Time{}); err != nil {
 		rs.mg.endFailedStart(dir, &meta)
 		return wire.SessionResult{}, err
@@ -69,7 +70,7 @@ func (rs *Resumer) resumeRefusal(meta Meta) wire.SessionResult {
 	if msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, "the session's harness"); msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg)
 	}
-	return wire.SessionResult{}
+	return codexV1Refusal(rs.mg, meta)
 }
 
 // startResumedHolder starts the session's next run on its saved

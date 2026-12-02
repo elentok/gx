@@ -392,6 +392,9 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 		if web && req.State != sessions.SessionStateToken(*live) {
 			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), nil
 		}
+		if res := sessions.DesignLaunchRefusal(s.sessions, project, epicAddr); res.Refused {
+			return res, nil
+		}
 		if res, err := s.sessions.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
 			return res, err
 		}
@@ -695,7 +698,7 @@ func (s *Designs) startSession(project, slug, worktree, rebaseNote string) wire.
 	case err != nil:
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}
 	case res.Refused:
-		return wire.SessionResult{EpicCreated: true, StartError: res.Message}
+		return wire.SessionResult{EpicCreated: true, StartError: res.Message, Reason: res.Reason, Role: res.Role, Model: res.Model}
 	}
 	return res
 }

@@ -1,6 +1,8 @@
 package sessions_test
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -117,6 +119,56 @@ func TestResumeSession_CodexLaunchesCodexResume(t *testing.T) {
 	})
 	if len(args) < 4 || !slices.Equal(args[:4], []string{"resume", conv, "--cd", dir}) {
 		t.Errorf("codex args = %q, want to start with resume %s --cd %s", args, conv, dir)
+	}
+}
+
+// A model Codex later marks v1 stops a Design from resuming, not a chat.
+func TestResumeSession_CodexV1ModelRefusesOnlyADesign(t *testing.T) {
+	t.Parallel()
+	for _, design := range []bool{true, false} {
+		t.Run(fmt.Sprintf("design=%v", design), func(t *testing.T) {
+			t.Parallel()
+			bin, codexHome := t.TempDir(), t.TempDir()
+			if err := os.WriteFile(filepath.Join(bin, "codex"), []byte("#!/bin/sh\nexec sleep 30\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			h, ctx, id, conv, dir := stoppedCodexSession(t, servertest.WithEnv(
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"CODEX_HOME="+codexHome,
+			))
+			writeCodexRollout(t, codexHome, conv, dir)
+			meta := readMeta(t, h, id)
+			meta["model"] = "old-model"
+			if design {
+				meta["flow"] = "design"
+			}
+			data, err := json.Marshal(meta)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(h.SessionsDir, id, "meta.json"), data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			list := `{"models":[{"slug":"old-model","multi_agent_version":"v1"}]}`
+			if err := os.WriteFile(filepath.Join(codexHome, "models_cache.json"), []byte(list), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			res, err := h.Client.Sessions.Resume(ctx, id)
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !design {
+				if res.Refused {
+					t.Errorf("resume of a chat = %+v, want it resumed", res)
+				}
+				return
+			}
+			if !res.Refused || res.Reason != wire.ReasonSessionCodexV1 || res.Role != wire.CodexRoleDesign || res.Model != "old-model" || !strings.Contains(res.Message, "old-model") {
+				t.Errorf("resume = %+v, want a %s refusal naming old-model", res, wire.ReasonSessionCodexV1)
+			}
+		})
 	}
 }
 

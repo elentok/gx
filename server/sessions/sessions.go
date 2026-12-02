@@ -114,16 +114,6 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if err != nil {
 		return wire.SessionResult{}, err
 	}
-	if req.Worktree != "" {
-		dir, refusal := mg.AddSessionWorktree(req.Project, req.Worktree)
-		if refusal != "" {
-			return Refusal(wire.ReasonSessionBadRequest, refusal), nil
-		}
-		req.Dir = dir
-		if req.Name == "" {
-			req.Name = req.Worktree
-		}
-	}
 	tier := cmp.Or(req.Tier, agent.TierWorker)
 	if sc.LaunchDesign {
 		tier = mg.Maps.DesignLaunchTier(req.Ticket)
@@ -151,6 +141,18 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	}
 	applyTier(mg, &meta, tier)
 	applyChosenModel(&meta, sc.Model, sc.Effort)
+	if res := codexV1Refusal(mg, meta); res.Refused {
+		return res, nil
+	}
+	// After every refusal, so that none leaves a worktree behind.
+	if req.Worktree != "" {
+		dir, refusal := mg.AddSessionWorktree(req.Project, req.Worktree)
+		if refusal != "" {
+			return Refusal(wire.ReasonSessionBadRequest, refusal), nil
+		}
+		meta.Dir = dir
+		meta.Name = cmp.Or(meta.Name, req.Worktree)
+	}
 	dir, err := mg.saveNewSession(&meta, req.UniqueName)
 	if errors.Is(err, errSessionNameTaken) {
 		return Refusal(wire.ReasonSessionNameTaken, fmt.Sprintf("a live session is already named %q", meta.Name)), nil

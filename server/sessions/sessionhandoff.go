@@ -36,17 +36,19 @@ func (rs *Resumer) chartingHandoffDue(meta Meta, isContinue bool) bool {
 }
 
 // HandoffRefusal is why a Continue must not start: it is a charting handoff
-// whose worker-tier harness is not on PATH. It runs before the run-end line is
+// whose worker-tier harness is not on PATH or model is refused. It runs before the run-end line is
 // cleared and the old agent stopped, so the session stays as it was.
 func (rs *Resumer) HandoffRefusal(meta Meta, isContinue bool) (wire.SessionResult, bool) {
 	if !rs.chartingHandoffDue(meta, isContinue) {
 		return wire.SessionResult{}, false
 	}
 	msg := rs.mg.harness.InteractiveMissingReason(meta.Harness, "the session's harness")
-	if msg == "" {
-		return wire.SessionResult{}, false
+	if msg != "" {
+		return Refusal(wire.ReasonSessionHarnessMissing, msg), true
 	}
-	return Refusal(wire.ReasonSessionHarnessMissing, msg), true
+	applyTier(rs.mg, &meta, agent.TierWorker)
+	res := codexV1Refusal(rs.mg, meta)
+	return res, res.Refused
 }
 
 // chartingHandoff ends the session's strongest-tier conversation and starts a
