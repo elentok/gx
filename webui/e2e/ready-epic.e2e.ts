@@ -114,17 +114,19 @@ test("236. Ready epic: batching and waiting", async ({ start }) => {
   await set("--remove", "fix-batch.max-work-tokens")
 
   // One queued ticket closes the epic to joins: the next ready follow-up opens the next epic.
-  await fixture.cli("server", "queue", "add", "demo:ready-follow-ups/04")
+  // Ticket 05 is blocked, so it never goes live and can be removed again.
+  await fixture.cli("server", "queue", "add", "demo:ready-follow-ups/05")
   const yankee = await place(fixture, "yankee", "src/y.go")
   expect(yankee.ticket).toBe("demo:ready-follow-ups-2/02")
-  expect(await blockerNames(fixture, "ready-follow-ups-2")).toEqual([])
-  // Removed from the queue again, the ticket takes nothing new.
-  await fixture.cli("server", "queue", "remove", "demo:ready-follow-ups/04")
+  // The server learns of a new epic after the CLI can already read its tickets.
+  await expect(async () =>
+    expect(await blockerNames(fixture, "ready-follow-ups-2")).toEqual([]),
+  ).toPass({ timeout: 10_000 })
+  // Removed from the queue again, the older epic still takes nothing new.
+  await fixture.cli("server", "queue", "remove", "demo:ready-follow-ups/05")
   const zulu2 = await place(fixture, "zulu two", "src/z2.go")
   expect(zulu2.ticket).toBe("demo:ready-follow-ups-2/02")
-  expect(await fixture.cli("tickets", "show", "demo:ready-follow-ups/04")).not.toContain(
-    zulu2.followUp,
-  )
+  expect(await holding(fixture, "ready-follow-ups", zulu2.followUp)).toEqual([])
 
   // The whole older epic queued: a follow-up that shares a file with it makes the newer epic wait.
   await fixture.cli("server", "queue", "add", "demo:ready-follow-ups")

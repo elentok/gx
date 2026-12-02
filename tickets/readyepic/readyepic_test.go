@@ -43,6 +43,23 @@ func ticketMD(t *testing.T, epicPath string) string {
 	return string(raw)
 }
 
+// The server reads an unset auto_merge and base from the project (see
+// merge.Merger.AutoFFMerge), so following its merge settings means setting
+// neither.
+func TestPublish_ReadyEpicFollowsTheProjectsMergeSettings(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	publishAs(t, dir, "proj:follow-ups/05", "claude", []string{"a.go"}, partOf("First one", 3000, "a.go"))
+
+	epic := tickets.LoadEpic(dir, readyEpic)
+	if epic.AutoMerge != nil {
+		t.Errorf("auto_merge = %v, want unset", *epic.AutoMerge)
+	}
+	if epic.Base != "" {
+		t.Errorf("base = %q, want unset", epic.Base)
+	}
+}
+
 func TestOpenEpic_CreatesThenReturnsTheSameEpic(t *testing.T) {
 	t.Parallel()
 	projectDir := t.TempDir()
