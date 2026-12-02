@@ -38,11 +38,13 @@ const place = async (
     return ""
   }
   await expect.poll(found, { timeout: 30_000 }).not.toBe("")
-  // The ticket is published before its follow-up is closed as promoted, and Close needs that.
-  await expect
-    .poll(() => fixture.cli("tickets", "show", followUp), { timeout: 30_000 })
-    .toContain("promoted")
-  return { followUp, ticket: await found() }
+  // The ticket is published before its follow-up is archived, and Close needs that. The original
+  // address then names the Ready ticket and the archived follow-up, in a note or, when a split
+  // gave it two tickets, in the ambiguity error.
+  const shownOriginal = () => fixture.cli("tickets", "show", followUp).catch((e) => String(e))
+  await expect.poll(shownOriginal, { timeout: 30_000 }).toMatch(/follow-ups-archived\/\d+/)
+  const archived = /\S*follow-ups-archived\/\d+/.exec(await shownOriginal())![0]
+  return { followUp, ticket: await found(), archived }
 }
 
 const brief = (fixture: Fixture, epic: string) =>
@@ -215,14 +217,14 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
   await sendClose(await closeWith(page, waits.followUp, "Already fixed", "done elsewhere"))
   await expect(line(page, waits.followUp)).toHaveCount(0)
   await expect.poll(() => blockerNames(fixture, "ready-follow-ups-2")).toEqual([])
-  await expect.poll(shown(waits.followUp)).toContain("fixed")
+  await expect.poll(shown(waits.archived)).toContain("fixed")
   expect(await holding(fixture, "ready-follow-ups-2", waits.followUp)).toEqual([])
 
   // Each reason lands on the original follow-up, and an emptied ticket leaves the epic.
   await sendClose(await closeWith(page, obsolete.followUp, "Obsolete"))
-  await expect.poll(shown(obsolete.followUp)).toContain("obsolete")
+  await expect.poll(shown(obsolete.archived)).toContain("obsolete")
   await sendClose(await closeWith(page, worthless.followUp, "Not worth it"))
-  await expect.poll(shown(worthless.followUp)).toContain("not-worth-it")
+  await expect.poll(shown(worthless.archived)).toContain("not-worth-it")
   for (const f of [obsolete, worthless])
     expect(await holding(fixture, "ready-follow-ups-2", f.followUp)).toEqual([])
 
@@ -232,11 +234,11 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
   await dialog.getByRole("searchbox", { name: "Search tickets" }).fill("Quote names")
   await dialog.getByTestId("kept-picker").getByRole("button").first().click()
   await sendClose(dialog)
-  await expect.poll(shown(dup.followUp)).toContain("demo:fixes/01")
+  await expect.poll(shown(dup.archived)).toContain("demo:fixes/01")
 
   // Move with a note creates an open grilling ticket in the Backlog.
   await moveTo(page, moved.followUp, "decide the export shape")
-  await expect.poll(shown(moved.followUp)).toContain("decide the export shape")
+  await expect.poll(shown(moved.archived)).toContain("decide the export shape")
   await expect(line(page, moved.followUp)).toHaveCount(0)
 
   // A split follow-up closes in all its unbuilt tickets.
@@ -260,7 +262,7 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
       ),
     )
     .toBe("gone")
-  await expect.poll(shown(side.followUp)).toContain("later")
+  await expect.poll(shown(side.archived)).toContain("later")
 
   // A queued epic has no buttons.
   await epicPage(page, "demo:ready-follow-ups")
