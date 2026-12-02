@@ -73,6 +73,11 @@ const OpPaste = "paste"
 // it as a person's input. Plain keys stay silent.
 const OpPersonKeys = "person-keys"
 
+// OpPersonCount is a marker, not an op: status carries how many times a person
+// sent input (an attach key or paste, or person-keys), so a zero from this
+// holder differs from one that does not count.
+const OpPersonCount = "person-count"
+
 // OpBatchBegin and OpBatchEnd bracket a gx batch: gx owns the input in
 // between, and the attach that had it gets it back at the end.
 const (
@@ -81,7 +86,7 @@ const (
 )
 
 // holderOptionalOps are the optional ops this holder serves.
-var holderOptionalOps = []string{OpDenyReason, OpWatch, OpAttach, OpTurnOSC, OpScreenStyled, OpPaste, OpPersonKeys, OpComposerSeen, OpBatchBegin, OpBatchEnd}
+var holderOptionalOps = []string{OpDenyReason, OpWatch, OpAttach, OpTurnOSC, OpScreenStyled, OpPaste, OpPersonKeys, OpPersonCount, OpComposerSeen, OpBatchBegin, OpBatchEnd}
 
 // typedTextMax is the longest text that goes to the child as plain keys. A
 // tty read takes at most about 1 KB on macOS, and Claude Code keeps only the
@@ -152,6 +157,8 @@ type holderResponse struct {
 	Watched *streamStatus `json:"watched,omitempty"`
 	// ComposerSeen is the composer-seen op's answer.
 	ComposerSeen bool `json:"composer_seen,omitempty"`
+	// PersonInputs is OpPersonCount's count.
+	PersonInputs int64 `json:"person_inputs,omitempty"`
 }
 
 // denyBusyMessage is the keys error while a deny-reason step runs. The
@@ -190,6 +197,9 @@ type holderServer struct {
 	readHook func(*frameHub) error
 	// inputs wakes the watch streams when a client types on an attach.
 	inputs signalHub
+	// personInputs counts a person's keys and pastes, never gx's own typing or
+	// the mouse.
+	personInputs atomic.Int64
 	// changes wakes the watch streams when what they send may have changed:
 	// on the watcher's own changes and on output, which drives the rest.
 	changes signalHub
@@ -276,13 +286,14 @@ func (h *holderServer) answer(req holderRequest) (holderResponse, func()) {
 			if tw, ok := h.watcher.(harness.TurnWatcher); ok {
 				turn = tw.Turns()
 			}
-			return holderResponse{Watched: &cur, Turn: turn}, nil
+			return holderResponse{Watched: &cur, Turn: turn, PersonInputs: h.personInputs.Load()}, nil
 		}
 		claude, turn := h.pid.PidState()
 		message, limited := h.pid.RateLimitMessage()
 		return holderResponse{
 			Claude: claude, Turn: turn, Program: h.pid.ProgramState(),
 			RateLimited: limited, RateLimitMessage: message,
+			PersonInputs: h.personInputs.Load(),
 		}, nil
 	case opScreen:
 		return holderResponse{Screen: h.scr.Rows(), Scrollback: h.scr.ScrollbackTail(req.Scrollback)}, nil
@@ -338,6 +349,8 @@ func (h *holderServer) answer(req holderRequest) (holderResponse, func()) {
 		if req.Paste {
 			data = h.pasted(req.Keys)
 		}
+		// Counted before the write, so the count never lags what the child read.
+		h.personInputs.Add(1)
 		if _, err := h.ptmx.Write(data); err != nil {
 			return holderResponse{Error: err.Error()}, nil
 		}
@@ -712,6 +725,16 @@ func (c *HolderClient) Batch(fn func() error) error {
 		return err
 	}
 	return errors.Join(fn(), c.BatchEnd())
+}
+
+// PersonInputs is how many times a person sent input. known is false for a
+// holder that does not count, which is never read as zero.
+func (c *HolderClient) PersonInputs() (count int64, known bool, err error) {
+	if !c.Supports(OpPersonCount) {
+		return 0, false, nil
+	}
+	resp, err := c.StatusReply()
+	return resp.PersonInputs, err == nil, err
 }
 
 // SendKeys writes keys to the child's terminal as typed input.

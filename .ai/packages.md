@@ -307,6 +307,7 @@ import the root.
 
 - `agentrunner/`: the agent-runner interface
 - `nativerunner/`: PTY and headless runners
+  - `nativerunner/typedprompt`: the prompt gx last typed into a session, on disk
   - `nativerunner/holder`: pty holder process, socket protocol, client (`nativerunner` imports it, never the reverse)
   - `nativerunner/proctable`: process table and holder-exit watcher (stdlib only)
 - `harness/`: what runs inside an interactive agent session

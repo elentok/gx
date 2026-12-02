@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/agentrunner/screen"
 	agentharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -107,11 +108,20 @@ func TestHolderWatch_PersonKeysWakeWatchersPlainKeysDoNot(t *testing.T) {
 		t.Fatalf("first message = %+v, %v; want the status", m, err)
 	}
 
+	wantCount := func(after string, want int64) {
+		t.Helper()
+		if got, known, err := c.PersonInputs(); err != nil || !known || got != want {
+			t.Errorf("person count %s = %d, %v, %v; want %d", after, got, known, err, want)
+		}
+	}
+	wantCount("at start", 0)
+
 	// Plain keys come first: if they woke the stream, StreamInput would
 	// arrive before the one the person keys send.
 	if err := c.SendKeys("a\r"); err != nil {
 		t.Fatal(err)
 	}
+	wantCount("after plain keys", 0)
 	if err := c.SendPersonKeys("b\r"); err != nil {
 		t.Fatal(err)
 	}
@@ -129,6 +139,20 @@ func TestHolderWatch_PersonKeysWakeWatchersPlainKeysDoNot(t *testing.T) {
 			t.Fatalf("after person text (paste=%v) = %+v, %v; want StreamInput", paste, m, err)
 		}
 	}
+	wantCount("after person keys and text", 3)
+
+	a, err := c.Attach()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	if err := a.SendKey(screen.Key{Code: 'd', Text: "d"}); err != nil {
+		t.Fatal(err)
+	}
+	if m, err := watch.Next(); err != nil || m.Type != holder.StreamInput {
+		t.Fatalf("after an attach key = %+v, %v; want StreamInput", m, err)
+	}
+	wantCount("after an attach key", 4)
 }
 
 func TestHolderClient_PersonKeysWithoutTheOpFallBackToKeys(t *testing.T) {

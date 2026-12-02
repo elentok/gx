@@ -633,13 +633,15 @@ func (h *holderServer) input(payload []byte) error {
 	if err := json.Unmarshal(payload, &in); err != nil {
 		return err
 	}
-	switch {
-	case in.Key != nil:
-		h.scr.SendKey(screen.Key{Code: in.Key.Code, Text: in.Key.Text, Mod: in.Key.Mod})
-	case in.Paste != "":
-		h.scr.Paste(in.Paste)
-	default:
+	if in.Key == nil && in.Paste == "" {
 		return nil
+	}
+	// Counted before the write, so the count never lags what the child read.
+	h.personInputs.Add(1)
+	if in.Key != nil {
+		h.scr.SendKey(screen.Key{Code: in.Key.Code, Text: in.Key.Text, Mod: in.Key.Mod})
+	} else {
+		h.scr.Paste(in.Paste)
 	}
 	h.inputs.notify()
 	return nil

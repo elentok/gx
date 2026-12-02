@@ -23,6 +23,8 @@ const (
 	HolderLaunchEnv = "GX_TEST_HOLDER_LAUNCH"
 	// HolderNoOpsEnv makes the holder an older one, serving only core ops.
 	HolderNoOpsEnv = "GX_TEST_HOLDER_NO_OPS"
+	// HolderDropOpEnv makes the holder leave out that one optional op.
+	HolderDropOpEnv = "GX_TEST_HOLDER_DROP_OP"
 	// HolderDenyTimeoutEnv overrides the holder's deny-reason timeout.
 	HolderDenyTimeoutEnv = "GX_TEST_HOLDER_DENY_TIMEOUT"
 	// HolderOwnerEnv is the pid of the test binary that started the holder.
@@ -96,6 +98,9 @@ func serveTestHolder() {
 	}
 	if os.Getenv(HolderNoOpsEnv) == "1" {
 		holderOptionalOps = nil
+	}
+	if drop := os.Getenv(HolderDropOpEnv); drop != "" {
+		holderOptionalOps = slices.DeleteFunc(slices.Clone(holderOptionalOps), func(op string) bool { return op == drop })
 	}
 	if d, err := time.ParseDuration(os.Getenv(HolderDenyTimeoutEnv)); err == nil {
 		holderDenyTimeout = d
