@@ -557,8 +557,10 @@ test("209. Chat draft page", async ({ page, start }) => {
   await expect.poll(() => savedBrief(page, claudeMenu)).toBe(mixed)
   await expect(lineMenu(d.brief)).toHaveCount(0)
   await page.getByRole("button", nav("Chat settings")).click()
+  const releaseSave = await holdRoute(page, "**/v1/agents/drafts/save")
   await page.getByRole("combobox", nav("Harness")).selectOption("codex")
   await expect(skill("$review-skill").first()).toBeVisible()
+  releaseSave()
   // The switch leaves the brief alone, over a reload too.
   await expect.poll(async () => (await savedDraft(page, claudeMenu))?.harness).toBe("codex")
   await page.reload()
