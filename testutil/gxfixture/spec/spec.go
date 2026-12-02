@@ -304,6 +304,10 @@ type Scenario struct {
 	// PendingMigrations are the steps left out of the projects' applied lists, so
 	// the server runs only those on the seed at start. Migrate runs every step.
 	PendingMigrations []string
+	// Files are extra files by path under the fixture root (RootToken allowed), written after the seed.
+	Files map[string]string
+	// Ledger is a token ledger seeded at start.
+	Ledger *limitseed.Ledger
 	// FailedMigration records a failed migration for this project once the server is
 	// up (the start-up migration would clear an earlier record) and starts its
 	// project-level Fix agent. The migration hooks stay off, so the queue is not held.
@@ -436,6 +440,8 @@ type SessionSpec struct {
 	Interrupted bool
 	// Notices are the wire.SessionNotice* kinds written onto the settled session's meta.
 	Notices []string
+	// Flow is the flow written onto the settled session's meta, with FlowKey the project.
+	Flow string
 	// HostFilesChat appends the host-files scenario's link messages to the chat.
 	HostFilesChat bool
 	// HostFilesSecond runs the session in the host-files feature worktree and

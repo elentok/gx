@@ -97,10 +97,12 @@ func upgradeScenario() spec.Scenario {
 	sc.Files = map[string]string{OldTriageRecord: oldTriageRecord, HookFileName: hook}
 	// Two stopped Triage sessions and their cost, as the old Triage left them.
 	sc.Sessions = []spec.SessionSpec{
-		{Project: Demo, Key: OldTriageSession, Prompt: "triage the follow-ups", Flow: "triage", Finish: true},
-		{Project: Demo, Key: OldTriageSession2, Prompt: "triage again", Flow: "triage", Finish: true},
+		{Project: Demo, Key: OldTriageSession, Flow: "triage", Finish: true},
+		{Project: Demo, Key: OldTriageSession2, Flow: "triage", Finish: true},
 	}
-	day := func(ago int) string { return limitseed.LocalMidnight(now).AddDate(0, 0, -ago).Format(tokenledger.DayLayout) }
+	day := func(ago int) string {
+		return limitseed.LocalMidnight(now).AddDate(0, 0, -ago).Format(tokenledger.DayLayout)
+	}
 	var rows []tokenledger.Row
 	for ago := 3; ago >= 1; ago-- {
 		rows = append(rows, tokenledger.Row{

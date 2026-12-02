@@ -25,6 +25,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/holderdiag"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -291,6 +292,17 @@ func (f sessionSeeder) settleSession(s sessionSpec, id string) error {
 		}
 		// The fake agent has no composer marker, so the first prompt already raised that notice.
 		meta.Notices = slices.Clone(s.Notices)
+		if err := sessions.WriteMeta(dir, meta); err != nil {
+			return err
+		}
+	}
+	if s.Flow != "" {
+		dir := filepath.Join(f.root, "data", "gx", "sessions", id)
+		meta, err := sessions.ReadMeta(dir)
+		if err != nil {
+			return err
+		}
+		meta.Flow, meta.FlowKey = tickets.Flow(s.Flow), s.Project
 		if err := sessions.WriteMeta(dir, meta); err != nil {
 			return err
 		}

@@ -261,6 +261,20 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 			}
 		}
 	}
+	for rel, body := range sc.Files {
+		path := filepath.Join(f.root, strings.ReplaceAll(rel, spec.RootToken+"/", ""))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			return err
+		}
+	}
+	if sc.Ledger != nil {
+		if err := f.seedLedger(sc.Ledger); err != nil {
+			return err
+		}
+	}
 	// The migration's steps read the store's git log.
 	if err := f.commitStore(); err != nil {
 		return fmt.Errorf("commit store: %w", err)

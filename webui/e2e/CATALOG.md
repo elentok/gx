@@ -54,7 +54,12 @@ queued. The output's `filers` maps `epic` (ticket agent of `checkout/01`), `retr
 (`gx tickets follow-up add demo:follow-ups`). Filings from `epic` and `retro` record `demo:checkout` and wait; `chat`
 and `merged` are judged at once. Writing `demo:legacy` to the `reporter-follow-up` file in `fork_hook_dir` makes the
 server file a follow-up from `legacy` and removes the file. `gx server epics merge demo:checkout` ends its wait
-(commitless, no branch). No epic cancel verb exists: set `status: cancelled` in `legacy/ticket.md`. The
+(commitless, no branch). No epic cancel verb exists: set `status: cancelled` in `legacy/ticket.md`. The `upgrade`
+shape (`start("judge", { shape: "upgrade" })`) is a store as the gx before the Judges left it: project `demo` with
+follow-ups 1001, 1002 (claimed), 1003 and 1004 (distinct `created_at`, no source), a version 2 Triage record under
+`.triage/`, two stopped Triage sessions (`filers` `triage-old`, `triage-older`) with Triage cost rows, the old ready
+epic `triage-ready` (open, no Ready epic mark) and the `follow-up-judge-fields` migration still pending. Judges start
+held: remove `hold_file` to let them end. Flow 161 (`migration.e2e.ts`) covers the migration step. The
 `web-performance` scenario
 seeds 14 days of web performance samples in two builds, with dev samples, and `web-performance-low` seeds one build with
 under 20 samples of every metric and one route with 6. `fork-source` seeds workspace `fork-ws`
