@@ -1,9 +1,11 @@
 package sessions
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"time"
@@ -26,7 +28,7 @@ const resumeCrashWindow = 10 * time.Second
 // ResumeSession runs the harness's Resume of an Exited session's newest
 // conversation in a new holder, in the same dir. The gx session carries on:
 // id, name, Unread, Actionable and Session ticket are kept.
-func (rs *Resumer) ResumeSession(req wire.SessionRequest) (wire.SessionResult, error) {
+func (rs *Resumer) ResumeSession(req wire.SessionResumeRequest) (wire.SessionResult, error) {
 	rs.mg.Watches.MetaMu.Lock()
 	defer rs.mg.Watches.MetaMu.Unlock()
 	dir, meta, res, err := rs.mg.SessionDir(req.ID)
@@ -40,6 +42,12 @@ func (rs *Resumer) ResumeSession(req wire.SessionRequest) (wire.SessionResult, e
 	if meta.HandoffTier && meta.Exit == wire.SessionExitCrashed {
 		applyTier(rs.mg, &meta, meta.Tier)
 	}
+	if req.Model != "" {
+		applyChosenModel(&meta, req.Model, req.Effort)
+		// The pick outlives a later crashed resume and any unconfirmed switch.
+		meta.HandoffTier, meta.SwitchUnconfirmed, meta.SwitchPrev = false, false, nil
+		meta.SwitchedAt = time.Now()
+	}
 	if res := rs.resumeRefusal(meta); res.Refused {
 		return res, nil
 	}
@@ -50,6 +58,30 @@ func (rs *Resumer) ResumeSession(req wire.SessionRequest) (wire.SessionResult, e
 	}
 	info := meta.Info()
 	return wire.SessionResult{Session: &info}, nil
+}
+
+// sessionResumeWrite serves POST /v1/sessions/resume. The web mux also checks
+// the state token and refuses a Queue agent.
+func (rs *Resumer) sessionResumeWrite(web bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var req wire.SessionResumeRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		res, err := wire.SessionResult{}, error(nil)
+		if web {
+			res, err = rs.mg.checkInterruptWrite(wire.SessionRequest{ID: req.ID, State: req.State})
+		}
+		if err == nil && !res.Refused {
+			res, err = rs.ResumeSession(req)
+		}
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		wire.WriteJSON(w, res)
+	}
 }
 
 // resumeRefusal is why meta's session cannot be resumed, if it cannot.

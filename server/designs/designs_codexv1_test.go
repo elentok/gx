@@ -1,7 +1,6 @@
 package designs_test
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,6 +17,7 @@ import (
 var (
 	designModel = config.DefaultAgentsConfig().Codex.Strongest.Model
 	writerModel = config.DefaultAgentsConfig().Codex.Model
+	markV1      = rigs.MarkCodexV1
 )
 
 // startCodexDesigns is a server whose projects launch the fake Codex. Its one
@@ -27,19 +27,56 @@ func startCodexDesigns(t *testing.T) rigs.PromptFixture {
 	return rigs.StartCodexPromptSessionAs(t, servertest.WithDefaultHarness("codex"), wire.CreateSessionRequest{})
 }
 
-// markV1 writes Codex's model list with models marked v1.
-func markV1(t *testing.T, home string, models ...string) {
+// openOn opens req with a hand-picked model.
+func openOn(t *testing.T, f rigs.PromptFixture, req wire.DesignOpenRequest, model string) wire.SessionResult {
 	t.Helper()
-	entries := make([]string, len(models))
-	for i, m := range models {
-		entries[i] = fmt.Sprintf(`{"slug":%q,"multi_agent_version":"v1"}`, m)
-	}
-	if err := os.MkdirAll(home, 0o755); err != nil {
+	req.Model = model
+	res, err := f.H.Client.Sessions.OpenDesign(f.Ctx, req)
+	if err != nil {
 		t.Fatal(err)
 	}
-	list := `{"models":[` + strings.Join(entries, ",") + `]}`
-	if err := os.WriteFile(filepath.Join(home, "models_cache.json"), []byte(list), 0o644); err != nil {
-		t.Fatal(err)
+	return res
+}
+
+func TestDesignsOpen_PickedModelReplacesARefusedTierModel(t *testing.T) {
+	t.Parallel()
+	for name, req := range map[string]wire.DesignOpenRequest{
+		"existing map": {Epic: "proj:map"},
+		"new design":   {Epic: "fresh-idea", NewDesign: true, Idea: "an idea", Project: "proj"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := startCodexDesigns(t)
+			markV1(t, f.CodexHome, designModel, "old-model")
+
+			wantV1Refusal(t, openOn(t, f, wire.DesignOpenRequest{Epic: "proj:map"}, "old-model"), wire.CodexRoleDesign, "old-model")
+
+			res := openOn(t, f, req, "new-model")
+
+			if res.Refused || res.Session == nil {
+				t.Fatalf("open on a picked model = %+v, want a session", res)
+			}
+			meta := servertest.ReadMeta(t, f.H, res.Session.ID)
+			if meta["model"] != "new-model" || meta["switched_by_hand"] != true {
+				t.Errorf("meta model = %v, switched_by_hand = %v, want the hand-picked new-model", meta["model"], meta["switched_by_hand"])
+			}
+		})
+	}
+}
+
+func TestDesignsOpen_PickedV1ModelOverALiveSessionLeavesIt(t *testing.T) {
+	t.Parallel()
+	f := startCodexDesigns(t)
+	first := f.Open(t, "proj:map", false)
+	if first.Session == nil {
+		t.Fatalf("open = %+v", first)
+	}
+	markV1(t, f.CodexHome, "old-model")
+
+	wantV1Refusal(t, openOn(t, f, wire.DesignOpenRequest{Epic: "proj:map", New: true}, "old-model"), wire.CodexRoleDesign, "old-model")
+
+	if res := f.Open(t, "proj:map", false); res.Session == nil || res.Session.ID != first.Session.ID || res.Session.Status.State == wire.SessionExited {
+		t.Errorf("open after the refusal = %+v, want the live session %s", res, first.Session.ID)
 	}
 }
 

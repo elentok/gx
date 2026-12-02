@@ -193,6 +193,12 @@ export interface DesignOpenRequest {
    * not make the server read its own files.
    */
   image_paths?: string[];
+  /**
+   * Model and Effort start the session this open creates on a hand-picked
+   * model; Effort needs a Model. A live session it returns keeps its own.
+   */
+  model?: string;
+  effort?: string;
 }
 /**
  * DraftImageRequest is the body of POST /v1/designs/drafts/images/delete: ID is
@@ -3306,6 +3312,17 @@ export interface RemoveExitedResult {
 export interface SessionRequest {
   id: string;
   state?: string;
+}
+/**
+ * SessionResumeRequest is the body of POST /v1/sessions/resume. State is the
+ * web token of SessionRequest. A Model is saved on the session as hand-chosen;
+ * Effort needs a Model.
+ */
+export interface SessionResumeRequest {
+  id: string;
+  state?: string;
+  model?: string;
+  effort?: string;
 }
 /**
  * SessionTarget is one session of a stop or remove. State is the web-only row

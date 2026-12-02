@@ -192,6 +192,11 @@ func (rs *Resumer) beginSwitch(req wire.SessionSwitchRequest) (string, wire.Sess
 	if _, err := holder.DialHolder(dir); err != nil {
 		return "", Refusal(wire.ReasonSessionNotLive, fmt.Sprintf("session %s has no live agent", req.ID)), nil
 	}
+	requested := meta
+	requested.Model = req.Model
+	if res := codexV1Refusal(m, requested); res.Refused {
+		return "", res, nil
+	}
 	meta.Run++
 	if err := WriteMeta(dir, meta); err != nil {
 		return "", wire.SessionResult{}, fmt.Errorf("switch session %s: %w", req.ID, err)

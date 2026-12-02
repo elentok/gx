@@ -36,6 +36,10 @@ type DesignOpenRequest struct {
 	// folder. They need NewDesign, and the web mux refuses them: a browser must
 	// not make the server read its own files.
 	ImagePaths []string `json:"image_paths,omitempty"`
+	// Model and Effort start the session this open creates on a hand-picked
+	// model; Effort needs a Model. A live session it returns keeps its own.
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
 }
 
 // DraftImageRequest is the body of POST /v1/designs/drafts/images/delete: ID is

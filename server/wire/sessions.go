@@ -602,6 +602,16 @@ type SessionRequest struct {
 	State string `json:"state,omitempty"`
 }
 
+// SessionResumeRequest is the body of POST /v1/sessions/resume. State is the
+// web token of SessionRequest. A Model is saved on the session as hand-chosen;
+// Effort needs a Model.
+type SessionResumeRequest struct {
+	ID     string `json:"id"`
+	State  string `json:"state,omitempty"`
+	Model  string `json:"model,omitempty"`
+	Effort string `json:"effort,omitempty"`
+}
+
 // SessionTarget is one session of a stop or remove. State is the web-only row
 // token (see SessionRowToken); the plain route sends none and ignores it.
 type SessionTarget struct {

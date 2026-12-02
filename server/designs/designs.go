@@ -392,7 +392,7 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 		if web && req.State != sessions.SessionStateToken(*live) {
 			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), nil
 		}
-		if res := sessions.DesignLaunchRefusal(s.sessions, project, epicAddr); res.Refused {
+		if res := sessions.DesignLaunchRefusal(s.sessions, project, epicAddr, req.Model); res.Refused {
 			return res, nil
 		}
 		if res, err := s.sessions.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
@@ -420,7 +420,12 @@ func (s *Designs) openDesign(req wire.DesignOpenRequest, web bool) (wire.Session
 		Ticket:       epicAddr,
 		Prompt:       prompt,
 		RebaseNote:   d.Note,
-	}, sessions.SessionCtx{LaunchDesign: true})
+	}, designLaunchCtx(req))
+}
+
+// designLaunchCtx is the context of the design launch req asks for.
+func designLaunchCtx(req wire.DesignOpenRequest) sessions.SessionCtx {
+	return sessions.SessionCtx{LaunchDesign: true, Model: req.Model, Effort: req.Effort}
 }
 
 // mapEpicDir returns the project dir of a map epic, or the refusal reason and
@@ -601,7 +606,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	if err != nil {
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}, nil
 	}
-	return s.startSession(req.Project, slug, d.Path, d.Note), nil
+	return s.startSession(req.Project, slug, d.Path, d.Note, designLaunchCtx(req)), nil
 }
 
 // checkImagePaths says why paths cannot be copied into a new map, naming the
@@ -683,7 +688,7 @@ func copyImages(srcs []string, dest string) error {
 // startSession starts the design session for a map that now exists. A failure
 // is a result, not a refusal: the map is there, so the caller reports it as
 // created with the reason in StartError.
-func (s *Designs) startSession(project, slug, worktree, rebaseNote string) wire.SessionResult {
+func (s *Designs) startSession(project, slug, worktree, rebaseNote string, sc sessions.SessionCtx) wire.SessionResult {
 	addr := project + ":" + slug
 	res, err := s.sessions.CreateSession(wire.CreateSessionRequest{
 		Project:      project,
@@ -693,7 +698,7 @@ func (s *Designs) startSession(project, slug, worktree, rebaseNote string) wire.
 		Ticket:       addr,
 		Prompt:       harness.SkillCommand(s.projects.LaunchHarness(project), "gx-design", addr),
 		RebaseNote:   rebaseNote,
-	}, sessions.SessionCtx{LaunchDesign: true})
+	}, sc)
 	switch {
 	case err != nil:
 		return wire.SessionResult{EpicCreated: true, StartError: err.Error()}

@@ -33,7 +33,6 @@ func Routes(mg func() *Manager, rs func() *Resumer, q func() *queue.Queue) []wir
 		return func(w http.ResponseWriter, r *http.Request) { mg().SessionWriteInterruptWeb(do())(w, r) }
 	}
 	interrupt := func() func(wire.SessionRequest) (wire.SessionResult, error) { return mg().InterruptSession }
-	resume := func() func(wire.SessionRequest) (wire.SessionResult, error) { return rs().ResumeSession }
 	return []wire.Route{
 		{Pattern: "GET /v1/sessions", Web: wire.WebRead, Handler: func(w http.ResponseWriter, _ *http.Request) {
 			list, err := q().ListSessionsWithQueue()
@@ -70,7 +69,9 @@ func Routes(mg func() *Manager, rs func() *Resumer, q func() *queue.Queue) []wir
 		{Pattern: "POST /v1/sessions/ask-hold", Handler: m((*Manager).AskHoldWrite)},
 		{Pattern: "POST /v1/sessions/link", Handler: res((*Resumer).SessionLinkWrite)},
 		{Pattern: "POST /v1/sessions/step", Handler: res((*Resumer).SessionStepWrite)},
-		{Pattern: "POST /v1/sessions/resume", Web: wire.WebWrite, Handler: write(resume), WebHandler: nonQueueWeb(resume)},
+		{Pattern: "POST /v1/sessions/resume", Web: wire.WebWrite,
+			Handler:    func(w http.ResponseWriter, r *http.Request) { rs().sessionResumeWrite(false)(w, r) },
+			WebHandler: func(w http.ResponseWriter, r *http.Request) { rs().sessionResumeWrite(true)(w, r) }},
 		{Pattern: "POST /v1/sessions/switch", Web: wire.WebWrite,
 			Handler:    func(w http.ResponseWriter, r *http.Request) { rs().SessionSwitchWrite(false)(w, r) },
 			WebHandler: func(w http.ResponseWriter, r *http.Request) { rs().SessionSwitchWrite(true)(w, r) }},

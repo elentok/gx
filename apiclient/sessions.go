@@ -189,8 +189,13 @@ func (s *Sessions) RunAction(ctx context.Context, id string) (wire.SessionResult
 // Resume resumes an Exited session's conversation in a new holder. A refusal
 // is a result (Refused set), not an error.
 func (s *Sessions) Resume(ctx context.Context, id string) (wire.SessionResult, error) {
+	return s.ResumeOnModel(ctx, wire.SessionResumeRequest{ID: id})
+}
+
+// ResumeOnModel is Resume on a hand-picked model and effort.
+func (s *Sessions) ResumeOnModel(ctx context.Context, req wire.SessionResumeRequest) (wire.SessionResult, error) {
 	var res wire.SessionResult
-	err := s.t.post(ctx, "/v1/sessions/resume", wire.SessionRequest{ID: id}, &res)
+	err := s.t.post(ctx, "/v1/sessions/resume", req, &res)
 	return res, err
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/servertest/rigs"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -149,10 +150,7 @@ func TestResumeSession_CodexV1ModelRefusesOnlyADesign(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(h.SessionsDir, id, "meta.json"), data, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			list := `{"models":[{"slug":"old-model","multi_agent_version":"v1"}]}`
-			if err := os.WriteFile(filepath.Join(codexHome, "models_cache.json"), []byte(list), 0o644); err != nil {
-				t.Fatal(err)
-			}
+			rigs.MarkCodexV1(t, codexHome, "old-model", "older-model")
 
 			res, err := h.Client.Sessions.Resume(ctx, id)
 
@@ -167,6 +165,18 @@ func TestResumeSession_CodexV1ModelRefusesOnlyADesign(t *testing.T) {
 			}
 			if !res.Refused || res.Reason != wire.ReasonSessionCodexV1 || res.Role != wire.CodexRoleDesign || res.Model != "old-model" || !strings.Contains(res.Message, "old-model") {
 				t.Errorf("resume = %+v, want a %s refusal naming old-model", res, wire.ReasonSessionCodexV1)
+			}
+
+			res, err = h.Client.Sessions.ResumeOnModel(ctx, wire.SessionResumeRequest{ID: id, Model: "older-model"})
+			if err != nil || !res.Refused || res.Model != "older-model" {
+				t.Errorf("resume on a picked v1 model = %+v, %v, want it refused", res, err)
+			}
+			res, err = h.Client.Sessions.ResumeOnModel(ctx, wire.SessionResumeRequest{ID: id, Model: "new-model", Effort: "high"})
+			if err != nil || res.Refused {
+				t.Fatalf("resume on a picked model = %+v, %v, want it resumed", res, err)
+			}
+			if got := readMeta(t, h, id); got["model"] != "new-model" || got["effort"] != "high" || got["switched_by_hand"] != true {
+				t.Errorf("meta = %v %v %v, want the hand-picked new-model high", got["model"], got["effort"], got["switched_by_hand"])
 			}
 		})
 	}
