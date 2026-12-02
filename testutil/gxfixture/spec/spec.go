@@ -355,6 +355,12 @@ type Scenario struct {
 	// RestShaped marks the rest scenario, whose whole content comes from the
 	// --shape value (RestScenario).
 	RestShaped bool
+	// ClaudeLoginShaped marks the claude-login scenario, whose whole content comes
+	// from the --shape value (ClaudeLoginScenario).
+	ClaudeLoginShaped bool
+	// ClaudeLogin prints Output.ClaudeLogin and takes the host's claude off PATH,
+	// so that `auth-method missing` finds none.
+	ClaudeLogin bool
 	// EpicDiffShaped marks the epic-diff scenario, whose whole content comes
 	// from the --shape value (EpicDiffScenario).
 	EpicDiffShaped bool
@@ -421,6 +427,8 @@ type SessionSpec struct {
 	// Harness is empty for Claude.
 	Harness string
 	Prompt  string
+	// Name is the session's name; empty leaves the server's own.
+	Name string
 	// Dir is the directory the session runs in, with RootToken for the fixture root;
 	// empty runs it in the project repo.
 	Dir string

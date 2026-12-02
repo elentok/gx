@@ -73,6 +73,8 @@ func checkShape(sc scenario, shape string) (string, error) {
 		def, names = judgeseed.Shapes[0], judgeseed.Shapes
 	case sc.RestShaped:
 		def, names = spec.RestShapes[0], spec.RestShapes
+	case sc.ClaudeLoginShaped:
+		def, names = spec.ClaudeLoginShapes[0], spec.ClaudeLoginShapes
 	case sc.EpicDiffShaped:
 		def, names = epicdiff.EpicDiffShapes[0], epicdiff.EpicDiffShapes
 	case sc.EpicWaitingShaped:

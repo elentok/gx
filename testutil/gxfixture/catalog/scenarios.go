@@ -700,6 +700,8 @@ var Scenarios = map[string]scenario{
 	// run swaps in spec.SchedulesScenario(shape).
 	"schedules": {SchedulesShaped: true},
 	"rest":      {RestShaped: true},
+	// --shape picks the login's state; see spec.ClaudeLoginScenario.
+	"claude-login": {ClaudeLoginShaped: true},
 	// epic-diff: real git history and stored epics for the Diff page, in the shape --shape
 	// names (default merged). run swaps in epicdiff.EpicDiffScenario(shape).
 	"epic-diff": {EpicDiffShaped: true},

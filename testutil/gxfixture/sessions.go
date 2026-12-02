@@ -13,13 +13,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/wire"
 
 	"github.com/elentok/gx/apiclient"
-	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/nativerunner/holder"
-	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/testutil/agentfake"
@@ -143,7 +140,7 @@ func (f sessionSeeder) createSpecSession(sc scenario, s sessionSpec) (string, er
 	if s.Dir != "" {
 		dir = strings.ReplaceAll(s.Dir, spec.RootToken, f.root)
 	}
-	id, err := f.createSession(s.Project, dir, s.Prompt, s.Harness, s.Ticket)
+	id, err := f.createSession(s.Project, dir, s.Prompt, s.Harness, s.Ticket, "--name", s.Name)
 	if err == nil && s.Key != "" {
 		f.setFiler(s.Key, id, dir)
 	}
@@ -563,8 +560,8 @@ func (f sessionSeeder) waitFor(id, what string, ok func(wire.SessionInfo, wire.S
 
 // createSession starts a session in dir and returns its id. The harness is
 // Claude when empty.
-func (f sessionSeeder) createSession(project, dir, prompt, harness, ticket string) (string, error) {
-	args := []string{"agents", "create", "--project", project, "--dir", dir, "--json"}
+func (f sessionSeeder) createSession(project, dir, prompt, harness, ticket string, extra ...string) (string, error) {
+	args := append([]string{"agents", "create", "--project", project, "--dir", dir, "--json"}, extra...)
 	if ticket != "" {
 		args = append(args, "--ticket", ticket)
 	}
@@ -587,30 +584,4 @@ func (f sessionSeeder) createSession(project, dir, prompt, harness, ticket strin
 		return "", fmt.Errorf("create session in %s: no session id in %s", project, out)
 	}
 	return res.Session.ID, nil
-}
-
-// seedRanOnClaude leaves the ticket open with an earlier Claude run: an
-// iteration-started event in the epic's run log and a transcript for its session
-// in the fixture home, which is all server.earlierRunHarness reads. A live
-// worker would race the server's adoption of its question and hold a slot.
-func (f sessionSeeder) seedRanOnClaude(addr string) error {
-	project, rest, _ := strings.Cut(addr, ":")
-	epicName, id, _ := strings.Cut(rest, "/")
-	const session = "00000000-0000-4000-8000-0000000000c1"
-	ev := runlog.Event{
-		Time:         time.Now(),
-		Type:         string(events.IterationStarted),
-		Ticket:       id,
-		Agent:        agent.AgentClaude,
-		AgentSession: session,
-		Cwd:          filepath.Join(f.root, "repo"),
-	}
-	if err := runlog.AppendEvent(filepath.Join(f.store, project), epicName, ev); err != nil {
-		return fmt.Errorf("run log for %s: %w", addr, err)
-	}
-	dir := filepath.Join(f.root, "home", ".claude", "projects", "fixture")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(dir, session+".jsonl"), []byte("{}\n"), 0o644)
 }

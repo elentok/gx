@@ -22,6 +22,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/gxfixture/draftseed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
+	"github.com/elentok/gx/testutil/gxfixture/storeseed"
 	"github.com/elentok/gx/testutil/gxfixture/websignin"
 )
 
@@ -246,7 +247,7 @@ func (f *fixture) queueAfterUsage(sc scenario) error {
 func (f *fixture) seedAfterStart(ctx context.Context, o opts, sc scenario) (s seeded, err error) {
 	// The earlier run goes first so no held worker holds its slot.
 	for _, addr := range sc.RanOnClaude {
-		if err := sessionsOf(f).seedRanOnClaude(addr); err != nil {
+		if err := storeseed.SeedRanOnClaude(f.store, f.root, addr); err != nil {
 			return s, err
 		}
 	}

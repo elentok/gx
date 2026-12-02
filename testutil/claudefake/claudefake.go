@@ -25,6 +25,9 @@ const (
 	callsFile = "calls.jsonl"
 )
 
+// CallsPath is the call log in the DirEnv directory dir.
+func CallsPath(dir string) string { return filepath.Join(dir, callsFile) }
+
 // State is everything the two programs answer from.
 type State struct {
 	LoggedIn   bool   `json:"loggedIn"`

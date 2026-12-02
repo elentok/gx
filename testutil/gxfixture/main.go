@@ -129,6 +129,9 @@ func run(args []string) (err error) {
 	if sc.RestShaped {
 		sc, _ = spec.RestScenario(shape)
 	}
+	if sc.ClaudeLoginShaped {
+		sc, _ = spec.ClaudeLoginScenario(shape)
+	}
 	if sc.EpicDiffShaped {
 		sc, _ = epicdiff.EpicDiffScenario(shape)
 	}

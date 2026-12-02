@@ -175,6 +175,11 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 	for _, kv := range sc.Env {
 		f.env = append(f.env, strings.ReplaceAll(kv, spec.RootToken, f.root))
 	}
+	if sc.ClaudeLogin {
+		// The last PATH wins over isolatedEnv's.
+		f.env = append(f.env, "PATH="+filepath.Join(f.root, "bin")+string(os.PathListSeparator)+
+			hidePathNames(hostPathWithoutCodex(f.root), filepath.Join(f.root, "hostbin-noclaude"), "claude"))
+	}
 	return nil
 }
 
@@ -336,6 +341,9 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 		}
 	}
 	res.HostFiles = f.hostFiles
+	if sc.ClaudeLogin {
+		res.ClaudeLogin = spec.ClaudeLoginOutput(f.root)
+	}
 	res.LimitsTimed = f.limitsTimed
 	res.Repo = filepath.Join(f.root, "repo")
 	res.PID = os.Getpid()
