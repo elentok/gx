@@ -502,8 +502,8 @@ func (w *PidWatcher) pollTranscript(conversationID string) {
 		return
 	}
 	t.size = info.Size()
-	e, ok, err := transcript.LastAPIError(t.path)
-	if err != nil || !ok || !e.RateLimited() || e.Timestamp.UnixMilli() < w.notBefore {
+	e, ok, err := transcript.LastLimit(t.path)
+	if err != nil || !ok || e.Timestamp.UnixMilli() < w.notBefore {
 		return
 	}
 	w.mu.Lock()

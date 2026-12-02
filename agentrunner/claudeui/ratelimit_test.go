@@ -131,6 +131,30 @@ func TestSecondsUntilReset_HonorsZoneSuffixElseNowsZone(t *testing.T) {
 	}
 }
 
+func TestResetToken_UsageLimitLineWordings(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 8, 1, 23, 0, 0, 0, time.UTC)
+	cases := []struct {
+		text, wantToken string
+		want            time.Duration
+	}{
+		{"Usage limit reached · set to continue automatically at 3am", "3am", 4 * time.Hour},
+		{"Usage limit reached again · set to continue automatically at 3:30am", "3:30am", 4*time.Hour + 30*time.Minute},
+		{"Usage limit reached · continuing automatically at 2pm · esc to cancel", "2pm", 15 * time.Hour},
+		{"Usage limit reached again · continuing automatically at 12am · esc to cancel", "12am", time.Hour},
+	}
+
+	for _, tc := range cases {
+		token := ResetToken(tc.text)
+		if token != tc.wantToken {
+			t.Errorf("ResetToken(%q) = %q, want %q", tc.text, token, tc.wantToken)
+		}
+		if got, _ := SecondsUntilReset(token, now); got != tc.want {
+			t.Errorf("SecondsUntilReset(%q) = %v, want %v", token, got, tc.want)
+		}
+	}
+}
+
 func TestSecondsUntilReset_UnparseableToken_ReturnsNotOK(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 8, 1, 9, 0, 0, 0, time.UTC)

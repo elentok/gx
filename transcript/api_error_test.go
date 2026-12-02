@@ -48,6 +48,41 @@ func TestLastAPIError(t *testing.T) {
 	}
 }
 
+func TestLastLimit(t *testing.T) {
+	const (
+		reached = `{"type":"system","subtype":"informational","level":"notice","isMeta":false,"timestamp":"2026-10-11T07:01:30.000Z","content":"Usage limit reached · set to continue automatically at 3am"}`
+		reset   = `{"type":"system","subtype":"informational","timestamp":"2026-10-11T07:01:40.000Z","content":"Usage limit reset · Continuing automatically"}`
+		other   = `{"type":"system","subtype":"turn_duration","timestamp":"2026-10-11T07:01:31.000Z"}`
+	)
+	line := APIError{Error: "rate_limit", Message: "Usage limit reached · set to continue automatically at 3am", Timestamp: time.Date(2026, 10, 11, 7, 1, 30, 0, time.UTC)}
+	api := APIError{Error: "rate_limit", Status: 429, Message: "You've hit your session limit · resets 11pm (Asia/Jerusalem)", Timestamp: time.Date(2026, 10, 11, 7, 2, 0, 0, time.UTC)}
+	cases := []struct {
+		name  string
+		lines []string
+		want  APIError
+	}{
+		{"the informational line", []string{userLine, reached, other, userLine}, line},
+		{"then the reset line", []string{reached, reset}, APIError{}},
+		{"then a normal reply", []string{reached, userLine, replyLine}, APIError{}},
+		{"an older reply before it", []string{replyLine, reached}, line},
+		{"a 429 after it", []string{reached, userLine, sessionLimit}, api},
+		{"a 429 then the reset line", []string{sessionLimit, reset}, APIError{}},
+		{"another API error is not a reply", []string{reached, userLine, serverError}, line},
+		{"no signal", []string{userLine, serverError}, APIError{}},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got, ok, err := LastLimit(writeTranscript(t, c.lines...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ok != (c.want != APIError{}) || got != c.want {
+				t.Fatalf("LastLimit = %+v, %v; want %+v", got, ok, c.want)
+			}
+		})
+	}
+}
+
 func TestLastAPIError_MissingFile(t *testing.T) {
 	if _, ok, err := LastAPIError(filepath.Join(t.TempDir(), "none.jsonl")); ok || err != nil {
 		t.Fatalf("missing file: ok=%v err=%v", ok, err)

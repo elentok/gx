@@ -20,8 +20,9 @@ var rateLimitMessagePattern = regexp.MustCompile(`(?i)\bhit your (session|usage|
 
 // resetTimeTokenPattern extracts a matched rate-limit line's reset clock
 // time, plus its zone suffix if it has one, e.g. "10:10am (UTC)" from
-// "resets 10:10am (UTC)" or "3pm" from "will reset at 3pm".
-var resetTimeTokenPattern = regexp.MustCompile(`(?i)\bresets?\s+(?:at\s+)?([0-9]{1,2}(?::[0-9]{2})?\s*[ap]m(?:\s*\([^)]+\))?)`)
+// "resets 10:10am (UTC)", or "3pm" from "will reset at 3pm" or "continuing
+// automatically at 3pm".
+var resetTimeTokenPattern = regexp.MustCompile(`(?i)\b(?:resets?|continu(?:e|ing) automatically)\s+(?:at\s+)?([0-9]{1,2}(?::[0-9]{2})?\s*[ap]m(?:\s*\([^)]+\))?)`)
 
 // resetZonePattern splits a reset token into its clock time and its
 // optional "(Zone/Name)" suffix.

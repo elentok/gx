@@ -3,6 +3,7 @@ package transcript
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -35,6 +36,9 @@ type apiErrorLine struct {
 	Message    struct {
 		Content json.RawMessage `json:"content"`
 	} `json:"message"`
+	// Subtype and Content are a system line's own.
+	Subtype string          `json:"subtype"`
+	Content json.RawMessage `json:"content"`
 }
 
 // LastAPIError returns the transcript's last assistant line when it is an API
@@ -51,6 +55,50 @@ func LastAPIError(path string) (e APIError, ok bool, err error) {
 				ts, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
 				e, ok = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content), Timestamp: ts}, true
 			}
+			return true
+		}
+		return false
+	})
+	if err != nil {
+		return APIError{}, false, err
+	}
+	return e, ok, nil
+}
+
+// LastLimit returns the transcript's newest rate limit that nothing later
+// ended. Besides a limit API error, that is claude's informational "Usage limit
+// reached" line: a grace turn ends normally and writes nothing else. A later
+// reset line or normal reply ends either one.
+func LastLimit(path string) (e APIError, ok bool, err error) {
+	err = tailScan(path, func(lines []string) bool {
+		for _, raw := range slices.Backward(lines) {
+			var line apiErrorLine
+			if json.Unmarshal([]byte(raw), &line) != nil {
+				continue
+			}
+			var found APIError
+			switch {
+			case line.Type == "system" && line.Subtype == "informational":
+				text := contentText(line.Content)
+				if strings.HasPrefix(text, "Usage limit reset") {
+					return true
+				}
+				if !strings.HasPrefix(text, "Usage limit reached") {
+					continue
+				}
+				found = APIError{Error: "rate_limit", Message: text}
+			case line.Type == "assistant" && !line.IsAPIError:
+				return true
+			case line.Type == "assistant":
+				found = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content)}
+				if !found.RateLimited() {
+					continue
+				}
+			default:
+				continue
+			}
+			found.Timestamp, _ = time.Parse(time.RFC3339Nano, line.Timestamp)
+			e, ok = found, true
 			return true
 		}
 		return false

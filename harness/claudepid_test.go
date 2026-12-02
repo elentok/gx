@@ -637,6 +637,24 @@ func TestPidWatcher_RateLimitedHeldUntilNextWorking(t *testing.T) {
 	}
 }
 
+// A grace turn ends normally: the line is claude's only word of the limit.
+func TestPidWatcher_RateLimitedByUsageLimitLine(t *testing.T) {
+	spawned := time.Now()
+	w, sessions, tr := rateLimitWatcher(t, spawned)
+	set := func(fields string) {
+		writePidFile(t, sessions, spawned, fields)
+		w.poll()
+	}
+	set(`,"status":"busy"`)
+	appendLine(t, tr, replyLine(spawned.Add(time.Second)))
+	appendLine(t, tr, fmt.Sprintf(`{"type":"system","subtype":"informational","timestamp":%q,"content":"Usage limit reached · set to continue automatically at 3am"}`, spawned.Add(time.Second).UTC().Format(time.RFC3339Nano)))
+	set(`,"status":"idle"`)
+	want := Status{State: RateLimited, Message: "Usage limit reached · set to continue automatically at 3am"}
+	if got := w.Status(); got != want {
+		t.Fatalf("after the line: Status = %+v, want %+v", got, want)
+	}
+}
+
 func TestPidWatcher_IgnoresRateLimitFromBeforeSpawn(t *testing.T) {
 	spawned := time.Now()
 	w, sessions, tr := rateLimitWatcher(t, spawned)
