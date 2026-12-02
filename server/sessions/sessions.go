@@ -804,7 +804,7 @@ func (mg *Manager) sessionGone(id string) {
 // UpdateSessionMeta applies change to the session's saved meta and, when it
 // reports a change, saves it and publishes it.
 // A Design session this change moved to Exited triggers the design cleanup, then
-// the resume check, once the lock is released.
+// DesignEnded, once the lock is released.
 func (mg *Manager) UpdateSessionMeta(dir, id string, change func(*Meta) bool) error {
 	meta, exited, err := mg.saveSessionMetaUpdate(dir, id, change)
 	if exited {
@@ -814,7 +814,7 @@ func (mg *Manager) UpdateSessionMeta(dir, id string, change func(*Meta) bool) er
 		if project, epic, ok := strings.Cut(oneoff.EpicAddress(meta.Ticket), ":"); ok {
 			time.Sleep(mg.cfg.SessionExitCleanupDelay)
 			mg.designs.CleanupDesign(project, epic)
-			mg.designs.ResumeEndedDesign(meta)
+			mg.designs.DesignEnded(meta)
 		}
 	}
 	return err

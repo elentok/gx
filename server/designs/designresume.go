@@ -10,12 +10,16 @@ import (
 	"github.com/elentok/gx/tickets/oneoff"
 )
 
-// ResumeEndedDesign starts a new session for the Design whose session ended
-// during Create tickets, and logs why when it does not.
+// DesignEnded saves the numbers of the Design whose session ended, and starts a
+// new session for it when it ended during Create tickets, logging why when it
+// does not.
 //
 // It returns before the work is done: a New open stops the old session while it
 // holds the map's open lock, so opening on the exit path would deadlock.
-func (s *Designs) ResumeEndedDesign(ended sessions.Meta) {
+func (s *Designs) DesignEnded(ended sessions.Meta) {
+	if project, epic, ok := strings.Cut(oneoff.EpicAddress(ended.Ticket), ":"); ok {
+		s.stats.Stamp(project, epic)
+	}
 	if !s.resumeEnded {
 		return
 	}

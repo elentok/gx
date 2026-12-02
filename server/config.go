@@ -86,6 +86,10 @@ type Config struct {
 	// during Create tickets.
 	ResumeEndedDesigns bool
 
+	// StampDesignStats saves each Design's gx version and per-step numbers on
+	// its map.
+	StampDesignStats bool
+
 	ConfigWatchDebounce time.Duration // zero means the default
 	// ConfigWatchAfter arms that debounce; nil means time.After.
 	ConfigWatchAfter func(time.Duration) <-chan time.Time

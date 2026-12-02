@@ -16,3 +16,25 @@ type DesignStepStat struct {
 	Cost    float64 `yaml:"cost" json:"cost"`
 	Tokens  int     `yaml:"tokens" json:"tokens"`
 }
+
+// Over is s laid over saved: what s measured replaces the saved value, and what
+// it could not measure keeps it, as the transcripts may be gone by now.
+func (s DesignStepStats) Over(saved DesignStepStats) DesignStepStats {
+	return DesignStepStats{
+		Spec:          s.Spec.over(saved.Spec),
+		ClaimCheck:    s.ClaimCheck.over(saved.ClaimCheck),
+		Review:        s.Review.over(saved.Review),
+		TicketWriting: s.TicketWriting.over(saved.TicketWriting),
+	}
+}
+
+func (s *DesignStepStat) over(saved *DesignStepStat) *DesignStepStat {
+	if s == nil {
+		return saved
+	}
+	out := *s
+	if out.Seconds == nil && saved != nil {
+		out.Seconds = saved.Seconds
+	}
+	return &out
+}

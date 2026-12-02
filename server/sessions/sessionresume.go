@@ -214,7 +214,7 @@ func (rs *Resumer) RestoreSessions() {
 func (rs *Resumer) endDeadSession(id string) {
 	// The resume check opens a session, so it runs after the lock is released.
 	if meta, ended := rs.markDeadSessionCrashed(id); ended && meta.IsDesign() {
-		rs.mg.designs.ResumeEndedDesign(meta)
+		rs.mg.designs.DesignEnded(meta)
 	}
 }
 

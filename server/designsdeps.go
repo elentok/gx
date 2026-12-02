@@ -1,10 +1,19 @@
 package server
 
-import "github.com/elentok/gx/server/designs"
+import (
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/server/designs"
+)
 
 // designsDeps reads the fields the design code copies; call it once they are set.
 func designsDeps(s *Server) designs.Deps {
+	// A server with no home measures no Claude transcripts.
+	home, err := config.DirsFrom(s.cfg.Env).Home()
+	if err != nil && s.cfg.StampDesignStats {
+		s.log.Warn("design stats: no home directory", "err", err)
+	}
 	return designs.Deps{
+		StampStats: s.cfg.StampDesignStats, Home: home,
 		Log: s.log, TicketStore: s.cfg.TicketStore, ConversationsDir: s.cfg.ConversationsDir,
 		StateDir: s.cfg.StateDir, History: s.draftHistory, ForkHookDir: s.cfg.ForkHookDir,
 		ResumeEnded: s.cfg.ResumeEndedDesigns,
