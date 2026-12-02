@@ -81,6 +81,9 @@ func (s *Epics) EpicDetail(w http.ResponseWriter, r *http.Request) {
 	s.decorateLive(&d, root, epics[i])
 	if epics[i].IsMap {
 		d.TicketWriting = s.ticketWriting(d.Address, epics[i], epicsByName(epics)[epics[i].Name+tickets.ImplEpicSuffix])
+		if d.TicketWriting != nil {
+			dropCreateTicketsNote(d.Steps)
+		}
 	}
 	s.fillRetros(&d, root.Project, epics[i], epics, func(string) []tickets.Epic { return epics })
 	wire.WriteJSON(w, d)

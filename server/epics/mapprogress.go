@@ -52,6 +52,16 @@ func mapSteps(m tickets.Epic, byName map[string]tickets.Epic) []wire.MapStep {
 	return steps
 }
 
+// dropCreateTicketsNote strips the published count from the Create tickets
+// label, for a detail whose ticket-writing progress counts the tickets itself.
+func dropCreateTicketsNote(steps []wire.MapStep) {
+	for i, s := range steps {
+		if s.Step == wire.ProgressCreateTickets {
+			steps[i].Label = progressLabels[s.Step]
+		}
+	}
+}
+
 // currentStepNote is the suffix of the current step's label.
 func currentStepNote(m tickets.Epic, byName map[string]tickets.Epic, step wire.ProgressStep) string {
 	switch step {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,10 @@ func TestEpicDetail_TicketWriting(t *testing.T) {
 	}
 	if got := published.Writers[0].Tickets[0]; got.Number != "07" || got.State != wiretw.DraftStatePublished {
 		t.Errorf("published row = %+v", got)
+	}
+	// The progress view counts the tickets itself, so the step label drops its own count.
+	if _, _, body := rigs.GetEpicDetail(t, h, base, "proj:m-pub"); !strings.Contains(body, `"label":"Create tickets"`) {
+		t.Errorf("create-tickets step label has a suffix: %s", body)
 	}
 
 	// A Design session whose writer 1 is still running.
