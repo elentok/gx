@@ -72,7 +72,13 @@ func headerAndBody(rows []string, q int) (header, body string) {
 	return header, Normalize(lines...)
 }
 
+// countdown is the time left in claude's auto-block warning ("will
+// automatically block this request in 1:19"). It ticks every second, so it
+// stays out of the ID.
+var countdown = regexp.MustCompile(`(automatically block this request in) \d+:\d{2}`)
+
 func dialogID(header, body string) string {
+	body = countdown.ReplaceAllString(body, "$1")
 	sum := sha256.Sum256([]byte(header + "\n" + body))
 	return hex.EncodeToString(sum[:8])
 }
@@ -99,7 +105,7 @@ type DialogView struct {
 	// PlainYes is true when option 1 is exactly "Yes".
 	PlainYes bool
 	// ID is a hash of Header and Body only, so it survives a changed cwd line,
-	// tip line, footer and terminal width. Empty when unreadable.
+	// tip line, footer, terminal width and the auto-block countdown. Empty when unreadable.
 	ID string
 }
 

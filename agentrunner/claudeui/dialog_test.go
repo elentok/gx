@@ -102,6 +102,25 @@ func TestReadDialog_WordWrappedBodyKeepsIDAndText(t *testing.T) {
 	}
 }
 
+func TestReadDialog_IDIgnoresAutoBlockCountdown(t *testing.T) {
+	tail := []string{"Do you want to proceed?", "❯ 1. Yes", "  2. No", "Esc to cancel"}
+	at := func(cmd, left string) DialogView {
+		rows := []string{"────", "Bash command", "  " + cmd, "  This shell -c script runs rm and could not be checked",
+			"  ⚠ Claude Code will automatically block this request in " + left + ", to avoid holding up an unattended session"}
+		return ReadDialog(append(rows, tail...))
+	}
+	first, later := at("rm -rf /x", "1:19"), at("rm -rf /x", "0:28")
+	if !first.Approvable() || first.ID != later.ID {
+		t.Fatalf("ID changed with the countdown: %q vs %q", first.ID, later.ID)
+	}
+	if !strings.Contains(first.Body, "1:19") {
+		t.Fatalf("body %q lost the countdown", first.Body)
+	}
+	if other := at("rm -rf /y", "1:19"); other.ID == first.ID {
+		t.Fatal("ID did not change when the command changed")
+	}
+}
+
 func TestReadDialog_IDChangesWithBody(t *testing.T) {
 	rows := dialogRows(t, "permission-w160.screen.txt")
 	base := ReadDialog(rows).ID
