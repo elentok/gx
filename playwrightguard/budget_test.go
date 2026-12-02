@@ -159,7 +159,10 @@ import (
 // Judge journey flow (+1, "closes"): server round trips, SSE, the fake judge and restarts that vitest and Go tests
 // cannot see together. Its "ready, Backlog and restart" half (+1) needs the same: the fake judge's ready
 // and Backlog results across three projects, and a server restart with a hooked judge.
-const maxFlows = 191
+//
+// Judge question and failure flow (+1, "questions"): the card, the answer paths, the grouped chat notice and a
+// trunk change between question and answer need a real server, git and the fake judge together.
+const maxFlows = 192
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

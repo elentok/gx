@@ -66,6 +66,8 @@ interface FixtureOutput {
   check_waiting_file?: string
   /** The `mixed` scenario's fake push service: its base URL, the file that picks its answer and the file it logs requests to. */
   push_service_url?: string
+  /** The file a chat-capture scenario's fake Slack and Telegram log their posts to, one JSON line each. */
+  chat_capture?: string
   push_control?: string
   push_capture?: string
   ratelimit_release_file?: string
@@ -277,6 +279,8 @@ export interface Fixture {
   readonly filers: Record<string, { session: string; cwd: string }>
   /** The `judge` scenario's `run` shape: the file of `<address> <mode>` lines that hooks judges. Empty elsewhere. */
   readonly judgeHook: string
+  /** The text of every chat post (Slack and Telegram) so far, oldest first. Empty without a chat-capture scenario. */
+  chatPosts(): Promise<string[]>
   /** The `bg-progress` scenario's task output files by name; append lines to the `growing-output` one, then `\n[exited with code 0]\n` to end its shell. Empty elsewhere. */
   readonly taskFiles: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent call ids by name (`running`, `finished`, `missing`); the subagent files and meta.json are in `taskFiles`. Undefined elsewhere. */
@@ -459,6 +463,13 @@ async function startFixture(
     transcripts: out.transcripts ?? {},
     filers: out.filers ?? {},
     judgeHook: out.judge_hook ?? "",
+    chatPosts: async () =>
+      out.chat_capture
+        ? (await readFile(out.chat_capture, "utf8").catch(() => ""))
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => (JSON.parse(line) as { text: string }).text)
+        : [],
     taskFiles: out.task_files ?? {},
     subagents: out.subagents && {
       sessionId: out.subagents.session_id,

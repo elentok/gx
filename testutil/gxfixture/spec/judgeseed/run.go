@@ -36,7 +36,9 @@ func runScenario() spec.Scenario {
 	ago := func(d time.Duration) string { return stamp(now.Add(-d)) }
 	sc := spec.Scenario{
 		Hold: true, Migrate: true,
-		Projects: []string{Demo, Side, Notes}, OwnRepos: []string{Demo, Side}, PlainFolders: []string{Notes},
+		// The capture is how a flow reads the grouped notice of waiting questions.
+		ChatCapture: true,
+		Projects:    []string{Demo, Side, Notes}, OwnRepos: []string{Demo, Side}, PlainFolders: []string{Notes},
 		EpicMeta: map[string]string{}, EpicBody: map[string]string{}, TicketLogs: map[string][]ticketlog.LogEvent{},
 		Judge: &judgeplay.Config{Text: &judgeplay.TextScripts{
 			RecordDir: spec.RootToken + "/" + RecordDirName, HookFile: spec.RootToken + "/" + HookFileName,

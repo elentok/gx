@@ -1,47 +1,9 @@
 import { expect, test } from "./fixture"
-import type { Fixture } from "./fixture"
 import type { Page } from "@playwright/test"
 import { writeFile } from "node:fs/promises"
+import { detail, file, judges, openFollowUps, results } from "./judgeHelpers"
 
 // Server round trips, SSE, the fake judge and restarts, which vitest and Go tests cannot see together.
-// The Problem's first line is the title, and the directive line makes the fake judge pick the result.
-const body = (tag: string, directive: string) =>
-  `---\ncategory: bug\n---\n\n## Source\n\nthe fixture\n\n## Problem\n\n${tag} export misbehaves.\n\njudge: ${directive}\n\n## Suggested fix\n\nGuard it.\n\n## Evidence\n\nSeen in the fixture.\n`
-
-/** Files a follow-up and returns its address. */
-const file = async (fixture: Fixture, project: string, tag: string, directive: string) =>
-  (
-    await fixture.cliInput(
-      body(tag, directive),
-      "tickets",
-      "follow-up",
-      "add",
-      `${project}:follow-ups`,
-      "--body",
-      "-",
-    )
-  ).trim()
-
-/** The titles of the judge One-offs, newest first. */
-const judges = async (fixture: Fixture) =>
-  (
-    JSON.parse(await fixture.cli("server", "one-offs", "--type", "judge", "--json")) as {
-      one_offs: Array<{ title: string }>
-    }
-  ).one_offs.map((o) => o.title)
-
-const openFollowUps = async (page: Page) => {
-  // The first click can land while the page still loads, so the click and the heading retry together.
-  await expect(async () => {
-    await page.getByRole("button", { name: "Follow-ups", exact: true }).click({ timeout: 2_000 })
-    await expect(page.getByRole("heading", { name: "Follow-ups", level: 1 })).toBeVisible({
-      timeout: 2_000,
-    })
-  }).toPass({ timeout: 15_000 })
-}
-
-const results = (page: Page) => page.getByRole("region", { name: "Results" })
-const detail = (page: Page) => page.locator('[data-mock-part="detail"]')
 
 /** Opens the result row of the follow-up filed with `tag`, and returns its ticket page address. */
 const openResult = async (page: Page, tag: string) => {

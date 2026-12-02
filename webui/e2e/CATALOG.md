@@ -532,6 +532,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - a follow-up filed while the server is killed gets its judge after the restart; a judge hooked with `hold`
     stays one judge across a restart, and `release` lets it close the follow-up.
 
+### `judge-question.e2e.ts`
+
+- **235. Judge question and failure: questions**
+  - scenario `judge`, shape `run`, judge limit 8, no reload; the scenario captures chat posts
+    (`fixture.chatPosts()`). The seeded question shows its options; "Leave it" answers it;
+  - two `ready-question` follow-ups give one grouped notice (two posts, one per transport);
+  - the recommended answer links "Open ticket" and adds no judge; another answer, and the recommended one with a
+    note, each add one judge that ends ready; a cited file removed from trunk before the recommended answer adds one.
+
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**
