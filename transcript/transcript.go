@@ -502,6 +502,10 @@ type Line struct {
 	messageID string
 }
 
+// MessageID is the API response an assistant line belongs to, empty if it
+// names none.
+func (l Line) MessageID() string { return l.messageID }
+
 // IsCompactBoundary reports whether l is Claude Code's own marker line for a
 // compaction that just happened.
 func (l Line) IsCompactBoundary() bool {

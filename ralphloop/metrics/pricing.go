@@ -89,8 +89,8 @@ func priceForModel(model string) modelPrice {
 	return newest
 }
 
-// turnCost returns one assistant turn's USD cost, priced by its own model.
-func turnCost(u transcript.Usage) float64 {
+// TurnCost returns one assistant turn's USD cost, priced by its own model.
+func TurnCost(u transcript.Usage) float64 {
 	const perMTok = 1_000_000.0
 	row := priceForModel(u.Model)
 	p := row.pricing

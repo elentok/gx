@@ -55,7 +55,7 @@ func TestTurnCost_PricesByModelVersion(t *testing.T) {
 		{"", 2 + 2.50 + 0.10 + 10},
 	}
 	for _, tc := range cases {
-		if got, want := turnCost(oneOfEach(tc.model)), tc.perK/1000; math.Abs(got-want) > 1e-12 {
+		if got, want := TurnCost(oneOfEach(tc.model)), tc.perK/1000; math.Abs(got-want) > 1e-12 {
 			t.Errorf("turnCost(%q) = %v, want %v", tc.model, got, want)
 		}
 	}
@@ -75,7 +75,7 @@ func TestTurnCost_PricesOneHourCacheWritesApart(t *testing.T) {
 		u := transcript.Usage{Model: tc.model, CacheCreationInputTokens: tc.write5m + tc.write1h,
 			CacheCreation5mInputTokens: tc.write5m, CacheCreation1hInputTokens: tc.write1h}
 		want := (float64(tc.write5m)*tc.price5m + float64(tc.write1h)*tc.price1hPM) / 1e6
-		if got := turnCost(u); math.Abs(got-want) > 1e-12 {
+		if got := TurnCost(u); math.Abs(got-want) > 1e-12 {
 			t.Errorf("turnCost(%+v) = %v, want %v", u, got, want)
 		}
 	}
@@ -100,7 +100,7 @@ func TestTurnCost_HaikuLongPromptPaysTheHigherRow(t *testing.T) {
 	}
 	for _, tc := range cases {
 		tc.u.Model = "claude-haiku-5-5"
-		if got := turnCost(tc.u); math.Abs(got-tc.want) > 1e-12 {
+		if got := TurnCost(tc.u); math.Abs(got-tc.want) > 1e-12 {
 			t.Errorf("%s: turnCost = %v, want %v", tc.name, got, tc.want)
 		}
 	}

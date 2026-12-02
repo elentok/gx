@@ -20,7 +20,7 @@ type SessionDay struct {
 
 // ClaudeSessionDays reads every transcript under home/.claude/projects
 // (subagent transcripts included) and returns each session's per-day deltas,
-// with day boundaries taken in loc. Each turn is priced by turnCost, so the
+// with day boundaries taken in loc. Each turn is priced by TurnCost, so the
 // deltas sum to the totals readTranscriptStats reports.
 func ClaudeSessionDays(home string, loc *time.Location) ([]SessionDay, error) {
 	paths, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", "*.jsonl"))
@@ -56,7 +56,7 @@ func ClaudeSessionDays(home string, loc *time.Location) ([]SessionDay, error) {
 					byDay[day] = d
 				}
 				d.Tokens += turnTokens(l.Usage)
-				d.Cost += turnCost(l.Usage)
+				d.Cost += TurnCost(l.Usage)
 			}
 		}
 		for _, d := range byDay {

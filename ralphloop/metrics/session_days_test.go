@@ -41,7 +41,7 @@ func TestRepeatedMessageLinesCountOnce(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("ReadTranscriptUsage() ok = %v, err = %v", ok, err)
 	}
-	wantCost := 2 * turnCost(transcript.Usage{Model: "claude-sonnet-4-5", InputTokens: 1000, OutputTokens: 10})
+	wantCost := 2 * TurnCost(transcript.Usage{Model: "claude-sonnet-4-5", InputTokens: 1000, OutputTokens: 10})
 	if total.TotalTokens != 2020 || math.Abs(total.Cost-wantCost) > 1e-9 {
 		t.Errorf("total = %d / %v, want 2020 / %v", total.TotalTokens, total.Cost, wantCost)
 	}

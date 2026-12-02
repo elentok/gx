@@ -99,7 +99,7 @@ func readTranscriptStats(path string) (sessionStats, error) {
 		if occ := l.Usage.Occupancy(); occ > stats.peakOccupancy {
 			stats.peakOccupancy = occ
 		}
-		stats.cost += turnCost(l.Usage)
+		stats.cost += TurnCost(l.Usage)
 		stats.totalTokens += turnTokens(l.Usage)
 	}
 	subTokens, subCost, err := subagentUsage(path)
@@ -154,7 +154,7 @@ func subagentUsage(path string) (tokens int, cost float64, err error) {
 		for _, l := range lines {
 			if l.Type == "assistant" {
 				tokens += turnTokens(l.Usage)
-				cost += turnCost(l.Usage)
+				cost += TurnCost(l.Usage)
 			}
 		}
 	}

@@ -39,7 +39,7 @@ func ReadTranscriptFileUsage(path string) (TranscriptFileUsage, error) {
 		result.Written += int64(u.CacheCreationInputTokens)
 		result.Output += int64(u.OutputTokens)
 		result.Total += int64(turnTokens(u))
-		result.Cost += turnCost(u)
+		result.Cost += TurnCost(u)
 	}
 	return result, nil
 }
