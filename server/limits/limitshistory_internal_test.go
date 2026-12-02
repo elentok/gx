@@ -8,7 +8,7 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-// historyRig runs a report through the real merge, then the history.
+// historyRig stores a timed Claude reading in the windows, then the history.
 type historyRig struct {
 	t *testing.T
 	l *limitsStore
@@ -21,11 +21,10 @@ func newHistoryRig(t *testing.T, dir string) *historyRig {
 
 func (r *historyRig) report(rep wire.LimitsReport, now int64) {
 	r.t.Helper()
-	res, err := r.l.apply(rep, now)
-	if err != nil {
+	if _, err := r.l.applyTimed(rep, now); err != nil {
 		r.t.Fatal(err)
 	}
-	if err := r.h.recordClaude(rep, res, now); err != nil {
+	if err := r.h.recordTimed(wire.LimitIDClaude5h, wire.LimitIDClaudeWeekly, rep, now); err != nil {
 		r.t.Fatal(err)
 	}
 }
@@ -34,28 +33,23 @@ func five(pct float64, reset int64) wire.LimitsReport {
 	return wire.LimitsReport{FiveHour: &wire.LimitWindow{UsedPercentage: pct, ResetsAt: reset}}
 }
 
-func TestLimitHistory_FileSitsBesideLimitsAndStaleCheckReadsLimitsOnly(t *testing.T) {
-	dir := t.TempDir()
-	r := newHistoryRig(t, dir)
+func TestLimitHistory_FileSitsBesideLimits(t *testing.T) {
+	r := newHistoryRig(t, t.TempDir())
 	if filepath.Dir(r.h.path) != filepath.Dir(r.l.path) {
 		t.Errorf("history %s and limits %s are in different directories", r.h.path, r.l.path)
 	}
+}
 
-	// The limits file holds an old reading; the history holds a fresh one.
-	old := int64(1000)
-	if _, err := r.l.apply(five(10, 5000), old); err != nil {
-		t.Fatal(err)
+func TestLimitsVisiblyChanged(t *testing.T) {
+	for outcome, want := range map[wire.LimitOutcome]bool{
+		wire.LimitNew: true, wire.LimitChanged: true, wire.LimitConfirmed: false,
+	} {
+		if got := limitsVisiblyChanged(&wire.LimitResult{Outcome: outcome, PrevReceivedAt: 1}); got != want {
+			t.Errorf("%s = %v, want %v", outcome, got, want)
+		}
 	}
-	fresh := old + 10*wire.LimitsStaleAfterSeconds
-	if err := r.h.recordClaude(five(10, 5000), wire.LimitsApplyResult{FiveHour: &wire.LimitResult{Outcome: wire.LimitChanged}}, fresh); err != nil {
-		t.Fatal(err)
-	}
-	res, err := r.l.apply(five(10, 5000), fresh+1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if res.FiveHour.PrevReceivedAt != old || !limitsVisiblyChanged(res.FiveHour, fresh+1) {
-		t.Errorf("prev received = %d, want %d from the limits file, and a stale confirm", res.FiveHour.PrevReceivedAt, old)
+	if limitsVisiblyChanged(nil) {
+		t.Error("no result = true, want false")
 	}
 }
 
@@ -100,19 +94,9 @@ func TestLimitHistory_SameValueAfterHourSavesOneConfirmingSample(t *testing.T) {
 func TestLimitHistory_FractionalRiseSavesSample(t *testing.T) {
 	r := newHistoryRig(t, t.TempDir())
 	r.report(five(10.2, 5000), 1000)
-	r.report(five(10.4, 5000), 1010) // merge says confirmed: same rounded value
+	r.report(five(10.4, 5000), 1010) // the store says confirmed: same rounded value
 	if n := len(r.h.Samples(wire.LimitIDClaude5h)); n != 2 {
 		t.Errorf("samples = %d, want 2", n)
-	}
-}
-
-func TestLimitHistory_DroppedWindowSavesNothing(t *testing.T) {
-	r := newHistoryRig(t, t.TempDir())
-	r.report(five(30, 5000), 1000)
-	r.report(five(10, 5000), 1010) // lower, same reset: dropped
-	r.report(five(90, 4000), 1020) // earlier reset, stored one in the future: dropped
-	if n := len(r.h.Samples(wire.LimitIDClaude5h)); n != 1 {
-		t.Errorf("samples = %d, want 1", n)
 	}
 }
 

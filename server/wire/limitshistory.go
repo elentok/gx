@@ -17,9 +17,9 @@ const (
 	LimitIDCodexWeekly  = "codex-weekly"
 )
 
-// LimitsReportResult is the outcome of a limits report: the windows stored
-// after the merge, or a refusal. A report with no windows changes nothing and
-// reads the stored windows back.
+// LimitsReportResult answers a limits report: the server ignores the report and
+// returns the windows it stores. The refusal fields are set by the client when
+// it cannot reach a server.
 type LimitsReportResult struct {
 	FiveHour *LimitWindow `json:"five_hour,omitempty"`
 	SevenDay *LimitWindow `json:"seven_day,omitempty"`
@@ -27,7 +27,3 @@ type LimitsReportResult struct {
 	Reason   string       `json:"reason,omitempty"`
 	Message  string       `json:"message,omitempty"`
 }
-
-// ReasonInvalidReport refuses a limits report with a non-finite or
-// out-of-range value.
-const ReasonInvalidReport = "invalid-report"

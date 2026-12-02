@@ -1,9 +1,5 @@
 package wire
 
-// LimitsStaleAfterSeconds is how old a window's received-at may get before the
-// web client shows it as stale.
-const LimitsStaleAfterSeconds = 600
-
 // LimitWindow is one rate-limit window; all times are epoch seconds.
 // ReceivedAt is set by the server, never taken from a report.
 type LimitWindow struct {

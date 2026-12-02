@@ -26,18 +26,13 @@ func TestUsageSummary_ModeFollowsStoredWindows(t *testing.T) {
 	h := servertest.StartWithStore(t, dir, servertest.WithTestHolder())
 
 	if u := usageSummary(t, h); u.Mode != wire.UsageModeSpending || u.Limits.FiveHour != nil || u.Limits.SevenDay != nil {
-		t.Fatalf("before any report = %+v, want spending with no windows", u)
+		t.Fatalf("with nothing stored = %+v, want spending with no windows", u)
 	}
 
-	sendLimits(t, h, wire.LimitsReport{FiveHour: limitWin(34, 4_000_000_000)})
+	seedLimits(t, h, wire.LimitsReport{FiveHour: limitWin(34, 4_000_000_000)})
 	u := usageSummary(t, h)
 	if u.Mode != wire.UsageModeLimits || u.Limits.FiveHour == nil || u.Limits.FiveHour.ReceivedAt <= 0 || u.Limits.SevenDay != nil {
-		t.Fatalf("after a report = %+v, want limits with five_hour and its received-at", u)
-	}
-
-	sendLimits(t, h, wire.LimitsReport{})
-	if u := usageSummary(t, h); u.Mode != wire.UsageModeLimits {
-		t.Errorf("after an empty report mode = %q, want limits", u.Mode)
+		t.Fatalf("with a stored window = %+v, want limits with five_hour and its received-at", u)
 	}
 
 	h.Restart(t)
@@ -82,7 +77,7 @@ func seedLimitHistory(t *testing.T, h *servertest.Harness, ids []string, latestA
 func TestUsageSummary_WeeklyCarriesChipAndForecast(t *testing.T) {
 	h := limitsHarness(t)
 	resets := seedLimitHistory(t, h, []string{wire.LimitIDClaudeWeekly}, 0)
-	sendLimits(t, h, wire.LimitsReport{
+	seedLimits(t, h, wire.LimitsReport{
 		FiveHour: limitWin(20, 4_000_000_000),
 		SevenDay: limitWin(50, resets),
 	})
@@ -106,7 +101,7 @@ func TestUsageSummary_WeeklyCarriesChipAndForecast(t *testing.T) {
 
 func TestUsageSummary_NoChipWithoutAFullDay(t *testing.T) {
 	h := limitsHarness(t)
-	sendLimits(t, h, wire.LimitsReport{SevenDay: limitWin(50, time.Now().Add(72*time.Hour).Unix())})
+	seedLimits(t, h, wire.LimitsReport{SevenDay: limitWin(50, time.Now().Add(72*time.Hour).Unix())})
 	week := usageSummary(t, h).Limits.SevenDay
 	if week == nil || week.Chip != nil || week.Forecast == nil || week.Forecast.Status != wire.LimitForecastNeedsData {
 		t.Errorf("weekly = %+v, want no chip and a needs-data forecast", week)

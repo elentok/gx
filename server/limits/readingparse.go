@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/elentok/gx/server/wire"
@@ -19,6 +20,19 @@ const (
 	codexFiveHourMins = 300
 	codexWeeklyMins   = 10080
 )
+
+func validLimitWindow(name string, w *wire.LimitWindow) error {
+	if w == nil {
+		return nil
+	}
+	if math.IsNaN(w.UsedPercentage) || math.IsInf(w.UsedPercentage, 0) || w.UsedPercentage < 0 || w.UsedPercentage > 100 {
+		return fmt.Errorf("%s used_percentage %v is outside 0 to 100", name, w.UsedPercentage)
+	}
+	if w.ResetsAt <= 0 {
+		return fmt.Errorf("%s resets_at %d is not positive", name, w.ResetsAt)
+	}
+	return nil
+}
 
 // parseClaudeUsage reads the stream-json output of `claude -p /usage`.
 func parseClaudeUsage(stream []byte) (wire.LimitsReport, error) {

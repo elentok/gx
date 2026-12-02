@@ -227,23 +227,3 @@ func (h *limitHistory) recordCodex(samples []codexsession.UsageSample, now int64
 	}
 	return saved, errors.Join(errs...)
 }
-
-// recordClaude saves history for each window the merge accepted.
-func (h *limitHistory) recordClaude(report wire.LimitsReport, res wire.LimitsApplyResult, now int64) error {
-	for _, c := range []struct {
-		id  string
-		in  *wire.LimitWindow
-		res *wire.LimitResult
-	}{
-		{wire.LimitIDClaude5h, report.FiveHour, res.FiveHour},
-		{wire.LimitIDClaudeWeekly, report.SevenDay, res.SevenDay},
-	} {
-		if c.in == nil || c.res == nil || c.res.Outcome == wire.LimitDropped {
-			continue
-		}
-		if _, err := h.record(c.id, *c.in, now); err != nil {
-			return err
-		}
-	}
-	return nil
-}

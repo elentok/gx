@@ -2,6 +2,8 @@ package limits_test
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -9,39 +11,34 @@ import (
 	"github.com/elentok/gx/server/wire"
 )
 
-func TestLimitHistory_ReportSurvivesRestart(t *testing.T) {
+func TestLimitHistory_ReportAddsNoSample(t *testing.T) {
 	h := limitsHarness(t)
-	dir := h.StateDir
+	noClaudeSample := func(when string) {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(h.StateDir, "limit-history.json"))
+		if errors.Is(err, fs.ErrNotExist) {
+			return
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var f struct {
+			Samples map[string][]wire.LimitSample `json:"samples"`
+		}
+		if err := json.Unmarshal(data, &f); err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{wire.LimitIDClaude5h, wire.LimitIDClaudeWeekly} {
+			if s := f.Samples[id]; len(s) != 0 {
+				t.Errorf("%s: %s samples = %+v, want none", when, id, s)
+			}
+		}
+	}
+
 	sendLimits(t, h, wire.LimitsReport{FiveHour: limitWin(10, 4_000_000_000), SevenDay: limitWin(3, 4_000_000_001)})
-	sendLimits(t, h, wire.LimitsReport{FiveHour: limitWin(10, 4_000_000_000)}) // unchanged: no sample
 	sendLimits(t, h, wire.LimitsReport{FiveHour: limitWin(25.5, 4_000_000_000)})
+	noClaudeSample("after reports")
 	h.Restart(t)
-
-	data, err := os.ReadFile(filepath.Join(dir, "limit-history.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		Samples map[string][]wire.LimitSample `json:"samples"`
-	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
-	}
-	five := f.Samples[wire.LimitIDClaude5h]
-	if len(five) != 2 || five[0].UsedPercentage != 10 || five[1].UsedPercentage != 25.5 || five[1].ResetsAt != 4_000_000_000 || five[1].ReceivedAt <= 0 {
-		t.Errorf("5h samples = %+v, want 10 then 25.5", five)
-	}
-	if n := len(f.Samples[wire.LimitIDClaudeWeekly]); n != 1 {
-		t.Errorf("weekly samples = %d, want 1", n)
-	}
-
-	// A report after the restart appends to what was loaded.
 	sendLimits(t, h, wire.LimitsReport{FiveHour: limitWin(40, 4_000_000_000)})
-	data, _ = os.ReadFile(filepath.Join(dir, "limit-history.json"))
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
-	}
-	if n := len(f.Samples[wire.LimitIDClaude5h]); n != 3 {
-		t.Errorf("5h samples after restart = %d, want 3", n)
-	}
+	noClaudeSample("after restart")
 }

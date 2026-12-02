@@ -32,9 +32,9 @@ func (a *Admin) UsageOverride(ctx context.Context, harness string) (wire.UsageOv
 	return res, err
 }
 
-// ReportLimits sends Claude rate-limit windows and returns the windows the
-// server stores after the merge. A report with no windows reads them back. A
-// refusal is a result (Refused set), not an error.
+// ReportLimits sends Claude rate-limit windows. The server ignores them and
+// returns the windows it stores. A refusal is a result (Refused set), not an
+// error.
 func (a *Admin) ReportLimits(ctx context.Context, report wire.LimitsReport) (wire.LimitsReportResult, error) {
 	var res wire.LimitsReportResult
 	err := a.t.post(ctx, "/v1/usage/report", report, &res)
