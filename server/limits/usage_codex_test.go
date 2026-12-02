@@ -86,18 +86,58 @@ func codexWindowJSON(pct float64, minutes int, resets time.Time) string {
 	return fmt.Sprintf(`{"used_percent":%v,"window_minutes":%d,"resets_at":%d}`, pct, minutes, resets.Unix())
 }
 
-func TestUsageSummary_CodexInteractiveSession(t *testing.T) {
+const codexEventInterval = 20 * time.Millisecond
+
+func (r *codexUsageRig) serverWithEvents() *Limits { return r.limits(r.env(), codexEventInterval) }
+
+// limitsEventsSince counts limits-changed events published after seq.
+func limitsEventsSince(t *testing.T, s *Limits, seq uint64) int {
+	t.Helper()
+	time.Sleep(10 * codexEventInterval)
+	ch, cancel, err := s.events.Subscribe(seq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	n := 0
+	for {
+		select {
+		case ev := <-ch:
+			if ev.Type == wire.EventLimitsChanged {
+				n++
+			}
+		default:
+			return n
+		}
+	}
+}
+
+func codexSamples(s *Limits, id string) []wire.LimitSample { return s.history.Samples(id) }
+
+func TestUsageScan_CodexRolloutChangesNoNumber(t *testing.T) {
 	t.Parallel()
 	r := newCodexUsageRig(t)
-	s := r.server()
 	now := time.Now()
-	r.writeCodexSession("chat", now, codexWindowJSON(42, 10080, now.Add(72*time.Hour)), "")
+	resets := now.Add(72 * time.Hour)
+	seeded := wire.LimitSample{LimitID: wire.LimitIDCodexWeekly, UsedPercentage: 42, ResetsAt: resets.Unix(), ReceivedAt: now.Add(-time.Minute).Unix()}
+	if err := SeedHistory(r.stateDir, map[string][]wire.LimitSample{wire.LimitIDCodexWeekly: {seeded}}); err != nil {
+		t.Fatal(err)
+	}
+	r.writeCodexAgent("a", now, codexWindowJSON(90, 10080, resets), "")
+	r.writeCodexSession("chat", now, codexWindowJSON(90, 10080, resets), "")
+	s := r.serverWithEvents()
 
 	s.scanUsage()
 
 	got := s.codexSummary(now)
 	if got == nil || got.SevenDay == nil || got.SevenDay.UsedPercentage != 42 {
-		t.Fatalf("codex summary = %+v, want interactive session's 42%% weekly limit", got)
+		t.Errorf("codex summary = %+v, want the stored 42%% weekly limit", got)
+	}
+	if samples := codexSamples(s, wire.LimitIDCodexWeekly); len(samples) != 1 || samples[0] != seeded {
+		t.Errorf("codex weekly samples = %+v, want only %+v", samples, seeded)
+	}
+	if n := limitsEventsSince(t, s, 0); n != 0 {
+		t.Errorf("limits-changed events = %d, want 0", n)
 	}
 }
 

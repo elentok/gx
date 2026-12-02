@@ -87,7 +87,7 @@ var allowed = map[string]int{
 	"server/sched/launchtest/headless_block_reclaim_test.go":           2,
 	"server/health/healthprocs_test.go":                                4,
 	"server/merge/latefinish_test.go":                                  1,
-	"server/limits/limithistory_codex_test.go":                         2, // settle wait for the event coalescer; received-at has second granularity
+	"server/limits/usage_codex_test.go":                                1, // negative wait: a limits-changed event would pass the event coalescer within it
 	"server/epics/mapprogress_test.go":                                 1, // negative wait: a wrong stamp would land within a beat
 	"server/merge/mergeflows/merge_finish_test.go":                     1,
 	"server/merge/mergedecide_test.go":                                 3,
@@ -150,7 +150,7 @@ var allowed = map[string]int{
 	"testutil/gxfixture/limitsflows/cachegate_test.go":                 5, // two poll loops with a deadline; negative waits: the gate holds the clean
 	"testutil/gxfixture/designflows/design_test.go":                    5,
 	"testutil/gxfixture/limitsflows/disk_test.go":                      2,
-	"testutil/gxfixture/limitsflows/limitburn_test.go":                 4, // three poll loops with a deadline; a settle wait so the poll sees the first line
+	"testutil/gxfixture/limitsflows/limitburn_test.go":                 2, // poll loop with a deadline; a settle wait so the poll sees the first line
 	"testutil/gxfixture/limitsflows/migrate_test.go":                   2, // poll loop with a deadline; negative wait: the hold must keep the server migrating
 	"testutil/gxfixture/designflows/ready_test.go":                     1,
 	"testutil/gxfixture/webflows/prflow_test.go":                       1, // negative wait: an open PR epic is not stamped merged after the stamp delay

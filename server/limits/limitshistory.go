@@ -2,13 +2,11 @@ package limits
 
 import (
 	"encoding/json"
-	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"sync"
 
-	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/wire"
 )
@@ -34,13 +32,11 @@ type limitHistory struct {
 
 	mu    sync.Mutex
 	state limitHistoryState
-	// codexSeen is the newest rollout time noted per Codex limit; not persisted.
-	codexSeen map[string]int64
 }
 
 // openLimitHistory loads the history file; a missing or corrupt file means empty.
 func openLimitHistory(stateDir string) *limitHistory {
-	h := &limitHistory{path: filepath.Join(stateDir, limitHistoryFile), codexSeen: map[string]int64{}}
+	h := &limitHistory{path: filepath.Join(stateDir, limitHistoryFile)}
 	if data, err := os.ReadFile(h.path); err == nil {
 		if json.Unmarshal(data, &h.state) != nil {
 			h.state = limitHistoryState{}
@@ -154,76 +150,4 @@ func (h *limitHistory) recordTimed(fiveID, weeklyID string, report wire.LimitsRe
 		next.note(c.id, *c.in, now)
 	}
 	return h.save(next)
-}
-
-// newerCodexReading reports whether a reading seen at seen is newer than the
-// last one noted for the limit, and notes it. The newest seen time lives in
-// memory because the scan time stored as received-at can run ahead of a reading
-// that landed in the same second; after a restart the stored received-at stands
-// in for it. A reading stamped in that same second is taken: received-at is
-// the scan time, so it can sit in the second of a reading that landed later.
-func (h *limitHistory) newerCodexReading(id string, seen int64) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	last, ok := h.codexSeen[id]
-	if !ok {
-		last = h.state.Latest[id].ReceivedAt - 1
-	}
-	if seen <= last {
-		return false
-	}
-	h.codexSeen[id] = seen
-	return true
-}
-
-// codexLimitIDs maps the two window lengths in minutes the forecast knows to
-// their limit ids; a window of any other length is not saved.
-var codexLimitIDs = map[int]string{300: wire.LimitIDCodex5h, 10080: wire.LimitIDCodexWeekly}
-
-// recordCodex saves history from one scan's Codex samples, merged across
-// agents per limit: the later reset wins, and among equal resets the highest
-// percentage. A limit is only noted when a reading is newer than its latest
-// received-at, so an idle Codex does not get fresher. It reports whether any
-// sample was saved.
-func (h *limitHistory) recordCodex(samples []codexsession.UsageSample, now int64) (bool, error) {
-	type reading struct {
-		w    wire.LimitWindow
-		seen int64
-	}
-	merged := map[string]reading{}
-	for _, s := range samples {
-		for _, cw := range s.Windows {
-			id, ok := codexLimitIDs[cw.Minutes]
-			if !ok {
-				continue
-			}
-			r := reading{w: wire.LimitWindow{UsedPercentage: cw.UsedPercent, ResetsAt: cw.ResetsAt.Unix()}, seen: s.SeenAt.Unix()}
-			cur, have := merged[id]
-			switch {
-			case !have, r.w.ResetsAt > cur.w.ResetsAt:
-				merged[id] = r
-			case r.w.ResetsAt == cur.w.ResetsAt:
-				cur.w.UsedPercentage = max(cur.w.UsedPercentage, r.w.UsedPercentage)
-				cur.seen = max(cur.seen, r.seen)
-				merged[id] = cur
-			}
-		}
-	}
-	var saved bool
-	var errs []error
-	for _, id := range []string{wire.LimitIDCodex5h, wire.LimitIDCodexWeekly} {
-		r, ok := merged[id]
-		if !ok {
-			continue
-		}
-		if !h.newerCodexReading(id, r.seen) {
-			continue
-		}
-		s, err := h.record(id, r.w, now)
-		saved = saved || s
-		if err != nil {
-			errs = append(errs, err)
-		}
-	}
-	return saved, errors.Join(errs...)
 }

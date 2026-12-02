@@ -81,9 +81,9 @@ var Scenarios = map[string]scenario{
 	// web-performance-low: one build and under 20 samples of every metric (mock state low-samples).
 	"web-performance-low": {Projects: []string{project}, WebPerf: perfdata.WebPerfLow},
 	// limit-burn: seeded limit history (--shape, see limitburn.go) and one Codex
-	// ticket held running. It writes no usage sample of its own: a flow appends a
-	// token_count line to the rollout under Output.CodexSessionsDir to make the
-	// usage scan save a new Codex sample.
+	// ticket held running. It writes no usage sample of its own. The ticket's
+	// rollout is under Output.CodexSessionsDir; the usage scan reads it for the
+	// gate only and saves no limit sample from it.
 	"limit-burn": {
 		Codex:       true,
 		Epics:       []epic{{Project: project, Name: "limit-burn-epic", Tickets: []ticket{{ID: "01", Slug: "running", Opts: servertest.TicketOpts{}}}}},

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/elentok/gx/testutil/gxfixture/fixturetest"
-	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -240,51 +239,6 @@ func TestLimitBurnFixture_UnknownShapeNamesTheValidOnes(t *testing.T) {
 			t.Errorf("error does not list %q:\n%s", name, out)
 		}
 	}
-}
-
-// A line appended to the held Codex worker's rollout makes the usage scan save
-// a new Codex weekly sample.
-func TestLimitBurnFixture_AppendedTokenCountSavesACodexSample(t *testing.T) {
-	r := startWith(t, "limit-burn", nil)
-	defer r.Stop(t)
-	before := len(readSeededHistory(t, r.StateDir).Samples[wire.LimitIDCodexWeekly])
-
-	var rollout string
-	deadline := time.Now().Add(30 * time.Second)
-	for rollout == "" && time.Now().Before(deadline) {
-		_ = filepath.WalkDir(r.CodexSessionsDir, func(path string, e fs.DirEntry, err error) error {
-			if err == nil && !e.IsDir() && strings.HasPrefix(e.Name(), "rollout-") {
-				rollout = path
-			}
-			return nil
-		})
-		time.Sleep(100 * time.Millisecond)
-	}
-	if rollout == "" {
-		t.Fatalf("no rollout under %s", r.CodexSessionsDir)
-	}
-	// The history ignores a reading not newer than the seeded sample's received-at,
-	// and the fixture starts fast enough to share that second with the wall clock.
-	seen := time.Unix(readSeededHistory(t, r.StateDir).Latest[wire.LimitIDCodexWeekly].ReceivedAt+2, 0)
-	line := fmt.Sprintf(`{"timestamp":%q,"type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":55,"window_minutes":10080,"resets_at":%d}}}}`+"\n",
-		seen.UTC().Format("2006-01-02T15:04:05.000Z"), time.Now().Add(72*time.Hour).Unix())
-	f, err := os.OpenFile(rollout, os.O_WRONLY|os.O_APPEND, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.WriteString(line); err != nil {
-		t.Fatal(err)
-	}
-	f.Close()
-
-	deadline = time.Now().Add(30 * time.Second)
-	for time.Now().Before(deadline) {
-		if len(readSeededHistory(t, r.StateDir).Samples[wire.LimitIDCodexWeekly]) > before {
-			return
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
-	t.Fatalf("no new Codex weekly sample after the appended line (had %d)", before)
 }
 
 // appendUsage adds one assistant line with the given input tokens to a transcript.

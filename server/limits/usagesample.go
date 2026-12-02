@@ -277,8 +277,6 @@ func (l *Limits) scanUsage() {
 		l.log.Warn("scan usage", "err", err)
 		return
 	}
-	// The gate keeps only the newest record; the history merges every agent's.
-	var codexSamples []codexsession.UsageSample
 	for _, dir := range dirs {
 		project := tickets.ProjectName(dir)
 		readCodex := func(agentDir string) (nativerunner.UsageRecord, bool) {
@@ -286,7 +284,6 @@ func (l *Limits) scanUsage() {
 			if !ok {
 				return nativerunner.UsageRecord{}, false
 			}
-			codexSamples = append(codexSamples, sample)
 			return codexUsageRecord(sample), true
 		}
 		root := nativerunner.AgentsRoot(l.cfg.StateDir, project)
@@ -303,18 +300,10 @@ func (l *Limits) scanUsage() {
 			if !ok {
 				return nativerunner.UsageRecord{}, false
 			}
-			codexSamples = append(codexSamples, sample)
 			return codexUsageRecord(sample), true
 		}); err != nil {
 			l.log.Warn("scan codex session usage", "root", l.cfg.SessionsDir, "err", err)
 		}
-	}
-	saved, err := l.history.recordCodex(codexSamples, time.Now().Unix())
-	if err != nil {
-		l.log.Warn("save codex limit history", "err", err)
-	}
-	if saved {
-		l.throttle.Trigger()
 	}
 }
 
