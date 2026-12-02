@@ -2,6 +2,7 @@ package claudefake
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -23,13 +24,18 @@ type status struct {
 
 // RunClaude is the fake claude's login side. Every run is logged; handled is
 // false when args are not a login command, and the caller carries on.
-func RunClaude(args []string, stdout io.Writer) (code int, handled bool) {
+func RunClaude(args []string, stdin io.Reader, stdout, stderr io.Writer) (code int, handled bool) {
 	isStatus := len(args) >= 2 && args[0] == "auth" && args[1] == "status"
 	isTest := len(args) >= 2 && args[0] == "-p" && args[1] == "Reply ok"
 	state, set, err := record("claude", args)
 	switch {
 	case err != nil:
 		return fail(err), true
+	case isSignIn(args):
+		if !set {
+			return fail(errors.New("auth login needs " + DirEnv)), true
+		}
+		return signIn(state, stdin, stdout, stderr), true
 	case isTest && set:
 		return testRequest(state.API, stdout), true
 	case !isStatus:
@@ -183,7 +189,11 @@ func record(program string, args []string) (state State, set bool, err error) {
 	}
 	err = locked(dir, func(s *State) error {
 		state = *s
-		line, err := json.Marshal(Call{Program: program, Args: args, At: time.Now().UTC(), PID: os.Getpid()})
+		call := Call{Program: program, Args: args, At: time.Now().UTC(), PID: os.Getpid()}
+		if isSignIn(args) {
+			call.Browser, call.FullSignInLink = os.Getenv("BROWSER"), os.Getenv("CLAUDE_CODE_FULL_SIGN_IN_LINK")
+		}
+		line, err := json.Marshal(call)
 		if err != nil {
 			return err
 		}

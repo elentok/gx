@@ -44,6 +44,11 @@ type State struct {
 	API string `json:"api"`
 	// AgentFail lists the tickets whose agents' turns fail; see SetAgentFail.
 	AgentFail []string `json:"agentFail,omitempty"`
+	// SignIn is how `auth login` goes; empty means SignInOK.
+	SignIn string `json:"signIn,omitempty"`
+	// SignInExitDelay is how long SignInRefusedCode lives after its refusal;
+	// zero means a moment.
+	SignInExitDelay time.Duration `json:"signInExitDelay,omitempty"`
 }
 
 // The values of State.API. Every one but APIOK exits 1.
@@ -64,6 +69,10 @@ type Call struct {
 	Args    []string  `json:"args"`
 	At      time.Time `json:"at"`
 	PID     int       `json:"pid"`
+	// Browser and FullSignInLink are BROWSER and CLAUDE_CODE_FULL_SIGN_IN_LINK
+	// of an `auth login` call.
+	Browser        string `json:"browser,omitempty"`
+	FullSignInLink string `json:"fullSignInLink,omitempty"`
 }
 
 // Fake is a test's handle on one login state and its call log.
