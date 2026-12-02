@@ -64,13 +64,10 @@ export function useLaunchDefaults(
 export function ChatDraftCrumb({
   settings,
   trees,
-  worktreePath,
   onChange,
 }: {
   settings: ChatSettings
   trees: ProjectWorktrees[]
-  /** Set once a Start made the worktree: the folder is then that worktree and fixed. */
-  worktreePath: string
   onChange: (patch: Partial<ChatSettings>) => void
 }) {
   const current = trees.find((p) => p.project === settings.project)
@@ -110,29 +107,23 @@ export function ChatDraftCrumb({
         /
       </Text>
       <Box flex="1" minW="0">
-        {worktreePath ? (
-          <Text fontSize="sm" truncate title={worktreePath}>
-            Worktree {worktreePath}
-          </Text>
-        ) : (
-          <WorktreePicker
-            kind="line"
-            label="Folder"
-            hideLabel
-            rows={rows}
-            picked={picked}
-            creating={creating}
-            onPick={(o) =>
-              onChange(
-                o.create
-                  ? { folder: "worktree", worktree: o.create }
-                  : o.key === "source" || o.key === "trunk"
-                    ? { folder: o.key }
-                    : { folder: "dir", dir: o.path },
-              )
-            }
-          />
-        )}
+        <WorktreePicker
+          kind="line"
+          label="Folder"
+          hideLabel
+          rows={rows}
+          picked={picked}
+          creating={creating}
+          onPick={(o) =>
+            onChange(
+              o.create
+                ? { folder: "worktree", worktree: o.create }
+                : o.key === "source" || o.key === "trunk"
+                  ? { folder: o.key }
+                  : { folder: "dir", dir: o.path },
+            )
+          }
+        />
       </Box>
     </Box>
   )

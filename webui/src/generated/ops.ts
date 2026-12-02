@@ -45,8 +45,8 @@ export const ReasonChatDraftStartFailed = "start-failed";
 /**
  * ChatDraft is a brief and the launch settings of a chat that does not exist
  * yet. Dir is the resolved folder for source, trunk and dir, empty for worktree
- * until Start. Worktree names the new worktree; WorktreePath is set once Start
- * made it, StartError when a Start failed.
+ * until Start. Worktree names the new worktree; StartError is set when a Start
+ * failed.
  */
 export interface ChatDraft {
   id: string;
@@ -64,7 +64,6 @@ export interface ChatDraft {
    */
   source_dir: string;
   worktree: string;
-  worktree_path: string;
   start_error: string;
   revision: number /* int */;
   edited_at: string;

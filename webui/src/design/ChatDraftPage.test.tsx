@@ -113,18 +113,12 @@ test("a blocked Start with a reason opens a tooltip on focus", async () => {
   upload.mockRestore()
 })
 
-test("a failed Start shows the error and the worktree, keeps the brief, and Start posts again", async () => {
+test("a failed Start shows the error, keeps the brief, and Start posts again", async () => {
   const fake = fakeDrafts()
-  fake.start.mockImplementationOnce(async () => {
-    fake.stored.worktree_path = "/work/split-auth-abc123"
-    return { kind: "failed", message: "harness not found" }
-  })
+  fake.start.mockImplementationOnce(async () => ({ kind: "failed", message: "harness not found" }))
   await mount(fake)
   await clickStart()
   expect(screen.getByRole("alert").textContent).toContain("harness not found")
-  expect(screen.getByRole("alert").textContent).toContain(
-    "Start made a worktree at /work/split-auth-abc123; pressing Start again runs there",
-  )
   expect(brief().value).toBe("Split the auth work out.")
   expect(fake.remove).not.toHaveBeenCalled()
   await clickStart()
@@ -407,12 +401,6 @@ test("an empty draft opens with the placeholder, a disabled Start and its blocke
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove draft" })))
   expect(screen.queryByRole("alertdialog")).toBeNull()
   await waitFor(() => expect(where()).toBe("/epics This draft was removed."))
-})
-
-test("once Start made a worktree the folder is that worktree and cannot be edited", async () => {
-  await mount(fakeDrafts({ worktree_path: "/work/split-auth-abc123" }))
-  expect(screen.queryByLabelText("Folder")).toBeNull()
-  expect(screen.getByText("Worktree /work/split-auth-abc123")).toBeTruthy()
 })
 
 test("typing saves after 800 ms with the draft's revision", async () => {

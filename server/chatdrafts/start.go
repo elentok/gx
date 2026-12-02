@@ -67,17 +67,13 @@ func (c *ChatDrafts) StartWithEdit(id string, edit *ops.ChatDraftEdit) (out ops.
 		c.Log.Warn("save chat draft to history", "draft", id, "err", err)
 	}
 	dir := d.Dir
-	made := false
+	made := "" // the worktree this Start made, never saved on the draft
 	if d.Folder == ops.ChatDraftFolderWorktree {
-		if d.WorktreePath == "" {
-			path, refusal := c.AddWorktree(d.Project, d.Worktree)
-			if refusal != "" {
-				return c.startFailed(d, false, wire.ReasonSessionBadRequest, refusal)
-			}
-			// Not saved: a failed Start drops it, so no record keeps it.
-			d.WorktreePath, made = path, true
+		path, refusal := c.AddWorktree(d.Project, d.Worktree)
+		if refusal != "" {
+			return c.startFailed(d, "", wire.ReasonSessionBadRequest, refusal)
 		}
-		dir = d.WorktreePath
+		dir, made = path, path
 		if HookArmed(c.ForkHookDir, HookStartFail) {
 			return c.startFailed(d, made, ops.ReasonChatDraftStartFailed, ErrHookStartFail.Error())
 		}
@@ -124,19 +120,18 @@ func (c *ChatDrafts) finishStart(id, session string) ops.ChatDraftResult {
 }
 
 // startFailed keeps d, saves msg on it as start_error and returns the refusal.
-// It forgets d's worktree path. A worktree this Start made (made) is removed
-// when it has no changes; one that stays is named in msg.
-func (c *ChatDrafts) startFailed(d *ops.ChatDraft, made bool, reason, msg string) (ops.ChatDraftResult, error) {
-	if made {
-		kept, err := c.RemoveWorktree(d.Project, d.Worktree, d.WorktreePath)
+// A worktree this Start made (made, else empty) is removed when it has no
+// changes; one that stays is named in msg.
+func (c *ChatDrafts) startFailed(d *ops.ChatDraft, made, reason, msg string) (ops.ChatDraftResult, error) {
+	if made != "" {
+		kept, err := c.RemoveWorktree(d.Project, d.Worktree, made)
 		if err != nil {
-			c.Log.Warn("remove the worktree of a failed chat draft start", "draft", d.ID, "path", d.WorktreePath, "err", err)
+			c.Log.Warn("remove the worktree of a failed chat draft start", "draft", d.ID, "path", made, "err", err)
 		}
 		if kept || err != nil {
-			msg += fmt.Sprintf(" (the worktree at %s was kept)", d.WorktreePath)
+			msg += fmt.Sprintf(" (the worktree at %s was kept)", made)
 		}
 	}
-	d.WorktreePath = ""
 	d.StartError = msg
 	if err := c.store.write(d); err != nil {
 		return ops.ChatDraftResult{}, err

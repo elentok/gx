@@ -206,9 +206,6 @@ func TestStart_FailedStartRemovesItsWorktreeAndTheRetryMakesANewOne(t *testing.T
 			if res, _ := r.c.Start(d.ID); !res.Refused {
 				t.Fatalf("first start = %+v", res)
 			}
-			if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" {
-				t.Fatalf("worktree_path = %q, want empty", got.WorktreePath)
-			}
 			if !reflect.DeepEqual(r.removed, []string{"/wt/wt"}) {
 				t.Fatalf("removed = %v", r.removed)
 			}
@@ -237,8 +234,8 @@ func TestStart_StartFailHookRemovesTheWorktree(t *testing.T) {
 	if !res.Refused || res.Message != ErrHookStartFail.Error() {
 		t.Fatalf("start = %+v", res)
 	}
-	if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" || len(r.removed) != 1 {
-		t.Fatalf("worktree_path = %q, removed = %v", got.WorktreePath, r.removed)
+	if len(r.removed) != 1 {
+		t.Fatalf("removed = %v", r.removed)
 	}
 }
 
@@ -259,23 +256,28 @@ func TestStart_ChangedWorktreeStaysAndTheErrorNamesIt(t *testing.T) {
 				t.Fatalf("message = %q", res.Message)
 			}
 			got, _ := r.c.store.Get(d.ID)
-			if got.WorktreePath != "" || got.StartError != res.Message {
+			if got.StartError != res.Message {
 				t.Fatalf("draft = %+v", got)
 			}
 		})
 	}
 }
 
-func TestStart_AnOldWorktreePathIsClearedNotRemoved(t *testing.T) {
+func TestStart_AnOldRecordWithAWorktreePathLoadsAndMakesANewWorktree(t *testing.T) {
 	t.Parallel()
 	r := newStartRig(t)
-	r.createRes = func() (wire.SessionResult, error) { return wire.SessionResult{}, errors.New("boom") }
-	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt", WorktreePath: "/old/wt"})
-	if res, _ := r.c.Start(d.ID); !res.Refused {
-		t.Fatalf("start = %+v", res)
+	d := r.draft(t, ops.ChatDraft{Folder: ops.ChatDraftFolderWorktree, Worktree: "wt"})
+	record := r.c.store.record(d.ID)
+	b, err := os.ReadFile(record)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got, _ := r.c.store.Get(d.ID); got.WorktreePath != "" || len(r.removed) != 0 || r.worktrees.Load() != 0 {
-		t.Fatalf("worktree_path = %q, removed = %v, adds = %d", got.WorktreePath, r.removed, r.worktrees.Load())
+	old := strings.Replace(string(b), "{", `{"worktree_path":"/old/wt",`, 1)
+	if err := os.WriteFile(record, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := r.c.Start(d.ID); res.Started == "" || r.worktrees.Load() != 1 {
+		t.Fatalf("start = %+v, adds = %d", res, r.worktrees.Load())
 	}
 }
 
@@ -289,7 +291,7 @@ func TestStart_WorktreeFailureKeepsTheDraftAndMakesNoChat(t *testing.T) {
 		t.Fatalf("start = %+v", res)
 	}
 	got, err := r.c.store.Get(d.ID)
-	if err != nil || got.StartError != "branch exists" || got.WorktreePath != "" || r.chats.Load() != 0 {
+	if err != nil || got.StartError != "branch exists" || r.chats.Load() != 0 {
 		t.Fatalf("draft = %+v, %v, chats = %d", got, err, r.chats.Load())
 	}
 }

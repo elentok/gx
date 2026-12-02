@@ -471,25 +471,19 @@ describe("folder", () => {
     expect(fetchCommands).toHaveBeenCalledWith(target("/r/gx"), "/")
   })
 
-  test("a made worktree is read, also while the project list loads", async () => {
-    await open(
-      { folder: "worktree", dir: "", worktree_path: "/work/made" },
-      { fetchCommands: byDir(), fetchTrees: () => new Promise(() => {}) },
-    )
-    await typeAt("/")
-    expect(rowNames()).toEqual(["/in-made"])
-  })
-
-  test("a failed Start that made the worktree moves the list to it", async () => {
-    const { fake } = await open({ folder: "worktree", dir: "" }, { fetchCommands: byDir() })
-    fake.start.mockImplementationOnce(async () => {
-      fake.stored.worktree_path = "/work/made"
-      return { kind: "failed", message: "harness not found" }
-    })
-    await typeAt("/")
+  test("a failed Start of a new worktree keeps the root's list, and a picked folder moves it", async () => {
+    const { fake } = await openSource({ folder: "worktree", dir: "" })
+    fake.start.mockImplementationOnce(async () => ({
+      kind: "failed",
+      message: "harness not found",
+    }))
     expect(rowNames()).toEqual(["/in-gx"])
     await press("Enter", { metaKey: true })
-    expect(rowNames()).toEqual(["/in-made"])
+    expect(fake.start).toHaveBeenCalledTimes(1)
+    expect(rowNames()).toEqual(["/in-gx"])
+    pick("Folder", "Source folder")
+    await saveWait()
+    expect(rowNames()).toEqual(["/in-src"])
   })
 
   test("a picked folder moves the list after the save, and Source folder moves it back", async () => {
@@ -534,7 +528,7 @@ describe("folder", () => {
     for (const theirs of [
       { project: "other", dir: "/r/theirs" },
       { folder: "worktree", dir: "" },
-      { worktree_path: "/work/theirs-made" },
+      { folder: "dir", dir: "/r/theirs-picked" },
     ]) {
       Object.assign(fake.stored, theirs)
       await emit(EventChatDraftsChanged)
@@ -543,17 +537,7 @@ describe("folder", () => {
     expect(fetchCommands).toHaveBeenCalledTimes(1)
     await act(async () => void fireEvent.click(screen.getByRole("button", { name: "Load theirs" })))
     await typeAt("/")
-    expect(rowNames()).toEqual(["/in-theirs-made"])
-  })
-
-  test("a conflict still shows the server's worktree in the Start note", async () => {
-    const { fake, emit } = await openSource({ start_error: "harness not found" })
-    fake.save.mockResolvedValueOnce({ kind: "conflict" })
-    pick("Folder", "feature-x")
-    await saveWait()
-    fake.stored.worktree_path = "/work/theirs-made"
-    await emit(EventChatDraftsChanged)
-    expect(screen.getByText(/Start made a worktree at \/work\/theirs-made/)).toBeTruthy()
+    expect(rowNames()).toEqual(["/in-theirs-picked"])
   })
 
   test.each<[string, FetchWorktrees, RegExp]>([

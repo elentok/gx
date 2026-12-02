@@ -38,12 +38,7 @@ const settingsOf = (d: ChatDraft): ChatSettings => ({
 })
 
 /** The facts that name the folder the next Start uses. */
-const folderOf = ({ project, folder, dir, worktree_path }: ChatDraft) => ({
-  project,
-  folder,
-  dir,
-  worktree_path,
-})
+const folderOf = ({ project, folder, dir }: ChatDraft) => ({ project, folder, dir })
 
 export type StartFolder = ReturnType<typeof folderOf>
 

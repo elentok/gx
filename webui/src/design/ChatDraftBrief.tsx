@@ -27,7 +27,7 @@ interface Props {
 
 /**
  * The lookup for the folder the next Start uses, from the saved draft only. The server resolves a
- * source or trunk folder into `dir`; only a worktree not yet made has none, so it reads the root.
+ * source or trunk folder into `dir`; a new worktree has none, so it reads the root.
  */
 export function briefCommands(
   saved: StartFolder,
@@ -35,7 +35,6 @@ export function briefCommands(
   { trees, status }: Trees,
 ): Pick<Props, "target"> {
   const at = (dir: string) => ({ target: { project: saved.project, dir, harness } })
-  if (saved.worktree_path) return at(saved.worktree_path)
   if (saved.folder !== "worktree") return at(saved.dir)
   const root = trees.find((p) => p.project === saved.project)?.root
   if (root) return at(root)

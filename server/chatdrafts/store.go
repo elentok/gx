@@ -156,7 +156,7 @@ func (s *Store) List() ([]ops.ChatDraft, error) {
 }
 
 // SaveChecked writes the brief and merges each settings field the request
-// carries. The record's Dir, WorktreePath and StartError are left to check,
+// carries. The record's Dir and StartError are left to check,
 // which sees the merged draft under the draft's lock and may fix up Dir;
 // a non-nil result from it is the refusal and nothing is written. A stale
 // revision or a missing draft is a refused result, not an error.

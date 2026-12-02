@@ -17,8 +17,8 @@ const ReasonChatDraftStartFailed = "start-failed"
 
 // ChatDraft is a brief and the launch settings of a chat that does not exist
 // yet. Dir is the resolved folder for source, trunk and dir, empty for worktree
-// until Start. Worktree names the new worktree; WorktreePath is set once Start
-// made it, StartError when a Start failed.
+// until Start. Worktree names the new worktree; StartError is set when a Start
+// failed.
 type ChatDraft struct {
 	ID      string `json:"id"`
 	Project string `json:"project"`
@@ -31,12 +31,11 @@ type ChatDraft struct {
 	Dir     string `json:"dir"`
 	// SourceDir is the folder of the chat the draft was made from, kept so a
 	// folder edit back to "source" finds it again. Empty when there is no source chat.
-	SourceDir    string    `json:"source_dir"`
-	Worktree     string    `json:"worktree"`
-	WorktreePath string    `json:"worktree_path"`
-	StartError   string    `json:"start_error"`
-	Revision     int       `json:"revision"`
-	EditedAt     time.Time `json:"edited_at"`
+	SourceDir  string    `json:"source_dir"`
+	Worktree   string    `json:"worktree"`
+	StartError string    `json:"start_error"`
+	Revision   int       `json:"revision"`
+	EditedAt   time.Time `json:"edited_at"`
 	// Images lists image ids the server alone writes (upload and delete routes).
 	Images []string `json:"images"`
 	// Label is computed by the server on every read (never stored).

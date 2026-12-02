@@ -226,7 +226,7 @@ func TestChatDraftCreate_FolderWorktreeStoresANameAndNoPath(t *testing.T) {
 	t.Parallel()
 	f := rigs.StartDesigns(t)
 	named := mustCreate(t, f, ops.ChatDraftCreateRequest{Folder: ops.ChatDraftFolderWorktree, Worktree: "fix-it"})
-	if named.Worktree != "fix-it" || named.Dir != "" || named.WorktreePath != "" {
+	if named.Worktree != "fix-it" || named.Dir != "" {
 		t.Errorf("named = %+v", named)
 	}
 	auto := mustCreate(t, f, ops.ChatDraftCreateRequest{Folder: ops.ChatDraftFolderWorktree, Name: "Fix The Bug!"})

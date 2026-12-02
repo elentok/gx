@@ -76,7 +76,7 @@ func TestForkHooks_SaveFailFailsBothDraftCreatesAndStoresNothing(t *testing.T) {
 	}
 }
 
-func TestForkHooks_StartFailLeavesTheDraftWithoutAWorktreePathThenStartWorks(t *testing.T) {
+func TestForkHooks_StartFailKeepsTheDraftThenStartWorks(t *testing.T) {
 	t.Parallel()
 	r := start(t, "fork-hooks")
 	defer r.Stop(t)
@@ -100,8 +100,8 @@ func TestForkHooks_StartFailLeavesTheDraftWithoutAWorktreePathThenStartWorks(t *
 	if err := json.Unmarshal([]byte(postRaw(t, web, "/v1/agents/drafts/read", ops.ChatDraftReadRequest{ID: id})), &read); err != nil {
 		t.Fatal(err)
 	}
-	if read.Draft == nil || read.Draft.WorktreePath != "" || read.Draft.StartError == "" {
-		t.Fatalf("draft after the failed start = %+v, want no worktree path and the error", read.Draft)
+	if read.Draft == nil || read.Draft.StartError == "" {
+		t.Fatalf("draft after the failed start = %+v, want the error", read.Draft)
 	}
 
 	forkHook(t, r, "start-fail", false)

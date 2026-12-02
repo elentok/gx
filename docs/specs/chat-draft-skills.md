@@ -45,7 +45,7 @@ The New session form shows the commands of the harness I picked.
 29. As a person on a phone with the keyboard open, I want the menu to fit the room that is left, even if only about one command shows, so that I can still pick one.
 30. As a person writing a chat draft, I want the list read for the folder the chat will start in, so that I see that folder's skills.
 31. As a person whose draft makes a new worktree, I want the project root's list until the worktree exists, so that the menu still works before Start.
-32. As a person whose failed Start already made the worktree, I want that worktree's list, so that the menu matches the folder the next Start uses.
+32. As a person whose Start of a new-worktree draft failed, I want the list to follow the folder I have picked, so that the menu matches the folder the next Start uses.
 33. As a person who made a draft from another chat, I want the source folder to list that chat's folder, so that the menu matches where my chat will run.
 34. As a person who changes the project or folder, I want the list to switch after the draft saves, so that the menu follows my choice.
 35. As a person whose save fails or is refused, I want the last saved folder's list to stay, so that the menu never guesses a folder.
@@ -84,7 +84,7 @@ The New session form shows the commands of the harness I picked.
 
 ### Folder and harness of the brief's list
 
-- The project and folder come from the last saved draft. They are, in order: the worktree a Start already made; for a new-worktree folder that does not exist yet, the project root; otherwise the folder the server resolved and saved.
+- The project and folder come from the last saved draft. For a new-worktree folder it is the project root; otherwise it is the folder the server resolved and saved.
 - The browser never resolves a source or trunk folder itself.
 - A save that succeeds moves the menu to the new folder's list. A failed save, a refused save and an open conflict banner leave the last saved folder.
 - The harness is the one picked on the page, from the moment it is picked. The page sends the draft's harness value as it is, and the server decides what list it has.
@@ -166,7 +166,7 @@ Entries:
 29. 209 steps at 390x440: the menu is inside the card, off the typed line, and at least one row shows. Mock state `phone-keyboard`.
 30. 209 steps: pick the `feature` folder, wait for the save, and `feature-only-skill` is listed. CLI: `gx agents commands --project demo --dir <feature> --json` lists `feature-only-skill`, and the same call with `<root>` does not. Both exit 0.
 31. 209 steps: the new-worktree draft opens the menu with the project root's list.
-32. Vitest on the chat draft page: a draft with a made worktree reads that path.
+32. Vitest on the chat draft page: after a failed Start of a new-worktree draft the menu still reads the project root, and a pick of the source folder moves it after the save.
 33. Vitest on the chat draft page: a source-folder draft reads its saved folder, which differs from the project root.
 34. 209 steps: after the folder change of entry 30, switch back to the source folder. Once saved, `feature-only-skill` is gone. Vitest covers a project change.
 35. Vitest on the chat draft page: after a failed save, a refused save and a conflict, the lookup still names the old folder.

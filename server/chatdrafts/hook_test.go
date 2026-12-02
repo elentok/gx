@@ -83,8 +83,8 @@ func TestForkHooks_StartFailRemovesTheWorktreeAndTheBranchThenStartWorks(t *test
 		t.Fatalf("armed start = %+v", res)
 	}
 	got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft
-	if got == nil || got.WorktreePath != "" || got.StartError != chatdrafts.ErrHookStartFail.Error() {
-		t.Fatalf("draft after failed start = %+v, want no worktree path and the error", got)
+	if got == nil || got.StartError != chatdrafts.ErrHookStartFail.Error() {
+		t.Fatalf("draft after failed start = %+v, want the error", got)
 	}
 	folder, branch := worktreeFolder(t, f, "hook-wt")
 	if _, err := os.Stat(folder); !os.IsNotExist(err) || branch {
@@ -116,8 +116,8 @@ func TestForkHooks_StartFailKeepsAWorktreeWithChangesAndNamesIt(t *testing.T) {
 	if _, err := os.Stat(folder); err != nil {
 		t.Errorf("worktree folder: %v", err)
 	}
-	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft; got == nil || got.WorktreePath != "" {
-		t.Fatalf("draft = %+v, want no worktree path", got)
+	if got := post(t, f, "read", ops.ChatDraftReadRequest{ID: d.ID}).Draft; got == nil || got.StartError != res.Message {
+		t.Fatalf("draft = %+v, want the error saved", got)
 	}
 }
 

@@ -29,7 +29,6 @@ export function fakeDrafts(over: Partial<ChatDraft> = {}) {
     dir: "",
     source_dir: "",
     worktree: "split-auth-abc123",
-    worktree_path: "",
     start_error: "",
     revision: 3,
     edited_at: "",

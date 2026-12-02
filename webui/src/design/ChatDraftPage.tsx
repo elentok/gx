@@ -273,12 +273,7 @@ function ChatDraftForm({
           <SaveIndicator status={status} />
           {draftMenu.menu}
         </Box>
-        <ChatDraftCrumb
-          settings={settings}
-          trees={trees}
-          worktreePath={facts.worktree_path}
-          onChange={editSettings}
-        />
+        <ChatDraftCrumb settings={settings} trees={trees} onChange={editSettings} />
         <HistoryNotices notices={history.notices} />
         {banner && <DraftBanner actions={bannerActions} />}
         {history.open && (
@@ -347,11 +342,6 @@ function ChatDraftForm({
         {startError && (
           <Box role="alert" pb="2" fontSize="sm" color="tone.error.fg" flexShrink="0">
             <Text>{startError}</Text>
-            {facts.worktree_path && (
-              <Text>
-                Start made a worktree at {facts.worktree_path}; pressing Start again runs there
-              </Text>
-            )}
           </Box>
         )}
         <DraftFooter

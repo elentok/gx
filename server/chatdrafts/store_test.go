@@ -55,7 +55,7 @@ func TestStore_SaveMergesOnlyTheSettingsGivenAndKeepsStartState(t *testing.T) {
 	t.Parallel()
 	s := New(t.TempDir())
 	d := newDraft(t, s, "first")
-	d.Name, d.Model, d.WorktreePath, d.StartError = "old", "opus", "/wt/made", "boom"
+	d.Name, d.Model, d.StartError = "old", "opus", "boom"
 	if err := s.write(d); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestStore_SaveMergesOnlyTheSettingsGivenAndKeepsStartState(t *testing.T) {
 	}
 	got := res.Draft
 	if got.Name != "new" || got.Harness != "codex" || got.Model != "opus" || got.Revision != 2 ||
-		got.WorktreePath != "/wt/made" || got.StartError != "boom" {
+		got.StartError != "boom" {
 		t.Errorf("saved = %+v", got)
 	}
 }
