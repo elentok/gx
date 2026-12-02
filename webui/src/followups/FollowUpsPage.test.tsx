@@ -8,7 +8,7 @@ import { renderThemed } from "../ui/render"
 import type { QueueResult } from "../generated/server"
 import type { FollowUpWrites } from "./followUpWrites"
 import { FollowUpsPage } from "./FollowUpsPage"
-import { headerLine, type FetchFollowUps } from "./followups"
+import { headerLine, secondLine, type FetchFollowUps } from "./followups"
 
 const NOW = new Date(2026, 10, 28, 21, 8)
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString()
@@ -136,8 +136,15 @@ test("each row's second line reads its state", async () => {
   expect(within(rowOf("Follow-up 2")).getByText("gx · failed 18m ago")).toBeTruthy()
   expect(within(rowOf("Follow-up 3")).getByText("gx · 3m")).toBeTruthy()
   expect(within(rowOf("Follow-up 4")).getByText("gx · filed 4m ago")).toBeTruthy()
-  expect(within(rowOf("Follow-up 5")).getByText(/^other · filed /)).toBeTruthy()
+  expect(within(rowOf("Follow-up 5")).getByText("other · waits for other:big-epic")).toBeTruthy()
   expect(within(rowOf("Result 6")).getByText("Ready · gx · 12m ago")).toBeTruthy()
+})
+
+test("a waiting row that waits on a source epic says which one", () => {
+  const waitingRow = row(7, { waiting_on: ["gx:big"] })
+  expect(secondLine({ group: "waiting", row: waitingRow }, NOW.getTime())).toBe(
+    "gx · waits for gx:big",
+  )
 })
 
 test("the header counts leave out a zero part", () => {

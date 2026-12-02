@@ -152,6 +152,11 @@ func (l *Lister) openRow(addr tickets.Address, t tickets.Ticket, epics []tickets
 		reason, failed, err := l.Judges.Failure(tk.CurrentJudge)
 		judge := findJudge(tk.CurrentJudge, epics)
 		row.State, row.Since = wirelist.FollowUpStateJudging, judgeTime(judge)
+		// The scan writes current_judge when it creates the judge, before the
+		// judge limit lets it be claimed, so an unclaimed judge is queued.
+		if s := schema.Status(judge.Status); s == schema.StatusOpen || s == schema.StatusDraft {
+			row.State, row.Since = wirelist.FollowUpStateWaiting, tk.CreatedAt
+		}
 		if err == nil && failed {
 			row.State, row.Reason = wirelist.FollowUpStateFailed, reason
 		}

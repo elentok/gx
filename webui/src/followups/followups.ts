@@ -124,6 +124,9 @@ export function secondLine(item: Item, now: number): string {
     return join(OUTCOME_PHRASES[r.outcome], r.project, ago(r.at, now))
   }
   const { row } = item
+  if (row.state === FollowUpStateWaiting && row.waiting_on?.length) {
+    return join(row.project, `waits for ${row.waiting_on.join(", ")}`)
+  }
   return join(row.project, sinceText(row, now))
 }
 

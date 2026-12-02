@@ -162,6 +162,27 @@ func TestList_OpenFollowUpsFallInOneGroupEach(t *testing.T) {
 	}
 }
 
+func TestList_AJudgeThatHasNotStartedIsWaiting(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	put(t, store, "p", tickets.FollowUpsEpic, "", "01", "status: open\ntype: implement\ncurrent_judge: p:one-offs/11\n", "")
+	put(t, store, "p", tickets.FollowUpsEpic, "", "02", "status: open\ntype: implement\ncurrent_judge: p:one-offs/12\n", "")
+	put(t, store, "p", tickets.OneOffsEpic, "", "11", "status: open\ntype: judge\n", "")
+	judgeOneOff(t, store, "12", "2026-01-03T00:00:00Z")
+
+	got := list(t, store, fakeJudges{}, wirelist.FollowUpQuery{})
+
+	if want := []string{"p:follow-ups/02"}; !slices.Equal(addresses(got.Judging), want) {
+		t.Errorf("judging = %v, want %v", addresses(got.Judging), want)
+	}
+	if want := []string{"p:follow-ups/01"}; !slices.Equal(addresses(got.Waiting), want) {
+		t.Errorf("waiting = %v, want %v", addresses(got.Waiting), want)
+	}
+	if got.InProgress != 2 {
+		t.Errorf("in progress = %d, want 2", got.InProgress)
+	}
+}
+
 func TestList_ProjectFilterCutsRowsAndCountsButNotTheProjectList(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
