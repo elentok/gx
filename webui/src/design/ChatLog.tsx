@@ -341,10 +341,8 @@ function ChatBody({
             minH="0"
           >
             {questions ? (
-              <>
-                {countLine}
-                {card}
-              </>
+              // The count line already reports the writers, and the card would push the options off a phone.
+              (countLine ?? card)
             ) : (
               <ChatMessages
                 chat={chat}

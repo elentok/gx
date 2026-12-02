@@ -1176,6 +1176,25 @@ test("a round adds the Questions tab, opens it, and puts the count line above th
   expect(line.compareDocumentPosition(sheet) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 })
 
+test("the count line takes the working card's place above the sheet; Chat keeps the card", async () => {
+  const running = { kind: "subagent", label: "writer", started_at: new Date().toISOString() }
+  await renderAsking({
+    chat: async () => ({
+      kind: "ok",
+      detail: {
+        conversation_id: "c1",
+        messages: [],
+        questions: roundCards([askCard] as SessionRoundCard[]),
+        tasks: [running],
+      } as never,
+    }),
+  })
+  await waitFor(countLine)
+  expect(screen.queryByRole("list", { name: "Tasks" })).toBeNull()
+  fireEvent.click(writingView().getByRole("button", { name: "Chat" }))
+  expect(screen.getByRole("list", { name: "Tasks" })).toBeTruthy()
+})
+
 test("the count line follows the writers, and leaves out its zero parts", async () => {
   const { page, now } = await renderAsking()
   await waitFor(countLine)
