@@ -44,7 +44,7 @@ var claudeActions = map[string]claudeAction{
 		claudefake.APIEdge403, claudefake.APIUnreach, claudefake.APISaveRefuse)),
 	"login-ends": {parse: parseLoginEnds},
 	"advance":    {parse: parseAdvance},
-	"turn":       ticketAgent(turnAgent),
+	"turn":       {parse: parseTurn},
 	"die":        ticketAgent(killAgent),
 	"agent-fail": {parse: parseAgentFail},
 }

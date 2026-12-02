@@ -22,7 +22,7 @@ import (
 )
 
 // These actions steer one ticket agent of the fixture; their target is the
-// ticket's address.
+// ticket's address. `turn` also takes a session (claudesession.go).
 
 const (
 	// agentReadyTimeout covers a just-started agent; turnTimeout covers the

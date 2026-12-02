@@ -43,7 +43,7 @@ func TestParseArgs(t *testing.T) {
 		{name: "claude turn", args: []string{"claude", "1", "turn", "demo:epic/01"}, want: opts{claude: []string{"1", "turn", "demo:epic/01"}}},
 		{name: "claude die", args: []string{"claude", "1", "die", "demo:epic/01"}, want: opts{claude: []string{"1", "die", "demo:epic/01"}}},
 		{name: "claude agent-fail", args: []string{"claude", "1", "agent-fail", "demo:epic/01", "on"}, want: opts{claude: []string{"1", "agent-fail", "demo:epic/01 on"}}},
-		{name: "claude turn needs a ticket", args: []string{"claude", "1", "turn"}, wantErr: "turn: needs a ticket\nusage: gxfixture claude <scenario|pid> <action> [value]"},
+		{name: "claude turn needs a target", args: []string{"claude", "1", "turn"}, wantErr: "turn: needs a ticket or a session\nusage: gxfixture claude <scenario|pid> <action> [value]"},
 		{name: "claude die needs a ticket", args: []string{"claude", "1", "die"}, wantErr: "die: needs a ticket\nusage: gxfixture claude <scenario|pid> <action> [value]"},
 		{name: "claude agent-fail needs on or off", args: []string{"claude", "1", "agent-fail", "demo:epic/01"}, wantErr: "agent-fail: wants <ticket> on|off, got \"demo:epic/01\"\nusage: gxfixture claude <scenario|pid> <action> [value]"},
 		{name: "claude agent-fail unknown switch", args: []string{"claude", "1", "agent-fail", "demo:epic/01", "maybe"}, wantErr: "agent-fail: wants <ticket> on|off, got \"demo:epic/01 maybe\"\nusage: gxfixture claude <scenario|pid> <action> [value]"},

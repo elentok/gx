@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/server/wire"
@@ -179,6 +180,81 @@ func TestClaudeLogin_DieKillsTheTicketAgent(t *testing.T) {
 	if err := syscall.Kill(meta.PID, 0); !errors.Is(err, syscall.ESRCH) {
 		t.Fatalf("kill -0 %d = %v, want no such process", meta.PID, err)
 	}
+}
+
+func TestClaudeLogin_TurnOnAChatSession(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	id := r.sessionID(t, "login-chat")
+	replies := len(agentMessages(r.chat(t, id)))
+
+	r.claude(t, "turn", "login-chat")
+
+	if got := len(agentMessages(r.chat(t, id))); got != replies+1 {
+		t.Fatalf("agent messages after the turn = %d, want %d", got, replies+1)
+	}
+
+	r.claude(t, "api", claudefake.APILoggedOut)
+	r.claude(t, "turn", "login-chat")
+
+	r.assertLoginErrorLine(t, nativerunner.Meta{SessionID: r.chat(t, id).ConversationID})
+}
+
+func TestClaudeLogin_TurnOnADesignSessionRaisesContinue(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+	id := r.sessionID(t, "login-design")
+
+	r.claude(t, "turn", "login-design")
+
+	var chat wire.SessionChatResponse
+	if !testutil.Poll(r.BudgetLeft(), 100*time.Millisecond, func() bool {
+		chat = r.chat(t, id)
+		return chat.Next != nil
+	}) {
+		t.Fatalf("chat has no run-end Continue: %+v", chat)
+	}
+}
+
+func TestClaudeLogin_TurnRefusesABadSessionTarget(t *testing.T) {
+	t.Parallel()
+	r := start(t, "claude-login")
+
+	for target, want := range map[string]string{
+		"no-such-chat": `no session "no-such-chat"`,
+		"codex-chat":   "not a Claude session",
+	} {
+		err := fixturectl.ApplyClaude(r.Output, "turn", target)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("turn %s = %v, want %q", target, err, want)
+		}
+	}
+}
+
+func (r *running) sessionID(t *testing.T, name string) string {
+	t.Helper()
+	list, err := apiclient.New(r.Socket).Sessions.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(list, func(s wire.SessionInfo) bool { return s.Name == name })
+	if i < 0 {
+		t.Fatalf("no session %s in %+v", name, list)
+	}
+	return list[i].ID
+}
+
+func (r *running) chat(t *testing.T, id string) wire.SessionChatResponse {
+	t.Helper()
+	chat, err := apiclient.New(r.Socket).Sessions.Chat(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return chat
+}
+
+func agentMessages(chat wire.SessionChatResponse) []wire.SessionChatMessage {
+	return slices.DeleteFunc(chat.Messages, func(m wire.SessionChatMessage) bool { return m.Role != transcript.ChatRoleAgent })
 }
 
 // waitTicketAgent waits for the login-turns agent to run and returns its launch

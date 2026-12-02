@@ -160,7 +160,8 @@ Each entry says what a shape seeds and where it is defined.
     days with a warning), `no-subscription` (an API key login, so the snapshot omits `claude_login`)
   - Control: `gxfixture claude <scenario|pid> <action> [value]` changes the login: `login ok|logged-out`,
     `keychain locked|unlocked`, `auth-method claude.ai|api-key|missing`, `api <claudefake API value>`,
-    `login-ends <days>`, `advance <duration>` (moves the login clock)
+    `login-ends <days>`, `advance <duration>` (moves the login clock), `turn <ticket|session>` (runs one
+    turn of a ticket agent, or prompts a Claude chat or design session)
   - Output: `Output.ClaudeLogin` names `calls_file`, a JSONL log of every fake `claude` and `security` call
   - Defined in: `spec/claudelogin.go`, `fixturectl/claude.go`, `webflows/claudelogin_test.go`,
     `webflows/claudeloginshapes_test.go`
