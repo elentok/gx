@@ -96,8 +96,9 @@ Read this before you guess; each wrong guess costs a rebuild.
   flow lowers it. The server rereads it about every 250ms. Write a size string (`15G`) to change it.
   The `disk-low` scenario also sets the project's cleanup command to a script that reads
   `<disk_dir>/clean`: a size string is written to `free` (the cleanup "frees" up to that value),
-  `fail` prints a message and exits 1, and an empty or missing file does nothing. Set `clean` first,
-  then `free`. Write each file to a temp file and `mv` it over, so the server never reads half a file.
+  `fail` prints a message and exits 1, and an empty or missing file does nothing. `hold` keeps the
+  clean running (the "cleaning" state); change the value or remove the file to end it, with free
+  space unchanged. Set `clean` first, then `free`. Write each file to a temp file and `mv` it over, so the server never reads half a file.
   `free` also takes `free/total` (`8G/500G`); the total defaults to `500G`.
 
 - **Fake CPU and memory.** Every scenario reads them from `<health_dir>/system`, space-separated

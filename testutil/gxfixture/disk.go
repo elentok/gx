@@ -15,7 +15,7 @@ const (
 )
 
 // cleanScriptBody (cleanscript.sh) reads `clean` next to it: a size string is written to
-// `free`, `fail` fails with a message, and an empty or missing file does nothing.
+// `free`, `fail` fails, `hold` runs until the value changes, an empty or missing file does nothing.
 //
 //go:embed cleanscript.sh
 var cleanScriptBody string
