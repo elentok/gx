@@ -26,6 +26,8 @@ type tui struct {
 	// limitLifted makes the statusLine report the five-hour window as unused once the
 	// rate limit that set limitResetsAt has been resumed past.
 	limitLifted bool
+	// limited is set from a rate_limit error until the prompt that follows it.
+	limited bool
 	// notice is a line drawn under the input, such as an unknown-command error.
 	notice string
 	// noticeRows is how many times notice is drawn: an unknown command repeated

@@ -155,12 +155,9 @@ type PidWatcher struct {
 	askDir string
 	live   pidState
 	// held, while set, is what state reports in place of the live status.
-	held *pidState
-	// lastLimit is when the newest rate limit applied was written: an older
-	// one, still the transcript's last word early in a turn, isn't news.
-	lastLimit time.Time
-	onChange  func()
-	log       *slog.Logger
+	held     *pidState
+	onChange func()
+	log      *slog.Logger
 	// disagreeLogged latches the one stale-shell log line per session.
 	disagreeLogged bool
 	// readyPidAt and readyOSCAt are when those signals first showed the input
@@ -176,7 +173,9 @@ type pidState struct {
 	turn           int
 	// program is the last OSC 7501 report, nil before one or after clear.
 	program *ProgramReport
-	// rateLimit is the transcript's rate limit, held until the next Working.
+	// rateLimit is the limit the transcript still shows (transcript.LastLimit).
+	// Turn signals never end it: a limited turn's own busy or working report
+	// can arrive after its limit line.
 	rateLimit *transcript.APIError
 	// bgStale is a `shell` that the transcript showed no task for.
 	bgStale bool
@@ -237,6 +236,9 @@ func (w *PidWatcher) poll() {
 	}
 	w.found = true
 	s := f.PidStatus
+	// Before the new status shows, so a new turn never shows the limit its own
+	// prompt ended.
+	limitChanged := w.pollTranscript(f.SessionID)
 	w.mu.Lock()
 	changed := !w.live.seen || s != w.live.last || f.SessionID != w.live.conversationID
 	// last starts as ClaudeStarting. The move from starting to idle is
@@ -252,19 +254,15 @@ func (w *PidWatcher) poll() {
 	waitEnded := w.live.last.Status == ClaudeShell && s.Status == ClaudeIdle
 	if (s.Status != w.live.last.Status && !startup && !waitEnded) || newSession {
 		w.live.turn++
-		if s.Status == ClaudeBusy || s.Status == ClaudeShell {
-			w.live.rateLimit = nil
-		}
 	}
 	w.live.seen, w.live.last, w.live.conversationID = true, s, f.SessionID
 	if s.Status == ClaudeIdle && w.readyPidAt.IsZero() {
 		w.readyPidAt = w.now()
 	}
 	w.mu.Unlock()
-	if changed {
+	if changed || limitChanged {
 		w.changed()
 	}
-	w.pollTranscript(f.SessionID)
 	w.pollBackground(f.SessionID)
 }
 
@@ -478,8 +476,9 @@ func (w *PidWatcher) changed() {
 	}
 }
 
-// pollTranscript takes a rate limit written since the last one applied.
-func (w *PidWatcher) pollTranscript(conversationID string) {
+// pollTranscript sets or ends the rate limit from the transcript, reporting a
+// change for the caller to announce.
+func (w *PidWatcher) pollTranscript(conversationID string) (changed bool) {
 	t := &w.transcript
 	if conversationID != t.conversationID {
 		now := w.now()
@@ -487,34 +486,37 @@ func (w *PidWatcher) pollTranscript(conversationID string) {
 			t.searchID, t.searchGap, t.nextSearch = conversationID, pidStatusPoll, now
 		}
 		if now.Before(t.nextSearch) {
-			return
+			return false
 		}
 		paths, err := w.find(w.projectsDir, conversationID)
 		if err != nil || len(paths) != 1 {
 			t.nextSearch = now.Add(t.searchGap)
 			t.searchGap = min(2*t.searchGap, transcriptSearchCap)
-			return
+			return false
 		}
 		t.conversationID, t.path, t.size = conversationID, paths[0], -1
 	}
 	info, err := os.Stat(t.path)
 	if err != nil || info.Size() == t.size {
-		return
+		return false
 	}
 	t.size = info.Size()
 	e, ok, err := transcript.LastLimit(t.path)
-	if err != nil || !ok || e.Timestamp.UnixMilli() < w.notBefore {
-		return
+	if err != nil {
+		return false
+	}
+	var limit *transcript.APIError
+	if ok && e.Timestamp.UnixMilli() >= w.notBefore {
+		limit = &e
 	}
 	w.mu.Lock()
-	limited := e.Timestamp.After(w.lastLimit)
-	if limited {
-		w.lastLimit, w.live.rateLimit = e.Timestamp, &e
+	defer w.mu.Unlock()
+	old := w.live.rateLimit
+	w.live.rateLimit = limit
+	if old == nil || limit == nil {
+		return old != limit
 	}
-	w.mu.Unlock()
-	if limited {
-		w.changed()
-	}
+	return *old != *limit
 }
 
 var _ PidStatusWatcher = (*PidWatcher)(nil)
@@ -540,9 +542,9 @@ func (w *PidWatcher) state() pidState {
 
 // Status puts claude's last OSC 7501 report over its pid file, over a rate
 // limit in its transcript, over a pre-session dialog on screen. The rate limit
-// still covers their Idle, and a Working from before it: claude ends the
-// limited turn as any other, and only the next Working clears the hold. An open
-// picker in the pid file beats the report.
+// still covers their Idle and Working, but not Blocked: claude ends the limited
+// turn as any other, so only the transcript ends the hold. An open picker in
+// the pid file beats the report.
 func (w *PidWatcher) Status() Status {
 	st := w.state()
 	if st.askHeld {
@@ -608,7 +610,6 @@ func (w *PidWatcher) Program(r ProgramReport) {
 		w.live.program = nil
 		return
 	case "working":
-		w.live.rateLimit = nil
 		w.live.turn++
 	}
 	w.live.program = &r
@@ -647,8 +648,8 @@ func (w *PidWatcher) ProgramState() string {
 	return st.program.State
 }
 
-// RateLimitMessage is the message of the transcript's rate-limit API error,
-// held until the next Working. limited is false when there is none.
+// RateLimitMessage is the message of the transcript's rate limit. limited is
+// false when there is none.
 func (w *PidWatcher) RateLimitMessage() (message string, limited bool) {
 	st := w.state()
 	if st.rateLimit == nil {

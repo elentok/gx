@@ -65,14 +65,27 @@ func LastAPIError(path string) (e APIError, ok bool, err error) {
 	return e, ok, nil
 }
 
+type limitLine struct {
+	apiErrorLine
+	IsMeta      bool `json:"isMeta"`
+	IsSidechain bool `json:"isSidechain"`
+}
+
+// isPrompt reports a prompt that starts a turn. Its content may be a string or,
+// with an image, a block list, so only a tool result block rules it out.
+func (l limitLine) isPrompt() bool {
+	return l.Type == "user" && !l.IsMeta && !l.IsSidechain &&
+		!slices.ContainsFunc(decodeContentBlocks(l.Message.Content), func(b contentBlock) bool { return b.Type == "tool_result" })
+}
+
 // LastLimit returns the transcript's newest rate limit that nothing later
 // ended. Besides a limit API error, that is claude's informational "Usage limit
 // reached" line: a grace turn ends normally and writes nothing else. A later
-// reset line or normal reply ends either one.
+// reset line, normal reply or normal prompt ends either one.
 func LastLimit(path string) (e APIError, ok bool, err error) {
 	err = tailScan(path, func(lines []string) bool {
 		for _, raw := range slices.Backward(lines) {
-			var line apiErrorLine
+			var line limitLine
 			if json.Unmarshal([]byte(raw), &line) != nil {
 				continue
 			}
@@ -87,7 +100,7 @@ func LastLimit(path string) (e APIError, ok bool, err error) {
 					continue
 				}
 				found = APIError{Error: "rate_limit", Message: text}
-			case line.Type == "assistant" && !line.IsAPIError:
+			case line.isPrompt(), line.Type == "assistant" && !line.IsAPIError:
 				return true
 			case line.Type == "assistant":
 				found = APIError{Error: line.Error, Status: line.Status, Message: contentText(line.Message.Content)}

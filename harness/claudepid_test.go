@@ -586,54 +586,84 @@ func replyLine(at time.Time) string {
 
 var rateLimited = Status{State: RateLimited, Message: "You've hit your session limit · resets 11pm"}
 
-func TestPidWatcher_RateLimitedHeldUntilNextWorking(t *testing.T) {
+// limitedWatcher has read a nudge prompt and then a limit. set writes the pid
+// file and polls.
+func limitedWatcher(t *testing.T) (w *PidWatcher, tr string, set func(fields string)) {
+	t.Helper()
 	spawned := time.Now()
 	w, sessions, tr := rateLimitWatcher(t, spawned)
-	set := func(fields string) {
+	set = func(fields string) {
 		writePidFile(t, sessions, spawned, fields)
 		w.poll()
 	}
-	set(`,"status":"busy"`)
+	set(`,"status":"idle"`)
+	appendLine(t, tr, `{"type":"user","message":{"content":"continue"}}`)
 	appendLine(t, tr, sessionLimitLine(spawned.Add(time.Second)))
 	set(`,"status":"idle"`)
 	if got := w.Status(); got != rateLimited {
 		t.Fatalf("after the limit: Status = %+v, want %+v", got, rateLimited)
 	}
-	set(`,"status":"idle"`)
-	if got := w.Status(); got != rateLimited {
-		t.Fatalf("still idle: Status = %+v, want held %+v", got, rateLimited)
-	}
+	return w, tr, set
+}
 
-	set(`,"status":"busy"`)
-	if got := w.Status(); got.State != Working {
-		t.Fatalf("next turn: Status = %+v, want Working", got)
+// A late busy or working signal of the limited turn is not a new turn.
+func TestPidWatcher_RateLimitedThroughLateTurnSignals(t *testing.T) {
+	w, _, set := limitedWatcher(t)
+	signals := []struct {
+		name string
+		send func()
+	}{
+		{"busy", func() { set(`,"status":"busy"`) }},
+		{"shell", func() { set(`,"status":"shell"`) }},
+		{"idle", func() { set(`,"status":"idle"`) }},
+		{"OSC working", func() { feedOSC7501(w, "\x1b]7501;state=working:app=claude\a") }},
+		{"OSC done", func() { feedOSC7501(w, "\x1b]7501;state=done:app=claude\a") }},
 	}
-	// The new turn's user line leaves the old limit the last assistant line.
+	for _, s := range signals {
+		s.send()
+		if got := w.Status(); got != rateLimited {
+			t.Fatalf("after %s: Status = %+v, want held %+v", s.name, got, rateLimited)
+		}
+	}
+}
+
+func TestPidWatcher_RateLimitReleasedByTranscript(t *testing.T) {
+	later := time.Now().Add(time.Minute)
+	cases := []struct {
+		name, line string
+		want       State
+	}{
+		{"a prompt", `{"type":"user","message":{"content":"retry"}}`, Idle},
+		{"a reset line", `{"type":"system","subtype":"informational","content":"Usage limit reset · Continuing automatically"}`, Idle},
+		{"a normal reply", replyLine(later), Idle},
+		{"a meta line", `{"type":"user","isMeta":true,"message":{"content":"note"}}`, RateLimited},
+		{"a tool result", `{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}`, RateLimited},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			w, tr, set := limitedWatcher(t)
+			appendLine(t, tr, c.line)
+			set(`,"status":"idle"`)
+			if got := w.Status(); got.State != c.want {
+				t.Fatalf("Status = %+v, want state %v", got, c.want)
+			}
+		})
+	}
+}
+
+// The transcript is read before the new pid status is announced.
+func TestPidWatcher_NewTurnNeverShowsTheReleasedLimit(t *testing.T) {
+	w, tr, set := limitedWatcher(t)
+	var seen []Status
+	w.OnChange(func() {
+		if st, _ := w.PidState(); st.Status == ClaudeBusy {
+			seen = append(seen, w.Status())
+		}
+	})
 	appendLine(t, tr, `{"type":"user","message":{"content":"retry"}}`)
-	set(`,"status":"idle"`)
-	if got := w.Status(); got.State != Idle {
-		t.Fatalf("old limit raised again: Status = %+v, want Idle", got)
-	}
-
 	set(`,"status":"busy"`)
-	appendLine(t, tr, sessionLimitLine(spawned.Add(2*time.Second)))
-	set(`,"status":"idle"`)
-	if got := w.Status(); got != rateLimited {
-		t.Fatalf("a second limit: Status = %+v, want %+v", got, rateLimited)
-	}
-	feedOSC7501(w, "\x1b]7501;state=done:app=claude\a")
-	if got := w.Status(); got != rateLimited {
-		t.Fatalf("OSC done: Status = %+v, want held %+v", got, rateLimited)
-	}
-	feedOSC7501(w, "\x1b]7501;state=working:app=claude\a")
-	if got := w.Status(); got.State != Working {
-		t.Fatalf("OSC working: Status = %+v, want Working", got)
-	}
-	appendLine(t, tr, replyLine(spawned.Add(3*time.Second)))
-	feedOSC7501(w, "\x1b]7501;state=done:app=claude\a")
-	set(`,"status":"idle"`)
-	if got := w.Status(); got.State != Idle {
-		t.Fatalf("successful turn: Status = %+v, want Idle", got)
+	if len(seen) == 0 || seen[0].State != Working {
+		t.Fatalf("announced for the new turn: %+v, want Working first", seen)
 	}
 }
 

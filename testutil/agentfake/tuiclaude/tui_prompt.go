@@ -82,6 +82,9 @@ func (t *tui) submit() error {
 				t.limitLifted = true
 			}
 			t.prompt = text
+			if err := promptAfterLimit(t, text); err != nil {
+				return err
+			}
 			go t.work(w.Cfg, w.Address)
 			return t.setStatus(StatusBusy, "")
 		}
@@ -166,6 +169,9 @@ func (t *tui) submit() error {
 		}
 		if cfg, err := LoadWorkerConfig(t.pid.Cwd); err == nil && cfg.Chat {
 			return t.chatTurn(text, images)
+		}
+		if err := promptAfterLimit(t, text); err != nil {
+			return err
 		}
 		return t.setStatus(StatusBusy, "")
 	case StatusWaiting:

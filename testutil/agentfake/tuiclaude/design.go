@@ -107,11 +107,29 @@ func (t *tui) chatTurn(text string, images []string) error {
 	return nil
 }
 
+// promptAfterLimit writes the user line claude writes for the prompt that
+// follows a rate limit: that line is what ends the limit. Only the paths that
+// write no user line of their own call it.
+func promptAfterLimit(t *tui, text string) error {
+	if !t.limited {
+		return nil
+	}
+	t.limited = false
+	path, err := t.transcriptPath()
+	if err != nil {
+		return err
+	}
+	return AppendMessage(path, "user", text)
+}
+
 // apiError appends the assistant line claude writes when an API call fails.
 func (t *tui) apiError(c Control) error {
 	path, err := t.transcriptPath()
 	if err != nil {
 		return err
+	}
+	if c.Error == "rate_limit" {
+		t.limited = true
 	}
 	return AppendEntry(path, "assistant", []map[string]any{{"type": "text", "text": c.Message}}, map[string]any{
 		"isApiErrorMessage": true,

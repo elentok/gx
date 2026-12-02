@@ -53,6 +53,11 @@ func TestLastLimit(t *testing.T) {
 		reached = `{"type":"system","subtype":"informational","level":"notice","isMeta":false,"timestamp":"2026-10-11T07:01:30.000Z","content":"Usage limit reached · set to continue automatically at 3am"}`
 		reset   = `{"type":"system","subtype":"informational","timestamp":"2026-10-11T07:01:40.000Z","content":"Usage limit reset · Continuing automatically"}`
 		other   = `{"type":"system","subtype":"turn_duration","timestamp":"2026-10-11T07:01:31.000Z"}`
+
+		meta       = `{"type":"user","isMeta":true,"timestamp":"2026-10-11T07:02:01.000Z","message":{"content":"[Earlier usage-limit notes no longer apply.]"}}`
+		sidechain  = `{"type":"user","isSidechain":true,"timestamp":"2026-10-11T07:02:01.000Z","message":{"content":"look around"}}`
+		toolResult = `{"type":"user","timestamp":"2026-10-11T07:02:01.000Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`
+		image      = `{"type":"user","timestamp":"2026-10-11T07:02:01.000Z","message":{"content":[{"type":"text","text":"see"},{"type":"image"}]}}`
 	)
 	line := APIError{Error: "rate_limit", Message: "Usage limit reached · set to continue automatically at 3am", Timestamp: time.Date(2026, 10, 11, 7, 1, 30, 0, time.UTC)}
 	api := APIError{Error: "rate_limit", Status: 429, Message: "You've hit your session limit · resets 11pm (Asia/Jerusalem)", Timestamp: time.Date(2026, 10, 11, 7, 2, 0, 0, time.UTC)}
@@ -61,13 +66,19 @@ func TestLastLimit(t *testing.T) {
 		lines []string
 		want  APIError
 	}{
-		{"the informational line", []string{userLine, reached, other, userLine}, line},
+		{"the informational line", []string{userLine, reached, other}, line},
+		{"then a normal prompt", []string{sessionLimit, userLine}, APIError{}},
+		{"then a prompt with an image", []string{sessionLimit, image}, APIError{}},
+		{"a meta line is not a prompt", []string{sessionLimit, meta}, api},
+		{"a sidechain line is not a prompt", []string{sessionLimit, sidechain}, api},
+		{"a tool result is not a prompt", []string{sessionLimit, toolResult}, api},
+		{"prompt, meta, informational, 429", []string{userLine, meta, reached, sessionLimit}, api},
 		{"then the reset line", []string{reached, reset}, APIError{}},
 		{"then a normal reply", []string{reached, userLine, replyLine}, APIError{}},
 		{"an older reply before it", []string{replyLine, reached}, line},
 		{"a 429 after it", []string{reached, userLine, sessionLimit}, api},
 		{"a 429 then the reset line", []string{sessionLimit, reset}, APIError{}},
-		{"another API error is not a reply", []string{reached, userLine, serverError}, line},
+		{"another API error is not a reply", []string{reached, serverError}, line},
 		{"no signal", []string{userLine, serverError}, APIError{}},
 	}
 	for _, c := range cases {
