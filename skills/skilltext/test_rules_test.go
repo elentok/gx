@@ -132,6 +132,8 @@ func TestVitestSkill(t *testing.T) {
 		"## Never fix a timeout with a longer wait",
 		"## A product timer needs a disposer",
 		"## Prove a race with an injected delay",
+		"in the test's cleanup",
+		"with `-t`",
 		"## Check the whole run",
 		"## Use the global async wait",
 		"## Name a non-default environment",

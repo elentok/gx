@@ -71,6 +71,9 @@ docs set a rule, the project's rule wins.
 - **Why:** a race you cannot make fail is a guess, and a fix for it proves nothing.
 - **Fix:** add a delay to the fake that the code waits on and run only that test file. See the
   test fail for the race's reason. Then remove the delay and see it pass.
+- **Pending timers:** the project may fail a test that leaves a timer pending, and the injected
+  delay is such a timer. Clear it in the test's cleanup, and filter the run with `-t` so that only
+  the test under proof runs.
 
 ## Check the whole run
 

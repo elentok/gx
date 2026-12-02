@@ -17,6 +17,8 @@ export type TimerTarget = {
 export type PendingTimer = { kind: "setTimeout" | "setInterval"; stack: string; delay: number }
 
 const SETTLE_MAX_MS = 500
+// Deep enough to pass through a library's own frames and reach the code that called it.
+const STACK_FRAMES = 50
 
 export type TimerTracker = {
   /** Every recorded timer that has neither fired (a timeout) nor been cleared. */
@@ -61,7 +63,10 @@ export function installTimerTracking(...targets: TimerTarget[]): TimerTracker {
     originalSetTimeouts.push((fn, ms) => originals.setTimeout(fn, ms))
     const wrapSet = (kind: PendingTimer["kind"]): TimerFn =>
       function (this: unknown, handler, ...rest) {
+        const limit = Error.stackTraceLimit
+        Error.stackTraceLimit = STACK_FRAMES
         const stack = new Error(`${kind} created here`).stack ?? ""
+        Error.stackTraceLimit = limit
         let id: Id
         const wrapped: TimerHandler =
           typeof handler === "function" && kind === "setTimeout"
@@ -116,8 +121,27 @@ export function installTimerTracking(...targets: TimerTarget[]): TimerTracker {
   }
 }
 
-/** The failure message: one block per pending timer with its creation stack. */
+/** "path:line" of a stack frame, or undefined for a frame that names no file. */
+function frameLocation(frame: string): string | undefined {
+  const match = /(?:\(|at (?:async )?)(?:file:\/\/)?([^()]+:\d+):\d+\)?$/.exec(frame)
+  return match?.[1]
+}
+
+/** Where the timer was made: the first frame of our own code, else the direct caller. */
+function creationPlace(stack: string): string {
+  const frames = stack.split("\n")
+  const own = frames
+    .slice(1)
+    .map(frameLocation)
+    .find((at) => at && !/^node:|[\\/]node_modules[\\/]|[\\/]pendingTimers\.ts:/.test(at))
+  return own ?? frameLocation(frames[2] ?? "") ?? "unknown place"
+}
+
+/**
+ * The failure message: one line per pending timer. No line starts with "at ", because `gx brief`
+ * drops those.
+ */
 export function describePending(timers: PendingTimer[]): string {
-  const blocks = timers.map((t) => t.stack.replace(/^Error: /, ""))
-  return `${timers.length} timer(s) still pending after the test; clear each on unmount or register a disposer:\n${blocks.join("\n")}`
+  const lines = timers.map((t) => `${t.kind} ${t.delay}ms ${creationPlace(t.stack)}`)
+  return `${timers.length} timer(s) still pending after the test; clear each on unmount or register a disposer:\n${lines.join("\n")}`
 }

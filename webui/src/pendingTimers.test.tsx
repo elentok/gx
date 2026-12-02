@@ -47,6 +47,45 @@ describe("pending timer check", () => {
     expect(describePending(pending)).toContain("pendingTimers.test.tsx")
   })
 
+  it("names each pending timer on one line that brief keeps", () => {
+    const { target } = standIn()
+    const tracker = installTimerTracking(target)
+    const limit = Error.stackTraceLimit
+    // A short limit shows that the tracker captures enough frames itself.
+    Error.stackTraceLimit = 1
+    try {
+      target.setTimeout(() => {}, 1000)
+      target.setInterval(() => {}, 5)
+    } finally {
+      Error.stackTraceLimit = limit
+    }
+
+    const lines = describePending(tracker.pending()).split("\n").slice(1)
+    expect(lines).toEqual([
+      expect.stringMatching(/^setTimeout 1000ms \S*pendingTimers\.test\.tsx:\d+$/),
+      expect.stringMatching(/^setInterval 5ms \S*pendingTimers\.test\.tsx:\d+$/),
+    ])
+  })
+
+  it("names the first frame outside node_modules, or else the direct caller", () => {
+    const timer = (...frames: string[]) => ({
+      kind: "setTimeout" as const,
+      delay: 0,
+      stack: ["Error: x", "    at wrap (/repo/webui/src/pendingTimers.ts:1:1)", ...frames].join(
+        "\n",
+      ),
+    })
+    const library = "    at f (/repo/node_modules/x/a.js:2:3)"
+    const lines = describePending([
+      timer(library, "    at async file:///repo/webui/src/Page.tsx:7:3"),
+      timer(library, "    at node:internal/timers:9:1"),
+    ]).split("\n")
+    expect(lines.slice(1)).toEqual([
+      "setTimeout 0ms /repo/webui/src/Page.tsx:7",
+      "setTimeout 0ms /repo/node_modules/x/a.js:2",
+    ])
+  })
+
   it("does not report a cleared timeout, a fired timeout or a cleared interval", () => {
     const { target, fire } = standIn()
     const tracker = installTimerTracking(target)
