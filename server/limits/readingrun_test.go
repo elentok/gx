@@ -125,15 +125,15 @@ func (f fakeProvider) assertRunOnceWithEnv(t *testing.T) {
 
 func assertReading(t *testing.T, got readingResult, want wire.LimitsReport) {
 	t.Helper()
-	if got.state != readingOK || !reflect.DeepEqual(got.report, want) {
-		t.Fatalf("result = state %d, report %+v / %+v, err %v", got.state, got.report.FiveHour, got.report.SevenDay, got.err)
+	if got.state != wire.UsageRefreshStateOK || !reflect.DeepEqual(got.report, want) {
+		t.Fatalf("result = state %q, report %+v / %+v, err %v", got.state, got.report.FiveHour, got.report.SevenDay, got.err)
 	}
 }
 
 func assertFailedReading(t *testing.T, got readingResult) {
 	t.Helper()
-	if got.state != readingFailed || got.err == nil {
-		t.Fatalf("result = state %d, err %v, want a failed reading", got.state, got.err)
+	if got.state != wire.UsageRefreshStateFailed || got.err == nil {
+		t.Fatalf("result = state %q, err %v, want a failed reading", got.state, got.err)
 	}
 }
 
@@ -156,8 +156,8 @@ func assertSkipped(t *testing.T, run func([]string, string, time.Duration) readi
 	// The fake stays in its dir, which this PATH does not name.
 	env := append(slices.Clone(f.env), "PATH="+t.TempDir())
 	got := run(env, t.TempDir(), answerTimeout)
-	if got.state != readingSkipped || got.err != nil {
-		t.Errorf("result = state %d, err %v, want a skip", got.state, got.err)
+	if got.state != wire.UsageRefreshStateSkipped || got.err != nil {
+		t.Errorf("result = state %q, err %v, want a skip", got.state, got.err)
 	}
 	if count := f.read(t, "count"); count != "" {
 		t.Errorf("count file = %q, want no run", count)

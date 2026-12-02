@@ -70,10 +70,10 @@ func mustRefresh(t *testing.T, l *Limits) Reading {
 	return got
 }
 
-func assertProvider(t *testing.T, name string, got ProviderReading, outcome ReadOutcome, windows wire.LimitsReport) {
+func assertProvider(t *testing.T, name string, got wire.UsageRefreshProvider, state wire.UsageRefreshState, windows wire.LimitsReport) {
 	t.Helper()
-	if want := (ProviderReading{Outcome: outcome, Windows: windows}); !reflect.DeepEqual(got, want) {
-		t.Errorf("%s = %q %+v / %+v, want %q", name, got.Outcome, got.Windows.FiveHour, got.Windows.SevenDay, outcome)
+	if want := (wire.UsageRefreshProvider{State: state, LimitsReport: windows}); !reflect.DeepEqual(got, want) {
+		t.Errorf("%s = %q %+v / %+v, want %q", name, got.State, got.FiveHour, got.SevenDay, state)
 	}
 }
 
@@ -185,8 +185,8 @@ func TestRefresh_BothProvidersSucceed(t *testing.T) {
 
 	got := mustRefresh(t, l)
 
-	assertProvider(t, "claude", got.Claude, ReadOK, claudeWindows)
-	assertProvider(t, "codex", got.Codex, ReadOK, codexWindows)
+	assertProvider(t, "claude", got.Claude, wire.UsageRefreshStateOK, claudeWindows)
+	assertProvider(t, "codex", got.Codex, wire.UsageRefreshStateOK, codexWindows)
 	assertStored(t, l, 41, 5, 12, 7)
 	if s := l.history.Samples(wire.LimitIDClaude5h); len(s) != 1 {
 		t.Errorf("claude 5h samples = %+v, want one", s)
@@ -216,8 +216,8 @@ func TestRefresh_OneFailsOtherStays(t *testing.T) {
 
 	got := mustRefresh(t, l)
 
-	assertProvider(t, "claude", got.Claude, ReadFailed, wire.LimitsReport{})
-	assertProvider(t, "codex", got.Codex, ReadOK, codexWindows)
+	assertProvider(t, "claude", got.Claude, wire.UsageRefreshStateFailed, wire.LimitsReport{})
+	assertProvider(t, "codex", got.Codex, wire.UsageRefreshStateOK, codexWindows)
 	assertStored(t, l, 90, 90, 12, 7)
 	status := l.readStatus()
 	if !status.claudeFailed || status.codexFailed {
@@ -246,8 +246,8 @@ func TestRefresh_SkippedProviderClearsWindows(t *testing.T) {
 
 	got := mustRefresh(t, l)
 
-	assertProvider(t, "claude", got.Claude, ReadOK, claudeWindows)
-	assertProvider(t, "codex", got.Codex, ReadSkipped, wire.LimitsReport{})
+	assertProvider(t, "claude", got.Claude, wire.UsageRefreshStateOK, claudeWindows)
+	assertProvider(t, "codex", got.Codex, wire.UsageRefreshStateSkipped, wire.LimitsReport{})
 	assertStored(t, l, 41, 5, -1, -1)
 	status := l.readStatus()
 	if status.codexFailed || status.state.CodexReadAt != 100 {
@@ -262,8 +262,8 @@ func TestRefresh_BothSkippedSavesNothing(t *testing.T) {
 
 	got := mustRefresh(t, l)
 
-	assertProvider(t, "claude", got.Claude, ReadSkipped, wire.LimitsReport{})
-	assertProvider(t, "codex", got.Codex, ReadSkipped, wire.LimitsReport{})
+	assertProvider(t, "claude", got.Claude, wire.UsageRefreshStateSkipped, wire.LimitsReport{})
+	assertProvider(t, "codex", got.Codex, wire.UsageRefreshStateSkipped, wire.LimitsReport{})
 	assertStored(t, l, -1, -1, -1, -1)
 	if status := l.readStatus(); status != (readStatus{}) {
 		t.Errorf("status = %+v, want empty", status)
@@ -301,7 +301,7 @@ func TestRefresh_SecondCallJoinsTheRunningReading(t *testing.T) {
 	if a.err != nil || b.err != nil || !reflect.DeepEqual(a.reading, b.reading) {
 		t.Errorf("results = %+v / %+v", a, b)
 	}
-	assertProvider(t, "claude", a.reading.Claude, ReadOK, claudeWindows)
+	assertProvider(t, "claude", a.reading.Claude, wire.UsageRefreshStateOK, claudeWindows)
 	for name, f := range map[string]fakeProvider{"claude": claude, "codex": codex} {
 		if got := f.read(t, "count"); got != "run\n" {
 			t.Errorf("%s count file = %q, want one run", name, got)
@@ -338,8 +338,8 @@ func TestRefresh_StopKillsTheReading(t *testing.T) {
 	l.Stop()
 
 	got := await(t, done, "the call to return")
-	assertProvider(t, "claude", got.reading.Claude, ReadFailed, wire.LimitsReport{})
-	assertProvider(t, "codex", got.reading.Codex, ReadFailed, wire.LimitsReport{})
+	assertProvider(t, "claude", got.reading.Claude, wire.UsageRefreshStateFailed, wire.LimitsReport{})
+	assertProvider(t, "codex", got.reading.Codex, wire.UsageRefreshStateFailed, wire.LimitsReport{})
 	claude.assertGroupGone(t)
 	codex.assertGroupGone(t)
 	if _, err := l.Refresh(context.Background()); err != context.Canceled {
@@ -360,7 +360,7 @@ func TestRefresh_TimeoutFails(t *testing.T) {
 
 	got := mustRefresh(t, l)
 
-	assertProvider(t, "claude", got.Claude, ReadFailed, wire.LimitsReport{})
+	assertProvider(t, "claude", got.Claude, wire.UsageRefreshStateFailed, wire.LimitsReport{})
 }
 
 func TestRefresh_PublishesStartedAndEnded(t *testing.T) {

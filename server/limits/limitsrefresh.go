@@ -22,30 +22,14 @@ type ReadState struct {
 	CodexReadAt  int64 `json:"codex_read_at,omitempty"`
 }
 
-// ReadOutcome is how one provider's reading ended.
-type ReadOutcome string
-
-const (
-	ReadOK     ReadOutcome = "ok"
-	ReadFailed ReadOutcome = "failed"
-	// ReadSkipped is a provider whose program is not installed.
-	ReadSkipped ReadOutcome = "skipped"
-)
-
-// ProviderReading is one provider's result.
-type ProviderReading struct {
-	Outcome ReadOutcome
-	Windows wire.LimitsReport // set when Outcome is ReadOK
-}
-
 // Reading is the result of one reading of both providers.
 type Reading struct {
-	Claude, Codex ProviderReading
+	Claude, Codex wire.UsageRefreshProvider
 }
 
 // skipped reports a reading that ran no provider, which counts as no attempt.
 func (r Reading) skipped() bool {
-	return r.Claude.Outcome == ReadSkipped && r.Codex.Outcome == ReadSkipped
+	return r.Claude.State == wire.UsageRefreshStateSkipped && r.Codex.State == wire.UsageRefreshStateSkipped
 }
 
 // readStatus is the saved read state and the failed flags, which a restart
@@ -158,21 +142,20 @@ func (l *Limits) read(f *flight) {
 
 // settle stores one provider's result. A skip clears what is stored, so a number
 // from a program that is gone does not stay; a failure keeps it.
-func (l *Limits) settle(provider string, got readingResult, store func(wire.LimitsReport) error) ProviderReading {
-	out := ProviderReading{Outcome: ReadOK, Windows: got.report}
+func (l *Limits) settle(provider string, got readingResult, store func(wire.LimitsReport) error) wire.UsageRefreshProvider {
+	out := wire.UsageRefreshProvider{State: got.state, LimitsReport: got.report}
 	err := got.err
 	switch got.state {
-	case readingOK:
+	case wire.UsageRefreshStateOK:
 		err = store(got.report)
-	case readingSkipped:
-		out = ProviderReading{Outcome: ReadSkipped}
+	case wire.UsageRefreshStateSkipped:
 		if err := store(wire.LimitsReport{}); err != nil {
 			l.log.Warn("clearing limits failed", "provider", provider, "err", err)
 		}
 	}
 	if err != nil {
 		l.log.Warn("limits reading failed", "provider", provider, "err", err)
-		return ProviderReading{Outcome: ReadFailed}
+		return wire.UsageRefreshProvider{State: wire.UsageRefreshStateFailed}
 	}
 	return out
 }
@@ -226,16 +209,16 @@ func (r *refresher) note(attempt, readAt int64, got Reading, l *Limits) {
 	if r.ctx.Err() != nil {
 		return
 	}
-	r.status.claudeFailed = got.Claude.Outcome == ReadFailed
-	r.status.codexFailed = got.Codex.Outcome == ReadFailed
+	r.status.claudeFailed = got.Claude.State == wire.UsageRefreshStateFailed
+	r.status.codexFailed = got.Codex.State == wire.UsageRefreshStateFailed
 	if got.skipped() {
 		return
 	}
 	r.status.state.LastAttempt = attempt
-	if got.Claude.Outcome == ReadOK {
+	if got.Claude.State == wire.UsageRefreshStateOK {
 		r.status.state.ClaudeReadAt = readAt
 	}
-	if got.Codex.Outcome == ReadOK {
+	if got.Codex.State == wire.UsageRefreshStateOK {
 		r.status.state.CodexReadAt = readAt
 	}
 	data, err := json.Marshal(r.status.state)

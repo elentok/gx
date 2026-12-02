@@ -14,9 +14,5 @@ func (l *Limits) refreshWrite(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	wire.WriteJSON(w, wire.UsageRefreshResult{Claude: refreshProvider(got.Claude), Codex: refreshProvider(got.Codex)})
-}
-
-func refreshProvider(p ProviderReading) wire.UsageRefreshProvider {
-	return wire.UsageRefreshProvider{State: wire.UsageRefreshState(p.Outcome), LimitsReport: p.Windows}
+	wire.WriteJSON(w, wire.UsageRefreshResult{Claude: got.Claude, Codex: got.Codex})
 }

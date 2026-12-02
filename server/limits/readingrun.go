@@ -30,29 +30,22 @@ const (
 	readingOutputDelay = time.Second
 )
 
-type readingState int
-
-const (
-	readingOK readingState = iota + 1
-	readingFailed
-	readingSkipped // the program is not installed
-)
-
+// readingResult is one run of a provider program, before it is stored.
 type readingResult struct {
-	state  readingState
-	report wire.LimitsReport // set when state is readingOK
-	err    error             // set when state is readingFailed
+	state  wire.UsageRefreshState
+	report wire.LimitsReport // set when state is ok
+	err    error             // set when state is failed
 }
 
 func failedReading(err error) readingResult {
-	return readingResult{state: readingFailed, err: err}
+	return readingResult{state: wire.UsageRefreshStateFailed, err: err}
 }
 
 func parsedReading(report wire.LimitsReport, err error) readingResult {
 	if err != nil {
 		return failedReading(err)
 	}
-	return readingResult{state: readingOK, report: report}
+	return readingResult{state: wire.UsageRefreshStateOK, report: report}
 }
 
 type programLookup func(file string) (string, error)
@@ -77,7 +70,7 @@ func runClaudeReading(ctx context.Context, lookPath programLookup, env []string,
 		"-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode",
 		"--no-session-persistence", "--strict-mcp-config", "--tools", "")
 	if !found {
-		return readingResult{state: readingSkipped}
+		return readingResult{state: wire.UsageRefreshStateSkipped}
 	}
 	var stdout bytes.Buffer
 	cmd.Stdout = &stdout
@@ -124,7 +117,7 @@ const (
 func runCodexReading(ctx context.Context, lookPath programLookup, env []string, dir string, timeout time.Duration) readingResult {
 	cmd, found := readingCommand(lookPath, env, dir, "codex", "app-server")
 	if !found {
-		return readingResult{state: readingSkipped}
+		return readingResult{state: wire.UsageRefreshStateSkipped}
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {

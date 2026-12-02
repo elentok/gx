@@ -2256,10 +2256,6 @@ export const LimitChanged: LimitOutcome = "changed";
  */
 export const LimitConfirmed: LimitOutcome = "confirmed";
 /**
- * LimitDropped left the window alone.
- */
-export const LimitDropped: LimitOutcome = "dropped";
-/**
  * LimitResult is the outcome for one window the report carried.
  */
 export interface LimitResult {

@@ -30,26 +30,25 @@ func (l *Limits) latestOr(id string, w wire.LimitWindow) wire.LimitSample {
 	return wire.LimitSample{UsedPercentage: w.UsedPercentage, ResetsAt: w.ResetsAt, ReceivedAt: w.ReceivedAt}
 }
 
-func (l *Limits) codexSummary(now time.Time) *wire.UsageLimits {
+// usageLimits builds one provider's rows from the windows it has.
+func (l *Limits) usageLimits(windows wire.LimitsReport, fiveID, weeklyID string, now time.Time) wire.UsageLimits {
 	var out wire.UsageLimits
-	for _, c := range []struct {
-		id     string
-		weekly bool
-		dst    **wire.UsageLimitWindow
-	}{
-		{wire.LimitIDCodex5h, false, &out.FiveHour},
-		{wire.LimitIDCodexWeekly, true, &out.SevenDay},
-	} {
-		latest, ok := l.history.Latest(c.id)
-		if !ok {
-			continue
-		}
-		w := wire.LimitWindow{UsedPercentage: latest.UsedPercentage, ResetsAt: latest.ResetsAt, ReceivedAt: latest.ReceivedAt}
-		*c.dst = l.usageLimitWindow(w, c.id, c.weekly, now)
+	if windows.FiveHour != nil {
+		out.FiveHour = l.usageLimitWindow(*windows.FiveHour, fiveID, false, now)
 	}
-	if out.FiveHour == nil && out.SevenDay == nil {
+	if windows.SevenDay != nil {
+		out.SevenDay = l.usageLimitWindow(*windows.SevenDay, weeklyID, true, now)
+	}
+	return out
+}
+
+// codexSummary is nil when Codex has no window.
+func (l *Limits) codexSummary(now time.Time) *wire.UsageLimits {
+	windows := l.codexWindows()
+	if windows == (wire.LimitsReport{}) {
 		return nil
 	}
+	out := l.usageLimits(windows, wire.LimitIDCodex5h, wire.LimitIDCodexWeekly, now)
 	return &out
 }
 
@@ -79,13 +78,7 @@ func (l *Limits) summaryRead(w http.ResponseWriter, _ *http.Request) {
 		mode = wire.UsageModeLimits
 	}
 	now := time.Now()
-	var claude wire.UsageLimits
-	if stored.FiveHour != nil {
-		claude.FiveHour = l.usageLimitWindow(*stored.FiveHour, wire.LimitIDClaude5h, false, now)
-	}
-	if stored.SevenDay != nil {
-		claude.SevenDay = l.usageLimitWindow(*stored.SevenDay, wire.LimitIDClaudeWeekly, true, now)
-	}
+	claude := l.usageLimits(stored, wire.LimitIDClaude5h, wire.LimitIDClaudeWeekly, now)
 	setReadState(&claude, status.state.ClaudeReadAt, status.claudeFailed)
 	codex := l.codexSummary(now)
 	if codex != nil {

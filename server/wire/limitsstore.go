@@ -24,8 +24,6 @@ const (
 	LimitChanged LimitOutcome = "changed"
 	// LimitConfirmed refreshed received-at without a visible change.
 	LimitConfirmed LimitOutcome = "confirmed"
-	// LimitDropped left the window alone.
-	LimitDropped LimitOutcome = "dropped"
 )
 
 // LimitResult is the outcome for one window the report carried.

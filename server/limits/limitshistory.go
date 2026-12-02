@@ -76,32 +76,15 @@ func (h *limitHistory) Latest(id string) (wire.LimitSample, bool) {
 	return l, ok
 }
 
-// record notes a reading received at now. It saves a sample when the raw
-// percentage or the reset time differs from the limit's last sample, or when
-// the last sample is an hour old. The in-memory state only moves once the save
-// succeeds.
-func (h *limitHistory) record(id string, w wire.LimitWindow, now int64) (saved bool, err error) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	next := h.state.clone()
-	if !next.note(id, w, now) {
-		h.state = next
-		return false, nil
-	}
-	if err := h.save(next); err != nil {
-		return false, err
-	}
-	return true, nil
-}
-
 // clone copies the maps. The sample slices are shared: note never writes into one.
 func (s limitHistoryState) clone() limitHistoryState {
 	return limitHistoryState{Samples: maps.Clone(s.Samples), Latest: maps.Clone(s.Latest)}
 }
 
-// note makes the reading the limit's latest and appends a sample when record's
-// rule asks for one, which it reports.
-func (s limitHistoryState) note(id string, w wire.LimitWindow, now int64) bool {
+// note makes the reading, received at now, the limit's latest. It appends a
+// sample when the raw percentage or the reset time differs from the limit's
+// last sample, or when the last sample is limitConfirmEverySeconds old.
+func (s limitHistoryState) note(id string, w wire.LimitWindow, now int64) {
 	sample := wire.LimitSample{LimitID: id, UsedPercentage: w.UsedPercentage, ResetsAt: w.ResetsAt, ReceivedAt: now}
 	s.Latest[id] = sample
 	samples := s.Samples[id]
@@ -109,29 +92,16 @@ func (s limitHistoryState) note(id string, w wire.LimitWindow, now int64) bool {
 		last := samples[n-1]
 		unchanged := last.UsedPercentage == sample.UsedPercentage && last.ResetsAt == sample.ResetsAt
 		if unchanged && now-last.ReceivedAt < limitConfirmEverySeconds {
-			return false
+			return
 		}
 	}
 	s.Samples[id] = append(samples[:len(samples):len(samples)], sample)
-	return true
-}
-
-// save writes next and only then makes it the state; the caller holds mu.
-func (h *limitHistory) save(next limitHistoryState) error {
-	data, err := json.Marshal(next)
-	if err != nil {
-		return err
-	}
-	if err := fsutil.WriteFilePrivateAtomic(h.path, data); err != nil {
-		return err
-	}
-	h.state = next
-	return nil
 }
 
 // recordTimed stores a reading gx took itself of one provider's two limits. A
 // window the report lacks loses its latest reading and keeps its samples. It
 // saves on every call, since a latest reading may be the stored window itself.
+// The in-memory state only moves once the save succeeds.
 func (h *limitHistory) recordTimed(fiveID, weeklyID string, report wire.LimitsReport, now int64) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -149,5 +119,13 @@ func (h *limitHistory) recordTimed(fiveID, weeklyID string, report wire.LimitsRe
 		}
 		next.note(c.id, *c.in, now)
 	}
-	return h.save(next)
+	data, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err := fsutil.WriteFilePrivateAtomic(h.path, data); err != nil {
+		return err
+	}
+	h.state = next
+	return nil
 }
