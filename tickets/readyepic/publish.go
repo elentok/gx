@@ -180,6 +180,9 @@ func publish(req Request) (addresses []string, remove func(), err error) {
 			return nil, nil, err
 		}
 	}
+	if err := syncReviewWindow(epicPath); err != nil {
+		return nil, nil, err
+	}
 	return addresses, remove, nil
 }
 

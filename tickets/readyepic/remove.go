@@ -89,7 +89,7 @@ func Remove(req RemoveRequest) (err error) {
 	empty := !slices.ContainsFunc(left.Tickets, func(t tickets.Ticket) bool { return t.Type != string(schema.TypeCodeReview) })
 	if empty {
 		err = os.RemoveAll(epicPath)
-	} else {
+	} else if err = syncReviewWindow(epicPath); err == nil {
 		err = tickets.ValidateTickets(req.ProjectDir, edited)
 	}
 	if err != nil {

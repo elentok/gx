@@ -82,6 +82,20 @@ func findOrCreate(conversationsDir, projectDir, project string) (string, error) 
 	}, body)
 }
 
+// syncReviewWindow sets the epic's code review ticket to the window its
+// current tickets call for. The caller holds the epic's lock.
+func syncReviewWindow(epicPath string) error {
+	epic := tickets.LoadEpicAt(epicPath)
+	want := typedticket.CodeReviewContextWindow(epic)
+	for _, t := range epic.Tickets {
+		if t.Type != string(schema.TypeCodeReview) {
+			continue
+		}
+		return schema.UpdateTicket(t.FilePath(), func(tk *schema.Ticket) { tk.ExpectedContextWindow = want })
+	}
+	return nil
+}
+
 // MarkQueued rewrites a Ready epic's Summary once it is queued. An epic
 // without the mark is left alone.
 func MarkQueued(epicPath string) error {
