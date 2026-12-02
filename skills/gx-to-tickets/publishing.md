@@ -25,7 +25,8 @@ in waves (the limits are in [Skill conventions](../gx-local-tracker.md#skill-con
 
 - **Model**: pass the exact output of `gx agent model worker`, on Claude and Codex alike.
 - **Name**: gx matches writers to subagents by these names, so use them exactly.
-  - Claude: the Agent call's `description` starts with `writer N`.
+  - Claude: the Agent call's `description` starts with `writer N`, with
+    `subagent_type: gx-writer`.
   - Codex: a normal subagent with no custom role or agent type, with `task_name: writer_N`. On a
     tier override, use `fork_turns: none`.
 - **Prompt**, one per writer:

@@ -72,6 +72,7 @@ func writeDevBundle(t *testing.T, root string) string {
 		t.Fatalf("BundleFiles: %v", err)
 	}
 	bundleDir := filepath.Join(root, "skills")
+	rels = append(rels, filepath.Join(skills.ClaudeAgentsDir, "gx-writer.md"))
 	for _, rel := range rels {
 		abs := filepath.Join(bundleDir, rel)
 		if err := os.MkdirAll(filepath.Dir(abs), 0755); err != nil {

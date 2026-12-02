@@ -228,7 +228,7 @@ func TestEmbeddedBundleIncludesEverySkillDir(t *testing.T) {
 		embedded[strings.SplitN(f, "/", 2)[0]] = true
 	}
 	for _, e := range entries {
-		if !e.IsDir() || e.Name() == goPackageDir {
+		if !e.IsDir() || e.Name() == goPackageDir || e.Name() == ClaudeAgentsDir {
 			continue
 		}
 		if !embedded[e.Name()] {
@@ -509,7 +509,7 @@ func bundleSkillNames(t *testing.T) map[string]bool {
 	}
 	names := map[string]bool{}
 	for _, e := range entries {
-		if e.IsDir() && e.Name() != goPackageDir {
+		if e.IsDir() && e.Name() != goPackageDir && e.Name() != ClaudeAgentsDir {
 			names[e.Name()] = true
 		}
 	}

@@ -21,8 +21,10 @@ import (
 // Deps is the runtime context of `gx skills`.
 type Deps struct {
 	cmdbase.Env
-	AgentRoots   func() ([]string, error)
-	ManifestPath func() (string, error)
+	AgentRoots func() ([]string, error)
+	// ClaudeAgentsRoot is where the Claude agent files go; nil skips them.
+	ClaudeAgentsRoot func() (string, error)
+	ManifestPath     func() (string, error)
 	// ManifestDir is the folder holding one manifest per Skill source.
 	ManifestDir func() (string, error)
 	// StatusPath is where `gx server start` records a skill install problem
@@ -44,7 +46,14 @@ type Deps struct {
 // $CODEX_HOME. Env is left for the caller to fill in.
 func DefaultDeps(dirs config.Dirs, codexHome string) Deps {
 	return Deps{
-		AgentRoots:   func() ([]string, error) { return defaultAgentRoots(dirs) },
+		AgentRoots: func() ([]string, error) { return defaultAgentRoots(dirs) },
+		ClaudeAgentsRoot: func() (string, error) {
+			home, err := dirs.Home()
+			if err != nil {
+				return "", fmt.Errorf("resolve user home dir: %w", err)
+			}
+			return skills.ClaudeAgentsRoot(home), nil
+		},
 		ManifestPath: func() (string, error) { return defaultManifestPath(dirs) },
 		ManifestDir: func() (string, error) {
 			base, err := dirs.UserConfigDir()
@@ -132,6 +141,9 @@ func runSkillsList(d Deps, out io.Writer) error {
 			what = "gx dev checkout " + root
 		}
 		fmt.Fprintf(out, "%s: %s, roots %s\n", what, m.Mode, strings.Join(m.AgentRoots, ", "))
+	}
+	if err := listClaudeAgents(d, out); err != nil {
+		return err
 	}
 
 	sources, err := loadSources(d)
@@ -239,6 +251,9 @@ func runSkillsInstallAll(d Deps, force skills.ForcePolicy, out io.Writer) error 
 	if err := runSkillsInstall(d, force, out); err != nil {
 		problems = append(problems, err.Error())
 	}
+	if err := installClaudeAgents(d, "", force, out); err != nil {
+		problems = append(problems, err.Error())
+	}
 	problem := joinProblems(problems)
 	if path, err := d.StatusPath(); err == nil {
 		_ = skills.WriteProblem(path, problem)
@@ -295,13 +310,13 @@ func runSkillsInstallDev(d Deps, force skills.ForcePolicy, out io.Writer) error 
 	// the checkout's skill lands in this run instead of colliding with a link.
 	d.devRoot = devRoot
 	problems := dedupe(syncSources(d, force, out))
-	if err := installSkills(d, force, out, skills.DevSourcePrefix+devRoot, sources, skills.ModeSymlink); err != nil {
-		return err
-	}
+	bundleErr := installSkills(d, force, out, skills.DevSourcePrefix+devRoot, sources, skills.ModeSymlink)
+	agentsErr := installClaudeAgents(d, devRoot, force, out)
+	var sourcesErr error
 	if len(problems) > 0 {
-		return errors.New(strings.Join(problems, "\n"))
+		sourcesErr = errors.New(strings.Join(problems, "\n"))
 	}
-	return nil
+	return errors.Join(bundleErr, agentsErr, sourcesErr)
 }
 
 // checkoutSkillNames lists the skill directories of a dev checkout. It can
@@ -313,7 +328,7 @@ func checkoutSkillNames(root string) ([]string, error) {
 	}
 	var names []string
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() && e.Name() != skills.ClaudeAgentsDir {
 			names = append(names, e.Name())
 		}
 	}
@@ -406,13 +421,17 @@ type installOptions struct {
 	force        skills.ForcePolicy
 	linkedMarker bool
 	switchMode   bool
+	roots        []string // nil installs into Deps.AgentRoots
 }
 
 // installTargetsAt is installSkillTargets for an explicit manifest path.
 func installTargetsAt(d Deps, o installOptions) ([]skills.Target, error) {
-	roots, err := d.AgentRoots()
-	if err != nil {
-		return nil, err
+	roots := o.roots
+	var err error
+	if roots == nil {
+		if roots, err = d.AgentRoots(); err != nil {
+			return nil, err
+		}
 	}
 	backupDir := ""
 	if d.BackupDir != nil {
@@ -455,7 +474,8 @@ func dedupe(problems []string) []string {
 // printed and recorded for the server to show, and a clean install clears
 // the record.
 func Refresh(d Deps, out io.Writer) error {
-	problems := append([]string{refreshProblem(d, out)}, syncSources(d, skills.NewForcePolicy(), out)...)
+	problems := []string{refreshProblem(d, out), refreshClaudeAgentsProblem(d, out)}
+	problems = append(problems, syncSources(d, skills.NewForcePolicy(), out)...)
 	problem := joinProblems(problems)
 	if problem != "" {
 		fmt.Fprintf(out, "warning: skills: %s\n", problem)
@@ -578,7 +598,8 @@ func runSkillsUninstall(d Deps, force []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return uninstallManifest(d, manifestPath, "gx's skill bundle", force, out)
+	bundleErr := uninstallManifest(d, manifestPath, "gx's skill bundle", force, out)
+	return errors.Join(bundleErr, uninstallClaudeAgents(d, force, out))
 }
 
 func uninstallManifest(d Deps, manifestPath, what string, force []string, out io.Writer) error {

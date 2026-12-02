@@ -23,6 +23,7 @@ func TestToTicketsWriterLaunch(t *testing.T) {
 		"run them in waves",
 		"`gx agent model worker`",
 		"`description` starts with `writer N`",
+		"`subagent_type: gx-writer`",
 		"`task_name: writer_N`",
 		"`fork_turns: none`",
 		"the full path of [writer.md](writer.md)",

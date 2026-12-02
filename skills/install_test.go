@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -17,6 +18,28 @@ func writeSourceFile(t *testing.T, dir, relPath, content string) SourceFile {
 		t.Fatalf("WriteFile: %v", err)
 	}
 	return SourceFile{RelPath: relPath, AbsPath: abs}
+}
+
+// The bundle goes into the Codex skill root too, so an agent file must never be
+// part of it.
+func TestClaudeAgentFilesStayOutOfTheBundle(t *testing.T) {
+	t.Parallel()
+	sources, err := ExtractClaudeAgents(t.TempDir())
+	if err != nil {
+		t.Fatalf("ExtractClaudeAgents: %v", err)
+	}
+	if len(sources) != 1 || sources[0].RelPath != "gx-writer.md" {
+		t.Fatalf("agent files = %+v, want gx-writer.md alone", sources)
+	}
+	bundle, err := BundleFiles()
+	if err != nil {
+		t.Fatalf("BundleFiles: %v", err)
+	}
+	for _, rel := range bundle {
+		if strings.HasPrefix(rel, ClaudeAgentsDir+"/") {
+			t.Errorf("Bundle holds the agent file %s", rel)
+		}
+	}
 }
 
 func TestInstallCreatesAgentRootsAndCopiesFiles(t *testing.T) {
