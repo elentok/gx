@@ -21,9 +21,20 @@ describe("theme", () => {
 
   it("defines one global focus-visible ring plus the inset sidebar form", () => {
     const css = untyped(themeConfig.globalCss)
-    expect(css[":focus-visible"].boxShadow).toContain("{colors.tone.running.fg}")
-    expect(css[":focus-visible"].outline).toContain("none")
+    const global = css[":focus-visible:not(:where([role='menu']))"]
+    expect(global.boxShadow).toContain("{colors.tone.running.fg}")
+    expect(global.outline).toContain("none")
     expect(css["[data-focus-ring='inset']:focus-visible"].boxShadow).toContain("inset 0 0 0 2px")
+  })
+
+  it("leaves a focused menu its shadow, rings its item only for the keyboard", () => {
+    const css = untyped(themeConfig.globalCss)
+    expect(css["[role='menu']:focus-visible"].outline).toContain("none")
+    expect(css["[role='menu']:focus-visible"].boxShadow).toBeUndefined()
+    expect(css[":focus-visible:not(:where([role='menu']))"].boxShadow).toBeDefined()
+    const items = Object.keys(css).filter((k) => k.includes("[role='menuitem']"))
+    expect(items).toHaveLength(1)
+    expect(items[0]).toContain("[data-input='keyboard']")
   })
 
   it("lets a title box keep 20px on a coarse pointer", () => {

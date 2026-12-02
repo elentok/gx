@@ -10,6 +10,7 @@ import { registerWorker } from "./pwa/registerWorker"
 import { sessionSnapshotCache } from "./snapshotCache"
 import "./ui/fonts.css"
 import { installButtonTabStops } from "./ui/buttonTabStops"
+import { installInputModality } from "./ui/inputModality"
 import { system } from "./ui/theme"
 import { AppToaster } from "./ui/toaster"
 
@@ -17,6 +18,7 @@ installClientErrorReporting()
 void registerWorker()
 listenForNotificationTaps()
 installButtonTabStops()
+installInputModality()
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

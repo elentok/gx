@@ -52,14 +52,15 @@ export const themeConfig = defineConfig({
     // The one keyboard focus ring: a 2px gap in the surrounding surface, then a 2px blue ring.
     // !important because recipes and component styles sit above globalCss. The sidebar sets
     // --gx-focus-gap to its own colour; full-width sidebar rows opt into the inset form.
-    ":focus-visible": {
+    ":focus-visible:not(:where([role='menu']))": {
       outline: "none !important",
       boxShadow:
         "0 0 0 2px var(--gx-focus-gap, {colors.surface}), 0 0 0 4px {colors.tone.running.fg} !important",
     },
-    // A menu holds focus itself and marks the keyboard-highlighted item, so the ring belongs to that item.
-    "[role='menu']:focus-visible": { boxShadow: "none !important" },
-    "[role='menu']:focus-visible [role='menuitem'][data-highlighted]": {
+    // A menu holds focus itself and keeps its own shadow; the ring belongs to the highlighted item, and only
+    // while the keyboard is in use (inputModality.ts), because a mouse-opened menu also matches :focus-visible.
+    "[role='menu']:focus-visible": { outline: "none !important" },
+    "[data-input='keyboard'] [role='menu']:focus-visible [role='menuitem'][data-highlighted]": {
       boxShadow: "0 0 0 2px {colors.surface.raised}, 0 0 0 4px {colors.tone.running.fg} !important",
     },
     // A field inside a box that draws the ring itself (PromptBox): the field shows none.

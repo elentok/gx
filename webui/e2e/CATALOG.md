@@ -674,7 +674,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - More settings opens the Settings page.
 - **Sidebar rows**
   - (scenario `workspaces`; split from Workspaces for its time limit): one global keyboard ring (inset on a sidebar
-    row's frame and the switcher, gap plus blue ring elsewhere, none after a click);
+    row's frame and the switcher, gap plus blue ring elsewhere, none after a click); an open menu keeps its drop shadow,
+    and its highlighted item has the ring after a keyboard open and none after a mouse open and hover;
   - clicking an epic row only navigates, the chevron alone expands its agents (a page visit leaves rows as left, no
     auto-expand);
   - rows show numbers while Alt is held (no `/v1` request, no DOM change outside the sidebar, nothing in a focused text

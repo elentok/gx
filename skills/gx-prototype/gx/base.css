@@ -544,14 +544,14 @@
       font-size: 16px !important;
     }
   }
-  :focus-visible {
+  :focus-visible:not(:where([role='menu'])) {
     outline: none !important;
     box-shadow: 0 0 0 2px var(--gx-focus-gap, var(--chakra-colors-surface)), 0 0 0 4px var(--chakra-colors-tone-running-fg) !important;
   }
   [role='menu']:focus-visible {
-    box-shadow: none !important;
+    outline: none !important;
   }
-  [role='menu']:focus-visible [role='menuitem'][data-highlighted] {
+  [data-input='keyboard'] [role='menu']:focus-visible [role='menuitem'][data-highlighted] {
     box-shadow: 0 0 0 2px var(--chakra-colors-surface-raised), 0 0 0 4px var(--chakra-colors-tone-running-fg) !important;
   }
   [data-focus-ring='none']:focus-visible {
