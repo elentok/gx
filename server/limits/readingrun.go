@@ -1,0 +1,180 @@
+package limits
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os/exec"
+	"time"
+
+	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/server/procgroup"
+	"github.com/elentok/gx/server/wire"
+)
+
+// A runner starts one provider program and takes one reading from what it
+// prints. env is the program's whole environment and its PATH finds the program.
+// dir must not be a project checkout, so no project settings or trust dialog
+// reaches the program.
+
+// readingTimeout is how long one reading may run before it is stopped.
+const readingTimeout = 30 * time.Second
+
+const (
+	// readingStopGrace is how long a stopped group has before SIGKILL.
+	readingStopGrace = time.Second
+	// readingOutputDelay is how long stdout stays open after claude exits, for
+	// a process it left behind that still holds the pipe.
+	readingOutputDelay = time.Second
+)
+
+type readingState int
+
+const (
+	readingOK readingState = iota + 1
+	readingFailed
+	readingSkipped // the program is not installed
+)
+
+type readingResult struct {
+	state  readingState
+	report wire.LimitsReport // set when state is readingOK
+	err    error             // set when state is readingFailed
+}
+
+func failedReading(err error) readingResult {
+	return readingResult{state: readingFailed, err: err}
+}
+
+func parsedReading(report wire.LimitsReport, err error) readingResult {
+	if err != nil {
+		return failedReading(err)
+	}
+	return readingResult{state: readingOK, report: report}
+}
+
+// readingCommand returns the command in its own process group, or false when
+// env's PATH has no such program.
+func readingCommand(env []string, dir, program string, args ...string) (*exec.Cmd, bool) {
+	path, err := brief.LookPath(env, program)
+	if err != nil {
+		return nil, false
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Env, cmd.Dir = env, dir
+	procgroup.Configure(cmd)
+	return cmd, true
+}
+
+// runClaudeReading reads only stdout: claude exits 0 on every failure that
+// returns, so the parser alone finds a failed reading.
+func runClaudeReading(env []string, dir string, timeout time.Duration) readingResult {
+	cmd, found := readingCommand(env, dir, "claude",
+		"-p", "/usage", "--output-format", "stream-json", "--verbose", "--safe-mode",
+		"--no-session-persistence", "--strict-mcp-config", "--tools", "")
+	if !found {
+		return readingResult{state: readingSkipped}
+	}
+	var stdout bytes.Buffer
+	cmd.Stdout = &stdout
+	cmd.WaitDelay = readingOutputDelay
+	if err := cmd.Start(); err != nil {
+		return failedReading(fmt.Errorf("start claude: %w", err))
+	}
+
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		_ = cmd.Wait()
+	}()
+	timedOut := false
+	select {
+	case <-exited:
+	case <-time.After(timeout):
+		timedOut = true
+	}
+	// Also after a normal exit, for what claude left running.
+	procgroup.Stop(cmd.Process.Pid, readingStopGrace)
+	<-exited
+
+	if timedOut {
+		return failedReading(fmt.Errorf("claude: stopped after %s", timeout))
+	}
+	return parsedReading(parseClaudeUsage(stdout.Bytes()))
+}
+
+// codexReadingRequests is the exchange with codex app-server. The reply with
+// codexReadingID holds the rate limits.
+const (
+	codexReadingID       = 2
+	codexReadingRequests = `{"id":1,"method":"initialize","params":{"clientInfo":{"name":"gx","version":"0"}}}
+{"method":"initialized"}
+{"id":2,"method":"account/rateLimits/read"}
+`
+)
+
+// runCodexReading ends codex app-server as soon as it replies: the server would
+// otherwise stay up.
+func runCodexReading(env []string, dir string, timeout time.Duration) readingResult {
+	cmd, found := readingCommand(env, dir, "codex", "app-server")
+	if !found {
+		return readingResult{state: readingSkipped}
+	}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return failedReading(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return failedReading(err)
+	}
+	if err := cmd.Start(); err != nil {
+		return failedReading(fmt.Errorf("start codex app-server: %w", err))
+	}
+
+	replies := make(chan []byte, 1)
+	go func() { replies <- codexReadingReply(stdout) }()
+	// A write fails only when codex is gone, which then shows as no reply.
+	_, _ = io.WriteString(stdin, codexReadingRequests)
+
+	var result readingResult
+	select {
+	case reply := <-replies:
+		if reply == nil {
+			result = failedReading(fmt.Errorf("codex app-server: no rate limit reply"))
+		} else {
+			result = parsedReading(parseCodexRateLimits(reply))
+		}
+	case <-time.After(timeout):
+		result = failedReading(fmt.Errorf("codex app-server: stopped after %s", timeout))
+	}
+
+	_ = stdin.Close()
+	// Wait runs beside Stop: an unreaped child still counts as a group member.
+	// It also closes stdout, which ends the reader.
+	exited := make(chan struct{})
+	go func() {
+		defer close(exited)
+		_ = cmd.Wait()
+	}()
+	procgroup.Stop(cmd.Process.Pid, readingStopGrace)
+	<-exited
+	return result
+}
+
+// codexReadingReply returns the reply line, or nil when stdout ends without one.
+func codexReadingReply(stdout io.Reader) []byte {
+	sc := bufio.NewScanner(stdout)
+	sc.Buffer(nil, 1<<20)
+	for sc.Scan() {
+		var head struct {
+			ID *int `json:"id"`
+		}
+		if json.Unmarshal(sc.Bytes(), &head) == nil && head.ID != nil && *head.ID == codexReadingID {
+			return bytes.Clone(sc.Bytes())
+		}
+	}
+	return nil
+}
