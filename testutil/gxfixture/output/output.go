@@ -145,6 +145,17 @@ type Output struct {
 	WorktreeDiff *WorktreeDiffOutput `json:"worktree_diff,omitempty"`
 	// ModelFakes is the model-switch scenario's fake files; nil elsewhere.
 	ModelFakes *ModelFakesOutput `json:"model_fakes,omitempty"`
+	// LimitsTimed is the limits-timed scenario's fake files; nil elsewhere.
+	LimitsTimed *LimitsTimedOutput `json:"limits_timed,omitempty"`
+}
+
+// LimitsTimedOutput names what a limits-timed flow reads and writes.
+type LimitsTimedOutput struct {
+	// ControlFile is the reading fakes' readfake.Control; rewrite it by temp
+	// file plus rename to change the next reading.
+	ControlFile string `json:"control_file"`
+	// LaunchLog gets one readfake.Launch JSON line per reading.
+	LaunchLog string `json:"launch_log"`
 }
 
 // HostFilesOutput is what the host-files scenario prints for its flows.

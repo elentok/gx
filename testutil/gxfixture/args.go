@@ -14,6 +14,7 @@ type opts struct {
 	gx, fakeClaude, fakeCodex, fakeGH, scenario string
 	autoAdvance, commandListAge, stallThreshold string
 	mockDir, shape, now                         string
+	limitsReadInterval                          string
 	configs                                     []string
 	hold, shellEnv, hideCodex, help             bool
 	// stop and open are the name or pid after that subcommand; empty without it.
@@ -45,6 +46,7 @@ var flagDefs = []flagDef{
 	{name: "--auto-advance-delay", arg: "<duration>", help: "shorten the run-end countdown", value: func(o *opts) *string { return &o.autoAdvance }},
 	{name: "--command-list-age", arg: "<duration>", help: "how long a command list is cached", value: func(o *opts) *string { return &o.commandListAge }},
 	{name: "--stall-threshold", arg: "<duration>", help: "shorten the stalled-session threshold", value: func(o *opts) *string { return &o.stallThreshold }},
+	{name: "--limits-read-interval", arg: "<duration>", help: "how often the server reads the limits", value: func(o *opts) *string { return &o.limitsReadInterval }},
 	{name: "--gx", arg: "<binary>", help: "use this gx instead of building one", value: func(o *opts) *string { return &o.gx }},
 	{name: "--fakeclaude", arg: "<binary>", help: "use this fake claude instead of building one", value: func(o *opts) *string { return &o.fakeClaude }},
 	{name: "--fakecodex", arg: "<binary>", help: "install this executable as codex on PATH", value: func(o *opts) *string { return &o.fakeCodex }},

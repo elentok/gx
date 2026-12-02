@@ -17,6 +17,7 @@ import (
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/codex"
 	"github.com/elentok/gx/testutil/gxfixture/devbuildseed"
+	"github.com/elentok/gx/testutil/gxfixture/limitstimed"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/testutil/gxfixture/storeseed"
@@ -55,6 +56,11 @@ func installBinaries(root string, o opts, sc scenario) (gxBin, binDir string, co
 	if o.fakeCodex != "" {
 		if st, err := os.Stat(o.fakeCodex); err != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0o111 == 0 {
 			return "", "", false, fmt.Errorf("--fakecodex %q: not an executable file", o.fakeCodex)
+		}
+	}
+	if sc.LimitsTimed {
+		if o.fakeClaude, o.fakeCodex, err = limitstimed.BuildFakes(root, o.shape, binary); err != nil {
+			return "", "", false, err
 		}
 	}
 	if gxBin, err = binary(o.gx, filepath.Join(root, "gx"), "github.com/elentok/gx"); err != nil {
@@ -115,7 +121,7 @@ func newFixture(root, gxBin, binDir string, codex bool) *fixture {
 }
 
 // applyScenarioEnv adds the server env the flags and the scenario ask for.
-func (f *fixture) applyScenarioEnv(o opts, sc scenario) error {
+func (f *fixture) applyScenarioEnv(o opts, sc scenario) (err error) {
 	if o.autoAdvance != "" {
 		if _, err := time.ParseDuration(o.autoAdvance); err != nil {
 			return fmt.Errorf("--auto-advance-delay: %w", err)
@@ -158,6 +164,9 @@ func (f *fixture) applyScenarioEnv(o opts, sc scenario) error {
 			return fmt.Errorf("--stall-threshold: %w", err)
 		}
 		f.env = append(f.env, "GX_STALL_THRESHOLD="+stallThreshold)
+	}
+	if f.env, err = limitstimed.AddInterval(f.env, o.limitsReadInterval, sc.LimitsTimed, o.shape); err != nil {
+		return err
 	}
 	if sc.FastPacing {
 		f.env = append(f.env, "GX_FAST_PACING=1")
@@ -333,6 +342,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 		}
 	}
 	res.HostFiles = f.hostFiles
+	res.LimitsTimed = f.limitsTimed
 	res.Repo = filepath.Join(f.root, "repo")
 	res.PID = os.Getpid()
 	if cwd, err := os.Getwd(); err == nil {
@@ -343,7 +353,7 @@ func (f *fixture) addScenarioOutput(res *output.Output, sc scenario, transcripts
 
 // seedBeforeStart seeds what must exist before the server starts: old logins,
 // limits, limit burn and spend data, plus the env that goes with them.
-func (f *fixture) seedBeforeStart(sc scenario, shape string) error {
+func (f *fixture) seedBeforeStart(sc scenario, shape string) (err error) {
 	// The running server has no test clock, so the old logins are written first.
 	if len(sc.ExtraLogins) > 0 {
 		if err := os.MkdirAll(f.stateD, 0o700); err != nil {
@@ -359,6 +369,11 @@ func (f *fixture) seedBeforeStart(sc scenario, shape string) error {
 	if sc.Limits {
 		if err := f.seedLimits(shape); err != nil {
 			return fmt.Errorf("seed limits: %w", err)
+		}
+	}
+	if sc.LimitsTimed {
+		if f.env, f.limitsTimed, err = limitstimed.Seed(f.stateD, f.root, shape, f.env); err != nil {
+			return fmt.Errorf("seed timed limits: %w", err)
 		}
 	}
 	if sc.LimitBurn {

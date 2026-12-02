@@ -17,7 +17,15 @@ server), sets the contact email, and lets the server accept its `http:` endpoint
 `GX_PUSH_ALLOW_HTTP_ENDPOINTS` env var. Three Output fields reach the flow: `push_service_url` (a subscription endpoint
 is `<url>/push/1`), `push_control` and `push_capture`. The service answers 201 unless the control file holds a status
 number; `fixture.failPush(status = 500)` writes it, `fixture.pushOk()` removes it, and `fixture.pushRequests()` reads
-one line per request (TTL, Urgency, Topic, Authorization present, body length; never the body). The `limits` scenario
+one line per request (TTL, Urgency, Topic, Authorization present, body length; never the body).
+
+The `limits-timed` scenario runs the reading fakes of `testutil/readfake` as `claude` and `codex`, with a 2 second
+reading timeout. `--shape` takes `fresh` (default), `no-number`, `fail-claude`, `fail-both`, `no-codex`, `plus` or
+`hang`. The reading interval is 30 minutes (off in `no-number`) unless `--limits-read-interval <duration>` sets it.
+Rewrite `limits_timed.control_file` by temp file plus rename to change the next reading; `limits_timed.launch_log`
+gets one JSON line per reading.
+
+The `limits` scenario
 seeds the limits state: `start("limits", { shape })` takes `fresh` (default), `stale`, `past-reset` or `one-window`. The
 `spend` scenario seeds the budget ledger (`start("spend", { shape })` takes `normal` (default), `short` or `empty`) and
 holds one fake agent running; append an assistant usage line to `fixture.agentTranscript` (create its directory first)

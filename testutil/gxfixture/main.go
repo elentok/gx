@@ -310,7 +310,8 @@ type fixture struct {
 	// devControl is the dev-mode scenario's fake pnpm control file; empty elsewhere.
 	devControl string
 	// hostFiles is the host-files scenario's printed paths; nil elsewhere.
-	hostFiles *output.HostFilesOutput
+	hostFiles   *output.HostFilesOutput
+	limitsTimed *output.LimitsTimedOutput
 }
 
 // waitReady polls until the server answers with its web URL and Setup code.

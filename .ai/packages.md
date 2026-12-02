@@ -375,8 +375,8 @@ import the root.
 - `testutil/agentfake/tuiclaude`: fake interactive claude, `TUIClaude` (imports `agentfake`)
 - `testutil/runnerfake`, `testutil/vtterm` (terminal-emulator rig), `testutil/teatestv2`, `testutil/claudeenv`
 - `testutil/vitefake`: scripted fake `pnpm` for Dev mode fixtures
-- `testutil/readfake`: scripted fake `claude` and `codex` for limits readings
   (control file `VITEFAKE_CONTROL`, binary in `cmd/pnpm`)
+- `testutil/readfake`: scripted fake `claude` and `codex` for limits readings
 - `testutil/ghfake`: fake `gh` for the PR flow scenarios
 
 ### `testutil/gxfixture`: e2e fixture program
@@ -393,6 +393,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
   and scenarios needing nothing from the program (`epic-diff` in `spec/epicdiff`).
   New scenarios taking no `fixture` go there too (the program is near `sizeguard` limits);
   `scenarios.go` in `main` keeps the aliases
+- `limitstimed` wires the `limits-timed` scenario (reading fakes, seed, interval env)
 - `storeseed` seeds records before server start; `holderdiag` describes a session that did not start
 - `testutil/gxfixture/catalog`: registry (`catalog.Scenarios`, `catalog.Names()`)
   in `scenarios.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go`, `hostfiles.go`
