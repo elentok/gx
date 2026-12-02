@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/elentok/gx/git"
@@ -22,8 +24,8 @@ type Dirs struct {
 
 // In builds Dirs under root, an existing temp dir of the test that is short
 // enough for the unix sockets below SessionsDir. Env is the process env with a
-// poisoned home, a clean Claude config, an XDG state home under root and git
-// maintenance off.
+// poisoned home, a clean Claude config, no CODEX_HOME (so Codex falls back to
+// the poisoned home), an XDG state home under root and git maintenance off.
 func In(t testing.TB, root string) Dirs {
 	t.Helper()
 	xdgState := filepath.Join(root, "xdg-state")
@@ -32,7 +34,8 @@ func In(t testing.TB, root string) Dirs {
 	}
 	// The ticket store is the one repo product code creates in a server test;
 	// without this its commits start detached auto maintenance.
-	env := git.WithMaintenanceOff(os.Environ())
+	inherited := slices.DeleteFunc(os.Environ(), func(kv string) bool { return strings.HasPrefix(kv, "CODEX_HOME=") })
+	env := git.WithMaintenanceOff(inherited)
 	env = append(env, claudeenv.In(filepath.Join(root, "claude-home"))...)
 	// Last, so claudeenv.In's empty XDG_STATE_HOME doesn't win.
 	env = append(env, "XDG_STATE_HOME="+xdgState)
@@ -44,8 +47,9 @@ func In(t testing.TB, root string) Dirs {
 }
 
 // Isolate returns cfg, a server.Config, with each unset field of Dirs filled
-// from a temp dir that lasts as long as the test. envguard requires it around
-// the config of every server.New in server tests.
+// from a temp dir that lasts as long as the test, and the limits reading timer
+// off unless cfg sets its interval: a reading runs the real claude and codex.
+// envguard requires it around the config of every server.New in server tests.
 func Isolate[C any](t testing.TB, cfg C) C {
 	t.Helper()
 	root, err := testutil.ShortTempDir("gxe")
@@ -60,6 +64,10 @@ func Isolate[C any](t testing.TB, cfg C) C {
 		if f := target.FieldByName(dirs.Type().Field(i).Name); f.IsZero() {
 			f.Set(dirs.Field(i))
 		}
+	}
+	// Negative is off; zero would mean the server's default rate.
+	if f := target.FieldByName("LimitsReadInterval"); f.IsZero() {
+		f.SetInt(-1)
 	}
 	return cfg
 }
