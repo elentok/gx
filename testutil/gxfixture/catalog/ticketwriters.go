@@ -23,7 +23,41 @@ func init() {
 
 // TicketWritersShapes are the --shape values of the ticket-writers scenario, the
 // default first.
-var TicketWritersShapes = []string{"writing", "planning", "question"}
+var TicketWritersShapes = []string{"writing", "planning", "question", "failed", "waiting", "codex"}
+
+// ticketWritersSeeds are the writer subagents of each shape; planning has none.
+var ticketWritersSeeds = map[string]bgtx.Subagent{
+	"writing":  bgtx.TicketWritersShape,
+	"question": bgtx.TicketWritersShape,
+	"failed":   bgtx.TicketWritersFailedShape,
+	"waiting":  bgtx.TicketWritersWaitingShape,
+	"codex":    bgtx.TicketWritersCodexShape,
+}
+
+// failedPlan is writingTickets as the failed shape's writers left it: writer 1
+// has one ticket to go, writer 2 was refused once and stopped, writer 3 is done.
+func failedPlan() []draftTicket {
+	plan := slices.Clone(writingTickets)
+	for _, number := range []int{1, 2, 3, 4, 5, 6, 8, 9, 11, 14} {
+		t := &plan[number-1]
+		t.submit, t.problems, t.body = true, 0, ""
+	}
+	t := &plan[7-1]
+	t.submit, t.problems, t.body = true, 2, draftTwoMisses
+	return plan
+}
+
+// codexPlan gives the codex shape's seven writers two tickets each, handed in as
+// far as each writer got.
+func codexPlan() []draftTicket {
+	plan := slices.Clone(writingTickets)
+	for i := range plan {
+		t := &plan[i]
+		t.writer, t.problems, t.body = i/2+1, 0, ""
+		t.submit = slices.Contains([]int{1, 3, 5, 9, 10, 11}, i+1)
+	}
+	return plan
+}
 
 // draftTicket is one ticket of the seeded plan. Its position in the plan is its
 // number.
@@ -68,7 +102,8 @@ var writingTickets = []draftTicket{
 // shape writing the session runs three writer subagents: the progress file starts
 // with every ticket waiting, and the written and refused states come from real
 // `draft submit` runs. Shape question is writing plus an open round. In shape
-// planning nothing is drafted yet.
+// planning nothing is drafted yet. Shapes failed, waiting and codex (a Codex
+// session) hold the other writer states (see bgtx).
 func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 	if !slices.Contains(TicketWritersShapes, shape) {
 		return spec.Scenario{}, false
@@ -83,20 +118,33 @@ func TicketWritersScenario(shape string) (spec.Scenario, bool) {
 		DesignSteps: map[string]string{ticketWritersAt: string(tickets.StepCreateTickets)},
 		Chat:        true,
 	}
-	if shape != "planning" {
-		session.Prompt += " subagents"
+	if sub, ok := ticketWritersSeeds[shape]; ok {
+		if sub.Codex {
+			// A spawn_agent call has no tools entry to name: the wait is for the task rows.
+			session.Harness, session.Prompt, session.BgTasks = "codex", "background tasks", sub.Tasks
+			sc.Codex = true
+		} else {
+			session.Prompt += " subagents"
+		}
 		session.BgSeed = func(now time.Time, p bgtx.Paths) bgtx.Seed {
 			lines := bgtx.NewLines(now, p)
-			bgtx.TicketWritersShape.Build(lines)
+			sub.Build(lines)
 			if shape == "question" {
 				lines.TicketWritersRound()
 			}
 			seed := lines.Seed()
-			seed.Ready, seed.Calls = bgtx.TicketWritersShape.Ready, bgtx.TicketWritersShape.Calls
+			seed.Ready, seed.Calls, seed.Version = sub.Ready, sub.Calls, sub.Version
 			return seed
 		}
-		sc.Files = draftFiles(writingTickets)
-		sc.PostStart = submitDrafts(writingTickets)
+		plan := writingTickets
+		switch shape {
+		case "failed":
+			plan = failedPlan()
+		case "codex":
+			plan = codexPlan()
+		}
+		sc.Files = draftFiles(plan)
+		sc.PostStart = submitDrafts(plan)
 	}
 	sc.Sessions = []spec.SessionSpec{session}
 	return sc, true
