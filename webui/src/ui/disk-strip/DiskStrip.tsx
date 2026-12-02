@@ -1,4 +1,5 @@
-import { Box, Spinner, Text } from "@chakra-ui/react"
+import { Spinner } from "@chakra-ui/react"
+import { LuHardDrive } from "react-icons/lu"
 import { Button } from "../button/Button"
 import { Strip } from "../strip/Strip"
 
@@ -25,18 +26,22 @@ export function DiskStrip({
   onClean: () => void
 }) {
   const busy = cleaning || pending
+  const tone = held ? "paused" : "waiting"
   return (
-    <Strip tone={held ? "paused" : "waiting"}>
-      <Box display="flex" alignItems="center" justifyContent="center" gap="3" flexWrap="wrap">
-        <Text as="span">
-          {held ? `${name} is low: ${free} free, new tickets held` : `${name} is low: ${free} free`}
-        </Text>
-        <Button size="sm" emphasis="secondary" disabled={busy} onClick={onClean}>
+    <Strip
+      tone={tone}
+      icon={<LuHardDrive />}
+      part={held ? "disk-held" : "disk-low"}
+      title={
+        held ? `${name} is low: ${free} free, new tickets held` : `${name} is low: ${free} free`
+      }
+      problem={problem}
+      actions={
+        <Button size="sm" emphasis="secondary" tone={tone} disabled={busy} onClick={onClean}>
           {busy && <Spinner size="sm" />}
           Clean now
         </Button>
-      </Box>
-      {problem && <Text role="alert">{problem}</Text>}
-    </Strip>
+      }
+    />
   )
 }

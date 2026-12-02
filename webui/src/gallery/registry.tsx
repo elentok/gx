@@ -1,5 +1,6 @@
 import { Box, Text } from "@chakra-ui/react"
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react"
+import { LuHardDrive, LuWifiOff } from "react-icons/lu"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { createMemoryRouter, MemoryRouter, RouterProvider } from "react-router"
@@ -57,7 +58,7 @@ import { Spinner } from "../ui/spinner/Spinner"
 import { PinButton } from "../ui/stat-card/PinButton"
 import { StatCard } from "../ui/stat-card/StatCard"
 import { DiskStrip } from "../ui/disk-strip/DiskStrip"
-import { Strip } from "../ui/strip/Strip"
+import { Strip, STRIP_TONES, type StripTone } from "../ui/strip/Strip"
 import { TicketLine } from "../ui/ticket-line/TicketLine"
 import { StickyTopContainer } from "../ui/top-bar/StickyTopContainer"
 import { Tray } from "../ui/tray/Tray"
@@ -364,6 +365,8 @@ const perTone = (render: (tone: Tone) => ReactNode): GalleryCase[] =>
 
 const perChartColor = (render: (color: ChartColor) => ReactNode): GalleryCase[] =>
   CHART_COLORS.map((color) => ({ label: color, node: render(color) }))
+
+const stripTone = (tone: Tone): StripTone => STRIP_TONES.find((t) => t === tone) ?? "waiting"
 
 const menuRows: CommandMenuRow[] = [
   {
@@ -1229,7 +1232,33 @@ export const galleryEntries: GalleryEntry[] = [
     ],
   },
   { name: "LiveDot", cases: perTone((tone) => <LiveDot tone={tone} label={tone} />) },
-  { name: "Strip", cases: perTone((tone) => <Strip tone={tone}>{tone}</Strip>) },
+  {
+    name: "Strip",
+    // A strip has only the three tones; the other tone cases show the nearest one.
+    cases: [
+      ...perTone((tone) => (
+        <Strip tone={stripTone(tone)} icon={<LuWifiOff />} title={stripTone(tone)} />
+      )),
+      {
+        label: "full",
+        node: (
+          <Strip
+            tone="paused"
+            icon={<LuHardDrive />}
+            title="Title"
+            detail={<code>gx migrate</code>}
+            problem="failed: exit status 1"
+            actions={
+              <Button size="sm" emphasis="secondary">
+                Retry
+              </Button>
+            }
+            onClose={() => {}}
+          />
+        ),
+      },
+    ],
+  },
   {
     name: "ImageStrip",
     cases: [

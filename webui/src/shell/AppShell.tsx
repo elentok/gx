@@ -1,5 +1,6 @@
 import { Box, Image, Portal } from "@chakra-ui/react"
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { LuWifiOff } from "react-icons/lu"
 import { Outlet } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { FetchEpicList } from "../epics/list"
@@ -107,7 +108,9 @@ function Strips() {
   return (
     // flow-root keeps a strip's bottom margin inside the box, so the published height counts it.
     <Box ref={box} display="flow-root" position="sticky" top="0" zIndex="sticky" bg="surface">
-      {!connected && <Strip tone="waiting">Offline, reconnecting…</Strip>}
+      {!connected && (
+        <Strip tone="waiting" icon={<LuWifiOff />} title="Offline, reconnecting…" part="offline" />
+      )}
       <MigratingStrip />
       <DiskStrips />
       <FailedMigrationStrip />

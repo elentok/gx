@@ -1056,6 +1056,18 @@ test("two disks give two strips, a held one without a warn mark still shows, and
   expect(strips[2]!.getAttribute("data-tone")).toBe("paused")
 })
 
+test("Offline, Migrating tickets and a disk strip show together, in that order", async () => {
+  const conn = fakeConnection(false, { ...emptySnapshot, migrating: true, disks: [diskOf()] })
+  renderAt("/epics", okFor, conn)
+  await screen.findByRole("button", { name: "Clean now" })
+  const strips = screen.getAllByRole("status").filter((s) => s.getAttribute("data-tone") !== null)
+  expect(strips.map((s) => s.getAttribute("data-mock-part"))).toEqual([
+    "strip-offline",
+    "strip-migrating",
+    "strip-disk-low",
+  ])
+})
+
 test("Clean now posts the disk id", async () => {
   const post = vi.fn(
     async (_url: string, _init: RequestInit) => new Response(JSON.stringify({ freed_bytes: 1 })),
