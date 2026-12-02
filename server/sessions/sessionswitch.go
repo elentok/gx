@@ -197,6 +197,11 @@ func (rs *Resumer) beginSwitch(req wire.SessionSwitchRequest) (string, wire.Sess
 	if res := m.Launcher.codexV1Refusal(requested); res.Refused {
 		return "", res, nil
 	}
+	// Only here, before the old agent stops: a running switch's rollback
+	// relaunch must not be refused.
+	if res, refused := m.ClaudeStartRefusal(meta.Harness); refused {
+		return "", res, nil
+	}
 	meta.Run++
 	if err := WriteMeta(dir, meta); err != nil {
 		return "", wire.SessionResult{}, fmt.Errorf("switch session %s: %w", req.ID, err)

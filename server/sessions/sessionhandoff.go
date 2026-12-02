@@ -35,10 +35,16 @@ func (rs *Resumer) chartingHandoffDue(meta Meta, isContinue bool) bool {
 		rs.mg.Maps.DesignLaunchTier(meta.Ticket) == agent.TierWorker
 }
 
-// HandoffRefusal is why a Continue must not start: it is a charting handoff
-// whose worker-tier harness is not on PATH or model is refused. It runs before the run-end line is
-// cleared and the old agent stopped, so the session stays as it was.
+// HandoffRefusal is why a Continue must not start: the Claude login blocks, or
+// it is a charting handoff whose worker-tier harness is not on PATH or model is
+// refused. It runs before the run-end line is cleared and the old agent stopped,
+// so the session stays as it was.
 func (rs *Resumer) HandoffRefusal(meta Meta, isContinue bool) (wire.SessionResult, bool) {
+	if isContinue {
+		if res, refused := rs.mg.ClaudeStartRefusal(meta.Harness); refused {
+			return res, true
+		}
+	}
 	if !rs.chartingHandoffDue(meta, isContinue) {
 		return wire.SessionResult{}, false
 	}
