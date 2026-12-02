@@ -110,6 +110,13 @@ func TestClaudeLogin_TurnUnderALogoutEndsOnALoginError(t *testing.T) {
 	if n := r.testRequests(t); n != 1 {
 		t.Fatalf("test requests after the error turn = %d, want 1", n)
 	}
+
+	// gx sends the continue itself once the login works.
+	r.claude(t, "api", claudefake.APIOK)
+	r.claude(t, "login", "ok")
+	r.claude(t, "advance", "30s")
+
+	r.waitTicketDone(t)
 }
 
 func TestClaudeLogin_AgentFailFailsOnlyTheAgentsTurns(t *testing.T) {
