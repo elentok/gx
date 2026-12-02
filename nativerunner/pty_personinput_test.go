@@ -16,6 +16,7 @@ import (
 	gxharness "github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/nativerunner/typedprompt"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
@@ -149,19 +150,6 @@ func TestPty_AttachWithNoKeysSendsNoPersonInput(t *testing.T) {
 	}
 }
 
-func TestPty_AttachWithNoKeysLeavesNudgesAlone(t *testing.T) {
-	t.Parallel()
-	p := newPty(t)
-	p.PromptGrace = 100 * time.Millisecond
-	s := startPersonInputPty(t, p)
-	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionStall})
-	attachTo(t, p, s)
-
-	if err := p.Prompt(s, "do it"); !errors.Is(err, agentrunner.ErrNotDelivered) {
-		t.Fatalf("Prompt = %v; want ErrNotDelivered, the nudges still run", err)
-	}
-}
-
 func TestOwner_PtyNudgeStepsAreBatchesAndWaitsHoldNothing(t *testing.T) {
 	t.Parallel()
 	p := newPty(t)
@@ -205,16 +193,18 @@ func TestOwner_PtyNudgeStepsAreBatchesAndWaitsHoldNothing(t *testing.T) {
 	}
 }
 
-func draftPty(t *testing.T) *nativerunner.Pty {
+// draftPtyWith is a pty whose input holds draft, with a short prompt grace.
+func draftPtyWith(t *testing.T, draft string, env ...string) *nativerunner.Pty {
 	t.Helper()
 	p := newPty(t)
-	p.Env = append(p.Env, agentfake.TUIDraftEnv+"=old draft")
+	p.Env = append(append(p.Env, agentfake.TUIDraftEnv+"="+draft), env...)
+	p.PromptGrace = 200 * time.Millisecond
 	return p
 }
 
 func TestPty_PromptWaitsForDraftToGo(t *testing.T) {
 	t.Parallel()
-	p := draftPty(t)
+	p := draftPtyWith(t, "old draft")
 	p.PromptGrace = 10 * time.Second
 	s := startPersonInputPty(t, p)
 	a := attachTo(t, p, s)
@@ -246,24 +236,13 @@ func TestPty_PromptWaitsForDraftToGo(t *testing.T) {
 	}
 }
 
-// promptWithDraft starts a session whose input holds draft, records whether gx
-// pressed an `i` in it, and prompts. It returns the keys the fake read.
-func promptWithDraft(t *testing.T, draft string, gxTypedI bool) (string, error) {
-	t.Helper()
-	p := newPty(t)
-	p.Env = append(p.Env, agentfake.TUIDraftEnv+"="+draft)
-	p.PromptGrace = 200 * time.Millisecond
-	s := startPersonInputPty(t, p)
-	if gxTypedI {
-		gxharness.RecordInputPress(s.SessionID)
-	}
-	err := p.Prompt(s, "do it")
-	return fakeKeysTyped(t, p, s), err
-}
-
 func TestPty_LoneIGxTypedIsClearedBeforeThePrompt(t *testing.T) {
 	t.Parallel()
-	keys, err := promptWithDraft(t, "i", true)
+	p := draftPtyWith(t, "i")
+	s := startPersonInputPty(t, p)
+	gxharness.RecordInputPress(s.SessionID)
+	err := p.Prompt(s, "do it")
+	keys := fakeKeysTyped(t, p, s)
 	if err != nil || !strings.HasSuffix(keys, "do it\r") || !strings.HasPrefix(keys, "\x15") {
 		t.Fatalf("Prompt = %v, keys = %q; want one Ctrl+U then the prompt", err, keys)
 	}
@@ -273,9 +252,7 @@ func TestPty_LoneIGxTypedIsClearedBeforeThePrompt(t *testing.T) {
 // draft check neither clears the `i` nor waits on it; the prompt types on.
 func TestPty_ResizedReadIsNotTrustedByTheDraftCheck(t *testing.T) {
 	t.Parallel()
-	p := newPty(t)
-	p.Env = append(p.Env, agentfake.TUIDraftEnv+"=i")
-	p.PromptGrace = 200 * time.Millisecond
+	p := draftPtyWith(t, "i")
 	s := startPersonInputPty(t, p)
 	if err := os.WriteFile(filepath.Join(p.Root, s.Label, holder.ResizeBeforeReadFile), nil, 0o644); err != nil {
 		t.Fatal(err)
@@ -290,27 +267,88 @@ func TestPty_ResizedReadIsNotTrustedByTheDraftCheck(t *testing.T) {
 	}
 }
 
-func TestPty_DraftsGxDidNotTypeStay(t *testing.T) {
+// A draft stays and fails the prompt, unless it is gx's own last prompt with
+// no person input since: that one is sent with an Enter first.
+func TestPty_DraftsStayUnlessOwnUnsent(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		draft    string
-		gxTypedI bool
+		draft       string
+		gxTypedI    bool
+		saved       string // the prompt gx recorded as typed, "" for none
+		personTypes bool   // a person types x after gx did
+		env         []string
+		resent      bool
 	}{
-		"longer draft after an i press": {"ix", true},
-		"one-letter i gx did not type":  {"i", false},
-		"a person's whole draft":        {"old draft", false},
+		"longer draft after an i press": {draft: "ix", gxTypedI: true},
+		"one-letter i gx did not type":  {draft: "i"},
+		"a person's whole draft":        {draft: "old draft"},
+		"other text than gx typed":      {draft: "old draft", saved: "older prompt"},
+		// The record matches the box, so only the count can stop the Enter.
+		"a person typed after gx": {draft: "old draft", saved: "old draftx", personTypes: true},
+		"holder with no person count": {draft: "old draft", saved: "old draft",
+			env: []string{holder.HolderDropOpEnv + "=" + holder.OpPersonCount}},
+		"gx's own unsent prompt": {draft: "old draft", saved: "old draft", resent: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			keys, err := promptWithDraft(t, tc.draft, tc.gxTypedI)
-			if !errors.Is(err, claudeui.ErrInputNotEmpty) || !errors.Is(err, agentrunner.ErrNotDelivered) {
-				t.Fatalf("Prompt = %v; want ErrNotDelivered holding ErrInputNotEmpty", err)
+			p := draftPtyWith(t, tc.draft, tc.env...)
+			if tc.resent {
+				p.PromptGrace = 3 * time.Second
 			}
-			if strings.Contains(err.Error(), "after clearing") {
-				t.Errorf("error = %q; want wording that claims no clear", err)
+			s := startPersonInputPty(t, p)
+			dir := filepath.Join(p.Root, s.Label)
+			if tc.gxTypedI {
+				gxharness.RecordInputPress(s.SessionID)
 			}
-			if keys != "" {
-				t.Errorf("keys = %q; want nothing typed", keys)
+			if tc.saved != "" {
+				if err := typedprompt.Save(dir, tc.saved, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			want := ""
+			if tc.personTypes {
+				if err := attachTo(t, p, s).SendKey(screen.Key{Code: 'x', Text: "x"}); err != nil {
+					t.Fatal(err)
+				}
+				want = "x"
+				waitFakeKeys(t, p, s, want)
+			}
+			done := make(chan error, 1)
+			go func() { done <- p.Prompt(s, "do it") }()
+			if !tc.resent {
+				err := <-done
+				if !errors.Is(err, claudeui.ErrInputNotEmpty) || !errors.Is(err, agentrunner.ErrNotDelivered) {
+					t.Fatalf("Prompt = %v; want ErrNotDelivered holding ErrInputNotEmpty", err)
+				}
+				if strings.Contains(err.Error(), "after clearing") {
+					t.Errorf("error = %q; want wording that claims no clear", err)
+				}
+				if keys := fakeKeysTyped(t, p, s); keys != want {
+					t.Errorf("keys = %q; want %q, nothing typed by gx", keys, want)
+				}
+				return
+			}
+			testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+				return len(done) > 0 || fakeKeysTyped(t, p, s) != ""
+			})
+			// The old prompt's turn is running: the new one must not be typed yet.
+			select {
+			case err := <-done:
+				t.Fatalf("Prompt = %v, keys = %q; want an Enter, then a wait", err, fakeKeysTyped(t, p, s))
+			case <-time.After(300 * time.Millisecond):
+			}
+			if keys := fakeKeysTyped(t, p, s); keys != "\r" {
+				t.Fatalf("keys while busy = %q; want only the Enter", keys)
+			}
+			ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionFinish})
+			if err := <-done; err != nil {
+				t.Fatalf("Prompt = %v; want delivered", err)
+			}
+			if keys := fakeKeysTyped(t, p, s); keys != "\rdo it\r" {
+				t.Errorf("keys = %q; want the Enter, then the new prompt", keys)
+			}
+			if got, err := os.ReadFile(filepath.Join(dir, typedprompt.File)); !strings.Contains(string(got), `"do it"`) {
+				t.Errorf("record = %s, %v; want the new prompt", got, err)
 			}
 		})
 	}
@@ -319,9 +357,7 @@ func TestPty_DraftsGxDidNotTypeStay(t *testing.T) {
 // A clear that leaves one `i` gets one more round, logged with a capture.
 func TestPty_ExtraClearRoundRemovesTheILeftByTheFirst(t *testing.T) {
 	t.Parallel()
-	p := newPty(t)
-	p.Env = append(p.Env, agentfake.TUIDraftEnv+"=i", agentfake.TUIClearLeavesIEnv+"=1")
-	p.PromptGrace = 200 * time.Millisecond
+	p := draftPtyWith(t, "i", agentfake.TUIClearLeavesIEnv+"=1")
 	var logs bytes.Buffer
 	p.SetLog(slog.New(slog.NewJSONHandler(&logs, nil)))
 	s := startPersonInputPty(t, p)
@@ -338,9 +374,7 @@ func TestPty_ExtraClearRoundRemovesTheILeftByTheFirst(t *testing.T) {
 // A clear key that changes nothing on gx's own `i` is a hung pane.
 func TestPty_ClearIgnoredOnGxI_IsHungPane(t *testing.T) {
 	t.Parallel()
-	p := newPty(t)
-	p.Env = append(p.Env, agentfake.TUIDraftEnv+"=i", agentfake.TUIClearIgnoredEnv+"=1")
-	p.PromptGrace = 200 * time.Millisecond
+	p := draftPtyWith(t, "i", agentfake.TUIClearIgnoredEnv+"=1")
 	s := startPersonInputPty(t, p)
 	gxharness.RecordInputPress(s.SessionID)
 

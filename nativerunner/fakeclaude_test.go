@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -20,7 +21,7 @@ func fakeclaudeRunner(t *testing.T) *nativerunner.Pty {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := shortTempDir(t)
+	root := testutil.ShortDir(t)
 	t.Cleanup(func() { killAgents(root) })
 	p := ptyOn(root, exe)
 	p.Env = ptyTestEnv(t.TempDir(), holder.HolderEnv+"=1")

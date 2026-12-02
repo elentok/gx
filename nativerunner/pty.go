@@ -20,6 +20,7 @@ import (
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/nativerunner/proctable"
+	"github.com/elentok/gx/nativerunner/typedprompt"
 	"github.com/elentok/gx/proccap"
 )
 
@@ -136,9 +137,9 @@ func (p *Pty) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return agentrunner.Session{}, err
 	}
-	// Leftovers of an earlier run would stop the holder listening or pass
-	// for this claude's exit.
-	if err := removeAll(dir, []string{holder.HolderSocketFile, holder.ExitCodeFile}); err != nil {
+	// Leftovers of an earlier run would stop the holder listening, pass for this
+	// claude's exit, or match a prompt this session never got.
+	if err := removeAll(dir, []string{holder.HolderSocketFile, holder.ExitCodeFile, typedprompt.File}); err != nil {
 		return agentrunner.Session{}, err
 	}
 	sessionID := opts.ResumeSessionID

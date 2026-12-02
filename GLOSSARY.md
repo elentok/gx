@@ -515,7 +515,9 @@ session on the person's request (e.g. clear, then run the next design step).
 **Deliver** — the one function (`agentrunner/deliver`) that types a prompt into a session and gets
 it sent: it strips hidden characters, takes the input, clears a draft, types, presses submit and
 checks the result. It is the only code that retries. A slash text is typed once; gx presses Enter
-again only when the input-box row starts with its own text, at most 3 times.
+again only when the input-box row starts with its own text, at most 3 times. When the input box of a
+PTY session still holds the prompt gx last typed and no person input reached the session since, gx
+presses submit to send it before it types the new one.
 _Avoid_: typing path, nudge (the nudge is `Deliver`'s turn-starting retry).
 
 **Not-sent card** — the card a session shows when `Deliver` could not tell whether a `/` command

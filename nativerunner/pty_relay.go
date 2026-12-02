@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
@@ -11,6 +12,7 @@ import (
 	"github.com/elentok/gx/agentrunner/deliver"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/nativerunner/typedprompt"
 )
 
 var (
@@ -144,9 +146,78 @@ func (pr *ptyRelay) waitStart(timeout time.Duration) (bool, error) {
 	return pr.p.answerer(pr.ss).WaitTurn(pr.turn, timeout, pr.cancelled)
 }
 
-// deliver sends text through Deliver and maps a holder failure as died does.
+// deliver records text as gx's last typed prompt, sends it through Deliver and
+// maps a holder failure as died does.
 func (pr *ptyRelay) deliver(text string, policy deliver.Policy) error {
+	// The count is read before gx types, so a person's key during the send
+	// already makes the record stale.
+	n, known, err := pr.ss.holder.PersonInputs()
+	if err != nil {
+		return pr.p.died(pr.ss, err)
+	}
+	if known {
+		// Without the record only a later resend is lost, so the prompt still goes.
+		if err := typedprompt.Save(pr.dir(), text, int(n)); err != nil {
+			if log := pr.p.logger(); log != nil {
+				log.Warn("typed prompt not recorded", "session", pr.ss.session.SessionID, "error", err)
+			}
+		}
+	}
 	return pr.deliverErr(deliver.Deliver(pr.target(), text, policy))
+}
+
+// dir is the session folder.
+func (pr *ptyRelay) dir() string { return filepath.Join(pr.p.Root, pr.ss.session.Label) }
+
+// resendOwn presses submit while the input box holds the prompt gx last typed
+// and no person input reached the session since. Once that sent it, it waits for
+// the turn to end: a prompt typed into a busy agent is only queued.
+func (pr *ptyRelay) resendOwn(wait time.Duration) error {
+	const maxEnters = 3
+	for enters := 0; ; enters++ {
+		unsent := false
+		// One batch, so a person's key cannot land between the check and Enter.
+		err := pr.batch(func() error {
+			n, known, err := pr.ss.holder.PersonInputs()
+			if err != nil || !known {
+				return err
+			}
+			rows, read, err := pr.ss.holder.StyledScreenRead()
+			if err != nil || read.Resized {
+				return err
+			}
+			unsent = typedprompt.Unsent(pr.dir(), rows, int(n))
+			if !unsent || enters == maxEnters {
+				return nil
+			}
+			return pr.ss.holder.SendKeys(pr.p.typing(pr.ss).SubmitKey(false))
+		})
+		if err != nil {
+			return err
+		}
+		if !unsent {
+			if enters == 0 {
+				return nil
+			}
+			break
+		}
+		if enters == maxEnters {
+			return nil
+		}
+		started, err := pr.waitStart(wait)
+		if err != nil {
+			return err
+		}
+		if started {
+			break
+		}
+	}
+	turn, err := pr.p.turns().awaitNotBusy(pr.ss)
+	if err != nil {
+		return err
+	}
+	pr.turn = turn
+	return nil
 }
 
 // deliverErr maps a holder failure to the session's death and leaves every
@@ -205,14 +276,15 @@ func (pr *ptyRelay) clearGxI() (bool, error) {
 
 // awaitEmptyInput waits up to wait for a person's draft to go, so gx never
 // types over it. It first clears a lone `i` gx typed, and does so once more
-// before giving up. A check that can't decide types as before.
+// before giving up. A draft that is gx's own unsent prompt is sent. A check that
+// can't decide types as before.
 func (pr *ptyRelay) awaitEmptyInput(wait time.Duration) error {
 	if _, err := pr.clearGxI(); err != nil {
 		return err
 	}
 	tg := pr.target()
 	deadline := time.Now().Add(wait)
-	extraRound, gxCleared := false, false
+	extraRound, gxCleared, resent := false, false, false
 	var before string
 	for {
 		if pr.ctx != nil && pr.ctx.Err() != nil {
@@ -221,6 +293,14 @@ func (pr *ptyRelay) awaitEmptyInput(wait time.Duration) error {
 		empty, known, err := tg.InputEmpty()
 		if err != nil || empty || !known {
 			return pr.p.died(pr.ss, err)
+		}
+		if !resent {
+			resent = true
+			if err := pr.resendOwn(wait); err != nil {
+				return err
+			}
+			deadline = time.Now().Add(wait)
+			continue
 		}
 		if !time.Now().Before(deadline) {
 			if extraRound {

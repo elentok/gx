@@ -24,6 +24,7 @@ import (
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/nativerunner/proctable"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudeenv"
 )
@@ -38,7 +39,7 @@ func newPty(t *testing.T) *nativerunner.Pty {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := shortTempDir(t)
+	root := testutil.ShortDir(t)
 	t.Cleanup(func() { killAgents(root) })
 	p := ptyOn(root, exe)
 	p.Env = ptyTestEnv(t.TempDir(), holder.HolderEnv+"=1", agentfake.TUIEnv+"=1", agentfake.TUIPlainScreenEnv+"=1")
@@ -194,7 +195,7 @@ func TestPty_ShellStatusIsIdleWithBackground(t *testing.T) {
 	defer p.Stop(s)
 	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionShell})
 	// The session starts idle, so poll for the flag the control sets.
-	waitFor(t, "Idle with Background", func() bool {
+	testutil.WaitFor(t, 10*time.Second, "Idle with Background", func() bool {
 		st, err := p.Status(s)
 		return err == nil && st.State == agentrunner.StateIdle && st.Background
 	})
@@ -822,7 +823,7 @@ func TestPty_FindForgetsAdoptedHolderThatWasKilled(t *testing.T) {
 
 	procs.kill(holderPID)
 
-	waitFor(t, "Find to forget the killed holder", func() bool {
+	testutil.WaitFor(t, 10*time.Second, "Find to forget the killed holder", func() bool {
 		_, ok, _ := p.Find("e-01")
 		return !ok
 	})
@@ -892,7 +893,7 @@ func ptyAgentProcs() *fakeProcs {
 func preparePtyAgent(t *testing.T, procs *fakeProcs) (*nativerunner.Pty, string) {
 	t.Helper()
 	p := &nativerunner.Pty{
-		Root:            shortTempDir(t),
+		Root:            testutil.ShortDir(t),
 		Procs:           procs,
 		BackgroundTasks: func(agentrunner.Session, string) bool { return false },
 	}
@@ -954,7 +955,7 @@ func TestPty_KeysDuringDenyReasonAreNotReady(t *testing.T) {
 	go func() {
 		denied <- p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionDeny, Text: "use rg"})
 	}()
-	waitFor(t, "Interrupt refused as not ready", func() bool {
+	testutil.WaitFor(t, 10*time.Second, "Interrupt refused as not ready", func() bool {
 		return errors.Is(p.Interrupt(s), agentrunner.ErrNotReady)
 	})
 	if err := p.Answer(s, agentrunner.Answer{Decision: agentrunner.DecisionAllow}); !errors.Is(err, agentrunner.ErrNotReady) {

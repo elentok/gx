@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/nativerunner/proctable"
+	"github.com/elentok/gx/nativerunner/typedprompt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -31,7 +32,7 @@ type layout struct {
 var layouts = map[string]layout{
 	runnerName: {logs: []string{OutFile, ErrFile}, transient: []string{StdinFile}, alive: headlessAlive},
 	ptyRunnerName: {
-		logs: []string{holder.RawLogFile, holder.ScreenFile, holder.HolderErrFile}, transient: []string{holder.HolderSocketFile},
+		logs: []string{holder.RawLogFile, holder.ScreenFile, holder.HolderErrFile}, transient: []string{holder.HolderSocketFile, typedprompt.File},
 		alive: ptyAlive, readsTranscript: true,
 	},
 }
