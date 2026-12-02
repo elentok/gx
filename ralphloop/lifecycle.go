@@ -16,6 +16,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -100,6 +101,9 @@ type OneIteration struct {
 	// OnRateLimitContinued hears each time the hold is past its wait for the
 	// reset and the agent is on its own again. Nil hears nothing.
 	OnRateLimitContinued func()
+	// OnLoginHold hears the Login hold: the hold when it starts or changes, nil
+	// when it ends. Nil hears nothing.
+	OnLoginHold func(hold *claudeauth.LoginHold)
 	// Context cancels the launch's dependency install; nil means
 	// context.Background().
 	Context context.Context

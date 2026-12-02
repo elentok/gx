@@ -7,16 +7,20 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/internal/fakes"
 	"github.com/elentok/gx/ralphloop/internal/fixture"
 	"github.com/elentok/gx/testutil/runnerfake"
 	"github.com/elentok/gx/transcript"
 )
 
-type countingLogin int
+type countingLogin struct {
+	deps.LoginReporter
+	reports int
+}
 
 func (c *countingLogin) ReportAgentError(claudeauth.AgentError) bool {
-	*c++
+	c.reports++
 	return true
 }
 
@@ -56,8 +60,8 @@ func TestClaudeLoginReportedByWaitForFinish(t *testing.T) {
 			if !errors.Is(err, tc.died) {
 				t.Errorf("WaitForFinish = %v, want %v", err, tc.died)
 			}
-			if reports != 1 {
-				t.Errorf("reports = %d, want 1", reports)
+			if reports.reports != 1 {
+				t.Errorf("reports = %d, want 1", reports.reports)
 			}
 		})
 	}

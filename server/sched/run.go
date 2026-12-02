@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/agentrunner/claudeui"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/nativerunner/holder"
@@ -322,6 +323,9 @@ func (l *Launcher) finishRun(rc runContext) {
 		l.Registry.MarkRateLimit(rc.ticketAddr, false, resetAt)
 	}
 	rc.one.OnRateLimitContinued = resumed
+	rc.one.OnLoginHold = func(hold *claudeauth.LoginHold) {
+		l.markLoginHold(rc.ticketAddr, hold)
+	}
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
 	if isJudge(rc.one.Ticket) {
@@ -425,6 +429,13 @@ func (l *Launcher) waitKeepingHolder(rc runContext, addr tickets.Address) error 
 	}
 }
 
+// markLoginHold sets (nil clears) the card's Login hold.
+func (l *Launcher) markLoginHold(address string, hold *claudeauth.LoginHold) {
+	if l.Registry.MarkLoginHold(address, hold) {
+		l.Events.Publish(wire.EventTicketChanged, address)
+	}
+}
+
 // markHolderUnreachable sets or clears the card's retrying state, logging the
 // event once per hold.
 func (l *Launcher) markHolderUnreachable(addr tickets.Address, unreachable bool) {
@@ -508,6 +519,10 @@ type runContext struct {
 // found already finished at reattach skips the wait and comes straight here.
 func (l *Launcher) settleRun(rc runContext, err error) {
 	deps, root, mode, one, wt, run, ticketAddr := rc.deps, rc.root, rc.mode, rc.one, rc.wt, rc.run, rc.ticketAddr
+	// Nothing ended: the run stays tracked as it is for the next server.
+	if errors.Is(err, supervise.ErrServerStopping) {
+		return
+	}
 	defer l.Guards.Kick()
 	l.Registry.MarkSettling(ticketAddr)
 	keepRun := false
@@ -581,6 +596,10 @@ func (l *Launcher) settleRun(rc runContext, err error) {
 		one.Model, one.Effort = l.Projects.RunAgentConfig(addr.Project, one.Agent, run)
 		one.KeepAskedAgent, one.LaunchedAt = keepsAskedAgent(run), run.LaunchedAt
 		out, err = mode.Finish(deps, one, wt, run.Session.ID)
+		if errors.Is(err, supervise.ErrServerStopping) {
+			keepRun = true
+			return
+		}
 		// The finish path wrote the merge or the pause; the store watch is only a hint.
 		l.Index.Rescan()
 	}

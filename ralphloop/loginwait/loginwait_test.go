@@ -27,6 +27,16 @@ func (l *loginRecorder) ReportAgentError(e claudeauth.AgentError) bool {
 	return true
 }
 
+// recordingLogin is a deps.LoginReporter that only records.
+type recordingLogin struct {
+	deps.LoginReporter
+	got *loginRecorder
+}
+
+func (r recordingLogin) ReportAgentError(e claudeauth.AgentError) bool {
+	return r.got.ReportAgentError(e)
+}
+
 func (l loginRecorder) keys() []string {
 	var out []string
 	for _, e := range l {
@@ -48,7 +58,7 @@ func idleIteration(t *testing.T, front string) (deps.Deps, *runnerfake.Runner, r
 	})
 	r := fakes.IdleRunner("iter-01")
 	got := &loginRecorder{}
-	d := deps.Deps{Runner: r, Sleep: func(time.Duration) {}, ClaudeLogin: got}
+	d := deps.Deps{Runner: r, Sleep: func(time.Duration) {}, ClaudeLogin: recordingLogin{got: got}}
 	one := ralphloop.OneIteration{
 		Agent: agent.AgentClaude, Epic: "epic", ScratchDir: dir,
 		Ticket: tickets.Ticket{Identifier: "01", Path: filepath.Join(dir, "epic", "issues", "01-a.md")},

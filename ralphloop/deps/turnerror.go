@@ -5,9 +5,16 @@ import (
 	"github.com/elentok/gx/transcript"
 )
 
-// LoginReporter is the Claude login's side of an agent's error.
+// LoginReporter is the Claude login as a run sees it: where an agent's error
+// goes, and what a held agent waits on.
 type LoginReporter interface {
 	ReportAgentError(claudeauth.AgentError) bool
+	// Snapshot is the login state now.
+	Snapshot() claudeauth.Snapshot
+	// Changed is closed at the next change of that state; call it again after.
+	Changed() <-chan struct{}
+	// Done is closed when the login stops, as the server does.
+	Done() <-chan struct{}
 }
 
 // readTurnError is DefaultDeps' ReadTurnError under home.

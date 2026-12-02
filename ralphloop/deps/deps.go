@@ -211,7 +211,8 @@ type Deps struct {
 	// ReadTurnError returns the API error that ended the Claude session's
 	// latest turn, for runners with no agentrunner.TurnErrorReader.
 	ReadTurnError func(cwd, sessionID string) (claudeauth.AgentError, bool, error)
-	// ClaudeLogin hears an agent's login error. Nil reports none.
+	// ClaudeLogin hears an agent's login error and tells a held agent when the
+	// login changes. Nil reports none.
 	ClaudeLogin LoginReporter
 	// ReadBackgroundProcess reads, from process state only, whether one
 	// background task's process still runs. Nil, or Known false, never
