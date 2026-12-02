@@ -116,6 +116,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 
 			confirmed, err := ConfirmFinished(d, nil, p.SessionOrDefault(), waitForFinishStates)
 			if err != nil {
+				ReportLoginError(d, p, sessionID)
 				return fmt.Errorf("confirming %s finished: %w", p.Label, err)
 			}
 			if !confirmed {
@@ -125,6 +126,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 				elapsedMs = 0
 				continue
 			}
+			ReportLoginError(d, p, sessionID)
 			held, err := ccap.Deliver(d, p, sessionID)
 			if err != nil {
 				return err
@@ -177,6 +179,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			continue
 		}
 		if !errors.Is(err, agentrunner.ErrTimeout) {
+			ReportLoginError(d, p, sessionID)
 			return fmt.Errorf("waiting for agent to finish: %w", err)
 		}
 		elapsedMs += pollMs
@@ -746,6 +749,10 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 				return true, nil
 			}
 			confirmed, err := ConfirmFinished(d, p.Input, p.SessionOrDefault(), until)
+			// The turn a task woke can end in its own login error.
+			if err != nil || confirmed {
+				ReportLoginError(d, p, sessionID)
+			}
 			if err != nil {
 				return false, fmt.Errorf("confirming %s still finished after background task gate: %w", p.Label, err)
 			}

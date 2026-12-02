@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/agentrunner/claudeui"
 	"github.com/elentok/gx/backgroundtask"
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
@@ -207,6 +208,11 @@ type Deps struct {
 	// the end of the Claude session's transcript. Nil, or a session with no
 	// transcript yet, counts 0.
 	ReadClassifierOutage func(cwd, sessionID string) (int, error)
+	// ReadTurnError returns the API error that ended the Claude session's
+	// latest turn, for runners with no agentrunner.TurnErrorReader.
+	ReadTurnError func(cwd, sessionID string) (claudeauth.AgentError, bool, error)
+	// ClaudeLogin hears an agent's login error. Nil reports none.
+	ClaudeLogin LoginReporter
 	// ReadBackgroundProcess reads, from process state only, whether one
 	// background task's process still runs. Nil, or Known false, never
 	// releases a held task early.
@@ -406,6 +412,7 @@ func DefaultDepsWithOverrides(overrides DepsOverrides) Deps {
 			}
 			return transcript.CountClassifierNoVerdict(path)
 		},
+		ReadTurnError:         readTurnError(overrides.Home),
 		ReadBackgroundProcess: readBackgroundProcess,
 		ReadUnexecutedToolCall: func(cwd, sessionID string) (bool, error) {
 			path, found := transcriptPath(overrides.Home, cwd, sessionID)

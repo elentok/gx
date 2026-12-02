@@ -344,6 +344,9 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 	nudged := false
 	outageResends := 0
 	var codexHold supervise.CodexHold
+	// A died session no longer answers Status, so keep the last id it gave.
+	status, _ := d.Runner.Status(s)
+	lastSessionID := status.SessionID
 	for {
 		poll := ccap.PollInterval(cmp.Or(d.GuardPoll, supervise.SmartZonePollMs*time.Millisecond))
 		st, err := d.Runner.Wait(s, waitStates, poll)
@@ -352,6 +355,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				sessionID := ""
 				if status, err := d.Runner.Status(s); err == nil {
 					sessionID = status.SessionID
+					lastSessionID = cmp.Or(sessionID, lastSessionID)
 				}
 				if err := codexHold.Tick(d, p, sessionID, int(poll/time.Millisecond)); err != nil {
 					return err
@@ -366,8 +370,10 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				}
 				continue
 			}
+			supervise.ReportLoginError(d, p, lastSessionID)
 			return err
 		}
+		lastSessionID = cmp.Or(st.SessionID, lastSessionID)
 		// A limit holds the agent in place before any blocked pause or finish check.
 		if resetAt, limited, _, _ := supervise.RunnerRateLimit(d, p); limited {
 			if err := supervise.HoldRateLimit(d, o.OnRateLimit, o.OnRateLimitContinued, p, waitStates, resetAt); err != nil {
@@ -414,11 +420,13 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		confirmed, err := supervise.ConfirmFinished(d, in, s, until)
 		if err != nil {
+			supervise.ReportLoginError(d, p, lastSessionID)
 			return fmt.Errorf("confirming %s finished: %w", w.Label, err)
 		}
 		if !confirmed {
 			continue
 		}
+		supervise.ReportLoginError(d, p, lastSessionID)
 		sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 		held, err := ccap.Deliver(d, p, sessionID)
 		if err != nil {
