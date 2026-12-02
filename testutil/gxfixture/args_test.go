@@ -121,7 +121,7 @@ func TestCheckShape_LimitsTimed(t *testing.T) {
 	if got, err := checkShape(sc, ""); err != nil || got != "fresh" {
 		t.Errorf("default = %q, %v, want fresh", got, err)
 	}
-	for _, shape := range []string{"fresh", "no-number", "fail-claude", "fail-both", "no-codex", "plus", "hang"} {
+	for _, shape := range []string{"fresh", "no-number", "fail-claude", "fail-both", "no-codex", "plus", "hang", "high"} {
 		if got, err := checkShape(sc, shape); err != nil || got != shape {
 			t.Errorf("%s = %q, %v", shape, got, err)
 		}

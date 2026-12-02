@@ -10,7 +10,7 @@
 // --command-list-age sets how long the server serves a command list from its cache (GX_COMMAND_LIST_AGE).
 // --stall-threshold shortens how long a Working session's transcript may stay untouched before it counts as stalled (default 15m).
 // --shape <fresh|stale|past-reset|one-window> picks the seeded limits state of the limits scenario (default fresh).
-// --shape <fresh|no-number|fail-claude|fail-both|no-codex|plus|hang> picks the seeded limits and the reading fakes' answers of the limits-timed scenario (default fresh).
+// --shape <fresh|no-number|fail-claude|fail-both|no-codex|plus|hang|high> picks the seeded limits and the reading fakes' answers of the limits-timed scenario (default fresh).
 // --shape <normal|short|empty> picks the seeded budget ledger of the spend scenario (default normal).
 // --shape <menu|few-days|stale|past-reset|stats> picks the seeded limit history of the limit-burn scenario (default menu).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).

@@ -46,6 +46,13 @@ test("240. Refresh now", async ({ page, start }) => {
   await expectReading(panel)
   await setReading(files, lower)
   await expectDone(panel)
+
+  // The high shape's own control file answers a weekly Claude number near the limit.
+  await start("limits-timed", { shape: "high" })
+  const high = await openSeeded(page)
+  await titleRows(high).claude.refresh.click()
+  await expect(titleRows(high).claude.readTime).toHaveText("just now")
+  await expectNumbers(high, ["12%", "90%", "8%", "25%"])
 })
 
 test("241. Two tabs", async ({ page, start }) => {

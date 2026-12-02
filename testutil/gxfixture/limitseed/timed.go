@@ -9,7 +9,7 @@ import (
 
 // TimedShapes are the --shape values of the limits-timed scenario; the first is
 // the default.
-var TimedShapes = []string{"fresh", "no-number", "fail-claude", "fail-both", "no-codex", "plus", "hang"}
+var TimedShapes = []string{"fresh", "no-number", "fail-claude", "fail-both", "no-codex", "plus", "hang", "high"}
 
 // Timed is the state of a limits-timed shape: the stored numbers and what the
 // reading fakes answer next.
@@ -19,7 +19,7 @@ type Timed struct {
 	ReadAt time.Time
 	Claude wire.LimitsReport
 	Codex  map[string][]wire.LimitSample
-	// Control gives lower numbers than the seed, so a reading shows.
+	// Control gives other numbers than the seed, so a reading shows.
 	Control readfake.Control
 }
 
@@ -52,6 +52,8 @@ func NewTimed(shape string, now time.Time) Timed {
 	case "plus":
 		claudeFiveReset = -time.Hour
 		control.Claude.FiveHour, control.Codex.FiveHour = nil, nil
+	case "high":
+		control.Claude = provider(12, 90)
 	}
 	return Timed{
 		ReadAt: readAt,

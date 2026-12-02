@@ -75,7 +75,8 @@ var Scenarios = map[string]scenario{
 	"web-logins": {Projects: []string{project}, ExtraLogins: []time.Duration{time.Hour, 3 * 24 * time.Hour, 70 * 24 * time.Hour}},
 	// limits: a project with no epics and a seeded limits state, shaped by --shape.
 	"limits": {Projects: []string{project}, Limits: true},
-	// limits-timed: limits, with scripted claude and codex that the server reads.
+	// limits-timed: limits, with scripted claude and codex that the server reads. In --shape high
+	// the Claude weekly reading is near the limit.
 	"limits-timed": {Projects: []string{project}, LimitsTimed: true},
 	// web-performance: 14 days of web performance samples in two builds, with dev
 	// samples (mock states hard-loads and route-changes).

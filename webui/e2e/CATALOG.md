@@ -20,8 +20,9 @@ number; `fixture.failPush(status = 500)` writes it, `fixture.pushOk()` removes i
 one line per request (TTL, Urgency, Topic, Authorization present, body length; never the body).
 
 The `limits-timed` scenario runs the reading fakes of `testutil/readfake` as `claude` and `codex`, with a 2 second
-reading timeout. `--shape` takes `fresh` (default), `no-number`, `fail-claude`, `fail-both`, `no-codex`, `plus` or
-`hang`. The reading interval is 30 minutes (off in `no-number`) unless `--limits-read-interval <duration>` sets it.
+reading timeout. `--shape` takes `fresh` (default), `no-number`, `fail-claude`, `fail-both`, `no-codex`, `plus`,
+`hang` or `high` (the Claude weekly reading answers 90). The reading interval is 30 minutes (off in `no-number`) unless
+`--limits-read-interval <duration>` sets it.
 Rewrite `limits_timed.control_file` by temp file plus rename to change the next reading; `limits_timed.launch_log`
 gets one JSON line per reading.
 
@@ -1043,7 +1044,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     `Refresh Claude usage` and `Refresh Codex usage`;
   - a Claude press with the reading fakes held shows `reading…` and disabled, spinning icons in both rows and keeps
     the old numbers; the release shows the lower numbers and a green `just now`;
-  - a Codex press reads both providers too.
+  - a Codex press reads both providers too;
+  - shape `high`: a Claude press shows a Claude weekly number of 90%.
 - **241. Two tabs**
   - scenario `limits-timed`, shape `fresh`, two pages of one browser context with the panel open;
   - a press in the first page shows `reading…` and disabled icons in both, and both get the new numbers.

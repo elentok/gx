@@ -161,6 +161,9 @@ func TestLimitsTimed_ShapesSeedTheSummary(t *testing.T) {
 			wantRows(t, sum, "-/50", "-/25")
 		}},
 		{"hang", claude, codex, nil},
+		{"high", claude, codex, func(t *testing.T, _ wire.UsageRefreshResult, sum wire.UsageSummary) {
+			wantRows(t, sum, "12/90", "8/25")
+		}},
 	} {
 		t.Run(tc.shape, func(t *testing.T) {
 			t.Parallel()
@@ -206,7 +209,7 @@ func TestLimitsTimed_ShapesSeedTheSummary(t *testing.T) {
 		if err == nil {
 			t.Fatal("unknown shape started")
 		}
-		if want := "fresh, no-number, fail-claude, fail-both, no-codex, plus, hang"; !strings.Contains(string(out), want) {
+		if want := "fresh, no-number, fail-claude, fail-both, no-codex, plus, hang, high"; !strings.Contains(string(out), want) {
 			t.Errorf("error does not list %q:\n%s", want, out)
 		}
 	})
