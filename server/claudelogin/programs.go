@@ -78,6 +78,9 @@ func (l *Login) readKeychain(ctx context.Context) (keychain, error) {
 	case keychainUnlocked:
 		return keychainOpen, nil
 	case keychainLocked, keychainLockedHeadless:
+		l.mu.Lock()
+		l.locks++
+		l.mu.Unlock()
 		return keychainShut, nil
 	}
 	return keychainUnknown, fmt.Errorf("keychain check: %w", err)

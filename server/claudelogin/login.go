@@ -15,22 +15,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/fsutil"
 )
 
 // State is the state of the Claude login.
-type State string
+type State = claudeauth.State
 
 const (
-	StateNotApplicable State = "not-applicable"
-	StateLoggedIn      State = "logged-in"
-	StateUnclear       State = "unclear"
-	StateLoggedOut     State = "logged-out"
-	StateLocked        State = "keychain-locked"
+	StateNotApplicable = claudeauth.StateNotApplicable
+	StateLoggedIn      = claudeauth.StateLoggedIn
+	StateUnclear       = claudeauth.StateUnclear
+	StateLoggedOut     = claudeauth.StateLoggedOut
+	StateLocked        = claudeauth.StateLocked
 )
-
-// Blocking reports whether claude cannot work in this state.
-func (s State) Blocking() bool { return s == StateLoggedOut || s == StateLocked }
 
 // Status is what is known about the login.
 type Status struct {
@@ -44,12 +42,16 @@ type Status struct {
 	Email      string    `json:"email,omitempty"`
 	Plan       string    `json:"plan,omitempty"`
 	ExpiresAt  time.Time `json:"expiresAt,omitzero"`
+	// UnclearSince is when the unclear state began, on the login clock; zero in
+	// every other state.
+	UnclearSince time.Time `json:"unclearSince,omitzero"`
 }
 
 func (s Status) equal(o Status) bool {
-	sameExpiry := s.ExpiresAt.Equal(o.ExpiresAt)
+	sameTimes := s.ExpiresAt.Equal(o.ExpiresAt) && s.UnclearSince.Equal(o.UnclearSince)
 	s.ExpiresAt, o.ExpiresAt = time.Time{}, time.Time{}
-	return sameExpiry && s == o
+	s.UnclearSince, o.UnclearSince = time.Time{}, time.Time{}
+	return sameTimes && s == o
 }
 
 // The schedule and the limit of one program, from the spec.
@@ -57,6 +59,9 @@ const (
 	defaultCheckInterval        = 5 * time.Minute
 	defaultBlockedCheckInterval = 30 * time.Second
 	defaultProgramTimeout       = 30 * time.Second
+	defaultUnclearWindow        = 15 * time.Minute
+	defaultTestInterval         = 5 * time.Minute
+	defaultTestTimeout          = 3 * time.Minute
 )
 
 // Options tune the module; a zero field means the spec value.
@@ -68,6 +73,13 @@ type Options struct {
 	CheckInterval        time.Duration
 	BlockedCheckInterval time.Duration
 	ProgramTimeout       time.Duration
+	// UnclearWindow is how long the unclear state lasts before a failed test
+	// declares the logout, and TestInterval the time between periodic tests.
+	// Both are measured on the login clock.
+	UnclearWindow time.Duration
+	TestInterval  time.Duration
+	// TestTimeout is the real time one test request may run.
+	TestTimeout time.Duration
 	// ClockFile moves the login clock ahead by the duration written in it. A
 	// test seam.
 	ClockFile string
@@ -85,6 +97,15 @@ func (o Options) withDefaults() Options {
 	}
 	if o.ProgramTimeout == 0 {
 		o.ProgramTimeout = defaultProgramTimeout
+	}
+	if o.UnclearWindow == 0 {
+		o.UnclearWindow = defaultUnclearWindow
+	}
+	if o.TestInterval == 0 {
+		o.TestInterval = defaultTestInterval
+	}
+	if o.TestTimeout == 0 {
+		o.TestTimeout = defaultTestTimeout
 	}
 	return o
 }
@@ -104,6 +125,23 @@ const stateFileName = "claude-login.json"
 // saved is the state file. Later fields go beside the embedded Status.
 type saved struct {
 	Status
+	counters
+}
+
+// counters are the ones claudeauth.Snapshot documents.
+type counters struct {
+	Releases  uint64 `json:"releases"`
+	Successes uint64 `json:"successes"`
+	Blocks    uint64 `json:"blocks"`
+}
+
+// pass is one running check.
+type pass struct {
+	done chan struct{}
+	// forced means a caller of this pass asked for a test request.
+	forced bool
+	// run is the test request the pass started or joined, set before done closes.
+	run *testRun
 }
 
 // Login holds the login state. Its methods are safe for concurrent use.
@@ -119,16 +157,26 @@ type Login struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	checks sync.WaitGroup
-	// probing serialises the program runs and the state changes they cause, so
-	// an older reading never lands after a newer one.
+	// probing serialises the keychain and status reads and the state changes, so
+	// an older reading never lands after a newer one. A test request runs
+	// outside it, so checks go on and can find the keychain locked meanwhile.
 	probing sync.Mutex
-	// checked wakes Run to time the next check from the one that just ended.
+	// checked wakes Run to time the next check again.
 	checked chan struct{}
 
 	mu       sync.Mutex
 	status   Status
-	inflight chan struct{} // closed when the running check ends; nil when none runs
+	counts   counters
+	changed  chan struct{} // closed and replaced when the snapshot changes
+	inflight *pass         // nil when no check runs
 	last     time.Time     // end of the last check, on clock
+	test     *testRun      // nil when no test request runs
+	// lastTest is when the last test request began, on clock.
+	lastTest time.Time
+	// retry makes the next check test: a trigger got an unclear result.
+	retry bool
+	// locks counts the keychain checks that found it locked.
+	locks uint64
 	// stopped is set once a check ends not applicable: no program runs again
 	// until the next start.
 	stopped  bool
@@ -141,8 +189,10 @@ func New(d Deps) *Login {
 	l := &Login{
 		env: d.Env, lookPath: d.LookPath, path: filepath.Join(d.StateDir, stateFileName), log: d.Log,
 		opts: opts, clock: &Clock{file: opts.ClockFile}, checked: make(chan struct{}, 1),
-		status: Status{State: StateNotApplicable}, stopped: opts.Off,
+		status: Status{State: StateNotApplicable}, stopped: opts.Off, changed: make(chan struct{}),
 	}
+	// A restart sends nothing: the first periodic test is a whole interval away.
+	l.lastTest = l.clock.Now()
 	l.ctx, l.cancel = context.WithCancel(context.Background())
 	if !opts.Off {
 		l.load()
@@ -163,11 +213,11 @@ func (l *Login) load() {
 		l.log.Warn("reading the saved Claude login state failed", "err", err)
 		return
 	}
-	l.status = s.Status
+	l.status, l.counts = s.Status, s.counters
 }
 
-func (l *Login) save(s Status) {
-	data, err := json.Marshal(saved{Status: s})
+func (l *Login) save(s saved) {
+	data, err := json.Marshal(s)
 	if err == nil {
 		err = fsutil.WriteFilePrivateAtomic(l.path, data)
 	}
@@ -186,8 +236,29 @@ func (l *Login) Status() Status {
 	return l.status
 }
 
+// Snapshot is the state and the counters of what happened to it.
+func (l *Login) Snapshot() claudeauth.Snapshot {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.snapshot()
+}
+
+func (l *Login) snapshot() claudeauth.Snapshot {
+	return claudeauth.Snapshot{
+		State: l.status.State, Blocking: l.status.State.Blocking(),
+		Releases: l.counts.Releases, Successes: l.counts.Successes, Blocks: l.counts.Blocks,
+	}
+}
+
+// Changed is closed at the next change of the snapshot.
+func (l *Login) Changed() <-chan struct{} {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.changed
+}
+
 // OnChange registers fn to run after each state change; register before Run.
-// fn must not call Check or CheckKeychain: it runs inside the check.
+// fn must not call Check, CheckAgain or CheckKeychain: it runs inside them.
 func (l *Login) OnChange(fn func(prev, next Status)) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -215,12 +286,19 @@ func (l *Login) Run(ctx context.Context) {
 		if l.status.State.Blocking() {
 			interval = l.opts.BlockedCheckInterval
 		}
+		next := last.Add(interval)
+		// A periodic test is a check too, so wake for the earlier of the two.
+		if l.test == nil && periodic(l.status) {
+			if t := l.lastTest.Add(l.opts.TestInterval); t.Before(next) {
+				next = t
+			}
+		}
 		l.mu.Unlock()
 		if stopped {
 			<-ctx.Done()
 			return
 		}
-		due, drop := l.clock.After(last.Add(interval).Sub(l.clock.Now()))
+		due, drop := l.clock.After(next.Sub(l.clock.Now()))
 		select {
 		case <-ctx.Done():
 			drop()
@@ -234,64 +312,82 @@ func (l *Login) Run(ctx context.Context) {
 }
 
 // Check runs a check, or joins the one running, and returns the state after it.
-// It returns early, with the current state, when ctx ends.
+// It returns early, with the current state, when ctx ends. A test request the
+// check calls for is started, not waited for.
 func (l *Login) Check(ctx context.Context) Status {
-	l.mu.Lock()
-	done := l.inflight
-	if done == nil && !l.stopped && l.ctx.Err() == nil {
-		done = make(chan struct{})
-		l.inflight = done
-		l.checks.Add(1)
-		go l.check(done)
-	}
-	l.mu.Unlock()
-	if done != nil {
-		select {
-		case <-done:
-		case <-ctx.Done():
-		}
+	if p := l.join(false); p != nil {
+		_ = wait(ctx, p.done)
 	}
 	return l.Status()
 }
 
-func (l *Login) check(done chan struct{}) {
+// join starts a check, or joins the one running; nil when none may run. forced
+// asks the check to end with a test request.
+func (l *Login) join(forced bool) *pass {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	p := l.inflight
+	if p == nil {
+		if l.stopped || l.ctx.Err() != nil {
+			return nil
+		}
+		p = &pass{done: make(chan struct{})}
+		l.inflight = p
+		l.checks.Add(1)
+		go l.check(p)
+	}
+	p.forced = p.forced || forced
+	return p
+}
+
+func (l *Login) check(p *pass) {
 	defer l.checks.Done()
 	l.probing.Lock()
 	defer l.probing.Unlock()
-	l.probe()
+	prev := l.Status()
+	kc, ran := l.probe()
 	l.mu.Lock()
+	if ran {
+		p.run = l.testDue(prev, kc, p.forced)
+	}
 	l.inflight, l.last = nil, l.clock.Now()
 	l.mu.Unlock()
-	close(done)
+	close(p.done)
+	l.wake()
+}
+
+func (l *Login) wake() {
 	select {
 	case l.checked <- struct{}{}:
 	default:
 	}
 }
 
-// probe is one check: the PATH lookup, the keychain, then the status.
-func (l *Login) probe() {
+// probe is one check: the PATH lookup, the keychain, then the status. ran is
+// false when it learned nothing a test request could follow.
+func (l *Login) probe() (kc keychain, ran bool) {
 	if l.isStopped() {
-		return
+		return keychainUnknown, false
 	}
 	claude, err := l.lookPath("claude")
 	if err != nil {
-		l.apply(Status{State: StateNotApplicable, Known: l.Status().Known}, true)
-		return
+		l.apply(Status{State: StateNotApplicable, Known: l.Status().Known}, true, false)
+		return keychainUnknown, false
 	}
-	kc, err := l.readKeychain(l.ctx)
+	kc, err = l.readKeychain(l.ctx)
 	if err != nil && l.ctx.Err() == nil {
 		l.log.Warn("Claude login", "err", err)
 	}
 	st, err := l.readStatus(l.ctx, claude)
 	if l.ctx.Err() != nil {
-		return // a stopped server's killed programs say nothing about the login
+		return kc, false // a stopped server's killed programs say nothing about the login
 	}
 	if err != nil {
 		l.log.Warn("Claude login", "err", err)
 	}
 	next, applies := derive(l.Status(), kc, st)
-	l.apply(next, !applies)
+	l.apply(next, !applies, false)
+	return kc, true
 }
 
 // derive is the state after a check. A nil st is a failed status read, and
@@ -304,7 +400,10 @@ func derive(prev Status, kc keychain, st *authStatus) (next Status, applies bool
 		}
 		return withKeychain(next, kc), true
 	}
-	next = Status{State: prev.State, Known: true, LoggedIn: st.LoggedIn, AuthMethod: st.AuthMethod, Email: st.Email, Plan: st.SubscriptionType}
+	next = Status{
+		State: prev.State, UnclearSince: prev.UnclearSince, Known: true,
+		LoggedIn: st.LoggedIn, AuthMethod: st.AuthMethod, Email: st.Email, Plan: st.SubscriptionType,
+	}
 	if st.LoginExpiresAt != nil {
 		next.ExpiresAt = *st.LoginExpiresAt
 	}
@@ -318,18 +417,18 @@ func derive(prev Status, kc keychain, st *authStatus) (next Status, applies bool
 	return withKeychain(next, kc), true
 }
 
+// withKeychain applies a locked keychain. An unlocked one ends nothing by
+// itself: only a test request does.
 func withKeychain(s Status, kc keychain) Status {
-	switch {
-	case kc == keychainShut:
+	if kc == keychainShut {
 		s.State = StateLocked
-	case kc == keychainOpen && s.State == StateLocked:
-		s.State = StateLoggedIn
 	}
 	return s
 }
 
 // CheckKeychain runs the keychain check alone and updates the state with it.
-// err means the check learned nothing.
+// err means the check learned nothing. An unlock it finds leaves the state
+// locked until the next check tests the login.
 func (l *Login) CheckKeychain(ctx context.Context) (locked bool, err error) {
 	l.probing.Lock()
 	defer l.probing.Unlock()
@@ -340,11 +439,8 @@ func (l *Login) CheckKeychain(ctx context.Context) (locked bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	l.apply(withKeychain(l.Status(), kc), false)
-	select {
-	case l.checked <- struct{}{}:
-	default:
-	}
+	l.apply(withKeychain(l.Status(), kc), false, false)
+	l.wake()
 	return kc == keychainShut, nil
 }
 
@@ -354,18 +450,43 @@ func (l *Login) isStopped() bool {
 	return l.stopped
 }
 
-// apply stores next, and saves and reports it when it changed. The caller
-// holds probing.
-func (l *Login) apply(next Status, stop bool) {
+// apply stores next, counts what it means, and saves and reports a change.
+// succeeded says a successful test request led to next. The caller holds
+// probing.
+func (l *Login) apply(next Status, stop, succeeded bool) {
+	if next.State != StateUnclear {
+		next.UnclearSince = time.Time{}
+	}
 	l.mu.Lock()
-	prev, fns := l.status, l.onChange
+	prev, before, counted, fns := l.status, l.snapshot(), l.counts, l.onChange
 	l.status = next
 	l.stopped = l.stopped || stop
+	if succeeded {
+		l.counts.Successes++
+	}
+	if (prev.State.Blocking() && !next.State.Blocking()) || (succeeded && prev.State == StateUnclear) {
+		l.counts.Releases++
+	}
+	if next.State.Blocking() && next.State != prev.State {
+		l.counts.Blocks++
+	}
+	file := saved{Status: next, counters: l.counts}
+	dirty := !prev.equal(next) || counted != l.counts
+	l.mu.Unlock()
+	if !dirty {
+		return
+	}
+	l.save(file)
+	// Closed after the save, so what a waiter sees survives a restart.
+	l.mu.Lock()
+	if l.snapshot() != before {
+		close(l.changed)
+		l.changed = make(chan struct{})
+	}
 	l.mu.Unlock()
 	if prev.equal(next) {
 		return
 	}
-	l.save(next)
 	for _, fn := range fns {
 		fn(prev, next)
 	}

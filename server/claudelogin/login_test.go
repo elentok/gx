@@ -338,6 +338,13 @@ func TestClaudeLoginReportsChanges(t *testing.T) {
 	if locked, err := login.CheckKeychain(ctx); err != nil || locked {
 		t.Fatalf("unlocked keychain: %v, %v", locked, err)
 	}
+	// The unlock ends the locked state only through a test request.
+	if got := login.Status().State; got != claudelogin.StateLocked {
+		t.Fatalf("state after the unlock = %s", got)
+	}
+	if got, err := login.CheckAgain(ctx); err != nil || got != claudelogin.OutcomeOK {
+		t.Fatalf("check again: %q, %v", got, err)
+	}
 
 	want := []claudelogin.State{claudelogin.StateLoggedIn, claudelogin.StateLocked, claudelogin.StateLoggedIn}
 	if !slices.Equal(changes, want) {

@@ -37,13 +37,28 @@ type State struct {
 	KeychainExit int `json:"keychainExit"`
 	// StatusFails makes `auth status` print text that is not JSON.
 	StatusFails bool `json:"statusFails"`
+	// API is how the test request ends; empty means APIOK.
+	API string `json:"api"`
 }
+
+// The values of State.API. Every one but APIOK exits 1.
+const (
+	APIOK         = "ok"
+	APILoggedOut  = "logged-out"  // a login error with no status
+	APIRefresh401 = "refresh-401" // 401, while the status still says logged in
+	APIEdge403    = "edge-403"
+	APIUnreach    = "unreachable"
+	APISaveRefuse = "save-refused"
+	APIRateLimit  = "rate-limit"
+	APIHang       = "hang"
+)
 
 // Call is one run of either program.
 type Call struct {
 	Program string    `json:"program"` // "claude" or "security"
 	Args    []string  `json:"args"`
 	At      time.Time `json:"at"`
+	PID     int       `json:"pid"`
 }
 
 // Fake is a test's handle on one login state and its call log.
