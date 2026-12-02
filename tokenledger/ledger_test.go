@@ -362,3 +362,80 @@ func TestTokenLedgerReadSeesOtherWriter(t *testing.T) {
 		t.Fatalf("reader missed the other writer's row: %+v", got)
 	}
 }
+
+func TestRepriceChangesOnlyCoveredClaudeBuckets(t *testing.T) {
+	dir := t.TempDir()
+	l := openAt(t, dir, "2026-05-10")
+	rebuilt := key("2026-05-01", "gx", GroupQueue, "claude")
+	uncovered := key("2026-05-02", "gx", GroupQueue, "claude")
+	codex := key("2026-05-03", "gx", GroupQueue, "codex")
+	noTranscript := key("2026-05-04", "gx", GroupQueue, "claude")
+	live := key("2026-05-10", "gx", GroupQueue, "claude")
+	if _, _, err := l.ApplyRebuilt([]Row{
+		{Key: rebuilt, Tokens: 100, Dollars: 8},
+		{Key: uncovered, Tokens: 100, Dollars: 8},
+		{Key: codex, Tokens: 100, Dollars: 8},
+		{Key: noTranscript, Tokens: 100, Dollars: 8},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Add(Delta{Key: live, Tokens: 50, Dollars: 8}); err != nil {
+		t.Fatal(err)
+	}
+
+	// The transcripts hold more tokens than the covered buckets, so each takes
+	// its share of the dollars.
+	rows := []Row{
+		{Key: rebuilt, Tokens: 200, Dollars: 4},
+		{Key: uncovered, Tokens: 99, Dollars: 4},
+		{Key: codex, Tokens: 100, Dollars: 4},
+		{Key: live, Tokens: 50, Dollars: 3},
+		{Key: key("2026-05-05", "gx", GroupQueue, "claude"), Tokens: 10, Dollars: 1},
+	}
+	want := map[Key]Row{
+		rebuilt:      {Key: rebuilt, Tokens: 100, Dollars: 2, Rebuilt: true},
+		uncovered:    {Key: uncovered, Tokens: 100, Dollars: 8, Rebuilt: true},
+		codex:        {Key: codex, Tokens: 100, Dollars: 8, Rebuilt: true},
+		noTranscript: {Key: noTranscript, Tokens: 100, Dollars: 8, Rebuilt: true},
+		live:         {Key: live, Tokens: 50, Dollars: 3},
+	}
+
+	path := filepath.Join(dir, FileName)
+	before, _ := os.ReadFile(path)
+	buckets, delta, err := l.PlanReprice(rows)
+	if err != nil || buckets != 2 || delta != -11 {
+		t.Fatalf("PlanReprice = %d, %v, %v, want 2, -11", buckets, delta, err)
+	}
+	if after, _ := os.ReadFile(path); string(before) != string(after) {
+		t.Fatal("PlanReprice wrote")
+	}
+
+	changed, err := l.Reprice(rows)
+	if err != nil || changed != 2 {
+		t.Fatalf("Reprice = %d, %v, want 2", changed, err)
+	}
+	got, _, _, err := l.Range("2026-05-01", "2026-05-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("rows = %+v", got)
+	}
+	for _, r := range got {
+		if r != want[r.Key] {
+			t.Errorf("row = %+v, want %+v", r, want[r.Key])
+		}
+	}
+
+	before, _ = os.ReadFile(path)
+	fi1, _ := os.Stat(path)
+	changed, err = l.Reprice(rows)
+	if err != nil || changed != 0 {
+		t.Fatalf("second Reprice = %d, %v, want 0", changed, err)
+	}
+	after, _ := os.ReadFile(path)
+	fi2, _ := os.Stat(path)
+	if string(before) != string(after) || !fi1.ModTime().Equal(fi2.ModTime()) {
+		t.Fatal("second Reprice rewrote the file")
+	}
+}

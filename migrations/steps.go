@@ -143,6 +143,9 @@ func init() {
 	// recompute-epic-totals: lowers the epic and map sums of those totals. Never
 	// rename this step.
 	Default.Register(Step{Name: "recompute-epic-totals", Run: recomputeEpicTotals})
+	// reprice-claude-costs: reprices saved Claude costs and the daily spend
+	// history at the per-model-version prices. Never rename this step.
+	Default.Register(Step{Name: "reprice-claude-costs", Run: repriceClaudeCosts})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

@@ -23,7 +23,8 @@ const ledgerStepName = "token-ledger-backfill"
 // start-up run over all projects, or one `gx tickets migrate` invocation. A nil
 // *Pass is a pass of one project run.
 type Pass struct {
-	noProjectDone atomic.Bool
+	noProjectDone     atomic.Bool
+	noProjectRepriced atomic.Bool
 
 	scanOnce sync.Once
 	claude   []metrics.SessionDay
@@ -53,6 +54,15 @@ func (p *Pass) claimNoProject() bool {
 	return p.noProjectDone.CompareAndSwap(false, true)
 }
 
+// claimNoProjectReprice is claimNoProject for the reprice step, which can run
+// in the same pass as the rebuild.
+func (p *Pass) claimNoProjectReprice() bool {
+	if p == nil {
+		return true
+	}
+	return p.noProjectRepriced.CompareAndSwap(false, true)
+}
+
 // scan reads every transcript once per pass, so a pass over many projects does
 // not rescan them for each one.
 func (p *Pass) scan(home string) ([]metrics.SessionDay, []codexsession.DayUsage, error) {
@@ -70,10 +80,10 @@ func (p *Pass) scan(home string) ([]metrics.SessionDay, []codexsession.DayUsage,
 	return p.claude, p.codex, p.scanErr
 }
 
-// rebuildLedger rebuilds the project's daily tokens and dollars from the old
-// transcripts (see tokenledger.ApplyRebuilt). A root that is not a store
-// project, or a project with no transcripts, has nothing to rebuild.
-func rebuildLedger(e Env) ([]tickets.MigrationChange, error) {
+// projectLedgerRows reads the project's transcripts as daily ledger rows. A
+// root that is not a store project has none. claim is the step's own
+// once-per-pass claim on the transcripts that belong to no project.
+func projectLedgerRows(e Env, claim func() bool) ([]tokenledger.Row, error) {
 	root := e.LookupRoot
 	if root == "" {
 		root = e.Root
@@ -93,9 +103,16 @@ func rebuildLedger(e Env) ([]tickets.MigrationChange, error) {
 	if err != nil {
 		return nil, err
 	}
-	rows := ledgerRows(attr, tickets.ProjectName(root), e.Pass.claimNoProject(), claude, codex)
-	if len(rows) == 0 {
-		return nil, nil
+	return ledgerRows(attr, tickets.ProjectName(root), claim(), claude, codex), nil
+}
+
+// rebuildLedger rebuilds the project's daily tokens and dollars from the old
+// transcripts (see tokenledger.ApplyRebuilt). A project with no transcripts has
+// nothing to rebuild.
+func rebuildLedger(e Env) ([]tickets.MigrationChange, error) {
+	rows, err := projectLedgerRows(e, e.Pass.claimNoProject)
+	if err != nil || len(rows) == 0 {
+		return nil, err
 	}
 
 	ledger, err := tokenledger.Open(e.StateDir)
@@ -120,7 +137,37 @@ func rebuildLedger(e Env) ([]tickets.MigrationChange, error) {
 		}
 	}
 	note := fmt.Sprintf("%d days %s, %d days skipped (live rows exist), %d tokens, $%.2f", days, verb, skipped, tokens, dollars)
-	return []tickets.MigrationChange{{Path: filepath.Join(e.StateDir, tokenledger.FileName), Notes: []string{note}}}, nil
+	return ledgerChange(e, note), nil
+}
+
+// repriceLedger reprices the Claude buckets of the project's daily history.
+func repriceLedger(e Env) ([]tickets.MigrationChange, error) {
+	rows, err := projectLedgerRows(e, e.Pass.claimNoProjectReprice)
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	ledger, err := tokenledger.Open(e.StateDir)
+	if err != nil {
+		return nil, err
+	}
+	// Planned first: Reprice takes the lock, which creates the state dir.
+	buckets, delta, err := ledger.PlanReprice(rows)
+	if err != nil || buckets == 0 {
+		return nil, err
+	}
+
+	verb := "would be repriced"
+	if !e.DryRun {
+		verb = "repriced"
+		if buckets, err = ledger.Reprice(rows); err != nil || buckets == 0 {
+			return nil, err
+		}
+	}
+	return ledgerChange(e, fmt.Sprintf("%d buckets %s, $%+.2f", buckets, verb, delta)), nil
+}
+
+func ledgerChange(e Env, note string) []tickets.MigrationChange {
+	return []tickets.MigrationChange{{Path: filepath.Join(e.StateDir, tokenledger.FileName), Notes: []string{note}}}
 }
 
 // ledgerRows sums the per-day deltas of the project's sessions into ledger

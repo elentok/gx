@@ -99,6 +99,13 @@ func TestRepriceTotals(t *testing.T) {
 			records:    []conversations.Record{chat("c", "claude", "proj:e/01", 20, 3)},
 			wantTicket: 9, wantEpic: 9, wantRecords: map[string]float64{"c": 3},
 		},
+		// The grilling backfill saves such records so that they add to no sum.
+		"conversation without tokens stays unpriced": {
+			epic: stamp(100, 2.5), tickets: []string{ticket(100, 2.5, "s")},
+			records:    []conversations.Record{chat("c", "claude", "proj:e/01", 0, 0)},
+			wantTicket: 1, wantEpic: 1, wantChanges: 2,
+			wantRecords: map[string]float64{"c": 0},
+		},
 		"unreadable conversation keeps the ticket": {
 			epic: stamp(110, 9), tickets: []string{ticket(110, 9, "s")},
 			records:    []conversations.Record{chat("gone", "claude", "proj:e/01", 10, 3)},

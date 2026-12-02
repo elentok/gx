@@ -7,6 +7,7 @@ package tokenledger
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/fsutil"
+	"github.com/elentok/gx/harness"
 )
 
 const (
@@ -24,6 +26,9 @@ const (
 
 	// DayLayout is the local-day format used for every day field.
 	DayLayout = "2006-01-02"
+
+	// dollarsEpsilon absorbs float noise, so a repeated reprice changes nothing.
+	dollarsEpsilon = 0.000001
 )
 
 // Agent groups (glossary).
@@ -375,6 +380,54 @@ func (l *Ledger) PlanRebuilt(rows []Row) (days, skippedDays int, tokens int64, d
 		dollars += r.Dollars
 	}
 	return len(seen), skippedDays, tokens, dollars, nil
+}
+
+// repriced returns the buckets Reprice would change, with their new dollars,
+// and the sum of the differences. A bucket takes its share, by tokens, of its
+// row's dollars. A row with fewer tokens than the bucket has lost transcripts,
+// so it cannot price it. Codex has no dollars to reprice. The caller holds the
+// ledger state fresh.
+func (l *Ledger) repriced(rows []Row) (changed []Row, delta float64) {
+	for _, row := range rows {
+		b, ok := l.buckets[row.Key]
+		if row.Harness != string(harness.Claude) || !ok || b.Tokens <= 0 || row.Tokens < b.Tokens {
+			continue
+		}
+		dollars := row.Dollars * float64(b.Tokens) / float64(row.Tokens)
+		if math.Abs(dollars-b.Dollars) <= dollarsEpsilon {
+			continue
+		}
+		delta += dollars - b.Dollars
+		b.Dollars = dollars
+		changed = append(changed, b)
+	}
+	return changed, delta
+}
+
+// PlanReprice reports what Reprice would change without writing.
+func (l *Ledger) PlanReprice(rows []Row) (buckets int, delta float64, err error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := l.refresh(); err != nil {
+		return 0, 0, err
+	}
+	changed, delta := l.repriced(rows)
+	return len(changed), delta, nil
+}
+
+// Reprice sets the dollars of the Claude buckets that rows cover, live and
+// rebuilt alike. rows are the transcripts' totals per bucket at today's prices.
+// Tokens never change. It returns the buckets changed.
+func (l *Ledger) Reprice(rows []Row) (changed int, err error) {
+	err = l.mutate(func() bool {
+		next, _ := l.repriced(rows)
+		for _, r := range next {
+			l.buckets[r.Key] = r
+		}
+		changed = len(next)
+		return changed > 0
+	})
+	return changed, err
 }
 
 // ApplyRebuilt writes rebuilt rows. It skips the days PlanRebuilt reports as

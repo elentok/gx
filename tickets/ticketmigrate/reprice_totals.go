@@ -48,13 +48,20 @@ func RepriceTotals(in RecomputeInput) ([]tickets.MigrationChange, error) {
 	return append(changes, got...), err
 }
 
+// priced reports whether r's cost comes from its transcript. A record that
+// counts no tokens, such as one from the grilling backfill, must keep adding
+// nothing to the sums.
+func priced(r conversations.Record) bool {
+	return r.Harness == string(harness.Claude) && r.Totals.TotalTokens > 0
+}
+
 // repriceConversations also reprices records in memory, so a dry run sums the
 // tickets as the real run would. deltas is the cost change by ticket address.
 func repriceConversations(in RecomputeInput, records []conversations.Record) (changes []tickets.MigrationChange, deltas map[string]float64, err error) {
 	deltas = map[string]float64{}
 	for _, r := range records {
 		own := r.Ticket == "" || strings.HasPrefix(r.Ticket, in.Project+":")
-		if r.Harness != string(harness.Claude) || r.Totals == nil || !own {
+		if r.Totals == nil || !priced(r) || !own {
 			continue
 		}
 		cost, ok, err := coveringCost(in, []string{r.ID}, int64(r.Totals.TotalTokens))
@@ -119,14 +126,14 @@ func ticketCost(in RecomputeInput, records []conversations.Record, claims addres
 	if !complete || (len(ids) == 0 && chats == 0) {
 		return 0, false, nil
 	}
-	// A Claude record counts at its transcript's cost, so one that is missing or
-	// short keeps the ticket. Other harnesses count as stored.
+	// A priced record counts at its transcript's cost, so one that is missing or
+	// short keeps the ticket. The others count as stored.
 	for _, r := range records {
 		if !slices.Contains(addrs, r.Ticket) {
 			continue
 		}
 		got := r.Totals.Cost
-		if r.Harness == string(harness.Claude) {
+		if priced(r) {
 			got, ok, err = coveringCost(in, []string{r.ID}, int64(r.Totals.TotalTokens))
 			if err != nil {
 				return 0, false, fmt.Errorf("totals of conversation %s: %w", r.ID, err)

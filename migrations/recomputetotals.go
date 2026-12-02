@@ -34,21 +34,46 @@ func recomputeEpicTotals(e Env) ([]tickets.MigrationChange, error) {
 // recomputeSessionTotals runs ticketmigrate.RecomputeSessionTotals for the
 // project at e.Root.
 func recomputeSessionTotals(e Env) ([]tickets.MigrationChange, error) {
-	home, err := e.Dirs.Home()
+	in, err := recomputeInput(e)
 	if err != nil {
 		return nil, err
+	}
+	return ticketmigrate.RecomputeSessionTotals(in)
+}
+
+// repriceClaudeCosts reprices the project's saved costs, then its share of the
+// daily spend history. The run holds the project migration lock, so the ledger
+// lock comes second.
+func repriceClaudeCosts(e Env) ([]tickets.MigrationChange, error) {
+	in, err := recomputeInput(e)
+	if err != nil {
+		return nil, err
+	}
+	changes, err := ticketmigrate.RepriceTotals(in)
+	if err != nil {
+		return changes, err
+	}
+	ledger, err := repriceLedger(e)
+	return append(changes, ledger...), err
+}
+
+// recomputeInput is what both repairs of saved session totals read.
+func recomputeInput(e Env) (ticketmigrate.RecomputeInput, error) {
+	home, err := e.Dirs.Home()
+	if err != nil {
+		return ticketmigrate.RecomputeInput{}, err
 	}
 	convos, err := conversationDir(e)
 	if err != nil {
-		return nil, err
+		return ticketmigrate.RecomputeInput{}, err
 	}
 	find := e.Pass.transcripts(home).Find
-	return ticketmigrate.RecomputeSessionTotals(ticketmigrate.RecomputeInput{
+	return ticketmigrate.RecomputeInput{
 		Root:             e.Root,
 		Project:          tickets.ProjectName(e.LookupRoot),
 		ConversationDir:  convos,
 		DryRun:           e.DryRun,
 		Totals:           func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(find, ids) },
 		ConflictSessions: conflictSessionsUnder(e.LookupRoot),
-	})
+	}, nil
 }
