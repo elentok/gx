@@ -135,6 +135,9 @@ type Deps struct {
 	Options  Options
 	// Changed runs when Block changes; nil means nobody is told.
 	Changed func()
+	// TicketsWaiting reports whether a Claude ticket waits for the login; nil
+	// means none does.
+	TicketsWaiting func() bool
 }
 
 const stateFileName = "claude-login.json"
@@ -183,7 +186,9 @@ type Login struct {
 	// checked wakes Run to time the next check again.
 	checked chan struct{}
 
-	changedBlock func()
+	changedBlock   func()
+	ticketsWaiting func() bool
+	signIn         signIns
 	// published is the last encoded Block, guarded by probing.
 	published []byte
 
@@ -217,7 +222,7 @@ func New(d Deps) *Login {
 		env: d.Env, lookPath: d.LookPath, path: filepath.Join(d.StateDir, stateFileName), log: d.Log,
 		opts: opts, clock: &Clock{file: opts.ClockFile}, checked: make(chan struct{}, 1),
 		status: Status{State: StateNotApplicable}, stopped: opts.Off, changed: make(chan struct{}),
-		changedBlock: d.Changed,
+		changedBlock: d.Changed, ticketsWaiting: d.TicketsWaiting,
 	}
 	// A restart sends nothing: the first periodic test is a whole interval away.
 	l.lastTest = l.clock.Now()

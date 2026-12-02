@@ -13,6 +13,8 @@ func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log 
 	login := claudelogin.New(claudelogin.Deps{
 		Env: cfg.Env, LookPath: cfg.LookPath, StateDir: cfg.StateDir, Log: log, Options: cfg.ClaudeLogin,
 		Changed: func() { events.Publish(loginwire.EventClaudeLoginChanged, "") },
+		// No route runs a sign-in yet, so nothing needs the real answer.
+		TicketsWaiting: func() bool { return false },
 	})
 	// The claim pass lifts or sets the hold and publishes the verdicts.
 	login.OnChange(func(_, _ claudelogin.Status) { guards.Kick() })

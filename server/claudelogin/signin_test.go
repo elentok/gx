@@ -1,8 +1,3 @@
-//go:build signinwip
-
-// Written before the sign-in module and not built until it exists: remove the
-// tag together with adding it.
-
 package claudelogin_test
 
 import (
