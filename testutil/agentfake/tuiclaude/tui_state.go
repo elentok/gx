@@ -94,6 +94,15 @@ func (t *tui) handleControl(c Control) error {
 		// command runs, and a slow one must not look like a missed prompt.
 		go t.runStatusLine()
 		return nil
+	case ActionTurn:
+		address, cfg, ok, err := loginTicket(t)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return errors.New("agentfake: no login-turns ticket to end a turn of")
+		}
+		return loginTurn(t, cfg, address)
 	case ActionShell:
 		return t.setStatus(StatusShell, "")
 	case ActionBlock:

@@ -93,6 +93,17 @@ func (t *tui) submit() error {
 			return t.setStatus(StatusBusy, "")
 		}
 		kind, address, cfg := t.classify(text)
+		// Before the TurnError check: this turn also fails on its ticket's
+		// agent-fail.
+		if kind == promptPlain && !isCompact(text) {
+			ticket, cfg, ok, err := loginTicket(t)
+			if err != nil {
+				return err
+			}
+			if ok {
+				return continueLoginTurns(t, text, ticket, cfg)
+			}
+		}
 		// A skill prompt starts a turn, a built-in command does not. A queue
 		// agent's turn does not read the login state.
 		if kind != promptWorker && (!strings.HasPrefix(text, "/") || strings.HasPrefix(text, "/gx-")) {
@@ -115,7 +126,7 @@ func (t *tui) submit() error {
 			if t.opts.classifierOutage > 0 {
 				t.outageWork = &PendingWork{Cfg: cfg, Address: address}
 			}
-			if cfg.Transcript {
+			if cfg.Transcript || cfg.Behaviour[address] == BehaviourLoginTurns {
 				path, err := t.transcriptPath()
 				if err != nil {
 					return err
@@ -125,6 +136,8 @@ func (t *tui) submit() error {
 				}
 			}
 			switch cfg.Behaviour[address] {
+			case BehaviourLoginTurns:
+				return launchLoginTurns(t, address)
 			case BehaviourPermission:
 				t.dialog = BashPermissionDialog(PermissionCommand)
 				return t.setStatus(StatusWaiting, "permission prompt")
@@ -232,6 +245,14 @@ func (t *tui) modelErrorTurn(text string) error {
 // apiErrorTurn answers text with the assistant line claude writes for a failed
 // API call (model <synthetic>), then goes idle again.
 func (t *tui) apiErrorTurn(text string, failure claudefake.APIError) error {
+	if err := startUserTurn(t, text); err != nil {
+		return err
+	}
+	return endWithAPIError(t, failure)
+}
+
+// startUserTurn writes text's user record and goes busy.
+func startUserTurn(t *tui, text string) error {
 	path, err := t.transcriptPath()
 	if err != nil {
 		return err
@@ -239,7 +260,13 @@ func (t *tui) apiErrorTurn(text string, failure claudefake.APIError) error {
 	if err := AppendMessage(path, "user", text); err != nil {
 		return err
 	}
-	if err := t.setStatus(StatusBusy, ""); err != nil {
+	return t.setStatus(StatusBusy, "")
+}
+
+// endWithAPIError ends the running turn on failure's assistant line.
+func endWithAPIError(t *tui, failure claudefake.APIError) error {
+	path, err := t.transcriptPath()
+	if err != nil {
 		return err
 	}
 	extra := map[string]any{"isApiErrorMessage": true, "error": failure.Name, "apiErrorStatus": nil}

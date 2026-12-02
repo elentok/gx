@@ -7,6 +7,7 @@ import (
 
 	"github.com/elentok/gx/server/servertest"
 	wire "github.com/elentok/gx/server/wire/claudelogin"
+	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/testutil/gxfixture/output"
 	"github.com/elentok/gx/tickets"
@@ -72,8 +73,10 @@ func ClaudeLoginScenario(shape string) (Scenario, bool) {
 		// A Queue agent's control file would break the session seeding.
 		QueueAfterSessions: true,
 		Hold:               true,
-		Codex:              true,
-		Chat:               true,
+		// So a flow can fail this agent's turn and have it carry on.
+		Behaviour: map[string]string{project + ":login-epic/01": agentfake.BehaviourLoginTurns},
+		Codex:     true,
+		Chat:      true,
 		Sessions: []sessionSpec{
 			{Project: project, Name: "login-chat", Prompt: "hello", Read: true},
 			{Project: project, Name: "codex-chat", Harness: "codex", Prompt: "hello", Read: true},

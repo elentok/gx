@@ -266,6 +266,9 @@ func WorkTicket(cfg WorkerConfig, address string) error {
 		return nil
 	case BehaviourUncheckedFinish, BehaviourUncheckedForever:
 		return uncheckedTurn(cfg, address)
+	case BehaviourLoginTurns:
+		// The launch turn already committed.
+		return reportFinished(cfg, address, true)
 	case BehaviourAsk:
 		return askQuestion(cfg, address, askBody)
 	case BehaviourAskOptions, BehaviourAskPermission:

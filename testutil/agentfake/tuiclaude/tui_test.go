@@ -71,29 +71,7 @@ func startTUIFake(t *testing.T, args []string, env ...string) *tuiFake {
 // first launch's files.
 func startTUIFakeIn(t *testing.T, home string, args []string, env ...string) *tuiFake {
 	t.Helper()
-	f := &tuiFake{t: t, home: home, screen: &SyncBuffer{}, done: make(chan struct{})}
-	f.cmd = exec.Command(os.Args[0], args...)
-	f.cmd.Dir = t.TempDir()
-	f.cmd.Env = append(os.Environ(), append(env, TUIEnv+"=1", "HOME="+f.home)...)
-	f.cmd.Stdout = f.screen
-	f.cmd.Stderr = f.screen
-	stdin, err := f.cmd.StdinPipe()
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.stdin = stdin
-	if err := f.cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	go func() {
-		_ = f.cmd.Wait()
-		close(f.done)
-	}()
-	t.Cleanup(func() {
-		_ = f.cmd.Process.Kill()
-		<-f.done
-	})
-	return f
+	return startTUIFakeAt(t, home, t.TempDir(), args, env...)
 }
 
 func (f *tuiFake) control(c Control) {
