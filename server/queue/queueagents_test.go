@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 )
 
@@ -84,6 +85,41 @@ func TestQueueAgentRows_BlockedAgentKeepsItsRow(t *testing.T) {
 	})
 	if f := rigs.QueueRows(t, h)[0].Failure; f == nil || f.Kind != wire.FailureKindBlocked {
 		t.Errorf("failure = %+v, want a blocked failure", f)
+	}
+}
+
+// The block report can run before the loop marks its hold, so the row asks the
+// runner itself.
+func TestQueueAgentRows_LimitedBlockedAgentShowsRateLimitedBeforeTheHold(t *testing.T) {
+	t.Parallel()
+	gate, release := servertest.GateDwell()
+	defer release()
+	dwelling := make(chan struct{}, 1)
+	signal := func(c *server.Config) {
+		sleep := c.Sleep
+		c.Sleep = func(d time.Duration) {
+			if d == 15*time.Second {
+				select {
+				case dwelling <- struct{}{}:
+				default:
+				}
+			}
+			sleep(d)
+		}
+	}
+	h, fake := rigs.StartQueueRows(t, "pty", gate, signal)
+	fake.SetState(rigs.ResumeLabel, agentrunner.StateBlocked, "dialog open")
+	select {
+	case <-dwelling:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the loop never entered the blocked dwell")
+	}
+	// Set only now: a limit the loop sees first becomes a hold.
+	fake.SetRateLimit(rigs.ResumeLabel, time.Now().Add(time.Hour))
+
+	rows := rigs.QueueRows(t, h)
+	if len(rows) != 1 || rows[0].Status.State != wire.SessionRateLimited || rows[0].Status.Message != "" || rows[0].Failure != nil {
+		t.Errorf("Queue rows = %+v, want one rate-limited row with no message or failure", rows)
 	}
 }
 

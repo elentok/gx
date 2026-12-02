@@ -44,13 +44,14 @@ func QueueRows(t *testing.T, h *servertest.Harness) []wire.SessionInfo {
 
 // StartQueueRows queues QueueRowTicket on a fake runner called runner and waits
 // for it to launch.
-func StartQueueRows(t *testing.T, runner string) (*servertest.Harness, NamedFake) {
+func StartQueueRows(t *testing.T, runner string, opts ...func(*server.Config)) (*servertest.Harness, NamedFake) {
 	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
 	fake := NewNamedFake(runnerfake.NewRunner(), runner)
-	h := servertest.StartWithStore(t, store, servertest.WithRunnerFor(fake, func(string, string) agentrunner.Runner { return fake }))
+	opts = append([]func(*server.Config){servertest.WithRunnerFor(fake, func(string, string) agentrunner.Runner { return fake })}, opts...)
+	h := servertest.StartWithStore(t, store, opts...)
 	t.Cleanup(func() { fake.Finish(ResumeLabel) })
 	if res, err := h.Client.Queue.Add(context.Background(), QueueRowTicket, "claude"); err != nil || res.Refused {
 		t.Fatalf("add: %+v, %v", res, err)

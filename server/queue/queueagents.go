@@ -65,6 +65,13 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 		return wire.SessionInfo{}, false
 	}
 	label := runs.IterationLabel(t.Address)
+	held := t.RateLimited
+	// The block report can run before the loop marks its hold, so ask the
+	// runner too. An error means not limited.
+	if !held && st.State == agentrunner.StateBlocked {
+		_, limited, err := runner.RateLimit(t.Session)
+		held = err == nil && limited
+	}
 	info := wire.SessionInfo{
 		ID:              AgentID(t.Address),
 		Name:            label,
@@ -75,7 +82,7 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 		Queue:           true,
 		Holder:          filepath.Join(nativerunner.AgentsRoot(q.stateDir, addr.Project), label),
 		WaitingLabel:    q.host.CheckWaitingLabel(t.Address),
-		Status:          wire.SessionStatus{State: queueAgentState(st.State, t.RateLimited)},
+		Status:          wire.SessionStatus{State: queueAgentState(st.State, held)},
 		StatusChangedAt: t.StartedAt,
 		RunStartedAt:    t.StartedAt,
 		Model:           t.Model,
@@ -84,13 +91,11 @@ func (q *Queue) queueAgentRow(t runs.TrackedRun) (wire.SessionInfo, bool) {
 	if q.diffDirs != nil {
 		info.ShowDiffDir = q.diffDirs.Qualifies(addr.Project, t.Cwd)
 	}
-	if st.State == agentrunner.StateBlocked {
+	// A rate limit wins over the block: no message, kind or failure.
+	if info.Status.State == wire.SessionBlocked {
 		info.Status.Message = st.BlockedReason
-		// A rate-limit hold wins over the block, and so does its lack of a kind.
-		if info.Status.State == wire.SessionBlocked {
-			info.Status.Kind = st.BlockedKind
-			info.Failure = BlockedFailure(info.Status)
-		}
+		info.Status.Kind = st.BlockedKind
+		info.Failure = BlockedFailure(info.Status)
 	}
 	if tokens := q.host.ContextTokens(t.Agent, t.Cwd, t.Session.SessionID, info.Status.State); tokens > 0 {
 		info.ContextTokens, info.ContextLevel = &tokens, agent.LevelForTokens(tokens)
