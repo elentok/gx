@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -39,6 +40,10 @@ type LaunchParams struct {
 	// a stuck agent surfaces as a distinct error instead of blocking forever.
 	// Zero means wait indefinitely.
 	FinishTimeoutMs int
+
+	// OnLoginHold hears the Login hold of HoldClaudeLogin: the hold when it
+	// starts or changes, nil when it ends. Nil hears nothing.
+	OnLoginHold func(hold *claudeauth.LoginHold)
 
 	// SessionCwd is the cwd Pane's agent was launched in.
 	SessionCwd string

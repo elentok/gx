@@ -328,6 +328,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		ScratchDir: o.ScratchDir, EpicName: o.Epic, Ticket: o.Ticket.Identifier, TicketPath: o.Ticket.Path,
 		TicketData: o.Ticket, SmartZone: o.smartZone(), ContextCap: cmp.Or(o.ContextCap, new(supervise.ContextCapState)), Model: o.Model,
 		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket, LaunchedAt: o.LaunchedAt,
+		OnLoginHold: o.OnLoginHold,
 	}
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer in.Close()
@@ -430,7 +431,11 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		if !confirmed {
 			continue
 		}
-		supervise.ReportLoginError(d, p, lastSessionID)
+		if held, err := supervise.HoldClaudeLogin(d, p, lastSessionID, waitStates); err != nil {
+			return err
+		} else if held {
+			continue
+		}
 		sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 		held, err := ccap.Deliver(d, p, sessionID)
 		if err != nil {
@@ -520,12 +525,12 @@ func (e *RelaunchRequest) Unwrap() error { return e.Err }
 // again tells the caller to wait for the agent to settle once more: after the
 // nudge, or because the agent went back to work during the delay.
 func nudgeIfStalled(d deps.Deps, in *supervise.PersonInput, o OneIteration, w IterationWorktree, s agentrunner.Session, until []agentrunner.State, p supervise.LaunchParams, sessionID string) (nudged, again bool, err error) {
-	if reported, err := agentReported(o.Ticket.Path); err != nil || reported {
+	if reported, err := supervise.AgentReported(o.Ticket.Path); err != nil || reported {
 		return false, false, err
 	}
 	in.Sleep(d, o.StallNudgeDelay)
 	// The agent may have asked or finished during the delay.
-	if reported, err := agentReported(o.Ticket.Path); err != nil || reported {
+	if reported, err := supervise.AgentReported(o.Ticket.Path); err != nil || reported {
 		return false, false, err
 	}
 	if _, err := d.Runner.Wait(s, until, supervise.FinishConfirmMs*time.Millisecond); err != nil {
@@ -645,20 +650,6 @@ func askedInRun(run []runlog.Event) time.Time {
 		}
 	}
 	return at
-}
-
-// agentReported reports whether the ticket carries an agent report: a question
-// (paused (answer)), a finished report or a block report.
-func agentReported(ticketPath string) (bool, error) {
-	t, err := schema.ParseTicket(ticketPath)
-	if err != nil {
-		return false, fmt.Errorf("reading ticket for stall check: %w", err)
-	}
-	switch t.IterationStatus {
-	case schema.IterationStatusFinished, schema.IterationStatusAsking, schema.IterationStatusBlocked:
-		return true, nil
-	}
-	return false, nil
 }
 
 // mergeBuilt merges a built iteration that was waiting on the merge queue.

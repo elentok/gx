@@ -19,10 +19,13 @@ type countingLogin struct {
 	reports int
 }
 
+// Never fresh, so no Login hold starts.
 func (c *countingLogin) ReportAgentError(claudeauth.AgentError) bool {
 	c.reports++
-	return true
+	return false
 }
+
+func (c *countingLogin) Snapshot() claudeauth.Snapshot { return claudeauth.Snapshot{} }
 
 type deadWaitRunner struct {
 	*runnerfake.Runner

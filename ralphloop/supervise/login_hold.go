@@ -1,0 +1,133 @@
+package supervise
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/deps"
+	"github.com/elentok/gx/ralphloop/runlog"
+	"github.com/elentok/gx/tickets/schema"
+)
+
+// AgentReported reports whether the ticket carries an agent report: a question
+// (paused (answer)), a finished report or a block report.
+func AgentReported(ticketPath string) (bool, error) {
+	t, err := schema.ParseTicket(ticketPath)
+	if err != nil {
+		return false, fmt.Errorf("reading ticket for an agent report: %w", err)
+	}
+	switch t.IterationStatus {
+	case schema.IterationStatusFinished, schema.IterationStatusAsking, schema.IterationStatusBlocked:
+		return true, nil
+	}
+	return false, nil
+}
+
+// loginTurn is the login error that ended the latest turn, as one report of it saw it.
+type loginTurn struct {
+	err claudeauth.AgentError
+	// releases is read before the report, so a release the report itself brings
+	// about is not missed.
+	releases uint64
+}
+
+// reportFreshLoginError reports the turn's login error. fresh is false for a
+// turn without one and for an error line the login has already heard.
+func reportFreshLoginError(d deps.Deps, p LaunchParams, sessionID string) (turn loginTurn, fresh bool) {
+	if d.ClaudeLogin == nil {
+		return loginTurn{}, false
+	}
+	e, ok := TurnLoginError(d, p, sessionID)
+	if !ok {
+		return loginTurn{}, false
+	}
+	releases := d.ClaudeLogin.Snapshot().Releases
+	return loginTurn{err: e, releases: releases}, d.ClaudeLogin.ReportAgentError(e)
+}
+
+// HoldClaudeLogin keeps an agent whose turn ended on a new login error in
+// place until the login works, then sends it "continue". It holds again for
+// each new error line and has no time limit. held is false when there was
+// nothing to hold for, and the caller's finish checks then run.
+func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State) (held bool, err error) {
+	turn, fresh := reportFreshLoginError(d, p, sessionID)
+	if !fresh {
+		return false, nil
+	}
+	// A report sent before the error still counts: the finish checks run.
+	if p.TicketPath != "" {
+		if reported, err := AgentReported(p.TicketPath); err != nil || reported {
+			return false, err
+		}
+	}
+	since := d.Now()
+	for fresh {
+		hold := &claudeauth.LoginHold{Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: since}
+		if p.OnLoginHold != nil {
+			p.OnLoginHold(hold)
+		}
+		reason := fmt.Sprintf("Claude login error: %s, status %d", hold.Error, hold.Status)
+		p.EventSink().IterationPaused(p.Ticket, p.Label, runlog.PauseClaudeLogin, reason)
+		if err := p.LogAgentEvent(string(events.LoginHeld), sessionID, reason); err != nil {
+			return true, err
+		}
+		if err := waitLoginRelease(d, p, turn.releases); err != nil {
+			return true, err
+		}
+		if err := PromptIdle(d, p, "continue"); err != nil {
+			return true, fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
+		}
+		status, err := waitHeldTurn(d, p, waitStates)
+		if err != nil {
+			return true, err
+		}
+		sessionID = cmp.Or(status.SessionID, sessionID)
+		turn, fresh = reportFreshLoginError(d, p, sessionID)
+	}
+	if p.OnLoginHold != nil {
+		p.OnLoginHold(nil)
+	}
+	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseClaudeLogin)
+	return true, p.LogLifecycleEvent(string(events.Resumed), sessionID)
+}
+
+// waitLoginRelease waits for a release past releases with a state that is not
+// blocking. A session that is gone or died ends the wait with its error.
+func waitLoginRelease(d deps.Deps, p LaunchParams, releases uint64) error {
+	for {
+		// Taken before the read, so no change falls between the two.
+		changed := d.ClaudeLogin.Changed()
+		if s := d.ClaudeLogin.Snapshot(); s.Releases > releases && !s.Blocking {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-d.ClaudeLogin.Done():
+			return ErrServerStopping
+		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
+			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil {
+				return fmt.Errorf("%s ended during a Claude login hold: %w", p.Label, err)
+			}
+		}
+	}
+}
+
+// waitHeldTurn waits for the turn that "continue" started.
+func waitHeldTurn(d deps.Deps, p LaunchParams, waitStates []agentrunner.State) (agentrunner.Status, error) {
+	for {
+		status, err := d.Runner.Wait(p.SessionOrDefault(), waitStates, cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond))
+		if !errors.Is(err, agentrunner.ErrTimeout) {
+			return status, err
+		}
+		select {
+		case <-d.ClaudeLogin.Done():
+			return status, ErrServerStopping
+		default:
+		}
+	}
+}

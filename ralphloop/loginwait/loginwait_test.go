@@ -37,6 +37,8 @@ func (r recordingLogin) ReportAgentError(e claudeauth.AgentError) bool {
 	return r.got.ReportAgentError(e)
 }
 
+func (r recordingLogin) Snapshot() claudeauth.Snapshot { return claudeauth.Snapshot{} }
+
 func (l loginRecorder) keys() []string {
 	var out []string
 	for _, e := range l {

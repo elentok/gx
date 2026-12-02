@@ -3,6 +3,7 @@ package supervise
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,7 +127,11 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 				elapsedMs = 0
 				continue
 			}
-			ReportLoginError(d, p, sessionID)
+			if held, err := HoldClaudeLogin(d, p, sessionID, waitForFinishStates); err != nil {
+				return err
+			} else if held {
+				continue
+			}
 			held, err := ccap.Deliver(d, p, sessionID)
 			if err != nil {
 				return err
@@ -749,14 +754,16 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 				return true, nil
 			}
 			confirmed, err := ConfirmFinished(d, p.Input, p.SessionOrDefault(), until)
-			// The turn a task woke can end in its own login error.
-			if err != nil || confirmed {
-				ReportLoginError(d, p, sessionID)
-			}
 			if err != nil {
+				ReportLoginError(d, p, sessionID)
 				return false, fmt.Errorf("confirming %s still finished after background task gate: %w", p.Label, err)
 			}
-			return confirmed, nil
+			if confirmed {
+				// After a hold the finish is not confirmed any more.
+				held, err := HoldClaudeLogin(d, p, sessionID, append(slices.Clone(until), agentrunner.StateBlocked))
+				return !held, err
+			}
+			return false, nil
 		}
 
 		if heldMs >= nextCheckMs {
