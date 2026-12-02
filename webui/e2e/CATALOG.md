@@ -1527,6 +1527,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     2 refused, three running writer subagents). 1440px: `gx server epics --json` names the step;
   - one card per writer with number, title and state per ticket, the totals line and the Progress sidebar count.
   - A real `draft submit` turns a row to `written` and moves the writer's, totals and sidebar counts, no reload;
+  - the Epics list card in a second tab goes from "Creating tickets (5 of 14 written)" to 6, also at 390px;
   - "writer 1 ↗" opens the subagent page and its back link returns to the cards;
   - the "Writing view" switch swaps the cards for the chat's composer and back;
   - 390px: no column headers, the state under the title, no sideways scroll, the count in the steps sheet.

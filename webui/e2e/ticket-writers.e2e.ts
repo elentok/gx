@@ -2,8 +2,8 @@ import { appendFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { Page } from "@playwright/test"
 import type { EpicList } from "../src/generated/server"
-import { expect, type Fixture, nav, test } from "./fixture"
-import { go } from "./agentsKit"
+import { card, expect, type Fixture, nav, test } from "./fixture"
+import { freshVisit, go } from "./agentsKit"
 
 const DESIGN = "#/d/demo:design-epic"
 const WAITING = "Show writer rows under Create tickets"
@@ -171,6 +171,13 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   await expect(row(page, 2, WAITING).getByRole("cell")).toHaveText(["07", WAITING, "waiting"])
 
   // 2. A hand-in reaches the open page; the fixture fails the flow on a reload.
+  const list = await freshVisit(page, "#/")
+  await list.setViewportSize({ width: 1440, height: 900 })
+  const cardStatus = card(list, "design-epic").getByTestId("status")
+  await expect(cardStatus).toContainText("Creating tickets (5 of 14 written)")
+  // The second tab has its own reload to rule out.
+  await expect(list).toHaveURL(/#\/epics$/)
+  await list.evaluate(() => Object.assign(window, { notReloaded: true }))
   await fixture.cliInputIn(
     fixture.repo,
     {},
@@ -185,6 +192,11 @@ test("242. Ticket writers' status", async ({ page, start }, testInfo) => {
   await expect(writer(page, 2)).toContainText("3 of 5")
   await expect(status(page).getByText("6 of 14 written · 2 refused")).toBeVisible()
   await expect(progress.getByText("6 of 14 written")).toBeVisible()
+  await expect(cardStatus).toContainText("Creating tickets (6 of 14 written)")
+  await list.setViewportSize({ width: 390, height: 844 })
+  await expect(cardStatus).toContainText("Creating tickets (6 of 14 written)")
+  expect(await list.evaluate(() => "notReloaded" in window)).toBe(true)
+  await list.close()
 
   // 3. A writer's name opens its subagent transcript, and the way back returns to the cards.
   await writer(page, 1).getByRole("link", nav("writer 1 ↗")).click()
