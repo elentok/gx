@@ -147,6 +147,16 @@ func (l *Limits) tokenSessionOf(address, typ string) (tokenSession, bool) {
 	return ts, true
 }
 
+// CodexIteration is address's live Codex session, resolved as the token poll
+// does: Agent, Session and the Worktree its rollout names as cwd.
+func (l *Limits) CodexIteration(address string) (wire.IterationInfo, bool) {
+	ts, ok := l.tokenSessionOf(address, "")
+	if !ok || ts.ref.Agent != agent.AgentCodex {
+		return wire.IterationInfo{}, false
+	}
+	return wire.IterationInfo{Address: address, Agent: ts.harness, Session: ts.ref.SessionID, Worktree: ts.ref.Cwd}, true
+}
+
 // rolloutPath finds a Codex rollout once; the lookup walks the sessions tree.
 func (l *Limits) rolloutPath(home, id string) (string, bool) {
 	p := &l.tokenPoll

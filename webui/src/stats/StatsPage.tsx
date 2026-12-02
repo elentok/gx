@@ -171,7 +171,7 @@ function Cost({ stats, project }: { stats: Stats; project: string }) {
           (g) => g.spend,
           (h) => h.dollars,
           (n) => `$${compact(n)}`,
-          () => " · Codex counts $0",
+          () => " · older days count Codex as $0",
         )}
       />
     </Section>

@@ -14,6 +14,8 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
@@ -348,64 +350,107 @@ func TestBudget_HardLimitInterruptsRunInParallelInsideGrace(t *testing.T) {
 	assertNoLiveSessions(t, fake)
 }
 
-// A Codex run has no dollar cost: a cost reader that returns dollars for it adds
-// nothing to the ledger, and the hard limit leaves it running while it stops the
-// Claude run beside it.
-func TestBudget_CodexRunIsNotMeteredOrKilled(t *testing.T) {
-	t.Parallel()
-	store, repo := t.TempDir(), testutil.TempRepo(t)
-	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "claude ticket", "")
-	// Its own epic: a queue item's agent applies to every ticket of its root.
-	servertest.WriteTicket(t, store, "proj", "epic-b", "01", "codex ticket", "")
+const codexSessionID = "codex-sess"
+
+// startCodexBudgetRun launches one Codex run under a hard limit of 5 and seeds
+// what its SessionStart hook and Codex would write: the saved session id and a
+// rollout of requests, each costing 0.75 on gpt-6.1-sol. It returns the
+// harness, the fake and the run's worktree.
+func startCodexBudgetRun(t *testing.T, requests int) (*servertest.Harness, *runnerfake.Runner, string) {
+	t.Helper()
+	store, repo, codexHome := t.TempDir(), testutil.TempRepo(t), t.TempDir()
+	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "codex ticket", "")
 	servertest.SetProjectRepo(t, store, "proj", repo)
 	fake := runnerfake.NewRunner()
-	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), func(c *server.Config) {
+	h := servertest.StartWithStore(t, store, servertest.WithRunner(fake), servertest.WithEnv("CODEX_HOME="+codexHome), func(c *server.Config) {
 		c.BudgetHardLimit = 5
 		c.BudgetKillGrace = 20 * time.Millisecond
 		c.BudgetPollInterval = time.Hour
 		c.PollInterval = 50 * time.Millisecond
-		c.MaxAgentsPerRoot = 2
-		c.MaxAgents = 2
-	})
-	var claudeCost atomic.Int64
-	h.Server.Budget().SetCostOf(func(it wire.IterationInfo) (float64, bool) {
-		if strings.HasPrefix(it.Address, "proj:epic-b/") {
-			return 100, true
-		}
-		return float64(claudeCost.Load()), true
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	for addr, agent := range map[string]string{"proj:epic-a/01": "claude", "proj:epic-b/01": "codex"} {
-		if _, err := h.Client.Queue.Add(ctx, addr, agent); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := h.Client.Queue.Add(ctx, "proj:epic-a/01", "codex"); err != nil {
+		t.Fatal(err)
 	}
-	servertest.WaitFor(t, 10*time.Second, "two live sessions", func() bool {
-		a, _ := fake.List("epic-a")
-		b, _ := fake.List("epic-b")
-		return len(a) == 1 && len(b) == 1
+	servertest.WaitFor(t, 10*time.Second, "a live session", func() bool {
+		live, _ := fake.List("epic-a")
+		return len(live) == 1
 	})
+	it, ok := h.Server.Budget().Iteration("proj:epic-a/01")
+	if !ok {
+		t.Fatal("no live iteration")
+	}
 
-	claudeCost.Store(2)
-	h.Server.Budget().PollBudget()
+	agentDir := filepath.Join(nativerunner.AgentsRoot(h.StateDir, "proj"), "epic-a-iter-01")
+	writeFile(t, filepath.Join(agentDir, harness.CodexSessionFile), `{"session_id":"`+codexSessionID+`"}`)
+	lines := []string{
+		fmt.Sprintf(`{"timestamp":%q,"type":"session_meta","payload":{"id":%q,"cwd":%q,"source":"cli"}}`, time.Now().UTC().Format(time.RFC3339Nano), codexSessionID, it.Worktree),
+		`{"timestamp":"2026-01-01T00:00:00Z","type":"turn_context","payload":{"model":"gpt-6.1-sol"}}`,
+	}
+	const input, output = 250_000, 25_000
+	for i := 1; i <= requests; i++ {
+		lines = append(lines, fmt.Sprintf(`{"timestamp":"2026-01-01T00:00:01Z","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":%d},"total_token_usage":{"input_tokens":%d,"cached_input_tokens":0,"output_tokens":%d,"total_tokens":%d}}}}`,
+			input, i*input, i*output, i*(input+output)))
+	}
+	writeFile(t, filepath.Join(codexHome, "sessions", "rollout-"+codexSessionID+".jsonl"), strings.Join(lines, "\n")+"\n")
+	servertest.WaitFor(t, 10*time.Second, "no launching runs", func() bool { return h.Server.Budget().LaunchingRuns() == 0 })
+	return h, fake, it.Worktree
+}
+
+func writeFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertBudget(t *testing.T, h *servertest.Harness, total float64, latched bool) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 	status, err := h.Client.Reads.Budget(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if status.Total != 2 || status.HardLatched {
-		t.Fatalf("budget = total %v, hard latched %v; want the Claude run's 2 and no latch", status.Total, status.HardLatched)
+	if status.Total != total || status.HardLatched != latched {
+		t.Fatalf("budget = total %v, hard latched %v; want %v, %v", status.Total, status.HardLatched, total, latched)
+	}
+}
+
+func TestBudget_CodexRunIsMeteredAndKilledAtTheHardLimit(t *testing.T) {
+	t.Parallel()
+	h, fake, worktree := startCodexBudgetRun(t, 1)
+	var cost atomic.Int64
+	var read atomic.Value
+	h.Server.Budget().SetCostOf(func(it wire.IterationInfo) (float64, bool) {
+		read.Store(it)
+		return float64(cost.Load()), true
+	})
+
+	cost.Store(2)
+	h.Server.Budget().PollBudget()
+	assertBudget(t, h, 2, false)
+	want := wire.IterationInfo{Address: "proj:epic-a/01", Agent: "codex", Session: codexSessionID, Worktree: worktree}
+	if got := read.Load(); got != want {
+		t.Errorf("cost read for %+v, want %+v", got, want)
 	}
 
-	claudeCost.Store(6)
+	cost.Store(6)
 	h.Server.Budget().PollBudget()
-	servertest.WaitFor(t, 5*time.Second, "the Claude session stopped", func() bool {
-		live, _ := fake.List("epic-a")
-		return len(live) == 0
-	})
-	if live, _ := fake.List("epic-b"); len(live) != 1 {
-		t.Fatalf("codex sessions = %d, want it left running", len(live))
-	}
+	assertNoLiveSessions(t, fake)
+}
+
+// The real reader prices the rollout from the Codex table.
+func TestBudget_CodexRolloutCostReachesTheLedger(t *testing.T) {
+	t.Parallel()
+	h, fake, _ := startCodexBudgetRun(t, 8)
+	h.Server.Budget().PollBudget()
+	assertBudget(t, h, 6, true)
+	assertNoLiveSessions(t, fake)
 }
 
 // A grace shorter than the Interrupts does not cut them off: Stop waits for

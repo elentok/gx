@@ -4,7 +4,7 @@ import { InfoTip } from "../ui/info-tip/InfoTip"
 import { formatCost, sinceLabel } from "./format"
 
 export const spendCaveat =
-  "Estimated cost of Claude runs started by gx. Not the bill. Codex runs and Claude sessions outside gx are not counted."
+  "Estimated cost of Claude and Codex runs started by gx. Not the bill. Claude sessions outside gx are not counted."
 
 // The longer periods live in the info popover, so the menu shows one compact line.
 function SpendRow({ name, amount, note }: { name: string; amount: number; note?: string }) {

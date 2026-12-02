@@ -84,7 +84,6 @@ func StartBlockedClaimedAs(t *testing.T, harness string, p *agentrunner.Pending)
 	// A block raised while the launch still waits for the session to be ready fails
 	// the launch instead of showing the card.
 	servertest.WaitFor(t, time.Minute, "the launch finishes", func() bool {
-		// Not Budget().LaunchingRuns: it counts a Codex run as launching for ever.
 		list := h.Server.Registry().List()
 		return len(list) == 1 && list[0].State != runs.Launching
 	})

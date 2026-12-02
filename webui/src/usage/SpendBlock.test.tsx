@@ -74,7 +74,7 @@ describe("SpendBlock", () => {
 
   it("tooltip holds the approved sentence and opens on focus and click", async () => {
     expect(spendCaveat).toBe(
-      "Estimated cost of Claude runs started by gx. Not the bill. Codex runs and Claude sessions outside gx are not counted.",
+      "Estimated cost of Claude and Codex runs started by gx. Not the bill. Claude sessions outside gx are not counted.",
     )
     const v = show(normal)
     const marker = v.getByRole("button", { name: "About gx spend" })

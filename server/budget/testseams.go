@@ -3,6 +3,7 @@ package budget
 import (
 	"time"
 
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -43,6 +44,11 @@ func (b *Budget) PollBudget() { b.poll(time.Now()) }
 
 // LaunchingRuns counts runs whose agent has no session yet, which a budget
 // kill leaves alone. For tests.
-func (b *Budget) LaunchingRuns() int {
-	return len(b.registry.List()) - len(b.KillableRuns())
+func (b *Budget) LaunchingRuns() (n int) {
+	for _, t := range b.registry.List() {
+		if t.State == runs.Launching {
+			n++
+		}
+	}
+	return n
 }

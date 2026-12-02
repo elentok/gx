@@ -126,8 +126,8 @@ func (l *Limits) Stop() {
 }
 
 // IsCodexRun reports a run on a harness other than Claude (today only Codex).
-// Only Claude has a dollar cost for the budget to count. An unset agent counts
-// as Claude.
+// Its session and transcript are found another way. An unset agent counts as
+// Claude.
 func IsCodexRun(r runs.Run) bool {
 	return r.Agent != "" && r.Agent != string(agent.AgentClaude)
 }

@@ -196,7 +196,7 @@ test("the Cost cards hatch a no-data day and say partial", async () => {
   expect((await cardEl("Tokens")).querySelectorAll("[data-nodata]")).toHaveLength(1)
   const spend = await cardText("Spend (est.)")
   expect(spend).toContain("$10.50")
-  expect(spend).toContain("Codex counts $0")
+  expect(spend).toContain("older days count Codex as $0")
   expect(spend).toContain("Design")
   expect(spend).toContain("Queue")
 })

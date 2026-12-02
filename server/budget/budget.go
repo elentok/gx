@@ -15,6 +15,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/ralphloop/worktree"
@@ -59,6 +60,9 @@ type Host interface {
 	PauseTicket(scratchDir string, addr tickets.Address, ticketPath string, kind events.Kind, reason string, run runs.Run) error
 	// WriteFollowUp files the follow-up, or adds an occurrence line to the open draft with the same key.
 	WriteFollowUp(from tickets.Address, f FollowUp) (string, error)
+	// CodexIteration is the live Codex session of address, whose id the runner
+	// does not report.
+	CodexIteration(address string) (wire.IterationInfo, bool)
 }
 
 // Deps is what the budget needs from the root.
@@ -110,7 +114,7 @@ func New(d Deps) (*Budget, error) {
 		harness: d.Harness, events: d.Events, guards: d.Guards, chat: d.Chat, log: d.Log, host: d.Host,
 		ledger: l,
 		evs:    newEventFeed(d.Config.EventInterval, d.Config.EventClock, func() { d.Events.Publish(wire.EventBudgetChanged, "") }),
-		costOf: iterationCostIn(d.Config.Env),
+		costOf: iterationCostIn(d.Config.Env, d.Projects),
 	}, nil
 }
 
@@ -212,12 +216,24 @@ func (b *Budget) increase(now time.Time, req wire.BudgetIncreaseRequest) (wire.B
 }
 
 // iterationCostIn is the cumulative cost of a live iteration; ok is false when
-// it has none (no session yet, an agent without a transcript cost, or no HOME
-// in env to read the transcript under).
-func iterationCostIn(env []string) func(wire.IterationInfo) (float64, bool) {
+// it has none (no session yet, no transcript, or no home to read it under).
+func iterationCostIn(env []string, registry *projects.Registry) func(wire.IterationInfo) (float64, bool) {
 	return func(it wire.IterationInfo) (float64, bool) {
 		if it.Session == "" {
 			return 0, false
+		}
+		if it.Agent == string(agent.AgentCodex) {
+			a, err := tickets.ParseAddress(it.Address, tickets.AddressContext{})
+			if err != nil {
+				return 0, false
+			}
+			home, err := registry.CodexHomeOf(a)
+			if err != nil {
+				return 0, false
+			}
+			_, cost, err := metrics.SessionsTotals(metrics.SessionHomes{Codex: home},
+				[]metrics.SessionRef{{Agent: agent.AgentCodex, Cwd: it.Worktree, SessionID: it.Session}})
+			return cost, err == nil
 		}
 		cost, ok, err := metrics.SessionCost(harness.LookupEnv(env, "HOME"), it.Worktree, it.Session)
 		return cost, ok && err == nil
@@ -251,11 +267,11 @@ func (b *Budget) poll(now time.Time) {
 		if t.Status != "claimed" && !b.registry.Has(t.Address) {
 			continue
 		}
-		// The ledger is dollars, and only a Claude run has a dollar cost.
+		read := b.Iteration
 		if run, found := b.registry.RunOf(t.Address); found && limits.IsCodexRun(run) {
-			continue
+			read = b.host.CodexIteration
 		}
-		it, ok := b.Iteration(t.Address)
+		it, ok := read(t.Address)
 		if !ok {
 			continue
 		}
@@ -278,13 +294,12 @@ func (b *Budget) poll(now time.Time) {
 	}
 }
 
-// KillableRuns is the runs a budget kill stops: every Claude run with a
-// session. A Codex run spends no dollars, so the limit never stops it.
+// KillableRuns is the runs a budget kill stops: every run with a session.
 func (b *Budget) KillableRuns() []runs.TrackedRun {
 	var live []runs.TrackedRun
 	for _, t := range b.registry.List() {
 		// A launch has no session to interrupt yet; a later check stops it once it runs.
-		if t.State != runs.Launching && !limits.IsCodexRun(t.Run) {
+		if t.State != runs.Launching {
 			live = append(live, t)
 		}
 	}
