@@ -2,6 +2,7 @@ package agentfake
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -40,6 +41,40 @@ func TestWorkTicket_FinishChecksTheCommittedTreeBeforeReporting(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(readLog(t, gxLog)), "\n")
 	if len(lines) != 2 || lines[0] != "check" || !strings.HasPrefix(lines[1], "tickets set p:e/01 --iteration-status finished") {
 		t.Errorf("gx calls = %q, want check then the finished report", lines)
+	}
+}
+
+// A one-off runs where the server set up a commitless run: a detached worktree,
+// or a plain folder for a project with no VCS. It must not commit.
+func TestWorkTicket_CommitlessFolderWritesResultAndReportsCommitless(t *testing.T) {
+	for name, setup := range map[string]func(t *testing.T){
+		"detached HEAD": func(t *testing.T) {
+			if out, err := exec.Command("git", "checkout", "--detach").CombinedOutput(); err != nil {
+				t.Fatalf("git checkout --detach: %v\n%s", err, out)
+			}
+		},
+		"not a git repo": func(t *testing.T) { t.Chdir(t.TempDir()) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, gxLog := WorkerEnv(t)
+			setup(t)
+			if err := WorkTicket(cfg, "p:e/01"); err != nil {
+				t.Fatal(err)
+			}
+			log := readLog(t, gxLog)
+			if strings.Contains(log, "check") {
+				t.Errorf("gx log = %q, want no check", log)
+			}
+			if !strings.Contains(log, "tickets section p:e/01 Result -\nThe fake agent finished without a commit.") {
+				t.Errorf("gx log = %q, want a Result section", log)
+			}
+			if !strings.Contains(log, "tickets set p:e/01 --iteration-status finished --commitless true") {
+				t.Errorf("gx log = %q, want a commitless finished report", log)
+			}
+			if FileExists(doneFileName("p:e/01")) {
+				t.Error("the worker wrote a done file, want no commit work")
+			}
+		})
 	}
 }
 

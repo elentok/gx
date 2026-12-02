@@ -160,9 +160,9 @@ var Scenarios = map[string]scenario{
 	//     zero-commit finish the fake cannot make.
 	// Those are covered by the pause tickets' server-level Go tests. Not produced yet: answer-noquestion,
 	// answer-zerocommit, conflict, done-result and the one-offs with an empty or an
-	// over-1500-character Result. The fake worker commits in a one-off, which pauses
-	// it as stranded commits instead of finishing it with a Result, so those need
-	// a fake behaviour that reports a Result; the next ticket adds them.
+	// over-1500-character Result. The fake worker finishes a one-off, which runs in a
+	// detached or non-git folder, without a commit and with a short fixed Result; the
+	// empty and over-long Results need a fake behaviour that writes them.
 	"chat-tickets": {
 		ChatCapture: true,
 		Epics: []epic{

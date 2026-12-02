@@ -405,18 +405,41 @@ func writeNotes(cfg WorkerConfig, address string) error {
 		RedFirst: "n/a: fake agent",
 	})
 	for _, s := range [][2]string{{schema.VerifiedHeading, verified}, {schema.IterationSummaryHeading, summary}} {
-		heading := s[0]
-		cmd := exec.Command(cfg.Gx, "tickets", "section", address, heading, "-")
-		cmd.Env = append(os.Environ(), cfg.Env...)
-		cmd.Stdin = strings.NewReader(schema.Section(s[1], heading))
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("gx tickets section %s: %w\n%s", heading, err, out)
+		if err := writeSection(cfg, address, s[0], schema.Section(s[1], s[0])); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
+func writeSection(cfg WorkerConfig, address, heading, content string) error {
+	cmd := exec.Command(cfg.Gx, "tickets", "section", address, heading, "-")
+	cmd.Env = append(os.Environ(), cfg.Env...)
+	cmd.Stdin = strings.NewReader(content)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("gx tickets section %s: %w\n%s", heading, err, out)
+	}
+	return nil
+}
+
+// onBranch is false in a detached worktree or outside a repo, where the server
+// runs a commitless ticket (ralphloop.PrepareCommitless).
+func onBranch() bool {
+	return exec.Command("git", "symbolic-ref", "-q", "HEAD").Run() == nil
+}
+
+// finishCommitless writes a fixed Result and reports a finish with no commit.
+func finishCommitless(cfg WorkerConfig, address string) error {
+	if err := writeSection(cfg, address, "Result", "The fake agent finished without a commit.\n"); err != nil {
+		return err
+	}
+	return reportFinished(cfg, address, false, "--commitless", "true")
+}
+
 func finishTicket(cfg WorkerConfig, address string) error {
+	if !onBranch() {
+		return finishCommitless(cfg, address)
+	}
 	if err := commitWork(address); err != nil {
 		return err
 	}
@@ -431,8 +454,8 @@ func finishTicket(cfg WorkerConfig, address string) error {
 // reportFinished runs `gx check` and reports the iteration finished. The
 // finish guard refuses a branch with commits and no passing check run, so
 // withCheck can be false only for a finish with no commits.
-func reportFinished(cfg WorkerConfig, address string, withCheck bool) error {
-	steps := [][]string{{"tickets", "set", address, "--iteration-status", "finished"}}
+func reportFinished(cfg WorkerConfig, address string, withCheck bool, extra ...string) error {
+	steps := [][]string{append([]string{"tickets", "set", address, "--iteration-status", "finished"}, extra...)}
 	if withCheck {
 		steps = append([][]string{{"check"}}, steps...)
 	}
