@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/elentok/gx/ralphloop/metrics"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -84,12 +85,21 @@ type toolResult struct {
 	failed bool
 }
 
+// response is one API response.
+type response struct {
+	at time.Time
+	// id marks a response that another transcript can repeat, "" for one that
+	// cannot be repeated.
+	id     string
+	cost   float64
+	tokens int
+}
+
 // agent is one transcript: a main session or a subagent.
 type agent struct {
-	kind  agentKind
-	lines []activity // in time order, never empty
-	// responses holds one assistant line per API response.
-	responses []transcript.Line
+	kind      agentKind
+	lines     []activity // in time order, never empty
+	responses []response
 	calls     []toolCall
 	results   map[string]toolResult
 }
@@ -182,7 +192,12 @@ func readAgent(path string) (agent, error) {
 	}
 	for _, l := range all {
 		if l.Type == "assistant" {
-			a.responses = append(a.responses, l)
+			a.responses = append(a.responses, response{
+				at:     l.Timestamp,
+				id:     l.MessageID(),
+				cost:   metrics.TurnCost(l.Usage),
+				tokens: l.Usage.Occupancy() + l.Usage.OutputTokens,
+			})
 		}
 	}
 

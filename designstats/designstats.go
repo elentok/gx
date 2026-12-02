@@ -6,9 +6,6 @@ import (
 	"math"
 	"slices"
 	"time"
-
-	"github.com/elentok/gx/ralphloop/metrics"
-	"github.com/elentok/gx/transcript"
 )
 
 // Step is one step's measurements.
@@ -16,7 +13,8 @@ type Step struct {
 	// Seconds is the step's active time, nil when the step has no bounds.
 	Seconds *int
 	Cost    float64
-	// Tokens counts input, output, cache read and cache write.
+	// Tokens counts input, output, cache read and cache write. A Codex input
+	// already includes both cache counts.
 	Tokens int
 }
 
@@ -49,6 +47,10 @@ func MeasureClaude(mains []string, project, mapName string) (Stats, error) {
 	if err != nil {
 		return Stats{}, err
 	}
+	return measureAgents(agents, project, mapName), nil
+}
+
+func measureAgents(agents []agent, project, mapName string) Stats {
 	m := findMarks(agents, project, mapName)
 	windows := m.windows()
 
@@ -64,8 +66,8 @@ func MeasureClaude(mains []string, project, mapName string) (Stats, error) {
 			hasClaim = true
 			claimBusy = append(claimBusy, a.busy()...)
 			for _, r := range a.responses {
-				if firstSight(seen, r.MessageID()) {
-					claim.add(r.Usage)
+				if firstSight(seen, r.id) {
+					claim.add(r)
 				}
 			}
 			continue
@@ -78,17 +80,17 @@ func MeasureClaude(mains []string, project, mapName string) (Stats, error) {
 		for _, r := range a.responses {
 			at := own
 			if a.kind == mainAgent {
-				at = stepAt(windows, r.Timestamp)
+				at = stepAt(windows, r.at)
 			}
 			// A spec agent that is continued after the review started amends the spec.
-			if a.kind == specAgent && !m.review.IsZero() && !r.Timestamp.Before(m.review) {
+			if a.kind == specAgent && !m.review.IsZero() && !r.at.Before(m.review) {
 				at = reviewStep
 			}
-			if at == noStep || !firstSight(seen, r.MessageID()) {
+			if at == noStep || !firstSight(seen, r.id) {
 				continue
 			}
 			has[at] = true
-			steps[at].add(r.Usage)
+			steps[at].add(r)
 		}
 	}
 
@@ -119,7 +121,7 @@ func MeasureClaude(mains []string, project, mapName string) (Stats, error) {
 		claim.Seconds = &seconds
 		out.ClaimCheck = &claim
 	}
-	return out, nil
+	return out
 }
 
 // firstSight reports whether a response is still to be counted: a resumed
@@ -180,7 +182,7 @@ func stepAt(windows []window, t time.Time) stepName {
 	return noStep
 }
 
-func (s *Step) add(u transcript.Usage) {
-	s.Cost += metrics.TurnCost(u)
-	s.Tokens += u.Occupancy() + u.OutputTokens
+func (s *Step) add(r response) {
+	s.Cost += r.cost
+	s.Tokens += r.tokens
 }

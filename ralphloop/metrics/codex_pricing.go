@@ -59,9 +59,9 @@ func codexPriceFor(model string) codexPrice {
 	return codexPrices[i]
 }
 
-// codexCost is the USD cost of a Codex session's requests, each priced by its
+// CodexCost is the USD cost of a Codex session's requests, each priced by its
 // own model and prompt size.
-func codexCost(requests []codexsession.Request) float64 {
+func CodexCost(requests []codexsession.Request) float64 {
 	var cost float64
 	for _, r := range requests {
 		price := codexPriceFor(r.Model)

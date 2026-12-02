@@ -31,6 +31,8 @@ type Stats struct {
 // Request is the usage of one model request: the change of the cumulative total
 // between two token_count lines. Input includes Cached and Written.
 type Request struct {
+	// At is the time of the token_count line that reported the request.
+	At    time.Time
 	Model string
 	// Prompt is the request's own input tokens.
 	Prompt                         int
@@ -279,9 +281,32 @@ func requestSince(prev, next TokenBreakdown) (Request, bool) {
 	return r, r != Request{}
 }
 
+// requestCounter turns a rollout's lines, in file order, into its requests.
+type requestCounter struct {
+	model string
+	total TokenBreakdown
+}
+
+// count returns the request line reports, false when it reports none.
+func (c *requestCounter) count(line sessionLine) (Request, bool) {
+	if line.Type == "turn_context" {
+		c.model = line.Payload.Model
+		return Request{}, false
+	}
+	// A total without input_tokens is skipped: taking it as zeros would make
+	// the next difference the whole session.
+	next := line.Payload.Info.TotalTokenUsage
+	if !line.isTokenCount() || next.Input == nil {
+		return Request{}, false
+	}
+	r, grew := requestSince(c.total, next)
+	c.total = next
+	r.At, r.Model, r.Prompt = line.Timestamp, c.model, line.Payload.Info.LastTokenUsage.InputTokens
+	return r, grew
+}
+
 func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
-	var model string
-	var total TokenBreakdown
+	var requests requestCounter
 	err = scanRollout(path, cwd, sessionID, func(line sessionLine) {
 		if line.Type == "session_meta" {
 			if !line.Timestamp.IsZero() {
@@ -292,21 +317,11 @@ func readStats(path, cwd, sessionID string) (stats Stats, ok bool, err error) {
 		if !line.Timestamp.IsZero() && (stats.End.IsZero() || line.Timestamp.After(stats.End)) {
 			stats.End = line.Timestamp
 		}
-		if line.Type == "turn_context" {
-			model = line.Payload.Model
-			return
+		if r, found := requests.count(line); found {
+			stats.Requests = append(stats.Requests, r)
 		}
 		if !line.isTokenCount() {
 			return
-		}
-		// A total without input_tokens is skipped: taking it as zeros would make
-		// the next difference the whole session.
-		if next := line.Payload.Info.TotalTokenUsage; next.Input != nil {
-			if r, grew := requestSince(total, next); grew {
-				r.Model, r.Prompt = model, line.Payload.Info.LastTokenUsage.InputTokens
-				stats.Requests = append(stats.Requests, r)
-			}
-			total = next
 		}
 		if stats.FirstContext == 0 {
 			stats.FirstContext = line.Payload.Info.LastTokenUsage.InputTokens

@@ -271,7 +271,7 @@ func readAgentSessionStats(homes SessionHomes, key sessionKey) (sessionStats, er
 		peakOccupancy:  stats.PeakContext,
 		firstOccupancy: stats.FirstContext,
 		totalTokens:    stats.TotalTokens,
-		cost:           codexCost(stats.Requests),
+		cost:           CodexCost(stats.Requests),
 		ok:             true,
 	}, nil
 }

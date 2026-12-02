@@ -19,37 +19,85 @@ type Homes struct {
 	Claude string
 	// Conversations is where the conversation records are, see conversations.DirIn.
 	Conversations string
+	// Codex is the Codex home (CODEX_HOME), none when empty.
+	Codex string
 }
 
 var cwdField = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
 
-// Measure finds the transcripts of the Design map project:mapName and measures
-// them.
+// Measure finds the Claude and Codex transcripts of the Design map
+// project:mapName and measures them together.
 func Measure(homes Homes, project, mapName string) (Stats, error) {
-	mains, err := findMains(homes, project, mapName)
+	design, err := newDesignRef(homes.Conversations, project, mapName)
 	if err != nil {
 		return Stats{}, err
 	}
-	return MeasureClaude(mains, project, mapName)
+	mains, err := findMains(homes.Claude, design)
+	if err != nil {
+		return Stats{}, err
+	}
+	agents, err := readAgents(mains)
+	if err != nil {
+		return Stats{}, err
+	}
+	codex, err := codexAgents(homes.Codex, design)
+	if err != nil {
+		return Stats{}, err
+	}
+	return measureAgents(append(agents, codex...), project, mapName), nil
 }
 
-// findMains returns the Design's main transcripts, each once: those of the
-// sessions recorded against the map or its tickets, those run in the design
-// worktree, and those that set the map's design step.
-func findMains(homes Homes, project, mapName string) ([]string, error) {
-	records, err := conversations.List(homes.Conversations)
+// designRef tells which sessions are a Design's main ones.
+type designRef struct {
+	project, mapName string
+	// recorded holds the conversations recorded against the map or its tickets.
+	recorded map[string]bool
+}
+
+func newDesignRef(records, project, mapName string) (designRef, error) {
+	d := designRef{project: project, mapName: mapName, recorded: map[string]bool{}}
+	all, err := conversations.List(records)
 	if err != nil {
-		return nil, err
+		return d, err
 	}
 	ref := project + ":" + mapName
-	recorded := map[string]bool{}
-	for _, r := range records {
+	for _, r := range all {
 		if r.Ticket == ref || strings.HasPrefix(r.Ticket, ref+"/") {
-			recorded[r.ID] = true
+			d.recorded[r.ID] = true
 		}
 	}
+	return d, nil
+}
 
-	paths, err := filepath.Glob(filepath.Join(homes.Claude, ".claude", "projects", "*", "*.jsonl"))
+// takes reports whether the session id, started in cwd, is one of the Design's:
+// recorded, run in the design worktree, or one that set the map's design step.
+// A session under /tmp never is. raw and calls read the session only when the
+// answer needs them.
+func (d designRef) takes(id, cwd string, raw func() ([]byte, error), calls func() ([]toolCall, error)) (bool, error) {
+	if strings.HasPrefix(cwd, "/tmp/") || strings.HasPrefix(cwd, "/private/tmp/") {
+		return false, nil
+	}
+	inProject := strings.Contains(cwd, "/"+d.project+"/")
+	if d.recorded[id] || inProject && filepath.Base(cwd) == d.mapName+"-design" {
+		return true, nil
+	}
+	// The substring check spares parsing the transcripts that cannot match.
+	content, err := raw()
+	if err != nil || !bytes.Contains(content, []byte("--design-step")) {
+		return false, err
+	}
+	refs := []string{d.project + ":" + d.mapName}
+	// A bare map name means the map of the project the session ran in.
+	if inProject {
+		refs = append(refs, d.mapName)
+	}
+	all, err := calls()
+	return setsDesignStep(all, refs), err
+}
+
+// findMains returns the Design's Claude main transcripts, each once.
+func findMains(home string, design designRef) ([]string, error) {
+	paths, err := filepath.Glob(filepath.Join(home, ".claude", "projects", "*", "*.jsonl"))
 	if err != nil {
 		return nil, err
 	}
@@ -59,23 +107,14 @@ func findMains(homes Homes, project, mapName string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		cwd := firstCwd(raw)
-		if strings.HasPrefix(cwd, "/tmp/") || strings.HasPrefix(cwd, "/private/tmp/") {
-			continue
-		}
-		inProject := strings.Contains(cwd, "/"+project+"/")
-		take := recorded[strings.TrimSuffix(filepath.Base(path), ".jsonl")] ||
-			inProject && filepath.Base(cwd) == mapName+"-design"
-		// The substring check spares parsing the transcripts that cannot match.
-		if !take && bytes.Contains(raw, []byte("--design-step")) {
-			refs := []string{ref}
-			// A bare map name means the map of the project the session ran in.
-			if inProject {
-				refs = append(refs, mapName)
-			}
-			if take, err = setsDesignStep(path, refs); err != nil {
-				return nil, err
-			}
+		take, err := design.takes(strings.TrimSuffix(filepath.Base(path), ".jsonl"), firstCwd(raw),
+			func() ([]byte, error) { return raw, nil },
+			func() ([]toolCall, error) {
+				a, err := readAgent(path)
+				return a.calls, err
+			})
+		if err != nil {
+			return nil, err
 		}
 		if take {
 			mains = append(mains, path)
@@ -94,23 +133,19 @@ func firstCwd(raw []byte) string {
 	return cwd
 }
 
-// setsDesignStep reports whether the transcript ran a command that sets the
-// design step of one of refs.
-func setsDesignStep(path string, refs []string) (bool, error) {
-	a, err := readAgent(path)
-	if err != nil {
-		return false, err
-	}
-	for _, c := range a.calls {
+// setsDesignStep reports whether one of calls sets the design step of one of
+// refs.
+func setsDesignStep(calls []toolCall, refs []string) bool {
+	for _, c := range calls {
 		if c.name != "Bash" {
 			continue
 		}
 		for _, words := range cmdrules.SimpleCommands(cmdrules.WithoutHeredocBodies(c.input.Command)) {
 			words = gxArgs(words)
 			if startsWith(words, "tickets", "set") && len(words) > 2 && slices.Contains(refs, words[2]) && designStep(words) != "" {
-				return true, nil
+				return true
 			}
 		}
 	}
-	return false, nil
+	return false
 }

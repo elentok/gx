@@ -66,7 +66,7 @@ func TestCodexCost_EveryRowInBothColumns(t *testing.T) {
 			{"long", 272_001, row.long},
 		} {
 			// 1M input of which 200K cached, and 100K output.
-			got := codexCost([]codexsession.Request{{Model: row.model, Prompt: column.prompt, Input: 1_000_000, Cached: 200_000, Output: 100_000}})
+			got := CodexCost([]codexsession.Request{{Model: row.model, Prompt: column.prompt, Input: 1_000_000, Cached: 200_000, Output: 100_000}})
 			want := 0.8*column.rate[0] + 0.2*column.rate[1] + 0.1*column.rate[2]
 			if math.Abs(got-want) > 1e-9 {
 				t.Errorf("%s %s = %v, want %v", row.model, column.name, got, want)
@@ -93,7 +93,7 @@ func TestCodexCost_CacheWriteAndFallbacks(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codexCost([]codexsession.Request{tt.request}); math.Abs(got-tt.want) > 1e-9 {
+			if got := CodexCost([]codexsession.Request{tt.request}); math.Abs(got-tt.want) > 1e-9 {
 				t.Errorf("cost = %v, want %v", got, tt.want)
 			}
 		})
