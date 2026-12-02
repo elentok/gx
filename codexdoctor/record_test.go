@@ -31,6 +31,23 @@ func TestRecord_WritesFixtureFormatThatReadsBack(t *testing.T) {
 	}
 }
 
+func TestRecord_KeepsTheRecordingWhenTheWriteFails(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(dir, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	want := Recording{Frames: []Frame{{T: 0.04, Data: []byte("stuck here")}}}
+	src := Record(Source{Session: func(string) (Recording, error) { return want, nil }}, dir)
+
+	got, err := src.Session(TurnSession)
+	if err == nil {
+		t.Error("Session error = nil, want the write failure")
+	}
+	if len(got.Frames) != 1 || !bytes.Equal(got.Frames[0].Data, want.Frames[0].Data) {
+		t.Errorf("Session frames = %v, want %v", got.Frames, want.Frames)
+	}
+}
+
 func TestRecord_SkipsTheRolloutsSession(t *testing.T) {
 	dir := t.TempDir()
 	rec := Recording{Rollouts: []Rollout{{Name: "rollout-fixture.jsonl", Data: []byte("{}\n")}}}

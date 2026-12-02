@@ -47,10 +47,7 @@ func Record(src Source, dir string) Source {
 		if err != nil || name == RolloutsSession {
 			return rec, err
 		}
-		if err := writeFixture(dir, name, rec); err != nil {
-			return Recording{}, err
-		}
-		return rec, nil
+		return rec, writeFixture(dir, name, rec)
 	}
 	return src
 }
