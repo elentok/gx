@@ -2,6 +2,7 @@ package designs_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/sessions/prompt"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -145,6 +147,25 @@ func TestDesignResume_ADeadHolderFoundAtStartCounts(t *testing.T) {
 	servertest.KillWhileDown(t, f.h, id)
 	f.h.Restart(t)
 	f.resumed(t, id, 1)
+}
+
+func TestDesignResume_AnArchiveStopStartsNothing(t *testing.T) {
+	t.Parallel()
+	f, _ := startResuming(t, "create-tickets")
+	// Before step done, only a stamped completed_at lets a Design archive.
+	md := "---\nkind: map\ndesign_step: create-tickets\ncompleted_at: 2026-01-02T03:04:05Z\n---\n"
+	if err := os.WriteFile(filepath.Join(f.h.TicketStore, "proj", "map", "ticket.md"), []byte(md), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The fixture's -impl ticket is open, which would refuse the Archive.
+	if err := os.RemoveAll(filepath.Join(f.h.TicketStore, "proj", "map-impl")); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.h.Client.Admin.ArchiveEpics(f.ctx, []string{"proj:map"}, true, false)
+	if err != nil || len(res.Results) != 1 || res.Results[0].Status != wire.TargetDone {
+		t.Fatalf("archive = %+v, %v", res, err)
+	}
+	f.notResumed(t, "gx stopped the session", 0)
 }
 
 func TestDesignResume_AHoldStopStartsNothing(t *testing.T) {
