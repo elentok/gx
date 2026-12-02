@@ -119,8 +119,15 @@ func endTurnWith(t *testing.T, h *servertest.Harness, p *servertest.Turn, lines 
 func commitAndEndWith(t *testing.T, line string) func(*servertest.SchedFixture, *servertest.Turn, string) {
 	return func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
 		servertest.CommitWork(t, p, id)
+		reportFinished(t, f, id)
 		endTurnWith(t, f.H, p, line)
 	}
+}
+
+// reportFinished sends the finish report before the error, so no Login hold
+// starts and the run's outcome is the finish checks'.
+func reportFinished(t *testing.T, f *servertest.SchedFixture, id string) {
+	servertest.ReportIteration(t, f.TicketFile(t, id), "finished")
 }
 
 // endCodexTurnWith ends the one Codex agent's open turn, with line in the file a
@@ -175,7 +182,8 @@ func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
-		func(f *servertest.SchedFixture, p *servertest.Turn, _ string) {
+		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
+			reportFinished(t, f, id)
 			endTurnWith(t, f.H, p, rigs.APIError401) // no commit: the run pauses
 		}, watchLogin(fake))
 	waitLoginKnown(t, f.H)
@@ -187,15 +195,15 @@ func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-// waitGateHolds waits for n runs to have held on a background task.
-func waitGateHolds(t *testing.T, f *servertest.SchedFixture, n int) {
+// waitHolds waits for n holds of the given kind in the run log.
+func waitHolds(t *testing.T, f *servertest.SchedFixture, kind events.Type, n int) {
 	t.Helper()
 	scratch := filepath.Dir(filepath.Dir(f.Issues))
-	servertest.WaitState(t, detectWait, fmt.Sprintf("%d background task holds", n), func() (bool, string) {
+	servertest.WaitState(t, detectWait, fmt.Sprintf("%d %s events", n, kind), func() (bool, string) {
 		log, _, err := runlog.ReadEvents(scratch, servertest.SchedEpic)
 		held := 0
 		for _, e := range log {
-			if e.Type == string(events.BackgroundTaskGateHeld) {
+			if e.Type == string(kind) {
 				held++
 			}
 		}
@@ -217,6 +225,7 @@ func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 				first <- endTurnWith(t, f.H, p, append(launched, rigs.APIError401)...)
 				return
 			}
+			reportFinished(t, f, id)
 			endTurnWith(t, f.H, p, rigs.APIError401)
 		}, watchLogin(fake))
 	waitLoginKnown(t, f.H)
@@ -224,7 +233,7 @@ func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
 	defer cancel()
 	f.QueueEpic(ctx, t, "01")
-	waitGateHolds(t, f, 1)
+	waitHolds(t, f, events.LoginHeld, 1)
 	servertest.WaitState(t, detectWait, "the first test request", func() (bool, string) {
 		n := testRequests(fake)
 		return n == 1, fmt.Sprintf("%d test requests", n)
@@ -232,9 +241,9 @@ func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 
 	f.H.Restart(t)
 	waitLoginKnown(t, f.H)
-	// A run holds only after it read the error, so a second hold proves that the
-	// reattached run read the same line again.
-	waitGateHolds(t, f, 2)
+	// A run reaches the background task hold only after it read the error, so it
+	// proves that the reattached run read the same line and held nothing for it.
+	waitHolds(t, f, events.BackgroundTaskGateHeld, 1)
 	evs := f.Subscribe(ctx, t)
 	select {
 	case path := <-first:
@@ -409,11 +418,13 @@ func headlessAlways(t *testing.T, fake *claudefake.Fake, end agentfake.Control) 
 // headlessCommit commits ticket 01's work and ends the turn with end.
 func headlessCommit(t *testing.T, fake *claudefake.Fake, end agentfake.Control) *servertest.SchedFixture {
 	t.Helper()
+	var f *servertest.SchedFixture
 	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, _ string) agentfake.Control {
 		servertest.CommitWork(t, p, "01")
+		reportFinished(t, f, "01")
 		return end
 	})
-	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
 	waitLoginKnown(t, f.H)
 	return f
 }
@@ -433,8 +444,13 @@ func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
 func TestClaudeLoginHeadlessPausingRunReportsAndStillPauses(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	runner := headlessAlways(t, fake, headlessLoginError) // no commit: the run pauses
-	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	var f *servertest.SchedFixture
+	// no commit: the run pauses
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(*servertest.Turn, string) agentfake.Control {
+		reportFinished(t, f, "01")
+		return headlessLoginError
+	})
+	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
 	waitLoginKnown(t, f.H)
 	hangTests(fake)
 
@@ -562,14 +578,14 @@ func TestClaudeLoginHeadlessSameErrorLineStartsNothingAgain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
 	defer cancel()
 	f.QueueEpic(ctx, t, "01")
-	waitGateHolds(t, f, 1)
+	waitHolds(t, f, events.LoginHeld, 1)
 	servertest.WaitState(t, detectWait, "the first test request", func() (bool, string) {
 		return testRequests(fake) == 1, ""
 	})
 
 	runner.Restart(t, f.H)
 	waitLoginKnown(t, f.H)
-	waitGateHolds(t, f, 2)
+	waitHolds(t, f, events.BackgroundTaskGateHeld, 1)
 	evs := f.Subscribe(ctx, t)
 	servertest.AppendLines(t, <-written, ended...)
 
