@@ -584,6 +584,20 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - `gx server epics merge demo:checkout` gives the first two their results while the reporter's keeps waiting
     ("1 follow-up waiting for legacy"); setting `status: cancelled` in `legacy/ticket.md` judges the last one.
 
+### `judge-board.e2e.ts`
+
+- **238. Judge board** (three tests under one number)
+  - page and Ready epic button: scenario `judge`, shape `board`, no reload. Groups with counts and the header line
+    "2 questions · 1 failed · 5 in progress", a result's detail; "Ready epic · 6" opens `gx:ready-follow-ups`;
+    `addReadyEpic("dotfiles")` turns it into a total with a menu of gx and dotfiles; `?project=dotfiles` points it at
+    dotfiles; `addResults(60)` shows "Show 50 more" (51 then 65 result buttons, the button gone);
+  - at 390 px the button sits in the filter row, the list and the detail show one at a time, "‹ All follow-ups" returns;
+  - sidebar, Epics and One-offs: shape `board`. The sidebar judge rows in order (questions, failed, judging, the
+    waiting row), the footer "Follow-ups · N open" menu has a gx line and no Triage line; the Epics page card says
+    "2 questions · 1 failed" with a "Follow-ups" button and shows no judge; One-offs lists judge-1056 and judge-2001;
+    `gx tickets close gx:follow-ups/1052 --reason fixed` removes its row and the card reads "1 question · 1 failed";
+  - empty page: shape `empty` shows "No follow-ups yet." and no Ready epic button.
+
 ### `initiatives.e2e.ts`
 
 - **210. Initiatives journey:**

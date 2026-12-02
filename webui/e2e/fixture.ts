@@ -158,6 +158,10 @@ export interface Fixture {
   ): Promise<string>
   /** Answers the open question of a seeded ticket and asks a new one; open pages update at once. */
   replaceQuestion(address: string): Promise<void>
+  /** `judge` shape `board`: writes `n` more closed results (older than the board's); open pages update at once. */
+  addResults(n: number): Promise<void>
+  /** `judge` shape `board`: writes the Ready epic into another project, such as `dotfiles`. */
+  addReadyEpic(project: string): Promise<void>
   /** Lets the workers frozen by `start(scenario, { hold: true })` finish. */
   release(): Promise<void>
   /** Ends the fake background task's process (`live-task-gate*`), like a task that finishes. */
@@ -523,6 +527,16 @@ async function startFixture(
     async replaceQuestion(address) {
       // By pid, and from this process's directory: the command refuses another worktree's fixture.
       await run(process.env.GX_E2E_GXFIXTURE!, ["replace-question", String(proc.pid), address], {
+        timeout: 30_000,
+      })
+    },
+    async addResults(n) {
+      await run(process.env.GX_E2E_GXFIXTURE!, ["add-results", String(proc.pid), String(n)], {
+        timeout: 30_000,
+      })
+    },
+    async addReadyEpic(project) {
+      await run(process.env.GX_E2E_GXFIXTURE!, ["add-ready-epic", String(proc.pid), project], {
         timeout: 30_000,
       })
     },

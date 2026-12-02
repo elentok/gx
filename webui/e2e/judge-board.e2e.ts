@@ -1,0 +1,129 @@
+import { expect, landed, test } from "./fixture"
+import type { Page } from "@playwright/test"
+import { detail, results } from "./judgeHelpers"
+
+// The Follow-ups board over the `judge` scenario's `board` shape: the page, its Ready epic button,
+// the sidebar rows, the Epics card and the One-offs list. Layout at two widths, live updates from
+// the CLI and the pages that share one store need a real server and browser; the single components
+// are pinned by vitest and Go tests.
+
+const goto = async (page: Page, hash: string, url: RegExp, heading: string) => {
+  await page.evaluate((h) => (window.location.hash = h), hash)
+  await landed(page, url, heading)
+}
+
+const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
+const readyEpic = (page: Page) => page.locator('[data-mock-part="ready-epic"]')
+
+test("238. Judge board: page and Ready epic button", async ({ page, start }) => {
+  const fixture = await start("judge", { shape: "board" })
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+
+  // Groups, header counts and a result's detail.
+  await expect(page.getByText("2 questions · 1 failed · 5 in progress")).toBeVisible()
+  for (const [name, count] of [
+    ["Needs you", 2],
+    ["Failed", 1],
+    ["Judging", 2],
+    ["Waiting", 3],
+    ["Results", 5],
+  ] as const)
+    await expect(group(page, name).getByRole("button")).toHaveCount(count)
+  await results(page)
+    .getByRole("button", { name: /^Toast covers the Send button/ })
+    .click()
+  await expect(detail(page)).toContainText("Fixed in the toast layout change.")
+
+  // One epic: the button opens it.
+  await expect(readyEpic(page)).toHaveText("Ready epic · 6")
+  await readyEpic(page).click()
+  await landed(page, /\/e\/gx:ready-follow-ups/, "ready-follow-ups")
+
+  // Two projects: the total, and a menu with one line per project.
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+  await fixture.addReadyEpic("dotfiles")
+  await expect(readyEpic(page)).toHaveText(/^Ready epic · \d+$/)
+  await expect(readyEpic(page)).not.toHaveText("Ready epic · 6")
+  await readyEpic(page).click()
+  await expect(page.getByRole("menuitem", { name: /^gx/ })).toBeVisible()
+  await page.getByRole("menuitem", { name: /^dotfiles/ }).click()
+  await landed(page, /\/e\/dotfiles:ready-follow-ups/, "ready-follow-ups")
+
+  // Filtered to one project, the button opens that project's epic.
+  await goto(page, "#/follow-ups?project=dotfiles", /\/follow-ups/, "Follow-ups")
+  await expect(readyEpic(page)).toHaveAttribute("href", /dotfiles:ready-follow-ups/)
+
+  // "Show 50 more" appears with more results than the page holds.
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+  await fixture.addResults(60)
+  const more = page.getByRole("button", { name: "Show 50 more" })
+  await expect(more).toBeVisible()
+  await expect(results(page).getByRole("button")).toHaveCount(51)
+  await more.click()
+  await expect(results(page).getByRole("button")).toHaveCount(65)
+  await expect(more).toHaveCount(0)
+
+  // A phone shows the list or the detail, one at a time, and the button sits in the filter row.
+  await page.setViewportSize({ width: 390, height: 800 })
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+  await expect(
+    page.locator('[data-mock-part="filters"]').locator('[data-mock-part="ready-epic"]'),
+  ).toBeVisible()
+  await expect(detail(page)).toHaveCount(0)
+  await group(page, "Waiting").getByRole("button").first().click()
+  await expect(detail(page)).toBeVisible()
+  await expect(group(page, "Waiting")).toHaveCount(0)
+  await page.getByRole("button", { name: "‹ All follow-ups" }).click()
+  await expect(group(page, "Waiting")).toBeVisible()
+  await expect(detail(page)).toHaveCount(0)
+})
+
+test("238. Judge board: sidebar, Epics and One-offs", async ({ page, start }) => {
+  const fixture = await start("judge", { shape: "board" })
+  await goto(page, "#/epics", /\/epics/, "Epics")
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+
+  // Reads first. The judge rows come in order: questions, failed, then judging.
+  const row = (title: RegExp) => sidebar.getByRole("link", { name: title })
+  const judgeRows = sidebar.getByRole("link", { name: /^Judge / })
+  await expect(judgeRows).toHaveText([
+    /Stats page counts.*question$/,
+    /A Waiting epic hides.*question$/,
+    /Archive page loses.*failed$/,
+    /Backup script skips.*judging$/,
+    /Question card loses.*judging$/,
+    /3 follow-ups waiting for web-perf/,
+  ])
+
+  // The footer menu has a line per project, no Triage line and no amber dot.
+  const footer = page.getByRole("button", { name: /^Follow-ups · \d+ open$/ })
+  await footer.click()
+  await expect(page.getByRole("menuitem", { name: /^gx/ })).toBeVisible()
+  await expect(page.getByRole("menu").getByText("Triage")).toHaveCount(0)
+  await page.keyboard.press("Escape")
+
+  // The Epics page: the follow-ups card under "Needs you" with its line and button.
+  const card = page.getByRole("region", { name: "Needs you" })
+  await expect(card).toContainText("2 questions · 1 failed")
+  await expect(card.getByRole("button", { name: "Follow-ups" })).toBeVisible()
+  await expect(page.getByText(/^judge-\d+$/)).toHaveCount(0)
+
+  // One-offs lists the judges.
+  await goto(page, "#/one-offs", /\/one-offs/, "One-offs")
+  await expect(page.getByText("judge-1056")).toBeVisible()
+  await expect(page.getByText("judge-2001")).toBeVisible()
+
+  // State changes last: closing an asking follow-up removes its row and its "Needs you".
+  await fixture.cli("tickets", "close", "gx:follow-ups/1052", "--reason", "fixed")
+  await expect(row(/^Judge Stats page counts/)).toHaveCount(0)
+  await goto(page, "#/epics", /\/epics/, "Epics")
+  await expect(page.getByText("1 question · 1 failed")).toBeVisible()
+})
+
+test("238. Judge board: empty page", async ({ page, start }) => {
+  await start("judge", { shape: "empty" })
+  await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
+  await expect(page.getByText("No follow-ups yet.")).toBeVisible()
+  await expect(page.getByText("A judge starts as soon as someone files one.")).toBeVisible()
+  await expect(readyEpic(page)).toHaveCount(0)
+})

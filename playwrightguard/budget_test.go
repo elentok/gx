@@ -177,7 +177,12 @@ import (
 // Source epic wait (+1): the wait of a follow-up for its source epic crosses the CLI, the server's
 // epic merge and cancel, the fake judge, the Follow-ups page and the sidebar row; a Go test of the
 // rule cannot see the page or the row.
-const maxFlows = 197
+//
+// Judge board (+3): the board needs layout at two widths, live updates from the CLI (more results, a
+// second Ready epic, a closed follow-up) and a journey over the Follow-ups, Epics and One-offs pages and
+// the sidebar; vitest pins each component alone. One test per fixture shape and one for the sidebar
+// and pages keep each under the time limit.
+const maxFlows = 200
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
