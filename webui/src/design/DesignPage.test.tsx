@@ -115,6 +115,7 @@ function render(
   const listeners = new Set<() => void>()
   const events = new Set<Parameters<Connection["onEvent"]>[0]>()
   const conn = {
+    clientId: "tab-1",
     getState: () => state,
     subscribe: (fn: () => void) => {
       listeners.add(fn)
@@ -722,6 +723,34 @@ test("a Retro ticket change updates the open Design page", async () => {
   detail.retro = { state: "running", address: "gx:one-offs/07" }
   page.emit("gx:one-offs/07", "ticket-changed", {})
   expect(await screen.findByRole("link", { name: "Design: running" })).toBeTruthy()
+})
+
+// Returns the page and the detail-fetch spy, once the detail is on screen.
+async function renderWriting(over: Partial<EpicDetail>) {
+  const detail = detailOf({ retro: { state: "queued", address: "gx:one-offs/07" }, ...over })
+  const epic = vi.fn(async () => ({ kind: "ok" as const, detail }))
+  const page = render([map("a")], [session("a")], "/d/gx:a", detail, { epic })
+  await screen.findByRole("link", { name: "Design: queued" })
+  epic.mockClear()
+  return { page, epic }
+}
+
+test("while tickets are being written, the shown session's transcript events refetch the detail", async () => {
+  const { page, epic } = await renderWriting({ ticket_writing: {} as EpicDetail["ticket_writing"] })
+  page.emit("s-a", "session-chat-changed", {})
+  expect(epic).toHaveBeenCalledTimes(1)
+  page.emit("s-a", "session-subagent-changed", { client: "tab-1" })
+  expect(epic).toHaveBeenCalledTimes(2)
+  page.emit("s-a", "session-subagent-changed", { client: "tab-2" })
+  page.emit("s-other", "session-chat-changed", {})
+  expect(epic).toHaveBeenCalledTimes(2)
+})
+
+test("with no ticket writing, a session's transcript events leave the detail alone", async () => {
+  const { page, epic } = await renderWriting({})
+  page.emit("s-a", "session-chat-changed", {})
+  page.emit("s-a", "session-subagent-changed", { client: "tab-1" })
+  expect(epic).not.toHaveBeenCalled()
 })
 
 test("on a phone the implementation epic link sits in the Chat region at Branch", () =>

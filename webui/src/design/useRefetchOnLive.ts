@@ -1,5 +1,30 @@
 import { useEffect, useRef } from "react"
+import type { Connection } from "../connection"
 import type { SessionInfo } from "../generated/server"
+import { EventSessionSubagentChanged } from "./chat"
+
+/**
+ * A ticket writer's progress is no ticket event, so the shown session's transcript events stand in
+ * for it. No `sessionId` means nothing to follow. A subagent event counts only for this tab.
+ */
+export function useRefetchOnWriting(
+  sessionId: string | undefined,
+  conn: Connection,
+  refetch: () => void,
+) {
+  useEffect(() => {
+    if (!sessionId) return
+    const off = conn.onEvent((address, type, data) => {
+      if (address !== sessionId) return
+      if (
+        type === "session-chat-changed" ||
+        (type === EventSessionSubagentChanged && data?.client === conn.clientId)
+      )
+        refetch()
+    })
+    return () => void off()
+  }, [sessionId, conn, refetch])
+}
 
 /**
  * Reads the Design's detail again when its live sessions change: `deletable` depends on them, and a

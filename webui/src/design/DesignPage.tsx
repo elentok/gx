@@ -28,7 +28,7 @@ import { slugOf } from "../slug"
 import { useWide } from "../useWide"
 import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
-import { useRefetchOnLive } from "./useRefetchOnLive"
+import { useRefetchOnLive, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
 
 /** The injected fetchers and actions the Design page talks to the server through. */
@@ -72,6 +72,8 @@ function DesignBody({
   const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
   useRefetchOnLive(live, refetch)
+  const current = designSession(address, sessions)
+  useRefetchOnWriting(detail?.ticket_writing ? current?.id : undefined, conn, refetch)
   return (
     <SteppedPage
       address={address}
@@ -86,7 +88,7 @@ function DesignBody({
           : undefined
       }
       live={live}
-      current={designSession(address, sessions)}
+      current={current}
       actions={{ ...deps, open: deps.open ?? postOpenDesign }}
       startLabel="Start design session"
       startFailure={startFailure}
