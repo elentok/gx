@@ -4,6 +4,7 @@ export * from './subagent';
 export * from './initiative';
 export * from './oneofflist';
 export * from './followuplist';
+export * from './ticketwriting';
 import type { SessionSubagent } from './subagent';
 
 //////////

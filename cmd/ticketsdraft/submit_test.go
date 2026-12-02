@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 
@@ -224,6 +225,41 @@ func TestDraftSubmit_RerunOfDraftRechecksAndKeepsRows(t *testing.T) {
 	requireState(t, manifest, "beta", "waiting")
 	if got := progressRow(t, manifest, "alpha")["note"]; got != "keep me" {
 		t.Errorf("unknown field = %v, want it kept", got)
+	}
+}
+
+// The Main agent's elapsed time counts from the first draft run.
+func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
+	d, plan, manifest := submitSetup(t)
+	startedAt := func() string {
+		t.Helper()
+		var p struct {
+			StartedAt string `json:"started_at"`
+		}
+		if err := json.Unmarshal([]byte(readFile(t, progressPath(manifest))), &p); err != nil {
+			t.Fatal(err)
+		}
+		return p.StartedAt
+	}
+	first := startedAt()
+	if _, err := time.Parse(time.RFC3339, first); err != nil {
+		t.Fatalf("started_at = %q, want the time of the first draft run", first)
+	}
+	// An old value, so that a rewrite within the same instant cannot pass.
+	const old = "2020-01-02T03:04:05Z"
+	path := progressPath(manifest)
+	if err := os.WriteFile(path, []byte(strings.Replace(readFile(t, path), first, old, 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	fillBody(t, manifest, "alpha")
+	if out, _, err := submitOut(t, d, manifest, "alpha"); err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	runDraftCmd(t, d, plan, manifest)
+
+	if got := startedAt(); got != old {
+		t.Errorf("started_at = %q, want %q", got, old)
 	}
 }
 

@@ -141,6 +141,8 @@ import the root.
   one record per Judge in the state dir
   (`Create`, `AllRead`; routes not served by the web)
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
+- `server/wire/ticketwriting/`: wire types of a Design's ticket-writing progress, generated to
+  `webui/src/generated/ticketwriting.ts`
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
@@ -215,6 +217,8 @@ import the root.
   route `epics/archive`, also called by `cleanup/archive-epic`
 - `server/designs/`: Design sessions (open, worktree, delete, cleanup the Manager and rescan call back);
   routes `designs/open`, `designs/delete`, `designs/worktree`
+- `server/designs/ticketwriting/`: pure rules for a Design's ticket-writing progress: writer and ticket
+  states from the progress file and the sessions' subagent runs (`Build`)
 - `server/ticketops/`: ticket operations:
   ask and answer, agent verbs, cancel, unmute, retry, recommend, repair (resume, start over, merge, verify).
   Reaches the root run loop through `Launch` (tests use `launchFake`)

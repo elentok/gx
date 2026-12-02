@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/elentok/gx/fsutil"
 )
@@ -73,7 +74,10 @@ func (t TicketProgress) MarshalJSON() ([]byte, error) {
 
 // Progress is the progress file of one drafted manifest, in plan order.
 type Progress struct {
-	Tickets []TicketProgress `json:"tickets"`
+	// StartedAt is when the manifest was first drafted. It is stored because a
+	// later draft run rewrites the manifest, so no file time keeps it.
+	StartedAt time.Time        `json:"started_at,omitzero"`
+	Tickets   []TicketProgress `json:"tickets"`
 }
 
 // Ticket returns the row of slug, or nil.

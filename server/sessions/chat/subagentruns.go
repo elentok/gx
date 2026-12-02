@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"slices"
+	"time"
 
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/server/wire"
@@ -15,6 +16,8 @@ type SubagentRun struct {
 	Record   transcript.TaskRecord
 	Finished bool
 	Outcome  string
+	// EndedAt is zero while it runs and when its end time is unknown.
+	EndedAt time.Time
 }
 
 // SubagentRuns reads every subagent run of a Claude session, not only those of
@@ -48,7 +51,7 @@ func (c *Chat) SubagentRuns(id string) ([]SubagentRun, *wire.SessionInFlightTool
 			continue
 		}
 		s := resolveTask(r, meta, now)
-		runs = append(runs, SubagentRun{Record: r, Finished: s.finished, Outcome: s.outcome})
+		runs = append(runs, SubagentRun{Record: r, Finished: s.finished, Outcome: s.outcome, EndedAt: s.at})
 	}
 	open := slices.DeleteFunc(slices.Clone(snap.InFlight), func(t transcript.InFlightTool) bool {
 		return t.Kind == transcript.InFlightAgent

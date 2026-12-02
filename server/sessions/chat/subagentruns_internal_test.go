@@ -42,15 +42,21 @@ func TestSubagentRuns_RunningAndEndedWithTheMainCurrentCall(t *testing.T) {
 		label, callID, currentCall, outcome string
 		finished                            bool
 		started, lastCall                   time.Duration
+		// ended is zero for a run with no end time.
+		ended time.Duration
 	}
 	var got []row
 	for _, r := range runs {
+		var ended time.Duration
+		if !r.EndedAt.IsZero() {
+			ended = now.Sub(r.EndedAt)
+		}
 		got = append(got, row{r.Record.Label, r.Record.CallID, r.Record.CurrentCall, r.Outcome, r.Finished,
-			now.Sub(r.Record.StartedAt), now.Sub(r.Record.LastCallAt)})
+			now.Sub(r.Record.StartedAt), now.Sub(r.Record.LastCallAt), ended})
 	}
 	want := []row{
-		{"writer 2", "a2", "", transcript.TaskOutcomeFailure, true, 3 * time.Minute, 2 * time.Minute},
-		{"writer 1", "a1", "ls /one", "", false, 40 * time.Second, 30 * time.Second},
+		{"writer 2", "a2", "", transcript.TaskOutcomeFailure, true, 3 * time.Minute, 2 * time.Minute, time.Minute},
+		{"writer 1", "a1", "ls /one", "", false, 40 * time.Second, 30 * time.Second, 0},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("runs = %+v\nwant %+v", got, want)

@@ -2,6 +2,7 @@ package ticketsdraft
 
 import (
 	"io"
+	"time"
 
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -14,7 +15,10 @@ func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Wr
 	if err != nil {
 		return false, err
 	}
-	var next ticketspec.Progress
+	next := ticketspec.Progress{StartedAt: old.StartedAt}
+	if next.StartedAt.IsZero() {
+		next.StartedAt = time.Now().UTC()
+	}
 	var checker *ticketspec.BodyChecker
 	for _, t := range plan {
 		row := ticketspec.TicketProgress{Slug: t.Slug, State: ticketspec.ProgressWaiting}
