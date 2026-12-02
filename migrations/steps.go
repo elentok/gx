@@ -158,6 +158,11 @@ func init() {
 	Default.Register(Step{Name: "ready-epic-write-field", Run: func(e Env) ([]tickets.MigrationChange, error) {
 		return nil, nil
 	}})
+	// design-step-stats: design_gx_version and design_step_stats are new and
+	// optional; old Designs are filled by a later step. Never rename this step.
+	Default.Register(Step{Name: "design-step-stats", Run: func(e Env) ([]tickets.MigrationChange, error) {
+		return nil, nil
+	}})
 }
 
 // backfillTicketTotals runs ticketmigrate.BackfillTicketTotals for the project

@@ -132,6 +132,9 @@ settable via ` + "`tickets set`" + `, and unset until gx stamps them.
   pr_number (int), pr_url — the epic's pull request (stamped by the server; zero when absent)
   archived_at, archived_workspace, branch_name — archive and rename state (stamped by the server; empty when absent)
   range_base, range_tip — the Epic range as full SHAs (stamped by the server; empty when absent)
+  design_gx_version (map only) — the gx version that first saved the Design's step numbers
+  design_step_stats (map only) — spec, claim_check, review and ticket_writing, each with
+    seconds, cost and tokens; a value that cannot be measured is absent, not 0
   lines_added, lines_removed — lines the epic's branch added and removed
   total_tokens — input + output + cache writes + cache reads over every session of every
     ticket; a stamped 0 is different from unset, and actual_cost is stamped whenever it is

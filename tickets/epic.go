@@ -227,6 +227,10 @@ type Epic struct {
 	// DesignStep is the Progress step a map has reached; empty on a loop epic
 	// and on a map not yet migrated.
 	DesignStep string
+	// DesignGxVersion is the gx version a Design's numbers were first saved by,
+	// and DesignStepStats those numbers; empty and nil when never saved.
+	DesignGxVersion string
+	DesignStepStats *schema.DesignStepStats
 
 	// FrontmatterErrs holds ticket.md field values that failed to parse, each
 	// prefixed with its field name; ValidateProject reports them.
