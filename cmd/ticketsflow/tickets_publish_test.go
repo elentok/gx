@@ -138,6 +138,63 @@ func TestPublishJSONAndDryRun(t *testing.T) {
 	}
 }
 
+// designPublish is setupPublish with map "e" holding the manifest and bodies
+// in its drafts folder, so "e-impl" publishes a Design.
+func designPublish(t *testing.T) (d Deps, project, drafts string) {
+	t.Helper()
+	d, project, manifest := setupPublish(t)
+	drafts = filepath.Join(project, "e", "drafts")
+	if err := os.MkdirAll(filepath.Dir(drafts), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(project, "e", "ticket.md"), []byte("---\nkind: map\nstatus: open\n---\n\n# e\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(drafts, os.DirFS(filepath.Dir(manifest))); err != nil {
+		t.Fatal(err)
+	}
+	return d, project, drafts
+}
+
+func TestPublishDesignUsesDraftsManifestAndKeepsFiles(t *testing.T) {
+	d, project, drafts := designPublish(t)
+
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl", "--dry-run"}, d); err != nil {
+		t.Fatalf("dry-run: %v", err)
+	}
+	if got := issueNames(t, project, "e-impl"); len(got) != 0 {
+		t.Errorf("dry-run wrote %v", got)
+	}
+	if err := execute(t, []string{"tickets", "publish", "mine:e-impl"}, d); err != nil {
+		t.Fatalf("publish: %v\n%s", err, publishOut(d))
+	}
+	if got := issueNames(t, project, "e-impl"); len(got) != 3 {
+		t.Errorf("published %v, want 3 tickets", got)
+	}
+	for _, name := range []string{"manifest.yaml", "a.md", "b.md", "c.md"} {
+		if _, err := os.Stat(filepath.Join(drafts, name)); err != nil {
+			t.Errorf("draft file gone after publish: %v", err)
+		}
+	}
+}
+
+func TestPublishWithoutManifestRefusals(t *testing.T) {
+	d, project, _ := designPublish(t)
+
+	for addr, want := range map[string]string{
+		"mine:plain": "--manifest <manifest.yaml>",
+		"mine:e":     "mine:e-impl",
+	} {
+		err := execute(t, []string{"tickets", "publish", addr}, d)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("publish %s: err = %v, want it to name %q", addr, err, want)
+		}
+	}
+	if got := issueNames(t, project, "e"); len(got) != 0 {
+		t.Errorf("refused publish wrote %v", got)
+	}
+}
+
 func TestPublishRollback(t *testing.T) {
 	for _, existing := range []bool{false, true} {
 		t.Run(map[bool]string{false: "new epic", true: "existing epic"}[existing], func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/cmd/cmdtest"
 	ticketscmd "github.com/elentok/gx/cmd/tickets"
 	"github.com/elentok/gx/cmd/ticketsflow"
+	"github.com/elentok/gx/cmd/ticketsvalidate"
 
 	"github.com/spf13/cobra"
 )
@@ -30,14 +31,15 @@ func setupProject(t *testing.T) Deps {
 }
 
 // execute runs args against `gx tickets` built from the core verbs, the flow
-// verbs (some tests chain them with draft) and the draft verb.
+// and validate verbs (some tests chain them with draft) and the draft verb.
 func execute(t *testing.T, args []string, d Deps) error {
 	t.Helper()
 	flow := ticketsflow.Commands(ticketsflow.Deps{
 		Env:         d.Env,
 		CommandTree: func() *cobra.Command { return &cobra.Command{Use: "gx"} },
 	})
-	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, append(flow, New(d))...))
+	validate := ticketsvalidate.New(ticketsvalidate.Deps{Env: d.Env})
+	return cmdtest.Run(t, d.Env, args, ticketscmd.New(ticketscmd.Deps{Env: d.Env}, append(flow, validate, New(d))...))
 }
 
 func readFile(t *testing.T, path string) string {

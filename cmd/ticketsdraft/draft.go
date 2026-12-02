@@ -14,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -27,27 +28,50 @@ func New(d Deps) *cobra.Command {
 	var planPath, manifestPath string
 	var noGopls bool
 	c := &cobra.Command{
-		Use:   "draft <project:epic> --plan <plan.yaml> --manifest <manifest.yaml>",
+		Use:   "draft <project:epic> --plan <plan.yaml> [--manifest <manifest.yaml>]",
 		Short: "write a publish manifest and body skeletons from a draft plan",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
-			if planPath == "" || manifestPath == "" {
-				return fmt.Errorf("draft needs --plan <plan.yaml> and --manifest <manifest.yaml>")
+			if planPath == "" {
+				return fmt.Errorf("draft needs --plan <plan.yaml>")
 			}
 			cwd, err := d.Getwd()
 			if err != nil {
 				return err
 			}
+			manifest, design, err := d.draftManifest(cwd, args[0], manifestPath)
+			if err != nil {
+				return err
+			}
 			return runDraft(draftOptions{
-				Cwd: cwd, Env: d.Env.Env, PlanPath: planPath, ManifestPath: manifestPath,
-				NoGopls: noGopls,
+				Cwd: cwd, Env: d.Env.Env, PlanPath: planPath, ManifestPath: manifest,
+				MakeDir: design, NoGopls: noGopls,
 			}, c.OutOrStdout())
 		},
 	}
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
-	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend; body files go next to it")
+	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
 	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")
 	return c
+}
+
+// draftManifest places the draft files of epicArg. A Design keeps them in the
+// drafts folder of its map; any other epic names its manifest itself.
+func (d Deps) draftManifest(cwd, epicArg, flag string) (manifest string, design bool, err error) {
+	projectDir, project, name, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, epicArg)
+	if err != nil {
+		return "", false, err
+	}
+	base, manifest := ticketspec.DesignDrafts(projectDir, name)
+	switch {
+	case manifest == "" && flag == "":
+		return "", false, fmt.Errorf("%s:%s belongs to no Design: name the manifest with --manifest <manifest.yaml>", project, name)
+	case manifest == "":
+		return flag, false, nil
+	case flag != "":
+		return "", false, fmt.Errorf("%s:%s is a Design, so gx keeps its draft files in %s: drop --manifest", project, base, filepath.Dir(manifest))
+	}
+	return manifest, true, nil
 }
 
 // draftOptions is everything one draft run needs besides its output writer.
@@ -56,7 +80,9 @@ type draftOptions struct {
 	Env          []string
 	PlanPath     string
 	ManifestPath string
-	NoGopls      bool
+	// MakeDir creates the manifest's folder, which gx owns for a Design.
+	MakeDir bool
+	NoGopls bool
 }
 
 // runDraft renders every ticket of the plan. A re-run keeps the writer parts
@@ -106,6 +132,11 @@ func runDraft(o draftOptions, w io.Writer) error {
 	out, removed, err := ticketspec.AppendDraftManifest(existing, rows)
 	if err != nil {
 		return err
+	}
+	if o.MakeDir {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
 	}
 	for name, body := range bodies {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {

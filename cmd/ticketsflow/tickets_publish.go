@@ -378,6 +378,19 @@ func runTicketsPublish(d Deps, epicArg, manifestPath string, opts publishOptions
 	return archive()
 }
 
+// designManifest is the manifest a publish into epic reads when --manifest is
+// not given: the one in the drafts folder of the epic's Design.
+func designManifest(projectDir, project, epic string) (string, error) {
+	base, manifest := ticketspec.DesignDrafts(projectDir, epic)
+	switch {
+	case manifest == "":
+		return "", fmt.Errorf("%s:%s belongs to no Design: name the manifest with --manifest <manifest.yaml>", project, epic)
+	case epic == base:
+		return "", fmt.Errorf("%s:%s is a map: publish into %s:%s", project, epic, project, base+tickets.ImplEpicSuffix)
+	}
+	return manifest, nil
+}
+
 // publishTickets does the whole publish up to printing the table. It returns
 // the step that archives the promoted follow-ups, or nil for a dry run, which
 // writes nothing.
@@ -393,6 +406,11 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	projectDir, project, name, err := resolveEpicTarget(d.dirs(), cwd, epicArg)
 	if err != nil {
 		return nil, err
+	}
+	if manifestPath == "" {
+		if manifestPath, err = designManifest(projectDir, project, name); err != nil {
+			return nil, err
+		}
 	}
 	epicPath := filepath.Join(projectDir, name)
 	resolve := followUpResolver(d, cwd, project)
@@ -550,8 +568,7 @@ func newTicketsPublishCmd(d Deps) *cobra.Command {
 			return runTicketsPublish(d, args[0], manifest, opts, c.OutOrStdout())
 		},
 	}
-	cmd.Flags().StringVar(&manifest, "manifest", "", "manifest file (YAML list of slug, type, blocked_by, expected_context_window, body)")
-	_ = cmd.MarkFlagRequired("manifest")
+	cmd.Flags().StringVar(&manifest, "manifest", "", "manifest file (YAML list of slug, type, blocked_by, expected_context_window, body); a Design's <map>-impl defaults to the one in <map>/drafts")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "print the IDs that would be assigned and write nothing")
 	cmd.Flags().BoolVar(&opts.AllowClaimMisses, "allow-claim-misses", false, "publish even when the claim lint finds a miss in an implement or research ticket")
 	cmd.Flags().BoolVar(&opts.AllowCheckMisses, "allow-check-misses", false, "publish even when an implement ticket lacks ## Test seams or ## Where to look, or its window is over the split limit")

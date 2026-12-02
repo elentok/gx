@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/migrations"
+	"github.com/elentok/gx/tickets"
 )
 
 const draftPlan = `scenario: demo
@@ -286,6 +287,66 @@ func TestTicketsDraft_BadPlanFails(t *testing.T) {
 	}
 	if err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan}, d); err == nil {
 		t.Error("no --manifest: want error")
+	}
+}
+
+// designMap makes epic "demo" of project "mine" a map, so demo is a Design,
+// and returns its drafts folder.
+func designMap(t *testing.T, d Deps) string {
+	t.Helper()
+	cwd, _ := d.Getwd()
+	projectDir, _, _, err := tickets.ResolveEpicTarget(d.Dirs(), cwd, "mine:demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapDir := filepath.Join(projectDir, "demo")
+	if err := os.MkdirAll(mapDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(mapDir, "ticket.md"), []byte("---\nkind: map\nstatus: open\n---\n\n# demo\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(mapDir, "drafts")
+}
+
+func TestTicketsDraft_DesignKeepsFilesInTheMapDraftsFolder(t *testing.T) {
+	for _, addr := range []string{"mine:demo-impl", "mine:demo"} {
+		t.Run(addr, func(t *testing.T) {
+			d, plan, _ := draftSetup(t, draftPlan)
+			drafts := designMap(t, d)
+			if err := execute(t, []string{"tickets", "draft", addr, "--plan", plan}, d); err != nil {
+				t.Fatalf("draft: %v", err)
+			}
+			if m := readFile(t, filepath.Join(drafts, "manifest.yaml")); !strings.Contains(m, "slug: alpha\n") {
+				t.Errorf("manifest:\n%s", m)
+			}
+			if body := readFile(t, filepath.Join(drafts, "draft-body-alpha.md")); !strings.Contains(body, "# Alpha thing") {
+				t.Errorf("alpha body:\n%s", body)
+			}
+			if err := execute(t, []string{"tickets", "validate", "--all"}, d); err != nil {
+				t.Errorf("validate --all with a drafts folder: %v", err)
+			}
+		})
+	}
+}
+
+func TestTicketsDraft_ManifestFlagFollowsTheDesign(t *testing.T) {
+	d, plan, manifest := draftSetup(t, draftPlan)
+
+	err := execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan}, d)
+	if err == nil || !strings.Contains(err.Error(), "--manifest <manifest.yaml>") {
+		t.Errorf("no Design, no --manifest: err = %v", err)
+	}
+
+	drafts := designMap(t, d)
+	err = execute(t, []string{"tickets", "draft", "mine:demo-impl", "--plan", plan, "--manifest", manifest}, d)
+	if err == nil || !strings.Contains(err.Error(), drafts) {
+		t.Errorf("Design with --manifest: err = %v, want it to name %s", err, drafts)
+	}
+	for _, path := range []string{manifest, drafts} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("refused draft wrote %s: %v", path, err)
+		}
 	}
 }
 
