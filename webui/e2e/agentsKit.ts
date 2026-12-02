@@ -132,6 +132,15 @@ export async function ask(fixture: Fixture, id: string, text: string) {
     .toBe("idle")
 }
 
+/** Unlocks the composer of a gx-driven session: the card's button, then the confirm in its dialog. */
+export async function turnOnComposer(page: Page) {
+  await page.getByRole("button", { name: "Turn on composer" }).click()
+  await page
+    .getByRole("dialog", { name: /^Turn on composer for/ })
+    .getByRole("button", { name: "Turn on composer" })
+    .click()
+}
+
 export const composer = (page: Page) => page.getByRole("form", { name: "Composer" })
 export const messageBox = (page: Page) => composer(page).getByRole("textbox", { name: "Message" })
 export const sendButton = (page: Page) =>

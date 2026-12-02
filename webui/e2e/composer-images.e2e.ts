@@ -11,6 +11,7 @@ import {
   sendButton,
   sessions,
   thumbs,
+  turnOnComposer,
 } from "./agentsKit"
 
 // Only the leading bytes matter: the server and the page sniff the type from them.
@@ -105,6 +106,7 @@ test("194. Add image button, design composer", async ({ page, start }) => {
 
   // The same session on the Agents page shows the same thumbnails.
   await go(page, `#/agents/${design.id}`)
+  await turnOnComposer(page)
   await expect(composer(page)).toBeVisible()
   await expect(thumbs(page)).toHaveCount(2)
 })

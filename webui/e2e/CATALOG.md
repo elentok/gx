@@ -1146,7 +1146,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **`agents-composer.e2e.ts`:** **76. Send and draft (and Promote to Design; a `/cost` holding U+1BCA0 runs once)**;
   - **78. Send refused**;
   - **91. Removed session draft**;
-  - **93. Shared draft.**
+  - **93. Shared draft** (the second page, the Agents page of the Design session, turns the composer on first).
   - **76.**
     - Scenario: `agents-promote`. The chat header's ⋯ menu offers "Move to workspace". After the send, the Sent messages
       popup shows the sent text as its newest row with the pill "Chat · <session name>". After the send steps: on a
@@ -1157,8 +1157,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - (`agents`, 1280 px: one PNG, then three images in one paste; thumbnails in order, "4 of 10 images"; two files
     dropped on the composer; then at 390 px the Add button takes a multi-file pick, and a busy session still takes
     images);
-  - **194. Add image button, design composer** (`design`: the picked thumbnails show on the Agents page of the same
-    session);
+  - **194. Add image button, design composer** (`design`: after "Turn on composer" on the Agents page, the picked
+    thumbnails show there for the same session);
   - **187. Remove image and image limits** (the thumbnail leaves and the file leaves `<DataDir>/sessions/<id>/images`;
     11 picked, ten kept and two failed tiles with Remove, "Max 10 images").
 - **`composer-images-upload.e2e.ts`:** **195. Upload states**

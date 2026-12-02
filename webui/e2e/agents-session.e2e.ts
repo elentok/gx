@@ -13,6 +13,7 @@ import {
   REPLY,
   sessions,
   titleHeading,
+  turnOnComposer,
 } from "./agentsKit"
 
 /** The chat's scroll box, found from a message in it. */
@@ -281,9 +282,7 @@ test("75. Tools in flight and Interrupt", async ({ page, start }) => {
   // gx drives this session, so there is no Interrupt until the composer is turned on.
   await expect(page.getByRole("button", { name: "Turn on composer" })).toBeVisible()
   await expect(interrupt).toHaveCount(0)
-  // The first click opens a confirm modal; the last button is the modal's confirm.
-  await page.getByRole("button", { name: "Turn on composer" }).click()
-  await page.getByRole("button", { name: "Turn on composer" }).last().click()
+  await turnOnComposer(page)
   await expect(interrupt).toBeEnabled()
   await page.keyboard.press("Escape")
   await expect(confirm).toBeVisible()
