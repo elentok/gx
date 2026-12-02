@@ -13,6 +13,7 @@ import (
 	"github.com/elentok/gx/agentrunner/deliver"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/nativerunner/holder"
+	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 )
 
@@ -39,10 +40,13 @@ func TestPty_Deliver(t *testing.T) {
 		text    string
 		swallow bool
 		// resized makes every screen read untrusted, as after a PTY resize.
-		resized    bool
+		resized bool
+		// shell goes from shell to idle after the first Enter: not a turn.
+		shell      bool
 		wantErr    error
 		wantEnters int
 	}{
+		{name: "swallowed Enter then shell to idle still gets a nudge", text: "do it", swallow: true, shell: true, wantEnters: 2},
 		{name: "plain prompt lands with one Enter", text: "do it", wantEnters: 1},
 		{name: "plain prompt with a swallowed Enter gets one bare-Enter nudge", text: "do it", swallow: true, wantEnters: 2},
 		{name: "slash command lands with one Enter", text: "/model", wantEnters: 1},
@@ -56,6 +60,16 @@ func TestPty_Deliver(t *testing.T) {
 			t.Parallel()
 			p, s := launchPty(t, deliver.LaunchTimings{})
 			p.PromptGrace = 500 * time.Millisecond
+			if row.shell {
+				p.PromptGrace = 2 * time.Second // the idle change must land in the first wait
+				ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionShell})
+				if !testutil.Poll(10*time.Second, 10*time.Millisecond, func() bool {
+					st, err := p.Status(s)
+					return err == nil && st.Background
+				}) {
+					t.Fatal("the session never reported the shell state")
+				}
+			}
 			if row.swallow {
 				ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionSwallowEnter})
 			}
@@ -64,7 +78,13 @@ func TestPty_Deliver(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err := p.Prompt(s, row.text)
+			done := make(chan error, 1)
+			go func() { done <- p.Prompt(s, row.text) }()
+			if row.shell {
+				waitFakeKeys(t, p, s, row.text+"\r")
+				ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionFinish})
+			}
+			err := <-done
 			if !errors.Is(err, row.wantErr) {
 				t.Fatalf("Prompt = %v; want %v", err, row.wantErr)
 			}

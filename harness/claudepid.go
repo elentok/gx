@@ -247,7 +247,10 @@ func (w *PidWatcher) poll() {
 	// A new sessionId (/clear) is a turn a poll could not otherwise see.
 	newSession := w.live.conversationID != "" && f.SessionID != w.live.conversationID
 	startup := w.live.last.Status == ClaudeStarting && s.Status == ClaudeIdle
-	if (s.Status != w.live.last.Status && !startup) || newSession {
+	// shell to idle only ends a background wait. Counted, it passes for the
+	// start of a prompt whose Enter was lost, and nobody presses it again.
+	waitEnded := w.live.last.Status == ClaudeShell && s.Status == ClaudeIdle
+	if (s.Status != w.live.last.Status && !startup && !waitEnded) || newSession {
 		w.live.turn++
 		if s.Status == ClaudeBusy || s.Status == ClaudeShell {
 			w.live.rateLimit = nil

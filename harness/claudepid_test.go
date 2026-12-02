@@ -391,6 +391,48 @@ func TestPidWatcher_TurnBumps(t *testing.T) {
 	want("same sessionId", 4)
 }
 
+// Claude going from shell to idle only ends a background wait. Counted as a
+// turn, it reads as the start of a prompt that is still unsent in the box.
+func TestPidWatcher_ShellToIdleIsNotATurn(t *testing.T) {
+	rows := []struct {
+		name, from, to, session string
+		want                    int
+	}{
+		{name: "shell to idle", from: `"status":"shell"`, to: `"status":"idle"`, session: "conv-1", want: 0},
+		{name: "idle to shell", from: `"status":"idle"`, to: `"status":"shell"`, session: "conv-1", want: 1},
+		{name: "busy to idle", from: `"status":"busy"`, to: `"status":"idle"`, session: "conv-1", want: 1},
+		{name: "waiting to idle", from: `"status":"waiting"`, to: `"status":"idle"`, session: "conv-1", want: 1},
+		{name: "shell to idle in a new session", from: `"status":"shell"`, to: `"status":"idle"`, session: "conv-2", want: 1},
+	}
+	for _, row := range rows {
+		t.Run(row.name, func(t *testing.T) {
+			dir := t.TempDir()
+			spawned := time.Now()
+			w := newPidWatcher(dir, 4242, spawned)
+			changes := 0
+			w.OnChange(func() { changes++ })
+
+			writePidFile(t, dir, spawned, ","+row.from)
+			w.poll()
+			_, before := w.PidState()
+			changes = 0
+
+			data := fmt.Sprintf(`{"pid":4242,"sessionId":%q,"startedAt":%d,%s}`, row.session, spawned.UnixMilli(), row.to)
+			if err := os.WriteFile(filepath.Join(dir, "4242.json"), []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			w.poll()
+
+			if _, after := w.PidState(); after-before != row.want {
+				t.Errorf("turns added = %d, want %d", after-before, row.want)
+			}
+			if changes == 0 {
+				t.Error("OnChange did not fire for the status change")
+			}
+		})
+	}
+}
+
 func TestPidWatcher_ProgramState(t *testing.T) {
 	w := newPidWatcher(t.TempDir(), 4242, time.Now())
 	if got := w.ProgramState(); got != "" {
