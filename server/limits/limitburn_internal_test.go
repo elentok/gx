@@ -86,12 +86,20 @@ func TestLimitBurnDays(t *testing.T) {
 			resets: []string{"2026-10-06"},
 		},
 		{
-			name: "a reset time moving backward is dropped",
+			name: "an earlier reset time moves the baseline and adds no burn",
 			samples: []wire.LimitSample{
 				ls(10, r1, 2026, 10, 5, 8, 0), ls(50, r0, 2026, 10, 5, 9, 0),
-				ls(12, r1, 2026, 10, 5, 10, 0),
+				ls(55, r0, 2026, 10, 5, 10, 0),
 			},
-			want: map[string]float64{"2026-10-05": 2},
+			want: map[string]float64{"2026-10-05": 5},
+		},
+		{
+			name: "a lower reading with an earlier reset time gives no negative burn",
+			samples: []wire.LimitSample{
+				ls(40, r1, 2026, 10, 5, 8, 0), ls(20, r0, 2026, 10, 5, 9, 0),
+				ls(23, r0, 2026, 10, 5, 10, 0),
+			},
+			want: map[string]float64{"2026-10-05": 3},
 		},
 		{
 			name: "an ended window keeps its burn and the next window counts in full",
