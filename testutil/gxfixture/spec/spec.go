@@ -282,6 +282,10 @@ type Scenario struct {
 	// Limits seeds the limits state file before the server starts, in the
 	// shape the --shape flag names (default fresh).
 	Limits bool
+	// LimitsTimed puts the reading fakes on PATH and seeds the limits, the read
+	// state and their control file in the --shape state (default fresh); see
+	// limitseed.TimedShapes.
+	LimitsTimed bool
 	// Spend seeds the budget ledger before the server starts, in the shape the
 	// --shape flag names (default normal), and prints the held agent's transcript path.
 	Spend bool

@@ -116,6 +116,21 @@ func TestCheckShape_HostFiles(t *testing.T) {
 	}
 }
 
+func TestCheckShape_LimitsTimed(t *testing.T) {
+	sc := catalog.Scenarios["limits-timed"]
+	if got, err := checkShape(sc, ""); err != nil || got != "fresh" {
+		t.Errorf("default = %q, %v, want fresh", got, err)
+	}
+	for _, shape := range []string{"fresh", "no-number", "fail-claude", "fail-both", "no-codex", "plus", "hang"} {
+		if got, err := checkShape(sc, shape); err != nil || got != shape {
+			t.Errorf("%s = %q, %v", shape, got, err)
+		}
+	}
+	if _, err := checkShape(sc, "bogus"); err == nil || !strings.Contains(err.Error(), "no-number") {
+		t.Errorf("bogus err = %v, want the known list", err)
+	}
+}
+
 func TestCheckShape_DevBuild(t *testing.T) {
 	sc := catalog.Scenarios["dev-build"]
 	if got, err := checkShape(sc, ""); err != nil || got != "ready" {
