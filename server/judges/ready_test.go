@@ -8,7 +8,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/config"
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
+	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/readyepic"
@@ -169,6 +173,54 @@ func TestSubmit_ANewerRelatedTicketInANewEpicWaitsForTheOlderEpic(t *testing.T) 
 	second = tickets.LoadEpicAt(epicDir("ready-follow-ups-2"))
 	if !slices.Equal(second.BlockedBy, []string{"other"}) || len(second.AddedBlockers) != 0 {
 		t.Errorf("after cancel: blocked_by = %q, gx_blocked_by = %q; want only the person's other", second.BlockedBy, second.AddedBlockers)
+	}
+}
+
+// Setting an epic blocker with a rescan runs Scan, which takes scanMu, while
+// Submit holds j.mu (and Answer holds scanMu) around the publish. So the publish
+// must not rescan itself: the caller does it once its locks are free.
+func TestSubmit_APublishWithAnEpicBlockerLeavesTheRescanUntilTheLocksAreFree(t *testing.T) {
+	r, _ := judging(t, nil)
+	r.judgeSecond(t)
+	if got := r.submit(t, judge, judged, onePart("first", 3000)); got.Refused {
+		t.Fatalf("first refused: %s", got.Message)
+	}
+	first := filepath.Join(r.h.TicketStore, "proj", "ready-follow-ups")
+	if err := epicstamp.StampEpicFields(first, map[string]any{"queued_at": "2026-01-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := readyepic.MarkQueued(first); err != nil {
+		t.Fatal(err)
+	}
+	if err := servertest.WriteProjectRepo(r.h.TicketStore, "proj", t.TempDir(), `,"agents":{"default-harness":"codex"}`); err != nil {
+		t.Fatal(err)
+	}
+	var blockers, rescans int
+	direct := judges.New(judges.Deps{
+		StateDir: r.h.StateDir, Projects: storeProjects(r.h.TicketStore),
+		Dirs:         config.DirsFrom([]string{"HOME=" + t.TempDir()}),
+		Harness:      func(string) string { return "codex" },
+		Rescan:       func() { rescans++ },
+		RefuseActive: func(tickets.Address) error { return nil },
+		EpicBlocker: func(req wire.EpicBlockerRequest) (wire.EpicBlockerResult, error) {
+			blockers++
+			if !req.NoRescan {
+				t.Error("the epic blocker was set with a rescan, which deadlocks while a lock is held")
+			}
+			return wire.EpicBlockerResult{}, nil
+		},
+	})
+
+	got, err := direct.Submit(wirejudges.SubmitRequest{Judge: secondJudge.String(), FollowUp: secondFollowUp.String(), Result: onePart("second", 4000)})
+
+	if err != nil || got.Refused {
+		t.Fatalf("second: %+v, %v", got, err)
+	}
+	if blockers == 0 {
+		t.Fatal("no epic blocker was set, so the test checks nothing")
+	}
+	if rescans == 0 {
+		t.Error("no rescan after the publish, so the new blocker is not seen")
 	}
 }
 

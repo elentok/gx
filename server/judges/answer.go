@@ -19,6 +19,8 @@ import (
 // the drafted tickets when they still pass the checks against the current code;
 // any other answer starts a new judge that holds the answer.
 func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
+	// Deferred first so it runs after the unlock.
+	defer rescanBlockers(j)
 	j.scanMu.Lock()
 	defer j.scanMu.Unlock()
 	address, bad := queue.Canonical(req.Address)

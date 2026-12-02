@@ -35,7 +35,18 @@ func (j *Judges) epicBlocker(project string, noRescan bool) readyepic.BlockerFun
 		if err == nil && res.Refused {
 			err = errors.New(res.Message)
 		}
+		if err == nil && noRescan {
+			j.blockersChanged.Store(true)
+		}
 		return err
+	}
+}
+
+// rescanBlockers rescans when a publish changed an epic blocker without one.
+// Call it with no lock held: the rescan runs Scan, which takes scanMu.
+func rescanBlockers(j *Judges) {
+	if j.blockersChanged.Swap(false) && j.d.Rescan != nil {
+		j.d.Rescan()
 	}
 }
 
@@ -54,7 +65,9 @@ func (j *Judges) ReleaseBlockers(project string) {
 
 // ready publishes the parts of a ready result as tickets in the project's open
 // Ready epic, then closes the follow-up at loc as promoted, saving its result in
-// the same step. When the close fails the new tickets are removed again.
+// the same step. When the close fails the new tickets are removed again. The
+// callers hold j.mu or scanMu, so the epic blockers are set without a rescan:
+// they rescan once the lock is free.
 func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio float64, result wirejudges.Result, save func(path string) error) error {
 	from := loc.Addr
 	root, err := j.d.Projects.Dir(from.Project)
@@ -83,7 +96,7 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 		Cause:   result.SameCause,
 		Limits:  j.fixBatch(from.Project),
 		Parts:   parts,
-		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(from.Project, false),
+		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(from.Project, true),
 	})
 	if err != nil {
 		return err

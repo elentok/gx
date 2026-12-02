@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -87,6 +88,10 @@ type Judges struct {
 	scanMu sync.Mutex // makes a check of a follow-up and its new judge one step
 	// failed is when a follow-up's judge last failed to start, under scanMu.
 	failed map[tickets.Address]time.Time
+
+	// blockersChanged is set when a publish changed an epic blocker without a
+	// rescan, as its caller held a lock; the caller rescans once it is free.
+	blockersChanged atomic.Bool
 }
 
 // New builds Judges.

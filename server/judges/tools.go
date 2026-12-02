@@ -98,6 +98,7 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		if moved {
 			j.d.Rescan()
 		}
+		rescanBlockers(j)
 	}()
 	// Held across the check and the save, so two submits cannot both pass.
 	j.mu.Lock()
