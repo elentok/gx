@@ -348,6 +348,9 @@ func TestRefresh_StopKillsTheReading(t *testing.T) {
 	if got := claude.read(t, "count"); got != "run\n" {
 		t.Errorf("claude count file = %q, want one run", got)
 	}
+	if status := l.readStatus(); status.state != (ReadState{}) {
+		t.Errorf("read state after Stop = %+v, want no attempt", status.state)
+	}
 }
 
 func TestRefresh_TimeoutFails(t *testing.T) {

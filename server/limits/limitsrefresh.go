@@ -43,6 +43,11 @@ type Reading struct {
 	Claude, Codex ProviderReading
 }
 
+// skipped reports a reading that ran no provider, which counts as no attempt.
+func (r Reading) skipped() bool {
+	return r.Claude.Outcome == ReadSkipped && r.Codex.Outcome == ReadSkipped
+}
+
 // readStatus is the saved read state and the failed flags, which a restart
 // turns off.
 type readStatus struct {
@@ -62,6 +67,8 @@ type refresher struct {
 	// ctx is the readings' own, so a caller that goes away cancels nothing.
 	ctx    context.Context
 	cancel context.CancelFunc
+	// attempted tells the timer that a reading saved a new last attempt.
+	attempted chan struct{}
 
 	mu      sync.Mutex
 	status  readStatus
@@ -70,7 +77,7 @@ type refresher struct {
 
 // openRefresher loads the read state; a missing or corrupt file means never read.
 func openRefresher(stateDir string) *refresher {
-	r := &refresher{path: filepath.Join(stateDir, limitReadsFile)}
+	r := &refresher{path: filepath.Join(stateDir, limitReadsFile), attempted: make(chan struct{}, 1)}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	if data, err := os.ReadFile(r.path); err == nil {
 		if json.Unmarshal(data, &r.status.state) != nil {
@@ -129,7 +136,7 @@ func (l *Limits) read(f *flight) {
 		timeout = readingTimeout
 	}
 	r := l.refresher
-	attempt := time.Now().Unix()
+	attempt := l.cfg.ReadNow().Unix()
 	var claude, codex readingResult
 	var wg sync.WaitGroup
 	wg.Go(func() { claude = runClaudeReading(r.ctx, l.lookPath, l.env, l.cfg.StateDir, timeout) })
@@ -214,11 +221,14 @@ func (l *Limits) codexWindows() wire.LimitsReport {
 }
 
 // note takes a reading into the status; the caller holds mu. A reading that ran
-// no provider saves nothing.
+// no provider, or that Stop cancelled, saves nothing.
 func (r *refresher) note(attempt, readAt int64, got Reading, l *Limits) {
+	if r.ctx.Err() != nil {
+		return
+	}
 	r.status.claudeFailed = got.Claude.Outcome == ReadFailed
 	r.status.codexFailed = got.Codex.Outcome == ReadFailed
-	if got.Claude.Outcome == ReadSkipped && got.Codex.Outcome == ReadSkipped {
+	if got.skipped() {
 		return
 	}
 	r.status.state.LastAttempt = attempt
@@ -234,6 +244,10 @@ func (r *refresher) note(attempt, readAt int64, got Reading, l *Limits) {
 	}
 	if err != nil {
 		l.log.Warn("saving the limits read state failed", "err", err)
+	}
+	select {
+	case r.attempted <- struct{}{}:
+	default:
 	}
 }
 

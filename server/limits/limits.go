@@ -34,6 +34,13 @@ type Config struct {
 	TokenPollInterval time.Duration
 	// ReadingTimeout stops one limits reading; zero means readingTimeout.
 	ReadingTimeout time.Duration
+	// ReadInterval is the slow rate of the reading timer; zero means
+	// defaultReadInterval and a negative value turns the timer off.
+	ReadInterval time.Duration
+	// ReadNow dates the reading attempts; nil means time.Now.
+	ReadNow func() time.Time
+	// ReadAfter is the timer's wake-up; nil means time.After.
+	ReadAfter func(time.Duration) <-chan time.Time
 }
 
 // Deps is what the limits need from the root. SpendDays returns a copy of the
@@ -91,6 +98,12 @@ func New(d Deps) *Limits {
 	}
 	if d.LookPath == nil {
 		d.LookPath = func(file string) (string, error) { return brief.LookPath(d.Env, file) }
+	}
+	if d.Config.ReadNow == nil {
+		d.Config.ReadNow = time.Now
+	}
+	if d.Config.ReadAfter == nil {
+		d.Config.ReadAfter = time.After
 	}
 	return &Limits{
 		env: d.Env, lookPath: d.LookPath, refresher: openRefresher(d.Config.StateDir),

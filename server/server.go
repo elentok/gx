@@ -524,6 +524,8 @@ func New(cfg Config) (*Server, error) {
 			StateDir: cfg.StateDir, SessionsDir: cfg.SessionsDir, TicketStore: cfg.TicketStore,
 			UsagePollInterval: cfg.UsagePollInterval, LimitsEventInterval: cfg.LimitsEventInterval,
 			TokenPollInterval: cfg.TokenPollInterval,
+			ReadInterval:      cfg.LimitsReadInterval, ReadingTimeout: cfg.LimitsReadTimeout,
+			ReadNow: cfg.LimitsReadNow, ReadAfter: cfg.LimitsReadAfter,
 		},
 		Settings: &s.settings, Projects: s.projects, Events: events, Guards: s.guards, Log: log,
 		Registry: s.registry, Tokens: s.tokens, TokenHost: tokenHost{s},
@@ -790,6 +792,8 @@ func (s *Server) Serve(ctx context.Context) error {
 	go func() { defer close(healthDone); s.health.KeepWatched(freshCtx) }()
 	usageDone := make(chan struct{})
 	go func() { defer close(usageDone); s.limits.Run(freshCtx) }()
+	readDone := make(chan struct{})
+	go func() { defer close(readDone); s.limits.KeepRefreshed(freshCtx) }()
 	sweepDone := make(chan struct{})
 	go func() { defer close(sweepDone); s.sessions.Conv.SweepDesignCounts() }()
 	modelsDone := make(chan struct{})
@@ -847,6 +851,7 @@ func (s *Server) Serve(ctx context.Context) error {
 		{"wait-migration-failures", migFailDone},
 		{"wait-health", healthDone},
 		{"wait-usage", usageDone},
+		{"wait-limit-reads", readDone},
 		{"wait-sweep", sweepDone},
 		{"wait-models", modelsDone},
 		{"wait-progress", progressDone},

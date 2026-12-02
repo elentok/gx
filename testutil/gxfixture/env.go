@@ -90,6 +90,9 @@ func isolatedEnv(root, binDir string) (env, cliEnv []string) {
 		osnotify.OffEnv+"=off",
 		// No follow-up of a fixture store starts a judge.
 		"GX_NO_JUDGING=1",
+		// A limits reading would run the fake claude; only a scenario that wants
+		// readings sets this again.
+		"GX_LIMITS_READ_INTERVAL=-1s",
 		// The server and its holders stop when the process that started this
 		// fixture (the test binary) is gone, even if it was SIGKILLed.
 		syshealth.OwnerPIDEnv+"="+strconv.Itoa(os.Getppid()),

@@ -175,7 +175,7 @@ func TestServer_StopReleasesLockSoNewServerCanStart(t *testing.T) {
 	if _, err := h.Client.Handshake(context.Background()); err == nil {
 		t.Error("stopped server still answers")
 	}
-	next, err := server.New(serverenv.Isolate(t, server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner()}))
+	next, err := server.New(serverenv.Isolate(t, server.Config{StateDir: h.StateDir, Runner: runnerfake.NewRunner(), LimitsReadInterval: -1}))
 	if err != nil {
 		t.Fatalf("new server on same state dir: %v", err)
 	}

@@ -22,7 +22,7 @@ func TestTokenLedgerServerKeptAcrossRestart(t *testing.T) {
 	stateDir := filepath.Join(base, "s")
 
 	start := func() *server.Server {
-		s, err := server.New(serverenv.Isolate(t, server.Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b"}))
+		s, err := server.New(serverenv.Isolate(t, server.Config{Runner: runnerfake.NewRunner(), StateDir: stateDir, Build: "b", LimitsReadInterval: -1}))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -150,6 +150,17 @@ type Config struct {
 	// means DefaultLimitsEventInterval.
 	LimitsEventInterval time.Duration
 
+	// LimitsReadInterval is the slow rate of the limits reading timer; zero
+	// means the default and a negative value turns the timer off.
+	LimitsReadInterval time.Duration
+	// LimitsReadTimeout stops one limits reading; zero means the default.
+	LimitsReadTimeout time.Duration
+	// LimitsReadNow is the clock of the timer's due check; nil means time.Now.
+	// A test seam.
+	LimitsReadNow func() time.Time
+	// LimitsReadAfter is the timer's wake-up; nil means time.After. A test seam.
+	LimitsReadAfter func(time.Duration) <-chan time.Time
+
 	// BudgetEventInterval is the coalescing window of budget-changed; zero
 	// means DefaultBudgetEventInterval.
 	BudgetEventInterval time.Duration

@@ -76,6 +76,24 @@ func TestIsolatedEnv_NamesTheOwnerSoTheServerAndHoldersStopWithIt(t *testing.T) 
 	}
 }
 
+func TestIsolatedEnv_TurnsTheLimitsTimerOff(t *testing.T) {
+	t.Setenv("GX_LIMITS_READ_INTERVAL", "1h")
+	env, _ := isolatedEnv("/tmp/r", "/tmp/r/bin")
+	var got []string
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "GX_LIMITS_READ_INTERVAL="); ok {
+			got = append(got, v)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("server env GX_LIMITS_READ_INTERVAL = %v, want one entry", got)
+	}
+	// The server parses it as a Go duration, and only a negative one is off.
+	if d, err := time.ParseDuration(got[0]); err != nil || d >= 0 {
+		t.Errorf("GX_LIMITS_READ_INTERVAL = %q (%v), want a negative duration", got[0], err)
+	}
+}
+
 func TestIsolatedEnv_TurnsNotificationsOffEvenWhenTheCallerSetsThemOn(t *testing.T) {
 	t.Setenv("GX_NOTIFY", "on")
 	env, cliEnv := isolatedEnv("/tmp/r", "/tmp/r/bin")
