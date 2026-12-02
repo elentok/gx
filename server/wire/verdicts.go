@@ -7,12 +7,13 @@ const EventExplainVerdictChange = "explain-verdict-change"
 // Verdicts only the server's queue and slot state can give. The rest are the
 // scheduler's own decision words (blocked, stalled, done, error, claimed, ...).
 const (
-	VerdictEligible       = "eligible"
-	VerdictWaitingInQueue = "waiting in queue"
-	VerdictConcurrencyCap = "concurrency cap"
-	VerdictNotQueued      = "not queued"
-
-	VerdictRateLimited = "rate-limited"
+	VerdictEligible             = "eligible"
+	VerdictWaitingInQueue       = "waiting in queue"
+	VerdictConcurrencyCap       = "concurrency cap"
+	VerdictNotQueued            = "not queued"
+	VerdictRateLimited          = "rate-limited"
+	VerdictClaudeLoggedOut      = "waiting for Claude login"
+	VerdictClaudeKeychainLocked = "waiting: the keychain on the gx Mac is locked"
 
 	// These start every usage-gate verdict, one per harness (the rest is the
 	// window and its reset); the web shows its override button on them.

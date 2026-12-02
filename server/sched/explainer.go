@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/elentok/gx/check"
+	"github.com/elentok/gx/claudeauth"
+	agentkind "github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/disk"
 	harnesschoice "github.com/elentok/gx/server/harness"
@@ -36,6 +38,8 @@ type ExplainerDeps struct {
 	Disks     *disk.Disk
 	Queue     *queue.Queue
 	Events    *broker.Broker
+	// ClaudeLogin is the Claude login state; nil holds nothing.
+	ClaudeLogin interface{ Snapshot() claudeauth.Snapshot }
 }
 
 // Explainer says why a stored ticket is or is not claimable: the scheduler's
@@ -106,13 +110,23 @@ type Hold struct {
 
 // ClaimHold asks whether a ticket of agent in project is held from claiming.
 // The claim pass and the schedule verdict both ask it, so a rule added here
-// holds the ticket and explains the wait. The usage gate comes last, so a
-// rate-limit hold's reason wins; a handoff restart (an answered ticket) is
-// never gated.
+// holds the ticket and explains the wait. The login hold comes before the
+// limits, since no reset lifts it, and it also holds an answered ticket. The
+// usage gate comes last, so a rate-limit hold's reason wins; a handoff restart
+// (an answered ticket) is never usage-gated.
 func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice.ResolvedHarness) (Hold, bool) {
 	agent := rh.Harness
 	if reason := x.Harness.QueueMissingReason(project, rh); reason != "" {
 		return Hold{Verdict: wire.VerdictHarnessMissing, Reason: reason}, true
+	}
+	if agent == agentkind.AgentClaude && x.ClaudeLogin != nil {
+		if login := x.ClaudeLogin.Snapshot(); login.Blocking {
+			verdict := wire.VerdictClaudeLoggedOut
+			if login.State == claudeauth.StateLocked {
+				verdict = wire.VerdictClaudeKeychainLocked
+			}
+			return Hold{Verdict: verdict}, true
+		}
 	}
 	if limited, held := x.Registry.RateLimitHeld(string(agent)); held {
 		return Hold{Verdict: RateLimitVerdict(limited.RateLimitReset)}, true

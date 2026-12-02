@@ -9,6 +9,7 @@ func newExplainer(s *Server) *sched.Explainer {
 		Scheduler: s.scheduler, StateDir: s.cfg.StateDir, Settings: &s.settings,
 		Registry: s.registry, Guards: s.guards, Projects: s.projects, Harness: s.harness,
 		Limits: s.limits, Rec: s.rec, Disks: s.disks, Queue: s.queue, Events: s.events,
+		ClaudeLogin: s.claudeLogin,
 	})
 }
 
