@@ -350,7 +350,7 @@ func (f *fixture) seedDesigns(ctx context.Context, sc scenario) error {
 	// open` return that one instead of starting another.
 	plain := make(map[string]string)
 	for _, addr := range sc.LinkedDesigns {
-		id, err := sessionsOf(f).createSession(project, filepath.Join(f.root, "repo"), "hello", "")
+		id, err := sessionsOf(f).createSession(project, filepath.Join(f.root, "repo"), "hello", "", "")
 		if err != nil {
 			return err
 		}

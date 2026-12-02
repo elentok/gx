@@ -635,6 +635,9 @@ func New(cfg Config) (*Server, error) {
 	if cfg.JudgeFollowUps {
 		s.idx.OnRescan(s.judges.Scan)
 	}
+	if cfg.ForkHookDir != "" {
+		s.idx.OnRescan(func() { s.recovery.ScanReporterHook(cfg.ForkHookDir) })
+	}
 	s.idx.OnRescan(s.scanJudgeQuestions)
 	s.idx.OnRescan(s.designs.ScanCleanups)
 	s.idx.OnRescan(members{s}.pruneEpicMembers)

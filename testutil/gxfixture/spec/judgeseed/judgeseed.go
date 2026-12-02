@@ -16,7 +16,7 @@ import (
 )
 
 // Shapes are the --shape names of the judge scenario; the first is the default.
-var Shapes = []string{"board", "empty", "queued", "run", "batch"}
+var Shapes = []string{"board", "empty", "queued", "run", "batch", "source"}
 
 // Names the judge flows look at.
 const (
@@ -58,6 +58,8 @@ func Scenario(shape string) (spec.Scenario, bool) {
 		return runScenario(), true
 	case "batch":
 		return batchScenario(), true
+	case "source":
+		return sourceScenario(), true
 	}
 	now := time.Now()
 	ago := func(d time.Duration) time.Time { return now.Add(-d) }

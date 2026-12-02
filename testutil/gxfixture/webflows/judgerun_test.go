@@ -19,8 +19,11 @@ const judgeWait = 20 * time.Second
 // moved follow-up gets a new address, but keeps its title.
 func (r *running) fileFollowUp(t *testing.T, project, tag, directive string) string {
 	t.Helper()
-	body := "---\ncategory: bug\n---\n\n## Source\n\nthe fixture\n\n## Problem\n\n" + tag + " export misbehaves.\n\njudge: " + directive + "\n\n## Suggested fix\n\nGuard it.\n\n## Evidence\n\nSeen in the fixture.\n"
-	return strings.TrimSpace(r.Gx(t, "tickets", "follow-up", "add", project+":follow-ups", "--body", body))
+	return strings.TrimSpace(r.Gx(t, "tickets", "follow-up", "add", project+":follow-ups", "--body", followUpBody(tag, directive)))
+}
+
+func followUpBody(tag, directive string) string {
+	return "---\ncategory: bug\n---\n\n## Source\n\nthe fixture\n\n## Problem\n\n" + tag + " export misbehaves.\n\njudge: " + directive + "\n\n## Suggested fix\n\nGuard it.\n\n## Evidence\n\nSeen in the fixture.\n"
 }
 
 // resultOf is the result row of the follow-up filed with tag, once it has one.

@@ -449,8 +449,11 @@ type SessionSpec struct {
 	Tokens int
 	// Finish ends the agent with exit code 0 once the session is idle (Crash exits with 1).
 	Finish bool
-	// Key records the session's transcript path in Output.Transcripts under this name.
+	// Key records the session's transcript path in Output.Transcripts under this
+	// name, and its id and working directory in Output.Filers.
 	Key string
+	// Ticket is the address of the ticket the session works on (agents create --ticket).
+	Ticket string
 	// NoTranscript deletes the session's transcript file once it is seeded.
 	NoTranscript bool
 	// BgSeed writes the session's background tasks into its transcript and task

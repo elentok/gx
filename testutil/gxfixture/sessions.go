@@ -100,7 +100,7 @@ func (f sessionSeeder) seedDeadSessions(sc scenario) error {
 	ids := make([]string, sc.DeadSessions)
 	var wg sync.WaitGroup
 	for i := range ids {
-		wg.Go(func() { ids[i], errs[i] = f.createSession(project, f.repoDir(sc, project), "", "") })
+		wg.Go(func() { ids[i], errs[i] = f.createSession(project, f.repoDir(sc, project), "", "", "") })
 	}
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
@@ -142,7 +142,11 @@ func (f sessionSeeder) createSpecSession(sc scenario, s sessionSpec) (string, er
 	if s.Dir != "" {
 		dir = strings.ReplaceAll(s.Dir, spec.RootToken, f.root)
 	}
-	return f.createSession(s.Project, dir, s.Prompt, s.Harness)
+	id, err := f.createSession(s.Project, dir, s.Prompt, s.Harness, s.Ticket)
+	if err == nil && s.Key != "" {
+		f.setFiler(s.Key, id, dir)
+	}
+	return id, err
 }
 
 // settleSession drives a created session to the state its spec describes.
@@ -539,8 +543,11 @@ func (f sessionSeeder) waitFor(id, what string, ok func(wire.SessionInfo, wire.S
 
 // createSession starts a session in dir and returns its id. The harness is
 // Claude when empty.
-func (f sessionSeeder) createSession(project, dir, prompt, harness string) (string, error) {
+func (f sessionSeeder) createSession(project, dir, prompt, harness, ticket string) (string, error) {
 	args := []string{"agents", "create", "--project", project, "--dir", dir, "--json"}
+	if ticket != "" {
+		args = append(args, "--ticket", ticket)
+	}
 	if prompt != "" {
 		args = append(args, "--prompt", prompt)
 	}

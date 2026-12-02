@@ -71,6 +71,8 @@ interface FixtureOutput {
   ratelimit_release_file?: string
   /** The `limit-burn` live shape's four Claude transcript paths, keyed queue, one_off, design and other; the `context-window` scenario's keyed sessions (green, yellow, orange, red, compact). */
   transcripts?: Record<string, string>
+  /** The sessions that set a key (the `judge` scenario's `source` shape): the session id and working directory of each, by key. */
+  filers?: Record<string, { session: string; cwd: string }>
   /** The `bg-progress` scenario's task output files a flow grows, by name (`growing-output`). */
   task_files?: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent tool_use ids by name. */
@@ -271,6 +273,8 @@ export interface Fixture {
   releaseRateLimit(): Promise<void>
   /** The `limit-burn` live shape's transcript paths by cost group (queue, one_off, design, other) and the `context-window` scenario's by session key (green, yellow, orange, red, compact); append usage lines to them. Empty elsewhere. */
   readonly transcripts: Record<string, string>
+  /** The `judge` scenario's `source` shape: each filer's session id (the `GX_AGENT_SESSION` value) and working directory, by key (`epic`, `retro`, `chat`, `merged`). Empty elsewhere. */
+  readonly filers: Record<string, { session: string; cwd: string }>
   /** The `bg-progress` scenario's task output files by name; append lines to the `growing-output` one, then `\n[exited with code 0]\n` to end its shell. Empty elsewhere. */
   readonly taskFiles: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent call ids by name (`running`, `finished`, `missing`); the subagent files and meta.json are in `taskFiles`. Undefined elsewhere. */
@@ -451,6 +455,7 @@ async function startFixture(
         .map((line) => JSON.parse(line)),
     releaseRateLimit: () => writeFile(out.ratelimit_release_file ?? "", ""),
     transcripts: out.transcripts ?? {},
+    filers: out.filers ?? {},
     taskFiles: out.task_files ?? {},
     subagents: out.subagents && {
       sessionId: out.subagents.session_id,

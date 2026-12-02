@@ -10,6 +10,13 @@ import (
 	"strings"
 )
 
+// Filer is a seeded session a flow can act as: its id (the GX_AGENT_SESSION
+// value) and the directory it runs in.
+type Filer struct {
+	Session string `json:"session"`
+	Cwd     string `json:"cwd"`
+}
+
 // SubagentsOutput names the parent session and its Agent tool_use ids, by the
 // name the shape gives them (running, finished, missing, ...).
 type SubagentsOutput struct {
@@ -92,6 +99,9 @@ type Output struct {
 	// queue, one_off, design and other, plus the sessions that set SessionSpec.Key;
 	// the directories may not exist yet.
 	Transcripts map[string]string `json:"transcripts,omitempty"`
+	// Filers are the sessions that set SessionSpec.Key, by key: a flow runs a
+	// command as that agent with GX_AGENT_SESSION=Session in Cwd.
+	Filers map[string]Filer `json:"filers,omitempty"`
 	// TaskFiles are the bg-progress scenario's task output files a flow grows, by name.
 	TaskFiles map[string]string `json:"task_files,omitempty"`
 	// Subagents is the subagents scenario's session id and call ids; the paths a flow
