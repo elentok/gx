@@ -15,10 +15,8 @@ import {
   exactTime,
   forecastLine,
   isPastReset,
-  isStale,
   limitTone,
   resetsIn,
-  seenAgo,
   wholePercent,
 } from "./format"
 
@@ -36,7 +34,6 @@ function LimitRow({
   const pastReset = isPastReset(win.resets_at, now)
   const whole = wholePercent(win.used_percentage)
   const tone = limitTone(whole)
-  const stale = !pastReset && isStale(win.received_at, now)
   const live = !pastReset && whole < 100
   const chip = win.chip
   const forecast = live ? forecastLine(win.forecast) : undefined
@@ -86,18 +83,16 @@ function LimitRow({
       )}
       <Flex justify="space-between" gap="2" mt="0.5" fontSize="xs" color="text.dim">
         {pastReset ? (
-          <span>reset passed · waiting for a Claude session</span>
+          <span>reset passed · waiting for the next reading</span>
         ) : (
           <Flex align="center" gap="1.5">
             <span>{resetsIn(win.resets_at, now)}</span>
             <InfoTip label={`${label} reset time`} content={exactTime(win.resets_at)} />
           </Flex>
         )}
-        {(stale || todaySoFar) && (
+        {todaySoFar && (
           <Text as="span" color="text.faint">
-            {[todaySoFar && "today so far", stale && seenAgo(win.received_at, now)]
-              .filter(Boolean)
-              .join(" · ")}
+            today so far
           </Text>
         )}
       </Flex>

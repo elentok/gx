@@ -5,10 +5,8 @@ import {
   exactTime,
   forecastLine,
   isPastReset,
-  isStale,
   limitTone,
   resetsIn,
-  seenAgo,
   sinceLabel,
   wholePercent,
 } from "./format"
@@ -71,16 +69,6 @@ describe("wholePercent and limitTone", () => {
   })
 })
 
-describe("isStale", () => {
-  it.each([
-    [599, false],
-    [600, false],
-    [601, true],
-  ])("%ss old is stale=%s", (age, stale) => {
-    expect(isStale(NOW_SEC - age, NOW)).toBe(stale)
-  })
-})
-
 describe("isPastReset", () => {
   it.each([
     [NOW_SEC + 1, false],
@@ -99,15 +87,6 @@ describe("resetsIn", () => {
     [30, "resets in <1m"],
   ])("%ss ahead is %s", (ahead, text) => {
     expect(resetsIn(NOW_SEC + ahead, NOW)).toBe(text)
-  })
-})
-
-describe("seenAgo", () => {
-  it.each([
-    [3 * HOUR, "seen 3h ago"],
-    [6 * HOUR, "seen 6h ago"],
-  ])("%ss ago is %s", (ago, text) => {
-    expect(seenAgo(NOW_SEC - ago, NOW)).toBe(text)
   })
 })
 

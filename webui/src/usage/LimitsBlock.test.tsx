@@ -51,11 +51,10 @@ describe("LimitsBlock", () => {
     expect(v.getByText(`${Math.round(pct)}%`).getAttribute("data-tone")).toBe(textTone)
   })
 
-  it("shows seen only past 10 minutes", () => {
-    expect(show({ five_hour: win(10, { received_at: sec - 600 }) }).queryByText(/seen/)).toBeNull()
-    expect(
-      show({ five_hour: win(10, { received_at: sec - 601 }) }).getByText("seen 10m ago"),
-    ).toBeTruthy()
+  it.each([601, 3 * 3600])("shows no age marker on a number %ds old", (age) => {
+    const v = show({ five_hour: win(10, { received_at: sec - age }) })
+    expect(v.queryByText(/seen/)).toBeNull()
+    expect(v.queryByText(/today so far/)).toBeNull()
   })
 
   it("past reset: waiting, no bar, no seen, no tooltip", () => {
@@ -65,7 +64,7 @@ describe("LimitsBlock", () => {
     })
     const five = v.getByRole("group", { name: "5h limit" })
     expect(within(five).getByText("waiting")).toBeTruthy()
-    expect(within(five).getByText("reset passed · waiting for a Claude session")).toBeTruthy()
+    expect(within(five).getByText("reset passed · waiting for the next reading")).toBeTruthy()
     expect(within(five).queryByRole("progressbar")).toBeNull()
     expect(within(five).queryByText(/seen/)).toBeNull()
     expect(within(five).queryByRole("button")).toBeNull()
@@ -177,14 +176,15 @@ describe("LimitsBlock", () => {
       expect(v.getByText("▲ 7 vs 5 pts")).toBeTruthy()
     })
 
-    it("stale row keeps the seen marker and the forecast", () => {
+    it("an old number keeps today so far and the forecast", () => {
       const v = show(
         weekly({
           received_at: sec - 700,
           forecast: { status: "projected", pace: 10, at_reset: 72 },
         }),
       )
-      expect(v.getByText("today so far · seen 11m ago")).toBeTruthy()
+      expect(v.getByText("today so far")).toBeTruthy()
+      expect(v.queryByText(/seen/)).toBeNull()
       expect(v.getByText("~72% at reset")).toBeTruthy()
     })
   })

@@ -4,7 +4,6 @@ import {
   LimitChipUp,
   LimitForecastNeedsData,
   LimitForecastProjected,
-  LimitsStaleAfterSeconds,
   type LimitBurnChip,
   type LimitForecast,
 } from "../generated/server"
@@ -28,17 +27,11 @@ export function barTone(whole: number) {
   return tone === "running" ? ("done" as const) : tone
 }
 
-export const isStale = (receivedAtSec: number, nowMs: number): boolean =>
-  nowMs / 1000 - receivedAtSec > LimitsStaleAfterSeconds
-
 export const isPastReset = (resetsAtSec: number, nowMs: number): boolean =>
   resetsAtSec * 1000 <= nowMs
 
 export const resetsIn = (resetsAtSec: number, nowMs: number): string =>
   `resets in ${formatAge(resetsAtSec * 1000 - nowMs)}`
-
-export const seenAgo = (receivedAtSec: number, nowMs: number): string =>
-  `seen ${formatAge(nowMs - receivedAtSec * 1000)} ago`
 
 const exactTimeFormat = new Intl.DateTimeFormat("en-US", {
   weekday: "short",
