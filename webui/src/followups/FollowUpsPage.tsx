@@ -133,12 +133,31 @@ const cardOf = (row: FollowUpRow): QuestionCard => {
   }
 }
 
+// The part of the detail that scrolls when a wide page cannot fit it. Whatever follows stays visible.
+const DetailScroll = ({ children }: { children: ReactNode }) => {
+  const wide = useWide()
+  return (
+    <Box
+      data-mock-part="detail-scroll"
+      flex="1"
+      minH="0"
+      overflowY={wide ? "auto" : undefined}
+      overscrollBehavior={wide ? "contain" : undefined}
+      display="flex"
+      flexDirection="column"
+      gap="3"
+    >
+      {children}
+    </Box>
+  )
+}
+
 // Keyed by the address, so each follow-up keeps its own pick and note while it is selected.
-function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
+function AskingDetail({ row, head, ctx }: { row: FollowUpRow; head: ReactNode; ctx: Ctx }) {
   const wide = useWide()
   const [answer, setAnswer] = useState<Answer>({})
   const { run, pending, refusal, error } = useWrite({ toastRefusal: false })
-  if (!row.question) return null
+  if (!row.question) return <DetailScroll>{head}</DetailScroll>
   const card = cardOf(row)
   const picked = card.options?.find((o) => o.id === answer.choice)
   const failure = refusal ? refusalText(refusal) : error
@@ -155,7 +174,16 @@ function AskingDetail({ row, ctx }: { row: FollowUpRow; ctx: Ctx }) {
     )
   return (
     <>
-      <Question card={card} answer={answer} onChange={setAnswer} onPicked={() => {}} mode="notes" />
+      <DetailScroll>
+        {head}
+        <Question
+          card={card}
+          answer={answer}
+          onChange={setAnswer}
+          onPicked={() => {}}
+          mode="notes"
+        />
+      </DetailScroll>
       {failure && (
         <Text role="alert" fontSize="sm" color="tone.paused.fg">
           {failure}
@@ -265,11 +293,12 @@ function ReopenFollowUp({ result, ctx }: { result: FollowUpResult; ctx: Ctx }) {
   )
 }
 
-function Links({ item, ctx }: { item: Item; ctx: Ctx }) {
+function Body({ item, head, ctx }: { item: Item; head: ReactNode; ctx: Ctx }) {
   if (item.group === "results") {
     const r = item.result
     return (
-      <>
+      <DetailScroll key={r.address}>
+        {head}
         {r.ticket && (
           <Text fontSize="md">
             <chakra.a href={ticketHref(r.ticket)} textDecoration="underline">
@@ -289,13 +318,15 @@ function Links({ item, ctx }: { item: Item; ctx: Ctx }) {
             {!r.ticket && <OpenFollowUp address={r.address} />}
           </Actions>
         )}
-      </>
+      </DetailScroll>
     )
   }
   const { row } = item
+  if (item.group === "asking")
+    return <AskingDetail key={row.address} row={row} head={head} ctx={ctx} />
   return (
-    <>
-      {item.group === "asking" && <AskingDetail key={row.address} row={row} ctx={ctx} />}
+    <DetailScroll key={row.address}>
+      {head}
       {item.group === "failed" && row.reason && (
         <Text fontSize="md" color="tone.paused.fg">
           {row.reason}
@@ -313,15 +344,13 @@ function Links({ item, ctx }: { item: Item; ctx: Ctx }) {
           Waits for {row.waiting_on.join(", ")}
         </Text>
       )}
-      {item.group !== "asking" && (
-        <Actions>
-          {item.group === "failed" && (
-            <RetryFollowUp key={row.address} address={row.address} ctx={ctx} />
-          )}
-          <OpenFollowUp address={row.address} />
-        </Actions>
-      )}
-    </>
+      <Actions>
+        {item.group === "failed" && (
+          <RetryFollowUp key={row.address} address={row.address} ctx={ctx} />
+        )}
+        <OpenFollowUp address={row.address} />
+      </Actions>
+    </DetailScroll>
   )
 }
 
@@ -329,23 +358,8 @@ function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
   const chip = chipOf(item)
   const title = (item.group === "results" ? item.result : item.row).title
   const wide = useWide()
-  return (
-    <Box
-      data-mock-part="detail"
-      position={wide ? "sticky" : undefined}
-      top="4"
-      alignSelf={wide ? "flex-start" : undefined}
-      flex="1"
-      minW="0"
-      display="flex"
-      flexDirection="column"
-      gap="3"
-      p="4"
-      bg="surface.raised"
-      borderWidth="1px"
-      borderColor="border"
-      borderRadius="box"
-    >
+  const head = (
+    <>
       <Box display="flex" alignItems="center" gap="2" flexWrap="wrap">
         <Tag tone={chip.tone}>{chip.label}</Tag>
         <Text fontSize="sm" color="text.muted">
@@ -358,7 +372,26 @@ function Detail({ item, now, ctx }: { item: Item; now: number; ctx: Ctx }) {
       {item.group !== "results" && item.row.problem && (
         <Text color="text.muted">{item.row.problem}</Text>
       )}
-      <Links item={item} ctx={ctx} />
+    </>
+  )
+  return (
+    <Box
+      data-mock-part="detail"
+      alignSelf={wide ? "flex-start" : undefined}
+      maxH={wide ? "full" : undefined}
+      minH="0"
+      flex="1"
+      minW="0"
+      display="flex"
+      flexDirection="column"
+      gap="3"
+      p="4"
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="box"
+    >
+      <Body item={item} head={head} ctx={ctx} />
     </Box>
   )
 }
@@ -441,7 +474,8 @@ export function FollowUpsPage({
   const phoneReady = !wide && !!answer?.ready_epics?.length
 
   return (
-    <DetailPage title={{ kind: "Follow-ups" }} mockPart="page">
+    // A wide page fills the window, so the list and the detail each scroll on their own.
+    <DetailPage fill={wide} title={{ kind: "Follow-ups" }} mockPart="page">
       <Box data-mock-part="header">
         <PageHeader
           title="Follow-ups"
@@ -491,7 +525,9 @@ export function FollowUpsPage({
           flexDirection={wide ? "row" : "column"}
           gap="5"
           mt={wide ? "5" : "4"}
-          pb="20"
+          pb={wide ? undefined : "20"}
+          flex={wide ? "1" : undefined}
+          minH="0"
         >
           {showList && (
             <Box
@@ -499,12 +535,14 @@ export function FollowUpsPage({
               flex={wide ? "0 0 360px" : undefined}
               w={wide ? "360px" : "full"}
               pt="1px"
+              minH="0"
+              overflowY={wide ? "auto" : undefined}
               display="flex"
               flexDirection="column"
               gap="3"
             >
               {groups.map((g) => (
-                <Box key={g.key} as="section" aria-label={g.label}>
+                <Box key={g.key} as="section" flexShrink="0" aria-label={g.label}>
                   <Box mb="2" pb="1px" fontSize="xl" lineHeight="30px">
                     <Tag tone={g.tone}>{`${g.label} ${g.items.length}`}</Tag>
                   </Box>
