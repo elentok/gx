@@ -11,7 +11,9 @@ import type {
   MapStep,
   SessionInfo,
   SessionRoundCard,
+  FocusReport,
 } from "../generated/server"
+import type { DraftState, DraftedTicket, TicketWriting } from "../generated/ticketwriting"
 import { appRoutes, type RouteFetchers } from "../routes"
 import { roundCards } from "./roundFixture"
 import { renderThemed } from "../ui/render"
@@ -969,3 +971,161 @@ test("the title-row menu with the keyboard closed leaves the layout alone", () =
     expect(screen.getByRole("heading", { level: 1 })).toBeTruthy()
     expect(screen.getAllByRole("button", { name: "More actions" })).toHaveLength(1)
   }))
+
+const drafted = (number: string, state: DraftState, problems?: number): DraftedTicket => ({
+  number,
+  title: `Ticket ${number}`,
+  state,
+  problems,
+})
+
+// The writers arrive out of number order, so the page has to sort them.
+const ticketWriting = (): TicketWriting => ({
+  total: 14,
+  written: 5,
+  refused: 2,
+  not_written: 1,
+  published: 1,
+  writers: [
+    {
+      number: 1,
+      name: "writer 1",
+      state: "running",
+      session_id: "s-a",
+      call_id: "call-1",
+      current_call: "Reading the spec",
+      started_at: new Date(Date.now() - 252_000).toISOString(),
+      tickets: [
+        drafted("1", "written"),
+        drafted("2", "published"),
+        drafted("3", "refused", 2),
+        drafted("4", "refused", 1),
+        drafted("5", "waiting"),
+      ],
+    },
+    {
+      number: 0,
+      name: "main session",
+      state: "failed",
+      session_id: "s-a",
+      started_at: "2026-01-01T10:00:00Z",
+      ended_at: "2026-01-01T10:00:09Z",
+      tickets: [drafted("6", "not written")],
+    },
+  ],
+})
+
+const writingDetail = (over: Partial<EpicDetail> = {}) =>
+  detailOf({ steps: stepsAt(5), ticket_writing: ticketWriting(), ...over })
+
+const renderWriters = async (fetchers: RouteFetchers = {}) => {
+  render([map("a")], [session("a")], "/d/gx:a", writingDetail(), fetchers)
+  return within(await screen.findByRole("region", { name: "Writer status" }))
+}
+
+const card = (name: string) => within(screen.getByRole("region", { name }))
+const rowTexts = (name: string) =>
+  card(name)
+    .getAllByRole("row")
+    .slice(1)
+    .map((row) => row.textContent)
+
+test("at Create tickets each writer has a card, in number order, with its tickets' states", async () => {
+  const status = await renderWriters()
+  expect(status.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual([
+    "main session",
+    "writer 1",
+  ])
+  expect(rowTexts("writer 1")).toEqual([
+    "1Ticket 1written",
+    "2Ticket 2published",
+    "3Ticket 3refused · 2 problems",
+    "4Ticket 4refused · 1 problem",
+    "5Ticket 5waiting",
+  ])
+  expect(rowTexts("main session")).toEqual(["6Ticket 6not written"])
+  expect(screen.queryByRole("textbox")).toBeNull()
+})
+
+test("a card head shows the handed-in count, the elapsed time and a running writer's call", async () => {
+  await renderWriters()
+  expect(card("writer 1").getByText("2 of 5")).toBeTruthy()
+  expect(card("writer 1").getByText(/^4m 1\ds$/)).toBeTruthy()
+  expect(card("writer 1").getByText("Reading the spec")).toBeTruthy()
+  expect(card("main session").getByText("0 of 1")).toBeTruthy()
+  expect(card("main session").getByText("9s")).toBeTruthy()
+})
+
+test("a writer's name links to its transcript page; the main session's is plain text", async () => {
+  await renderWriters()
+  const links = card("writer 1").getAllByRole("link")
+  expect(links.map((l) => [l.textContent, l.getAttribute("href")])).toEqual([
+    ["writer 1 ↗", "#/agents/s-a/subagents/call-1?from=%2Fd%2Fgx%3Aa"],
+  ])
+  expect(card("main session").queryByRole("link")).toBeNull()
+  expect(card("main session").getByText("main session")).toBeTruthy()
+})
+
+test("the totals line and the sidebar count the written tickets", async () => {
+  const status = await renderWriters()
+  expect(status.getByText("5 of 14 written").parentElement?.textContent).toBe(
+    "5 of 14 written · 2 refused",
+  )
+  expect(status.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("5")
+  const p = await progress()
+  const step = p.getByText("Create tickets").closest("li")!
+  expect(within(step).getByText("5 of 14 written")).toBeTruthy()
+  expect(p.getAllByText(/ written$/)).toHaveLength(1)
+})
+
+test("the totals line drops the refused tail at zero", async () => {
+  const writing = { ...ticketWriting(), refused: 0 }
+  render([map("a")], [], "/d/gx:a", writingDetail({ ticket_writing: writing }))
+  const status = within(await screen.findByRole("region", { name: "Writer status" }))
+  expect(status.getByText("5 of 14 written").parentElement?.textContent).toBe("5 of 14 written")
+})
+
+test("on a phone the steps sheet has the count and the table has no header row", () =>
+  onPhone(async () => {
+    render([map("a")], [], "/d/gx:a", writingDetail())
+    await screen.findByRole("region", { name: "Writer status" })
+    expect(card("main session").getAllByRole("row")).toHaveLength(1)
+    expect(card("main session").queryByRole("columnheader")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "Show progress steps" }))
+    expect(within(sheet()!).getByText("5 of 14 written")).toBeTruthy()
+  }))
+
+test("Chat shows the chat, which then counts as on screen, and Status brings the cards back", async () => {
+  const focus = vi.fn(async () => {})
+  await renderWriters({ focus, ...roundChat(null) })
+  const view = within(screen.getByRole("group", { name: "Writing view" }))
+  const pressed = () =>
+    view.getAllByRole("button").map((b) => [b.textContent, b.getAttribute("aria-pressed")])
+  expect(pressed()).toEqual([
+    ["Status", "true"],
+    ["Chat", "false"],
+  ])
+  const lastCard = () => (focus.mock.lastCall as unknown as [FocusReport])[0].card
+  // The report is sent from an effect, which can run after the cards are on screen.
+  await waitFor(() => expect(lastCard()).toBeUndefined())
+  fireEvent.click(view.getByRole("button", { name: "Chat" }))
+  expect(await screen.findByRole("button", { name: "Note" })).toBeTruthy()
+  expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
+  expect(screen.queryByRole("region", { name: "writer 1" })).toBeNull()
+  await waitFor(() => expect(lastCard()).toBe(true))
+  fireEvent.click(view.getByRole("button", { name: "Status" }))
+  expect(screen.getByRole("region", { name: "writer 1" })).toBeTruthy()
+  expect(screen.queryByRole("button", { name: "Note" })).toBeNull()
+})
+
+test.each([
+  ["another step with writer data", { steps: stepsAt(6) }],
+  ["Create tickets with no writer data", { ticket_writing: undefined }],
+])("%s keeps today's page", async (_, over) => {
+  render([map("a")], [session("a")], "/d/gx:a", writingDetail(over))
+  const p = await progress()
+  await p.findByText("Create tickets")
+  expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
+  expect(screen.queryByRole("group", { name: "Writing view" })).toBeNull()
+  expect(screen.queryByText("5 of 14 written")).toBeNull()
+})

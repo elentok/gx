@@ -182,7 +182,7 @@ function ViewToggle({
   )
 }
 
-function SegButton({
+export function SegButton({
   on,
   onClick,
   children,

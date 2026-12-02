@@ -3,6 +3,7 @@ import type { EpicDetailRow, MapStep } from "../generated/server"
 
 // The generated file is imported for types only: its tygo constants are not runtime values.
 export const RESOLVE_TICKETS = "resolve-tickets"
+const CREATE_TICKETS = "create-tickets"
 const DONE = "done"
 
 export type Flow = "design"
@@ -21,13 +22,25 @@ export interface SteppedModel {
   nextTitle?: string
   /** The map's tickets while Resolve tickets is the current step (Design only); else empty. */
   tickets: EpicDetailRow[]
+  /** A line under one step of the Progress tree. */
+  note?: { step: string; text: string }
 }
+
+/** The writers' progress, which the page shows only while Create tickets is the current step. */
+export function writingOf(detail: EpicDetail) {
+  const current = detail.steps?.find((s) => s.state === "current")
+  return current?.step === CREATE_TICKETS ? detail.ticket_writing : undefined
+}
+
+export const writtenLine = (writing: { written: number; total: number }) =>
+  `${writing.written} of ${writing.total} written`
 
 /** A Design's model from its map's epic detail. A detail from an older server has no steps. */
 export function designModel(detail: EpicDetail): SteppedModel {
   const steps = detail.steps ?? []
   const current = steps.find((s) => s.state === "current")
   const resolving = current?.step === RESOLVE_TICKETS
+  const writing = writingOf(detail)
   return {
     flow: "design",
     key: detail.address,
@@ -37,5 +50,6 @@ export function designModel(detail: EpicDetail): SteppedModel {
     current,
     nextTitle: (resolving && detail.rows.find((r) => r.current)?.title) || current?.label,
     tickets: resolving ? detail.rows : [],
+    note: writing && { step: CREATE_TICKETS, text: writtenLine(writing) },
   }
 }

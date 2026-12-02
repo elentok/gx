@@ -82,6 +82,15 @@ function Steps({
                 {s.label}
               </Text>
             </Row>
+            {model.note?.step === s.step && (
+              <Text
+                data-mock-part="progress-count"
+                pl={`calc(${MARK_W} + {spacing.${GAP}})`}
+                color="text.muted"
+              >
+                {model.note.text}
+              </Text>
+            )}
             {s.step === RESOLVE_TICKETS && rows}
             {s.rows}
           </Box>

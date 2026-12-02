@@ -2,7 +2,7 @@ import { Box, chakra } from "@chakra-ui/react"
 import { useEffect, useState, type ReactNode } from "react"
 import { currentConfirm, useConfirmRequest } from "../actions/confirmRequest"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { DesignChat } from "../design/ChatLog"
+import { DesignChat, SegButton } from "../design/ChatLog"
 import { hasChat, roundKeyOf, roundOf, useSessionChat, type FetchChat } from "../design/chat"
 import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
@@ -64,6 +64,8 @@ export interface SteppedPageProps {
   // Optional parts, each rendered only when given.
   subtitleSuffix?: ReactNode
   chatTop?: (ctx: { questions: boolean }) => ReactNode
+  /** A view that takes the chat's place until the reader picks Chat on the switch it adds. */
+  status?: ReactNode
   ticketRows?: ReactNode
   /** A step after the flow's own (Retro). */
   extraStep?: ExtraStep
@@ -119,6 +121,7 @@ export function SteppedPage({
   working,
   subtitleSuffix,
   chatTop,
+  status,
   ticketRows,
   extraStep,
   designMenu,
@@ -128,6 +131,8 @@ export function SteppedPage({
   const [selected, setSelected] = useState<string>()
   const [toggle, setToggle] = useState<{ key: string; on: boolean }>()
   const [stepsOpen, setStepsOpen] = useState(false)
+  const [chatPicked, setChatPicked] = useState(false)
+  const showStatus = !!status && !chatPicked
   // Below desktop the chat takes the full width: the footer's Add, Note, Auto, countdown and Send need it on one line.
   // The steps then open from the header like on a phone.
   const sideColumn = useDevice() === "desktop"
@@ -170,11 +175,13 @@ export function SteppedPage({
   const viewKey = `${session?.id}|${roundKeyOf(chat)}`
   const hasRound = chatty && roundOf(chat).length > 0
   const questions = hasRound && (toggle?.key === viewKey ? toggle.on : true)
-  useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
+  // With the chat hidden its working card is not on screen, so the agent's questions still notify.
+  const chatShown = !!session && chatty && !showStatus
+  useFocusReport(conn, session?.id, connState.streams, chatShown, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
     designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
   return (
-    <>
+    <Box data-mock-part="page" display="flex" flexDirection="column" flex="1" minH="0">
       {stepsOpen && model && (
         <StepsSheet
           model={model}
@@ -244,7 +251,7 @@ export function SteppedPage({
         minH="0"
       >
         <Box
-          aria-label="Chat"
+          aria-label={showStatus ? "Writer status" : "Chat"}
           role="region"
           minW="0"
           minH="0"
@@ -256,29 +263,56 @@ export function SteppedPage({
           gridRow={1}
           gridColumn={1}
         >
-          {chatTop?.({ questions })}
-          <SubagentOriginContext.Provider value={origin}>
-            <DesignChat
-              session={session}
-              chat={chat}
-              refetch={refetchChat}
-              post={actions.post}
-              answer={actions.answer}
-              done={model?.done}
-              nextTitle={model?.nextTitle}
-              working={working(session)}
-              tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
-              questions={questions}
-              onQuestions={(on) => setToggle({ key: viewKey, on })}
-              actions={{
-                address,
-                open: actions.open,
-                newSession: actions.newSession,
-                resume: actions.resume,
-                fetchScreen: actions.fetchScreen,
-              }}
-            />
-          </SubagentOriginContext.Provider>
+          {/* Hidden with the title row: the question needs the height the keyboard leaves. */}
+          {!!status && !compact && (
+            <Box
+              data-mock-part="view-switch"
+              role="group"
+              aria-label="Writing view"
+              display="flex"
+              gap="3px"
+              p="3px"
+              flex="none"
+              bg="surface.raised"
+              borderRadius="box"
+            >
+              <SegButton on={showStatus} onClick={() => setChatPicked(false)}>
+                Status
+              </SegButton>
+              <SegButton on={!showStatus} onClick={() => setChatPicked(true)}>
+                Chat
+              </SegButton>
+            </Box>
+          )}
+          {showStatus ? (
+            status
+          ) : (
+            <>
+              {chatTop?.({ questions })}
+              <SubagentOriginContext.Provider value={origin}>
+                <DesignChat
+                  session={session}
+                  chat={chat}
+                  refetch={refetchChat}
+                  post={actions.post}
+                  answer={actions.answer}
+                  done={model?.done}
+                  nextTitle={model?.nextTitle}
+                  working={working(session)}
+                  tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
+                  questions={questions}
+                  onQuestions={(on) => setToggle({ key: viewKey, on })}
+                  actions={{
+                    address,
+                    open: actions.open,
+                    newSession: actions.newSession,
+                    resume: actions.resume,
+                    fetchScreen: actions.fetchScreen,
+                  }}
+                />
+              </SubagentOriginContext.Provider>
+            </>
+          )}
         </Box>
         {stepsInline && (
           <Box
@@ -293,6 +327,6 @@ export function SteppedPage({
           </Box>
         )}
       </Box>
-    </>
+    </Box>
   )
 }

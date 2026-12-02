@@ -20,7 +20,7 @@ import {
 } from "./open"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { ImplLink, Tickets, retroStep, showsImplLink } from "./Progress"
-import { designModel } from "../stepped/model"
+import { designModel, writingOf } from "../stepped/model"
 import { SteppedPage } from "../stepped/SteppedPage"
 import type { FetchScreen } from "./screen"
 import { SectionOnHold, type EpicListRow, type SessionResult } from "../generated/server"
@@ -30,6 +30,7 @@ import { designHref, routePath } from "../hrefs"
 import { DesignPageMenu } from "./DesignPageMenu"
 import { useRefetchOnLive, useRefetchOnWriting } from "./useRefetchOnLive"
 import { designSession, liveSessions } from "./view"
+import { WriterStatus } from "./WriterStatus"
 
 /** The injected fetchers and actions the Design page talks to the server through. */
 export interface DesignDeps {
@@ -74,10 +75,13 @@ function DesignBody({
   useRefetchOnLive(live, refetch)
   const current = designSession(address, sessions)
   useRefetchOnWriting(detail?.ticket_writing ? current?.id : undefined, conn, refetch)
+  const origin = routePath(designHref(address))
+  const writing = detail && writingOf(detail)
   return (
     <SteppedPage
       address={address}
-      origin={routePath(designHref(address))}
+      origin={origin}
+      status={writing && <WriterStatus writing={writing} origin={origin} wide={wide} />}
       title={name}
       icon={<PageIcon kind="design" />}
       wide={wide}

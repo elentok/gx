@@ -1,0 +1,216 @@
+import { Box, Text, chakra } from "@chakra-ui/react"
+import { useEffect, useState } from "react"
+import type {
+  DraftState,
+  DraftedTicket,
+  TicketWriter,
+  TicketWriting,
+  WriterState,
+} from "../generated/ticketwriting"
+import { subagentHref } from "../hrefs"
+import { writtenLine } from "../stepped/model"
+import { Chip } from "../ui/chip/Chip"
+import { ProgressBar } from "../ui/progress-bar/ProgressBar"
+import type { Tone } from "../ui/tone"
+import { CallLabel } from "./CallLabel"
+import { formatElapsed } from "./taskRows"
+
+const TICKET_TONES: Record<DraftState, Tone> = {
+  waiting: "muted",
+  written: "running",
+  refused: "waiting",
+  "not written": "paused",
+  published: "done",
+}
+
+// A running writer has a dot, drawn in place of a glyph.
+const WRITER_MARKS: Record<Exclude<WriterState, "running">, { glyph: string; tone: Tone }> = {
+  finished: { glyph: "✓", tone: "done" },
+  failed: { glyph: "✕", tone: "paused" },
+  waiting: { glyph: "○", tone: "muted" },
+}
+
+function stateWords({ state, problems = 0 }: DraftedTicket): string {
+  if (state !== "refused") return state
+  return `refused · ${problems} ${problems === 1 ? "problem" : "problems"}`
+}
+
+const handedIn = (tickets: DraftedTicket[]) =>
+  tickets.filter((t) => t.state === "written" || t.state === "published").length
+
+function WriterMark({ state }: { state: WriterState }) {
+  return (
+    <Box as="span" aria-hidden w="16px" flex="none" display="flex" justifyContent="center">
+      {state === "running" ? (
+        <Box as="span" w="7px" h="7px" borderRadius="full" bg="tone.running.fg" />
+      ) : (
+        <Text as="span" color={`tone.${WRITER_MARKS[state].tone}.fg`}>
+          {WRITER_MARKS[state].glyph}
+        </Text>
+      )}
+    </Box>
+  )
+}
+
+function WriterName({ writer, origin }: { writer: TicketWriter; origin: string }) {
+  // The main session's writer has no call, so it has no transcript page of its own.
+  if (!writer.session_id || !writer.call_id) {
+    return (
+      <Text as="span" fontWeight="600">
+        {writer.name}
+      </Text>
+    )
+  }
+  return (
+    <chakra.a
+      href={subagentHref(writer.session_id, writer.call_id, origin)}
+      fontWeight="600"
+      color="tone.running.fg"
+      textDecoration="none"
+      _hover={{ textDecoration: "underline" }}
+    >
+      {`${writer.name} ↗`}
+    </chakra.a>
+  )
+}
+
+function TicketTable({ tickets, wide }: { tickets: DraftedTicket[]; wide: boolean }) {
+  const cell = { py: "1", pr: "2", textAlign: "left", verticalAlign: "baseline" } as const
+  const head = { ...cell, fontSize: "sm", fontWeight: "400", color: "text.dim" } as const
+  const pill = (ticket: DraftedTicket) => (
+    <Chip tone={TICKET_TONES[ticket.state]} outlined={false}>
+      {stateWords(ticket)}
+    </Chip>
+  )
+  return (
+    <chakra.table w="100%" fontSize="md" tableLayout="fixed" borderCollapse="collapse">
+      <colgroup>
+        <chakra.col w={wide ? "48px" : "32px"} />
+        <col />
+        {wide && <chakra.col w="190px" />}
+      </colgroup>
+      {wide && (
+        <thead>
+          <chakra.tr borderBottomWidth="1px" borderColor="hairline">
+            <chakra.th {...head}>#</chakra.th>
+            <chakra.th {...head}>Ticket</chakra.th>
+            <chakra.th {...head}>State</chakra.th>
+          </chakra.tr>
+        </thead>
+      )}
+      <tbody>
+        {tickets.map((ticket) => (
+          <chakra.tr
+            // A published ticket's real ID can equal another's place in the publish order.
+            key={`${ticket.number} ${ticket.title}`}
+            borderBottomWidth="1px"
+            borderColor="hairline"
+            _last={{ borderBottomWidth: "0" }}
+          >
+            <chakra.td {...cell} fontFamily="condensed" color="text.dim">
+              {ticket.number}
+            </chakra.td>
+            <chakra.td {...cell} overflowWrap="anywhere">
+              <Text as="span" color={ticket.state === "waiting" ? "text.muted" : "text"}>
+                {ticket.title}
+              </Text>
+              {!wide && <Box>{pill(ticket)}</Box>}
+            </chakra.td>
+            {wide && <chakra.td {...cell}>{pill(ticket)}</chakra.td>}
+          </chakra.tr>
+        ))}
+      </tbody>
+    </chakra.table>
+  )
+}
+
+function WriterCard({
+  writer,
+  now,
+  origin,
+  wide,
+}: {
+  writer: TicketWriter
+  now: number
+  origin: string
+  wide: boolean
+}) {
+  const { started_at, ended_at, state } = writer
+  return (
+    <Box
+      as="section"
+      aria-label={writer.name}
+      data-mock-part={`writer-${writer.number}`}
+      bg="surface.raised"
+      borderWidth="1px"
+      borderColor="border"
+      borderRadius="box"
+      px="3"
+      py="2"
+    >
+      <Box display="flex" alignItems="baseline" gap="2">
+        <WriterMark state={state} />
+        <WriterName writer={writer} origin={origin} />
+        <Text as="span" fontSize="sm" color="text.dim">
+          {handedIn(writer.tickets)} of {writer.tickets.length}
+        </Text>
+        {started_at && (
+          <Text
+            as="span"
+            ml="auto"
+            fontSize="xs"
+            color="text.dim"
+            css={{ fontVariantNumeric: "tabular-nums" }}
+          >
+            {formatElapsed((ended_at ? Date.parse(ended_at) : now) - Date.parse(started_at))}
+          </Text>
+        )}
+      </Box>
+      {state === "running" && writer.current_call && (
+        <Box display="flex" pl="6" fontSize="xs" color="text.dim" whiteSpace="nowrap" minW="0">
+          <CallLabel label={writer.current_call} path={writer.current_call_path} />
+        </Box>
+      )}
+      <TicketTable tickets={writer.tickets} wide={wide} />
+    </Box>
+  )
+}
+
+/** The Status view of a Design at Create tickets: the totals, then one card per writer. */
+export function WriterStatus({
+  writing,
+  origin,
+  wide,
+}: {
+  writing: TicketWriting
+  /** The router path a transcript page leads back to. */
+  origin: string
+  wide: boolean
+}) {
+  const running = writing.writers.some((w) => w.state === "running")
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!running) return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(id)
+  }, [running])
+  return (
+    <Box data-mock-part="status" display="flex" flexDirection="column" gap="3" flex="none">
+      <Box data-mock-part="totals" display="flex" flexDirection="column" gap="1">
+        <Text>
+          <chakra.span fontWeight="700">{writtenLine(writing)}</chakra.span>
+          {writing.refused > 0 && (
+            <chakra.span color="tone.waiting.fg"> · {writing.refused} refused</chakra.span>
+          )}
+        </Text>
+        <ProgressBar value={writing.written} max={writing.total} />
+      </Box>
+      {[...writing.writers]
+        .sort((a, b) => a.number - b.number)
+        .map((writer) => (
+          <WriterCard key={writer.number} writer={writer} now={now} origin={origin} wide={wide} />
+        ))}
+    </Box>
+  )
+}
