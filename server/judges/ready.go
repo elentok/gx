@@ -23,13 +23,14 @@ func (j *Judges) fixBatch(project string) readybatch.Limits {
 }
 
 // epicBlocker is readyepic's way to add or remove a gx epic blocker; nil without the dep.
-func (j *Judges) epicBlocker(project string) readyepic.BlockerFunc {
+// noRescan is for a caller that holds scanMu: the rescan runs Scan, which takes it.
+func (j *Judges) epicBlocker(project string, noRescan bool) readyepic.BlockerFunc {
 	if j.d.EpicBlocker == nil {
 		return nil
 	}
 	return func(epic, blocker string, remove bool) error {
 		res, err := j.d.EpicBlocker(wire.EpicBlockerRequest{
-			Address: project + ":" + epic, Blocker: project + ":" + blocker, Remove: remove, ByGx: true,
+			Address: project + ":" + epic, Blocker: project + ":" + blocker, Remove: remove, ByGx: true, NoRescan: noRescan,
 		})
 		if err == nil && res.Refused {
 			err = errors.New(res.Message)
@@ -46,7 +47,7 @@ func (j *Judges) ReleaseBlockers(project string) {
 		return
 	}
 	pf, _ := config.ReadProjectFile(root)
-	if err := readyepic.Recompute(project, root, noGit(pf), false, j.epicBlocker(project)); err != nil && j.d.Log != nil {
+	if err := readyepic.Recompute(project, root, noGit(pf), false, j.epicBlocker(project, false)); err != nil && j.d.Log != nil {
 		j.d.Log.Warn("release ready epic blockers", "project", project, "err", err)
 	}
 }
@@ -82,7 +83,7 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 		Cause:   result.SameCause,
 		Limits:  j.fixBatch(from.Project),
 		Parts:   parts,
-		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(from.Project),
+		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(from.Project, false),
 	})
 	if err != nil {
 		return err

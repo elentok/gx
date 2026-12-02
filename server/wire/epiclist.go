@@ -192,6 +192,8 @@ type EpicBlockerRequest struct {
 	Remove  bool   `json:"remove,omitempty"`
 	// ByGx marks a blocker gx adds or removes for a Ready epic; never sent by a client.
 	ByGx bool `json:"-"`
+	// NoRescan leaves the rescan to the caller, which holds a lock the rescan needs; never sent by a client.
+	NoRescan bool `json:"-"`
 }
 
 // EpicBlockerResult is the answer to POST /v1/epics/blocker. BlockedBy is the

@@ -104,6 +104,20 @@ func TestEnsureBacklog_CreatesOneDefaultForCallsAtOnce(t *testing.T) {
 	}
 }
 
+func TestEnsureBacklog_AskedForTheOfferedDefaultCreatesIt(t *testing.T) {
+	root := t.TempDir()
+	offered, err := BacklogChoices(root)
+	if err != nil || len(offered) != 1 {
+		t.Fatalf("choices = %q, %v", offered, err)
+	}
+	if got, err := EnsureBacklog(t.TempDir(), root, offered[0]); err != nil || got != offered[0] {
+		t.Errorf("EnsureBacklog(%q) = %q, %v; want it created", offered[0], got, err)
+	}
+	if _, err := EnsureBacklog(t.TempDir(), t.TempDir(), "other"); err == nil {
+		t.Error("a name that was not offered must still be refused")
+	}
+}
+
 func TestEnsureBacklog_AProjectWithABacklogGetsNoNewOne(t *testing.T) {
 	root := t.TempDir()
 	for _, name := range []string{"later", "someday"} {

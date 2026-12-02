@@ -148,7 +148,8 @@ const line = (page: Page, followUp: string) => page.locator(`li[data-follow-up="
 
 /** Presses Close or Move to a backlog on a follow-up's line; a phone has them in a menu. */
 const act = async (page: Page, followUp: string, action: "Close" | "Move to a backlog") => {
-  const li = line(page, followUp)
+  // A split follow-up has a line under each of its tickets, and either one acts on the whole.
+  const li = line(page, followUp).first()
   if (page.viewportSize()!.width < 600) {
     await li.getByRole("button", { name: "More actions" }).click()
     await page.getByRole("menuitem", { name: action, exact: true }).click()
@@ -238,7 +239,7 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
 
   // Move with a note creates an open grilling ticket in the Backlog.
   await moveTo(page, moved.followUp, "decide the export shape")
-  await expect.poll(shown(moved.archived)).toContain("decide the export shape")
+  await expect.poll(shown(moved.followUp)).toContain("decide the export shape")
   await expect(line(page, moved.followUp)).toHaveCount(0)
 
   // A split follow-up closes in all its unbuilt tickets.
@@ -262,7 +263,7 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
       ),
     )
     .toBe("gone")
-  await expect.poll(shown(side.archived)).toContain("later")
+  await expect.poll(shown(side.followUp)).toContain("later")
 
   // A queued epic has no buttons.
   await epicPage(page, "demo:ready-follow-ups")

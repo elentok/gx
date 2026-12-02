@@ -74,7 +74,7 @@ function EpicBody({
   const navigate = useNavigate()
   // A ticket stays while it has a follow-up other than the one that left; with none left the epic goes.
   const afterLeave = (left: string) => {
-    const stays = detail.rows.some((r) => !r.follow_ups?.every((f) => f.address === left))
+    const stays = detail.rows.some((r) => r.follow_ups?.some((f) => f.address !== left))
     if (stays) refetch()
     else navigate(routePath(EPICS_HREF))
   }

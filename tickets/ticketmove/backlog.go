@@ -32,23 +32,24 @@ func EnsureBacklog(conversationsDir, projectDir, want string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if want != "" {
-		if slices.Contains(names, want) {
-			return want, nil
-		}
-		current := "none"
-		if len(names) > 0 {
-			current = strings.Join(names, ", ")
-		}
-		return "", MoveRefusal(tickets.CodeUnknownEpic, "no Backlog %q; the Backlogs now are: %s", want, current)
+	if want != "" && slices.Contains(names, want) {
+		return want, nil
 	}
-	if len(names) > 0 {
+	if len(names) > 0 && want == "" {
 		return names[0], nil
 	}
 
 	name, err := freeBacklogName(projectDir)
 	if err != nil {
 		return "", err
+	}
+	// BacklogChoices offers the default name to a project with no Backlog, so asking for it creates it.
+	if want != "" && (len(names) > 0 || want != name) {
+		current := "none"
+		if len(names) > 0 {
+			current = strings.Join(names, ", ")
+		}
+		return "", MoveRefusal(tickets.CodeUnknownEpic, "no Backlog %q; the Backlogs now are: %s", want, current)
 	}
 	fields := epicwrite.EpicFields{Kind: tickets.KindBacklog, Status: string(schema.StatusOpen)}
 	_, err = epicwrite.CreateEpic(conversationsDir, projectDir, name, fields, "# "+name+"\n\n"+defaultBacklogBody)

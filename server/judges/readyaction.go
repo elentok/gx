@@ -171,7 +171,18 @@ func readyAct(j *Judges, req wire.QueueRequest,
 	prepare func(loc tickets.Location, note string) (readyStep, error),
 ) (wire.QueueResult, error) {
 	j.scanMu.Lock()
-	defer j.scanMu.Unlock()
+	res, err := readyActLocked(j, req, prepare)
+	j.scanMu.Unlock()
+	// Dropping a blocker rescans, and the rescan runs Scan, which takes scanMu.
+	if j.d.Rescan != nil {
+		j.d.Rescan()
+	}
+	return res, err
+}
+
+func readyActLocked(j *Judges, req wire.QueueRequest,
+	prepare func(loc tickets.Location, note string) (readyStep, error),
+) (wire.QueueResult, error) {
 	address, bad := queue.Canonical(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -217,7 +228,7 @@ func readyAct(j *Judges, req wire.QueueRequest,
 	err = readyepic.Remove(readyepic.RemoveRequest{
 		Project: loc.Addr.Project, ProjectDir: root,
 		Origins: append(tickets.NamedAddresses(loc.Ticket), loc.Addr.String()),
-		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(loc.Addr.Project),
+		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(loc.Addr.Project, true),
 		Finish: step.finish,
 	})
 	switch {

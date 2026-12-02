@@ -2215,6 +2215,23 @@ test("closing the last follow-up of the epic leads to the Epics page", async () 
   }
 })
 
+test("a review ticket with no follow-ups does not keep the epic after its last follow-up leaves", async () => {
+  const one = { ...readyRow, follow_ups: [readyRow.follow_ups[0]] }
+  const review = {
+    address: "gx:ready-follow-ups/02",
+    title: "Code review",
+    rendered_status: "open",
+  }
+  stubWrites({ "/v1/follow-ups/ready-close": { closed: "x" } })
+  try {
+    const { router, dialog } = await openFor("Fix the cache", "Close", { rows: [one, review] })
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close follow-up" }))
+    await waitFor(() => expect(router.state.location.pathname).toBe("/epics"))
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
 describe("Ready epic follow-up lines on a phone", () => {
   beforeEach(() => {
     vi.stubGlobal("matchMedia", () => ({

@@ -126,7 +126,7 @@ func (s *Epics) EpicBlocker(req wire.EpicBlockerRequest) (wire.EpicBlockerResult
 		return res, err
 	}
 	res.BlockedBy = refs
-	if s.Rescan != nil {
+	if s.Rescan != nil && !req.NoRescan {
 		s.Rescan()
 	}
 	return res, nil
