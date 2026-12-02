@@ -162,7 +162,11 @@ import (
 //
 // Judge question and failure flow (+1, "questions"): the card, the answer paths, the grouped chat notice and a
 // trunk change between question and answer need a real server, git and the fake judge together.
-const maxFlows = 192
+//
+// Judge question and failure flow (+1, "failures and person actions"): Close from the ticket page, a claim and
+// release, a hooked failure with Retry, a cancelled judge and Reopen each cross the browser, the server and the
+// fake judge; the Go tests cover each rule alone.
+const maxFlows = 193
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

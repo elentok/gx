@@ -540,6 +540,15 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
   - two `ready-question` follow-ups give one grouped notice (two posts, one per transport);
   - the recommended answer links "Open ticket" and adds no judge; another answer, and the recommended one with a
     note, each add one judge that ends ready; a cited file removed from trunk before the recommended answer adds one.
+- **235. Judge question and failure: failures and person actions**
+  - own fixture, scenario `judge`, shape `run`, judge limit 8; `fixture.judgeHook` names follow-ups by predicted number;
+  - "Close" on the follow-up's ticket page while judging, asking and failed removes its rows and leaves no result
+    (the waiting state needs shape `source` and is not covered); as Duplicate it stays disabled until a kept ticket
+    is picked, and `gx tickets show` says cancelled with the kept address in the note;
+  - a person's claim ends the judge and no row shows; the release starts a second judge and no "Retry";
+  - "Cancel run" on a judge's page leaves its follow-up failed with "Retry"; a hooked `fail` shows the reason and
+    "Retry", which saves a result once the hook is gone;
+  - "Reopen" with a note gives a ready result with no "Reopen"; ready and Backlog results show no "Reopen".
 
 ### `initiatives.e2e.ts`
 
