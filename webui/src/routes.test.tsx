@@ -115,6 +115,12 @@ function renderAt(
   return { ...rendered, router }
 }
 
+// The first render wrote the page cache; the next render of that epic must paint from its own fetch.
+function cleanupWithPageCache() {
+  cleanup()
+  sessionStorage.clear()
+}
+
 const pending = <T,>() => new Promise<T>(() => {})
 const title = () => document.title
 const noEpic: FetchEpicDetail = async () => ({ kind: "not-found" })
@@ -509,7 +515,7 @@ test("a waiting epic says Not queued until it holds a queue item", async () => {
   renderAt("/e/gx:e", okFor, undefined, epicFetch({ state: "waiting", total: 1, queueable: true }))
   await screen.findByTestId("stats-line")
   expect(statsLine()).toBe("Not queued · $0.00 · 0s agent time")
-  cleanup()
+  cleanupWithPageCache()
   renderAt("/e/gx:e", okFor, undefined, epicFetch({ state: "waiting", total: 1, queued: true }))
   await screen.findByTestId("stats-line")
   expect(statsLine()).toBe("Waiting for a slot · $0.00 · 0s agent time")
@@ -525,9 +531,7 @@ test("a Merge blocked epic shows its label and merge-block reason; a Merging epi
   await screen.findByTestId("stats-line")
   expect(statsLine()).toMatch(/^Paused · /)
   expect(screen.getByText("Can't merge: rebase clash in a.go")).toBeTruthy()
-  cleanup()
-  // The first render wrote the page cache; the second must paint from its own fetch.
-  sessionStorage.clear()
+  cleanupWithPageCache()
   renderAt("/e/gx:e", okFor, undefined, epicFetch({ state: "merging", total: 2, done: 1 }))
   await waitFor(() => expect(statsLine()).toMatch(/^Merging · /))
 })
@@ -874,7 +878,7 @@ test("the epic page shows Queue only for a queueable epic", async () => {
   renderAt("/e/gx:e", okFor, undefined, epicFetch({ queueable: false }))
   await screen.findByRole("heading", { name: "e" })
   expect(screen.queryByRole("button", { name: "Queue" })).toBeNull()
-  cleanup()
+  cleanupWithPageCache()
   renderAt("/e/gx:e", okFor, undefined, epicFetch({ queueable: true, state: "waiting" }))
   expect(await screen.findByRole("button", { name: "Queue" })).toBeTruthy()
 })
@@ -927,7 +931,7 @@ test("the epic page Queue posts, then refetches; a refusal shows in a toast", as
     state: "waiting",
   })
   expect(fetched).toBe(2)
-  cleanup()
+  cleanupWithPageCache()
   post.mockImplementation(
     async () =>
       new Response(
@@ -947,17 +951,18 @@ test("the epic page Queue posts, then refetches; a refusal shows in a toast", as
 test("the epic page shows Merge only for Awaiting merge and Merge blocked", async () => {
   for (const patch of [
     { state: "awaiting-merge" },
-    { state: "paused", land_block_reason: "rebase clash" },
-  ] as const) {
+    // A blocked epic's Merge button comes from the actions the server lists.
+    { state: "paused", land_block_reason: "rebase clash", actions: ["merge"] },
+  ] satisfies Partial<EpicDetail>[]) {
     renderAt("/e/gx:e", okFor, undefined, epicFetch(patch))
     expect(await screen.findByRole("button", { name: "Merge" })).toBeTruthy()
-    cleanup()
+    cleanupWithPageCache()
   }
   for (const state of ["running", "merging", "finished", "waiting", undefined] as const) {
     renderAt("/e/gx:e", okFor, undefined, epicFetch({ state }))
     await screen.findByRole("heading", { name: "e" })
     expect(screen.queryByRole("button", { name: "Merge" })).toBeNull()
-    cleanup()
+    cleanupWithPageCache()
   }
 })
 
