@@ -146,6 +146,22 @@ func (p *Prompt) lastAssistantText(id string, meta sessions.Meta) (string, bool)
 	return text, ok && err == nil
 }
 
+// turnEnded says whether the session's transcript holds its turn's end line.
+// Claude reports idle before it writes the turn's last lines, so text read
+// earlier may be a draft: a bad block in it is filed only from an ended turn.
+// A transcript that cannot be read counts as not ended.
+func (p *Prompt) turnEnded(id string, meta sessions.Meta) bool {
+	path, kind, ok := p.sessionChat.Transcript(id, meta.ChatMeta())
+	if !ok {
+		return false
+	}
+	ended, err := chat.TurnMark{Path: path, Kind: kind}.TurnEnded()
+	if err != nil {
+		p.log.Warn("design actionable: read turn end", "session", id, "err", err)
+	}
+	return err == nil && ended
+}
+
 // DetectDesignActionable recomputes the Actionable of a Design session from
 // its last assistant message: the newer turn supersedes an agent-raised one
 // and clears a derived one it no longer matches. A GxRaised one is never
@@ -165,7 +181,9 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 		return
 	}
 	if design.Flow.Flow == tickets.FlowDesign {
-		p.badRounds.FileBadRoundBlocks(id, design, text)
+		if p.turnEnded(id, meta) {
+			p.badRounds.FileBadRoundBlocks(id, design, text)
+		}
 	}
 	a, matched := designActionable(text, design.Flow, meta.Harness, p.StepFinal(design.Flow))
 	outcome := actionableNone
