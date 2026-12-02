@@ -33,6 +33,7 @@ var routeVerbs = map[string]string{
 	"POST /v1/budget/override":                  "budget override",
 	"POST /v1/usage/override":                   "usage override",
 	"GET /v1/usage/summary":                     "usage summary",
+	"POST /v1/usage/refresh":                    "usage refresh",
 	"POST /v1/usage/report":                     "claude report-limits",
 	"POST /v1/config/reload":                    "server reload-config",
 	"POST /v1/notify/send":                      "notify",

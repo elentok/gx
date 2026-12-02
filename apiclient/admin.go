@@ -32,6 +32,14 @@ func (a *Admin) UsageOverride(ctx context.Context, harness string) (wire.UsageOv
 	return res, err
 }
 
+// UsageRefresh reads the limits of both providers now and waits for the reading
+// to end; a call during a reading joins it.
+func (a *Admin) UsageRefresh(ctx context.Context) (wire.UsageRefreshResult, error) {
+	var res wire.UsageRefreshResult
+	err := a.t.post(ctx, "/v1/usage/refresh", struct{}{}, &res)
+	return res, err
+}
+
 // ReportLimits sends Claude rate-limit windows. The server ignores them and
 // returns the windows it stores. A refusal is a result (Refused set), not an
 // error.

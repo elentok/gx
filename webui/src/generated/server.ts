@@ -4211,6 +4211,29 @@ export interface UsageSummary {
   reading?: boolean;
 }
 /**
+ * UsageRefreshState is how a reading ended; skipped means no program.
+ */
+export const UsageRefreshStateOK = "ok";
+export const UsageRefreshStateFailed = "failed";
+export const UsageRefreshStateSkipped = "skipped";
+export type UsageRefreshState = typeof UsageRefreshStateOK | typeof UsageRefreshStateFailed | typeof UsageRefreshStateSkipped;
+/**
+ * UsageRefreshProvider has windows only when State is ok.
+ */
+export interface UsageRefreshProvider extends LimitsReport {
+  state: UsageRefreshState;
+}
+/**
+ * UsageRefreshResult has refusal fields only when no server was reached.
+ */
+export interface UsageRefreshResult {
+  claude: UsageRefreshProvider;
+  codex: UsageRefreshProvider;
+  refused?: boolean;
+  reason?: string;
+  message?: string;
+}
+/**
  * BudgetStatus is today's spend against the configured limits, in dollars. A
  * zero limit means that limit is off. Shared by /v1/budget and the snapshot.
  * BudgetPaused is the budget's hold on new starts; it is independent of the

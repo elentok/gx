@@ -49,6 +49,18 @@ func NewUsage(d Deps) *cobra.Command {
 	}
 	summary.Flags().BoolVar(&summaryJSON, "json", false, "emit structured JSON instead of human-readable text")
 	cmd.AddCommand(summary)
+
+	var refreshJSON bool
+	refresh := &cobra.Command{
+		Use:   "refresh",
+		Short: "read the Claude and Codex limit windows now and wait for the result (asks the server; exit 1 when no provider succeeded)",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, _ []string) error {
+			return runUsageRefresh(d.Dial(), c, refreshJSON)
+		},
+	}
+	refresh.Flags().BoolVar(&refreshJSON, "json", false, "emit the structured result (or refusal) as JSON")
+	cmd.AddCommand(refresh)
 	return cmd
 }
 
@@ -82,6 +94,54 @@ func printUsageSummary(w io.Writer, u wire.UsageSummary) error {
 	fmt.Fprintf(w, "today: $%.2f\nsince sunday: $%.2f%s\nsince the 1st: $%.2f%s\n",
 		s.Today, s.SinceSunday, since(s.SinceSundayShort), s.SinceFirst, since(s.SinceFirstShort))
 	return nil
+}
+
+// runUsageRefresh exits 1 when no provider succeeded, in both output forms.
+func runUsageRefresh(dial func() (*apiclient.Client, error), c *cobra.Command, jsonOut bool) error {
+	var got wire.UsageRefreshResult
+	err := runServerWrite(c.Context(), dial, c.OutOrStdout(), jsonOut,
+		func(ctx context.Context, cl *apiclient.Client) (wire.UsageRefreshResult, error) {
+			var err error
+			got, err = cl.Admin.UsageRefresh(ctx)
+			return got, err
+		},
+		printUsageRefresh)
+	if err == nil && got.Claude.State != wire.UsageRefreshStateOK && got.Codex.State != wire.UsageRefreshStateOK {
+		return &cmdbase.ExitError{Code: 1}
+	}
+	return err
+}
+
+func printUsageRefresh(w io.Writer, r wire.UsageRefreshResult) error {
+	for _, p := range []struct {
+		name string
+		got  wire.UsageRefreshProvider
+	}{{"claude", r.Claude}, {"codex", r.Codex}} {
+		if _, err := fmt.Fprintf(w, "%s: %s\n", p.name, refreshLine(p.got)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// refreshLine is a provider's windows, or its state when it was not read.
+func refreshLine(p wire.UsageRefreshProvider) string {
+	if p.State != wire.UsageRefreshStateOK {
+		return string(p.State)
+	}
+	var windows []string
+	for _, w := range []struct {
+		name string
+		win  *wire.LimitWindow
+	}{{"5-hour", p.FiveHour}, {"weekly", p.SevenDay}} {
+		if w.win != nil {
+			windows = append(windows, fmt.Sprintf("%s %.0f%%", w.name, w.win.UsedPercentage))
+		}
+	}
+	if len(windows) == 0 {
+		return "no windows"
+	}
+	return strings.Join(windows, ", ")
 }
 
 func runUsageOverride(dial func() (*apiclient.Client, error), c *cobra.Command, harness string, jsonOut bool) error {

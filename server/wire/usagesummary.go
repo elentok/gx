@@ -53,6 +53,36 @@ type UsageSummary struct {
 	Reading bool         `json:"reading,omitempty"`
 }
 
+// UsageRefreshState is how a reading ended; skipped means no program.
+type UsageRefreshState string
+
+const (
+	UsageRefreshStateOK      UsageRefreshState = "ok"
+	UsageRefreshStateFailed  UsageRefreshState = "failed"
+	UsageRefreshStateSkipped UsageRefreshState = "skipped"
+)
+
+// UsageRefreshProvider has windows only when State is ok.
+type UsageRefreshProvider struct {
+	State        UsageRefreshState `json:"state"`
+	LimitsReport `tstype:",extends"`
+}
+
+// UsageRefreshResult has refusal fields only when no server was reached.
+type UsageRefreshResult struct {
+	Claude  UsageRefreshProvider `json:"claude"`
+	Codex   UsageRefreshProvider `json:"codex"`
+	Refused bool                 `json:"refused,omitempty"`
+	Reason  string               `json:"reason,omitempty"`
+	Message string               `json:"message,omitempty"`
+}
+
+// Refusal and WithRefusal let the limits CLI treat the result generically.
+func (r UsageRefreshResult) Refusal() (bool, string, string) { return r.Refused, r.Reason, r.Message }
+func (UsageRefreshResult) WithRefusal(reason, message string) UsageRefreshResult {
+	return UsageRefreshResult{Refused: true, Reason: reason, Message: message}
+}
+
 // BudgetStatus is today's spend against the configured limits, in dollars. A
 // zero limit means that limit is off. Shared by /v1/budget and the snapshot.
 // BudgetPaused is the budget's hold on new starts; it is independent of the
