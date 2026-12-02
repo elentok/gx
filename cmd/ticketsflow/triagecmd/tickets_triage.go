@@ -2,12 +2,10 @@
 package triagecmd
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/cmd/ticketref"
@@ -16,8 +14,6 @@ import (
 
 	"github.com/spf13/cobra"
 )
-
-const triagePingTimeout = time.Second
 
 // deps is the shared env, the only hooks the triage verbs need.
 type deps struct{ cmdbase.Env }
@@ -38,17 +34,8 @@ func resolveTriage(d deps, project string) (triageTarget, error) {
 	return triageTarget{store: triage.NewStore(root), project: name}, nil
 }
 
-// ping tells a running server the record changed. Best effort: the record is
-// already written, so a down server is silent.
-func (t triageTarget) ping(d deps) {
-	cl, err := d.Env.Dial()()
-	if err != nil {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), triagePingTimeout)
-	defer cancel()
-	_ = cl.Triage.Changed(ctx, t.project)
-}
+// ping is a no-op: the server no longer watches the record.
+func (t triageTarget) ping(d deps) {}
 
 // live returns the live record or an error saying there is none.
 func (t triageTarget) live() (*triage.Record, error) {

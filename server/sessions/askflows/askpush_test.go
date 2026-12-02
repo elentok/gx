@@ -209,11 +209,10 @@ func TestChatQuestionPush_FixSessionListsDialogCardAndSendsNoPush(t *testing.T) 
 	}
 }
 
-func TestChatQuestionPush_DesignAndTriageSessionsSendNone(t *testing.T) {
+func TestChatQuestionPush_DesignSessionsSendNone(t *testing.T) {
 	t.Parallel()
 	for name, link := range map[string]wire.LinkSessionRequest{
 		"design": {Ticket: "proj:map"},
-		"triage": {Flow: "triage", FlowKey: "proj"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

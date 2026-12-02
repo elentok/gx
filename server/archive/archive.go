@@ -25,7 +25,6 @@ import (
 	"github.com/elentok/gx/tickets/epicstamp"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/tickets/ticketgit"
-	"github.com/elentok/gx/triage"
 )
 
 // DesignNotFinishedText is the refusal of a Design before its design step is done.
@@ -287,7 +286,7 @@ func (a *Archive) checkArchivable(project, dir string, halves []half, scan func(
 	hasImpl := len(halves) > 1
 	baseMD := tickets.LoadEpicTicketMD(filepath.Join(dir, base))
 	// A stamped completed_at archives at any step: an emptied charting map has no work to merge.
-	if baseMD.CompletedAt.IsZero() && tickets.DesignStep(baseMD.DesignStep) != tickets.StepDone && !emptiedOldEpic(dir, base) {
+	if baseMD.CompletedAt.IsZero() && tickets.DesignStep(baseMD.DesignStep) != tickets.StepDone {
 		// A Design stuck before done still archives once its work merged:
 		// the -impl epic, or the map itself when it has no -impl.
 		work := base
@@ -326,14 +325,6 @@ func (a *Archive) checkArchivable(project, dir string, halves []half, scan func(
 		return nil, false, refusal{wire.ReasonArchiveImplNotArchivable, errors.New("the -impl epic has tickets that are not done")}
 	}
 	return halves, row.MergedToTrunk, nil
-}
-
-// emptiedOldEpic: a charting map an earlier Triage made that holds no open,
-// draft or claimed ticket. It has no work to merge, so archiving stamps it
-// complete instead of refusing it as unfinished.
-func emptiedOldEpic(dir, epic string) bool {
-	e := tickets.LoadEpic(dir, epic)
-	return triage.IsOldEpic(e) && triage.ClassifyOldEpic("", e).Emptied()
 }
 
 const allKinds = workspaces.OwnSessions | workspaces.FixSessions | workspaces.DesignSessions
@@ -398,11 +389,6 @@ func (a *Archive) write(target, dir string, halves []half, name string, cleanup 
 		endCleanup()
 	}
 	defer a.timed(target, "rename, stamp and rekey")()
-	if emptiedOldEpic(dir, halves[0].epic) {
-		if err := epicstamp.StampEpicCompleted(dir, halves[0].epic, time.Now().UTC()); err != nil {
-			return err
-		}
-	}
 	archive := tickets.ArchiveDir(dir)
 	if err := os.MkdirAll(archive, 0o755); err != nil {
 		return err

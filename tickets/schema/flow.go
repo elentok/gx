@@ -97,17 +97,6 @@ var flowSpecs = map[Flow]FlowSpec{
 		Skill:       "gx-design",
 		ContinueArg: func(mapAddr string) string { return mapAddr },
 	},
-	FlowTriage: {
-		Steps: []string{StepVerify, StepRoute, StepQuestions, StepWrite, string(StepDone)},
-		Labels: map[string]string{
-			StepVerify: "Verify", StepRoute: "Route", StepQuestions: "Questions",
-			StepWrite: "Write", string(StepDone): "Done",
-		},
-		Final:       []string{string(StepDone)},
-		NeedsPerson: []string{StepQuestions},
-		Skill:       "gx-triage-follow-ups",
-		ContinueArg: func(project string) string { return "--project " + project },
-	},
 }
 
 // FlowSpecFor returns the spec of f, or an error for an unknown flow.

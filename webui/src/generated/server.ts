@@ -1291,10 +1291,6 @@ export const EpicListFollowUps: EpicListState = "follow-ups";
  * package's constant; TestProgressStepsMatchTickets keeps them in sync.
  */
 export type ProgressStep = string;
-export const ProgressVerify: ProgressStep = "verify";
-export const ProgressRoute: ProgressStep = "route";
-export const ProgressQuestions: ProgressStep = "questions";
-export const ProgressWrite: ProgressStep = "write";
 export const ProgressChart: ProgressStep = "chart";
 export const ProgressResolveTickets: ProgressStep = "resolve-tickets";
 export const ProgressSpec: ProgressStep = "spec";
@@ -3680,12 +3676,6 @@ export interface MarkActionableRequest {
 export interface LinkSessionRequest {
   id: string;
   ticket?: string;
-  /**
-   * Flow and FlowKey link the session to a flow that has no ticket: "triage"
-   * with the project name. Ticket must then be empty.
-   */
-  flow?: string;
-  flow_key?: string;
 }
 /**
  * ReportStepRequest is the body of `gx agent step`.

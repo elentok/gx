@@ -88,17 +88,17 @@ func TestExecute_AgentContextWindow_FitsUnknownStepErrors(t *testing.T) {
 	if err == nil || errors.As(err, &exitErr) {
 		t.Fatalf("err = %v, want a plain error", err)
 	}
-	for _, want := range []string{"chart", "verify", "write"} {
+	for _, want := range []string{"chart", "spec", "branch"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("err %q does not list %q", err, want)
 		}
 	}
 }
 
-func TestExecute_AgentContextWindow_FitsTriageSteps(t *testing.T) {
+func TestExecute_AgentContextWindow_FitsDesignSteps(t *testing.T) {
 	t.Parallel()
 	ceiling := agent.SmartZoneCeiling
-	for _, step := range []string{"verify", "write"} {
+	for _, step := range []string{"spec", "grill-findings"} {
 		growth := stepGrowth[step]
 		if growth <= 0 {
 			t.Fatalf("%s growth = %d, want a positive value", step, growth)

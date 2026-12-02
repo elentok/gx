@@ -317,11 +317,10 @@ func TestAskHook_EscEndsTheHoldAndClearsTheCard(t *testing.T) {
 	}
 }
 
-func TestAskHook_DesignAndTriageSessionsListNoDialogCard(t *testing.T) {
+func TestAskHook_DesignSessionsListNoDialogCard(t *testing.T) {
 	t.Parallel()
 	for name, link := range map[string]wire.LinkSessionRequest{
 		"design": {Ticket: "proj:map"},
-		"triage": {Flow: "triage", FlowKey: "proj"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

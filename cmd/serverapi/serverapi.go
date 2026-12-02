@@ -35,7 +35,6 @@ func Commands(d Deps) []*cobra.Command {
 		newServerWorkspacesCmd(d),
 		newServerHoldCmd(d),
 		newServerUnholdCmd(d),
-		newServerTriageCmd(d),
 		newServerFilesRootsCmd(d),
 		devbuild.NewCmd(d.Env),
 		judgeverbs.NewCmd(d.Env),

@@ -91,7 +91,7 @@ import the root.
 
 - `server/serverflows/`: black-box tests of `server` (dev mode, heartbeat, runner options, unavailable, parallel)
 - `server/servertest/`: test helpers; `server/servertest/rigs/`:
-  leaf scenario rigs and the design, grilling, advancing, triage and prompt session fixtures (`promptsession.go`)
+  leaf scenario rigs and the design, grilling, advancing and prompt session fixtures (`promptsession.go`)
 - `server/wire/`: wire types, consts, pure methods (no behaviour, no import of `server`)
 - `server/wire/ops/`: data-only wire types (schedules, cleanup, settings page, restart, web info, design drafts),
   generated to `webui/src/generated/ops.ts`, re-exported by `server.ts`;
@@ -206,9 +206,6 @@ import the root.
   route `epics/archive`, also called by `cleanup/archive-epic`
 - `server/designs/`: Design sessions (open, worktree, delete, cleanup the Manager and rescan call back);
   routes `designs/open`, `designs/delete`, `designs/worktree`
-- `server/triage/`: publishes `triage-changed` (address: project name) for the live Triage record
-  on a server write, the `triage/changed` ping, or a rescan seeing a new revision
-  (store watcher only reacts to `.md`)
 - `server/ticketops/`: ticket operations:
   ask and answer, agent verbs, cancel, unmute, retry, recommend, repair (resume, start over, merge, verify).
   Reaches the root run loop through `Launch` (tests use `launchFake`)

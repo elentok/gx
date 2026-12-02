@@ -30,29 +30,15 @@ func TestFlowSpec_Design(t *testing.T) {
 	}
 }
 
-func TestFlowSpec_Triage(t *testing.T) {
+// Triage runs no flow any more; the constant stays so old session metadata
+// with "flow":"triage" still reads.
+func TestFlowSpec_TriageHasNoSpec(t *testing.T) {
 	t.Parallel()
-	spec, err := FlowSpecFor(FlowTriage)
-	if err != nil {
-		t.Fatal(err)
+	if FlowTriage != "triage" {
+		t.Errorf("FlowTriage = %q, want triage", FlowTriage)
 	}
-	want := []string{"verify", "route", "questions", "write", "done"}
-	if !slices.Equal(spec.Steps, want) {
-		t.Fatalf("steps = %v", spec.Steps)
-	}
-	for _, s := range want {
-		if spec.Labels[s] == "" {
-			t.Errorf("no label for %q", s)
-		}
-	}
-	if !spec.IsFinal("done") || spec.IsFinal("write") {
-		t.Errorf("final = %v", spec.Final)
-	}
-	if !spec.StepNeedsPerson("questions") || spec.StepNeedsPerson("route") || spec.StepNeedsPerson("write") || spec.StepNeedsPerson("verify") {
-		t.Errorf("needs person = %v", spec.NeedsPerson)
-	}
-	if spec.Skill != "gx-triage-follow-ups" || spec.ContinueArg("gx") != "--project gx" {
-		t.Errorf("skill %q arg %q", spec.Skill, spec.ContinueArg("gx"))
+	if _, err := FlowSpecFor(FlowTriage); err == nil {
+		t.Error("triage has a flow spec; want none")
 	}
 }
 
@@ -61,21 +47,11 @@ func TestFlow_RefusesUnknown(t *testing.T) {
 	if _, err := FlowSpecFor("nope"); err == nil {
 		t.Error("unknown flow accepted")
 	}
-	if err := CheckFlowStep(FlowTriage, "chart"); err == nil {
-		t.Error("design step accepted by triage")
+	if err := CheckFlowStep(FlowTriage, "done"); err == nil {
+		t.Error("triage step accepted: it has no spec")
 	}
 	if err := CheckFlowStep(FlowDesign, "verify"); err == nil {
 		t.Error("triage step accepted by design")
-	}
-	for _, s := range []string{"verify", "route", "questions", "write", "done"} {
-		if err := CheckFlowStep(FlowTriage, s); err != nil {
-			t.Error(err)
-		}
-	}
-	for _, s := range []string{"plan", "approve"} {
-		if err := CheckFlowStep(FlowTriage, s); err == nil {
-			t.Errorf("old step %q accepted", s)
-		}
 	}
 	if err := CheckFlowStep("nope", "done"); err == nil {
 		t.Error("unknown flow step accepted")

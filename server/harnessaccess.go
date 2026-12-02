@@ -14,7 +14,6 @@ import (
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
 	sessprompt "github.com/elentok/gx/server/sessions/prompt"
-	"github.com/elentok/gx/server/triage"
 	"github.com/elentok/gx/server/web"
 	"github.com/elentok/gx/server/webauth"
 	"github.com/elentok/gx/server/wire"
@@ -113,10 +112,6 @@ func (s *Server) Sessions() *sessions.Manager { return s.sessions }
 // Prompt is the prompt code. Tests outside the package read the auto-queue
 // seams through here.
 func (s *Server) Prompt() *sessprompt.Prompt { return s.prompt }
-
-// TriageOf gives tests the Triage seams (StopFinished). A function, not a
-// method, to keep Server under its method limit.
-func TriageOf(s *Server) *triage.Triage { return s.triage }
 
 // Harness is the server's harness choice. Tests outside the package read it
 // through here.

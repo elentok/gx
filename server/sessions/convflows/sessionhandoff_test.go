@@ -1,7 +1,6 @@
 package convflows_test
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -122,26 +121,6 @@ func TestChartingHandoff_NothingRestartsOutsideAStrongestDesignLaunch(t *testing
 		}
 		wantResetInPlace(t, f, "strongest")
 	})
-	t.Run("triage session", func(t *testing.T) {
-		f := rigs.StartHandoff(t, "chart")
-		setMapStep(t, f.Store, "resolve-tickets")
-		res, err := f.H.Client.Sessions.Create(f.Ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind)})
-		if err != nil || res.Session == nil {
-			t.Fatalf("create = %+v, %v", res, err)
-		}
-		id := res.Session.ID
-		conv, _ := readMeta(t, f.H, id)["conversation_id"].(string)
-		waitForHolder(t, filepath.Join(f.H.SessionsDir, id))
-		report(t, conv, agentfake.Control{State: "idle"})
-		waitForSession(f.Ctx, t, f.H, f.Evs, id, func(s wire.SessionInfo) bool { return s.Status.State == wire.SessionIdle })
-		if link, err := f.H.Client.Sessions.Link(f.Ctx, wire.LinkSessionRequest{ID: id, Flow: "triage", FlowKey: "proj"}); err != nil || link.Refused {
-			t.Fatalf("link = %+v, %v", link, err)
-		}
-		other := f
-		other.ID, other.Conv = id, conv
-		other.ContinueSession(t)
-		wantResetInPlace(t, other, "worker")
-	})
 }
 
 // A session switched by hand keeps its model: Continue and auto-advance type
@@ -236,47 +215,4 @@ func TestRestartFresh_KeepsIdAndTierAndTypesThePromptAgain(t *testing.T) {
 		return s.Status.State == wire.SessionIdle || s.Status.State == wire.SessionWorking
 	})
 	waitForScreen(t, waitForHolder(t, dir), "fix the bug again")
-}
-
-func TestLinkSession_TriageSetsFlowAndKey(t *testing.T) {
-	t.Parallel()
-	store := t.TempDir()
-	servertest.WriteTicket(t, store, "proj", "map", "01", "first", "")
-	if err := os.WriteFile(filepath.Join(store, "proj", "map", "ticket.md"), []byte("---\nkind: map\n---\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	h := servertest.StartWithStore(t, store, servertest.WithTestHolder())
-	ctx := context.Background()
-	newSession := func(ticket string) string {
-		t.Helper()
-		created, err := h.Client.Sessions.Create(ctx, wire.CreateSessionRequest{Project: "proj", Dir: t.TempDir(), Harness: string(agentfake.HarnessKind), Ticket: ticket})
-		if err != nil || created.Session == nil {
-			t.Fatalf("create = %+v, %v", created, err)
-		}
-		return created.Session.ID
-	}
-
-	t.Run("plain session", func(t *testing.T) {
-		res, err := h.Client.Sessions.Link(ctx, wire.LinkSessionRequest{ID: newSession(""), Flow: "triage", FlowKey: "proj"})
-		if err != nil || res.Refused || res.Session == nil {
-			t.Fatalf("link = %+v, %v", res, err)
-		}
-		if s := res.Session; s.Flow != "triage" || s.FlowKey != "proj" || s.Ticket != "" || s.Design {
-			t.Errorf("session = %+v; want flow triage, key proj (unqualified), no ticket, not design", s)
-		}
-	})
-
-	t.Run("unknown project", func(t *testing.T) {
-		res, err := h.Client.Sessions.Link(ctx, wire.LinkSessionRequest{ID: newSession(""), Flow: "triage", FlowKey: "nope"})
-		if err != nil || !res.Refused || res.Reason != wire.ReasonSessionBadRequest {
-			t.Errorf("link = %+v, %v; want refused %s", res, err, wire.ReasonSessionBadRequest)
-		}
-	})
-
-	t.Run("design session", func(t *testing.T) {
-		res, err := h.Client.Sessions.Link(ctx, wire.LinkSessionRequest{ID: newSession("proj:map"), Flow: "triage", FlowKey: "proj"})
-		if err != nil || !res.Refused {
-			t.Errorf("link = %+v, %v; want refused on a Design session", res, err)
-		}
-	})
 }

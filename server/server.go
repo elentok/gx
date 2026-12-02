@@ -66,7 +66,6 @@ import (
 	"github.com/elentok/gx/server/ticketops"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/tips"
-	"github.com/elentok/gx/server/triage"
 	"github.com/elentok/gx/server/web"
 	"github.com/elentok/gx/server/webpush"
 	"github.com/elentok/gx/server/wire"
@@ -198,11 +197,9 @@ type Server struct {
 	// draftHistory is the one Draft history store: the history list route and
 	// the chat draft, Design draft and Prompt code all use it.
 	draftHistory *drafthistory.Store
-	// triage publishes triage-changed for the live Triage records.
-	triage *triage.Triage
-	focus  *sessions.FocusReports
-	epics  *epics.Epics
-	detail *ticketdetail.Details
+	focus        *sessions.FocusReports
+	epics        *epics.Epics
+	detail       *ticketdetail.Details
 }
 
 // New prepares the state dir, takes the server lock and binds the socket.
@@ -570,8 +567,6 @@ func New(cfg Config) (*Server, error) {
 	s.draftHistory = drafthistory.New(cfg.StateDir)
 	s.designs = designs.New(designsDeps(s))
 	s.designs.Startup()
-	s.triage = triage.New(triage.Deps{TicketStore: cfg.TicketStore, Projects: s.projects, Events: events,
-		Sessions: func() ([]wire.SessionInfo, error) { return s.sessions.ListSessions() }})
 	s.prompt = sessprompt.New(sessprompt.Deps{
 		Cfg: sessprompt.Config{
 			AutoAdvanceDelay: cfg.AutoAdvanceDelay, TurnSettleTimeout: cfg.TurnSettleTimeout,
@@ -583,7 +578,7 @@ func New(cfg Config) (*Server, error) {
 		},
 		Log: log, Events: events, SessionChat: s.sessionChat, Settings: &s.settings,
 		Projects: s.projects, BadRounds: s.recovery, Held: s.workspaces.IsHeld, Queue: s.queue,
-		OnTriageIdle: s.triage.StopFinished, History: s.draftHistory,
+		History: s.draftHistory,
 	})
 	s.sessions = newManager(s)
 	s.webAttach = webattach.New(s.sessions, cfg.WebAttachIdle)
@@ -617,7 +612,6 @@ func New(cfg Config) (*Server, error) {
 		DesignWorktree: designs.Worktrees{Projects: s.projects}.Path,
 	})
 	s.prompt.GiveSessions(s.sessions)
-	s.triage.GiveSessions(s.sessions)
 	s.rec.GiveSessions(s.sessions)
 	s.resumer = newResumer(s)
 	s.fixAgent = fixagent.New(fixAgentHost{sessionHost{s}})
@@ -643,7 +637,6 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.idx.OnRescan(s.scanJudgeQuestions)
 	s.idx.OnRescan(s.designs.ScanCleanups)
-	s.idx.OnRescan(s.triage.ScanRevisions)
 	s.idx.OnRescan(members{s}.pruneEpicMembers)
 	// Until the start-up migrations end no code may read or change tickets.
 	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })

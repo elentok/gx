@@ -84,7 +84,6 @@ packages:
       - restart.go
       - schedules.go
       - settingspage.go
-      - triage.go
       - webinfo.go
     type_mappings:
       time.Time: "string"

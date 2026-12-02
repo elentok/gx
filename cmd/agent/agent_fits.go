@@ -18,12 +18,6 @@ import (
 
 // stepGrowth is the padded median context growth of each design step. The
 // grill-findings through branch steps run as one block, so they share a value.
-// The Triage steps verify, route, questions and write are estimates, not
-// measurements: verify reads each follow-up and its code, so it is sized like
-// the design Review step doubled; route and questions only compare verdicts and
-// print rounds; write drafts the resulting tickets, sized like Resolve
-// tickets. Replace them with measured medians once Triage runs have data.
-// "done" is shared by both flows.
 var stepGrowth = map[string]int{
 	string(tickets.StepSpec):           25_000,
 	string(tickets.StepReview):         20_000,
@@ -32,25 +26,19 @@ var stepGrowth = map[string]int{
 	string(tickets.StepGrillFindings):  80_000,
 	string(tickets.StepCreateTickets):  80_000,
 	string(tickets.StepBranch):         80_000,
-	tickets.StepVerify:                 40_000,
-	tickets.StepRoute:                  30_000,
-	tickets.StepQuestions:              30_000,
-	tickets.StepWrite:                  50_000,
 	string(tickets.StepDone):           0,
 }
 
-// checkFitsStep refuses a step that is neither a Design nor a Triage step.
+// checkFitsStep refuses a step that is not a Design step.
 func checkFitsStep(step string) error {
 	if _, ok := stepGrowth[step]; ok {
 		return nil
 	}
+	spec, _ := tickets.FlowSpecFor(tickets.FlowDesign)
 	valid := make([]string, 0, len(stepGrowth))
-	for _, f := range []tickets.Flow{tickets.FlowDesign, tickets.FlowTriage} {
-		spec, _ := tickets.FlowSpecFor(f)
-		for _, s := range spec.Steps {
-			if _, ok := stepGrowth[s]; ok && !slices.Contains(valid, s) {
-				valid = append(valid, s)
-			}
+	for _, s := range spec.Steps {
+		if _, ok := stepGrowth[s]; ok && !slices.Contains(valid, s) {
+			valid = append(valid, s)
 		}
 	}
 	return fmt.Errorf("step %q; want one of %s", step, strings.Join(valid, ", "))

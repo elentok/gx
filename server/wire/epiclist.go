@@ -46,13 +46,6 @@ const (
 type ProgressStep string
 
 const (
-	ProgressVerify    ProgressStep = "verify"
-	ProgressRoute     ProgressStep = "route"
-	ProgressQuestions ProgressStep = "questions"
-	ProgressWrite     ProgressStep = "write"
-)
-
-const (
 	ProgressChart          ProgressStep = "chart"
 	ProgressResolveTickets ProgressStep = "resolve-tickets"
 	ProgressSpec           ProgressStep = "spec"

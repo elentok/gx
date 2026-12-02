@@ -24,9 +24,6 @@ func TestProgressStepsMatchTickets(t *testing.T) {
 		wire.ProgressChart, wire.ProgressResolveTickets, wire.ProgressSpec, wire.ProgressReview,
 		wire.ProgressGrillFindings, wire.ProgressCreateTickets, wire.ProgressBranch, wire.ProgressDone,
 	}
-	triage := []wire.ProgressStep{
-		wire.ProgressVerify, wire.ProgressRoute, wire.ProgressQuestions, wire.ProgressWrite, wire.ProgressDone,
-	}
 	asStrings := func(steps []wire.ProgressStep) []string {
 		out := make([]string, len(steps))
 		for i, s := range steps {
@@ -34,7 +31,7 @@ func TestProgressStepsMatchTickets(t *testing.T) {
 		}
 		return out
 	}
-	for flow, got := range map[tickets.Flow][]wire.ProgressStep{tickets.FlowDesign: design, tickets.FlowTriage: triage} {
+	for flow, got := range map[tickets.Flow][]wire.ProgressStep{tickets.FlowDesign: design} {
 		spec, err := tickets.FlowSpecFor(flow)
 		if err != nil {
 			t.Fatal(err)

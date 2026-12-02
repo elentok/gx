@@ -105,8 +105,6 @@ type Deps struct {
 	Held func(key string) bool
 	// Queue is the Queue the auto-queue code queues epics through. Nil is none.
 	Queue EpicQueue
-	// OnTriageIdle runs when a Triage session of a project goes idle. Nil is none.
-	OnTriageIdle func(project string)
 	// History is the Draft history store, shared with the draft pages.
 	History *drafthistory.Store
 }
@@ -119,18 +117,17 @@ type Prompt struct {
 	*autoQueuer
 	*turnSettler
 
-	cfg          Config
-	log          *slog.Logger
-	events       *broker.Broker
-	sessionChat  *chat.Chat
-	settings     *settings.Holder
-	projects     *projects.Registry
-	badRounds    BadRounds
-	held         func(key string) bool
-	queue        EpicQueue
-	onTriageIdle func(project string)
-	history      *drafthistory.Store
-	images       *promptimages.Store
+	cfg         Config
+	log         *slog.Logger
+	events      *broker.Broker
+	sessionChat *chat.Chat
+	settings    *settings.Holder
+	projects    *projects.Registry
+	badRounds   BadRounds
+	held        func(key string) bool
+	queue       EpicQueue
+	history     *drafthistory.Store
+	images      *promptimages.Store
 	// sessions comes later than Prompt: the Manager calls the Prompter back, so
 	// it is built after Prompt and handed over by GiveSessions.
 	sessions *sessions.Manager
@@ -154,7 +151,7 @@ func New(d Deps) *Prompt {
 	p := &Prompt{
 		cfg: d.Cfg, log: d.Log, events: d.Events, sessionChat: d.SessionChat,
 		settings: d.Settings, projects: d.Projects, badRounds: d.BadRounds, held: d.Held, queue: d.Queue,
-		onTriageIdle: d.OnTriageIdle, history: d.History,
+		history: d.History,
 	}
 	p.autoQueuer = &autoQueuer{p}
 	p.images = promptimages.New(d.Settings, d.History)

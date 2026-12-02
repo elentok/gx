@@ -38,7 +38,6 @@ type Client struct {
 	Queue     *Queue
 	Reads     *Reads
 	Admin     *Admin
-	Triage    *Triage
 	Schedules *Schedules
 	Rest      *Rest
 	Judges    *Judges
@@ -129,7 +128,7 @@ func New(socketPath string) *Client {
 			return d.DialContext(ctx, "unix", socketPath)
 		},
 	}}}
-	return &Client{transport: t, Sessions: &Sessions{designs: designs{t: t}, t: t}, Web: &Web{t: t}, Tickets: &Tickets{t: t}, Queue: &Queue{t: t}, Reads: &Reads{t: t}, Admin: &Admin{t: t}, Triage: &Triage{t: t}, Schedules: &Schedules{t: t}, Rest: &Rest{t: t}, Judges: &Judges{t: t}}
+	return &Client{transport: t, Sessions: &Sessions{designs: designs{t: t}, t: t}, Web: &Web{t: t}, Tickets: &Tickets{t: t}, Queue: &Queue{t: t}, Reads: &Reads{t: t}, Admin: &Admin{t: t}, Schedules: &Schedules{t: t}, Rest: &Rest{t: t}, Judges: &Judges{t: t}}
 }
 
 // Handshake returns the server's API version and build id.

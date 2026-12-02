@@ -21,7 +21,6 @@ import (
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/oneoff"
 	"github.com/elentok/gx/transcript"
-	triagerec "github.com/elentok/gx/triage"
 )
 
 func (p *Prompt) actionableWrite(w http.ResponseWriter, r *http.Request) {
@@ -85,25 +84,8 @@ func (p *Prompt) StepFinal(ref chat.FlowRef) bool {
 	switch ref.Flow {
 	case tickets.FlowDesign:
 		return designFinal(p.projects, p.log, ref.Key)
-	case tickets.FlowTriage:
-		return triageFinal(p.projects, p.log, ref.Key)
 	}
 	return true
-}
-
-// triageFinal reads the project's live Triage record. A record that cannot be
-// read is final: nothing auto-advances by accident.
-func triageFinal(reg *projects.Registry, log *slog.Logger, project string) bool {
-	dir, err := reg.Dir(project)
-	if err != nil {
-		return true
-	}
-	rec, err := triagerec.NewStore(dir).LoadLive()
-	if err != nil {
-		log.Warn("triage step: read record", "project", project, "err", err)
-		return true
-	}
-	return triagerec.Final(rec)
 }
 
 // designFinal reports whether the map behind a design ticket is at Branch or
@@ -172,10 +154,6 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 		meta = sessions.Meta{}
 	}
 	meta.ConversationID = design.Conversation
-	if design.Flow.Flow == tickets.FlowTriage && p.onTriageIdle != nil {
-		// After the Actionable is settled: the stop must not race the run-end line.
-		defer p.onTriageIdle(design.Flow.Key)
-	}
 	text, ok := p.lastAssistantText(id, meta)
 	if !ok {
 		return

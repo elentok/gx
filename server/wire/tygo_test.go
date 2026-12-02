@@ -219,7 +219,7 @@ var stringTypes = map[string]bool{
 	"CardActionKind": true, "CardSection": true, "CardTimeKind": true, "EpicListState": true,
 	"HostedRootSource": true, "HostedVerdict": true, "LimitChipDirection": true,
 	"LimitForecastStatus": true, "LimitOutcome": true, "MapStepState": true, "PRActivityKind": true,
-	"PRState": true, "ProgressStep": true, "TriageState": true,
+	"PRState": true, "ProgressStep": true,
 }
 
 // stringTypeProblems compares the string types src declares with allowed, in
