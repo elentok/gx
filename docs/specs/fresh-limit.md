@@ -244,16 +244,16 @@ Story entries (each lists its own surfaces):
 39. Surfaces: web. Flow B, `no-number` with a failing fake: the existing empty state, no red text and no icon.
 40. Surfaces: server (seam 1). Go test: the fake programs see the server's own `HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, and no other folder is read.
 
-### Mock states
+**Mock states**
 
 The stored mock's accessible names are lowercase ("Refresh claude usage"). The spec's capitalised names "Refresh Claude usage" and "Refresh Codex usage" win; the mock stays unchanged.
 
 Stored mock: `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html` (one file). Look source: the real panel in the running `limits` fixture. Fixture scenario `limits-timed` (new, listed above) with the fake programs held in the state each line names.
 
-- `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, state `idle`, 280 px, scenario `limits-timed` shape `fresh`: parts `panel`, `claude-read-time` ("2m ago"), `claude-refresh-button`, `codex-read-time`, `codex-refresh-button`.
-- `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, state `reading`, 280 px, scenario `limits-timed` shape `fresh` with the fake held mid-run: parts `panel`, `claude-read-time` ("reading…"), `claude-refresh-button` (disabled, spinning), `codex-read-time` ("reading…"), `codex-refresh-button` (disabled, spinning).
-- `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, state `done`, 280 px, scenario `limits-timed` shape `fresh` after a successful reading: parts `panel`, `claude-read-time` ("just now", green), `claude-refresh-button`, `codex-read-time` ("just now", green), `codex-refresh-button`.
-- `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, state `failed`, 280 px, scenario `limits-timed` shape `fail-claude`: parts `panel`, `claude-read-time` ("failed · 2m ago", red), `claude-refresh-button` (enabled), `codex-read-time` ("just now"), `codex-refresh-button`.
+- `idle`, state of the stored mock `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, 280 px, scenario `limits-timed` shape `fresh`: parts `panel`, `claude-read-time` ("2m ago"), `claude-refresh-button`, `codex-read-time`, `codex-refresh-button`.
+- `reading`, state of the stored mock `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, 280 px, scenario `limits-timed` shape `fresh` with the fake held mid-run: parts `panel`, `claude-read-time` ("reading…"), `claude-refresh-button` (disabled, spinning), `codex-read-time` ("reading…"), `codex-refresh-button` (disabled, spinning).
+- `done`, state of the stored mock `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, 280 px, scenario `limits-timed` shape `fresh` after a successful reading: parts `panel`, `claude-read-time` ("just now", green), `claude-refresh-button`, `codex-read-time` ("just now", green), `codex-refresh-button`.
+- `failed`, state of the stored mock `$(gx tickets root)/fresh-limit/mocks/06-refresh-now-button-mock.html`, 280 px, scenario `limits-timed` shape `fail-claude`: parts `panel`, `claude-read-time` ("failed · 2m ago", red), `claude-refresh-button` (enabled), `codex-read-time` ("just now"), `codex-refresh-button`.
 
 ## Self-decided design questions
 
