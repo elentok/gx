@@ -266,7 +266,6 @@ export default function CodeEditor({
   const latest = useLatest({
     value,
     selection,
-    caret,
     viMode,
     disabled,
     placeholder,
@@ -441,15 +440,10 @@ export default function CodeEditor({
     if (!v) return
     const current = v.state.doc.toString()
     if (current === value) return
-    const { caret, inline, viMode } = latest.current
+    const { inline, viMode } = latest.current
     external.current = true
     try {
-      const at = caret?.current
-      if (caret) caret.current = null
-      v.dispatch({
-        changes: diff(current, value),
-        ...(at == null ? {} : { selection: { anchor: Math.min(at, value.length) } }),
-      })
+      v.dispatch({ changes: diff(current, value) })
     } finally {
       external.current = false
     }
@@ -458,8 +452,10 @@ export default function CodeEditor({
     if (inline && viMode && value === "" && !inline.holdMode) enterInsert(v, insertBlocked)
   }, [value])
 
-  // A fill that leaves the text as it was only moves the caret, so the value effect never runs. No
-  // dependency list: it waits for whichever render has the filled text in the document.
+  // The only consumer of the pending caret. It must stay declared after the value sync: that effect
+  // puts the filled text in the document first, and this one then moves the caret. A fill that leaves
+  // the text as it was never runs the value sync. No dependency list: it waits for whichever render
+  // has the filled text in the document.
   useEffect(() => {
     const v = view.current
     const at = caret?.current
