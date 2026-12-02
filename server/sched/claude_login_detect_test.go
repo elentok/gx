@@ -208,20 +208,13 @@ func waitGateHolds(t *testing.T, f *servertest.SchedFixture, n int) {
 func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	// A background task holds the run open after it read the error.
-	now := time.Now().UTC().Format(time.RFC3339Nano)
-	launch := `{"type":"assistant","uuid":"b1","timestamp":"` + now + `","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_bg","name":"Bash","input":{"command":"sleep 60","run_in_background":true}}]}}`
-	started := `{"type":"user","timestamp":"` + now + `","toolUseResult":{"backgroundTaskId":"bg1"},"message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_bg","content":"started"}]}}`
-	notice := `{"type":"user","timestamp":"` + now + `","origin":{"kind":"task-notification"},"message":{"content":"<task-notification>\n<task-id>bg1</task-id>\n<tool-use-id>toolu_bg</tool-use-id>\n<status>completed</status>\n</task-notification>"}}`
-	notice = strings.ReplaceAll(notice, "\n", `\n`)
-	// The turn the notice wakes has to end, or the run keeps waiting.
-	ended := `{"type":"assistant","uuid":"a2","timestamp":"` + now + `","message":{"role":"assistant","stop_reason":"end_turn","content":[{"type":"text","text":"done"}]}}`
+	launched, ended := rigs.BackgroundTaskLines()
 	first := make(chan string, 1)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {BlockedBy: []string{"01"}}},
 		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
 			servertest.CommitWork(t, p, id)
 			if id == "01" {
-				first <- endTurnWith(t, f.H, p, launch, started, rigs.APIError401)
+				first <- endTurnWith(t, f.H, p, append(launched, rigs.APIError401)...)
 				return
 			}
 			endTurnWith(t, f.H, p, rigs.APIError401)
@@ -245,7 +238,7 @@ func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 	evs := f.Subscribe(ctx, t)
 	select {
 	case path := <-first:
-		servertest.AppendLines(t, path, notice, ended)
+		servertest.AppendLines(t, path, ended...)
 	case <-ctx.Done():
 		t.Fatal("ticket 01 never took its turn")
 	}
@@ -336,19 +329,14 @@ func TestClaudeLoginMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	fake := claudefake.New(t)
 	resolved := make(chan struct{}, 1)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}},
-		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
-			if strings.Contains(p.Text, "gx-resolving-merge-conflicts") {
-				testutil.WriteFile(t, p.Cwd, "01.txt", "01")
-				testutil.MustGitExported(t, p.Cwd, "add", "01.txt")
-				testutil.MustGitExported(t, p.Cwd, "-c", "core.editor=true", "cherry-pick", "--continue")
+		func(f *servertest.SchedFixture, p *servertest.Turn, _ string) {
+			if rigs.IsResolver(p) {
+				rigs.ResolveClash(t, p)
 				endTurnWith(t, f.H, p, rigs.APIError401)
 				resolved <- struct{}{}
 				return
 			}
-			servertest.CommitWork(t, p, "01")
-			feature := f.FeatureWorktree(t)
-			testutil.WriteFile(t, feature, "01.txt", "clash")
-			testutil.CommitAll(t, feature, "clash")
+			rigs.CommitAndClash(t, f, p)
 		}, watchLogin(fake))
 	waitLoginKnown(t, f.H)
 	hangTests(fake)
@@ -362,27 +350,232 @@ func TestClaudeLoginMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-func TestClaudeLoginRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
-	t.Parallel()
-	fake := claudefake.New(t)
+// startRecoverable is a server with one ticket and the recovery agent on.
+func startRecoverable(t *testing.T, opts ...func(*server.Config)) *servertest.Harness {
+	t.Helper()
 	store := t.TempDir()
 	servertest.WriteTicket(t, store, "proj", "epic-a", "01", "first", "")
 	servertest.SetProjectRepo(t, store, "proj", testutil.TempRepo(t))
-	h := servertest.StartWithStore(t, store, watchLogin(fake), func(c *server.Config) {
+	return servertest.StartWithStore(t, store, append(opts, func(c *server.Config) {
 		c.PollInterval = 50 * time.Millisecond
 		c.Recovery = recovery.Catalog{Enabled: true}
-	})
-	h.OnTurn(func(p *servertest.Turn) { endTurnWith(t, h, p, rigs.APIError401) })
-	waitLoginKnown(t, h)
-	hangTests(fake)
+	})...)
+}
 
+// pauseForRecovery pauses the ticket and waits for its agent's error to start a
+// test request.
+func pauseForRecovery(t *testing.T, h *servertest.Harness, fake *claudefake.Fake) {
+	t.Helper()
 	if err := h.Server.PauseAs("proj:epic-a/01", events.IterationError, "broken"); err != nil {
 		t.Fatalf("pause: %v", err)
 	}
-
 	servertest.WaitState(t, detectWait, "a test request", func() (bool, string) {
 		n := testRequests(fake)
 		return n > 0, fmt.Sprintf("%d test requests", n)
 	})
+}
+
+func TestClaudeLoginRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	h := startRecoverable(t, watchLogin(fake))
+	h.OnTurn(func(p *servertest.Turn) { endTurnWith(t, h, p, rigs.APIError401) })
+	waitLoginKnown(t, h)
+	hangTests(fake)
+
+	pauseForRecovery(t, h, fake)
+
 	assertLoggedOutByOneTest(t, h, fake)
+}
+
+var (
+	headlessLoginError = agentfake.Control{Action: agentfake.ActionAPIError, Error: "authentication_failed", Status: 401}
+	headlessFinish     = agentfake.Control{Action: agentfake.ActionFinish}
+)
+
+// onHeadless is watchLogin with every agent on the headless runner.
+func onHeadless(fake *claudefake.Fake, runner *rigs.HeadlessClaude) func(*server.Config) {
+	return func(c *server.Config) {
+		watchLogin(fake)(c)
+		servertest.WithRunner(runner)(c)
+	}
+}
+
+// headlessAlways is a runner whose every turn does nothing but end with end.
+func headlessAlways(t *testing.T, fake *claudefake.Fake, end agentfake.Control) *rigs.HeadlessClaude {
+	return rigs.NewHeadlessClaude(t, fake.Env(), func(*servertest.Turn, string) agentfake.Control { return end })
+}
+
+// headlessCommit commits ticket 01's work and ends the turn with end.
+func headlessCommit(t *testing.T, fake *claudefake.Fake, end agentfake.Control) *servertest.SchedFixture {
+	t.Helper()
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, _ string) agentfake.Control {
+		servertest.CommitWork(t, p, "01")
+		return end
+	})
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	waitLoginKnown(t, f.H)
+	return f
+}
+
+func TestClaudeLoginHeadlessQueueTicketLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	f := headlessCommit(t, fake, headlessLoginError)
+	hangTests(fake)
+
+	f.RunEpic(t, wire.EventRootCompleted)
+
+	f.AssertMerged(t, "01")
+	assertLoggedOutByOneTest(t, f.H, fake)
+}
+
+func TestClaudeLoginHeadlessPausingRunReportsAndStillPauses(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	runner := headlessAlways(t, fake, headlessLoginError) // no commit: the run pauses
+	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	waitLoginKnown(t, f.H)
+	hangTests(fake)
+
+	f.RunEpic(t, wire.EventIterationPaused)
+
+	waitFileHas(t, f.TicketFile(t, "01"), "status: paused")
+	assertLoggedOutByOneTest(t, f.H, fake)
+}
+
+func TestClaudeLoginHeadlessOneOffLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	var ticket string
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(*servertest.Turn, string) agentfake.Control {
+		matches, err := filepath.Glob(ticket)
+		if err != nil || len(matches) != 1 {
+			t.Errorf("one-off tickets = %v, %v; want one", matches, err)
+			return headlessFinish
+		}
+		servertest.ReportIteration(t, matches[0], "finished\ncommitless: true")
+		return headlessLoginError
+	})
+	h, repo := rigs.StartOneOffHarness(t, onHeadless(fake, runner))
+	ticket = filepath.Join(h.TicketStore, "proj", "one-offs", "issues", "01-*.md")
+	waitLoginKnown(t, h)
+	hangTests(fake)
+	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+	defer cancel()
+	res, err := h.Client.Queue.OneOff(ctx, wire.OneOffRequest{Prompt: "fix it", Cwd: repo})
+	if err != nil || res.Refused {
+		t.Fatalf("one-off: %+v, %v", res, err)
+	}
+	if _, err := h.Client.Queue.Resume(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	waitFileHas(t, ticket, "status: done")
+	assertLoggedOutByOneTest(t, h, fake)
+}
+
+func TestClaudeLoginHeadlessMergeConflictAgentLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	var f *servertest.SchedFixture
+	resolved := make(chan struct{}, 1)
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, _ string) agentfake.Control {
+		if rigs.IsResolver(p) {
+			rigs.ResolveClash(t, p)
+			resolved <- struct{}{}
+			return headlessLoginError
+		}
+		rigs.CommitAndClash(t, f, p)
+		return headlessFinish
+	})
+	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	waitLoginKnown(t, f.H)
+	hangTests(fake)
+
+	f.RunEpic(t, wire.EventRootCompleted)
+
+	if len(resolved) != 1 {
+		t.Fatal("no merge-conflict agent ran")
+	}
+	f.AssertMerged(t, "01")
+	assertLoggedOutByOneTest(t, f.H, fake)
+}
+
+func TestClaudeLoginHeadlessRecoveryAgentLoginErrorStartsOneTest(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	h := startRecoverable(t, onHeadless(fake, headlessAlways(t, fake, headlessLoginError)))
+	waitLoginKnown(t, h)
+	hangTests(fake)
+
+	pauseForRecovery(t, h, fake)
+
+	assertLoggedOutByOneTest(t, h, fake)
+}
+
+func TestClaudeLoginHeadlessSubagentErrorReportsNothing(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	subagent := headlessLoginError
+	subagent.Subagent = true
+	f := headlessCommit(t, fake, subagent)
+
+	f.RunEpic(t, wire.EventRootCompleted)
+
+	f.AssertMerged(t, "01")
+	assertNothingReported(t, f.H, fake)
+}
+
+func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	forbidden := headlessLoginError
+	forbidden.Status = 403
+	f := headlessCommit(t, fake, forbidden)
+
+	f.RunEpic(t, wire.EventRootCompleted)
+
+	f.AssertMerged(t, "01")
+	assertNothingReported(t, f.H, fake)
+}
+
+// The first test request never ends, for the reason the PTY test of the same
+// line gives. The background task is in the transcript, the error in the
+// agent's output.
+func TestClaudeLoginHeadlessSameErrorLineStartsNothingAgain(t *testing.T) {
+	t.Parallel()
+	fake := claudefake.New(t)
+	launched, ended := rigs.BackgroundTaskLines()
+	var f *servertest.SchedFixture
+	written := make(chan string, 1)
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, sessionID string) agentfake.Control {
+		servertest.CommitWork(t, p, "01")
+		path := transcript.PathIn(f.H.Env("HOME"), p.Cwd, sessionID)
+		testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), strings.Join(launched, "\n")+"\n")
+		written <- path
+		return headlessLoginError
+	})
+	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	waitLoginKnown(t, f.H)
+	hangTests(fake)
+	ctx, cancel := context.WithTimeout(context.Background(), detectWait)
+	defer cancel()
+	f.QueueEpic(ctx, t, "01")
+	waitGateHolds(t, f, 1)
+	servertest.WaitState(t, detectWait, "the first test request", func() (bool, string) {
+		return testRequests(fake) == 1, ""
+	})
+
+	runner.Restart(t, f.H)
+	waitLoginKnown(t, f.H)
+	waitGateHolds(t, f, 2)
+	evs := f.Subscribe(ctx, t)
+	servertest.AppendLines(t, <-written, ended...)
+
+	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
+	f.AssertMerged(t, "01")
+	if n := testRequests(fake); n != 1 {
+		t.Fatalf("test requests = %d, want 1", n)
+	}
 }

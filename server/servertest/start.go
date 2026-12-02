@@ -209,9 +209,16 @@ func (h *Harness) Env(key string) string { return harness.LookupEnv(h.cfg.Env, k
 // crash-and-relaunch would.
 func (h *Harness) Restart(t *testing.T) {
 	t.Helper()
+	h.RestartAfter(t, func() {})
+}
+
+// RestartAfter is Restart with stopped run while no server is up.
+func (h *Harness) RestartAfter(t *testing.T, stopped func()) {
+	t.Helper()
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)
 	}
+	stopped()
 	h.serve(t)
 }
 

@@ -60,7 +60,8 @@ const (
 	// unknown command, as TUIUnknownSkillEnv does from launch.
 	ActionUnknownSkill = "unknownskill"
 	// ActionAPIError makes the TUI fake append the transcript line claude
-	// writes for a failed API call: Error, Status and Message say which.
+	// writes for a failed API call: Error, Status and Message say which. The
+	// headless fake ends its turn with Error and Status instead.
 	ActionAPIError = "apierror"
 	// ActionModel makes the TUI fake report Model on every later reply, as a
 	// session does after the user switches model with /model.
@@ -149,6 +150,8 @@ type Control struct {
 	// text is Message.
 	Error  string `json:"error,omitempty"`
 	Status int    `json:"status,omitempty"`
+	// Subagent makes the headless fake's ActionAPIError a subagent's error.
+	Subagent bool `json:"subagent,omitempty"`
 	// Stamp is the timestamp of an ActionAPIError line; zero means now.
 	Stamp time.Time `json:"stamp,omitzero"`
 	// AskScreen is the dialog an ActionAskScreen opens.
@@ -339,7 +342,7 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 			return err
 		}
 		failed++
-		lines, err := errorTurnLines(failure, fmt.Sprintf("fake-%d-%d", os.Getpid(), failed))
+		lines, err := errorTurnLines(failure, failureID(failed))
 		if err != nil {
 			return err
 		}
@@ -367,8 +370,9 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 				// Claude runs /compact without a command lifecycle.
 				emit(`{"type":"system","subtype":"status","status":"compacting"}`)
 				compacting = true
-			case strings.HasPrefix(content, "/"):
-				// Most "/" commands run with no turn and no lifecycle event.
+			case strings.HasPrefix(content, "/") && !strings.HasPrefix(content, "/gx-"):
+				// Most "/" commands run with no turn and no lifecycle event; a
+				// gx skill command starts one, like any prompt.
 				sendInit()
 				switch {
 				case dialog:
@@ -424,12 +428,42 @@ func runClaude(in io.Reader, out io.Writer, init string) error {
 					tasks = `[{"task_id":"b1"}]`
 				}
 				emit(fmt.Sprintf(`{"type":"system","subtype":"background_tasks_changed","tasks":%s}`, tasks))
+			case ActionAPIError:
+				failed++
+				lines, err := errorTurnLines(claudefake.APIError{Name: msg.Error, Status: msg.Status}, failureID(failed))
+				if err != nil {
+					return err
+				}
+				if msg.Subagent {
+					if lines, err = asSubagentError(lines); err != nil {
+						return err
+					}
+				}
+				closeTurn(lines...)
 			default:
 				return fmt.Errorf("unknown control action %q", msg.Action)
 			}
 		}
 	}
 	return scanner.Err()
+}
+
+func failureID(n int) string { return fmt.Sprintf("fake-%d-%d", os.Getpid(), n) }
+
+// asSubagentError turns errorTurnLines into a subagent's failed reply, followed
+// by an error result with no API error of the main agent's own.
+func asSubagentError(lines []string) ([]string, error) {
+	var reply map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &reply); err != nil {
+		return nil, err
+	}
+	reply["parent_tool_use_id"] = "toolu_subagent"
+	data, err := json.Marshal(reply)
+	if err != nil {
+		return nil, err
+	}
+	result := fmt.Sprintf(`{"type":"result","subtype":"error_during_execution","uuid":"%s-result","is_error":true}`, reply["uuid"])
+	return []string{string(data), result}, nil
 }
 
 // errorTurnLines are the assistant and result lines `claude -p` ends a turn with
