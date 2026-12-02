@@ -99,6 +99,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 	snap.Budget = s.budget.Status(time.Now())
 	snap.ExtraUsage = s.budget.ExtraUsageOn()
 	snap.Disks = s.disks.Listed()
+	snap.ClaudeLogin = s.claudeLogin.Block()
 	snap.Health = s.health.Current()
 	snap.Pending = s.explain.Pending()
 	snap.Epics = s.epics.EpicSummaries(snap.Tickets)

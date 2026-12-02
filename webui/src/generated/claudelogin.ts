@@ -7,6 +7,43 @@ Package claudelogin holds the Claude login's wire types.
 */
 
 /**
+ * EventClaudeLoginChanged says the snapshot's claude_login changed.
+ */
+export const EventClaudeLoginChanged = "claude-login-changed";
+/**
+ * ClaudeLoginState is the state of the Claude login, where gx watches it.
+ */
+export const ClaudeLoginStateLoggedIn = "logged-in";
+export const ClaudeLoginStateUnclear = "unclear";
+export const ClaudeLoginStateLoggedOut = "logged-out";
+export const ClaudeLoginStateKeychainLocked = "keychain-locked";
+export type ClaudeLoginState = typeof ClaudeLoginStateLoggedIn | typeof ClaudeLoginStateUnclear | typeof ClaudeLoginStateLoggedOut | typeof ClaudeLoginStateKeychainLocked;
+/**
+ * ClaudeLogin is the snapshot's view of the Claude login.
+ */
+export interface ClaudeLogin {
+  state: ClaudeLoginState;
+  email: string;
+  plan: string;
+  expires_at?: string;
+  warning?: ClaudeWarning;
+}
+/**
+ * ClaudeCheckOutcome is what "Check again" learned.
+ */
+export const ClaudeCheckOutcomeOK = "ok";
+export const ClaudeCheckOutcomeLoggedOut = "logged-out";
+export const ClaudeCheckOutcomeStillLocked = "still-locked";
+export const ClaudeCheckOutcomeUnknown = "unknown";
+export type ClaudeCheckOutcome = typeof ClaudeCheckOutcomeOK | typeof ClaudeCheckOutcomeLoggedOut | typeof ClaudeCheckOutcomeStillLocked | typeof ClaudeCheckOutcomeUnknown;
+/**
+ * ClaudeCheckResult is the answer to "Check again".
+ */
+export interface ClaudeCheckResult {
+  result: ClaudeCheckOutcome;
+  message?: string;
+}
+/**
  * ClaudeWarningPhase says where today is against the shown date.
  */
 export const ClaudeWarningPhaseBefore = "before";

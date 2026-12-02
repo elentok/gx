@@ -3,6 +3,7 @@ package wire
 import (
 	"time"
 
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/server/wire/migrationstate"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -88,6 +89,8 @@ type Snapshot struct {
 	ExtraUsage bool `json:"extra_usage,omitempty"`
 	// Disks lists the disks under the warn threshold; filled in by the handler.
 	Disks []DiskStatus `json:"disks,omitempty"`
+	// ClaudeLogin is absent while gx watches no login; filled in by the handler.
+	ClaudeLogin *claudelogin.ClaudeLogin `json:"claude_login,omitempty"`
 	// Health is the CPU, memory and disk meters; filled in by the handler.
 	Health  Health       `json:"health"`
 	Tickets []TicketInfo `json:"tickets"`

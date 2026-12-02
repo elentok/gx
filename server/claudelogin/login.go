@@ -124,6 +124,8 @@ type Deps struct {
 	StateDir string
 	Log      *slog.Logger
 	Options  Options
+	// Changed runs when Block changes; nil means nobody is told.
+	Changed func()
 }
 
 const stateFileName = "claude-login.json"
@@ -170,6 +172,10 @@ type Login struct {
 	// checked wakes Run to time the next check again.
 	checked chan struct{}
 
+	changedBlock func()
+	// published is the last encoded Block, guarded by probing.
+	published []byte
+
 	mu       sync.Mutex
 	status   Status
 	counts   counters
@@ -196,6 +202,7 @@ func New(d Deps) *Login {
 		env: d.Env, lookPath: d.LookPath, path: filepath.Join(d.StateDir, stateFileName), log: d.Log,
 		opts: opts, clock: &Clock{file: opts.ClockFile}, checked: make(chan struct{}, 1),
 		status: Status{State: StateNotApplicable}, stopped: opts.Off, changed: make(chan struct{}),
+		changedBlock: d.Changed,
 	}
 	// A restart sends nothing: the first periodic test is a whole interval away.
 	l.lastTest = l.clock.Now()
@@ -203,6 +210,7 @@ func New(d Deps) *Login {
 	if !opts.Off {
 		l.load()
 	}
+	l.published = l.encodeBlock()
 	return l
 }
 
@@ -460,6 +468,7 @@ func (l *Login) isStopped() bool {
 // succeeded says a successful test request led to next. The caller holds
 // probing.
 func (l *Login) apply(next Status, stop, succeeded bool) {
+	defer l.publishChange()
 	if next.State != StateUnclear {
 		next.UnclearSince = time.Time{}
 	}

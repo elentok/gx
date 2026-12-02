@@ -519,7 +519,7 @@ func New(cfg Config) (*Server, error) {
 		Settings: &s.settings, Projects: s.projects, Events: events, Chat: s.chat, Guards: s.guards, Log: log,
 		HealthSink: func(now time.Time) { s.health.ObserveDisk(now) },
 	})
-	s.claudeLogin = newClaudeLogin(cfg, log)
+	s.claudeLogin = newClaudeLogin(cfg, events, log)
 	s.health = health.New(health.Deps{
 		Config: health.Config{
 			Build: cfg.Build, StateDir: cfg.StateDir, SessionsDir: cfg.SessionsDir,

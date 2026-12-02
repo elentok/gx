@@ -8,6 +8,7 @@ import (
 	"github.com/elentok/gx/server/archive"
 	"github.com/elentok/gx/server/budget"
 	"github.com/elentok/gx/server/chatdrafts"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/cleanup"
 	"github.com/elentok/gx/server/designs"
 	"github.com/elentok/gx/server/devbuild"
@@ -60,6 +61,7 @@ import (
 var assembleRoutes = func(s *Server) []wire.Route {
 	return slices.Concat(
 		rootRoutes{s}.routes(),
+		claudelogin.Routes(func() *claudelogin.Login { return s.claudeLogin }),
 		hostedfiles.Routes(func() hostedfiles.Deps {
 			return hostedfiles.Deps{
 				StateDir: s.cfg.StateDir, SessionsDir: s.cfg.SessionsDir, ConversationsDir: s.cfg.ConversationsDir,

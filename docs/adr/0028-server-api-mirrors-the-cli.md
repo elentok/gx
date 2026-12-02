@@ -50,4 +50,6 @@ The subagent watch route (`POST /v1/sessions/subagent-watch`) is also a web-only
 
 The Stats pin write (`POST /v1/stats/pins`) is a web-only browser write behind the web login, with no CLI verb. It pins or unpins one chart. The read, `GET /v1/stats/pins`, is on the socket too, with the verb `gx server stats pins`.
 
+"Check again" for the Claude login (`POST /v1/web/claude-login/check`) is a web-only browser write behind the web login, with no CLI verb. Later Claude sign-in routes extend it.
+
 A route that streams a body to a browser is web-only too: the hosted-file raw route (`GET /v1/files/`) and token route (`GET /v1/files/t/`). Both are in `WebOnlyRoutes` (`server/webwire.go`), which `TestWeb_OnlyRoutesMatchTheMux` checks against the web mux. The same test appends `WebPrefixGetPatterns()` to the served list in `server/web/webroutes_test.go`, so the prefix routes are covered there. The JSON routes under `/v1/hosted-files/` get verbs, and `routeVerbs` in `cmd/server_parity_test.go` maps them: `gx files url`, `gx files resolve` and `gx server files-roots list|add|remove`.

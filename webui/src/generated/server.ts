@@ -12,6 +12,7 @@ import type { MigrationFailure, MigrationProgress } from './migrationstate';
 import type { SessionSubagent } from './subagent';
 import type { TicketWriting } from './ticketwriting';
 import type { StatsDesigns } from './statsdesigns';
+import type { ClaudeLogin } from './claudelogin';
 
 //////////
 // source: archivedlist.go
@@ -2066,6 +2067,10 @@ export interface Snapshot {
    * Disks lists the disks under the warn threshold; filled in by the handler.
    */
   disks?: DiskStatus[];
+  /**
+   * ClaudeLogin is absent while gx watches no login; filled in by the handler.
+   */
+  claude_login?: ClaudeLogin;
   /**
    * Health is the CPU, memory and disk meters; filled in by the handler.
    */
