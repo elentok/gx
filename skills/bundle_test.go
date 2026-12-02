@@ -91,6 +91,7 @@ var requiredFiles = []string{
 	"gx-playwright-cli/references/tracing.md",
 	"gx-playwright-cli/references/video-recording.md",
 	"gx-design/SKILL.md",
+	"gx-design/claim-check.md",
 	"gx-design/agents/openai.yaml",
 	"gx-promote-to-design/SKILL.md",
 	"gx-promote-to-design/agents/openai.yaml",

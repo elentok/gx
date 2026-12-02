@@ -33,6 +33,19 @@ Pick the seams yourself and record each one, with its reason, under `## Testing 
    A redraft replaces the section. Name only files that exist, each in backticks with its full path
    from the repo root. The spec file holds no file paths: they live only in this section.
 
+5. **Save the claim list** (only in a Design). A claim is a statement about current code or behaviour
+   that the design rests on. Collect the claim lists that end the closed map tickets' Resolutions,
+   plus your own claims from reading the code, into
+   `gx tickets section <project:epic> "Claim list" -` on the map, one line per claim:
+
+   ```markdown
+   - C1 (verified): <the claim>. Proof: <file, command or probe>
+   - C2 (not verified): <the claim>. Proof: <file, command or probe, or "needs a real run">
+   ```
+
+   `verified` means you opened the proof and it shows the whole claim. Write "needs a real run" when
+   only running something can settle it. A redraft replaces the section.
+
 <spec-template>
 
 ## Problem Statement

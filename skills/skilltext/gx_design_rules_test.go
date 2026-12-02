@@ -632,6 +632,23 @@ func TestCodeAreasSavedBySpecStep(t *testing.T) {
 		"The spec file holds no file paths")
 }
 
+func TestGxDesignClaimRules(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design step 3",
+		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+		"claim list: each claim, its proof (a file, a command or a probe) and the commit")
+	requirePhrases(t, "gx-design claim check", sectionAfter(t, design, "## Claim check", "## Claim cards"),
+		"`## Claim list`", "`gx agent model worker`",
+		"`claim check pass 1`", "`claim check pass 2`", "`claim_check_1`", "`claim_check_2`",
+		"`<root>/<map>/claim-check/pass-1.md`", "`pass-2.md`", "[claim-check.md](claim-check.md)")
+	if _, err := os.Stat("gx-design/claim-check.md"); err != nil {
+		t.Errorf("claim-check.md link does not resolve: %v", err)
+	}
+	requirePhrases(t, "rubric", sectionAfter(t, design, "## Design-review rubric (step 5)", "## After every run"),
+		"Read the map's `## Claim list`", "rest on a claim that is missing from it or weak",
+		"Do not check a verified claim again")
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))
