@@ -26,6 +26,8 @@ import { setJumpOpen } from "./jumpOpen"
 import { MascotToggle } from "./MascotToggle"
 import { NavButtons } from "./NavButtons"
 import { NewItemHost } from "./NewItemHost"
+import { NodeMissingStrip } from "./NodeMissingStrip"
+import { SkillsProblemStrip } from "./SkillsProblemStrip"
 import { ConfirmHost } from "./ConfirmHost"
 import { ModelPickerHost } from "./ModelPickerHost"
 import { WorkspacePickerHost } from "./WorkspacePickerHost"
@@ -113,6 +115,8 @@ function Strips() {
       <MigratingStrip />
       <DiskStrips />
       <FailedMigrationStrip />
+      <NodeMissingStrip />
+      <SkillsProblemStrip />
       {buildChanged && <NewVersionStrip />}
     </Box>
   )

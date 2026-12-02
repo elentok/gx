@@ -1065,36 +1065,35 @@ test("two disks give two strips, a held one without a warn mark still shows, and
   expect(strips[2]!.getAttribute("data-tone")).toBe("paused")
 })
 
-test("Offline, Migrating tickets and a disk strip show together, in that order", async () => {
-  const conn = fakeConnection(false, { ...emptySnapshot, migrating: true, disks: [diskOf()] })
-  renderAt("/epics", okFor, conn)
-  await screen.findByRole("button", { name: "Clean now" })
-  const strips = screen.getAllByRole("status").filter((s) => s.getAttribute("data-tone") !== null)
-  expect(strips.map((s) => s.getAttribute("data-mock-part"))).toEqual([
-    "strip-offline",
-    "strip-migrating",
-    "strip-disk-low",
-  ])
-})
-
-test("a disk, a failed migration and a new version show together, in that order", async () => {
+test("every moved notice stacks in order, each with its tone", async () => {
   resetBuildBaseline()
   renderHook(() => useBuildChanged("old")).unmount()
-  const conn = fakeConnection(true, {
+  const conn = fakeConnection(false, {
     ...emptySnapshot,
     build: "new",
-    disks: [diskOf()],
+    migrating: true,
+    disks: [diskOf(), diskOf({ id: "d2", name: "Data", held: true })],
     migration_failures: [{ project: "gx", error: "bad schema", retry_command: "gx migrate" }],
+    node_missing: true,
+    skills_install_problem: "install refused",
   })
   renderAt("/epics", okFor, conn)
-  await screen.findByRole("button", { name: "Clean now" })
+  await screen.findAllByRole("button", { name: "Clean now" })
   const strips = screen.getAllByRole("status").filter((s) => s.getAttribute("data-tone") !== null)
-  expect(strips.map((s) => s.getAttribute("data-mock-part"))).toEqual([
-    "strip-disk-low",
-    "strip-migration",
-    "strip-version",
+  expect(
+    strips.map((s) => [s.getAttribute("data-mock-part"), s.getAttribute("data-tone")]),
+  ).toEqual([
+    ["strip-offline", "waiting"],
+    ["strip-migrating", "waiting"],
+    ["strip-disk-low", "waiting"],
+    ["strip-disk-held", "paused"],
+    ["strip-migration", "paused"],
+    ["strip-node", "waiting"],
+    ["strip-skills", "waiting"],
+    ["strip-version", "running"],
   ])
-  expect(screen.queryByRole("button", { name: "Close" })).toBeNull()
+  // Only Node missing and skills can be closed.
+  expect(screen.getAllByRole("button", { name: "Close" })).toHaveLength(2)
   resetBuildBaseline()
 })
 
