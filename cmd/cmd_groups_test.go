@@ -27,7 +27,7 @@ func commandGroups(c *cobra.Command, path []string) [][]string {
 // runnableGroups run something when bare, so the bare check skips them.
 var runnableGroups = []string{
 	"", "agents", "brief", "evolve", "rest", "server", "server build",
-	"server epics", "tickets", "worktrees",
+	"server epics", "tickets", "tickets draft", "worktrees",
 }
 
 func TestExecute_EveryCommandGroupRefusesUnknownSubcommand(t *testing.T) {
@@ -42,10 +42,11 @@ func TestExecute_EveryCommandGroupRefusesUnknownSubcommand(t *testing.T) {
 		names = append(names, name)
 
 		err := execute(append(slices.Clone(path), "nosuch"), deps(&bytes.Buffer{}))
-		// brief takes a tool name, and refuses with its own "unknown tool" exit.
-		if name == "brief" {
+		// brief takes a tool name and `tickets draft` an epic, so each refuses
+		// with its own error.
+		if name == "brief" || name == "tickets draft" {
 			if err == nil {
-				t.Error("gx brief nosuch: want an error")
+				t.Errorf("gx %s nosuch: want an error", name)
 			}
 		} else if err == nil || !strings.Contains(err.Error(), "unknown command") {
 			t.Errorf("gx %s nosuch: err = %v, want unknown command", name, err)

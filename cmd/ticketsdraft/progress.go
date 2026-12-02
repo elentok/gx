@@ -1,0 +1,44 @@
+package ticketsdraft
+
+import (
+	"io"
+
+	"github.com/elentok/gx/tickets/ticketspec"
+)
+
+// recordDraft rewrites the progress file with one row per ticket of the plan,
+// and checks every handed-in body again. It reports whether one is refused.
+// The caller holds the progress lock.
+func (d Deps) recordDraft(o draftOptions, plan []ticketspec.DraftTicket, w io.Writer) (refused bool, err error) {
+	old, err := ticketspec.ReadProgress(o.ManifestPath)
+	if err != nil {
+		return false, err
+	}
+	var next ticketspec.Progress
+	var checker *ticketspec.BodyChecker
+	for _, t := range plan {
+		row := ticketspec.TicketProgress{Slug: t.Slug, State: ticketspec.ProgressWaiting}
+		if r := old.Ticket(t.Slug); r != nil {
+			row = *r
+		}
+		row.Title, row.Writer = t.Title, t.Writer
+		if row.State != ticketspec.ProgressWaiting {
+			if checker == nil {
+				c, err := d.bodyChecker(o.Cwd, o.EpicArg, o.ManifestPath)
+				if err != nil {
+					return false, err
+				}
+				checker = &c
+			}
+			if _, err := handIn(*checker, o.ManifestPath, &row); err != nil {
+				return false, err
+			}
+		}
+		if row.State == ticketspec.ProgressRefused {
+			refused = true
+			printRefused(w, row)
+		}
+		next.Tickets = append(next.Tickets, row)
+	}
+	return refused, ticketspec.WriteProgress(o.ManifestPath, next)
+}

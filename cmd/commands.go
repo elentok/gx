@@ -33,7 +33,10 @@ func newTicketsCmd(d Deps) *cobra.Command {
 		serverapi.NewAskCmd(d.serverapiDeps()),
 		serverapi.NewAnswerCmd(d.serverapiDeps(), false),
 		serverapi.NewBlockCmd(d.serverapiDeps()),
-		ticketsdraft.New(ticketsdraft.Deps{Env: d.Env}),
+		ticketsdraft.New(ticketsdraft.Deps{
+			Env:         d.Env,
+			CommandTree: func() *cobra.Command { return newRootCmd(d) },
+		}),
 	}
 	flow := ticketsflow.Commands(ticketsflow.Deps{
 		Env:         d.Env,

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -18,7 +19,6 @@ import (
 	"github.com/elentok/gx/cmd/ticketsmove"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/epicname"
-	"github.com/elentok/gx/tickets/mockcheck"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketmove"
 	"github.com/elentok/gx/tickets/ticketspec"
@@ -41,10 +41,10 @@ type plannedTicket struct {
 	Type      string
 	Body      string
 	BlockedBy []schema.TicketID
-	// From is the canonical origin of each manifest `from:` address.
-	From  []string
-	Draft []byte
-	Open  []byte
+	// Report is the per-body checks of the body as written.
+	Report ticketspec.BodyReport
+	Draft  []byte
+	Open   []byte
 }
 
 // publishOptions are publish's boolean flags.
@@ -65,9 +65,8 @@ type publishPlan struct {
 	// of the new tickets that cite it, in the order the follow-ups first appear.
 	Promoted      map[string][]string
 	PromotedOrder []string
-	// canon is the lenient form of the resolveFrom: an address that does not
-	// resolve is compared as written.
-	canon func(string) string
+	// Drafted holds the slugs of the manifest's progress file.
+	Drafted map[string]bool
 	// UnorderedRefs is empty under --allow-unordered-refs.
 	UnorderedRefs []ticketspec.UnorderedRef
 }
@@ -124,10 +123,7 @@ func (p *publishPlan) rows() []publishedTicket {
 // are added here.
 var publishPreWriteChecks = []func(*publishPlan) []error{
 	checkRenderedTickets,
-	checkMockPaths,
-	checkDraftMarkers,
-	checkPublishShape,
-	checkGroupCriteria,
+	checkBodies,
 	checkFileOverlap,
 	checkUnorderedRefs,
 }
@@ -154,47 +150,53 @@ func checkFileOverlap(p *publishPlan) []error {
 	return ticketspec.NewTicketOverlaps(p.EpicPath, p.Existing, added...)
 }
 
-// checkGroupCriteria refuses a group (a `from:` of two or more follow-ups)
-// whose body lacks one acceptance-criteria group per member, unless
-// --allow-check-misses.
-func checkGroupCriteria(p *publishPlan) []error {
-	if p.AllowCheckMisses {
-		return nil
-	}
+// checkBodies applies the per-body checks that `draft submit` also runs. Claim
+// misses are left to the claim lint report, and unordered refs to
+// checkUnorderedRefs. --allow-check-misses skips the shape and group checks
+// only. Empty parts refuse only a drafted ticket.
+func checkBodies(p *publishPlan) []error {
 	var errs []error
 	for _, t := range p.Tickets {
-		for _, miss := range ticketspec.GroupCriteriaMisses(t.From, t.Body, p.canon) {
-			errs = append(errs, fmt.Errorf("%s: %s (--allow-check-misses publishes anyway)", t.Slug, miss))
+		fail := func(format string, a ...any) {
+			errs = append(errs, fmt.Errorf("%s: "+format, append([]any{t.Slug}, a...)...))
+		}
+		if t.Report.Marker {
+			fail("%s", ticketspec.MarkerProblem)
+		}
+		if p.Drafted[t.Slug] {
+			for _, miss := range t.Report.Empty {
+				fail("%s", miss)
+			}
+		}
+		for _, miss := range t.Report.Mock {
+			fail("%s", miss)
+		}
+		if p.AllowCheckMisses {
+			continue
+		}
+		for _, miss := range slices.Concat(t.Report.Shape, t.Report.Group) {
+			fail("%s (--allow-check-misses publishes anyway)", miss)
 		}
 	}
 	return errs
 }
 
-// checkDraftMarkers refuses a body with an unwritten `draft` part. Unlike the
-// shape check, --allow-check-misses does not skip it.
-func checkDraftMarkers(p *publishPlan) []error {
+// checkHandIns refuses a drafted manifest while a ticket of it is not written.
+// With allowClaimMisses a refused ticket passes when the claim lint is all that
+// refuses its current body. A manifest with no progress file is not gated.
+func checkHandIns(manifestPath string, progress ticketspec.Progress, checker ticketspec.BodyChecker, allowClaimMisses bool) error {
 	var errs []error
-	for _, t := range p.Tickets {
-		if ticketspec.HasDraftMarker(t.Body) {
-			errs = append(errs, fmt.Errorf("%s: body still has a %s marker; write What to build and Acceptance criteria", t.Slug, ticketspec.DraftMarker))
+	for _, row := range progress.Tickets {
+		i := slices.IndexFunc(checker.Entries, func(e ticketspec.ManifestEntry) bool { return e.Slug == row.Slug })
+		if i < 0 || row.State == ticketspec.ProgressWritten {
+			continue
 		}
-	}
-	return errs
-}
-
-// checkPublishShape refuses implement tickets missing a required section or over
-// the split limit, unless --allow-check-misses. It has no bearing on claim lint.
-func checkPublishShape(p *publishPlan) []error {
-	if p.AllowCheckMisses {
-		return nil
-	}
-	var errs []error
-	for _, t := range p.Tickets {
-		for _, miss := range ticketspec.PublishShapeMisses(t.Type, t.Body, t.Window) {
-			errs = append(errs, fmt.Errorf("%s: %s (--allow-check-misses publishes anyway)", t.Slug, miss))
+		if row.State == ticketspec.ProgressRefused && allowClaimMisses && checker.Check(checker.Entries[i]).ClaimMissesOnly() {
+			continue
 		}
+		errs = append(errs, fmt.Errorf("%s: %s; hand it in with `gx tickets draft submit` (manifest %s)", row.Slug, row.State, manifestPath))
 	}
-	return errs
+	return errors.Join(errs...)
 }
 
 // checkRenderedTickets runs the ticket validation of `gx tickets validate` over
@@ -209,26 +211,40 @@ func checkRenderedTickets(p *publishPlan) []error {
 	return errs
 }
 
-// checkMockPaths refuses a "## Mock check" that names a missing mock file.
-// Neither --allow flag skips it: the ticket's agent could only stop and ask.
-func checkMockPaths(p *publishPlan) []error {
-	projectDir, epic := filepath.Split(filepath.Clean(p.EpicPath))
-	var errs []error
-	for _, t := range p.Tickets {
-		for _, miss := range mockcheck.Misses(filepath.Clean(projectDir), strings.TrimSuffix(epic, tickets.ImplEpicSuffix), t.Body) {
-			errs = append(errs, fmt.Errorf("%s: %s", t.Slug, miss))
-		}
-	}
-	return errs
-}
-
 // planPublish reads and checks the manifest against the epic's current tickets
 // and renders every ticket, assigning IDs in manifest order and stamping
 // {{commit}} with commit. Nothing is written.
-func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epic tickets.Epic, resolve resolveFrom) (*publishPlan, error) {
+func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epic tickets.Epic, resolve resolveFrom, env ticketspec.LintEnv) (*publishPlan, error) {
+	canon := func(addr string) string {
+		if c, err := resolve(addr); err == nil {
+			return c
+		}
+		return addr
+	}
+	entries, err := ticketspec.LoadBodies(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	projectDir, epicName := filepath.Split(filepath.Clean(epicPath))
+	checker := ticketspec.BodyChecker{
+		Entries:    entries,
+		Env:        env,
+		ProjectDir: filepath.Clean(projectDir),
+		MapName:    strings.TrimSuffix(epicName, tickets.ImplEpicSuffix),
+		Canon:      canon,
+	}
 	var epicIDs []string
 	for _, t := range epic.Tickets {
 		epicIDs = append(epicIDs, t.Identifier)
+		checker.Existing = append(checker.Existing, ticketspec.LintEntry{Name: t.DisplayNumber(), Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
+	}
+	progress, err := ticketspec.ReadProgress(manifestPath)
+	if err != nil {
+		return nil, err
+	}
+	// Ahead of ParseManifest, so that every ticket not handed in is named.
+	if err := checkHandIns(manifestPath, progress, checker, opts.AllowClaimMisses); err != nil {
+		return nil, err
 	}
 	m, err := ticketspec.ParseManifest(manifestPath, epicIDs)
 	if err != nil {
@@ -259,15 +275,13 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 		AllowCheckMisses: opts.AllowCheckMisses,
 		AllowFileOverlap: opts.AllowFileOverlap,
 		Promoted:         map[string][]string{},
+		Drafted:          map[string]bool{},
+	}
+	for _, row := range progress.Tickets {
+		plan.Drafted[row.Slug] = true
 	}
 	if !opts.AllowUnorderedRefs {
 		plan.UnorderedRefs = m.UnorderedRefs()
-	}
-	plan.canon = func(addr string) string {
-		if canon, err := resolve(addr); err == nil {
-			return canon
-		}
-		return addr
 	}
 	var fromErrs []error
 	now := time.Now().UTC()
@@ -326,7 +340,7 @@ func planPublish(epicPath, manifestPath, commit string, opts publishOptions, epi
 			Type:            e.Type,
 			Body:            rendered,
 			BlockedBy:       t.BlockedBy,
-			From:            from,
+			Report:          checker.Check(e),
 			Draft:           draft,
 			Open:            open,
 		})
@@ -416,7 +430,8 @@ func (d Deps) publishTickets(epicArg, manifestPath string, opts publishOptions, 
 	resolve := followUpResolver(d, cwd, project)
 
 	planFor := func(epic tickets.Epic) (*publishPlan, error) {
-		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve)
+		env := ticketspec.NewLintEnv(co.Root, claimlint.CommandChecker(d.CommandTree()))
+		return planPublish(epicPath, manifestPath, co.Commit, opts, epic, resolve, env)
 	}
 
 	info, statErr := os.Stat(epicPath)

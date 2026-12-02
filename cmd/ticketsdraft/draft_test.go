@@ -3,6 +3,7 @@ package ticketsdraft
 import (
 	"bytes"
 	"fmt"
+	"github.com/elentok/gx/tickets/ticketspec"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -655,6 +656,14 @@ func TestTicketsDraft_MarkerBodyRefusedByPublishAndLint(t *testing.T) {
 	d, plan, manifest := draftSetup(t, draftPlan)
 	runDraftCmd(t, d, plan, manifest)
 	err := execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--dry-run"}, d)
+	if err == nil || !strings.Contains(err.Error(), "alpha: waiting") {
+		t.Fatalf("publish --dry-run err = %v, want alpha refused as not handed in", err)
+	}
+	// Without the progress file the manifest is not gated: the marker refuses.
+	if err := os.Remove(ticketspec.ProgressPath(manifest)); err != nil {
+		t.Fatal(err)
+	}
+	err = execute(t, []string{"tickets", "publish", "mine:e", "--manifest", manifest, "--dry-run"}, d)
 	if err == nil || !strings.Contains(err.Error(), "<!-- TODO -->") {
 		t.Fatalf("publish --dry-run err = %v, want a marker refusal", err)
 	}

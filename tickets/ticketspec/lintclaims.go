@@ -96,6 +96,8 @@ func (r LintReport) Refused() bool {
 	return false
 }
 
+const draftMarkerMiss = "still has a " + DraftMarker + " marker: write What to build and Acceptance criteria"
+
 // LintClaims checks the names in the bodies of entries. existing are the epic's
 // tickets that a blocked_by ID can name; entries may repeat some of them.
 func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
@@ -126,8 +128,11 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 		}
 		planned := pb.String()
 		if HasDraftMarker(e.Body) {
-			r.Misses = append(r.Misses, LintFinding{e.Name, "still has a " + DraftMarker + " marker: write What to build and Acceptance criteria", true})
+			r.Misses = append(r.Misses, LintFinding{e.Name, draftMarkerMiss, true})
 		}
+		// A blocker that is not written yet may be the one to create a missing
+		// name. Publish still refuses that blocker's marker.
+		unwritten := hasUnwrittenBlocker(e, byName)
 		if seamNotVerifiedRe.MatchString(e.Body) {
 			r.Warnings = append(r.Warnings, LintFinding{e.Name, "seam not verified: run its setup once, unless running is impractical", false})
 		}
@@ -141,6 +146,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 				switch {
 				case p.planned != nil && p.planned(planned):
 					r.Planned = append(r.Planned, f)
+				case p.planned != nil && unwritten:
+					f.Text = "pending an unwritten blocker: " + f.Text
+					r.Warnings = append(r.Warnings, f)
 				case e.Type == string(schema.TypeVerify):
 					r.Warnings = append(r.Warnings, f)
 				default:
@@ -170,6 +178,25 @@ func ClaimMisses(body string, env LintEnv) []string {
 
 func buildText(e LintEntry) string {
 	return schema.Section(e.Body, "What to build") + "\n" + schema.Section(e.Body, "Acceptance criteria")
+}
+
+// hasUnwrittenBlocker reports whether a transitive blocker of e still has the
+// draft marker.
+func hasUnwrittenBlocker(e LintEntry, byName map[string]LintEntry) bool {
+	seen := map[string]bool{}
+	var visit func(LintEntry) bool
+	visit = func(x LintEntry) bool {
+		for _, ref := range x.BlockedBy {
+			if b, ok := byName[ref]; ok && !seen[ref] {
+				seen[ref] = true
+				if HasDraftMarker(b.Body) || visit(b) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return visit(e)
 }
 
 // plannedText is What to build and Acceptance criteria of e and of every

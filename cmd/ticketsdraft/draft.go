@@ -14,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/cmd/claimlint"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/cmd/ticketref"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
@@ -21,6 +22,9 @@ import (
 // Deps is the hooks of the draft verb.
 type Deps struct {
 	cmdbase.Env
+	// CommandTree is the whole gx command tree, which quoted commands are checked
+	// against.
+	CommandTree func() *cobra.Command
 }
 
 // New returns `gx tickets draft`.
@@ -43,12 +47,15 @@ func New(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return runDraft(draftOptions{
-				Cwd: cwd, Env: d.Env.Env, PlanPath: planPath, ManifestPath: manifest,
+			err = d.runDraft(draftOptions{
+				Cwd: cwd, Env: d.Env.Env, EpicArg: args[0], PlanPath: planPath, ManifestPath: manifest,
 				MakeDir: design, NoGopls: noGopls,
 			}, c.OutOrStdout())
+			ticketref.PingServer(d.Env, manifest)
+			return err
 		},
 	}
+	c.AddCommand(newSubmitCmd(d))
 	c.Flags().StringVar(&planPath, "plan", "", "the draft plan (YAML)")
 	c.Flags().StringVar(&manifestPath, "manifest", "", "publish manifest to write or extend, body files go next to it; only for an epic with no Design")
 	c.Flags().BoolVar(&noGopls, "no-gopls", false, "find callers with rg only, never gopls")
@@ -78,6 +85,7 @@ func (d Deps) draftManifest(cwd, epicArg, flag string) (manifest string, design 
 type draftOptions struct {
 	Cwd          string
 	Env          []string
+	EpicArg      string
 	PlanPath     string
 	ManifestPath string
 	// MakeDir creates the manifest's folder, which gx owns for a Design.
@@ -88,8 +96,9 @@ type draftOptions struct {
 // runDraft renders every ticket of the plan. A re-run keeps the writer parts
 // of an existing body, and deletes the body file of a slug the plan dropped.
 // It then checks the plan's names against the checkout at cwd and exits
-// non-zero when any is missing; the files are written either way.
-func runDraft(o draftOptions, w io.Writer) error {
+// non-zero when any is missing or a handed-in body is refused; the files are
+// written either way.
+func (d Deps) runDraft(o draftOptions, w io.Writer) error {
 	start := time.Now()
 	data, err := os.ReadFile(o.PlanPath)
 	if err != nil {
@@ -110,6 +119,17 @@ func runDraft(o draftOptions, w io.Writer) error {
 		plan.Tickets[i].Callers = callers
 	}
 	dir := filepath.Dir(o.ManifestPath)
+	if o.MakeDir {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	// Held from the first body read: a hand-in must not see half a re-render.
+	unlock, err := ticketspec.LockProgress(o.ManifestPath)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	rows := make([]ticketspec.ManifestRow, 0, len(plan.Tickets))
 	bodies := map[string]string{}
 	skeletons := map[string]string{}
@@ -132,11 +152,6 @@ func runDraft(o draftOptions, w io.Writer) error {
 	out, removed, err := ticketspec.AppendDraftManifest(existing, rows)
 	if err != nil {
 		return err
-	}
-	if o.MakeDir {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return err
-		}
 	}
 	for name, body := range bodies {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
@@ -165,8 +180,12 @@ func runDraft(o draftOptions, w io.Writer) error {
 	if note := finder.goplsNote(); note != "" {
 		fmt.Fprintf(w, "note: %s\n", note)
 	}
+	refused, err := d.recordDraft(o, plan.Tickets, w)
+	if err != nil {
+		return err
+	}
 	fmt.Fprintf(w, "draft took %s\n", time.Since(start).Round(time.Millisecond))
-	if len(misses) > 0 {
+	if len(misses) > 0 || refused {
 		return &cmdbase.ExitError{Code: 1}
 	}
 	return nil

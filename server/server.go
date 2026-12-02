@@ -643,6 +643,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.idx.OnRescan(s.scanJudgeQuestions)
 	s.idx.OnRescan(s.designs.ScanCleanups)
+	s.idx.OnRescan(designs.DraftProgressStep(s.designs))
 	s.idx.OnRescan(members{s}.pruneEpicMembers)
 	// Until the start-up migrations end no code may read or change tickets.
 	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })
