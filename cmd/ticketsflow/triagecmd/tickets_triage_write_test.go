@@ -28,6 +28,7 @@ func triageAtWrite(t *testing.T) (repo, project string, s triageShown) {
 type locateOut struct {
 	Position     string              `json:"position"`
 	Address      string              `json:"address"`
+	Path         string              `json:"path"`
 	NewAddresses []string            `json:"newAddresses"`
 	HasAnswers   bool                `json:"hasAnswers"`
 	SeenAgain    bool                `json:"seenAgain"`
@@ -110,6 +111,32 @@ func TestTriageLocate_PromotedArchiveReportsNewAddresses(t *testing.T) {
 	if got.Position != "archived" || !strings.HasSuffix(got.Address, tickets.ArchivedFollowUpsEpic+"/01") ||
 		len(got.NewAddresses) != 2 || !strings.HasSuffix(got.NewAddresses[0], "ready-x/05") || !strings.HasSuffix(got.NewAddresses[1], "ready-x/06") {
 		t.Errorf("promoted archive = %+v", got)
+	}
+}
+
+// A closed ticket can keep a follow-up address that another ticket now holds.
+func TestTriageLocate_LiveFollowUpWinsOverArchivedHolder(t *testing.T) {
+	for _, reason := range []string{"fixed", "promoted"} {
+		t.Run(reason, func(t *testing.T) {
+			repo, project, s := triageAtWrite(t)
+			row, from := s.Rows[0].Address, s.Rows[1].Address
+			archived := cmdtest.WriteEpicTicket(t, project, tickets.ArchivedFollowUpsEpic, "07-f.md",
+				"---\nid: \"07\"\nstatus: cancelled\ntype: research\noriginal_address: \""+row+"\"\n---\n\n# Old\n\n## Resolution\n\n- reason: "+reason+"\n"+tickets.OriginalLine(mustAddr(t, row))+"\n")
+			before := ticketText(t, archived)
+
+			got := triageLocate(t, repo, "--row", row)
+			if got.Position != "follow-ups" || got.Path != followUpFile(project) || len(got.NewAddresses) != 0 {
+				t.Errorf("locate = %+v", got)
+			}
+			mustRun(t, repo, "tickets", "triage", "answers", "--row", row)
+			mustRun(t, repo, "tickets", "triage", "seen-again", "--row", row, "--from", from)
+			if text := ticketText(t, followUpFile(project)); !strings.Contains(text, "- which?: beta") || !strings.Contains(text, "seen again") {
+				t.Errorf("live ticket not written:\n%s", text)
+			}
+			if after := ticketText(t, archived); after != before {
+				t.Errorf("archived ticket changed:\n%s", after)
+			}
+		})
 	}
 }
 

@@ -206,17 +206,16 @@ func Locate(project, projectDir string, epics []Epic, addr Address) (Location, e
 	for _, a := range withOriginal(aged, addr) {
 		old = append(old, agedAt(a))
 	}
-	if len(current) > 0 {
-		current[0].Others = otherLabels(current[0], old)
-		return current[0], nil
-	}
-
 	found := inArchive(isCurrent)
 	for _, l := range old {
 		// A ticket can name its own current address as an original.
 		if !slices.ContainsFunc(found, func(f Location) bool { return f.Ticket.Path == l.Ticket.Path }) {
 			found = append(found, l)
 		}
+	}
+	if len(current) > 0 {
+		current[0].Others = otherLabels(current[0], found)
+		return current[0], nil
 	}
 	switch len(found) {
 	case 0:

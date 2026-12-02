@@ -91,6 +91,9 @@ func locateRow(projectDir string, rec *triage.Record, row *triage.Row) (located,
 			}
 		}
 	}
+	if live := triage.LiveFollowUp(epics, addr); live != nil {
+		matches = []match{{epic: tickets.FollowUpsEpic, ticket: live}}
+	}
 	if len(matches) == 0 {
 		return located{Position: posMissing}, nil
 	}

@@ -3,6 +3,7 @@ package triage
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -144,9 +145,30 @@ func (r *Row) complete(epics []tickets.Epic) bool {
 	return true
 }
 
+// LiveFollowUp is the follow-up still in the live follow-ups epic under from's
+// id, or nil. It wins over any archived ticket that records the same address,
+// since a closed follow-up's address can be held again. An epic of that name
+// under .archive is not the live one.
+func LiveFollowUp(epics []tickets.Epic, from tickets.Address) *tickets.Ticket {
+	for _, e := range epics {
+		if e.Name != tickets.FollowUpsEpic || filepath.Base(filepath.Dir(e.Path)) == filepath.Base(tickets.ArchiveDir("")) {
+			continue
+		}
+		for i, t := range e.Tickets {
+			if t.Identifier == from.ID && (len(t.OriginalAddress) == 0 || tickets.IsOriginal(t, from)) {
+				return &e.Tickets[i]
+			}
+		}
+	}
+	return nil
+}
+
 // followUpArchived reports whether the follow-up sits in follow-ups-archived,
 // under its own id or as the original of a moved ticket.
 func followUpArchived(epics []tickets.Epic, from tickets.Address) bool {
+	if LiveFollowUp(epics, from) != nil {
+		return false
+	}
 	for _, e := range epics {
 		if e.Name != tickets.ArchivedFollowUpsEpic {
 			continue

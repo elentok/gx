@@ -215,6 +215,7 @@ func TestFindOriginal_FollowedAddresses(t *testing.T) {
 	write(".archive", "old-2026-01-01", "04", "original_address: p:follow-ups/08\n")
 	write("", tickets.FollowUpsEpic, "09", "")
 	write(".archive", "old-2026-01-01", "05", "original_address: p:follow-ups/09\n")
+	write(".archive", tickets.FollowUpsEpic, "09", "")
 
 	for _, c := range []struct {
 		name, epic, id, want string
@@ -226,7 +227,7 @@ func TestFindOriginal_FollowedAddresses(t *testing.T) {
 		{name: "live holder wins", epic: "follow-ups", id: "07", want: "p:work/01",
 			others: []string{"p:old-2026-01-01/03 (in .archive)"}},
 		{name: "current address notes the others", epic: "follow-ups", id: "09", want: "p:follow-ups/09",
-			others: []string{"p:old-2026-01-01/05 (in .archive)"}},
+			others: []string{"p:follow-ups/09 (in .archive)", "p:old-2026-01-01/05 (in .archive)"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			addr := tickets.Address{Project: "p", Epic: c.epic, ID: c.id}

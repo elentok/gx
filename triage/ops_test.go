@@ -365,6 +365,37 @@ func TestWriteRow_ListNeedsEveryTicketAndTheArchivedFollowUp(t *testing.T) {
 	assertDone(t, s, settle())
 }
 
+func TestWriteRow_ReusedAddressDoesNotArchiveALiveFollowUp(t *testing.T) {
+	for name, old := range map[string]struct{ id, frontmatter string }{
+		"same id":          {"01", ""},
+		"original address": {"09", "original_address: " + rowA + "\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, rec := atWrite(t)
+			addTicket(t, s, "map", "01")
+			tickettest.WriteFile(t, filepath.Join(s.ProjectDir(), "follow-ups-archived", "issues", old.id+"-old.md"),
+				"---\nid: \""+old.id+"\"\nstatus: cancelled\ntype: implement\n"+old.frontmatter+"---\n\n# Old\n")
+			if _, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:map/01"}, ""); err == nil {
+				t.Fatal("done accepted though the follow-up is still live")
+			}
+		})
+	}
+}
+
+// An old copy under .archive/follow-ups is not the live follow-up.
+func TestWriteRow_ArchivedFollowUpsEpicCopyIsNotLive(t *testing.T) {
+	s, rec := atWrite(t)
+	addTicket(t, s, "ready-x", "01")
+	archiveFollowUp(t, s)
+	archiveEpic(t, s, "ready-x")
+	tickettest.WriteFile(t, filepath.Join(tickets.ArchiveDir(s.ProjectDir()), "follow-ups", "issues", "01-old.md"),
+		"---\nid: \"01\"\nstatus: done\ntype: implement\n---\n\n# Old\n")
+	_, err := s.WriteRow(rec.ID, rec.Revision, rowA, WriteDone, []string{"proj:ready-x/01"}, "")
+	if err != nil {
+		t.Fatalf("done refused: %v", err)
+	}
+}
+
 func TestWriteRow_FollowUpMovedButNotArchivedIsNotDone(t *testing.T) {
 	s, rec := atWrite(t)
 	rec = saveDoneRow(t, s, rec, "proj:map-x/01")
