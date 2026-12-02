@@ -37,6 +37,9 @@ type RecomputeInput struct {
 // conversations, then those of its tickets, to what their transcripts add up to
 // now. It repairs totals summed over every assistant line instead of once per
 // API response. A value never rises, and one with a missing source stays.
+//
+// A moved ticket also counts the records filed under its earlier addresses. It
+// stays as it is when such a record may be another ticket's, or may be missing.
 func RecomputeSessionTotals(in RecomputeInput) ([]tickets.MigrationChange, error) {
 	var records []conversations.Record
 	if in.ConversationDir != "" {
@@ -50,8 +53,12 @@ func RecomputeSessionTotals(in RecomputeInput) ([]tickets.MigrationChange, error
 	if err != nil {
 		return changes, err
 	}
+	claims, err := collectClaims(in, records)
+	if err != nil {
+		return changes, err
+	}
 	got, err := forEachEpic(in.Root, func(epic *tickets.Epic) ([]tickets.MigrationChange, error) {
-		return recomputeEpicTickets(in, records, epic)
+		return recomputeEpicTickets(in, records, claims, epic)
 	})
 	return append(changes, got...), err
 }
@@ -89,7 +96,49 @@ func recomputeConversations(in RecomputeInput, records []conversations.Record) (
 	return changes, nil
 }
 
-func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, epic *tickets.Epic) ([]tickets.MigrationChange, error) {
+// addressClaims counts, over every epic of the project, the tickets at each
+// address and those naming it as an earlier one.
+type addressClaims struct {
+	held, named map[string]int
+	// orphan is true when a ticket's conversation record has an address no
+	// ticket holds or names. A move records only some earlier addresses, so the
+	// record may belong to any moved ticket.
+	orphan bool
+}
+
+// sole reports whether the one ticket naming addr is its only claimant.
+func (c addressClaims) sole(addr string) bool {
+	return c.held[addr] == 0 && c.named[addr] == 1
+}
+
+func collectClaims(in RecomputeInput, records []conversations.Record) (addressClaims, error) {
+	c := addressClaims{held: map[string]int{}, named: map[string]int{}}
+	_, err := forEachEpic(in.Root, func(epic *tickets.Epic) ([]tickets.MigrationChange, error) {
+		for _, t := range epic.Tickets {
+			addr := tickets.Address{Project: in.Project, Epic: epic.Name, ID: t.Identifier}.String()
+			c.held[addr]++
+			for _, earlier := range earlierAddresses(t, addr) {
+				c.named[earlier]++
+			}
+		}
+		return nil, nil
+	})
+	c.orphan = slices.ContainsFunc(records, func(r conversations.Record) bool {
+		// An address without "/" is an epic's own conversation.
+		return strings.HasPrefix(r.Ticket, in.Project+":") && strings.Contains(r.Ticket, "/") &&
+			c.held[r.Ticket] == 0 && c.named[r.Ticket] == 0
+	})
+	return c, err
+}
+
+// earlierAddresses is the addresses t, now at addr, names once each besides addr.
+func earlierAddresses(t tickets.Ticket, addr string) []string {
+	out := tickets.NamedAddresses(t)
+	slices.Sort(out)
+	return slices.DeleteFunc(slices.Compact(out), func(a string) bool { return a == addr })
+}
+
+func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, claims addressClaims, epic *tickets.Epic) ([]tickets.MigrationChange, error) {
 	var changes []tickets.MigrationChange
 	for i := range epic.Tickets {
 		t := &epic.Tickets[i]
@@ -107,7 +156,14 @@ func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, epi
 			}
 		}
 		addr := tickets.Address{Project: in.Project, Epic: epic.Name, ID: string(st.ID)}.String()
-		chat, chats, complete := ticketConversations(records, addr)
+		earlier := earlierAddresses(*t, addr)
+		shared := slices.ContainsFunc(records, func(r conversations.Record) bool {
+			return slices.Contains(earlier, r.Ticket) && !claims.sole(r.Ticket)
+		})
+		if shared || (claims.orphan && len(earlier) > 0) {
+			continue
+		}
+		chat, chats, complete := ticketConversations(records, append(earlier, addr))
 		if !complete || (len(ids) == 0 && chats == 0) {
 			continue
 		}
@@ -143,11 +199,11 @@ func recomputeEpicTickets(in RecomputeInput, records []conversations.Record, epi
 	return changes, nil
 }
 
-// ticketConversations sums the records of addr and counts them. complete is
+// ticketConversations sums the records of addrs and counts them. complete is
 // false when one has no totals.
-func ticketConversations(records []conversations.Record, addr string) (sum conversations.Totals, count int, complete bool) {
+func ticketConversations(records []conversations.Record, addrs []string) (sum conversations.Totals, count int, complete bool) {
 	for _, r := range records {
-		if r.Ticket != addr {
+		if !slices.Contains(addrs, r.Ticket) {
 			continue
 		}
 		if r.Totals == nil {

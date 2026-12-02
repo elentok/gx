@@ -38,10 +38,16 @@ func TestRecomputeSessionTotals(t *testing.T) {
 	inflated := func() *conversations.Totals { return &conversations.Totals{TotalTokens: 20, Cost: 0.5} }
 	const done = "status: done\ntype: implement\n"
 	const stamp = "total_tokens: 220\nactual_cost: 2.5\n"
+	const moved = done + stamp + "session_ids: [s]\noriginal_address: proj:old/05\n"
+	oldRecord := record("c", "proj:old/05", inflated())
 
 	for name, tc := range map[string]struct {
 		epicKind    string
 		frontmatter string
+		body        string
+		// second is the frontmatter of ticket 02, written to secondEpic.
+		second      string
+		secondEpic  string
 		records     []conversations.Record
 		dryRun      bool
 		wantTokens  int64
@@ -123,13 +129,53 @@ func TestRecomputeSessionTotals(t *testing.T) {
 			frontmatter: "status: done\ntype: research\n" + stamp + "session_ids: [s]\n",
 			wantTokens:  100, wantCost: 1, wantChanges: 1,
 		},
+		"moved ticket counts its original_address record": {
+			frontmatter: moved,
+			records:     []conversations.Record{oldRecord},
+			wantTokens:  110, wantCost: 1.25, wantChanges: 2,
+		},
+		"moved ticket counts its Resolution line record": {
+			frontmatter: done + stamp + "session_ids: [s]\n",
+			body:        "## Resolution\n\n- original: proj:old/05\n",
+			records:     []conversations.Record{oldRecord},
+			wantTokens:  110, wantCost: 1.25, wantChanges: 2,
+		},
+		"earlier address held by another ticket keeps the stamp": {
+			frontmatter: done + stamp + "session_ids: [s]\noriginal_address: proj:e/02\n",
+			second:      done, secondEpic: "e",
+			records:    []conversations.Record{record("c", "proj:e/02", inflated())},
+			wantTokens: 220, wantCost: 2.5, wantChanges: 1,
+		},
+		"earlier address named by an archived ticket keeps the stamp": {
+			frontmatter: moved,
+			second:      done + "original_address: proj:old/05\n", secondEpic: ".archive/z-2026-01-01",
+			records:    []conversations.Record{oldRecord},
+			wantTokens: 220, wantCost: 2.5, wantChanges: 1,
+		},
+		"orphan record keeps a moved ticket's stamp": {
+			frontmatter: moved,
+			records:     []conversations.Record{record("c", "proj:gone/09", inflated())},
+			wantTokens:  220, wantCost: 2.5, wantChanges: 1,
+		},
+		"epic-level record is no orphan": {
+			frontmatter: moved,
+			records:     []conversations.Record{oldRecord, record("p", "proj:gone", inflated())},
+			wantTokens:  110, wantCost: 1.25, wantChanges: 3,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			root, convos := t.TempDir(), t.TempDir()
 			epic := filepath.Join(root, "e")
 			testutil.WriteFile(t, epic, "ticket.md", "---\nstatus: open\n"+tc.epicKind+"---\n")
-			testutil.WriteFile(t, epic, "issues/01-a.md", "---\nid: \"01\"\n"+tc.frontmatter+"---\nBody.\n")
+			testutil.WriteFile(t, epic, "issues/01-a.md", "---\nid: \"01\"\n"+tc.frontmatter+"---\nBody.\n"+tc.body)
+			if tc.second != "" {
+				dir := filepath.Join(root, tc.secondEpic)
+				if tc.secondEpic != "e" {
+					testutil.WriteFile(t, dir, "ticket.md", "---\nstatus: done\n---\n")
+				}
+				testutil.WriteFile(t, dir, "issues/02-b.md", "---\nid: \"02\"\n"+tc.second+"---\nBody.\n")
+			}
 			for _, r := range tc.records {
 				if err := conversations.Save(convos, r); err != nil {
 					t.Fatal(err)
