@@ -131,11 +131,15 @@ func (t *tui) apiError(c Control) error {
 	if c.Error == "rate_limit" {
 		t.limited = true
 	}
-	return AppendEntry(path, "assistant", []map[string]any{{"type": "text", "text": c.Message}}, map[string]any{
+	extra := map[string]any{
 		"isApiErrorMessage": true,
 		"error":             c.Error,
 		"apiErrorStatus":    c.Status,
-	})
+	}
+	if !c.Stamp.IsZero() {
+		extra["timestamp"] = c.Stamp.UTC().Format(time.RFC3339Nano)
+	}
+	return AppendEntry(path, "assistant", []map[string]any{{"type": "text", "text": c.Message}}, extra)
 }
 
 // writeCommandOutput appends the three lines claude writes for a built-in

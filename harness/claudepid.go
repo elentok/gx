@@ -648,14 +648,14 @@ func (w *PidWatcher) ProgramState() string {
 	return st.program.State
 }
 
-// RateLimitMessage is the message of the transcript's rate limit. limited is
-// false when there is none.
-func (w *PidWatcher) RateLimitMessage() (message string, limited bool) {
+// RateLimitMessage is the message of the transcript's rate limit and its
+// line's timestamp. limited is false when there is none.
+func (w *PidWatcher) RateLimitMessage() (message string, at time.Time, limited bool) {
 	st := w.state()
 	if st.rateLimit == nil {
-		return "", false
+		return "", time.Time{}, false
 	}
-	return st.rateLimit.Message, true
+	return st.rateLimit.Message, st.rateLimit.Timestamp, true
 }
 
 func programStatus(r *ProgramReport) (Status, bool) {

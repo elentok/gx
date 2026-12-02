@@ -295,7 +295,7 @@ func TestHolderSocket_StatusCarriesOSCState(t *testing.T) {
 func TestHolderSocket_StatusWithoutRateLimitFieldsIsNotLimited(t *testing.T) {
 	_, c, _ := startHolder(t, echoChild)
 	waitForScreen(t, c, "ready")
-	if _, limited, err := c.RateLimitMessage(); err != nil || limited {
+	if _, _, limited, err := c.RateLimitMessage(); err != nil || limited {
 		t.Errorf("RateLimitMessage = %v, %v; want not limited", limited, err)
 	}
 }

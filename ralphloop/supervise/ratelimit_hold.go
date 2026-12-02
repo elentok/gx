@@ -68,9 +68,13 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 	if err := p.LogAgentEvent(string(events.PausedRateLimit), sessionID, reason); err != nil {
 		return err
 	}
+	var waitedFor time.Time
 	for {
 		if onRateLimit != nil {
 			onRateLimit(true, resetAt)
+		}
+		if !resetAt.IsZero() {
+			waitedFor = resetAt
 		}
 		if resetAt.IsZero() {
 			d.Sleep(RateLimitPollInterval)
@@ -100,6 +104,11 @@ func HoldRateLimit(d deps.Deps, onRateLimit func(limited bool, resetAt time.Time
 		resetAt, limited, _, _ = RunnerRateLimit(d, p)
 		if !limited {
 			break
+		}
+		// The reset already waited for tells nothing new, and it is past: poll
+		// instead of re-prompting with no sleep.
+		if resetAt.Equal(waitedFor) {
+			resetAt = time.Time{}
 		}
 	}
 	if onRateLimit != nil {

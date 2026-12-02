@@ -118,8 +118,10 @@ type PidStatusWatcher interface {
 	// after clear.
 	ProgramState() string
 	// RateLimitMessage is the message of the transcript's rate-limit API error
-	// the agent has not moved past; limited is false when there is none.
-	RateLimitMessage() (message string, limited bool)
+	// the agent has not moved past, and at is that error's own timestamp, which
+	// the message's reset clock is relative to. limited is false when there is
+	// none.
+	RateLimitMessage() (message string, at time.Time, limited bool)
 	// Hold freezes what PidState and Status report until Release.
 	Hold()
 	Release()

@@ -21,16 +21,22 @@ func (p *Pty) RateLimit(s agentrunner.Session) (time.Time, bool, error) {
 	if ss.kind == harness.Codex {
 		return p.usage().codexRateLimit(ss)
 	}
-	message, limited, err := ss.holder.RateLimitMessage()
+	message, at, limited, err := ss.holder.RateLimitMessage()
 	if err != nil {
 		return time.Time{}, false, p.died(ss, err)
 	}
 	if !limited {
 		return time.Time{}, false, nil
 	}
-	now := time.Now()
-	if d, ok := claudeui.SecondsUntilReset(claudeui.ResetToken(message), now); ok {
-		return now.Add(d), true, nil
+	// Resolved against the error's own time: read against now, a clock that has
+	// since passed would mean tomorrow.
+	if at.IsZero() {
+		at = time.Now()
+	}
+	// Local, because a token without a zone is read in the passed time's zone.
+	at = at.Local()
+	if d, ok := claudeui.SecondsUntilReset(claudeui.ResetToken(message), at); ok {
+		return at.Add(d), true, nil
 	}
 	return p.usage().usageRecordReset(ss.session.Label), true, nil
 }

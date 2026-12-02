@@ -50,15 +50,14 @@ func TestPty_RateLimitReadsTheTranscriptResetTime(t *testing.T) {
 		t.Fatalf("RateLimit before an error = %v, %v; want not limited", limited, err)
 	}
 
-	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionAPIError, Error: "rate_limit", Message: "You've hit your limit · resets 3pm"})
+	// A future stamp: the watcher drops a line older than the session.
+	stamp := time.Now().Add(72 * time.Hour).Truncate(time.Second)
+	ptyControl(t, p, s, agentfake.Control{Action: agentfake.ActionAPIError, Error: "rate_limit", Message: "You've hit your limit · resets 3pm", Stamp: stamp})
 	at := waitRateLimit(t, p, s, true)
 
-	d, ok := claudeui.SecondsUntilReset("3pm", time.Now())
-	if !ok {
-		t.Fatal("SecondsUntilReset(3pm) not ok")
-	}
-	if want := time.Now().Add(d); at.Sub(want).Abs() > time.Minute {
-		t.Errorf("reset = %v; want next 3pm %v", at, want)
+	d, _ := claudeui.SecondsUntilReset("3pm", stamp.Local())
+	if want := stamp.Add(d); !at.Equal(want) {
+		t.Errorf("reset = %v; want the first 3pm after the line's stamp, %v", at, want)
 	}
 }
 

@@ -148,6 +148,8 @@ type Control struct {
 	// text is Message.
 	Error  string `json:"error,omitempty"`
 	Status int    `json:"status,omitempty"`
+	// Stamp is the timestamp of an ActionAPIError line; zero means now.
+	Stamp time.Time `json:"stamp,omitzero"`
 	// AskScreen is the dialog an ActionAskScreen opens.
 	AskScreen *AskScreen `json:"ask_screen,omitempty"`
 	// Model is the model an ActionModel makes the TUI fake report.

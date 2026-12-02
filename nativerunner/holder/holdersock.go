@@ -145,11 +145,12 @@ type holderResponse struct {
 	// Program is claude's last session-wide OSC 7501 state, empty before one
 	// and after clear.
 	Program string `json:"program,omitempty"`
-	// RateLimited and RateLimitMessage carry the transcript's rate-limit API
-	// error the agent has not moved past. A holder without them reads as not
-	// limited, so no op negotiation is needed.
-	RateLimited      bool   `json:"rate_limited,omitempty"`
-	RateLimitMessage string `json:"rate_limit_message,omitempty"`
+	// RateLimited, RateLimitMessage and RateLimitAt carry the transcript's
+	// rate-limit API error the agent has not moved past. A holder without them
+	// reads as not limited, or as a zero time, so no op negotiation is needed.
+	RateLimited      bool      `json:"rate_limited,omitempty"`
+	RateLimitMessage string    `json:"rate_limit_message,omitempty"`
+	RateLimitAt      time.Time `json:"rate_limit_at,omitzero"`
 	// Exited is claude's exit code, reported by status once claude exits.
 	Exited *int `json:"exited,omitempty"`
 	// Watched is the watcher's status for a harness with no pid status file,
@@ -289,10 +290,10 @@ func (h *holderServer) answer(req holderRequest) (holderResponse, func()) {
 			return holderResponse{Watched: &cur, Turn: turn, PersonInputs: h.personInputs.Load()}, nil
 		}
 		claude, turn := h.pid.PidState()
-		message, limited := h.pid.RateLimitMessage()
+		message, at, limited := h.pid.RateLimitMessage()
 		return holderResponse{
 			Claude: claude, Turn: turn, Program: h.pid.ProgramState(),
-			RateLimited: limited, RateLimitMessage: message,
+			RateLimited: limited, RateLimitMessage: message, RateLimitAt: at,
 			PersonInputs: h.personInputs.Load(),
 		}, nil
 	case opScreen:
@@ -648,11 +649,11 @@ func (r holderResponse) WatchedView() *WatchedStatus {
 }
 
 // RateLimitMessage returns the message of the transcript's rate-limit API
-// error, limited false when there is none. A holder without the field reports
-// not limited.
-func (c *HolderClient) RateLimitMessage() (message string, limited bool, err error) {
+// error and its timestamp, limited false when there is none. A holder without
+// the fields reports not limited, or a zero at.
+func (c *HolderClient) RateLimitMessage() (message string, at time.Time, limited bool, err error) {
 	resp, err := c.call(holderRequest{Op: opStatus})
-	return resp.RateLimitMessage, resp.RateLimited, err
+	return resp.RateLimitMessage, resp.RateLimitAt, resp.RateLimited, err
 }
 
 // ProgramState returns the last session-wide OSC 7501 state the holder
