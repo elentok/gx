@@ -18,6 +18,7 @@ type Worktree struct {
 	Head       string // commit hash
 	IsDetached bool
 	IsBare     bool
+	IsLocked   bool // by `git worktree lock`
 }
 
 // ListWorktrees returns all linked worktrees for the repo (excludes the bare root).
@@ -59,6 +60,8 @@ func parseWorktreePorcelain(out, worktreeDir string) []Worktree {
 			cur.IsDetached = true
 		} else if line == "bare" {
 			cur.IsBare = true
+		} else if line == "locked" || strings.HasPrefix(line, "locked ") {
+			cur.IsLocked = true
 		}
 	}
 	flush()

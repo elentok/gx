@@ -55,12 +55,30 @@ func sweep(dir string, log io.Writer) {
 		if !abandoned {
 			continue
 		}
-		if err := git.RemoveWorktree(repo, wt.Path, true); err == nil {
+		if err := removeAbandoned(repo, wt); err == nil {
 			_ = os.RemoveAll(tmp)
 			fmt.Fprintf(log, "removed the abandoned base checkout %s\n", wt.Path)
 		}
 		release()
 	}
+}
+
+// removeAbandoned unregisters wt. A kill during a removal can leave the checkout
+// without its .git file, which git refuses to remove. git does unregister a
+// checkout that is gone altogether, so delete it and ask again: unlike
+// `git worktree prune`, that touches no other worktree.
+func removeAbandoned(repo git.Repo, wt git.Worktree) error {
+	err := git.RemoveWorktree(repo, wt.Path, true)
+	if err == nil || wt.IsLocked {
+		return err
+	}
+	if _, statErr := os.Stat(filepath.Join(wt.Path, ".git")); !errors.Is(statErr, os.ErrNotExist) {
+		return err
+	}
+	if err := os.RemoveAll(wt.Path); err != nil {
+		return err
+	}
+	return git.RemoveWorktree(repo, wt.Path, true)
 }
 
 // abandonedTmp reports whether no run owns the checkout in tmp. When it does

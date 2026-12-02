@@ -56,6 +56,46 @@ func TestBrief_BaseSweepRemovesAbandonedCheckout(t *testing.T) {
 	assertOnlyOwnWorktree(t, repo)
 }
 
+func TestBrief_BaseSweepRemovesHalfDeletedCheckout(t *testing.T) {
+	t.Parallel()
+	repo, _ := baseRepo(t, stableTest)
+	tmp, tree := leftoverBase(t, repo)
+	testutil.WriteFile(t, tmp, "lock", "")
+	if err := os.Remove(filepath.Join(tree, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, code := runBaseOnce(t, repo)
+
+	if code != 0 || !strings.Contains(out, "abandoned base checkout "+tree+"\n") {
+		t.Errorf("exit = %d, out:\n%s", code, out)
+	}
+	if _, err := os.Stat(tmp); !os.IsNotExist(err) {
+		t.Errorf("temp dir kept: %v", err)
+	}
+	assertOnlyOwnWorktree(t, repo)
+}
+
+func TestBrief_BaseSweepKeepsLockedHalfDeletedCheckout(t *testing.T) {
+	t.Parallel()
+	repo, _ := baseRepo(t, stableTest)
+	tmp, tree := leftoverBase(t, repo)
+	testutil.WriteFile(t, tmp, "lock", "")
+	testutil.MustGitExported(t, repo, "worktree", "lock", tree)
+	if err := os.Remove(filepath.Join(tree, ".git")); err != nil {
+		t.Fatal(err)
+	}
+
+	out, code := runBaseOnce(t, repo)
+
+	if code != 0 || strings.Contains(out, "abandoned") || worktreeCount(t, repo) != 2 {
+		t.Errorf("exit = %d, out:\n%s", code, out)
+	}
+	if _, err := os.Stat(tree); err != nil {
+		t.Errorf("locked checkout files removed: %v", err)
+	}
+}
+
 func TestBrief_BaseSweepKeepsLockedCheckout(t *testing.T) {
 	t.Parallel()
 	repo, _ := baseRepo(t, stableTest)
