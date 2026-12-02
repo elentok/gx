@@ -1,4 +1,4 @@
-## Quiz format (step 5)
+## Quiz format
 
 Present the proposed breakdown as a numbered list. For each ticket, show:
 
@@ -10,11 +10,11 @@ Present the proposed breakdown as a numbered list. For each ticket, show:
   not just when a ticket is borderline, so the user can judge granularity against the same number
   that drove the split
 
-After the implement tickets, show the proposed verify parts (see "Verify tickets" in step 6): per
+After the implement tickets, show the proposed verify parts (see "Verify tickets" in publishing.md): per
 part its stories, fixture scenario and expected token budget, plus the collect ticket's budget, or
 the single lone ticket when everything fits in one part.
 
-Before the list, show the draft epic Summary (written as step 6 describes) so the user can correct
+Before the list, show the draft epic Summary (written as "Summary" in publishing.md describes) so the user can correct
 it with the rest of the breakdown.
 
 Ask the user:

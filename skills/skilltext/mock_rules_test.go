@@ -18,13 +18,15 @@ func checkAnchors(t *testing.T, path string, wants ...string) {
 
 // The estimate table lives in gx (`verify-plan --table`), not in the skill.
 func TestToTicketsHasNoEstimateTable(t *testing.T) {
-	text := normalizeSpace(readFile(t, "gx-to-tickets/SKILL.md"))
-	for _, gone := range []string{"Web flow run", "the same table"} {
-		if strings.Contains(text, gone) {
-			t.Errorf("gx-to-tickets/SKILL.md still has %q", gone)
+	for _, path := range []string{"gx-to-tickets/SKILL.md", "gx-to-tickets/publishing.md"} {
+		text := normalizeSpace(readFile(t, path))
+		for _, gone := range []string{"Web flow run", "the same table"} {
+			if strings.Contains(text, gone) {
+				t.Errorf("%s still has %q", path, gone)
+			}
 		}
 	}
-	checkAnchors(t, "gx-to-tickets/SKILL.md", "verify-plan", "--plan", "--table")
+	checkAnchors(t, "gx-to-tickets/publishing.md", "verify-plan", "--plan", "--table")
 }
 
 func TestMockRulesAnchors(t *testing.T) {
@@ -133,18 +135,20 @@ func TestMockRulesAnchors(t *testing.T) {
 			"- Mock file: `<full path>`",
 			"- Parts this ticket builds: ..., each with a line of styling facts: colours, casing, placement, tokens",
 		}},
-		{"to-tickets", "gx-to-tickets/SKILL.md", []string{
-			"## Mock check",
+		{"to-tickets publishing", "gx-to-tickets/publishing.md", []string{
 			"gx tickets verify-plan <project:epic> --plan <file>",
 			"verify-plan --table` prints the estimates",
+			"**Verify acceptance criteria must apply.**",
+			"no acceptance criterion that cannot apply to the epic's project",
+		}},
+		{"to-tickets", "gx-to-tickets/SKILL.md", []string{
+			"## Mock check",
 			"add 14000 to `expected_context_window` per mock state",
 			"at most 4 mock states per implement ticket",
 			"never list a fixture-unrenderable state",
 			"checks the first 4 states",
 			"Add one styling facts line per part",
 			"No `testutil/gxfixture`: plan no mock units",
-			"**Verify acceptance criteria must apply.**",
-			"no acceptance criterion that cannot apply to the epic's project",
 			"**Never publish person-only work.**",
 			"`## Person-only checks`",
 			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",

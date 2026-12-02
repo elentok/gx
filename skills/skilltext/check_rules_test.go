@@ -209,7 +209,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"to-tickets changed label names e2e flows", "gx-to-tickets/writer.md", []string{"name the e2e flows to run"}},
 		{"to-tickets implement-only seams", "gx-to-tickets/writer.md", []string{"Every `implement` ticket"}},
 		{"to-tickets bundled", "gx-to-tickets/SKILL.md", []string{"5 or more"}},
-		{"to-tickets publish lint", "gx-to-tickets/SKILL.md", []string{"lint-claims", "--allow-claim-misses"}},
+		{"to-tickets publish lint", "gx-to-tickets/publishing.md", []string{"lint-claims", "--allow-claim-misses"}},
 		{"to-tickets writer lint", "gx-to-tickets/writer.md", []string{"Name a symbol", "`Spec:`", "\"Claim marks\" section"}},
 		{"to-tickets spec heading", "gx-to-tickets/writer.md", []string{"`### Entry list format`", "heading search", "not a heading"}},
 		{"to-spec decision headings", "gx-to-spec/SKILL.md", []string{"`### <name>` heading"}},
@@ -235,7 +235,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 		}},
 		{"implement budget is work", "gx-implement/SKILL.md", []string{"compare **work** with the ticket's `expected_context_window`", "`total=<n> prefix=<n> work=<n>`", "**90K** of **total**"}},
 		{"tracker budget is work", "gx-local-tracker.md", []string{"estimated **work** tokens"}},
-		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
+		{"to-tickets publish", "gx-to-tickets/publishing.md", []string{"gx tickets publish", "--manifest", "--dry-run", "{{slug}}", "--allow-unordered-refs"}},
 		{"to-tickets 4c literal commands and helper fit", "gx-to-tickets/writer.md", []string{"**Literal commands**", "**Seam commands are dry-run**", "**Reused helpers fit**", "**Criteria vs must-keep-passing tests**"}},
 		{"to-tickets 4c helper rule and slug ID", "gx-to-tickets/writer.md", []string{"**Names a seam or hint relies on**", "seam that finds nothing is not a seam", "that ticket's ID."}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{
@@ -339,6 +339,10 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"to-tickets estimate", "gx-to-tickets/SKILL.md", []string{"for the whole session", "median of 2 times", "check their actual cost", "1.12", "1.28", "0.83"}},
 		{"writer stamp and seams", "gx-to-tickets/writer.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
 		{"writer lint", "gx-to-tickets/writer.md", []string{"CLI commands the ticket quotes", "go test -list", "with `rg` or `fd`"}},
+		{"publishing holds no writer text", "gx-to-tickets/publishing.md", []string{
+			"verified at <commit>", "Every ticket must declare", "CLI commands the ticket quotes",
+			"gx tickets epic add <project:epic> --kind loop --status draft",
+		}},
 		{"to-tickets publish", "gx-to-tickets/SKILL.md", []string{
 			"gx tickets epic add <project:epic> --kind loop --status draft",
 			"gx tickets add <epic-slug> --slug <slug> --type implement",

@@ -209,7 +209,9 @@ skills/
   gx-ticket-writing.md — the shared rules for a ticket body, also in the Judge's prompt
   gx-ticket-sizing.md  — the shared sizing guide, also in the Judge's prompt
   gx-to-tickets/
-    SKILL.md
+    SKILL.md            — planning: slicing, sizing, writer groups, the plan file
+    publishing.md       — draft, writers, quiz, publish, read once the plan is written
+    writer.md           — how to write one ticket body, all a writer reads
   gx-tdd/
     SKILL.md
     tests.md

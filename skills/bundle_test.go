@@ -44,6 +44,7 @@ var requiredFiles = []string{
 	"gx-to-tickets/LICENSE",
 	"gx-to-tickets/README.md",
 	"gx-to-tickets/writer.md",
+	"gx-to-tickets/publishing.md",
 	"gx-to-tickets/prefactor-tickets.md",
 	"gx-to-tickets/wide-refactors.md",
 	"gx-to-tickets/quiz-format.md",

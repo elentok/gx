@@ -1,0 +1,172 @@
+# Draft, write and publish
+
+The steps after the plan is written. [SKILL.md](SKILL.md) says how to plan.
+
+## 1. Draft and hand in the bodies
+
+```sh
+gx tickets draft <project:epic> --plan <plan.yaml>
+```
+
+For a Design, gx keeps the manifest and the body files in `drafts/` in the map's ticket-store folder.
+For an epic with no Design, add `--manifest <manifest.yaml>`; the bodies go next to it. Use the
+printed `manifest:` path as `<file>` in the commands below.
+
+`draft` refuses a plan that breaks the writer rules, writes a body skeleton per ticket, checks the
+paths and symbols the plan names, stamps the caller lists and prints the environment facts. Each
+skeleton has two TODO parts: "What to build" and the acceptance criteria.
+
+**No `writer` in the plan**: follow [writer.md](writer.md) for every body, then hand in each one with
+`gx tickets draft submit <project:epic> <slug>` (a run with no Design adds `--manifest <file>`).
+
+**Writers in the plan**: start one writer subagent per `writer` number, all in one wave.
+
+- Use the model from `gx agent model worker`, on Claude and Codex alike (see
+  [Skill conventions](../gx-local-tracker.md#skill-conventions)).
+- Give each writer the path of [writer.md](writer.md), its writer name (`writer N`), its tickets with
+  the scope of each, and the manifest path.
+- Give each Agent call a description that starts with `writer N`. Print a start line
+  `writers started: writer 1: <tickets>, ...`, then `writer N finished` as each one ends.
+
+**After all writers finish**, fix the plan facts they report, then re-run `draft` once. A re-run
+keeps the writers' parts.
+
+## 2. Quiz the user (only when a trigger fires)
+
+Run `gx tickets publish <project:epic> --manifest <file> --dry-run` first: trigger 3 needs its output.
+It prints the IDs it would assign, without writing. Skip the quiz unless one of these triggers fires:
+
+1. A ticket estimate is over 45K tokens.
+2. The breakdown has a prefactor or wide-refactor ticket.
+3. `publish --dry-run` prints a "consider splitting" line.
+4. The spec does not name the slices, so you guessed the split.
+
+Always skip it when running unattended (e.g. inside ralph-loop): publish the breakdown as drafted
+and let the tickets themselves carry the record of what was decided.
+
+After a skip, publish (step 3), print the breakdown table (title, blocked by, estimate, test seam
+files) and the epic Summary, then print `quiz skipped: no trigger fired` (or name the trigger that
+fired, if you ran the quiz). Open the epic; do not hold it as `draft`. The person corrects it in chat
+or in a fresh run before the Queue-tab launch, and you edit the tickets with `gx tickets` commands.
+
+When a trigger fires, follow [quiz-format.md](quiz-format.md) and iterate until the user approves the breakdown.
+
+## 3. Publish the tickets
+
+Publish the whole breakdown, one manifest, with one call. Opening the epic is the very last step of
+this file.
+
+```sh
+gx tickets publish <project:epic> --manifest <file>
+```
+
+`publish` creates the implementation epic as a `draft` when it does not exist, so the scheduler cannot
+queue it before its tickets exist. It assigns the IDs in dependency order.
+
+Before you publish, run `gx tickets lint-claims <project:epic> --manifest <file>` once. It runs the
+claim checks over the whole manifest. A raw `go test` or `npx vitest` on a "Scoped run" line is also
+a miss. Judge each miss as [writer.md](writer.md) says. `publish` runs the same lint again and
+refuses on a miss in an `implement` or `research` ticket; misses in a `verify` ticket are only
+warnings. When an earlier unpublished ticket creates the name, block on that ticket and keep the claim
+out of `verify` entries. If no rewrite fits, `publish --allow-claim-misses` skips claim misses only.
+
+`publish` also enforces the authoring rules: an `implement` ticket needs a non-empty `## Test seams`,
+a `## Where to look`, and a window at or under the cap. Its "consider splitting" line (5 or more
+acceptance criteria and 5 or more files) never refuses a publish.
+
+`draft` writes the manifest, a YAML list with one entry per ticket. Change it with a file edit, and
+write one by hand (in the scratchpad) only when no `draft` made it. Each entry has these fields:
+
+- `slug`: the ticket's slug.
+- `type`: the ticket type, for example `implement`.
+- `blocked_by`: the tickets it depends on. List slugs from this manifest, or a bare ID for a ticket
+  that already exists. Never put a `/` in it. Leave it out when nothing gates the ticket.
+- `expected_context_window`: your estimate for the ticket.
+- `from`: optional. The address (or a list of addresses) of the follow-ups this ticket promotes.
+  Publish checks every one is a draft or open follow-up of the project, stamps them as the ticket's
+  `original_address`, and archives them last as `promoted`.
+- `body`: the ticket body file, which follows [writer.md](writer.md).
+
+To refer to another ticket from a body, write `{{slug}}`; `publish` replaces it with that ticket's
+ID. Name only tickets your entry is blocked by (describe a later one in words), or `publish` refuses
+unless `--allow-unordered-refs`; `verify` and `code-review` bodies are exempt. Quote a literal as
+`\{{`. Never edit a ticket file by path (see "Write a body once" in the tracker).
+
+`publish` validates every ticket and prints the failures. For a ticket added with `gx tickets add`,
+run `gx tickets validate <addr>` on it before considering it published. Fix any reported error and
+re-validate until it passes. Do not publish a ticket that fails validation.
+
+If the breakdown appends a trailing `type: code-review` ticket, run
+`gx tickets ensure-code-review <epic-slug>` instead of publishing it by hand (a no-op if one exists).
+Skip it only if the user asked for a second code-review ticket.
+
+## Summary
+
+Always write a `## Summary` on the epic as part of publishing. Never skip it, never block publishing
+on it, and never copy a map Destination into it:
+
+```sh
+gx tickets section <project:epic>-impl Summary -
+```
+
+- One paragraph, at most 3 sentences and about 60 words, in B2 English and in `GLOSSARY.md` terms.
+- Say what the epic delivers and why, from the user's view. No ticket numbers, file paths or code
+  names.
+- Source: the spec's Problem Statement and Solution (after review amendments), rewritten, not
+  copied. With no spec, summarize the plan or the conversation. With no clear summary, still write
+  one from whatever is available.
+- An unattended run (the quiz is skipped) publishes the summary as drafted.
+
+## Verify tickets
+
+After the implement and code-review tickets, split the spec's user stories into budgeted verify
+tickets. Skip this and `ensure-verify` when the epic has no user-visible behavior, meaning the spec
+changes no web, CLI or server behavior (a docs-only, skills-only or refactor epic). The spec for epic
+`<name>-impl` is `docs/specs/<name>.md`; this is the resolved spec path.
+
+**Plan the verify tickets** with `gx tickets verify-plan <project:epic> --plan <file> --manifest
+<manifest>`; the plan format and entry shapes are in [verify-planning.md](verify-planning.md).
+Publish the manifest once, together with the implement tickets. `gx tickets
+verify-plan --table` prints the estimates. Do not copy them into the skill or the tickets.
+
+**Verify acceptance criteria must apply.** An autonomous verify ticket gets no acceptance criterion
+that cannot apply to the epic's project, such as "checked in a running gx" on a non-gx epic.
+After `publish`, run `gx tickets ensure-verify <epic-slug>`. It is a no-op when the epic already has
+a verify ticket.
+
+## Open the epic
+
+Last, once every ticket is written and validated, the Summary is written and `ensure-code-review`
+(and `ensure-verify`, when it ran) have run, open the epic you created as a draft: `gx tickets set <project:epic>-impl --status open`.
+Nothing comes after this call.
+
+## After publishing
+
+Work the **frontier** (see [gx-local-tracker.md](../gx-local-tracker.md)): any ticket whose blockers
+are all done. For a purely linear chain that means top to bottom.
+
+Do NOT close or modify any parent/source ticket this epic was generated from.
+
+An epic is either hand-driven or loop-driven, never both. When the source you're breaking up is a
+wayfinder map, publish the implementation tickets into a **new** epic directory, never into the map
+epic's own `issues/` (a `kind: map` epic, which the server never schedules). A map's tickets are
+decisions its author resolves by hand, through `gx tickets set`; implementation tickets are claimed
+and closed by ralph-loop, which takes ownership of `status` for the whole epic it runs. Putting both
+kinds in one directory puts two writers on the same status field.
+
+`gx-implement` can also fork tickets **mid-flight**, when one outgrows its budget: same template and
+publishing mechanics. See [gx-tracker-forking.md](../gx-tracker-forking.md) for the numbering,
+blocking-edge, and `parent` mechanics.
+
+## Frontmatter fields
+
+See [gx-local-tracker.md](../gx-local-tracker.md) for the full field reference. New tickets are
+published as `open` unless instructed otherwise, with no `--blocked-by` when nothing gates them.
+`gx tickets add --body` writes the body, the fields and the status in one write, so there's no window
+where an empty ticket is schedulable. Without `--body`, the stub is `draft`; fill in the body first,
+then `gx tickets set <addr> --status open` to publish it.
+
+`parent` is only for descendants (a mid-flight fork or a code-review fix ticket) and is written on
+the descendant alone, with `--parent <id>` on `gx tickets add`, never a later `gx tickets set`
+(the scheduler can claim the ticket in between); a ticket published from a plan or spec has no
+`parent` and records nothing about the tickets that follow it.

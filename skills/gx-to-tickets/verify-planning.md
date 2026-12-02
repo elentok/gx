@@ -1,4 +1,4 @@
-## Planning the verify tickets (step 6)
+## Planning the verify tickets
 
 Write a plan file (YAML). Per story with user-visible behaviour it lists
 the story number, its scenario group, its items by kind (web flow, CLI check, Go test run, skill
