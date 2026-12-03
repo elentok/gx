@@ -147,6 +147,22 @@ test("Latest summary shows the agent's four parts and gx's own entry, labelled",
   expect(section.textContent).toContain("agent left")
   expect(section.textContent).toContain("Written by gx")
   expect(section.textContent).toContain("resent continue")
+  expect(section.textContent).not.toContain("Overrun")
+})
+
+test("Latest summary shows an Overrun row only on the entry that has one", async () => {
+  const entry = { session_id: "sess-2", time: "2026-11-07T11:00:00Z", did: "wired it" }
+  const rest = { went_wrong: "Nothing", decisions: "kiss", left: "none" }
+  renderTicket({
+    ...plain,
+    latest_summary: {
+      agent: { ...entry, ...rest, label: "agent", overrun: "read the whole spec" },
+      gx: { ...entry, ...rest, label: "gx" },
+    },
+  })
+  const section = await screen.findByRole("region", { name: "Latest summary" })
+  expect(section.textContent).toContain("Overrun:read the whole spec")
+  expect(section.textContent.split("Overrun")).toHaveLength(2)
 })
 
 describe("file links", () => {

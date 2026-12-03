@@ -42,6 +42,7 @@ const SUMMARY_PARTS: [string, keyof SummaryEntry][] = [
   ["Went wrong", "went_wrong"],
   ["Decisions", "decisions"],
   ["Left", "left"],
+  ["Overrun", "overrun"],
 ]
 
 function SummaryEntryView({ entry, title }: { entry: SummaryEntry; title: string }) {
@@ -51,7 +52,7 @@ function SummaryEntryView({ entry, title }: { entry: SummaryEntry; title: string
         {title}
       </Text>
       <Box as="dl" fontSize="sm">
-        {SUMMARY_PARTS.map(([label, key]) => (
+        {SUMMARY_PARTS.filter(([, key]) => key !== "overrun" || entry[key]).map(([label, key]) => (
           <Box key={key} display="flex" gap="2">
             <Text as="dt" fontWeight="medium">
               {label}:

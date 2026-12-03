@@ -580,21 +580,26 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 
 	// The transcript's work is 50000 tokens: its peak minus its first call.
 	for _, tt := range []struct {
-		name, wentWrong, session string
-		budget                   int
-		refused                  bool
+		name, wentWrong, overrun, session string
+		budget                            int
+		refused                           bool
 	}{
-		{name: "over budget with Nothing is refused", wentWrong: "Nothing", session: "s1", budget: 20_000, refused: true},
-		{name: "over budget with none and a period is refused", wentWrong: "NONE.", session: "s1", budget: 20_000, refused: true},
-		{name: "over budget with an empty Went wrong is refused", wentWrong: "", session: "s1", budget: 20_000, refused: true},
-		{name: "over budget with a cause is accepted", wentWrong: "Nothing compiled at first", session: "s1", budget: 20_000},
+		{name: "over budget with a cause only in Went wrong is refused", wentWrong: "the fixture was flaky", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with Nothing beyond in Went wrong is refused", wentWrong: "Nothing beyond the choices", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with an Overrun of Nothing beyond is refused", wentWrong: "Nothing", overrun: "Nothing beyond the choices", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with an Overrun of none is refused", wentWrong: "Nothing", overrun: "none.", session: "s1", budget: 20_000, refused: true},
+		{name: "over budget with an Overrun cause is accepted", wentWrong: "Nothing", overrun: "read the whole spec", session: "s1", budget: 20_000},
 		{name: "twice the budget is accepted", wentWrong: "Nothing", session: "s1", budget: 25_000},
 		{name: "no budget is accepted", wentWrong: "Nothing", session: "s1"},
 		{name: "no transcript is accepted", wentWrong: "Nothing", session: "gone", budget: 20_000},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			f := newFinishFixture(t)
-			f.writeBudgetTicket(t, tt.session, tt.budget, "### s1 — 2026-01-02T03:04:05Z — agent\n\n- Went wrong: "+tt.wentWrong+"\n- Red-first: yes: a_test.go:1: got 1, want 2\n")
+			entry := "### s1 — 2026-01-02T03:04:05Z — agent\n\n- Went wrong: " + tt.wentWrong + "\n- Red-first: yes: a_test.go:1: got 1, want 2\n"
+			if tt.overrun != "" {
+				entry += "- Overrun: " + tt.overrun + "\n"
+			}
+			f.writeBudgetTicket(t, tt.session, tt.budget, entry)
 			err := f.finish(t, "--commitless=true")
 			if !tt.refused {
 				if err != nil {
@@ -602,7 +607,7 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 				}
 				return
 			}
-			for _, want := range []string{"work 50000 of 20000 expected (2.5x)", "Went wrong", "gx tickets summary add p:e/01", "--went-wrong"} {
+			for _, want := range []string{"work 50000 of 20000 expected (2.5x)", "`--overrun` must name what cost the extra tokens", "gx tickets summary add p:e/01", "--red-first '...' --overrun '...'"} {
 				if err == nil || !strings.Contains(err.Error(), want) {
 					t.Fatalf("err = %v, want a refusal containing %q", err, want)
 				}

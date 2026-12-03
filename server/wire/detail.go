@@ -129,6 +129,7 @@ type SummaryEntry struct {
 	WentWrong string `json:"went_wrong"`
 	Decisions string `json:"decisions"`
 	Left      string `json:"left"`
+	Overrun   string `json:"overrun,omitempty"` // what cost the extra context
 }
 
 // LatestSummary is the newest agent entry and the newest gx entry; either may be absent.

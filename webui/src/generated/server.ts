@@ -401,6 +401,7 @@ export interface SummaryEntry {
   went_wrong: string;
   decisions: string;
   left: string;
+  overrun?: string; // what cost the extra context
 }
 /**
  * LatestSummary is the newest agent entry and the newest gx entry; either may be absent.

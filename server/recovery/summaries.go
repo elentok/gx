@@ -32,6 +32,9 @@ func SummariesNote(t tickets.Ticket) string {
 	for _, s := range summaries {
 		fmt.Fprintf(&b, "\n- %s (%s): did: %s; went wrong: %s; decisions: %s; left: %s",
 			s.SessionID, s.Label, s.Did, s.WentWrong, s.Decisions, s.Left)
+		if s.Overrun != "" {
+			fmt.Fprintf(&b, "; overrun: %s", s.Overrun)
+		}
 	}
 	return b.String()
 }

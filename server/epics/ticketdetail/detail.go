@@ -271,6 +271,7 @@ func latestSummary(body string) *wire.LatestSummary {
 		e := &wire.SummaryEntry{
 			SessionID: s.SessionID, Time: s.Time.UTC().Format(time.RFC3339), Label: s.Label,
 			Did: s.Did, WentWrong: s.WentWrong, Decisions: s.Decisions, Left: s.Left,
+			Overrun: s.Overrun,
 		}
 		if s.Label == "gx" {
 			out.Gx = e

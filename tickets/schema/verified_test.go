@@ -107,7 +107,7 @@ func TestIterationSummaryRoundTrip(t *testing.T) {
 	b := a
 	b.SessionID, b.Label = "s2", "claude"
 	c := a
-	c.SessionID, c.Label, c.RedFirst = "s3", "agent", "n/a: fake agent"
+	c.SessionID, c.Label, c.RedFirst, c.Overrun = "s3", "agent", "n/a: fake agent", "read the whole spec"
 	body := AppendIterationSummary(AppendIterationSummary(AppendIterationSummary(oldBody, a), b), c)
 
 	if got := ParseIterationSummaries(body); !reflect.DeepEqual(got, []IterationSummary{a, b, c}) {
@@ -115,6 +115,9 @@ func TestIterationSummaryRoundTrip(t *testing.T) {
 	}
 	if got := strings.Count(body, "Red-first:"); got != 1 {
 		t.Errorf("Red-first lines = %d, want 1 (only the entry that sets it)", got)
+	}
+	if got := strings.Count(body, "- Overrun: read the whole spec"); got != 1 || strings.Count(body, "Overrun:") != 1 {
+		t.Errorf("Overrun lines = %d, want 1 (only the entry that sets it):\n%s", got, body)
 	}
 }
 
@@ -154,6 +157,7 @@ func TestWithoutEmptyGxEntries(t *testing.T) {
 		{"text before the entries", "note\n\n" + emptyGx + "\n\n" + agent, "note\n\n" + agent},
 		{"text after an empty entry", emptyGx + "\n\nlater note\n- Did: by hand", "later note\n- Did: by hand"},
 		{"heading that is not an entry", "### Notes\n\ntext", "### Notes\n\ntext"},
+		{"overrun bullet belongs to its entry", emptyGx + "\n- Overrun: x\n\nlater note", "later note"},
 	} {
 		if got := WithoutEmptyGxEntries(tc.section); got != tc.want {
 			t.Errorf("%s: got %q, want %q", tc.name, got, tc.want)

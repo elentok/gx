@@ -37,6 +37,11 @@ func TestLaunch_RelaunchPromptListsEarlierSummaries(t *testing.T) {
 			body := schema.AppendIterationSummary(string(raw), schema.IterationSummary{
 				SessionID: "sess-old", Time: time.Now(), Label: "agent",
 				Did: "wired the parser", WentWrong: "flaky fixture", Decisions: "kept the table", Left: "docs",
+				Overrun: "read the whole spec",
+			})
+			body = schema.AppendIterationSummary(body, schema.IterationSummary{
+				SessionID: "sess-gx", Time: time.Now(), Label: "gx",
+				Did: "1 nudge", WentWrong: "1 relaunch", Decisions: "none", Left: "none",
 			})
 			if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 				t.Fatal(err)
@@ -64,10 +69,13 @@ func TestLaunch_RelaunchPromptListsEarlierSummaries(t *testing.T) {
 			if err != nil {
 				t.Fatalf("note file: %v", err)
 			}
-			for _, want := range []string{"## Iteration summaries", "sess-old (agent)", "wired the parser", "flaky fixture", "kept the table", "left: docs"} {
+			for _, want := range []string{"## Iteration summaries", "sess-old (agent)", "wired the parser", "flaky fixture", "kept the table", "left: docs; overrun: read the whole spec"} {
 				if !strings.Contains(string(note), want) {
 					t.Errorf("note lacks %q:\n%s", want, note)
 				}
+			}
+			if got := strings.Count(string(note), "overrun:"); got != 1 {
+				t.Errorf("overrun mentions = %d, want 1 (only the entry that sets it):\n%s", got, note)
 			}
 			args := fake.Args(rigs.ResumeLabel)
 			var files []string

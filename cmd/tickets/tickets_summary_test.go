@@ -86,6 +86,17 @@ func TestSummaryAdd_AppendsAfterEarlierEntries(t *testing.T) {
 	}
 
 	raw := readFile(t, path)
+	if strings.Contains(raw, "Overrun") {
+		t.Errorf("entry without --overrun has the bullet:\n%s", raw)
+	}
+	// A cause may mention "none" after its first word.
+	withCause := newSummaryTicket(t, "")
+	if err := execute(t, summaryArgs(withCause, "--overrun", " read the spec, none of it needed "), d); err != nil {
+		t.Fatalf("summary add --overrun: %v", err)
+	}
+	if got := readFile(t, withCause); !strings.Contains(got, "\n- Overrun: read the spec, none of it needed\n") {
+		t.Errorf("no Overrun bullet:\n%s", got)
+	}
 	if !strings.Contains(raw, earlierSummaries+"\n\n### sess-1 — ") {
 		t.Fatalf("earlier entries changed:\n%s", raw)
 	}
@@ -157,12 +168,20 @@ func TestSummaryAdd_Refusals(t *testing.T) {
 	// Every refusal of a Red-first value names the accepted forms.
 	forms := []string{"--red-first", "yes: <the failing assertion line>", "no: <reason>", "n/a: <reason>"}
 	notRed := func(quote string) func(string) []string { return replace("--red-first", "yes: "+quote) }
+	overrun := func(value string) func(string) []string {
+		return func(p string) []string { return summaryArgs(p, "--overrun", value) }
+	}
+	noCause := []string{"--overrun", "what cost the extra tokens"}
 	cases := []struct {
 		name  string
 		env   map[string]string
 		args  func(string) []string
 		wants []string
 	}{
+		{"blank overrun", claude, overrun("  "), noCause},
+		{"overrun nothing", claude, overrun("Nothing beyond the choices"), noCause},
+		{"overrun none", claude, overrun("none."), noCause},
+		{"overrun n/a", claude, overrun("N/A: small ticket"), noCause},
 		{"no session id", nil, plain, []string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "--session-id"}},
 		{"ambiguous session id", map[string]string{"CLAUDE_CODE_SESSION_ID": "a", "CODEX_THREAD_ID": "b"}, plain,
 			[]string{"CLAUDE_CODE_SESSION_ID", "CODEX_THREAD_ID", "--session-id"}},

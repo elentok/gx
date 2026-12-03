@@ -223,7 +223,7 @@ func TestTicketDetail_LatestSummaryHasAgentAndGxEntries(t *testing.T) {
 	t.Parallel()
 	body := "## Iteration summaries\n\n" +
 		"### old — 2026-11-07T10:00:00Z — agent\n\n- Did: first\n- Went wrong: x\n- Decisions: y\n- Left: z\n\n" +
-		"### sess-2 — 2026-11-07T11:00:00Z — agent\n\n- Did: wired it\n- Went wrong: flaky fixture\n- Decisions: kept table\n- Left: docs\n\n" +
+		"### sess-2 — 2026-11-07T11:00:00Z — agent\n\n- Did: wired it\n- Went wrong: flaky fixture\n- Decisions: kept table\n- Left: docs\n- Overrun: read the whole spec\n\n" +
 		"### sess-2 — 2026-11-07T11:05:00Z — gx\n\n- Did: resent continue once\n- Went wrong: none recorded\n- Decisions: none\n- Left: none\n"
 	h, base := rigs.StartEpicDetail(t, func(store string) {
 		rigs.WriteEpicFiles(t, store, "work", "---\nstatus: open\n---\n", map[string]string{
@@ -239,6 +239,9 @@ func TestTicketDetail_LatestSummaryHasAgentAndGxEntries(t *testing.T) {
 	}
 	if a := *s.Agent; a.SessionID != "sess-2" || a.Did != "wired it" || a.WentWrong != "flaky fixture" || a.Decisions != "kept table" || a.Left != "docs" {
 		t.Errorf("agent entry = %+v", a)
+	}
+	if got := s.Agent.Overrun; got != "read the whole spec" {
+		t.Errorf("agent overrun = %q, want the entry's Overrun bullet", got)
 	}
 	if g := *s.Gx; g.Did != "resent continue once" || g.Label != "gx" {
 		t.Errorf("gx entry = %+v", g)

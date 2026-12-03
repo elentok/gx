@@ -404,7 +404,7 @@ an assertion fail, else record `no: <reason>`. When only some new tests were sho
 `gx tickets set --iteration-status finished` check the value; the finish is also refused when the
 newest agent entry lacks it.
 `Went wrong: Nothing` is allowed only when the ticket's `## Spec deviations` is empty and nothing failed.
-It is also refused at finish when the work is above 2x `expected_context_window`: name what cost the tokens.
+When the work is above 2x `expected_context_window`, finishing needs `--overrun`: what cost the tokens.
 gx appends its own entry, labelled `gx`, listing what it did (resends, relaunches, a re-adopted
 holder, a nudge). A missing summary never blocks finishing or pauses the ticket. A relaunched
 session's prompt lists the earlier summaries; read them before you start.

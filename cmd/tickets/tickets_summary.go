@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/cmd/ticketref"
@@ -45,6 +46,20 @@ func checkRedFirstValue(v string) error {
 	return nil
 }
 
+// checkOverrunValue is the one rule for an Overrun value, shared by
+// `summary add` and the finish guard: it must not open by denying a cause.
+func checkOverrunValue(v string) error {
+	words := strings.Fields(v)
+	if len(words) > 0 {
+		switch strings.ToLower(strings.TrimFunc(words[0], unicode.IsPunct)) {
+		case "nothing", "none", "n/a":
+		default:
+			return nil
+		}
+	}
+	return errors.New("--overrun must name what cost the extra tokens")
+}
+
 func newTicketsSummaryCmd(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "summary",
@@ -74,6 +89,14 @@ func newTicketsSummaryAddCmd(d Deps) *cobra.Command {
 				}
 			}
 			s.SessionID = sessionID
+			// Here, not in runTicketsSummaryAdd: only the flag set tells a blank
+			// value from an absent one.
+			if c.Flags().Changed("overrun") {
+				s.Overrun = strings.TrimSpace(s.Overrun)
+				if err := checkOverrunValue(s.Overrun); err != nil {
+					return fmt.Errorf("invalid --overrun %q: %w", s.Overrun, err)
+				}
+			}
 			return runTicketsSummaryAdd(d, path, s, c.OutOrStdout())
 		},
 	}
@@ -91,6 +114,7 @@ func newTicketsSummaryAddCmd(d Deps) *cobra.Command {
 		cmd.Flags().StringVar(f.value, f.name, "", f.usage)
 		_ = cmd.MarkFlagRequired(f.name)
 	}
+	cmd.Flags().StringVar(&s.Overrun, "overrun", "", "what cost the extra tokens; required to finish above 2x the context budget")
 	cmd.Flags().StringVar(&sessionID, "session-id", "", "the session id (default: detected from the agent's env)")
 	return cmd
 }

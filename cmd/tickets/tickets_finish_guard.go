@@ -251,16 +251,12 @@ func checkRedFirst(path, body string) error {
 }
 
 // checkOverrunExplained refuses finishing a run far over its context budget
-// whose newest agent summary says nothing went wrong: the retro would lose what
-// cost the tokens. Whatever cannot be measured passes.
+// whose newest agent summary has no Overrun cause: the retro would lose what
+// cost the tokens. `Went wrong` is not read, as it can name other problems.
+// Whatever cannot be measured passes.
 func checkOverrunExplained(dirs config.Dirs, path, body string, ticket schema.Ticket, getwd func() (string, error)) error {
 	s, ok := newestAgentSummary(body)
-	if !ok {
-		return nil
-	}
-	switch strings.ToLower(strings.TrimSuffix(s.WentWrong, ".")) {
-	case "", "nothing", "none":
-	default:
+	if !ok || checkOverrunValue(s.Overrun) == nil {
 		return nil
 	}
 	// Either may be unknown; the sessions it locates then go unmeasured.
@@ -276,7 +272,7 @@ func checkOverrunExplained(dirs config.Dirs, path, body string, ticket schema.Ti
 	if a, ok := tickets.AddressOfPath(path, string(ticket.ID)); ok {
 		addr = a.String()
 	}
-	return fmt.Errorf("%s: context overrun: %s, but the newest iteration summary says nothing went wrong; add an entry whose `Went wrong` says what cost the extra tokens: `gx tickets summary add %s --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...'`", label, o, addr)
+	return fmt.Errorf("%s: context overrun: %s, but the newest iteration summary names no cause; `--overrun` must name what cost the extra tokens: `gx tickets summary add %s --did '...' --went-wrong '...' --decisions '...' --left '...' --red-first '...' --overrun '...'`", label, o, addr)
 }
 
 func newestAgentSummary(body string) (schema.IterationSummary, bool) {

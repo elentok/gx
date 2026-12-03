@@ -466,9 +466,9 @@ in the `gx-only-e2es` skill.
 Before the final `gx check`, compare the diff and tests with the ticket's acceptance criteria and
 Test seams, and finish any cleanup this leads to. Every criterion or seam not met as written gets an
 entry under `## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is
-empty and nothing failed. It is also refused at finish when the work is above 2x `expected_context_window`:
-name what cost the tokens. For a [rejected premise](#premise-rejected), its one bullet covers every
-criterion and seam it leaves unmet.
+empty and nothing failed. When the work is above 2x `expected_context_window`, finishing needs the
+summary's `--overrun` flag: what cost the tokens. For a [rejected premise](#premise-rejected), its
+one bullet covers every criterion and seam it leaves unmet.
 
 Before you report `finished`, append your entry to `## Iteration summaries`
 ([format](../gx-local-tracker.md#iteration-summaries), inlined here so you need not look it up):

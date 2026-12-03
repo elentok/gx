@@ -147,19 +147,31 @@ type IterationSummary struct {
 	WentWrong string
 	Decisions string
 	Left      string
-	// RedFirst is written only when set: gx's own entries leave it empty.
+	// RedFirst and Overrun are written only when set: gx's own entries leave
+	// them empty.
 	RedFirst string
+	Overrun  string // what cost the tokens of a run over its context budget
 }
 
-var summaryFields = []struct {
+type summaryField struct {
 	label string
 	field func(*IterationSummary) *string
-}{
+}
+
+var summaryFields = []summaryField{
 	{"Did", func(s *IterationSummary) *string { return &s.Did }},
 	{"Went wrong", func(s *IterationSummary) *string { return &s.WentWrong }},
 	{"Decisions", func(s *IterationSummary) *string { return &s.Decisions }},
 	{"Left", func(s *IterationSummary) *string { return &s.Left }},
 }
+
+// optionalSummaryFields follow summaryFields, each written only when set.
+var optionalSummaryFields = []summaryField{
+	{"Red-first", func(s *IterationSummary) *string { return &s.RedFirst }},
+	{"Overrun", func(s *IterationSummary) *string { return &s.Overrun }},
+}
+
+var allSummaryFields = slices.Concat(summaryFields, optionalSummaryFields)
 
 func (s IterationSummary) block() string {
 	var b strings.Builder
@@ -167,8 +179,10 @@ func (s IterationSummary) block() string {
 	for _, f := range summaryFields {
 		fmt.Fprintf(&b, "\n- %s: %s", f.label, oneLine(*f.field(&s)))
 	}
-	if s.RedFirst != "" {
-		fmt.Fprintf(&b, "\n- Red-first: %s", oneLine(s.RedFirst))
+	for _, f := range optionalSummaryFields {
+		if v := *f.field(&s); v != "" {
+			fmt.Fprintf(&b, "\n- %s: %s", f.label, oneLine(v))
+		}
 	}
 	return b.String()
 }
@@ -199,13 +213,10 @@ func ParseIterationSummaries(body string) []IterationSummary {
 		if cur == nil {
 			continue
 		}
-		for _, f := range summaryFields {
+		for _, f := range allSummaryFields {
 			if v, ok := strings.CutPrefix(line, "- "+f.label+":"); ok {
 				*f.field(cur) = strings.TrimSpace(v)
 			}
-		}
-		if v, ok := strings.CutPrefix(line, "- Red-first:"); ok {
-			cur.RedFirst = strings.TrimSpace(v)
 		}
 	}
 	return out
@@ -252,12 +263,9 @@ func WithoutEmptyGxEntries(section string) string {
 
 // isSummaryField reports whether line is one of an entry's own bullets.
 func isSummaryField(line string) bool {
-	for _, f := range summaryFields {
-		if strings.HasPrefix(line, "- "+f.label+":") {
-			return true
-		}
-	}
-	return strings.HasPrefix(line, "- Red-first:")
+	return slices.ContainsFunc(allSummaryFields, func(f summaryField) bool {
+		return strings.HasPrefix(line, "- "+f.label+":")
+	})
 }
 
 // appendEntry appends entry to body's "## heading" section, creating the
