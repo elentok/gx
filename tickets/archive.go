@@ -82,7 +82,7 @@ func LoadArchivedResolved(project, projectDir string, live []Epic) ([]Epic, erro
 // is parsed once. The archive only grows, so a request path must not read it
 // whole.
 func LoadArchivedMeta(scratchDir string) ([]Epic, error) {
-	return loadEpics(ArchiveDir(scratchDir), loadEpicMeta)
+	return LoadEpicsWith(ArchiveDir(scratchDir), loadEpicMeta)
 }
 
 var epicMetaCache = NewStatCache(cloneEpicMeta)

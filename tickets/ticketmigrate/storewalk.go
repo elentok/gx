@@ -55,6 +55,12 @@ func forEachEpic(root string, step func(epic *tickets.Epic) ([]tickets.Migration
 // ordinary epic directories), each project's ".archive/" epics and its aged-out
 // one-offs. Unlike the listing walkers, it hides nothing.
 func LoadStoreEpics(storePath string) ([]StoreEpic, error) {
+	return walkStore(storePath, tickets.LoadEpic)
+}
+
+// walkStore is LoadStoreEpics with load for each live and archived epic. load
+// runs concurrently. Aged-out epics do not go through it.
+func walkStore(storePath string, load func(scratchDir, name string) tickets.Epic) ([]StoreEpic, error) {
 	dirs, err := tickets.ProjectDirs(storePath)
 	if err != nil {
 		return nil, err
@@ -62,14 +68,14 @@ func LoadStoreEpics(storePath string) ([]StoreEpic, error) {
 	var out []StoreEpic
 	for _, dir := range dirs {
 		project := tickets.ProjectName(dir)
-		live, err := tickets.Load(dir)
+		live, err := tickets.LoadEpicsWith(dir, load)
 		if err != nil {
 			return nil, err
 		}
 		for _, e := range live {
 			out = append(out, StoreEpic{Project: project, Epic: e})
 		}
-		archived, err := tickets.LoadArchived(dir)
+		archived, err := tickets.LoadEpicsWith(tickets.ArchiveDir(dir), load)
 		if err != nil {
 			return nil, err
 		}

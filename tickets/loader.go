@@ -26,11 +26,12 @@ var ticketFilenameRe = regexp.MustCompile(`^(\d+)([[:alpha:]]?\d*)-(.+)\.md$`)
 // renders the same empty state as a present-but-empty `.scratch/`. Any
 // dot-prefixed directory (e.g. `.archive`) is excluded from the result.
 func Load(scratchDir string) ([]Epic, error) {
-	return loadEpics(scratchDir, LoadEpic)
+	return LoadEpicsWith(scratchDir, LoadEpic)
 }
 
-// loadEpics runs load on each epic directory in scratchDir, in directory order.
-func loadEpics(scratchDir string, load func(scratchDir, name string) Epic) ([]Epic, error) {
+// LoadEpicsWith runs load on each epic directory in scratchDir and returns the
+// results in directory order. load runs concurrently.
+func LoadEpicsWith(scratchDir string, load func(scratchDir, name string) Epic) ([]Epic, error) {
 	entries, err := os.ReadDir(scratchDir)
 	if err != nil {
 		if os.IsNotExist(err) {
