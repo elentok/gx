@@ -322,6 +322,7 @@ func (l *Launcher) loopSpec(deps deps.Deps, ticket tickets.Address, one ralphloo
 		resumeID = ""
 	}
 	args := agent.AgentArgs(agentKind, cwd, one.ScratchDir, ticket.Epic, one.Model, one.Effort, extraDirs...)
+	args = withContextNote(args, agentKind, t.Type)
 	args = harness.WritableDirectoryArgs(agentrunner.Kind(agentKind), args, l.Projects.AgentsConfig(ticket.Project).WritableDirectories, deps.SessionHomes.Claude, deps.SessionHomes.Codex, cwd)
 	prompt := srvrecovery.LaunchPrompt(agentKind, srvrecovery.LaunchSkill(t), ticket.String())
 	args, noteFile, err := l.applyLaunchNote(ticket, launchNote(t, cwd), agentKind == agent.AgentCodex, args)

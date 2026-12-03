@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changes
+
+- A Claude implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. The note does not stop it. Run `gx skills install` to update the matching `gx-implement` rule.
+
 ## v0.56.0 - 2026-12-03
 
 ### Breaking

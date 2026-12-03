@@ -3,6 +3,7 @@ package sched
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,37 @@ func TestSetLaunchStep_PublishesOneTicketChangedPerChange(t *testing.T) {
 	case ev := <-evs:
 		t.Fatalf("extra event %+v for a missing run or a repeated step", ev)
 	default:
+	}
+}
+
+func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
+	t.Parallel()
+	base := agent.AgentArgs(agent.AgentClaude, t.TempDir(), "scratch", "epic", "", "")
+	for _, tc := range []struct {
+		ticketType string
+		want       bool
+	}{
+		{"", true},
+		{"implement", true},
+		{"verify", false},
+		{"code-review", false},
+	} {
+		args := withContextNote(slices.Clone(base), agent.AgentClaude, tc.ticketType)
+		at := slices.Index(args, "--settings")
+		if at < 0 || slices.Contains(args[at+1:], "--settings") {
+			t.Fatalf("type %q: args = %v, want one --settings", tc.ticketType, args)
+		}
+		settings := args[at+1]
+		if got := strings.Contains(settings, `"PostToolUse":[{"hooks":[{"command":"gx agent context-note","type":"command"}]}]`); got != tc.want {
+			t.Errorf("type %q: context-note hook = %v, want %v in %s", tc.ticketType, got, tc.want, settings)
+		}
+		if !strings.Contains(settings, "gx agent guard-bash") || !strings.Contains(settings, `"disableClaudeAiConnectors":true`) {
+			t.Errorf("type %q: settings lost the launch's own: %s", tc.ticketType, settings)
+		}
+	}
+	codex := []string{"-c", "x=1"}
+	if got := withContextNote(codex, agent.AgentCodex, "implement"); !slices.Equal(got, codex) {
+		t.Errorf("codex args = %v, want them unchanged", got)
 	}
 }
 

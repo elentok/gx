@@ -148,8 +148,11 @@ call, and `work` is total minus prefix. A `~` marks a prefix and work based on a
 
 - Trigger a fork at **90K** of **total** context — that leaves headroom under the 130K smart-zone
   budget for growth the check can't see (mid-turn, between checkpoints).
-- The ticket's budget counts work only, so compare **work** with the ticket's
-  `expected_context_window`, never total.
+- gx also sends one note when total passes **90K**. It does not stop the session. Act on it as the
+  90K trigger, the same as when your own check shows 90K total.
+- The ticket's budget counts work only, so for the record compare **work** with the ticket's
+  `expected_context_window`, never total. Work above `expected_context_window` alone is not a fork
+  trigger.
 
 If the check itself fails (the command errors or can't identify the session), treat that as
 over-budget — fail toward forking, not past it.
