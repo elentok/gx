@@ -28,33 +28,11 @@ func (l *Reads) limitUsage(path string, status wire.SessionStatus, compute func(
 	at := l.now()
 	running := status.State == wire.SessionWorking && !status.Background
 	if running && kept.usage != nil && at.Sub(kept.at) < usageRefresh {
-		return cloneUsage(kept.usage)
+		return kept.usage.Clone()
 	}
 	usage := compute()
 	if usage != nil {
-		kept.at, kept.usage = at, cloneUsage(usage)
+		kept.at, kept.usage = at, usage.Clone()
 	}
 	return usage
-}
-
-func cloneUsage(u *wire.SessionUsage) *wire.SessionUsage {
-	c := *u
-	c.EstimatedCost = clonePtr(u.EstimatedCost)
-	c.MainTokens, c.SubagentTokens = clonePtr(u.MainTokens), clonePtr(u.SubagentTokens)
-	if t := u.Totals; t != nil {
-		c.Totals = &wire.SessionTokenTotals{
-			InputTokens: clonePtr(t.InputTokens), CacheReadTokens: clonePtr(t.CacheReadTokens),
-			CacheCreationTokens: clonePtr(t.CacheCreationTokens), OutputTokens: clonePtr(t.OutputTokens),
-			ReasoningTokens: clonePtr(t.ReasoningTokens),
-		}
-	}
-	return &c
-}
-
-func clonePtr[T any](p *T) *T {
-	if p == nil {
-		return nil
-	}
-	v := *p
-	return &v
 }
