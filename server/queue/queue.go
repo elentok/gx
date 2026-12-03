@@ -21,6 +21,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/reqorigin"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
@@ -691,7 +692,7 @@ func handle(web, needState bool, do func(wire.QueueRequest, Ctx) (wire.QueueResu
 			wire.WriteJSON(w, Refusal(wire.ReasonStale, "a state token is required; review the current question"))
 			return
 		}
-		req.Source = wire.RequestOrigin(r, web)
+		req.Source = reqorigin.Of(r, web)
 		var qc Ctx
 		if !web {
 			qc.Investigator = r.Header.Get(wire.InvestigateHeader)

@@ -27,6 +27,7 @@ import (
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/ticketwrite"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/reqorigin"
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -707,7 +708,7 @@ func repairWriteAs(web bool, do func(wire.RepairRequest, repairCtx) (wire.Repair
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		rc := repairCtx{RequireState: web, origin: wire.RequestOrigin(r, web)}
+		rc := repairCtx{RequireState: web, origin: reqorigin.Of(r, web)}
 		if !web {
 			rc.investigator = r.Header.Get(wire.InvestigateHeader)
 		}
