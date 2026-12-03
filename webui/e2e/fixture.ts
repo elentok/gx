@@ -107,6 +107,8 @@ interface FixtureOutput {
   fork_hook_dir?: string
   /** Only the `limits-timed` scenario prints its fake files. */
   limits_timed?: LimitsTimedFiles
+  /** Only the scenarios with a fake Claude login print its files. */
+  claude_login?: { state_dir: string; clock_file: string; calls_file: string; bin_dir: string }
 }
 
 /** The `limits-timed` scenario's reading fake files (`testutil/gxfixture/output/output.go`). */
@@ -308,6 +310,10 @@ export interface Fixture {
   readonly judgeHook: string
   /** The text of every chat post (Slack and Telegram) so far, oldest first. Empty without a chat-capture scenario. */
   chatPosts(): Promise<string[]>
+  /** Runs a `gxfixture claude` action on the fake Claude login; `turn` returns once the turn ends. */
+  claude(action: string, value: string): Promise<void>
+  /** Every run of the fake `claude` and `security`, oldest first. */
+  claudeCalls(): Promise<Array<{ program: string; args: string[] }>>
   /** The `bg-progress` scenario's task output files by name; append lines to the `growing-output` one, then `\n[exited with code 0]\n` to end its shell. Empty elsewhere. */
   readonly taskFiles: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent call ids by name (`running`, `finished`, `missing`); the subagent files and meta.json are in `taskFiles`. Undefined elsewhere. */
@@ -501,6 +507,16 @@ async function startFixture(
             .filter(Boolean)
             .map((line) => (JSON.parse(line) as { text: string }).text)
         : [],
+    async claude(action, value) {
+      await run(process.env.GX_E2E_GXFIXTURE!, ["claude", String(proc.pid), action, value], {
+        timeout: 90_000,
+      })
+    },
+    claudeCalls: async () =>
+      (await readFile(out.claude_login?.calls_file ?? "", "utf8").catch(() => ""))
+        .split("\n")
+        .filter(Boolean)
+        .map((line) => JSON.parse(line) as { program: string; args: string[] }),
     taskFiles: out.task_files ?? {},
     subagents: out.subagents && {
       sessionId: out.subagents.session_id,

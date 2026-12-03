@@ -431,7 +431,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (203). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (209). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1230,6 +1230,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     sets and resets, and an empty save removes the key, against project.json; the unset judge model reads as the
     project's worker model and sets and resets;
     `/settings/p/<project>/s/cpu-watchdog` and `.../s/web-ui` land on the Project section).
+
+## Claude login (`claude-login`)
+
+- **245. Claude logout and recovery** (`claude-login.e2e.ts`; shape `ok`)
+  - a logout under a running Queue agent shows a toast whose "Open" lands on `/settings/claude`, with no dialog and
+    no `auth login` call;
+  - the logged-out strip shows on Epics, an epic, a ticket, Agents, a design, Stats and Settings;
+  - the ticket stays claimed, its commit is not merged and no pause shows.
 
 ## Restart and migration (`restart`, `restart-run`, `migration`)
 

@@ -209,7 +209,10 @@ import (
 //
 // Resume at Create tickets (+1): only a real server and agent show an ended session leading to a new one;
 // the Go tests fake the session's end.
-const maxFlows = 208
+//
+// Claude logout and recovery (+1): one real logout has to reach the toast, every page and the ticket
+// agent; vitest and the Go tests each see one of these alone.
+const maxFlows = 209
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 
