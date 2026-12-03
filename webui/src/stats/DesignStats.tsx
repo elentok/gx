@@ -93,7 +93,7 @@ function entriesOf(d: StatsDesigns): Entry[] {
             true,
             base.medians,
             base.writer_medians,
-            `${base.designs} Designs that ran writer subagents, any day`,
+            `${base.designs} ${base.designs === 1 ? "Design" : "Designs"} that ran writer subagents, any day`,
           ),
         ]
       : []),

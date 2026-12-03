@@ -78,7 +78,7 @@ func TestDesignStatsScenario_StatsReturnTheSeededTotals(t *testing.T) {
 	for _, want := range []string{
 		"demo:stats-alpha (gx v1.2.3)", "demo:stats-gamma (before the change)", "writers: not available",
 		"demo:past-writers (before the change)",
-		"before the change: medians of 1 Designs that ran writer subagents",
+		"before the change: medians of 1 Design that ran writer subagents",
 		"demo:past-lost (before the change)\n    published tickets 1, per ticket: time not available",
 		"spec: time not available, cost not available, tokens not available",
 	} {

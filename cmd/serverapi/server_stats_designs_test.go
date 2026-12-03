@@ -85,6 +85,19 @@ func TestServerStats_TextShowsTheDesignSection(t *testing.T) {
 	}
 }
 
+func TestServerStats_TextSaysOneDesignForABaselineOfOne(t *testing.T) {
+	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
+		BeforeChange: statsdesigns.StatsDesignBaseline{Designs: 1},
+	}}
+	var buf bytes.Buffer
+	if err := printStats(&buf, s, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := buf.String(); !strings.Contains(got, "medians of 1 Design that ran") {
+		t.Errorf("want the singular for one Design: %s", got)
+	}
+}
+
 func TestServerStats_TextShowsBeforeTheChangeWhenTheRangeHasNoDesign(t *testing.T) {
 	s := wire.Stats{Range: 7, Designs: statsdesigns.StatsDesigns{
 		BeforeChange: statsdesigns.StatsDesignBaseline{Designs: 2},

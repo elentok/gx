@@ -44,7 +44,11 @@ func printDesigns(w io.Writer, d statsdesigns.StatsDesigns, days int) error {
 		writeDesignWriter(&b, "writer median", d.WriterMedians)
 	}
 	if base := d.BeforeChange; base.Designs > 0 {
-		fmt.Fprintf(&b, "  %s: medians of %d Designs that ran writer subagents, any day\n", beforeChange, base.Designs)
+		noun := "Designs"
+		if base.Designs == 1 {
+			noun = "Design"
+		}
+		fmt.Fprintf(&b, "  %s: medians of %d %s that ran writer subagents, any day\n", beforeChange, base.Designs, noun)
 		writeDesignValues(&b, base.Medians)
 		writeDesignWriter(&b, "writer median", base.WriterMedians)
 	}

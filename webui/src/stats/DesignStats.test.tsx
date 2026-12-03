@@ -100,6 +100,13 @@ test("past Designs show as before the change, with their own median apart from t
   expect(names).toEqual(["Median", "gx:alpha", "Median before the change", "gx:past"])
 })
 
+test("a before the change median of one Design says Design, not Designs", async () => {
+  const one = { ...designs, before_change: { ...designs.before_change, designs: 1 } }
+  renderStats(async () => statsOf({}, { designs: one }))
+  const baseline = await designEntry("Speed and cost per ticket", "Median before the change")
+  expect(baseline).toContain("1 Design that ran writer subagents, any day")
+})
+
 test("the Design section is one muted line with no Design data", async () => {
   renderStats(async () => statsOf())
   const region = await screen.findByRole("region", { name: "Design" })
