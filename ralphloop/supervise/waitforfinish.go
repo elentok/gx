@@ -1,10 +1,8 @@
 package supervise
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -46,7 +44,8 @@ const (
 // (compact + finish-up re-prompt) and falls back into normal polling —
 // unlike rate-limit/paused (repair) pauses, this never blocks the
 // scheduler via Gate.pause.
-func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
+func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) (err error) {
+	defer func() { CloseLoginHold(&p, err) }()
 	smartZone := p.SmartZone
 	if smartZone <= 0 {
 		smartZone = agent.DefaultSmartZone
@@ -62,19 +61,10 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 	mguard := NewModelGuard(d, p)
 	lguard := NewLongTicketGuard(d, p)
 	var codexHold CodexHold
-	if resume := p.Resume; resume != nil {
-		p.Resume = func(id string) (agentrunner.Session, error) {
-			s, err := resume(id)
-			if err == nil {
-				p.Session, p.Pane = s, s.ID
-				// A fresh start has a transcript of its own.
-				sessionID = cmp.Or(s.SessionID, sessionID)
-			}
-			return s, err
-		}
-	}
 	woken := WokenTurnGuard{Cap: ccap, Tick: func() (bool, error) {
 		return guardTick(d, p, sessionID, ccap, recovery, mguard, lguard)
+	}, Login: func() (bool, error) {
+		return HoldClaudeLogin(d, &p, &sessionID, nil)
 	}}
 	for {
 		pollMs := int(ccap.PollInterval(SmartZonePollMs*time.Millisecond) / time.Millisecond)
@@ -129,7 +119,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 
 			confirmed, err := ConfirmFinished(d, nil, p.SessionOrDefault(), waitForFinishStates)
 			if err != nil {
-				if held, herr := HoldDiedTurn(d, p, sessionID, waitForFinishStates, err); herr != nil {
+				if held, herr := HoldClaudeLogin(d, &p, &sessionID, err); herr != nil {
 					return herr
 				} else if held {
 					continue
@@ -143,7 +133,7 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 				elapsedMs = 0
 				continue
 			}
-			if held, err := HoldClaudeLogin(d, p, sessionID, waitForFinishStates); err != nil {
+			if held, err := HoldClaudeLogin(d, &p, &sessionID, nil); err != nil {
 				return err
 			} else if held {
 				continue
@@ -200,12 +190,15 @@ func WaitForFinish(d deps.Deps, p LaunchParams, sessionID string) error {
 			continue
 		}
 		if !errors.Is(err, agentrunner.ErrTimeout) {
-			if held, herr := HoldDiedTurn(d, p, sessionID, waitForFinishStates, err); herr != nil {
+			if held, herr := HoldClaudeLogin(d, &p, &sessionID, err); herr != nil {
 				return herr
 			} else if held {
 				continue
 			}
 			return fmt.Errorf("waiting for agent to finish: %w", err)
+		}
+		if err := LoginStopped(d, p); err != nil {
+			return err
 		}
 		elapsedMs += pollMs
 
@@ -778,12 +771,12 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 				ReportLoginError(d, p, sessionID)
 				return false, fmt.Errorf("confirming %s still finished after background task gate: %w", p.Label, err)
 			}
-			if confirmed {
+			if confirmed && woken.Login != nil {
 				// After a hold the finish is not confirmed any more.
-				held, err := HoldClaudeLogin(d, p, sessionID, append(slices.Clone(until), agentrunner.StateBlocked))
+				held, err := woken.Login()
 				return !held, err
 			}
-			return false, nil
+			return confirmed, nil
 		}
 
 		if heldMs >= nextCheckMs {
@@ -839,11 +832,13 @@ func WaitForBackgroundTasks(d deps.Deps, p LaunchParams, sessionID string, until
 
 // WokenTurnGuard is what a caller of WaitForBackgroundTasks runs while a turn a
 // task woke is running: Tick is the guards of the caller's own timed-out poll,
-// and Cap shortens the poll while it can still fire. The zero value guards
-// nothing.
+// and Cap shortens the poll while it can still fire. Login is HoldClaudeLogin
+// on the caller's own params, for the finish this wait confirms. The zero value
+// guards nothing.
 type WokenTurnGuard struct {
-	Cap  *ContextCap
-	Tick func() (acted bool, err error)
+	Cap   *ContextCap
+	Tick  func() (acted bool, err error)
+	Login func() (held bool, err error)
 }
 
 // contextOccupancy reads the selected agent's own local session data. A

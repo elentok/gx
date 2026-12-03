@@ -331,7 +331,7 @@ const mergeDeferCap = 2*conflictResolutionTimeoutMs*time.Millisecond + 10*time.M
 // debounced, and an outstanding backgrounded shell command in the transcript
 // keeps holding. Without this a long test run in the background reads as a
 // finish, and the ticket is paused zero-commit before the agent commits.
-func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s agentrunner.Session) error {
+func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s agentrunner.Session) (err error) {
 	until := supervise.RunnerFinishStates
 	waitStates := append(slices.Clone(until), agentrunner.StateBlocked)
 	p := supervise.LaunchParams{
@@ -341,6 +341,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket, LaunchedAt: o.LaunchedAt,
 		OnLoginHold: o.OnLoginHold,
 	}
+	defer func() { supervise.CloseLoginHold(&p, err) }()
 	in := supervise.WatchPersonInput(d.Runner, s)
 	defer func() { in.Close() }()
 	p.Input = in
@@ -354,8 +355,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 			if err == nil {
 				in.Close()
 				s, in = resumed, supervise.WatchPersonInput(d.Runner, resumed)
-				p.Session, p.Pane, p.Input = s, s.ID, in
-				lastSessionID = cmp.Or(s.SessionID, lastSessionID)
+				p.Input = in
 			}
 			return resumed, err
 		}
@@ -376,7 +376,8 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		saved := *h.Hold
 		h.Hold = nil
 		// A gone agent gave no Status above.
-		if _, err := supervise.ResumeLoginHold(d, p, cmp.Or(lastSessionID, s.SessionID), waitStates, saved, h.Gone); err != nil {
+		lastSessionID = cmp.Or(lastSessionID, s.SessionID)
+		if _, err := supervise.ResumeLoginHold(d, &p, &lastSessionID, saved, h.Gone); err != nil {
 			return err
 		}
 	}
@@ -389,6 +390,9 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		st, err := d.Runner.Wait(s, waitStates, poll)
 		if err != nil {
 			if errors.Is(err, agentrunner.ErrTimeout) {
+				if err := supervise.LoginStopped(d, p); err != nil {
+					return err
+				}
 				sessionID := ""
 				if status, err := d.Runner.Status(s); err == nil {
 					sessionID = status.SessionID
@@ -407,7 +411,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 				}
 				continue
 			}
-			if held, herr := supervise.HoldDiedTurn(d, p, lastSessionID, waitStates, err); herr != nil {
+			if held, herr := supervise.HoldClaudeLogin(d, &p, &lastSessionID, err); herr != nil {
 				return herr
 			} else if held {
 				continue
@@ -461,7 +465,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		confirmed, err := supervise.ConfirmFinished(d, in, s, until)
 		if err != nil {
-			if held, herr := supervise.HoldDiedTurn(d, p, lastSessionID, waitStates, err); herr != nil {
+			if held, herr := supervise.HoldClaudeLogin(d, &p, &lastSessionID, err); herr != nil {
 				return herr
 			} else if held {
 				continue
@@ -471,7 +475,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		if !confirmed {
 			continue
 		}
-		if held, err := supervise.HoldClaudeLogin(d, p, lastSessionID, waitStates); err != nil {
+		if held, err := supervise.HoldClaudeLogin(d, &p, &lastSessionID, nil); err != nil {
 			return err
 		} else if held {
 			continue
@@ -486,6 +490,8 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		woken := supervise.WokenTurnGuard{Cap: ccap, Tick: func() (bool, error) {
 			return guardTick(sessionID)
+		}, Login: func() (bool, error) {
+			return supervise.HoldClaudeLogin(d, &p, &lastSessionID, nil)
 		}}
 		confirmed, err = supervise.WaitForBackgroundTasks(d, p, sessionID, until, &elapsedMs, woken)
 		if err != nil {

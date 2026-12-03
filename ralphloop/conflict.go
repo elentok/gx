@@ -11,7 +11,6 @@ import (
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"log/slog"
-	"slices"
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
@@ -453,8 +452,8 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 		before, err := d.Runner.Status(live)
 		gone = gone || errors.Is(err, agentrunner.ErrSessionDied)
 		launchParams.Session = live
-		waitStates := append(slices.Clone(supervise.RunnerFinishStates), agentrunner.StateBlocked)
-		held, err := supervise.ResumeLoginHold(d, launchParams, before.SessionID, waitStates, saved, gone)
+		sessionID = before.SessionID
+		held, err := supervise.ResumeLoginHold(d, &launchParams, &sessionID, saved, gone)
 		if err != nil {
 			return "", fmt.Errorf("holding reattached conflict-resolution agent %s: %w", label, err)
 		}
@@ -465,17 +464,21 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 			}
 			return "", nil
 		}
-		// A resumed agent is a new session.
-		launchParams.Session, launchParams.Pane = live, live.ID
 	}
 
-	agent, err := d.Runner.Status(live)
-	if err != nil {
-		return "", fmt.Errorf("conflict-resolution session %s: %w", label, err)
+	// An open hold has a turn running whatever the status says, and the id it
+	// gave is the one to follow.
+	wait := launchParams.LoginHeldOpen()
+	if !wait {
+		agent, err := d.Runner.Status(live)
+		if err != nil {
+			return "", fmt.Errorf("conflict-resolution session %s: %w", label, err)
+		}
+		sessionID = agent.SessionID
+		wait = !supervise.AlreadyFinished(string(agent.State))
 	}
-	sessionID = agent.SessionID
 
-	if !supervise.AlreadyFinished(string(agent.State)) {
+	if wait {
 		if err := supervise.WaitForFinish(d, launchParams, sessionID); err != nil {
 			return "", fmt.Errorf("waiting for reattached conflict-resolution agent %s to finish: %w", label, err)
 		}

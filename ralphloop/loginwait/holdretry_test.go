@@ -1,6 +1,7 @@
 package loginwait
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"testing"
@@ -34,9 +35,21 @@ func newRetryRig(t *testing.T, snap claudeauth.Snapshot) *retryRig {
 			}
 		},
 	}
+	// As a caller's wait loop does: look again after each turn that ends.
 	r.run = func() error {
-		_, err := supervise.HoldClaudeLogin(r.d, p, "sess-1", []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle})
-		return err
+		sessionID := "sess-1"
+		until := []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle}
+		var died error
+		for {
+			held, err := supervise.HoldClaudeLogin(r.d, &p, &sessionID, died)
+			if err != nil || !held {
+				supervise.CloseLoginHold(&p, cmp.Or(err, died))
+				return cmp.Or(err, died)
+			}
+			for died = agentrunner.ErrTimeout; errors.Is(died, agentrunner.ErrTimeout); {
+				_, died = r.d.Runner.Wait(p.SessionOrDefault(), until, time.Millisecond)
+			}
+		}
 	}
 	return r
 }
@@ -103,7 +116,8 @@ func TestClaudeLoginResumedHoldWaitsOnlyForTheSavedDueTime(t *testing.T) {
 	}
 	saved := claudeauth.LoginHold{Error: "authentication_failed", Status: 401, Tries: 1, Due: loginNow.Add(30 * time.Second)}
 	r.run = func() error {
-		_, err := supervise.ResumeLoginHold(r.d, p, "sess-1", []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle}, saved, false)
+		sessionID := "sess-1"
+		_, err := supervise.ResumeLoginHold(r.d, &p, &sessionID, saved, false)
 		return err
 	}
 	r.start()

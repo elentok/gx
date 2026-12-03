@@ -44,6 +44,9 @@ type LaunchParams struct {
 	// OnLoginHold hears the Login hold of HoldClaudeLogin: the hold when it
 	// starts or changes, nil when it ends. Nil hears nothing.
 	OnLoginHold func(hold *claudeauth.LoginHold)
+	// login is the open hold, from "continue" until that turn ends; nil is none.
+	// Unexported, so only a value copy of these params hands it on.
+	login *loginRetries
 
 	// Stopped reports that gx is stopping the run, which ends the wait of
 	// WaitClaudeLogin. Nil never stops.
