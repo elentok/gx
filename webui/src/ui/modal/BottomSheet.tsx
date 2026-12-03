@@ -33,6 +33,10 @@ interface BottomSheetProps extends Omit<BoxProps, "children"> {
   topGap?: number
   /** Draw the grab handle on a phone; false for a sheet whose mock has none. */
   handle?: boolean
+  /** The grab handle's props, for a sheet that spaces it differently. */
+  handleProps?: BoxProps
+  /** The panel's props on a phone, over the sheet's own. */
+  phone?: BoxProps
   /** The panel's props on a wide screen, where this is a centered Modal and not a sheet. */
   desktop?: BoxProps
   /** The backdrop's props on a wide screen, such as a dialog that sits near the top. */
@@ -53,6 +57,8 @@ export function BottomSheet({
   fillViewport,
   topGap,
   handle = true,
+  handleProps,
+  phone,
   desktop,
   desktopBackdrop,
   followViewport,
@@ -88,8 +94,9 @@ export function BottomSheet({
       backdrop={{ inset: undefined, ...viewport.overlay, alignItems: "flex-end", p: "0" }}
       {...sheetPanel}
       {...(fillViewport ? { h: viewport.sheetHeight } : { maxH: "80%", overflow: "auto" })}
+      {...phone}
     >
-      {handle && <GrabHandle mt="2" />}
+      {handle && <GrabHandle mt="2" {...handleProps} />}
       {children}
     </Modal>
   )

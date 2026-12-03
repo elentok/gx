@@ -160,6 +160,10 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
       onClose={onClose}
       gap="3"
       desktop={{ w: "460px" }}
+      // The whole height, so the buttons stay in view above the on-screen keyboard.
+      phone={{ maxH: "full" }}
+      // The panel's padding already sets the handle off from the top edge.
+      handleProps={{ mt: "0" }}
       data-mock-part="dialog"
     >
       <Box display="flex" alignItems="center" gap="2" data-mock-part="head">
