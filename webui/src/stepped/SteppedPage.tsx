@@ -5,12 +5,14 @@ import { useConnectionContext, useConnectionState } from "../connection"
 import { DesignChat } from "../design/ChatLog"
 import { hasChat, roundKeyOf, roundOf, useSessionChat, type FetchChat } from "../design/chat"
 import { type RoundDraft, useRoundDraft } from "../design/roundDraft"
+import { tailCard } from "../design/DeliveryCard"
+import { visibleFailure } from "../design/FailureBanner"
 import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
 import type { FetchScreen } from "../design/screen"
 import { Failure, StartDesignButton } from "../design/SessionControls"
-import type { SessionInfo } from "../generated/server"
+import { FailureKindRateLimit, type SessionInfo } from "../generated/server"
 import type { CodexRefusal } from "../shell/modelPickerOpen"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
@@ -78,6 +80,12 @@ export interface SteppedPageProps {
   /** A step after the flow's own (Retro). */
   extraStep?: ExtraStep
   designMenu: DesignMenu
+}
+
+// A rate limit leaves the person nothing to press.
+function needsPerson(session: SessionInfo, done?: boolean) {
+  const failure = visibleFailure(session.failure, done)
+  return (!!failure && failure.kind !== FailureKindRateLimit) || tailCard(session) !== null
 }
 
 // The right of the title row, left of the menu: the failed-start message and the Start or Continue button.
@@ -154,7 +162,7 @@ export function SteppedPage({
   const conn = useConnectionContext()
   const connState = useConnectionState(conn)
   const [selected, setSelected] = useState<string>()
-  const [pick, setPick] = useState<{ key: string; view: ChatView }>()
+  const [pick, setPick] = useState<{ key: string; view: ChatView; overNeed: boolean }>()
   const [stepsOpen, setStepsOpen] = useState(false)
   // Below desktop the chat takes the full width: the footer's Add, Note, Auto, countdown and Send need it on one line.
   // The steps then open from the header like on a phone.
@@ -200,11 +208,21 @@ export function SteppedPage({
   const round = chatty ? roundOf(chat) : []
   const hasRound = round.length > 0
   const hasStatus = !!status
-  const picked = pick?.key === viewKey ? pick.view : undefined
+  // Status hides the chat's notices and cards, so a session that needs the person is not shown there
+  // unless the reader picks it during that need. The pick loses that right when the need ends.
+  const need = !!session && chatty && needsPerson(session, model?.done)
+  if (!need && pick?.overNeed && pick.key.startsWith(`${session?.id}|`)) {
+    setPick({ ...pick, overNeed: false })
+  }
+  const stored = pick?.key === viewKey ? pick : undefined
+  const picked = need && stored?.view === "status" && !stored.overNeed ? undefined : stored?.view
   const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound)
   const view: ChatView =
-    picked && !gone ? picked : hasRound ? "questions" : hasStatus ? "status" : "chat"
-  const onView = useCallback((next: ChatView) => setPick({ key: viewKey, view: next }), [viewKey])
+    picked && !gone ? picked : hasRound ? "questions" : hasStatus && !need ? "status" : "chat"
+  const onView = useCallback(
+    (next: ChatView) => setPick({ key: viewKey, view: next, overNeed: need }),
+    [viewKey, need],
+  )
   // Leaving the questions (a send, Escape) goes to Status where the page has one.
   const onQuestions = useCallback(
     (on: boolean) => onView(on ? "questions" : hasStatus ? "status" : "chat"),

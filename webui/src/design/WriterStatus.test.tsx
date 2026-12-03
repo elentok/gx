@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import { afterEach, expect, onTestFinished, test, vi } from "vitest"
 import { closeConfirm } from "../actions/confirmRequest"
 import { TICK_MS } from "../connection"
-import type { EpicDetail, FocusReport, SessionRoundCard } from "../generated/server"
+import type { EpicDetail, FocusReport, SessionInfo, SessionRoundCard } from "../generated/server"
 import type {
   DraftState,
   DraftedTicket,
@@ -501,6 +501,95 @@ test("Escape from Questions returns to Status", async () => {
   expect(writingView().getByRole("button", { name: "Status" }).getAttribute("aria-pressed")).toBe(
     "true",
   )
+})
+
+const blocked: Partial<SessionInfo> = {
+  status: { state: "blocked" },
+  failure: { kind: "blocked", why: "dialog", label: "Waiting at a prompt in the terminal" },
+}
+const chatShown = [
+  ["Status", "false"],
+  ["Chat", "true"],
+]
+const pick = (name: string) => fireEvent.click(writingView().getByRole("button", { name }))
+const notice = () => screen.findByRole("button", { name: "Close dialog" })
+
+async function renderNeeding(over: Partial<SessionInfo>, round: unknown[] | null = null) {
+  const page = render(
+    [map("a")],
+    [session("a", over)],
+    "/d/gx:a",
+    writingDetail(),
+    roundChat(round),
+  )
+  await screen.findByRole("group", { name: "Writing view" })
+  return {
+    page,
+    become: (next: Partial<SessionInfo>) => act(() => page.setSessions([session("a", next)])),
+  }
+}
+
+test("a session that needs the person opens Chat on load, with its notice", async () => {
+  await renderNeeding(blocked)
+  expect(pressedViews()).toEqual(chatShown)
+  expect(await notice()).toBeTruthy()
+})
+
+test("a need leaves a picked Status, and the page returns to Status when it goes", async () => {
+  const { become } = await renderNeeding({})
+  pick("Chat")
+  pick("Status")
+  await become(blocked)
+  expect(pressedViews()).toEqual(chatShown)
+  await become({})
+  expect(pressedViews()).toEqual(statusShown)
+})
+
+test("a Status pick during a need holds for that need only", async () => {
+  const { become } = await renderNeeding(blocked)
+  pick("Status")
+  // A new read of the same need.
+  await become({ ...blocked })
+  expect(pressedViews()).toEqual(statusShown)
+  await become({})
+  await become(blocked)
+  expect(pressedViews()).toEqual(chatShown)
+})
+
+test("a Chat pick made during a need stays after it", async () => {
+  const { become } = await renderNeeding(blocked)
+  pick("Status")
+  pick("Chat")
+  await become({})
+  expect(pressedViews()).toEqual(chatShown)
+})
+
+test("a gx card at the chat tail opens Chat", async () => {
+  const { become } = await renderNeeding({})
+  expect(pressedViews()).toEqual(statusShown)
+  await become({ actionable: { gx_raised: true, reason: "gx stopped the session" } })
+  expect(pressedViews()).toEqual(chatShown)
+})
+
+test("a rate limited session stays on Status", async () => {
+  await renderNeeding({ failure: { kind: "rate-limit", label: "Rate limited" } })
+  expect(pressedViews()).toEqual(statusShown)
+})
+
+test("with a round open, a need leaves a picked Status for Questions", async () => {
+  const { become } = await renderNeeding({}, [askCard])
+  await screen.findByRole("group", { name: "Questions" })
+  pick("Status")
+  await become(blocked)
+  expect(screen.getByRole("group", { name: "Questions" })).toBeTruthy()
+})
+
+test("a need does not move a reader who is on Chat in a round", async () => {
+  const { become } = await renderNeeding({}, [askCard])
+  await screen.findByRole("group", { name: "Questions" })
+  pick("Chat")
+  await become(blocked)
+  expect(pressedViews()).toContainEqual(["Chat", "true"])
 })
 
 test.each([

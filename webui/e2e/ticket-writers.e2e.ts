@@ -388,7 +388,13 @@ async function continueResumes(page: Page, fixture: Fixture, session: string) {
     .poll(() => fixture.cli("server", "logs"))
     .toMatch(/design not resumed.*auto-advance is off/)
   expect(await liveAgents(fixture)).toEqual([])
+  // The ended session needs the person, so the page left Status by itself.
+  const view = page.getByRole("group", { name: "Writing view" })
+  await expect(view.getByRole("button", { name: "Chat" })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByText("Session ended")).toBeVisible()
   await resume.click()
+  await expect(view.getByRole("button", { name: "Status" })).toHaveAttribute("aria-pressed", "true")
+  await expect(status(page).getByRole("region").first()).toBeVisible()
   await allPublished(page)
   await expectResumedFrom(fixture, before)
 }

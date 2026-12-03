@@ -1571,7 +1571,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (scenario `ticket-writers-resume`: shape `writing` with the fake restart binary and a resume turn, 1440px).
   - "Restart server" while writers run: the dialog says "1 agent is running. Agents keep running through the
     restart", the pid changes, the same session stays live and no "Continue" shows.
-  - Auto-advance off, `gx agents stop`: "Continue" shows, the server logs why nothing starts; the click publishes
+  - Auto-advance off, `gx agents stop`: "Continue" shows, the server logs why nothing starts, and the page has
+    left Status for Chat with "Session ended". The click brings back Status and its writer cards, and publishes
     all 14; the manifest and the 5 handed-in bodies keep their checksum.
   - A fresh server, writer 1's retry already recorded, auto-advance on: the stop alone publishes all 14 with the
     same checksums, start time and tries; the three retried tickets move to the Main agent, as the reply lists.
