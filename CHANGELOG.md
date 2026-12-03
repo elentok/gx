@@ -1,5 +1,49 @@
 # Changelog
 
+## v0.56.0 - 2026-12-03
+
+### Breaking
+
+- gx removed Triage, including `gx tickets triage`, `gx server triage`, its API routes, web pages and skill. Finish Triage work before upgrading, because old data isn't imported.
+- gx now judges open follow-ups at first start, using model allowance, and may close or move them without asking. Set `GX_NO_JUDGING=1` on the server to prevent this.
+- The web UI is now on by default at `127.0.0.1:7422`. To keep it off, set `server.web.listen` to `""` and restart.
+- Ticket writing needs the new skills and the `gx-writer` agent. Run `gx skills install` after upgrading.
+- `gx tickets add --body`, `lint-claims` and `publish` can now refuse missing files or spec headings. Fix the body, or pass `--allow-claim-misses` where accepted.
+- gx now refuses ticket bodies with commands such as `npx` or `pnpm dlx`. Use package scripts instead.
+- Design publishing is stricter about unfinished drafts, empty sections, manifests and writer plans. Fix what the refusal lists, then publish again.
+- Designs now refuse Codex models limited to multi-agent v1. Choose a v2 model for the Design or in Settings.
+- Judges need Claude Code 2.1.328 or newer, and Codex judges need a file login in `auth.json`.
+- Budgets and limits now count Codex runs and can stop them. Check your budget before long Codex runs.
+- Queue agent IDs are now `queue-<project>~<epic>~<NN>`. Update bookmarks and scripts that use the old IDs.
+- The chat draft API no longer returns `worktree_path`. Update API clients that read it.
+- v0.55.0 can't read new notification settings or ticket-writing plans. Before rolling back, change each channel's `kinds` back to a list.
+
+### Features
+
+- gx now judges each new follow-up and can close it, merge duplicates, move it to a backlog or create ready tickets.
+- A new Follow-ups page lets you answer a judge's question, retry or reopen, including on your phone.
+- The Design page now shows each ticket writer's progress, and you can resume, retry or take over failed drafts.
+- The Stats page now shows time, cost, tokens and faults for each Design step and writer.
+- gx now reads Claude and Codex usage limits itself, and you can refresh them from the web or with `gx usage refresh`.
+
+### Changes
+
+- Usage limits now show when gx last read them, and a newer reading can lower the stored number.
+- A Design whose agent ends while creating tickets now starts a new session when auto-advance is on.
+- Claim checks during Design now ask you one question for each wrong claim.
+- Costs now follow the model version and include Codex, and gx reprices stored Claude costs where transcripts still exist.
+- A chat stopped at Claude's trust dialog now shows a trust card.
+- The Stats page now caches unchanged epics and refetches at most every 5 minutes.
+
+### Fixes
+
+- Usage limit menus and weekly reset dates now put agents on hold instead of leaving them blocked or paused.
+- Usage numbers no longer stay high after your real usage falls.
+- Allow and Deny no longer fail with `request-changed` while an auto-block countdown is running.
+- Restarting from the web UI now works with many projects.
+- Cleaning the brief index no longer loses lines over 1 MB.
+- Plus smaller fixes to the web UI, chat drafts, Codex agents, prompt delivery and `gx brief`.
+
 ## v0.55.0 - 2026-12-01
 
 - **Breaking:** `gx check` now runs `go vet` and `go build` by default on changed Go packages, so a check that passed before can fail. A skipped kind says why it was skipped.
