@@ -150,6 +150,8 @@ type Deps struct {
 	// TicketsWaiting reports whether a Claude ticket waits for the login; nil
 	// means none does.
 	TicketsWaiting func() bool
+	// Notifier sends the login's notices; nil sends none.
+	Notifier Notifier
 }
 
 const stateFileName = "claude-login.json"
@@ -162,7 +164,8 @@ type saved struct {
 	Seen []string `json:"seen,omitempty"`
 	// Recovered are the keys seen before a block last ended: their errors are
 	// over.
-	Recovered []string `json:"recovered,omitempty"`
+	Recovered []string    `json:"recovered,omitempty"`
+	Sent      *sentNotice `json:"sentNotice,omitempty"`
 }
 
 // counters are the ones claudeauth.Snapshot documents.
@@ -203,6 +206,7 @@ type Login struct {
 
 	changedBlock   func()
 	ticketsWaiting func() bool
+	notices        notices
 	signIn         signIns
 	// published is the last encoded Block, guarded by probing.
 	published []byte
@@ -243,6 +247,10 @@ func New(d Deps) *Login {
 		status: Status{State: StateNotApplicable}, stopped: opts.Off, changed: make(chan struct{}),
 		changedBlock: d.Changed, ticketsWaiting: d.TicketsWaiting,
 	}
+	if d.Notifier != nil {
+		l.notices.notifier, l.notices.now, l.notices.save = d.Notifier, l.clock.Now, l.save
+		l.OnChange(l.notices.onChange)
+	}
 	l.signIn.file = recordFile{path: filepath.Join(d.StateDir, recordFileName), log: d.Log}
 	// A restart sends nothing: the first periodic test is a whole interval away.
 	l.lastTest = l.clock.Now()
@@ -267,7 +275,7 @@ func (l *Login) load() {
 		l.log.Warn("reading the saved Claude login state failed", "err", err)
 		return
 	}
-	l.status, l.counts, l.seen, l.recovered = s.Status, s.counters, s.Seen, s.Recovered
+	l.status, l.counts, l.seen, l.recovered, l.notices.sent = s.Status, s.counters, s.Seen, s.Recovered, s.Sent
 }
 
 // save writes the current state. It reads it under saving, so of two writers
@@ -276,7 +284,7 @@ func (l *Login) save() {
 	l.saving.Lock()
 	defer l.saving.Unlock()
 	l.mu.Lock()
-	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen), Recovered: slices.Clone(l.recovered)}
+	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen), Recovered: slices.Clone(l.recovered), Sent: l.notices.last()}
 	l.mu.Unlock()
 	data, err := json.Marshal(s)
 	if err == nil {

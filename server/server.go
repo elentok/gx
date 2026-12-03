@@ -480,7 +480,7 @@ func New(cfg Config) (*Server, error) {
 	s.push = newPush(s, quiet)
 	s.writer = newTicketWriter(s)
 	// s.explain is set further down, so the func reads it when called.
-	s.claudeLogin = newClaudeLogin(cfg, events, s.guards, log, func() bool { return claudeTicketsWaiting(s.explain, s.registry) })
+	s.claudeLogin = newClaudeLogin(cfg, events, s.guards, log, func() bool { return claudeTicketsWaiting(s.explain, s.registry) }, loginNotifier{s})
 	s.recovery = newRecovery(s)
 	// Built once the fields they copy are set; they and rec reach each other through s.
 	s.rec, s.landing, s.merger = merge.New(s.mergeDeps())

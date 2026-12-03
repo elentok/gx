@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"slices"
 
+	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/runs"
@@ -13,11 +14,18 @@ import (
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 )
 
-func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log *slog.Logger, ticketsWaiting func() bool) *claudelogin.Login {
+// loginNotifier reads the server lazily: the web listener is built after the
+// login.
+type loginNotifier struct{ s *Server }
+
+func (n loginNotifier) Notice(notice notify.ServerNotice) { n.s.chat.Notice(notice) }
+func (n loginNotifier) WebURL() string                    { return n.s.WebURL() }
+
+func newClaudeLogin(cfg Config, events *broker.Broker, guards *runs.Guards, log *slog.Logger, ticketsWaiting func() bool, notifier claudelogin.Notifier) *claudelogin.Login {
 	changed := func() { events.Publish(loginwire.EventClaudeLoginChanged, "") }
 	login := claudelogin.New(claudelogin.Deps{
 		Env: cfg.Env, LookPath: cfg.LookPath, StateDir: cfg.StateDir, Log: log, Options: cfg.ClaudeLogin,
-		Changed: changed, TicketsWaiting: ticketsWaiting,
+		Changed: changed, TicketsWaiting: ticketsWaiting, Notifier: notifier,
 	})
 	login.OnSignInChange(changed)
 	// The claim pass lifts or sets the hold and publishes the verdicts.
