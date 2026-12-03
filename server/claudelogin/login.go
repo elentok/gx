@@ -63,6 +63,8 @@ const (
 	defaultUnclearWindow        = 15 * time.Minute
 	defaultTestInterval         = 5 * time.Minute
 	defaultTestTimeout          = 3 * time.Minute
+	defaultSignInLinkTimeout    = time.Minute
+	defaultSignInTimeout        = 15 * time.Minute
 )
 
 var defaultRetryDelays = []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute}
@@ -122,6 +124,12 @@ func (o Options) withDefaults() Options {
 	}
 	if o.RetryDelays == nil {
 		o.RetryDelays = defaultRetryDelays
+	}
+	if o.SignInLinkTimeout == 0 {
+		o.SignInLinkTimeout = defaultSignInLinkTimeout
+	}
+	if o.SignInTimeout == 0 {
+		o.SignInTimeout = defaultSignInTimeout
 	}
 	if o.Location == nil {
 		o.Location = time.Local
@@ -228,6 +236,7 @@ func New(d Deps) *Login {
 		status: Status{State: StateNotApplicable}, stopped: opts.Off, changed: make(chan struct{}),
 		changedBlock: d.Changed, ticketsWaiting: d.TicketsWaiting,
 	}
+	l.signIn.file = recordFile{path: filepath.Join(d.StateDir, recordFileName), log: d.Log}
 	// A restart sends nothing: the first periodic test is a whole interval away.
 	l.lastTest = l.clock.Now()
 	l.ctx, l.cancel = context.WithCancel(context.Background())
@@ -346,6 +355,7 @@ func (l *Login) Run(ctx context.Context) {
 		l.mu.Lock()
 		l.cancel()
 		l.mu.Unlock()
+		l.signIn.shutdown()
 		l.checks.Wait()
 	}()
 	if l.opts.Off {
@@ -461,6 +471,7 @@ func (l *Login) probe() (kc keychain, ran bool) {
 	}
 	next, applies := derive(l.Status(), kc, st)
 	l.apply(next, !applies, false)
+	l.signIn.endIfLocked(kc)
 	return kc, true
 }
 
@@ -514,6 +525,7 @@ func (l *Login) CheckKeychain(ctx context.Context) (locked bool, err error) {
 		return false, err
 	}
 	l.apply(withKeychain(l.Status(), kc), false, false)
+	l.signIn.endIfLocked(kc)
 	l.wake()
 	return kc == keychainShut, nil
 }

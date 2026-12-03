@@ -87,6 +87,9 @@ type signIns struct {
 	mu       sync.Mutex
 	run      *signInRun // nil before the first sign-in
 	onChange []func()
+	file     recordFile
+	// recorded is the ID of the sign-in the record file names.
+	recorded string
 }
 
 // signInRun is one process. signIns.mu guards the fields.
@@ -97,6 +100,8 @@ type signInRun struct {
 	// exited is set once the process is reaped: nothing is left to cancel.
 	exited bool
 	reaped chan struct{}
+	// keepRecord leaves the record for the next server start.
+	keepRecord bool
 	// refusal, lastLine and done are what the output said about the end.
 	refusal, lastLine string
 	done              bool
@@ -150,11 +155,27 @@ func (l *Login) OnSignInChange(fn func()) {
 	l.signIn.onChange = append(l.signIn.onChange, fn)
 }
 
-// Start starts a sign-in, or returns the open one.
+// Start starts a sign-in, or returns the open one. With a locked keychain it
+// starts no process, and the sign-in it returns is locked.
 func (l *Login) Start() (got SignIn, err error) {
+	if run, open := l.Read(); open && run.State.open() {
+		return run, nil
+	}
+	locked, err := l.CheckKeychain(l.ctx)
+	if err != nil {
+		l.log.Warn("Claude sign-in", "err", err)
+		err = nil
+	}
 	s := &l.signIn
 	s.change(func() {
-		if !s.open() {
+		switch {
+		case s.open():
+		case l.ctx.Err() != nil:
+			err = errors.New("the server is stopping")
+			return
+		case locked:
+			s.run = &signInRun{SignIn: SignIn{ID: rand.Text(), State: SignInLocked}, exited: true}
+		default:
 			var run *signInRun
 			if run, err = l.startProcess(); err != nil {
 				return
@@ -192,8 +213,11 @@ func (l *Login) startProcess() (*signInRun, error) {
 		return nil, fmt.Errorf("claude auth login: %w", err)
 	}
 	run.pid = cmd.Process.Pid
-	// Not in l.checks: nothing ends this process when the server stops, so Run
-	// would wait on it.
+	if l.signIn.file.write(run.ID, run.pid) {
+		l.signIn.recorded = run.ID
+	}
+	l.signIn.limit(run, l.clock, l.opts)
+	// Not in l.checks: Run stops this process itself, before it waits on them.
 	go func() {
 		// The exit code below says how it ended.
 		_ = cmd.Wait()
@@ -202,6 +226,81 @@ func (l *Login) startProcess() (*signInRun, error) {
 		l.finishSignIn(run, cmd.ProcessState.ExitCode())
 	}()
 	return run, nil
+}
+
+// limit ends run when it shows no link, or runs, too long. The waits begin
+// before it returns, so both count from the start.
+func (s *signIns) limit(run *signInRun, clock *Clock, opts Options) {
+	noLink, dropNoLink := clock.After(opts.SignInLinkTimeout)
+	expired, dropExpired := clock.After(opts.SignInTimeout)
+	go func() {
+		defer dropNoLink()
+		defer dropExpired()
+		for {
+			select {
+			case <-noLink:
+				noLink = nil
+				s.end(SignInFailed, "Claude showed no sign-in link.", func(r *signInRun) bool {
+					return r == run && r.State == SignInStarting
+				})
+			case <-expired:
+				s.end(SignInExpired, "", func(r *signInRun) bool { return r == run })
+				return
+			case <-run.reaped:
+				return
+			}
+		}
+	}()
+}
+
+// end moves the open sign-in to state, if match accepts it, and kills its
+// process. It returns the sign-in it ended, or nil.
+func (s *signIns) end(state SignInState, reason string, match func(*signInRun) bool) (ended *signInRun) {
+	s.change(func() {
+		if !s.open() || s.run.exited || !match(s.run) {
+			return
+		}
+		ended = s.run
+		ended.State, ended.Problem, ended.Reason = state, "", reason
+		if state == SignInLocked {
+			ended.Link = ""
+		}
+	})
+	if ended != nil {
+		procgroup.Stop(ended.pid, outputDelay)
+	}
+	return ended
+}
+
+func anySignIn(*signInRun) bool { return true }
+
+// endIfLocked ends the open sign-in when its code could not be saved.
+func (s *signIns) endIfLocked(kc keychain) {
+	if kc == keychainShut {
+		s.end(SignInLocked, "", anySignIn)
+	}
+}
+
+// shutdown returns once no sign-in process is left. An open one keeps its
+// record, so the next server start says what happened to it.
+func (s *signIns) shutdown() {
+	var run *signInRun
+	s.change(func() {
+		if s.run == nil || s.run.exited {
+			return
+		}
+		run = s.run
+		if run.State.open() {
+			run.State, run.Problem, run.Reason = SignInFailed, "", restartReason
+			run.keepRecord = true
+		}
+	})
+	if run == nil {
+		return
+	}
+	// Also for a sign-in that ended already: its stop may still be under way.
+	procgroup.Stop(run.pid, outputDelay)
+	<-run.reaped
 }
 
 // lineWriter hands each whole line of one pipe to line. An unfinished one, such
@@ -278,6 +377,8 @@ func (l *Login) SubmitCode(code string) (err error) {
 	var stdin io.Writer
 	s.change(func() {
 		switch {
+		case l.Status().State == StateLocked:
+			err = ErrSignInKeychainLocked
 		case !s.open() || s.run.State == SignInStarting:
 			err = ErrNoSignIn
 		case s.run.State == SignInChecking:
@@ -299,21 +400,11 @@ func (l *Login) SubmitCode(code string) (err error) {
 
 // Cancel kills the open sign-in and returns once its process is gone. The login
 // stays as it was.
-func (l *Login) Cancel() (err error) {
-	s := &l.signIn
-	var run *signInRun
-	s.change(func() {
-		if !s.open() || s.run.exited {
-			err = ErrNoSignIn
-			return
-		}
-		run = s.run
-		run.State, run.Problem = SignInCancelled, ""
-	})
-	if err != nil {
-		return err
+func (l *Login) Cancel() error {
+	run := l.signIn.end(SignInCancelled, "", anySignIn)
+	if run == nil {
+		return ErrNoSignIn
 	}
-	procgroup.Stop(run.pid, outputDelay)
 	<-run.reaped
 	return nil
 }
@@ -323,6 +414,9 @@ func (l *Login) finishSignIn(run *signInRun, code int) {
 	success := false
 	l.signIn.change(func() {
 		run.exited = true
+		if l.signIn.recorded == run.ID && !run.keepRecord {
+			l.signIn.file.remove()
+		}
 		close(run.reaped)
 		switch {
 		case !run.State.open():

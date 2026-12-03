@@ -1,7 +1,3 @@
-//go:build signinwip
-
-// Not built until the sign-in limits exist; the build tag goes with them.
-
 package claudelogin_test
 
 import (
