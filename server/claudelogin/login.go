@@ -280,10 +280,10 @@ func (l *Login) save() {
 	}
 }
 
-// Clock is the login clock.
-func (l *Login) Clock() *Clock { return l.clock }
+// Now is the login clock's Now.
+func (l *Login) Now() time.Time { return l.clock.Now() }
 
-// After is Clock().After.
+// After is the login clock's After.
 func (l *Login) After(d time.Duration) (<-chan struct{}, func()) { return l.clock.After(d) }
 
 // RetryDelays are Options.RetryDelays.

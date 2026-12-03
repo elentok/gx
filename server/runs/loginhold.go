@@ -24,9 +24,7 @@ func (r *Registry) MarkLoginHold(address string, hold *claudeauth.LoginHold) boo
 		t.SlotReleased = false
 	}
 	r.runs[address] = t
-	if retake {
-		r.save()
-	}
+	r.save()
 	return true
 }
 

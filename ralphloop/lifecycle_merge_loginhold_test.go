@@ -42,6 +42,7 @@ func (l loggedOutLogin) Done() <-chan struct{}    { return l.stopped }
 
 // No test request succeeds here, so no retry delay starts.
 func (l loggedOutLogin) After(time.Duration) (<-chan struct{}, func()) { return nil, func() {} }
+func (l loggedOutLogin) Now() time.Time                                { return time.Time{} }
 func (l loggedOutLogin) RetryDelays() []time.Duration                  { return nil }
 
 func TestMergeBuilt_LoginHoldOfTheLockHolderDoesNotUseUpTheDeferCap(t *testing.T) {

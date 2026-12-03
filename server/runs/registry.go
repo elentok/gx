@@ -114,8 +114,8 @@ type TrackedRun struct {
 	// restart re-derives the hold from the runner's rate-limit check.
 	RateLimited    bool      `json:"-"`
 	RateLimitReset time.Time `json:"-"`
-	// LoginHold is set while the run is in a Login hold. Not saved.
-	LoginHold *claudeauth.LoginHold `json:"-"`
+	// LoginHold is set while the run is in a Login hold.
+	LoginHold *claudeauth.LoginHold `json:"login_hold,omitempty"`
 	// HolderUnreachable marks a run whose holder is alive but did not answer
 	// its dial; the settle loop retries. Never saved: a restart re-adopts.
 	HolderUnreachable bool `json:"-"`
@@ -216,9 +216,8 @@ func Open(stateDir string, log *slog.Logger) (*Registry, []TrackedRun, error) {
 		return nil, nil, err
 	}
 	for i := range saved {
-		// Only an answer wait is saved: a slot a Login hold freed comes back
-		// with the restart that drops the hold.
-		if saved[i].WaitingSince.IsZero() {
+		// A released slot stays released only for what still waits.
+		if saved[i].WaitingSince.IsZero() && saved[i].LoginHold == nil {
 			saved[i].SlotReleased = false
 		}
 	}

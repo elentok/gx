@@ -210,11 +210,15 @@ func runLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 		// needs it again.
 		sent := hold.Working
 		if !sent {
-			if err := waitLoginRetry(d, p, turn, &retries); err != nil {
+			save := func(due time.Time) {
+				hold.Due, hold.Tries, hold.Blocks = due, retries.tries, retries.blocks
+				report(&hold)
+			}
+			if err := waitLoginRetry(d, p, turn, &retries, hold.Due, save); err != nil {
 				return true, err
 			}
 			// Before the prompt, so the run counts again as the agent starts.
-			hold.Working, hold.Tries, hold.Blocks = true, retries.tries, retries.blocks
+			hold.Working, hold.Due, hold.Tries, hold.Blocks = true, time.Time{}, retries.tries, retries.blocks
 			report(&hold)
 		}
 		if !sent || p.Gone {
@@ -242,13 +246,18 @@ func runLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 // waitLoginRetry waits until the held agent is due a "continue": at once on a
 // release since its turn, else a retry delay after a successful test request.
 // A session that is gone ends the wait with its error, and so does a died one
-// that p cannot resume.
-func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries) error {
+// that p cannot resume. savedDue is the delay a restart interrupted, and save
+// hears the due time of each new one.
+func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries, savedDue time.Time, save func(due time.Time)) error {
 	delays := d.ClaudeLogin.RetryDelays()
 	var due <-chan struct{}
 	drop := func() {}
 	defer func() { drop() }()
 	waiting, elapsed := false, false
+	if !savedDue.IsZero() {
+		due, drop = d.ClaudeLogin.After(savedDue.Sub(d.ClaudeLogin.Now()))
+		waiting = true
+	}
 	for {
 		// Taken before the read, so no change falls between the two.
 		changed := d.ClaudeLogin.Changed()
@@ -273,6 +282,7 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		case succeeded && !waiting:
 			due, drop = d.ClaudeLogin.After(delays[r.tries])
 			waiting = true
+			save(d.ClaudeLogin.Now().Add(delays[r.tries]))
 		}
 		select {
 		case <-due:

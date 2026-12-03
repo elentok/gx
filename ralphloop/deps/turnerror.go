@@ -17,6 +17,8 @@ type LoginReporter interface {
 	Changed() <-chan struct{}
 	// Done is closed when the login stops, as the server does.
 	Done() <-chan struct{}
+	// Now is the time on the login clock.
+	Now() time.Time
 	// After is closed once d has passed on the login clock; the func drops the
 	// wait.
 	After(d time.Duration) (<-chan struct{}, func())

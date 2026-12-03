@@ -38,6 +38,11 @@ type fakeDelay struct {
 	due, dropped chan struct{}
 }
 
+// loginNow is the manual login clock's time, which never moves.
+var loginNow = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func (f *fakeLogin) Now() time.Time { return loginNow }
+
 func (f *fakeLogin) After(d time.Duration) (<-chan struct{}, func()) {
 	delay := fakeDelay{d: d, due: make(chan struct{}), dropped: make(chan struct{})}
 	f.delays <- delay

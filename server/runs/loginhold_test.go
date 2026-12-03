@@ -151,18 +151,27 @@ func TestRunRegistry_LoginHoldLeavesAnAnsweredWaitUntouched(t *testing.T) {
 	}
 }
 
-// The hold is not saved, so a restart must not keep the slot it freed.
-func TestRunRegistry_LoginHoldReleaseIsDroppedByARestart(t *testing.T) {
+func TestRunRegistry_LoginHoldAndItsReleasedSlotSurviveARestart(t *testing.T) {
 	t.Parallel()
 	r, now := waitingRegistry(t, 0)
 	const addr = "proj:epic-a/01"
 	r.ClearWaiting(addr)
-	holdSince(r, addr, now.Add(-time.Hour))
+	hold := claudeauth.LoginHold{Error: "authentication_failed", Status: 401, Since: now.Add(-time.Hour).UTC().Round(0)}
+	r.MarkLoginHold(addr, &hold)
 	r.ReleaseWaiting(now, holdGrace, 1)
+	// A later change of the hold is saved too.
+	hold.Tries, hold.Blocks, hold.Releases, hold.Successes = 2, 1, 3, 4
+	r.MarkLoginHold(addr, &hold)
 
 	_, saved, err := Open(filepath.Dir(r.path), nil)
 
-	if err != nil || len(saved) != 1 || saved[0].SlotReleased {
-		t.Fatalf("saved = %+v, %v; want one run holding its slot", saved, err)
+	if err != nil || len(saved) != 1 {
+		t.Fatalf("saved = %+v, %v; want one run", saved, err)
+	}
+	if got := saved[0].LoginHold; got == nil || *got != hold {
+		t.Errorf("saved hold = %+v, want %+v", got, hold)
+	}
+	if !saved[0].SlotReleased {
+		t.Error("the restart took the released slot back")
 	}
 }

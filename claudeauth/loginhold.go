@@ -20,4 +20,7 @@ type LoginHold struct {
 	Blocks    uint64 `json:"blocks,omitempty"`
 	Releases  uint64 `json:"releases,omitempty"`
 	Successes uint64 `json:"successes,omitempty"`
+	// Due is when the delayed "continue" being waited for runs, on the login
+	// clock; zero with none.
+	Due time.Time `json:"due,omitzero"`
 }

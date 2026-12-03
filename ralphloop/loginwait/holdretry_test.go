@@ -26,7 +26,13 @@ func newRetryRig(t *testing.T, snap claudeauth.Snapshot) *retryRig {
 	r.login.set(snap)
 	p := supervise.LaunchParams{
 		Label: "iter-01", Agent: agent.AgentClaude, Session: agentrunner.Session{Label: "iter-01", ID: "pane-1"},
-		OnLoginHold: func(h *claudeauth.LoginHold) { r.holds <- h },
+		// The report that only saves a started delay's due time is not a step
+		// these tests follow.
+		OnLoginHold: func(h *claudeauth.LoginHold) {
+			if h == nil || h.Due.IsZero() {
+				r.holds <- h
+			}
+		},
 	}
 	r.run = func() error {
 		_, err := supervise.HoldClaudeLogin(r.d, p, "sess-1", []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle})
@@ -84,6 +90,33 @@ func (r *retryRig) release(t *testing.T) {
 	r.login.set(r.snap)
 	r.waitContinued(t)
 	r.waitHeld(t)
+}
+
+// The delay a restart interrupted runs for what is left of it, not in full.
+func TestClaudeLoginResumedHoldWaitsOnlyForTheSavedDueTime(t *testing.T) {
+	t.Parallel()
+	r := newRetryRig(t, claudeauth.Snapshot{State: claudeauth.StateLoggedIn, Successes: 1})
+	r.runner.SetTurnError("iter-01", claudeauth.AgentError{})
+	p := supervise.LaunchParams{
+		Label: "iter-01", Agent: agent.AgentClaude, Session: agentrunner.Session{Label: "iter-01", ID: "pane-1"},
+		OnLoginHold: func(h *claudeauth.LoginHold) { r.holds <- h },
+	}
+	saved := claudeauth.LoginHold{Error: "authentication_failed", Status: 401, Tries: 1, Due: loginNow.Add(30 * time.Second)}
+	r.run = func() error {
+		_, err := supervise.ResumeLoginHold(r.d, p, "sess-1", []agentrunner.State{agentrunner.StateDone, agentrunner.StateIdle}, saved, false)
+		return err
+	}
+	r.start()
+
+	d := r.delay(t, 30*time.Second)
+	r.assertPrompts(t)
+	close(d.due)
+
+	r.waitContinued(t)
+	if err := receive(t, r.result, "end of the wait"); err != nil {
+		t.Fatalf("ResumeLoginHold: %v", err)
+	}
+	r.assertPrompts(t, "continue")
 }
 
 func continues(n int) []string {
