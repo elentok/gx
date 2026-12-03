@@ -21,6 +21,7 @@ import { useRefetchOnEvents } from "../refetch"
 import { Button } from "../ui/button/Button"
 import { BottomSheet } from "../ui/modal/BottomSheet"
 import { signInApi, type SignInApi } from "./api"
+import { OLD_PASSWORD_HINT, UNLOCK_INSTRUCTION } from "./copy"
 import { SignInAccount } from "./SignInAccount"
 import { closeClaudeSignIn, useClaudeSignInOpen } from "./signInOpen"
 import { SignInSteps } from "./SignInSteps"
@@ -226,7 +227,7 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
       {locked && (
         <>
           <Text fontSize="sm" data-mock-part="instruction">
-            On the gx Mac, open Keychain Access and choose “Unlock Keychain “login”…”.
+            {UNLOCK_INSTRUCTION}
           </Text>
           {message && (
             <Text role="alert" fontSize="sm" color="tone.paused.fg" overflowWrap="anywhere">
@@ -234,8 +235,7 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
             </Text>
           )}
           <Text fontSize="sm" color="text.muted">
-            Claude cannot save a new login until then. The keychain may still use an old Mac
-            password.
+            Claude cannot save a new login until then. {OLD_PASSWORD_HINT}
           </Text>
         </>
       )}

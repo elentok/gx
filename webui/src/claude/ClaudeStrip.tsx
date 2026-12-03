@@ -5,6 +5,7 @@ import { ClaudeLoginStateKeychainLocked, ClaudeLoginStateLoggedOut } from "../ge
 import { Button } from "../ui/button/Button"
 import { Strip } from "../ui/strip/Strip"
 import type { SignInApi } from "./api"
+import { LOCKED_TITLE, OLD_PASSWORD_HINT, UNLOCK_INSTRUCTION } from "./copy"
 import { ExpiryStrip } from "./ExpiryStrip"
 import { openClaudeSignIn } from "./signInOpen"
 import { useClaudeRecheck } from "./useClaudeRecheck"
@@ -42,8 +43,8 @@ function LockedStrip({ check }: { check?: SignInApi["check"] }) {
     <Strip
       tone="paused"
       icon={<LuLock />}
-      title="The keychain on the gx Mac is locked"
-      detail="gx starts no new Claude tickets. On the gx Mac, open Keychain Access and choose “Unlock Keychain “login”…”. The keychain may still use an old Mac password."
+      title={LOCKED_TITLE}
+      detail={`gx starts no new Claude tickets. ${UNLOCK_INSTRUCTION} ${OLD_PASSWORD_HINT}`}
       problem={message}
       part="keychain"
       actions={

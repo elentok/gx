@@ -1,10 +1,11 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, type ReactNode } from "react"
+import type { ReactNode } from "react"
 import type { SignInApi } from "../claude/api"
+import { OLD_PASSWORD_HINT, planName, UNLOCK_INSTRUCTION } from "../claude/copy"
 import { formatShownDate } from "../claude/shownDate"
 import { openClaudeSignIn } from "../claude/signInOpen"
-import { useClaudeCheck } from "../claude/useClaudeCheck"
-import { useConnectionContext, useSnapshotField } from "../connection"
+import { useClaudeRecheck } from "../claude/useClaudeRecheck"
+import { useSnapshotField } from "../connection"
 import {
   ClaudeLoginStateKeychainLocked,
   ClaudeLoginStateLoggedOut,
@@ -33,17 +34,12 @@ export function ClaudeGroup({ check }: { check?: SignInApi["check"] }) {
 }
 
 function LockedRow({ check }: { check?: SignInApi["check"] }) {
-  const connection = useConnectionContext()
-  const { check: recheck, pending, result, message } = useClaudeCheck(check)
-  // The new login state comes from the snapshot, not from the result.
-  useEffect(() => {
-    if (result) connection.refresh()
-  }, [result, connection])
+  const { check: recheck, pending, message } = useClaudeRecheck(check)
   return (
     <LoginRow
       chip="Keychain locked"
       tone="paused"
-      detail="On the gx Mac, open Keychain Access and choose “Unlock Keychain “login”…”. The keychain may still use an old Mac password."
+      detail={`${UNLOCK_INSTRUCTION} ${OLD_PASSWORD_HINT}`}
       problem={message}
       action={
         <Button size="sm" disabled={pending} onClick={recheck}>
@@ -98,7 +94,7 @@ function rowFor(login: ClaudeLogin): {
       button: "Log in to Claude",
     }
   }
-  const plan = login.plan && `${login.plan.charAt(0).toUpperCase()}${login.plan.slice(1)} plan`
+  const plan = login.plan && `${planName(login.plan)} plan`
   const account = {
     detail: [login.email, plan].filter(Boolean).join(" · "),
     button: "Log in again",

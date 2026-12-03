@@ -1,8 +1,9 @@
 import { Box, Text } from "@chakra-ui/react"
+import { planName } from "./copy"
 
 /** Which account a successful sign-in used. */
 export function SignInAccount({ email = "", plan = "" }: { email?: string; plan?: string }) {
-  const rows = { Account: email, Plan: plan.charAt(0).toUpperCase() + plan.slice(1) }
+  const rows = { Account: email, Plan: planName(plan) }
   return (
     <Box
       mt="6"

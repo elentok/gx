@@ -2,6 +2,7 @@ import type { FetchDefaultHarnesses } from "../agents/newSession"
 import { useDefaultHarness } from "../agents/useDefaultHarness"
 import { useSnapshotField } from "../connection"
 import { ClaudeLoginStateKeychainLocked, ClaudeLoginStateLoggedOut } from "../generated/claudelogin"
+import { LOCKED_TITLE } from "./copy"
 
 export type ClaudeFix = "login" | "check"
 
@@ -11,7 +12,7 @@ export interface ClaudeGate {
 }
 
 const LOGGED_OUT: ClaudeGate = { title: "Claude is logged out", fix: "login" }
-const LOCKED: ClaudeGate = { title: "The keychain on the gx Mac is locked", fix: "check" }
+const LOCKED: ClaudeGate = { title: LOCKED_TITLE, fix: "check" }
 
 /** Why a start with this harness cannot run now, if it cannot. Only Claude is ever blocked. */
 export function useClaudeGate(harness: string): ClaudeGate | undefined {
