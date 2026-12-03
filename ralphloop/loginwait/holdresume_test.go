@@ -79,6 +79,15 @@ func (r *heldRig) die() {
 	r.runner.SetCallErr("iter-01", agentrunner.SessionDied("claude exited"))
 }
 
+// waitFollowed takes the report that saves a resumed agent's session id, which
+// a gx restart needs to resume it again.
+func (r *heldRig) waitFollowed(t *testing.T, sessionID string) {
+	t.Helper()
+	if h := receive(t, r.holds, "report of the new session"); h == nil || !h.Working || h.Session != sessionID {
+		t.Fatalf("hold = %+v, want a working one on %s", h, sessionID)
+	}
+}
+
 // waitRecovered takes the end of the hold and of the wait.
 func (r *heldRig) waitRecovered(t *testing.T) {
 	t.Helper()
@@ -109,6 +118,7 @@ func TestClaudeLoginHoldResumesADeadAgentOnceTheLoginWorks(t *testing.T) {
 
 			r.login.set(claudeauth.Snapshot{Releases: 1})
 			r.waitContinued(t)
+			r.waitFollowed(t, "sess-2")
 			r.waitRecovered(t)
 			if got, want := rec.calls(), []string{"sess-1"}; !slices.Equal(got, want) {
 				t.Errorf("resumed %q, want %q", got, want)
@@ -157,10 +167,12 @@ func TestClaudeLoginHoldsAgainWhenAResumedTurnDiesLoggedOut(t *testing.T) {
 			r.die()
 			r.login.set(claudeauth.Snapshot{Releases: 1})
 			r.waitContinued(t)
+			r.waitFollowed(t, "sess-2")
 			r.waitHeld(t) // held again
 
 			r.login.set(claudeauth.Snapshot{Releases: 2})
 			r.waitContinued(t)
+			r.waitFollowed(t, "sess-3")
 			r.waitRecovered(t)
 			if got, want := rec.calls(), []string{"sess-1", second}; !slices.Equal(got, want) {
 				t.Errorf("resumed %q, want %q", got, want)
@@ -196,6 +208,7 @@ func TestClaudeLoginHoldsAResumedAgentThatDiesRightAfterItsHold(t *testing.T) {
 			r.die()
 			r.login.set(claudeauth.Snapshot{Releases: 1})
 			r.waitContinued(t)
+			r.waitFollowed(t, "sess-2")
 			if h := receive(t, r.holds, "end of the first hold"); h != nil {
 				t.Fatalf("hold = %+v, want it ended", h)
 			}
@@ -203,6 +216,7 @@ func TestClaudeLoginHoldsAResumedAgentThatDiesRightAfterItsHold(t *testing.T) {
 
 			r.login.set(claudeauth.Snapshot{Releases: 2})
 			r.waitContinued(t)
+			r.waitFollowed(t, "sess-3")
 			r.waitRecovered(t)
 			if got, want := rec.calls(), []string{"sess-1", second}; !slices.Equal(got, want) {
 				t.Errorf("resumed %q, want %q", got, want)

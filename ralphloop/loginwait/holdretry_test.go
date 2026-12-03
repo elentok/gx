@@ -109,6 +109,10 @@ func TestClaudeLoginResumedHoldWaitsOnlyForTheSavedDueTime(t *testing.T) {
 	r.start()
 
 	d := r.delay(t, 30*time.Second)
+	// The saved hold is reported again before the wait goes on.
+	if h := receive(t, r.holds, "report of the saved hold"); h == nil || h.Working || !h.Due.Equal(saved.Due) {
+		t.Fatalf("hold = %+v, want the saved one", h)
+	}
 	r.assertPrompts(t)
 	close(d.due)
 
