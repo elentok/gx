@@ -206,26 +206,43 @@ func TestClaudeLoginHoldRestartsADeadMergeConflictAgent(t *testing.T) {
 
 func TestClaudeLoginHoldDoesNotRestartASessionGxStopped(t *testing.T) {
 	t.Parallel()
+	// The pause must not need a working login. A login that works at once is
+	// where a session taken for a died one gets restarted.
+	logins := []struct {
+		name        string
+		worksAtOnce bool
+	}{{"login still failing", false}, {"login works at once", true}}
 	for _, runner := range resumingRunners {
-		t.Run(runner.name, func(t *testing.T) {
-			t.Parallel()
-			g := startResumeRig(t, runner.name, nil)
-			g.holdDead(t, queueLabel, runner.die)
-			session, live, err := g.r.Find(queueLabel)
-			if err != nil || !live {
-				t.Fatalf("find held session = %v, %v", live, err)
-			}
+		for _, login := range logins {
+			t.Run(runner.name+"/"+login.name, func(t *testing.T) {
+				t.Parallel()
+				g := startResumeRig(t, runner.name, nil)
+				g.holdDead(t, queueLabel, runner.die)
+				session, live, err := g.r.Find(queueLabel)
+				if err != nil || !live {
+					t.Fatalf("find held session = %v, %v", live, err)
+				}
+				ticket := g.f.TicketFile(t, "01")
 
-			if err := g.r.Stop(session); err != nil {
-				t.Fatal(err)
-			}
+				if err := g.r.Stop(session); err != nil {
+					t.Fatal(err)
+				}
 
-			rigs.WaitFileHas(t, g.f.TicketFile(t, "01"), "status: paused")
-			succeedTest(g.ctx, t, g.f.H, g.fake)
-			if ids := g.r.ResumeIDs(queueLabel); len(ids) != 1 {
-				t.Fatalf("starts = %q, want only the first", ids)
-			}
-		})
+				if login.worksAtOnce {
+					succeedTest(g.ctx, t, g.f.H, g.fake)
+					servertest.WaitState(t, rigs.DetectWait, "a pause or a restart", func() (bool, string) {
+						body := servertest.ReadFile(t, ticket)
+						return strings.Contains(body, "status: paused") || len(g.r.ResumeIDs(queueLabel)) > 1, body
+					})
+				} else {
+					rigs.WaitFileHas(t, ticket, "status: paused")
+					succeedTest(g.ctx, t, g.f.H, g.fake)
+				}
+				if ids := g.r.ResumeIDs(queueLabel); len(ids) != 1 {
+					t.Fatalf("starts = %q, want only the first", ids)
+				}
+			})
+		}
 	}
 }
 
