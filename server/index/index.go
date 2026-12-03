@@ -3,6 +3,7 @@
 package index
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -52,6 +53,8 @@ type Index struct {
 
 	// scan is the store read; tests swap it to count and delay scans.
 	scan func(string) ([]indexedTicket, map[string][]tickets.Epic, error)
+	// now times a Refresh; tests swap it to make one slow without waiting.
+	now func() time.Time
 	// flightMu guards running and pending, the single-flight state of Refresh.
 	flightMu sync.Mutex
 	running  bool
@@ -116,7 +119,7 @@ func New(storePath string, events *broker.Broker, log *slog.Logger) *Index {
 	if log == nil {
 		log = slog.Default()
 	}
-	i := &Index{events: events, storePath: storePath, log: log}
+	i := &Index{events: events, storePath: storePath, log: log, now: time.Now}
 	i.projCache = tickets.NewProjectCache(storePath, i.gen.Load)
 	list, loaded, err := scanStore(storePath)
 	if err != nil {
@@ -134,6 +137,10 @@ func (i *Index) Seed(dir string, epics []tickets.Epic) {
 	i.loaded[dir] = epics
 }
 
+// slowRefresh is the duration from which Refresh logs at Info. Faster ones log
+// at Debug, so they do not bury the warnings in server.log.
+const slowRefresh = 500 * time.Millisecond
+
 // Refresh rescans the store and replaces the index, publishing one
 // ticket-changed event per ticket that differs. Publishing happens under the
 // lock so a snapshot's seq always matches the list it carries. Unlike Rescan
@@ -143,7 +150,7 @@ func (i *Index) Seed(dir string, epics []tickets.Epic) {
 // meanwhile share one trailing scan that starts after they called. Scans run
 // one after another, so an older scan never installs over a newer one.
 func (i *Index) Refresh() error {
-	start := time.Now()
+	start := i.now()
 	caller := "unknown"
 	if pc, _, _, ok := runtime.Caller(1); ok {
 		if fn := runtime.FuncForPC(pc); fn != nil {
@@ -151,7 +158,12 @@ func (i *Index) Refresh() error {
 		}
 	}
 	err := i.refreshSingleFlight()
-	i.log.Info("Refresh", "duration", time.Since(start), "caller", caller)
+	duration := i.now().Sub(start)
+	level := slog.LevelDebug
+	if duration >= slowRefresh {
+		level = slog.LevelInfo
+	}
+	i.log.Log(context.Background(), level, "Refresh", "duration", duration, "caller", caller)
 	return err
 }
 

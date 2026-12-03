@@ -122,22 +122,47 @@ func TestRefresh_ConcurrentCallsShareOneTrailingScan(t *testing.T) {
 	}
 }
 
-// Seam: a Refresh logs one line with its duration and caller.
+// Seam: a fast Refresh logs one Debug line with its duration and caller.
 func TestRefresh_LogsDurationAndCaller(t *testing.T) {
 	t.Parallel()
 	store := t.TempDir()
 	writeSingleFlightTicket(t, store, "open")
 	var buf bytes.Buffer
-	log := slog.New(slog.NewTextHandler(&buf, nil))
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	idx := New(store, broker.New(0), log)
 	if err := idx.Refresh(); err != nil {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	if len(lines) != 1 || !strings.Contains(lines[0], "msg=Refresh") ||
+	if len(lines) != 1 || !strings.Contains(lines[0], "level=DEBUG") ||
+		!strings.Contains(lines[0], "msg=Refresh") ||
 		!strings.Contains(lines[0], "duration=") ||
 		!strings.Contains(lines[0], "caller=") ||
 		!strings.Contains(lines[0], "TestRefresh_LogsDurationAndCaller") {
 		t.Fatalf("log = %q, want one Refresh line with duration and caller", buf.String())
+	}
+}
+
+// Seam: a slow Refresh logs its line at Info, so the default level shows it.
+func TestRefresh_SlowScanLogsAtInfo(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	writeSingleFlightTicket(t, store, "open")
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	idx := New(store, broker.New(0), log)
+	now := time.Now()
+	idx.now = func() time.Time { return now }
+	idx.scan = func(p string) ([]indexedTicket, map[string][]tickets.Epic, error) {
+		now = now.Add(slowRefresh) // exactly the threshold counts as slow
+		return scanStore(p)
+	}
+	if err := idx.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 || !strings.Contains(lines[0], "level=INFO") ||
+		!strings.Contains(lines[0], "msg=Refresh") {
+		t.Fatalf("log = %q, want one Info Refresh line", buf.String())
 	}
 }
