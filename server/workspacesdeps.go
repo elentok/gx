@@ -49,7 +49,7 @@ func (d workspacesDirectory) DesignExists(key string) bool {
 
 // DraftExists reports whether a New Design draft with this id is stored.
 func (d workspacesDirectory) DraftExists(id string) bool {
-	return d.s.designs.DraftExists(id)
+	return d.s.designs.Drafts.DraftExists(id)
 }
 
 // ChatDraftExists reports whether a chat draft with this id is stored.

@@ -553,10 +553,10 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 		draftWorkspace = s.workspaces.Workspace(drafts.MemberKey(req.DraftID))
 	}
 	if req.DraftID != "" {
-		if d, err := s.drafts.Get(req.DraftID); err == nil {
+		if d, err := s.Drafts.drafts.Get(req.DraftID); err == nil {
 			draftExisted = true
 			for _, id := range d.Images {
-				if p, ok := imagestore.Find(s.drafts.ImagesDir(req.DraftID), id); ok {
+				if p, ok := imagestore.Find(s.Drafts.drafts.ImagesDir(req.DraftID), id); ok {
 					images = append(images, p)
 				}
 			}
@@ -566,7 +566,7 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	// entry, and the retry is a repeat the history skips. A failed save is
 	// logged and Start goes on.
 	if draftExisted {
-		if err := s.drafts.SaveToHistoryAs(req.DraftID, slug, idea); err != nil {
+		if err := s.Drafts.drafts.SaveToHistoryAs(req.DraftID, slug, idea); err != nil {
 			s.log.Warn("save started draft to history", "draft", req.DraftID, "err", err)
 		}
 	}
@@ -576,17 +576,17 @@ func (s *Designs) openNewDesign(req wire.DesignOpenRequest) (wire.SessionResult,
 	}
 	// The map exists: the draft's images are copied into it, so the draft goes.
 	if req.DraftID != "" {
-		if err := s.drafts.Delete(req.DraftID); err != nil {
+		if err := s.Drafts.drafts.Delete(req.DraftID); err != nil {
 			s.log.Warn("delete started draft", "draft", req.DraftID, "err", err)
 		}
-		s.dropDrafts(req.DraftID)
+		s.Drafts.dropDrafts(req.DraftID)
 		if draftExisted {
-			if err := s.drafts.RecordStart(req.DraftID, addr); err != nil {
+			if err := s.Drafts.drafts.RecordStart(req.DraftID, addr); err != nil {
 				s.log.Warn("record draft start", "draft", req.DraftID, "err", err)
 			}
 		}
 	}
-	if err := s.drafts.SetLastProject(req.Project); err != nil {
+	if err := s.Drafts.drafts.SetLastProject(req.Project); err != nil {
 		s.log.Warn("set last-used project", "project", req.Project, "err", err)
 	}
 	// The index must list the new epic before it gets a workspace member: a

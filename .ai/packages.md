@@ -214,7 +214,7 @@ import the root.
   (stop Sessions, clear hold, rename into `.archive`, stamp, re-key Sessions);
   route `epics/archive`, also called by `cleanup/archive-epic`
 - `server/designs/`: Design sessions (open, worktree, delete, cleanup the Manager and rescan call back);
-  routes `designs/open`, `designs/delete`, `designs/worktree`
+  routes `designs/open`, `designs/delete`, `designs/worktree`; `Drafts`: New Design drafts
 - `server/designs/ticketwriting/`: writer and ticket states of ticket writing (pure; `Build`)
 - `server/ticketops/`: ticket operations:
   ask and answer, agent verbs, cancel, unmute, retry, recommend, repair (resume, start over, merge, verify).

@@ -15,7 +15,7 @@ import (
 // slugTaken: the project has an epic of that name or a Design whose branch
 // would clash with it (the checks openNewDesign makes). An unknown project
 // takes nothing.
-func (s *Designs) slugTaken(project, slug string) bool {
+func (s *Drafts) slugTaken(project, slug string) bool {
 	dir, err := s.projects.Dir(project)
 	if err != nil {
 		return false
@@ -29,7 +29,7 @@ func (s *Designs) slugTaken(project, slug string) bool {
 // draftPickHistory serves POST /v1/designs/drafts/pick-history: it restores a
 // Design drafts entry's text, images and slug onto the page. The page's project
 // stays, and a slug taken in it is cleared with a notice.
-func (s *Designs) draftPickHistory(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftPickHistory(w http.ResponseWriter, r *http.Request) {
 	var req ops.DraftHistoryPickRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

@@ -13,7 +13,7 @@ import (
 // DraftProgressStep returns the rescan step that publishes a ticket change for
 // every map whose drafts progress file differs from the last run's. The store
 // watcher ignores the file, so `draft` and `draft submit` ping for a rescan.
-func DraftProgressStep(s *Designs) func() {
+func (s *Designs) DraftProgressStep() func() {
 	// seen maps an epic address to its progress file at the last run.
 	seen := map[string]string{}
 	var mu sync.Mutex

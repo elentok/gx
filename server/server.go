@@ -576,7 +576,7 @@ func New(cfg Config) (*Server, error) {
 	// The Manager copies projects, harness, sessionChat and liveReads, so it comes after them.
 	s.draftHistory = drafthistory.New(cfg.StateDir)
 	s.designs = designs.New(designsDeps(s))
-	s.designs.Startup()
+	s.designs.Drafts.Startup()
 	s.prompt = sessprompt.New(sessprompt.Deps{
 		Cfg: sessprompt.Config{
 			AutoAdvanceDelay: cfg.AutoAdvanceDelay, TurnSettleTimeout: cfg.TurnSettleTimeout,
@@ -650,7 +650,7 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.idx.OnRescan(s.scanJudgeQuestions)
 	s.idx.OnRescan(s.designs.ScanCleanups)
-	s.idx.OnRescan(designs.DraftProgressStep(s.designs))
+	s.idx.OnRescan(s.designs.DraftProgressStep())
 	s.idx.OnRescan(members{s}.pruneEpicMembers)
 	// Until the start-up migrations end no code may read or change tickets.
 	s.idx.SetReady(func() bool { return !s.migrator.Migrating() })

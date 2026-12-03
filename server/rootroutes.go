@@ -128,7 +128,7 @@ func (r rootRoutes) snapshot(w http.ResponseWriter, _ *http.Request) {
 		snap.Badge = badgeCount(sessions, snap.Tickets)
 	}
 	snap.Placements = s.workspaces.Place(sessions)
-	snap.DesignDrafts = s.designs.DraftRows(s.workspaces.Workspace)
+	snap.DesignDrafts = s.designs.Drafts.DraftRows(s.workspaces.Workspace)
 	snap.ChatDrafts = s.chatDrafts.Rows(s.workspaces.Workspace)
 	_ = json.NewEncoder(w).Encode(snap)
 }

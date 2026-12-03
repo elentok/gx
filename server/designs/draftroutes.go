@@ -18,7 +18,7 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-func (s *Designs) draftList(w http.ResponseWriter, _ *http.Request) {
+func (s *Drafts) draftList(w http.ResponseWriter, _ *http.Request) {
 	items, err := s.drafts.List()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -27,7 +27,7 @@ func (s *Designs) draftList(w http.ResponseWriter, _ *http.Request) {
 	wire.WriteJSON(w, items)
 }
 
-func (s *Designs) draftRead(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftRead(w http.ResponseWriter, r *http.Request) {
 	d, err := s.drafts.Get(r.URL.Query().Get("id"))
 	switch {
 	case errors.Is(err, drafts.ErrNotFound):
@@ -39,7 +39,7 @@ func (s *Designs) draftRead(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Designs) draftSave(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftSave(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftSaveRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -80,9 +80,8 @@ func (s *Designs) draftSave(w http.ResponseWriter, r *http.Request) {
 
 // draftCreate serves POST /v1/designs/drafts/create: a draft with a project,
 // slug and idea in one call, joining the workspace of FromSession. Unlike the
-// form's first save it makes no empty draft, so it runs no SweepEmpty. A plain
-// function, not a method: Designs sits at its method-count limit.
-func draftCreate(s *Designs, w http.ResponseWriter, r *http.Request) {
+// form's first save it makes no empty draft, so it runs no SweepEmpty.
+func (s *Drafts) draftCreate(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftCreateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -116,7 +115,7 @@ func draftCreate(s *Designs, w http.ResponseWriter, r *http.Request) {
 // joinNewDraft puts a just-created draft in the named workspace. An empty or
 // Default name, or no workspace store, joins nothing. An unknown name deletes
 // the draft again and reports refused, so no draft is left behind.
-func (s *Designs) joinNewDraft(id, workspace string) (refused bool) {
+func (s *Drafts) joinNewDraft(id, workspace string) (refused bool) {
 	if s.workspaces == nil || workspace == "" || workspace == workspaces.DefaultName {
 		return false
 	}
@@ -130,7 +129,7 @@ func (s *Designs) joinNewDraft(id, workspace string) (refused bool) {
 }
 
 // withStarted adds the Design a gone draft was started as, when a Start record exists.
-func (s *Designs) withStarted(res ops.DesignDraftSaveResult, id string) ops.DesignDraftSaveResult {
+func (s *Drafts) withStarted(res ops.DesignDraftSaveResult, id string) ops.DesignDraftSaveResult {
 	if res.Refused && res.Reason == ops.ReasonDraftGone {
 		res.Started = s.drafts.Started(id)
 	}
@@ -139,7 +138,7 @@ func (s *Designs) withStarted(res ops.DesignDraftSaveResult, id string) ops.Desi
 
 // draftTarget serves POST /v1/designs/drafts/target: the revision-free write
 // of a draft's slug and project. A changed project is also the last project used.
-func (s *Designs) draftTarget(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftTarget(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftTargetRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -160,7 +159,7 @@ func (s *Designs) draftTarget(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-func (s *Designs) lastProjectRead(w http.ResponseWriter, _ *http.Request) {
+func (s *Drafts) lastProjectRead(w http.ResponseWriter, _ *http.Request) {
 	p, err := s.drafts.LastProject()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -169,7 +168,7 @@ func (s *Designs) lastProjectRead(w http.ResponseWriter, _ *http.Request) {
 	wire.WriteJSON(w, ops.DesignLastProject{Project: p})
 }
 
-func (s *Designs) lastProjectSet(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) lastProjectSet(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignLastProject
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -184,7 +183,7 @@ func (s *Designs) lastProjectSet(w http.ResponseWriter, r *http.Request) {
 
 // draftImageUpload serves POST /v1/designs/drafts/images?id=<draft>: the body
 // is one image's raw bytes, capped like a session image upload.
-func (s *Designs) draftImageUpload(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftImageUpload(w http.ResponseWriter, r *http.Request) {
 	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, imagestore.MaxBytes+64<<10))
 	var tooBig *http.MaxBytesError
 	if errors.As(err, &tooBig) {
@@ -204,7 +203,7 @@ func (s *Designs) draftImageUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 // draftImageRemove serves POST /v1/designs/drafts/images/delete.
-func (s *Designs) draftImageRemove(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftImageRemove(w http.ResponseWriter, r *http.Request) {
 	var req wire.DraftImageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -220,7 +219,7 @@ func (s *Designs) draftImageRemove(w http.ResponseWriter, r *http.Request) {
 
 // draftImageServe serves GET /v1/designs/drafts/images?id=<draft>&image=<image>.
 // Get validates the draft id before it names a folder.
-func (s *Designs) draftImageServe(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftImageServe(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("id")
 	if _, err := s.drafts.Get(id); err != nil {
 		http.NotFound(w, r)
@@ -270,7 +269,7 @@ func mapImagesDir(dir, epic string, archivedFirst bool) (string, bool) {
 }
 
 // draftRemoveIfEmpty serves POST /v1/designs/drafts/remove-if-empty.
-func (s *Designs) draftRemoveIfEmpty(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftRemoveIfEmpty(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftLeaseRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -288,7 +287,7 @@ func (s *Designs) draftRemoveIfEmpty(w http.ResponseWriter, r *http.Request) {
 }
 
 // draftLease serves POST /v1/designs/drafts/lease: the open page's ping.
-func (s *Designs) draftLease(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftLease(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftLeaseRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -302,7 +301,7 @@ func (s *Designs) draftLease(w http.ResponseWriter, r *http.Request) {
 	wire.WriteJSON(w, res)
 }
 
-func (s *Designs) draftDelete(w http.ResponseWriter, r *http.Request) {
+func (s *Drafts) draftDelete(w http.ResponseWriter, r *http.Request) {
 	var req ops.DesignDraftDeleteRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)

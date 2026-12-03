@@ -25,57 +25,57 @@ func Routes(get func() *Designs) []wire.Route {
 		{
 			Pattern: "GET /v1/designs/drafts",
 			Web:     wire.WebRead,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftList(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftList(w, r) },
 		},
 		{
 			Pattern: "GET /v1/designs/drafts/read",
 			Web:     wire.WebRead,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftRead(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftRead(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/save",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftSave(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftSave(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/create",
-			Handler: func(w http.ResponseWriter, r *http.Request) { draftCreate(get(), w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftCreate(w, r) },
 		},
 		{
 			Pattern:    "POST /v1/designs/drafts/pick-history",
 			Web:        wire.WebWrite,
-			WebHandler: func(w http.ResponseWriter, r *http.Request) { get().draftPickHistory(w, r) },
+			WebHandler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftPickHistory(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/target",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftTarget(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftTarget(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/delete",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftDelete(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftDelete(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/remove-if-empty",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftRemoveIfEmpty(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftRemoveIfEmpty(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/lease",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftLease(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftLease(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/images",
 			Web:     wire.WebWrite,
 			RawBody: true,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftImageUpload(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftImageUpload(w, r) },
 		},
 		{
 			Pattern: "GET /v1/designs/drafts/images",
 			Web:     wire.WebRead,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftImageServe(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftImageServe(w, r) },
 		},
 		{
 			Pattern: "GET /v1/designs/images",
@@ -90,17 +90,17 @@ func Routes(get func() *Designs) []wire.Route {
 		{
 			Pattern: "POST /v1/designs/drafts/images/delete",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().draftImageRemove(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.draftImageRemove(w, r) },
 		},
 		{
 			Pattern: "GET /v1/designs/drafts/last-project",
 			Web:     wire.WebRead,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().lastProjectRead(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.lastProjectRead(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/drafts/last-project",
 			Web:     wire.WebWrite,
-			Handler: func(w http.ResponseWriter, r *http.Request) { get().lastProjectSet(w, r) },
+			Handler: func(w http.ResponseWriter, r *http.Request) { get().Drafts.lastProjectSet(w, r) },
 		},
 		{
 			Pattern: "POST /v1/designs/worktree",

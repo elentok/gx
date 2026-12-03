@@ -82,7 +82,7 @@ func (m members) pruneEpicMembers() {
 	err := s.workspaces.Prune(func(key string) bool {
 		switch kind, id := workspaces.ClassifyDraftKey(key); kind {
 		case workspaces.DesignDraft:
-			return s.designs.DraftExists(id)
+			return s.designs.Drafts.DraftExists(id)
 		case workspaces.ChatDraft:
 			return s.chatDrafts.Exists(id)
 		}

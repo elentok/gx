@@ -25,7 +25,7 @@ func (s *Designs) DesignEnded(ended sessions.Meta) {
 	}
 	s.guards.GoSettle(func() {
 		addr := oneoff.EpicAddress(ended.Ticket)
-		id, reason, err := resumeDesign(s, addr, ended)
+		id, reason, err := s.resumeDesign(addr, ended)
 		switch {
 		case err != nil:
 			s.log.Warn("design not resumed", "map", addr, "session", ended.ID, "reason", err.Error())
@@ -39,7 +39,7 @@ func (s *Designs) DesignEnded(ended sessions.Meta) {
 
 // resumeDesign opens the session that replaces ended. It returns the new
 // session's id, or the reason nothing started.
-func resumeDesign(s *Designs, addr string, ended sessions.Meta) (id, reason string, err error) {
+func (s *Designs) resumeDesign(addr string, ended sessions.Meta) (id, reason string, err error) {
 	switch {
 	case ended.NoResume:
 		return "", "gx stopped the session", nil
