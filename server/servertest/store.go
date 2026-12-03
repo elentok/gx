@@ -31,6 +31,13 @@ func WriteConfig(t *testing.T, path, store string, fields map[string]any) {
 	if given, ok := all["server"].(map[string]any); ok {
 		maps.Copy(srv, given)
 	}
+	// The harness starts with the web UI off, so a file that leaves the address
+	// out must not read as the default one.
+	web := map[string]any{"listen": ""}
+	if given, ok := srv["web"].(map[string]any); ok {
+		maps.Copy(web, given)
+	}
+	srv["web"] = web
 	all["server"] = srv
 	data, err := json.Marshal(all)
 	if err != nil {

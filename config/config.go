@@ -118,7 +118,8 @@ type WebFilesConfig struct {
 
 // WebConfig configures the web UI listener.
 type WebConfig struct {
-	// Listen is the host:port to serve the web UI on; empty means off.
+	// Listen is the host:port to serve the web UI on; DefaultWebListen unless
+	// the file says otherwise, and empty means off.
 	Listen string `json:"listen"`
 	// DevFrontend turns on Dev mode: gx runs its own Vite from the Dev
 	// checkout and serves the UI from it.
@@ -148,6 +149,10 @@ type WebConfig struct {
 // DefaultRecentlyFinished is the RecentlyFinished when none is configured.
 const DefaultRecentlyFinished = 5
 
+// DefaultWebListen is the web UI address when none is configured. It is
+// loopback, so other machines cannot reach it.
+const DefaultWebListen = "127.0.0.1:7422"
+
 // Default returns the default configuration.
 func Default() Config { return defaultWith(DataDir) }
 
@@ -168,7 +173,7 @@ func defaultWith(dataDir func() (string, error)) Config {
 		Agents:                DefaultAgentsConfig(),
 		Subscription:          DefaultSubscriptionConfig(),
 		TicketStore:           ticketStoreConfigWith(dataDir),
-		Server:                ServerConfig{WatchConfig: true, RecentlyFinished: DefaultRecentlyFinished, Web: WebConfig{TOTP: true, LeaderKeyMac: "cmd+e", LeaderKey: "ctrl+e"}},
+		Server:                ServerConfig{WatchConfig: true, RecentlyFinished: DefaultRecentlyFinished, Web: WebConfig{Listen: DefaultWebListen, TOTP: true, LeaderKeyMac: "cmd+e", LeaderKey: "ctrl+e"}},
 		Recovery:              RecoveryConfig{Enabled: true, NotifyHold: DefaultRecoveryNotifyHold},
 		CPUWatchdog:           DefaultCPUWatchdogConfig(),
 		Watchdog:              DefaultWatchdogConfig(),

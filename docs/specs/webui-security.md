@@ -90,8 +90,8 @@ from an authenticator app.
     so that a hostile page in my phone's browser cannot post to gx.
 13. As the person, I want the old warning about binding `0.0.0.0` gone, so that I am not warned
     about a token sent in plain text that no longer exists.
-14. As the person, I want the web listener to stay off until I set `server.web.listen`, so that a
-    fresh install opens no network port.
+14. As the person, I want the web listener on `127.0.0.1:7422` until I set `server.web.listen`
+    (`""` turns it off), so that a fresh install has a web UI that no other machine can reach.
 104. As the person, I want the opt-in loopback TCP listener (`server.tcp-listen`) to refuse any
      request with an `Origin` or `Sec-Fetch-Site` header, or with a Host that is not a loopback
      name or IP, so that a web page in a browser on the server machine cannot call gx routes, such

@@ -941,7 +941,7 @@
               "type": "string"
             },
             "listen": {
-              "default": "",
+              "default": "127.0.0.1:7422",
               "description": "The address the web page is served on.",
               "type": "string"
             },

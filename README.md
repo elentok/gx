@@ -136,10 +136,14 @@ gx merge             # fast-forward an epic or branch onto trunk
 
 #### Web UI
 
+The web UI is on by default at `127.0.0.1:7422`, which only this machine can reach.
 `gx server status` prints the web URL (`gx server web-url` prints just that). The server makes its
-own root certificate on first start and serves HTTPS on the web port. Add every host name you use
-to `server.web.allowed-hosts` before the first start, so the certificate covers it, and trust the
-root certificate on each device (Settings has the iOS profile and the Mac `.cer`).
+own root certificate on first start and serves HTTPS on the web port, so the browser warns until
+you trust that certificate (Settings has the iOS profile and the Mac `.cer`).
+
+To reach it from other devices, set `server.web.listen` to an address they can reach, add every host
+name you use to `server.web.allowed-hosts`, and restart the server. Set `server.web.listen` to `""`
+to turn the web UI off.
 
 The first visit asks for the one-time setup code from `gx server status`, then a password of at
 least 6 characters, then an authenticator app code. Each device gets its own web login, which ends
@@ -385,6 +389,7 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `disk-space.warn-below`    | size string                     | `"20G"`   | Free space below which gx warns. Sizes are decimal (`G` is 10^9 bytes); `GiB` is binary. `"0"` turns the warning off. Raised to `clean-below` if it is non-zero and lower.                   |
 | `disk-space.clean-below`   | size string                     | `"10G"`   | Free space below which gx runs the cleanup command. `"0"` turns cleaning off.                                                                                                                |
 | `disk-space.cleanup-command` | array of strings (argv)       | `["go", "clean", "-cache"]` | The cleanup command, not a shell string. `[]` turns cleanup off. A project's `project.json` can replace it (`[]` turns it off for that project). |
+| `server.web.listen`        | string | `"127.0.0.1:7422"` | The web UI address. `""` turns the web UI off. Needs a restart. |
 | `server.web.allowed-hosts` | array of strings | `[]` | Host names the web listener accepts besides IP literals and `localhost` (e.g. a MagicDNS name). Any other Host gets a 403. Reloads without a restart. |
 | `server.web.files.roots` | array of strings | `[]` | Extra folders the web UI may show files from, besides project repos, worktrees, the tickets store and temp folders. Edit with `gx server files-roots add\|remove`. |
 | `server.web.totp`          | boolean | `true` | Whether web login asks for an authenticator code besides the password. Reloads without a restart. |
