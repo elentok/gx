@@ -34,9 +34,10 @@ func New(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "check [--staged | --since <ref> | --full] [--kind <list>] [--tests-on-red-guards]",
 		Short: "run the project's format, lint, typecheck and test checks",
-		Long: `Run the commands in .gx/checks.json (or the checks key of the project's
-project.json) on the files changed against HEAD plus untracked files, and print
-one line per kind plus the path of the summary and logs.
+		Long: `Run the commands in the checks key of .gx/config.json (or the old
+.gx/checks.json, or the checks key of the project's project.json) on the files
+changed against HEAD plus untracked files, and print one line per kind plus the
+path of the summary and logs.
 
 In a clean ralph-loop ticket worktree the default is --since <merge-base with
 the epic branch>, so a run after committing still has files to check.

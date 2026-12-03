@@ -91,7 +91,7 @@ func TestLoadSetup(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
 			if tc.repo != "" {
-				p := filepath.Join(root, RepoConfigPath)
+				p := filepath.Join(root, LegacyChecksPath)
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 					t.Fatal(err)
 				}
@@ -112,15 +112,15 @@ func TestLoadSetup(t *testing.T) {
 
 func TestLoadSetupBadShapeNamesFile(t *testing.T) {
 	root := t.TempDir()
-	p := filepath.Join(root, RepoConfigPath)
+	p := filepath.Join(root, LegacyChecksPath)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(p, []byte(`{"setup":"x"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadSetup(root, nil); err == nil || !strings.Contains(err.Error(), RepoConfigPath) {
-		t.Errorf("err = %v, want it to name %s", err, RepoConfigPath)
+	if _, err := LoadSetup(root, nil); err == nil || !strings.Contains(err.Error(), LegacyChecksPath) {
+		t.Errorf("err = %v, want it to name %s", err, LegacyChecksPath)
 	}
 }
 

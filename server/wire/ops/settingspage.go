@@ -75,9 +75,9 @@ type SettingsProject struct {
 	Name string `json:"name"`
 	Repo string `json:"repo,omitempty"`
 	VCS  string `json:"vcs,omitempty"`
-	// RepoChecksFile: the repo holds .gx/checks.json, which wins over the
-	// project's checks.
-	RepoChecksFile bool `json:"repo_checks_file"`
+	// RepoChecksFile is the repo file whose checks are in force, which win over
+	// the project's checks; empty when the repo holds none.
+	RepoChecksFile string `json:"repo_checks_file,omitempty"`
 }
 
 // SettingsEntry is one setting: what it is and what the target's file holds.

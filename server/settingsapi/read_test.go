@@ -349,7 +349,7 @@ func TestReadProjectChecksRepoFileFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if resp.Project.RepoChecksFile {
+	if resp.Project.RepoChecksFile != "" {
 		t.Error("repo file flagged before it exists")
 	}
 	if err := os.MkdirAll(filepath.Join(repo, ".gx"), 0o755); err != nil {
@@ -360,7 +360,7 @@ func TestReadProjectChecksRepoFileFlag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !resp.Project.RepoChecksFile {
+	if resp.Project.RepoChecksFile != ".gx/checks.json" {
 		t.Error("repo file not flagged")
 	}
 }

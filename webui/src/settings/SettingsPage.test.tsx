@@ -93,7 +93,7 @@ describe("SettingsPage project scope", () => {
       },
     ]
     const { findByRole } = renderAt("/settings/p/gx", async () => ({
-      project: { name: "gx", repo_checks_file: false },
+      project: { name: "gx" },
       entries,
       categories: treeFromEntries(entries),
       redirects: {},
@@ -180,7 +180,7 @@ describe("SettingsPage project scope", () => {
         set: false,
       }))
       const fetchSettings = async () => ({
-        project: { name: "gx", repo_checks_file: false },
+        project: { name: "gx" },
         entries,
         categories: treeFromEntries(entries),
         redirects: {},

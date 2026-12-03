@@ -64,7 +64,7 @@ type Options struct {
 	// ArgLimit overrides DefaultArgLimit; a test sets it small to force batches.
 	ArgLimit int
 	// ProjectChecks supplies the project.json fallback config. It is called only
-	// when the repo has no .gx/checks.json.
+	// when the repo has no checks of its own (see RepoChecks).
 	ProjectChecks func() (json.RawMessage, error)
 	// TicketStore is the ticket store's root, where a run record finds its
 	// project and the trunk. Empty means no store.
@@ -154,7 +154,7 @@ func Run(opts Options) (Result, error) {
 	if err := os.MkdirAll(runDir, 0o755); err != nil {
 		return Result{}, err
 	}
-	r := &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: opts.Mode, cfg: cfg, limit: opts.ArgLimit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: opts.LoadAvg}
+	r := &runner{root: root, runDir: runDir, runID: runID, dataDir: opts.DataDir, stateDir: opts.StateDir, files: files, mode: opts.Mode, cfg: cfg, checksIn: extra.where, limit: opts.ArgLimit, env: opts.Env, ticketStore: opts.TicketStore, installs: map[string]*installEntry{}, loadAvg: opts.LoadAvg}
 	if r.loadAvg == nil {
 		r.loadAvg = machine.SystemLoad
 	}
@@ -199,7 +199,7 @@ func Run(opts Options) (Result, error) {
 	wg.Wait()
 	// A --kind run asked for those kinds only.
 	if len(opts.Kinds) == 0 {
-		size, err := checkFileSize(root, runDir, extra.largeFiles, opts.Mode, files)
+		size, err := checkFileSize(root, runDir, extra, opts.Mode, files)
 		if err != nil {
 			return Result{}, err
 		}
@@ -269,6 +269,7 @@ type runner struct {
 	files                 []string
 	mode                  Mode
 	cfg                   Config
+	checksIn              string // where the checks in force are, for messages
 	limit                 int
 	env                   []string
 	ticketStore           string

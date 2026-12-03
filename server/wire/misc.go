@@ -186,7 +186,7 @@ const (
 )
 
 // SaveChecksRequest saves one project's check config. Checks has the shape of
-// .gx/checks.json.
+// the checks key of .gx/config.json.
 type SaveChecksRequest struct {
 	Project string          `json:"project"`
 	Target  string          `json:"target"`

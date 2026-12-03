@@ -37,7 +37,7 @@ func newServerChecksSaveCmd(d Deps) *cobra.Command {
 	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result as JSON")
 	c.Flags().StringVar(&req.Project, "project", "", "project to save for")
 	c.Flags().StringVar(&req.Target, "target", wire.SaveTargetRepo, "repo or project.json")
-	c.Flags().StringVar(&checks, "checks", "", "the check config, as the JSON .gx/checks.json holds")
+	c.Flags().StringVar(&checks, "checks", "", "the check config, as the JSON the checks key of .gx/config.json holds")
 	_ = c.MarkFlagRequired("project")
 	_ = c.MarkFlagRequired("checks")
 	return c

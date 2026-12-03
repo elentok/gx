@@ -111,7 +111,7 @@
       "type": "string"
     }
   },
-  "description": "A project's .gx/checks.json (or the checks key of project.json): the commands `gx check` runs. {files} in a command is replaced by the selected files.",
+  "description": "The checks key of a project's .gx/config.json or project.json (or the old .gx/checks.json): the commands `gx check` runs. {files} in a command is replaced by the selected files.",
   "properties": {
     "$schema": {
       "type": "string"

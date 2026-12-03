@@ -1,11 +1,10 @@
 package projects
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
@@ -75,64 +74,130 @@ func (c *Checks) SaveToRepo(dir string, req wire.SaveChecksRequest) (wire.SaveCh
 	if branch != trunk {
 		return refuseSave(wire.ReasonWrongBranch, root+" is on "+branch+", not "+trunk)
 	}
-	status, _, err := git.Run(root, git.NonInteractiveEnv(), "status", "--porcelain", "--", check.RepoConfigPath)
-	if err != nil {
-		return refuseSave(wire.ReasonCommitFailed, err.Error())
+	var dirty []string
+	for _, path := range []string{check.MainConfigPath, check.LegacyChecksPath} {
+		status, _, err := git.Run(root, git.NonInteractiveEnv(), "status", "--porcelain", "--", path)
+		if err != nil {
+			return refuseSave(wire.ReasonCommitFailed, err.Error())
+		}
+		if status != "" {
+			dirty = append(dirty, path)
+		}
 	}
-	if status != "" {
-		return refuseSave(wire.ReasonDirtyChecks, check.RepoConfigPath+" has uncommitted changes in "+root)
+	if len(dirty) > 0 {
+		return refuseSave(wire.ReasonDirtyChecks, "uncommitted changes to "+strings.Join(dirty, " and ")+" in "+root)
 	}
 
-	var pretty bytes.Buffer
-	if err := json.Indent(&pretty, req.Checks, "", "  "); err != nil {
-		return refuseSave(wire.ReasonInvalidChecks, err.Error())
-	}
-	pretty.WriteByte('\n')
-	sha, err := commitChecksFile(root, pretty.Bytes())
+	sha, err := commitRepoChecks(root, req.Checks)
 	var ce *commitError
+	var invalid *invalidMainError
 	switch {
 	case errors.As(err, &ce):
 		return refuseSave(wire.ReasonCommitFailed, ce.Error())
+	case errors.As(err, &invalid):
+		return refuseSave(wire.ReasonInvalidChecks, invalid.Error())
 	case err != nil:
 		return wire.SaveChecksResult{}, err
 	}
 	return wire.SaveChecksResult{Project: req.Project, Target: req.Target, Trunk: trunk, Commit: sha}, nil
 }
 
-// commitError is a git failure while committing the checks file, which the
-// save reports as a refusal rather than a server error.
+// commitError is a git failure while committing the checks, which the save
+// reports as a refusal rather than a server error.
 type commitError struct{ err error }
 
 func (e *commitError) Error() string { return e.err.Error() }
 func (e *commitError) Unwrap() error { return e.err }
 
-// commitChecksFile writes body to the repo checks file in root and commits it.
-// It returns an empty sha when the file already holds body. A failed add or
-// commit restores the file and the index and returns a *commitError.
-func commitChecksFile(root string, body []byte) (sha string, err error) {
-	file := filepath.Join(root, check.RepoConfigPath)
-	prev, readErr := os.ReadFile(file)
-	if readErr == nil && bytes.Equal(prev, body) {
+// invalidMainError is a main file the save cannot add the checks to.
+type invalidMainError struct{ err error }
+
+func (e *invalidMainError) Error() string { return e.err.Error() }
+func (e *invalidMainError) Unwrap() error { return e.err }
+
+// repoFile is a checks file as it was before a save; prev is nil when it did
+// not exist.
+type repoFile struct {
+	path string
+	prev []byte
+}
+
+func readRepoFile(root, path string) (repoFile, error) {
+	data, err := os.ReadFile(filepath.Join(root, path))
+	if errors.Is(err, os.ErrNotExist) {
+		return repoFile{path: path}, nil
+	}
+	if err == nil && data == nil {
+		data = []byte{}
+	}
+	return repoFile{path: path, prev: data}, err
+}
+
+func (f repoFile) restore(root string) {
+	file := filepath.Join(root, f.path)
+	if f.prev == nil {
+		_ = os.Remove(file)
+		return
+	}
+	_ = os.WriteFile(file, f.prev, 0o644)
+}
+
+// commitRepoChecks writes checks to the main file in root, deletes the old
+// checks file, and commits both changes at once. It returns an empty sha when
+// there is nothing to change. A failed add or commit restores the files and the
+// index and returns a *commitError.
+func commitRepoChecks(root string, checks []byte) (sha string, err error) {
+	main, err := readRepoFile(root, check.MainConfigPath)
+	if err != nil {
+		return "", err
+	}
+	legacy, err := readRepoFile(root, check.LegacyChecksPath)
+	if err != nil {
+		return "", err
+	}
+	body, changed, err := check.MainFileWithChecks(main.prev, checks)
+	if err != nil {
+		return "", &invalidMainError{err}
+	}
+	if !changed && legacy.prev == nil {
 		return "", nil
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		return "", err
-	}
-	if err := os.WriteFile(file, body, 0o644); err != nil {
-		return "", err
-	}
+
 	env := git.NonInteractiveEnv()
+	files, paths := []repoFile{main}, []string{main.path}
+	if legacy.prev != nil {
+		files = append(files, legacy)
+		// git refuses a pathspec for an ignored file it never tracked.
+		if _, _, err := git.Run(root, env, "ls-files", "--error-unmatch", "--", legacy.path); err == nil {
+			paths = append(paths, legacy.path)
+		}
+	}
+	rollback := func() {
+		_, _, _ = git.Run(root, env, append([]string{"reset", "-q", "--"}, paths...)...)
+		for _, f := range files {
+			f.restore(root)
+		}
+	}
+
+	mainFile := filepath.Join(root, main.path)
+	if err := os.MkdirAll(filepath.Dir(mainFile), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(mainFile, body, 0o644); err != nil {
+		return "", err
+	}
+	if legacy.prev != nil {
+		if err := os.Remove(filepath.Join(root, legacy.path)); err != nil {
+			rollback()
+			return "", err
+		}
+	}
 	for _, args := range [][]string{
-		{"add", "--", check.RepoConfigPath},
-		{"commit", "-q", "--only", "-m", "Save gx check config", "--", check.RepoConfigPath},
+		{"add", "-A"},
+		{"commit", "-q", "--only", "-m", "Save gx check config"},
 	} {
-		if _, _, err := git.Run(root, env, args...); err != nil {
-			_, _, _ = git.Run(root, env, "reset", "-q", "--", check.RepoConfigPath)
-			if readErr == nil {
-				_ = os.WriteFile(file, prev, 0o644)
-			} else {
-				_ = os.Remove(file)
-			}
+		if _, _, err := git.Run(root, env, append(append(args, "--"), paths...)...); err != nil {
+			rollback()
 			return "", &commitError{err}
 		}
 	}

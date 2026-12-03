@@ -242,7 +242,8 @@ export function ChecksEditor({
   onWrite,
 }: {
   entry?: SettingsEntry
-  repoChecksFile: boolean
+  /** The repo file whose checks are in force; empty when the repo holds none. */
+  repoChecksFile: string
   onWrite: WriteSetting
 }) {
   const initial = checksToModel(entry?.set ? entry.value : undefined)
@@ -279,10 +280,10 @@ export function ChecksEditor({
         {entry?.set && <ChangedDot />}
       </Box>
       <Text fontSize="13px" color="text.muted" maxW="62ch">
-        {entry?.description ?? "Commands `gx check` runs."} A .gx/checks.json in the repo wins over
-        this.
+        {entry?.description ?? "Commands `gx check` runs."} Checks in the repo&apos;s{" "}
+        {repoChecksFile || ".gx/config.json"} win over these.
       </Text>
-      {repoChecksFile && (
+      {repoChecksFile !== "" && (
         <Text
           role="note"
           data-testid="repo-checks-notice"
@@ -293,12 +294,12 @@ export function ChecksEditor({
           py="2"
           borderRadius="control"
         >
-          Showing the active checks from .gx/checks.json. Edit that file in the repo to change these
-          commands.
+          Showing the active checks from {repoChecksFile}. Edit that file in the repo to change
+          these commands.
         </Text>
       )}
       <chakra.fieldset
-        disabled={repoChecksFile}
+        disabled={repoChecksFile !== ""}
         data-mock-part="checks-editor"
         display="grid"
         gap="2"
@@ -333,7 +334,9 @@ export function ChecksEditor({
       <Box display="flex" gap="2" alignItems="center">
         <Button
           size="sm"
-          disabled={repoChecksFile || !dirty || Object.keys(errors).length > 0 || write.pending}
+          disabled={
+            repoChecksFile !== "" || !dirty || Object.keys(errors).length > 0 || write.pending
+          }
           onClick={() =>
             void write.run(() => onWrite([modelToChange(model)]), {
               onDone: () => {

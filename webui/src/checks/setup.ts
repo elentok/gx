@@ -61,11 +61,11 @@ export function configOf(rows: Row[]): SaveChecksBody["checks"] {
 
 export const targetLabel = (target: SaveTarget, trunk: string) =>
   target === "repo"
-    ? `.gx/checks.json (committed on ${trunk})`
+    ? `checks key of .gx/config.json (committed on ${trunk})`
     : "gx's project.json (this machine only)"
 
 export const previewOf = (checks: SaveChecksBody["checks"], target: SaveTarget, trunk: string) =>
   `// ${targetLabel(target, trunk)}\n${JSON.stringify(checks, null, 2)}`
 
 export const savedMessage = (target: SaveTarget, trunk: string) =>
-  target === "repo" ? `Committed .gx/checks.json on ${trunk}` : "Saved checks to project.json"
+  target === "repo" ? `Committed .gx/config.json on ${trunk}` : "Saved checks to project.json"

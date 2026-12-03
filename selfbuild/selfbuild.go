@@ -1,6 +1,6 @@
 // Package selfbuild lets `gx check` and `gx brief` run a gx built from the
 // checkout they start in: the installed binary is often older than the
-// checkout's .gx/checks.json and misses its newest brief features.
+// checkout's .gx/config.json and misses its newest brief features.
 package selfbuild
 
 import (
@@ -271,7 +271,7 @@ func privateBinDir(env []string) string {
 }
 
 // withPathPrefix returns env with dir first on PATH, so the nested `gx` calls
-// of .gx/checks.json run the same build.
+// of .gx/config.json run the same build.
 func withPathPrefix(env []string, dir string) []string {
 	path := dir
 	out := make([]string, 0, len(env)+1)

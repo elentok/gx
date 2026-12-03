@@ -1284,10 +1284,10 @@ export interface SettingsProject {
   repo?: string;
   vcs?: string;
   /**
-   * RepoChecksFile: the repo holds .gx/checks.json, which wins over the
-   * project's checks.
+   * RepoChecksFile is the repo file whose checks are in force, which win over
+   * the project's checks; empty when the repo holds none.
    */
-  repo_checks_file: boolean;
+  repo_checks_file?: string;
 }
 /**
  * SettingsEntry is one setting: what it is and what the target's file holds.

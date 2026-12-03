@@ -123,7 +123,7 @@ func askChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Writer, p
 
 	target := wire.SaveTargetProjectJSON
 	if slices.Contains(pc.SaveTargets, wire.SaveTargetRepo) {
-		repoLabel := fmt.Sprintf("commit %s on %s", check.RepoConfigPath, pc.Trunk)
+		repoLabel := fmt.Sprintf("commit %s on %s", check.MainConfigPath, pc.Trunk)
 		if choose(in, w, "Where to save?", []string{repoLabel, "keep it in project.json"}) == 0 {
 			target = wire.SaveTargetRepo
 		}
@@ -139,14 +139,14 @@ func askChecks(ctx context.Context, cl *apiclient.Client, d Deps, w io.Writer, p
 	case target == wire.SaveTargetProjectJSON:
 		fmt.Fprintf(w, "Saved checks to %s\n", res.Path)
 	case res.Commit == "":
-		fmt.Fprintf(w, "%s on %s already holds this config\n", check.RepoConfigPath, res.Trunk)
+		fmt.Fprintf(w, "%s on %s already holds this config\n", check.MainConfigPath, res.Trunk)
 	default:
-		fmt.Fprintf(w, "Committed %s on %s\n", check.RepoConfigPath, res.Trunk)
+		fmt.Fprintf(w, "Committed %s on %s\n", check.MainConfigPath, res.Trunk)
 	}
 	return nil
 }
 
-// proposeChecks turns the recommendations into checks.json: found commands as
+// proposeChecks turns the recommendations into a checks config: found commands as
 // {"full": cmd}, kinds with nothing found left out.
 func proposeChecks(pc wire.ProjectChecks) []byte {
 	cfg := map[string]map[string]string{}

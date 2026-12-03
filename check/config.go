@@ -8,8 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -17,9 +15,6 @@ import (
 
 // Kinds lists the check kinds in output order.
 var Kinds = []string{"format", "lint", "typecheck", "guards", "test"}
-
-// RepoConfigPath is the repo-relative config file.
-const RepoConfigPath = ".gx/checks.json"
 
 // Command is one kind's config. Changed is empty when the pair has no changed
 // command, which means "use the gx default".
@@ -146,11 +141,14 @@ func ParseConfig(data []byte) (Config, error) {
 type reserved struct {
 	setup      []string
 	largeFiles LargeFiles
+	// where names the place that holds the checks in force, for messages.
+	where string
 }
 
-// noReserved is what a config without reserved keys means.
+// noReserved is what a config without reserved keys means. Its where is the
+// place a first command would go.
 func noReserved() reserved {
-	return reserved{largeFiles: LargeFiles{MaxBytes: defaultMaxFileBytes}}
+	return reserved{largeFiles: LargeFiles{MaxBytes: defaultMaxFileBytes}, where: mainChecksWhere}
 }
 
 // SetupKey is a reserved config key, not a check kind: the shell commands to
@@ -291,33 +289,38 @@ func parseAlwaysEntry(raw json.RawMessage) (AlwaysEntry, error) {
 	return AlwaysEntry{Command: obj.Command, Files: obj.Files}, nil
 }
 
-// LoadConfig resolves the config: the repo file, else projectChecks (called
-// only when the file is missing), else none. The repo file wins.
+// LoadConfig resolves the config: the repo checks (see RepoChecks), else
+// projectChecks (called only when the repo has none), else none.
 func LoadConfig(root string, projectChecks func() (json.RawMessage, error)) (Config, error) {
 	cfg, _, err := loadParsed(root, projectChecks)
 	return cfg, err
 }
 
 // LoadSetup resolves the setup commands the same way LoadConfig resolves the
-// config. Open decision: when the repo file exists but has no "setup", the
-// result is empty and project.json is not consulted, because the repo file
-// wins whole.
+// config. Open decision: when the repo checks exist but have no "setup", the
+// result is empty and project.json is not consulted, because the repo checks
+// win whole.
 func LoadSetup(root string, projectChecks func() (json.RawMessage, error)) ([]string, error) {
 	_, extra, err := loadParsed(root, projectChecks)
 	return extra.setup, err
 }
 
 func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Config, reserved, error) {
-	data, err := os.ReadFile(filepath.Join(root, RepoConfigPath))
-	switch {
-	case err == nil:
+	path, data, err := RepoChecks(root)
+	if err != nil {
+		return nil, reserved{}, err
+	}
+	if path != "" {
+		where, prefix := path, path
+		if path == MainConfigPath {
+			where, prefix = mainChecksWhere, path+": "+mainChecksKey
+		}
 		cfg, extra, err := parseConfig(data)
 		if err != nil {
-			return nil, reserved{}, fmt.Errorf("%s: %w", RepoConfigPath, err)
+			return nil, reserved{}, fmt.Errorf("%s: %w", prefix, err)
 		}
+		extra.where = where
 		return cfg, extra, nil
-	case !errors.Is(err, os.ErrNotExist):
-		return nil, reserved{}, err
 	}
 	if projectChecks == nil {
 		return Config{}, noReserved(), nil
@@ -333,5 +336,6 @@ func loadParsed(root string, projectChecks func() (json.RawMessage, error)) (Con
 	if err != nil {
 		return nil, reserved{}, fmt.Errorf("project.json checks: %w", err)
 	}
+	extra.where = "the checks key of project.json"
 	return cfg, extra, nil
 }

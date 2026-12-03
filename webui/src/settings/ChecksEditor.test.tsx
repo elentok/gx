@@ -17,7 +17,7 @@ const entry = (value?: unknown): SettingsEntry => ({
   value,
 })
 
-const setup = (value?: unknown, result: SettingsWriteResult = {}, repoChecksFile = false) => {
+const setup = (value?: unknown, result: SettingsWriteResult = {}, repoChecksFile = "") => {
   const onWrite = vi.fn(async () => result)
   const view = renderThemed(
     <ChecksEditor entry={entry(value)} repoChecksFile={repoChecksFile} onWrite={onWrite} />,
@@ -136,8 +136,8 @@ describe("ChecksEditor", () => {
   })
 
   it.each([
-    ["project.json mode", false],
-    ["repo-file mode", true],
+    ["project.json mode", ""],
+    ["repo-file mode", ".gx/config.json"],
   ])("shows setup as a read-only row in %s", (_name, repoFile) => {
     const v = setup({ setup: ["pnpm i", "make gen"] }, {}, repoFile)
     const row = v.getByTestId("checks-setup")
@@ -160,7 +160,8 @@ describe("ChecksEditor", () => {
   })
 
   it("shows the repo-file notice with the flag", () => {
-    expect(setup(undefined, {}, true).queryByTestId("repo-checks-notice")).not.toBeNull()
+    const notice = setup(undefined, {}, ".gx/checks.json").getByTestId("repo-checks-notice")
+    expect(notice.textContent).toContain("from .gx/checks.json")
   })
 
   it("shows no repo-file notice without the flag", () => {
@@ -170,11 +171,7 @@ describe("ChecksEditor", () => {
   it("an edit made while a write is pending stays", async () => {
     const write = deferred<SettingsWriteResult>()
     const v = renderThemed(
-      <ChecksEditor
-        entry={entry({ lint: "l" })}
-        repoChecksFile={false}
-        onWrite={() => write.promise}
-      />,
+      <ChecksEditor entry={entry({ lint: "l" })} repoChecksFile="" onWrite={() => write.promise} />,
     )
     const box = v.getByLabelText("lint command") as HTMLInputElement
     fireEvent.change(box, { target: { value: "sent" } })

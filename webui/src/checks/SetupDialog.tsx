@@ -241,7 +241,7 @@ export function SetupDialog({
             onPick={setTarget}
             label={
               <>
-                Commit <Code>.gx/checks.json</Code> on {project.trunk}
+                Commit <Code>.gx/config.json</Code> on {project.trunk}
               </>
             }
             note="One commit on trunk. Every clone and worktree sees it."

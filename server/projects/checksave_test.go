@@ -44,14 +44,14 @@ func TestSaveChecks_RepoMakesOneCommitOfTheFileAlone(t *testing.T) {
 	if got := gitIn(t, repo, "rev-list", "--count", before+"..HEAD"); got != "1" {
 		t.Errorf("new commits = %s", got)
 	}
-	if files := gitIn(t, repo, "show", "--name-only", "--format=", "HEAD"); files != check.RepoConfigPath {
+	if files := gitIn(t, repo, "show", "--name-only", "--format=", "HEAD"); files != check.MainConfigPath {
 		t.Errorf("commit files = %q", files)
 	}
-	data, err := os.ReadFile(filepath.Join(repo, check.RepoConfigPath))
+	data, err := os.ReadFile(filepath.Join(repo, check.MainConfigPath))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(data) != "{\n  \"test\": {\n    \"full\": \"make test\"\n  }\n}\n" {
+	if string(data) != "{\n  \"checks\": {\n    \"test\": {\n      \"full\": \"make test\"\n    }\n  }\n}\n" {
 		t.Errorf("file = %q", data)
 	}
 	if st := gitIn(t, repo, "status", "--porcelain"); !strings.Contains(st, "A  other.txt") || !strings.Contains(st, "?? untracked.txt") {
@@ -69,7 +69,7 @@ func TestSaveChecks_WritesConfigAsSent(t *testing.T) {
 		if res := saveChecks(t, h.Client.Admin, "repo", cfg); res.Refused {
 			t.Fatalf("%s: %+v", cfg, res)
 		}
-		data, err := os.ReadFile(filepath.Join(repo, check.RepoConfigPath))
+		_, data, err := check.RepoChecks(repo)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -130,7 +130,7 @@ func TestSaveChecks_RefusedCommitChangesNothing(t *testing.T) {
 	t.Parallel()
 	t.Run("uncommitted checks file", func(t *testing.T) {
 		h, repo := checksFixture(t, "")
-		writeNested(t, repo, check.RepoConfigPath, `{"lint":false}`)
+		writeNested(t, repo, check.MainConfigPath, `{"lint":false}`)
 		before := gitIn(t, repo, "rev-parse", "HEAD")
 		res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`)
 		if !res.Refused || res.Reason != wire.ReasonDirtyChecks || res.Message == "" {
@@ -139,7 +139,7 @@ func TestSaveChecks_RefusedCommitChangesNothing(t *testing.T) {
 		if gitIn(t, repo, "rev-parse", "HEAD") != before {
 			t.Error("trunk moved")
 		}
-		if data, _ := os.ReadFile(filepath.Join(repo, check.RepoConfigPath)); string(data) != `{"lint":false}` {
+		if data, _ := os.ReadFile(filepath.Join(repo, check.MainConfigPath)); string(data) != `{"lint":false}` {
 			t.Errorf("file = %q", data)
 		}
 	})
@@ -155,7 +155,7 @@ func TestSaveChecks_RefusedCommitChangesNothing(t *testing.T) {
 		if gitIn(t, repo, "rev-parse", trunk) != before {
 			t.Error("trunk moved")
 		}
-		if _, err := os.Stat(filepath.Join(repo, check.RepoConfigPath)); err == nil {
+		if _, err := os.Stat(filepath.Join(repo, check.MainConfigPath)); err == nil {
 			t.Error("file written")
 		}
 	})
@@ -173,7 +173,7 @@ func TestSaveChecks_RefusedCommitChangesNothing(t *testing.T) {
 		if gitIn(t, repo, "rev-parse", "HEAD") != before {
 			t.Error("trunk moved")
 		}
-		if _, err := os.Stat(filepath.Join(repo, check.RepoConfigPath)); err == nil {
+		if _, err := os.Stat(filepath.Join(repo, check.MainConfigPath)); err == nil {
 			t.Error("file left behind")
 		}
 		if st := gitIn(t, repo, "status", "--porcelain"); st != "" {

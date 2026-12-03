@@ -150,12 +150,12 @@ func (l LargeFiles) oversized(root string, mode Mode, selected []string) ([]stri
 // checkFileSize returns the failing result of the size rule, or nil when every
 // file passes: a pass adds no line, so it never turns a run that checked
 // nothing into a pass.
-func checkFileSize(root, runDir string, l LargeFiles, mode Mode, selected []string) (*KindResult, error) {
-	found, err := l.oversized(root, mode, selected)
+func checkFileSize(root, runDir string, extra reserved, mode Mode, selected []string) (*KindResult, error) {
+	found, err := extra.largeFiles.oversized(root, mode, selected)
 	if err != nil || len(found) == 0 {
 		return nil, err
 	}
-	lines := append(found, fmt.Sprintf("to keep a large file, add a glob to %q.\"allow\" in %s", LargeFilesKey, RepoConfigPath))
+	lines := append(found, fmt.Sprintf("to keep a large file, add a glob to %q.\"allow\" in %s", LargeFilesKey, extra.where))
 	log := filepath.Join(runDir, kindFileSize+".log")
 	if err := os.WriteFile(log, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		return nil, err

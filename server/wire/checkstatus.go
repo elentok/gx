@@ -13,7 +13,7 @@ type ChecksStatus struct {
 // ProjectChecks is one project's check state.
 type ProjectChecks struct {
 	Project string `json:"project"`
-	// Missing is true when the project has neither .gx/checks.json nor a
+	// Missing is true when the project has neither checks in its repo nor a
 	// checks key in project.json. A project with broken config is not missing.
 	Missing     bool     `json:"missing"`
 	Trunk       string   `json:"trunk"`

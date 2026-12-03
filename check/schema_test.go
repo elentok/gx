@@ -8,9 +8,12 @@ import (
 	"testing"
 )
 
-const schemaPath = "../docs/checks-schema.json"
+const (
+	schemaPath     = "../docs/checks-schema.json"
+	mainSchemaPath = "../docs/repo-config-schema.json"
+)
 
-var updateSchema = flag.Bool("update", false, "rewrite "+schemaPath)
+var updateSchema = flag.Bool("update", false, "rewrite the committed schemas in ../docs")
 
 // schemaStale returns an error naming the update command when the committed
 // schema differs from the generated one.
@@ -18,23 +21,24 @@ func schemaStale(stored, got []byte) error {
 	if bytes.Equal(stored, got) {
 		return nil
 	}
-	return errors.New("docs/checks-schema.json is stale; regenerate it with `go test ./check -run TestSchemaSnapshot -update`")
+	return errors.New("a docs schema is stale; regenerate it with `go test ./check -run TestSchemaSnapshot -update`")
 }
 
 func TestSchemaSnapshot(t *testing.T) {
-	got := SchemaJSON()
-	if *updateSchema {
-		if err := os.WriteFile(schemaPath, got, 0o644); err != nil {
+	for path, got := range map[string][]byte{schemaPath: SchemaJSON(), mainSchemaPath: MainSchemaJSON()} {
+		if *updateSchema {
+			if err := os.WriteFile(path, got, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		stored, err := os.ReadFile(path)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return
-	}
-	stored, err := os.ReadFile(schemaPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := schemaStale(stored, got); err != nil {
-		t.Error(err)
+		if err := schemaStale(stored, got); err != nil {
+			t.Errorf("%s: %v", path, err)
+		}
 	}
 }
 

@@ -21,8 +21,17 @@ var DefaultLine = map[string]string{
 	"format":    "gofmt / shfmt / biome (or prettier) on changed files",
 	"lint":      "go vet on changed packages, shellcheck / eslint on changed files",
 	"typecheck": "go build / tsc on changed packages, basedpyright / ty on changed files",
-	"guards":    "none (set a command in .gx/checks.json)",
+	"guards":    "none (set a command in " + MainConfigPath + ")",
 	"test":      "go test / vitest on changed packages",
+}
+
+// DefaultLineAt is DefaultLine for a repo whose checks file in force is path
+// ("" for none, which names the main file).
+func DefaultLineAt(kind, path string) string {
+	if path == "" {
+		return DefaultLine[kind]
+	}
+	return strings.Replace(DefaultLine[kind], MainConfigPath, path, 1)
 }
 
 // scriptNames lists the exact names that match a kind. Nothing else matches,
@@ -31,7 +40,7 @@ var scriptNames = map[string][]string{
 	"format":    {"format", "fmt"},
 	"lint":      {"lint"},
 	"typecheck": {"typecheck", "type-check", "tsc"},
-	// A "guards" script is only offered as a candidate for .gx/checks.json; no default step runs it.
+	// A "guards" script is only offered as a candidate for the checks config; no default step runs it.
 	"guards": {"guards"},
 	"test":   {"test"},
 }

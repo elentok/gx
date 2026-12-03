@@ -68,8 +68,8 @@ export interface ShellProps {
   /** Startup-only keys changed since the server started. */
   pendingRestart?: string[]
   onWrite: WriteSetting
-  /** The project's repo holds .gx/checks.json, which wins over its checks setting. */
-  repoChecksFile?: boolean
+  /** The repo file whose checks win over the project's checks setting. */
+  repoChecksFile?: string
   /** The catalog from the global read; the Notifications section draws its rows from it. */
   notificationKinds?: NotificationKind[]
   notificationChannels?: NotificationChannel[]
@@ -430,7 +430,7 @@ function SectionRows({
       <ChecksEditor
         key={JSON.stringify(sectionEntries[0]?.value ?? null)}
         entry={sectionEntries.find((e) => e.key === CHECKS_KEY)}
-        repoChecksFile={repoChecksFile ?? false}
+        repoChecksFile={repoChecksFile ?? ""}
         onWrite={onWrite}
       />
     )

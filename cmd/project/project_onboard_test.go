@@ -100,22 +100,24 @@ func TestProjectAdd_AcceptAllCommitsChecksOnTrunk(t *testing.T) {
 			t.Errorf("menu lacks kind %s:\n%s", kind, out)
 		}
 	}
-	if !strings.Contains(out, "Committed .gx/checks.json on ") {
+	if !strings.Contains(out, "Committed .gx/config.json on") {
 		t.Errorf("output lacks the commit line:\n%s", out)
 	}
 	if got := commitCount(t, e.repo); got != before+1 {
 		t.Errorf("commits = %d, want %d", got, before+1)
 	}
-	b, err := os.ReadFile(filepath.Join(e.repo, ".gx", "checks.json"))
+	b, err := os.ReadFile(filepath.Join(e.repo, ".gx", "config.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got map[string]map[string]string
+	var got struct {
+		Checks map[string]map[string]string `json:"checks"`
+	}
 	if err := json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got["test"]["full"] != "make test" {
-		t.Errorf("checks.json = %s, want only test: make test", b)
+	if len(got.Checks) != 1 || got.Checks["test"]["full"] != "make test" {
+		t.Errorf("config.json = %s, want only test: make test", b)
 	}
 }
 

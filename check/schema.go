@@ -8,13 +8,14 @@ import (
 // so the output is stable.
 type obj = map[string]any
 
-// SchemaJSON renders docs/checks-schema.json from Kinds and the command and
-// limits shape that parseCommand and parseLimits accept.
-func SchemaJSON() []byte {
+// checksSchema builds the properties and definitions of the checks object from
+// Kinds and the command and limits shape that parseCommand and parseLimits
+// accept.
+func checksSchema() (props, definitions obj) {
 	ref := func(name string) obj { return obj{"$ref": "#/definitions/" + name} }
 	str := obj{"type": "string", "minLength": 1}
 
-	props := obj{
+	props = obj{
 		"$schema": obj{"type": "string"},
 		SetupKey: obj{
 			"type":        "array",
@@ -94,25 +95,52 @@ func SchemaJSON() []byte {
 		},
 	}
 
+	definitions = obj{
+		"duration": obj{
+			"type":        "string",
+			"description": "A positive Go duration such as \"20s\" or \"4m\".",
+			"minLength":   1,
+		},
+		"check": obj{
+			"description": "A command for both scopes, false to turn the kind off, or a pair of commands.",
+			"oneOf":       []any{str, obj{"const": false}, pair},
+		},
+	}
+	return props, definitions
+}
+
+// SchemaJSON renders docs/checks-schema.json, the schema of the checks object.
+func SchemaJSON() []byte {
+	props, definitions := checksSchema()
+	return renderSchema("checks-schema.json", "gx checks",
+		"The checks key of a project's .gx/config.json or project.json (or the old .gx/checks.json): the commands `gx check` runs. {files} in a command is replaced by the selected files.",
+		props, definitions)
+}
+
+// MainSchemaJSON renders docs/repo-config-schema.json, the schema of
+// .gx/config.json.
+func MainSchemaJSON() []byte {
+	props, definitions := checksSchema()
+	return renderSchema("repo-config-schema.json", "gx repo config",
+		"A project's .gx/config.json.",
+		obj{
+			"$schema":     obj{"type": "string"},
+			mainChecksKey: obj{"type": "object", "additionalProperties": false, "properties": props, "description": "The commands `gx check` runs. {files} in a command is replaced by the selected files."},
+			// Its value is not read yet.
+			mainSizeLimitsKey: obj{},
+		}, definitions)
+}
+
+func renderSchema(file, title, description string, props, definitions obj) []byte {
 	schema := obj{
 		"$schema":              "http://json-schema.org/draft-07/schema#",
-		"$id":                  "https://raw.githubusercontent.com/elentok/gx/main/docs/checks-schema.json",
-		"title":                "gx checks",
-		"description":          "A project's .gx/checks.json (or the checks key of project.json): the commands `gx check` runs. {files} in a command is replaced by the selected files.",
+		"$id":                  "https://raw.githubusercontent.com/elentok/gx/main/docs/" + file,
+		"title":                title,
+		"description":          description,
 		"type":                 "object",
 		"additionalProperties": false,
 		"properties":           props,
-		"definitions": obj{
-			"duration": obj{
-				"type":        "string",
-				"description": "A positive Go duration such as \"20s\" or \"4m\".",
-				"minLength":   1,
-			},
-			"check": obj{
-				"description": "A command for both scopes, false to turn the kind off, or a pair of commands.",
-				"oneOf":       []any{str, obj{"const": false}, pair},
-			},
-		},
+		"definitions":          definitions,
 	}
 
 	b, err := json.MarshalIndent(schema, "", "  ")

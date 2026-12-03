@@ -116,7 +116,7 @@ test("the preview is collapsed and shows the JSON for a mix of Use command, gx d
   pick("format", "Use command")
   fireEvent.change(field("format"), { target: { value: "make fmt" } })
   expect(preview()).toBe(
-    `// .gx/checks.json (committed on main)\n${JSON.stringify({ format: { full: "make fmt" }, lint: false, test: { full: "make test" } }, null, 2)}`,
+    `// checks key of .gx/config.json (committed on main)\n${JSON.stringify({ format: { full: "make fmt" }, lint: false, test: { full: "make test" } }, null, 2)}`,
   )
 })
 
@@ -144,7 +144,7 @@ test("Keep gx defaults saves {} to the chosen target", async () => {
 test("the repo option names the trunk and is the default", () => {
   open({ trunk: "trunk" })
   const repo = screen.getByRole<HTMLInputElement>("radio", {
-    name: /Commit \.gx\/checks\.json on trunk/,
+    name: /Commit \.gx\/config\.json on trunk/,
   })
   expect(repo.checked).toBe(true)
   expect(screen.getByText("One commit on trunk. Every clone and worktree sees it.")).toBeTruthy()

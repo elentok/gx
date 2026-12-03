@@ -153,7 +153,7 @@ test("a successful save closes the dialog, toasts, and the banner drops that pro
   expect(screen.getByRole("region", { name: "Missing check config" }).textContent).toContain(
     "auto has no check config.",
   )
-  expect((await screen.findAllByText("Committed .gx/checks.json on main")).length).toBeGreaterThan(
+  expect((await screen.findAllByText("Committed .gx/config.json on main")).length).toBeGreaterThan(
     0,
   )
 })

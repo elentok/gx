@@ -419,7 +419,7 @@ func (r *runner) noDefaultReason(kind string) string {
 		exts = append(exts, ext)
 	}
 	slices.Sort(exts)
-	return fmt.Sprintf("no default for %s files, set a command in .gx/checks.json", strings.Join(slices.Compact(exts), ", "))
+	return fmt.Sprintf("no default for %s files, set a command in %s", strings.Join(slices.Compact(exts), ", "), r.checksIn)
 }
 
 func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {

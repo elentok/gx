@@ -68,8 +68,8 @@ test("67. Set up checks, save to repo (and 68. save to project.json, 69. refused
     await fixture.cli("project", "list", "--json"),
   )
   const repo = projects.find((p) => p.name === "demo")!.repo
-  const file = join(repo, ".gx", "checks.json")
-  const draft = '{"test":{"full":"make draft"}}\n'
+  const file = join(repo, ".gx", "config.json")
+  const draft = '{"checks":{"test":{"full":"make draft"}}}\n'
   const head = () => execFileSync("git", ["-C", repo, "rev-parse", "HEAD"]).toString()
   const before = head()
 
@@ -89,12 +89,12 @@ test("67. Set up checks, save to repo (and 68. save to project.json, 69. refused
   // At phone width the refusal toast sits over the Save button; dismiss it as a user would.
   await toasts(page).getByRole("button", nav("Dismiss notification")).click()
 
-  // 67: the real save commits .gx/checks.json on main.
+  // 67: the real save commits .gx/config.json on main.
   await expect(
-    dialog.getByRole("radio", { name: /Commit \.gx\/checks\.json on main/ }),
+    dialog.getByRole("radio", { name: /Commit \.gx\/config\.json on main/ }),
   ).toBeChecked()
   await dialog.getByRole("button", nav("Save")).click()
-  await expect(toasts(page).filter({ hasText: "Committed .gx/checks.json on main" })).toBeVisible()
+  await expect(toasts(page).filter({ hasText: "Committed .gx/config.json on main" })).toBeVisible()
   await expect(dialog).toHaveCount(0)
   await expect(banner(page)).toHaveCount(0)
   expect(await missing(fixture, "demo")).toBe(false)

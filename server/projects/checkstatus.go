@@ -2,8 +2,6 @@ package projects
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/config"
@@ -59,7 +57,7 @@ func (c *Checks) Project(dir string) wire.ProjectChecks {
 		pc.Trunk, _ = ticketgit.Trunk(dir, repo)
 	}
 
-	cfg, hasConfig, cfgErr := loadChecks(root, pf)
+	cfg, repoPath, hasConfig, cfgErr := loadChecks(root, pf)
 	if cfgErr != nil {
 		pc.Error = cfgErr.Error()
 	}
@@ -73,7 +71,7 @@ func (c *Checks) Project(dir string) wire.ProjectChecks {
 		found = check.Detect(root)
 	}
 	for _, kind := range check.Kinds {
-		kc := wire.KindCheck{Kind: kind, State: wire.KindStateDefault, Default: check.DefaultLine[kind], Candidates: []check.Candidate{}}
+		kc := wire.KindCheck{Kind: kind, State: wire.KindStateDefault, Default: check.DefaultLineAt(kind, repoPath), Candidates: []check.Candidate{}}
 		if c, ok := cfg[kind]; ok {
 			kc.State = wire.KindStateConfigured
 			if c.Off {
@@ -89,25 +87,26 @@ func (c *Checks) Project(dir string) wire.ProjectChecks {
 	return pc
 }
 
-// loadChecks reads the repo file in root, else the project.json checks key.
+// loadChecks reads the repo checks in root, else the project.json checks key.
 // hasConfig is true when either exists, even when it is invalid or empty.
-func loadChecks(root string, pf config.ProjectFile) (cfg check.Config, hasConfig bool, err error) {
-	hasFile := false
+// repoPath is the repo file in force, if one is.
+func loadChecks(root string, pf config.ProjectFile) (cfg check.Config, repoPath string, hasConfig bool, err error) {
 	if root != "" {
-		_, statErr := os.Stat(filepath.Join(root, check.RepoConfigPath))
-		hasFile = statErr == nil
+		repoPath, _, err = check.RepoChecks(root)
+		if err != nil {
+			return nil, "", true, err
+		}
 	}
-	hasConfig = hasFile || len(pf.Checks) > 0
-	if !hasConfig {
-		return nil, false, nil
-	}
-	if hasFile {
+	switch {
+	case repoPath != "":
 		cfg, err = check.LoadConfig(root, nil)
-	} else {
+	case len(pf.Checks) > 0:
 		cfg, err = check.ParseConfig(pf.Checks)
 		if err != nil {
 			err = errors.New("project.json checks: " + err.Error())
 		}
+	default:
+		return nil, "", false, nil
 	}
-	return cfg, true, err
+	return cfg, repoPath, true, err
 }

@@ -52,8 +52,8 @@ func (w *Writer) Read(t Target, pendingRestart []string) (ops.SettingsReadRespon
 
 	for _, e := range entries {
 		entry := buildEntry(e, t.Project != "", targetDoc, globalDoc)
-		if e.Key.String() == "checks" && resp.Project != nil && resp.Project.RepoChecksFile {
-			data, err := os.ReadFile(filepath.Join(resp.Project.Repo, check.RepoConfigPath))
+		if e.Key.String() == "checks" && resp.Project != nil && resp.Project.RepoChecksFile != "" {
+			_, data, err := check.RepoChecks(resp.Project.Repo)
 			if err != nil {
 				return resp, err
 			}
@@ -219,8 +219,9 @@ func projectInfo(name string, doc []byte) (*ops.SettingsProject, error) {
 	}
 	if pf.Repo != nil {
 		info.Repo = *pf.Repo
-		_, err := os.Stat(filepath.Join(info.Repo, check.RepoConfigPath))
-		info.RepoChecksFile = err == nil
+		if info.RepoChecksFile, _, err = check.RepoChecks(info.Repo); err != nil {
+			return nil, err
+		}
 	}
 	return info, nil
 }

@@ -113,7 +113,7 @@ export interface ChecksStatus {
 export interface ProjectChecks {
   project: string;
   /**
-   * Missing is true when the project has neither .gx/checks.json nor a
+   * Missing is true when the project has neither checks in its repo nor a
    * checks key in project.json. A project with broken config is not missing.
    */
   missing: boolean;
