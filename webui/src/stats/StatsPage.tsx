@@ -42,24 +42,30 @@ function throughputCards(stats: Stats, axis: DayAxis): ChartCard[] {
   return [
     {
       id: "tickets-merged",
+      // The mock draws this card as its own part on the longer ranges.
+      "data-mock-part":
+        stats.range === StatsRangeTwoWeeks ? "tickets-merged" : `tickets-merged-${stats.range}d`,
       title: "Tickets merged",
       axis,
       series: [{ key: "tickets", label: "Tickets", color: "blue", values: t.tickets_merged }],
     },
     {
       id: "epics-merged",
+      "data-mock-part": "epics-merged",
       title: "Epics merged",
       axis,
       series: [{ key: "epics", label: "Epics", color: "blue", values: t.epics_merged }],
     },
     {
       id: "designs-completed",
+      "data-mock-part": "designs-completed",
       title: "Designs completed",
       axis,
       series: [{ key: "designs", label: "Designs", color: "blue", values: t.designs_completed }],
     },
     {
       id: "lines-of-code",
+      "data-mock-part": "lines-of-code",
       title: "Lines of code",
       axis,
       chart: "diverging",
@@ -72,6 +78,7 @@ function throughputCards(stats: Stats, axis: DayAxis): ChartCard[] {
     },
     {
       id: "follow-ups",
+      "data-mock-part": "follow-ups",
       title: "Follow-ups",
       axis,
       chart: "side-by-side",
@@ -84,6 +91,7 @@ function throughputCards(stats: Stats, axis: DayAxis): ChartCard[] {
     },
     {
       id: "forked-tickets",
+      "data-mock-part": "forked-tickets",
       title: "Forked tickets",
       axis,
       chart: "stacked",
@@ -95,6 +103,7 @@ function throughputCards(stats: Stats, axis: DayAxis): ChartCard[] {
     },
     {
       id: "waiting-for-design",
+      "data-mock-part": "waiting-for-design",
       title: "Waiting for design",
       axis,
       chart: "line",
@@ -112,6 +121,7 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
   return [
     {
       id: "breaks-and-unlocks",
+      "data-mock-part": "breaks-and-unlocks",
       title: "Breaks and unlocks",
       axis,
       chart: "side-by-side",
@@ -136,6 +146,7 @@ function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
     ...limitBurnCards({ axis, burns: stats.limit_burn, project }),
     {
       id: "tokens",
+      "data-mock-part": "tokens",
       ...costCardProps(
         stats,
         axis,
@@ -148,6 +159,7 @@ function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
     },
     {
       id: "spend-est",
+      "data-mock-part": "spend-est",
       ...costCardProps(
         stats,
         axis,
@@ -163,15 +175,22 @@ function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
 
 function grillingCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { grilling: g } = stats
-  const card = (id: string, title: string, label: string, data: StatsAmount[]): ChartCard => ({
+  const card = (
+    id: string,
+    mockPart: string,
+    title: string,
+    label: string,
+    data: StatsAmount[],
+  ): ChartCard => ({
     id,
+    "data-mock-part": mockPart,
     title,
     axis,
     series: [{ key: "count", label, color: "blue", values: amounts(data) }],
   })
   return [
-    card("words-read", "Words read", "Words", g.words),
-    card("questions-asked", "Questions asked", "Questions", g.questions),
+    card("words-read", "words-read", "Words read", "Words", g.words),
+    card("questions-asked", "questions-asked", "Questions asked", "Questions", g.questions),
   ]
 }
 
@@ -238,6 +257,7 @@ function frictionCards(stats: Stats, axis: DayAxis): ChartCard[] {
   return [
     {
       id: "pauses",
+      "data-mock-part": "pauses",
       title: "Pauses",
       axis,
       chart: "stacked",
@@ -246,6 +266,7 @@ function frictionCards(stats: Stats, axis: DayAxis): ChartCard[] {
     },
     {
       id: "run-events",
+      "data-mock-part": "run-events",
       title: "Run events",
       axis,
       chart: "stacked",
@@ -253,6 +274,7 @@ function frictionCards(stats: Stats, axis: DayAxis): ChartCard[] {
     },
     {
       id: "pause-endings",
+      "data-mock-part": "pause-endings",
       title: "Pause endings",
       axis,
       chart: "stacked",
@@ -276,6 +298,7 @@ function launchCards(stats: Stats, axis: DayAxis): ChartCard[] {
   return [
     {
       id: "launch-time",
+      "data-mock-part": "launch-time",
       title: "Launch time",
       axis,
       headline: l.median_ms === undefined ? "—" : seconds(l.median_ms),
@@ -340,7 +363,7 @@ function ChartSections({
   stats: Stats
   project: string
   pins: string[]
-  onToggle: (id: string, pinned: boolean) => void
+  onToggle: (id: string, pinned: boolean, onRevert: () => void) => void
   // Drawn between "Launch" and "Mental health".
   children: ReactNode
 }) {
@@ -370,13 +393,6 @@ function ChartSections({
       <StatCard
         {...card}
         key={card.id}
-        // Pins are stored under the card id, so the mock's names are derived: it spells the
-        // 5-hour cards out and draws "Tickets merged" as its own part on the longer ranges.
-        data-mock-part={
-          card.id === "tickets-merged" && stats.range !== StatsRangeTwoWeeks
-            ? `${card.id}-${stats.range}d`
-            : card.id.replace("-5h-", "-5-hour-")
-        }
         titleControl={
           <PinButton
             id={card.id}
@@ -384,7 +400,11 @@ function ChartSections({
             pinned={pinned}
             onToggle={() => {
               toFocus.current = card.id
-              onToggle(card.id, !pinned)
+              onToggle(card.id, !pinned, () => {
+                // The person may have moved on while the save was pending.
+                if (document.activeElement?.getAttribute("data-pin-id") === card.id)
+                  toFocus.current = card.id
+              })
             }}
           />
         }
@@ -393,6 +413,7 @@ function ChartSections({
   }
   const section = (
     id: string,
+    mockPart: string,
     title: string,
     tone: Tone,
     cards: ChartCard[],
@@ -401,8 +422,7 @@ function ChartSections({
     const left = cards.filter((c) => !pins.includes(c.id))
     if (left.length === 0 && !extra) return null
     return (
-      // The mock names a heading by the first word of its id.
-      <Section id={id} mockPart={`heading-${id.split("-")[1]}`} title={title} tone={tone}>
+      <Section id={id} mockPart={mockPart} title={title} tone={tone}>
         {left.map(draw)}
         {extra}
       </Section>
@@ -417,13 +437,20 @@ function ChartSections({
           {pinnedCards.map(draw)}
         </Section>
       )}
-      {section("stats-throughput", "Throughput", "running", throughput)}
-      {section("stats-cost", "Cost and effort", "waiting", cost)}
-      {section("stats-grilling", "Grilling", "done", grilling)}
-      {section("stats-friction", "Friction", "paused", friction)}
-      {section("stats-launch", "Launch", "running", launch, <LaunchSteps stats={stats} />)}
+      {section("stats-throughput", "heading-throughput", "Throughput", "running", throughput)}
+      {section("stats-cost", "heading-cost", "Cost and effort", "waiting", cost)}
+      {section("stats-grilling", "heading-grilling", "Grilling", "done", grilling)}
+      {section("stats-friction", "heading-friction", "Friction", "paused", friction)}
+      {section(
+        "stats-launch",
+        "heading-launch",
+        "Launch",
+        "running",
+        launch,
+        <LaunchSteps stats={stats} />,
+      )}
       {children}
-      {section("stats-mental-health", "Mental health", "waiting", mentalHealth)}
+      {section("stats-mental-health", "heading-mental", "Mental health", "waiting", mentalHealth)}
     </Box>
   )
 }

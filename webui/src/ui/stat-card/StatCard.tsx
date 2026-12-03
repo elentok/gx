@@ -12,7 +12,7 @@ import { Card } from "../card/Card"
 import { exactCount, shortCount } from "./format"
 
 // A StatCard as data, so a page can move it by id.
-export type ChartCard = { id: string } & ComponentProps<typeof StatCard>
+export type ChartCard = { id: string; "data-mock-part": string } & ComponentProps<typeof StatCard>
 
 interface StatCardProps {
   title: string

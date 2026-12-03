@@ -1388,6 +1388,26 @@ test("a connection event reads the pins again", async () => {
   expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
 })
 
+test("focus follows the card's pin button back when the save fails", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned([], { postStatsPin: post })
+  button("Pin Tokens").focus()
+  press("Pin Tokens")
+  await answer(0, new Error("offline"))
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(document.activeElement).toBe(button("Pin Tokens"))
+})
+
+test("a failed save does not take focus from another control", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned([], { postStatsPin: post })
+  button("Pin Tokens").focus()
+  press("Pin Tokens")
+  screen.getByLabelText("Range").focus()
+  await answer(0, new Error("offline"))
+  expect(document.activeElement).toBe(screen.getByLabelText("Range"))
+})
+
 test("a rejected pin goes back and shows the server's message", async () => {
   const { post, answer } = heldPosts()
   await renderPinned([], { postStatsPin: post })

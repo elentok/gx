@@ -39,7 +39,8 @@ export interface StatsPinsState {
   failed: boolean
   source: FetchedState<StatsPins>["source"]
   retry: () => void
-  toggle: (id: string, pinned: boolean) => void
+  /** `onRevert` runs when the save fails, before the card moves back. */
+  toggle: (id: string, pinned: boolean, onRevert?: () => void) => void
 }
 
 export function useStatsPins(
@@ -64,7 +65,7 @@ export function useStatsPins(
     { refetchOnFocus: true },
   )
 
-  const toggle = (id: string, pinned: boolean) => {
+  const toggle = (id: string, pinned: boolean, onRevert?: () => void) => {
     const op: PinOp = { id, pinned }
     setOps((all) => [...all, op])
     writes.current = writes.current
@@ -77,6 +78,7 @@ export function useStatsPins(
         },
         // Only this click's op goes, so the newest read and the other choices stay.
         (err) => {
+          onRevert?.()
           setOps((all) => all.filter((o) => o !== op))
           showToast({ type: "error", title: writeErrorText(err) })
         },

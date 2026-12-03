@@ -13,6 +13,7 @@ const points = (n: number) => String(Math.round(n))
 
 function limitBurnCard({
   id,
+  mockPart,
   title,
   color,
   burn,
@@ -21,6 +22,7 @@ function limitBurnCard({
   project,
 }: {
   id: string
+  mockPart: string
   title: string
   color: "blue" | "purple"
   burn: StatsLimitBurn
@@ -36,6 +38,7 @@ function limitBurnCard({
 
   return {
     id,
+    "data-mock-part": mockPart,
     title,
     axis,
     partial,
@@ -111,15 +114,32 @@ export function limitBurnCards({
 }): ChartCard[] {
   const card = (
     id: string,
+    mockPart: string,
     title: string,
     color: "blue" | "purple",
     burn: StatsLimitBurn,
     weekly: boolean,
-  ) => limitBurnCard({ id, title, color, burn, axis, weekly, project })
+  ) => limitBurnCard({ id, mockPart, title, color, burn, axis, weekly, project })
+  const { claude_weekly, codex_weekly, claude_5h, codex_5h } = burns
+  // The ids are stored as pins; the mock spells "5-hour" out.
   return [
-    card("claude-weekly-burn", "Claude weekly burn", "blue", burns.claude_weekly, true),
-    card("codex-weekly-burn", "Codex weekly burn", "purple", burns.codex_weekly, true),
-    card("claude-5h-burn", "Claude 5-hour burn", "blue", burns.claude_5h, false),
-    card("codex-5h-burn", "Codex 5-hour burn", "purple", burns.codex_5h, false),
+    card(
+      "claude-weekly-burn",
+      "claude-weekly-burn",
+      "Claude weekly burn",
+      "blue",
+      claude_weekly,
+      true,
+    ),
+    card(
+      "codex-weekly-burn",
+      "codex-weekly-burn",
+      "Codex weekly burn",
+      "purple",
+      codex_weekly,
+      true,
+    ),
+    card("claude-5h-burn", "claude-5-hour-burn", "Claude 5-hour burn", "blue", claude_5h, false),
+    card("codex-5h-burn", "codex-5-hour-burn", "Codex 5-hour burn", "purple", codex_5h, false),
   ]
 }

@@ -235,6 +235,7 @@ All changes go into the shared stat card and day and line charts, which only the
 - Only the pins fetch turns on refetch on focus. The stats fetch does not.
 - The page reads pins again when the window gets focus and when the app returns to the foreground. The existing page-data fetch with the app's connection already refetches on return to the foreground (and on server events and reconnects), so pins use it. No new visibility listener is added.
 - When a card moves after a pin or unpin, keyboard focus stays on that card's pin button, and the page may scroll to it.
+  The same holds when a failed save moves the card back. A failed save does not take focus from another control.
 - A click moves the chart at once. If the save fails, the chart goes back to its earlier state and the web shows an error message.
 
 ## Testing Decisions
