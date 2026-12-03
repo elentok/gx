@@ -41,7 +41,8 @@ async function noHistory(page: Page) {
 const rowOf = (popup: Locator, text: string) =>
   popup.getByRole("option", { name: new RegExp(text) })
 
-const box = async (l: Locator) => (await l.boundingBox())!
+// Null while the element has no layout, so every poll must return a non-matching value for it.
+const box = (l: Locator) => l.boundingBox()
 
 /** The History button and the save icon's slot (always rendered, empty while idle) share one row of the title. */
 async function besideSaveIcon(page: Page) {
@@ -52,6 +53,7 @@ async function besideSaveIcon(page: Page) {
   await expect
     .poll(async () => {
       const [b, s] = [await box(button), await box(slot)]
+      if (!b || !s) return false
       return Math.abs(b.y + b.height / 2 - (s.y + s.height / 2)) < 8
     })
     .toBe(true)
@@ -94,7 +96,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect
       .poll(async () => {
         const b = await box(popup.popup)
-        return { w: b.width, tall: b.height <= 480 }
+        return b && { w: b.width, tall: b.height <= 480 }
       })
       .toEqual({ w: 640, tall: true })
     await expect(popup.rows).toHaveCount(8)
@@ -202,6 +204,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect
       .poll(async () => {
         const [a, h] = [await box(add), await box(historyButton(page))]
+        if (!a || !h) return false
         return h.x >= a.x + a.width && h.x - (a.x + a.width) < 24
       })
       .toBe(true)
@@ -250,6 +253,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect
       .poll(async () => {
         const [a, h, n] = [await box(add), await box(historyButton(page)), await box(note)]
+        if (!a || !h || !n) return false
         return h.x >= a.x + a.width && n.x >= h.x + h.width
       })
       .toBe(true)
@@ -286,7 +290,7 @@ test("Draft history popup", async ({ page, start }) => {
     await expect
       .poll(async () => {
         const b = await box(historyButton(page))
-        return [b.width, b.height]
+        return b && [b.width, b.height]
       })
       .toEqual([44, 44])
 
@@ -295,14 +299,14 @@ test("Draft history popup", async ({ page, start }) => {
     await expect
       .poll(async () => {
         const b = await box(popup.popup)
-        return [b.x, b.y, b.width]
+        return b && [b.x, b.y, b.width]
       })
       .toEqual([0, 90, 390])
     await page.setViewportSize({ width: 390, height: 667 })
     await expect
       .poll(async () => {
         const b = await box(popup.popup)
-        return [b.x, b.y, b.width]
+        return b && [b.x, b.y, b.width]
       })
       .toEqual([0, 90, 390])
     // The Design composer shows its text box only once a Note holds text, so a tap that restores nothing leaves it closed.
