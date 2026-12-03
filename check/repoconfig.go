@@ -33,6 +33,10 @@ func parseMainFile(data []byte) (map[string]json.RawMessage, error) {
 	if err := json.Unmarshal(data, &top); err != nil {
 		return nil, fmt.Errorf("%s: invalid JSON: %v", MainConfigPath, err)
 	}
+	// `null` unmarshals cleanly into a nil map, which a save cannot write to.
+	if top == nil {
+		return nil, fmt.Errorf("%s: want a JSON object; %s", MainConfigPath, RebuildHint)
+	}
 	for _, key := range slices.Sorted(maps.Keys(top)) {
 		switch key {
 		case "$schema", mainChecksKey, mainSizeLimitsKey:

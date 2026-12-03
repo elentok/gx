@@ -190,6 +190,139 @@ func TestSaveChecks_RefusedCommitChangesNothing(t *testing.T) {
 	})
 }
 
+const (
+	legacyContent = `{"lint":false}`
+	mainContent   = `{"$schema":"s","size-limits":{"x":1}}`
+)
+
+// legacyFixture is checksFixture with an old checks file and a main file that
+// has no checks, both committed.
+func legacyFixture(t *testing.T) (h *servertest.Harness, repo string) {
+	t.Helper()
+	h, repo = checksFixture(t, "")
+	writeNested(t, repo, check.LegacyChecksPath, legacyContent)
+	writeNested(t, repo, check.MainConfigPath, mainContent)
+	testutil.CommitAll(t, repo, "add checks")
+	return h, repo
+}
+
+func TestSaveChecks_MovesTheOldFileIntoTheMainFileInOneCommit(t *testing.T) {
+	t.Parallel()
+	h, repo := legacyFixture(t)
+	before := gitIn(t, repo, "rev-parse", "HEAD")
+
+	res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`)
+	if res.Refused || res.Commit == "" {
+		t.Fatalf("result = %+v", res)
+	}
+	if got := gitIn(t, repo, "rev-list", "--count", before+"..HEAD"); got != "1" {
+		t.Errorf("new commits = %s", got)
+	}
+	// git lists the paths sorted.
+	want := "D\t" + check.LegacyChecksPath + "\nM\t" + check.MainConfigPath
+	if got := gitIn(t, repo, "show", "--no-renames", "--name-status", "--format=", "HEAD"); got != want {
+		t.Errorf("commit = %q", got)
+	}
+	data, err := os.ReadFile(filepath.Join(repo, check.MainConfigPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got bytes.Buffer
+	if err := json.Compact(&got, data); err != nil {
+		t.Fatal(err)
+	}
+	if got.String() != `{"$schema":"s","checks":{"test":false},"size-limits":{"x":1}}` {
+		t.Errorf("main file = %s", data)
+	}
+	if st := gitIn(t, repo, "status", "--porcelain"); st != "" {
+		t.Errorf("status = %q", st)
+	}
+}
+
+func TestSaveChecks_DirtyOldFileIsRefused(t *testing.T) {
+	t.Parallel()
+	h, repo := legacyFixture(t)
+	testutil.WriteFile(t, repo, check.LegacyChecksPath, `{}`)
+	before := gitIn(t, repo, "rev-parse", "HEAD")
+
+	res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`)
+	if !res.Refused || res.Reason != wire.ReasonDirtyChecks || !strings.Contains(res.Message, check.LegacyChecksPath) {
+		t.Fatalf("result = %+v", res)
+	}
+	if gitIn(t, repo, "rev-parse", "HEAD") != before {
+		t.Error("trunk moved")
+	}
+	assertFile(t, repo, check.LegacyChecksPath, `{}`)
+	assertFile(t, repo, check.MainConfigPath, mainContent)
+}
+
+func TestSaveChecks_FailedMoveRestoresBothFilesAndTheIndex(t *testing.T) {
+	t.Parallel()
+	h, repo := legacyFixture(t)
+	testutil.WriteFile(t, repo, ".git/hooks/pre-commit", "#!/bin/sh\nexit 1\n")
+	if err := os.Chmod(filepath.Join(repo, ".git", "hooks", "pre-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	before := gitIn(t, repo, "rev-parse", "HEAD")
+
+	res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`)
+	if !res.Refused || res.Reason != wire.ReasonCommitFailed {
+		t.Fatalf("result = %+v", res)
+	}
+	if gitIn(t, repo, "rev-parse", "HEAD") != before {
+		t.Error("trunk moved")
+	}
+	assertFile(t, repo, check.LegacyChecksPath, legacyContent)
+	assertFile(t, repo, check.MainConfigPath, mainContent)
+	if st := gitIn(t, repo, "status", "--porcelain"); st != "" {
+		t.Errorf("status = %q", st)
+	}
+}
+
+func TestSaveChecks_SameContentMakesNoCommit(t *testing.T) {
+	t.Parallel()
+	h, repo := checksFixture(t, "")
+	if res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`); res.Refused {
+		t.Fatalf("result = %+v", res)
+	}
+	before := gitIn(t, repo, "rev-parse", "HEAD")
+
+	res := saveChecks(t, h.Client.Admin, "repo", `{ "test": false }`)
+	if res.Refused || res.Commit != "" {
+		t.Fatalf("result = %+v", res)
+	}
+	if gitIn(t, repo, "rev-parse", "HEAD") != before {
+		t.Error("trunk moved")
+	}
+}
+
+func TestSaveChecks_BrokenMainFileIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, content := range []string{`{not json`, `null`, `{"lint":"l"}`} {
+		h, repo := checksFixture(t, "")
+		writeNested(t, repo, check.MainConfigPath, content)
+		testutil.CommitAll(t, repo, "add main file")
+		before := gitIn(t, repo, "rev-parse", "HEAD")
+
+		res := saveChecks(t, h.Client.Admin, "repo", `{"test":false}`)
+		if !res.Refused || res.Reason != wire.ReasonInvalidChecks || !strings.Contains(res.Message, check.MainConfigPath) {
+			t.Errorf("%s: result = %+v", content, res)
+		}
+		if gitIn(t, repo, "rev-parse", "HEAD") != before {
+			t.Errorf("%s: trunk moved", content)
+		}
+		assertFile(t, repo, check.MainConfigPath, content)
+	}
+}
+
+func assertFile(t *testing.T, repo, name, want string) {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(repo, name))
+	if err != nil || string(data) != want {
+		t.Errorf("%s = %q, %v; want %q", name, data, err, want)
+	}
+}
+
 func TestSaveChecks_InvalidConfigIsRefused(t *testing.T) {
 	t.Parallel()
 	h, repo := checksFixture(t, "")

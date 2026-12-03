@@ -167,9 +167,9 @@ type Deps struct {
 	// After the installs it runs the setup shell commands in the worktree, in
 	// the same slot and budget; see InstallFunc.
 	InstallDeps InstallFunc
-	// LoadSetup returns the worktree's setup commands: its .gx/checks.json
-	// first, then the project.json `checks` key in projectDir. Empty means
-	// none. Nil means no list.
+	// LoadSetup returns the worktree's setup commands: its repo checks (see
+	// check.RepoChecks) first, then the project.json `checks` key in
+	// projectDir. Empty means none. Nil means no list.
 	LoadSetup func(worktree, projectDir string) ([]string, error)
 
 	// ReadOccupancy returns the current context occupancy for the Claude

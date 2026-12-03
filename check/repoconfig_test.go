@@ -48,6 +48,14 @@ func TestLoadSetupResolution(t *testing.T) {
 	}
 }
 
+func TestDefaultLineAtNamesTheFileInForce(t *testing.T) {
+	for path, want := range map[string]string{"": MainConfigPath, MainConfigPath: MainConfigPath, LegacyChecksPath: LegacyChecksPath} {
+		if got := DefaultLineAt("guards", path); got != "none (set a command in "+want+")" {
+			t.Errorf("DefaultLineAt(guards, %q) = %q", path, got)
+		}
+	}
+}
+
 func TestMainFileWithChecks(t *testing.T) {
 	prev := []byte(`{"size-limits":{"a":1},"checks":{"lint":"old"}}`)
 	body, changed, err := MainFileWithChecks(prev, json.RawMessage(`{"lint":"a && b"}`))

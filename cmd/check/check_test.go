@@ -312,6 +312,29 @@ func TestCheck_ProjectJSONFallbackAndRepoFileWins(t *testing.T) {
 	}
 }
 
+func TestCheck_MainConfigFile(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	testutil.WriteFile(t, repo, ".gx/config.json", `{"checks":{"test":"echo from-main","large-files":{"max-bytes":200}}}`)
+	testutil.CommitAll(t, repo, "checks")
+
+	out, code := runCheckCmd(t, repo, "--full", "--kind", "test")
+	if code != 0 || logOf(t, out, "test") != "from-main\n" {
+		t.Fatalf("main file: exit %d\n%s", code, out)
+	}
+
+	testutil.WriteFile(t, repo, "big.txt", strings.Repeat("x", 201))
+	out, code = runCheckCmd(t, repo)
+	if want := `add a glob to "large-files"."allow" in the checks key of .gx/config.json`; code != 1 || !strings.Contains(out, want) {
+		t.Errorf("large file: exit %d, want %q\n%s", code, want, out)
+	}
+
+	testutil.WriteFile(t, repo, ".gx/checks.json", `{}`)
+	out, code = runCheckCmd(t, repo, "--full")
+	if want := "keep only one"; code != 2 || !strings.Contains(out, want) {
+		t.Errorf("both files: exit %d, want %q\n%s", code, want, out)
+	}
+}
+
 func TestCheck_SinceAndKind(t *testing.T) {
 	repo := checkRepo(t, `{"format":"echo {files}","lint":"echo lint"}`)
 	testutil.WriteFile(t, repo, "a.txt", "a\n")

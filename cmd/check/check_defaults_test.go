@@ -124,6 +124,20 @@ func TestCheck_SkipWithoutDefaultNamesTheChangedExtensions(t *testing.T) {
 	}
 }
 
+func TestCheck_SkipWithoutDefaultNamesTheMainFile(t *testing.T) {
+	repo := testutil.TempRepo(t)
+	testutil.WriteFile(t, repo, ".gx/config.json", `{"checks":{}}`)
+	testutil.CommitAll(t, repo, "checks")
+	fakeTools(t, nil)
+	testutil.WriteFile(t, repo, "a.md", "# a\n")
+
+	out, code := runCheckCmd(t, repo)
+	want := "no default for .md files, set a command in the checks key of .gx/config.json"
+	if code != 3 || !strings.Contains(out, want) {
+		t.Errorf("exit %d, want %q\n%s", code, want, out)
+	}
+}
+
 // The real go tool: a fake cannot show which directories it refuses or what it writes.
 func TestCheck_GoDefaultsSkipUnbuildableDirsAndWriteNoBinary(t *testing.T) {
 	t.Parallel()

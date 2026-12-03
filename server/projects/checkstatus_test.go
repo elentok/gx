@@ -173,6 +173,23 @@ func TestChecksStatus_CurrentState(t *testing.T) {
 	}
 }
 
+func TestChecksStatus_ReadsTheMainFile(t *testing.T) {
+	t.Parallel()
+	h, repo := checksFixture(t, "")
+	writeNested(t, repo, check.MainConfigPath, `{"size-limits":{}}`)
+	testutil.CommitAll(t, repo, "add main file")
+	if p := demoChecks(t, h); !p.Missing || p.Error != "" {
+		t.Errorf("main file without checks: project = %+v", p)
+	}
+
+	testutil.WriteFile(t, repo, check.MainConfigPath, `{"checks":{"lint":false}}`)
+	testutil.CommitAll(t, repo, "add checks")
+	p := demoChecks(t, h)
+	if p.Missing || p.Error != "" || checkKind(t, p, "lint").State != wire.KindStateOff {
+		t.Errorf("project = %+v", p)
+	}
+}
+
 func TestChecksStatus_VCSNoneSavesOnlyToProjectJSON(t *testing.T) {
 	t.Parallel()
 	h := servertest.StartWithStore(t, t.TempDir())

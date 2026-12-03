@@ -351,6 +351,17 @@ func TestDefaultDeps_LoadSetup_RepoFileBeatsProjectJSON(t *testing.T) {
 	}
 }
 
+func TestDefaultDeps_LoadSetup_ReadsTheMainFile(t *testing.T) {
+	t.Parallel()
+	worktree := t.TempDir()
+	testutil.WriteFile(t, worktree, ".gx/config.json", `{"checks": {"setup": ["from main"]}}`)
+
+	got, err := DefaultDeps().LoadSetup(worktree, t.TempDir())
+	if err != nil || len(got) != 1 || got[0] != "from main" {
+		t.Errorf("LoadSetup = %v, %v; want [from main]", got, err)
+	}
+}
+
 func TestDefaultDeps_LoadSetup_NoneIsEmpty(t *testing.T) {
 	t.Parallel()
 	// Neither file exists: a missing project.json is no list, not an error.

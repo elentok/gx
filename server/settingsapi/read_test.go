@@ -365,6 +365,34 @@ func TestReadProjectChecksRepoFileFlag(t *testing.T) {
 	}
 }
 
+func TestReadProjectChecksMainFile(t *testing.T) {
+	t.Parallel()
+	w, repo := readFixture(t, `{}`, `{"name":"proj","repo":"REPO"}`)
+	if err := os.MkdirAll(filepath.Join(repo, ".gx"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	main := filepath.Join(repo, ".gx", "config.json")
+
+	writeFile(t, main, `{"size-limits":{}}`)
+	resp, err := w.Read(Target{Project: "proj"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := entryByKey(t, resp, "checks"); resp.Project.RepoChecksFile != "" || e.ReadOnly {
+		t.Errorf("main file without checks: file = %q, checks = %+v", resp.Project.RepoChecksFile, e)
+	}
+
+	writeFile(t, main, `{"checks":{"lint":false}}`)
+	resp, err = w.Read(Target{Project: "proj"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := entryByKey(t, resp, "checks")
+	if resp.Project.RepoChecksFile != ".gx/config.json" || string(e.Value) != `{"lint":false}` || !e.ReadOnly {
+		t.Errorf("file = %q, checks = %+v", resp.Project.RepoChecksFile, e)
+	}
+}
+
 func TestReadCarriesTree(t *testing.T) {
 	t.Parallel()
 	w, _ := readFixture(t, `{}`, `{"name":"proj","repo":"REPO"}`)
