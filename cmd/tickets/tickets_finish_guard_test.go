@@ -2,7 +2,6 @@ package tickets
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,27 +85,7 @@ func (f *finishFixture) baseTree(t *testing.T) string {
 
 func (f *finishFixture) appendRecord(t *testing.T, rec check.Record) {
 	t.Helper()
-	line, err := json.Marshal(rec)
-	if err != nil {
-		t.Fatal(err)
-	}
-	dirs := config.DirsFrom(cmdtest.EnvFor(t))
-	dataDir, err := dirs.DataDir()
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(dataDir, "check", check.ProjectForDirs(dirs, f.wt)+".jsonl")
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer file.Close()
-	if _, err := file.Write(append(line, '\n')); err != nil {
-		t.Fatal(err)
-	}
+	cmdtest.AppendCheckRecord(t, check.ProjectForDirs(config.DirsFrom(cmdtest.EnvFor(t)), f.wt), rec)
 }
 
 func (f *finishFixture) finish(t *testing.T, extra ...string) error {
@@ -146,6 +125,40 @@ func TestExecute_TicketsSet_FinishGuard(t *testing.T) {
 			}
 			f.assertUnwritten(t)
 		}
+	})
+
+	t.Run("the refusal names the record file, and another project's passing run", func(t *testing.T) {
+		f := newFinishFixture(t)
+		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
+		own, other := cmdtest.CheckRecordFile(t, "p"), cmdtest.CheckRecordFile(t, "elsewhere")
+		err := f.finish(t)
+		if err == nil || !strings.Contains(err.Error(), own) || strings.Contains(err.Error(), other) {
+			t.Fatalf("err = %v, want a refusal naming %s only", err, own)
+		}
+
+		f.record(t, check.ExitPass, "")
+		if err := os.Rename(own, other); err != nil {
+			t.Fatal(err)
+		}
+		err = f.finish(t)
+		if err == nil || !strings.Contains(err.Error(), own) || !strings.Contains(err.Error(), other) {
+			t.Fatalf("err = %v, want a refusal naming %s and %s", err, own, other)
+		}
+		f.assertUnwritten(t)
+	})
+
+	t.Run("a project that cannot be resolved is refused with the cause", func(t *testing.T) {
+		f := newFinishFixture(t)
+		cmdtest.CommitFile(t, f.wt, "a.txt", "a")
+		// Sorts before "p": the store lookup stops at the first read error.
+		broken := filepath.Join(filepath.Dir(f.projectDir), "a-broken")
+		testutil.Mkdir(t, broken)
+		testutil.WriteFile(t, broken, "project.json", "{")
+		err := f.finish(t)
+		if err == nil || !strings.Contains(err.Error(), "cannot resolve the project") || !strings.Contains(err.Error(), "a-broken") {
+			t.Fatalf("err = %v, want a refusal naming the cause", err)
+		}
+		f.assertUnwritten(t)
 	})
 
 	t.Run("passing run is accepted, also after committing", func(t *testing.T) {

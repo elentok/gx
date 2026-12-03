@@ -90,7 +90,11 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	if err != nil {
 		return err
 	}
-	recs, err := check.ReadRecords(dataDir, check.ProjectForDirs(dirs, wt))
+	project, err := check.ResolveProject(dirs, wt)
+	if err != nil {
+		return fmt.Errorf("%s: cannot resolve the project of %s, so its `gx check` records cannot be read: %w", ticketref.TicketLabel(path), wt, err)
+	}
+	recs, err := check.ReadRecords(dataDir, project)
 	if err != nil {
 		return err
 	}
@@ -121,7 +125,11 @@ func checkFinishedGuard(dirs config.Dirs, c *cobra.Command, path string, getwd f
 	}
 	label := ticketref.TicketLabel(path)
 	if failing == nil {
-		return fmt.Errorf("%s: no passing `gx check` run for the current tree of %s%s; run `gx check` first (--check-failures and --known-failures only waive the failures of a recorded failed run)", label, branch, staleRunHint(recs0, branch))
+		hint := staleRunHint(recs0, branch)
+		if other := check.PassingElsewhere(dataDir, project, branch, tree); other != "" {
+			hint += fmt.Sprintf(" (%s holds a passing run of this tree under another project name, which does not count)", other)
+		}
+		return fmt.Errorf("%s: no passing `gx check` run for the current tree of %s in %s%s; run `gx check` first (--check-failures and --known-failures only waive the failures of a recorded failed run)", label, branch, check.RecordPath(dataDir, project), hint)
 	}
 
 	// No waiver or follow-up covers tests that never ran on this tree.

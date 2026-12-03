@@ -68,6 +68,39 @@ func TestCheck_RecordHasEveryField(t *testing.T) {
 	}
 }
 
+func TestCheck_UnresolvableProjectCannotRun(t *testing.T) {
+	configFile := func(t *testing.T) string {
+		return filepath.Join(cmdtest.EnvValue(cmdtest.EnvFor(t), "HOME"), ".config", "gx", "config.json")
+	}
+	brokenSibling := func(t *testing.T) string {
+		// Sorts before "p": the store lookup stops at the first read error.
+		return filepath.Join(cmdtest.IsolateTicketStore(t), "a-broken", "project.json")
+	}
+	for name, file := range map[string]func(*testing.T) string{
+		"config does not load":    configFile,
+		"unreadable project file": brokenSibling,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, data := registeredCheckRepo(t, `{"test":"touch marker"}`)
+			broken := file(t)
+			testutil.Mkdir(t, filepath.Dir(broken))
+			testutil.WriteFile(t, filepath.Dir(broken), filepath.Base(broken), "{")
+
+			out, code := runCheckCmd(t, repo)
+
+			if code != check.ExitCantRun || !strings.HasPrefix(out, "check: ") || !strings.Contains(out, broken) {
+				t.Errorf("exit %d, want %d and a `check:` line naming %s\n%s", code, check.ExitCantRun, broken, out)
+			}
+			if _, err := os.Stat(filepath.Join(repo, "marker")); !os.IsNotExist(err) {
+				t.Errorf("a check ran: %v", err)
+			}
+			if records, err := filepath.Glob(filepath.Join(data, "check", "*.jsonl")); err != nil || len(records) != 0 {
+				t.Errorf("records = %v, err %v, want none", records, err)
+			}
+		})
+	}
+}
+
 func TestCheck_RecordsNoTreeWhenTreeChangesDuringRun(t *testing.T) {
 	repo, data := registeredCheckRepo(t, `{"test":"echo edit >> edited.txt"}`)
 	if out, code := runCheckCmd(t, repo, "--full", "--kind", "test"); code != 0 {

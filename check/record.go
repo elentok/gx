@@ -77,7 +77,8 @@ func (m Mode) scope() string {
 	return [...]string{"changed", "staged", "since", "full"}[m]
 }
 
-func recordPath(dataDir, project string) string {
+// RecordPath is the file that holds the run records of project.
+func RecordPath(dataDir, project string) string {
 	return filepath.Join(dataDir, "check", project+".jsonl")
 }
 
@@ -91,6 +92,47 @@ func ProjectIn(storePath, dir string) string {
 // ProjectForDirs is ProjectIn with the store path read from dirs.
 func ProjectForDirs(dirs config.Dirs, dir string) string {
 	return projectFor(func(root string) (string, error) { return tickets.RootForDirs(dirs, root) }, dir)
+}
+
+// ResolveProject is ProjectForDirs for callers that must not guess: it returns
+// what stopped the lookup. A repo with no project is not an error and keeps the
+// folder name, as does a dir outside git.
+func ResolveProject(dirs config.Dirs, dir string) (string, error) {
+	root, err := repoRoot(dir)
+	if err != nil {
+		return filepath.Base(dir), nil
+	}
+	projectDir, err := tickets.RootForDirs(dirs, root)
+	if errors.Is(err, tickets.ErrNoProject) {
+		return filepath.Base(root), nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return tickets.ProjectName(projectDir), nil
+}
+
+// PassingElsewhere is the record file of a project other than project that
+// holds a passing, unfiltered run of branch and tree; empty when none does. It
+// only explains a refusal, so a file it cannot read is passed over.
+func PassingElsewhere(dataDir, project, branch, tree string) string {
+	entries, err := os.ReadDir(filepath.Join(dataDir, "check"))
+	if err != nil {
+		return ""
+	}
+	for _, e := range entries {
+		other, ok := strings.CutSuffix(e.Name(), ".jsonl")
+		if !ok || other == project {
+			continue
+		}
+		recs, err := ReadRecords(dataDir, other)
+		if err == nil && slices.ContainsFunc(FilterRecords(recs, branch, tree), func(r Record) bool {
+			return r.Exit == ExitPass && r.KindFilter == ""
+		}) {
+			return RecordPath(dataDir, other)
+		}
+	}
+	return ""
 }
 
 func projectFor(rootFor func(string) (string, error), dir string) string {
@@ -107,7 +149,7 @@ func projectFor(rootFor func(string) (string, error), dir string) string {
 // ReadRecords returns the records of project, oldest first. A missing file is
 // empty; a line that does not decode is skipped.
 func ReadRecords(dataDir, project string) ([]Record, error) {
-	data, err := os.ReadFile(recordPath(dataDir, project))
+	data, err := os.ReadFile(RecordPath(dataDir, project))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -181,7 +223,7 @@ func appendRecord(dataDir, project string, rec Record, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	path := recordPath(dataDir, project)
+	path := RecordPath(dataDir, project)
 	unlock, err := brief.LockFile(path + ".lock")
 	if err != nil {
 		return err

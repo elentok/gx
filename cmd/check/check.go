@@ -75,7 +75,10 @@ missing key turns that limit off. A malformed duration or an unknown key exits 2
 process count. Above the load threshold it warns and runs on; with --require-quiet
 it exits 2 without running any kind. --require-quiet without --full exits 2.
 
-Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks.
+Exit 0 pass, 1 fail, 2 gx could not run, 3 no applicable checks. gx cannot run
+when it cannot resolve the repo's project (a config that does not load, an unset
+ticket store path, an unreadable project file): no check runs and nothing is
+recorded. A repo that is not registered is not such a failure.
 
 ` + selfbuild.Help,
 		Args: cobra.NoArgs,
@@ -130,6 +133,13 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 		return err
 	}
 	opts.Dir = dir
+	// Resolved before anything runs: a record filed under a guessed name is one
+	// the finish gate never reads.
+	project, err := check.ResolveProject(d.Dirs(), dir)
+	if err != nil {
+		return checkUsageError(c, err.Error())
+	}
+	opts.ProjectFor = func(string) string { return project }
 	if modes == 0 {
 		opts.Mode, opts.Since = ticketBaseDefault(dir)
 	}
@@ -146,7 +156,6 @@ func runCheck(c *cobra.Command, d Deps, opts check.Options, staged, full, requir
 	if cfg, err := d.Dirs().Load(); err == nil {
 		opts.TicketStore = cfg.TicketStore.Path
 	}
-	opts.ProjectFor = func(dir string) string { return check.ProjectForDirs(d.Dirs(), dir) }
 
 	if full {
 		sample := d.Machine

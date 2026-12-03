@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/git"
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets"
@@ -48,6 +49,37 @@ func AddProject(t *testing.T, store, name, repoPath string) string {
 		t.Fatal(err)
 	}
 	return dir
+}
+
+// CheckRecordFile is the `gx check` record file of project in the test's data dir.
+func CheckRecordFile(t *testing.T, project string) string {
+	t.Helper()
+	dataDir, err := config.DirsFrom(EnvFor(t)).DataDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dataDir, "check", project+".jsonl")
+}
+
+// AppendCheckRecord appends rec, a check.Record, to project's record file.
+func AppendCheckRecord(t *testing.T, project string, rec any) {
+	t.Helper()
+	line, err := json.Marshal(rec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := CheckRecordFile(t, project)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := file.Write(append(line, '\n')); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // EnsureIssueEpic gives a ticket at <epic>/issues/<file> its epic's ticket.md.
