@@ -120,17 +120,24 @@ upgrade do not count. The implementer picks the file's name and format.
 
 ### Stop marks
 
-The stop marks read the same usage sample that the 98% usage gate reads for the Judge's harness. That
-sample is the newest usage record that gx's scan finds for the harness: from its ticket agents,
-Judges included, and for Codex also from interactive sessions. This keeps one source of truth for
-"how full is a window" among claim holds. The timed `/usage` readings (every 30 minutes, or every 15
-while a stored window is above 85%) do not feed this sample.
+The stop marks read two sources for the Judge's harness:
+
+- the usage sample that the 98% usage gate reads. That is the newest usage record that gx's scan
+  finds for the harness, from its ticket agents, Judges included, and for Codex also from
+  interactive sessions. It gets old when no gx agent of the harness runs;
+- the stored timed `/usage` readings (every 30 minutes, or every 15 while a stored window is above
+  85%). They cover the whole account, including use outside gx.
+
+For each window, the pace uses the source that saw that window most recently. It compares the
+sample's seen time with the reading's received time. A source that lacks the window does not count
+for it. The 98% usage gate still reads only the sample.
 
 - A mark holds while the window's used percentage is at or above the mark and its reset is still ahead.
-- A window that the sample lacks, or whose reset has passed, holds nothing. The hourly limit still
-  applies.
-- The 5-hour mark applies to the short window of the sample and the weekly mark to the long one. For
-  Codex this is the same split the 98% gate uses, and the reason names the window as the gate does.
+- A window that neither source has, or whose newest number has a reset in the past, holds nothing.
+  The hourly limit still applies.
+- The 5-hour mark applies to the short window and the weekly mark to the long one. For Codex the
+  sample uses the same split as the 98% gate, and the reason names the window as the gate does. A
+  window from a timed reading is named by its slot, 5-hour or weekly.
 - Extra usage changes nothing. The override that lifts the 98% stop does not lift a stop mark.
 
 When a stop mark holds, the next start time is that window's reset time. When several causes hold at
@@ -216,8 +223,8 @@ Seams:
 
 - **The server, through its claim pass and its reads.** This is the main seam. The existing server
   rigs already drive Judges, seed usage samples and read explain. It is the highest point that shows
-  the hold, the skip, the restart and the list fields together. Tests seed the start record and the
-  usage sample, and inject the clock. They never wait for real time.
+  the hold, the skip, the restart and the list fields together. Tests seed the start record, the
+  usage sample and the timed readings, and inject the clock. They never wait for real time.
 - **The Follow-ups page component.** The row and card texts are render logic, so a component test with
   a stubbed list covers them. Prior art is the existing test of the "waits for" line.
 - **The settings registry and config loading.** The existing guard and registry tests cover the new
@@ -255,8 +262,9 @@ Stop marks (stories 6 to 9, 11 to 12, 19 to 19)
 
 - Surfaces: `gx server tickets explain`, `gx server follow-ups --json`, `gx server settings-set --set`,
   `gx usage override`, `gx server queue add`. Temporary fixture server, scenario `judge`, shape `run`.
-- New scenario work: a `judge` fixture option that seeds the Claude and the Codex usage sample with
-  chosen 5-hour and weekly percentages and reset times, with fake Judges that do not overwrite it.
+- New scenario work: a `judge` fixture option that seeds the Claude and the Codex usage sample and
+  timed readings with chosen 5-hour and weekly percentages, reset times and observation times. Fake
+  Judges and timed readings do not overwrite them.
 - "Held" means explain on the Judge prints a line that starts with `Judge pace: `.
 - Claude 5-hour at 75% with a reset ahead: a new follow-up's Judge is held with the 5-hour cause, and
   the time equals the seeded reset. Set the 5-hour mark to 80: the Judge starts.
@@ -264,19 +272,29 @@ Stop marks (stories 6 to 9, 11 to 12, 19 to 19)
   weekly mark to 90: it starts.
 - Claude 5-hour at exactly 70%: the Judge is held. At 69%: the Judge starts.
 - Both Claude windows at or above their marks: explain and the list give the later reset.
-- Claude 5-hour at 75% with a reset in the past: the Judge starts. No usage sample at all: the Judge
-  starts.
+- Claude 5-hour at 75% with a reset in the past: the Judge starts. No usage sample and no
+  timed reading: the Judge starts.
+- Claude 5-hour at 40% in the sample and at 75% in a newer timed reading: held with the 5-hour
+  cause. At 75% in an older timed reading and 40% in a newer sample: the Judge starts.
+- A timed reading with the Claude 5-hour window at 75% and no usage sample: held.
+- A timed reading at 99% that is newer than a sample at 40%: the Judge is held with a `Judge pace: `
+  line, because the 98% stop reads only the sample.
+- Queue the follow-up's project with extra usage on and the Claude 5-hour window at 75%: the Judge
+  stays held with the 5-hour cause.
 - Claude 5-hour at 99%, then `gx usage override claude`: the Judge stays held with the 5-hour cause.
 - With Claude windows at or above the marks, `gx server queue add` an ordinary `demo` ticket: it starts.
 - Codex: set `demo`'s default harness to `codex` (fixture started with `--fakecodex`, with a Codex
   login file in the fixture home), seed the Codex weekly window at 85% and no Claude sample. The
   `demo` Judge is held with the weekly cause, while a Claude Judge in `side` starts.
+- Codex: an older sample with the weekly window at 26% and a newer timed reading at 85%: the `demo`
+  Judge is held with the weekly cause.
 
 Skipping the pace (stories 13 to 16)
 
 - Surfaces: the web Follow-ups page, `gx server judges retry`, `gx server judges answer`,
   `gx server judges reopen`, `gx server tickets explain`, `gx tickets validate`. Temporary fixture
-  server, scenario `judge`, shape `run`, with a `judge` fixture option that seeds usage samples.
+  server, scenario `judge`, shape `run`.
+- New scenario work: a `judge` fixture option that seeds usage samples and timed readings.
 - Prepare a failed follow-up (judge hook `fail`), a follow-up that asks a question and a result closed
   as fixed. Then set the hourly limit to 1 and seed the Claude 5-hour window at 75%, so every scan
   Judge is held.
@@ -288,11 +306,17 @@ Skipping the pace (stories 13 to 16)
 - Seed the Claude 5-hour window at 99%, then retry a failed follow-up: the new Judge does not start,
   and explain names the usage stop, not the pace.
 - `gx tickets validate <retried judge address>` passes.
+- With the hourly limit at 2, no stop mark reached and one start recorded, retry a failed follow-up,
+  then file a follow-up: the new scan Judge is held with the hourly-limit cause.
+- With `max-judges` at 1 and a first Judge hooked with `hold`, a retried Judge does not start until
+  the slot is free.
+- With a seeded rate-limit hold, a retried Judge is held and explain names the rate limit.
 
 What the web shows (stories 17 to 18, 20 to 21, 27 to 27)
 
 - Surfaces: the web Follow-ups page, the sidebar's judge rows, the flows `judge.e2e.ts` 234 and
   `judge-board.e2e.ts` 238. Temporary fixture server, scenario `judge`.
+- New scenario work: a `judge` fixture option that seeds usage samples and timed readings.
 - New flow work: a pace pass added to an existing flow of `judge.e2e.ts` (shape `run`): hourly limit
   1, two filed follow-ups, the second row and its detail card show the hourly-limit cause and a time,
   then raising the limit on the Settings page gets it a result.
@@ -302,7 +326,6 @@ What the web shows (stories 17 to 18, 20 to 21, 27 to 27)
   Judge waiting for a slot (`max-judges` 1 and a first Judge hooked with `hold`), lower the hourly
   limit to 1: the pace text appears with no reload.
 - With the weekly window seeded at or above its mark and a reset two days ahead, the time names the day.
-  This needs the `judge` fixture option that seeds usage samples.
 - Shape `source`: a follow-up that waits for `demo:checkout` shows "waits for demo:checkout" and no
   pace text, also with the Claude 5-hour window seeded at or above the mark.
 - The sidebar's judge waiting row reads the same with and without a pace hold.
@@ -355,4 +378,12 @@ Upgrade (stories 28 to 28)
   At 6 starts per hour it clears in about 4 hours.
 - The weekly window often passes 80% days before its reset. Judges then wait until the reset or until
   the Person raises the weekly mark.
-- No Judge had run on Codex when the pace was designed. The Codex behavior follows the 98% gate.
+- Right after the upgrade, scan Judges may wait until the next weekly reset. On 2026-12-03 the
+  Claude weekly window read 95%, with a reset on 2026-12-05 at 14:00 local time. At the default
+  mark of 80%, that is a wait of about 44 hours.
+- No Judge had run on Codex when the pace was designed, so nothing shows that a real Codex Judge run
+  updates the Codex usage sample. The Codex stop marks work from the timed readings even if Judge runs
+  save nothing. The number is then up to about 30 minutes old while those readings succeed. No real
+  Codex Judge run is needed before the build.
+- On 2026-12-03 the Codex account reported only a weekly window. With no 5-hour number, the 5-hour
+  mark holds nothing for Codex.
