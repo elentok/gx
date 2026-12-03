@@ -608,6 +608,12 @@ func TestSubagentsReadLargeDocsWithRead(t *testing.T) {
 		readRule, "`gx tickets show <project:epic>`", `gx tickets section <project:epic> "Re-review findings" -`)
 }
 
+func TestSkillConventionConfigFileRule(t *testing.T) {
+	tracker := collapseSpace(readFile(t, "gx-local-tracker.md"))
+	requirePhrases(t, "Skill conventions", sectionAfter(t, tracker, "## Skill conventions", "## Tool names"),
+		"~/.config/gx/config.json", "holds secrets", "`gx config show`", "`gx config get <key>`", "`gx agent model <tier>`")
+}
+
 func TestMapNotesStayTrue(t *testing.T) {
 	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
 	requirePhrases(t, "Chart the map", sectionAfter(t, wayfinder, "### Chart the map", "### Work through the map"),

@@ -308,6 +308,66 @@ func TestEvolveInputs_UnreadableSessionIsMissingWithWarning(t *testing.T) {
 	}
 }
 
+func TestEvolveInputs_DigestsRedactConfigSecrets(t *testing.T) {
+	t.Parallel()
+	fx := inputsFixture(t)
+	const token = "123456:fake-bot-token"
+	const webhook = "https://hooks.slack.example/services/T0/B0/fake"
+	root := t.TempDir()
+	for path, text := range map[string]string{
+		".claude/projects/p/s1.jsonl":                   "main " + token + " and " + webhook + " chat 42",
+		".claude/projects/p/s1/subagents/agent-a.jsonl": "sub " + webhook + " and " + token,
+	} {
+		path = filepath.Join(root, path)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		turn := `{"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"` + text + `"}]}}` + "\n"
+		if err := os.WriteFile(path, []byte(turn), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env := fx.env
+	env.homeDir = root
+	env.cfg.Notifications.Telegram.BotToken = token
+	// Too short to replace without mangling the text.
+	env.cfg.Notifications.Telegram.ChatID = "42"
+	env.cfg.Notifications.Slack.WebhookURL = webhook
+
+	var out bytes.Buffer
+	if err := runEvolveInputs(env, &out, "proj:epic", true); err != nil {
+		t.Fatal(err)
+	}
+	var table InputsTable
+	if err := json.Unmarshal(out.Bytes(), &table); err != nil {
+		t.Fatal(err)
+	}
+	var bodies []string
+	for _, r := range table.Rows {
+		for _, d := range r.Digests {
+			if d.File == "" {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(table.DigestDir, d.File))
+			if err != nil {
+				t.Fatal(err)
+			}
+			bodies = append(bodies, string(b))
+		}
+	}
+	if len(bodies) != 2 {
+		t.Fatalf("digest files = %d, want the main and the subagent one", len(bodies))
+	}
+	for _, body := range bodies {
+		if !strings.Contains(body, "[redacted]") || strings.Contains(body, token) || strings.Contains(body, webhook) {
+			t.Errorf("digest = %q, want both secrets redacted", body)
+		}
+	}
+	if !strings.Contains(strings.Join(bodies, "\n"), "chat 42") {
+		t.Errorf("digests = %q, want the short value kept", bodies)
+	}
+}
+
 func TestEvolveInputs_WritesDigests(t *testing.T) {
 	t.Parallel()
 	fx := inputsFixture(t)

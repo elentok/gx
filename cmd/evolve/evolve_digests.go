@@ -4,7 +4,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
+	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/nativerunner"
 	"github.com/elentok/gx/ralphloop/worktree"
 	"github.com/elentok/gx/sessionlookup"
@@ -63,6 +66,24 @@ func writeDigests(env evolveEnv, t evolveTarget, dir string, table *InputsTable)
 	return nil
 }
 
+// minRedactedSecret keeps a short value from mangling ordinary digest text.
+const minRedactedSecret = 6
+
+// secretRedactor hides every configured secret, however it got into a
+// transcript.
+func secretRedactor(cfg config.Config) *strings.Replacer {
+	values := config.SecretValues(cfg)
+	// Longest first, so a secret that holds another is replaced whole.
+	slices.SortFunc(values, func(a, b string) int { return len(b) - len(a) })
+	var pairs []string
+	for _, v := range values {
+		if len(v) >= minRedactedSecret {
+			pairs = append(pairs, v, "[redacted]")
+		}
+	}
+	return strings.NewReplacer(pairs...)
+}
+
 // digestSession digests one session and its subagents.
 func digestSession(env evolveEnv, t evolveTarget, dir string, row InputsRow, session, kind string) ([]InputsDigest, error) {
 	ticket := row.ID
@@ -80,8 +101,9 @@ func digestSession(env evolveEnv, t evolveTarget, dir string, row InputsRow, ses
 		return []InputsDigest{{Session: session, Kind: kind, Source: s.Source}}, nil
 	}
 	base := fmt.Sprintf("%s-%s", ticket, session)
+	redact := secretRedactor(env.cfg)
 	write := func(name, content string) (string, error) {
-		return name, os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644)
+		return name, os.WriteFile(filepath.Join(dir, name), []byte(redact.Replace(content)), 0o644)
 	}
 	file, err := write(base+".md", s.Markdown)
 	if err != nil {

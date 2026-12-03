@@ -248,7 +248,7 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
 - **On Codex**, if the spawn call has no model or effort field, the subagent runs on the session model
   and effort, and the step goes on.
 - **Start every subagent in one turn, then wait.** Launch all independent subagents together. A
-  start call may return before the subagent finishes, and you may have no way to change that. Go on
+  start call may return before the subagent finishes. Go on
   only when every report is in. To wait, use the tool that pauses until an asynchronous tool
   reports, if the session has one. Otherwise end your turn, and the report wakes you. Do not run
   `sleep`, schedule a wake-up or read a subagent's output file.
@@ -256,13 +256,14 @@ Rules every gx skill follows when it names a model or launches a sub-agent:
 - **Parallel cap:** 3 subagents on Codex v2, 6 on v1. A larger fan-out runs in waves.
 - **Never use worktree isolation for a subagent** (the `isolation` field with value `worktree`).
 - **Read a callee skill's `SKILL.md` by path** instead of calling a skill-loading tool.
-- **Read large docs with the file read tool (Read), one at a time**, not a shell command. A large
-  shell output comes back as a short preview.
+- **Read large docs with the file read tool (Read), one at a time**, not a shell command, whose
+  large output is cut short.
+- **Never read `~/.config/gx/config.json`** with any tool: it holds secrets. Use `gx config show`,
+  `gx config get <key>` or `gx agent model <tier>`.
 
 ## Tool names
 
-Skills name tools by plain phrase, with the Claude tool in parentheses. Codex maps each phrase to
-its own tool.
+Skills name tools by plain phrase.
 
 | Phrase | Claude | Codex |
 | --- | --- | --- |

@@ -54,7 +54,8 @@ func hasScriptHeredocBody(command string) bool {
 // It blocks the ways agents edit files that bypass Edit's staleness check
 // (sed -i, heredocs redirected into a file, interpreter heredoc scripts),
 // commands that waste a run (a piped gx brief, the pnpm e2e script, an rm that
-// stops for a permission prompt) and a full environment dump.
+// stops for a permission prompt), a full environment dump and a read of the gx
+// config file.
 func guardBashCommand(command string) string {
 	return guardBashReason(command, "the Edit or Write tool")
 }
@@ -73,6 +74,9 @@ func guardBashReason(command, editTool string) string {
 		return "An rm target that starts with a bare variable stops for a permission prompt that no one answers: an empty variable points it at /. Write it as `rm \"${VAR:?}\"/...`, which fails when the variable is empty."
 	case dumpsEnvironment(command):
 		return "A full environment dump can print secrets into the transcript. Read one value with `printenv NAME`."
+	// Before the sed rule, whose hint would send the agent to edit this file.
+	case readsGxConfig(command):
+		return "The gx config file holds secrets, so do not read it. Run `gx config show` (secrets are redacted), `gx config get <key>` or `gx agent model <tier>` instead."
 	case sedInPlace.MatchString(command):
 		return "sed -i edits files behind Edit's back. " + hint
 	case scriptHeredc.MatchString(command) && hasScriptHeredocBody(command):
@@ -87,7 +91,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes) and environment dumps in ralph-loop agent sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), environment dumps and gx config file reads in ralph-loop agent sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

@@ -39,6 +39,64 @@ func TestGuardBashCommand_PipedBriefIsRefusedWithTheLogPathHint(t *testing.T) {
 	}
 }
 
+func TestGuardBashCommand_ConfigFileReadIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		command string
+		blocked bool
+	}{
+		{`sed -n 30,90p ~/.config/gx/config.json`, true},
+		{`cat "$HOME/.config/gx/config.json" | jq .`, true},
+		{`jq . < ~/.config/gx/config.json`, true},
+		{`jq . <~/.config/gx/config.json`, true},
+		{`cat "${HOME}"/.config/gx/config.json`, true},
+		{`head -5 /Users/someone/.config/gx/config.json`, true},
+		{`/bin/cat /home/someone/.config/gx/config.json`, true},
+		{`ls && tail '/home/someone/.config/gx/config.json'`, true},
+		{`cd x; X=1 sudo rg token ~/.config/gx/config.json`, true},
+		{`grep -n -e token ~/.config/gx/config.json`, true},
+		{`echo x | diff - ~/.config/gx/config.json`, true},
+		{`echo $(cat ~/.config/gx/config.json)`, true},
+		{`echo "token: $(jq -r .a ~/.config/gx/config.json)"`, true},
+		{"x=`cat ~/.config/gx/config.json`", true},
+		{`sed -i s/a/b/ ~/.config/gx/config.json`, true},
+
+		{`ls -l ~/.config/gx/config.json`, false},
+		{`stat ~/.config/gx/config.json`, false},
+		{`test -f ~/.config/gx/config.json`, false},
+		{`gx config edit`, false},
+		{`rg '~/.config/gx/config.json' docs`, false},
+		{`grep -rn "$HOME/.config/gx/config.json" .`, false},
+		{`git commit -m "never cat ~/.config/gx/config.json"`, false},
+		{`echo 'run $(cat ~/.config/gx/config.json)'`, false},
+		{"git commit -F - <<'EOF'\ncat ~/.config/gx/config.json\nEOF", false},
+		{`cat webui/tsconfig.json`, false},
+		{`cat webui/.playwright/cli.config.json`, false},
+		{`cat testdata/.config/gx/config.json`, false},
+		{`cat /tmp/home/.config/gx/config.json`, false},
+		{`cat /private/var/folders/x/T/1/.config/gx/config.json`, false},
+		{`cat a.json > ~/.config/gx/config.json`, false},
+	} {
+		for _, editTool := range []string{"the Edit or Write tool", "apply_patch"} {
+			got := guardBashReason(tc.command, editTool)
+			if !tc.blocked {
+				if got != "" {
+					t.Errorf("guardBashReason(%q) = %q, want it allowed", tc.command, got)
+				}
+				continue
+			}
+			for _, want := range []string{"secrets", "gx config show", "gx config get <key>", "gx agent model <tier>"} {
+				if !strings.Contains(got, want) {
+					t.Errorf("guardBashReason(%q) = %q, want it to hold %q", tc.command, got, want)
+				}
+			}
+			if strings.Contains(got, editTool) {
+				t.Errorf("guardBashReason(%q) = %q, want no edit hint", tc.command, got)
+			}
+		}
+	}
+}
+
 func TestGuardBashCommand_PnpmE2EScriptIsRefused(t *testing.T) {
 	t.Parallel()
 	for _, command := range []string{
