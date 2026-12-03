@@ -7,3 +7,5 @@ MIT, see `LICENSE`.
 gx changed this skill: it is renamed to `gx-research`.
 
 gx also added rules for the branch and push of map research, and for when to run `gx check`.
+Research that picks how to get data from a tool also checks its non-interactive interfaces,
+documented interfaces and terms.

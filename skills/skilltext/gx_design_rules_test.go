@@ -840,6 +840,20 @@ func TestAmendClosedDecision(t *testing.T) {
 		"changes a closed map ticket's decision", link)
 }
 
+func TestDataFromToolResearchRule(t *testing.T) {
+	wayfinder := collapseSpace(readFile(t, "gx-wayfinder/SKILL.md"))
+	types := sectionAfter(t, wayfinder, "## Ticket Types", "## Fog of war")
+	requirePhrases(t, "gx-wayfinder Research", sectionAfter(t, types, "- **Research**", "- **Prototype**"),
+		"picks how to get data from a tool", "its Question also asks",
+		"non-interactive interfaces", "documented interfaces", "its terms",
+		"Naming candidates does not limit the comparison")
+
+	requirePhrases(t, "gx-research", collapseSpace(readFile(t, "gx-research/SKILL.md")),
+		"picks how to get data from a tool", "non-interactive interfaces", "documented interfaces",
+		"terms of service or usage policy", "even when the question names only some candidates",
+		"compare what you find with the named ones", "say so and name where you looked")
+}
+
 func sectionAfter(t *testing.T, text, start, end string) string {
 	t.Helper()
 	i := strings.Index(text, collapseSpace(start))

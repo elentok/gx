@@ -7,7 +7,7 @@ Start a **subagent** (Agent tool) to do the research, so you keep working while 
 
 Its job:
 
-1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
+1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it. When the question picks how to get data from a tool, also check the tool's non-interactive interfaces, its documented interfaces and its terms (the provider's terms of service or usage policy that govern that way of getting the data), even when the question names only some candidates, and compare what you find with the named ones. When you find nothing for one of these, say so and name where you looked.
 2. Write the findings to a single Markdown file, citing each claim's source.
 3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Research that resolves a map ticket also follows [Map research](#map-research). Other research pushes nothing. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
 4. Run `gx check` for a commit made by a ticket agent that will report `--iteration-status finished` (the finish guard; exit 3 passes), and for any commit that holds more than docs. A docs-only commit elsewhere skips it. Run it unpiped, and report a FAIL as a failure.
