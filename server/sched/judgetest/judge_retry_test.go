@@ -6,6 +6,7 @@ import (
 	"errors"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -153,6 +154,61 @@ func TestJudgeRetry_LaunchThatFailsTwicePausesRetryExhausted(t *testing.T) {
 	wantRetryExhausted(t, h, store, "launch failed: a judge needs Claude Code 2.1.328 or later")
 	if starts := fake.StartOptions(judgeLabel); len(starts) != 0 {
 		t.Errorf("starts = %+v, want none", starts)
+	}
+}
+
+// failingStarts is a runner whose first starts fail. The fake still records
+// each one, so its start count is the attempt count.
+type failingStarts struct {
+	*runnerfake.Runner
+	left atomic.Int32
+}
+
+func (r *failingStarts) Start(opts agentrunner.StartOptions) (agentrunner.Session, error) {
+	if r.left.Add(-1) >= 0 {
+		r.SetStartErr(opts.Label, errors.New("codex broke"))
+		defer r.SetStartErr(opts.Label, nil)
+	}
+	return r.Runner.Start(opts)
+}
+
+// queueCodexJudge queues a watched Codex judge whose first failures starts fail.
+func queueCodexJudge(t *testing.T, failures int32) (*servertest.Harness, *runnerfake.Runner, string) {
+	t.Helper()
+	_, login := withCodexLogin(t, true)
+	return queueJudge(t, "codex", "unknown", login, watchedJudge, func(f *runnerfake.Runner, c *server.Config) {
+		r := &failingStarts{Runner: f}
+		r.left.Store(failures)
+		servertest.WithRunner(r)(c)
+	})
+}
+
+func TestJudgeRetry_CodexLaunchThatFailsOnceIsRetriedQuietly(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueCodexJudge(t, 1)
+
+	awaitRetry(t, h, fake, store, 2)
+
+	if n := judgeAttempts(t, store); n != 1 {
+		t.Errorf("%d attempts, want 1", n)
+	}
+	if got := h.Pushes.Sent(); len(got) != 0 {
+		t.Errorf("pushes = %+v, want none", got)
+	}
+	wantNoNewTicket(t, store)
+}
+
+func TestJudgeRetry_CodexLaunchThatFailsTwicePausesRetryExhausted(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueCodexJudge(t, 2)
+
+	wantRetryExhausted(t, h, store, "codex broke")
+
+	if n := len(fake.StartOptions(judgeLabel)); n != 2 {
+		t.Errorf("%d starts, want 2", n)
+	}
+	if n := judgeAttempts(t, store); n != 1 {
+		t.Errorf("%d attempts, want 1", n)
 	}
 }
 
