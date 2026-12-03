@@ -324,6 +324,7 @@ func (l *Launcher) finishRun(rc runContext) {
 	}
 	rc.one.OnRateLimitContinued = resumed
 	rc.one.OnLoginHold = l.loginHoldMarker(rc.ticketAddr)
+	rc.one.Stopped = func() bool { return l.Registry.Stopping(rc.ticketAddr) }
 	rc.one.Resume = l.resumeHeld(&rc)
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)

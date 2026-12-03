@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/nativerunner/holder"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -114,7 +115,15 @@ func LoginStopped(d deps.Deps, p LaunchParams) error {
 // the id is the only way left to its transcript.
 func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 	if p.Resume != nil {
-		status, err := d.Runner.Status(p.SessionOrDefault())
+		var status agentrunner.Status
+		var err error
+		// A runner knows nothing of a gone agent, so it is not asked.
+		if !p.Gone {
+			status, err = reachableStatus(d, *p)
+			if errors.Is(err, ErrRunStopped) || errors.Is(err, ErrServerStopping) {
+				return err
+			}
+		}
 		if p.Gone || errors.Is(err, agentrunner.ErrSessionDied) || (err == nil && status.State == agentrunner.StateDone) {
 			s, err := p.Resume(*sessionID)
 			if err != nil {
@@ -134,6 +143,55 @@ func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 		return fmt.Errorf("re-prompting %s after a Claude login hold: %w", p.Label, err)
 	}
 	return nil
+}
+
+// reachableStatus is the Status of p's session once its PTY holder answers: a
+// "continue" sent before that fails and drops the hold.
+func reachableStatus(d deps.Deps, p LaunchParams) (agentrunner.Status, error) {
+	for {
+		status, err := d.Runner.Status(p.SessionOrDefault())
+		if !errors.Is(err, holder.ErrHolderUnreachable) {
+			return status, err
+		}
+		if p.stopped() {
+			return status, ErrRunStopped
+		}
+		select {
+		case <-d.ClaudeLogin.Done():
+			return status, ErrServerStopping
+		case <-time.After(holdPoll(d)):
+		}
+	}
+}
+
+// holdPoll is how often a hold looks for what no channel tells it.
+func holdPoll(d deps.Deps) time.Duration {
+	return cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)
+}
+
+func (p LaunchParams) stopped() bool { return p.Stopped != nil && p.Stopped() }
+
+// waitLoginWorks returns once the login does not block. A run gx stops, during
+// the wait or just before the login works, ends it with ErrRunStopped.
+func waitLoginWorks(d deps.Deps, p LaunchParams) error {
+	for {
+		// Taken before the read, so no change falls between the two.
+		changed := d.ClaudeLogin.Changed()
+		blocking := d.ClaudeLogin.Snapshot().Blocking
+		if p.stopped() {
+			return ErrRunStopped
+		}
+		if !blocking {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-d.ClaudeLogin.Done():
+			return ErrServerStopping
+		// A stop mark changes nothing in the login.
+		case <-time.After(holdPoll(d)):
+		}
+	}
 }
 
 // HoldClaudeLogin is what a wait loop calls when a turn ends, with died set for
@@ -207,24 +265,11 @@ func WaitClaudeLogin(d deps.Deps, p LaunchParams, hold claudeauth.LoginHold) err
 	} else {
 		report(&hold)
 	}
-	for {
-		// Taken before the read, so no change falls between the two.
-		changed := d.ClaudeLogin.Changed()
-		blocking := d.ClaudeLogin.Snapshot().Blocking
-		if p.Stopped != nil && p.Stopped() {
+	if err := waitLoginWorks(d, p); err != nil {
+		if errors.Is(err, ErrRunStopped) {
 			report(nil)
-			return ErrRunStopped
 		}
-		if !blocking {
-			break
-		}
-		select {
-		case <-changed:
-		case <-d.ClaudeLogin.Done():
-			return ErrServerStopping
-		// A stop mark changes nothing in the login.
-		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
-		}
+		return err
 	}
 	report(nil)
 	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseClaudeLogin)
@@ -348,6 +393,16 @@ func runLoginHold(d deps.Deps, p *LaunchParams, sessionID *string, turn loginTur
 		// Before the prompt, so the run counts again as the agent starts.
 		hold.Working, hold.Due, hold.Tries, hold.Blocks = true, time.Time{}, retries.tries, retries.blocks
 		report(&hold)
+	} else if p.Gone && d.ClaudeLogin.Snapshot().Blocking {
+		// gx starts no agent while the login blocks. Not waitLoginRetry: the
+		// "continue" was sent already, so this wait spends no try.
+		hold.Working = false
+		report(&hold)
+		if err := waitLoginWorks(d, *p); err != nil {
+			return true, err
+		}
+		hold.Working = true
+		report(&hold)
 	}
 	if !sent || p.Gone {
 		if err := continueHeld(d, p, sessionID); err != nil {
@@ -365,7 +420,8 @@ func runLoginHold(d deps.Deps, p *LaunchParams, sessionID *string, turn loginTur
 // waitLoginRetry waits until the held agent is due a "continue": at once on a
 // release since its turn, else a retry delay after a successful test request.
 // A session that is gone ends the wait with its error, and so does a died one
-// that p cannot resume. savedDue is the delay a restart interrupted, and save
+// that p cannot resume; one with an unreachable holder does not. A run gx stops
+// ends it with ErrRunStopped. savedDue is the delay a restart interrupted, and save
 // hears the due time of each new one.
 func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries, savedDue time.Time, save func(due time.Time)) error {
 	delays := d.ClaudeLogin.RetryDelays()
@@ -381,6 +437,9 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		// Taken before the read, so no change falls between the two.
 		changed := d.ClaudeLogin.Changed()
 		s := d.ClaudeLogin.Snapshot()
+		if p.stopped() {
+			return ErrRunStopped
+		}
 		if s.Blocks > r.blocks {
 			r.tries, r.blocks = 0, s.Blocks
 			drop()
@@ -409,9 +468,10 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		case <-changed:
 		case <-d.ClaudeLogin.Done():
 			return ErrServerStopping
-		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
+		case <-time.After(holdPoll(d)):
 			// A runner knows nothing of an agent a restart lost.
-			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil && (p.Resume == nil || (!p.Gone && !errors.Is(err, agentrunner.ErrSessionDied))) {
+			_, err := d.Runner.Status(p.SessionOrDefault())
+			if err != nil && !errors.Is(err, holder.ErrHolderUnreachable) && (p.Resume == nil || (!p.Gone && !errors.Is(err, agentrunner.ErrSessionDied))) {
 				return fmt.Errorf("%s ended during a Claude login hold: %w", p.Label, err)
 			}
 		}

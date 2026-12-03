@@ -49,7 +49,7 @@ type LaunchParams struct {
 	login *loginRetries
 
 	// Stopped reports that gx is stopping the run, which ends the wait of
-	// WaitClaudeLogin. Nil never stops.
+	// WaitClaudeLogin and of a Login hold. Nil never stops.
 	Stopped func() bool
 
 	// Resume starts a held agent whose process died: with sessionID's

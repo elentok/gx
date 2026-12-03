@@ -104,6 +104,8 @@ type OneIteration struct {
 	// OnLoginHold hears the Login hold: the hold when it starts or changes, nil
 	// when it ends. Nil hears nothing.
 	OnLoginHold func(hold *claudeauth.LoginHold)
+	// Stopped: see supervise.LaunchParams.Stopped.
+	Stopped func() bool
 	// Resume: see supervise.LaunchParams.Resume.
 	Resume func(sessionID string) (agentrunner.Session, error)
 	// ResumeHold is the Login hold a gx restart left: the first wait goes
@@ -343,6 +345,7 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		TicketData: o.Ticket, SmartZone: o.smartZone(), ContextCap: cmp.Or(o.ContextCap, new(supervise.ContextCapState)), Model: o.Model,
 		LongTicketTurns: o.LongTicketTurns, OnLongTicket: o.OnLongTicket, LaunchedAt: o.LaunchedAt,
 		OnLoginHold: o.OnLoginHold,
+		Stopped:     o.Stopped,
 	}
 	defer func() { supervise.CloseLoginHold(&p, err) }()
 	in := supervise.WatchPersonInput(d.Runner, s)
