@@ -30,7 +30,16 @@ type askUI struct {
 	noteOpen bool           // typed keys go into the note
 }
 
-func (t *tui) startAskScreen(s *AskScreen) error {
+// askDialog is the AskUserQuestion dialog an ActionAskScreen opens.
+type askDialog struct {
+	t *tui
+	// ui is the open dialog, nil when none is; it takes every key until it ends.
+	ui *askUI
+}
+
+func newAskDialog(t *tui) askDialog { return askDialog{t: t} }
+
+func (d *askDialog) start(s *AskScreen) error {
 	if s == nil {
 		return fmt.Errorf("ActionAskScreen needs AskScreen")
 	}
@@ -38,14 +47,14 @@ func (t *tui) startAskScreen(s *AskScreen) error {
 	for _, q := range s.Questions {
 		u.checked = append(u.checked, make([]bool, len(q.Options)+1))
 	}
-	t.askUI = u
-	t.dialog = u.rows()
-	return t.setStatus(StatusWaiting, "input needed")
+	d.ui = u
+	d.t.dialog = u.rows()
+	return d.t.setStatus(StatusWaiting, "input needed")
 }
 
-// askScreenKey takes one key of an open AskScreen.
-func (t *tui) askScreenKey(b byte) error {
-	u := t.askUI
+// handleKey takes one key of an open AskScreen.
+func (d *askDialog) handleKey(b byte) error {
+	u := d.ui
 	switch {
 	case u.seq:
 		u.seq, u.esc = false, false
@@ -61,23 +70,24 @@ func (t *tui) askScreenKey(b byte) error {
 		u.seq = true
 	case b == EscKey:
 		u.esc = true
+		ctlPath := d.t.ctlPath
 		go func() {
 			time.Sleep(60 * time.Millisecond)
-			_ = SendControl(t.ctlPath, Control{Action: ActionAskEscTimeout})
+			_ = SendControl(ctlPath, Control{Action: ActionAskEscTimeout})
 		}()
 		return nil
 	default:
 		u.esc = false
-		if err := u.key(t, b); err != nil {
+		if err := u.key(d, b); err != nil {
 			return err
 		}
 	}
-	return t.redrawAsk()
+	return d.redraw()
 }
 
-// askEscTimeout turns a lone Esc into a cancel, or leaves the open note field.
-func (t *tui) askEscTimeout() error {
-	u := t.askUI
+// escTimeout turns a lone Esc into a cancel, or leaves the open note field.
+func (d *askDialog) escTimeout() error {
+	u := d.ui
 	if u == nil || !u.esc || u.seq {
 		return nil
 	}
@@ -85,23 +95,23 @@ func (t *tui) askEscTimeout() error {
 	u.record("esc")
 	if u.noteOpen {
 		u.noteOpen = false
-		return t.redrawAsk()
+		return d.redraw()
 	}
-	return t.endAsk("cancelled")
+	return d.end("cancelled")
 }
 
-func (t *tui) redrawAsk() error {
-	if t.askUI == nil {
+func (d *askDialog) redraw() error {
+	if d.ui == nil {
 		return nil
 	}
-	t.dialog = t.askUI.rows()
-	t.draw()
+	d.t.dialog = d.ui.rows()
+	d.t.draw()
 	return nil
 }
 
-func (t *tui) endAsk(answers any) error {
-	u := t.askUI
-	t.askUI, t.dialog = nil, nil
+func (d *askDialog) end(answers any) error {
+	t, u := d.t, d.ui
+	d.ui, t.dialog = nil, nil
 	// Before the session turns idle, so an idle one already shows the answers.
 	if m, ok := answers.(map[string]string); ok {
 		notes := map[string]string{}
@@ -183,15 +193,15 @@ func (u *askUI) move(d int) {
 }
 
 // key takes a byte that is not part of an arrow.
-func (u *askUI) key(t *tui, b byte) error {
+func (u *askUI) key(d *askDialog, b byte) error {
 	if u.review() {
 		switch {
 		case b == '\r':
 			u.record("enter")
-			return u.reviewPick(t, u.pos)
+			return u.reviewPick(d, u.pos)
 		case b == '1' || b == '2':
 			u.record(string(b))
-			return u.reviewPick(t, int(b-'1'))
+			return u.reviewPick(d, int(b-'1'))
 		}
 		return nil
 	}
@@ -215,17 +225,17 @@ func (u *askUI) key(t *tui, b byte) error {
 		u.record("enter")
 		switch {
 		case u.pos == u.chatRow():
-			return t.endAsk("chat")
+			return d.end("chat")
 		case u.pos == u.advanceRow():
-			return u.advance(t)
+			return u.advance(d)
 		case m:
 			u.checked[u.cur][u.pos] = !u.checked[u.cur][u.pos]
 		case onOther:
 			if u.typed[u.cur] != "" {
-				return u.advance(t)
+				return u.advance(d)
 			}
 		default:
-			return u.pickSingle(t, u.pos)
+			return u.pickSingle(d, u.pos)
 		}
 	case b == 0x7f && onOther:
 		u.record("backspace")
@@ -240,14 +250,14 @@ func (u *askUI) key(t *tui, b byte) error {
 			u.checked[u.cur][u.pos] = true
 		}
 	case b >= '0' && b <= '9':
-		return u.digit(t, int(b-'0'))
+		return u.digit(d, int(b-'0'))
 	}
 	return nil
 }
 
 // digit is the number keys of the table in the research: what a digit does
 // depends on single or multi and on the Other row.
-func (u *askUI) digit(t *tui, n int) error {
+func (u *askUI) digit(d *askDialog, n int) error {
 	u.record(fmt.Sprint(n))
 	// In the preview layout a digit only moves the cursor.
 	if u.preview() {
@@ -259,7 +269,7 @@ func (u *askUI) digit(t *tui, n int) error {
 	m := u.q().MultiSelect
 	switch {
 	case n == u.other()+2:
-		return t.endAsk("chat")
+		return d.end("chat")
 	case n < 1 || n > u.other()+1:
 	case n-1 == u.other():
 		if m {
@@ -270,36 +280,36 @@ func (u *askUI) digit(t *tui, n int) error {
 	case m:
 		u.checked[u.cur][n-1] = !u.checked[u.cur][n-1]
 	default:
-		return u.pickSingle(t, n-1)
+		return u.pickSingle(d, n-1)
 	}
 	return nil
 }
 
-func (u *askUI) pickSingle(t *tui, i int) error {
+func (u *askUI) pickSingle(d *askDialog, i int) error {
 	u.done[u.cur] = true
 	u.typed[u.cur] = ""
 	for j := range u.checked[u.cur] {
 		u.checked[u.cur][j] = j == i
 	}
-	return u.advance(t)
+	return u.advance(d)
 }
 
 // advance leaves the current question: the next one, the review, or the end.
-func (u *askUI) advance(t *tui) error {
+func (u *askUI) advance(d *askDialog) error {
 	u.done[u.cur] = true
 	u.cur++
 	u.pos = 0
 	if len(u.spec.Questions) == 1 {
-		return t.endAsk(u.answers())
+		return d.end(u.answers())
 	}
 	return nil
 }
 
-func (u *askUI) reviewPick(t *tui, i int) error {
+func (u *askUI) reviewPick(d *askDialog, i int) error {
 	if i == 0 {
-		return t.endAsk(u.answers())
+		return d.end(u.answers())
 	}
-	return t.endAsk("cancelled")
+	return d.end("cancelled")
 }
 
 func (u *askUI) answers() map[string]string {

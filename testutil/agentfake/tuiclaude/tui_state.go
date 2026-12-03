@@ -23,7 +23,7 @@ import (
 // turn it does nothing: only Ctrl+C cancels that. A stalled fake leaves a
 // dialog open.
 func (t *tui) interrupt() error {
-	if t.askHook == nil && len(menuRows(t)) > 0 {
+	if t.askHook == nil && len(t.menuRows()) > 0 {
 		// Esc on an open suggestion menu only closes it.
 		t.menuClosed = true
 		t.draw()
@@ -70,7 +70,7 @@ func (t *tui) cancel() error {
 	if t.pid.Status != StatusBusy {
 		return nil
 	}
-	t.compact = nil
+	t.local.compact = nil
 	t.typed.Reset()
 	t.typed.WriteString(t.prompt)
 	if err := t.setStatus(StatusIdle, ""); err != nil {
@@ -84,7 +84,7 @@ func (t *tui) handleControl(c Control) error {
 	switch c.Action {
 	case ActionFinish:
 		t.askHook = nil
-		if err := t.finishCompact(); err != nil {
+		if err := t.local.finishCompact(); err != nil {
 			return err
 		}
 		if err := t.setStatus(StatusIdle, ""); err != nil {
@@ -121,9 +121,9 @@ func (t *tui) handleControl(c Control) error {
 	case ActionAskQuestion:
 		return t.askQuestion(c.Ask)
 	case ActionAskScreen:
-		return t.startAskScreen(c.AskScreen)
+		return t.askDialog.start(c.AskScreen)
 	case ActionAskEscTimeout:
-		return t.askEscTimeout()
+		return t.askDialog.escTimeout()
 	case ActionFast:
 		t.fast = true
 		return nil
@@ -156,10 +156,10 @@ func (t *tui) handleControl(c Control) error {
 		t.swallow++
 		return nil
 	case ActionDropDraft:
-		t.dropDraftNext = true
+		t.local.dropDraftNext = true
 		return nil
 	case ActionUndecided:
-		t.undecidedNext = true
+		t.local.undecidedNext = true
 		return nil
 	case ActionUnknownSkill:
 		t.opts.unknownSkill = true
@@ -384,11 +384,11 @@ func (t *tui) draw() {
 			no, yes = "  No, exit", "❯ Yes, I trust this folder"
 		}
 		rows = []string{"Accessing workspace:", "", t.pid.Cwd, "", "Quick safety check: Is this a project you created or one you trust?", "", no, yes}
-	case t.localDialog != "":
-		rows = localDialogRows(t)
-	case t.compact != nil && t.pid.Status == StatusBusy:
+	case t.local.dialog != "":
+		rows = t.local.dialogRows()
+	case t.local.compact != nil && t.pid.Status == StatusBusy:
 		title = WorkingTitle
-		rows = compactRows(t)
+		rows = t.local.compactRows()
 	case t.pid.Status == StatusWaiting:
 		rows = []string{
 			"> " + t.prompt,
@@ -403,12 +403,12 @@ func (t *tui) draw() {
 	case t.pid.Status == StatusBusy:
 		title = WorkingTitle
 		rows = []string{"> " + t.prompt, "✻ Working…"}
-	case t.undecided:
-		rows = undecidedRows(t)
+	case t.local.undecided:
+		rows = t.local.undecidedRows()
 	case t.opts.draft != "" || !t.opts.plainScreen:
 		// The input box claudeui.InputBox recognises.
-		rows = append([]string{colored("✻ Welcome to Claude Code"), ""}, t.landed...)
-		rows = append(rows, boxRows(t)...)
+		rows = append([]string{colored("✻ Welcome to Claude Code"), ""}, t.local.landed...)
+		rows = append(rows, t.boxRows()...)
 	default:
 		rows = []string{colored("✻ Welcome to Claude Code"), "", "> " + t.typed.String()}
 	}

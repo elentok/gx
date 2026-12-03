@@ -27,7 +27,7 @@ func (t *tui) designTurn(text string) error {
 	}
 	if t.design.Turns < len(script) && script[t.design.Turns] == DesignTurnResumeTickets {
 		t.design.Turns++
-		return t.resumeTicketsTurn(text)
+		return t.designer.resumeTicketsTurn(text)
 	}
 	busy := DesignTurnTime
 	if t.design.Turns < len(script) && script[t.design.Turns] == DesignTurnSlow {
@@ -114,7 +114,7 @@ func (t *tui) chatTurn(text string, images []string) error {
 // promptAfterLimit writes the user line claude writes for the prompt that
 // follows a rate limit: that line is what ends the limit. Only the paths that
 // write no user line of their own call it.
-func promptAfterLimit(t *tui, text string) error {
+func (t *tui) promptAfterLimit(text string) error {
 	if !t.limited {
 		return nil
 	}

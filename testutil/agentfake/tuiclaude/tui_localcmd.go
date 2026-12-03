@@ -42,8 +42,29 @@ func localEcho(command string) string {
 	return "\x1b[38;5;246;48;5;237m❯\x1b[39m \x1b[38;5;231m" + command + "\x1b[39m"
 }
 
-func (t *tui) logLocalCommand(event string) error {
-	f, err := os.OpenFile(TUILocalCommandsPath(t.opts.home, t.opts.sessionID), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+// localCommands are the commands claude runs itself (/model, /help, /compact),
+// and the modes that upset a "/" draft.
+type localCommands struct {
+	t *tui
+	// dialog is the /model or /help dialog that is open ("" for none); it takes
+	// every key until it closes.
+	dialog string
+	// compact is the running /compact, nil when none runs.
+	compact *compactRun
+	// landed are the rows of a finished local command, drawn above the box
+	// until the next submitted prompt.
+	landed []string
+	// undecidedNext arms the undecided mode for the next "/" draft; undecided
+	// is it active (see ActionUndecided).
+	undecidedNext, undecided bool
+	// dropDraftNext arms ActionDropDraft.
+	dropDraftNext bool
+}
+
+func newLocalCommands(t *tui) localCommands { return localCommands{t: t} }
+
+func (l *localCommands) log(event string) error {
+	f, err := os.OpenFile(TUILocalCommandsPath(l.t.opts.home, l.t.opts.sessionID), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
@@ -54,20 +75,20 @@ func (t *tui) logLocalCommand(event string) error {
 
 // opensLocalDialog reports whether text is a bare /model or /help. Its launch
 // record is not written: a local command's records come when it ends.
-func opensLocalDialog(t *tui, text string) bool {
+func opensLocalDialog(text string) bool {
 	return text == dialogModel || text == dialogHelp
 }
 
-// openLocalDialog draws the /model or /help dialog. The session stays idle:
+// openDialog draws the /model or /help dialog. The session stays idle:
 // that is the worst case, gx sees a promptable session and could type.
-func (t *tui) openLocalDialog(command string) {
-	t.localDialog = command
-	t.draw()
+func (l *localCommands) openDialog(command string) {
+	l.dialog = command
+	l.t.draw()
 }
 
-func localDialogRows(t *tui) []string {
-	rows := []string{localEcho(t.localDialog), BoxRule()}
-	if t.localDialog == dialogModel {
+func (l *localCommands) dialogRows() []string {
+	rows := []string{localEcho(l.dialog), BoxRule()}
+	if l.dialog == dialogModel {
 		return append(rows,
 			"  Select model",
 			"  Switch between Claude models. Applies to this session and future Claude Code sessions.",
@@ -90,43 +111,43 @@ func localDialogRows(t *tui) []string {
 	)
 }
 
-// localDialogKey takes one key of an open dialog. Esc closes it, Enter saves
+// dialogKey takes one key of an open dialog. Esc closes it, Enter saves
 // the highlighted model; every other key is ignored.
-func (t *tui) localDialogKey(key byte) error {
-	command := t.localDialog
+func (l *localCommands) dialogKey(key byte) error {
+	command := l.dialog
 	switch {
 	case key == EscKey:
 		result, event := helpClosedResult, eventHelpClosed
 		if command == dialogModel {
 			result, event = modelKeptResult, eventModelKept
 		}
-		return t.closeLocalDialog(result, event)
+		return l.closeDialog(result, event)
 	case key == '\r' && command == dialogModel:
-		return t.closeLocalDialog(modelSavedResult, eventModelSaved)
+		return l.closeDialog(modelSavedResult, eventModelSaved)
 	}
 	return nil
 }
 
-// closeLocalDialog lands the command: its transcript records are written only
+// closeDialog lands the command: its transcript records are written only
 // now, and its echo and result stay above the box.
-func (t *tui) closeLocalDialog(result, event string) error {
-	command := t.localDialog
-	t.localDialog = ""
-	t.landed = []string{localEcho(command), "  ⎿  " + result}
-	if err := t.logLocalCommand(event); err != nil {
+func (l *localCommands) closeDialog(result, event string) error {
+	command := l.dialog
+	l.dialog = ""
+	l.landed = []string{localEcho(command), "  ⎿  " + result}
+	if err := l.log(event); err != nil {
 		return err
 	}
-	if err := t.writeCommandOutput(command, result); err != nil {
+	if err := l.t.writeCommandOutput(command, result); err != nil {
 		return err
 	}
-	t.draw()
+	l.t.draw()
 	return nil
 }
 
 // compactRows is the frame of a running /compact: the box stays, empty.
-func compactRows(t *tui) []string {
+func (l *localCommands) compactRows() []string {
 	return []string{
-		localEcho(t.compact.command),
+		localEcho(l.compact.command),
 		"✢ Compacting conversation… (1s · ↓ 54 tokens)",
 		BoxRule(),
 		"❯ ",
@@ -137,29 +158,30 @@ func compactRows(t *tui) []string {
 
 // startCompact marks the turn that is about to go busy as a compaction. With
 // TUICompactDurationEnv it ends by itself, otherwise only a control ends it.
-func (t *tui) startCompact(command string) error {
-	t.compact = &compactRun{command: command}
-	if err := t.logLocalCommand(eventCompactStart); err != nil {
+func (l *localCommands) startCompact(command string) error {
+	l.compact = &compactRun{command: command}
+	if err := l.log(eventCompactStart); err != nil {
 		return err
 	}
-	if d := t.opts.compactDuration; d > 0 {
-		time.AfterFunc(d, func() { _ = SendControl(t.ctlPath, Control{Action: ActionFinish}) })
+	if d := l.t.opts.compactDuration; d > 0 {
+		ctlPath := l.t.ctlPath
+		time.AfterFunc(d, func() { _ = SendControl(ctlPath, Control{Action: ActionFinish}) })
 	}
 	return nil
 }
 
 // finishCompact lands a running compaction; it does nothing when none runs.
-func (t *tui) finishCompact() error {
-	c := t.compact
+func (l *localCommands) finishCompact() error {
+	c := l.compact
 	if c == nil {
 		return nil
 	}
-	t.compact = nil
-	t.landed = []string{"✻ Conversation compacted", localEcho(c.command), "  ⎿  " + compactDoneStdout}
-	if err := t.logLocalCommand(eventCompactDone); err != nil {
+	l.compact = nil
+	l.landed = []string{"✻ Conversation compacted", localEcho(c.command), "  ⎿  " + compactDoneStdout}
+	if err := l.log(eventCompactDone); err != nil {
 		return err
 	}
-	return t.writeCommandOutput(c.command, compactDoneStdout)
+	return l.t.writeCommandOutput(c.command, compactDoneStdout)
 }
 
 type compactRun struct{ command string }
@@ -167,25 +189,25 @@ type compactRun struct{ command string }
 // undecidedRows is a frame the box reader cannot decide on: no box, and our
 // text on a row that is neither the echo nor a menu row. A menu row is
 // whitespace then "/", so the text follows a word.
-func undecidedRows(t *tui) []string {
-	return []string{colored("✻ Welcome to Claude Code"), "", "  draft: " + t.typed.String()}
+func (l *localCommands) undecidedRows() []string {
+	return []string{colored("✻ Welcome to Claude Code"), "", "  draft: " + l.t.typed.String()}
 }
 
 // dropDraft empties a "/" draft once, when ActionDropDraft armed it.
-func dropDraft(t *tui) bool {
-	if !t.dropDraftNext || !strings.HasPrefix(t.typed.String(), "/") {
+func (l *localCommands) dropDraft() bool {
+	if !l.dropDraftNext || !strings.HasPrefix(l.t.typed.String(), "/") {
 		return false
 	}
-	t.dropDraftNext = false
-	t.typed.Reset()
-	t.pastes = nil
+	l.dropDraftNext = false
+	l.t.typed.Reset()
+	l.t.pastes = nil
 	return true
 }
 
 // armUndecided activates the undecided mode when the draft is a "/" command.
-func armUndecided(t *tui) bool {
-	if t.undecidedNext && strings.HasPrefix(t.typed.String(), "/") {
-		t.undecidedNext, t.undecided = false, true
+func (l *localCommands) armUndecided() bool {
+	if l.undecidedNext && strings.HasPrefix(l.t.typed.String(), "/") {
+		l.undecidedNext, l.undecided = false, true
 	}
-	return t.undecided
+	return l.undecided
 }

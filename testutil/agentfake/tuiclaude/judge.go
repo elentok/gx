@@ -29,11 +29,11 @@ func judgeServer(mcpConfig string) *judgeplay.Server {
 
 // judgeConfig is the worker config the launch prompt plays a Judge from, nil when
 // this prompt is not a scripted Judge's. Later prompts are plain ones.
-func judgeConfig(t *tui) *WorkerConfig {
-	if t.opts.prompt == "" || t.opts.judge == nil {
+func (o tuiOptions) judgeConfig(cwd string) *WorkerConfig {
+	if o.prompt == "" || o.judge == nil {
 		return nil
 	}
-	cfg, _ := LoadWorkerConfig(t.pid.Cwd)
+	cfg, _ := LoadWorkerConfig(cwd)
 	if cfg.Judge == nil {
 		return nil
 	}
@@ -42,7 +42,7 @@ func judgeConfig(t *tui) *WorkerConfig {
 
 // judgeTurn plays the Judge's script against the launch's MCP server, then ends
 // the turn, or the agent when the script says so.
-func judgeTurn(t *tui, text string, cfg WorkerConfig) error {
+func (t *tui) judgeTurn(text string, cfg WorkerConfig) error {
 	t.prompt = text
 	path, err := t.transcriptPath()
 	if err != nil {

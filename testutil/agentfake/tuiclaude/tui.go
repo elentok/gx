@@ -8,8 +8,6 @@ import (
 	"os/exec"
 	"strings"
 	"time"
-
-	"github.com/elentok/gx/testutil/agentfake/startdesignplay"
 )
 
 type tui struct {
@@ -71,9 +69,9 @@ type tui struct {
 	seq                []byte
 	wheelUp, wheelDown int
 	design             DesignState
-	// startDesign is the card of the Start Design chat this fake runs; a plain
-	// typed message then edits or approves it.
-	startDesign *startdesignplay.DesignCard
+	designer           designerChat
+	local              localCommands
+	askDialog          askDialog
 	// resume is the ticket a ratelimit or question-menu worker finishes on the
 	// next prompt, whatever that prompt says.
 	resume *PendingWork
@@ -101,22 +99,6 @@ type tui struct {
 	descendants DescendantTree
 	// askHook is the AskUserQuestion hook an ActionAskQuestion started; Esc ends it.
 	askHook *exec.Cmd
-	// askUI is the AskUserQuestion dialog an ActionAskScreen opened; it takes
-	// every key until it ends.
-	askUI *askUI
-	// localDialog is the /model or /help dialog that is open ("" for none); it
-	// takes every key until it closes.
-	localDialog string
-	// compact is the running /compact, nil when none runs.
-	compact *compactRun
-	// landed are the rows of a finished local command, drawn above the box
-	// until the next submitted prompt.
-	landed []string
-	// undecidedNext arms the undecided mode for the next "/" draft; undecided
-	// is it active (see ActionUndecided).
-	undecidedNext, undecided bool
-	// dropDraftNext arms ActionDropDraft.
-	dropDraftNext bool
 }
 
 func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
@@ -169,12 +151,12 @@ func (t *tui) run(in io.Reader, ctl io.Reader) (int, error) {
 			if _, err := t.ack.Write([]byte{'.'}); err != nil {
 				return 0, err
 			}
-		case t.askUI != nil:
-			if err := t.askScreenKey(ev.Key); err != nil {
+		case t.askDialog.ui != nil:
+			if err := t.askDialog.handleKey(ev.Key); err != nil {
 				return 0, err
 			}
-		case t.localDialog != "":
-			if err := t.localDialogKey(ev.Key); err != nil {
+		case t.local.dialog != "":
+			if err := t.local.dialogKey(ev.Key); err != nil {
 				return 0, err
 			}
 		case t.opts.trust:

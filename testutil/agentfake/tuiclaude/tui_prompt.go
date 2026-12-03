@@ -19,7 +19,7 @@ func (t *tui) submit() error {
 		t.draw()
 		return nil
 	}
-	if t.pid.Status == StatusIdle && armUndecided(t) {
+	if t.pid.Status == StatusIdle && t.local.armUndecided() {
 		t.draw()
 		return nil
 	}
@@ -28,11 +28,11 @@ func (t *tui) submit() error {
 		t.draw()
 		return nil
 	}
-	if t.pid.Status == StatusIdle && dropDraft(t) {
+	if t.pid.Status == StatusIdle && t.local.dropDraft() {
 		t.draw()
 		return nil
 	}
-	text := expandPastes(t, t.typed.String())
+	text := t.expandPastes(t.typed.String())
 	if t.pid.Status == StatusIdle {
 		if cleaned, n := stripHidden(text); n > 0 {
 			if strings.HasPrefix(text, "/") || strings.HasPrefix(text, "!") {
@@ -64,12 +64,12 @@ func (t *tui) submit() error {
 	}
 	if t.pid.Status == StatusIdle {
 		// A new prompt ends the screen of the last local command.
-		t.landed = nil
+		t.local.landed = nil
 	}
 	switch t.pid.Status {
 	case StatusIdle:
-		if cfg := judgeConfig(t); cfg != nil {
-			return judgeTurn(t, text, *cfg)
+		if cfg := t.opts.judgeConfig(t.pid.Cwd); cfg != nil {
+			return t.judgeTurn(text, *cfg)
 		}
 		if handled, err := t.skillPromptKnobs(text); handled || err != nil {
 			return err
@@ -85,7 +85,7 @@ func (t *tui) submit() error {
 				t.limitLifted = true
 			}
 			t.prompt = text
-			if err := promptAfterLimit(t, text); err != nil {
+			if err := t.promptAfterLimit(text); err != nil {
 				return err
 			}
 			go t.work(w.Cfg, w.Address)
@@ -96,7 +96,7 @@ func (t *tui) submit() error {
 		case promptDesign:
 			return t.designTurn(text)
 		case promptStartDesign:
-			return t.startDesignTurn(text)
+			return t.designer.startDesignTurn(text)
 		case promptWorker:
 			t.prompt = text
 			if t.opts.classifierOutage > 0 {
@@ -164,7 +164,7 @@ func (t *tui) submit() error {
 			return t.fastTurn()
 		}
 		if isCompact(text) {
-			if err := t.startCompact(text); err != nil {
+			if err := t.local.startCompact(text); err != nil {
 				return err
 			}
 		}
@@ -174,7 +174,7 @@ func (t *tui) submit() error {
 		// promptAfterLimit writes the user record itself, so remember whether it
 		// will, to write that record only once.
 		limited := t.limited
-		if err := promptAfterLimit(t, text); err != nil {
+		if err := t.promptAfterLimit(text); err != nil {
 			return err
 		}
 		if err := t.setStatus(StatusBusy, ""); err != nil || t.opts.prompt == "" || limited {
@@ -261,7 +261,7 @@ func (o tuiOptions) skillUnknown(skill string, sinceStart time.Duration) bool {
 // whether it handled the prompt. The launch-record knob only writes the user
 // record and leaves the rest to the normal path.
 func (t *tui) skillPromptKnobs(text string) (bool, error) {
-	if !strings.HasPrefix(text, "/") || text == "/clear" || text == "/exit" || isCompact(text) || opensLocalDialog(t, text) {
+	if !strings.HasPrefix(text, "/") || text == "/clear" || text == "/exit" || isCompact(text) || opensLocalDialog(text) {
 		return false, nil
 	}
 	o := t.opts
@@ -321,7 +321,7 @@ const (
 // worker prompt is also a slash command. For a worker prompt it returns the
 // ticket address and the worker config.
 func (t *tui) classify(text string) (promptKind, string, WorkerConfig) {
-	if startdesignplay.IsStartDesignPrompt(text) || (t.startDesign != nil && text != "" && !strings.HasPrefix(text, "/")) {
+	if startdesignplay.IsStartDesignPrompt(text) || (t.designer.card != nil && text != "" && !strings.HasPrefix(text, "/")) {
 		return promptStartDesign, "", WorkerConfig{}
 	}
 	if IsDesignPrompt(text) || (t.design.Active && text != "" && !strings.HasPrefix(text, "/")) {
@@ -489,8 +489,8 @@ func (t *tui) slashCommand(text string) error {
 		t.busyNext = false
 		t.prompt = text
 		return t.setStatus(StatusBusy, "")
-	case opensLocalDialog(t, text):
-		t.openLocalDialog(text)
+	case opensLocalDialog(text):
+		t.local.openDialog(text)
 	}
 	return nil
 }

@@ -332,8 +332,11 @@ func runTUIClaude() (int, error) {
 			Entrypoint: "cli",
 		},
 	}
+	t.designer = newDesignerChat(t)
+	t.local = newLocalCommands(t)
+	t.askDialog = newAskDialog(t)
 	t.typed.WriteString(opts.draft)
-	t.undecidedNext = opts.undecided
+	t.local.undecidedNext = opts.undecided
 	t.swallow = opts.swallow
 	return t.run(io.TeeReader(os.Stdin, in), ctl)
 }
