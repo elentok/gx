@@ -109,6 +109,15 @@ Make every question **self-contained**. The user reads only the question card, n
 - This added context is a fact that changes the decision, so it stays even when the card grows.
 - A resource the card cannot say in words, such as the URL of a mock, goes in the block's `links:` list (label and URL), so the card shows it as a button. Do this for every question about a mock.
 
+Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round.
+
+When a grilling redesigns a flow across tickets, the first round about it opens with a walk-through of the flow:
+
+- Say how the flow works today and what the redesign changes, in a few short numbered steps.
+- Put it at the top of the first card's body, before that card's question. Never put it above the cards, because the Person reads only the cards.
+- Put no `---` line in it, because a card ends at that line.
+- The card's header line still carries the title, as the round format shows it.
+
 Each round the user answers reshapes the tree: settled decisions push the frontier outward and unblock questions that depended on them. Recompute the frontier and ask the next round. A question whose answer depends on another question still open in this round belongs to a _later_ round, not this one.
 
 Finding _facts_ is your job, never the user's. When a frontier question needs a fact from the environment (filesystem, tools, etc.), dispatch a sub-agent to find it; don't ask the user for anything you could look up yourself. Don't block on it: a running exploration is an unsettled prerequisite, so only the questions downstream of it wait for the sub-agent to report; ask the rest of the frontier now. The _decisions_ are the user's: put each to them and wait.
@@ -120,6 +129,7 @@ The session is done when the frontier is empty: every branch of the design tree 
 Every fact a decision rests on needs a source: code, a captured screen or a probe. This covers any fact, including performance, OS behaviour and how a tool behaves.
 
 - Each question card shows the fact its options rest on and its source. Say how often the case happens, when that is known.
+- A card about a failure case says how that case happens, meaning what leads to it. The options rest on this fact, so it needs a source. With no source, hold the question as below.
 - A "decided unless you object" default rests on facts too. Its line names the fact and the source.
 - Look for the source first, yourself or with a sub-agent.
 - When a fact still has no source, hold the questions and defaults that rest on it. File a probe ticket first, then ask the rest of the round now. One exception: in a spec round of a design session, file the probe ticket after the rest of its batch is grilled and recorded, as [gx-design](../gx-design/SKILL.md) step 4 says.
@@ -138,7 +148,11 @@ The unit the rule looks at:
 
 Ask the question when any of these happened in the grilling you are closing:
 
-- 3 or more rounds. The "Shared understanding" round itself is not counted.
+- 3 or more rounds. The "Shared understanding" round itself is not counted. Two other kinds of round do not count:
+  - A round that only asks earlier questions again, because the Person did not understand them or could not see them.
+  - A round that only asks permission to spend money or to go ahead with a step.
+
+  A round that also asks any new design question counts. So does the "Accept these defaults?" round.
 - A non-recommended answer changed a user story, the scope or the map's Destination. For findings, this means a finding with the `(stories/scope changed)` marker whose answer was not the recommendation. The marker alone is not a trigger.
 - A note from the person raised a new question, which then needed a later round.
 

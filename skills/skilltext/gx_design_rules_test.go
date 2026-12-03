@@ -383,6 +383,8 @@ func grillingSkipRuleGaps(text string) []string {
 		"defines no reply to it",
 		"`## Decisions so far`",
 		"Do not reopen the grilling",
+		"only asks earlier questions again",
+		"only asks permission to spend money or to go ahead with a step",
 	} {
 		if !strings.Contains(text, want) {
 			gaps = append(gaps, want)
@@ -470,6 +472,22 @@ func TestGroundedGrillingFacts(t *testing.T) {
 	if dispatch := strings.Index(step, "dispatch a subagent"); list < 0 || list > dispatch {
 		t.Error("gx-design step 4 must list the unrun behaviours before the spec writer starts")
 	}
+}
+
+func TestGxGrillingCardRules(t *testing.T) {
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling card rules",
+		sectionAfter(t, grilling, "Make every question **self-contained**", "## Sourced facts"),
+		"redesigns a flow across tickets", "how the flow works today and what the redesign changes",
+		"short numbered steps", "at the top of the first card's body, before that card's question",
+		"no `---` line", "one decision per card",
+		"its own recommendation and `gx-question` block")
+	requirePhrases(t, "gx-grilling failure case rule",
+		sectionAfter(t, grilling, "## Sourced facts", "## Closing"),
+		"A card about a failure case says how that case happens", "what leads to it")
+	requirePhrases(t, "gx-grilling close rule",
+		sectionAfter(t, grilling, "## Closing", "To ask, send"),
+		"A round that also asks any new design question counts")
 }
 
 func TestPlainWordQuestionCards(t *testing.T) {
