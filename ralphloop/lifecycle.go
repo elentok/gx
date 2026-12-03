@@ -373,6 +373,13 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 			continue
 		}
 		if st.State == agentrunner.StateBlocked {
+			if o.Ticket.Type == string(schema.TypeJudge) {
+				cleared, err := failBlockedJudge(d, o, p, st)
+				if cleared {
+					continue
+				}
+				return err
+			}
 			if o.PausesAtOnce() {
 				return supervise.PauseBlockedAtOnce(d, p, o.Ticket.Path, st)
 			}

@@ -117,6 +117,22 @@ func TestJudgeRetry_SecondAttemptSavesItsResult(t *testing.T) {
 	wantNoNewTicket(t, store)
 }
 
+func TestJudgeRetry_BlockedTwicePausesRetryExhausted(t *testing.T) {
+	t.Parallel()
+	h, fake, store := queueJudge(t, "claude", "2.1.328", watchedJudge)
+	const prompt = "waiting on a prompt"
+	for attempt := 1; attempt <= 2; attempt++ {
+		awaitRetry(t, h, fake, store, attempt)
+		markJudgeReady(t, h)
+		fake.SetState(judgeLabel, agentrunner.StateBlocked, prompt)
+	}
+
+	wantRetryExhausted(t, h, store, prompt)
+	if n := len(fake.StartOptions(judgeLabel)); n != 2 {
+		t.Errorf("%d starts, want 2", n)
+	}
+}
+
 func TestJudgeRetry_SecondFailurePausesRetryExhausted(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
