@@ -45,6 +45,28 @@ func WithoutCommandPrefixes(words []string) []string {
 	return words
 }
 
+// Unquote returns word without the quote characters that open and close its
+// quoted runs. Backslashes stay as written. A quote that never closes is dropped.
+func Unquote(word string) string {
+	var out strings.Builder
+	var open byte
+	for i := 0; i < len(word); i++ {
+		switch c := word[i]; {
+		case c == '\\' && open != '\'' && i+1 < len(word):
+			i++
+			out.WriteByte(c)
+			out.WriteByte(word[i])
+		case open == 0 && (c == '"' || c == '\''):
+			open = c
+		case c == open:
+			open = 0
+		default:
+			out.WriteByte(c)
+		}
+	}
+	return out.String()
+}
+
 // SimpleCommands splits command into its simple commands, each a list of words
 // that keep their quotes. It is not WithoutQuotedText because the rm rule must
 // tell a single-quoted target from a double-quoted one.

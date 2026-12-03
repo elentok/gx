@@ -48,21 +48,34 @@ func bannedClaims(content, section string) []Claim {
 	return claims
 }
 
-// commandSpanClaims reads the names a `go test` or `gx brief` span asserts.
+// commandSpanClaims reads the names the `go test` and `gx brief` commands of a
+// span assert.
 func commandSpanClaims(span string) []Claim {
-	words := shellWords(span)
+	var claims []Claim
+	for _, words := range cmdrules.SimpleCommands(span) {
+		claims = append(claims, simpleCommandClaims(span, words)...)
+	}
+	return claims
+}
+
+// simpleCommandClaims takes one command's words with their quotes.
+func simpleCommandClaims(span string, raw []string) []Claim {
+	words := make([]string, len(raw))
+	for i, w := range raw {
+		words[i] = cmdrules.Unquote(w)
+	}
 	switch {
 	case len(words) > 2 && words[0] == "go" && words[1] == "test":
 		return goTestClaims(span, "", words[2:])
 	case len(words) < 3 || words[0] != "gx" || words[1] != "brief":
 		return nil
 	}
-	words = words[2:]
+	start := 2
 	var dir string
-	if len(words) > 2 && words[0] == "-C" {
-		dir, words = words[1], words[2:]
+	if len(words) > 4 && words[2] == "-C" {
+		dir, start = words[3], 4
 	}
-	tool, args := words[0], words[1:]
+	tool, args, rawArgs := words[start], words[start+1:], raw[start+1:]
 	var claims []Claim
 	switch tool {
 	case "go-test":
@@ -70,13 +83,13 @@ func commandSpanClaims(span string) []Claim {
 	case "go-build", "go-vet":
 		return packageClaims(span, dir, args)
 	case "vitest":
-		for _, a := range positional(args) {
+		for _, a := range positional(rawArgs) {
 			if concrete(a) && (strings.Contains(a, "/") || hasKnownExt(a)) {
 				claims = append(claims, pathClaim(span, path.Join(dir, a)))
 			}
 		}
 	case "playwright":
-		for _, a := range positional(args) {
+		for _, a := range positional(rawArgs) {
 			if n, err := strconv.Atoi(a); err == nil {
 				claims = append(claims, Claim{Kind: ClaimFlow, Text: "flow " + a + " in `" + span + "`", Flow: n, InCommand: true})
 			} else if dir != "" && concrete(a) && strings.HasSuffix(a, ".e2e.ts") {
@@ -138,14 +151,15 @@ func concrete(arg string) bool {
 // valueFlags are the tool flags whose next argument is their value.
 var valueFlags = []string{"-g", "--grep", "--base", "--against", "--repeat-each", "--workers", "--retries", "--timeout", "--project", "-t", "--testNamePattern", "--environment", "--config", "-c"}
 
-// positional drops the flags, the values of valueFlags and everything from a
-// shell operator on.
-func positional(args []string) []string {
+// positional takes words with their quotes, and returns them unquoted without
+// the flags, the values of valueFlags and everything from a redirect on.
+func positional(raw []string) []string {
 	var out []string
-	for i := 0; i < len(args); i++ {
-		switch a := args[i]; {
-		case strings.ContainsAny(a, "|&;>"):
+	for i := 0; i < len(raw); i++ {
+		if strings.ContainsAny(cmdrules.WithoutQuotedText(raw[i]), "<>") {
 			return out
+		}
+		switch a := cmdrules.Unquote(raw[i]); {
 		case slices.Contains(valueFlags, a):
 			i++
 		case !strings.HasPrefix(a, "-"):
@@ -153,37 +167,4 @@ func positional(args []string) []string {
 		}
 	}
 	return out
-}
-
-// shellWords splits a command into words, keeping a quoted string as one word
-// without its quotes.
-func shellWords(command string) []string {
-	var words []string
-	var cur strings.Builder
-	var open rune
-	started := false
-	flush := func() {
-		if started {
-			words = append(words, cur.String())
-		}
-		cur.Reset()
-		started = false
-	}
-	for _, r := range command {
-		switch {
-		case open != 0 && r == open:
-			open = 0
-		case open != 0:
-			cur.WriteRune(r)
-		case r == '"' || r == '\'':
-			open, started = r, true
-		case r == ' ' || r == '\t':
-			flush()
-		default:
-			cur.WriteRune(r)
-			started = true
-		}
-	}
-	flush()
-	return words
 }

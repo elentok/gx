@@ -141,7 +141,7 @@ func gxArgs(words []string) []string {
 	}
 	args := make([]string, 0, len(words)-1)
 	for _, w := range words[1:] {
-		args = append(args, strings.Trim(w, `"'`))
+		args = append(args, cmdrules.Unquote(w))
 	}
 	return args
 }
@@ -162,7 +162,7 @@ func isMapOrImpl(word string, refs []string) bool {
 func designStep(words []string) string {
 	for i, w := range words {
 		if value, ok := strings.CutPrefix(w, "--design-step="); ok {
-			return strings.Trim(value, `"'`)
+			return value
 		}
 		if w == "--design-step" && i+1 < len(words) {
 			return words[i+1]

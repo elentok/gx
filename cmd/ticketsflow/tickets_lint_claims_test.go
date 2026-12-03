@@ -374,7 +374,9 @@ func TestLintClaims_NamesInsideCommandSpans(t *testing.T) {
 		"`gx brief go-test ./nopkg`\n"+
 		"`gx brief -C webui vitest src/nope.test.ts`\n"+
 		"`gx brief -C webui playwright nope.e2e.ts 999`\n"+
-		"`gx brief go-test -run '^TestNew$' ./a`\n")
+		"`gx brief go-test -run '^TestNew$' ./a`\n"+
+		"`echo ok; gx brief go-test ./second`\n"+
+		"`gx brief go-test ./a # ./commented`\n")
 	out, code := f.lint()
 	if code != 1 {
 		t.Errorf("exit = %d, want 1", code)
@@ -384,11 +386,13 @@ func TestLintClaims_NamesInsideCommandSpans(t *testing.T) {
 		"miss: 01: `webui/src/nope.test.ts` in ",
 		"miss: 01: `webui/e2e/nope.e2e.ts` in ",
 		"miss: 01: flow 999 in ",
+		"miss: 01: `second` in ",
 		"planned: 01: ")
+	wantNoLines(t, out, "miss: 01: `commented`")
 	// The test command tree has no `brief`, so each such span also misses as an
 	// unknown command; only the names are counted.
-	if n := strings.Count(out, "miss: ") - strings.Count(out, `no such command "brief"`); n != 4 {
-		t.Errorf("%d name misses, want 4:\n%s", n, out)
+	if n := strings.Count(out, "miss: ") - strings.Count(out, `no such command "brief"`); n != 5 {
+		t.Errorf("%d name misses, want 5:\n%s", n, out)
 	}
 }
 

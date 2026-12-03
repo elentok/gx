@@ -81,7 +81,7 @@ func (s *Scanner) Measure(project, mapName, mapDir string) (schema.DesignStats, 
 	m := findMarks(agents, project, mapName)
 	out := measureAgents(agents, m)
 
-	progress, err := ticketspec.ReadProgress(filepath.Join(mapDir, ticketspec.DraftsDir, ticketspec.DraftManifestName))
+	progress, err := ticketspec.ReadProgress(ticketspec.DraftManifestPath(mapDir))
 	if err != nil {
 		return schema.DesignStats{}, err
 	}

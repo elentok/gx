@@ -30,7 +30,7 @@ func (s *Designs) DraftProgressStep() func() {
 				if !e.IsMap {
 					continue
 				}
-				manifest := filepath.Join(e.Path, ticketspec.DraftsDir, ticketspec.DraftManifestName)
+				manifest := ticketspec.DraftManifestPath(e.Path)
 				// A missing file compares as empty, so the first draft is a change.
 				data, _ := os.ReadFile(ticketspec.ProgressPath(manifest))
 				addr := tickets.ProjectName(dir) + ":" + filepath.Base(e.Path)

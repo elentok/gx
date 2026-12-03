@@ -10,6 +10,7 @@ import (
 
 	"github.com/elentok/gx/tickets"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketspec"
 )
 
 // designPercent is the Designing progress in percent: the steps passed plus the
@@ -188,7 +189,7 @@ func hasPlan(m tickets.Epic, hasImpl bool) bool {
 	if hasImpl {
 		return true
 	}
-	_, err := os.Stat(draftManifestPath(m))
+	_, err := os.Stat(ticketspec.DraftManifestPath(m.Path))
 	return err == nil
 }
 

@@ -5,6 +5,26 @@ import (
 	"testing"
 )
 
+func TestUnquote(t *testing.T) {
+	for _, tc := range []struct{ name, word, want string }{
+		{"plain", "-run", "-run"},
+		{"fully quoted", `"A B"`, "A B"},
+		{"partly quoted", `-run='A|B'`, "-run=A|B"},
+		{"other kind inside", `"it's"`, "it's"},
+		{"escaped quote", `a\"b`, `a\"b`},
+		{"escaped quote inside a run", `"a\"b"`, `a\"b`},
+		{"backslash ends a single quoted run", `'a\'b`, `a\b`},
+		{"empty quotes", `''`, ""},
+		{"unclosed", `'a"b`, `a"b`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := Unquote(tc.word); got != tc.want {
+				t.Errorf("Unquote(%q) = %q, want %q", tc.word, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestBannedInTicket(t *testing.T) {
 	t.Parallel()
 	for command, rule := range map[string]string{

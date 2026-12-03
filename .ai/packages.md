@@ -75,7 +75,7 @@ have a `DefaultDeps`).
 
 ## `cmdrules/`
 
-- `cmdrules/`: shell rules of the guard-bash hook and claim lint (leaf, stdlib only)
+- `cmdrules/`: shell rules of guard-bash, claim lint and Design stats (leaf, stdlib only)
 
 ## `brief/`
 
