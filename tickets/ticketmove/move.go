@@ -1,6 +1,7 @@
 package ticketmove
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -413,8 +414,9 @@ func (p MovePlan) proseMentions(root string, after map[string]string) []string {
 
 // ApplyMove writes the new file, rewrites the inbound refs, then deletes the
 // old file, so a crash in between leaves a valid project with the ticket in
-// both epics rather than a dangling ref or a lost ticket. The old file's
-// ticket lock is held throughout.
+// both epics rather than a dangling ref or a lost ticket. A step that returns
+// an error undoes the ones before it. The old file's ticket lock is held
+// throughout.
 func ApplyMove(p MovePlan) error {
 	unlockProject, err := projectlock.Shared(p.OldPath)
 	if err != nil {
@@ -438,7 +440,8 @@ func ApplyMove(p MovePlan) error {
 		return err
 	}
 	if err := os.WriteFile(p.NewPath, out, 0644); err != nil {
-		return fmt.Errorf("writing ticket %s: %w", p.NewPath, err)
+		// The write may have left part of the file.
+		return p.undo(fmt.Errorf("writing ticket %s: %w", p.NewPath, err), nil)
 	}
 	return p.finish()
 }
@@ -458,16 +461,47 @@ func refuseLogClash(oldPath, newPath string) error {
 
 // finish rewrites the inbound refs, carries the log along, then deletes the
 // old file. A ticket with no log is fine.
-func (p MovePlan) finish() error {
+func (p MovePlan) finish() (err error) {
+	var undos []func() error
+	defer func() {
+		if err != nil {
+			err = p.undo(err, undos)
+		}
+	}()
 	for _, e := range p.inbound {
-		if _, err := rewriteRefsInFileInner(e.path, e.fn); err != nil {
+		before, err := rewriteRefsInFileInner(e.path, e.fn)
+		if err != nil {
 			return err
 		}
+		if before != nil {
+			undos = append(undos, func() error { return restoreFile(e.path, before) })
+		}
 	}
-	if err := os.Rename(ticketlog.LogPath(p.OldPath), ticketlog.LogPath(p.NewPath)); err != nil && !os.IsNotExist(err) {
+	oldLog, newLog := ticketlog.LogPath(p.OldPath), ticketlog.LogPath(p.NewPath)
+	if err := os.Rename(oldLog, newLog); err == nil {
+		undos = append(undos, func() error { return os.Rename(newLog, oldLog) })
+	} else if !os.IsNotExist(err) {
 		return fmt.Errorf("moving log: %w", err)
 	}
 	return os.Remove(p.OldPath)
+}
+
+// undo runs the steps, then deletes the new file. The new file goes last, and
+// stays when a step fails, so no ref ever names a missing ticket.
+func (p MovePlan) undo(cause error, steps []func() error) error {
+	var errs []error
+	for _, step := range steps {
+		errs = append(errs, step())
+	}
+	if errors.Join(errs...) == nil {
+		if err := os.Remove(p.NewPath); !os.IsNotExist(err) {
+			errs = append(errs, err)
+		}
+	}
+	if failed := errors.Join(errs...); failed != nil {
+		return errors.Join(cause, fmt.Errorf("undoing the move: %w", failed))
+	}
+	return cause
 }
 
 // rewriteMovedRef re-spells one of the moved ticket's own ticket refs for its

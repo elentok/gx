@@ -67,27 +67,42 @@ func RewriteRefsInFile(path string, fn func(ref string) string) (bool, error) {
 		return false, err
 	}
 	defer unlockProject()
-	return rewriteRefsInFileInner(path, fn)
+	before, err := rewriteRefsInFileInner(path, fn)
+	return before != nil, err
 }
 
 // rewriteRefsInFileInner is RewriteRefsInFile without the migration lock, for
-// a caller that already holds it (ApplyMove).
-func rewriteRefsInFileInner(path string, fn func(ref string) string) (bool, error) {
+// a caller that already holds it (ApplyMove). It returns the bytes the file had
+// before, or nil when it did not write it.
+func rewriteRefsInFileInner(path string, fn func(ref string) string) ([]byte, error) {
 	unlock, err := schema.LockTicket(path)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	defer unlock()
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	next, changed, err := RewriteFrontmatterRefs(string(raw), fn)
 	if err != nil {
-		return false, fmt.Errorf("rewriting refs in %s: %w", path, err)
+		return nil, fmt.Errorf("rewriting refs in %s: %w", path, err)
 	}
 	if !changed {
-		return false, nil
+		return nil, nil
 	}
-	return true, fsutil.WriteFileAtomic(path, []byte(next))
+	if err := fsutil.WriteFileAtomic(path, []byte(next)); err != nil {
+		return nil, err
+	}
+	return raw, nil
+}
+
+// restoreFile puts data back into path under its ticket lock.
+func restoreFile(path string, data []byte) error {
+	unlock, err := schema.LockTicket(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return fsutil.WriteFileAtomic(path, data)
 }

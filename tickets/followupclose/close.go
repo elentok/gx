@@ -96,7 +96,8 @@ func Close(req Request) (ticketmove.MovePlan, error) {
 		return none, err
 	}
 	p, err := Archive(root, a, src, ticketmove.MoveOpts{Archive: true, Resolution: resolution, Friction: &friction}, req.Edits...)
-	if err != nil && created {
+	// A new file that stayed after the error is a ticket refs may name.
+	if err != nil && created && !exists(p.NewPath) {
 		_ = os.RemoveAll(filepath.Join(root, tickets.ArchivedFollowUpsEpic))
 	}
 	return p, err
@@ -145,11 +146,9 @@ func Move(root string, a tickets.Address, src tickets.Ticket, dstEpic string, op
 		return p, err
 	}
 	defer func() {
-		// A new file means the move has started, and the edits went with it.
-		if err == nil {
-			return
-		}
-		if _, statErr := os.Stat(p.NewPath); p.NewPath == "" || os.IsNotExist(statErr) {
+		// A failed move removes its new file. One that stayed could not be
+		// undone, and the edits went with it.
+		if err != nil && !exists(p.NewPath) {
 			err = errors.Join(err, restore())
 		}
 	}()
@@ -164,6 +163,12 @@ func Move(root string, a tickets.Address, src tickets.Ticket, dstEpic string, op
 		return p, err
 	}
 	return p, ticketmove.ApplyMove(p)
+}
+
+// exists is false only for a path known to be missing, "" included.
+func exists(path string) bool {
+	_, err := os.Stat(path)
+	return !os.IsNotExist(err)
 }
 
 // snapshot reads each edited ticket and its log, and returns what puts them back.

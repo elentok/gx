@@ -224,6 +224,54 @@ func TestSubmit_APublishWithAnEpicBlockerLeavesTheRescanUntilTheLocksAreFree(t *
 	}
 }
 
+func TestSubmit_AReadyResultWhoseCloseFailsPartWayLeavesNothing(t *testing.T) {
+	// A finished ticket may name another epic, so the move's plan passes and the
+	// ref rewrite is what fails.
+	holder := func(store string) string { return ticketPath(store, "other", "01", "holder") }
+	r, judgeTicket := judging(t, func(store string) {
+		write(t, store, "other", "01", "holder", servertest.TicketOpts{})
+		if err := schema.UpdateTicket(holder(store), func(tk *schema.Ticket) {
+			tk.Status = schema.StatusDone
+			tk.BlockedBy = []schema.TicketID{"follow-ups/05"}
+		}); err != nil {
+			t.Fatal(err)
+		}
+	})
+	store := r.h.TicketStore
+	followUpBefore, holderBefore := read(t, judgedPath(store)), read(t, holder(store))
+	issues := filepath.Dir(holder(store))
+	if err := os.Chmod(issues, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(issues, 0o755) })
+
+	// Not r.submit: the submit fails with a server error.
+	_, err := r.h.Client.Judges.Submit(context.Background(), wirejudges.SubmitRequest{
+		Judge: judge.String(), FollowUp: judged.String(), Result: readyResult(),
+	})
+
+	if err == nil || !strings.Contains(err.Error(), "permission denied") {
+		t.Fatalf("submit err = %v, want the ref rewrite's permission error", err)
+	}
+	for _, p := range readyIssues(t, store) {
+		if !strings.HasSuffix(p, "code-review.md") {
+			t.Errorf("ticket %s was left behind", p)
+		}
+	}
+	if paths := archivedPaths(t, store); len(paths) > 0 {
+		t.Errorf("archived = %q, want none", paths)
+	}
+	if got := read(t, judgedPath(store)); got != followUpBefore {
+		t.Errorf("follow-up = %s, want it unchanged:\n%s", got, followUpBefore)
+	}
+	if got := read(t, holder(store)); got != holderBefore {
+		t.Errorf("ref ticket = %s, want it unchanged", got)
+	}
+	if status := judgeTicket().IterationStatus; status == schema.IterationStatusFinished {
+		t.Errorf("judge iteration status = %q, want it not finished", status)
+	}
+}
+
 func TestSubmit_AFailedPublishLeavesNoTicketAndNoArchivedFollowUp(t *testing.T) {
 	r, _ := judging(t, nil)
 	// A done follow-up is one the close refuses, after the tickets were written.

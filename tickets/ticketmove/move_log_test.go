@@ -80,6 +80,43 @@ func TestRewriteRefsInFile_WaitsForProjectMigration(t *testing.T) {
 	})
 }
 
+func TestApplyMove_AFailedRefRewriteUndoesTheMove(t *testing.T) {
+	root := t.TempDir()
+	oldPath := filepath.Join(root, "src", "issues", "01-one.md")
+	// A finished ticket keeps a cross-epic ref unchecked, so the plan passes.
+	const holder = "---\nid: \"02\"\nstatus: done\ntype: implement\nblocked_by: [src/01]\n---\n\n# 02\n"
+	earlier := filepath.Join(root, "aaa", "issues", "02-two.md")
+	locked := filepath.Join(root, "zzz", "issues", "02-two.md")
+	files := map[string]string{oldPath: movedTicket, ticketlog.LogPath(oldPath): "log\n", earlier: holder, locked: holder}
+	for path, content := range files {
+		tickettest.WriteFile(t, path, content)
+	}
+	tickettest.WriteFile(t, filepath.Join(root, "dst", "issues", ".keep"), "")
+	a := tickets.Address{Project: "p", Epic: "src", ID: "01"}
+	p, err := PlanMove(root, a, tickets.Ticket{Identifier: "01", Path: oldPath}, "dst", "", MoveOpts{})
+	if err != nil {
+		t.Fatalf("plan: %v", err)
+	}
+	if err := os.Chmod(filepath.Dir(locked), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(filepath.Dir(locked), 0o755) })
+
+	err = ApplyMove(p)
+
+	if !errors.Is(err, os.ErrPermission) {
+		t.Fatalf("apply err = %v, want the ref rewrite's permission error", err)
+	}
+	if _, err := os.Stat(p.NewPath); !os.IsNotExist(err) {
+		t.Errorf("the new ticket stayed: %v", err)
+	}
+	for path, want := range files {
+		if got, err := os.ReadFile(path); err != nil || string(got) != want {
+			t.Errorf("%s = %q, %v; want %q", path, got, err, want)
+		}
+	}
+}
+
 // A ticket's blocker in another epic, archived or not, is refused: the moved
 // ticket holds a cross-epic ref, so the plan breaks the project.
 func TestPlanMove_CrossEpicBlockerIsRefused(t *testing.T) {
