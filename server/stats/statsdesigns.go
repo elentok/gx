@@ -132,12 +132,16 @@ func designStep(s *schema.DesignStepStat) statsdesigns.StatsDesignStep {
 }
 
 // perTicket divides the sum over the Design's measured steps by the published
-// tickets. A step that was run and lacks the value makes the sum unknown; a
-// step that was not measured at all, as a Design with no claim check, adds
-// nothing.
+// tickets. A missing spec step makes the sum unknown: only the claim check is
+// measured without a spec mark, so the rest of the Design is not in it. A step
+// that was run and lacks the value does too. Any other step that was not
+// measured adds nothing: the Design had none, or its time and cost are inside
+// the step before it.
 func perTicket(v statsdesigns.StatsDesignValues, published int, value func(statsdesigns.StatsDesignStep) *float64) *float64 {
+	if v.Spec == (statsdesigns.StatsDesignStep{}) {
+		return nil
+	}
 	var sum float64
-	measured := false
 	for _, s := range []statsdesigns.StatsDesignStep{v.Spec, v.ClaimCheck, v.Review, v.TicketWriting} {
 		if s == (statsdesigns.StatsDesignStep{}) {
 			continue
@@ -146,10 +150,7 @@ func perTicket(v statsdesigns.StatsDesignValues, published int, value func(stats
 		if n == nil {
 			return nil
 		}
-		sum, measured = sum+*n, true
-	}
-	if !measured {
-		return nil
+		sum += *n
 	}
 	return ratio(sum, published)
 }

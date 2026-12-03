@@ -173,6 +173,29 @@ func TestStats_BeforeTheChangeUsesPastDesignsWithWritersOfAnyDay(t *testing.T) {
 	wantJSON(t, "30 days", get("?range=30&project=proj").Designs.BeforeChange, string(mustJSON(t, b)))
 }
 
+// A claim check is measured without a spec mark, so its sum alone is far too
+// low to divide by the tickets.
+func TestStats_DesignPerTicketNeedsTheSpecStep(t *testing.T) {
+	t.Parallel()
+	const claimOnly = "design_gx_version: v1\ndesign_step_stats:\n  claim_check: {seconds: 20, cost: 0.5, tokens: 5}\n"
+	get := statsStore(t, func(store string) {
+		rigs.WriteProjectEpic(t, store, "proj", "alpha", designMap("done", 1, claimOnly), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "alpha-impl", "---\nstatus: open\n---\n", map[string]string{
+			"01-a.md": implIssue("01", "implement", "done", "", ""),
+		})
+	})
+	d := get("").Designs
+	wantJSON(t, "rows", len(d.Rows), `1`)
+	if len(d.Rows) != 1 {
+		return
+	}
+	for what, v := range map[string]any{"row": d.Rows[0].Values, "medians": d.Medians} {
+		wantJSON(t, what, v, `{"published_tickets":1,"spec":{},`+
+			`"claim_check":{"seconds":20,"cost":0.5,"tokens":5},"review":{},"ticket_writing":{},"faults":{},`+
+			`"quality":{"paused_share":0,"deviation_share":0,"fixes_per_ticket":0}}`)
+	}
+}
+
 func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
