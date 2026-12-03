@@ -46,10 +46,11 @@ func onChannels(c *server.Config) {
 func loginNotices(h *servertest.Harness) []notice {
 	var out []notice
 	for _, b := range h.Banners.Sent() {
-		for _, n := range []notice{loggedOutNotice, lockedNotice, restoredNotice} {
-			if b.Title == n.title {
-				out = append(out, notice{b.Title, b.Body})
-			}
+		blocking := slices.ContainsFunc([]notice{loggedOutNotice, lockedNotice, restoredNotice},
+			func(n notice) bool { return b.Title == n.title })
+		// A warning's title names its day count.
+		if blocking || strings.HasPrefix(b.Title, "⏳ Claude login") {
+			out = append(out, notice{b.Title, b.Body})
 		}
 	}
 	return out

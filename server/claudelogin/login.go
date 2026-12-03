@@ -168,9 +168,8 @@ type saved struct {
 	Seen []string `json:"seen,omitempty"`
 	// Recovered are the keys seen before a block last ended: their errors are
 	// over.
-	Recovered []string    `json:"recovered,omitempty"`
-	Sent      *sentNotice `json:"sentNotice,omitempty"`
-	Held      bool        `json:"noticeHeld,omitempty"`
+	Recovered []string `json:"recovered,omitempty"`
+	noticeMarks
 }
 
 // counters are the ones claudeauth.Snapshot documents.
@@ -257,7 +256,8 @@ func New(d Deps) *Login {
 	}
 	if d.Notifier != nil {
 		l.notices.notifier, l.notices.now, l.notices.save = d.Notifier, l.clock.Now, l.save
-		l.notices.quiet, l.notices.state = d.Quiet, func() State { return l.Status().State }
+		l.notices.quiet, l.notices.status = d.Quiet, l.Status
+		l.notices.warning = func(s Status, now time.Time) (Warning, bool) { return warning(s, now, l.opts.Location) }
 		l.OnChange(l.notices.onChange)
 		if d.OnQuietEnd != nil {
 			d.OnQuietEnd(l.notices.sendHeld)
@@ -288,7 +288,7 @@ func (l *Login) load() {
 		return
 	}
 	l.status, l.counts, l.seen, l.recovered = s.Status, s.counters, s.Seen, s.Recovered
-	l.notices.sent, l.notices.held = s.Sent, s.Held
+	l.notices.marks = s.noticeMarks
 }
 
 // save writes the current state. It reads it under saving, so of two writers
@@ -298,7 +298,7 @@ func (l *Login) save() {
 	defer l.saving.Unlock()
 	l.mu.Lock()
 	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen), Recovered: slices.Clone(l.recovered)}
-	s.Sent, s.Held = l.notices.saved()
+	s.noticeMarks = l.notices.saved()
 	l.mu.Unlock()
 	data, err := json.Marshal(s)
 	if err == nil {
@@ -393,11 +393,6 @@ func (l *Login) Run(ctx context.Context) {
 	}
 	defer context.AfterFunc(ctx, l.cancel)()
 	l.Check(ctx)
-	// A rest may have ended while the server was down. After the first check, so
-	// that the cause is current.
-	if ctx.Err() == nil {
-		l.notices.sendHeld()
-	}
 	for {
 		l.mu.Lock()
 		stopped, interval, last := l.stopped, l.opts.CheckInterval, l.last
@@ -470,6 +465,11 @@ func (l *Login) check(p *pass) {
 	}
 	l.inflight, l.last = nil, l.clock.Now()
 	l.mu.Unlock()
+	// Before done closes, so a caller of the check sees what it sent. At the first
+	// check this also sends what a rest that ended while the server was down held.
+	if ran {
+		l.notices.refresh()
+	}
 	close(p.done)
 	l.wake()
 }

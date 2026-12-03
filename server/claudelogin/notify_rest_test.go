@@ -28,7 +28,7 @@ type restRig struct {
 	toasts []notice
 }
 
-func startRest(t *testing.T) *restRig {
+func startRest(t *testing.T, opts ...func(*server.Config)) *restRig {
 	t.Helper()
 	mh := config.DefaultMentalHealthConfig()
 	mh.Enabled = true
@@ -37,8 +37,8 @@ func startRest(t *testing.T) *restRig {
 	r := &restRig{fake: claudefake.New(t), clock: servertest.NewRestClock(time.Date(2026, 1, 5, 12, 0, 0, 0, time.Local))}
 	chats, slack, telegram := withChats(t)
 	r.chats = func() string { return slackText(slack) + "\n" + telegram.all() }
-	r.h = start(t, r.fake, onChannels, chats, servertest.WithMentalHealth(mh), servertest.WithRestClock(r.clock),
-		func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
+	r.h = start(t, r.fake, append([]func(*server.Config){onChannels, chats, servertest.WithMentalHealth(mh),
+		servertest.WithRestClock(r.clock), func(c *server.Config) { c.WebAddr = "127.0.0.1:0" }}, opts...)...)
 	waitState(t, r.h, claudelogin.StateLoggedIn)
 	r.watchToasts(t)
 	return r

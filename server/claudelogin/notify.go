@@ -1,10 +1,12 @@
 package claudelogin
 
 import (
+	"fmt"
 	"sync"
 	"time"
 
 	"github.com/elentok/gx/ralphloop/notify"
+	wire "github.com/elentok/gx/server/wire/claudelogin"
 )
 
 // Notifier sends the login's notices to the person.
@@ -21,26 +23,41 @@ type sentNotice struct {
 	At    time.Time `json:"at"`
 }
 
+// sentWarning is the last early warning sent, and the login end it was for.
+type sentWarning struct {
+	At        time.Time `json:"at"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// noticeMarks is what the state file keeps about the notices.
+type noticeMarks struct {
+	Sent *sentNotice `json:"sentNotice,omitempty"` // nil when no blocking notice is out
+	// Held says a rest kept a notice back. It does not say which: the state at
+	// the rest's end decides.
+	Held   bool         `json:"noticeHeld,omitempty"`
+	Warned *sentWarning `json:"sentWarning,omitempty"`
+}
+
+const warnEvery = day
+
 // notices sends the login's notices and remembers what is out.
 type notices struct {
 	notifier Notifier
 	now      func() time.Time
 	// quiet reports a rest period, during which nothing is sent.
 	quiet func() bool
-	// save writes the state file, which holds sent and held.
+	// save writes the state file, which holds marks.
 	save func()
-	// state is the login's current state.
-	state func() State
+	// status is the login's current status, and warning the early warning for it.
+	status  func() Status
+	warning func(Status, time.Time) (Warning, bool)
 
-	// sending serialises the sends: they come from a state change and from a
+	// sending serialises the sends: they come from a state change, a check and a
 	// rest's end.
 	sending sync.Mutex
 
-	mu   sync.Mutex
-	sent *sentNotice // nil when no blocking notice is out
-	// held says a rest kept a notice back. It does not say which: the state at
-	// the rest's end decides.
-	held bool
+	mu    sync.Mutex
+	marks noticeMarks
 }
 
 const settingsPage = "/settings/claude"
@@ -64,79 +81,133 @@ var (
 func (n *notices) onChange(_, next Status) {
 	n.sending.Lock()
 	defer n.sending.Unlock()
-	n.update(next.State)
+	n.update(next)
 }
 
-// sendHeld sends what a rest kept back, if its cause still holds. The state is
+// sendHeld sends what a rest kept back, if its cause still holds. The status is
 // read under sending, so it is never older than the last change acted on.
 func (n *notices) sendHeld() {
-	n.sending.Lock()
-	defer n.sending.Unlock()
-	if _, held := n.saved(); held && n.notifier != nil {
-		n.update(n.state())
+	if n.saved().Held {
+		n.refresh()
 	}
 }
 
-// update sends what state calls for. An unclear state sends nothing and keeps
-// the episode. The caller holds sending.
-func (n *notices) update(state State) {
-	sent, held := n.saved()
-	switch state {
+// refresh sends what is due now. It runs after each check too, because a warning
+// comes due by time alone, with no state change.
+func (n *notices) refresh() {
+	if n.notifier == nil {
+		return
+	}
+	n.sending.Lock()
+	defer n.sending.Unlock()
+	n.update(n.status())
+}
+
+// update sends what s calls for. The caller holds sending.
+func (n *notices) update(s Status) {
+	m := n.saved()
+	switch s.State {
 	case StateLoggedOut, StateLocked:
-		if sent == nil || sent.Cause != state {
+		m.Held = false
+		if m.Sent == nil || m.Sent.Cause != s.State {
 			notice := loggedOutNotice
-			if state == StateLocked {
+			if s.State == StateLocked {
 				notice = lockedNotice
 			}
-			n.send(notice, &sentNotice{Cause: state, At: n.now()})
-			return
+			if n.send(notice) {
+				m.Sent = &sentNotice{Cause: s.State, At: n.now()}
+			} else {
+				m.Held = true
+			}
 		}
-	case StateLoggedIn:
-		if sent != nil {
-			n.send(restoredNotice, nil)
-			return
+	case StateLoggedIn, StateUnclear:
+		// An unclear state keeps the episode: no restore, and so no warning, which
+		// must not come before it.
+		if m.Sent != nil {
+			if s.State == StateUnclear {
+				return
+			}
+			if !n.send(restoredNotice) {
+				m.Held = true
+				break
+			}
+			m.Sent = nil
+		}
+		m.Held = false
+		// One reading for the text and the 24 hours: the clock can jump between two.
+		now := n.now()
+		if w, due := n.dueWarning(s, m.Warned, now); due {
+			if n.send(warningNotice(w)) {
+				m.Warned = &sentWarning{At: now, ExpiresAt: s.ExpiresAt}
+			} else {
+				m.Held = true
+			}
 		}
 	case StateNotApplicable:
-		if sent != nil || held {
-			n.record(nil, false)
-		}
-		return
+		m.Sent, m.Held = nil, false
 	default:
 		return
 	}
-	// Nothing is due, so what was held no longer holds.
-	if held {
-		n.record(sent, false)
+	n.record(m)
+}
+
+// dueWarning is the warning to send now, given the last one sent.
+func (n *notices) dueWarning(s Status, last *sentWarning, now time.Time) (Warning, bool) {
+	w, ok := n.warning(s, now)
+	if ok && last != nil && last.ExpiresAt.Equal(s.ExpiresAt) {
+		ok = now.Sub(last.At) >= warnEvery
 	}
+	return w, ok
+}
+
+func warningNotice(w Warning) notify.ServerNotice {
+	notice := notify.ServerNotice{Kind: "claude-login-ending", Emoji: "⏳"}
+	switch w.Phase {
+	case wire.ClaudeWarningPhaseBefore:
+		days := "days"
+		if w.DaysLeft == 1 {
+			days = "day"
+		}
+		notice.Title = fmt.Sprintf("Claude login may end in %d %s", w.DaysLeft, days)
+		notice.Detail = "Log in again before " + w.ShownDateText + " so agents keep running."
+	case wire.ClaudeWarningPhaseToday:
+		notice.Title = "Claude login may end today"
+		notice.Detail = "Log in again now so agents keep running."
+	default:
+		notice.Title = "Claude login may have ended"
+		notice.Detail = "Log in again so agents keep running."
+	}
+	return notice
 }
 
 // saved is what the state file keeps.
-func (n *notices) saved() (sent *sentNotice, held bool) {
+func (n *notices) saved() noticeMarks {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	return n.sent, n.held
+	return n.marks
 }
 
-// send is the one way a notice leaves: it sends notice and saves sent as what is
-// now out, or, during a rest, only saves that a notice is held. The caller holds
-// sending.
-func (n *notices) send(notice notify.ServerNotice, sent *sentNotice) {
+// send is the one way a notice leaves. It reports false during a rest, which
+// keeps the notice back. The caller holds sending.
+func (n *notices) send(notice notify.ServerNotice) bool {
 	if n.quiet() {
-		before, _ := n.saved()
-		n.record(before, true)
-		return
+		return false
 	}
 	notice.Target = notify.Target{Page: settingsPage}
 	if base := n.notifier.WebURL(); base != "" {
 		notice.Link = base + "/#" + settingsPage
 	}
 	n.notifier.Notice(notice)
-	n.record(sent, false)
+	return true
 }
 
-func (n *notices) record(sent *sentNotice, held bool) {
+// record saves m when it differs: refresh runs after every check.
+func (n *notices) record(m noticeMarks) {
 	n.mu.Lock()
-	n.sent, n.held = sent, held
+	same := m == n.marks
+	n.marks = m
 	n.mu.Unlock()
-	n.save()
+	if !same {
+		n.save()
+	}
 }
