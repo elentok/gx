@@ -38,6 +38,9 @@ const (
 	CLIMessage                = "cli-message"
 )
 
+// A new kind needs no config migration: its row and its Default are enough. A
+// file that says nothing about a kind takes the default on read (see Checked),
+// and a load must not write the kind or a per-kind marker into the file.
 var catalog = []Kind{
 	{SessionAlert, "Session alert", "Actionable, blocked, idle and failed sessions", true},
 	{DesignQuestion, "Design question", "A design session waits on a round, or a Judge waits on your answer", true},

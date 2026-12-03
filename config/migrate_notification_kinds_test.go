@@ -179,6 +179,36 @@ func TestMigrateNotificationKindsMarkedConfigIgnoresALaterDefault(t *testing.T) 
 	}
 }
 
+// A kind the file says nothing about takes its default in memory only. The file
+// holds no other marker key, so a migration gated on its own marker fails here.
+func TestLoadNeverRewritesAMarkedConfigForANewKind(t *testing.T) {
+	for name, kinds := range map[string]string{"object": `{}`, "list": `[]`} {
+		t.Run(name, func(t *testing.T) {
+			path := useConfigDir(t)
+			channel := `{"kinds": ` + kinds + `}`
+			in := `{"` + NotificationKindsMarkerKey + `": true, "notification-channels": {` +
+				`"push": ` + channel + `, "desktop": ` + channel + `, "web-toast": ` + channel +
+				`, "telegram": ` + channel + `, "slack": ` + channel + `}}`
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(in), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Load(); err != nil {
+				t.Fatalf("Load: %v", err)
+			}
+			after, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(after) != in {
+				t.Errorf("a marked file was rewritten:\n%s\n%s", in, after)
+			}
+		})
+	}
+}
+
 func TestMigrateNotificationKindsFailedWriteStillReturnsUpgradeLists(t *testing.T) {
 	path := useConfigDir(t)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
