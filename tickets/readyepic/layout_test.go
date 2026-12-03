@@ -71,6 +71,36 @@ func TestLayout_HeadingsInTheJudgesTextAreDemoted(t *testing.T) {
 	}
 }
 
+func TestLayout_EvidenceTextIsNotReadBack(t *testing.T) {
+	t.Parallel()
+	const evidence = "#### Decisions\n\n- not a decision\n- Title: Not the title"
+	next := readyepic.Render("Second one", partBody, readyepic.FollowUp{
+		Address: "p:follow-ups/06", Decisions: []string{"second choice"}, Evidence: "e",
+	})
+	nextBlock := "\n### From p:follow-ups/06\n" + strings.SplitN(schema.Section(next, "Follow-ups"), "\n", 2)[1]
+
+	for name, decisions := range map[string][]string{"with decisions": {"real choice"}, "without decisions": nil} {
+		body := readyepic.Render("First one", partBody, readyepic.FollowUp{
+			Address: "p:follow-ups/05", Decisions: decisions, Evidence: evidence,
+		}) + nextBlock
+
+		wantMembers := []readyepic.Member{
+			{Address: "p:follow-ups/05", Title: "First one", Decisions: decisions},
+			{Address: "p:follow-ups/06", Title: "Second one", Decisions: []string{"second choice"}},
+		}
+		if got := readyepic.Members(body); !reflect.DeepEqual(got, wantMembers) {
+			t.Errorf("%s: members = %+v, want %+v", name, got, wantMembers)
+		}
+		want := map[string][]string{"p:follow-ups/06": {"second choice"}}
+		if decisions != nil {
+			want["p:follow-ups/05"] = decisions
+		}
+		if got := readyepic.Decisions(body); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: decisions = %q, want %q", name, got, want)
+		}
+	}
+}
+
 func publish(t *testing.T, projectDir, address string, parts []readyepic.Part) []string {
 	t.Helper()
 	got, _, err := readyepic.Publish(readyepic.Request{

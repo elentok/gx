@@ -79,17 +79,9 @@ func Render(title, partBody string, from FollowUp) string {
 // the choices Render wrote under its Decisions part. A follow-up without any is absent.
 func Decisions(body string) map[string][]string {
 	out := map[string][]string{}
-	var address string
-	var inDecisions bool
-	for _, line := range sectionLines(schema.Section(body, followUpsHeading)) {
-		switch {
-		case strings.HasPrefix(line, fromPrefix):
-			address, inDecisions = strings.TrimSpace(strings.TrimPrefix(line, fromPrefix)), false
-		case strings.HasPrefix(line, "#### "):
-			inDecisions = strings.TrimSpace(line) == decisionsHeading
-		case inDecisions && strings.HasPrefix(line, "- "):
-			d := strings.TrimSuffix(strings.TrimPrefix(line, "- "), decidedByAgent)
-			out[address] = append(out[address], d)
+	for _, m := range Members(body) {
+		if len(m.Decisions) > 0 {
+			out[m.Address] = append(out[m.Address], m.Decisions...)
 		}
 	}
 	return out
@@ -105,13 +97,17 @@ type Member struct {
 // Members lists the follow-ups of body's Follow-ups section in order.
 func Members(body string) []Member {
 	var out []Member
-	inDecisions := false
+	inDecisions, inEvidence := false, false
 	for _, line := range sectionLines(schema.Section(body, followUpsHeading)) {
 		switch {
 		case strings.HasPrefix(line, fromPrefix):
 			out = append(out, Member{Address: strings.TrimSpace(strings.TrimPrefix(line, fromPrefix))})
-			inDecisions = false
-		case len(out) == 0:
+			inDecisions, inEvidence = false, false
+		// Evidence is the Judge's free text and the last part, so nothing in it
+		// is read as something gx wrote.
+		case len(out) == 0 || inEvidence:
+		case strings.TrimSpace(line) == evidenceHeading:
+			inEvidence = true
 		case strings.HasPrefix(line, titlePrefix):
 			out[len(out)-1].Title = strings.TrimSpace(strings.TrimPrefix(line, titlePrefix))
 		case strings.HasPrefix(line, "#### "):
