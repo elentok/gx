@@ -163,6 +163,21 @@ func (c *Chat) Failure(m Meta) *wire.SessionFailure {
 	return c.transcriptFailure(m)
 }
 
+// loginFailure is the auth failure's row for the login as it is now, so a state
+// change moves the box with no new transcript line.
+func loginFailure(state claudeauth.State, recovered bool) *wire.SessionFailure {
+	f := &wire.SessionFailure{Kind: wire.FailureKindAuth, Label: "Claude login error", Text: "Retry to continue.", Login: wire.FailureLoginRetry}
+	switch {
+	case state == claudeauth.StateLoggedOut:
+		f.Label, f.Text, f.Login = "Claude is logged out", "Log in to Claude, then Retry.", wire.FailureLoginLoggedOut
+	case state == claudeauth.StateLocked:
+		f.Label, f.Text, f.Login = "The keychain on the gx Mac is locked", "Unlock “login” in Keychain Access on the gx Mac, then Retry.", wire.FailureLoginKeychainLocked
+	case state == claudeauth.StateLoggedIn && recovered:
+		f.Text = "Claude login works again. Retry to continue."
+	}
+	return f
+}
+
 // transcriptFailure is the auth or stalled failure of a session on the Claude
 // transcript format (Claude, or the chat-harness test seam). Codex errors and
 // stalls are read elsewhere.
@@ -177,12 +192,20 @@ func (c *Chat) transcriptFailure(m Meta) *wire.SessionFailure {
 	}
 	switch state {
 	case wire.SessionIdle:
-		auth, err := c.authFailures.Read(path, func(p string) (bool, error) {
+		// A Queue agent's login error is the Queue's to hold and retry.
+		if m.RunTicket != "" {
+			break
+		}
+		key, err := c.authFailures.Read(path, func(p string) (string, error) {
 			e, ok, err := transcript.LastAPIError(p)
-			return ok && claudeauth.NewAgentError(p, e.UUID, e.Error, e.Code, e.Status, e.Timestamp).LoginError(), err
+			agentErr := claudeauth.NewAgentError(p, e.UUID, e.Error, e.Code, e.Status, e.Timestamp)
+			if !ok || !agentErr.LoginError() {
+				return "", err
+			}
+			return agentErr.Key, err
 		})
-		if err == nil && auth {
-			return &wire.SessionFailure{Kind: wire.FailureKindAuth, Label: "Claude login needed", Text: "Run `claude /login` on this computer, then Retry."}
+		if err == nil && key != "" {
+			return loginFailure(c.src.ClaudeLogin(key))
 		}
 	case wire.SessionWorking:
 		// A background task outlives the turn; the session waits, it is not stalled.

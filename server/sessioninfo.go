@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
 	"github.com/elentok/gx/server/sessions/chat"
@@ -61,6 +62,13 @@ func (c chatSource) StepFinal(ref chat.FlowRef) bool { return c.s.prompt.StepFin
 func (c chatSource) NoteFailure(id string)           { c.s.sessions.Banners.NoteFailure(id) }
 func (c chatSource) NoteCards(id string)             { c.s.sessions.Banners.NoteQuestionCards(id) }
 func (c chatSource) Stopped() <-chan struct{}        { return c.s.sessions.Watches.Stop }
+func (c chatSource) ClaudeLogin(errorKey string) (claudeauth.State, bool) {
+	status := c.s.claudeLogin.Status()
+	if !status.Known {
+		return claudeauth.StateNotApplicable, false
+	}
+	return status.State, c.s.claudeLogin.Recovered(errorKey)
+}
 func (c chatSource) CodexHome(runTicket string) (string, error) {
 	// A session that is no Queue agent has no ticket here.
 	addr, err := tickets.ParseAddress(runTicket, tickets.AddressContext{})

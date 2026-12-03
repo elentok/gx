@@ -133,11 +133,11 @@ func TestAuthFailures_RechecksOnlyWhenTheFileChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := 0
-	check := func(string) (bool, error) { checks++; return true, nil }
+	check := func(string) (string, error) { checks++; return "e1", nil }
 	var c AuthFailures
 	for range 2 {
-		if auth, err := c.Read(path, check); err != nil || !auth {
-			t.Fatalf("Read = %v, %v", auth, err)
+		if key, err := c.Read(path, check); err != nil || key != "e1" {
+			t.Fatalf("Read = %q, %v", key, err)
 		}
 	}
 	if checks != 1 {

@@ -89,7 +89,7 @@ func TestFailureBanner_AuthSendsOneBanner(t *testing.T) {
 	writeTranscript(t, f.path, apiError401)
 	f.reach(t, agentfake.Control{State: "done"}, wire.SessionIdle)
 	banners, _ := waitAlerts(f.h, 1)
-	if len(banners) != 1 || banners[0].Body != "Claude login needed" {
+	if len(banners) != 1 || banners[0].Body != "Claude login error" {
 		t.Fatalf("banners = %+v, want one for the login", banners)
 	}
 	if banners, _ = waitAlerts(f.h, 0); len(banners) != 1 {

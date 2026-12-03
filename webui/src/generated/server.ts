@@ -2869,26 +2869,26 @@ export const FailureKindRateLimit = "rate-limit";
 export const FailureKindStalled = "stalled";
 export const FailureKindBlocked = "blocked";
 /**
- * Kinds of SessionFailure. Not named SessionFailure*: tygo would read them as
- * the struct's own enum.
+ * Kinds of SessionFailure, not named SessionFailure*: tygo's enum for the struct.
  */
 export type FailureKind = typeof FailureKindCrashed | typeof FailureKindEnded | typeof FailureKindAuth | typeof FailureKindRateLimit | typeof FailureKindStalled | typeof FailureKindBlocked;
 /**
- * SessionFailure is why a session needs the person, derived from its status
- * and, for auth and stalled, from its transcript. It clears with its
- * condition. Recrashed marks a crashed session whose Restore crashed again
- * within restoreCrashWindow, so the page can stop offering Restore.
+ * FailureLogin is an auth failure's login row; "retry" is any a Retry may fix.
+ */
+export const FailureLoginLoggedOut = "logged-out";
+export const FailureLoginKeychainLocked = "keychain-locked";
+export const FailureLoginRetry = "retry";
+export type FailureLogin = typeof FailureLoginLoggedOut | typeof FailureLoginKeychainLocked | typeof FailureLoginRetry;
+/**
+ * SessionFailure is why a session needs the person. Recrashed: a Restore crashed.
  */
 export interface SessionFailure {
   kind: string;
-  /**
-   * Why says what a blocked session waits on: permission, dialog, question or
-   * error (a harness.BlockedKind).
-   */
   why?: string;
   label: string;
   text?: string;
   recrashed?: boolean;
+  login?: FailureLogin;
 }
 /**
  * Refusals of the web-only subagent watch write (public contract).
@@ -2896,8 +2896,7 @@ export interface SessionFailure {
 export const ReasonSubagentWatchUnknownClient = "subagent-watch-unknown-client";
 export const ReasonUnknownSubagent = "unknown-subagent";
 /**
- * ReasonFocusNotConnected refuses a focus report from a client with no open
- * event stream: the report would never expire.
+ * ReasonFocusNotConnected: no open event stream, so the report would not expire.
  */
 export const ReasonFocusNotConnected = "not-connected";
 /**

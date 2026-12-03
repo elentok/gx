@@ -161,7 +161,7 @@ func TestSessionPush_FailureOncePerKind(t *testing.T) {
 	writeTranscript(t, f.path, apiError401)
 	f.reach(t, agentfake.Control{State: "done"}, wire.SessionIdle)
 	got := waitPushes(f.h, 1)
-	if len(got) != 1 || !got[0].Urgent || got[0].Body != "Claude login needed" {
+	if len(got) != 1 || !got[0].Urgent || got[0].Body != "Claude login error" {
 		t.Fatalf("pushes = %+v, want one urgent for the login", got)
 	}
 	if got = waitPushes(f.h, 0); len(got) != 1 {

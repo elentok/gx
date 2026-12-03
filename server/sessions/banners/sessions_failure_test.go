@@ -88,7 +88,7 @@ func TestSessionFailure_AuthFromTheLastAPIErrorWhileIdle(t *testing.T) {
 	writeTranscript(t, path, apiError401)
 	report(t, conv, agentfake.Control{State: "done"})
 	got := waitForFailure(ctx, t, h, id, "auth")
-	want := wire.SessionFailure{Kind: "auth", Label: "Claude login needed", Text: "Run `claude /login` on this computer, then Retry."}
+	want := wire.SessionFailure{Kind: "auth", Label: "Claude login error", Text: "Retry to continue.", Login: wire.FailureLoginRetry}
 	if *got != want {
 		t.Errorf("failure = %+v, want %+v", *got, want)
 	}

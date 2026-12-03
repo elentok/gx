@@ -160,6 +160,9 @@ type saved struct {
 	counters
 	// Seen are the keys of the agent errors already acted on, oldest first.
 	Seen []string `json:"seen,omitempty"`
+	// Recovered are the keys seen before a block last ended: their errors are
+	// over.
+	Recovered []string `json:"recovered,omitempty"`
 }
 
 // counters are the ones claudeauth.Snapshot documents.
@@ -207,14 +210,15 @@ type Login struct {
 	// saving orders the writes of the state file.
 	saving sync.Mutex
 
-	mu       sync.Mutex
-	status   Status
-	counts   counters
-	seen     []string
-	changed  chan struct{} // closed and replaced when the snapshot changes
-	inflight *pass         // nil when no check runs
-	last     time.Time     // end of the last check, on clock
-	test     *testRun      // nil when no test request runs
+	mu        sync.Mutex
+	status    Status
+	counts    counters
+	seen      []string
+	recovered []string
+	changed   chan struct{} // closed and replaced when the snapshot changes
+	inflight  *pass         // nil when no check runs
+	last      time.Time     // end of the last check, on clock
+	test      *testRun      // nil when no test request runs
 	// lastTest is when the last test request began, on clock.
 	lastTest time.Time
 	// retry makes the next check test: a trigger got an unclear result.
@@ -263,7 +267,7 @@ func (l *Login) load() {
 		l.log.Warn("reading the saved Claude login state failed", "err", err)
 		return
 	}
-	l.status, l.counts, l.seen = s.Status, s.counters, s.Seen
+	l.status, l.counts, l.seen, l.recovered = s.Status, s.counters, s.Seen, s.Recovered
 }
 
 // save writes the current state. It reads it under saving, so of two writers
@@ -272,7 +276,7 @@ func (l *Login) save() {
 	l.saving.Lock()
 	defer l.saving.Unlock()
 	l.mu.Lock()
-	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen)}
+	s := saved{Status: l.status, counters: l.counts, Seen: slices.Clone(l.seen), Recovered: slices.Clone(l.recovered)}
 	l.mu.Unlock()
 	data, err := json.Marshal(s)
 	if err == nil {
@@ -556,6 +560,9 @@ func (l *Login) apply(next Status, stop, succeeded bool) {
 	}
 	if (prev.State.Blocking() && !next.State.Blocking()) || (succeeded && prev.State == StateUnclear) {
 		l.counts.Releases++
+	}
+	if prev.State.Blocking() && !next.State.Blocking() {
+		l.recovered = slices.Clone(l.seen)
 	}
 	if next.State.Blocking() && next.State != prev.State {
 		l.counts.Blocks++

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/sessions"
@@ -70,7 +71,10 @@ func (s infoSource) NoteCards(string)                     {}
 func (s infoSource) Stopped() <-chan struct{}             { return nil }
 func (s infoSource) HasChatReader(string) bool            { return false }
 func (s infoSource) CodexHome(string) (string, error)     { return s.codexHome, nil }
-func (s infoSource) Publish(string, string)               {}
+func (s infoSource) ClaudeLogin(string) (claudeauth.State, bool) {
+	return claudeauth.StateNotApplicable, false
+}
+func (s infoSource) Publish(string, string) {}
 func (s infoSource) TicketAsk(string) (ticketlog.Question, string, bool) {
 	return ticketlog.Question{}, "", false
 }

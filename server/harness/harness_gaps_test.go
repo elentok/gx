@@ -278,7 +278,7 @@ func TestHarnessSwitch_RunningSessionKeepsItsKind(t *testing.T) {
 		servertest.WriteTranscript(t, k.transcript, rigs.APIError401)
 		k.switchDefault(t, "codex")
 		servertest.Report(t, k.conv, agentfake.Control{State: "done"})
-		if got := rigs.WaitForFailure(k.ctx, t, k.h, k.id, "auth"); got.Label != "Claude login needed" {
+		if got := rigs.WaitForFailure(k.ctx, t, k.h, k.id, "auth"); got.Label != "Claude login error" {
 			t.Errorf("failure = %+v, want the Claude login failure", got)
 		}
 	})

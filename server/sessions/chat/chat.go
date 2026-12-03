@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/server/sessions/chat/filecache"
 	"github.com/elentok/gx/server/wire"
@@ -65,6 +66,9 @@ type Source interface {
 	// Stopped is closed when the session watches stop.
 	Stopped() <-chan struct{}
 	HasChatReader(harness string) bool
+	// ClaudeLogin is the login state, and whether it recovered since the agent
+	// error with errorKey. The state is not applicable while unknown.
+	ClaudeLogin(errorKey string) (state claudeauth.State, recovered bool)
 	// CodexHome is where the rollouts of runTicket's agent are; "" is a session
 	// that is no Queue agent.
 	CodexHome(runTicket string) (string, error)
@@ -111,7 +115,7 @@ type Chat struct {
 	followers transcript.Idle[chatFollowers]
 	// transcripts caches where each conversation's transcript is.
 	transcripts filecache.TranscriptPaths
-	// authFailures caches whether each transcript ends in an auth error.
+	// authFailures caches the key of the login error each transcript ends in.
 	authFailures filecache.AuthFailures
 	// reportedUsage caches each transcript's newest reply model and context usage.
 	reportedUsage filecache.FileCache[transcript.Usage]

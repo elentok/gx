@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/ops"
 	"github.com/elentok/gx/tickets/ticketlog"
@@ -68,6 +69,32 @@ func (f *fakeSource) CodexHome(string) (string, error)     { return f.codexHome,
 func (f *fakeSource) Publish(event, id string)             { f.published <- [2]string{event, id} }
 func (f *fakeSource) TicketAsk(string) (ticketlog.Question, string, bool) {
 	return ticketlog.Question{}, "", false
+}
+func (f *fakeSource) ClaudeLogin(string) (claudeauth.State, bool) {
+	return claudeauth.StateNotApplicable, false
+}
+
+func TestFailure_AQueueAgentGetsNoLoginFailure(t *testing.T) {
+	t.Parallel()
+	config := t.TempDir()
+	cwd := "/work/proj"
+	path := filepath.Join(config, "projects", transcript.Slugify(cwd), "conv.jsonl")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"assistant","uuid":"e1","isApiErrorMessage":true,"error":"authentication_failed","timestamp":"2026-01-01T10:00:00Z"}` + "\n"
+	if err := os.WriteFile(path, []byte(line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := claudeChat(newFakeSource(), config)
+	m := Meta{Harness: "claude", Dir: cwd, ConversationID: "conv", Status: wire.SessionStatus{State: wire.SessionIdle}}
+	if f := c.Failure(m); f == nil || f.Kind != wire.FailureKindAuth {
+		t.Fatalf("Failure = %+v, want auth for a plain chat", f)
+	}
+	m.RunTicket = "gx:e/01"
+	if f := c.Failure(m); f != nil {
+		t.Fatalf("Failure = %+v, want none for a Queue agent", f)
+	}
 }
 
 func claudeChat(src Source, config string) *Chat {

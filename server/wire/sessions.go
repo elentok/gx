@@ -205,8 +205,7 @@ type SessionCommandsResponse struct {
 	Degraded bool                  `json:"degraded"`
 }
 
-// Kinds of SessionFailure. Not named SessionFailure*: tygo would read them as
-// the struct's own enum.
+// Kinds of SessionFailure, not named SessionFailure*: tygo's enum for the struct.
 const (
 	FailureKindCrashed   = "crashed"
 	FailureKindEnded     = "ended"
@@ -216,25 +215,29 @@ const (
 	FailureKindBlocked   = "blocked"
 )
 
-// SessionFailure is why a session needs the person, derived from its status
-// and, for auth and stalled, from its transcript. It clears with its
-// condition. Recrashed marks a crashed session whose Restore crashed again
-// within restoreCrashWindow, so the page can stop offering Restore.
+// FailureLogin is an auth failure's login row; "retry" is any a Retry may fix.
+type FailureLogin string
+
+const (
+	FailureLoginLoggedOut      FailureLogin = "logged-out"
+	FailureLoginKeychainLocked FailureLogin = "keychain-locked"
+	FailureLoginRetry          FailureLogin = "retry"
+)
+
+// SessionFailure is why a session needs the person. Recrashed: a Restore crashed.
 type SessionFailure struct {
-	Kind string `json:"kind"`
-	// Why says what a blocked session waits on: permission, dialog, question or
-	// error (a harness.BlockedKind).
-	Why       string `json:"why,omitempty"`
-	Label     string `json:"label"`
-	Text      string `json:"text,omitempty"`
-	Recrashed bool   `json:"recrashed,omitempty"`
+	Kind      string       `json:"kind"`
+	Why       string       `json:"why,omitempty"`
+	Label     string       `json:"label"`
+	Text      string       `json:"text,omitempty"`
+	Recrashed bool         `json:"recrashed,omitempty"`
+	Login     FailureLogin `json:"login,omitempty"`
 }
 
 // Refusals of the web-only subagent watch write (public contract).
 const ReasonSubagentWatchUnknownClient, ReasonUnknownSubagent = "subagent-watch-unknown-client", "unknown-subagent"
 
-// ReasonFocusNotConnected refuses a focus report from a client with no open
-// event stream: the report would never expire.
+// ReasonFocusNotConnected: no open event stream, so the report would not expire.
 const ReasonFocusNotConnected = "not-connected"
 
 // EventSessionFocus asks a TUI to show a session; its Address is the session

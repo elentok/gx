@@ -122,5 +122,6 @@ func (c *FileCache[T]) Read(path string, compute func(string) (T, error)) (T, er
 	return value, nil
 }
 
-// AuthFailures caches whether each transcript ends in an auth error.
-type AuthFailures = FileCache[bool]
+// AuthFailures caches the key of the login error each transcript ends in, ""
+// when it ends in none.
+type AuthFailures = FileCache[string]
