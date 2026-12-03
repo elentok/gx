@@ -3,6 +3,7 @@ package ticketspec
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -59,6 +60,14 @@ func TestCheckParts_ReturnsEveryMiss(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("misses lack %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestCheckParts_ReportsAPartThatCannotBeParsed(t *testing.T) {
+	// The first part's blocker is itself, which the ticket parser rejects.
+	got := checkIn(t, Part{Body: partBody("Change it.", "- `pkg/a.go`"), BlockedBy: []int{1}})
+	if !slices.ContainsFunc(got, func(miss string) bool { return strings.HasPrefix(miss, "part 1: invalid ticket") }) {
+		t.Errorf("no parse miss: %q", got)
 	}
 }
 
