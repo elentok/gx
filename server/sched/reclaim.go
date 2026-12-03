@@ -195,9 +195,20 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		finished = r.host.ReportedFinished(t.TicketPath)
 	}
 	// A held run waits for the login, whatever became of its agent. An agent
-	// report or an open question ends the hold.
+	// report or an open question ends the hold, except on a ticket with a claimed
+	// conflict child: its report is from before the merge, and the held agent is
+	// the merge-conflict one.
 	reported, reportErr := supervise.AgentReported(t.TicketPath)
-	held := t.LoginHold != nil && t.WaitingSince.IsZero() && reportErr == nil && !reported
+	held := t.LoginHold != nil && t.WaitingSince.IsZero() && reportErr == nil
+	if held && reported {
+		dir, err := r.host.ProjectDir(addr.Project)
+		if err != nil {
+			return err
+		}
+		if _, held, err = ralphloop.ClaimedConflictChild(dir, addr.Epic, addr.ID); err != nil {
+			return err
+		}
+	}
 	if !held && t.LoginHold != nil {
 		t.LoginHold = nil
 		t.SlotReleased = t.SlotReleased && !t.WaitingSince.IsZero()
@@ -235,7 +246,7 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 	r.host.Publish(wire.EventReclaimed, t.Address)
 	if held {
 		one.ResumeHold = &supervise.SavedHold{Hold: t.LoginHold, Gone: verdict != nativerunner.VerdictLive}
-		r.host.Continue(runner, t, root, mode, one, wt, false)
+		r.host.Continue(runner, t, root, mode, one, wt, reported)
 		return nil
 	}
 	if verdict == nativerunner.VerdictFinished || r.host.ReportedFinished(t.TicketPath) {

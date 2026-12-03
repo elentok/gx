@@ -155,6 +155,7 @@ func ResumeLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		return false, nil
 	}
 	p.Gone = gone
+	sessionID = cmp.Or(sessionID, saved.Session)
 	turn := loginTurn{
 		err:  claudeauth.AgentError{Name: saved.Error, Code: saved.Code, Status: saved.Status},
 		seen: claudeauth.Snapshot{Releases: saved.Releases, Successes: saved.Successes},
@@ -193,9 +194,12 @@ func runLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 		var hold claudeauth.LoginHold
 		if saved != nil {
 			hold = *saved
+			// Heard again, so what follows a hold (the merge lock's mark) is
+			// back after the restart.
+			report(&hold)
 		} else {
 			hold = claudeauth.LoginHold{
-				Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: d.Now(),
+				Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: d.Now(), Session: sessionID,
 				Tries: retries.tries, Blocks: retries.blocks, Releases: turn.seen.Releases, Successes: turn.seen.Successes,
 			}
 			report(&hold)
@@ -224,6 +228,10 @@ func runLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 		if !sent || p.Gone {
 			if err := continueHeld(d, &p, &sessionID); err != nil {
 				return true, err
+			}
+			if hold.Session != sessionID {
+				hold.Session = sessionID
+				report(&hold)
 			}
 		}
 		status, err := waitHeldTurn(d, p, waitStates)

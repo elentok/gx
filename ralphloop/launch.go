@@ -65,6 +65,9 @@ type iterationParams struct {
 	// onLoginHold: see supervise.LaunchParams.OnLoginHold. Every wait of this
 	// iteration reports its hold here, the conflict resolver's included.
 	onLoginHold func(*claudeauth.LoginHold)
+	// resumeHold: see OneIteration.ResumeHold. Set here when the restart found
+	// the ticket merging, so the held agent is its conflict resolver.
+	resumeHold *supervise.SavedHold
 	// Report writes a line to the loop's output, safe to call concurrently.
 	// Nil (a no-op) when driven through Run, which has no legacy text sink to
 	// source one from — see supervise.LaunchParams.Report for why this

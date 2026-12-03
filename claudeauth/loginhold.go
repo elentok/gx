@@ -12,6 +12,9 @@ type LoginHold struct {
 	// Working is set while the agent runs the turn of a "continue": the hold is
 	// not over, but the agent is not waiting.
 	Working bool `json:"working,omitempty"`
+	// Session is the held agent's conversation, the way to resume one that did
+	// not outlive a gx restart.
+	Session string `json:"session,omitempty"`
 
 	// The rest is what a hold needs to go on after a gx restart: the delayed
 	// tries spent, the blocking states they have seen, and the login's counters

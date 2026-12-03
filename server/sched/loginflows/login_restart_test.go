@@ -39,6 +39,18 @@ var goneVerdicts = map[string]nativerunner.Verdict{
 	"headless": nativerunner.VerdictFinished,
 }
 
+// checkStillLoggedOut has the login tested and found logged out.
+func (g resumeRig) checkStillLoggedOut(t *testing.T) {
+	t.Helper()
+	g.fake.Update(func(s *claudefake.State) { s.API = claudefake.APILoggedOut })
+	// A check can join a test request begun before the change.
+	servertest.WaitState(t, rigs.DetectWait, "a logged-out login", func() (bool, string) {
+		_, err := g.f.H.Server.ClaudeLogin().CheckAgain(g.ctx)
+		state := g.f.H.Server.ClaudeLogin().Status().State
+		return err == nil && state == claudelogin.StateLoggedOut, fmt.Sprintf("%s, %v", state, err)
+	})
+}
+
 func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
@@ -91,17 +103,7 @@ func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 					h := run.LoginHold
 					return h != nil && !h.Working && h.Tries == 1 && run.SlotReleased, sends()
 				})
-				checkStillLoggedOut := func() {
-					t.Helper()
-					g.fake.Update(func(s *claudefake.State) { s.API = claudefake.APILoggedOut })
-					// A check can join a test request begun before the change.
-					servertest.WaitState(t, rigs.DetectWait, "a logged-out login", func() (bool, string) {
-						_, err := g.f.H.Server.ClaudeLogin().CheckAgain(g.ctx)
-						state := g.f.H.Server.ClaudeLogin().Status().State
-						return err == nil && state == claudelogin.StateLoggedOut, fmt.Sprintf("%s, %v", state, err)
-					})
-				}
-				checkStillLoggedOut()
+				g.checkStillLoggedOut(t)
 
 				g.f.H.RestartAfter(t, func() {
 					// The old hold must end first, else it sees the dropped session.
@@ -116,7 +118,7 @@ func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {
 				})
 				rigs.WaitLoginKnown(t, g.f.H)
 				g.evs = g.f.Subscribe(g.ctx, t)
-				checkStillLoggedOut()
+				g.checkStillLoggedOut(t)
 
 				// The server reclaims after it starts to answer.
 				servertest.WaitState(t, rigs.DetectWait, "the reclaimed run with one try and a released slot", func() (bool, string) {

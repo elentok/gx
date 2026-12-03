@@ -131,6 +131,7 @@ type mergeQueueParams struct {
 	Sink       runlog.EventSink
 
 	onLoginHold func(*claudeauth.LoginHold)
+	resumeHold  *supervise.SavedHold
 }
 
 // iterationParamsFor rebuilds the iterationParams mergeCherryPick/
@@ -155,6 +156,7 @@ func (lp mergeQueueParams) iterationParamsFor(job mergeJob) iterationParams {
 		Gate:                lp.Gate,
 		Sink:                lp.Sink,
 		onLoginHold:         lp.onLoginHold,
+		resumeHold:          lp.resumeHold,
 	}
 }
 

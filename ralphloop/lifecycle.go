@@ -260,6 +260,7 @@ func FinishIteration(d deps.Deps, o OneIteration, w IterationWorktree, pane stri
 		contextCap:          o.ContextCap,
 		launchedAt:          o.LaunchedAt,
 		onLoginHold:         o.OnLoginHold,
+		resumeHold:          o.ResumeHold,
 	}
 	sessionID := supervise.RecordLiveSession(d, w.Label, o.Ticket.Path)
 	report, err := finishIteration(d, p, w.Path, pane, w.base, w.Branch, sessionID)
@@ -698,7 +699,7 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 		WorkspaceID:         p.WorkspaceID, RepoDir: p.RepoDir, WorktreeDir: p.WorktreeDir,
 		FeatureWorktree: p.FeatureWorktree, FeatureBranch: p.FeatureBranch, Agent: p.Agent,
 		Model: p.Model, Effort: p.Effort, Skill: p.Skill, ScratchDir: p.ScratchDir,
-		SmartZone: p.SmartZone, Gate: p.Gate, Sink: p.Sink, onLoginHold: p.onLoginHold,
+		SmartZone: p.SmartZone, Gate: p.Gate, Sink: p.Sink, onLoginHold: p.onLoginHold, resumeHold: p.resumeHold,
 	}
 	r := mergeOne(d, lp, built.job)
 	// A held merge lock is routine (another merging, a person's conflict

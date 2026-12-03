@@ -10,6 +10,7 @@ import (
 	"github.com/elentok/gx/ralphloop/supervise/startprompt"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"log/slog"
+	"slices"
 	"strings"
 
 	"github.com/elentok/gx/agentrunner"
@@ -61,13 +62,19 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 			return merge.MergeResult{}, "", fmt.Errorf("looking for a live conflict-resolution agent %s: %w", label, err)
 		}
 		resolutionSessionID := ""
-		if found {
-			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live, child.Path)
+		// A resolver in a Login hold is waited for even when it did not outlive
+		// the restart: the hold resumes it on the pick it left.
+		held := p.resumeHold != nil && p.resumeHold.Hold != nil && inProgress
+		if found || held {
+			if !found {
+				live = agentrunner.Session{Label: label}
+			}
+			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live, !found, child.Path)
 			if err != nil {
 				return merge.MergeResult{}, "", err
 			}
 		}
-		if found || !inProgress {
+		if found || held || !inProgress {
 			res, err := acceptResolvedPick(d, p, lp, child, resolutionSessionID)
 			return res, resolutionSessionID, err
 		}
@@ -415,9 +422,37 @@ func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) e
 
 // reattachLiveConflictResolver waits out a conflict-resolution agent that
 // survived a restart, instead of aborting the cherry-pick sequencer state it
-// still owns, then ends its session. Accepting its work is the caller's job.
-func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session, childPath string) (sessionID string, resultErr error) {
+// still owns, then ends its session. A resolver in a saved Login hold goes on
+// with it first, gone (not found) or not. Accepting its work is the caller's job.
+func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session, gone bool, childPath string) (sessionID string, resultErr error) {
 	label := live.Label
+
+	launchParams := p.launchAndPromptParams(label, live.ID, "", p.FeatureWorktree)
+	launchParams.ReportPath = childPath
+	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
+	launchParams.Resume = resumeConflictResolver(d, p, &live)
+
+	if h := p.resumeHold; h != nil && h.Hold != nil {
+		saved := *h.Hold
+		h.Hold = nil
+		before, err := d.Runner.Status(live)
+		gone = gone || errors.Is(err, agentrunner.ErrSessionDied)
+		launchParams.Session = live
+		waitStates := append(slices.Clone(supervise.RunnerFinishStates), agentrunner.StateBlocked)
+		held, err := supervise.ResumeLoginHold(d, launchParams, before.SessionID, waitStates, saved, gone)
+		if err != nil {
+			return "", fmt.Errorf("holding reattached conflict-resolution agent %s: %w", label, err)
+		}
+		// It reported before it died: there is nothing left to wait for.
+		if !held && gone {
+			if err := d.Runner.Stop(live); err != nil {
+				return "", fmt.Errorf("closing dead conflict-resolution session: %w", err)
+			}
+			return "", nil
+		}
+		// A resumed agent is a new session.
+		launchParams.Session, launchParams.Pane = live, live.ID
+	}
 
 	agent, err := d.Runner.Status(live)
 	if err != nil {
@@ -425,10 +460,6 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 	}
 	sessionID = agent.SessionID
 
-	launchParams := p.launchAndPromptParams(label, live.ID, "", p.FeatureWorktree)
-	launchParams.ReportPath = childPath
-	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
-	launchParams.Resume = resumeConflictResolver(d, p, &live)
 	if !supervise.AlreadyFinished(string(agent.State)) {
 		if err := supervise.WaitForFinish(d, launchParams, sessionID); err != nil {
 			return "", fmt.Errorf("waiting for reattached conflict-resolution agent %s to finish: %w", label, err)
