@@ -2,8 +2,10 @@ package loginflows_test
 
 import (
 	"fmt"
+	"runtime"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -49,6 +51,65 @@ func (g resumeRig) checkStillLoggedOut(t *testing.T) {
 		state := g.f.H.Server.ClaudeLogin().Status().State
 		return err == nil && state == claudelogin.StateLoggedOut, fmt.Sprintf("%s, %v", state, err)
 	})
+}
+
+// cutOffWait holds the first server's wait for good once cut, so only the
+// restarted server acts on what happens in between. A server stop ends held
+// waits only.
+type cutOffWait struct {
+	reattachFake
+	cut *atomic.Bool
+	end <-chan struct{}
+}
+
+func (r cutOffWait) Wait(s agentrunner.Session, states []agentrunner.State, timeout time.Duration) (agentrunner.Status, error) {
+	st, err := r.reattachFake.Wait(s, states, timeout)
+	if r.cut.Load() {
+		<-r.end
+		runtime.Goexit()
+	}
+	return st, err
+}
+
+func TestClaudeLoginRestartAfterAQueueTurnEndedOnTheLoginError(t *testing.T) {
+	t.Parallel()
+	var cfg *server.Config
+	var cut atomic.Bool
+	end := make(chan struct{})
+	var restarted reattachFake
+	g := startResumeRig(t, "headless", func(r rigs.NamedFake) agentrunner.Runner {
+		restarted = reattachFake{r, goneVerdicts["headless"]}
+		return cutOffWait{restarted, &cut, end}
+	}, func(c *server.Config) { cfg = c })
+	t.Cleanup(func() { close(end) })
+
+	g.f.H.RestartAfter(t, func() {
+		cut.Store(true)
+		servertest.CommitWork(t, g.turn(queueLabel), "01")
+		g.r.SetTurnError(queueLabel, claudeauth.AgentError{Key: "e1", Name: "authentication_error", Status: 401})
+		g.r.StopAll()
+		servertest.WithRunner(restarted)(cfg)
+	})
+	rigs.WaitLoginKnown(t, g.f.H)
+	g.evs = g.f.Subscribe(g.ctx, t)
+
+	ticket := g.f.TicketFile(t, "01")
+	servertest.WaitState(t, rigs.DetectWait, "a hold, a pause or a merge", func() (bool, string) {
+		run, _ := g.f.H.Server.Registry().Tracked(heldAddress)
+		body := servertest.ReadFile(t, ticket)
+		return run.LoginHold != nil || !strings.Contains(body, "status: claimed"), body
+	})
+	assertHeld(t, g.f.H, heldAddress, ticket, "authentication_error")
+	assertUnmerged(t, g.f)
+
+	failThenKeepHeld(g.ctx, t, g.f.H, g.fake, claudefake.APILoggedOut, claudelogin.StateLoggedOut)
+	succeedTest(g.ctx, t, g.f.H, g.fake)
+	servertest.WaitState(t, rigs.DetectWait, "the resumed agent's continue", func() (bool, string) {
+		got := strings.Join(g.r.ResumeIDs(queueLabel), ",") + " | " + strings.Join(g.r.Prompts(queueLabel), ",")
+		return got == ",session-1 | continue", got
+	})
+	rigs.ReportFinished(t, g.f, "01")
+	g.completes(t, queueLabel)
 }
 
 func TestClaudeLoginRestartWhileLoggedOutKeepsTheHold(t *testing.T) {

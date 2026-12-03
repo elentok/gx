@@ -109,6 +109,9 @@ type OneIteration struct {
 	// ResumeHold is the Login hold a gx restart left: the first wait goes
 	// straight into it.
 	ResumeHold *supervise.SavedHold
+	// TurnEndedWhileDown marks a gone agent whose turn ended while gx was down,
+	// with no saved hold: the first wait asks for its login error.
+	TurnEndedWhileDown bool
 	// ResumePrompt replaces the skill prompt of a launch that resumes; a cold
 	// start keeps the skill prompt.
 	ResumePrompt string
@@ -378,6 +381,14 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		// A gone agent gave no Status above.
 		lastSessionID = cmp.Or(lastSessionID, s.SessionID)
 		if _, err := supervise.ResumeLoginHold(d, &p, &lastSessionID, saved, h.Gone); err != nil {
+			return err
+		}
+	}
+	if o.TurnEndedWhileDown {
+		p.Gone = true
+		lastSessionID = cmp.Or(lastSessionID, s.SessionID)
+		// Not held: the agent is gone, so there is nothing to wait for.
+		if held, err := supervise.HoldClaudeLogin(d, &p, &lastSessionID, nil); err != nil || !held {
 			return err
 		}
 	}

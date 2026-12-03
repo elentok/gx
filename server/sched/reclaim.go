@@ -249,11 +249,14 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		r.host.Continue(runner, t, root, mode, one, wt, reported)
 		return nil
 	}
-	if verdict == nativerunner.VerdictFinished || r.host.ReportedFinished(t.TicketPath) {
+	if r.host.ReportedFinished(t.TicketPath) {
 		r.host.Continue(runner, t, root, mode, one, wt, true)
 		return nil
 	}
-	if !t.WaitingSince.IsZero() {
+	// A finished agent's turn may have ended on a login error gx never heard, so
+	// the wait asks before any finish check.
+	one.TurnEndedWhileDown = verdict == nativerunner.VerdictFinished
+	if !one.TurnEndedWhileDown && !t.WaitingSince.IsZero() {
 		// Idle on purpose, waiting for an answer: finishing it now would merge
 		// or pause it for going quiet. The budget hard limit still reaches it
 		// through the registry.
