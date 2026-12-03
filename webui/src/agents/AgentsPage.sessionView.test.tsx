@@ -1,8 +1,28 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { expect, test, vi } from "vitest"
-import type { SessionRoundCard } from "../generated/server"
+import {
+  LoginHoldError,
+  LoginHoldKeychainLocked,
+  LoginHoldLoggedOut,
+  type LoginHold,
+} from "../generated/claudelogin"
+import {
+  VerdictClaudeKeychainLocked,
+  VerdictClaudeLoggedOut,
+  VerdictClaudeLoginError,
+  type SessionRoundCard,
+} from "../generated/server"
 import { roundCards } from "../design/roundFixture"
-import { chat, chatOf, render, session, installAgentsPageHooks } from "./agentsTestKit"
+import {
+  chat,
+  chatOf,
+  render,
+  session,
+  installAgentsPageHooks,
+  sendButton,
+  type,
+} from "./agentsTestKit"
+import { actionableCount } from "./rules"
 
 installAgentsPageHooks()
 
@@ -27,6 +47,60 @@ test("the header names the session, status, dir and ticket, with no model", asyn
   )
   const header2 = within((await screen.findByRole("heading", { name: /two/ })).closest("header")!)
   expect(header2.queryByText("Codex CLI default")).toBeNull()
+})
+
+const buttonNames = () =>
+  screen.getAllByRole("button").map((b) => b.getAttribute("aria-label") ?? b.textContent)
+
+test.each<[LoginHold, string, string]>([
+  [LoginHoldLoggedOut, "Logged out", VerdictClaudeLoggedOut],
+  [LoginHoldKeychainLocked, "Keychain locked", VerdictClaudeKeychainLocked],
+  [LoginHoldError, "Claude login error", VerdictClaudeLoginError],
+])(
+  "a Queue agent held by %s shows the wait and takes no message",
+  async (login_hold, label, line) => {
+    const free = session("s-1", "p", { queue: true, name: "one" })
+    const held = { ...free, login_hold }
+    const { setSessions } = render([held], "/agents/s-1", true, chatOf(chat()))
+    const header = within((await screen.findByRole("heading", { name: /one/ })).closest("header")!)
+
+    expect(header.getByText(label)).toBeTruthy()
+    expect(header.getByRole("img", { name: label }).textContent).toBe("⏸")
+    expect(await screen.findByText(line, { selector: ":not(header *)" })).toBeTruthy()
+    expect(screen.queryByText("Composer off")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Turn on composer" })).toBeNull()
+    await type("hi")
+    expect(sendButton().disabled).toBe(true)
+    expect(header.getByRole("button", { name: "More actions" })).toBeTruthy()
+    expect(actionableCount([held])).toBe(0)
+    expect(screen.queryByRole("img", { name: "Actionable" })).toBeNull()
+
+    setSessions([free])
+    expect(await screen.findByText("Composer off")).toBeTruthy()
+    expect(header.getByText("Idle")).toBeTruthy()
+    expect(screen.queryByText(line)).toBeNull()
+  },
+)
+
+test("a hold keeps a turned-on composer off with no new button, until it ends", async () => {
+  const free = session("s-1", "p", { queue: true })
+  const { setSessions } = render([free], "/agents/s-1", true, chatOf(chat()))
+  fireEvent.click(await screen.findByRole("button", { name: "Turn on composer" }))
+  fireEvent.click(
+    within(await screen.findByRole("dialog")).getByRole("button", { name: "Turn on composer" }),
+  )
+  await type("hi")
+  await waitFor(() => expect(sendButton().disabled).toBe(false))
+  const before = buttonNames()
+
+  setSessions([{ ...free, login_hold: LoginHoldLoggedOut }])
+  expect(await screen.findByText(VerdictClaudeLoggedOut)).toBeTruthy()
+  expect(sendButton().disabled).toBe(true)
+  expect(buttonNames()).toEqual(before)
+
+  setSessions([free])
+  await waitFor(() => expect(sendButton().disabled).toBe(false))
+  expect(screen.queryByText(VerdictClaudeLoggedOut)).toBeNull()
 })
 
 test("the header subtitle says Chat before the project", async () => {

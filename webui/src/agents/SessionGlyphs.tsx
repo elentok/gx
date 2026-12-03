@@ -1,12 +1,13 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { SessionExitCrashed, SessionWorking, type SessionInfo } from "../generated/server"
+import { SessionExitCrashed, type SessionInfo } from "../generated/server"
 import { isTriage } from "../design/view"
-import { hasAttentionMarks, isActionable, statusMark } from "./rules"
+import { hasAttentionMarks, isActionable, isWorking, stateLabel, statusMark } from "./rules"
 
 /** The status glyph; Working is a spinner, as in the mock. */
 export function StatusMark({ session: s }: { session: SessionInfo }) {
   const { glyph, tone, faded } = statusMark(s)
-  const label = s.exit === SessionExitCrashed ? "crashed" : s.status.state
+  const state = s.exit === SessionExitCrashed ? "crashed" : s.status.state
+  const label = s.login_hold ? stateLabel(s) : state
   return (
     <Text
       as="span"
@@ -19,7 +20,7 @@ export function StatusMark({ session: s }: { session: SessionInfo }) {
       justifyContent="center"
       flex="none"
     >
-      {s.status.state === SessionWorking ? <Spinner size="xs" borderWidth="2px" /> : glyph}
+      {isWorking(s) ? <Spinner size="xs" borderWidth="2px" /> : glyph}
     </Text>
   )
 }

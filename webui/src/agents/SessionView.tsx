@@ -19,7 +19,7 @@ import { Modal } from "../ui/modal/Modal"
 import { PageHeader } from "../page/PageHeader"
 import { AgentChat } from "./AgentChat"
 import { AgentComposer } from "./AgentComposer"
-import { stateLabel, statusMark } from "./rules"
+import { loginHoldLine, stateLabel, statusMark } from "./rules"
 import { StatusMark } from "./SessionGlyphs"
 import { SessionActions } from "./SessionActions"
 
@@ -117,6 +117,7 @@ function sendReason(s: SessionInfo, connected: boolean): string | undefined {
 /** The composer's reason line: Send is already replaced or explained elsewhere while working or blocked. */
 function composerReason(s: SessionInfo, connected: boolean): string | undefined {
   const state = s.status.state
+  if (connected && s.login_hold) return loginHoldLine(s)
   if (connected && (state === "working" || state === "blocked")) return undefined
   return sendReason(s, connected)
 }
@@ -273,7 +274,7 @@ export function SessionView({
       <Box display={typingInSheet ? "none" : "contents"}>
         <AgentComposer
           session={session}
-          connected={connected && chatty && !locked}
+          connected={connected && chatty && !locked && !session.login_hold}
           lastMessage={chat?.messages.at(-1)?.id}
           onStale={refetch}
           onSent={(sent, images) => {
@@ -295,7 +296,8 @@ export function SessionView({
             ])
           }}
           reason={composerReason(session, connected)}
-          onUnlock={locked ? () => setConfirming(true) : undefined}
+          // A held agent gets the plain box, off: turning it on would still send nothing.
+          onUnlock={locked && !session.login_hold ? () => setConfirming(true) : undefined}
         />
       </Box>
     </Box>

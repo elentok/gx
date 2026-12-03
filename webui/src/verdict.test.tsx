@@ -3,6 +3,9 @@ import { createElement } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { PendingRow } from "./generated/server"
 import {
+  VerdictClaudeKeychainLocked,
+  VerdictClaudeLoggedOut,
+  VerdictClaudeLoginError,
   VerdictConcurrencyCap,
   VerdictUsagePrefixClaude,
   VerdictUsagePrefixCodex,
@@ -56,6 +59,15 @@ describe("VerdictLine usage override", () => {
     renderThemed(createElement(VerdictLine, { text: "rate-limited: resets 2026-11-02T00:00:00Z" }))
     expect(screen.queryByRole("button", { name: "Override" })).toBeNull()
   })
+
+  it.each([VerdictClaudeLoggedOut, VerdictClaudeKeychainLocked, VerdictClaudeLoginError])(
+    "shows %s with no button",
+    (text) => {
+      renderThemed(createElement(VerdictLine, { text }))
+      expect(screen.getByText(text)).toBeTruthy()
+      expect(screen.queryByRole("button", { name: "Override" })).toBeNull()
+    },
+  )
 
   it("shows the button on a Codex reason", () => {
     renderThemed(createElement(VerdictLine, { text: gatedCodex }))

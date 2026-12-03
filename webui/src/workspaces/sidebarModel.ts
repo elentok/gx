@@ -7,7 +7,6 @@ import {
   SectionNeedsYou,
   SectionOnHold,
   SessionExited,
-  SessionWorking,
   SortActivity,
   SortName,
   SortNeedsYou,
@@ -21,7 +20,7 @@ import {
   type SessionPlacement,
   type Sort,
 } from "../generated/server"
-import { isActionable, isUnread, stateLabel } from "../agents/rules"
+import { isActionable, isUnread, isWorking, stateLabel } from "../agents/rules"
 import { RING_KIND, isLive, ringArc, ringProgress } from "../epics/ring"
 import {
   FollowUpStateAsking,
@@ -266,7 +265,7 @@ export function cardStatus(r: EpicListRow): SidebarStatus {
 
 export function sessionStatus(s: SessionInfo): SidebarStatus {
   if (isActionable(s)) return { words: NEEDS_YOU, tone: "waiting" }
-  if (s.status.state === SessionWorking) return { words: WORKING, tone: "running" }
+  if (isWorking(s)) return { words: WORKING, tone: "running" }
   return { words: stateLabel(s), tone: "muted" }
 }
 
