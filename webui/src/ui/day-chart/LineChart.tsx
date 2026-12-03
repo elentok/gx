@@ -1,6 +1,7 @@
 import { Box } from "@chakra-ui/react"
 import { DayLabels, WeekBand } from "./axis"
 import { chartColorVar, type ChartColor } from "./colors"
+import type { DayAxis } from "./dayAxis"
 import { Baseline, CHART_HEIGHT, NoDataMark, slotCenter, Slots } from "./slots"
 
 const RADIUS = 2.5
@@ -8,15 +9,14 @@ const RADIUS = 2.5
 const BASE_Y = CHART_HEIGHT - RADIUS
 
 interface LineChartProps {
-  days: string[]
+  axis: DayAxis
   color: ChartColor
   // One value per day; null means no data for that day and leaves a gap in the line.
   values: (number | null)[]
-  range?: number
-  comingDays?: string[]
 }
 
-export function LineChart({ days, color, values, range, comingDays = [] }: LineChartProps) {
+export function LineChart({ axis, color, values }: LineChartProps) {
+  const { days, comingDays, gap } = axis
   const places = days.length + comingDays.length
   const max = Math.max(1, ...values.map((v) => v ?? 0))
   const y = (v: number) => BASE_Y - (v / max) * (BASE_Y - RADIUS)
@@ -25,9 +25,9 @@ export function LineChart({ days, color, values, range, comingDays = [] }: LineC
   return (
     <Box w="full" minW="0">
       <Box role="img" aria-label="Trend line" position="relative" h={`${CHART_HEIGHT}px`}>
-        <WeekBand places={places} range={range} />
+        <WeekBand axis={axis} />
         <Baseline y={BASE_Y} />
-        <Slots places={places} range={range}>
+        <Slots places={places} gap={gap}>
           {(i) => (values[i] === null ? <NoDataMark day={i} baseY={BASE_Y} /> : null)}
         </Slots>
         {/* Percent coordinates, one segment per pair: a polyline takes no percentages. */}
@@ -67,7 +67,7 @@ export function LineChart({ days, color, values, range, comingDays = [] }: LineC
           )}
         </svg>
       </Box>
-      <DayLabels days={days} comingDays={comingDays} range={range} />
+      <DayLabels axis={axis} />
     </Box>
   )
 }

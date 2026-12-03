@@ -8,8 +8,9 @@ import { DetailPage } from "../page/DetailPage"
 import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { Button } from "../ui/button/Button"
-import type { StatsAmount } from "../generated/server"
+import { StatsRangeTwoWeeks, type StatsAmount } from "../generated/server"
 import type { ChartColor, DaySeries } from "../ui/day-chart/DayChart"
+import type { DayAxis } from "../ui/day-chart/dayAxis"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { PinButton } from "../ui/stat-card/PinButton"
 import { StatCard, type ChartCard } from "../ui/stat-card/StatCard"
@@ -17,9 +18,10 @@ import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/
 import type { Tone } from "../ui/tone"
 import { amounts, costCardProps, formatDuration } from "./costCards"
 import { DesignStats } from "./DesignStats"
-import { LimitBurnCards } from "./LimitBurnCards"
+import { limitBurnCards } from "./LimitBurnCards"
 import { Section } from "./Section"
 import {
+  axisOf,
   parseRange,
   rangeOptionLabel,
   rangeSubtitle,
@@ -35,38 +37,31 @@ const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 const perDay = (values: number[]) =>
   shortCount(values.length === 0 ? 0 : sum(values) / values.length)
 const total = (values: number[]) => shortCount(sum(values))
-// The day axis every stat card draws.
-const axisOf = ({ days, range, coming_days }: Stats) => ({
-  days,
-  range,
-  comingDays: coming_days,
-})
-
-function throughputCards(stats: Stats): ChartCard[] {
+function throughputCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { throughput: t } = stats
   return [
     {
       id: "tickets-merged",
       title: "Tickets merged",
-      ...axisOf(stats),
+      axis,
       series: [{ key: "tickets", label: "Tickets", color: "blue", values: t.tickets_merged }],
     },
     {
       id: "epics-merged",
       title: "Epics merged",
-      ...axisOf(stats),
+      axis,
       series: [{ key: "epics", label: "Epics", color: "blue", values: t.epics_merged }],
     },
     {
       id: "designs-completed",
       title: "Designs completed",
-      ...axisOf(stats),
+      axis,
       series: [{ key: "designs", label: "Designs", color: "blue", values: t.designs_completed }],
     },
     {
       id: "lines-of-code",
       title: "Lines of code",
-      ...axisOf(stats),
+      axis,
       chart: "diverging",
       headline: `+${total(t.lines_added)} −${total(t.lines_removed)}`,
       small: "",
@@ -78,7 +73,7 @@ function throughputCards(stats: Stats): ChartCard[] {
     {
       id: "follow-ups",
       title: "Follow-ups",
-      ...axisOf(stats),
+      axis,
       chart: "side-by-side",
       headline: `${total(t.follow_ups_created)} created · ${total(t.follow_ups_finished)} finished`,
       small: `${perDay(t.follow_ups_created)}/day created · ${perDay(t.follow_ups_finished)}/day finished`,
@@ -90,7 +85,7 @@ function throughputCards(stats: Stats): ChartCard[] {
     {
       id: "forked-tickets",
       title: "Forked tickets",
-      ...axisOf(stats),
+      axis,
       chart: "stacked",
       series: [
         { key: "code-review", label: "Code review", color: "pink", values: t.forks_code_review },
@@ -101,7 +96,7 @@ function throughputCards(stats: Stats): ChartCard[] {
     {
       id: "waiting-for-design",
       title: "Waiting for design",
-      ...axisOf(stats),
+      axis,
       chart: "line",
       headline: shortCount(t.waiting_for_design.at(-1) ?? 0),
       small: "maps open now",
@@ -110,7 +105,7 @@ function throughputCards(stats: Stats): ChartCard[] {
   ]
 }
 
-function mentalHealthCards(stats: Stats): ChartCard[] {
+function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { mental_health: m } = stats
   const unlocks = sum(m.break_unlocks) + sum(m.bedtime_unlocks)
   const perDayUnlocks = m.break_unlocks.map((v, i) => v + (m.bedtime_unlocks[i] ?? 0))
@@ -118,7 +113,7 @@ function mentalHealthCards(stats: Stats): ChartCard[] {
     {
       id: "breaks-and-unlocks",
       title: "Breaks and unlocks",
-      ...axisOf(stats),
+      axis,
       chart: "side-by-side",
       headline: `${total(m.break_starts)} Breaks · ${shortCount(unlocks)} unlocks`,
       small: `${perDay(m.break_starts)}/day Breaks · ${perDay(perDayUnlocks)}/day unlocks · ${total(m.break_unlocks)} Break, ${total(m.bedtime_unlocks)} Bedtime · ignores the project filter`,
@@ -136,13 +131,14 @@ function mentalHealthCards(stats: Stats): ChartCard[] {
   ]
 }
 
-function costCards(stats: Stats, project: string): ChartCard[] {
+function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
   return [
-    ...LimitBurnCards({ ...axisOf(stats), burns: stats.limit_burn, project }),
+    ...limitBurnCards({ axis, burns: stats.limit_burn, project }),
     {
       id: "tokens",
       ...costCardProps(
         stats,
+        axis,
         "Tokens",
         (g) => g.tokens,
         (h) => h.tokens,
@@ -154,6 +150,7 @@ function costCards(stats: Stats, project: string): ChartCard[] {
       id: "spend-est",
       ...costCardProps(
         stats,
+        axis,
         "Spend (est.)",
         (g) => g.spend,
         (h) => h.dollars,
@@ -164,12 +161,12 @@ function costCards(stats: Stats, project: string): ChartCard[] {
   ]
 }
 
-function grillingCards(stats: Stats): ChartCard[] {
+function grillingCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { grilling: g } = stats
   const card = (id: string, title: string, label: string, data: StatsAmount[]): ChartCard => ({
     id,
     title,
-    ...axisOf(stats),
+    axis,
     series: [{ key: "count", label, color: "blue", values: amounts(data) }],
   })
   return [
@@ -201,7 +198,7 @@ const countSeries = (key: string, days: { [key: string]: number }[]) => days.map
 const keysOf = (days: { [key: string]: number }[]) =>
   [...new Set(days.flatMap((d) => Object.keys(d)))].sort()
 
-function frictionCards(stats: Stats): ChartCard[] {
+function frictionCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { friction: f } = stats
 
   // The server names the top reasons (plus "other" when more exist); the rest are summed into "other" and listed in the tooltip.
@@ -242,7 +239,7 @@ function frictionCards(stats: Stats): ChartCard[] {
     {
       id: "pauses",
       title: "Pauses",
-      ...axisOf(stats),
+      axis,
       chart: "stacked",
       series: pauseSeries,
       folded,
@@ -250,14 +247,14 @@ function frictionCards(stats: Stats): ChartCard[] {
     {
       id: "run-events",
       title: "Run events",
-      ...axisOf(stats),
+      axis,
       chart: "stacked",
       series: eventSeries,
     },
     {
       id: "pause-endings",
       title: "Pause endings",
-      ...axisOf(stats),
+      axis,
       chart: "stacked",
       series: endingSeries,
       headline: f.web_share === undefined ? "—" : `${Math.round(f.web_share * 100)}% web`,
@@ -274,13 +271,13 @@ const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 const UNDER_TARGET: ChartColor = "green"
 const OVER_TARGET: ChartColor = "red"
 
-function launchCards(stats: Stats): ChartCard[] {
+function launchCards(stats: Stats, axis: DayAxis): ChartCard[] {
   const { launch: l } = stats
   return [
     {
       id: "launch-time",
       title: "Launch time",
-      ...axisOf(stats),
+      axis,
       headline: l.median_ms === undefined ? "—" : seconds(l.median_ms),
       small:
         l.share_under_target === undefined
@@ -356,12 +353,13 @@ function ChartSections({
     toFocus.current = null
   })
 
-  const throughput = throughputCards(stats)
-  const cost = costCards(stats, project)
-  const grilling = grillingCards(stats)
-  const friction = frictionCards(stats)
-  const launch = launchCards(stats)
-  const mentalHealth = mentalHealthCards(stats)
+  const axis = axisOf(stats)
+  const throughput = throughputCards(stats, axis)
+  const cost = costCards(stats, axis, project)
+  const grilling = grillingCards(stats, axis)
+  const friction = frictionCards(stats, axis)
+  const launch = launchCards(stats, axis)
+  const mentalHealth = mentalHealthCards(stats, axis)
   const byId = new Map(
     [throughput, cost, grilling, friction, launch, mentalHealth].flat().map((c) => [c.id, c]),
   )
@@ -375,7 +373,7 @@ function ChartSections({
         // Pins are stored under the card id, so the mock's names are derived: it spells the
         // 5-hour cards out and draws "Tickets merged" as its own part on the longer ranges.
         data-mock-part={
-          card.id === "tickets-merged" && stats.range !== 14
+          card.id === "tickets-merged" && stats.range !== StatsRangeTwoWeeks
             ? `${card.id}-${stats.range}d`
             : card.id.replace("-5h-", "-5-hour-")
         }

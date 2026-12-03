@@ -5,6 +5,7 @@ import {
   type StatsLimitBurns,
 } from "../generated/server"
 import { forecastLine } from "../usage/format"
+import type { DayAxis } from "../ui/day-chart/dayAxis"
 import { dayLabel } from "../ui/day-chart/dayLabel"
 import type { ChartCard } from "../ui/stat-card/StatCard"
 
@@ -15,19 +16,15 @@ function limitBurnCard({
   title,
   color,
   burn,
-  days,
-  range,
-  comingDays,
+  axis,
   weekly,
   project,
 }: {
   id: string
-  range?: number
-  comingDays?: string[]
   title: string
   color: "blue" | "purple"
   burn: StatsLimitBurn
-  days: string[]
+  axis: DayAxis
   weekly: boolean
   project: string
 }): ChartCard {
@@ -40,9 +37,7 @@ function limitBurnCard({
   return {
     id,
     title,
-    days,
-    range,
-    comingDays,
+    axis,
     partial,
     headline: (
       <>
@@ -105,16 +100,12 @@ function limitBurnCard({
   }
 }
 
-export function LimitBurnCards({
-  days,
-  range,
-  comingDays,
+export function limitBurnCards({
+  axis,
   burns,
   project,
 }: {
-  days: string[]
-  range?: number
-  comingDays?: string[]
+  axis: DayAxis
   burns: StatsLimitBurns
   project: string
 }): ChartCard[] {
@@ -124,7 +115,7 @@ export function LimitBurnCards({
     color: "blue" | "purple",
     burn: StatsLimitBurn,
     weekly: boolean,
-  ) => limitBurnCard({ id, title, color, burn, days, range, comingDays, weekly, project })
+  ) => limitBurnCard({ id, title, color, burn, axis, weekly, project })
   return [
     card("claude-weekly-burn", "Claude weekly burn", "blue", burns.claude_weekly, true),
     card("codex-weekly-burn", "Codex weekly burn", "purple", burns.codex_weekly, true),

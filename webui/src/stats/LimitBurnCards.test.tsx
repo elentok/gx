@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, expect, test } from "vitest"
 import type { LimitBurnDay, StatsLimitBurn, StatsLimitBurns } from "../generated/server"
+import { dayAxis } from "../ui/day-chart/dayAxis"
 import { renderThemed } from "../ui/render"
 import { StatCard } from "../ui/stat-card/StatCard"
-import { LimitBurnCards } from "./LimitBurnCards"
+import { limitBurnCards } from "./LimitBurnCards"
 
 afterEach(cleanup)
 
@@ -48,14 +49,18 @@ const card = (title: string) => screen.getByText(title).closest("[data-tone]")!
 const render = (b: StatsLimitBurns, project = "") =>
   renderThemed(
     <div>
-      {LimitBurnCards({ days: dates, burns: b, project }).map((c) => (
+      {limitBurnCards({ axis: dayAxis(undefined, dates), burns: b, project }).map((c) => (
         <StatCard key={c.id} {...c} />
       ))}
     </div>,
   )
 
 test("describes the four cards with fixed ids, in page order", () => {
-  const cards = LimitBurnCards({ days: dates, burns: burns(), project: "" })
+  const cards = limitBurnCards({
+    axis: dayAxis(undefined, dates),
+    burns: burns(),
+    project: "",
+  })
   expect(cards.map((c) => [c.id, c.title])).toEqual([
     ["claude-weekly-burn", "Claude weekly burn"],
     ["codex-weekly-burn", "Codex weekly burn"],

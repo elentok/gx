@@ -5,26 +5,25 @@ import { chartColorVar } from "./colors"
 export const CHART_HEIGHT = 110
 
 // One equal place per day. The drawing and the hit buttons share this, so hover lands on the drawn day.
-export const slotRow = (places: number, range?: number): CSSProperties => ({
+export const slotRow = (places: number, gap: string): CSSProperties => ({
   display: "grid",
   gridTemplateColumns: `repeat(${places}, minmax(0, 1fr))`,
-  // Range 14 has no gap, so that a week background can be one block.
-  columnGap: range === 30 ? "1px" : "0px",
+  columnGap: gap,
 })
 
 export const slotCenter = (i: number, places: number) => `${((i + 0.5) / places) * 100}%`
 
 export function Slots({
   places,
-  range,
+  gap,
   children,
 }: {
   places: number
-  range?: number
+  gap: string
   children: (i: number) => ReactNode
 }) {
   return (
-    <Box position="absolute" inset="0" style={slotRow(places, range)}>
+    <Box position="absolute" inset="0" style={slotRow(places, gap)}>
       {Array.from({ length: places }, (_, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: a place is its position and never moves
         <Box key={i} data-slot={i} position="relative" display="flex" justifyContent="center">

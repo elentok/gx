@@ -8,9 +8,13 @@ import {
   StatsRangeTwoWeeks,
   type Stats,
 } from "../generated/server"
+import { dayAxis } from "../ui/day-chart/dayAxis"
 import { useFetched, type FetchedState } from "../useFetched"
 
 export type { Stats }
+
+// The day axis every stat card draws.
+export const axisOf = ({ range, days, coming_days }: Stats) => dayAxis(range, days, coming_days)
 
 export const RANGES = [StatsRangeTwoWeeks, StatsRangeMonth, StatsRangeQuarter]
 export const DEFAULT_RANGE = StatsDefaultRange

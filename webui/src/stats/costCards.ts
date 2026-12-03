@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react"
 import type { StatsAmount, StatsCostGroup, StatsHarnessAmount } from "../generated/server"
 import type { ChartColor, DaySeries } from "../ui/day-chart/DayChart"
+import type { DayAxis } from "../ui/day-chart/dayAxis"
 import type { StatCard } from "../ui/stat-card/StatCard"
 import type { Stats } from "./stats"
 
@@ -28,13 +29,15 @@ export function formatDuration(secs: number) {
 
 export function costCardProps(
   stats: Stats,
+  axis: DayAxis,
   title: string,
   pick: (g: StatsCostGroup) => StatsAmount[],
   share: (h: StatsHarnessAmount) => number,
   fmt: { short: (n: number) => string; exact: (n: number) => string },
   note: (stampDays: boolean) => string,
 ): CardProps {
-  const { days, cost: c } = stats
+  const { days } = axis
+  const { cost: c } = stats
   // The server marks only the groups that stamps cover (Queue, Design); the other groups read 0 that day. One no-data group makes the whole day no-data.
   const noData = days.map((_, i) => c.groups.some((g) => pick(g)[i]?.no_data))
   const series: DaySeries[] = c.groups.map((g) => ({
@@ -72,9 +75,7 @@ export function costCardProps(
   })
   return {
     title,
-    days,
-    range: stats.range,
-    comingDays: stats.coming_days,
+    axis,
     chart: "stacked",
     series,
     headline: fmt.short(total),

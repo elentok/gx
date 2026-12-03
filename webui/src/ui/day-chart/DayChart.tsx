@@ -2,6 +2,7 @@ import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type CSSProperties, type ReactNode } from "react"
 import { DayLabels, WeekBand } from "./axis"
 import { chartColorVar, type ChartColor } from "./colors"
+import type { DayAxis } from "./dayAxis"
 import { Baseline, CHART_HEIGHT, NoDataMark, slotRow, Slots } from "./slots"
 
 export { CHART_COLORS, chartColorVar, type ChartColor } from "./colors"
@@ -26,16 +27,12 @@ export interface ExtraRow {
 export type DayChartKind = "bars" | "stacked" | "side-by-side" | "diverging"
 
 interface DayChartProps {
-  days: string[]
+  axis: DayAxis
   series: DaySeries[]
   kind?: DayChartKind
   // Series the chart folded into "other": listed in the tooltip, never drawn.
   folded?: Omit<DaySeries, "color">[]
-  // The payload's range; only the two-week range writes "0" on a zero day.
-  range?: number
-  // Days after `days` that get an empty place.
-  comingDays?: string[]
-  // Per-day extras, indexed like `days`: a bar style and color, tooltip notes and extra tooltip rows.
+  // Per-day extras, indexed like `axis.days`: a bar style and color, tooltip notes and extra tooltip rows.
   dayStyles?: (DayStyle | undefined)[]
   // A day's color wins over the series color, for cards that judge each day on its own.
   dayColors?: (ChartColor | undefined)[]
@@ -97,12 +94,10 @@ function columnSize(kind: DayChartKind, count: number) {
 }
 
 export function DayChart({
-  days,
+  axis,
   series,
   kind = "bars",
   folded = [],
-  range,
-  comingDays = [],
   dayStyles,
   dayColors,
   dayNotes,
@@ -110,6 +105,7 @@ export function DayChart({
   formatValue = String,
 }: DayChartProps) {
   const [hover, setHover] = useState<number | null>(null)
+  const { days, comingDays, gap, zeroText } = axis
   const places = days.length + comingDays.length
   const noData = (i: number) => series.every((s) => s.values[i] === null)
   const val = (s: DaySeries, i: number) => s.values[i] ?? 0
@@ -168,7 +164,7 @@ export function DayChart({
   const drawDay = (i: number) => {
     if (i >= days.length) return null
     if (noData(i)) return <NoDataMark day={i} baseY={baseY} />
-    if (range === 14 && series.every((s) => s.values[i] === 0)) {
+    if (zeroText && series.every((s) => s.values[i] === 0)) {
       return (
         <Text
           data-zero={i}
@@ -216,20 +212,20 @@ export function DayChart({
         position="relative"
         h={`${CHART_HEIGHT}px`}
       >
-        <WeekBand places={places} range={range} />
+        <WeekBand axis={axis} />
         <Baseline y={baseY} />
-        <Slots places={places} range={range}>
+        <Slots places={places} gap={gap}>
           {drawDay}
         </Slots>
       </Box>
-      <DayLabels days={days} comingDays={comingDays} range={range} />
+      <DayLabels axis={axis} />
       {/* Native buttons: an SVG rect cannot be a real control. They sit over the bars, one per data day; coming places get none. */}
       <Box
         position="absolute"
         top="0"
         insetX="0"
         h={`${CHART_HEIGHT}px`}
-        style={slotRow(places, range)}
+        style={slotRow(places, gap)}
       >
         {days.map((d, i) => (
           <chakra.button

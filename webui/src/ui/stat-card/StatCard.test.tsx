@@ -1,5 +1,6 @@
 import { fireEvent } from "@testing-library/react"
 import { describe, expect, it, vi } from "vitest"
+import { dayAxis } from "../day-chart/dayAxis"
 import { renderThemed } from "../render"
 import { PinButton } from "./PinButton"
 import { StatCard } from "./StatCard"
@@ -12,7 +13,7 @@ const one = (values: (number | null)[]) => [
 describe("StatCard", () => {
   it("shows the sum and averages over days with data only", () => {
     const { getByText, queryByText } = renderThemed(
-      <StatCard title="Merged" days={days} series={one([3, 5, 0, 0])} />,
+      <StatCard title="Merged" axis={dayAxis(undefined, days)} series={one([3, 5, 0, 0])} />,
     )
     expect(getByText("Merged")).toBeTruthy()
     expect(getByText("8")).toBeTruthy()
@@ -22,7 +23,7 @@ describe("StatCard", () => {
 
   it("marks the headline partial and skips the no-data day in the average", () => {
     const { getByText } = renderThemed(
-      <StatCard title="Merged" days={days} series={one([3, null, 5, 0])} />,
+      <StatCard title="Merged" axis={dayAxis(undefined, days)} series={one([3, null, 5, 0])} />,
     )
     expect(getByText("partial")).toBeTruthy()
     expect(getByText("2.7/day")).toBeTruthy()
@@ -32,7 +33,7 @@ describe("StatCard", () => {
     const { getByText, queryByText } = renderThemed(
       <StatCard
         title="Cost"
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={one([3, 5, 0, 0])}
         headline="$1.20"
         small="of $10 budget"
@@ -47,7 +48,7 @@ describe("StatCard", () => {
     const { getByText, queryByText } = renderThemed(
       <StatCard
         title="Merged"
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={one([3, null, 5, 0])}
         partial={false}
         footer={<p>note</p>}
@@ -59,7 +60,12 @@ describe("StatCard", () => {
 
   it("forces the partial badge on", () => {
     const { getByText } = renderThemed(
-      <StatCard title="Merged" days={days} series={one([3, 5, 5, 0])} partial />,
+      <StatCard
+        title="Merged"
+        axis={dayAxis(undefined, days)}
+        series={one([3, 5, 5, 0])}
+        partial
+      />,
     )
     expect(getByText("partial")).toBeTruthy()
   })
@@ -70,7 +76,7 @@ describe("StatCard", () => {
       { key: "b", label: "Epics", color: "pink" as const, values: [1, 1, 1, 1] },
     ]
     const { getByLabelText } = renderThemed(
-      <StatCard title="Merged" days={days} series={series} chart="stacked" />,
+      <StatCard title="Merged" axis={dayAxis(undefined, days)} series={series} chart="stacked" />,
     )
     expect(
       [...getByLabelText("Legend").querySelectorAll("li")].map((li) => li.textContent),
@@ -81,7 +87,7 @@ describe("StatCard", () => {
     const { getByLabelText } = renderThemed(
       <StatCard
         title="Launch"
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={one([3, 5, 0, 0])}
         legend={[
           { label: "Under", color: "green" },
@@ -102,7 +108,7 @@ describe("StatCard", () => {
 
   it("draws no legend for one entry", () => {
     const { queryByLabelText } = renderThemed(
-      <StatCard title="Merged" days={days} series={one([3, 5, 0, 0])} />,
+      <StatCard title="Merged" axis={dayAxis(undefined, days)} series={one([3, 5, 0, 0])} />,
     )
     expect(queryByLabelText("Legend")).toBeNull()
   })
@@ -111,8 +117,7 @@ describe("StatCard", () => {
     const { container } = renderThemed(
       <StatCard
         title="Waiting"
-        days={days}
-        range={14}
+        axis={dayAxis(14, days)}
         series={one([3, null, 5, 0])}
         chart="line"
       />,
@@ -131,9 +136,7 @@ describe("StatCard", () => {
     const { container } = renderThemed(
       <StatCard
         title="Waiting"
-        days={["2026-11-02", "2026-11-03"]}
-        comingDays={["2026-11-04"]}
-        range={14}
+        axis={dayAxis(14, ["2026-11-02", "2026-11-03"], ["2026-11-04"])}
         chart="line"
         series={one([3, 5])}
       />,
@@ -151,7 +154,7 @@ describe("StatCard", () => {
     const { getByText, getByRole } = renderThemed(
       <StatCard
         title="Merged"
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={one([3, 5, 0, 0])}
         titleControl={<button type="button">control</button>}
       />,
@@ -181,8 +184,7 @@ describe("StatCard", () => {
     const { container, getByText, queryByText } = renderThemed(
       <StatCard
         title="Merged"
-        days={days}
-        comingDays={["Fri", "Sat"]}
+        axis={dayAxis(undefined, days, ["Fri", "Sat"])}
         chart={chart}
         series={one([3, 5, 0, 0])}
       />,

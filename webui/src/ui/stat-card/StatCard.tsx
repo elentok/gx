@@ -18,11 +18,9 @@ interface StatCardProps {
   title: string
   titleControl?: ComponentProps<typeof Card>["titleControl"]
   "data-mock-part"?: ComponentProps<typeof Card>["data-mock-part"]
-  // The data days only; coming days stay out of the series, the "partial" badge and the average.
-  days: string[]
+  // Coming days stay out of the series, the "partial" badge and the average.
+  axis: ComponentProps<typeof DayChart>["axis"]
   series: DaySeries[]
-  range?: ComponentProps<typeof DayChart>["range"]
-  comingDays?: ComponentProps<typeof DayChart>["comingDays"]
   chart?: DayChartKind | "line"
   // Series folded into another one: listed in the hover tooltip, never drawn or counted.
   folded?: ComponentProps<typeof DayChart>["folded"]
@@ -47,7 +45,7 @@ export function StatCard({
   title,
   titleControl,
   "data-mock-part": mockPart,
-  days,
+  axis,
   series,
   chart = "bars",
   folded,
@@ -55,8 +53,6 @@ export function StatCard({
   small,
   partial: partialOverride,
   footer,
-  range,
-  comingDays,
   legend = series,
   dayStyles,
   dayColors,
@@ -65,8 +61,8 @@ export function StatCard({
   formatValue = exactCount,
 }: StatCardProps) {
   const hasData = (i: number) => series.some((s) => s.values[i] !== null)
-  const dataDays = days.filter((_, i) => hasData(i)).length
-  const partial = partialOverride ?? dataDays < days.length
+  const dataDays = axis.days.filter((_, i) => hasData(i)).length
+  const partial = partialOverride ?? dataDays < axis.days.length
   const total = series.reduce((a, s) => a + s.values.reduce<number>((b, v) => b + (v ?? 0), 0), 0)
   const average = dataDays === 0 ? 0 : total / dataDays
 
@@ -86,19 +82,11 @@ export function StatCard({
         {small ?? `${shortCount(average)}/day`}
       </Text>
       {chart === "line" ? (
-        <LineChart
-          days={days}
-          range={range}
-          comingDays={comingDays}
-          color={series[0].color}
-          values={series[0].values}
-        />
+        <LineChart axis={axis} color={series[0].color} values={series[0].values} />
       ) : (
         <DayChart
-          days={days}
+          axis={axis}
           series={series}
-          range={range}
-          comingDays={comingDays}
           kind={chart}
           folded={folded}
           dayStyles={dayStyles}

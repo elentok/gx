@@ -1,13 +1,14 @@
 import { expect, test } from "vitest"
 import { exactCount, shortCount } from "../ui/stat-card/format"
 import { costCardProps } from "./costCards"
-import type { Stats } from "./stats"
+import { axisOf, type Stats } from "./stats"
 
 const amount = (value: number, no_data = false) => ({ value, no_data })
 const statsOf = (cost: unknown, days = ["a", "b", "c"]) => ({ days, cost }) as unknown as Stats
 const tokens = (stats: Stats) =>
   costCardProps(
     stats,
+    axisOf(stats),
     "Tokens",
     (g) => g.tokens,
     (h) => h.tokens,

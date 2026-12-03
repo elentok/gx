@@ -2,6 +2,7 @@ import { fireEvent } from "@testing-library/react"
 import { describe, expect, it } from "vitest"
 import { renderThemed } from "../render"
 import { DayChart } from "./DayChart"
+import { dayAxis } from "./dayAxis"
 
 const days = ["Mon", "Tue", "Wed"]
 
@@ -9,7 +10,7 @@ describe("DayChart", () => {
   it("stacks two series on one day", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="stacked"
         series={[
           { key: "a", label: "A", color: "blue", values: [2, 1, 1] },
@@ -30,7 +31,9 @@ describe("DayChart", () => {
   ]
 
   it("marks a no-data day on the baseline and leaves a zero day without a bar", () => {
-    const { container } = renderThemed(<DayChart days={days} series={one([3, null, 0])} />)
+    const { container } = renderThemed(
+      <DayChart axis={dayAxis(undefined, days)} series={one([3, null, 0])} />,
+    )
     expect(container.querySelector("[data-nodata='1']")).not.toBeNull()
     expect(container.querySelector("pattern")).toBeNull()
     expect(container.querySelector('[data-bar="1"]')).toBeNull()
@@ -45,7 +48,7 @@ describe("DayChart", () => {
     [undefined, 0],
   ])("writes 0 on a zero day only on range 14 (range %s)", (range, zeros) => {
     const { container } = renderThemed(
-      <DayChart days={days} range={range} series={one([3, null, 0])} />,
+      <DayChart axis={dayAxis(range, days)} series={one([3, null, 0])} />,
     )
     expect(container.querySelectorAll("[data-zero]")).toHaveLength(zeros)
     if (zeros) expect(container.querySelector("[data-zero='2']")!.textContent).toBe("0")
@@ -54,8 +57,7 @@ describe("DayChart", () => {
   it("treats a day with one null and one zero series as neither no-data nor zero", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
-        range={14}
+        axis={dayAxis(14, days)}
         series={[...one([null, 1, 1]), { key: "b", label: "B", color: "pink", values: [0, 1, 1] }]}
       />,
     )
@@ -65,7 +67,7 @@ describe("DayChart", () => {
 
   it("gives coming days a place with no bar, mark, 0 or button", () => {
     const { container } = renderThemed(
-      <DayChart days={days} range={14} comingDays={["Thu", "Fri"]} series={one([3, null, 0])} />,
+      <DayChart axis={dayAxis(14, days, ["Thu", "Fri"])} series={one([3, null, 0])} />,
     )
     const slots = container.querySelectorAll("[data-slot]")
     expect(slots).toHaveLength(5)
@@ -80,7 +82,7 @@ describe("DayChart", () => {
     [90, "0px"],
   ])("spaces the slots for range %s", (range, gap) => {
     const { container } = renderThemed(
-      <DayChart days={days} range={range} series={one([1, 1, 1])} />,
+      <DayChart axis={dayAxis(range, days)} series={one([1, 1, 1])} />,
     )
     const rows = [
       container.querySelector<HTMLElement>("[data-slot]")!.parentElement!,
@@ -96,12 +98,7 @@ describe("DayChart", () => {
     )
   const chartOf = (range: number | undefined, n: number, coming = 0) =>
     renderThemed(
-      <DayChart
-        days={keys(n)}
-        range={range}
-        comingDays={keys(coming, n)}
-        series={one(Array(n).fill(1))}
-      />,
+      <DayChart axis={dayAxis(range, keys(n), keys(coming, n))} series={one(Array(n).fill(1))} />,
     ).container
   const labels = (container: HTMLElement) =>
     [...container.querySelectorAll<HTMLElement>("[data-day-label]")]
@@ -167,7 +164,9 @@ describe("DayChart", () => {
   })
 
   it("draws a small non-zero value at least 2px high", () => {
-    const { container } = renderThemed(<DayChart days={days} series={one([1, 1000, 0])} />)
+    const { container } = renderThemed(
+      <DayChart axis={dayAxis(undefined, days)} series={one([1, 1000, 0])} />,
+    )
     expect(container.querySelector('[data-bar="0"]')!.getAttribute("height")).toBe("2")
   })
 
@@ -181,7 +180,7 @@ describe("DayChart", () => {
   it("keeps a stack with small segments inside the chart, each still 2px high", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="stacked"
         series={[
           { key: "a", label: "A", color: "blue", values: [1000, 1, 1] },
@@ -198,7 +197,7 @@ describe("DayChart", () => {
   it("keeps a tiny removed bar inside the chart below the baseline", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="diverging"
         series={[
           { key: "added", label: "Added", color: "pink", values: [1000, 1, 1] },
@@ -215,7 +214,7 @@ describe("DayChart", () => {
   it("draws removed bars below the baseline", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="diverging"
         series={[
           { key: "added", label: "Added", color: "pink", values: [4, 1, 1] },
@@ -235,7 +234,7 @@ describe("DayChart", () => {
   it("puts side-by-side series next to each other", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="side-by-side"
         series={[
           { key: "a", label: "A", color: "blue", values: [1, 1, 1] },
@@ -254,7 +253,7 @@ describe("DayChart", () => {
   it("draws a series in a chart color token", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={[{ key: "a", label: "A", color: "blue-green", values: [1, 1, 1] }]}
       />,
     )
@@ -266,7 +265,7 @@ describe("DayChart", () => {
   it("draws a day's own color on its bar and popup swatch over the series color", () => {
     const { container, getByRole } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={[{ key: "a", label: "A", color: "green", values: [1, 1, 1] }]}
         dayColors={["red", undefined, undefined]}
       />,
@@ -284,7 +283,7 @@ describe("DayChart", () => {
   it("gives a dim day a lighter fill and a full-color outline on each segment", () => {
     const { container } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         kind="stacked"
         series={[...one([1, 1, 1]), { key: "b", label: "B", color: "pink", values: [1, 1, 1] }]}
         dayStyles={["dim", undefined, undefined]}
@@ -310,7 +309,7 @@ describe("DayChart", () => {
   it("shows per-day notes and extra rows in the tooltip", () => {
     const { container, getByRole } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={[{ key: "a", label: "A", color: "blue", values: [1, 1, 1] }]}
         dayNotes={[["rebuilt from transcripts"], undefined, undefined]}
         extraRows={[[{ label: "Limit", value: "40%" }], undefined, undefined]}
@@ -325,7 +324,7 @@ describe("DayChart", () => {
   it("makes each day a button that Enter and Space toggle", () => {
     const { getByRole, queryByRole } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={[{ key: "a", label: "A", color: "blue", values: [1, 2, 3] }]}
       />,
     )
@@ -347,7 +346,7 @@ describe("DayChart", () => {
   it("shows the date, each value and folded series on hover, and no data for a gap", () => {
     const { container, getByRole, queryByRole } = renderThemed(
       <DayChart
-        days={days}
+        axis={dayAxis(undefined, days)}
         series={[{ key: "a", label: "Tickets", color: "blue", values: [3, null, 0] }]}
         folded={[{ key: "x", label: "Other: docs", values: [1, null, 0] }]}
       />,

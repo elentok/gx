@@ -71,7 +71,13 @@ import type {
   LimitWindow,
   UsageSummary,
 } from "../generated/server"
-import { StatsRangeTwoWeeks, UsageModeLimits, UsageModeSpending } from "../generated/server"
+import {
+  StatsRangeQuarter,
+  StatsRangeTwoWeeks,
+  UsageModeLimits,
+  UsageModeSpending,
+} from "../generated/server"
+import { dayAxis } from "../ui/day-chart/dayAxis"
 import { LimitsTray } from "../usage/LimitsTray"
 import { KINDS, TONES, type Tone } from "../ui/tone"
 
@@ -350,6 +356,8 @@ const comingChartDays = dayKeys(3, 11)
 const weekValues = [3, 5, 2, 4, null, 0, 6, 2, 1, 4, 3]
 const longDays = dayKeys(90)
 const longValues = longDays.map((_, i) => i % 7)
+const chartAxis = dayAxis(undefined, chartDays)
+const twoWeekAxis = dayAxis(StatsRangeTwoWeeks, weekDays, comingChartDays)
 
 const perTone = (render: (tone: Tone) => ReactNode): GalleryCase[] =>
   TONES.map((tone) => ({ label: tone, node: render(tone) }))
@@ -909,7 +917,7 @@ export const galleryEntries: GalleryEntry[] = [
     cases: [
       ...perChartColor((color) => (
         <DayChart
-          days={chartDays}
+          axis={chartAxis}
           series={[{ key: color, label: color, color, values: [3, 5, null, 0, 4, 2, 6] }]}
         />
       )),
@@ -917,7 +925,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "stacked",
         node: (
           <DayChart
-            days={chartDays}
+            axis={chartAxis}
             kind="stacked"
             series={[
               { key: "a", label: "Design", color: "purple", values: [2, 3, null, 0, 2, 1, 3] },
@@ -935,7 +943,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "side by side",
         node: (
           <DayChart
-            days={chartDays}
+            axis={chartAxis}
             kind="side-by-side"
             series={[
               { key: "a", label: "Created", color: "blue", values: [2, 3, null, 0, 2, 1, 3] },
@@ -948,7 +956,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "added and removed",
         node: (
           <DayChart
-            days={chartDays}
+            axis={chartAxis}
             kind="diverging"
             series={[
               { key: "a", label: "Added", color: "blue", values: [40, 10, null, 0, 25, 5, 30] },
@@ -961,9 +969,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "two weeks with coming, zero, no-data and dim days",
         node: (
           <DayChart
-            days={weekDays}
-            comingDays={comingChartDays}
-            range={14}
+            axis={twoWeekAxis}
             kind="stacked"
             dayStyles={weekDays.map((_, i) => (i < 3 ? "dim" : undefined))}
             series={[
@@ -977,8 +983,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "long range",
         node: (
           <DayChart
-            days={longDays}
-            range={90}
+            axis={dayAxis(StatsRangeQuarter, longDays)}
             series={[{ key: "a", label: "Tickets", color: "blue", values: longValues }]}
           />
         ),
@@ -987,7 +992,7 @@ export const galleryEntries: GalleryEntry[] = [
         label: "folded series",
         node: (
           <DayChart
-            days={chartDays}
+            axis={chartAxis}
             series={[
               { key: "a", label: "Tickets", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
             ]}
@@ -1001,7 +1006,7 @@ export const galleryEntries: GalleryEntry[] = [
     name: "LineChart",
     cases: [
       ...perChartColor((color) => (
-        <LineChart days={chartDays} color={color} values={[3, 5, null, 0, 4, 2, 6]} />
+        <LineChart axis={chartAxis} color={color} values={[3, 5, null, 0, 4, 2, 6]} />
       )),
     ],
   },
@@ -1013,9 +1018,7 @@ export const galleryEntries: GalleryEntry[] = [
         node: (
           <StatCard
             title="Waiting for design"
-            days={weekDays}
-            comingDays={comingChartDays}
-            range={14}
+            axis={twoWeekAxis}
             chart="line"
             series={[{ key: "a", label: "Waiting", color: "blue", values: weekValues }]}
           />
@@ -1034,7 +1037,7 @@ export const galleryEntries: GalleryEntry[] = [
                 onToggle={() => {}}
               />
             }
-            days={chartDays}
+            axis={chartAxis}
             series={[{ key: "a", label: "Tickets", color: "blue", values: [3, 5, 2, 0, 4, 2, 6] }]}
           />
         ),
@@ -1042,7 +1045,7 @@ export const galleryEntries: GalleryEntry[] = [
       ...perChartColor((color) => (
         <StatCard
           title={color}
-          days={chartDays}
+          axis={chartAxis}
           series={[{ key: color, label: color, color, values: [3, 5, 2, 0, 4, 2, 6] }]}
         />
       )),
@@ -1051,7 +1054,7 @@ export const galleryEntries: GalleryEntry[] = [
         node: (
           <StatCard
             title="Tickets merged"
-            days={chartDays}
+            axis={chartAxis}
             series={[
               { key: "a", label: "Tickets", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
             ]}
@@ -1063,7 +1066,7 @@ export const galleryEntries: GalleryEntry[] = [
         node: (
           <StatCard
             title="Cost"
-            days={chartDays}
+            axis={chartAxis}
             headline="$12.40"
             small="of $50 budget"
             series={[{ key: "a", label: "Cost", color: "blue", values: [1, 2, 3, 1, 2, 1, 2] }]}
@@ -1075,7 +1078,7 @@ export const galleryEntries: GalleryEntry[] = [
         node: (
           <StatCard
             title="Waiting for design"
-            days={chartDays}
+            axis={chartAxis}
             chart="line"
             series={[
               { key: "a", label: "Waiting", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
