@@ -74,7 +74,14 @@ test("Draft history popup", async ({ page, start }) => {
   const fx = await start("draft-history", { reloads: 1 })
   await page.setViewportSize({ width: 1280, height: 800 })
   await stillMotion(page)
-  const all = await sessions(fx)
+  // The queue loop starts the Queue agent, so it can show up a moment after the fixture is up.
+  let all: Awaited<ReturnType<typeof sessions>> = []
+  await expect
+    .poll(async () => {
+      all = await sessions(fx)
+      return all.filter((s) => s.queue).length
+    })
+    .toBe(1)
   const claude = all.find((s) => s.harness !== "codex" && !s.design && !s.queue && !s.fix_of)!
   const codex = all.find((s) => s.harness === "codex" && !s.design && !s.queue)!
   const fix = all.find((s) => s.fix_of)!

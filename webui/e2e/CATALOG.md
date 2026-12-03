@@ -81,9 +81,9 @@ draft save or a chat draft Start fail, and removing it disarms the hook. Data: `
 `draft-history` (project `demo`, plus project `other`) seeds the Draft history before the server starts, with the real
 store, and holds the pages and sessions the Draft history popup flow opens: a Design draft with the idea "Idea of the
 history draft page", a chat draft named `history-chat-draft` with the brief "Brief of the history chat draft", an idle
-Claude chat, an idle Codex chat, an idle Design session on the map `history-design`, the project-level Fix agent (no
-History button) and a held Queue agent on `history-queue/01` (the `h` chord must not show there). Entries per list,
-newest first (each text is the constant in `testutil/gxfixture/spec/drafthistory.go`):
+Claude chat, an idle Codex chat, an idle Design session on the map `history-design`, the project-level Fix agent of
+`other` (no History button) and a held Queue agent on `history-queue/01` (the `h` chord must not show there).
+Entries per list, newest first (each text is the constant in `testutil/gxfixture/spec/drafthistory.go`):
 - **Design drafts (8):** "History design draft whose Design exists" (slug `history-design`, the Design that exists),
   "History design draft with a deleted image" (slug `gone-slug`, one image, file deleted from disk), "History design
   draft of another project" (project `other`), "History design draft with two images", "History design draft plain A",

@@ -91,8 +91,10 @@ func DraftHistoryScenario() scenario {
 		DesignSteps: map[string]string{design: string(tickets.StepResolveTickets)},
 		OwnRepos:    []string{HistoryOtherProject},
 		Queue:       []string{project + ":" + HistoryQueueEpic},
-		// Fix agent: the project-level one a failed migration starts.
-		FailedMigration: project,
+		// Fix agent: the project-level one a failed migration starts. Not on the
+		// queued epic's project: a failed migration blocks that project's queue, so
+		// the Queue agent would never start if the record landed first.
+		FailedMigration: HistoryOtherProject,
 		PromptGrace:     "1s",
 		Drafts:          []Draft{{Project: project, Slug: "history-draft", Idea: HistoryDraftIdea}},
 		ChatDrafts: []ChatDraft{

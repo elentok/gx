@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test"
-import { expect, nav, type Fixture } from "./fixture"
+import { clickPastToasts, expect, nav, type Fixture } from "./fixture"
 
 export const draftPage = (page: Page) => ({
   prompt: page.getByRole("textbox", nav("Prompt")),
@@ -47,7 +47,8 @@ export const history = (page: Page, list: string) => {
     popup,
     rows: popup.getByRole("option"),
     open: async () => {
-      await page.getByRole("button", nav("History")).click()
+      // A restore's notice can cover the button.
+      await clickPastToasts(page, page.getByRole("button", nav("History")))
       await expect(popup).toBeVisible()
     },
     close: async () => {
