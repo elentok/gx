@@ -713,7 +713,10 @@ func mergeBuilt(d deps.Deps, p iterationParams, built *builtAwaitingMergeError) 
 			logMergeDeferred(d, p)
 		}
 		d.Sleep(mergeDeferRetryInterval)
-		if _, held := loginHeldMergeLocks.Load(lockDir); !held {
+		// A blocking login counts too: the holder may be waiting to start its
+		// conflict agent.
+		blocked := d.ClaudeLogin != nil && d.ClaudeLogin.Snapshot().Blocking
+		if _, held := loginHeldMergeLocks.Load(lockDir); !held && !blocked {
 			waited += mergeDeferRetryInterval
 		}
 		r = mergeOne(d, lp, built.job)

@@ -2,9 +2,20 @@ package claudeauth
 
 import "time"
 
-// LoginHold is a queue agent waiting in place for the Claude login: the error
-// it showed and when the current wait began, in real time.
+// What LoginHold.ToStart names: the agent gx still has to start.
+const (
+	ToStartConflict   = "conflict"
+	ToStartDeadHolder = "dead-holder"
+	ToStartHungPane   = "hung-pane"
+)
+
+// LoginHold is a queue agent waiting for the Claude login: in place, with the
+// error it showed, or not yet started. Since is when the current wait began, in
+// real time.
 type LoginHold struct {
+	// ToStart is set while no agent has started: the wait is to start one.
+	ToStart string `json:"to_start,omitempty"`
+
 	Error  string    `json:"error,omitempty"`
 	Code   string    `json:"code,omitempty"`
 	Status int       `json:"status,omitempty"`

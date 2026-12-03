@@ -125,7 +125,7 @@ func TestMergeBuilt_LoginHoldOfTheLockHolderDoesNotUseUpTheDeferCap(t *testing.T
 	}
 }
 
-func TestMergeBuilt_HeldMergeLockWithoutALoginHoldUsesUpTheDeferCap(t *testing.T) {
+func TestMergeBuilt_HeldMergeLockUsesUpTheDeferCapOnlyWhileTheLoginWorks(t *testing.T) {
 	t.Parallel()
 	d, p, built, _ := serverMergeFixture(t)
 	lockDir, err := mergeLockDirFor(d, p.ScratchDir, p.FeatureBranch)
@@ -135,15 +135,20 @@ func TestMergeBuilt_HeldMergeLockWithoutALoginHoldUsesUpTheDeferCap(t *testing.T
 	if err := merge.AcquireMergeLockFor(lockDir, "epic", "99"); err != nil {
 		t.Fatal(err)
 	}
-	retries := 0
-	d.Sleep = func(time.Duration) { retries++ }
+	capRetries, retries := int(mergeDeferCap/mergeDeferRetryInterval), 0
+	login := loggedOutLogin{released: make(chan struct{})}
+	d.ClaudeLogin = login
+	d.Sleep = func(time.Duration) {
+		if retries++; retries == capRetries+1 {
+			close(login.released)
+		}
+	}
 
 	err = mergeBuilt(d, p, built)
-
 	if err == nil || err.Error() != "merge deferred: merge lock held" {
 		t.Errorf("mergeBuilt() error = %v, want the deferred merge", err)
 	}
-	if want := int(mergeDeferCap / mergeDeferRetryInterval); retries != want {
+	if want := 2 * capRetries; retries != want {
 		t.Errorf("retries = %d, want %d", retries, want)
 	}
 }
