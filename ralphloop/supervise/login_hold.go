@@ -133,7 +133,9 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 // WaitClaudeLogin holds back the start of a queue agent while the Claude login
 // blocks, and returns once it works. hold names the agent in ToStart. A zero
 // Since is a fresh wait; else it is the wait a gx restart saved, which is
-// reported again, so the run keeps its slot state, and not logged twice.
+// reported again, so the run keeps its slot state, and not logged twice. A run
+// gx stops, during the wait or just before the login works, ends it with
+// ErrRunStopped.
 func WaitClaudeLogin(d deps.Deps, p LaunchParams, hold claudeauth.LoginHold) error {
 	if p.Agent != agent.AgentClaude || d.ClaudeLogin == nil {
 		return nil
@@ -161,13 +163,20 @@ func WaitClaudeLogin(d deps.Deps, p LaunchParams, hold claudeauth.LoginHold) err
 	for {
 		// Taken before the read, so no change falls between the two.
 		changed := d.ClaudeLogin.Changed()
-		if !d.ClaudeLogin.Snapshot().Blocking {
+		blocking := d.ClaudeLogin.Snapshot().Blocking
+		if p.Stopped != nil && p.Stopped() {
+			report(nil)
+			return ErrRunStopped
+		}
+		if !blocking {
 			break
 		}
 		select {
 		case <-changed:
 		case <-d.ClaudeLogin.Done():
 			return ErrServerStopping
+		// A stop mark changes nothing in the login.
+		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
 		}
 	}
 	report(nil)

@@ -45,6 +45,10 @@ type LaunchParams struct {
 	// starts or changes, nil when it ends. Nil hears nothing.
 	OnLoginHold func(hold *claudeauth.LoginHold)
 
+	// Stopped reports that gx is stopping the run, which ends the wait of
+	// WaitClaudeLogin. Nil never stops.
+	Stopped func() bool
+
 	// Resume starts a held agent whose process died: with sessionID's
 	// conversation and "continue", else fresh. Nil leaves it dead.
 	Resume func(sessionID string) (agentrunner.Session, error)

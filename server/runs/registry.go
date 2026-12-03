@@ -489,6 +489,15 @@ func (r *Registry) MarkStop(address string, stop Stop) {
 	r.stops.add(address, stop)
 }
 
+// Stopping reports whether the run at address is marked stopped. Unlike
+// ClaimStop it claims nothing.
+func (r *Registry) Stopping(address string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.stops[address]
+	return ok
+}
+
 // ClaimStop reports whether the run at address is being stopped, why, and
 // whether this caller is the first to claim it, so the run is paused exactly
 // once: by the kill or by the run's own settle.

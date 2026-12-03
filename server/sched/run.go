@@ -341,10 +341,17 @@ func (l *Launcher) finishRun(rc runContext) {
 // finishWithRecovery waits for the run, relaunching a hung pane once and then a
 // dead holder once. rc follows any relaunch.
 func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) error {
-	err := l.waitKeepingHolder(rc, addr)
+	// A restart during a held relaunch goes on from the relaunch: the old
+	// session has nothing left to wait for.
+	saved, err := takeHeldRelaunch(rc)
+	if saved.ToStart == "" {
+		err = l.waitKeepingHolder(rc, addr)
+		if _, hung := errors.AsType[*ralphloop.RelaunchRequest](err); hung {
+			l.logHungNudge(*rc, addr, err)
+		}
+	}
 	if _, hung := errors.AsType[*ralphloop.RelaunchRequest](err); hung {
-		l.logHungNudge(*rc, addr, err)
-		err = l.relaunchHung(rc, err)
+		err = l.relaunchHung(rc, err, heldFor(saved, claudeauth.ToStartHungPane))
 		if err == nil {
 			err = l.waitKeepingHolder(rc, addr)
 			if _, again := errors.AsType[*ralphloop.RelaunchRequest](err); again {
@@ -358,13 +365,44 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) erro
 	// while the stop is still taking the session down.
 	if errors.Is(err, agentrunner.ErrHolderDead) && !(isJudge(rc.one.Ticket) && l.Registry.StopMarked(rc.ticketAddr)) {
 		// One relaunch through the shared launch path before any pause.
-		if rerr := l.relaunchDeadHolder(rc); rerr != nil {
+		if rerr := l.relaunchDeadHolder(rc, heldFor(saved, claudeauth.ToStartDeadHolder)); rerr != nil {
 			err = fmt.Errorf("holder dead (%v); relaunch failed: %w", err, rerr)
 		} else {
 			err = l.waitKeepingHolder(rc, addr)
 		}
 	}
 	return err
+}
+
+// takeHeldRelaunch takes a saved hold that waits to relaunch, so the wait does
+// not send it a "continue", and gives the error that asked for the relaunch.
+// Any other hold stays and gives a zero hold.
+func takeHeldRelaunch(rc *runContext) (claudeauth.LoginHold, error) {
+	h := rc.one.ResumeHold
+	if h == nil || h.Hold == nil {
+		return claudeauth.LoginHold{}, nil
+	}
+	saved := *h.Hold
+	var err error
+	switch saved.ToStart {
+	case claudeauth.ToStartDeadHolder:
+		err = agentrunner.ErrHolderDead
+	case claudeauth.ToStartHungPane:
+		err = &ralphloop.RelaunchRequest{Err: errors.New("pane stopped taking keys before a gx restart")}
+	default:
+		return claudeauth.LoginHold{}, nil
+	}
+	h.Hold = nil
+	return saved, err
+}
+
+// heldFor is the hold to wait in before a relaunch for toStart: saved when a
+// restart left that wait, else a fresh one.
+func heldFor(saved claudeauth.LoginHold, toStart string) claudeauth.LoginHold {
+	if saved.ToStart == toStart {
+		return saved
+	}
+	return claudeauth.LoginHold{ToStart: toStart}
 }
 
 // resumeHeld is a run's OneIteration.Resume. A resume that fails cold-starts
@@ -406,8 +444,8 @@ func canResume(kind agent.AgentKind, runner agentrunner.Runner) bool {
 // relaunchDeadHolder stops what is left of the run's session and launches the
 // agent again in the same worktree, resuming the session so its conversation
 // (and the ticket's recorded verdicts, which live in the ticket body) carry on.
-func (l *Launcher) relaunchDeadHolder(rc *runContext) error {
-	if err := waitLoginToRelaunch(rc, claudeauth.ToStartDeadHolder); err != nil {
+func (l *Launcher) relaunchDeadHolder(rc *runContext, hold claudeauth.LoginHold) error {
+	if err := l.waitLoginToRelaunch(rc, hold); err != nil {
 		return err
 	}
 	resumeID := ""
@@ -482,8 +520,8 @@ func (l *Launcher) markHolderUnreachable(addr tickets.Address, unreachable bool)
 // relaunchHung replaces the run's hung session with a fresh launch, once. The
 // old session must be gone before the new one starts: never two agents on one
 // ticket.
-func (l *Launcher) relaunchHung(rc *runContext, hung error) error {
-	if err := waitLoginToRelaunch(rc, claudeauth.ToStartHungPane); err != nil {
+func (l *Launcher) relaunchHung(rc *runContext, hung error, hold claudeauth.LoginHold) error {
+	if err := l.waitLoginToRelaunch(rc, hold); err != nil {
 		return err
 	}
 	return l.relaunch(rc, rc.one.ResumeSessionID, func() error {
@@ -496,12 +534,13 @@ func (l *Launcher) relaunchHung(rc *runContext, hung error) error {
 
 // waitLoginToRelaunch holds a relaunch while the Claude login blocks. It comes
 // before relaunch, not inside it: a resume after a Login hold has already waited.
-func waitLoginToRelaunch(rc *runContext, toStart string) error {
+func (l *Launcher) waitLoginToRelaunch(rc *runContext, hold claudeauth.LoginHold) error {
 	return supervise.WaitClaudeLogin(rc.deps, supervise.LaunchParams{
 		Agent: rc.one.Agent, Label: rc.run.Session.Label, Sink: rc.one.Sink,
 		ScratchDir: rc.one.ScratchDir, EpicName: rc.one.Epic, Ticket: rc.one.Ticket.Identifier, TicketPath: rc.one.Ticket.Path,
 		OnLoginHold: rc.one.OnLoginHold,
-	}, claudeauth.LoginHold{ToStart: toStart})
+		Stopped:     func() bool { return l.Registry.Stopping(rc.ticketAddr) },
+	}, hold)
 }
 
 // relaunch stops the run's session and launches the agent again in the same
