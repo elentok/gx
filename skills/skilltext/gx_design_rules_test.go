@@ -359,6 +359,46 @@ func TestGxDesignMapTicketAfterSpec(t *testing.T) {
 		"the next run starts at step 4 and no draft exists", "leave `design_step` where it is")
 }
 
+func TestGxDesignFindingAmendments(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	pointer := "[Amending the spec](#amending-the-spec)"
+	requirePhrases(t, "gx-design step 3",
+		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"), pointer)
+
+	step6 := sectionAfter(t, design, "6. **Unchecked findings**", "6a. **")
+	requirePhrases(t, "gx-design step 6", step6, pointer,
+		"`<root>/<map>/mocks/`",
+		"wording included",
+		"adds a screen element to a mocked screen that the mock lacks",
+		"Do not edit the stored mock",
+		"`--type prototype`", "`wayfinder:prototype`",
+		"one ticket per affected mock file, after all findings of the batch are grilled and recorded",
+		"names the findings, the stored mock path, and the states and elements that change",
+		"keeps every approved state of the old file, changed or not",
+		"a resolution that names the filed ticket",
+		"`--design-step resolve-tickets --allow-backward`",
+		"end the run with the run-end line",
+		"Never resolve that ticket in the run that filed it")
+
+	requirePhrases(t, "gx-design step 6b", sectionAfter(t, design, "6b. **", "6c. **"), pointer,
+		"filed a `prototype` ticket, end the run", "resolves before step 7")
+
+	requirePhrases(t, "--design-step rules",
+		sectionAfter(t, design, "- A move to an earlier step", "## Prefer the correct fix"),
+		"(steps 5, 6 and 6b)")
+
+	requirePhrases(t, "gx-design Amending the spec",
+		sectionAfter(t, design, "## Amending the spec", "## Claim check"),
+		"before the finding is checked off",
+		"before the run moves on",
+		"`## Verification` entry for each changed or added rule or story",
+		"A new story gets a new entry",
+		"(../gx-to-spec/SKILL.md)", "Mock states list",
+		"other lines that state the old rule",
+		"`Source:` line", "every map ticket the spec now rests on",
+		"new mock path, state names and part names")
+}
+
 func TestGxGrillingLowRiskDefaults(t *testing.T) {
 	text := readFile(t, "gx-grilling/SKILL.md")
 	for _, want := range []string{

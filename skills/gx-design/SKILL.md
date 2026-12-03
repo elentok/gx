@@ -26,7 +26,7 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
 - `branch` when it creates the `<epic>-impl` branch (step 8).
 - `done` only when this run itself closes the map. Reporting the `<epic>-impl` slug (step 9) does not.
 - A move to an earlier step needs `--allow-backward`. Pass `--allow-backward` only for a review finding that becomes a map ticket
-  (steps 5 and 6), for a map ticket opened after the spec exists (step 3)
+  (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3)
   and for the move back to `review` for the second review (step 6a), never for any other move.
 
 ## Prefer the correct fix
@@ -171,8 +171,9 @@ the ticket title during `resolve-tickets`.
    name the ticket in the "Next:" line. Set `--design-step resolve-tickets` before resolving the ticket.
    - When `docs/specs/<epic>.md` exists, the ticket was opened after the spec: add `--allow-backward`
      to that command. After you record the Resolution, amend the spec with the answer before the run
-     moves on. When the map has a `## Claim list`, add the ticket's claims to it, and settle the
-     claim whose probe this ticket was. Detection then picks the next step.
+     moves on, as [Amending the spec](#amending-the-spec) says. When the map has a `## Claim list`,
+     add the ticket's claims to it, and settle the claim whose probe this ticket was. Detection then
+     picks the next step.
    - After a map ticket closes, chain to the next frontier ticket while the `--fits` check passes
      with the map-ticket growth (see "After every run").
    - Grilling and research tickets chain. A checklist grilling ticket is one whose `## Question`
@@ -257,12 +258,30 @@ the ticket title during `resolve-tickets`.
 6. **Unchecked findings** or an unchecked box in the map's `## Claim list` → set `--design-step grill-findings`, then run a `gx-grilling` session on them, resident in this same run. Each unchecked
 claim box adds its [claim card](#claim-cards); with no unchecked finding, the round holds only the
 claim cards. A fix that rests on a new fact adds it to the claim list as a new claim. Amend
-   `docs/specs/<epic>.md` as each finding resolves. A finding with no objection to its "(default)"
+   `docs/specs/<epic>.md` as each finding resolves, as [Amending the spec](#amending-the-spec) says.
+   A finding with no objection to its "(default)"
    resolution is checked off after the person's next reply. Check each finding off with
    `gx tickets section <project:epic> "Review findings" -`. Write a one-line resolution after each
    checked finding. Add the marker `(stories/scope changed)` when the fix added or removed user
    stories or changed scope. Do not `/clear` between rounds. When every finding is checked, go back
-   to "Detecting the next step".
+   to "Detecting the next step", unless the mock rule below ends the run.
+
+   **Mock rule.** Stored mocks are the files under `<root>/<map>/mocks/`. The rule applies when a
+   finding changes what a stored mock shows (any visible change to a state or part, wording
+   included), or adds a screen element to a mocked screen that the mock lacks.
+
+   - Do not edit the stored mock in this step. The person approves the new look in a `prototype` map
+     ticket, with `--type prototype` and the `wayfinder:prototype` label.
+   - File one ticket per affected mock file, after all findings of the batch are grilled and
+     recorded. Its `## Question` names the findings, the stored mock path, and the states and
+     elements that change.
+   - The `## Question` also says that the replacement mock keeps every approved state of the old
+     file, changed or not. [UI.md](../gx-prototype/UI.md) deletes the old file when a new one
+     replaces it.
+   - Still amend the behaviour part of the finding in the spec now. Check the finding off with a
+     resolution that names the filed ticket.
+   - Then set `--design-step resolve-tickets --allow-backward` and end the run with the run-end
+     line. The next run matches step 3. Never resolve that ticket in the run that filed it.
 6a. **Every review finding is checked, at least one has the `(stories/scope changed)` marker, and the
    map has no `## Re-review findings` section** → run `gx agent context-window --fits review`; on
    stop, end the run. Otherwise move back with `gx tickets set <project:epic> --design-step review
@@ -274,8 +293,11 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    checklist) and that section command. Tell it to read large files one at a time with Read, not a
    shell command.
 6b. **Unchecked findings in `## Re-review findings`** → set `--design-step grill-findings`, then run
-   one `gx-grilling` round on them, resident in this same run, checking each off as in step 6. Then
-   go back to detection, even if this round changes stories again. Never run a third review.
+   one `gx-grilling` round on them, resident in this same run, checking each off as in step 6, its
+   mock rule included. Every amendment follows [Amending the spec](#amending-the-spec). When this
+   round filed a `prototype` ticket, end the run as the mock rule says, so the ticket resolves before
+   step 7. Otherwise go back to detection, even if this round changes stories again.
+   Never run a third review.
 6c. **`pass-1.md` exists and no `pass-2.md`** → every review fix is in, so check the claims they
    added or changed: report the step as `grill-findings`, leave `design_step` as it is, and run
    pass 2 as "Claim check" says. Its wrong claims are unchecked boxes, so detection then matches
@@ -307,6 +329,21 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
    - Step 8 removes neither the design worktree nor the `<epic>-design` branch: the server does,
      once it sees the Design is past Branch.
 9. **Otherwise** → report the `<epic>-impl` slug and stop. Launch it from the TUI Queue tab. Give the spec or mock path as a `gx files url <path>` link, and never start an HTTP server.
+
+## Amending the spec
+
+Every spec amendment follows this section before the finding is checked off. For a map ticket opened
+after the spec exists, follow it before the run moves on.
+
+- Update the `## Verification` entry for each changed or added rule or story. A new story gets a new
+  entry. Entries follow the format of the spec template in [gx-to-spec](../gx-to-spec/SKILL.md), its
+  Mock states list included.
+- Search the whole spec for other lines that state the old rule, and fix each one.
+- When the spec has a `Source:` line, update it so it covers every map ticket the spec now rests on.
+
+When the ticket you resolved is a `prototype` ticket filed by step 6's mock rule, also update the
+look's `## Verification` entries. Replace its Mock states lines with the new mock path, state names
+and part names.
 
 ## Claim check
 
