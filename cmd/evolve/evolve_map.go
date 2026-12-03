@@ -25,7 +25,7 @@ const (
 // Thresholds of the map flags.
 const (
 	specRoundCap     = 2 // spec-round- tickets in the map
-	manyRounds       = 3 // grilling rounds on one row
+	manyRounds       = 3 // grilling rounds on one row, without the close round
 	huhClusterTicket = 2 // Huh? answers on one row
 	huhClusterMap    = 3 // Huh? answers across the map
 )
@@ -81,6 +81,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 
 	type stats struct {
 		rounds, words int
+		closeRounds   int // part of rounds; the many-rounds flag leaves them out
 		huh           []conversations.HuhItem
 	}
 	perTicket := map[string]*stats{}
@@ -107,6 +108,9 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			if it.Questions > 0 {
 				s.rounds++
 			}
+			if it.Shared {
+				s.closeRounds++
+			}
 		}
 		s.huh = append(s.huh, r.Huh...)
 	}
@@ -131,7 +135,7 @@ func applyMapFlags(t evolveTarget, table *InputsTable, recs []conversations.Reco
 			}
 		}
 		add(specRounds >= specRoundCap && isSpecRound(tk), flagSpecRoundCap)
-		add(row.GrillingRounds >= manyRounds, flagManyRounds)
+		add(s.rounds-s.closeRounds >= manyRounds, flagManyRounds)
 		cluster := huhCount[row.ID] > 0 && (huhCount[row.ID] >= huhClusterTicket || huhTotal >= huhClusterMap)
 		add(cluster, flagHuhCluster)
 		if cluster && len(s.huh) > 0 {

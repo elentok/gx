@@ -46,6 +46,12 @@ func item(msg, questions, words int) conversations.GrillingItem {
 	return conversations.GrillingItem{MessageID: "m" + strconv.Itoa(msg), At: base.Add(time.Duration(msg) * time.Minute), Questions: questions, Words: words}
 }
 
+func closeItem(msg, questions, words int) conversations.GrillingItem {
+	it := item(msg, questions, words)
+	it.Shared = true
+	return it
+}
+
 func TestCount(t *testing.T) {
 	alpha := "❓ **Q1** - **Alpha**: one two"
 	cases := []struct {
@@ -62,7 +68,12 @@ func TestCount(t *testing.T) {
 		{
 			"shared understanding keeps its summary and adds none after",
 			chat("We agreed on A and B.\n\n❓ **Q4** - **Shared understanding**: Is this right?", "> yes", "Recorded.\n\n"+runEnd),
-			[]conversations.GrillingItem{item(0, 1, 11)},
+			[]conversations.GrillingItem{closeItem(0, 1, 11)},
+		},
+		{
+			"a larger round naming shared understanding is not marked",
+			chat(alpha + "\n\n❓ **Q2** - **Shared understanding**: ok?"),
+			[]conversations.GrillingItem{item(0, 2, 6)},
 		},
 		{
 			"summary in its own message",

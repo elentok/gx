@@ -61,6 +61,9 @@ type GrillingItem struct {
 	At        time.Time `json:"at"`
 	Questions int       `json:"questions"`
 	Words     int       `json:"words"`
+	// Shared marks the one-card "Shared understanding" round that closes a
+	// grilling. Items counted before the field existed have no mark.
+	Shared bool `json:"shared,omitempty"`
 }
 
 // GrillingDedupe holds the message ids already counted. Its zero value is ready

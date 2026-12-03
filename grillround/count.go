@@ -108,10 +108,12 @@ func isShared(text string) bool {
 }
 
 // roundItem counts the questions and words of a message holding a round. The
-// text before the first card counts only for a Shared understanding round.
+// text before the first card counts only for a Shared understanding round. Only
+// a one-card round is marked as the close, so a larger round that merely names
+// it still counts as a design round.
 func roundItem(m transcript.ChatMessage, shared bool) conversations.GrillingItem {
 	segs := Segments(m.Text)
-	item := conversations.GrillingItem{MessageID: m.ID, At: m.At, Questions: len(segs)}
+	item := conversations.GrillingItem{MessageID: m.ID, At: m.At, Questions: len(segs), Shared: shared && len(segs) == 1}
 	if shared {
 		item.Words += countWords(m.Text[:markerRE.FindStringIndex(m.Text)[0]])
 	}

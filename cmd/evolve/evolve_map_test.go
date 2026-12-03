@@ -113,6 +113,33 @@ func TestEvolveInputs_MapRowsAndFlags(t *testing.T) {
 	}
 }
 
+func TestEvolveInputs_MapCloseRoundNotInManyRounds(t *testing.T) {
+	t.Parallel()
+	f := mapFixture(t)
+	f.env.convDir = t.TempDir()
+	// Message ids count once across records, so each record needs its own.
+	withClose := func(id string, n int) []conversations.GrillingItem {
+		items := append(rounds(n), conversations.GrillingItem{MessageID: "close", Questions: 1, Words: 10, Shared: true})
+		for i := range items {
+			items[i].MessageID = id + items[i].MessageID
+		}
+		return items
+	}
+	saveConv(t, f.env.convDir, "c4", "proj:epic/04", withClose("c4", 2))
+	saveConv(t, f.env.convDir, "c6", "proj:epic/06", withClose("c6", 3))
+
+	rows := map[string]InputsRow{}
+	for _, r := range runMapInputs(t, f).Rows {
+		rows[r.ID] = r
+	}
+	if r := rows["04"]; r.GrillingRounds != 3 || !reflect.DeepEqual(r.Flags, []string{}) {
+		t.Errorf("ticket 04 rounds/flags = %d/%v, want 3 and no flags", r.GrillingRounds, r.Flags)
+	}
+	if r := rows["06"]; r.GrillingRounds != 4 || !reflect.DeepEqual(r.Flags, []string{"many-rounds"}) {
+		t.Errorf("ticket 06 rounds/flags = %d/%v, want 4 and many-rounds", r.GrillingRounds, r.Flags)
+	}
+}
+
 func TestEvolveInputs_MapCountsEveryItemOfAMessageInOneRecord(t *testing.T) {
 	t.Parallel()
 	f := mapFixture(t)
