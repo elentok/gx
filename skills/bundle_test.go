@@ -467,7 +467,7 @@ var (
 // notSkillCalls are slash tokens that are not skill invocations.
 var notSkillCalls = map[string]bool{
 	// Claude Code built-in commands.
-	"clear": true, "new": true, "compact": true,
+	"clear": true, "new": true, "compact": true, "rate-limit-options": true,
 	// The spec names these as ticket types, so they stay mentionable.
 	"grilling": true, "research": true, "prototype": true,
 	// Placeholders in prose ("an explicit `/command`", "a `/name` invocation").
@@ -543,6 +543,7 @@ func TestOutsideBundleCallGuardCatchesBadInput(t *testing.T) {
 	}
 	for _, text := range []string{
 		"Run `/gx-tdd`, `/clear` or /compact.",
+		"Claude shows `/rate-limit-options`.",
 		"[x](../gx-tdd/SKILL.md)",
 		"see background_task.go/the loop",
 		"https://example.com/orders and paused/zero-commit",
