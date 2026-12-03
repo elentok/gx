@@ -17,6 +17,8 @@ type Target struct {
 	// Answer opens a Ticket's answer page instead of its detail page. The tag
 	// ignores it, so the push still replaces the ticket's earlier one.
 	Answer bool
+	// Page is a fixed app route, such as "/settings/claude".
+	Page string
 	// FollowUps opens the Follow-ups page; a ticket, epic, Design or session wins.
 	FollowUps bool
 }
@@ -34,6 +36,8 @@ func (t Target) Path() string {
 		return "/d/" + t.Design
 	case t.Session != "":
 		return "/agents/" + t.Session
+	case t.Page != "":
+		return t.Page
 	case t.FollowUps:
 		return "/follow-ups"
 	}

@@ -390,6 +390,9 @@ type ServerNotice struct {
 	HoldsWork bool
 	// Target is the page a Desktop banner opens; the zero value is the app home.
 	Target Target
+	// Link is a full URL that Telegram and Slack show as an extra line. The other
+	// channels open Target, so their bodies leave it out. Empty adds no line.
+	Link string
 }
 
 // NoticeJudgeQuestion is the Kind of the notice that a Judge waits on an answer.
@@ -407,6 +410,9 @@ func (c *ServerChat) Notice(n ServerNotice) {
 	}
 	msg := serverNoticeMessage(n).as(noticeCatalogID(n.Kind))
 	c.show(msg, n.Target)
+	if n.Link != "" {
+		msg.lines = append(slices.Clip(msg.lines), n.Link)
+	}
 	for _, s := range c.globalSinks() {
 		s.sendMessage(msg, serverSource, "")
 	}

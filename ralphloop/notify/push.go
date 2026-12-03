@@ -44,6 +44,8 @@ func (t Target) Tag(kind string) string {
 		key = "design:" + t.Design
 	case t.Session != "":
 		key = "session:" + t.Session
+	case t.Page != "":
+		key = "page:" + t.Page
 	case t.FollowUps:
 		key = "follow-ups"
 	}
