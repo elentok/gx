@@ -310,7 +310,13 @@ function launchCards(stats: Stats): ChartCard[] {
 function LaunchSteps({ stats }: { stats: Stats }) {
   const steps = Object.entries(stats.launch.step_median_ms).sort(([a], [b]) => a.localeCompare(b))
   return (
-    <Box data-testid="launch-steps" display="flex" flexDirection="column" gap="1">
+    <Box
+      data-testid="launch-steps"
+      data-mock-part="median-per-step"
+      display="flex"
+      flexDirection="column"
+      gap="1"
+    >
       <Text fontWeight="medium">Median per step</Text>
       {steps.length === 0 ? (
         <Text color="text.muted">—</Text>
@@ -366,6 +372,8 @@ function ChartSections({
       <StatCard
         {...card}
         key={card.id}
+        // The mock spells the 5-hour cards out; pins are stored under the card id.
+        data-mock-part={card.id.replace("-5h-", "-5-hour-")}
         titleControl={
           <PinButton
             id={card.id}
@@ -390,7 +398,8 @@ function ChartSections({
     const left = cards.filter((c) => !pins.includes(c.id))
     if (left.length === 0 && !extra) return null
     return (
-      <Section id={id} title={title} tone={tone}>
+      // The mock names a heading by the first word of its id.
+      <Section id={id} mockPart={`heading-${id.split("-")[1]}`} title={title} tone={tone}>
         {left.map(draw)}
         {extra}
       </Section>
@@ -401,7 +410,7 @@ function ChartSections({
   return (
     <Box ref={root}>
       {pinnedCards.length > 0 && (
-        <Section id="stats-pinned" title="Pinned" tone="muted">
+        <Section id="stats-pinned" mockPart="heading-pinned" title="Pinned" tone="muted">
           {pinnedCards.map(draw)}
         </Section>
       )}
@@ -489,12 +498,21 @@ export function StatsPage({
 
   return (
     <DetailPage title={{ kind: "Stats" }}>
-      <PageHeader
-        title="Stats"
-        icon={<PageIcon kind="stats" />}
-        subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
-      />
-      <Box display="flex" alignItems="center" gap="4" mt="4">
+      <Box data-mock-part="header">
+        <PageHeader
+          title="Stats"
+          icon={<PageIcon kind="stats" />}
+          subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
+        />
+      </Box>
+      <Box
+        data-mock-part="filters"
+        display="flex"
+        alignItems="center"
+        gap="4"
+        mt="4"
+        w="fit-content"
+      >
         <chakra.select
           aria-label="Project"
           value={project}

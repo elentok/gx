@@ -7,18 +7,23 @@ export function Section({
   id,
   title,
   tone,
+  mockPart,
   children,
 }: {
   id: string
   title: string
   tone: Tone
+  /** Names the heading's box for the mock check. */
+  mockPart?: string
   children: ReactNode
 }) {
   return (
     <Box mt="6" role="region" aria-labelledby={id}>
-      <SectionHeading id={id} tone={tone}>
-        {title}
-      </SectionHeading>
+      <Box w="fit-content" data-mock-part={mockPart}>
+        <SectionHeading id={id} tone={tone}>
+          {title}
+        </SectionHeading>
+      </Box>
       <Box
         display="grid"
         // A zero minimum, so that a long headline or label cannot widen a column.

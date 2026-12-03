@@ -17,6 +17,7 @@ export type ChartCard = { id: string } & ComponentProps<typeof StatCard>
 interface StatCardProps {
   title: string
   titleControl?: ComponentProps<typeof Card>["titleControl"]
+  "data-mock-part"?: ComponentProps<typeof Card>["data-mock-part"]
   // The data days only; coming days stay out of the series, the "partial" badge and the average.
   days: string[]
   series: DaySeries[]
@@ -45,6 +46,7 @@ interface StatCardProps {
 export function StatCard({
   title,
   titleControl,
+  "data-mock-part": mockPart,
   days,
   series,
   chart = "bars",
@@ -69,7 +71,7 @@ export function StatCard({
   const average = dataDays === 0 ? 0 : total / dataDays
 
   return (
-    <Card title={title} titleControl={titleControl}>
+    <Card title={title} titleControl={titleControl} data-mock-part={mockPart}>
       <Box display="flex" alignItems="baseline" gap="2">
         <Text fontSize="2xl" fontWeight="semibold">
           {headline ?? shortCount(total)}

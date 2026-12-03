@@ -56,6 +56,56 @@ const cardEl = async (title: string) => {
   return (await screen.findByText(title)).closest<HTMLElement>("[data-tone]")!
 }
 
+test("with no pins, each part of the mock carries its name", async () => {
+  renderStats(async () => statsOf())
+  const part = (name: string) => document.querySelector(`[data-mock-part="${name}"]`)
+  const cards = {
+    "tickets-merged": "Tickets merged",
+    "epics-merged": "Epics merged",
+    "designs-completed": "Designs completed",
+    "lines-of-code": "Lines of code",
+    "follow-ups": "Follow-ups",
+    "forked-tickets": "Forked tickets",
+    "waiting-for-design": "Waiting for design",
+    "claude-weekly-burn": "Claude weekly burn",
+    "codex-weekly-burn": "Codex weekly burn",
+    "claude-5-hour-burn": "Claude 5-hour burn",
+    "codex-5-hour-burn": "Codex 5-hour burn",
+    tokens: "Tokens",
+    "spend-est": "Spend (est.)",
+    "words-read": "Words read",
+    "questions-asked": "Questions asked",
+    pauses: "Pauses",
+    "run-events": "Run events",
+    "pause-endings": "Pause endings",
+    "launch-time": "Launch time",
+    "breaks-and-unlocks": "Breaks and unlocks",
+  }
+  for (const [name, title] of Object.entries(cards)) {
+    const card = await cardEl(title)
+    expect(part(name), name).toBe(card)
+  }
+
+  const headings = {
+    "heading-throughput": "Throughput",
+    "heading-cost": "Cost and effort",
+    "heading-grilling": "Grilling",
+    "heading-friction": "Friction",
+    "heading-launch": "Launch",
+    "heading-mental": "Mental health",
+  }
+  for (const [name, title] of Object.entries(headings)) {
+    const heading = screen.getByRole("heading", { level: 2, name: title })
+    expect(part(name), name).toBe(heading.parentElement)
+    expect(part(name)?.children, name).toHaveLength(1)
+  }
+
+  expect(part("header")?.contains(screen.getByRole("heading", { level: 1 }))).toBe(true)
+  expect(part("header")?.contains(screen.getByTestId("page-header-subtitle"))).toBe(true)
+  expect(part("filters")).toBe(screen.getByLabelText("Project").parentElement)
+  expect(part("median-per-step")).toBe(screen.getByTestId("launch-steps"))
+})
+
 const amount = (value: number, no_data = false) => ({ value, no_data })
 
 type Series = { tokens: ReturnType<typeof amount>[]; spend: ReturnType<typeof amount>[] }
