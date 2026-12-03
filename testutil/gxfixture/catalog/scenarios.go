@@ -588,13 +588,13 @@ var Scenarios = map[string]scenario{
 	// per `gx server stats` range, days counted back from today; "all" is both
 	// projects:
 	//
-	//	         30 days          7 days
+	//	         30 days          14 days
 	//	         words questions  words questions
 	//	demo       310     7        60     2
 	//	other      240     5       200     4
 	//	all        550    12       260     6
 	//
-	// Counted days are 25, 10 and 3 days ago. The 4 days before the 25th have
+	// Counted days are 25, 17 and 3 days ago. The 4 days before the 25th have
 	// no_data (hatched); day 24 has no rounds, so it is a zero bar. The "started"
 	// marker is 12 days ago, so a transcript older than that sits before it.
 	// One Design record has no counts, so it is not counted.

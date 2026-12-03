@@ -384,7 +384,7 @@ Each item gives the route, its page and the page's main labels.
   - "No scheduled prompts yet." when empty
 - `/stats`: Stats
   - heading "Stats";
-  - "Project" and "Range" (7d, 30d, 90d) comboboxes;
+  - "Project" and "Range" (2 weeks, 30d, 90d) comboboxes;
   - section headings Throughput, Cost and effort, Grilling, Friction, Launch, Web performance (buttons "Hard loads",
     "Route changes", "LCP", "INP"; "Why slow? Diagnostics"), Mental health
 - `/cleanup`: Cleanup
@@ -1111,7 +1111,7 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     message; at 900px the mascot, message, sub-message, label, time, rule note and "Unlock anyway" are in order and the
     app behind is inert, at 375px the same order with a smaller mascot; "Unlock anyway" opens the input with its hint, a
     matching sentence enables the button, the click clears both pages and `gx rest --json` shows no period;
-    `#/stats?range=7` shows one Break and one Break unlock in "Mental health");
+    `#/stats` shows one Break and one Break unlock in "Mental health");
   - **207. Rest screen, Bedtime (R2)** (shape `bedtime`: "Back at" with the End time, `gx rest --json` shows the Bedtime
     period, the same order at 375px without a sub-message, a second page shows the same screen, and an unlock clears
     both and the period).

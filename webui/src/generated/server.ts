@@ -3834,11 +3834,10 @@ export interface FinishMoveResult {
  * generated types. They stay separate declarations: tygo turns a const block
  * into a union type named after the block.
  */
-export const StatsRangeWeek = 7;
 export const StatsRangeTwoWeeks = 14;
 export const StatsRangeMonth = 30;
 export const StatsRangeQuarter = 90;
-export const StatsDefaultRange = StatsRangeWeek;
+export const StatsDefaultRange = StatsRangeTwoWeeks;
 /**
  * StatsAmount is one day of a token or spend series. NoData marks a day that
  * had finished items and none carried a stamp; Value is then 0.

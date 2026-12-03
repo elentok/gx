@@ -5,12 +5,11 @@ import "github.com/elentok/gx/server/wire/statsdesigns"
 // The ranges the stats page offers, in days. The web UI reads them from the
 // generated types. They stay separate declarations: tygo turns a const block
 // into a union type named after the block.
-const StatsRangeWeek = 7
 const StatsRangeTwoWeeks = 14
 const StatsRangeMonth = 30
 const StatsRangeQuarter = 90
 
-const StatsDefaultRange = StatsRangeWeek
+const StatsDefaultRange = StatsRangeTwoWeeks
 
 // StatsAmount is one day of a token or spend series. NoData marks a day that
 // had finished items and none carried a stamp; Value is then 0.

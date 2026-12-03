@@ -149,8 +149,8 @@ func GrillingStats() scenario {
 			return conversations.GrillingItem{MessageID: id, At: noon(daysAgo), Questions: questions, Words: words}
 		}
 		return noon(12), []conversations.Record{
-			rec("conv-a", "demo:design-epic/01", item("m1", 25, 2, 100), item("m2", 10, 3, 150)),
-			rec("conv-b", "other:plan-epic/01", item("m3", 10, 1, 40), item("m4", 3, 4, 200)),
+			rec("conv-a", "demo:design-epic/01", item("m1", 25, 2, 100), item("m2", 17, 3, 150)),
+			rec("conv-b", "other:plan-epic/01", item("m3", 17, 1, 40), item("m4", 3, 4, 200)),
 			rec("conv-c", "demo:design-epic/01", item("m5", 3, 2, 60)),
 			rec("conv-uncounted", "demo:design-epic/01"),
 			// A plain session: not Design, so its record has no counts.

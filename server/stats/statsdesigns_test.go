@@ -57,7 +57,7 @@ func designStatsStore(t *testing.T) (get func(query string) wire.Stats) {
 			"05-fork.md":    implIssue("05", "implement", "done", "parent: \"01\"\n"+friction+"total_tokens: 10\nactual_cost: 6\n", ""),
 			"05-fork.jsonl": `{"seq":1,"type":"note","summary":"x"}` + "\n",
 		})
-		rigs.WriteProjectEpic(t, store, "proj", "beta", designMap("branch", 10, betaSaved), nil)
+		rigs.WriteProjectEpic(t, store, "proj", "beta", designMap("branch", 17, betaSaved), nil)
 		rigs.WriteProjectEpic(t, store, "proj", ".archive/beta-impl", open, map[string]string{
 			"01-a.md": implIssue("01", "implement", "done", "total_tokens: 10\nactual_cost: 8\n", "\n## Spec deviations\n\nn/a\n"),
 		})
@@ -185,7 +185,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestStats_DesignsFollowTheProjectFilterAndRange(t *testing.T) {
 	t.Parallel()
 	get := designStatsStore(t)
-	wantJSON(t, "7 days", designRows(get("")), `["other/gamma","proj/alpha"]`)
+	wantJSON(t, "default range", designRows(get("")), `["other/gamma","proj/alpha"]`)
 	wantJSON(t, "30 days", designRows(get("?range=30")), `["other/gamma","proj/alpha","proj/beta"]`)
 	wantJSON(t, "other", designRows(get("?range=30&project=other")), `["other/gamma"]`)
 }

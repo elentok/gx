@@ -297,10 +297,10 @@ test("the Launch section shows a dash with no launches", async () => {
 
 test("the URL filters drive the fetch and the controls", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
-  renderStats(fetchStats, "/stats?range=7&project=gx")
+  renderStats(fetchStats, "/stats?range=90&project=gx")
   await screen.findByText("Tickets merged")
-  expect(fetchStats).toHaveBeenCalledWith({ range: 7, project: "gx", includeDev: false })
-  expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("7")
+  expect(fetchStats).toHaveBeenCalledWith({ range: 90, project: "gx", includeDev: false })
+  expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("90")
   await waitFor(() =>
     expect(
       within(screen.getByLabelText("Project"))
@@ -315,7 +315,13 @@ test("changing a control rewrites the URL and refetches", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
   const router = renderStats(fetchStats)
   await screen.findByText("Tickets merged")
-  expect(fetchStats).toHaveBeenLastCalledWith({ range: 7, project: "", includeDev: false })
+  expect(fetchStats).toHaveBeenLastCalledWith({ range: 14, project: "", includeDev: false })
+  const options = within(screen.getByLabelText("Range")).getAllByRole("option")
+  expect(options.map((o) => o.textContent)).toEqual(["2 weeks", "30d", "90d"])
+  expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("14")
+  expect(screen.getByTestId("page-header-subtitle").textContent).toBe(
+    "All projects · last week and this week",
+  )
   fireEvent.change(screen.getByLabelText("Range"), { target: { value: "90" } })
   await waitFor(() =>
     expect(fetchStats).toHaveBeenLastCalledWith({ range: 90, project: "", includeDev: false }),
@@ -333,22 +339,24 @@ const perfStats = (wp: Partial<Stats["web_performance"]> = {}) =>
   statsOf({}, { web_performance: { ...statsOf().web_performance, ...wp } })
 
 test("the Web performance cards show value, pill, the server's change and the definition", async () => {
-  renderStats(async () =>
-    perfStats({
-      hard_loads: [
-        perfCard("lcp", 412, { p75: 2310, status: "good", change_pct: -7.2 }),
-        perfCard("inp", 96, { p75: 168, status: "needs-improvement" }),
-        perfCard("cls", 412, { p75: 0.04, status: "poor", change_pct: 0 }),
-        perfCard("app_ready", 412, { p75: 1840 }),
-        perfCard("fcp", 14, { p75: 1120, status: "good", change_pct: -11 }),
-      ],
-    }),
+  renderStats(
+    async () =>
+      perfStats({
+        hard_loads: [
+          perfCard("lcp", 412, { p75: 2310, status: "good", change_pct: -7.2 }),
+          perfCard("inp", 96, { p75: 168, status: "needs-improvement" }),
+          perfCard("cls", 412, { p75: 0.04, status: "poor", change_pct: 0 }),
+          perfCard("app_ready", 412, { p75: 1840 }),
+          perfCard("fcp", 14, { p75: 1120, status: "good", change_pct: -11 }),
+        ],
+      }),
+    "/stats?range=30",
   )
   const lcp = (await screen.findByTestId("perf-card-lcp")).textContent ?? ""
   expect(lcp).toContain("2.31 s")
   expect(lcp).toContain("412 samples")
   expect(lcp).toContain("good")
-  expect(lcp).toContain("-7% vs previous 7d")
+  expect(lcp).toContain("-7% vs previous 30d")
   expect(lcp).toContain("Largest Contentful Paint")
   const inp = screen.getByTestId("perf-card-inp").textContent ?? ""
   expect(inp).toContain("168 ms")
@@ -358,7 +366,7 @@ test("the Web performance cards show value, pill, the server's change and the de
   const cls = screen.getByTestId("perf-card-cls").textContent ?? ""
   expect(cls).toContain("0.04")
   expect(cls).toContain("poor")
-  expect(cls).toContain("0% vs previous 7d")
+  expect(cls).toContain("0% vs previous 30d")
   const app = screen.getByTestId("perf-card-app_ready").textContent ?? ""
   expect(app).toContain("no standard threshold")
   expect(app).not.toContain("good")
@@ -405,7 +413,7 @@ test("a project filter leaves the Web performance values unchanged and the scope
   expect(await sectionText()).toBe(unfiltered)
   expect(unfiltered).toContain("2.31 s")
   expect(await cardText("Tickets merged")).toContain("27")
-  expect(fetchStats).toHaveBeenLastCalledWith({ range: 7, project: "gx", includeDev: false })
+  expect(fetchStats).toHaveBeenLastCalledWith({ range: 14, project: "gx", includeDev: false })
   expect(screen.getByText(/All projects, ignores the project filter/)).toBeTruthy()
 })
 
@@ -434,7 +442,7 @@ test("Include dev refetches with includeDev and lives in the URL", async () => {
   expect(toggle.checked).toBe(false)
   fireEvent.click(toggle)
   await waitFor(() =>
-    expect(fetchStats).toHaveBeenLastCalledWith({ range: 7, project: "", includeDev: true }),
+    expect(fetchStats).toHaveBeenLastCalledWith({ range: 14, project: "", includeDev: true }),
   )
   expect(router.state.location.search).toBe("?dev=1")
   expect((screen.getByLabelText("Include dev") as HTMLInputElement).checked).toBe(true)
@@ -592,11 +600,12 @@ test("with no slowest routes the section shows a dash and no table", async () =>
   expect(box.textContent).toContain("—")
 })
 
-test("a bad range falls back to 7 days", async () => {
+test("an old 7-day link opens the two-week view", async () => {
   const fetchStats = vi.fn<FetchStats>(async () => statsOf())
-  renderStats(fetchStats, "/stats?range=5")
+  renderStats(fetchStats, "/stats?range=7")
   await screen.findByText("Tickets merged")
-  expect(fetchStats).toHaveBeenCalledWith({ range: 7, project: "", includeDev: false })
+  expect(fetchStats).toHaveBeenCalledWith({ range: 14, project: "", includeDev: false })
+  expect((screen.getByLabelText("Range") as HTMLSelectElement).value).toBe("14")
 })
 
 test("shows the spinner first, then an error with Retry when the fetch fails", async () => {

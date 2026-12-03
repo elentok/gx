@@ -262,7 +262,7 @@ func appendUsage(t *testing.T, path string, tokens int) {
 // todaysTokens is each cost group's tokens for today in /v1/stats.
 func todaysTokens(t *testing.T, socket string) map[string]float64 {
 	t.Helper()
-	st, err := apiclient.New(socket).Reads.Stats(context.Background(), 7, "", false)
+	st, err := apiclient.New(socket).Reads.Stats(context.Background(), 14, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}

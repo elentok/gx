@@ -16,7 +16,15 @@ import { amounts, compact, costCardProps, formatDuration, sumNullable } from "./
 import { DesignStats } from "./DesignStats"
 import { LimitBurnCards } from "./LimitBurnCards"
 import { Section } from "./Section"
-import { parseRange, RANGES, useStats, type FetchStats, type Stats } from "./stats"
+import {
+  parseRange,
+  rangeOptionLabel,
+  rangeSubtitle,
+  RANGES,
+  useStats,
+  type FetchStats,
+  type Stats,
+} from "./stats"
 import { WebPerformance, type PerfTab } from "./WebPerformance"
 
 const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
@@ -354,7 +362,7 @@ export function StatsPage({
       <PageHeader
         title="Stats"
         icon={<PageIcon kind="stats" />}
-        subtitle={`${project || "All projects"} · last ${range} days`}
+        subtitle={`${project || "All projects"} · ${rangeSubtitle(range)}`}
       />
       <Box display="flex" alignItems="center" gap="4" mt="4">
         <chakra.select
@@ -378,7 +386,7 @@ export function StatsPage({
         >
           {RANGES.map((r) => (
             <option key={r} value={r}>
-              {r}d
+              {rangeOptionLabel(r)}
             </option>
           ))}
         </chakra.select>

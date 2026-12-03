@@ -206,9 +206,9 @@ func TestGrillingStatsScenario_StatsReturnTheSeededTotals(t *testing.T) {
 		{[]string{"--range", "30"}, 550, 12},
 		{[]string{"--range", "30", "--project", "demo"}, 310, 7},
 		{[]string{"--range", "30", "--project", "other"}, 240, 5},
-		{[]string{"--range", "7"}, 260, 6},
-		{[]string{"--range", "7", "--project", "demo"}, 60, 2},
-		{[]string{"--range", "7", "--project", "other"}, 200, 4},
+		{[]string{"--range", "14"}, 260, 6},
+		{[]string{"--range", "14", "--project", "demo"}, 60, 2},
+		{[]string{"--range", "14", "--project", "other"}, 200, 4},
 	}
 	for _, tt := range tests {
 		var st wire.Stats

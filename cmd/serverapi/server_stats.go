@@ -31,7 +31,7 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
-	cmd.Flags().IntVar(&days, "range", 0, "days to cover: 7, 30 or 90 (default 7)")
+	cmd.Flags().IntVar(&days, "range", 0, "days to cover: 14, 30 or 90 (default 14)")
 	cmd.Flags().StringVar(&project, "project", "", "only this project (default: all projects)")
 	cmd.Flags().BoolVar(&includeDev, "include-dev", false, "count dev web performance samples too")
 	return cmd
@@ -78,7 +78,7 @@ func printWebPerformance(w io.Writer, s wire.Stats, includeDev bool) error {
 	if includeDev {
 		dev = "dev samples included"
 	}
-	if _, err := fmt.Fprintf(w, "web performance (%d days, %s)\n", s.Range, dev); err != nil {
+	if _, err := fmt.Fprintf(w, "web performance (%d days, %s)\n", len(s.Days), dev); err != nil {
 		return err
 	}
 	for _, tab := range []struct {

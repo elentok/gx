@@ -102,10 +102,22 @@ func TestServerStats_JSONHoldsGrillingSeries(t *testing.T) {
 	}
 }
 
+func TestServerStats_RangeHelpNamesTheOfferedRanges(t *testing.T) {
+	got := newServerStatsCmd(Deps{}).Flags().Lookup("range").Usage
+	if want := "days to cover: 14, 30 or 90 (default 14)"; got != want {
+		t.Errorf("--range help = %q, want %q", got, want)
+	}
+}
+
 func f64(v float64) *float64 { return &v }
 
 func TestServerStats_TextEndsWithWebPerformanceBlock(t *testing.T) {
-	s := wire.Stats{Range: 7}
+	// A two-week window early in the week holds fewer than 14 days.
+	days := []string{"d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8", "d9"}
+	zeros := make([]int, len(days))
+	s := wire.Stats{Range: 14, Days: days, Throughput: wire.StatsThroughput{
+		TicketsMerged: zeros, EpicsMerged: zeros, DesignsCompleted: zeros,
+	}}
 	s.WebPerformance.HardLoads = []wire.StatsWebPerfCard{
 		{Metric: "lcp", Count: 40, P75: f64(2100), Status: "good", ChangePct: f64(-5)},
 		{Metric: "cls", Count: 40, P75: f64(0.12), Status: "needs-improvement"},
@@ -127,7 +139,7 @@ func TestServerStats_TextEndsWithWebPerformanceBlock(t *testing.T) {
 		t.Fatalf("no web performance block: %s", out)
 	}
 	block := out[i:]
-	for _, want := range []string{"7 days", "dev samples hidden", "lcp", "2100", "count 40", "good", "needs-improvement", "route_ready", "b2", "+12.5%", "inp -", "launch: no data"} {
+	for _, want := range []string{"9 days", "dev samples hidden", "lcp", "2100", "count 40", "good", "needs-improvement", "route_ready", "b2", "+12.5%", "inp -", "launch: no data"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q: %s", want, out)
 		}

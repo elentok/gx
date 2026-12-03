@@ -53,14 +53,14 @@ type Stats struct {
 // New builds the stats read model.
 func New(d Deps) *Stats { return &Stats{Deps: d, epics: ticketmigrate.NewStoreCache()} }
 
-var statsRanges = []int{wire.StatsRangeWeek, wire.StatsRangeMonth, wire.StatsRangeQuarter}
+var statsRanges = []int{wire.StatsRangeTwoWeeks, wire.StatsRangeMonth, wire.StatsRangeQuarter}
 
 func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 	n := wire.StatsDefaultRange
 	if raw := r.URL.Query().Get("range"); raw != "" {
 		var err error
 		if n, err = strconv.Atoi(raw); err != nil || !slices.Contains(statsRanges, n) {
-			http.Error(w, "range must be 7, 30 or 90", http.StatusBadRequest)
+			http.Error(w, "range must be 14, 30 or 90", http.StatusBadRequest)
 			return
 		}
 	}

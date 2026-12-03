@@ -46,7 +46,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   }
   // Today's tokens per group from the CLI, the same numbers the page reads.
   const today = async () => {
-    const stats = JSON.parse(await fixture.cli("server", "stats", "--json", "--range", "7"))
+    const stats = JSON.parse(await fixture.cli("server", "stats", "--json", "--range", "14"))
     return Object.fromEntries(
       stats.cost.groups.map((g: { group: string; tokens: { value: number }[] }) => [
         g.group,
@@ -108,7 +108,7 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   // with no samples shows only the empty state, with no tabs or cards.
   const perfCounts = async () => {
     const stats = JSON.parse(
-      await fixture.cli("server", "stats", "--json", "--range", "7", "--include-dev"),
+      await fixture.cli("server", "stats", "--json", "--range", "14", "--include-dev"),
     )
     const wp = stats.web_performance
     const by = (cards: { metric: string; count: number }[], m: string) =>

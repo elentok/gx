@@ -248,10 +248,25 @@ func TestStats_ProjectFilter(t *testing.T) {
 func TestStats_Ranges(t *testing.T) {
 	t.Parallel()
 	get := statsFixture(t)
-	for query, want := range map[string]int{"": 7, "?range=7": 7, "?range=30": 30, "?range=90": 90} {
+	// The length of the two-week window depends on the weekday.
+	for _, query := range []string{"", "?range=14"} {
 		s := get(query)
-		if len(s.Days) != want || len(s.Throughput.TicketsMerged) != want {
-			t.Errorf("%q: %d days, %d points, want %d", query, len(s.Days), len(s.Throughput.TicketsMerged), want)
+		n := len(s.Days)
+		if s.Range != 14 || n < 8 || n > 14 || len(s.Throughput.TicketsMerged) != n {
+			t.Fatalf("%q: range %d, %d days, %d points", query, s.Range, n, len(s.Throughput.TicketsMerged))
+		}
+		first, err := time.ParseInLocation("2006-01-02", s.Days[0], time.Local)
+		if err != nil || first.Weekday() != time.Sunday {
+			t.Errorf("%q: first day = %q (%v), want a Sunday", query, s.Days[0], err)
+		}
+		if today := time.Now().Format("2006-01-02"); s.Days[n-1] != today {
+			t.Errorf("%q: last day = %q, want %q", query, s.Days[n-1], today)
+		}
+	}
+	for query, want := range map[string]int{"?range=30": 30, "?range=90": 90} {
+		s := get(query)
+		if len(s.Days) != want || len(s.Throughput.TicketsMerged) != want || s.ComingDays != nil {
+			t.Errorf("%q: %d days, %d points, coming %v, want %d and none", query, len(s.Days), len(s.Throughput.TicketsMerged), s.ComingDays, want)
 		}
 	}
 }
@@ -259,8 +274,9 @@ func TestStats_Ranges(t *testing.T) {
 func TestStats_BadRangeIs400(t *testing.T) {
 	t.Parallel()
 	h, base := servertest.StartWeb(t)
-	if code, _ := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats?range=14"); code != http.StatusBadRequest {
-		t.Errorf("range=14 = %d, want 400", code)
+	code, body := servertest.WebDo(t, h, http.MethodGet, base+"/v1/stats?range=7")
+	if code != http.StatusBadRequest || !strings.Contains(body, "range must be 14, 30 or 90") {
+		t.Errorf("range=7 = %d %q, want 400 naming 14, 30 and 90", code, body)
 	}
 }
 
@@ -804,10 +820,10 @@ func TestStats_MentalHealthCountsRestRecordsPerLocalDay(t *testing.T) {
 		}
 		return s
 	}
-	s := get("?range=7&project=nope")
+	s := get("?range=14&project=nope")
 	m := s.MentalHealth
-	if len(m.BreakStarts) != 7 || len(m.BreakUnlocks) != 7 || len(m.BedtimeUnlocks) != 7 {
-		t.Fatalf("series lengths = %d/%d/%d, want 7", len(m.BreakStarts), len(m.BreakUnlocks), len(m.BedtimeUnlocks))
+	if n := len(s.Days); len(m.BreakStarts) != n || len(m.BreakUnlocks) != n || len(m.BedtimeUnlocks) != n {
+		t.Fatalf("series lengths = %d/%d/%d, want %d", len(m.BreakStarts), len(m.BreakUnlocks), len(m.BedtimeUnlocks), n)
 	}
 	if got := statsAt(t, s, m.BreakStarts, 1); got != 1 {
 		t.Errorf("break starts day 1 = %d, want 1 (two starts minus one dropped)", got)
@@ -822,7 +838,7 @@ func TestStats_MentalHealthCountsRestRecordsPerLocalDay(t *testing.T) {
 		t.Errorf("break starts day 2 = %d, want 1 (local day, not UTC day)", got)
 	}
 	if slices.Max(m.BreakStarts) > 1 {
-		t.Errorf("day 20 start leaked into range 7: %v", m.BreakStarts)
+		t.Errorf("day 20 start leaked into range 14: %v", m.BreakStarts)
 	}
 	month := get("?range=30")
 	if got := statsAt(t, month, month.MentalHealth.BreakStarts, 20); got != 1 {
@@ -832,11 +848,11 @@ func TestStats_MentalHealthCountsRestRecordsPerLocalDay(t *testing.T) {
 
 func TestStats_MentalHealthIsZeroFilledWithoutRecords(t *testing.T) {
 	t.Parallel()
-	s := statsStore(t, func(string) {})("?range=7")
+	s := statsStore(t, func(string) {})("?range=14")
 	m := s.MentalHealth
 	for name, series := range map[string][]int{"starts": m.BreakStarts, "break": m.BreakUnlocks, "bed": m.BedtimeUnlocks} {
-		if series == nil || len(series) != 7 || slices.Max(series) != 0 {
-			t.Errorf("%s = %v, want 7 zeros", name, series)
+		if series == nil || len(series) != len(s.Days) || slices.Max(series) != 0 {
+			t.Errorf("%s = %v, want %d zeros", name, series, len(s.Days))
 		}
 	}
 }

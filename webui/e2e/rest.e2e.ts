@@ -75,7 +75,7 @@ test("206. Rest screen, Break (R1)", async ({ page, start }) => {
 
   // Stats: one Break and one Break unlock today.
   await page.evaluate(() => {
-    location.hash = "#/stats?range=7"
+    location.hash = "#/stats"
   })
   const section = page.getByRole("region", { name: "Mental health" })
   await expect(section).toContainText("1 Breaks · 1 unlocks")

@@ -42,7 +42,7 @@ func TestStats_WebPerformanceBuildStripComparesCurrentWithPreviousBuild(t *testi
 		perfRepeat(0, 20, inBuild("c3", "1.2", webperf.Sample{Metric: "lcp", Tab: "hard", Value: 9000, Env: "dev"})),
 	)
 
-	strip := get("?range=7").WebPerformance.BuildStrip
+	strip := get("?range=14").WebPerformance.BuildStrip
 	if strip == nil || strip.Previous == nil {
 		t.Fatalf("strip = %+v, want current and previous", strip)
 	}
@@ -56,7 +56,7 @@ func TestStats_WebPerformanceBuildStripComparesCurrentWithPreviousBuild(t *testi
 		t.Errorf("js change = %v, want nil with 19 current samples", *strip.JSChangePct)
 	}
 
-	withDev := get("?range=7&include_dev=true").WebPerformance.BuildStrip
+	withDev := get("?range=14&include_dev=true").WebPerformance.BuildStrip
 	if withDev.Current.BuildID != "c3" || withDev.Previous.BuildID != "b2" {
 		t.Errorf("with dev builds = %s / %s, want c3 / b2", withDev.Current.BuildID, withDev.Previous.BuildID)
 	}
@@ -68,7 +68,7 @@ func TestStats_WebPerformanceBuildStripPreviousSeenOutsideRangeHasNullChanges(t 
 		perfRepeat(20, 20, inBuild("a1", "1.0", perfSample("lcp", "hard", 1000))),
 		perfRepeat(1, 20, inBuild("b2", "1.1", perfSample("lcp", "hard", 1500))),
 	)
-	strip := get("?range=7").WebPerformance.BuildStrip
+	strip := get("?range=14").WebPerformance.BuildStrip
 	if strip == nil || strip.Previous == nil || strip.Previous.BuildID != "a1" {
 		t.Fatalf("strip = %+v, want previous a1", strip)
 	}
@@ -80,11 +80,11 @@ func TestStats_WebPerformanceBuildStripPreviousSeenOutsideRangeHasNullChanges(t 
 func TestStats_WebPerformanceBuildStripWithOneBuildHasNoPrevious(t *testing.T) {
 	t.Parallel()
 	get := perfStats(t, perfRepeat(1, 20, inBuild("b2", "1.1", perfSample("lcp", "hard", 1500))))
-	wp := get("?range=7").WebPerformance
+	wp := get("?range=14").WebPerformance
 	if wp.BuildStrip == nil || wp.BuildStrip.Previous != nil || wp.BuildStrip.LCPChangePct != nil {
 		t.Errorf("strip = %+v, want current only and no change", wp.BuildStrip)
 	}
-	if empty := get("?range=7").WebPerformance; empty.PoorINP.TopActions == nil {
+	if empty := get("?range=14").WebPerformance; empty.PoorINP.TopActions == nil {
 		t.Errorf("top actions must be a list, not null")
 	}
 }
@@ -103,7 +103,7 @@ func TestStats_WebPerformanceWhySlowRowsCompareBuildsAndSkipZeroTransfers(t *tes
 		perfRepeat(1, 20, with("b2", 150, 300, 1500, 0)),
 		perfRepeat(1, 20, route),
 	)
-	rows := get("?range=7").WebPerformance.WhySlow
+	rows := get("?range=14").WebPerformance.WhySlow
 
 	ttfb := whySlow(t, rows, "ttfb")
 	ptrVal(t, "ttfb p75", ttfb.P75, 150)
@@ -139,7 +139,7 @@ func TestStats_WebPerformanceWhySlowTTFBCountsOnlyAppReadySamples(t *testing.T) 
 	poorLCP.TTFB = fptr(900)
 	get := perfStats(t, perfRepeat(1, 20, ready), perfRepeat(1, 20, poorLCP))
 
-	ttfb := whySlow(t, get("?range=7").WebPerformance.WhySlow, "ttfb")
+	ttfb := whySlow(t, get("?range=14").WebPerformance.WhySlow, "ttfb")
 	if ttfb.Count != 20 {
 		t.Errorf("ttfb count = %d, want 20 (app_ready samples only)", ttfb.Count)
 	}
@@ -162,7 +162,7 @@ func TestStats_WebPerformancePoorINPCoversBothTabsAndAllBuilds(t *testing.T) {
 		perfRepeat(1, 5, poor("b2", "route", "zzz", "", 200)), // not poor: 200 is the limit
 		perfRepeat(1, 1, poor("b2", "route", "", "graph", 400)),
 	)
-	p := get("?range=7").WebPerformance.PoorINP
+	p := get("?range=14").WebPerformance.PoorINP
 	if p.Count != 12 {
 		t.Errorf("poor count = %d, want 12", p.Count)
 	}

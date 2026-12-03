@@ -96,13 +96,14 @@ func TestStats_WebPerformanceCardsCarryP75StatusAndChange(t *testing.T) {
 	}
 	get := perfStats(t,
 		perfRepeat(1, 20, perfSample("lcp", "hard", 1500)),
-		perfRepeat(13, 20, perfSample("lcp", "hard", 1000)),
+		// The first day of the previous 30-day window, which also covers it.
+		perfRepeat(59, 20, perfSample("lcp", "hard", 1000)),
 		perfRepeat(1, 19, perfSample("inp", "hard", 300)),
 		perfRepeat(1, 20, perfSample("inp", "route", 600)),
 		perfRepeat(1, 20, perfSample("fcp", "", 2500)),
 		appReady,
 	)
-	wp := get("?range=7").WebPerformance
+	wp := get("?range=30").WebPerformance
 
 	lcp := perfCard(t, wp.HardLoads, "lcp")
 	ptrVal(t, "lcp p75", lcp.P75, 1500)
@@ -156,10 +157,10 @@ func TestStats_WebPerformanceCardsCarryP75StatusAndChange(t *testing.T) {
 
 func TestStats_WebPerformanceChangeIsNullWithoutStoredPrecedingWindow(t *testing.T) {
 	t.Parallel()
-	// The oldest file is day 5, inside the 7-day window: the window before it
-	// (days 7 to 13) is not covered, even though it would hold samples.
+	// The oldest file is day 5, inside the 30-day window: the window before it
+	// is not covered by stored data.
 	get := perfStats(t, perfRepeat(1, 20, perfSample("lcp", "hard", 1500)), perfRepeat(5, 20, perfSample("lcp", "hard", 1000)))
-	lcp := perfCard(t, get("?range=7").WebPerformance.HardLoads, "lcp")
+	lcp := perfCard(t, get("?range=30").WebPerformance.HardLoads, "lcp")
 	if lcp.Count != 40 || lcp.ChangePct != nil {
 		t.Errorf("lcp = %+v, want count 40 and null change", lcp)
 	}
@@ -175,7 +176,7 @@ func TestStats_WebPerformanceCountsFollowTheRange(t *testing.T) {
 	for _, tc := range []struct {
 		query string
 		want  int
-	}{{"?range=7", 10}, {"?range=30", 30}, {"?range=90", 60}} {
+	}{{"?range=14", 10}, {"?range=30", 30}, {"?range=90", 60}} {
 		lcp := perfCard(t, get(tc.query).WebPerformance.HardLoads, "lcp")
 		if lcp.Count != tc.want {
 			t.Errorf("%s lcp count = %d, want %d", tc.query, lcp.Count, tc.want)
@@ -262,7 +263,7 @@ func TestStats_WebPerformanceTrendIsDailyAcrossBothTabs(t *testing.T) {
 		perfRepeat(2, 1, perfSample("inp", "route", 400)),
 		perfRepeat(0, 5, perfSample("lcp", "hard", 2000)),
 	)
-	s := get("?range=7")
+	s := get("?range=14")
 	var inp, lcp wire.StatsWebPerfTrend
 	for _, tr := range s.WebPerformance.Trend {
 		switch tr.Metric {
@@ -305,7 +306,7 @@ func TestStats_WebPerformanceSlowestRoutesAreTheFiveHighestP75(t *testing.T) {
 	app.Route = "cleanup"
 	seeds = append(seeds, perfRepeat(1, 20, app))
 
-	got := perfStats(t, seeds...)("?range=7").WebPerformance.SlowestRoutes
+	got := perfStats(t, seeds...)("?range=14").WebPerformance.SlowestRoutes
 	var names []string
 	for _, r := range got {
 		names = append(names, r.Route)

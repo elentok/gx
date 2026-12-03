@@ -5,15 +5,21 @@ import {
   StatsDefaultRange,
   StatsRangeMonth,
   StatsRangeQuarter,
-  StatsRangeWeek,
+  StatsRangeTwoWeeks,
   type Stats,
 } from "../generated/server"
 import { useFetched, type FetchedState } from "../useFetched"
 
 export type { Stats }
 
-export const RANGES = [StatsRangeWeek, StatsRangeMonth, StatsRangeQuarter]
+export const RANGES = [StatsRangeTwoWeeks, StatsRangeMonth, StatsRangeQuarter]
 export const DEFAULT_RANGE = StatsDefaultRange
+
+// The two-week window runs from a week start, so it is not "the last 14 days".
+export const rangeOptionLabel = (range: number) =>
+  range === StatsRangeTwoWeeks ? "2 weeks" : `${range}d`
+export const rangeSubtitle = (range: number) =>
+  range === StatsRangeTwoWeeks ? "last week and this week" : `last ${range} days`
 
 // Stats move slowly, and each read walks the whole store: events refetch at most this often, visible tab only.
 export const STATS_REFETCH_INTERVAL_MS = 5 * 60 * 1000
