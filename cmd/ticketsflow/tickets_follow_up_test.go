@@ -155,16 +155,26 @@ func TestExecute_TicketsFollowUpAdd_RecordsTheCallersEpic(t *testing.T) {
 	oneOffs := filepath.Join(project, tickets.OneOffsEpic)
 	writeEpicTicket(t, project, tickets.OneOffsEpic, "01-retro.md", ticketFrontmatter("01", "unique: \""+oneoff.RetroKey("mine", "reviewed")+"\"\n"))
 	testutil.EnsureEpicTicketMD(t, oneOffs)
+	writeEpicTicket(t, project, tickets.OneOffsEpic, "02-item.md", ticketFrontmatter("02", ""))
+	backlog := filepath.Join(project, "later")
+	testutil.Mkdir(t, backlog)
+	testutil.WriteFile(t, backlog, "ticket.md", "---\nkind: backlog\n---\n")
 
 	for _, tc := range []struct {
-		name, session string
-		want          []string
+		name, session, branch string
+		want                  []string
 	}{
-		{"a ticket agent", "mine:epic/06", []string{"mine:epic"}},
-		{"a Retro stands for the epic it reviews", "mine:one-offs/01", []string{"mine:reviewed"}},
-		{"no agent facts", "", nil},
+		{"a ticket agent", "mine:epic/06", "", []string{"mine:epic"}},
+		{"a Retro stands for the epic it reviews", "mine:one-offs/01", "", []string{"mine:reviewed"}},
+		{"no agent facts", "", "", nil},
+		{"a follow-ups ticket", "mine:follow-ups/01", "", nil},
+		{"a Backlog ticket", "mine:later/01", "", nil},
+		{"a one-off that is no Retro", "mine:one-offs/02", "ralph-loop/one-offs-item-02", nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.branch != "" {
+				testutil.MustGitExported(t, repo, "checkout", "-b", tc.branch)
+			}
 			tk := fileFollowUpAs(t, repo, project, tc.session)
 			if !slices.Equal(tk.SourceEpics, tc.want) {
 				t.Errorf("source_epics = %q, want %q", tk.SourceEpics, tc.want)

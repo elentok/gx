@@ -182,7 +182,7 @@ no worse than today.
 
 ### Source epics
 
-- gx records the source epic when a follow-up is filed: the epic the filing agent works on, the epic a Retro reviews, or the epic an automatic reporter files from. gx finds it from the calling agent's session, ticket or branch. Filers pass nothing new.
+- gx records the source epic when a follow-up is filed: the epic the filing agent works on, the epic a Retro reviews, or the epic an automatic reporter files from. gx finds it from the calling agent's session, ticket or branch. Filers pass nothing new. One-offs, `follow-ups` (archived or not) and Backlog epics are not recorded.
 - A follow-up waits while a source epic is an implementation epic whose code is not on trunk and that is not cancelled. A finished epic with nothing to merge, and an archived epic, no longer block. One-offs, `follow-ups`, Backlog, map and initiative epics never block. With several source epics, it waits for all. A project without git never waits.
 - Waiting is not a pause. The person can end it by closing the follow-up.
 

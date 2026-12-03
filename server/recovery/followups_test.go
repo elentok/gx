@@ -335,6 +335,28 @@ func TestWriteFollowUp_RecordsTheTicketsEpicAsTheSourceEpic(t *testing.T) {
 	}
 }
 
+func TestWriteFollowUp_RecordsNoSourceEpicForAnEpicThatLandsNoCode(t *testing.T) {
+	t.Parallel()
+	for _, epic := range []string{tickets.OneOffsEpic, tickets.FollowUpsEpic, "later"} {
+		t.Run(epic, func(t *testing.T) {
+			t.Parallel()
+			s, store, _, _ := mergedInvestigation(t, investigateReport(proposalCatalogEntry), "proj:follow-ups")
+			backlog := filepath.Join(store, "proj", "later")
+			testutil.Mkdir(t, backlog)
+			testutil.WriteFile(t, backlog, "ticket.md", "---\nkind: backlog\n---\n")
+			spec := ticketwrite.FollowUp{Slug: "guard", Title: "Guard fired", Source: "S.", Problem: "P.", SuggestedFix: "F.", Key: "guard/a"}
+
+			path, err := s.WriteFollowUp(tickets.Address{Project: "proj", Epic: epic, ID: "03"}, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if parsed, err := schema.ParseTicket(path); err != nil || len(parsed.SourceEpics) != 0 {
+				t.Errorf("source epics = %q, %v; want none", parsed.SourceEpics, err)
+			}
+		})
+	}
+}
+
 func TestFileBrokenRule_RecordsNoSourceEpic(t *testing.T) {
 	t.Parallel()
 	s, store, _, _ := mergedInvestigation(t, investigateReport(proposalCatalogEntry), "proj:follow-ups")

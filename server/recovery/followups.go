@@ -153,12 +153,22 @@ func (rec *Recovery) WriteFollowUp(from tickets.Address, f ticketwrite.FollowUp)
 	if err != nil {
 		return "", err
 	}
-	return WriteFollowUpIn(epicPath, from.String(), f, EpicRef(from))
+	return WriteFollowUpIn(epicPath, from.String(), f, SourceEpics(rec.d.Projects.Dir, from)...)
 }
 
-// EpicRef is the project:epic a ticket's address sits in, the form a
-// follow-up's source epics are recorded in.
-func EpicRef(a tickets.Address) string { return a.Project + ":" + a.Epic }
+// SourceEpics is the source epics a follow-up filed from the ticket at from
+// records: its epic as project:epic, or none when that epic is not recordable.
+// projectDir resolves a project's directory.
+func SourceEpics(projectDir func(project string) (string, error), from tickets.Address) []string {
+	dir, err := projectDir(from.Project)
+	if err != nil {
+		dir = ""
+	}
+	if !candidates.RecordableSource(dir, from.Epic) {
+		return nil
+	}
+	return []string{from.Project + ":" + from.Epic}
+}
 
 // WriteFollowUpIn is WriteFollowUp into the epic at epicPath, for a repeat seen
 // in source, a description of the place. A new follow-up records sourceEpics
