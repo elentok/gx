@@ -134,7 +134,7 @@ Run `gx check --since <target>`. Each failure kind in its output has its own
 path; all paths run in both modes.
 
 While you fix a failure, run `gx check --kind guards` after each batch of edits
-(seconds), before the full `gx check --since <target>`. A `test` kind skipped
+(seconds), before you commit and [rerun](#rerun-after-a-fix-commit). A `test` kind skipped
 with `guards failed` has run no tests: fix the guards first, then rerun. For
 guards that are red for a reason the ticket does not own, run
 `gx check --since <target> --tests-on-red-guards`.
@@ -149,7 +149,8 @@ whatever the size. The only exceptions are under "When to ask".
 
 Fix the code, for example move or split code for a size limit, or replace an added sleep. A
 mechanical move is not a design choice. Commit on the rebased branch as
-`<branch>: Fix guards after rebase onto <target>`, then rerun **all** checks from the start.
+`<branch>: Fix guards after rebase onto <target>`, then follow
+[Rerun after a fix commit](#rerun-after-a-fix-commit).
 
 A guard that also fails on `<target>` is yours to fix too when the fix is mechanical (moving or
 splitting code counts). Don't ask; "When to ask" lists the only exceptions. For such a fix:
@@ -161,7 +162,7 @@ splitting code counts). Don't ask; "When to ask" lists the only exceptions. For 
 3. Find the open follow-up that tracks the failure with `gx tickets follow-up search` and append the
    fix to it with `gx tickets section --append <addr> Evidence -`. With none, file it through
    [gx-follow-up](../gx-follow-up/SKILL.md), `unattended`.
-4. Rerun **all** checks from the start.
+4. Follow [Rerun after a fix commit](#rerun-after-a-fix-commit).
 
 ### Format, lint or typecheck failure: one fixer
 
@@ -172,10 +173,10 @@ branch with the subject
 `<branch>: Fix typecheck/lint after rebase onto <target>`. The commit goes
 with the branch, so a merge ticket stays commitless.
 
-Then rerun **all** checks from the start. The fixer runs once per run: if
-typecheck or lint/format fails again, **stop: `checks still fail after the
-fixer: <check>`** with the output. Keep the rebased branch and the fixer
-commit.
+Then follow [Rerun after a fix commit](#rerun-after-a-fix-commit). The fixer
+runs once per run: if typecheck or lint/format fails again, **stop: `checks
+still fail after the fixer: <check>`** with the output. Keep the rebased branch
+and the fixer commit.
 
 ### Test failure: flaky-test triage
 
@@ -196,7 +197,7 @@ test, with the rerun results and the evidence.
   test, its rerun results and output; Source names the branch and, in ticket
   mode, `<addr>`; pass `unattended` and `category: bug`. Note the address it
   returns for each.
-  After a flake fix, once all checks pass, find its follow-up with
+  After a flake fix, once [all checks pass](#all-checks-pass), find its follow-up with
   `gx tickets follow-up search` and run
   `gx tickets close <addr> --reason fixed --note <note>`, where the note names
   the fix commit and the branch. Close it before the fix is on <target>.
@@ -211,9 +212,9 @@ First decide why each one fails:
 - **It is flaky** — apply the flake rule in "Test failure: flaky-test triage". When it applies, the
   test waits for the event (poll with a timeout), never a fixed sleep.
 
-Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`, then rerun
-**all** checks from the start. In ticket mode, log every fix that changes a test expectation under
-`## Spec deviations` (`gx tickets section --append <addr> "Spec deviations" -`): one bullet with
+Commit on the rebased branch as `<branch>: Fix <test> after rebase onto <target>`, then follow
+[Rerun after a fix commit](#rerun-after-a-fix-commit). In ticket mode, log every fix that changes a
+test expectation under `## Spec deviations` (`gx tickets section --append <addr> "Spec deviations" -`): one bullet with
 the test, the old and new expectation, and why.
 
 ### Regenerate command
@@ -224,6 +225,30 @@ add first (for example a named schema step) is part of that change, as long as t
 nothing to decide about it. Commit as under "Fixing a failing test", and list each command in the
 report: `## Spec deviations` in ticket mode, the Step 5 report in manual mode. A guard exemption or
 an allowlist entry is not a regeneration: see "When to ask".
+
+### Rerun after a fix commit
+
+A fix is **Markdown-only** when every file changed since the commit that the last check run covered
+is a Markdown file (extension `md`). This counts all fix commits made since that run. Confirm it
+with `git diff --name-only <commit> HEAD`, not from memory.
+
+Any other fix reruns all checks from the start with `gx check --since <target>`.
+
+After a Markdown-only fix, run these and nothing else:
+
+1. **Guards:** `gx check --since <target> --kind guards`. Keep `--since`: after the commit, a bare
+   `gx check` selects only uncommitted files, so it finds none.
+2. **The tests that failed**, through `gx brief`.
+3. **The tests that read the changed files.** Search the test files for each changed file name and
+   for its directory names, since a test can walk or embed a directory instead of naming the file.
+   Run each matching package or test file whole. When unsure whether a test reads a file, run it. A
+   `format` or `lint` command that checks Markdown counts too, so rerun that kind.
+4. **Anything not yet passed:** a kind that was skipped (for example `test` skipped with
+   `guards failed`), a kind or test step that never ran, and a kind that failed without naming its
+   tests. Rerun each such kind whole with `gx check --since <target> --kind <kinds>`.
+
+A failure in these reruns takes the same Step 4 failure path. After the next fix, judge again
+whether it is Markdown-only.
 
 ### When to ask
 
@@ -257,7 +282,9 @@ follows the steps under "Guard failure".
 
 ### All checks pass
 
-Continue to Step 5.
+All checks pass when each check passed, either in an earlier run of this rebase or in a rerun. An
+earlier pass counts only when the later fixes were
+[Markdown-only](#rerun-after-a-fix-commit). Continue to Step 5.
 
 ## Step 5: finish
 

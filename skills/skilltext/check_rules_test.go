@@ -160,6 +160,16 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"### Regenerate command", "own output names a command", "the change is mechanical", "run it without asking",
 			"in the report", "allowlist entry",
 		}},
+		{"merge markdown-only rerun", "gx-merge/SKILL.md", []string{
+			"### Rerun after a fix commit",
+			"A fix is **Markdown-only** when every file changed since the commit that the last check run covered is a Markdown file (extension `md`)",
+			"all fix commits made since that run", "`git diff --name-only <commit> HEAD`",
+			"Any other fix reruns all checks from the start with `gx check --since <target>`",
+			"`gx check --since <target> --kind guards`",
+			"**The tests that failed**, through `gx brief`",
+			"**The tests that read the changed files.**", "each changed file name and for its directory names",
+			"**Anything not yet passed:**", "`gx check --since <target> --kind <kinds>`",
+		}},
 		{"implement no-confirm", "gx-implement/SKILL.md", []string{
 			"the ticket itself allows a fallback", "could be answered with \"agree\"",
 			"your own diff causes", "before raising a limit", "still blocks `finished`",
@@ -380,7 +390,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		{"verify", "gx-verify/SKILL.md", []string{"## Check Table"}},
 		{"merge", "gx-merge/SKILL.md", []string{
 			"touches neither the test file", "Any other branch-fault test", "Small test drift", "10 lines or fewer",
-			"gx tickets section <addr> \"Spec deviations\"",
+			"gx tickets section <addr> \"Spec deviations\"", "then rerun **all** checks from the start",
 		}},
 		{"verify-epic", "gx-verify-epic/SKILL.md", []string{"CI does that", "gofmt -l"}},
 		{"index", "../.ai/index.md", []string{"make test-server", "-timeout 60s"}},
