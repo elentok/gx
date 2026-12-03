@@ -401,9 +401,10 @@ func TestJudgeLaunch_RefusesAnOldClaude(t *testing.T) {
 }
 
 const (
-	turnEndedUnready = "launch failed: the judge's turn ended before gx_ready succeeded: its prompt was blocked or never ran"
-	exitedUnready    = "launch failed: the judge agent exited before its first model request"
-	noResult         = "the judge ended without a result"
+	turnEndedUnready    = "launch failed: the judge's turn ended before gx_ready succeeded: its prompt was blocked or never ran"
+	turnEndedUnanswered = "launch failed: the judge's turn ended before the model answered: its prompt was blocked or never ran"
+	exitedUnready       = "launch failed: the judge agent exited before its first model request"
+	noResult            = "the judge ended without a result"
 )
 
 // awaitJudgeRun waits until the judge has its prompt and a tracked run.
@@ -501,29 +502,42 @@ func TestJudgeStart_ReadyJudgeIsNoFailedStart(t *testing.T) {
 	}
 }
 
-// Nothing marks a Codex judge ready, so a finished turn is no failed start.
+// Nothing marks a Codex judge ready, so a turn the model answered is no failed
+// start.
 func TestJudgeStart_CodexFinishedTurnIsNoFailedStart(t *testing.T) {
 	t.Parallel()
-	for name, tc := range map[string]struct {
-		state    agentrunner.State
-		answered bool
-	}{
-		"idle": {agentrunner.StateIdle, false},
-		"done": {agentrunner.StateDone, true},
+	for name, state := range map[string]agentrunner.State{
+		"idle": agentrunner.StateIdle,
+		"done": agentrunner.StateDone,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			_, setup := withCodexLogin(t, true)
 			h, fake, store := queueJudge(t, "codex", "unknown", setup, spentRetry(t))
 			awaitJudgeRun(t, h, fake, 1)
-			if tc.answered {
-				writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
-			}
-			fake.SetState(judgeLabel, tc.state, "")
+			writeJudgeAnswer(t, fake.StartOptions(judgeLabel)[0])
+			fake.SetState(judgeLabel, state, "")
 			wantJudgePause(t, fake, store, noResult)
 			if body := readJudgeTicket(t, store); strings.Contains(body, "launch failed") {
 				t.Errorf("ticket = %s, want no failed start", body)
 			}
+		})
+	}
+}
+
+func TestJudgeStart_CodexTurnEndingUnansweredFails(t *testing.T) {
+	t.Parallel()
+	for name, rollout := range map[string]bool{"no rollout": false, "rollout with no answer": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, setup := withCodexLogin(t, true)
+			h, fake, store := queueJudge(t, "codex", "unknown", setup, spentRetry(t))
+			awaitJudgeRun(t, h, fake, 1)
+			if rollout {
+				writeJudgeSession(t, fake.StartOptions(judgeLabel)[0], "")
+			}
+			fake.SetState(judgeLabel, agentrunner.StateIdle, "")
+			wantJudgePause(t, fake, store, turnEndedUnanswered)
 		})
 	}
 }
@@ -559,14 +573,20 @@ func TestJudgeStart_CodexExit(t *testing.T) {
 // request.
 func writeJudgeAnswer(t *testing.T, start agentrunner.StartOptions) {
 	t.Helper()
+	writeJudgeSession(t, start, `{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10}}}}`+"\n")
+}
+
+// writeJudgeSession writes a Codex judge's rollout: its session_meta line and
+// then events. With no events, the model never answered.
+func writeJudgeSession(t *testing.T, start agentrunner.StartOptions, events string) {
+	t.Helper()
 	dir := filepath.Join(harness.LookupEnv(start.Env, "CODEX_HOME"), "sessions")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	rollout := fmt.Sprintf(`{"type":"session_meta","payload":{"cwd":%q,"source":"cli","timestamp":%q}}
-{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":10}}}}
-`, start.Cwd, time.Now().Format(time.RFC3339Nano))
-	if err := os.WriteFile(filepath.Join(dir, "rollout.jsonl"), []byte(rollout), 0o644); err != nil {
+	meta := fmt.Sprintf(`{"type":"session_meta","payload":{"cwd":%q,"source":"cli","timestamp":%q}}`,
+		start.Cwd, time.Now().Format(time.RFC3339Nano))
+	if err := os.WriteFile(filepath.Join(dir, "rollout.jsonl"), []byte(meta+"\n"+events), 0o644); err != nil {
 		t.Fatal(err)
 	}
 }

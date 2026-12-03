@@ -47,8 +47,9 @@ func (l *Launcher) checkJudgeClaude(env []string) error {
 }
 
 // judgeStartFailure turns the end of a wait into a failed launch when the run is
-// a Judge that never started. A blocked Claude prompt reads as a finished turn,
-// so only the record tells. Any other end keeps waitErr.
+// a Judge that never started. A blocked prompt reads as a finished turn, so only
+// the Judge's record (claude) or rollout (Codex) tells. Any other end keeps
+// waitErr.
 func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitErr error) error {
 	// A session that is already gone when the wait looks for it reads as not found.
 	died := errors.Is(waitErr, agentrunner.ErrSessionDied) || errors.Is(waitErr, agentrunner.ErrHolderDead) ||
@@ -80,7 +81,7 @@ func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitEr
 	} else if st.State == agentrunner.StateDone {
 		why = errors.New(exited)
 	} else if codex {
-		return nil
+		why = errors.New("the judge's turn ended before the model answered: its prompt was blocked or never ran")
 	} else {
 		why = errors.New("the judge's turn ended before gx_ready succeeded: its prompt was blocked or never ran")
 	}
