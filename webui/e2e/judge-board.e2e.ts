@@ -15,7 +15,7 @@ const goto = async (page: Page, hash: string, url: RegExp, heading: string) => {
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true })
 const readyEpic = (page: Page) => page.locator('[data-mock-part="ready-epic"]')
 
-test("238. Judge board: page and Ready epic button", async ({ page, start }) => {
+test("245. Judge board: page and Ready epic button", async ({ page, start }) => {
   const fixture = await start("judge", { shape: "board" })
   await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
 
@@ -112,7 +112,7 @@ test("238. Judge board: page and Ready epic button", async ({ page, start }) => 
   await expect(detail(page)).toHaveCount(0)
 })
 
-test("238. Judge board: sidebar, Epics and One-offs", async ({ page, start }) => {
+test("245. Judge board: sidebar, Epics and One-offs", async ({ page, start }) => {
   const fixture = await start("judge", { shape: "board" })
   await goto(page, "#/epics", /\/epics/, "Epics")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
@@ -180,7 +180,7 @@ test("238. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   await expect(page.getByText("1 question · 1 failed")).toBeVisible()
 })
 
-test("238. Judge board: empty page", async ({ page, start }) => {
+test("245. Judge board: empty page", async ({ page, start }) => {
   await start("judge", { shape: "empty" })
   await goto(page, "#/follow-ups", /\/follow-ups/, "Follow-ups")
   await expect(page.getByText("No follow-ups yet.")).toBeVisible()

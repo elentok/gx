@@ -595,7 +595,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 ### `judge-board.e2e.ts`
 
-- **238. Judge board** (three tests under one number)
+- **245. Judge board** (three tests under one number)
   - page and Ready epic button: scenario `judge`, shape `board`, no reload. Groups with counts and the header line
     "2 questions · 1 failed · 5 in progress", a result's detail; one row's detail in each other group (the question and
     "Send answer", the failure reason and "Retry", "Open the judge", "Waits for gx:web-perf"), nothing sent;
