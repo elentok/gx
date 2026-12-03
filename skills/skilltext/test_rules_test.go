@@ -331,14 +331,14 @@ func TestE2eWorkOrder(t *testing.T) {
 	const path = "gx-implement/SKILL.md"
 	const heading = "## E2e work: one order"
 	checkAnchors(t, path, heading, "`--repeat-each 20`, on new or rewritten flows only",
-		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)")
+		"`Red-first: n/a: <reason>`", "(#e2e-work-one-order)", "`gx check --kind format,lint`")
 	checkAnchors(t, gxOnlySkill, "## Red run of a flow", "reaches the new steps")
 
 	text := normalizeSpace(readFile(t, path))
 	_, section, _ := strings.Cut(text, heading)
 	section, _, _ = strings.Cut(section, " ## ")
 	last := -1
-	for _, step := range []string{"**Red run.**", "**Green.**", "**Repeat runs.**", "**Diff review.**", "**`gx check`.**", "**Commit.**"} {
+	for _, step := range []string{"**Red run.**", "**Green.**", "**Diff review.**", "**Format and lint.**", "**Repeat runs.**", "**`gx check`.**", "**Commit.**"} {
 		at := strings.Index(section, step)
 		if at <= last {
 			t.Errorf("%s: step %q at %d, want it after %d", path, step, at, last)

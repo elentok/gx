@@ -37,4 +37,8 @@ func TestImplementDiffCheckAnchors(t *testing.T) {
 		"## Check the diff against the ticket",
 		"`Went wrong: Nothing` is allowed only when `## Spec deviations` is empty",
 	)
+	// Scoped to the section: the mock check bullet holds a similar phrase.
+	text := collapseSpace(readFile(t, "gx-implement/SKILL.md"))
+	requirePhrases(t, "gx-implement diff check",
+		sectionAfter(t, text, "## Check the diff against the ticket", "## "), "Before the final `gx check`")
 }

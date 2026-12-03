@@ -421,8 +421,9 @@ the proof and the person run `gx check --full` (the verify ticket runs it and th
 background and polls).
 
 A new or changed test that waits on time or concurrency gets
-[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`. For a
-Playwright flow, follow [E2e work](#e2e-work-one-order).
+[repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs) before commit, through `gx brief`. Run
+`gx check --kind format,lint` before any repeat run (Go, vitest or Playwright). For a Playwright
+flow, follow [E2e work](#e2e-work-one-order).
 
 Before `--iteration-status finished`, check each new or changed test against
 [gx-test-guidelines](../gx-test-guidelines/SKILL.md) and the matching framework skill
@@ -449,18 +450,23 @@ in the `gx-only-e2es` skill.
    already passes there: temporarily break the product line it asserts, run the flow, and restore
    the line with a file edit (Edit). When that is impractical, record `Red-first: n/a: <reason>`.
 2. **Green.** Make the change, or restore the broken line, and see the flow pass.
-3. **Repeat runs.** `--repeat-each 20`, on new or rewritten flows only
-   ([repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs)).
-4. **Diff review.** [Check the diff against the ticket](#check-the-diff-against-the-ticket).
-5. **`gx check`.** The final run, as [Other notes](#other-notes) says.
-6. **Commit.**
+3. **Diff review.** [Check the diff against the ticket](#check-the-diff-against-the-ticket), and
+   finish any cleanup or refactor you still want, so the product code is settled.
+4. **Format and lint.** Run `gx check --kind format,lint` and fix what it reports. Exit 3 (no
+   applicable checks) is not a failure. In a changed-file run the format kind rewrites files. This
+   run does not replace the final `gx check`.
+5. **Repeat runs.** `--repeat-each 20`, on new or rewritten flows only
+   ([repeat runs](../gx-test-guidelines/SKILL.md#repeat-runs)). Run other flow files, as neighbours,
+   at this step or later.
+6. **`gx check`.** The final run, as [Other notes](#other-notes) says.
+7. **Commit.**
 
 ## Check the diff against the ticket
 
-Before the commit and the iteration summary, compare the final diff and tests with the ticket's
-acceptance criteria and Test seams. Every criterion or seam not met as written gets an entry under
-`## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is empty and
-nothing failed. It is also refused at finish when the work is above 2x `expected_context_window`:
+Before the final `gx check`, compare the diff and tests with the ticket's acceptance criteria and
+Test seams, and finish any cleanup this leads to. Every criterion or seam not met as written gets an
+entry under `## Spec deviations`. `Went wrong: Nothing` is allowed only when `## Spec deviations` is
+empty and nothing failed. It is also refused at finish when the work is above 2x `expected_context_window`:
 name what cost the tokens. For a [rejected premise](#premise-rejected), its one bullet covers every
 criterion and seam it leaves unmet.
 
