@@ -1,9 +1,9 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useState, type ComponentProps } from "react"
+import { useState, type ComponentProps } from "react"
 import type { SignInApi } from "../claude/api"
-import { openClaudeSignIn } from "../claude/signInOpen"
-import { useClaudeCheck } from "../claude/useClaudeCheck"
-import { useConnectionContext } from "../connection"
+import { ClaudeFixButton } from "../claude/ClaudeFixButton"
+import type { ClaudeFix } from "../claude/useClaudeGate"
+import { useClaudeRecheck } from "../claude/useClaudeRecheck"
 import {
   FailureLoginKeychainLocked,
   FailureLoginLoggedOut,
@@ -41,19 +41,12 @@ export const visibleFailure = (f?: SessionFailure, done?: boolean) =>
 export const needsTranscript = (f: SessionFailure) =>
   f.kind === FailureKindAuth || f.kind === FailureKindStalled
 
-type ButtonName =
-  | "Restore"
-  | "New session"
-  | "Screen"
-  | "Show screen"
-  | "Retry"
-  | "Log in to Claude"
-  | "Check again"
+type ButtonName = "Restore" | "New session" | "Screen" | "Show screen" | "Retry"
 
-/** The login rows a Retry cannot get past, each with the button that can. */
-const LOGIN_FIXES: Record<string, ButtonName> = {
-  [FailureLoginLoggedOut]: "Log in to Claude",
-  [FailureLoginKeychainLocked]: "Check again",
+/** The login rows a Retry cannot get past, each with the fix that can. */
+const LOGIN_FIXES: Record<string, ClaudeFix> = {
+  [FailureLoginLoggedOut]: "login",
+  [FailureLoginKeychainLocked]: "check",
 }
 
 const BUTTONS: Record<string, ButtonName[]> = {
@@ -116,12 +109,7 @@ function FailureRow({
   readPermission?: FetchPermission
   check?: SignInApi["check"]
 } & FailureActions) {
-  const connection = useConnectionContext()
-  const recheck = useClaudeCheck(check)
-  // The new login state comes from the snapshot, not from the result.
-  useEffect(() => {
-    if (recheck.result) connection.refresh()
-  }, [recheck.result, connection])
+  const recheck = useClaudeRecheck(check)
   const loginFix = failure.login && LOGIN_FIXES[failure.login]
   const { run, pending } = useDesignWrite()
   const [clicked, setClicked] = useState<ButtonName>()
@@ -167,15 +155,9 @@ function FailureRow({
         setClicked(name)
         retry()
         break
-      case "Log in to Claude":
-        openClaudeSignIn()
-        break
-      case "Check again":
-        recheck.check()
-        break
     }
   }
-  const buttons = [...(BUTTONS[failure.kind] ?? []), ...(loginFix ? [loginFix] : [])].filter(
+  const buttons = (BUTTONS[failure.kind] ?? []).filter(
     (name) =>
       (canRestore || (name !== "Restore" && name !== "New session")) &&
       (canNewSession || name !== "New session") &&
@@ -217,25 +199,25 @@ function FailureRow({
             {failure.text && <Text fontSize="sm">{failure.text}</Text>}
             {recheck.message && <Text fontSize="sm">{recheck.message}</Text>}
           </Box>
-          {buttons.length > 0 && (
+          {(buttons.length > 0 || loginFix) && (
             <Box display="flex" gap="2" flex="none">
               {buttons.map((name) => {
                 const onlyWayOn = name === "New session" && restoreHidden
-                const checking = name === "Check again" && recheck.pending
                 return (
                   <Button
                     key={name}
                     type="button"
                     emphasis={onlyWayOn ? "main" : "secondary"}
                     tone={onlyWayOn ? "running" : undefined}
-                    disabled={pending || checking || (name === "Retry" && !!loginFix)}
+                    disabled={pending || (name === "Retry" && !!loginFix)}
                     onClick={() => click(name)}
                   >
-                    {(checking || (pending && clicked === name)) && <Spinner size="sm" />}
+                    {pending && clicked === name && <Spinner size="sm" />}
                     {name}
                   </Button>
                 )
               })}
+              {loginFix && <ClaudeFixButton fix={loginFix} recheck={recheck} disabled={pending} />}
             </Box>
           )}
         </BannerFrame>

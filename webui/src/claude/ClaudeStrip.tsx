@@ -1,5 +1,4 @@
 import { Spinner } from "@chakra-ui/react"
-import { useEffect } from "react"
 import { LuLock, LuLogOut } from "react-icons/lu"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { ClaudeLoginStateKeychainLocked, ClaudeLoginStateLoggedOut } from "../generated/claudelogin"
@@ -8,7 +7,7 @@ import { Strip } from "../ui/strip/Strip"
 import type { SignInApi } from "./api"
 import { ExpiryStrip } from "./ExpiryStrip"
 import { openClaudeSignIn } from "./signInOpen"
-import { useClaudeCheck } from "./useClaudeCheck"
+import { useClaudeRecheck } from "./useClaudeRecheck"
 
 /** The one app-wide row for every Claude login notice. */
 export function ClaudeStrip({ check }: { check?: SignInApi["check"] }) {
@@ -38,12 +37,7 @@ export function ClaudeStrip({ check }: { check?: SignInApi["check"] }) {
 }
 
 function LockedStrip({ check }: { check?: SignInApi["check"] }) {
-  const connection = useConnectionContext()
-  const { check: recheck, pending, result, message } = useClaudeCheck(check)
-  // The new login state comes from the snapshot, not from the result.
-  useEffect(() => {
-    if (result) connection.refresh()
-  }, [result, connection])
+  const { check: recheck, pending, message } = useClaudeRecheck(check)
   return (
     <Strip
       tone="paused"

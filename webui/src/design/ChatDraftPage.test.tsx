@@ -783,3 +783,41 @@ describe("History", () => {
     expect(brief().value).toBe("Split the auth work out.")
   })
 })
+
+describe("Claude cannot start", () => {
+  const wide = (login: "logged-out" | "keychain-locked" | "logged-in" | "unclear", over = {}) => {
+    const fake = fakeDrafts({ images: ["img1"], ...over })
+    return mount(fake, false, undefined, true, { login }).then(() => fake)
+  }
+
+  test.each([
+    ["logged-out", "Claude is logged out", "Log in to Claude", {}],
+    ["keychain-locked", "The keychain on the gx Mac is locked", "Check again", {}],
+    ["logged-out", "Claude is logged out", "Log in to Claude", { source_dir: "/r/gx" }],
+  ] as const)(
+    "a %s login blocks Start chat and the key send %#",
+    async (login, title, fix, over) => {
+      const fake = await wide(login, over)
+      expect(startBlocked()).toBe(true)
+      expect(screen.getByText(title)).toBeTruthy()
+      expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+      await clickStart()
+      await act(async () => fireEvent.keyDown(brief(), { key: "Enter", metaKey: true }))
+      expect(fake.start).not.toHaveBeenCalled()
+      expect(fake.remove).not.toHaveBeenCalled()
+      expect(brief().value).toBe("Split the auth work out.")
+      expect(screen.getByText("1 of 10 images")).toBeTruthy()
+    },
+  )
+
+  test.each([
+    ["logged-out", { harness: "codex" }],
+    ["keychain-locked", { harness: "codex" }],
+    ["logged-in", {}],
+    ["unclear", {}],
+  ] as const)("a %s login leaves Start chat enabled %#", async (login, over) => {
+    await wide(login, over)
+    expect(startBlocked()).toBe(false)
+    expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
+  })
+})

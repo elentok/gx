@@ -3,6 +3,8 @@ import { LuPencil } from "react-icons/lu"
 import { useEffect, useRef, useState, type ClipboardEvent } from "react"
 import { useNavigate, useParams } from "react-router"
 import type { FetchWorktrees } from "../agents/newSession"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import type { FetchCommands } from "../commands/useCommandList"
 import { usePromptFocus } from "../agents/promptFocus"
 import { registerChatDraftPage } from "../shell/draftPageActions"
@@ -173,7 +175,8 @@ function ChatDraftForm({
     : imgs.failed
       ? "Remove or retry the failed images."
       : undefined
-  const startBlocked = !brief.trim() || !!startReason || banner || starting
+  const gate = useClaudeGate(harness)
+  const startBlocked = !brief.trim() || !!startReason || banner || starting || !!gate
   const viMode = useViMode()
   const [viModeNow, setViModeNow] = useState<ViMode>("INSERT")
   const [card, setCard] = useState<HTMLDivElement | null>(null)
@@ -353,6 +356,7 @@ function ChatDraftForm({
           onAttach={() => fileInput.current?.click()}
           onRemove={draftMenu.remove}
           onStart={startNow}
+          note={gate && <ClaudeGateNote gate={gate} />}
         />
       </Box>
     </DetailPage>

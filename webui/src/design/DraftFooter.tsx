@@ -1,5 +1,5 @@
 import { Box, Spinner, VisuallyHidden } from "@chakra-ui/react"
-import { useId } from "react"
+import { useId, type ReactNode } from "react"
 import { LuTrash2 } from "react-icons/lu"
 import { Button } from "../ui/button/Button"
 import { TipPopup, type TipTriggerProps } from "../ui/info-tip/TipPopup"
@@ -18,6 +18,8 @@ interface Props {
   startLabel?: string
   /** Start for a page with no `<form>`: the button is then a plain button that calls this. */
   onStart?: () => void
+  /** Shown beside Start in place of the spacer, for a reason that must be readable without a tooltip. */
+  note?: ReactNode
 }
 
 // Chakra's `_disabled` also matches `aria-disabled`, and the Button sets `pointer-events: none`
@@ -34,6 +36,7 @@ export function DraftFooter({
   onAttach,
   onRemove,
   onStart,
+  note,
 }: Props) {
   const reasonId = useId()
   const reason = startDisabled ? startReason : undefined
@@ -75,7 +78,7 @@ export function DraftFooter({
       >
         <LuTrash2 />
       </Button>
-      <Box flex="1" />
+      {note || <Box flex="1" />}
       {reason ? (
         <>
           <VisuallyHidden id={reasonId}>{reason}</VisuallyHidden>

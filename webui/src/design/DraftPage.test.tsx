@@ -5,6 +5,8 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { MemoryRouter, Route, Routes, useLocation, useNavigationType } from "react-router"
 import { ConnectionContext, type Connection } from "../connection"
 import type { DesignDraft } from "../generated/server"
+import type { ClaudeLoginState } from "../generated/claudelogin"
+import type { DefaultHarnesses } from "../agents/newSession"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
 import type { DraftResult, DraftsClient } from "./drafts"
@@ -89,7 +91,11 @@ async function mount(
     pickHistory,
     listHistory,
     workspaces = [],
+    login,
+    defaults = { default: "claude", projects: [] },
   }: {
+    login?: ClaudeLoginState
+    defaults?: DefaultHarnesses
     workspaces?: { name: string; order: number }[]
     state?: unknown
     projects?: string[]
@@ -102,7 +108,8 @@ async function mount(
   } = {},
 ) {
   setViMode(viMode)
-  const connState = { snapshot: { sessions: [], workspaces } }
+  const claude_login = login && { state: login }
+  const connState = { snapshot: { sessions: [], workspaces, claude_login } }
   const listeners = new Set<(address: string, type: string) => void>()
   const connection = {
     refresh: () => {},
@@ -132,6 +139,7 @@ async function mount(
                     drafts={fake.client}
                     pickHistory={pickHistory}
                     listHistory={listHistory}
+                    fetchDefaults={async () => defaults}
                   />
                 }
               />
@@ -885,5 +893,44 @@ describe("History", () => {
     for (const name of ["Load theirs", "Keep mine"])
       expect(screen.getByRole("button", { name })).toBeTruthy()
     expect(prompt().value).toBe("mine")
+  })
+})
+
+describe("Claude cannot start", () => {
+  const draft = { slug: "fresh", idea: "an idea", images: ["img1"] }
+
+  test.each([
+    ["logged-out", "Claude is logged out", "Log in to Claude"],
+    ["keychain-locked", "The keychain on the gx Mac is locked", "Check again"],
+  ] as const)("a %s login blocks Start design and Enter", async (login, title, fix) => {
+    const fake = fakeDrafts(draft)
+    const open = vi.fn<OpenDesign>(async () => ({ refused: false }) as never)
+    await mount(fake, { open, login })
+    expect(startBlocked()).toBe(true)
+    expect(screen.getByText(title)).toBeTruthy()
+    expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+    await act(async () => void fireEvent.click(start()))
+    const slug = screen.getByRole("textbox", { name: "Epic slug" })
+    await act(async () => void fireEvent.submit(slug.closest("form")!))
+    expect(open).not.toHaveBeenCalled()
+    expect(fake.client.remove).not.toHaveBeenCalled()
+    const prompt = screen.getByRole("textbox", { name: "Prompt" }) as HTMLTextAreaElement
+    expect(prompt.value).toBe("an idea")
+    expect(screen.getByText("1 of 10 images")).toBeTruthy()
+  })
+
+  test.each([
+    ["logged-out", "codex"],
+    ["keychain-locked", "codex"],
+    ["logged-in", ""],
+    ["unclear", ""],
+    [undefined, ""],
+  ] as const)("a %s login with default %s leaves Start design enabled", async (login, harness) => {
+    await mount(fakeDrafts(draft), {
+      login,
+      defaults: { default: "claude", projects: [{ project: "gx", harness }] },
+    })
+    expect(startBlocked()).toBe(false)
+    expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
   })
 })

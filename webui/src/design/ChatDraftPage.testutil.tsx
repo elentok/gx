@@ -5,6 +5,7 @@ import { vi } from "vitest"
 import type { FetchWorktrees } from "../agents/newSession"
 import type { FetchCommands } from "../commands/useCommandList"
 import { ConnectionContext, type Connection } from "../connection"
+import type { ClaudeLoginState } from "../generated/claudelogin"
 import type { ChatDraft, ChatDraftSaveRequest, ProjectWorktrees } from "../generated/server"
 import type { ListHistory, PickChatHistory } from "../history/api"
 import { ConfirmHost } from "../shell/ConfirmHost"
@@ -87,12 +88,14 @@ export async function mount(
     listHistory?: ListHistory
     fetchCommands?: FetchCommands
     fetchTrees?: FetchWorktrees
+    login?: ClaudeLoginState
   } = {},
   workspaces: { name: string; order: number }[] = [],
 ) {
   const listeners = new Set<(address: string, type: string) => void>()
   setViMode(viMode)
-  const connState = { snapshot: { sessions: [], workspaces } }
+  const claude_login = page.login && { state: page.login }
+  const connState = { snapshot: { sessions: [], workspaces, claude_login } }
   const connection = {
     refresh: () => {},
     getState: () => connState,

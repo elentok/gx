@@ -7,6 +7,10 @@ import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "rea
 import { useOnChange } from "../hooks"
 import { useLocation, useNavigate, useParams } from "react-router"
 import type { DesignDraft } from "../generated/server"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { useDefaultHarness } from "../agents/useDefaultHarness"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import { useLatest } from "../hooks"
 import { HistoryHost } from "../history/HistoryButton"
 import { HistoryNotices } from "../history/HistoryNotices"
@@ -90,6 +94,8 @@ interface PageProps {
   drafts?: DraftsClient
   pickHistory?: PickDesignHistory
   listHistory?: ListHistory
+  /** Replaces the Default harness read, for tests. */
+  fetchDefaults?: FetchDefaultHarnesses
 }
 
 interface Loaded {
@@ -168,6 +174,7 @@ export function DraftPage({ drafts = realDrafts, ...props }: PageProps) {
       drafts={drafts}
       pickHistory={props.pickHistory}
       listHistory={props.listHistory}
+      fetchDefaults={props.fetchDefaults}
       loaded={loaded}
     />
   )
@@ -179,6 +186,7 @@ function DraftForm({
   drafts,
   pickHistory = postDesignPick,
   listHistory,
+  fetchDefaults,
   loaded: { draft: initial, restored, lastProject },
 }: Omit<PageProps, "id" | "projects"> & {
   projects: string[]
@@ -287,10 +295,11 @@ function DraftForm({
   )
 
   const { blocked, reason } = startBlocker(draft, imgs)
+  const gate = useClaudeGate(useDefaultHarness(draft.project, fetchDefaults))
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // Start uses aria-disabled, so Enter in the slug field still submits the form.
-    if (pending || blocked || banner) return
+    if (pending || blocked || banner || gate) return
     const slug = draft.slug.trim()
     run(
       () =>
@@ -443,7 +452,8 @@ function DraftForm({
         <DraftFooter
           canAttach={attachIcon}
           startReason={reason}
-          startDisabled={pending || blocked || !!banner}
+          startDisabled={pending || blocked || !!banner || !!gate}
+          note={gate && <ClaudeGateNote gate={gate} />}
           pending={pending}
           onAttach={() => fileInput.current?.click()}
           onRemove={draftMenu.remove}

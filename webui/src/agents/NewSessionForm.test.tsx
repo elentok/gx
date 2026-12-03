@@ -2,6 +2,7 @@ import { MemoryRouter } from "react-router"
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import type { ClaudeLoginState } from "../generated/claudelogin"
 import type { ProjectWorktrees, SessionResult } from "../generated/server"
 import { renderThemed } from "../ui/render"
 import { clearCommandListCache, type FetchCommands } from "../commands/useCommandList"
@@ -58,6 +59,7 @@ function mount(
     fetchTrees?: () => Promise<ProjectWorktrees[]>
     defaults?: DefaultHarnesses
     device?: Device
+    login?: ClaudeLoginState
   } = {},
 ) {
   const posts: NewSessionBody[] = []
@@ -69,7 +71,10 @@ function mount(
     })
   const onCreated = vi.fn()
   const onClose = vi.fn()
-  const state = { connected: over.connected ?? true } as ConnectionState
+  const state = {
+    connected: over.connected ?? true,
+    snapshot: over.login && { claude_login: { state: over.login } },
+  } as ConnectionState
   const conn = {
     getState: () => state,
     subscribe: () => () => {},
@@ -604,3 +609,40 @@ test("the default worktree is main when the project has one", async () => {
   })
   expect((await ready()).value).toBe("main")
 })
+
+const createButton = () => screen.getByRole("button", { name: "Create chat" }) as HTMLButtonElement
+
+test.each([
+  ["logged-out", "Claude is logged out", "Log in to Claude"],
+  ["keychain-locked", "The keychain on the gx Mac is locked", "Check again"],
+] as const)("a %s login blocks Create chat and Enter", async (login, title, fix) => {
+  const { posts } = mount({ login })
+  await ready()
+  type("Title", "kept title")
+  expect(createButton().disabled).toBe(true)
+  expect(screen.getByText(title)).toBeTruthy()
+  expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+  fireEvent.submit(createButton().closest("form")!)
+  expect(posts).toHaveLength(0)
+  expect(saved().name).toBe("kept title")
+})
+
+test("a picked Codex harness stays enabled while Claude is logged out", async () => {
+  mount({ login: "logged-out" })
+  await ready()
+  fireEvent.change(screen.getByRole("combobox", { name: "Harness" }), {
+    target: { value: "codex" },
+  })
+  expect(createButton().disabled).toBe(false)
+  expect(screen.queryByText("Claude is logged out")).toBeNull()
+})
+
+test.each(["logged-in", "unclear", undefined] as const)(
+  "a %s login leaves Create chat enabled",
+  async (login) => {
+    mount({ login })
+    await ready()
+    expect(createButton().disabled).toBe(false)
+    expect(screen.queryByRole("button", { name: /Log in to Claude|Check again/ })).toBeNull()
+  },
+)

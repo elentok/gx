@@ -15,14 +15,15 @@ import { dropdownLook } from "../ui/text-box/look"
 import { TextBox } from "../ui/text-box/TextBox"
 import { Field } from "./formField"
 import {
-  fetchDefaultHarnesses,
   fetchWorktrees,
   postCreateSession,
   type CreateSession,
-  type DefaultHarnesses,
   type FetchDefaultHarnesses,
   type FetchWorktrees,
 } from "./newSession"
+import { useDefaultHarness } from "./useDefaultHarness"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useClaudeGate } from "../claude/useClaudeGate"
 import { HARNESSES, tierOptions, type Harness } from "./tierOptions"
 import { trimmed, useNewSessionDraft, type NewSessionDraft } from "./useNewSessionDraft"
 import { baseName, WorktreePicker, type Option } from "./WorktreePicker"
@@ -83,7 +84,7 @@ function PromptField({
 export function NewSessionForm({
   drafts,
   fetchTrees = fetchWorktrees,
-  fetchDefaults = fetchDefaultHarnesses,
+  fetchDefaults,
   create = postCreateSession,
   fetchCommands,
   onCreated,
@@ -107,7 +108,6 @@ export function NewSessionForm({
   const [loadError, setLoadError] = useState(false)
   const [tier, setTier] = useState<TierId>(DEFAULT_TIER)
   const [pickedHarness, setHarness] = useState<Harness>()
-  const [defaults, setDefaults] = useState<DefaultHarnesses>()
   const { draft, update, clear } = useNewSessionDraft()
   const { connected } = useConnectionState(useConnectionContext())
   const { run, pending, refusal, error } = useWrite()
@@ -124,25 +124,12 @@ export function NewSessionForm({
     }
   }, [fetchTrees])
 
-  useEffect(() => {
-    let live = true
-    fetchDefaults().then(
-      (d) => live && setDefaults(d),
-      () => {},
-    )
-    return () => {
-      live = false
-    }
-  }, [fetchDefaults])
-
   const projects = trees?.map((p) => p.project) ?? []
   const fallback = useDefaultProject(projects, drafts)
   const project = projects.includes(draft.project) ? draft.project : fallback
-  // A picked harness wins; else the project's override, the global Default, then Claude.
-  const defaultHarness =
-    defaults?.projects?.find((p) => p.project === project)?.harness || defaults?.default
-  const harness: Harness =
-    pickedHarness ?? HARNESSES.find((h) => h.id === defaultHarness)?.id ?? "claude"
+  const defaultHarness = useDefaultHarness(project, fetchDefaults)
+  const harness = pickedHarness ?? defaultHarness
+  const gate = useClaudeGate(harness)
   const current = trees?.find((p) => p.project === project)
   const rows: Option[] = current
     ? [
@@ -164,7 +151,7 @@ export function NewSessionForm({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    if (!picked || !connected) return
+    if (!picked || !connected || gate) return
     run(
       () =>
         create({
@@ -341,7 +328,8 @@ export function NewSessionForm({
         <Button type="button" emphasis="ghost" tone="muted" onClick={discard}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || !connected || !picked}>
+        {gate && <ClaudeGateNote gate={gate} />}
+        <Button type="submit" disabled={pending || !connected || !picked || !!gate}>
           {pending && <Spinner size="sm" />}
           Create chat
         </Button>
