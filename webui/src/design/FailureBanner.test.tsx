@@ -1,8 +1,22 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { ChakraProvider } from "@chakra-ui/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render as renderWith,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
+import type { SignInApi } from "../claude/api"
+import { closeClaudeSignIn, useClaudeSignInOpen } from "../claude/signInOpen"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
+import type { ClaudeCheckResult } from "../generated/claudelogin"
 import type {
+  FailureLogin,
   MapStep,
   SessionChatResponse,
   SessionFailure,
@@ -11,6 +25,7 @@ import type {
 } from "../generated/server"
 import { appRoutes } from "../routes"
 import { renderThemed } from "../ui/render"
+import { system } from "../ui/theme"
 import { FailureBanner } from "./FailureBanner"
 import type { PostKeys } from "./keys"
 import { roundCards } from "./roundFixture"
@@ -585,6 +600,70 @@ test("a request-changed refusal reads the new prompt, keeps the alert and answer
   await waitFor(() =>
     expect(keys).toHaveBeenLastCalledWith(expect.objectContaining({ request_id: "r2" })),
   )
+})
+
+function renderAuth(login?: FailureLogin) {
+  const check = vi.fn<SignInApi["check"]>()
+  const refresh = vi.fn()
+  const conn = { refresh } as unknown as Connection
+  const banner = (row: Partial<SessionFailure>) => {
+    const failure = { kind: "auth", label: "Row title", ...row }
+    return (
+      <ChakraProvider value={system}>
+        <ConnectionContext.Provider value={conn}>
+          <FailureBanner
+            failure={failure}
+            session={session("blocked", failure)}
+            address=""
+            check={check}
+          />
+        </ConnectionContext.Provider>
+      </ChakraProvider>
+    )
+  }
+  const view = renderWith(banner({ text: "Row text.", login }))
+  return { check, refresh, show: (row: Partial<SessionFailure>) => view.rerender(banner(row)) }
+}
+const button = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name })
+
+test.each<[string, FailureLogin | undefined, string[], boolean]>([
+  ["logged out", "logged-out", ["Retry", "Log in to Claude"], true],
+  ["locked keychain", "keychain-locked", ["Retry", "Check again"], true],
+  ["retry", "retry", ["Retry"], false],
+  ["no login", undefined, ["Retry"], false],
+])("an auth failure with a %s row shows its buttons", (_, login, buttons, disabled) => {
+  renderAuth(login)
+  expect(within(region()).getByText("Row title")).toBeTruthy()
+  expect(within(region()).getByText("Row text.")).toBeTruthy()
+  expect(buttonsOf(region())).toEqual(buttons)
+  expect(button("Retry").disabled).toBe(disabled)
+})
+
+test("Log in to Claude opens the sign-in dialog", () => {
+  const open = renderHook(useClaudeSignInOpen)
+  renderAuth("logged-out")
+  expect(open.result.current).toBe(false)
+  act(() => void fireEvent.click(button("Log in to Claude")))
+  expect(open.result.current).toBe(true)
+  act(closeClaudeSignIn)
+})
+
+test("Check again waits, shows its message and refreshes until the login state changes", async () => {
+  const { check, refresh, show } = renderAuth("keychain-locked")
+  let answer!: (r: ClaudeCheckResult) => void
+  check.mockReturnValue(new Promise((resolve) => (answer = resolve)))
+  fireEvent.click(button("Check again"))
+  await waitFor(() => expect(button("Check again").disabled).toBe(true))
+  expect(refresh).not.toHaveBeenCalled()
+  await act(async () => answer({ result: "still-locked", message: "Still locked." }))
+  expect(within(region()).getByText("Still locked.")).toBeTruthy()
+  expect(refresh).toHaveBeenCalledTimes(1)
+  expect(button("Check again").disabled).toBe(false)
+
+  show({ login: "retry", text: "Claude login works again. Retry to continue." })
+  expect(screen.queryByText("Still locked.")).toBeNull()
+  expect(buttonsOf(region())).toEqual(["Retry"])
+  expect(button("Retry").disabled).toBe(false)
 })
 
 test("a gx-raised Actionable shows why gx stopped, above the composer", async () => {

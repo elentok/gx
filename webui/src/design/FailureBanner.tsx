@@ -1,6 +1,12 @@
 import { Box, Spinner, Text } from "@chakra-ui/react"
-import { useState } from "react"
+import { useEffect, useState, type ComponentProps } from "react"
+import type { SignInApi } from "../claude/api"
+import { openClaudeSignIn } from "../claude/signInOpen"
+import { useClaudeCheck } from "../claude/useClaudeCheck"
+import { useConnectionContext } from "../connection"
 import {
+  FailureLoginKeychainLocked,
+  FailureLoginLoggedOut,
   FailureKindAuth,
   FailureKindBlocked,
   FailureKindCrashed,
@@ -35,7 +41,20 @@ export const visibleFailure = (f?: SessionFailure, done?: boolean) =>
 export const needsTranscript = (f: SessionFailure) =>
   f.kind === FailureKindAuth || f.kind === FailureKindStalled
 
-type ButtonName = "Restore" | "New session" | "Screen" | "Show screen" | "Retry"
+type ButtonName =
+  | "Restore"
+  | "New session"
+  | "Screen"
+  | "Show screen"
+  | "Retry"
+  | "Log in to Claude"
+  | "Check again"
+
+/** The login rows a Retry cannot get past, each with the button that can. */
+const LOGIN_FIXES: Record<string, ButtonName> = {
+  [FailureLoginLoggedOut]: "Log in to Claude",
+  [FailureLoginKeychainLocked]: "Check again",
+}
 
 const BUTTONS: Record<string, ButtonName[]> = {
   [FailureKindCrashed]: ["Restore", "New session"],
@@ -64,7 +83,12 @@ const isScreenOnly = (f: SessionFailure, s: SessionInfo) =>
   (s.queue ? f.why !== "error" : f.why === "permission" && s.harness === "codex")
 
 /** Why the session needs the person, with a button named after what they do about it. */
-export function FailureBanner({
+export function FailureBanner(props: ComponentProps<typeof FailureRow>) {
+  // Keyed so that a "Check again" message does not outlive the login state it was about.
+  return <FailureRow key={props.failure.login} {...props} />
+}
+
+function FailureRow({
   failure,
   session,
   lastMessage,
@@ -78,6 +102,7 @@ export function FailureBanner({
   newSession: canNewSession = true,
   keys = postKeys,
   readPermission = fetchPermission,
+  check,
 }: {
   failure: SessionFailure
   session: SessionInfo
@@ -89,7 +114,15 @@ export function FailureBanner({
   onStale?: () => void
   keys?: PostKeys
   readPermission?: FetchPermission
+  check?: SignInApi["check"]
 } & FailureActions) {
+  const connection = useConnectionContext()
+  const recheck = useClaudeCheck(check)
+  // The new login state comes from the snapshot, not from the result.
+  useEffect(() => {
+    if (recheck.result) connection.refresh()
+  }, [recheck.result, connection])
+  const loginFix = failure.login && LOGIN_FIXES[failure.login]
   const { run, pending } = useDesignWrite()
   const [clicked, setClicked] = useState<ButtonName>()
   const [screen, setScreen] = useState(false)
@@ -134,9 +167,15 @@ export function FailureBanner({
         setClicked(name)
         retry()
         break
+      case "Log in to Claude":
+        openClaudeSignIn()
+        break
+      case "Check again":
+        recheck.check()
+        break
     }
   }
-  const buttons = (BUTTONS[failure.kind] ?? []).filter(
+  const buttons = [...(BUTTONS[failure.kind] ?? []), ...(loginFix ? [loginFix] : [])].filter(
     (name) =>
       (canRestore || (name !== "Restore" && name !== "New session")) &&
       (canNewSession || name !== "New session") &&
@@ -176,21 +215,23 @@ export function FailureBanner({
               {failure.label}
             </Text>
             {failure.text && <Text fontSize="sm">{failure.text}</Text>}
+            {recheck.message && <Text fontSize="sm">{recheck.message}</Text>}
           </Box>
           {buttons.length > 0 && (
             <Box display="flex" gap="2" flex="none">
               {buttons.map((name) => {
                 const onlyWayOn = name === "New session" && restoreHidden
+                const checking = name === "Check again" && recheck.pending
                 return (
                   <Button
                     key={name}
                     type="button"
                     emphasis={onlyWayOn ? "main" : "secondary"}
                     tone={onlyWayOn ? "running" : undefined}
-                    disabled={pending}
+                    disabled={pending || checking || (name === "Retry" && !!loginFix)}
                     onClick={() => click(name)}
                   >
-                    {pending && clicked === name && <Spinner size="sm" />}
+                    {(checking || (pending && clicked === name)) && <Spinner size="sm" />}
                     {name}
                   </Button>
                 )
