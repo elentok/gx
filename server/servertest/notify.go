@@ -37,7 +37,7 @@ type Push struct {
 	Urgent                 bool
 }
 
-// Pushes is a sessions.PushSender that records every push.
+// Pushes is a alerting.PushSender that records every push.
 type Pushes struct {
 	mu   sync.Mutex
 	sent []Push

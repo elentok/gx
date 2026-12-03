@@ -75,7 +75,7 @@ func (p *autoQueuer) queueAtCountdownEnd(id, project, mapName string) {
 	implName := mapName + "-impl"
 	fail := func(why string) {
 		p.log.Info("auto-queue did not queue", "session", id, "epic", implName, "why", why)
-		p.sessions.TriggerBanner(id, sound.Attention, "Auto-queue did not queue "+implName+": "+why)
+		p.sessions.Banners.Trigger(id, sound.Attention, "Auto-queue did not queue "+implName+": "+why)
 	}
 	reason, err := p.AutoQueueNotReady(project, mapName)
 	switch {
@@ -102,7 +102,7 @@ func (p *autoQueuer) CancelAutoQueue(id, why string) bool {
 		return false
 	}
 	p.events.Publish(wire.EventSessionChanged, id)
-	p.sessions.TriggerBanner(id, sound.Attention, why)
+	p.sessions.Banners.Trigger(id, sound.Attention, why)
 	return true
 }
 

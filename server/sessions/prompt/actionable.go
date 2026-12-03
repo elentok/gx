@@ -14,6 +14,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/sessions/chat/roundparse"
 	"github.com/elentok/gx/server/wire"
@@ -58,7 +59,7 @@ func (p *Prompt) markSessionActionable(req wire.MarkActionableRequest) (wire.Ses
 	}); err != nil {
 		return wire.SessionResult{}, err
 	}
-	p.sessions.TriggerBanner(req.ID, sound.Attention, req.Reason)
+	p.sessions.Banners.Trigger(req.ID, sound.Attention, req.Reason)
 	return wire.SessionResult{Session: &info}, nil
 }
 
@@ -195,24 +196,24 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 			return
 		}
 		p.logAutoAdvance(id, step, "refused", "countdown-off-or-held", a.Reason)
-		p.sessions.TriggerBanner(id, sound.Attention, a.Reason)
+		p.sessions.Banners.Trigger(id, sound.Attention, a.Reason)
 	case actionableCapped:
 		p.logAutoAdvance(id, step, "refused", "budget", a.Reason)
-		p.sessions.TriggerBanner(id, sound.Attention, fmt.Sprintf("Auto-advance stopped after %d runs in a row: %s", MaxAutoSends, a.Reason))
+		p.sessions.Banners.Trigger(id, sound.Attention, fmt.Sprintf("Auto-advance stopped after %d runs in a row: %s", MaxAutoSends, a.Reason))
 	case actionableRaised:
 		p.logAutoAdvance(id, step, "refused", refusal, a.Reason)
 		if a.Grilling {
-			p.sessions.TriggerQuestionBanner(id, sound.Attention, a.Reason, designQuestion(p.grillingRounds(id, meta), text))
+			p.sessions.Banners.TriggerQuestion(id, sound.Attention, a.Reason, designQuestion(p.grillingRounds(id, meta), text))
 			return
 		}
-		p.sessions.TriggerBanner(id, sound.Attention, a.Reason)
+		p.sessions.Banners.Trigger(id, sound.Attention, a.Reason)
 	}
 }
 
 // designQuestion is the Grilling round a Design waits on: its number and the
 // round's first question.
-func designQuestion(round int, text string) sessions.DesignQuestion {
-	q := sessions.DesignQuestion{Round: round}
+func designQuestion(round int, text string) alerting.DesignQuestion {
+	q := alerting.DesignQuestion{Round: round}
 	if cards := roundparse.RoundCards(text); len(cards) > 0 {
 		q.Text = firstLine(cards[0].Body)
 		if q.Text == "" {
@@ -342,6 +343,6 @@ func (p *Prompt) raiseActionable(dir string, a wire.SessionActionable) {
 		return true
 	})
 	if raised {
-		p.sessions.TriggerBanner(id, sound.Attention, reason)
+		p.sessions.Banners.Trigger(id, sound.Attention, reason)
 	}
 }

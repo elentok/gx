@@ -144,7 +144,7 @@ import the root.
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling, pins
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
-  `Manager` (create, stop, remove, focus, banner, watches, state)
+  `Manager` (create, stop, remove, focus, watches, state)
   and `Resumer` (resume, restore, handoff, link, step, fix agent).
   Imports `chat`, never the reverse;
   root implements `Host`, `Prompter`, back-calls, and calls `Watches.Close()`
@@ -159,21 +159,21 @@ import the root.
     `DialLive`, `QueueAgentRefusal`, `TicketPtyDir`, `ConversationUsage`; imports `chat`)
   - `server/sessions/chat/roundparse/`: Grilling round parser
     (`RoundCards`, `ParseRoundSegment`; never imports `chat`)
-  - `server/sessions/agentlogs/`: daily pruning of every project's agent logs (`AgentLogs`)
+  - `server/sessions/agentlogs/`: daily pruning of all projects' agent logs (`AgentLogs`)
+  - `server/sessions/alerting/`: banners, chat Questions (`Banners`)
   - `server/sessions/prompt/`: session prompts:
     auto-advance countdown, turn settle, draft clearing, start clock, prompt send and keys, first prompt,
-    actions and actionables;
-    all six prompt routes (incl. `sessions/auto-advance`, `/cancel`); no `Host`
+    actions, actionables; all six prompt routes (incl. `sessions/auto-advance`, `/cancel`); no `Host`
   - `server/sessions/prompt/promptimages/`: Prompt images, their routes, Draft history pick
   - `server/sessions/prompt/countdown/`: per-session countdown set
   - `server/sessions/prompt/dialogkeys/`: claude dialog answers: keys and held-call input
-  - `server/sessions/prompt/answerflows/`: test-only: keys, question, plan and permission cards, Codex question
-  - `server/sessions/banners/`: test-only: session banner, failure banner, AFK, draft, link
+  - `server/sessions/prompt/answerflows/`: test-only: keys, question, plan, permission and Codex cards
+  - `server/sessions/banners/`: test-only: banner, failure, AFK, draft, link
   - `server/sessions/convflows/`: test-only: conversation sweep, conversations, grilling conversation, handoff
-  - `server/sessions/infoflows/`: test-only: session info (context, model, usage, run-end line)
-  - `server/sessions/watchflows/`: test-only: session, chat and subagent watches, switch confirm
-  - `server/sessions/convrecord/`: a session's conversation record: token and cost totals, Grilling round counts
-  - `server/sessions/fixagent/`: the `/gx-investigate` fix agent for a paused ticket or failed migration
+  - `server/sessions/infoflows/`: test-only: session info (context, model, usage, run end)
+  - `server/sessions/watchflows/`: test-only: session, chat, subagent watches, switch confirm
+  - `server/sessions/convrecord/`: conversation record: token and cost totals, Grilling round counts
+  - `server/sessions/fixagent/`: `/gx-investigate` fix agent for a paused ticket or failed migration
 - `server/ticketwrite/`: single-ticket writes, so far leaf types:
   `RecoveryHold`, `RecoveryState`, `PauseFold`, `NudgeLimiter`, `PauseChatDetail`, `RetroSubmit`
   (`Server` methods come later)

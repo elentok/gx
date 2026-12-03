@@ -58,8 +58,8 @@ func (c chatSource) AskReleased(session, question string) bool {
 	return c.s.sessions.AskReleased(session, question)
 }
 func (c chatSource) StepFinal(ref chat.FlowRef) bool { return c.s.prompt.StepFinal(ref) }
-func (c chatSource) NoteFailure(id string)           { c.s.sessions.NoteFailure(id) }
-func (c chatSource) NoteCards(id string)             { c.s.sessions.NoteQuestionCards(id) }
+func (c chatSource) NoteFailure(id string)           { c.s.sessions.Banners.NoteFailure(id) }
+func (c chatSource) NoteCards(id string)             { c.s.sessions.Banners.NoteQuestionCards(id) }
 func (c chatSource) Stopped() <-chan struct{}        { return c.s.sessions.Watches.Stop }
 func (c chatSource) CodexHome(runTicket string) (string, error) {
 	// A session that is no Queue agent has no ticket here.

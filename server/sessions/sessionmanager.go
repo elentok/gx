@@ -18,6 +18,7 @@ import (
 	"github.com/elentok/gx/server/projects"
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions/agentlogs"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/askhold"
 	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/sessions/chat"
@@ -78,11 +79,10 @@ type Manager struct {
 	// cardWatches are the working cards shown in the web.
 	cardWatches cardWatches
 	afk         *queue.AFK
-	// alerts sends the AFK chat alert of a banner.
-	alerts *notify.ServerChat
 	// queue is the Queue whose live agents the reads show.
-	queue   agentRows
-	banners sessionBanners
+	queue agentRows
+	// Banners holds each session's pending banner and sends its alerts.
+	Banners *alerting.Banners
 	host    Host
 	Watches *sessionWatches
 	// Logs prunes the agent logs; Maps answers for the map epic of an address.
@@ -167,7 +167,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Models: d.Models, diffDirs: d.DiffDirs,
 		cfg: d.Cfg, log: d.Log, events: d.Events, projects: d.Projects,
 		settings: d.Settings, harness: d.Harness, idx: d.Idx, chat: d.Chat, reads: d.Reads,
-		focus: d.Focus, afk: d.AFK, alerts: d.Alerts, queue: d.Queue, host: d.Host,
+		focus: d.Focus, afk: d.AFK, queue: d.Queue, host: d.Host,
 		Watches: NewSessionWatches(), prompter: d.Prompter,
 		Logs:    agentlogs.New(d.Cfg.TicketStore, d.Log, d.Settings, d.Harness),
 		Maps:    maps,
@@ -179,9 +179,21 @@ func NewManager(d ManagerDeps) *Manager {
 		// Off the hook's request: it marks the session Blocked only once this
 		// returns.
 		if len(mg.askHolds.HeldAsks(id)) > 0 {
-			mg.Watches.Start(func() { mg.NoteQuestionCards(id) })
+			mg.Watches.Start(func() { mg.Banners.NoteQuestionCards(id) })
 		}
 	}
+	mg.Banners = alerting.New(alerting.Deps{
+		Delay: d.Cfg.SessionBannerDelay, Log: d.Log, Projects: d.Projects, Chat: d.Chat,
+		AFK: d.AFK, Focus: d.Focus, Alerts: d.Alerts, WebURL: func() string { return mg.host.WebURL() },
+		Start: mg.Watches.Start, Stop: mg.Watches.Stop,
+		Session: func(id string) (alerting.Session, bool) {
+			dir, m, res, err := mg.SessionDir(id)
+			if res.Refused || err != nil {
+				return alerting.Session{}, false
+			}
+			return alerting.Session{Dir: dir, Info: m.Info(), Chat: m.ChatMeta(), BlockedAt: m.BlockedAt, ActionableReason: m.Actionable.Reason}, true
+		},
+	})
 	b := d.Blocked
 	b.Env, b.Log, b.Chat, b.Released = d.Cfg.Env, d.Log, d.Chat, mg.askHolds.ReleasedOnScreen
 	b.Start, b.Stop = mg.Watches.Start, mg.Watches.Stop

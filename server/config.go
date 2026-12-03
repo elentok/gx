@@ -15,7 +15,7 @@ import (
 	"github.com/elentok/gx/server/broker"
 	"github.com/elentok/gx/server/devvite"
 	"github.com/elentok/gx/server/diffdir"
-	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/sound"
 	"github.com/elentok/gx/subscription"
@@ -296,14 +296,14 @@ type Config struct {
 	// Player plays session sounds; nil means sound.NewSystemPlayer.
 	Player sound.Player
 	// SessionBannerDelay is how long a session banner waits for triggers to
-	// merge; zero means defaultSessionBannerDelay.
+	// merge; zero means alerting.DefaultDelay.
 	SessionBannerDelay time.Duration
 	// PushHTTPClient sends Web Push requests; nil means a client with a
 	// timeout of about 15 seconds. Tests point it at an httptest service.
 	PushHTTPClient *http.Client
 	// SessionPush replaces the dispatcher as the sink of session pushes; tests
 	// use it to record them.
-	SessionPush sessions.PushSender
+	SessionPush alerting.PushSender
 	// PushMergeDelay is how long a push waits for events of its tag to
 	// merge; zero means one second.
 	PushMergeDelay time.Duration

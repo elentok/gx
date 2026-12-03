@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/elentok/gx/server/queue"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/blockreport"
 	"github.com/elentok/gx/server/settings"
 	"github.com/elentok/gx/server/webpush"
@@ -13,7 +14,7 @@ import (
 // sessionPush is the push sink of callers that have not merged yet (tickets,
 // recovery): the config's, else the dispatcher, which holds each event for its
 // merge delay.
-func sessionPush(s *Server) sessions.PushSender {
+func sessionPush(s *Server) alerting.PushSender {
 	if s.cfg.SessionPush != nil {
 		return s.cfg.SessionPush
 	}
@@ -22,7 +23,7 @@ func sessionPush(s *Server) sessions.PushSender {
 
 // bannerPush is the sink of the session Banner, which has already merged for
 // a second, so the dispatcher sends at once.
-func bannerPush(s *Server) sessions.PushSender {
+func bannerPush(s *Server) alerting.PushSender {
 	if s.cfg.SessionPush != nil {
 		return s.cfg.SessionPush
 	}

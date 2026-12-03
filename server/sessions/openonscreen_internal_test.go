@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/queue"
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/wire"
 )
 
@@ -83,8 +84,8 @@ func TestOpenOnScreen(t *testing.T) {
 				focus.Connect(client)
 				focus.report(wire.FocusReport{Client: client, Focused: true, Session: "s1", Web: web})
 			}
-			mg := &Manager{focus: focus, afk: afk}
-			if got := mg.OpenOnScreen("s1"); got != tc.want {
+			banners := alerting.New(alerting.Deps{Focus: focus, AFK: afk})
+			if got := banners.OpenOnScreen("s1"); got != tc.want {
 				t.Errorf("OpenOnScreen = %t, want %t", got, tc.want)
 			}
 		})

@@ -27,6 +27,7 @@ import (
 	"github.com/elentok/gx/server/sched"
 	"github.com/elentok/gx/server/schedules"
 	"github.com/elentok/gx/server/sessions"
+	"github.com/elentok/gx/server/sessions/alerting"
 
 	"github.com/elentok/gx/config"
 	"github.com/elentok/gx/conversations"
@@ -235,7 +236,7 @@ func New(cfg Config) (*Server, error) {
 		cfg.ProcessSource = syshealth.DefaultProcess()
 	}
 	if cfg.SessionBannerDelay == 0 {
-		cfg.SessionBannerDelay = sessions.DefaultSessionBannerDelay
+		cfg.SessionBannerDelay = alerting.DefaultDelay
 	}
 	if cfg.ChatPollInterval == 0 {
 		cfg.ChatPollInterval = chat.DefaultPollInterval

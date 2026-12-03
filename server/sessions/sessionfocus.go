@@ -116,22 +116,22 @@ func (f *FocusReports) focusedClient() string {
 	return f.lastFocused
 }
 
-// clickTarget is the terminal of the most recently focused TUI and whether
+// ClickTarget is the terminal of the most recently focused TUI and whether
 // that TUI is still connected.
-func (f *FocusReports) clickTarget() (termProgram string, connected bool) {
+func (f *FocusReports) ClickTarget() (termProgram string, connected bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	_, connected = f.reports[f.lastFocused]
 	return f.lastTerm, connected
 }
 
-// onScreen reports whether a focused TUI or web tab has the session on screen.
-func (f *FocusReports) onScreen(session string) bool {
+// OnScreen reports whether a focused TUI or web tab has the session on screen.
+func (f *FocusReports) OnScreen(session string) bool {
 	return f.anyFocused(session, false)
 }
 
-// webOnScreen reports whether a visible web tab has the session on screen.
-func (f *FocusReports) webOnScreen(session string) bool {
+// WebOnScreen reports whether a visible web tab has the session on screen.
+func (f *FocusReports) WebOnScreen(session string) bool {
 	return f.anyFocused(session, true)
 }
 

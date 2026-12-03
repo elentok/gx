@@ -80,7 +80,7 @@ func (p *Prompt) CancelAutoAdvance(id, why string) bool {
 		return false
 	}
 	p.events.Publish(wire.EventSessionChanged, id)
-	p.sessions.TriggerBanner(id, sound.Attention, why)
+	p.sessions.Banners.Trigger(id, sound.Attention, why)
 	return true
 }
 

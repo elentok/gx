@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/elentok/gx/server/sessions/alerting"
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/server/wire/subagent"
@@ -179,7 +180,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 				if prev := m.Info().Status; prev != st {
 					if raisesUnread(prev.State, st.State, msg.Status.Cancelled) {
 						mg.raiseUnread(m)
-						mg.TriggerBanner(m.ID, unreadSound(st.State), "")
+						mg.Banners.Trigger(m.ID, unreadSound(st.State), "")
 					}
 					// The released dialog is gone once the turn ends. Not on any
 					// other exit from Blocked: the hook ending passes through a
@@ -250,10 +251,10 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 			if st.State != wire.SessionBlocked || st.Kind != "question" {
 				mg.chat.StopPreviewWatch(id)
 			}
-			mg.NoteFailure(id)
+			mg.Banners.NoteFailure(id)
 			mg.Blocks.Note(id, st.State == wire.SessionBlocked)
 			if st.State == wire.SessionBlocked {
-				mg.NoteQuestionCards(id)
+				mg.Banners.NoteQuestionCards(id)
 			}
 			// Marked before the Design check reads the transcript.
 			mark, marked := chat.TurnMark{}, false
@@ -376,8 +377,8 @@ func (mg *Manager) recordSessionExit(m *Meta, exit string) bool {
 	} else {
 		mg.raiseUnread(m)
 		// A Done Design exiting cleanly is expected: no banner.
-		if exit != wire.SessionExitClean || !designDone(mg.projects, *m) {
-			mg.TriggerBanner(m.ID, sound.Done, "")
+		if exit != wire.SessionExitClean || !alerting.DesignDone(mg.projects, m.IsDesign(), m.Ticket) {
+			mg.Banners.Trigger(m.ID, sound.Done, "")
 		}
 	}
 	mg.markExited(m, exit)
@@ -416,7 +417,7 @@ func raisesUnread(from, to string, cancelled bool) bool {
 
 // raiseUnread sets m's Unread unless a focused TUI has it on screen.
 func (mg *Manager) raiseUnread(m *Meta) {
-	if !mg.focus.onScreen(m.ID) {
+	if !mg.focus.OnScreen(m.ID) {
 		m.Unread.Unread = true
 	}
 }
@@ -609,4 +610,12 @@ func openSubagentWatch(mg *Manager, req subagent.WatchRequest) wire.SessionResul
 		mg.subagentWatches.endClient(req.Client)
 	}
 	return wire.SessionResult{}
+}
+
+// unreadSound is the sound of an Unread raised by a move to state.
+func unreadSound(state string) sound.Name {
+	if state == wire.SessionBlocked {
+		return sound.Attention
+	}
+	return sound.Done
 }
