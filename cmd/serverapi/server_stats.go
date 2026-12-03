@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 	"github.com/spf13/cobra"
 )
 
@@ -34,7 +35,37 @@ func newServerStatsCmd(d Deps) *cobra.Command {
 	cmd.Flags().IntVar(&days, "range", 0, "days to cover: 14, 30 or 90 (default 14)")
 	cmd.Flags().StringVar(&project, "project", "", "only this project (default: all projects)")
 	cmd.Flags().BoolVar(&includeDev, "include-dev", false, "count dev web performance samples too")
+	cmd.AddCommand(newServerStatsPinsCmd(d))
 	return cmd
+}
+
+// newServerStatsPinsCmd lists the charts pinned on the web UI's Stats page.
+// Pinning is web-only.
+func newServerStatsPinsCmd(d Deps) *cobra.Command {
+	var jsonOut bool
+	cmd := &cobra.Command{
+		Use:   "pins",
+		Short: "list the pinned Stats chart ids, in pin order",
+		Args:  cobra.NoArgs,
+		RunE: func(c *cobra.Command, args []string) error {
+			return cmdbase.ServerRead(d.Dial(), c.Context(), jsonOut, c.OutOrStdout(),
+				func(ctx context.Context, cl *apiclient.Client) (ops.StatsPins, error) {
+					return cl.Reads.StatsPins(ctx)
+				},
+				printStatsPins)
+		},
+	}
+	cmd.Flags().BoolVar(&jsonOut, "json", false, "emit structured JSON instead of human-readable text")
+	return cmd
+}
+
+func printStatsPins(w io.Writer, p ops.StatsPins) error {
+	for _, id := range p.IDs {
+		if _, err := fmt.Fprintln(w, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func printStats(w io.Writer, s wire.Stats, includeDev bool) error {

@@ -2,11 +2,17 @@ package serverapi
 
 import (
 	"bytes"
+	"encoding/json"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/apiclient"
 	"github.com/elentok/gx/cmd/cmdbase"
+	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/ops"
 )
 
 func TestServerTips_HasJSONFlag(t *testing.T) {
@@ -41,6 +47,47 @@ func TestServerStats_HasJSONRangeAndProjectFlags(t *testing.T) {
 		if c.Flags().Lookup(flag) == nil {
 			t.Errorf("server stats has no --%s", flag)
 		}
+	}
+}
+
+func runStatsPins(t *testing.T, h *servertest.Harness, args ...string) string {
+	t.Helper()
+	var out bytes.Buffer
+	d := Deps{Env: cmdbase.Env{
+		Stdout:    &out,
+		NewClient: func() (*apiclient.Client, error) { return h.Client, nil },
+	}}
+	if err := execute(t, append([]string{"server", "stats", "pins"}, args...), d); err != nil {
+		t.Fatalf("server stats pins %v: %v", args, err)
+	}
+	return out.String()
+}
+
+func TestServerStatsPins_PrintsThePinsInOrder(t *testing.T) {
+	t.Parallel()
+	h, url := servertest.StartWeb(t)
+	if out := runStatsPins(t, h); out != "" {
+		t.Errorf("nothing pinned printed %q, want nothing", out)
+	}
+
+	base := servertest.WebBase(url)
+	cookie := servertest.Login(t, h.StateDir, base)
+	for _, id := range []string{"cost", "burn"} {
+		code, body := servertest.WebPostJSON(t, base+"/v1/stats/pins", `{"id":"`+id+`","pinned":true}`, cookie, "", servertest.JSONPost(base))
+		if code != http.StatusOK {
+			t.Fatalf("pin %s = %d %q", id, code, body)
+		}
+	}
+
+	if out := runStatsPins(t, h); out != "cost\nburn\n" {
+		t.Errorf("pins = %q, want cost then burn", out)
+	}
+	var got ops.StatsPins
+	if err := json.Unmarshal([]byte(runStatsPins(t, h, "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.IDs, []string{"cost", "burn"}) {
+		t.Errorf("--json ids = %q, want cost then burn", got.IDs)
 	}
 }
 

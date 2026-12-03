@@ -1397,6 +1397,23 @@ export interface SettingsWriteResult {
 }
 
 //////////
+// source: statspins.go
+
+/**
+ * StatsPins is the pinned Stats chart ids, in pin order.
+ */
+export interface StatsPins {
+  ids: string[];
+}
+/**
+ * StatsPinRequest pins or unpins one chart.
+ */
+export interface StatsPinRequest {
+  id: string;
+  pinned: boolean;
+}
+
+//////////
 // source: webinfo.go
 
 /**

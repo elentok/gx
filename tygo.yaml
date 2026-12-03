@@ -109,6 +109,7 @@ packages:
       - restart.go
       - schedules.go
       - settingspage.go
+      - statspins.go
       - webinfo.go
     type_mappings:
       time.Time: "string"

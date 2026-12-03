@@ -228,6 +228,13 @@ func (r *Reads) Stats(ctx context.Context, days int, project string, includeDev 
 	return s, err
 }
 
+// StatsPins reads the pinned Stats chart ids.
+func (r *Reads) StatsPins(ctx context.Context) (ops.StatsPins, error) {
+	var p ops.StatsPins
+	err := r.t.get(ctx, "/v1/stats/pins", &p)
+	return p, err
+}
+
 func diffQuery(project, first, second string, commits []string) url.Values {
 	q := url.Values{"project": {project}, "first": {first}, "second": {second}}
 	if len(commits) > 0 {

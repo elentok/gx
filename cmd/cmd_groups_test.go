@@ -27,7 +27,7 @@ func commandGroups(c *cobra.Command, path []string) [][]string {
 // runnableGroups run something when bare, so the bare check skips them.
 var runnableGroups = []string{
 	"", "agents", "brief", "evolve", "rest", "server", "server build",
-	"server epics", "tickets", "tickets draft", "worktrees",
+	"server epics", "server stats", "tickets", "tickets draft", "worktrees",
 }
 
 func TestExecute_EveryCommandGroupRefusesUnknownSubcommand(t *testing.T) {

@@ -153,6 +153,7 @@ type Server struct {
 	webPerf    *webperf.Store
 	limits     *limits.Limits
 	stats      *stats.Stats
+	statsPins  *stats.Pins
 	diff       *diff.Diff
 	tips       *tips.Tips
 	judges     *judges.Judges
@@ -329,6 +330,11 @@ func New(cfg Config) (*Server, error) {
 		lock.Release()
 		return nil, fmt.Errorf("load token ledger: %w", err)
 	}
+	statsPins, err := stats.OpenPins(cfg.StateDir)
+	if err != nil {
+		lock.Release()
+		return nil, fmt.Errorf("load stats pins: %w", err)
+	}
 	clock := cfg.Clock
 	if clock == nil {
 		clock = time.Now
@@ -394,6 +400,7 @@ func New(cfg Config) (*Server, error) {
 		workspaces: wsStore,
 		tokens:     tokens,
 		webPerf:    webPerf,
+		statsPins:  statsPins,
 		events:     events,
 		guards:     runs.NewGuards(),
 
@@ -535,7 +542,7 @@ func New(cfg Config) (*Server, error) {
 	s.stats = stats.New(stats.Deps{
 		TicketStore: cfg.TicketStore, ConversationsDir: cfg.ConversationsDir,
 		Tokens: s.tokens, Burns: s.limits, MapEpics: tokenHost{s}, WebPerf: s.webPerf,
-		Rest: s.rest.Records(),
+		Rest: s.rest.Records(), Pins: s.statsPins,
 	})
 	s.tips = tips.New(tips.Deps{
 		Projects: func() []string {

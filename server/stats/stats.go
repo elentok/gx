@@ -41,6 +41,7 @@ type Deps struct {
 	MapEpics         MapEpics
 	WebPerf          WebPerf
 	Rest             RestRecords
+	Pins             *Pins
 }
 
 // Stats serves the stats payload.

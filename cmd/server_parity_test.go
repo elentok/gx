@@ -208,6 +208,7 @@ var routeVerbs = map[string]string{
 	"GET /v1/epics/archived":                    "server epics archived",
 	"GET /v1/epics/archived/detail":             "server epics archived-detail",
 	"GET /v1/stats":                             "server stats",
+	"GET /v1/stats/pins":                        "server stats pins",
 	"GET /v1/tips":                              "server tips",
 	"GET /v1/diff/files":                        "server diff-files",
 	"GET /v1/diff/patch":                        "server diff-patch",

@@ -48,4 +48,6 @@ The push routes (`/v1/web/push/subscribe`, `remove`, `renew`, `test` and the rea
 
 The subagent watch route (`POST /v1/sessions/subagent-watch`) is also a web-only browser write with no CLI verb. It opens or, with `closed`, ends the watch of one subagent page, keyed by the page's event-stream client id. Its refusal reasons are part of the public contract: `subagent-watch-unknown-client` (the client id has no open event stream) and `unknown-subagent` (the call id is not in the session). An unknown session refuses with `unknown-session`.
 
+The Stats pin write (`POST /v1/stats/pins`) is a web-only browser write behind the web login, with no CLI verb. It pins or unpins one chart. The read, `GET /v1/stats/pins`, is on the socket too, with the verb `gx server stats pins`.
+
 A route that streams a body to a browser is web-only too: the hosted-file raw route (`GET /v1/files/`) and token route (`GET /v1/files/t/`). Both are in `WebOnlyRoutes` (`server/webwire.go`), which `TestWeb_OnlyRoutesMatchTheMux` checks against the web mux. The same test appends `WebPrefixGetPatterns()` to the served list in `server/web/webroutes_test.go`, so the prefix routes are covered there. The JSON routes under `/v1/hosted-files/` get verbs, and `routeVerbs` in `cmd/server_parity_test.go` maps them: `gx files url`, `gx files resolve` and `gx server files-roots list|add|remove`.
