@@ -42,6 +42,9 @@ var claudeActions = map[string]claudeAction{
 	}),
 	"api": choice(apiValues(claudefake.APIOK, claudefake.APILoggedOut, claudefake.APIRefresh401,
 		claudefake.APIEdge403, claudefake.APIUnreach, claudefake.APISaveRefuse)),
+	// Read when `auth login` starts, so an open sign-in keeps its mode.
+	"sign-in": choice(signInValues(claudefake.SignInOK, claudefake.SignInHoldLink, claudefake.SignInHoldCode,
+		claudefake.SignInBadCode, claudefake.SignInRefusedCode, claudefake.SignInFail, claudefake.SignInNoLink)),
 	"login-ends": {parse: parseLoginEnds},
 	"advance":    {parse: parseAdvance},
 	"turn":       {parse: parseTurn},
@@ -67,6 +70,20 @@ func apiValues(values ...string) map[string]func(output.Output) error {
 	m := map[string]func(output.Output) error{}
 	for _, v := range values {
 		m[v] = editState(func(s *claudefake.State) { s.API = v })
+	}
+	return m
+}
+
+func signInValues(modes ...string) map[string]func(output.Output) error {
+	m := map[string]func(output.Output) error{}
+	for _, mode := range modes {
+		m[mode] = editState(func(s *claudefake.State) {
+			s.SignIn = mode
+			// The fake's own delay is too short to see the refusal before the exit.
+			if mode == claudefake.SignInRefusedCode {
+				s.SignInExitDelay = time.Second
+			}
+		})
 	}
 	return m
 }

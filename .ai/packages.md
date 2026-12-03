@@ -413,7 +413,7 @@ New knob or scenario: `.ai/fixture-knobs.md`.
   in `scenarios.go`, `cachegate.go`, `launchstate.go`, `imagesscenarios.go`, `hostfiles.go`
   (data only; `host-files` repo files and second origin in `hostfileseed`,
   layout and chat lines in `main`'s `hostfiles.go`)
-- `designflows`, `limitsflows`, `webflows`: test-only scenario tests
+- `designflows`, `limitsflows`, `loginflows` (sign-in), `webflows`: test-only scenario tests
   (each `TestMain` calls `fixturetest.Run`). A new flow test goes in its area's flows package
 - `fixturetest`: shared harness (`Start`, `Running`, web client, binary builds); helpers two packages need go here.
   Only tests of program internals (`parseArgs`, `isolatedEnv`, health and shutdown files) stay in `package main`

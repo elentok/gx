@@ -67,7 +67,7 @@ func usage() string {
        gxfixture add-results <scenario|pid> <n>
        gxfixture add-ready-epic <scenario|pid> <project>
        gxfixture claude <scenario|pid> <action> [value]
-
+         sign-in ok|hold-link|hold-code|bad-code|refused-code|fail|no-link
 flags:
 `)
 	for _, f := range flagDefs {

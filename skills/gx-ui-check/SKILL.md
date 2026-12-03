@@ -109,6 +109,11 @@ Read this before you guess; each wrong guess costs a rebuild.
   unknown action lists the known ones. The output's `claude_login.calls_file` logs every fake `claude`
   and `security` call, and notifications are written to `chat_capture` and `push_capture` (push only once
   a device subscribes).
+  Before you start a sign-in, `claude <scenario|pid> sign-in <mode>` picks how it goes: `ok` (the
+  default) succeeds after any code, `bad-code` rejects the code and stays open, `refused-code` fails
+  a second after the code, `fail` fails with no link, `hold-link` and `no-link` stay starting, and
+  `hold-code` stays checking. An open sign-in keeps its mode, so cancel it first. `advance 60s`
+  fails a `no-link` sign-in and `advance 15m` expires an open one.
 
 - **App notices.** The `app-notices` scenario raises one notice per shape: `--shape node-missing`
   (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change

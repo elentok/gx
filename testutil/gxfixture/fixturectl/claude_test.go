@@ -29,6 +29,10 @@ func claudeState(t *testing.T, info output.Output) (got claudefake.State) {
 	return got
 }
 
+func signInIs(mode string) func(claudefake.State) bool {
+	return func(s claudefake.State) bool { return s.SignIn == mode }
+}
+
 func apply(t *testing.T, info output.Output, action, value string) {
 	t.Helper()
 	if err := ApplyClaude(info, action, value); err != nil {
@@ -54,6 +58,15 @@ func TestClaudeLogin_ActionsRewriteTheFakeState(t *testing.T) {
 		{"api", "unreachable", func(s claudefake.State) bool { return s.API == claudefake.APIUnreach }},
 		{"api", "save-refused", func(s claudefake.State) bool { return s.API == claudefake.APISaveRefuse }},
 		{"api", "ok", func(s claudefake.State) bool { return s.API == claudefake.APIOK }},
+		{"sign-in", "hold-link", signInIs(claudefake.SignInHoldLink)},
+		{"sign-in", "hold-code", signInIs(claudefake.SignInHoldCode)},
+		{"sign-in", "bad-code", signInIs(claudefake.SignInBadCode)},
+		{"sign-in", "refused-code", func(s claudefake.State) bool {
+			return s.SignIn == claudefake.SignInRefusedCode && s.SignInExitDelay == time.Second
+		}},
+		{"sign-in", "fail", signInIs(claudefake.SignInFail)},
+		{"sign-in", "no-link", signInIs(claudefake.SignInNoLink)},
+		{"sign-in", "ok", signInIs(claudefake.SignInOK)},
 	}
 	for _, step := range steps {
 		apply(t, info, step.action, step.value)
@@ -103,7 +116,7 @@ func TestClaudeLogin_AdvanceAddsUpAndLoginEndsCountsFromTheClock(t *testing.T) {
 
 func TestClaudeLogin_RefusesABadCommand(t *testing.T) {
 	info := claudeFixture(t)
-	for _, c := range [][2]string{{"nope", "ok"}, {"login", "maybe"}, {"api", "hang"}, {"login-ends", "soon"}, {"advance", "5"}, {"keychain", ""}} {
+	for _, c := range [][2]string{{"nope", "ok"}, {"login", "maybe"}, {"api", "hang"}, {"login-ends", "soon"}, {"advance", "5"}, {"keychain", ""}, {"sign-in", "maybe"}, {"sign-in", ""}} {
 		err := ApplyClaude(info, c[0], c[1])
 		if err == nil || !strings.Contains(err.Error(), ClaudeUsage) {
 			t.Errorf("%q: err = %v, want the usage line", c, err)
