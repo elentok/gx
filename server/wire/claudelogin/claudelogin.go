@@ -12,6 +12,55 @@ const (
 	ReasonClaudeKeychainLocked = "claude-keychain-locked"
 )
 
+// Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
+const (
+	ReasonSignInChecking = "sign-in-checking"
+	ReasonNoSignIn       = "no-sign-in"
+)
+
+// ClaudeSignInState is where a Claude sign-in stands.
+type ClaudeSignInState string
+
+const (
+	ClaudeSignInStateStarting  ClaudeSignInState = "starting"
+	ClaudeSignInStateLink      ClaudeSignInState = "link"
+	ClaudeSignInStateChecking  ClaudeSignInState = "checking"
+	ClaudeSignInStateBadCode   ClaudeSignInState = "bad-code"
+	ClaudeSignInStateSuccess   ClaudeSignInState = "success"
+	ClaudeSignInStateFailed    ClaudeSignInState = "failed"
+	ClaudeSignInStateExpired   ClaudeSignInState = "expired"
+	ClaudeSignInStateLocked    ClaudeSignInState = "locked"
+	ClaudeSignInStateCancelled ClaudeSignInState = "cancelled"
+)
+
+// ClaudeSignIn is the open sign-in, or the last ended one. Only the web-only
+// sign-in routes serve it, as it carries the link.
+type ClaudeSignIn struct {
+	ID    string            `json:"id"`
+	State ClaudeSignInState `json:"state"`
+	Link  string            `json:"link,omitempty"`
+	// Problem is what Claude said about the code, in the bad-code state.
+	Problem string `json:"problem,omitempty"`
+	// Reason is why the sign-in failed.
+	Reason         string `json:"reason,omitempty"`
+	Email          string `json:"email,omitempty"`
+	Plan           string `json:"plan,omitempty"`
+	TicketsWaiting bool   `json:"tickets_waiting,omitempty"`
+}
+
+// ClaudeSignInResult is the answer of every sign-in route.
+type ClaudeSignInResult struct {
+	Refused bool   `json:"refused,omitempty"`
+	Reason  string `json:"reason,omitempty"`
+	// SignIn is absent before the first sign-in.
+	SignIn *ClaudeSignIn `json:"sign_in,omitempty"`
+}
+
+// ClaudeSignInCode is the body of the code route.
+type ClaudeSignInCode struct {
+	Code string `json:"code"`
+}
+
 // ClaudeLoginState is the state of the Claude login, where gx watches it.
 type ClaudeLoginState string
 

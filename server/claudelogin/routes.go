@@ -12,10 +12,11 @@ var checkMessages = map[Outcome]string{
 	OutcomeUnknown: "Could not check the login. gx tries again.",
 }
 
-// Routes lists "Check again". It is a browser write with no socket handler (see
-// docs/adr/0028-server-api-mirrors-the-cli.md). The getter is called per request.
+// Routes lists "Check again" and the sign-in routes. They are web-only, with no
+// socket handler (see docs/adr/0028-server-api-mirrors-the-cli.md). The getter
+// is called per request.
 func Routes(get func() *Login) []wire.Route {
-	return []wire.Route{{
+	return append([]wire.Route{{
 		Pattern: "POST /v1/web/claude-login/check", Web: wire.WebWrite,
 		WebHandler: func(w http.ResponseWriter, r *http.Request) {
 			// The error only says why the outcome is unknown.
@@ -24,5 +25,5 @@ func Routes(get func() *Login) []wire.Route {
 				Result: loginwire.ClaudeCheckOutcome(outcome), Message: checkMessages[outcome],
 			})
 		},
-	}}
+	}}, signInRoutes(get)...)
 }

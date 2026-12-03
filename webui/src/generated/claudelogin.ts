@@ -16,6 +16,62 @@ export const ReasonClaudeKeychainLocked = "claude-keychain-locked";
  * Refusal reasons of a new Claude session while the login blocks.
  */
 export type ReasonClaude = typeof ReasonClaudeLoggedOut | typeof ReasonClaudeKeychainLocked;
+export const ReasonSignInChecking = "sign-in-checking";
+export const ReasonNoSignIn = "no-sign-in";
+/**
+ * Refusal reasons of the web sign-in routes, beside ReasonClaudeKeychainLocked.
+ */
+export type Reason = typeof ReasonSignInChecking | typeof ReasonNoSignIn;
+/**
+ * ClaudeSignInState is where a Claude sign-in stands.
+ */
+export const ClaudeSignInStateStarting = "starting";
+export const ClaudeSignInStateLink = "link";
+export const ClaudeSignInStateChecking = "checking";
+export const ClaudeSignInStateBadCode = "bad-code";
+export const ClaudeSignInStateSuccess = "success";
+export const ClaudeSignInStateFailed = "failed";
+export const ClaudeSignInStateExpired = "expired";
+export const ClaudeSignInStateLocked = "locked";
+export const ClaudeSignInStateCancelled = "cancelled";
+export type ClaudeSignInState = typeof ClaudeSignInStateStarting | typeof ClaudeSignInStateLink | typeof ClaudeSignInStateChecking | typeof ClaudeSignInStateBadCode | typeof ClaudeSignInStateSuccess | typeof ClaudeSignInStateFailed | typeof ClaudeSignInStateExpired | typeof ClaudeSignInStateLocked | typeof ClaudeSignInStateCancelled;
+/**
+ * ClaudeSignIn is the open sign-in, or the last ended one. Only the web-only
+ * sign-in routes serve it, as it carries the link.
+ */
+export interface ClaudeSignIn {
+  id: string;
+  state: ClaudeSignInState;
+  link?: string;
+  /**
+   * Problem is what Claude said about the code, in the bad-code state.
+   */
+  problem?: string;
+  /**
+   * Reason is why the sign-in failed.
+   */
+  reason?: string;
+  email?: string;
+  plan?: string;
+  tickets_waiting?: boolean;
+}
+/**
+ * ClaudeSignInResult is the answer of every sign-in route.
+ */
+export interface ClaudeSignInResult {
+  refused?: boolean;
+  reason?: string;
+  /**
+   * SignIn is absent before the first sign-in.
+   */
+  sign_in?: ClaudeSignIn;
+}
+/**
+ * ClaudeSignInCode is the body of the code route.
+ */
+export interface ClaudeSignInCode {
+  code: string;
+}
 /**
  * ClaudeLoginState is the state of the Claude login, where gx watches it.
  */
