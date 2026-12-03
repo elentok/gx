@@ -140,11 +140,11 @@ func (x *Explainer) ClaimHold(project string, t tickets.Ticket, rh harnesschoice
 	return Hold{}, false
 }
 
-// LoginHold is why the run at address waits for the Claude login, or "" when it
-// does not. It follows the login as it stands now, not the error the run stored.
+// LoginHold is why the ticket at address waits for the Claude login, or "" when
+// it does not. It follows the login as it stands now, not the error the run
+// stored.
 func (x *Explainer) LoginHold(address string) claudelogin.LoginHold {
-	t, ok := x.Registry.Tracked(address)
-	if !ok || !t.LoginWaiting() || x.ClaudeLogin == nil {
+	if x.ClaudeLogin == nil || !x.waitsForLogin(address) {
 		return ""
 	}
 	switch x.ClaudeLogin.Snapshot().State {
@@ -154,6 +154,15 @@ func (x *Explainer) LoginHold(address string) claudelogin.LoginHold {
 		return claudelogin.LoginHoldKeychainLocked
 	}
 	return claudelogin.LoginHoldError
+}
+
+// waitsForLogin lets a live run's own state win over a recovery's mark: a
+// person may have retried the ticket while the login blocks.
+func (x *Explainer) waitsForLogin(address string) bool {
+	if t, ok := x.Registry.Tracked(address); ok {
+		return t.LoginWaiting()
+	}
+	return x.Guards != nil && x.Guards.LoginWaits.Has(address)
 }
 
 // LoginLine is the verdict line of LoginHold.

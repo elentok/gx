@@ -175,14 +175,21 @@ func (rec *Recovery) waitForClaudeLogin(plan recoveryPlan, f recovery.Failure) b
 	if !rec.d.ClaudeLogin.Snapshot().Blocking || rec.d.Harness.ResolveTicket(plan.ref.Addr, plan.ref.Ticket).Harness != agent.AgentClaude {
 		return true
 	}
+	// A ticket a person moved on shows no login line, though the wait goes on.
+	movedOn := func() bool { return f.Type == events.Paused && !rec.stillPaused(f.Address) }
+	done := rec.d.Guards.LoginWaits.Add(f.Address, func() bool { return !movedOn() })
+	rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
+	defer func() {
+		done()
+		rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
+	}()
 	if !rec.d.ClaudeLogin.WaitUnblocked() {
 		return false
 	}
 	// A person may have retried it: a late relaunch is refused and would escalate
 	// for nothing.
-	if f.Type == events.Paused && !rec.stillPaused(f.Address) {
+	if movedOn() {
 		rec.d.Hold.Take(f.Address)
-		rec.d.Events.Publish(wire.EventTicketChanged, f.Address)
 		return false
 	}
 	return true

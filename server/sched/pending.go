@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	agentkind "github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -71,8 +72,8 @@ func (x *Explainer) Pending() []wire.PendingRow {
 	return append(rows, x.loginRows(covered)...)
 }
 
-// loginRows are the rows of the runs in a Login hold that have none yet. A rate
-// limit wins, as in verdictOf.
+// loginRows are the rows of the runs in a Login hold, and of the recoveries
+// waiting for the login, that have none yet. A rate limit wins, as in verdictOf.
 func (x *Explainer) loginRows(covered map[string]bool) (rows []wire.PendingRow) {
 	held := x.Registry.List()
 	// List is in map order.
@@ -83,6 +84,18 @@ func (x *Explainer) loginRows(covered map[string]bool) (rows []wire.PendingRow) 
 		}
 		if line, waiting := x.LoginLine(t.Address); waiting {
 			rows = append(rows, wire.PendingRow{Address: t.Address, Agent: t.Agent, Verdict: line})
+		}
+	}
+	if x.Guards == nil {
+		return rows
+	}
+	for _, address := range x.Guards.LoginWaits.List() {
+		// A tracked run had its turn above.
+		if _, tracked := x.Registry.Tracked(address); tracked || covered[address] {
+			continue
+		}
+		if line, waiting := x.LoginLine(address); waiting {
+			rows = append(rows, wire.PendingRow{Address: address, Agent: string(agentkind.AgentClaude), Verdict: line})
 		}
 	}
 	return rows

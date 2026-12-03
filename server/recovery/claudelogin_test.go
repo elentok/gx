@@ -1,12 +1,19 @@
 package recovery_test
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/elentok/gx/events"
 	"github.com/elentok/gx/recovery"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
+	loginwire "github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/testutil/claudefake"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -21,7 +28,7 @@ type blockedRecovery struct {
 
 // startBlockedRecovery starts a server whose Claude login is blocking, with one
 // rule remedy that resumes the ticket.
-func startBlockedRecovery(t *testing.T, hold time.Duration) blockedRecovery {
+func startBlockedRecovery(t *testing.T, hold time.Duration, opts ...func(*server.Config)) blockedRecovery {
 	t.Helper()
 	fake := claudefake.New(t)
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
@@ -37,7 +44,7 @@ func startBlockedRecovery(t *testing.T, hold time.Duration) blockedRecovery {
 			r.ran <- struct{}{}
 			return nil
 		},
-	}, servertest.WithClaudeLogin(fake))
+	}, append([]func(*server.Config){servertest.WithClaudeLogin(fake)}, opts...)...)
 	close(started)
 	r.h = h
 	servertest.WaitFor(t, 30*time.Second, "a blocking Claude login", func() bool {
@@ -73,6 +80,68 @@ func (r blockedRecovery) waitRun(t *testing.T) {
 	case <-time.After(30 * time.Second):
 		t.Fatal("remedy never ran")
 	}
+}
+
+// waitLoginRow polls the snapshot until the ticket's login row is there, or gone.
+func (r blockedRecovery) waitLoginRow(t *testing.T, want bool) {
+	t.Helper()
+	var pending []wire.PendingRow
+	if !servertest.Poll(10*time.Second, func() bool {
+		snap, err := r.h.Client.Snapshot(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		pending = snap.Pending
+		return slices.ContainsFunc(pending, func(row wire.PendingRow) bool {
+			return row.Address == "proj:epic-a/01" && row.Verdict == wire.VerdictClaudeKeychainLocked
+		}) == want
+	}) {
+		t.Fatalf("login row present = %v, want %v; pending = %+v", !want, want, pending)
+	}
+}
+
+func TestClaudeLoginHeldRemedyShowsTheLoginLineAndCountsAsWaiting(t *testing.T) {
+	t.Parallel()
+	// Only Check again may see the unlock: a background check would end the wait
+	// before the route reads who waits.
+	r := startBlockedRecovery(t, time.Hour, func(c *server.Config) {
+		c.WebAddr = "127.0.0.1:0"
+		c.ClaudeLogin.CheckInterval, c.ClaudeLogin.BlockedCheckInterval = time.Hour, time.Hour
+	})
+	r.pause(t)
+
+	r.waitLoginRow(t, true)
+	ex, err := r.h.Client.Reads.Explain(context.Background(), "proj:epic-a/01")
+	if err != nil || ex.Verdict != wire.VerdictClaudeKeychainLocked {
+		t.Fatalf("explain = %+v, %v; want %q", ex, err, wire.VerdictClaudeKeychainLocked)
+	}
+
+	hs, err := r.h.Client.Handshake(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := servertest.WebBase(hs.WebURL)
+	cookie := servertest.Login(t, r.h.StateDir, base)
+	r.unblock()
+	code, body := servertest.WebPostJSON(t, base+"/v1/web/claude-login/check", "{}", cookie, "", servertest.JSONPost(base))
+	var got loginwire.ClaudeCheckResult
+	if err := json.Unmarshal([]byte(body), &got); err != nil || code != http.StatusOK || !got.TicketsWaiting {
+		t.Fatalf("check again = %d %q, want tickets waiting", code, body)
+	}
+
+	r.waitRun(t)
+	r.waitLoginRow(t, false)
+}
+
+func TestClaudeLoginLineDropsForATicketAPersonMovedOn(t *testing.T) {
+	t.Parallel()
+	r := startBlockedRecovery(t, time.Hour)
+	r.pause(t)
+	r.waitLoginRow(t, true)
+
+	resume(t, r.h)
+
+	r.waitLoginRow(t, false)
 }
 
 func TestClaudeLoginHoldsTheRemedyUntilUnblocked(t *testing.T) {

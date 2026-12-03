@@ -16,6 +16,7 @@ type Guards struct {
 	HeldMerges Refusals
 	Merges     MergeGuard
 	Trunks     TrunkLocks
+	LoginWaits LoginWaits
 	// AdoptMu is held by a late-finish adoption from its finish to the cancel of
 	// unstarted investigations; the runner claims under it. One owner for the
 	// protocol, so merge and sched both take it from here.
