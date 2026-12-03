@@ -197,6 +197,29 @@ func TestRepoChecksLimits(t *testing.T) {
 	}
 }
 
+// A Markdown edit selects no Go package, so only an always entry runs the tests
+// that read the agent index.
+func TestRepoChecksGuardAgentIndex(t *testing.T) {
+	raw, err := os.ReadFile("../.gx/checks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := ParseConfig(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// No -run, so the whole package, with both index tests, runs.
+	const command = "gx brief go-test ./skills/skilltext"
+	for file, want := range map[string]bool{".ai/index.md": true, ".ai/packages.md": true, "README.md": false} {
+		got := slices.ContainsFunc(cfg["guards"].Always, func(e AlwaysEntry) bool {
+			return e.Command == command && e.appliesTo([]string{file})
+		})
+		if got != want {
+			t.Errorf("%s: guards run %q = %v, want %v", file, command, got, want)
+		}
+	}
+}
+
 func TestRepoChecksSetup(t *testing.T) {
 	got, err := LoadSetup("..", nil)
 	if err != nil {
