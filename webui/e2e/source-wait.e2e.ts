@@ -27,9 +27,27 @@ test("239. Source epic wait", async ({ page, start }) => {
   await expect(resultOf(page, "charlie")).toBeVisible({ timeout: 30_000 })
   await expect(resultOf(page, "delta")).toBeVisible({ timeout: 30_000 })
 
-  // The Waiting list and the sidebar row name the epic.
+  // Close on a waiting follow-up leaves no row, result or judge.
   const waiting = page.getByRole("region", { name: "Waiting" })
+  await fileAs(fixture, epic, "echo", "close fixed")
+  const echo = waiting.getByRole("button", { name: /^echo export/i })
+  await echo.click()
+  await detail(page).getByRole("link", { name: "Open follow-up" }).click()
+  await page.getByRole("button", { name: "Close", exact: true }).click()
+  const dialog = page.getByRole("dialog", { name: "Close follow-up" })
+  await dialog.getByRole("button", { name: "Close follow-up" }).click()
+  await expect(dialog).toHaveCount(0)
+  await page.goBack()
+  await landed(page, /\/follow-ups/, "Follow-ups")
+  const noEcho = async () => {
+    await expect(echo).toHaveCount(0)
+    await expect(resultOf(page, "echo")).toHaveCount(0)
+    expect((await judges(fixture)).filter((t) => /echo/i.test(t))).toEqual([])
+  }
+
+  // The Waiting list and the sidebar row name the epic.
   await expect(waiting.getByRole("button")).toHaveCount(3, { timeout: 30_000 })
+  await noEcho()
   const waitsFor = async (name: RegExp, epicName: string) => {
     await waiting.getByRole("button", { name }).click()
     await expect(detail(page)).toContainText(`Waits for ${epicName}`)
@@ -74,4 +92,6 @@ test("239. Source epic wait", async ({ page, start }) => {
   await expect(
     results(page).getByRole("button", { name: /^Reporter hook found a problem/ }),
   ).toBeVisible({ timeout: 30_000 })
+  // Every wait has ended, and the closed one still has nothing.
+  await noEcho()
 })

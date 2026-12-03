@@ -237,11 +237,15 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
   await dialog.getByRole("searchbox", { name: "Search tickets" }).fill("Quote names")
   await dialog.getByTestId("kept-picker").getByRole("button").first().click()
   await sendClose(dialog)
-  await expect.poll(shown(dup.archived)).toContain("demo:fixes/01")
+  await expect.poll(shown(dup.archived)).toMatch(/^- reason: duplicate\n- note: demo:fixes\/01$/m)
 
   // Move with a note creates an open grilling ticket in the Backlog.
   await moveTo(page, moved.followUp, "decide the export shape")
   await expect.poll(shown(moved.followUp)).toContain("decide the export shape")
+  const inBacklog = await shown(moved.followUp)()
+  expect(inBacklog).toMatch(/^demo:ideas\/\d+ /m)
+  expect(inBacklog).toMatch(/^type: grilling$/m)
+  expect(inBacklog).toMatch(/^status: open$/m)
   await expect(line(page, moved.followUp)).toHaveCount(0)
 
   // A split follow-up closes in all its unbuilt tickets.
@@ -273,8 +277,11 @@ const closeAndMove = async (page: Page, fixture: Fixture) => {
   await expect(line(page, older.followUp).getByRole("button")).toHaveCount(0)
 
   // A repeat of an unbuilt problem adds a note to its ticket and files no new follow-up.
+  const headings = async () => (await shown("demo:fixes/01")()).match(/^## .*$/gm)
+  const before = await headings()
   const again = await file(fixture, "demo", "again", "close duplicate unbuilt")
   await expect.poll(shown("demo:fixes/01")).toContain(`Seen again in ${again}`)
+  expect(await headings()).toEqual(before)
   await expect.poll(shown(again)).toContain("duplicate")
 }
 

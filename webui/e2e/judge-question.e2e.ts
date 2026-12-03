@@ -33,6 +33,24 @@ const send = async (page: Page, choice: string, note = "") => {
 const judgeCount = async (fixture: Fixture, tag: string) =>
   (await judges(fixture)).filter((t) => t.toLowerCase().includes(tag)).length
 
+// Both chat transports post once each, so one notice is two posts.
+const askPosts = async (fixture: Fixture) =>
+  (await fixture.chatPosts()).filter((p) => p.includes("A Judge asks")).length
+
+/** How often the fake judge of the follow-up tagged `tag` was launched: each launch records one `initialize`. */
+const launches = async (fixture: Fixture, tag: string) => {
+  const list = JSON.parse(await fixture.cli("server", "one-offs", "--type", "judge", "--json")) as {
+    one_offs: Array<{ address: string; title: string }>
+  }
+  const addresses = list.one_offs
+    .filter((o) => o.title.toLowerCase().includes(tag))
+    .map((o) => o.address)
+  expect(addresses).toHaveLength(1)
+  const name = `${addresses[0].replace(/[^A-Za-z0-9_-]/g, "_")}.jsonl`
+  const record = await readFile(join(dirname(fixture.judgeHook), "judge-records", name), "utf8")
+  return record.split("\n").filter((l) => l && JSON.parse(l).name === "initialize").length
+}
+
 test("235. Judge question and failure: questions", async ({ page, start }) => {
   const fixture = await start("judge", {
     shape: "run",
@@ -53,15 +71,7 @@ test("235. Judge question and failure: questions", async ({ page, start }) => {
   await file(fixture, "demo", "uniform", "ready-question")
   await expect(row(page, "tango")).toBeVisible()
   await expect(row(page, "uniform")).toBeVisible()
-  // Both transports post once each, so one notice is two posts.
-  await expect
-    .poll(
-      async () => (await fixture.chatPosts()).filter((p) => p.includes("A Judge asks")).length,
-      {
-        timeout: 30_000,
-      },
-    )
-    .toBe(2)
+  await expect.poll(() => askPosts(fixture), { timeout: 30_000 }).toBe(2)
   await expect(row(page, "tango")).toBeVisible()
 
   // The recommended answer publishes the draft and starts no new judge.
@@ -75,6 +85,8 @@ test("235. Judge question and failure: questions", async ({ page, start }) => {
     .click()
   await expect(detail(page).getByRole("link", { name: /^Open ticket / })).toBeVisible()
   expect((await judges(fixture)).length).toBe(before)
+  // Later server activity, with the other question still waiting, posts no third notice.
+  expect(await askPosts(fixture)).toBe(2)
 
   // Another answer starts one judge, which asks nothing and ends ready.
   await row(page, "uniform").click()
@@ -195,7 +207,7 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
   await gone(page, "charlie")
   const shown = await fixture.cli("tickets", "show", at(3))
   expect(shown).toContain("cancelled")
-  expect(shown).toContain(kept)
+  expect(shown).toMatch(new RegExp(`^- reason: duplicate\\n- note: ${kept}$`, "m"))
 
   // A failed follow-up closes too.
   expect(await file(fixture, "demo", "delta", "close fixed")).toBe(at(4))
@@ -246,6 +258,8 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
   await row(page, "hotel").click()
   await expect(detail(page).getByRole("button", { name: "Retry" })).toBeVisible({ timeout: 30_000 })
   await expect(detail(page)).toContainText("launch failed")
+  // The first launch and one automatic retry.
+  expect(await launches(fixture, "hotel")).toBe(2)
   await hook(fixture, holds)
   await detail(page).getByRole("button", { name: "Retry" }).click()
   await results(page)

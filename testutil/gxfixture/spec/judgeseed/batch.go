@@ -60,7 +60,8 @@ func batchScenario() spec.Scenario {
 	sc.Epics = []spec.Epic{
 		{Project: Demo, Name: History, Tickets: history},
 		{Project: Demo, Name: Fixes, Tickets: []spec.Ticket{
-			{ID: "01", Slug: "unbuilt", Opts: servertest.TicketOpts{Title: "Quote names that hold a comma", OriginalAddress: Demo + ":" + followUps + "/1002", CreatedAt: ago(time.Hour)}},
+			// A ticket made from a follow-up keeps its Evidence, where a repeat's note goes.
+			{ID: "01", Slug: "unbuilt", Opts: servertest.TicketOpts{Title: "Quote names that hold a comma", OriginalAddress: Demo + ":" + followUps + "/1002", CreatedAt: ago(time.Hour), Sections: "\n## Evidence\n\nSeen in the fixture.\n"}},
 		}},
 		// Demo has a Backlog for Move; Side has none, so Move offers the default one.
 		{Project: Demo, Name: Backlog, Tickets: []spec.Ticket{
