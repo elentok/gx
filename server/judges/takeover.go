@@ -126,7 +126,7 @@ func movedFollowUp(j *Judges, address string) (heldFollowUp, error) {
 	if err != nil {
 		return heldFollowUp{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return heldFollowUp{}, errGone
 	}
@@ -168,7 +168,7 @@ func reopen(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}

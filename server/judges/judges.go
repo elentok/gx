@@ -12,7 +12,6 @@ import (
 	"log/slog"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/elentok/gx/config"
@@ -58,15 +57,15 @@ type Deps struct {
 }
 
 // ratio is the ratio of the harness that judges project.
-func (j *Judges) ratio(project string) float64 {
+func (d Deps) ratio(project string) float64 {
 	harness := ""
-	if j.d.Harness != nil {
-		harness = j.d.Harness(project)
+	if d.Harness != nil {
+		harness = d.Harness(project)
 	}
-	if j.d.Ratio == nil {
+	if d.Ratio == nil {
 		return ticketspec.StartRatio(harness)
 	}
-	return j.d.Ratio(harness)
+	return d.Ratio(harness)
 }
 
 // Judges serves the Judges' reads and starts new Judges.
@@ -86,13 +85,14 @@ type Judges struct {
 	// failed is when a follow-up's judge last failed to start, under scanMu.
 	failed map[tickets.Address]time.Time
 
-	// blockersChanged is set when a publish changed an epic blocker without a
-	// rescan, as its caller held a lock; the caller rescans once it is free.
-	blockersChanged atomic.Bool
+	pub publisher
 }
 
 // New builds Judges.
-func New(d Deps) *Judges { return &Judges{d: d, Records: &Records{stateDir: d.StateDir}} }
+func New(d Deps) *Judges {
+	records := &Records{stateDir: d.StateDir}
+	return &Judges{d: d, Records: records, pub: publisher{d: d, records: records}}
+}
 
 // Create saves the record of a new Judge of followUp, replacing any older one.
 // note is the person's answer or note, empty when there is none.
@@ -104,7 +104,7 @@ func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
 func create(j *Judges, judge, followUp tickets.Address, note string, noClose bool) error {
 	return j.Records.create(record{
 		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(), NoClose: noClose,
-		MaxPart: ticketspec.MaxPartPlain(j.ratio(followUp.Project)),
+		MaxPart: ticketspec.MaxPartPlain(j.d.ratio(followUp.Project)),
 	})
 }
 
@@ -121,7 +121,7 @@ func (j *Judges) SaveCheckout(judge tickets.Address, commit, path string) error 
 	if err != nil {
 		return err
 	}
-	loc, err := j.locate(followUp)
+	loc, err := locate(j.d.Projects, followUp)
 	var unresolved *tickets.AddressError
 	if errors.As(err, &unresolved) {
 		return nil
@@ -183,7 +183,7 @@ func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, err
 	}
 	text, err := os.ReadFile(want.Path)
 	if errors.Is(err, fs.ErrNotExist) {
-		text, err = readMoved(j, addr, want.Title)
+		text, err = readMoved(j.d.Projects, addr, want.Title)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
 		return none.Refuse(wirejudges.ReasonTicketGone, fmt.Sprintf("%s is no longer in the ticket store", addr)), nil
@@ -196,8 +196,8 @@ func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, err
 
 // readMoved reads the ticket now at addr when it still has title, as a closed
 // follow-up's address goes to another ticket. Otherwise it is fs.ErrNotExist.
-func readMoved(j *Judges, addr tickets.Address, title string) ([]byte, error) {
-	loc, err := j.locate(addr)
+func readMoved(projects Projects, addr tickets.Address, title string) ([]byte, error) {
+	loc, err := locate(projects, addr)
 	var unresolved *tickets.AddressError
 	switch {
 	case errors.As(err, &unresolved):
@@ -211,9 +211,9 @@ func readMoved(j *Judges, addr tickets.Address, title string) ([]byte, error) {
 }
 
 // locate finds the ticket now at addr, with its epic.
-func (j *Judges) locate(addr tickets.Address) (tickets.Location, error) {
+func locate(projects Projects, addr tickets.Address) (tickets.Location, error) {
 	var none tickets.Location
-	dir, err := j.d.Projects.Dir(addr.Project)
+	dir, err := projects.Dir(addr.Project)
 	if err != nil {
 		return none, err
 	}

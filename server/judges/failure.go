@@ -19,7 +19,7 @@ func (j *Judges) Failure(currentJudge string) (reason string, failed bool, err e
 	if err != nil {
 		return "", false, err
 	}
-	loc, err := j.locate(judge)
+	loc, err := locate(j.d.Projects, judge)
 	if err != nil {
 		return "", false, err
 	}

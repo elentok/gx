@@ -14,29 +14,29 @@ import (
 	"github.com/elentok/gx/tickets/readyepic"
 )
 
-func (j *Judges) fixBatch(project string) readybatch.Limits {
+func (p *publisher) fixBatch(project string) readybatch.Limits {
 	fb := config.DefaultFixBatchConfig()
-	if j.d.FixBatch != nil {
-		fb = j.d.FixBatch(project)
+	if p.d.FixBatch != nil {
+		fb = p.d.FixBatch(project)
 	}
 	return readybatch.Limits{MaxFollowUps: fb.MaxFollowUps, MaxWork: fb.MaxWorkTokens}
 }
 
 // epicBlocker is readyepic's way to add or remove a gx epic blocker; nil without the dep.
 // noRescan is for a caller that holds scanMu: the rescan runs Scan, which takes it.
-func (j *Judges) epicBlocker(project string, noRescan bool) readyepic.BlockerFunc {
-	if j.d.EpicBlocker == nil {
+func (p *publisher) epicBlocker(project string, noRescan bool) readyepic.BlockerFunc {
+	if p.d.EpicBlocker == nil {
 		return nil
 	}
 	return func(epic, blocker string, remove bool) error {
-		res, err := j.d.EpicBlocker(wire.EpicBlockerRequest{
+		res, err := p.d.EpicBlocker(wire.EpicBlockerRequest{
 			Address: project + ":" + epic, Blocker: project + ":" + blocker, Remove: remove, ByGx: true, NoRescan: noRescan,
 		})
 		if err == nil && res.Refused {
 			err = errors.New(res.Message)
 		}
 		if err == nil && noRescan {
-			j.blockersChanged.Store(true)
+			p.blockersChanged.Store(true)
 		}
 		return err
 	}
@@ -44,9 +44,9 @@ func (j *Judges) epicBlocker(project string, noRescan bool) readyepic.BlockerFun
 
 // rescanBlockers rescans when a publish changed an epic blocker without one.
 // Call it with no lock held: the rescan runs Scan, which takes scanMu.
-func rescanBlockers(j *Judges) {
-	if j.blockersChanged.Swap(false) && j.d.Rescan != nil {
-		j.d.Rescan()
+func (p *publisher) rescanBlockers() {
+	if p.blockersChanged.Swap(false) && p.d.Rescan != nil {
+		p.d.Rescan()
 	}
 }
 
@@ -58,7 +58,7 @@ func (j *Judges) ReleaseBlockers(project string) {
 		return
 	}
 	pf, _ := config.ReadProjectFile(root)
-	if err := readyepic.Recompute(project, root, noGit(pf), false, j.epicBlocker(project, false)); err != nil && j.d.Log != nil {
+	if err := readyepic.Recompute(project, root, noGit(pf), false, j.pub.epicBlocker(project, false)); err != nil && j.d.Log != nil {
 		j.d.Log.Warn("release ready epic blockers", "project", project, "err", err)
 	}
 }
@@ -68,21 +68,21 @@ func (j *Judges) ReleaseBlockers(project string) {
 // the same step. When the close fails the new tickets are removed again. The
 // callers hold j.mu or scanMu, so the epic blockers are set without a rescan:
 // they rescan once the lock is free.
-func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio float64, result wirejudges.Result, save func(path string) error) error {
+func (p *publisher) ready(rec record, loc tickets.Location, commit string, ratio float64, result wirejudges.Result, save func(path string) error) error {
 	from := loc.Addr
-	root, err := j.d.Projects.Dir(from.Project)
+	root, err := p.d.Projects.Dir(from.Project)
 	if err != nil {
 		return err
 	}
-	conversationsDir, err := conversations.DirIn(j.d.Dirs)
+	conversationsDir, err := conversations.DirIn(p.d.Dirs)
 	if err != nil {
 		return err
 	}
 	pf, _ := config.ReadProjectFile(root)
 	parts := make([]readyepic.Part, len(result.Parts))
 	var cited []string
-	for i, p := range result.Parts {
-		parts[i] = readyepic.Part{Title: p.Title, Body: p.Body, Estimate: p.Estimate, Files: p.Files, BlockedBy: p.BlockedBy}
+	for i, part := range result.Parts {
+		parts[i] = readyepic.Part{Title: part.Title, Body: part.Body, Estimate: part.Estimate, Files: part.Files, BlockedBy: part.BlockedBy}
 	}
 	_, cited = totals(result.Parts)
 	published, remove, err := readyepic.Publish(readyepic.Request{
@@ -91,18 +91,18 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 			Address: from.String(), Commit: commit, Files: cited,
 			Decisions: result.Decisions, Evidence: result.Evidence,
 		},
-		Harness: j.d.Harness(from.Project),
+		Harness: p.d.Harness(from.Project),
 		Ratio:   ratio,
 		Cause:   result.SameCause,
-		Limits:  j.fixBatch(from.Project),
+		Limits:  p.fixBatch(from.Project),
 		Parts:   parts,
-		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(from.Project, true),
+		NoGit:   noGit(pf), EpicBlocker: p.epicBlocker(from.Project, true),
 	})
 	if err != nil {
 		return err
 	}
 	_, err = followupclose.Close(followupclose.Request{
-		Dirs: j.d.Dirs, Address: from, Ticket: loc.Ticket, Refuse: j.d.RefuseActive,
+		Dirs: p.d.Dirs, Address: from, Ticket: loc.Ticket, Refuse: p.d.RefuseActive,
 		Reason: "promoted", Note: "promoted to " + strings.Join(published, ", "),
 		Edits: []followupclose.Edit{{Path: loc.Ticket.FilePath(), Apply: save}},
 	})
@@ -112,5 +112,5 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 	}
 	// The record remembers the close, as the follow-up's address can be reused.
 	rec.Closed = true
-	return j.Records.save(rec)
+	return p.records.save(rec)
 }

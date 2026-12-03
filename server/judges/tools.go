@@ -40,7 +40,7 @@ func (j *Judges) FinishSaved(judge tickets.Address) error {
 	if rec.movedOrClosed() {
 		return j.reportFinished(rec.Judge)
 	}
-	_, ticket, err := j.followUpTicket(rec)
+	_, ticket, err := followUpTicket(j.d.Projects, rec)
 	var unresolved *tickets.AddressError
 	if errors.As(err, &unresolved) {
 		return nil
@@ -62,7 +62,7 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		if moved {
 			j.d.Rescan()
 		}
-		rescanBlockers(j)
+		j.pub.rescanBlockers()
 	}()
 	// Held across the check and the save, so two submits cannot both pass.
 	j.Records.mu.Lock()
@@ -79,7 +79,7 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		return none.Refuse(wirejudges.ReasonWrongFollowUp,
 			fmt.Sprintf("the judge is bound to %s, not %q", rec.FollowUp, req.FollowUp)), nil
 	}
-	got, err := j.apply(rec, req.Result)
+	got, err := j.pub.apply(rec, req.Result)
 	if err != nil || got.Refused {
 		return got, err
 	}
@@ -94,7 +94,7 @@ func (j *Judges) reportFinished(judge string) error {
 	if err != nil {
 		return err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if err != nil {
 		return err
 	}

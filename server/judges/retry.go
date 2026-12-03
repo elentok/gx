@@ -57,7 +57,7 @@ func (j *Judges) RetryFollowUp(req wire.QueueRequest) (wire.QueueResult, error) 
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}
@@ -97,7 +97,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 	if err != nil {
 		return target, "", err
 	}
-	judge, err := j.locate(addr)
+	judge, err := locate(j.d.Projects, addr)
 	if err != nil {
 		return target, "", err
 	}
@@ -119,7 +119,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 		return target, "", err
 	}
 	gone := rec.FollowUp + " no longer waits for the result of " + rec.Judge
-	loc, err := j.locate(followUp)
+	loc, err := locate(j.d.Projects, followUp)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return target, gone, nil
 	}

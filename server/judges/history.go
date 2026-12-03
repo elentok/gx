@@ -38,7 +38,7 @@ func (j *Judges) History(req wirejudges.HistoryRequest) (wirejudges.History, err
 	if noGit(pf) {
 		return none.Refuse(wirejudges.ReasonNoGit, followUp.Project+" is a project without git"), nil
 	}
-	found, err := j.locate(followUp)
+	found, err := locate(j.d.Projects, followUp)
 	if err != nil {
 		return none, err
 	}

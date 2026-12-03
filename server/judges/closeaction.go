@@ -43,7 +43,7 @@ func checkPersonClose(j *Judges, loc tickets.Location, req wire.QueueRequest, sk
 // follow-up, unbuilt ticket made from follow-ups and open Backlog ticket of its
 // project, but not followUp itself or a ticket made from it.
 func keptSet(j *Judges, followUp tickets.Address) ([]candidates.Candidate, error) {
-	rows, err := rowsOf(j, followUp.Project)
+	rows, err := rowsOf(j.d.Projects, followUp.Project)
 	if err != nil {
 		return nil, err
 	}
@@ -101,7 +101,7 @@ func closeLocked(j *Judges, req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}

@@ -24,7 +24,7 @@ func (j *Judges) build(rec *record) error {
 	if err != nil {
 		return err
 	}
-	found, err := j.survey(followUp)
+	found, err := surveyOf(j.d.Projects, followUp)
 	if err != nil {
 		return err
 	}
@@ -83,9 +83,9 @@ type survey struct {
 	duplicates []candidates.Candidate
 }
 
-func (j *Judges) survey(followUp tickets.Address) (survey, error) {
+func surveyOf(projects Projects, followUp tickets.Address) (survey, error) {
 	var none survey
-	rows, err := rowsOf(j, followUp.Project)
+	rows, err := rowsOf(projects, followUp.Project)
 	if err != nil {
 		return none, err
 	}
@@ -109,13 +109,13 @@ type projectRows struct {
 	all  []candidates.Candidate
 }
 
-func rowsOf(j *Judges, project string) (projectRows, error) {
+func rowsOf(projects Projects, project string) (projectRows, error) {
 	var none projectRows
-	dir, err := j.d.Projects.Dir(project)
+	dir, err := projects.Dir(project)
 	if err != nil {
 		return none, err
 	}
-	pf, err := j.d.Projects.ProjectFile(dir)
+	pf, err := projects.ProjectFile(dir)
 	if err != nil {
 		return none, err
 	}

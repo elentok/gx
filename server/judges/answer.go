@@ -20,7 +20,7 @@ import (
 // any other answer starts a new judge that holds the answer.
 func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	// Deferred first so it runs after the unlock.
-	defer rescanBlockers(j)
+	defer j.pub.rescanBlockers()
 	j.scanMu.Lock()
 	defer j.scanMu.Unlock()
 	address, bad := queue.Canonical(req.Address)
@@ -31,7 +31,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return queue.Refusal(wire.ReasonUnknownTicket, "no ticket "+address), nil
 	}
@@ -65,7 +65,7 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	}
 
 	if req.Choice == question.Recommended && req.Note == "" {
-		published, err := j.publishRecommended(loc, tk, asked)
+		published, err := j.pub.publishRecommended(loc, tk, asked)
 		if err != nil || published {
 			return wire.QueueResult{}, err
 		}
@@ -89,24 +89,24 @@ func (j *Judges) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 // publishRecommended publishes the parts of the asked result when they still
 // pass the checks against the project's current code. It reports false, with
 // nothing published, when they do not. The caller holds scanMu.
-func (j *Judges) publishRecommended(loc tickets.Location, tk schema.Ticket, asked wirejudges.Result) (bool, error) {
+func (p *publisher) publishRecommended(loc tickets.Location, tk schema.Ticket, asked wirejudges.Result) (bool, error) {
 	project := loc.Addr.Project
-	dir, err := j.d.Projects.Dir(project)
+	dir, err := p.d.Projects.Dir(project)
 	if err != nil {
 		return false, err
 	}
 	result := asked
 	result.Result, result.Question = wirejudges.ResultReady, nil
-	s, err := j.submissionOf(record{session: session{Checkout: dir}}, project, result)
+	s, err := p.submissionOf(record{session: session{Checkout: dir}}, project, result)
 	if err != nil {
 		return false, err
 	}
 	if len(checkParts(s, result)) > 0 {
 		return false, nil
 	}
-	j.Records.mu.Lock()
-	defer j.Records.mu.Unlock()
-	rec, _, err := j.Records.load(tk.CurrentJudge)
+	p.records.mu.Lock()
+	defer p.records.mu.Unlock()
+	rec, _, err := p.records.load(tk.CurrentJudge)
 	if err != nil {
 		return false, err
 	}
@@ -115,7 +115,7 @@ func (j *Judges) publishRecommended(loc tickets.Location, tk schema.Ticket, aske
 			t.JudgeState, t.JudgeResult = schema.JudgeStateResult, schema.JudgeResultReady
 		})
 	}
-	if err := j.ready(rec, loc, tk.JudgeCommit, j.ratio(project), result, save); err != nil {
+	if err := p.ready(rec, loc, tk.JudgeCommit, p.d.ratio(project), result, save); err != nil {
 		return false, err
 	}
 	return true, nil

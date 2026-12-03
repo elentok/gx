@@ -169,7 +169,7 @@ func readyActLocked(j *Judges, req wire.QueueRequest,
 	if err != nil {
 		return wire.QueueResult{}, err
 	}
-	loc, err := j.locate(addr)
+	loc, err := locate(j.d.Projects, addr)
 	if addr.Epic == tickets.FollowUpsEpic {
 		// The Ready epic names a follow-up by its original address, which the Ready ticket made from
 		// it holds too, and locate picks that live ticket.
@@ -206,7 +206,7 @@ func readyActLocked(j *Judges, req wire.QueueRequest,
 	err = readyepic.Remove(readyepic.RemoveRequest{
 		Project: loc.Addr.Project, ProjectDir: root,
 		Origins: append(tickets.NamedAddresses(loc.Ticket), loc.Addr.String()),
-		NoGit:   noGit(pf), EpicBlocker: j.epicBlocker(loc.Addr.Project, true),
+		NoGit:   noGit(pf), EpicBlocker: j.pub.epicBlocker(loc.Addr.Project, true),
 		Finish: step.finish,
 	})
 	switch {
