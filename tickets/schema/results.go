@@ -33,7 +33,7 @@ var (
 func VerifiedAddCommand(path string) string {
 	return "gx tickets verified add " + shellQuote(path) +
 		" --unit '<unit key>' --verdict pass|fail|unchecked --note '<note>'" +
-		" (for a \"" + MockStatesKey("") + "\" unit, add --mock-label 'Mock <mock path> <state> <width>')"
+		" (for a \"Mock states\" unit, add --mock-label 'Mock <mock path> <state> <width>')"
 }
 
 func shellQuote(s string) string {

@@ -25,6 +25,13 @@ func TestVerifiedRoundTrip(t *testing.T) {
 	}
 }
 
+func TestVerifiedAddCommand_NamesMockStatesUnit(t *testing.T) {
+	got := VerifiedAddCommand("ticket.md")
+	if !strings.Contains(got, `for a "Mock states" unit`) || strings.Contains(got, `"Mock states: "`) {
+		t.Fatalf("VerifiedAddCommand = %q, want the unit named without a colon", got)
+	}
+}
+
 func TestVerifiedBareUnchecked(t *testing.T) {
 	withStories := SetSection(oldBody, StoriesHeading, StoriesSection([]string{"Story 1"}))
 	for _, tc := range []struct {
