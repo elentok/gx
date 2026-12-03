@@ -543,9 +543,24 @@ const fakeClock = (at: number) => {
   vi.setSystemTime(at)
 }
 
+// The page arms its clock in a passive effect, which can run after the first label is painted.
+// vi.waitFor, because Testing Library's waitFor polls with the faked setInterval.
+const loadedWithClock = async (list: EpicList) => {
+  const setIntervalSpy = vi.spyOn(globalThis, "setInterval")
+  try {
+    await loaded(list)
+    await vi.waitFor(() =>
+      expect(setIntervalSpy).toHaveBeenCalledWith(expect.any(Function), 30_000),
+    )
+  } finally {
+    // Before useRealTimers: a later restore would put the fake setInterval back.
+    setIntervalSpy.mockRestore()
+  }
+}
+
 test("the page clock moves a card's label every 30 seconds", async () => {
   fakeClock(T0 + 5 * 60_000)
-  await loaded(timed())
+  await loadedWithClock(timed())
   expect(timeText()).toBe("5m")
   act(() => {
     vi.setSystemTime(T0 + 35 * 60_000)
@@ -569,7 +584,7 @@ test("cards without a time start no clock", async () => {
   await loaded(listOf([row("busy", { section: "implementing" })]))
   const untimed = vi.getTimerCount()
   cleanup()
-  await loaded(timed())
+  await loadedWithClock(timed())
   expect(vi.getTimerCount()).toBeGreaterThan(untimed)
 })
 
