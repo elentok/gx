@@ -695,6 +695,11 @@ the epic).
 the person at most one quick question, or sends design work to a **Backlog**. It never changes code.
 _Avoid_: Verify worker, triage agent.
 
+**Judge pace** — the rule that spreads Judges out so a burst of follow-ups leaves usage for ticket
+work: at most a set number of Judge starts in the last hour, and no new Judge while a usage window is
+above its **stop mark** (one for the 5-hour window, a higher one for the weekly window). A Judge the
+person retries skips it. _Avoid_: judge throttle, rate limit (that is the provider's own limit).
+
 **Fix batch** — one ready ticket that holds related follow-ups, built by one implementer. It has a
 limit on their number and on their total size estimate. It waits in the **Ready epic**. _Avoid_:
 group.
