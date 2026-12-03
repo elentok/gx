@@ -298,6 +298,23 @@ func (p *Registry) FixBatchConfig(project string) config.FixBatchConfig {
 	return cfg.FixBatch
 }
 
+// ExecutionQueueConfig is the per-root caps of config execution-queue.* for
+// project, with the project's overrides on top. Other fields are zero. It is
+// read at each scheduling decision, so a change applies at once.
+func (p *Registry) ExecutionQueueConfig(project string) config.ExecutionQueueConfig {
+	def := config.DefaultExecutionQueueConfig()
+	set := p.settings.Load()
+	// A snapshot built without the block holds zeros, which mean the defaults.
+	cfg := config.Config{ExecutionQueue: config.ExecutionQueueConfig{
+		MaxConcurrentTicketsPerEpic: cmp.Or(max(set.MaxAgentsPerRoot, 0), def.MaxConcurrentTicketsPerEpic),
+		MaxOneOffAgents:             cmp.Or(max(set.MaxOneOffAgents, 0), def.MaxOneOffAgents),
+	}}
+	if pf, ok := p.cachedProjectFile(project); ok {
+		cfg = cfg.WithProject(pf)
+	}
+	return cfg.ExecutionQueue
+}
+
 // readProjectFile is swapped in tests to count parses.
 var readProjectFile = config.ReadProjectFile
 

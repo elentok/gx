@@ -369,7 +369,7 @@ Optional config file at `~/.config/gx/config.json` (run `gx config edit` to open
 | `stage-diff-context-lines` | integer (0–20)                  | `1`       | Number of context lines shown around each diff hunk in the staging view.                                                                                                                     |
 | `input-modal-bottom`       | integer \| `"N%"` \| `"center"` | `"5%"`    | Vertical position of text-input overlays. An integer is a fixed line count from the bottom; a percentage string (e.g. `"10%"`) is relative to screen height; `"center"` centers the overlay. |
 | `name-aliases`             | object                          | `{}`      | Map of exact worktree full-names to display aliases, applied before the normal dash-segment compression.                                                                                     |
-| `execution-queue.max-agents-per-epic` | integer (≥1) | `2` | Maximum agents that may run concurrently within one epic. |
+| `execution-queue.max-agents-per-epic` | integer (≥1) | `2` | Maximum agents that may run concurrently within one epic. A project's `project.json` can override it. |
 | `execution-queue.max-one-off-agents` | integer (≥1) | `3` | Maximum agents that may run concurrently across one project's one-off tickets. A project's `project.json` can override it. |
 | `execution-queue.max-judges` | integer (≥1) | `2` | Maximum Judge agents that may run concurrently across all projects. Global only. |
 | `agents.<claude\|codex>.judge.model` | string | `""` | Model of the Judge agent. Empty uses the agent's worker model (`agents.<claude\|codex>.model`). A project's `project.json` can override it. |

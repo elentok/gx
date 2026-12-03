@@ -307,20 +307,16 @@ func (s *Scheduler) ClaimAndLaunch(root queue.RootRef, queued tickets.Address, t
 	return launched, err
 }
 
-// PerRootLimit is how many agents one root may run at once. The one-offs root
-// uses the one-off cap instead of the per-root one; old single-ticket one-off
-// epics are roots of their own and keep the per-root cap.
+// PerRootLimit is how many agents one root may run at once, as its project
+// sees it. The one-offs root uses the one-off cap instead of the per-root one;
+// old single-ticket one-off epics are roots of their own and keep the per-root
+// cap.
 func (s *Scheduler) PerRootLimit(root queue.RootRef) int {
+	caps := s.Projects.ExecutionQueueConfig(root.Project)
 	if root.Epic == queue.OneOffsEpic {
-		if n := s.Settings.Load().MaxOneOffAgents; n > 0 {
-			return n
-		}
-		return config.DefaultExecutionQueueConfig().MaxOneOffAgents
+		return caps.MaxOneOffAgents
 	}
-	if n := s.Settings.Load().MaxAgentsPerRoot; n > 0 {
-		return n
-	}
-	return config.DefaultExecutionQueueConfig().MaxConcurrentTicketsPerEpic
+	return caps.MaxConcurrentTicketsPerEpic
 }
 
 // ProjectAtCap reports whether the project's own max-agents cap is reached. The

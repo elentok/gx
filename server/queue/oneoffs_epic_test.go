@@ -75,6 +75,39 @@ func TestRunner_OneOffsEpicUsesTheOneOffCapNotThePerRootCap(t *testing.T) {
 	}
 }
 
+// A project's own execution-queue block replaces the global per-root and one-off
+// caps for that project's roots.
+func TestRunner_ProjectOverridesThePerEpicAndOneOffCaps(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, epic, override string
+		starts               bool
+	}{
+		{"one-off cap lowered", queue.OneOffsEpic, `"max-one-off-agents":1`, false},
+		{"per-epic cap raised", "feature", `"max-agents-per-epic":2`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			store, repo := t.TempDir(), testutil.TempRepo(t)
+			servertest.WriteTicketWith(t, store, "proj", tc.epic, "01", "a", servertest.TicketOpts{Type: "prompt"})
+			extra := `,"auto-ff-merge":true,"execution-queue":{` + tc.override + `}`
+			if err := servertest.WriteProjectRepo(store, "proj", repo, extra); err != nil {
+				t.Fatal(err)
+			}
+			h := servertest.StartWithStore(t, store, func(c *server.Config) {
+				c.MaxAgentsPerRoot = 1
+				c.MaxOneOffAgents = 3
+				c.MaxAgents = 10
+				c.PollInterval = 50 * time.Millisecond
+			})
+			root := "proj:" + tc.epic
+			if got := startsWithLive(t, h, root, root+"/01", 1, tc.starts); got != tc.starts {
+				t.Errorf("project %s with 1 live: started = %v, want %v", tc.override, got, tc.starts)
+			}
+		})
+	}
+}
+
 // A claude one-off and a codex one-off run side by side under one cap, each
 // under its own ticket's agent, whatever agent the queue items name.
 func TestRunner_OneOffsRunClaudeAndCodexUnderOneCap(t *testing.T) {
