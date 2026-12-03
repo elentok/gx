@@ -15,9 +15,8 @@ import (
 // SessionModelsRead serves the model rows of the session's own harness. It asks
 // the cache for a background refresh and answers from the list it holds, so it
 // never waits for a probe. A Queue agent id is an unknown session here, like in
-// the write routes. It is a function, not a method, to keep Manager's method
-// count under its limit.
-func SessionModelsRead(mg *Manager, w http.ResponseWriter, r *http.Request) {
+// the write routes.
+func (mg *Manager) SessionModelsRead(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	harnessName, shown, effort := q.Get("harness"), "", ""
 	// The settings page has no session: "harness" alone reads that harness's

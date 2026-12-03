@@ -140,9 +140,9 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	if sc.Flow != "" {
 		meta.Flow, meta.FlowKey = sc.Flow, sc.FlowKey
 	}
-	applyTier(mg, &meta, tier)
+	mg.Launcher.applyTier(&meta, tier)
 	applyChosenModel(&meta, sc.Model, sc.Effort)
-	if res := codexV1Refusal(mg, meta); res.Refused {
+	if res := mg.Launcher.codexV1Refusal(meta); res.Refused {
 		return res, nil
 	}
 	// After every refusal, so that none leaves a worktree behind.
@@ -174,7 +174,7 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	id := meta.ID
 	mg.Conv.Record(meta.ConvSession())
 	mg.Watches.MetaMu.Lock()
-	err = mg.startSessionHolder(dir, &meta, req.Cols, req.Rows, false)
+	err = mg.Launcher.startSessionHolder(dir, &meta, req.Cols, req.Rows, false)
 	if err != nil {
 		mg.endFailedStart(dir, &meta)
 	}
@@ -188,11 +188,15 @@ func (mg *Manager) CreateSession(req wire.CreateSessionRequest, sc SessionCtx) (
 	return wire.SessionResult{Session: &info}, nil
 }
 
+// Launcher is the launch side of the Manager's sessions: the model a launch
+// runs, the refusals before it, and the holder start.
+type Launcher struct{ mg *Manager }
+
 // applyTier sets the session's tier and the model and effort it resolves to for
 // the session's harness and project.
-func applyTier(mg *Manager, meta *Meta, tier agent.Tier) {
+func (l *Launcher) applyTier(meta *Meta, tier agent.Tier) {
 	meta.Tier = tier
-	meta.Model, meta.Effort = agent.ResolveTier(mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), tier)
+	meta.Model, meta.Effort = agent.ResolveTier(l.mg.projects.AgentsConfig(meta.Project), agent.AgentFor(meta.Harness), tier)
 }
 
 // applyChosenModel replaces the tier's model and effort with the person's pick
@@ -296,8 +300,8 @@ func (mg *Manager) makeSessionDir() (id, dir string, err error) {
 // conversation, in a detached holder, at cols x rows, else the session's last
 // saved size, else the loop default, and saves meta with the size it used.
 // The caller holds metaMu.
-func (mg *Manager) startSessionHolder(dir string, meta *Meta, cols, rows int, resume bool) error {
-	return mg.startSessionHolderAs(dir, meta, nil, cols, rows, resume)
+func (l *Launcher) startSessionHolder(dir string, meta *Meta, cols, rows int, resume bool) error {
+	return l.startSessionHolderAs(dir, meta, nil, cols, rows, resume)
 }
 
 // launchOverride is what a switch launches with in place of the saved record,
@@ -312,7 +316,8 @@ type launchOverride struct {
 
 // startSessionHolderAs is startSessionHolder with the launch taken from
 // override (nil for none) rather than from the meta it saves.
-func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launchOverride, cols, rows int, resume bool) error {
+func (l *Launcher) startSessionHolderAs(dir string, meta *Meta, override *launchOverride, cols, rows int, resume bool) error {
+	mg := l.mg
 	launchMeta := *meta
 	if override != nil {
 		launchMeta.Model, launchMeta.Effort = override.Model, override.Effort
@@ -349,7 +354,7 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 	}
 	opts := harness.LaunchOptions{
 		SessionID: meta.ConversationID,
-		Args:      launchArgs(&launchMeta, claudeArgs, codexRoots(mg, meta), harness.GXFilesPromptFile()),
+		Args:      launchArgs(&launchMeta, claudeArgs, l.codexRoots(meta), harness.GXFilesPromptFile()),
 		Env:       env,
 		Cwd:       meta.Dir,
 		// Only loop agents get the `gx tickets ask` text.
@@ -383,7 +388,7 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 			"--cols", strconv.Itoa(cols), "--rows", strconv.Itoa(rows),
 			"--dir", dir,
 		},
-		procCapArgs(mg),
+		l.procCapArgs(),
 		trustFlag(meta.MadeWorktree || projects.InScratchWorkspace(mg.cfg.TicketStore, meta.Dir)),
 		holdInputFlag(meta.FirstPrompt != ""),
 		[]string{"--", launch.Name},
@@ -401,7 +406,8 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 
 // procCapArgs is the holder's cap flag for a launch now, from the live
 // headroom setting.
-func procCapArgs(mg *Manager) []string {
+func (l *Launcher) procCapArgs() []string {
+	mg := l.mg
 	src := proccap.Source{
 		Headroom: func() int { return mg.settings.Load().Watchdog.UlimitHeadroom },
 		Count:    mg.cfg.ProcCount,
@@ -474,10 +480,11 @@ func isPlainCodex(meta *Meta) bool {
 // the project's ticket-store dir, which holds every epic dir, and the roots
 // every Codex launch gets (see projects.Registry.CodexRoots). Other harnesses
 // get none.
-func codexRoots(mg *Manager, meta *Meta) []string {
+func (l *Launcher) codexRoots(meta *Meta) []string {
 	if meta.Harness != string(harness.Codex) {
 		return nil
 	}
+	mg := l.mg
 	var extra []string
 	if d, err := mg.projects.Dir(meta.Project); err == nil {
 		extra = append(extra, d)
@@ -644,20 +651,24 @@ func (mg *Manager) SessionDir(id string) (string, Meta, wire.SessionResult, erro
 	return dir, meta, wire.SessionResult{}, err
 }
 
+// Stopper stops the Manager's sessions.
+type Stopper struct{ mg *Manager }
+
 // StopSession marks the session stopped by the person, then has its holder
 // end claude and waits for the holder to save its exit and last screen. It
 // leaves no Unread.
-func (mg *Manager) StopSession(req wire.SessionRequest) (wire.SessionResult, error) {
-	return stopSession(mg, req, false)
+func (s *Stopper) StopSession(req wire.SessionRequest) (wire.SessionResult, error) {
+	return s.stop(req, false)
 }
 
 // StopSessionNoResume is StopSession for a stop that no new session may undo.
-func StopSessionNoResume(mg *Manager, req wire.SessionRequest) (wire.SessionResult, error) {
-	return stopSession(mg, req, true)
+func (s *Stopper) StopSessionNoResume(req wire.SessionRequest) (wire.SessionResult, error) {
+	return s.stop(req, true)
 }
 
-func stopSession(mg *Manager, req wire.SessionRequest, noResume bool) (wire.SessionResult, error) {
-	dir, starting, res, err := mg.markSessionStopped(req.ID, noResume)
+func (s *Stopper) stop(req wire.SessionRequest, noResume bool) (wire.SessionResult, error) {
+	mg := s.mg
+	dir, starting, res, err := s.markSessionStopped(req.ID, noResume)
 	if res.Refused || err != nil {
 		return res, err
 	}
@@ -689,7 +700,8 @@ func stopSession(mg *Manager, req wire.SessionRequest, noResume bool) (wire.Sess
 // markSessionStopped saves Stopped before the holder is asked to stop, so the
 // watch records the exit the stop causes as clean. starting reports the
 // session was still Starting.
-func (mg *Manager) markSessionStopped(id string, noResume bool) (dir string, starting bool, res wire.SessionResult, err error) {
+func (s *Stopper) markSessionStopped(id string, noResume bool) (dir string, starting bool, res wire.SessionResult, err error) {
+	mg := s.mg
 	mg.Watches.MetaMu.Lock()
 	defer mg.Watches.MetaMu.Unlock()
 	dir, meta, res, err := mg.SessionDir(id)

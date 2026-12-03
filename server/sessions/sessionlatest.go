@@ -11,7 +11,7 @@ import (
 // setLatestModel fills the latest-model fields of info from the cached model
 // list. Tiers come from the project's agents config, so a project.json override
 // applies, as it does for the hand-switch flag. That reads the project file.
-func setLatestModel(mg *Manager, info *wire.SessionInfo, harnessName string) {
+func (mg *Manager) setLatestModel(info *wire.SessionInfo, harnessName string) {
 	list, ok := mg.Models.Entries(harnessName)
 	if !ok {
 		return

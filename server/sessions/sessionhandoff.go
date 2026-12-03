@@ -46,8 +46,8 @@ func (rs *Resumer) HandoffRefusal(meta Meta, isContinue bool) (wire.SessionResul
 	if msg != "" {
 		return Refusal(wire.ReasonSessionHarnessMissing, msg), true
 	}
-	applyTier(rs.mg, &meta, agent.TierWorker)
-	res := codexV1Refusal(rs.mg, meta)
+	rs.mg.Launcher.applyTier(&meta, agent.TierWorker)
+	res := rs.mg.Launcher.codexV1Refusal(meta)
 	return res, res.Refused
 }
 
@@ -112,7 +112,7 @@ func (rs *Resumer) stopForRestart(dir, id string) {
 // one and launches it under the worker tier. The caller holds metaMu.
 func (rs *Resumer) restartOnWorker(dir string, meta *Meta, old string) error {
 	return rs.restartConversation(dir, meta, old, func(meta *Meta, _ int) {
-		applyTier(rs.mg, meta, agent.TierWorker)
+		rs.mg.Launcher.applyTier(meta, agent.TierWorker)
 		meta.HandoffTier = true
 		meta.FirstPrompt = harness.SkillCommand(meta.Harness, "gx-design", chat.TicketEpic(meta.Ticket))
 	})
@@ -140,7 +140,7 @@ func (rs *Resumer) restartConversation(dir string, meta *Meta, old string, chang
 	meta.Run++
 	meta.Status, meta.StatusChangedAt, meta.Exit, meta.Stopped = wire.SessionStatus{}, time.Now(), "", false
 	meta.NoResume = false
-	if err := m.startSessionHolder(dir, meta, 0, 0, false); err != nil {
+	if err := m.Launcher.startSessionHolder(dir, meta, 0, 0, false); err != nil {
 		return err
 	}
 	id, run := meta.ID, meta.Run

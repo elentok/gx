@@ -12,7 +12,7 @@ import (
 func (mg *Manager) RemoveTarget(id string, yes bool) (wire.SessionResult, error) {
 	req := wire.SessionRequest{ID: id}
 	if yes {
-		res, err := mg.StopSession(req)
+		res, err := mg.Stopper.StopSession(req)
 		if err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
 			return res, err
 		}

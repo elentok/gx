@@ -73,12 +73,11 @@ type Manager struct {
 	// chat reads the sessions' transcripts for the watch loop.
 	chat  *chat.Chat
 	reads *livereads.Reads
-	focus *FocusReports
-	// subagentWatches are the subagent pages open in the web.
-	subagentWatches subagentWatches
-	// cardWatches are the working cards shown in the web.
-	cardWatches cardWatches
-	afk         *queue.AFK
+	// Pages holds the focus reports and the watches of the open web pages.
+	Pages    *PageWatches
+	Launcher *Launcher
+	Stopper  *Stopper
+	afk      *queue.AFK
 	// queue is the Queue whose live agents the reads show.
 	queue agentRows
 	// Banners holds each session's pending banner and sends its alerts.
@@ -167,13 +166,15 @@ func NewManager(d ManagerDeps) *Manager {
 		Models: d.Models, diffDirs: d.DiffDirs,
 		cfg: d.Cfg, log: d.Log, events: d.Events, projects: d.Projects,
 		settings: d.Settings, harness: d.Harness, idx: d.Idx, chat: d.Chat, reads: d.Reads,
-		focus: d.Focus, afk: d.AFK, queue: d.Queue, host: d.Host,
+		afk: d.AFK, queue: d.Queue, host: d.Host,
 		Watches: NewSessionWatches(), prompter: d.Prompter,
 		Logs:    agentlogs.New(d.Cfg.TicketStore, d.Log, d.Settings, d.Harness),
 		Maps:    maps,
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
 	}
+	mg.Pages = &PageWatches{mg: mg, focus: d.Focus}
+	mg.Launcher, mg.Stopper = &Launcher{mg}, &Stopper{mg}
 	mg.askHolds.Changed = func(id string) {
 		mg.events.Publish(wire.EventSessionChanged, id)
 		// Off the hook's request: it marks the session Blocked only once this
@@ -203,10 +204,7 @@ func NewManager(d ManagerDeps) *Manager {
 	}
 	mg.Blocks = blockreport.New(b)
 	if d.Focus != nil {
-		d.Focus.OnGone = func(client string) {
-			mg.subagentWatches.endClient(client)
-			syncCardWatch(mg, client)
-		}
+		d.Focus.OnGone = mg.Pages.endClient
 	}
 	return mg
 }

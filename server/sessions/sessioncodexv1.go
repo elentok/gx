@@ -11,10 +11,11 @@ import (
 
 // codexV1Refusal is why meta's session must not run on its models. Only a Codex
 // Design is checked, and a Codex home that cannot be found allows it.
-func codexV1Refusal(mg *Manager, meta Meta) wire.SessionResult {
+func (l *Launcher) codexV1Refusal(meta Meta) wire.SessionResult {
 	if agentrunner.Kind(meta.Harness) != harness.Codex || !meta.IsDesign() {
 		return wire.SessionResult{}
 	}
+	mg := l.mg
 	home, err := mg.projects.CodexHome()
 	if err != nil {
 		return wire.SessionResult{}
@@ -26,9 +27,9 @@ func codexV1Refusal(mg *Manager, meta Meta) wire.SessionResult {
 // DesignLaunchRefusal is codexV1Refusal for a design launch on ticket that has
 // no session yet, so a caller can ask before it stops the live one. model is
 // the person's pick, empty for the tier's.
-func DesignLaunchRefusal(mg *Manager, project, ticket, model string) wire.SessionResult {
-	meta := Meta{Harness: mg.projects.LaunchHarness(project), Project: project, Flow: tickets.FlowDesign}
-	applyTier(mg, &meta, mg.Maps.DesignLaunchTier(ticket))
+func (l *Launcher) DesignLaunchRefusal(project, ticket, model string) wire.SessionResult {
+	meta := Meta{Harness: l.mg.projects.LaunchHarness(project), Project: project, Flow: tickets.FlowDesign}
+	l.applyTier(&meta, l.mg.Maps.DesignLaunchTier(ticket))
 	applyChosenModel(&meta, model, "")
-	return codexV1Refusal(mg, meta)
+	return l.codexV1Refusal(meta)
 }

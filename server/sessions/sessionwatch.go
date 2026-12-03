@@ -200,7 +200,7 @@ func (mg *Manager) watchSession(dir, id string, run int, crashUntil time.Time, r
 							if sw.back {
 								mg.switches.setFailure(id, switchFailure{attempted: sw.attempted, old: sw.model})
 							} else {
-								recordSwitchNow(mg, m, sw.model, sw.effort)
+								mg.recordSwitchNow(m, sw.model, sw.effort)
 							}
 						}
 					}
@@ -417,7 +417,7 @@ func raisesUnread(from, to string, cancelled bool) bool {
 
 // raiseUnread sets m's Unread unless a focused TUI has it on screen.
 func (mg *Manager) raiseUnread(m *Meta) {
-	if !mg.focus.OnScreen(m.ID) {
+	if !mg.Pages.focus.OnScreen(m.ID) {
 		m.Unread.Unread = true
 	}
 }
@@ -541,13 +541,29 @@ func (s *cardWatches) lock(client string) (c *cardWatch, release func()) {
 	}
 }
 
+// PageWatches follows what the clients' pages show: their focus reports, and
+// the watches of the working cards and subagent pages open in the web.
+type PageWatches struct {
+	mg              *Manager
+	focus           *FocusReports
+	subagentWatches subagentWatches
+	cardWatches     cardWatches
+}
+
+// endClient ends the watches of a client whose event stream closed.
+func (p *PageWatches) endClient(client string) {
+	p.subagentWatches.endClient(client)
+	p.syncCardWatch(client)
+}
+
 // syncCardWatch starts or stops the client's session watch to match its latest
 // focus report. It reads the report under the client's lock, so two quick
 // reports cannot leave a stale watch.
-func syncCardWatch(mg *Manager, client string) {
-	c, release := mg.cardWatches.lock(client)
+func (p *PageWatches) syncCardWatch(client string) {
+	mg := p.mg
+	c, release := p.cardWatches.lock(client)
 	defer release()
-	session, watching := mg.focus.watchedSession(client)
+	session, watching := p.focus.watchedSession(client)
 	if c.w != nil {
 		if watching && c.session == session {
 			return
@@ -567,31 +583,31 @@ func syncCardWatch(mg *Manager, client string) {
 	})
 }
 
-// subagentWatchWriteWeb opens or ends the watch of one subagent page. It is a
-// function, not a Manager method, to keep the Manager under its method limit.
-func subagentWatchWriteWeb(mg *Manager, w http.ResponseWriter, r *http.Request) {
+// subagentWatchWriteWeb opens or ends the watch of one subagent page.
+func (p *PageWatches) subagentWatchWriteWeb(w http.ResponseWriter, r *http.Request) {
 	var req subagent.WatchRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	wire.WriteJSON(w, openSubagentWatch(mg, req))
+	wire.WriteJSON(w, p.openSubagentWatch(req))
 }
 
-func openSubagentWatch(mg *Manager, req subagent.WatchRequest) wire.SessionResult {
+func (p *PageWatches) openSubagentWatch(req subagent.WatchRequest) wire.SessionResult {
 	if req.Client == "" || req.Session == "" || req.CallID == "" {
 		return Refusal(wire.ReasonSessionBadRequest, "a subagent watch needs a client, a session and a call")
 	}
+	mg := p.mg
 	key := [2]string{req.Session, req.CallID}
 	if req.Closed {
-		mg.subagentWatches.end(req.Client, key)
+		p.subagentWatches.end(req.Client, key)
 		return wire.SessionResult{}
 	}
 	dir, _, res, err := mg.SessionDir(req.Session)
 	if res.Refused || err != nil {
 		return res
 	}
-	if !mg.focus.connected(req.Client) {
+	if !p.focus.connected(req.Client) {
 		return Refusal(wire.ReasonSubagentWatchUnknownClient, "client "+req.Client+" has no open event stream")
 	}
 	watch, known := chat.WatchSubagent(mg.chat, req.Session, dir, req.CallID, func() {
@@ -601,13 +617,13 @@ func openSubagentWatch(mg *Manager, req subagent.WatchRequest) wire.SessionResul
 		return Refusal(wire.ReasonUnknownSubagent, "the session has no subagent call "+req.CallID)
 	}
 	if watch == nil {
-		mg.subagentWatches.end(req.Client, key)
+		p.subagentWatches.end(req.Client, key)
 		return wire.SessionResult{}
 	}
-	mg.subagentWatches.put(req.Client, key, watch)
+	p.subagentWatches.put(req.Client, key, watch)
 	// The stream may have closed while the watch started.
-	if !mg.focus.connected(req.Client) {
-		mg.subagentWatches.endClient(req.Client)
+	if !p.focus.connected(req.Client) {
+		p.subagentWatches.endClient(req.Client)
 	}
 	return wire.SessionResult{}
 }

@@ -35,7 +35,7 @@ func startCodexAndReadEnv(t *testing.T, meta *Meta, override *launchOverride) st
 	}
 	meta.Harness = string(harness.Codex)
 	meta.Dir = dir
-	if err := mg.startSessionHolderAs(dir, meta, override, 80, 24, false); err != nil {
+	if err := (&Launcher{mg}).startSessionHolderAs(dir, meta, override, 80, 24, false); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(envFile)
@@ -156,7 +156,7 @@ func TestStartSessionHolderAs_RecordsTheAddDirsOfEachLaunch(t *testing.T) {
 		{"resume with the flag gone", nil, true, nil},
 	} {
 		set.Store(&settings.Settings{AgentsClaudeArgs: tc.claudeArgs})
-		if err := mg.startSessionHolderAs(dir, meta, nil, 80, 24, tc.resume); err != nil {
+		if err := (&Launcher{mg}).startSessionHolderAs(dir, meta, nil, 80, 24, tc.resume); err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		raw, err := os.ReadFile(filepath.Join(dir, "meta.json"))
@@ -279,7 +279,7 @@ func TestLaunchArgs_CodexRootsIncludeLocksFollowUpsAndCheckData(t *testing.T) {
 	mg := &Manager{settings: set, projects: projects.NewRegistry(env, nil, nil, set, nil, nil)}
 	meta := &Meta{Harness: "codex", Project: "proj", Dir: t.TempDir()}
 
-	got := strings.Join(launchArgs(meta, nil, codexRoots(mg, meta), testFilesPrompt), " ")
+	got := strings.Join(launchArgs(meta, nil, (&Launcher{mg}).codexRoots(meta), testFilesPrompt), " ")
 
 	locks := filepath.Join(state, "gx", "locks")
 	checkLogs := filepath.Join(data, "gx", "check")

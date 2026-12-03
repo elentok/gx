@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
 )
@@ -20,7 +21,7 @@ const confirmSettlePoll = 50 * time.Millisecond
 // firstReplyReader reads the first reply after a switch for one harness.
 type firstReplyReader interface {
 	// Path finds the transcript or rollout to read.
-	Path(mg *Manager, id string, meta Meta) (string, bool)
+	Path(c *chat.Chat, id string, meta Meta) (string, bool)
 	// Settle waits until the turn's last lines are written. It returns false
 	// when cancel or a stop ended the wait.
 	Settle(rs *Resumer, path string, cancel <-chan struct{}) bool
@@ -40,8 +41,8 @@ func firstReplyReaderFor(h string) firstReplyReader {
 
 type claudeReplyReader struct{}
 
-func (claudeReplyReader) Path(mg *Manager, id string, meta Meta) (string, bool) {
-	return mg.chat.ClaudeTranscript(id, meta.ChatMeta())
+func (claudeReplyReader) Path(c *chat.Chat, id string, meta Meta) (string, bool) {
+	return c.ClaudeTranscript(id, meta.ChatMeta())
 }
 
 func (claudeReplyReader) Settle(rs *Resumer, path string, cancel <-chan struct{}) bool {
@@ -57,8 +58,8 @@ func (claudeReplyReader) FirstReply(path string, at time.Time) (notFound, found 
 
 type codexReplyReader struct{}
 
-func (codexReplyReader) Path(mg *Manager, _ string, meta Meta) (string, bool) {
-	return mg.chat.CodexRollout(meta.ChatMeta())
+func (codexReplyReader) Path(c *chat.Chat, _ string, meta Meta) (string, bool) {
+	return c.CodexRollout(meta.ChatMeta())
 }
 
 func (codexReplyReader) Settle(*Resumer, string, <-chan struct{}) bool { return true }
@@ -85,7 +86,7 @@ func (rs *Resumer) confirmSwitch(dir, id string, run int, cancel <-chan struct{}
 		return
 	}
 	reader := firstReplyReaderFor(meta.Harness)
-	path, ok := reader.Path(mg, id, meta)
+	path, ok := reader.Path(mg.chat, id, meta)
 	if !ok || !reader.Settle(rs, path, cancel) {
 		return
 	}
@@ -202,10 +203,10 @@ func (rs *Resumer) finishRollback(dir, id string, rb rollback) {
 	}
 }
 
-// dismissSession clears a delivery-failure card. It judges the saved meta, not
+// DismissSession clears a delivery-failure card. It judges the saved meta, not
 // Info(), so a card replaced since the caller's read is not cleared by mistake;
 // Info() is consulted only to tell a derived or blocked card from no card.
-func dismissSession(mg *Manager, req wire.SessionRequest) (wire.SessionResult, error) {
+func (mg *Manager) DismissSession(req wire.SessionRequest) (wire.SessionResult, error) {
 	dir, _, res, err := mg.SessionDir(req.ID)
 	if res.Refused || err != nil {
 		return res, err

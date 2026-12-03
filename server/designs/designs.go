@@ -259,7 +259,7 @@ func (s *Designs) stopFinishedDesign(project, epic string) {
 	if err != nil || live == nil {
 		return
 	}
-	if res, err := s.sessions.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || res.Refused {
+	if res, err := s.sessions.Stopper.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || res.Refused {
 		s.log.Warn("could not stop the finished design session", "map", project+":"+epic, "session", live.ID, "err", err, "refused", res.Message)
 		return
 	}
@@ -401,10 +401,10 @@ func (s *Designs) openEpicDesign(req wire.DesignOpenRequest, web bool, sc sessio
 		if web && req.State != sessions.SessionStateToken(*live) {
 			return sessions.Refusal(wire.ReasonStale, "the session changed; review its current state"), false, nil
 		}
-		if res := sessions.DesignLaunchRefusal(s.sessions, project, epicAddr, req.Model); res.Refused {
+		if res := s.sessions.Launcher.DesignLaunchRefusal(project, epicAddr, req.Model); res.Refused {
 			return res, false, nil
 		}
-		if res, err := s.sessions.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
+		if res, err := s.sessions.Stopper.StopSession(wire.SessionRequest{ID: live.ID}); err != nil || (res.Refused && res.Reason != wire.ReasonSessionNotLive) {
 			return res, false, err
 		}
 	}

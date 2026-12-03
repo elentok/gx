@@ -144,7 +144,7 @@ import the root.
 - `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling, pins
   (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
-  `Manager` (create, stop, remove, focus, watches, state)
+  `Manager`, `Stopper`, `Launcher`, `PageWatches`
   and `Resumer` (resume, restore, handoff, link, step, fix agent).
   Imports `chat`, never the reverse;
   root implements `Host`, `Prompter`, back-calls, and calls `Watches.Close()`

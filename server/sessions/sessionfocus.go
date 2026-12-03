@@ -146,24 +146,24 @@ func (f *FocusReports) anyFocused(session string, webOnly bool) bool {
 	return false
 }
 
-func (mg *Manager) SessionFocusWrite(w http.ResponseWriter, r *http.Request) {
-	mg.focusWrite(w, r, false)
+func (p *PageWatches) SessionFocusWrite(w http.ResponseWriter, r *http.Request) {
+	p.focusWrite(w, r, false)
 }
 
 // SessionFocusWriteWeb is sessionFocusWrite for the web mux: the report is a
 // web tab's.
-func (mg *Manager) SessionFocusWriteWeb(w http.ResponseWriter, r *http.Request) {
-	mg.focusWrite(w, r, true)
+func (p *PageWatches) SessionFocusWriteWeb(w http.ResponseWriter, r *http.Request) {
+	p.focusWrite(w, r, true)
 }
 
-func (mg *Manager) focusWrite(w http.ResponseWriter, r *http.Request, web bool) {
+func (p *PageWatches) focusWrite(w http.ResponseWriter, r *http.Request, web bool) {
 	var req wire.FocusReport
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	req.Web = web
-	res, err := mg.reportFocus(req)
+	res, err := p.reportFocus(req)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
@@ -173,7 +173,8 @@ func (mg *Manager) focusWrite(w http.ResponseWriter, r *http.Request, web bool) 
 
 // reportFocus saves a TUI's focus report; a focused TUI viewing a session
 // reads it.
-func (mg *Manager) reportFocus(req wire.FocusReport) (wire.SessionResult, error) {
+func (p *PageWatches) reportFocus(req wire.FocusReport) (wire.SessionResult, error) {
+	mg := p.mg
 	if req.Client == "" {
 		return Refusal(wire.ReasonSessionBadRequest, "a focus report needs a client"), nil
 	}
@@ -182,13 +183,13 @@ func (mg *Manager) reportFocus(req wire.FocusReport) (wire.SessionResult, error)
 			return res, err
 		}
 	}
-	switch mg.focus.report(req) {
+	switch p.focus.report(req) {
 	case reportNotConnected:
 		return Refusal(wire.ReasonFocusNotConnected, "client "+req.Client+" has no open event stream"), nil
 	case reportStale:
 		return wire.SessionResult{}, nil
 	}
-	syncCardWatch(mg, req.Client)
+	p.syncCardWatch(req.Client)
 	if !req.Focused || req.Session == "" {
 		return wire.SessionResult{}, nil
 	}
@@ -204,7 +205,7 @@ func (mg *Manager) FocusSession(req wire.SessionRequest) (wire.SessionResult, er
 		return res, err
 	}
 	info := meta.Info()
-	client := mg.focus.focusedClient()
+	client := mg.Pages.focus.focusedClient()
 	if client != "" {
 		mg.events.PublishEvent(wire.Event{Type: wire.EventSessionFocus, Address: req.ID, Client: client})
 	}

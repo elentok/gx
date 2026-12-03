@@ -26,7 +26,12 @@ func Routes(mg func() *Manager, rs func() *Resumer, q func() *queue.Queue) []wir
 		return func(w http.ResponseWriter, r *http.Request) { mg().SessionTargetsWrite(do(mg()), web)(w, r) }
 	}
 	stopTarget := func(m *Manager) func(string, bool) (wire.SessionResult, error) {
-		return func(id string, _ bool) (wire.SessionResult, error) { return m.StopSession(wire.SessionRequest{ID: id}) }
+		return func(id string, _ bool) (wire.SessionResult, error) {
+			return m.Stopper.StopSession(wire.SessionRequest{ID: id})
+		}
+	}
+	pages := func(h func(*PageWatches, http.ResponseWriter, *http.Request)) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) { h(mg().Pages, w, r) }
 	}
 	removeTarget := func(m *Manager) func(string, bool) (wire.SessionResult, error) { return m.RemoveTarget }
 	nonQueueWeb := func(do func() func(wire.SessionRequest) (wire.SessionResult, error)) http.HandlerFunc {
@@ -42,7 +47,7 @@ func Routes(mg func() *Manager, rs func() *Resumer, q func() *queue.Queue) []wir
 			}
 			wire.WriteJSON(w, list)
 		}},
-		{Pattern: "GET /v1/sessions/models", Web: wire.WebRead, Handler: m(SessionModelsRead)},
+		{Pattern: "GET /v1/sessions/models", Web: wire.WebRead, Handler: m((*Manager).SessionModelsRead)},
 		{Pattern: "POST /v1/sessions/create", Web: wire.WebWrite, Handler: m((*Manager).SessionCreateWrite), WebHandler: m((*Manager).SessionCreateWeb)},
 		{Pattern: "POST /v1/sessions/stop", Web: wire.WebWrite, Handler: targets(stopTarget, false), WebHandler: targets(stopTarget, true)},
 		{Pattern: "POST /v1/sessions/remove", Web: wire.WebWrite, Handler: targets(removeTarget, false), WebHandler: targets(removeTarget, true)},
@@ -60,11 +65,9 @@ func Routes(mg func() *Manager, rs func() *Resumer, q func() *queue.Queue) []wir
 			wire.WriteJSON(w, res)
 		}},
 		{Pattern: "POST /v1/sessions/mark-read", Handler: write(func() func(wire.SessionRequest) (wire.SessionResult, error) { return mg().MarkSessionRead })},
-		{Pattern: "POST /v1/sessions/dismiss", Web: wire.WebWrite, Handler: write(func() func(wire.SessionRequest) (wire.SessionResult, error) {
-			return func(req wire.SessionRequest) (wire.SessionResult, error) { return dismissSession(mg(), req) }
-		})},
-		{Pattern: "POST /v1/sessions/focus", Web: wire.WebWrite, Handler: m((*Manager).SessionFocusWrite), WebHandler: m((*Manager).SessionFocusWriteWeb)},
-		{Pattern: "POST /v1/sessions/subagent-watch", Web: wire.WebWrite, WebHandler: m(subagentWatchWriteWeb)},
+		{Pattern: "POST /v1/sessions/dismiss", Web: wire.WebWrite, Handler: write(func() func(wire.SessionRequest) (wire.SessionResult, error) { return mg().DismissSession })},
+		{Pattern: "POST /v1/sessions/focus", Web: wire.WebWrite, Handler: pages((*PageWatches).SessionFocusWrite), WebHandler: pages((*PageWatches).SessionFocusWriteWeb)},
+		{Pattern: "POST /v1/sessions/subagent-watch", Web: wire.WebWrite, WebHandler: pages((*PageWatches).subagentWatchWriteWeb)},
 		{Pattern: "POST /v1/sessions/show", Handler: write(func() func(wire.SessionRequest) (wire.SessionResult, error) { return mg().FocusSession })},
 		{Pattern: "POST /v1/sessions/ask-hold", Handler: m((*Manager).AskHoldWrite)},
 		{Pattern: "POST /v1/sessions/link", Handler: res((*Resumer).SessionLinkWrite)},
