@@ -150,13 +150,13 @@ type Running struct {
 
 // TestBudget is the time one fixture test spends on starting the fixture, waiting
 // for a launch slot and polling afterwards. It stays under the 60s hang limit
-// that .gx/checks.json gives `gx brief go-test` (see hangLimit), so the slot wait
+// that .gx/config.json gives `gx brief go-test` (see hangLimit), so the slot wait
 // or the startup gives up, or a short poll runs, and prints its own diagnostic
 // instead of a HUNG kill.
 const TestBudget = 50 * time.Second
 
-// hangLimit copies the "hang" limit of .gx/checks.json;
-// TestHangLimitMatchesChecksJSON keeps them equal and TestBudgetIsUnderHangLimit
+// hangLimit copies the "hang" limit of .gx/config.json;
+// TestHangLimitMatchesRepoChecks keeps them equal and TestBudgetIsUnderHangLimit
 // keeps TestBudget below it.
 const hangLimit = 60 * time.Second
 

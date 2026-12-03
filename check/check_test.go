@@ -181,15 +181,25 @@ func TestParseConfigUnknownFieldNamesRebuild(t *testing.T) {
 	}
 }
 
-func TestRepoChecksLimits(t *testing.T) {
-	raw, err := os.ReadFile("../.gx/checks.json")
+// gxChecks parses gx's own checks, which must live in the main file.
+func gxChecks(t *testing.T) Config {
+	t.Helper()
+	path, raw, err := RepoChecks("..")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if path != MainConfigPath {
+		t.Fatalf("gx checks are in %q, want %q", path, MainConfigPath)
 	}
 	cfg, err := ParseConfig(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return cfg
+}
+
+func TestRepoChecksLimits(t *testing.T) {
+	cfg := gxChecks(t)
 	s := time.Second
 	want := Limits{Suite: 10 * time.Minute, Hang: 60 * s, Slow: SlowLimits{"go-test": 20 * s, "vitest": 20 * s, "playwright": 45 * s}}
 	if got := cfg["test"].Limits; !reflect.DeepEqual(got, want) {
@@ -200,14 +210,7 @@ func TestRepoChecksLimits(t *testing.T) {
 // A Markdown edit selects no Go package, so only an always entry runs the tests
 // that read the skill and agent docs.
 func TestRepoChecksGuardSkillText(t *testing.T) {
-	raw, err := os.ReadFile("../.gx/checks.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cfg, err := ParseConfig(raw)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := gxChecks(t)
 	// Whole words, as ./skills is a prefix of ./skills/skilltext.
 	runsBoth := func(e AlwaysEntry) bool {
 		words := strings.Fields(e.Command)

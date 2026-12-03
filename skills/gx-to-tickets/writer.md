@@ -239,7 +239,7 @@ State no fact nobody ran:
   - the exact knob, checked with `rg` where it is read, on the code path under test, and in the
     scenario catalog (in gx, start at the
     [timing-knob list](../../.ai/fixture-knobs.md#8-timing-knobs));
-  - the estimated duration against the slow-test limit (`.gx/checks.json`, `test.limits.slow`);
+  - the estimated duration against the slow-test limit (`.gx/config.json`, under `checks`: `test.limits.slow`);
   - over the limit (count each fixture start), a planned split saying which steps go in which test.
 
   A knob that does not exist is new work of the ticket.

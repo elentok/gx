@@ -10,10 +10,12 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/elentok/gx/check"
 )
 
-func TestHangLimitMatchesChecksJSON(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "..", ".gx", "checks.json"))
+func TestHangLimitMatchesRepoChecks(t *testing.T) {
+	_, data, err := check.RepoChecks(filepath.Join("..", "..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +32,7 @@ func TestHangLimitMatchesChecksJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got != hangLimit {
-		t.Fatalf("hangLimit = %s, .gx/checks.json test.limits.hang = %s: update the constant", hangLimit, got)
+		t.Fatalf("hangLimit = %s, %s checks.test.limits.hang = %s: update the constant", hangLimit, check.MainConfigPath, got)
 	}
 }
 
