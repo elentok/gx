@@ -9,5 +9,13 @@ Its job:
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it.
 2. Write the findings to a single Markdown file, citing each claim's source.
-3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
-4. Run `gx check` before finishing, so a docs-only commit passes the finish guard (exit 3 passes).
+3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Research that resolves a map ticket also follows [Map research](#map-research). Other research pushes nothing. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
+4. Run `gx check` for a commit made by a ticket agent that will report `--iteration-status finished` (the finish guard; exit 3 passes), and for any commit that holds more than docs. A docs-only commit elsewhere skips it. Run it unpiped, and report a FAIL as a failure.
+
+## Map research
+
+These rules apply to research that resolves a [wayfinder](../gx-wayfinder/SKILL.md) map ticket, whether charting fires it or "Work through the map" resolves it. The dispatching agent says in the subagent's brief that the research is for a map ticket, and does not tell the worker to skip the push.
+
+- Commit the findings on a throwaway `research/<name>` branch and push that branch. Open no PR: it is never merged.
+- With no remote, or when the push fails, keep the local branch. Say in the report and in the ticket's Resolution that it is not pushed, and why.
+- In the report and in the ticket's Resolution or context pointer, cite the branch and the repo-relative path, never a temporary worktree path. A reader gets the file with `git show <branch>:<path>`.

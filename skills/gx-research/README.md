@@ -5,3 +5,5 @@ Vendored from [mattpocock/skills](https://github.com/mattpocock/skills), path
 MIT, see `LICENSE`.
 
 gx changed this skill: it is renamed to `gx-research`.
+
+gx also added rules for the branch and push of map research, and for when to run `gx check`.

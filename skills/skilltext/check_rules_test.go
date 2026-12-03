@@ -210,7 +210,11 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"verify-epic iteration summaries", "gx-verify-epic/SKILL.md", inlinedSummaryFormat},
 		{"merge iteration summaries", "gx-merge/SKILL.md", inlinedSummaryFormat},
 		{"code-review iteration summaries", "gx-code-review/SKILL.md", inlinedSummaryFormat},
-		{"research", "gx-research/SKILL.md", []string{"`gx check`"}},
+		{"research", "gx-research/SKILL.md", []string{
+			"`gx check`", "## Map research", "`research/<name>`", "push that branch", "Open no PR", "no remote, or when the push fails",
+			"never a temporary worktree path", "`git show <branch>:<path>`", "docs-only commit elsewhere skips it",
+		}},
+		{"wayfinder links research push rule", "gx-wayfinder/SKILL.md", []string{"](../gx-research/SKILL.md#map-research)"}},
 		{"investigate", "gx-investigate/SKILL.md", []string{
 			"`gx check`", "**Write files with Write, in their own call.**", "never end on an \"Open question\"",
 			"closes an idle or done agent", "never pass `--ignore-live-tab`",
