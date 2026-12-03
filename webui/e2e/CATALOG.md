@@ -1096,6 +1096,10 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
   - (declares one reload, on the stats route, so the Web performance counts start from a real hard load; also: web
     performance counts rise after a click and a hidden page, the Web performance region sits after Launch, the Include
     dev toggle round trip, and the Hard loads and Route changes tabs with their cards);
+  - pin round trip: "Tickets merged" then "Pause endings" are pinned through the real server;
+  - a second page of the same login loads both under "Pinned" in pin order, and shows an unpin after it gets focus;
+  - layout on the default range: 3, 2 and 1 card columns at 1160px, 800px and 390px, charts 110px high, no bar wider
+    than 22px and no sideways scroll;
   - **57. Stats, Grilling and Design sections, phone and wide.**
     - (scenario `design-stats`: the Grilling cards stack on a phone; the five Design boxes show in one column on a
       phone and three at 1440px, with no sideways scroll).

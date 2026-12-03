@@ -26,6 +26,37 @@ async function tip(card: Locator, day: number): Promise<string> {
   return renderedText(card.getByRole("tooltip"))
 }
 
+// The section heading has a tone too; only a chart card has a pin button.
+const chartCards = (section: Locator) =>
+  section
+    .locator("[data-tone]")
+    .filter({ has: section.page().getByRole("button", { name: /^(Pin|Unpin) / }) })
+
+// The grid columns come from the first three Throughput cards; bars are measured on the whole page.
+async function chartLayout(page: Page) {
+  const throughput = page.getByRole("region", nav("Throughput"))
+  const boxes = async (found: Locator) =>
+    Promise.all((await found.all()).map(async (one) => (await one.boundingBox())!))
+  const cards = (await boxes(chartCards(throughput))).slice(0, 3)
+  // A card has small icons with the same role; the chart is the one that holds bars.
+  const charts = await boxes(
+    throughput.getByRole("img").filter({ has: page.locator("[data-bar]") }),
+  )
+  const bars = await page
+    .locator("[data-bar]")
+    .evaluateAll((all) => all.map((bar) => bar.getBoundingClientRect().width))
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+  )
+  return {
+    columns: new Set(cards.map((b) => b.x)).size,
+    chartHeights: [...new Set(charts.map((b) => b.height))],
+    measuredBars: bars.length > 0,
+    wideBars: bars.filter((w) => w > 22),
+    sideways: overflow > 0,
+  }
+}
+
 // Moved to vitest: 57 (Grilling section, StatsPage.test.tsx), 182 (limit burn, LimitBurnCards.test.tsx and
 // the Go shaping tests), 183 (tokens and spend by group, StatsPage.test.tsx). Also covers 182 phone.
 test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page, start }) => {
@@ -193,6 +224,54 @@ test("184. Live token ledger (and 182. Stats limit burn, phone)", async ({ page,
   await perf.getByRole("button", { name: "Hard loads" }).click()
   await expect(page).not.toHaveURL(/perf=route/)
   for (const m of ["lcp", "inp", "cls", "fcp", "app_ready"]) await expect(card(m)).toBeVisible()
+
+  // Pins go through the real server to a second page, which shares only the login cookie.
+  await page.evaluate(() => (location.hash = "#/stats"))
+  // The second page asks the server once per load or focus, so each write has to be saved before that.
+  const clickPin = async (name: string) => {
+    const saved = page.waitForResponse(
+      (r) => r.url().endsWith("/v1/stats/pins") && r.request().method() === "POST",
+    )
+    await page.getByRole("button", { name, exact: true }).click()
+    expect((await saved).ok()).toBe(true)
+  }
+  await clickPin("Pin Tickets merged")
+  await clickPin("Pin Pause endings")
+  const other = await page.context().newPage()
+  await other.goto(page.url())
+  const pinned = other.getByRole("region", nav("Pinned"))
+  const pinnedCards = chartCards(pinned)
+  await expect(pinnedCards).toHaveText([/Tickets merged/, /Pause endings/])
+  await expect(
+    pinned.getByRole("button", { name: "Unpin Tickets merged", exact: true, pressed: true }),
+  ).toBeVisible()
+  const focusOther = () => other.evaluate(() => window.dispatchEvent(new Event("focus")))
+  await clickPin("Unpin Tickets merged")
+  await focusOther()
+  await expect(pinnedCards).toHaveText([/Pause endings/])
+  await expect(
+    other
+      .getByRole("region", nav("Throughput"))
+      .getByRole("button", { name: "Pin Tickets merged", exact: true, pressed: false }),
+  ).toBeVisible()
+  // Later steps read cards inside their own sections, so no pin stays behind.
+  await clickPin("Unpin Pause endings")
+  await other.close()
+  await expect(page.getByRole("region", nav("Pinned"))).toHaveCount(0)
+
+  for (const [width, columns] of [
+    [1160, 3],
+    [800, 2],
+    [390, 1],
+  ]) {
+    await page.setViewportSize({ width, height: 900 })
+    // The sidebar slides away on the way to phone width; measure after it has.
+    if (width === 390)
+      await expect(page.getByRole("complementary", { name: "Sidebar", exact: true })).toBeHidden()
+    await expect
+      .poll(() => chartLayout(page), { message: `layout at ${width}px` })
+      .toEqual({ columns, chartHeights: [110], measuredBars: true, wideBars: [], sideways: false })
+  }
 
   // 182 phone: the four limit cards stack in one column with no horizontal overflow.
   await page.setViewportSize({ width: 375, height: 812 })
