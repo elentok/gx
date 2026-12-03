@@ -80,7 +80,7 @@ prompt.
   the fake's stderr, so read the holder screen when a play stops short.
 - The server under test is the test binary: `servertest.RunSessionProcesses` serves `judge-mcp`.
 - Set `server.Config.ClaudeVersion`, or the server runs the `claude` on `PATH`. Example:
-  `server/sched/judgeplay_test.go`.
+  `server/sched/judgetest/judgeplay_test.go`.
 
 ## A wait timed out
 

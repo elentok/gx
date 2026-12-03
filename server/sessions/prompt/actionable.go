@@ -78,8 +78,9 @@ func designActionable(text string, ref chat.FlowRef, agent string, final bool) (
 	return chat.RunEndNext(text, ref, agent, final)
 }
 
-// StepFinal reports whether the flow is at a step with no Continue. A Design
-// reads its map's progress, a Triage its project's live record.
+// StepFinal reports whether the flow is at a step with no Continue. Only a
+// Design has a non-final step, read from its map's progress. Every other flow,
+// a stored Triage session included, is final.
 func (p *Prompt) StepFinal(ref chat.FlowRef) bool {
 	switch ref.Flow {
 	case tickets.FlowDesign:
