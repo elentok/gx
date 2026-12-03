@@ -163,10 +163,14 @@ func (c *Chat) Failure(m Meta) *wire.SessionFailure {
 	return c.transcriptFailure(m)
 }
 
+// LoginErrorLabel names a login error that the login's state does not explain;
+// the session's login alert reads the same.
+const LoginErrorLabel = "Claude login error"
+
 // loginFailure is the auth failure's row for the login as it is now, so a state
 // change moves the box with no new transcript line.
 func loginFailure(state claudeauth.State, recovered bool) *wire.SessionFailure {
-	f := &wire.SessionFailure{Kind: wire.FailureKindAuth, Label: "Claude login error", Text: "Retry to continue.", Login: wire.FailureLoginRetry}
+	f := &wire.SessionFailure{Kind: wire.FailureKindAuth, Label: LoginErrorLabel, Text: "Retry to continue.", Login: wire.FailureLoginRetry}
 	switch {
 	case state == claudeauth.StateLoggedOut:
 		f.Label, f.Text, f.Login = "Claude is logged out", "Log in to Claude, then Retry.", wire.FailureLoginLoggedOut

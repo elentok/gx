@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/osnotify"
 	"github.com/elentok/gx/ralphloop/notify"
 	"github.com/elentok/gx/server/broker"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/diffdir"
 	harnesschoice "github.com/elentok/gx/server/harness"
 	"github.com/elentok/gx/server/index"
@@ -103,8 +104,8 @@ type Manager struct {
 	workspaces WorkspaceMembers
 	// rollouts answers whether Codex still has a rollout for a session.
 	rollouts codexRollouts
-	// loginErrors is told the error a turn ended with; nil is a no-op.
-	loginErrors loginErrors
+	// login is told the error a turn ended with; nil is a no-op.
+	login *claudelogin.Login
 	// Gate refuses new Claude sessions while the login blocks.
 	claudegate.Gate
 	// switches are the hand switches that have not reached idle yet.
@@ -138,7 +139,7 @@ type ManagerDeps struct {
 	Designs  designCleaner
 	Rollouts codexRollouts
 	// LoginErrors may be nil.
-	LoginErrors loginErrors
+	LoginErrors *claudelogin.Login
 	// ClaudeLogin may be nil.
 	ClaudeLogin claudegate.Login
 	// Models may be nil, which builds the real cache; tests pass one with fake probes.
@@ -181,7 +182,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Maps:    maps,
 		Conv:    &convrecord.Recorder{Dir: d.Cfg.ConversationsDir, Log: d.Log, Host: convHost{d.Projects, maps}},
 		designs: d.Designs, rollouts: d.Rollouts, workspaces: d.Workspaces,
-		loginErrors: d.LoginErrors, Gate: claudegate.Gate{Login: d.ClaudeLogin},
+		login: d.LoginErrors, Gate: claudegate.Gate{Login: d.ClaudeLogin},
 	}
 	mg.Pages = &PageWatches{mg: mg, focus: d.Focus}
 	mg.Launcher, mg.Stopper = &Launcher{mg}, &Stopper{mg}
@@ -197,6 +198,7 @@ func NewManager(d ManagerDeps) *Manager {
 		Delay: d.Cfg.SessionBannerDelay, Log: d.Log, Projects: d.Projects, Chat: d.Chat,
 		AFK: d.AFK, Focus: d.Focus, Alerts: d.Alerts, WebURL: func() string { return mg.host.WebURL() },
 		Start: mg.Watches.Start, Stop: mg.Watches.Stop,
+		LoginApplies: func() bool { return loginApplies(mg) },
 		Session: func(id string) (alerting.Session, bool) {
 			dir, m, res, err := mg.SessionDir(id)
 			if res.Refused || err != nil {

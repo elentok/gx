@@ -3,12 +3,14 @@ package sessions
 import (
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
+	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/transcript"
 )
 
-// loginErrors is the Claude login's side of an agent's error.
-type loginErrors interface {
-	ReportAgentError(claudeauth.AgentError) bool
+// loginApplies reports whether gx watches a Claude login, which then decides
+// what a session's login error alerts.
+func loginApplies(mg *Manager) bool {
+	return mg.login != nil && mg.login.Snapshot().State != claudeauth.StateNotApplicable
 }
 
 // NoteLoginError reports the API error the session's own latest turn ended
@@ -16,7 +18,7 @@ type loginErrors interface {
 // reporter picks the login errors and acts on each once, so repeat calls are
 // safe. It is a function to keep the Manager under its method limit.
 func NoteLoginError(mg *Manager, dir, id string) {
-	if mg.loginErrors == nil {
+	if mg.login == nil {
 		return
 	}
 	meta, err := ReadMeta(dir)
@@ -32,7 +34,25 @@ func NoteLoginError(mg *Manager, dir, id string) {
 		mg.log.Warn("read login error", "session", id, "err", err)
 		return
 	}
-	if ok {
-		mg.loginErrors.ReportAgentError(claudeauth.NewAgentError(path, e.UUID, e.Error, e.Code, e.Status, e.Timestamp))
+	if !ok {
+		return
+	}
+	fresh, done := claudelogin.ReportAgentErrorDone(mg.login, claudeauth.NewAgentError(path, e.UUID, e.Error, e.Code, e.Status, e.Timestamp))
+	if fresh {
+		mg.Watches.Start(func() { alertLoginError(mg, id, done) })
+	}
+}
+
+// alertLoginError sends the session's login alert once the test of its error
+// has ended. A login that then blocks has its own notice, so the session sends
+// none.
+func alertLoginError(mg *Manager, id string, done <-chan struct{}) {
+	select {
+	case <-done:
+	case <-mg.Watches.Stop:
+		return
+	}
+	if !mg.login.Snapshot().Blocking {
+		mg.Banners.TriggerLoginAlert(id)
 	}
 }

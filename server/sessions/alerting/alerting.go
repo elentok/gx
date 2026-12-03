@@ -74,6 +74,9 @@ type Deps struct {
 	// Start runs a goroutine that ends when Stop closes.
 	Start func(func())
 	Stop  <-chan struct{}
+	// LoginApplies reports whether gx watches a Claude login, which then
+	// decides what a session's login error alerts.
+	LoginApplies func() bool
 }
 
 // Banners holds each session's pending banner and last bannered failure.
@@ -98,6 +101,8 @@ type flags struct {
 	questionSent bool
 	// failed: a new failure kind raised it; question: a Design round raised it.
 	failed, question bool
+	// loginAlert: it tells of a login error whose test has ended.
+	loginAlert bool
 }
 
 // New builds a Banners over d.
@@ -109,6 +114,12 @@ func New(d Deps) *Banners {
 // waiting: attention beats done, and a reason replaces none.
 func (b *Banners) Trigger(id string, snd sound.Name, reason string) {
 	b.merge(id, snd, reason, flags{})
+}
+
+// TriggerLoginAlert is the session's alert for a login error whose test has
+// ended with a login that does not block.
+func (b *Banners) TriggerLoginAlert(id string) {
+	b.merge(id, sound.Attention, chat.LoginErrorLabel, flags{failed: true, loginAlert: true})
 }
 
 func (b *Banners) merge(id string, snd sound.Name, reason string, fl flags) {
@@ -124,6 +135,7 @@ func (b *Banners) merge(id string, snd sound.Name, reason string, fl flags) {
 		p.questionSent = p.questionSent || fl.questionSent
 		p.failed = p.failed || fl.failed
 		p.question = p.question || fl.question
+		p.loginAlert = p.loginAlert || fl.loginAlert
 		return
 	}
 	b.pending[id] = &trigger{sound: snd, reason: reason, flags: fl}
@@ -162,7 +174,8 @@ func (b *Banners) NoteFailure(id string) {
 		b.failing[id] = kind
 	}
 	b.mu.Unlock()
-	if kind == "" || kind == prev {
+	// A watched login alerts its own errors, once their test has ended.
+	if kind == "" || kind == prev || kind == wire.FailureKindAuth && b.d.LoginApplies() {
 		return
 	}
 	reason := ""
@@ -317,6 +330,12 @@ func (b *Banners) fire(id string) {
 	s, ok := b.d.Session(id)
 	if !ok {
 		return
+	}
+	// Nor may the failed turn's Done banner alert a login error ahead of that.
+	if !t.loginAlert && b.d.LoginApplies() {
+		if f := b.d.Chat.Failure(s.Chat); f != nil && f.Kind == wire.FailureKindAuth {
+			return
+		}
 	}
 	info := s.Info
 	if quiet := info.Status.State == wire.SessionWorking || info.Status.State == wire.SessionStarting; quiet && s.ActionableReason == "" && t.reason == "" {
