@@ -459,6 +459,11 @@ epic or map ticket can have more than one at a time. The Agents tab and page lab
 drafts a brief, the person approves it, and a new Design session starts from that brief. The chat
 stays a plain session. _Avoid_: convert, upgrade (the chat session does not become a Design session).
 
+**Promote to Initiative** — replacing a **Design** that is not charted yet with an **Initiative** of
+the same name, when its original prompt is too big for one reviewable PR. The person picks it on a
+card. The original prompt moves to the Initiative, the Design is deleted and a new session starts.
+_Avoid_: convert, upgrade, switch (an on/off setting), split (nothing is divided yet).
+
 **Queue agent** — an agent session the server runs for a Server queue ticket: an implementation
 ticket, a one-off or an investigate ticket. The Agents tab and page list Queue agents in their own
 group, hidden by default, and open them read-only. While one is Blocked, a person can approve or deny
