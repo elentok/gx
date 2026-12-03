@@ -211,11 +211,10 @@ Otherwise, and for a kind-mismatch, fork:
    the exploration and design reading the child must redo in its fresh context, then add its edits,
    tests and checks. Go below your estimate only when the remaining work is clearly smaller, and
    say why in one line in the child's body. gx warns on a lower estimate and still opens the ticket.
-4. **Close the original**, with `gx tickets set <addr> --iteration-status finished` and a body note
-   of the **work** count from the last budget check (e.g. `Tokens used: ~40K`) — so it can be
-   matched against the ticket's `expected_context_window` later. (`actual_context_window` itself is
-   gx-written at cherry-pick time, not by the agent; so is the merge that sets `status: done` — the report can
-   only start a merge, never conclude one, gx's own commit count decides that.) Nothing about the
+4. **Close the original**, with `gx tickets set <addr> --iteration-status finished`. gx stamps
+   `actual_context_window` and `prefix_tokens` itself, so write no token count into the ticket. gx
+   also does the merge that sets `status: done`: the report can only start a merge, never conclude
+   one, gx's own commit count decides that. Nothing about the
    new tickets is recorded on the original; their own `parent` is the whole edge. If step 1 had
    nothing to commit (design/exploration only, no diff), also pass `--commitless true`:
    `gx tickets set <addr> --iteration-status finished --commitless true`. Without it, ralph-loop's

@@ -402,6 +402,7 @@ func TestCheckRulesAbsences(t *testing.T) {
 		}},
 		{"implement edit rules", "gx-implement/SKILL.md", []string{"each call is a turn", "one failed edit makes the rest of the batch fail"}},
 		{"implement one-call fork", "gx-implement/SKILL.md", []string{"--status open --expected-context-window"}},
+		{"implement no hand-written token count", "gx-implement/SKILL.md", []string{"Tokens used", "from the last budget check"}},
 		{"tracker one-call fork", "gx-tracker-forking.md", []string{"--status open --expected-context-window"}},
 		{"to-tickets stamp and seams", "gx-to-tickets/SKILL.md", []string{"verified at <commit>", "git rev-parse --short HEAD", "Every ticket must declare"}},
 		{"to-tickets lint", "gx-to-tickets/SKILL.md", []string{"CLI commands the ticket quotes", "go test -list"}},
