@@ -61,8 +61,7 @@ function fitScale(upStacks: number[][], downStacks: number[][]) {
   const down = Math.max(0, ...downStacks.map(sum))
   const extent = (stacks: number[][], tallest: number, scale: number) =>
     Math.max(tallest * scale, ...stacks.map((st) => sum(st.map((v) => heightAt(v, scale)))))
-  const height = (scale: number) =>
-    extent(upStacks, up, scale) + extent(downStacks, down, scale)
+  const height = (scale: number) => extent(upStacks, up, scale) + extent(downStacks, down, scale)
 
   const natural = CHART_HEIGHT / (up + down)
   if (height(natural) <= CHART_HEIGHT + FIT_SLACK)
