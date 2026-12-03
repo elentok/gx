@@ -23,12 +23,15 @@ export function useEpicDetail(
   archived = false,
 ): DetailState<EpicDetail> {
   // A Retro is a one-off ticket, and a map's published tickets live in its -impl epic, so both
-  // send events with an address outside this epic.
+  // send events with an address outside this epic. The -impl epic's own record sends its bare
+  // address, matched exactly so that a longer epic name does not match.
   const oneOffs = `${address.split(":")[0]}:one-offs/`
-  const impl = `${address}-impl/`
+  const impl = `${address}-impl`
   const accepts = useCallback(
     (a: string | undefined, type: string) =>
-      type === "ticket-changed" && !!a && (a.startsWith(oneOffs) || a.startsWith(impl)),
+      type === "ticket-changed" &&
+      !!a &&
+      (a.startsWith(oneOffs) || a === impl || a.startsWith(`${impl}/`)),
     [oneOffs, impl],
   )
   // The archive address can equal an active one later, so the two pages keep separate caches.

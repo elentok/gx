@@ -621,6 +621,17 @@ test("a Retro ticket change updates the open Design page", async () => {
   expect(await screen.findByRole("link", { name: "Design: running" })).toBeTruthy()
 })
 
+test("a change of the implementation epic's own record updates the open Design page", async () => {
+  const detail = detailOf({ impl_retro: { state: "queued", address: "gx:one-offs/08" } })
+  const page = render([map("a")], [], "/d/gx:a", detail, {
+    epic: async () => ({ kind: "ok", detail: { ...detail } }),
+  })
+  await screen.findByRole("link", { name: "Implementation: queued" })
+  detail.impl_retro = { state: "skipped" }
+  page.emit("gx:a-impl", "ticket-changed", {})
+  expect(await screen.findByText("Implementation: skipped")).toBeTruthy()
+})
+
 test("on a phone the implementation epic link sits in the Chat region at Branch", () =>
   onPhone(async () => {
     render([map("a")], [], "/d/gx:a", detailOf({ steps: stepsAt(6), impl_address: "gx:a-impl" }))
