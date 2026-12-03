@@ -86,6 +86,32 @@ func TestAnswer_TheRecommendedOptionPublishesTheTicketsAndStartsNoJudge(t *testi
 	}
 }
 
+func TestAnswer_AWhitespaceNoteOnTheRecommendedOptionIsNoNote(t *testing.T) {
+	r, _ := asking(t, questionResult())
+
+	if refused, msg := r.answer(t, judged.String(), "a", "  \n\t "); refused {
+		t.Fatalf("refused: %s", msg)
+	}
+
+	if got := len(readyIssues(t, r.h.TicketStore)); got != 3 {
+		t.Errorf("ready tickets = %d, want the code review ticket and the 2 parts", got)
+	}
+	tk, _ := r.saved(t)
+	if tk.JudgeState != schema.JudgeStateResult || tk.JudgeResult != schema.JudgeResultReady {
+		t.Errorf("follow-up: state %q, result %q; want result, ready", tk.JudgeState, tk.JudgeResult)
+	}
+	if got := oneOffCount(t, r.h.TicketStore); got != 1 {
+		t.Errorf("one-offs = %d, want only the first judge", got)
+	}
+	paths := archivedPaths(t, r.h.TicketStore)
+	if len(paths) != 1 {
+		t.Fatalf("archived = %q, want the follow-up", paths)
+	}
+	if got := answers(t, paths[0]); len(got) != 1 || got[0].Note != "" {
+		t.Errorf("answers logged = %+v, want one with an empty note", got)
+	}
+}
+
 func TestAnswer_AnotherOptionOrANoteStartsOneJudgeThatHoldsTheAnswer(t *testing.T) {
 	for name, c := range map[string]struct{ choice, note, want string }{
 		"another option":         {"b", "", "The person answered: b"},

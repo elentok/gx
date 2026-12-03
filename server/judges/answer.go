@@ -23,6 +23,7 @@ func (f *FollowUps) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	defer f.pub.rescanBlockers()
 	f.scanMu.Lock()
 	defer f.scanMu.Unlock()
+	req.Note = strings.TrimSpace(req.Note)
 	address, bad := queue.Canonical(req.Address)
 	if bad != nil {
 		return *bad, nil
@@ -72,7 +73,7 @@ func (f *FollowUps) Answer(req wire.QueueRequest) (wire.QueueResult, error) {
 	}
 
 	note := fmt.Sprintf("The Judge asked: %s\nThe person answered: %s", oneLine(question.Text), req.Choice)
-	if strings.TrimSpace(req.Note) != "" {
+	if req.Note != "" {
 		note += "\nThe person's note: " + oneLine(req.Note)
 	}
 	c := candidate{address: loc.Addr, path: path, project: loc.Addr.Project, onStart: func(t *schema.Ticket) {
