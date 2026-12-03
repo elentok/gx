@@ -2,8 +2,9 @@ import { useRef, useState } from "react"
 import { apiFetch } from "../apiFetch"
 import type { Connection } from "../connection"
 import type { StatsPinRequest, StatsPins } from "../generated/ops"
+import { showToast } from "../ui/toaster"
 import { useFetched, type FetchedState } from "../useFetched"
-import { WriteError } from "../useWrite"
+import { WriteError, writeErrorText } from "../useWrite"
 
 export type FetchStatsPins = () => Promise<StatsPins>
 export type PostStatsPin = (req: StatsPinRequest) => Promise<void>
@@ -59,6 +60,8 @@ export function useStatsPins(
       return { ids, seen }
     },
     conn,
+    // Another device's pins are not announced to a page that was in the background.
+    { refetchOnFocus: true },
   )
 
   const toggle = (id: string, pinned: boolean) => {
@@ -66,13 +69,18 @@ export function useStatsPins(
     setOps((all) => [...all, op])
     writes.current = writes.current
       .then(() => post({ id, pinned }))
-      .then(() => {
-        const saved = ++saves.current
-        setOps((all) => all.map((o) => (o === op ? { ...o, saved } : o)))
-        void retry()
-      })
-      // A failed write leaves its choice on screen.
-      .catch(() => {})
+      .then(
+        () => {
+          const saved = ++saves.current
+          setOps((all) => all.map((o) => (o === op ? { ...o, saved } : o)))
+          void retry()
+        },
+        // Only this click's op goes, so the newest read and the other choices stay.
+        (err) => {
+          setOps((all) => all.filter((o) => o !== op))
+          showToast({ type: "error", title: writeErrorText(err) })
+        },
+      )
   }
 
   // A cached `seen` counts the writes of an older page session.

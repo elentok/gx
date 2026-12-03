@@ -1,12 +1,17 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import type { StatsFriction } from "../generated/server"
+import { REFETCH_DEBOUNCE_MS } from "../refetch"
+import { deferred } from "../restart/restart.testutil"
+import { toaster } from "../ui/toaster"
+import { WriteError } from "../useWrite"
 import type { FetchStats, Stats } from "./stats"
 import { eventConn, pinsOf, renderStats, statsOf } from "./StatsPage.testutil"
 import type { FetchStatsPins, PostStatsPin } from "./statsPins"
 
 afterEach(() => {
   cleanup()
+  toaster.remove()
   vi.useRealTimers()
 })
 
@@ -1256,5 +1261,139 @@ test("changing the range keeps the same cards pinned", async () => {
   await renderPinned(["tokens"])
   fireEvent.change(screen.getByLabelText("Range"), { target: { value: "90" } })
   await act(async () => {})
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+/** A pin write whose answers the test gives, one `writes` entry per sent request. */
+function heldPosts() {
+  const writes: ReturnType<typeof deferred<void>>[] = []
+  const post = vi.fn<PostStatsPin>(() => {
+    const write = deferred<void>()
+    writes.push(write)
+    return write.promise
+  })
+  const answer = async (i: number, error?: Error) => {
+    // A write is sent a microtask after its click, or after the write before it.
+    await act(async () => {})
+    await act(async () => (error ? writes[i].reject(error) : writes[i].resolve()))
+  }
+  return { post, answer }
+}
+
+const focusWindow = () =>
+  act(async () => {
+    fireEvent(window, new Event("focus"))
+  })
+
+const UNREACHABLE = "Could not reach gx. Try again."
+
+test("a window focus reads the pins again, not the stats", async () => {
+  const stats = vi.fn(async () => statsOf())
+  const statsPins = vi.fn<FetchStatsPins>(pinsOf("tokens")).mockImplementationOnce(pinsOf())
+  renderStats(stats, "/stats", undefined, { statsPins })
+  await screen.findByText("Tickets merged")
+  await focusWindow()
+  expect(statsPins).toHaveBeenCalledTimes(2)
+  expect(stats).toHaveBeenCalledTimes(1)
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a connection event reads the pins again", async () => {
+  const { conn, emit } = eventConn()
+  const statsPins = vi.fn<FetchStatsPins>(pinsOf("tokens")).mockImplementationOnce(pinsOf())
+  renderStats(async () => statsOf(), "/stats", conn, { statsPins })
+  await screen.findByText("Tickets merged")
+  vi.useFakeTimers()
+  act(emit)
+  await act(() => vi.advanceTimersByTimeAsync(REFETCH_DEBOUNCE_MS))
+  expect(statsPins).toHaveBeenCalledTimes(2)
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a rejected pin goes back and shows the server's message", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned([], { postStatsPin: post })
+  const before = pinsIn("Throughput")
+  press("Pin Epics merged")
+  await answer(0, new WriteError("pins are read-only"))
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(pinsIn("Throughput")).toEqual(before)
+  expect(await screen.findByText("pins are read-only")).toBeTruthy()
+})
+
+test("a rejected unpin goes back to its old position", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned(["tokens", "epics-merged"], { postStatsPin: post })
+  press("Unpin Tokens")
+  expect(pinsIn("Pinned")).toEqual(["Unpin Epics merged"])
+  await answer(0, new Error("offline"))
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens", "Unpin Epics merged"])
+  expect(await screen.findByText(UNREACHABLE)).toBeTruthy()
+})
+
+test("a failed save undoes only its own card, and the next write waits for it", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned([], { postStatsPin: post })
+  press("Pin Tickets merged")
+  press("Pin Tokens")
+  await act(async () => {})
+  expect(post.mock.calls).toEqual([[{ id: "tickets-merged", pinned: true }]])
+  await answer(0, new Error("offline"))
+  expect(post.mock.calls[1]).toEqual([{ id: "tokens", pinned: true }])
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a newer click on the same card wins over an older save that fails", async () => {
+  const { post, answer } = heldPosts()
+  await renderPinned([], { postStatsPin: post })
+  press("Pin Tokens")
+  press("Unpin Tokens")
+  await answer(0, new Error("offline"))
+  expect(queryRegion("Pinned")).toBeNull()
+  expect(post.mock.calls[1]).toEqual([{ id: "tokens", pinned: false }])
+  await answer(1)
+  expect(queryRegion("Pinned")).toBeNull()
+})
+
+test("a rejected unpin after a saved pin leaves the card pinned", async () => {
+  let server: string[] = []
+  const { post, answer } = heldPosts()
+  await renderPinned([], {
+    statsPins: async () => ({ ids: server }),
+    postStatsPin: post,
+  })
+  press("Pin Tokens")
+  await act(async () => {})
+  server = ["tokens"]
+  await answer(0)
+  press("Unpin Tokens")
+  await answer(1, new Error("offline"))
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a read during a save keeps the card moved, and a failure then shows that read", async () => {
+  const { post, answer } = heldPosts()
+  // Another device pinned Tokens; this click's save is not in the answer.
+  const statsPins = vi.fn<FetchStatsPins>(pinsOf("tokens")).mockImplementationOnce(pinsOf())
+  await renderPinned([], { statsPins, postStatsPin: post })
+  press("Pin Epics merged")
+  await focusWindow()
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens", "Unpin Epics merged"])
+  await answer(0, new Error("offline"))
+  expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
+})
+
+test("a read from before the save that answers late does not undo it", async () => {
+  const { post, answer } = heldPosts()
+  const late = deferred<{ ids: string[] }>()
+  const statsPins = vi
+    .fn<FetchStatsPins>(never)
+    .mockImplementationOnce(pinsOf())
+    .mockImplementationOnce(() => late.promise)
+  await renderPinned([], { statsPins, postStatsPin: post })
+  press("Pin Tokens")
+  await focusWindow()
+  await answer(0)
+  await act(async () => late.resolve({ ids: [] }))
   expect(pinsIn("Pinned")).toEqual(["Unpin Tokens"])
 })

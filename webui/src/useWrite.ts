@@ -4,6 +4,10 @@ import { showToast, type ToastSpec } from "./ui/toaster"
 /** A non-200 answer: the message is the server's plain-text body. */
 export class WriteError extends Error {}
 
+/** What to tell the person about a write that threw. */
+export const writeErrorText = (err: unknown) =>
+  err instanceof WriteError ? err.message : "Could not reach gx. Try again."
+
 export interface Refusable {
   refused?: boolean
   reason?: string
@@ -56,7 +60,7 @@ export function useWrite<Refused extends Refusable = Refusable>({
       if (toast) showToast(toast)
       onDone?.(res)
     } catch (err) {
-      const title = err instanceof WriteError ? err.message : "Could not reach gx. Try again."
+      const title = writeErrorText(err)
       setError(title)
       showToast({ type: "error", title })
     } finally {
