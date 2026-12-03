@@ -25,6 +25,19 @@ type stopMark struct {
 	paused bool
 }
 
+// stopMarks are the marks by run address. The registry's lock guards them.
+type stopMarks map[string]*stopMark
+
+// add marks address unless it is marked already: the first mark wins.
+func (m *stopMarks) add(address string, stop Stop) {
+	if *m == nil {
+		*m = stopMarks{}
+	}
+	if _, ok := (*m)[address]; !ok {
+		(*m)[address] = &stopMark{stop: stop}
+	}
+}
+
 // Stopper stops a marked run's session and writes its pause. It is the one
 // writer both the stopping path and the run's own settle use.
 type Stopper struct {
@@ -46,6 +59,16 @@ func (s *Stopper) SettleStop(t TrackedRun) (stopping bool, err error) {
 		err = s.pause(t, stop)
 	}
 	return stopping, err
+}
+
+// StopOverdue stops t, a run past its time limit, unless the registry has moved
+// on from the session t was read with. Unlike SettleStop it stops on every call
+// and leaves the claim to the run's own settle, so a failed stop is retried.
+func (s *Stopper) StopOverdue(t TrackedRun, stop Stop) error {
+	if !s.Registry.MarkStopIfCurrent(t, stop) {
+		return nil
+	}
+	return s.pause(t, stop)
 }
 
 // pause stops the session through its runner, closes the open round and

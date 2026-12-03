@@ -188,7 +188,7 @@ var finishPoll = time.Second
 // recoveryFinish holds no ticket lock while it waits: the merge it waits for
 // needs it.
 func (rec *Recovery) recoveryFinish(req wire.QueueRequest, _ recovery.Call) (wire.QueueResult, error) {
-	if !rec.d.Registry.IsGateReleased(req.Address) {
+	if !rec.d.Registry.GateReleased(req.Address)() {
 		return wire.QueueResult{}, nil
 	}
 	if !rec.d.Registry.WaitGone(req.Address, finishWaitTimeout, finishPoll) {

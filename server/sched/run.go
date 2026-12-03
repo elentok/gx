@@ -310,9 +310,18 @@ func (l *Launcher) prepareAndLaunch(
 // moves the root on: the next frontier ticket, or the root's completion.
 func (l *Launcher) finishRun(rc runContext) {
 	rc.one.Runner = agentrunner.Choice(rc.run.Runner)
+	// rc.deps' clock, the one LaunchedAt was read from.
+	resumed := func() { l.Registry.MarkRateLimitResumed(rc.ticketAddr, supervise.ClockOf(rc.deps)) }
 	rc.one.OnRateLimit = func(limited bool, resetAt time.Time) {
-		l.Registry.MarkRateLimit(rc.ticketAddr, limited, resetAt)
+		if limited {
+			l.Registry.MarkRateLimitWait(rc.ticketAddr, resetAt)
+			return
+		}
+		// Time first, so the overdue pass never sees the hold gone and no time.
+		resumed()
+		l.Registry.MarkRateLimit(rc.ticketAddr, false, resetAt)
 	}
+	rc.one.OnRateLimitContinued = resumed
 	addr, _ := tickets.ParseAddress(rc.ticketAddr, tickets.AddressContext{}) // built by ClaimAndLaunch, always parses
 	l.Budget.GuardCallbacks(addr, &rc.one)
 	if isJudge(rc.one.Ticket) {
@@ -342,7 +351,9 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) erro
 			}
 		}
 	}
-	if errors.Is(err, agentrunner.ErrHolderDead) {
+	// A Judge gx stopped on purpose is not lost: its holder can read as dead
+	// while the stop is still taking the session down.
+	if errors.Is(err, agentrunner.ErrHolderDead) && !(isJudge(rc.one.Ticket) && l.Registry.StopMarked(rc.ticketAddr)) {
 		// One relaunch through the shared launch path before any pause.
 		if rerr := l.relaunchDeadHolder(rc); rerr != nil {
 			err = fmt.Errorf("holder dead (%v); relaunch failed: %w", err, rerr)

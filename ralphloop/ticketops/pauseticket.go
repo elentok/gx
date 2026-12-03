@@ -89,6 +89,7 @@ const (
 	CloseBudgetKilled  = "budget-killed"
 	CloseProcessStorm  = "process-storm"
 	CloseModelMismatch = "model-mismatch"
+	CloseOverdue       = "overdue"
 	CloseRelaunch      = "relaunch"
 	CloseResumed       = "resumed"
 )

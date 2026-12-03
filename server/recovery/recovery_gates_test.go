@@ -76,7 +76,7 @@ func raiseGateHeld(t *testing.T, runner string, state agentrunner.State, prepare
 	h.Server.Recovery().RecoverAsync(recovery.Failure{Address: addr, Type: events.BackgroundTaskGateHeld, Kind: events.BackgroundTaskGate, Reason: held.Reason})
 	var got gateRaise
 	waitFor(t, func() bool {
-		if h.Server.Registry().IsGateReleased(addr) {
+		if h.Server.Registry().GateReleased(addr)() {
 			got.released = true
 			h.Server.SettleReleasedRun(addr)
 		}

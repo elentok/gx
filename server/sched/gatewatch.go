@@ -26,8 +26,9 @@ type gateHold struct {
 	at      time.Time
 }
 
-// KeepGatesWatched raises held background-task gates until ctx ends. The loop
-// only logs a hold and keeps polling; nothing else turns it into a failure.
+// KeepGatesWatched raises held background-task gates and runs the other timed
+// run checks until ctx ends. The loop only logs a hold and keeps polling;
+// nothing else turns it into a failure.
 func (s *Scheduler) KeepGatesWatched(ctx context.Context) {
 	ticker := time.NewTicker(gateWatchInterval)
 	defer ticker.Stop()
@@ -39,6 +40,7 @@ func (s *Scheduler) KeepGatesWatched(ctx context.Context) {
 			now := time.Now()
 			s.WatchGates(now)
 			s.PauseStuckFinishedClaims(now)
+			s.StopOverdueJudges(now)
 		}
 	}
 }

@@ -37,6 +37,10 @@ type Run struct {
 	// resets; TrackedRun.StartedAt is the earlier claim. Zero for a run an older
 	// server recorded.
 	LaunchedAt time.Time `json:"launched_at,omitzero"`
+	// RateLimitResumedAt is when the latest rate-limit hold stopped waiting to
+	// send "continue"; zero while one still waits, or if none ran. Saved, so a
+	// restart does not reset the overdue clock.
+	RateLimitResumedAt time.Time `json:"rate_limit_resumed_at,omitzero"`
 	// CodexHome is the Codex home gx made for this run's agent; empty means the
 	// person's own.
 	CodexHome string `json:"codex_home,omitempty"`
@@ -189,7 +193,7 @@ type Registry struct {
 	released map[string]gateRelease
 	// stops are the runs gx is stopping on purpose, each with why and whether
 	// one path has already paused it. In memory only.
-	stops map[string]*stopMark
+	stops stopMarks
 }
 
 // Open returns the registry and the handles the previous server left behind.
@@ -461,12 +465,7 @@ func (r *Registry) GateReleased(address string) func() bool {
 func (r *Registry) MarkStop(address string, stop Stop) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.stops == nil {
-		r.stops = map[string]*stopMark{}
-	}
-	if _, ok := r.stops[address]; !ok {
-		r.stops[address] = &stopMark{stop: stop}
-	}
+	r.stops.add(address, stop)
 }
 
 // ClaimStop reports whether the run at address is being stopped, why, and
@@ -519,12 +518,14 @@ func (r *Registry) MarkWaiting(address string, at time.Time) {
 }
 
 // MarkAgentStart saves the launch time before the agent starts, so a run the
-// server dies launching is reclaimed with it.
+// server dies launching is reclaimed with it. A new agent holds no rate limit:
+// a hold that ends in an error never clears its own mark.
 func (r *Registry) MarkAgentStart(address string, at time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if t, ok := r.runs[address]; ok {
 		t.LaunchedAt = at
+		t.RateLimited, t.RateLimitReset = false, time.Time{}
 		r.runs[address] = t
 		r.save()
 	}
@@ -796,6 +797,3 @@ func (r *Registry) PutRunIn(address, root, cwd, runner string, launching bool) {
 	}
 	r.Put(t)
 }
-
-// IsGateReleased reports whether the run's background-task gate was released.
-func (r *Registry) IsGateReleased(address string) bool { return r.GateReleased(address)() }
