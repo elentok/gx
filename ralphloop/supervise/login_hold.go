@@ -9,6 +9,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/tickets/schema"
@@ -127,6 +128,51 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		return false, err
 	}
 	return runLoginHold(d, p, sessionID, waitStates, turn, nil)
+}
+
+// WaitClaudeLogin holds back the start of a queue agent while the Claude login
+// blocks, and returns once it works. hold names the agent in ToStart. A zero
+// Since is a fresh wait; else it is the wait a gx restart saved, which is
+// reported again, so the run keeps its slot state, and not logged twice.
+func WaitClaudeLogin(d deps.Deps, p LaunchParams, hold claudeauth.LoginHold) error {
+	if p.Agent != agent.AgentClaude || d.ClaudeLogin == nil {
+		return nil
+	}
+	report := func(hold *claudeauth.LoginHold) {
+		if p.OnLoginHold != nil {
+			p.OnLoginHold(hold)
+		}
+	}
+	if hold.Since.IsZero() {
+		if !d.ClaudeLogin.Snapshot().Blocking {
+			return nil
+		}
+		hold.Since = d.Now()
+		report(&hold)
+		reason := "the Claude login does not work: " + p.Label + " is not started"
+		p.EventSink().IterationPaused(p.Ticket, p.Label, runlog.PauseClaudeLogin, reason)
+		if err := p.LogAgentEvent(string(events.LoginHeld), "", reason); err != nil {
+			report(nil)
+			return err
+		}
+	} else {
+		report(&hold)
+	}
+	for {
+		// Taken before the read, so no change falls between the two.
+		changed := d.ClaudeLogin.Changed()
+		if !d.ClaudeLogin.Snapshot().Blocking {
+			break
+		}
+		select {
+		case <-changed:
+		case <-d.ClaudeLogin.Done():
+			return ErrServerStopping
+		}
+	}
+	report(nil)
+	p.EventSink().IterationResumed(p.Ticket, p.Label, runlog.PauseClaudeLogin)
+	return p.LogLifecycleEvent(string(events.Resumed), "")
 }
 
 // SavedHold is the Login hold a gx restart left on a reattached run.

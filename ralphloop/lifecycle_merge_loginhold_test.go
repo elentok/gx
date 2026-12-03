@@ -13,7 +13,7 @@ import (
 	"github.com/elentok/gx/tickets"
 )
 
-// loggedOutLogin is a Claude login that is logged out until release.
+// loggedOutLogin blocks until release; with reported set, only after a report.
 type loggedOutLogin struct {
 	released, stopped chan struct{}
 	reported          chan struct{}
@@ -33,7 +33,7 @@ func (l loggedOutLogin) Snapshot() claudeauth.Snapshot {
 	case <-l.released:
 		return claudeauth.Snapshot{Releases: 1}
 	default:
-		return claudeauth.Snapshot{State: claudeauth.StateLoggedOut, Blocking: true}
+		return claudeauth.Snapshot{State: claudeauth.StateLoggedOut, Blocking: l.reported == nil || len(l.reported) > 0}
 	}
 }
 

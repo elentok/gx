@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/harness"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/supervise"
@@ -55,6 +56,11 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	if err != nil {
 		return merge.MergeResult{}, "", err
 	}
+	// A saved wait to start the resolver has no agent to reattach, and its pick
+	// is not debris: it goes on as the restart found it.
+	if claimed && inProgress && p.resumeHold != nil && p.resumeHold.Hold != nil && p.resumeHold.Hold.ToStart == claudeauth.ToStartConflict {
+		return resolveConflictedPick(d, p, lp, sessionID, pane, &child)
+	}
 	if claimed {
 		label := worktree.ConflictLabel(child.Identifier)
 		live, found, err := d.Runner.Find(label)
@@ -103,6 +109,13 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	if res.Outcome != merge.Conflicted {
 		return res, "", nil
 	}
+	return resolveConflictedPick(d, p, lp, sessionID, pane, nil)
+}
+
+// resolveConflictedPick has a resolver finish the conflicted pick in the feature
+// worktree and stamps it. waiting is the child whose resolver a gx restart found
+// not yet started, nil for a pick this call made.
+func resolveConflictedPick(d deps.Deps, p iterationParams, lp merge.MergeParams, sessionID, pane string, waiting *tickets.Ticket) (res merge.MergeResult, resolutionSessionID string, resultErr error) {
 	// A conflicted pick leaves HEAD where it was before the pick.
 	pickStart, err := d.RevParse(p.FeatureWorktree, "HEAD")
 	if err != nil {
@@ -131,19 +144,21 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 			resultErr = fmt.Errorf("%w (also failed aborting owned cherry-pick: %v)", resultErr, abortErr)
 		}
 	}()
-	p.logTicketEventSHA(string(events.ConflictHit), pane, sessionID, p.FeatureWorktree, "", pickStart)
+	if waiting == nil {
+		p.logTicketEventSHA(string(events.ConflictHit), pane, sessionID, p.FeatureWorktree, "", pickStart)
+	}
 	p.Sink.ConflictResolutionStarted(p.Ticket.Identifier)
 
 	// resolveCherryPickConflict itself corroborates against the sequencer
 	// before returning success (see its doc comment), so a nil error here
 	// already means the cherry-pick sequence is genuinely clear.
-	resolutionSessionID, err = resolveCherryPickConflict(d, p)
+	resolutionSessionID, err = resolveCherryPickConflict(d, p, waiting)
 	if err != nil {
 		return merge.MergeResult{}, "", err
 	}
 
 	lp.PickStart = pickStart
-	res, err = merge.StampMerged(ld, lp)
+	res, err = merge.StampMerged(merge.MergeDepsOf(d), lp)
 	return res, resolutionSessionID, err
 }
 
@@ -559,10 +574,17 @@ func resumeConflictResolver(d deps.Deps, p iterationParams, session *agentrunner
 // conflicted at that point means the "done" signal was premature; the child
 // ticket is marked paused (repair) instead of done, and this returns
 // errConflictResolutionUnresolved so the failure isn't also blamed on the
-// parent iteration ticket.
-func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string, resultErr error) {
-	childPath, childID, err := forkConflictResolutionTicket(p)
-	if err != nil {
+// parent iteration ticket. The agent starts only once the Claude login works.
+// A non-nil waiting is the child already forked by a wait a gx restart cut off:
+// it is reused, and the saved Login hold goes on.
+func resolveCherryPickConflict(d deps.Deps, p iterationParams, waiting *tickets.Ticket) (sessionID string, resultErr error) {
+	var childPath, childID string
+	var err error
+	hold := claudeauth.LoginHold{ToStart: claudeauth.ToStartConflict}
+	if waiting != nil {
+		childPath, childID = waiting.Path, waiting.Identifier
+		hold, p.resumeHold.Hold = *p.resumeHold.Hold, nil
+	} else if childPath, childID, err = forkConflictResolutionTicket(p); err != nil {
 		return "", fmt.Errorf("forking conflict-resolution ticket: %w", err)
 	}
 
@@ -578,6 +600,10 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams) (sessionID string
 	if err := installDepsIn(d, installFor, p.FeatureWorktree, false); err != nil {
 		reason := fmt.Sprintf("installing dependencies before conflict-resolution agent %s: %v", label, err)
 		return "", pauseConflictResolutionChildRepair(p, childPath, childID, label, reason)
+	}
+
+	if err := supervise.WaitClaudeLogin(d, p.launchAndPromptParams(label, "", "", p.FeatureWorktree), hold); err != nil {
+		return "", fmt.Errorf("waiting for the Claude login to start conflict-resolution agent %s: %w", label, err)
 	}
 
 	launchedAt := supervise.ClockOf(d)
