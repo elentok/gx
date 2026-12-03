@@ -154,6 +154,45 @@ func TestDirDialogCard(t *testing.T) {
 	}
 }
 
+func TestAddDirShownPath(t *testing.T) {
+	t.Parallel()
+	real, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	spaced := filepath.Join(real, "My Docs")
+	session := filepath.Join(real, "repo")
+	for _, dir := range []string{spaced, session} {
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(real, "link")
+	if err := os.Symlink(spaced, link); err != nil {
+		t.Fatal(err)
+	}
+	shown := filepath.Join(real, "MyDocs") // the screen wrapped at the space
+	for _, c := range []struct {
+		name       string
+		candidates []string
+		parsed     string
+		want       string
+	}{
+		{"one match with a space", []string{spaced, session}, shown, spaced},
+		{"a relative candidate", []string{"../My Docs/"}, shown, spaced},
+		{"the resolved form of a symlink", []string{link}, shown, spaced},
+		{"the symlink as configured", []string{link + "/"}, link, link},
+		{"one path from two candidates", []string{spaced, link}, shown, spaced},
+		{"no match", []string{session}, shown, shown},
+		{"two different matches", []string{spaced, filepath.Join(real, "MyD ocs")}, shown, shown},
+		{"no candidates", nil, shown, shown},
+	} {
+		if got := addDirShownPath(c.candidates, session, c.parsed); got != c.want {
+			t.Errorf("%s: addDirShownPath = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 func TestOwnDir(t *testing.T) {
 	t.Parallel()
 	real, err := filepath.EvalSymlinks(t.TempDir())

@@ -42,6 +42,8 @@ type Meta struct {
 	RestoreCrashed bool
 	// RunStartedAt is when the current run began, as on wire.SessionInfo.
 	RunStartedAt time.Time
+	// AddDirs is the --add-dir values the running Claude got.
+	AddDirs []string
 }
 
 // Source is what the chat needs from the sessions that own the metas.

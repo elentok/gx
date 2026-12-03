@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -126,8 +127,11 @@ func startupDialogCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []w
 	if !ok {
 		return nil
 	}
-	if d.Kind == claudeui.StartupTrust {
+	switch d.Kind {
+	case claudeui.StartupTrust:
 		d.Dir = ownDir(m.Dir, d.Dir)
+	case claudeui.StartupAddDir:
+		d.Dir = addDirShownPath(m.AddDirs, m.Dir, d.Dir)
 	}
 	return DirDialogCard(d, personTurns(snap.Msgs))
 }
@@ -138,6 +142,32 @@ func startupDialogCards(log *slog.Logger, dir string, m Meta, snap Snapshot) []w
 func ownDir(own, parsed string) string {
 	if real, err := filepath.EvalSymlinks(own); err == nil && claudeui.SameDir(parsed, real) {
 		return real
+	}
+	return parsed
+}
+
+// addDirShownPath is the --add-dir folder the "Adding a new directory" dialog
+// is about, with the spaces a wrapped screen lost. Which form of a candidate
+// claude draws is not known, so the configured and the resolved one both count.
+// Unless exactly one path matches, it is the parsed folder.
+func addDirShownPath(candidates []string, sessionDir, parsed string) string {
+	var matches []string
+	for _, path := range candidates {
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(sessionDir, path)
+		}
+		forms := []string{filepath.Clean(path)}
+		if real, err := filepath.EvalSymlinks(path); err == nil {
+			forms = append(forms, real)
+		}
+		for _, form := range forms {
+			if claudeui.SameDir(parsed, form) && !slices.Contains(matches, form) {
+				matches = append(matches, form)
+			}
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0]
 	}
 	return parsed
 }

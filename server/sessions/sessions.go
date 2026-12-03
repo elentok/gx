@@ -359,7 +359,8 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 	}
 	meta.Cols, meta.Rows = cols, rows
 	prefill := !resume && override == nil && mg.canPrefill(meta)
-	meta.FirstPrefilled = prefill
+	claudeArgs := mg.settings.Load().AgentsClaudeArgs // read once: record and launch agree
+	meta.FirstPrefilled, meta.AddDirs = prefill, harness.AddDirValues(agentrunner.Kind(meta.Harness), claudeArgs)
 	if err := WriteMeta(dir, *meta); err != nil {
 		return err
 	}
@@ -381,7 +382,7 @@ func (mg *Manager) startSessionHolderAs(dir string, meta *Meta, override *launch
 	}
 	opts := harness.LaunchOptions{
 		SessionID: meta.ConversationID,
-		Args:      launchArgs(&launchMeta, mg.settings.Load().AgentsClaudeArgs, codexRoots(mg, meta), harness.GXFilesPromptFile()),
+		Args:      launchArgs(&launchMeta, claudeArgs, codexRoots(mg, meta), harness.GXFilesPromptFile()),
 		Env:       env,
 		Cwd:       meta.Dir,
 		// Only loop agents get the `gx tickets ask` text.

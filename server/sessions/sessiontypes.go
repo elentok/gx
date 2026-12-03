@@ -79,7 +79,8 @@ type Meta struct {
 	VimRelaunchRun int `json:"vim_relaunch_run,omitempty"`
 	// RemoteControl is the name a Claude fix-agent session was started with
 	// --remote-control under; empty means the flag was never applied.
-	RemoteControl string `json:"remote_control,omitempty"`
+	RemoteControl string   `json:"remote_control,omitempty"`
+	AddDirs       []string `json:"add_dirs,omitempty"` // --add-dir values of the latest launch
 	// Tier, Model and Effort are what the session launched under, saved so a
 	// resume keeps them whatever the settings say by then. A session from before
 	// tiers has none, and its resume passes no model or effort flag.
@@ -223,7 +224,7 @@ func (m Meta) ChatMeta() chat.Meta {
 		ID: m.ID, Harness: m.Harness, Project: m.Project, Dir: m.Dir, Ticket: m.Ticket, FixOf: m.FixOf, RunTicket: m.RunTicket,
 		Flow: m.FlowRef(), ConversationID: m.ConversationID, Model: m.Model, Effort: m.Effort,
 		Status: m.Status, Exit: m.Exit, RestoreCrashed: m.RestoreCrashed,
-		RunStartedAt: cmp.Or(m.RestoredAt, m.CreatedAt),
+		RunStartedAt: cmp.Or(m.RestoredAt, m.CreatedAt), AddDirs: m.AddDirs,
 	}
 }
 

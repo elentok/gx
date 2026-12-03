@@ -133,6 +133,46 @@ func TestLaunchArgs_SwitchedCopyLeavesTheRecordAlone(t *testing.T) {
 	}
 }
 
+// The record holds what the running process got, so each launch and resume
+// replaces it, and the chat reads it from there.
+func TestStartSessionHolderAs_RecordsTheAddDirsOfEachLaunch(t *testing.T) {
+	t.Parallel()
+	set := &settings.Holder{}
+	mg := &Manager{
+		settings: set,
+		projects: projects.NewRegistry(func() projects.Env { return projects.Env{} }, nil, nil, set, nil, nil),
+		cfg:      SessionsConfig{Holder: []string{"/usr/bin/true"}},
+	}
+	dir := t.TempDir()
+	meta := &Meta{ID: "s", Harness: string(harness.Claude), ConversationID: "c", Dir: dir}
+	for _, tc := range []struct {
+		name       string
+		claudeArgs []string
+		resume     bool
+		want       []string
+	}{
+		{"launch", []string{"--add-dir", "/x/My Docs"}, false, []string{"/x/My Docs"}},
+		{"resume with new args", []string{"--add-dir=/x/other"}, true, []string{"/x/other"}},
+		{"resume with the flag gone", nil, true, nil},
+	} {
+		set.Store(&settings.Settings{AgentsClaudeArgs: tc.claudeArgs})
+		if err := mg.startSessionHolderAs(dir, meta, nil, 80, 24, tc.resume); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, "meta.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var saved Meta
+		if err := json.Unmarshal(raw, &saved); err != nil {
+			t.Fatal(err)
+		}
+		if got := saved.ChatMeta().AddDirs; !slices.Equal(got, tc.want) {
+			t.Errorf("%s: chat add dirs = %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestLaunchArgs(t *testing.T) {
 	t.Parallel()
 	claudeArgs := []string{"--verbose"}
