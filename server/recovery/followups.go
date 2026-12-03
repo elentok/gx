@@ -3,6 +3,7 @@ package recovery
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -240,15 +241,42 @@ func noteUnbuilt(projectDir, key string, note func(evidence string) string) (pat
 		if !hasDedupeLine(m.FollowUp.Body, key) {
 			continue
 		}
-		wrote := false
-		err = schema.UpdateTicketWithBody(m.Ticket.FilePath(), func(_ *schema.Ticket, b *string) {
-			*b, wrote = readyepic.UpdateEvidence(*b, m.Origin.String(), note)
-		})
+		wrote, err := noteEvidencePart(m.Ticket.FilePath(), m.Origin.String(), note)
 		if err != nil || wrote {
 			return m.Ticket.FilePath(), err == nil, err
 		}
 	}
 	return "", false, nil
+}
+
+// noteEvidencePart notes in origin's part of the ticket at path. It reports
+// false when the ticket or that part is gone. A Ready epic is locked, as
+// readyepic.Remove deletes and rolls back its tickets under that lock only. No
+// other epic is: one sorting before follow-ups, which the caller holds, would
+// invert the lock order. An epic with no ticket.md takes no note: it may be a
+// Ready epic part way through its deletion, which could not be told apart.
+func noteEvidencePart(path, origin string, note func(evidence string) string) (wrote bool, err error) {
+	defer func() {
+		if errors.Is(err, fs.ErrNotExist) {
+			wrote, err = false, nil
+		}
+	}()
+	epicPath := filepath.Dir(filepath.Dir(path))
+	epic := tickets.LoadEpicTicketMD(epicPath)
+	if !epic.HasTicketMD {
+		return false, nil
+	}
+	if epic.ReadyFollowUps {
+		unlock, err := ticketmove.LockEpic(epicPath)
+		if err != nil {
+			return false, err
+		}
+		defer unlock()
+	}
+	err = schema.UpdateTicketWithBody(path, func(_ *schema.Ticket, b *string) {
+		*b, wrote = readyepic.UpdateEvidence(*b, origin, note)
+	})
+	return wrote, err
 }
 
 // EnsureDraftEpic creates a missing epic with status draft, so nothing in it is

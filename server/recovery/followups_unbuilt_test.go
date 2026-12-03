@@ -1,14 +1,18 @@
 package recovery
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/sessions/chat"
 	"github.com/elentok/gx/tickets/readyepic"
 	"github.com/elentok/gx/tickets/schema"
+	"github.com/elentok/gx/tickets/ticketmove"
 )
 
 // promotedFollowUp archives a promoted follow-up carrying key, first filed at
@@ -162,6 +166,126 @@ func TestWriteFollowUpIn_OpenDraftBeatsTheUnbuiltTicket(t *testing.T) {
 
 	if path != draft || strings.Contains(ticketBody(t, ready), "Seen again") {
 		t.Errorf("noted in %s, want the draft %s and nothing in the unbuilt ticket", path, draft)
+	}
+}
+
+// markReady turns the epic holding the ticket at path into a Ready epic.
+func markReady(t *testing.T, path string) (epicPath string) {
+	t.Helper()
+	epicPath = filepath.Dir(filepath.Dir(path))
+	if err := os.WriteFile(filepath.Join(epicPath, "ticket.md"), []byte("---\nstatus: open\nready_follow_ups: true\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return epicPath
+}
+
+// writeInBackground starts a repeat and gives it time to finish: one that has to
+// wait for a lock is still running on return, and sends on the channel later.
+func writeInBackground(t *testing.T, rec *Recovery) <-chan error {
+	t.Helper()
+	epicPath, err := rec.FollowUpsEpicPath("proj")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, ended := make(chan error, 1), make(chan struct{})
+	go func() {
+		_, err := WriteFollowUpIn(epicPath, "the web UI", repeatSpec)
+		done <- err
+		close(ended)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(200 * time.Millisecond):
+	}
+	return done
+}
+
+func TestWriteFollowUpIn_RepeatSurvivesARolledBackRemove(t *testing.T) {
+	t.Parallel()
+	rec, store := repeatFixture(t)
+	promotedFollowUp(t, store, "05", "guard/a")
+	promotedFollowUp(t, store, "06", "guard/b")
+	ready := readyTicket(t, store, "05", "06")
+	markReady(t, ready)
+	forced := errors.New("forced")
+	var done <-chan error
+
+	err := readyepic.Remove(readyepic.RemoveRequest{
+		Project: "proj", ProjectDir: filepath.Join(store, "proj"), Origins: []string{"proj:follow-ups/06"}, NoGit: true,
+		Finish: func() error {
+			done = writeInBackground(t, rec)
+			return forced
+		},
+	})
+
+	if !errors.Is(err, forced) {
+		t.Fatalf("Remove = %v, want the forced error", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if got := part(t, ready, "05"); !strings.Contains(got, "Seen again in the web UI") {
+		t.Errorf("the rollback lost the note:\n%s", ticketBody(t, ready))
+	}
+}
+
+// The test takes the Ready epic's lock and deletes as readyepic.Remove does:
+// Remove itself has already deleted by the time its Finish could start a note.
+func TestWriteFollowUpIn_TicketGoneAfterTheWaitFilesANewDraft(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"ticket", "epic"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			rec, store := repeatFixture(t)
+			promotedFollowUp(t, store, "05", "guard/a")
+			ready := readyTicket(t, store, "05")
+			epicPath := markReady(t, ready)
+			gone := ready
+			if name == "epic" {
+				gone = epicPath
+			}
+			unlock, err := ticketmove.LockEpic(epicPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			done := writeInBackground(t, rec)
+			err = os.RemoveAll(gone)
+			unlock()
+
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(gone); !errors.Is(err, fs.ErrNotExist) {
+				t.Errorf("deleted %s came back: %v", name, err)
+			}
+			if n := len(followUpTickets(t, store)); n != 1 {
+				t.Errorf("%d follow-ups, want a new draft", n)
+			}
+		})
+	}
+}
+
+// An epic that is being deleted can lose its ticket.md before its tickets.
+func TestWriteFollowUpIn_EpicWithoutTicketMDTakesNoRepeat(t *testing.T) {
+	t.Parallel()
+	rec, store := repeatFixture(t)
+	promotedFollowUp(t, store, "05", "guard/a")
+	ready := readyTicket(t, store, "05")
+	if err := os.Remove(filepath.Join(filepath.Dir(filepath.Dir(ready)), "ticket.md")); err != nil {
+		t.Fatal(err)
+	}
+
+	path := mustWriteIn(t, rec, "the web UI", repeatSpec)
+
+	if path == ready || strings.Contains(ticketBody(t, ready), "Seen again") {
+		t.Error("repeat went into a ticket of an epic with no ticket.md")
+	}
+	if n := len(followUpTickets(t, store)); n != 1 {
+		t.Errorf("%d follow-ups, want a new draft", n)
 	}
 }
 
