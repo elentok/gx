@@ -15,8 +15,17 @@ const maxSeen = 500
 // and again, so the keys are saved. Nothing is fresh while the login is not
 // watched. It does not take probing, which a check holds while its programs run.
 func (l *Login) ReportAgentError(e claudeauth.AgentError) (fresh bool) {
+	fresh, _ = ReportAgentErrorDone(l, e)
+	return fresh
+}
+
+// ReportAgentErrorDone is Login.ReportAgentError with the end of what it
+// started. done is nil unless the error is fresh. It is closed when the check
+// and the test request that cover the error have ended: its own, or the running
+// one it joined. It is a function to keep Login under its method limit.
+func ReportAgentErrorDone(l *Login, e claudeauth.AgentError) (fresh bool, done <-chan struct{}) {
 	if !e.LoginError() {
-		return false
+		return false, nil
 	}
 	l.mu.Lock()
 	fresh = !l.stopped && l.status.State != StateNotApplicable && !slices.Contains(l.seen, e.Key)
@@ -26,11 +35,28 @@ func (l *Login) ReportAgentError(e claudeauth.AgentError) (fresh bool) {
 	}
 	l.mu.Unlock()
 	if !fresh {
-		return false
+		return false, nil
 	}
 	l.save()
-	l.Trigger("agent error")
-	return true
+	l.log.Debug("Claude login test", "reason", "agent error")
+	return true, ended(l.join(true))
+}
+
+// ended is closed once p and the test request it started or joined have ended;
+// at once when none may run.
+func ended(p *pass) <-chan struct{} {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if p == nil {
+			return
+		}
+		<-p.done
+		if p.run != nil {
+			<-p.run.done
+		}
+	}()
+	return done
 }
 
 // Recovered reports whether the login stopped blocking after the error with key
