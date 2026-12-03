@@ -21,7 +21,9 @@ const playwrightConfig = "e2e/playwright.config.ts"
 const playwrightUsage = `usage: gx brief -C webui playwright [file.e2e.ts[:line]] [flow numbers...] [playwright test flags]
   gx brief -C webui playwright disk.e2e.ts 76 77   run flows 76 and 77 of disk.e2e.ts
   gx brief -C webui playwright disk.e2e.ts:148     run the flow at that line
-  Bare numbers become one -g filter on "N. " titles; do not mix them with -g.
+  A number selects the tests whose own title, or a test.describe title around
+  them, starts with "N. "; a number that matches no test is refused.
+  Do not mix numbers with -g.
   Select a flow by title with -g; other bare text is refused.
   List flow titles: gx brief -C webui playwright --list disk.e2e.ts
   A run that names no test file is refused; --all runs the whole suite.`
@@ -32,6 +34,15 @@ var buildWeb = func(env []string, root string, stop <-chan struct{}) error {
 	cmd.Dir = root
 	cmd.Env = envOrEmpty(env)
 	return runQuiet(cmd, "make web-build", stop)
+}
+
+// listTests runs `playwright test --list`, whose JSON reporter writes to
+// report. It is a variable so tests do not run Playwright.
+var listTests = func(env []string, dir, bin string, argv []string, report string) error {
+	cmd := exec.Command(bin, argv...)
+	cmd.Dir = dir
+	cmd.Env = append(envOrEmpty(env), "PLAYWRIGHT_JSON_OUTPUT_NAME="+report)
+	return runQuiet(cmd, "playwright test --list", nil)
 }
 
 // buildMissingDist builds the web UI when dir has no dist/index.html. The gx
@@ -103,20 +114,26 @@ func (Playwright) Plan(env []string, dir string, args []string) (Invocation, err
 	if replaced {
 		note = "brief: --reporter replaced with line"
 	}
-	rest, err = flowNumbersToGrep(rest)
+	var config []string
+	if !hasConfigFlag(rest) {
+		if _, err := os.Stat(filepath.Join(dir, playwrightConfig)); err != nil {
+			return Invocation{}, fmt.Errorf("no %s under %s; run brief with -C webui", playwrightConfig, dir)
+		}
+		config = []string{"-c", playwrightConfig}
+	}
+	rest, err = flowNumbersToGrep(rest, func(others []string) ([]reportSpec, error) {
+		argv := append([]string{"test", "--list", "--reporter=json"}, config...)
+		// The caller's own --list is already there.
+		others = slices.DeleteFunc(slices.Clone(others), func(a string) bool { return a == "--list" })
+		return listFlows(env, dir, bin, append(argv, others...))
+	})
 	if err != nil {
 		return Invocation{}, err
 	}
 	// The json reporter writes to a file, so the line report on stdout is
 	// unchanged. Playwright creates the file; the run reads and removes it.
-	report := filepath.Join(os.TempDir(), fmt.Sprintf("gx-brief-playwright-%d-%d.json", os.Getpid(), time.Now().UnixNano()))
-	argv := []string{"test", "--reporter=line,json"}
-	if !hasConfigFlag(rest) {
-		if _, err := os.Stat(filepath.Join(dir, playwrightConfig)); err != nil {
-			return Invocation{}, fmt.Errorf("no %s under %s; run brief with -C webui", playwrightConfig, dir)
-		}
-		argv = append(argv, "-c", playwrightConfig)
-	}
+	report := reportPath("run")
+	argv := append([]string{"test", "--reporter=line,json"}, config...)
 	if err := buildMissingDist(env, dir, nil); err != nil {
 		return Invocation{}, err
 	}
@@ -200,6 +217,7 @@ func contextKey(file, name string) string { return filepath.Base(file) + "." + n
 
 type reportSpec struct {
 	file, name  string
+	titles      []string // the describe titles and the test's own, outermost first
 	key         string
 	line        int
 	ms          float64  // the longest single result
@@ -238,8 +256,9 @@ func readSpecs(path string) []reportSpec {
 	var walk func(s suite, titles []string)
 	walk = func(s suite, titles []string) {
 		for _, sp := range s.Specs {
-			name := strings.Join(append(slices.Clone(titles), sp.Title), " › ")
-			r := reportSpec{file: sp.File, line: sp.Line, name: name, key: Unit{Location: sp.File, Name: name}.String()}
+			parts := append(slices.Clone(titles), sp.Title)
+			name := strings.Join(parts, " › ")
+			r := reportSpec{file: sp.File, line: sp.Line, name: name, titles: parts, key: Unit{Location: sp.File, Name: name}.String()}
 			for _, t := range sp.Tests {
 				for _, res := range t.Results {
 					r.ms = max(r.ms, res.Duration)
@@ -352,34 +371,81 @@ func indentOf(l string) int { return len(l) - len(strings.TrimLeft(l, " ")) }
 // stopped: ...". Lowercase, as it is matched against lowered lines.
 var snapshotCause = regexp.MustCompile(`\b(alert|stopped|failed|error|cannot|unable)\b`)
 
-// flowNumbersToGrep replaces bare flow numbers (`disk.e2e.ts 69 70`) with one
-// -g pattern. Playwright matches -g against the project, file and title joined
-// by spaces, or by " › " in some versions, and never with ":line:col". A "^"
-// anchor on the bare title never matches, and a plain "› " misses the space
-// form, so the anchor is the file extension or "›" (see titleAnchor). A title
-// that merely contains "; 158. x" is not preceded by either.
+// splitFlowNumbers separates the bare flow numbers of args from the rest.
 // A number after a value flag is that flag's value (`--workers 2`) and stays;
 // a number after a boolean flag (`--headed 69`) is a flow. Mixing bare numbers
 // with a caller's -g/--grep is an error rather than a second -g.
-func flowNumbersToGrep(args []string) ([]string, error) {
-	var out, nums []string
+func splitFlowNumbers(args []string) (others, nums []string, err error) {
 	for i, a := range args {
 		if isDigits(a) && (i == 0 || !takesValue(args[i-1])) {
 			nums = append(nums, a)
 			continue
 		}
-		out = append(out, a)
+		others = append(others, a)
+	}
+	if len(nums) > 0 && slices.ContainsFunc(args, isGrepFlag) {
+		return nil, nil, fmt.Errorf("brief: bare flow numbers %s cannot be mixed with -g/--grep; use one or the other", strings.Join(nums, " "))
+	}
+	return others, nums, nil
+}
+
+// flowNumbersToGrep replaces bare flow numbers (`disk.e2e.ts 69 70`) with one
+// -g pattern of the full names of the tests they name. list returns the tests
+// the other args select. A number names a test when its title, or a describe
+// title around it, starts with "N. ". No -g regex can tell that from a space
+// inside a title, hence the listing.
+func flowNumbersToGrep(args []string, list func([]string) ([]reportSpec, error)) ([]string, error) {
+	others, nums, err := splitFlowNumbers(args)
+	if err != nil {
+		return nil, err
 	}
 	if len(nums) == 0 {
 		return args, nil
 	}
-	if slices.ContainsFunc(args, isGrepFlag) {
-		return nil, fmt.Errorf("brief: bare flow numbers %s cannot be mixed with -g/--grep; use one or the other", strings.Join(nums, " "))
+	specs, err := list(others)
+	if err != nil {
+		return nil, err
 	}
-	return append(out, "-g", titleAnchor+`(`+strings.Join(nums, "|")+`)\. `), nil
+	var names []string
+	matched := map[string]bool{}
+	for _, sp := range specs {
+		for _, n := range nums {
+			if !slices.ContainsFunc(sp.titles, func(t string) bool { return strings.HasPrefix(t, n+". ") }) {
+				continue
+			}
+			matched[n] = true
+			if !slices.Contains(names, sp.name) {
+				names = append(names, sp.name)
+			}
+		}
+	}
+	if unmatched := slices.DeleteFunc(nums, func(n string) bool { return matched[n] }); len(unmatched) > 0 {
+		return nil, fmt.Errorf("no test or describe title in the listed files match flow number %s", strings.Join(unmatched, " "))
+	}
+	return append(others, "-g", titlePattern(names...)), nil
 }
 
-// titleAnchor precedes a test title in the string -g is matched against.
+// listFlows returns the tests that argv, the `playwright test` args up to the
+// caller's, selects.
+func listFlows(env []string, dir, bin string, argv []string) ([]reportSpec, error) {
+	report := reportPath("list")
+	defer os.Remove(report)
+	if err := listTests(env, dir, bin, argv, report); err != nil {
+		return nil, err
+	}
+	return readSpecs(report), nil
+}
+
+// reportPath names a new temp file for the JSON reporter.
+func reportPath(kind string) string {
+	return filepath.Join(os.TempDir(), fmt.Sprintf("gx-brief-playwright-%s-%d-%d.json", kind, os.Getpid(), time.Now().UnixNano()))
+}
+
+// titleAnchor precedes a test title in the string -g is matched against: the
+// project, file and titles joined by spaces, or by " › " in some versions, and
+// never with ":line:col". A "^" anchor on the title never matches, and a plain
+// "› " misses the space form. A title that merely contains "; 158. x" is not
+// preceded by either.
 const titleAnchor = `(?:\.tsx?|›) `
 
 // playwrightBoolFlags are the `playwright test` flags that take no value, so a
@@ -617,10 +683,11 @@ func (Playwright) RerunArgs(args []string, failures []Unit) []string {
 		return nil
 	}
 	args, _ = stripFlag(args, true, "g", "grep")
+	// With every -g gone, there is no mix to refuse.
+	others, _, _ := splitFlowNumbers(args)
 	var kept []string
-	for i, a := range args {
-		flowNumber := isDigits(a) && (i == 0 || !takesValue(args[i-1]))
-		if a != "--all" && !flowNumber && !playwrightFileArg.MatchString(a) {
+	for _, a := range others {
+		if a != "--all" && !playwrightFileArg.MatchString(a) {
 			kept = append(kept, a)
 		}
 	}
@@ -628,8 +695,8 @@ func (Playwright) RerunArgs(args []string, failures []Unit) []string {
 }
 
 // titlePattern matches exactly the named tests, as the line reporter names
-// them. It ends at the title with `$` but has no `^`: see flowNumbersToGrep for
-// what -g is matched against. A describe title is followed by " › " in a name
+// them. It ends at the title with `$` but has no `^`: see titleAnchor for what
+// -g is matched against. A describe title is followed by " › " in a name
 // and by a space in some versions' match string.
 func titlePattern(names ...string) string {
 	quoted := make([]string, len(names))
@@ -674,7 +741,7 @@ func (Playwright) FailedNames(failures []Unit) []string { return nodeFailedNames
 // NarrowArgs runs one test. Bare flow numbers become a -g first, then every
 // -g is replaced.
 func (Playwright) NarrowArgs(args []string, test string) []string {
-	args, err := flowNumbersToGrep(args)
+	args, _, err := splitFlowNumbers(args)
 	if err != nil {
 		return nil
 	}

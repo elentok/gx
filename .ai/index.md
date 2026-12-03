@@ -170,12 +170,13 @@ A new config key must reach the settings page or be excluded with a reason:
   - `gx brief -C webui vitest src/epic`
   - `gx brief -C webui tsc`
   - e2e flows: `gx brief -C webui playwright disk.e2e.ts 76 77`. Bare flow numbers become one `-g`
-    pattern. Never write `-g "^76\."`: Playwright matches `-g` against `[project] › file › title`,
-    so a `^` anchor finds no tests. `file.e2e.ts:148` runs that location; a bare flow title is
-    refused, so use `-g`. A failed run prints the command that re-runs only the failed flows. It
-    adds the config and the line reporter. `--help` prints usage; `--list` shows flow titles.
-    `gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`, because pnpm can drop the filter
-    and run every flow.
+    pattern. A number also matches a `test.describe` title, so it finds flows inside one; an
+    unmatched number is refused. Never write `-g "^76\."`: Playwright matches `-g` against
+    `[project] › file › title`, so a `^` anchor finds no tests. `file.e2e.ts:148` runs that location;
+    a bare flow title is refused, so use `-g`. A failed run prints the command that re-runs only the
+    failed flows. It adds the config and the line reporter. `--help` prints usage; `--list` shows
+    flow titles. `gx agent guard-bash` refuses `pnpm e2e` and `pnpm run e2e`, because pnpm can drop
+    the filter and run every flow.
   - Web build: brief builds a missing `webui/dist`, and the e2e global setup rebuilds a stale one.
     Do not run `make web-build` before `gx brief playwright`. When you need a build for something
     else, use `gx brief web-build` instead of an ad hoc `pnpm build`.

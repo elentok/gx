@@ -2,6 +2,7 @@ package brief
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -273,8 +274,12 @@ func TestSnapshotExcerpt_IncludesCauseLinesBesideTheLocatorLines(t *testing.T) {
 
 func playwrightDir(t *testing.T, config bool) string {
 	t.Helper()
-	orig := buildWeb
-	t.Cleanup(func() { buildWeb = orig })
+	origBuild, origList := buildWeb, listTests
+	t.Cleanup(func() { buildWeb, listTests = origBuild, origList })
+	listTests = func([]string, string, string, []string, string) error {
+		t.Error("listed the tests without a bare flow number")
+		return errors.New("unexpected listing")
+	}
 	root := t.TempDir()
 	dir := filepath.Join(root, "webui")
 	for _, p := range []string{filepath.Join(root, ".git"), filepath.Join(dir, "node_modules", ".bin"), filepath.Join(dir, "e2e")} {
@@ -358,36 +363,117 @@ func TestPlaywrightPlan_NoTestFileIsRefusedUnlessAllOrList(t *testing.T) {
 	}
 }
 
-func TestPlaywrightPlan_BareFlowNumbersBecomeOneAnchoredGrep(t *testing.T) {
+// listReport is a --list JSON report: a file suite with flat tests, a plain
+// describe and a numbered describe with a nested one.
+const listReport = `{"suites":[{"title":"stats.e2e.ts",
+  "specs":[{"title":"184. Live ledger (and 182. burn)"},{"title":"157. x; 69. design y"}],
+  "suites":[
+    {"title":"phone","specs":[{"title":"57. Stats"}]},
+    {"title":"76. Disk","specs":[{"title":"wide"}],"suites":[{"title":"small","specs":[{"title":"narrow (x)"}]}]}]}]}`
+
+// listedFlows are the title parts of each test of listReport.
+var listedFlows = [][]string{
+	{"184. Live ledger (and 182. burn)"},
+	{"157. x; 69. design y"},
+	{"phone", "57. Stats"},
+	{"76. Disk", "wide"},
+	{"76. Disk", "small", "narrow (x)"},
+}
+
+func TestPlaywrightPlan_BareFlowNumbersSelectTheListedFlows(t *testing.T) {
 	dir := playwrightDir(t, true)
 	os.MkdirAll(filepath.Join(dir, "dist"), 0o755)
 	os.WriteFile(filepath.Join(dir, "dist", "index.html"), nil, 0o644)
+	var listArgv []string
+	listTests = func(_ []string, _, _ string, argv []string, report string) error {
+		listArgv = argv
+		return os.WriteFile(report, []byte(listReport), 0o644)
+	}
 
-	inv, err := Playwright{}.Plan(nil, dir, []string{"disk.e2e.ts", "69", "70", "--workers", "2"})
-	if err != nil {
+	tests := []struct {
+		name      string
+		nums      []string
+		want      []int // indexes into listedFlows
+		unmatched string
+	}{
+		{"inside a describe", []string{"57"}, []int{2}, ""},
+		{"a numbered describe", []string{"76"}, []int{3, 4}, ""},
+		{"several", []string{"184", "57"}, []int{0, 2}, ""},
+		{"unmatched among matched", []string{"57", "998", "999"}, nil, "998 999"},
+		{"only in the middle of a title", []string{"69"}, nil, "69"},
+		{"with --list", []string{"--list", "999"}, nil, "999"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"stats.e2e.ts", "--workers", "2"}, tc.nums...)
+			inv, err := Playwright{}.Plan(nil, dir, args)
+			if tc.unmatched != "" {
+				if err == nil || !strings.HasSuffix(err.Error(), "match flow number "+tc.unmatched) {
+					t.Fatalf("err = %v, want a refusal naming %s", err, tc.unmatched)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantList := []string{"test", "--list", "--reporter=json", "-c", playwrightConfig, "stats.e2e.ts", "--workers", "2"}
+			if !slices.Equal(listArgv, wantList) {
+				t.Errorf("listing argv = %q, want %q", listArgv, wantList)
+			}
+			head := []string{"test", "--reporter=line,json", "-c", playwrightConfig, "stats.e2e.ts", "--workers", "2", "-g"}
+			if len(inv.Argv) != len(head)+1 || !slices.Equal(inv.Argv[:len(head)], head) {
+				t.Fatalf("argv = %q, want %q and a pattern", inv.Argv, head)
+			}
+			re := regexp.MustCompile(inv.Argv[len(head)])
+			// Playwright matches -g against the project, file and titles joined
+			// by spaces (no ":line:col"), or by " › " in other versions.
+			for i, titles := range listedFlows {
+				for _, s := range []string{
+					"chromium stats.e2e.ts " + strings.Join(titles, " "),
+					"[chromium] › stats.e2e.ts:245:3 › " + strings.Join(titles, " › "),
+				} {
+					if got, want := re.MatchString(s), slices.Contains(tc.want, i); got != want {
+						t.Errorf("pattern %q on %q: match = %v, want %v", re, s, got, want)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPlaywrightPlan_AFailedListingIsNotAnUnmatchedNumber(t *testing.T) {
+	dir := playwrightDir(t, true)
+	listTests = func([]string, string, string, []string, string) error {
+		return errors.New("playwright test --list failed: SyntaxError")
+	}
+	_, err := Playwright{}.Plan(nil, dir, []string{"a.e2e.ts", "57"})
+	if err == nil || !strings.Contains(err.Error(), "SyntaxError") || strings.Contains(err.Error(), "match flow number") {
+		t.Errorf("err = %v, want the listing's own failure", err)
+	}
+}
+
+func TestReadSpecs_KeepsTheTitlePartsOfNestedSuites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "r.json")
+	if err := os.WriteFile(path, []byte(listReport), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"test", "--reporter=line,json", "-c", playwrightConfig, "disk.e2e.ts", "--workers", "2", "-g", `(?:\.tsx?|›) (69|70)\. `}
-	if !slices.Equal(inv.Argv, want) {
-		t.Errorf("argv = %v, want %v", inv.Argv, want)
+	var got [][]string
+	for _, sp := range readSpecs(path) {
+		got = append(got, sp.titles)
 	}
-	// Playwright matches -g against the project, file and title joined by
-	// spaces (no ":line:col"), or by " › " in other versions.
-	re := regexp.MustCompile(want[len(want)-1])
-	for _, s := range []string{"chromium disk.e2e.ts 69. Disk banner", "[chromium] › disk.e2e.ts:9:1 › 69. Disk banner"} {
-		if !re.MatchString(s) {
-			t.Errorf("pattern %q must match %q", re, s)
-		}
-	}
-	for _, s := range []string{"chromium disk.e2e.ts 169. Other", "chromium a.e2e.ts 157. x; 69. design y"} {
-		if re.MatchString(s) {
-			t.Errorf("pattern %q must not match %q", re, s)
-		}
+	if !slices.EqualFunc(got, listedFlows, slices.Equal) {
+		t.Errorf("titles = %q, want %q", got, listedFlows)
 	}
 }
 
 func TestFlowNumbersToGrep(t *testing.T) {
-	const grep = `(?:\.tsx?|›) (69)\. `
+	const grep = `(?:\.tsx?|›) 69\. A$`
+	list := func([]string) ([]reportSpec, error) {
+		return []reportSpec{
+			{name: "69. A", titles: []string{"69. A"}},
+			{name: "75. B", titles: []string{"75. B"}},
+		}, nil
+	}
 	tests := []struct {
 		name    string
 		args    []string
@@ -396,7 +482,7 @@ func TestFlowNumbersToGrep(t *testing.T) {
 	}{
 		{"number after a boolean flag is a flow", []string{"--headed", "69"}, []string{"--headed", "-g", grep}, false},
 		{"number after a value flag stays", []string{"--workers", "2"}, []string{"--workers", "2"}, false},
-		{"file path plus one number", []string{"agents-session.e2e.ts", "75"}, []string{"agents-session.e2e.ts", "-g", `(?:\.tsx?|›) (75)\. `}, false},
+		{"file path plus one number", []string{"agents-session.e2e.ts", "75"}, []string{"agents-session.e2e.ts", "-g", `(?:\.tsx?|›) 75\. B$`}, false},
 		{"no numbers leaves args alone", []string{"a.e2e.ts", "-g", "x"}, []string{"a.e2e.ts", "-g", "x"}, false},
 		{"numbers mixed with -g", []string{"69", "-g", "x"}, nil, true},
 		{"numbers mixed with --grep", []string{"--grep", "x", "69"}, nil, true},
@@ -404,7 +490,7 @@ func TestFlowNumbersToGrep(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := flowNumbersToGrep(tc.args)
+			got, err := flowNumbersToGrep(tc.args, list)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tc.wantErr)
 			}
