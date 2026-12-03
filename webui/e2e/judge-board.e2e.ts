@@ -1,4 +1,4 @@
-import { expect, landed, test } from "./fixture"
+import { expect, landed, section, test } from "./fixture"
 import type { Page } from "@playwright/test"
 import { detail, results } from "./judgeHelpers"
 
@@ -95,8 +95,18 @@ test("238. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
     /3 follow-ups waiting for web-perf/,
   ])
 
-  // The footer menu has a line per project, no Triage line and no amber dot.
+  // The footer button's badge is not the amber one that the Epics button wears.
   const footer = page.getByRole("button", { name: /^Follow-ups · \d+ open$/ })
+  const badge = footer.locator('[data-part="badge"]')
+  const amberBadge = page
+    .getByRole("button", { name: /^Epics · \d+ needs? you$/ })
+    .locator('[data-part="badge"]')
+  await expect(amberBadge).toBeVisible()
+  const amber = await amberBadge.evaluate((el) => getComputedStyle(el).backgroundColor)
+  await expect(badge).toBeVisible()
+  await expect(badge).not.toHaveCSS("background-color", amber)
+
+  // The footer menu has a line per project and no Triage line.
   await footer.click()
   await expect(page.getByRole("menuitem", { name: /^gx/ })).toBeVisible()
   await expect(page.getByRole("menu").getByText("Triage")).toHaveCount(0)
@@ -108,12 +118,28 @@ test("238. Judge board: sidebar, Epics and One-offs", async ({ page, start }) =>
   await expect(card.getByRole("button", { name: "Follow-ups" })).toBeVisible()
   await expect(page.getByText(/^judge-\d+$/)).toHaveCount(0)
 
+  // Finished holds the done research one-off, and none of the done judges.
+  const finished = await section(page, "Finished")
+  await expect(finished.getByText("Why does the TUI redraw while idle?")).toBeVisible()
+  await expect(finished.getByText(/^judge-\d+$/)).toHaveCount(0)
+
   // One-offs lists the judges.
   await goto(page, "#/one-offs", /\/one-offs/, "One-offs")
   await expect(page.getByText("judge-1056")).toBeVisible()
   await expect(page.getByText("judge-2001")).toBeVisible()
 
-  // State changes last: closing an asking follow-up removes its row and its "Needs you".
+  // State changes last. A Fix agent is a non-judge row that puts the "Other" section on the board,
+  // and it is the only row there: the held judge sessions stay in the main list as judge rows.
+  await fixture.cli("agents", "fix", "gx:one-offs/04")
+  const otherToggle = page.getByRole("button", { name: "Other", exact: true })
+  const other = sidebar.getByRole("listitem").filter({ has: otherToggle })
+  await expect(otherToggle).toBeVisible()
+  if ((await otherToggle.getAttribute("aria-expanded")) === "false") await otherToggle.click()
+  await expect(otherToggle).toHaveAttribute("aria-expanded", "true")
+  await expect(other.getByRole("link")).toHaveText([/fix-gx_cone-offs_s04/])
+  await expect(judgeRows).toHaveCount(6)
+
+  // Closing an asking follow-up removes its row and its "Needs you".
   await fixture.cli("tickets", "close", "gx:follow-ups/1052", "--reason", "fixed")
   await expect(row(/^Judge Stats page counts/)).toHaveCount(0)
   await goto(page, "#/epics", /\/epics/, "Epics")
