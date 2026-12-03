@@ -90,7 +90,7 @@ func HoldDiedTurn(d deps.Deps, p LaunchParams, sessionID string, waitStates []ag
 func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 	if p.Resume != nil {
 		status, err := d.Runner.Status(p.SessionOrDefault())
-		if errors.Is(err, agentrunner.ErrSessionDied) || (err == nil && status.State == agentrunner.StateDone) {
+		if p.Gone || errors.Is(err, agentrunner.ErrSessionDied) || (err == nil && status.State == agentrunner.StateDone) {
 			s, err := p.Resume(*sessionID)
 			if err != nil {
 				select {
@@ -100,7 +100,7 @@ func continueHeld(d deps.Deps, p *LaunchParams, sessionID *string) error {
 					return fmt.Errorf("resuming %s after a Claude login hold: %w", p.Label, err)
 				}
 			}
-			p.Session, p.Pane = s, s.ID
+			p.Session, p.Pane, p.Gone = s, s.ID, false
 			*sessionID = cmp.Or(s.SessionID, *sessionID)
 			return nil
 		}
@@ -123,11 +123,56 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		return false, nil
 	}
 	// A report sent before the error still counts: the finish checks run.
-	if path := cmp.Or(p.ReportPath, p.TicketPath); path != "" {
-		if reported, err := AgentReported(path); err != nil || reported {
-			return false, err
-		}
+	if reported, err := heldAgentReported(p); err != nil || reported {
+		return false, err
 	}
+	return runLoginHold(d, p, sessionID, waitStates, turn, nil)
+}
+
+// SavedHold is the Login hold a gx restart left on a reattached run.
+type SavedHold struct {
+	// Hold is nil once the wait has taken it, so it is entered only once.
+	Hold *claudeauth.LoginHold
+	// Gone is set when the agent did not outlive the restart.
+	Gone bool
+}
+
+// ResumeLoginHold goes on with a hold saved before a gx restart. Its error line
+// is old, so unlike HoldClaudeLogin it asks for no fresh report. held is false
+// when the agent has reported and the caller's finish checks run.
+func ResumeLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State, saved claudeauth.LoginHold, gone bool) (held bool, err error) {
+	if d.ClaudeLogin == nil {
+		return false, nil
+	}
+	reported, err := heldAgentReported(p)
+	if err != nil {
+		return false, err
+	}
+	if reported {
+		if p.OnLoginHold != nil {
+			p.OnLoginHold(nil)
+		}
+		return false, nil
+	}
+	p.Gone = gone
+	turn := loginTurn{
+		err:  claudeauth.AgentError{Name: saved.Error, Code: saved.Code, Status: saved.Status},
+		seen: claudeauth.Snapshot{Releases: saved.Releases, Successes: saved.Successes},
+	}
+	return runLoginHold(d, p, sessionID, waitStates, turn, &saved)
+}
+
+func heldAgentReported(p LaunchParams) (bool, error) {
+	path := cmp.Or(p.ReportPath, p.TicketPath)
+	if path == "" {
+		return false, nil
+	}
+	return AgentReported(path)
+}
+
+// runLoginHold is the hold itself, from turn's error or, when saved is set,
+// from where a restart left it.
+func runLoginHold(d deps.Deps, p LaunchParams, sessionID string, waitStates []agentrunner.State, turn loginTurn, saved *claudeauth.LoginHold) (held bool, err error) {
 	report := func(hold *claudeauth.LoginHold) {
 		if p.OnLoginHold != nil {
 			p.OnLoginHold(hold)
@@ -141,23 +186,41 @@ func HoldClaudeLogin(d deps.Deps, p LaunchParams, sessionID string, waitStates [
 		}
 	}()
 	retries := loginRetries{blocks: turn.seen.Blocks}
-	for fresh {
-		hold := &claudeauth.LoginHold{Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: d.Now()}
-		report(hold)
-		reason := fmt.Sprintf("Claude login error: %s, status %d", hold.Error, hold.Status)
-		p.EventSink().IterationPaused(p.Ticket, p.Label, runlog.PauseClaudeLogin, reason)
-		if err := p.LogAgentEvent(string(events.LoginHeld), sessionID, reason); err != nil {
-			return true, err
+	if saved != nil {
+		retries = loginRetries{tries: saved.Tries, blocks: saved.Blocks}
+	}
+	for fresh := true; fresh; {
+		var hold claudeauth.LoginHold
+		if saved != nil {
+			hold = *saved
+		} else {
+			hold = claudeauth.LoginHold{
+				Error: turn.err.Name, Code: turn.err.Code, Status: turn.err.Status, Since: d.Now(),
+				Tries: retries.tries, Blocks: retries.blocks, Releases: turn.seen.Releases, Successes: turn.seen.Successes,
+			}
+			report(&hold)
+			reason := fmt.Sprintf("Claude login error: %s, status %d", hold.Error, hold.Status)
+			p.EventSink().IterationPaused(p.Ticket, p.Label, runlog.PauseClaudeLogin, reason)
+			if err := p.LogAgentEvent(string(events.LoginHeld), sessionID, reason); err != nil {
+				return true, err
+			}
 		}
-		if err := waitLoginRetry(d, p, turn, &retries); err != nil {
-			return true, err
+		saved = nil
+		// A hold saved as Working had its "continue" sent: only a gone agent
+		// needs it again.
+		sent := hold.Working
+		if !sent {
+			if err := waitLoginRetry(d, p, turn, &retries); err != nil {
+				return true, err
+			}
+			// Before the prompt, so the run counts again as the agent starts.
+			hold.Working, hold.Tries, hold.Blocks = true, retries.tries, retries.blocks
+			report(&hold)
 		}
-		// Before the prompt, so the run counts again as the agent starts.
-		working := *hold
-		working.Working = true
-		report(&working)
-		if err := continueHeld(d, &p, &sessionID); err != nil {
-			return true, err
+		if !sent || p.Gone {
+			if err := continueHeld(d, &p, &sessionID); err != nil {
+				return true, err
+			}
 		}
 		status, err := waitHeldTurn(d, p, waitStates)
 		if err != nil {
@@ -218,7 +281,8 @@ func waitLoginRetry(d deps.Deps, p LaunchParams, turn loginTurn, r *loginRetries
 		case <-d.ClaudeLogin.Done():
 			return ErrServerStopping
 		case <-time.After(cmp.Or(d.GuardPoll, SmartZonePollMs*time.Millisecond)):
-			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil && (p.Resume == nil || !errors.Is(err, agentrunner.ErrSessionDied)) {
+			// A runner knows nothing of an agent a restart lost.
+			if _, err := d.Runner.Status(p.SessionOrDefault()); err != nil && (p.Resume == nil || (!p.Gone && !errors.Is(err, agentrunner.ErrSessionDied))) {
 				return fmt.Errorf("%s ended during a Claude login hold: %w", p.Label, err)
 			}
 		}

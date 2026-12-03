@@ -106,6 +106,9 @@ type OneIteration struct {
 	OnLoginHold func(hold *claudeauth.LoginHold)
 	// Resume: see supervise.LaunchParams.Resume.
 	Resume func(sessionID string) (agentrunner.Session, error)
+	// ResumeHold is the Login hold a gx restart left: the first wait goes
+	// straight into it.
+	ResumeHold *supervise.SavedHold
 	// ResumePrompt replaces the skill prompt of a launch that resumes; a cold
 	// start keeps the skill prompt.
 	ResumePrompt string
@@ -367,6 +370,14 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		}
 		lguard.Tick(d, p, sessionID)
 		return ccap.Tick(d, p, sessionID)
+	}
+	if h := o.ResumeHold; h != nil && h.Hold != nil {
+		saved := *h.Hold
+		h.Hold = nil
+		// A gone agent gave no Status above.
+		if _, err := supervise.ResumeLoginHold(d, p, cmp.Or(lastSessionID, s.SessionID), waitStates, saved, h.Gone); err != nil {
+			return err
+		}
 	}
 	elapsedMs := 0
 	nudged := false
