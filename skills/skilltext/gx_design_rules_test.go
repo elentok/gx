@@ -583,6 +583,17 @@ func TestPlainWordQuestionCards(t *testing.T) {
 		"returned questions are raw input", "[self-contained card rule](../gx-grilling/SKILL.md)", "before you print it")
 }
 
+func TestGxGrillingShowsExactCommand(t *testing.T) {
+	grilling := collapseSpace(readFile(t, "gx-grilling/SKILL.md"))
+	requirePhrases(t, "gx-grilling card rule",
+		sectionAfter(t, grilling, "Make every question **self-contained**", "## Sourced facts"),
+		"runs a program or sends a request", "the exact command (with its arguments) or the exact request",
+		"do not replace it", "in the question body, as inline code, or as a fenced block when it is long",
+		"An option label alone is not enough", "name the option it belongs to",
+		"A \"Decided unless you object\" line that runs a program or sends a request shows it too",
+		"[Sourced facts](#sourced-facts)", "Never print a guessed one", "with a named placeholder")
+}
+
 func TestPrototypeHandOverAsksPickAsGrillingRound(t *testing.T) {
 	for _, path := range []string{"gx-prototype/UI.md", "gx-prototype/LOGIC.md"} {
 		text := collapseSpace(readFile(t, path))

@@ -108,6 +108,12 @@ Make every question **self-contained**. The user reads only the question card, n
 - Say what each answer changes on screen. When an answer changes nothing on screen, say what it changes for the person.
 - This added context is a fact that changes the decision, so it stays even when the card grows.
 - A resource the card cannot say in words, such as the URL of a mock, goes in the block's `links:` list (label and URL), so the card shows it as a button. Do this for every question about a mock.
+- When an option runs a program or sends a request, show the exact command (with its arguments) or the exact request. Words that explain it stay, and do not replace it.
+  - Put it in the question body, as inline code, or as a fenced block when it is long. An option label alone is not enough.
+  - When options run different things, show each one and name the option it belongs to.
+  - A "Decided unless you object" line that runs a program or sends a request shows it too.
+  - When the Agent does not know the exact command or request, find it first, as [Sourced facts](#sourced-facts) says. Never print a guessed one.
+  - Replace a secret value (token, key, password) with a named placeholder.
 
 Ask one decision per card. A card never asks for two or more decisions. Each decision gets its own card, with its own recommendation and `gx-question` block. A decision that depends on one still open waits for a later round.
 
