@@ -329,19 +329,33 @@ test("disabling or unmounting releases the retry promise", async () => {
 
 function eventConn() {
   const listeners = new Set<() => void>()
+  const stateListeners = new Set<() => void>()
+  let connected = true
   const conn = {
-    getState: () => ({ connected: true }),
-    subscribe: () => () => {},
+    getState: () => ({ connected }),
+    subscribe: (l: () => void) => {
+      stateListeners.add(l)
+      return () => stateListeners.delete(l)
+    },
     onEvent: (l: () => void) => {
       listeners.add(l)
       return () => listeners.delete(l)
     },
   } as unknown as Connection
+  const setConnected = (next: boolean) => {
+    connected = next
+    for (const l of stateListeners) l()
+  }
   return {
     conn,
     emit: () =>
       act(() => {
         for (const l of listeners) l()
+      }),
+    reconnect: () =>
+      act(() => {
+        setConnected(false)
+        setConnected(true)
       }),
   }
 }
@@ -357,14 +371,14 @@ async function limited(
 ) {
   vi.useFakeTimers()
   const fetcher = vi.fn().mockResolvedValue("one")
-  const { conn, emit } = eventConn()
+  const { conn, emit, reconnect } = eventConn()
   const hook = renderHook(
     ({ id }) => useFetched("lim", fetcher, conn, { id, debounceMs: 10, ...options }),
     { initialProps: { id: "a" } },
   )
   await act(async () => {})
   expect(fetcher).toHaveBeenCalledTimes(1)
-  return { fetcher, emit, hook }
+  return { fetcher, emit, reconnect, hook }
 }
 
 afterEach(() => {
@@ -420,6 +434,21 @@ test("without the interval option an event refetches after the debounce, hidden 
   setVisibility("hidden")
   emit()
   await act(async () => vi.advanceTimersByTime(10))
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+test("without the interval option a reconnect refetches at once", async () => {
+  const { fetcher, reconnect } = await limited({})
+  reconnect()
+  expect(fetcher).toHaveBeenCalledTimes(2)
+})
+
+test("a reconnect waits for the interval", async () => {
+  const { fetcher, reconnect } = await limited()
+  reconnect()
+  await act(async () => vi.advanceTimersByTime(LIMIT - 1))
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  await act(async () => vi.advanceTimersByTime(1))
   expect(fetcher).toHaveBeenCalledTimes(2)
 })
 
