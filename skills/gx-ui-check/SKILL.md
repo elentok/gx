@@ -89,6 +89,8 @@ Follow [Stop the fixture](FIXTURE.md#stop-the-fixture), even when the flow faile
 
 Read this before you guess; each wrong guess costs a rebuild.
 
+- **Stats data.** Use the `stats-page` scenario to look at the Stats page: every Throughput and Cost
+  and effort card has data for projects `demo` and `docs-site`, and 4 days ago is a quiet day.
 - **Fake disk.** Every scenario reads free space from `<disk_dir>/free`, one fake disk named
   `fixture disk`. It starts at `100G`, so no scenario shows a disk strip or holds dispatch unless a
   flow lowers it. The server rereads it about every 250ms. Write a size string (`15G`) to change it.

@@ -32,7 +32,8 @@ seeds the limits state: `start("limits", { shape })` takes `fresh` (default), `s
 holds one fake agent running; append an assistant usage line to `fixture.agentTranscript` (create its directory first)
 and the ledger, polled every second, adds its cost. The `limit-burn` scenario seeds `claude-limits.json` and the limit
 history (`start("limit-burn", { shape })` takes `menu` (default), `few-days`, `stale` or `past-reset`) and holds one
-Codex ticket running. The usage scan saves no limit number from its rollout. `fixture.cliInput(input, ...args)`
+Codex ticket running. The usage scan saves no limit number from its rollout. `stats-page` has data on every Throughput
+and Cost and effort card of the Stats page. `fixture.cliInput(input, ...args)`
 and `fixture.cliEnvInput(extra, input, ...args)` are `cli`/`cliEnv` with `input` on stdin. The `judge` scenario's `run`
 shape (`start("judge", { shape: "run" })`) runs real judges, which the other shapes do not: the server starts without
 `GX_NO_JUDGING`, and the fake claude plays each judge from the text of its follow-up. Projects: `demo` and `side` have

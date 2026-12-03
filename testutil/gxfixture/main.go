@@ -12,7 +12,7 @@
 // --shape <fresh|stale|past-reset|one-window> picks the seeded limits state of the limits scenario (default fresh).
 // --shape <fresh|no-number|fail-claude|fail-both|no-codex|plus|hang|high> picks the seeded limits and the reading fakes' answers of the limits-timed scenario (default fresh).
 // --shape <normal|short|empty> picks the seeded budget ledger of the spend scenario (default normal).
-// --shape <menu|few-days|stale|past-reset|stats> picks the seeded limit history of the limit-burn scenario (default menu).
+// --shape <menu|few-days|stale|past-reset|stats|stats-page> picks the seeded limit history of the limit-burn scenario (default menu).
 // --shape <list|all-off|empty|page|paused|missing-project> picks the Schedules and Last runs of the schedules scenario (default list).
 // --shape <full|empty> picks the one-offs of the one-offs-page scenario (default full).
 // --shape <board|empty|queued|run> picks the Follow-ups page of the judge scenario: eight open follow-ups and five results, none, the Ready epic queued behind two running judges, or real text-driven judges over the demo, side and notes projects (default board).

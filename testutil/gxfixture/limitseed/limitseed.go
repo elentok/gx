@@ -114,14 +114,20 @@ var Shapes = map[string]func(now time.Time) Seed{
 			},
 			Ledger: statsLedger(now),
 		}
-		last := func(id string) wire.LimitSample { v := s.Samples[id]; return v[len(v)-1] }
-		window := func(id string) *wire.LimitWindow {
-			l := last(id)
-			return &wire.LimitWindow{UsedPercentage: l.UsedPercentage, ResetsAt: l.ResetsAt, ReceivedAt: l.ReceivedAt}
-		}
-		s.Report = wire.LimitsReport{FiveHour: window(wire.LimitIDClaude5h), SevenDay: window(wire.LimitIDClaudeWeekly)}
+		s.Report = claudeReport(s.Samples)
 		return s
 	},
+	// stats-page: the data of the stats-page scenario (see statsPageSeed).
+	"stats-page": statsPageSeed,
+}
+
+// claudeReport is the limits file that agrees with the newest Claude samples.
+func claudeReport(samples map[string][]wire.LimitSample) wire.LimitsReport {
+	window := func(id string) *wire.LimitWindow {
+		l := samples[id][len(samples[id])-1]
+		return &wire.LimitWindow{UsedPercentage: l.UsedPercentage, ResetsAt: l.ResetsAt, ReceivedAt: l.ReceivedAt}
+	}
+	return wire.LimitsReport{FiveHour: window(wire.LimitIDClaude5h), SevenDay: window(wire.LimitIDClaudeWeekly)}
 }
 
 // liveSeed is the menu seed plus finished tickets with launch stamps and no

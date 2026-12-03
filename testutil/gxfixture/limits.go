@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -63,7 +64,7 @@ func checkShape(sc scenario, shape string) (string, error) {
 	case sc.Spend:
 		def, names = "normal", slices.Sorted(maps.Keys(spendShapes))
 	case sc.LimitBurn:
-		def, names = "menu", slices.Sorted(maps.Keys(limitseed.Shapes))
+		def, names = cmp.Or(sc.LimitShape, "menu"), slices.Sorted(maps.Keys(limitseed.Shapes))
 	case sc.SchedulesShaped:
 		def, names = "list", spec.SchedulesShapes
 	case sc.OneOffsPageShaped:

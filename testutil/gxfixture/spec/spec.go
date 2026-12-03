@@ -298,6 +298,8 @@ type Scenario struct {
 	// LimitBurn seeds the Claude limits file and the limit history before the
 	// server starts, in the shape the --shape flag names (default menu).
 	LimitBurn bool
+	// LimitShape replaces menu as the default --shape of a LimitBurn scenario.
+	LimitShape string
 	// TokenPoll shortens the token ledger poll and prints the four live
 	// transcripts (the limit-burn live shape).
 	TokenPoll bool
