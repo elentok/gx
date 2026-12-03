@@ -54,6 +54,7 @@ import { DraftIcon } from "../shell/SidebarRows"
 import { SegmentedBar } from "../ui/progress-bar/SegmentedBar"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { Spinner } from "../ui/spinner/Spinner"
+import { PinButton } from "../ui/stat-card/PinButton"
 import { StatCard } from "../ui/stat-card/StatCard"
 import { DiskStrip } from "../ui/disk-strip/DiskStrip"
 import { Strip } from "../ui/strip/Strip"
@@ -1012,6 +1013,24 @@ export const galleryEntries: GalleryEntry[] = [
           />
         ),
       },
+      ...[false, true].map((pinned) => ({
+        label: pinned ? "pin on" : "pin off",
+        node: (
+          <StatCard
+            title="Tickets merged"
+            titleControl={
+              <PinButton
+                id="tickets-merged"
+                title="Tickets merged"
+                pinned={pinned}
+                onToggle={() => {}}
+              />
+            }
+            days={chartDays}
+            series={[{ key: "a", label: "Tickets", color: "blue", values: [3, 5, 2, 0, 4, 2, 6] }]}
+          />
+        ),
+      })),
       ...perChartColor((color) => (
         <StatCard
           title={color}

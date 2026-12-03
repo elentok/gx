@@ -20,6 +20,7 @@ import { galleryEntries } from "./registry"
 // TipPopup is the tooltip InfoTip and Start share, and TipContent is its bubble; both are shown
 // through InfoTip.
 // Choice and PreviewPane are Question's rows and preview layout, shown through Question.
+// PinButton is StatCard's title control, shown through StatCard.
 const primitiveFiles = Object.keys(import.meta.glob("../ui/*/[A-Z]*.tsx")).filter(
   (f) =>
     !f.endsWith(".test.tsx") &&
@@ -28,7 +29,8 @@ const primitiveFiles = Object.keys(import.meta.glob("../ui/*/[A-Z]*.tsx")).filte
     !f.endsWith("/TipPopup.tsx") &&
     !f.endsWith("/TipContent.tsx") &&
     !f.endsWith("/Choice.tsx") &&
-    !f.endsWith("/PreviewPane.tsx"),
+    !f.endsWith("/PreviewPane.tsx") &&
+    !f.endsWith("/PinButton.tsx"),
 )
 const primitiveNames = primitiveFiles.map((f) => f.split("/").pop()?.replace(".tsx", "") ?? f)
 

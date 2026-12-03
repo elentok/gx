@@ -4,6 +4,8 @@ import type { Tone } from "../tone"
 
 interface CardProps {
   title?: string
+  /** Drawn right of the title. */
+  titleControl?: ReactNode
   tone?: Tone
   // Runs a light round the border in the tone's color, for an epic with work in flight.
   live?: boolean
@@ -16,6 +18,7 @@ interface CardProps {
 
 export function Card({
   title,
+  titleControl,
   tone = "muted",
   live,
   children,
@@ -27,12 +30,20 @@ export function Card({
       ? undefined
       : ({ display: "flex", flexDirection: "column", minH: "0" } as const)
   const capped = column && { ...column, maxH: maxHeight }
+  const heading = title && (
+    <Text fontFamily="condensed" fontSize="lg" fontWeight="600" mb="2">
+      {title}
+    </Text>
+  )
   const body = (
     <>
-      {title && (
-        <Text fontFamily="condensed" fontSize="lg" fontWeight="600" mb="2">
-          {title}
-        </Text>
+      {titleControl ? (
+        <Box display="flex" justifyContent="space-between" alignItems="flex-start" gap="2">
+          {heading}
+          {titleControl}
+        </Box>
+      ) : (
+        heading
       )}
       {children}
     </>

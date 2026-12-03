@@ -133,7 +133,9 @@ function MentalHealth({ stats }: { stats: Stats }) {
 function Cost({ stats, project }: { stats: Stats; project: string }) {
   return (
     <Section id="stats-cost" title="Cost and effort" tone="waiting">
-      <LimitBurnCards {...axisOf(stats)} burns={stats.limit_burn} project={project} />
+      {LimitBurnCards({ ...axisOf(stats), burns: stats.limit_burn, project }).map((card) => (
+        <StatCard key={card.id} {...card} />
+      ))}
       <StatCard
         {...costCardProps(
           stats,

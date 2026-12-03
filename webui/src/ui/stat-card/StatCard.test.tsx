@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest"
+import { fireEvent } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { renderThemed } from "../render"
+import { PinButton } from "./PinButton"
 import { StatCard } from "./StatCard"
 
 const days = ["Mon", "Tue", "Wed", "Thu"]
@@ -143,6 +145,36 @@ describe("StatCard", () => {
     ])
     expect(container.querySelector("[data-today]")!.textContent).toBe("3")
     expect(container.querySelector("[data-week-band]")).not.toBeNull()
+  })
+
+  it("draws the title control after the title", () => {
+    const { getByText, getByRole } = renderThemed(
+      <StatCard
+        title="Merged"
+        days={days}
+        series={one([3, 5, 0, 0])}
+        titleControl={<button type="button">control</button>}
+      />,
+    )
+    const after = getByText("Merged").compareDocumentPosition(
+      getByRole("button", { name: "control" }),
+    )
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it.each([
+    [false, "Pin Merged"],
+    [true, "Unpin Merged"],
+  ])("names the pin button and shows pressed=%s", (pinned, name) => {
+    const onToggle = vi.fn()
+    const { queryByRole } = renderThemed(
+      <PinButton id="merged" title="Merged" pinned={pinned} onToggle={onToggle} />,
+    )
+    const button = queryByRole("button", { name, pressed: pinned })
+    expect(button).not.toBeNull()
+    expect(button!.getAttribute("data-pin-id")).toBe("merged")
+    fireEvent.click(button!)
+    expect(onToggle).toHaveBeenCalledOnce()
   })
 
   it.each(["bars", "line"] as const)("keeps coming days out of the numbers (%s)", (chart) => {
