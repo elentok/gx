@@ -12,6 +12,7 @@ import (
 
 	"github.com/elentok/gx/cmdrules"
 	"github.com/elentok/gx/conversations"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/elentok/gx/tickets/ticketspec"
 )
 
@@ -30,7 +31,7 @@ var cwdField = regexp.MustCompile(`"cwd":("(?:[^"\\]|\\.)*")`)
 // Measure finds the Claude and Codex transcripts of the Design map
 // project:mapName and measures them together. mapDir is the map's folder in the
 // ticket store, which holds its progress file, findings and claim check.
-func Measure(homes Homes, project, mapName, mapDir string) (Stats, error) {
+func Measure(homes Homes, project, mapName, mapDir string) (schema.DesignStats, error) {
 	return NewScanner(homes).Measure(project, mapName, mapDir)
 }
 
@@ -58,23 +59,23 @@ type session struct {
 func NewScanner(homes Homes) *Scanner { return &Scanner{homes: homes} }
 
 // Measure is the package's Measure over the scanner's one scan.
-func (s *Scanner) Measure(project, mapName, mapDir string) (Stats, error) {
+func (s *Scanner) Measure(project, mapName, mapDir string) (schema.DesignStats, error) {
 	s.scan.Do(func() { s.err = s.read() })
 	if s.err != nil {
-		return Stats{}, s.err
+		return schema.DesignStats{}, s.err
 	}
 	design := newDesignRef(s.records, project, mapName)
 	mains, err := s.findMains(design)
 	if err != nil {
-		return Stats{}, err
+		return schema.DesignStats{}, err
 	}
 	agents, err := readAgents(mains)
 	if err != nil {
-		return Stats{}, err
+		return schema.DesignStats{}, err
 	}
 	codex, err := codexAgents(s.homes.Codex, design)
 	if err != nil {
-		return Stats{}, err
+		return schema.DesignStats{}, err
 	}
 	agents = append(agents, codex...)
 	m := findMarks(agents, project, mapName)
@@ -82,7 +83,7 @@ func (s *Scanner) Measure(project, mapName, mapDir string) (Stats, error) {
 
 	progress, err := ticketspec.ReadProgress(filepath.Join(mapDir, ticketspec.DraftsDir, ticketspec.DraftManifestName))
 	if err != nil {
-		return Stats{}, err
+		return schema.DesignStats{}, err
 	}
 	out.Writers = writerStats(agents, m, progress)
 	writerFaults(&out.Faults, progress)

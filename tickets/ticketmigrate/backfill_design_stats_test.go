@@ -15,8 +15,8 @@ import (
 )
 
 // measured is a full measurement, values the step must strip included.
-func measured() ticketmigrate.DesignNumbers {
-	return ticketmigrate.DesignNumbers{
+func measured() schema.DesignStats {
+	return schema.DesignStats{
 		Timed: true,
 		Steps: schema.DesignStepStats{
 			Spec:       &schema.DesignStepStat{Seconds: new(60), Cost: 2, Tokens: 100},
@@ -39,7 +39,7 @@ func TestBackfillDesignStats_FillsOnlyMissingAndKeepsValues(t *testing.T) {
 	testutil.WriteFile(t, root, "early/ticket.md", "---\nkind: map\nstatus: open\ndesign_step: spec\n---\n")
 
 	var names []string
-	measure := func(name, dir string) (ticketmigrate.DesignNumbers, error) {
+	measure := func(name, dir string) (schema.DesignStats, error) {
 		names = append(names, name)
 		return measured(), nil
 	}
@@ -77,8 +77,8 @@ func TestBackfillDesignStats_FillsOnlyMissingAndKeepsValues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	gone := func(name, dir string) (ticketmigrate.DesignNumbers, error) { return ticketmigrate.DesignNumbers{}, nil }
-	for _, rerun := range []func(string, string) (ticketmigrate.DesignNumbers, error){measure, gone} {
+	gone := func(name, dir string) (schema.DesignStats, error) { return schema.DesignStats{}, nil }
+	for _, rerun := range []func(string, string) (schema.DesignStats, error){measure, gone} {
 		changes, err = ticketmigrate.BackfillDesignStats(root, rerun, noTotals)
 		if err != nil || len(changes) != 0 {
 			t.Fatalf("rerun changes = %+v, err = %v, want none", changes, err)
@@ -99,7 +99,7 @@ func TestBackfillDesignStats_NoTimedBounds(t *testing.T) {
 	root := t.TempDir()
 	testutil.WriteFile(t, root, "untimed/ticket.md", "---\nkind: map\nstatus: open\ndesign_step: branch\n---\n")
 
-	untimed := func(name, dir string) (ticketmigrate.DesignNumbers, error) {
+	untimed := func(name, dir string) (schema.DesignStats, error) {
 		n := measured()
 		n.Timed = false
 		return n, nil
@@ -117,8 +117,8 @@ func TestBackfillDesignStats_NoTimedBounds(t *testing.T) {
 	}
 
 	failed := errors.New("boom")
-	_, err := ticketmigrate.BackfillDesignStats(root, func(string, string) (ticketmigrate.DesignNumbers, error) {
-		return ticketmigrate.DesignNumbers{}, failed
+	_, err := ticketmigrate.BackfillDesignStats(root, func(string, string) (schema.DesignStats, error) {
+		return schema.DesignStats{}, failed
 	}, noTotals)
 	if !errors.Is(err, failed) {
 		t.Errorf("err = %v, want the measuring error", err)
@@ -156,7 +156,7 @@ func TestBackfillDesignStats_BuildCostPerTicket(t *testing.T) {
 		}
 		return 1, cost, nil
 	}
-	nothing := func(string, string) (ticketmigrate.DesignNumbers, error) { return ticketmigrate.DesignNumbers{}, nil }
+	nothing := func(string, string) (schema.DesignStats, error) { return schema.DesignStats{}, nil }
 	cost := func(dir string) *float64 {
 		return tickets.LoadEpicTicketMD(filepath.Join(root, dir)).DesignBuildCost
 	}

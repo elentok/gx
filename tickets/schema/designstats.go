@@ -1,5 +1,16 @@
 package schema
 
+// DesignStats is what a measurement of a Design's transcripts and map found.
+type DesignStats struct {
+	// Timed says whether the transcripts show where the Design's spec and ticket
+	// writing started and, by a publish or branch mark, that it ended after the
+	// spec.
+	Timed   bool
+	Steps   DesignStepStats
+	Writers DesignWriterStats
+	Faults  DesignFaults
+}
+
 // DesignStepStats is the time, cost and tokens of each step of a Design, as the
 // map's design_step_stats holds them. A step that cannot be measured is nil.
 type DesignStepStats struct {
@@ -14,7 +25,9 @@ type DesignStepStat struct {
 	// Seconds is the step's active time, nil when the step has no bounds.
 	Seconds *int    `yaml:"seconds,omitempty" json:"seconds,omitempty"`
 	Cost    float64 `yaml:"cost" json:"cost"`
-	Tokens  int     `yaml:"tokens" json:"tokens"`
+	// Tokens counts input, output, cache read and cache write. A Codex input
+	// already includes both cache counts.
+	Tokens int `yaml:"tokens" json:"tokens"`
 }
 
 // Over is s laid over saved: what s measured replaces the saved value, and what

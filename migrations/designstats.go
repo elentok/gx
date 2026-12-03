@@ -23,22 +23,8 @@ func backfillDesignStats(e Env) ([]tickets.MigrationChange, error) {
 	// Codex stays unset: past Designs are filled from Claude transcripts only.
 	scanner := e.Pass.designScanner(designstats.Homes{Claude: home, Conversations: records})
 	project := tickets.ProjectName(e.LookupRoot)
-	measure := func(mapName, mapDir string) (ticketmigrate.DesignNumbers, error) {
-		s, err := scanner.Measure(project, mapName, mapDir)
-		if err != nil {
-			return ticketmigrate.DesignNumbers{}, err
-		}
-		return ticketmigrate.DesignNumbers{
-			Timed: s.Timed,
-			Steps: schema.DesignStepStats{
-				Spec:          (*schema.DesignStepStat)(s.Spec),
-				ClaimCheck:    (*schema.DesignStepStat)(s.ClaimCheck),
-				Review:        (*schema.DesignStepStat)(s.Review),
-				TicketWriting: (*schema.DesignStepStat)(s.Writing),
-			},
-			Writers: s.Writers,
-			Faults:  s.Faults,
-		}, nil
+	measure := func(mapName, mapDir string) (schema.DesignStats, error) {
+		return scanner.Measure(project, mapName, mapDir)
 	}
 	find := e.Pass.transcripts(home).Find
 	totals := func(ids []string) (int64, float64, error) { return metrics.SessionIDsTotals(find, ids) }

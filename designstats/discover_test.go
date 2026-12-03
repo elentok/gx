@@ -6,6 +6,7 @@ import (
 
 	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/designstats"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 const otherCwd = "/code/demo/main"
@@ -34,7 +35,7 @@ func newHomes(t *testing.T) designstats.Homes {
 	return designstats.Homes{Claude: t.TempDir(), Conversations: t.TempDir()}
 }
 
-func measureDesign(t *testing.T, homes designstats.Homes) designstats.Stats {
+func measureDesign(t *testing.T, homes designstats.Homes) schema.DesignStats {
 	t.Helper()
 	got, err := designstats.Measure(homes, "demo", "shiny", t.TempDir())
 	if err != nil {
@@ -142,10 +143,10 @@ func TestMeasure_FindsTheDesignsSessions(t *testing.T) {
 			got := measureDesign(t, homes)
 
 			if !tt.taken {
-				assertAbsent(t, "spec", got.Spec)
+				assertAbsent(t, "spec", got.Steps.Spec)
 				return
 			}
-			assertStep(t, "spec", got.Spec, 0, 1)
+			assertStep(t, "spec", got.Steps.Spec, 0, 1)
 		})
 	}
 }
@@ -161,5 +162,5 @@ func TestMeasure_ReadsASessionFoundTwiceOnce(t *testing.T) {
 	got := measureDesign(t, homes)
 
 	// The response is the review step's: its mark is at the same time.
-	assertStep(t, "review", got.Review, 0, 1)
+	assertStep(t, "review", got.Steps.Review, 0, 1)
 }

@@ -99,12 +99,7 @@ func (s *StatsStamper) write(project, epic string) error {
 	if err != nil {
 		return err
 	}
-	stats := schema.DesignStepStats{
-		Spec:          (*schema.DesignStepStat)(measured.Spec),
-		ClaimCheck:    (*schema.DesignStepStat)(measured.ClaimCheck),
-		Review:        (*schema.DesignStepStat)(measured.Review),
-		TicketWriting: (*schema.DesignStepStat)(measured.Writing),
-	}
+	stats := measured.Steps
 	if saved.DesignStepStats != nil {
 		stats = stats.Over(*saved.DesignStepStats)
 	}

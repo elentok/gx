@@ -11,23 +11,13 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// DesignNumbers is what a measurement of a Design's transcripts and map found.
-type DesignNumbers struct {
-	// Timed is false when the transcripts do not bound the Design's steps, so
-	// their time and cost cannot be trusted.
-	Timed   bool
-	Steps   schema.DesignStepStats
-	Writers schema.DesignWriterStats
-	Faults  schema.DesignFaults
-}
-
 // BackfillDesignStats fills the stats of the past Designs under root: the maps
 // past Branch that have no gx version. A saved value is never replaced, as the
 // transcripts it came from may be gone by now. totals is as in
 // BackfillTicketTotals.
 func BackfillDesignStats(
 	root string,
-	measure func(mapName, mapDir string) (DesignNumbers, error),
+	measure func(mapName, mapDir string) (schema.DesignStats, error),
 	totals func(ids []string) (int64, float64, error),
 ) ([]tickets.MigrationChange, error) {
 	// A map's -impl epic can be in another of the live, archived and aged-out
@@ -120,7 +110,7 @@ func buildCost(impl tickets.Epic, totals func(ids []string) (int64, float64, err
 }
 
 // fillDesignStats adds to the map m what numbers measured and m lacks.
-func fillDesignStats(m tickets.Epic, numbers DesignNumbers) (bool, error) {
+func fillDesignStats(m tickets.Epic, numbers schema.DesignStats) (bool, error) {
 	// A past Design has no claim check and no progress file to count these from.
 	numbers.Steps.ClaimCheck = nil
 	numbers.Faults.WrongClaims, numbers.Faults.RefusedHandIns, numbers.Faults.RestartedWriters = nil, nil, nil

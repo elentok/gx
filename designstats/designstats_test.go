@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/elentok/gx/designstats"
+	"github.com/elentok/gx/tickets/schema"
 )
 
 // Each seeded response has the same usage, so a step's cost and tokens are a
@@ -96,7 +96,7 @@ func writeSubagent(t *testing.T, main, name, description string, lines ...line) 
 	writeFile(t, base+".meta.json", marshal(t, line{"description": description}))
 }
 
-func assertStep(t *testing.T, name string, got *designstats.Step, seconds, responses int) {
+func assertStep(t *testing.T, name string, got *schema.DesignStepStat, seconds, responses int) {
 	t.Helper()
 	if got == nil || got.Seconds == nil {
 		t.Errorf("%s = %+v, want measured seconds", name, got)
@@ -113,7 +113,7 @@ func assertStep(t *testing.T, name string, got *designstats.Step, seconds, respo
 	}
 }
 
-func assertAbsent(t *testing.T, name string, got *designstats.Step) {
+func assertAbsent(t *testing.T, name string, got *schema.DesignStepStat) {
 	t.Helper()
 	if got != nil {
 		t.Errorf("%s = %+v, want absent", name, *got)
@@ -152,10 +152,10 @@ func TestMeasure_StepsOfADesign(t *testing.T) {
 	got := measureDesign(t, homes)
 
 	// The claim check's time is inside the spec window and taken out of it.
-	assertStep(t, "spec", got.Spec, 420, 4)
-	assertStep(t, "claim check", got.ClaimCheck, 60, 1)
-	assertStep(t, "review", got.Review, 110, 2)
-	assertStep(t, "writing", got.Writing, 105, 2)
+	assertStep(t, "spec", got.Steps.Spec, 420, 4)
+	assertStep(t, "claim check", got.Steps.ClaimCheck, 60, 1)
+	assertStep(t, "review", got.Steps.Review, 110, 2)
+	assertStep(t, "writing", got.Steps.TicketWriting, 105, 2)
 }
 
 func TestMeasure_MissingStepsAreAbsent(t *testing.T) {
@@ -169,10 +169,10 @@ func TestMeasure_MissingStepsAreAbsent(t *testing.T) {
 
 	got := measureDesign(t, homes)
 
-	assertStep(t, "spec", got.Spec, 30, 1)
-	assertAbsent(t, "claim check", got.ClaimCheck)
-	assertAbsent(t, "review", got.Review)
-	assertAbsent(t, "writing", got.Writing)
+	assertStep(t, "spec", got.Steps.Spec, 30, 1)
+	assertAbsent(t, "claim check", got.Steps.ClaimCheck)
+	assertAbsent(t, "review", got.Steps.Review)
+	assertAbsent(t, "writing", got.Steps.TicketWriting)
 }
 
 func TestMeasure_SubagentsAndMarks(t *testing.T) {
@@ -204,9 +204,9 @@ func TestMeasure_SubagentsAndMarks(t *testing.T) {
 
 	got := measureDesign(t, homes)
 
-	assertStep(t, "spec", got.Spec, 30, 1)
-	assertStep(t, "review", got.Review, 50, 2)
+	assertStep(t, "spec", got.Steps.Spec, 30, 1)
+	assertStep(t, "review", got.Steps.Review, 50, 2)
 	// 400..401 and the main gaps after it, to the publish that succeeded.
-	assertStep(t, "writing", got.Writing, 302, 5)
-	assertAbsent(t, "claim check", got.ClaimCheck)
+	assertStep(t, "writing", got.Steps.TicketWriting, 302, 5)
+	assertAbsent(t, "claim check", got.Steps.ClaimCheck)
 }

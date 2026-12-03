@@ -12,6 +12,7 @@ import (
 	"github.com/elentok/gx/designstats"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/metrics"
+	"github.com/elentok/gx/tickets/schema"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -93,7 +94,7 @@ func newCodexHomes(t *testing.T) designstats.Homes {
 	return homes
 }
 
-func assertCodexStep(t *testing.T, name string, got *designstats.Step, seconds, requests int) {
+func assertCodexStep(t *testing.T, name string, got *schema.DesignStepStat, seconds, requests int) {
 	t.Helper()
 	if got == nil || got.Seconds == nil {
 		t.Errorf("%s = %+v, want measured seconds", name, got)
@@ -158,10 +159,10 @@ func TestMeasure_CodexDesignCountsItsSubagents(t *testing.T) {
 	got := measureDesign(t, homes)
 
 	// From the spec agent's start: 15..110 and 1005..1010, less the claim check.
-	assertCodexStep(t, "spec", got.Spec, 70, 4)
-	assertCodexStep(t, "claim check", got.ClaimCheck, 30, 1)
-	assertAbsent(t, "review", got.Review)
-	assertAbsent(t, "writing", got.Writing)
+	assertCodexStep(t, "spec", got.Steps.Spec, 70, 4)
+	assertCodexStep(t, "claim check", got.Steps.ClaimCheck, 30, 1)
+	assertAbsent(t, "review", got.Steps.Review)
+	assertAbsent(t, "writing", got.Steps.TicketWriting)
 
 	// The general session total stays the parent's alone.
 	tokens, cost, err := metrics.SessionsTotals(metrics.SessionHomes{Codex: homes.Codex},
@@ -206,7 +207,7 @@ func TestMeasure_CodexStepsByCommandAndAgentName(t *testing.T) {
 
 	got := measureDesign(t, homes)
 
-	assertCodexStep(t, "spec", got.Spec, 90, 0)
-	assertCodexStep(t, "review", got.Review, 100, 2)
-	assertCodexStep(t, "writing", got.Writing, 200, 3)
+	assertCodexStep(t, "spec", got.Steps.Spec, 90, 0)
+	assertCodexStep(t, "review", got.Steps.Review, 100, 2)
+	assertCodexStep(t, "writing", got.Steps.TicketWriting, 200, 3)
 }

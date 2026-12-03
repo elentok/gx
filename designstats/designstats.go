@@ -10,28 +10,6 @@ import (
 	"github.com/elentok/gx/tickets/schema"
 )
 
-// Step is one step's measurements.
-type Step struct {
-	// Seconds is the step's active time, nil when the step has no bounds.
-	Seconds *int
-	Cost    float64
-	// Tokens counts input, output, cache read and cache write. A Codex input
-	// already includes both cache counts.
-	Tokens int
-}
-
-// Stats holds each step's measurements, nil for a step that cannot be measured,
-// and the Design's writers and faults.
-type Stats struct {
-	Spec, ClaimCheck, Review, Writing *Step
-	Writers                           schema.DesignWriterStats
-	Faults                            schema.DesignFaults
-	// Timed says whether the transcripts show where the Design's spec and ticket
-	// writing started and, by a publish or branch mark, that it ended after the
-	// spec.
-	Timed bool
-}
-
 type stepName int
 
 const (
@@ -49,11 +27,11 @@ type window struct {
 	span
 }
 
-func measureAgents(agents []agent, m marks) Stats {
+func measureAgents(agents []agent, m marks) schema.DesignStats {
 	windows := m.windows()
 
-	var steps [writingStep + 1]Step
-	var claim Step
+	var steps [writingStep + 1]schema.DesignStepStat
+	var claim schema.DesignStepStat
 	var has [writingStep + 1]bool
 	var hasClaim bool
 	var busy, claimBusy []span
@@ -65,7 +43,7 @@ func measureAgents(agents []agent, m marks) Stats {
 			claimBusy = append(claimBusy, a.busy()...)
 			for _, r := range a.responses {
 				if firstSight(seen, r.id) {
-					claim.add(r)
+					addResponse(&claim, r)
 				}
 			}
 			continue
@@ -88,7 +66,7 @@ func measureAgents(agents []agent, m marks) Stats {
 				continue
 			}
 			has[at] = true
-			steps[at].add(r)
+			addResponse(&steps[at], r)
 		}
 	}
 
@@ -108,8 +86,10 @@ func measureAgents(agents []agent, m marks) Stats {
 		steps[w.step].Seconds, has[w.step] = &seconds, true
 	}
 
-	out := Stats{Timed: m.timed}
-	for name, dst := range map[stepName]**Step{specStep: &out.Spec, reviewStep: &out.Review, writingStep: &out.Writing} {
+	out := schema.DesignStats{Timed: m.timed}
+	for name, dst := range map[stepName]**schema.DesignStepStat{
+		specStep: &out.Steps.Spec, reviewStep: &out.Steps.Review, writingStep: &out.Steps.TicketWriting,
+	} {
 		if has[name] {
 			*dst = &steps[name]
 		}
@@ -117,7 +97,7 @@ func measureAgents(agents []agent, m marks) Stats {
 	if hasClaim {
 		seconds := int(math.Round(claimSeconds))
 		claim.Seconds = &seconds
-		out.ClaimCheck = &claim
+		out.Steps.ClaimCheck = &claim
 	}
 	return out
 }
@@ -186,7 +166,7 @@ func stepAt(windows []window, t time.Time) stepName {
 	return noStep
 }
 
-func (s *Step) add(r response) {
+func addResponse(s *schema.DesignStepStat, r response) {
 	s.Cost += r.cost
 	s.Tokens += r.tokens
 }
