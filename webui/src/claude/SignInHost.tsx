@@ -4,7 +4,9 @@ import { LuX } from "react-icons/lu"
 import { useConnectionContext } from "../connection"
 import {
   ClaudeSignInStateBadCode,
+  ClaudeSignInStateCancelled,
   ClaudeSignInStateChecking,
+  ClaudeSignInStateExpired,
   ClaudeSignInStateFailed,
   ClaudeSignInStateLink,
   ClaudeSignInStateStarting,
@@ -22,48 +24,73 @@ import { SignInSteps } from "./SignInSteps"
 
 const TITLE = "Log in to Claude"
 
+// A dialog that shows one of these keeps it, whatever later reads return.
+const ENDED = new Set<string>([
+  ClaudeSignInStateSuccess,
+  ClaudeSignInStateFailed,
+  ClaudeSignInStateExpired,
+])
+
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /** Draws the sign-in dialog while `openClaudeSignIn` has it open. Mounted once, in AppShell. */
 export function SignInHost({ api = signInApi }: { api?: SignInApi }) {
-  return useClaudeSignInOpen() ? <SignInDialog api={api} /> : null
+  return useClaudeSignInOpen() ? <SignInDialog api={api} onClose={closeClaudeSignIn} /> : null
 }
 
 // Closing unmounts this and so forgets the sign-in: it lives in memory only, as its link must not be stored.
-function SignInDialog({ api }: { api: SignInApi }) {
+export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => void }) {
   const [signIn, setSignIn] = useState<ClaudeSignIn>()
   const [problem, setProblem] = useState<string>()
   const [code, setCode] = useState("")
-  const watched = useRef<string>(undefined)
+  const watched = useRef<ClaudeSignIn>(undefined)
+  const sent = useRef(0)
+  const answered = useRef(0)
 
-  const request = useCallback(
-    (call: () => Promise<ClaudeSignInResult>, onAnswer: (res: ClaudeSignInResult) => void) => {
-      call().then(
-        (res) => {
-          setProblem(undefined)
-          onAnswer(res)
-        },
-        (e: unknown) => setProblem(errorText(e)),
-      )
+  // Undefined for a failed request, and for one that a later request has answered before.
+  const ask = useCallback(async (call: () => Promise<ClaudeSignInResult>) => {
+    const seq = ++sent.current
+    try {
+      const res = await call()
+      if (seq < answered.current) return
+      answered.current = seq
+      setProblem(undefined)
+      return res
+    } catch (e) {
+      if (seq > answered.current) setProblem(errorText(e))
+    }
+  }, [])
+  const watch = useCallback(
+    (next: ClaudeSignIn | undefined) => {
+      const current = watched.current
+      if (current && ENDED.has(current.state)) return
+      // No sign-in closes only a dialog that was watching one.
+      if (next ? next.state === ClaudeSignInStateCancelled : current) return onClose()
+      if (!next) return
+      if (current && current.id !== next.id) setCode("")
+      watched.current = next
+      setSignIn(next)
     },
-    [],
+    [onClose],
   )
-  const start = useCallback(() => {
+  const start = useCallback(async () => {
     setProblem(undefined)
-    request(api.start, (res) => {
-      watched.current = res.sign_in?.id
-      setSignIn(res.sign_in)
-    })
-  }, [api, request])
-  useEffect(start, [start])
-  const read = useCallback(() => {
+    const res = await ask(api.start)
+    if (!res) return
+    watched.current = undefined
+    watch(res.sign_in)
+  }, [api, ask, watch])
+  useEffect(() => {
+    start()
+  }, [start])
+  const read = useCallback(async () => {
     if (!watched.current) return
-    request(api.read, (res) => {
-      if (res.sign_in?.id === watched.current) setSignIn(res.sign_in)
-    })
-  }, [api, request])
+    const res = await ask(api.read)
+    if (res) watch(res.sign_in)
+  }, [api, ask, watch])
   useRefetchOnEvents(useConnectionContext(), read)
-  const cancel = () => request(api.cancel, closeClaudeSignIn)
+  // Any answer closes, "no-sign-in" included.
+  const cancel = () => api.cancel().then(onClose, (e: unknown) => setProblem(errorText(e)))
   const startAgain = () => {
     watched.current = undefined
     setSignIn(undefined)
@@ -76,8 +103,13 @@ function SignInDialog({ api }: { api: SignInApi }) {
   const badCode = state === ClaudeSignInStateBadCode
   const success = state === ClaudeSignInStateSuccess
   const failed = state === ClaudeSignInStateFailed
+  const expired = state === ClaudeSignInStateExpired
+  const unsuccessful = failed || expired
   const starting = !problem && (!signIn || state === ClaudeSignInStateStarting)
   const link = state === ClaudeSignInStateLink || checking || badCode ? signIn?.link : undefined
+
+  // A result outlives any later request, so its error is not shown.
+  const requestFailed = !!problem && !link && !success && !unsuccessful
 
   // A ref, as a second press can land before the button is drawn disabled.
   const inFlight = useRef(false)
@@ -87,29 +119,25 @@ function SignInDialog({ api }: { api: SignInApi }) {
     if (!trimmed || checking || inFlight.current) return
     inFlight.current = true
     setSending(true)
-    try {
-      const res = await api.code(trimmed)
-      // A refusal shows no text of its own: the sign-in as it is now says what happened.
-      const now = res.refused ? await api.read() : res
-      setProblem(undefined)
-      const id = watched.current
-      if (now.sign_in && now.sign_in.id === id) setSignIn(now.sign_in)
-      else if (res.refused && id) {
-        setSignIn({ id, state: ClaudeSignInStateFailed, reason: res.reason })
-      }
-    } catch (e) {
-      setProblem(errorText(e))
-    } finally {
-      inFlight.current = false
-      setSending(false)
-    }
+    const res = await ask(() => api.code(trimmed))
+    // A refusal shows no text of its own: the sign-in as it is now says what happened.
+    const now = res?.refused ? await ask(api.read) : res
+    if (now) watch(now.sign_in)
+    inFlight.current = false
+    setSending(false)
   }
 
-  const title = success ? "Logged in to Claude" : failed ? "Login failed" : TITLE
+  const title = success
+    ? "Logged in to Claude"
+    : failed
+      ? "Login failed"
+      : expired
+        ? "Sign-in expired"
+        : TITLE
   return (
     <BottomSheet
       label={title}
-      onClose={closeClaudeSignIn}
+      onClose={onClose}
       gap="3"
       desktop={{ w: "460px" }}
       data-mock-part="dialog"
@@ -118,13 +146,7 @@ function SignInDialog({ api }: { api: SignInApi }) {
         <Text flex="1" fontFamily="condensed" fontSize="lg" fontWeight="600">
           {title}
         </Text>
-        <Button
-          size="sm"
-          emphasis="ghost"
-          tone="muted"
-          aria-label="Close"
-          onClick={closeClaudeSignIn}
-        >
+        <Button size="sm" emphasis="ghost" tone="muted" aria-label="Close" onClick={onClose}>
           <LuX aria-hidden />
         </Button>
       </Box>
@@ -172,20 +194,25 @@ function SignInDialog({ api }: { api: SignInApi }) {
           {signIn?.reason}
         </Text>
       )}
-      {problem && !link && (
+      {expired && (
+        <Text fontSize="sm" color="text.muted">
+          A sign-in stays open for 15 minutes. Your login did not change.
+        </Text>
+      )}
+      {requestFailed && (
         <Text role="alert" color="tone.paused.fg" overflowWrap="anywhere">
           {problem}
         </Text>
       )}
       <Box display="flex" justifyContent="flex-end" gap="2" mt="2" data-mock-part="actions">
         {success ? (
-          <Button onClick={closeClaudeSignIn}>Done</Button>
+          <Button onClick={onClose}>Done</Button>
         ) : (
           <>
-            <Button emphasis="ghost" tone="muted" onClick={failed ? closeClaudeSignIn : cancel}>
-              {failed ? "Close" : "Cancel sign-in"}
+            <Button emphasis="ghost" tone="muted" onClick={unsuccessful ? onClose : cancel}>
+              {unsuccessful ? "Close" : "Cancel sign-in"}
             </Button>
-            {(failed || (problem && !link)) && <Button onClick={startAgain}>Start again</Button>}
+            {(unsuccessful || requestFailed) && <Button onClick={startAgain}>Start again</Button>}
             {link && (
               <Button disabled={!trimmed || checking || sending} onClick={submit}>
                 {checking ? "Logging in…" : "Log in"}

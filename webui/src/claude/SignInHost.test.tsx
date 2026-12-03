@@ -1,11 +1,13 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { ClaudeSignInResult, ClaudeSignInState } from "../generated/claudelogin"
 import { REFETCH_DEBOUNCE_MS } from "../refetch"
 import { renderThemed } from "../ui/render"
 import { DeviceContext, type Device } from "../useWide"
-import { SignInHost } from "./SignInHost"
+import type { SignInApi } from "./api"
+import { SignInDialog, SignInHost } from "./SignInHost"
 import { closeClaudeSignIn, openClaudeSignIn } from "./signInOpen"
 
 afterEach(() => {
@@ -29,21 +31,26 @@ function setup(device: Device = "desktop") {
       Promise.resolve(result("a", "checking")),
     ),
   }
+  const { emit, setConnected } = render(<SignInHost api={api} />, device)
+  return { api, emit, setConnected }
+}
+
+function render(ui: ReactNode, device: Device = "desktop") {
   const events = new Set<() => void>()
-  const state = { connected: true } as ConnectionState
+  const watchers = new Set<() => void>()
+  let state = { connected: true } as ConnectionState
+  const listen = (set: Set<() => void>) => (fn: () => void) => {
+    set.add(fn)
+    return () => set.delete(fn)
+  }
   const conn = {
     getState: () => state,
-    subscribe: () => () => {},
-    onEvent: (fn: () => void) => {
-      events.add(fn)
-      return () => events.delete(fn)
-    },
+    subscribe: listen(watchers),
+    onEvent: listen(events),
   } as unknown as Connection
   renderThemed(
     <DeviceContext.Provider value={device}>
-      <ConnectionContext.Provider value={conn}>
-        <SignInHost api={api} />
-      </ConnectionContext.Provider>
+      <ConnectionContext.Provider value={conn}>{ui}</ConnectionContext.Provider>
     </DeviceContext.Provider>,
   )
   const emit = () =>
@@ -53,7 +60,14 @@ function setup(device: Device = "desktop") {
       })
       await vi.advanceTimersByTimeAsync(REFETCH_DEBOUNCE_MS)
     })
-  return { api, emit }
+  const setConnected = (connected: boolean) =>
+    act(async () => {
+      state = { ...state, connected }
+      watchers.forEach((fn) => {
+        fn()
+      })
+    })
+  return { emit, setConnected }
 }
 
 const open = () => act(async () => openClaudeSignIn())
@@ -101,14 +115,10 @@ describe("hiding keeps the sign-in", () => {
   }
 })
 
-test("a server event re-reads, and only the watched sign-in's state counts", async () => {
+test("a server event re-reads and shows the sign-in's new state", async () => {
   vi.useFakeTimers()
   const { api, emit } = setup()
   await open()
-  api.read.mockResolvedValue(result("other", "link"))
-  await emit()
-  expect(api.read).toHaveBeenCalledTimes(1)
-  expect(spinner()).toBeTruthy()
   api.read.mockResolvedValue(result("a", "link"))
   await emit()
   expect(spinner()).toBeNull()
@@ -379,15 +389,13 @@ describe("a refused code re-reads the sign-in", () => {
     })
   }
 
-  test("with no sign-in for the watched id, it failed with the reason", async () => {
+  test("with no sign-in left, the dialog closes", async () => {
     const { api } = await openAtLink()
     api.code.mockResolvedValue({ refused: true, reason: "no-sign-in" })
     api.read.mockResolvedValue({})
     type("abc")
     await press("Log in")
-    expect(screen.getByRole("dialog", { name: "Login failed" })).toBeTruthy()
-    expect(screen.getByRole("alert").textContent).toBe("no-sign-in")
-    expect(button("Start again")).toBeTruthy()
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 })
 
@@ -400,6 +408,183 @@ test("a failed code request shows its text and keeps the code", async () => {
   expect(codeBox().value).toBe("abc")
   expect(disabled("Log in")).toBe(false)
   expect(screen.queryByRole("button", { name: "Start again" })).toBeNull()
+})
+
+/** Opens at the link under fake timers, so `emit` can run the refetch debounce. */
+async function watchLink() {
+  vi.useFakeTimers()
+  const made = await openAtLink()
+  made.api.read.mockResolvedValue(result("a", "link"))
+  return made
+}
+
+const dialogNamed = (name: string) => screen.queryByRole("dialog", { name })
+
+test("an expired sign-in says so and offers Close and Start again", async () => {
+  const { api, emit } = await watchLink()
+  api.read.mockResolvedValue(result("a", "expired"))
+  await emit()
+  const shown = dialogNamed("Sign-in expired")
+  expect(shown?.textContent).toContain(
+    "A sign-in stays open for 15 minutes. Your login did not change.",
+  )
+  expect(shown?.textContent).toContain("CloseStart again")
+  expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull()
+  api.start.mockResolvedValue(result("b", "starting"))
+  await press("Start again")
+  expect(spinner()).toBeTruthy()
+})
+
+describe("a shown result stays", () => {
+  const titles = {
+    success: "Logged in to Claude",
+    failed: "Login failed",
+    expired: "Sign-in expired",
+  } as const
+  for (const [state, title] of Object.entries(titles)) {
+    test(`${state}, and a dialog opened later starts a new sign-in`, async () => {
+      const { api, emit } = await watchLink()
+      api.read.mockResolvedValue(result("a", state as keyof typeof titles))
+      await emit()
+      for (const later of [result("b", "link"), {}]) {
+        api.read.mockResolvedValue(later)
+        await emit()
+        expect(dialogNamed(title)).toBeTruthy()
+      }
+      act(() => closeClaudeSignIn())
+      api.start.mockResolvedValue(result("b", "starting"))
+      await open()
+      expect(api.start).toHaveBeenCalledTimes(2)
+      expect(spinner()).toBeTruthy()
+    })
+  }
+})
+
+test("an unfinished sign-in replaced by another is followed, with an empty code", async () => {
+  const { api, emit } = await watchLink()
+  type("abc")
+  api.read.mockResolvedValue({ sign_in: { id: "b", state: "link", link: `${LINK}/b` } })
+  await emit()
+  expect(pageLink().getAttribute("href")).toBe(`${LINK}/b`)
+  expect(codeBox().value).toBe("")
+})
+
+describe("the dialog closes without a message", () => {
+  const reads = { "with no sign-in left": {}, "on a cancel": result("a", "cancelled") }
+  for (const [name, read] of Object.entries(reads)) {
+    test(name, async () => {
+      const { api, emit } = await watchLink()
+      api.read.mockResolvedValue(read)
+      await emit()
+      expect(screen.queryByRole("dialog")).toBeNull()
+    })
+  }
+
+  test("when the cancel is refused with no-sign-in", async () => {
+    const { api } = await openAtLink()
+    api.cancel.mockResolvedValue({ refused: true, reason: "no-sign-in" })
+    await press("Cancel sign-in")
+    expect(screen.queryByRole("dialog")).toBeNull()
+  })
+})
+
+test("after a gx restart the reconnect shows why it failed, and Start again works", async () => {
+  const { api, setConnected } = await openAtLink()
+  const reason = "gx restarted. Your login did not change."
+  api.read.mockResolvedValue(answer("failed", { reason }))
+  await setConnected(false)
+  expect(api.read).not.toHaveBeenCalled()
+  await setConnected(true)
+  expect(dialogNamed("Login failed")).toBeTruthy()
+  expect(screen.getByRole("alert").textContent).toBe(reason)
+  api.start.mockResolvedValue(result("b", "starting"))
+  await press("Start again")
+  expect(spinner()).toBeTruthy()
+})
+
+test("a slow older read does not overwrite a newer one", async () => {
+  const { api, emit } = await watchLink()
+  let answerOld: (res: ClaudeSignInResult) => void = () => {}
+  api.read.mockReturnValueOnce(
+    new Promise((resolve) => {
+      answerOld = resolve
+    }),
+  )
+  await emit()
+  api.read.mockResolvedValue(result("a", "checking"))
+  await emit()
+  expect(codeBox().disabled).toBe(true)
+  await act(async () => answerOld(result("a", "link")))
+  expect(codeBox().disabled).toBe(true)
+})
+
+/** A gx server that holds one sign-in, as every device sees it. */
+function fakeServer() {
+  let signIn: SignIn | undefined
+  let made = 0
+  const now = () => Promise.resolve<ClaudeSignInResult>({ sign_in: signIn })
+  return {
+    start: vi.fn(() => {
+      if (signIn?.state !== "link") {
+        made++
+        signIn = { id: `s${made}`, state: "link", link: `${LINK}/s${made}` }
+      }
+      return now()
+    }),
+    cancel: vi.fn(() => {
+      signIn = signIn && { ...signIn, state: "cancelled" }
+      return now()
+    }),
+    read: vi.fn(now),
+    code: vi.fn(now),
+  }
+}
+
+// The open store is one per page, so a second device holds its own.
+function OtherDevice({ api }: { api: SignInApi }) {
+  const [shown, setShown] = useState(true)
+  return shown ? <SignInDialog api={api} onClose={() => setShown(false)} /> : null
+}
+
+describe("two devices", () => {
+  async function openBoth() {
+    vi.useFakeTimers()
+    const api = fakeServer()
+    const { emit } = render(
+      <>
+        <SignInHost api={api} />
+        <OtherDevice api={api} />
+      </>,
+    )
+    await open()
+    return { api, emit }
+  }
+  const dialogs = () => screen.queryAllByRole("dialog")
+  const links = () =>
+    screen
+      .queryAllByRole("link", { name: "Open sign-in page" })
+      .map((link) => link.getAttribute("href"))
+
+  test("show one sign-in, and Cancel sign-in in one closes both", async () => {
+    const { api, emit } = await openBoth()
+    expect(links()).toEqual([`${LINK}/s1`, `${LINK}/s1`])
+    await act(async () => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Cancel sign-in" })[0]!)
+    })
+    await emit()
+    expect(dialogs()).toHaveLength(0)
+    expect(api.cancel).toHaveBeenCalledTimes(1)
+  })
+
+  test("hiding one leaves the other and the sign-in open", async () => {
+    const { api, emit } = await openBoth()
+    act(() => {
+      fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0]!)
+    })
+    await emit()
+    expect(links()).toEqual([`${LINK}/s1`])
+    expect(api.cancel).not.toHaveBeenCalled()
+  })
 })
 
 test("a phone draws a bottom sheet with its grab handle", async () => {
