@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/transcript"
@@ -151,9 +152,22 @@ func LaunchRecordedIn(path, text string) (recorded, known bool, err error) {
 // LaunchedBy reports whether a user record's content is the launch command:
 // the command-name tag claude writes for a skill, or the typed text itself.
 func LaunchedBy(content, text string) bool {
-	name, _, _ := strings.Cut(strings.TrimSpace(text), " ")
+	content, text = joinCommand(content), joinCommand(text)
+	name, _, _ := strings.Cut(text, " ")
 	return strings.Contains(content, "<command-name>"+name+"</command-name>") ||
-		strings.HasPrefix(strings.TrimSpace(content), strings.TrimSpace(text))
+		strings.HasPrefix(content, text)
+}
+
+// joinCommand trims s and, for a slash command, puts one space between the name
+// and its args. A transcript's chat message joins them that way, while the
+// typed text may have a line break there.
+func joinCommand(s string) string {
+	s = strings.TrimSpace(s)
+	end := strings.IndexFunc(s, unicode.IsSpace)
+	if !strings.HasPrefix(s, "/") || end < 0 {
+		return s
+	}
+	return s[:end] + " " + strings.TrimSpace(s[end:])
 }
 
 // inputBoxHolds reports whether the input box on pane shows the start of text.

@@ -219,3 +219,25 @@ func TestNewRecordSource_FreshSessionCountsZero(t *testing.T) {
 		t.Fatalf("got %q %v %v; want the first record", content, ok, err)
 	}
 }
+
+func TestNewRecordSource_CommandWithLineBreakBeforeItsArgs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	source := claudeui.NewRecordSource(func() (string, bool, error) { return path, true, nil })
+	record := "<command-message>gx-grilling</command-message>\n<command-name>/gx-grilling</command-name>\n<command-args>first\n\nsecond</command-args>"
+	if err := agentfake.AppendMessage(path, "user", record); err != nil {
+		t.Fatal(err)
+	}
+
+	content, ok, err := source()
+	if err != nil || !ok {
+		t.Fatalf("source = %q %v %v; want the command record", content, ok, err)
+	}
+	for _, typed := range []string{"/gx-grilling \nfirst\n\nsecond", "/gx-grilling\nfirst\n\nsecond"} {
+		if !claudeui.LaunchedBy(content, typed) {
+			t.Errorf("LaunchedBy(%q, %q) = false, want true", content, typed)
+		}
+	}
+	if other := "/gx-grilling\nsomething else"; claudeui.LaunchedBy(content, other) {
+		t.Errorf("LaunchedBy(%q, %q) = true, want false", content, other)
+	}
+}
