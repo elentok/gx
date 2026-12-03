@@ -9,6 +9,7 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
+	"github.com/elentok/gx/ralphloop"
 	"github.com/elentok/gx/ralphloop/agent"
 	"github.com/elentok/gx/ralphloop/deps"
 	"github.com/elentok/gx/ralphloop/runlog"
@@ -89,6 +90,7 @@ type heldRig struct {
 	holds  chan *claudeauth.LoginHold
 	result chan error
 	dir    string
+	one    ralphloop.OneIteration
 	run    func() error
 }
 
@@ -106,8 +108,8 @@ func newHeldRig(t *testing.T, front string) *heldRig {
 	rig := &heldRig{runner: r, login: login, holds: make(chan *claudeauth.LoginHold, 8), result: make(chan error, 1), dir: one.ScratchDir}
 	one.StallNudgeDelay = time.Millisecond
 	one.OnLoginHold = func(h *claudeauth.LoginHold) { rig.holds <- h }
-	rig.d = d
-	rig.run = func() error { return wait(rig.d, one, "") }
+	rig.d, rig.one = d, one
+	rig.run = func() error { return wait(rig.d, rig.one, "") }
 	return rig
 }
 
