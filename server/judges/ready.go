@@ -68,7 +68,7 @@ func (f *FollowUps) ReleaseBlockers(project string) {
 // the same step. When the close fails the new tickets are removed again. The
 // callers hold j.mu or scanMu, so the epic blockers are set without a rescan:
 // they rescan once the lock is free.
-func (p *publisher) ready(rec record, loc tickets.Location, commit string, ratio float64, result wirejudges.Result, save func(path string) error) error {
+func (p *publisher) ready(rec record, loc tickets.Location, commit, harness string, ratio float64, result wirejudges.Result, save func(path string) error) error {
 	from := loc.Addr
 	root, err := p.d.Projects.Dir(from.Project)
 	if err != nil {
@@ -91,7 +91,7 @@ func (p *publisher) ready(rec record, loc tickets.Location, commit string, ratio
 			Address: from.String(), Commit: commit, Files: cited,
 			Decisions: result.Decisions, Evidence: result.Evidence,
 		},
-		Harness: p.d.Harness(from.Project),
+		Harness: harness,
 		Ratio:   ratio,
 		Cause:   result.SameCause,
 		Limits:  p.fixBatch(from.Project),

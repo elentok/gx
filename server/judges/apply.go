@@ -73,7 +73,8 @@ func (p *publisher) apply(rec record, result wirejudges.Result) (wirejudges.Subm
 	}
 	state, kind := judgeFields(result)
 	// One ratio for the saved size and the published windows, so they agree.
-	ratio := p.d.ratio(loc.Addr.Project)
+	harness := p.d.harnessOf(rec, loc.Addr.Project)
+	ratio := p.d.ratio(harness)
 
 	full, err := json.Marshal(result)
 	if err != nil {
@@ -111,7 +112,7 @@ func (p *publisher) apply(rec record, result wirejudges.Result) (wirejudges.Subm
 	case wirejudges.ResultBacklog:
 		err = p.toBacklog(rec, loc, result, save)
 	case wirejudges.ResultReady:
-		err = p.ready(rec, loc, ticket.JudgeCommit, ratio, result, save)
+		err = p.ready(rec, loc, ticket.JudgeCommit, harness, ratio, result, save)
 	default:
 		err = save(loc.Ticket.FilePath())
 	}

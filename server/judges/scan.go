@@ -92,8 +92,10 @@ func (f *FollowUps) candidates() []candidate {
 // holds scanMu.
 func (f *FollowUps) start(c candidate, note, previous string) error {
 	stored := false
-	res, err := f.d.Submit(c.project, tickets.TicketTitle(c.path), f.d.Harness(c.project), func(judge tickets.Address) error {
-		rec := f.d.newRecord(judge, c.address, note)
+	// Read once, so the judge ticket's agent and its record agree.
+	harness := f.d.harness(c.project)
+	res, err := f.d.Submit(c.project, tickets.TicketTitle(c.path), harness, func(judge tickets.Address) error {
+		rec := f.d.newRecord(judge, c.address, note, harness)
 		rec.NoClose = c.noClose
 		if err := f.records.create(rec); err != nil {
 			return err

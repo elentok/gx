@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets/schema"
@@ -56,6 +57,50 @@ func TestSubmit_AReadyResultConvertsItsEstimateAtTheLearnedRatioOnce(t *testing.
 	seedJudged(t, r.h.TicketStore, archivedSeed, 2, 30, "claude", 3)
 	if tk, err := schema.ParseTicket(first); err != nil || tk.ExpectedContextWindow != 6000 {
 		t.Errorf("window after the median moved = %d (err %v), want 6000", tk.ExpectedContextWindow, err)
+	}
+}
+
+// recreateOn replaces judge's record with one that saves harness, and reads its
+// assignment again.
+func (r rig) recreateOn(t *testing.T, harness string) {
+	t.Helper()
+	r.judges = judges.New(judges.Deps{
+		StateDir: r.h.StateDir, Projects: storeProjects(r.h.TicketStore),
+		Harness: func(string) string { return harness },
+	})
+	r.create(t, judge, "")
+	r.all(t, judge)
+}
+
+// wantPublished checks the harness and the window of the two published parts.
+func wantPublished(t *testing.T, store, harness string, first, second int) {
+	t.Helper()
+	for path, want := range map[string]int{
+		ticketPath(store, "ready-follow-ups", "02", "first"):  first,
+		ticketPath(store, "ready-follow-ups", "03", "second"): second,
+	} {
+		tk, err := schema.ParseTicket(path)
+		if err != nil || tk.JudgeHarness != harness || tk.ExpectedContextWindow != want {
+			t.Errorf("%s harness = %q, window = %d (err %v), want %q and %d", path, tk.JudgeHarness, tk.ExpectedContextWindow, err, harness, want)
+		}
+	}
+}
+
+func TestSubmit_AReadyResultKeepsTheJudgesHarness(t *testing.T) {
+	r, _ := judging(t, nil)
+	r.recreateOn(t, "codex")
+
+	if got := r.submit(t, judge, judged, readyResult()); got.Refused {
+		t.Fatalf("refused: %s", got.Message)
+	}
+
+	wantPublished(t, r.h.TicketStore, "codex", 6150, 8200)
+	paths := archivedPaths(t, r.h.TicketStore)
+	if len(paths) != 1 {
+		t.Fatalf("archived = %q, want the follow-up", paths)
+	}
+	if tk, err := schema.ParseTicket(paths[0]); err != nil || tk.ConvertedSize != 14350 {
+		t.Errorf("archived follow-up converted = %d (err %v), want 14350", tk.ConvertedSize, err)
 	}
 }
 

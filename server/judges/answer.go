@@ -116,7 +116,8 @@ func (p *publisher) publishRecommended(loc tickets.Location, tk schema.Ticket, a
 			t.JudgeState, t.JudgeResult = schema.JudgeStateResult, schema.JudgeResultReady
 		})
 	}
-	if err := p.ready(rec, loc, tk.JudgeCommit, p.d.ratio(project), result, save); err != nil {
+	harness := p.d.harnessOf(rec, project)
+	if err := p.ready(rec, loc, tk.JudgeCommit, harness, p.d.ratio(harness), result, save); err != nil {
 		return false, err
 	}
 	return true, nil

@@ -34,6 +34,9 @@ type record struct {
 	// MaxPart is the largest plain estimate one part may have, saved when the
 	// Judge is created so its prompt and its submit check agree.
 	MaxPart int `json:"max_part,omitempty"`
+	// Harness is the agent the Judge runs on, as its ticket pins it, so a later
+	// switch of the project's default does not change what it publishes.
+	Harness string `json:"harness,omitempty"`
 	outcome
 	session
 }

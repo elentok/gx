@@ -2,6 +2,7 @@ package judges_test
 
 import (
 	"context"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,6 +85,24 @@ func TestAnswer_TheRecommendedOptionPublishesTheTicketsAndStartsNoJudge(t *testi
 	if got := answers(t, paths[0]); len(got) != 1 || got[0].Choice != "a" {
 		t.Errorf("answers logged = %+v, want one for a", got)
 	}
+}
+
+func TestAnswer_ALateAnswerKeepsTheJudgesHarness(t *testing.T) {
+	r, _ := judging(t, nil)
+	r.recreateOn(t, "claude")
+	if got := r.submit(t, judge, judged, questionResult()); got.Refused {
+		t.Fatalf("question refused: %s", got.Message)
+	}
+	project := filepath.Join(r.h.TicketStore, "proj", "project.json")
+	if err := os.WriteFile(project, []byte(`{"name":"proj","agents":{"default-harness":"codex"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if refused, msg := r.answer(t, judged.String(), "a", ""); refused {
+		t.Fatalf("refused: %s", msg)
+	}
+
+	wantPublished(t, r.h.TicketStore, "claude", 4470, 5960)
 }
 
 func TestAnswer_AWhitespaceNoteOnTheRecommendedOptionIsNoNote(t *testing.T) {

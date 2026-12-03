@@ -7,6 +7,7 @@
 package judges
 
 import (
+	"cmp"
 	"crypto/rand"
 	"errors"
 	"fmt"
@@ -56,12 +57,22 @@ type Deps struct {
 	EpicBlocker func(wire.EpicBlockerRequest) (wire.EpicBlockerResult, error)
 }
 
-// ratio is the ratio of the harness that judges project.
-func (d Deps) ratio(project string) float64 {
-	harness := ""
-	if d.Harness != nil {
-		harness = d.Harness(project)
+// harness is the agent a new judge of project runs on, "" when unknown.
+func (d Deps) harness(project string) string {
+	if d.Harness == nil {
+		return ""
 	}
+	return d.Harness(project)
+}
+
+// harnessOf is the agent rec's judge runs on. A record that saved none gets the
+// project's current one.
+func (d Deps) harnessOf(rec record, project string) string {
+	return cmp.Or(rec.Harness, d.harness(project))
+}
+
+// ratio is the work-to-plain-estimate ratio of harness.
+func (d Deps) ratio(harness string) float64 {
 	if d.Ratio == nil {
 		return ticketspec.StartRatio(harness)
 	}
@@ -92,14 +103,14 @@ func New(d Deps) *Judges {
 // Create saves the record of a new Judge of followUp, replacing any older one.
 // note is the person's answer or note, empty when there is none.
 func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
-	return j.Records.create(j.d.newRecord(judge, followUp, note))
+	return j.Records.create(j.d.newRecord(judge, followUp, note, j.d.harness(followUp.Project)))
 }
 
-// newRecord is the record of a Judge that starts now.
-func (d Deps) newRecord(judge, followUp tickets.Address, note string) record {
+// newRecord is the record of a Judge that starts now on harness.
+func (d Deps) newRecord(judge, followUp tickets.Address, note, harness string) record {
 	return record{
 		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(),
-		MaxPart: ticketspec.MaxPartPlain(d.ratio(followUp.Project)),
+		Harness: harness, MaxPart: ticketspec.MaxPartPlain(d.ratio(harness)),
 	}
 }
 

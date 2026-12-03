@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -211,6 +212,55 @@ func (f *fakeSubmit) judgesOn(t *testing.T, store string, projects judges.Projec
 			return f.res, f.err
 		},
 	})
+}
+
+func TestScan_SavesTheHarnessOfTheJudgeItStarts(t *testing.T) {
+	t.Parallel()
+	store, state := t.TempDir(), t.TempDir()
+	write(t, store, tickets.FollowUpsEpic, "01", "waiting", servertest.TicketOpts{})
+	dir := filepath.Join(store, "proj")
+	// The project's harness switches after its first read.
+	reads := 0
+	var agent string
+	j := judges.New(judges.Deps{
+		StateDir: state,
+		Log:      slog.New(slog.DiscardHandler),
+		Projects: storeProjects(store),
+		Loaded: func() map[string][]tickets.Epic {
+			epics, err := tickets.LoadResolved("proj", dir)
+			if err != nil {
+				t.Error(err)
+			}
+			return map[string][]tickets.Epic{dir: epics}
+		},
+		Harness: func(string) string {
+			reads++
+			if reads == 1 {
+				return "codex"
+			}
+			return "claude"
+		},
+		Submit: func(_, _, a string, before func(tickets.Address) error) (wire.OneOffResult, error) {
+			agent = a
+			return wire.OneOffResult{}, before(judge)
+		},
+	})
+
+	j.FollowUps.Scan()
+
+	data, err := os.ReadFile(filepath.Join(state, "judges", url.QueryEscape(judge.String())+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Harness string `json:"harness"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if agent != "codex" || saved.Harness != agent {
+		t.Errorf("agent = %q, saved harness = %q, want codex for both", agent, saved.Harness)
+	}
 }
 
 func TestScan_ParallelScansCreateOneJudge(t *testing.T) {
