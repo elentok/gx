@@ -407,6 +407,9 @@ func canResume(kind agent.AgentKind, runner agentrunner.Runner) bool {
 // agent again in the same worktree, resuming the session so its conversation
 // (and the ticket's recorded verdicts, which live in the ticket body) carry on.
 func (l *Launcher) relaunchDeadHolder(rc *runContext) error {
+	if err := waitLoginToRelaunch(rc, claudeauth.ToStartDeadHolder); err != nil {
+		return err
+	}
 	resumeID := ""
 	if canResume(rc.one.Agent, rc.deps.Runner) {
 		resumeID = rc.run.Session.SessionID
@@ -480,12 +483,25 @@ func (l *Launcher) markHolderUnreachable(addr tickets.Address, unreachable bool)
 // old session must be gone before the new one starts: never two agents on one
 // ticket.
 func (l *Launcher) relaunchHung(rc *runContext, hung error) error {
+	if err := waitLoginToRelaunch(rc, claudeauth.ToStartHungPane); err != nil {
+		return err
+	}
 	return l.relaunch(rc, rc.one.ResumeSessionID, func() error {
 		if _, live, _ := rc.deps.Runner.Find(rc.run.Session.Label); live {
 			return &startprompt.LaunchFailure{Kind: events.AgentPromptStalled, Err: fmt.Errorf("%w: %s is still live after stop, not relaunching", hung, rc.run.Session.Label)}
 		}
 		return nil
 	})
+}
+
+// waitLoginToRelaunch holds a relaunch while the Claude login blocks. It comes
+// before relaunch, not inside it: a resume after a Login hold has already waited.
+func waitLoginToRelaunch(rc *runContext, toStart string) error {
+	return supervise.WaitClaudeLogin(rc.deps, supervise.LaunchParams{
+		Agent: rc.one.Agent, Label: rc.run.Session.Label, Sink: rc.one.Sink,
+		ScratchDir: rc.one.ScratchDir, EpicName: rc.one.Epic, Ticket: rc.one.Ticket.Identifier, TicketPath: rc.one.Ticket.Path,
+		OnLoginHold: rc.one.OnLoginHold,
+	}, claudeauth.LoginHold{ToStart: toStart})
 }
 
 // relaunch stops the run's session and launches the agent again in the same
