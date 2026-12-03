@@ -72,6 +72,30 @@ func TestIterationLabel_ScopedByEpicName(t *testing.T) {
 	}
 }
 
+// An identifier too long to share the cap with the epic name's hash is kept
+// whole, so it can pass the cap.
+func TestIterationLabel_LongIdentifier(t *testing.T) {
+	t.Parallel()
+	ids := []string{"3f2b9c1e-8a4d-4e7b-9f10-2c6d5a8b7e41"}
+	// Every budget from 6 down to 0.
+	for n := maxIterLabelLen - len(iterSep) - 6; n <= maxIterLabelLen-len(iterSep); n++ {
+		ids = append(ids, strings.Repeat("7", n))
+	}
+	for _, id := range ids {
+		labelA := IterationLabel("notification-throttle-impl-alpha", id)
+		labelB := IterationLabel("notification-throttle-impl-beta", id)
+		if labelA == labelB {
+			t.Errorf("%d-char identifier: both epics give %q", len(id), labelA)
+		}
+		if got, ok := IterationID(labelA); !ok || got != id {
+			t.Errorf("IterationID(%q) = %q, %v, want %q", labelA, got, ok, id)
+		}
+		if strings.HasPrefix(labelA, "-") {
+			t.Errorf("label %q starts with a dash", labelA)
+		}
+	}
+}
+
 // TestIterationLabel_LongEpicName_StaysWithinHerdrCap guards the herdr agent-name
 // budget directly: a long epic name plus "-iter-" plus the identifier must
 // never exceed herdr's 32-char "invalid_agent_name" limit, and must still

@@ -26,7 +26,9 @@ import (
 // truncated and given a short content hash suffix — deterministic (every
 // call site recomputes the same label independently, e.g. reconcile.go
 // matching live agents) and collision-resistant (two epic names that
-// happen to share a long prefix truncate to different labels).
+// happen to share a long prefix truncate to different labels). An identifier
+// that leaves no room for any of epicName gets the bare hash and passes the
+// cap: shortening it would make identifiers collide and break IterationID.
 const maxIterLabelLen = 32
 
 const iterSep = "-iter-"
@@ -38,7 +40,11 @@ func IterationLabel(epicName, identifier string) string {
 	name := epicName
 	if len(name) > budget {
 		hashSuffix := fmt.Sprintf("-%x", sha1.Sum([]byte(epicName)))[:7]
-		name = epicName[:budget-len(hashSuffix)] + hashSuffix
+		if keep := budget - len(hashSuffix); keep >= 0 {
+			name = epicName[:keep] + hashSuffix
+		} else {
+			name = hashSuffix[1:]
+		}
 	}
 	return name + suffix
 }

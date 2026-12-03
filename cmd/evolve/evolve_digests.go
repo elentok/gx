@@ -49,7 +49,7 @@ func writeDigests(env evolveEnv, t evolveTarget, dir string, table *InputsTable)
 			}
 		}
 		for _, s := range sessions {
-			ds, err := digestSession(env, t, dir, row.ID, s.id, s.kind)
+			ds, err := digestSession(env, t, dir, *row, s.id, s.kind)
 			if err != nil {
 				// One unreadable session must not sink the epic's table.
 				if env.stderr != nil {
@@ -64,10 +64,12 @@ func writeDigests(env evolveEnv, t evolveTarget, dir string, table *InputsTable)
 }
 
 // digestSession digests one session and its subagents.
-func digestSession(env evolveEnv, t evolveTarget, dir, ticket, session, kind string) ([]InputsDigest, error) {
+func digestSession(env evolveEnv, t evolveTarget, dir string, row InputsRow, session, kind string) ([]InputsDigest, error) {
+	ticket := row.ID
 	agentDir := ""
-	if env.stateDir != "" {
-		label, _, _ := worktree.IterationIdentity(t.name, ticket, "")
+	// A Design session is not a ralph-loop iteration, so it has no agent dir.
+	if env.stateDir != "" && row.Type != typeDesignSession {
+		label := worktree.IterationLabel(t.name, ticket)
 		agentDir = filepath.Join(nativerunner.AgentsRoot(env.stateDir, t.project), label)
 	}
 	s, err := sessionlookup.Lookup(sessionlookup.Roots{Home: env.homeDir, CodexHome: env.codexHome}, agentDir, session)

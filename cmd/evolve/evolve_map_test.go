@@ -147,7 +147,12 @@ func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
 	saveConv(t, f.env.convDir, "d-quiet", "proj:epic", nil)
 	saveConv(t, f.env.convDir, "other", "proj:epic2", own("other", 3))
 	f.env.homeDir = t.TempDir()
-	transcript := filepath.Join(f.env.homeDir, ".claude", "projects", "p", "d-big.jsonl")
+	// A real record id is a UUID, too long to be a ticket identifier, and a real
+	// machine has a state dir.
+	f.env.stateDir = t.TempDir()
+	const uuid = "3f2b9c1e-8a4d-4e7b-9f10-2c6d5a8b7e41"
+	saveConv(t, f.env.convDir, uuid, "proj:epic", nil)
+	transcript := filepath.Join(f.env.homeDir, ".claude", "projects", "p", uuid+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(transcript), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -157,14 +162,17 @@ func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
 	}
 
 	table := runMapInputs(t, f)
-	if len(table.Rows) != 9 {
-		t.Fatalf("rows = %d, want 6 tickets and 3 sessions", len(table.Rows))
+	if len(table.Rows) != 10 {
+		t.Fatalf("rows = %d, want 6 tickets and 4 sessions", len(table.Rows))
 	}
 	rows := map[string]InputsRow{}
 	var order []string
 	for _, r := range table.Rows {
 		rows[r.ID] = r
 		order = append(order, r.ID)
+	}
+	if r := rows[uuid]; r.Type != "design-session" || len(r.Digests) != 1 || r.Digests[0].File == "" {
+		t.Errorf("uuid row = %+v, want a design-session with one digest file", r)
 	}
 	if want := []string{"d-big", "04", "d-huh"}; !reflect.DeepEqual(order[:3], want) {
 		t.Errorf("row order = %v, want %v first", order, want)
@@ -189,10 +197,11 @@ func TestEvolveInputs_MapDesignSessionRows(t *testing.T) {
 	if big.Type != "design-session" || big.GrillingRounds != 4 || big.Words != 40 || !reflect.DeepEqual(big.Sessions, []string{"d-big"}) {
 		t.Errorf("d-big row = %+v", big)
 	}
-	if len(big.Digests) != 1 || big.Digests[0].File == "" {
-		t.Fatalf("d-big digests = %+v, want one file", big.Digests)
+	digests := rows[uuid].Digests
+	if len(digests) != 1 || digests[0].File == "" {
+		t.Fatalf("uuid digests = %+v, want one file", digests)
 	}
-	if _, err := os.Stat(filepath.Join(table.DigestDir, big.Digests[0].File)); err != nil {
+	if _, err := os.Stat(filepath.Join(table.DigestDir, digests[0].File)); err != nil {
 		t.Error(err)
 	}
 	if d := rows["d-quiet"].Digests; len(d) != 1 || d[0].Source != "missing" {
