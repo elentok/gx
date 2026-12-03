@@ -63,7 +63,7 @@ func statsBuildOnce(b *testing.B, store string) time.Duration {
 	if err != nil {
 		b.Fatal(err)
 	}
-	buildStats(statsInput{Epics: all, Days: 90, Now: time.Now()})
+	buildStats(statsInput{Epics: all, Window: limits.NewStatsWindow(90, time.Now())})
 	return time.Since(start)
 }
 

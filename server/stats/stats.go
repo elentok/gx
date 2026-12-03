@@ -23,7 +23,7 @@ type Ledger interface {
 
 // Burns gives the limit-burn series.
 type Burns interface {
-	BurnStats(n int, now time.Time) wire.StatsLimitBurns
+	BurnStats(win limits.StatsWindow, now time.Time) wire.StatsLimitBurns
 }
 
 // MapEpics tells whether a ticket address is on a map epic. The root
@@ -85,20 +85,21 @@ func (s *Stats) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := time.Now().In(time.Local)
-	led, err := s.readCostLedger(limits.NewStatsWindow(n, now))
+	win := limits.NewStatsWindow(n, now)
+	led, err := s.readCostLedger(win)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	out := buildStats(statsInput{
-		Epics: all, Days: n, Project: project, Now: now, Ledger: led,
-		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(n, now),
+		Epics: all, Window: win, Project: project, Ledger: led,
+		Records: recs, IsDesign: s.MapEpics.OnMapEpic, Burn: s.Burns.BurnStats(win, now),
 	})
-	if out.WebPerformance, err = buildWebPerformance(s.WebPerf, limits.NewStatsWindow(n, now), includeDev); err != nil {
+	if out.WebPerformance, err = buildWebPerformance(s.WebPerf, win, includeDev); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if out.MentalHealth, err = buildMentalHealth(s.Rest, limits.NewStatsWindow(n, now)); err != nil {
+	if out.MentalHealth, err = buildMentalHealth(s.Rest, win); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

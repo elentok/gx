@@ -19,8 +19,8 @@ func NewStatsLimitBurns(n int) wire.StatsLimitBurns {
 }
 
 // buildLimitBurn adds a forecast from forecastFrom when it is non-nil.
-func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, n int, now time.Time) wire.StatsLimitBurn {
-	out := wire.StatsLimitBurn{Days: limitBurnDays(samples, n, now)}
+func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, win StatsWindow, now time.Time) wire.StatsLimitBurn {
+	out := wire.StatsLimitBurn{Days: limitBurnDays(samples, win)}
 	withData := 0
 	for _, d := range out.Days {
 		if d.NoData {
@@ -31,7 +31,7 @@ func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, 
 	}
 	if withData > 0 {
 		out.Average = out.Sum / float64(withData)
-		if withData < n {
+		if withData < len(win.Days) {
 			out.StartDay = limitDayKey(samples[0].ReceivedAt)
 		}
 	}
@@ -42,10 +42,10 @@ func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, 
 	return out
 }
 
-// BurnStats is the burn of each limit over the last n days.
-func (l *Limits) BurnStats(n int, now time.Time) wire.StatsLimitBurns {
+// BurnStats is the burn of each limit over the window; now drives the forecast.
+func (l *Limits) BurnStats(win StatsWindow, now time.Time) wire.StatsLimitBurns {
 	build := func(id string, forecastFrom *wire.LimitSample) wire.StatsLimitBurn {
-		return buildLimitBurn(l.history.Samples(id), forecastFrom, n, now)
+		return buildLimitBurn(l.history.Samples(id), forecastFrom, win, now)
 	}
 	// The menu forecasts Claude weekly from the live window when no sample is
 	// saved; Stats does the same. Codex has no live window, so it needs a sample.

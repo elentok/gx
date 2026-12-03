@@ -68,7 +68,7 @@ func TestBurnStats_ClaudeWeeklyWithoutSampleForecastsFromLiveWindow(t *testing.T
 	now := time.Now()
 	l.store.state.SevenDay = &wire.LimitWindow{UsedPercentage: 20, ResetsAt: now.Add(24 * time.Hour).Unix(), ReceivedAt: now.Unix()}
 
-	got := l.BurnStats(7, now)
+	got := l.BurnStats(NewStatsWindow(7, now), now)
 	if f := got.ClaudeWeekly.Forecast; f == nil || f.Status != wire.LimitForecastNeedsData {
 		t.Errorf("claude weekly forecast = %+v, want needs-data", f)
 	}

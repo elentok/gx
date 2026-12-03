@@ -141,7 +141,7 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 	// window before it, the build strip reads all of history.
 	start, hasPrev := days[0], false
 	if oldest, ok := src.OldestDay(); ok {
-		hasPrev = oldest <= dayLabels(win.Days[0], -n, n)[0]
+		hasPrev = oldest <= dayLabels(win.Days[0], -win.PrevOffset(), 1)[0]
 		start = min(oldest, start)
 	}
 	loaded, err := loadDays(src, allDays(start, win.Days[n-1]))
@@ -152,7 +152,8 @@ func buildWebPerformance(src WebPerf, win limits.StatsWindow, includeDev bool) (
 	cur := perfValues(loadedCur, includeDev)
 	var prev map[perfKey][]float64
 	if hasPrev {
-		prev = perfValues(loaded[len(loaded)-2*n:len(loaded)-n], includeDev)
+		from := len(loaded) - n - win.PrevOffset()
+		prev = perfValues(loaded[from:from+n], includeDev)
 	}
 	cards := func(tab string, metrics []string) []wire.StatsWebPerfCard {
 		out := make([]wire.StatsWebPerfCard, len(metrics))

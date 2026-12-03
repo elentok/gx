@@ -84,11 +84,10 @@ func (s limitBurnSeries) fullDays(now time.Time) int {
 	return n
 }
 
-// limitBurnDays is the burn of each of the last n local days, ending today.
-func limitBurnDays(samples []wire.LimitSample, n int, now time.Time) []wire.LimitBurnDay {
+// limitBurnDays is the burn of each day of the window.
+func limitBurnDays(samples []wire.LimitSample, win StatsWindow) []wire.LimitBurnDay {
 	s := newLimitBurnSeries(samples)
-	win := NewStatsWindow(n, now)
-	out := make([]wire.LimitBurnDay, n)
+	out := make([]wire.LimitBurnDay, len(win.Days))
 	for i, day := range win.Days {
 		key := day.Format(DayLayout)
 		out[i] = wire.LimitBurnDay{

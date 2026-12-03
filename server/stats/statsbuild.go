@@ -29,11 +29,12 @@ func emptyCounts(n int) []map[string]int {
 	return out
 }
 
-// newStats is an all-zero payload with one point per day in every series.
-func newStats(n int) wire.Stats {
+// newStats is an all-zero payload with one point per window day in every series.
+func newStats(win limits.StatsWindow) wire.Stats {
+	n := len(win.Days)
 	ints := func() []int { return make([]int, n) }
 	return wire.Stats{
-		Range: n,
+		Range: win.Range,
 		Throughput: wire.StatsThroughput{
 			TicketsMerged: ints(), EpicsMerged: ints(), DesignsCompleted: ints(),
 			LinesAdded: ints(), LinesRemoved: ints(),
@@ -56,9 +57,8 @@ func newStats(n int) wire.Stats {
 // statsInput is everything one Stats payload is built from.
 type statsInput struct {
 	Epics    []ticketmigrate.StoreEpic
-	Days     int
+	Window   limits.StatsWindow
 	Project  string
-	Now      time.Time
 	Ledger   costLedger
 	Records  []conversations.Record
 	IsDesign func(ticket string) bool
@@ -66,9 +66,9 @@ type statsInput struct {
 }
 
 func buildStats(in statsInput) wire.Stats {
-	n, project, led := in.Days, in.Project, in.Ledger
-	win := limits.NewStatsWindow(n, in.Now)
-	out := newStats(n)
+	win, project, led := in.Window, in.Project, in.Ledger
+	n := len(win.Days)
+	out := newStats(win)
 	out.Project, out.Days = project, win.Labels()
 	b := statsBuilder{
 		win: win, tp: &out.Throughput,

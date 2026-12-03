@@ -138,7 +138,7 @@ func TestLimitBurnDays(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			days := limitBurnDays(tc.samples, 7, now)
+			days := limitBurnDays(tc.samples, NewStatsWindow(7, now))
 			resets := map[string]bool{}
 			for _, r := range tc.resets {
 				resets[r] = true
@@ -161,7 +161,7 @@ func TestLimitBurnDaysNoData(t *testing.T) {
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.Local)
 	samples := []wire.LimitSample{ls(10, r, 2026, 10, 5, 8, 0), ls(20, r, 2026, 10, 5, 9, 0)}
 
-	got := limitBurnDays(samples, 4, now)
+	got := limitBurnDays(samples, NewStatsWindow(4, now))
 	wantNoData := []bool{true, false, false, false} // 04 | 05 06 07
 	for i, d := range got {
 		if d.NoData != wantNoData[i] {
@@ -171,7 +171,7 @@ func TestLimitBurnDaysNoData(t *testing.T) {
 	if got[2].Burn != 0 || got[2].NoData {
 		t.Errorf("a quiet day after the first sample is 0, not no data: %+v", got[2])
 	}
-	for _, d := range limitBurnDays(nil, 3, now) {
+	for _, d := range limitBurnDays(nil, NewStatsWindow(3, now)) {
 		if !d.NoData {
 			t.Errorf("no samples: %s should be no data", d.Date)
 		}
@@ -190,7 +190,7 @@ func TestLimitBurnDaysDSTWeek(t *testing.T) {
 		ls(20, r, 2026, 11, 1, 23, 30),
 		ls(26, r, 2026, 11, 2, 0, 30),
 	}
-	days := limitBurnDays(samples, 4, now)
+	days := limitBurnDays(samples, NewStatsWindow(4, now))
 	want := map[string]float64{"2026-11-01": 10, "2026-11-02": 6}
 	if len(days) != 4 {
 		t.Fatalf("got %d days", len(days))
