@@ -1,4 +1,6 @@
 import { Text } from "@chakra-ui/react"
+import { useEffect } from "react"
+import { useLocation, useNavigate } from "react-router"
 import { useConnectionContext, useConnectionState } from "../connection"
 import { useEpicDetail, type FetchEpicDetail } from "../epic/detail"
 import { useDetailReady } from "../useReady"
@@ -47,6 +49,20 @@ export interface DesignDeps {
   focus?: PostFocus
 }
 
+// The draft page leaves a failed start in the history entry. A live session makes it stale, and it
+// would otherwise return once that session exits.
+function useForgetFailedStart(stale: boolean) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  useEffect(() => {
+    if (!stale) return
+    const rest = { ...(location.state as Record<string, unknown>) }
+    delete rest.startFailure
+    delete rest.startRefused
+    navigate(location, { replace: true, state: rest })
+  }, [stale, location, navigate])
+}
+
 // One Design in the shared stepped frame. Progress reads the Design's epic detail.
 function DesignBody({
   address,
@@ -73,6 +89,7 @@ function DesignBody({
   // The card speaks for this page only while its active (first) address is this Design.
   const card = epics.find((e) => e.addresses?.[0] === address)
   const live = liveSessions(address, sessions)
+  useForgetFailedStart(live.length > 0 && !!(startFailure || startRefused))
   const planning = !!detail && awaitsPlan(detail) && live.length > 0 && !card?.countdown_ends_at
   const model = detail ? designModel(detail, planning) : undefined
   useRefetchOnLive(live, refetch)

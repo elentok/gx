@@ -283,6 +283,29 @@ test.each([
   },
 )
 
+test("a live session makes the page forget a failed v1 start", async () => {
+  const openDesign = vi.fn(async () => ({}))
+  const startRefused = { role: "design", model: "old-model", message: "old-model is v1" }
+  const router = render(
+    [map("a")],
+    [],
+    {
+      pathname: "/d/gx:a",
+      state: { startFailure: "old-model is v1", startRefused, other: "kept" },
+    },
+    detailOf({ steps: stepsAt(5) }),
+    { openDesign },
+  )
+  await screen.findByRole("button", { name: "Start design session" })
+  router.setSessions([session("a")])
+  router.setSessions([session("a", { status: { state: "exited" } })])
+  fireEvent.click(await screen.findByRole("button", { name: "Continue" }))
+  await waitFor(() => expect(openDesign).toHaveBeenCalledWith({ epic: "gx:a" }))
+  expect(screen.queryByRole("dialog", { name: "Pick another model" })).toBeNull()
+  expect(screen.queryByText("old-model is v1")).toBeNull()
+  expect(router.state.location.state).toEqual({ other: "kept" })
+})
+
 test("a failed start's reason shows above Start design session when the map has no session", async () => {
   render([map("a")], [], failedStart)
   const button = await screen.findByRole("button", { name: "Start design session" })
