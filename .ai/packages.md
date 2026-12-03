@@ -377,7 +377,7 @@ import the root.
 ## `testutil/`: fakes and helpers
 
 - `testutil/agentfake`: fake Claude, shared core.
-  Fake Codex hook path, permission dialog and rig helpers: [agentfake.md](agentfake.md)
+  Fake Claude and fake Codex: controls, hooks and rig helpers: [agentfake.md](agentfake.md)
 - `testutil/agentfake/codex`: fake Codex (imports `agentfake`)
 - `testutil/agentfake/tuiclaude`: fake interactive claude, `TUIClaude` (imports `agentfake`)
 - `testutil/runnerfake`, `testutil/vtterm` (terminal-emulator rig), `testutil/teatestv2`, `testutil/claudeenv`

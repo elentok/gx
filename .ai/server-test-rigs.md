@@ -1,6 +1,27 @@
 # Server test rigs: traps
 
-Facts checked in code. Paths are under `server/servertest/`.
+Facts checked in code. Bare file names are under `server/servertest/`. A path marked "repo path" starts at the
+repo root.
+
+## Fake agents
+
+- `servertest.Start` and `StartWithStore` with no runner option already run runner-launched agents on fake Claude.
+  How to drive it, and what else needs a rig: [agentfake.md](agentfake.md).
+
+## Import cycle
+
+- `servertest` imports `server`. A `package server` test file cannot import it ("import cycle not allowed in
+  test"). A `package server_test` file in the same directory can.
+- A helper that in-package tests need must live in a package that imports no server package, as repo path
+  `server/judges/judgestest` does.
+
+## Rescan and migrations
+
+- Until the start-up migrations end, which only `Serve` does, the ticket index's rescan returns at once having
+  read nothing (`rescanTree`, repo path `server/index/watch.go`).
+- `Server.Rescan` waits for the migrations first, so on a server that was built and never served it blocks.
+- An in-package test that builds a server with `New` must run `Serve` in a goroutine before it rescans. Example:
+  `judgeQuestionNotes`, repo path `server/server_notify_test.go`.
 
 ## Fixtures
 
@@ -8,7 +29,7 @@ Facts checked in code. Paths are under `server/servertest/`.
   `project.json` when it is missing. A test for an unregistered project must remove the file after
   the write.
 - `SetProjectRepo` and `SetProjectRepoNoAutoMerge` (`projects.go`): a One-off web test needs one of
-  them. A cancelled One-off moves to `one-offs-archived` (`server/queue/oneoffsweep.go`).
+  them. A cancelled One-off moves to `one-offs-archived` (repo path `server/queue/oneoffsweep.go`).
 - `StartWithStore` and `Harness.Restart` (`start.go`): use them to restart on the same store.
 
 ## Turn hooks
