@@ -29,7 +29,7 @@ var errNotCurrent = errors.New("not the current judge")
 // the ticket log, then the judge fields on the ticket. CurrentJudge stays set,
 // as the asking list reads it. A result that closes the follow-up or sends it to
 // a Backlog also moves it, and then nothing is saved unless the move succeeds.
-// The caller holds mu.
+// The caller holds the record lock.
 func (j *Judges) apply(rec record, result wirejudges.Result) (wirejudges.Submit, error) {
 	var none wirejudges.Submit
 	notCurrent := none.Refuse(wirejudges.ReasonNotCurrent,
@@ -198,7 +198,7 @@ func (j *Judges) toBacklog(rec record, loc tickets.Location, result wirejudges.R
 	}
 	// The record remembers the move, as the follow-up's address can be reused.
 	rec.MovedTo = moved.To.String()
-	return j.save(rec)
+	return j.Records.save(rec)
 }
 
 // close closes the follow-up at loc with the Judge's reason and evidence, saving
@@ -222,7 +222,7 @@ func (j *Judges) close(rec record, loc tickets.Location, result wirejudges.Resul
 	}
 	// The record remembers the close, as the follow-up's address can be reused.
 	rec.Closed = true
-	return j.save(rec)
+	return j.Records.save(rec)
 }
 
 // seenAgainRunes cuts the evidence on a kept ticket; the closed follow-up's

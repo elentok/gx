@@ -85,7 +85,7 @@ func Routes(get func() *Judges) []wire.Route {
 				http.Error(w, err.Error(), http.StatusBadRequest)
 				return
 			}
-			res, err := get().Ready(req)
+			res, err := get().Records.Ready(req)
 			write(w, res, err)
 		}},
 		{Pattern: "POST /v1/judges/submit", Web: wire.WebNone, Handler: func(w http.ResponseWriter, r *http.Request) {

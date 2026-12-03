@@ -24,7 +24,7 @@ func TestJudgeUsage_SampleInTheJudgeHomeReachesTheGate(t *testing.T) {
 			r := newCodexUsageRig(t)
 			s := r.server()
 			j := judges.New(judges.Deps{StateDir: r.stateDir})
-			s.projects.SetSavedCodexHome(j.SavedCodexHome)
+			s.projects.SetSavedCodexHome(j.Records.SavedCodexHome)
 			judge := tickets.Address{Project: "proj", Epic: epic, ID: "01"}
 			if err := os.WriteFile(filepath.Join(r.codexHome, "auth.json"), []byte("{}"), 0o644); err != nil {
 				t.Fatal(err)
@@ -32,7 +32,7 @@ func TestJudgeUsage_SampleInTheJudgeHomeReachesTheGate(t *testing.T) {
 			if err := j.Create(judge, tickets.Address{Project: "proj", Epic: "follow-ups", ID: "02"}, ""); err != nil {
 				t.Fatal(err)
 			}
-			home, err := j.PrepareCodexHome(judge, r.codexHome)
+			home, err := j.Records.PrepareCodexHome(judge, r.codexHome)
 			if err != nil {
 				t.Fatal(err)
 			}

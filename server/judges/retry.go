@@ -1,7 +1,6 @@
 package judges
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
 
@@ -103,7 +102,7 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 		return target, "", err
 	}
 	// An archived judge's record and follow-up still name its earlier address.
-	rec, ok, err := firstRecord(j, append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
+	rec, ok, err := j.Records.first(append([]string{addr.String()}, tickets.NamedAddresses(judge.Ticket)...))
 	if err != nil || !ok {
 		return target, unknownJudge(address), err
 	}
@@ -143,21 +142,4 @@ func (j *Judges) retryable(address string) (target retryTarget, refusal string, 
 
 // FollowUpOf is the address of the follow-up the judge at address judges, where
 // the follow-up moved to if it moved. Empty when the judge has no record.
-func FollowUpOf(j *Judges, address string) string {
-	rec, ok, err := firstRecord(j, []string{address})
-	if err != nil || !ok {
-		return ""
-	}
-	return cmp.Or(rec.MovedTo, rec.FollowUp)
-}
-
-func firstRecord(j *Judges, addresses []string) (record, bool, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	for _, a := range addresses {
-		if rec, ok, err := j.load(a); err != nil || ok {
-			return rec, ok, err
-		}
-	}
-	return record{}, false, nil
-}
+func FollowUpOf(j *Judges, address string) string { return j.Records.followUpNow(address) }

@@ -205,7 +205,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	var launchedAt time.Time // of the latest start, the one that yields the session
 	start := func() (agentrunner.Session, error) {
 		if isJudge(t) {
-			if err := l.Judges.ClearSession(ticket); err != nil {
+			if err := l.Judges.Records.ClearSession(ticket); err != nil {
 				return agentrunner.Session{}, err
 			}
 		}
@@ -300,7 +300,7 @@ func (l *Launcher) launch(deps deps.Deps, ticket tickets.Address, one ralphloop.
 	}
 	run := runs.Run{Address: ticket.String(), Agent: string(agentKind), Runner: deps.Runner.Name(), Session: session, Model: one.Model, Effort: one.Effort, LaunchedAt: launchedAt}
 	if isJudge(t) && agentKind == agent.AgentCodex {
-		run.CodexHome = l.Judges.CodexHome(ticket)
+		run.CodexHome = l.Judges.Records.CodexHome(ticket)
 	}
 	return run, nil
 }

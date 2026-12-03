@@ -299,7 +299,7 @@ func TestReady_NeedsAnAnsweredToolsList(t *testing.T) {
 	if isErr, text := toolText(t, got[0]); !isErr || text == "" {
 		t.Errorf("ready before tools/list: isError %v, %q", isErr, text)
 	}
-	if ready, err := r.judges.IsReady(judge); err != nil || ready {
+	if ready, err := r.judges.Records.IsReady(judge); err != nil || ready {
 		t.Fatalf("ready = %v, err = %v before tools/list", ready, err)
 	}
 
@@ -310,7 +310,7 @@ func TestReady_NeedsAnAnsweredToolsList(t *testing.T) {
 	if !strings.Contains(string(got[1].Result), `"content":[]`) {
 		t.Errorf("ready = %s, want empty content", got[1].Result)
 	}
-	if ready, err := r.judges.IsReady(judge); err != nil || !ready {
+	if ready, err := r.judges.Records.IsReady(judge); err != nil || !ready {
 		t.Errorf("ready = %v, err = %v, want it recorded", ready, err)
 	}
 }

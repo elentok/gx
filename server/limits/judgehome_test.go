@@ -38,7 +38,7 @@ func TestJudgeTokenPoll_CodexTotalComesFromTheJudgeHome(t *testing.T) {
 	if err := j.Create(judge, tickets.Address{Project: "proj", Epic: "follow-ups", ID: "02"}, ""); err != nil {
 		t.Fatal(err)
 	}
-	home, err := j.PrepareCodexHome(judge, person)
+	home, err := j.Records.PrepareCodexHome(judge, person)
 	if err != nil {
 		t.Fatal(err)
 	}

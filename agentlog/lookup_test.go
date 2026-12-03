@@ -199,7 +199,7 @@ func TestJudgeAgentLog_CodexReadsItsHome(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(personHome, "auth.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	judgeHome, err := j.PrepareCodexHome(addr, personHome)
+	judgeHome, err := j.Records.PrepareCodexHome(addr, personHome)
 	if err != nil {
 		t.Fatal(err)
 	}

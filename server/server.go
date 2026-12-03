@@ -565,7 +565,7 @@ func New(cfg Config) (*Server, error) {
 		Ratio:       func(harness string) float64 { return judgeRatio(cfg.TicketStore, s.idx.Loaded(), harness) },
 		// s.ops is built later.
 		Cancel: func(req wire.QueueRequest) (wire.QueueResult, error) { return s.ops.Cancel(req) }})
-	s.projects.SetSavedCodexHome(s.judges.SavedCodexHome)
+	s.projects.SetSavedCodexHome(s.judges.Records.SavedCodexHome)
 	chatCfg := chat.Config{
 		TranscriptMissTTL: cfg.TranscriptMissTTL, ChatPollInterval: cfg.ChatPollInterval,
 		StallThreshold: cfg.StallThreshold, CommandListAge: cfg.CommandListAge,

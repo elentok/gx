@@ -112,5 +112,5 @@ func (j *Judges) ready(rec record, loc tickets.Location, commit string, ratio fl
 	}
 	// The record remembers the close, as the follow-up's address can be reused.
 	rec.Closed = true
-	return j.save(rec)
+	return j.Records.save(rec)
 }

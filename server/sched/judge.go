@@ -62,7 +62,7 @@ func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitEr
 	if codex {
 		started, err = l.codexJudgeAnswered(rc, addr)
 	} else {
-		started, err = l.Judges.IsReady(addr)
+		started, err = l.Judges.Records.IsReady(addr)
 	}
 	if err != nil {
 		return errors.Join(waitErr, err)
@@ -89,7 +89,7 @@ func (l *Launcher) judgeStartFailure(rc runContext, addr tickets.Address, waitEr
 // codexJudgeAnswered reports whether the model answered this session of a Codex
 // Judge. The Judge's home outlives a session, so an older rollout does not count.
 func (l *Launcher) codexJudgeAnswered(rc runContext, addr tickets.Address) (bool, error) {
-	path, ok, err := codexsession.LocateRollout(l.Judges.CodexHome(addr), rc.wt.Path, rc.run.LaunchedAt)
+	path, ok, err := codexsession.LocateRollout(l.Judges.Records.CodexHome(addr), rc.wt.Path, rc.run.LaunchedAt)
 	if err != nil || !ok {
 		return false, err
 	}
@@ -105,11 +105,11 @@ func (l *Launcher) judgeSpec(ticket tickets.Address, one ralphloop.OneIteration,
 	if err != nil {
 		return none, "", fmt.Errorf("judge tools: %w", err)
 	}
-	followUp, err := l.Judges.FollowUp(ticket)
+	followUp, err := l.Judges.Records.FollowUp(ticket)
 	if err != nil {
 		return none, "", err
 	}
-	maxPart, err := l.Judges.MaxPart(ticket)
+	maxPart, err := l.Judges.Records.MaxPart(ticket)
 	if err != nil {
 		return none, "", err
 	}
@@ -159,7 +159,7 @@ func (l *Launcher) codexJudgeSpec(ticket tickets.Address, launch agent.JudgeLaun
 	if err != nil {
 		return none, err
 	}
-	home, err := l.Judges.PrepareCodexHome(ticket, personHome)
+	home, err := l.Judges.Records.PrepareCodexHome(ticket, personHome)
 	if err != nil {
 		return none, err
 	}

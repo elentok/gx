@@ -417,7 +417,7 @@ func awaitJudgeRun(t *testing.T, h *servertest.Harness, fake *runnerfake.Runner,
 
 func markJudgeReady(t *testing.T, h *servertest.Harness) {
 	t.Helper()
-	res, err := judges.New(judges.Deps{StateDir: h.StateDir}).Ready(wirejudges.ReadyRequest{Judge: "proj:epic-a/01"})
+	res, err := judges.New(judges.Deps{StateDir: h.StateDir}).Records.Ready(wirejudges.ReadyRequest{Judge: "proj:epic-a/01"})
 	if err != nil || res.Refused {
 		t.Fatalf("ready: %+v, %v", res, err)
 	}

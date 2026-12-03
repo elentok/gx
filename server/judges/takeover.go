@@ -83,7 +83,7 @@ type heldFollowUp struct {
 // it over, and reports whether the judge is to be cancelled: it is, too, when
 // its follow-up is gone or has another current judge.
 func takenOverBy(j *Judges, judge string, held map[string]heldFollowUp, live bool) bool {
-	rec, ok, err := firstRecord(j, []string{judge})
+	rec, ok, err := j.Records.first([]string{judge})
 	if err != nil || !ok {
 		return false
 	}

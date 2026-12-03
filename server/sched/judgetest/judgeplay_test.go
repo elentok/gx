@@ -142,7 +142,7 @@ func (s scriptedJudge) waitTicket(t *testing.T, text string) {
 
 func (s scriptedJudge) wantReady(t *testing.T, want bool) {
 	t.Helper()
-	if ready, err := s.records.IsReady(s.judge); err != nil || ready != want {
+	if ready, err := s.records.Records.IsReady(s.judge); err != nil || ready != want {
 		t.Errorf("IsReady = %v, %v; want %v", ready, err, want)
 	}
 }
@@ -153,7 +153,7 @@ func TestJudgePlay_FakeClaudeReadsEveryPartAndHearsTheSubmitRefusal(t *testing.T
 	events := s.waitEvent(t, judgeplay.EventEnd)
 
 	s.wantReady(t, true)
-	if read, err := s.records.AllRead(s.judge); err != nil || !read {
+	if read, err := s.records.Records.AllRead(s.judge); err != nil || !read {
 		t.Errorf("AllRead = %v, %v; want true", read, err)
 	}
 	var parts []string

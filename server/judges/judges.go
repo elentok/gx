@@ -6,21 +6,16 @@ package judges
 
 import (
 	"crypto/rand"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"net/url"
 	"os"
-	"path/filepath"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/elentok/gx/config"
-	"github.com/elentok/gx/fsutil"
 	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/tickets"
@@ -76,8 +71,10 @@ func (j *Judges) ratio(project string) float64 {
 
 // Judges serves the Judges' reads and starts new Judges.
 type Judges struct {
-	d  Deps
-	mu sync.Mutex // guards the record files
+	// Records holds the saved records. Its lock is taken after any lock below.
+	Records *Records
+
+	d Deps
 
 	retryMu sync.Mutex // makes Retry's check, cancel and create one step
 
@@ -95,43 +92,7 @@ type Judges struct {
 }
 
 // New builds Judges.
-func New(d Deps) *Judges { return &Judges{d: d} }
-
-// record is what gx saves of one Judge. Parts, Listed and Backlogs are built at
-// the first read and then kept, so a Judge never sees its assignment change
-// under it.
-type record struct {
-	Judge    string            `json:"judge"`
-	FollowUp string            `json:"followUp"`
-	Note     string            `json:"note,omitempty"`
-	Key      string            `json:"key"`
-	Parts    []string          `json:"parts,omitempty"`
-	Read     []bool            `json:"read,omitempty"`
-	Listed   map[string]listed `json:"listed,omitempty"`
-	Backlogs []string          `json:"backlogs,omitempty"`
-	Ready    bool              `json:"ready,omitempty"`
-	// CodexHome is the Codex home of a Codex judge's latest launch.
-	CodexHome string `json:"codex_home,omitempty"`
-	// Checkout is the folder the Judge's latest launch reads, which a submit
-	// checks the parts against.
-	Checkout string `json:"checkout,omitempty"`
-	// Closed says the Judge's result closed its follow-up.
-	Closed bool `json:"closed,omitempty"`
-	// NoClose is set on a judge that Reopen started: its submit may not close.
-	NoClose bool `json:"no_close,omitempty"`
-	// MovedTo is the Backlog ticket the Judge's result made of its follow-up.
-	// FollowUp keeps the old address, which the Judge submits with.
-	MovedTo string `json:"moved_to,omitempty"`
-	// MaxPart is the largest plain estimate one part may have, saved when the
-	// Judge is created so its prompt and its submit check agree.
-	MaxPart int `json:"max_part,omitempty"`
-}
-
-// listed is where a ticket the assignment names was when it was built.
-type listed struct {
-	Path  string `json:"path"`
-	Title string `json:"title"`
-}
+func New(d Deps) *Judges { return &Judges{d: d, Records: &Records{stateDir: d.StateDir}} }
 
 // Create saves the record of a new Judge of followUp, replacing any older one.
 // note is the person's answer or note, empty when there is none.
@@ -141,49 +102,10 @@ func (j *Judges) Create(judge, followUp tickets.Address, note string) error {
 
 // create is Create, with noClose set for a judge that Reopen started.
 func create(j *Judges, judge, followUp tickets.Address, note string, noClose bool) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.save(record{
+	return j.Records.create(record{
 		Judge: judge.String(), FollowUp: followUp.String(), Note: note, Key: rand.Text(), NoClose: noClose,
 		MaxPart: ticketspec.MaxPartPlain(j.ratio(followUp.Project)),
 	})
-}
-
-// maxPart is the largest plain estimate one part may have. A record saved
-// before the limit was kept gets the limit in real work.
-func (r record) maxPart() int {
-	if r.MaxPart > 0 {
-		return r.MaxPart
-	}
-	return ticketspec.SplitLimitTokens
-}
-
-// MaxPart is the largest plain estimate a part of judge's result may have.
-func (j *Judges) MaxPart(judge tickets.Address) (int, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, ok, err := j.load(judge.String())
-	if err != nil {
-		return 0, err
-	}
-	if !ok {
-		return 0, errors.New(unknownJudge(judge.String()))
-	}
-	return rec.maxPart(), nil
-}
-
-// FollowUp is the address of the follow-up judge judges.
-func (j *Judges) FollowUp(judge tickets.Address) (string, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, ok, err := j.load(judge.String())
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", errors.New(unknownJudge(judge.String()))
-	}
-	return rec.FollowUp, nil
 }
 
 // SaveCheckout saves the folder judge reads on its record, and on its follow-up
@@ -191,7 +113,7 @@ func (j *Judges) FollowUp(judge tickets.Address) (string, error) {
 // gone, or its current judge is another one: a closed follow-up's address can go
 // to another ticket.
 func (j *Judges) SaveCheckout(judge tickets.Address, commit, path string) error {
-	saved, err := j.saveCheckoutPath(judge.String(), path)
+	saved, err := j.Records.saveCheckout(judge.String(), path)
 	if err != nil {
 		return err
 	}
@@ -214,35 +136,10 @@ func (j *Judges) SaveCheckout(judge tickets.Address, commit, path string) error 
 	})
 }
 
-// saveCheckoutPath saves path on judge's record and returns its follow-up.
-func (j *Judges) saveCheckoutPath(judge, path string) (string, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, ok, err := j.load(judge)
-	if err != nil {
-		return "", err
-	}
-	if !ok {
-		return "", errors.New(unknownJudge(judge))
-	}
-	rec.Checkout = path
-	return rec.FollowUp, j.save(rec)
-}
-
-// AllRead reports whether the Judge has read every part of its assignment.
-func (j *Judges) AllRead(judge tickets.Address) (bool, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, _, err := j.load(judge.String())
-	return rec.allRead(), err
-}
-
-func (r record) allRead() bool { return len(r.Read) > 0 && !slices.Contains(r.Read, false) }
-
 // Assignment returns one part of the Judge's assignment and records it as read.
 func (j *Judges) Assignment(req wirejudges.AssignmentRequest) (wirejudges.Assignment, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.Records.mu.Lock()
+	defer j.Records.mu.Unlock()
 	var none wirejudges.Assignment
 	rec, ok, err := j.built(req.Judge)
 	if err != nil {
@@ -256,7 +153,7 @@ func (j *Judges) Assignment(req wirejudges.AssignmentRequest) (wirejudges.Assign
 			fmt.Sprintf("no part %d: the assignment has parts 1 to %d", req.Part, len(rec.Parts))), nil
 	}
 	rec.Read[req.Part-1] = true
-	if err := j.save(rec); err != nil {
+	if err := j.Records.save(rec); err != nil {
 		return none, err
 	}
 	return wirejudges.Assignment{Part: req.Part, Parts: len(rec.Parts), Text: rec.Parts[req.Part-1]}, nil
@@ -264,8 +161,8 @@ func (j *Judges) Assignment(req wirejudges.AssignmentRequest) (wirejudges.Assign
 
 // OpenTicket returns the text of a ticket the Judge's assignment lists.
 func (j *Judges) OpenTicket(judge, address string) (wirejudges.LinkedTicket, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.Records.mu.Lock()
+	defer j.Records.mu.Unlock()
 	var none wirejudges.LinkedTicket
 	rec, ok, err := j.built(judge)
 	if err != nil {
@@ -327,57 +224,15 @@ func (j *Judges) locate(addr tickets.Address) (tickets.Location, error) {
 	return tickets.Locate(addr.Project, dir, live, addr)
 }
 
-func unknownJudge(judge string) string { return fmt.Sprintf("no judge %q", judge) }
-
 // built loads the Judge's record, building its assignment on the first read. ok
-// is false when there is no such Judge. The caller holds mu.
+// is false when there is no such Judge. The caller holds the record lock.
 func (j *Judges) built(judge string) (record, bool, error) {
-	rec, ok, err := j.load(judge)
+	rec, ok, err := j.Records.load(judge)
 	if err != nil || !ok || len(rec.Parts) > 0 {
 		return rec, ok, err
 	}
 	if err := j.build(&rec); err != nil {
 		return rec, false, err
 	}
-	return rec, true, j.save(rec)
-}
-
-// SavedCodexHome is the Codex home addr's judge record holds, "" without a
-// record or a home.
-func (j *Judges) SavedCodexHome(addr tickets.Address) (string, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, _, err := j.load(addr.String())
-	return rec.CodexHome, err
-}
-
-func (j *Judges) path(judge string) string {
-	return filepath.Join(j.d.StateDir, "judges", url.QueryEscape(judge)+".json")
-}
-
-func (j *Judges) load(judge string) (record, bool, error) {
-	var rec record
-	data, err := os.ReadFile(j.path(judge))
-	if errors.Is(err, fs.ErrNotExist) {
-		return rec, false, nil
-	}
-	if err != nil {
-		return rec, false, err
-	}
-	if err := json.Unmarshal(data, &rec); err != nil {
-		return rec, false, fmt.Errorf("judge record %s: %w", j.path(judge), err)
-	}
-	return rec, true, nil
-}
-
-func (j *Judges) save(rec record) error {
-	data, err := json.Marshal(rec)
-	if err != nil {
-		return err
-	}
-	path := j.path(rec.Judge)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return fsutil.WriteFilePrivateAtomic(path, data)
+	return rec, true, j.Records.save(rec)
 }

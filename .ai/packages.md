@@ -137,7 +137,7 @@ import the root.
   (`Deps` read on each request)
 - `server/judges/`: a Judge's assignment in parts, the tickets it lists, its pinned git history,
   its tool list, ready signal and (still refused) result submit,
-  one record per Judge in the state dir
+  `Records`, one per Judge in the state dir
   (`Create`, `AllRead`; routes not served by the web)
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
 - `server/wire/ticketwriting/`: ticket-writing progress wire types (generated)

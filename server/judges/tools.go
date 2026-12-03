@@ -27,53 +27,17 @@ func (j *Judges) Tools(judge string) (wirejudges.Tools, error) {
 	return wirejudges.Tools{Tools: names}, nil
 }
 
-// Ready records that the Judge's gx tools are up.
-func (j *Judges) Ready(req wirejudges.ReadyRequest) (wirejudges.Ready, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	var none wirejudges.Ready
-	rec, ok, err := j.load(req.Judge)
-	if err != nil {
-		return none, err
-	}
-	if !ok {
-		return none.Refuse(wirejudges.ReasonUnknownJudge, unknownJudge(req.Judge)), nil
-	}
-	rec.Ready = true
-	return none, j.save(rec)
-}
-
-// IsReady reports whether the Judge's gx tools have said they are up.
-func (j *Judges) IsReady(judge tickets.Address) (bool, error) {
-	rec, _, err := j.saved(judge.String())
-	return rec.Ready, err
-}
-
-// ClearSession forgets what an earlier session did, its Ready and the parts it
-// read, ahead of a new one. The assignment itself stays.
-func (j *Judges) ClearSession(judge tickets.Address) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, ok, err := j.load(judge.String())
-	if err != nil || !ok {
-		return err
-	}
-	rec.Ready = false
-	clear(rec.Read)
-	return j.save(rec)
-}
-
 // FinishSaved reports the Judge finished when its follow-up already holds its
 // result, as a stop can fall between the save and the report. Otherwise it does
 // nothing.
 func (j *Judges) FinishSaved(judge tickets.Address) error {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, ok, err := j.load(judge.String())
+	j.Records.mu.Lock()
+	defer j.Records.mu.Unlock()
+	rec, ok, err := j.Records.load(judge.String())
 	if err != nil || !ok || rec.FollowUp == "" {
 		return err
 	}
-	if rec.Closed || rec.MovedTo != "" {
+	if rec.movedOrClosed() {
 		return j.reportFinished(rec.Judge)
 	}
 	_, ticket, err := j.followUpTicket(rec)
@@ -101,10 +65,10 @@ func (j *Judges) Submit(req wirejudges.SubmitRequest) (wirejudges.Submit, error)
 		rescanBlockers(j)
 	}()
 	// Held across the check and the save, so two submits cannot both pass.
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.Records.mu.Lock()
+	defer j.Records.mu.Unlock()
 	var none wirejudges.Submit
-	rec, ok, err := j.load(req.Judge)
+	rec, ok, err := j.Records.load(req.Judge)
 	if err != nil {
 		return none, err
 	}

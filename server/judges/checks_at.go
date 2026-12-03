@@ -51,7 +51,7 @@ func (j *Judges) CheckPartsAt(followUp tickets.Address, commit string, parts []w
 	}
 
 	result := wirejudges.Result{Result: wirejudges.ResultReady, Parts: parts}
-	s, err := j.submissionOf(record{Checkout: root}, followUp.Project, result)
+	s, err := j.submissionOf(record{session: session{Checkout: root}}, followUp.Project, result)
 	if err != nil {
 		return nil, err
 	}

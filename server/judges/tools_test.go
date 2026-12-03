@@ -29,7 +29,7 @@ func (r rig) tools(t *testing.T, address tickets.Address) wirejudges.Tools {
 
 func (r rig) isReady(t *testing.T, address tickets.Address) bool {
 	t.Helper()
-	ready, err := r.judges.IsReady(address)
+	ready, err := r.judges.Records.IsReady(address)
 	if err != nil {
 		t.Fatal(err)
 	}

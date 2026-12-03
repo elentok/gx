@@ -311,7 +311,7 @@ func TestAllRead_NeedsEveryPartAndSurvivesARestart(t *testing.T) {
 	r.create(t, judge, "")
 	allRead := func() bool {
 		t.Helper()
-		got, err := r.judges.AllRead(judge)
+		got, err := r.judges.Records.AllRead(judge)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -38,7 +38,7 @@ func (l Locator) transcriptPath(cwd, sessionID string) string {
 // codexHomeOf is where a's Codex agent keeps its rollouts: a judge's saved home,
 // else CodexHome.
 func (l Locator) codexHomeOf(a tickets.Address) (string, error) {
-	home, err := judges.New(judges.Deps{StateDir: l.StateDir}).SavedCodexHome(a)
+	home, err := judges.New(judges.Deps{StateDir: l.StateDir}).Records.SavedCodexHome(a)
 	if err != nil {
 		return "", err
 	}

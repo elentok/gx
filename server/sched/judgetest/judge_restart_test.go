@@ -119,7 +119,7 @@ func TestJudgeRestart_HeldJudgeStaysTheOnlyOneAndSavesItsResult(t *testing.T) {
 	if n := bytes.Count(data, []byte(`"initialize"`)); n != 1 {
 		t.Errorf("%d judge agents started, want 1:\n%s", n, data)
 	}
-	if read, err := s.records.AllRead(s.judge); err != nil || !read {
+	if read, err := s.records.Records.AllRead(s.judge); err != nil || !read {
 		t.Errorf("AllRead = %v, %v; want the live agent's reads kept", read, err)
 	}
 }
@@ -164,7 +164,7 @@ func TestJudgeRestart_LostAgentIsRelaunchedWithoutAPause(t *testing.T) {
 			if ticket.Status != schema.StatusClaimed || ticket.PausedClass() != "" {
 				t.Errorf("judge status = %q, paused %q; want claimed again", ticket.Status, ticket.PausedClass())
 			}
-			if read, err := records.AllRead(judge); err != nil || read {
+			if read, err := records.Records.AllRead(judge); err != nil || read {
 				t.Errorf("AllRead = %v, %v; want the lost agent's reads forgotten", read, err)
 			}
 			// End the agent's turn so its run settles before the harness tears down.

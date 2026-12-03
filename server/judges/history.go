@@ -72,7 +72,7 @@ func (j *Judges) History(req wirejudges.HistoryRequest) (wirejudges.History, err
 // project loads the Judge's record, its follow-up's address and that project's
 // file. ok is false when there is no such Judge.
 func (j *Judges) project(judge string) (rec record, followUp tickets.Address, pf config.ProjectFile, ok bool, err error) {
-	rec, ok, err = j.saved(judge)
+	rec, ok, err = j.Records.saved(judge)
 	if err != nil || !ok {
 		return
 	}
@@ -86,13 +86,6 @@ func (j *Judges) project(judge string) (rec record, followUp tickets.Address, pf
 	}
 	pf, err = j.d.Projects.ProjectFile(dir)
 	return
-}
-
-// saved loads the Judge's record without building its assignment.
-func (j *Judges) saved(judge string) (record, bool, error) {
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	return j.load(judge)
 }
 
 // leavesCheckout reports a path that is not a plain relative one: git reads a

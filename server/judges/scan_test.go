@@ -233,7 +233,7 @@ func TestScan_ParallelScansCreateOneJudge(t *testing.T) {
 	if got := currentJudge(t, followUpPath(store, "01", "waiting")); got != judge.String() {
 		t.Errorf("current_judge = %q, want %q", got, judge)
 	}
-	if got, err := j.FollowUp(judge); err != nil || got != followUp("01").String() {
+	if got, err := j.Records.FollowUp(judge); err != nil || got != followUp("01").String() {
 		t.Errorf("the record's follow-up = %q, %v; want %s", got, err, followUp("01"))
 	}
 }

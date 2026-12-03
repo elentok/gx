@@ -97,16 +97,16 @@ func (j *Judges) publishRecommended(loc tickets.Location, tk schema.Ticket, aske
 	}
 	result := asked
 	result.Result, result.Question = wirejudges.ResultReady, nil
-	s, err := j.submissionOf(record{Checkout: dir}, project, result)
+	s, err := j.submissionOf(record{session: session{Checkout: dir}}, project, result)
 	if err != nil {
 		return false, err
 	}
 	if len(checkParts(s, result)) > 0 {
 		return false, nil
 	}
-	j.mu.Lock()
-	defer j.mu.Unlock()
-	rec, _, err := j.load(tk.CurrentJudge)
+	j.Records.mu.Lock()
+	defer j.Records.mu.Unlock()
+	rec, _, err := j.Records.load(tk.CurrentJudge)
 	if err != nil {
 		return false, err
 	}
