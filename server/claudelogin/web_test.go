@@ -11,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
+	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/wire"
 	loginwire "github.com/elentok/gx/server/wire/claudelogin"
@@ -159,8 +161,19 @@ func TestClaudeLoginSnapshotAndEvents(t *testing.T) {
 func TestClaudeLoginCheckAgainRoute(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.Email, s.SubscriptionType = "dev@example.com", "max" })
 	h := start(t, fake, func(c *server.Config) { c.WebAddr = "127.0.0.1:0" })
 	waitBlock(t, h, "logged in", inState(loginwire.ClaudeLoginStateLoggedIn))
+	ok := loginwire.ClaudeCheckResult{Result: loginwire.ClaudeCheckOutcomeOK, Email: "dev@example.com", Plan: "max"}
+	okWaiting := ok
+	okWaiting.TicketsWaiting = true
+	hold := func(*claudefake.State) {
+		const address = "proj:e/02"
+		h.Server.Registry().Put(runs.TrackedRun{Address: address})
+		if !h.Server.Registry().MarkLoginHold(address, &claudeauth.LoginHold{Since: time.Now()}) {
+			t.Fatalf("no Login hold set on %s", address)
+		}
+	}
 	hs, err := h.Client.Handshake(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +192,8 @@ func TestClaudeLoginCheckAgainRoute(t *testing.T) {
 		change func(*claudefake.State)
 		want   loginwire.ClaudeCheckResult
 	}{
-		{func(*claudefake.State) {}, loginwire.ClaudeCheckResult{Result: loginwire.ClaudeCheckOutcomeOK}},
+		{func(*claudefake.State) {}, ok},
+		{hold, okWaiting},
 		{
 			func(s *claudefake.State) { s.KeychainExit = 36 },
 			loginwire.ClaudeCheckResult{Result: loginwire.ClaudeCheckOutcomeStillLocked, Message: "Still locked."},

@@ -111,6 +111,11 @@ const (
 type ClaudeCheckResult struct {
 	Result  ClaudeCheckOutcome `json:"result"`
 	Message string             `json:"message,omitempty"`
+	// Email, Plan and TicketsWaiting describe an ok result only. TicketsWaiting
+	// is read before the check, which releases the waiting tickets.
+	Email          string `json:"email,omitempty"`
+	Plan           string `json:"plan,omitempty"`
+	TicketsWaiting bool   `json:"tickets_waiting,omitempty"`
 }
 
 // ClaudeWarningPhase says where today is against the shown date.

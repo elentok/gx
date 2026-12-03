@@ -8,7 +8,10 @@ import {
   ClaudeSignInStateChecking,
   ClaudeSignInStateExpired,
   ClaudeSignInStateFailed,
+  ClaudeCheckOutcomeLoggedOut,
+  ClaudeCheckOutcomeOK,
   ClaudeSignInStateLink,
+  ClaudeSignInStateLocked,
   ClaudeSignInStateStarting,
   ClaudeSignInStateSuccess,
   type ClaudeSignIn,
@@ -21,6 +24,7 @@ import { signInApi, type SignInApi } from "./api"
 import { SignInAccount } from "./SignInAccount"
 import { closeClaudeSignIn, useClaudeSignInOpen } from "./signInOpen"
 import { SignInSteps } from "./SignInSteps"
+import { useClaudeCheck } from "./useClaudeCheck"
 
 const TITLE = "Log in to Claude"
 
@@ -29,6 +33,7 @@ const ENDED = new Set<string>([
   ClaudeSignInStateSuccess,
   ClaudeSignInStateFailed,
   ClaudeSignInStateExpired,
+  ClaudeSignInStateLocked,
 ])
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e))
@@ -88,15 +93,27 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
     const res = await ask(api.read)
     if (res) watch(res.sign_in)
   }, [api, ask, watch])
-  useRefetchOnEvents(useConnectionContext(), read)
+  const connection = useConnectionContext()
+  useRefetchOnEvents(connection, read)
   // Any answer closes, "no-sign-in" included.
   const cancel = () => api.cancel().then(onClose, (e: unknown) => setProblem(errorText(e)))
-  const startAgain = () => {
+  const startAgain = useCallback(() => {
     watched.current = undefined
     setSignIn(undefined)
     setCode("")
     start()
-  }
+  }, [start])
+  const { check, pending: rechecking, result: checked, message } = useClaudeCheck(api.check)
+  // An effect, so a result that lands after the dialog is closed starts no sign-in.
+  useEffect(() => {
+    if (checked?.result === ClaudeCheckOutcomeLoggedOut) startAgain()
+    if (checked?.result !== ClaudeCheckOutcomeOK || !watched.current) return
+    const { email, plan, tickets_waiting } = checked
+    const { id } = watched.current
+    watched.current = { id, state: ClaudeSignInStateSuccess, email, plan, tickets_waiting }
+    setSignIn(watched.current)
+    connection.refresh()
+  }, [checked, startAgain, connection])
 
   const state = signIn?.state
   const checking = state === ClaudeSignInStateChecking
@@ -105,11 +122,12 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
   const failed = state === ClaudeSignInStateFailed
   const expired = state === ClaudeSignInStateExpired
   const unsuccessful = failed || expired
+  const locked = state === ClaudeSignInStateLocked
   const starting = !problem && (!signIn || state === ClaudeSignInStateStarting)
   const link = state === ClaudeSignInStateLink || checking || badCode ? signIn?.link : undefined
 
   // A result outlives any later request, so its error is not shown.
-  const requestFailed = !!problem && !link && !success && !unsuccessful
+  const requestFailed = !!problem && !link && !success && !unsuccessful && !locked
 
   // A ref, as a second press can land before the button is drawn disabled.
   const inFlight = useRef(false)
@@ -133,7 +151,9 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
       ? "Login failed"
       : expired
         ? "Sign-in expired"
-        : TITLE
+        : locked
+          ? "The keychain is locked"
+          : TITLE
   return (
     <BottomSheet
       label={title}
@@ -195,9 +215,25 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
         </Text>
       )}
       {expired && (
-        <Text fontSize="sm" color="text.muted">
+        <Text fontSize="sm" color="text.muted" data-mock-part="reason">
           A sign-in stays open for 15 minutes. Your login did not change.
         </Text>
+      )}
+      {locked && (
+        <>
+          <Text fontSize="sm" data-mock-part="instruction">
+            On the gx Mac, open Keychain Access and choose “Unlock Keychain “login”…”.
+          </Text>
+          {message && (
+            <Text role="alert" fontSize="sm" color="tone.paused.fg" overflowWrap="anywhere">
+              {message}
+            </Text>
+          )}
+          <Text fontSize="sm" color="text.muted">
+            Claude cannot save a new login until then. The keychain may still use an old Mac
+            password.
+          </Text>
+        </>
       )}
       {requestFailed && (
         <Text role="alert" color="tone.paused.fg" overflowWrap="anywhere">
@@ -209,9 +245,18 @@ export function SignInDialog({ api, onClose }: { api: SignInApi; onClose: () => 
           <Button onClick={onClose}>Done</Button>
         ) : (
           <>
-            <Button emphasis="ghost" tone="muted" onClick={unsuccessful ? onClose : cancel}>
-              {unsuccessful ? "Close" : "Cancel sign-in"}
+            <Button
+              emphasis="ghost"
+              tone="muted"
+              onClick={unsuccessful || locked ? onClose : cancel}
+            >
+              {unsuccessful || locked ? "Close" : "Cancel sign-in"}
             </Button>
+            {locked && (
+              <Button disabled={rechecking} onClick={check}>
+                Check again
+              </Button>
+            )}
             {(unsuccessful || requestFailed) && <Button onClick={startAgain}>Start again</Button>}
             {link && (
               <Button disabled={!trimmed || checking || sending} onClick={submit}>

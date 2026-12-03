@@ -19,11 +19,18 @@ func Routes(get func() *Login) []wire.Route {
 	return append([]wire.Route{{
 		Pattern: "POST /v1/web/claude-login/check", Web: wire.WebWrite,
 		WebHandler: func(w http.ResponseWriter, r *http.Request) {
+			l := get()
+			waiting := l.ticketsWaiting()
 			// The error only says why the outcome is unknown.
-			outcome, _ := get().CheckAgain(r.Context())
-			wire.WriteJSON(w, loginwire.ClaudeCheckResult{
+			outcome, _ := l.CheckAgain(r.Context())
+			res := loginwire.ClaudeCheckResult{
 				Result: loginwire.ClaudeCheckOutcome(outcome), Message: checkMessages[outcome],
-			})
+			}
+			if outcome == OutcomeOK {
+				st := l.Status()
+				res.Email, res.Plan, res.TicketsWaiting = st.Email, st.Plan, waiting
+			}
+			wire.WriteJSON(w, res)
 		},
 	}}, signInRoutes(get)...)
 }

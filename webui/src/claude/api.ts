@@ -1,6 +1,6 @@
 import { apiFetch } from "../apiFetch"
 import { postJSON } from "../auth/http"
-import type { ClaudeSignInResult } from "../generated/claudelogin"
+import type { ClaudeCheckResult, ClaudeSignInResult } from "../generated/claudelogin"
 import { WriteError } from "../useWrite"
 
 const BASE = "/v1/web/claude-login/sign-in/"
@@ -11,6 +11,8 @@ export interface SignInApi {
   cancel: () => Promise<ClaudeSignInResult>
   read: () => Promise<ClaudeSignInResult>
   code: (code: string) => Promise<ClaudeSignInResult>
+  /** "Check again": reads the login now. */
+  check: () => Promise<ClaudeCheckResult>
 }
 
 // The answers carry the sign-in link, so nothing here may cache or store them.
@@ -23,4 +25,5 @@ export const signInApi: SignInApi = {
     return res.json()
   },
   code: (code) => postJSON(`${BASE}code`, { code }),
+  check: () => postJSON("/v1/web/claude-login/check"),
 }

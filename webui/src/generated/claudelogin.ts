@@ -124,6 +124,13 @@ export type ClaudeCheckOutcome = typeof ClaudeCheckOutcomeOK | typeof ClaudeChec
 export interface ClaudeCheckResult {
   result: ClaudeCheckOutcome;
   message?: string;
+  /**
+   * Email, Plan and TicketsWaiting describe an ok result only. TicketsWaiting
+   * is read before the check, which releases the waiting tickets.
+   */
+  email?: string;
+  plan?: string;
+  tickets_waiting?: boolean;
 }
 /**
  * ClaudeWarningPhase says where today is against the shown date.

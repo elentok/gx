@@ -430,7 +430,7 @@ func (l *Login) finishSignIn(run *signInRun, code int) {
 	if !success {
 		return
 	}
-	waiting := l.ticketsWaiting != nil && l.ticketsWaiting()
+	waiting := l.ticketsWaiting()
 	st := l.checkNewLogin()
 	l.signIn.change(func() {
 		run.State, run.Email, run.Plan, run.TicketWaiting = SignInSuccess, st.Email, st.Plan, waiting

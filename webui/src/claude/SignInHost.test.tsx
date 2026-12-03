@@ -2,9 +2,15 @@ import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react
 import { useState, type ReactNode } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { ClaudeSignInResult, ClaudeSignInState } from "../generated/claudelogin"
+import type {
+  ClaudeCheckResult,
+  ClaudeSignInResult,
+  ClaudeSignInState,
+} from "../generated/claudelogin"
 import { REFETCH_DEBOUNCE_MS } from "../refetch"
 import { renderThemed } from "../ui/render"
+import * as toaster from "../ui/toaster"
+import { WriteError } from "../useWrite"
 import { DeviceContext, type Device } from "../useWide"
 import type { SignInApi } from "./api"
 import { SignInDialog, SignInHost } from "./SignInHost"
@@ -30,9 +36,12 @@ function setup(device: Device = "desktop") {
     code: vi.fn<(code: string) => Promise<ClaudeSignInResult>>(() =>
       Promise.resolve(result("a", "checking")),
     ),
+    check: vi.fn(() =>
+      Promise.resolve<ClaudeCheckResult>({ result: "still-locked", message: "Still locked." }),
+    ),
   }
-  const { emit, setConnected } = render(<SignInHost api={api} />, device)
-  return { api, emit, setConnected }
+  const { emit, setConnected, refresh } = render(<SignInHost api={api} />, device)
+  return { api, emit, setConnected, refresh }
 }
 
 function render(ui: ReactNode, device: Device = "desktop") {
@@ -43,7 +52,9 @@ function render(ui: ReactNode, device: Device = "desktop") {
     set.add(fn)
     return () => set.delete(fn)
   }
+  const refresh = vi.fn()
   const conn = {
+    refresh,
     getState: () => state,
     subscribe: listen(watchers),
     onEvent: listen(events),
@@ -67,7 +78,7 @@ function render(ui: ReactNode, device: Device = "desktop") {
         fn()
       })
     })
-  return { emit, setConnected }
+  return { emit, setConnected, refresh }
 }
 
 const open = () => act(async () => openClaudeSignIn())
@@ -435,6 +446,117 @@ test("an expired sign-in says so and offers Close and Start again", async () => 
   expect(spinner()).toBeTruthy()
 })
 
+const LOCKED_TITLE = "The keychain is locked"
+const locked = () => dialogNamed(LOCKED_TITLE)
+
+async function openLocked() {
+  const made = setup()
+  made.api.start.mockResolvedValue(result("a", "locked"))
+  await open()
+  return made
+}
+
+function expectLockedView() {
+  const text = locked()?.textContent
+  expect(text).toContain(
+    "On the gx Mac, open Keychain Access and choose “Unlock Keychain “login”…”.",
+  )
+  expect(text).toContain(
+    "Claude cannot save a new login until then. The keychain may still use an old Mac password.",
+  )
+  expect(text).toContain("CloseCheck again")
+  expect(screen.queryByRole("link")).toBeNull()
+  expect(screen.queryByRole("textbox")).toBeNull()
+  expect(screen.queryByRole("button", { name: "Cancel sign-in" })).toBeNull()
+}
+
+describe("a locked keychain", () => {
+  test("at the start shows the locked view, which later reads do not change", async () => {
+    vi.useFakeTimers()
+    const { api, emit } = await openLocked()
+    expectLockedView()
+    for (const later of [result("b", "link"), {}]) {
+      api.read.mockResolvedValue(later)
+      await emit()
+      expectLockedView()
+    }
+  })
+
+  test("during a sign-in switches the dialog to the locked view", async () => {
+    const { api, emit } = await watchLink()
+    api.read.mockResolvedValue(result("a", "locked"))
+    await emit()
+    expectLockedView()
+  })
+
+  const messages = {
+    "still-locked": "Still locked.",
+    unknown: "Could not check the login. gx tries again.",
+  } as const
+  for (const [outcome, message] of Object.entries(messages)) {
+    test(`a ${outcome} check shows its message`, async () => {
+      const { api } = await openLocked()
+      api.check.mockResolvedValue({ result: outcome as keyof typeof messages, message })
+      await press("Check again")
+      expect(screen.getByRole("alert").textContent).toBe(message)
+      expectLockedView()
+    })
+  }
+
+  test("a logged-out check starts a new sign-in and follows it", async () => {
+    const { api } = await openLocked()
+    api.check.mockResolvedValue({ result: "logged-out" })
+    api.start.mockResolvedValue({ sign_in: { id: "b", state: "link", link: `${LINK}/b` } })
+    await press("Check again")
+    expect(api.start).toHaveBeenCalledTimes(2)
+    expect(pageLink().getAttribute("href")).toBe(`${LINK}/b`)
+    expect(dialog()).toBeTruthy()
+  })
+
+  for (const waiting of [true, false]) {
+    test(`an ok check shows success, with tickets_waiting ${waiting}`, async () => {
+      const { api, refresh } = await openLocked()
+      api.check.mockResolvedValue({
+        result: "ok",
+        email: "dev@example.com",
+        plan: "max",
+        tickets_waiting: waiting,
+      })
+      await press("Check again")
+      const text = dialogNamed("Logged in to Claude")?.textContent
+      expect(text).toContain("dev@example.com")
+      expect(text).toContain("Max")
+      expect(text?.includes("Paused tickets start again by themselves.")).toBe(waiting)
+      expect(button("Done")).toBeTruthy()
+      expect(refresh).toHaveBeenCalledTimes(1)
+    })
+  }
+
+  test("a request error shows its text", async () => {
+    vi.spyOn(toaster, "showToast").mockImplementation(() => {})
+    const { api } = await openLocked()
+    api.check.mockRejectedValue(new WriteError("Request failed (HTTP 500)."))
+    await press("Check again")
+    expect(screen.getByRole("alert").textContent).toBe("Request failed (HTTP 500).")
+    expectLockedView()
+  })
+
+  test("Check again is disabled while it runs", async () => {
+    const { api } = await openLocked()
+    let answer!: (res: ClaudeCheckResult) => void
+    api.check.mockReturnValue(
+      new Promise<ClaudeCheckResult>((resolve) => {
+        answer = resolve
+      }),
+    )
+    expect(disabled("Check again")).toBe(false)
+    await press("Check again")
+    expect(disabled("Check again")).toBe(true)
+    await act(async () => answer({ result: "still-locked", message: "Still locked." }))
+    expect(disabled("Check again")).toBe(false)
+  })
+})
+
 describe("a shown result stays", () => {
   const titles = {
     success: "Logged in to Claude",
@@ -537,6 +659,7 @@ function fakeServer() {
     }),
     read: vi.fn(now),
     code: vi.fn(now),
+    check: vi.fn(() => Promise.resolve<ClaudeCheckResult>({ result: "ok" })),
   }
 }
 

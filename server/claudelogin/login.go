@@ -230,6 +230,9 @@ type Login struct {
 // New loads the saved state, so it holds before the first check ends.
 func New(d Deps) *Login {
 	opts := d.Options.withDefaults()
+	if d.TicketsWaiting == nil {
+		d.TicketsWaiting = func() bool { return false }
+	}
 	l := &Login{
 		env: d.Env, lookPath: d.LookPath, path: filepath.Join(d.StateDir, stateFileName), log: d.Log,
 		opts: opts, clock: &Clock{file: opts.ClockFile}, checked: make(chan struct{}, 1),
