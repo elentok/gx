@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/loggrep"
 	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/cmd/cmdbase"
 	"github.com/elentok/gx/suitehealth"
@@ -132,7 +133,7 @@ func newLog(d Deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if code := brief.LogGrep(dataDir, logPath, grep, c.OutOrStdout()); code != brief.ExitPass {
+			if code := loggrep.Run(dataDir, logPath, grep, c.OutOrStdout()); code != brief.ExitPass {
 				return &cmdbase.ExitError{Code: code}
 			}
 			return nil

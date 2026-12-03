@@ -82,6 +82,41 @@ func TestGoTestParse_CountRunsKeepOneRunsText(t *testing.T) {
 	}
 }
 
+func TestGoTestParse_CountRunsKeepTheFirstFailingRun(t *testing.T) {
+	run := func(test, result string, output ...string) string {
+		return goResult("run", test) + strings.Join(output, "") + goResult(result, test)
+	}
+	line := func(test, text string) string { return goOutput(t, test, "    a_test.go:"+text) }
+	for name, tc := range map[string]struct{ out, want string }{
+		"fail then pass": {
+			run("TestA", "fail", line("TestA", "1: boom")) + run("TestA", "pass", line("TestA", "2: fine")),
+			"p\n  TestA a_test.go:1\n        a_test.go:1: boom\n",
+		},
+		"error-led failure then pass": {
+			run("TestA", "fail", line("TestA", "1: starting"), goErrorOutput(t, "TestA", "error", "    a_test.go:2: boom")) +
+				run("TestA", "pass", line("TestA", "3: fine")),
+			"p\n  TestA a_test.go:2\n        a_test.go:2: boom\n    [1 more lines cut, search the log]\n",
+		},
+		"two messages": {
+			run("TestA", "fail", line("TestA", "1: first")) + run("TestA", "fail", line("TestA", "2: second")),
+			"p\n  TestA (x2) a_test.go:1\n        a_test.go:1: first\n",
+		},
+		"subtest": {
+			goResult("run", "TestA") + run("TestA/x", "fail", line("TestA/x", "1: boom")) + goResult("fail", "TestA") +
+				goResult("run", "TestA") + run("TestA/x", "pass", line("TestA/x", "2: fine")) + goResult("pass", "TestA"),
+			"p\n  TestA/x a_test.go:1\n        a_test.go:1: boom\n",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var w bytes.Buffer
+			renderUnits(&w, GoTest{}.Parse([]byte(tc.out), 1).Failures)
+			if w.String() != tc.want {
+				t.Errorf("renderUnits = %q, want %q", w.String(), tc.want)
+			}
+		})
+	}
+}
+
 func TestRawHead_FallsBackToTheTail(t *testing.T) {
 	var lines []string
 	for i := range 30 {

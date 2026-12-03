@@ -27,12 +27,12 @@ func SaysFailed(data []byte) bool {
 // shape: a location line, then the test name indented by two, then its text)
 // and every `slow test` limit line.
 func ParseCheckLog(data []byte) []Unit {
-	return parseCheckLog(data, func(string, string) {})
+	return ScanCheckLog(data, func(string, string) {})
 }
 
-// parseCheckLog is ParseCheckLog that also hands every line to visit, with the
+// ScanCheckLog is ParseCheckLog that also hands every line to visit, with the
 // name of the failure it belongs to (empty outside any).
-func parseCheckLog(data []byte, visit func(test, line string)) []Unit {
+func ScanCheckLog(data []byte, visit func(test, line string)) []Unit {
 	var units []Unit
 	inFail := false
 	location := ""

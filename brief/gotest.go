@@ -114,10 +114,20 @@ type goPkg struct {
 	// t.Error or t.Fatal message.
 	testErrors map[string][]string
 	testLogs   map[string][]string
+	// firstFailed holds the text of a test's first failing run, saved when the
+	// test runs again and the three maps above start over.
+	firstFailed map[string]goTestText
 	// timeout holds every output line from go's "panic: test timed out" on.
 	// The panic text is attributed to a test or to the package depending on the
 	// Go version, so all lines count.
 	timeout []string
+}
+
+// goTestText is what one run of a test printed.
+type goTestText struct{ output, errors, logs []string }
+
+func (p *goPkg) text(test string) goTestText {
+	return goTestText{p.testOutput[test], p.testErrors[test], p.testLogs[test]}
 }
 
 const goTimeoutPanic = "panic: test timed out"
@@ -134,7 +144,7 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 	pkg := func(name string) *goPkg {
 		p := pkgs[name]
 		if p == nil {
-			p = &goPkg{name: name, testOutput: map[string][]string{}, testErrors: map[string][]string{}, testLogs: map[string][]string{}}
+			p = &goPkg{name: name, testOutput: map[string][]string{}, testErrors: map[string][]string{}, testLogs: map[string][]string{}, firstFailed: map[string]goTestText{}}
 			pkgs[name] = p
 			order = append(order, p)
 		}
@@ -157,8 +167,13 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 		case "build-output":
 			buildText[ev.ImportPath] = append(buildText[ev.ImportPath], strings.TrimRight(ev.Output, "\n"))
 		case "run":
-			// -count=N runs a test N times; keep the text of the latest run.
+			// -count=N runs a test N times. The maps hold the latest run, which a
+			// timeout shows; a failure keeps its first failing run's text. Saving
+			// here and not at the fail event keeps lines that follow that event.
 			p := pkg(ev.Package)
+			if _, saved := p.firstFailed[ev.Test]; !saved && slices.Contains(p.tests, ev.Test) {
+				p.firstFailed[ev.Test] = p.text(ev.Test)
+			}
 			delete(p.testOutput, ev.Test)
 			delete(p.testErrors, ev.Test)
 			delete(p.testLogs, ev.Test)
@@ -228,9 +243,13 @@ func (GoTest) Parse(out []byte, _ int) Outcome {
 				continue
 			}
 			leaves++
-			u := Unit{Location: p.name, Name: t, Text: joinCollapsed(p.testOutput[t])}
-			if errs := p.testErrors[t]; len(errs) > 0 {
-				u.Text, u.Rest, u.ErrorLed = joinCollapsed(errs), joinCollapsed(p.testLogs[t]), true
+			text, ok := p.firstFailed[t]
+			if !ok {
+				text = p.text(t)
+			}
+			u := Unit{Location: p.name, Name: t, Text: joinCollapsed(text.output)}
+			if len(text.errors) > 0 {
+				u.Text, u.Rest, u.ErrorLed = joinCollapsed(text.errors), joinCollapsed(text.logs), true
 			}
 			failures = append(failures, u)
 		}
