@@ -5,7 +5,7 @@
     "full": "go run . brief -C webui biome"
   },
   "guards": {
-    "full": "gx brief go-test ./sleepguard ./envguard ./oldwords ./playwrightguard ./sizeguard ./setstateguard ./adrguard",
+    "full": "gx brief go-test ./sleepguard ./envguard ./oldwords ./playwrightguard ./sizeguard ./setstateguard ./adrguard ./skills/skilltext",
     "changed": "gx brief go-test -run '^TestNoNewSleeps$' ./sleepguard",
     "always": [
       { "command": "gx brief go-test -run '^TestNoEnvReads$' ./envguard", "files": ["**/*.go"] },
@@ -13,7 +13,8 @@
       { "command": "gx brief go-test ./playwrightguard", "files": ["webui/**"] },
       { "command": "gx brief go-test ./sizeguard", "files": ["**/*.go"] },
       { "command": "gx brief go-test ./setstateguard", "files": ["**/*.go"] },
-      { "command": "gx brief go-test ./adrguard", "files": ["docs/adr/**"] }
+      { "command": "gx brief go-test ./adrguard", "files": ["docs/adr/**"] },
+      { "command": "gx brief go-test ./skills/skilltext", "files": [".ai/**"] }
     ]
   },
   "test": {
