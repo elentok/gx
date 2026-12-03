@@ -21,6 +21,19 @@ func NewStatsLimitBurns(n int) wire.StatsLimitBurns {
 // buildLimitBurn adds a forecast from forecastFrom when it is non-nil.
 func buildLimitBurn(samples []wire.LimitSample, forecastFrom *wire.LimitSample, win StatsWindow, now time.Time) wire.StatsLimitBurn {
 	out := wire.StatsLimitBurn{Days: limitBurnDays(samples, win)}
+	for _, sample := range samples {
+		at := time.Unix(sample.ReceivedAt, 0)
+		bucket := win.Bucket(at)
+		if bucket < 0 {
+			continue
+		}
+		start := win.Days[bucket]
+		length := start.AddDate(0, 0, 1).Sub(start)
+		out.Readings = append(out.Readings, wire.StatsQuotaReading{
+			DayOffset:      float64(bucket) + float64(at.Sub(start))/float64(length),
+			UsedPercentage: sample.UsedPercentage,
+		})
+	}
 	withData := 0
 	for _, d := range out.Days {
 		if d.NoData {

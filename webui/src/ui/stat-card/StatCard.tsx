@@ -22,6 +22,7 @@ interface StatCardProps {
   axis: ComponentProps<typeof DayChart>["axis"]
   series: DaySeries[]
   chart?: DayChartKind | "line"
+  plot?: ReactNode
   // Series folded into another one: listed in the hover tooltip, never drawn or counted.
   folded?: ComponentProps<typeof DayChart>["folded"]
   // Overrides for the special cards; the defaults are the sum and the daily average over days with data.
@@ -48,6 +49,7 @@ export function StatCard({
   axis,
   series,
   chart = "bars",
+  plot,
   folded,
   headline,
   small,
@@ -81,21 +83,22 @@ export function StatCard({
       <Text fontSize="xs" color="text.muted" mb="2">
         {small ?? `${shortCount(average)}/day`}
       </Text>
-      {chart === "line" ? (
-        <LineChart axis={axis} color={series[0].color} values={series[0].values} />
-      ) : (
-        <DayChart
-          axis={axis}
-          series={series}
-          kind={chart}
-          folded={folded}
-          dayStyles={dayStyles}
-          dayColors={dayColors}
-          dayNotes={dayNotes}
-          extraRows={extraRows}
-          formatValue={formatValue}
-        />
-      )}
+      {plot ??
+        (chart === "line" ? (
+          <LineChart axis={axis} color={series[0].color} values={series[0].values} />
+        ) : (
+          <DayChart
+            axis={axis}
+            series={series}
+            kind={chart}
+            folded={folded}
+            dayStyles={dayStyles}
+            dayColors={dayColors}
+            dayNotes={dayNotes}
+            extraRows={extraRows}
+            formatValue={formatValue}
+          />
+        ))}
       {legend.length > 1 && (
         <Box
           as="ul"

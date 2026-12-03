@@ -19,6 +19,7 @@ import type { Tone } from "../ui/tone"
 import { amounts, costCardProps, formatDuration } from "./costCards"
 import { DesignStats } from "./DesignStats"
 import { limitBurnCards } from "./LimitBurnCards"
+import { quotaCards } from "./QuotaCards"
 import { Section } from "./Section"
 import {
   axisOf,
@@ -144,6 +145,7 @@ function mentalHealthCards(stats: Stats, axis: DayAxis): ChartCard[] {
 function costCards(stats: Stats, axis: DayAxis, project: string): ChartCard[] {
   return [
     ...limitBurnCards({ axis, burns: stats.limit_burn, project }),
+    ...quotaCards(stats.limit_burn, axis, project),
     {
       id: "tokens",
       "data-mock-part": "tokens",

@@ -239,16 +239,23 @@ type StatsGrilling struct {
 	Questions []StatsAmount `json:"questions"`
 }
 
+// StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.
+type StatsQuotaReading struct {
+	DayOffset      float64 `json:"day_offset"`
+	UsedPercentage float64 `json:"used_percentage"`
+}
+
 // StatsLimitBurn is one limit's burn over the range: one Days point per entry
 // of Stats.Days. Sum and Average cover the days with data; StartDay is the first
 // day with data and is set only when the range reaches before it. Forecast is
 // set on weekly limits that have a reading.
 type StatsLimitBurn struct {
-	Days     []LimitBurnDay `json:"days"`
-	Sum      float64        `json:"sum"`
-	Average  float64        `json:"average"`
-	StartDay string         `json:"start_day,omitempty"`
-	Forecast *LimitForecast `json:"forecast,omitempty"`
+	Days     []LimitBurnDay      `json:"days"`
+	Sum      float64             `json:"sum"`
+	Average  float64             `json:"average"`
+	StartDay string              `json:"start_day,omitempty"`
+	Forecast *LimitForecast      `json:"forecast,omitempty"`
+	Readings []StatsQuotaReading `json:"readings,omitempty"`
 }
 
 // StatsLimitBurns is the Limit burn section. It is account-wide: the project

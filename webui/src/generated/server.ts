@@ -4085,6 +4085,13 @@ export interface StatsGrilling {
   questions: StatsAmount[];
 }
 /**
+ * StatsQuotaReading is an observed percentage at a fractional day index in Stats.Days.
+ */
+export interface StatsQuotaReading {
+  day_offset: number /* float64 */;
+  used_percentage: number /* float64 */;
+}
+/**
  * StatsLimitBurn is one limit's burn over the range: one Days point per entry
  * of Stats.Days. Sum and Average cover the days with data; StartDay is the first
  * day with data and is set only when the range reaches before it. Forecast is
@@ -4096,6 +4103,7 @@ export interface StatsLimitBurn {
   average: number /* float64 */;
   start_day?: string;
   forecast?: LimitForecast;
+  readings?: StatsQuotaReading[];
 }
 /**
  * StatsLimitBurns is the Limit burn section. It is account-wide: the project

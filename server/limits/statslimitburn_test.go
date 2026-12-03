@@ -54,6 +54,9 @@ func TestStatsLimitBurn_WeeklyCarriesSeriesHeadlineAndForecast(t *testing.T) {
 		if w.Sum != 40 {
 			t.Errorf("range %d: sum = %v, want 40", n, w.Sum)
 		}
+		if len(w.Readings) != 5 || w.Readings[4].UsedPercentage-w.Readings[0].UsedPercentage != 40 {
+			t.Errorf("range %d: readings = %+v, want five with a 40-point rise", n, w.Readings)
+		}
 		// History is days 1 to 5: today and those 5 have data, and every window
 		// reaches further back than that.
 		if w.StartDay == "" {
@@ -82,7 +85,7 @@ func TestStatsLimitBurn_CodexWithoutHistoryIsAllNoData(t *testing.T) {
 			t.Errorf("codex day %d = %+v, want no data", i, d)
 		}
 	}
-	if c.Sum != 0 || c.Average != 0 || c.StartDay != "" || c.Forecast != nil {
+	if c.Sum != 0 || c.Average != 0 || c.StartDay != "" || c.Forecast != nil || len(c.Readings) != 0 {
 		t.Errorf("codex = %+v, want an empty headline and no forecast", c)
 	}
 }
