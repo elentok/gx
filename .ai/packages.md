@@ -142,8 +142,8 @@ import the root.
 - `server/wire/judges/`: wire types of a Judge's calls, its tool names, result shape and the part size limit
 - `server/wire/ticketwriting/`: ticket-writing progress wire types (generated)
 - `server/wire/prompttext/`: typed-text checks
-- `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling
-  (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail); `Pins` stores pinned charts
+- `server/stats/`: read model behind `GET /v1/stats`: throughput, friction, cost, grilling, pins
+  (imports `limits`; root implements `MapEpics`; `WebShare` for epic detail)
 - `server/sessions/`: interactive sessions:
   `Manager` (create, stop, remove, focus, banner, watches, state)
   and `Resumer` (resume, restore, handoff, link, step, fix agent).
