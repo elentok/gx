@@ -6,6 +6,8 @@ interface CardProps {
   title?: string
   /** Drawn right of the title. */
   titleControl?: ReactNode
+  /** Less space under the title, for a card that leads with a big number. */
+  tightTitle?: boolean
   tone?: Tone
   // Runs a light round the border in the tone's color, for an epic with work in flight.
   live?: boolean
@@ -19,6 +21,7 @@ interface CardProps {
 export function Card({
   title,
   titleControl,
+  tightTitle,
   tone = "muted",
   live,
   children,
@@ -31,7 +34,7 @@ export function Card({
       : ({ display: "flex", flexDirection: "column", minH: "0" } as const)
   const capped = column && { ...column, maxH: maxHeight }
   const heading = title && (
-    <Text fontFamily="condensed" fontSize="lg" fontWeight="600" mb="2">
+    <Text fontFamily="condensed" fontSize="lg" fontWeight="600" mb={tightTitle ? "1" : "2"}>
       {title}
     </Text>
   )

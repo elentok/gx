@@ -860,6 +860,14 @@ export const galleryEntries: GalleryEntry[] = [
       )),
       { label: "no title", node: <Card>{ticket.title}</Card> },
       {
+        label: "tight title",
+        node: (
+          <Card title="running" tightTitle>
+            {ticket.title}
+          </Card>
+        ),
+      },
+      {
         label: "live",
         node: (
           <Card title="running" tone="running" live>

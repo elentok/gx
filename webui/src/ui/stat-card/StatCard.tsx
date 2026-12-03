@@ -71,7 +71,7 @@ export function StatCard({
   const average = dataDays === 0 ? 0 : total / dataDays
 
   return (
-    <Card title={title} titleControl={titleControl} data-mock-part={mockPart}>
+    <Card title={title} titleControl={titleControl} tightTitle data-mock-part={mockPart}>
       <Box display="flex" alignItems="baseline" gap="2">
         <Text fontSize="2xl" fontWeight="semibold">
           {headline ?? shortCount(total)}
@@ -112,9 +112,10 @@ export function StatCard({
         <Box
           as="ul"
           display="flex"
-          gap="3"
+          columnGap="3"
+          rowGap="0"
           flexWrap="wrap"
-          mt="2"
+          mt="1"
           fontSize="xs"
           listStyleType="none"
           aria-label="Legend"
