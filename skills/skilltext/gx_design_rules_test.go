@@ -399,6 +399,24 @@ func TestGxDesignFindingAmendments(t *testing.T) {
 		"new mock path, state names and part names")
 }
 
+func TestGxDesignSpecRoundSlugScope(t *testing.T) {
+	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design step 3",
+		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
+		"When no map ticket is open and `## Not yet specified` is non-empty",
+		"before you ask the person anything",
+		"one ticket per decision with `gx tickets add`",
+		"[Ticket Types](../gx-wayfinder/SKILL.md#ticket-types)", "`wayfinder:<type>` label",
+		"does not start with `spec-round-`",
+		"Remove each graduated patch",
+		"Decisions so far already answers, with no ticket",
+		"resolve the tickets as normal frontier tickets")
+	requirePhrases(t, "gx-design spec round",
+		sectionAfter(t, design, "**One round = one closed ticket.**", "**2-round cap.**"),
+		"`spec-round-` prefix is only for a round on design questions the spec writer returned",
+		"never uses it")
+}
+
 func TestGxGrillingLowRiskDefaults(t *testing.T) {
 	text := readFile(t, "gx-grilling/SKILL.md")
 	for _, want := range []string{

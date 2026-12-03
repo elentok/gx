@@ -162,6 +162,15 @@ the ticket title during `resolve-tickets`.
    For a `grilling` ticket, load the skills named under "Asking questions" before the first
    question. Each ticket keeps its own grilling round, Resolution and Decisions so far line.
    When you record a Resolution, rewrite any Note it supersedes, as that section says.
+   - When no map ticket is open and `## Not yet specified` is non-empty, turn its questions into map
+     tickets before you ask the person anything. File one ticket per decision with `gx tickets add`,
+     as the Child ticket operation in [gx-tracker-maps.md](../gx-tracker-maps.md) says. Take
+     `--type` and the `wayfinder:<type>` label from gx-wayfinder
+     [Ticket Types](../gx-wayfinder/SKILL.md#ticket-types). Give each a short slug that names the
+     question and does not start with `spec-round-`. Remove each graduated patch from the section.
+     Remove a patch that Decisions so far already answers, with no ticket. Then resolve the tickets
+     as normal frontier tickets, so each keeps its own grilling round, Resolution and Decisions so
+     far line.
    Each map ticket Resolution ends with a claim list: each claim, its proof (a file, a command or a
    probe) and the commit it was read at. A claim is a statement about current code or behaviour that
    the decision rests on. With none, write "none".
@@ -219,7 +228,9 @@ the ticket title during `resolve-tickets`.
      ticket with the slug prefix `spec-round-` (Question is the questions, Resolution is the
      answers) plus a Decisions so far line, appended as the Close operation in
      [gx-tracker-maps.md](../gx-tracker-maps.md) says. The next dispatch names these tickets
-     with the other closed ones, so the writer reads the answers there.
+     with the other closed ones, so the writer reads the answers there. The `spec-round-` prefix is
+     only for a round on design questions the spec writer returned. A grilling round on anything
+     else, `## Not yet specified` questions included, never uses it.
    - **2-round cap.** Count the `spec-round-` tickets, so the count survives `/clear`,
      auto-advance and detours. A detour never resets it. A question too big for one round becomes
      the next round.
