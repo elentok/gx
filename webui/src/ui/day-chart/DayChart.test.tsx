@@ -89,6 +89,83 @@ describe("DayChart", () => {
     expect(rows.map((r) => r.style.columnGap)).toEqual([gap, gap])
   })
 
+  // `n` day keys from Monday 2026-11-02 on.
+  const keys = (n: number, from = 0) =>
+    Array.from({ length: n }, (_, i) =>
+      new Date(Date.UTC(2026, 10, 2 + from + i)).toISOString().slice(0, 10),
+    )
+  const chartOf = (range: number | undefined, n: number, coming = 0) =>
+    renderThemed(
+      <DayChart
+        days={keys(n)}
+        range={range}
+        comingDays={keys(coming, n)}
+        series={one(Array(n).fill(1))}
+      />,
+    ).container
+  const labels = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("[data-day-label]")]
+      .filter((l) => l.textContent !== "")
+      .map((l) => [Number(l.dataset.dayLabel), l.textContent])
+  const todays = (container: HTMLElement) =>
+    [...container.querySelectorAll<HTMLElement>("[data-today]")].map((l) => l.textContent)
+
+  it("writes the day of the month under every place of range 14 and marks today", () => {
+    const container = chartOf(14, 11, 3)
+    expect(labels(container).map(([, text]) => text)).toEqual(
+      "2 3 4 5 6 7 8 9 10 11 12 13 14 15".split(" "),
+    )
+    expect(todays(container)).toEqual(["12"])
+    const today = container.querySelector<HTMLElement>("[data-today]")!
+    expect([today.style.color, today.style.fontWeight]).toEqual([
+      "var(--chakra-colors-text)",
+      "700",
+    ])
+  })
+
+  it("marks the last place as today when no day is coming", () => {
+    expect(todays(chartOf(14, 14))).toEqual(["15"])
+  })
+
+  it("puts one background behind the last seven of the 14 places", () => {
+    const bands = chartOf(14, 11, 3).querySelectorAll<HTMLElement>("[data-week-band]")
+    expect(bands).toHaveLength(1)
+    expect([bands[0].style.left, bands[0].style.width]).toEqual(["50%", "50%"])
+  })
+
+  it.each([
+    [
+      30,
+      [
+        [0, "Nov 2"],
+        [7, "Nov 9"],
+        [14, "Nov 16"],
+        [21, "Nov 23"],
+        [29, "Today"],
+      ],
+    ],
+    [
+      90,
+      [
+        [0, "Nov 2"],
+        [30, "Dec 2"],
+        [60, "Jan 1"],
+        [89, "Today"],
+      ],
+    ],
+  ])("writes spaced dates and Today on range %s, with no background", (range, want) => {
+    const container = chartOf(range, range)
+    expect(labels(container)).toEqual(want)
+    expect(todays(container)).toEqual([])
+    expect(container.querySelector("[data-week-band]")).toBeNull()
+  })
+
+  it("draws no labels and no background without a range", () => {
+    const container = chartOf(undefined, 14)
+    expect(container.querySelector("[data-day-label]")).toBeNull()
+    expect(container.querySelector("[data-week-band]")).toBeNull()
+  })
+
   it("draws a small non-zero value at least 2px high", () => {
     const { container } = renderThemed(<DayChart days={days} series={one([1, 1000, 0])} />)
     expect(container.querySelector('[data-bar="0"]')!.getAttribute("height")).toBe("2")

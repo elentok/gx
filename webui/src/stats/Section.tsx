@@ -19,7 +19,16 @@ export function Section({
       <SectionHeading id={id} tone={tone}>
         {title}
       </SectionHeading>
-      <Box display="grid" gridTemplateColumns={{ base: "1fr", sm: "1fr 1fr" }} gap="4">
+      <Box
+        display="grid"
+        // A zero minimum, so that a long headline or label cannot widen a column.
+        gridTemplateColumns={{
+          base: "minmax(0, 1fr)",
+          sm: "repeat(2, minmax(0, 1fr))",
+          lg: "repeat(3, minmax(0, 1fr))",
+        }}
+        gap="4"
+      >
         {children}
       </Box>
     </Box>

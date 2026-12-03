@@ -55,7 +55,8 @@ export function Baseline({ y }: { y: number }) {
     <svg
       width="100%"
       height={CHART_HEIGHT}
-      style={{ display: "block", overflow: "visible" }}
+      // Positioned, so that it paints over the week background.
+      style={{ display: "block", overflow: "visible", position: "relative" }}
       aria-hidden
     >
       <line data-baseline x1="0" x2="100%" y1={y} y2={y} stroke="var(--chakra-colors-border)" />

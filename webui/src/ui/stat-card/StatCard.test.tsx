@@ -125,6 +125,26 @@ describe("StatCard", () => {
     )
   })
 
+  it("gives the line chart the day labels and the week background", () => {
+    const { container } = renderThemed(
+      <StatCard
+        title="Waiting"
+        days={["2026-11-02", "2026-11-03"]}
+        comingDays={["2026-11-04"]}
+        range={14}
+        chart="line"
+        series={one([3, 5])}
+      />,
+    )
+    expect([...container.querySelectorAll("[data-day-label]")].map((l) => l.textContent)).toEqual([
+      "2",
+      "3",
+      "4",
+    ])
+    expect(container.querySelector("[data-today]")!.textContent).toBe("3")
+    expect(container.querySelector("[data-week-band]")).not.toBeNull()
+  })
+
   it.each(["bars", "line"] as const)("keeps coming days out of the numbers (%s)", (chart) => {
     const { container, getByText, queryByText } = renderThemed(
       <StatCard

@@ -339,12 +339,15 @@ const mixedHealth = (cpu: HealthState, memory: HealthState, disk: HealthState): 
 const trayHealth = (state: HealthState) => mixedHealth(state, state, state)
 
 const chartDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-const numbered = (prefix: string, n: number) =>
-  Array.from({ length: n }, (_, i) => `${prefix} ${i + 1}`)
-const weekDays = numbered("Day", 11)
-const comingChartDays = numbered("Coming", 3)
+// Day keys from Monday 2026-11-02 on, so that range cases draw their labels.
+const dayKeys = (n: number, from = 0) =>
+  Array.from({ length: n }, (_, i) =>
+    new Date(Date.UTC(2026, 10, 2 + from + i)).toISOString().slice(0, 10),
+  )
+const weekDays = dayKeys(11)
+const comingChartDays = dayKeys(3, 11)
 const weekValues = [3, 5, 2, 4, null, 0, 6, 2, 1, 4, 3]
-const longDays = numbered("Day", 90)
+const longDays = dayKeys(90)
 const longValues = longDays.map((_, i) => i % 7)
 
 const perTone = (render: (tone: Tone) => ReactNode): GalleryCase[] =>

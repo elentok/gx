@@ -1043,6 +1043,12 @@ test.each([
   ["from an old cached copy", undefined, 3],
 ])("a range-14 payload %s draws its places", async (_, coming_days, places) => {
   renderStats(async () => ({ ...statsOf(), range: 14, coming_days }))
-  for (const title of ["Tickets merged", "Waiting for design"])
-    expect((await cardEl(title)).querySelectorAll("[data-slot]")).toHaveLength(places)
+  for (const title of ["Tickets merged", "Waiting for design"]) {
+    const card = await cardEl(title)
+    expect(card.querySelectorAll("[data-slot]")).toHaveLength(places)
+    expect(card.querySelectorAll("[data-day-label]")).toHaveLength(places)
+    expect(card.querySelectorAll("[data-week-band]")).toHaveLength(1)
+    // The last data day, not a coming one.
+    expect(card.querySelector("[data-today]")!.textContent).toBe("23")
+  }
 })

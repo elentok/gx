@@ -5,18 +5,8 @@ import {
   type StatsLimitBurns,
 } from "../generated/server"
 import { forecastLine } from "../usage/format"
+import { dayLabel } from "../ui/day-chart/dayLabel"
 import { StatCard } from "../ui/stat-card/StatCard"
-
-const monthDay = new Intl.DateTimeFormat("en-US", {
-  month: "short",
-  day: "numeric",
-})
-
-// Built from parts in local time: Date.parse of a "2026-10-09" key would be UTC and shift the day west of UTC.
-function startLabel(dayKey: string): string {
-  const [y, m, d] = dayKey.split("-").map(Number)
-  return `starts ${monthDay.format(new Date(y, m - 1, d))}`
-}
 
 const points = (n: number) => String(Math.round(n))
 
@@ -60,7 +50,7 @@ function LimitBurnCard({
           </Text>
         </>
       }
-      small={`${points(burn.average)} quota percentage points/day${partial ? ` · ${startLabel(burn.start_day!)}` : ""}`}
+      small={`${points(burn.average)} quota percentage points/day${partial ? ` · starts ${dayLabel(burn.start_day!)}` : ""}`}
       series={[{ key: "burn", label: "Quota percentage points", color, values }]}
       dayNotes={dayNotes}
       // Quota points stay raw; the StatCard default would round and group them.

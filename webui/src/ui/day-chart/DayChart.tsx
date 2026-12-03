@@ -1,5 +1,6 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useState, type ReactNode } from "react"
+import { DayLabels, WeekBand } from "./axis"
 import { chartColorVar, type ChartColor } from "./colors"
 import { Baseline, CHART_HEIGHT, NoDataMark, slotCenter, slotRow, Slots } from "./slots"
 
@@ -180,13 +181,21 @@ export function DayChart({
         position="relative"
         h={`${CHART_HEIGHT}px`}
       >
+        <WeekBand places={places} range={range} />
         <Baseline y={baseY} />
         <Slots places={places} range={range}>
           {drawDay}
         </Slots>
       </Box>
+      <DayLabels days={days} comingDays={comingDays} range={range} />
       {/* Native buttons: an SVG rect cannot be a real control. They sit over the bars, one per data day; coming places get none. */}
-      <Box position="absolute" inset="0" style={slotRow(places, range)}>
+      <Box
+        position="absolute"
+        top="0"
+        insetX="0"
+        h={`${CHART_HEIGHT}px`}
+        style={slotRow(places, range)}
+      >
         {days.map((d, i) => (
           <chakra.button
             type="button"
