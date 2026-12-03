@@ -146,7 +146,7 @@ func SkillPrompt(agent AgentKind, skill, ticketAddr string) string {
 // no claude.ai connectors (Claude Docs). Together they cut about 5k tokens
 // from every turn's prefix. Design and regular agents are launched elsewhere
 // and keep both, because they use the Docs connector.
-const claudeGuardSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"gx agent guard-bash"}]}]}}`
+const claudeGuardSettings = `{"syncClaudeAiSkills":false,"disableClaudeAiConnectors":true,"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"` + harness.ClaudeGuardBashCommand + `"}]}]}}`
 
 // loopDisallowedTools is LoopDisallowedTools plus tools a loop agent never
 // uses. Banning them also drops their names from the deferred-tool list.

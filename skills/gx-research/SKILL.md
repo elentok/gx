@@ -5,7 +5,9 @@ description: Investigate a question against high-trust primary sources and captu
 
 Start a **subagent** (Agent tool) to do the research, so you keep working while it reads. Run it on the worker tier: pass the output of `gx agent model worker` as its `model`, or leave out the `model` field when the output is empty. A second word in the output is its `reasoning_effort`; leave that out too when the output is empty (see [Skill conventions](../gx-local-tracker.md#skill-conventions)).
 
-Its job:
+Its job, with this rule in its brief:
+
+Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
 
 1. Investigate the question against **primary sources** (official docs, source code, specs, first-party APIs), not a secondary write-up of them. Follow every claim back to the source that owns it. When the question picks how to get data from a tool, also check the tool's non-interactive interfaces, its documented interfaces and its terms (the provider's terms of service or usage policy that govern that way of getting the data), even when the question names only some candidates, and compare what you find with the named ones. When you find nothing for one of these, say so and name where you looked.
 2. Write the findings to a single Markdown file, citing each claim's source.

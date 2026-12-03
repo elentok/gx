@@ -64,6 +64,20 @@ const ClaudeAskHookCommand = "gx agent ask-question"
 // terminal dialog takes over.
 const ClaudeAskHookTimeoutSeconds = 600
 
+// ClaudeGuardBashCommand is the PreToolUse hook that rejects shell file edits.
+const ClaudeGuardBashCommand = "gx agent guard-bash"
+
+// ClaudeGuardBashHookArgs is the --settings flag that installs only that hook:
+// a Design session keeps the claude.ai skills and connectors a loop agent drops.
+func ClaudeGuardBashHookArgs() []string {
+	settings := map[string]any{"hooks": map[string]any{"PreToolUse": []any{map[string]any{
+		"matcher": "Bash",
+		"hooks":   []any{map[string]any{"type": "command", "command": ClaudeGuardBashCommand}},
+	}}}}
+	data, _ := json.Marshal(settings)
+	return []string{settingsFlag, string(data)}
+}
+
 // ClaudeAskHookArgs is the --settings flag that installs the AskUserQuestion
 // hook. MergeClaudeSettings folds it into the launch's one --settings flag.
 func ClaudeAskHookArgs() []string {

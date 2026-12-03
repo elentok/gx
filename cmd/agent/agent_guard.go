@@ -91,7 +91,7 @@ func newAgentGuardBashCmd() *cobra.Command {
 	var harnessName string
 	cmd := &cobra.Command{
 		Use:   "guard-bash",
-		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), environment dumps and gx config file reads in ralph-loop agent sessions",
+		Short: "PreToolUse hook: reject shell file edits (sed -i, heredoc writes), environment dumps and gx config file reads in ralph-loop agent and Design sessions",
 		Args:  cobra.NoArgs,
 		// Quiet so a rejection prints only the reason the agent should read.
 		SilenceUsage:  true,

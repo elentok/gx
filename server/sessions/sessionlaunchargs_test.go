@@ -213,6 +213,9 @@ func TestLaunchArgs(t *testing.T) {
 		{"codex fix keeps the guard", Meta{Harness: "codex", FixOf: "gx:e/01"}, nil, harness.CodexArgs(harness.CodexArgsInput{WritableRoots: roots})},
 	} {
 		want := tc.want
+		if tc.meta.Harness == "claude" && tc.meta.Flow == tickets.FlowDesign {
+			want = append(slices.Clone(want), harness.ClaudeGuardBashHookArgs()...)
+		}
 		if tc.meta.Harness == "claude" && tc.meta.Flow == "" {
 			want = append(slices.Clone(want), harness.ClaudeAskHookArgs()...)
 		}
@@ -372,6 +375,66 @@ func askHookInSettings(t *testing.T, args []string) bool {
 		}
 	}
 	return false
+}
+
+func TestLaunchArgs_ClaudeBashGuardOnDesignLaunchAndResumeOnly(t *testing.T) {
+	t.Parallel()
+	h, err := harness.Lookup(harness.Claude)
+	if err != nil {
+		t.Fatal(err)
+	}
+	configured := []string{"--settings", `{"hooks":{"PreToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"mine"}]}]}}`}
+	for _, tc := range []struct {
+		name       string
+		meta       Meta
+		claudeArgs []string
+		want       []string
+	}{
+		{"design", Meta{Harness: "claude", Flow: tickets.FlowDesign}, nil, []string{"Bash gx agent guard-bash"}},
+		{"design with configured hooks", Meta{Harness: "claude", Flow: tickets.FlowDesign}, configured, []string{"Write mine", "Bash gx agent guard-bash"}},
+		{"plain", Meta{Harness: "claude"}, nil, nil},
+		{"triage", Meta{Harness: "claude", Flow: tickets.FlowTriage, FlowKey: "proj"}, nil, nil},
+		{"queue ticket", Meta{Harness: "claude", Ticket: "gx:e/01"}, nil, nil},
+		{"fix", Meta{Harness: "claude", FixOf: "gx:e/01"}, nil, nil},
+	} {
+		opts := harness.LaunchOptions{SessionID: "s", Args: launchArgs(&tc.meta, tc.claudeArgs, nil, testFilesPrompt)}
+		resume, _ := h.Resume("s", opts)
+		for name, cmd := range map[string]harness.Command{"launch": h.Launch(opts), "resume": resume} {
+			var got []string
+			for i, a := range cmd.Args {
+				if a != "--settings" {
+					continue
+				}
+				for _, lean := range []string{"syncClaudeAiSkills", "disableClaudeAiConnectors"} {
+					if strings.Contains(cmd.Args[i+1], lean) {
+						t.Errorf("%s %s: settings hold %s", tc.name, name, lean)
+					}
+				}
+				var s struct {
+					Hooks struct {
+						PreToolUse []struct {
+							Matcher string `json:"matcher"`
+							Hooks   []struct {
+								Command string `json:"command"`
+							} `json:"hooks"`
+						} `json:"PreToolUse"`
+					} `json:"hooks"`
+				}
+				if err := json.Unmarshal([]byte(cmd.Args[i+1]), &s); err != nil {
+					t.Fatal(err)
+				}
+				for _, g := range s.Hooks.PreToolUse {
+					// The ask hook has its own test.
+					if g.Matcher != "AskUserQuestion" {
+						got = append(got, g.Matcher+" "+g.Hooks[0].Command)
+					}
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("%s %s: hooks = %q, want %q", tc.name, name, got, tc.want)
+			}
+		}
+	}
 }
 
 func TestLaunchArgs_ClaudeAskHookOnPlainAndFixLaunchOnly(t *testing.T) {

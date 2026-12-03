@@ -454,6 +454,9 @@ func claudeLaunchArgs(meta *Meta, claudeArgs []string, filesPromptFile string) [
 	if meta.RemoteControl != "" {
 		args = append(args, "--remote-control", meta.RemoteControl)
 	}
+	if meta.IsDesign() {
+		args = append(args, harness.ClaudeGuardBashHookArgs()...)
+	}
 	if isPlainClaude(meta) || isFixClaude(meta) {
 		// The other launches ban the tool or never ask a person.
 		args = append(args, harness.ClaudeAskHookArgs()...)

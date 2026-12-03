@@ -4,6 +4,7 @@
 
 ### Changes
 
+- A Claude Design session now refuses the same shell commands a loop agent does, such as `sed -i` and heredoc file writes. Run `gx skills install` to update the `gx-design`, `gx-to-spec` and `gx-research` skills.
 - A Claude or Codex implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. The note does not stop it. Run `gx skills install` to update the matching `gx-implement` rule.
 - A research probe that is denied now goes to you to run, and the decisions that rest on it wait for the output. Run `gx skills install` to update the research, wayfinder and design skills.
 - After gx interrupts an agent at a context limit, the agent is told to check what the interrupted command did before it reports it or runs it again. Run `gx skills install` to update the matching skills.

@@ -29,6 +29,9 @@ state machine. The map's `design_step` field is what Progress shows. This skill 
   (steps 5, 6 and 6b), for a map ticket opened after the spec exists (step 3)
   and for the move back to `review` for the second review (step 6a), never for any other move.
 
+Change files with a file edit (Edit) or file write (Write) only, never `sed -i`, `cat >`, `cat >>` or a heredoc. Write the file first, then use it (for section text, write a file and pipe it with `gx tickets section ... -`). Run one command per call, because a blocked call runs nothing.
+Give this rule to every subagent you dispatch, except the claim checker, whose prompt is fixed.
+
 ## Prefer the correct fix
 
 ralph-loop builds the final design without a person watching, so a slower fix costs agent time,
@@ -354,6 +357,9 @@ claim cards. A fix that rests on a new fact adds it to the claim list as a new c
 
 Every spec amendment follows this section before the finding is checked off. For a map ticket opened
 after the spec exists, follow it before the run moves on.
+
+Amend the spec with a file edit (Edit), never by regenerating it through a script. Tell every
+subagent that amends it the same.
 
 - Update the `## Verification` entry for each changed or added rule or story. A new story gets a new
   entry. Entries follow the format of the spec template in [gx-to-spec](../gx-to-spec/SKILL.md), its

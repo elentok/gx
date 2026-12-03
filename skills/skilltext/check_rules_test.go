@@ -81,6 +81,10 @@ func TestCheckRulesAnchors(t *testing.T) {
 		{"flake tickets edit-only", "gx-flake-tickets.md", editOnlyRule},
 		{"verify-epic edit-only", "gx-verify-epic/SKILL.md", editOnlyRule},
 		{"to-tickets edit-only", "gx-to-tickets/SKILL.md", editOnlyRule},
+		{"design edit-only", "gx-design/SKILL.md", editOnlyRule},
+		{"design amends with Edit", "gx-design/SKILL.md", []string{"Amend the spec with a file edit (Edit), never by regenerating it through a script"}},
+		{"to-spec edit-only", "gx-to-spec/SKILL.md", editOnlyRule},
+		{"research edit-only", "gx-research/SKILL.md", editOnlyRule},
 		{"code-review shared diff", "gx-code-review/SKILL.md", []string{
 			"### Shared review file", "scratchpad", "verify a suspicion", "### Size gate", "50 changed lines",
 			"gx tickets review-bundle <project:epic>", "`deviations.md`", "`tickets-<n>.md`",
