@@ -151,7 +151,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"No `testutil/gxfixture`: plan no mock units",
 			"**Never publish person-only work.**",
 			"`## Person-only checks`",
-			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",
+			"`gx tickets section --append <project:epic> \"Person-only checks\" -`",
 		}},
 		{"verify-planning", "gx-to-tickets/verify-planning.md", []string{
 			"**Human-only stories.**",
@@ -170,7 +170,7 @@ func TestMockRulesAnchors(t *testing.T) {
 			"**Human-only stories.**",
 			"`- Story <n>: unchecked, needs human`",
 			"`## Person-only checks`",
-			"`gx tickets section <project:epic> \"Person-only checks\" --append -`",
+			"`gx tickets section --append <project:epic> \"Person-only checks\" -`",
 			"`gx tickets show <epic> --section \"Person-only checks\"`",
 			"Never run `gx tickets ask` for them",
 			"`## Verification blocks`",

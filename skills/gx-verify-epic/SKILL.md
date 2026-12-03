@@ -234,7 +234,7 @@ Its line stays `- Story <n>: unchecked, needs human` at a cap stop. A part only 
 A lone or collect ticket opens no ticket for these stories. It appends one bullet per story to the
 epic's `## Person-only checks` section: the story number, what to check and the expected result.
 First read `gx tickets show <epic> --section "Person-only checks"` and skip every story already
-listed there. Then run `gx tickets section <project:epic> "Person-only checks" --append -` with the
+listed there. Then run `gx tickets section --append <project:epic> "Person-only checks" -` with the
 new bullets. Never run `gx tickets ask` for them.
 
 A `needs human` story does not block a clean round, gets no extra part and no next round, and never

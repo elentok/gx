@@ -49,4 +49,4 @@ that drives it.
 - **Claim**: `gx tickets set <addr> --status claimed`.
 - **Close**: `gx tickets section <addr> Resolution -`, then
   `gx tickets set <addr> --status done --commitless true`, then append a gist + link to the map's
-  Decisions so far with `gx tickets section <project:epic> "Decisions so far" --append -`.
+  Decisions so far with `gx tickets section --append <project:epic> "Decisions so far" -`.

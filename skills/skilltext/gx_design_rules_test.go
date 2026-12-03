@@ -543,14 +543,15 @@ func TestGxDesignLaterPointerAppendsToOutOfScope(t *testing.T) {
 
 func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 	const (
-		appendDecision = `gx tickets section <project:epic> "Decisions so far" --append -`
-		appendFile     = "`gx tickets section <addr> <heading> --append - < <file>`"
+		appendDecision = `gx tickets section --append <project:epic> "Decisions so far" -`
+		appendFile     = "`gx tickets section --append <addr> <heading> - < <file>`"
 		gather         = "`gx tickets show <project:epic> --section Resolution`"
 		closePointer   = "Close operation in [gx-tracker-maps.md](../gx-tracker-maps.md)"
 	)
 	doc := func(path string) string { return collapseSpace(readFile(t, path)) }
-	// A lone "-" is the stdin content argument; "--append" must not match.
-	replaceDecisions := regexp.MustCompile(`"Decisions so far" -([^-]|$)`)
+	// The address sits between the command and the heading, so a write with a
+	// flag before the address does not match.
+	replaceDecisions := regexp.MustCompile(`tickets section [^-\s]\S* "Decisions so far" -`)
 
 	maps := doc("gx-tracker-maps.md")
 	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**: ", "## "), appendDecision)
@@ -576,6 +577,20 @@ func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 		sectionAfter(t, doc("gx-code-review/SKILL.md"), "## 7. Close out", "## 8."), appendFile)
 	requirePhrases(t, "gx-evolve step 7",
 		sectionAfter(t, doc("gx-evolve/SKILL.md"), "## 7. Record in your own ticket", "## 8."), appendFile)
+}
+
+// The command stops reading flags at the address, so a later one is refused.
+func TestSkillsPutSectionFlagsBeforeTheAddress(t *testing.T) {
+	// An argument is a quoted heading, an <placeholder> or a bare word. The match
+	// ends at a backtick, so prose that names a flag after a command is not seen.
+	lateFlag := regexp.MustCompile("tickets section (?:--(?:append|clear|json) )*" +
+		"(?:[^-\\s`\"<][^\\s`]*|<[^>`]*>[^\\s`]*)" +
+		"(?: (?:\"[^\"`]*\"|<[^>`]*>|[^\\s`\"<]+))*? --(?:append|clear|json)\\b")
+	for _, path := range bundleMarkdownFiles(t) {
+		for _, bad := range lateFlag.FindAllString(collapseSpace(readFile(t, path)), -1) {
+			t.Errorf("%s puts a section flag after the address: %q", path, bad)
+		}
+	}
 }
 
 func TestSubagentsReadLargeDocsWithRead(t *testing.T) {

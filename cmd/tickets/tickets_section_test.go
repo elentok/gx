@@ -327,6 +327,7 @@ func TestTicketsSection_FlagAsContent(t *testing.T) {
 	t.Parallel()
 	for value, wantHelp := range map[string]bool{
 		"-h": true, "--help": true, "--clear": false, "--append": false, "--json": false,
+		"--exists": false, "--bogus=x": false,
 	} {
 		t.Run(value, func(t *testing.T) {
 			t.Parallel()
@@ -342,6 +343,10 @@ func TestTicketsSection_FlagAsContent(t *testing.T) {
 				}
 			} else if err == nil || !strings.Contains(err.Error(), "stdin") {
 				t.Errorf("err = %v, want a refusal naming stdin", err)
+			}
+			const existsHint = "gx tickets show <addr> --section <heading> --exists"
+			if value == "--exists" && (err == nil || !strings.Contains(err.Error(), existsHint)) {
+				t.Errorf("err = %v, want it to name %q", err, existsHint)
 			}
 			if after, _ := os.ReadFile(path); string(after) != string(before) {
 				t.Errorf("ticket changed:\n%s", after)
@@ -369,6 +374,64 @@ func TestTicketsSection_ListContentWrites(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(path); !strings.Contains(string(after), "## Notes\n\n- item\n") {
 		t.Errorf("list not written:\n%s", after)
+	}
+}
+
+func TestTicketsSection_MisplacedArgsRefused(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		args []string
+		want string
+	}{
+		"flag as heading":       {[]string{"--append", "Notes"}, "before the address"},
+		"flag as heading, read": {[]string{"--exists"}, "gx tickets show"},
+		"four args":             {[]string{"Notes", "--append", "-"}, "before the address"},
+		"unquoted heading":      {[]string{"Spec", "deviations", "text"}, "must be quoted"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			_, issuesDir := newAddEpic(t)
+			path := filepath.Join(issuesDir, "01-a.md")
+			cmdtest.WriteTicket(t, path, "01", "open", "implement")
+			before, _ := os.ReadFile(path)
+
+			_, err := runIn(t, issuesDir, append([]string{"tickets", "section", path}, tc.args...)...)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("err = %v, want it to name %q", err, tc.want)
+			}
+			if after, _ := os.ReadFile(path); string(after) != string(before) {
+				t.Errorf("ticket changed:\n%s", after)
+			}
+		})
+	}
+}
+
+func TestTicketsSection_HelpAfterAddress(t *testing.T) {
+	t.Parallel()
+	_, issuesDir := newAddEpic(t)
+	path := filepath.Join(issuesDir, "01-a.md")
+	cmdtest.WriteTicket(t, path, "01", "open", "implement")
+	out, err := runIn(t, issuesDir, "tickets", "section", path, "--help")
+	if err != nil || !strings.Contains(out, "Usage:") {
+		t.Errorf("err = %v, out = %q, want help", err, out)
+	}
+}
+
+func TestTicketsSection_DashContentWrites(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"---", "-- note", "--flag in a sentence", "--a\nsecond line"} {
+		t.Run(value, func(t *testing.T) {
+			t.Parallel()
+			_, issuesDir := newAddEpic(t)
+			path := filepath.Join(issuesDir, "01-a.md")
+			cmdtest.WriteTicket(t, path, "01", "open", "implement")
+			if _, err := runIn(t, issuesDir, "tickets", "section", path, "Notes", value); err != nil {
+				t.Fatalf("section: %v", err)
+			}
+			if after, _ := os.ReadFile(path); !strings.Contains(string(after), "## Notes\n\n"+value+"\n") {
+				t.Errorf("content not written:\n%s", after)
+			}
+		})
 	}
 }
 

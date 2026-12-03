@@ -5,6 +5,8 @@ package tickets
 import (
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -134,13 +136,14 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 			"With --append, the content is added to the end of the section after a blank line (a missing section is created).\n" +
 			"To blank a section on purpose: gx tickets section --clear <addr> <heading>.",
 		Args: func(c *cobra.Command, args []string) error {
-			if len(args) == 3 {
-				switch args[2] {
-				case "-h", "--help":
-					return nil
-				case "--clear", "--append", "--json":
-					return fmt.Errorf("%s after the heading would be written as content: put flags before the address, or pass literal text through stdin (-)", args[2])
-				}
+			if wantsSectionHelp(args) {
+				return nil
+			}
+			if len(args) > 3 {
+				return fmt.Errorf("accepts at most 3 args, received %d: put flags before the address; a heading with spaces must be quoted", len(args))
+			}
+			if err := refuseFlagShaped(args); err != nil {
+				return err
 			}
 			if sectionClear {
 				return cobra.ExactArgs(2)(c, args)
@@ -148,7 +151,7 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 			return cobra.RangeArgs(2, 3)(c, args)
 		},
 		RunE: func(c *cobra.Command, args []string) error {
-			if len(args) == 3 && (args[2] == "-h" || args[2] == "--help") {
+			if wantsSectionHelp(args) {
 				return c.Help()
 			}
 			if len(args) == 2 && !sectionClear {
@@ -180,6 +183,36 @@ func newTicketsSectionCmd(d Deps) *cobra.Command {
 	cmd.Flags().SetInterspersed(false)
 	cmd.MarkFlagsMutuallyExclusive("append", "clear")
 	return cmd
+}
+
+// One token such as "--exists" is a mistyped flag, not text; "---" or a
+// sentence that starts with a flag still counts as text.
+var flagShapedRe = regexp.MustCompile(`^--[A-Za-z][^\s\p{Z}]*$`)
+
+// wantsSectionHelp covers -h/--help after the address, which cobra does not
+// read as a flag there.
+func wantsSectionHelp(args []string) bool {
+	return (len(args) == 2 || len(args) == 3) &&
+		slices.ContainsFunc(args[1:], func(a string) bool { return a == "-h" || a == "--help" })
+}
+
+// refuseFlagShaped checks the heading and content args of `tickets section`.
+func refuseFlagShaped(args []string) error {
+	for i, arg := range args {
+		if i == 0 || !flagShapedRe.MatchString(arg) {
+			continue
+		}
+		as := "heading"
+		if i == 2 {
+			as = "content"
+		}
+		hint := ""
+		if arg == "--exists" {
+			hint = "; to test for a section: gx tickets show <addr> --section <heading> --exists"
+		}
+		return fmt.Errorf("%s after the address would be taken as the %s: put flags before the address, or pass literal text through stdin (-)%s", arg, as, hint)
+	}
+	return nil
 }
 
 func newTicketsShowCmd(d Deps) *cobra.Command {

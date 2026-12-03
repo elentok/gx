@@ -175,7 +175,7 @@ plain `add`.
 
 **Never publish person-only work.** The [ticket writing rules](../gx-ticket-writing.md) define it.
 Once the epic exists, add it to `## Person-only checks`, one bullet per check (what to do, what a pass looks like):
-`gx tickets section <project:epic> "Person-only checks" --append -`. Human-only verify stories stay planned.
+`gx tickets section --append <project:epic> "Person-only checks" -`. Human-only verify stories stay planned.
 
 ### 4. Write the plan
 
