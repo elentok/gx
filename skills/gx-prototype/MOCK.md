@@ -28,6 +28,28 @@ Use this when a prototype must look like the project's real UI. A mock that only
 - A standalone mock pastes tokens, base layer and fonts into one `<style data-mock-inlined>`. That is the only block the helper exempts.
 - A save script outside gx must write the same `data-mock-inlined` marker on the `<style>` element.
 
+## Check a page under the hosted limits
+
+A hosted page runs with the [Hosted page limits](SKILL.md#hosted-page-limits). Check a standalone page under them before you send its link.
+
+- A `file:` URL (playwright-cli blocks it), a `srcdoc` iframe and a plain HTTP server do not send the sandbox header, so they prove nothing.
+- Do not open the real `gx files url` link. It needs the person's web login, and an agent must not read gx's secrets to get one.
+
+Have playwright-cli answer a made-up URL with the file and the header. Write this script to a file with the file write tool:
+
+```js
+async page => {
+  await page.route('https://sandbox.invalid/page.html', route => route.fulfill({
+    path: '<absolute path of the page>',
+    contentType: 'text/html',
+    headers: { 'content-security-policy': "sandbox allow-scripts; connect-src 'none'" },
+  }));
+  await page.goto('https://sandbox.invalid/page.html');
+}
+```
+
+Run `playwright-cli open`, then `playwright-cli run-code --filename=<absolute path of the script>`. Use the page's controls, read `playwright-cli console` for errors, then run `playwright-cli close`.
+
 ## In gx
 
 - Token file: [gx/tokens.css](gx/tokens.css)

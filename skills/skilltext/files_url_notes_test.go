@@ -19,6 +19,21 @@ func TestFilesURLNotes(t *testing.T) {
 	}
 }
 
+func TestPrototypeHostedPageLimits(t *testing.T) {
+	checkAnchors(t, "gx-prototype/SKILL.md",
+		"## Hosted page limits",
+		"[Hosted page limits](#hosted-page-limits)",
+		"`localStorage`, `sessionStorage` and cookies are unavailable",
+		"The clipboard may fail",
+		"selectable text box",
+	)
+	checkAnchors(t, "gx-prototype/MOCK.md",
+		"(SKILL.md#hosted-page-limits)",
+		"sandbox allow-scripts; connect-src 'none'",
+		"page.route('https://sandbox.invalid/page.html'",
+	)
+}
+
 // gx-design hands over a spec or mock in three places: the question round, step 4 and step 9.
 func TestFilesURLNotesGxDesignHandovers(t *testing.T) {
 	if n := strings.Count(readFile(t, "gx-design/SKILL.md"), "gx files url"); n < 3 {

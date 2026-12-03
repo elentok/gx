@@ -41,6 +41,18 @@ func start(t *testing.T, opts ...func(*server.Config)) fixture {
 	return fixture{h: servertest.StartWithStore(t, store, append([]func(*server.Config){servertest.WithTestHolder()}, opts...)...), repo: repo}
 }
 
+func TestURL_HelpNamesTheSandbox(t *testing.T) {
+	cmd, _, err := New(Deps{}).Find([]string{"url"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"sandbox", "scripts only", "no storage or cookies", "clipboard may fail"} {
+		if !strings.Contains(cmd.Long, want) {
+			t.Errorf("`gx files url` long help lacks %q: %q", want, cmd.Long)
+		}
+	}
+}
+
 // run runs `gx files <args>` with cwd as the caller's working folder.
 func (f fixture) run(t *testing.T, cwd string, args ...string) (string, error) {
 	t.Helper()

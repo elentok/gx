@@ -23,5 +23,18 @@ The two branches produce very different artifacts, so getting this wrong wastes 
 3. **No persistence by default.** State lives in memory. Persistence is the thing the prototype is _checking_, not something it should depend on. If the question explicitly involves a database, hit a scratch DB or a local file with a clear "PROTOTYPE, wipe me" name.
 4. **Skip the polish.** No tests, no error handling beyond what makes the prototype _runnable_, no abstractions. The point is to learn something fast.
 5. **Surface the state.** After every action (logic) or on every variant switch (UI), print or render the full relevant state so the user can see what changed.
-6. **Link the mock from the question.** When the prototype is a mock the person must open to answer (a mock file, a served page), put its URL in the question's `links:` list, one entry per mock, so the question card shows it as a button. A URL only in the chat text is not on the card. A mock saved as a file gets a `gx files url <path>` link in `links:`; never start an HTTP server. The format is in [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block".
+6. **Link the mock from the question.** When the prototype is a mock the person must open to answer (a mock file, a served page), put its URL in the question's `links:` list, one entry per mock, so the question card shows it as a button. A URL only in the chat text is not on the card. A mock saved as a file gets a `gx files url <path>` link in `links:`; never start an HTTP server. The format is in [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block". Before you build a page the person opens from that link, read [Hosted page limits](#hosted-page-limits).
 7. **Capture it when done.** Fold any validated decision into the real code, then capture the prototype itself as a **primary source**: commit it to a throwaway branch, out of main, and leave a context pointer to that branch on the implementation issue. Capture the answer too (the verdict and the question it settled) in the issue or a commit. The main branch keeps only the validated decision.
+
+## Hosted page limits
+
+A page opened from a `gx files url` link runs in a sandbox that allows scripts and nothing else. This applies to UI mocks and logic demos.
+
+- `localStorage`, `sessionStorage` and cookies are unavailable. Touching them can throw and stop the script.
+- The clipboard may fail.
+- `alert`, `confirm`, `prompt`, form submission, popups and downloads are blocked.
+- Network requests from script reach at most the gx host, and sometimes nothing. Keep the data inline.
+- Keep state in memory. Show anything the person must send back in a selectable text box.
+- The URL hash still works, so the standard variant switcher is fine.
+
+Check a standalone page under these limits before you send its link, as [MOCK.md](MOCK.md#check-a-page-under-the-hosted-limits) says.

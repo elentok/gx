@@ -33,7 +33,11 @@ func newURL(d Deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "url [--raw] [--host <host>] [--json] <path>",
 		Short: "print the link of a file gx may host; a relative path joins the current folder",
-		Args:  cobra.ExactArgs(1),
+		Long: `Print the link of a file gx may host. A relative path joins the current folder.
+
+The page opens in a sandbox that allows scripts only: it has no storage or cookies,
+and the clipboard may fail.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			path, err := d.AbsPath(args[0])
 			if err != nil {
