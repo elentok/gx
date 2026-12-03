@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 )
 
@@ -76,10 +77,11 @@ func ExportMarkdown(path string) (string, error) {
 }
 
 type exportLine struct {
-	Type        string          `json:"type"`
-	IsMeta      bool            `json:"isMeta"`
-	IsSidechain bool            `json:"isSidechain"`
-	RawMessage  json.RawMessage `json:"message"`
+	Type             string          `json:"type"`
+	IsMeta           bool            `json:"isMeta"`
+	IsSidechain      bool            `json:"isSidechain"`
+	IsCompactSummary bool            `json:"isCompactSummary"`
+	RawMessage       json.RawMessage `json:"message"`
 }
 
 type exportMessage struct {
@@ -127,7 +129,16 @@ func renderTurn(rec exportLine, msg exportMessage) string {
 
 	var s string
 	if err := json.Unmarshal(msg.Content, &s); err == nil {
-		text := cleanUserText(s)
+		var text string
+		switch {
+		case role == "assistant":
+			text = strings.TrimSpace(s)
+		// Written by the harness, not by a person: the first line is enough.
+		case rec.IsCompactSummary || strings.HasPrefix(strings.TrimSpace(s), "<task-notification>"):
+			text = cleanUserText(s)
+		default:
+			text = exportUserText(s)
+		}
 		if text == "" {
 			return ""
 		}
@@ -150,6 +161,41 @@ func renderTurn(rec exportLine, msg exportMessage) string {
 	}
 
 	return heading + "\n\n" + strings.Join(rendered, "\n\n")
+}
+
+// harnessTagRE matches the opening tag of a block the harness writes around a
+// person's input. Any other tag, such as pasted_content, is part of the reply.
+var harnessTagRE = regexp.MustCompile(`^<(command-name|command-message|command-args|local-command-caveat|local-command-stdout|local-command-stderr|bash-input|bash-stdout|bash-stderr|system-reminder)>`)
+
+// exportUserText returns everything a person typed in a turn. Only leading
+// harness blocks are removed. A slash command with args is kept as
+// "name args", because the args are the person's words.
+func exportUserText(s string) string {
+	var name, args string
+	s = strings.TrimSpace(s)
+	for {
+		open := harnessTagRE.FindStringSubmatch(s)
+		if open == nil {
+			break
+		}
+		// The closing tag is searched for as plain text, so a body may span
+		// lines or hold "<".
+		body, rest, found := strings.Cut(s[len(open[0]):], "</"+open[1]+">")
+		if !found {
+			break
+		}
+		switch open[1] {
+		case "command-name":
+			name = strings.TrimSpace(body)
+		case "command-args":
+			args = strings.TrimSpace(body)
+		}
+		s = strings.TrimSpace(rest)
+	}
+	if args == "" {
+		return s
+	}
+	return strings.TrimSpace(strings.TrimSpace(name+" "+args) + "\n\n" + s)
 }
 
 func renderBlock(b exportBlock) string {

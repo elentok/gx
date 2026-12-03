@@ -1,6 +1,7 @@
 package claudehistory
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -30,6 +31,68 @@ func TestExportMarkdownLineLongerThanScannerLimit(t *testing.T) {
 	}
 	if !strings.Contains(out, "after the long line") {
 		t.Errorf("turn after the long line (no trailing newline) missing")
+	}
+}
+
+func TestExportMarkdownUserText(t *testing.T) {
+	const answer = "Q1: yes\nQ2: no\n\nNote: use a longer interval."
+	const pasted = "<pasted_content>\nlog line 1\nlog <line> 2\n</pasted_content>\n\nWhy does this fail?"
+	const pastedID = "<pasted_content id=\"a1\">\nlog\n</pasted_content id=\"a1\">"
+	tests := []struct {
+		name    string
+		role    string
+		content string
+		compact bool
+		want    string // the turn's body; empty means the turn is dropped
+	}{
+		{name: "multi-line answer", content: "\n" + answer + "\n", want: answer},
+		{name: "pasted content", content: pasted, want: pasted},
+		{name: "pasted tag with id", content: pastedID, want: pastedID},
+		{name: "unknown leading tag", content: "<b>bold</b>\nrest", want: "<b>bold</b>\nrest"},
+		{name: "quoted known tag", content: "see\n<system-reminder>x</system-reminder>", want: "see\n<system-reminder>x</system-reminder>"},
+		{
+			name:    "command, name first",
+			content: "<command-name>/beads</command-name>\n<command-message>beads</command-message>\n<command-args>one\ntwo <x></command-args>",
+			want:    "/beads one\ntwo <x>",
+		},
+		{
+			name:    "command, message first, with following text",
+			content: "<command-message>beads</command-message>\n<command-name>/beads</command-name>\n<command-args>one\ntwo</command-args>\nafter",
+			want:    "/beads one\ntwo\n\nafter",
+		},
+		{name: "command, empty args", content: "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"},
+		{name: "local command output", content: "<local-command-stdout>a <b>\nc</local-command-stdout>"},
+		{name: "harness blocks before text", content: "<system-reminder>\na <b>\n</system-reminder>\n<bash-stderr>e</bash-stderr>\nreal\ntext", want: "real\ntext"},
+		{name: "task notification", content: "<task-notification>\n<task-id>a1</task-id>\n</task-notification>", want: "<task-notification>"},
+		{name: "compact summary", content: "Summary:\nmore", compact: true, want: "Summary:"},
+		{name: "assistant", role: "assistant", content: "<b>x</b>\nfirst\nsecond", want: "<b>x</b>\nfirst\nsecond"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			role, heading := "user", "## User"
+			if tc.role == "assistant" {
+				role, heading = "assistant", "## Assistant"
+			}
+			line, err := json.Marshal(map[string]any{
+				"type":             role,
+				"isCompactSummary": tc.compact,
+				"message":          map[string]any{"role": role, "content": tc.content},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := ExportMarkdown(writeFixture(t, string(line)+"\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			if tc.want != "" {
+				want = heading + "\n\n" + tc.want + "\n"
+			}
+			if out != want {
+				t.Errorf("got %q\nwant %q", out, want)
+			}
+		})
 	}
 }
 
