@@ -50,7 +50,9 @@ func Resolve(startDir, executable, stateDir string, build Build) (binary, notice
 	if !ok {
 		return "", ""
 	}
-	return resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
+	binary, notice, release := resolve(root, executable, filepath.Join(stateDir, "checkout-bin"), build)
+	release()
+	return binary, notice
 }
 
 func checkoutBinary(root, binDir string) string {
@@ -58,20 +60,24 @@ func checkoutBinary(root, binDir string) string {
 	return filepath.Join(binDir, hex.EncodeToString(sum[:8]), "gx")
 }
 
-func resolve(root, executable, binDir string, build Build) (binary, notice string) {
+// resolve builds into binDir. The binary stays safe from pruning until release,
+// which is never nil.
+func resolve(root, executable, binDir string, build Build) (binary, notice string, release func()) {
 	binary = checkoutBinary(root, binDir)
 	// Nested gx calls keep running the delegated binary.
 	if sameBinary(executable, binary) {
-		return "", ""
+		return "", "", func() {}
 	}
-	err := os.MkdirAll(filepath.Dir(binary), 0o755)
-	if err == nil {
-		err = build(root, binary)
-	}
+	release, err := holdEntry(filepath.Dir(binary))
 	if err != nil {
-		return "", buildNotice(root, err)
+		return "", buildNotice(root, err), func() {}
 	}
-	return binary, ""
+	// Before the build, which may need the space.
+	prune(binDir, executable)
+	if err := build(root, binary); err != nil {
+		return "", buildNotice(root, err), release
+	}
+	return binary, "", release
 }
 
 func buildNotice(root string, err error) string {
@@ -187,7 +193,8 @@ func (d *Delegation) Run(dir, stateDir string, env []string, s Streams) (done bo
 	if build == nil {
 		build = GoBuild(env)
 	}
-	binary, notice := resolve(root, d.Executable, binDir, build)
+	binary, notice, release := resolve(root, d.Executable, binDir, build)
+	defer release()
 	if notice != "" {
 		fmt.Fprintln(s.Err, notice)
 	}
