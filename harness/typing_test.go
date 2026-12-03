@@ -80,6 +80,13 @@ func TestTyping_InputIsEmpty(t *testing.T) {
 			want: harness.InputNotEmpty, plain: true,
 		},
 		{
+			// A stale table row can sit where the bottom rule belongs.
+			name: "claude empty input above a stale table row",
+			kind: "claude",
+			rows: []string{"", "❯ " + rev + " " + rst, "  ├──────┼──────────┼─────┤", "  ⏵⏵ auto mode on"},
+			want: harness.InputEmpty, plain: true,
+		},
+		{
 			name: "claude draft that reads like the placeholder",
 			kind: "claude",
 			rows: []string{rule, "❯ Try \"fix the bug\"", rule},

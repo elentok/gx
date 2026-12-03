@@ -201,7 +201,7 @@ func inputState(rows []string, m markerTyping) InputState {
 		return InputEmpty
 	}
 	for _, row := range rows[start+1:] {
-		if !strings.HasPrefix(plain(row), "  ") {
+		if text := plain(row); !strings.HasPrefix(text, "  ") || isBorder(text) {
 			break
 		}
 		if hasDraftText(parseCells(row)) {
@@ -215,6 +215,16 @@ func inputState(rows []string, m markerTyping) InputState {
 // logo, which means the read caught a frame mid-paint. Neither is a draft.
 func tornFrame(row string) bool {
 	return strings.ContainsRune(row, '█') || strings.Contains(row, "Claude Code v")
+}
+
+// isBorder reports whether row holds only box-drawing runes and spaces, such as
+// a table line left on screen where the input box's bottom rule belongs. Ctrl+U
+// can't remove it, so it must not read as a draft.
+func isBorder(row string) bool {
+	row = strings.TrimSpace(row)
+	return row != "" && strings.IndexFunc(row, func(r rune) bool {
+		return !unicode.IsSpace(r) && (r < '\u2500' || r > '\u257f')
+	}) < 0
 }
 
 // hasDraftText reports whether cells hold a visible rune that is neither dim
