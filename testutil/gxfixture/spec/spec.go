@@ -300,6 +300,9 @@ type Scenario struct {
 	LimitBurn bool
 	// LimitShape replaces menu as the default --shape of a LimitBurn scenario.
 	LimitShape string
+	// StoreSeed writes what the other fields cannot into the ticket store and the
+	// state dir, after the seed and before the store is committed.
+	StoreSeed func(storeDir, stateDir string) error
 	// TokenPoll shortens the token ledger poll and prints the four live
 	// transcripts (the limit-burn live shape).
 	TokenPoll bool

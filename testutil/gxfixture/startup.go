@@ -257,6 +257,11 @@ func (f *fixture) prepareStore(sc scenario, shape string, port int, configs []st
 	if err := f.seed(sc); err != nil {
 		return err
 	}
+	if sc.StoreSeed != nil {
+		if err := sc.StoreSeed(f.store, f.stateD); err != nil {
+			return err
+		}
+	}
 	if sc.HostFiles {
 		if err := (hostFilesFixture{f}).setup(shape); err != nil {
 			return fmt.Errorf("host files: %w", err)

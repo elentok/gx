@@ -2,6 +2,7 @@ package limitsflows
 
 import (
 	"encoding/json"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -119,6 +120,97 @@ func TestStatsPageFixture_EveryCardHasData(t *testing.T) {
 		if sum(merged[len(merged)-8:]) == 0 {
 			t.Errorf("project %s has no merged tickets in the last 8 days", p)
 		}
+	}
+}
+
+// keys is the sorted set of keys over all days.
+func keys(days []map[string]int) []string {
+	all := map[string]int{}
+	for _, d := range days {
+		maps.Copy(all, d)
+	}
+	return slices.Sorted(maps.Keys(all))
+}
+
+func total(v []wire.StatsAmount) (n float64) {
+	for _, a := range v {
+		n += a.Value
+	}
+	return n
+}
+
+func TestStatsPageFixture_FrictionLaunchGrillingAndHealthHaveData(t *testing.T) {
+	r := start(t, "stats-page")
+	defer r.Stop(t)
+	s := r.stats(t, "--range", "30")
+	quiet := len(s.Days) - 1 - 4
+
+	g := s.Grilling
+	if words := total(g.Words); words <= 100_000 {
+		t.Errorf("grilling words = %v, want over 100000", words)
+	}
+	if !slices.ContainsFunc(g.Words, func(a wire.StatsAmount) bool { return a.Value > 1000 }) {
+		t.Error("no day has over 1000 grilling words")
+	}
+	if q := total(g.Questions); q <= 0 || q >= 1000 {
+		t.Errorf("grilling questions = %v, want over 0 and under 1000", q)
+	}
+
+	f := s.Friction
+	if n := len(f.PauseReasons); n != 6 || f.PauseReasons[n-1] != "other" {
+		t.Errorf("pause_reasons = %v, want six ending in other", f.PauseReasons)
+	}
+	if got, want := keys(f.PauseEndings), []string{"cli", "gx", "tui", "unknown", "web"}; !slices.Equal(got, want) {
+		t.Errorf("pause ending keys = %v, want %v", got, want)
+	}
+	if f.WebShare == nil || f.MedianResumeSec == nil {
+		t.Errorf("web share/median = %v/%v, want both set", f.WebShare, f.MedianResumeSec)
+	}
+	for project, want := range map[string][]string{
+		"":          {"conflict-hit", "launch-failed", "manual-merge", "paused-rate-limit", "recovery-escalated", "ticket-started-over"},
+		"demo":      {"conflict-hit", "manual-merge", "recovery-escalated", "ticket-started-over"},
+		"docs-site": {"conflict-hit", "launch-failed", "paused-rate-limit"},
+	} {
+		events := f.RunEvents
+		if project != "" {
+			events = r.stats(t, "--range", "30", "--project", project).Friction.RunEvents
+		}
+		if got := keys(events); !slices.Equal(got, want) {
+			t.Errorf("run event keys of %q = %v, want %v", project, got, want)
+		}
+	}
+
+	var under, over bool
+	for _, d := range s.Launch.Days {
+		if d.NoData {
+			continue
+		}
+		under = under || d.Value <= float64(s.Launch.TargetMs)
+		over = over || d.Value > float64(s.Launch.TargetMs)
+	}
+	if !under || !over {
+		t.Errorf("launch days under/over the target = %v/%v, want both", under, over)
+	}
+
+	m := s.MentalHealth
+	if sum(m.BreakStarts) <= 0 || sum(m.BreakUnlocks) <= 0 || sum(m.BedtimeUnlocks) <= 0 {
+		t.Errorf("mental health = %+v, want every series above 0", m)
+	}
+	if len(s.WebPerformance.HardLoads) == 0 {
+		t.Error("web performance has no hard loads")
+	}
+
+	if n := len(f.PausesByReason[quiet]) + len(f.PauseEndings[quiet]); n != 0 {
+		t.Errorf("pauses 4 days ago = %v / %v, want none", f.PausesByReason[quiet], f.PauseEndings[quiet])
+	}
+	if g.Words[quiet] != (wire.StatsAmount{}) || g.Questions[quiet] != (wire.StatsAmount{}) {
+		t.Errorf("grilling 4 days ago = %+v / %+v, want zero with data", g.Words[quiet], g.Questions[quiet])
+	}
+	if m.BreakStarts[quiet] != 0 || m.BreakUnlocks[quiet] != 0 {
+		t.Errorf("breaks 4 days ago = %d starts, %d unlocks, want none", m.BreakStarts[quiet], m.BreakUnlocks[quiet])
+	}
+	if !s.Launch.Days[quiet].NoData {
+		t.Errorf("launch 4 days ago = %+v, want no_data", s.Launch.Days[quiet])
 	}
 }
 

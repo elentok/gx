@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/elentok/gx/conversations"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/testutil/gxfixture/limitseed"
+	"github.com/elentok/gx/testutil/gxfixture/perfdata"
 	"github.com/elentok/gx/testutil/gxfixture/spec"
 	"github.com/elentok/gx/tickets/schema"
 )
@@ -78,39 +80,43 @@ func (b builder) designMap(createdAgo int) string {
 	return "status: open\nkind: map\ncreated_at: " + b.at(createdAgo) + "\n"
 }
 
-// Scenario is a server whose Stats page has data on every Throughput and Cost
-// and effort card.
+// Scenario is a server whose Stats page has data on every card.
 func Scenario(now time.Time) spec.Scenario {
 	b := builder{now}
+	epics := []epic{
+		{Project: project, Name: "checkout", Tickets: []ticket{
+			b.done("01", 7), b.fork("01a", "01", 6, 6),
+			b.typed("02", schema.TypeCodeReview, 6), b.fork("02a", "02", 6, 5),
+			b.done("03", 5),
+		}},
+		{Project: docs, Name: "search", Tickets: []ticket{
+			b.typed("01", schema.TypeVerify, 3), b.fork("01a", "01", 3, 3),
+			b.done("02", 2),
+		}},
+		{Project: project, Name: "payments", Tickets: []ticket{
+			b.done("01", 1),
+			b.typed("02", schema.TypeCodeReview, 1), b.fork("02a", "02", 1, 0),
+			{ID: "03", Slug: "refunds"},
+		}},
+		{Project: docs, Name: "themes", Tickets: []ticket{
+			b.typed("01", schema.TypeVerify, 0), b.fork("01a", "01", 0, 0),
+			b.done("02", 3), b.fork("02a", "02", 2, 2),
+		}},
+		{Project: project, Name: "follow-ups", Tickets: []ticket{b.followUp("01", 7, 5), b.followUp("02", 3, 2)}},
+		{Project: docs, Name: "follow-ups", Tickets: []ticket{b.followUp("01", 6, 3), b.followUp("02", 1, 0)}},
+		// Three maps, so the number waiting for design changes over the days.
+		{Project: project, Name: "billing-redesign"},
+		{Project: docs, Name: "nav-map"},
+		{Project: project, Name: "reports-map"},
+		b.history(project, 14),
+		b.history(docs, 16),
+	}
+	addLaunches(epics)
 	return spec.Scenario{
-		Epics: []epic{
-			{Project: project, Name: "checkout", Tickets: []ticket{
-				b.done("01", 7), b.fork("01a", "01", 6, 6),
-				b.typed("02", schema.TypeCodeReview, 6), b.fork("02a", "02", 6, 5),
-				b.done("03", 5),
-			}},
-			{Project: docs, Name: "search", Tickets: []ticket{
-				b.typed("01", schema.TypeVerify, 3), b.fork("01a", "01", 3, 3),
-				b.done("02", 2),
-			}},
-			{Project: project, Name: "payments", Tickets: []ticket{
-				b.done("01", 1),
-				b.typed("02", schema.TypeCodeReview, 1), b.fork("02a", "02", 1, 0),
-				{ID: "03", Slug: "refunds"},
-			}},
-			{Project: docs, Name: "themes", Tickets: []ticket{
-				b.typed("01", schema.TypeVerify, 0), b.fork("01a", "01", 0, 0),
-				b.done("02", 3), b.fork("02a", "02", 2, 2),
-			}},
-			{Project: project, Name: "follow-ups", Tickets: []ticket{b.followUp("01", 7, 5), b.followUp("02", 3, 2)}},
-			{Project: docs, Name: "follow-ups", Tickets: []ticket{b.followUp("01", 6, 3), b.followUp("02", 1, 0)}},
-			// Three maps, so the number waiting for design changes over the days.
-			{Project: project, Name: "billing-redesign"},
-			{Project: docs, Name: "nav-map"},
-			{Project: project, Name: "reports-map"},
-			b.history(project, 14),
-			b.history(docs, 16),
-		},
+		Epics:         epics,
+		Conversations: func(time.Time) (time.Time, []conversations.Record) { return b.conversationRecords() },
+		StoreSeed:     b.storeSeed(epics),
+		WebPerf:       perfdata.WebPerfFull,
 		EpicMeta: map[string]string{
 			project + ":checkout": b.merged(5, 800, 700),
 			docs + ":search":      b.merged(2, 650, 450),
