@@ -1,4 +1,5 @@
 // The Stats page harness its test files share.
+import { screen } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { EpicList } from "../generated/server"
@@ -131,6 +132,21 @@ const epicList = async (): Promise<EpicList> => ({
 export const pinsOf =
   (...ids: string[]): FetchStatsPins =>
   async () => ({ ids })
+
+export const never = () => new Promise<never>(() => {})
+
+export const cardEl = async (title: string) => {
+  return (await screen.findByText(title)).closest<HTMLElement>("[data-tone]")!
+}
+
+export const amount = (value: number, no_data = false) => ({ value, no_data })
+
+type Series = { tokens: ReturnType<typeof amount>[]; spend: ReturnType<typeof amount>[] }
+export const costOf = (groups: Record<string, Series>) => ({
+  groups: Object.entries(groups).map(([group, v]) => ({ group, ...v, harness: [] })),
+  sources: [],
+  partial: false,
+})
 
 export function renderStats(
   fetchStats: FetchStats,
