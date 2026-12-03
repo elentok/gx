@@ -186,4 +186,4 @@ On a skip, print the summary once, as the last text before the next round or the
 - Name what you closed: the ticket address and title, the spec-round ticket, or the findings section.
 - Give it no `❓ **Q` marker and no `gx-question` block, and do not write it as a `✅ ... Next:` line.
 - It is a record only. This skill defines no reply to it.
-- A correction that arrives in a later reply goes into the map's `## Decisions so far` (or the current grilling's Resolution). Do not reopen the grilling. Once the spec exists, fix a wrong record by editing the spec.
+- A correction that arrives in a later reply goes into the map's `## Decisions so far` (or the current grilling's Resolution). When it changes a closed map ticket's decision, follow the Amend operation in [gx-tracker-maps.md](../gx-tracker-maps.md) instead. Do not reopen the grilling. Once the spec exists, fix a wrong record by editing the spec.

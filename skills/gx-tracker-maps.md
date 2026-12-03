@@ -1,7 +1,7 @@
 # gx tracker: map epics
 
-Part of the [gx local ticket tracker](gx-local-tracker.md). Read it when you chart, claim or close
-tickets in a map epic (gx-wayfinder, gx-design).
+Part of the [gx local ticket tracker](gx-local-tracker.md). Read it when you chart, claim, close or
+amend tickets in a map epic (gx-wayfinder, gx-design).
 
 ## Map epics
 
@@ -26,7 +26,7 @@ is gone.)
 ### Wayfinding operations
 
 How the `gx-wayfinder` skill's map and tickets map onto this tracker. This is the whole set of
-operations a map needs — chart, claim, close and frontier; a gap belongs here, not in the skill
+operations a map needs — chart, claim, close, amend and frontier; a gap belongs here, not in the skill
 that drives it.
 
 - **Chart**: two cases.
@@ -40,7 +40,7 @@ that drives it.
 
   Then run `gx tickets validate <project:epic>`. Later rewrites of Not yet specified or Out of scope
   go through `gx tickets section <project:epic> <heading> -`, which replaces the whole section. A new
-  Decisions so far line is appended, as **Close** says.
+  Decisions so far line is appended, as **Close** says. Only **Amend** replaces a line.
 - **Child ticket**: `gx tickets add <epic> --slug <slug> --type <type> [--blocked-by <ids>] --body
   -`, with the question under `## Question`. `--type` is `research`, `prototype` or `grilling`,
   the same word as the ticket's `wayfinder:<type>` label.
@@ -51,3 +51,22 @@ that drives it.
 - **Close**: `gx tickets section <addr> Resolution -`, then
   `gx tickets set <addr> --status done --commitless true`, then append a gist + link to the map's
   Decisions so far with `gx tickets section --append <project:epic> "Decisions so far" -`.
+- **Amend**: when a later answer changes a closed map ticket's decision, before or after the spec
+  exists.
+  1. Rewrite the ticket's Resolution so it states the new decision, not a correction under the old
+     one. End it with a line `Changed <YYYY-MM-DD>: was <old value>`. Keep earlier Changed lines and
+     add one per change. The ticket stays done: do not reopen or reclaim it.
+  2. Replace that ticket's line in the map's Decisions so far in place, never add a second line. Other
+     sessions append to the section, so read it right before writing, with
+     `gx tickets section <project:epic> "Decisions so far"`. Change only that line and write the whole
+     section back with `gx tickets section <project:epic> "Decisions so far" - < <file>`.
+  3. Search for the old value in the map's sections (Destination, Notes, Decisions so far, Not yet
+     specified, Out of scope), in the other closed tickets' Resolutions and in the open tickets'
+     Questions. `gx tickets show <project:epic>` prints the map and
+     `gx tickets show <project:epic> --section Resolution` gathers the Resolutions. Rewrite each
+     statement of the old value as current. A Resolution rewritten this way gets its own Changed
+     line. A closed ticket's Question and the Changed lines themselves stay.
+  4. When the spec already exists, edit the spec too.
+
+  A section read of one ticket, and each block of the epic-wide Resolution read, starts with an
+  `<addr>  <title>` header line. That line is not part of the section, so never write it back.

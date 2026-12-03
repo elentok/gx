@@ -664,8 +664,18 @@ func TestSkillsNameSectionAppendAndGather(t *testing.T) {
 
 	maps := doc("gx-tracker-maps.md")
 	requirePhrases(t, "tracker Close", sectionAfter(t, maps, "- **Close**: ", "## "), appendDecision)
+	// Amend is the one operation that replaces a line, so only its bullet may
+	// hold the command.
+	amend := amendBullet(t, maps)
+	if !replaceDecisions.MatchString(amend) {
+		t.Error("tracker Amend lacks the command that replaces ## Decisions so far")
+	}
 	for _, path := range bundleMarkdownFiles(t) {
-		if replaceDecisions.MatchString(doc(path)) {
+		text := doc(path)
+		if path == "gx-tracker-maps.md" {
+			text = strings.Replace(text, amend, "", 1)
+		}
+		if replaceDecisions.MatchString(text) {
 			t.Errorf("%s replaces ## Decisions so far instead of appending", path)
 		}
 	}
@@ -787,6 +797,47 @@ func TestGxDesignMovesToCreateTicketsBeforePlanning(t *testing.T) {
 	if move < 0 || plan < 0 || move > plan {
 		t.Errorf("gx-design step 7 must set create-tickets (at %d) before planning (at %d)", move, plan)
 	}
+}
+
+func amendBullet(t *testing.T, maps string) string {
+	t.Helper()
+	return sectionAfter(t, sectionAfter(t, maps, "- **Amend**: ", "## "), "- **Amend**: ", "- **")
+}
+
+func TestAmendClosedDecision(t *testing.T) {
+	doc := func(path string) string { return collapseSpace(readFile(t, path)) }
+
+	maps := doc("gx-tracker-maps.md")
+	requirePhrases(t, "tracker intro", sectionAfter(t, maps, "# gx tracker", "## Map epics"), "close or amend")
+	requirePhrases(t, "tracker operations", maps, "chart, claim, close, amend and frontier")
+	requirePhrases(t, "tracker Chart", sectionAfter(t, maps, "- **Chart**: ", "- **Child ticket**"),
+		"as **Close** says", "Only **Amend** replaces a line")
+	requirePhrases(t, "tracker Amend", amendBullet(t, maps),
+		"changes a closed map ticket's decision, before or after the spec exists",
+		"Rewrite the ticket's Resolution",
+		"`Changed <YYYY-MM-DD>: was <old value>`",
+		"Keep earlier Changed lines",
+		"do not reopen or reclaim it",
+		"in place, never add a second line",
+		`gx tickets section <project:epic> "Decisions so far" - < <file>`,
+		"Search for the old value",
+		"Destination, Notes, Decisions so far, Not yet specified, Out of scope",
+		"other closed tickets' Resolutions",
+		"open tickets' Questions",
+		"edit the spec too",
+		"`<addr> <title>` header line",
+		"never write it back")
+
+	wayfinder := doc("gx-wayfinder/SKILL.md")
+	const link = "Amend operation in [gx-tracker-maps.md](../gx-tracker-maps.md)"
+	requirePhrases(t, "wayfinder Work through the map",
+		sectionAfter(t, wayfinder, "5. Add newly-surfaced", "The user may run unblocked tickets"),
+		"changes the decision of a closed ticket", link)
+
+	grilling := doc("gx-grilling/SKILL.md")
+	requirePhrases(t, "gx-grilling later correction",
+		sectionAfter(t, grilling, "A correction that arrives in a later reply", "Once the spec exists"),
+		"changes a closed map ticket's decision", link)
 }
 
 func sectionAfter(t *testing.T, text, start, end string) string {
