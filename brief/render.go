@@ -17,6 +17,9 @@ const (
 	maxLineChars = 300 // longer lines are cut
 	maxFullUnits = 5   // units shown with text; the rest are listed by name
 	maxNamedOnly = 20  // units listed by name only; the rest are counted
+	// maxJSFirstLineChars cuts the first line of a JS failure, which holds the
+	// whole asserted value.
+	maxJSFirstLineChars = 2000
 )
 
 // UnitKind says what failed. The zero value is a failing test.
@@ -107,6 +110,13 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 		}
 		message, dump := splitDOMDump(u)
 		out := limitText(message, log)
+		first := 0
+		if len(out) > 1 && strings.HasPrefix(out[0], stepTitlePrefix) {
+			first = 1
+		}
+		if len(out) > 0 {
+			out[first] = u.CutFirstLine(out[first], log)
+		}
 		if dump == nil {
 			return out
 		}
@@ -122,6 +132,15 @@ func renderUnitsWith(w io.Writer, units []Unit, maxFull int, hint func(Unit) str
 		}
 		return out
 	})
+}
+
+// CutFirstLine cuts l, the first line of u's failure, when u is a JS or TS one.
+// Other tools' first lines stay whole.
+func (u Unit) CutFirstLine(l, log string) string {
+	if !jsFile.MatchString(u.Location) {
+		return l
+	}
+	return cutLineAt(l, maxJSFirstLineChars, log)
 }
 
 // errorText is limitText for an error-led unit: its error lines from the first
@@ -165,9 +184,12 @@ func splitDOMDump(u Unit) (message string, dump []string) {
 	return message, strings.Split(strings.TrimLeft(u.Text[loc[0]:], "\n"), "\n")
 }
 
+// StripANSI removes color codes from s.
+func StripANSI(s string) string { return ansiEscape.ReplaceAllString(s, "") }
+
 // stripANSI removes color codes from the text of what a tool found.
 func stripANSI(o *Outcome) {
-	strip := func(s *string) { *s = ansiEscape.ReplaceAllString(*s, "") }
+	strip := func(s *string) { *s = StripANSI(*s) }
 	strip(&o.Unhandled)
 	for i := range o.Failures {
 		u := &o.Failures[i]
@@ -553,9 +575,12 @@ func limitText(text, log string) []string {
 const maxDumpLines = 4
 
 // cutLine cuts a line at maxLineChars, with a notice where it was cut.
-func cutLine(l, log string) string {
-	if r := []rune(l); len(r) > maxLineChars {
-		return string(r[:maxLineChars]) + cutNotice(len(r)-maxLineChars, "chars", log)
+func cutLine(l, log string) string { return cutLineAt(l, maxLineChars, log) }
+
+// cutLineAt is cutLine with the limit chosen by the caller.
+func cutLineAt(l string, limit int, log string) string {
+	if r := []rune(l); len(r) > limit {
+		return string(r[:limit]) + cutNotice(len(r)-limit, "chars", log)
 	}
 	return l
 }

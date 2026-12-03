@@ -2,6 +2,7 @@ package brief
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -69,6 +70,68 @@ func TestBrief_LogGrepCapsMatchesAndLongLines(t *testing.T) {
 	}
 	if strings.Contains(out, strings.Repeat("x", 301)) {
 		t.Errorf("long line not cut:\n%s", out)
+	}
+}
+
+// vitestLog writes output around a one-line vitest JSON report.
+func vitestLog(t *testing.T, report string) (repo, log string) {
+	t.Helper()
+	log = filepath.Join(t.TempDir(), "run-vitest.log")
+	if err := os.WriteFile(log, []byte("stderr before\n"+report+"\nstderr after\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return indexOf(t), log
+}
+
+func TestBrief_LogGrepVitestPrintsFailureLinesWithTheirTest(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 500) + "needle-far" + strings.Repeat("y", 500)
+	repo, log := vitestLog(t, `{"numTotalTestSuites":2,"numTotalTests":3,"testResults":[`+
+		`{"name":"/w/a.test.ts","status":"failed","assertionResults":[`+
+		`{"fullName":"passes needle","status":"passed","failureMessages":[]},`+
+		`{"fullName":"adds","status":"failed","failureMessages":["Error: \u001b[31mneedle\u001b[0m one\n  other\n`+long+`\n    at needle (a.ts:1:1)"]}]},`+
+		`{"name":"/w/b.test.ts","status":"failed","message":"Error: needle import","assertionResults":[]}]}`)
+
+	out, code := runBriefCmd(t, repo, "log", "--grep", "needle", log)
+	for _, want := range []string{
+		"/w/a.test.ts.adds: Error: needle one\n",
+		"/w/b.test.ts file failed: Error: needle import\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("exit = %d, missing %q:\n%s", code, want, out)
+		}
+	}
+	for _, unwanted := range []string{"passes", "numTotalTestSuites", "a.ts:1:1"} {
+		if strings.Contains(out, unwanted) {
+			t.Errorf("out holds %q:\n%s", unwanted, out)
+		}
+	}
+
+	out, code = runBriefCmd(t, repo, "log", "--grep", "needle-far", log)
+	line, _, _ := strings.Cut(out, "\n")
+	if code != 0 || !strings.HasPrefix(line, "/w/a.test.ts.adds: …x") || !strings.Contains(line, "needle-far") ||
+		!strings.HasSuffix(line, "y…") || len([]rune(line)) > 330 {
+		t.Errorf("long match: exit = %d, out:\n%s", code, out)
+	}
+
+	out, code = runBriefCmd(t, repo, "log", "--grep", "stderr", log)
+	if code != 0 || !strings.HasPrefix(out, "stderr before\nstderr after\n") {
+		t.Errorf("output outside the report: exit = %d, out:\n%s", code, out)
+	}
+
+	out, code = runBriefCmd(t, repo, "log", "--grep", "passes", log)
+	if code != 1 || !strings.Contains(out, "no matches") {
+		t.Errorf("no match: exit = %d, out:\n%s", code, out)
+	}
+}
+
+func TestBrief_LogGrepUndecodableVitestReportStaysRaw(t *testing.T) {
+	t.Parallel()
+	repo, log := vitestLog(t, `{"numTotalTestSuites":1,"testResults":[{"name":"needle`)
+
+	out, code := runBriefCmd(t, repo, "log", "--grep", "needle", log)
+	if code != 0 || !strings.HasPrefix(out, `{"numTotalTestSuites":1`) {
+		t.Errorf("exit = %d, out:\n%s", code, out)
 	}
 }
 

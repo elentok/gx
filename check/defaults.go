@@ -471,7 +471,7 @@ func (r *runner) runStep(kind string, s step, log io.Writer) stepResult {
 	sr := stepResult{failed: exit != brief.ExitPass}
 	for _, u := range outcome.Failures {
 		sr.failures = append(sr.failures, u.String())
-		sr.causes = append(sr.causes, u.FirstErrorLine())
+		sr.causes = append(sr.causes, u.CutFirstLine(u.FirstErrorLine(), filepath.Join(r.runDir, kind+".log")))
 	}
 	return sr
 }

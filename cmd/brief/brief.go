@@ -125,10 +125,11 @@ scope, branch, PASS, FAIL or SKIP (no applicable checks). A failed run lists
 each failed kind with its check log and failing tests; "(slow)" marks a test
 that only broke the slow limit.
 
-log --grep <text> [log] decodes a go-test log (or a gx check test.log) into
-plain lines and prints those that contain the text, each with its test name, up
-to 50. Without a log path it reads the latest failed go-test run. Exit 0 with
-matches, 1 with none, 2 when the log cannot be read.
+log --grep <text> [log] decodes a go-test log, a vitest log or a gx check
+test.log into plain lines and prints those that contain the text, each with its
+test name, up to 50. A vitest log gives the lines of its failures only. Without
+a log path it reads the latest failed go-test run. Exit 0 with matches, 1 with
+none, 2 when the log cannot be read.
 
 health [--limit N] [--all-runs] prints the first-attempt pass rate of full
 trunk gx check runs and the current streak, the tests that failed then passed

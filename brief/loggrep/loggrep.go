@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/elentok/gx/brief"
 )
@@ -23,10 +24,10 @@ const (
 // logLine is one plain-text line of a log. test is empty outside any test.
 type logLine struct{ test, text string }
 
-// Run prints the lines of a go test -json log, or of a `gx check` test.log,
-// that contain text, each with its test name. logPath empty means the log of
-// the latest failed go-test run in the index. It exits 0 with matches, 1 with
-// none and 2 when the log cannot be read.
+// Run prints the lines of a go test -json log, a vitest log or a `gx check`
+// test.log that contain text, each with its test name. logPath empty means the
+// log of the latest failed go-test run in the index. It exits 0 with matches, 1
+// with none and 2 when the log cannot be read.
 func Run(dataDir, logPath, text string, w io.Writer) int {
 	if logPath == "" {
 		entries, err := brief.ReadIndex(dataDir)
@@ -50,6 +51,8 @@ func Run(dataDir, logPath, text string, w io.Writer) int {
 	var lines []logLine
 	if brief.IsCheckLog(data) {
 		brief.ScanCheckLog(data, func(test, text string) { lines = append(lines, logLine{test, text}) })
+	} else if vitest, ok := vitestLines(data); ok {
+		lines = vitest
 	} else {
 		lines = goLogLines(data)
 	}
@@ -63,9 +66,7 @@ func Run(dataDir, logPath, text string, w io.Writer) int {
 		if matches > maxMatches {
 			continue
 		}
-		if r := []rune(l.text); len(r) > maxLineChars {
-			l.text = string(r[:maxLineChars-1]) + "…"
-		}
+		l.text = cutAround(l.text, text)
 		if l.test != "" {
 			l.text = l.test + ": " + l.text
 		}
@@ -82,6 +83,59 @@ func Run(dataDir, logPath, text string, w io.Writer) int {
 		return brief.ExitFail
 	}
 	return brief.ExitPass
+}
+
+// cutAround cuts a line longer than maxLineChars to a window that shows the
+// first match of text, which a cut from the start could drop.
+func cutAround(line, text string) string {
+	r := []rune(line)
+	if len(r) <= maxLineChars {
+		return line
+	}
+	at := utf8.RuneCountInString(line[:strings.Index(line, text)])
+	n := utf8.RuneCountInString(text)
+	if at+n < maxLineChars {
+		return string(r[:maxLineChars-1]) + "…"
+	}
+	keep := maxLineChars - 2 // room for both ellipses
+	start := min(at-max(0, keep-n)/2, len(r)-keep)
+	out := "…" + string(r[start:start+keep])
+	if start+keep < len(r) {
+		out += "…"
+	}
+	return out
+}
+
+// vitestLines reads a log that holds a vitest JSON report: the lines of each
+// failure, named as `gx brief failures` takes them, and the output around the
+// report. ok is false without a report that decodes.
+func vitestLines(data []byte) (out []logLine, ok bool) {
+	start := bytes.Index(data, []byte(`{"numTotalTestSuites"`))
+	if start < 0 {
+		return nil, false
+	}
+	dec := json.NewDecoder(bytes.NewReader(data[start:]))
+	var report json.RawMessage
+	if dec.Decode(&report) != nil {
+		return nil, false
+	}
+	outcome := brief.Vitest{}.Parse(report, 0)
+	if outcome.Summary == "" {
+		return nil, false
+	}
+	add := func(test, text string) {
+		for l := range strings.SplitSeq(text, "\n") {
+			if l != "" {
+				out = append(out, logLine{test, l})
+			}
+		}
+	}
+	add("", string(data[:start]))
+	for _, u := range outcome.Failures {
+		add(u.String(), brief.StripANSI(u.Text))
+	}
+	add("", string(data[start+int(dec.InputOffset()):]))
+	return out, true
 }
 
 // goEvent holds the fields of a go test -json event that the search needs.

@@ -94,5 +94,7 @@ export default defineConfig({
     setupFiles: ["./src/test-setup.ts"],
     // Vitest's default timed out a quick test while other sessions loaded the machine.
     testTimeout: 20_000,
+    // Agents read failed assertions from a log, so chai must not shorten the values.
+    chaiConfig: { truncateThreshold: 0 },
   },
 })

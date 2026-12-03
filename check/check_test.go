@@ -453,7 +453,10 @@ func TestRunBatchesTogetherListEveryFile(t *testing.T) {
 	}
 }
 
-func TestRunNodeStepInSubpackageRecordsC(t *testing.T) {
+// runFakeVitest runs the test kind on a web package whose vitest prints report
+// and fails.
+func runFakeVitest(t *testing.T, report string) Result {
+	t.Helper()
 	repo := testutil.TempRepo(t)
 	web := filepath.Join(repo, "webui")
 	bin := filepath.Join(web, "node_modules", ".bin")
@@ -461,7 +464,6 @@ func TestRunNodeStepInSubpackageRecordsC(t *testing.T) {
 	testutil.WriteFile(t, web, "package.json", `{"devDependencies":{"vitest":"1"}}`)
 	testutil.WriteFile(t, web, "pnpm-lock.yaml", "")
 	testutil.WriteFile(t, repo, ".gitignore", "node_modules\n")
-	report := `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"a.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["boom"]}]}]}`
 	testutil.WriteFile(t, bin, "vitest", "#!/bin/sh\necho '"+report+"'\nexit 1\n")
 	if err := os.Chmod(filepath.Join(bin, "vitest"), 0o755); err != nil {
 		t.Fatal(err)
@@ -480,6 +482,20 @@ func TestRunNodeStepInSubpackageRecordsC(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return res
+}
+
+func TestRunCutsAHugeVitestCause(t *testing.T) {
+	res := runFakeVitest(t, `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"a.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["Error: `+strings.Repeat("g", 2500)+`"]}]}]}`)
+	k := res.Kinds[0]
+	want := "Error: " + strings.Repeat("g", 1993) + "[507 more chars cut, search the log: " + k.Log + "]"
+	if len(k.Causes) != 1 || k.Causes[0] != want {
+		t.Errorf("causes = %q, want %q", k.Causes, want)
+	}
+}
+
+func TestRunNodeStepInSubpackageRecordsC(t *testing.T) {
+	res := runFakeVitest(t, `{"numTotalTestSuites":1,"numTotalTests":1,"testResults":[{"name":"a.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["boom"]}]}]}`)
 	log, err := os.ReadFile(res.Kinds[0].Log)
 	if err != nil {
 		t.Fatal(err)

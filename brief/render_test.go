@@ -167,6 +167,24 @@ func TestRenderUnits_FirstLineIsNeverCut(t *testing.T) {
 	}
 }
 
+func TestRenderUnits_JSFirstLineIsCutOnlyWhenHuge(t *testing.T) {
+	t.Parallel()
+	head := "AssertionError: "
+	huge := head + strings.Repeat("g", 2500)
+	short := head + strings.Repeat("g", 1900)
+	for name, c := range map[string]struct{ text, want string }{
+		"huge":       {huge, "    " + huge[:2000] + "[516 more chars cut, search the log: /logs/a.log]\n"},
+		"after step": {"in step: a › b\n" + huge, "    " + huge[:2000] + "[516 more chars cut"},
+		"short":      {short, "    " + short + "\n"},
+	} {
+		var w bytes.Buffer
+		renderUnitsWith(&w, []Unit{{Location: "a.test.tsx", Name: "t", Text: c.text}}, maxFullUnits, func(Unit) string { return "/logs/a.log" }, nil)
+		if !strings.Contains(w.String(), c.want) {
+			t.Errorf("%s:\n%s", name, w.String())
+		}
+	}
+}
+
 func TestRenderUnits_VitestFailureDropsActWarnings(t *testing.T) {
 	text := "Warning: An update to Foo inside a test was not wrapped in act(...).\n\n" +
 		"When testing, code that causes React state updates should be wrapped into act(...):\n\n" +

@@ -116,7 +116,7 @@ func newLog(d Deps) *cobra.Command {
 	var grep string
 	cmd := &cobra.Command{
 		Use:   "log --grep <text> [log]",
-		Short: "search the decoded output of a go test log",
+		Short: "search the decoded output of a go test or vitest log",
 		Args:  cobra.ArbitraryArgs,
 		RunE: func(c *cobra.Command, args []string) error {
 			if grep == "" {
