@@ -332,9 +332,14 @@ func (l *Login) Snapshot() claudeauth.Snapshot {
 	return l.snapshot()
 }
 
+// blocking reports whether s holds back Claude work. A login no read has
+// described yet holds nothing back, even with the keychain locked: nothing would
+// tell the person why.
+func blocking(s Status) bool { return s.Known && s.State.Blocking() }
+
 func (l *Login) snapshot() claudeauth.Snapshot {
 	return claudeauth.Snapshot{
-		State: l.status.State, Blocking: l.status.State.Blocking(),
+		State: l.status.State, Blocking: blocking(l.status),
 		Releases: l.counts.Releases, Successes: l.counts.Successes, Blocks: l.counts.Blocks,
 	}
 }
@@ -585,13 +590,14 @@ func (l *Login) apply(next Status, stop, succeeded bool) {
 	if succeeded {
 		l.counts.Successes++
 	}
-	if (prev.State.Blocking() && !next.State.Blocking()) || (succeeded && prev.State == StateUnclear) {
+	if (blocking(prev) && !blocking(next)) || (succeeded && prev.State == StateUnclear) {
 		l.counts.Releases++
 	}
-	if prev.State.Blocking() && !next.State.Blocking() {
+	if blocking(prev) && !blocking(next) {
 		l.recovered = slices.Clone(l.seen)
 	}
-	if next.State.Blocking() && next.State != prev.State {
+	// A locked login that only now becomes known keeps its State but starts a block.
+	if blocking(next) && (!blocking(prev) || next.State != prev.State) {
 		l.counts.Blocks++
 	}
 	dirty := !prev.equal(next) || counted != l.counts

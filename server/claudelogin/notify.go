@@ -105,6 +105,10 @@ func (n *notices) refresh() {
 
 // update sends what s calls for. The caller holds sending.
 func (n *notices) update(s Status) {
+	// An unknown login blocks nothing, so a notice saying it does would be false.
+	if !s.Known {
+		return
+	}
 	m := n.saved()
 	switch s.State {
 	case StateLoggedOut, StateLocked:

@@ -106,6 +106,36 @@ func TestClaudeLoginIsUnknownBeforeTheFirstRead(t *testing.T) {
 	}
 }
 
+func TestClaudeLoginUnknownWithALockedKeychainBlocksNothing(t *testing.T) {
+	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.KeychainExit, s.StatusFails = 36, true })
+
+	h := start(t, fake, onChannels)
+	waitChecks(t, fake, 2)
+
+	if h.Server.ClaudeLogin().Snapshot().Blocking {
+		t.Fatalf("an unknown login blocks: %+v", h.Server.ClaudeLogin().Status())
+	}
+	if got := loginNotices(h); len(got) != 0 {
+		t.Fatalf("notices = %+v, want none", got)
+	}
+}
+
+// The first read that makes a locked login known starts the block.
+func TestClaudeLoginBlocksOnceALockedLoginIsKnown(t *testing.T) {
+	fake := claudefake.New(t)
+	fake.Update(func(s *claudefake.State) { s.KeychainExit, s.StatusFails = 36, true })
+	h := start(t, fake, onChannels)
+	waitChecks(t, fake, 2)
+
+	fake.Update(func(s *claudefake.State) { s.StatusFails = false })
+
+	waitNotices(t, h, lockedNotice)
+	if got := h.Server.ClaudeLogin().Snapshot(); !got.Blocking || got.Blocks != 1 {
+		t.Fatalf("snapshot = %+v, want blocking after one block", got)
+	}
+}
+
 func TestClaudeLoginKeepsTheStateOnAFailedRead(t *testing.T) {
 	fake := claudefake.New(t)
 	h := start(t, fake)
@@ -203,6 +233,9 @@ func TestClaudeLoginSchedule(t *testing.T) {
 	fake.Update(func(s *claudefake.State) { s.KeychainExit = 36 })
 	advance("5m")
 	waitState(t, h, claudelogin.StateLocked)
+	// The state shows before the check records its time, which the next advance
+	// must not move. This joins that check.
+	h.Server.ClaudeLogin().Check(context.Background())
 
 	// Every 30 seconds while blocking.
 	advance("5m10s")
