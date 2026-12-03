@@ -255,7 +255,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"closes an idle or done agent", "never pass `--ignore-live-tab`",
 		}},
 		{"writer edit-only", "gx-to-tickets/writer.md", editOnlyRule},
-		{"to-tickets", "gx-to-tickets/writer.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail on an assertion against a stub", "Examples against the helper"}},
+		{"to-tickets", "gx-to-tickets/writer.md", []string{"iteration hint", "`gx brief`", "`go_symbol_references`", "verified at {{commit}}", "not verified", "Generated files", "`make web-types`", "Test environment", "@vitest-environment", "Playwright filters", "Mock path", "must fail on an assertion against a stub", "Examples against the helper", "`size limit:`"}},
 		{"to-tickets changed label names e2e flows", "gx-to-tickets/writer.md", []string{"name the e2e flows to run"}},
 		{"to-tickets implement-only seams", "gx-to-tickets/writer.md", []string{"Every `implement` ticket"}},
 		{"to-tickets bundled", "gx-to-tickets/SKILL.md", []string{"5 or more"}},

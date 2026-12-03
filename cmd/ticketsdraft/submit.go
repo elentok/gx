@@ -79,6 +79,9 @@ func (d Deps) runSubmit(cwd, epicArg, manifest, slug string, w io.Writer) error 
 	for _, warning := range report.Warnings {
 		fmt.Fprintf(w, "warning: %s\n", warning)
 	}
+	if skip := checker.Env.SizeSkip; skip != "" {
+		fmt.Fprintf(w, "skipped: %s\n", skip)
+	}
 	if row.State == ticketspec.ProgressWritten {
 		fmt.Fprintf(w, "%s: written\n", slug)
 		return nil

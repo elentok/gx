@@ -12,11 +12,13 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
 	"testing"
 
+	gxcheck "github.com/elentok/gx/check"
 	"github.com/elentok/gx/testutil/repofiles"
 )
 
@@ -340,6 +342,26 @@ func TestSizeLimits(t *testing.T) {
 	}
 	for _, h := range tightest(files, exceptions, 10) {
 		t.Log(h)
+	}
+}
+
+// The claim lint warns from the declared limits, so they must stay these ones.
+func TestDeclaredLimitsMatch(t *testing.T) {
+	limits, err := gxcheck.SizeLimitsAt("..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limits == nil {
+		t.Fatalf("%s declares no size-limits", gxcheck.MainConfigPath)
+	}
+	goFiles, testFiles := []string{"**/*.go"}, []string{"**/*_test.go"}
+	want := []gxcheck.SizeRule{
+		{Per: gxcheck.SizePerFile, Files: goFiles, MaxLines: maxFileLines},
+		{Per: gxcheck.SizePerDir, Files: goFiles, Exclude: testFiles, MaxLines: maxSourceLines},
+		{Per: gxcheck.SizePerDir, Files: testFiles, MaxLines: maxTestLines},
+	}
+	if !reflect.DeepEqual(limits.Rules, want) {
+		t.Errorf("declared rules = %+v, want %+v", limits.Rules, want)
 	}
 }
 

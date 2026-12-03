@@ -119,15 +119,16 @@ part has no `## Mock check`. A fix ticket for a look or layout finding also gets
 
 Every `implement` ticket declares its approved public test seams. Verify and research tickets have no
 such section. The implementing agent may test only against these, so decide now. For each seam name
-the interface and the behaviour it should demonstrate, not a test name. With no automated seam
-(pure documentation, exploratory work), write `none — <rationale>`: never leave the section silent.
+the interface and its expected behaviour, not a test name. With no automated seam (docs,
+exploration), write `none — <rationale>`: never leave the section silent.
 
 - A seam may name a narrow `gx brief` command (e.g. `gx brief go-test -run 'TestX' ./pkg`) as an
   iteration hint. The end-of-ticket check is always `gx check`. Keep the `-run` pattern narrow: a
   broad one can hit the test-run time cap.
 - Web commands are `gx brief -C webui vitest <paths>` (paths relative to `webui`) and
   `gx brief -C webui tsc`.
-- For a package near a `sizeguard` limit, name its line cap.
+- On a `size limit:` warning, name a file or package with room. A new file cannot fix a full
+  directory.
 - Skill text: one shared test file per skill area (extend the existing one, e.g.
   `skills/skilltext/mock_rules_test.go`), each phrase asserted once, anchors structural (headings,
   link paths, selector names, numbers), never long prose.

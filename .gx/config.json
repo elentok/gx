@@ -38,5 +38,13 @@
         "slow": { "go": "20s", "vitest": "20s", "playwright": "45s" }
       }
     }
+  },
+  "size-limits": {
+    "warn-below": 100,
+    "rules": [
+      { "per": "file", "files": ["**/*.go"], "max-lines": 1000 },
+      { "per": "dir", "files": ["**/*.go"], "exclude": ["**/*_test.go"], "max-lines": 4500 },
+      { "per": "dir", "files": ["**/*_test.go"], "max-lines": 5000 }
+    ]
   }
 }

@@ -169,7 +169,65 @@
       },
       "type": "object"
     },
-    "size-limits": {}
+    "size-limits": {
+      "additionalProperties": false,
+      "description": "The project's line limits.",
+      "properties": {
+        "rules": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "exclude": {
+                "description": "Globs of files the rule leaves out.",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "files": {
+                "description": "Globs on repo-relative paths (* within a segment, ** across segments).",
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              "max-lines": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "per": {
+                "description": "Whether max-lines holds for one file or for the matching files directly in one directory.",
+                "enum": [
+                  "file",
+                  "dir"
+                ]
+              }
+            },
+            "required": [
+              "per",
+              "files",
+              "max-lines"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "warn-below": {
+          "default": 100,
+          "description": "The claim lint warns when a named file or directory has fewer lines left than this.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rules"
+      ],
+      "type": "object"
+    }
   },
   "title": "gx repo config",
   "type": "object"

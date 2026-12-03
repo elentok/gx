@@ -124,11 +124,36 @@ func MainSchemaJSON() []byte {
 	return renderSchema("repo-config-schema.json", "gx repo config",
 		"A project's .gx/config.json.",
 		obj{
-			"$schema":     obj{"type": "string"},
-			mainChecksKey: obj{"type": "object", "additionalProperties": false, "properties": props, "description": "The commands `gx check` runs. {files} in a command is replaced by the selected files."},
-			// Its value is not read yet.
-			mainSizeLimitsKey: obj{},
+			"$schema":         obj{"type": "string"},
+			mainChecksKey:     obj{"type": "object", "additionalProperties": false, "properties": props, "description": "The commands `gx check` runs. {files} in a command is replaced by the selected files."},
+			mainSizeLimitsKey: sizeLimitsSchema(),
 		}, definitions)
+}
+
+// sizeLimitsSchema describes what parseSizeLimits accepts.
+func sizeLimitsSchema() obj {
+	glob := obj{"type": "string", "minLength": 1}
+	rule := obj{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"per", "files", "max-lines"},
+		"properties": obj{
+			"per":       obj{"enum": []string{SizePerFile, SizePerDir}, "description": "Whether max-lines holds for one file or for the matching files directly in one directory."},
+			"files":     obj{"type": "array", "minItems": 1, "items": glob, "description": "Globs on repo-relative paths (* within a segment, ** across segments)."},
+			"exclude":   obj{"type": "array", "items": glob, "description": "Globs of files the rule leaves out."},
+			"max-lines": obj{"type": "integer", "minimum": 1},
+		},
+	}
+	return obj{
+		"type":                 "object",
+		"additionalProperties": false,
+		"required":             []string{"rules"},
+		"properties": obj{
+			"warn-below": obj{"type": "integer", "minimum": 0, "default": DefaultWarnBelow, "description": "The claim lint warns when a named file or directory has fewer lines left than this."},
+			"rules":      obj{"type": "array", "minItems": 1, "items": rule},
+		},
+		"description": "The project's line limits.",
+	}
 }
 
 func renderSchema(file, title, description string, props, definitions obj) []byte {

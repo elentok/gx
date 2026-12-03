@@ -4,6 +4,7 @@
 
 ### Changes
 
+- The claim lint now warns when an implement ticket names a file or directory that is close to a line limit declared under `size-limits` in `.gx/config.json`. Run `gx skills install` to update `gx-to-tickets`, which says what to do on the warning.
 - A repo's checks now go under the `checks` key of a committed `.gx/config.json`. The old `.gx/checks.json` is still read, but keeping checks in both is refused. An older gx build does not read the new file, so rebuild or upgrade gx, including the running `gx server`, before you move your checks.
 - A Claude Design session now refuses the same shell commands a loop agent does, such as `sed -i` and heredoc file writes. Run `gx skills install` to update the `gx-design`, `gx-to-spec` and `gx-research` skills.
 - A Claude or Codex implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. The note does not stop it. Run `gx skills install` to update the matching `gx-implement` rule.

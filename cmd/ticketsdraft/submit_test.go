@@ -168,6 +168,29 @@ func TestDraftSubmitAndPublish_RefuseBannedCommands(t *testing.T) {
 	}
 }
 
+func TestDraftSubmit_PrintsInvalidSizeLimitsAsSkipped(t *testing.T) {
+	d, _, manifest := submitSetup(t)
+	fillBody(t, manifest, "alpha")
+	cwd, err := d.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(cwd, ".gx"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cwd, ".gx", "config.json"), []byte(`{"size-limits":{"max":1}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, _, err := submitOut(t, d, manifest, "alpha")
+	if err != nil {
+		t.Fatalf("submit: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "skipped: size limits: ") || !strings.Contains(out, `unknown field "max"`) {
+		t.Errorf("output lacks the skipped line:\n%s", out)
+	}
+}
+
 func TestDraftSubmit_NoServerIsSilent(t *testing.T) {
 	d, _, manifest := submitSetup(t)
 	fillBody(t, manifest, "alpha")

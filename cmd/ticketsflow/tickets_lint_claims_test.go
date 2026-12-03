@@ -559,6 +559,90 @@ func TestLintClaims_NoGoTestsSkipsAndExitsZero(t *testing.T) {
 	wantNoLines(t, out, "miss:")
 }
 
+const sizeLimitsMain = `{"size-limits":{"warn-below":5,"rules":[
+	{"per":"file","files":["**/*.go"],"max-lines":20},
+	{"per":"dir","files":["**/*.go"],"exclude":["**/*_test.go"],"max-lines":30},
+	{"per":"dir","files":["**/*_test.go"],"max-lines":40}]}}`
+
+const (
+	sourceDirRule = "(rule: per dir **/*.go, exclude **/*_test.go): name another file or package"
+	testDirRule   = "(rule: per dir **/*_test.go): name another file or package"
+	fileRule      = "(rule: per file **/*.go): name another file or package"
+)
+
+// sizeFiles writes, for each path, that many lines.
+func (f *lintFixture) sizeFiles(lines map[string]int) {
+	f.t.Helper()
+	for rel, n := range lines {
+		f.file(rel, strings.Repeat("//\n", n-1)+"//") // the last line is unterminated
+	}
+}
+
+func TestLintClaims_SizeLimitWarnings(t *testing.T) {
+	f := newLintFixture(t)
+	f.file(".gx/config.json", sizeLimitsMain)
+	f.sizeFiles(map[string]int{
+		"full/a.go": 18, "full/b.go": 10, "full/sub/deep.go": 9,
+		"tests/x_test.go": 13, "tests/y_test.go": 13, "tests/z_test.go": 12,
+		"lone/only.go": 18, "d1/dup.go": 18, "d2/dup.go": 18,
+		"edge/e.go": 15,
+	})
+	f.ticket("01", "implement", "", "## What to build\n\nAdd `full/new.go`\n\n"+
+		"## Test seams\n\n`full/a.go`, `full/b.go`, `full/new.go`, `edge/e.go`, `dup.go`.\n\n"+
+		"## Where to look\n\n`go test ./tests` and `only.go` and `full/a.go`.\n")
+	f.ticket("02", "implement", "", "## Test seams\n\n`full/`\n")
+	f.ticket("03", "implement", "", "## What to build\n\nAdd `full/new.go`\n\n## Where to look\n\n`full/new.go`\n")
+	f.ticket("04", "research", "", "## Where to look\n\n`full/a.go`\n")
+	f.ticket("05", "implement", "", "## What to build\n\nSee `full/a.go`\n")
+	out, code := f.lint()
+	if code != 0 {
+		t.Errorf("exit = %d, want 0:\n%s", code, out)
+	}
+	wantLines(t, out,
+		"warning: 01: size limit: full/a.go has 18 of 20 lines, headroom 2 "+fileRule,
+		"warning: 01: size limit: full/ has 28 of 30 lines, headroom 2 "+sourceDirRule,
+		"warning: 01: size limit: tests/ has 38 of 40 lines, headroom 2 "+testDirRule,
+		"warning: 01: size limit: lone/only.go has 18 of 20 lines, headroom 2 "+fileRule,
+		"warning: 02: size limit: full/ has 28 of 30 lines, headroom 2 "+sourceDirRule,
+		"warning: 03: size limit: full/ has 28 of 30 lines, headroom 2 "+sourceDirRule,
+	)
+	if n := strings.Count(out, "size limit:"); n != 6 {
+		t.Errorf("%d size warnings, want 6:\n%s", n, out)
+	}
+}
+
+func TestLintClaims_SizeLimitsAbsentOrInvalid(t *testing.T) {
+	for name, tc := range map[string]struct {
+		main  string
+		skips int
+	}{
+		"no config": {},
+		"no key":    {main: `{"$schema":"s"}`},
+		"invalid":   {main: `{"size-limits":{"max":1}}`, skips: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newLintFixture(t)
+			if tc.main != "" {
+				f.file(".gx/config.json", tc.main)
+			}
+			f.sizeFiles(map[string]int{"full/a.go": 2000})
+			f.ticket("01", "implement", "", "## Test seams\n\n`full/a.go`\n")
+			f.ticket("02", "implement", "", "## Test seams\n\n`full/a.go`\n")
+			out, code := f.lint()
+			if code != 0 {
+				t.Errorf("exit = %d, want 0:\n%s", code, out)
+			}
+			wantNoLines(t, out, "size limit:", "warning:")
+			if n := strings.Count(out, "skipped: size limits: "); n != tc.skips {
+				t.Errorf("%d size skip lines, want %d:\n%s", n, tc.skips, out)
+			}
+			if tc.skips > 0 {
+				wantLines(t, out, `unknown field "max"`)
+			}
+		})
+	}
+}
+
 func TestLintClaims_HeaderHasShortCommit(t *testing.T) {
 	f := newLintFixture(t)
 	f.ticket("01", "implement", "", "text\n")

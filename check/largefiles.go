@@ -131,7 +131,7 @@ func (l LargeFiles) oversized(root string, mode Mode, selected []string) ([]stri
 	seen := map[string]bool{}
 	for _, src := range sources {
 		for _, f := range src.files {
-			if seen[f] || slices.ContainsFunc(l.Allow, func(g string) bool { return matchGlob(g, f) }) {
+			if seen[f] || slices.ContainsFunc(l.Allow, func(g string) bool { return MatchGlob(g, f) }) {
 				continue
 			}
 			size, ok, err := src.size(root, f)

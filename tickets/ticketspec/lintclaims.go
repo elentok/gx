@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/elentok/gx/check"
 	"github.com/elentok/gx/tickets/schema"
 )
 
@@ -40,12 +41,16 @@ type LintEnv struct {
 	TopDirs []string
 	// Basenames is LoadBasenames' index; nil skips the bare-file check.
 	Basenames map[string][]string
+	// SizeLimits are the repo's declared line limits; nil skips the headroom
+	// warnings. SizeSkip says why they could not be read.
+	SizeLimits *check.SizeLimits
+	SizeSkip   string
 }
 
 // NewLintEnv looks names up in the checkout at root, and gx commands with
 // command.
 func NewLintEnv(root string, command func(words, flags []string) []CommandProblem) LintEnv {
-	return LintEnv{
+	env := LintEnv{
 		Root:      root,
 		Command:   command,
 		GoTests:   LoadGoTestNames(root),
@@ -53,6 +58,12 @@ func NewLintEnv(root string, command func(words, flags []string) []CommandProble
 		TopDirs:   TopLevelDirs(root),
 		Basenames: LoadBasenames(root),
 	}
+	limits, err := check.SizeLimitsAt(root)
+	if err != nil {
+		env.SizeSkip = "size limits: " + err.Error()
+	}
+	env.SizeLimits = limits
+	return env
 }
 
 // TopLevelDirs is the repo's top-level directories, without the hidden ones.
@@ -107,6 +118,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 	if env.Flows == nil {
 		r.Skipped = append(r.Skipped, "flow ids: no flow catalog (webui/e2e/CATALOG.md) found")
 	}
+	if env.SizeSkip != "" {
+		r.Skipped = append(r.Skipped, env.SizeSkip)
+	}
 	byName := map[string]LintEntry{}
 	for _, e := range existing {
 		byName[e.Name] = e
@@ -135,7 +149,8 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 		if seamNotVerifiedRe.MatchString(e.Body) {
 			r.Warnings = append(r.Warnings, LintFinding{e.Name, "seam not verified: run its setup once, unless running is impractical", false})
 		}
-		for _, c := range ExtractClaims(e.Body, env.TopDirs) {
+		claims := ExtractClaims(e.Body, env.TopDirs)
+		for _, c := range claims {
 			if c.Kind == ClaimLineRef {
 				r.Warnings = append(r.Warnings, LintFinding{e.Name, fmt.Sprintf("%s: name a symbol, not a line", c.Text), false})
 				continue
@@ -155,6 +170,9 @@ func LintClaims(entries, existing []LintEntry, env LintEnv) LintReport {
 					r.Misses = append(r.Misses, f)
 				}
 			}
+		}
+		for _, w := range sizeWarnings(e, claims, env) {
+			r.Warnings = append(r.Warnings, LintFinding{Entry: e.Name, Text: w})
 		}
 	}
 	return r

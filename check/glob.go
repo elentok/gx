@@ -5,10 +5,10 @@ import (
 	"strings"
 )
 
-// matchGlob reports whether the repo-relative slash path matches pattern.
+// MatchGlob reports whether the repo-relative slash path matches pattern.
 // "*" and "?" stay inside one path segment; "**" crosses segments, and
 // "**/" also matches no directory at all.
-func matchGlob(pattern, path string) bool {
+func MatchGlob(pattern, path string) bool {
 	var b strings.Builder
 	b.WriteString("^")
 	for i := 0; i < len(pattern); i++ {
@@ -42,7 +42,7 @@ func (a AlwaysEntry) appliesTo(files []string) bool {
 	}
 	for _, f := range files {
 		for _, g := range a.Files {
-			if matchGlob(g, f) {
+			if MatchGlob(g, f) {
 				return true
 			}
 		}
