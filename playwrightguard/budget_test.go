@@ -213,7 +213,10 @@ import (
 // Claude logout and recovery (+1): one real logout has to reach the toast, every page, the ticket agent, a
 // chat's failure box and Retry, and the notifications after a recovery and a restart; vitest and the Go tests
 // each see one of these alone.
-const maxFlows = 209
+//
+// Claude web sign-in (+1): one sign-in process has to be shared by a reload and a second browser, die on cancel
+// and expiry, and leave nothing in browser storage; vitest fakes the server and the Go tests have no browser.
+const maxFlows = 210
 
 var flowStart = regexp.MustCompile(`(?m)^\s*test\(`)
 

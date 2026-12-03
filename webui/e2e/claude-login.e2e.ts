@@ -23,6 +23,26 @@ const status = async (fixture: Fixture, address: string) =>
 const session = async (fixture: Fixture, name: string) =>
   (await sessions(fixture)).find((s) => s.name === name)
 
+// The server puts its own flags before `auth login`.
+const signIns = async (fixture: Fixture) =>
+  (await fixture.claudeCalls()).filter(
+    (c) => c.program === "claude" && c.args.at(-2) === "auth" && c.args.at(-1) === "login",
+  )
+
+const testRequestCount = async (fixture: Fixture) =>
+  (await fixture.claudeCalls()).filter(
+    (c) => c.program === "claude" && c.args[0] === "-p" && c.args[1] === "Reply ok",
+  ).length
+
+function alive(pid: number) {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
 async function recover(fixture: Fixture) {
   await fixture.claude("login", "ok")
   await fixture.claude("api", "ok")
@@ -53,9 +73,7 @@ test("245. Claude logout and recovery", async ({ page, start }) => {
   await toast.getByRole("button", { name: "Open" }).click({ timeout: 30_000 })
   await landed(page, /#\/settings\/claude$/, "Claude login")
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  expect(
-    (await fixture.claudeCalls()).filter((c) => c.args[0] === "auth" && c.args[1] === "login"),
-  ).toEqual([])
+  expect(await signIns(fixture)).toEqual([])
 
   for (const [hash, url] of [
     ["#/epics", /#\/epics$/],
@@ -112,10 +130,7 @@ test("245. Claude logout and recovery", async ({ page, start }) => {
 
   const blocked = await start("claude-login", { shape: "logged-out" })
   const explain = () => blocked.cli("server", "tickets", "explain", "demo:login-epic/02")
-  const testRequests = async () =>
-    (await blocked.claudeCalls()).filter(
-      (c) => c.program === "claude" && c.args[0] === "-p" && c.args[1] === "Reply ok",
-    ).length
+  const testRequests = () => testRequestCount(blocked)
   const restored = async () =>
     (await blocked.chatPosts("slack")).filter((t) => t.includes("Claude login works again")).length
   await expect(strip(page)).toContainText("Claude is logged out", { timeout: 30_000 })
@@ -129,4 +144,199 @@ test("245. Claude logout and recovery", async ({ page, start }) => {
   await expect.poll(explain, { timeout: 30_000 }).not.toContain("waiting for Claude login")
   await expect.poll(restored, { timeout: 30_000 }).toBe(1)
   expect(await testRequests()).toBe(2)
+})
+
+// The fake claude's link and the account it logs in to (`testutil/claudefake/signin.go`).
+const SIGN_IN_LINK = "https://claude.com/cai/oauth/authorize?code=true&client_id=fake&state=fake"
+const ACCOUNT = "signin@example.com"
+const CODE = "secretcode#secretstate"
+const BAD_CODE_LINE =
+  "That doesn't look like the full code. Copy all of it, including the # in the middle."
+const REFUSAL =
+  "Couldn't log in: That code wasn't accepted. It may be incomplete, expired, already used, " +
+  "or from an earlier sign-in attempt. Sign in again to get a new code."
+const PAUSED_START_AGAIN = "Paused tickets start again by themselves."
+
+const dialogOf = (page: Page) => page.getByRole("dialog")
+const button = (page: Page, name: string) =>
+  dialogOf(page).getByRole("button", { name, exact: true })
+const signInLink = (page: Page) => dialogOf(page).getByRole("link", { name: "Open sign-in page" })
+
+const openFromStrip = (page: Page) =>
+  clickPastToasts(page, strip(page).getByRole("button", { name: "Log in to Claude" }))
+
+async function sendCode(page: Page) {
+  await dialogOf(page).getByRole("textbox", { name: "Code" }).fill(CODE)
+  await button(page, "Log in").click()
+}
+
+// The process of sign-in number `n`, once it has started and so has read the `sign-in` mode.
+async function signInPid(fixture: Fixture, n: number) {
+  await expect.poll(async () => (await signIns(fixture)).length, { timeout: 30_000 }).toBe(n)
+  return (await signIns(fixture))[n - 1]!.pid
+}
+
+const gone = (pid: number) => expect.poll(() => alive(pid), { timeout: 30_000 }).toBe(false)
+
+async function ended(page: Page, title: string, text: string) {
+  await expect(dialogOf(page)).toHaveAccessibleName(title, { timeout: 30_000 })
+  await expect(dialogOf(page)).toContainText(text)
+  await expect(button(page, "Start again")).toBeVisible()
+}
+
+async function expectSteps(page: Page) {
+  const dialog = dialogOf(page)
+  await expect(dialog).toHaveAccessibleName("Log in to Claude")
+  const first = dialog.locator('[data-mock-part="step-1"]')
+  await expect(first).toContainText("1Sign in on Claude's page", { timeout: 30_000 })
+  await expect(signInLink(page)).toHaveAttribute("href", SIGN_IN_LINK)
+  await expect(button(page, "Copy link")).toBeVisible()
+  const second = dialog.locator('[data-mock-part="step-2"]')
+  await expect(second).toContainText("2Paste the code that page shows")
+  await expect(second.getByRole("textbox", { name: "Code" })).toHaveValue("")
+  await expect(button(page, "Cancel sign-in")).toBeVisible()
+  await expect(button(page, "Log in")).toBeDisabled()
+}
+
+async function cancel(page: Page, pid: number) {
+  await button(page, "Cancel sign-in").click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await gone(pid)
+}
+
+async function claudeSettings(page: Page) {
+  await go(page, "#/settings/claude")
+  await landed(page, /#\/settings\/claude$/, "Claude login")
+}
+
+test("246. Claude web sign-in", async ({ page, start }) => {
+  test.setTimeout(240_000)
+  // The flow reloads the page itself once.
+  const fixture = await start("claude-login", { shape: "logged-out", reloads: 1 })
+  await expect(strip(page)).toContainText("Claude is logged out", { timeout: 30_000 })
+  let count = 0
+  const next = () => signInPid(fixture, ++count)
+
+  for (const [width, height] of [
+    [390, 844],
+    [1280, 800],
+  ] as const) {
+    await page.setViewportSize({ width, height })
+    await openFromStrip(page)
+    await expectSteps(page)
+    // A phone has the dialog as a sheet on the bottom edge; a wide screen centers it.
+    await expect
+      .poll(async () => {
+        const box = (await dialogOf(page).boundingBox())!
+        return [Math.round(box.width), Math.round(box.y + box.height) === height]
+      })
+      .toEqual(width === 390 ? [390, true] : [460, false])
+    await cancel(page, await next())
+  }
+
+  await openFromStrip(page)
+  await expectSteps(page)
+  const shared = await next()
+  await button(page, "Close").click()
+  await expect(dialogOf(page)).toHaveCount(0)
+  await page.reload()
+  await openFromStrip(page)
+  await expectSteps(page)
+
+  const other = await page
+    .context()
+    .browser()!
+    .newContext({ ignoreHTTPSErrors: true, storageState: await page.context().storageState() })
+  try {
+    const second = await other.newPage()
+    await second.goto(`${page.url().split("#")[0]!}#/settings/claude`)
+    await landed(second, /#\/settings\/claude$/, "Claude login")
+    await expect(second.getByText("Signing in", { exact: true })).toBeVisible()
+    await clickPastToasts(second, second.getByRole("button", { name: "Continue sign-in" }))
+    await expectSteps(second)
+    expect((await signIns(fixture)).length).toBe(count)
+
+    await cancel(page, shared)
+    await expect(dialogOf(second)).toHaveCount(0, { timeout: 30_000 })
+    await expect(second.getByText("Logged out", { exact: true })).toBeVisible()
+    await expect(strip(second)).toContainText("Claude is logged out")
+  } finally {
+    await other.close()
+  }
+
+  await fixture.claude("sign-in", "bad-code")
+  await openFromStrip(page)
+  await expectSteps(page)
+  const badCode = await next()
+  await sendCode(page)
+  await expect(dialogOf(page).getByRole("alert")).toHaveText(BAD_CODE_LINE, { timeout: 30_000 })
+  await expect(signInLink(page)).toHaveAttribute("href", SIGN_IN_LINK)
+  expect(alive(badCode)).toBe(true)
+  await cancel(page, badCode)
+
+  await fixture.claude("sign-in", "refused-code")
+  await openFromStrip(page)
+  await expectSteps(page)
+  const refused = await next()
+  await sendCode(page)
+  await ended(page, "Login failed", REFUSAL)
+  await gone(refused)
+
+  await button(page, "Start again").click()
+  await expectSteps(page)
+  await cancel(page, await next())
+
+  await fixture.claude("sign-in", "fail")
+  await openFromStrip(page)
+  await next()
+  await ended(page, "Login failed", "Couldn't log in: Token exchange failed (500)")
+
+  await fixture.claude("sign-in", "ok")
+  await button(page, "Start again").click()
+  await expectSteps(page)
+  const expiring = await next()
+  await fixture.claude("advance", "15m")
+  await ended(
+    page,
+    "Sign-in expired",
+    "A sign-in stays open for 15 minutes. Your login did not change.",
+  )
+  await gone(expiring)
+
+  await fixture.claude("sign-in", "no-link")
+  await button(page, "Start again").click()
+  await next()
+  await expect(dialogOf(page).getByRole("status", { name: "Starting sign-in" })).toBeVisible()
+  await fixture.claude("advance", "60s")
+  await ended(page, "Login failed", "Claude showed no sign-in link.")
+
+  await fixture.claude("sign-in", "ok")
+  await button(page, "Start again").click()
+  await expectSteps(page)
+  await next()
+  const tested = await testRequestCount(fixture)
+  await sendCode(page)
+  await expect(dialogOf(page)).toHaveAccessibleName("Logged in to Claude", { timeout: 30_000 })
+  await expect(dialogOf(page)).toContainText(`Account${ACCOUNT}`)
+  await expect(dialogOf(page)).toContainText("PlanPro")
+  await expect(dialogOf(page)).toContainText(PAUSED_START_AGAIN)
+  await expect.poll(() => testRequestCount(fixture), { timeout: 30_000 }).toBe(tested + 1)
+  const stored = await page.evaluate(() =>
+    JSON.stringify([Object.entries(sessionStorage), Object.entries(localStorage)]),
+  )
+  expect(stored).not.toContain("oauth/authorize")
+  expect(stored).not.toContain("secretcode")
+
+  // The end-of-test reload count reads the last server's page, which keeps the same allowance.
+  const loggedIn = await start("claude-login", { reloads: 1 })
+  await claudeSettings(page)
+  await clickPastToasts(page, page.getByRole("button", { name: "Log in again" }))
+  await expectSteps(page)
+  await signInPid(loggedIn, 1)
+  await sendCode(page)
+  await expect(dialogOf(page)).toHaveAccessibleName("Logged in to Claude", { timeout: 30_000 })
+  await expect(dialogOf(page)).toContainText(`Account${ACCOUNT}`)
+  await expect(dialogOf(page)).not.toContainText(PAUSED_START_AGAIN)
+  await button(page, "Done").click()
+  await expect(page.getByText(`${ACCOUNT} · Pro plan`)).toBeVisible({ timeout: 30_000 })
 })

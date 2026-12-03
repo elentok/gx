@@ -431,7 +431,7 @@ worker outcome maps to ticket status, why fixture CLI writes land late, how to s
 and "read `test-results/**/error-context.md` first on a locator failure".
 
 The suite is capped by `maxFlows` in `playwrightguard/budget_test.go`, which equals the number of
-`test(` calls in `*.e2e.ts` (209). Before you add a flow, add a step to a flow on the same scenario
+`test(` calls in `*.e2e.ts` (210). Before you add a flow, add a step to a flow on the same scenario
 (see `gx-only-e2es`) and keep this file and `maxFlows` in step with the code.
 
 A flow's title starts with its plan number. A flow that absorbed others lists their numbers in its
@@ -1243,6 +1243,14 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
     gets nothing until Retry, which it answers; no text says `claude /login`;
   - a server that starts logged out recovers with one more test request, releases the held ticket and sends one
     "Claude login works again" notification.
+- **246. Claude web sign-in** (`claude-login.e2e.ts`; shapes `logged-out` then `ok`)
+  - the dialog shows both steps with "Log in" disabled, as a bottom sheet at 390px and centered at 1280px;
+  - a closed dialog, a reload and a second browser join one `auth login` process, Settings shows "Signing in", and
+    "Cancel sign-in" closes both and kills it;
+  - a bad code keeps the link and the process; a refused code, a failure, 15 minutes and no link each end the
+    sign-in with their text and "Start again";
+  - a good code shows the account and plan, sends one test request and leaves no link or code in browser storage;
+  - on `ok`, "Log in again" in Settings succeeds without the paused-tickets line and shows the new account.
 
 ## Restart and migration (`restart`, `restart-run`, `migration`)
 

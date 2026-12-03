@@ -313,7 +313,7 @@ export interface Fixture {
   /** Runs a `gxfixture claude` action on the fake Claude login; `turn` returns once the turn ends. */
   claude(action: string, value: string): Promise<void>
   /** Every run of the fake `claude` and `security`, oldest first. */
-  claudeCalls(): Promise<Array<{ program: string; args: string[] }>>
+  claudeCalls(): Promise<Array<{ program: string; args: string[]; pid: number }>>
   /** The `bg-progress` scenario's task output files by name; append lines to the `growing-output` one, then `\n[exited with code 0]\n` to end its shell. Empty elsewhere. */
   readonly taskFiles: Record<string, string>
   /** The `subagents` scenario's parent session id and Agent call ids by name (`running`, `finished`, `missing`); the subagent files and meta.json are in `taskFiles`. Undefined elsewhere. */
@@ -518,7 +518,7 @@ async function startFixture(
       (await readFile(out.claude_login?.calls_file ?? "", "utf8").catch(() => ""))
         .split("\n")
         .filter(Boolean)
-        .map((line) => JSON.parse(line) as { program: string; args: string[] }),
+        .map((line) => JSON.parse(line) as { program: string; args: string[]; pid: number }),
     taskFiles: out.task_files ?? {},
     subagents: out.subagents && {
       sessionId: out.subagents.session_id,
