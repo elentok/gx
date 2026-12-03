@@ -14,6 +14,7 @@ import {
   sectionPath,
   SettingsShellView,
 } from "./SettingsShell"
+import { ClaudeGroup } from "./ClaudeSettings"
 import {
   entryLabel,
   GLOBAL_TARGET,
@@ -176,6 +177,7 @@ export function SettingsHomeView({
                 ))}
               </Group>
             ))}
+            {project === undefined && <ClaudeGroup />}
             {project === undefined && (
               <Group label="Account" part="account-group">
                 <LinkRow

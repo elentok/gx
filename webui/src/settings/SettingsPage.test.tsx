@@ -547,6 +547,35 @@ describe("SettingsHomeView", () => {
     expect(getByRole("link", { name: /Web logins/ }).textContent).toContain("1 device")
     expect(getByRole("link", { name: /Web logins/ }).textContent).not.toContain("devices")
   })
+
+  const withLogin = (claude_login: object | undefined, project?: string) => {
+    const state = { snapshot: { claude_login }, connected: true } as unknown as ConnectionState
+    const conn = {
+      getState: () => state,
+      subscribe: () => () => {},
+    } as unknown as Connection
+    const { container } = renderThemed(
+      <ConnectionContext.Provider value={conn}>
+        <SettingsHomeView project={project} />
+      </ConnectionContext.Provider>,
+    )
+    return [...container.querySelectorAll("[data-mock-part$='-group']")].map((g) =>
+      g.getAttribute("data-mock-part"),
+    )
+  }
+  const loggedIn = { state: "logged-in", email: "", plan: "" }
+
+  it("shows the Claude group above Account in global scope", () => {
+    expect(withLogin(loggedIn)).toEqual(["claude-group", "account-group"])
+  })
+
+  it("has no Claude group in a project scope", () => {
+    expect(withLogin(loggedIn, "gx")).toEqual([])
+  })
+
+  it("has no Claude group without claude_login", () => {
+    expect(withLogin(undefined)).toEqual(["account-group"])
+  })
 })
 
 describe("WebLoginsView", () => {
