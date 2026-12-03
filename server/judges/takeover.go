@@ -36,6 +36,7 @@ func (f *FollowUps) clearTakenOver() []string {
 	f.scanMu.Lock()
 	defer f.scanMu.Unlock()
 	var cancel []string
+	moved := newLookup(f.d.Projects)
 	for dir, epics := range f.d.Loaded() {
 		project := tickets.ProjectName(dir)
 		held := followUpsOf(project, epics)
@@ -49,7 +50,7 @@ func (f *FollowUps) clearTakenOver() []string {
 				}
 				judge := tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}.String()
 				live := t.Status != string(schema.StatusCancelled) && t.Status != string(schema.StatusDone)
-				if f.takenOverBy(judge, held, live) && live {
+				if f.takenOverBy(judge, held, live, moved) && live {
 					cancel = append(cancel, judge)
 				}
 			}
@@ -67,7 +68,7 @@ func followUpsOf(project string, epics []tickets.Epic) map[string]heldFollowUp {
 		}
 		for _, t := range e.Tickets {
 			if tk, err := schema.ParseTicket(t.FilePath()); err == nil {
-				out[tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}.String()] = heldFollowUp{tk, t.FilePath()}
+				out[tickets.Address{Project: project, Epic: e.Name, ID: t.DisplayNumber()}.String()] = heldFollowUp{tk: tk, path: t.FilePath()}
 			}
 		}
 	}
@@ -77,37 +78,58 @@ func followUpsOf(project string, epics []tickets.Epic) map[string]heldFollowUp {
 type heldFollowUp struct {
 	tk   schema.Ticket
 	path string
+	// filed is set on a moved follow-up that is in follow-ups after all: the
+	// held epics are older than the disk.
+	filed bool
 }
 
 // takenOverBy clears the judge fields of judge's follow-up when the person took
 // it over, and reports whether the judge is to be cancelled: it is, too, when
-// its follow-up is gone or has another current judge.
-func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live bool) bool {
+// its follow-up is gone or has another current judge. A follow-up outside held
+// is looked up in moved, once for a finished judge.
+func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live bool, moved *lookup) bool {
 	rec, ok, err := f.records.first([]string{judge})
 	if err != nil || !ok {
 		return false
 	}
-	followUp, inFollowUps := held[rec.FollowUp]
-	if !inFollowUps {
-		followUp, err = f.movedFollowUp(rec.FollowUp)
-		if errors.Is(err, errGone) {
-			return live
-		}
-		if err != nil {
-			f.d.Log.Warn("find the follow-up of a judge", "judge", judge, "err", err)
-			return false
+	if followUp, inFollowUps := held[rec.FollowUp]; inFollowUps {
+		cancel, _ := f.dropJudge(judge, followUp, true)
+		return cancel
+	}
+	if rec.Settled && !live {
+		return false
+	}
+	followUp, err := movedFollowUp(moved, rec.FollowUp)
+	cancel, handled := live, true
+	switch {
+	case errors.Is(err, errGone):
+	case err != nil:
+		f.d.Log.Warn("find the follow-up of a judge", "judge", judge, "err", err)
+		return false
+	default:
+		cancel, handled = f.dropJudge(judge, followUp, false)
+	}
+	if handled && !live && !followUp.filed {
+		if err := f.records.settle(judge); err != nil {
+			f.d.Log.Warn("settle a judge", "judge", judge, "err", err)
 		}
 	}
+	return cancel
+}
+
+// dropJudge is takenOverBy for a follow-up that was found. handled is false when
+// the follow-up is still the judge's, or clearing it failed.
+func (f *FollowUps) dropJudge(judge string, followUp heldFollowUp, inFollowUps bool) (cancel, handled bool) {
 	if followUp.tk.CurrentJudge != judge {
-		return true
+		return true, true
 	}
 	if inFollowUps && (followUp.tk.Status == schema.StatusDraft || followUp.tk.Status == schema.StatusOpen) {
-		return false
+		return false, false
 	}
 	if followUp.tk.JudgeState == schema.JudgeStateResult {
-		return false
+		return false, true
 	}
-	err = schema.UpdateTicket(followUp.path, func(tk *schema.Ticket) {
+	err := schema.UpdateTicket(followUp.path, func(tk *schema.Ticket) {
 		if tk.CurrentJudge == judge {
 			clearJudge(tk)
 		}
@@ -115,18 +137,18 @@ func (f *FollowUps) takenOverBy(judge string, held map[string]heldFollowUp, live
 	if err != nil {
 		f.d.Log.Warn("drop the result of a taken over follow-up", "judge", judge, "err", err)
 	}
-	return true
+	return true, err == nil
 }
 
 var errGone = errors.New("follow-up is gone")
 
 // movedFollowUp finds the follow-up at address after the person closed or moved it.
-func (f *FollowUps) movedFollowUp(address string) (heldFollowUp, error) {
+func movedFollowUp(moved *lookup, address string) (heldFollowUp, error) {
 	addr, err := tickets.ParseAddress(address, tickets.AddressContext{})
 	if err != nil {
 		return heldFollowUp{}, err
 	}
-	loc, err := locate(f.d.Projects, addr)
+	loc, err := moved.locate(addr)
 	if _, unresolved := errors.AsType[*tickets.AddressError](err); unresolved {
 		return heldFollowUp{}, errGone
 	}
@@ -134,7 +156,7 @@ func (f *FollowUps) movedFollowUp(address string) (heldFollowUp, error) {
 		return heldFollowUp{}, err
 	}
 	tk, err := schema.ParseTicket(loc.Ticket.FilePath())
-	return heldFollowUp{tk, loc.Ticket.FilePath()}, err
+	return heldFollowUp{tk: tk, path: loc.Ticket.FilePath(), filed: loc.Addr.Epic == tickets.FollowUpsEpic}, err
 }
 
 func clearJudge(tk *schema.Ticket) {

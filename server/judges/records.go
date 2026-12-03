@@ -37,6 +37,9 @@ type record struct {
 	// Harness is the agent the Judge runs on, as its ticket pins it, so a later
 	// switch of the project's default does not change what it publishes.
 	Harness string `json:"harness,omitempty"`
+	// Settled is set once the take-over has nothing left to do for a finished
+	// Judge whose follow-up left follow-ups, so later passes skip the lookup.
+	Settled bool `json:"settled,omitempty"`
 	outcome
 	session
 }
@@ -178,6 +181,18 @@ func (r *Records) saveCheckout(judge, path string) (string, error) {
 	}
 	rec.Checkout = path
 	return rec.FollowUp, r.save(rec)
+}
+
+// settle marks judge's record as Settled.
+func (r *Records) settle(judge string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	rec, ok, err := r.load(judge)
+	if err != nil || !ok {
+		return err
+	}
+	rec.Settled = true
+	return r.save(rec)
 }
 
 // CodexHome is the judge's own Codex home, the same on every launch.

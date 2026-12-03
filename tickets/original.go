@@ -161,6 +161,15 @@ func (l Location) label() string {
 // single winner is CodeAmbiguousOriginal. A one-off address is searched only in
 // one-offs-archived and aged out.
 func Locate(project, projectDir string, epics []Epic, addr Address) (Location, error) {
+	return LocateWith(project, projectDir, epics, addr, func() ([]Epic, error) {
+		return LoadArchivedResolved(project, projectDir, epics)
+	})
+}
+
+// LocateWith is Locate with the project's archive from archived, which it calls
+// only when the resolution needs it, so a caller of many addresses can load the
+// archive once.
+func LocateWith(project, projectDir string, epics []Epic, addr Address, archived func() ([]Epic, error)) (Location, error) {
 	isCurrent := func(e Epic, t Ticket) bool { return e.Name == addr.Epic && t.Identifier == addr.ID }
 	isOld := func(e Epic, t Ticket) bool {
 		return (addr.Epic != OneOffsEpic || e.Name == ArchivedOneOffsEpic) && IsOriginal(t, addr)
@@ -189,7 +198,7 @@ func Locate(project, projectDir string, epics []Epic, addr Address) (Location, e
 
 	var archive []Epic
 	if addr.Epic != OneOffsEpic {
-		if archive, err = LoadArchivedResolved(project, projectDir, epics); err != nil {
+		if archive, err = archived(); err != nil {
 			return Location{}, err
 		}
 	}

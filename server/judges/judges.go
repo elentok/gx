@@ -218,16 +218,7 @@ func readMoved(projects Projects, addr tickets.Address, title string) ([]byte, e
 
 // locate finds the ticket now at addr, with its epic.
 func locate(projects Projects, addr tickets.Address) (tickets.Location, error) {
-	var none tickets.Location
-	dir, err := projects.Dir(addr.Project)
-	if err != nil {
-		return none, err
-	}
-	live, err := tickets.LoadResolved(addr.Project, dir)
-	if err != nil {
-		return none, err
-	}
-	return tickets.Locate(addr.Project, dir, live, addr)
+	return newLookup(projects).locate(addr)
 }
 
 // built loads the Judge's record, building its assignment on the first read. ok

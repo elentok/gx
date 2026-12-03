@@ -3,6 +3,9 @@ package judges_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/elentok/gx/server/judges"
 	"github.com/elentok/gx/server/servertest"
+	"github.com/elentok/gx/server/wire"
 	wirejudges "github.com/elentok/gx/server/wire/judges"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/agentfake/judgeplay"
@@ -274,6 +278,153 @@ func TestTakeOver_AResultGxAppliedStaysWhenTheFollowUpIsClaimed(t *testing.T) {
 	}
 	if tk.CurrentJudge != judge || tk.JudgeState != schema.JudgeStateResult || tk.JudgeResult != schema.JudgeResultReady {
 		t.Errorf("judge fields = %q %q %q, want the applied result kept", tk.CurrentJudge, tk.JudgeState, tk.JudgeResult)
+	}
+}
+
+// countingProjects counts the Dir calls. fails, when set, is a project whose Dir
+// errors.
+type countingProjects struct {
+	storeProjects
+	fails string
+	dirs  map[string]int
+}
+
+func (c countingProjects) Dir(project string) (string, error) {
+	c.dirs[project]++
+	if project == c.fails {
+		return "", errors.New("registry unreadable")
+	}
+	return c.storeProjects.Dir(project)
+}
+
+// takeOverRig is a Judges with a Cancel, which the take-over needs, and the
+// state dir that holds its records.
+func takeOverRig(t *testing.T, store string, projects judges.Projects) (*judges.Judges, string) {
+	t.Helper()
+	dir := filepath.Join(store, "proj")
+	state := t.TempDir()
+	return judges.New(judges.Deps{
+		StateDir: state,
+		Log:      slog.New(slog.DiscardHandler),
+		Projects: projects,
+		Loaded: func() map[string][]tickets.Epic {
+			epics, err := tickets.LoadResolved("proj", dir)
+			if err != nil {
+				t.Error(err)
+			}
+			return map[string][]tickets.Epic{dir: epics}
+		},
+		Cancel: func(wire.QueueRequest) (wire.QueueResult, error) { return wire.QueueResult{}, nil },
+	}), state
+}
+
+func oneOffJudge(id string) tickets.Address {
+	return tickets.Address{Project: "proj", Epic: tickets.OneOffsEpic, ID: id}
+}
+
+// oneOff writes a judge one-off and its record, which judges follow-up id of project.
+func oneOff(t *testing.T, store string, j *judges.Judges, id, status, project string) {
+	t.Helper()
+	write(t, store, tickets.OneOffsEpic, id, "judge", servertest.TicketOpts{Type: string(schema.TypeJudge), Status: status})
+	of := followUp(id)
+	of.Project = project
+	if err := j.Create(oneOffJudge(id), of, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// closedFollowUp archives follow-up id, with judge still on it.
+func closedFollowUp(t *testing.T, store, id string, judge tickets.Address, state schema.JudgeState) string {
+	t.Helper()
+	path := archive(t, store, id, "closed", "")
+	update(t, path, func(tk *schema.Ticket) {
+		tk.OriginalAddress = schema.OriginalAddresses{followUp(id).String()}
+		tk.CurrentJudge, tk.JudgeState = judge.String(), state
+	})
+	return path
+}
+
+func settled(t *testing.T, state, id string) bool {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(state, "judges", url.QueryEscape(oneOffJudge(id).String())+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var saved struct {
+		Settled bool `json:"settled"`
+	}
+	if err := json.Unmarshal(data, &saved); err != nil {
+		t.Fatal(err)
+	}
+	return saved.Settled
+}
+
+func TestTakeOver_ASettledJudgeIsNotLookedUpAgain(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	j, state := takeOverRig(t, store, countingProjects{storeProjects: storeProjects(store), fails: "gone", dirs: map[string]int{}})
+
+	oneOff(t, store, j, "01", "done", "proj")
+	cleared := closedFollowUp(t, store, "01", oneOffJudge("01"), schema.JudgeStateAsking)
+	oneOff(t, store, j, "02", "cancelled", "proj")
+	closedFollowUp(t, store, "02", oneOffJudge("99"), schema.JudgeStateAsking)
+	oneOff(t, store, j, "03", "done", "proj")
+	closedFollowUp(t, store, "03", oneOffJudge("03"), schema.JudgeStateResult)
+	oneOff(t, store, j, "04", "done", "proj") // no follow-up at all
+	oneOff(t, store, j, "05", "open", "proj")
+	closedFollowUp(t, store, "05", oneOffJudge("99"), schema.JudgeStateAsking)
+	oneOff(t, store, j, "06", "done", "gone")
+
+	// A read-only folder fails the write that clears 01.
+	issues := filepath.Dir(cleared)
+	if err := os.Chmod(issues, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(issues, 0o755) })
+	j.FollowUps.Scan()
+	if settled(t, state, "01") {
+		t.Error("01 is settled after a failed write")
+	}
+	if err := os.Chmod(issues, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	j.FollowUps.Scan()
+
+	for id, want := range map[string]bool{"01": true, "02": true, "03": true, "04": true, "05": false, "06": false} {
+		if got := settled(t, state, id); got != want {
+			t.Errorf("%s settled = %v, want %v", id, got, want)
+		}
+	}
+	if got := currentJudge(t, cleared); got != "" {
+		t.Fatalf("current judge after the first scans = %q, want none", got)
+	}
+	update(t, cleared, func(tk *schema.Ticket) {
+		tk.CurrentJudge, tk.JudgeState = oneOffJudge("01").String(), schema.JudgeStateAsking
+	})
+
+	j.FollowUps.Scan()
+
+	if got := currentJudge(t, cleared); got != oneOffJudge("01").String() {
+		t.Errorf("current judge = %q, want the field of a settled judge left alone", got)
+	}
+}
+
+func TestTakeOver_APassLoadsAProjectOnce(t *testing.T) {
+	t.Parallel()
+	store := t.TempDir()
+	projects := countingProjects{storeProjects: storeProjects(store), dirs: map[string]int{}}
+	j, _ := takeOverRig(t, store, projects)
+	for _, id := range []string{"01", "02", "03"} {
+		oneOff(t, store, j, id, "done", "proj")
+		closedFollowUp(t, store, id, oneOffJudge(id), schema.JudgeStateAsking)
+	}
+	clear(projects.dirs)
+
+	j.FollowUps.Scan()
+
+	if got := projects.dirs["proj"]; got != 1 {
+		t.Errorf("project loads in one pass = %d, want 1", got)
 	}
 }
 
