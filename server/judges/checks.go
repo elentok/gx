@@ -210,8 +210,9 @@ func checkQuestion(s submission, result wirejudges.Result) []string {
 	if blank(q.Text) {
 		reasons = append(reasons, "`question.text` is empty")
 	}
-	if len(q.Options) < 2 || len(q.Options) > 4 {
-		reasons = append(reasons, "`question.options` needs 2 to 4 options")
+	if len(q.Options) < wirejudges.MinQuestionOptions || len(q.Options) > wirejudges.MaxQuestionOptions {
+		reasons = append(reasons, fmt.Sprintf("`question.options` needs %d to %d options",
+			wirejudges.MinQuestionOptions, wirejudges.MaxQuestionOptions))
 	}
 	if !slices.Contains(q.Options, q.Recommended) {
 		reasons = append(reasons, "`question.recommended` must be one of the options, word for word")

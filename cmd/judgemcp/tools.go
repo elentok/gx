@@ -12,12 +12,16 @@ import (
 type tool struct {
 	description string
 	schema      object
-	call        func(context.Context, *session, json.RawMessage) toolResult
+	// readOnly is listed as the MCP readOnlyHint.
+	readOnly bool
+	call     func(context.Context, *session, json.RawMessage) toolResult
 }
 
 var tools = map[string]tool{
 	wirejudges.ToolReadAssignment: {
 		description: "Read one part of your assignment. Each part says how many parts there are; read every part.",
+		// The server's record of the parts read is gx's own bookkeeping.
+		readOnly: true,
 		schema: objectOf(object{
 			"part": described("integer", "the part to read, counted from 1"),
 		}, "part"),
@@ -43,6 +47,7 @@ var tools = map[string]tool{
 	wirejudges.ToolGitHistory: {
 		description: "Read-only git history of your checkout. Without `commit`: recent commits, optionally " +
 			"of `paths`. With `commit`: its message and changed files, plus the diff when `patch` is set.",
+		readOnly: true,
 		schema: objectOf(object{
 			"commit": described("string", "the hash of one commit to show"),
 			"paths":  stringsOf("paths relative to the checkout"),
@@ -125,9 +130,12 @@ func resultSchema() object {
 		"blockedBy": arrayOf(object{"type": "integer"}, "positions, counted from 1, of earlier parts"),
 	}, "title", "body", "estimate", "files")
 
+	options := stringsOf("the answers to pick from")
+	options["minItems"], options["maxItems"] = wirejudges.MinQuestionOptions, wirejudges.MaxQuestionOptions
+
 	question := objectOf(object{
 		"text":        object{"type": "string"},
-		"options":     stringsOf("the answers to pick from"),
+		"options":     options,
 		"recommended": described("string", "one of the options, word for word"),
 	}, "text", "options", "recommended")
 	question["description"] = "ready_question: what to ask the person"

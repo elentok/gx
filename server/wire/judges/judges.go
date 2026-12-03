@@ -9,6 +9,13 @@ const PartLimit = 40_000
 // line that says it was cut.
 const HistoryLimit = 8_000
 
+// MinQuestionOptions and MaxQuestionOptions bound the options of a Judge's
+// question.
+const (
+	MinQuestionOptions = 2
+	MaxQuestionOptions = 4
+)
+
 // Refusal reasons.
 const (
 	ReasonUnknownJudge     = "unknown-judge"

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"reflect"
 	"slices"
@@ -169,7 +170,50 @@ type toolList struct {
 		Name        string          `json:"name"`
 		Description string          `json:"description"`
 		InputSchema json.RawMessage `json:"inputSchema"`
+		Annotations json.RawMessage `json:"annotations"`
 	} `json:"tools"`
+}
+
+func TestToolsList_MarksTheReadOnlyTools(t *testing.T) {
+	got := decode[toolList](t, start(t, true).run(t, request(1, "tools/list", nil))[0])
+
+	hints := map[string]string{}
+	for _, tool := range got.Tools {
+		hints[tool.Name] = string(tool.Annotations)
+	}
+	readOnly := `{"readOnlyHint":true}`
+	want := map[string]string{"read_assignment": readOnly, "submit_result": "", "open_ticket": "", "git_history": readOnly}
+	if !maps.Equal(hints, want) {
+		t.Errorf("annotations = %q, want %q", hints, want)
+	}
+}
+
+func TestToolsList_BoundsOnlyTheQuestionOptions(t *testing.T) {
+	list := decode[toolList](t, start(t, false).run(t, request(1, "tools/list", nil))[0])
+
+	type array struct{ MinItems, MaxItems int }
+	var schema struct {
+		Properties struct {
+			Question struct {
+				Properties struct{ Options array }
+			}
+			OpenQuestions array
+		}
+	}
+	for _, tool := range list.Tools {
+		if tool.Name == "submit_result" {
+			if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+
+	if got := schema.Properties.Question.Properties.Options; got != (array{2, 4}) {
+		t.Errorf("question.options bounds = %+v, want 2 to 4", got)
+	}
+	if got := schema.Properties.OpenQuestions; got != (array{}) {
+		t.Errorf("openQuestions bounds = %+v, want none", got)
+	}
 }
 
 func TestSession_SpeaksTheProtocol(t *testing.T) {

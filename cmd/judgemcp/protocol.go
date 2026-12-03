@@ -113,6 +113,7 @@ type listedTool struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	InputSchema any    `json:"inputSchema"`
+	Annotations object `json:"annotations,omitempty"`
 }
 
 // list is the tools the server gives this Judge, with the schemas held here.
@@ -130,7 +131,11 @@ func (s *session) list(ctx context.Context) ([]listedTool, error) {
 		if !ok {
 			return nil, fmt.Errorf("no schema for the tool %q", name)
 		}
-		out = append(out, listedTool{Name: name, Description: t.description, InputSchema: t.schema})
+		listed := listedTool{Name: name, Description: t.description, InputSchema: t.schema}
+		if t.readOnly {
+			listed.Annotations = object{"readOnlyHint": true}
+		}
+		out = append(out, listed)
 	}
 	s.listed = s.listed || len(out) > 0
 	return out, nil
