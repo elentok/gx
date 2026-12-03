@@ -71,7 +71,7 @@ function epicName(session: SessionInfo): string {
   return slugOf(address.split("/")[0])
 }
 
-// "Continuing in Ns" and "Queuing <epic> in Ns", each with its Cancel; they stack when both run. Only the Auto-queue Cancel carries a name, so "Cancel" stays the auto-advance one.
+// "Continuing in Ns" and "Queuing <epic> in Ns", each with its Cancel; they stack when both run. Only the Auto-queue Cancel carries a name, so "Cancel" stays the auto-advance one. A step held for the Claude login has no Cancel.
 export function AutoCountdown({
   session,
   disabled,
@@ -91,6 +91,11 @@ export function AutoCountdown({
   return (
     // Hidden while empty so it adds no gap to the footer column it sits in.
     <Box display="flex" flexDirection="column" gap="1" _empty={{ display: "none" }}>
+      {session.auto_advance_waiting && (
+        <Text color="tone.waiting.fg" {...(strip ? { px: "1" } : {})}>
+          Auto-advance is waiting for the Claude login.
+        </Text>
+      )}
       <CountdownRow
         at={session.auto_advance_at}
         text={(s) => `Continuing in ${s}s`}

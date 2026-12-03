@@ -241,6 +241,19 @@ test("the countdown keeps running after Close dialog", async () => {
   fetchSpy.mockRestore()
 })
 
+test.each([
+  ["wide", (body: () => Promise<void>) => body()],
+  ["phone", onPhone],
+])("a due auto-advance waiting for the login says so with no countdown, %s", (_n, onLayout) =>
+  onLayout(async () => {
+    const waiting = session("a", { auto_advance_waiting: true })
+    render([map("a")], [waiting], "/d/gx:a", detailOf(), roundChat(null))
+    const line = await screen.findByText("Auto-advance is waiting for the Claude login.")
+    expect(screen.queryByText(/Continuing in/)).toBeNull()
+    expect(within(line.parentElement!).queryByRole("button")).toBeNull()
+  }),
+)
+
 test("without a session the title row offers to start one", async () => {
   render([map("a")], [])
   expect(await screen.findByRole("button", { name: "Start design session" })).toBeTruthy()
