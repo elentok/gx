@@ -18,7 +18,7 @@ import { WriteError, type Refusable } from "../useWrite"
 
 export const ReasonAgentWorking = "agent-working"
 
-/** Not a detail action: the page offers Cancel for a One-off from its address and status. */
+/** Not a detail action: the page offers Cancel when the detail says `cancellable`. */
 export const ActionCancel = "cancel"
 
 export const DISCARD_NOTICE =
@@ -26,9 +26,6 @@ export const DISCARD_NOTICE =
 
 export const CANCEL_NOTICE =
   "Cancel ends this run. If it belongs to a Schedule, later runs of that Schedule may start."
-
-// A paused ticket reaches the page as its legacy word, never "paused". oldword:ok
-const CANCELLABLE_STATUSES = ["draft", "error", "open", "claimed", "needs-answer", "needs-repair"] // oldword:ok
 
 // How many recovery writes are in flight, across the page's footer and the shared confirm. One
 // source, so the footer buttons and the Start over / Cancel run actions disable together.
@@ -52,29 +49,11 @@ export const ticketEntity = (detail: TicketDetail): Entity => ({
   name: detail.title,
   surface: "page",
   serverActions: detail.actions as Action[],
-  ticketType: detail.type,
   status: detail.status,
-  parseError: detail.parse_error,
+  cancellable: detail.cancellable,
   hasWorktree: detail.has_worktree,
   viewDiff: viewDiffOf(detail.epic, detail),
 })
-
-const PAUSED_STATUSES = ["needs-answer", "needs-repair"] // oldword:ok
-
-/**
- * A One-off that has not ended. The server refuses any other ticket, and cannot
- * rewrite a file it fails to parse. A paused judge offers Retry only.
- */
-export const canCancel = (detail: {
-  address: string
-  status: string
-  type?: string
-  parse_error?: string
-}) =>
-  !detail.parse_error &&
-  /^[^:]+:one-offs\//.test(detail.address) &&
-  CANCELLABLE_STATUSES.includes(detail.status) &&
-  !(detail.type === "judge" && PAUSED_STATUSES.includes(detail.status))
 
 export interface RecoverBody {
   address: string

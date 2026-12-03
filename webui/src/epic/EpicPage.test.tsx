@@ -150,6 +150,13 @@ test("the epic page title is a plain heading, not a dropdown, and there is no ba
   expect(within(title).queryByRole("button")).toBeNull()
 })
 
+test("the page container itself carries the page mock-part marker", async () => {
+  render("/e/gx:blog-impl", [joined])
+  await screen.findByTestId("stats-line")
+  const marked = document.querySelector('[data-mock-part="page"]')
+  expect(marked?.hasAttribute("data-page-container")).toBe(true)
+})
+
 test("the header shows Milestone N of the Initiative when the detail has it, and nothing otherwise", async () => {
   render("/e/gx:blog-impl", [joined], "loop", {
     detail: { milestone: 3, initiative: "Launch", initiative_address: "gx:launch" },

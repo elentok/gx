@@ -1,4 +1,4 @@
-import { act, renderHook, waitFor } from "@testing-library/react"
+import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
 import {
@@ -157,8 +157,11 @@ test("an epic, a chat, a draft and a ticket each offer their own actions", () =>
     name: "T",
     serverActions: [ActionStartOver],
     status: "open",
+    cancellable: true,
   }
   expect(setup(ticket).labels()).toEqual(["Copy ID", "Start over", "Cancel run"])
+  cleanup()
+  expect(setup({ ...ticket, cancellable: false }).labels()).toEqual(["Copy ID", "Start over"])
 })
 
 test("Move lists every workspace with the current one marked and posts the entity key", async () => {
@@ -358,6 +361,7 @@ test("Start over asks for a reason and refuses an empty one; Cancel run has its 
     name: "T",
     serverActions: [ActionStartOver],
     status: "open",
+    cancellable: true,
   }
   const { act1 } = setup(ticket, { recover }, { state: "tok", tooltip: "Throw it away." })
   act(() => act1("start-over").run())
@@ -412,6 +416,7 @@ test("while a recovery write is pending, Start over and Cancel run are disabled"
     name: "T",
     serverActions: [ActionStartOver],
     status: "open",
+    cancellable: true,
   }
   const { act1, hook } = setup(ticket, { recover })
   expect(act1("start-over").disabled).toBe(false)

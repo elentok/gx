@@ -629,7 +629,9 @@ const oneOff = (status: string): TicketDetail => ({
   address: "proj:one-offs/12",
   epic: "proj:one-offs",
   status,
+  cancellable: true,
 })
+const kept = (status: string): TicketDetail => ({ ...oneOff(status), cancellable: undefined })
 
 test.each(["draft", "error", "open", "claimed", "needs-answer", "needs-repair"])(
   "a %s One-off shows Cancel run",
@@ -654,7 +656,7 @@ test.each(["needs-answer", "needs-repair"])(
   "a %s judge shows only Retry", // oldword:ok
   async (status) => {
     renderTicket(() => ({
-      ...oneOff(status),
+      ...kept(status),
       type: "judge",
       actions: ["retry"],
       action_info: { retry: { label: "Retry", tooltip: "" } },
@@ -664,25 +666,12 @@ test.each(["needs-answer", "needs-repair"])(
   },
 )
 
-test("a running judge shows Cancel run", async () => {
-  renderTicket(() => ({ ...oneOff("claimed"), type: "judge" }))
-  expect(await footerButton("Cancel run")).toBeTruthy()
-})
-
+// The server decides; a One-off's address and status alone offer nothing.
 test.each([
-  ["a done One-off", oneOff("done")],
-  ["a cancelled One-off", oneOff("cancelled")],
-  ["an epic ticket", { ...plain, status: "claimed" } as TicketDetail],
-  ["a draft epic ticket", { ...plain, status: "draft" } as TicketDetail],
-  [
-    "an error epic ticket",
-    { ...plain, status: "error", error_reason: "bad graph" } as TicketDetail,
-  ],
-  [
-    "a One-off that fails to parse",
-    { ...oneOff("error"), error_reason: "invalid", parse_error: "yaml: line 1" },
-  ],
-])("%s shows no Cancel run", async (_name, detail) => {
+  ["a claimed One-off", kept("claimed")],
+  ["a draft One-off", kept("draft")],
+  ["an error One-off", { ...kept("error"), error_reason: "bad graph" }],
+])("%s the server does not mark cancellable shows no Cancel run", async (_name, detail) => {
   renderTicket(() => detail)
   await screen.findByRole("heading", { level: 1 })
   expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull()

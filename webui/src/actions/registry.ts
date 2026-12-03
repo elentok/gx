@@ -1,6 +1,5 @@
 import { ActionStartOver, HoldQueuedText } from "../generated/server"
 import { isExited } from "../agents/sessionWrites"
-import { canCancel } from "../ticket/recover"
 import {
   agentOf,
   isChatEntity,
@@ -62,15 +61,7 @@ const QUEUE_REASON = "managed by the queue"
 const isQueueAgent = (e: Entity) => isChatEntity(e) && agentOf(e) === "queue"
 const liveOf = (e: Entity) => e.liveSessions ?? 0
 
-/** The page's cancel rule: a One-off that has not ended. The entity key is the ticket's address. */
-export const canCancelRun = (e: Entity) =>
-  e.kind === "ticket" &&
-  canCancel({
-    address: e.key,
-    status: e.status ?? "",
-    type: e.ticketType,
-    parse_error: e.parseError,
-  })
+export const canCancelRun = (e: Entity) => e.kind === "ticket" && !!e.cancellable
 
 const stopsOnDesign = (e: Entity) =>
   e.surface === "page" ? !!e.session && !isExited(e.session) : liveOf(e) === 1

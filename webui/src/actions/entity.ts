@@ -31,12 +31,10 @@ export interface Entity {
   draftEmpty?: boolean
   /** The ticket's server action list (`detail.actions`). */
   serverActions?: Action[]
-  /** A ticket's type (`detail.type`). */
-  ticketType?: string
   /** A ticket's status word as the page reads it; the address is `key`. */
   status?: string
-  /** Set when the ticket's file fails to parse. */
-  parseError?: string
+  /** The server offers Cancel run on this ticket (`detail.cancellable`). */
+  cancellable?: boolean
   /** A claimed or paused ticket's iteration worktree is on disk (`detail.has_worktree`). */
   hasWorktree?: boolean
   /** Set when the response says its "View diff" link shows (`shows_view_diff`): the epic range it opens. */

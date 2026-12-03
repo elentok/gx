@@ -82,18 +82,14 @@ test("a file that fails to parse shows the reduced page and an action card with 
 const oneOffAddress = { address: "gx:one-offs/12", epic: "gx:one-offs" }
 
 test("an error One-off's card has a Cancel run button", async () => {
-  const card = await renderTicket({ ...broken, ...oneOffAddress })
+  const card = await renderTicket({ ...broken, ...oneOffAddress, cancellable: true })
 
   expect(within(card).getByRole("button", { name: "Cancel run" })).toBeTruthy()
   expect(within(card).getByText(/blocked_by names a ticket/)).toBeTruthy()
 })
 
-test("a One-off that fails to parse has no Cancel run button", async () => {
-  const card = await renderTicket({
-    ...broken,
-    ...oneOffAddress,
-    parse_error: "yaml: line 3: bad indent",
-  })
+test("an error One-off not marked cancellable has no Cancel run button", async () => {
+  const card = await renderTicket({ ...broken, ...oneOffAddress })
 
   expect(within(card).queryAllByRole("button")).toHaveLength(0)
 })

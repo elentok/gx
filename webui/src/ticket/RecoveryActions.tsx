@@ -15,7 +15,6 @@ import { Button } from "../ui/button/Button"
 import { useWrite, type Refusable } from "../useWrite"
 import { ReasonStale } from "./answer"
 import {
-  canCancel,
   isRecoverAction,
   postRecover,
   ReasonAgentWorking,
@@ -109,7 +108,7 @@ export function RecoveryActions({
   }
 
   const actions = detail.actions.filter(isRecoverAction)
-  const cancellable = canCancel(detail)
+  const cancellable = !!detail.cancellable
   if (actions.length === 0 && !cancellable && !inCard)
     return detail.run_finishing ? <Text>{RUN_FINISHING}</Text> : null
 

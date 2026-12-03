@@ -17,7 +17,6 @@ import {
   menuActions,
   type ActionDecl,
 } from "./registry"
-import { canCancel } from "../ticket/recover"
 
 const e = (kind: EntityKind, over: Partial<Entity> = {}): Entity => ({
   kind,
@@ -40,7 +39,7 @@ const FIXTURES: Record<string, Entity> = {
   design: e("design", { workspace: "w", surface: "row", liveSessions: 1 }),
   heldDesign: e("design", { workspace: "w", held: true }),
   ticket: e("ticket", { serverActions: [ActionStartOver] }),
-  oneOff: e("ticket", { key: ONE_OFF, status: "claimed" }),
+  oneOff: e("ticket", { key: ONE_OFF, status: "claimed", cancellable: true }),
   chat: e("chat", { session: live }),
   exitedChat: e("chat", { session: exited }),
   queueAgent: e("chat", { agent: "queue", session: live }),
@@ -227,28 +226,12 @@ describe("availability", () => {
     expect(idsOf(e("ticket"))).toEqual(["copy-id"])
   })
 
-  it("offers Cancel run exactly where the page's canCancel does", () => {
-    const statuses = ["draft", "error", "open", "claimed", "needs-answer", "needs-repair", "done"] // oldword:ok
-    for (const address of [ONE_OFF, "p:epic/01", "p:one-offs"])
-      for (const status of statuses)
-        for (const parseError of [undefined, "yaml: line 1"])
-          expect(canCancelRun(e("ticket", { key: address, status, parseError }))).toBe(
-            canCancel({ address, status, parse_error: parseError }),
-          )
-    for (const status of ["draft", "error"])
-      expect(idsOf(e("ticket", { key: ONE_OFF, status }))).toContain("cancel-run")
-    expect(
-      idsOf(e("ticket", { key: ONE_OFF, status: "error", parseError: "yaml: line 1" })),
-    ).not.toContain("cancel-run")
+  it("offers Cancel run only where the server marks the ticket cancellable", () => {
     expect(idsOf(F.oneOff)).toContain("cancel-run")
-    expect(idsOf(e("ticket", { status: "claimed" }))).not.toContain("cancel-run")
-  })
-
-  it("offers no Cancel run on a paused judge, only on a running one", () => {
-    const judge = (status: string) => e("ticket", { key: ONE_OFF, status, ticketType: "judge" })
-    for (const status of ["needs-answer", "needs-repair"]) // oldword:ok
-      expect(idsOf(judge(status))).not.toContain("cancel-run")
-    expect(idsOf(judge("claimed"))).toContain("cancel-run")
+    const unmarked = e("ticket", { key: ONE_OFF, status: "claimed" })
+    expect(idsOf(unmarked)).not.toContain("cancel-run")
+    expect(canCancelRun({ ...unmarked, cancellable: true })).toBe(true)
+    expect(canCancelRun(e("epic", { cancellable: true }))).toBe(false)
   })
 
   it("offers Open PR only with a PR URL", () => {

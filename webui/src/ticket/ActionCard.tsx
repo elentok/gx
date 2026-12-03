@@ -3,7 +3,7 @@ import { ActionAnswer, type TicketDetail } from "../generated/server"
 import { answeredView, hasOpenQuestion, type Sent } from "./answer"
 import { AskedCard } from "./AskedCard"
 import { PermissionCard } from "./PermissionCard"
-import { canCancel, isRecoverAction } from "./recover"
+import { isRecoverAction } from "./recover"
 import { RecoveryActions } from "./RecoveryActions"
 import { TaskCard } from "./TaskCard"
 import { AgentNotes, EarlierRounds, TicketReading } from "./TicketReading"
@@ -19,7 +19,7 @@ export function needsActionCard(detail: TicketDetail, sent: Sent | null): boolea
     !!detail.task ||
     detail.actions.includes(ActionAnswer) ||
     detail.actions.some(isRecoverAction) ||
-    canCancel(detail) ||
+    !!detail.cancellable ||
     !!detail.run_finishing ||
     !!sent
   )
@@ -77,7 +77,7 @@ export function ActionCard({
             {detail.path}
           </Text>
         )}
-        {canCancel(detail) && (
+        {detail.cancellable && (
           <RecoveryActions detail={detail} onDone={refetch} onStale={refetch} />
         )}
       </Box>

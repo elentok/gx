@@ -535,14 +535,8 @@ type EpicPageProps = {
 // The body reads `useWide`, so it renders inside DetailPage's page mode.
 export function EpicPage(props: EpicPageProps) {
   return (
-    <DetailPage title={{ kind: "Epic", name: slugOf(props.address) }}>
-      <Box data-mock-part="page">
-        {props.readOnly ? (
-          <EpicPageBody {...props} list={null} />
-        ) : (
-          <ActiveEpicPageBody {...props} />
-        )}
-      </Box>
+    <DetailPage title={{ kind: "Epic", name: slugOf(props.address) }} mockPart="page">
+      {props.readOnly ? <EpicPageBody {...props} list={null} /> : <ActiveEpicPageBody {...props} />}
     </DetailPage>
   )
 }

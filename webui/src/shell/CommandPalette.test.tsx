@@ -274,6 +274,17 @@ test("an epic page lists Hold and Mark as merged, never Take off hold with them"
 })
 
 test.each([
+  ["p:one-offs/01", true],
+  ["p:one-offs/02", false],
+])("the %s ticket page lists Cancel run only as its last detail allows", (key, cancellable) => {
+  writePageCache("ticket", { status: "error", cancellable }, key)
+  setup({ path: `/t/${key}` })
+  press({ key: "p", ctrlKey: true })
+  expect(names()).toContain("Copy ID")
+  expect(names().includes("Cancel run")).toBe(cancellable)
+})
+
+test.each([
   ["/e/p:blog", "epic"],
   ["/archive/p:blog", "archived-epic"],
 ])("%s lists View map from the page's last detail", async (path, cacheKey) => {

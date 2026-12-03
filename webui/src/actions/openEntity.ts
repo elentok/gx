@@ -71,6 +71,7 @@ export function useOpenEntity(): {
         ...base,
         kind: "ticket",
         status: detail?.status,
+        cancellable: detail?.cancellable,
         hasWorktree: detail?.has_worktree,
         viewDiff: detail ? viewDiffOf(detail.epic, detail) : undefined,
       },

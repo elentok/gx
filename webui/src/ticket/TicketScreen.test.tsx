@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, within } from "@testing-library/react"
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { createMemoryRouter, RouterProvider } from "react-router"
 import { afterEach, expect, test, vi } from "vitest"
 import canned from "../canned-detail.json"
@@ -151,7 +151,8 @@ test("a launching ticket shows the claimed_at timer beside the Launching label, 
 
   // Working: the step is gone, the label with it, and the same claimed_at clock keeps counting.
   await renderTicket({ ...base, status: "claimed", stats })
-  expect(screen.queryByText(/Launching/)).toBeNull()
+  // The page cache paints the first detail until the new one is fetched.
+  await waitFor(() => expect(screen.queryByText(/Launching/)).toBeNull())
   expect(screen.getByText("5m")).toBeTruthy()
 })
 
@@ -259,6 +260,7 @@ const oneOff = (status: string): TicketDetail => ({
   epic: "proj:one-offs",
   status,
   actions: [],
+  cancellable: true,
 })
 
 test("the ticket page has one More actions button, last in the header actions, once loaded", async () => {
@@ -291,12 +293,9 @@ test.each(CANCELLABLE)("a %s One-off lists Cancel run after Start over", async (
 })
 
 test.each([
-  ["a done One-off", oneOff("done")],
-  ["a cancelled One-off", oneOff("cancelled")],
+  ["a claimed One-off not marked cancellable", { ...oneOff("claimed"), cancellable: undefined }],
+  ["an error One-off not marked cancellable", { ...oneOff("error"), cancellable: undefined }],
   ["an epic ticket", { ...base, status: "claimed", actions: [] } as TicketDetail],
-  ["a draft epic ticket", { ...base, status: "draft", actions: [] } as TicketDetail],
-  ["an error epic ticket", { ...base, status: "error", actions: [] } as TicketDetail],
-  ["a One-off that fails to parse", { ...oneOff("error"), parse_error: "yaml: line 1" }],
 ])("%s lists no Cancel run", async (_name, detail) => {
   await renderTicket(detail)
   expect(await openMenu()).toEqual(["Copy ID"])
