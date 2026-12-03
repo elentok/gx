@@ -39,7 +39,8 @@ func countEvents(t *testing.T, scratchDir string, eventType events.Type) int {
 // read as coming from a person.
 func assertAutomatedStop(t *testing.T, prompt string) {
 	t.Helper()
-	for _, want := range []string{"automated message from gx", "no person sent it", "\"user rejected\"", "\"interrupted by user\"", "from this stop", "Continue with"} {
+	for _, want := range []string{"automated message from gx", "no person sent it", "\"user rejected\"", "\"interrupted by user\"", "from this stop", "Continue with",
+		"may have taken effect", "reads as rejected", "check its result", "run it again"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("prompt %q lacks %q", prompt, want)
 		}

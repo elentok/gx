@@ -290,7 +290,12 @@ other story, including entries marked `[history]`. The launch note lists up to t
 
 ### Part cap stop
 
-When the session shows a finish-up prompt, stop checking:
+When the session shows a finish-up prompt, stop checking.
+
+**Interrupted commands.** Check what a command the stop interrupted did before you record or report
+it. For example, check whether an interrupted `gx tickets add` created the part before you open it
+again or write that only some tickets are left to open. A check or story run that the stop killed is
+not a pass. This holds for every cap stop below.
 
 1. Record every story you have not checked with `--verdict unchecked --note 'cap stop'`
    ([Verified section](#verified-section)).
@@ -306,7 +311,8 @@ When every story has a line, stop the fixture server and any other background sh
 
 A lone or collect ticket stops at the same finish-up prompt. Do the first steps of its list, then
 stop every background shell you started (the fixture, for a lone ticket) before you report finished.
-An inline fix is committed only in the step 6 order, with a green `gx check`.
+An inline fix is committed only in the step 6 order, with a green `gx check`. The
+**Interrupted commands** rule of the [part cap stop](#part-cap-stop) applies here too.
 
 - **Lone.** Record every story you have not checked as in step 1 of the part list.
   Open extra parts for the unchecked stories plus a collect ticket, all with the same `Round: N`

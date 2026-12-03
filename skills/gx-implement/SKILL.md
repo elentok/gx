@@ -159,7 +159,8 @@ over-budget — fail toward forking, not past it.
 
 As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it to
 commit what passes and fork the rest without compacting. If that stop cut off `gx check`, see
-[When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check).
+[When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check). For any other
+command it cut off, see [Commands a gx stop interrupted](#commands-a-gx-stop-interrupted).
 
 Cost grows with turns as well as with context size, because the whole context is re-read on every
 turn. In one sample, the tickets in the costliest decile ran about 180 turns against about 40 for a
@@ -220,6 +221,18 @@ as if a person refused it. gx interrupted it, and `gx check` is still required:
 2. Run `gx check` again, then finish.
 3. If the rerun is denied, run `gx tickets ask`
    (see [When only a person can answer](#when-only-a-person-can-answer)).
+
+## Commands a gx stop interrupted
+
+A gx stop at a context limit can cut off any running command, and its result then reads as if a
+person refused it.
+
+- An interrupted command is neither done nor refused until you check. Check its effect before you
+  report it. For example, after an interrupted `gx tickets add`, run
+  `gx tickets show <epic> --brief` and do not open the same ticket twice.
+- Redo an interrupted red run. If it cannot be redone, record `Red-first: no: <reason>`, and say in
+  the reason that the run was not done.
+- `gx check` has its own steps: [When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check).
 
 ## When only a person can answer
 

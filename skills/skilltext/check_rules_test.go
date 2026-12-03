@@ -237,6 +237,14 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"**Denied research probe.**", "`type: text`", "in place of the run-end line", "stops the chain",
 			"](../gx-wayfinder/SKILL.md#denied-probe)",
 		}},
+		{"implement interrupted commands", "gx-implement/SKILL.md", []string{
+			"## Commands a gx stop interrupted", "](#commands-a-gx-stop-interrupted)",
+			"`gx tickets show <epic> --brief`", "`Red-first: no: <reason>`",
+			"](#when-the-fork-guard-rejects-gx-check)",
+		}},
+		{"verify-epic interrupted commands", "gx-verify-epic/SKILL.md", []string{
+			"**Interrupted commands.**", "](#part-cap-stop)",
+		}},
 		{"wayfinder links research push rule", "gx-wayfinder/SKILL.md", []string{"](../gx-research/SKILL.md#map-research)"}},
 		{"investigate", "gx-investigate/SKILL.md", []string{
 			"`gx check`", "**Write files with Write, in their own call.**", "never end on an \"Open question\"",

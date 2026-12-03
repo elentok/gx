@@ -6,6 +6,7 @@
 
 - A Claude or Codex implement agent now gets one note from gx when its total context reaches 90K, telling it to fork. The note does not stop it. Run `gx skills install` to update the matching `gx-implement` rule.
 - A research probe that is denied now goes to you to run, and the decisions that rest on it wait for the output. Run `gx skills install` to update the research, wayfinder and design skills.
+- After gx interrupts an agent at a context limit, the agent is told to check what the interrupted command did before it reports it or runs it again. Run `gx skills install` to update the matching skills.
 ## v0.56.0 - 2026-12-03
 
 ### Breaking
