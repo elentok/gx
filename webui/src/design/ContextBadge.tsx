@@ -65,7 +65,7 @@ function ContextSplit({
   const parts = [
     { label: "Reused cache", value: cacheRead, color: "chart.blue" },
     { label: "New input", value: input, color: "chart.purple" },
-    { label: "Newly cached", value: cacheCreation, color: "chart.amber" },
+    { label: "Newly cached", value: cacheCreation, color: "context.newly-cached" },
   ]
   const barParts = split ? parts : [{ label: "Used", value: used, color: "chart.blue" }]
   return (

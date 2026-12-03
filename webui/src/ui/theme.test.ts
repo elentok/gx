@@ -55,15 +55,24 @@ describe("theme", () => {
   })
 
   it.each([
-    ["claude", "#6cb4ff"],
-    ["codex", "#b48cff"],
     ["blue", "#6cb4ff"],
     ["purple", "#b48cff"],
-    ["amber", "#e8c25a"],
-    ["green", "#5fd39a"],
-    ["muted", "#6b7584"],
+    ["pink", "#f0a6ca"],
+    ["cyan", "#7ad8d0"],
+    ["light-gray", "#c9d0da"],
+    ["gray", "#6b7584"],
+    ["green", "#55d996"],
+    ["blue-green", "#2f9488"],
+    ["amber", "#f2b845"],
+    ["orange", "#e07b39"],
+    ["red", "#ff7066"],
+    ["sand", "#c4a484"],
   ])("has chart color %s", (name, value) => {
     expect(system.token(`colors.chart.${name}`)).toBe(value)
+  })
+
+  it("keeps the context badge amber apart from the chart amber", () => {
+    expect(system.token("colors.context.newly-cached")).toBe("#e8c25a")
   })
 
   it("defines every token group", () => {

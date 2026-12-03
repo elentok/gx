@@ -162,18 +162,28 @@ export const themeConfig = defineConfig({
             offBg: { value: "#222a33" },
           },
         },
-        // Day-chart series: Claude blue, Codex purple, then the group colors. Not the harness
-        // colors, which are orange and green.
+        // Day-chart series colors. Keys stay kebab-case: seriesColor builds the CSS variable name
+        // from the key as written. Not the harness colors, which are orange and green.
         chart: {
-          claude: { value: "#6cb4ff" },
-          codex: { value: "#b48cff" },
           blue: { value: "#6cb4ff" },
           purple: { value: "#b48cff" },
-          amber: { value: "#e8c25a" },
+          pink: { value: "#f0a6ca" },
+          cyan: { value: "#7ad8d0" },
+          "light-gray": { value: "#c9d0da" },
+          gray: { value: "#6b7584" },
+          green: { value: "#55d996" },
+          "blue-green": { value: "#2f9488" },
+          amber: { value: "#f2b845" },
+          orange: { value: "#e07b39" },
+          red: { value: "#ff7066" },
+          sand: { value: "#c4a484" },
+          claude: { value: "#6cb4ff" },
+          codex: { value: "#b48cff" },
           teal: { value: "#4fd1c5" },
-          green: { value: "#5fd39a" },
           muted: { value: "#6b7584" },
         },
+        // The context badge's own amber, so a new chart amber does not recolor it.
+        context: { "newly-cached": { value: "#e8c25a" } },
         harness: { claude: { value: "#c2622d" }, codex: { value: "#2a8a6a" } },
       },
       fonts: {
