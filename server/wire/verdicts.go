@@ -34,7 +34,7 @@ type LaunchStep struct {
 	Total    int    `json:"total"`
 }
 
-// PendingRow is one queue entry with its explain verdict.
+// PendingRow is a queued or held ticket with its explain verdict.
 type PendingRow struct {
 	Address string `json:"address"`
 	Agent   string `json:"agent"`

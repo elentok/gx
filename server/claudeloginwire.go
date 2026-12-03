@@ -50,7 +50,7 @@ func sendAdvancesOnRecovery(login *claudelogin.Login, p *sessprompt.Prompt) {
 func claudeTicketsWaiting(explain *sched.Explainer, registry *runs.Registry) bool {
 	return slices.ContainsFunc(registry.List(), func(r runs.TrackedRun) bool { return r.LoginHold != nil }) ||
 		slices.ContainsFunc(explain.Pending(), func(row wire.PendingRow) bool {
-			return row.Verdict == wire.VerdictClaudeLoggedOut || row.Verdict == wire.VerdictClaudeKeychainLocked
+			return sched.IsClaudeLoginWait(row.Verdict)
 		})
 }
 

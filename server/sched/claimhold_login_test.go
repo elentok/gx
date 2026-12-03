@@ -3,8 +3,10 @@ package sched_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -167,11 +169,12 @@ var blockedLogins = map[string]struct {
 }
 
 type loginRig struct {
-	h    *servertest.Harness
-	fake *claudefake.Fake
-	pty  rigs.NamedFake
-	repo string
-	ctx  context.Context
+	h     *servertest.Harness
+	fake  *claudefake.Fake
+	pty   rigs.NamedFake
+	store string
+	repo  string
+	ctx   context.Context
 }
 
 // startLoginRig starts a server with a Claude ticket (epic-a/01) and a Codex
@@ -195,7 +198,7 @@ func startLoginRig(t *testing.T, state claudeauth.State, block func(*claudefake.
 	waitLogin(t, h, claudeauth.StateLoggedIn)
 	fake.Update(block)
 	waitLogin(t, h, state)
-	return loginRig{h: h, fake: fake, pty: pty, repo: repo, ctx: ctx}
+	return loginRig{h: h, fake: fake, pty: pty, store: store, repo: repo, ctx: ctx}
 }
 
 func waitLogin(t *testing.T, h *servertest.Harness, want claudeauth.State) {
@@ -274,6 +277,49 @@ func TestClaudeLoginHoldsClaudeClaimsUntilItWorks(t *testing.T) {
 			})
 			r.waitClaim(t, "epic-a-iter-01")
 		})
+	}
+}
+
+func TestClaudeLoginHoldGivesEveryReadyTicketOfAQueuedEpicARow(t *testing.T) {
+	t.Parallel()
+	queued := map[string][]string{
+		"whole epic":              {"proj:epic-a"},
+		"next ticket also alone":  {"proj:epic-a/01", "proj:epic-a"},
+		"later ticket also alone": {"proj:epic-a/02", "proj:epic-a"},
+	}
+	for login, tt := range blockedLogins {
+		for name, addresses := range queued {
+			t.Run(login+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				r := startLoginRig(t, tt.state, tt.block)
+				servertest.WriteTicket(t, r.store, "proj", "epic-a", "02", "later", "")
+				servertest.WriteTicketWith(t, r.store, "proj", "epic-a", "03", "judge", servertest.TicketOpts{Type: "judge"})
+				// The server reads the new files on its own time.
+				for _, address := range []string{"proj:epic-a/02", "proj:epic-a/03"} {
+					servertest.WaitState(t, 10*time.Second, address+" is known", func() (bool, string) {
+						_, err := r.h.Client.Reads.Explain(r.ctx, address)
+						return err == nil, fmt.Sprint(err)
+					})
+				}
+				for _, address := range addresses {
+					r.queue(t, address, "claude")
+				}
+				want := []string{"proj:epic-a/01 " + tt.verdict, "proj:epic-a/02 " + tt.verdict, "proj:epic-a/03 " + tt.verdict}
+
+				servertest.WaitState(t, 10*time.Second, "one login row per ready ticket", func() (bool, string) {
+					snap, err := r.h.Client.Snapshot(r.ctx)
+					if err != nil {
+						return false, err.Error()
+					}
+					var got []string
+					for _, row := range snap.Pending {
+						got = append(got, row.Address+" "+row.Verdict)
+					}
+					slices.Sort(got)
+					return slices.Equal(got, want), fmt.Sprint(got)
+				})
+			})
+		}
 	}
 }
 

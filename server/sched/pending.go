@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	agentkind "github.com/elentok/gx/ralphloop/agent"
+	"github.com/elentok/gx/ralphloop/schedule"
 	"github.com/elentok/gx/server/runs"
 	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/tickets"
@@ -52,15 +53,14 @@ func (x *Explainer) Pending() []wire.PendingRow {
 		}
 	}
 	for _, item := range items {
-		target, ok := x.queuedTarget(item, covered, epicsOf)
-		if !ok {
-			continue
+		if target, ok := x.queuedTarget(item, covered, epicsOf); ok {
+			ex, err := x.explainQueued(target, epicsOf)
+			if err != nil {
+				ex = wire.Explanation{Verdict: "error", Reason: err.Error()}
+			}
+			rows = append(rows, wire.PendingRow{Address: target.String(), Agent: item.Agent, Verdict: ex.Verdict, Reason: ex.Reason})
 		}
-		ex, err := x.explainQueued(target, epicsOf)
-		if err != nil {
-			ex = wire.Explanation{Verdict: "error", Reason: err.Error()}
-		}
-		rows = append(rows, wire.PendingRow{Address: target.String(), Agent: item.Agent, Verdict: ex.Verdict, Reason: ex.Reason})
+		rows = append(rows, x.epicLoginRows(item, covered, epicsOf)...)
 	}
 	// A running ticket is no queue target; a held run still gets a row so the
 	// verdict plumbing shows its hold.
@@ -122,19 +122,65 @@ func (x *Explainer) queuedTarget(item wire.QueueItem, covered map[string]bool, e
 	return next, true
 }
 
+// IsClaudeLoginWait reports whether verdict holds a ticket from starting until
+// the Claude login works.
+func IsClaudeLoginWait(verdict string) bool {
+	return verdict == wire.VerdictClaudeLoggedOut || verdict == wire.VerdictClaudeKeychainLocked
+}
+
+// epicLoginRows are the rows of a whole-epic entry's other ready tickets that
+// wait for the Claude login: each of them shows why it does not start. Any
+// other wait stays on the next ticket's row alone.
+func (x *Explainer) epicLoginRows(item wire.QueueItem, covered map[string]bool, epicsOf func(project string) ([]tickets.Epic, error)) (rows []wire.PendingRow) {
+	// Spares every pass the per-ticket explains while the login blocks nothing.
+	if x.ClaudeLogin == nil || !x.ClaudeLogin.Snapshot().Blocking {
+		return nil
+	}
+	addr, err := tickets.ParseQueuedAddress(item.Address)
+	if err != nil || addr.ID != "" {
+		return nil
+	}
+	e, ok := queuedEpic(addr, epicsOf)
+	if !ok {
+		return nil
+	}
+	for _, t := range schedule.Frontier(e) {
+		target := tickets.Address{Project: addr.Project, Epic: addr.Epic, ID: t.Identifier}
+		if covered[target.String()] || x.Registry.Has(target.String()) {
+			continue
+		}
+		ex, err := x.explainQueued(target, epicsOf)
+		if err != nil || !IsClaudeLoginWait(ex.Verdict) {
+			continue
+		}
+		covered[target.String()] = true
+		rows = append(rows, wire.PendingRow{Address: target.String(), Agent: item.Agent, Verdict: ex.Verdict, Reason: ex.Reason})
+	}
+	return rows
+}
+
 // NextQueuedTicket is the ticket a whole-epic queue entry would start next, if
 // its epic is readable and has a frontier.
 func (x *Explainer) NextQueuedTicket(epic tickets.Address, epicsOf func(project string) ([]tickets.Epic, error)) (tickets.Ticket, bool) {
+	e, ok := queuedEpic(epic, epicsOf)
+	if !ok {
+		return tickets.Ticket{}, false
+	}
+	return x.Scheduler.NextUntracked(epic.Project, e)
+}
+
+// queuedEpic is the epic a whole-epic address names, if it is readable.
+func queuedEpic(epic tickets.Address, epicsOf func(project string) ([]tickets.Epic, error)) (tickets.Epic, bool) {
 	epics, err := epicsOf(epic.Project)
 	if err != nil {
-		return tickets.Ticket{}, false
+		return tickets.Epic{}, false
 	}
 	for _, e := range epics {
 		if filepath.Base(e.Path) == epic.Epic {
-			return x.Scheduler.NextUntracked(epic.Project, e)
+			return e, true
 		}
 	}
-	return tickets.Ticket{}, false
+	return tickets.Epic{}, false
 }
 
 // PublishChanges streams one event per queued ticket whose verdict word
