@@ -9,8 +9,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/elentok/gx/server/sessions/chat"
+	"github.com/elentok/gx/server/wire"
 	"github.com/elentok/gx/transcript"
 )
 
@@ -161,6 +163,84 @@ func TestConversationUsageConcurrentReadsOfAGrowingFile(t *testing.T) {
 	got, fresh := r.ConversationUsage(m), claudeReads(config).ConversationUsage(m)
 	if got == nil || !reflect.DeepEqual(got, fresh) {
 		t.Fatalf("followed = %+v, one full read = %+v", got, fresh)
+	}
+}
+
+func TestConversationUsageRefreshLimit(t *testing.T) {
+	t.Parallel()
+	working := wire.SessionStatus{State: wire.SessionWorking}
+	cases := []struct {
+		name   string
+		after  time.Duration
+		status wire.SessionStatus
+		total  int64
+	}{
+		{"working inside the limit", 9 * time.Second, working, 11},
+		{"working at the limit", 10 * time.Second, working, 32},
+		{"idle", 0, wire.SessionStatus{State: wire.SessionIdle}, 32},
+		{"blocked", 0, wire.SessionStatus{State: wire.SessionBlocked}, 32},
+		{"exited", 0, wire.SessionStatus{State: wire.SessionExited}, 32},
+		{"background task only", 0, wire.SessionStatus{State: wire.SessionWorking, Background: true}, 32},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			config, m, path, _ := claudeUsageFixture(t)
+			m.Status = working
+			r := claudeReads(config)
+			now := time.Unix(1000, 0)
+			r.clock = func() time.Time { return now }
+			writeLines(t, path, assistantLine("m1", 10))
+			first := r.ConversationUsage(m)
+			if first == nil || first.TotalTokens != 11 {
+				t.Fatalf("first read = %+v", first)
+			}
+			// A caller's writes must not reach the kept figures.
+			*first.MainTokens, *first.EstimatedCost, *first.Totals.InputTokens = 999, 999, 999
+
+			writeLines(t, path, assistantLine("m1", 10), assistantLine("m2", 20))
+			now = now.Add(tc.after)
+			m.Status = tc.status
+			got := r.ConversationUsage(m)
+			if got == nil || got.TotalTokens != tc.total {
+				t.Fatalf("second read = %+v, want %d total tokens", got, tc.total)
+			}
+			if *got.MainTokens != tc.total || *got.EstimatedCost >= 999 || *got.Totals.InputTokens >= 999 {
+				t.Fatalf("the caller changed the kept figures: %+v", got)
+			}
+		})
+	}
+}
+
+func TestConversationUsageRefreshLimitReadsANewConversationAtOnce(t *testing.T) {
+	t.Parallel()
+	config, m, path, _ := claudeUsageFixture(t)
+	m.Status.State = wire.SessionWorking
+	r := claudeReads(config)
+	writeLines(t, path, assistantLine("m1", 10))
+	if got := r.ConversationUsage(m); got == nil || got.TotalTokens != 11 {
+		t.Fatalf("first conversation = %+v", got)
+	}
+	m.ConversationID = "019f7c18-0000-7382-a353-e80c020defdb"
+	writeLines(t, filepath.Join(filepath.Dir(path), m.ConversationID+".jsonl"), assistantLine("m2", 20))
+	if got := r.ConversationUsage(m); got == nil || got.TotalTokens != 21 {
+		t.Fatalf("new conversation = %+v", got)
+	}
+}
+
+func TestConversationUsageRefreshLimitDoesNotKeepAFailedRead(t *testing.T) {
+	t.Parallel()
+	src := fakeSource{codexHome: t.TempDir()}
+	path := filepath.Join(src.codexHome, "sessions", "rollout-"+testConv+".jsonl")
+	writeLines(t, path, `{"type":"event_msg","payload":{"type":"task_started"}}`)
+	r := newReads(src, chat.Config{})
+	m := chat.Meta{ID: "s1", Harness: "codex", ConversationID: testConv, Status: wire.SessionStatus{State: wire.SessionWorking}}
+	if got := r.ConversationUsage(m); got != nil {
+		t.Fatalf("usage before a token count = %+v", got)
+	}
+	writeLines(t, path, `{"type":"event_msg","payload":{"type":"task_started"}}`, codexCountLine(100, 150))
+	if got := r.ConversationUsage(m); got == nil || got.TotalTokens != 150 {
+		t.Fatalf("usage = %+v", got)
 	}
 }
 

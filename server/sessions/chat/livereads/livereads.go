@@ -5,6 +5,8 @@ package livereads
 
 import (
 	"net/http"
+	"sync"
+	"time"
 
 	"github.com/elentok/gx/codexsession"
 	"github.com/elentok/gx/commandlist"
@@ -33,6 +35,10 @@ type Reads struct {
 	// claudeUsage and codexUsage hold cumulative usage for the composer popover.
 	claudeUsage *transcript.Follower[metrics.TranscriptFileUsage]
 	codexUsage  *transcript.Follower[codexsession.ContextUsage]
+	// keptUsage maps a transcript path to its *keptUsage.
+	keptUsage sync.Map
+	// clock times the usage refresh limit; nil means time.Now.
+	clock func() time.Time
 }
 
 // New builds a Reads.
