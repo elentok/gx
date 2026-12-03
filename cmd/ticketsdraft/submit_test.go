@@ -76,7 +76,7 @@ func fillBody(t *testing.T, manifest, slug string) {
 }
 
 func progressPath(manifest string) string {
-	return filepath.Join(filepath.Dir(manifest), "draft.progress.json")
+	return strings.TrimSuffix(manifest, ".yaml") + ".progress.json"
 }
 
 func progressRow(t *testing.T, manifest, slug string) map[string]any {
@@ -360,6 +360,51 @@ func TestDraft_StartTimeSurvivesSubmitAndASecondRun(t *testing.T) {
 
 	if got := startedAt(); got != old {
 		t.Errorf("started_at = %q, want %q", got, old)
+	}
+}
+
+// A Design's map has tickets of its own under the same IDs, so reading the map
+// instead of the -impl epic leaves the name unplanned.
+func TestDraftSubmit_MapAddressChecksTheImplEpicTickets(t *testing.T) {
+	plan := strings.Replace(submitPlan, "title: Alpha thing\n", "title: Alpha thing\n    blocked_by: [\"01\"]\n", 1)
+	for _, addr := range []string{"mine:demo", "mine:demo-impl"} {
+		t.Run(addr, func(t *testing.T) {
+			d, planPath, _ := draftSetup(t, plan)
+			drafts := designMap(t, d)
+			d.CommandTree = func() *cobra.Command { return &cobra.Command{Use: "gx"} }
+			projectDir := filepath.Dir(filepath.Dir(drafts))
+			for epic, build := range map[string]string{
+				"demo":      "Decide the thing.",
+				"demo-impl": "This adds `docs/nowhere.md`.",
+			} {
+				issues := filepath.Join(projectDir, epic, "issues")
+				if err := os.MkdirAll(issues, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				ticket := "---\nid: \"01\"\nstatus: open\ntype: implement\n---\n\n# Seed\n\n## What to build\n\n" + build + "\n"
+				if err := os.WriteFile(filepath.Join(issues, "01-seed.md"), []byte(ticket), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := execute(t, []string{"tickets", "draft", addr, "--plan", planPath}, d); err != nil {
+				t.Fatalf("draft: %v", err)
+			}
+			manifest := filepath.Join(drafts, "manifest.yaml")
+			editBody(t, manifest, "alpha", "## Where to look", badPath)
+			fillBody(t, manifest, "alpha")
+
+			var out bytes.Buffer
+			d.Env.Stdout = &out
+			if err := execute(t, []string{"tickets", "draft", "submit", addr, "alpha"}, d); err != nil {
+				t.Fatalf("submit: %v\n%s", err, out.String())
+			}
+			requireState(t, manifest, "alpha", "written")
+
+			if err := execute(t, []string{"tickets", "draft", "mine:demo", "--plan", planPath}, d); err != nil {
+				t.Fatalf("second draft: %v\n%s", err, out.String())
+			}
+			requireState(t, manifest, "alpha", "written")
+		})
 	}
 }
 

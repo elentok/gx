@@ -102,7 +102,13 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string) (ticketspec.BodyChecker
 	if err != nil {
 		return none, err
 	}
-	mapName, _ := ticketspec.DesignDrafts(projectDir, name)
+	// A Design's tickets are published into its -impl epic, whichever of the two
+	// addresses was passed.
+	mapName, designPath := ticketspec.DesignDrafts(projectDir, name)
+	existing := name
+	if designPath != "" {
+		existing = mapName + tickets.ImplEpicSuffix
+	}
 	checker := ticketspec.BodyChecker{
 		Entries:    entries,
 		Env:        ticketspec.NewLintEnv(co.Root, claimlint.CommandChecker(d.CommandTree())),
@@ -115,7 +121,7 @@ func (d Deps) bodyChecker(cwd, epicArg, manifest string) (ticketspec.BodyChecker
 			return addr
 		},
 	}
-	for _, t := range tickets.LoadEpicAt(filepath.Join(projectDir, name)).Tickets {
+	for _, t := range tickets.LoadEpicAt(filepath.Join(projectDir, existing)).Tickets {
 		checker.Existing = append(checker.Existing, ticketspec.LintEntry{Name: t.DisplayNumber(), Type: t.Type, Body: t.Body, BlockedBy: t.BlockedBy})
 	}
 	return checker, nil
