@@ -91,9 +91,24 @@ func TestWithContextNote_HooksOnlyClaudeImplementLaunches(t *testing.T) {
 			t.Errorf("type %q: settings lost the launch's own: %s", tc.ticketType, settings)
 		}
 	}
-	codex := []string{"-c", "x=1"}
-	if got := withContextNote(codex, agent.AgentCodex, "implement"); !slices.Equal(got, codex) {
-		t.Errorf("codex args = %v, want them unchanged", got)
+}
+
+func TestWithContextNote_HooksOnlyCodexImplementLaunches(t *testing.T) {
+	t.Parallel()
+	base := []string{"-c", "x=1"}
+	const hook = `hooks.PostToolUse=[{hooks=[{type="command",command="gx agent context-note --harness codex"}]}]`
+	for _, tc := range []struct {
+		ticketType string
+		want       []string
+	}{
+		{"", []string{"-c", "x=1", "-c", hook}},
+		{"implement", []string{"-c", "x=1", "-c", hook}},
+		{"verify", base},
+		{"code-review", base},
+	} {
+		if got := withContextNote(slices.Clone(base), agent.AgentCodex, tc.ticketType); !slices.Equal(got, tc.want) {
+			t.Errorf("type %q: args = %v, want %v", tc.ticketType, got, tc.want)
+		}
 	}
 }
 

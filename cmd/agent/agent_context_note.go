@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 
+	"github.com/elentok/gx/cmd/agentsession"
 	"github.com/elentok/gx/transcript"
 	"github.com/spf13/cobra"
 )
@@ -23,27 +24,50 @@ var contextNote = fmt.Sprintf("This is an automated note from gx; no person sent
 var safeSessionID = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_-]*$`)
 
 func newAgentContextNoteCmd(d Deps) *cobra.Command {
-	return &cobra.Command{
+	var harnessName string
+	cmd := &cobra.Command{
 		Use:   "context-note",
 		Short: "PostToolUse hook: tell an implement agent once to fork when its context is large",
 		Args:  cobra.NoArgs,
 		// A hook failure must never get in the way of a tool call.
 		RunE: func(c *cobra.Command, _ []string) error {
-			writeContextNote(d, c.InOrStdin(), c.OutOrStdout())
+			writeContextNote(d, harnessName, c.InOrStdin(), c.OutOrStdout())
 			return nil
 		},
 	}
+	cmd.Flags().StringVar(&harnessName, "harness", agentsession.Claude, `the harness running the hook: "claude" or "codex"`)
+	return cmd
+}
+
+// contextPayloadFields is what the note reads of a PostToolUse payload.
+type contextPayloadFields struct {
+	SessionID      string `json:"session_id"`
+	Cwd            string `json:"cwd"`
+	TranscriptPath string `json:"transcript_path"`
+	// AgentID is set on a subagent's tool call, which in Codex carries the
+	// parent's session id.
+	AgentID string `json:"agent_id"`
+}
+
+// hookContextTotal is the session's total context; 0 when it has none yet.
+func hookContextTotal(d Deps, harnessName string, payload contextPayloadFields) (int, error) {
+	switch harnessName {
+	case agentsession.Codex:
+		return readCodexContextWindow(d, payload.Cwd, payload.SessionID)
+	case agentsession.Claude:
+		usage, ok, err := transcript.LastAssistantUsage(payload.TranscriptPath)
+		if err != nil || !ok {
+			return 0, err
+		}
+		return usage.Occupancy(), nil
+	}
+	return 0, fmt.Errorf("unknown harness %q", harnessName)
 }
 
 // writeContextNote prints the hook output when the payload's session first
 // reaches contextNoteTokens. Any failure prints nothing.
-func writeContextNote(d Deps, in io.Reader, out io.Writer) {
-	var payload struct {
-		SessionID      string `json:"session_id"`
-		TranscriptPath string `json:"transcript_path"`
-		// AgentID is set on a subagent's tool call.
-		AgentID string `json:"agent_id"`
-	}
+func writeContextNote(d Deps, harnessName string, in io.Reader, out io.Writer) {
+	var payload contextPayloadFields
 	if json.NewDecoder(in).Decode(&payload) != nil || payload.AgentID != "" || !safeSessionID.MatchString(payload.SessionID) {
 		return
 	}
@@ -56,8 +80,7 @@ func writeContextNote(d Deps, in io.Reader, out io.Writer) {
 	if _, err := os.Stat(marker); err == nil {
 		return
 	}
-	usage, ok, err := transcript.LastAssistantUsage(payload.TranscriptPath)
-	if err != nil || !ok || usage.Occupancy() < contextNoteTokens {
+	if total, err := hookContextTotal(d, harnessName, payload); err != nil || total < contextNoteTokens {
 		return
 	}
 	if os.MkdirAll(filepath.Dir(marker), 0o700) != nil {

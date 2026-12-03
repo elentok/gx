@@ -10,10 +10,16 @@ import (
 // runner's Prompt waits for an idle agent, so it cannot reach a running turn.
 const contextNoteSettings = `{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"gx agent context-note"}]}]}}`
 
-// withContextNote adds the hook to a Claude implement ticket's launch args.
+// withContextNote adds the hook to an implement ticket's launch args.
 func withContextNote(args []string, kind agent.AgentKind, ticketType string) []string {
-	if kind != agent.AgentClaude || !supervise.IsImplementType(ticketType) {
+	if !supervise.IsImplementType(ticketType) {
 		return args
 	}
-	return harness.MergeClaudeSettings(append(args, "--settings", contextNoteSettings))
+	switch kind {
+	case agent.AgentClaude:
+		return harness.MergeClaudeSettings(append(args, "--settings", contextNoteSettings))
+	case agent.AgentCodex:
+		return append(args, harness.CodexContextNoteArgs()...)
+	}
+	return args
 }

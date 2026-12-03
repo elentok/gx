@@ -91,6 +91,41 @@ func TestAgentContextNote_SubagentLeavesTheNoteForTheMainAgent(t *testing.T) {
 	assertContextNote(t, contextNoteRun(t, state, contextPayload("s-1", transcript, "")))
 }
 
+// codexContextNoteRun runs the hook in its Codex mode over one rollout whose
+// total context is tokens.
+func codexContextNoteRun(t *testing.T, state string, tokens int, agentID string) string {
+	t.Helper()
+	var stdout bytes.Buffer
+	d := agentTestDeps(&stdout, nil)
+	d.Env.Env = []string{"XDG_STATE_HOME=" + state}
+	d.Stdin = strings.NewReader(fmt.Sprintf(`{"session_id":"thread-1","cwd":"/wt","transcript_path":null,"agent_id":%q}`, agentID))
+	d.VerifyCodexSession = func(cwd, sessionID string) (bool, error) {
+		return cwd == "/wt" && sessionID == "thread-1", nil
+	}
+	d.ReadCodexContext = func(cwd, sessionID string) (int, bool, error) {
+		return tokens, cwd == "/wt" && sessionID == "thread-1", nil
+	}
+	if err := execute(t, []string{"agent", "context-note", "--harness", "codex"}, d); err != nil {
+		t.Fatalf("context-note: %v", err)
+	}
+	return stdout.String()
+}
+
+func TestAgentContextNote_CodexOncePerSessionAtThreshold(t *testing.T) {
+	t.Parallel()
+	state := t.TempDir()
+	if out := codexContextNoteRun(t, state, 89_999, ""); out != "" {
+		t.Errorf("below the threshold printed %q, want none", out)
+	}
+	if out := codexContextNoteRun(t, state, 100_000, "a-1"); out != "" {
+		t.Errorf("subagent call printed %q, want none", out)
+	}
+	assertContextNote(t, codexContextNoteRun(t, state, 90_000, ""))
+	if out := codexContextNoteRun(t, state, 120_000, ""); out != "" {
+		t.Errorf("second call printed %q, want none", out)
+	}
+}
+
 func TestAgentContextNote_FailuresAreSilent(t *testing.T) {
 	t.Parallel()
 	full := contextTranscript(t, 100_000)

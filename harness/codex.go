@@ -29,7 +29,14 @@ const CodexQuestionTool = "request_user_input"
 const (
 	CodexGuardBashCommand     = "gx agent guard-bash --harness codex"
 	CodexGuardQuestionCommand = "gx agent guard-question"
+	CodexContextNoteCommand   = "gx agent context-note --harness codex"
 )
+
+// CodexContextNoteArgs installs the PostToolUse hook that tells an implement
+// agent to fork. It is not part of CodexArgs: only implement launches carry it.
+func CodexContextNoteArgs() []string {
+	return []string{"-c", "hooks.PostToolUse=[" + codexHookGroup("", CodexContextNoteCommand) + "]"}
+}
 
 // Codex has no session-id flag, so a SessionStart hook hands gx the id: it
 // copies the hook payload (JSON with session_id) to the file CodexSessionFileEnv
