@@ -1,5 +1,8 @@
 import { Box, Link, Spinner, Text } from "@chakra-ui/react"
-import { useEffect, useState } from "react"
+import { useEffect, useState, type ReactNode } from "react"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { ClaudeGateNote } from "../claude/ClaudeGateNote"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import {
   CardActionAnswer,
   CardActionContinue,
@@ -97,6 +100,26 @@ export interface CardWrites {
   /** Goes to a hash route. */
   navigate?: (href: string) => void
   unhold?: ItemWriters["unhold"]
+  fetchDefaults?: FetchDefaultHarnesses
+}
+
+/** A button that starts a Design agent. A component, so that only such a button asks for the gate. */
+function ClaudeGated({
+  project,
+  fetchDefaults,
+  children,
+}: {
+  project: string
+  fetchDefaults?: FetchDefaultHarnesses
+  children: (blocked: boolean) => ReactNode
+}) {
+  const gate = useProjectClaudeGate(project, fetchDefaults)
+  return (
+    <>
+      {gate && <ClaudeGateNote gate={gate} />}
+      {children(!!gate)}
+    </>
+  )
 }
 
 /**
@@ -212,13 +235,24 @@ function ActionButtons({
       [CardActionOpenTicket]: () => navigate(ticketHref(target)),
       [CardActionOpenEpic]: () => navigate(epicHref(target)),
     }[a.kind]
-    return (
-      <Button key={i} tone="running" emphasis={emphasis} disabled={pending} onClick={onClick}>
-        {pending && (a.kind === CardActionDesign || a.kind === CardActionContinue) && (
-          <Spinner size="sm" />
-        )}
+    const startsAgent = a.kind === CardActionDesign || a.kind === CardActionContinue
+    const plain = (blocked: boolean) => (
+      <Button
+        key={i}
+        tone="running"
+        emphasis={emphasis}
+        disabled={pending || blocked}
+        onClick={onClick}
+      >
+        {pending && startsAgent && <Spinner size="sm" />}
         {a.label}
       </Button>
+    )
+    if (!startsAgent || followUps) return plain(false)
+    return (
+      <ClaudeGated key={i} project={row.project} fetchDefaults={writes.fetchDefaults}>
+        {plain}
+      </ClaudeGated>
     )
   }
 

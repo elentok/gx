@@ -2,6 +2,13 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
 import {
+  BLOCKED_LOGINS,
+  claudeDefaults,
+  codexDefaults,
+  loginConnection,
+  OPEN_LOGINS,
+} from "../claude/claudeTestKit"
+import {
   ActionStartOver,
   HoldQueuedText,
   ReasonNeedsYes,
@@ -83,6 +90,33 @@ function setup(
   }
   return { writers, hook, act1, labels: () => hook.result.current.actions.map((a) => a.label) }
 }
+
+async function startDesignAction(
+  login: Parameters<typeof loginConnection>[0],
+  fetchDefaults = claudeDefaults,
+) {
+  const { wrapper } = loginConnection(login)
+  const hook = renderHook(() => useActions(design, { surface: modal, workspaces, fetchDefaults }), {
+    wrapper,
+  })
+  await act(async () => {})
+  return hook.result.current.get("start-design-session")!
+}
+
+test.each(BLOCKED_LOGINS)(
+  "%s disables start-design-session with the title as its reason",
+  async (login, title) => {
+    expect(await startDesignAction(login)).toMatchObject({ disabled: true, reason: title })
+  },
+)
+
+test.each(OPEN_LOGINS)("a %s login leaves start-design-session enabled", async (login) => {
+  expect(await startDesignAction(login)).toMatchObject({ disabled: false, reason: undefined })
+})
+
+test("a Codex project keeps start-design-session enabled", async () => {
+  expect(await startDesignAction("logged-out", codexDefaults)).toMatchObject({ disabled: false })
+})
 
 test("a Design offers Move and Hold, never Remove, in registry order with Hold or Take off hold one at a time", () => {
   expect(setup(design).labels()).toEqual([

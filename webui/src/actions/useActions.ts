@@ -7,7 +7,10 @@ import {
 } from "../generated/server"
 import { forgetLast } from "../agents/lastAgent"
 import { postRemoveSession, removeSession, type RemoveSession } from "../agents/sessionWrites"
+import type { FetchDefaultHarnesses } from "../agents/newSession"
+import { useProjectClaudeGate } from "../claude/useClaudeGate"
 import { copyText } from "../clipboard"
+import { projectOf } from "../diff/diffUrl"
 import { isDraftEmpty } from "./draftEmpty"
 import { realChatDrafts, type ChatDraftsClient } from "../design/chatDrafts"
 import {
@@ -136,6 +139,7 @@ export interface ActionContext {
   tooltip?: string
   /** Promote to Design and the other composer writes need what the chat page knows. */
   promote?: { lastMessage?: string; connected: boolean; onStale?: () => void }
+  fetchDefaults?: FetchDefaultHarnesses
 }
 
 export interface ReadyItem {
@@ -172,6 +176,9 @@ const nameOf = (e: Entity) => e.session?.name || e.name || e.key
 export function useActions(entity: Entity | undefined, ctx: ActionContext) {
   const { run, pending } = useWrite()
   const recoverPending = useRecoverPending()
+  // A draft's key is a membership key, not an address: it names no project.
+  const project = entity && !isDraftEntity(entity) ? projectOf(entity.key) : ""
+  const claudeGate = useProjectClaudeGate(project, ctx.fetchDefaults)
   const w: ActionWriters = { ...defaults, ...ctx.writers }
 
   const surfaceOf = () => (typeof ctx.surface === "function" ? ctx.surface() : ctx.surface)
@@ -518,6 +525,7 @@ export function useActions(entity: Entity | undefined, ctx: ActionContext) {
       if (!ctx.promote.connected || !promptable(e.session) || switchRunning(e.session))
         return "The agent cannot take a prompt now."
     }
+    if (decl.id === "start-design-session") return claudeGate?.title
     return undefined
   }
 

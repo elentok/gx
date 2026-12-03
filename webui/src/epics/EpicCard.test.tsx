@@ -1,6 +1,13 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { session } from "../agents/agentsTestKit"
+import {
+  BLOCKED_LOGINS,
+  claudeDefaults,
+  codexDefaults,
+  loginConnection,
+  OPEN_LOGINS,
+} from "../claude/claudeTestKit"
 import { VerdictConcurrencyCap, type EpicListRow, type SessionInfo } from "../generated/server"
 import { ConfirmHost } from "../shell/ConfirmHost"
 import { renderThemed } from "../ui/render"
@@ -482,6 +489,71 @@ test("a refused Design stays on the page and says why", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Continue" }))
   expect(await screen.findByText(/Already running/)).toBeTruthy()
   expect(navigate).not.toHaveBeenCalled()
+})
+
+const DESIGN_BUTTONS = [
+  ["design", "Design"],
+  ["continue", "Continue"],
+] as const
+
+const renderDesignCard = (
+  [kind, label]: readonly [(typeof DESIGN_BUTTONS)[number][0], string],
+  login: Parameters<typeof loginConnection>[0],
+  read = claudeDefaults,
+) => {
+  const conn = loginConnection(login)
+  renderThemed(
+    <conn.wrapper>
+      <EpicCard
+        row={row({ card_kind: "design", actions: [{ kind, label, target: "gx:blog" }] })}
+        writes={{ fetchDefaults: read }}
+      />
+    </conn.wrapper>,
+  )
+  return () => screen.getByRole("button", { name: label }) as HTMLButtonElement
+}
+
+describe.each(DESIGN_BUTTONS)("the %s button and the Claude login", (kind, label) => {
+  test.each(BLOCKED_LOGINS)(
+    "%s disables it, with the reason and fix",
+    async (login, title, fix) => {
+      const button = renderDesignCard([kind, label], login)
+      expect(await screen.findByText(title)).toBeTruthy()
+      expect(button().disabled).toBe(true)
+      expect(screen.getByRole("button", { name: fix })).toBeTruthy()
+    },
+  )
+
+  test.each(OPEN_LOGINS)("a %s login leaves it enabled", async (login) => {
+    const button = renderDesignCard([kind, label], login)
+    await act(async () => {})
+    expect(button().disabled).toBe(false)
+  })
+
+  test("a Codex project leaves it enabled", async () => {
+    const button = renderDesignCard([kind, label], "logged-out", codexDefaults)
+    await waitFor(() => expect(button().disabled).toBe(false))
+    expect(screen.queryByText("Claude is logged out")).toBeNull()
+  })
+})
+
+test("a Follow-ups card is not blocked by the Claude login", async () => {
+  const conn = loginConnection("logged-out")
+  renderThemed(
+    <conn.wrapper>
+      <EpicCard
+        row={row({
+          card_kind: "follow-ups",
+          actions: [{ kind: "continue", label: "Continue", target: "gx" }],
+        })}
+        writes={{ fetchDefaults: claudeDefaults }}
+      />
+    </conn.wrapper>,
+  )
+  await act(async () => {})
+  expect((screen.getByRole("button", { name: "Continue" }) as HTMLButtonElement).disabled).toBe(
+    false,
+  )
 })
 
 test.each([
