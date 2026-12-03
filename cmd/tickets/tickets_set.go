@@ -436,6 +436,9 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 		return fmt.Errorf("%s: exported_at is gx-managed and not settable via `tickets set`", path)
 	}
 
+	// agentOpen is an iteration agent's --status open, which only ever writes
+	// the status of a draft.
+	var agentOpen bool
 	if c.Flags().Changed("status") {
 		status, _ := c.Flags().GetString("status")
 		s := schema.Status(status)
@@ -451,9 +454,15 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 		if err := checkPausedJudgeGuard(path); err != nil {
 			return err
 		}
-		if schema.Status(status) == schema.StatusOpen {
-			if err := checkBodyBeforeOpen(path); err != nil {
-				return err
+		if s == schema.StatusOpen {
+			_, onAgentBranch := isRalphLoopBranch(getwd)
+			agentOpen = onAgentBranch
+			current, err := schema.ParseTicket(path)
+			// Nothing is being opened when an agent repeats the open.
+			if !agentOpen || err != nil || current.Status != schema.StatusOpen {
+				if err := checkBodyBeforeOpen(path); err != nil {
+					return err
+				}
 			}
 			if err := checkEstimateBeforeOpen(c, path); err != nil {
 				return err
@@ -501,12 +510,18 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	}
 
 	var changed []string
+	var statusKept, opened bool
 
 	stamp, err := mapDoneStamp(dirs, c, path)
 	if err != nil {
 		return err
 	}
 	err = schema.UpdateTicket(path, func(t *schema.Ticket) {
+		wasDraft := t.Status == schema.StatusDraft
+		// Decided under the write lock: the server may have claimed the ticket
+		// since the guard read it, and writing open would revert the claim.
+		statusKept = agentOpen && !wasDraft
+		defer func() { opened = wasDraft && t.Status == schema.StatusOpen }()
 		wasCommitless := t.IsCommitless()
 		defer func() {
 			// A fork closes its commitful placeholder as commitless; base is
@@ -517,7 +532,7 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 			}
 		}()
 		for _, f := range ticketSetFields {
-			if !c.Flags().Changed(f.flag) {
+			if !c.Flags().Changed(f.flag) || (statusKept && f.flag == "status") {
 				continue
 			}
 			value, _ := c.Flags().GetString(f.flag)
@@ -541,6 +556,12 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 	}
 	label := ticketref.TicketLabel(path)
 	ticketref.PingLabels(dial, label)
+	if opened {
+		warnLowChildEstimate(c.ErrOrStderr(), path)
+	}
+	if statusKept && changed == nil {
+		changed = []string{}
+	}
 	if jsonOut, _ := c.Flags().GetBool("json"); jsonOut {
 		return cmdbase.WriteStamped(w, struct {
 			Address string   `json:"address"`
@@ -548,7 +569,12 @@ func runTicketsSet(dirs config.Dirs, c *cobra.Command, path string, w io.Writer,
 			Updated []string `json:"updated"`
 		}{label, path, changed}, cmdbase.ViaDirect, cmdbase.CallerActor(getwd))
 	}
-	fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(changed, ", "))
+	if statusKept {
+		fmt.Fprintf(w, "%s: already open, status unchanged\n", label)
+	}
+	if !statusKept || len(changed) > 0 {
+		fmt.Fprintf(w, "%s: updated (%s)\n", label, strings.Join(changed, ", "))
+	}
 	if waivedNote != "" {
 		fmt.Fprintln(w, waivedNote)
 	}
@@ -591,7 +617,8 @@ func checkPausedJudgeGuard(path string) error {
 
 // checkAgentStatusGuard is the merge-decision guard rail: it refuses a
 // --status write from an iteration agent's own worktree unless it's the one
-// promotion mid-flight forking depends on, draft -> open. The guard is keyed
+// promotion mid-flight forking depends on, draft -> open, or a repeat of it on
+// an open ticket, which runTicketsSet never writes. The guard is keyed
 // off the caller's git branch rather than a flag or env var — see
 // .scratch/no-silent-stalls/issues/11-cli-status-guard.md for why branch is
 // the accident-resistant signal here. It is a guard rail, not a boundary: an
@@ -609,7 +636,7 @@ func checkAgentStatusGuard(path string, newStatus schema.Status, getwd func() (s
 
 	if newStatus == schema.StatusOpen {
 		current, err := schema.ParseTicket(path)
-		if err == nil && current.Status == schema.StatusDraft {
+		if err == nil && (current.Status == schema.StatusDraft || current.Status == schema.StatusOpen) {
 			return nil
 		}
 	}

@@ -779,18 +779,145 @@ func TestExecute_TicketsSet_AgentBranch_DraftToOpenAccepted(t *testing.T) {
 	}
 }
 
-func TestExecute_TicketsSet_AgentBranch_AlreadyOpenToOpenRefused(t *testing.T) {
+func TestExecute_TicketsSet_AgentBranch_AlreadyOpenIsNoOp(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	path := filepath.Join(dir, "04b-ticket.md")
-	cmdtest.WriteTicketFile(t, path, "---\nid: \"04b\"\nstatus: open\ntype: implement\n---\nBody.\n")
+	getwd := cmdtest.AgentGetwd(t, "ralph-loop/widget-item-04b")
+	set := func(t *testing.T, status string, flags ...string) (stdout, file, before string, err error) {
+		t.Helper()
+		// The dangling --blocked-by check needs the tracker layout.
+		issues := filepath.Join(t.TempDir(), "epic", "issues")
+		if err := os.MkdirAll(issues, 0755); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(issues, "04b-ticket.md")
+		before = "---\nid: \"04b\"\nstatus: " + status + "\ntype: implement\n---\nBody.\n"
+		cmdtest.WriteTicketFile(t, path, before)
+		var out bytes.Buffer
+		d := testDeps(t, &out, bytes.NewBuffer(nil), getwd)
+		err = execute(t, append([]string{"tickets", "set", path, "--status=open"}, flags...), d)
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatalf("reading ticket back: %v", readErr)
+		}
+		return out.String(), string(raw), before, err
+	}
 
-	var stdout, stderr bytes.Buffer
-	d := testDeps(t, &stdout, &stderr, cmdtest.AgentGetwd(t, "ralph-loop/widget-item-04b"))
+	t.Run("status only", func(t *testing.T) {
+		t.Parallel()
+		stdout, file, _, err := set(t, "open")
+		if err != nil {
+			t.Fatalf("set: %v", err)
+		}
+		if !strings.Contains(stdout, ": already open, status unchanged\n") || strings.Contains(stdout, "updated") {
+			t.Errorf("stdout = %q, want only the already-open line", stdout)
+		}
+		if !strings.Contains(file, "status: open") {
+			t.Errorf("ticket file = %q, want status: open", file)
+		}
+	})
 
-	err := execute(t, []string{"tickets", "set", path, "--status=open"}, d)
-	if err == nil {
-		t.Fatal("expected --status=open on an already-open ticket to be refused (not a draft promotion), got nil")
+	t.Run("with another flag", func(t *testing.T) {
+		t.Parallel()
+		stdout, file, _, err := set(t, "open", "--expected-context-window=30000")
+		if err != nil {
+			t.Fatalf("set: %v", err)
+		}
+		if !strings.Contains(stdout, ": already open, status unchanged\n") ||
+			!strings.Contains(stdout, ": updated (expected_context_window=30000)\n") {
+			t.Errorf("stdout = %q, want the already-open line and an update without status", stdout)
+		}
+		if !strings.Contains(file, "status: open") || !strings.Contains(file, "expected_context_window: 30000") {
+			t.Errorf("ticket file = %q, want status: open and the estimate", file)
+		}
+	})
+
+	t.Run("json", func(t *testing.T) {
+		t.Parallel()
+		stdout, _, _, err := set(t, "open", "--json")
+		if err != nil {
+			t.Fatalf("set: %v", err)
+		}
+		updated, ok := cmdtest.DecodeJSON(t, []byte(stdout))["updated"].([]any)
+		if !ok || len(updated) != 0 {
+			t.Errorf("stdout = %q, want updated: []", stdout)
+		}
+	})
+
+	t.Run("claimed is refused", func(t *testing.T) {
+		t.Parallel()
+		_, file, before, err := set(t, "claimed")
+		if err == nil || !strings.Contains(err.Error(), "ralph-loop/") {
+			t.Errorf("err = %v, want the ralph-loop/* refusal", err)
+		}
+		if file != before {
+			t.Errorf("refused set changed the ticket:\n%s", file)
+		}
+	})
+
+	t.Run("invalid other flag", func(t *testing.T) {
+		t.Parallel()
+		_, file, before, err := set(t, "open", "--blocked-by=99")
+		if err == nil || !strings.Contains(err.Error(), "--blocked-by") {
+			t.Errorf("err = %v, want the dangling --blocked-by refusal", err)
+		}
+		if file != before {
+			t.Errorf("refused set changed the ticket:\n%s", file)
+		}
+	})
+}
+
+func TestExecute_TicketsSet_ChildEstimateWarning(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		child    string
+		flags    []string
+		warnings int
+		refused  bool
+	}{
+		{name: "lower from the flag", child: "status: draft\nparent: \"04\"\n", flags: []string{"--expected-context-window=30000"}, warnings: 1},
+		{name: "lower in the draft", child: "status: draft\nparent: \"04\"\nexpected_context_window: 30000\n", warnings: 1},
+		{name: "parent set in the same call", child: "status: draft\nexpected_context_window: 30000\n", flags: []string{"--parent=04"}, warnings: 1},
+		{name: "equal", child: "status: draft\nparent: \"04\"\nexpected_context_window: 45000\n"},
+		{name: "paused", child: "status: paused\npause_reason: manual\nparent: \"04\"\nexpected_context_window: 30000\n"},
+		{name: "already open", child: "status: open\nparent: \"04\"\nexpected_context_window: 30000\n"},
+		{name: "parent not found", child: "status: draft\nparent: \"09\"\nexpected_context_window: 30000\n"},
+		{name: "refused write", child: "status: draft\nparent: \"04\"\nexpected_context_window: 30000\n", flags: []string{"--blocked-by=99"}, refused: true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			issues := filepath.Join(t.TempDir(), "epic", "issues")
+			if err := os.MkdirAll(issues, 0755); err != nil {
+				t.Fatal(err)
+			}
+			cmdtest.WriteTicketFile(t, filepath.Join(issues, "04-parent.md"),
+				"---\nid: \"04\"\nstatus: done\ntype: implement\nexpected_context_window: 45000\n---\n\n# Parent\n")
+			path := filepath.Join(issues, "04b-ticket.md")
+			cmdtest.WriteTicketFile(t, path, "---\nid: \"04b\"\ntype: implement\n"+c.child+"---\nBody.\n")
+			var stdout, stderr bytes.Buffer
+			d := testDeps(t, &stdout, &stderr, cmdtest.NonAgentGetwd(t))
+
+			err := execute(t, append([]string{"tickets", "set", path, "--status=open"}, c.flags...), d)
+			if (err != nil) != c.refused {
+				t.Fatalf("set err = %v, want refused = %v", err, c.refused)
+			}
+
+			if got := strings.Count(stderr.String(), "warning:"); got != c.warnings {
+				t.Fatalf("stderr = %q, want %d warnings", stderr.String(), c.warnings)
+			}
+			if strings.Contains(stdout.String(), "warning:") {
+				t.Errorf("stdout = %q, want no warning", stdout.String())
+			}
+			if c.warnings == 0 {
+				return
+			}
+			for _, want := range []string{"04b", "30000", "45000", "--expected-context-window <tokens>"} {
+				if !strings.Contains(stderr.String(), want) {
+					t.Errorf("stderr = %q, want %q", stderr.String(), want)
+				}
+			}
+		})
 	}
 }
 

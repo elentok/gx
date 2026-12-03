@@ -11,7 +11,10 @@ The restriction that follows binds exactly one caller — the **iteration agent*
 working directory sitting on a `ralph-loop/*` branch (`iterBranch`, `ralphloop/labels.go`). From such
 a branch `gx tickets set --status` is refused for every value, with one exception: promoting a
 `draft` ticket to `open`, which mid-flight forking requires and which asserts nothing about landing
-or ownership. Separately, and for every caller in both modes, `needs-answer` and `needs-repair` are
+or ownership. `--status open` on an already-`open` ticket also succeeds from such a branch, because
+`gx tickets add --body` leaves a ticket open and a refusal lost the call's other flags. It never
+writes the status: the locked ticket write assigns it only to a ticket still `draft`, so a claim made
+meanwhile is not reverted. Separately, and for every caller in both modes, `needs-answer` and `needs-repair` are
 rejected outright — they mean "a machine parked this for a person", and their only writers are the
 agent's `--iteration-status needs-answer`, gx's adoption write, and the orchestrator gate. The CLI's
 settable set is therefore `draft`, `open`, `claimed`, `done`.
