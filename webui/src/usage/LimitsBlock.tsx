@@ -127,6 +127,8 @@ function TitleRow({
     <Flex align="center" gap="2" wrap="nowrap" pr="3">
       <Text
         flex="1"
+        // On a narrow panel the read time wraps, not the title.
+        whiteSpace="nowrap"
         pl="3"
         pt="1.5"
         pb="0.5"

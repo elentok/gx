@@ -1,7 +1,7 @@
 // Failed, hanging and partial limit readings through the real server and reading
 // fakes; the text and tone for given props live in webui/src/usage/*.test.tsx.
-import type { Locator } from "@playwright/test"
-import { expect, test } from "./fixture"
+import type { Locator, Page } from "@playwright/test"
+import { expect, nav, test } from "./fixture"
 import {
   expectNumbers,
   expectReading,
@@ -24,6 +24,41 @@ async function expectFailed(panel: Locator) {
   }
 }
 
+// Reopens the panel at 280px and back, so the long "failed" read time sits beside the title.
+async function expectFitsNarrowViewport(page: Page, panel: Locator) {
+  const wide = page.viewportSize()!
+  const { claude } = titleRows(panel)
+  await expect(claude.title).toBeVisible()
+  // Rounded: a box height can come back a fraction of a pixel off.
+  const oneLine = Math.round((await claude.title.boundingBox())!.height)
+
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await page.setViewportSize({ width: 280, height: wide.height })
+  // The resize slides the sidebar shut. openLimitsPanel could click the tray on its way out,
+  // so wait until it is gone.
+  await expect(page.getByRole("button", nav("Usage limits"))).toBeHidden()
+  await openLimitsPanel(page)
+  await expect(claude.readTime).toHaveText("failed · 2m ago")
+  await expect
+    .poll(async () => {
+      const box = (await panel.boundingBox())!
+      const title = (await claude.title.boundingBox())!
+      const refresh = (await claude.refresh.boundingBox())!
+      return {
+        panelInViewport: box.x >= 0 && box.x + box.width <= 280,
+        titleHeight: Math.round(title.height),
+        refreshInPanel: refresh.x >= box.x && refresh.x + refresh.width <= box.x + box.width,
+      }
+    })
+    .toEqual({ panelInViewport: true, titleHeight: oneLine, refreshInPanel: true })
+
+  await page.keyboard.press("Escape")
+  await expect(panel).toBeHidden()
+  await page.setViewportSize(wide)
+  await openLimitsPanel(page)
+}
+
 test("242. Refresh failures", async ({ page, start }) => {
   // Three fixture starts and one reading that runs into its timeout.
   test.setTimeout(90_000)
@@ -41,6 +76,7 @@ test("242. Refresh failures", async ({ page, start }) => {
   await expect(codex.readTime).toHaveAttribute("data-tone", "done")
   await expectNumbers(panel, ["34%", "81%", "8%", "25%"])
   await expect(panel).not.toContainText(/sign.?in|log(ged)?.?(in|out)|TUI/i)
+  await expectFitsNarrowViewport(page, panel)
 
   await setReading(files, held)
   await claude.refresh.click()

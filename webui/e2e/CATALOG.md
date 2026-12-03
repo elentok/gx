@@ -1081,6 +1081,8 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 - **242. Refresh failures**
   - scenario `limits-timed`, three starts. Shape `fail-claude`: a Claude press leaves its row at a red
     `failed · 2m ago` with the old numbers and an enabled icon, while Codex reads `just now` in green;
+  - reopened at 280px, the panel is inside the viewport, "Claude limits" stays one line high beside that read time and
+    the refresh icon is inside the panel;
   - a held then released press turns both rows green with new numbers;
   - with both fakes logged out, and then hanging past the fixture's timeout, both rows turn red `failed · …`, the
     icons are enabled and the numbers stay;
