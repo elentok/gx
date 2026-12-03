@@ -792,6 +792,10 @@ func TestCodeAreasSavedBySpecStep(t *testing.T) {
 
 func TestGxDesignClaimRules(t *testing.T) {
 	design := collapseSpace(readFile(t, "gx-design/SKILL.md"))
+	requirePhrases(t, "gx-design Claim cards", sectionAfter(t, design, "## Claim cards", "## Scope answers"),
+		"at the end of the first question card's body", "recommendation line", "`gx-question` block",
+		"`**Not verified** (information, no answer needed)`", `"Accept these defaults?"`,
+		"nowhere else", "no `---` line", `"Decided unless you object" heading`, "With no not verified claim")
 	requirePhrases(t, "gx-design step 3",
 		sectionAfter(t, design, "3. **Open tickets, or a non-empty", "4. **No `docs/specs/<epic>.md`**"),
 		"claim list: each claim, its proof (a file, a command or a probe) and the commit")

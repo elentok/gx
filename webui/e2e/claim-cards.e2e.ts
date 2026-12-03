@@ -20,15 +20,12 @@ test.describe("241. Claim cards", () => {
       await expect(questions.getByText(line)).toBeVisible()
     }
 
-    // The not verified claim is information in the round's message, above the cards.
-    const view = page.getByRole("group", nav("View"))
-    await view.getByRole("button", nav("Chat")).click()
-    await expect(page.getByText("Not verified (information, no answer needed)")).toBeVisible()
+    // The not verified claim is information in the first card, so no switch to Chat.
+    await expect(questions.getByText("Not verified (information, no answer needed)")).toBeVisible()
     await expect(
-      page.getByText("C3: A restarted server keeps an open round. Proof: demo:claim-epic/01"),
+      questions.getByText("C3: A restarted server keeps an open round. Proof: demo:claim-epic/01"),
     ).toBeVisible()
 
-    await view.getByRole("button", { name: /^Questions/ }).click()
     await questions.getByRole("button", { name: "Yes", exact: true }).click()
     await page.getByRole("button", nav("Send answers")).click()
     // The agent got the answer: the chat shows it as the person's message.

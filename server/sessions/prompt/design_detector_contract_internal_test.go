@@ -169,14 +169,13 @@ func TestAgentfakeClaimCardsRound_ParsesToOneYesNoCardPerWrongClaim(t *testing.T
 	if c.Kind != "yes-no" || c.Note != "" {
 		t.Errorf("claim card = %+v, want a clean yes-no card", c)
 	}
-	for _, want := range []string{agentfake.WrongClaim, agentfake.WrongClaimProof, agentfake.WrongClaimFound, agentfake.WrongClaimFix} {
+	for _, want := range []string{
+		agentfake.WrongClaim, agentfake.WrongClaimProof, agentfake.WrongClaimFound, agentfake.WrongClaimFix,
+		"**Not verified** (information, no answer needed)", agentfake.UnverifiedClaim, agentfake.UnverifiedClaimProof,
+	} {
 		if !strings.Contains(c.Body, want) {
 			t.Errorf("claim card body %q lacks %q", c.Body, want)
 		}
-	}
-	above, _, _ := strings.Cut(text, "❓")
-	if !strings.Contains(above, agentfake.UnverifiedClaim) || strings.Contains(c.Body, agentfake.UnverifiedClaim) {
-		t.Errorf("claim round = %q, want the not verified claim listed above the card only", text)
 	}
 }
 

@@ -680,7 +680,7 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 
 - **241. Claim cards** (scenario `claim-cards`):
   - the findings round shows one card for the wrong claim, with the claim, the proof, what was found and the fix;
-  - the not verified claim is listed in the round's message and has no card;
+  - the not verified claim is listed in the first question card, with no card of its own and no switch to Chat;
   - Yes and "Send answers" send the answer, which the chat shows as the person's message.
 
 ### `design-page.e2e.ts`

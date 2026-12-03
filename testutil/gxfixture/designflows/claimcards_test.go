@@ -38,11 +38,8 @@ func TestClaimCardsScenario_RoundHoldsOneQuestionPerWrongClaim(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(string(card), agentfake.WrongClaim) || strings.Contains(string(card), agentfake.UnverifiedClaim) {
-				t.Errorf("question = %s, want the wrong claim and not the unverified one", card)
-			}
-			if !slices.ContainsFunc(chat.Messages, func(m wire.SessionChatMessage) bool { return strings.Contains(m.Text, agentfake.UnverifiedClaim) }) {
-				t.Errorf("messages = %+v, want the not verified claim listed", chat.Messages)
+			if !strings.Contains(string(card), agentfake.WrongClaim) || !strings.Contains(string(card), agentfake.UnverifiedClaim) {
+				t.Errorf("question = %s, want the wrong claim and the not verified one", card)
 			}
 
 			claims := r.Gx(t, "tickets", "section", "demo:claim-epic", "Claim list")

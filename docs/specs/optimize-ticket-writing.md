@@ -169,7 +169,7 @@ Claim rules
 - The spec writer collects the claim lists of the closed map tickets and its own claims about current code or behaviour, and saves them in a claim-list section on the map next to the review findings. Each claim has its proof and a verified or not verified status. A claim that needs a real run is not sent to the checker. It becomes a probe map ticket before the review.
 - The checker is a separate subagent on the worker tier (Claude and Codex). It sees each claim and its proof and opens each source itself. It marks the claim verified, wrong or not verified, with proof.
 - The spec writer fixes wrong claims in the spec before the review. A fix that changes a design decision is asked of the person before the review.
-- Each wrong claim gets its own question card in the design review round with the claim, the proof, the applied fix and a request to accept it. Not verified claims are listed in that round. With no review findings, the round holds only the claim cards.
+- Each wrong claim gets its own question card in the design review round with the claim, the proof, the applied fix and a request to accept it. Not verified claims are listed in the round's first question card. With no review findings, the round holds only the claim cards.
 - After review fixes, the checker's second pass looks only at new or changed claims. Wrong claims found then go in the next round, before create-tickets.
 - The design reviewer reads the claim list and flags a design that rests on a missing or weak claim. It does not recheck verified claims. The second review and the re-review stay on the strongest model.
 - The review rubric in `gx-design` gains the claim-list checks. The claim check runs inside the spec step of `gx-design`, before the review. It adds no `design_step` value, no Progress sidebar row and no migration. Stats find its cost through the checker subagent's name, so the checker's name is fixed in the skill text.
@@ -324,7 +324,7 @@ New fixture scenarios used below, named by the implementer's choice but kept the
   - After the spec step, `gx tickets section <project:epic> "<claim-list heading>"` prints each claim with its proof and a status, and the claims of the closed map tickets are in it.
   - [real] Seed one claim whose source is wrong. After the checker runs, the list marks it wrong with proof, and the spec holds the fixed text. `git -C <worktree> diff` shows the fix.
   - [real] Seed a claim whose fix changes a design decision. A question card is asked before the review, and no review subagent has started.
-  - In the review round, each wrong claim has one card with the claim, the proof, the fix and an accept choice. A not verified claim appears in the round's list. With no review findings, the round has only claim cards.
+  - In the review round, each wrong claim has one card with the claim, the proof, the fix and an accept choice. A not verified claim appears in the list in the round's first question card. With no review findings, the round has only claim cards.
   - [real] Seed a claim that needs a real run. A probe map ticket exists before the review and the claim is not sent to the checker (`gx tickets show <project:epic>`).
   - [real] After a review fix adds one claim and changes one, the second pass's output file (`<map>/claim-check/pass-2.md` in the ticket store) lists only those two. A wrong one shows in the next round, before create-tickets starts.
   - `gx tickets section <project:epic> "Review findings"` and the claim-list section both exist on the map.

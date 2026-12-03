@@ -16,13 +16,13 @@ const (
 	UnverifiedClaimProof = "demo:claim-epic/01"
 )
 
-// claimRound follows gx-design's "Claim cards": the not verified claims as
-// information above one yes/no card per wrong claim.
-const claimRound = "**Not verified** (information, no answer needed)\n\n" +
-	"- C3: " + UnverifiedClaim + " Proof: " + UnverifiedClaimProof + "\n\n" +
-	"❓ **Q14** - **Accept the fix for C2?**: A claim was wrong, and the spec is already changed.\n\n" +
+// claimRound follows gx-design's "Claim cards": one yes/no card per wrong claim,
+// with the not verified claims as information inside the first card.
+const claimRound = "❓ **Q14** - **Accept the fix for C2?**: A claim was wrong, and the spec is already changed.\n\n" +
 	"- Claim: " + WrongClaim + "\n" +
 	"- Proof it had: " + WrongClaimProof + "\n" +
 	"- The checker found: " + WrongClaimFound + "\n" +
 	"- Applied fix: " + WrongClaimFix + "\n\n" +
+	"**Not verified** (information, no answer needed)\n\n" +
+	"- C3: " + UnverifiedClaim + " Proof: " + UnverifiedClaimProof + "\n\n" +
 	"```gx-question\ntype: yes-no\nrecommended: yes\nyes: Checks off C2 with the fix as written.\nno: Say what the spec should say instead.\n```"

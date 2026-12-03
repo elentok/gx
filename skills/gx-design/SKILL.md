@@ -419,9 +419,21 @@ Steps 4a and 6c each run one pass, in this order:
 
 Each unchecked box of `## Claim list` is its own question card, never a default: the claim, the proof
 it had, what the checker found, the applied fix, and a request to accept the fix
-(`type: yes-no`, `recommended: yes`). In the same round, list the claims marked not verified as
-information, above the cards. On "Yes", check the box. On another answer, change the spec and the
-`Fix:` line to match it, then check the box.
+(`type: yes-no`, `recommended: yes`). On "Yes", check the box. On another answer, change the spec and
+the `Fix:` line to match it, then check the box.
+
+In the same round, list the claims marked not verified at the end of the first question card's body:
+after that card's own text, and before its recommendation line and its `gx-question` block. Give the
+list the label `**Not verified** (information, no answer needed)`. The Person reads the cards, not
+the text above them.
+
+- The first card is the first question card of the round, whatever it asks: a claim card, a review
+  finding card or the "Accept these defaults?" card.
+- The list appears there and nowhere else, neither above the cards nor in another card.
+- It needs no answer and does not change what that card asks.
+- Put no `---` line and no "Decided unless you object" heading in the list. Either one cuts the card
+  there.
+- With no not verified claim, add nothing.
 
 ## Scope answers
 
