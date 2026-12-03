@@ -76,6 +76,34 @@ func TestLastAssistantText_CodexTurnKeepsARoundFromAnEarlierMessage(t *testing.T
 	}
 }
 
+// Claude can write the final message and the end line between the two reads.
+func TestReadEndedTurn_FinalMessageWrittenBetweenTheReads(t *testing.T) {
+	t.Parallel()
+	text, ended := "draft", false
+	finish := func() { text, ended = "final", true }
+
+	got, gotEnded, ok := readEndedTurn(
+		func() bool { defer finish(); return ended },
+		func() (string, bool) { defer finish(); return text, true },
+	)
+
+	if !ok || (got == "draft" && gotEnded) {
+		t.Errorf("text = %q, ended %v, ok %v; a draft must never count as ended", got, gotEnded, ok)
+	}
+}
+
+func TestReadEndedTurn_TurnEndedBeforeBothReads(t *testing.T) {
+	t.Parallel()
+	got, ended, ok := readEndedTurn(
+		func() bool { return true },
+		func() (string, bool) { return "final", true },
+	)
+
+	if got != "final" || !ended || !ok {
+		t.Errorf("text = %q, ended %v, ok %v; want the final text marked ended", got, ended, ok)
+	}
+}
+
 func continueMeta(edit func(*sessions.Meta)) sessions.Meta {
 	m := sessions.Meta{
 		Harness:    string(harness.Claude),

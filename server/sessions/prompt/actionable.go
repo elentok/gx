@@ -129,9 +129,16 @@ func (p *Prompt) lastAssistantText(id string, meta sessions.Meta) (string, bool)
 	return text, ok && err == nil
 }
 
+// readEndedTurn reads the turn's end state, then its text. Claude reports idle
+// before it writes the turn's last lines, so the other order could pair a draft
+// with an end line written between the two reads.
+func readEndedTurn(readEnded func() bool, readText func() (string, bool)) (text string, ended, ok bool) {
+	ended = readEnded()
+	text, ok = readText()
+	return text, ended, ok
+}
+
 // turnEnded says whether the session's transcript holds its turn's end line.
-// Claude reports idle before it writes the turn's last lines, so text read
-// earlier may be a draft: a bad block in it is filed only from an ended turn.
 // A transcript that cannot be read counts as not ended.
 func (p *Prompt) turnEnded(id string, meta sessions.Meta) bool {
 	path, kind, ok := p.sessionChat.Transcript(id, meta.ChatMeta())
@@ -155,14 +162,16 @@ func (p *Prompt) DetectDesignActionable(dir, id string, design chat.DesignRef) {
 		meta = sessions.Meta{}
 	}
 	meta.ConversationID = design.Conversation
-	text, ok := p.lastAssistantText(id, meta)
+	text, ended, ok := readEndedTurn(
+		func() bool { return design.Flow.Flow == tickets.FlowDesign && p.turnEnded(id, meta) },
+		func() (string, bool) { return p.lastAssistantText(id, meta) },
+	)
 	if !ok {
 		return
 	}
-	if design.Flow.Flow == tickets.FlowDesign {
-		if p.turnEnded(id, meta) {
-			p.badRounds.FileBadRoundBlocks(id, design, text)
-		}
+	// A bad block in a draft is not filed: only an ended turn's text is final.
+	if ended {
+		p.badRounds.FileBadRoundBlocks(id, design, text)
 	}
 	a, matched := designActionable(text, design.Flow, meta.Harness, p.StepFinal(design.Flow))
 	outcome := actionableNone
