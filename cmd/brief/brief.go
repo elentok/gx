@@ -16,6 +16,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/elentok/gx/brief"
+	"github.com/elentok/gx/brief/cleancache"
 	"github.com/elentok/gx/brief/conflicts"
 	"github.com/elentok/gx/brief/machine"
 	"github.com/elentok/gx/cmd/cmdbase"
@@ -139,7 +140,8 @@ the merge-base and prints the verdict; see gx brief sort-failure --help.
 
 go-test and vitest take --repeat N [--parallel M]: N runs of the tool, one
 process and one log per run, under the proc-cap protection. It prints
-"N runs: P passed, F failed" and the log path of the first failing run last.
+"N runs: P passed, F failed". When a run failed, the report of the first
+failing run follows, as a single run prints it, with its log path last.
 Exit 0 when all pass, 1 on any failure, 2 if a run could not execute.
 --parallel (default 1, at most 4) is read only together with --repeat; alone
 it is go test's own -parallel flag.
@@ -338,7 +340,7 @@ func runBrief(c *cobra.Command, d Deps, args []string) error {
 		if err != nil {
 			return err
 		}
-		if code := brief.GoCleanCache(dir, stateDir, d.Env.Env, d.CacheGate, c.OutOrStdout()); code != brief.ExitPass {
+		if code := cleancache.Run(dir, stateDir, d.Env.Env, d.CacheGate, c.OutOrStdout()); code != brief.ExitPass {
 			return &cmdbase.ExitError{Code: code}
 		}
 		return nil

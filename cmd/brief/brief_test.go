@@ -386,13 +386,16 @@ func TestBrief_RepeatRuns(t *testing.T) {
 	if !strings.HasPrefix(out, "3 runs: 3 passed, 0 failed") {
 		t.Errorf("out:\n%s", out)
 	}
-	testutil.WriteFile(t, dir, "b_test.go", "package tiny\n\nimport \"testing\"\n\nfunc TestBad(t *testing.T) { t.Fail() }\n")
+	testutil.WriteFile(t, dir, "b_test.go", "package tiny\n\nimport \"testing\"\n\nfunc TestBad(t *testing.T) { t.Fatal(\"boom\") }\n")
 	out, code = runBriefCmd(t, dir, "go-test", "--repeat=2")
 	if code != 1 {
 		t.Fatalf("exit = %d, out:\n%s", code, out)
 	}
 	if !strings.HasPrefix(out, "2 runs: 0 passed, 2 failed") || !strings.HasSuffix(lastLine(out), ".log") {
 		t.Errorf("out:\n%s", out)
+	}
+	if !strings.Contains(out, "TestBad") || !strings.Contains(out, "boom") {
+		t.Errorf("want the failing test and its message, got:\n%s", out)
 	}
 }
 

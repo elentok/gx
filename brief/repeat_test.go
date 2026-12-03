@@ -48,6 +48,12 @@ func TestRepeat_SummaryLogAndExit(t *testing.T) {
 				return
 			}
 			last := lines[len(lines)-1]
+			if !strings.Contains(out.String(), "run-2") || strings.Contains(out.String(), "run-3") {
+				t.Errorf("want only the report of run 2, got:\n%s", out.String())
+			}
+			if n := strings.Count(out.String(), last); n != 1 {
+				t.Errorf("log path printed %d times:\n%s", n, out.String())
+			}
 			data, err := os.ReadFile(last)
 			if err != nil {
 				t.Fatalf("last line %q is not a log path: %v", last, err)
