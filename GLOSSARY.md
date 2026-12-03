@@ -697,7 +697,7 @@ _Avoid_: Verify worker, triage agent.
 
 **Judge pace** — the rule that spreads Judges out so a burst of follow-ups leaves usage for ticket
 work: at most a set number of Judge starts in the last hour, and no new Judge while a usage window is
-above its **stop mark** (one for the 5-hour window, a higher one for the weekly window). A Judge a
+at or above its **stop mark** (one for the 5-hour window, a higher one for the weekly window). A Judge a
 person's action starts (Retry, an answer, Reopen) skips it. _Avoid_: judge throttle, rate limit
 (that is the provider's own limit).
 
