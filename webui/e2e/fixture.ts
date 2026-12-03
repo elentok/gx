@@ -414,8 +414,11 @@ async function startFixture(
     process.env.GX_E2E_GXFIXTURE!,
     [
       "--gx",
-      // The scenarios that read the real process table need the cgo build (see global-setup.ts).
-      /-(storm|burst)$/.test(scenario) ? process.env.GX_E2E_GX_CGO! : process.env.GX_E2E_GX!,
+      // The scenarios that read the real process table, or a process start time (the Claude sign-in
+      // record), need the cgo build (see global-setup.ts).
+      /-(storm|burst)$|^claude-login$/.test(scenario)
+        ? process.env.GX_E2E_GX_CGO!
+        : process.env.GX_E2E_GX!,
       "--fakeclaude",
       process.env.GX_E2E_FAKECLAUDE!,
       ...(fakecodex ? ["--fakecodex", process.env.GX_E2E_FAKECODEX!] : ["--hide-codex"]),

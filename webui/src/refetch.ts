@@ -5,8 +5,7 @@ export const REFETCH_DEBOUNCE_MS = 500
 
 type RefetchPolicy = { onEvent: () => void; onReconnect: () => void; cancel: () => void }
 
-// A trailing debounce: each event restarts the timer, and a reconnect refetches at once, leaving a
-// pending timer alone.
+// A trailing debounce: each event restarts the timer, and a reconnect refetches at once.
 function debouncePolicy(refetch: () => void, debounceMs: number): RefetchPolicy {
   let timer: ReturnType<typeof setTimeout> | undefined
   const cancel = () => clearTimeout(timer)
@@ -15,7 +14,11 @@ function debouncePolicy(refetch: () => void, debounceMs: number): RefetchPolicy 
       cancel()
       timer = setTimeout(refetch, debounceMs)
     },
-    onReconnect: refetch,
+    // A return to the tab also sends an event; this refetch covers its pending one.
+    onReconnect: () => {
+      cancel()
+      refetch()
+    },
     cancel,
   }
 }
@@ -61,12 +64,16 @@ export function useRefetchOnEvents(
         ? debouncePolicy(refetch, debounceMs)
         : throttlePolicy(refetch, debounceMs, minIntervalMs, lastRun)
     const off = conn.onEvent(policy.onEvent)
-    // A reconnect takes a new snapshot without notifying event listeners, so watch `connected` itself.
-    let wasConnected = conn.getState().connected
+    // A reconnect takes a new snapshot without notifying event listeners, so watch the state itself.
+    // A quick one (a server restart) never turns `connected` false, so a replaced stream counts too.
+    let last = conn.getState()
     const offState = conn.subscribe(() => {
-      const { connected } = conn.getState()
-      if (connected && !wasConnected) policy.onReconnect()
-      wasConnected = connected
+      const next = conn.getState()
+      const replaced = last.streams > 0 && next.streams > last.streams
+      // With no stream before it, only `connected` tells that an offline page is back.
+      const firstUp = !next.streams && next.connected && !last.connected
+      last = next
+      if (replaced || firstUp) policy.onReconnect()
     })
     return () => {
       off()

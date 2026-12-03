@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { onSignedOut } from "./apiFetch"
 import {
   BACKOFF_MAX_MS,
+  BACKOFF_MIN_MS,
   ConnectionContext,
   createConnection,
   useSnapshotField,
@@ -14,6 +15,7 @@ import {
   TICK_MS,
   WATCHDOG_MS,
 } from "./connection"
+import { REFETCH_DEBOUNCE_MS, useRefetchOnEvents } from "./refetch"
 import type { Snapshot } from "./snapshot"
 
 const emptySnapshot = (seq: number): Snapshot => ({
@@ -318,6 +320,24 @@ test("a quick reconnect never flips connected", async () => {
   await vi.advanceTimersByTimeAsync(OFFLINE_DELAY_MS)
   expect(seen).not.toContain(false)
   expect(conn.getState().connected).toBe(true)
+  conn.stop()
+})
+
+test("useRefetchOnEvents refetches once for a stream replaced before connected turns false", async () => {
+  const { conn, streams } = setup()
+  const refetch = vi.fn()
+  conn.start()
+  const { unmount } = renderHook(() => useRefetchOnEvents(conn, refetch))
+  await vi.advanceTimersByTimeAsync(0)
+  expect(refetch).not.toHaveBeenCalled()
+  streams[0].end()
+  await vi.advanceTimersByTimeAsync(BACKOFF_MIN_MS)
+  expect(refetch).toHaveBeenCalledTimes(1)
+  // A return to the tab also sends an event; the new stream's refetch covers it.
+  setVisibility("visible")
+  await vi.advanceTimersByTimeAsync(REFETCH_DEBOUNCE_MS)
+  expect(refetch).toHaveBeenCalledTimes(2)
+  unmount()
   conn.stop()
 })
 
