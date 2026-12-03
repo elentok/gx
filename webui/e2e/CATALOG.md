@@ -551,8 +551,8 @@ assertions; the shared helpers are in `fixture.ts`, `agentsKit.ts` and `restart-
 - **235. Judge question and failure: failures and person actions**
   - own fixture, scenario `judge`, shape `run`, judge limit 8; `fixture.judgeHook` names follow-ups by predicted number;
   - "Close" on the follow-up's ticket page while judging, asking and failed removes its rows and leaves no result
-    (239 covers waiting); as Duplicate it stays disabled until a kept ticket is picked, and `gx tickets show` says
-    cancelled with reason duplicate and the kept address as the note;
+    (239 covers waiting); as Duplicate it stays disabled until a kept ticket is picked, the picker row centers its
+    title and label, and `gx tickets show` says cancelled with reason duplicate and the kept address as the note;
   - a person's claim ends the judge and no row shows; the release starts a second judge and no "Retry";
   - "Cancel run" on a judge's page leaves its follow-up failed with "Retry"; a hooked `fail` shows the reason and
     "Retry" after two launches (one automatic retry), and "Retry" saves a result once the hook is gone;

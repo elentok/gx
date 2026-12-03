@@ -201,6 +201,10 @@ test("235. Judge question and failure: failures and person actions", async ({ pa
   await dialog.getByRole("radio", { name: "Duplicate" }).click()
   await expect(dialog.getByRole("button", { name: "Close follow-up" })).toBeDisabled()
   await dialog.getByRole("searchbox", { name: "Search tickets" }).fill("kilo")
+  await expect(dialog.getByTestId("kept-picker").getByRole("button").first()).toHaveCSS(
+    "align-items",
+    "center",
+  )
   await dialog.getByTestId("kept-picker").getByRole("button").first().click()
   await dialog.getByRole("button", { name: "Close follow-up" }).click()
   await expect(dialog).toHaveCount(0)

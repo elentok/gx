@@ -90,6 +90,7 @@ export function PickerRow({
       type="button"
       display="flex"
       justifyContent="space-between"
+      alignItems="center"
       w="full"
       textAlign="left"
       px="2"
