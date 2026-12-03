@@ -60,7 +60,9 @@ Before the first edit:
 1. Read the ticket with `gx tickets show <addr>` — never open its file by path. **Only** the ticket. Go to the spec/map for a named section, never in full - one
    naive read of a spec is most of a window. The output ends with a **Blockers** block: what each
    blocker left. Read it and do not re-derive what it states. Where it contradicts the body, the
-   blocker's recorded state wins; record that under `## Spec deviations`.
+   blocker's recorded state wins; record that under `## Spec deviations`. When the block holds a
+   hint instead of sections, run its `Spec deviations` command, and its `Iteration summaries`
+   command only when you need it.
 2. Write the seams down ([gx-tdd](../gx-tdd/SKILL.md)) and, from them, **list the files you will
    touch**. Skipping this turns a plan into a sequence of rediscoveries.
 3. Read exactly those files, once each.

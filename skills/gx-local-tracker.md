@@ -373,15 +373,15 @@ One answer has to be enough.
   falls back to a cold start from the latest question and its handoff.
 - `gx tickets show <addr>` ends with a generated **Pause rounds** block: earlier rounds on one line
   each, the latest in full with its question, handoff and answer.
-- For a single ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block.
-  Per blocker, in `blocked_by` order: address, title and status, then `## <blocker addr>: <section>`
-  for Spec deviations and Iteration summaries, minus empty gx entries and empty sections. An
-  unresolved ref gets one line saying so. It is never written to the ticket; `--section` and `--json`
-  leave it out.
-- `gx tickets log <addr> [--type ...]` prints the raw log events. `show` never prints raw events.
-- A claim after a plain resume (no answer) cold-starts from the handoff. The launch note says the
-  question got no answer: take its `recommended` option as the default, or run `gx tickets ask`
-  again when it has none. gx logs no decision event for this.
+- For one ticket with `blocked_by`, plain `show` then ends with a generated **Blockers** block: per
+  blocker, in order, address, title and status (or that the ref is unresolved), then its Spec
+  deviations and Iteration summaries, minus empty ones. For `verify`, `code-review` or over 5
+  blockers it is short: no sections, but `--section` commands that read them. It is never written to
+  the ticket; `--section` and `--json` leave it out.
+- `gx tickets log <addr> [--type ...]` prints the raw log events; `show` never does.
+- A claim after a resume with no answer cold-starts from the handoff. The launch note says so: take
+  the question's `recommended` option, or `gx tickets ask` again if it has none. gx logs no decision
+  event for this.
 
 ## Iteration summaries
 

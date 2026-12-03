@@ -177,6 +177,63 @@ func TestExecute_TicketsShow_EndsWithWhatBlockersLeft(t *testing.T) {
 	}
 }
 
+func TestExecute_TicketsShow_ShortBlockersBlockHintsAtSections(t *testing.T) {
+	repo, project := cmdtest.SetupShowProject(t)
+	issues := filepath.Join(project, "epic", "issues")
+	write := func(id, kind, extra, body string) {
+		testutil.WriteFile(t, issues, id+"-t.md", "---\nid: \""+id+"\"\nstatus: done\ntype: "+kind+"\n"+extra+
+			"---\n\n# "+id+" — T"+id+"\n\n"+body)
+	}
+	write("07", "implement", "", "## Spec deviations\n\n- used focus()\n\n## Iteration summaries\n\n- Did: seven\n")
+	write("21a", "implement", "", "## Spec deviations\n\n- lettered\n\n## Iteration summaries\n\n- Did: lettered work\n")
+	write("30", "implement", "blocked_by: [\"07\", \"21a\", \"99\", \"07\", \"07\", \"07\"]\n", "body\n")
+	write("31", "verify", "blocked_by: [\"07\"]\n", "body\n")
+	write("32", "code-review", "blocked_by: [\"07\"]\n", "body\n")
+	write("33", "verify", "blocked_by: [\"99\"]\n", "body\n")
+
+	show := func(args ...string) string {
+		t.Helper()
+		out, err := runIn(t, repo, append([]string{"tickets", "show"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		return out
+	}
+	for id, ids := range map[string]string{"30": "07,21a,07,07,07", "31": "07", "32": "07"} {
+		out := show("mine:epic/" + id)
+		_, block, found := strings.Cut(out, "\nBlockers\nmine:epic/07  T07  done\n")
+		if !found || strings.Contains(out, "used focus") || strings.Contains(out, "- Did:") {
+			t.Fatalf("%s did not print the short block:\n%s", id, out)
+		}
+		if id == "30" {
+			if !strings.HasPrefix(block, "mine:epic/21a  T21a  done\n99: cannot resolve: ") {
+				t.Errorf("%s blocker lines:\n%s", id, block)
+			}
+			ids = "07,21a"
+		}
+		for _, heading := range []string{"Spec deviations", "Iteration summaries"} {
+			hint := "gx tickets show mine:epic --section \"" + heading + "\" --tickets " + ids + "\n"
+			if strings.Count(block, hint) != 1 {
+				t.Errorf("%s lacks one %q:\n%s", id, hint, block)
+			}
+		}
+	}
+	for heading, wants := range map[string][]string{
+		"Spec deviations":     {"- used focus()", "- lettered"},
+		"Iteration summaries": {"- Did: seven", "- Did: lettered work"},
+	} {
+		out := show("mine:epic", "--section", heading, "--tickets", "07,21a")
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("hinted %q command lacks %q:\n%s", heading, want, out)
+			}
+		}
+	}
+	if out := show("mine:epic/33"); !strings.Contains(out, "99: cannot resolve: ") || strings.Contains(out, "--section") {
+		t.Errorf("no blocker resolved, want its line and no hint:\n%s", out)
+	}
+}
+
 func TestExecute_TicketsShow_PrintsAgentWhenSet(t *testing.T) {
 	repo, project := cmdtest.SetupShowProject(t)
 	testutil.WriteFile(t, filepath.Join(project, "epic", "issues"), "07-pinned.md",
