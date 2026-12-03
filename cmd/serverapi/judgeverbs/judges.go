@@ -27,35 +27,31 @@ func NewCmd(d cmdbase.Env) *cobra.Command {
 }
 
 func newClose(d cmdbase.Env) *cobra.Command {
-	var jsonOut bool
-	var reason, kept, note string
-	c := &cobra.Command{
-		Use:   "close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
-		Short: "Close an open follow-up, whatever its Judge is doing",
-		Args:  cobra.ExactArgs(1),
-		RunE: func(c *cobra.Command, args []string) error {
-			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
-				return cl.Judges.CloseFollowUp(ctx, args[0], reason, kept, note)
-			})
-		},
-	}
-	c.Flags().StringVar(&reason, "reason", "", "not-worth-it, fixed, obsolete or duplicate")
-	c.Flags().StringVar(&kept, "kept", "", "for a duplicate, the address of the ticket kept (see `kept`)")
-	c.Flags().StringVar(&note, "note", "", "an optional note")
-	c.Flags().BoolVar(&jsonOut, "json", false, "emit the structured result (or refusal) as JSON")
-	return c
+	return newCloseVerb(d,
+		"close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
+		"Close an open follow-up, whatever its Judge is doing",
+		(*apiclient.Judges).CloseFollowUp)
 }
 
 func newReadyClose(d cmdbase.Env) *cobra.Command {
+	return newCloseVerb(d,
+		"ready-close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
+		"Close a promoted follow-up and take it out of the open Ready epic",
+		(*apiclient.Judges).ReadyCloseFollowUp)
+}
+
+func newCloseVerb(d cmdbase.Env, use, short string,
+	call func(j *apiclient.Judges, ctx context.Context, address, reason, kept, note string) (wire.QueueResult, error),
+) *cobra.Command {
 	var jsonOut bool
 	var reason, kept, note string
 	c := &cobra.Command{
-		Use:   "ready-close <follow-up> --reason not-worth-it|fixed|obsolete|duplicate",
-		Short: "Close a promoted follow-up and take it out of the open Ready epic",
+		Use:   use,
+		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(c *cobra.Command, args []string) error {
 			return cmdbase.ServerQueueWrite(d.Dial(), c, jsonOut, func(ctx context.Context, cl *apiclient.Client) (wire.QueueResult, error) {
-				return cl.Judges.ReadyCloseFollowUp(ctx, args[0], reason, kept, note)
+				return call(cl.Judges, ctx, args[0], reason, kept, note)
 			})
 		},
 	}
