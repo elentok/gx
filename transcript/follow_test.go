@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -116,6 +117,51 @@ func TestFollower_StartsOverAfterShrinkAndReplace(t *testing.T) {
 		t.Fatal(err)
 	}
 	follow(t, f, path, 3, "six\n", "ten\n")
+}
+
+func TestFollower_DropsAnEntryNotReadWithinTheIdleLimit(t *testing.T) {
+	path, other := writeTranscript(t, "one"), writeTranscript(t, "other")
+	f := newRecordingFollower(nil)
+	now := time.Unix(1000, 0)
+	f.Clock = func() time.Time { return now }
+	follow(t, f, path, 1, "one\n")
+
+	// Each read restarts the limit.
+	for range 2 {
+		now = now.Add(IdleLimit)
+		follow(t, f, path, 1, "one\n")
+	}
+
+	follow(t, f, other, 2, "other\n")
+	now = now.Add(IdleLimit + time.Second)
+	follow(t, f, path, 3, "one\n")
+	if got := f.entries.Len(); got != 1 {
+		t.Fatalf("entries = %d, want only the one just read", got)
+	}
+}
+
+func TestMessageLines_KeepsOneLinePerMessageAtItsLatestPosition(t *testing.T) {
+	var m MessageLines
+	add := func(id string, input int) {
+		m.Add(fmt.Appendf(nil, `{"type":"assistant","timestamp":"2026-01-01T00:00:00Z","message":{"id":%q,"usage":{"input_tokens":%d}}}`, id, input))
+	}
+	add("a", 1)
+	add("b", 2)
+	add("a", 3)
+	add("c", 4)
+	add("a", 5)
+	add("b", 6)
+
+	var got []int
+	for line := range m.All() {
+		got = append(got, line.Usage.InputTokens)
+	}
+	if want := []int{4, 5, 6}; !slices.Equal(got, want) {
+		t.Fatalf("All() = %v, want %v", got, want)
+	}
+	if len(m.lines) != 3 {
+		t.Fatalf("kept %d lines, want one per message", len(m.lines))
+	}
 }
 
 func TestFollower_ReportsAMissingFile(t *testing.T) {

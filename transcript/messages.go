@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"iter"
+	"slices"
 	"time"
 )
 
@@ -38,6 +39,7 @@ func (m *MessageLines) Add(raw []byte) {
 		line.messageID = entry.Message.ID
 	}
 	if line.messageID != "" {
+		m.drop(line.messageID)
 		if m.last == nil {
 			m.last = map[string]int{}
 		}
@@ -46,16 +48,22 @@ func (m *MessageLines) Add(raw []byte) {
 	m.lines = append(m.lines, line)
 }
 
-// All yields the kept lines in the order they were added.
-func (m *MessageLines) All() iter.Seq[Line] {
-	return func(yield func(Line) bool) {
-		for i, l := range m.lines {
-			if l.messageID != "" && m.last[l.messageID] != i {
-				continue
-			}
-			if !yield(l) {
-				return
-			}
+// drop removes the kept line of a message id. A response's lines are written
+// close together, so few lines after it move.
+func (m *MessageLines) drop(messageID string) {
+	i, ok := m.last[messageID]
+	if !ok {
+		return
+	}
+	m.lines = slices.Delete(m.lines, i, i+1)
+	for ; i < len(m.lines); i++ {
+		if id := m.lines[i].messageID; id != "" {
+			m.last[id] = i
 		}
 	}
+}
+
+// All yields the kept lines in the order they were added.
+func (m *MessageLines) All() iter.Seq[Line] {
+	return slices.Values(m.lines)
 }

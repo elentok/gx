@@ -5,7 +5,6 @@ package livereads
 
 import (
 	"net/http"
-	"sync"
 	"time"
 
 	"github.com/elentok/gx/codexsession"
@@ -35,20 +34,29 @@ type Reads struct {
 	// claudeUsage and codexUsage hold cumulative usage for the composer popover.
 	claudeUsage *transcript.Follower[metrics.TranscriptFileUsage]
 	codexUsage  *transcript.Follower[codexsession.ContextUsage]
-	// keptUsage maps a transcript path to its *keptUsage.
-	keptUsage sync.Map
-	// clock times the usage refresh limit; nil means time.Now.
+	// keptUsage maps a transcript path to its last figures.
+	keptUsage transcript.Idle[*keptUsage]
+	// clock times the usage refresh and idle limits; nil means time.Now.
 	clock func() time.Time
+}
+
+func (l *Reads) now() time.Time {
+	if l.clock != nil {
+		return l.clock()
+	}
+	return time.Now()
 }
 
 // New builds a Reads.
 func New(d Deps) *Reads {
-	return &Reads{
+	l := &Reads{
 		cfg: d.Config, src: d.Source, chat: d.Chat,
 		commandLists: commandlist.NewCache(d.Config.CommandListAge, nil),
 		claudeUsage:  metrics.NewUsageFollower(),
 		codexUsage:   codexsession.NewUsageFollower(),
 	}
+	l.claudeUsage.Clock, l.codexUsage.Clock = l.now, l.now
+	return l
 }
 
 // Routes lists the endpoints. The getter is called per request, so a route can

@@ -5,7 +5,6 @@ package chat
 import (
 	"log/slog"
 	"path/filepath"
-	"sync"
 	"time"
 
 	"github.com/elentok/gx/agentrunner"
@@ -107,8 +106,7 @@ type Chat struct {
 	chats Cache
 	// followers follow the transcripts of chats, by images folder: a follower
 	// saves the images it meets into its own folder.
-	followersMu sync.Mutex
-	followers   map[string]chatFollowers
+	followers transcript.Idle[chatFollowers]
 	// transcripts caches where each conversation's transcript is.
 	transcripts filecache.TranscriptPaths
 	// authFailures caches whether each transcript ends in an auth error.
@@ -182,17 +180,9 @@ func newFollowers(imagesDir string, onLine func()) chatFollowers {
 }
 
 func (c *Chat) followersFor(imagesDir string) chatFollowers {
-	c.followersMu.Lock()
-	defer c.followersMu.Unlock()
-	if c.followers == nil {
-		c.followers = map[string]chatFollowers{}
-	}
-	f, ok := c.followers[imagesDir]
-	if !ok {
-		f = newFollowers(imagesDir, c.reads.chatLine)
-		c.followers[imagesDir] = f
-	}
-	return f
+	return c.followers.Get(imagesDir, c.clock, func() chatFollowers {
+		return newFollowers(imagesDir, c.reads.chatLine)
+	})
 }
 
 func refuse(reason, msg string) wire.SessionResult {

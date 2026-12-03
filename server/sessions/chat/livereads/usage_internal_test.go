@@ -244,6 +244,34 @@ func TestConversationUsageRefreshLimitDoesNotKeepAFailedRead(t *testing.T) {
 	}
 }
 
+func TestConversationUsageDropsIdleFiguresAndRebuildsTheSame(t *testing.T) {
+	t.Parallel()
+	config, m, path, sub := claudeUsageFixture(t)
+	r := claudeReads(config)
+	now := time.Unix(1000, 0)
+	r.clock = func() time.Time { return now }
+	writeLines(t, path, assistantLine("m1", 10))
+	writeLines(t, sub, assistantLine("s1", 7))
+	first := r.ConversationUsage(m)
+	if first == nil || first.TotalTokens != 19 {
+		t.Fatalf("first read = %+v", first)
+	}
+
+	other := m
+	other.ConversationID = "019f7c18-0000-7382-a353-e80c020defdb"
+	writeLines(t, filepath.Join(filepath.Dir(path), other.ConversationID+".jsonl"), assistantLine("o1", 20))
+	now = now.Add(transcript.IdleLimit + time.Second)
+	if r.ConversationUsage(other) == nil {
+		t.Fatal("no usage of the other conversation")
+	}
+	if got := r.keptUsage.Len(); got != 1 {
+		t.Fatalf("kept figures of %d transcripts, want only the one just read", got)
+	}
+	if got := r.ConversationUsage(m); !reflect.DeepEqual(got, first) {
+		t.Fatalf("rebuilt = %+v, first = %+v", got, first)
+	}
+}
+
 func TestConversationUsageRefreshesSubagentsWithoutParentWrites(t *testing.T) {
 	config := t.TempDir()
 	m := chat.Meta{ID: "s1", Harness: "claude", Dir: testCwd, ConversationID: testConv}

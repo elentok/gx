@@ -22,15 +22,10 @@ type keptUsage struct {
 // only while a turn runs: a quiet session sends no more events, so a stale
 // answer after the turn would stay on the page for good.
 func (l *Reads) limitUsage(path string, status wire.SessionStatus, compute func() *wire.SessionUsage) *wire.SessionUsage {
-	entry, _ := l.keptUsage.LoadOrStore(path, &keptUsage{})
-	kept := entry.(*keptUsage)
+	kept := l.keptUsage.Get(path, l.now, func() *keptUsage { return &keptUsage{} })
 	kept.mu.Lock()
 	defer kept.mu.Unlock()
-	now := time.Now
-	if l.clock != nil {
-		now = l.clock
-	}
-	at := now()
+	at := l.now()
 	running := status.State == wire.SessionWorking && !status.Background
 	if running && kept.usage != nil && at.Sub(kept.at) < usageRefresh {
 		return cloneUsage(kept.usage)
