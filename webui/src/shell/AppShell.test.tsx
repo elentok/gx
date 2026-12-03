@@ -156,6 +156,28 @@ test("the locked keychain row sits after Offline and before Migrating tickets", 
   expect(shown).toEqual(rows)
 })
 
+test("the login warning row sits after Offline and before Migrating tickets", () => {
+  setup("desktop", 0, {
+    connected: false,
+    snapshot: {
+      needs_you_total: 0,
+      build: "v1.2.3",
+      migrating: true,
+      claude_login: {
+        state: "logged-in",
+        expires_at: "2026-12-29T09:00:00Z",
+        warning: { phase: "today", days_left: 0, shown_date: "2026-12-26" },
+      },
+    } as ConnectionState["snapshot"],
+  })
+  const rows = ["Offline, reconnecting…", "Claude login may end today", "Migrating tickets"]
+  const shown = screen
+    .getAllByRole("status")
+    .map((row) => rows.find((title) => row.textContent?.includes(title)))
+    .filter(Boolean)
+  expect(shown).toEqual(rows)
+})
+
 test("the logged-out row sits after Offline and before Migrating tickets, and opens the dialog", async () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(() => Promise.resolve(Response.json({})))
   setup("desktop", 0, {

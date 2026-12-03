@@ -6,16 +6,21 @@ import { ClaudeLoginStateKeychainLocked, ClaudeLoginStateLoggedOut } from "../ge
 import { Button } from "../ui/button/Button"
 import { Strip } from "../ui/strip/Strip"
 import type { SignInApi } from "./api"
+import { ExpiryStrip } from "./ExpiryStrip"
 import { openClaudeSignIn } from "./signInOpen"
 import { useClaudeCheck } from "./useClaudeCheck"
 
 /** The one app-wide row for every Claude login notice. */
 export function ClaudeStrip({ check }: { check?: SignInApi["check"] }) {
   const { snapshot } = useConnectionState(useConnectionContext())
-  const state = snapshot?.claude_login?.state
+  const login = snapshot?.claude_login
   // Its own component, so leaving the locked state unmounts it and drops the check's message.
-  if (state === ClaudeLoginStateKeychainLocked) return <LockedStrip check={check} />
-  if (state !== ClaudeLoginStateLoggedOut) return null
+  if (login?.state === ClaudeLoginStateKeychainLocked) return <LockedStrip check={check} />
+  if (login?.state !== ClaudeLoginStateLoggedOut) {
+    // The server sends a warning only while the login is not blocked.
+    if (!login?.warning || !login.expires_at) return null
+    return <ExpiryStrip warning={login.warning} end={login.expires_at} />
+  }
   return (
     <Strip
       tone="paused"

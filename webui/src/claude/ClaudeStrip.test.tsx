@@ -1,7 +1,12 @@
 import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
-import type { ClaudeCheckResult, ClaudeLoginState } from "../generated/claudelogin"
+import type {
+  ClaudeCheckResult,
+  ClaudeLogin,
+  ClaudeLoginState,
+  ClaudeWarningPhase,
+} from "../generated/claudelogin"
 import { renderThemed } from "../ui/render"
 import * as toaster from "../ui/toaster"
 import { WriteError } from "../useWrite"
@@ -14,23 +19,26 @@ afterEach(() => {
   closeClaudeSignIn()
   cleanup()
   vi.restoreAllMocks()
+  vi.useRealTimers()
 })
 
 const answer = () => Promise.resolve({ sign_in: { id: "a", state: "starting" as const } })
 
-function setup(login?: ClaudeLoginState) {
-  const stateFor = (next?: ClaudeLoginState) =>
+type Expiry = Pick<ClaudeLogin, "expires_at" | "warning">
+
+function setup(login?: ClaudeLoginState, expiry?: Expiry) {
+  const stateFor = (next?: ClaudeLoginState, ends?: Expiry) =>
     ({
-      snapshot: next ? { claude_login: { state: next } } : {},
+      snapshot: next ? { claude_login: { state: next, ...ends } } : {},
       connected: true,
     }) as unknown as ConnectionState
-  let state = stateFor(login)
+  let state = stateFor(login, expiry)
   const listeners = new Set<() => void>()
-  const publish = (next: ClaudeLoginState) => {
-    state = stateFor(next)
+  const publish = (next: ClaudeLoginState, ends?: Expiry) => {
+    state = stateFor(next, ends)
     for (const fn of listeners) fn()
   }
-  const setLogin = (next: ClaudeLoginState) => act(async () => publish(next))
+  const setLogin = (next: ClaudeLoginState, ends?: Expiry) => act(async () => publish(next, ends))
   const refresh = vi.fn()
   const conn = {
     getState: () => state,
@@ -160,6 +168,129 @@ describe("a locked keychain", () => {
     expect(screen.queryByText("Still locked.")).toBeNull()
     await setLogin("keychain-locked")
     expect(screen.queryByText("Still locked.")).toBeNull()
+  })
+})
+
+describe("a login that ends soon", () => {
+  const END = "2026-12-29T09:00:00Z"
+  const HOUR = 60 * 60 * 1000
+
+  const expiry = (phase: ClaudeWarningPhase = "before", days = 7, end = END): Expiry => ({
+    expires_at: end,
+    warning: {
+      phase,
+      days_left: days,
+      shown_date: "2026-12-26",
+      shown_date_text: "Dec 26",
+      shown_date_starts_at: "2026-12-26T00:00:00Z",
+    },
+  })
+
+  const close = () => screen.queryByRole("button", { name: "Close" })
+  const row = () => screen.queryByRole("status")
+  const pass = (ms: number) => act(async () => void vi.advanceTimersByTime(ms))
+  const hideNow = () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date("2026-12-19T12:00:00Z"))
+    const page = setup("logged-in", expiry())
+    fireEvent.click(close()!)
+    return page
+  }
+
+  for (const [phase, days, title, detail, closes] of [
+    [
+      "before",
+      7,
+      "Claude login may end in 7 days",
+      "Log in again before Dec 26 so agents keep running.",
+      true,
+    ],
+    [
+      "before",
+      1,
+      "Claude login may end in 1 day",
+      "Log in again before Dec 26 so agents keep running.",
+      true,
+    ],
+    ["today", 0, "Claude login may end today", "Log in again now so agents keep running.", false],
+    ["passed", 0, "Claude login may have ended", "Log in again so agents keep running.", false],
+  ] as const) {
+    test(`${phase}, ${days} days: the amber row says "${title}"`, () => {
+      setup("logged-in", expiry(phase, days))
+      expect(row()?.getAttribute("data-tone")).toBe("waiting")
+      expect(row()?.getAttribute("data-mock-part")).toBe("strip-expires")
+      expect(screen.getByText(title)).toBeTruthy()
+      expect(screen.getByText(detail)).toBeTruthy()
+      const button = screen.getByRole("button", { name: "Log in again" })
+      expect(button.getAttribute("data-tone")).toBe("waiting")
+      expect(button.parentElement?.getAttribute("data-mock-part")).toBe("actions-expires")
+      expect(close()?.getAttribute("data-mock-part")).toBe(closes ? "close-expires" : undefined)
+    })
+  }
+
+  test("an unclear state warns too", () => {
+    setup("unclear", expiry())
+    expect(row()?.getAttribute("data-mock-part")).toBe("strip-expires")
+  })
+
+  test("Log in again opens the sign-in dialog", async () => {
+    setup("logged-in", expiry())
+    fireEvent.click(screen.getByRole("button", { name: "Log in again" }))
+    expect(await screen.findByRole("dialog", { name: "Log in to Claude" })).toBeTruthy()
+  })
+
+  test("Close hides the row for one day, then it returns on the open page", async () => {
+    hideNow()
+    expect(row()).toBeNull()
+    await pass(24 * HOUR - 1)
+    expect(row()).toBeNull()
+    await pass(1)
+    expect(row()?.getAttribute("data-mock-part")).toBe("strip-expires")
+  })
+
+  test("a remount stays hidden until the stored day ends", async () => {
+    hideNow()
+    cleanup()
+    await pass(23 * HOUR)
+    setup("logged-in", expiry())
+    expect(row()).toBeNull()
+    await pass(HOUR)
+    expect(row()).toBeTruthy()
+  })
+
+  for (const phase of ["today", "passed"] as const) {
+    test(`a stored hide is ignored in the ${phase} phase`, () => {
+      hideNow()
+      cleanup()
+      setup("logged-in", expiry(phase, 0))
+      expect(row()?.getAttribute("data-mock-part")).toBe("strip-expires")
+    })
+  }
+
+  test("a new end date cancels the hide", async () => {
+    const { setLogin } = hideNow()
+    await setLogin("logged-in", expiry("before", 7, "2027-01-29T09:00:00Z"))
+    expect(row()?.getAttribute("data-mock-part")).toBe("strip-expires")
+  })
+
+  for (const blocking of ["logged-out", "keychain-locked"] as const) {
+    test(`${blocking} shows its own row instead of the warning`, () => {
+      setup(blocking, expiry())
+      const parts = screen.getAllByRole("status").map((r) => r.getAttribute("data-mock-part"))
+      expect(parts).toEqual([blocking === "logged-out" ? "strip-logged-out" : "strip-keychain"])
+    })
+  }
+
+  test("the row still hides when the browser refuses storage", () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("denied")
+    })
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("denied")
+    })
+    setup("logged-in", expiry())
+    fireEvent.click(close()!)
+    expect(row()).toBeNull()
   })
 })
 
