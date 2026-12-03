@@ -376,7 +376,7 @@ func TestResolveCherryPickConflict_StopFailure_FailsTheResolution(t *testing.T) 
 		return nil
 	})
 
-	if _, err := resolveCherryPickConflict(d, p, nil); !errors.Is(err, stopErr) {
+	if _, err := resolveCherryPickConflict(d, p, nil, nil); !errors.Is(err, stopErr) {
 		t.Fatalf("resolveCherryPickConflict() error = %v, want it to wrap %v", err, stopErr)
 	}
 }
@@ -399,7 +399,7 @@ func TestResolveCherryPickConflict_InstallsDepsInFeatureWorktreeBeforeLaunch(t *
 		return nil
 	})
 
-	_, _ = resolveCherryPickConflict(d, p, nil)
+	_, _ = resolveCherryPickConflict(d, p, nil, nil)
 
 	if !slices.Equal(installedIn, []string{p.FeatureWorktree}) {
 		t.Errorf("installed in %v, want [%s]", installedIn, p.FeatureWorktree)
@@ -424,7 +424,7 @@ func TestResolveCherryPickConflict_CodexLaunchGetsTheCodexRoots(t *testing.T) {
 		return errors.New("stop at launch")
 	})
 
-	_, _ = resolveCherryPickConflict(d, p, nil)
+	_, _ = resolveCherryPickConflict(d, p, nil, nil)
 
 	want := `"` + filepath.Join(p.ScratchDir, "granted") + `"`
 	if got := strings.Join(args, " "); !strings.Contains(got, want) {
@@ -445,7 +445,7 @@ func TestResolveCherryPickConflict_SetupFailure_PausesAndKeepsTheWorktree(t *tes
 		return nil
 	})
 
-	_, err := resolveCherryPickConflict(d, p, nil)
+	_, err := resolveCherryPickConflict(d, p, nil, nil)
 	if !errors.Is(err, errConflictResolutionUnresolved) {
 		t.Fatalf("err = %v, want errConflictResolutionUnresolved", err)
 	}
@@ -470,7 +470,7 @@ func TestResolveCherryPickConflict_InstallFailure_PausesWithoutLaunching(t *test
 		return nil
 	})
 
-	_, err := resolveCherryPickConflict(d, p, nil)
+	_, err := resolveCherryPickConflict(d, p, nil, nil)
 	if !errors.Is(err, errConflictResolutionUnresolved) {
 		t.Fatalf("err = %v, want errConflictResolutionUnresolved", err)
 	}

@@ -114,7 +114,7 @@ func TestConflictResolutionHandoff(t *testing.T) {
 							agentWorks()
 							return nil
 						})
-						_, err = resolveCherryPickConflict(d, p, nil)
+						_, err = resolveCherryPickConflict(d, p, nil, nil)
 						var loadErr error
 						if childPath, loadErr = loadChild(p); loadErr != nil {
 							t.Fatal(loadErr)

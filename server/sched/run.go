@@ -378,13 +378,12 @@ func (l *Launcher) finishWithRecovery(rc *runContext, addr tickets.Address) erro
 // not send it a "continue", and gives the error that asked for the relaunch.
 // Any other hold stays and gives a zero hold.
 func takeHeldRelaunch(rc *runContext) (claudeauth.LoginHold, error) {
-	h := rc.one.ResumeHold
-	if h == nil || h.Hold == nil {
+	h := rc.one.ResumeHold.Peek()
+	if h == nil {
 		return claudeauth.LoginHold{}, nil
 	}
-	saved := *h.Hold
 	var err error
-	switch saved.ToStart {
+	switch h.ToStart {
 	case claudeauth.ToStartDeadHolder:
 		err = agentrunner.ErrHolderDead
 	case claudeauth.ToStartHungPane:
@@ -392,8 +391,7 @@ func takeHeldRelaunch(rc *runContext) (claudeauth.LoginHold, error) {
 	default:
 		return claudeauth.LoginHold{}, nil
 	}
-	h.Hold = nil
-	return saved, err
+	return *rc.one.ResumeHold.Take(), err
 }
 
 // heldFor is the hold to wait in before a relaunch for toStart: saved when a

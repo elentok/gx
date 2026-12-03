@@ -375,12 +375,10 @@ func WaitIterationFinished(d deps.Deps, o OneIteration, w IterationWorktree, s a
 		lguard.Tick(d, p, sessionID)
 		return ccap.Tick(d, p, sessionID)
 	}
-	if h := o.ResumeHold; h != nil && h.Hold != nil {
-		saved := *h.Hold
-		h.Hold = nil
+	if saved := o.ResumeHold.Take(); saved != nil {
 		// A gone agent gave no Status above.
 		lastSessionID = cmp.Or(lastSessionID, s.SessionID)
-		if _, err := supervise.ResumeLoginHold(d, &p, &lastSessionID, saved, h.Gone); err != nil {
+		if _, err := supervise.ResumeLoginHold(d, &p, &lastSessionID, *saved, o.ResumeHold.Gone); err != nil {
 			return err
 		}
 	}

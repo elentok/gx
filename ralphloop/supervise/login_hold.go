@@ -233,10 +233,32 @@ func WaitClaudeLogin(d deps.Deps, p LaunchParams, hold claudeauth.LoginHold) err
 
 // SavedHold is the Login hold a gx restart left on a reattached run.
 type SavedHold struct {
-	// Hold is nil once the wait has taken it, so it is entered only once.
-	Hold *claudeauth.LoginHold
+	hold *claudeauth.LoginHold
 	// Gone is set when the agent did not outlive the restart.
 	Gone bool
+}
+
+// NewSavedHold is the saved hold of a run whose agent is gone or not.
+func NewSavedHold(hold *claudeauth.LoginHold, gone bool) *SavedHold {
+	return &SavedHold{hold: hold, Gone: gone}
+}
+
+// Peek is the hold nothing has taken yet, else nil. s may be nil.
+func (s *SavedHold) Peek() *claudeauth.LoginHold {
+	if s == nil {
+		return nil
+	}
+	return s.hold
+}
+
+// Take is Peek for the wait that goes on with the hold: a hold is entered only
+// once, so later calls get nil.
+func (s *SavedHold) Take() *claudeauth.LoginHold {
+	h := s.Peek()
+	if h != nil {
+		s.hold = nil
+	}
+	return h
 }
 
 // ResumeLoginHold goes on with a hold saved before a gx restart. Its error line

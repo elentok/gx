@@ -245,7 +245,7 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 	r.registry.Put(t)
 	r.host.Publish(wire.EventReclaimed, t.Address)
 	if held {
-		one.ResumeHold = &supervise.SavedHold{Hold: t.LoginHold, Gone: verdict != nativerunner.VerdictLive}
+		one.ResumeHold = supervise.NewSavedHold(t.LoginHold, verdict != nativerunner.VerdictLive)
 		r.host.Continue(runner, t, root, mode, one, wt, reported)
 		return nil
 	}

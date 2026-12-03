@@ -57,7 +57,7 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 	}
 	// A saved wait to start the resolver has no agent to reattach, and its pick
 	// is not debris: it goes on as the restart found it.
-	if claimed && inProgress && p.resumeHold != nil && p.resumeHold.Hold != nil && p.resumeHold.Hold.ToStart == claudeauth.ToStartConflict {
+	if h := p.resumeHold.Peek(); claimed && inProgress && h != nil && h.ToStart == claudeauth.ToStartConflict {
 		return resolveConflictedPick(d, p, lp, sessionID, pane, &child)
 	}
 	if claimed {
@@ -69,12 +69,12 @@ func cherryPickWithConflictResolution(d deps.Deps, p iterationParams, base, bran
 		resolutionSessionID := ""
 		// A resolver in a Login hold is waited for even when it did not outlive
 		// the restart: the hold resumes it on the pick it left.
-		held := p.resumeHold != nil && p.resumeHold.Hold != nil && inProgress
+		held := p.resumeHold.Peek() != nil && inProgress
 		if found || held {
 			if !found {
 				live = agentrunner.Session{Label: label}
 			}
-			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live, !found, child.Path)
+			resolutionSessionID, err = reattachLiveConflictResolver(d, p, live, !found, child.Path, p.resumeHold.Take())
 			if err != nil {
 				return merge.MergeResult{}, "", err
 			}
@@ -151,7 +151,11 @@ func resolveConflictedPick(d deps.Deps, p iterationParams, lp merge.MergeParams,
 	// resolveCherryPickConflict itself corroborates against the sequencer
 	// before returning success (see its doc comment), so a nil error here
 	// already means the cherry-pick sequence is genuinely clear.
-	resolutionSessionID, err = resolveCherryPickConflict(d, p, waiting)
+	var saved *claudeauth.LoginHold
+	if waiting != nil {
+		saved = p.resumeHold.Take()
+	}
+	resolutionSessionID, err = resolveCherryPickConflict(d, p, waiting, saved)
 	if err != nil {
 		return merge.MergeResult{}, "", err
 	}
@@ -438,30 +442,26 @@ func stopStaleConflictAgents(d deps.Deps, p iterationParams, currentID string) e
 // survived a restart, instead of aborting the cherry-pick sequencer state it
 // still owns, then ends its session. A resolver in a saved Login hold goes on
 // with it first, gone (not found) or not. Accepting its work is the caller's job.
-func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session, gone bool, childPath string) (sessionID string, resultErr error) {
+func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunner.Session, gone bool, childPath string, saved *claudeauth.LoginHold) (sessionID string, resultErr error) {
 	label := live.Label
 
 	launchParams := p.launchAndPromptParams(label, live.ID, "", p.FeatureWorktree)
 	launchParams.ReportPath = childPath
+	launchParams.Session = live
 	launchParams.FinishTimeoutMs = conflictResolutionTimeoutMs
 	launchParams.Resume = resumeConflictResolver(d, p, &live)
+	defer stopConflictResolver(d, &live, &resultErr)
 
-	if h := p.resumeHold; h != nil && h.Hold != nil {
-		saved := *h.Hold
-		h.Hold = nil
+	if saved != nil {
 		before, err := d.Runner.Status(live)
 		gone = gone || errors.Is(err, agentrunner.ErrSessionDied)
-		launchParams.Session = live
 		sessionID = before.SessionID
-		held, err := supervise.ResumeLoginHold(d, &launchParams, &sessionID, saved, gone)
+		held, err := supervise.ResumeLoginHold(d, &launchParams, &sessionID, *saved, gone)
 		if err != nil {
 			return "", fmt.Errorf("holding reattached conflict-resolution agent %s: %w", label, err)
 		}
 		// It reported before it died: there is nothing left to wait for.
 		if !held && gone {
-			if err := d.Runner.Stop(live); err != nil {
-				return "", fmt.Errorf("closing dead conflict-resolution session: %w", err)
-			}
 			return "", nil
 		}
 	}
@@ -476,6 +476,12 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 		}
 		sessionID = agent.SessionID
 		wait = !supervise.AlreadyFinished(string(agent.State))
+		// A turn that ended while gx was down may have ended on a login error.
+		if !wait {
+			if wait, err = supervise.HoldClaudeLogin(d, &launchParams, &sessionID, nil); err != nil {
+				return "", fmt.Errorf("holding reattached conflict-resolution agent %s: %w", label, err)
+			}
+		}
 	}
 
 	if wait {
@@ -492,11 +498,25 @@ func reattachLiveConflictResolver(d deps.Deps, p iterationParams, live agentrunn
 		return "", fmt.Errorf("cherry-pick onto %s still in progress after reattached conflict-resolution agent %s finished", p.FeatureBranch, label)
 	}
 
-	if err := d.Runner.Stop(live); err != nil {
-		return "", fmt.Errorf("closing reattached conflict-resolution session: %w", err)
-	}
-
 	return sessionID, nil
+}
+
+// stopConflictResolver is deferred by whoever waits on a resolver: it ends the
+// agent however the wait went. session is a pointer because a resume changes it.
+// A server stop leaves the agent: the next server finds it still waiting on its
+// turn.
+func stopConflictResolver(d deps.Deps, session *agentrunner.Session, resultErr *error) {
+	if errors.Is(*resultErr, supervise.ErrServerStopping) {
+		return
+	}
+	stopErr := d.Runner.Stop(*session)
+	switch {
+	case stopErr == nil:
+	case *resultErr != nil:
+		*resultErr = fmt.Errorf("%w (also failed stopping conflict-resolution agent: %v)", *resultErr, stopErr)
+	default:
+		*resultErr = fmt.Errorf("stopping conflict-resolution agent: %w", stopErr)
+	}
 }
 
 func conflictPrompt(p iterationParams) string {
@@ -579,14 +599,14 @@ func resumeConflictResolver(d deps.Deps, p iterationParams, session *agentrunner
 // errConflictResolutionUnresolved so the failure isn't also blamed on the
 // parent iteration ticket. The agent starts only once the Claude login works.
 // A non-nil waiting is the child already forked by a wait a gx restart cut off:
-// it is reused, and the saved Login hold goes on.
-func resolveCherryPickConflict(d deps.Deps, p iterationParams, waiting *tickets.Ticket) (sessionID string, resultErr error) {
+// it is reused, and saved, its Login hold, goes on.
+func resolveCherryPickConflict(d deps.Deps, p iterationParams, waiting *tickets.Ticket, saved *claudeauth.LoginHold) (sessionID string, resultErr error) {
 	var childPath, childID string
 	var err error
 	hold := claudeauth.LoginHold{ToStart: claudeauth.ToStartConflict}
 	if waiting != nil {
 		childPath, childID = waiting.Path, waiting.Identifier
-		hold, p.resumeHold.Hold = *p.resumeHold.Hold, nil
+		hold = *saved
 	} else if childPath, childID, err = forkConflictResolutionTicket(p); err != nil {
 		return "", fmt.Errorf("forking conflict-resolution ticket: %w", err)
 	}
@@ -616,19 +636,7 @@ func resolveCherryPickConflict(d deps.Deps, p iterationParams, waiting *tickets.
 	if errors.As(err, &launchFail) {
 		return "", fmt.Errorf("starting conflict-resolution agent %s: %w", label, err)
 	}
-	defer func() {
-		// The next server finds the agent still waiting on its turn.
-		if errors.Is(resultErr, supervise.ErrServerStopping) {
-			return
-		}
-		if stopErr := d.Runner.Stop(l.Session); stopErr != nil {
-			if resultErr != nil {
-				resultErr = fmt.Errorf("%w (also failed stopping conflict-resolution agent: %v)", resultErr, stopErr)
-			} else {
-				resultErr = fmt.Errorf("stopping conflict-resolution agent: %w", stopErr)
-			}
-		}
-	}()
+	defer stopConflictResolver(d, &l.Session, &resultErr)
 
 	launchParams := p.launchAndPromptParams(label, l.ID, prompt, p.FeatureWorktree)
 	launchParams.ReportPath = childPath
