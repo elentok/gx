@@ -4,7 +4,7 @@ import { StatCard } from "./StatCard"
 
 const days = ["Mon", "Tue", "Wed", "Thu"]
 const one = (values: (number | null)[]) => [
-  { key: "a", label: "Tickets", tone: "running" as const, values },
+  { key: "a", label: "Tickets", color: "blue" as const, values },
 ]
 
 describe("StatCard", () => {
@@ -65,7 +65,7 @@ describe("StatCard", () => {
   it("lists each series in the legend", () => {
     const series = [
       ...one([1, 1, 1, 1]),
-      { key: "b", label: "Epics", tone: "done" as const, values: [1, 1, 1, 1] },
+      { key: "b", label: "Epics", color: "pink" as const, values: [1, 1, 1, 1] },
     ]
     const { getByLabelText } = renderThemed(
       <StatCard title="Merged" days={days} series={series} chart="stacked" />,
@@ -73,6 +73,29 @@ describe("StatCard", () => {
     expect(
       [...getByLabelText("Legend").querySelectorAll("li")].map((li) => li.textContent),
     ).toEqual(["Tickets", "Epics"])
+  })
+
+  it("draws a legend that differs from the series list", () => {
+    const { getByLabelText } = renderThemed(
+      <StatCard
+        title="Launch"
+        days={days}
+        series={one([3, 5, 0, 0])}
+        legend={[
+          { label: "Under", color: "green" },
+          { label: "Over", color: "red" },
+        ]}
+      />,
+    )
+    expect(
+      [...getByLabelText("Legend").querySelectorAll("li")].map((li) => [
+        li.textContent,
+        li.querySelector<HTMLElement>("span")!.style.background,
+      ]),
+    ).toEqual([
+      ["Under", "var(--chakra-colors-chart-green)"],
+      ["Over", "var(--chakra-colors-chart-red)"],
+    ])
   })
 
   it("draws a line chart with one point per day that has data", () => {

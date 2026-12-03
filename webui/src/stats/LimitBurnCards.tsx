@@ -29,7 +29,7 @@ function LimitBurnCard({
   project,
 }: {
   title: string
-  color: "claude" | "codex"
+  color: "blue" | "purple"
   burn: StatsLimitBurn
   days: string[]
   weekly: boolean
@@ -55,7 +55,7 @@ function LimitBurnCard({
         </>
       }
       small={`${points(burn.average)} quota percentage points/day${partial ? ` · ${startLabel(burn.start_day!)}` : ""}`}
-      series={[{ key: "burn", label: "Quota percentage points", tone: "muted", color, values }]}
+      series={[{ key: "burn", label: "Quota percentage points", color, values }]}
       dayNotes={dayNotes}
       // Quota points stay raw; the StatCard default would round and group them.
       formatValue={String}
@@ -118,12 +118,7 @@ export function LimitBurnCards({
   burns: StatsLimitBurns
   project: string
 }) {
-  const card = (
-    title: string,
-    color: "claude" | "codex",
-    burn: StatsLimitBurn,
-    weekly: boolean,
-  ) => (
+  const card = (title: string, color: "blue" | "purple", burn: StatsLimitBurn, weekly: boolean) => (
     <LimitBurnCard
       title={title}
       color={color}
@@ -135,10 +130,10 @@ export function LimitBurnCards({
   )
   return (
     <>
-      {card("Claude weekly burn", "claude", burns.claude_weekly, true)}
-      {card("Codex weekly burn", "codex", burns.codex_weekly, true)}
-      {card("Claude 5-hour burn", "claude", burns.claude_5h, false)}
-      {card("Codex 5-hour burn", "codex", burns.codex_5h, false)}
+      {card("Claude weekly burn", "blue", burns.claude_weekly, true)}
+      {card("Codex weekly burn", "purple", burns.codex_weekly, true)}
+      {card("Claude 5-hour burn", "blue", burns.claude_5h, false)}
+      {card("Codex 5-hour burn", "purple", burns.codex_5h, false)}
     </>
   )
 }

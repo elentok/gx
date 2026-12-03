@@ -45,7 +45,7 @@ test("the Triage group has its own colour", () => {
     partial: false,
   }
   const [series] = tokens(statsOf(cost, ["a"])).series
-  expect(series.color).toBe("amber")
+  expect(series.color).toBe("pink")
 })
 
 test("the Judge group has a colour no other group has", () => {
@@ -56,7 +56,7 @@ test("the Judge group has a colour no other group has", () => {
     partial: false,
   }
   const colors = tokens(statsOf(cost, ["a"])).series.map((s) => s.color)
-  expect(colors[3]).toBe("teal")
+  expect(colors[3]).toBe("sand")
   expect(new Set(colors).size).toBe(names.length)
 })
 

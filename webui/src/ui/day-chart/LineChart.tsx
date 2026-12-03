@@ -1,17 +1,16 @@
-import type { Tone } from "../tone"
+import { chartColorVar, type ChartColor } from "./DayChart"
 
 const SLOT = 10
-const toneVar = (tone: Tone) => `var(--chakra-colors-tone-${tone}-fg)`
 
 interface LineChartProps {
   days: string[]
-  tone: Tone
+  color: ChartColor
   // One value per day; null means no data for that day and leaves a gap in the line.
   values: (number | null)[]
   height?: number
 }
 
-export function LineChart({ days, tone, values, height = 110 }: LineChartProps) {
+export function LineChart({ days, color, values, height = 110 }: LineChartProps) {
   const max = Math.max(1, ...values.map((v) => v ?? 0))
   const point = (v: number, i: number) =>
     [i * SLOT + SLOT / 2, height - (v / max) * (height - 4) - 2] as const
@@ -47,7 +46,7 @@ export function LineChart({ days, tone, values, height = 110 }: LineChartProps) 
             key={r[0].join(",")}
             points={r.map((p) => p.join(",")).join(" ")}
             fill="none"
-            stroke={toneVar(tone)}
+            stroke={chartColorVar(color)}
             strokeWidth="1.5"
             vectorEffect="non-scaling-stroke"
           />
@@ -55,7 +54,9 @@ export function LineChart({ days, tone, values, height = 110 }: LineChartProps) 
       {values.map((v, i) => {
         if (v === null) return null
         const [cx, cy] = point(v, i)
-        return <circle key={days[i]} data-point={i} cx={cx} cy={cy} r="2" fill={toneVar(tone)} />
+        return (
+          <circle key={days[i]} data-point={i} cx={cx} cy={cy} r="2" fill={chartColorVar(color)} />
+        )
       })}
     </svg>
   )

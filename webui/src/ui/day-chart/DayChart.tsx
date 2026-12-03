@@ -1,26 +1,33 @@
 import { Box, chakra, Text } from "@chakra-ui/react"
 import { useId, useState, type ReactNode } from "react"
-import type { Tone } from "../tone"
+
+// The color tokens under `chart` in the theme.
+export const CHART_COLORS = [
+  "blue",
+  "purple",
+  "pink",
+  "cyan",
+  "light-gray",
+  "gray",
+  "green",
+  "blue-green",
+  "amber",
+  "orange",
+  "red",
+  "sand",
+] as const
+
+export type ChartColor = (typeof CHART_COLORS)[number]
+
+export const chartColorVar = (color: ChartColor) => `var(--chakra-colors-chart-${color})`
 
 export interface DaySeries {
   key: string
   label: string
-  tone: Tone
-  // A theme color token under `chart` (e.g. "claude"); wins over the tone when drawing.
-  color?: ChartColor
+  color: ChartColor
   // One value per day; null means no data for that day.
   values: (number | null)[]
 }
-
-export type ChartColor =
-  | "claude"
-  | "codex"
-  | "blue"
-  | "purple"
-  | "amber"
-  | "teal"
-  | "green"
-  | "muted"
 
 // "dim" draws a lighter bar; "hatch" draws it lighter with diagonal stripes over it.
 export type DayStyle = "dim" | "hatch"
@@ -38,10 +45,12 @@ interface DayChartProps {
   series: DaySeries[]
   kind?: DayChartKind
   // Series the chart folded into "other": listed in the tooltip, never drawn.
-  folded?: Omit<DaySeries, "tone">[]
+  folded?: Omit<DaySeries, "color">[]
   height?: number
-  // Per-day extras, indexed like `days`: a bar style, tooltip notes and extra tooltip rows.
+  // Per-day extras, indexed like `days`: a bar style and color, tooltip notes and extra tooltip rows.
   dayStyles?: (DayStyle | undefined)[]
+  // A day's color wins over the series color, for cards that judge each day on its own.
+  dayColors?: (ChartColor | undefined)[]
   dayNotes?: (string[] | undefined)[]
   extraRows?: (ExtraRow[] | undefined)[]
   formatValue?: (value: number) => string
@@ -50,9 +59,6 @@ interface DayChartProps {
 const SLOT = 10
 const BAR = 8
 const DIM_OPACITY = 0.45
-const toneVar = (tone: Tone) => `var(--chakra-colors-tone-${tone}-fg)`
-export const seriesColor = (s: Pick<DaySeries, "tone" | "color">) =>
-  s.color ? `var(--chakra-colors-chart-${s.color})` : toneVar(s.tone)
 
 export function DayChart({
   days,
@@ -61,6 +67,7 @@ export function DayChart({
   folded = [],
   height = 110,
   dayStyles,
+  dayColors,
   dayNotes,
   extraRows,
   formatValue = String,
@@ -117,7 +124,7 @@ export function DayChart({
             y={y}
             width={w}
             height={h}
-            fill={seriesColor(s)}
+            fill={chartColorVar(dayColors?.[i] ?? s.color)}
             opacity={style ? DIM_OPACITY : undefined}
           />
           {style === "hatch" && (
@@ -145,7 +152,12 @@ export function DayChart({
   })
 
   const rows =
-    hover === null ? [] : [...series, ...folded.map((f) => ({ ...f, tone: "muted" as Tone }))]
+    hover === null
+      ? []
+      : [
+          ...series.map((s) => ({ ...s, color: dayColors?.[hover] ?? s.color })),
+          ...folded.map((f) => ({ ...f, color: "gray" as const })),
+        ]
   const fmtValue = (v: number | null | undefined) =>
     v === null || v === undefined ? "no data" : formatValue(v)
 
@@ -168,7 +180,14 @@ export function DayChart({
             patternUnits="userSpaceOnUse"
             patternTransform="rotate(45)"
           >
-            <line x1="0" y1="0" x2="0" y2="3" stroke={toneVar("muted")} strokeWidth="1" />
+            <line
+              x1="0"
+              y1="0"
+              x2="0"
+              y2="3"
+              stroke="var(--chakra-colors-tone-muted-fg)"
+              strokeWidth="1"
+            />
           </pattern>
         </defs>
         <line
@@ -233,7 +252,7 @@ export function DayChart({
                   h="8px"
                   borderRadius="tiny"
                   mr="1"
-                  style={{ background: seriesColor(s) }}
+                  style={{ background: chartColorVar(s.color) }}
                 />
                 {s.label}: {fmtValue(s.values[hover])}
               </Text>

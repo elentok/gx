@@ -54,7 +54,11 @@ it("shows every exported primitive in the gallery", () => {
 // Question's cases are an options card, a yes-no card and the progress dots.
 // MoreActionsButton's cases are its four states. Menu's cases are each device type, closed and open.
 // MultiFilter's cases are how many options are picked, which sets its button text.
+// DayChart, LineChart and StatCard take chart colors, not tones: their cases are the chart colors.
 const untoned = [
+  "DayChart",
+  "LineChart",
+  "StatCard",
   "MultiFilter",
   "HarnessLabel",
   "InfoTip",

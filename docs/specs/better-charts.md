@@ -168,6 +168,7 @@ Chart colors are named color tokens in the theme. Stats series name a chart colo
 | Claude weekly and 5-hour burn | blue |
 | Codex weekly and 5-hour burn | purple |
 | Tokens and Spend: Queue / Design / Triage / One-off / Other | blue / purple / pink / cyan / gray |
+| Tokens and Spend: Judge / a group the page does not know | sand / gray |
 | Pauses: the top reasons in the server's order | blue, purple, pink, cyan, light gray |
 | Pauses: "other" | gray |
 | Run events | one fixed color per event type, see below |
@@ -175,13 +176,15 @@ Chart colors are named color tokens in the theme. Stats series name a chart colo
 | Launch time: at or under target / over target | green / red |
 | Breaks / Break unlocks / Bedtime unlocks | green / amber / red |
 
-- Run events count six types today. Each has its own fixed color, taken from blue, purple, pink, cyan, light gray and sand. The implementer picks which type gets which. The color depends on the type alone, never on which types are present in the range. Gray is only for a type the page does not know, as it is for "other" and "Unknown" on other cards.
+- Run events count six types today. Each has its own fixed color: `conflict-hit` blue, `ticket-started-over` purple, `manual-merge` pink, `recovery-escalated` cyan, `paused-rate-limit` light gray, `launch-failed` sand. The color depends on the type alone, never on which types are present in the range. Gray is only for a type the page does not know, as it is for "other" and "Unknown" on other cards.
 - "Pause endings" lists and stacks its series in the order Web, gx, TUI, CLI, Unknown, with Web on the baseline.
 - "Launch time" colors each day by its own median against the payload's target. The popup swatch uses the day's color. Its legend reads "At or under target" and "Over target".
 
 ### Chart components
 
 All changes go into the shared stat card and day and line charts, which only the Stats page and the gallery use. Gallery examples follow the new props.
+
+- Every series names a chart color. The day chart also takes a color per day, which wins over the series color on the bar and the popup swatch. The stat card also takes its own legend entries, for colors that do not stand for series.
 
 - A chart is 110px high. Each day takes an equal slot. A bar takes 70% of its slot, at most 22px, and is centered. The drawing never scales x and y differently, so bars, points and text keep their shape at every card width. The implementer picks how the chart is drawn.
 - Side-by-side and diverging charts follow the same width limit and look as the mock.

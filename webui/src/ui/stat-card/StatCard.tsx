@@ -1,6 +1,12 @@
 import { Box, Text } from "@chakra-ui/react"
 import type { ComponentProps, ReactNode } from "react"
-import { DayChart, seriesColor, type DayChartKind, type DaySeries } from "../day-chart/DayChart"
+import {
+  chartColorVar,
+  DayChart,
+  type ChartColor,
+  type DayChartKind,
+  type DaySeries,
+} from "../day-chart/DayChart"
 import { LineChart } from "../day-chart/LineChart"
 import { Card } from "../card/Card"
 import { exactCount, shortCount } from "./format"
@@ -21,8 +27,11 @@ interface StatCardProps {
   footer?: ReactNode
   // For a single-series card whose title already names the series.
   hideLegend?: boolean
-  // Per-day bar styles, tooltip notes and extra tooltip rows; see DayChart.
+  // For a card whose colors do not stand for its series; the default lists the series.
+  legend?: { label: string; color: ChartColor }[]
+  // Per-day bar styles and colors, tooltip notes and extra tooltip rows; see DayChart.
   dayStyles?: ComponentProps<typeof DayChart>["dayStyles"]
+  dayColors?: ComponentProps<typeof DayChart>["dayColors"]
   dayNotes?: ComponentProps<typeof DayChart>["dayNotes"]
   extraRows?: ComponentProps<typeof DayChart>["extraRows"]
   formatValue?: ComponentProps<typeof DayChart>["formatValue"]
@@ -39,7 +48,9 @@ export function StatCard({
   partial: partialOverride,
   footer,
   hideLegend,
+  legend = series,
   dayStyles,
+  dayColors,
   dayNotes,
   extraRows,
   formatValue = exactCount,
@@ -66,7 +77,7 @@ export function StatCard({
         {small ?? `${shortCount(average)}/day`}
       </Text>
       {chart === "line" ? (
-        <LineChart days={days} tone={series[0].tone} values={series[0].values} />
+        <LineChart days={days} color={series[0].color} values={series[0].values} />
       ) : (
         <DayChart
           days={days}
@@ -74,6 +85,7 @@ export function StatCard({
           kind={chart}
           folded={folded}
           dayStyles={dayStyles}
+          dayColors={dayColors}
           dayNotes={dayNotes}
           extraRows={extraRows}
           formatValue={formatValue}
@@ -90,8 +102,8 @@ export function StatCard({
           listStyleType="none"
           aria-label="Legend"
         >
-          {series.map((s) => (
-            <li key={s.key}>
+          {legend.map((entry) => (
+            <li key={entry.label}>
               <Box
                 as="span"
                 display="inline-block"
@@ -99,9 +111,9 @@ export function StatCard({
                 h="8px"
                 borderRadius="tiny"
                 mr="1"
-                style={{ background: seriesColor(s) }}
+                style={{ background: chartColorVar(entry.color) }}
               />
-              {s.label}
+              {entry.label}
             </li>
           ))}
         </Box>

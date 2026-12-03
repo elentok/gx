@@ -36,7 +36,7 @@ import { Chip } from "../ui/chip/Chip"
 import { CommandMenu, type CommandMenuRow } from "../ui/command-menu/CommandMenu"
 import { modelName } from "../modelName"
 import { HarnessLabel } from "../ui/harness-label/HarnessLabel"
-import { DayChart } from "../ui/day-chart/DayChart"
+import { CHART_COLORS, DayChart, type ChartColor } from "../ui/day-chart/DayChart"
 import { LineChart } from "../ui/day-chart/LineChart"
 import { EmptyState } from "../ui/empty-state/EmptyState"
 import { InfoTip } from "../ui/info-tip/InfoTip"
@@ -342,6 +342,9 @@ const chartDays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 const perTone = (render: (tone: Tone) => ReactNode): GalleryCase[] =>
   TONES.map((tone) => ({ label: tone, node: render(tone) }))
+
+const perChartColor = (render: (color: ChartColor) => ReactNode): GalleryCase[] =>
+  CHART_COLORS.map((color) => ({ label: color, node: render(color) }))
 
 const menuRows: CommandMenuRow[] = [
   {
@@ -885,10 +888,10 @@ export const galleryEntries: GalleryEntry[] = [
   {
     name: "DayChart",
     cases: [
-      ...perTone((tone) => (
+      ...perChartColor((color) => (
         <DayChart
           days={chartDays}
-          series={[{ key: tone, label: tone, tone, values: [3, 5, null, 0, 4, 2, 6] }]}
+          series={[{ key: color, label: color, color, values: [3, 5, null, 0, 4, 2, 6] }]}
         />
       )),
       {
@@ -898,11 +901,11 @@ export const galleryEntries: GalleryEntry[] = [
             days={chartDays}
             kind="stacked"
             series={[
-              { key: "a", label: "Design", tone: "waiting", values: [2, 3, null, 0, 2, 1, 3] },
+              { key: "a", label: "Design", color: "purple", values: [2, 3, null, 0, 2, 1, 3] },
               {
                 key: "b",
                 label: "Implementation",
-                tone: "running",
+                color: "blue",
                 values: [1, 2, null, 0, 2, 1, 3],
               },
             ]}
@@ -916,8 +919,8 @@ export const galleryEntries: GalleryEntry[] = [
             days={chartDays}
             kind="side-by-side"
             series={[
-              { key: "a", label: "Created", tone: "waiting", values: [2, 3, null, 0, 2, 1, 3] },
-              { key: "b", label: "Resolved", tone: "running", values: [1, 2, null, 0, 2, 1, 3] },
+              { key: "a", label: "Created", color: "blue", values: [2, 3, null, 0, 2, 1, 3] },
+              { key: "b", label: "Resolved", color: "green", values: [1, 2, null, 0, 2, 1, 3] },
             ]}
           />
         ),
@@ -929,8 +932,8 @@ export const galleryEntries: GalleryEntry[] = [
             days={chartDays}
             kind="diverging"
             series={[
-              { key: "a", label: "Added", tone: "done", values: [40, 10, null, 0, 25, 5, 30] },
-              { key: "b", label: "Removed", tone: "paused", values: [10, 4, null, 0, 12, 2, 8] },
+              { key: "a", label: "Added", color: "blue", values: [40, 10, null, 0, 25, 5, 30] },
+              { key: "b", label: "Removed", color: "purple", values: [10, 4, null, 0, 12, 2, 8] },
             ]}
           />
         ),
@@ -941,7 +944,7 @@ export const galleryEntries: GalleryEntry[] = [
           <DayChart
             days={chartDays}
             series={[
-              { key: "a", label: "Tickets", tone: "running", values: [3, 5, null, 0, 4, 2, 6] },
+              { key: "a", label: "Tickets", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
             ]}
             folded={[{ key: "x", label: "Other", values: [1, 0, null, 0, 1, 0, 2] }]}
           />
@@ -952,19 +955,19 @@ export const galleryEntries: GalleryEntry[] = [
   {
     name: "LineChart",
     cases: [
-      ...perTone((tone) => (
-        <LineChart days={chartDays} tone={tone} values={[3, 5, null, 0, 4, 2, 6]} />
+      ...perChartColor((color) => (
+        <LineChart days={chartDays} color={color} values={[3, 5, null, 0, 4, 2, 6]} />
       )),
     ],
   },
   {
     name: "StatCard",
     cases: [
-      ...perTone((tone) => (
+      ...perChartColor((color) => (
         <StatCard
-          title={tone}
+          title={color}
           days={chartDays}
-          series={[{ key: tone, label: tone, tone, values: [3, 5, 2, 0, 4, 2, 6] }]}
+          series={[{ key: color, label: color, color, values: [3, 5, 2, 0, 4, 2, 6] }]}
         />
       )),
       {
@@ -974,7 +977,7 @@ export const galleryEntries: GalleryEntry[] = [
             title="Tickets merged"
             days={chartDays}
             series={[
-              { key: "a", label: "Tickets", tone: "running", values: [3, 5, null, 0, 4, 2, 6] },
+              { key: "a", label: "Tickets", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
             ]}
           />
         ),
@@ -987,7 +990,7 @@ export const galleryEntries: GalleryEntry[] = [
             days={chartDays}
             headline="$12.40"
             small="of $50 budget"
-            series={[{ key: "a", label: "Cost", tone: "done", values: [1, 2, 3, 1, 2, 1, 2] }]}
+            series={[{ key: "a", label: "Cost", color: "blue", values: [1, 2, 3, 1, 2, 1, 2] }]}
           />
         ),
       },
@@ -999,7 +1002,7 @@ export const galleryEntries: GalleryEntry[] = [
             days={chartDays}
             chart="line"
             series={[
-              { key: "a", label: "Waiting", tone: "waiting", values: [3, 5, null, 0, 4, 2, 6] },
+              { key: "a", label: "Waiting", color: "blue", values: [3, 5, null, 0, 4, 2, 6] },
             ]}
           />
         ),

@@ -66,6 +66,17 @@ test("the burn cards have no legend row", () => {
   expect(card("Claude weekly burn").querySelector("[aria-label=Legend]")).toBeNull()
 })
 
+test.each([
+  ["Claude weekly burn", "blue"],
+  ["Claude 5-hour burn", "blue"],
+  ["Codex weekly burn", "purple"],
+  ["Codex 5-hour burn", "purple"],
+])("%s draws in %s", (title, color) => {
+  render(burns({ codex_5h: full }))
+  const bar = card(title).querySelector("[data-bar]")!
+  expect(bar.getAttribute("fill")).toBe(`var(--chakra-colors-chart-${color})`)
+})
+
 test("weekly cards show the 7-day pace line and the forecast", () => {
   render(burns())
   const text = card("Claude weekly burn").textContent

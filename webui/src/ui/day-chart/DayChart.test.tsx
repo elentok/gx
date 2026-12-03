@@ -12,8 +12,8 @@ describe("DayChart", () => {
         days={days}
         kind="stacked"
         series={[
-          { key: "a", label: "A", tone: "running", values: [2, 1, 1] },
-          { key: "b", label: "B", tone: "waiting", values: [2, 1, 1] },
+          { key: "a", label: "A", color: "blue", values: [2, 1, 1] },
+          { key: "b", label: "B", color: "purple", values: [2, 1, 1] },
         ]}
       />,
     )
@@ -29,7 +29,7 @@ describe("DayChart", () => {
     const { container } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", tone: "running", values: [3, null, 0] }]}
+        series={[{ key: "a", label: "A", color: "blue", values: [3, null, 0] }]}
       />,
     )
     const hatched = container.querySelector<SVGRectElement>("[data-nodata='1']")!
@@ -47,8 +47,8 @@ describe("DayChart", () => {
         days={days}
         kind="diverging"
         series={[
-          { key: "added", label: "Added", tone: "done", values: [4, 1, 1] },
-          { key: "removed", label: "Removed", tone: "paused", values: [2, 1, 1] },
+          { key: "added", label: "Added", color: "pink", values: [4, 1, 1] },
+          { key: "removed", label: "Removed", color: "cyan", values: [2, 1, 1] },
         ]}
       />,
     )
@@ -67,8 +67,8 @@ describe("DayChart", () => {
         days={days}
         kind="side-by-side"
         series={[
-          { key: "a", label: "A", tone: "running", values: [1, 1, 1] },
-          { key: "b", label: "B", tone: "waiting", values: [1, 1, 1] },
+          { key: "a", label: "A", color: "blue", values: [1, 1, 1] },
+          { key: "b", label: "B", color: "purple", values: [1, 1, 1] },
         ]}
       />,
     )
@@ -81,19 +81,37 @@ describe("DayChart", () => {
     const { container } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", tone: "running", color: "codex", values: [1, 1, 1] }]}
+        series={[{ key: "a", label: "A", color: "blue-green", values: [1, 1, 1] }]}
       />,
     )
     expect(container.querySelector('[data-bar="0"]')!.getAttribute("fill")).toBe(
-      "var(--chakra-colors-chart-codex)",
+      "var(--chakra-colors-chart-blue-green)",
     )
+  })
+
+  it("draws a day's own color on its bar and popup swatch over the series color", () => {
+    const { container, getByRole } = renderThemed(
+      <DayChart
+        days={days}
+        series={[{ key: "a", label: "A", color: "green", values: [1, 1, 1] }]}
+        dayColors={["red", undefined, undefined]}
+      />,
+    )
+    const fill = (i: number) => container.querySelector(`[data-bar="${i}"]`)!.getAttribute("fill")
+    expect(fill(0)).toBe("var(--chakra-colors-chart-red)")
+    expect(fill(1)).toBe("var(--chakra-colors-chart-green)")
+    const swatch = () => getByRole("tooltip").querySelector<HTMLElement>("p span")!.style.background
+    fireEvent.mouseEnter(container.querySelector("[data-hit='0']")!)
+    expect(swatch()).toBe("var(--chakra-colors-chart-red)")
+    fireEvent.mouseEnter(container.querySelector("[data-hit='1']")!)
+    expect(swatch()).toBe("var(--chakra-colors-chart-green)")
   })
 
   it("dims or hatches a styled day and leaves others alone", () => {
     const { container } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", tone: "running", values: [1, 1, 1] }]}
+        series={[{ key: "a", label: "A", color: "blue", values: [1, 1, 1] }]}
         dayStyles={["dim", "hatch", undefined]}
       />,
     )
@@ -110,7 +128,7 @@ describe("DayChart", () => {
     const { container, getByRole } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", tone: "running", values: [1, 1, 1] }]}
+        series={[{ key: "a", label: "A", color: "blue", values: [1, 1, 1] }]}
         dayNotes={[["rebuilt from transcripts"], undefined, undefined]}
         extraRows={[[{ label: "Limit", value: "40%" }], undefined, undefined]}
       />,
@@ -125,7 +143,7 @@ describe("DayChart", () => {
     const { getByRole, queryByRole } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "A", tone: "running", values: [1, 2, 3] }]}
+        series={[{ key: "a", label: "A", color: "blue", values: [1, 2, 3] }]}
       />,
     )
     const tue = getByRole("button", { name: "Tue" })
@@ -147,7 +165,7 @@ describe("DayChart", () => {
     const { container, getByRole, queryByRole } = renderThemed(
       <DayChart
         days={days}
-        series={[{ key: "a", label: "Tickets", tone: "running", values: [3, null, 0] }]}
+        series={[{ key: "a", label: "Tickets", color: "blue", values: [3, null, 0] }]}
         folded={[{ key: "x", label: "Other: docs", values: [1, null, 0] }]}
       />,
     )

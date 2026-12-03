@@ -8,11 +8,10 @@ import { PageHeader } from "../page/PageHeader"
 import { PageIcon } from "../page/PageIcon"
 import { Button } from "../ui/button/Button"
 import type { StatsAmount } from "../generated/server"
-import type { DaySeries } from "../ui/day-chart/DayChart"
+import type { ChartColor, DaySeries } from "../ui/day-chart/DayChart"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { StatCard } from "../ui/stat-card/StatCard"
 import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/format"
-import type { Tone } from "../ui/tone"
 import { amounts, costCardProps, formatDuration } from "./costCards"
 import { DesignStats } from "./DesignStats"
 import { LimitBurnCards } from "./LimitBurnCards"
@@ -40,19 +39,17 @@ function Throughput({ stats }: { stats: Stats }) {
       <StatCard
         title="Tickets merged"
         days={days}
-        series={[{ key: "tickets", label: "Tickets", tone: "running", values: t.tickets_merged }]}
+        series={[{ key: "tickets", label: "Tickets", color: "blue", values: t.tickets_merged }]}
       />
       <StatCard
         title="Epics merged"
         days={days}
-        series={[{ key: "epics", label: "Epics", tone: "done", values: t.epics_merged }]}
+        series={[{ key: "epics", label: "Epics", color: "blue", values: t.epics_merged }]}
       />
       <StatCard
         title="Designs completed"
         days={days}
-        series={[
-          { key: "designs", label: "Designs", tone: "waiting", values: t.designs_completed },
-        ]}
+        series={[{ key: "designs", label: "Designs", color: "blue", values: t.designs_completed }]}
       />
       <StatCard
         title="Lines of code"
@@ -61,8 +58,8 @@ function Throughput({ stats }: { stats: Stats }) {
         headline={`+${total(t.lines_added)} −${total(t.lines_removed)}`}
         small=""
         series={[
-          { key: "added", label: "Added", tone: "running", values: t.lines_added },
-          { key: "removed", label: "Removed", tone: "deadlocked", values: t.lines_removed },
+          { key: "added", label: "Added", color: "blue", values: t.lines_added },
+          { key: "removed", label: "Removed", color: "purple", values: t.lines_removed },
         ]}
       />
       <StatCard
@@ -72,8 +69,8 @@ function Throughput({ stats }: { stats: Stats }) {
         headline={`${total(t.follow_ups_created)} created · ${total(t.follow_ups_finished)} finished`}
         small={`${perDay(t.follow_ups_created)}/day created · ${perDay(t.follow_ups_finished)}/day finished`}
         series={[
-          { key: "created", label: "Created", tone: "waiting", values: t.follow_ups_created },
-          { key: "finished", label: "Finished", tone: "done", values: t.follow_ups_finished },
+          { key: "created", label: "Created", color: "blue", values: t.follow_ups_created },
+          { key: "finished", label: "Finished", color: "green", values: t.follow_ups_finished },
         ]}
       />
       <StatCard
@@ -81,14 +78,9 @@ function Throughput({ stats }: { stats: Stats }) {
         days={days}
         chart="stacked"
         series={[
-          {
-            key: "code-review",
-            label: "Code review",
-            tone: "waiting",
-            values: t.forks_code_review,
-          },
-          { key: "verify", label: "Verify", tone: "done", values: t.forks_verify },
-          { key: "other", label: "Other", tone: "running", values: t.forks_other },
+          { key: "code-review", label: "Code review", color: "pink", values: t.forks_code_review },
+          { key: "verify", label: "Verify", color: "cyan", values: t.forks_verify },
+          { key: "other", label: "Other", color: "gray", values: t.forks_other },
         ]}
       />
       <StatCard
@@ -98,7 +90,7 @@ function Throughput({ stats }: { stats: Stats }) {
         headline={shortCount(t.waiting_for_design.at(-1) ?? 0)}
         small="maps open now"
         series={[
-          { key: "waiting", label: "Open maps", tone: "waiting", values: t.waiting_for_design },
+          { key: "waiting", label: "Open maps", color: "blue", values: t.waiting_for_design },
         ]}
       />
     </Section>
@@ -118,17 +110,12 @@ function MentalHealth({ stats }: { stats: Stats }) {
         headline={`${total(m.break_starts)} Breaks · ${shortCount(unlocks)} unlocks`}
         small={`${perDay(m.break_starts)}/day Breaks · ${perDay(perDayUnlocks)}/day unlocks · ${total(m.break_unlocks)} Break, ${total(m.bedtime_unlocks)} Bedtime · ignores the project filter`}
         series={[
-          { key: "breaks", label: "Breaks", tone: "done", values: m.break_starts },
-          {
-            key: "break-unlocks",
-            label: "Break unlocks",
-            tone: "waiting",
-            values: m.break_unlocks,
-          },
+          { key: "breaks", label: "Breaks", color: "green", values: m.break_starts },
+          { key: "break-unlocks", label: "Break unlocks", color: "amber", values: m.break_unlocks },
           {
             key: "bedtime-unlocks",
             label: "Bedtime unlocks",
-            tone: "deadlocked",
+            color: "red",
             values: m.bedtime_unlocks,
           },
         ]}
@@ -173,7 +160,7 @@ function Grilling({ stats }: { stats: Stats }) {
       <StatCard
         title={title}
         days={days}
-        series={[{ key: "count", label, tone: "done", values }]}
+        series={[{ key: "count", label, color: "blue", values }]}
       />
     )
   }
@@ -185,15 +172,24 @@ function Grilling({ stats }: { stats: Stats }) {
   )
 }
 
-const REASON_TONES: Tone[] = ["paused", "waiting", "running", "deadlocked", "done"]
-const ENDING_SOURCES = ["web", "tui", "cli", "gx", "unknown"]
-const ENDING_LABELS: Record<string, string> = {
-  web: "Web",
-  tui: "TUI",
-  cli: "CLI",
-  gx: "gx",
-  unknown: "Unknown",
+const REASON_COLORS: ChartColor[] = ["blue", "purple", "pink", "cyan", "light-gray"]
+// Keyed by type, so a type keeps its color whatever else is in the range.
+const EVENT_COLORS: Record<string, ChartColor> = {
+  "conflict-hit": "blue",
+  "ticket-started-over": "purple",
+  "manual-merge": "pink",
+  "recovery-escalated": "cyan",
+  "paused-rate-limit": "light-gray",
+  "launch-failed": "sand",
 }
+// In legend and stack order, the first on the baseline.
+const ENDINGS: { key: string; label: string; color: ChartColor }[] = [
+  { key: "web", label: "Web", color: "green" },
+  { key: "gx", label: "gx", color: "blue-green" },
+  { key: "tui", label: "TUI", color: "amber" },
+  { key: "cli", label: "CLI", color: "orange" },
+  { key: "unknown", label: "Unknown", color: "gray" },
+]
 
 const countSeries = (key: string, days: { [key: string]: number }[]) => days.map((d) => d[key] ?? 0)
 const keysOf = (days: { [key: string]: number }[]) =>
@@ -208,14 +204,14 @@ function Friction({ stats }: { stats: Stats }) {
   const pauseSeries: DaySeries[] = top.map((r, i) => ({
     key: r,
     label: r,
-    tone: REASON_TONES[i % REASON_TONES.length],
+    color: REASON_COLORS[i % REASON_COLORS.length],
     values: countSeries(r, f.pauses_by_reason),
   }))
   if (f.pause_reasons.includes("other")) {
     pauseSeries.push({
       key: "other",
       label: "other",
-      tone: "muted",
+      color: "gray",
       values: f.pauses_by_reason.map((d) => sum(foldedKeys.map((k) => d[k] ?? 0))),
     })
   }
@@ -225,17 +221,15 @@ function Friction({ stats }: { stats: Stats }) {
     values: countSeries(k, f.pauses_by_reason),
   }))
 
-  const eventSeries: DaySeries[] = keysOf(f.run_events).map((k, i) => ({
+  const eventSeries: DaySeries[] = keysOf(f.run_events).map((k) => ({
     key: k,
     label: k,
-    tone: REASON_TONES[i % REASON_TONES.length],
+    color: EVENT_COLORS[k] ?? "gray",
     values: countSeries(k, f.run_events),
   }))
-  const endingSeries: DaySeries[] = ENDING_SOURCES.map((k, i) => ({
-    key: k,
-    label: ENDING_LABELS[k],
-    tone: REASON_TONES[i % REASON_TONES.length],
-    values: countSeries(k, f.pause_endings),
+  const endingSeries: DaySeries[] = ENDINGS.map((e) => ({
+    ...e,
+    values: countSeries(e.key, f.pause_endings),
   }))
 
   return (
@@ -260,6 +254,9 @@ function Friction({ stats }: { stats: Stats }) {
 
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)}s`
 
+const UNDER_TARGET: ChartColor = "green"
+const OVER_TARGET: ChartColor = "red"
+
 function Launch({ stats }: { stats: Stats }) {
   const { days, launch: l } = stats
   const steps = Object.entries(l.step_median_ms).sort(([a], [b]) => a.localeCompare(b))
@@ -278,9 +275,17 @@ function Launch({ stats }: { stats: Stats }) {
           {
             key: "median",
             label: "Median",
-            tone: "running",
+            color: UNDER_TARGET,
             values: amounts(l.days).map((v) => (v === null ? null : v / 1000)),
           },
+        ]}
+        dayColors={l.days.map((d) => {
+          if (d.no_data) return undefined
+          return d.value <= l.target_ms ? UNDER_TARGET : OVER_TARGET
+        })}
+        legend={[
+          { label: "At or under target", color: UNDER_TARGET },
+          { label: "Over target", color: OVER_TARGET },
         ]}
         formatValue={(secs) => seconds(secs * 1000)}
       />

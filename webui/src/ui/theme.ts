@@ -162,7 +162,7 @@ export const themeConfig = defineConfig({
             offBg: { value: "#222a33" },
           },
         },
-        // Day-chart series colors. Keys stay kebab-case: seriesColor builds the CSS variable name
+        // Day-chart series colors. Keys stay kebab-case: chartColorVar builds the CSS variable name
         // from the key as written. Not the harness colors, which are orange and green.
         chart: {
           blue: { value: "#6cb4ff" },
@@ -177,10 +177,6 @@ export const themeConfig = defineConfig({
           orange: { value: "#e07b39" },
           red: { value: "#ff7066" },
           sand: { value: "#c4a484" },
-          claude: { value: "#6cb4ff" },
-          codex: { value: "#b48cff" },
-          teal: { value: "#4fd1c5" },
-          muted: { value: "#6b7584" },
         },
         // The context badge's own amber, so a new chart amber does not recolor it.
         context: { "newly-cached": { value: "#e8c25a" } },

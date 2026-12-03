@@ -14,10 +14,10 @@ export const sumNullable = (values: (number | null)[]) => sum(values.map((v) => 
 const GROUP_COLORS: Record<string, ChartColor> = {
   Queue: "blue",
   Design: "purple",
-  Triage: "amber",
-  Judge: "teal",
-  "One-off": "green",
-  Other: "muted",
+  Triage: "pink",
+  Judge: "sand",
+  "One-off": "cyan",
+  Other: "gray",
 }
 
 export function formatDuration(secs: number) {
@@ -40,8 +40,7 @@ export function costCardProps(
   const series: DaySeries[] = c.groups.map((g) => ({
     key: g.group,
     label: g.group,
-    tone: "muted",
-    color: GROUP_COLORS[g.group] ?? "muted",
+    color: GROUP_COLORS[g.group] ?? "gray",
     values: amounts(pick(g)).map((v, i) => (noData[i] ? null : v)),
   }))
   const total = sum(series.map((s) => sumNullable(s.values)))
