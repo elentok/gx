@@ -290,6 +290,14 @@ func TestCheckRulesAnchors(t *testing.T) {
 	}
 }
 
+func TestEvolveVerifyPartDefinition(t *testing.T) {
+	text := collapseSpace(section(t, readFile(t, "gx-evolve/SKILL.md"), "### Verify parts", "### Check rows"))
+	requirePhrases(t, "Verify parts", text, "`type: verify`", "`Role: part`", "`Role: collect`", "`## Mock states`")
+	if old := "A verify part is a ticket with `expected_context_window`"; strings.Contains(text, old) {
+		t.Errorf("Verify parts still holds %q", old)
+	}
+}
+
 func TestSectionReadUsesTicketsFlag(t *testing.T) {
 	checkAnchors(t, "gx-verify-epic/SKILL.md",
 		"gx tickets show <epic> --section Results --tickets 31-46", "hand-built `sed` or `head` loops over",

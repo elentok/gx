@@ -87,15 +87,22 @@ A loud or hand-built command seen in more than one session is a finding: its sug
 
 ### Verify parts
 
-A verify part is a ticket with `expected_context_window`, so the table's `context-overrun` flag
-already covers it: work tokens (the `WORK` column, ACT minus the session prefix, both from the
-ticket's largest session; `~` marks the fallback prefix) above 2 times the budget. Read `WORK` against the budget, never `ACT`. That flag is
-the only automatic check; don't add another. Compare every verify part yourself, flagged or not,
-using only the table and the ticket body (`gx tickets show`), never its session:
+A verify part is a ticket with `type: verify` (the table's `TYPE` column) whose body checks stories
+with per-story estimates. Its body says `Role: part`, or has no `Role:` line (a lone ticket); see
+[Roles](../gx-verify-epic/SKILL.md#roles). A `Role: collect` ticket is not a verify part. Neither is a
+verify ticket with no story estimates in its body, such as the `ensure-verify` stub. Don't do the
+comparison below for these, and don't make a finding because the estimates are missing.
+
+The table's `context-overrun` flag covers every ticket with a budget, verify parts included: work
+tokens (the `WORK` column, ACT minus the session prefix, both from the ticket's largest session; `~`
+marks the fallback prefix) above 2 times the budget. Read `WORK` against the budget, never `ACT`.
+That flag is the only automatic check; don't add another. Compare every verify part yourself,
+flagged or not, using only the table and the ticket body (`gx tickets show`), never its session:
 
 - Its work tokens against its budget.
-- Its budget against the sum of the per-story estimates in its body, plus the part base from
-  `gx tickets verify-plan --table`. They should match; if not, the part was written wrong.
+- Its budget against the sum of the per-story estimates in its body, plus the estimate of each entry
+  under its `## Mock states` heading, plus the part base from `gx tickets verify-plan --table`. They
+  should match; if not, the part was written wrong.
 
 A cap stop is a `verify-cap-stopped` event in the run log. A part that has one had a budget that was
 too low, whatever the numbers say: treat it as off even if the actual tokens look fine.
