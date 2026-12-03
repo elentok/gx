@@ -185,7 +185,7 @@ All changes go into the shared stat card and day and line charts, which only the
 
 - A chart is 110px high. Each day takes an equal slot. A bar takes 70% of its slot, at most 22px, and is centered. The drawing never scales x and y differently, so bars, points and text keep their shape at every card width. The implementer picks how the chart is drawn.
 - Side-by-side and diverging charts follow the same width limit and look as the mock.
-- Slots have no gap on range 14, so that the week background is one block, and a 1px gap on 30 and 90.
+- Slots have no gap on range 14, so that the week background is one block, a 1px gap on 30 and no gap on 90.
 - A card shows a legend only when it has two or more legend entries. This includes the two judged colors of "Launch time".
 - "Waiting for design" stays a line with a point per day. A null day still breaks the line. It gets no day popup, as today.
 
@@ -231,6 +231,7 @@ All changes go into the shared stat card and day and line charts, which only the
 - The page treats pins as page data: it shows the spinner until it knows both stats and pins, so cards do not jump; it repaints from the cached copy after a reload; and a failed first load shows the existing "Could not load stats" with Retry.
 - Only the pins fetch turns on refetch on focus. The stats fetch does not.
 - The page reads pins again when the window gets focus and when the app returns to the foreground. The existing page-data fetch with the app's connection already refetches on return to the foreground (and on server events and reconnects), so pins use it. No new visibility listener is added.
+- When a card moves after a pin or unpin, keyboard focus stays on that card's pin button, and the page may scroll to it.
 - A click moves the chart at once. If the save fails, the chart goes back to its earlier state and the web shows an error message.
 
 ## Testing Decisions
@@ -332,6 +333,7 @@ Pinning (stories 45 to 59)
 - Reload the page: the pins are still there.
 - The pin list verb exits 0 and prints the pinned ids in pin order; with no pins it exits 0 and prints nothing.
 - Restart the fixture server from the web (the restart control set so the server comes back up): the page and the pin list verb still show the same pins in the same order.
+- With the keyboard, focus a pin button and press Enter: the card moves and focus is on the pin button of the moved card. The same holds for unpin.
 - Unpin: the card returns to its old place. Pin "Breaks and unlocks": the "Mental health" heading hides. Pin "Launch time": the "Launch" heading and "Median per step" stay.
 - Make the pin write fail in the browser (playwright-cli request mocking), then click a pin: the card returns to its earlier state and an error message shows.
 
@@ -350,7 +352,7 @@ New flows and scenarios to write (these become implementation tickets):
 - `$(gx tickets root)/gx/better-charts/mocks/06-stats-page-mock.html` · `phone-no-pins` · 390px · scenario `stats-page`, no pins · parts: header, filters, heading-throughput, tickets-merged, epics-merged, designs-completed, lines-of-code, follow-ups, forked-tickets, waiting-for-design, heading-cost, claude-weekly-burn, codex-weekly-burn, claude-5-hour-burn, codex-5-hour-burn, tokens, spend-est, heading-grilling, words-read, questions-asked, heading-friction, pauses, run-events, pause-endings, heading-launch, launch-time, median-per-step, heading-mental, breaks-and-unlocks
 - `$(gx tickets root)/gx/better-charts/mocks/06-stats-page-mock.html` · `phone-30d-90d` · 390px · scenario `stats-page`, no pins; `tickets-merged-30d` is the "Tickets merged" card on "30d" and `tickets-merged-90d` the same card on "90d" · parts: header, filters, heading-throughput, tickets-merged-30d, tickets-merged-90d
 
-Differences from the mock that are intended: data, run event names, launch step names and the "30d" and "90d" card titles are samples; the filter menus keep their current look; the day popup keeps its content and date format; "Spend (est.)" is stacked by group with a legend; existing badges, notes and footers stay; "Web performance" is not drawn in the mock.
+Differences from the mock that are intended: data, run event names, launch step names and the "30d" and "90d" card titles are samples; the filter menus keep their current look; the day popup keeps its content and date format; "Spend (est.)" is stacked by group with a legend; existing badges, notes and footers stay; the page title keeps the shared page header size (the mock draws it larger); "Web performance" is not drawn in the mock.
 
 ## Out of Scope
 
