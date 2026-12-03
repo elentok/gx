@@ -113,7 +113,13 @@ func (t *tui) submit() error {
 			}
 			if failed {
 				t.prompt = text
-				return t.apiErrorTurn(text, failure)
+				if err := startUserTurn(t, text); err != nil {
+					return err
+				}
+				// A real turn waits on the API. Ended at once, it fits between two
+				// polls of the pid file and the server never sees it.
+				time.Sleep(stallTurnLength)
+				return endWithAPIError(t, failure)
 			}
 		}
 		switch kind {

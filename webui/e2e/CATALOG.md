@@ -1233,11 +1233,16 @@ Shared steps are in `limitsKit.ts`. The scenario's shapes and control file are d
 
 ## Claude login (`claude-login`)
 
-- **245. Claude logout and recovery** (`claude-login.e2e.ts`; shape `ok`)
+- **245. Claude logout and recovery** (`claude-login.e2e.ts`; shapes `ok` then `logged-out`)
   - a logout under a running Queue agent shows a toast whose "Open" lands on `/settings/claude`, with no dialog and
     no `auth login` call;
   - the logged-out strip shows on Epics, an epic, a ticket, Agents, a design, Stats and Settings;
-  - the ticket stays claimed, its commit is not merged and no pause shows.
+  - the ticket stays claimed, its commit is not merged and no pause shows;
+  - a message to a chat shows the "Claude is logged out" failure box with Retry disabled;
+  - after the login works the strip goes, the Queue agent gets `continue` and its commit is merged, and the chat
+    gets nothing until Retry, which it answers; no text says `claude /login`;
+  - a server that starts logged out recovers with one more test request, releases the held ticket and sends one
+    "Claude login works again" notification.
 
 ## Restart and migration (`restart`, `restart-run`, `migration`)
 

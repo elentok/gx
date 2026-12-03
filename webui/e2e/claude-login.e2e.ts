@@ -1,13 +1,15 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import type { Page } from "@playwright/test"
-import { go, sessions } from "./agentsKit"
-import { expect, landed, test, toasts, type Fixture } from "./fixture"
+import { chatOf, go, messageBox, REPLY, sendButton, sessions } from "./agentsKit"
+import { clickPastToasts, expect, landed, test, toasts, type Fixture } from "./fixture"
 
 const run = promisify(execFile)
 
 const RUNNING = "demo:login-epic/01"
 const COMMIT = `work on ${RUNNING}`
+// Where gx merges a finished ticket of the epic.
+const EPIC_BRANCH = "login-epic"
 
 // The logout toast is a status with the same text, so the text alone matches both.
 const strip = (page: Page) => page.locator('[data-mock-part="strip-logged-out"]')
@@ -21,8 +23,14 @@ const status = async (fixture: Fixture, address: string) =>
 const session = async (fixture: Fixture, name: string) =>
   (await sessions(fixture)).find((s) => s.name === name)
 
+async function recover(fixture: Fixture) {
+  await fixture.claude("login", "ok")
+  await fixture.claude("api", "ok")
+  await fixture.claude("advance", "30s")
+}
+
 test("245. Claude logout and recovery", async ({ page, start }) => {
-  test.setTimeout(150_000)
+  test.setTimeout(200_000)
   const fixture = await start("claude-login")
   await go(page, "#/epics")
   await landed(page, /#\/epics$/, "Epics")
@@ -33,6 +41,9 @@ test("245. Claude logout and recovery", async ({ page, start }) => {
     })
     .toBe("working")
   await expect.poll(() => gitLog(fixture, "--all")).toContain(COMMIT)
+  const queueConversation = (
+    await chatOf(fixture, (await session(fixture, "login-epic-iter-01"))!.id)
+  ).conversation_id
 
   await fixture.claude("api", "logged-out")
   await fixture.claude("login", "logged-out")
@@ -65,7 +76,57 @@ test("245. Claude logout and recovery", async ({ page, start }) => {
   await go(page, `#/t/${RUNNING}`)
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible()
   expect(await status(fixture, RUNNING)).toBe("claimed")
-  expect(await gitLog(fixture, "HEAD")).not.toContain(COMMIT)
+  expect(await gitLog(fixture, EPIC_BRANCH)).not.toContain(COMMIT)
   await expect(page.getByRole("form", { name: "Recovery actions" })).toHaveCount(0)
   await expect(page.getByText(/Paused ·/)).toHaveCount(0)
+
+  const chat = (await session(fixture, "login-chat"))!
+  const conversation = (await chatOf(fixture, chat.id)).conversation_id
+  await go(page, `#/agents/${chat.id}`)
+  await messageBox(page).fill("still there?")
+  await clickPastToasts(page, sendButton(page))
+  const failure = page.getByRole("region", { name: "Session failure" })
+  const retry = failure.getByRole("button", { name: "Retry" })
+  await expect(failure).toContainText("Claude is logged out", { timeout: 30_000 })
+  await expect(failure).toContainText("Log in to Claude, then Retry.")
+  await expect(retry).toBeDisabled()
+  const sent = await fixture.input(conversation)
+  expect(await fixture.input(queueConversation)).not.toContain("continue")
+
+  await recover(fixture)
+  await expect(strip(page)).toHaveCount(0, { timeout: 30_000 })
+  await expect
+    .poll(() => fixture.input(queueConversation), { timeout: 30_000 })
+    .toContain("continue")
+  await expect.poll(() => status(fixture, RUNNING), { timeout: 30_000 }).toBe("done")
+  expect(await gitLog(fixture, EPIC_BRANCH)).toContain(COMMIT)
+  await expect(failure).toContainText("Claude login error")
+  await expect(failure).toContainText("Claude login works again. Retry to continue.")
+  expect(await fixture.input(conversation)).toBe(sent)
+
+  const replies = page.getByText(REPLY)
+  await expect(replies).toHaveCount(1)
+  await clickPastToasts(page, retry)
+  await expect(replies).toHaveCount(2, { timeout: 30_000 })
+  await expect(page.getByText("claude /login")).toHaveCount(0)
+
+  const blocked = await start("claude-login", { shape: "logged-out" })
+  const explain = () => blocked.cli("server", "tickets", "explain", "demo:login-epic/02")
+  const testRequests = async () =>
+    (await blocked.claudeCalls()).filter(
+      (c) => c.program === "claude" && c.args[0] === "-p" && c.args[1] === "Reply ok",
+    ).length
+  const restored = async () =>
+    (await blocked.chatPosts("slack")).filter((t) => t.includes("Claude login works again")).length
+  await expect(strip(page)).toContainText("Claude is logged out", { timeout: 30_000 })
+  await expect.poll(explain).toContain("waiting for Claude login")
+  // The server starts blocked, so it sends one failing test request at startup.
+  await expect.poll(testRequests).toBe(1)
+  expect(await restored()).toBe(0)
+
+  await recover(blocked)
+  await expect(strip(page)).toHaveCount(0, { timeout: 30_000 })
+  await expect.poll(explain, { timeout: 30_000 }).not.toContain("waiting for Claude login")
+  await expect.poll(restored, { timeout: 30_000 }).toBe(1)
+  expect(await testRequests()).toBe(2)
 })

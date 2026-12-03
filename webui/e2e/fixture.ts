@@ -308,8 +308,8 @@ export interface Fixture {
   readonly filers: Record<string, { session: string; cwd: string }>
   /** The `judge` scenario's `run` shape: the file of `<address> <mode>` lines that hooks judges. Empty elsewhere. */
   readonly judgeHook: string
-  /** The text of every chat post (Slack and Telegram) so far, oldest first. Empty without a chat-capture scenario. */
-  chatPosts(): Promise<string[]>
+  /** The text of every chat post so far (Slack and Telegram, or one `transport`), oldest first. Empty without a chat-capture scenario. */
+  chatPosts(transport?: "slack" | "telegram"): Promise<string[]>
   /** Runs a `gxfixture claude` action on the fake Claude login; `turn` returns once the turn ends. */
   claude(action: string, value: string): Promise<void>
   /** Every run of the fake `claude` and `security`, oldest first. */
@@ -500,12 +500,14 @@ async function startFixture(
     transcripts: out.transcripts ?? {},
     filers: out.filers ?? {},
     judgeHook: out.judge_hook ?? "",
-    chatPosts: async () =>
+    chatPosts: async (transport) =>
       out.chat_capture
         ? (await readFile(out.chat_capture, "utf8").catch(() => ""))
             .split("\n")
             .filter(Boolean)
-            .map((line) => (JSON.parse(line) as { text: string }).text)
+            .map((line) => JSON.parse(line) as { transport: string; text: string })
+            .filter((post) => !transport || post.transport === transport)
+            .map((post) => post.text)
         : [],
     async claude(action, value) {
       await run(process.env.GX_E2E_GXFIXTURE!, ["claude", String(proc.pid), action, value], {
