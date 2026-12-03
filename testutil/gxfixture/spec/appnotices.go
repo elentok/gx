@@ -8,9 +8,10 @@ import (
 
 // AppNoticesShapes are the --shape names of the app-notices scenario; the first
 // is the default.
-var AppNoticesShapes = []string{"node-missing", "skills-problem", "failed-migration", "new-version"}
+var AppNoticesShapes = []string{"node-missing", "skills-problem", "failed-migration", "new-version", "stacked"}
 
-// AppNoticesDir holds the new-version shape's build file, under the fixture root.
+// AppNoticesDir holds the build file of the new-version and stacked shapes, under
+// the fixture root.
 const AppNoticesDir = "app-notices"
 
 // AppNoticesOutputDir is sc's build file directory under root; "" without one.
@@ -22,7 +23,7 @@ func AppNoticesOutputDir(root string, sc Scenario) string {
 }
 
 // AppNoticesScenario is the app-notices scenario in the given shape: one small
-// epic, and the state that raises that shape's app notice and no other.
+// epic, and the state that raises that shape's app notices and no other.
 func AppNoticesScenario(shape string) (Scenario, bool) {
 	first := ticket{"01", "first", servertest.TicketOpts{}}
 	sc := Scenario{Epics: []epic{{project, "notices-epic", []ticket{first}}}}
@@ -41,13 +42,32 @@ func AppNoticesScenario(shape string) (Scenario, bool) {
 		sc.Queue = []string{failing + ":broken-epic"}
 		sc.Migrate = true
 	case "new-version":
-		// While the file holds text, the server reports it as the web build.
-		const file = AppNoticesDir + "/build"
-		sc.SnapshotBuildFile = true
-		sc.Env = []string{"GX_SNAPSHOT_BUILD_FILE=" + RootToken + "/" + file}
-		sc.Files = map[string]string{file: ""}
+		sc.useBuildFile()
+	case "stacked":
+		// Several notices at once: logged out, a low disk and a newer web build.
+		// The build row needs a step after the page has loaded: write a name such
+		// as `fixture-next` to <app_notices_dir>/build. The Offline row is not
+		// here; the browser is set offline.
+		sc.useBuildFile()
+		sc.useFakeClaudeLogin(fakeClaudeLogin())
+		sc.ClaudeLoginBlock = loggedOutBlock()
+		sc.DiskLow = true
+		// Below the warning threshold and above the one that holds tickets.
+		sc.Files["disk/free"] = "15G\n"
 	default:
 		return Scenario{}, false
 	}
 	return sc, true
+}
+
+// useBuildFile makes the server report the build file's text as the web build
+// while the file holds any.
+func (sc *Scenario) useBuildFile() {
+	const file = AppNoticesDir + "/build"
+	sc.SnapshotBuildFile = true
+	sc.Env = append(sc.Env, "GX_SNAPSHOT_BUILD_FILE="+RootToken+"/"+file)
+	if sc.Files == nil {
+		sc.Files = map[string]string{}
+	}
+	sc.Files[file] = ""
 }

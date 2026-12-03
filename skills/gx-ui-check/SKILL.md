@@ -118,12 +118,15 @@ Read this before you guess; each wrong guess costs a rebuild.
   `GXF_PID`). It returns once the new server answers, with the same fake login and control files.
   Use it for every restart here: `gx server restart` acts on your own server.
 
-- **App notices.** The `app-notices` scenario raises one notice per shape: `--shape node-missing`
+- **App notices.** The `app-notices` scenario raises one notice per shape, except `stacked`: `--shape node-missing`
   (the default), `--shape skills-problem` and `--shape failed-migration` (project `gx`). To change
   the skills problem text on a running fixture, rewrite `<state_dir>/skills-install.json`
   (`{"problem":"..."}`) through a temp file and `mv`. `--shape new-version` starts with no notice:
   once the page is open, write a name such as `fixture-next` to `<app_notices_dir>/build` to raise
-  "New version, reload"; empty the file to report the real build again.
+  "New version, reload"; empty the file to report the real build again. `--shape stacked` starts
+  logged out of Claude with a low disk; write the build file the same way to add the new version row,
+  and set the browser offline last for the Offline row. The open event stream survives that, so then
+  run `page.evaluate(() => window.dispatchEvent(new Event('pageshow')))` to make the page reconnect.
 
 - **Fake CPU and memory.** Every scenario reads them from `<health_dir>/system`, space-separated
   `key=value` pairs: `cpu=20` (percent busy, or `cpu=unavailable` for the unknown state), `mem=50`

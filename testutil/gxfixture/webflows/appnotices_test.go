@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/elentok/gx/server/wire"
+	"github.com/elentok/gx/server/wire/claudelogin"
 	"github.com/elentok/gx/skills"
 )
 
@@ -90,6 +91,30 @@ func TestAppNotices_NewVersionShapeFollowsTheBuildFile(t *testing.T) {
 			t.Fatalf("build after writing %q = %q, want %q", step.write, got.Build, step.want)
 		}
 		waitEvent("snapshot-build-changed")
+	}
+}
+
+func TestAppNotices_StackedShapeIsLoggedOutWithALowDisk(t *testing.T) {
+	t.Parallel()
+	r, snap := appNotices(t, "stacked")
+	// No poll: the logout must hold when the fixture prints its output.
+	if snap.ClaudeLogin == nil || snap.ClaudeLogin.State != claudelogin.ClaudeLoginStateLoggedOut {
+		t.Errorf("claude_login = %+v, want logged out", snap.ClaudeLogin)
+	}
+	web := r.Web(t)
+	snap = r.waitSnapshot(t, web, "the low disk", func(s wire.Snapshot) bool { return len(s.Disks) > 0 })
+	if len(snap.Disks) != 1 || snap.Disks[0].Held {
+		t.Errorf("disks = %+v, want one low disk that holds nothing", snap.Disks)
+	}
+	assertOnlyNotices(t, snap, false, "")
+
+	if err := os.WriteFile(filepath.Join(r.AppNoticesDir, "build"), []byte("fixture-next\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var newer wire.Snapshot
+	web.Get(t, "/v1/snapshot", &newer)
+	if newer.Build != "fixture-next" {
+		t.Errorf("build = %q, want fixture-next", newer.Build)
 	}
 }
 
