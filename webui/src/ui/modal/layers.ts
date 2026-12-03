@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react"
+import { useCallback, useLayoutEffect, useRef } from "react"
 
 // Mounted layers, oldest first. Module-level so a Modal and the editor's jump menu share one order.
 const stack: object[] = []
@@ -29,10 +29,12 @@ export function focusTopDialog(from?: Node | null): void {
 /**
  * Registers the calling layer while it is mounted and `active`. Returns a function to call at
  * event time that says whether this layer is the topmost.
+ * A layout effect: a passive one can run after the layer is on screen, and a key that lands in
+ * between would find no layer.
  */
 export function useIsTopLayer(active = true): () => boolean {
   const token = useRef({})
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!active) return
     const mine = token.current
     stack.push(mine)

@@ -3,6 +3,7 @@ import { setViMode } from "../../vimode"
 import { EditorView } from "@codemirror/view"
 import { getCM, Vim } from "@replit/codemirror-vim"
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { useLayoutEffect } from "react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../../connection"
 import { CoarsePointerContext } from "../../useWide"
@@ -22,6 +23,14 @@ function mount() {
   )
   const dialog = screen.getByRole("dialog", { name: "Thing" })
   return { onClose, dialog, backdrop: dialog.parentElement! }
+}
+
+/** Presses Escape in the commit that puts the dialog in the page, before any passive effect. */
+function PressAtCommit() {
+  useLayoutEffect(() => {
+    fireEvent.keyDown(window, { key: "Escape" })
+  }, [])
+  return null
 }
 
 describe("Modal", () => {
@@ -44,6 +53,19 @@ describe("Modal", () => {
     fireEvent.mouseDown(dialog)
     fireEvent.click(dialog)
     expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it("closes on an Escape that lands as soon as the dialog is in the page", () => {
+    const onClose = vi.fn()
+    renderThemed(
+      <>
+        <Modal label="Thing" onClose={onClose}>
+          <input aria-label="Field" />
+        </Modal>
+        <PressAtCommit />
+      </>,
+    )
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it("closes on Escape", () => {

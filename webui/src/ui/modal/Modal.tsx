@@ -1,6 +1,7 @@
 import { Box, type BoxProps } from "@chakra-ui/react"
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
@@ -96,7 +97,8 @@ export function Modal({
   const pressedBackdrop = useRef(false)
   const close = useLatest(onClose)
   const isTop = useIsTopLayer()
-  useEffect(() => {
+  // A layout effect, so a dialog on screen already hears Escape (see useIsTopLayer).
+  useLayoutEffect(() => {
     if (!closeOnEscape) return
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && isTop() && close.current()
     window.addEventListener("keydown", onKey)
