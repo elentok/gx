@@ -1,6 +1,7 @@
 package fixturectl
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -48,7 +49,7 @@ func playwrightCLI(args ...string) ([]byte, error) {
 func openPage(info output.Output, run runner, w io.Writer) error {
 	steps := [][]string{{"open", "about:blank"}}
 	if info.Cookie != "" {
-		steps = append(steps, []string{"cookie-set", "--domain=127.0.0.1", "--path=/", "--secure", "--", info.CookieName, info.Cookie})
+		steps = append(steps, []string{"run-code", addCookie(info)})
 	}
 	steps = append(steps, []string{"goto", info.WebURL}, []string{"run-code", waitForHeading}, []string{"snapshot"})
 
@@ -70,10 +71,31 @@ func openPage(info output.Output, run runner, w io.Writer) error {
 	return err
 }
 
+// addCookie sets the cookie by URL: the browser rejects a `__Host-` cookie that
+// carries a domain, which `cookie-set` cannot avoid here.
+func addCookie(info output.Output) string {
+	cookies := jsonLiteral([]any{struct {
+		Name   string `json:"name"`
+		Value  string `json:"value"`
+		URL    string `json:"url"`
+		Secure bool   `json:"secure"`
+	}{info.CookieName, info.Cookie, info.WebURL, true}})
+	return "async page => { await page.context().addCookies(" + cookies + ") }"
+}
+
+func jsonLiteral(v any) string {
+	b, _ := json.Marshal(v) // strings and bools always marshal
+	return string(b)
+}
+
 func redact(info output.Output, text string) string {
 	for _, secret := range []string{info.Cookie, info.Password, info.TOTPSecret} {
-		if secret != "" {
-			text = strings.ReplaceAll(text, secret, "<redacted>")
+		if secret == "" {
+			continue
+		}
+		// The echoed code holds the encoded form, which may differ from the raw one.
+		for _, form := range []string{secret, strings.Trim(jsonLiteral(secret), `"`)} {
+			text = strings.ReplaceAll(text, form, "<redacted>")
 		}
 	}
 	return text

@@ -65,9 +65,9 @@ of that config whose `contextOptions.serviceWorkers` is `"allow"`:
 
 - **Url and cookie:** after `source`-ing the `--env` output, use `$GXF_WEB_URL` and
   `$GXF_WEB_COOKIE` (`name=value`). Do not parse the JSON line.
-- **Cookie flags:** `playwright-cli -s=$GXF_BROWSER_SESSION cookie-set --domain=127.0.0.1 --path=/ --secure -- <name> <value>`.
-  Keep `--` before the name: a value that starts with `-` is otherwise read as a flag.
-  `--url ... --secure` ends on a 404. Set the cookie, then `goto` the page.
+- **Cookie:** set it by URL with `secure: true`, never a domain (it is `__Host-`), then `goto`.
+  The command echoes the value, so drop its output:
+  `playwright-cli -s=$GXF_BROWSER_SESSION run-code "async page => { await page.context().addCookies([{ name: '${GXF_WEB_COOKIE%%=*}', value: '${GXF_WEB_COOKIE#*=}', url: '$GXF_WEB_URL', secure: true }]) }" >/dev/null`
 - **Print only an eval result:** `playwright-cli --raw -s=$GXF_BROWSER_SESSION eval "() => document.title"`.
   `--raw` goes before the verb and drops the status and code lines.
 - **Script files:** `run-code` has no `require` or `import`. Follow

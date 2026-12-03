@@ -11,6 +11,12 @@ import (
 
 var secrets = []string{"cookie-secret", "password-secret", "totp-secret"}
 
+const (
+	noFailure   = -1
+	cookieCode  = `async page => { await page.context().addCookies([{"name":"gx_login","value":"cookie-secret","url":"https://127.0.0.1:1/","secure":true}]) }`
+	dashEncoded = `"value":"-dash\"quoted"`
+)
+
 func signedInOutput() output.Output {
 	return output.Output{
 		WebURL: "https://127.0.0.1:1/", MockURL: "http://127.0.0.1:2/", BrowserSession: "wt", PID: 11,
@@ -19,12 +25,12 @@ func signedInOutput() output.Output {
 }
 
 // fakeBrowser records each call and echoes every secret, as playwright-cli
-// echoes the code it ran. The step whose verb is failVerb fails.
-func fakeBrowser(calls *[][]string, failVerb string) runner {
+// echoes the code it ran. The call at index failAt fails.
+func fakeBrowser(calls *[][]string, failAt int) runner {
 	return func(args ...string) ([]byte, error) {
 		*calls = append(*calls, args)
 		out := []byte(args[1] + " output " + strings.Join(secrets, " "))
-		if args[1] == failVerb {
+		if len(*calls)-1 == failAt {
 			return out, errors.New("exit status 1 " + secrets[0])
 		}
 		return out, nil
@@ -43,12 +49,12 @@ func assertNoSecrets(t *testing.T, printed string) {
 func TestOpenPage(t *testing.T) {
 	var calls [][]string
 	var printed strings.Builder
-	if err := openPage(signedInOutput(), fakeBrowser(&calls, ""), &printed); err != nil {
+	if err := openPage(signedInOutput(), fakeBrowser(&calls, noFailure), &printed); err != nil {
 		t.Fatal(err)
 	}
 	want := [][]string{
 		{"-s=wt", "open", "about:blank"},
-		{"-s=wt", "cookie-set", "--domain=127.0.0.1", "--path=/", "--secure", "--", "gx_login", secrets[0]},
+		{"-s=wt", "run-code", cookieCode},
 		{"-s=wt", "goto", "https://127.0.0.1:1/"},
 		{"-s=wt", "run-code", waitForHeading},
 		{"-s=wt", "snapshot"},
@@ -63,19 +69,34 @@ func TestOpenPage(t *testing.T) {
 	}
 }
 
-func TestOpenPage_DashCookieIsPositional(t *testing.T) {
+// The value goes into code, so it is encoded there, and the echoed encoded
+// form is redacted like the raw one.
+func TestOpenPage_CookieValueIsEncoded(t *testing.T) {
 	var calls [][]string
-	var printed strings.Builder
 	info := signedInOutput()
-	info.Cookie = "-dash-cookie"
-	if err := openPage(info, fakeBrowser(&calls, ""), &printed); err != nil {
+	info.Cookie = `-dash"quoted`
+	echo := func(args ...string) ([]byte, error) {
+		calls = append(calls, args)
+		return []byte(strings.Join(args, " ")), nil
+	}
+	var printed strings.Builder
+	if err := openPage(info, echo, &printed); err != nil {
 		t.Fatal(err)
 	}
-	set := calls[1]
-	sep := slices.Index(set, "--")
-	val := slices.Index(set, info.Cookie)
-	if sep < 0 || val < sep {
-		t.Errorf("cookie-set = %q, want the value after --", set)
+	code := calls[1][len(calls[1])-1]
+	if !strings.Contains(code, dashEncoded) {
+		t.Errorf("code = %q, want it to hold %q", code, dashEncoded)
+	}
+
+	failCookieStep := func(args ...string) ([]byte, error) {
+		if args[1] == "run-code" {
+			return []byte(strings.Join(args, " ")), errors.New("exit status 1")
+		}
+		return nil, nil
+	}
+	err := openPage(info, failCookieStep, &printed)
+	if err == nil || strings.Contains(err.Error(), "quoted") {
+		t.Errorf("err = %v, want a failure without the cookie value", err)
 	}
 }
 
@@ -84,7 +105,7 @@ func TestOpenPage_SignedOut(t *testing.T) {
 	var printed strings.Builder
 	info := signedInOutput()
 	info.Cookie, info.MockURL = "", ""
-	if err := openPage(info, fakeBrowser(&calls, ""), &printed); err != nil {
+	if err := openPage(info, fakeBrowser(&calls, noFailure), &printed); err != nil {
 		t.Fatal(err)
 	}
 	var verbs []string
@@ -100,16 +121,23 @@ func TestOpenPage_SignedOut(t *testing.T) {
 }
 
 func TestOpenPage_FailedStep(t *testing.T) {
-	for _, verb := range []string{"open", "cookie-set", "goto", "run-code", "snapshot"} {
-		t.Run(verb, func(t *testing.T) {
+	steps := []struct{ name, verb string }{
+		{"open", "open"},
+		{"set cookie", "run-code"},
+		{"goto", "goto"},
+		{"wait", "run-code"},
+		{"snapshot", "snapshot"},
+	}
+	for i, step := range steps {
+		t.Run(step.name, func(t *testing.T) {
 			var calls [][]string
 			var printed strings.Builder
-			err := openPage(signedInOutput(), fakeBrowser(&calls, verb), &printed)
-			if err == nil || !strings.Contains(err.Error(), verb+" failed") || !strings.Contains(err.Error(), verb+" output") {
+			err := openPage(signedInOutput(), fakeBrowser(&calls, i), &printed)
+			if err == nil || !strings.Contains(err.Error(), step.verb+" failed") || !strings.Contains(err.Error(), step.verb+" output") {
 				t.Fatalf("err = %v, want the step name and its output", err)
 			}
-			if got := calls[len(calls)-1][1]; got != verb {
-				t.Errorf("last call = %s, want to stop at %s", got, verb)
+			if len(calls) != i+1 || calls[i][1] != step.verb {
+				t.Errorf("calls = %q, want to stop at call %d (%s)", calls, i, step.verb)
 			}
 			assertNoSecrets(t, err.Error()+printed.String())
 		})
