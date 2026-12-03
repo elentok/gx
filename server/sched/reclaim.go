@@ -194,11 +194,19 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 		}
 		finished = r.host.ReportedFinished(t.TicketPath)
 	}
-	if !finished && verdict == nativerunner.VerdictFinished && t.State == runs.Launching {
+	// A held run waits for the login, whatever became of its agent. An agent
+	// report or an open question ends the hold.
+	reported, reportErr := supervise.AgentReported(t.TicketPath)
+	held := t.LoginHold != nil && t.WaitingSince.IsZero() && reportErr == nil && !reported
+	if !held && t.LoginHold != nil {
+		t.LoginHold = nil
+		t.SlotReleased = t.SlotReleased && !t.WaitingSince.IsZero()
+	}
+	if !held && !finished && verdict == nativerunner.VerdictFinished && t.State == runs.Launching {
 		// Never settle it: the agent may have finished without ever being prompted.
 		return r.stopLaunching(t, runner, session, "finished")
 	}
-	if !finished && verdict == nativerunner.VerdictDied {
+	if !held && !finished && verdict == nativerunner.VerdictDied {
 		if settled, err := r.settleGone(t); err != nil || settled {
 			return err
 		}
@@ -225,6 +233,11 @@ func (r *Reclaimer) reclaimNative(t runs.TrackedRun, runner agentrunner.Runner) 
 	t.State = ""
 	r.registry.Put(t)
 	r.host.Publish(wire.EventReclaimed, t.Address)
+	if held {
+		one.ResumeHold = &supervise.SavedHold{Hold: t.LoginHold, Gone: verdict != nativerunner.VerdictLive}
+		r.host.Continue(runner, t, root, mode, one, wt, false)
+		return nil
+	}
 	if verdict == nativerunner.VerdictFinished || r.host.ReportedFinished(t.TicketPath) {
 		r.host.Continue(runner, t, root, mode, one, wt, true)
 		return nil

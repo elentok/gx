@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -20,7 +20,6 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/testutil/agentfake"
 	"github.com/elentok/gx/testutil/claudefake"
-	"github.com/elentok/gx/transcript"
 )
 
 // failTests makes the held test request, and any later one, find the login gone.
@@ -98,23 +97,42 @@ func TestClaudeLoginPausingRunReportsAndStillPauses(t *testing.T) {
 	assertLoggedOutByOneTest(t, f.H, fake)
 }
 
-// The first test request never ends: a finished one saves the login state, which
-// would keep the error's key even if the report itself did not.
-func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
+// quickRetry shortens the delayed "continue": no blocking state comes before the
+// successful test, so nothing releases the hold at once.
+func quickRetry(c *server.Config) {
+	c.ClaudeLogin.RetryDelays = []time.Duration{time.Millisecond}
+}
+
+// succeedAfterRestart ends the hold of a restarted server. The first test request
+// never ends: a finished one saves the login state, which would keep the error's
+// key even if the report itself did not.
+func succeedAfterRestart(ctx context.Context, t *testing.T, h *servertest.Harness, fake *claudefake.Fake) {
+	t.Helper()
+	fake.Update(func(s *claudefake.State) { s.API = claudefake.APIOK })
+	if out, err := h.Server.ClaudeLogin().CheckAgain(ctx); err != nil || out != claudelogin.OutcomeOK {
+		t.Fatalf("successful test = %q, %v", out, err)
+	}
+}
+
+func TestClaudeLoginRestartKeepsTheHoldOfALiveAgent(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	launched, ended := rigs.BackgroundTaskLines()
-	first := make(chan string, 1)
 	f := servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}, "02": {BlockedBy: []string{"01"}}},
 		func(f *servertest.SchedFixture, p *servertest.Turn, id string) {
-			servertest.CommitWork(t, p, id)
 			if id == "01" {
-				first <- rigs.EndTurnWith(t, f.H, p, append(launched, rigs.APIError401)...)
+				if p.Text != "continue" {
+					servertest.CommitWork(t, p, id)
+					rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
+					return
+				}
+				p.Transcript("done")
+				rigs.ReportFinished(t, f, id)
 				return
 			}
+			servertest.CommitWork(t, p, id)
 			rigs.ReportFinished(t, f, id)
 			rigs.EndTurnWith(t, f.H, p, rigs.APIError401)
-		}, rigs.WatchLogin(fake))
+		}, rigs.WatchLogin(fake), quickRetry)
 	rigs.WaitLoginKnown(t, f.H)
 	rigs.HangTests(fake)
 	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
@@ -128,22 +146,13 @@ func TestClaudeLoginSameErrorLineStartsNothingAgain(t *testing.T) {
 
 	f.H.Restart(t)
 	rigs.WaitLoginKnown(t, f.H)
-	// A run reaches the background task hold only after it read the error, so it
-	// proves that the reattached run read the same line and held nothing for it.
-	rigs.WaitHolds(t, f, events.BackgroundTaskGateHeld, 1)
 	evs := f.Subscribe(ctx, t)
-	select {
-	case path := <-first:
-		servertest.AppendLines(t, path, ended...)
-	case <-ctx.Done():
-		t.Fatal("ticket 01 never took its turn")
-	}
+	succeedAfterRestart(ctx, t, f.H, fake)
 
 	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
 	f.AssertMerged(t, "01", "02")
-	if n := rigs.TestRequests(fake); n != 1 {
-		t.Fatalf("test requests = %d, want 1", n)
-	}
+	// The saved hold went on: the old error line started no second one.
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 }
 
 func TestClaudeLoginOneOffLoginErrorStartsOneTest(t *testing.T) {
@@ -452,23 +461,20 @@ func TestClaudeLoginHeadless403ReportsNothing(t *testing.T) {
 	assertNothingReported(t, f.H, fake)
 }
 
-// The first test request never ends, for the reason the PTY test of the same
-// line gives. The background task is in the transcript, the error in the
-// agent's output.
-func TestClaudeLoginHeadlessSameErrorLineStartsNothingAgain(t *testing.T) {
+func TestClaudeLoginHeadlessRestartKeepsTheHold(t *testing.T) {
 	t.Parallel()
 	fake := claudefake.New(t)
-	launched, ended := rigs.BackgroundTaskLines()
 	var f *servertest.SchedFixture
-	written := make(chan string, 1)
-	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, sessionID string) agentfake.Control {
-		servertest.CommitWork(t, p, "01")
-		path := transcript.PathIn(f.H.Env("HOME"), p.Cwd, sessionID)
-		testutil.WriteFile(t, filepath.Dir(path), filepath.Base(path), strings.Join(launched, "\n")+"\n")
-		written <- path
-		return headlessLoginError
+	var turns atomic.Int32
+	runner := rigs.NewHeadlessClaude(t, fake.Env(), func(p *servertest.Turn, _ string) agentfake.Control {
+		if turns.Add(1) == 1 {
+			servertest.CommitWork(t, p, "01")
+			return headlessLoginError
+		}
+		rigs.ReportFinished(t, f, "01")
+		return headlessFinish
 	})
-	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner))
+	f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil, onHeadless(fake, runner), quickRetry)
 	rigs.WaitLoginKnown(t, f.H)
 	rigs.HangTests(fake)
 	ctx, cancel := context.WithTimeout(context.Background(), rigs.DetectWait)
@@ -481,13 +487,10 @@ func TestClaudeLoginHeadlessSameErrorLineStartsNothingAgain(t *testing.T) {
 
 	runner.Restart(t, f.H)
 	rigs.WaitLoginKnown(t, f.H)
-	rigs.WaitHolds(t, f, events.BackgroundTaskGateHeld, 1)
 	evs := f.Subscribe(ctx, t)
-	servertest.AppendLines(t, <-written, ended...)
+	succeedAfterRestart(ctx, t, f.H, fake)
 
 	servertest.WaitForEvent(ctx, t, evs, wire.EventRootCompleted, "")
 	f.AssertMerged(t, "01")
-	if n := rigs.TestRequests(fake); n != 1 {
-		t.Fatalf("test requests = %d, want 1", n)
-	}
+	rigs.WaitHolds(t, f, events.LoginHeld, 1)
 }
