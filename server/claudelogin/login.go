@@ -86,6 +86,10 @@ type Options struct {
 	// RetryDelays are the Login hold's waits before each "continue" to an agent
 	// that still fails while the login works, on the login clock.
 	RetryDelays []time.Duration
+	// SignInLinkTimeout is how long a sign-in may show no link, and SignInTimeout
+	// how long it may run, both from its start and on the login clock.
+	SignInLinkTimeout time.Duration
+	SignInTimeout     time.Duration
 	// ClockFile moves the login clock ahead by the duration written in it. A
 	// test seam.
 	ClockFile string

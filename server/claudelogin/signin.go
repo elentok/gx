@@ -60,6 +60,8 @@ var (
 	ErrNoSignIn = errors.New("no Claude sign-in is open")
 	// ErrSignInChecking means a code is already being checked.
 	ErrSignInChecking = errors.New("a Claude sign-in code is already being checked")
+	// ErrSignInKeychainLocked means a code could not be saved.
+	ErrSignInKeychainLocked = errors.New("the keychain is locked")
 )
 
 // signInArgs and signInEnv keep claude from opening a browser on this machine;
