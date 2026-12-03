@@ -274,6 +274,7 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx tickets set <new-addr> --status open --expected-context-window <tokens>`",
 			"`--expected-context-window <tokens> --body -`",
 			"## When the fork guard rejects `gx check`",
+			"**Finish a tiny remainder.**", "about **10K** of work or less", "Finishing steps are", "A named edit",
 		}},
 		{"implement fork sizing", "gx-implement/SKILL.md", []string{
 			"**Size the child from what you measured.**",

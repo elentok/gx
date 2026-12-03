@@ -53,7 +53,7 @@ func assertContextNote(t *testing.T, out string) {
 	if got.Hook.Event != "PostToolUse" {
 		t.Errorf("hookEventName = %q, want PostToolUse", got.Hook.Event)
 	}
-	for _, want := range []string{"automated note from gx", "no person sent it", "does not stop you", "90000", "Forking when the ticket outgrows budget", "gx-implement", "just finish"} {
+	for _, want := range []string{"automated note from gx", "no person sent it", "does not stop you", "90000", "Forking when the ticket outgrows budget", "gx-implement", "just finish", "only finishing steps", "10K of work or less", "in this session"} {
 		if !strings.Contains(got.Hook.Context, want) {
 			t.Errorf("note %q lacks %q", got.Hook.Context, want)
 		}

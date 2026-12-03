@@ -40,7 +40,8 @@ const (
 	Resumed           Type = "resumed"
 	VerifyCapStopped  Type = "verify-cap-stopped"
 	// ForkGuardFired is an implement session interrupted before its smart zone
-	// and told to commit what passes and fork the rest.
+	// and told to commit what passes, then finish a tiny remainder or fork a
+	// larger one.
 	ForkGuardFired Type = "fork-guard-fired"
 	// CapPromptDelivered is the wrap-up prompt of a cap stop reaching its
 	// session. A stop logged with PromptOwed counts only once this follows.

@@ -157,24 +157,37 @@ call, and `work` is total minus prefix. A `~` marks a prefix and work based on a
   trigger.
 
 If the check itself fails (the command errors or can't identify the session), treat that as
-over-budget — fail toward forking, not past it.
+over-budget: a fork trigger fires.
 
-As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it to
-commit what passes and fork the rest without compacting. If that stop cut off `gx check`, see
-[When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check). For any other
-command it cut off, see [Commands a gx stop interrupted](#commands-a-gx-stop-interrupted).
+As a backstop, gx interrupts an implement session once, 20000 below the smart zone, and tells it not
+to compact: commit what passes, then finish a tiny remainder or fork the rest. If that stop cut off
+`gx check`, see [When the fork guard rejects `gx check`](#when-the-fork-guard-rejects-gx-check). For
+any other command it cut off, see [Commands a gx stop interrupted](#commands-a-gx-stop-interrupted).
 
 Cost grows with turns as well as with context size, because the whole context is re-read on every
 turn. In one sample, the tickets in the costliest decile ran about 180 turns against about 40 for a
-median ticket, and most stayed under 90K. So also fork at about **100 tool calls** with work left,
-even if the token check passes.
+median ticket, and most stayed under 90K. So about **100 tool calls** with work left is also a fork
+trigger, even if the token check passes.
 
 Also fork, independent of token count, on a **kind-mismatch**: if mid-implementation you discover
 the ticket actually needs new plumbing/infra the original ticket didn't scope for (not just an
 extension of existing logic), that's gx-to-tickets' plumbing/feature split showing up late, not a
 budget problem — fork it the same way regardless of how much budget is left.
 
-When either trigger fires:
+**Finish a tiny remainder.** A new session costs much start-up context. So when a fork trigger
+fires (90K total, about 100 tool calls, a failed budget check or the fork guard), finish in this
+session if what is left is only finishing steps, or named edits of about **10K** of work or less.
+
+- Finishing steps are: the final `gx check` and fixes for failures your own diff causes, repeat
+  runs, the diff review, the commit, the iteration summary, spec deviations and the finished report.
+- A named edit is one whose file and change you can state now, with no more exploration. The 10K
+  covers all of them together, with their tests.
+- An unrun Mock check and unwritten tests are not finishing steps. They count toward the 10K.
+- The 10K is counted once, from the first time a trigger fires. A later checkpoint does not reset
+  it. If the remainder grows past it, fork.
+- A kind-mismatch is still forked, whatever its size.
+
+Otherwise, and for a kind-mismatch, fork:
 
 1. **Finish the current thread to green.** Get to the nearest point where tests pass and the code
    compiles/typechecks — don't fork off a broken half-edit. If nothing's been coded yet (the
