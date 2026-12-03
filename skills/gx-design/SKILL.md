@@ -66,7 +66,7 @@ it as a `❓ **Q1**` card with a `gx-question` block, after the link to the mock
 prose gets no card, so the person sees only the chat and gx never marks the session Actionable.
 The turn that hands over a grilling ticket's checklist also ends with a card, asking whether the work is done.
 
-The `gx-question` block is YAML with a `type` key (`yes-no` or `options`), never JSON and never
+The `gx-question` block is YAML with a `type` key (`yes-no` or `options`; the denied probe round below uses `text`), never JSON and never
 free fields such as `id`, `question` or `recommendation`. The format is in
 [gx-tracker-questions.md](../gx-tracker-questions.md) "The question block". A block with unknown fields
 does not parse and the question loses its buttons. In an `options` block, `recommended` must be the
@@ -75,6 +75,15 @@ option's `id` exactly as written (for example `a`, not the label's letter `A`).
 The questions must be the last thing in the turn: no tool call, and no text, after them. The UI can
 hide earlier text of a turn once later tool calls or text follow it, so questions printed before a
 trailing call go unseen. Never pad the end with a tool call or a closing line.
+
+**Denied research probe.** When research reports a denied probe, follow gx-research's
+[Denied probe](../gx-research/SKILL.md#denied-probe), and for a map ticket gx-wayfinder's
+[Denied probe](../gx-wayfinder/SKILL.md#denied-probe). The request is a round with a `gx-question`
+block of `type: text`, never `gx tickets ask`. First finish the other work of the run, including the
+`--design-step` and commit steps of [After every run](#after-every-run). Then print the round as the
+last thing in the turn. It ends the run in place of the run-end line, so auto-advance does not start
+the next session before the Person reads it. This applies in the charting run too, and a research
+ticket waiting this way stops the chain.
 
 ## Detecting the next step
 
@@ -512,6 +521,8 @@ Examples:
 ✅ Resolve tickets: resolved ticket 04-foo. Next: start a fresh session (/clear in Claude, /new in Codex), run /gx-design <epic> in Claude or $gx-design <epic> in Codex
 ✅ Create tickets: epic <epic>-impl created. Next: launch it from the TUI Queue tab
 ```
+
+A run with a [denied research probe](#asking-questions) ends with its round, not with this line.
 
 `Next:` only marks that the run ended: gx reads no phase from the text after it. This line must be
 the last output of the turn. gx reads it and raises the session as Actionable itself, so call

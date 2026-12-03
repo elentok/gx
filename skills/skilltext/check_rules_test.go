@@ -224,6 +224,19 @@ func TestCheckRulesAnchors(t *testing.T) {
 			"`gx check`", "## Map research", "`research/<name>`", "push that branch", "Open no PR", "no remote, or when the push fails",
 			"never a temporary worktree path", "`git show <branch>:<path>`", "docs-only commit elsewhere skips it",
 		}},
+		{"research denied probe", "gx-research/SKILL.md", []string{
+			"## Denied probe", "**The subagent:**", "**The caller**", "such as searching the tool's binary",
+			"`gx tickets ask`", "remove secrets", "\"no verdict\" error is not a denial",
+			"](../gx-wayfinder/SKILL.md#denied-probe)",
+		}},
+		{"wayfinder denied probe", "gx-wayfinder/SKILL.md", []string{
+			"### Denied probe", "no Resolution", "`gx tickets section <addr> \"Waiting for the Person\" -`",
+			"`gx tickets set <addr> --status open`", "](../gx-research/SKILL.md#denied-probe)",
+		}},
+		{"design denied probe", "gx-design/SKILL.md", []string{
+			"**Denied research probe.**", "`type: text`", "in place of the run-end line", "stops the chain",
+			"](../gx-wayfinder/SKILL.md#denied-probe)",
+		}},
 		{"wayfinder links research push rule", "gx-wayfinder/SKILL.md", []string{"](../gx-research/SKILL.md#map-research)"}},
 		{"investigate", "gx-investigate/SKILL.md", []string{
 			"`gx check`", "**Write files with Write, in their own call.**", "never end on an \"Open question\"",

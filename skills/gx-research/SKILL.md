@@ -12,6 +12,26 @@ Its job:
 3. Save it where the repo already keeps such notes; match the existing convention, and if there is none, put it somewhere sensible and say where. Research that resolves a map ticket also follows [Map research](#map-research). Other research pushes nothing. Name the file in your report with a `gx files url <path>` link; never start an HTTP server.
 4. Run `gx check` for a commit made by a ticket agent that will report `--iteration-status finished` (the finish guard; exit 3 passes), and for any commit that holds more than docs. A docs-only commit elsewhere skips it. Run it unpiped, and report a FAIL as a failure.
 
+## Denied probe
+
+A live probe that the research needs can be denied by the permission classifier or by a permission rule. Put these rules in the subagent's brief. A classifier "no verdict" error is not a denial: it keeps its retry-once rule.
+
+**The subagent:**
+
+- Do not retry the probe reworded or narrowed to get past the denial.
+- Do not use another source in its place to settle that fact, such as searching the tool's binary.
+- Finish the research that does not depend on the fact.
+- Write the fact in the findings file as waiting for the Person, never as confirmed or inferred.
+- Report to the caller the exact command, what output is needed and which question it answers. Never ask the Person yourself.
+
+**The caller** asks the Person to run the command, in the way the current session asks questions:
+
+- A ticket-agent run: `gx tickets ask`.
+- A gx-design session: a printed round, as [Asking questions](../gx-design/SKILL.md#asking-questions) says.
+- Otherwise: in the chat.
+
+The request shows the exact command, says what output to paste back, and says to remove secrets from the output first. Every decision that rests on the fact waits for the output. For a map ticket, also follow gx-wayfinder's [Denied probe](../gx-wayfinder/SKILL.md#denied-probe).
+
 ## Map research
 
 These rules apply to research that resolves a [wayfinder](../gx-wayfinder/SKILL.md) map ticket, whether charting fires it or "Work through the map" resolves it. The dispatching agent says in the subagent's brief that the research is for a map ticket, and does not tell the worker to skip the push.
