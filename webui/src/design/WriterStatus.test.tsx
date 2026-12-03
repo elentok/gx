@@ -464,6 +464,23 @@ test("Status and Chat stay reachable while the round is open", async () => {
   expect(screen.getByRole("group", { name: "Questions" })).toBeTruthy()
 })
 
+test("a picked answer still counts while Status is selected and is still picked back in Questions", async () => {
+  await renderAsking()
+  const alpha = () =>
+    within(screen.getByRole("group", { name: "Questions" })).getByRole("button", { name: "Alpha" })
+  fireEvent.click(alpha())
+  const picked = alpha().getAttribute("aria-pressed")
+  fireEvent.click(writingView().getByRole("button", { name: "Status" }))
+  expect(pressedViews()).toEqual([
+    ["Status", "true"],
+    ["Questions (1 of 1)", "false"],
+    ["Chat", "false"],
+  ])
+  fireEvent.click(writingView().getByRole("button", { name: /^Questions/ }))
+  expect(picked).toBe("true")
+  expect(alpha().getAttribute("aria-pressed")).toBe("true")
+})
+
 test("sending the answers returns to Status, also once the round is gone", async () => {
   const answer = vi.fn(async () => ({}))
   const { page, now } = await renderAsking({ answer })

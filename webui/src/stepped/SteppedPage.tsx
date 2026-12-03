@@ -2,8 +2,9 @@ import { Box, chakra } from "@chakra-ui/react"
 import { useCallback, useEffect, useState, type ReactNode } from "react"
 import { currentConfirm, useConfirmRequest } from "../actions/confirmRequest"
 import { useConnectionContext, useConnectionState } from "../connection"
-import { DesignChat, SegButton, SegGroup, type ChatView } from "../design/ChatLog"
+import { DesignChat } from "../design/ChatLog"
 import { hasChat, roundKeyOf, roundOf, useSessionChat, type FetchChat } from "../design/chat"
+import { type RoundDraft, useRoundDraft } from "../design/roundDraft"
 import { useFocusReport, type PostFocus } from "../design/focus"
 import type { OpenFlow, ResumeSession, StopSession } from "../design/open"
 import type { PostAnswer, PostPrompt } from "../design/prompt"
@@ -13,9 +14,11 @@ import type { SessionInfo, SessionResult } from "../generated/server"
 import { SubagentOriginContext } from "../subagentOrigin"
 import { PageHeader } from "../page/PageHeader"
 import { useKeyboardOpen } from "../page/useKeyboardOpen"
+import { isAnswered } from "../ui/question-sheet/round"
 import { useDevice } from "../useWide"
 import type { SteppedModel } from "./model"
 import { Progress, StepLine, StepsSheet, summaryLine, type ExtraStep } from "./Progress"
+import { ViewSwitch, type ChatView } from "./ViewSwitch"
 
 /** The injected actions the frame talks to the server through. */
 export interface SteppedActions {
@@ -108,6 +111,20 @@ function SessionStrip({
   )
 }
 
+// The one owner of a round's draft: the tab's count and the chat's sheet read the same copy. The draft hook
+// reads storage on mount only, so the caller keys this by session and round.
+function RoundDraftOwner({
+  sessionId,
+  roundKey,
+  children,
+}: {
+  sessionId: string
+  roundKey: string
+  children: (draft: RoundDraft) => ReactNode
+}) {
+  return children(useRoundDraft(sessionId, roundKey))
+}
+
 /** The title row and the Chat and Progress columns every stepped flow shares. */
 export function SteppedPage({
   address,
@@ -179,18 +196,78 @@ export function SteppedPage({
   // Derived, not stored, so it cannot go stale: a round opens in Questions, and the reader's pick holds for
   // that session and round only. The message list and the impl link both read it.
   const viewKey = `${session?.id}|${roundKeyOf(chat)}`
-  const hasRound = chatty && roundOf(chat).length > 0
+  const round = chatty ? roundOf(chat) : []
+  const hasRound = round.length > 0
+  const hasStatus = !!status
   const picked = pick?.key === viewKey ? pick.view : undefined
-  const gone = (picked === "status" && !status) || (picked === "questions" && !hasRound)
+  const gone = (picked === "status" && !hasStatus) || (picked === "questions" && !hasRound)
   const view: ChatView =
-    picked && !gone ? picked : hasRound ? "questions" : status ? "status" : "chat"
+    picked && !gone ? picked : hasRound ? "questions" : hasStatus ? "status" : "chat"
   const onView = useCallback((next: ChatView) => setPick({ key: viewKey, view: next }), [viewKey])
-  // With a round, the switch and the status sit inside the chat, which counts the answers.
-  const statusOnly = view === "status" && !hasRound
+  // Leaving the questions (a send, Escape) goes to Status where the page has one.
+  const onQuestions = useCallback(
+    (on: boolean) => onView(on ? "questions" : hasStatus ? "status" : "chat"),
+    [onView, hasStatus],
+  )
+  // Above the keyed draft owner: a round landing remounts the chat and must not close the Auto popover.
+  const [autoMenuSession, setAutoMenuSession] = useState<string>()
   // The Status view counts too: its writer cards update from the same subagent watch as the chat.
   useFocusReport(conn, session?.id, connState.streams, !!session && chatty, actions.focus)
   const menu = (onOpenChange: (open: boolean) => void = () => {}) =>
     designMenu({ shown: session, live, onSelect: setSelected, onOpenChange })
+  // The impl link, the view switch and the chat. The draft is absent until a chat has loaded.
+  const column = (roundDraft?: RoundDraft) => (
+    <>
+      {view !== "status" && chatTop?.({ questions: view === "questions" })}
+      {/* Without a round it hides with the title row: the question needs the height the keyboard leaves. */}
+      {(hasRound || (hasStatus && !compact)) && (
+        <ViewSwitch
+          view={view}
+          onView={onView}
+          withStatus={hasStatus}
+          round={
+            hasRound
+              ? {
+                  answered: round.filter((c) => isAnswered(roundDraft?.draft.answers[c.label]))
+                    .length,
+                  total: round.length,
+                }
+              : undefined
+          }
+          menu={compact && hasRound ? menu(holdMenu) : undefined}
+        />
+      )}
+      {view !== "status" && (
+        <SubagentOriginContext.Provider value={origin}>
+          <DesignChat
+            session={session}
+            chat={chat}
+            refetch={refetchChat}
+            post={actions.post}
+            answer={actions.answer}
+            done={model?.done}
+            nextTitle={model?.nextTitle}
+            working={working(session)}
+            questions={view === "questions"}
+            onQuestions={onQuestions}
+            roundDraft={roundDraft}
+            autoMenu={{
+              open: !!session && autoMenuSession === session.id,
+              setOpen: (open) => setAutoMenuSession(open ? session?.id : undefined),
+            }}
+            countLine={countLine}
+            actions={{
+              address,
+              open: actions.open,
+              newSession: actions.newSession,
+              resume: actions.resume,
+              fetchScreen: actions.fetchScreen,
+            }}
+          />
+        </SubagentOriginContext.Provider>
+      )}
+    </>
+  )
   return (
     <Box data-mock-part="page" display="flex" flexDirection="column" flex="1" minH="0">
       {stepsOpen && model && (
@@ -274,48 +351,15 @@ export function SteppedPage({
           gridRow={1}
           gridColumn={1}
         >
-          {/* Hidden with the title row: the question needs the height the keyboard leaves. */}
-          {!!status && !hasRound && !compact && (
-            <SegGroup writing>
-              <SegButton on={view === "status"} onClick={() => onView("status")}>
-                Status
-              </SegButton>
-              <SegButton on={view === "chat"} onClick={() => onView("chat")}>
-                Chat
-              </SegButton>
-            </SegGroup>
-          )}
-          {statusOnly ? (
-            status
+          {session && chatty && chat ? (
+            <RoundDraftOwner key={viewKey} sessionId={session.id} roundKey={roundKeyOf(chat)}>
+              {column}
+            </RoundDraftOwner>
           ) : (
-            <>
-              {view !== "status" && chatTop?.({ questions: view === "questions" })}
-              <SubagentOriginContext.Provider value={origin}>
-                <DesignChat
-                  session={session}
-                  chat={chat}
-                  refetch={refetchChat}
-                  post={actions.post}
-                  answer={actions.answer}
-                  done={model?.done}
-                  nextTitle={model?.nextTitle}
-                  working={working(session)}
-                  tabsMenu={compact && hasRound ? menu(holdMenu) : undefined}
-                  view={view}
-                  onView={onView}
-                  status={status}
-                  countLine={countLine}
-                  actions={{
-                    address,
-                    open: actions.open,
-                    newSession: actions.newSession,
-                    resume: actions.resume,
-                    fetchScreen: actions.fetchScreen,
-                  }}
-                />
-              </SubagentOriginContext.Provider>
-            </>
+            column()
           )}
+          {/* Outside the keyed owner, so a round that arrives or goes does not remount it. */}
+          {view === "status" && status}
         </Box>
         {stepsInline && (
           <Box

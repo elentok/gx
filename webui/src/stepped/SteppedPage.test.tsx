@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { cleanup, fireEvent, screen, within } from "@testing-library/react"
 import { afterEach, expect, test, vi } from "vitest"
 import { ConnectionContext, type Connection, type ConnectionState } from "../connection"
 import type { MapStep, SessionInfo } from "../generated/server"
@@ -93,6 +93,20 @@ test("a live session's header holds no model", async () => {
   await screen.findByRole("heading", { name: "gx" })
   expect(screen.getByTestId("page-header-meta").textContent).not.toContain("Opus")
   expect(screen.getByTestId("page-header-subtitle").textContent).not.toContain("Opus")
+})
+
+test("a status view opens first and the frame's switch swaps it with the chat", () => {
+  render({ status: <p>status cards</p> })
+  const switcher = within(screen.getByRole("group", { name: "Writing view" }))
+  expect(screen.getByRole("region", { name: "Writer status" }).textContent).toContain(
+    "status cards",
+  )
+  expect(switcher.queryByRole("button", { name: /^Questions/ })).toBeNull()
+  fireEvent.click(switcher.getByRole("button", { name: "Chat" }))
+  expect(screen.getByRole("region", { name: "Chat" })).toBeTruthy()
+  expect(screen.queryByText("status cards")).toBeNull()
+  fireEvent.click(switcher.getByRole("button", { name: "Status" }))
+  expect(screen.getByText("status cards")).toBeTruthy()
 })
 
 test("the optional slots render only when given", () => {

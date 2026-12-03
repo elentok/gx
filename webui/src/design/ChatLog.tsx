@@ -1,5 +1,5 @@
-import { Box, chakra } from "@chakra-ui/react"
-import { useCallback, useEffect, useState, type ReactNode } from "react"
+import { Box } from "@chakra-ui/react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useConnectionContext, useConnectionState } from "../connection"
 import type { SessionChatResponse, SessionInfo } from "../generated/server"
 import { FileLinkProvider } from "../files/FileLinkContext"
@@ -24,9 +24,8 @@ import {
 import { NoChatNotice } from "./NoChatNotice"
 import type { PostAnswer, PostPrompt } from "./prompt"
 import { QuestionSheet } from "./QuestionSheet"
-import { isAnswered } from "../ui/question-sheet/round"
 import { PROMPT_BOX_SELECTOR } from "../ui/expandable-text/look"
-import { type RoundDraft, useRoundDraft } from "./roundDraft"
+import type { RoundDraft } from "./roundDraft"
 import { useTypingInSheet } from "./useTypingInSheet"
 
 // The sheet and the composer share the round's answers (see useRoundDraft: they survive a reload).
@@ -138,150 +137,42 @@ function ChatTail({
 // Every dialog and popover (Send, jump menu, screen, steps) is one of these; Escape closes the top one first.
 const LAYERS = '[role="dialog"],[role="alertdialog"],[role="menu"]'
 
-/** What the center column of a stepped page shows. */
-export type ChatView = "status" | "questions" | "chat"
-
-/** The switch's frame. `writing` marks a switch that has a Status segment. */
-export function SegGroup({ writing, children }: { writing: boolean; children: ReactNode }) {
-  return (
-    <Box
-      data-mock-part={writing ? "view-switch" : undefined}
-      role="group"
-      aria-label={writing ? "Writing view" : "View"}
-      display="flex"
-      gap="3px"
-      p="3px"
-      flex="none"
-      bg="surface.raised"
-      borderRadius="box"
-    >
-      {children}
-    </Box>
-  )
-}
-
-function ViewToggle({
-  answered,
-  total,
-  view,
-  onView,
-  withStatus,
-  menu,
-}: {
-  answered: number
-  total: number
-  view: ChatView
-  onView: (view: ChatView) => void
-  withStatus: boolean
-  /** The ⋯ menu, here while the keyboard layout hides the title row. */
-  menu?: ReactNode
-}) {
-  const tabs = (
-    <SegGroup writing={withStatus}>
-      {withStatus && (
-        <SegButton on={view === "status"} onClick={() => onView("status")}>
-          Status
-        </SegButton>
-      )}
-      <SegButton on={view === "questions"} onClick={() => onView("questions")}>
-        Questions ({answered} of {total})
-      </SegButton>
-      <SegButton on={view === "chat"} onClick={() => onView("chat")}>
-        Chat
-      </SegButton>
-    </SegGroup>
-  )
-  if (!menu) return tabs
-  return (
-    <Box display="flex" alignItems="center" gap="2" flex="none">
-      <Box flex="1" minW="0" display="flex">
-        {tabs}
-      </Box>
-      {menu}
-    </Box>
-  )
-}
-
-export function SegButton({
-  on,
-  onClick,
-  children,
-}: {
-  on: boolean
-  onClick: () => void
-  children: ReactNode
-}) {
-  return (
-    <chakra.button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      flex="1"
-      minH="40px"
-      whiteSpace="nowrap"
-      px="3"
-      borderRadius="control"
-      fontWeight="semibold"
-      bg={on ? "surface" : "transparent"}
-      color={on ? "text" : "text.muted"}
-      boxShadow={on ? "0 0 0 1px {colors.border}" : "none"}
-      fontSize="15px"
-      cursor="pointer"
-    >
-      {children}
-    </chakra.button>
-  )
-}
-
-// Everything that depends on the round. The caller keys it by round, so a new round starts blank (and in the
-// Questions view) while a refetch of the same round keeps every answer.
-function ChatBody({
+// The chat of a Claude or Codex session. Other harnesses have no chat, so DesignChat never mounts this for them.
+function ChatLog({
   session,
-  roundKey,
   chat,
-  connected,
+  refetch,
   post,
   answer,
-  onStale,
   done,
   nextTitle,
   working: step,
   actions,
-  view,
-  onView,
-  status,
-  countLine,
+  questions,
+  onQuestions,
+  roundDraft,
   autoMenu,
+  countLine,
   logTail,
-  tabsMenu,
 }: {
-  status?: ReactNode
-  countLine?: ReactNode
-  /** After the messages, before the answered lines. */
-  logTail?: ReactNode
-  tabsMenu?: ReactNode
   session: SessionInfo
-  roundKey: string
   chat: SessionChatResponse
-  connected: boolean
+  refetch: () => void
   post?: PostPrompt
   answer?: PostAnswer
-  onStale: () => void
   done?: boolean
   nextTitle?: string
   working?: WorkingStep
   actions: FailureActions
-  view: ChatView
-  onView: (view: ChatView) => void
+  questions: boolean
+  onQuestions: (on: boolean) => void
+  roundDraft: RoundDraft
   autoMenu: AutoMenuState
+  countLine?: ReactNode
+  logTail?: ReactNode
 }) {
-  const roundDraft = useRoundDraft(session.id, roundKey)
-  const round = roundOf(chat)
-  const hasRound = round.length > 0
-  const questions = view === "questions"
-  // Leaving the questions (a send, Escape) goes to Status where the page has one.
-  const away: ChatView = status ? "status" : "chat"
-  const onQuestions = useCallback((on: boolean) => onView(on ? "questions" : away), [onView, away])
+  const conn = useConnectionContext()
+  const connected = useConnectionState(conn).connected
   useEffect(() => {
     if (!questions) return
     // Capture phase: judge the layers as they were before this same Escape closes one of them.
@@ -311,113 +202,41 @@ function ChatBody({
   )
   return (
     <FileLinkProvider base={{ session: session.id }} recheckKey={chat.messages.at(-1)?.id}>
-      {/* The status cards keep their height, so the page region scrolls them. */}
-      <Box
-        display="flex"
-        flexDirection="column"
-        gap="3"
-        flex="1"
-        minH={view === "status" ? undefined : "0"}
-      >
-        {hasRound && (
-          <ViewToggle
-            answered={round.filter((c) => isAnswered(roundDraft.draft.answers[c.label])).length}
-            total={round.length}
-            view={view}
-            onView={onView}
-            withStatus={!!status}
-            menu={tabsMenu}
+      <Box data-mock-part="chat" display="flex" flexDirection="column" gap="3" flex="1" minH="0">
+        {questions ? (
+          // The count line already reports the writers, and the card would push the options off a phone.
+          (countLine ?? card)
+        ) : (
+          <ChatMessages
+            chat={chat}
+            tail={
+              <>
+                {/* The scroller is a flex column: without this the card shrinks to a clipped strip. */}
+                {logTail && <Box flexShrink="0">{logTail}</Box>}
+              </>
+            }
+            sessionId={session.id}
+            end={<SwitchLine session={session} />}
+            bottom={card}
           />
         )}
-        {view === "status" ? (
-          status
-        ) : (
-          <Box
-            data-mock-part="chat"
-            display="flex"
-            flexDirection="column"
-            gap="3"
-            flex="1"
-            minH="0"
-          >
-            {questions ? (
-              // The count line already reports the writers, and the card would push the options off a phone.
-              (countLine ?? card)
-            ) : (
-              <ChatMessages
-                chat={chat}
-                tail={
-                  <>
-                    {/* The scroller is a flex column: without this the card shrinks to a clipped strip. */}
-                    {logTail && <Box flexShrink="0">{logTail}</Box>}
-                  </>
-                }
-                sessionId={session.id}
-                end={<SwitchLine session={session} />}
-                bottom={card}
-              />
-            )}
-            <ChatTail
-              session={session}
-              chat={chat}
-              connected={connected}
-              post={post}
-              answer={answer}
-              onStale={onStale}
-              done={done}
-              nextTitle={nextTitle}
-              actions={actions}
-              questions={questions}
-              onQuestions={onQuestions}
-              roundDraft={roundDraft}
-              autoMenu={autoMenu}
-            />
-          </Box>
-        )}
+        <ChatTail
+          session={session}
+          chat={chat}
+          connected={connected}
+          post={post}
+          answer={answer}
+          onStale={refetch}
+          done={done}
+          nextTitle={nextTitle}
+          actions={actions}
+          questions={questions}
+          onQuestions={onQuestions}
+          roundDraft={roundDraft}
+          autoMenu={autoMenu}
+        />
       </Box>
     </FileLinkProvider>
-  )
-}
-
-// The chat of a Claude or Codex session. Other harnesses have no chat, so DesignChat never mounts this for them.
-function ChatLog({
-  session,
-  chat,
-  refetch,
-  ...rest
-}: {
-  session: SessionInfo
-  chat: SessionChatResponse
-  refetch: () => void
-  post?: PostPrompt
-  answer?: PostAnswer
-  done?: boolean
-  nextTitle?: string
-  working?: WorkingStep
-  actions: FailureActions
-  view: ChatView
-  onView: (view: ChatView) => void
-  status?: ReactNode
-  countLine?: ReactNode
-  logTail?: ReactNode
-  tabsMenu?: ReactNode
-}) {
-  const conn = useConnectionContext()
-  const connected = useConnectionState(conn).connected
-  // Lives above the keyed ChatBody: a round landing remounts it and must not close the Auto popover.
-  const [autoMenuOpen, setAutoMenuOpen] = useState(false)
-  const roundKey = roundKeyOf(chat)
-  return (
-    <ChatBody
-      key={roundKey}
-      autoMenu={{ open: autoMenuOpen, setOpen: setAutoMenuOpen }}
-      session={session}
-      roundKey={roundKey}
-      chat={chat}
-      connected={connected}
-      onStale={refetch}
-      {...rest}
-    />
   )
 }
 
@@ -432,21 +251,17 @@ export function DesignChat({
   nextTitle,
   working,
   actions,
-  view,
-  onView,
-  status,
+  questions,
+  onQuestions,
+  roundDraft,
+  autoMenu,
   countLine,
   logTail,
-  tabsMenu,
 }: {
-  /** The Status view, which adds its segment to the switch of an open round. */
-  status?: ReactNode
   /** Above the questions, in the Questions view only. */
   countLine?: ReactNode
   /** Entries after the Chat view's messages. */
   logTail?: ReactNode
-  /** The ⋯ menu in the view tabs row (keyboard layout). */
-  tabsMenu?: ReactNode
   session?: SessionInfo
   /** The session's chat, fetched by the page; null while it loads. */
   chat?: SessionChatResponse | null
@@ -460,9 +275,13 @@ export function DesignChat({
   /** The step the busy row names, and the ticket during Resolve tickets. */
   working?: WorkingStep
   actions: FailureActions
-  /** The page derives it. "questions" is only the sheet, the failure notices and the composer. */
-  view: ChatView
-  onView: (view: ChatView) => void
+  /** The page decides. Shown questions are only the sheet, the failure notices and the composer. */
+  questions: boolean
+  /** Shows or leaves the questions; the page picks where leaving goes. Pass a stable one. */
+  onQuestions: (on: boolean) => void
+  /** The open round's draft (useRoundDraft); present once `chat` is, for a harness with a chat. */
+  roundDraft?: RoundDraft
+  autoMenu: AutoMenuState
 }) {
   if (!session) return null
   if (!hasChat(session.harness)) {
@@ -481,10 +300,9 @@ export function DesignChat({
       </>
     )
   }
-  if (!chat) return null
+  if (!chat || !roundDraft) return null
   return (
     <ChatLog
-      key={session.id}
       session={session}
       chat={chat}
       refetch={refetch}
@@ -494,12 +312,12 @@ export function DesignChat({
       nextTitle={nextTitle}
       working={working}
       actions={actions}
-      view={view}
-      onView={onView}
-      status={status}
+      questions={questions}
+      onQuestions={onQuestions}
+      roundDraft={roundDraft}
+      autoMenu={autoMenu}
       countLine={countLine}
       logTail={logTail}
-      tabsMenu={tabsMenu}
     />
   )
 }
