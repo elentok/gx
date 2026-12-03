@@ -169,48 +169,13 @@ func (pr *ptyRelay) deliver(text string, policy deliver.Policy) error {
 // dir is the session folder.
 func (pr *ptyRelay) dir() string { return filepath.Join(pr.p.Root, pr.ss.session.Label) }
 
-// resendOwn presses submit while the input box holds the prompt gx last typed
-// and no person input reached the session since. Once that sent it, it waits for
-// the turn to end: a prompt typed into a busy agent is only queued.
+// resendOwn sends the prompt gx typed that still sits in the input box. Once
+// sent, it waits for the turn to end: a prompt typed into a busy agent is only
+// queued.
 func (pr *ptyRelay) resendOwn(wait time.Duration) error {
-	const maxEnters = 3
-	for enters := 0; ; enters++ {
-		unsent := false
-		// One batch, so a person's key cannot land between the check and Enter.
-		err := pr.batch(func() error {
-			n, known, err := pr.ss.holder.PersonInputs()
-			if err != nil || !known {
-				return err
-			}
-			rows, read, err := pr.ss.holder.StyledScreenRead()
-			if err != nil || read.Resized {
-				return err
-			}
-			unsent = typedprompt.Unsent(pr.dir(), rows, int(n))
-			if !unsent || enters == maxEnters {
-				return nil
-			}
-			return pr.ss.holder.SendKeys(pr.p.typing(pr.ss).SubmitKey(false))
-		})
-		if err != nil {
-			return err
-		}
-		if !unsent {
-			if enters == 0 {
-				return nil
-			}
-			break
-		}
-		if enters == maxEnters {
-			return nil
-		}
-		started, err := pr.waitStart(wait)
-		if err != nil {
-			return err
-		}
-		if started {
-			break
-		}
+	outcome, err := pr.submitOwn(wait)
+	if err != nil || outcome != ownSent {
+		return err
 	}
 	turn, err := pr.p.turns().awaitNotBusy(pr.ss)
 	if err != nil {
@@ -218,6 +183,64 @@ func (pr *ptyRelay) resendOwn(wait time.Duration) error {
 	}
 	pr.turn = turn
 	return nil
+}
+
+// ownOutcome is what submitOwn found. It means nothing next to an error.
+type ownOutcome int
+
+const (
+	ownNotOurs     ownOutcome = iota // the first check did not find gx's prompt
+	ownStillUnsent                   // the box holds it after the last Enter
+	ownSent
+)
+
+// submitOwn presses submit, a limited number of times, until the turn starts or
+// the box no longer holds gx's unsent prompt.
+func (pr *ptyRelay) submitOwn(wait time.Duration) (ownOutcome, error) {
+	const maxEnters = 3
+	for enters := 0; ; enters++ {
+		unsent, err := pr.pressIfUnsent(enters < maxEnters)
+		switch {
+		case err != nil:
+			return ownNotOurs, err
+		case !unsent && enters == 0:
+			return ownNotOurs, nil
+		case !unsent:
+			return ownSent, nil
+		case enters == maxEnters:
+			return ownStillUnsent, nil
+		}
+		started, err := pr.waitStart(wait)
+		if err != nil {
+			return ownNotOurs, err
+		}
+		if started {
+			return ownSent, nil
+		}
+	}
+}
+
+// pressIfUnsent reports whether the input box holds the prompt gx last typed
+// with no person input since, and then presses submit if press allows it. An
+// unknown input count or a resized screen read counts as not holding it. It is
+// one batch, so a person's key cannot land between the check and Enter.
+func (pr *ptyRelay) pressIfUnsent(press bool) (unsent bool, err error) {
+	err = pr.batch(func() error {
+		n, known, err := pr.ss.holder.PersonInputs()
+		if err != nil || !known {
+			return err
+		}
+		rows, read, err := pr.ss.holder.StyledScreenRead()
+		if err != nil || read.Resized {
+			return err
+		}
+		unsent = typedprompt.Unsent(pr.dir(), rows, int(n))
+		if !unsent || !press {
+			return nil
+		}
+		return pr.ss.holder.SendKeys(pr.p.typing(pr.ss).SubmitKey(false))
+	})
+	return unsent, err
 }
 
 // deliverErr maps a holder failure to the session's death and leaves every
