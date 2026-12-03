@@ -231,8 +231,8 @@ declarations into a new file in the same package (for example `server/sessionsta
 
 `sizeguard` (a test-only package) fails when a limit is passed; never raise a limit. Run
 `gx check --kind guards` (seconds) after adding lines or waits. It runs the
-size, sleep, env, old-word, Playwright and setstate guards, and the agent index guards
-(`skills/skilltext`) when an index file or another `.ai/` file changes. A per-file or
+size, sleep, env, old-word, Playwright and setstate guards, and the skill text tests (`./skills`,
+`./skills/skilltext`) when a skill or agent doc changes. A per-file or
 per-type breach is fixed by splitting. The package measures (files, source lines, test lines, `Test`
 funcs) are totals over the whole directory, so splitting a file cannot lower them (a new file adds
 header lines): trim tests or move code to another package. Take the fix from sizeguard's line

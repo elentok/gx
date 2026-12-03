@@ -198,8 +198,8 @@ func TestRepoChecksLimits(t *testing.T) {
 }
 
 // A Markdown edit selects no Go package, so only an always entry runs the tests
-// that read the agent index.
-func TestRepoChecksGuardAgentIndex(t *testing.T) {
+// that read the skill and agent docs.
+func TestRepoChecksGuardSkillText(t *testing.T) {
 	raw, err := os.ReadFile("../.gx/checks.json")
 	if err != nil {
 		t.Fatal(err)
@@ -208,14 +208,25 @@ func TestRepoChecksGuardAgentIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// No -run, so the whole package, with both index tests, runs.
-	const command = "gx brief go-test ./skills/skilltext"
-	for file, want := range map[string]bool{".ai/index.md": true, ".ai/packages.md": true, "README.md": false} {
+	// Whole words, as ./skills is a prefix of ./skills/skilltext.
+	runsBoth := func(e AlwaysEntry) bool {
+		words := strings.Fields(e.Command)
+		return slices.Contains(words, "./skills") && slices.Contains(words, "./skills/skilltext")
+	}
+	for file, want := range map[string]bool{
+		"skills/gx-investigate/gotchas.md":     true,
+		".claude/skills/gx-only-e2es/SKILL.md": true,
+		".ai/index.md":                         true,
+		".ai/packages.md":                      true,
+		"webui/e2e/CATALOG.md":                 true,
+		"docs/web-ui-security.md":              true,
+		"README.md":                            false,
+	} {
 		got := slices.ContainsFunc(cfg["guards"].Always, func(e AlwaysEntry) bool {
-			return e.Command == command && e.appliesTo([]string{file})
+			return runsBoth(e) && e.appliesTo([]string{file})
 		})
 		if got != want {
-			t.Errorf("%s: guards run %q = %v, want %v", file, command, got, want)
+			t.Errorf("%s: guards run the skill text tests = %v, want %v", file, got, want)
 		}
 	}
 }

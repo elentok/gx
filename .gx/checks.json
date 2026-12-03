@@ -14,7 +14,16 @@
       { "command": "gx brief go-test ./sizeguard", "files": ["**/*.go"] },
       { "command": "gx brief go-test ./setstateguard", "files": ["**/*.go"] },
       { "command": "gx brief go-test ./adrguard", "files": ["docs/adr/**"] },
-      { "command": "gx brief go-test ./skills/skilltext", "files": [".ai/**"] }
+      {
+        "command": "gx brief go-test ./skills ./skills/skilltext",
+        "files": [
+          "skills/**",
+          ".claude/skills/**",
+          ".ai/**",
+          "webui/e2e/CATALOG.md",
+          "docs/web-ui-security.md"
+        ]
+      }
     ]
   },
   "test": {
