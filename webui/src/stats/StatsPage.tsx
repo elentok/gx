@@ -11,8 +11,9 @@ import type { StatsAmount } from "../generated/server"
 import type { DaySeries } from "../ui/day-chart/DayChart"
 import { FullScreenLoader } from "../ui/loader/FullScreenLoader"
 import { StatCard } from "../ui/stat-card/StatCard"
+import { exactCount, exactMoney, shortCount, shortMoney } from "../ui/stat-card/format"
 import type { Tone } from "../ui/tone"
-import { amounts, compact, costCardProps, formatDuration, sumNullable } from "./costCards"
+import { amounts, costCardProps, formatDuration } from "./costCards"
 import { DesignStats } from "./DesignStats"
 import { LimitBurnCards } from "./LimitBurnCards"
 import { Section } from "./Section"
@@ -29,7 +30,8 @@ import { WebPerformance, type PerfTab } from "./WebPerformance"
 
 const sum = (values: number[]) => values.reduce((a, v) => a + v, 0)
 const perDay = (values: number[]) =>
-  (values.length === 0 ? 0 : sum(values) / values.length).toFixed(1)
+  shortCount(values.length === 0 ? 0 : sum(values) / values.length)
+const total = (values: number[]) => shortCount(sum(values))
 
 function Throughput({ stats }: { stats: Stats }) {
   const { days, throughput: t } = stats
@@ -56,7 +58,7 @@ function Throughput({ stats }: { stats: Stats }) {
         title="Lines of code"
         days={days}
         chart="diverging"
-        headline={`+${sum(t.lines_added)} −${sum(t.lines_removed)}`}
+        headline={`+${total(t.lines_added)} −${total(t.lines_removed)}`}
         small=""
         series={[
           { key: "added", label: "Added", tone: "running", values: t.lines_added },
@@ -67,7 +69,7 @@ function Throughput({ stats }: { stats: Stats }) {
         title="Follow-ups"
         days={days}
         chart="side-by-side"
-        headline={`${sum(t.follow_ups_created)} created · ${sum(t.follow_ups_finished)} finished`}
+        headline={`${total(t.follow_ups_created)} created · ${total(t.follow_ups_finished)} finished`}
         small={`${perDay(t.follow_ups_created)}/day created · ${perDay(t.follow_ups_finished)}/day finished`}
         series={[
           { key: "created", label: "Created", tone: "waiting", values: t.follow_ups_created },
@@ -93,7 +95,7 @@ function Throughput({ stats }: { stats: Stats }) {
         title="Waiting for design"
         days={days}
         chart="line"
-        headline={t.waiting_for_design.at(-1) ?? 0}
+        headline={shortCount(t.waiting_for_design.at(-1) ?? 0)}
         small="maps open now"
         series={[
           { key: "waiting", label: "Open maps", tone: "waiting", values: t.waiting_for_design },
@@ -113,8 +115,8 @@ function MentalHealth({ stats }: { stats: Stats }) {
         title="Breaks and unlocks"
         days={days}
         chart="side-by-side"
-        headline={`${sum(m.break_starts)} Breaks · ${unlocks} unlocks`}
-        small={`${perDay(m.break_starts)}/day Breaks · ${perDay(perDayUnlocks)}/day unlocks · ${sum(m.break_unlocks)} Break, ${sum(m.bedtime_unlocks)} Bedtime · ignores the project filter`}
+        headline={`${total(m.break_starts)} Breaks · ${shortCount(unlocks)} unlocks`}
+        small={`${perDay(m.break_starts)}/day Breaks · ${perDay(perDayUnlocks)}/day unlocks · ${total(m.break_unlocks)} Break, ${total(m.bedtime_unlocks)} Bedtime · ignores the project filter`}
         series={[
           { key: "breaks", label: "Breaks", tone: "done", values: m.break_starts },
           {
@@ -145,7 +147,7 @@ function Cost({ stats, project }: { stats: Stats; project: string }) {
           "Tokens",
           (g) => g.tokens,
           (h) => h.tokens,
-          compact,
+          { short: shortCount, exact: exactCount },
           (stamps) => (stamps ? " · older days from ticket stamps (lighter)" : ""),
         )}
       />
@@ -155,7 +157,7 @@ function Cost({ stats, project }: { stats: Stats; project: string }) {
           "Spend (est.)",
           (g) => g.spend,
           (h) => h.dollars,
-          (n) => `$${compact(n)}`,
+          { short: shortMoney, exact: exactMoney },
           () => " · older days count Codex as $0",
         )}
       />
@@ -163,21 +165,15 @@ function Cost({ stats, project }: { stats: Stats; project: string }) {
   )
 }
 
-const thousands = (n: number) => Math.round(n).toLocaleString("en-US")
-
 function Grilling({ stats }: { stats: Stats }) {
   const { days, grilling: g } = stats
   const card = (title: string, label: string, data: StatsAmount[]) => {
     const values = amounts(data)
-    const total = sumNullable(values)
-    const dataDays = values.filter((v) => v !== null).length
     return (
       <StatCard
         title={title}
         days={days}
         series={[{ key: "count", label, tone: "done", values }]}
-        headline={thousands(total)}
-        small={`${thousands(dataDays === 0 ? 0 : total / dataDays)}/day`}
       />
     )
   }
@@ -281,11 +277,12 @@ function Launch({ stats }: { stats: Stats }) {
         series={[
           {
             key: "median",
-            label: "Median (s)",
+            label: "Median",
             tone: "running",
             values: amounts(l.days).map((v) => (v === null ? null : v / 1000)),
           },
         ]}
+        formatValue={(secs) => seconds(secs * 1000)}
       />
       <Box data-testid="launch-steps" display="flex" flexDirection="column" gap="1">
         <Text fontWeight="medium">Median per step</Text>

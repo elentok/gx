@@ -3,6 +3,7 @@ import { useState } from "react"
 import { withKeys } from "../uniqueKeys"
 import type { StatsWebPerfRoute, StatsWebPerfTrend } from "../generated/server"
 import { Button } from "../ui/button/Button"
+import { shortCount } from "../ui/stat-card/format"
 import { formatPerf, perfUnit } from "./formatPerf"
 
 export const MIN_SAMPLES = 20
@@ -206,7 +207,7 @@ export function WebPerformanceTrend({
                         {formatPerf(r.p75, "ms")}
                       </chakra.td>
                       <chakra.td textAlign="right" py="1.5" px="2">
-                        {lowRow ? `${r.count} · not enough` : r.count}
+                        {lowRow ? `${shortCount(r.count)} · not enough` : shortCount(r.count)}
                       </chakra.td>
                     </chakra.tr>
                   )

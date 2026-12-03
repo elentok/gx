@@ -14,7 +14,7 @@ describe("StatCard", () => {
     )
     expect(getByText("Merged")).toBeTruthy()
     expect(getByText("8")).toBeTruthy()
-    expect(getByText("2.0/day")).toBeTruthy()
+    expect(getByText("2/day")).toBeTruthy()
     expect(queryByText("partial")).toBeNull()
   })
 

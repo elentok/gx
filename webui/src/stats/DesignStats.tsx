@@ -7,7 +7,8 @@ import type {
   StatsDesignWriter,
 } from "../generated/statsdesigns"
 import { Card } from "../ui/card/Card"
-import { compact, formatDuration } from "./costCards"
+import { shortCount, shortMoney } from "../ui/stat-card/format"
+import { formatDuration } from "./costCards"
 import { Section } from "./Section"
 
 const NOT_AVAILABLE = "not available"
@@ -16,10 +17,7 @@ const BEFORE_CHANGE = "before the change"
 type Format = (n: number) => string
 type Pair = [label: string, value: number | undefined, format: Format]
 
-// A median of counts can end in a half.
-const count: Format = (n) => String(Math.round(n * 100) / 100)
 const time: Format = (secs) => formatDuration(Math.round(secs))
-const dollars: Format = (n) => `$${n.toFixed(2)}`
 const share: Format = (n) => `${Math.round(n * 100)}%`
 
 // Pairs wrap instead of forming table columns, so a phone never scrolls sideways.
@@ -43,16 +41,16 @@ function Line({ label, pairs }: { label?: string; pairs: Pair[] }) {
 
 const stepPairs = (s: StatsDesignStep): Pair[] => [
   ["time", s.seconds, time],
-  ["cost", s.cost, dollars],
-  ["tokens", s.tokens, compact],
+  ["cost", s.cost, shortMoney],
+  ["tokens", s.tokens, shortCount],
 ]
 
 const writerPairs = (w: StatsDesignWriter): Pair[] => [
-  ["tickets", w.tickets, count],
+  ["tickets", w.tickets, shortCount],
   ["time", w.seconds, time],
-  ["cost", w.cost, dollars],
-  ["peak context", w.peak_context, compact],
-  ["tool calls", w.tool_calls, count],
+  ["cost", w.cost, shortMoney],
+  ["peak context", w.peak_context, shortCount],
+  ["tool calls", w.tool_calls, shortCount],
 ]
 
 interface Entry {
@@ -109,9 +107,9 @@ const SUBSECTIONS: { title: string; body: (e: Entry) => ReactNode }[] = [
     body: ({ values: v }) => (
       <Line
         pairs={[
-          ["published tickets", v.published_tickets, count],
+          ["published tickets", v.published_tickets, shortCount],
           ["time", v.seconds_per_ticket, time],
-          ["cost", v.cost_per_ticket, dollars],
+          ["cost", v.cost_per_ticket, shortMoney],
         ]}
       />
     ),
@@ -131,7 +129,7 @@ const SUBSECTIONS: { title: string; body: (e: Entry) => ReactNode }[] = [
     title: "Per writer",
     body: ({ writers }) =>
       writers.length === 0 ? (
-        <Line pairs={[["writers", undefined, count]]} />
+        <Line pairs={[["writers", undefined, shortCount]]} />
       ) : (
         writers.map((w) => <Line key={w.label} label={w.label} pairs={writerPairs(w.writer)} />)
       ),
@@ -141,13 +139,13 @@ const SUBSECTIONS: { title: string; body: (e: Entry) => ReactNode }[] = [
     body: ({ values: { faults: f } }) => (
       <Line
         pairs={[
-          ["failed writers", f.failed_writers, count],
-          ["restarted writers", f.restarted_writers, count],
-          ["refused hand-ins", f.refused_hand_ins, count],
-          ["spec redrafts", f.spec_redrafts, count],
-          ["review findings", f.review_findings, count],
-          ["scope findings", f.scope_findings, count],
-          ["wrong claims", f.wrong_claims, count],
+          ["failed writers", f.failed_writers, shortCount],
+          ["restarted writers", f.restarted_writers, shortCount],
+          ["refused hand-ins", f.refused_hand_ins, shortCount],
+          ["spec redrafts", f.spec_redrafts, shortCount],
+          ["review findings", f.review_findings, shortCount],
+          ["scope findings", f.scope_findings, shortCount],
+          ["wrong claims", f.wrong_claims, shortCount],
         ]}
       />
     ),
@@ -160,8 +158,8 @@ const SUBSECTIONS: { title: string; body: (e: Entry) => ReactNode }[] = [
           ["paused", q.paused_share, share],
           ["deviations", q.deviation_share, share],
           ["overrun", q.overrun_share, share],
-          ["fix tickets per ticket", q.fixes_per_ticket, count],
-          ["build cost per ticket", q.build_cost_per_ticket, dollars],
+          ["fix tickets per ticket", q.fixes_per_ticket, shortCount],
+          ["build cost per ticket", q.build_cost_per_ticket, shortMoney],
         ]}
       />
     ),

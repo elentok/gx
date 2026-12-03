@@ -6,6 +6,7 @@ import type {
   StatsWebPerfWhySlow,
 } from "../generated/server"
 import { Collapsible } from "../ticket/Collapsible"
+import { shortCount } from "../ui/stat-card/format"
 import { formatPerf, type PerfUnit, perfUnit } from "./formatPerf"
 import { MIN_SAMPLES } from "./WebPerformanceTrend"
 
@@ -125,7 +126,7 @@ function PoorInp({ poor }: { poor: StatsWebPerfPoorINP }) {
   ]
   return (
     <Box data-testid="perf-poor-inp" data-low={low || undefined} mt="4">
-      <Text fontWeight="600">Poor INP samples: phase p75 ({poor.count} samples)</Text>
+      <Text fontWeight="600">Poor INP samples: phase p75 ({shortCount(poor.count)} samples)</Text>
       <Box opacity={low ? 0.55 : 1}>
         {low ? (
           <Text color="text.muted">not enough</Text>
@@ -141,7 +142,7 @@ function PoorInp({ poor }: { poor: StatsWebPerfPoorINP }) {
               {poor.top_actions.slice(0, 3).map((a) => (
                 <tr key={a.action}>
                   <td>Slow action: {a.action}</td>
-                  <chakra.td textAlign="right">{a.count} poor</chakra.td>
+                  <chakra.td textAlign="right">{shortCount(a.count)} poor</chakra.td>
                 </tr>
               ))}
               <tr>

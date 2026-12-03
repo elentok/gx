@@ -57,6 +57,8 @@ function LimitBurnCard({
       small={`${points(burn.average)} quota percentage points/day${partial ? ` · ${startLabel(burn.start_day!)}` : ""}`}
       series={[{ key: "burn", label: "Quota percentage points", tone: "muted", color, values }]}
       dayNotes={dayNotes}
+      // Quota points stay raw; the StatCard default would round and group them.
+      formatValue={String}
       hideLegend
       footer={
         <>

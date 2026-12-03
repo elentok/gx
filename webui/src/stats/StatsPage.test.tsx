@@ -26,7 +26,8 @@ test("the page has a Stats heading whose subtitle names the project and range", 
 test("the Throughput cards follow their headline rules", async () => {
   renderStats(async () => statsOf())
   expect(await cardText("Tickets merged")).toContain("6")
-  expect(await cardText("Tickets merged")).toContain("2.0/day")
+  expect(await cardText("Tickets merged")).toContain("2/day")
+  expect(await cardText("Tickets merged")).not.toContain("2.0/day")
   expect(await cardText("Epics merged")).toContain("1")
   expect(await cardText("Designs completed")).toContain("3")
   const loc = await cardText("Lines of code")
@@ -75,7 +76,7 @@ test("the Cost cards hatch a no-data day and say partial", async () => {
   })
   renderStats(async () => statsOf({}, { cost }))
   const tokens = await cardText("Tokens")
-  expect(tokens).toContain("3.40K")
+  expect(tokens).toContain("3.4K")
   expect(tokens).toContain("partial")
   expect((await cardEl("Tokens")).querySelectorAll("[data-nodata]")).toHaveLength(1)
   const spend = await cardText("Spend (est.)")
@@ -143,10 +144,10 @@ test("the Cost cards draw rebuilt and stamp days lighter, say partial and split 
   expect(card.querySelectorAll("[data-nodata]")).toHaveLength(1)
   fireEvent.mouseEnter(card.querySelector("[data-hit='0']") as Element)
   const tooltip = within(card).getByRole("tooltip")
-  expect(within(tooltip).getByText("Queue: 1.00K")).toBeTruthy()
-  expect(within(tooltip).getByText("Total: 1.00K")).toBeTruthy()
-  expect(within(tooltip).getByText("Claude: 700.00")).toBeTruthy()
-  expect(within(tooltip).getByText("Codex: 300.00")).toBeTruthy()
+  expect(within(tooltip).getByText("Queue: 1,000")).toBeTruthy()
+  expect(within(tooltip).getByText("Total: 1,000")).toBeTruthy()
+  expect(within(tooltip).getByText("Claude: 700")).toBeTruthy()
+  expect(within(tooltip).getByText("Codex: 300")).toBeTruthy()
   fireEvent.mouseEnter(card.querySelector("[data-hit='1']") as Element)
   expect(within(card).getByRole("tooltip").textContent).toContain("rebuilt from transcripts")
   fireEvent.mouseEnter(card.querySelector("[data-hit='2']") as Element)
@@ -205,7 +206,8 @@ test("the Mental health card totals Breaks and unlocks and splits unlocks in the
   renderStats(async () => statsOf({}, { mental_health: mh }))
   const text = await cardText("Breaks and unlocks")
   expect(text).toContain("6 Breaks · 4 unlocks")
-  expect(text).toContain("2.0/day Breaks · 1.3/day unlocks · 2 Break, 2 Bedtime")
+  expect(text).toContain("2/day Breaks · 1.3/day unlocks · 2 Break, 2 Bedtime")
+  expect(text).not.toContain("2.0/day")
   expect(text).toContain("ignores the project filter")
   expect(text).toContain("Break unlocks")
   expect(text).toContain("Bedtime unlocks")
@@ -224,14 +226,64 @@ test("the Grilling cards skip no-data days in the total and average and hatch th
   }
   renderStats(async () => statsOf({}, { grilling }))
   const words = await cardText("Words read")
-  expect(words).toContain("3,500")
-  expect(words).toContain("1,750/day")
+  expect(words).toContain("3.5K")
+  expect(words).toContain("1.8K/day")
+  fireEvent.mouseEnter((await cardEl("Words read")).querySelector("[data-hit='2']") as Element)
+  expect(within(await cardEl("Words read")).getByRole("tooltip").textContent).toContain(
+    "Words: 2,500",
+  )
   expect(words).toContain("partial")
   expect((await cardEl("Words read")).querySelectorAll("[data-nodata]")).toHaveLength(1)
   const questions = await cardText("Questions asked")
   expect(questions).toContain("10")
   expect(questions).toContain("5/day")
   expect((await cardEl("Questions asked")).querySelectorAll("[data-nodata]")).toHaveLength(1)
+})
+
+test("money from $1,000 is compact in the headline and exact with cents in the popup", async () => {
+  const cost = costOf({ Queue: { tokens: [amount(1)], spend: [amount(1234.56)] } })
+  renderStats(async () => statsOf({}, { cost }))
+  const spend = await cardText("Spend (est.)")
+  expect(spend).toContain("$1.2K")
+  const card = await cardEl("Spend (est.)")
+  fireEvent.mouseEnter(card.querySelector("[data-hit='0']") as Element)
+  const tip = within(card).getByRole("tooltip")
+  expect(within(tip).getByText("Queue: $1,234.56")).toBeTruthy()
+  expect(within(tip).getByText("Total: $1,234.56")).toBeTruthy()
+})
+
+test("composed headlines and a folded pause reason use compact and exact counts", async () => {
+  const throughput = {
+    ...statsOf().throughput,
+    lines_added: [179400, 0, 0],
+    lines_removed: [31200, 0, 0],
+    follow_ups_created: [1500, 0, 0],
+    follow_ups_finished: [1200, 0, 0],
+    waiting_for_design: [0, 0, 999],
+  }
+  const mental_health = {
+    break_starts: [3000, 0, 0],
+    break_unlocks: [2000, 0, 0],
+    bedtime_unlocks: [1000, 0, 0],
+  }
+  const friction: StatsFriction = {
+    pause_reasons: ["question", "other"],
+    pauses_by_reason: [{ question: 1, stalled: 1500 }, {}, {}],
+    run_events: [{}, {}, {}],
+    pause_endings: [{}, {}, {}],
+  }
+  renderStats(async () => statsOf({}, { throughput, mental_health, friction }))
+  expect(await cardText("Lines of code")).toContain("+179.4K −31.2K")
+  const followUps = await cardText("Follow-ups")
+  expect(followUps).toContain("1.5K created · 1.2K finished")
+  expect(followUps).toContain("500/day created · 400/day finished")
+  expect(await cardText("Waiting for design")).toContain("999")
+  const breaks = await cardText("Breaks and unlocks")
+  expect(breaks).toContain("3K Breaks · 3K unlocks")
+  expect(breaks).toContain("1K/day Breaks · 1K/day unlocks · 2K Break, 1K Bedtime")
+  const pauses = await cardEl("Pauses")
+  fireEvent.mouseEnter(pauses.querySelector("[data-hit='0']") as Element)
+  expect(within(screen.getByRole("tooltip")).getByText("stalled: 1,500")).toBeTruthy()
 })
 
 test("the Pauses tooltip lists a reason folded into other", async () => {
@@ -285,6 +337,9 @@ test("the Launch section shows the median, share under target, per-day chart and
   const steps = (await screen.findByTestId("launch-steps")).textContent ?? ""
   expect(steps).toContain("agent9.0s")
   expect(steps).toContain("worktree0.8s")
+  const chart = await cardEl("Launch time")
+  fireEvent.mouseEnter(chart.querySelector("[data-hit='0']") as Element)
+  expect(within(chart).getByRole("tooltip").textContent).toContain("Median: 12.0s")
 })
 
 test("the Launch section shows a dash with no launches", async () => {
@@ -374,6 +429,11 @@ test("the Web performance cards show value, pill, the server's change and the de
   expect(fcp.textContent).toContain("not enough samples")
   expect(fcp.textContent).not.toContain("good")
   expect(fcp.dataset.low).toBe("true")
+})
+
+test("a Web performance sample count of 1,000 or more is compact", async () => {
+  renderStats(async () => perfStats({ hard_loads: [perfCard("lcp", 1412, { p75: 2310 })] }))
+  expect((await screen.findByTestId("perf-card-lcp")).textContent).toContain("1.4K samples")
 })
 
 test("a card's has_threshold flag decides whether it says there is no standard threshold", async () => {

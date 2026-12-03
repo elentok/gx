@@ -3,6 +3,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { DayChart, seriesColor, type DayChartKind, type DaySeries } from "../day-chart/DayChart"
 import { LineChart } from "../day-chart/LineChart"
 import { Card } from "../card/Card"
+import { exactCount, shortCount } from "./format"
 
 interface StatCardProps {
   title: string
@@ -41,7 +42,7 @@ export function StatCard({
   dayStyles,
   dayNotes,
   extraRows,
-  formatValue,
+  formatValue = exactCount,
 }: StatCardProps) {
   const hasData = (i: number) => series.some((s) => s.values[i] !== null)
   const dataDays = days.filter((_, i) => hasData(i)).length
@@ -53,7 +54,7 @@ export function StatCard({
     <Card title={title}>
       <Box display="flex" alignItems="baseline" gap="2">
         <Text fontSize="2xl" fontWeight="semibold">
-          {headline ?? total}
+          {headline ?? shortCount(total)}
         </Text>
         {partial && (
           <Text as="span" fontSize="xs" color="text.dim">
@@ -62,7 +63,7 @@ export function StatCard({
         )}
       </Box>
       <Text fontSize="xs" color="text.muted" mb="2">
-        {small ?? `${average.toFixed(1)}/day`}
+        {small ?? `${shortCount(average)}/day`}
       </Text>
       {chart === "line" ? (
         <LineChart days={days} tone={series[0].tone} values={series[0].values} />

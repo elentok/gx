@@ -19,12 +19,6 @@ const GROUP_COLORS: Record<string, ChartColor> = {
   "One-off": "green",
   Other: "muted",
 }
-const compactFormat = new Intl.NumberFormat("en-US", {
-  notation: "compact",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-export const compact = (n: number) => compactFormat.format(n)
 
 export function formatDuration(secs: number) {
   if (secs < 60) return `${secs}s`
@@ -37,7 +31,7 @@ export function costCardProps(
   title: string,
   pick: (g: StatsCostGroup) => StatsAmount[],
   share: (h: StatsHarnessAmount) => number,
-  fmt: (n: number) => string,
+  fmt: { short: (n: number) => string; exact: (n: number) => string },
   note: (stampDays: boolean) => string,
 ): CardProps {
   const { days, cost: c } = stats
@@ -68,9 +62,12 @@ export function costCardProps(
       c.groups.reduce((a, g) => a + (g.harness[i]?.[harness] ? share(g.harness[i][harness]) : 0), 0)
     const claude = split("claude")
     const codex = split("codex")
-    const rows = [{ label: "Total", value: fmt(sumNullable(series.map((s) => s.values[i]))) }]
+    const rows = [{ label: "Total", value: fmt.exact(sumNullable(series.map((s) => s.values[i]))) }]
     if (claude !== 0 || codex !== 0) {
-      rows.push({ label: "Claude", value: fmt(claude) }, { label: "Codex", value: fmt(codex) })
+      rows.push(
+        { label: "Claude", value: fmt.exact(claude) },
+        { label: "Codex", value: fmt.exact(codex) },
+      )
     }
     return rows
   })
@@ -79,12 +76,12 @@ export function costCardProps(
     days,
     chart: "stacked",
     series,
-    headline: fmt(total),
-    small: `${fmt(dataDays === 0 ? 0 : total / dataDays)}/day${note(c.sources.includes("stamp"))}`,
+    headline: fmt.short(total),
+    small: `${fmt.short(dataDays === 0 ? 0 : total / dataDays)}/day${note(c.sources.includes("stamp"))}`,
     partial: c.partial || dataDays < days.length,
     dayStyles,
     dayNotes,
     extraRows,
-    formatValue: fmt,
+    formatValue: fmt.exact,
   }
 }

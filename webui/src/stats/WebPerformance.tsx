@@ -3,6 +3,7 @@ import type { StatsWebPerfCard, StatsWebPerformance } from "../generated/server"
 import { SectionHeading } from "../page/SectionHeading"
 import { Button } from "../ui/button/Button"
 import { Chip } from "../ui/chip/Chip"
+import { shortCount } from "../ui/stat-card/format"
 import type { Tone } from "../ui/tone"
 import { BuildStrip, WhySlow } from "./WebPerformanceBuild"
 import { formatPerf, perfUnit } from "./formatPerf"
@@ -66,7 +67,7 @@ function MetricCard({ card, range }: { card: StatsWebPerfCard; range: number }) 
       <Text fontSize="2xl" fontWeight="600" opacity={low ? 0.55 : 1}>
         {card.p75 == null ? "—" : formatPerf(card.p75, perfUnit(card.metric))}
       </Text>
-      <Text color="text.muted">{card.count} samples</Text>
+      <Text color="text.muted">{shortCount(card.count)} samples</Text>
       {low ? (
         <Box>
           <Chip tone="muted">not enough samples</Chip>

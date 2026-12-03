@@ -118,6 +118,13 @@ test("the tooltip shows date, burn and ↺ on a reset day", () => {
   expect(tip).toContain("↺")
 })
 
+test("the tooltip prints a fractional burn day as the raw number", () => {
+  const fraction = burn(dates.map((d) => day(d, 1234.5)))
+  render(burns({ codex_weekly: fraction }))
+  fireEvent.mouseEnter(card("Codex weekly burn").querySelector("[data-hit='3']")!)
+  expect(screen.getByRole("tooltip").textContent).toContain("Quota percentage points: 1234.5")
+})
+
 test("the All projects tag and account line show only under a project filter", () => {
   const { unmount } = render(burns())
   expect(screen.queryByText("All projects")).toBeNull()
