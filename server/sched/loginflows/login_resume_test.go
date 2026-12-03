@@ -11,6 +11,7 @@ import (
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/claudeauth"
 	"github.com/elentok/gx/events"
+	"github.com/elentok/gx/server"
 	"github.com/elentok/gx/server/claudelogin"
 	"github.com/elentok/gx/server/servertest"
 	"github.com/elentok/gx/server/servertest/rigs"
@@ -47,7 +48,7 @@ type resumeRig struct {
 
 // startResumeRig queues the ticket and waits for its agent's first prompt.
 // wrap, when non-nil, replaces the runner the server gets.
-func startResumeRig(t *testing.T, runner string, wrap func(rigs.NamedFake) agentrunner.Runner) resumeRig {
+func startResumeRig(t *testing.T, runner string, wrap func(rigs.NamedFake) agentrunner.Runner, opts ...func(*server.Config)) resumeRig {
 	t.Helper()
 	g := resumeRig{r: rigs.NewNamedFake(runnerfake.NewRunner(), runner), fake: claudefake.New(t)}
 	var used agentrunner.Runner = g.r
@@ -55,7 +56,7 @@ func startResumeRig(t *testing.T, runner string, wrap func(rigs.NamedFake) agent
 		used = wrap(g.r)
 	}
 	g.f = servertest.NewSchedFixture(t, map[string]servertest.TicketOpts{"01": {}}, nil,
-		rigs.WatchLogin(g.fake), servertest.WithRunner(used))
+		append([]func(*server.Config){rigs.WatchLogin(g.fake), servertest.WithRunner(used)}, opts...)...)
 	t.Cleanup(g.r.StopAll)
 	rigs.WaitLoginKnown(t, g.f.H)
 	rigs.HangTests(g.fake)
