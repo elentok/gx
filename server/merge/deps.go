@@ -65,6 +65,9 @@ type Deps struct {
 	Sessions *sessions.Manager
 	// BetweenArchives is archive.Archive's.
 	BetweenArchives func(func() error) error
+	// SavedLoginHold reports whether addr's saved run is in a Login hold, which
+	// the reclaim will keep. It answers only before that reclaim.
+	SavedLoginHold func(addr tickets.Address) bool
 }
 
 // New builds the wired Reconciler, Landing and Merger.

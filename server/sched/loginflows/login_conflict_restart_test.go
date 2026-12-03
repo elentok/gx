@@ -19,10 +19,11 @@ import (
 func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 	t.Parallel()
 	for _, runner := range resumingRunners {
-		for _, agent := range []string{"live", "dead"} {
+		// A crash, unlike a stop, leaves the merge lock behind.
+		for _, agent := range []string{"live", "dead", "dead after a crash"} {
 			t.Run(runner.name+"/"+agent, func(t *testing.T) {
 				t.Parallel()
-				dead := agent == "dead"
+				dead, crashed := agent != "live", agent == "dead after a crash"
 				g := startResumeRig(t, runner.name, func(r rigs.NamedFake) agentrunner.Runner {
 					return reattachFake{r, goneVerdicts[runner.name]}
 				})
@@ -45,12 +46,24 @@ func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 					if dead {
 						g.r.StopAll()
 					}
+					if crashed {
+						g.f.H.OrphanMergeLock(t, servertest.SchedEpic)
+					}
 				})
 				rigs.WaitLoginKnown(t, g.f.H)
 				g.evs = g.f.Subscribe(g.ctx, t)
 				g.checkStillLoggedOut(t)
 
-				// The server reclaims after it starts to answer.
+				// The server recovers merges and reclaims after it starts to answer.
+				select {
+				case <-g.f.H.Server.StartupDone():
+				case <-g.ctx.Done():
+					t.Fatal("the start-up did not end")
+				}
+				servertest.GitOut(t, g.f.FeatureWorktree(t), "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD")
+				if body := servertest.ReadFile(t, g.f.TicketFile(t, "01a")); !strings.Contains(body, "status: claimed") {
+					t.Fatalf("the held conflict ticket is not claimed:\n%s", body)
+				}
 				servertest.WaitState(t, rigs.DetectWait, "the reclaimed hold", func() (bool, string) {
 					run, ok := g.f.H.Server.Registry().Tracked(heldAddress)
 					return run.LoginHold != nil, fmt.Sprintf("tracked %v, hold %+v", ok, run.LoginHold)
@@ -58,7 +71,6 @@ func TestClaudeLoginRestartKeepsAHeldMergeConflictAgent(t *testing.T) {
 				if got := g.r.ResumeIDs(resolverLabel); len(got) != 1 {
 					t.Fatalf("starts while logged out = %q, want only the first", got)
 				}
-				servertest.GitOut(t, g.f.FeatureWorktree(t), "rev-parse", "-q", "--verify", "CHERRY_PICK_HEAD")
 
 				succeedTest(g.ctx, t, g.f.H, g.fake)
 

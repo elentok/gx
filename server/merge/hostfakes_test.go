@@ -54,7 +54,6 @@ func (f fakeMergerHost) RootRefs(string, []tickets.Epic, string, tickets.Ticket,
 	return f.base, f.target, nil
 }
 func (f fakeMergerHost) RecoveryDeps(tickets.Address) deps.Deps { return deps.Deps{} }
-
 func TestMergerEpicRefsAsksHostForRefs(t *testing.T) {
 	m := &Merger{host: fakeMergerHost{base: "a", target: "b"}}
 	_, base, target, err := m.EpicRefs("p", nil, "e", "/repo")

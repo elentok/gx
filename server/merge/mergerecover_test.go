@@ -2,7 +2,6 @@ package merge_test
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/elentok/gx/server/wire"
 	"os"
 	"os/exec"
@@ -14,7 +13,6 @@ import (
 
 	"github.com/elentok/gx/agentrunner"
 	"github.com/elentok/gx/events"
-	rlmerge "github.com/elentok/gx/ralphloop/merge"
 	"github.com/elentok/gx/ralphloop/runlog"
 	"github.com/elentok/gx/ralphloop/ticketops"
 	"github.com/elentok/gx/ralphloop/worktree"
@@ -23,26 +21,6 @@ import (
 	"github.com/elentok/gx/testutil"
 	"github.com/elentok/gx/tickets/schema"
 )
-
-// orphanMergeLock leaves the lock a merge that died mid-flight would: a dead
-// owner, no marker.
-func orphanMergeLock(t *testing.T, h *servertest.Harness, store string) string {
-	t.Helper()
-	// The lock root is the server's config's, not the process's.
-	stateDir := filepath.Join(h.Env("XDG_STATE_HOME"), "gx")
-	dir, err := rlmerge.MergeLockDirIn(stateDir, filepath.Join(store, "proj", "epic-a"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	owner, _ := json.Marshal(rlmerge.MergeLockOwner{PID: 2147483646, Time: time.Now().UTC(), Epic: "epic-a", Ticket: "01"})
-	if err := os.WriteFile(filepath.Join(dir, "land.lock"), owner, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	return dir
-}
 
 // restartAndSettle restarts the server, waits for the event the recovery
 // publishes and returns the event types seen before it.
@@ -76,7 +54,7 @@ func startCrashedMerge(t *testing.T) (h *servertest.Harness, store, repo, lockDi
 	if err := h.Stop(); err != nil {
 		t.Fatal(err)
 	}
-	lockDir = orphanMergeLock(t, h, store)
+	lockDir = h.OrphanMergeLock(t, "epic-a")
 	return h, store, repo, lockDir
 }
 

@@ -39,6 +39,8 @@ type Merger struct {
 	rec      *Reconciler
 	landing  *Landing
 
+	savedLoginHold func(tickets.Address) bool
+
 	mergeTargets mergeTargetCache
 	projectRepos projectRepoCache
 	mergeInto    func(git.Repo, []git.Worktree, string, string) (history.MergeOutcome, error) // swapped in tests
@@ -50,7 +52,7 @@ func NewMerger(d Deps, rec *Reconciler, landing *Landing) *Merger {
 		host: d.Host, log: d.Log, cfg: d.Dirs, idx: d.Idx, projects: d.Projects, queue: d.Queue,
 		oneOffs: d.OneOffs, events: d.Events, writer: d.Writer, chat: d.Chat, registry: d.Registry,
 		guards: d.Guards, settings: d.Settings, rec: rec, landing: landing,
-		mergeInto: history.MergeBranchInto,
+		mergeInto: history.MergeBranchInto, savedLoginHold: d.SavedLoginHold,
 	}
 }
 

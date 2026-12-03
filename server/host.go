@@ -20,6 +20,16 @@ func (s *Server) mergeDeps() merge.Deps {
 		Idx: s.idx, Projects: s.projects, Queue: s.queue, OneOffs: s.oneOffs, Events: s.events,
 		Writer: s.writer, Chat: s.chat, Registry: s.registry, Guards: s.guards, Settings: &s.settings,
 		Harness: s.harness, Sessions: s.sessions, BetweenArchives: betweenArchives(s),
+		SavedLoginHold: savedLoginHold(s),
+	}
+}
+
+// savedLoginHold reads s.reclaimer on each call: it is built after the merge
+// types. A run that also waits for an answer is not held, as in the reclaim.
+func savedLoginHold(s *Server) func(tickets.Address) bool {
+	return func(addr tickets.Address) bool {
+		saved, ok := s.reclaimer.SavedRun(addr.String())
+		return ok && saved.LoginHold != nil && saved.WaitingSince.IsZero()
 	}
 }
 

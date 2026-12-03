@@ -137,6 +137,11 @@ func (s *Merger) recoverConflictedMerge(projectDir string, parent tickets.Addres
 		s.log.Info("kept the cherry-pick of a live resolver", "ticket", parent.String(), "agent", label)
 		return nil
 	}
+	// A held resolver is resumed once the login works, into this same pick.
+	if s.savedLoginHold(parent) {
+		s.log.Info("kept the cherry-pick of a held resolver", "ticket", parent.String(), "agent", label)
+		return nil
+	}
 	d := s.projects.DefaultDeps()
 	inProgress, err := d.CherryPickInProgress(featureWorktree)
 	if err != nil {
